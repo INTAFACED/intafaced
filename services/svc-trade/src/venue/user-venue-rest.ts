@@ -1262,6 +1262,8 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         session((s) => {
           const b = body<{ owner?: string; sessionId?: unknown }>(req);
           if (b.sessionId !== undefined && typeof b.sessionId !== 'string') throw new VenueWireError('sessionId is a text');
+          // The permission of a program that is not ours has no session. It is named by its address.
+          if (b.sessionId?.startsWith('0x')) return s.endOther(principal, b.owner ?? '', b.sessionId);
           return s.end(principal, b.owner ?? '', b.sessionId);
         }),
       );

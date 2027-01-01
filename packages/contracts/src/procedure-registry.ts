@@ -272,6 +272,10 @@ const part_bank_pay_procedures: readonly ProcedureRecord[] = [
   m_bank_pay_procedures.BANK_PAY_HOME,
   m_bank_pay_procedures.BANK_PAY_ORDERS,
   m_bank_pay_procedures.BANK_PAY_SAVE,
+  m_bank_pay_procedures.BANK_PAY_SHOP,
+  m_bank_pay_procedures.BANK_PAY_SHOP_CODES,
+  m_bank_pay_procedures.BANK_PAY_TILL,
+  m_bank_pay_procedures.BANK_PAY_TILL_SALES,
   m_bank_pay_procedures.BANK_PAY_QUOTE,
   m_bank_pay_procedures.BANK_PAY_SCHEDULE,
   m_bank_pay_procedures.BANK_PAY_CANCEL,
@@ -859,6 +863,7 @@ const part_notify_procedures: readonly ProcedureRecord[] = [
   m_notify_procedures.NOTIFY_REGISTER_TARGET,
   m_notify_procedures.NOTIFY_VERIFY_TARGET,
   m_notify_procedures.NOTIFY_REMOVE_TARGET,
+  m_notify_procedures.NOTIFY_KEEP_DEVICE,
   m_notify_procedures.NOTIFY_DELIVERIES,
 ];
 

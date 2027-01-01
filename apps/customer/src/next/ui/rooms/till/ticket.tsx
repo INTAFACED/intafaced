@@ -10,7 +10,7 @@ export function Ticket({ title, amount }: { title: string; amount: string | null
     </section>
   );
 }
-export function Code({ url }: { url: string }): JSX.Element {
+export function Code({ url, words, copy = 'Copy link' }: { url: string; words?: string; copy?: string }): JSX.Element {
   const rows = useMemo(() => squareCode(url), [url]),
     size = (rows?.length ?? 0) + 8,
     [copied, set] = useState<'yes' | 'no' | null>(null);
@@ -22,7 +22,7 @@ export function Code({ url }: { url: string }): JSX.Element {
           <path fill="black" d={rows.map((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : '')).join('')).join('')} />
         </svg>
       ) : null}
-      <p>{rows ? 'Scan in Pay or open the link.' : 'Open the link to pay.'}</p>
+      <p>{words ?? (rows ? 'Scan in Pay or open the link.' : 'Open the link to pay.')}</p>
       <button
         className="press"
         type="button"
@@ -35,7 +35,7 @@ export function Code({ url }: { url: string }): JSX.Element {
           }
         }}
       >
-        {copied === 'yes' ? 'Link copied' : 'Copy link'}
+        {copied === 'yes' ? 'Copied' : copy}
       </button>
       {copied === 'no' ? <input aria-label="Payment link" value={url} readOnly onFocus={(e) => e.target.select()} /> : null}
     </>

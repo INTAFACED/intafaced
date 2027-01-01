@@ -24,8 +24,8 @@ const DAY = [
   ['Manage', 'Half, close, or close everything, with one key or one thumb'],
   ['Walk away', '“Can I leave?” answered'],
   ['Come back', 'What happened while they were gone, to the cent'],
-  ['Get paid by it', 'The win covers the rent, and this much is left'],
-  ['Live on it', 'Pay a friend, a shop or a bill, and get paid'],
+  ['Get paid by it', 'A win becomes money to spend, and the open trade stays covered'],
+  ['Live on it', 'Pay a friend by name, ask for money and get it'],
   ['Learn', 'What they earn by, and what costs them'],
   ['Tomorrow, elsewhere', 'Their desk, lists and words on another computer'],
 ];

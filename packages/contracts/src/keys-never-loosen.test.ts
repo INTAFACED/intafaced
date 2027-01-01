@@ -77,6 +77,7 @@ describe("what a program's key may do to a person's own limits", () => {
   it('never lets a key do these', () => {
     const never = CONTRACT_PROCEDURES.filter((r) => r.access.caller === 'scope' && r.access.keys === 'never').map((r) => r.name);
     expect(never.sort()).toEqual([
+      'notify.keepDevice',
       'notify.notify.answerWait',
       'notify.notify.cancelAlert',
       'notify.notify.deleteAlert',

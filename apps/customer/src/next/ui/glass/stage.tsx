@@ -39,7 +39,7 @@ import { DealMain, DealSide } from './stage-deal.tsx';
 import { AlertForm, ExitForm, MarginForm, OrderForm, TradeForm } from './stage-forms.tsx';
 import { GlassSwap, GlassWalletOrder, GlassWalletPlace } from '../from-wallet/glass.tsx';
 import { LinesAt, type Line, type Shown } from './stage-lines.ts';
-import { AwayIs, Buy, Everything, LineIs, NextIs, PlaceIs, ToldIs } from './stage-lists.tsx';
+import { AwayIs, ClosedList, Buy, Everything, LineIs, NextIs, PlaceIs, ToldIs } from './stage-lists.tsx';
 import { MoneyIn, TO_PAYMENT, isMoney, moneyFrom } from './stage-money.tsx';
 import { Own } from './stage-own.tsx';
 import { brief, useStageKeys, type RoomProps } from './stage-keys.ts';
@@ -256,6 +256,8 @@ function own(p: Page): JSX.Element | null {
       return <PlaceIs where={p.where} />;
     case 'next':
       return <NextIs />;
+    case 'closed':
+      return <ClosedList selection={p.selection} />;
     case 'away':
       return <AwayIs />;
     case 'line':

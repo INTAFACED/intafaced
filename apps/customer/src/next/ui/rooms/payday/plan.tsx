@@ -1,7 +1,7 @@
 import { Fragment, useImperativeHandle, useRef, useState, type JSX, type ReactNode } from 'react';
 import { clockTime } from '../../../../shared/time.ts';
 import { billGoes, billSays, billTime, sameMiss } from '../../../base/bill-goes.ts';
-import { cmp, isDec, sub } from '../../../base/dec.ts';
+import { cmp, isDec, isZero, sub } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { useCovered } from '../../../base/veil.ts';
 import { NOT_YET } from '../../../base/known.ts';
@@ -501,7 +501,13 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
               blocked={!!ask || busy || !!desk.lost}
             />
           ) : (desk.is === undefined && plug.more) || open.some((b) => b.bankRouted) ? (
-            <p>{desk.is ? 'The bank takes no new bills right now. Those on the list stay as they are.' : 'Checking your bank…'}</p>
+            <p>
+              {desk.is
+                ? 'The bank takes no new bills right now. Those on the list stay as they are.'
+                : desk.lost && money.inHand && isZero(money.inHand)
+                  ? 'Bills are paid from Spending, and nothing is there yet. Move dollars in, then set one aside.'
+                  : 'Checking your bank…'}
+            </p>
           ) : (
             <>
               <div className="pd-grid bill">

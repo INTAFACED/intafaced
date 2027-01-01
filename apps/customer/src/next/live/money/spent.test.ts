@@ -47,7 +47,7 @@ describe('what was paid from Spending', () => {
   it.each([
     ['GBP', '200', '£2.00'],
     ['EUR', '225', '€2.25'],
-    ['IDR', '40000', 'Rp 40000'],
+    ['IDR', '40000', 'Rp 40,000'],
     ['USD', '250', '$2.50'],
   ] as const)('keeps the %s delivery distinct from the debit in Spending', (currency, minor, received) => {
     const bank = { kind: 'bank', name: 'Cottage', cents: '250', gone: '250', currency, minor } as const;

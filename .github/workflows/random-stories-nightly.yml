@@ -108,6 +108,7 @@ jobs:
       - name: Play them
         env:
           OF: ${{ matrix.of }}
+          PART: ${{ matrix.part }}
           SEED: ${{ steps.first.outputs.number }}
         run: |
           set -o pipefail

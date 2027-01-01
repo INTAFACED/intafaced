@@ -23,7 +23,7 @@ export const activityFile = ({ lines, sums, gaps }: Activity): string => {
     const numbers = values.flatMap((value) => dec(value) ?? []);
     return numbers.length ? str(sumOf(numbers)) : 'not known';
   };
-  const partial = sums?.missingFees && lines.some((one) => one.fee !== null || one.effect !== null);
+  const partial = (sums?.missingFees || sums?.pending) && lines.some((one) => one.fee !== null || one.effect !== null);
   return sheet([
     ['Time (UTC)', 'What', 'Detail', 'Market', 'Asset', 'Amount', 'Fee, USD', 'Changed your total by, USD', 'State'],
     ...lines.map((one) => [

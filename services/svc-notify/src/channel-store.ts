@@ -51,6 +51,8 @@ export interface ChannelTarget {
   updatedAt: Date;
   /** Of push, in `list`: every device that said yes and hears us, the newest first. The row itself is the one that was asked last. */
   devices?: readonly string[];
+  /** Of push: the sign-in this device hears for. It ends with it (`device-hearing.ts`). Null: it hasn't said which yet, and hears nothing. */
+  signIn?: string | null;
 }
 
 /** So many devices of one person hear us. A further yes ends the oldest. */
@@ -97,6 +99,8 @@ export interface UpsertTargetInput {
   locale: string;
   verifyTokenHash: string;
   verifyExpiresAt: Date;
+  /** Of push: the sign-in of the browser that asks. */
+  signIn?: string | null;
 }
 
 export interface TargetStore {
@@ -109,6 +113,10 @@ export interface TargetStore {
   /** `device`: only this one of their push devices, by the name `deviceOf` gives it. */
   remove(userId: string, channel: ChannelId, device?: string): Promise<boolean>;
   removeIfAddress(userId: string, channel: ChannelId, address: string): Promise<boolean>;
+  /** This push device of theirs hears for this sign-in from now on. False: it isn't one of theirs. */
+  keepDevice(userId: string, device: string, signIn: string): Promise<boolean>;
+  /** Ends every push device that hears for one of these sign-ins. */
+  endSignIns(userId: string, signIns: readonly string[]): Promise<void>;
 }
 
 /** Extract the Web Push endpoint URL from a JSON subscription target, or null when not a JSON subscription. */
@@ -128,10 +136,15 @@ export function extractPushEndpoint(address: string): string | null {
 /** What a push device is known by. New keys on the same endpoint are still the same device. */
 export const deviceOf = (address: string): string => extractPushEndpoint(address) ?? address;
 
-/** What somebody is told of push: the address asked last, and who hears us. Once that one is gone, the newest device stands for the rest. */
+/**
+ * What somebody is told of push: the address asked last, and who hears us. Once that one is gone, the newest device stands for the rest. A device that
+ * hasn't said which sign-in it is in hears nothing, so it isn't named.
+ */
 function withDevices(asked: readonly ChannelTarget[], confirmed: readonly ChannelTarget[]): ChannelTarget[] {
-  const devices = confirmed.map((one) => deviceOf(one.address));
-  const push = asked.find((one) => one.channel === 'push') ?? confirmed[0];
+  const hear = confirmed.filter((one) => one.signIn);
+  const devices = hear.map((one) => deviceOf(one.address));
+  const push =
+    asked.find((one) => one.channel === 'push' && (one.verifiedAt === null || devices.includes(deviceOf(one.address)))) ?? hear[0];
   return [...asked.filter((one) => one.channel !== 'push'), ...(push ? [{ ...push, devices }] : [])].sort((a, b) =>
     a.channel.localeCompare(b.channel),
   );
@@ -349,6 +362,7 @@ export class MemoryTargetStore implements TargetStore {
       updatedAt: now,
       verifyTokenHash: input.verifyTokenHash,
       verifyExpiresAt: input.verifyExpiresAt,
+      signIn: input.signIn ?? null,
     };
     this.rows.set(key, row);
     return stripSecrets(row);
@@ -411,6 +425,18 @@ export class MemoryTargetStore implements TargetStore {
     return this.drop(userId, channel, (one) => one.address === address);
   }
 
+  async keepDevice(userId: string, device: string, signIn: string): Promise<boolean> {
+    const own = (one: ChannelTarget) => one.userId === userId && one.channel === 'push' && deviceOf(one.address) === device;
+    if (!this.confirmed.some(own)) return false;
+    this.confirmed = this.confirmed.map((one) => (own(one) ? { ...one, signIn } : one));
+    for (const row of this.rows.values()) if (own(row)) row.signIn = signIn;
+    return true;
+  }
+
+  async endSignIns(userId: string, signIns: readonly string[]): Promise<void> {
+    this.drop(userId, 'push', (one) => one.signIn != null && signIns.includes(one.signIn));
+  }
+
   private drop(userId: string, channel: ChannelId, which: (one: ChannelTarget) => boolean): boolean {
     const key = this.key(userId, channel);
     const row = this.rows.get(key);
@@ -429,6 +455,7 @@ function stripSecrets(row: ChannelTarget & { verifyTokenHash: string | null; ver
     verifiedAt: row.verifiedAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+    signIn: row.signIn ?? null,
   };
 }
 
@@ -667,6 +694,7 @@ type TargetPgRow = {
   verified_at: Date | null;
   created_at: Date;
   updated_at: Date;
+  sign_in?: string | null;
 };
 
 function fromTargetPg(row: TargetPgRow): ChannelTarget {
@@ -678,6 +706,7 @@ function fromTargetPg(row: TargetPgRow): ChannelTarget {
     verifiedAt: row.verified_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    ...(row.sign_in === undefined ? {} : { signIn: row.sign_in }),
   };
 }
 
@@ -686,13 +715,14 @@ export class PostgresTargetStore implements TargetStore {
 
   async upsert(input: UpsertTargetInput): Promise<ChannelTarget> {
     const rows = await this.sql<TargetPgRow[]>`
-      INSERT INTO notify.channel_targets (user_id, channel, address, locale, verify_token_hash, verify_expires_at)
-      VALUES (${input.userId}, ${input.channel}, ${input.address}, ${input.locale}, ${input.verifyTokenHash}, ${input.verifyExpiresAt})
+      INSERT INTO notify.channel_targets (user_id, channel, address, locale, verify_token_hash, verify_expires_at, sign_in)
+      VALUES (${input.userId}, ${input.channel}, ${input.address}, ${input.locale}, ${input.verifyTokenHash}, ${input.verifyExpiresAt}, ${input.signIn ?? null})
       ON CONFLICT (user_id, channel) DO UPDATE
         SET address = EXCLUDED.address,
             locale = EXCLUDED.locale,
             verify_token_hash = EXCLUDED.verify_token_hash,
             verify_expires_at = EXCLUDED.verify_expires_at,
+            sign_in = EXCLUDED.sign_in,
             verified_at = CASE
               WHEN EXCLUDED.channel = 'push' THEN (
                 SELECT d.confirmed_at FROM notify.push_devices d WHERE d.user_id = EXCLUDED.user_id AND d.address = EXCLUDED.address
@@ -731,7 +761,7 @@ export class PostgresTargetStore implements TargetStore {
 
   private async devices(userId: string): Promise<ChannelTarget[]> {
     const rows = await this.sql<TargetPgRow[]>`
-      SELECT user_id, 'push' AS channel, address, locale, confirmed_at AS verified_at, confirmed_at AS created_at, confirmed_at AS updated_at
+      SELECT user_id, 'push' AS channel, address, locale, confirmed_at AS verified_at, confirmed_at AS created_at, confirmed_at AS updated_at, sign_in
         FROM notify.push_devices
        WHERE user_id = ${userId}
        ORDER BY confirmed_at DESC, device ASC
@@ -751,14 +781,14 @@ export class PostgresTargetStore implements TargetStore {
 
   async markVerified(userId: string, channel: ChannelId, tokenHash: string, now: Date): Promise<boolean> {
     return await this.sql.begin(async (tx) => {
-      const rows = await tx<Array<{ user_id: string; address: string; locale: string }>>`
+      const rows = await tx<Array<{ user_id: string; address: string; locale: string; sign_in: string | null }>>`
         UPDATE notify.channel_targets
            SET verified_at = ${now}, verify_token_hash = NULL, verify_expires_at = NULL, updated_at = now()
          WHERE user_id = ${userId}
            AND channel = ${channel}
            AND verify_token_hash = ${tokenHash}
            AND verify_expires_at > ${now}
-        RETURNING user_id, address, locale
+        RETURNING user_id, address, locale, sign_in
       `;
       const verified = rows[0];
       if (!verified) return false;
@@ -791,10 +821,10 @@ export class PostgresTargetStore implements TargetStore {
         const device = deviceOf(verified.address);
         await tx`DELETE FROM notify.push_devices WHERE device = ${device} AND user_id <> ${userId}`;
         await tx`
-          INSERT INTO notify.push_devices (user_id, device, address, locale, confirmed_at)
-          VALUES (${userId}, ${device}, ${verified.address}, ${verified.locale}, ${now})
+          INSERT INTO notify.push_devices (user_id, device, address, locale, confirmed_at, sign_in)
+          VALUES (${userId}, ${device}, ${verified.address}, ${verified.locale}, ${now}, ${verified.sign_in})
           ON CONFLICT (user_id, device) DO UPDATE
-            SET address = EXCLUDED.address, locale = EXCLUDED.locale, confirmed_at = EXCLUDED.confirmed_at
+            SET address = EXCLUDED.address, locale = EXCLUDED.locale, confirmed_at = EXCLUDED.confirmed_at, sign_in = EXCLUDED.sign_in
         `;
         await tx`
           DELETE FROM notify.push_devices
@@ -827,6 +857,28 @@ export class PostgresTargetStore implements TargetStore {
       RETURNING user_id
     `;
     return rows.length > 0;
+  }
+
+  async keepDevice(userId: string, device: string, signIn: string): Promise<boolean> {
+    return this.sql.begin(async (tx) => {
+      const [kept] = await tx<Array<{ address: string }>>`
+        UPDATE notify.push_devices SET sign_in = ${signIn} WHERE user_id = ${userId} AND device = ${device} RETURNING address
+      `;
+      if (!kept) return false;
+      await tx`
+        UPDATE notify.channel_targets SET sign_in = ${signIn}
+         WHERE user_id = ${userId} AND channel = 'push' AND address = ${kept.address}
+      `;
+      return true;
+    });
+  }
+
+  async endSignIns(userId: string, signIns: readonly string[]): Promise<void> {
+    if (signIns.length === 0) return;
+    await this.sql.begin(async (tx) => {
+      await tx`DELETE FROM notify.push_devices WHERE user_id = ${userId} AND sign_in IN ${tx([...signIns])}`;
+      await tx`DELETE FROM notify.channel_targets WHERE user_id = ${userId} AND channel = 'push' AND sign_in IN ${tx([...signIns])}`;
+    });
   }
 
   /** Where it was asked last and among those that hear us, both or neither. */

@@ -543,7 +543,7 @@ function togetherBuilderFee(venueId: string, orders: readonly PlaceUserOrderInte
   return first;
 }
 
-function heldAgainst(reads: { state: Json | null; openOrders: Json | null }, coin: string, side: 'buy' | 'sell'): Amount {
+function heldAgainst(reads: { state: Json | null; openOrders: readonly Json[] | null }, coin: string, side: 'buy' | 'sell'): Amount {
   const { state, openOrders } = reads;
   if (state === null) return ZERO;
   let held = ZERO;
@@ -557,7 +557,7 @@ function heldAgainst(reads: { state: Json | null; openOrders: Json | null }, coi
   }
   if (held === ZERO || openOrders === null) return held;
   let claimed = ZERO;
-  for (const raw of arr(openOrders, 'open orders')) {
+  for (const raw of openOrders) {
     const o = obj(raw, 'open order');
     if (str(o.coin, 'open order coin') !== coin || o.reduceOnly === true || o.isTrigger === true) continue;
     if (str(o.side, 'open order side') !== (side === 'buy' ? 'B' : 'A')) continue;
@@ -594,7 +594,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       this.info({ type: 'userFees', user }),
       perp ? this.info({ type: 'activeAssetData', user, coin: m.coin }) : Promise.resolve(null),
       perp ? this.info({ type: 'clearinghouseState', user, ...dex }) : Promise.resolve(null),
-      perp && !intent.reduceOnly ? this.info({ type: 'frontendOpenOrders', user, ...dex }) : Promise.resolve(null),
+      perp && !intent.reduceOnly ? this.waitingOrders(user, dex) : Promise.resolve(null),
     ]);
 
     const levels = book === null ? [[], []] : arr(obj(book, 'l2Book').levels, 'l2Book levels');

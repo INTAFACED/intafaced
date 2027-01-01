@@ -117,6 +117,7 @@ import { accountFeeRates } from './fee-rates.js';
 import { homeTermsAt } from './home-hours.js';
 import { freeOfSeparate, freeOfUnified, heldApart, MAIN_LIST, oneBalanceOf, type OneBalance, type Resting } from './free-margin.js';
 import { heldPosition, liquidationAfterFill } from './margin.js';
+import { ordersMayLack } from './wire-json.js';
 import {
   BUILDER_FEE_CAP_BPS,
   DEFAULT_MAX_OPEN_ORDERS,
@@ -172,6 +173,8 @@ const LEDGER_UPDATES_SURELY_WHOLE = 500;
 const LISTED_WITHDRAWALS_KEPT = 10_000;
 const LONG_LEDGERS_KEPT = 50;
 const ORDER_HISTORIES_KEPT = 50;
+/** Each weighs 2 of the 300 an account has a minute, and the list may be read every 15 seconds. */
+const ORDERS_ASKED_SINGLY = 20;
 
 interface ListedWithdrawal {
   readonly type: 'send' | 'withdraw';
@@ -1148,7 +1151,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     const ask: OrdersIn = async (list) => {
       try {
         const of: Record<string, Json> = list === MAIN_LIST ? {} : { dex: list };
-        return arr(await this.info({ type: 'frontendOpenOrders', user, ...of }), 'open orders').map((one) => obj(one, 'open order'));
+        return (await this.waitingOrders(user, of)).map((one) => obj(one, 'open order'));
       } catch (error) {
         this.warn(`venue account: free margin left not known: ${messageOf(error)}`);
         return null;
@@ -1382,11 +1385,41 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     return Promise.all([read({}), ...this.perpDexs.map((dex) => read({ dex }))]);
   }
 
+  /**
+   * Every order that waits in one list of markets, each with its trigger, or a refusal: whoever decides from this never gets a part of it.
+   * A list that may lack some is held against the plain one, and the few it lacks are asked for one by one.
+   */
+  protected async waitingOrders(user: string, dex: Record<string, Json>): Promise<Json[]> {
+    const { answer, askedAt } = await this.infoAsked({ type: 'frontendOpenOrders', user, ...dex });
+    const told = arr(answer, 'open orders');
+    if (!ordersMayLack(told.length)) return told;
+    const oidsOf = (rows: readonly Json[]) => rows.map((row) => int(obj(row, 'open order').oid, 'oid'));
+    // Never one from before the other list: an order placed in between would be in neither.
+    const withinMs = this.clock().getTime() - askedAt.getTime();
+    const named = arr(await this.info({ type: 'openOrders', user, ...dex }, { withinMs }), 'every open order');
+    const known = new Set(oidsOf(told));
+    const lacking = oidsOf(named).filter((oid) => !known.has(oid));
+    const unknown = (why: string) =>
+      refusal(this.venue.id, 'venue_down', `${named.length} orders wait and the venue details ${told.length} of them: ${why}`);
+    if (lacking.length > ORDERS_ASKED_SINGLY) throw unknown('which of the others are stops is not known');
+    const found = await Promise.all(
+      lacking.map(async (oid) => {
+        const one = obj(await this.info({ type: 'orderStatus', user, oid }), 'orderStatus');
+        if (one.status !== 'order') throw unknown(`it does not know order ${oid} yet`);
+        const { order: said, status } = obj(one.order, 'orderStatus.order');
+        if (mapOrderStatus(str(status, 'order status')) !== 'open') return [];
+        const order = obj(said, 'orderStatus.order.order');
+        // External: here the exits inside an entry carry the entry's own number, so nothing says which stops wait for it.
+        if (Array.isArray(order.children) && order.children.length > 0) throw unknown(`which stops wait for order ${oid} is not known`);
+        return [order];
+      }),
+    );
+    return [...told, ...found.flat()];
+  }
+
   async openOrders(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrder[]>> {
     const user = this.user(account);
-    const raw = (
-      await this.perDex(async (dex) => arr(await this.info({ type: 'frontendOpenOrders', user, ...dex }), 'open orders'))
-    ).flat();
+    const raw = (await this.perDex((dex) => this.waitingOrders(user, dex))).flat();
     const lev = this.leverageLookup(account);
     const entryOf = entriesOfWaitingExits(raw);
     const list: SizedAsSent[] = [];

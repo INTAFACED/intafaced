@@ -5,6 +5,7 @@ import { cash } from '../../columns/kit.tsx';
 import { useOne } from '../family.tsx';
 import { SellAgain } from './again.tsx';
 import type { ScreenProps } from '../screen.ts';
+import { PriceIn } from './rupiah.tsx';
 import { Buyer, Seller } from './sale.tsx';
 import './till.css';
 
@@ -29,7 +30,7 @@ export function Counter({ engine, at, to, door, plug, typing }: CounterProps): J
           </button>
         </>
       ) : at === '' ? (
-        <Start sales={sales} to={to} typing={typing} />
+        <Start sales={sales} to={to} typing={typing} rupiah={engine.rupiah} />
       ) : !code ? (
         <p>This isn’t a shop link.</p>
       ) : path?.[1] === 'pay' ? (
@@ -41,12 +42,12 @@ export function Counter({ engine, at, to, door, plug, typing }: CounterProps): J
   );
 }
 
-type StartProps = Pick<TillPart, 'sales'> & Pick<CounterProps, 'to' | 'typing'>;
+type StartProps = Pick<TillPart, 'sales'> & { rupiah: TillPart['rupiah'] } & Pick<CounterProps, 'to' | 'typing'>;
 export function price(typed: string): string | null {
   const amount = typed.trim().replace(',', '.');
   return /^(0|[1-9]\d{0,11})(\.\d{1,2})?$/.test(amount) && cmp(amount, '0') > 0 ? plain(amount) : null;
 }
-function Start({ sales, to, typing }: StartProps): JSX.Element {
+function Start({ sales, to, typing, rupiah }: StartProps): JSX.Element {
   const [opened] = useState(Date.now),
     [typed, type] = useState(''),
     [what, say] = useState(''),
@@ -60,6 +61,7 @@ function Start({ sales, to, typing }: StartProps): JSX.Element {
         <h2>Take a payment</h2>
         <p>Your buyer scans one code. You get USDC.</p>
       </header>
+      {rupiah ? <PriceIn part={rupiah} to={to} /> : null}
       <form
         className="till-form"
         onSubmit={(e) => {

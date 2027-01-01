@@ -932,9 +932,11 @@ export function answer(s: Seen, names: Shelf, text: string): Row | null {
         convert(s, names, t) ??
         atPrice(s, names, t));
   if (!a) return null;
+  const opensList = a.more?.[0]?.id === 'closed';
   const acts: Act[] = [
+    ...(opensList ? (a.more ?? []) : []),
     ...(a.copy ? [{ id: 'copy', title: 'Copy it', do: { to: 'copy' as const, text: a.copy } }] : []),
-    ...(a.more ?? []),
+    ...(opensList ? [] : (a.more ?? [])),
     { id: 'save', title: 'Save as a word…', key: 'mod+s', do: { to: 'ask', ask: askWord(wording(s), '', text.trim()) } },
   ];
   return {

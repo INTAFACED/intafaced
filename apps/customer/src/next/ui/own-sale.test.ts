@@ -206,6 +206,39 @@ describe('a sale of what somebody has is never a short', () => {
         }
   });
 
+  it('offers them also where the trades are read after the words were typed, and one that is opened meanwhile', () => {
+    const says: readonly (readonly [string, (b: string) => string])[] = [
+      ['sell my position', (b) => `close ${b}-PERP`],
+      ['close my long', (b) => `${b.toLowerCase()} close my long`],
+    ];
+    for (const [screen, typed, line] of SCREENS.flatMap((x) => says.map(([t, l]) => [x, t, l] as const))) {
+      const heard = new Set<() => void>(),
+        of = (coins: readonly string[]) =>
+          coins.map((b): Position => ({ ...one, market: `${b}-PERP`, side: 'long', size: '1', value: '100' }));
+      let now: ReturnType<Plug['positions']['read']> = { is: 'loading' };
+      const positions: Plug['positions'] = { read: () => now, watch: (f) => (heard.add(f), () => void heard.delete(f)) },
+        plug = { ...PEOPLE['a long'], positions, say: createSay({ ...deps, positions } as typeof deps) },
+        c =
+          screen === 'desk'
+            ? new Command(plug, { here: () => null, open: () => undefined })
+            : createRoomCommand({ plug, here: () => null, go: () => {}, visit: () => {}, onColours: () => {}, phone: screen === 'phone' })
+                .c,
+        offered = () => c.read().rows.flatMap((r) => (r.thing.is === 'more' ? [r.thing.line] : []));
+      c.open();
+      c.type(typed);
+      for (const [is, coins] of [
+        ['old', ['BTC', 'ETH']],
+        ['known', ['BTC', 'ETH']],
+        ['known', ['BTC', 'ETH', 'SOL']],
+      ] as const) {
+        now = { is, value: of(coins), at: 0 };
+        for (const f of [...heard]) f();
+        if (is === 'known') expect([screen, offered()]).toEqual([screen, coins.map(line)]);
+      }
+      c.close();
+    }
+  });
+
   it('sells the coin, closes the long, and asks which where they have both', () => {
     const read = (who: keyof typeof PEOPLE, line: string, here: string | null = null) => {
       const { draft, problems, next } = PEOPLE[who].say(line, here, {});
@@ -223,6 +256,72 @@ describe('a sale of what somebody has is never a short', () => {
     ]);
     expect(read('nothing of it', 'sell my btc')).toEqual(['You have no BTC in trading to sell.']);
     expect(read('a short', 'sell my btc')).toEqual(['You have no BTC in trading to sell. Your trade there is a short.']);
+  });
+
+  it('offers every open trade where it asks which one, or says how many more there are', () => {
+    const held = ['BTC', 'ETH', 'SOL', ...[...'ABCDEFGHI'].map((x) => `xyz:T${x}Q`)].map((b) => `${b}-PERP`),
+      btc = futures.find((m) => m.base === 'BTC')!,
+      all = live<readonly Market[]>([
+        ...futures,
+        ...held.slice(3).map((id) => ({ ...btc, id, base: id.slice(4, -5), name: id.slice(4, -5) })),
+      ]),
+      prices = live(Object.fromEntries(held.map((id) => [id, asIs['BTC-PERP']]))) as Plug['quotes'],
+      holds = (n: number): Plug => {
+        const positions = live<readonly Position[]>(
+            held.slice(0, n).map((market) => ({ ...one, market, side: 'long', size: '1', value: '100' })),
+          ),
+          mine = { markets: all, quotes: prices, holdings: live<readonly Holding[]>([]), positions };
+        return { ...PEOPLE['a long'], ...mine, say: createSay({ ...deps, ...mine } as typeof deps) };
+      },
+      ask = (plug: Plug, screen: (typeof SCREENS)[number], typed: string) => {
+        const c =
+          screen === 'desk'
+            ? new Command(plug, { here: () => null, open: () => undefined })
+            : createRoomCommand({ plug, here: () => null, go: () => {}, visit: () => {}, onColours: () => {}, phone: screen === 'phone' })
+                .c;
+        c.open();
+        c.type(typed);
+        const { rows } = c.read();
+        c.close();
+        return { off: rows[0]?.off ?? '', offered: rows.flatMap((r) => (r.thing.is === 'more' ? [r.thing.line] : [])) };
+      },
+      closes = (plug: Plug, line: string): string => {
+        const { draft } = plug.say(line, null, {});
+        return draft?.do === 'close' ? draft.market : line;
+      };
+    for (const screen of SCREENS)
+      for (const typed of [
+        'sell my position',
+        'sell my long',
+        'close my long',
+        'close one of my winners',
+        'close my second biggest position',
+      ]) {
+        for (const n of [2, 5, 8]) {
+          const plug = holds(n),
+            { off, offered } = ask(plug, screen, typed);
+          expect([screen, typed, offered.map((x) => closes(plug, x)), off.includes('more')]).toEqual([
+            screen,
+            typed,
+            held.slice(0, n),
+            false,
+          ]);
+        }
+        const plug = holds(12),
+          { off, offered } = ask(plug, screen, typed),
+          like = /^Which .*\? 4 more by name, like “(.+)”\.$/.exec(off)?.[1] ?? off;
+        expect([screen, typed, offered.map((x) => closes(plug, x)), closes(plug, like)]).toEqual([
+          screen,
+          typed,
+          held.slice(0, 8),
+          held[8],
+        ]);
+      }
+    // "My long" is none of the shorts.
+    const both = live<readonly Position[]>(held.slice(0, 3).map((market, i) => ({ ...one, market, side: i === 1 ? 'short' : 'long' }))),
+      mixed = { ...PEOPLE['a long'], positions: both, say: createSay({ ...deps, positions: both } as typeof deps) };
+    for (const typed of ['sell my long', 'close my long'])
+      expect(ask(mixed, 'home', typed).offered.map((x) => closes(mixed, x))).toEqual(['BTC-PERP', 'SOL-PERP']);
   });
 
   it('tells who only has a short that there is no coin to sell, and offers no other trade', () => {

@@ -21,7 +21,7 @@ import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import { createVenueAccountApi, type VenueListedWithdrawal } from '../../features/protocol/venue-wallet/venue-account-api';
 import { accountStanding, accountTurn, watchAccountTurns } from '../../shared/account-stands';
 import type { ApiResult } from '../../shared/api';
-import type { Account, Event, Fill, Guard, Live, Order, Past, Known, Point, Position, Quote, Range, Who } from '../plug';
+import type { Account, Event, Fill, Guard, Live, Order, Past, Known, Point, Position, Quote, Range, Time, Who } from '../plug';
 import { exitTold, type Trade } from './figures';
 import { settledOf } from './fill-result';
 import { quote } from './market';
@@ -148,11 +148,26 @@ const history = perKey((range) =>
   ),
 );
 export const historyOf = (get: Get, range: VenueHistoryRange) => history(range)(get);
-export const funding = own<VenueFundingPayment[]>(
-  (one) => `next-funding:${one}`,
-  (from, one, signal) => from.fundingPayments(one, since, signal),
-  SLOW_MS,
+const fundingKey = (one: string) => `next-funding:${one}`;
+type FundingRead = { value: VenueFundingPayment[]; asOf: string; pendingFrom?: string };
+const readFunding = (from: VenueApi, one: string, signal: AbortSignal): Promise<ApiResult<FundingRead>> =>
+  from.fundingPayments(one, since, signal);
+export const funding = own<VenueFundingPayment[]>(fundingKey, readFunding, SLOW_MS);
+const fundingOf = perKey((address) =>
+  read<FundingRead>(fundingKey(address), (signal) => readFunding(venue.read(), address, signal), SLOW_MS, undefined, SLOW_MS),
 );
+/**
+ * Funding is taken off the account when the hour strikes, and its rate is published some minutes later. Until then nobody knows the amount: `from` is
+ * the first hour of which that is so, and `more` says that another one has struck since. Null: every amount is there. It goes with the same answer
+ * that brings the payment.
+ */
+export function fundingPending(get: Get): { readonly from: Time; readonly more: boolean } | null {
+  const { address } = get(owner);
+  if (address === null) return null;
+  const { data, at } = get(fundingOf(address));
+  const from = data?.pendingFrom ? Date.parse(data.pendingFrom) : NaN;
+  return Number.isNaN(from) ? null : { from, more: at - from >= 3_600_000 };
+}
 export const placed = own(
   (one) => `next-placed:${one}`,
   async (from, one, signal) => {

@@ -109,7 +109,10 @@ export function strangerOf(headers: IncomingHttpHeaders): Buyer {
 }
 
 const unseen = () =>
-  new Refusal('get_paid.account_unseen', 'We can’t check your account right now. Nothing was sent. Try again in a moment.');
+  new Refusal(
+    'get_paid.account_unseen',
+    'We can’t check your account right now. Try again in a moment. However often you press, it goes out only once.',
+  );
 /** The accounts that this wallet belongs to, of whoever pays without having signed in. None: whoever holds it has none here. */
 export const ownersOf = ({ wallets }: Pick<App, 'wallets'>, wallet: Address): Promise<readonly string[]> =>
   wallets.ownersOf(wallet).catch(() => {

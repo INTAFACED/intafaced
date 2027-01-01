@@ -9,6 +9,7 @@ import type { TillPart } from '../../../plug/rooms/till.ts';
 import type { Plug } from '../../../plug.ts';
 import { Sign, cash, useKnown } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
+import { TestMoney } from '../test-money.tsx';
 import { Letter, ReceiptNo, afterSays, useOne, useAsked } from '../family.tsx';
 import { Code, Ticket } from './ticket.tsx';
 
@@ -116,11 +117,13 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
     // The one that paid for it stands first. Whatever else came for the same sale stands under it, and can go back as well.
     line = came.find((c) => !c.stray),
     others = came.filter((c) => c !== line),
-    unread = status.is === 'old';
+    unread = status.is === 'old',
+    practice = !('value' in morning) || morning.value.practice !== false;
   if (offer.kind !== 'sale' || offer.code !== code || !offer.dueAt || !cents(offer.amount)) return <p>This isn’t a till sale.</p>;
   const expired = Date.parse(offer.dueAt) <= now;
   return (
     <>
+      {practice ? <TestMoney /> : null}
       <Ticket title={offer.title} amount={offer.amount} />
       {line?.final ? (
         <>
@@ -207,7 +210,7 @@ function Pay({
   // Settled once, so that no other way slips under a finger that already holds: a card that goes away is said, never swapped.
   if (!picked && !asking && !reading) pick(card && (!of.card.short || of.wallet.short) ? 'card' : 'wallet');
   const off = !!busy || again || !picked || of[picked].short || (picked === 'card' && !card);
-  if (sent) return <p role="status">Checking payment…</p>;
+  if (sent) return <p role="status">Checking payment… Don’t pay again.</p>;
   return (
     <>
       <div className="rk-pick" role="radiogroup" aria-label="Pay with">
@@ -288,6 +291,7 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
     payable = !short && !held && !going && !page.shut && until > now;
   return (
     <>
+      {page.practice !== false ? <TestMoney /> : null}
       <header>
         <h2>
           <Letter of={shop} />
@@ -309,7 +313,7 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
       ) : held ? (
         <p role="status">Not paid. Nothing leaves your wallet while your account is frozen or can’t be checked.</p>
       ) : going ? (
-        <p role="status">Checking payment…</p>
+        <p role="status">Checking payment… Don’t pay again.</p>
       ) : page.shut === 'paid' ? (
         <p>This sale has been paid.</p>
       ) : page.shut === 'busy' ? (

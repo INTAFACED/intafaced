@@ -22,16 +22,17 @@ JNYDwEN6Jl83
 -----END CERTIFICATE-----
 PEM
 cd packages/money-judge
+P=get-paid,wallet-promises,people-pay
 export O
-P=get-paid,wallet-promises
-one() { timeout 400 node dist/play.js --part $P --from $1 --days 3 --at-once 3 --steps 50 --out "$O/d$1" > "$O/days-$1.txt" 2>&1; echo "$1 exit $?" >> "$O/known.txt"; }
+play() { timeout ${T:-1300} node dist/play.js --part ${Q:-$P} --from $1 --days 100000 --at-once 4 --steps 50 --out "$O/d" > "$O/days.txt" 2>&1; }
+known() { local part=$1 steps=$2 times=$3; shift 3; for t in $(seq $times); do for s in "$@"; do echo "$part $steps $t $s"; done; done | xargs -P 4 -L 1 bash -c 'timeout 400 node dist/play.js --part $0 --from $3 --days 1 --at-once 1 --steps $1 --out "$O/r$2-$3" > "$O/known-$2-$3.txt" 2>&1; echo "$3 $2 exit $?" >> "$O/known.txt"'; }
 case $MACHINE in
-1) one 70164500000;;
-2) one 1330000;;
-3) one 2147483000;;
-4) one 4294968000;;
-5) P=people-pay,wallet-promises; one 70164510000;;
-6) P=people-pay,wallet-promises; one 1331000;;
+1) known $P 50 5 1312068 1313029 1314044 1316071; known get-paid 50 5 1304081; T=600 play 1341000;;
+2) play 1342000;;
+3) play 1343000;;
+4) play 1344000;;
+5) Q=get-paid,wallet-promises play 1345000;;
+6) for n in 1 2 3 4 5 6; do timeout 400 node dist/plants.js --of get-paid --only $n --days 60 --from 2500 --out "$O/p" >> "$O/plants.txt" 2>&1; rm -rf "$O"/p/*/day-*.log; done; for n in 17 18 19 20; do timeout 400 node dist/plants.js --of wallet-promises --only $n --days 60 --from 2500 --out "$O/p" >> "$O/plants.txt" 2>&1;  rm -rf "$O"/p/*/day-*.log; done;;
 esac
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"

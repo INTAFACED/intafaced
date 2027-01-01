@@ -18,6 +18,7 @@ import { borrowedNow } from '../../base/borrowed.ts';
 import type { Command, Row as Found } from '../../base/command/index.ts';
 import { leadsThere } from '../../base/command/rows.ts';
 import { STOP_ENTRY } from '../../base/command/typed.ts';
+import { asksHeld, CHOICES } from '../../base/command/which.ts';
 import { Nearest } from '../../base/command/nearest.tsx';
 import { isZero } from '../../base/dec.ts';
 import { afterNextPicture, freeMoments } from '../../base/free.ts';
@@ -32,6 +33,7 @@ import { baseOf, coinOf, idOf, known, nowherePage, pageAt, type Page } from '../
 import { question, usePriceCommand } from '../first/scenario.tsx';
 import { Drawn, ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from '../glass/asked.tsx';
 import { useAskedMove } from '../glass/if-asked.ts';
+import { useWinAsked } from '../rooms/payday/win-row.tsx';
 import { Track } from '../glass/parts.tsx';
 import { GoIs } from '../glass/read-told.tsx';
 import { useSaid } from '../said.ts';
@@ -118,7 +120,7 @@ export function Finds({
         toOwnTrades(plug, () => walk.current('home'), true);
       },
       visit: (v, to, looking) => {
-        if (v.room === 'deal') to(pageAt(v) ?? { k: 'activity' });
+        if (v.room === 'deal' || (v.room === 'activity' && v.part?.startsWith('closed:'))) to(pageAt(v) ?? { k: 'activity' });
         else if (v.room === 'lab') {
           if (looking) return;
           field.current?.blur();
@@ -164,16 +166,18 @@ export function Finds({
     words = useKept([typed.open, typed.text, typed.rows, time], () =>
       (exact >= 0 && !asksNext(said)) || !typed.open ? null : asked(plug, typed.text, understood(typed.rows), typed.rows[0]),
     ),
+    win = useWinAsked(plug, query),
     home = room === 'home' && !under && !covered,
     asks = useAskedMove(times.line.shows ?? plug, query),
     /** What one price does is shown on Home itself. Anywhere else it is told in words. */ shows = home && !!asks?.only,
-    told = shows ? null : words;
+    told = shows || win ? null : words;
   const move = !told && (shows || !asks?.only) ? asks : null,
-    lead = useKept([on, said, told, move], () => (on && said && !told && move === null ? cmd.lead(on) : null)),
+    lead = useKept([on, said, told, move, !win], () => (on && said && !told && !win && move === null ? cmd.lead(on) : null)),
     page = lead && (lead.k === 'sure' || lead.k === 'suremoney' || lead.k === 'suresell') ? lead : null;
   /** The margin of a trade, and a coin bought or sold in words the line alone can't make an order of ("sell all my sol at 70"): the form opens with what was said in it. */
-  const form = useKept([typed.open, typed.text, typed.rows, told, move, page], () =>
+  const form = useKept([typed.open, typed.text, typed.rows, told, move, page, !win], () =>
     typed.open &&
+    !win &&
     !told &&
     move === null &&
     !page &&
@@ -224,6 +228,7 @@ export function Finds({
     }
     if (asking) return cmd.c.submit();
     if (r?.id === 'question') return cmd.c.run(r);
+    if (win && r === on) return goes(win.page);
     if (told && r === on) {
       const to = leadsTo(told);
       if (to) goes(to[1]);
@@ -265,7 +270,7 @@ export function Finds({
         .querySelector<HTMLElement>(other?.k === 'coin' && other.id === again.coin ? '[data-other]' : '.ans-go')
         ?.focus({ preventScroll: true });
   });
-  const one = !!asking || !!told || move !== null || !!page || !!form,
+  const one = !!asking || !!win || !!told || move !== null || !!page || !!form,
     rows =
       !typed.open || !typed.text || asking
         ? []
@@ -277,7 +282,8 @@ export function Finds({
           : onePage(
               typed.rows.filter((r) => !endsHere(r)),
               plug,
-            ).slice(0, 8),
+              // The question, and every answer to it.
+            ).slice(0, typed.rows.some((r) => asksHeld(r.off)) ? CHOICES + 1 : 8),
     /** Only lines stand there: with an answer above them it is no list to choose from. */ lists = !one && rows.length > 0,
     says = typed.groups.find((g) => g.says)?.title,
     /** One of the lines has its price beside it. */ priced = rows.map((r) => r.thing).find((t) => t.is === 'market')?.market.id,
@@ -358,6 +364,10 @@ export function Finds({
               {plain(x)}
             </p>
           ))}
+        </Answer>
+      ) : win ? (
+        <Answer title={win.title} go="Review" press={() => take(on)} foot="Nothing is sent yet.">
+          <p className="words">{win.words}</p>
         </Answer>
       ) : told ? (
         <Answer

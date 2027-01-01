@@ -77,8 +77,12 @@ export const ROOMS: readonly RoomOf[] = [
     under: 'pay',
     needs: ['get-paid'],
     engine: async (deps) => {
-      const [{ createGetPaid }, { saleCards }] = await Promise.all([import('./get-paid'), import('./card/sale.ts')]);
-      return { owner: deps.userId, sales: { ...createGetPaid(deps), cards: saleCards(deps) } };
+      const [{ createGetPaid }, { saleCards }, { rupiahTill }] = await Promise.all([
+        import('./get-paid'),
+        import('./card/sale.ts'),
+        import('./pay/rupiah-till.ts'),
+      ]);
+      return { owner: deps.userId, rupiah: rupiahTill(deps), sales: { ...createGetPaid(deps), cards: saleCards(deps) } };
     },
   }),
   roomOf<PayPart>({

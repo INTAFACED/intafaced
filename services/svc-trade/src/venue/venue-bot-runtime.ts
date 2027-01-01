@@ -30,6 +30,7 @@ import {
   type ServerAgentKeyStore,
   type ServerAgentVenueStatus,
 } from './server-agent-keys.js';
+import type { SessionReplaced } from './session-key.js';
 import { assertInteractive, isInteractive, UserVenueDoorError, type PreparedAnswer, type UserVenueDoor } from './user-venue-door.js';
 
 export const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
@@ -399,6 +400,10 @@ export class VenueBotRuntime {
     /** What stays on the list without this agent, and isn't set when its entry fills. */
     waitingExits: number;
     revokePending: boolean;
+    /** Every place at the exchange is taken, so allowing this ends trading in `replaces`. Null there: nobody trades with the one that goes. */
+    makesRoom: { readonly replaces: SessionReplaced | null } | null;
+    /** Every place is taken, and by nothing that can make room. */
+    placesFull: boolean;
   }> {
     this.requireSeed();
     const { venue, account } = await this.venueOf(spec.owner);
@@ -416,6 +421,16 @@ export class VenueBotRuntime {
           owner: account.owner,
           kind: this.deps.kind,
         });
+    const needed = status.approved
+      ? null
+      : await this.keys.placeNeeded({
+          door: this.deps.door,
+          principal: spec.principal,
+          kind: this.deps.kind,
+          owner: account.owner,
+          limit: venue.venue.namedAgentsOnMain,
+          status,
+        });
     const address = status.active?.agentAddress ?? this.deriveKey(spec.principal.userId, account.owner, nextGen).address.toLowerCase();
     return {
       agentAddress: address,
@@ -428,6 +443,8 @@ export class VenueBotRuntime {
       otherUses: others.reduce((all, one) => all + one, 0),
       waitingExits,
       revokePending: status.active === null && status.pendingRevoke !== null,
+      makesRoom: needed?.made ? { replaces: needed.made.replaces } : null,
+      placesFull: needed !== null && needed.made === null,
     };
   }
 

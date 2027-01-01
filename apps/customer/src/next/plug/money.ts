@@ -341,6 +341,8 @@ export interface Results {
   /** What the coins gained or lost. */
   coins: Dec;
   funding: Dec; // below zero is paid
+  /** The same as in `Sums`. */
+  pending?: number;
   fees: Dec; // below zero is paid
   rows: readonly ResultRow[]; // the biggest effect first
   /** Closed trades in the range. */
@@ -366,6 +368,8 @@ export interface ResultRow {
 export interface Day {
   /** When present, fees and results count only known amounts. Trades and funding are independent. */
   missingFees?: number;
+  /** The same as in `Sums`: so many amounts of funding are still missing in its figures. */
+  pending?: number;
   /** Midnight where the person is. */
   at: Time;
   closed: Dec;
@@ -430,6 +434,8 @@ export interface Line extends Event {
   /** A coin bought or sold: what arrived for it, a fee in the same asset paid, as in `OrderRecord.arrives`. Absent: it is no such line, or nobody can say. */
   arrives?: { amount: Dec; asset: string };
   where: Where | null;
+  /** The exchange has booked it and not said yet how much it was: `amount` and `effect` are null until then. Say that, never $0. */
+  pending?: true;
   /** They did it beside a copied account (`Holding.aside`): it isn't in `effect`, which is "0", and so in no sum. `fee` is still what it cost. */
   aside?: true;
   /** The exchange closed it by force. The same as `Fill.liquidation`: also of a part of a trade, and of one whose trade isn’t read. */
@@ -444,6 +450,8 @@ export interface Line extends Event {
 export interface Sums {
   /** Number of missing network fees in these lines. Affected figures are subtotals. */
   missingFees?: number;
+  /** How many of these lines are `pending`: what they come to is in none of these sums. */
+  pending?: number;
   /** Deposits, whole: what was sent is never taken off it. The same figure as `Change.deposits`. */
   in: Dec;
   /** What was sent to somebody or to another address, below zero. The same as `Change.withdrawals`. */

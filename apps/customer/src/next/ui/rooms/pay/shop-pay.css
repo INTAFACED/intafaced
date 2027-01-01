@@ -1,0 +1,111 @@
+.rm .py-till {
+  /* Who gets the money is read before the hold, so it is never cut off. */
+  & > header h2 {
+    font-size: 21px;
+    line-height: 1.25;
+    font-weight: 570;
+    letter-spacing: -0.025em;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    & span {
+      display: block;
+      font-size: 15px;
+      letter-spacing: 0;
+      color: var(--w2);
+    }
+  }
+  & > .rk-sum {
+    font-variant-numeric: tabular-nums;
+  }
+  & .py-much {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font-size: 40px;
+    line-height: 46px;
+    font-weight: 570;
+    letter-spacing: -0.026em;
+    color: var(--w1);
+    border-bottom: 1px solid rgba(var(--t3), 0.2);
+    & span {
+      color: var(--w3);
+    }
+    & input {
+      flex: 1;
+      min-width: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      letter-spacing: inherit;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+  & .py-sums {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    font-size: var(--rk-read);
+    line-height: 1.4;
+    & div {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    & dt {
+      color: var(--w3);
+    }
+    & dd {
+      margin: 0;
+      color: var(--w1);
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    & b {
+      font-weight: 600;
+    }
+  }
+  & .py-they {
+    display: grid;
+    gap: 4px;
+    padding: 16px;
+    border-radius: 12px;
+    background: rgba(var(--t3), 0.07);
+    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.2);
+    & strong {
+      font-size: 20px;
+      line-height: 1.3;
+      font-weight: 570;
+      color: var(--w1);
+    }
+    & small {
+      font-size: var(--rk-small);
+      color: var(--w3);
+    }
+    & .test-money {
+      margin-top: 8px;
+    }
+  }
+  & .py-tries {
+    display: grid;
+    gap: 6px;
+    margin-top: 10px;
+    & h3 {
+      font-size: var(--rk-read);
+      font-weight: 560;
+      color: var(--w2);
+    }
+    & > div {
+      display: grid;
+      justify-items: start;
+      gap: 4px;
+    }
+    & .py-hit {
+      width: 100%;
+    }
+    & svg[role='img'] {
+      width: min(100%, 244px);
+      height: auto;
+      border-radius: 9px;
+    }
+  }
+}

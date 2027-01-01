@@ -601,3 +601,57 @@ test('money that waits shows its amount, and a day says which figure is trades a
   expect(box.querySelector('h3')?.textContent).toMatch(/−\$1\.00$/);
   expect(box.querySelector('h3')?.textContent).not.toContain('trades and fees');
 });
+
+// Catches: "Funding $0.00" on top of the page for the minutes in which an hour was taken and its rate isn't published (#21876).
+test('funding that is taken and not told yet is never zero', async () => {
+  const today = midnight(Date.now());
+  const made: Day = {
+    at: today,
+    closed: '0',
+    funding: '0',
+    pending: 1,
+    fees: '-2.09',
+    booked: '-2.09',
+    cents: '-2.09',
+    soFar: '-2.09',
+    won: 0,
+    lost: 0,
+  };
+  const waits = partial<Line>({
+    id: 'funding-pending:1',
+    what: 'funding',
+    words: 'Funding for 11:00',
+    at: today + 1,
+    market: null,
+    amount: null,
+    effect: null,
+    fee: '0',
+    state: 'done',
+    pending: true,
+  });
+  const paidNow = partial<Line>({ ...waits, id: 'paid', words: 'BTC-PERP funding', market: 'BTC-PERP', amount: '-1', effect: '-1' });
+  const { pending: _not, ...told } = paidNow;
+  tall();
+  await choose('all', { all: reading([waits, told]) }, {}, new Map([[keyDay(today), made]]));
+  expect(box.querySelector('h3')!.textContent).toMatch(/1 amount pending.*−\$2\.09/);
+  expect([...box.querySelectorAll('.a-line')].map((one) => one.textContent)).toEqual([
+    expect.stringMatching(/^Funding for 11:00.*amount pending/),
+    expect.stringMatching(/−\$1\.00/),
+  ]);
+  const head = (days: readonly Day[]) => {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug: partial<Plug>({}) })}>
+          <RoomIs.Provider value={{ look: NOTHING, put: () => {}, lamp }}>
+            <Lead history="some" read days={days} trades={new Map()} name="Today" left={[]} />
+          </RoomIs.Provider>
+        </HouseIs.Provider>,
+      ),
+    );
+    return [box.querySelector('.a-facts')!.textContent, box.querySelector('.a-made')!.textContent];
+  };
+  expect(head([made])).toEqual([expect.stringContaining('FundingPending'), expect.stringContaining('1 amount pending')]);
+  expect(head([{ ...made, funding: '-1', booked: '-3.09', cents: '-3.09' }])[0]).toContain('Funding so far−$1.00');
+  const { pending: _told, ...whole } = made;
+  expect(head([whole]).join()).not.toMatch(/pending/i);
+});

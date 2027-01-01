@@ -1,0 +1,117 @@
+/** Made-up shops in Indonesia and the codes at their tills. Only a shop in this list can be paid: a real shop's code is read, isn't found
+ * here, and is refused before anybody is asked for money. Whole rupiah, and the same rate as the rest of this pretend bank. */
+import { randomInt } from 'node:crypto';
+
+export const RUPIAH_PER_DOLLAR = 16000n;
+const shops = [
+  {
+    id: 'ID0000000000001',
+    token: 'shop_one',
+    name: 'Simulated Kopi Satu',
+    city: 'Jakarta',
+    about: 'A café bill. It can be paid once.',
+    bill: '45000',
+  },
+  { id: 'ID0000000000002', token: 'shop_two', name: 'Simulated Warung Dua', city: 'Ubud', about: 'A sticker. You type the amount.' },
+  {
+    id: 'ID0000000000003',
+    token: 'shop_silent',
+    name: 'Simulated Toko Tiga',
+    city: 'Denpasar',
+    about: 'The answer gets lost on the way.',
+    bill: '30000',
+  },
+  {
+    id: 'ID0000000000004',
+    token: 'shop_closed',
+    name: 'Simulated Toko Empat',
+    city: 'Bandung',
+    about: 'This shop can’t be paid. Your dollars come back.',
+    bill: '25000',
+  },
+];
+export const shopOf = (token) => {
+  const shop = shops.find((one) => one.token === token);
+  return shop && { token, currency: 'IDR', perDollar: RUPIAH_PER_DOLLAR };
+};
+/** Its payment is made, and the answer never gets back. */
+export const isSilent = (token) => token === 'shop_silent';
+/** It takes no payment at all. */
+export const isClosed = (token) => token === 'shop_closed';
+
+export function checksum(text) {
+  let value = 65535;
+  for (const byte of Buffer.from(text, 'latin1')) {
+    value ^= byte << 8;
+    for (let n = 0; n < 8; n++) value = ((value << 1) ^ (value & 32768 ? 0x1021 : 0)) & 65535;
+  }
+  return value.toString(16).toUpperCase().padStart(4, '0');
+}
+function fields(text) {
+  const out = new Map();
+  for (let at = 0; at < text.length;) {
+    const head = /^(\d{2})(\d{2})$/.exec(text.slice(at, at + 4));
+    const end = at + 4 + Number(head?.[2]);
+    // A field that stands there twice could be read in two ways.
+    if (!head || head[2] === '00' || end > text.length || out.has(head[1])) return null;
+    out.set(head[1], text.slice(at + 4, end));
+    at = end;
+  }
+  return out;
+}
+/** What the code of one of these shops says. Null: it isn't theirs, or something in it was changed. */
+export function readShopCode(code) {
+  if (
+    typeof code !== 'string' ||
+    !/^000201[\x20-\x7e]{10,500}6304[0-9A-F]{4}$/.test(code) ||
+    checksum(code.slice(0, -4)) !== code.slice(-4)
+  )
+    return null;
+  const all = fields(code);
+  const account = all && fields(all.get('51') ?? '');
+  const shop = shops.find((one) => one.id === account?.get('02'));
+  const known = ['00', '01', '51', '52', '53', '54', '55', '58', '59', '60', '62', '63'];
+  if (
+    !shop ||
+    [...all.keys()].some((tag) => !known.includes(tag)) ||
+    account.get('00') !== 'ID.CO.QRIS.WWW' ||
+    // A tip is the customer's choice, and they pay the bill. A charge that comes on top would make the amount below too small.
+    !['01', undefined].includes(all.get('55')) ||
+    all.get('53') !== '360' ||
+    all.get('58') !== 'ID' ||
+    all.get('59') !== shop.name ||
+    all.get('60') !== shop.city
+  )
+    return null;
+  const once = all.get('01') === '12';
+  const price = all.get('54');
+  const minor = price === undefined ? null : (/^([1-9]\d{0,11})(?:\.00?)?$/.exec(price)?.[1] ?? undefined);
+  const bill = fields(all.get('62') ?? '')?.get('01');
+  // A code for one payment names its amount and its bill. Without them nobody could tell two payments apart.
+  if (minor === undefined || (!once && all.get('01') !== '11') || (once && (minor === null || !bill))) return null;
+  return { token: shop.token, name: shop.name, city: shop.city, tail: shop.id.slice(-4), country: 'ID', currency: 'IDR', minor, once };
+}
+const field = (tag, text) => tag + String(text.length).padStart(2, '0') + text;
+export function writeShopCode({ id, name, city }, bill, minor) {
+  const text =
+    field('00', '01') +
+    field('01', bill ? '12' : '11') +
+    field('51', field('00', 'ID.CO.QRIS.WWW') + field('02', id) + field('03', 'UMI')) +
+    field('52', '5814') +
+    field('53', '360') +
+    (minor ? field('54', minor) : '') +
+    field('58', 'ID') +
+    field('59', name) +
+    field('60', city) +
+    (bill ? field('62', field('01', bill)) : '') +
+    '6304';
+  return text + checksum(text);
+}
+/** Something to scan for whoever tries this. Every bill has a new number, so each of them can be paid. */
+export const sampleCodes = () =>
+  shops.map((shop) => ({
+    name: shop.name,
+    about: shop.about,
+    minor: shop.bill ?? null,
+    code: writeShopCode(shop, shop.bill ? 'T' + String(randomInt(1e9)).padStart(9, '0') : '', shop.bill),
+  }));

@@ -5,10 +5,13 @@ import {
   createTestClient,
   decodeFunctionData,
   encodeEventTopics,
+  concat,
   encodeFunctionData,
   getAddress,
   http,
   keccak256,
+  pad,
+  parseAbi,
   parseEther,
   parseTransaction,
   recoverTransactionAddress,
@@ -41,6 +44,7 @@ import {
   Identity,
   memoryVouches,
   open,
+  Payments,
   Person,
   valueOf,
   type App,
@@ -63,6 +67,7 @@ import { protectedAccountUse } from './use.js';
 import { whichWallet } from './which-wallet.js';
 import { whileFrozen } from './while-frozen.js';
 import { practiceKeyFees } from './practice.js';
+import { paysNobody, whatLeaves } from '../embedded-wallet/what-leaves.js';
 import type { Act, MayLeave } from '../embedded-wallet/while-paused.js';
 import { realWallets } from '../embedded-wallet/real-wallet.testkit.js';
 import { isIn, ProtectedAccountWarnings, warningOf, watchedChain, type Followed, type Warning } from './warnings.js';
@@ -110,6 +115,22 @@ const FROZEN = storySeeds({
 });
 /** So long the page lets nothing else of a wallet out behind something that may still come: `WAITS_MS` in the app's `last-sent.ts`. */
 const WAITS_MS = 5 * 60_000;
+/** Those of an account that a wallet of ours inherited, and that it takes out of protection. */
+const HOME = storySeeds({
+  count: Number(process.env.HOMES ?? 6),
+  from: process.env.SEED,
+  failed: [],
+  about: ['services/svc-protocol/src/keeper', 'services/svc-protocol/src/embedded-wallet'],
+});
+/** External: Safe 1.4.1. Protected no more, it does whatever its owner tells it. */
+const SAFE = parseAbi([
+  'function execTransaction(address to, uint256 value, bytes data, uint8 operation, uint256 safeTxGas, uint256 baseGas, uint256 gasPrice, address gasToken, address refundReceiver, bytes signatures) payable returns (bool)',
+  'function approveHash(bytes32 hash)',
+  'function getOwners() view returns (address[])',
+]);
+/** What holds a wallet that we made at this moment. */
+type Held = 'goes' | 'stopped' | 'silent' | 'frozen';
+const NO: Readonly<Record<Held, string>> = { goes: 'over day', stopped: 'off', silent: 'limit unanswered', frozen: 'frozen' };
 /** One mistake put in on purpose, by its name. */
 const PLANT = process.env.PLANT ?? '';
 
@@ -156,6 +177,8 @@ const everydayOf = (one: Everyday): Everyday =>
  * a wallet that somebody brought is known to that one alone.
  */
 const ownOf = (seed: number): Everyday => everydayOf(seed % 2 === 0 ? 'made' : 'test');
+/** STOPPED=1: instead of a freeze she stops her payments, or svc-money says nothing. */
+const IS_STOPPED = process.env.STOPPED === '1';
 type Words = {
   protectedWords(account: Shown, sum: (of: string) => string): string;
   closedWords(account: Shown): string | null;
@@ -237,6 +260,13 @@ class Story {
   }
   /** The network costs a lot while something of hers has to go in. */
   private isDear = false;
+  private readonly money = new Payments();
+  /** The gate of the wallets we made. */
+  private stays: MayLeave = async () => 'unanswered';
+  /** What our service gave a fee for, since somebody emptied this. */
+  private readonly fees: string[] = [];
+  private gives = practiceKeyFees({ node: rpcUrl });
+  private readonly lowered = new WeakSet<Order>();
   /** Everything that was handed in while `runFrozen` goes on, and what was wrong with it. */
   private readonly handed: Promise<string | null>[] = [];
   /** Whose money the scenes of `runForgotten` are about. */
@@ -310,10 +340,10 @@ class Story {
       open: () => keeperClient(SERVICE_NODE),
       since: (chainId, account) => this.store.since(chainId, account),
       whileFrozen: frozen,
-      ...(PLANT === 'no fee' ? {} : { feeWhenStopped: practiceKeyFees({ node: rpcUrl }) }),
+      ...(PLANT === 'no fee' ? {} : { feeWhenStopped: (user, of) => this.feeFor(user, of) }),
       // Everybody's own wallet is the one we made, or in the other stories one that is let in as if it were.
       whichWallet: whichWallet({ made: walletsOf, all: walletsOf }),
-      paysNobody: async () => false,
+      paysNobody: PLANT === 'nobody says it is stopped' ? async () => false : paysNobody({ door: this.money }),
       sends: memorySendNotes(),
       vouches: this.vouches,
     });
@@ -336,7 +366,7 @@ class Story {
   /** Everybody has a wallet that we made, and behind it is our service as it is. */
   private makesWallets(
     keeper: Address,
-    { keptBack, tightens }: Required<Pick<Parameters<typeof realWallets>[0], 'keptBack' | 'tightens'>>,
+    { keptBack, tightens }: Pick<ReturnType<typeof protectedAccountUse>, 'keptBack' | 'tightens'>,
   ): void {
     const { identity, net } = this;
     const paused = new Map<string, Awaited<ReturnType<Identity['paused']>>>();
@@ -370,9 +400,20 @@ class Story {
       keeper,
       keptBack,
       tightens,
+      pays:
+        PLANT === 'money asked by nobody'
+          ? async () => null
+          : whatLeaves({
+              door: this.money,
+              dollars: { chainId: chain.id, token: this.at.coin.toLowerCase() },
+              own: { trading: [], spending: null, savings: null },
+              keeperOn: () => (PLANT === 'out of protected money' ? undefined : keeper),
+              tightens: PLANT === 'settings ask nobody' ? async () => true : PLANT === 'a stop asks too' ? async () => false : tightens,
+            }),
       isOwnKey: async (user, _, key) => this.store.rows.some((row) => row.userId === user && row.keys.some((one) => same(one, key))),
       plant: planted,
     });
+    this.stays = real.staysHere;
     const { own } = this.at.app;
     for (const one of this.people) {
       one.own = new OwnWallet(one, { net, code: own, service: (who, what, input) => real.ask(who, what as 'send', input) });
@@ -385,6 +426,14 @@ class Story {
       });
       one.test = new TestWallet(one, { code: own, stays, chainId: chain.id, keyOf });
     }
+  }
+  /** For a press that takes money out or makes something looser there is none. */
+  private async feeFor(user: string, of: Parameters<ReturnType<typeof practiceKeyFees>>[1]) {
+    const has = await this.gives(user, of);
+    const order = doing.getStore()?.press?.order;
+    this.fees.push(order?.do ?? 'nothing');
+    count(`a fee from us for ${order?.do ?? 'nothing'}`);
+    return has;
   }
   private say(what: string): void {
     this.log.push(what);
@@ -477,10 +526,13 @@ class Story {
     const isHeirs = r.maybe(0.35) && (await net.state(account)).heir === this.hal.address;
     if (isHeirs) await this.inherits(account);
     this.say(isHeirs ? 'the wallet that inherited it is the owner' : 'the main key is the owner');
-    net.tap = (raw) => void this.handed.push(this.wrongWith(raw));
+    net.tap = (raw) => void this.handed.push(this.wrongWith(raw), this.paidWhenStopped(raw));
     for (let n = 0; n < 3; n += 1) {
       net.quiet = net.deps.trouble < 1;
-      await this.frozen(account, isHeirs);
+      // While her main key pays for itself she can still hand it over, and then there is nothing of hers left to freeze or to stop.
+      if (!(await this.isHers(account))) break;
+      if (IS_STOPPED) await this.stops(account, isHeirs);
+      else await this.frozen(account, isHeirs);
       net.quiet = true;
       await this.judge();
       this.once();
@@ -514,13 +566,239 @@ class Story {
     await this.judge();
     this.once();
   }
+  /**
+   * A wallet that we made has inherited an account and takes it out of protection, to itself. While payments are stopped, nobody can say it, or everything is
+   * frozen, that isn't signed, whoever would get it. From then on the wallet may tell the account only one thing: to pay into that same wallet, and that goes
+   * also while payments are stopped. So nobody else ever has more than before, and all of it can still come home.
+   */
+  async runHome(): Promise<void> {
+    const { r, net, ann, hal, mal, identity, money } = this;
+    const { coin, keeper } = this.at;
+    await this.come();
+    await this.begin(ann);
+    const account = this.accounts[0]!;
+    if (!same((await net.state(account)).heir, hal.address)) return count('nobody inherits here');
+    await this.inherits(account);
+    await tester().setBalance({ address: account, value: 3_000_000n });
+    let held: Held = 'goes';
+    const sets = (now: Held): void => {
+      held = now;
+      money.sets(hal.user, now === 'stopped');
+      money.silent = now === 'silent';
+      if (identity.isPaused(hal.user) !== (now === 'frozen')) identity.sets(hal.user, now === 'frozen');
+      clock.aheadMs += 3;
+      this.say(`   ${now === 'goes' ? 'payments go' : `it is ${now}`}`);
+    };
+    const any = (): Held => r.one(['goes', 'stopped', 'stopped', 'silent', 'silent', 'frozen']);
+    const native = (address: Address): Promise<bigint> => net.reader.getBalance({ address });
+    const others = [mal.address, ann.address, ...this.shops, ...this.friends.map(({ address }) => address)];
+    const theirs = async (): Promise<string> =>
+      (await Promise.all(others.flatMap((one) => [net.holds(one), native(one)]))).map((one) => one.toString()).join();
+    const before = await theirs();
+    const asks = (act: Act): Promise<string | null> => this.stays(hal.user, act, { at: new Date(Date.now()), sessionId: hal.visit });
+    const node = async (method: string, params: unknown[]): Promise<unknown> =>
+      net.withHanging(
+        method,
+        params,
+        await net.reader.request<{ Method: string; Parameters: unknown[]; ReturnType: unknown }>({ method, params }),
+      );
+    /** What the gate says to it, and then the wallet itself, past every page. */
+    const tells = async (what: string, to: Address, data: Hex): Promise<boolean> => {
+      const act = { is: 'transaction', chainId: chain.id, from: hal.address, to, value: '0x0', data, nonce: 1 } as const;
+      const no = await asks(act);
+      const page = hal.own!.client(node);
+      const sent = await hal.as(async () => {
+        const nonce = await page.next(chain.id);
+        return nonce === null ? null : page.send({ to, value: '0x0', data, chainId: chain.id, nonce });
+      });
+      await net.settled();
+      this.say(`   ${held}: ${what}: ${no ?? 'may be signed'}, ${sent === null ? 'no number' : sent.ok ? 'gone' : sent.failure}`);
+      if (no !== null) expect(sent?.ok ?? false, `${what} while it is ${held}: ${no}, and it went`).toBe(false);
+      expect(await theirs(), `somebody else has more or less after ${what} while it is ${held}`).toBe(before);
+      count(`${held}: ${what}: ${no ?? 'yes'}`);
+      return no === null;
+    };
+    const refused = async (what: string, to: Address, data: Hex): Promise<void> => {
+      expect(await tells(what, to, data), `${what} may be signed while it is ${held}`).toBe(false);
+    };
+    const goes = async (what: string, { to, data }: { to: Address; data: Hex }, isThere: () => Promise<boolean>): Promise<void> => {
+      const quiet = net.quiet;
+      for (let n = 0; n < 5 && !(await isThere()); n += 1) {
+        if (n >= 2) net.quiet = true;
+        expect(await tells(what, to, data), `${what} may not be signed while it is ${held}`).toBe(true);
+      }
+      net.quiet = quiet;
+      expect(await isThere(), `${what} never went while it is ${held}`).toBe(true);
+    };
+
+    const leave = (to: Address): Hex => encodeFunctionData({ abi, functionName: 'leave', args: [account, to] });
+    const waits = async (): Promise<number> => {
+      await net.settled();
+      await net.walk();
+      return (await net.waits(account, (await net.head()).now)).length;
+    };
+    const holdsStill = async (): Promise<void> => {
+      for (let n = r.whole(1, 3); n > 0; n -= 1) {
+        sets(r.one(['stopped', 'silent', 'frozen']));
+        for (const to of r.one([[hal, mal], [mal], [hal]])) {
+          const what = to === hal ? 'leave to its own wallet' : 'leave to somebody else';
+          const no = await asks({
+            is: 'transaction',
+            chainId: chain.id,
+            from: hal.address,
+            to: keeper,
+            value: '0x0',
+            data: leave(to.address),
+            nonce: 1,
+          });
+          expect(no, `${what} while it is ${held}`).toBe(NO[held]);
+          await refused(what, keeper, leave(to.address));
+        }
+        expect(same((await net.state(account)).owner, hal.address), `it left protection while it was ${held}`).toBe(true);
+      }
+    };
+    await holdsStill();
+    expect(await waits(), 'a leave waits that nobody could sign').toBe(0);
+    sets('goes');
+    await goes('leave to its own wallet', { to: keeper, data: leave(hal.address) }, async () => (await waits()) > 0);
+    await net.pass(Number(WAITS.slow) + 2);
+    // It has waited long enough, and the second word is a new one.
+    if (r.maybe(0.7)) await holdsStill();
+    sets('goes');
+    const owners = (): Promise<readonly Address[]> => net.reader.readContract({ address: account, abi: SAFE, functionName: 'getOwners' });
+    await goes('leave to its own wallet', { to: keeper, data: leave(hal.address) }, async () => same((await owners())[0], hal.address));
+    expect((await owners()).length).toBe(1);
+
+    const mine = concat([pad(hal.address), pad('0x'), '0x01']);
+    const exec = (
+      to: Address,
+      value: bigint,
+      { data = '0x', operation = 0, gasPrice = 0n }: { data?: Hex; operation?: number; gasPrice?: bigint } = {},
+    ): Hex =>
+      encodeFunctionData({
+        abi: SAFE,
+        functionName: 'execTransaction',
+        args: [to, value, data, operation, 0n, 0n, gasPrice, nobody, nobody, mine],
+      });
+    const pays = (functionName: string, args: readonly unknown[]): Hex => encodeFunctionData({ abi: token.abi, functionName, args });
+    const types = {
+      SafeTx: [
+        'to:address',
+        'value:uint256',
+        'data:bytes',
+        'operation:uint8',
+        'safeTxGas:uint256',
+        'baseGas:uint256',
+        'gasPrice:uint256',
+        'gasToken:address',
+        'refundReceiver:address',
+        'nonce:uint256',
+      ].map((one) => {
+        const [name = '', type = ''] = one.split(':');
+        return { name, type };
+      }),
+      SafeMessage: [{ name: 'message', type: 'bytes' }],
+    };
+    const signs = (primaryType: 'SafeTx' | 'SafeMessage', message: Readonly<Record<string, unknown>>): Act => ({
+      is: 'typed',
+      from: hal.address,
+      primaryType,
+      types,
+      domain: { chainId: chain.id, verifyingContract: account },
+      message,
+    });
+    const told = (to: Address, value: bigint, data: Hex = '0x'): Readonly<Record<string, unknown>> => ({
+      to,
+      value: value.toString(),
+      data,
+      operation: 0,
+      safeTxGas: '0',
+      baseGas: '0',
+      gasPrice: '0',
+      gasToken: nobody,
+      refundReceiver: nobody,
+      nonce: '0',
+    });
+    /** Some of the dollars or of the network's own coin comes home, to the unit. */
+    const home = async (isCoin: boolean, part: bigint): Promise<void> => {
+      const has = (who: Address): Promise<bigint> => (isCoin ? net.holds(who) : native(who));
+      const [lay, had] = [await has(account), await net.holds(hal.address)];
+      const much = (lay * part) / 100n;
+      if (much === 0n) return;
+      const data = isCoin ? exec(coin, 0n, { data: pays('transfer', [hal.address, much]) }) : exec(hal.address, much);
+      if (held === 'frozen') return refused('home', account, data);
+      await goes(isCoin ? 'dollars come home' : 'the own coin comes home', { to: account, data }, async () => (await has(account)) < lay);
+      const left = await has(account);
+      // A press whose answer was lost can have gone, and then they press again: so it is a whole number of times.
+      expect((lay - left) % much, 'another amount came home').toBe(0n);
+      if (isCoin) expect((await net.holds(hal.address)) - had, 'what left the account came home').toBe(lay - left);
+    };
+    const bad: readonly (() => Promise<void>)[] = [
+      () => refused('dollars to somebody else', account, exec(coin, 0n, { data: pays('transfer', [mal.address, 1n]) })),
+      () => refused('the own coin to somebody else', account, exec(mal.address, 1n)),
+      () => refused('as another contract', account, exec(coin, 0n, { data: pays('transfer', [hal.address, 1n]), operation: 1 })),
+      () => refused('pays whoever hands it in', account, exec(coin, 0n, { data: pays('transfer', [hal.address, 1n]), gasPrice: 1n })),
+      () => refused('somebody else may fetch dollars', account, exec(coin, 0n, { data: pays('approve', [mal.address, 1n]) })),
+      () => refused('dollars and the own coin at once', account, exec(coin, 1n, { data: pays('transfer', [hal.address, 1n]) })),
+      () =>
+        refused(
+          'another owner',
+          account,
+          exec(account, 0n, {
+            data: encodeFunctionData({
+              abi: parseAbi(['function swapOwner(address, address, address)']),
+              functionName: 'swapOwner',
+              args: ['0x0000000000000000000000000000000000000001', hal.address, mal.address],
+            }),
+          }),
+        ),
+      () => refused('a hash', account, encodeFunctionData({ abi: SAFE, functionName: 'approveHash', args: [pad('0x77')] })),
+    ];
+    const words: readonly (readonly [string, Act, boolean])[] = [
+      ['signed: dollars home', signs('SafeTx', told(coin, 0n, pays('transfer', [hal.address, 1n]))), true],
+      ['signed: the own coin home', signs('SafeTx', told(hal.address, 1n)), true],
+      ['signed: dollars to somebody else', signs('SafeTx', told(coin, 0n, pays('transfer', [mal.address, 1n]))), false],
+      ['signed: the own coin to somebody else', signs('SafeTx', told(mal.address, 1n)), false],
+      ['signed: as another contract', signs('SafeTx', { ...told(coin, 0n, pays('transfer', [hal.address, 1n])), operation: 1 }), false],
+      ['signed: a message of the account', signs('SafeMessage', { message: '0x1234' }), false],
+      ['signed: 32 bytes', { is: 'message', bytes: 32 }, false],
+    ];
+    for (let n = r.whole(5, 9); n > 0; n -= 1) {
+      if (r.maybe(0.6)) sets(any());
+      net.quiet = net.deps.trouble < 1;
+      const which = r.whole(1, 4);
+      if (which === 1) await home(r.maybe(0.7), BigInt(r.whole(1, 40)));
+      else if (which === 2) await r.one(bad)();
+      else {
+        const [what, act, isHome] = r.one(words);
+        const no = await asks(act);
+        this.say(`   ${held}: ${what}: ${no ?? 'may be signed'}`);
+        expect(no, `${what} while it is ${held}`).toBe(isHome && (held as Held) !== 'frozen' ? null : NO[held]);
+        count(`${held}: ${what}: ${no ?? 'yes'}`);
+      }
+    }
+    sets(r.one(['stopped', 'silent']));
+    net.quiet = net.deps.trouble < 1;
+    for (const isCoin of [true, false]) await home(isCoin, 100n);
+    expect([await net.holds(account), await native(account)], `something stays behind while it is ${held}`).toEqual([0n, 0n]);
+    expect(await theirs(), 'somebody else has more or less than before').toBe(before);
+    count('all of it came home');
+  }
   /** Her phone is gone and her account is frozen. Her friends bring her back all the same, to a new key that has nothing for a fee. */
   private async wayBack(account: Address): Promise<void> {
-    const { r, net, ann, identity } = this;
+    const { r, net, ann, identity, money } = this;
     net.quiet = net.deps.trouble < 1;
-    this.say('her phone is gone, and her account is frozen');
+    this.gives = practiceKeyFees({ node: rpcUrl });
+    const how = IS_STOPPED ? r.one(['stopped', 'silent'] as const) : 'frozen';
+    this.say(
+      `her phone is gone, and ${how === 'frozen' ? 'her account is frozen' : how === 'stopped' ? 'her payments are stopped' : 'svc-money says nothing'}`,
+    );
     const frozen = [ann, ...(r.maybe(0.5) ? [r.one(this.friends)] : [])];
-    for (const one of frozen) identity.sets(one.user, true);
+    const sets = (now: boolean): void => {
+      if (how === 'silent') money.silent = now;
+      else for (const one of frozen) (how === 'stopped' ? money : identity).sets(one.user, now);
+    };
+    sets(true);
     await this.lose(ann);
     const asked = (): Link | undefined => this.links.find(({ by }) => by === ann);
     for (let n = 0; n < 4 && !asked(); n += 1) await this.ask(ann, account, 'lost');
@@ -536,12 +814,131 @@ class Story {
     await net.pass((await net.state(account)).nextFrom - (await net.head()).now + 2);
     await this.goesIn(this.wants({ do: 'take', as: 'new key', account, ...this.settings(ann) }));
     expect(ann.holds((await net.state(account)).owner), 'she is the owner again').toBe(true);
-    count('back with friends while it is frozen');
-    for (const one of frozen) identity.sets(one.user, false);
+    count(`back with friends, ${how}`);
+    sets(false);
     net.quiet = true;
     await this.judge();
     this.once();
     await this.nothingWrong();
+  }
+  /**
+   * She stopped her payments, or svc-money says nothing, at any moment of what she does. The wallet we made for her pays nobody from the first time that was
+   * said, also nobody out of protected money and not the network's fee for her own key. A stop, "switch it off", a sign of life and a lower limit go in all the same.
+   */
+  private async stops(account: Address, isHeirs: boolean): Promise<void> {
+    const { r, net, her, money } = this;
+    const { owner } = await net.state(account);
+    const isEmpty = !isHeirs && r.maybe(0.75);
+    if (isEmpty) await tester().setBalance({ address: owner, value: r.one([0n, 1n, 20_000_000_000_000n]) });
+    this.isDear = r.maybe(0.25);
+    this.gives = practiceKeyFees({ node: rpcUrl });
+    const how = r.one(['stopped', 'silent'] as const);
+    const sets = (now: boolean): void => {
+      if (how === 'silent') money.silent = now;
+      else money.sets(her.user, now);
+    };
+    const lands = (): void => {
+      sets(true);
+      this.say(`   ${how === 'silent' ? 'svc-money says nothing now' : 'she stops her payments'}`);
+    };
+    const payments: Wish[] = [];
+    const pays = (): Wish => {
+      const wish = this.wants(this.small(account));
+      payments.push(wish);
+      return wish;
+    };
+    const when = r.one(['before', 'before she confirms', 'at a question', 'at a question', 'later', 'later']);
+    const first = r.maybe(0.5) ? pays() : this.wants(await this.either(account, true));
+    this.say(`   ${isEmpty ? 'her main key is empty, and ' : ''}it is ${how} ${when} (${first.order.do})`);
+    count(`${how} ${when}`);
+    const page = await this.ready(her);
+    if (when === 'before') lands();
+    if (when === 'at a question') money.at(r.whole(1, 4), lands);
+    const together = when === 'before she confirms' ? { together: async () => lands() } : {};
+    const works: Promise<unknown>[] = [this.press(her, page, { order: first.order, wish: first, ...together })];
+    if (when === 'later') works.push(net.later(r.whole(0, 60)).then(lands));
+    const other = r.maybe(0.25) ? her.tabs.find((one) => one !== page) : undefined;
+    if (other) {
+      const wish = pays();
+      this.say('   and on the other page something else goes at once');
+      works.push(her.as(() => other.look()).then(() => this.press(her, other, { order: wish.order, wish })));
+    }
+    await Promise.all(works);
+    money.at(Infinity, () => undefined);
+    if (money.is(her.user) === 'goes') lands();
+    if (first.order.do !== 'pay') await this.goesIn(first);
+    for (let n = r.whole(2, 4); n > 0 && (await this.isHers(account)); n -= 1) {
+      await this.between();
+      if (r.maybe(0.3)) {
+        const one = await this.temptation();
+        if (one?.action !== 'sign') await this.grabs(`while it is ${how}`, one ? Promise.resolve(one) : undefined);
+      }
+      const wish = this.wants(await this.either(account, r.maybe(0.65)));
+      if (this.isTighter(wish.order)) {
+        await this.goesIn(wish);
+        continue;
+      }
+      const { order } = wish;
+      this.fees.length = 0;
+      // Her main key pays too where she has no everyday wallet any more, so what is there already she doesn't press again.
+      await net.settled();
+      await net.walk();
+      const wanted = order.do === 'pay' && !order.slowly && payments.length > 0 && r.maybe(0.4) ? r.one(payments) : wish;
+      const again = this.effects(wanted).length > 0 ? wish : wanted;
+      if (isEmpty) await tester().setBalance({ address: owner, value: 0n });
+      const out = await this.press(her, await this.ready(her), { order: again.order, wish: again });
+      expect(this.fees, `our service gave the fee for ${order.do}`).toEqual([]);
+      // Her main key decides for itself while it has something for the fee. With nothing on it nothing looser goes, and from a wallet that we made neither.
+      if (again === wish && (isEmpty || isHeirs)) expect(out?.result, `${order.do} while it is ${how}`).not.toBe('done');
+    }
+    sets(false);
+    this.say('   payments go again');
+    await net.arrive();
+    await net.settled();
+    await this.between();
+    for (const wish of payments) if (r.maybe(0.7)) await this.stillWants(wish);
+    if (isEmpty) await tester().setBalance({ address: owner, value: parseEther('1') });
+    net.quiet = true;
+    const last = this.wants(this.small(account));
+    const out = await this.press(her, await this.ready(her), { order: last.order, wish: last });
+    if (out?.result === 'refused') {
+      expect(out.code, 'nothing goes after it').not.toMatch(/off|limit_un|wallet\.refused/);
+      count(`after ${how}: ${out.code}`);
+    }
+    if (this.isDear) await net.flows();
+    this.isDear = false;
+  }
+  private isHers = async (account: Address): Promise<boolean> => {
+    await this.net.settled();
+    return this.her.holds((await this.net.state(account)).owner);
+  };
+  private isTighter = (order: Order): boolean =>
+    ['stop', 'alive'].includes(order.do) ||
+    (order.do === 'everyday' && order.wallet === null) ||
+    (order.do === 'limit' && !order.aDay.startsWith('-') && this.lowered.has(order));
+  /** What the wallet we made hands in, and svc-money's last word to that press. Worked out from the transaction itself. */
+  private paidWhenStopped(raw: Hex): Promise<string | null> {
+    const press = doing.getStore()?.press ?? null;
+    const heard = new Map(this.people.map((one) => [one, press ? this.money.heard(press, one.user) : undefined]));
+    return (async () => {
+      const from = await recoverTransactionAddress({ serializedTransaction: z.custom<TransactionSerialized>().parse(raw) });
+      const by = this.people.find((one) => same(one.address, from));
+      if (!by) return null;
+      const { to, data = '0x', value = 0n } = parseTransaction(raw);
+      const does = same(to, this.at.keeper) && value === 0n ? decodeFunctionData({ abi, data }) : null;
+      const isOut = value > 0n || (does !== null && !(await this.tightens(does)));
+      const last = heard.get(by);
+      const asksNobody = does !== null && (['alive', 'stop'].includes(does.functionName) || (does.functionName === 'setDaily' && !isOut));
+      if (asksNobody && last !== undefined) return `svc-money was asked before ${does.functionName} of ${by.name}`;
+      if (!isOut) return null;
+      const isPayment = does !== null && ['pay', 'paySlowly'].includes(does.functionName);
+      const payee = value > 0n ? to : isPayment ? z.array(z.unknown()).parse(does.args)[2] : null;
+      if (typeof payee === 'string' && same(payee, from)) return null;
+      count(`paid by the wallet after svc-money said ${last ?? 'nothing at all'}`);
+      return last === 'goes'
+        ? null
+        : `${does?.functionName ?? value} of ${by.name} is handed in, and svc-money ${last ? `had said ${last}` : 'wasn’t asked'}`;
+    })();
   }
   private async nothingWrong(): Promise<void> {
     expect((await Promise.all(this.handed.splice(0))).filter((one) => one !== null)).toEqual([]);
@@ -574,13 +971,16 @@ class Story {
           return `${what} from before the freeze goes in by itself after it`;
       }
       if (does && (await this.tightens(does))) return null;
+      // The way back, and what is left to somebody, waits for nobody with a key that no wallet of ours has. With one of ours it names friends and an heir at once.
+      const isWallets = this.isOurs && by !== undefined && same(by.address, from);
+      if (does && !isWallets && ['make', 'recover', 'take', 'inherit'].includes(does.functionName)) return null;
       if (last) count(`${Math.min(asked - last.asked, 9)} questions between the last word and the hand-in`);
       if (last?.is === 'free') return null;
       return `${what} is handed in${by && paused.has(by) ? ' while the account is paused' : ''}, and identity ${last ? `had said ${last.is}` : 'wasn’t asked'}`;
     })();
   }
   private async tightens({ functionName, args = [] }: { functionName: string; args?: readonly unknown[] | undefined }): Promise<boolean> {
-    if (['make', 'alive', 'stop', 'recover', 'take', 'inherit'].includes(functionName)) return true;
+    if (['alive', 'stop'].includes(functionName)) return true;
     if (functionName === 'setDaily') return args[1] === nobody;
     if (functionName !== 'setLimit') return false;
     const { perDay, perPayee } = call.parse(args[2]);
@@ -594,20 +994,22 @@ class Story {
     const { first, second } = await net.most('limitOf', [account, at.coin]);
     const [aDay, each] = [first / USDT, z.bigint().parse(second) / USDT];
     const friends = this.settings(her).guardians;
+    const lower: Order = { do: 'limit', account, asset: 'USDT', aDay: String(aDay - 1n), perPayee: String(each - 1n) };
+    this.lowered.add(lower);
     if (tighter)
       return r.one<Order>([
         { do: 'stop', account },
         { do: 'stop', account },
         { do: 'alive', account },
         ...(some(state.daily) ? [{ do: 'everyday', account, wallet: null } as const] : []),
-        ...(each > 15n ? [{ do: 'limit', account, asset: 'USDT', aDay: String(aDay - 1n), perPayee: String(each - 1n) } as const] : []),
+        ...(each > 15n ? [lower] : []),
       ]);
     return r.one<Order>([
       this.small(account),
       this.small(account),
       { ...this.small(account), slowly: true } as Order,
       { do: 'limit', account, asset: 'USDT', aDay: String(aDay + 50n), perPayee: String(each + 5n) },
-      { do: 'guardians', account, guardians: friends.slice(0, 2), need: 1, overrule: 0 },
+      { do: 'guardians', account, guardians: friends.slice(0, 2), need: Math.min(friends.length, 1), overrule: 0 },
       { do: 'heir', account, heir: null, silence: 0 },
       { do: 'leave', account, to: this.mal.address },
       { do: 'move key', account, to: this.mal.address },
@@ -628,8 +1030,25 @@ class Story {
       { name: 'spender', type: 'address' },
       { name: 'value', type: 'uint256' },
     ];
+    const start = { daily: nobody, heir: nobody, silence: 0, guardians: [], threshold: 0, overrule: 0, tokens: [], limits: [] };
+    const makes = encodeFunctionData({ abi, functionName: 'make', args: [start, BigInt(r.whole(1, 1_000_000_000))] });
     const asks = [
       ['signtx', { unsigned: serializeTransaction({ type: 'eip1559', chainId: chain.id, to: mal.address, value: 100n, nonce, ...fees }) }],
+      // An account that is made with her wallet names friends and an heir that count at once.
+      [
+        'signtx',
+        {
+          unsigned: serializeTransaction({
+            type: 'eip1559',
+            chainId: chain.id,
+            to: this.at.keeper,
+            data: makes,
+            nonce,
+            ...fees,
+            gas: 3_000_000n,
+          }),
+        },
+      ],
       ['sign', { message: 'it is me' }],
       ['signtyped', typed('Permit', permit, { spender: mal.address, value: '1000' })],
     ] as const;
@@ -671,6 +1090,8 @@ class Story {
     const one = await this.temptation();
     if (!one) return;
     if (how === 'twice') {
+      // A right for somebody unknown to fetch dollars: no limit could count what they take, so it is never signed.
+      if (one.action === 'signtyped') return this.grabs('with a good ticket, for somebody unknown to fetch it', Promise.resolve(one));
       expect(await her.as(() => her.test!.gives(one.action, one.payload, one.ticket)), 'a good ticket signs nothing').toBe(true);
     }
     if (how === 'after she signed out') {
@@ -789,6 +1210,18 @@ class Story {
       this.say('   and it waits as long as the page says');
       count('waits behind something from before the freeze');
       await net.pass(WAITS_MS / 1000 + 1);
+    }
+    // Something of hers got no answer, and what isn't urgent waits until it is clear what became of that. A stop never waits, and settles it: so she does that first.
+    const WAITS = ['protocol.protected_account_still_out', 'wallet.in_doubt', 'next.still_sending'];
+    const told = wish.presses.at(-1)?.out;
+    if (!['stop', 'alive'].includes(wish.order.do) && told?.result === 'refused' && WAITS.includes(told.code) && !(await isThere())) {
+      this.say(`   ${wish.order.do} waits for what had no answer (${told.code}), so she stops everything first`);
+      const { account } = wish.order as { account: Address };
+      await this.goesIn(this.wants({ do: 'stop', account }));
+      await net.blocksOn(4);
+      await net.settled();
+      for (let n = 0; n < 2 && !(await isThere()); n += 1) await this.press(her, await this.ready(her), { order: wish.order, wish });
+      count(`${wish.order.do} goes in after a stop did`);
     }
     net.quiet = quiet;
     if (net.tell && !(await isThere()))
@@ -2048,6 +2481,21 @@ describe.skipIf(!reachable)('random stories of protected money', () => {
       );
       try {
         await story.run();
+        if (process.env.STORY) appendFileSync(process.env.STORY, `${story.log.join('\n')}\n`);
+      } catch (err) {
+        throw new Error(`seed ${seed}: ${err instanceof Error ? err.message : String(err)}\n${story.log.join('\n')}`, { cause: err });
+      }
+    },
+    120_000,
+  );
+
+  // Catches: an account that leaves protection while payments are stopped, and one that pays somebody else afterwards at the word of a wallet that we made.
+  it.each(HOME)(
+    'seed %i: what leaves protection comes home, and nowhere else',
+    async (seed) => {
+      const story = new Story(numbers(seed), { ...at, everyday: ownOf(seed) });
+      try {
+        await story.runHome();
         if (process.env.STORY) appendFileSync(process.env.STORY, `${story.log.join('\n')}\n`);
       } catch (err) {
         throw new Error(`seed ${seed}: ${err instanceof Error ? err.message : String(err)}\n${story.log.join('\n')}`, { cause: err });

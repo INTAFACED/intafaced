@@ -6,6 +6,7 @@ import { sees } from './app.js';
 import { transact, type Db } from './db.js';
 import { toAmount } from './money.js';
 import type { Head } from './network.js';
+import { unseen } from './promises.js';
 
 const LONGEST_MS = 8_000;
 /** Two services of ours can be so many seconds apart. What another one has just let somebody sign for now counts here too. */
@@ -23,7 +24,6 @@ export async function keepUp(app: App): Promise<void> {
     await sleep(Math.min(app.settings.GET_PAID_POLL_MS, 100));
   }
 }
-const unseen = () => new Refusal('get_paid.network_unseen', 'We can’t see the network right now. Nothing was sent. Try again in a moment.');
 export function seenNow(app: App): Head {
   if (!sees(app) || app.head === null) throw unseen();
   return app.head;
