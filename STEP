@@ -1,4 +1,1 @@
-await page.getByRole('button', { name: /^Freeze everything/ }).click();
-await t.draws(40);
-await t.snap('freeze-ask');
-return (await page.locator('body').innerText()).slice(0,600) + '\n---\n' + (await kit.pressable(page)).toString().slice(0,800);
+return JSON.stringify({ t: Object.keys(t), kit: Object.keys(kit), user: typeof user !== 'undefined' ? Object.keys(user) : (t.user ? Object.keys(t.user) : null) });
