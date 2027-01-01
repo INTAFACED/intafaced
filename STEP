@@ -1,8 +1,6 @@
-await page.getByRole('button', { name: 'Done' }).click().catch(() => {});
-await t.go('/money'); await page.waitForTimeout(2000);
-await page.getByRole('tab', { name: 'Activity' }).first().click(); await page.waitForTimeout(3000);
-await t.snap('l5-activity');
-print('ACT', (await page.locator('main').last().innerText()).replace(/\n+/g, ' | ').slice(0, 1400));
-await page.getByRole('tab', { name: 'Money' }).first().click(); await page.waitForTimeout(8000);
-await t.snap('l6-money-after');
-print('MONEY', (await page.locator('main').last().innerText()).replace(/\n+/g, ' | ').slice(0, 700));
+t = await home('phone');
+print(await t.long('BTC', 2000, { stop: false, target: 150000 }));
+await t.snap('p1-trade');
+await t.go('/money'); await page.waitForTimeout(8000);
+await t.snap('p2-money');
+print('MONEY', (await page.locator('main').last().innerText()).replace(/\n+/g, ' | ').slice(0, 900));
