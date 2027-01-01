@@ -153,9 +153,13 @@ describe('a MetaMask that was just given the network', () => {
         return real(one);
       },
     });
-    expect(await run(slow, 20)).toMatchObject({ reason: 'timeout' });
+    vi.useFakeTimers();
+    const said = run(slow, 5_000);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await said).toMatchObject({ reason: 'timeout' });
     connect();
-    await new Promise((done) => setTimeout(done, 20));
+    await vi.advanceTimersByTimeAsync(1);
+    vi.useRealTimers();
     expect(sends(theirs.asked)).toBe(1);
   });
 });
