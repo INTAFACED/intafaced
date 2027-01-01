@@ -1,5 +1,5 @@
 /* The counter and its day stand as one thing: both as tall as the taller one, and no taller than what is in them. */
-.glass main.rm[data-room='till'] {
+.glass main.rm:is([data-room='till'], [data-room='shop']) {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 440px);
@@ -225,24 +225,41 @@
     text-decoration: line-through;
   }
 }
-/* Dollars or rupiah: two halves of one line, the chosen one lit. */
-.till-in {
+/* One word in a line that leads to what it is about. Its touch reaches past the line. */
+.rm .till .till-edit {
+  position: relative;
+  color: var(--w1);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -14px -12px;
+  }
+}
+/* Everybody who works at the till. */
+.rm .till .till-staff {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 10px;
-  background: rgba(var(--t3), 0.06);
+  list-style: none;
+  & li + li {
+    border-top: 1px solid rgba(var(--t3), 0.08);
+  }
   & button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
     min-height: 44px;
-    border-radius: 8px;
-    text-align: center;
+    text-align: left;
+  }
+  & b {
+    min-width: 0;
+    font-weight: 560;
+  }
+  & span {
     color: var(--w2);
-    &[aria-checked='true'] {
-      background: rgba(var(--t3), 0.14);
-      font-weight: 560;
-      color: var(--w1);
-    }
+    font-size: var(--rk-small);
   }
 }
 /* What was sold lately, one press each: quieter than the price it fills in. */

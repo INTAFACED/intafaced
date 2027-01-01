@@ -1,4 +1,5 @@
 import { toAmount } from '@intafaced/money-contract';
+import type { Overview } from '@intafaced/savings-contract';
 import type { Hex } from 'viem';
 import type { App } from './app.js';
 import type { Db } from './db.js';
@@ -53,7 +54,12 @@ export const inAll = (some: readonly bigint[]): bigint => some.reduce((sum, one)
 
 /**
  * What other payments still need, of what lies in the wallet and of what is coming out of savings together: those that wait for it, and those that were
- * told that it is there and haven't paid yet. It can be more than lies in the wallet now.
+ * told that it is there and haven't paid yet. It can be more than lies in the wallet now. Each that said its number stands beside the sum as well.
  */
-export const spokenFor = async (app: App, userId: string, settled: Settled): Promise<string> =>
-  toAmount(inAll((await kept(app, app.sql, userId)).map((one) => stillNeeds(one, settled))));
+export async function spokenFor(app: App, userId: string, settled: Settled): Promise<Required<Pick<Overview, 'spokenFor' | 'spokenBy'>>> {
+  const each = (await kept(app, app.sql, userId)).map((one) => ({ pays: one.pays, need: stillNeeds(one, settled) }));
+  return {
+    spokenFor: toAmount(inAll(each.map(({ need }) => need))),
+    spokenBy: each.flatMap(({ pays, need }) => (pays === null || need === 0n ? [] : [{ pays, need: toAmount(need) }])),
+  };
+}

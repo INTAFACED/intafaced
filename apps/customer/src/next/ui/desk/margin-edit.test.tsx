@@ -212,7 +212,7 @@ test.each(['add', 'take'] as const)('Max follows the exact %s limit only while s
   await show();
   expect(button('Review margin').disabled).toBe(false);
   expect(field().value).toBe(most);
-  const draft = { do: 'margin', market, change, amount: most };
+  const draft = { do: 'margin', market, change, amount: most, ...(change === 'take' ? { most: true } : {}) };
   expect(preview).toHaveBeenLastCalledWith(draft);
   await submit();
   expect(review.mock.calls).toEqual([[draft]]);
@@ -272,7 +272,7 @@ test('fixed and percentage amounts floor to cents and removal warnings stay visi
   expect(dialog()).toContain('LiquidationUnknown → Unknown');
   expect(dialog()).toContain(words);
   await press('Review margin');
-  expect(review.mock.calls).toEqual([[{ do: 'margin', market, change: 'take', amount: '3.999' }]]);
+  expect(review.mock.calls).toEqual([[{ do: 'margin', market, change: 'take', amount: '3.999', most: true }]]);
 });
 
 // Catches: a draft remaining actionable when a live row disappears or starts sharing the account's margin.

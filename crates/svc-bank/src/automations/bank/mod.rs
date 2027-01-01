@@ -5,6 +5,7 @@ mod monthly;
 pub(crate) mod orders;
 mod rail;
 mod shop;
+mod staff;
 mod till;
 mod wire;
 use crate::{
@@ -245,7 +246,9 @@ impl Bank {
             .filter(|p| p.kid.is_none() && p.sub_account.is_none() && !p.sid.is_empty())
             .ok_or_else(unavailable)?;
         let user = p.user_id.as_str();
-        if d.t.custody.bank_for(user).is_none() {
+        // A shop gets rupiah from the partner, so it needs no Spending of its own.
+        let is_till = ctx.call.path.starts_with("bankPay.till");
+        if !is_till && d.t.custody.bank_for(user).is_none() {
             return Err(unavailable());
         }
         let v = |k| text(&ctx.input, k);
@@ -265,10 +268,26 @@ impl Bank {
             "bankPay.shop" => bank()?.scan(d, user, v("code")),
             "bankPay.shopCodes" => bank()?.samples(),
             "bankPay.till" => {
+                let at = staff::at(d, user, &p.sid)?;
+                // Whoever freezes everything opens no code, and neither does a cashier of a frozen owner.
                 may_pay(d, user)?;
-                bank()?.till(d, user, ctx)
+                if at.staff.is_some() {
+                    may_pay(d, &at.shop)?;
+                }
+                bank()?.till(d, &at, ctx)
             }
-            "bankPay.tillSales" => bank()?.till_sales(d, user),
+            "bankPay.tillHire" => {
+                may_pay(d, user)?;
+                Self::till_hire(d, user, ctx)
+            }
+            "bankPay.tillFire" => Self::till_fire(d, user, ctx),
+            "bankPay.tillEnter" => Self::till_enter(d, user, &p.sid, ctx),
+            "bankPay.tillLeave" => Self::till_leave(d, user, &p.sid),
+            "bankPay.tillShop" => {
+                may_pay(d, user)?;
+                bank()?.till_shop(d, user, ctx)
+            }
+            "bankPay.tillSales" => bank()?.till_sales(d, &staff::at(d, user, &p.sid)?),
             "bankPay.schedule" => {
                 may_pay(d, user)?;
                 bank()?.schedule(d, user, ctx)

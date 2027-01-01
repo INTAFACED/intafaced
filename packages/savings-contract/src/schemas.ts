@@ -151,6 +151,11 @@ export const overviewSchema = z.object({
    * `free`. Another payment has only what is left. Null: nobody can say right now.
    */
   spokenFor: sumSchema.nullable(),
+  /**
+   * Of `spokenFor`, what is for which payment, by the number it is signed with. A payment that is looked at again leaves out its own by it, and nobody has to
+   * guess how long it is kept. One that was asked for without a number is only in the sum. Null: nobody can say right now. Left out by an older service.
+   */
+  spokenBy: z.array(z.object({ pays: numberSchema, need: amountSchema })).nullish(),
   /** Null: nobody can say right now. That is never the same as nothing. */
   savings: holdingSchema.nullable(),
   rate: rateSchema.nullable(),

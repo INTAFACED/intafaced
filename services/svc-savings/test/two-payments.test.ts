@@ -51,13 +51,15 @@ it('two at once: each has its own, and both can be paid', async () => {
   // What is coming out for the first one can't come back a second time.
   expect(await w.see(ada)).toMatchObject({ free: '0', spokenFor: '250', savings: { canLeaveNow: '250', why: 'on_its_way' } });
   ids.push(await asks(ada, '250', b));
-  expect(await w.see(ada)).toMatchObject({ spokenFor: '500' });
+  const [of, and] = [a, b].map(({ nonce }) => ({ pays: nonce, need: '250' }));
+  expect(await w.see(ada)).toMatchObject({ spokenFor: '500', spokenBy: [of, and] });
   stop.goOn();
   for (const id of ids) expect(await became(ada, id)).toMatchObject({ state: 'there' });
   expect(await w.see(ada)).toMatchObject({ free: '500', spokenFor: '500' });
   expect(await w.has(ada)).toBe(usd(500));
   expect(await w.pay(ada, '250', a)).toBe(true);
-  await w.look(ada, 'the first one to be paid', (seen) => seen.spokenFor === '250');
+  // Catches: a page that takes off as its own what nobody keeps for it any more, and offers what the other one still needs.
+  expect(await w.look(ada, 'the first one to be paid', (seen) => seen.spokenFor === '250')).toMatchObject({ spokenBy: [and] });
   expect(await w.pay(ada, '250', b)).toBe(true);
   await w.look(ada, 'both to be paid', (seen) => seen.spokenFor === '0');
 });
