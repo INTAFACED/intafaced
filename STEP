@@ -1,4 +1,9 @@
 t = await open('phone'); page = t.page;
-await page.getByRole('button', { name: 'Take it back' }).first().click(); await page.waitForTimeout(3000);
-print(kit.bookLine(await kit.venueBook(user))); await t.snap('c12-back');
-print((await page.locator('body').innerText()).split('\n').filter(l => /taken back|Took|back|cancel/i.test(l)).slice(0, 6).join(' | '));
+const key = page.getByRole('button', { name: /^Hold/ }).first(); const bx = await key.boundingBox();
+print(kit.bookLine(await kit.venueBook(user)));
+await page.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await page.mouse.down(); await page.waitForTimeout(1100); await page.mouse.up();
+const back = page.getByRole('button', { name: 'Take it back' }).first(); await back.waitFor({ timeout: 8000 }).catch(() => {});
+print('before: ' + kit.bookLine(await kit.venueBook(user)));
+await back.click(); await page.waitForTimeout(3000);
+print('after taking back: ' + kit.bookLine(await kit.venueBook(user))); await t.snap('c12-back');
+print((await page.locator('body').innerText()).split('\n').filter(l => /taken back|Took|cancel/i.test(l)).slice(0, 6).join(' | '));
