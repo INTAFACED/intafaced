@@ -51,7 +51,7 @@ export default {
           steps: [
             'Open Pay, press **Scan** and point it at the QRIS code at the till, or paste the code.',
             'Read the price in rupiah and dollars, with any charge or tip. At most 2% of it is ours, nothing on your first $300 a month if you trade here.',
-            'Choose **Your wallet** or **Spending** and hold. The shop gets rupiah.',
+            'Hold. The dollars leave your wallet and the shop gets rupiah.',
           ],
         },
         'Only simulated shops can be paid. If a shop you know suddenly has another number, you’re warned first. If it can’t be paid, your dollars come back. Without an answer it never pays twice, and after 20 seconds **I paid another way** gets you the money back.',

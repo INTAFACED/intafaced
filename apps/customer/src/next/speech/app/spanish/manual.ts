@@ -634,24 +634,23 @@ export default {
   'The places': 'Los lugares',
   'pays for trades and carries their losses. It never pays a shop or a friend directly.':
     'paga las operaciones y carga con sus pérdidas. Nunca paga directamente a una tienda ni a un amigo.',
-  'is your own address. Coins and dollars there can be sent to anybody.':
-    'es tu propia dirección. Los dólares y monedas que hay ahí se pueden enviar a cualquiera.',
-  'pays your card and your bills.': 'paga tu tarjeta y tus facturas.',
+  'is your own address. Its dollars pay people, shops, your card and your bills.':
+    'es tu propia dirección. Sus dólares pagan a personas, tiendas, tu tarjeta y tus facturas.',
   'earn until you need them. What can come back at once counts as spendable, and pays what your wallet lacks at a shop.':
     'rinden hasta que los necesitas. Lo que puede volver al momento cuenta como gastable y paga lo que le falta a tu billetera en un comercio.',
   'A place you have never used may not be shown.': 'Un lugar que nunca usaste puede no aparecer.',
   'An example': 'Un ejemplo',
-  'Spending, with $50 set aside for a bill': 'Spending, con $50 apartados para una factura',
+  'Your wallet, with $50 signed for a shop': 'Tu billetera, con $50 firmados para una tienda',
   '**Everything you have** is the $6,500. **You can spend** is the $450.':
     '**Todo lo que tienes** son los $6,500. **Puedes gastar** son los $450.',
   'Who can use it': 'Quién puede usarlo',
   'Your card': 'Tu tarjeta',
-  'takes from Spending alone. Here that is $150.': 'toma solo de Spending. Aquí son $150.',
+  'takes from your wallet, up to the limits you gave it.': 'toma de tu billetera, hasta los límites que le diste.',
   'A person': 'Una persona',
-  'is paid from your wallet, and savings fill it up. Here that is $300. Once you type a name, the figure changes to **You can send now**.':
-    'cobra desde tu billetera, y los ahorros la completan. Aquí son $300. Cuando escribes un nombre, la cifra cambia a **Puedes enviar ahora**.',
-  'Left out are bills you set aside, card purchases that a shop hasn’t collected yet, and payments you have signed. If you set a limit for 24 hours, the figure shows what may still go today. A place that can’t be read is named and not counted.':
-    'Quedan fuera las facturas que apartaste, las compras con tarjeta que la tienda aún no cobró y los pagos que firmaste. Si te pusiste un límite de 24 horas, la cifra muestra lo que hoy todavía puede salir. Un lugar que no se puede leer se nombra y no se cuenta.',
+  'is paid from your wallet, and savings fill it up. Here that is $450. Once you type a name, the figure changes to **You can send now**.':
+    'cobra desde tu billetera, y los ahorros la completan. Aquí son $450. Cuando escribes un nombre, la cifra cambia a **Puedes enviar ahora**.',
+  'Left out are card purchases that a shop hasn’t collected yet, and payments you have signed. If you set a limit for 24 hours, the figure shows what may still go today. A place that can’t be read is named and not counted.':
+    'Quedan fuera las compras con tarjeta que la tienda aún no cobró y los pagos que firmaste. Si te pusiste un límite de 24 horas, la cifra muestra lo que hoy todavía puede salir. Un lugar que no se puede leer se nombra y no se cuenta.',
   'Spend what is in Trading': 'Gasta lo que hay en Trading',
   'Open Money. Under **You can spend** stand the amount that can come from Trading, the fee and what you receive.':
     'Abre Dinero. En **Puedes gastar** están el importe que puede venir de Trading, la comisión y lo que recibes.',
@@ -766,8 +765,8 @@ export default {
     'Escribe un importe. Debajo ves cuánto de tu moneda queda bloqueado, y el precio al que el exchange puede venderla.',
   'Press the button with the amount. The dollars are in Trading at once.':
     'Pulsa el botón con el importe. Los dólares están en Trading al momento.',
-  'To spend them, [transfer them](money) to your wallet or to Spending. That costs a fee, which you see first.':
-    'Para gastarlos, [transfiérelos](money) a tu billetera o a Spending. Eso cuesta una comisión, que ves antes.',
+  'To spend them, [transfer them](money) to your wallet. That costs a fee, which you see first.':
+    'Para gastarlos, [transfiérelos](money) a tu billetera. Eso cuesta una comisión, que ves antes.',
   'What it costs': 'Cuánto cuesta',
   'Interest is charged every hour until you repay. The page shows the rate for a year and what that makes a day. The rate can change while the loan stands.':
     'El interés se cobra cada hora hasta que devuelvas el préstamo. La página muestra la tasa de un año y cuánto es al día. La tasa puede cambiar mientras el préstamo sigue.',
@@ -803,8 +802,8 @@ export default {
   'A shop in Indonesia': 'Una tienda en Indonesia',
   'Open Pay, press **Scan** and point it at the QRIS code at the till, or paste the code.':
     'Abre Pay, pulsa **Escáner** y apunta al código QRIS de la caja, o pega el código.',
-  'Choose **Your wallet** or **Spending** and hold. The shop gets rupiah.':
-    'Elige **Tu billetera** o **Spending** y mantén pulsado. La tienda recibe rupias.',
+  'Hold. The dollars leave your wallet and the shop gets rupiah.':
+    'Mantén pulsado. Los dólares salen de tu billetera y la tienda recibe rupias.',
   'Only simulated shops can be paid. If a shop you know suddenly has another number, you’re warned first. If it can’t be paid, your dollars come back. Without an answer it never pays twice, and after 20 seconds **I paid another way** gets you the money back.':
     'Solo se puede pagar a tiendas simuladas. Si una tienda que conoces tiene de pronto otro número, te avisamos antes. Si no se le puede pagar, tus dólares vuelven. Sin respuesta nunca paga dos veces, y después de 20 segundos **Pagué de otra forma** te devuelve el dinero.',
   'Ask somebody for money': 'Pide dinero a alguien',
