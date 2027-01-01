@@ -1,0 +1,11 @@
+const { spawn, execSync } = await import('node:child_process'); const fs = await import('node:fs');
+const sh = `
+set -u; cd ${process.cwd()}/services/svc-protocol; mkdir -p /tmp/red; nproc
+for i in 1 2 3; do docker rm -f red$i >/dev/null 2>&1; docker run -d --name red$i -p 127.0.0.1:950$i:8545 ghcr.io/foundry-rs/foundry:v1.5.1 "anvil --host 0.0.0.0 --port 8545 --chain-id 31337 --accounts 10 --balance 10000 --block-base-fee-per-gas 0 --silent" >/dev/null; done
+sleep 8
+one() { for n in $(seq 1 200); do RUNS=0 BEHIND=0 FROZEN=1 SEED=5 TRACE=1 STORY=/tmp/red/ok-$1-$n.txt REQUIRE_EVM_CHAIN=1 PROTOCOL_RPC_URL=http://127.0.0.1:950$1 timeout 200 pnpm exec vitest run src/keeper/random.test.ts -t 'a frozen account gives nothing away' > /tmp/red/run-$1-$n.log 2>&1; echo "$1 $n $?" >> /tmp/red/all.txt; done; }
+for i in 1 2 3; do one $i & done; wait`;
+fs.writeFileSync('/tmp/red.sh', sh); const c = spawn('bash', ['/tmp/red.sh'], { detached: true, stdio: ['ignore', fs.openSync('/tmp/red.out','w'), fs.openSync('/tmp/red.err','w')] }); c.unref();
+await new Promise(r => setTimeout(r, 75000));
+const cat = (f) => { try { return fs.readFileSync(f,'utf8'); } catch { return '-'; } };
+print(cat('/tmp/red.out'), cat('/tmp/red.err').slice(-500), cat('/tmp/red/all.txt')); print(cat('/tmp/red/run-1-1.log').slice(-1200));
