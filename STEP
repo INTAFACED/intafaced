@@ -1,4 +1,0 @@
-globalThis.t2 = await home('phone'); const p = t2.page ?? page; print(p.url());
-await t2.go('/my/get-paid').catch(() => {}); await kit.wait(1500); await p.getByRole('button', { name: /Send an invoice/ }).click(); await kit.wait(900);
-await p.getByPlaceholder('Name or company').fill('Ana'); await p.getByLabel('What line 1 is for').fill('Logo'); await p.getByLabel('Price of line 1').fill('40'); await p.getByRole('button', { name: 'Add a line' }).click(); await kit.wait(400);
-await t2.snap('ph1'); print((await words(p)).slice(0, 700)); print('WIDE', await p.evaluate(() => document.documentElement.scrollWidth + ' of ' + innerWidth));
