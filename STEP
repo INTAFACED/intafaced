@@ -1,4 +1,4 @@
-const L='es';
+const L='en';
 const { createRequire } = await import('node:module'), pathM = await import('node:path');
 const { chromium } = createRequire(pathM.join(process.cwd(), 'package.json'))('@playwright/test');
 const h = kit.here, U = kit.PUBLIC, kept = await ph.keep(), W = kit.within;
