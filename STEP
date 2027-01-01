@@ -1,4 +1,12 @@
 const p = await home('phone');
-const read = (pg) => pg.evaluate(()=>Object.fromEntries(Object.entries(localStorage).filter(([k])=>/tell-/.test(k))));
-print('laptop', await read(page)); print('phone', await read(p.page));
-print('phone asides', await p.page.evaluate(()=>[...document.querySelectorAll('.tellme')].map(e=>e.className+' | '+e.textContent+' | '+getComputedStyle(e).display+' '+getComputedStyle(e).visibility)));
+await p.page.evaluate(()=>{ for (const k of Object.keys(localStorage)) if (/tell-asks/.test(k)) localStorage.setItem(k,'0'); });
+await p.page.reload(); await p.page.waitForTimeout(6000);
+print('asks', await p.page.evaluate(()=>Object.entries(localStorage).filter(([k])=>/tell-asks/.test(k)).map(x=>x[1])));
+print(await p.long('HYPE', 500));
+await p.page.waitForTimeout(3000);
+const state = () => p.page.evaluate(()=>({asks:Object.entries(localStorage).filter(([k])=>/tell-asks/.test(k)).map(x=>x[1]), bars:[...document.querySelectorAll('.tellme')].map(e=>e.className+' | '+e.textContent+' | '+getComputedStyle(e).display+' '+getComputedStyle(e).visibility+' '+JSON.stringify(e.getBoundingClientRect()))}));
+print('sheet open', await state());
+await p.page.locator('.sh button[aria-label^=Close]:visible, .sh button:visible:has-text("×")').first().click().catch(async e=>{ print('no labelled close', e.message.slice(0,80)); await p.page.mouse.click(355, 329); });
+await p.page.waitForTimeout(4000);
+await p.snap('phone-bar2');
+print('after close', await state());
