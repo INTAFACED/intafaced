@@ -1,3 +1,2 @@
-await page.getByRole('button', { name: /^Ethereum/ }).first().click(); await page.waitForTimeout(3000); print(page.url());
-print(await page.locator('input:visible').evaluateAll((all) => all.map((i) => `${i.name}|${i.placeholder}|${i.ariaLabel}|${i.value}`)));
-print(await page.locator('button:visible').evaluateAll((all) => all.map((b) => (b.ariaLabel ?? b.innerText).replace(/\n/g, ' ')).slice(0, 70))); await t.snap('buy');
+await page.getByRole('button', { name: '$500', exact: true }).click(); await page.waitForTimeout(3000);
+print((await page.locator('button:visible').evaluateAll((all) => all.map((b) => (b.ariaLabel ?? b.innerText).replace(/\n/g, ' ')))).slice(-14)); await t.snap('buy2');
