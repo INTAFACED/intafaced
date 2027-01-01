@@ -1,1 +1,0 @@
-print((await import('node:child_process')).execFileSync(process.env.ANDROID_HOME + '/platform-tools/adb', ['devices'], { encoding: 'utf8' })); for (const one of [W.till, W.pay]) await one.snap(kit.here.out + '/stopped-' + one.name + '.png'); print(await W.counter.text());
