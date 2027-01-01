@@ -1,0 +1,93 @@
+{
+const root=process.cwd();
+const {person,tool,until,wait,STATE,PORTS}=await import(root+'/tooling/life/world.mjs');
+const {rehearsal}=await import(root+'/packages/pretend-rails/src/rehearsal.mjs');
+const {DatabaseSync}=await import('node:sqlite');
+const {default:assert}=await import('node:assert/strict');
+const access=act=>{const db=new DatabaseSync(STATE+'/data/test-transfer-bank.sqlite',{timeout:5000});try{return act(db)}finally{db.close()}};
+const set=(...args)=>access(db=>rehearsal(db,Date.now).call(args));
+const sql=q=>access(db=>db.prepare(q).all());
+const words=async(p,sel='body')=>(await p.locator(sel).first().innerText({timeout:4000})).replace(/\s+/g,' ').replace(/[0-9a-f-]{28,}/ig,'[number]');
+const btn=(p,name)=>p.getByRole('button',{name}).first();
+const view=async(p,path)=>p.goto(kit.PUBLIC+path,{waitUntil:'domcontentloaded',timeout:30000});
+const openAccount=async(phone,name)=>{
+ const a=person(phone,name),p=phone.page;p.setDefaultTimeout(13000);
+ await view(p,'/money');await until('account',async()=>a.id);
+ assert.equal((await tool('/set',{owner:a.id,custody:'off'})).status,200);
+ await until('Spending',async()=>(await tool('/standing',{owner:a.id,open:true})).status===200);
+ if(name!=='shop')assert.equal((await tool('/fund',{owner:a.id,fundId:'counter:opening',assetId:'USDC',amount:'100'})).status,200);
+ return a;
+};
+const W=globalThis.walk={root,set,sql,access,assert,view,openAccount,btn,words,tool,wait,until,STATE,PORTS};
+const guest=W.guest=await openAccount(await home('phone'),'guest');
+const shop=W.shop=await openAccount(await kit.another('phone','owner'),'shop');
+const p=W.p=guest.t.page,m=W.m=shop.t.page;
+W.free=async(a=guest)=>(await tool('/standing',{owner:a.id})).body.free;
+W.orders=async(a=guest)=>a.read('bankPay.orders');
+W.sales=async()=>(await shop.read('bankPay.tillSales')).sales;
+W.activity=async(a=guest)=>(await a.read('spending.list')).rows.filter(r=>r.kind==='bank');
+W.lines=()=>sql("select kind,count(*) n,cast(sum(minor) as text) total from rupiah_lines group by kind");
+W.waitText=async(p,regex,secs=15)=>p.getByText(regex).first().waitFor({state:'visible',timeout:secs*1000});
+W.pay=async(g=p)=>btn(g,/Hold to pay \$/).click({delay:1650});
+W.show=async(amt,note='Kopi')=>{
+ if(!await m.getByLabel('Amount in rupiah').isVisible())await view(m,'/my/shop');
+ await m.getByLabel('Amount in rupiah').fill(amt);
+ await m.getByPlaceholder('Optional').fill(note);
+ const sent=m.waitForResponse(r=>r.url().includes('trpc/bankPay.till')&&!r.url().includes('tillSales')&&r.request().method()==='POST');
+ await btn(m,/Show code for/).click();
+ const bill=(await (await sent).json()).result.data;
+ await W.waitText(m,/Waiting for payment/);
+ return bill;
+};
+W.scan=async(b,g=p)=>{
+ if(!await g.getByLabel('Pay to',{exact:true}).isVisible())await view(g,'/my/pay');
+ await g.getByLabel('Pay to',{exact:true}).fill(b.code);
+ await btn(g,/Hold to pay \$/).waitFor();
+ return words(g,'.py-till');
+};
+await Promise.all([view(m,'/my/shop'),view(p,'/my/pay')]);
+await m.getByPlaceholder('Kopi Satu').fill('Kopi Bulan');
+await m.getByPlaceholder('Ubud').fill('Ubud');
+await btn(m,/Open the shop/).click();
+await m.getByLabel('Amount in rupiah').waitFor();
+print([await W.free(),(await words(m)).slice(0,380),(await words(p)).slice(0,245)]);
+}
+{const w=globalThis.walk;
+const {createRequire}=await import('node:module'),fs=await import('node:fs');
+const pg=createRequire(w.root+'/services/svc-money/package.json')('postgres');
+w.readDB=async act=>{const db=(pg.default??pg)({host:'127.0.0.1',port:w.PORTS.postgres,user:'svc_bank',database:'intafaced_local_test',password:JSON.parse(fs.readFileSync(w.STATE+'/secrets.json')).pgService,max:1});try{return await act(db)}finally{await db.end()}};
+w.alarms=()=>w.readDB(db=>db`select kind,at_ms,says from bank.shop_alarms where ended_ms is null`);
+const other=w.other=await w.openAccount(await kit.another('phone','second'),'second');
+const p2=w.p2=other.t.page;
+}
+{
+const w=globalThis.walk,{p,p2,m,words,btn,waitText,sql,set,guest,shop,assert,view,until,wait}=w;
+const never=w.never=await w.show('50000','Unsent');
+await btn(m,/New sale/).click();
+const yes=w.yes=await w.show('97500','During outage');
+const refused=(await guest.read('bankPay.shopCodes')).find(x=>x.name.includes('Empat'));
+const third=w.third=await w.openAccount(await kit.another('phone','third'),'third');
+const p3=w.p3=third.t.page;
+await Promise.all([w.scan(yes),w.scan(refused,p2),w.scan(never,p3)]);
+const confirmed=async g=>{const [r]=await Promise.all([g.waitForResponse(r=>r.url().includes('bankPay.schedule')),w.pay(g)]);return (await r.json()).result?.data?.stage??r.status()};
+print(['before',await w.free(),await w.free(w.other),await w.free(third)]);
+w.pre3=[await w.free(),await w.free(w.other),await w.free(third)];
+set('deaf','lookup','1');
+const no=await confirmed(p3);
+set('lose','submit','2');
+const start=Date.now();
+const got=await Promise.all([confirmed(p),confirmed(p2)]);
+set('silent','600');w.until3=sql("select times from rehearsals where what='silent'")[0].times;
+print([no,got,'silent until',new Date(w.until3).toISOString()]);
+const now=await w.orders();w.id3=now.find(x=>x.shop&&x.minor==='97500'&&x.stage==='submitting')?.id;
+print(['3 orders',now.map(x=>[x.minor,x.stage]),(await w.orders(w.other)).map(x=>[x.minor,x.stage]),(await w.orders(third)).map(x=>[x.minor,x.stage]),'book',w.lines()]);
+print(['p',await words(p,'.py-till'),'p2',await words(p2,'.py-till'),'p3',await words(p3,'.py-till'),'shop',(await words(m)).slice(0,260)]);
+w.urls=[p.url(),p2.url(),p3.url()];
+await view(p2,'/my/pay/shop');
+await waitText(p2,/Shops can’t be paid right now/,24).catch(()=>{});
+print(['stop',Date.now()-start,await words(p2,'.py-till'),(await w.alarms()).map(x=>[x.kind,Number(x.at_ms)-start])]);
+await waitText(p,/Pay another way/,28).catch(()=>{});
+print(['later',Date.now()-start,await words(p,'.py-till'),(await words(m)).slice(0,250)]);
+await Promise.all([guest.t.snap('silence'),shop.t.snap('silence'),w.other.t.snap('blocked')]);
+}
+const w=globalThis.walk;w.assert.ok(w.id3);w.set('wrong',w.id3,'95700');w.set('clock','86400000');print([(w.until3-Date.now())/1000,await w.words(w.p,'.py-till'),(await w.alarms()).map(x=>x.kind)])
