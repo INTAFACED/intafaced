@@ -1,6 +1,4 @@
-await page.getByRole('button', { name: /^Take a payment/ }).first().click(); await page.waitForTimeout(1200);
-print(page.url(), await kit.pressable(page));
-const inp = page.locator('.gr input').first();
-if (await inp.count()) await inp.fill('12.34'); else for (const k of ['1', '2', '.', '3', '4']) await page.getByRole('button', { name: k, exact: true }).click();
-await page.waitForTimeout(600); print((await page.locator('.gr').innerText()).slice(0, 600)); print(await kit.pressable(page));
-await t.snap('40-till');
+await page.getByRole('button', { name: 'Not now', exact: true }).click().catch(() => {}); await page.waitForTimeout(800);
+print(await kit.pressable(page));
+for (const k of ['1', '2', '.', '3', '4']) await page.getByRole('button', { name: k, exact: true }).click({ timeout: 3000 });
+await page.waitForTimeout(500); await t.snap('40-till'); print((await page.locator('main').first().innerText()).slice(0, 500));
