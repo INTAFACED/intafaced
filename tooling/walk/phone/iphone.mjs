@@ -247,7 +247,8 @@ export async function iphone({ say }) {
         // A finger beside the list would close it, and one on Safari's bar opens the tabs. Held a moment before it is let go: a flick rolls
         // past the one that is wanted.
         const far = at ? Math.min(160, (foot - box.y) / 2) : foot - box.y - 110;
-        const up = !at || at.y > box.y + 5;
+        // Once to the end, and from there back.
+        const up = at ? at.y > box.y + 5 : i < 30;
         const from = up ? foot - 50 : box.y + 60;
         await touch([
           move(x, from),
