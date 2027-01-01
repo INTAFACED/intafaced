@@ -1,5 +1,7 @@
-await t.close('BTC',{half:true})
+const pos = await ph.page.evaluate(()=>0)
 
+await page.goto('https://app.local-test.invalid/my/ai'); await page.waitForTimeout(10000)
+if (!(await page.getByRole('button',{name:'Review trading limits'}).count())) { await page.getByRole('button',{name:/BTC, 2 and 3/}).click(); await page.waitForTimeout(6000) }
 await page.getByRole('button',{name:'Review trading limits'}).click(); await page.waitForTimeout(7000)
 globalThis.net = []
 const log = async r => { if (/strategyRuns\.start|assistant\.decide/.test(r.url())) { let b=''; try{b=await r.text()}catch{}; const req=r.request().postData()||''; globalThis.net.push({u:r.url().split('/trpc/')[1]?.slice(0,22), s:r.status(), action:req.match(/"action":"(\w+)"/)?.[1], signed:/"signature"/.test(req), step:b.match(/"step":"(\w+)"/)?.[1], run:b.match(/"run":(null|\{)/)?.[1], err:b.match(/"message":"([^"]{0,90})/)?.[1]}) } }
