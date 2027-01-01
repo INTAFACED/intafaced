@@ -1,5 +1,11 @@
-await t.go('/money'); await page.waitForTimeout(4000);
-await page.getByText('Pay somebody',{exact:true}).first().click(); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'By link'}).click().catch(async()=>{ await page.getByText('By link',{exact:true}).click(); }); await page.waitForTimeout(2000);
-const inputs = await page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.getAttribute('aria-label'),e.placeholder]));
-return JSON.stringify(inputs)+'\n'+(await page.getByRole('button').allInnerTexts()).join(' | ').slice(-600);
+const ph = await open('phone');
+const fig = async()=> ((await ph.page.locator('body').innerText()).match(/You can spend\n\$[\d,.]+\n[^\n]*/)||['?'])[0].replace(/\n/g,' ');
+const before = await fig();
+await page.getByPlaceholder('0').first().fill('130');
+await page.waitForTimeout(1500);
+const btn = page.getByRole('button',{name:/^(Review|Send|Create|Hold|Pay)/}).last();
+const name = await btn.innerText();
+await btn.click(); await page.waitForTimeout(4000);
+const review = (await page.locator('body').innerText()).match(/[^\n]*(savings|Savings|wallet)[^\n]*\$[\d,.]+[^\n]*|In your wallet\n\$[\d,.]+|From savings\n\$[\d,.]+/g);
+await t.snap('l2-link-review');
+return before+'\nbutton '+name+'\nreview '+JSON.stringify(review)+'\n'+(await page.getByRole('button').allInnerTexts()).filter(x=>/Hold|Confirm|Send/.test(x)).join(' | ');
