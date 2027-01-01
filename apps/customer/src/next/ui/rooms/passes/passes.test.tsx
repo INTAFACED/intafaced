@@ -8,6 +8,7 @@ import type { Move } from '../../../plug/money.ts';
 import type { Pay, PayNow } from '../../../plug/pay.ts';
 import type { Pass, PassesPart, PassShop } from '../../../plug/rooms/passes.ts';
 import { HouseIs } from '../../columns/kit.tsx';
+import { useComing } from '../../pay/acts.ts';
 import { choicesFor, sellsSays } from './choose.ts';
 import { Buy, One } from './parts.tsx';
 
@@ -217,5 +218,25 @@ it('says that money comes only until it lands, asks what there is then, and neve
   expect(page.text()).toContain('$11.00 is on its way from trading.');
   await now.say(has('100'));
   expect(page.text()).toContain('$100.00 now, $0.00 after');
+  await page.end();
+});
+// Catches: a form that draws itself again and again while money comes and nobody can say what the wallet has.
+it('stands still while money comes into a wallet that can’t be read', async () => {
+  const value = [{ id: 'm', asset: 'USDC', state: 'moving', arrives: '89', from: { where: 'trading' }, to: { where: 'wallet' } } as Move];
+  let drawn = 0;
+  const Draws = (): JSX.Element => {
+      drawn += 1;
+      // Enough to tell, and the test ends.
+      if (drawn > 50) throw new Error('It never stands still.');
+      return <p>{useComing()?.id ?? 'none'}</p>;
+    },
+    page = await draw(
+      {},
+      () => <Draws />,
+      { most: null },
+      { money: partial<NonNullable<Plug['money']>>({ moves: still({ is: 'known', value, at: 0 }) }) },
+    );
+  expect(page.text()).toBe('m');
+  expect(drawn).toBeLessThan(5);
   await page.end();
 });

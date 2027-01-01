@@ -70,7 +70,10 @@ export function useComing(): Move | undefined {
     id = out?.id,
     isRead = !!moves;
   useEffect(() => {
-    if (id) follow((was) => (was?.id === id && was.goneAt === null && was.had !== null ? was : { id, had: most, goneAt: null }));
+    if (id)
+      follow((was) =>
+        was?.id === id && was.goneAt === null && (was.had !== null || most === null) ? was : { id, had: most, goneAt: null },
+      );
     else if (isRead && last?.goneAt === null) {
       follow({ ...last, goneAt: Date.now() });
       pay?.reread();
