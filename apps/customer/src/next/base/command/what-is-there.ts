@@ -9,6 +9,7 @@ import { label, type Shelf } from './markets.ts';
 import { make } from './newer-lines.ts';
 import { list, val, type Row, type Seen } from './rows.ts';
 import { marketBy } from './typed.ts';
+import { whichOf } from './which.ts';
 import { amountOf } from './words.ts';
 
 const COIN = String.raw`([a-z][\w:]*)`,
@@ -137,13 +138,13 @@ export function addLine(s: Seen, names: Shelf, text: string): Row | null {
       `You have no ${m.base} ${a.side ?? 'trade'} open.`,
       (a.side ? [a.side] : ['long', 'short']).map((x) => `${x} ${m.base.toLowerCase()} `),
     );
-  return open.length
-    ? off(
-        'Which trade?',
-        open.slice(0, 5).map((p) => {
-          const base = (names.by.get(p.market)?.base ?? p.market).toLowerCase();
-          return a.twice ? `double my ${base}` : `add ${a.much ? `${a.much} ` : ''}to my ${base} ${p.side}`;
-        }),
-      )
-    : off(`You have no ${a.side ?? 'trade'} open.`);
+  if (!open.length) return off(`You have no ${a.side ?? 'trade'} open.`);
+  const which = whichOf(
+    'Which trade?',
+    open.map((p) => {
+      const base = (names.by.get(p.market)?.base ?? p.market).toLowerCase();
+      return a.twice ? `double my ${base}` : `add ${a.much ? `${a.much} ` : ''}to my ${base} ${p.side}`;
+    }),
+  );
+  return off(which.words, which.next);
 }
