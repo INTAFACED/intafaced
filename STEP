@@ -1,4 +1,9 @@
 const ph = await open('phone'); t = ph; const p = ph.page;
-await p.goto(globalThis.payurl2); await p.waitForTimeout(7000);
-await ph.snap('g-ph-once');
-return [(await p.locator('body').innerText()).slice(0,900), JSON.stringify(await kit.pressable(p)).slice(0,900)];
+await p.getByRole('button',{name:'Pay from an exchange'}).click(); await p.waitForTimeout(4000);
+const b=p.getByRole('button',{name:'Show address'}); await b.click(); await p.waitForTimeout(8000);
+await p.getByRole('button',{name:/Send \$\d+, minus its fee/}).click(); await p.waitForTimeout(12000);
+await ph.snap('g-ph-once-short');
+const short=(await p.locator('body').innerText()).slice(100,500);
+await p.getByRole('button',{name:'Cancel and get the money back'}).click(); await p.waitForTimeout(6000);
+await ph.snap('g-ph-left1');
+return [short,(await p.locator('body').innerText()).slice(0,1400), JSON.stringify(await kit.pressable(p)).slice(0,900)].join('\n===\n');
