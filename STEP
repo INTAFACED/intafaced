@@ -1,9 +1,1 @@
-const pg = P.page;
-await pg.goto('https://app.local-test.invalid/uc/account?kept=protect'); await pg.waitForTimeout(8000);
-const s0 = ((await pg.locator('body').innerText()).match(/Withdrawal: [^\n]*/) || [''])[0].replace(/0x[0-9a-fA-F]{4,}/g, '0x…');
-await auth(P); // a new phone: the old passkey is gone
-await pg.getByRole('button', { name: 'I lost my main key' }).last().click(); await pg.waitForTimeout(5000);
-await P.snap('lost-key');
-const b = (await pg.locator('body').innerText()).replace(/0x[0-9a-fA-F]{4,}/g, '0x…');
-const btns = await pg.getByRole('button').filter({ visible: true }).allInnerTexts();
-return { s0, s: b.split('Protected money\n').slice(-1)[0].slice(-1200), btns: btns.slice(-6).map((x) => x.slice(0, 40)) };
+return await P.page.evaluate(() => Object.keys(localStorage).filter((k) => !/shim/.test(k)).map((k) => k.replace(/0x[0-9a-fA-F]{8,}/g, '0x…').replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, 'id')));
