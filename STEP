@@ -1,0 +1,3 @@
+let ph = await home('phone'); await ph.page.goto('https://app.local-test.invalid/trade/futures?symbol=OP-PERP'); await ph.page.waitForTimeout(9000);
+print((await ph.page.locator('body').innerText()).slice(0,900).replace(/\s+/g,' '));
+print((await ph.page.getByRole('button').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,900));
