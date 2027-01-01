@@ -646,7 +646,7 @@ export function PhonePaid({ id, at }: { id: string; at: number }): JSX.Element {
             Say no
           </button>
         ) : null}
-        {(['remind', 'take back', 'stop', 'drop'] as const)
+        {(['remind', 'hurry', 'take back', 'stop', 'drop'] as const)
           .filter((k) => x.may.includes(k) && (k !== 'remind' || (x.reminded?.next ?? 0) <= Date.now()))
           .map((k) => (
             <button key={k} type="button" className="press" disabled={!!a.busy} onClick={() => void a.act(x.id, k)}>
