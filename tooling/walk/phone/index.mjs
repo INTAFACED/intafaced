@@ -148,6 +148,19 @@ export async function phoneOf(kind, { say }) {
     letters: (size) => device.letters(size),
     /** The way of somebody new through a leader's link, in parts (journey.mjs). */
     journey: async (print) => (await import('./journey.mjs')).journey(t, print),
+    /** The same phone in the hands of newer files of this folder, from a pushed commit: a Mac needs ten minutes to get this far again. */
+    async renewed(sha, print) {
+      const { mkdirSync, writeFileSync } = await import('node:fs');
+      const to = path.join(import.meta.dirname, '..', `phone-${sha.slice(0, 10)}`);
+      mkdirSync(to, { recursive: true });
+      for (const f of ['index.mjs', 'eyes.mjs', 'journey.mjs', `${kind}.mjs`, 'inspector.py']) {
+        const r = await fetch(`https://raw.githubusercontent.com/INTAFACED/intafaced/${sha}/tooling/walk/phone/${f}`);
+        writeFileSync(path.join(to, f), r.ok ? await r.text() : fail(`${f} of ${sha}: ${r.status}`));
+      }
+      device.end?.();
+      const { who } = t;
+      return Object.assign(t, await (await import(path.join(to, 'index.mjs'))).phoneOf(kind, { say: print }), { who });
+    },
     who: freshTester(),
     mailedCode,
   };

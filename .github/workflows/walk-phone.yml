@@ -161,7 +161,7 @@ jobs:
           echo no | "$tools/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_7
           # Without Vulkan: its drawing in software ended the whole phone twice within ten minutes. Should it end anyway, it starts again as it was.
           while :; do
-            "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -gpu lavapipe -no-snapshot -noaudio -no-boot-anim -no-metrics -memory 3072 -cores 2
+            "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -no-metrics -memory 3072 -cores 2
             sleep 2
           done
           SH

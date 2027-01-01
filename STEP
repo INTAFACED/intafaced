@@ -1,8 +1,0 @@
-const j = await t.journey(print);
-globalThis.J = j;
-await j.invited(); await j.signUp(); await j.join(); await j.order();
-print(await t.names());
-// stays alive a while longer, moving
-for (let i = 0; i < 20; i++) { await t.swipe([0.5, 0.3], [0.5, 0.8], 250); await kit.wait(1500); await t.names(); }
-const { execFileSync } = await import('node:child_process');
-print('starts of the emulator:', execFileSync('sh', ['-c', 'grep -c "full startup" $RUNNER_TEMP/boot.log || true'], { encoding: 'utf8' }));
