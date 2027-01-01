@@ -6979,7 +6979,7 @@ ui/desk/index.tsx
   =positions → value
   =prefix → value
   =recompare → before
-  =stop → stop
+  =stop → stops | stop
   =told → whole
   =watch → target ×2
   =windows → closed
