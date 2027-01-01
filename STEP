@@ -1,6 +1,6 @@
-const r = page.locator('tr',{hasText:'Stop'}).filter({hasText:'61,740'}).first();
-const btns = await r.locator('button').evaluateAll(b=>b.map(x=>x.getAttribute('aria-label')||x.textContent));
-await r.getByRole('button',{name:/Edit/}).first().click(); await t.draws(60);
+const r = page.locator('tr',{hasText:'61,740'}).first();
+await r.getByText('61,740').click(); await t.draws(60);
 await t.snap('d9-edit-order');
-const dlg = page.getByRole('dialog').last();
-return [btns, await dlg.innerText(), await dlg.locator('button, select, input').evaluateAll(b=>b.map(x=>(x.getAttribute('aria-label')||x.textContent||'')+'='+(x.value??'')))]
+const before = await page.getByRole('dialog').last().innerText().catch(()=>null);
+const sel = await page.locator('select').evaluateAll(b=>b.map(x=>x.getAttribute('aria-label')+'='+x.value+' ['+[...x.options].map(o=>o.value)+']'));
+return [before, sel]
