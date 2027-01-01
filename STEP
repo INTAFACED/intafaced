@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","30","Allow this browser to send my orders, it can never withdraw. Alright. Stop loss at 48,299, I'd lose about 12 dollars, good. But what is this: 'If the stop loss only fills at 43,470, minus 63 dollars'? So the stop may not work? That worries me. And I typed 500, it says 497.16. Small things. I press Allow trading."]);
+await globalThis.nc.do(print, ["press","Allow","trading"]);
