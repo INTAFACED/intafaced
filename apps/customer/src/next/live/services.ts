@@ -14,6 +14,7 @@ import { liveMarks } from '../../features/trade/venue/live-updates';
 import { asOfOf, clockOf, venueRead, type LiveRead, type Load } from '../../features/trade/venue/venue-reads';
 import { UNCONNECTED } from '../../shared/account-stands';
 import { isVerifyFirst, type ApiClient, type ApiResult } from '../../shared/api';
+import { isOpening } from '../../shared/together';
 import { chosenOf } from './chosen';
 import { keeper } from './kept';
 import { EXCHANGE_AWAY } from './orders/words';
@@ -187,6 +188,8 @@ export function read<T>(
     const now = readingNow();
     if (now === told) return;
     if (now.data === told.data && now.failure === told.failure && now.unsure === told.unsure && now.up === told.up) tellLater(tell);
+    // A page that opens hears some forty first answers within a second. Each was told by itself, and all of the page was counted and drawn for each.
+    else if (told.data === null && now.data !== null && isOpening()) tellTogether(tell);
     else tell();
   };
   const follow = () => {

@@ -178,8 +178,8 @@ export const PAGES: readonly Page[] = [
       'On Home, the slider moves from current prices to a 4% drop, then a 10% rise. The example account shows estimated balances, positions and coin values. Each position shows when its stop loss or take profit would trigger.',
     film: of(
       'home',
-      '6dee17ee736ec969b90e22ba544157016caec73c6eacd0fd49ef5f3999b52788',
-      '659f9093221ac9e17a1676a9525306385309d280b0de0dc6bdeb654ac133489b',
+      '0467fc576d7333814ee7fe8e24fc04fdcb7847d97ac7555ae8348c97d04cadba',
+      '52c8a8fa710fcce04d060fa905ef77ab0924db29f0b4c7079ad3177af64419cb',
       homeFirst,
       homeLast,
     ),
@@ -215,8 +215,8 @@ export const PAGES: readonly Page[] = [
       'Pasting a public address in Search shows five positions with entry prices, stop losses and take profits on the charts. A risk check flags the position without a stop loss.',
     film: of(
       'trades',
-      'cf6fdc8ed2ef42e6c1eb8f3b972328ba2d21fd543777d1caa313fd46bf6ce71d',
-      '1485c65d11a46f041240441b4f2734adb29aa08d855276c9f104134933eb9615',
+      'a5f4ccd82250a6ba4d14ec89bfa81d4dc55d5a226a49e1b528bf22a5241cef20',
+      '2eafb17c65c5b5511e4e49ac4609d0ff82e0572e08220d31937349f134268168',
       tradesFirst,
       tradesLast,
     ),

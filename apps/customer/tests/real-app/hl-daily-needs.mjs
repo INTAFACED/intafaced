@@ -79,6 +79,17 @@ export function tradable({ marginSummary }, { balances }) {
   return down(toUnits(marginSummary.accountValue) + idle, MILLIONTH) / MILLIONTH;
 }
 
+/** TEST: what the second and the third wallet keep for the next ten runs: what their walks ask for, and about 0.25 a run. */
+const OTHERS_KEEP = usd('38');
+/** What the second wallet can give, in whole cents: first what the third lacks, then the rest to the first. Nothing under 1. */
+export function shares({ second, third }) {
+  const least = (a, b) => (a < b ? a : b);
+  const given = (amount) => (amount >= usd(WORTH_A_MOVE) ? amount - (amount % usd('0.01')) : 0n);
+  const spare = second - OTHERS_KEEP;
+  const toThird = given(least(spare, OTHERS_KEEP - third));
+  return { toThird, toFirst: given(spare - toThird) };
+}
+
 export async function holds(owner) {
   const ask = async (type) => {
     const reply = await fetch(INFO, {

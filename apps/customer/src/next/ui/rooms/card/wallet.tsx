@@ -22,6 +22,7 @@ export function WalletRoom({
   others,
   Pane,
   phone,
+  shares = false,
 }: {
   engine: CardPart;
   back?: (() => void) | undefined;
@@ -29,6 +30,8 @@ export function WalletRoom({
   others?: ReactNode;
   Pane: PaneOf;
   phone?: boolean;
+  /** They came to share a card: its form is open, and on the phone it stands first. */
+  shares?: boolean;
 }) {
   const wallet = engine.walletCard!;
   const [view, show] = useState<WalletCardView | null>(null);
@@ -72,6 +75,7 @@ export function WalletRoom({
 
   return (
     <div className={phone ? 'cdp' : engine.moreCards ? 'cd three' : 'cd first'}>
+      {phone && shares ? <More engine={engine} Pane={Pane} shares /> : null}
       <Pane className="cd-card" label="Wallet card">
         <Plate
           engine={engine}
@@ -131,7 +135,7 @@ export function WalletRoom({
           </button>
         ) : null}
       </Pane>
-      <More engine={engine} Pane={Pane} />
+      {phone && shares ? null : <More engine={engine} Pane={Pane} shares={shares} />}
     </div>
   );
 }

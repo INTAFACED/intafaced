@@ -99,23 +99,28 @@ function useMore(cards: MoreCards) {
 export function More({
   engine,
   Pane,
+  shares = false,
 }: {
   engine: CardPart;
   Pane: ComponentType<{ className: string; label: string; children: ReactNode }>;
+  /** They came to share one, so its form is open from the start. */
+  shares?: boolean;
 }): JSX.Element | null {
-  return engine.moreCards ? <Yours engine={engine} cards={engine.moreCards} Pane={Pane} /> : null;
+  return engine.moreCards ? <Yours engine={engine} cards={engine.moreCards} Pane={Pane} shares={shares} /> : null;
 }
 function Yours({
   engine,
   cards,
   Pane,
+  shares,
 }: {
   engine: CardPart;
   cards: MoreCards;
   Pane: ComponentType<{ className: string; label: string; children: ReactNode }>;
+  shares: boolean;
 }): JSX.Element {
   const { view, bad, busy, run } = useMore(cards),
-    [makes, make] = useState<'once' | 'share' | null>(null),
+    [makes, make] = useState<'once' | 'share' | null>(shares ? 'share' : null),
     [at, look] = useState<string | null>(null),
     all: readonly Any[] = view ? [...view.cards, ...view.lent] : [],
     open = all.filter(isOpen),
@@ -162,7 +167,7 @@ function Yours({
         <Share
           cards={cards}
           busy={busy === 'share'}
-          off={!!busy}
+          off={!view || !!busy}
           make={async (card) => {
             if (await run('share', () => cards.share(card))) make(null);
           }}

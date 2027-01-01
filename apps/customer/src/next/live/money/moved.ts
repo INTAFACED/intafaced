@@ -77,6 +77,8 @@ export interface Moved {
   readonly creditedAt?: Time | null;
   /** Paid by name or over a link, or for their own key's fees: `other` is an address that nobody chose, and nobody is offered it to send to. */
   readonly between?: true;
+  /** What it paid, out of the wallet: `Move.paid`. */
+  readonly paid?: NonNullable<Move['paid']>;
   /** It went to their own main key, which pays the network's fees with it. Still theirs, and counted in no total, as what is `apart`. */
   readonly toOwnKey?: true;
   /** What it bought stands on a page of its own: its place after `/my/`, "passes/<number>". */
@@ -265,6 +267,8 @@ export interface Sold {
   readonly under?: string;
   /** `Moved.opens` */
   readonly opens?: string;
+  /** The partner paid it as a bill, or a card did. Left out: somebody else was paid. */
+  readonly as?: 'bill' | 'card';
   /** Whose shared card paid it. Its dollars came through this person's wallet in the same step, so they stand in the list twice: in, and out again. */
   readonly card?: string;
 }
@@ -290,13 +294,14 @@ export function betweenIn(moved: readonly Moved[], between: Between): readonly M
     const name = by(one) ?? (isLinks(one) ? (one.kind === 'in' ? A_LINK : YOUR_LINK) : undefined);
     if (name === undefined) return one;
     if (typeof name === 'object') {
-      const { did, who, card } = name;
+      const { did, who, card, as = 'name' } = name;
       if (card !== undefined && one.kind === 'in')
         return { ...one, name: `@${card}`, more: `For ${name.for}`, between: true, words: `Came from @${card}’s card` };
       return {
         ...one,
         ...(who === null ? {} : { name: who, more: name.under ?? `${one.kind === 'in' ? 'From' : 'To'} ${who}` }),
         between: true,
+        ...(one.kind === 'out' && (did === 'paid' || did === 'bought') ? { paid: as } : {}),
         ...(name.opens === undefined ? {} : { opens: name.opens }),
         words: `${DID[did]} ${name.for}`,
       };
@@ -306,6 +311,8 @@ export function betweenIn(moved: readonly Moved[], between: Between): readonly M
       ...one,
       name,
       between: true,
+      // What lies in a link nobody has yet, and it can come back.
+      ...(one.kind === 'out' && name !== YOUR_LINK ? { paid: 'name' as const } : {}),
       words: `${one.asset} ${one.kind === 'in' ? 'received from' : 'sent to'} ${said}`,
       // The line has named them already.
       more: null,

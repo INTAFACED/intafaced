@@ -2,6 +2,7 @@
  * What was open and what rested at the last visit, while the newest can't be told. Its time stands in the head of the list. One of them may be gone by
  * now, so no row here closes, halves, protects, changes or cancels anything.
  */
+import { orderType } from '../../../base/distance.ts';
 import { madeInCents } from '../../../base/total.ts';
 import type { ReactNode } from 'react';
 import type { Known, Order, Position } from '../../../plug';
@@ -82,8 +83,8 @@ function OrderThen({ row: r }: { row: Order }) {
         </button>
       </td>
       <td className={r.side === 'buy' ? 'pos' : 'neg'}>{r.side === 'buy' ? '▲ Buy' : '▼ Sell'}</td>
-      <td className="capitalize">
-        {r.role === 'entry' && r.kind === 'stop' ? 'Stop entry' : r.kind}
+      <td>
+        {orderType(r)}
         {r.waitsFor ? ' · Waiting' : ''}
       </td>
       <td>{price(r.trigger ?? r.price, m)}</td>

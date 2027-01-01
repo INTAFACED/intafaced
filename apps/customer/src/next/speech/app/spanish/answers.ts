@@ -1036,6 +1036,7 @@ export default {
   'Pay people, wallets and merchants.': 'Paga a personas, billeteras y comercios.',
   'Payment links, memberships and invoices.': 'Enlaces de pago, membresías y facturas.',
   'Balance, purchases, limits and freeze.': 'Saldo, compras, límites y congelación.',
+  'Somebody else pays from your wallet, up to your limit for a day.': 'Otra persona paga desde tu billetera, hasta tu límite por día.',
   'Review backtest results before you approve automated trading.':
     'Revisa los resultados de la prueba antes de aprobar el trading automático.',
   'Earn variable interest on spare dollars.': 'Gana interés variable con los dólares que te sobran.',

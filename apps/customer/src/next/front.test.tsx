@@ -240,6 +240,41 @@ it.each(['pro', 'execution', '2'])('starts only the linked chart feeds for layou
   }
 });
 
+// Catches: a visitor or another room asking for an account, and long lists that wait for a total that is there.
+it.each([
+  ['/home', 'signed in', true],
+  ['/home', 'a visitor', false],
+  ['/trade', 'signed in', false],
+] as const)('%s for %s asks for the total before it is drawn: %s', async (href, who, asks) => {
+  const { pageSession } = await import('../features/session/page-session'),
+    now = pageSession.getState();
+  vi.spyOn(pageSession, 'getState').mockReturnValue({
+    ...now,
+    session: who === 'signed in' ? partial<NonNullable<typeof now.session>>({ userId: 'u-1' }) : null,
+  });
+  history.replaceState(null, '', href);
+  const together = await import('../shared/together'),
+    holds = vi.spyOn(together, 'holdsLong').mockClear();
+  const { askFirstHome } = await import('./front');
+  const tells = new Set<() => void>();
+  let is: ReturnType<Plug['holdings']['read']> = { is: 'loading' };
+  const holdings: Plug['holdings'] = {
+    read: () => is,
+    watch: (tell) => (tells.add(tell), () => void tells.delete(tell)),
+  };
+  askFirstHome({ ...plug, holdings });
+  expect([tells.size > 0, holds.mock.calls.length > 0]).toEqual([asks, asks]);
+  if (!asks) return;
+  let over = false;
+  void holds.mock.calls[0]![0].then(() => (over = true));
+  await Promise.resolve();
+  expect(over).toBe(false);
+  is = { is: 'known', value: [], at: 1 };
+  for (const tell of [...tells]) tell();
+  await settled();
+  expect([over, tells.size]).toEqual([true, 0]);
+});
+
 // Catches: an arrival that a reload plays again, another desk than the film's after it, and any change for whoever comes without the film.
 it('whoever comes from the film sits at the desk, and the words are gone from the address', async () => {
   const film = `${DESK}&from=film&place=history&exit=target&layout=2`;

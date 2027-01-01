@@ -5013,6 +5013,7 @@ live/rooms/get-paid/book-file.ts
   =went → amount
 live/rooms/get-paid/index.ts
   .amount → amount ×3
+  .backComing → add#0:backComing | add#1:toSend.amount
   .done → done ×9
   .id → sold
   .network → value ×5 | done
@@ -5020,7 +5021,7 @@ live/rooms/get-paid/index.ts
   .says → done.says | done
   .to → leader.wallet ×2 | leader ×2 | to
   .toSign → done | max·1 | max#1:months
-  .value → value
+  .value → value ×3
   =backFor → done
   =buy → done | amount
   =came → done
@@ -5034,6 +5035,7 @@ live/rooms/get-paid/index.ts
   =signOffer → done
   =stop → done
   =to → wallet
+  =until → value
   =withWallet → done
   sale:# → done
 live/rooms/get-paid/web.ts
@@ -8105,6 +8107,7 @@ ui/desk/parts/History.tsx
   Day() compact#0 → volume24h | openInterest
   Day() end#0 → low24h | high24h
   Initial risk at stop loss · # → risk
+  Liquidation → trigger | price
   Market Funding Amount Time → amount
   Market → filled
   Maximum adverse and favorable price moves from average entry → pct·2 ×2 | against | favour
@@ -8118,7 +8121,6 @@ ui/desk/parts/History.tsx
   formatFunding() booked#0 → value
   formatFunding() cash#0 → value
   lent=<BorrowedPast → borrowed
-  liquidation → trigger | price
   of=<BorrowedPast → borrowed.before | borrowed
   onScroll=<div → min#0:total ×2
   row=<Table → result ×2 | words | shown ×2 | what
@@ -8172,7 +8174,7 @@ ui/desk/parts/Ladder.tsx
 ui/desk/parts/LastVisit.tsx
   # left → filled.remaining | filled
   # left# → filled
-  Stop entry · Waiting → trigger | price | size
+  · Waiting → trigger | price | size
   ▲ Long ▼ Short × → size | value | entry | mark | pct·1 | share
   ▲ Long ▼ Short → leverage
 ui/desk/parts/Ledger.tsx
@@ -8196,7 +8198,6 @@ ui/desk/parts/Ledger.tsx
   None at size Unknown ⚠ → margin
   Server Unsure trails ## Late / None → against
   Server Unsure → trigger
-  Stop entry · Waiting → size
   Unknown → size
   Unrealized PnL before fees Close all → waits
   aria-label=Select → trigger | price
@@ -8209,6 +8210,7 @@ ui/desk/parts/Ledger.tsx
   trails # → stop | x
   trails ## Late → plain#0:targetFired.left | trigger
   value=<data → entry
+  · Waiting → size
   …Exits not checked → from
   …Move stop → stop | target | key
   …has no → bare
@@ -14517,16 +14519,20 @@ ui/sheet/moment.ts
   =placeOf → min#0:REACH | min#1:move
 ui/sheet/rows.ts
   .amount → add#0:amount ×2 | add#1:amount ×2 | amount
+  .byIdeas → change | byIdeas
   .cents → cents
-  .change → change
+  .change → change ×3
   .lying → mark
   .mark → mark
   .value → value ×5
   .worst → worst ×2 | change
+  =by → toFixed·12
+  =ideas → mark
   =madeOf → value
   =markOf → mark
   =sumKnown → add#0:a | add#1:b
-  projector() at#0 → toFixed·12
+  =touches → byIdeas ×2
+  What your # hold can’t be read right → ideas
 ui/spend/glass.tsx
   Transfer from Trading → free
   onClick=<button → free
@@ -15152,7 +15158,7 @@ live/rooms/card/stop.ts → 1 | 2
 live/rooms/card/try.ts → 0 | 2
 live/rooms/fees/index.ts → 3 | 2
 live/rooms/get-paid/get-paid.feature.ts → 0 | 2
-live/rooms/get-paid/index.ts → 14 | 14
+live/rooms/get-paid/index.ts → 18 | 16
 live/rooms/get-paid/web.ts → 0 | 1
 live/rooms/index.ts → 10 | 5
 live/rooms/limits/index.ts → 7 | 8
@@ -15604,7 +15610,7 @@ ui/sheet/engine.ts → 21 | 7
 ui/sheet/figures.ts → 0 | 1
 ui/sheet/histories.ts → 7 | 2
 ui/sheet/moment.ts → 8 | 0
-ui/sheet/rows.ts → 7 | 10
+ui/sheet/rows.ts → 10 | 14
 ui/spend/said.ts → 8 | 10
 ui/wallet/index.tsx → 2 | 1
 ui/wallet/need.ts → 3 | 0
