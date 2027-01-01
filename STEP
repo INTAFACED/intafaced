@@ -1,7 +1,7 @@
-const read=async()=>{const x=await page.locator('body').innerText(); const a=x.lastIndexOf('How it moves'); const s=x.indexOf('Ethereum\n\nBuy') ; const b=x.indexOf('It lands in'); return x.slice(b>=0?b:s, (b>=0?b:s)+1400)};
-print((await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').slice(-600));
-print((await page.getByRole('tab').allInnerTexts()).join(' | '));
-await page.getByRole('button',{name:'Close'}).first().click().catch(e=>print('noclose'));
-await t.go('/money'); await page.waitForTimeout(5000);
-await t.snap('l-money-after-buy');
-const x=await page.locator('body').innerText(); print(x.slice(0,2600));
+const eth=async()=>{await t.go('/money'); await page.waitForTimeout(3000); await page.getByRole('button',{name:/^Ethereum 0\.001/}).first().click(); await page.waitForTimeout(3000); await page.getByRole('button',{name:'Buy',exact:true}).last().click(); await page.waitForTimeout(3000); await page.getByRole('tab',{name:'From my wallet'}).click(); await page.waitForTimeout(6000);};
+await eth();
+await page.getByRole('tab',{name:'Regularly'}).click(); await page.waitForTimeout(2000);
+await page.getByRole('textbox',{name:/You pay|Each time/}).first().fill('12.34'); await page.waitForTimeout(4000);
+await t.snap('l-weekly');
+const x=await page.locator('body').innerText(); const a=x.indexOf('It lands in'); print(x.slice(a,a+1200));
+print((await page.getByRole('textbox').evaluateAll(n=>n.map(e=>e.getAttribute('aria-label')))).join('|'), '/', (await page.getByRole('tab').allInnerTexts()).join('|'), '/', (await page.getByRole('radio').allInnerTexts()).join('|'));
