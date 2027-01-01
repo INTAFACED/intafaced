@@ -1,1 +1,0 @@
-print('SWAPPED ' + (await (await import(process.cwd() + '/apps/mobile/tap/played/fifty.mjs')).swapped(W)));
