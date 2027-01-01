@@ -155,11 +155,6 @@ const tillShop = z.object({
   name: z.string().regex(/^[!-~](?:[ -~]{0,23}[!-~])?$/),
   city: z.string().regex(/^[!-~](?:[ -~]{0,13}[!-~])?$/),
 });
-/** What customers read before they pay, as a shop code can carry it. `number`: the national one, which the partner gives. */
-const tillShop = z.object({
-  name: z.string().regex(/^[!-~](?:[ -~]{0,23}[!-~])?$/),
-  city: z.string().regex(/^[!-~](?:[ -~]{0,13}[!-~])?$/),
-});
 export const BANK_PAY_TILL = defineProcedure({
   ...write,
   name: 'bank.bankPay.till',
