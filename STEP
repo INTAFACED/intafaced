@@ -1,7 +1,0 @@
-const desk=await kit.openTester({size:'laptop'})
-await desk.go('/login')
-await desk.page.getByRole('button',{name:'Look around without signing in',exact:true}).click({timeout:7000})
-await desk.page.waitForTimeout(1800)
-await desk.snap('visitor')
-print(await desk.page.locator('h1,h2').filter({visible:true}).allInnerTexts())
-await desk.ctx.close()
