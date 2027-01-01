@@ -1,5 +1,7 @@
+await t.go('/money'); await t.draws(15);
 const h=page.getByText('Trading fees',{exact:true}).first(); await h.scrollIntoViewIfNeeded();
+await t.draws(3); await t.snap('e1-fees');
 await page.getByText('All fees').first().click().catch(()=>{}); await t.draws(10);
-await t.snap('e1-fees');
+await t.snap('e2-allfees');
 const b=await page.locator('body').innerText();
-const i=b.indexOf('Trading fees'); return b.slice(i,i+1500);
+const i=b.indexOf('Trading fees'); return b.slice(i,i+1800);
