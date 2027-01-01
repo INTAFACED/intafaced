@@ -24,12 +24,16 @@ jobs:
           - without: ''
           - without: signature
             only: messages
+            fails: 'a made-up "paid" changes nothing'
           - without: version
             only: messages
+            fails: 'an old one sent again changes nothing'
           - without: lock
             only: messages
+            fails: 'the same message three times at once counts once'
           - without: transaction
             only: killed
+            fails: 'killed in the middle of a payment'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,9 +51,8 @@ jobs:
         env:
           WITHOUT: ${{ matrix.without }}
           ONLY: ${{ matrix.only }}
+          FAILS: ${{ matrix.fails }}
         run: |
-          set -o pipefail
-          if node services/svc-get-paid/woocommerce/test/run.mjs --quick "--break=$WITHOUT" "--only=$ONLY" | tee out.txt; then
-            echo "nothing noticed that the $WITHOUT was gone"; exit 1
-          fi
-          grep -q 'FAIL ' out.txt && ! grep -q 'the run itself' out.txt
+          node services/svc-get-paid/woocommerce/test/run.mjs --quick "--break=$WITHOUT" "--only=$ONLY" 2>&1 | tee out.txt || true
+          grep -qF "FAIL  $FAILS" out.txt
+          ! grep -qE 'PHP stopped by itself|FAIL  the run itself' out.txt

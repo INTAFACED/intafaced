@@ -214,23 +214,11 @@ export async function startShop({ change } = {}) {
 
     // PHP's own server does one request at a time, so there are several behind one address. Each request has a process to itself, and
     // killing it kills nothing else.
-    const compiled = join(folder, 'compiled');
-    await mkdir(compiled);
     const workers = [];
     const hire = async (i) => {
       const workerPort = await freePort();
-      const cache = [
-        '-d',
-        'zend_extension=opcache',
-        '-d',
-        `opcache.file_cache=${compiled}`,
-        '-d',
-        'opcache.enable=1',
-        '-d',
-        'opcache.memory_consumption=64',
-        '-d',
-        `opcache.cache_id=${process.pid}-${i}`,
-      ];
+      // No compile cache on disk and no JIT: with either, PHP 8.3 crashes under WooCommerce.
+      const cache = ['-d', 'opcache.enable=1', '-d', 'opcache.memory_consumption=128', '-d', 'opcache.jit_buffer_size=0'];
       const child = start('php', [...php, ...cache, '-S', `127.0.0.1:${workerPort}`, '-t', tree, join(HERE, 'shop-side/router.php')], env);
       child.once('exit', (code, signal) => {
         // A trap ends its process with SIGKILL. Anything else is a fault.
