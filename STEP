@@ -1,3 +1,3 @@
-const pane = page.getByRole('region',{name:'Move, send, add',exact:true}); await pane.getByText('By link').first().click(); await page.waitForTimeout(700); const a=pane.locator('input[inputmode=decimal]').first(); await a.fill('300'); await page.waitForTimeout(1800);
-print('LINK', (await pane.innerText()).replace(/\n+/g,' / ').slice(0,800)); const names=(await pane.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')); print(names.join(' | '));
-const go = pane.getByRole('button',{name:/^(Review|Make|Create)/}).last(); if (await go.count()) { await go.click(); await page.waitForTimeout(1800); print('REVIEW', (await pane.innerText()).replace(/\n+/g,' / ').slice(0,1300)); await t.snap('link300'); }
+const pane = page.getByRole('region',{name:'Move, send, add',exact:true}); await pane.getByRole('button',{name:/^Hold to make the link/}).click({delay:1400}); const t0=Date.now(); let was='';
+for(let i=0;i<40;i++){ await page.waitForTimeout(900); const s=(await pane.innerText()).replace(/\n+/g,' / ').replace(/https?:\S+/g,'[link]').slice(0,420); if(s!==was){print(((Date.now()-t0)/1000).toFixed(0)+'s', s); was=s;} if(/Copy/.test(s)) break; }
+await t.snap('link-made'); await page.waitForTimeout(2500); const s=await say(page,20000); print('SPEND', s.match(/You can spend.{0,170}/)?.[0]); print('SAVINGS', s.match(/Savings \/ \$[\d,.]+/)?.[0]);
