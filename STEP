@@ -1,2 +1,0 @@
-print(String(await t.safe(9500)).slice(0,300));
-t = await home(); print('ORDER', String(await t.ask('long eth 3000 stop 2%')).slice(0,900)); await t.snap('q3-typed-order');
