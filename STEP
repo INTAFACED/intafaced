@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","20","Worth $100, 0.00201 BTC, fine. But 'You set $99.31 aside' - why 99.31 and not 100? Where do the other 69 cents go? 'No price liquidates it' - I don't know that word but 'no' sounds good. Stop loss -$3.12, so I lose at most about 3 dollars. That's 'can't lose much'. OK, Review."]);
+await globalThis.nc.do(print, ["press","Review"]);
