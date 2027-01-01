@@ -1,10 +1,9 @@
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
-await page.getByRole('button', { name: 'Close' }).first().click().catch(() => {});
-await page.keyboard.press('Escape'); await nap(800);
-await page.goto(new URL('/pay', page.url()).href); await nap(6000);
+await page.goto(new URL('/my/pay', page.url()).href); await nap(7000);
 await t.snap('pay-before');
-print(page.url(), (await page.locator('body').innerText()).slice(0, 1500));
+print(page.url(), (await page.locator('body').innerText()).slice(0, 900));
 await page.getByRole('button', { name: /limit/i }).first().click({ timeout: 5000 }).catch((e) => print('no limit button'));
 await nap(2500);
 await t.snap('limits');
 print('LIMITS', page.url(), (await page.locator('body').innerText()).slice(0, 1500));
+print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(0, 900));
