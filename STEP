@@ -1,7 +1,11 @@
-await P.page.goto('https://app.local-test.invalid/uc/account?kept=protect');
+const m = kit.phone().at(-1).body.match(/code: (\d{6})/)[1];
+await P.page.getByRole('button', { name: 'It came' }).last().click();
+await P.page.waitForTimeout(1500);
+const i = P.page.getByLabel('The six digits in our message');
+await i.fill(m); await i.press('Enter');
 await P.page.waitForTimeout(6000);
-await P.page.getByRole('button', { name: /Tell me on this/ }).last().click();
-await P.page.waitForTimeout(20000);
-await P.snap('tell2');
+await P.page.goto('https://app.local-test.invalid/uc/account?kept=protect');
+await P.page.waitForTimeout(8000);
+await P.snap('warn-on');
 const b = await P.page.locator('body').innerText();
-return { top: b.split('Protected money\n').slice(-1)[0].slice(0, 500).replace(/0x[0-9a-fA-F]{4,}/g, '0x…'), n: kit.phone().map((m) => m.kind + ' ' + m.title), inputs: await P.page.locator('input:visible').evaluateAll((e) => e.map((i) => i.getAttribute('aria-label') || i.placeholder)) };
+return { w: b.match(/Warnings[^\n]*/g), top: b.split('Protected money\n').slice(-1)[0].slice(0, 200) };
