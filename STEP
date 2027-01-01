@@ -1,12 +1,15 @@
-const win=async()=>{const d=page.locator('.summit dialog[open]'); return (await d.count())? (await d.last().innerText()).replace(/\n+/g,' | '):'(no window)'};
-const inputs=()=>page.locator('.ticket input:not([type=checkbox])').evaluateAll(b=>b.map(x=>x.value));
-await page.getByRole('tab',{name:/Positions/}).or(page.getByRole('button',{name:/^Positions/})).first().click(); await page.waitForTimeout(500);
-await page.evaluate(()=>document.activeElement?.blur());
-print('ticket inputs before '+JSON.stringify(await inputs()));
-await page.keyboard.press('Shift+M'); await page.keyboard.press('5'); await page.waitForTimeout(600); print('after refused ⇧M + 5: '+JSON.stringify(await inputs()));
-print('margin title '+await page.getByRole('button',{name:'Edit SOL margin'}).getAttribute('title'));
-await page.getByRole('button',{name:/Trading account/}).first().click(); await page.waitForTimeout(700);
-print('acct titles '+JSON.stringify(await page.locator('.moneyLines button').evaluateAll(b=>b.map(x=>x.title)))); await t.snap('account-titles');
-await page.keyboard.press('Escape'); await page.waitForTimeout(400); await page.evaluate(()=>document.activeElement?.blur());
-await page.keyboard.press('Control+/'); await page.waitForTimeout(900);
-print('list: '+(await win()).slice(0,1800)); await t.snap('key-list');
+const win=async()=>{const d=page.locator('.summit dialog[open]'); return (await d.count())? (await d.last().innerText()).replace(/\n+/g,' | ').slice(0,250):'(no window)'};
+const row=page.locator('.summit dialog[open]').getByText('Cancel all orders',{exact:true}).locator('xpath=..');
+await row.locator('button, input, kbd').last().click(); await page.waitForTimeout(300); await page.keyboard.press('j'); await page.waitForTimeout(500);
+print('row now: '+(await row.innerText()).replace(/\n/g,' '));
+await page.keyboard.press('Escape'); await page.waitForTimeout(500); if((await win())!=='(no window)') {await page.keyboard.press('Escape'); await page.waitForTimeout(400);} await page.evaluate(()=>document.activeElement?.blur());
+await page.keyboard.press('Shift+X'); await page.waitForTimeout(900); print('old ⇧X: '+await win());
+await page.keyboard.press('j'); await page.waitForTimeout(1500); print('J: '+await win()); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+await page.getByText(/^Open orders/).first().click().catch(()=>{}); await page.waitForTimeout(500);
+print('title '+await page.getByRole('button',{name:/^Cancel all$/}).first().getAttribute('title'));
+await page.evaluate(()=>document.activeElement?.blur()); await page.keyboard.press('Control+/'); await page.waitForTimeout(700);
+await page.getByRole('button',{name:'Restore defaults'}).click(); await page.waitForTimeout(300); await page.getByLabel('Enable trading keys').click(); await page.waitForTimeout(300);
+await page.keyboard.press('Escape'); await page.waitForTimeout(500); await page.evaluate(()=>document.activeElement?.blur());
+print('off title '+await page.getByRole('button',{name:/^Cancel all$/}).first().getAttribute('title'));
+await page.keyboard.press('x'); await page.waitForTimeout(700); print('off X: '+await win());
+await page.keyboard.press('Control+/'); await page.waitForTimeout(700); if((await win())!=='(no window)'){await page.getByLabel('Enable trading keys').click(); await page.keyboard.press('Escape');}
