@@ -1,0 +1,24 @@
+await t.long('SOL', 1500, { stop: 142 });
+print(await t.long('SOL', 1000, { stop: 138 }));
+print('AM I SAFE', await t.ask('am I safe'));
+for (const size of ['laptop', 'phone']) {
+  const o = size === t.size ? t : await open(size);
+  const p = o.page;
+  await p.goto('https://app.local-test.invalid/coin/SOL');
+  await kit.settlePage(p);
+  await new Promise((ok) => setTimeout(ok, 2500));
+  const one = p.getByRole('button', { name: size === 'phone' ? /^(Move stop loss|Stop loss first at)/ : /^Stop loss/ }).filter({ visible: true }).first();
+  print(size, 'CAN PRESS', await kit.pressable(p));
+  await one.click();
+  await kit.settlePage(p);
+  await new Promise((ok) => setTimeout(ok, 2500));
+  print(size, 'PAGE', await kit.squash(p.locator('body')));
+  print(size, 'FIELD', await p.locator('input[inputmode=decimal]').filter({ visible: true }).first().inputValue());
+  print(await o.snap('stops'));
+  const box = p.locator('input[inputmode=decimal]').filter({ visible: true }).first();
+  await box.fill('140');
+  await box.blur();
+  await new Promise((ok) => setTimeout(ok, 2000));
+  print(size, 'AT 140', await kit.squash(p.locator('body')));
+  print(await o.snap('typed'));
+}
