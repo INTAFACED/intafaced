@@ -1,4 +1,3 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await page.getByRole('button', { name: 'Desk settings', exact: true }).click(); await page.waitForTimeout(1500);
-await t.snap('b6-settings');
-print((await page.locator('body').ariaSnapshot()).split('\n').filter(l => /click|slippage|Market|switch|checkbox|Largest/i.test(l)).slice(0, 30).join('\n'));
+await page.getByRole('button', { name: 'One-click trading: off', exact: true }).click(); await page.waitForTimeout(1500);
+await t.snap('b7-oneclick');
+print((await page.locator('body').ariaSnapshot()).split('\n').filter(l => /click|market|switch|checkbox|Largest|dialog|button "(Turn|Switch|Yes|On|Allow)|textbox|\$/i.test(l)).slice(0, 40).join('\n'));
