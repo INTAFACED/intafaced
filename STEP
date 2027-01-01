@@ -27,8 +27,9 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
-// one-click on the phone: on, a limit with a stop, one hold, then another look
-const P2 = P.page; const s = P2.getByRole('dialog').last();
-await s.getByRole('switch', { name: 'One-click trading' }).tap(); await kit.wait(1200); await P.snap('a14-ask'); print('ASKS ' + flat(await P2.getByRole('dialog').last().innerText())); print(await kit.pressable(P2));
-const on = P2.getByRole('button', { name: /^Turn it on/ }).last(); if (await kit.vis(on)) { await P2.getByRole('textbox', { name: /Largest order/ }).fill('1000').catch(() => {}); await on.tap(); await kit.wait(1200); }
-await s.getByRole('button', { name: 'Limit', exact: true }).tap(); await kit.wait(500); await P.snap('a14-limit'); print(await kit.pressable(P2));
+const P2 = P.page; const s = P2.getByRole('dialog').last(); const hist = async (coin) => (await rec('/order-history')).map((x) => x.order ?? x).filter((o) => o.symbol === coin + '-PERP').length;
+const box = (n) => s.getByRole('textbox', { name: n });
+await box('Limit price').fill('59000'); await box('Size').fill('0.005'); await kit.wait(1500); await P.snap('a15-ready'); print(flat(await s.innerText()).slice(-500)); print('before ' + await hist('BTC'));
+const hold = P2.getByRole('button', { name: /^Hold to / }).last(); print('BUTTON ' + flat(await hold.innerText().catch(() => 'none')));
+await hold.tap(); await kit.wait(2500); print('a tap alone ' + await hist('BTC'));
+await hold.click({ delay: 1300 }); await kit.wait(4000); await P.snap('a15-held'); print('after one hold ' + await hist('BTC') + ' ' + await held('BTC')); print(flat(await P2.getByRole('dialog').last().innerText()).slice(-500));
