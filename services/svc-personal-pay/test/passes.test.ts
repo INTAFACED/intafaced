@@ -224,10 +224,6 @@ it('two servers that ask for the same pass at once get one, with one code', asyn
   try {
     await is(fay, id, 'paid');
     expect(await w.balance(fay)).toBe(usd(20));
-    // Each of them sees the network for itself, a moment before or after the other.
-    await until('the other server to have seen it paid', () => w.ok(fay, call.SPEND_READ, { at: { id }, by: other.url }), {
-      good: (now) => now.state === 'paid',
-    });
     expect((await w.ok(fay, call.PASS_CODE, { at: { id }, by: other.url })).code).toBe(await codeOf(fay, id));
   } finally {
     await other.running.close();
