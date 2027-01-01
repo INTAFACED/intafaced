@@ -1,0 +1,7 @@
+const n = await kit.openTester({ size: 'phone', shotName: (x) => `join-${x}.webp` }); const p = n.page; const who = kit.freshTester();
+await p.goto(kit.PUBLIC + '/register'); await p.getByLabel('Email').fill(who.email); await p.getByRole('button', { name: 'Send code' }).click();
+await p.getByLabel('6-digit code').fill(await n.mailedCode(who.email, 'signup-code'));
+await p.getByLabel('Full legal name').waitFor(); await p.setViewportSize({ width: 320, height: 640 });
+await p.getByLabel(/Birth date/).fill('01 05 1990'); await p.getByLabel('Nationality').focus(); await p.keyboard.type('Turkey'); await kit.wait(500);
+print(await p.getByLabel('Nationality').evaluate((s) => s.selectedOptions[0].textContent)); await n.snap('about-320');
+await page.goto(kit.PUBLIC + '/home'); await t.ask('SOL'); print((await page.locator('.coin-look dl').first().innerText())); await t.snap('search-early'); await kit.wait(8000); print((await page.locator('.coin-look dl').first().innerText()));
