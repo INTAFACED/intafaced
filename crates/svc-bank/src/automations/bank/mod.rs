@@ -1,5 +1,6 @@
 //! Test transfers use a saved, verified beneficiary. Raw details never go in a
 //! schedule. Amounts are local minor units and USDC cents respectively.
+mod book;
 mod days;
 mod incoming;
 mod monthly;
@@ -281,6 +282,7 @@ impl Bank {
                 }
                 bank()?.till(d, &at, ctx)
             }
+            "bankPay.tillVoid" => bank()?.till_void(d, &staff::at(d, user, &p.sid)?, ctx),
             "bankPay.tillHire" => {
                 may_pay(d, user)?;
                 Self::till_hire(d, user, ctx)
@@ -299,6 +301,17 @@ impl Bank {
                 }
                 may_pay(d, user)?;
                 bank()?.refund(d, user, ctx)
+            }
+            // The book and its days are the owner's alone.
+            book @ ("bankPay.tillDays" | "bankPay.tillClose" | "bankPay.tillBook") => {
+                if staff::at(d, user, &p.sid)?.staff.is_some() {
+                    return Err(invalid());
+                }
+                match book {
+                    "bankPay.tillClose" => bank()?.till_close(d, user, ctx),
+                    "bankPay.tillDays" => bank()?.till_days(d, user),
+                    _ => Self::till_book(d, user, ctx),
+                }
             }
             "bankPay.tillSales" => bank()?.till_sales(d, &staff::at(d, user, &p.sid)?),
             "bankPay.schedule" => {
