@@ -7,6 +7,7 @@ import orders from './orders.ts';
 import path from './path.ts';
 import phone from './phone.ts';
 import search from './search.ts';
+import sent from './sent.ts';
 import shared from './shared.ts';
 
 export const ALL: Readonly<Record<string, string>> = {
@@ -18,5 +19,6 @@ export const ALL: Readonly<Record<string, string>> = {
   ...path,
   ...phone,
   ...search,
+  ...sent,
   ...shared,
 };

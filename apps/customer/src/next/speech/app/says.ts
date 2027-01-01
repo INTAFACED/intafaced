@@ -79,6 +79,8 @@ export interface Said {
   readonly missed: ReadonlySet<string>;
 }
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+/** "SOL order" is "Orden de SOL" by itself, and in the middle of a sentence "tu orden de SOL". */
+const LABEL = /^(?:Orden|Órdenes|Stop|Take|Objetivo|Objetivos)(?= )/;
 const MOST = 6_000;
 /** As many signs stand written in a pattern that is a sentence by itself. */
 const SENTENCE = 14;
@@ -172,7 +174,10 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
         })
       )
         continue;
-      return says.replace(GAP, (_, name: string) => filled.get(name) ?? '');
+      return says.replace(GAP, (_, name: string, at: number) => {
+        const it = filled.get(name) ?? '';
+        return /[\p{L},] $/u.test(says.slice(0, at)) ? it.replace(LABEL, (word) => word.toLowerCase()) : it;
+      });
     }
     // "Long · 5× · BTC" is three labels, and two sentences are two.
     for (const [cut, glue] of [

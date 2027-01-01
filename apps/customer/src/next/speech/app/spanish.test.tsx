@@ -285,6 +285,10 @@ it('only the switch of the whole app draws its pages anew', async () => {
   const { speakEnglish } = await import('./spanish/index.ts');
   speakEnglish();
 });
+// Catches: "Tu Orden de SOL en 95", a label in the middle of a sentence.
+it('a label that is filled into a sentence starts small', () => {
+  expect(said('Your SOL order at 95 is cancelled.')).toBe('Tu orden de SOL en 95 está cancelada.');
+});
 // Catches: an English welcome before a Spanish app, and the app's own place read a second time.
 it('what stands there before the app does is said too', async () => {
   const frame = document.createElement('div');
