@@ -234,7 +234,7 @@ export class Store {
   private readonly begins: boolean;
   private reads(raw: unknown, w: number, older?: unknown): ReturnType<typeof read> {
     const { desks, hurt } = read(raw, this.kinds, { layouts: older });
-    return { desks: this.begins ? comesTo(raw, desks, w, this.kinds) : desks, hurt };
+    return { desks: this.begins ? comesTo(raw, desks, w) : desks, hurt };
   }
   read = (): Now => this.now;
   watch = (f: () => void): (() => void) => {

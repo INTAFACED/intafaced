@@ -32,7 +32,7 @@ export default function dress(frame: Frame): void {
       on = film ?? beginsOn(w);
     return (frame.own(who, 'desk:boxes') === null || film !== null) && desks.all.some((one) => one.id === on)
       ? { ...desks, on }
-      : comesTo(raw, desks, w, kinds);
+      : comesTo(raw, desks, w);
   };
   const timesOf = (who: Who): readonly string[] => {
     const mine = own(who, 'desk:chart-favourites');

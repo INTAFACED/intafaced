@@ -3,7 +3,6 @@
  * together. No React and no plug, so that a test can try all of it. What is saved is read as if a stranger wrote it.
  */
 import type { MarketId, Step } from '../../../plug.ts';
-import { FIRST_DESK } from '../../../base/around-desk.ts';
 import { KINDS } from './kinds.ts';
 import {
   fits,
@@ -935,21 +934,29 @@ export function read(x: unknown, kinds: Kinds, older: { layouts?: unknown } = {}
 }
 /** The desk in front for whoever kept none, in a space so wide. */
 export const beginsOn = (w: number): Ready => (widthOf(w) === 'ultra' ? 'pro' : 'open');
-/** What the way around laid down, as the desk reads it. */
-let laid: string | null = null;
-/** The service gives the fields of an object back in an order of its own. */
-const alike = (d: Desk | undefined): string =>
-  JSON.stringify(d ?? null, (_, x: unknown) => (is(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+/**
+ * The desk the way around lays down for an ultrawide (`base/around-desk.ts`), in one number. That file belongs to the app's start, which the picture
+ * before the desk can't wait for. `around-desk.test.ts` holds both together.
+ */
+const LAID = { id: 'first', ultra: -716120704 };
+/** One number for a desk. The service gives the fields of an object back in an order of its own, so they count in order of their names. */
+export function signOf(d: Desk): number {
+  const said = JSON.stringify(d, (_, x: unknown) =>
+    is(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x,
+  );
+  let n = 0;
+  for (let i = 0; i < said.length; i++) n = (n * 31 + said.charCodeAt(i)) | 0;
+  return n;
+}
 /**
  * Where somebody comes back to. `raw`: what is kept, `desks`: the same as read. The way around lays its desk down for every screen at once, and on an
  * ultrawide nobody chose that one: it stays in the list, and the Pro desk stands in front. Whoever has used a desk in this browser (`by`), or arranged
  * that one for a screen so wide, comes back to exactly what they left.
  */
-export function comesTo(raw: unknown, desks: Desks, w: number, kinds: Kinds): Desks {
-  if (widthOf(w) !== 'ultra' || desks.on !== FIRST_DESK.on || (is(raw) && raw['by'])) return desks;
-  const ultra = (d: Desks): string => alike(d.all.find((s) => s.id === FIRST_DESK.on)?.at.ultra);
-  laid ??= ultra(read(FIRST_DESK, kinds).desks);
-  const pro = ultra(desks) === laid && desks.all.find((s) => s.made === beginsOn(w));
+export function comesTo(raw: unknown, desks: Desks, w: number): Desks {
+  if (widthOf(w) !== 'ultra' || desks.on !== LAID.id || (is(raw) && raw['by'])) return desks;
+  const ultra = desks.all.find((s) => s.id === LAID.id)?.at.ultra,
+    pro = ultra && signOf(ultra) === LAID.ultra && desks.all.find((s) => s.made === beginsOn(w));
   return pro ? { ...desks, on: pro.id } : desks;
 }
 function fromBoard(b: Record<string, unknown>, i: number, kinds: Kinds): SetUp {
