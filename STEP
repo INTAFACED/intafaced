@@ -1,4 +1,0 @@
-print('close', String(await t.close('BTC').catch((e) => e)).slice(0, 300));
-for (const w of ['my last trade', 'past trades', 'btc trade from today', 'what did i make on btc', 'hide my balance', 'leaderboard', 'top traders']) print('ASK', w, '=>', String(await t.ask(w).catch((e) => 'ERR ' + String(e).slice(0, 120))).replace(/\n+/g, ' | ').slice(0, 380));
-await t.page.keyboard.press('Escape'); await t.page.keyboard.press('Escape');
-for (const [n, p] of [['account-keys', '/uc/safe/api-keys'], ['status', '/status'], ['agents', '/agents'], ['developers', '/developers'], ['follow', '/follow'], ['p2p', '/p2p'], ['spaces', '/spaces'], ['help', '/help'], ['move-convert', '/money/move?do=convert'], ['coin', '/trade/coin/BTC'], ['money-wallet', '/money']]) { await t.page.goto(kit.PUBLIC + p).catch(String); await t.settle(); await t.snap('r-' + n); print(n, t.page.url(), (await t.page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 420)); }
