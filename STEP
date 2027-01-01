@@ -1,5 +1,5 @@
 const ph = await open('phone'); t = ph; const p=ph.page;
-const b=p.getByRole('button',{name:'Hold to protect'}); await b.scrollIntoViewIfNeeded(); const box=await b.boundingBox();
-await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(45000);
-await ph.snap('g-ph-prot-done');
-return [(await p.getByRole('dialog').last().innerText()).slice(0,1500), await p.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.innerText.replace(/\n/g,' ')+(b.disabled?' (off)':'')).filter(s=>s.length<60).slice(-14).join(' | '))];
+const d=p.getByRole('dialog').last();
+await d.getByRole('button',{name:/^Daily limit/}).click(); await p.waitForTimeout(4000);
+await ph.snap('g-ph-limit');
+return [(await p.getByRole('dialog').last().innerText()).slice(0,900), await p.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.innerText.replace(/\n/g,' ')+(b.disabled?' (off)':'')).filter(s=>s.length<60).slice(-10).join(' | ')), await p.evaluate(()=>[...document.querySelectorAll('[role=dialog] input')].map(e=>(e.getAttribute('aria-label')||'')+'|'+e.placeholder).join('; '))];
