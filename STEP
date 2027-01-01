@@ -1,1 +1,2 @@
-for (const [n, x] of [['a', A], ['b', B]]) { const p = x.page; await tap(p.getByRole('button',{name:/Keep it here/}).last()); await p.waitForTimeout(8000); print(n, await say(p, 900)); await p.screenshot({path: kit.here.out + `/kept-${n}.png`, fullPage: true}); }
+const p = A.page; await draw(A, '30'); print('REVIEW', (await k(p).innerText()).replace(/\n+/g,' / ').slice(-700)); await p.screenshot({path: kit.here.out + '/draw-review.png', fullPage: true}); await hold(p, /Hold to take it/); await p.waitForTimeout(10000); print('TOOK', (await k(p).innerText()).replace(/\n+/g,' / ').slice(-700));
+await draw(A, '121'); print('OVER', (await k(p).innerText()).replace(/\n+/g,' / ').slice(-600)); await p.screenshot({path: kit.here.out + '/draw-over.png', fullPage: true});
