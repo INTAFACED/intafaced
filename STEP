@@ -13,7 +13,14 @@ const left = async (p, name) => {
   const big = all.filter((a) => !all.some((b) => b !== a && b.includes(a)));
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
+globalThis.eshold2 = async (p, b) => { const box = await b.boundingBox(); await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.mouse.down(); await p.waitForTimeout(1800); await p.mouse.up(); };
 const lp = globalThis.lap, p = lp.page;
-await eshold(p, p.getByRole('button', { name: /^Mantén pulsado para abrir long/ }).last()); await p.waitForTimeout(3500); await lp.snap('bought'); await left(p, 'laptop bought'); print((await esnames(p)).slice(-14));
-await p.goto('https://app.local-test.invalid/home'); await lp.settle(); await p.waitForTimeout(1500); await lp.snap('home-trade'); await left(p, 'laptop home trade');
-await p.goto('https://app.local-test.invalid/coin/BTC'); await lp.settle(); await p.waitForTimeout(1500); await lp.snap('coin-trade'); await left(p, 'laptop coin trade'); print((await esnames(p)).slice(-22));
+for (const [n, line] of [['short','short eth 500 stop 2%'],['limit','long btc 300 limit 40000 stop 39000'],['out','withdraw 50']]) {
+  await p.goto('https://app.local-test.invalid/home'); await lp.settle();
+  await p.keyboard.press('Control+k'); await p.waitForTimeout(700); await p.keyboard.type(line, { delay: 8 }); await p.waitForTimeout(1800);
+  await p.keyboard.press('Enter'); await p.waitForTimeout(2200);
+  for (let i = 0; i < 3; i++) { const more = p.getByRole('button', { name: /^(Permitir|Continuar)/ }).last(); if (!(await more.isVisible().catch(() => false))) break; await more.click(); await p.waitForTimeout(4500); await lp.snap('z-' + n + '-step' + i); await left(p, n + ' step ' + i); }
+  const h = p.getByRole('button', { name: /^(Mantén pulsado|Hold)/ }).last(); await eshold2(p, h).catch((e) => print('no hold ' + e.message.slice(0, 120))); await p.waitForTimeout(5000); await lp.snap('z-' + n + '-sent'); await left(p, 'sent ' + n); print((await esnames(p)).slice(-5));
+}
+await p.goto('https://app.local-test.invalid/home'); await lp.settle(); await p.waitForTimeout(12000); await lp.snap('z-home'); await left(p, 'home after');
+await p.goto('https://app.local-test.invalid/activity'); await lp.settle(); await p.waitForTimeout(1500); await lp.snap('z-activity'); await left(p, 'activity after');
