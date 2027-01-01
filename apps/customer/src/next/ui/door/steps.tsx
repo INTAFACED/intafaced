@@ -181,7 +181,7 @@ function Fresh({ at, enter, turn, brings, link }: AtName & { brings: boolean; li
           : link
             ? 'Create an account to open your payment link.'
             : brings
-              ? 'Create an account to trade with your copy.'
+              ? 'Trade the copy here. The original account stays read-only.'
               : 'Enter your email to get a verification code.'}
       </Head>
       <NameField
@@ -435,7 +435,7 @@ function Told({ at, goOn }: { at: In; goOn(at: In): void }): JSX.Element {
         <Head title="Signed in">
           {at.codesLeft === 0
             ? 'You used your last recovery code. Generate new codes before signing out.'
-            : `Recovery code used. Codes left: ${at.codesLeft}.`}
+            : `Recovery code used. ${at.codesLeft} left.`}
         </Head>
       )}
       <Main>Go on</Main>
