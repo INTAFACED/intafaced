@@ -1,9 +1,10 @@
-await t.go('/money');
-await page.getByRole('tab', { name: 'Home' }).click(); await t.draws?.(10);
-await page.getByRole('button', { name: /Everything you can do/ }).click(); await page.waitForTimeout(1500);
-await t.snap('everything');
+const room = async (name) => { await page.getByRole('tab', { name: 'Home' }).click(); await page.waitForTimeout(500);
+  const e = page.getByRole('button', { name: /Everything you can do/ }); if (await e.count()) { await e.first().click(); await page.waitForTimeout(500); }
+  await page.getByRole('button', { name }).first().click(); await page.waitForTimeout(3500); };
 const out = {};
-out.text = (await page.locator('body').innerText()).slice(0, 5000);
-out.press = (await kit.pressable(page)).slice(0, 3000);
-out.url = page.url();
+for (const [k, r] of [['pay', /^Pay Pay people/], ['card', /^Card Balance/], ['getpaid', /^Get paid Payment/]]) {
+  await room(r); await t.snap(k);
+  out[k] = (await page.locator('body').innerText()).slice(0, 3500);
+  out[k+'P'] = (await kit.pressable(page)).slice(0, 1500);
+}
 return JSON.stringify(out, null, 1);
