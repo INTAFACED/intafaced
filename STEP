@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Join","Night","Shift"]);
+await globalThis.nc.do(print, ["say","5","10k simulated. 'First ticket opens without leverage' - hm, I want leverage, but ok. Trade Bitcoin."]);
