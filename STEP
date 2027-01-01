@@ -1,2 +1,4 @@
-await t.snap('06-answer')
-return (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(300,3600)
+await page.getByRole('button',{name:'Stop loss 25% away'}).last().click()
+await page.waitForTimeout(6000)
+await t.snap('07-stop')
+return (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(300,2200)
