@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","4","There it is, Short at the bottom. The stats up top are all dashes though, Week, Month, Last 24h... not loaded?"]);
+await globalThis.nc.do(print, ["press","Short"]);
