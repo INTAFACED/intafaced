@@ -156,7 +156,7 @@ export function ShareTrade({ market }: { market: MarketId }): JSX.Element {
       () => tell('Copied'),
       () => {
         field.current?.select();
-        tell('Copy the selected link');
+        tell('Couldn’t copy. Copy the selected link.');
       },
     );
   };
