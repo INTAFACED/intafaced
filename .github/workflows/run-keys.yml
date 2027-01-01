@@ -13,7 +13,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [none, day, edge, moved, ours, account, size, price, key, door, unsaid, database, twice]
+        what:
+          [none, day, edge, moved, ours, account, size, price, key, door, unsaid, database, twice]
     env:
       TURBO_TELEMETRY_DISABLED: 1
       WHAT: ${{ matrix.what }}
@@ -25,7 +26,15 @@ jobs:
       - run: node_modules/.bin/turbo run build --filter='@intafaced/svc-trade^...' --output-logs=errors-only
       - if: ${{ matrix.what != 'none' }}
         run: node .github/plant.mjs "$WHAT"
+      - name: A database to throw away, in memory
+        run: |
+          docker run -d --name tests --network host --shm-size 1g --tmpfs /var/lib/postgresql/data:rw,size=4g \
+            -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=intafaced_trade_test postgres:16-alpine \
+            -c listen_addresses=127.0.0.1 -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+          timeout 60 bash -c 'until docker exec tests pg_isready -h 127.0.0.1 -U postgres; do sleep 0.2; done'
       - working-directory: services/svc-trade
+        env:
+          TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/intafaced_trade_test
         run: |
           mkdir -p "$RUNNER_TEMP/said"
           ../../node_modules/.bin/vitest run src/venue/stop-in-a-freeze.test.ts src/venue/spot-conditionals.test.ts src/venue/spot-conditional-store.sql.test.ts src/self-freeze-events.test.ts src/venue/server-agent-freeze-revoke.test.ts src/venue/close-while-frozen.test.ts src/venue/freeze-left.pg.test.ts src/venue/written-by-another-process.pg.test.ts src/quant/live-run/other-senders.pg.test.ts 2>&1 | tee "$RUNNER_TEMP/said/out.txt"; exit "${PIPESTATUS[0]}"
