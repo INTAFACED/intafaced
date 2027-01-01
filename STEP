@@ -1,9 +1,4 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button', { name: /Show that it/ }).filter({visible:true}).click();
-await page.getByRole('button', { name: /^Put .* in it/ }).click({timeout:15000});
-await page.waitForTimeout(4000);
-print(await page.locator('.form').last().innerText());
-await page.getByRole('textbox', { name: /You pay/ }).fill('5.05');
-await page.getByRole('button', { name: /^Review/ }).click({timeout:15000});
-await page.waitForTimeout(4000);
-print(await page.locator('.form').last().innerText());
+print(await page.locator('.fw-sure, .review').last().innerText().catch(e=>e.message));
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-5));
+await t.snap('review');
