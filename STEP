@@ -1,1 +1,7 @@
-return [(await page.locator('body').innerText()).slice(-1500), (await kit.pressable(page)).slice(300,2500)];
+const r = [];
+await t.snap('coin1');
+await page.locator('button:has-text("Buy 0.01111")').click();
+await page.waitForTimeout(2000);
+r.push((await kit.pressable(page)).slice(0,700));
+r.push((await page.locator('body').innerText()).slice(-600));
+return r;
