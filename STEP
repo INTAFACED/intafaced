@@ -1,9 +1,11 @@
-await t.go('/activity')
-await page.waitForTimeout(3000)
-await t.snap('11-activity')
-const a = (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500)
-await t.go('/follow')
-await page.waitForTimeout(3000)
-const s = (await page.locator('body').innerText()).replace(/\n+/g,' | ')
-await t.snap('12-back-in-follow')
-return a + '\n----\n' + s.slice(200,1500) + '\n' + JSON.stringify(await kit.pressable(page)).slice(200,1400)
+const out = []
+for (const q of ['follow this trader with practice money', 'stop copying', 'ideas and copies']) {
+  await t.ask(q)
+  await page.waitForTimeout(1500)
+  const p = await kit.pressable(page)
+  await t.snap('13-ask-' + q.split(' ')[0])
+  const s = (await page.locator('[role=dialog], [role=listbox]').allInnerTexts().catch(()=>[])).join(' | ').replace(/\n+/g,' | ').slice(0,600)
+  out.push(q + ' => ' + s)
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+}
+return out.join('\n')
