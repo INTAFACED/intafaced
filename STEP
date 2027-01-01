@@ -1,6 +1,7 @@
-await P.page.goto(APP + '/uc/account?kept=protect'); await P.page.waitForTimeout(9000);
-await P.snap('wait-over');
-const owner = (await sheet(P)).slice(0, 700);
-const btns = (await P.page.getByRole('button').filter({ visible: true }).allInnerTexts()).slice(-10).map((x) => x.replace(/\n/g, ' ').slice(0, 40));
-await F.A.page.waitForTimeout(1500);
-return { owner, btns, friend: (await sheet(F.A, 'A friend asks you\n')).slice(0, 300), laptop: (await sheet(t, 'Your account\n')).slice(0, 500) };
+const pg = P.page;
+await pg.getByRole('button', { name: 'Recover the account' }).last().click(); await pg.waitForTimeout(6000);
+await P.snap('recover-review');
+const rev = (await sheet(P)).slice(0, 1500);
+const holds = await pg.getByRole('button', { name: /^Hold/ }).allInnerTexts();
+const boxes = await pg.locator('input[type=checkbox]:visible, [role=checkbox]:visible').evaluateAll((e) => e.map((i) => (i.closest('label') || i.parentElement).innerText + ' =' + (i.checked ?? i.getAttribute('aria-checked'))));
+return { rev, holds, boxes };
