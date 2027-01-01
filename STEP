@@ -1,4 +1,16 @@
-await page.getByRole('button', { name: /Can.t get in/ }).click();
-await page.waitForTimeout(1500);
-await t.snap('cant');
-return (await page.getByRole('dialog').last().innerText()) + ' | userLooksLike=' + (String(t.user).includes('@') ? 'email' : String(t.user).startsWith('0x') ? 'address' : 'other');
+await page.getByRole('button', { name: 'Sign in', exact: true }).last().click();
+await page.waitForTimeout(1000);
+const dlg = page.getByRole('dialog').last();
+await dlg.locator('input:visible').first().fill('trader_463690f0a84e');
+await dlg.getByRole('button', { name: 'Send code' }).click();
+await page.waitForTimeout(3000);
+let code; try { code = await t.mailedCode(); } catch (e) { return 'mailedCode failed: ' + e.message.slice(0,200) + ' | ' + t.mailedCode.length; }
+await t.snap('code');
+const boxes = dlg.locator('input:visible');
+await boxes.first().click();
+await page.keyboard.type(String(code));
+await page.waitForTimeout(2000);
+await page.getByRole('dialog').last().getByRole('button', { name: /^(Sign in|Continue|Confirm)/ }).click().catch(()=>{});
+await page.waitForTimeout(5000);
+await t.snap('back');
+return (await page.locator('body').innerText()).slice(0,600);
