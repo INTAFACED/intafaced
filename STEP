@@ -1,5 +1,4 @@
-const boxes = page.getByRole('textbox');
-await boxes.nth(1).fill('150.50'); await page.waitForTimeout(1500);
+await page.getByRole('textbox',{name:/Borrow against BTC/}).fill('150.50'); await page.getByRole('textbox',{name:/Most you want/}).fill(''); await page.waitForTimeout(1500);
 await page.getByRole('button',{name:'Hold to borrow'}).click({delay:2500}); await page.waitForTimeout(8000);
 await t.snap('borrowed');
 const tx=(await page.locator('body').innerText()).replace(/\n+/g,' · ');
