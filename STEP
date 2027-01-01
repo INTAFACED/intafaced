@@ -1,11 +1,11 @@
 const pane = page.getByRole('region',{name:'Move, send, add',exact:true});
 globalThis.review = async (from, amt) => {
   await fresh();
-  await page.getByRole('button',{name:'0x1111…1111 once'}).click().catch(()=>{}); await t.draws(30);
-  await page.getByRole('textbox',{name:'Amount $'}).fill(amt);
-  await page.getByRole('button',{name:from,exact:true}).click(); await t.draws(60); await new Promise(r=>setTimeout(r,3000)); await t.draws(30);
-  await page.getByRole('button',{name:'Review Enter'}).click(); await t.draws(90); await new Promise(r=>setTimeout(r,4000)); await t.draws(30);
-  return (await pane.innerText()).replace(/\n+/g,' | ').slice(0,700) + ' || ' + (await kit.pressable(page)).slice(-160);
+  const s = pane.getByRole('button',{name:'0x1111…1111 once'}); if (await s.count()) await s.click(); await t.draws(30);
+  await pane.getByRole('textbox',{name:'Amount $'}).fill(amt);
+  await pane.getByRole('button',{name:from,exact:true}).click(); await t.draws(60); await new Promise(r=>setTimeout(r,3000)); await t.draws(30);
+  await pane.getByRole('button',{name:'Review Enter'}).click(); await t.draws(90); await new Promise(r=>setTimeout(r,4000)); await t.draws(30);
+  return (await pane.innerText()).replace(/\n+/g,' | ').slice(0,600) + ' || ' + (await kit.pressable(page)).slice(-160);
 };
 print('W50', await review('Your wallet','50'));
 await t.snap('send-wallet-50-refused');
