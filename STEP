@@ -1,17 +1,9 @@
-const at = (f) => import(process.cwd() + '/apps/customer/tests/real-app/' + f);
-const [front, ex] = [await at('next-front.mjs'), (await at('next-exchange.mjs')).exchangeOf('on')];
-const look = globalThis.look; const b = look.b, q = b.page;
-print('seconds since the first close', Math.round((Date.now() - look.began) / 1000), '| now', await look.book());
-await b.snap('10-before-rest');
-const from = look.calls.length; const act = front.closeAll(q, 'ETH-PERP');
-const r = await front.review(act); print('REVIEW', r.sends, r.words); await b.snap('11-rest-review');
-if (!r.sends) return 'stopped';
+page.setDefaultTimeout(8000);
+const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
+const line = async () => { const b = await kit.venueBook(user); return b.positions.map((x) => `${x.side} ${x.size}`).join() + ' | ' + b.orders.map((o) => `${o.trigger?.role} ${o.remaining} at ${o.trigger?.price}`).join('; '); };
+await front.windowsAway(page);
+print('control, not frozen, before', await line());
+const act = front.closeHalf(page, 'ETH-PERP'); const r = await front.review(act); print('REVIEW', r.sends, r.words);
 await front.send(act); const s = await front.answer(act); print('ANSWER', s.result, s.words);
-await kit.wait(1200); await b.snap('12-rest-answer');
-print('CALLS', look.calls.slice(from));
-print('EXCHANGE', await look.book());
-await front.windowsAway(q); await kit.wait(1500);
-print('PAGE', await front.positionsShown(q), await front.ordersShown(q));
-await b.snap('13-flat');
-print('fills', (await ex.fills(look.user, Date.now() - 900000)).map((f) => `${f.side} ${f.size} at ${f.price} fee ${f.fee} ${f.symbol}`));
-print('account', await ex.account(look.user));
+for (const ms of [1000, 4000, 8000]) { await kit.wait(ms); print('control after', await line()); }
+await t.snap('14-control-half');
