@@ -329,6 +329,28 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     expect(await store.agentApprovals(USER, '0x00000000000000000000000000000000000000cd')).toEqual([]);
   });
 
+  // Catches: a device that loses its permission because its last order was missed, or counted for another person or key (#21842).
+  it('says when each key last signed an order of one person, whatever the letters of its address, and nothing it only prepared', async () => {
+    const store = new SqlPreparedActionStore(db!.sql);
+    const person = '11111111-1111-4111-8111-1111111111c7';
+    const other = '11111111-1111-4111-8111-1111111111c8';
+    const [laptop, tablet] = ['0x00000000000000000000000000000000000000AA', '0x00000000000000000000000000000000000000bb'];
+    const at = (minute: number) => new Date(Date.UTC(2026, 11, 24, 12, minute));
+    const put = async (who: string, name: string, signer: string, minute: number, signed = true) => {
+      const key = `order:${who}:last:${name}`;
+      const of = { ...prepared('9401', '60000'), signer: { role: 'agent' as const, address: signer }, digest: `0xlast${name}` };
+      await store.insertOnce(who, key, of, at(minute));
+      if (signed) await store.signOnce(who, key, { digest: of.digest, signature: '0xsig', signedBy: signer }, at(minute));
+    };
+    await put(person, 'one', laptop, 1);
+    await put(person, 'two', laptop, 5);
+    await put(person, 'unsigned', laptop, 7, false);
+    await put(person, 'early', tablet, 0);
+    await put(other, 'theirs', tablet, 9);
+    const last = await store.lastOrdersSignedBy(person, { signers: [laptop.toLowerCase(), tablet], since: at(1) });
+    expect([...last]).toEqual([[laptop.toLowerCase(), at(5)]]);
+  });
+
   it('lists the venue accounts whose owner signed an action this person stored, and no other (J-cex-spot-01 #11)', async () => {
     const store = new SqlPreparedActionStore(db!.sql);
     const PERSON = '11111111-1111-4111-8111-1111111111b9';

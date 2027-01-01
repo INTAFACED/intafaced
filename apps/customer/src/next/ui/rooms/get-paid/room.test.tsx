@@ -44,7 +44,7 @@ const CODE = 'abcdefghijkl',
 const DAY = 86_400_000,
   begins = new Date(Date.now() + 9 * DAY).toISOString();
 beforeEach(() => localStorage.clear());
-function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = {}, members: readonly Member[] = []) {
+function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = {}, members: readonly Member[] = [], opens: Page = page) {
   const host = document.createElement('div'),
     root = createRoot(host),
     buy = vi.fn<GetPaidPart['buy']>(async () => ({ done: partial<Purchase>({ id: 'p1' }) })),
@@ -87,7 +87,7 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
       ),
       members: () => live(members),
       urlOf: (code) => `https://here.test/pay/${code}`,
-      page: () => live(page),
+      page: () => live(opens),
       doing: live(null),
       buy,
       place,
@@ -301,6 +301,37 @@ it('a time that was proposed is the one that is picked', async () => {
   await act(async () => host.querySelector<HTMLButtonElement>('.hold')?.click());
   expect(buy.mock.calls.map(([, how]) => [how.months, how.invite])).toEqual([[1, undefined]]);
   close();
+});
+// Catches: somebody who opens a link again and pays a second time, because nothing says that they have paid.
+it('whoever has bought it once reads that before they can pay again, and whoever never paid doesn’t', () => {
+  const once = partial<Page>({ ...page, kind: 'once', title: 'Chart review', amount: '3', every: null, months: 1 }),
+    bought = (more: Partial<Purchase>, paidAt: string | null = '2026-12-31T05:00:00.000Z') =>
+      partial<Purchase>({
+        id: 'p7',
+        code: CODE,
+        kind: 'once',
+        title: 'Chart review',
+        amount: '3',
+        leader: page.leader,
+        state: 'on',
+        payments: [partial<Payment>({ state: 'paid', paidAt })],
+        ...more,
+      }),
+    read = (...buys: Purchase[]) => {
+      const { host, to, close } = draw(`buy-${CODE}`, 'sam', { buys }, [], once),
+        see = [...host.querySelectorAll('button')].find((b) => b.textContent === 'See purchase');
+      act(() => see?.click());
+      const said = { all: host.textContent ?? '', hold: host.querySelector('.hold')?.textContent, to: to.mock.calls.flat() };
+      close();
+      return said;
+    };
+  const again = read(bought({}));
+  expect(again.all).toContain('You already paid for this: $3, 31 Dec');
+  expect(again.hold).toBe('Hold to pay $3 again');
+  expect(again.to).toEqual(['mine-p7']);
+  expect(read(bought({ state: 'going' }, null)).all).toContain('Your payment of $3 for this is still open.');
+  for (const none of [[], [bought({ state: 'to_sign' }, null)], [bought({ state: 'over' })], [bought({ code: 'another_link' })]])
+    expect(read(...none)).toMatchObject({ hold: 'Hold to pay $3', to: [] });
 });
 it('whoever wants to buy and isn’t signed in is asked to sign in, and not to sell', () => {
   const { host, close } = draw(`buy-${CODE}`, null);

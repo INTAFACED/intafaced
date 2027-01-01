@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
 import { NOT_YET } from '../../base/known';
+import type { Unsent, UnsentPart } from '../../plug/unsent';
 import type { CopyNow } from '../../plug/copy';
 import type { Wallets } from '../../plug/person';
 import type { RunsNow } from '../../plug/runs';
-import type { TargetField } from '../../base/targets';
+import { readTargets, type TargetField } from '../../base/targets';
 import type { TicketUnit } from '../../base/use-loss-unit';
 import type { Dec, Draft, MarketId, Side, Trail } from '../../plug';
 import { useDeskEvents, useFeed, usePlug, val, type DeskEventState } from './core';
@@ -59,11 +60,39 @@ const VISITOR = 'visitor';
 /** Which ticket it was typed in: two tickets can show the same market, each with an order of its own. */
 export type Seat = string;
 
+const placeOf = (market: MarketId, seat: Seat): string => `desk/${seat}/${market}`;
+const seatOf = (place: string, market: MarketId): Seat | null =>
+  place.startsWith('desk/') && place.endsWith(`/${market}`) ? place.slice(5, -market.length - 1) : null;
+/** What was kept, if all of it can still be read. An order that came back with a part missing would be another one. */
+function readTyped(is: unknown): Typed | null {
+  if (!is || typeof is !== 'object') return null;
+  const one = is as Typed,
+    text = (x: unknown): boolean => x === null || typeof x === 'string',
+    yes = (x: unknown): boolean => typeof x === 'boolean',
+    of = (x: unknown, all: readonly unknown[]): boolean => all.includes(x),
+    whole =
+      of(one.side, ['long', 'short']) &&
+      of(one.kind, ['market', 'limit']) &&
+      of(one.unit, ['quote', 'base', 'percent', 'risk', 'loss', 'free', null]) &&
+      of(one.lasts, ['rests', 'maker only', 'now or never', 'time']) &&
+      [one.size, one.limit, one.stop, one.target, one.when, one.from, one.to].every(text) &&
+      [one.sided, one.targetEnabled, one.laddered].every(yes) &&
+      (one.protect === null || yes(one.protect)) &&
+      one.reduce === false &&
+      typeof one.expiry === 'string' &&
+      typeof one.count === 'number' &&
+      (!one.trail || (of(one.trail.by, ['percent', 'price']) && typeof one.trail.away === 'string')) &&
+      (!one.spread || (typeof one.spread.minutes === 'number' && yes(one.spread.vary))) &&
+      (!one.targets || readTargets(one.targets) !== null);
+  return whole ? one : null;
+}
+
 /**
- * One unsent order for each market in each ticket, for as long as this desk is open and the account stays the same. It lives in this page's memory
- * only and never goes to a server or to storage. An order that went out, or whose answer is awaited, is no longer here.
+ * One unsent order for each market in each ticket, for as long as the account stays the same. `kept` holds what a hand typed for a new trade in this browser,
+ * so that a page that is loaded again still has it (`plug/unsent.ts`); it never goes to a server. A share of an open trade stays in this page alone: what it
+ * is a share of may be another trade by then. An order that went out, or whose answer is awaited, is no longer here.
  */
-export function makeDrafts() {
+export function makeDrafts(kept?: Pick<UnsentPart, 'keep'>) {
   const all = new Map<MarketId, Map<Seat, KeptDraft>>(),
     /** What stood there as an order left for that market, by the name of its press (`Hold.review`): only that one's refusal brings it back. */
     away = new Map<MarketId, Map<string, Map<Seat, KeptDraft>>>(),
@@ -83,6 +112,12 @@ export function makeDrafts() {
       all.delete(market);
       away.delete(market);
     };
+  /** Markets that were given a whole new order before anybody knew what was kept: nothing older slips into that. */
+  const anew = new Set<MarketId>();
+  const store = (market: MarketId, seat: Seat, typed: Typed | null): void =>
+    kept?.keep(placeOf(market, seat), typed && !typed.reduce ? { market, typed } : null);
+  /** Whose kept orders are in here. */
+  let loaded: string | null = null;
   let whose: Whose = {},
     epoch = 0,
     /** The orders that tickets asked a review for, each with its ticket and what was typed for it: null where the ticket's own proposal was. */
@@ -97,6 +132,35 @@ export function makeDrafts() {
     keep: (market: MarketId, seat: Seat, draft: Omit<KeptDraft, 'at'> | null) => {
       if (draft) put(market, seat, { ...draft, at: Date.now() });
       else remove(market, seat);
+      store(market, seat, draft && draft.typed);
+    },
+    /**
+     * What this browser kept for the account `of`, taken in once. What was typed here meanwhile is newer and stays. A ticket that already stands there starts
+     * again with it: until now it only showed its own proposal.
+     */
+    load: (of: string, orders: Readonly<Record<string, Unsent>>) => {
+      if (loaded === of) return;
+      const other = loaded !== null;
+      if (other) {
+        all.clear();
+        away.clear();
+      }
+      loaded = of;
+      const here = [...all].flatMap(([market, seats]) => [...seats].map(([seat, { typed }]) => ({ market, seat, typed })));
+      let stands = other;
+      for (const [place, one] of Object.entries(orders)) {
+        const seat = seatOf(place, one.market),
+          typed = readTyped(one.typed);
+        if (seat === null || !typed || anew.has(one.market) || all.get(one.market)?.has(seat)) continue;
+        put(one.market, seat, { typed, beside: { side: null, openedAt: null }, heard: { limit: null, instruction: null }, at: one.at });
+        stands ||= !!tickets.get(one.market)?.has(seat) || !!hiddenTickets.get(one.market)?.has(seat);
+      }
+      // Typed before anybody knew whose account this is.
+      for (const { market, seat, typed } of here) store(market, seat, typed);
+      anew.clear();
+      if (!stands) return;
+      epoch++;
+      for (const run of watchers) run();
     },
     /** The trade beside it changed. It never brings a draft back that is gone. */
     beside: (market: MarketId, seat: Seat, beside: Beside) => {
@@ -108,7 +172,11 @@ export function makeDrafts() {
       else put(market, seat, { ...was, beside });
     },
     /** In every ticket: a whole new order takes their place. */
-    drop,
+    drop: (market: MarketId) => {
+      for (const seat of all.get(market)?.keys() ?? []) store(market, seat, null);
+      if (loaded === null) anew.add(market);
+      drop(market);
+    },
     /** A ticket asks for the review of `of`. It isn't kept as unsent by that: it says whose order it is, and is there for when this very order is refused. */
     asks: (of: Draft, seat: Seat, draft: Omit<KeptDraft, 'at'> | null) =>
       void asked.set(of, { seat, draft: draft && { ...draft, at: Date.now() } }),
@@ -226,6 +294,10 @@ export function DraftKeeper() {
       made === undefined ? undefined : made && 'made' in made && made.made ? made.made.copied + ':' + (made.made.address ?? '') : 'own';
   const whose = useMemo<Whose>(() => ({ who: name, wallet, copy: copied, run }), [name, wallet, copied, run]);
   useLayoutEffect(() => drafts?.belongs(whose), [drafts, whose]);
+  const unsent = useFeed((p.mode !== 'watching' && p.unsent?.all) || NOT_YET);
+  useLayoutEffect(() => {
+    if (unsent.is === 'known' && unsent.value) drafts?.load(unsent.value.of, unsent.value.orders);
+  }, [drafts, unsent, whose]);
   useEffect(() => {
     if (!drafts) return;
     // Only an order: a change of the leverage or a cancel leaves an unsent order unsent.

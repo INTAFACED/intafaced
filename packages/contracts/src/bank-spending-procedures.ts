@@ -13,6 +13,12 @@ export const spendingRowSchema = z.object({
   asset: z.string(),
   /** What it is about, in cents. */
   cents,
+  /** The bank order's destination amount, independent of the cents charged to Spending. */
+  currency: z.enum(['EUR', 'GBP', 'USD', 'IDR']).nullish(),
+  minor: z
+    .string()
+    .regex(/^[1-9]\d{0,11}$/)
+    .nullish(),
   /** How much of it left Spending. Below zero: it came in. */
   gone: cents,
   /** How much of it is held or set aside for it. That is still in Spending, and in its balance. */

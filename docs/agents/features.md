@@ -21,4 +21,6 @@ pnpm feature --new panel         # every file a new panel, room, action, alert o
 
 The gate fails when a panel, desk, room, key, action or service has no record, or a record names something that is gone. It can't see a behaviour that changes while every name stays: correct the record of what you change.
 
+**The manual.** People read one page per feature in the app, from `apps/customer/src/next/manual/pages/`. `pnpm feature` names the page a feature stands on: correct what your change makes untrue, in the same pull request. [kinds.ts](../../apps/customer/src/next/manual/kinds.ts) says how one is written.
+
 **A plan or a pull request missed a place?** Put that place into the record, or into `feature-map.ts` when several share it.

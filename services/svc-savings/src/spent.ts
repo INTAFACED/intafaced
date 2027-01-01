@@ -22,7 +22,7 @@ async function since(app: App, head: Head, time: bigint): Promise<bigint> {
   return low;
 }
 
-/** What to offer as cash: what left the wallet in the last two weeks, in whole tens, and at least a floor of ours. The floor, when nobody can say. */
+/** What to offer as cash: what they paid out of their wallet in the last two weeks, in whole tens, and at least a floor of ours. The floor, when nobody can say. */
 export async function keepFor(app: App, { wallet }: PersonRow, head: Head): Promise<bigint> {
   const { settings, log, network } = app;
   const all = known.get(app) ?? new Map<Address, { at: number; units: bigint }>();
@@ -36,7 +36,7 @@ export async function keepFor(app: App, { wallet }: PersonRow, head: Head): Prom
     for (let at = from; at <= head.newest.number; at += PAGE) {
       // A network may refuse to be asked about a block that isn't there yet.
       const last = at + PAGE - 1n;
-      spent += await network.spent(wallet, { fromBlock: at, toBlock: last < head.newest.number ? last : head.newest.number });
+      spent += await network.paid(wallet, { fromBlock: at, toBlock: last < head.newest.number ? last : head.newest.number });
     }
     const tens = ((spent + TEN - 1n) / TEN) * TEN;
     const units = tens > settings.keepFloor ? tens : settings.keepFloor;

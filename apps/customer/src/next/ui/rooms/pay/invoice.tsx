@@ -1,3 +1,4 @@
+import { bankAmount as local } from '../../../base/bank-amount.ts';
 import { HouseIs, useKnown, usePlug } from '../../columns/kit.tsx';
 import { useFrozen } from '../../../base/frozen.ts';
 import { cmp } from '../../../base/dec.ts';
@@ -32,8 +33,6 @@ const labels: InvoiceFields = {
 };
 const dateOf = (ms: string) => weekdayLong(Number(ms)) + ' ' + dayDate(Number(ms)) + ', ' + clockTime(Number(ms));
 const fullDate = (day: string) => dayHeading(day) + (yearOf(day) === yearOf(Date.now()) ? ' ' + yearOf(day) : '');
-const local = (currency: string, minor: string) =>
-  currency === 'IDR' ? 'Rp ' + minor : (currency === 'GBP' ? '£' : currency === 'EUR' ? '€' : '$') + fromMinor(minor);
 type Checked = Awaited<ReturnType<typeof checkInvoice>>;
 type Props = { engine: PayPart; id: string; back: () => void; activity?: () => void };
 function Refusal({ words }: { words: string }) {

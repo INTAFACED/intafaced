@@ -5,6 +5,7 @@
 import { add } from '../../base/dec.ts';
 import { borrowedNow } from '../../base/borrowed.ts';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode, type RefObject } from 'react';
+import { manual } from '../../base/manual.ts';
 import { createPortal } from 'react-dom';
 import { UNSEEN } from '../../base/command/command.ts';
 import { Nearest } from '../../base/command/nearest.tsx';
@@ -699,6 +700,8 @@ function Answers({
     shut();
     go(p);
   };
+  // A page of the manual comes beside the room, and the list would lie half under it.
+  useEffect(() => manual.watch(() => void (manual.read() && shut())), [shut]);
   const take = (e: Entry | undefined): void => {
     voice.abort();
     if (move !== null) {

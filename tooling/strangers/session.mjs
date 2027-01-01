@@ -284,13 +284,13 @@ async function preCreateUntouchedAccount(browser, profile, who) {
     const code = await waitForMailCode(who.email, { purpose: 'signup-code' });
     if (!code) throw new Error('signup code did not arrive during signin-mode pre-setup');
     await page.getByLabel('6-digit code', { exact: true }).fill(code);
-    await page.getByLabel('Full name, as on your papers', { exact: true }).fill(who.fullName);
-    await page.getByLabel('Born: day month year', { exact: true }).fill(who.dob);
+    await page.getByLabel('Full legal name', { exact: true }).fill(who.fullName);
+    await page.getByLabel('Birth date · DDMMYYYY', { exact: true }).fill(who.dob);
     await page.getByLabel('Nationality', { exact: true }).selectOption(who.country);
-    await page.getByLabel('Country you live in', { exact: true }).selectOption(who.country);
+    await page.getByLabel('Country of residence', { exact: true }).selectOption(who.country);
     await page.getByRole('radio', { name: 'No', exact: true }).check();
     await page.getByLabel('Choose a password', { exact: true }).fill(who.password);
-    await page.getByRole('button', { name: 'Open my account', exact: true }).click();
+    await page.getByRole('button', { name: 'Create account', exact: true }).click();
     await page.waitForURL((u) => !/^\/(login|register)/.test(u.pathname), { timeout: 45_000 });
     // Wait until auto wallet creation + practice funding finishes
     const deadline = Date.now() + 90_000;

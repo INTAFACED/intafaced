@@ -39,6 +39,7 @@ import { runsLater } from './copy/runs-later';
 import { asks, later, UNSENT } from './later';
 import { followLater } from './follow-later';
 import type { AloneAsk, AlonePart } from '../plug/alone';
+import type { Unsent } from '../plug/unsent';
 import { aloneLater } from './alone/later';
 import type { LabGoing } from './lab';
 import { createAlso, ownIdeas, withAlso } from './also';
@@ -87,7 +88,8 @@ import { alone } from './moves/sending/alone';
 import { depositUnanswered, pendingElsewhere } from './moves/sending/own';
 import { stays } from './moves/sending/ways';
 import { createOrders } from './orders/engine';
-import { bothFirst, coinOf, feeShare } from './orders/words';
+import { createUnsent } from './orders/unsent';
+import { bothFirst, coinOf, feeShare, roomWords } from './orders/words';
 import type { MadeHere, Waiting } from './pay';
 import { payLater } from './pay/later';
 import { protectedLater } from './protected/later';
@@ -191,6 +193,7 @@ const orders = createOrders({
   feeFirst: () => lacks('fee'),
   feeAgreed: access.feeAgreed,
   asksThem,
+  makesRoom: () => roomSaid.read(),
   shownAt: (what, wallet) => shown.get(`${wallet} ${what}`) ?? null,
   lists: derive((get) => ({ open: account.openOrders(get), placed: account.placed(get) })),
   soFar: (one) => {
@@ -323,11 +326,20 @@ const {
   feels: (out) => spend.here()?.behind(out) ?? null,
   access,
   asksThem,
+  makesRoom: () => roomSaid.read(),
   offer,
   turnedDown,
   changed: orders.lookAgain,
   waiting: orders.preview,
   holdings: then.holdings,
+});
+/** Which of their devices has to be allowed again once this one is. Their names are only asked for when one has to. */
+const roomSaid = derive((get): string => {
+  const now = get(access.now);
+  if (!('value' in now) || !now.value.makesRoom || !now.value.missing.some(({ what }) => what === 'trading')) return '';
+  const { device, used } = now.value.makesRoom;
+  const list = get(you.devices);
+  return roomWords(('value' in list && list.value.list.find(({ id }) => id === device)?.name) || null, used);
 });
 /** The next thing this person has to allow before an order can leave, asked for one at a time and once. */
 const who: Live<Who> = derive((get): Known<Who> => {
@@ -343,8 +355,8 @@ const who: Live<Who> = derive((get): Known<Who> => {
         ...now,
         value: {
           ...now.value,
-          blocked: wallets.length > 0 ? 'Say which wallet you trade with.' : 'You have no wallet yet.',
-          next: { words: wallets.length > 0 ? 'Choose your wallet' : 'Make your wallet', wallet: true, start: () => take(connect) },
+          blocked: wallets.length > 0 ? 'Choose a wallet for trading.' : 'You have no wallet yet.',
+          next: { words: wallets.length > 0 ? 'Choose your wallet' : 'Create a wallet', wallet: true, start: () => take(connect) },
         },
       };
     }
@@ -371,7 +383,7 @@ const who: Live<Who> = derive((get): Known<Who> => {
     ...now,
     value: {
       ...now.value,
-      blocked: ('value' in asked ? turnedDown(what) : null) ?? words,
+      blocked: ('value' in asked ? turnedDown(what) : null) ?? words + (what === 'fee' ? '' : get(roomSaid)),
       next: { ...offer(what), ...(what === 'fee' ? {} : { allows: true as const }) },
     },
   };
@@ -946,6 +958,7 @@ const riskScope = accountScope({
   },
 });
 const lastRisk = keeper(riskScope, { visitor: false })<string | null>('last-risk', null);
+const unsent = createUnsent(riskScope, keeper(riskScope, { visitor: false })<Readonly<Record<string, Unsent>>>('unsent-orders', {}));
 const safeMoneyUser = derive((get): string | null => {
   const id = get(userId);
   if (id === null) return null;
@@ -1374,6 +1387,7 @@ const plug: Plug = {
   warmLasts: lasting.shown,
   usualStop,
   usualSize,
+  unsent,
   reading: lazyLive(() =>
     import('./reading').then(({ createReading }) => createReading(() => (access.status()?.venue.practice ? ownCopy.now : undefined))),
   ),
@@ -1423,28 +1437,29 @@ const plug: Plug = {
       if (coins.isMine(draft)) return coins.review(draft);
       return along === 'lasts' ? lasting.beside(draft, waiting.review(draft)) : waiting.review(draft);
     },
-    send(reviewed, underway) {
-      const [coinStop, coin] = [coinStops.made(reviewed), coins.made(reviewed)];
-      // One press without a review is for perpetuals alone (`REVIEW_FIRST` in `base/at-once.ts`, which the start file doesn't carry).
-      if (underway?.atOnce && (coinStop || coin))
-        return Promise.resolve({ result: 'refused', code: 'next.review_first', words: 'Nothing was sent.' });
-      if (coinStop) return lastPicture.sends(() => coinStops.send(reviewed, underway));
-      // A coin's own way out can't be stopped from here.
-      if (coin) underway?.left();
-      const sentFor = riskScope.read();
-      return (coin ? lastPicture.sends(() => coins.send(reviewed)) : waiting.send(reviewed, underway)).then((answer) => {
-        const { draft } = reviewed;
-        if (
-          answer.result === 'accepted' &&
-          draft.do === 'open' &&
-          draft.size.in === 'risk' &&
-          sentFor !== null &&
-          riskScope.read() === sentFor
-        )
-          lastRisk.set(draft.size.amount);
-        return answer;
-      });
-    },
+    send: (reviewed, underway) =>
+      unsent.sends(reviewed.draft, () => {
+        const [coinStop, coin] = [coinStops.made(reviewed), coins.made(reviewed)];
+        // One press without a review is for perpetuals alone (`REVIEW_FIRST` in `base/at-once.ts`, which the start file doesn't carry).
+        if (underway?.atOnce && (coinStop || coin))
+          return Promise.resolve({ result: 'refused', code: 'next.review_first', words: 'Nothing was sent.' });
+        if (coinStop) return lastPicture.sends(() => coinStops.send(reviewed, underway));
+        // A coin's own way out can't be stopped from here.
+        if (coin) underway?.left();
+        const sentFor = riskScope.read();
+        return (coin ? lastPicture.sends(() => coins.send(reviewed)) : waiting.send(reviewed, underway)).then((answer) => {
+          const { draft } = reviewed;
+          if (
+            answer.result === 'accepted' &&
+            draft.do === 'open' &&
+            draft.size.in === 'risk' &&
+            sentFor !== null &&
+            riskScope.read() === sentFor
+          )
+            lastRisk.set(draft.size.amount);
+          return answer;
+        });
+      }),
   }),
 };
 

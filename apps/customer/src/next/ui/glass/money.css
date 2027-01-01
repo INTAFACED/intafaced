@@ -2604,6 +2604,10 @@
       min-width: 0;
       margin-top: 0;
     }
+    /* It has a name and no amount. The rest is for the one that has both. */
+    & .aparts:has(.sells) {
+      flex: 0 0 132px;
+    }
     & .v-head {
       height: 46px;
       padding-inline: 6px;
@@ -2629,6 +2633,12 @@
 /* Two lines of people, and the way to all of them. */
 @media (max-height: 940px) {
   .money .p-one:nth-child(n + 4):not(:last-child) {
+    display: none;
+  }
+}
+/* Beside a long amount its sign gives way, never its name. */
+@container vessel (max-width: 215px) {
+  .money .m-pair .savings .v-head > button > :first-child {
     display: none;
   }
 }

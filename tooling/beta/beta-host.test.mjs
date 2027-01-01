@@ -308,6 +308,23 @@ test('mailboxRows: the last day, newest first, codes and links read from the out
   const page = mailboxPage(rows);
   assert.match(page, /TEST MAILBOX/);
   assert.match(page, /222222/);
+  const signup = mailboxPage(rows, { viewer: 'a' });
+  assert.match(signup, /Sign-up code/);
+  assert.doesNotMatch(signup, /signup-code/);
+  for (const purpose of ['signup-code', 'login-code', 'new-device-code']) {
+    const local = mailboxPage([{ ...rows[1], purpose }]);
+    assert.ok(local.includes(`<td>${purpose}</td><td>a@local-test.invalid</td><td class="code">222222</td>`));
+  }
+  const login = mailboxPage(
+    [
+      { ...rows[1], purpose: 'login-code' },
+      { ...rows[1], purpose: 'new-device-code' },
+    ],
+    { viewer: 'example' },
+  );
+  assert.match(login, /Sign-in code/);
+  assert.match(login, /New device/);
+  assert.match(login, /the app fills in the code automatically/);
   assert.ok(page.includes(`href="${BETA_LINK}confirm-email?token=abc"`), 'a mailed link opens on the beta app');
   assert.match(mailboxPage([]), /No mail yet/);
   assert.ok(!mailboxPage([{ purpose: '<script>', email: 'x', code: '1' }]).includes('<script>'), 'escaped');

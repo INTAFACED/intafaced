@@ -41,6 +41,11 @@ export const UNANSWERED: Answer = {
   words: 'No answer came, so it may have happened. The list here is read again and shows how it stands.',
 };
 
+export const SIGN_IN_COPY = {
+  minimum: 'Use at least 12 characters.',
+  policy: 'Use at least 12 characters, up to 72 bytes. Avoid your email, handle or a single repeated character.',
+  breached: 'This password appears in a list of stolen passwords. Choose another.',
+} as const;
 const WRONG_CODE = 'That code didn’t match. Take the newest one and try again.';
 /** Said where the service has only a code for it, or words for another page. */
 const WORDS: Readonly<Record<string, string>> = {
@@ -56,8 +61,8 @@ const WORDS: Readonly<Record<string, string>> = {
   'portal.passkey_unreadable': 'The browser couldn’t read your passkey. Nothing changed.',
   'auth.invalid_credentials': 'That isn’t your password.',
   'auth.too_many_attempts': 'Too many tries. Wait a little, then try again.',
-  'auth.password_policy': 'That password is too easy. Take 12 characters or more.',
-  'auth.password_breached': 'That password is in a list of stolen ones. Take another.',
+  'auth.password_policy': SIGN_IN_COPY.policy,
+  'auth.password_breached': SIGN_IN_COPY.breached,
   'auth.password_unchanged': 'That is the password you have already.',
   'auth.account_frozen': 'This account is closed or frozen by us. Support can say why.',
   'identity.account_frozen_self': 'Your account is frozen. Open it again first.',

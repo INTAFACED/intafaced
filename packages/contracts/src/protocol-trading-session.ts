@@ -34,9 +34,12 @@ export const tradingSessionViewSchema = z
   })
   .passthrough();
 export type TradingSessionView = z.infer<typeof tradingSessionViewSchema>;
+/** The device that makes room when another one is allowed and every place is taken: the one used longest ago. */
 export const tradingSessionReplacedSchema = z.object({
   sessionId: z.string(),
   startedAt: z.string(),
+  /** Its last order or last visit, whichever came later. */
+  lastUsedAt: z.string().optional(),
   validUntil: z.string().nullable(),
   startedIn: z.enum(['this_sign_in', 'another_sign_in']),
 });

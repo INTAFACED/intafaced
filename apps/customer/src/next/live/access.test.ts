@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { roomWords } from './orders/words';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient, type ApiClient } from '../../shared/api';
 import { accountChanged, accountHeard } from '../../shared/account-stands';
@@ -27,6 +28,8 @@ function stand(
   silent = 0,
   /** What our service says about a freeze, and whether the exchange takes a close from the wallet itself. */
   freeze: { frozen?: (ask: boolean | 'anew') => boolean | null; ownerSignsCloses?: boolean; startSays?: string } = {},
+  /** The device our service says will make room. */
+  replaces: unknown = null,
 ) {
   const asked: string[] = [];
   const ended: unknown[] = [];
@@ -50,7 +53,7 @@ function stand(
       return new Promise((go) => {
         const answer = (allowed: boolean) => {
           const current = { sessionId: 's1', actionKey: 'k1', agentAddress: agent, validUntil: null, state: 'live' };
-          go({ venueId: 'TEST', owner: OWNER, current: allowed ? current : null, elsewhere, asOf: '' });
+          go({ venueId: 'TEST', owner: OWNER, current: allowed ? current : null, elsewhere, next: { replaces }, asOf: '' });
         };
         waiting.push({ answer });
       });
@@ -316,6 +319,31 @@ describe('the permissions of the other devices', () => {
     await inTime(access.end('trading'));
     expect(ended).toEqual([{ owner: OWNER, sessionId: 'phone.2' }, { owner: OWNER }]);
   });
+});
+
+// Catches: a fourth device that quietly takes the permission of another, or the step that names the wrong one (#21842).
+it('names the device that makes room, with when it was last used', async () => {
+  const used = '2026-12-29T09:00:00.000Z';
+  const replaces = {
+    sessionId: 'tablet.1.4',
+    startedAt: '2026-12-01T09:00:00.000Z',
+    lastUsedAt: used,
+    validUntil: null,
+    startedIn: 'another_sign_in',
+  };
+  const { access, waiting } = stand({}, [], undefined, undefined, 0, {}, replaces);
+  const look = access.look();
+  await vi.waitFor(() => expect(waiting).toHaveLength(1), QUICK);
+  waiting[0]!.answer(false);
+  await inTime(look);
+  const now = access.now.read();
+  expect('value' in now && now.value.makesRoom).toEqual({ device: 'tablet.1', used: Date.parse(used) });
+  expect(roomWords('Safari on an iPad', Date.parse(used))).toBe(
+    ' Every place for a device is taken. Safari on an iPad, last used 29 Dec, has to be allowed again after this.',
+  );
+  expect(roomWords(null, null)).toBe(
+    ' Every place for a device is taken. The one you used longest ago has to be allowed again after this.',
+  );
 });
 
 describe('one balance for coins and futures', () => {

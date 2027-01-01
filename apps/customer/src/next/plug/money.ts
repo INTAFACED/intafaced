@@ -283,6 +283,8 @@ export interface Move {
   amount: Dec;
   fee: Dec | null;
   arrives: Dec | null;
+  /** Bank transfers can arrive in a different currency from the one that left Spending. */
+  bankDelivery?: { currency: string; minor: string };
   /** What it cost in another coin than its own, beside `fee`. */
   also?: { asset: string; amount: Dec };
   /** Out of the wallet, and we pay its network. */

@@ -4,6 +4,7 @@
  * steps, how far they are and the buttons follow the film's own clock. Continue, Back, Skip, each step, the arrow keys, Space and Escape work at any moment,
  * also while a film is still coming or never comes.
  */
+import { MARKETS } from '../first/words.ts';
 import { pageZoom } from '../../base/page-zoom';
 import {
   useCallback,
@@ -974,9 +975,9 @@ export default function Around({ own = false, prices, entry }: { own?: boolean; 
           <section ref={hello} className={small ? 'ar-hello on' : 'ar-hello'} inert={!small}>
             <img src="/brand/mark-small.svg" alt="" draggable={false} />
             <h1>Welcome to INTAFACED</h1>
-            {opening ?? <p>One trading desk for crypto, US stocks, gold and oil.</p>}
+            {opening ?? <p>{MARKETS}</p>}
             <button type="button" className="ar-button" onClick={on}>
-              <span>Get started</span>
+              <span>Watch the tour</span>
             </button>
             <button type="button" className="ar-quiet" onClick={() => void goes()}>
               Skip

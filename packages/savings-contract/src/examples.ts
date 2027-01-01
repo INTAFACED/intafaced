@@ -62,7 +62,7 @@ const nothing = holding({ worth: '0', canLeaveNow: '0', earned: '0', putIn: '0' 
 
 /** What somebody can meet, by a name for it. */
 export const overviews = {
-  /** Never switched on. `offers.keep` is what left the wallet in the last fourteen days. */
+  /** Never switched on. `offers.keep` is what they paid in the last fourteen days. */
   off: { ...on, state: 'off', plan: null, free: '1000', savings: nothing, moves: [] },
   starting: { ...on, state: 'starting', free: '1000', savings: nothing, moves: [] },
   on,

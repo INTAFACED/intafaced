@@ -640,10 +640,10 @@ test("every address-taking identity call is refused at the front for any address
     const passed = seen.length;
 
     const code = refused(await post('auth.loginCodeRequest', { identifier: 'alice@work.example' }), 'code sign-in');
-    assert.ok(code.message.includes('the email you signed in to the beta with'), code.message);
+    assert.ok(code.message.includes('your beta login email. The app fills in the code automatically.'), code.message);
     const signUp = refused(await post('auth.signUpFinish', { channel: 'email', email: 'alice@work.example' }), 'sign-up');
     assert.equal(signUp.data.code, 'beta.signup_address_not_yours');
-    assert.ok(signUp.message.startsWith('On the beta, sign up with the email you signed in to the beta with'), signUp.message);
+    assert.ok(signUp.message.startsWith('Sign up with your beta login email. The app fills in the code automatically.'), signUp.message);
     refused(await post('auth.signUpFinish', { channel: 'email' }), 'a sign-up by email with no address');
 
     refused(await post('auth.signUpFinish,auth.loginCodeRequest?batch=1', { 1: { identifier: 'alice@work.example' } }), 'a batch');
