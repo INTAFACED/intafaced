@@ -433,12 +433,30 @@ describe('what a freeze leaves', () => {
     expect(line!.more).toContain('take up to $99.99 today');
     // Without the key on this device it leads to the page, before the press it only says so.
     expect(of({ key: null }).decide[0]!.off).toBeUndefined();
-    expect(of({}, false)).toMatchObject({ decide: [], runs: [{ id: 'kept 0xacc' }] });
+    expect(of({ key: null }, false)).toMatchObject({ decide: [], runs: [{ id: 'kept 0xacc' }] });
+    // The press that freezes ends it too where this device has a key for it, so nobody reads there that it goes on.
+    expect(of({ key: null }, false).runs[0]!.ends).toBeUndefined();
+    for (const more of [{}, { key: null, everydayHere: true }]) {
+      expect(of(more, false).runs[0]!.ends).toBe(true);
+      expect(of(more).decide[0]!.off).toBe('0xacc');
+    }
+    const asked = { everyday: null, waiting: [{ id: '1', deed: { what: 'unknown' as const }, from: 1, until: 2 }] };
+    expect(of(asked).decide.map((x) => [x.id, x.off])).toEqual([['kept asks 0xacc', '0xacc']]);
+    expect(
+      of(asked, false)
+        .runs.filter((x) => !x.ends)
+        .map((x) => x.id),
+    ).toEqual(['kept 0xacc']);
+    const claim = partial<NonNullable<Account['next']>>({ by: 'guardians' });
+    expect(
+      of({ next: claim }, false)
+        .runs.filter((x) => !x.ends)
+        .map((x) => x.id),
+    ).toEqual(['kept asks 0xacc']);
     expect(of({ canTake: null }).decide[0]!.more).toContain('up to your limit a day');
     expect(of({ everyday: null })).toMatchObject({ decide: [], runs: [{ face: 'lock' }] });
-    // Catches: "whoever has your main key" to an heir whose wallet owns the account, and a wallet of ours that seems to be open to a thief.
+    // Catches: "whoever has your main key" to an heir whose wallet owns the account.
     expect(line!.more).toContain('The wallet we made for you gives nothing away either');
-    expect(line!.more).toContain('if you brought your everyday wallet, or took its key out');
     expect(of({ everyday: null }).runs[0]!.more).toContain('Whoever has your main key can go');
     for (const key of ['wallet', 'wallet, closed'] as const) {
       const owned = of({ everyday: null, key }).runs[0]!.more;

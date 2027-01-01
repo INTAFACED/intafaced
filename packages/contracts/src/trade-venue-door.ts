@@ -644,6 +644,8 @@ export const venueAccountSummarySchema = z.object({
   heldAt: z
     .array(z.object({ symbol: z.string().min(1), heldMore: signedDecimalSchema.nullable(), side: z.enum(['buy', 'sell']).optional() }))
     .optional(),
+  /** What the waiting orders for futures hold, as the exchange itself reckons it. Not there: its figures don't say. */
+  ordersHold: decimalSchema.optional(),
   usedMargin: decimalSchema,
   maintenanceMargin: decimalSchema,
   marginRatio: maybeKnown(decimalSchema),

@@ -902,6 +902,8 @@ export interface UserVenueAccountSummary {
    * on that side, beside what an entry without one says.
    */
   readonly heldAt?: readonly { readonly symbol: string; readonly heldMore: Amount | null; readonly side?: 'buy' | 'sell' }[];
+  /** What the waiting orders for futures hold of `equity`, as the venue itself reckons it. Not there: its figures don't say. */
+  readonly ordersHold?: Amount;
   readonly usedMargin: Amount;
   readonly maintenanceMargin: Amount;
   readonly marginRatio: MaybeKnown<Amount>;
