@@ -12808,8 +12808,10 @@ ui/rooms/till/sale.tsx
   =part → amount
   =practice → value
   =returned → amount
+  =shop → leader
   =spend → value
   =unread → min#0:at
+  Buyer() → leader ×2
   Return() useEffect#1 → left
   Seller() → value
   amount=<Ticket → amount ×2
@@ -13837,6 +13839,7 @@ ui/rooms/till/again.tsx → 1 | 0
 ui/rooms/till/counter.tsx → 2 | 1
 ui/rooms/till/dollars.tsx → 0 | 2
 ui/rooms/till/sale.tsx → 22 | 14
+ui/rooms/till/tap.tsx → 0 | 2
 ui/rooms/till/they-read.tsx → 0 | 2
 ui/rooms/till/today.tsx → 1 | 1
 ui/safe/picture.tsx → 1 | 7

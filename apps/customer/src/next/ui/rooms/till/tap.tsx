@@ -33,14 +33,22 @@ function useTap(link: string): Tap {
 
 export function HeldOut({ url }: { url: string }): JSX.Element {
   const { say } = useSpeech(),
-    tap = useTap(url),
-    words =
-      tap === 'ready'
-        ? say('Hold their phone to the back of this one, or let them scan.')
-        : tap === 'read'
-          ? say('Their phone has the bill.')
-          : tap === 'off'
-            ? say('NFC is off on this phone. Let them scan, or switch it on in its settings.')
-            : undefined;
-  return <Code url={url} {...(words === undefined ? {} : { words })} />;
+    tap = useTap(url);
+  return (
+    <>
+      {/* Above the code, which alone fills a small phone. */}
+      {tap === null ? null : (
+        <p role="status">
+          {say(
+            tap === 'ready'
+              ? 'Hold their phone to the back of this one, or let them scan.'
+              : tap === 'read'
+                ? 'Their phone has the bill.'
+                : 'NFC is off on this phone. Let them scan, or switch it on in its settings.',
+          )}
+        </p>
+      )}
+      <Code url={url} />
+    </>
+  );
 }

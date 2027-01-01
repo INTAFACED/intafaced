@@ -49,6 +49,7 @@ export async function signInOn(page, who, { code, to = '/home' }) {
   await page.press('Password');
   await page.fill('Email, phone or handle', who.email);
   await page.fill('Password', who.password);
+  await page.run(() => document.activeElement?.blur());
   await page.press('Sign in');
   const at = await until('an answer to the password', () =>
     page.run(() => (/^\/login/.test(location.pathname) ? /Verify this browser/.test(document.body.innerText) && 'asks' : 'in')),

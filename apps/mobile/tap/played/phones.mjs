@@ -110,7 +110,15 @@ export async function phone(name, port, { lead, spki }) {
     'settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; settings put system screen_off_timeout 1800000',
   );
   const line = async (socket) => Number(await adb('forward', 'tcp:0', `localabstract:${socket}`));
-  return { name, serial, adb, shell, line, snap: (to) => shot(serial, to) };
+  /** Where a button of an app's own screen stands. */
+  const button = (words) =>
+    until(`"${words}" on the screen`, async () => {
+      await shell('uiautomator dump /sdcard/screen.xml');
+      const spot = new RegExp(`text="${words}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`);
+      const found = spot.exec(await shell('cat /sdcard/screen.xml'));
+      return found && [(Number(found[1]) + Number(found[3])) / 2, (Number(found[2]) + Number(found[4])) / 2];
+    });
+  return { name, serial, adb, shell, line, button, snap: (to) => shot(serial, to) };
 }
 function shot(serial, to) {
   writeFileSync(to, execFileSync(ADB, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 27 }));
@@ -186,9 +194,12 @@ export class Page {
     );
   }
   async press(name, ms = 60) {
-    await this.at(name);
-    await wait(120);
-    const at = await this.at(name);
+    // As long as it still moves, as with a keyboard that goes away, nobody presses it.
+    let at = await this.at(name);
+    for (let before = null; before?.x !== at.x || before.y !== at.y; at = await this.at(name)) {
+      before = at;
+      await wait(250);
+    }
     await this.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
     await wait(ms);
     await this.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
