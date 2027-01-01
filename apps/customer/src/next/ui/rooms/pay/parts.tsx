@@ -199,7 +199,6 @@ export function Line({
   return (
     <>
       {figure ? isSent(meant) || stopped ? <CanSend /> : <Can /> : null}
-      {figure && !camera ? <Empty sent={isSent(meant)} begins={begins} /> : null}
       <div className="py-line">
         <Sign of="find" />
         <input
@@ -308,6 +307,7 @@ export function Line({
           {meant.is === 'unknown' ? <p className="rk-note">{meant.why}</p> : null}
         </div>
       )}
+      {figure && !camera ? <Empty sent={isSent(meant)} begins={begins} /> : null}
     </>
   );
 }

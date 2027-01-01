@@ -6,7 +6,7 @@ import { still } from '../../../base/still.ts';
 import type { Known, Plug } from '../../../plug.ts';
 import type { Move } from '../../../plug/money.ts';
 import type { BankOrder, BankPart, TillShop } from '../../../plug/rooms/bank.ts';
-import type { PayPart } from '../../../plug/rooms/pay.ts';
+import type { PayPart, ShopCode } from '../../../plug/rooms/pay.ts';
 import { HouseIs } from '../../columns/kit.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { ShopPay, scan } from './shop-pay.tsx';
@@ -43,7 +43,10 @@ async function draw(bank: Partial<BankPart>, id?: string, more: Partial<Plug> = 
     root.render(
       <HouseIs.Provider value={partial<ComponentProps<typeof HouseIs.Provider>['value']>({ plug: { ...plug, ...more } })}>
         <ShopPay
-          engine={partial<PayPart>({ bank: partial<BankPart>(bank), scan: () => null })}
+          engine={partial<PayPart>({
+            bank: partial<BankPart>(bank),
+            scan: (code) => (code.startsWith('QRIS') ? partial<ShopCode>({ scheme: 'QRIS' }) : null),
+          })}
           id={id}
           to={to}
           bring={bring}
@@ -227,6 +230,24 @@ it('says before anybody scans that shops can’t be paid right now', async () =>
   scan(null);
   const page = await draw({ shopCodes: async () => [], shopsOpen: async () => false });
   expect(page.text()).toContain('Shops can’t be paid right now. Nothing was sent. Pay another way.');
+  page.end();
+});
+it('reads a code that was pasted where there is no camera, and only a whole one', async () => {
+  scan(null);
+  const asked = vi.fn<BankPart['shop']>(async () => shop),
+    page = await draw({ shopCodes: async () => [], shopsOpen: async () => true, shop: asked, quote }),
+    paste = (text: string) =>
+      act(async () => {
+        const field = document.querySelector<HTMLInputElement>('.py-paste input')!;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+  await paste('half a code');
+  expect(page.text()).toContain('This isn’t a whole QRIS code yet.');
+  expect(asked).not.toHaveBeenCalled();
+  await paste(' QRIS whole ');
+  expect(asked).toHaveBeenCalledWith('QRIS whole');
+  expect(page.text()).toContain('Rp 45,000');
   page.end();
 });
 it('lets somebody without an answer pay another way, and never shows that payment as the shop’s receipt', async () => {
