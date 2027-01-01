@@ -641,8 +641,8 @@ test.each(PAGES)('%s: a coin purchase rounds the fee up and shows only the balan
   await act(async () => root.render(page(buy, source)));
   await pass(700);
   expect(box.textContent).toContain('$0.33');
-  expect(box.textContent).toContain('Free to use');
-  expect(box.textContent).not.toMatch(/Trading account|All of it/);
+  expect(box.textContent).toContain('Available');
+  expect(box.textContent).not.toMatch(/Equity|Trading account|All of it/);
 });
 
 // Catches: "Allow trading in this tab first" twice on the phone's review, once as the refusal and once as the problem of its figures (#19913).

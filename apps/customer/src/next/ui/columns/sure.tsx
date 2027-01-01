@@ -93,11 +93,7 @@ export function useCuts(draft: Draft, v: Preview | undefined, spot: boolean): st
 }
 /** An order that waits goes through at its own price or a better one. One that goes now has the price the book gives it. */
 export const priceIs = (d: Draft, v: Preview): string =>
-  d.do === 'open' && d.spread
-    ? 'Current estimate'
-    : 'kind' in d && d.kind === 'limit' && v.worst === null
-      ? 'At this price or better'
-      : 'Price you get';
+  d.do === 'open' && d.spread ? 'Current estimate' : 'kind' in d && d.kind === 'limit' && v.worst === null ? 'Limit price' : 'Est. fill';
 /** What reaches him once all of a coin's order has gone through, every fee taken off. */
 export const arrives = (x: NonNullable<Preview['arrives']>): string =>
   x.asset === 'USDC' ? gets(x.amount) : `${many(x.amount, 8)} ${x.asset}`;
@@ -529,7 +525,7 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
             {v.price && draft.do !== 'protect' && draft.do !== 'change order' ? (
               <Fact name={priceIs(draft, v)}>{priced(m, v.price)}</Fact>
             ) : null}
-            {v.worst && draft.do !== 'protect' ? <Fact name="Never worse than">{priced(m, v.worst)}</Fact> : null}
+            {v.worst && draft.do !== 'protect' ? <Fact name="Worst price">{priced(m, v.worst)}</Fact> : null}
             {v.earns ? (
               <Fact name="It brings">
                 <b className={tone(v.earns.amount)}>{makes(v.earns.amount)}</b>
@@ -601,9 +597,9 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
                 <BeforeAfter
                   rows={(
                     [
-                      [worthName(v, 'Trading account'), was.equity, sums.equityAfter],
-                      ['Free to use', was.free, sums.freeAfter],
-                      ['Set aside', was.marginUsed, sums.marginUsedAfter],
+                      [worthName(v, 'Equity'), was.equity, sums.equityAfter],
+                      ['Available', was.free, sums.freeAfter],
+                      ['Reserved', was.marginUsed, sums.marginUsedAfter],
                     ] as const
                   ).filter(
                     // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
