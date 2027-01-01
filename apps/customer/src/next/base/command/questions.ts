@@ -18,7 +18,7 @@ import { dueIn } from '../afford.ts';
 import { coverOf, shareCovered, unsureSays, type Cover } from '../cover.ts';
 import { abs, cmp, isDec, mul, round, sign } from '../dec.ts';
 import { maxRealLossForPosition, unprotectedLine, type UnprotectedLineResult } from '../worst-day.ts';
-import { amount, cents, grouped, safeShortWords, valid } from '../safe-short.ts';
+import { amount, billsShortWords, cents, grouped, safeShortWords, valid } from '../safe-short.ts';
 import { askNoStopButton, askNoStopReason, stopDe, stopsDe, stopNoun } from '../stop-words.ts';
 import { shrinkButton, tightenButton } from './shared-words.ts';
 
@@ -793,15 +793,15 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
           'cant tell',
         );
       const next = c.next && !de ? `Next: ${c.next.name}, ${cents(c.next.amount, de, 'ceil')}, ${dueIn(c.next.days)}` : '';
-      if (sign(c.short) > 0)
-        return reply(
-          say(
-            `You’re ${cents(c.short, de, 'ceil')} short for the bills you entered`,
-            `Für deine eingetragenen Rechnungen fehlen ${cents(c.short, de, 'ceil')}`,
-          ),
-          'no',
-          next,
-        );
+      if (sign(c.short) > 0) {
+        const words = billsShortWords(c.short, de),
+          offer = f.safe?.moveOffer?.amount,
+          move = valid(offer) ? cents(offer, de, 'floor') : null;
+        if (!move) return reply(words, 'no', next);
+        // The offer Home makes for the same bills.
+        const why = [say(`You can move ${move} out now`, `${move} kannst du jetzt herausnehmen`), next].filter(Boolean).join('. ');
+        return { ...reply(words, 'no', why, say(`Move ${move}`, `${move} verschieben`)), safe: true };
+      }
       const date = c.through;
       if (!date) return unknown;
       return reply(

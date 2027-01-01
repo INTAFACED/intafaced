@@ -28,6 +28,8 @@ it('takes a bill off what is left once, and only while it isn’t set aside', ()
 it('names what is short instead of an amount below zero', () => {
   const told = leftOver(lies('20'), [bill('waiting', '38.50')]);
   expect(told).toMatchObject({ sum: '18.5', name: 'Still missing' });
+  // Catches: another sum for the same bill than beside an order, without a word about what it counts.
+  expect(said(leftOver(lies('20', { to: 'wallet' }), [bill('waiting', '38.50', 'Rent')]))).toBe('outside trading, for Rent');
 });
 it('tells the last part of a cent as missing, and never as there', () => {
   const missing = leftOver(lies('20.005'), [bill('waiting', '38.50')]);

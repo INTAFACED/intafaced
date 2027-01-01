@@ -6,7 +6,7 @@ import { daysTo } from '../afford.ts';
 import { coverOf } from '../cover.ts';
 import { dayDate, shownZone } from '../shared.ts';
 import { urgencyOf } from '../one-line.ts';
-import { safeUnread } from '../safe-short.ts';
+import { forBills, safeUnread } from '../safe-short.ts';
 import { scheduleLists, scheduledOrders } from '../spread-orders.ts';
 import { stillLoading } from '../still-loading.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
@@ -241,6 +241,9 @@ function read(s: Seen, names: Shelf, q: Question): Row {
       from = p.safeMoney?.status;
       reads ||= current(p.safeMoney?.status)?.coming === true;
       facts.cover = billCover(p, now);
+      // Its offer counts what they want kept out of trading. Where that is more than the bills, it is no answer about them.
+      const safe = current(p.safeMoney?.status);
+      if (safe && forBills(safe)) facts.safe = safe;
     }
     if (q.intent === 'balance' && !q.trading) {
       facts.whole = wholeOf(p, now);

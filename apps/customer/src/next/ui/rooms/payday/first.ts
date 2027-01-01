@@ -169,16 +169,18 @@ export function leftOver({ to, inHand, fromPayday, enRoute, halted, stopped, bes
   if (cmp(after, '0') < 0) {
     const gap = sub(need, free),
       then = fromPayday ? sub(fromPayday, gap) : null,
-      who = named(waits);
+      who = named(waits),
+      // What lies in trading isn't in it, and is said so: beside an order stands what is missing with that taken out too.
+      outside = all ? 'outside trading, ' : '';
     if (then !== null && cmp(then, '0') >= 0)
       return { sum: then, words: '', covers: who, under: [`${yes(halted)}. That covers ${who} too`] };
     const lacks = { name: 'Still missing', missing: true as const, words: '' };
-    if (then !== null) return { ...lacks, sum: sub(gap, fromPayday!), under: [`for ${who}, even with this week’s payday`] };
-    if (fromPayday === null) return { ...lacks, sum: gap, under: [`for ${who}, before this week’s payday`] };
+    if (then !== null) return { ...lacks, sum: sub(gap, fromPayday!), under: [`${outside}for ${who}, even with this week’s payday`] };
+    if (fromPayday === null) return { ...lacks, sum: gap, under: [`${outside}for ${who}, before this week’s payday`] };
     return {
       ...lacks,
       sum: gap,
-      under: isZero(enRoute) ? [`${there}for ${who}`] : [`${there}for ${who}. `, { of: enRoute }, ' is on its way'],
+      under: isZero(enRoute) ? [`${outside || there}for ${who}`] : [`${outside || there}for ${who}. `, { of: enRoute }, ' is on its way'],
     };
   }
   if (asked.length)
