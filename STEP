@@ -1,7 +1,5 @@
-await kit.price('BTC', 59800);
-const b = page.getByRole('button',{name:/^Hold to long LINK/}); const box = await b.boundingBox();
-globalThis.n1 = kit.phone().length;
-await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(15000);
-await t.snap('m-spread-started');
-return { msgs: kit.phone().slice(n1).map(m=>[m.kind,m.title,m.body.replace(/^TEST[^.]*\. /,''), m.quiet?.body]), head: (await page.locator('body').innerText()).slice(-700) }
+await t.close('BTC').catch(e=>e.message.slice(0,200));
+const done = page.getByRole('button',{name:/^Done/}); if (await done.count()) await done.first().click();
+await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(5000);
+await t.snap('m-desk');
+return { press: String(await kit.pressable(page)).slice(0,1800) }
