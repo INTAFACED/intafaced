@@ -1,5 +1,2 @@
-await page.goto(new URL('/manual', page.url()).href);
-await page.waitForSelector('.manual h1');
-console.log((await page.locator('.manual').innerText()).slice(0,1500));
-console.log(await page.evaluate(() => { const m=document.querySelector('.mn-alone'); return {sh:m.scrollHeight, ch:m.clientHeight, vp:[innerWidth,innerHeight], links: m.querySelectorAll('a[href^="/manual/"]').length}; }));
-await t.snap('l-index');
+const m = await page.evaluate(() => { const m=document.querySelector('.mn-alone'); return {url: location.href, sh:m?.scrollHeight, ch:m?.clientHeight, vp:[innerWidth,innerHeight], links: m?.querySelectorAll('a[href^="/manual/"]').length}; });
+return JSON.stringify(m);
