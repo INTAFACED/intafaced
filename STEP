@@ -1,2 +1,0 @@
-await page.getByRole('option').filter({hasText:/Settings: size/}).first().click(); await page.waitForTimeout(1500); await t.snap('desk-settings');
-print(await page.evaluate(()=>{const out=[];for(const c of document.querySelectorAll('dt,th,dd,td')){const r=c.getBoundingClientRect();if(!r.width||!c.closest('dl'))continue;const g=document.createRange();g.selectNodeContents(c);for(const q of g.getClientRects())if(q.right>r.right+1){out.push(c.innerText);break;}}return 'over: ['+out.join(';')+'] of '+document.querySelectorAll('dt').length}));
