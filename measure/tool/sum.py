@@ -21,6 +21,8 @@ for f in glob.glob(os.path.join(out, 'again*.json')):
 if asked.get('leavesOut'): wrong['asideWithoutOtherLists'] = wrong.get('asideWithoutOtherLists', 0) + asked['leavesOut']
 # What an order had filled, where its trades came later: as wrong as any other unless the exchange then named exactly those trades.
 if c.get('orderFilledAsked', 0) - asked.get('filled', 0): wrong['orderFilled'] = wrong.get('orderFilled', 0) + c['orderFilledAsked'] - asked.get('filled', 0)
+# What an open trade paid while the hour was being paid: wrong unless the payment of that very hour is the whole difference.
+if c.get('openFundingAsked', 0) - asked.get('fundingHour', 0): wrong['openFunding'] = wrong.get('openFunding', 0) + c['openFundingAsked'] - asked.get('fundingHour', 0)
 left = files - tot.get('checked', 0)
 print(f"accounts saved {files}, compared {tot.get('checked', 0)}, not compared {left}")
 print(f"comparisons {c.get('comparisons', 0)}")
@@ -30,7 +32,7 @@ print('not known, said so', json.dumps({k: v for k, v in c.items() if k.lower().
 later = c.get('freeReadLater', 0) + c.get('freeOwnOrders', 0) + c.get('asideReadLater', 0) + c.get('asideAsked', 0) - asked.get('settled', 0) - asked.get('leavesOut', 0) - asked.get('finer', 0) - asked.get('notKnown', 0)
 print('what a new order may use, beside the exchange in each market:', json.dumps({k: c.get(k, 0) for k in ('freeAsExchange', 'freeReadLater', 'freeOwnOrders', 'freeInAnotherCoin')}))
 print('what is set aside, beside what the exchange holds:', json.dumps({k: c.get(k, 0) for k in ('asideAsExchange', 'asideAtLeastAsExchange', 'asideWithOrders', 'asideReadLater', 'asideAsked', 'unknownAside', 'asideNoSecondSource')}))
-print('past days, beside the record of the exchange:', json.dumps({k: c.get(k, 0) for k in ('pastAccounts', 'pastCoinsAsExchange', 'pastWorthAsExchange', 'pastListsAlone', 'pastListsAloneOff', 'pastNoSecondSource', 'pastStopsEarlier', 'pastNotKnown', 'pastNotSaved')}))
+print('past days, beside the record of the exchange:', json.dumps({k: c.get(k, 0) for k in ('pastAccounts', 'pastCoinsAsExchange', 'pastWorthAsExchange', 'pastWithCoins', 'pastListsAlone', 'pastListsAloneOff', 'pastNoSecondSource', 'pastStopsEarlier', 'pastNotKnown', 'pastNotSaved')}))
 print('  why nothing is known of a past', json.dumps({k[13:]: v for k, v in c.items() if k.startswith('pastNotKnown_')}))
 print('orders in small pieces, beside the live line of the exchange:', json.dumps({k: v for k, v in c.items() if k.startswith('twap')} | {'unknownOrdersInPieces': c.get('unknownOrdersInPieces', 0)}))
 print('asked again at one moment', json.dumps(asked))

@@ -64,6 +64,7 @@ jobs:
           touch "$RUN/collected"
           wait
           tail -1 "$RUN/deep.log"
+          node coin-days.mjs "$RUN"
       - name: Compare each version
         run: |
           mkdir -p open closed

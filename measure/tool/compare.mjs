@@ -989,7 +989,7 @@ export async function auditAccount(record, metaRaw, metaIndex, practiceCtx, nigh
           );
         }
       }
-      // Check for 0-size child order written with wholePosition=true, size=0!
+      // The exchange writes an exit for the whole position with size 0. On a page that would read as an exit for nothing, so it has to have a size there.
       const zeroSizeOrders = found.orders.filter((o) => o.size === 0n);
       if (zeroSizeOrders.length > 0) {
         addDiff({
@@ -1548,7 +1548,7 @@ import { venueBalanceSchema, venuePositionSchema, venueFillSchema, venueFundingP
  * What the app says a new order in this market may use, beside the exchange's own figure for it. Null: the exchange named none.
  * The figure may be read a moment after the account, so what prices moved between is allowed for, measured on the account's own markets.
  */
-function freeOf(summary, coin, mode) {
+function freeOf(summary, coin, mode, only) {
   // The app asks this with its amounts as text.
   const text = (v) =>
     typeof v === 'bigint'
@@ -1560,10 +1560,10 @@ function freeOf(summary, coin, mode) {
           : v;
   const now = text({ free: summary.free, freeIsolated: summary.freeIsolated, freeOn: summary.freeOn, heldAt: summary.heldAt });
   // The exchange names a figure for each side, and the smaller of the two is compared: from the version on that knows a side, so is the app's.
-  const each = ['long', 'short'].map((side) => freeIn(now, coin + '-PERP', mode, side));
+  const each = (only ? [only] : ['long', 'short']).map((side) => freeIn(now, coin + '-PERP', mode, side));
   return each.includes(null) ? null : each.map((one) => parseDec(one)).reduce((x, y) => (x < y ? x : y));
 }
-function freeBeside(raw, live, coin, summary) {
+function freeBeside(raw, live, coin, summary, orders) {
   const dec = (v) => parseDec(v),
     a = live[coin],
     list = coin.includes(':') ? coin.slice(0, coin.indexOf(':')) : '';
@@ -1588,15 +1588,19 @@ function freeBeside(raw, live, coin, summary) {
   if (app === null) return { app, said, fits: false };
   // External: it rounds that figure down to the smallest order of the market (0.172 × 7401.9 / 10 = 127.31268), so it may be one of those lower.
   const least = dec(a.markPx) / BigInt(a.leverage.value) / 10n ** BigInt(market.szDecimals),
-    slack = UNIT / 50n + (worth * moved) / UNIT,
-    off = app - said;
-  return {
-    app,
-    said,
-    fits:
-      (off <= least + slack && -off <= slack) ||
-      inTwoSteps(raw, list, dec(a.markPx), BigInt(a.leverage.value) * 10n ** BigInt(market.szDecimals), app, said, slack),
-  };
+    slack = UNIT / 50n + (worth * moved) / UNIT;
+  const close = (app, said) =>
+    (app - said <= least + slack && said - app <= slack) ||
+    inTwoSteps(raw, list, dec(a.markPx), BigInt(a.leverage.value) * 10n ** BigInt(market.szDecimals), app, said, slack);
+  if (!close(app, said)) return { app, said, fits: false };
+  // The smaller of the two can be right and the other one not. What adds to an open trade has a figure of its own (the other side also counts what
+  // closing it sets free, which the app shows apart), unless orders that open something wait against it: what those hold is added in the form.
+  const trade = held.find((p) => p.coin === coin),
+    long = trade && dec(trade.szi) > 0n;
+  if (!trade || orders.some((o) => o.coin === coin && !o.reduceOnly && !o.isTrigger && (o.side === 'A') === long))
+    return { app, said, fits: true };
+  const [mine, theirs] = [freeOf(summary, coin, a.leverage.type, long ? 'long' : 'short'), dec(a.availableToTrade[long ? 0 : 1])];
+  return mine === null ? { app: mine, said: theirs, fits: false } : { app: mine, said: theirs, fits: close(mine, theirs) };
 }
 /**
  * External: with own orders waiting in the same list, the exchange counts in whole smallest orders twice. It adds what those orders hold to what is free
@@ -1650,7 +1654,7 @@ async function pastDays({ record, metaRaw, oracle: o, venue, acct, moved, lying,
     return;
   }
   const history = (await venue.accountHistory(acct, 'all')).value;
-  const one = pastBeside({ record, moved, lying, vhPositions, history, metaRaw, fills: o.allFills, moves: o.allMoves, since });
+  const one = pastBeside({ record, moved, lying, vhPositions, history, metaRaw, fills: o.allFills, moves: o.allMoves, since, coinDays });
   if (one.not) {
     inc(counts, one.not);
     if (one.why) inc(counts, 'pastNotKnown_' + one.why);
@@ -1660,6 +1664,7 @@ async function pastDays({ record, metaRaw, oracle: o, venue, acct, moved, lying,
   inc(counts, 'pastListsAloneOff', one.alone.off);
   inc(counts, 'pastAccounts');
   inc(counts, 'pastNoSecondSource', one.noSecondSource);
+  inc(counts, 'pastWithCoins', one.withCoins);
   if (one.stops) inc(counts, 'pastStopsEarlier');
   inc(counts, 'comparisons', one.coins.same + one.coins.off + one.worth.same + one.worth.off.length);
   inc(counts, 'pastCoinsAsExchange', one.coins.same);
@@ -1672,7 +1677,13 @@ async function pastDays({ record, metaRaw, oracle: o, venue, acct, moved, lying,
     problem('pastWorth');
     fs.appendFileSync(
       path.join(SCRATCH, snap + '-past.jsonl'),
-      JSON.stringify({ file: record.__file, at: off.at, app: fmtDec(off.app), said: fmtDec(off.said) }) + '\n',
+      JSON.stringify({
+        file: record.__file,
+        at: off.at,
+        app: fmtDec(off.app),
+        said: fmtDec(off.said),
+        ...(off.low === undefined ? {} : { low: fmtDec(off.low), high: fmtDec(off.high) }),
+      }) + '\n',
     );
   }
 }
@@ -1954,7 +1965,7 @@ function exact({
       live = record.activeAssetData ?? {};
     if (!unified || left > 0n) check('freeBelowWhatMayLeave', summary.free === null || summary.free >= (left > 0n ? left : 0n), true);
     for (const [coin, a] of Object.entries(live)) {
-      const one = freeBeside(raw, live, coin, summary);
+      const one = freeBeside(raw, live, coin, summary, record.ws.openOrders?.orders ?? []);
       if (one === null) continue;
       if (one === 'anotherCoin') {
         inc(counts, 'freeInAnotherCoin');
@@ -2113,7 +2124,18 @@ function exact({
         inc(counts, 'openFundingNoSecondSource');
       else if (sf && p.cumFunding?.sinceOpen !== undefined) {
         inc(counts, 'openFunding');
-        check('openFunding', dec(sf.funding), dec(p.cumFunding.sinceOpen), { coin: p.coin, from: sf.from, oldestFunding });
+        // The hour can be paid while the account is read: then the trade names it and the list of payments doesn't yet. That list is asked again (`again`).
+        const [app, said] = [dec(sf.funding), dec(p.cumFunding.sinceOpen)];
+        if (app === said || Math.floor((record.wsStartedAtMs - 60000) / 3600000) === Math.floor((record.wsFinishedAtMs + 60000) / 3600000))
+          check('openFunding', app, said, { coin: p.coin, from: sf.from, oldestFunding });
+        else {
+          inc(counts, 'comparisons');
+          inc(counts, 'openFundingAsked');
+          fs.appendFileSync(
+            path.join(SCRATCH, snap + '-funding.jsonl'),
+            JSON.stringify({ file: record.__file, coin: p.coin, app: fmtDec(app), said: fmtDec(said) }) + '\n',
+          );
+        }
       }
       if (sf) {
         inc(counts, 'openCostHistory');
@@ -2395,6 +2417,10 @@ const RUN = process.env.RUN_DIR,
 const snap = 'today',
   dir = path.join(RUN, 'accounts'),
   metaRaw = JSON.parse(fs.readFileSync(path.join(RUN, 'meta', 'market-meta.json'), 'utf8'));
+/** The days of the coins that lay on these accounts, where they were read (`coin-days.mjs`). */
+const coinDays = fs.existsSync(path.join(RUN, 'meta', 'coin-days.json'))
+  ? JSON.parse(fs.readFileSync(path.join(RUN, 'meta', 'coin-days.json'), 'utf8'))
+  : {};
 const metaIndex = buildMetaIndex(metaRaw),
   practiceCtx = buildPracticeMarkets(metaRaw),
   night = buildNightLook(metaRaw, metaRaw.fetchedAtMs);
@@ -2740,7 +2766,7 @@ async function again() {
             moved: priceMoves(raw, live),
           });
           if (one.said === null) one = { ...one, app: null };
-        } else one = freeBeside(now.allDexsClearinghouseState, live, row.coin, summary);
+        } else one = freeBeside(now.allDexsClearinghouseState, live, row.coin, summary, now.openOrders.orders ?? []);
         if (one === null || one === 'anotherCoin') continue;
         last = one;
         is = one.app === null ? 'notKnown' : one.fits ? 'settled' : one.leavesOut ? 'leavesOut' : 'still';
@@ -2790,6 +2816,29 @@ async function again() {
       met ||= sum === parseDec(row.filled);
     }
     done[met ? 'filled' : 'filledWrong'] = (done[met ? 'filled' : 'filledWrong'] ?? 0) + 1;
+  }
+  for (const row of fs
+    .readdirSync(SCRATCH)
+    .filter((f) => f.endsWith('-funding.jsonl'))
+    .flatMap((f) =>
+      fs
+        .readFileSync(path.join(SCRATCH, f), 'utf8')
+        .trim()
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l)),
+    )) {
+    // Only the payment of the hour that fell into the save may be missing, and it has to be the whole difference, to the last digit.
+    const saved = JSON.parse(fs.readFileSync(path.join(dir, row.file), 'utf8')),
+      hour = Math.floor((saved.wsFinishedAtMs + 60000) / 3600000) * 3600000;
+    const answer = await fetch('https://api.hyperliquid.xyz/info', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'userFunding', user: saved.address, startTime: hour, endTime: hour + 120000 }),
+    });
+    const paid = answer.ok ? (await answer.json()).filter((one) => one.delta.coin === row.coin) : [];
+    const fits = paid.length === 1 && parseDec(row.app) + parseDec(paid[0].delta.usdc) === parseDec(row.said);
+    done[fits ? 'fundingHour' : 'fundingWrong'] = (done[fits ? 'fundingHour' : 'fundingWrong'] ?? 0) + 1;
   }
   for (const flag of fs
     .readdirSync(SCRATCH)

@@ -182,8 +182,8 @@ function besideAt(moves, at) {
  * What the app says the account was worth at each moment the exchange recorded: how many of each coin lay there, by the exchange's own lists, and where
  * it was dollars alone, the worth to the cent. `since`: from when on every trade is known.
  */
-export function pastBeside({ record, moved, lying, vhPositions, history, metaRaw, fills, moves, since }) {
-  const none = { coins: { same: 0, off: 0 }, worth: { same: 0, off: [] }, noSecondSource: 0, stops: false };
+export function pastBeside({ record, moved, lying, vhPositions, history, metaRaw, fills, moves, since, coinDays }) {
+  const none = { coins: { same: 0, off: 0 }, worth: { same: 0, off: [] }, withCoins: 0, noSecondSource: 0, stops: false };
   const saved = Array.isArray(record.rest?.portfolio) ? new Map(record.rest.portfolio) : null;
   if (!saved?.get('allTime') || !history.pnl.known || history.pnl.value.length === 0) return { ...none, not: 'pastNotSaved' };
   // External: every record begins with a zero of its own, also where money lay there already (three accounts, 27 December 2026). It says nothing.
@@ -237,8 +237,26 @@ export function pastBeside({ record, moved, lying, vhPositions, history, metaRaw
       paid: () => 0n,
       only: ['trading'],
     });
-  // Priced at nothing, a past is its dollars. Priced at a number of its own for each coin, the rest says how many of which lay there.
-  const [bare, counted, alone] = [back(() => 0n), back((asset) => weight.get(asset) ?? 0n, null), back(() => 0n, null)];
+  // Each coin at what it traded for on that day: a price on the way from the first to the last one, as a candle tells it, and the lowest and the highest.
+  const daysOf = new Map();
+  for (const [token, rows] of Object.entries(coinDays ?? {})) {
+    const name = coinName(metaRaw.spotMeta.tokens.find((t) => t.index === Number(token))?.name ?? '');
+    if (name && !daysOf.has(name)) daysOf.set(name, rows);
+  }
+  const dayOf = (asset, at) => {
+    const row = daysOf.get(asset)?.find((one) => one[0] <= at && at <= one[1]);
+    if (!row) return null;
+    const [from, to, open, high, low, close] = row;
+    return { price: dec(open) + ((dec(close) - dec(open)) * BigInt(at - from)) / BigInt(to - from + 1), low: dec(low), high: dec(high) };
+  };
+  // A coin without a price of that day is given one beyond every account: the app then takes nothing from the exchange's figure, and that day isn't compared.
+  const BEYOND = 10n ** 9n * UNIT;
+  // Priced at a number of its own for each coin, the rest says how many of which lay there.
+  const [bare, counted, alone] = [
+    back((asset, at) => dayOf(asset, at)?.price ?? BEYOND),
+    back((asset) => weight.get(asset) ?? 0n, null),
+    back(() => 0n, null),
+  ];
   if ('why' in bare || 'why' in counted || 'why' in alone) return { ...none, not: 'pastNotKnown', why: 'stops' };
   const byLists = new Map(alone.moments.map((one) => [one.t, one.worth]));
   const inCoins = new Map(counted.moments.slice(0, -1).map((one) => [one.t, one.worth]));
@@ -262,7 +280,13 @@ export function pastBeside({ record, moved, lying, vhPositions, history, metaRaw
   const besideNow =
     ['delegated', 'undelegated', 'totalPendingWithdrawal'].some((key) => dec(staked[key]) > 0n) ||
     (Array.isArray(record.rest?.userVaultEquities) && record.rest.userVaultEquities.some((one) => dec(one.equity) > 0n));
-  const out = { alone: { same: 0, off: 0 }, coins: { same: 0, off: 0 }, worth: { same: 0, off: [] }, noSecondSource: 0 };
+  const out = {
+    alone: { same: 0, off: 0 },
+    coins: { same: 0, off: 0 },
+    worth: { same: 0, off: [] },
+    withCoins: 0,
+    noSecondSource: 0,
+  };
   for (const { t, worth } of bare.moments.slice(0, -1).reverse()) {
     for (; next < rows.length && rows[next].at > t; next++) lay.set(rows[next].coin, (lay.get(rows[next].coin) ?? 0n) - rows[next].amount);
     const app = inCoins.get(t);
@@ -272,8 +296,22 @@ export function pastBeside({ record, moved, lying, vhPositions, history, metaRaw
     if (absB(app - byLists.get(t) - said) <= slack) out.coins.same++;
     else out.coins.off++;
     const whole = worthThen.get(t);
-    if (whole === undefined || besideNow || [...lay.values()].some((one) => absB(one) > DUST) || besideAt(moves, t)) {
+    const here = [...lay]
+      .filter(([coin, amount]) => absB(amount) > DUST && !underNothing(coin, amount))
+      .map(([coin, amount]) => ({ amount, day: dayOf(coin, t) }));
+    if (whole === undefined || besideNow || here.some((one) => one.day === null) || besideAt(moves, t)) {
       out.noSecondSource++;
+      continue;
+    }
+    if (here.length > 0) {
+      // The exchange counts a coin at its price of that very moment, which no list names. It lay between the lowest and the highest trade of that day, so
+      // the app's worth with each coin at those two has to enclose what the exchange wrote down.
+      const at = (of) => sum(here.map((one) => (one.amount * one.day[of]) / UNIT));
+      const room = UNIT / 10n + absB(whole) / 100_000n;
+      const [low, high] = [worth - at('price') + at('low') - room, worth - at('price') + at('high') + room];
+      out.withCoins++;
+      if (whole >= low && whole <= high) out.worth.same++;
+      else out.worth.off.push({ at: t, app: worth, said: whole, low, high });
       continue;
     }
     // Two figures of the exchange, each rounded, and every trade's fee among them.

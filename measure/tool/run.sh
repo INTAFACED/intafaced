@@ -54,4 +54,5 @@ nice -n 15 node "$tool/deepen.mjs" "$run" "${MINUTES:-150}" > "$run/deep.log" 2>
 nice -n 15 node "$tool/collect.mjs" "$run" ${before:+"$before"}
 touch "$run/collected"
 wait
+node "$tool/coin-days.mjs" "$run"
 compare "$run" origin/main
