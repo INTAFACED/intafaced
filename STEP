@@ -1,3 +1,1 @@
-const p = op; await p.goto(U + '/uc/account?kept=protect'); await p.waitForTimeout(8000); await tap(p.locator('.k-list .y-row',{hasText:'Deposit'}).first()); await p.waitForTimeout(3000); print((await box(p).innerText()).replace(/\n+/g,' / ').slice(0,400));
-for (let i = 0; i < 12 && !(await k(p).getByLabel('Amount to deposit').count()); i++) { const a = box(p).getByRole('button',{name:'Add dollars'}); if (i % 5 === 0 && await a.count()) await tap(a); await p.waitForTimeout(3000); }
-print((await box(p).innerText()).replace(/\n+/g,' / ').slice(0,400));
+const p = op; await k(p).getByLabel('Amount to deposit').fill('250'); await tap(box(p).getByRole('button',{name:'Review'})); await p.waitForTimeout(7000); for (const c of await box(p).locator('input[type=checkbox]').all()) await c.check(); await hold(p, /Hold to deposit/); await p.waitForTimeout(14000); print('IN', await say(p, 1200)); await p.screenshot({path: kit.here.out + '/in.png', fullPage: true});
