@@ -17,7 +17,8 @@ export async function numbersOver(
   let used = 0n;
   const at = await settledBlock(ask, top);
   if (at !== 'none') {
-    const count = at && quantityOf(await ask('eth_getTransactionCount', [wallet, `0x${at.height.toString(16)}`]));
+    // Asked of that very block. By its height another node can answer for a block that was replaced since.
+    const count = at && quantityOf(await ask('eth_getTransactionCount', [wallet, { blockHash: at.hash }]));
     if (!at || count === null || !(await isUnder(ask, at.height, at.hash))) throw unread();
     used = count;
   }
