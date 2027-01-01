@@ -9,8 +9,6 @@ const down = async (re) => { await page.route('**/api/**', async (r) => { const 
   const res=await r.fetch().catch(()=>null); if(!res) return r.fulfill(no).catch(()=>{}); const j=await res.json(); u.searchParams.getAll('ask').forEach((a,i)=>{ if(re.test(a)) j.answers[i]={status:503,body:no.json}; }); return r.fulfill({response:res,json:j}).catch(()=>{}); }); };
 await room('/money'); print('up: '+await words());
 for (const name of NAMES) { await down(CASES[name]); let was=''; const from=Date.now();
-  while(Date.now()-from<22000){ const w=await words(); if(w!==was){ print(name+' open +'+Math.round((Date.now()-from)/1000)+'s: '+w); was=w; } await page.waitForTimeout(700); }
-  await page.unroute('**/api/**'); await page.waitForTimeout(3500); }
-// A page that is opened meanwhile, then everything back.
-const home1 = async()=>{ await page.waitForTimeout(500); print('home says: '+(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,300)); };
-await down(CASES.all); await page.goto(new URL('/money',page.url()).href); for(let i=0;i<4;i++){ await page.waitForTimeout(3000); print('fresh +'+(i+1)*3+'s: '+await words()); } await t.snap('fresh-'+(page.viewportSize().width)); await page.unroute('**/api/**'); await page.waitForTimeout(9000); print('back: '+await words());
+  while(Date.now()-from<68000){ const w=await words(); if(w!==was){ print(name+' open +'+Math.round((Date.now()-from)/1000)+'s: '+w); was=w; } await page.waitForTimeout(700); }
+  await t.snap('away-'+page.viewportSize().width); await page.unroute('**/api/**'); await page.waitForTimeout(3500); }
+await t.snap('restart');
