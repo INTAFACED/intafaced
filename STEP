@@ -1,3 +1,0 @@
-const q = P.page; const seen = [];
-q.on('response', async (r) => { if (/bankPay/.test(r.url())) seen.push(r.status() + ' ' + r.url().split('/').pop().slice(0, 60) + ' ' + (await r.text().catch(() => '')).slice(0, 300)); });
-await q.reload(); await q.waitForTimeout(5000); print(seen.slice(0, 6).join('\n'));
