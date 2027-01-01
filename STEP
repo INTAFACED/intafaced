@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Allow","trading"]);
+await globalThis.nc.do(print, ["say","45","'Buy 0.002 BTC at market' - ok, good, it finally says Buy. But 'A stop loss can fill at a worse price or fail to fill.' Fail to fill?! So the stop loss might not work at all? That is exactly what I'm scared of. 'leverage becomes 1x, cross margin' - don't know what cross margin is. The button says 'Hold to long BTC' - I guess I hold it down. It's only 100 dollars and it's simulated, I'll do it."]);
