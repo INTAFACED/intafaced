@@ -1,4 +1,1 @@
-console.log(await t.long('BTC', 1000, { stop: 48500 }));
-console.log(await t.close('BTC', { half: true }));
-console.log(await t.long('BTC', 940, { limit: 47000, stop: 46060, send: false }));
-await t.snap('l-review-23');
+console.log(await page.locator('body').innerText().then(s=>s.slice(0,800)));
