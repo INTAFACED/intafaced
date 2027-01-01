@@ -1,7 +1,4 @@
-const inputs = page.getByRole('textbox').or(page.getByRole('spinbutton'));
-const panelVals = async()=> await page.locator('input').evaluateAll(a=>a.filter(i=>i.offsetParent && i.getBoundingClientRect().left>1170 && i.getBoundingClientRect().top<200).map(i=>i.value));
-const a = await panelVals();
-await page.getByRole('button',{name:'Distance in'}).last().click(); await t.draws(30);
-await t.snap('d11-unit-open');
-const opts = await page.locator('[role=option], [role=menuitem], [role=menuitemradio], [role=radio]').allInnerTexts();
-return [a, opts]
+const box = page.getByRole('textbox',{name:'Stop loss distance'}).last();
+const unit = page.getByRole('combobox',{name:'Distance in'}).last();
+const opts = await unit.evaluate(e=>e.options? [...e.options].map(o=>o.value+':'+o.textContent): e.outerHTML.slice(0,300));
+return [await box.inputValue(), opts]
