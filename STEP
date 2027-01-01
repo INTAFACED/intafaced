@@ -1,7 +1,7 @@
-t = await open('phone'); const pg = t.page;
-await t.snap('ph-tp2');
-const s = await kit.squash(pg.locator('body'));
-for (let i = 0; i < 3; i++) { const c = pg.getByRole('button', { name: 'Close this page' }); if (await c.count()) { await c.last().click().catch(()=>{}); await pg.waitForTimeout(1200); } }
-await t.ask('how much can I lose'); await pg.waitForTimeout(2500); await t.snap('ph-lose');
-const l = await kit.squash(pg.locator('body'));
-return { tp: s.slice(-1100), lose: l.slice(-900) };
+await page.keyboard.press('Escape').catch(()=>{});
+const o = new URL(page.url()).origin;
+await page.goto(o + '/money'); await page.waitForTimeout(2500);
+await t.ask('take a payment'); await page.waitForTimeout(1500);
+const opts = await page.getByRole('option').allInnerTexts();
+await page.keyboard.press('Enter'); await page.waitForTimeout(4000); await t.snap('till0');
+return { opts, u: page.url(), s: (await kit.squash(page.locator('main, body').first())).slice(0,900), p: (await kit.pressable(page)).slice(0,1200) };
