@@ -2,11 +2,9 @@ const T0=Date.now(); const step=async(n,f)=>{try{print('OK '+((Date.now()-T0)/10
 const B='https://app.local-test.invalid'; const ph=await home('phone'); const lt=await home('laptop'); ph.page.setDefaultTimeout(6000); lt.page.setDefaultTimeout(6000);
 const text=(t)=>t.page.evaluate(()=>document.body.innerText); const open=async(t,r)=>{await t.page.goto(B+r);await kit.settlePage(t.page);};
 const dlg=(t)=>t.page.evaluate(()=>[...document.querySelectorAll('dialog[open],[role=dialog]')].filter((x)=>x.innerText).map((x)=>x.innerText).join(' || '));
-await step('trades', async()=>{await lt.long('BTC',500,{stop:58000});await lt.long('SOL',1000,{stop:140});await kit.price('SOL',165);await lt.close('SOL');});
-await step('desk', async()=>{const x=await text(lt);return x.match(/.{0,200}Pay myself.{0,120}/s)?.[0]??'none'});
-await step('deskpic',()=>lt.snap('desk'));
-await step('ph home',async()=>{await open(ph,'/home');await kit.settlePage(ph.page);return text(ph)}); await step('p',()=>ph.snap('home'));
-await step('ph activity',async()=>{await open(ph,'/money/activity');return text(ph)});
-await step('ph money',async()=>{await open(ph,'/money');return text(ph)}); await step('p2',()=>ph.snap('money'));
-for (const q of ['pay myself','what do i earn by','what costs me','win rate','send $5 to a friend','you can spend']) await step('ask '+q,async()=>{await open(ph,'/home');return ph.ask(q)});
-await step('lt pay',async()=>{await open(lt,'/money/pay');return lt.page.url()+' '+await text(lt)});
+await step('deal',async()=>{await open(ph,'/money/activity');await ph.page.getByText('SOL sold').last().tap();await kit.settlePage(ph.page);await new Promise(r=>setTimeout(r,2000));return ph.page.url()+' '+await text(ph)});await step('p',()=>ph.snap('deal'));
+await step('payday',async()=>{await open(ph,'/money');await ph.page.getByText('Pay yourself').last().tap();await kit.settlePage(ph.page);await new Promise(r=>setTimeout(r,1500));return ph.page.url()+' '+await text(ph)});await step('p',()=>ph.snap('payday'));
+await step('pay',async()=>{await open(ph,'/money');await ph.page.getByRole('button',{name:/^Pay$/}).first().tap();await kit.settlePage(ph.page);return ph.page.url()+' '+await text(ph)});await step('p',()=>ph.snap('pay'));
+await step('people',async()=>{await open(ph,'/money');await ph.page.getByText('People',{exact:true}).last().tap();await kit.settlePage(ph.page);return ph.page.url()+' '+await text(ph)});await step('p',()=>ph.snap('people'));
+await step('lt deal desk',async()=>{await open(lt,'/trade/futures');const x=await text(lt);return x.slice(-1500)});await step('p',()=>lt.snap('deskafter'));
+await step('elsewhere',async()=>{const e=await kit.openTester({size:'laptop',shotName:(x)=>'else-'+x+'.webp'});globalThis.__e=e;return 'ok'});
