@@ -1,8 +1,9 @@
 const at = new URL(page.url()).origin, M='how much did I make in the last 30 days', W='how much did I make in the last 7 days';
-const fresh = async () => { await page.goto(at + '/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(2500); };
-const look = async (name, secs) => { const t0=Date.now(); let last=''; while(Date.now()-t0<secs*1000){ const s=await page.evaluate(()=>{const b=[...document.querySelectorAll('[role=combobox]')].filter(e=>e.offsetParent).pop(); const f=[...document.querySelectorAll('.found, .inkbody')].filter(e=>e.offsetParent).pop(); return (b?.value??'-')+' => '+(f?.innerText||'').replace(/\s+/g,' ').slice(0,130)}); if(s!==last){print(name, ((Date.now()-t0)/1000).toFixed(1)+'s', s); last=s;} await page.waitForTimeout(100);} };
-await fresh(); print('A7', await t.ask(W)); print('A30 after 7', await t.ask(M)); await look('settle', 4); await t.snap('after-30');
+const state = () => page.evaluate(()=>{const v=e=>e.offsetParent; return [...document.querySelectorAll('[role=combobox]')].filter(v).map(e=>e.value).join('|')+' => '+[...document.querySelectorAll('.inkbody')].filter(v).map(e=>e.innerText.replace(/\s+/g,' ').slice(0,120)).join('|')});
+const open = async () => { await page.goto(at + '/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(2000); await page.keyboard.press('Control+k'); };
+const type = async (w) => { await page.keyboard.press('Control+a'); await page.keyboard.type(w, {delay:15}); await page.waitForTimeout(1500); };
+await open(); await type(W); print('7:', await state()); await type(M); print('then 30:', await state());
 const h = await t.holdBack('venue/account-history', { fail: 503 });
-await fresh(); print('F30', await t.ask(M)); await look('F30', 60); await t.snap('fail-30-late');
-print('F7', await t.ask(W)); await look('F7', 15);
-print(await h.letGo()); await look('back7', 25); print('B30', await t.ask(M)); await look('back30', 20); await t.snap('back-30');
+await open(); await type(W); print('fail 7 early:', await state()); await page.waitForTimeout(13000); print('fail 7 late:', await state()); await t.snap('fail-7');
+await type(M); print('fail then 30:', await state());
+print(await h.letGo()); for (let i=0;i<10;i++){ await page.waitForTimeout(2000); const s=await state(); if(!/read/i.test(s)||i===9){print('back 30 after '+(i+1)*2+'s:', s);break;} }
