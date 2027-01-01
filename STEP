@@ -1,4 +1,15 @@
 const p = await home('phone'); const pg=p.page;
-await pg.getByRole('button',{name:/ETH targets from/}).first().click(); await pg.waitForTimeout(2000);
-await p.snap('tg-ph-targets');
-return (await pg.locator('[role=dialog]').last().innerText()).slice(0,1200)+'\nBTN '+(await pg.locator('[role=dialog]').last().getByRole('button').allInnerTexts()).join('|').slice(-500);
+await pg.getByRole('button',{name:/ETH targets from/}).first().click(); await pg.waitForTimeout(1500);
+await pg.getByRole('textbox',{name:'Take profit 1, how much it closes'}).fill('50');
+await pg.getByRole('textbox',{name:'Take profit 2, how much it closes'}).fill('50');
+await pg.getByRole('textbox',{name:'Take profit 1, a price'}).fill('3100'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(1200);
+await p.snap('tg-ph-5050');
+const a=(await pg.locator('[role=dialog]').last().innerText());
+await pg.locator('[role=dialog]').last().getByRole('button',{name:/Review|Take-profit orders/}).last().click(); await pg.waitForTimeout(2500);
+const al=pg.getByRole('button',{name:'Allow trading'}); if(await al.count()){ await al.click(); await pg.waitForTimeout(3000);}
+await p.snap('tg-ph-review');
+const b=(await pg.locator('[role=dialog]').last().innerText());
+await pg.getByRole('button',{name:/hold/i}).last().click({delay:2500}); await pg.waitForTimeout(7000);
+await p.snap('tg-ph-changed');
+const book=await kit.venueBook(user);
+return a.slice(0,600)+'\n--REVIEW\n'+b.slice(0,1400)+'\n'+JSON.stringify(book.orders.filter(o=>o.status==='open'&&o.symbol==='ETH-PERP').map(o=>[o.side,o.amount,o.trigger?.price,o.trigger?.role]));
