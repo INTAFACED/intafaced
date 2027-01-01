@@ -119,6 +119,13 @@ test('adds up what is open to the cent, the nearest to its liquidation first', a
   expect(row('BTC')).toEqual(['BTC▲ Long 10×', '$200.10 1.34×', '20.0%', '95.0 5.0%', '−$10.01 at −5.0%']);
 });
 
+// Catches: a sum that is rounded by itself and stands a cent beside its own rows (intafaced#21962).
+test('the losses at the stops add up to their total as they are written', async () => {
+  await draw({ positions: known([whole, trade('SOL', stopped('95', '-5.005'))]), dangers: known([]) });
+  expect([row('BTC')[4], row('SOL')[4]]).toEqual(['−$10.01 at −5.0%', '−$5.01 at −5.0%']);
+  expect(stat('If every stop fills')).toBe('−$15.02');
+});
+
 // Catches: a trade that looks protected, although most of it can go, its stop comes too late, or the engine doesn't trust it.
 test.each([
   ['a part', trade('SOL', { ...stopped('95', null, '0.4') }), [], '40% covered', '$60.00 in 1 of 1'],
