@@ -1,11 +1,4 @@
-await t.snap('b3-slip-card');
-const d = page.getByRole('dialog', { name: 'Max slippage' });
-await d.getByRole('textbox', { name: 'Market orders' }).fill('0.1'); await d.getByRole('textbox', { name: 'Market orders' }).press('Enter');
-await d.getByRole('textbox', { name: 'Market closes' }).fill('1').catch(()=>{}); await d.getByRole('textbox', { name: 'Market closes' }).press('Enter').catch(()=>{});
-await page.waitForTimeout(1500); await t.snap('b4-slip-set');
-print((await d.innerText().catch(()=>'(card closed)')));
-await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true }).first();
-print((await form.innerText()).slice(-500));
-print(await t.long('BTC', 5000, { send: false }));
-await t.snap('b5-review-slip');
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.getByRole('button', { name: 'Desk settings', exact: true }).click(); await page.waitForTimeout(1500);
+await t.snap('b6-settings');
+print((await page.locator('body').ariaSnapshot()).split('\n').filter(l => /click|slippage|Market|switch|checkbox|Largest/i.test(l)).slice(0, 30).join('\n'));
