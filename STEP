@@ -1,8 +1,6 @@
-t = await open('laptop'); const p = t.page;
-await t.go('/'); await p.waitForTimeout(2000);
-await p.getByRole('button',{name:'Open the desk',exact:true}).first().click(); await p.waitForTimeout(3000);
-await p.getByRole('button',{name:'Desk settings'}).first().click(); await p.waitForTimeout(1500);
-await t.snap('k-oc-settings');
-const txt = await p.getByRole('dialog').last().innerText({timeout:3000}).catch(async()=> (await p.locator('body').innerText()).slice(-1500));
-const sw = await p.locator('input[type=checkbox]:visible, [role=switch]:visible, button:visible').evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.innerText||'').replace(/\s+/g,' ')).filter(s=>/one.click|one press|instant/i.test(s)));
-return txt.replace(/\n+/g,' | ').slice(0,1500) + '\n' + JSON.stringify(sw);
+const p = t.page;
+await p.getByRole('button',{name:/One-click trading: off/}).first().click(); await p.waitForTimeout(2000);
+await t.snap('k-oc-ask');
+const d = await p.getByRole('dialog').last().innerText().catch(e=>e.message);
+const btn = await p.getByRole('dialog').last().locator('button:visible').allInnerTexts().catch(()=>[]);
+return d.replace(/\n+/g,' | ').slice(0,900) + '\n' + JSON.stringify(btn.slice(-6));
