@@ -1,7 +1,7 @@
-// same again, slower and like a hand: from the label, 30 px up; record the label's price on the way
+// is it the label or the line, and is it this coin? grab the LINE in the middle of the chart, and the label of the TP
 for(let i=0;i<3;i++){await page.keyboard.press('Escape');await kit.wait(200);}
-await page.mouse.move(600,250);await kit.wait(600);
-const cv=await page.evaluate(()=>[...document.querySelectorAll('canvas')].map(c=>{const r=c.getBoundingClientRect();return [Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)]}));print(cv.slice(0,6));
-print(await t.snap('39-before-slow'));
-const tip=()=>page.getByText('Drag to move it').count(); let y=null; for(let q=400;q>=340;q-=2){await page.mouse.move(820,q);await kit.wait(90);if(await tip()){y=q-4;break;}} print('grab at',y);
-if(y){await page.mouse.move(820,y);await kit.wait(400);await page.mouse.down();await kit.wait(300);for(let i=1;i<=6;i++){await page.mouse.move(820,y-i*5);await kit.wait(250);if(i%2===0)print(y-i*5,await t.snap('40-drag-'+i));}await page.mouse.up();await kit.wait(1200);print(await t.snap('41-dropped'));print((await page.locator('[role=dialog]').last().innerText().catch(()=>'-')).replace(/\n+/g,' | ').slice(0,400));}
+const tip=async()=>(await page.locator('text=/Drag to move it/').count())>0; const txt=async()=>(await page.locator('text=/Let go to review|Drag to move it/').first().locator('xpath=..').innerText().catch(()=>'-')).replace(/\n+/g,' | ').slice(0,120);
+await page.mouse.move(500,300);await kit.wait(300); let y=null; for(let q=392;q>=364;q-=1){await page.mouse.move(500,q);await kit.wait(60);if(await tip()){y=q;break;}} print('line grab at x500',y);
+if(y){await kit.wait(200);await page.mouse.down();await kit.wait(200);for(let i=1;i<=10;i++){await page.mouse.move(500,y-i*3);await kit.wait(120);if(i%3===1)print(y-i*3,await txt());}print(await t.snap('42-line'));await page.keyboard.press('Escape');await page.mouse.up();await kit.wait(600);}
+for(let i=0;i<2;i++){await page.keyboard.press('Escape');await kit.wait(200);}
+let yt=null; for(let q=165;q>=145;q-=2){await page.mouse.move(820,q);await kit.wait(70);if(await tip()){yt=q;break;}} print('tp label',yt); if(yt){await page.mouse.down();await kit.wait(200);for(let i=1;i<=8;i++){await page.mouse.move(820,yt+i*4);await kit.wait(120);if(i%3===1)print(yt+i*4,await txt());}await page.keyboard.press('Escape');await page.mouse.up();}
