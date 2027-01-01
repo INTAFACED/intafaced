@@ -1,3 +1,16 @@
+const { spawnSync, spawn } = await import('node:child_process');
+const { DatabaseSync } = await import('node:sqlite');
+const path = await import('node:path');
+const state = process.env.LOCAL_STACK_STATE;
+const sh = (...a) => { const r = spawnSync('node', a, { encoding: 'utf8', maxBuffer: 1e8 }); print(a.slice(1).join(' '), r.status, (r.stdout + r.stderr).slice(-200)); };
+sh('tooling/scripts/local-test-stack.mjs', 'stop', 'test-venue');
+const db = new DatabaseSync(path.join(state, 'practice-accounts.sqlite'));
+const no = db.prepare('SELECT no FROM accounts WHERE owner = ?').get(user)?.no;
+print('deposits under way', JSON.stringify(db.prepare('SELECT at, due, body FROM chain_deposits WHERE account = ?').all(no)).replace(/0x[0-9a-f]{20,}/g, '0x…').slice(0, 900));
+print(db.prepare('DELETE FROM chain_deposits WHERE account = ?').run(no).changes);
+db.close();
+sh('tooling/scripts/local-test-stack.mjs', 'revive', 'test-venue');
+await kit.wait(6000);
 globalThis.fresh = async () => { const { createRequire } = await import('node:module'); const { chromium } = createRequire('/home/runner/work/intafaced/intafaced/package.json')('@playwright/test'); const fs = await import('node:fs');
   const args = [...new Set((await import('node:child_process')).execSync("ps -eo args | grep '[c]hrome-headless-shell' | grep -v -- '--type=' | head -1", { encoding: 'utf8' }).split(/ (?=--)/).map((x) => x.trim()).filter((x) => /host-resolver|ignore-certificate|font-render/.test(x)))];
   return chromium.launch({ args }); };
@@ -39,4 +52,4 @@ globalThis.turns = async function (print, { builds, paths = ['/home'], rounds = 
   const mid = (a) => { const s = a.filter((x) => x !== undefined).sort((x, y) => x - y); return s[s.length >> 1]; };
   for (const [k, v] of Object.entries(all)) print('SUM', size, busy ? 'busy' : 'calm', latency ? latency + 'ms' : '', k, 'stands/total/all median', [0, 1, 2].map((i) => mid(v.map((x) => x[i]))).join(' / '), ' all runs', v.map((x) => x.join('/')).join('  '));
 };
-await turns(print,{builds:['main','money'],rounds:3,busy:10,rest:14000}); 
+await turns(print,{builds:['before','main'],rounds:3}); await turns(print,{builds:['before','main'],rounds:3,latency:100});
