@@ -1,0 +1,5 @@
+print(Object.keys(t), await kit.venueMoney(user));
+await t.ask('buy sol $600 in 3 steps from 59 to 57 stop 54');
+await page.waitForTimeout(2500);
+await t.snap('ladder-typed');
+print(await page.locator('[role=dialog]').first().innerText().catch(e=>String(e)));
