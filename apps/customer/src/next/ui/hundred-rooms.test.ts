@@ -89,7 +89,8 @@ it.each([
   ['can i afford this?', /^Trade: .*Which trade\? Type it with its stop, and it says what you could lose/],
   ['can i afford this trade', /^Trade: .*Which trade\?/],
   ['can i afford long btc 5000 stop 2%', /^Trade: Long BTC, 5,000 USDC · at market · stop 98/],
-  ['can i afford a 5000 btc long', /^Trade: .*Where is the stop\?/],
+  ['can i afford a 5000 btc long', /^Trade: .*Dollars or coins\? \$5000, or 5000 BTC/],
+  ['can i afford a $5000 btc long', /^Trade: .*Where is the stop\?/],
   ['can i afford 500 of sol stop 3%', /^Trade: Long SOL, 500 USDC · at market · stop 97/],
   ['can i afford eth', /^Trade: .*How much\?/],
 ])('“%s” leads to that trade', (typed, is) => {
@@ -109,8 +110,18 @@ it('never makes coins of a sum that is put into a coin', () => {
       problems: [{ words: expect.stringMatching(/^(?:Dollars or coins\?|Where is the stop\?)/) }],
     });
   // More coins than the account can carry stay coins: never a trade of $2,000 that seems to answer it.
-  for (const line of [...plug.say('can I afford 2000 btc?', null).next, 'buy 2000 btc and get me out if it drops 3%'])
+  for (const line of [
+    ...plug.say('can I afford 2000 btc?', null).next,
+    ...plug.say('can I afford another 2000 btc long', null).next,
+    'buy 2000 btc and get me out if it drops 3%',
+  ])
     expect(plug.say(line, null)).not.toMatchObject({ draft: { size: { in: 'quote' } } });
+  for (const typed of ['can I afford a 2000 btc long', 'can I afford the 2000 btc long stop 2%', 'is there room for a 2000 btc long']) {
+    const said = plug.say(typed, null);
+    expect([said.draft, said.problems[0]!.words]).toEqual([null, 'Dollars or coins? $2000, or 2000 BTC.']);
+    expect(plug.say(said.next[1]!, null)).not.toMatchObject({ draft: { size: { in: 'quote' } } });
+  }
+  expect(plug.say('can I afford 2000 btc long stop 2%', null)).not.toMatchObject({ draft: { size: { in: 'quote' } } });
   expect(plug.say('put 100000 in sol no stop', null).draft).toMatchObject({ size: { in: 'quote', amount: '100000' } });
 });
 // Catches: "I don't understand that" to whoever asks for their win rate before the first trade is closed (seen on a tester, 31 Dec 2026).

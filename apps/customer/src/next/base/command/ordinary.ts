@@ -234,9 +234,16 @@ export function ordinary(typed: string, isCoin: (word: string) => boolean): Ordi
       const coin = known(hit[4]),
         said = hit[2] ?? hit[3],
         sum = hit[1] && dollars(hit[1], said),
-        // "2 btc" are coins. "A 5000 btc long" is what the trade is worth, and where it can be both the line asks.
-        what = !sum ? coin : said || one ? `${coin} ${sum}` : counted(coin ?? '', sum);
-      return coin ? line(`${hit[5]?.toLowerCase() ?? 'long'} ${what}${hit[6]}`) : null;
+        front = hit[5]?.toLowerCase() ?? 'long',
+        behindIt = hit[6]!;
+      if (!coin) return null;
+      if (!sum) return line(`${front} ${coin}${behindIt}`);
+      const worth = `${front} ${coin} $${sum.replace('$', '')}${behindIt}`,
+        coins = `${front} ${counted(coin, sum)}${behindIt}`;
+      if (said || sum.startsWith('$')) return line(worth);
+      // "A 20 btc long" can be $20 or twenty coins. Behind the coin's name, twenty that are too many to carry would be read as $20, as if they could be afforded.
+      if (one && !/^0?\./.test(sum)) return ask('size', `Dollars or coins? $${sum}, or ${sum} ${coin.toUpperCase()}.`, [worth, coins]);
+      return line(coins);
     }
     const whole = known(room.replace(/^\$/, ''));
     if (whole) return line(`long ${whole}`);

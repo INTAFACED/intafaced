@@ -27,7 +27,8 @@ it.each([
   ['add 500 to my eth', 'add 500 to eth'],
   ['half off, and the stop to where I got in', 'close half and stop to entry'],
   ['can i afford long btc 5000 stop 2%', 'long btc 5000 stop 2%'],
-  ['can i afford a 5000 btc long?', 'long btc 5000'],
+  ['can i afford a $5000 btc long?', 'long btc $5000'],
+  ['can i afford a 0.5 btc long stop 2%', 'long 0.5 btc stop 2%'],
   ['do i have enough for a $300 eth short stop 104', 'short eth $300 stop 104'],
   ['can i afford 500 of sol stop 3%', 'long sol $500 stop 3%'],
   ['can i afford 2 btc stop 2%', 'long 2 btc stop 2%'],
@@ -54,6 +55,7 @@ it.each([
   ['can i afford this?', /Which trade/, []],
   ['can I afford 2 btc?', /get out/, ['long 2 btc stop 2%', 'long 2 btc stop 5%', 'long 2 btc no stop']],
   ['can i afford this trade?', /Which trade/, []],
+  ['can i afford a 20 btc long stop 2%', /Dollars or coins/, ['long btc $20 stop 2%', 'long 20 btc stop 2%']],
   ['close eth and go long btc with 500 dollars stop 95', /two orders/, ['close eth', 'long btc with 500 dollars stop 95']],
 ])('“%s” asks one thing', (typed, words, next) => {
   expect(read(typed)).toMatchObject({ line: null, ask: { next } });
