@@ -27,13 +27,9 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
-// several targets, and an entry with a trail, set on the phone
-const P2 = P.page; await T.visit(P, '/coin/ETH');
-await L.page.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await L.settle();
-await sent(F.cancel(L.page, '2900')); await kit.price('ETH', 3000);
-await sent(F.closeAll(L.page, 'ETH-PERP')); print(await held('ETH'));
-print(await P.long('ETH', 1500, { stop: 2900, target: 3100 })); print(await held('ETH'));
-await T.visit(P, '/coin/ETH'); await P.snap('c10-coin', { fullPage: true });
-await P2.getByRole('button', { name: /take profit/i }).last().tap(); await kit.wait(900);
-const s = P2.getByRole('dialog').last(); print('SHEET ' + flat(await s.innerText())); print((await s.getByRole('button').allInnerTexts()).map(flat).join(' | '));
-const add = s.getByRole('button', { name: /Add take profit/ }).first(); if (await kit.vis(add)) { await add.tap(); await kit.wait(600); print('TWO ' + flat(await s.innerText())); print((await s.getByRole('textbox').evaluateAll((a) => a.map((x) => (x.ariaLabel || x.labels?.[0]?.innerText) + '=' + x.value))).join(' | ')); } await P.snap('c10-two');
+const P2 = P.page; const s = P2.getByRole('dialog').last();
+const box = (n) => s.getByRole('textbox', { name: n });
+await box(/^Take profit 1, how much/).fill('40'); await box(/^Take profit 2, a price/).fill('3200'); await box(/^Take profit 2, how much/).fill('60'); await kit.wait(700);
+print('SHEET ' + flat(await s.innerText())); await s.getByRole('button', { name: 'Review', exact: true }).tap(); await kit.wait(1800);
+print('REVIEW ' + flat(await P2.getByRole('dialog').last().innerText())); await P.snap('c11-review'); await T.holds(P); await kit.wait(4000);
+await everywhere('ETH', 'c11-phone-targets', { asks: ['am I protected'] });
