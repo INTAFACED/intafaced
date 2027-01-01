@@ -1,7 +1,7 @@
-await page.getByRole('textbox', { name: 'To', exact: true }).fill('0x1111111111111111111111111111111111111111');
-await page.getByRole('textbox', { name: 'Amount $' }).fill('150');
-await page.getByRole('button', { name: 'Your wallet', exact: true }).click();
-await page.waitForTimeout(4000);
-let s = await kit.squash(page.locator('body')); print(s.slice(s.indexOf('Withdraw People'), s.indexOf('Pay yourself')));
-const btns = await page.getByRole('button').evaluateAll(a => a.map(e => e.innerText + (e.disabled ? ' (off)' : '')).filter(x => /Choose|Review|Send|Pay|Add|Look/i.test(x)));
-print(btns);
+globalThis.o = await kit.another('laptop', 'second');
+const q = o.page;
+await o.go('/money'); await q.waitForTimeout(6000);
+await q.getByRole('tab', { name: 'Ask', exact: true }).click(); await q.waitForTimeout(3000);
+const s = await kit.squash(q.locator('body')); print(s.slice(s.indexOf('Pay Ask Split') - 100, s.indexOf('Pay yourself')));
+print(await q.locator('input:visible').evaluateAll(a => a.map(e => e.labels?.[0]?.innerText)));
+print(await q.getByRole('button').evaluateAll(a => a.map(e => e.innerText + (e.disabled ? ' (off)' : '')).filter(x => /link|Ask|Make|Request/i.test(x))));
