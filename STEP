@@ -1,4 +1,0 @@
-const F = await import(process.cwd() + '/apps/mobile/tap/played/fifty.mjs');
-const snap = (n) => async (name) => { for (const one of [W.till, W.pay]) await one.snap(kit.here.out + '/' + String(n + 1).padStart(2, '0') + '-' + name + '-' + one.name + '.png'); };
-const end = Date.now() + 6 * 60_000;
-for (let i = W.done.length; i < 50 && Date.now() < end; i++) { const r = await F.payment(W, i, i < 10 ? snap(i) : undefined); W.done.push(r); print('PAID ' + JSON.stringify(r)); }
