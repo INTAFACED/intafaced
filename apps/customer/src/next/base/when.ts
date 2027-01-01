@@ -21,7 +21,7 @@ const SOME_MONTH = MONTHS.map(
   (x) => new RegExp(x === 'may' ? '\\bin may\\b' : `\\b(${x}|${x.slice(0, 3)}${x === 'september' ? 't?' : ''})\\b`),
 );
 /** A time this can't place. Then nothing may be answered for another time instead. */
-const ELSE = /\b(\d+ ?(h|hours?|minutes?)|months|years?|20\d\d|ago|quarter|summer|winter|spring|autumn|weekend)\b/;
+const ELSE = /\b(\d+ ?(h|hours?|minutes?)|weeks?|months?|years?|20\d\d|ago|quarter|summer|winter|spring|autumn|weekend)\b/;
 const up = (word: string): string => word[0]!.toUpperCase() + word.slice(1);
 
 /** Null: no time is named. */

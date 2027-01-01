@@ -428,7 +428,8 @@ describe('questions about the own account', () => {
       'this month',
       'in the last 90 days',
     ]);
-    expect(['a month ago', '4 hours', '2 years ago'].map(from)).toEqual(['unknown', 'unknown', 'unknown']);
+    // A month that can't be placed is no reason to answer for the last seven days.
+    expect(['a month ago', '4 hours', '2 years ago', 'my best month'].map(from)).toEqual(['unknown', 'unknown', 'unknown', 'unknown']);
     expect(from('fees')).toBeNull();
   });
 });
