@@ -1,4 +1,0 @@
-print(await t.ask("if btc rsi goes below 30 on 1h, buy $500 stop 2%"))
-await page.waitForTimeout(650)
-print(await page.locator('.waitDoes').allInnerTexts())
-await t.snap('add')
