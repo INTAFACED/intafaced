@@ -1,5 +1,6 @@
 const m = globalThis.mm2; const p = m.t.page;
-await p.goto(kit.PUBLIC + '/trade/futures'); await p.waitForTimeout(8000);
-await p.getByRole('button',{name:'Skip'}).click({timeout:3000}).catch(()=>{}); await p.waitForTimeout(1500);
-await m.t.snap('q7-desk');
-return [(await p.locator('form').filter({hasText:/Market|Limit/}).first().innerText().catch(()=>'-')).replace(/\n+/g,' | ').slice(0,500)];
+await p.getByText('Skip',{exact:true}).click({timeout:5000}).catch(()=>{}); await p.waitForTimeout(1500);
+await p.goto(kit.PUBLIC + '/money'); await p.waitForTimeout(8000);
+await p.getByRole('button',{name:/^Your wallet/}).first().click().catch(()=>{}); await p.waitForTimeout(4000);
+await m.t.snap('q8-wallet');
+return [(await p.locator('[role=dialog]').last().innerText().catch(()=>'-')).replace(/\n+/g,' | ').slice(0,500), await kit.pressable(p).then(x=>JSON.stringify(x).slice(0,900))];
