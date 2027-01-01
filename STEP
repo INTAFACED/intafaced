@@ -1,4 +1,1 @@
-await t.long('BTC', 1000, { stop: false }).then(r=>console.log(JSON.stringify(r).slice(0,300)));
-await t.snap('a-pos-nostop');
-console.log((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1800));
-console.log(await kit.pressable(page).then(x=>JSON.stringify(x).slice(0,1500)));
+return (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500);
