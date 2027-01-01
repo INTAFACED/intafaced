@@ -156,6 +156,7 @@ export async function listCards(app: App, who: Who): Promise<HeldCards> {
         amount: toAmount(BigInt(s.units)),
         state: stateOfSpend(app, s),
         at: (s.signed_at ?? s.created_at).toISOString(),
+        approved: s.approved,
       })),
       createdAt: row.created_at.toISOString(),
     };

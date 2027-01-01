@@ -15,6 +15,7 @@ const Pane = ({ label, children }: { className: string; label: string; children:
 );
 const paid = (state: HeldCard['purchases'][number]['state']): HeldCard['purchases'][number] => ({
   ...{ id: state, payee: 'Warung', title: 'Coffee', amount: '3.5', state, at: '2027-01-01T10:00:00.000Z' },
+  approved: false,
 });
 const card = (name: string, more: Partial<HeldCard>): HeldCard => ({
   ...{
@@ -110,8 +111,10 @@ it('the same form pressed again is the same card, and another form another one',
 
 const shared = { sharedWith: 'rio', limit: '20', left: '7.5' } as const;
 it('a shared card says who pays with it and what is left today, and one press takes it from them', async () => {
-  const { host, press, moreCards, end } = await show([card('Groceries', shared)], undefined, {
-    lent: [{ ...card('Team', { limit: '50', left: '50' }), of: 'ada' }],
+  // Catches: a payment that its owner said yes to, read as one that the day's limit should have paid for.
+  const purchases = [{ ...paid('paid'), id: 'dear', amount: '50', approved: true }, paid('paid')];
+  const { host, press, moreCards, end } = await show([card('Groceries', { ...shared, purchases })], undefined, {
+    lent: [{ ...card('Team', { limit: '50', left: '50', purchases }), of: 'ada' }],
   });
   expect([...host.querySelectorAll('small')].map((one) => one.textContent)).toEqual([
     '@rio · $7.50 of $20.00 left today',
@@ -119,10 +122,13 @@ it('a shared card says who pays with it and what is left today, and one press ta
   ]);
   await press('Groceries');
   expect(host.textContent).toContain('midnight UTC');
+  expect(host.textContent).toContain('Left today without asking$7.50');
+  expect(host.textContent?.match(/Approved by you/g)).toHaveLength(1);
   await press('Stop @rio');
   expect(moreCards.end).toHaveBeenCalledTimes(1);
   // Whoever was given one can't end it, and isn't offered to.
   await press('Team');
+  expect(host.textContent?.match(/Approved by @ada/g)).toHaveLength(1);
   expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Stop @ada')).toBe(false);
   await end();
 });

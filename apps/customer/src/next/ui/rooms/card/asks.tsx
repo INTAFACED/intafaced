@@ -33,6 +33,7 @@ function Ask({ ask, busy, answer }: { ask: CardAsk; busy: string | null; answer(
       <p className="rk-note">
         <span translate="no">{ask.name}</span> · {'answer by'} {clockTime(ask.until)}
       </p>
+      <p className="rk-note">Doesn’t count toward the card’s daily limit.</p>
       <div>
         <button type="button" className="m-copy" disabled={!!busy} onClick={() => give(false)}>
           {mine && said === false ? 'Sending' : 'No'}

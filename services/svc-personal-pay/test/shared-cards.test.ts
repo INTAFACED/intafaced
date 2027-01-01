@@ -224,7 +224,9 @@ it('the second person pays out of the owner’s wallet up to the limit, and abov
   await w.rounds(3);
   expect([await w.balance(ada), await w.balance(rio)]).toEqual([left - usd(500), 0n]);
   // What the owner said yes to doesn't use up the day.
-  expect(lent(await list(rio), id)?.left).toBe(String(20 - 12.5 - Number(won.amount)));
+  const now = lent(await list(rio), id);
+  expect(now?.left).toBe(String(20 - 12.5 - Number(won.amount)));
+  expect(now?.purchases.filter(({ approved }) => approved).map(({ amount }) => amount)).toEqual(['500']);
 });
 
 it('a no, no answer and a late yes pay nothing, and a frozen owner stops the card', async () => {

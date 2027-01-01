@@ -221,7 +221,7 @@ function Inside({ card, busy, end }: { card: Any; busy: string | null; end(): vo
         </div>
         {card.left !== null && card.state === 'ready' ? (
           <div>
-            <dt>Left today</dt>
+            <dt>{other === null ? 'Left today' : 'Left today without asking'}</dt>
             <dd>{cash(card.left)}</dd>
           </div>
         ) : null}
@@ -232,6 +232,7 @@ function Inside({ card, busy, end }: { card: Any; busy: string | null; end(): vo
               <small>
                 {DID[one.state] ?? 'Paying'} · {dayHeading(one.at)} {clockTime(one.at)}
               </small>
+              {one.approved ? <small>{isOurs ? 'Approved by you' : `Approved by @${other}`}</small> : null}
             </dt>
             <dd>{cash(one.amount)}</dd>
           </div>

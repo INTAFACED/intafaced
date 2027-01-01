@@ -13206,10 +13206,10 @@ ui/rooms/card/metal.tsx
   =tx → min·1 | min#1:max·0
   =ty → min·1 | min#1:max·0
 ui/rooms/card/more.tsx
-  Left today → left
+  Left today Left today without asking → left
   Limit Per day → limit
   One purchase, up to # → limit
-  Paying · → amount
+  Paying · Approved by youApproved by @## → amount
   of # left today → limit
   onBlur=Maximum → left
   onChange=Card name → target.value | target
