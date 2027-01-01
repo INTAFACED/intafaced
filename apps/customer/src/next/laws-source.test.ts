@@ -8307,12 +8307,13 @@ ui/glass/found.tsx
   Fee → fee
   It brings → earns.amount
   Long Short → leverage
+  Median daily move → pct·1 | usual
   Month → month
   Price now → price
   Size → many·6 | size
   Take profit at # → at
-  The whole trade at its stop losses → whole
-  Median daily move → pct·1 | usual
+  The whole trade at its stop losses# → whole
+  Trigger price → waitsFor
   Week → week
   Worth → value
   at # → at
@@ -8330,7 +8331,7 @@ ui/glass/found.tsx
   t=It brings → earns.amount
   t=Month → month
   t=Take profit at ## → makes | bare.target | bare
-  t=The whole trade at its stop losses → whole
+  t=The whole trade at its stop losses# → whole
   t=Week → week
   title=<DraftLook → plain#0:title
   title=<Plain → plain#0:title
@@ -12513,7 +12514,7 @@ ui/desk/wishes.ts → 3 | 0
 ui/door/back-in.tsx → 1 | 1
 ui/door/steps.tsx → 0 | 5
 ui/first/book.tsx → 19 | 27
-ui/first/entry.ts → 21 | 9
+ui/first/entry.ts → 21 | 10
 ui/first/own.ts → 3 | 1
 ui/first/reading.tsx → 0 | 4
 ui/first/risk.tsx → 3 | 8

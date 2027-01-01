@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom';
 import { UNSEEN } from '../../base/command/command.ts';
 import { Nearest } from '../../base/command/nearest.tsx';
 import { leadsThere } from '../../base/command/rows.ts';
+import { withSuggested } from '../../base/command/suggested.ts';
 import { STOP_ENTRY } from '../../base/command/typed.ts';
 import type { Row, SoundAlike, State, VoiceHook } from '../../base/command/index.ts';
 import { goesItself } from '../../base/distance.ts';
@@ -219,7 +220,7 @@ function starts(plug: Plug): Entry[] {
       });
   }
   const first = trades[0] ? baseOf(plug, trades[0].market).toLowerCase() : null;
-  for (const [say, words] of [
+  for (const [say, words] of withSuggested(plug, [
     ...(first
       ? [[`close half of ${first}`, 'Sells half of your trade. You see the review before anything is sent.']]
       : idea(plug)
@@ -230,7 +231,7 @@ function starts(plug: Plug): Entry[] {
       : [['tell me when eth hits 1600', 'We watch it for you. It trades nothing.']]),
     ...(first ? [['what if everything falls 10%', 'What your trades would make or lose.']] : []),
     ...(tellsTrading(plug) ? [[TRADING_ASK, 'What your closed trades have in common, and what each sentence rests on.']] : []),
-  ] as [string, string][])
+  ] as [string, string][]))
     out.push({
       key: `say:${say}`,
       group: 'Say it',
