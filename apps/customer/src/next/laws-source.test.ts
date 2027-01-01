@@ -11841,14 +11841,14 @@ ui/rooms/pay/bring.tsx
   =lands → sub#0:most | sub#1:fee
   =leaves → noLess#0:lacks
   =leavesFor → add#0:arrives | add#1:fee
-  =now → safeMoney
   =way → from | to
   Quick amounts → one
   Review # transfer → arrives
   You receive # → arrives
   key=<Much → from
   onBlur=Amount to receive in your wallet → left
-  safeLacks() → shortfall
+  useSafeLacks() → shortfall
+  useTopUp() useLive#0 → spend.trading
   value=Amount to receive in your wallet → value
   …available → most
 ui/rooms/pay/camera.tsx
