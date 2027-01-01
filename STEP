@@ -1,8 +1,10 @@
-const boxes = page.locator('input[type=text]:visible');
-await boxes.nth(1).fill('500');
-await page.waitForTimeout(1500);
+await page.mouse.click(1244,195);
+await page.keyboard.type('500');
+await page.waitForTimeout(2000);
 await t.snap('35-ticket-stop-entry-filled');
-await page.getByRole('button',{name:/Review/}).first().click();
+await page.mouse.click(1292,382).catch(()=>{});
+const r = page.getByRole('button',{name:/Review/});
+for (let i=0;i<await r.count();i++) if (await r.nth(i).isVisible() && !(await page.getByRole('dialog').count())) { await r.nth(i).click().catch(()=>{}); break; }
 await page.waitForTimeout(3000);
 await t.snap('36-ticket-stop-entry-review');
 return (await page.getByRole('dialog').last().innerText().catch(()=>'')).slice(0,900);
