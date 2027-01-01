@@ -459,19 +459,25 @@ function FirstCandles({ market, chosen }: { market: string; chosen: unknown }) {
 const FIRST: ReadonlySet<string> = new Set(['strip', 'chart', 'ticket']);
 /**
  * Whether the lists are still to come. A desk that was built behind Home connected all of its boxes to their prices inside the press that opened it, so the
- * hand waited for every list. Now what it opens with comes first and the lists two pictures later, under the canvas that lies over the first way in
- * (`desk-way.ts`). Without that canvas they come at once.
+ * hand waited for every list. Now what it opens with comes first and the lists two pictures later, each in the place it has. That is for the first way in
+ * alone, which draws its lines from box to box meanwhile (`desk-way.ts`). Without those, all of it comes at once.
  */
 function useListsLater(): boolean {
+  const { watchlist } = usePlug();
   const [toCome, set] = useState(builtBehind);
   useLayoutEffect(() => {
     if (!toCome) return;
     if (!way.runs) return set(false);
     let left = false;
+    // Nobody on Home has to have read it, and the list shows nothing before it is read anew. So that read starts with the press, and not with the list.
+    const read = watchlist.watch(() => {});
     // In one stroke: each list reads what is true now before it is seen.
     afterNextPicture(() => afterNextPicture(() => left || flushSync(() => set(false))));
-    return () => void (left = true);
-  }, [toCome]);
+    return () => {
+      left = true;
+      read();
+    };
+  }, [toCome, watchlist]);
   return toCome;
 }
 

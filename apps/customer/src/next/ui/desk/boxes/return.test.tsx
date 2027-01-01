@@ -38,6 +38,8 @@ const live = <T,>(value: T): Live<T> => {
   const now: Known<T> = { is: 'known', value, at: 0 };
   return { read: () => now, watch: () => () => {} };
 };
+/** Who listens to the watchlist. */
+const heard: string[] = [];
 const markets = ['BTC', 'ETH', 'SOL'].map((coin) =>
     partial<Market>({ id: `${coin}-PERP`, base: coin, open: true, kind: 'perp', group: 'crypto' }),
   ),
@@ -51,6 +53,14 @@ const markets = ['BTC', 'ETH', 'SOL'].map((coin) =>
     positions: live([]),
     orders: live([]),
     candles: () => ({ ...live([]), older: async () => false }),
+    watchlist: {
+      ...live([]),
+      watch: () => {
+        heard.push('watchlist');
+        return () => void heard.pop();
+      },
+      set() {},
+    },
   }),
   shell = { page: 'desk', market: 'BTC-PERP', popup() {}, go() {}, tell() {} } as never;
 
@@ -191,12 +201,14 @@ it('opens with the chart and the order, and every list comes covered and right a
   expect(covered()).toContain('book');
   expect(covered().filter((kind) => ['chart', 'ticket', 'strip'].includes(kind))).toEqual([]);
   expect(bare()).toEqual([]);
+  // Its read starts with the press. Started with the list, its rows came long after all the others.
+  expect(heard).toEqual(['watchlist']);
   await act(async () => void (await vi.waitFor(() => expect(covered()).toEqual([]))));
   expect(bare()).toEqual([]);
 });
 
-// Catches: lists that are missing for a moment where no canvas lies over the desk, as for whoever asked for less movement.
-it('opens whole when nothing lies over it', async () => {
+// Catches: lists that are missing for a moment where nothing moves on the way in, as for whoever asked for less movement.
+it('opens whole when nothing moves on the way in', async () => {
   wake('home');
   await show('hidden');
   leaving();
