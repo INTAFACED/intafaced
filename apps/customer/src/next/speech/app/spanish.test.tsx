@@ -55,7 +55,7 @@ it('no text that moves money says the opposite, and none is called like a coin',
     time =
       /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b|\bthem short\b|\bshort pages\b|^— |\b(is|are)\s+short( together|[.,]| —)/i,
     /** In an order book a bid buys and an ask sells. Everywhere else somebody asks for something. */
-    book = /^(?:[▲▼] )?(Bid|Ask)s?( \{|$)|\bbids?\b.*\basks?\b/i,
+    book = /^(?:[▲▼] |\{n\} )?(Bid|Ask)s?( \{|, average|$)|\bbids?\b.*\basks?\b/i,
     wrong = rows.filter(({ en: whole, es: said }) => {
       if (book.test(whole))
         return ([/\bbids?\b/i, /\basks?\b/i] as const).some(
@@ -107,6 +107,8 @@ it('nothing that is filled in is a word of the sentence, and two words are no se
   const strict = saidBy(
     {
       '{coin} order': 'orden de {coin}',
+      '{coin} waits.': '{coin} espera.',
+      '{n} bid {a}.': '{n} compra {a}.',
       'Open {name}': 'Abrir {name}',
       'Last {when}': 'Último {when}',
       'Me{badge}': 'Yo{badge}',
@@ -123,7 +125,7 @@ it('nothing that is filled in is a word of the sentence, and two words are no se
     'Último 24h',
     'Yo2',
   ]);
-  const ours = ['Review order', 'Open it here', 'Last week', 'Last day', 'Meta'];
+  const ours = ['It waits.', '1 bid 47,000. They waits.', 'Review order', 'Open it here', 'Last week', 'Last day', 'Meta'];
   expect(ours.map(strict)).toEqual(ours);
 });
 // Catches: "Stop loss, from now, at 47,037" read as an hour of the day.
@@ -209,7 +211,9 @@ it('what the veil covers in English it covers in Spanish too', () => {
       ),
     open = (text: string): string[] => (cover(text).match(/7\.\d\d/g) ?? []).sort();
   const seen = rows
-    .filter(({ en }) => en.includes('{') && !/\} A \{|\{length\} \{coin\} (orders|stops)|\} hour chart when/.test(en))
+    .filter(
+      ({ en }) => en.includes('{') && !/\} A \{|\{length\} \{coin\} (orders|stops)|\} hour chart when|^\{n\} \{coin\} orders? /.test(en),
+    )
     .map(({ en, es }) => ({ en: numbered(en, en), es: numbered(es, en) }))
     .filter(({ en, es }) => open(es).some((one) => !open(en).includes(one)));
   expect(seen).toEqual([]);

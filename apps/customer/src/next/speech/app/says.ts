@@ -9,6 +9,9 @@ const FIRST = 0xe000,
 const LETTERS = /\p{L}{2}/u;
 /** A word of English that isn't a name: what is filled in may not hold one, or half a sentence would be Spanish and half of it not. */
 const ENGLISH_WORD = /(?:^|[\s(“"‘/])[a-z]{2,}/;
+/** A word that stands for something else is no name either: "It has no stop" isn't about a coin called It. */
+const PRONOUN =
+  /(?:^|\s)(?:It|They|This|That|These|Those|You|We|One|Both|Each|None|Nothing|Nobody|The|Your|Its|Their|Our)$|^(?:The|Your|Its|Their|Our|This|That|No)\s/;
 const GAP = /\{(\w+)\}/g;
 /** Words as they stand, without the marks around them. */
 const WORDS = /[\p{L}’']+/gu;
@@ -149,7 +152,14 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     const name = as.replace(/\d+$/, '');
     // Somebody's own name, or "the leader" where there is none.
     if (name === 'name') return /^the /i.test(text) ? (whole(text) ?? text) : speaks(text, true) ? null : text;
-    if (name === 'coin') return /^\S+(?: \S+){0,3}$/.test(text) && !ENGLISH_WORD.test(text) && !speaks(text, false) ? text : null;
+    if (name === 'coin')
+      return /^\S+(?: \S+){0,3}$/.test(text) &&
+        !/[.?!] /.test(text) &&
+        !PRONOUN.test(text) &&
+        !ENGLISH_WORD.test(text) &&
+        !speaks(text, false)
+        ? text
+        : null;
     if (name === 'booked' && !/[\d•]/.test(text)) return null;
     if (!LETTERS.test(text)) return text;
     return whole(text) ?? (name === 'words' || ENGLISH_WORD.test(text) || speaks(text, false) ? null : text);
