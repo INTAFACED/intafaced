@@ -1,4 +1,0 @@
-await page.goto(new URL('/my/shop', page.url()).href); await ready(page, /Shop name/); await page.getByLabel('Shop name').fill('Kopi Satu'); await page.getByLabel('Town').fill('Jakarta'); await page.getByRole('button', { name: 'Open the shop' }).click(); await ready(page, /Jakarta · Change/); print('SHOP', (await say(page)).slice(0, 200));
-await page.goto(new URL('/my/pay/shop', page.url()).href); await page.locator('.py-hit').filter({ hasText: 'Kopi Satu' }).last().click({ timeout: 30000 }); print('SCAN', await ready(page, /may not be/), (await say(page)).slice(0, 300));
-await kit.wait(15000); print('PHONE GOT', JSON.stringify(kit.phone()).slice(-500));
-await page.getByRole('button', { name: /Your account/ }).first().click(); await kit.wait(2500); const all = await words(page), at = all.indexOf('Look at the code'); print('ACCOUNT', at, at < 0 ? all.slice(200, 1500) : all.slice(Math.max(0, at - 200), at + 300)); await t.snap('owner-notice');
