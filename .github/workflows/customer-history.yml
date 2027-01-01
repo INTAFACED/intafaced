@@ -1,0 +1,34 @@
+name: Customer history measurement
+on:
+  push:
+    branches: [experiment/same-everywhere]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: plan, persist-credentials: false }
+      - id: ref
+        run: echo "sha=$(cat plan/measure/REF)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: code, ref: '${{ steps.ref.outputs.sha }}', persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with: { package_json_file: code/package.json }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with: { node-version-file: code/.node-version }
+      - name: Prepare
+        working-directory: code
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm turbo run build --filter='@intafaced/customer^...' --output-logs=errors-only
+      - name: Measure
+        working-directory: code
+        env: { SLOT: '${{ matrix.slot }}', OF: '10', TZ: UTC }
+        run: python3 ../plan/measure/measure.py
