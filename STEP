@@ -1,0 +1,8 @@
+print('long', JSON.stringify(await t.long('BTC', 1000, { stop: 57000 })).slice(0,200));
+print('long2', JSON.stringify(await t.long('ETH', 777, { stop: 2871 })).slice(0,200));
+print('out', JSON.stringify(await t.out(500)).slice(0,200));
+for (const q of ['how much can i lose', 'am i safe', 'how much can i spend', 'how much did i make in the last 30 days', 'how much did i make this month', 'what did i pay in fees in 7 days'])
+  print(q, '=>', (await t.ask(q)).slice(0, 420));
+await t.ask('am i safe'); print(await t.snap('safe'));
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+print(await t.both('/money'));
