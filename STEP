@@ -1,10 +1,11 @@
 t = await home('phone'); const ph = await open('phone'); const P = ph.page;
-await t.ask('day limit 1'); await P.waitForTimeout(2000);
-await P.getByText('Day limit $1',{exact:true}).first().click(); await P.waitForTimeout(3000);
-await t.snap('p-limit-review');
-const set = P.getByRole('button',{name:/^(Set it|Hold)/}).first();
-if (await set.count()) { const txt = await set.innerText(); if (/Hold/.test(txt)) { const b=await set.boundingBox(); await P.mouse.move(b.x+b.width/2,b.y+b.height/2); await P.mouse.down(); await P.waitForTimeout(2800); await P.mouse.up(); } else await set.click(); }
-await P.waitForTimeout(90000);
-t = await home('phone'); await P.waitForTimeout(5000);
-await t.snap('p-home-limit');
-return (await P.locator('body').innerText()).split('\n').filter(x=>/spread|filled|piece|lost|limit|stop|order|midnight|tomorrow|waits/i.test(x)).slice(0,40).join(' | ');
+let buy; try { buy = await t.long('ETH', 100, { stop:false }); } catch (e) { buy = 'stopped: '+e.message.slice(0,300); }
+await t.snap('p-limit-buy');
+t = await home('phone'); await P.waitForTimeout(1500);
+const a = await t.close('SOL'); await P.getByRole('button',{name:'Close this page'}).first().click().catch(()=>{});
+t = await home('phone'); await P.waitForTimeout(1500);
+const b = await t.close('BTC'); await P.getByRole('button',{name:'Close this page'}).first().click().catch(()=>{});
+t = await home('phone'); await P.waitForTimeout(3000);
+await P.getByRole('button',{name:'Activity'}).last().click(); await P.waitForTimeout(8000);
+await t.snap('p-activity');
+return { buy, a: a.slice(0,200), b: b.slice(0,200), text: (await P.locator('body').innerText()).slice(0,900) };
