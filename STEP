@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","25","Review with Stop loss -3.09 at 47,815, worse case if it slips. First I have to agree to their fee, up to 0.1%, 'we can't take more unless you agree again'. Fair enough, it's spelled out. Agree."]);
+await globalThis.nc.do(print, ["press","Agree","to","the","fee","of","up","to","0.1%"]);
