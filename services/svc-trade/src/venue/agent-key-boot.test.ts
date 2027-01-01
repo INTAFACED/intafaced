@@ -187,8 +187,9 @@ describe('svc-trade boot refusal of the public TEST agent key seed off the simul
     await expect(bootWith({ venueUrl: venue.url, seed: PUBLIC_TEST_SEED, appEnv: 'dev' })).rejects.toMatchObject({
       code: 'trade.public_agent_key_seed',
     });
+    // On a real server the rule for every key seed refuses it first, before any venue is asked.
     await expect(bootWith({ venueUrl: venue.url, seed: PUBLIC_TEST_SEED, appEnv: 'prod' })).rejects.toMatchObject({
-      code: 'trade.public_agent_key_seed',
+      code: 'config.dev_material_in_production_posture',
     });
   });
 

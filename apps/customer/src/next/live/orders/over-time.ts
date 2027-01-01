@@ -39,6 +39,10 @@ export const overTime = live<readonly OverTime[]>(whose, (get) =>
  */
 export const piecesIn = (now: Known<readonly OverTime[]>): Pieces =>
   now.is === 'known' ? now.value : now.is === 'loading' ? undefined : now.is === 'old' && now.value.length > 0 ? now.value : null;
+// A fresh answer is still independent of the position read. A stale one cannot tell a review what remains.
+const separate = perObject((rows: readonly OverTime[]) => rows.map((one) => ({ ...one, separate: true as const })));
+export const forReview = (now: Known<readonly OverTime[]>): Pieces =>
+  now.is === 'known' ? separate(now.value) : now.is === 'loading' ? undefined : null;
 /** A close never waits longer than this to hear of them. */
 const HEARD_MS = 1_000;
 /** As it is now, for a review: asked for where no screen shows it. */
@@ -48,7 +52,7 @@ export const piecesNow = (): Promise<Pieces> =>
     const end = (): void => {
       if (done) return;
       done = true;
-      const pieces = piecesIn(overTime.read());
+      const pieces = forReview(overTime.read());
       clearTimeout(timer);
       // the watching may still be about to begin
       queueMicrotask(() => stop());

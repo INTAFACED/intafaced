@@ -313,8 +313,8 @@ export interface Move {
   late: boolean;
   /** It should be there by now, and the list that would say so isn't read yet. So nobody says that it is still coming. */
   unread?: true;
-  /** It came back after it had arrived: whoever had it gave it back, or took back what they had paid. */
-  returned?: true;
+  /** It came back after it had arrived: whoever had it gave it back, or took back what they had paid. `undone`: a payment to a shop ended without one, and the shop gave nothing back. */
+  returned?: true | 'undone';
   /** So much of `amount` is held or set aside where it comes from, and still counts there. */
   waits?: string;
   /** The payday it carries out, by the key of its week (`PaydayPlan.moves`). Missing: no payday, or it was sent on another device. */

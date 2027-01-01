@@ -210,7 +210,7 @@ export function BillsPane(): JSX.Element | null {
         </p>
       ) : null}
       <button type="submit" className="mb-save">
-        Save bill
+        {managed ? 'Save reminder' : 'Save bill'}
       </button>
     </form>
   ) : list.length === 0 ? (
@@ -433,26 +433,22 @@ export function BillsPane(): JSX.Element | null {
             ) : null}
           </div>
         ) : null}
-        {managed ? (
-          <p className="words">Review bills and reminders in Pay yourself.</p>
-        ) : (
-          <div className="ms-sub">
-            <div className="ms-sub-head">
-              <span>Upcoming bills</span>
-              <button
-                type="button"
-                className="mb-add"
-                onClick={() => {
-                  setAdding((v) => !v);
-                  setError(null);
-                }}
-              >
-                {adding ? 'Cancel' : '+ Add bill'}
-              </button>
-            </div>
-            {billsContent}
+        <div className="ms-sub">
+          <div className="ms-sub-head">
+            <span>{managed ? 'Bill reminders' : 'Upcoming bills'}</span>
+            <button
+              type="button"
+              className="mb-add"
+              onClick={() => {
+                setAdding((v) => !v);
+                setError(null);
+              }}
+            >
+              {adding ? 'Cancel' : managed ? '+ Add reminder' : '+ Add bill'}
+            </button>
           </div>
-        )}
+          {managed && !adding ? <p className="words">Review bills and reminders in Pay yourself.</p> : billsContent}
+        </div>
       </div>
     </Pane>
   );

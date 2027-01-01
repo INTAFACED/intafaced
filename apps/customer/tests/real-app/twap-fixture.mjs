@@ -119,25 +119,41 @@ export async function checkTwaps(page, size, seen = () => {}) {
   }
   assert.ok(state.schedules > 0);
   state.position = true;
-  if (phone) {
-    await page.goto(origin + '/coin/BTC');
-    await button('Set stop loss').click();
-    await button('3%').click();
-    await button('Review').click();
-  } else {
-    await page.goto(origin + '/trade/futures?symbol=BTC-PERP');
-    await button(/^Edit .* exits$/).click();
-    await page.getByRole('textbox', { name: 'Stop loss', exact: true }).fill('48000');
-    await button('Review exits').click();
-  }
+  const reviewStop = async () => {
+    if (phone) {
+      await page.goto(origin + '/coin/BTC');
+      await button('Set stop loss').click();
+      await button('3%').click();
+      await button('Review').click();
+    } else {
+      await page.goto(origin + '/trade/futures?symbol=BTC-PERP');
+      await button(/^Edit .* exits$/).click();
+      await page.getByRole('textbox', { name: 'Stop loss', exact: true }).fill('48000');
+      await button('Review exits').click();
+    }
+  };
+  const reviewHalf = async () => {
+    await page.goto(origin + (phone ? '/coin/BTC' : '/trade/futures?symbol=BTC-PERP'));
+    await button(phone ? 'Close half' : /^Close half of /).click();
+  };
+  await reviewStop();
   await visible(page.getByRole('dialog').last(), /0\.6 BTC together.*turn your long into a short/);
   await seen('stop');
   // Each order now fits by itself after closing half. Together they exceed the remaining 0.2.
   state.filled = '0.35';
-  await page.goto(origin + (phone ? '/coin/BTC' : '/trade/futures?symbol=BTC-PERP'));
-  await button(phone ? 'Close half' : /^Close half of /).click();
+  await reviewHalf();
   await visible(page.getByRole('dialog').last(), /0\.3 BTC together.*turn your long into a short/);
   await seen('half');
+  // The schedule advances before the position. The reported remainders now match the long and the half left respectively.
+  for (const [filled, review, name] of [
+    ['0.3', reviewStop, 'split-stop'],
+    ['0.4', reviewHalf, 'split-half'],
+  ]) {
+    state.filled = filled;
+    await review();
+    await visible(page.getByRole('dialog').last(), /position and TWAP fills were read separately.*could leave you short/);
+    await seen(name);
+  }
   assert.equal(state.writes, 0);
   return { size, ...state };
 }

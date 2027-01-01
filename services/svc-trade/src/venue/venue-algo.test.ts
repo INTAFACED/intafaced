@@ -244,11 +244,18 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
       agentPermission: { agentAddress: (await spot.agent(person, owner)).agentAddress },
     });
     expect((await algo.create(person, body, 'DE')).id).toBe(made.id);
-    expect(await refusedWith(algo.create(person, { ...body, side: 'sell' }, 'DE'))).toEqual({ code: 'trade.client_order_id_conflict' });
+    const another = { code: 'trade.client_order_id_conflict' };
+    expect(await refusedWith(algo.create(person, { ...body, side: 'sell' }, 'DE'))).toEqual(another);
+    // Catches: another size or start under the same name answered with the first order, as if the new one had been placed.
+    for (const terms of [{ totalQty: '2' }, { totalQty: '4' }, { triggerPrice: '190' }, { triggerPrice: null }])
+      expect(await refusedWith(algo.create(person, { ...body, ...terms }, 'DE'))).toEqual(another);
     expect(store.rows.size).toBe(1);
 
     expect(await algo.amend(person, made.id, { totalQty: a('2') })).toMatchObject({ totalQty: '2', state: 'live', awaitingTrigger: true });
     expect(await refusedWith(algo.amend(person, made.id, { totalQty: a('4') }))).toEqual({ code: 'trade.amend_qty_up' });
+    // The first request, repeated after the change, is still that order. One for less than is left of it is another.
+    expect((await algo.create(person, body, 'DE')).id).toBe(made.id);
+    expect(await refusedWith(algo.create(person, { ...body, totalQty: '1' }, 'DE'))).toEqual(another);
     expect(await algo.amend(person, made.id, { triggerPrice: a('190') })).toMatchObject({ triggerPrice: '190', totalQty: '2' });
 
     clock += 5 * MINUTE;

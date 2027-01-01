@@ -1,10 +1,29 @@
 import type { Sql } from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { claimRow, UnlockedClaimError } from './claim.js';
+import { claimRow, takesRowLock, UnlockedClaimError } from './claim.js';
 import { createTestDb, postgresAvailable, type TestDb } from './testing.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const live = await postgresAvailable(URL);
+
+describe('what counts as a row lock', () => {
+  it.each([
+    "SELECT balance FROM pots WHERE id = 'a' FOR UPDATE",
+    "SELECT balance FROM pots -- it's the pot\n WHERE id = $1 for no key update",
+    "SELECT '--' AS dash FROM pots FOR SHARE",
+  ])('%s takes one', (sql) => {
+    expect(takesRowLock(sql)).toBe(true);
+  });
+
+  it.each([
+    'SELECT balance FROM pots -- read it FOR UPDATE',
+    'SELECT balance FROM pots /* FOR\n UPDATE */ WHERE id = $1',
+    "SELECT balance FROM pots WHERE note = 'it''s FOR UPDATE'",
+    'SELECT balance AS "FOR UPDATE" FROM pots',
+  ])('%s only mentions one', (sql) => {
+    expect(takesRowLock(sql)).toBe(false);
+  });
+});
 
 function gate(): { readonly wait: Promise<void>; readonly open: () => void } {
   let open = (): void => undefined;
