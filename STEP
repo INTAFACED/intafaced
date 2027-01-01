@@ -1,13 +1,8 @@
 const l = await home('laptop');
-await l.ask('alert me when BTC rises to 60000');
-await l.page.getByRole('button', { name: /^Do it/ }).first().click(); await l.page.waitForTimeout(3000); await l.snap('alert-set');
-await l.page.keyboard.press('Escape'); await l.page.keyboard.press('Escape');
-const p = await home('phone');
-print('phone alerts: ' + JSON.stringify(await p.ask('my alerts')).slice(0, 300)); await p.page.keyboard.press('Escape');
-await l.page.goto('/money'); await l.settle(); await l.go('/money'); await l.settle();
-await l.page.getByRole('button', { name: /^Savings/ }).or(l.page.getByRole('link', { name: /^Savings/ })).first().click();
-const level = l.page.getByLabel('Stays ready in your wallet'); await level.waitFor({ timeout: 40000 }); await level.fill('100');
-const press = l.page.getByRole('button', { name: 'Switch on', exact: true });
+const level = l.page.getByLabel(/Keep in wallet/); await level.fill('100');
+const press = l.page.getByRole('button', { name: 'Turn on savings' });
 for (let i = 0; i < 60 && !(await press.isEnabled()); i++) await new Promise((r) => setTimeout(r, 1000));
 await press.click(); await l.page.waitForTimeout(25000); await l.snap('savings-on');
-print((await l.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1200));
+print((await l.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
+const p = await home('phone'); await p.page.goto('/money'); await p.settle(); await p.page.waitForTimeout(3000); await p.snap('phone-savings');
+print('PHONE ' + (await p.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 700));
