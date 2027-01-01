@@ -1,8 +1,6 @@
-const S = kit.wait, g = X.g;
-await X.hold(g.page, /Hold to pay/); const t0 = Date.now(); let gp = null, sp = null, last = ['', ''];
-while (Date.now() - t0 < 50000 && !(gp && sp)) {
-  const [a, b] = await Promise.all([X.text(g.page, 900), X.text(page, 900)]); const at = ((Date.now() - t0) / 1000).toFixed(1);
-  if (!gp && /\bPaid\b/.test(a)) { gp = at; await g.snap('6-guest-paid'); } if (!sp && /\bPaid\b/.test(b)) { sp = at; await t.snap('7-shop-paid'); }
-  await S(400);
-}
-print('Paid after: guest ' + gp + ' s, shop ' + sp + ' s'); print('GUEST ' + (await X.text(g.page, 900))); print('SHOP ' + (await X.text(page, 1100)) + ' || ' + (await X.btn(page)).slice(0, 400));
+const S = kit.wait;
+await page.goto(kit.PUBLIC + '/my/till'); await S(2500); print('LATER ' + (await X.text(page, 700)).slice(-320));
+await page.getByPlaceholder('0').first().fill('7.35'); await page.getByLabel(/What for/).first().fill('Lunch'); await page.getByRole('button', { name: 'Show code' }).click(); await S(2500); X.code2 = page.url().split('/').pop();
+const q = await kit.openTester({ size: 'phone', shotName: (n) => 'guest-' + n }); X.q = q; const p = q.page ?? q; X.p = p; p.setDefaultTimeout(9000);
+await p.goto(kit.PUBLIC + '/pay/' + X.code2); await S(3000); print('GUEST ' + (await X.text(p, 900)) + ' || ' + (await X.btn(p)));
+await p.getByRole('button', { name: /new wallet/ }).click(); await S(5000); print('FORM ' + (await X.text(p, 1200)) + ' || ' + (await X.btn(p)));
