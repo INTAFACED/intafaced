@@ -1,1 +1,2 @@
-return { url: page.url(), text: (await page.locator('body').innerText()).slice(0,4000), press: await kit.pressable(page) };
+await page.getByRole('button', { name: /^Everything you can do/ }).click(); await page.waitForTimeout(2500); await t.snap('10-everything');
+return { url: page.url(), text: await page.locator('body').innerText(), press: await kit.pressable(page) };
