@@ -1,5 +1,0 @@
-await o.page.goto('https://app.local-test.invalid/money'); await o.page.waitForTimeout(12000);
-const q = await kit.squash(o.page.locator('body')); print('OTHER: ' + q.slice(q.indexOf('You can spend'), q.indexOf('You can spend') + 220));
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(12000);
-const m = await kit.squash(page.locator('body')); print('PAYER: ' + m.slice(m.indexOf('You can spend'), m.indexOf('You can spend') + 260));
-print('LATELY: ' + m.slice(m.indexOf('What moved lately'), m.indexOf('Month by month') + 200));
