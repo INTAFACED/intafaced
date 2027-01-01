@@ -767,7 +767,7 @@ function Exchange({
     hasSafeTarget = Boolean(safeOn && safeSetting?.target && cmp(safeSetting.target, '0') > 0),
     safeOrBillsUnread =
       (Boolean(plug.bills) && billsFeed.is !== 'known') || (safeOn && Boolean(plug.safeMoney) && safeSettingFeed.is !== 'known'),
-    { amount: here, words: balance } = useSaleBalance(plug, a?.symbol),
+    { free: here, words: balance } = useSaleBalance(plug, a?.symbol),
     all = useMarks(a),
     quote = known(useLive(a?.own ? plug.quote(a.own) : NO_QUOTE));
   useKnown(plug.previewChanges);

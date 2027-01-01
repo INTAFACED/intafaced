@@ -1689,6 +1689,7 @@ live/money/have.ts
   .amount → add#0:amount | amount | sub#0:ZERO ×2 | sub#1:owed | sub#1:amount | worth ×2
   .cents → sub#0:ZERO ×2 | sub#1:owed
   .dollars → amount
+  .free → free
   .interest → value.interest | trading.value | trading
   .value → amount
   =apart → asset | amount
@@ -1698,6 +1699,7 @@ live/money/have.ts
   =debt → sub#0:value | sub#1:owed
   =dollars → sub#0:asset | add#0:apart | add#1:lent | add#1:owed
   =due → due
+  =free → free ×2
   =held → amount
   =incomplete → asset
   =keeper → exchange
@@ -1709,8 +1711,10 @@ live/money/have.ts
   =others → asset
   =owed → owed
   =price → asset | where
+  =read → wallet
   =refill → between.value
   =shown → amount
+  =silent → wallet
   =stays → amount
   =sum → amount | value
   =total → value
@@ -1718,8 +1722,10 @@ live/money/have.ts
   =value → value
   haveOf() filter#0 → to
   haveOf() lies#1 → between.value
+  haveOf() noneBefore#0 → ideas
+  haveOf() place#7 → wallet
   haveOf() setAside#2 → value
-  haveOf() → trading | apart | savings | between.unknown
+  haveOf() → trading | apart | wallet | savings | ideas | between.unknown
   parts() compare#0 → value
   parts() compare#1 → value
   together() filter#0 → amount
@@ -1751,7 +1757,7 @@ live/money/index.ts
   .dollars → total
   .each → mark
   .everything → everything
-  .free → free
+  .free → free ×2
   .in → value ×2
   .orders → value
   .out → value
@@ -1803,7 +1809,7 @@ live/money/index.ts
   at # → price
   between() dec#0 → amount
   between() flatMap#0 → add#0:credit
-  seenOf() or#0 → behind | savings
+  seenOf() or#0 → behind | ideas | savings
 live/money/lists.ts
   .amount → fee | decimals ×2 | amount ×2 | token.decimals
   .by → from
@@ -5977,18 +5983,21 @@ ui/columns/home.tsx
 ui/columns/kept.ts
   .words → waits
 ui/columns/kit.tsx
+  , # free to sell → free
   .set → leverage
   =Moved → move
   =MovedIn → move | places
   =Price → p
-  =amount → amount | value
+  =amount → amount
   =c → round#0:mark
   =costOf → noLess#0:cost | says
   =far → mark ×2
+  =free → free
   =inCoin → many·5 | coin
   =keep → max·1
   =look → max·0
   =m → max·0
+  =mine → value
   =p → mark
   =pct → percent· | a
   =priced → p
@@ -6000,7 +6009,7 @@ ui/columns/kit.tsx
   =waitsAt → p
   =way → mark
   =whole → cash·0 | of | plus
-  You have # → amount
+  You have # → amount ×2
   cash() usd#0 → a
   cash() → usd·
   many() → abs#0:a
@@ -14932,7 +14941,7 @@ ui/columns/holds.tsx → 2 | 1
 ui/columns/home-dollars.ts → 3 | 0
 ui/columns/home.tsx → 27 | 6
 ui/columns/kept.ts → 0 | 4
-ui/columns/kit.tsx → 13 | 20
+ui/columns/kit.tsx → 17 | 20
 ui/columns/landed.ts → 2 | 0
 ui/columns/last-home.ts → 0 | 1
 ui/columns/last-trades.ts → 1 | 2
@@ -15162,7 +15171,7 @@ ui/phone/coin.tsx → 20 | 20
 ui/phone/compared.ts → 1 | 0
 ui/phone/dock.tsx → 2 | 4
 ui/phone/finds.tsx → 10 | 1
-ui/phone/forms.tsx → 25 | 43
+ui/phone/forms.tsx → 30 | 43
 ui/phone/home.tsx → 15 | 21
 ui/phone/index.tsx → 4 | 0
 ui/phone/opens.ts → 11 | 0

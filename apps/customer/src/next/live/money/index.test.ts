@@ -4139,6 +4139,22 @@ describe('what is lent out and borrowed at the exchange', () => {
     };
   }
 
+  // Catches: "All of it" of a coin taking what a loan or a waiting order holds (#22738), and that free part changing what somebody has.
+  it.each([
+    ['never lent or owed', null],
+    ['borrowed on it', [line('USDC', '1000', '0', '500'), line('BTC', '1.5', '0', '0')]],
+  ])('says what of a coin is free to sell, of somebody who %s', async (_, lending) => {
+    w.tickers = { 'BTC-USDC': { mark: '100', last: '100', changePct: '0' } };
+    const { money, total } = await lender('1000', lending ?? [], [{ asset: 'BTC', free: '0.4', locked: '1.1', total: '1.5' }]);
+    if (lending === null) w.readings.get(LENDING)!.set(read(null));
+    const own = money.holdings.read();
+    const rows = 'value' in own ? own.value : [];
+    expect(rows.find((one) => one.asset === 'BTC')).toMatchObject({ amount: '1.5', free: '0.4', value: '150' });
+    // what of the dollars is free is the account's own to say
+    expect(rows.find((one) => one.asset === 'USDC')).not.toHaveProperty('free');
+    expect(total()).toBe(lending ? '650' : '1150');
+  });
+
   // Catches: $1,000 told as $1,500 after borrowing 500 and as $600 after lending 400 out (#19586). Worked out by hand: what lies there, more what is lent,
   // less what is owed. The two long ones are public accounts of 27 December 2026.
   it.each<[string, string, Line[], string]>([

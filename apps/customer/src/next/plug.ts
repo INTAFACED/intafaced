@@ -511,6 +511,8 @@ export interface Holding {
    * with it added they are what lies there (`liesThere` in `base/total.ts`). `cents`: as the place writes the loan. Absent: nothing is borrowed.
    */
   borrowed?: { amount: Dec; cents: Dec };
+  /** A coin in trading only: what of it can be sold now, without what a loan or a waiting order holds. In no sum. Absent: nobody said it. */
+  free?: Dec;
   change24h: Dec | null;
   /** `ideas`: with the ideas that trade by themselves. `orders`: in their wallet, on the network of its own where orders from it trade. */
   where: 'wallet' | 'trading' | 'spending' | 'savings' | 'protected' | 'ideas' | 'orders';
