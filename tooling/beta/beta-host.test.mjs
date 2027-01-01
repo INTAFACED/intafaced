@@ -82,6 +82,24 @@ test('the beta keeps its database through a box restart: durable writes and no t
   assert.match(pgServerFlags({}), /fsync=off/);
 });
 
+test('Friday payday and dated bills reach the beta test bank and stay off on an ordinary stack', async (t) => {
+  const { localTestServiceEnvs } = await import('../scripts/local-test-stack.mjs');
+  const beta = stackEnv(betaPaths('/home/x'), {});
+  const bank = () => localTestServiceEnvs().find((d) => d.name === 'bank').env;
+  const before = process.env.LOCAL_STACK_WEEKLY_PAYDAY;
+  t.after(() => {
+    if (before === undefined) delete process.env.LOCAL_STACK_WEEKLY_PAYDAY;
+    else process.env.LOCAL_STACK_WEEKLY_PAYDAY = before;
+  });
+  delete process.env.LOCAL_STACK_WEEKLY_PAYDAY;
+  assert.equal(bank().BANK_WEEKLY_PAYDAY, undefined);
+  process.env.LOCAL_STACK_WEEKLY_PAYDAY = beta.LOCAL_STACK_WEEKLY_PAYDAY;
+  const weekly = bank();
+  assert.equal(weekly.BANK_TEST_PARTNER, 'test');
+  assert.equal(weekly.BANK_WEEKLY_PAYDAY, 'on');
+  assert.equal(weekly.BANK_MONTHLY_BILLS, undefined);
+});
+
 test('outsideAddresses: loopback passes, any other host is named by key and host, never by value', () => {
   const found = outsideAddresses(
     environEntries(
