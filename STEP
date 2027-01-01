@@ -1,1 +1,1 @@
-const q = c1.page; await q.getByRole('button', { name: 'OPEN', exact: true }).first().click().catch(() => q.getByText('TEST two: please look').first().click()); await kit.wait(5000); print(q.url(), (await sq(q, 2500)).replace(/^.*?Sign out/, '')); print((await kit.pressable(q)).slice(0, 1800));
+const q = c1.page; await q.locator('a, button').filter({ hasText: /^Open$|^OPEN$|TEST two/i }).filter({ visible: true }).first().click(); await kit.wait(6000); print(q.url(), (await sq(q, 2500)).replace(/^.*?Sign out/, '')); print((await kit.pressable(q)).slice(0, 2500));
