@@ -11,8 +11,9 @@ const NO: VenueSubmitOutcome = {
   definite: true,
   accepted: false,
   refusal: { venueId: 'practice', code: 'venue_rejected', detail: 'TEST no' },
+  asOf: new Date(0),
 };
-const LOST: VenueSubmitOutcome = { definite: false, reason: 'timeout', detail: 'TEST no answer' };
+const LOST: VenueSubmitOutcome = { definite: false, reason: 'timeout' };
 const busy = () => new VenueRefusalError({ venueId: 'practice', code: 'venue_down', detail: 'TEST busy', retryAfterSeconds: 10 });
 
 /** A database that fails at one exact step and answers again right after it. Before: nothing was written. After: it was, and nobody hears so. */
