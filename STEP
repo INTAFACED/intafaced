@@ -1,15 +1,7 @@
-if (t.renewed) Object.assign(t, await t.renewed('8faa054ba27a85b8694b7e20878d68ad2d47d33c', print));
-else {
-  const fs = await import('node:fs'); const path = await import('node:path');
-  const to = path.resolve('.walk/tooling/walk/phone-8faa054ba27a85b8694b7e20878d68ad2d47d33c'.slice(0, -30));
-  fs.mkdirSync(to, { recursive: true });
-  for (const f of ['index.mjs', 'eyes.mjs', 'journey.mjs', t.kind + '.mjs', 'inspector.py']) {
-    const r = await fetch('https://raw.githubusercontent.com/INTAFACED/intafaced/8faa054ba27a85b8694b7e20878d68ad2d47d33c/tooling/walk/phone/' + f);
-    if (!r.ok) throw new Error(f + ' ' + r.status);
-    fs.writeFileSync(path.join(to, f), await r.text());
-  }
-  const { who } = t;
-  Object.assign(t, await (await import(path.join(to, 'index.mjs'))).phoneOf(t.kind, { say: print }), { who });
-}
-await t.back(); await kit.wait(1500); t.device.again();
-print('renewed', t.device.pages ? JSON.stringify(await t.device.pages()) : '');
+const j = await t.journey(print);
+await t.tap('Review'); await t.there('Allow trading', { most: 20000 }); print(await j.still('09-review'));
+await t.tap('Allow trading'); print(await j.holds('10-order')); print((await t.text()).slice(-400));
+await j.alert(); await j.away();
+// Close the other tabs as a person would: none of them is needed.
+print(JSON.stringify(t.device.pages()));
+await j.closes('Half', '15-half'); await j.closes('Close', '17-close'); await j.money();
