@@ -1,7 +1,1 @@
-const q = globalThis.friend; const crypto = await import('node:crypto'); const s=(n)=>new Promise(r=>setTimeout(r,n));
-const pw = 'Aa1!' + crypto.randomBytes(12).toString('base64url');
-await q.getByRole('textbox',{name:'Full legal name'}).fill('TEST Walk Person'); await q.getByRole('textbox',{name:'Birth date · DDMMYYYY'}).fill('01051990');
-for (const l of ['Nationality','Country of residence']) { const b = q.getByRole('button',{name:l}); await b.click({force:true}); await s(800); await q.getByRole('option',{name:/Germany/}).first().click({force:true}).catch(async()=>print(await kit.pressable(q))); await s(500); }
-await q.getByRole('textbox',{name:'No'}).check({force:true}).catch(e=>print(e.message.slice(0,80)));
-await q.getByRole('textbox',{name:'Choose a password'}).fill(pw); await q.getByRole('button',{name:'Create account'}).click({force:true}); await s(12000);
-print(q.url()); print((await q.locator('body').innerText()).slice(0,300));
+const q = globalThis.friend; print(q.isClosed(), q.url()); print((await q.locator('body').innerText()).slice(0,700)); print((await q.locator('button,select,input').evaluateAll(es=>es.map(e=>e.tagName+' '+(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.innerText||'').slice(0,40)))).join('; '));
