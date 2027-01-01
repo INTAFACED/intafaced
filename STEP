@@ -1,8 +1,8 @@
-await page.keyboard.press('Escape');
-await t.go('/money'); await page.waitForTimeout(6000);
-print('SPEND', (await page.locator('main').last().innerText()).replace(/\n+/g, ' | ').slice(0, 250));
-print(await t.close('BTC', { half: true }));
-print(await t.close('BTC'));
-await page.getByRole('tab', { name: 'Activity' }).last().click(); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Done' }).click().catch(() => {});
+await t.go('/money'); await page.waitForTimeout(2000);
+await page.getByRole('tab', { name: 'Activity' }).first().click(); await page.waitForTimeout(3000);
 await t.snap('l5-activity');
-print('ACT', (await page.locator('main').last().innerText()).replace(/\n+/g, ' | ').slice(0, 1200));
+print('ACT', (await page.locator('main').last().innerText()).replace(/\n+/g, ' | ').slice(0, 1400));
+await page.getByRole('tab', { name: 'Money' }).first().click(); await page.waitForTimeout(8000);
+await t.snap('l6-money-after');
+print('MONEY', (await page.locator('main').last().innerText()).replace(/\n+/g, ' | ').slice(0, 700));
