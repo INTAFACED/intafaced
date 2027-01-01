@@ -1,1 +1,10 @@
-return (await page.locator('body').innerText()).slice(0,1500);
+const o={};
+await t.ask('close my long'); await t.draws?.(2); await page.waitForTimeout(1500);
+await t.snap('d-close-my-long');
+await page.keyboard.press('Escape');
+await t.ask('sell my position'); await page.waitForTimeout(1500); await t.snap('d-sell-my-position');
+await page.keyboard.press('Escape');
+await t.go('/'); await page.waitForTimeout(1500);
+await t.ask('sell my long'); await page.waitForTimeout(1500); await t.snap('d-home-sell-my-long');
+o.btn = (await kit.pressable(page)).slice(0,60);
+return o;
