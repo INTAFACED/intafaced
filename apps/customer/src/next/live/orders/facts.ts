@@ -24,7 +24,7 @@ import { metIn } from '../rest/met';
 import { behindMarket, belowZero, keptBy, opens, opposes, reckoned, spareFor, type Money } from './aside';
 import type { OwedExit } from './guards';
 import { soFar, type SoFar } from './so-far';
-import type { Pieces } from './still-trades';
+import type { Schedules } from './still-trades';
 import { tradesOf } from '../trades-of';
 import { refusedAs, tradesCoins, type Refusal } from './words';
 
@@ -32,7 +32,7 @@ import { refusedAs, tradesCoins, type Refusal } from './words';
 export const PRICE_LIVES_MS = 15_000;
 
 /** Everything a decision about one market rests on, read from the exchange itself and from our own service. */
-export interface Facts {
+export interface Facts extends Schedules {
   readonly owner: string;
   readonly status: VenueUp;
   readonly market: VenueMarket;
@@ -71,8 +71,6 @@ export interface Facts {
   readonly setsNone?: true;
   /** Only for a first look: the permissions, the limits and the account's own fee are still being read. */
   readonly partial?: true;
-  /** What the exchange works off over time, in every market. Only said beside a close or a stop, and never in its way. */
-  readonly overTime?: Pieces;
   /** Only where this market's list counts in another dollar coin: what one of it was worth then, by which typed dollars become that coin. Null: not known. */
   readonly rate?: Dec | null;
   /** When the exchange said what is open and what rests, by its own clock: the older of the two. */

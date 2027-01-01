@@ -29,7 +29,7 @@ export default ({
       EDGE_RATE_LIMIT_ENABLED: 'true',
       EDGE_RATE_LIMIT_MAX: '6000',
       EDGE_RATE_LIMIT_WINDOW_MS: '60000',
-      EDGE_BODY_LIMIT_BYTES: process.env.LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS === 'test' ? '14680064' : '1048576',
+      EDGE_BODY_LIMIT_BYTES: '1048576',
       ...(PUBLIC_ORIGIN ? { EDGE_TRUST_PROXY: '127.0.0.1', EDGE_REQUEST_LOGGING: 'false' } : {}),
       ...profileEnvFor('edge', 'dev'),
       EDGE_SANDBOX_HOSTS: `localhost:${PORTS.edge}`,
