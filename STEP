@@ -1,0 +1,14 @@
+print(await t.long('ETH', 1000, { stop: false, leverage: 1 }));
+for (const words of ['liquidation price eth', 'eth to liq']) {
+  print('laptop: ' + (await t.ask(words)).slice(0, 300));
+  await t.snap('laptop-' + words.replaceAll(' ', '-'));
+  await page.keyboard.press('Escape');
+}
+await page.keyboard.press('Escape');
+await t.snap('laptop-desk');
+const ph = await open('phone');
+await ph.go('/find');
+for (const words of ['liquidation price eth', 'eth to liq']) {
+  print('phone: ' + (await ph.ask(words)).slice(0, 300));
+  await ph.snap('phone-' + words.replaceAll(' ', '-'));
+}
