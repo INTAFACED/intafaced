@@ -1,4 +1,4 @@
-await page.waitForTimeout(170000);
-await t.snap('running3');
+await page.waitForTimeout(160000);
+await t.snap('running4');
 const s=(await page.locator('body').innerText());
-return s.slice(s.indexOf('Desk'), s.indexOf('Desk')+400) + '\n' + s.slice(s.indexOf('\nActivity\n1'), s.indexOf('Skipped trades')+300);
+return s.slice(s.indexOf('Desk'), s.indexOf('Desk')+400) + '\n' + s.slice(s.indexOf('\nActivity\n1'), s.indexOf('Skipped trades')+300) + '\n' + (await kit.pressable(page)).toString().slice(-300);
