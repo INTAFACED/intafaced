@@ -1,5 +1,4 @@
 const lap = await open('laptop'); t = lap; const q=lap.page;
-await q.goto('https://app.local-test.invalid/money'); await q.waitForTimeout(8000);
-await t.ask('what can leave'); await q.waitForTimeout(3000);
-await lap.snap('g-ask-leave');
-return [(await q.locator('body').innerText()).slice(0,900), JSON.stringify(await kit.pressable(q)).slice(0,900)];
+await q.getByRole('button',{name:/^Open/}).first().click(); await q.waitForTimeout(8000);
+await lap.snap('g-leave');
+return [(await q.locator('body').innerText()).slice(100,2500), JSON.stringify(await kit.pressable(q)).slice(0,900), q.url().replace(/#.*/,'')];
