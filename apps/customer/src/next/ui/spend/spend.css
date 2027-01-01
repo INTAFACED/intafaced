@@ -36,6 +36,17 @@
     letter-spacing: -0.018em;
   }
 }
+/* On a small laptop the words on the left take a line more, so that four amounts or more stand in two columns and not in one. */
+.money .m-total.spends:has(.m-keys > :nth-child(4)) {
+  & .m-all {
+    flex: 0 1 auto;
+    min-width: 150px;
+  }
+  & .m-lies {
+    min-width: 236px;
+    flex-basis: 280px;
+  }
+}
 .ph .ph-spend .from {
   /* Room for two lines from the beginning, so that nothing below jumps once it is read. */
   min-height: 36px;
