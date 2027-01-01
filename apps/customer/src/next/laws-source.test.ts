@@ -6020,6 +6020,21 @@ ui/columns/money.tsx
   sure .draft → free
   title=<Fact → to
   …Balance unknown right now. No balance yet. → needs | from | to | value ×2
+ui/columns/months.tsx
+  .insetInlineStart → from
+  .wide → max·0.6
+  Correction → corrected
+  Fees → fees
+  Funding → funding
+  Not counted here → apart
+  Not listed yet → unlisted
+  Opening balance → from | start | v
+  Rounding → rounding
+  Went out → out
+  You have now It ended with → to | end
+  Your savings → savings
+  Your trades → trading
+  onChange=<select → target.value | target
 ui/columns/nearest.ts
   =ids → value
   =near → mark
@@ -9833,7 +9848,7 @@ ui/glass/money-lately.tsx
   # in fees → neg#0:fees
   # went out → neg#0:out
   .at → price
-  .width → max·0.6
+  .left → from
   =all → to | from
   =avail → max·0
   =brief → plain#0:words
@@ -9845,23 +9860,14 @@ ui/glass/money-lately.tsx
   =twice → from ×2 | to ×2
   =whose → trading
   Bought Sold at on its way → usd | what | amount
-  Correction → corrected
-  Fees → fees
   From $# → next.volume
-  Funding → funding
   Futures, from # → next.volume
-  Not counted here → apart
-  Not listed yet → unlisted
   Opening balance → from | start | v
   Recent transfers → many·5 | size | plain#0:more
-  Rounding → rounding
   Tax reports → v
   Tax reports, ## → v
   Traded in 14 days → volume | next.waits
-  Went out → out
   You have now It ended with → to | end
-  Your savings → savings
-  Your trades → trading
   move .id → move
   not known network’s free → takes
   of=The fees → money.fees
@@ -14528,6 +14534,7 @@ ui/columns/margin.ts → 0 | 1
 ui/columns/mine.tsx → 3 | 1
 ui/columns/money-asked.ts → 0 | 2
 ui/columns/money.tsx → 6 | 12
+ui/columns/months.tsx → 0 | 2
 ui/columns/nearest.ts → 1 | 0
 ui/columns/no-stop.ts → 0 | 2
 ui/columns/note.tsx → 0 | 1
