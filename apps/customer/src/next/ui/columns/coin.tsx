@@ -294,7 +294,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           <Part
             name={
               <>
-                Your trade
+                Position
                 <span className={p.side === 'long' ? 'up' : 'down'} style={{ marginLeft: 6, fontWeight: 500 }}>
                   {p.side} {p.leverage}×
                 </span>
@@ -302,13 +302,13 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
             }
           />
           <Fact
-            name="So far, from entry"
+            name="Unrealized PnL"
             c={<span className={tone(p.share, 3)}>{pct(p.share, 1)}</span>}
             b={<span className={tone(madeInCents(p))}>{cash(madeInCents(p), true)}</span>}
           >
             {undefined}
           </Fact>
-          <Fact name="Size and worth" b={cash(p.value)} c="">{`${many(p.size)} ${a.symbol}`}</Fact>
+          <Fact name="Size · Value" b={cash(p.value)} c="">{`${many(p.size)} ${a.symbol}`}</Fact>
           {p.carry ? (
             <Fact
               name="Next funding"
@@ -317,13 +317,9 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
             />
           ) : null}
           {p.paid ? (
-            <Fact
-              name="Fees and funding so far"
-              b={<span className="down">{cash(neg(add(p.paid.fees, p.paid.funding)), true)}</span>}
-              c=""
-            />
+            <Fact name="Fees · Funding" b={<span className="down">{cash(neg(add(p.paid.fees, p.paid.funding)), true)}</span>} c="" />
           ) : null}
-          <Part name="Its prices" a="at" b="result" c="away" />
+          <Part name="Price levels" a="price" b="PnL" c="distance" />
           <Line name="Entry" market={p.market} at={p.entry} />
           <Row
             id="do:stop"
@@ -377,7 +373,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
             <Fact name="Liquidation">{p.noLiquidation ? 'No price reaches it' : 'Not known'}</Fact>
           )}
           {plug.deal ? (
-            <Row id="deal" to={{ k: 'deal', market: p.market, id: null }} face={<Sign of="line" />} name="Everything that happened to it" />
+            <Row id="deal" to={{ k: 'deal', market: p.market, id: null }} face={<Sign of="line" />} name="Trade history" />
           ) : null}
         </>
       ) : null}
@@ -424,10 +420,10 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           ))}
         </>
       ) : null}
-      {did && (did.trades || sold) ? <Part name="What it made you" b="in dollars" /> : null}
+      {did && (did.trades || sold) ? <Part name="Realized PnL" b="USD" /> : null}
       {did && sold ? (
         <Fact
-          name="What you sold, fees inside"
+          name="Spot PnL after fees"
           b={did.sold ? <span className={tone(did.sold)}>{cash(did.sold, true)}</span> : <span className="old">not known</span>}
           c=""
         />
@@ -554,7 +550,7 @@ export function Moves({
               c={<span className="down">{pct(r.top.below, 0)}</span>}
             />
           ) : null}
-          {r?.volume ? <Fact name="Traded in a day" b={<span data-open>${short(r.volume)}</span>} c="" /> : null}
+          {r?.volume ? <Fact name="24h volume" b={<span data-open>${short(r.volume)}</span>} c="" /> : null}
           {r?.carry ? (
             <Fact open name={`${longOf(r.carry)} a day`} b={<span className={tone(neg(r.carry))}>{cash(neg(r.carry), true)}</span>} c="" />
           ) : null}

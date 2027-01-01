@@ -4608,7 +4608,7 @@ ui/columns/coin.tsx
   Its auto-sell at # was reached and didn’t s → coinIs | failed.stop
   Moves() one#1 → week | month | quarter
   Moves() slice#1 → max·12 | max#1:min·20
-  Size and worth → size
+  Size · Value → size
   Target# → target
   Yours() slice#1 → max·0
   a=# ## Buy Sell → price | trigger
@@ -4621,28 +4621,28 @@ ui/columns/coin.tsx
   b=# a day# → neg#0:carry
   b=# ended, # won# → closed
   b=Best and worst → best
-  b=Fees and funding so far → add#0:paid.fees | add#1:paid.funding
+  b=Fees · Funding → add#0:paid.fees | add#1:paid.funding
   b=Highest ever, # ## → top.price
   b=Liquidation Liquidation, in all Liquidation, from entry → makes
   b=Long Short stop target liquidated → result
   b=Made you in 24h in ## Made you in 24h → day
   b=Next funding → carry.amount | carry
   b=No ## → brings
-  b=Size and worth → value
+  b=Size · Value → value
   b=Target## No target Target not read → target
-  b=Traded in a day → volume
-  b=What you sold, fees inside → sold
+  b=24h volume → volume
+  b=Spot PnL after fees → sold
   c=<Fact → v
   c=A usual day. #: #×# The last 24h A usual day → pct·1 | usual
   c=Best and worst → worst
   c=Highest ever, # ## → pct·0 | top.below
   c=In ## → change24h
-  c=So far, from entry → pct·1 | share
+  c=Unrealized PnL → pct·1 | share
   className=<span → change24h | share | carry.amount | carry | target | makes | sold | closed | best | worst | result | neg#0:carry
   name=# ## Buy Sell → size
   name=A usual day. #: #×# The last 24h A usual day → toFixed·1
   name=Long Short stop target liquidated → many·4 | size
-  name=Your trade × → leverage
+  name=Position × → leverage
   press=# more, further away# → open
   to=<Away → trigger ×3 | target.trigger | target | price ×2
   to=<Left → carry
@@ -7828,7 +7828,7 @@ ui/glass/found.tsx
   Size → many·6 | size
   Target at # → at
   The whole trade at its ## auto-closes auto-sells auto-exits → whole
-  Usual day → pct·1 | usual
+  Median daily move → pct·1 | usual
   Week → week
   Worth → value
   at # → at
@@ -9026,10 +9026,10 @@ ui/glass/stage.tsx
   3 months → pct·1 | quarter ×2
   =hi → high24h
   =lo → low24h
-  From its top → pct·0 | top.below
+  From high → pct·0 | top.below
   Month → pct·1 | month ×2
-  Traded in 24h → volume
-  Usual day → pct·1 | usual
+  24h volume → volume
+  Median daily move → pct·1 | usual
   Week → pct·1 | week ×2
   ask=<ReviewSale → ask
   coinIn() asset#0 → ask
@@ -9630,14 +9630,14 @@ ui/phone/coin.tsx
   =part → size
   =wallet → amount
   Close# → amount
-  From its top → pct·0 | top.below
+  From high → pct·0 | top.below
   Long Short × → pct·1 | share | stop | target
   Long Short → leverage
   Month → pct·1 | month ×2
   No price right now → lo | hi
   PhoneCoin() usePart#1 → week | month | quarter | closed | volume | usual | range.low | range.high
-  Traded → volume
-  Usual day → pct·1 | usual
+  24h volume → volume
+  Median daily move → pct·1 | usual
   Week → pct·1 | week ×2
   className=<small → share
   first at # → trigger

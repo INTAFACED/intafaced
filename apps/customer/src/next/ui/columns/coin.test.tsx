@@ -115,7 +115,7 @@ it('puts no result under a wrong starting point, and a distance between prices o
   expect(line('Target').name).toBe('Target, from entry');
   expect(line('Target').cells[1]).toBe('+$8.10');
   // What is no price stands under no heading for one, and says itself what it is.
-  for (const name of ['So far, from entry', 'Size and worth', 'Next funding', 'Fees and funding so far'])
+  for (const name of ['Unrealized PnL', 'Size · Value', 'Next funding', 'Fees · Funding'])
     expect(line(name).heads, name).toEqual(['', '', '']);
 });
 

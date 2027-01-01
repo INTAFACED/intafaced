@@ -67,7 +67,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     const panel = bitcoin(tab);
     await expect(panel.getByLabel(stop ? 'Move auto-sell' : 'Set auto-sell', { exact: true })).toBeVisible(wait);
     await expect(panel.getByText('Long', { exact: true })).toBeVisible(wait);
-    await expect(panel.getByText('Size and worth', { exact: true }).locator('..')).toContainText(fromUnits(expectedSize) + ' BTC', wait);
+    await expect(panel.getByText('Size · Value', { exact: true }).locator('..')).toContainText(fromUnits(expectedSize) + ' BTC', wait);
     for (const [kind, price] of [
       ['Auto-sell', stop],
       ['Target', target],
