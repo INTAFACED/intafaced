@@ -1,6 +1,1 @@
-const b = globalThis.b
-const act = async (pg) => { await pg.getByRole('button',{name:'Close'}).first().click({timeout:3000}).catch(()=>{}); await pg.getByRole('tab',{name:'Activity'}).or(pg.getByRole('button',{name:'Activity',exact:true})).first().click(); await pg.waitForTimeout(5000) }
-await act(b.page); await b.snap('activity'); 
-await open('laptop'); await act(page); await t.snap('activity')
-const p = await home('phone'); await open('phone'); const pg = p.page ?? page; await act(pg); await p.snap('activity')
-return 'seller:\n'+(await page.locator('body').innerText()).slice(0,900) + '\nbuyer:\n' + (await b.page.locator('body').innerText()).slice(0,900)
+return (await page.locator('body').innerText()).split('Why did my cash change today?')[1]?.slice(0,600)
