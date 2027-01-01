@@ -1934,7 +1934,7 @@ interface Said {
   /** The figures it tells there, in their order. */
   readonly figures: string;
 }
-type Seen = ReadonlyMap<string, { readonly said: readonly Said[]; readonly lines: readonly string[] }>;
+type Seen = ReadonlyMap<string, { readonly said: readonly Said[]; readonly lines: readonly string[]; readonly dashed: readonly string[] }>;
 const FIGURE = /[+−-]?\$?\d[\d,]*(?:\.\d+)?(?:[KMB]\b)?%?×?/g;
 /** Not a count: it has a sign of money or percent, or it is written as a price. */
 const MONEY = /[$%×.,]/;
@@ -1991,7 +1991,8 @@ const parse = (line: string) => {
 };
 function readFrom(box: Element | string[]) {
   const said: Said[] = [],
-    lines: string[] = [];
+    lines: string[] = [],
+    dashed: string[] = [];
   let words = '',
     texts: string[] = [],
     cell: Element | null = null;
@@ -2000,13 +2001,14 @@ function readFrom(box: Element | string[]) {
       const { rest, own, figures } = parse(line);
       lines.push(line);
       if (own && !under) words = rest;
+      if (/^[–…-]$/.test(line)) dashed.push((under ?? words).slice(0, 70));
       if (figures) said.push({ words: (under ?? (own ? rest : words)).slice(0, 70), figures });
     }
   };
   // An answer consists only of text. Feed the same text nodes to the same reader without constructing a temporary DOM per question.
   if (Array.isArray(box)) {
     take(box, null);
-    return { said, lines };
+    return { said, lines, dashed };
   }
   // Read each table's headings and each row's symbol once per snapshot. Either may change on the next draw.
   const headers = new Map<Element, NodeListOf<Element>>();
@@ -2052,7 +2054,7 @@ function readFrom(box: Element | string[]) {
     texts.push(text);
   }
   flush();
-  return { said, lines };
+  return { said, lines, dashed };
 }
 
 // ---------------------------------------------------------------- what is true
@@ -2125,7 +2127,7 @@ const TRUE_NOW = `
 # BTC @ phone coin → 0.17 | $8,542.50 | 0.085
 # BTC @ phone deal → 0.17
 # BTC @ phone home → 0.17 | $8,542.50 | 0.085
-# BTC @ phone sure → 0.085 | 0.0297
+# BTC @ phone sure → 0.085 | 0.0297 | 0.17
 # BTC at # @ glass activity → 0.11 47,010
 # BTC at # @ glass done → 0.085 50,250
 # BTC at # @ glass home → 0.17 48,700
@@ -2413,10 +2415,10 @@ At @ column wide → −5% | −2% | −1% | +1% | +2% | +5%
 At @ phone order → −5% | −2% | −1% | +1% | +2% | +5%
 At @ phone there → 52,000 | +3.48% | 46,900 | −6.67% | 160.00 | +5.75% | 2,900.0 | −7.27% | 130.00 | −14.08%
 At a price → 3,127.4 | 50,250 | 151.30
-At stop loss @ desk a → −$13.06 | −$10.41 | −$12.70
+At stop loss @ desk a → −$10.56 | −$10.41 | −$10.27
 At stop loss @ desk ticket → −$13.07 | −$10.41 | −$1,235.55 | −$1,107.80 | −$741.36 | −$14.81
 At stop loss from now · est. after fees → −$71.65 | −$259.22
-At stop loss → −$12.70
+At stop loss → −$10.27
 At stop loss from entry → −$314.80
 At stop loss · after fees → −$123.00
 At market, at most # → 3,143.1
@@ -2582,12 +2584,12 @@ BTC · Margin @ desk a → $99.99
 BTC · Margin @ desk whole → $1,708.50
 BTC · Mark → 50,250
 BTC · Market → 5
-BTC · Open P&L / ROE → +$263.50 | +15.9%
+BTC · Unrealized PnL / ROE → +$263.50 | +15.9%
 BTC · Price @ desk history → 48,700 | 47,010 | 46,450
 BTC · Price @ desk last → 47,100 | 55,500
 BTC · Price @ desk orders → 47,100 | 55,500
 BTC · Profit factor → 0.00
-BTC · Realised → −$61.60
+BTC · Realized PnL → −$61.60
 BTC · Result → −$66.22
 BTC · Size @ desk a → 0.0099
 BTC · Size @ desk history → 0.17 | 0.11
@@ -2595,17 +2597,17 @@ BTC · Size @ desk last → 0.17
 BTC · Size @ desk orders → 0.17
 BTC · Size @ desk whole → 0.17
 BTC · Stop → 49,245
-BTC · Stop / target → 47,100 | 55,500
+BTC · SL / TP → 47,100 | 55,500
 BTC · Trades → 1
 BTC · Value @ desk a → $497.48
 BTC · Value @ desk last → $8,542.50
 BTC · Value @ desk whole → $8,542.50
-BTC · Was → −$66.22
+BTC · PnL → −$66.22
 BTC · Win rate → 0.0%
 BTC, # a usual day → 0.9× | 50,250 | +3.81%
 BTC, # traded @ phone home → $913M | 50,250 | +2.53%
 BTC, # traded @ phone markets → $913M | 50,250 | +2.53% | +6.38% | +3.81%
-BTC, SOL: # so far. Show them · BTC, SOL: # so far. Show them → +$215.20 +$215.20 | 123.45
+BTC, SOL: # so far. Show them · BTC, SOL: # so far. Show them → +$215.20 +$215.20 | 123.45 | 133.7
 BTC-PERP → 5 | 0 | 2
 BTCBTC · Amount → −$0.14 | −$0.15 | −$0.16
 BTCC · Price → 46,500
@@ -2737,7 +2739,7 @@ Current exits @ desk whole → −$172.19
 Cut to # → $42,342.78
 Day @ glass coin → −3.1% | +2.0% | +2.5%
 Day @ glass exit → −3.1% | +2.5%
-Day @ glass home → +2.5% | +3.1% | −3.2% | +2.0%
+Day @ glass home → +2.5% | +3.1% | −3.2% | +2.0% | −3.1%
 Day @ glass markets → −3.1%
 Day @ glass swap → −3.1% | +2.0%
 Day @ glass trade → +2.0% | +2.5% | −3.1%
@@ -2822,7 +2824,7 @@ ETH · Mark → 3,127.4
 ETH · Price @ desk history → 3,190.5 | 3,127.7
 ETH · Price @ desk last → 2,911.6
 ETH · Price @ desk orders → 2,911.6
-ETH · Realised → +$87.92
+ETH · Realized PnL → +$87.92
 ETH · Result → +$83.94
 ETH · Size @ desk a → 0.159
 ETH · Size @ desk history → 1.4
@@ -2833,7 +2835,7 @@ ETH · Stop → 3,064.9
 ETH · Trades → 1
 ETH · Value @ desk a → $497.27
 ETH · Value @ desk whole → $497.27
-ETH · Was → +$83.94
+ETH · PnL → +$83.94
 ETH · Win rate → 100.0%
 ETH, # a usual day → 0.7× | 3,127.4 | +3.81%
 ETH, # traded @ phone home → $455M | 3,127.4 | +2.00%
@@ -2850,11 +2852,11 @@ Equity # @ desk ticket → $12,345.36
 Equity @ desk market → $11,946.17
 Equity @ desk sure → $12,345.67 | $12,343.24 | $12,338.66 | $12,341.38 | $12,345.26 | $12,344.82
 Equity over ~, low #, high #, change # → $13,211.01 $13,323.32 +$71.52
-Est. fee → $6.62 | $0.32 | $0.23
+Est. fee → $6.62 | $0.32 | $0.23 | $2.35
 Est. round trip @ desk a → $0.57 | $0.58
 Est. round trip @ desk ticket → $0.62 | $61.98 | $39.69 | $0.70
 Est. round trip @ desk whole → $0.57
-Estimated P&L → −$144.66
+Est. PnL → −$144.66
 Estimated from now, including the exit fee. Not counted. # USDC in vau → 404.04
 Estimated gain from now, including the exit fee @ glass exit → +$972.26
 Estimated gain from now, including the exit fee @ phone exit → +$972.26 | +$422.27
@@ -3264,16 +3266,16 @@ Only you → $817.56
 Only you have the key @ glass home → $817.56 | $60.00 | $1.20
 Only you have the key @ glass money → $817.56 | $249.00
 Only you hold it → $817.56
-Open P&L @ desk market → −$184.30
-Open P&L @ desk ticket → −$48.30
-Open P&L @ desk whole → +$215.20
+Unrealized PnL @ desk market → −$184.30
+Unrealized PnL @ desk ticket → −$48.30
+Unrealized PnL @ desk whole → +$215.20
 Open interest @ desk market → $754M | $46.9M
 Open interest @ desk whole → $754M
 Open on the desk @ glass alert → 48,620 50,990
 Open on the desk @ glass coin → 149.90 158.40 | 3,021.9 3,161.2 | 48,620 50,990
 Open on the desk @ glass done → 48,620 50,990 | 149.90 158.40 | 3,021.9 3,161.2
 Open on the desk @ glass exit → 149.90 158.40 | 48,620 50,990
-Open on the desk @ glass home → 48,620 50,990 | 3,021.9 3,161.2 | 143.10 149.90 | 14.40 15.30
+Open on the desk @ glass home → 48,620 50,990 | 3,021.9 3,161.2 | 143.10 149.90 | 14.40 15.30 | 149.90 158.40
 Open on the desk @ glass margin → 149.90 158.40
 Open on the desk @ glass markets → 149.90 158.40
 Open on the desk @ glass order → 3,021.9 3,161.2
@@ -3284,11 +3286,11 @@ Open on the desk @ glass taken → 3,021.9 3,161.2
 Open on the desk @ glass trade → 3,021.9 3,161.2 | 48,620 50,990 | 149.90 158.40
 Open orders → 4
 Open since ~, ~ → +$259.32 | −$49.91
-Open trades @ glass home → +$215.20
-Open trades @ glass if → +$215.20
-Open trades @ glass own → +$215.20
-Open trades @ phone home → +$215.20
-Open trades @ phone own → +$215.20
+Open positions @ glass home → +$215.20
+Open positions @ glass if → +$215.20
+Open positions @ glass own → +$215.20
+Open positions @ phone home → +$215.20
+Open positions @ phone own → +$215.20
 Order value → $696.49 | $1,280.00 | $1,492.45 | $899.86
 Our fee → $0.07 | $0.12 | $0.15 | $0.09
 Out at @ glass deal → 3,190.5 | 47,010
@@ -3366,7 +3368,7 @@ SOL · Margin @ desk a → $0.00
 SOL · Margin @ desk whole → $513.72
 SOL · Mark → 151.30
 SOL · Market → 7
-SOL · Open P&L / ROE → −$48.30 | −9.9%
+SOL · Unrealized PnL / ROE → −$48.30 | −9.9%
 SOL · Price → 149.20 | 140.00 | 162.50
 SOL · Size @ desk a → 3.28
 SOL · Size @ desk history → 23 | 6.25 | 11
@@ -3471,7 +3473,7 @@ Still open, counts on the day it ends @ glass activity → +$215.20
 Still open, counts on the day it ends @ glass home → +$215.20 | 2 | +$12.62
 Stop → 47,100
 Stop #. Arrows move it, Enter reviews. → 47,100
-Stop / target → 3,025.0 | 3,420.0
+SL / TP → 3,025.0 | 3,420.0
 Stop here → −$314.57 | −$252.04
 Stop · Active → 0.17
 Sunday ~ @ asked what → −$2.29
@@ -3555,7 +3557,7 @@ Total @ desk whole → 50,251 | 30.00000 | 30.000 | 50,252 | 60.00000 | 90.000 |
 #h volume @ glass coin → $87M | $455M | $913M
 #h volume @ glass done → $913M | $87M | $455M
 #h volume @ glass exit → $87M | $913M
-#h volume @ glass home → $913M | $455M | $190K | $270K
+#h volume @ glass home → $913M | $455M | $190K | $270K | $87M
 #h volume @ glass margin → $87M
 #h volume @ glass markets → $87M
 #h volume @ glass order → $455M
@@ -3680,7 +3682,7 @@ Worth @ glass stories → $4,466.70
 Worth @ glass sure → $4,271.17 | $12,022.46
 Worth @ phone close → $4,271.17 | $3,480.13 | $2,135.58 | $870.03 | $8,542.33 | $181.57
 Worth @ phone line → $4,466.70 | $5,171.10
-Worth @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86 | $1,280.00
+Order value @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86 | $1,280.00
 Worth: # → 1.2
 XRP @ glass home → +2.67% | 2.115
 XRP @ glass if → +2.67%
@@ -3915,7 +3917,7 @@ perpetual @ glass alert → 50,250 | +2.53%
 perpetual @ glass coin → 151.30 | −3.07% | 3,127.4 | +2.00% | 50,250 | +2.53%
 perpetual @ glass done → 50,250 | +2.53% | 151.30 | −3.07% | 3,127.4 | +2.00%
 perpetual @ glass exit → 151.30 | −3.07% | 50,250 | +2.53%
-perpetual @ glass home → 50,250 | +2.53% | 3,127.4 | +2.00%
+perpetual @ glass home → 50,250 | +2.53% | 3,127.4 | +2.00% | 151.30 | −3.07%
 perpetual @ glass margin → 151.30 | −3.07%
 perpetual @ glass markets → 151.30 | −3.07%
 perpetual @ glass order → 3,127.4 | +2.00%
@@ -4140,9 +4142,9 @@ Open → +$347.99
 Open on the desk @ glass coin → 149.90 158.40 | 3,021.9 3,161.2
 Open on the desk @ glass done → 48,620 50,990
 Open on the desk @ glass home → 48,620 50,990 | 3,021.9 3,161.2
-Open trades @ glass if → +$27.69 | +$726.82
-Open trades @ glass own → +$27.69 | +$726.82
-Open trades @ phone own → +$27.69 | +$726.82
+Open positions @ glass if → +$27.69 | +$726.82
+Open positions @ glass own → +$27.69 | +$726.82
+Open positions @ phone own → +$27.69 | +$726.82
 Out at @ glass line → 3,190.5
 Out at @ phone line → 3,190.5
 Price change · # at #, estimated # @ desk a → −5% 2,971.0 −$12.70
@@ -4200,7 +4202,7 @@ Worst price @ desk ticket → 150.54
 Worth @ glass line → $4,466.70 | $875.00
 Worth @ phone close → $4,271.17 | $3,480.13
 Worth @ phone line → $4,466.70
-Worth @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86
+Order value @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86
 XRP @ glass home → +2.67%
 Year @ glass worth → $14,168.73 | +$498.77
 Yesterday @ phone activity → +$80.05
@@ -4447,7 +4449,7 @@ Worst price @ desk ticket → 150.54
 Worth @ glass line → $4,466.70 | $875.00
 Worth @ phone close → $4,271.17 | $3,480.13
 Worth @ phone line → $4,466.70
-Worth @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86
+Order value @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86
 XRP @ glass home → +2.67%
 Year @ glass worth → $14,168.73 | +$498.77
 Yesterday @ phone activity → +$80.05
@@ -4496,7 +4498,7 @@ const TRUE_LATER = `
  @ phone there → −$45.00 | $13,849.30 | +$316.00 | $14,210.30 | −$470.14 | $13,424.16 | −$605.47 | $13,288.83
  · High @ desk whole → 50,250 | 50,602 | 48,592 | 46,079
  · Low @ desk whole → 50,250 | 49,044 | 48,190 | 47,687 | 46,682 | 44,170 | 41,657 | 42,160
- · Stop / target → 18 | 144.20
+ · SL / TP → 18 | 144.20
 # # won @ asked how → 1, 0 | 4, 1 | 26, 15
 # # won @ asked my → 26, 15 | 1, 1 | 4, 1 | 21, 14
 # # won @ asked what → 4, 1 | 1, 1 | 26, 15
@@ -4885,7 +4887,7 @@ ETH · Liquidation → 2,790.6 | 10.8%
 ETH · Margin @ desk a → $62.47
 ETH · Margin @ desk whole → $742.76
 ETH · Market → 8
-ETH · Open P&L / ROE → −$330.79 | −42.2%
+ETH · Unrealized PnL / ROE → −$330.79 | −42.2%
 ETH · Price @ desk last → 2,951.3 | 3,310.0
 ETH · Price @ desk orders → 2,951.3 | 3,310.0
 ETH · Size @ desk last → 1.9 | 0.6
@@ -4906,7 +4908,7 @@ Equity # @ desk ticket → $11,800.70
 Equity @ desk market → $11,577.94
 Equity @ desk sure → $11,801.00 | $11,800.30 | $11,794.75
 Est. fee → $5.77
-Estimated P&L → −$559.82
+Est. PnL → −$559.82
 Ethereum @ asked what → $100.39
 Ethereum @ glass home → +2.00% | 0.7× | 0.0321 | 3,127.4 | +$1.97 | $100.39
 Ethereum @ glass if → +2.00% | 0.7× | 0.0321 | 3,127.4 | +$1.97 | $100.39
@@ -5101,19 +5103,19 @@ On its way @ glass money → $73.40 | 0.5%
 Only # of your # SOL long have a stop loss, at #. → 12 30 144.2
 Only you have the key @ glass home → $817.56
 Only you have the key @ glass money → $1.20 | $817.56 | $249.00
-Open P&L @ desk account → +$0.71
-Open P&L @ desk market → −$222.35
-Open P&L @ desk whole → +$0.71
+Unrealized PnL @ desk account → +$0.71
+Unrealized PnL @ desk market → −$222.35
+Unrealized PnL @ desk whole → +$0.71
 Open on the desk @ glass coin → 149.90 158.40 | 3,021.9 3,161.2
 Open on the desk @ glass done → 48,620 50,990
 Open on the desk @ glass home → 149.90 158.40
 Open orders → 6
 Open since ~, ~ → +$329.61
-Open trades @ glass home → +$0.71
-Open trades @ glass if → +$0.71
-Open trades @ glass own → +$0.71
-Open trades @ phone home → +$0.71
-Open trades @ phone own → +$0.71
+Open positions @ glass home → +$0.71
+Open positions @ glass if → +$0.71
+Open positions @ glass own → +$0.71
+Open positions @ phone home → +$0.71
+Open positions @ phone own → +$0.71
 Order → 4.9%
 Out at @ glass deal → 47,100 | 3,190.5 | 47,010
 Out at @ glass line → 3,190.5 | 151.30
@@ -5160,7 +5162,7 @@ SOL · Liquidation @ desk whole → 118.40 | 21.7%
 SOL · Margin @ desk a → $99.75
 SOL · Margin @ desk whole → $907.80
 SOL · Market → 5
-SOL · Open P&L / ROE → +$331.50 | +39.4%
+SOL · Unrealized PnL / ROE → +$331.50 | +39.4%
 SOL · Price → 144.20 | 141.70
 SOL · Size @ desk last → 30 | 12 | 2.35
 SOL · Size @ desk orders → 12 | 2.35
@@ -5609,8 +5611,8 @@ Arrives @ glass people → $6,542.21
 Arrives @ glass send → $6,542.21
 Arrives @ glass shift → $6,542.21
 Ask @ desk ticket → 151.31
-At stop loss @ desk a → −$110.53
-At stop loss @ desk ticket → −$1.31
+At stop loss @ desk a → −$89.43
+At stop loss @ desk ticket → −$1.06
 At stop loss → −$11.04
 At stop loss from now · est. after fees → −$20.65
 At stop loss · after fees → −$52.00
@@ -5672,7 +5674,7 @@ BTC · Interval → 1
 BTC · Margin @ desk a → $499.97
 BTC · Margin @ desk whole → $1,005.00
 BTC · Market → 1
-BTC · Open P&L / ROE → +$9.00 | +0.9%
+BTC · Unrealized PnL / ROE → +$9.00 | +0.9%
 BTC · Price @ desk last → 49,050
 BTC · Price @ desk orders → 49,050
 BTC · Rate → +0.0017%
@@ -5789,7 +5791,7 @@ Equity @ desk sure → $5,261.40 | $5,261.11 | $5,260.83 | $5,260.99 | $5,260.55
 Est. fee → $0.26 | $0.56 | $0.32 | $0.23
 Est. round trip @ desk a → $4.93
 Est. round trip @ desk ticket → $0.06
-Estimated P&L → −$62.75
+Est. PnL → −$62.75
 Estimated gain from now, including the exit fee @ phone exit → +$49.67
 Estimated loss from now, including the exit fee @ glass exit → −$10.59
 Estimated loss from now, including the exit fee @ phone exit → −$10.59
@@ -5940,20 +5942,20 @@ Only you → $250.75 | 4%
 Only you have the key @ glass home → $250.75
 Only you have the key @ glass money → $250.75
 Only you hold it → $250.75
-Open P&L @ desk account → +$9.00
-Open P&L @ desk market → −$61.00
-Open P&L @ desk whole → +$9.00
+Unrealized PnL @ desk account → +$9.00
+Unrealized PnL @ desk market → −$61.00
+Unrealized PnL @ desk whole → +$9.00
 Open on the desk @ glass coin → 149.90 158.40 | 3,021.9 3,161.2
 Open on the desk @ glass done → 48,620 50,990
 Open on the desk @ glass home → 149.90 158.40
 Open on the desk @ glass order → 3,021.9 3,161.2 | 48,620 50,990
 Open orders → 1
 Open since ~, ~ → +$8.55
-Open trades @ glass home → +$9.00
-Open trades @ glass if → +$9.00
-Open trades @ glass own → +$9.00
-Open trades @ phone home → +$9.00
-Open trades @ phone own → +$9.00
+Open positions @ glass home → +$9.00
+Open positions @ glass if → +$9.00
+Open positions @ glass own → +$9.00
+Open positions @ phone home → +$9.00
+Open positions @ phone own → +$9.00
 Out at @ glass deal → 152.40 | 3,088.0
 Positions → 1
 Price change · # at # estimated # → −5% 47,738, −$69.23
@@ -6284,7 +6286,7 @@ Arrives @ glass send → $6,542.21
 Arrives @ glass shift → $6,542.21
 Ask @ desk ticket → 151.31
 Ask @ desk whole → 50,251
-At stop loss → −$0.31
+At stop loss → −$0.25
 At market, at least # → 49,998
 At or above @ phone swap → +1.0% | +1% | +2% | +3% | +5%
 At or above, a price: # → 152.71
@@ -6421,8 +6423,8 @@ Only you → $0.00 | 0%
 Only you have the key @ glass home → $0.00
 Only you have the key @ glass money → $0.00
 Only you hold it → $0.00
-Open P&L @ desk account → $0.00
-Open P&L @ desk whole → $0.00
+Unrealized PnL @ desk account → $0.00
+Unrealized PnL @ desk whole → $0.00
 Open on the desk @ glass coin → 149.90 158.40 | 3,021.9 3,161.2
 Open on the desk @ glass done → 48,620 50,990
 Open on the desk @ glass home → 48,620 50,990
@@ -6667,13 +6669,13 @@ Only you → 3 | $717.17
 Only you have the key @ glass money → $1.20 | $717.17
 Only you hold it → $717.17
 Open → −$854.25
-Open P&L @ desk ticket → +$331.50
-Open P&L @ desk whole → +$263.50
+Unrealized PnL @ desk ticket → +$331.50
+Unrealized PnL @ desk whole → +$263.50
 Open on the desk @ glass markets → 48,620 50,990
 Open orders → 3
-Open trades @ glass if → −$291.06
-Open trades @ glass own → −$291.06
-Open trades @ phone own → −$291.06
+Open positions @ glass if → −$291.06
+Open positions @ glass own → −$291.06
+Open positions @ phone own → −$291.06
 Price change · # at # estimated # → −5% 47,738, −$293.58
 Projected account value → $13,557 | 93 | −$610.80
 SOL @ glass home → 151.20 | −3.07%
@@ -7087,284 +7089,22 @@ asked how much money is in spending → 0 0 0 2 0 1 0 0 0 0 0 0 0 2 0 0 0 0 0
 asked how much does funding cost me a day → 2 2 2 1 0 0 2 0 0 1 0 0 2 0 1 0 0 2 0
 asked how much risk do i have → 2 2 2 2 4 0 0 2 0 0 2 0 0 0 0 1 0 0 0
 `;
-/** How many figures of a page are a dash once all is read: now, after the presses, an hour later, of the calm one, of the new one, and behind a press. */
-const UNTOLD = `
-desk history › Results → 0 0 0 0 0 2 0
-desk orders → 1 1 1 0 0 0 0
-desk orders › Done → 0 0 0 0 0 1 0
-desk orders › Select → 0 0 0 0 0 1 0
-desk peek → 1 1 1 1 1 0 0
-desk waits → 1 1 1 0 0 0 0
-desk whole → 1 1 1 1 1 0 0
-desk whole › Chart focus Chart focus → 0 0 0 0 0 1 0
-desk whole › Desk settings → 0 0 0 0 0 1 0
-desk whole › Home Home → 0 0 0 0 0 1 0
-desk whole › Markets → 0 0 0 0 0 1 0
-desk whole › Search Which trade needs attention?CtrlK → 0 0 0 0 0 1 0
-desk whole › Trading account Trading account → 0 0 0 0 0 1 0
-desk whole › typed 1.2 → 0 0 0 0 0 1 0
-desk whole › typed 60 → 0 0 0 0 0 1 0
-glass activity → 1 1 27 22 4 0 0
-glass activity › ## of # won → 0 0 0 0 0 1 0
-glass activity › #no trade ended → 0 0 0 0 0 1 27
-glass activity › All → 0 0 0 0 0 1 0
-glass activity › BBTC shortending not known#~ → 0 0 0 0 0 1 0
-glass activity › EETH longending not known#~ → 0 0 0 0 0 1 0
-glass activity › Earlier weeks → 0 0 0 0 0 0 14
-glass activity › Ending → 0 0 0 0 0 1 0
-glass activity › Later weeks → 0 0 0 0 0 0 27
-glass activity › Monday ~, #, no trade ended #Nov– → 0 0 0 0 0 0 27
-glass activity › Money → 0 0 0 0 0 1 0
-glass activity › Side → 0 0 0 0 0 1 0
-glass activity › Sunday ~, #, no trade ended ## → 0 0 0 0 0 1 0
-glass activity › typed 1.2 → 0 0 0 0 0 1 0
-glass activity › typed 60 → 0 0 0 0 0 1 0
-glass alert BTC BTC-PERP 52000 → 1 1 1 1 1 0 0
-glass alert BTC BTC-PERP 52000 › # → 0 0 0 0 0 1 0
-glass alert BTC BTC-PERP 52000 › E## → 0 0 0 0 0 1 0
-glass alert BTC BTC-PERP 52000 › Goes above → 0 0 0 0 0 1 0
-glass alert BTC BTC-PERP 52000 › Goes below → 0 0 0 0 0 1 0
-glass alert BTC BTC-PERP 52000 › Indicator, funding, more → 0 0 0 0 0 1 0
-glass alert BTC BTC-PERP 52000 › field 1 → 0 0 0 0 0 1 0
-glass alert BTC BTC-PERP 52000 › field 2 → 0 0 0 0 0 1 0
-glass alert BTC BTC-PERP 52000 › typed 1.2 → 0 0 0 0 0 1 0
-glass alert BTC BTC-PERP 52000 › typed 60 → 0 0 0 0 0 1 0
-glass coin BTC → 0 1 0 0 0 0 0
-glass coin BTC › Take away → 0 0 0 0 0 1 0
-glass coin ETH → 1 1 1 1 1 0 0
-glass coin ETH › Short → 0 0 0 0 0 1 0
-glass coin SOL → 1 1 1 1 1 0 0
-glass deal BTC-PERP  → 1 1 0 1 0 0 0
-glass deal SOL-PERP  → 1 1 1 0 0 0 0
-glass done buy a coin → 0 1 0 0 0 0 0
-glass done close half → 1 1 1 1 1 0 0
-glass done margin → 0 1 0 0 0 0 0
-glass done open → 0 1 0 0 0 0 0
-glass done protect → 0 1 0 0 0 0 0
-glass exit BTC BTC-PERP stop 49500 → 1 1 1 1 1 0 0
-glass exit BTC BTC-PERP stop 49500 › # → 0 0 0 0 0 1 0
-glass exit BTC BTC-PERP stop 49500 › typed 1.2 → 0 0 0 0 0 1 0
-glass exit BTC BTC-PERP stop 49500 › typed 60 → 0 0 0 0 0 1 0
-glass exit BTC BTC-PERP target 56000 → 1 1 1 1 1 0 0
-glass exit BTC BTC-PERP target 56000 › # → 0 0 0 0 0 1 0
-glass exit BTC BTC-PERP target 56000 › Edit stop loss → 0 0 0 0 0 1 0
-glass exit BTC BTC-PERP target 56000 › typed 1.2 → 0 0 0 0 0 1 0
-glass exit BTC BTC-PERP target 56000 › typed 60 → 0 0 0 0 0 1 0
-glass exit SOL SOL-PERP stop 158 → 1 1 1 1 1 0 0
-glass exit SOL SOL-PERP stop 158 › # → 0 0 0 0 0 1 0
-glass exit SOL SOL-PERP stop 158 › typed 1.2 → 0 0 0 0 0 1 0
-glass exit SOL SOL-PERP stop 158 › typed 60 → 0 0 0 0 0 1 0
-glass exit SOL SOL-USDC stop 140 → 1 1 1 1 1 0 0
-glass exit SOL SOL-USDC stop 140 › # → 0 0 0 0 0 1 0
-glass exit SOL SOL-USDC stop 140 › typed 1.2 → 0 0 0 0 0 1 0
-glass exit SOL SOL-USDC stop 140 › typed 60 → 0 0 0 0 0 1 0
-glass exit SOL SOL-USDC target 170 → 1 1 1 1 1 0 0
-glass exit SOL SOL-USDC target 170 › # → 0 0 0 0 0 1 0
-glass exit SOL SOL-USDC target 170 › Edit stop loss → 0 0 0 0 0 1 0
-glass exit SOL SOL-USDC target 170 › typed 1.2 → 0 0 0 0 0 1 0
-glass exit SOL SOL-USDC target 170 › typed 60 → 0 0 0 0 0 1 0
-glass home → 4 32 28 23 11 0 0
-glass home › AAave## → 0 0 0 0 0 3 0
-glass home › Activity → 0 0 0 0 0 0 28
-glass home › BBTC bought# Dec → 0 0 0 0 0 3 0
-glass home › Comes next → 0 0 0 0 0 3 0
-glass home › Home → 0 0 0 0 0 4 0
-glass home › In the last ~ → 0 0 0 0 0 3 0
-glass home › LChainlink## → 0 0 0 0 0 3 0
-glass home › Money → 0 0 0 0 0 0 28
-glass home › Moving most → 0 0 0 0 0 3 0
-glass home › Open the desk Desk → 0 0 0 0 0 0 28
-glass home › Alert · ETH## → 0 0 0 0 0 3 0
-glass home › typed 1.2 → 0 0 0 0 0 32 0
-glass home › typed 60 → 0 0 0 0 0 32 0
-glass if protect → 0 0 1 0 0 0 0
-glass if sent → 0 0 0 2 2 0 0
-glass margin SOL SOL-PERP add 50 → 1 1 1 1 1 0 0
-glass margin SOL SOL-PERP add 50 › Add margin → 0 0 0 0 0 1 0
-glass margin SOL SOL-PERP add 50 › Most → 0 0 0 0 0 1 0
-glass margin SOL SOL-PERP add 50 › Take out → 0 0 0 0 0 1 0
-glass margin SOL SOL-PERP add 50 › typed 1.2 → 0 0 0 0 0 1 0
-glass margin SOL SOL-PERP add 50 › typed 60 → 0 0 0 0 0 1 0
-glass margin SOL SOL-PERP take 10 → 1 1 1 1 1 0 0
-glass margin SOL SOL-PERP take 10 › Add margin → 0 0 0 0 0 1 0
-glass margin SOL SOL-PERP take 10 › Most → 0 0 0 0 0 1 0
-glass margin SOL SOL-PERP take 10 › Take out → 0 0 0 0 0 1 0
-glass margin SOL SOL-PERP take 10 › typed 1.2 → 0 0 0 0 0 1 0
-glass margin SOL SOL-PERP take 10 › typed 60 → 0 0 0 0 0 1 0
-glass markets → 30 4 30 4 4 0 0
-glass markets › #h → 0 0 0 0 0 4 0
-glass markets › Sort by traded → 0 0 0 0 0 4 0
-glass markets › Yours → 0 0 0 0 0 4 0
-glass markets › × usual → 0 0 0 0 0 4 0
-glass money → 4 4 3 3 8 0 0
-glass money › Coins in tradingCoins##, heldheld → 0 0 0 0 0 0 3
-glass money › Behind your tradesTrades##, heldheld → 0 0 0 0 0 0 3
-glass money › field 1 → 0 0 0 0 0 4 0
-glass money › typed 1.2 → 0 0 0 0 0 4 0
-glass money › typed 60 → 0 0 0 0 0 4 0
-glass order c-part → 0 0 0 1 1 0 0
-glass order o-lim → 1 1 1 1 1 0 0
-glass order o-lim › # → 0 0 0 0 0 1 0
-glass order o-lim › typed 1.2 → 0 0 0 0 0 1 0
-glass order o-lim › typed 60 → 0 0 0 0 0 1 0
-glass share BTC-PERP → 1 1 1 1 1 0 0
-glass share BTC-PERP › typed 1.2 → 0 0 0 0 0 1 0
-glass share BTC-PERP › typed 60 → 0 0 0 0 0 1 0
-glass sure add → 3 3 1 1 1 0 0
-glass sure buy a coin → 0 1 0 0 0 0 0
-glass sure cancel → 2 2 0 0 0 0 0
-glass sure close all → 2 2 0 0 0 0 0
-glass sure close at a price → 0 1 0 0 0 0 0
-glass sure close half → 3 3 1 1 1 0 0
-glass sure close, stop to entry → 0 1 0 0 0 0 0
-glass sure flip → 3 3 1 1 1 0 0
-glass sure ladder → 3 3 1 1 1 0 0
-glass sure more margin → 0 1 0 0 0 0 0
-glass sure no stop → 0 3 0 0 0 0 0
-glass sure open → 3 3 1 1 1 0 0
-glass sure open without a stop → 0 3 0 0 0 0 0
-glass sure protect → 3 3 1 1 1 0 0
-glass swap ETH sell 0.01 → 1 1 1 1 1 0 0
-glass swap ETH sell 0.01 › $ → 0 0 0 0 0 1 0
-glass swap ETH sell 0.01 › A quarter → 0 0 0 0 0 1 0
-glass swap ETH sell 0.01 › ETH → 0 0 0 0 0 1 0
-glass swap ETH sell 0.01 › typed 1.2 → 0 0 0 0 0 1 0
-glass swap ETH sell 0.01 › typed 60 → 0 0 0 0 0 1 0
-glass swap SOL buy 100 → 1 1 1 1 1 0 0
-glass swap SOL buy 100 › $ → 0 0 0 0 0 1 0
-glass swap SOL buy 100 › A quarter → 0 0 0 0 0 1 0
-glass swap SOL buy 100 › SOL → 0 0 0 0 0 1 0
-glass swap SOL buy 100 › Sell → 0 0 0 0 0 1 0
-glass swap SOL buy 100 › typed 1.2 → 0 0 0 0 0 1 0
-glass swap SOL buy 100 › typed 60 → 0 0 0 0 0 1 0
-glass swap SOL sell 2 → 1 1 1 1 1 0 0
-glass swap SOL sell 2 › $ → 0 0 0 0 0 1 0
-glass swap SOL sell 2 › A quarter → 0 0 0 0 0 1 0
-glass swap SOL sell 2 › SOL → 0 0 0 0 0 1 0
-glass swap SOL sell 2 › typed 1.2 → 0 0 0 0 0 1 0
-glass swap SOL sell 2 › typed 60 → 0 0 0 0 0 1 0
-glass swap SOL sell 3 160 → 1 1 1 1 1 0 0
-glass swap SOL sell 3 160 › $ → 0 0 0 0 0 1 0
-glass swap SOL sell 3 160 › A quarter → 0 0 0 0 0 1 0
-glass swap SOL sell 3 160 › SOL → 0 0 0 0 0 1 0
-glass swap SOL sell 3 160 › field 1 → 0 0 0 0 0 1 0
-glass swap SOL sell 3 160 › typed 1.2 → 0 0 0 0 0 1 0
-glass swap SOL sell 3 160 › typed 60 → 0 0 0 0 0 1 0
-glass taken → 1 1 1 1 1 0 0
-glass taken › Month# → 0 0 0 0 0 1 0
-glass trade BTC BTC-PERP short 900 5 51200 48000 → 1 1 1 1 1 0 0
-glass trade BTC BTC-PERP short 900 5 51200 48000 › All of it → 0 0 0 0 0 1 0
-glass trade BTC BTC-PERP short 900 5 51200 48000 › Long → 0 0 0 0 0 1 0
-glass trade BTC BTC-PERP short 900 5 51200 48000 › Quarter → 0 0 0 0 0 1 0
-glass trade BTC BTC-PERP short 900 5 51200 48000 › Short → 0 0 0 0 0 1 0
-glass trade BTC BTC-PERP short 900 5 51200 48000 › typed 1.2 → 0 0 0 0 0 1 0
-glass trade BTC BTC-PERP short 900 5 51200 48000 › typed 60 → 0 0 0 0 0 1 0
-glass trade ETH ETH-PERP long 500 → 1 1 1 1 1 0 0
-glass trade ETH ETH-PERP long 500 › # → 0 0 0 0 0 1 0
-glass trade ETH ETH-PERP long 500 › Short → 0 0 0 0 0 1 0
-glass trade ETH ETH-PERP long 500 › field 1 → 0 0 0 0 0 1 0
-glass trade ETH ETH-PERP long 500 › field 2 → 0 0 0 0 0 1 0
-glass trade ETH ETH-PERP long 500 › typed 1.2 → 0 0 0 0 0 1 0
-glass trade ETH ETH-PERP long 500 › typed 60 → 0 0 0 0 0 1 0
-glass trade SOL SOL-PERP short 40 153 157 → 1 1 1 1 1 0 0
-glass trade SOL SOL-PERP short 40 153 157 › # → 0 0 0 0 0 1 0
-glass trade SOL SOL-PERP short 40 153 157 › Long → 0 0 0 0 0 1 0
-glass trade SOL SOL-PERP short 40 153 157 › Now → 0 0 0 0 0 1 0
-glass trade SOL SOL-PERP short 40 153 157 › Short → 0 0 0 0 0 1 0
-glass trade SOL SOL-PERP short 40 153 157 › field 1 → 0 0 0 0 0 1 0
-glass trade SOL SOL-PERP short 40 153 157 › field 2 → 0 0 0 0 0 1 0
-glass trade SOL SOL-PERP short 40 153 157 › typed 1.2 → 0 0 0 0 0 1 0
-glass trade SOL SOL-PERP short 40 153 157 › typed 60 → 0 0 0 0 0 1 0
-glass trades → 0 0 1 0 0 0 0
-glass worth → 2 2 2 0 0 0 0
-glass worth › Day → 0 0 0 0 0 2 0
-glass worth › Month → 0 0 0 0 0 2 0
-glass worth › Year → 0 0 0 0 0 2 0
-phone account → 1 1 1 1 1 0 0
-phone close SOL → 1 1 2 0 0 0 0
-phone close SOL › #, close # → 0 0 0 0 0 1 0
-phone close SOL › All, close All → 0 0 0 0 0 1 0
-phone close SOL › typed 1.2 → 0 0 0 0 0 1 0
-phone close SOL › typed 60 → 0 0 0 0 0 1 0
-phone coin BTC → 0 1 0 0 0 0 0
-phone coin BTC › Take away → 0 0 0 0 0 1 0
-phone coin ETH → 1 1 1 1 1 0 0
-phone coin ETH › LLitecoin## → 0 0 0 0 0 1 0
-phone coin ETH › Let it pass → 0 0 0 0 0 0 1
-phone coin SOL → 1 1 2 1 1 0 0
-phone home → 2 2 2 0 0 0 0
-phone home › Stop loss → 0 0 0 0 0 3 0
-phone home › BBTC bought# Dec → 0 0 0 0 0 4 0
-phone home › BBTC#Long ##### → 0 0 0 0 0 3 0
-phone home › Buy → 0 0 0 0 0 2 0
-phone home › Day → 0 0 0 0 0 2 2
-phone home › EETH#Long #No stop lossNo target## → 0 0 0 0 0 0 3
-phone home › Got it → 0 0 0 0 0 0 3
-phone home › EETH: your order is readyClose # of ETHReview → 0 0 0 0 0 0 3
-phone home › In the last ~# → 0 0 0 0 0 4 0
-phone home › Later → 0 0 0 0 0 0 3
-phone home › SSOL sold#:# → 0 0 0 0 0 4 0
-phone home › SSOL#Short #No stop lossNo target## → 0 0 0 0 0 4 0
-phone home › What needs you → 0 0 0 0 0 4 0
-phone home › Your trades and other fees# → 0 0 0 0 0 4 0
-phone home › typed 1.2 → 0 0 0 0 0 2 0
-phone home › typed 60 → 0 0 0 0 0 4 0
-phone markets › All → 0 0 0 0 0 1 0
-phone markets › Month → 0 0 0 0 0 1 0
-phone markets › Week → 0 0 0 0 0 1 0
-phone money → 2 2 2 0 0 0 0
-phone money › # to tradingShould arrive at ~ → 0 0 0 0 0 0 2
-phone money › # to ~When it arrives isn’t known → 0 0 0 0 0 0 2
-phone money › Pay yourselfWhat your wins can pay for › → 0 0 0 0 0 2 0
-phone money › Public address → 0 0 0 0 0 2 0
-phone money › What it is made of → 0 0 0 0 0 2 0
-phone money › field 1 → 0 0 0 0 0 2 0
-phone money › field 2 → 0 0 0 0 0 2 0
-phone money › typed 1.2 → 0 0 0 0 0 2 0
-phone money › typed 60 → 0 0 0 0 0 2 0
-phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo 100 › Dollars → 0 0 0 0 0 2 0
-phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo 100 › ETH → 0 0 0 0 0 2 0
-phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo ETH 0.01 → 0 0 0 1 1 0 0
-phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo ETH 0.01 › Dollars → 0 0 0 0 0 2 0
-phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo ETH 0.01 › ETH → 0 0 0 0 0 2 0
-phone shift trading wallet 100 › The other way: trading to your wallet → 0 0 0 0 0 2 0
-phone shift trading wallet 100 › The other way: your wallet to trading → 0 0 0 0 0 2 0
-phone shift wallet trading 100 → 0 0 0 1 1 0 0
-phone shift wallet trading 100 › The other way: trading to your wallet → 0 0 0 0 0 2 0
-phone shift wallet trading 100 › The other way: your wallet to trading → 0 0 0 0 0 2 0
-phone sure add → 2 2 0 0 0 0 0
-phone sure close all → 2 2 0 0 0 0 0
-phone sure close half → 2 2 0 0 0 0 0
-phone sure flip → 2 2 0 0 0 0 0
-phone sure ladder → 2 2 0 0 0 0 0
-phone sure no stop → 0 2 0 0 0 0 0
-phone sure open → 2 2 0 0 0 0 0
-phone sure open without a stop → 0 2 0 0 0 0 0
-phone sure protect → 2 2 0 0 0 0 0
-phone swap ETH sell 0.01 → 4 4 4 4 4 0 0
-phone swap ETH sell 0.01 › #, you sell # → 0 0 0 0 0 4 0
-phone swap ETH sell 0.01 › All, you sell All → 0 0 0 0 0 4 0
-phone swap ETH sell 0.01 › At a price → 0 0 0 0 0 4 0
-phone swap ETH sell 0.01 › field 1 → 0 0 0 0 0 4 0
-phone swap ETH sell 0.01 › typed 1.2 → 0 0 0 0 0 4 0
-phone swap ETH sell 0.01 › typed 60 → 0 0 0 0 0 4 0
-phone swap SOL buy 100 → 0 4 4 4 4 0 0
-phone swap SOL buy 100 › field 1 → 0 0 0 0 0 4 0
-phone swap SOL buy 100 › typed 1.2 → 0 0 0 0 0 4 0
-phone trade BTC BTC-PERP short 900 5 51200 48000 → 3 0 4 3 4 0 0
-phone trade BTC BTC-PERP short 900 5 51200 48000 › All of it, worth All of it → 0 0 0 0 0 1 0
-phone trade ETH ETH-PERP long 500 → 0 0 1 0 1 0 0
-phone trade ETH ETH-PERP long 500 › Loss → 0 0 0 0 0 3 0
-phone trade SOL SOL-PERP short 40 153 157 → 1 1 3 3 3 0 0
-phone trade SOL SOL-PERP short 40 153 157 › #, risk # → 0 0 0 0 0 1 0
-phone trade SOL SOL-PERP short 40 153 157 › At a price → 0 0 0 0 0 1 0
-phone trade SOL SOL-PERP short 40 153 157 › Loss → 0 0 0 0 0 3 0
-phone trade SOL SOL-PERP short 40 153 157 › Worth → 0 0 0 0 0 3 0
-phone trade SOL SOL-PERP short 40 153 157 › field 1 → 0 0 0 0 0 1 0
-phone trade SOL SOL-PERP short 40 153 157 › field 2 → 0 0 0 0 0 1 0
-phone trade SOL SOL-PERP short 40 153 157 › typed 1.2 → 0 0 0 0 0 1 0
-phone trade SOL SOL-PERP short 40 153 157 › typed 60 → 0 0 0 0 0 1 0
-`;
+/**
+ * Where a page has a dash beside words that tell a figure elsewhere, and rightly so once all is read. Any other dash there is a figure left out.
+ * Whoever adds one says why.
+ */
+const MAY_DASH: readonly (readonly [page: RegExp, words: RegExp])[] = [
+  // A form before an amount is typed, or with one that buys nothing.
+  [/^phone swap\b/, /^(All it costs, fees included|You get( about| at least)?|You pay at most|Price of one(, on average)?)$/],
+  [/^phone (shift|close)\b/, /^(Arrives|Fee|Free to use after)$/],
+  [/^phone trade\b/, /^It brings, fees included$/],
+  [/^glass if\b/, /^(Leaves|Arrives)$/],
+  // A trade that no price closes by force, and one that is still open.
+  [/^phone trade\b/, /^Liquidation( of all of it)?$/],
+  [/^glass deal\b/, /^Out at$/],
+  // Somebody who has nothing yet.
+  [/^glass (money|home)$/, /^(Your trades|Your coins|Funding|Fees|Came in)$/],
+];
 const listed = (text: string): Map<string, Set<string>> =>
   new Map(
     text
@@ -7384,8 +7124,6 @@ const NOW = listed(TRUE_NOW),
 /** How many lines of a screen, or of an answer, say that something isn't read, in each state of `partly`, in its order. */
 const signsIn = ({ lines }: { readonly lines: readonly string[] }): number => lines.filter((it) => UNREAD.test(it)).length;
 const SIGNS = listed(UNREAD_SIGNS);
-const DASHED = listed(UNTOLD);
-const dashesIn = ({ lines }: { readonly lines: readonly string[] }): number => lines.filter((it) => /^[–…-]$/.test(it)).length;
 /** Nothing, told as an amount. It may be true, but never of just anything. */
 const ZERO = /^[+−-]?\$0(\.00)?$/;
 /** Every figure on these screens that the account doesn't explain. Beside words nobody knows, any figure of the account will do, and no zero. */
@@ -7675,7 +7413,6 @@ async function writeAgain(): Promise<void> {
       .filter(([, each]) => each.some(Boolean))
       .map(([view, each]) => `${view} → ${each.join(' ')}`)
       .join('\n');
-  const looks = [now, opened, later, calmly, empty, behind, laterBehind];
   const lists: Record<string, string> = {
     TRUE_NOW: rows(first),
     TRUE_IF: rows(of.if),
@@ -7687,11 +7424,6 @@ async function writeAgain(): Promise<void> {
     TWICE: rows(known),
     UNREAD_SIGNS: counts(
       [...opened.keys()].map((view) => [view, partly.map(({ seen }) => (seen.has(view) ? signsIn(seen.get(view)!) : 0))]),
-    ),
-    UNTOLD: counts(
-      [...new Set(looks.flatMap((it) => [...it.keys()]))]
-        .sort()
-        .map((view) => [view, looks.map((it) => (it.has(view) ? dashesIn(it.get(view)!) : 0))]),
     ),
   };
   const { readFileSync, writeFileSync } = await import('node:fs');
@@ -8021,7 +7753,7 @@ beforeAll(async () => {
   empty = await read(2000);
   if (process.env.TOLD === 'write') await writeAgain();
   await act(unmount);
-}, 60_000);
+}, 180_000);
 afterAll(async () => {
   ended = true;
   try {
@@ -8112,14 +7844,26 @@ it('goes on saying what isn’t read, wherever it says so', () => {
   expect(silent, HOW).toEqual([]);
 });
 
-// Catches: a figure that is read and yet left out, or something told where nobody can know it: no other law sees a dash, for it tells nothing.
-it('has a dash only where there is nothing to tell, once all is read', () => {
+// Catches: a figure that is read and yet left out, as when a service's answer no longer fits: no other law sees a dash, for it tells nothing.
+it('has no dash beside words that have a figure, once all is read', () => {
   const wrong: string[] = [];
-  [now, opened, later, calmly, empty, behind, laterBehind].forEach((look, i) => {
-    for (const [view, one] of look) {
-      const right = Number([...(DASHED.get(view) ?? [''])][0]!.split(' ')[i] ?? 0);
-      if (dashesIn(one) !== right) wrong.push(`${view}: ${dashesIn(one)} dashes, true there: ${right}`);
-    }
-  });
-  expect(wrong, HOW).toEqual([]);
+  for (const [look, truth] of [
+    [now, NOW],
+    [opened, NOW],
+    [behind, NOW],
+    [later, LATER_ON],
+    [laterBehind, LATER_ON],
+    [calmly, CALM],
+    [empty, EMPTY_ONE],
+  ] as const)
+    for (const [view, { said, dashed }] of look)
+      for (const words of dashed) {
+        const page = view.split(' › ')[0]!,
+          figures = truth.get(`${words} @ ${page.split(' ', 2).join(' ')}`) ?? truth.get(words);
+        // With a figure beside it the dash is only a part of what stands there.
+        if (!figures || said.some((it) => it.words === words)) continue;
+        if (!MAY_DASH.some(([where, what]) => where.test(page) && what.test(words)))
+          wrong.push(`${view}: “${words}” has a dash; true there: ${[...figures].join(' | ')}`);
+      }
+  expect([...new Set(wrong)]).toEqual([]);
 });

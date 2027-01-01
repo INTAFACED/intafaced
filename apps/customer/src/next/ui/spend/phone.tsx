@@ -33,7 +33,7 @@ export function PhoneSpend({ said: { label, figure, limit, parts, trading } }: {
           {trading.words}
           {trading.bring ? (
             <button type="button" onClick={() => open(trading.bring!, -1)}>
-              Bring it over
+              Transfer from Trading
             </button>
           ) : null}
           {trading.free ? (

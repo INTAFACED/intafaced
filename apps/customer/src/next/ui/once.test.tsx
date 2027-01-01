@@ -798,7 +798,7 @@ test.each<[string, JSX.Element]>([
   for (let i = 0; i < 80; i += 1) {
     await pass(500);
     expect(box.textContent).toContain('TEST');
-    expect(box.textContent).not.toMatch(/sent yet|set yet|Reading the|longer than usual|Look once, then hold/);
+    expect(box.textContent).not.toMatch(/sent yet|set yet|Reading the|longer than usual|Review order|Look once, then hold/);
   }
   expect(sent).toHaveLength(1);
 });

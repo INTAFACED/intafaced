@@ -15,7 +15,7 @@ import {
   type ReactNode,
 } from 'react';
 import { answerTo } from '../../base/answer-to.ts';
-import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, reviewStop, targetOf, wholeAhead } from '../../base/exits.ts';
+import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, reviewLine, reviewStop, targetOf, wholeAhead } from '../../base/exits.ts';
 import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays, worthName } from '../../base/aside.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
@@ -498,7 +498,7 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
         sub={state === 'read' ? `${none ? 'Not set yet. ' : ''}Look once, press once` : GOING[state]}
       />
       <div className="body">
-        {no ? <Words warn>{plain(no)}</Words> : <p className="lead">{r && !old ? plain(r.words) : waits}</p>}
+        {no ? <Words warn>{plain(no)}</Words> : <p className="lead">{r && !old ? plain(reviewLine(r)) : waits}</p>}
         {r?.changed?.map((x) => (
           <Words key={x} warn>
             {x}
@@ -928,10 +928,8 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
         {market && buys
           ? next('alert', 'bell', 'Set price alert', { k: 'alert', id: (coinOf(plug, market) as { id: string }).id, market })
           : null}
-        {next('next', 'clock', 'What comes next', { k: 'next' })}
-        {!need && now.stands && waiting.none && safe.clear && (market ? clear : every) ? (
-          <Words>Nothing else needs you. You can leave it alone.</Words>
-        ) : null}
+        {next('next', 'clock', 'Upcoming', { k: 'next' })}
+        {!need && now.stands && waiting.none && safe.clear && (market ? clear : every) ? <Words>No action pending.</Words> : null}
         <Soonest most={rows - 14} ended={became === 'closed' ? market : null} />
       </div>
     </>

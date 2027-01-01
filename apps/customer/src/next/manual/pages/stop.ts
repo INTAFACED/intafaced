@@ -54,7 +54,7 @@ export default {
               'New order',
               `Type the price under ${named(stopCap())} on the ticket. If it isn’t there, open **Details** or tick ${named(stopCap())}. The stop goes out with your order.`,
             ],
-            ['Open trade, Desk', 'In **Positions**, press the pencil under **Stop / target**.'],
+            ['Open trade, Desk', 'In **Positions**, press the pencil under **SL / TP**.'],
             [
               'Open trade, Home and phone',
               `Open the trade and press **Stop loss**, ${named(stopAction(false))} or ${named(stopAction(true))}.`,
@@ -117,7 +117,7 @@ export default {
     {
       title: 'Check that it stands',
       has: [
-        `Look at **Stop / target** in **Positions**. A price there covers the whole trade, and a trailing stop shows its distance too. ${named(noStopStatus())}, **Late**, **Waiting** and **Unconfirmed** mean that you can’t count on a stop yet.`,
+        `Look at **SL / TP** in **Positions**. A price there covers the whole trade, and a trailing stop shows its distance too. ${named(noStopStatus())}, **Late**, **Waiting** and **Unconfirmed** mean that you can’t count on a stop yet.`,
       ],
     },
   ],

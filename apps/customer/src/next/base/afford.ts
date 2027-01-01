@@ -133,7 +133,10 @@ export function afford(f: AffordFacts): Afford | null {
     return say(`${ends}, ${dollars(sub(due, left), 'ceil')} short of ${i ? 'your bills up to ' : ''}${b.name}, ${dueIn(b.days)}.`, true);
   }
   const [next] = bills;
-  if (!next) return say(`${ends}.`);
+  if (!next) {
+    if (v.riskSummary?.market && !others.length && !adds && !part && !missing) return null;
+    return say(`${ends}.`);
+  }
   // The other trades keep money back that no bill can have, so without that reading nothing is called covered.
   if (
     !f.impact ||

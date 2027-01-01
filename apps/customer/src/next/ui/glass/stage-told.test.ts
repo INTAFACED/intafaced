@@ -815,13 +815,13 @@ it('says whether the account can be left alone, and what needs the person', () =
     ['BTC has no stop.'],
     'Set a stop loss for BTC',
   ]);
-  expect(asks({ leaving: live(leaving) })).toEqual(['Your account is still being read', [leaving.words], 'What comes next']);
+  expect(asks({ leaving: live(leaving) })).toEqual(['Your account is still being read', [leaving.words], 'Upcoming']);
   expect(title(plug({ leaving: { read: () => ({ is: 'loading' }), watch: () => () => undefined } }), 'can i walk away')).toBe(
     'Your trades are still being read',
   );
   const hurts = asked(plug({ dangers: live([bare]) }), 'what can hurt me', false);
   expect([hurts?.title, hurts?.lines.map((l) => [l.words, l.text])]).toEqual([
-    'One thing needs you',
+    '1 item to review',
     [['BTC has no stop', '$2,090.92 if it falls 50%']],
   ]);
 
@@ -873,7 +873,7 @@ it('says whether the account can be left alone, and what needs the person', () =
     };
   const waits = '“Buy the dip” on BTC ended by itself. $999.13 waits in its account.';
   expect(nowOf([])).toEqual(['An idea of yours ended', [waits]]);
-  expect(nowOf([], bare)).toEqual(['One thing needs you', ['BTC has no stop', waits]]);
+  expect(nowOf([], bare)).toEqual(['1 item to review', ['BTC has no stop', waits]]);
   // Put away on Home is put away here.
   expect(nowOf(['r1'])).toEqual(['Nothing of yours needs you now', []]);
 
@@ -963,7 +963,7 @@ it('counts a move of everything only once the account, the trades and the coins 
   const old = { ...live([]), read: () => ({ is: 'old' as const, value: [], at: 0 }) };
   expect(uncountedWords({ ...all, positions: old })).toContain('Waiting for the newest figures');
   expect(uncountedWords({ ...all, positions: none('unknown') })).toContain('can’t be read right now');
-  expect(uncountedWords({ ...all, positions: none('loading') })).toContain('Reading your trades');
+  expect(uncountedWords({ ...all, positions: none('loading') })).toContain('Loading positions');
 });
 
 // Catches: a coin with a stop or a waiting sale told as falling or rising past it, a waiting buy told as "nothing changes for you", and "falls to 0" told

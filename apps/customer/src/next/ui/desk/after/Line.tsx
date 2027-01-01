@@ -1,11 +1,12 @@
 // One quiet line over the positions: what happened while nobody looked, or how the last trade really ended.
 import { createElement, useCallback, useEffect, useEffectEvent, useState, type ComponentProps, type ReactNode } from 'react';
 import type { Trade } from '../../../plug';
+import { add } from '../../../base/dec';
 import { AGAIN, useAgainWith } from '../../../base/again';
 import { urgencyOf } from '../../../base/one-line';
 import { stopNoun } from '../../../base/stop-words.ts';
 import type { Line } from '../../../plug/lines';
-import { base, price, useFeed, usePlug, useShell, useStored, val } from '../core';
+import { base, cash, price, useFeed, usePlug, useShell, useStored, val } from '../core';
 import { runDeskLinePress, useDeskOneLine } from '../one-line';
 import { useBench, useDesk } from '../boxes/Boxes';
 import { groups } from '../boxes/layout';
@@ -13,6 +14,7 @@ import { coverage } from '../protection';
 import { memory, nothing, type Bare } from './memory';
 import { useKept } from './receipt';
 import { SaidWas, usePlayed } from './SaidWas';
+import { PayMyself } from './PayMyself';
 import { Picture } from './Picture';
 import { Ready, useReady } from '../waits';
 import { later } from '../../columns/later.tsx';
@@ -226,7 +228,8 @@ export function LastTrade({ open, win = null, sold = null }: { open: (kind: stri
       <OneLineAfter line={(win ?? sold)!} />
     ) : null;
   // Closed with one press: they belong together.
-  const also = trades.filter((t) => t !== last && last.closedAt - t.closedAt < 3_000 && t.closedAt >= since).length;
+  const beside = trades.filter((t) => t !== last && last.closedAt - t.closedAt < 3_000 && t.closedAt >= since),
+    also = beside.length;
   return (
     <Strip
       done={() => {
@@ -243,24 +246,32 @@ export function LastTrade({ open, win = null, sold = null }: { open: (kind: stri
         <SaidWas trade={last} />
       </button>
       <Picture trade={last} />
+      {/* The sum stands before what it can pay: beside one trade's own result another amount would read as a mistake. */}
+      {also > 0 && (
+        <button className="muted" onClick={() => open('history')}>
+          {also} more, {cash(add('0', last.result, ...beside.map((t) => t.result)), true)} in all
+        </button>
+      )}
+      {/* One offer for one win: "Pay myself" goes before the day's "Move". */}
+      <PayMyself
+        of={[last, ...beside]}
+        as="word"
+        or={
+          win?.button && (
+            <button type="button" onClick={() => runDeskLinePress(win, p, shell, positions)}>
+              {win.button}
+            </button>
+          )
+        }
+      />
       {again && (
         <button type="button" onClick={again}>
           {AGAIN}
         </button>
       )}
-      {win && win.button && (
-        <button type="button" onClick={() => runDeskLinePress(win, p, shell, positions)}>
-          {win.button}
-        </button>
-      )}
       {kept && (
         <button className="muted" onClick={() => popup({ receipt: kept })}>
           Receipt
-        </button>
-      )}
-      {also > 0 && (
-        <button className="muted" onClick={() => open('history')}>
-          {also} more
         </button>
       )}
     </Strip>

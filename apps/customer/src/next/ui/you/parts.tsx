@@ -65,8 +65,8 @@ export function Safe({ go, children }: { go: Go; /** Under what is said of the a
     return (
       <div className="y-safe now">
         <h1>{waits.name} wants to come in</h1>
-        <p>Let it in only if you are holding it in your hand right now. Otherwise do nothing: it stays outside.</p>
-        <Press press={() => go({ do: 'let in', id: waits.id })}>Let it in</Press>
+        <p>Approve only if you have the device and started this sign-in. Otherwise, leave it unapproved.</p>
+        <Press press={() => go({ do: 'let in', id: waits.id })}>Approve sign-in</Press>
       </div>
     );
   return (
@@ -581,7 +581,7 @@ export function Trouble({ go }: { go: Go }): JSX.Element {
           <button type="button" className="press quiet" onClick={() => go({ do: 'unfreeze' })}>
             <Mark of="lock" />
             <span>
-              Open it again
+              Unfreeze account
               <small>Trading and moving money work again</small>
             </span>
           </button>

@@ -352,9 +352,10 @@ function read(code: string, file: string, figures: ReadonlySet<string>): Read {
  * Under the words or the name on the left, each file tells the figures on the right: "Fee" → fee. `=net` is a name in the code, `.net` a field, `net()` a
  * function; `neg#0:` before a figure says that it goes in there turned round, `pct·1` that it is written with one digit, `×2` that it stands there twice.
  *
- * Whoever tells another figure under the same words is told of it here. Is the new one right? Then write both lists again with
+ * `pnpm check` renews the lines of the files you changed by itself: new words, words that went, a figure more under a name of the code's own. It never writes
+ * down what breaks a law below, so another figure under the same words stays red. Is that one right? Then write both lists again with
  * `TOLD=write node_modules/.bin/vitest run src/next/laws-source.test.ts`, and read each line that changed: a wrong figure is written down as gladly as a
- * right one. That run still judges by the old lists; the next one by the new. New words, new files and words that go need nothing.
+ * right one. That run still judges by the old lists; the next one by the new.
  */
 const TOLD = `
 live/access.ts
@@ -411,9 +412,11 @@ live/account.ts
   =ownListing → value
   =positions → value
   =profit → unrealisedPnl
+  =reachedAt → trigger ×2 | trigger.price
   =role → trigger
   =size → size
   =soFars → value
+  =status → up
   =told → value
   =value → data.value
   =worthNow → value
@@ -5087,7 +5090,7 @@ ui/columns/sure.tsx
   sold .left → left
   sold .price → price
   sure .draft → left
-  …Nothing else needs you. You can leave it alone. → plain#0:words ×3 | result | left
+  …No action pending. → plain#0:words ×3 | result | left
   …none → plain#0:no | plain#0:words ×2 | changed
 ui/columns/taken.ts
   .leverage → min#1:FIRST_LEVER
@@ -5419,7 +5422,7 @@ ui/desk/Review.tsx
   Checking → room
   Close# → pct·2 | share
   Confirm() cash#0 → less
-  Confirm() dollars#0 → change | words ×3 | no
+  Confirm() dollars#0 → change | words ×3 | no | line
   Confirm() tooLate#1 → stop
   Confirm() valid#0 → stop
   Confirm() → changed | spread ×2 | to | effect ×2
@@ -5478,7 +5481,7 @@ ui/desk/Review.tsx
   at → price | trigger
   at# → price ×2
   className=<b → result
-  className=<span → makes ×3 | limit.makes | limit | amount | result
+  className=<span → earns.amount | makes ×3 | limit.makes | limit | amount | result
   closed → result
   disabled=<button → leverage | size
   ed Checking · Active · Active Checking Unconfirmed uncovered → words ×2
@@ -5854,6 +5857,9 @@ ui/desk/chart/Chart.tsx
   onChange=Your own interval → target.value | target
   onClick=<button → style.left
   onKeyDown=<input → toFixed·3 ×2
+ui/desk/chart/Lines.tsx
+  =observer → round#0:width | round#0:height
+  =path → toFixed·3 | max·1 | toFixed·2
 ui/desk/chart/Menus.tsx
   .do → add#0:s
   =at → min#0:lit
@@ -5870,9 +5876,6 @@ ui/desk/chart/Menus.tsx
   at → p
   onChange=Find an indicator or a market → target.value | target
   onClick=<button → add#0:s
-ui/desk/chart/Lines.tsx
-  =observer → round#0:width | round#0:height
-  =path → toFixed·3 | max·1 | toFixed·2
 ui/desk/chart/PointActions.tsx
   =action → value
   =at → value.mark | value
@@ -6143,29 +6146,34 @@ ui/desk/drafts.ts
 ui/desk/index.tsx
   .--one → max·1 | round#0:sharp
   .before → before
+  .from → from
   .r → margin
   .row → share
   .stop → stop
+  .take → pressed.price
   .text → value
+  =box → target
   =focused → target
+  =one → target
   =positions → value
   =prefix → value
   =recompare → before
   =stop → stop
   =told → whole
   =watch → target ×2
+  =windows → closed
   Available → free
   Margin used → marginUsed
-  Open P&L → openProfit
+  Unrealized PnL → openProfit
   SearchModal() useLayoutEffect#0 → value
   Trading account → all
   Withdrawable → withdrawable
   ahead=<Times → ahead
-  from=<PriceFrom → from
-  hold=<ReviewModal → hold
+  for# → price
   onChange=Public address → target.value | target
   onChange=Search, trade or do anything → target.value | target
-  take=<PriceFrom → pressed.price
+  onFocus=Desk keys → near
+  onPointerEnter=Desk keys → near
   title=<span → words
   …Sign in from the app. You can keep looking around here. Back → words
 ui/desk/last-picture.ts
@@ -6491,7 +6499,7 @@ ui/desk/parts/Ledger.tsx
   None at size Unknown → room ×2 | pct·1
   None at size Unknown ⚠ → margin
   Not checked Liquidation comes before this stopEdit exits · # → trigger
-  Open P&amp;L Close all → waits
+  Unrealized PnL Close all → waits
   Unknown → size
   aria-label=Select → trigger | price
   marketsComing() → add#0:id
@@ -6571,7 +6579,7 @@ ui/desk/parts/Markets.tsx
   Liq. → pct·1 | room
   Margin used → pct·1 | div·half-up | div#0:marginUsed | div#1:equity | marginUsed
   Mark → mark
-  Open P&L → openProfit
+  Unrealized PnL → openProfit
   Open interest → openInterest
   Position → size | leverage | room
   Wallet() cash#0 → made
@@ -6654,7 +6662,7 @@ ui/desk/parts/PriceStudy.tsx
   =y → min#1:max·8
   Available → free
   Equity → equity
-  Open P&L → openProfit
+  Unrealized PnL → openProfit
   at least → pct·1 | distance
   at least# → pct·2 | distance
   at → price
@@ -6676,7 +6684,7 @@ ui/desk/parts/RecordedTrade.tsx
   Entry → entryPrice
   Liq. .value → liq
   Liquidation → liq | pct·1 | room
-  Open P&amp;L → openProfit
+  Unrealized PnL → openProfit
   Price → markPrice
   className=<dd → openProfit
   height=<rect → max·1 ×2
@@ -6694,7 +6702,7 @@ ui/desk/parts/Results.tsx
   Average trade → average ×2
   Average win → averageWin ×2
   Best → best ×2
-  Deepest fall → drawdown ×2
+  Max drawdown → drawdown ×2
   Result → total ×2
   Results by ## → pct·1 | winRate | averageWin | averageLoss | average | averageR | total
   Win rate → pct·1 | winRate
@@ -6773,7 +6781,7 @@ ui/desk/parts/Shared.tsx
   Now · trade since entry → now ×2 | change ×2
   Order size → size ×2
   Since → since.added ×2
-  Stop / target → stop.price | stop ×2
+  SL / TP → stop.price | stop ×2
   Take() useState#0 → stop | target
   TakeTheirs() dollars#0 → words
   TakeTheirs() → stop.part | stop ×2
@@ -6817,7 +6825,7 @@ ui/desk/parts/StopKeys.tsx
   useStopKeys() useEffect#0 → add#0:one
 ui/desk/parts/Ticket.tsx
    fill#With an ## Use Sign in to trade Review · Market closed → open
-  . at this size Equity Est. after fees of opened at opened at → value
+   Equity Est. after fees of at worst entry at entry opened at → value
   .availableAfter → freeAfter
   .exactAfterFree → after.free | after
   .leverage → leverage
@@ -6890,8 +6898,10 @@ ui/desk/parts/Ticket.tsx
   onChange=<select → target.value | target
   onClick=<button → safeBase | fits
   onClick=Maximum order with leverage, after fees % of available as or → div·half-up
-  opened at → makes ×2 | price | limit ×2 | limit.makes
-  opened at# → price | limit.price | limit
+  at entry# → price
+  at worst entry at entry → makes ×2 | price | limit ×2 | limit.makes
+  at worst entry# → worst
+  opened at# → limit.price | limit
   orders · average → average
   says=<Cash → fee
   size=<LossLine → size
@@ -7185,7 +7195,7 @@ ui/first/before.tsx
   =valueOf → abs#0:value
   =wide → dollars·0 | everything
   Free margin .value → free
-  Position size · Open P&L Trading account → value ×2 | result
+  Position size · Unrealized PnL Trading account → value ×2 | result
   Row() cash#0 → result
   Total → marginUsed | openProfit
   Trading equity .value → equity
@@ -7356,7 +7366,7 @@ ui/first/trade-risks.tsx
   Change from now If falls rises % · → change
   Liquidation# → pct·1 | room
   Unknown − + % → change
-  Updating risk… things need you One thing needs you Open risk → parts.trades
+  Updating risk… items to review 1 item to review Open risk → parts.trades
   covers # → size
   order that waits Not counted Fills → change
   percent=<Comparison → percent
@@ -8231,7 +8241,7 @@ ui/glass/money-lately.tsx
   Coins you sold → sold
   Correction → corrected
   Fees → fees ×2
-  For your taxes → v
+  Tax reports → v
   From $# → next.volume
   Funding → funding ×2
   Futures, from # → next.volume
@@ -8649,7 +8659,7 @@ ui/glass/stage-lists.tsx
   Out at → exit
   Past() cash#0 → toFixed·2
   Price → price
-  What it is made of → cents | each
+  Allocation → cents | each
   What we told you → told
   Why() cash#0 → v
   Worth → usd
@@ -9320,7 +9330,7 @@ ui/night/asset.tsx
   Funding until you’re back → hold
   Long Short × → mark | change24h
   Long Short → leverage
-  Open P&amp;L → gain
+  Unrealized PnL → gain
   Open value → value
   Size → size
   Suggested → repair
@@ -9421,11 +9431,6 @@ ui/pay/acts.ts
   useComing() find#0 → to
   useComing() some#0 → from
   useLack() → sub#0:amount | sub#1:most
-ui/pay/between.tsx
-  .flexGrow → amount
-  was @# → was
-ui/pay/form.ts
-  # each → same
 ui/pay/all-between.ts
   =elsewhere → elsewhere
   # of the bill is nobody’s → left
@@ -9439,6 +9444,11 @@ ui/pay/all-between.ts
   for # → asks
   usePayForm() useOn#1 → add#0:name
   usePayForm() useState#0 → amount
+ui/pay/between.tsx
+  .flexGrow → amount
+  was @# → was
+ui/pay/form.ts
+  # each → same
 ui/pay/glass.tsx
   # in your wallet → now.most
   #ch → max·1 | max#1:value
@@ -10134,7 +10144,7 @@ ui/phone/slide.ts
 ui/phone/sure.tsx
   # minutes → round#0:takes
   # seconds → takes
-  #Look once, then hold to send# Not set yet. → plain#0:no | plain#0:words ×2 | changed | equity | equityAfter
+  #Review order# Not set yet. → plain#0:no | plain#0:words ×2 | changed | equity | equityAfter
   =ends → x
   =go → preview.value | safeMoney | move
   =m → risk
@@ -10164,7 +10174,7 @@ ui/phone/sure.tsx
   move .id → move
   onChange=<input → target.value | target ×2
   onClick=<button → move
-  …Your money now after Your money now after → many·8 | size | value ×2 | price | worst | earns.amount | fee | arrives | at ×3 | makes ×2 | stop | other ×3 | other.price | other.makes | reach ×3 | reach.price | reach.makes | whole | limit.price | limit ×2 | limit.makes | target
+  …Your money now after Your money now after → plain#0:value | many·8 | size | value ×2 | price | worst | earns.amount | leverage | fee | arrives | at ×3 | makes ×2 | stop | other ×3 | other.price | other.makes | reach ×3 | reach.price | reach.makes | whole | limit.price | limit ×2 | limit.makes | target
   …Your wallet now after → many·8 | amount | price | value | fee | gets
 ui/phone/taken.tsx
   .price → entry | target
@@ -10220,7 +10230,7 @@ ui/phone/ten/ask.tsx
   =top → max#0:v | max#1:highPrice
   Entry → entryPrice
   Liquidation → pct·1 | room
-  Open P&amp;L → profit
+  Unrealized PnL → profit
   Then # ## short long → fee
   Then # → size
   Where does the stop stand? → ifStop
@@ -10260,7 +10270,7 @@ ui/phone/ten/hour.tsx
   y=<text → price
 ui/phone/ten/offer.tsx
   =hour → value
-  Open P&amp;L → hour.openProfit | hour
+  Unrealized PnL → hour.openProfit | hour
   className=<b → hour.openProfit | hour
   of=<Hour → hour
   onClick=<button → hour
@@ -10430,7 +10440,7 @@ ui/replay/index.tsx
   =walletUsed → value
   Entry / Mark → entryPrice | markPrice
   Long Short → size | leverage
-  Open P&amp;L → unrealisedPnl
+  Unrealized PnL → unrealisedPnl
   Open positions → unrealisedPnl
   ReplayRoom() rememberReplay#0 → value
   ReplayRoom() rememberReplay#1 → value ×2
@@ -10995,7 +11005,7 @@ ui/you/form.tsx
   Never → range.from | range.to
   Prove() useOn#1 → value
   press=<Press → next.to | to
-  …Take a new password Try again One moment… One moment… One mo → takes
+  …Change password Try again One moment… One moment… One mo → takes
 ui/you/letters.tsx
   =words → current.value
   =write → current.value
@@ -11043,7 +11053,7 @@ ui/you/words.ts
 /** How often each file asks whether something is read, and how often it says that it isn't. */
 const READING = `
 live/access.ts → 9 | 9
-live/account.ts → 26 | 7
+live/account.ts → 26 | 8
 live/act.ts → 5 | 2
 live/alert-refresh.ts → 2 | 0
 live/alerts.ts → 9 | 21
@@ -11305,8 +11315,8 @@ ui/desk/boxes/layout.ts → 1 | 0
 ui/desk/boxes/say.ts → 8 | 0
 ui/desk/chart/Cards.tsx → 11 | 3
 ui/desk/chart/Chart.tsx → 8 | 6
-ui/desk/chart/Menus.tsx → 0 | 1
 ui/desk/chart/Lines.tsx → 0 | 1
+ui/desk/chart/Menus.tsx → 0 | 1
 ui/desk/chart/PointActions.tsx → 1 | 0
 ui/desk/chart/feed.ts → 3 | 2
 ui/desk/chart/marks.ts → 7 | 1
@@ -11314,7 +11324,7 @@ ui/desk/chart/point.ts → 2 | 0
 ui/desk/chart/stage.ts → 21 | 6
 ui/desk/core.tsx → 21 | 16
 ui/desk/drafts.ts → 2 | 0
-ui/desk/index.tsx → 13 | 6
+ui/desk/index.tsx → 14 | 6
 ui/desk/last-picture.ts → 0 | 1
 ui/desk/look-up.ts → 0 | 1
 ui/desk/look/Field.tsx → 0 | 1
@@ -11432,12 +11442,12 @@ ui/night/picture.tsx → 0 | 2
 ui/night/rows.tsx → 0 | 6
 ui/night/verdict.tsx → 2 | 3
 ui/pay/acts.ts → 0 | 9
+ui/pay/all-between.ts → 1 | 0
 ui/pay/between.tsx → 1 | 2
 ui/pay/form.ts → 3 | 2
 ui/pay/glass.tsx → 2 | 6
 ui/pay/phone.tsx → 4 | 9
 ui/pay/shares.ts → 1 | 0
-ui/pay/all-between.ts → 1 | 0
 ui/pay/words.ts → 0 | 2
 ui/phone-around/arrives.ts → 1 | 0
 ui/phone-around/guide.ts → 1 | 0
@@ -11562,32 +11572,87 @@ const cellsOf = (line: string): [words: string, figures: string[]] => [
   line.slice(0, line.lastIndexOf(' → ')),
   line.slice(line.lastIndexOf(' → ') + 3).split(' | '),
 ];
-/** What stands in the code now, put into the lists above. */
-function writeAgain(): void {
-  const lists = {
-    TOLD: [...all].flatMap(([file, { told }]) =>
-      told.size
-        ? [
+/** Only these files, when `pnpm check` asks for the ones somebody changed. */
+const ONLY = process.env.TOLD_FILES?.split(' ').filter(Boolean);
+/** A name of the code's own, which nobody reads: a variable, a field, a function, a tag. */
+const OWN_NAME = /^([\w-]+=)?(\.\w*|<\w*|=\w*|\w*\(\).*)$/;
+
+/** Each place that tells another figure than it told. */
+function otherFigures(): { readonly file: string; readonly words: string; readonly line: string }[] {
+  const other: { file: string; words: string; line: string }[] = [];
+  for (const [file, was] of listed(TOLD))
+    for (const [words, right] of was.map(cellsOf)) {
+      const here = all.get(file)?.told.get(words);
+      if (!here) continue;
+      const before = new Map(right.map((cell) => [cell.replace(/ ×\d+$/, ''), Number(/ ×(\d+)$/.exec(cell)?.[1] ?? 1)]));
+      // One that stands there once more is free, unless another left in the same go: then it took the other's place.
+      const left = [...before].some(([figure, times]) => (here.get(figure)?.times ?? 0) < times);
+      // Under a name of the code's own a new one beside all the others is free too, as it is under a new name. Under words that a person reads it never is.
+      if (!left && OWN_NAME.test(words)) continue;
+      for (const [figure, { start, times }] of here)
+        if (!before.has(figure) || (left && times > before.get(figure)!))
+          other.push({
             file,
-            ...[...told]
-              .map(
-                ([words, figures]) =>
-                  `  ${words} → ${[...figures].map(([figure, { times }]) => figure + (times > 1 ? ` ×${times}` : '')).join(' | ')}`,
-              )
-              .sort(),
-          ]
-        : [],
-    ),
-    READING: [...all].flatMap(([file, { asks, says }]) => (asks || says ? [`${file} → ${asks} | ${says}`] : [])),
+            words,
+            line: `${file}:${lineAt(texts.get(file)!, start)} “${words}” tells ${figure}; it told ${right.join(' | ')}`,
+          });
+    }
+  return other;
+}
+/** Each file that asks less often than before whether something is read, or says less often that it isn't. */
+function fellSilent(): { readonly file: string; readonly line: string }[] {
+  const silent: { file: string; line: string }[] = [],
+    list = listed(TOLD);
+  for (const [row] of listed(READING)) {
+    const [file, [asked, said]] = cellsOf(row) as [string, [string, string]];
+    const now = all.get(file);
+    // Where there are fewer words than before, a part of the page went, and its questions with it.
+    if (!now || now.told.size < (list.get(file)?.length ?? 0)) continue;
+    if (now.asks < Number(asked))
+      silent.push({ file, line: `${file} asks ${now.asks} times whether something is read; it asked ${asked} times` });
+    if (now.says < Number(said))
+      silent.push({ file, line: `${file} says ${now.says} times that something isn’t read; it said so ${said} times` });
+  }
+  return silent;
+}
+/** What stands in the code now, put into the lists above. Without `gladly`, what breaks a law keeps its old line. */
+function writeAgain(gladly: boolean): void {
+  const told = listed(TOLD),
+    reading = new Map([...listed(READING).keys()].map((row) => [cellsOf(row)[0], row]));
+  const kept = new Set(gladly ? [] : otherFigures().map(({ file, words }) => `${file} ${words}`)),
+    silent = new Set(gladly ? [] : fellSilent().map(({ file }) => file));
+  for (const file of ONLY ?? [...told.keys(), ...reading.keys()])
+    if (!all.has(file)) {
+      told.delete(file);
+      reading.delete(file);
+    }
+  for (const [file, now] of all) {
+    const old = new Map((told.get(file) ?? []).map((row) => [cellsOf(row)[0], row]));
+    const rows = [...now.told].map(([words, figures]) =>
+      kept.has(`${file} ${words}`)
+        ? old.get(words)!
+        : `${words} → ${[...figures].map(([figure, { times }]) => figure + (times > 1 ? ` ×${times}` : '')).join(' | ')}`,
+    );
+    if (rows.length) told.set(file, rows.sort());
+    else told.delete(file);
+    if (silent.has(file)) continue;
+    if (now.asks || now.says) reading.set(file, `${file} → ${now.asks} | ${now.says}`);
+    else reading.delete(file);
+  }
+  const sorted = <T>(list: ReadonlyMap<string, T>): [string, T][] => [...list].sort(([a], [b]) => (a < b ? -1 : 1));
+  const lists = {
+    TOLD: sorted(told).flatMap(([file, rows]) => [file, ...rows.map((row) => `  ${row}`)]),
+    READING: sorted(reading).map(([, row]) => row),
   };
-  const file = join(NEXT, 'laws-source.test.ts');
-  let text = readFileSync(file, 'utf8');
+  const file = join(NEXT, 'laws-source.test.ts'),
+    was = readFileSync(file, 'utf8');
+  let text = was;
   for (const [name, lines] of Object.entries(lists)) {
     const start = text.indexOf(`const ${name} = \``) + `const ${name} = \``.length;
     const safe = lines.join('\n').replaceAll('\\', '\\\\').replaceAll('`', '\\`').replaceAll('${', '\\${');
     text = `${text.slice(0, start)}\n${safe}\n${text.slice(text.indexOf('`;', start))}`;
   }
-  writeFileSync(file, text);
+  if (text !== was) writeFileSync(file, text);
 }
 beforeAll(() => {
   for (const it of (readdirSync(NEXT, { recursive: true }) as string[]).map((path) => path.split(sep).join('/')).sort())
@@ -11596,8 +11661,8 @@ beforeAll(() => {
   const figures = new Set<string>();
   for (const code of texts.values())
     for (const [, name] of code.matchAll(/\b(\w\w+)\??: (?:null \| )?Dec\b/g)) if (!ELSE.has(name!)) figures.add(name!);
-  for (const [file, code] of texts) if (SCREENS.test(file)) all.set(file, read(code, file, figures));
-  if (process.env.TOLD === 'write') writeAgain();
+  for (const [file, code] of texts) if (SCREENS.test(file) && (!ONLY || ONLY.includes(file))) all.set(file, read(code, file, figures));
+  if (process.env.TOLD) writeAgain(process.env.TOLD === 'write');
 }, 60_000);
 
 /** Everything of one kind that breaks a law, without what is known to be right. A place is known by its file and its text, so that it may move. */
@@ -11627,40 +11692,20 @@ it('says of what isn’t read that it isn’t, and never that there is none', ()
 // Catches: another figure than before beside the same words, its sign turned, what stood before instead of after, a digit less; also on lines that no page
 // of `laws-told.test.tsx` draws, and in seconds.
 it('tells under the same words the figure it told there', () => {
-  const list = listed(TOLD),
-    other: string[] = [];
-  let gone = 0,
-    lines = 0;
-  for (const [file, was] of list)
-    for (const [words, right] of was.map(cellsOf)) {
-      const here = all.get(file)?.told.get(words);
-      lines += 1;
-      if (!here) gone += 1;
-      if (!here) continue;
-      const before = new Map(right.map((cell) => [cell.replace(/ ×\d+$/, ''), Number(/ ×(\d+)$/.exec(cell)?.[1] ?? 1)]));
-      // One that stands there once more is free, unless another left in the same go: then it took the other's place.
-      const left = [...before].some(([figure, times]) => (here.get(figure)?.times ?? 0) < times);
-      for (const [figure, { start, times }] of here)
-        if (!before.has(figure) || (left && times > before.get(figure)!))
-          other.push(`${file}:${lineAt(texts.get(file)!, start)} “${words}” tells ${figure}; it told ${right.join(' | ')}`);
-    }
-  expect(other, HOW).toEqual([]);
+  expect(
+    otherFigures().map(({ line }) => line),
+    HOW,
+  ).toEqual([]);
   // Whoever renames a file or its words needs no new line. But a law that finds hardly any of them has gone blind.
-  expect(gone, HOW).toBeLessThan(lines / 4);
+  const places = [...listed(TOLD)].flatMap(([file, was]) => was.map((row) => all.get(file)?.told.has(cellsOf(row)[0])));
+  if (!ONLY) expect(places.filter((here) => !here).length, HOW).toBeLessThan(places.length / 4);
 });
 
 // Catches: a question "is it read?" that is gone, or its answer: what isn't read then reads as none, as nothing, or as now; it still draws, and every type
 // still fits.
 it('goes on asking whether something is read, and saying that it isn’t', () => {
-  const silent: string[] = [],
-    list = listed(TOLD);
-  for (const [file] of listed(READING)) {
-    const [name, [asked, said]] = cellsOf(file) as [string, [string, string]];
-    const now = all.get(name);
-    // Where there are fewer words than before, a part of the page went, and its questions with it.
-    if (!now || now.told.size < (list.get(name)?.length ?? 0)) continue;
-    if (now.asks < Number(asked)) silent.push(`${name} asks ${now.asks} times whether something is read; it asked ${asked} times`);
-    if (now.says < Number(said)) silent.push(`${name} says ${now.says} times that something isn’t read; it said so ${said} times`);
-  }
-  expect(silent, HOW).toEqual([]);
+  expect(
+    fellSilent().map(({ line }) => line),
+    HOW,
+  ).toEqual([]);
 });

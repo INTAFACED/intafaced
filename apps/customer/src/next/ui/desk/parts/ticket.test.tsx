@@ -771,6 +771,15 @@ test('what waiting orders on the other side keep already is a line of its own', 
   expect(shown).toContain('Available after$5,701.67');
 });
 
+test('the ticket leads with the loss at the estimated fill and labels the loss at the worst entry', async () => {
+  await showTicket();
+  says = { filled: { ifStop: '-10.25', ifTarget: null } };
+  await act(async () => box().focus());
+  await typeIntoFocus('500');
+  expect(document.querySelector('.resultScale b')?.textContent).toBe('−$10.25');
+  expect(document.querySelector('.resultScale small')?.textContent).toBe('−$12.75 at worst entry 100.55');
+});
+
 // Catches: "−$2,597 if it only fills at 52,326" where the exchange closes the trade by force: the stop never fills there.
 test.each([
   [{ price: '90', makes: '-55.471' }, '−$55.48 if it only fills at 90.00'],

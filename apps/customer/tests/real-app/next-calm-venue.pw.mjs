@@ -54,10 +54,10 @@ test('J-home-ia-01 #9 Home counts on the stop only while the open trade has it, 
   await secondDesk(home, privateKey);
   await home.goto('/home');
   await expectFront(home, 'next');
-  const quiet = home.getByRole('region', { name: 'What needs you', exact: true });
+  const quiet = home.getByRole('region', { name: 'Account status', exact: true });
   const warning = home.getByRole('region', { name: 'Needs you', exact: true });
-  const trades = home.getByRole('region', { name: 'Open trades', exact: true });
-  const clear = home.getByText('You can leave it alone', { exact: true });
+  const trades = home.getByRole('region', { name: 'Open positions', exact: true });
+  const clear = home.getByText('No action pending', { exact: true });
   await expect(quiet).toContainText('Before you leave', wait);
   await expect(quiet).toContainText('1 stop loss stays at the exchange.', wait);
   // The full check's own reason stands on the card too, not only that something is in the way.
