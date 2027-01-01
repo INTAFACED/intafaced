@@ -1,6 +1,9 @@
-await page.getByRole('tab',{name:'From my wallet'}).click();
+await page.getByRole('button',{name:/Show that it/}).click();
+await page.waitForTimeout(12000);
+await t.snap('l-shown');
+const read=async()=>{const x=await page.locator('body').innerText(); const a=x.indexOf('It lands in'); const s=a>=0?a:x.indexOf('From trading'); return x.slice(s, x.indexOf('How it moves', s)>0?x.indexOf('How it moves', s):s+1800).slice(0,1800)};
+print(await read());
+await page.getByRole('textbox',{name:/You pay/}).fill('100');
 await page.waitForTimeout(8000);
-await t.snap('l-eth-wallet');
-const txt=(await page.locator('body').innerText()); print(txt.slice(txt.indexOf('Buy ETH'), txt.indexOf('How it moves')));
-print((await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').split('Keep separate')[1]?.slice(0,800));
-print((await page.getByRole('tab').allInnerTexts()).join(' | '));
+await t.snap('l-now-100');
+print(await read());
