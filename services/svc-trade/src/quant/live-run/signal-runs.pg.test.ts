@@ -282,7 +282,7 @@ describe('a strategy that trades by itself on practice money', () => {
     {
       what: 'the limit is lowered',
       change: async (w: SignalWorld) => void (await w.setPersonLimit('20')),
-      says: 'of the $20 you may lose today with everything you trade',
+      says: 'of your $20 daily loss limit',
     },
     {
       what: 'the desk sees it reached',
@@ -290,7 +290,7 @@ describe('a strategy that trades by itself on practice money', () => {
         const since = new Date('2026-12-30T00:00:00Z');
         await new SqlDailyLossLimitStore(db.sql).noteReached({ userId: w.userId, venueId: 'practice', owner: w.owner }, w.now(), since);
       },
-      says: 'you reached your own limit of $200 for today',
+      says: 'you reached your daily loss limit of $200',
     },
   ])('reads their own limit again in the step that lets an order through: $what', async ({ change, says }) => {
     const w = world();

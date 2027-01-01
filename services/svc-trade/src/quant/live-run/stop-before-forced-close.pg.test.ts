@@ -48,9 +48,7 @@ describe('a stop is met before the exchange closes by force', () => {
     await w.signal(run, 'long');
     await w.first.runs.tick();
     expect((await w.look(run.subAccount)).positions).toEqual([]);
-    expect((await w.first.store.latestSignal(run))?.outcome).toContain(
-      'not opened: in BTC-PERP only the money set aside for a trade stands behind it',
-    );
+    expect((await w.first.store.latestSignal(run))?.outcome).toContain('not opened: BTC-PERP trades on isolated margin');
   });
 
   // Catches: a widest stop that is told to a person and either opens nothing, or is overtaken by the forced close after all.

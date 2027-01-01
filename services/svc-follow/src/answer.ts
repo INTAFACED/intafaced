@@ -279,7 +279,11 @@ export function laterWords({ later, atTheirs }: Pick<Answer, 'later' | 'atTheirs
       : `${worseBps > ZERO ? percentUp(worseBps) : fine(worseBps)} ${worseBps > ZERO ? 'worse' : 'better'} for you`;
   const { bearsBps } = atTheirs;
   const beside =
-    bearsBps === null || worseBps < SCALE ? '' : worseBps < bearsBps ? ' The profit covers that.' : ' That is more than the profit covers.';
+    bearsBps === null || worseBps < SCALE
+      ? ''
+      : worseBps < bearsBps
+        ? ' That is less than the profit can absorb.'
+        : ' That is more than the profit can absorb.';
   return `In their last ${many(orders, 'trade')}, since ${day(fromMs)}, the price ${after < 90 ? seconds(after) : `about ${many(Math.round(after / 60), 'minute')}`} later was ${moved} on average.${beside}`;
 }
 /** What stands against somebody is never cut to less. */

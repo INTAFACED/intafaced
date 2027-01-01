@@ -92,7 +92,7 @@ describe('what ends a strategy is looked at every time', () => {
     await tick(w);
     expect((await w.look(run.subAccount)).positions).toHaveLength(opens ? 1 : 0);
     const said = (await w.first.store.latestSignal(run))?.outcome;
-    expect(said).toEqual(opens ? 'opened' : expect.stringContaining('you may lose today with everything you trade'));
+    expect(said).toEqual(opens ? 'opened' : expect.stringContaining('daily loss limit'));
   });
 
   describe('while what it made today can not be read', () => {

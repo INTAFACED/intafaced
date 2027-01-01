@@ -107,7 +107,7 @@ describe('the limits of a strategy that trades by itself, and how it stops', () 
       const { positions } = await w.look(two.subAccount);
       expect({ opens: positions.length === 1, said: await outcome(w, two) }).toEqual({
         opens,
-        said: opens ? 'opened' : expect.stringContaining('you may lose today with everything you trade'),
+        said: opens ? 'opened' : expect.stringContaining('daily loss limit'),
       });
     },
   );
@@ -128,10 +128,10 @@ describe('the limits of a strategy that trades by itself, and how it stops', () 
       return said;
     };
     expect(await lose()).toBe('opened');
-    expect(await lose()).toContain('you may lose today with everything you trade');
+    expect(await lose()).toContain('daily loss limit');
     expect(await lose()).toBe('opened');
     expect((await w.state(run))?.state).toBe('running');
-    expect(await lose()).toContain('of the $40 you let it lose in total');
+    expect(await lose()).toContain('of its $40 loss limit in total');
     expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'total_loss' });
   });
 
@@ -168,7 +168,7 @@ describe('the limits of a strategy that trades by itself, and how it stops', () 
     w.wait(29_000);
     await w.signal(later, 'short');
     for (let look = 0; look < 2; look += 1) await w.first.runs.tick();
-    expect(await outcome(w, later)).toBe('not opened: you reached your own limit of $60 for today');
+    expect(await outcome(w, later)).toBe('not opened: you reached your daily loss limit of $60');
     expect((await w.look(later.subAccount)).positions).toEqual([]);
     expect((await w.state(later))?.state).toBe('running');
   });
