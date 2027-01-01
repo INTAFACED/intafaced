@@ -1,8 +1,5 @@
-const body = async (p = page) => (await p.locator('body').innerText()).replace(/\s+/g,' ');
-const hold = async (p, b) => { const r = await b.boundingBox(); await p.mouse.move(r.x + r.width/2, r.y + r.height/2); await p.mouse.down(); await p.waitForTimeout(1500); await p.mouse.up(); };
-await page.getByRole('textbox').first().fill('596.58'); await page.waitForTimeout(1500);
-await hold(page, page.getByRole('button', { name: /^Hold to borrow/ }).last()); await page.waitForTimeout(5000);
-const s = await body(); print('OWED', s.slice(s.indexOf('Amount owed'), s.indexOf('Amount owed') + 420));
-await page.goto(new URL('/you', page.url()).href); await page.waitForTimeout(4000);
-print('YOU', page.url(), (await body()).slice(0, 900));
-print(JSON.stringify(await page.evaluate(() => ({ perm: Notification.permission, push: 'PushManager' in window }))));
+const seen = [];
+const on = (r) => { const u = r.url(); if (/notify/.test(u)) seen.push([r.method(), u, Object.keys(r.headers()).join(','), (r.postData() ?? '').slice(0, 200)]); };
+page.on('request', on);
+await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(5000); page.off('request', on);
+print(JSON.stringify(seen.slice(0, 6), null, 1));
