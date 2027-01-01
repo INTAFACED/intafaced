@@ -1,11 +1,7 @@
-const b = globalThis.B; const names = {};
-for (const [k, x] of [['b', b], ['a', t]]) {
-  const f = x.page.getByRole('button', { name: 'Let others find me' }).first();
-  if (await f.count()) { await f.evaluate(e => e.click()); await x.page.waitForTimeout(5000); }
-  const txt = await x.page.locator('body').innerText();
-  const i = txt.indexOf('Between you and others');
-  names[k] = txt.slice(i, i+300);
-}
-await b.out(300);
-await b.page.waitForTimeout(12000);
-return { names, bw: (await b.page.locator('body').innerText()).slice(0,300) };
+await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(8000);
+const ta = page.getByRole('button', { name: /Pay somebody/ }).first(); if (await ta.count()) await ta.evaluate(e => e.click());
+await page.waitForTimeout(3000);
+const inputs = await page.locator('input').evaluateAll(a=>a.map((i,n)=>n+':'+(i.getAttribute('aria-label')||i.labels?.[0]?.innerText||i.placeholder||i.type)+':'+!!i.offsetParent));
+const txt = await page.locator('body').innerText();
+const i = txt.indexOf('They get');
+return { inputs, panel: txt.slice(i-100, i+500) };
