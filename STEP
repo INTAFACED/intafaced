@@ -1,7 +1,8 @@
-globalThis.words = (p) => p.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
-globalThis.until = async (p, re, n = 50) => { for (let i = 0; i < n && !re.test(await words(p)); i++) await kit.wait(400); return re.test(await words(p)); };
-// A Spanish browser: the language it asks for is the browser's own, as in its settings.
-globalThis.spanish = async (one) => { const ua = await one.page.evaluate(() => navigator.userAgent); const s = await one.page.context().newCDPSession(one.page); await s.send('Network.setUserAgentOverride', { userAgent: ua, acceptLanguage: 'es-AR,es' }); await one.page.reload(); return one.page.evaluate(() => navigator.languages.join()); };
-print('LANG', await spanish(t));
-await page.goto(new URL('/my/till', page.url()).href);
-print('TILL', await until(page, /Cobrar|cobrar|comercio/)); await kit.wait(800); print((await words(page)).slice(0, 700)); await t.snap('es-1-till');
+await page.getByRole('button', { name: 'Ahora no' }).click(); await kit.wait(500);
+const amount = page.getByLabel('Importe en dólares');
+for (const x of ['1,500', '1.500']) { await amount.fill(x); await kit.wait(500); print('TYPED', x, (await words(page)).match(/Importe.*?¿Qué vendés/)?.[0]); await t.snap('es-2-' + x.replace(/\W/, x.includes(',') ? 'comma' : 'dot')); }
+await amount.fill('730'); await page.getByPlaceholder('Heladera con freezer').fill('Heladera Patrick 388 L'); await kit.wait(500); await t.snap('es-3-form');
+await page.getByRole('button', { name: /^Mostrar el código por/ }).click();
+print('WAITS', await until(page, /Esperando el pago/)); await kit.wait(600); print(page.url(), (await words(page)).slice(0, 700)); await t.snap('es-4-code');
+globalThis.link = await page.evaluate(async () => { let text = ''; navigator.clipboard.writeText = async (x) => { text = x; }; [...document.querySelectorAll('button')].find((x) => x.textContent === 'Copiar enlace').click(); await new Promise((r) => setTimeout(r, 300)); return text; });
+print('LINK', link);
