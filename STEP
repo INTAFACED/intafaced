@@ -1,5 +1,5 @@
-await t.go('/money');
-const a = (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2200);
-await t.go('/'); 
-const b = (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500);
-return 'MONEY: '+a+'\nHOME: '+b;
+await t.long('BTC', 1000, { stop: '2%' });
+await t.long('ETH', 500, { stop: false });
+await t.ask('remind me to pay rent 9500 in 7 days');
+await t.snap('n-remind');
+return (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1500);
