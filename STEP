@@ -1,1 +1,1 @@
-print(1)
+await at2(page,'/follow',2000); for (const a of ['0x51d5','0x5fc0']) { await page.getByRole('button',{name:new RegExp('^'+a)}).first().click(); await kit.wait(2500); print(a,(await sq(page,6000)).match(/Copying this trader.{0,600}/)?.[0]); } await t.snap('copies');
