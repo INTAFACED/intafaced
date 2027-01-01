@@ -28,7 +28,9 @@ export function saysAll(all: Node): void {
 /** Whatever lies beside the app's own place. In there the app speaks for itself. */
 const ours = (one: Node): one is Element =>
   one instanceof Element && one.id !== 'root' && !/^(HEAD|BODY)$/.test(one.nodeName) && !MUTE.test(one.nodeName);
-const heard = new WeakSet<Node>();
+const heard = new WeakSet<Node>(),
+  /** Whoever goes back to English keeps the page, and from then on nothing here says a word. */
+  speaks = (): boolean => document.documentElement.lang === 'es';
 function takes(one: Node): void {
   if (!ours(one) || heard.has(one)) return;
   heard.add(one);
@@ -38,14 +40,14 @@ function takes(one: Node): void {
     saysAll(all);
     // Each goes with its own picture.
     new MutationObserver((news) => {
-      for (const { addedNodes } of news) addedNodes.forEach(saysAll);
+      if (speaks()) for (const { addedNodes } of news) addedNodes.forEach(saysAll);
     }).observe(all, { childList: true, subtree: true });
   }
 }
+document.documentElement.lang = 'es';
 const all = [document.documentElement, document.body];
 for (const one of all) one.childNodes.forEach(takes);
 const comes = new MutationObserver((news) => {
-  for (const { addedNodes } of news) addedNodes.forEach(takes);
+  if (speaks()) for (const { addedNodes } of news) addedNodes.forEach(takes);
 });
 for (const one of all) comes.observe(one, { childList: true });
-document.documentElement.lang = 'es';

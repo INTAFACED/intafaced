@@ -299,6 +299,16 @@ it('what stands there before the app does is said too', async () => {
   late.innerHTML = '<b>Skip</b>';
   document.querySelector('.pa')!.append(late);
   await vi.waitFor(() => expect(read()).toContain('Saltar'));
+  // Back to English: what opens beside the app from now on, and inside what stood there before, stays English.
+  document.documentElement.lang = 'en';
+  const opens = document.createElement('div'),
+    more = document.createElement('p');
+  opens.innerHTML = '<b>Skip</b>';
+  more.textContent = 'Close';
+  document.body.append(opens);
+  document.querySelector('.pa')!.append(more);
+  await new Promise((go) => setTimeout(go));
+  expect(opens.textContent + more.textContent).toBe('SkipClose');
   frame.remove();
   document.body.innerHTML = '';
   document.documentElement.lang = 'en';

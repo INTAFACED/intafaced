@@ -1549,7 +1549,8 @@ export default {
   'On Home, the slider moves from current prices to a 4% drop, then a 10% rise. The example account shows estimated balances, positions and coin values. Each position shows when its stop loss or take profit would trigger.':
     'En Inicio, el control pasa de los precios actuales a una caída del 4%, y luego a una subida del 10%. La cuenta de ejemplo muestra saldos, posiciones y valores de monedas estimados. Cada posición muestra cuándo se activaría su stop loss o take profit.',
   'What’s moving more than usual?': '¿Qué se mueve más de lo normal?',
-  'Compare daily moves across crypto, US stocks, gold and oil.': 'Comparar cada día',
+  'Compare daily moves across crypto, US stocks, gold and oil.':
+    'Compara los movimientos diarios de cripto, acciones de EE. UU., oro y petróleo.',
   'Welcome to INTAFACED': 'Te damos la bienvenida a INTAFACED',
   'Long {leverage}×': 'Long {leverage}×',
   'Trading equity': 'Patrimonio en trading',
@@ -1694,7 +1695,7 @@ export default {
   'If {baseOf} rises {percent}%{ends}': 'Si {baseOf} sube {percent}%{ends}',
   '{a} order that waits {b}': '{a} orden que espera {b}',
   Fills: 'Se ejecuta',
-  '{ahead} ahead of you': 'Te faltan {ahead}',
+  '{ahead} ahead of you': '{ahead} por delante de ti',
   'Copy positions, holdings and orders. Access to Hyperliquid is read-only.':
     'Copia posiciones, monedas y órdenes. El acceso a Hyperliquid es de solo lectura.',
   'View positions, orders and holdings with a public Hyperliquid address. Read-only. No sign-in required.':
@@ -2502,4 +2503,8 @@ export default {
   '{coin} stop loss{a}': 'Stop loss de {coin}{a}',
   '{coin} take profit{a}': 'Take profit de {coin}{a}',
   'From the mark price now': 'Desde el precio de marca actual',
+  'the last 24h': 'las últimas 24h',
+  Morning: 'Por la mañana',
+  'Leverage 1×': 'Apalancamiento 1×',
+  'Opening INTAFACED…': 'Abriendo INTAFACED…',
 };
