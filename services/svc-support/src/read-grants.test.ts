@@ -101,14 +101,15 @@ describe('support reads a customer’s money only with that customer’s leave',
 describe('what is written on a request', () => {
   const PHRASE = 'abandon ability able about above absent absorb abstract absurd abuse access accident';
   async function request() {
-    const support = new SupportService(new MemorySupportStore());
+    const store = new MemorySupportStore();
+    const support = new SupportService(store);
     const { id: ticketId } = await support.createTicket({ userId: ANN, category: 'account', subject: 'TEST help', body: 'TEST please' });
-    return { support, ticketId };
+    return { store, support, ticketId };
   }
 
   it('a note for staff only is read by staff and never by the customer', async () => {
-    const { support, ticketId } = await request();
-    await support.addInternalNote({ userId: DESK, ticketId, body: 'TEST she called twice', clientRequestId: 'note-1' });
+    const { store, support, ticketId } = await request();
+    await store.addComment({ ticketId, authorId: DESK, authorRole: 'operator', visibility: 'internal', body: 'TEST she called twice' });
     await support.comment({ userId: DESK, ticketId, body: 'TEST we are on it', asOperator: true });
     const read = async (who: { userId: string; asOperator?: boolean }) =>
       (await support.listComments({ ...who, ticketId, limit: 50 })).map((one) => one.body);
@@ -128,7 +129,6 @@ describe('what is written on a request', () => {
     for (const write of [
       () => support.comment({ userId: ANN, ticketId, body }),
       () => support.comment({ userId: DESK, ticketId, body, asOperator: true }),
-      () => support.addInternalNote({ userId: DESK, ticketId, body, clientRequestId: 'note-2' }),
     ])
       await expect(write()).rejects.toMatchObject({ code: 'support.comment_secret_refused' });
     expect(await all()).toEqual(before);

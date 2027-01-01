@@ -30,7 +30,6 @@ export const supportAccountFreezeRecordSchema = z
     recordedAt: at,
   })
   .strict();
-export type SupportAccountFreezeRecord = z.infer<typeof supportAccountFreezeRecordSchema>;
 
 export const supportAccountFreezeRecordsSchema = z
   .object({ recordedBy: z.literal('svc-identity'), records: z.array(supportAccountFreezeRecordSchema).max(50) })
