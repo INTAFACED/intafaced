@@ -208,12 +208,20 @@ test.each([
   ['there, and not for good yet', { state: 'arrived', final: false }, {}],
   ['there for good', {}, {}],
   ['too little in the wallet', { state: 'held', why: 'money', final: false, paidAt: null }, { state: 'to_fund' }],
+  ['came twice', { why: 'stray' }, { state: 'over' }],
+  ['came twice and is back', { why: 'stray', back: '1730.5', backAt: AT }, { state: 'over' }],
   ['a part went back', { back: '200', backAt: AT }, {}],
   ['the network took it back', { state: 'sending', undone: true, final: false }, { state: 'going' }],
   ['not charged', { state: 'missed', paidAt: null }, { state: 'over' }],
 ] as const)('leaves no English in what they bought: %s', async (what, pay, more) => {
   await open(page({ shut: 'paid' }), purchase(pay as Partial<Payment>, more as Partial<Purchase>));
   isSpanish(what);
+});
+// Catches: whoever paid what somebody else had paid, and reads only that nothing more is due.
+test('whoever paid a second time reads that it bought nothing, and who can send it back', async () => {
+  await open(page({ shut: 'paid' }), purchase({ why: 'stray' }, { state: 'over' }));
+  expect(at.textContent).toContain('Llegó dos veces');
+  expect(at.textContent).toContain('@frio lo ve y puede devolverlo a tu billetera');
 });
 // Catches: a membership that is half in Spanish. Only the shop's page is translated.
 test('leaves a membership in English, whatever this device speaks', async () => {

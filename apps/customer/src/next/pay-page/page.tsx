@@ -9,6 +9,7 @@ import {
   CHAT,
   counted,
   dayOf,
+  extraOf,
   firstOf,
   isShort,
   most,
@@ -107,7 +108,8 @@ function ByLink(): JSX.Element {
     [chat, open] = useState<string | null>(null),
     [picked, pick] = useState(AT_FIRST),
     months = page?.kind === 'member' ? Math.min(picked, page.months) : 1,
-    member = bought !== null && !['over', 'to_sign'].includes(bought.state);
+    // Money of theirs that bought nothing is the first thing they have to read here.
+    member = bought !== null && (!['over', 'to_sign'].includes(bought.state) || extraOf(bought) !== undefined);
   // The wallet this page made needs nobody to open it.
   const { choose } = p,
     comes = member && bought.address === null && p.now.payer === null && page?.practice === true && hasMade();
@@ -484,8 +486,10 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
     [first] = bought.payments,
     unsent = p.unsent(),
     lacks = bought.payments.some(isShort);
-  const title =
-    bought.state === 'on'
+  const extra = extraOf(bought);
+  const title = extra
+    ? say(extra.back === '0' ? 'Came twice' : 'Refunded')
+    : bought.state === 'on'
       ? seat === null || seat.state === 'in'
         ? bought.kind === 'member'
           ? 'Membership active'

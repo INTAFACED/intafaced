@@ -119,6 +119,8 @@ export function boughtBefore({ amount, payments }: Pick<Purchase, 'amount' | 'pa
   const at = payments.find(({ paidAt }) => paidAt !== null)?.paidAt ?? null;
   return at === null ? `Your payment of ${sum(amount)} for this is still open.` : `You already paid for this: ${sum(amount)}, ${when(at)}.`;
 }
+/** It came for a sale that somebody else had paid, or that was over: it bought nothing, and its seller can give it back. */
+export const extraOf = ({ payments }: Pick<Purchase, 'payments'>): Payment | undefined => payments.find(({ why }) => why === 'stray');
 /** One sentence on where somebody stands with what they bought. */
 export function standing(p: Purchase, speech: Speech = ENGLISH): string {
   const { every, seat } = p,
@@ -181,8 +183,17 @@ export function standing(p: Purchase, speech: Speech = ENGLISH): string {
         ? `Canceled. You have access until ${until}. Nothing more is charged.`
         : `Canceled. You have access until ${until}. ${sent} Nothing after it is charged.`;
     case 'over': {
-      if (p.payments.some(({ why }) => why === 'stray'))
-        return say('This payment was sent without a purchase. Ask {name} for a refund.', { name: who(p.leader.handle, speech) });
+      const extra = extraOf(p);
+      if (extra)
+        return extra.back === '0'
+          ? say(
+              '{amount} arrived when this was already paid or over, so it bought nothing. {name} sees it and can send it back to your wallet.',
+              {
+                amount: money(sum(extra.amount)),
+                name: p.leader.handle === null ? say('The seller') : who(p.leader.handle),
+              },
+            )
+          : say('{amount} is back in the wallet you paid with.', { amount: money(sum(extra.back)) });
       if (sent !== null) return `${say('Canceled')}. ${sent} ${say('Nothing after it is charged.')}`;
       if (!hasPaid(p) && p.payments.some(({ why }) => why === 'frozen'))
         return p.address
