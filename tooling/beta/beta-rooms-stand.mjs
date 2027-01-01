@@ -92,6 +92,8 @@ const hash = (...parts) => crypto.createHash('sha256').update(parts.join('\0')).
 function librariesBehind(names, from) {
   const seen = new Set();
   const visit = (link) => {
+    // Made for another system: the installation leaves the link, which leads nowhere here.
+    if (!fs.existsSync(link)) return void seen.add(path.resolve(path.dirname(link), fs.readlinkSync(link)));
     const real = fs.realpathSync(link);
     if (seen.has(real)) return;
     seen.add(real);

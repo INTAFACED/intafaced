@@ -7,6 +7,10 @@ Whether this very build may move real money. It holds no key and signs nothing. 
 - `REAL_MONEY_FOUNDERS` holds the two founders' public addresses. It is the owner's, and blank until the owner fills it in.
 - `REAL_MONEY_RELEASE_FILE` is the path of `{ "text": …, "signatures": [ …, … ] }`. Both founders signed exactly that text with their wallet's "sign message". `releaseText` is the one way to write it: the commit, what it allows (`trade`, `send`), the accounts, the largest amount, the largest total in 24 hours, and the end.
 
+## Sign a release
+
+`node packages/real-money-lock/dist/sign.js --file release.json --founder 0x… --commit … --accounts 0x… --allows trade --largest 50 --day 100 --ends 2027-02-01T12:00:00Z` writes it and opens a page on this computer where the first founder signs with their own wallet. The second runs it with `--file` and `--founder` alone. The file holds no secret.
+
 ## Ask it
 
 ```ts

@@ -305,6 +305,14 @@ export interface SpotPerpsTransferIntent {
   readonly moveKey: string;
 }
 
+/**
+ * Everything the exchange owes this address for fees of ours that others paid there, in one payment into its own account. The exchange
+ * decides the amount when it gets this, so a second one finds nothing left and pays nothing twice.
+ */
+export interface ClaimRewardsIntent {
+  readonly kind: 'claim_rewards';
+}
+
 export interface SetAccountModeIntent {
   readonly kind: 'set_account_mode';
   readonly mode: VenueAccountMode;
@@ -424,6 +432,7 @@ export type VenueIntent =
   | WithdrawIntent
   | UsdSendIntent
   | ApproveBuilderFeeIntent
+  | ClaimRewardsIntent
   | ApproveAgentIntent
   | RevokeAgentIntent
   | CreateSubAccountIntent
@@ -446,6 +455,7 @@ export const OWNER_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueInt
   'withdraw',
   'usd_send',
   'approve_builder_fee',
+  'claim_rewards',
   'approve_agent',
   'revoke_agent',
   'create_sub_account',
@@ -464,6 +474,7 @@ export const OWNER_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueInt
 
 export const MAIN_ACCOUNT_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueIntentKind>([
   'usd_send',
+  'claim_rewards',
   'create_sub_account',
   'sub_account_transfer',
   'move_position',

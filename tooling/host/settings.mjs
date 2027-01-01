@@ -146,6 +146,8 @@ export function makeSettings({ as, owner, compose }) {
     IDENTITY_SIGNIN_CHALLENGE_KEY: secret(),
     SUPPORT_GUEST_ADDRESS_KEY: secret(),
     NOTIFY_SUPPORT_SERVICE_SECRET: secret(),
+    NOTIFY_PUSH_GATEWAY_URL: 'http://push:6295/push',
+    NOTIFY_PUSH_GATEWAY_TOKEN: sender.token,
     IDENTITY_MAIL_TRANSPORT: 'http-gateway',
     IDENTITY_MAIL_LINK_BASE: `https://${site}/`,
     WEBAUTHN_RP_ID: site,
@@ -171,11 +173,7 @@ export function makeSettings({ as, owner, compose }) {
       IDENTITY_ACTION_APPROVAL_TTL_SECONDS: '3600',
     },
     'svc-protocol': { PROTOCOL_WALLET_SESSION_SECRET: secret() },
-    'svc-notify': {
-      NOTIFY_PUSH_GATEWAY_URL: 'http://push:6295/push',
-      NOTIFY_PUSH_GATEWAY_TOKEN: sender.token,
-      NOTIFY_PUSH_PUBLIC_KEY: sender.publicKey,
-    },
+    'svc-notify': { NOTIFY_PUSH_PUBLIC_KEY: sender.publicKey },
   };
   // Every service checks who calls it against the public halves, and no shared secret opens anything any more.
   for (const name of names) (own[name] ??= {}).S2S_KEYRING = keys.keyring;
