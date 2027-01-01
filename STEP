@@ -1,2 +1,2 @@
-await page.getByRole('button', { name: 'Move $100 from your wallet to spending' }).click(); await page.waitForTimeout(5000); await t.snap('a11-move-review');
-print((await page.locator('body').innerText()).split('\n').slice(-40).join(' | ').slice(-700)); print((await kit.pressable(page)).slice(0,2500));
+await page.waitForTimeout(5000); await page.getByRole('button', { name: 'Review', exact: true }).click(); await page.waitForTimeout(4000); await t.snap('a12-review');
+print((await kit.pressable(page)).split('button ').slice(-6).join('| '));
