@@ -5420,7 +5420,7 @@ ui/columns/sell.tsx
   …at → many·8 | amount
 ui/columns/spread.tsx
   =current → mul·floor | mul#0:slippage
-  Est. slippage at market → noLess#0:slips | value
+  Est. slippage → noLess#0:slips | value
   Spread over time → value
   checked=<input → value
   rows=<Rows → value

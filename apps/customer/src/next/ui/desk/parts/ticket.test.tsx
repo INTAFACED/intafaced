@@ -289,9 +289,9 @@ test('a ticket says what the whole order slips at once, beside the spread, where
   // Not a cent more than the fee, unknown, and then it is.
   expect(await slips('20', '11')).toBeUndefined();
   expect(await slips(null, '12')).toBeUndefined();
-  expect(await slips('38.191', '13')).toBe('Spread over timeEst. slippage at market $38.20');
+  expect(await slips('38.191', '13')).toBe('Spread over timeEst. slippage $38.20');
   // It stays while the book moves a little, and goes when it is over.
-  expect(await slips('12', '14')).toBe('Spread over timeEst. slippage at market $12.00');
+  expect(await slips('12', '14')).toBe('Spread over timeEst. slippage $12.00');
   expect(await slips('10', '15')).toBeUndefined();
   await slips('38.191', '16');
   await act(async () => document.querySelector<HTMLInputElement>('.spreadField input')!.click());

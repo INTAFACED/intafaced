@@ -38,7 +38,7 @@ export function SpreadField({ slips = null, ...props }: ComponentProps<View['Spr
         <input type="checkbox" checked={!!props.value} onChange={(e) => props.change(e.target.checked ? FIRST_SPREAD : null)} />
         Spread over time
       </label>
-      {!props.value && slips !== null && <span data-own>Est. slippage at market {usd(noLess(slips))}</span>}
+      {!props.value && slips !== null && <span data-own>Est. slippage {usd(noLess(slips))}</span>}
       {props.value && <Settings {...props} />}
     </div>
   );

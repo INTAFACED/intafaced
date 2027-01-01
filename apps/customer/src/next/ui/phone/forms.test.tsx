@@ -1222,7 +1222,7 @@ test('a large order on the phone says what it slips at market beside the spread'
         </HouseIs.Provider>,
       ),
     );
-    expect(box.querySelector('.spreadField')?.textContent).toBe('Spread over timeEst. slippage at market $38.20');
+    expect(box.querySelector('.spreadField')?.textContent).toBe('Spread over timeEst. slippage $38.20');
   } finally {
     act(() => root.unmount());
     box.remove();
