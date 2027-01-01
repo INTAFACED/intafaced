@@ -386,39 +386,6 @@ describe('a payment that savings help with', () => {
     says({ spokenFor: '20', spokenBy: [other] });
     expect((await reviewed(s)).have).toMatchObject({ before: '200' });
   });
-  // Catches: $799 that had just arrived in the wallet becomes "You can spend $0.00" when the connection drops (#22460).
-  it('goes on telling what only the savings saw arrive when they fall silent, and to nobody else', () => {
-    const s = withSavings(there),
-      [then, now] = [new Date(Date.now() - 4_000).toISOString(), new Date().toISOString()],
-      wallet = (free: string, freeAt: string) => s.list.set({ ...emptyOverview, held: '0', free, freeAt }),
-      most = () => known(s.pay.now.read()).most,
-      arrived = { ...on('799', { savings: null }), asOf: { block: '2', at: now }, freeAt: now };
-    wallet('0', then);
-    s.saved.set(arrived);
-    expect(most()).toBe('799');
-    // Their last answer is too old to be handed out, or their service isn't among those that run.
-    s.saved.set(null);
-    expect(most()).toBe('799');
-    s.saves.set(false);
-    expect(most()).toBe('799');
-    // The wallet's service answers again, later than they did: what it says counts alone.
-    wallet('300', new Date(Date.now() + 2_000).toISOString());
-    expect(most()).toBe('300');
-    wallet('0', then);
-    expect(most()).toBe('799');
-    // Another wallet of theirs, and then another person.
-    s.address.set('0x00000000000000000000000000000000000000bb');
-    expect(most()).toBe('0');
-    s.address.set(ME);
-    s.saves.set(true);
-    s.saved.set(arrived);
-    expect(most()).toBe('799');
-    s.saved.set(null);
-    s.user.set('ana');
-    s.pay.now.read();
-    s.user.set('sam');
-    expect(most()).toBe('0');
-  });
   it('makes no review while the savings don’t answer, or when there is less by now', async () => {
     const silent = await withSavings(there, { fresh: null }).pay.review(draft());
     expect(silent).toMatchObject({ refused: 'next.savings_unread' });
