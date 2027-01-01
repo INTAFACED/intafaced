@@ -1,5 +1,2 @@
-await page.goto(free.url); await page.getByRole('button', { name: 'Another price' }).click(); await kit.wait(700);
-await page.getByLabel('The new price').fill('6'); await kit.wait(400); await page.getByRole('button', { name: 'Change the price' }).click(); await kit.wait(2500);
-await p.goto(o + '/my/get-paid/buy-' + free.code); await p.getByText(/costs less/).first().waitFor({ timeout: 15000 }).catch(() => print('no word of it')); print('CHEAPER', (await words(p)).slice(0, 900)); await b.snap('phone-cheaper');
-await p.getByRole('button', { name: 'Sign the lower price' }).click(); await kit.wait(5000); print('SIGNED', (await words(p)).slice(0, 900)); await b.snap('phone-cheaper-signed');
-await p.getByRole('button', { name: 'Stop' }).click(); await kit.wait(2500); print('STOP', (await words(p)).slice(0, 900)); await b.snap('phone-stop');
+await p.getByRole('button', { name: 'Stop it' }).click(); await kit.wait(5000); print('STOPPED', (await words(p)).slice(0, 700)); await b.snap('phone-stopped');
+await p.goto(o + '/my/get-paid/buy-' + free.code); await kit.wait(3500); print('AGAIN', (await words(p)).slice(0, 900)); await b.snap('phone-again');
