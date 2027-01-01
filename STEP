@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","1298","286"]);
+await globalThis.nc.do(print, ["say","8","Worth 1000, stop loss minus 31.24 at 48,046. Good, I see what I lose. But 'You set .60 aside' for a 1000 dollar trade at 1x? Odd number, whatever. Review."]);
