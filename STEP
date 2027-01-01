@@ -1,15 +1,15 @@
-if (t.renewed) Object.assign(t, await t.renewed('201d32c18d2d569724e60582e2cb6c7ea3eb5800', print));
-else {
-  const fs = await import('node:fs'); const path = await import('node:path');
-  const to = path.resolve('.walk/tooling/walk/phone-201d32c18d2d569724e60582e2cb6c7ea3eb5800'.slice(0, -30));
-  fs.mkdirSync(to, { recursive: true });
-  for (const f of ['index.mjs', 'eyes.mjs', 'journey.mjs', t.kind + '.mjs', 'inspector.py']) {
-    const r = await fetch('https://raw.githubusercontent.com/INTAFACED/intafaced/201d32c18d2d569724e60582e2cb6c7ea3eb5800/tooling/walk/phone/' + f);
-    if (!r.ok) throw new Error(f + ' ' + r.status);
-    fs.writeFileSync(path.join(to, f), await r.text());
-  }
-  const { who } = t;
-  Object.assign(t, await (await import(path.join(to, 'index.mjs'))).phoneOf(t.kind, { say: print }), { who });
+await t.native.hand("POST", "/actions", { actions: [{ type: "pointer", id: "f", parameters: { pointerType: "touch" }, actions: [{ type: "pointerMove", duration: 0, x: 60, y: 250 }, { type: "pointerDown" }, { type: "pause", duration: 60 }, { type: "pointerUp" }] }] }); await kit.wait(1200);
+for (const list of ['Nationality', 'Country of residence']) {
+  await t.tap(list, { box: true }); await kit.wait(1200);
+  await t.native.pick('Germany'); await kit.wait(900);
 }
-await t.back(); await kit.wait(1500); t.device.again();
-print('renewed', t.device.pages ? JSON.stringify(await t.device.pages()) : '');
+await t.tap('No');
+await t.type('Choose a password', t.who.password);
+await kit.wait(1500);
+print(t.snap('05-about'), JSON.stringify(await t.state()), (await t.native.says(4000)).slice(-500));
+await t.tap('Create account');
+await t.there(/^Join /, { most: 60000 });
+const j = await t.journey(print);
+print(await j.still('06-account'));
+await j.join(); await j.order();
+print(await t.names());
