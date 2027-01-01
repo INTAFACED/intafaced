@@ -392,8 +392,8 @@ function Pay({
       useState(false),
     options = offered.is ?? [],
     card = options.find((one) => one.id === selected),
-    // A single-use card is over after one sale, so only the person themselves picks it.
-    preferred = options.find((one) => !one.once),
+    // A single-use card is over after one sale, so only the person themselves picks it. One that is frozen or over its limit pays nothing.
+    preferred = options.find((one) => !one.once && !one.limit && !one.frozen),
     after = (one?: TillChoice) => afterSays(lies(one?.wallet ? 'wallet' : 'spending'), page.amount, speech),
     asking = !!sales.cards && offered.is === undefined && offered.lost === null,
     confirmation = card?.wallet && !card.limit && card.confirm ? [page.code, card.id, card.version, page.amount].join('/') : null,
