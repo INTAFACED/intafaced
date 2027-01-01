@@ -716,8 +716,7 @@ export interface Example {
  * before the stop, so it is never refused for its size. Its preview says what that is in dollars (`value`) and in the coin (`size`).
  * A risk is counted from the worst price the order may get in at, so that no fill loses more at the stop than was said.
  */
-export type Size =
-  { in: 'base'; amount: Dec } | { in: 'quote'; amount: Dec } | { in: 'risk'; amount: Dec } | { in: 'free'; amount: Dec };
+export type Size = { in: 'base'; amount: Dec } | { in: 'quote'; amount: Dec } | { in: 'risk'; amount: Dec } | { in: 'free'; amount: Dec };
 
 /** One of several targets: its price, and how much of the trade it closes there: "0.5" is half. */
 export interface Aim {
@@ -805,6 +804,8 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
       share: Dec;
       kind: 'market' | 'limit';
       price?: Dec;
+      /** `maker only` is post only: it waits in the book or doesn't go. For a limit alone, and `rests` when absent. */
+      lasts?: 'rests' | 'maker only';
       stopTo?: 'entry' | Dec;
       targetTo?: Dec;
       orders?: 'cancel' | 'keep';
@@ -1569,7 +1570,10 @@ export interface Plug {
   /** Their own largest slippage. Absent where nothing is kept, or nothing can be sent. */
   slippage?: Live<Slippage> & { set(next: Pick<Slippage, 'open' | 'close'>): void };
   /** What a person set up (layouts, keys, sizes, drawings). It belongs to their account and follows them to the next machine. */
-  kept?<T>(name: string, first: T): Live<T> & { /** May say whether it was kept, so an effect never hands its answer on. */ set(next: T): unknown };
+  kept?<T>(
+    name: string,
+    first: T,
+  ): Live<T> & { /** May say whether it was kept, so an effect never hands its answer on. */ set(next: T): unknown };
   /**
    * Keeps how the desk (`last`) or Home looks for the first moment of this person's next visit (`live/last-picture.ts`). `draw` gives it, for whoever this is,
    * and is asked while nobody needs the page. What it returns ends that. Absent for an account that is only looked at.

@@ -840,14 +840,14 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
       : share
         ? { in: 'free', amount: share }
         : null;
-  const rests = kind === 'at' && !less;
+  const rests = kind === 'at';
   const how = limit ? { kind: 'limit' as const, price: limit } : { kind: 'market' as const };
   const proposed: Draft | null =
     blocked || (kind !== 'now' && !waitsFor) || (byLoss && (!preference.enabled || stopAt === 'none'))
       ? null
       : less
         ? part
-          ? { do: 'close', market, share: part, ...how }
+          ? { do: 'close', market, share: part, ...how, ...(rests && post ? { lasts: 'maker only' as const } : {}) }
           : null
         : size && stopAt && !unread
           ? {
@@ -2356,6 +2356,7 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
     [text, set] = useState(''),
     [kind, when] = useState<When>('now'),
     [wanted, wait] = useState(''),
+    [post, postOnly] = useState(false),
     quote = useLive(plug.quote(market)),
     mark = known(quote)?.mark,
     limit = kind === 'at' ? good(wanted) : null,
@@ -2367,7 +2368,12 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
     /** More than is open: the figures below are those of all of it, and it waits until somebody says so. */
     over = !!typed && !!p && cmp(typed, p.size) > 0,
     part: Dec | null = share ?? (typed && p ? min(div(typed, p.size, 'ceil'), '1') : null);
-  const how = kind === 'now' ? { kind: 'market' as const } : limit ? { kind: 'limit' as const, price: limit } : null;
+  const how =
+    kind === 'now'
+      ? { kind: 'market' as const }
+      : limit
+        ? { kind: 'limit' as const, price: limit, ...(post ? { lasts: 'maker only' as const } : {}) }
+        : null;
   const draft: Draft | null = part && p && how && cmp(part, '0') > 0 ? { do: 'close', market, share: part, ...how } : null,
     v = draft ? plug.preview(draft) : null,
     trouble = worst(v?.problems as readonly Problem[] | undefined),
@@ -2431,6 +2437,13 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
           mark={mark}
         />
         {kind === 'at' ? <Chips of={betters(mark, m, down)} on={wanted} set={wait} near /> : null}
+        {kind === 'at' ? (
+          <div className="f-ticks">
+            <Tick on={post} set={postOnly}>
+              Post only
+            </Tick>
+          </div>
+        ) : null}
         <div className="facts">
           <Fact name="It closes">
             {v?.size

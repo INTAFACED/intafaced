@@ -291,12 +291,14 @@ export function judge(
   const market = f.market.symbol;
   const coin = coinOf(market);
   if (isCoin(f)) return judgeOwned(order, { price, left }, f);
+  // It stays one that can only wait, and keeps the lower fee of that.
+  const post = order.timeInForce === 'ALO' ? { lasts: 'maker only' as const } : {};
   const {
     problems,
     order: fine,
     preview,
   } = order.reduceOnly
-    ? judgeClose({ do: 'close', market, share: '1', kind: 'limit', price }, f, left)
+    ? judgeClose({ do: 'close', market, share: '1', kind: 'limit', price, ...post }, f, left)
     : judgeOpen(
         {
           do: 'open',
@@ -309,8 +311,7 @@ export function judge(
           target: target ?? 'none',
           ...(inParts(targets) ? { targets } : {}),
           ...(trail ? { trail } : {}),
-          // It stays one that can only wait, and keeps the lower fee of that.
-          ...(order.timeInForce === 'ALO' ? { lasts: 'maker only' as const } : {}),
+          ...post,
         },
         f,
       );

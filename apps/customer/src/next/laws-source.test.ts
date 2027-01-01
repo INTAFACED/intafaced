@@ -3491,7 +3491,7 @@ live/orders/rules.ts
   =marginMode → leverage
   =marginUsed → sub#0:used | sub#1:back
   =mark → mark.value ×6 | market.mark ×2 | mark ×4
-  =meets → ask ×2 | bid ×2
+  =meets → ask ×3 | bid ×3 | markPrice
   =minNotional → minOrderNotional
   =moved → sub#1:entryPrice | sub#0:entryPrice
   =nearer → trigger.price | trigger
@@ -3531,6 +3531,7 @@ live/orders/rules.ts
   =worst → preview.worst | price | tickSize
   =worth → size | price
   =worthAt → ask
+  At # it would trade at once, → price
   That part is smaller than one step of # → lotSize
   The exchange accepts prices between # and → priceBand.value
   afterClose() dec#0 → size | unrealisedPnl

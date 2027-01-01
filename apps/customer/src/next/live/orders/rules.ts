@@ -711,17 +711,8 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   // The stop and the target.
   const meets = best ? (side === 'buy' ? best.ask : best.bid) : mark;
   const rests = draft.kind === 'limit' && price !== null && limitRests(side, 'GTC', price, meets);
-  if (draft.lasts === 'maker only') {
-    if (draft.kind !== 'limit')
-      stops('price', 'next.post_needs_price', "A market order trades at once, so it can't be post only. Set a price for it.");
-    else if (!market.timeInForce.includes('ALO')) stops('price', 'next.post_not_offered', `Post only isn't possible in ${coin}.`);
-    else if (price !== null && !rests)
-      stops(
-        'price',
-        'next.post_would_trade',
-        `At ${shown(price)} it would trade at once, and post only means that it waits. Set a price ${side === 'buy' ? 'below' : 'above'} ${shown(meets!)}.`,
-      );
-  }
+  const post = draft.lasts === 'maker only' ? postProblem({ kind: draft.kind, side, price, rests, meets }, market) : null;
+  if (post) problems.push(post);
   /** It goes later: at its own price, or once the market gets to the one it waits for. */
   const later = rests || draft.when !== undefined;
   const passed =
@@ -1010,7 +1001,7 @@ export interface CloseOrder {
   readonly size: string;
   /** A limit's own price, or the worst one that closing at the market may reach. */
   readonly price: string;
-  readonly lasts: 'GTC' | 'IOC';
+  readonly lasts: 'GTC' | 'IOC' | 'ALO';
   /** It waits for its price: nothing has closed yet, and every stop stays as it is. */
   readonly rests: boolean;
   readonly whole: boolean;
@@ -1048,6 +1039,22 @@ function sharesAfter(position: VenuePosition, left: string, f: Facts): KeptShare
   const parts = partsOf(aims, left, f.market.lotSize);
   const small = tooSmallFor(aims, parts, { least: f.market.minOrderNotional ?? null, coin: coinOf(f.market.symbol) });
   return small ? null : { aims, parts, old, of: left };
+}
+
+/** Why an order can't be post only: it has no price, the exchange doesn't take it there, or it would trade at once. Null: it can. */
+function postProblem(
+  one: { kind: 'market' | 'limit'; side: 'buy' | 'sell'; price: string | null; rests: boolean; meets: string | null },
+  market: Facts['market'],
+): Found | null {
+  const no = (code: string, words: string): Found => ({ field: 'price', code, words, weight: 'stops' });
+  if (one.kind !== 'limit')
+    return no('next.post_needs_price', "A market order trades at once, so it can't be post only. Set a price for it.");
+  if (!market.timeInForce.includes('ALO')) return no('next.post_not_offered', `Post only isn't possible in ${coinOf(market.symbol)}.`);
+  if (one.price === null || one.rests) return null;
+  return no(
+    'next.post_would_trade',
+    `At ${shown(one.price)} it would trade at once, and post only means that it waits. Set a price ${one.side === 'buy' ? 'below' : 'above'} ${shown(one.meets!)}.`,
+  );
 }
 
 /** The price of a limit order that closes: on its step, not far past the price of now, and inside what the exchange takes. */
@@ -1126,6 +1133,10 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
   if ('code' in judged) problems.push(judged);
   const price = 'code' in judged ? worst : judged.price;
   const rests = 'code' in judged ? false : judged.rests;
+  const waits = draft.lasts === 'maker only';
+  const meets = (side === 'sell' ? best?.bid : best?.ask) ?? position.markPrice;
+  const post = waits ? postProblem({ kind: draft.kind, side, price: 'code' in judged ? null : price, rests, meets }, market) : null;
+  if (post) problems.push(post);
   // Our service takes one stop, one target and nothing more for all of a position, on every exchange.
   const forAll = (role: ExitLeg[0]) => exitsOn(position, f.orders, role).some((o) => (dec(o.remaining) ?? ZERO) >= dec(position.size)!);
   if (limit && whole && !('code' in judged) && forAll('stop_loss') && forAll('take_profit'))
@@ -1158,8 +1169,8 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
   const result = str(times(moved, dec(size)!));
   const bps = wayOutBps(f);
   const book = best && { bestBid: best.bid, bestAsk: best.ask };
-  /** What this order itself pays: less when it waits in the book. */
-  const own = rests ? dec(openingFeeBps(market, 'limit', side, price, book, ourWayOut(f))) : bps;
+  /** What this order itself pays: less when it waits in the book, and less again to us when it can only wait. */
+  const own = rests ? dec(openingFeeBps(market, 'limit', side, price, book, ourWayOut(f, wayOf(draft)))) : bps;
   const sum = stillOf(f.soFar, position);
   const brings = own === null ? null : leaves(position, size, at, own);
   const earns = brings === null ? null : { amount: str(whole && sum ? add(dec(sum.net)!, brings) : brings), whole: whole && sum !== null };
@@ -1215,7 +1226,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
           type: limit || !market.orderTypes.includes('market') ? 'limit' : 'market',
           size,
           price,
-          lasts: limit ? 'GTC' : 'IOC',
+          lasts: limit ? (waits ? 'ALO' : 'GTC') : 'IOC',
           rests,
           whole,
           result,
