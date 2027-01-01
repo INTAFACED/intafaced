@@ -1,5 +1,4 @@
-t = await home('phone'); await page.waitForTimeout(4000);
-await page.getByRole('button', { name: 'Pay', exact: true }).first().click(); await page.waitForTimeout(3000);
-await t.snap('pay-open');
-const a = await page.locator('body').innerText();
-return { s: a.slice(-900), inputs: await page.locator('input:visible').evaluateAll(x => x.map(e => e.placeholder)) };
+const p = t.page; await p.bringToFront();
+await t.snap('ph-home');
+const a = await p.locator('body').innerText();
+return { size: t.size, vp: p.viewportSize(), s: a.slice(0,500), btns: (await p.getByRole('button').allInnerTexts()).slice(0,20) };
