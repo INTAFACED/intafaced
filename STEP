@@ -1,4 +1,3 @@
-await page.getByRole('button',{name:/^Scanner Strength/}).click(); await page.waitForTimeout(6000);
-await t.snap('m-scanner');
-const s = String(await kit.pressable(page)); const i = s.search(/RSI|Strength/);
-return { around: s.slice(Math.max(0,i-600), i+900), msgs: kit.phone().slice(n1).map(m=>[m.kind, m.title, m.body.replace(/^TEST[^.]*\. /,'').slice(0,90)]) }
+const s = String(await kit.pressable(page)); const i = s.indexOf('Scanner'); 
+const j = s.indexOf('"1h"', i);
+return { around: s.slice(s.lastIndexOf('Performance'), s.lastIndexOf('Performance')+100), scan: s.match(/button "[^"]*(scan|Scan|rule|Filter|Volume floor|\$1M)[^"]*"/g) }
