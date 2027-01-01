@@ -4798,6 +4798,9 @@ live/rooms/card/checkout.ts
 live/rooms/card/index.ts
   .left → data.left
   .limit → limit
+live/rooms/card/more.ts
+  =alone → done
+  moreChoices() cmp#0 → limit
 live/rooms/card/notices.ts
   $# for bills isn’t set asid → waiting
 live/rooms/card/sale.ts
@@ -13032,6 +13035,13 @@ ui/rooms/card/metal.tsx
   =step → toFixed·4 ×3
   =tx → min·1 | min#1:max·0
   =ty → min·1 | min#1:max·0
+ui/rooms/card/more.tsx
+  Limit → limit
+  One purchase, up to # → limit
+  Paying · → amount
+  onBlur=Maximum → left
+  onChange=Card name → target.value | target
+  value=Maximum → value
 ui/rooms/card/parts.tsx
   # on hold. → held
   .height → max·7 | max#1:amount
@@ -13672,8 +13682,7 @@ ui/rooms/till/sale.tsx
   =lies → amount
   =much → waiting
   =off → short | limit
-  =offered → amount
-  =options → amount ×2
+  =offered → amount ×3
   =page → value
   =paid → value.buys | value
   =part → amount
@@ -14502,6 +14511,7 @@ live/rooms/borrow/index.ts → 5 | 6
 live/rooms/card/card.feature.ts → 0 | 1
 live/rooms/card/closed.ts → 3 | 0
 live/rooms/card/index.ts → 7 | 8
+live/rooms/card/more.ts → 0 | 1
 live/rooms/card/notices.ts → 0 | 5
 live/rooms/card/sale.ts → 1 | 3
 live/rooms/card/try.ts → 0 | 2
@@ -14866,6 +14876,7 @@ ui/rooms/borrow/parts.tsx → 3 | 4
 ui/rooms/borrow/phone.tsx → 1 | 1
 ui/rooms/borrow/words.ts → 0 | 3
 ui/rooms/card/collect.tsx → 0 | 3
+ui/rooms/card/more.tsx → 0 | 3
 ui/rooms/card/parts.tsx → 8 | 10
 ui/rooms/card/refill.tsx → 2 | 2
 ui/rooms/card/shop-pass.tsx → 0 | 6

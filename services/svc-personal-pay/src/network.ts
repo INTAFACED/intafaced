@@ -9,6 +9,8 @@ import {
   payOnceDeployment,
   walletCardAddress,
   walletCardDeployment,
+  moreCardsAddress,
+  moreCardsDeployment,
   vaultAddress,
   vaultDeployment,
   type LinkTerms,
@@ -106,6 +108,8 @@ export class Network {
   /** Our contract for payments to a partner. Where nobody said whom our part belongs to, it is never there: `spendsThere`. */
   readonly pay: Address;
   readonly card: Address;
+  /** For one purchase, and shared. */
+  readonly moreCards: Address;
   private readonly blocks = new Blocks({
     byNumber: (blockNumber) => this.client.getBlock({ blockNumber }),
     byHash: (blockHash) => this.client.getBlock({ blockHash }),
@@ -118,6 +122,7 @@ export class Network {
     this.vault = vaultAddress(at.token, LONGEST_LINK);
     this.pay = payOnceAddress(at.token, at.house ?? undefined);
     this.card = walletCardAddress(this.pay);
+    this.moreCards = moreCardsAddress(this.pay);
   }
 
   /** Refuses a node of another network, and a token that wouldn't understand what we let people sign. */
@@ -164,6 +169,10 @@ export class Network {
             ? [{ at: this.card, making: { to: DEPLOYER, data: walletCardDeployment(this.pay) } }]
             : []),
           { at: this.pay, making: { to: DEPLOYER, data: payOnceDeployment(this.at.token, this.at.house) } },
+          // After the one that it asks for its dollars when it is made.
+          ...(practice && this.at.house === PRACTICE_HOUSE
+            ? [{ at: this.moreCards, making: { to: DEPLOYER, data: moreCardsDeployment(this.pay) } }]
+            : []),
         ]),
   ];
   spendsThere = async (): Promise<boolean> => this.at.house !== null && (await this.isThere(this.pay));
