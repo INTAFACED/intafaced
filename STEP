@@ -1,6 +1,1 @@
-await t.go('/money'); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:/Freeze everything/}).first().click(); await page.waitForTimeout(6000);
-await t.snap('l-freeze-review');
-const d = page.getByRole('dialog').last();
-return page.url()+'\n'+(await page.locator('body').innerText()).split('Activity\nDesk').pop().slice(0,1800)+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).filter(x=>/Freeze|Hold|Confirm|Back/.test(x)).join(' | ');
+return JSON.stringify({ t: Object.keys(t), who: t.who ? Object.keys(t.who) : null, kitHasHome: typeof kit.comeIn });
