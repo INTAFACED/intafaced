@@ -1,8 +1,3 @@
-W.study(); const last = W.mins.slice(-3), pct = (a, q) => a.length ? [...a].sort((x, y) => x - y)[Math.floor((a.length - 1) * q)] : null;
-print('hours open', Math.round((Date.now() - W.began) / 36000) / 100, 'now', new Date().toISOString(), JSON.stringify({ n: { ...W.n, press: undefined }, price: W.price }));
-print('wrong', JSON.stringify(W.wrong)); print('late', JSON.stringify(W.late.slice(-15)), W.late.length);
-print('lag ms median/95%/max', pct(W.lag, 0.5), pct(W.lag, 0.95), pct(W.lag, 1), 'of', W.lag.length, '· old price under "Live prices"', JSON.stringify(W.cur), JSON.stringify(W.stale.slice(-12)), W.stale.length);
-print('cuts', W.cuts.map((c) => JSON.stringify(c)).join('\n'));
-print('mem', W.mem.filter((_, i, a) => i < 2 || i > a.length - 3 || i % Math.ceil(a.length / 14) === 0).map((m) => [m.min, m.heap, m.nodes, m.ears, m.press, m.busy, m.script, JSON.stringify(m.rss)].join(' ')).join('\n'));
-print('mins', JSON.stringify(last)); print('says', JSON.stringify((W.says ?? []).slice(-25))); print('errs', JSON.stringify(W.errs)); print('exchange', kit.bookLine(await kit.venueBook(user)));
-await t.snap('at-' + Math.round((Date.now() - W.began) / 60000));
+const later = (min, f) => setTimeout(() => f().catch((e) => (W.errs['EVT ' + e.message] = 1)), Math.max(0, W.began + min * 60000 - Date.now())); W.events ??= []; const note = (s) => W.events.push([Math.round((Date.now() - W.began) / 6000) / 10, s]); const w = (ms) => new Promise((r) => setTimeout(r, ms));
+W.visit = async (coin, to, secs, back) => { const band = W.band[coin]; W.band[coin] = [to, to, 0]; await W.set(coin, to); note(`${coin} to ${to}`); await w(secs * 1000); W.band[coin] = band; await W.set(coin, back); note(`${coin} back to ${back}`); };
+later(77, () => W.visit('SOL', 171.5, 15, 160)); later(85, () => W.visit('BTC', 64600, 20, 61500)); print('C planned', (Date.now()-W.began)/60000);
