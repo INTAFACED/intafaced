@@ -1785,30 +1785,34 @@ live/money/past.ts
   =both → value
   =by → add#0:coins | add#1:made
   =byPrice → add#0:SMALL
-  =cents → made
   =coins → sub#0:worth | sub#1:worth | sub#1:rest
   =dollars → amount ×2
   =each → asset ×2 | at ×2 | each.price | each
   =end → value
   =fee → fee
-  =feeOf → fee.amount | fee ×2
   =fees → sub#0:fees | sub#1:cost
+  =firstKept → min#0:Infinity
   =from → max#1:from
   =futures → sub#0:futures | sub#1:fees | add#0:futures | add#1:amount
   =gone → worth
   =halves → proof.value
+  =inTrading → amount
   =inWallet → amount
+  =isOther → amount
+  =isPlain → amount | beside
   =isSame → moved ×2 | price ×2 | told ×2 | amount ×2 | from ×2
   =last → value
   =lay → add#0:then | add#1:by
   =left → sub#0:dollars | sub#1:worth | sub#1:made
   =made → sub#0:worth | sub#1:worth
+  =more → add#0:inTrading | add#1:trading | add#0:until | add#1:drift | sub#1:wrote
   =names → each ×2
   =others → sub#0:sum | sub#1:coins | add#1:fees
   =put → add#0:put | add#1:value
   =rest → sub#0:all | sub#1:dollars | add#0:rest | add#1:value
-  =result → add#0:until | add#1:drift
+  =result → add#0:until | add#1:drift | add#1:unlisted
   =rows → each ×2
+  =since → sub#0:dollars | add#0:worth
   =sum → add#0:sum | add#1:amount
   =takes → max·0 | max#1:amount
   =times → sub#1:value | sub#0:end | sub#1:last
@@ -1817,10 +1821,13 @@ live/money/past.ts
   =unsaid → add#0:inWallet | add#1:wallet
   =value → value
   =waits → amount
+  =whole → cents
+  =worth → value
   =worthIn → each.price | each | asset | at
-  coinsOf() compare#0 → made | cents
-  coinsOf() compare#1 → made | cents
-  coinsOf() → cents ×2
+  coinsOf() forEach#0 → cents
+  coinsOf() str#0 → made
+  feeOf() #0 → fee
+  feeOf() → fee.amount | fee
   feesBefore() → moved
   madeOf() set#1 → sub#0:end
   pastOf() heldBy#1 → last
@@ -1930,6 +1937,7 @@ live/money/then.ts
   .end → value ×2 | pnl.value
   .first → min#0:at | min#1:first
   .from → from
+  .interest → value.interest ×2 | value ×2
   .keptAt → made
   .last → max#0:at | max#1:last
   .legs → fee
@@ -1939,6 +1947,7 @@ live/money/then.ts
   .mark → markPrice
   .moved → value.moved | value | moved ×4
   .one → value.whole | value
+  .open → value
   .passages → value
   .past → value
   .size → size
@@ -1955,18 +1964,18 @@ live/money/then.ts
   =counts → value
   =dark → value
   =dayAgo → mark | change24h | add#0:ONE | add#1:change
-  =dollars → amount
-  =drift → value ×2
+  =dollarsIn → amount
   =early → made.size | made
   =empty → value
   =ends → value
-  =equity → add#0:gross | add#1:value
+  =equity → add#0:gross | add#1:value.beside | add#1:value
   =explained → value.moved | value ×4
   =fees → value
   =first → value ×2
   =firstInWallet → min#0:least | min#1:at
   =firstMove → min#0:least | min#1:at
   =gap → value
+  =gross → value
   =held → value
   =hidden → value
   =hiddenIn → amount
@@ -1976,20 +1985,25 @@ live/money/then.ts
   =isAfter → moved
   =isLate → value
   =isOlderInOrders → amount | value
+  =isOneSided → value ×2
   =isSame → size ×4
   =isSilent → value
   =isUnknown → value ×2
   =joined → value.whole | value
   =known → value ×5
+  =last → pnl.value | value
   =lastDay → value
   =left → value
   =lie → value
   =lies → value ×3
+  =lines → value
+  =listedDrift → value ×2
   =missed → value
   =moved → value
   =near → value ×2
   =older → moved
-  =open → add#0:size | add#0:markPrice | add#1:traded | value
+  =open → add#1:traded | value
+  =openIn → size | markPrice
   =paid → moved ×2
   =passed → moved
   =pastFor → value | moved
@@ -1999,11 +2013,13 @@ live/money/then.ts
   =recorded → value
   =records → value
   =rows → value ×2
+  =said → value
   =sameAgos → size ×2
   =seenPrice → one
   =shared → moved
   =silent → value
   =spent → value
+  =told → sub#0:dollars | sub#1:unpaid
   =traded → value ×2
   =trades → value ×2 | in.moved
   =unpriced → fee | each | value
@@ -2016,9 +2032,8 @@ live/money/then.ts
   aheadOf() → accountValue.value ×2 | sub#0:is | sub#1:was
   changeUntil() changeOf#2 → value
   driftNow() dec#0 → value ×2
+  driftNow() → add#0:drift | add#1:unpaid
   groundNow() derive#0 → value ×2
-  groundNow() owedIn#0 → value
-  groundNow() worthNow#0 → value
   missedOf() set#1 → add#0:was | add#1:size
   pricesAt() set#1 → value
   seenBy() seenAt#0 → value
@@ -12131,7 +12146,7 @@ live/money/named.ts → 3 | 2
 live/money/names.ts → 2 | 3
 live/money/once.ts → 11 | 0
 live/money/orders-wallet.ts → 23 | 7
-live/money/past.ts → 5 | 4
+live/money/past.ts → 5 | 5
 live/money/reads.ts → 34 | 15
 live/money/recalled.ts → 1 | 0
 live/money/rooms.ts → 60 | 18
@@ -12139,7 +12154,7 @@ live/money/savings.ts → 16 | 3
 live/money/settled.ts → 4 | 1
 live/money/spent.ts → 1 | 1
 live/money/stands.ts → 10 | 1
-live/money/then.ts → 126 | 36
+live/money/then.ts → 127 | 36
 live/money/unlisted.ts → 13 | 1
 live/money/ways.ts → 9 | 8
 live/moves/coin-ask.ts → 3 | 4

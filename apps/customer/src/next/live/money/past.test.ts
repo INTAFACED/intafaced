@@ -22,7 +22,7 @@ import {
   soldOut,
 } from './month.testkit';
 import { movedOf, type Leg, type Lists, type Moved } from './moved';
-import { changeOf, driftOf, feesBefore, listedSince, madeOf, pastOf, readable, within } from './past';
+import { changeOf, driftOf, driftSince, feesBefore, listedSince, madeOf, pastOf, readable, saidIn, within } from './past';
 
 describe('the same reading at different cutoffs', () => {
   // Catches: counting the movement at the opening instant twice, or counting the wallet in trading.
@@ -173,6 +173,42 @@ describe('what changed everything a person has', () => {
     expect(moments[0]!.t).toBe(ago(3));
     expect(past({ known: [{ from: ago(7), words: 'Not listed before then.' }] }).moments[0]!.t).toBe(ago(6));
     expect(pastOf({ ...input, known: [{ from: NOW, words: 'Not recorded.' }] })).toEqual({ why: 'Not recorded.' });
+  });
+});
+
+// Catches: every day of an account moved by what the lists never told in all its years: 13.87 where the exchange wrote 14.528 (35 of 1,064 public
+// accounts on 1 January 2027, $337.84 at the most), and that same sum told as made today.
+describe('the days the exchange wrote down', () => {
+  const at = (days: number, value: string) => ({ at: iso(ago(days)), value });
+  const arrived = { arrivalId: 'one', kind: 'deposit' as const, asset: 'USDC-PERP', amount: '1000', arrivedAt: iso(ago(20)) };
+  const moves = movedOf({ ...none, arrivals: [arrived] });
+  const made = [at(19, '0'), at(10, '30'), at(5, '40'), at(1, '50')];
+  // ten cents less than the lists say, then thirty, then fifty; of day 5 it wrote nothing down
+  const said = { at: saidIn([at(21, '0'), at(19, '999.9'), at(10, '1029.7'), at(1, '1049.5')]), within: d('1') };
+  const has = [{ where: 'trading' as const, asset: 'USDC', amount: d('1052.5') }];
+  const listed = driftOf(d('1052.5'), { at: -Infinity, worth: ZERO, made: d('50') }, moves, d('1000'))!;
+  const told = (more: Partial<Parameters<typeof past>[0]> = {}) => {
+    const all = { ...input, has, worth: d('1052.5'), made: madeOf([made]), moved: moves, said, ...more };
+    return past({ ...all, drift: driftSince(listed, d('1052.5'), { ...all, last: ago(1) }) });
+  };
+  const worths = (now: ReturnType<typeof told>) => now.moments.map((one) => str(one.worth));
+  it('are worth what it wrote, and today made only what it made since', () => {
+    const now = told();
+    expect(worths(now)).toEqual(['999.9', '1029.7', '1039.5', '1049.5', '1052.5']);
+    expect(changeOf(now.moments.at(-2)!, now.moments.at(-1)!)).toMatchObject({ trading: '3', coins: '0' });
+    addsUp(changeOf(now.moments[0]!, now.moments.at(-1)!));
+  });
+  it('are worth what the lists say where its figure counts something else', () => {
+    const lists = ['1000', '1030', '1040', '1050', '1052.5'];
+    expect(worths(told({ said: undefined }))).toEqual(lists);
+    // a vault beside the account, and another dollar at its own price
+    expect(worths(told({ moved: [{ ...moves[0]!, beside: 'vault' }] }))).toEqual(lists);
+    expect(worths(told({ has: [...has, { where: 'trading', asset: 'USDT', amount: d('0.01') }] }))).toEqual(
+      lists.map((one) => (one === '1052.5' ? one : str(d(one) + d('0.01')))),
+    );
+    // further off than any rounding
+    const off = { ...said, at: new Map(said.at).set(ago(10), d('900')) };
+    expect(worths(told({ said: off }))[1]).toBe('1029.5');
   });
 });
 

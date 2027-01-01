@@ -27,6 +27,8 @@ export interface PastIn {
   readonly moved: readonly Moved[];
   /** Everything the exchange listed since the beginning explains the dollars in the trading account, but for this. Null: it doesn't. */
   readonly drift: Scaled | null;
+  /** What the exchange itself wrote down. Left out: the lists alone say what lay there. */
+  readonly said?: Said | undefined;
   /** The first moment from which each part is known, with what to say about the time before it. */
   readonly known: readonly { readonly from: Time; readonly words: string }[];
   /** What a coin was worth then. Dollars are never asked. */
@@ -43,6 +45,15 @@ export interface PastIn {
    * known without it, so the count goes on to them and names the fee (`Past.feesUnsaid`). Left out: the past stops at such a fee.
    */
   readonly keptAt?: readonly Time[];
+}
+/**
+ * What the exchange wrote down as the worth of the trading account at the moments of its record. What its lists leave out (the cents of a rounding, an
+ * old payment) grew over the years. Counted as made since the last record, it put every earlier day off by all of it. `within`: more than this is no
+ * rounding, and then the lists stand.
+ */
+export interface Said {
+  readonly at: ReadonlyMap<Time, Scaled>;
+  readonly within: Scaled;
 }
 export interface Parts {
   readonly deposits: Scaled;
@@ -248,6 +259,8 @@ interface Step {
   readonly rest: Scaled;
   /** What lay in the wallet in dollars, less what lies there now. */
   readonly wallet: Scaled;
+  /** The same for the trading account, without what was made. Null: something else than USDC lay there too, and nobody wrote down what that was worth. */
+  readonly trading: Scaled | null;
   readonly since: Parts;
   readonly futures: Scaled;
   readonly each: Pick<Moment, 'each'>;
@@ -283,11 +296,14 @@ const FEE_UNSAID = 'The network fee isn’t known.';
 /** From now back through every move. */
 function wayBack({ moved, known, price, only, times: moments, coins, told, paid, unpriced = [], keptAt }: WayIn): Way {
   const amounts = new Map<string, Map<Leg['where'], Scaled>>();
-  let [dollars, wallet]: [Scaled, Scaled] = [ZERO, ZERO];
+  let [dollars, wallet, trading]: [Scaled, Scaled, Scaled] = [ZERO, ZERO, ZERO];
+  const others = new Map<string, Scaled>();
   const put = ({ asset, where, amount }: Leg, way: 1n | -1n) => {
     if (isDollar(asset)) {
       dollars += way * amount;
       if (where === 'wallet') wallet += way * amount;
+      if (where === 'trading') trading += way * amount;
+      if (where === 'trading' && asset !== 'USDC') others.set(asset, (others.get(asset) ?? ZERO) + way * amount);
       return;
     }
     const places = amounts.get(asset) ?? new Map<Leg['where'], Scaled>();
@@ -367,7 +383,10 @@ function wayBack({ moved, known, price, only, times: moments, coins, told, paid,
       worths.push(...lay.map((one) => ({ ...one, value: one.value! })));
       rest = add(rest, value);
     }
-    steps.push({ of, rest, wallet, since, futures, each: eachOf(moves, worths) });
+    const alone = [...others.values(), ...[...amounts.values()].map((places) => places.get('trading') ?? ZERO)].every(
+      (one) => one === ZERO,
+    );
+    steps.push({ of, rest, wallet, trading: alone ? trading : null, since, futures, each: eachOf(moves, worths) });
   }
   return { steps, stopped: feesUnsaid.length > 0 ? FEE_UNSAID : null, feesUnsaid };
 }
@@ -433,9 +452,18 @@ export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: 
   if (steps.length === 0 && stopped !== null) return { why: stopped };
 
   const dollars = sumOf(all.has.filter((one) => isDollar(one.asset)).map((one) => one.amount));
-  const moments = steps.map(({ of, rest, since, futures, each }): Moment => {
+  const said = isPlain(all.has, unpriced, moved) ? all.said : undefined;
+  const inTrading = sumOf(all.has.filter((one) => one.where === 'trading' && isDollar(one.asset)).map((one) => one.amount));
+  let unlisted = ZERO;
+  const moments = steps.map(({ of, rest, trading, since, futures, each }): Moment => {
     const { at, until } = made[of]!;
-    const result = add(until, drift);
+    const wrote = said?.at.get(at);
+    if (said && wrote !== undefined && trading !== null) {
+      const more = sub(sub(add(inTrading, trading), add(until, drift)), wrote);
+      if ((more < ZERO ? -more : more) <= said.within) unlisted = more;
+    }
+    // A moment between two of the record has what the next one has.
+    const result = add(add(until, drift), unlisted);
     return {
       ...since,
       trading: add(sub(result, since.funding), futures),
@@ -454,6 +482,40 @@ export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: 
     ...(blind ? { unpriced: blind } : {}),
     ...(feesUnsaid.length > 0 ? { feesUnsaid } : {}),
   };
+}
+
+/**
+ * Whether what the exchange wrote down can be held against the lists. It counts another dollar at its price and a vault or a loan among the rest, and
+ * here those stand at a dollar each or in a place of their own.
+ */
+const isPlain = (has: PastIn['has'], unpriced: PastIn['unpriced'], moved: readonly Moved[]): boolean =>
+  !has.some((one) => one.where === 'trading' && isDollar(one.asset) && one.asset !== 'USDC' && one.amount !== ZERO) &&
+  !unpriced?.some((one) => one.where === 'trading') &&
+  !moved.some((one) => one.beside !== undefined);
+/** Every record begins with a zero of its own, also where money lay there already, and that says nothing. */
+export const saidIn = perObject((line: Line): ReadonlyMap<Time, Scaled> => {
+  const at = new Map<Time, Scaled>();
+  line.forEach((one, i) => {
+    const worth = dec(one.value);
+    if (worth !== null && !(i === 0 && worth === ZERO)) at.set(Date.parse(one.at), worth);
+  });
+  return at;
+});
+/**
+ * What the open trades made since the last record alone, without what its lists never told: `drift` counted from what the exchange wrote down there.
+ * Left as it is where something else than USDC lies there or came since, or where it says something that no price explains.
+ */
+export function driftSince(
+  drift: Scaled,
+  dollars: Scaled,
+  { has, unpriced, moved, said, last }: Pick<PastIn, 'has' | 'unpriced' | 'moved' | 'said'> & { readonly last: Time },
+): Scaled {
+  const worth = said?.at.get(last);
+  const isOther = (one: Pick<Leg, 'where' | 'asset' | 'amount'>) => one.where === 'trading' && one.asset !== 'USDC' && one.amount !== ZERO;
+  if (!said || worth === undefined || !isPlain(has, unpriced, moved) || has.some(isOther)) return drift;
+  if (moved.some((one) => one.at > last && one.legs.some(isOther))) return drift;
+  const since = sub(dollars, add(worth, listedSince(moved)(String(last))));
+  return (since < ZERO ? -since : since) <= said.within ? since : drift;
 }
 
 /** The moments that the exchange recorded. It ends its record with this very moment, which `now` already is. */
