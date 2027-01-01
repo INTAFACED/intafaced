@@ -1,7 +1,8 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-const p = await open('phone'), pg = p.page; await pg.reload(); await pg.waitForTimeout(6000);
-const box = pg.getByRole('combobox',{name:'Search or say what to do'}).first();
-await box.click(); await box.fill('long SOL $9000 stop 145'); await pg.waitForTimeout(3500);
-await p.snap('zm-ph-typed');
-const typed = (await pg.locator('body').innerText()).match(/[^\n]*(missing|safe money|too little)[^\n]*/gi);
-return { typed };
+const p = await open('phone'), pg = p.page;
+await pg.reload(); await pg.waitForTimeout(6000);
+const seen = [];
+const log = (r) => { if (r.method() !== 'GET') seen.push(new URL(r.url()).pathname + ' ' + (r.postData()||'').slice(0,80)); };
+pg.on('request', log);
+const r = await p.long('SOL', 100, { limit: 140, stop: false }).catch(e=>e.message.slice(0,300));
+pg.off('request', log);
+return { r, seen: seen.slice(0,25) };
