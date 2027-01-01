@@ -1216,7 +1216,7 @@ export interface Told {
 export interface WhatIf {
   /** Null, like `free`, while the account couldn't be read. */
   equity: Dec | null;
-  /** `equity` there, less what it is now. */
+  /** `equity` there, less what it is now. Not there: a trade that moves counts in another dollar coin, and at what rate isn't known. */
   change?: Dec;
   /** It can't be ruled out that the exchange closes some of it by force on the way. Say it: `ends` then only names what is sure. */
   unsure?: boolean;
@@ -1225,7 +1225,8 @@ export interface WhatIf {
    * that is isn't known.
    */
   worst?: Dec | null;
-  openProfit: Dec;
+  /** In dollars. Null: one of them counts in another dollar coin, and at what rate isn't known. */
+  openProfit: Dec | null;
   free: Dec | null;
   positions: readonly {
     market: MarketId;
@@ -1301,7 +1302,8 @@ export interface Plug {
   manyTargets?: Live<boolean>;
   /** The exchange holds an entry until the price breaks through, and its stop is set as it fills. Absent or false: no screen offers it. */
   stopEntries?: Live<boolean> & {
-    /** What reads a typed one. It comes late, with the reader of every other line. */ reader?(): typeof import('./base/command/stop-entry.ts') | null;
+    /** What reads a typed one. It comes late, with the reader of every other line. */ reader?():
+      typeof import('./base/command/stop-entry.ts') | null;
   };
 
   who: Live<Who>;

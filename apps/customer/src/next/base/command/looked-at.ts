@@ -1,6 +1,6 @@
 /** The same questions about an account that somebody only looks at: a public one, borrowed or pasted. It says whose answer it is, and offers no order. */
 import type { Live, MarketId, Plug, Position } from '../../plug.ts';
-import { behindEach } from '../aside.ts';
+import { behindEach, ratesEach } from '../aside.ts';
 import { lookedWalk } from '../bare-trades.ts';
 import { borrowedNow } from '../borrowed.ts';
 import { coverOf } from '../cover.ts';
@@ -78,7 +78,13 @@ export function lookedAtAnswer(p: Plug, names: Shelf, q: Question, now: number):
   const worth = current(desk.account),
     // Nobody can set a stop there, so no trade leads anywhere.
     picture = stopsPicture(
-      { now, positions: open, equity: worth?.inTrading ?? accountAmount(worth, 'equity'), backingEquity: behindEach(worth, open) },
+      {
+        now,
+        positions: open,
+        equity: worth?.inTrading ?? accountAmount(worth, 'equity'),
+        backingEquity: behindEach(worth, open),
+        rates: ratesEach(worth, open),
+      },
       { market: null, stake: null, leads: false },
       'said',
       true,

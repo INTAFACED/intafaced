@@ -669,10 +669,11 @@ describe('whose money it is', () => {
 
   // Catches: 898 USDH taken off $995 as if they were $898, so that $97 was left where $101.49 is.
   it.each([
-    // 1,000 USDH, and 898 of them behind the isolated trade: 995 − 893.51, and 1,005 − 902.49. 10% of 1,010 is less than both.
-    ['0.995', '101.49'],
-    ['1.005', '102.51'],
-  ])('takes the isolated money off in the same dollars as the worth: a coin at %s leaves %s', async (mark, left) => {
+    // 1,000 USDH, and 898 of them behind the isolated trade: 995 − 893.51, and 1,005 − 902.49. 10% of 1,010 USDH is less than both: $100.495 and
+    // $101.505, which a sentence rounds up to the whole dollar.
+    ['0.995', '101.49', '101'],
+    ['1.005', '102.51', '102'],
+  ])('takes the isolated money off in the same dollars as the worth: a coin at %s leaves %s', async (mark, left, loss) => {
     const owner = w.owner.read().address!;
     account(owner, 'ann', '10');
     const main = { asset: 'USDC-PERP', equity: '50', free: '50', usedMargin: '0', withdrawable: '50' };
@@ -685,7 +686,7 @@ describe('whose money it is', () => {
     const key = `perps-account-summary:${owner}`;
     w.answers.set(key, says('USDH'));
     w.tickers = { 'USDH-USDC': { mark, last: mark, changePct: '0' } };
-    const [money, { behindEach }, { bareTradesLine, bareTradesOf }] = await Promise.all([
+    const [money, { behindEach, ratesEach }, { bareTradesLine, bareTradesOf }] = await Promise.all([
       load('./index'),
       load('../../base/aside'),
       load('../../base/bare-trades'),
@@ -708,10 +709,11 @@ describe('whose money it is', () => {
     const said = (size: string) => {
       const now = money.ownAccount.read();
       const open = [trade('flx:GOLD-PERP', size, { marginMode: 'cross' }), apart];
-      const backingEquity = behindEach('value' in now ? now.value : null, open);
-      return [backingEquity['flx:GOLD-PERP'], bareTradesLine(bareTradesOf(open, { backingEquity, apart: true }))?.cost];
+      const a = 'value' in now ? now.value : null;
+      const [backingEquity, rates] = [behindEach(a, open), ratesEach(a, open)];
+      return [backingEquity['flx:GOLD-PERP'], bareTradesLine(bareTradesOf(open, { backingEquity, rates, apart: true }))?.cost];
     };
-    expect(said('10.1')).toEqual([left, '101']);
+    expect(said('10.1')).toEqual([left, loss]);
     expect(said('20')).toEqual([left, left]);
     // at no known price there is no sum, never one at 1
     w.readings.get(key)!.set(says('UNPRICED'));

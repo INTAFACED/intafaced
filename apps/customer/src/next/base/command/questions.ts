@@ -10,6 +10,7 @@ import type { Also } from '../../plug/also.ts';
 import { bareIdea } from '../also.ts';
 import { heldWords, holdersOf, holdsNone, ideasMost } from '../also-said.ts';
 import { atStake } from '../at-stake.ts';
+import { atRate, rateIn, tradeAt } from '../aside.ts';
 import { bareTradesLine, bareTradesOf } from '../bare-trades.ts';
 import { money } from '../format.ts';
 import { coverOf, shareCovered, unsureSays } from '../cover.ts';
@@ -73,6 +74,8 @@ export interface QuestionFacts {
   worstDay?: Readonly<Record<MarketId, WorstDayMove>> | null;
   /** What the money is worth that a cross trade in each market shares (`behindEach` in `../aside.ts`). Null, or not there: not known, and no loss is said. */
   backingEquity?: Readonly<Record<MarketId, Dec | null>> | null;
+  /** What one of the coin that each trade counts in is worth in dollars (`ratesEach` there). Not there: only what counts in USDC is known. */
+  rates?: Readonly<Record<MarketId, Dec | null>> | null;
   /** Each list of markets has money of its own (`Account.together`), so what the trades of one can lose ends there. */
   apart?: boolean;
 }
@@ -141,13 +144,16 @@ export function unprotected(market: MarketId | null, f: QuestionFacts): Unprotec
       ? danger.cost
       : null;
   const bareSize = cover.is === 'part' ? cover.bare : pos.size;
-  const maxLoss = maxRealLossForPosition(pos, bareSize, f.backingEquity?.[pos.market] ?? null, liqCap);
+  const rate = rateIn(f.rates, pos);
+  const own = tradeAt(pos, rate);
+  const maxLoss =
+    own && maxRealLossForPosition(own, bareSize, f.backingEquity?.[pos.market] ?? null, liqCap && atRate(liqCap, rate, 'ceil'));
   const kind = cover.is === 'late' ? 'late-stop' : cover.is === 'part' ? 'part-stop' : 'no-stop';
   return unprotectedLine({
     coin: targetCoin,
     side: pos.side,
     bareSize,
-    mark: pos.mark,
+    mark: own?.mark ?? pos.mark,
     kind,
     ...(cover.is === 'part' ? { coveredShare: shareCovered(cover, pos.size) } : {}),
     maxLoss,

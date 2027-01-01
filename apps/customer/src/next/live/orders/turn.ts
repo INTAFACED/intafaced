@@ -13,6 +13,7 @@ import { waitsToEnter } from './guards';
 import { CHANGED, first, MOVED, no, pastHalf, planClose, planOpen, settingMoved, unchanged, type Planned } from './plan';
 import { blank, judgeClose, standing, type CloseOrder } from './rules';
 import { toStep } from './so-far';
+import { paidIn } from './names';
 import { cents, coinOf, shown } from './words';
 
 type Amount = bigint;
@@ -159,17 +160,17 @@ export function planFlip(f: Facts, depth: Depth | null = null): Planned {
             ['Worst exit', shown(order.price)],
             [
               out.plan.preview.earns.whole ? 'Est. net PnL' : 'Est. PnL after close fee',
-              `${cents(out.plan.preview.earns.amount)} ${market.quoteAsset}`,
+              `${cents(out.plan.preview.earns.amount)} ${paidIn(market)}`,
             ],
             ['Then open', `${shown(position.size)} ${coin} ${now} · Market`],
             ['Est. entry', shown(gets.price!)],
             ['Worst entry', shown(last.intent.price)],
-            [`Stop loss ${shown(stop!)} · Est. loss`, `${cents(gets.filled?.ifStop ?? gets.ifStop!)} ${market.quoteAsset}`],
+            [`Stop loss ${shown(stop!)} · Est. loss`, `${cents(gets.filled?.ifStop ?? gets.ifStop!)} ${paidIn(market)}`],
             ...(gets.filled?.ifStop && gets.filled.ifStop !== gets.ifStop
-              ? [['Loss at worst entry', `${cents(gets.ifStop!)} ${market.quoteAsset}`] as const]
+              ? [['Loss at worst entry', `${cents(gets.ifStop!)} ${paidIn(market)}`] as const]
               : []),
             ...(gets.stopReach?.makes
-              ? [[`If SL fills at ${shown(gets.stopReach.price)}`, `${cents(gets.stopReach.makes)} ${market.quoteAsset}`] as const]
+              ? [[`If SL fills at ${shown(gets.stopReach.price)}`, `${cents(gets.stopReach.makes)} ${paidIn(market)}`] as const]
               : []),
             ['Leverage', opened.leverage],
           ],
