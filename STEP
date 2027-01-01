@@ -1,20 +1,5 @@
-globalThis.pay2 = async (amt) => {
-  await t.go('/home'); await t.go('/money'); await t.draws(10)
-  await page.getByRole('button',{name:'Pay somebody'}).click(); await t.draws(15)
-  const back = page.getByRole('button',{name:'Back',exact:true})
-  if (await back.count()) { await back.first().click(); await t.draws(15) }
-  const to = page.getByRole('textbox',{name:'To'})
-  if (await to.count()) { await to.fill(''); await to.pressSequentially('@trader_e1f1358365a8',{delay:10}); await t.draws(40)
-    await page.getByRole('button',{name:/trader_e1f1358365a8/}).filter({hasNotText:/every week|\$/}).first().click() }
-  await t.draws(20)
-  await page.getByRole('textbox',{name:/They get/}).fill(String(amt)); await t.draws(60)
-  await page.getByRole('button',{name:'Review Enter'}).click({timeout:8000}); await t.draws(40)
-  const review = await part()
-  const again = page.getByRole('button',{name:'Pay again anyway'})
-  if (await again.count()) { await again.click(); await t.draws(20) }
-  await hold(page,'Hold to pay'); await t.draws(8)
-  return {review, after: await part()}
-}
-const a = await pay2(310)
-await t.snap('25-savings-A')
-return {a}
+await page.waitForTimeout(1500)
+const f = page.getByRole('textbox',{name:/They get/})
+const before = await f.inputValue()
+await f.fill('310'); await page.waitForTimeout(1500)
+return {before, v: await f.inputValue(), p:(await kit.pressable(page)).split('textbox "They get $"')[1]?.slice(0,300)}
