@@ -24,7 +24,7 @@ export type Room = keyof typeof ROOMS;
 /** What leaves a wallet, and so counts into the same day as what leaves Spending. */
 export interface Paid extends Moved {
   readonly room: Room;
-  terms: call.Terms;
+  readonly terms: call.Terms;
 }
 const HTTP_MS = 20_000;
 const CENT = 10_000n;
@@ -253,9 +253,9 @@ export class Wallets {
     if (said.status === 200) return { took: true, code };
     return { took: said.status < 500 && code.startsWith('money.') && code !== 'money.unseen' ? false : null, code };
   }
-  /** Whether its own time is over, by the clock of the network. */
-  ranOut({ terms }: Paid): boolean {
-    return Date.parse(terms.diesAt) <= Math.max(Date.now(), this.network.world.seconds * 1000);
+  /** Whether its own time is over, by the clock of the network, or since a night that only the books went through. */
+  isOver({ terms, asked }: Paid, night = 0): boolean {
+    return night > asked || Date.parse(terms.diesAt) <= Math.max(Date.now(), this.network.world.seconds * 1000);
   }
   /** Whether whoever counts has it in its book, whatever it answered before. `null`: nobody says. */
   async counts(who: Somebody, { room, key }: Paid): Promise<boolean | null> {

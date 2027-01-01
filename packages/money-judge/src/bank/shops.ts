@@ -34,6 +34,8 @@ interface Counter {
  */
 export class Shops {
   private readonly counters = new Map<Somebody, Counter>();
+  /** Bills of which money went back to somebody who can't look just now. */
+  private readonly unseen = new Set<Sale>();
   constructor(
     private readonly story: Story,
     readonly owners: readonly Somebody[],
@@ -319,9 +321,10 @@ export class Shops {
       if (shown !== undefined) back.took = shown['state'] !== 'refused';
     }
   }
-  /** At the end nobody is shut any more, so all that shops ever gave back has to be there. */
+  /** At the end everybody can look again, so nobody is waited for any longer: all that shops ever gave back has to be there. */
   async allBack(): Promise<void> {
-    await this.comesBack(this.sales);
+    await this.comesBack([...new Set([...this.unseen, ...this.sales])]);
+    for (const sale of this.unseen) this.story.wrong('6 settles', `nobody could see whether ${sale.minor} rupiah came back`, sale.id);
   }
   /** Whatever a shop gave back is where the payer paid from, to the cent. */
   private async comesBack(sales: readonly Sale[]): Promise<void> {
@@ -329,20 +332,26 @@ export class Shops {
     for (const sale of sales) {
       const [wire] = this.paidBy(sale);
       if (sale.isBack || sale.backs.length === 0 || wire === undefined) continue;
-      const given = sale.backs.reduce((sum, one) => (one.took === true ? sum + one.minor : sum), 0n);
-      const due = backOf(wire, given);
-      // Whoever lost their phone can't look. They do on the evening when they are back, and by the end everybody is (`allBack`).
-      if (wire.owner.isShut(Date.now(), Date.now())) continue;
-      // To a wallet the second one of a payment only goes when the first is there for good, and the bank asks for that twice a minute.
-      const most = wire.from === 'wallet' && sale.backs.filter((one) => one.took === true).length > 1 ? 240_000 : 60_000;
+      const taken = sale.backs.filter((one) => one.took === true);
+      const due = backOf(
+        wire,
+        taken.reduce((sum, one) => sum + one.minor, 0n),
+      );
+      // Only the payer can see it, and whoever lost their phone today can't look. It stays owed until somebody has.
+      if (wire.owner.isShut(Date.now(), Date.now())) {
+        this.unseen.add(sale);
+        continue;
+      }
+      this.unseen.delete(sale);
+      // Each has a minute. To a wallet they go one after the other: the next one of a payment leaves when the last is there for good.
       const isThere = await story.stays(
         `${dollars(due)} of ${wire.name} don't come back`,
         async () => (await story.listsWires(wire.owner), wire.backCents === due),
-        most,
+        60_000 * (wire.from === 'wallet' ? Math.max(1, taken.length) : 1),
       );
       if (!isThere) continue;
       sale.isBack = true;
-      story.say(`${dollars(due)} of ${wire.name} came back, in ${sale.backs.filter((one) => one.took === true).length}`);
+      story.say(`${dollars(due)} of ${wire.name} came back, in ${taken.length}`);
     }
   }
   /** The partner's own list: every payment that left somebody, once, and nothing else. */

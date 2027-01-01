@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { messageOf } from '@intafaced/feature-kit';
 import { pretendFrontDoor } from '@intafaced/feature-test-kit';
-import { toInstant } from '@intafaced/money-contract';
 import { Dice } from '@intafaced/pretend-chain';
 import postgres from 'postgres';
 import { Look } from './look.js';
@@ -233,9 +232,6 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
     for (const who of story.people) {
       for (const bill of who.bills) bill.due = new Date(Date.parse(bill.due) - DAY_MS).toISOString();
       for (const wire of who.wires) wire.firstMs -= DAY_MS;
-      // What they ask for again is still the same.
-      for (const one of who.pays)
-        one.terms = { ...one.terms, diesAt: toInstant(BigInt(Math.floor(Date.parse(one.terms.diesAt) / 1000)) - 86_400n) };
     }
     story.nights.push(Date.now());
     story.say('(a night goes by)');
