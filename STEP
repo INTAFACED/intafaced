@@ -1,6 +1,4 @@
-t = await open('phone'); page = t.page;
-await t.snap('p-savings-off-done');
-let b = await page.locator('body').innerText(); print(b.slice(b.indexOf('Savings balance'), b.indexOf('Savings balance')+600).replace(/\n+/g,' | '));
-await page.getByRole('button', { name: '← Back' }).click(); await page.waitForTimeout(3000);
-b = await page.locator('body').innerText(); print(b.slice(0,300).replace(/\n+/g,' | '));
-print(b.match(/Your wallet\nOnly you\n[^\n]*/)?.[0]);
+await page.goto(page.url()); await page.waitForTimeout(7000);
+await t.go('/money'); await page.waitForTimeout(3000);
+await t.snap('money-after-savings');
+const b = await page.locator('body').innerText(); print(b.slice(0,700).replace(/\n+/g,' | ')); print(b.slice(b.indexOf('Your wallet\nOnly'), b.indexOf('Your wallet\nOnly')+120).replace(/\n+/g,' | ')); print(b.slice(b.indexOf('What moved lately'), b.indexOf('Save it as a file')).replace(/\n+/g,' | '));
