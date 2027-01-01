@@ -1,12 +1,9 @@
-await page.locator('input:visible:not([type=checkbox])').nth(1).fill('500'); await page.waitForTimeout(800);
-const as=page.getByRole('button',{name:/Allow (stops|trading)/}); if(await as.count()){ await as.first().click(); await page.waitForTimeout(3000); }
-await page.locator('button:visible',{hasText:/Review · stop entry/i}).click(); await page.waitForTimeout(1500);
-await page.locator('button:visible',{hasText:/confirm/i}).first().click(); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:/^done/i}).click({timeout:3000}).catch(()=>{});
-const p = await home('phone'); const pg=p.page;
-await pg.goto(new URL('/home',pg.url()).href); await pg.waitForTimeout(5000);
-await p.snap('s-home-waiting');
-await kit.price('BTC', 60300); await pg.waitForTimeout(12000);
-await p.snap('s-home-fired');
-const book=await kit.venueBook(user);
-return JSON.stringify(book.positions.map(x=>[x.symbol,x.side,x.size,x.entryPrice]))+' '+JSON.stringify(book.orders.filter(o=>o.status==='open').map(o=>[o.side,o.amount,o.trigger?.price,o.reduceOnly]));
+await t.go('/trade/futures'); await page.waitForTimeout(2000);
+for(let i=0;i<2;i++){ await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
+await page.getByRole('button',{name:/^ETH 3,/}).first().click(); await page.waitForTimeout(800);
+await page.getByRole('button',{name:'Market',exact:true}).or(page.getByRole('button',{name:'market',exact:true})).first().click(); await page.waitForTimeout(500);
+await page.locator('input:visible:not([type=checkbox])').first().fill('3000');
+await page.getByRole('button',{name:'+ Take profit'}).click(); await page.waitForTimeout(800);
+await t.snap('tg-form');
+const btn=await page.getByRole('button').allInnerTexts();
+return btn.filter(x=>/target|take|split|add|\+|%/i.test(x)).join(' | ');
