@@ -1,11 +1,6 @@
 const text = async (n=1500) => (await page.locator('body').innerText()).slice(0,n);
 const buttons = async () => (await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,1500);
-const s = await text(20000);
-const i = s.indexOf('Orders that wait to open');
-const words = s.slice(i, i+400);
-await page.getByRole('button', { name: /^Set it/ }).first().click();
-await page.waitForTimeout(5000);
-await t.snap('l-limit-set');
-const a = await text(20000);
-const j = a.search(/Day limit/);
-return words + '\n---AFTER---\n' + a.slice(j, j+700) + '\n' + a.split('\n').filter(l=>/limit|cancel|permission|allow/i.test(l)).join(' / ').slice(0,800);
+await page.getByRole('button', { name: /^Back$/ }).first().click().catch(()=>{});
+const r = await t.long('BTC', 500, { limit: 40000, stop: 39000 });
+await t.snap('l-limit-order');
+return JSON.stringify(r).slice(0,900);
