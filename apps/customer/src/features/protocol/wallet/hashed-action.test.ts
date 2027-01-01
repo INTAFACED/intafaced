@@ -1,6 +1,7 @@
 // The actions Hyperliquid has the owner sign as a hash, in a domain that names chain 1337. The app signs one only when the
 // hash is of exactly the action the person reads, and leaves every other signature for another network refused.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { preparedAnswerSchema, submitAnswerSchema } from '@intafaced/contracts/trade-venue-door';
 import { subAccountTransferAssetOf } from '@intafaced/venue-contracts';
 import { HL_TESTNET_WALLET_CHAIN_ID, HyperliquidTestnetUserVenue } from '@intafaced/venue-hyperliquid';
 import { actionHash, l1TypedData, setReferrerAction } from '@intafaced/venue-hyperliquid/signing';
@@ -39,6 +40,8 @@ async function prepared(intent: Parameters<HyperliquidTestnetUserVenue['prepare'
   const typedData = walletTypedData(JSON.parse(JSON.stringify(made.typedData)));
   return { typedData, nonce: made.nonce };
 }
+/** An answer of our service, read the way the app reads it. */
+const answer = <T>(schema: { parse(body: unknown): T }, body: unknown) => ({ ok: true as const, data: schema.parse(body) });
 /** The same for naming a referrer, which reads first whether the account has named one. */
 async function hash(code: string) {
   const nonce = 1_767_225_600_000n;
@@ -145,17 +148,28 @@ describe('a signature the exchange takes as a hash', () => {
         venue: {
           prepare: async () => {
             const made = await hash(served);
-            const named = { venueId: venue.venue.id, signer: { role: 'owner', address: OWNER }, venueClientOrderId: null };
-            const answer = { ...named, nonce: made.nonce, typedData: made.raw, digest: `0x${'cd'.repeat(32)}` };
-            return { ok: true, data: { actionKey: 'referrer:1', prepared: answer, reused: false, signed: false, lastOutcome: null } };
+            const prepared = {
+              venueId: venue.venue.id,
+              signer: { role: 'owner', address: OWNER },
+              nonce: made.nonce,
+              venueClientOrderId: null,
+            };
+            const typed = { typedData: made.raw, digest: `0x${'cd'.repeat(32)}` };
+            return answer(preparedAnswerSchema, {
+              actionKey: 'referrer:1',
+              prepared: { ...prepared, ...typed },
+              reused: false,
+              signed: false,
+              lastOutcome: null,
+            });
           },
-          submit: async (_key: string, signature: unknown) => {
+          submit: async (actionKey, signature) => {
             signed.push(signature);
             const outcome = { definite: true, accepted: true, venueRef: null, order: null, asOf: '2026-12-04T02:00:00.000Z' };
-            return { ok: true, data: { outcome } };
+            return answer(submitAnswerSchema, { actionKey, outcome, readBack: null });
           },
           release: vi.fn(),
-        } as unknown as Acting['venue'],
+        },
         sign: (request) => runSignRequest(provider, OWNER, request, undefined, HL_TESTNET_WALLET_CHAIN_ID),
         connect: async () => ({ ok: true }),
         session: () => null,
