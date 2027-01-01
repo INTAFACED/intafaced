@@ -1,7 +1,7 @@
-const g = (s) => s.match(/Savings balance.*?Kept in wallet/)?.[0];
-await page.getByRole('button',{name:/One month later/}).click(); for (let i=0;i<20;i++){ await page.waitForTimeout(1000); if(!/None yet/.test(await part())) break; } await page.waitForTimeout(1500);
-print('MONTH', g(await part())); await t.snap('month');
-await page.getByRole('button',{name:/Turn off and withdraw all/}).click(); const t0=Date.now(); let was='';
-for (let i=0;i<40;i++){ await page.waitForTimeout(700); const s=await part(); if (s!==was){ print(((Date.now()-t0)/1000).toFixed(0)+'s', s.slice(0,420)); was=s; } if (/Turn on savings/.test(s) && i>8) break; }
-print('END', await part()); await t.snap('off');
-await t.go('/money'); await page.waitForTimeout(3500); const m = await say(page,9000); print('MONEY', m.match(/You can spend.{0,120}/)?.[0], m.match(/Your wallet.{0,80}/)?.[0]); print('TRANSFERS', m.match(/Recent transfers.{0,500}/)?.[0]);
+globalThis.main = async (q=page,n=1500) => (await say(q,20000)).split("/ Desk /").pop().slice(0,n);
+await page.goto(U+'/my/savings'); const f = page.getByLabel('Keep in wallet').first(); await f.waitFor({timeout:15000}); const on = page.getByRole('button',{name:'Turn on savings'});
+for (let i=0;i<20;i++){ await f.fill('100'); await page.waitForTimeout(500); if (await on.isEnabled()) break; } await on.click();
+for (let i=0;i<30;i++){ await page.waitForTimeout(900); if (/Savings balance \/ \$4\d\d/.test(await part())) break; } print('ON', (await part()).slice(0,260));
+await t.go('/money'); await page.waitForTimeout(3000); await page.getByRole('button',{name:'Pay somebody'}).click(); await page.waitForTimeout(1500);
+print('fields', await page.evaluate(()=>[...document.querySelectorAll('input')].filter(e=>e.offsetParent).map(e=>(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder||'')).join(' ; '))); await t.snap('pay');
+print((await main(page,20000)).match(/You can spend.{0,200}/)?.[0]);
