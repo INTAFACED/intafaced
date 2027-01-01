@@ -1,6 +1,7 @@
+const text = async (n=1500) => (await page.locator('body').innerText()).slice(0,n);
+const buttons = async () => (await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,1500);
 await t.go('/money');
-await page.getByRole('button', { name: /^Pay somebody/ }).first().click().catch(e=>e.message);
+await page.getByRole('button', { name: /^(Transfer from Trading)/ }).first().click();
 await page.waitForTimeout(2000);
-await t.snap('l-paysomebody');
-const a = (await page.locator('body').innerText()).slice(0,1500);
-return a + '\n--- URL ' + page.url();
+await t.snap('l-transfer');
+return await buttons() + '\n----\n' + (await page.locator('[role=dialog]').allInnerTexts()).join('\n').slice(0,1500);
