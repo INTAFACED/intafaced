@@ -712,7 +712,7 @@ function textOf(dir, { root, folder = dir }) {
       out.push(
         `  As they said a sentence: node ${TOOL}/beta-tell.mjs see ${m.code} <its time>${voices.length > 1 ? ' <which voice, 2 and up>' : ''}`,
       );
-  } else if (recording || first.tried) out.push('', 'No recording of that moment.');
+  } else if (recording || first.tried) out.push('', 'There is no replay of that moment.');
   if (ours.length) {
     out.push('', 'WE WROTE TO THEM');
     for (const l of ours)
