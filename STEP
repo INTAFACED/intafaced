@@ -1,6 +1,12 @@
-const sheet = () => t.page.getByRole('dialog').last();
-await t.page.getByRole('button', { name: 'Review', exact: true }).filter({ visible: true }).last().tap();
-await t.page.waitForTimeout(1500);
+t = await home('phone');
+const P = t.page, sheet = () => P.getByRole('dialog').last();
+const btn = (n) => P.getByRole('button', { name: n }).filter({ visible: true }).last();
+if (!(await P.getByRole('button', { name: 'Review', exact: true }).filter({ visible: true }).count())) {
+  await P.getByRole('button', { name: /Bitcoin|BTC/ }).filter({ visible: true }).first().tap();
+  await btn('More').tap(); await btn(/^Take profit/).tap(); await btn('+ Another target').tap();
+}
+await btn('Review').tap();
+await P.waitForTimeout(1500);
 await t.snap('phone-review');
 print(await sheet().innerText());
-print((await t.page.getByRole('button').filter({ visible: true }).allInnerTexts()).slice(-8));
+print((await P.getByRole('button').filter({ visible: true }).allInnerTexts()).slice(-8));
