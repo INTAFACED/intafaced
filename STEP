@@ -1,0 +1,7 @@
+const say = async (what, f) => { try { print(`${what}: ${await f()}`); } catch (e) { print(`${what} FAILED: ${String(e.message).slice(0, 600)}`); throw e; } };
+await say('1 buy 40, stop 57600', () => t.long('BTC', 40, { stop: 57600 }));
+await say('2 half', () => t.close('BTC', { half: true }));
+await say('3 buy 20, stop 57600', () => t.long('BTC', 20, { stop: 57600 }));
+await say('4 half', () => t.close('BTC', { half: true }));
+await say('5 review limit 20 at 55000, stop 54000', () => t.long('BTC', 20, { limit: 55000, stop: 54000, send: false }));
+await t.snap('two-stops-review');
