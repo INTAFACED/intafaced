@@ -8,7 +8,7 @@ import { Waiting } from './enter/waiting';
 import { Whole } from './enter/whole';
 import { isApple } from './base/keys';
 import { openVeil } from './base/veil';
-import { askFirstChart, begin, comeAlong, Front } from './front';
+import { askFirstChart, askFirstHome, begin, comeAlong, Front } from './front';
 import { openPlug } from './live';
 import { takeByMail } from './live/door/by-mail';
 import { catchPayLink } from './live/pay/link';
@@ -83,7 +83,10 @@ export function open(visitor = false): void {
   }
   begin();
   const { plug, door } = openPlug(visitor);
-  if (!plain()) askFirstChart(plug);
+  if (!plain()) {
+    askFirstChart(plug);
+    askFirstHome(plug);
+  }
   attachRewindBelief(plug);
   const wants = plug.person?.settings;
   openVeil({
