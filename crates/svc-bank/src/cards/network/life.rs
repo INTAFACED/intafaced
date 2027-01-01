@@ -91,7 +91,9 @@ pub(super) fn plan(prior: Option<Purchase>, event: Notice, cents: i64, at: i64) 
                 p.closed = true;
             }
         }
-        Notice::Release if prior.is_some() => {
+        // Keep a cancellation even if it overtook the request. It must
+        // never be possible to approve the same purchase afterwards.
+        Notice::Release => {
             out.release = cents.min(p.held);
             p.held -= out.release;
             p.standby = p.standby.saturating_sub(cents - out.release).max(0);
@@ -204,6 +206,21 @@ mod tests {
         assert_eq!((late.after, late.capture, late.review), (paid, 0, 400));
         let back = plan(Some(late.after), Notice::Refund, 450, 4).unwrap();
         assert_eq!(back.refund, 450);
+    }
+
+    #[test]
+    fn a_release_that_overtakes_the_request_still_closes_the_purchase() {
+        let release = plan(None, Notice::Release, 300, 2).unwrap();
+        assert!(release.after.closed);
+        assert_eq!(release.release, 0);
+        let ask = plan(Some(release.after), Notice::Ask(true), 300, 1).unwrap();
+        assert_eq!((ask.hold, ask.after.held), (0, 0));
+        let clear = plan(Some(ask.after), Notice::Clear(true), 300, 3).unwrap();
+        assert_eq!((clear.capture, clear.review), (0, 300));
+        let control = plan(None, Notice::Ask(true), 300, 1).unwrap();
+        assert_eq!(control.hold, 300);
+        let clear = plan(Some(control.after), Notice::Clear(true), 300, 3).unwrap();
+        assert_eq!((clear.capture, clear.review), (300, 0));
     }
 
     #[test]
