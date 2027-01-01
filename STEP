@@ -1,3 +1,4 @@
-await page.getByRole('button', { name: /Foxy/ }).first().click(); await kit.wait(2500);
-print('AFTER', page.url(), (await words(page)).slice(0, 900)); await t.snap('own-4-after');
-print('BTN', (await page.getByRole('button').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).filter(Boolean).join(' | ').slice(0, 1200));
+globalThis.F = (await page.evaluate(() => window.foxy)).toLowerCase();
+await page.getByRole('button', { name: /instead/ }).click(); await kit.wait(400); print('ASK', (await words(page)).slice(60, 800)); await t.snap('own-5-sure');
+await page.getByRole('button', { name: /^Use 0x/ }).click(); await kit.wait(3500);
+print('DONE', F, page.url(), (await words(page)).slice(60, 900)); await t.snap('own-6-done');
