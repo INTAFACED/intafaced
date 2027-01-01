@@ -1,7 +1,6 @@
-const s=kit.here.shop
-await s.page.getByRole('button',{name:/Show code for/}).click({timeout:4000})
-await kit.wait(3500)
-await s.snap('coffee')
-const u=new URL(s.page.url())
-if(u.pathname.includes('/sale/')){kit.here.sale=u.pathname.split('/').pop();await t.go('/my/till/pay/'+kit.here.sale);await kit.wait(2000)}
-return [(await page.locator('body').innerText()).slice(-480),(await s.page.locator('body').innerText()).slice(-320)]
+const result=await page.evaluate(async wallet=>{const r=await fetch('/api/get-paid/v1/open/practice/dollars',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({wallet,amount:'80'})});const j=await r.json().catch(()=>({}));return [r.status,j.has,j.code]},user)
+await t.go('/my/card')
+await page.getByRole('button',{name:'Wallet card',exact:true}).click({timeout:4700})
+await kit.wait(1600)
+await t.snap('limits')
+return [result,(await page.locator('body').innerText()).slice(-370)]
