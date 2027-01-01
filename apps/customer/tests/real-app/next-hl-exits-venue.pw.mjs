@@ -14,6 +14,13 @@ const { run, exchange, pace, trader, around, quiet } = nextOnHyperliquid('hl-exi
   hyperliquidForThisFile(test, 'next-hl-exits-venue'),
 );
 
+test.beforeEach(({ page }) => {
+  const at = () => new Date().toISOString();
+  page.on('pageerror', (e) => console.log(at(), 'PAGE ERROR', e.stack ?? e.message));
+  page.on('console', (m) => m.type() === 'error' && console.log(at(), 'CONSOLE', m.text()));
+  page.on('framenavigated', (f) => f === page.mainFrame() && console.log(at(), 'NAVIGATED', f.url()));
+  page.on('requestfailed', (r) => console.log(at(), 'FAILED', r.url(), r.failure()?.errorText));
+});
 // Catches: a stop that is called a following one and stands still; a trade that is left with none or with two while one takes the other's
 // place; and one that can't be taken off because the exchange knows it only by a number.
 test('on Hyperliquid’s test network a stop follows the price from the entry on, takes another distance and gives way to a fixed one', async ({
