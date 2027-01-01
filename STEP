@@ -1,7 +1,8 @@
 const r=[];
-await t.go('/trade/futures').catch(e=>r.push('go fail '+e.message.slice(0,300)));
-await page.waitForTimeout(100000);
-await t.snap('lap-alerts-box3');
-const txt = await page.locator('body').innerText(); const i=txt.indexOf('Alerts\n'); r.push(txt.slice(Math.max(0,i), i+500));
-r.push(JSON.stringify(kit.phone().slice(3).map(p=>[p.kind,p.title,p.body,p.quiet?.body,p.href])));
+t = await home('phone');
+const p = t.page ?? page;
+await p.waitForTimeout(5000);
+await t.snap('ph-home');
+r.push((await p.locator('body').innerText()).slice(0,1200));
+r.push(Object.keys(t).join(','));
 return r.join('\n');
