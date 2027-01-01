@@ -72,7 +72,7 @@ export const accountFoundSchema = z.object({
       margin: amount,
       value: amount,
       result: amount,
-      /** By the rules here. Null: at no price. */
+      /** As the exchange says, or by the rules here where it doesn't say. Null: at no price. */
       liquidation: amount.nullable(),
     }),
   ),
