@@ -1,4 +1,4 @@
-await t.go('/desk'); await page.setViewportSize({ width: 1710, height: 980 });
+await page.setViewportSize({ width: 1710, height: 980 }); await page.getByRole('button',{name:'Close'}).first().click().catch(()=>{}); await page.getByText('Desk',{exact:true}).first().click();
 await page.waitForSelector('.orderForm', { timeout: 60000 }); await page.waitForTimeout(4000);
 const size = page.locator('.orderForm [data-label="Size"] input').first();
 await size.fill('1000'); await page.waitForTimeout(1500);
