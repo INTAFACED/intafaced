@@ -63,7 +63,7 @@ it.each([
         }),
         form,
       );
-  expect(says([TRADING])).toContain('isn’t known now. Your trading account couldn’t be read.');
+  expect(says([TRADING])).toContain('is unknown right now. Your trading account couldn’t be read.');
   expect(says([TRADING])).not.toContain('You have no SOL');
   expect(says([])).toContain('No SOL left in trading.');
   // a wallet that is silent takes nothing from what trading said

@@ -193,7 +193,7 @@ const told = derive((get): Answer<Told> => {
       unshared,
       gaps: missing(get, lists.value),
       coming: [
-        ...(late ? [isHere(get, Date.now()) ? OLDER : 'Older trades are still being read'] : []),
+        ...(late ? [isHere(get, Date.now()) ? OLDER : 'Older trades are still loading'] : []),
         ...gaps.flatMap((one) => (one.unconnected ? [] : [one.words])),
       ],
       silent: isCopied ? gaps.filter((one) => one.of === 'trading') : gaps,
@@ -420,7 +420,7 @@ const years = part((get): Answer<readonly Year[]> => {
   if (late) return LOADING;
   if (silent[0]) return unread(silent[0].words);
   if (fills >= MOST_FILLS)
-    return { missing: 'unread', why: 'The exchange no longer lists your oldest trades, so yearly totals are unavailable.' };
+    return { missing: 'unread', why: 'The exchange no longer lists your oldest trades, so yearly totals are unknown.' };
   const why = uncounted(rows);
   if (why !== null) return { missing: 'unread', why };
   return { ...now, value: yearsKept({ rows, trades, today: begins(Date.now(), 'day') }) };
@@ -521,7 +521,7 @@ const fees = part((get): Answer<Fees> => {
   if (!up) return has(costs) ? LOADING : costs;
   // no agreement at all means that we take nothing. One that can't be read is not that
   const ours = up.builder ? share(oursOn(up, 'trade')) : '0';
-  if (ours === null) return { missing: 'unread', why: 'Our trading fee is unavailable right now.' };
+  if (ours === null) return { missing: 'unread', why: 'Our trading fee is unknown right now.' };
   return all([costs, get(account.ownListing), account.feeMost(get)], (tier, markets, most) => {
     const volume = tier.account?.volume.known ? tier.account.volume.value : null;
     const next = (tier.schedule.tiers ?? []).find((one) => volume !== null && (dec(one.fromVolume) ?? ZERO) > (dec(volume) ?? ZERO));
@@ -556,7 +556,7 @@ const referral = part((get): Answer<Referral | null> => {
 
 type Paper = { name: string; type: string; text: string };
 const CSV = 'text/csv;charset=utf-8';
-const NOT_YET: Refused = { refused: 'money.unread', words: 'Unavailable right now. Try again in a moment.' };
+const NOT_YET: Refused = { refused: 'money.unread', words: 'This can’t be read right now. Try again in a moment.' };
 const ready = <T>(one: Live<T>): T | null => {
   const now = one.read();
   return 'value' in now ? now.value : null;

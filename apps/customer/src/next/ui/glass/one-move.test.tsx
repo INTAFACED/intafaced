@@ -248,7 +248,7 @@ test('a move that isn’t there says why, and "Reading" is said only while it is
   const said = (listed: Known<readonly Move[]>): string => draw(plugOf(listed, []), <MoveCard id="withdrawal:1" />);
   expect(said({ is: 'loading' })).toContain('Reading this move…');
   expect(said({ is: 'unknown', why: 'The exchange didn’t answer.' })).toContain('The exchange didn’t answer.');
-  expect(said({ is: 'known', value: [], at: 1 })).toContain('This move isn’t on your lists.');
+  expect(said({ is: 'known', value: [], at: 1 })).toContain('This transfer isn’t listed here.');
 });
 
 // Catches: "+$179.01" on the page of a line that is $179.005 in the list and on its receipt.
@@ -295,7 +295,7 @@ test('both receipts drop an unspent quote and keep a network fee that was paid',
 // Catches: "No money has moved yet" on a page that couldn't read what moved, or hasn't read all of it yet (the beta with slowed reads, 25 Dec 2026).
 test.each<[readonly string[] | undefined, string]>([
   [undefined, 'No transfers yet.'],
-  [['Your deposits at the exchange couldn’t be read'], 'Transfers unavailable right now.'],
+  [['Your deposits at the exchange couldn’t be read'], 'Transfers can’t be read right now.'],
   [['Older trades are still being read'], 'Loading transfers…'],
 ])('says that nothing moved only once every list was read (%s)', (coming, words) => {
   const plug = plugOf({ is: 'known', value: [], at: 1 }, [], [], undefined, coming);

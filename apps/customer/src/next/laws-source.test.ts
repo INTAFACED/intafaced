@@ -1855,7 +1855,7 @@ live/money/months.ts
   =savings → sub#0:savings | sub#1:savings
   =since → sub#0:now
   =start → value
-  Activity since # is unavailable right now. → to
+  Activity since # is unknown right now. → to
   edgesSince() → add#0:begins
 live/money/moved.ts
   # at → amount
@@ -5937,7 +5937,7 @@ ui/columns/money.tsx
   name=<Fact → from
   sure .draft → free
   title=<Fact → to
-  …Balance unavailable right now. Nothing lies here ye → needs | from | to | value ×2
+  …Balance unknown right now. Nothing lies here ye → needs | from | to | value ×2
 ui/columns/nearest.ts
   =ids → value
   =near → mark
@@ -9615,7 +9615,7 @@ ui/glass/money-picture.tsx
   aside=<Vessel → amount ×2
   size=<Coin → size ×2
   title=<p → needs
-  …Balance unavailable right now. It is still yours: o → needs
+  …Balance unknown right now. It is still yours: o → needs
   …in 24h → made
   …nothing yet once# times# , ## → address
   …on → address
@@ -14059,7 +14059,7 @@ ui/columns/all-ends.tsx → 1 | 2
 ui/columns/alone.ts → 7 | 3
 ui/columns/asks-trading.tsx → 0 | 1
 ui/columns/below.tsx → 4 | 2
-ui/columns/can.ts → 10 | 14
+ui/columns/can.ts → 10 | 13
 ui/columns/chart.tsx → 2 | 2
 ui/columns/close-half.tsx → 0 | 3
 ui/columns/closed-list.ts → 2 | 1

@@ -100,7 +100,7 @@ const NOTHING: Months = { statements: [], next: null, corrected: '0' };
 export function keptAlone({ months }: KeptMonths, why: string): Months {
   const [newest, ...older] = months.map(told).reverse();
   if (!newest) return NOTHING;
-  const words = `Activity since ${everywhere(newest.to)} is unavailable right now. ${why}`;
+  const words = `Activity since ${everywhere(newest.to)} is unknown right now. ${why}`;
   return { statements: [{ ...newest, note: newest.note ? `${newest.note} ${words}` : words }, ...older], next: null, corrected: '0' };
 }
 

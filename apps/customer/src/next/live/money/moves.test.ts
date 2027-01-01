@@ -193,7 +193,7 @@ describe('where money is that moves', () => {
       expected: due,
       now: { words: expect.stringMatching(/^Lands in trading on .+, \d\d:\d\d\.$/) },
     });
-    expect(first(coming, due + 3_600_000)).toMatchObject({ late: true, now: { words: expect.stringContaining('longer than usual') } });
+    expect(first(coming, due + 3_600_000)).toMatchObject({ late: true, now: { words: expect.stringContaining('Delayed') } });
   });
 
   // Catches: a deposit that arrived long ago told as still on its way beside its own arrival, and counted twice.
@@ -473,19 +473,19 @@ describe('the ways money can go', () => {
     const why = (all: readonly Way[], id: string) => way(all, id)?.off?.words;
     expect(why(ways({ leaves: null }), 'trading-wallet-USDC')).toContain('can’t be read');
     expect(why(ways({ leaves: '0' }), 'trading-wallet-USDC')).toContain('No USDC');
-    expect(why(ways({ leaves: '1' }), 'trading-wallet-USDC')).toContain('at least');
-    expect(why(ways({ stays: true }), 'trading-wallet-USDC')).toContain('isn’t real money');
+    expect(why(ways({ leaves: '1' }), 'trading-wallet-USDC')).toContain('The minimum is');
+    expect(why(ways({ stays: true }), 'trading-wallet-USDC')).toContain('Not real money');
     const net = { chainId: 1, name: 'Arbitrum', unread: [], gas: 'ETH' };
     expect(why(ways({ networks: [{ ...net, coins: read([coin('USDC', '120')]) }] }), 'wallet-trading-USDC')).toContain('You need ETH');
     expect(why(ways({ networks: [{ ...net, coins: read([coin('USDC', '4'), coin('ETH', '1')]) }] }), 'wallet-trading-USDC')).toContain(
-      'at least 5',
+      'The minimum is 5',
     );
   });
 
   // Catches: a fee nobody could read shown as no fee.
   it('gives no figure for a fee that couldn’t be read', () => {
     const all = ways({ terms: { missing: 'unread', why: 'No answer.' } });
-    expect(way(all, 'trading-wallet-USDC')).toMatchObject({ fee: null, least: null, feeWords: 'Fee unavailable right now' });
+    expect(way(all, 'trading-wallet-USDC')).toMatchObject({ fee: null, least: null, feeWords: 'Fee unknown right now' });
   });
 
   it('knows the way into Spending, with both fees', () => {

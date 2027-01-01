@@ -83,7 +83,7 @@ export function useNoMoves(none = 'No transfers yet.'): string | null {
     coming = now?.coming ?? [];
   return useWhyOr(
     coming.some((x) => x.includes('couldn’t be read'))
-      ? 'Transfers unavailable right now.'
+      ? 'Transfers can’t be read right now.'
       : coming.length
         ? 'Loading transfers…'
         : now?.lines.length

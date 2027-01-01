@@ -395,7 +395,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
             />
           );
         })}
-        {mine.length ? null : <Say>{p.read === 'unknown' ? 'Balance unavailable right now.' : 'No balance yet.'}</Say>}
+        {mine.length ? null : <Say>{p.read === 'unknown' ? 'Balance unknown right now.' : 'No balance yet.'}</Say>}
       </Group>
       {p.address ? (
         <Group name="Its address" more={<Copy text={p.address} />}>

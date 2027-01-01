@@ -33,7 +33,7 @@ const PLAY: Way['off'] = { words: 'Not real money. It can’t leave INTAFACED.',
 const NEVER_BACK = 'You can’t undo it.';
 const of = (value: Dec | null | undefined): Scaled => dec(value) ?? ZERO;
 const off = (words: string | null): Way['off'] => (words === null ? null : { words, until: null });
-const UNSAID_FEE = 'The Spending fee is unavailable right now.';
+const UNSAID_FEE = 'The Spending fee is unknown right now.';
 const place: Record<Where, string> = {
   trading: 'your trading account',
   wallet: 'your wallet',
@@ -190,7 +190,7 @@ export function waysOf(all: WaysIn): Way[] {
   const ways = withdrawWays(terms);
   const less = whyLess(all.because);
   const whyNot = (least: Scaled | null): string | null => {
-    const words = may === null ? 'Your withdrawable trading balance is unavailable right now.' : short('trading', dollar, may, least);
+    const words = may === null ? 'Your withdrawable trading balance can’t be read right now.' : short('trading', dollar, may, least);
     return words && [words, less.because].filter(Boolean).join(' ');
   };
   for (const way of ways) {
@@ -207,7 +207,7 @@ export function waysOf(all: WaysIn): Way[] {
       most: may === null ? null : str(may > ZERO ? may : ZERO),
       least: least === null ? null : str(least),
       fee: cost === null ? null : str(cost),
-      feeWords: cost === null ? 'Fee unavailable right now' : `${str(cost)} ${dollar} to ${all.exchange}`,
+      feeWords: cost === null ? 'Fee unknown right now' : `${str(cost)} ${dollar} to ${all.exchange}`,
       takes: way.arrivalSeconds,
       needs: ['code', 'signature'],
       legs: 1,
@@ -236,7 +236,7 @@ export function waysOf(all: WaysIn): Way[] {
       fee: fee === null ? null : str(fee),
       feeWords:
         cost === null
-          ? 'Fee unavailable right now'
+          ? 'Fee unknown right now'
           : kept === null
             ? `${str(cost)} ${dollar} to ${all.exchange}. What ${all.spending.label} takes isn’t known before`
             : kept === ZERO

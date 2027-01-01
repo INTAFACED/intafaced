@@ -209,7 +209,7 @@ describe('the list of what happened', () => {
   it('keeps the price warning for an unpriced network charge', () => {
     const costs = [cost(hash('9'), '0.0002', 1)];
     const all = rowsOf(movedOf({ ...none, costs }), () => null);
-    expect(uncounted(all)).toContain('What ETH was worth');
+    expect(uncounted(all)).toContain('The price of ETH');
     expect(ask({}, all).sums.missingFees).toBeUndefined();
   });
 
@@ -537,7 +537,7 @@ describe('what was earned', () => {
       rowsOf(movedOf({ ...none, fills: [{ ...fill(symbol, 'buy', '2', '200', 3, null, '0.01'), feeAsset: 'SOL' }] }), () => null);
     expect(uncounted(bought('SOL-USDC'))).toBeNull();
     expect(yearsOf(bought('SOL-USDC'), [], NOW)).toMatchObject([{ fees: '-4', booked: '-4' }]);
-    expect(uncounted(bought('SOL-ETH'))).toMatch(/^The price of SOL on .+ isn’t known, so the fees can’t be added up\.$/);
+    expect(uncounted(bought('SOL-ETH'))).toMatch(/^The price of SOL on .+ is unknown, so the fees have no total\.$/);
   });
   // Catches: a withdrawal told as free, and a year added up, before the exchange says what it cost.
   it('says that a withdrawal’s cost isn’t known until it is told', () => {
@@ -545,7 +545,7 @@ describe('what was earned', () => {
     const unknown = { networkFee: { known: false } } as const;
     const flying = sent({ status: 'pending', ...unknown });
     expect(flying).toMatchObject([{ effect: null, fee: null }]);
-    expect(uncounted(flying)).toMatch(/^The cost of moving USDC on .+ isn’t known/);
+    expect(uncounted(flying)).toMatch(/^The cost of moving USDC on .+ is unknown/);
     expect(ask({}, flying).gaps).toEqual(['The effect of one line on your total is unknown. The sums leave it out']);
     // the exchange has booked nothing of one that it never answered, and one that failed cost nothing
     const lost = sent({ status: 'pending', unanswered: true, ...unknown });

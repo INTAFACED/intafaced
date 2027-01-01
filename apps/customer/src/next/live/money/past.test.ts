@@ -127,7 +127,7 @@ describe('what changed everything a person has', () => {
     expect(drift).toBe(ZERO);
     const missing = driftOf(DOLLARS + d('250'), { at: -Infinity, worth: ZERO, made: result }, moved, ZERO);
     expect(missing).toBeNull();
-    expect(pastOf({ ...input, drift: missing })).toMatchObject({ why: expect.stringContaining('isn’t known') });
+    expect(pastOf({ ...input, drift: missing })).toMatchObject({ why: expect.stringContaining('is unknown') });
     // what the open trades made since the last record is no missing move
     expect(driftOf(DOLLARS + d('3'), { at: -Infinity, worth: ZERO, made: result }, moved, d('1000'))).toBe(d('3'));
   });

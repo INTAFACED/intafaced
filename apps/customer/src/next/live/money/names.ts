@@ -96,7 +96,7 @@ export function createNames({ api, userId, read, again }: NamesDeps) {
 
   async function write(address: string, name: string): Promise<{ ok: true } | Refused> {
     const start = list((one) => one.read());
-    if (!start) return no('unread', 'Your saved names are unavailable right now and can’t be changed.');
+    if (!start) return no('unread', 'Your saved names can’t be read or changed right now.');
     const why = name === '' ? null : wrong(name, address, start.value);
     if (why) return why;
     const { user } = start;

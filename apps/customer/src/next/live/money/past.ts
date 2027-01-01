@@ -378,7 +378,7 @@ function wayBack({ moved, known, price, only, times: moments, coins, told, paid,
     for (const [asset, places] of amounts) {
       // Some of what came in since then lies here without a price: whoever takes it for nothing tells its whole worth as a loss.
       if (blind.size > 0 && [...places].some(([where, amount]) => amount < ZERO && blind.has(nameOf({ where, asset }))))
-        return { steps, stopped: `The price of ${asset} is unavailable right now.`, unpriced: true, feesUnsaid };
+        return { steps, stopped: `The price of ${asset} is unknown right now.`, unpriced: true, feesUnsaid };
       const lay = [...places].map(([where, amount]) => ({ where, asset, amount, value: worthAt({ asset, amount }, at, price) }));
       if (lay.some((one) => one.value === null)) return { steps, stopped: `The price of ${asset} before then is unknown.`, feesUnsaid };
       const value = sumOf(lay.map((one) => one.value!));

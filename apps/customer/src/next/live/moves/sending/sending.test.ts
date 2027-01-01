@@ -415,7 +415,7 @@ describe('one confirmation takes money out once', () => {
     await tab.send(next);
     expect(w.kept().find((one) => one.id === next.id)).toMatchObject({
       is: 'sign',
-      why: 'Loading the exchange. Try again in a moment.',
+      why: 'Still reading the exchange. Try again in a moment.',
     });
     expect([w.state.prompts, w.chain.sent.length]).toEqual([0, 0]);
     w.state.deposits = true;

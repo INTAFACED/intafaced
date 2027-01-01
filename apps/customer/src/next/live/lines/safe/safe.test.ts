@@ -391,7 +391,7 @@ describe('SAFE MONEY — Pillar 2: honest safe accounting across account modes',
     const line = safeStartLine(baseFacts({ explicitTarget: '2500', gaps: [gap] }));
     expect(line?.unread).toBe(true);
     expect(line?.button).toBeNull();
-    expect(line?.words).toBe('The safe money outside trading is unavailable right now.');
+    expect(line?.words).toBe('The safe money outside trading is unknown right now.');
   });
 
   it('stays completely quiet once settled cash outside trading covers the safe-money figure', () => {

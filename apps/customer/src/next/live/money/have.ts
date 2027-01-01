@@ -17,7 +17,7 @@ import type { InProtected } from './protected';
 import type { InSavings } from './savings';
 
 /** Why nobody can say what in the trading account is theirs, although it was read. */
-export const LENDING_UNREAD = 'Your lent and borrowed amounts there are unavailable right now';
+export const LENDING_UNREAD = 'Your lent and borrowed amounts there are unknown right now';
 /** Only what the words of the gap don't say already. */
 const noneBefore = (why: string): string | undefined => (why === HAD_NONE ? why : undefined);
 
@@ -325,7 +325,7 @@ export function haveOf(seen: Seen, now: number): Have {
       ...aside(where),
     });
   };
-  const UNSAID = 'Withdrawable amount unavailable';
+  const UNSAID = 'Withdrawable amount unknown';
 
   // ---- the trading account
   // a stand-in would be another name a moment later, and who keeps somebody's money never changes

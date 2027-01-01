@@ -871,7 +871,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
     of(
       deed,
       x,
-      `How much ${x.name ?? x.symbol} you have isn’t known now`,
+      `Your ${x.name ?? x.symbol} balance is unknown right now`,
       `${leftOut(unreadHere(plug, x.symbol))} Try again in a moment.`,
       { k: 'coin', id: x.id },
       `Open ${nameOf(x)}`,
@@ -1016,7 +1016,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
                     isOld(plug.holdings)
                       ? `Checking how much ${a.name ?? a.symbol} you have`
                       : inOwn
-                        ? `How much ${a.name ?? a.symbol} you have isn’t known now`
+                        ? `Your ${a.name ?? a.symbol} balance is unknown right now`
                         : `You have no ${a.name ?? a.symbol} to sell`,
                     inOwn
                       ? inOwn

@@ -19,7 +19,7 @@ export const sinceWhen = (now: Known<unknown>): string | null =>
       ? hour(now.at)
       : `${day(now.at)}, ${hour(now.at)}`;
 
-const COMES = /still being read$/;
+const COMES = /still loading$/;
 /** What is still being asked for, in one sentence without its full stop. */
 export const stillComes = (coming: readonly string[]): string =>
   coming.length === 1 && COMES.test(coming[0]!)

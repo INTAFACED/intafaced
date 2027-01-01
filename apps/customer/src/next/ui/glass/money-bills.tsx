@@ -377,7 +377,7 @@ export function BillsPane(): JSX.Element | null {
             ) : null}
             {safeStatus?.outsideSafe === null ? (
               <p className="ms-status" role="status">
-                {safeStatus.unknownReason ?? 'The safe money outside trading is unavailable right now.'}
+                {safeStatus.unknownReason ?? 'The safe money outside trading is unknown right now.'}
               </p>
             ) : safeStatus?.covered ? (
               <p className="ms-status ok" role="status">

@@ -152,7 +152,7 @@ it('answers no question with none before their own wallet was read', async () =>
   for (const to of [UNREAD, { ...UNREAD, wallet: 'unproven' as const }, { ...UNREAD, reading: true as const }]) {
     await turn(to);
     for (const one of said()) {
-      expect(one).toMatch(/isn’t known now/);
+      expect(one).toMatch(/is unknown right now/);
       expect(one).not.toMatch(/You own no|You have no|You have 0/);
     }
   }

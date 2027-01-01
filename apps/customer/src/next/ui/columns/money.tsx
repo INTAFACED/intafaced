@@ -355,7 +355,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
               c={h.asset === 'USDC' ? '' : <span className={tone(h.change24h, 4)}>{pct(h.change24h)}</span>}
             />
           ))}
-        {!mine.length ? <p className="empty">{p.read === 'unknown' ? 'Balance unavailable right now.' : 'No balance yet.'}</p> : null}
+        {!mine.length ? <p className="empty">{p.read === 'unknown' ? 'Balance unknown right now.' : 'No balance yet.'}</p> : null}
         {p.address ? (
           <>
             <Part name="Its address" />

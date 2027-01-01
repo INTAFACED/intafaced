@@ -295,8 +295,8 @@ const positive = (one: Scaled) => (one < ZERO ? -one : one);
 const PROTECTED_AS_NOW = 'Not all protected money transfers are listed. The rest is shown at its current balance.';
 const IDEAS_AS_NOW = 'Not all results of your ideas and copies are listed. The rest is shown at its current balance.';
 const SAVINGS_AS_NOW = 'Savings earnings are shown at today’s total, not on the day they were earned.';
-const ORDERS_AS_NOW = 'Your wallet for orders is shown at its current balance, except for listed transfers. The rest has no known date.';
-const ORDERS_ALWAYS = 'Some funds in your wallet for orders have no known date, so they count from the start.';
+const ORDERS_AS_NOW = 'Your wallet for orders is shown at its current balance, except for listed transfers. The rest has an unknown date.';
+const ORDERS_ALWAYS = 'Some funds in your wallet for orders have an unknown date, so they count from the start.';
 const SPENDING_AS_NOW = 'Spending is shown at its current balance. Earlier balances aren’t recorded.';
 /** What is no part of the total, though it is theirs or owed by them, for whoever ever moved something there. */
 const NOT_COUNTED: Readonly<Record<string, readonly NonNullable<Moved['beside']>[]>> = {
@@ -556,7 +556,7 @@ function groundNow(key: string, firstOnly: boolean) {
       (!atExchange(of) && everything === null) ||
       (of === 'place' && seen.value.places.some((one) => one.where === 'trading' && one.read === 'unknown'))
     )
-      return { missing: 'unread', why: 'Your current balance is unavailable, so its change is unknown.' };
+      return { missing: 'unread', why: 'Your current balance is unknown, and so is its change.' };
 
     const { moved } = lists.value;
     const known = reached({ moved, passages: lists.value.passages });

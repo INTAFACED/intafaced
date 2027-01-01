@@ -518,7 +518,7 @@ function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: strin
         {!coins.length && p ? (
           <p className="v-none">
             {p.read === 'unknown'
-              ? 'Balance unavailable right now. Only you hold the key.'
+              ? 'Balance unknown right now. Only you hold the key.'
               : 'No balance yet. Deposits arrive here. Only you hold the key.'}
           </p>
         ) : null}

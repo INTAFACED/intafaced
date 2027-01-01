@@ -16,7 +16,7 @@ import { mine } from './reads';
 import type { Past } from './past';
 import { grownBy } from './savings';
 
-const UNREAD = 'Savings earnings for one month are unavailable right now and may be shown in another month.';
+const UNREAD = 'Savings earnings for one month are unknown right now and may be shown in another month.';
 /** What lay there at an hour that is over never changes. */
 const EVERY_MS = 60 * 60_000;
 const began = perKey((day) =>

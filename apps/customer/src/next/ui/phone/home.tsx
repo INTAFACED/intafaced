@@ -593,7 +593,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           <p className="words">
             {unconnected
               ? 'Positions unavailable. Connect this wallet for trading.'
-              : 'Positions unavailable right now. They may still be open.'}
+              : 'Positions can’t be read right now. They may still be open.'}
           </p>
         </Pane>
       ) : null}

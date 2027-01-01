@@ -653,7 +653,7 @@ export const gaps: Live<readonly Gap[]> = part((now) => now.gaps);
 /** The moves that the picture above still counts as on their way, by the number or the transaction of each: none of them is told as arrived. */
 export const flying: Live<Have['flying']> = part((now) => now.flying);
 
-const UNSAID = 'The withdrawable amount is unavailable right now.';
+const UNSAID = 'The withdrawable amount is unknown right now.';
 /** All that may leave now of the total above it: beside a borrowed account the person's own wallet is in neither. Where one place didn't say, nobody knows the sum. */
 export const mayLeave: Live<Dec> = live(account.whose, (get) => {
   const now = asAnswer(get(have));

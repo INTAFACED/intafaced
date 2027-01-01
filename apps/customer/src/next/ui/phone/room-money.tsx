@@ -413,7 +413,7 @@ function PhoneBills(): JSX.Element | null {
           ) : null}
           {safeStatus?.outsideSafe === null ? (
             <p className="ph-s-status" role="status">
-              {safeStatus.unknownReason ?? 'The safe money outside trading is unavailable right now.'}
+              {safeStatus.unknownReason ?? 'The safe money outside trading is unknown right now.'}
             </p>
           ) : safeStatus?.covered ? (
             <p className="ph-s-status" role="status">

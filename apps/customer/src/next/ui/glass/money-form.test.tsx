@@ -150,7 +150,7 @@ test('adding money distinguishes a slow route list, an unreadable list and no ro
     expect(show({ read: () => unread, watch: () => () => {} })).toMatch(/can’t be read/);
     const old = { is: 'old', value: [], at: 1 } as const;
     expect(show({ read: () => old, watch: () => () => {} })).toMatch(/Checking the ways to add money/);
-    expect(show(live([]))).toMatch(/No way to add money from outside/);
+    expect(show(live([]))).toMatch(/No deposit method is available/);
   } finally {
     act(() => root.unmount());
   }
@@ -406,7 +406,7 @@ test('a send from an empty wallet offers the move that is missing, and only wher
 
   for (const [amount, how, words] of [
     ['5', { dry: 'ETH' }, 'Your wallet needs $5.00 and a little ETH on Test first.'],
-    ['5', { coming: true }, 'Money is on its way to your wallet.'],
+    ['5', { coming: true }, 'A transfer to your wallet is pending.'],
     ['100', {}, empty],
   ] as const) {
     const held = await show(amount, how);

@@ -496,7 +496,7 @@ describe('whose money it is', () => {
     );
     const money = await load('./index');
     expect(money.ownAccount.read()).toMatchObject({ value: { equity: null, free: null, marginUsed: '20', unread: ['withdrawable'] } });
-    expect(money.mayLeave.read()).toEqual({ is: 'unknown', why: 'The withdrawable amount is unavailable right now.' });
+    expect(money.mayLeave.read()).toEqual({ is: 'unknown', why: 'The withdrawable amount is unknown right now.' });
   });
 
   // Catches: "Your trades need $100 set aside, $100 more than you have" for somebody whose 25 HYPE, worth $1,000, stand behind them: the exchange gives no
@@ -883,7 +883,7 @@ describe('whose money it is', () => {
     for (const key of ['perps-account-summary:0xann', 'b:0xann']) w.answers.set(key, no);
     const money = await load('./index');
     expect(money.ownAccount.read()).toMatchObject({ is: 'unknown' });
-    expect(money.mayLeave.read()).toMatchObject({ is: 'unknown', why: 'The withdrawable amount is unavailable right now.' });
+    expect(money.mayLeave.read()).toMatchObject({ is: 'unknown', why: 'The withdrawable amount is unknown right now.' });
     expect(money.gaps.read()).toMatchObject({ is: 'known' });
   });
 
@@ -1506,7 +1506,7 @@ describe('whose money it is', () => {
 
     w.tickers = { 'SOL-PERP': quote };
     const blind = await load('./then');
-    const why = 'The price of SOL is unavailable right now.';
+    const why = 'The price of SOL is unknown right now.';
     expect(ranges.map((range) => blind.change(range, 'everything').read())).toEqual(ranges.map(() => ({ is: 'unknown', why })));
     // a month that begins where the price went missing would be kept so for good
     expect(blind.pastFor('ALL recorded').read()).toMatchObject({ is: 'known', value: { stopped: why, partial: true } });
@@ -2007,7 +2007,7 @@ describe('whose money it is', () => {
       const early = { ...rows[0], at: Date.parse('2026-12-16T09:00:00Z') };
       passage.set(ok({ network: 'Test', chainId: 84532, from: Date.parse('2026-12-10'), coins: null, rows: [early, rows[1]], costs: [] }));
       expect(month()).toMatchObject({ running: true, savings: '0.89', end: '1361.39' });
-      expect(month().note).toContain('What your savings made in one month can’t be read right now');
+      expect(month().note).toContain('Savings earnings for one month are unknown right now');
     } finally {
       vi.useRealTimers();
     }
@@ -2068,7 +2068,7 @@ describe('whose money it is', () => {
     for (const [key, one] of w.readings) if (listsOfTrading.test(key)) one.set({ ...(one.read() as object), at: 16_000 });
     expect(change('1W', 'everything').read()).toMatchObject({
       is: 'unknown',
-      why: expect.stringContaining('doesn’t explain your balance'),
+      why: expect.stringContaining('doesn’t match your balance'),
     });
 
     reload();
@@ -2748,7 +2748,7 @@ describe('whose money it is', () => {
         to: '1320.5',
         deposits: '1000',
         trading: '20.5',
-        note: expect.stringContaining('Spending counts here as it is now'),
+        note: expect.stringContaining('Spending is shown at its current balance'),
       },
     });
     expect('value' in worth && worth.value.map((one) => one.v)).toEqual([300, 1300, 1320.5]);
@@ -2760,10 +2760,10 @@ describe('whose money it is', () => {
     w.readings.get(asked!)!.set(no);
     const now = statements.read();
     if (!('value' in now)) throw new Error(now.is);
-    expect(now.value[0]).toMatchObject({ end: '1020.5', note: expect.stringContaining('Spending isn’t in here') });
+    expect(now.value[0]).toMatchObject({ end: '1020.5', note: expect.stringContaining('Spending isn’t included') });
     // Catches: the statement omits why a transfer to Spending appears as money out (#17645).
-    expect(now.value[0]!.note).toContain('counts as gone out');
-    expect('value' in change && change.value.note).not.toContain('counts as gone out');
+    expect(now.value[0]!.note).toContain('as an outflow');
+    expect('value' in change && change.value.note).not.toContain('as an outflow');
     expect(now.value.at(-1)!.start).toBe('0');
 
     // Catches: a month that ends on another sum than "Everything you have", though the bank knows what lay in Spending.
@@ -2923,7 +2923,7 @@ describe('whose money it is', () => {
       const files = await Promise.all([money.file({ activity: {} }), money.file({ statement: month })]);
       return files.map((one) => ('text' in one ? one.text : one.refused));
     };
-    const its = 'It isn’t real money.';
+    const its = 'isn’t real money';
     for (const text of await texts()) {
       expect(text).toContain('USD');
       expect(text).not.toContain(its);
@@ -3871,8 +3871,8 @@ describe('whose money it is', () => {
     const { moneyWith } = await load('./rooms');
     const money = moneyWith();
     for (const one of [money.days!('1M'), money.years!])
-      expect(one.read()).toMatchObject({ is: 'unknown', why: expect.stringContaining('What AAA was worth on') });
-    expect(money.activity().read()).toMatchObject({ value: { gaps: [expect.stringContaining('isn’t known')] } });
+      expect(one.read()).toMatchObject({ is: 'unknown', why: expect.stringContaining('The price of AAA on') });
+    expect(money.activity().read()).toMatchObject({ value: { gaps: [expect.stringContaining('is unknown')] } });
     expect(await money.file({ year: '2026' })).toMatchObject({ refused: 'money.unread' });
   });
   // Catches: "−$0.16 in fees this week" in the search beside $3.24 on the desk: it was made from the trades alone, without withdrawals and the network.
@@ -3921,7 +3921,7 @@ describe('whose money it is', () => {
     });
     const wallet = [...w.readings].find(([key]) => key.startsWith('next-passage:'))![1];
     wallet.set(paidIn('AAA'));
-    expect([told(asks), uncounted(asks)]).toEqual([null, expect.stringContaining('What AAA was worth on')]);
+    expect([told(asks), uncounted(asks)]).toEqual([null, expect.stringContaining('The price of AAA on')]);
   });
   it.each([
     ['next-withdrawals:0xann', no, 'unknown'],
@@ -4219,7 +4219,7 @@ describe('what is lent out and borrowed at the exchange', () => {
     expect(money.have.read()).toMatchObject({
       value: {
         gaps: expect.arrayContaining([
-          expect.objectContaining({ id: 'trading', why: 'Your lent and borrowed amounts there are unavailable right now' }),
+          expect.objectContaining({ id: 'trading', why: 'Your lent and borrowed amounts there are unknown right now' }),
         ]),
       },
     });
@@ -4946,7 +4946,9 @@ describe('protected money', () => {
     await joins(says(kept({ key: 'other', everyday: '0xsomebody' }, '1000000')));
     const money = await load('./index');
     expect(money.ownAccount.read()).toMatchObject({ value: { everything: '1000' } });
-    expect(value(money.gaps)).toMatchObject([{ where: 'protected', words: expect.stringContaining('isn’t counted until a key of yours') }]);
+    expect(value(money.gaps)).toMatchObject([
+      { where: 'protected', words: expect.stringContaining('isn’t counted until one of your keys') },
+    ]);
     expect(value<{ where: string }[]>(money.places).some((one) => one.where === 'protected')).toBe(false);
   });
 
@@ -5377,7 +5379,9 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     is.set(desk({ fuel: '1' }));
     expect(value<{ words: string }[]>(money.gaps).map((one) => one.words)).toEqual(['1 ETH has no price']);
     is.set(desk({ fuel: undefined }));
-    expect(value<{ words: string }[]>(money.gaps).map((one) => one.words)).toEqual(['The ETH balance of your wallet for orders couldn’t be read']);
+    expect(value<{ words: string }[]>(money.gaps).map((one) => one.words)).toEqual([
+      'The ETH balance of your wallet for orders couldn’t be read',
+    ]);
     is.set(desk({ chainId: 84532 }));
     expect(money.ownAccount.read()).toMatchObject({ value: { everything: '1000' } });
     expect(value(money.gaps)).toEqual([]);
@@ -5497,7 +5501,7 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
             (of) => (one[of] as string) ?? '0',
           );
           expect(sum([one.start as string, ...lines])).toBe(one.end);
-          expect(one.note).toMatch(/wallet for orders came isn’t known, so it counts here as if it had been there from the start/);
+          expect(one.note).toMatch(/wallet for orders have an unknown date, so they count from the start/);
         }
         expect(told.map((one) => one.end)).toEqual(['25020.3', '25370.42', '24670.18']);
       } finally {
@@ -5540,7 +5544,7 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     if (where !== 'orders') return;
     expect(now.value).toMatchObject({ coins: '0', to: '3520.5', from: '2500' });
     expect(now.value!.by!.some((one) => one.asset === 'ETH')).toBe(false);
-    expect(now.value!.note).toContain('Your wallet for orders counts here as it is now');
+    expect(now.value!.note).toContain('Your wallet for orders is shown at its current balance');
   });
   // Catches: "Ethereum +0.5%" of the day about coins that came through a contract and went on to somebody an hour later (main, 31 Dec 2026).
   it.each([
