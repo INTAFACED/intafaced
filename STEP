@@ -1,5 +1,5 @@
-await page.keyboard.press('Escape'); await page.goto(page.url()); await page.waitForTimeout(7000);
-await t.go('/money'); await page.waitForTimeout(3000);
-print(String(await kit.pressable(page)).match(/button "[^"]*[Bb]orrow[^"]*"/g));
-const b = await page.locator('body').innerText(); print(b.match(/.{0,100}Borrow.{0,100}/gs));
-await t.snap('money-with-btc');
+const u = new URL(page.url()); await page.goto(u.origin + '/my/borrow'); await page.waitForTimeout(9000);
+await t.snap('borrow');
+const b = await page.locator('body').innerText(); print(b.slice(-1500).replace(/\n+/g,' | '));
+print(await page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.getAttribute('aria-label'), e.placeholder, e.value, e.closest('label')?.innerText])));
+print(String(await kit.pressable(page)).slice(-600));
