@@ -335,7 +335,7 @@ describe('a run that follows a trader', () => {
     expect([held, stopsOf('ALT')]).toEqual([{ ALT: '4' }, ['4 at 90']]);
     const said = (await w.said(run)).join(' ');
     for (const coin of ['APART', 'TIGHT'])
-      expect(said).toMatch(new RegExp(`${coin}-PERP: not copied, ${coin}-PERP isn’t copied: the exchange could close`));
+      expect(said).toMatch(new RegExp(`${coin}-PERP: not copied, ${coin}-PERP isn’t copied: liquidation could come before the stop loss`));
     w.price(89.9, 'ALT');
     expect((await looks()).held).toEqual({});
     expect(await forced()).toEqual([]);

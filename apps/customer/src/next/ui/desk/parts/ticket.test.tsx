@@ -1940,6 +1940,12 @@ test('a frozen account hears why nothing can be sent before any press, and still
     expect(await who('Still looking for your wallet.', { noWalletYet: true })).toEqual([true, 'Still looking for your wallet.']);
     await who('Your wallet is not open in this tab yet.', { next: { words: 'Open your wallet', wallet: true, start } });
     expect(action().textContent).toContain('Open your wallet');
+    // Before it is open no trade is known, and the desk has no other way to open it.
+    await showTicket([]);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+    expect(line()).toContain('no new order can be sent');
+    expect(action().textContent).toContain('Open your wallet');
+    expect(action().disabled).toBe(false);
     expect(start).not.toHaveBeenCalled();
   } finally {
     vi.useRealTimers();

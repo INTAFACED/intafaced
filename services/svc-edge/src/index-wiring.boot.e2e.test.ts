@@ -78,6 +78,10 @@ const json = (res: ServerResponse, status: number, body: unknown, headers: Recor
   res.end(typeof body === 'string' ? body : JSON.stringify(body));
 };
 
+/** Where surely nobody answers. A free port that was let go can be somebody else's a second later: another test's server had it, and answered (#22553). No
+ * server is ever given this one, because only the machine's own administrator can have it. */
+const NOBODY = 'http://127.0.0.1:2';
+
 async function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const probe = createServer();
@@ -294,11 +298,11 @@ beforeAll(async () => {
     LAB_URL: lab.url,
     GET_PAID_URL: lab.url,
     FOLLOW_URL: '',
-    PERSONAL_PAY_URL: `http://127.0.0.1:${await freePort()}`,
+    PERSONAL_PAY_URL: NOBODY,
     ONCHAIN_DESK_URL: undefined,
     MONEY_URL: undefined,
     SAVINGS_URL: undefined,
-    EDGE_PAGE_ROOMS: `record=https://record.test|${lab.url},payouts=https://payouts.test|http://127.0.0.1:${await freePort()}`,
+    EDGE_PAGE_ROOMS: `record=https://record.test|${lab.url},payouts=https://payouts.test|${NOBODY}`,
   });
   children.push(edge.child);
 }, 120_000);

@@ -86,6 +86,8 @@ export const offeredSchema = z.object({
 });
 export type Offered = z.infer<typeof offeredSchema>;
 
+/** The card was for one purchase and has made it, or its owner ended it. One that isn't theirs is `not_found`. */
+const CARD = { 'personal_pay.card_over': 'CONFLICT', 'personal_pay.not_found': 'NOT_FOUND' } as const;
 const base = { service: 'svc-personal-pay', transport: 'http' } as const;
 const byId = z.object({ id: z.string() });
 const INVALID = { 'personal_pay.input_invalid': 'BAD_REQUEST' } as const;
@@ -128,6 +130,7 @@ export const SPEND_OFFER = defineProcedure({
     'personal_pay.spends_unset': 'SERVICE_UNAVAILABLE',
     /** Its `signBefore` is over, so it can never go. */
     'personal_pay.over': 'CONFLICT',
+    ...CARD,
     ...NETWORK,
   },
   input: z
@@ -146,6 +149,8 @@ export const SPEND_OFFER = defineProcedure({
       signBefore: instantSchema.optional(),
       /** A contract that has to agree in the same step, as a card's. */
       guard: addressSchema.optional(),
+      /** One of their cards beside the everyday one. `guard` is then the contract of those. */
+      card: numberSchema.optional(),
       amount: amountSchema,
       ours: amountSchema,
       agreed: z.string().min(1).max(8_000),
@@ -331,6 +336,7 @@ export const SPEND_SIGN = defineProcedure({
     'personal_pay.wallet_off': 'CONFLICT',
     'personal_pay.over_day': 'CONFLICT',
     'personal_pay.parts_changed': 'CONFLICT',
+    ...CARD,
   },
   /** `proof`: what its guard wants to see. `savings`: both of what they signed beside it. */
   input: z

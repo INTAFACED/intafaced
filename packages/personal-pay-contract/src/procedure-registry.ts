@@ -1,5 +1,6 @@
 // Written by `procedures:write` (scripts/procedure-registry.mjs) from every `defineProcedure` in src/. Do not edit by hand.
 import * as m_abroad from './abroad.js';
+import * as m_cards from './cards.js';
 import * as m_passes from './passes.js';
 import * as m_procedures from './procedures.js';
 import * as m_spends from './spends.js';
@@ -7,6 +8,8 @@ import * as m_spends from './spends.js';
 import type { ProcedureRecord } from '@intafaced/contracts/procedure';
 
 const part_abroad: readonly ProcedureRecord[] = [m_abroad.ABROAD_SHOP, m_abroad.ABROAD_PRICE, m_abroad.ABROAD_PAY, m_abroad.ABROAD_CODES];
+
+const part_cards: readonly ProcedureRecord[] = [m_cards.HELD_CARDS_LIST, m_cards.HELD_CARD_MAKE, m_cards.HELD_CARD_END];
 
 const part_passes: readonly ProcedureRecord[] = [
   m_passes.PASS_SHOPS,
@@ -65,4 +68,10 @@ const part_spends: readonly ProcedureRecord[] = [
 ];
 
 /** Every call recorded in this package. */
-export const PERSONAL_PAY_PROCEDURES: readonly ProcedureRecord[] = [...part_abroad, ...part_passes, ...part_procedures, ...part_spends];
+export const PERSONAL_PAY_PROCEDURES: readonly ProcedureRecord[] = [
+  ...part_abroad,
+  ...part_cards,
+  ...part_passes,
+  ...part_procedures,
+  ...part_spends,
+];
