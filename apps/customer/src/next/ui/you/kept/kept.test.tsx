@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
 import type { Account, Asked, Offer, Protected, ProtectedOrder, ProtectedReviewed, Request } from '../../../plug/protected.ts';
 import type { Live, Plug } from '../../../plug.ts';
+import type { Devices } from '../../../plug/person.ts';
 import type { Money, MoneyDraft, MoneyReviewed, Move, Way } from '../../../plug/money.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
 import { KeptRoom, KeptSheet, KeptTrouble, State } from './index.tsx';
@@ -652,7 +653,7 @@ it('signs every other device out where the account is taken back, and says what 
     one = { id: 'a', name: 'iPhone', signedIn: true, here: false },
     plug = partial<Plug>({
       person: partial<NonNullable<Plug['person']>>({
-        devices: is({ list: [one, { ...one, id: 'b', name: 'This one', here: true }] }),
+        devices: is(partial<Devices>({ list: [one, { ...one, id: 'b', name: 'This one', here: true }] })),
         do: done,
       }),
       protected: partial<Protected>({

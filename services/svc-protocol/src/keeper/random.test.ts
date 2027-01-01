@@ -21,6 +21,7 @@ import {
   type Address,
   type Hex,
   type TransactionSerialized,
+  zeroAddress,
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { z } from 'zod';
@@ -2246,6 +2247,26 @@ class Story {
         if (told.args.safe !== row.account || fact.block <= since || fact.block > block - 3n) continue;
         if (!warningOf(told)) continue;
         const before = await net.state(getAddress(row.account), fact.block - 1n);
+        // A recovery names the everyday wallet again or leaves it out. Only another one is news, and that there is none the word about the new key says.
+        if (told.name === 'DailySet') {
+          const earlier = all.findLast(
+              (one, i) =>
+                i < all.findIndex((x) => x.told === told) &&
+                one.fact.block === fact.block &&
+                one.told.name === 'DailySet' &&
+                one.told.args.safe === told.args.safe,
+            ),
+            was = text(earlier ? earlier.told.args.daily : before.daily),
+            now = text(told.args.daily),
+            isNone = now === zeroAddress && fact.told.some((one) => one.name === 'OwnerChanged');
+          if (was === now || isNone) {
+            expect(
+              this.heard.some((one) => one.warningKey.includes(told.key)),
+              `told of another everyday wallet in block ${fact.block}, and it is the same one`,
+            ).toBe(false);
+            continue;
+          }
+        }
         if (isIn(before, [...this.store.shownBy(row.userId, fact.block), ...this.walletsOf(row)]))
           expect(
             this.heard.some((one) => one.userId === row.userId && one.warningKey.includes(told.key)),
