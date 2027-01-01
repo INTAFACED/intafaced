@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -139,6 +140,8 @@ export class GetPaid implements Part {
   private readonly mustWait = new Set<Deal>();
   /** They read that a freeze kept these back, and haven't said yes to them since. */
   private readonly kept = new Set<Deal>();
+  /** The first of the days that each is for, as its buyer read it last. Nothing leaves before that, also where it was signed for an earlier moment. */
+  private readonly daysFrom = new Map<Deal, bigint>();
   handsIn(deal: Deal): void {
     if (deal.part !== PART) return;
     this.book.must(
@@ -940,6 +943,7 @@ export class GetPaid implements Part {
         // Its days have moved with the money that came late, and what was signed for it doesn't say so.
         const begins = BigInt(Date.parse(one.covers.from) / 1000);
         if (part.deal.signed && begins > part.deal.validAfter + 1n && !book.moments.includes(begins)) book.moments.push(begins);
+        this.daysFrom.set(part.deal, begins);
       }
       if (part === undefined) {
         book.must('4 receipts', !['arrived', 'paid'].includes(one.state), () => `${name}: ${one.id} is ${one.state}, and nobody signed it`);
@@ -1270,7 +1274,10 @@ export class GetPaid implements Part {
       if (book.isOver(deal, came)) return came;
       // What was signed before somebody stopped their payments never goes once they pay again. They give it back anew.
       const off: Ending = { by: 'off', who: back.by, why: 'its giver had stopped their payments' };
-      return book.isOver(deal, off) ? off : undefined;
+      if (book.isOver(deal, off)) return off;
+      // Nor what was to go back while they had frozen everything, or before that.
+      const frozen: Ending = { by: 'freeze', why: 'its giver had frozen everything' };
+      return book.isOver(deal, frozen) ? frozen : undefined;
     }
     const buy = this.buys.find((b) => [...b.parts.values()].some((part) => part.deal === deal));
     if (buy === undefined) return undefined;
@@ -1296,18 +1303,31 @@ export class GetPaid implements Part {
       })
       .find((one) => book.isOver(deal, one));
   }
-  /** What was agreed to and whose time ends before that second leaves first, each on its own day, if it leaves at all. */
+  /** What was agreed to and can go already, or whose time ends before that second, leaves first, each on its own day, if it leaves at all. */
   private async beforeThen(second: bigint): Promise<void> {
     const { book, world, turn } = this.town;
+    const from = (d: Deal): bigint => {
+      const begins = this.daysFrom.get(d) ?? 0n;
+      return (begins > d.validAfter ? begins : d.validAfter) + 5n;
+    };
     const isLeft = (d: Deal): boolean =>
-      d.yes && !d.stopping && d.validAfter + 5n < second && d.validBefore <= second && !book.everUsed(d) && this.endedBy(d) === undefined;
+      d.yes &&
+      !d.stopping &&
+      from(d) < second &&
+      (d.validBefore <= second || from(d) <= BigInt(world.seconds)) &&
+      !book.everUsed(d) &&
+      this.endedBy(d) === undefined;
     const had = new Set<Deal>();
     for (;;) {
-      const [next] = book.deals.filter((d) => !had.has(d) && isLeft(d)).sort((x, y) => Number(x.validAfter - y.validAfter));
+      const [next] = book.deals.filter((d) => !had.has(d) && isLeft(d)).sort((x, y) => Number(from(x) - from(y)));
       if (next === undefined) return;
       had.add(next);
-      if (next.validAfter + 5n > BigInt(world.seconds)) await world.jump(Number(next.validAfter) + 5 - world.seconds);
-      for (let i = 0; i < 12 && isLeft(next); i++) await turn();
+      if (from(next) > BigInt(world.seconds)) await world.jump(Number(from(next)) - world.seconds);
+      // One that the network turned down is tried again after a second, and each turn takes the network four.
+      for (let i = 0; i < 24 && isLeft(next); i++) {
+        await turn();
+        if (i >= 8) await sleep(100);
+      }
     }
   }
   async unsettled(): Promise<string[]> {

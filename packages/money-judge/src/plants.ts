@@ -458,6 +458,12 @@ const GET_PAID: readonly Plant[] = [
     from: " AND owner = ${who.id} AND kind = 'pay'",
     by: " AND kind = 'pay'",
   },
+  {
+    name: 'what was sent and then stopped leaves its dollars free',
+    file: 'purse.js',
+    from: '(dead_at IS NULL OR (was_sent AND valid_before > ${now}))',
+    by: '(dead_at IS NULL)',
+  },
   // Two lines stand behind each other there, and either of them is enough.
   {
     name: 'two that go back side by side are more than came',
