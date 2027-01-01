@@ -4,7 +4,9 @@
  *
  * The freeze waits for that, because it signs this very device out. It never waits long, and whatever becomes of this, it goes.
  */
+import { sleep } from '@intafaced/contracts/sleep';
 import type { Known } from '../../plug';
+import { someRead } from '../../base/known';
 import { stopsWith, toStop } from '../../base/protected-said';
 import type { Account, Protected } from '../../plug/protected';
 
@@ -13,7 +15,6 @@ export const MOST_MS = 12_000;
 /** What this page stopped just now is stopped, whatever an older answer still says. */
 const JUST_MS = 60_000;
 
-const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 const valueOf = <T>(now: Known<T>): T | null => ('value' in now ? now.value : null);
 export interface StopsToo {
   /** What the press does there, before it. */
@@ -25,7 +26,7 @@ type Part = Pick<Protected, 'here' | 'offer' | 'accounts' | 'review' | 'send' | 
 export function stopsToo(part: Part, most = MOST_MS): StopsToo {
   const stopped = new Map<string, number>();
   const now = (): { readonly mine: readonly Account[]; readonly others: readonly Account[]; readonly key: boolean } => {
-    const all = valueOf(part.here.read()) === true ? (valueOf(part.accounts.read()) ?? []) : [],
+    const all = valueOf(part.here.read()) === true ? [...someRead(part.accounts.read())] : [],
       onlySigns = valueOf(part.offer.read())?.onlySigns === true,
       left = all.filter((one) => toStop(one) && !isStopped(one.address)),
       mine = left.filter((one) => stopsWith(one, onlySigns) !== null);
@@ -66,7 +67,7 @@ export function stopsToo(part: Part, most = MOST_MS): StopsToo {
           for (const { address } of mine) became.set(address, await stop(address).catch(() => 'not' as const));
         };
       if (!mine.length && !others.length) return [...stopped.keys()].some(isStopped) ? STOPPED : null;
-      await Promise.race([work(), wait(most)]);
+      await Promise.race([work(), sleep(most)]);
       if (others.length || mine.some(({ address }) => became.get(address) !== 'done' && !isStopped(address))) return NOT_STOPPED;
       return mine.every(({ address }) => became.get(address) === 'done') ? STOPPED : OUT;
     },

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Known } from '../../plug';
-import type { Account, Offer, Protected, ProtectedOrder, ProtectedOutcome, ProtectedReviewed } from '../../plug/protected';
+import type { Account, Offer, ProtectedOrder, ProtectedOutcome, ProtectedReviewed } from '../../plug/protected';
 import { stopsToo } from './stop-all';
 
 const partial = <T>(of: Partial<T>): T => of as T;
@@ -30,7 +30,7 @@ function stand(
           : { result: 'refused', code: 'x', words: '' },
     ),
     part = { here: live(true), offer: live(partial<Offer>(offer)), accounts: live(accounts), review, send, out: async () => out };
-  return { ...stopsToo(part as unknown as Protected, 50), review, send };
+  return { ...stopsToo(part, 50), review, send };
 }
 
 describe('what a freeze stops on the network', () => {

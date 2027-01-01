@@ -227,9 +227,9 @@ interface Sealed {
 }
 /** Something that is waited for by whoever wants to, and happens once. */
 function signal(): Sealed['out'] {
-  let done = (_: boolean): void => undefined;
-  const is = new Promise<boolean>((resolve) => (done = resolve));
-  return { is, done };
+  let done: Sealed['out']['done'] = () => undefined;
+  const is = new Promise<boolean>((resolve) => void (done = resolve));
+  return { is, done: (went) => done(went) };
 }
 /** What the account may wait with, so that the same thing has to be confirmed a second time. */
 const TWICE: ReadonlySet<ProtectedOrder['do']> = new Set(['pay', 'finish', 'limit', 'cap', 'guardians', 'heir', 'move key', 'leave']);
