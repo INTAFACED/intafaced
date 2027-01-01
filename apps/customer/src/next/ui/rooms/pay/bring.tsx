@@ -12,6 +12,7 @@ import { sumIn } from '../../columns/outcome.ts';
 import type { Page } from '../../columns/trail.ts';
 import { SOURCES, comes, useComing } from '../../pay/acts.ts';
 import { short } from '../../pay/words.ts';
+import type { From } from './pay-from.tsx';
 
 export interface Source {
   readonly from: 'spending' | 'trading';
@@ -34,7 +35,7 @@ export const lands = ({ most, fee }: Source): Dec => sub(most, fee);
 const FEW = ['50', '100', '500'] as const;
 const inTime = (seconds: number): string => (seconds < 90 ? `in about ${seconds} seconds` : `in about ${Math.round(seconds / 60)} minutes`);
 
-/** What a shop's bill lacks in Spending, and the move from Trading that brings just that, its fee on top. */
+/** What a shop's bill lacks in the wallet or in Spending, and the move from Trading that brings just that, its fee on top. */
 export interface TopUp {
   /** On its way already, so nobody brings it twice. */ readonly coming: Move | undefined;
   /** It came or came back, and the bill was last read before that: what it lacks is no longer known, so nothing is offered for it. */
@@ -44,7 +45,7 @@ export interface TopUp {
   /** The same move with enough for the next bills too. Null: that much isn't free in Trading, or nobody can say so. */
   readonly more: More | null;
 }
-/** `leaves` Trading, `arrives` in Spending, and `left` of it is still there after the bill. */
+/** `leaves` Trading, `arrives`, and `left` of it is still there after the bill. */
 export interface More {
   readonly leaves: Dec;
   readonly arrives: Dec;
@@ -54,9 +55,12 @@ export interface More {
 const ROUND = '50';
 /** Only a bill that fits into it twice: otherwise it wouldn't last for the next one. */
 const SMALL = '25';
-const toSpending = (amount: Dec) => ({ do: 'move', asset: 'USDC', amount, from: 'trading', to: 'spending' }) as const;
-const isOut = (m: Move): boolean =>
-  m.from.where === 'trading' && m.to.where === 'spending' && (m.state === 'moving' || m.state === 'asking' || m.state === 'needs you');
+/** A coin that is withdrawn to the wallet is a move from there too, and no dollars for a bill. */
+const isOut = (m: Move, into: From): boolean =>
+  m.asset === 'USDC' &&
+  m.from.where === 'trading' &&
+  m.to.where === into &&
+  (m.state === 'moving' || m.state === 'asking' || m.state === 'needs you');
 /** What their safe money still lacks outside Trading. Null: nobody can say. */
 function useSafeLacks({ safeMoney }: Plug): Dec | null {
   const now = known(useLive(safeMoney?.status ?? NOT_YET));
@@ -64,13 +68,14 @@ function useSafeLacks({ safeMoney }: Plug): Dec | null {
   if (!now || now.coming || now.unknownReason) return null;
   return now.target === null ? '0' : now.shortfall;
 }
-/** `landed`: what came from Trading is in Spending now, or is back. `readAt`: when the bill was last asked for. */
-export function useTopUp(lacks: Dec | null, readAt: number | null, landed: () => void): TopUp {
+/** `landed`: what came from Trading is there now, or is back. `readAt`: when `lacks` was last read. `into`: what the bill is paid with. */
+export function useTopUp(lacks: Dec | null, readAt: number | null, into: From, landed: () => void): TopUp {
+  const moved = (amount: Dec) => ({ do: 'move', asset: 'USDC', amount, from: 'trading', to: into }) as const;
   const plug = usePlug(),
     { money } = plug,
     moves = useLive(money?.moves ?? NOT_YET),
     list = known(moves),
-    coming = list?.find(isOut),
+    coming = list?.find((one) => isOut(one, into)),
     [last, follow] = useState<{ readonly id: string; readonly goneAt: number | null } | null>(null),
     tell = useRef(landed);
   const ways = useLive(money?.ways ?? NOT_YET);
@@ -98,11 +103,11 @@ export function useTopUp(lacks: Dec | null, readAt: number | null, landed: () =>
   // Without that list nobody knows whether it was brought already.
   if (!isRead)
     return { ...none, move: { why: 'Your transfers can’t be read right now, so money may already be on its way. Keep this page open.' } };
-  const way = money.preview(toSpending(lacks)).way,
+  const way = money.preview(moved(lacks)).way,
     fee = noLess(way?.fee ?? '0'),
     leaves = leavesFor(noLess(lacks), { fee });
   if (way && way.fee !== null && way.most !== null && cmp(leaves, way.most) > 0) return { ...none, move: 'less' };
-  const stop = money.preview(toSpending(leaves)).problems.find((one) => one.weight === 'stops');
+  const stop = money.preview(moved(leaves)).problems.find((one) => one.weight === 'stops');
   if (stop) return { ...none, move: stop.reading ? null : { why: stop.words } };
   const round = leavesFor(ROUND, { fee }),
     isFree =
@@ -110,7 +115,7 @@ export function useTopUp(lacks: Dec | null, readAt: number | null, landed: () =>
       safe !== null &&
       // Every open trade still reaches its stop without it.
       !!plug.spend?.mayLeave(add(round, safe)) &&
-      !money.preview(toSpending(round)).problems.some((one) => one.weight === 'stops');
+      !money.preview(moved(round)).problems.some((one) => one.weight === 'stops');
   return {
     ...none,
     move: { leaves, fee },
@@ -118,7 +123,7 @@ export function useTopUp(lacks: Dec | null, readAt: number | null, landed: () =>
   };
 }
 /** The form of that move, with the amount in it. */
-export const topUpPage = (amount: Dec): Page => ({ k: 'shift', from: 'trading', to: 'spending', amount });
+export const topUpPage = (amount: Dec, into: From): Page => ({ k: 'shift', from: 'trading', to: into, amount });
 
 export const useSource = (plug: Plug): Source | null => sourceOf(useKnown(plug.money?.ways));
 /** `needs`: what is missing for the payment it stands under, so that much stands in the form at first. */

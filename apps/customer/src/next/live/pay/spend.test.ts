@@ -1,5 +1,16 @@
 import type { ABROAD_PAY } from '@intafaced/personal-pay-contract';
-import { NO_GUARD, payOnceAddress, purposeOf, spendTypedData, type SpendTerms } from '@intafaced/personal-pay-vault';
+import {
+  fromSavingsTypedData,
+  NO_GUARD,
+  payOnceAddress,
+  payTogetherAddress,
+  purposeOf,
+  sharesTypedData,
+  spendId,
+  spendTypedData,
+  type SpendTerms,
+  type TypedData,
+} from '@intafaced/personal-pay-vault';
 import { agreedText, partsOf, priceAbroad, totalOf, type Agreed } from '@intafaced/rail-kit';
 import { expect, it, vi } from 'vitest';
 import type { z } from 'zod';
@@ -9,7 +20,7 @@ import { abroadPay } from '../rooms/pay/abroad';
 import type { SpendDeps } from './spend';
 
 const hex = (byte: string) => `0x${byte.repeat(20)}` as const,
-  [ME, TOKEN, PARTNER, OTHER] = [hex('11'), hex('22'), hex('33'), hex('44')],
+  [ME, TOKEN, PARTNER, OTHER, POOL] = [hex('11'), hex('22'), hex('33'), hex('44'), hex('55')],
   ID = '6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11',
   CODE = 'upi://pay?pa=store@simulated&pn=Simulated%20Dosa&cu=INR&am=450&tr=T-1',
   E18 = 10n ** 18n;
@@ -28,9 +39,23 @@ interface Lie {
   /** The answer to the signature never arrives. */
   lost?: boolean;
   off?: boolean;
+  /** The part out of savings that the page showed. */
+  read?: string;
+  /** The one that the service answers with, and what it wants signed for it. */
+  part?: {
+    amount?: bigint;
+    payment?: `0x${string}`;
+    person?: `0x${string}`;
+    spender?: `0x${string}`;
+    pool?: `0x${string}`;
+    lastsMs?: number;
+  };
 }
 function service(lie: Lie = {}) {
-  const at = Date.now(),
+  const mine = lie.part,
+    pay0 = payOnceAddress(TOKEN),
+    guard = mine ? payTogetherAddress(pay0) : NO_GUARD,
+    at = Date.now(),
     parts = partsOf({ amount: '450', charge: null, asksTip: false })!,
     quote = (source: string) => ({ source, origin: source, perDollar: 90n * E18, at }),
     rate = { perDollar: 90n * E18, at, from: [quote('a'), quote('b')] },
@@ -39,8 +64,8 @@ function service(lie: Lie = {}) {
     text = agreedText(lie.agreed?.(agreed) ?? agreed),
     until = BigInt(Math.floor(at / 1000)) + 1_800n,
     terms: SpendTerms = {
-      ...{ payer: ME, partner: PARTNER, guard: NO_GUARD, amount: cost.amount, ours: cost.ours, purpose: purposeOf(ID, text), until },
-      ...lie.terms?.({ payer: ME, partner: PARTNER, guard: NO_GUARD, ...cost, purpose: purposeOf(ID, text), until }),
+      ...{ payer: ME, partner: PARTNER, guard, amount: cost.amount, ours: cost.ours, purpose: purposeOf(ID, text), until },
+      ...lie.terms?.({ payer: ME, partner: PARTNER, guard, ...cost, purpose: purposeOf(ID, text), until }),
     },
     sum = (x: bigint) => String(Number(x) / 1e6),
     price: AbroadPrice = {
@@ -55,9 +80,36 @@ function service(lie: Lie = {}) {
     // What a service sends: every figure of the message as text.
     plain = Object.fromEntries(Object.entries(typed.message).map(([name, value]) => [name, String(value)])),
     spend = {
+      ...(lie.part && { fromSavings: '2' }),
       ...{ id: ID, way: 'shop-in', state: 'to_sign', final: false, amount: sum(cost.amount), payee: 'Dosa Ek', title: 'INR 450.00' },
       ...{ agreed: text, no: null, signBefore: null, until: null, refunded: '0', refunds: [], transaction: null },
       createdAt: new Date(at).toISOString(),
+    },
+    asText = (data: TypedData) => ({
+      ...data,
+      message: Object.fromEntries(Object.entries(data.message).map(([name, value]) => [name, String(value)])),
+    }),
+    together = payTogetherAddress(pay0),
+    number = spendId({ chainId: domain.chainId, pay: pay0 }, terms),
+    beside = mine && {
+      part: asText(
+        fromSavingsTypedData(
+          { chainId: domain.chainId, together },
+          {
+            ...{ payment: mine.payment ?? number, person: mine.person ?? ME },
+            from: { pool: POOL, amount: mine.amount ?? 2_000_000n, mostShares: 2_000_000n },
+          },
+        ),
+      ),
+      shares: asText(
+        sharesTypedData(
+          { name: 'Pool', version: '1', chainId: domain.chainId, verifyingContract: mine.pool ?? POOL },
+          {
+            ...{ person: ME, together: mine.spender ?? together, nonce: 0n },
+            deadline: BigInt(Math.floor((at + (mine.lastsMs ?? 120_000)) / 1000)),
+          },
+        ),
+      ),
     },
     bodies: Body[] = [],
     signatures: unknown[] = [];
@@ -70,10 +122,10 @@ function service(lie: Lie = {}) {
     }
     if (path.endsWith('/words')) {
       const toSign = [{ id: ID, typedData: { ...typed, message: lie.signed?.(plain) ?? plain } }],
-        said = { chainId: 31337, token: TOKEN, partner: PARTNER, guard: NO_GUARD, ours: sum(cost.ours), until: String(until) };
+        said = { chainId: 31337, token: TOKEN, partner: PARTNER, guard: terms.guard, ours: sum(cost.ours), until: String(until) };
       return signatures.length
         ? ok({ spend: { ...spend, state: 'sending' }, toSign: [], terms: null })
-        : ok({ spend, toSign, terms: said });
+        : ok({ spend, toSign, terms: said, ...(beside && { savings: beside }) });
     }
     signatures.push(body);
     return lie.lost ? { ok: false as const, reason: 'invalid_response', message: '' } : ok({ ...spend, state: 'sending' });
@@ -85,7 +137,7 @@ function service(lie: Lie = {}) {
     abroadPay({
       ...{ api: () => partial<ApiClient>({ scopedRest: scopedRest as never }), userId: user, address, sign, moved: () => undefined },
       alone: async (_, work) => ({ done: await work() }),
-    }).pay(ID, { code: CODE, shop: lie.shown ?? 'Dosa Ek' }, price);
+    }).pay(ID, { code: CODE, shop: lie.shown ?? 'Dosa Ek', savings: lie.read }, price);
   return { pay, sign, bodies, signatures };
 }
 
@@ -119,6 +171,33 @@ it.each<[string, Lie]>([
 ])('signs nothing where the service wants %s', async (_, lie) => {
   const s = service(lie);
   await expect(s.pay()).rejects.toThrow(/Nothing was signed|from another wallet/);
+  expect(s.sign).not.toHaveBeenCalled();
+  expect(s.signatures).toEqual([]);
+});
+
+it('signs the payment, the part out of savings and the permission with one yes, and hands all of it in together', async () => {
+  const s = service({ read: '2', part: {} });
+  await s.pay();
+  expect(s.sign).toHaveBeenCalledTimes(3);
+  const signature = `0x${'1'.repeat(130)}`;
+  expect(s.signatures).toEqual([{ signature, savings: { part: signature, shares: signature } }]);
+});
+
+// Catches: a wallet that lets more out of somebody's savings than they read, or to somebody else.
+it.each<[string, Lie]>([
+  ['savings that nobody read of', { part: {} }],
+  ['nothing of the savings they read', { read: '2' }],
+  ['another part than they read', { read: '1.5', part: {} }],
+  ['more out of savings', { read: '2', part: { amount: 2_000_001n } }],
+  ['it for another payment', { read: '2', part: { payment: `0x${'5'.repeat(64)}` } }],
+  ['another person’s savings', { read: '2', part: { person: OTHER } }],
+  ['shares for somebody else', { read: '2', part: { spender: OTHER } }],
+  ['a permission for the dollars', { read: '2', part: { pool: TOKEN } }],
+  ['a permission for days', { read: '2', part: { lastsMs: 172_800_000 } }],
+  ['it to go in without our contract', { read: '2', part: {}, terms: (t) => ({ ...t, guard: NO_GUARD }) }],
+])('signs nothing where the service wants %s', async (_, lie) => {
+  const s = service(lie);
+  await expect(s.pay()).rejects.toThrow(/Nothing was signed/);
   expect(s.sign).not.toHaveBeenCalled();
   expect(s.signatures).toEqual([]);
 });

@@ -24,6 +24,20 @@ const KINDS = {
     ['authorizer', 'address'],
     ['nonce', 'bytes32'],
   ],
+  FromSavings: [
+    ['payment', 'bytes32'],
+    ['person', 'address'],
+    ['pool', 'address'],
+    ['amount', 'uint256'],
+    ['mostShares', 'uint256'],
+  ],
+  Permit: [
+    ['owner', 'address'],
+    ['spender', 'address'],
+    ['value', 'uint256'],
+    ['nonce', 'uint256'],
+    ['deadline', 'uint256'],
+  ],
   TakeBack: [['link', 'bytes32']],
   Claim: [
     ['link', 'bytes32'],
@@ -247,12 +261,17 @@ export interface SpendSeen {
     readonly ours: Dec;
     readonly until: string;
   };
+  /** What they read that comes out of their savings, and what has to be signed for it. */
+  readonly savings?: { readonly amount: Dec; readonly part: Words; readonly shares: Words | null } | undefined;
 }
 /** The dollars go into our contract and nowhere else, and the number they go under fits this payment alone: its text, its partner, our part and its end. */
-export async function wrongSpend(all: readonly ToSign[], { id, from, amount, agreed, waits, terms }: SpendSeen): Promise<string | null> {
+export async function wrongSpend(
+  all: readonly ToSign[],
+  { id, from, amount, agreed, waits, terms, savings }: SpendSeen,
+): Promise<string | null> {
   const [first, ...more] = all;
   if (!first || more.length || first.id !== id) return 'What has to be signed isn’t what you reviewed. Nothing was signed.';
-  const { payOnceAddress, purposeOf, spendId } = await import('@intafaced/personal-pay-vault');
+  const { payOnceAddress, payTogetherAddress, purposeOf, spendId } = await import('@intafaced/personal-pay-vault');
   const m = first.typedData.message,
     hex = (text: string) => text as `0x${string}`,
     { chainId } = terms,
@@ -274,5 +293,27 @@ export async function wrongSpend(all: readonly ToSign[], { id, from, amount, agr
       ...{ amount: units(amount), ours: units(terms.ours), until },
     },
   );
-  return same(m['nonce'], number) ? null : 'What has to be signed isn’t what you reviewed. Nothing was signed.';
+  if (!same(m['nonce'], number)) return 'What has to be signed isn’t what you reviewed. Nothing was signed.';
+  if (!savings) return null;
+  // That contract can only be at one address too. It takes this much out of savings for this payment alone, and only it can put the payment in.
+  const together = payTogetherAddress(pay),
+    { part, shares } = savings,
+    p = part.message,
+    late = (shares?.message['deadline'] ?? '0') as string;
+  const isPart =
+    same(terms.guard, together) &&
+    is('FromSavings', part, { chainId, contract: together }) &&
+    same(p['payment'], number) &&
+    same(p['person'], from) &&
+    p['amount'] === String(units(savings.amount)) &&
+    units(savings.amount) <= units(amount);
+  const mayTake =
+    shares === null ||
+    (is('Permit', shares, { chainId, contract: p['pool'] ?? '' }) &&
+      !same(p['pool'], terms.token) &&
+      same(shares.message['owner'], from) &&
+      same(shares.message['spender'], together) &&
+      /^\d{1,12}$/.test(late) &&
+      BigInt(late) <= now + slack);
+  return isPart && mayTake ? null : 'What has to be signed takes something else out of your savings than you read. Nothing was signed.';
 }

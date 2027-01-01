@@ -22,6 +22,13 @@ export interface Flow {
   /** It is for the shop's bill under it, which stays as it is. */ readonly bill?: true;
   /** Where that money was missing: there it goes on. */ readonly goesOn?: Extract<Page, { k: 'surepay' }> | null;
 }
+/** A move that was worked out already, for the bill under it: its review is next. Null: it is over. */
+export const bringing = (page: Page | null): Flow | null => {
+  const flow = { n: 0, asked: {}, bare: true, bill: true } as const;
+  if (page?.k === 'shift' && page.amount)
+    return { ...flow, over: { k: 'suremoney', draft: { do: 'move', asset: 'USDC', amount: page.amount, from: page.from, to: page.to } } };
+  return page?.k === 'move' || page?.k === 'suremoney' ? { ...flow, over: page } : null;
+};
 /** The form, its review and its receipt, one after the other in the same place. They are those of the Money room, so a payment is agreed to in one way only. */
 export function Flowing({
   flow,

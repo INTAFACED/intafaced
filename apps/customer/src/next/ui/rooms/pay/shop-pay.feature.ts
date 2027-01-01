@@ -7,6 +7,7 @@ export default {
     'The hold shows the whole price, any charge, our part and the rate. We take 2% at most, nothing on a trader’s first $300 a month.',
     'Paid once, unpaid, or money back. The partner gets the wallet’s dollars only after paying the shop.',
     'A known name with another number is said before the hold.',
+    'Savings pay only the part that was read, together with the wallet’s or not at all.',
     'Every screen says: Simulated money. Not a real payment.',
   ],
   reads: ['spendable'],
@@ -22,6 +23,7 @@ export default {
     'packages/rail-kit/src/scan.ts#readShop',
   ],
   proof: [
+    'apps/customer/src/next/live/pay/spend.test.ts',
     'apps/customer/src/next/live/rooms/pay/bank.test.ts',
     'apps/customer/src/next/ui/rooms/pay/shop-pay.test.tsx',
     'crates/svc-bank/tests/shop_number_db.rs',
@@ -30,5 +32,6 @@ export default {
     'crates/svc-bank/tests/shop_sure_ends_db.rs',
     'crates/svc-bank/tests/shop_wallet_db.rs',
     'packages/pretend-rails/src/shops.test.mjs',
+    'services/svc-personal-pay/test/together.test.ts',
   ],
 } satisfies Feature;

@@ -15,6 +15,7 @@ import { Letter, ReceiptNo, Sum, afterSays, canUse, useAsked, useOne } from '../
 import { Code } from '../till/ticket.tsx';
 import { Bring } from './bring.tsx';
 import type { HoldOf } from './shop-pay.tsx';
+import { BACK_TO_WALLET, FromBoth, partsOf } from './pay-from.tsx';
 import { Top } from './shop-top.tsx';
 import { codeSays } from './state.ts';
 
@@ -163,7 +164,9 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
     price = is?.price ?? null,
     // This leaves the wallet itself, so what earns in savings isn't counted.
     has = now ? (now.most === null || now.saved === null ? null : sub(now.most, now.saved ?? '0')) : undefined,
-    lacks = price && has && cmp(price.amount, has) > 0 ? sub(price.amount, has) : null,
+    // The wallet first, and savings for the rest, where they can pay it in the same step.
+    both = price ? partsOf(now ?? undefined, price.amount) : null,
+    lacks = price && has && !both && cmp(price.amount, has) > 0 ? sub(price.amount, has) : null,
     most = WAYS[wayIn(currency)].most,
     over = !!price && cmp(price.amount, most) > 0,
     today = now?.today && price && cmp(price.amount, now.today.left) > 0 ? now.today.left : null,
@@ -173,7 +176,7 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
     void run('pay', async () => {
       if (!ready || !is) return;
       try {
-        await abroad.pay(id, { ...is.said, shop: shop.name }, is.price);
+        await abroad.pay(id, { ...is.said, shop: shop.name, savings: both?.savings }, is.price);
       } catch (error) {
         // Only a clear no leaves the shop open here, and the next press is a new payment. After anything else the payment itself is looked up.
         if (error instanceof Error && error.name === 'AbroadNo') {
@@ -206,9 +209,14 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
           </Row>
           <Row name="Rate">{price ? `$1 = ${currency} ${money(price.perDollar, { places: 4 })}` : '…'}</Row>
           <Row name="Our part">{price ? (isZero(price.ours) ? 'None' : `${part(price.ours)} of it, at most 2%`) : '…'}</Row>
-          <Row name="From your wallet">{price && !lacks ? afterSays(has, price.amount).words : canUse(has)}</Row>
+          {both ? (
+            <FromBoth of={both} />
+          ) : (
+            <Row name="From your wallet">{price && !lacks ? afterSays(has, price.amount).words : canUse(has)}</Row>
+          )}
         </dl>
       ) : null}
+      {both ? <p className="rk-note">{BACK_TO_WALLET}</p> : null}
       {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
       {stops ? <p className="rk-warn">{stops}</p> : null}
       {over ? <p className="rk-warn">One payment to a shop can be {dollars(most)} at most.</p> : null}
@@ -328,6 +336,7 @@ export function AbroadReceipt({ abroad, id, done }: { abroad: AbroadPart; id: st
             }`
           : `${saysOf(one.way, one.state, one.shop)}${one.state === 'returned' ? ` It is ${dollars(one.amount)}.` : ''}`}
       </p>
+      {isPaid && one.savings ? <p className="rk-note">{`${dollars(one.savings)} of it came from savings.`}</p> : null}
       {asked.lost !== null && !isOver(one.state) ? <p className="rk-note">No answer right now. Don’t pay this again.</p> : null}
       <ReceiptNo of={id} />
     </>
