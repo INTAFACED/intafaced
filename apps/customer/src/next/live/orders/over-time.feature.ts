@@ -14,6 +14,7 @@ export default {
     'An unread list never means none.',
     'Filled comes from all pieces or the live connection. Otherwise it is unknown.',
     'Warn when remaining pieces together can reverse the position. Reduce only stops at flat.',
+    'Separate reads never prove which fills the position includes.',
     'Never show another account’s orders.',
     'Never delay a close or stop.',
   ],

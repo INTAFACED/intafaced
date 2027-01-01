@@ -38,6 +38,7 @@
   "dependencies": {
     "@intafaced/contracts": "workspace:*",
     "@intafaced/ledger-client": "workspace:*",
+    "@intafaced/real-money-lock": "workspace:*",
     "@intafaced/venue-contracts": "workspace:*",
     "@nktkas/hyperliquid": "0.33.3",
     "viem": "^2.58.14"

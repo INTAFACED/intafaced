@@ -7,7 +7,7 @@ import type { Dec, Draft, Market, Position } from '../../plug.ts';
 import { div, mul, plain as plainDec } from '../dec.ts';
 import { price } from '../format.ts';
 import { whileOpen } from '../tell-here.ts';
-import { trailBehind, trailStart, validTrail } from '../trail.ts';
+import { sameTrail, trailBehind, trailStart, validTrail } from '../trail.ts';
 import { room } from './deeds.ts';
 import { label, type Shelf } from './markets.ts';
 import { val, type Row, type Seen } from './rows.ts';
@@ -118,11 +118,13 @@ export function trailLine(s: Seen, names: Shelf, text: string): Row | null {
     at = validTrail(by) ? trailStart(by, held.side, held.mark, step) : null;
   if (!on || !at) return off('That is too far. The stop would stand below zero.');
   const draft: Draft = { do: 'protect', market: held.market, stop: at, target: 'keep', trail: by },
-    problem = s.plug.preview(draft).problems.find((x) => x.weight === 'stops' && !x.reading)?.words ?? null;
+    problem = s.plug.preview(draft).problems.find((x) => x.weight === 'stops' && !x.reading)?.words ?? null,
+    // It follows at that distance already, so none begins: where it stands is what there is to say.
+    stands = problem && sameTrail(held.stop?.trail, by) ? held.stop!.trigger : null;
   return make(
     'trail',
     `${label(on, names.by)}: the stop follows the price`,
-    `${trailBehind(by, held.side, (x) => price(x, step(x)))} · begins at ${price(at, step(at))}`,
+    `${trailBehind(by, held.side, (x) => price(x, step(x)))} · ${stands ? `stands at ${price(stands, step(stands))}` : `begins at ${price(at, step(at))}`}`,
     problem,
     `${held.market}|${by.by}|${by.away}`,
     { of: [held.market], ...(problem ? {} : { acts: [{ id: 'review', title: 'Review', do: { to: 'review', draft } }] }) },

@@ -105,6 +105,9 @@ const readable = (percent: Dec): Dec => {
 /** Those that stand, as fields. A percent is rounded to read, and the exact part goes with it. */
 export const fieldsOf = (aims: readonly Aim[]): readonly TargetField[] =>
   aims.map(({ at, share }) => ({ at, percent: readable(mul(share, '100', 'half-up')), share }));
+/** Whether the exchange holds exactly this one, at this price and for this share. Anything else was only typed and sells nothing yet. */
+export const holds = (standing: readonly TargetField[] | undefined, one: TargetField): boolean =>
+  good(one.at) && !!standing?.some((was) => cmp(aimOf(was).at, one.at) === 0 && cmp(aimOf(was).share, aimOf(one).share) === 0);
 /** All of it at one price: then it is one target like any other. */
 export const single = (fields: readonly TargetField[]): string | null =>
   fields.length === 1 && cmp(aimOf(fields[0]!).share, '1') === 0 ? fields[0]!.at : null;

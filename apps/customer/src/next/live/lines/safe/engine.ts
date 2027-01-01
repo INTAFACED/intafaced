@@ -11,6 +11,7 @@
  */
 import { coinName } from '@intafaced/contracts/coin-name';
 import { centsDown, centsUp } from '../../../base/cents.ts';
+import { forBills } from '../../../base/safe-short.ts';
 import { PAR_ASSETS } from '../../../../features/money/screen/standing.ts';
 import { utcDay } from '../../../../shared/time.ts';
 import type { Time } from '../../../plug.ts';
@@ -217,6 +218,7 @@ export function safeStartLine(facts: SafeAccountFacts, precomputedStatus?: SafeM
   const status = precomputedStatus ?? assessSafeStatus(facts);
   const target = parseExactDec(status.target, true);
   if (target === null || target === 0n) return null;
+  const bills = forBills(status);
 
   // Target is set (> 0), but balances outside trading couldn't be read -> honest unknown, never guess 0.
   if (status.outsideSafe === null) {
@@ -224,7 +226,7 @@ export function safeStartLine(facts: SafeAccountFacts, precomputedStatus?: SafeM
       id: lineId('start', 'safe-outside-unread'),
       moment: 'start',
       urgency: 'safe-money',
-      words: 'We can’t check how much of your safe money is outside trading right now.',
+      words: `We can’t check how much ${bills ? 'for your bills' : 'of your safe money'} is outside trading right now.`,
       button: null,
       press: null,
       stake: formatDec(target),
@@ -261,17 +263,20 @@ export function safeStartLine(facts: SafeAccountFacts, precomputedStatus?: SafeM
 
   let words: string;
   if (tradingHoldsShortfall) {
-    const lead =
-      outside === 0n ? `Your ${targetStr} safe money is still in trading.` : `${shortStr} of your safe money is still in trading.`;
+    const lead = bills
+      ? `${outside === 0n ? `The ${targetStr}` : shortStr} for your bills is still in trading.`
+      : outside === 0n
+        ? `Your ${targetStr} safe money is still in trading.`
+        : `${shortStr} of your safe money is still in trading.`;
     const ask = offer.coversAll ? 'Move it out?' : `Move ${offerStr} out now?`;
     words = `${lead} ${ask}`;
   } else if (inTransit > 0n) {
     const transitStr = formatUsd(inTransit, 'floor');
     const remStr = formatUsd(remainingShortfall, 'ceil');
     const ask = offer.coversAll ? 'Move the rest out?' : `Move ${offerStr} out now?`;
-    words = `${remStr} of your safe money is still short (${transitStr} is on its way out). ${ask}`;
+    words = `${remStr} ${bills ? 'for your bills' : 'of your safe money'} is still short (${transitStr} is on its way out). ${ask}`;
   } else {
-    words = `Your safe money is ${shortStr} short. Move ${offerStr} out of trading?`;
+    words = `${bills ? 'Your bills are' : 'Your safe money is'} ${shortStr} short. Move ${offerStr} out of trading?`;
   }
 
   return {
@@ -442,8 +447,14 @@ export function checkSafeMove(facts: SafeAccountFacts, draft: SafeDraftMoveFact 
   const dipAmount = minBig(moveAmt, target - outsideAfter);
   const dipStr = formatUsd(dipAmount, 'ceil');
   const moveStr = formatUsd(moveAmt, 'floor');
-  const words =
-    dipAmount === moveAmt
+  const words = forBills({
+    explicitTarget: targetRes.explicitTarget === null ? null : formatDec(targetRes.explicitTarget),
+    target: formatDec(target),
+  })
+    ? dipAmount === moveAmt
+      ? `Your bills need this ${dipStr}. Move it to trading anyway?`
+      : `Your bills need ${dipStr} of this ${moveStr}. Move it to trading anyway?`
+    : dipAmount === moveAmt
       ? `You kept this ${dipStr} out of trading. Move it to trading anyway?`
       : `You kept ${dipStr} of this ${moveStr} out of trading. Move it to trading anyway?`;
   const holdMs = afterLoss ? SAFE_DIP_AFTER_LOSS_HOLD_MS : SAFE_DIP_HOLD_MS;

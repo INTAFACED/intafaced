@@ -13,7 +13,7 @@ export function kbFeedbackProcedures(
       SUPPORT_KB_SEARCH_CLICK,
       async ({ ctx, input }) => {
         await helpCentreOpen(ctx.principal);
-        return support.kbSearchClick({ ...input, viewer: kbViewerOf(ctx.principal) });
+        return support.kbSearchClick({ ...input, viewer: kbViewerOf(ctx.principal), userId: ctx.principal?.userId ?? null });
       },
       supportRefusal,
     ),

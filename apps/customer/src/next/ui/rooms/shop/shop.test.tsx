@@ -338,6 +338,9 @@ it('closes the day only when every rupiah is explained, and once after a lost an
   expect(closeDay.mock.calls[0]).toEqual(closeDay.mock.calls[1]);
   expect(host.textContent).toContain('Day 1 ·');
   expect(host.textContent).toContain('Nothing has come in since.');
+  // The closed day stays the big figure until something new comes in.
+  expect(host.querySelector('header .rk-sum')?.textContent).toBe('Rp 100,000');
+  expect(host.querySelector('header h2')?.textContent).toBe('Day 1, closed');
   expect(host.textContent).toContain('Rp 100,000 of yours is at the payment partner. Nothing has been paid out to a bank account.');
   await close();
 });

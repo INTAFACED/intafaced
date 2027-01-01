@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { isPersonalText, QUESTION_WORDS } from '@intafaced/contracts/personal-text';
 import { BIP39_ENGLISH } from '@intafaced/contracts/bip39-english';
@@ -66,6 +67,27 @@ describe('article feedback and search logs (SP-kb-03)', () => {
     }
     expect(await support.listMyTickets({ userId: USER, limit: 10 })).toEqual([]);
     expect(store).toMatchObject({ feedback: new Map() });
+  });
+
+  // Catches: one person, or a script without an account, pushing an article to the top by opening it over and over.
+  it('counts one person once a day for an article, and a visitor nobody knows not at all', async () => {
+    const { support, store, advance } = clocked({});
+    await publish(support, 'kb-a');
+    await publish(support, 'kb-b');
+    let press = 0;
+    const open = (userId: string | null, articleId = 'kb-a') =>
+      support.kbSearchClick({ articleId, query: `how ${press}`, clientRequestId: `click-${(press += 1)}`, userId });
+    expect(await open(null)).toEqual({ recorded: false });
+    for (let i = 0; i < 3; i += 1) expect(await open(USER)).toEqual({ recorded: true });
+    await open(USER, 'kb-b');
+    await open('22222222-2222-4222-8222-222222222222');
+    advance(24 * 60 * 60 * 1000);
+    await open(USER);
+    expect(await store.listKbUse()).toEqual([
+      { articleId: 'kb-a', uses: 3 },
+      { articleId: 'kb-b', uses: 1 },
+    ]);
+    expect(inspect(store, { depth: 5 })).not.toContain(USER);
   });
 
   it('keeps a search nobody answered, and never one that names or opens an account', async () => {

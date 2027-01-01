@@ -399,7 +399,13 @@ export class VenueAlgoOrders {
       triggerPrice: Amount | null;
     },
   ): Promise<VenueAlgoView> {
+    // The owner may have asked for less, or for another start, since it was placed: then only what no change explains is another order.
+    const untouched = row.updatedAt.getTime() === row.createdAt.getTime();
+    const sameSizeAndStart = untouched
+      ? row.totalQty === terms.totalQty && row.triggerPrice === terms.triggerPrice
+      : row.totalQty <= terms.totalQty && (row.triggerPrice === null) === (terms.triggerPrice === null);
     const same =
+      sameSizeAndStart &&
       row.spreadBps === undefined &&
       row.kind === terms.kind &&
       row.symbol === terms.symbol &&

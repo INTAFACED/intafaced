@@ -37,6 +37,7 @@ import {
   encodeVenueWire,
   lastingWire,
   isTestVenue,
+  refuseRealVenueOutsideProd,
   refuseTestVenueOutsideTest,
   type PlaceUserOrderIntent,
   type PlaceUserOrdersIntent,
@@ -128,7 +129,7 @@ import {
   type VenueRouteRefusalCode,
   type VenueRoutingGate,
 } from './venue-listing.js';
-import { BuilderFeeVersionError, builderFeeOf, type BuilderFeeBook } from './builder-fee-versions.js';
+import { BuilderFeeVersionError, builderFeeOf, highestBuilderFee, type BuilderFeeBook } from './builder-fee-versions.js';
 import { requireCloseSlippageBps, stopWorstPrice } from './close-slippage.js';
 import {
   VENUE_ORDER_LABEL_RE,
@@ -143,7 +144,7 @@ import type { FeeSaverSource } from './fee-saver-client.js';
 import type { VenueWalletReads } from './http-user-venue.js';
 import type { DailyLossGuard, DailyLossWarning } from './daily-loss-limit.js';
 import type { DailyLossRecord } from './daily-loss-limit-store.js';
-import type { CoolDownGuard, CoolDownWarning } from './cool-down.js';
+import { ordersOf as ordersIn, type CoolDownGuard, type CoolDownWarning } from './cool-down.js';
 import type { CoolDownRecord } from './cool-down-store.js';
 import type { TradeLimitGuard, TradeLimitWarning } from './trade-limit.js';
 import type { TradeLimitRecord } from './trade-limit-store.js';
@@ -155,6 +156,7 @@ import {
   type IdentityOrderGates,
   type TradingRestrictionRead,
 } from './trading-restriction.js';
+import type { NewOrdersStop } from './new-orders-stop.js';
 import type { LiveSignInsRead } from '@intafaced/contracts/identity-live-sign-ins-client';
 import { KycGatesUnavailable, type KycGatesRead } from './kyc-gates.js';
 import type { Guard } from '@intafaced/contracts/actions/guard';
@@ -605,6 +607,7 @@ export type UserVenueDoorCode =
   | 'trade.cool_down_unreadable'
   | 'trade.trade_limit_reached'
   | 'trade.trade_limit_unreadable'
+  | 'trade.new_orders_stopped'
   | 'trade.account_restricted'
   | 'trade.account_frozen_self'
   | 'trade.account_restriction_unavailable'
@@ -913,6 +916,7 @@ export interface UserVenueDoorDeps {
   readonly coolDown?: CoolDownGuard;
   readonly tradeLimit?: TradeLimitGuard;
   readonly tradingRestriction?: TradingRestrictionRead;
+  readonly newOrders?: NewOrdersStop;
   readonly liveSignIns?: LiveSignInsRead;
   readonly rememberSeconds?: number | null;
   readonly kycGates?: KycGatesRead;
@@ -1547,6 +1551,7 @@ export class UserVenueDoor {
             500,
           );
         }
+        refuseRealVenueOutsideProd(v.venue, this.deps.appEnv, this.deps.betaPosture);
         this.connectedVenueId = v.venue.id;
         return v;
       });
@@ -3407,11 +3412,30 @@ export class UserVenueDoor {
     }
   }
 
+  /**
+   * New orders are switched off for everybody. What only closes goes on, and so does the sale of a coin somebody holds: on spot an order has no
+   * "only closes", and the exchange sells nobody more than they have.
+   */
+  private async assertNewOrdersAllowed(intent: VenueIntent): Promise<void> {
+    if (!this.deps.newOrders || !addsExposure(intent)) return;
+    if (!(await this.deps.newOrders.stands())) return;
+    const opening = ordersIn(intent).filter((order) => !order.reduceOnly);
+    const venue = opening.every((order) => order.side === 'sell') ? await this.venue() : null;
+    const kinds = venue ? await Promise.all(opening.map((order) => this.marketKind(venue, order.symbol))) : [];
+    if (venue && kinds.every((kind) => kind === 'spot')) return;
+    throw new UserVenueDoorError(
+      'new orders are stopped for everybody at the moment. Nothing was sent. You can close what is open, take orders back and move your money out',
+      'trade.new_orders_stopped',
+      503,
+    );
+  }
+
   private async assertIdentityAdmits(
     userId: string,
     { intent, account }: { readonly intent: VenueIntent; readonly account?: UserVenueAccount },
     caller?: DoorCaller,
   ): Promise<IdentityOrderGates | null> {
+    await this.assertNewOrdersAllowed(intent);
     const read = this.deps.tradingRestriction;
     const kycGates = this.deps.kycGates;
     const isOrder = addsExposure(intent);
@@ -3514,6 +3538,10 @@ export class UserVenueDoor {
         });
       }
       if (finalIntent.builder.toLowerCase() !== builder) invalid(`the builder to approve is ours, ${builder}`);
+      const book = (await this.deps.builderFeesAt?.(this.deps.now())) ?? null;
+      const most = highestBuilderFee(book, venue.venue.id, this.deps.builder?.feeBps ?? null);
+      if (most !== null && compare(finalIntent.maxFeeBps, most) > 0)
+        invalid(`our fee is at most ${formatAmount(most)} bps, so nobody is asked to agree to more`);
     }
     return finalIntent;
   }

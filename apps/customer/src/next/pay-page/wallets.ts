@@ -3,6 +3,7 @@ import type { ToSign } from '@intafaced/get-paid-contract';
 import type { PrivateKeyAccount } from 'viem/accounts';
 import { runSignRequest } from '../../features/protocol/wallet/eip1193';
 import { discoverWallets, firstAddress, parseChainId, toHexChainId, type DiscoveredWallet } from '../../shared/eip1193';
+import { ENGLISH, type Speech } from '../speech/speech';
 import { addressKeys, keepAddress, madeKey, type AddressKey } from './calls';
 
 export interface Payer {
@@ -21,14 +22,19 @@ export const watchWallets = (tell: (all: readonly DiscoveredWallet[]) => void): 
 
 const isNo = (err: unknown): boolean => typeof err === 'object' && err !== null && Reflect.get(err, 'code') === 4001;
 
-export async function openWallet({ info, provider }: DiscoveredWallet, chainId: number): Promise<Opened> {
+export async function openWallet({ info, provider }: DiscoveredWallet, chainId: number, { say, no }: Speech = ENGLISH): Promise<Opened> {
+  const wallet = info.name;
   let address: string | null;
   try {
     address = firstAddress(await provider.request({ method: 'eth_requestAccounts' }));
   } catch (err) {
-    return { no: isNo(err) ? `${info.name} wasn’t opened.` : `${info.name} doesn’t answer. Open it yourself and try again.` };
+    return {
+      no: isNo(err)
+        ? say('{wallet} wasn’t opened.', { wallet })
+        : say('{wallet} doesn’t answer. Open it yourself and try again.', { wallet }),
+    };
   }
-  if (address === null) return { no: `${info.name} showed no account. Open it yourself and try again.` };
+  if (address === null) return { no: say('{wallet} showed no account. Open it yourself and try again.', { wallet }) };
   const payer = address;
   return {
     address: payer,
@@ -45,10 +51,10 @@ export async function openWallet({ info, provider }: DiscoveredWallet, chainId: 
       return {
         no:
           done.status === 'rejected'
-            ? 'Declined in your wallet. Nothing was signed.'
+            ? say('Declined in your wallet. Nothing was signed.')
             : done.status === 'failed'
-              ? done.message
-              : 'Nothing was signed.',
+              ? no('next.wallet_failed', done.message)
+              : say('Nothing was signed.'),
       };
     },
   };
