@@ -1,8 +1,10 @@
 const phone = await home('phone');
 const p = phone.page;
-await p.waitForTimeout(5000);
-await p.getByRole('button', { name: /^Ideas and copies/ }).click().catch(async()=>{ await p.getByRole('button', { name: /^Backtest an idea/ }).click(); });
-await p.waitForTimeout(4000);
-await phone.snap('p-ideas');
+await p.waitForTimeout(3000);
+if (await p.getByRole('button', { name: 'Close this page' }).count()) await p.getByRole('button', { name: 'Close this page' }).click();
+await p.waitForTimeout(1500);
+await p.getByRole('button', { name: /^Bring its \$498\.54 back/ }).first().click();
+await p.waitForTimeout(15000);
+await phone.snap('p-back');
 const s = await p.locator('body').innerText();
-return s.slice(0,1200) + '\n' + (await kit.pressable(p)).toString().slice(0,900);
+return (s.match(/(Your money\n[^\n]*|Dollars in trading\n[^\n]*|Ideas and copies\n[^\n]*|[^\n]*(came back|back in|is back)[^\n]*)/g)||[]).join(' / ') + '\n' + (await kit.pressable(p)).toString().slice(0,500);
