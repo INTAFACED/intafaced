@@ -1,0 +1,5 @@
+console.log(await t.long('BTC', 1000, { stop: false }));
+await t.go('/trade/futures?symbol=BTC-PERP').catch(async e => { console.log(String(e).slice(0,300)); await page.goto(new URL(page.url()).origin + '/trade/futures?symbol=BTC-PERP'); });
+await page.waitForTimeout(4000);
+await t.snap('l-trade');
+console.log((await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,2500));
