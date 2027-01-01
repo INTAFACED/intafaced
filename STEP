@@ -1,1 +1,0 @@
-const q = P.page; print('PHONE ' + (await M.txt(q)).slice(0, 700)); await P.snap('back-at-bill'); print('sheets ' + await q.locator('[role=dialog]:visible').count());
