@@ -1,8 +1,9 @@
+const look = async (w)=> print(w+': '+kit.bookLine(await kit.venueBook(user)));
 const P=page; 
-await P.evaluate(()=>{window.__ev=[];for(const n of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'])addEventListener(n,e=>__ev.push(n+':'+Math.round(e.clientX)+','+Math.round(e.clientY)+':'+e.target.tagName+':'+e.buttons),true)});
 await P.mouse.move(450,172); await P.mouse.move(450,169); await P.waitForTimeout(300);
-await P.mouse.down(); await P.waitForTimeout(150); for (const y of [164,158,152,146,140,136]) { await P.mouse.move(450,y); await P.waitForTimeout(60); } await t.snap('d10');
-print(await P.evaluate(()=>__ev.join(' ')));
-await P.mouse.up(); await P.waitForTimeout(700); await t.snap('d11'); await P.waitForTimeout(2000);
-print((await P.locator('[role=status],[role=alert]').allInnerTexts()).filter(Boolean).join(' | '));
-print('review '+await P.getByText(/Change your BTC/).count());
+await P.mouse.down(); await P.waitForTimeout(150); for (const y of [164,158,152,146]) { await P.mouse.move(450,y); await P.waitForTimeout(60); }
+await P.mouse.up(); await P.waitForTimeout(2500);
+print(((await P.locator('body').innerText()).replace(/\n+/g,' | ').match(/Change your BTC.{0,400}/)??['no review'])[0]); await t.snap('d11');
+await P.keyboard.press('Enter'); await P.waitForTimeout(5000); await look('moved'); await P.keyboard.press('Enter'); await P.waitForTimeout(800);
+await P.getByRole('tab',{name:/Open orders/}).or(P.getByRole('button',{name:/^Open orders/})).first().click(); await P.waitForTimeout(1000); await t.snap('d12');
+print(((await P.locator('body').innerText()).replace(/\n+/g,' | ').match(/Open orders.{0,700}/)??['?'])[0]);
