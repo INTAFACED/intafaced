@@ -1,7 +1,6 @@
 const r = [];
-await page.getByRole('button', { name: 'Go back' }).click().catch(()=>{});
-await page.getByText('Edit exits', { exact: true }).click().catch(e => r.push('ERR ' + e.message.slice(0,300)));
-await page.waitForTimeout(3000);
-await t.snap('lap-edit-exits');
-r.push(await page.evaluate(() => { const d = [...document.querySelectorAll('[role=dialog]')].at(-1); return d ? d.innerText + ' || ' + [...d.querySelectorAll('button')].map(b=>(b.getAttribute('aria-label')||b.innerText).trim()).join(' | ') : 'nodialog'; }));
+await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
+await page.mouse.click(1165, 725); await page.waitForTimeout(4000);
+await t.snap('lap-after-x');
+r.push(await page.evaluate(() => { const d = [...document.querySelectorAll('[role=dialog],[role=alertdialog]')].at(-1); return d ? d.innerText : 'nodialog'; }));
 return r.join('\n===\n');
