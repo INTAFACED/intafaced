@@ -1,0 +1,4 @@
+print(await t.out(300)); await page.goto(new URL('/money',page.url()).href); await page.waitForTimeout(6000);
+const say = async()=>print(JSON.stringify((await page.locator('button:visible, [role=tab]:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ').trim()).filter(x=>/withdraw|move|people|add money/i.test(x))));
+await say(); await t.snap('with-wallet'); await page.getByRole('button',{name:'Withdraw',exact:true}).click(); await page.waitForTimeout(1200);
+print('form: '+(await page.locator('.m-hand').innerText()).replace(/\n+/g,' | ').slice(0,260)); print('address offered: '+await page.getByRole('radio',{name:'An address'}).isVisible()); await t.snap('pressed');
