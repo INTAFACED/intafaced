@@ -2299,6 +2299,11 @@
       font-size: 11px;
     }
   }
+  & .part.whole {
+    height: auto;
+    padding-top: 9px;
+    align-items: baseline;
+  }
   & button.part {
     border-radius: var(--r);
   }
