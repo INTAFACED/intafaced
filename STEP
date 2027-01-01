@@ -1,5 +1,9 @@
-await page.keyboard.press('Escape');
-await t.go('/money'); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:/^Get paid/}).first().click(); await page.waitForTimeout(3000);
-await t.snap('l-getpaid');
-return (await page.locator('body').innerText()).slice(0,900) + '\n---\n' + (await kit.pressable(page)).toString().slice(0,900);
+const box = page.getByRole('textbox',{name:'Product and price'});
+const out = [];
+for (const [i,line] of ['Trading group fifty a month','2 a week coaching 50','Trading group monthly','Trading group 50 a month'].entries()) {
+  await box.fill(line); await page.waitForTimeout(1500);
+  await t.snap('l-preview-'+i);
+  const txt = await page.locator('body').innerText();
+  out.push(line + ' => ' + txt.split('What customers see')[1]?.replace(/\n+/g,' | ') + ' ||| asks: ' + txt.split('What are you selling?')[1]?.split('Anyone with')[0].replace(/\n+/g,' | ').slice(0,300));
+}
+return out.join('\n');
