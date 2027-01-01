@@ -460,6 +460,9 @@ group('states', async () => {
     }
     const order = await read(o);
     assert.deepEqual([order.status, order.refunds], ['refunded', ['0.01', '7.29', '12.60']]);
+    const page = await (await s.browser(shop)(`/checkout/order-received/${o.orderId}/?key=${o.orderKey}`)).text();
+    assert.match(page, /sent your payment back/);
+    assert.doesNotMatch(page, /being confirmed/);
   });
   await check('paid twice: paid once here, and only what goes back of the sale itself is a refund', async () => {
     const o = await buyAndPay();

@@ -106,7 +106,9 @@ final class Hooks {
 		if ( ! $record || $order->is_paid() ) {
 			return;
 		}
-		if ( '0' !== $record['received'] ) {
+		if ( '0' !== $record['received'] && Amount::compare( $record['returned'], $record['received'] ) >= 0 ) {
+			echo '<p>' . esc_html__( 'The shop has sent your payment back.', 'intafaced-for-woocommerce' ) . '</p>';
+		} elseif ( '0' !== $record['received'] ) {
 			$text = $order->has_status( 'on-hold' )
 				? __( 'Your payment has arrived, and the shop is looking at it. Please do not pay again. The shop will contact you.', 'intafaced-for-woocommerce' )
 				: __( 'Your payment has arrived. It is being confirmed, which takes a few minutes. You don’t have to do anything.', 'intafaced-for-woocommerce' );
