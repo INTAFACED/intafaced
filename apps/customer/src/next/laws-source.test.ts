@@ -4739,6 +4739,11 @@ live/rooms/borrow/index.ts
   =openNow → value.open | value
   =owed → owed
   does() → done
+live/rooms/card/checkout.ts
+  .amount → amount
+  =amount → amount
+  =partner → leader
+  payWithCard() → done
 live/rooms/card/index.ts
   .left → data.left
   .limit → limit
@@ -12920,7 +12925,8 @@ ui/rooms/pay/laptop.tsx
 ui/rooms/pay/parts.tsx
   # more than your wallet ba → lack
   .amount → saved ×2 | sub#0:most | sub#1:saved | besides
-  =besides → amount
+  =all → spend
+  =besides → amount | spend
   =heldToday → today
   =lack → asked.amount
   =none → most ×2 | amount
@@ -12928,6 +12934,7 @@ ui/rooms/pay/parts.tsx
   =take → to | amount
   =useHasCard → closed
   Bill Cancel Done → amount
+  Confirming payment Hold to retry the same paymentHold to ret .off → ready
   Formerly @# → was
   Hold to pay # → amount
   Hold to retry # → amount
@@ -13259,7 +13266,7 @@ ui/rooms/till/sale.tsx
   =fits → left
   =gone → value
   =lies → amount
-  =off → short
+  =off → short | limit
   =offered → amount
   =options → amount ×2
   =page → value
@@ -13275,6 +13282,7 @@ ui/rooms/till/sale.tsx
   =theirs → value.buys | value
   =unread → min#0:at
   Buyer() → leader ×3
+  Pay() say#0 → limit
   Return() useEffect#1 → left
   Seller() → value
   amount=<Ticket → amount ×2
@@ -14358,7 +14366,7 @@ ui/rooms/pay/abroad.tsx → 1 | 9
 ui/rooms/pay/bring.tsx → 2 | 3
 ui/rooms/pay/invoice.tsx → 0 | 6
 ui/rooms/pay/laptop.tsx → 0 | 1
-ui/rooms/pay/parts.tsx → 30 | 15
+ui/rooms/pay/parts.tsx → 30 | 16
 ui/rooms/pay/phone.tsx → 2 | 2
 ui/rooms/pay/received-invoice.ts → 1 | 2
 ui/rooms/pay/shop-pay.tsx → 0 | 15
