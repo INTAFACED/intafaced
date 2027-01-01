@@ -10080,7 +10080,7 @@ ui/glass/sums.tsx
   =sum → x ×2 | many·5 | cash·0 | v
   =trades → round·0·half-up | round#0:trades
   =unread → change
-  =x → ask
+  =x → money.sale | ask
   Arrives → arrives
   At worst → worst
   DraftSum() makes#0 → near | reach.makes | reach | limit.makes | limit
