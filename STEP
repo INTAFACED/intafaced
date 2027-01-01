@@ -25,9 +25,9 @@ const send = async (amount, shot) => {
   return true;
 };
 return { p, text, names, seen, send }; };
-await t.out(700);
-const { p, text, seen, send } = mk(t);
-if (await send('60', 'send-60')) { await kit.wait(1500); await t.snap('send-60-just'); await kit.wait(6000); await t.snap('send-60-after'); print('AFTER', (await text()).slice(-900)); }
-print(seen.join('; '));
-await t.go('/money'); await kit.wait(3000); print('MONEY', (await text()).slice(0, 1500)); await t.snap('money');
-await t.go('/activity'); await kit.wait(3000); print('ACTIVITY', (await text()).slice(0, 1200)); await t.snap('activity');
+const { p, names } = mk(t);
+await t.go('/money'); await kit.wait(2000);
+await vis(p.getByRole('button', { name: /^Pay somebody/ })).click(); await kit.wait(1500);
+const a = p.getByRole('button', { name: 'To an address', exact: true }).filter({ visible: true }); if (await a.count()) { await a.first().click(); await kit.wait(1200); }
+print((await names()).slice(-22).join(' | ')); print(await p.getByRole('radio').filter({ visible: true }).evaluateAll((x) => x.map((y) => y.textContent + y.getAttribute('aria-checked')))); print(await p.getByRole('combobox').filter({ visible: true }).count());
+await t.snap('form');
