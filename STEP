@@ -14,10 +14,8 @@ globalThis.btns = async (n=40)=> 'BTNS '+(await page.getByRole('button').filter(
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0].slice(0,160)); } };
 globalThis.run = async (...fs)=>{ for(const f of fs) await go1(f); };
 globalThis.askP = async (P,q)=>{ await P.goto('https://app.local-test.invalid/home'); await P.waitForTimeout(3000); const f=P.getByRole('combobox',{name:/Search or say/}).first(); await f.tap(); await f.fill(q); await P.waitForTimeout(1800); return 'P '+q+': '+(await P.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,420); };
-await run(()=>at('/trade/futures',100));
-const px=Number((await page.evaluate(()=>document.body.innerText)).match(/Mark\n([\d,]+)\n/)?.[1].replace(/,/g,'')); print(px);
-await run(()=>ask(`buy eth $100 stop 2% if btc rises to ${px+12}`),async()=>{await page.keyboard.press('Enter'); await page.waitForTimeout(1500); return 'ENTER '+await diff(900)}); await t.snap('d1');
-await run(()=>ask(`buy eth $100 stop 2% if btc falls to ${px-12}`),async()=>{await page.keyboard.press('Enter'); await page.waitForTimeout(1500); return 'ENTER '+await diff(900)});
-await run(()=>ask('long btc $500 stop 1% target 2%'),async()=>{await page.keyboard.press('Control+s'); await page.waitForTimeout(800); return 'SAVE '+await diff(600)}); await t.snap('d2'); await page.keyboard.type('scalp'); await page.keyboard.press('Enter'); await page.waitForTimeout(1000);
-await run(()=>diff(400),()=>ask('scalp')); await t.snap('d3');
-await run(async()=>{await page.keyboard.press('Enter'); await page.waitForTimeout(2500); return 'ENTER '+await diff(1400)}); await t.snap('d4');
+await run(()=>at('/trade/futures',500),async()=>{const r=page.getByRole('button',{name:/^Review/}).filter({visible:true}); print(await r.evaluateAll(a=>a.map(e=>e.innerText))); await r.last().click(); return diff(900)}); await t.snap('e1');
+await run(()=>btns(10));
+await run(async()=>{await page.keyboard.press('Escape');return ''},()=>ask('scalp eth'),async()=>{await page.keyboard.press('Enter'); await page.waitForTimeout(2500); return 'ENTER '+await diff(1400)}); await t.snap('e2'); await run(()=>btns(10));
+await run(async()=>{await page.keyboard.press('Escape');return ''},()=>ask('the chart froze when i pressed sell'),async()=>{return 'X '+await diff(900)}); await t.snap('e3');
+await run(()=>ask('compare btc eth sol'),async()=>{await page.keyboard.press('Enter'); await page.waitForTimeout(1500); return 'ENTER '+await diff(900)}); await t.snap('e4');
