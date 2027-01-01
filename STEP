@@ -13,8 +13,20 @@ const left = async (p, name) => {
   const big = all.filter((a) => !all.some((b) => b !== a && b.includes(a)));
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
-const lp = globalThis.lap, p = lp.page;
-await p.goto('https://app.local-test.invalid/home'); await lp.settle(); await p.keyboard.press('Control+k'); await p.waitForTimeout(700); await p.keyboard.type('can i walk away', { delay: 8 }); await p.waitForTimeout(1800); await lp.snap('walk-search'); await left(p, 'walk search');
-await p.keyboard.press('Enter'); await p.waitForTimeout(3500); await lp.snap('walk-open'); await left(p, 'walk open');
-await p.goto('https://app.local-test.invalid/night'); await lp.settle(); await p.waitForTimeout(2500); await lp.snap('night'); await left(p, 'night');
-for (const r of ['desk', 'results', 'alerts']) { await p.goto('https://app.local-test.invalid/' + r); await lp.settle(); await p.waitForTimeout(3000); await lp.snap('r-' + r); await left(p, r); }
+const ph = await kit.openTester({ size: 'phone', shotName: (x) => `fono3-${x}.webp` }); globalThis.esp = ph;
+const p = ph.page;
+await p.goto('https://app.local-test.invalid/login'); await ph.settle(); await ph.snap('door-en');
+await p.getByRole('button', { name: 'Español' }).first().tap(); await p.getByRole('button', { name: 'Enviar código' }).waitFor(); await ph.snap('door'); await left(p, 'phone door');
+await p.goto('https://app.local-test.invalid/home'); await ph.settle(); await p.waitForTimeout(1500); await ph.snap('visitor'); await left(p, 'phone visitor home');
+await p.goto('https://app.local-test.invalid/register'); await ph.settle();
+const who = { email: `walk-es-${Date.now()}@local-test.invalid`, password: 'Walk-es-' + Date.now() + '-x!' }; globalThis.espwho = who;
+await p.getByLabel('Correo').first().fill(who.email); await p.getByRole('button', { name: 'Enviar código' }).tap();
+const code = await ph.mailedCode(who.email, 'signup-code');
+await p.getByLabel('Código de 6 dígitos').first().fill(code); await p.getByLabel('Nombre legal completo').fill('TEST Walk Person');
+await p.getByLabel('Nacimiento · DDMMAAAA').fill('01051990');
+for (const list of ['Nacionalidad', 'País de residencia']) await p.getByLabel(list).selectOption('DE');
+await p.getByRole('radio', { name: 'No', exact: true }).check(); await p.getByLabel('Elige una contraseña').fill(who.password);
+await ph.snap('about'); await left(p, 'phone about you');
+await p.getByRole('button', { name: 'Crear cuenta' }).tap(); await p.waitForURL((u) => !/^\/(login|register)/.test(u.pathname));
+const w = await kit.getFunded(ph); ph.user = w.address.toLowerCase(); await p.waitForTimeout(2500); await ph.snap('home'); await left(p, 'phone home');
+for (const [name, to] of [['markets', '/trade'], ['money', '/money'], ['activity', '/money/activity'], ['coin', '/coin/BTC']]) { await p.goto('https://app.local-test.invalid' + to); await ph.settle(); await p.waitForTimeout(1200); await ph.snap(name); await left(p, 'phone ' + name); }
