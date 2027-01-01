@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { feesFor, isCall, messageOf, waitingOf, type Pause, type Waiting } from '@intafaced/feature-kit';
+import { feesFor, isCall, lowerHex, messageOf, waitingOf, type Pause, type Waiting } from '@intafaced/feature-kit';
 import { claimCall, giveBackCall, openCall, takeBackCall } from '@intafaced/personal-pay-vault';
 import type { PendingQuery, Row } from 'postgres';
 import { keccak256, type Address, type Hex, type PrivateKeyAccount } from 'viem';

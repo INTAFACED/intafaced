@@ -24,6 +24,7 @@ export default {
   proof: [
     'services/svc-savings/test/living.test.ts',
     'services/svc-savings/test/asked-twice.test.ts',
+    'services/svc-savings/test/fee.test.ts',
     'services/svc-savings/test/taken-back.test.ts',
     'apps/customer/src/next/live/rooms/savings/savings.test.ts',
   ],

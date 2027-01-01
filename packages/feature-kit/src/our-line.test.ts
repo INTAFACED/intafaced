@@ -12,10 +12,10 @@ interface Lies {
   readonly data?: Hex;
   readonly block?: bigint;
 }
-/** A node with these in its line. `next`: the first number that no block has. */
-const node = (all: readonly Lies[], { next = 5, end = next + all.length, fee = 10n } = {}): LineNode => ({
-  getTransactionCount: ({ blockTag }) => Promise.resolve(blockTag === 'latest' ? next : end),
-  getBlock: () => Promise.resolve({ baseFeePerGas: fee }),
+/** A node with these in its line. The first number that no block has is 5. */
+const node = (all: readonly Lies[], { end = 5 + all.length }: { readonly end?: number } = {}): LineNode => ({
+  getTransactionCount: ({ blockTag }) => Promise.resolve(blockTag === 'latest' ? 5 : end),
+  getBlock: () => Promise.resolve({ baseFeePerGas: 10n }),
   getTransaction: ({ hash: tx }) => {
     const one = all.find((its) => its.tx === tx);
     if (one === undefined) return Promise.reject(Object.assign(new Error('not there'), { name: 'TransactionNotFoundError' }));
