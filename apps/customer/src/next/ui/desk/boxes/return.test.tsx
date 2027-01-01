@@ -203,6 +203,10 @@ it('opens with the chart and the order, and every list comes covered and right a
   expect(bare()).toEqual([]);
   // Its read starts with the press. Started with the list, its rows came long after all the others.
   expect(heard).toEqual(['watchlist']);
+  // The book is what a price is traded at: it stands before the other lists do.
+  await act(async () => void (await vi.waitFor(() => expect(covered()).not.toContain('book'), { interval: 1 })));
+  expect(covered()).toContain('positions');
+  expect(bare()).toEqual([]);
   await act(async () => void (await vi.waitFor(() => expect(covered()).toEqual([]))));
   expect(bare()).toEqual([]);
 });

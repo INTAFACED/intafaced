@@ -458,27 +458,31 @@ function FirstCandles({ market, chosen }: { market: string; chosen: unknown }) {
 /** What the desk opens with: its bar, its charts and the order. */
 const FIRST: ReadonlySet<string> = new Set(['strip', 'chart', 'ticket']);
 /**
- * Whether the lists are still to come. A desk that was built behind Home connected all of its boxes to their prices inside the press that opened it, so the
- * hand waited for every list. Now what it opens with comes first and the lists two pictures later, each in the place it has. That is for the first way in
- * alone, which draws its lines from box to box meanwhile (`desk-way.ts`). Without those, all of it comes at once.
+ * Which lists are still to come. A desk that was built behind Home connected all of its boxes to their prices inside the press that opened it, so the hand
+ * waited for every list. Now what it opens with comes first, the book with the next picture, because it is what a price is traded at, and the other lists
+ * with the one after, each in the place it has. That is for the first way in alone, which draws its lines from box to box meanwhile (`desk-way.ts`).
+ * Without those, all of it comes at once.
  */
-function useListsLater(): boolean {
+function useListsLater(): (kind: string) => boolean {
   const { watchlist } = usePlug();
-  const [toCome, set] = useState(builtBehind);
+  const [stands, set] = useState<'first' | 'book' | 'all'>(() => (builtBehind() ? 'first' : 'all'));
+  const waits = stands !== 'all';
   useLayoutEffect(() => {
-    if (!toCome) return;
-    if (!way.runs) return set(false);
+    if (!waits) return;
+    if (!way.runs) return set('all');
     let left = false;
     // Nobody on Home has to have read it, and the list shows nothing before it is read anew. So that read starts with the press, and not with the list.
     const read = watchlist.watch(() => {});
-    // In one stroke: each list reads what is true now before it is seen.
-    afterNextPicture(() => afterNextPicture(() => left || flushSync(() => set(false))));
+    // Each in one stroke: a list reads what is true now before it is seen.
+    const next = (now: 'book' | 'all', then?: () => void) => afterNextPicture(() => left || (flushSync(() => set(now)), then?.()));
+    // The book fits its rows to the room it finds, so it stands with the picture after that one.
+    next('book', () => afterNextPicture(() => next('all')));
     return () => {
       left = true;
       read();
     };
-  }, [toCome, watchlist]);
-  return toCome;
+  }, [waits, watchlist]);
+  return (kind) => waits && !FIRST.has(kind) && !(stands === 'book' && kind === 'book');
 }
 
 /** What stands in a box. It never moves in React, so it keeps its state wherever its box goes, also into another window. */
@@ -887,7 +891,7 @@ export function Desk() {
                   goes={goes}
                   full={fills}
                   shown={now.full ? fills : g.on === id}
-                  comes={toCome && !FIRST.has(desk.boxes[id]!.kind)}
+                  comes={toCome(desk.boxes[id]!.kind)}
                   rect={fills ? { x: 0, y: 0, w: area.w, h: area.h } : rects.groups.get(g.g)!}
                 />
               );
@@ -910,7 +914,7 @@ export function Desk() {
                   g={g}
                   marked={marked(b)}
                   shown={!g || (now.full ? now.full === id : g.on === id)}
-                  comes={toCome && !FIRST.has(b.kind)}
+                  comes={toCome(b.kind)}
                   rect={g ? (now.full === id ? area : rects.groups.get(g.g)!) : (sizes[id] ?? { w: 600, h: 400 })}
                 />,
                 host(at),
