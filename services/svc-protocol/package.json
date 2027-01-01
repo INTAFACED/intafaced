@@ -30,7 +30,6 @@
     "@intafaced/onchain-desk-contract": "workspace:*",
     "@intafaced/personal-pay-vault": "workspace:*",
     "@intafaced/real-money-lock": "workspace:*",
-    "@intafaced/personal-pay-vault": "workspace:*",
     "@intafaced/savings-pool": "workspace:*",
     "@intafaced/telemetry": "workspace:*",
     "@opentelemetry/api": "^1.10.0",

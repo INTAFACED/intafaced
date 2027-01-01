@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Terms } from '@intafaced/money-contract';
 import { lowerHex } from '@intafaced/feature-kit';
-import { payOnceAddress } from '@intafaced/personal-pay-vault';
+import { moreCardsAddress, payOnceAddress } from '@intafaced/personal-pay-vault';
 import type { Hex } from 'viem';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { Service, USD } from './support/world.js';
@@ -409,4 +409,34 @@ it('a payment promised out of the card owner’s wallet covers only that payment
   expect([await owner.used(), await holder.used()]).toEqual(['40', '900']);
   expect((await holder.asks.open()).signed.map(({ to, amount }) => [to, amount])).toContainEqual([ATTACKER, '40']);
   expect((await holder.signs({ ...sale, to: ATTACKER, amount: '1500' })).no).toBe('over_day');
+});
+
+// Catches: a card, or a payment with one, that hides behind a number of the token with the same 32 bytes, so that more leaves than the owner's limit.
+it('a shared card and a payment with it count beside a number of the wallet that looks the same', async () => {
+  const [pay, CARDS] = [payOnceAddress(USD).toLowerCase(), moreCardsAddress(payOnceAddress(USD)).toLowerCase()];
+  const [gone, open, held] = [rich(), rich(), rich()];
+  // A card under a number that is used up, and under one that can still go.
+  const paid = payment('600');
+  expect((await gone.signs(paid)).no).toBeNull();
+  await goes(gone.wallet, paid);
+  expect(await gone.used()).toBe('600');
+  expect((await gone.signs({ ...paid, to: CARDS, amount: '500' })).no).toBe('over_day');
+  expect((await gone.signs({ ...paid, to: CARDS, amount: '400' })).no).toBeNull();
+  expect(await gone.used()).toBe('1000');
+  const going = payment('600');
+  expect((await open.signs(going)).no).toBeNull();
+  expect((await open.signs({ ...going, to: CARDS, amount: '500' })).no).toBe('over_day');
+  // And the other way round: the card stands first.
+  const card = payment('600', { to: CARDS });
+  expect((await held.signs(card)).no).toBeNull();
+  expect((await held.signs({ ...card, to: ATTACKER, amount: '500' })).no).toBe('over_day');
+  // A yes to 300 above the limit, and the payment that it is for, are one. What its owner signs for somebody else under that number is another.
+  const friend = rich();
+  const dear = payment('300', { to: pay, by: friend.wallet });
+  expect((await held.signs(dear)).no).toBeNull();
+  expect((await held.pay(dear)).ok).toBe(true);
+  expect(await held.used()).toBe('900');
+  expect((await held.signs({ ...dear, to: ATTACKER, amount: '200' })).no).toBe('over_day');
+  expect((await held.signs({ ...dear, to: ATTACKER, amount: '100' })).no).toBeNull();
+  expect(await held.used()).toBe('1000');
 });
