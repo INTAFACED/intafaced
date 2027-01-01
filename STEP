@@ -1,6 +1,5 @@
 const o=globalThis.other; const q=o.page;
-await q.goto('https://app.local-test.invalid/coin/ETH'); await q.waitForTimeout(8000);
-await q.getByRole('button',{name:'Buy',exact:true}).first().click(); await q.waitForTimeout(4000);
+await q.getByRole('dialog',{name:'Ethereum'}).getByRole('button',{name:'Buy',exact:true}).click(); await q.waitForTimeout(4000);
 await q.getByRole('tab',{name:'From my wallet'}).click(); await q.waitForTimeout(6000);
 await q.getByRole('tab',{name:'Limit'}).click(); const v=q.getByRole('button',{name:/Verify your wallet/}); if(await v.count()) await v.click(); await q.waitForTimeout(9000);
 const put=q.getByRole('button',{name:/Put \$10,000/}); if(await put.count()){ await put.click(); await q.waitForTimeout(14000); }
