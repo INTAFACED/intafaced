@@ -236,10 +236,24 @@ export async function testDollarsBack(owner, { say = console.log, node = HL_TEST
 const LEDGER = 'https://api.hyperliquid-testnet.xyz/info';
 const CREDITS = '0x2000000000000000000000000000000000000000';
 
+/** What came over Circle in the last day, each entry by the exchange's own hash and number. */
+async function creditsOf(user) {
+  const answer = await fetch(LEDGER, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ type: 'userNonFundingLedgerUpdates', user, startTime: Date.now() - 86_400_000 }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!answer.ok) throw new Error(`what the exchange credited isn't known: HTTP ${answer.status}`);
+  return (await answer.json())
+    .filter(({ delta }) => delta.type === 'spotTransfer' && delta.user === CREDITS && delta.token === 'USDC')
+    .map(({ hash, delta }) => ({ id: `${hash}:${delta.nonce}`, amount: delta.amount }));
+}
+
 /**
  * The same way back alone, by hand (hl-venue-daily.yml, only_return): no walk, no trade, and no swap for test ETH either. It signs nothing while a
  * transaction of this address is still under way, or without test ETH for the fee. Everything goes once. Without an answer it ends with an error
- * and sends nothing again, and it is done only when the exchange lists the credit. The answer: how much went.
+ * and sends nothing again, and it is done only when the exchange lists one new credit. The answer: how much went.
  */
 export async function testDollarsBackAlone(
   owner,
@@ -258,35 +272,27 @@ export async function testDollarsBackAlone(
   if (code) throw new Error(`${address} isn't a plain wallet now, so nothing is signed`);
   if (ether < ENOUGH) throw new Error(`${address} holds ${formatEther(ether)} test ETH, too little for the fee, so nothing is signed`);
 
-  const began = Date.now();
+  // What the exchange lists already is no answer to this payment. Unread, nothing is signed.
+  const known = new Set((await creditsOf(REFILLS)).map(({ id }) => id));
   const sent = await testDollarsBack(owner, { say, node });
   if (sent === 0n) {
     say(`nothing went back: less than ${formatUnits(WORTH_SENDING, 6)} test USDC lie there beside what stays`);
     return 0n;
   }
   const credited = async () => {
-    const answer = await fetch(LEDGER, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      // Its clock may be a little behind this one.
-      body: JSON.stringify({ type: 'userNonFundingLedgerUpdates', user: REFILLS, startTime: began - 30_000 }),
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!answer.ok) throw new Error(`HTTP ${answer.status}`);
-    return (await answer.json())
-      .filter(({ delta }) => delta.type === 'spotTransfer' && delta.user === CREDITS && delta.token === 'USDC')
-      .map(({ delta }) => delta.amount)
-      .find((amount) => parseUnits(amount, 6) <= sent && parseUnits(amount, 6) >= sent - FEE_AT_MOST);
+    const fresh = (await creditsOf(REFILLS)).filter(
+      ({ id, amount }) => !known.has(id) && parseUnits(amount, 6) <= sent && parseUnits(amount, 6) >= sent - FEE_AT_MOST,
+    );
+    if (fresh.length !== 1)
+      throw new Error(fresh.length === 0 ? 'the exchange lists no new credit yet' : 'the exchange lists more than one');
+    return fresh[0];
   };
   // Only this reading is tried again. The money went once.
-  const amount = await withRetry(async () => (await credited()) ?? Promise.reject(new Error('the exchange lists no credit yet')), {
-    retryCount: looks,
-    delay: every,
-  }).catch((error) => {
+  const { id, amount } = await withRetry(credited, { retryCount: looks, delay: every }).catch((error) => {
     throw new Error(
       `${formatUnits(sent, 6)} test USDC went, and their credit isn't seen: ${error.message}. Look before anything is sent again`,
     );
   });
-  say(`the exchange credited ${amount} of ${formatUnits(sent, 6)} test USDC to ${REFILLS}`);
+  say(`the exchange credited ${amount} of ${formatUnits(sent, 6)} test USDC to ${REFILLS}, its entry ${id}`);
   return sent;
 }

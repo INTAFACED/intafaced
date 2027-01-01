@@ -28,7 +28,8 @@ async function withNetwork(over, work) {
   };
   const burns = [];
   const signed = [];
-  const credits = [];
+  // One of the same amount is there from before.
+  const credits = [usd(17.27)];
   const mined = new Map();
   const chain = {
     eth_chainId: () => numberToHex(at.chainId),
@@ -51,7 +52,7 @@ async function withNetwork(over, work) {
         burns.push({ to, amount: args[0], maxFee: args[5], hook: args[7] });
         if (at.lost) return Promise.reject(new Error('TEST the answer got lost'));
         at.dollars -= args[0];
-        if (!at.uncredited) credits.push(args[0] - args[5]);
+        for (let n = 0; n < (at.credited ?? 1); n += 1) credits.push(args[0] - args[5]);
       }
       mined.set(hash, functionName);
       return hash;
@@ -78,12 +79,14 @@ async function withNetwork(over, work) {
     if (url.startsWith('https://iris-api-sandbox.circle.com/'))
       return json([{ finalityThreshold: 1_000, minimumFee: 0, forwardFee: { med: at.fee } }]);
     if (url.startsWith('https://api.hyperliquid-testnet.xyz/info')) {
+      if (at.unread) return new Response('', { status: 502 });
       const { user } = JSON.parse(init.body);
       assert.equal(user, REFILLS);
       return json(
-        credits.map((units) => ({
+        credits.map((units, nonce) => ({
           time: Date.now(),
-          delta: { type: 'spotTransfer', token: 'USDC', amount: String(Number(units) / 1e6), user: `0x2${'0'.repeat(39)}` },
+          hash: '0xe1',
+          delta: { type: 'spotTransfer', nonce, token: 'USDC', amount: String(Number(units) / 1e6), user: `0x2${'0'.repeat(39)}` },
         })),
       );
     }
@@ -114,7 +117,7 @@ test('everything but what stays goes back once, to the account that refills, and
     assert.equal(burns[0].maxFee, 200_000n);
     assert.ok(burns[0].hook.includes(REFILLS.slice(2)));
     assert.equal(at.dollars, usd(3));
-    assert.match(said.at(-1), /credited 17\.27 of 17\.47/);
+    assert.match(said.at(-1), /credited 17\.27 of 17\.47 .* entry 0xe1:1$/);
     assert.equal(await back(), 0n);
     assert.equal(burns.length, 1);
     assert.match(said.at(-1), /nothing went back/);
@@ -128,6 +131,7 @@ test('it signs nothing when anything is unsure', async () => {
     [{ chainId: 42_161 }, /another network/],
     [{ code: '0xef01' }, /isn't a plain wallet/],
     [{ fee: 1_000_001 }, /Circle asks 1\.000001/],
+    [{ unread: true }, /what the exchange credited isn't known/],
   ])
     await withNetwork(over, async ({ back, signed }) => {
       await assert.rejects(back(), why);
@@ -139,13 +143,14 @@ test('it signs nothing when anything is unsure', async () => {
   });
 });
 
-// Catches: a second payment because the first one's answer, receipt or credit is missing, and a green run without the credit.
+// Catches: a second payment because the first one's answer, receipt or credit is missing, and a green run on an earlier credit of the same amount.
 // A question without an answer is asked again for some seconds first.
 test('without an answer, with a failed transaction or without the credit it ends with an error and the money went at most once', async () => {
   for (const [over, why] of [
     [{ lost: true }, /answer got lost/],
     [{ status: '0x0' }, /failed/],
-    [{ uncredited: true }, /credit isn't seen: .*Look before anything is sent again/],
+    [{ credited: 0 }, /credit isn't seen: .*no new credit.*Look before anything is sent again/],
+    [{ credited: 2 }, /credit isn't seen: .*more than one/],
   ])
     await withNetwork(over, async ({ back, burns }) => {
       await assert.rejects(back(), why);
