@@ -1,10 +1,6 @@
-const url = page.url();
-await page.getByRole('button',{name:/Pay with \$591\.10/}).first().click(); await page.waitForTimeout(5000);
-await t.snap('l-pay-win-review');
-const a = await page.getByRole('dialog').last().innerText().catch(async()=> (await page.locator('body').innerText()).slice(0,2000));
-const ph = await home('phone');
-await ph.page.goto(url); await ph.page.waitForTimeout(9000);
-await ph.snap('phone-deal-win');
-const b = await ph.page.locator('body').innerText();
-const i = b.search(/made\. The fee/);
-return 'REVIEW\n'+a.slice(0,900)+'\n== PHONE\n'+(i>=0?b.slice(i-200,i+200):b.slice(0,900));
+await t.go('/money'); await page.waitForTimeout(6000);
+await page.getByText('Pay yourself',{exact:true}).last().click(); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:/for this week now/}).click(); await page.waitForTimeout(5000);
+await t.snap('l-payday-review');
+const a = await page.getByRole('dialog').last().innerText().catch(async()=>(await page.locator('body').innerText()).slice(-1500));
+return a.slice(0,1200)+'\nBUTTONS '+(await page.getByRole('dialog').last().getByRole('button').allInnerTexts()).join(' | ');
