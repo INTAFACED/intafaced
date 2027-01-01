@@ -11,16 +11,25 @@ const DUE: &str = "2027-01-12T01:00:00Z";
 const WALLET: &str = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266";
 
 /// What has arrived in the owner's wallet, each move once. The answer to the next one can get lost.
+#[derive(Default)]
+struct Arrived {
+    moves: Vec<(String, String)>,
+    loses_next: bool,
+}
 #[derive(Clone, Default)]
-struct Wallet(Arc<Mutex<(Vec<(String, String)>, bool)>>);
+struct Wallet(Arc<Mutex<Arrived>>);
 impl Delivery for Wallet {
     fn deliver(&self, key: &str, _: &str, _: &str, amount: &str) -> Result<String, String> {
         let mut w = self.0.lock().unwrap();
-        let n = w.0.iter().position(|(k, _)| k == key).unwrap_or_else(|| {
-            w.0.push((key.to_owned(), amount.to_owned()));
-            w.0.len() - 1
-        });
-        if std::mem::take(&mut w.1) {
+        let n = w
+            .moves
+            .iter()
+            .position(|(k, _)| k == key)
+            .unwrap_or_else(|| {
+                w.moves.push((key.to_owned(), amount.to_owned()));
+                w.moves.len() - 1
+            });
+        if std::mem::take(&mut w.loses_next) {
             return Err("the answer got lost".to_owned());
         }
         Ok(format!("0x{:064x}", n + 1))
@@ -31,7 +40,7 @@ impl Wallet {
         self.0
             .lock()
             .unwrap()
-            .0
+            .moves
             .iter()
             .map(|m| m.1.clone())
             .collect()
@@ -195,7 +204,7 @@ impl Case {
             (self.amount.to_owned(), "0".to_owned())
         );
         let back = uuid();
-        self.wallet.0.lock().unwrap().1 = true;
+        self.wallet.0.lock().unwrap().loses_next = true;
         assert_eq!(self.home(&back, self.amount), 500);
         assert_eq!(self.home(&back, self.amount), 200);
         assert_eq!(self.home(&back, self.amount), 200);
