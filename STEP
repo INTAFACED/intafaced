@@ -1,14 +1,6 @@
-await n.close('BTC')
 const page = n.page
-await page.goto('https://app.local-test.invalid/my/ai'); await page.waitForTimeout(9000)
-const rv = page.getByRole('button',{name:'Review trading limits'})
-if (await rv.count()) await rv.click()
-await page.waitForTimeout(7000)
-let last=null; globalThis.net=[]
-const log = async r => { if (/strategyRuns\.start/.test(r.url())) { let b=''; try{b=await r.text()}catch{}; const st=b.match(/"step":"(\w+)"/)?.[1]; if(st) last=st; globalThis.net.push({s:r.status(), step:st, err:b.match(/"message":"([^"]{0,90})/)?.[1]}) } }
-page.on('response', log)
-await page.route(/strategyRuns\.start/, async route => { if(/"signature":\{/.test(route.request().postData()||'') && last==='let_it_trade'){ globalThis.net.push({aborted:true}); await route.abort() } else await route.continue() })
-await hold(page,'Hold to start trading anyway'); await page.waitForTimeout(45000)
-await page.unroute(/strategyRuns\.start/); page.off('response', log)
-await n.snap('98-last-signature-fails')
-return {net:globalThis.net, say:(await page.locator('body').innerText()).match(/[^\n]*(didn’t start|Trading status|isn’t listed|Start unconfirmed|Stop it|take it back|Take it back|Over)[^\n]*/g), p:(await kit.pressable(page)).slice(-300)}
+await page.getByRole('button',{name:'Disconnect',exact:true}).click(); await page.waitForTimeout(3000)
+await page.getByRole('button',{name:'Disconnect only'}).click(); await page.waitForTimeout(12000)
+await page.goto('https://app.local-test.invalid/my/ai'); await page.waitForTimeout(12000)
+await n.snap('99-disconnected')
+return {s:(await page.locator('body').innerText()).slice(0,900), p:(await kit.pressable(page)).slice(-400)}
