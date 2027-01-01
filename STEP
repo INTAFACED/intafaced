@@ -1,8 +1,10 @@
-await page.getByRole('button', { name: /\$45 one-time/ }).click(); await kit.wait(2500); print((await words(page)).slice(50, 800));
-if (await page.getByRole('button', { name: 'Create link' }).count()) await page.getByRole('button', { name: 'Create link' }).click();
-print('MADE', await until(page, /Copy link/, 30)); await kit.wait(600); await t.snap('b1-link');
-globalThis.linkB = await linkOf(page); print(linkB.replace(/^.*#/, 'CODE#'));
-globalThis.n = await kit.openTester({ hidden: [], size: 'phone', shotName: (x) => `new-${x}.webp` }); await n.page.goto(linkB); print('PAGE', await until(n.page, /Payment method/, 60)); print((await words(n.page)).slice(0, 500));
-await n.page.getByRole('button', { name: /Use a new wallet/ }).click(); print('READY', await until(n.page, /Pay \$45/, 40)); await kit.wait(500); print((await words(n.page)).match(/At most.{0,200}/)?.[0]); await n.snap('1-ready');
-const t1 = Date.now(); await n.page.getByRole('button', { name: 'Pay $45' }).click(); print('RECEIVED', await until(n.page, /Received @|Paid @/, 60), Date.now() - t1); await n.snap('2-received'); print((await words(n.page)).match(/(Received|Paid) @.{0,200}/)?.[0]);
-print('FINAL A', (await words(g.page)).match(/(Paid|Received) @.{0,120}/)?.[0], new Date().toISOString());
+// Two people, one sale, in Spanish. Both have it open, and both sign before either sends.
+await page.goto(site + '/my/till'); await until(page, /Simulated|Today/, 60); await kit.wait(1200);
+const tk = page.getByRole('button', { name: 'Take another payment' }); if (await tk.count()) await tk.click(); await kit.wait(400);
+await page.getByLabel('Amount in dollars').fill('30'); await page.getByLabel('What for?').fill('One book');
+await page.getByRole('button', { name: /^Show code for/ }).click(); print('CODE', await until(page, /Waiting for payment/, 60)); await kit.wait(600); globalThis.linkC = await linkOf(page);
+globalThis.x = await guest('one'); globalThis.y = await guest('two');
+for (const w of [x, y]) { await w.page.goto(linkC); await until(w.page, /Payment method/, 60); print(await fund(w, '100')); await w.page.getByRole('button', { name: 'Foxy' }).click(); print('READY', await until(w.page, /Pay \$30/, 30)); }
+await y.page.getByRole('button', { name: 'Español' }).click(); await kit.wait(500);
+await x.page.evaluate(() => { window.foxyNo = 'eth_sendTransaction'; }); await x.page.getByRole('button', { name: 'Pay $30' }).click(); print('X SIGNED', await until(x.page, /Not sent yet/, 40)); await kit.wait(400); print(JSON.stringify(await x.page.evaluate(() => [...document.querySelectorAll('.gp-steps li')].map((e) => e.dataset.is + ' ' + e.innerText.slice(0, 60))))); await x.snap('1-not-sent');
+await y.page.getByRole('button', { name: /30/ }).first().click(); await kit.wait(4000); print('Y', (await words(y.page)).slice(0, 900)); await y.snap('1-es');
