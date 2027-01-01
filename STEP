@@ -1,5 +1,4 @@
-await page.getByRole('button', { name: 'Back', exact: true }).first().click().catch(()=>{});
-await page.getByRole('button', { name: /^Your account/ }).first().click();
-await page.waitForTimeout(2000);
-await t.snap('l48-account');
-return await kit.pressable(page).then(x=>String(x).slice(0,1500))
+await page.getByRole('button', { name: /^Your wallet .* Open/ }).first().click();
+await page.waitForTimeout(4000);
+await t.snap('l49-wallets');
+return [(await page.locator('dialog, [role=dialog]').last().innerText().catch(async()=>(await page.locator('body').innerText()))).slice(0,1500), await kit.pressable(page).then(x=>String(x).slice(0,900))]
