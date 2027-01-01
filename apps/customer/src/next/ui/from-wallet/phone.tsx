@@ -236,7 +236,7 @@ function WalletForm({
           {f.way === 'repeat' ? (
             <Fact name="Total">{f.together ? <b>{short({ asset: unit, amount: f.together })}</b> : '–'}</Fact>
           ) : (
-            <Fact name={f.way === 'stop' ? 'You get about, if it falls there' : 'You get about'}>
+            <Fact name={f.way === 'stop' ? 'Est. received if triggered' : 'Est. received'}>
               {f.gets ? <b>{about(f.gets)}</b> : f.reading ? 'Asking' : '–'}
             </Fact>
           )}

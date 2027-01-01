@@ -9210,8 +9210,8 @@ ui/from-wallet/phone.tsx
   =first → before
   =own → have
   =spare → needed ×2 | most
+  Est. received if triggered Est. received → gets
   From your wallet → says
-  You get about, if it falls there You get about → gets
   You get at least → least
   answer=<GoBar → gets
   b=<Line → got
