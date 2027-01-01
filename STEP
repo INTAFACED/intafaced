@@ -1,4 +1,4 @@
-await page.bringToFront(); await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(9000);
-print(page.url()); const x = await page.locator('body').innerText(); print(x.split('Which trade needs attention?').pop().slice(0, 500));
-print(await page.getByRole('textbox').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') || e.closest('label')?.innerText || e.placeholder)));
-print(JSON.stringify((await page.getByRole('button').allInnerTexts()).map((s) => s.replace(/\s+/g, ' ').slice(0, 30)).filter(Boolean)).slice(0, 700));
+await t.snap('pay-first');
+await page.getByRole('textbox', { name: 'Pay to' }).fill('@' + globalThis.__fname); await page.waitForTimeout(5000);
+const x = await page.locator('body').innerText(); print(x.split('You can spend').pop().slice(0, 500));
+print(JSON.stringify((await page.getByRole('button').allInnerTexts()).map((s) => s.replace(/\s+/g, ' ').slice(0, 40)).filter(Boolean)).slice(0, 500));
