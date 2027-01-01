@@ -1,1 +1,3 @@
-const fs = await import('node:fs'); for (const n of ['base','a','b','rust','p']) { const x = fs.readFileSync('/tmp/m-'+n+'.log','utf8').replace(/\x1b\[[0-9;]*m/g,''); print('== ' + n + (x.includes('DONE') ? ' done' : '') + '\n' + x.split('\n').filter((l) => /^\s+(✓|×)|Tests |AssertionError|test result|FAILED|Error:/.test(l)).slice(0, 16).join('\n')); }
+const fs = await import('node:fs'); const x = fs.readFileSync('/tmp/m-p.log','utf8').replace(/\x1b\[[0-9;]*m/g,''); print(x.split('\n').filter((l) => /^\s+×|Tests /.test(l)).join('\n'));
+await page.waitForTimeout(2500); print((await page.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ').slice(0, 400));
+await page.goto(kit.PUBLIC + '/activity'); await page.waitForTimeout(3500); const a = (await page.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | '); print('Kopitiam in Activity: ' + (a.match(/Kopitiam One/g) ?? []).length + ' ' + (/.{0,80}Kopitiam One.{0,80}/.exec(a)?.[0]));
