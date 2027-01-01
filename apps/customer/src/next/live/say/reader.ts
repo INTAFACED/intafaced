@@ -1706,7 +1706,9 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     m = here ? look.market(here) : null;
     // "Move the stop to break even" is about a trade that is open. Where none is in the market in front, the only one there is is meant, and the row names it.
     const ends = verb === 'close' || verb === 'flip' || margin !== null || (verb === null && exits && !risk && !size && limit === null);
-    if (ends && !how0.pasted && !everything && !s.unread && !s.old && !(m && owned(m)) && s.pos.length) {
+    // Which of several is asked in the same words while they are read anew. One alone is only taken for the one that is meant once it is fresh.
+    const fresh = !s.unread && !s.old;
+    if (ends && !how0.pasted && !everything && (fresh || (!m && s.pos.length > 1)) && !(m && owned(m)) && s.pos.length) {
       if (s.pos.length > 1) {
         // "My long" is none of the shorts, where there is a long.
         const ours = verb === 'close' && said ? s.pos.filter((x) => x.dir === dirOf(said)) : [];

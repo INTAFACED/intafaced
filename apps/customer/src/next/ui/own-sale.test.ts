@@ -207,7 +207,11 @@ describe('a sale of what somebody has is never a short', () => {
   });
 
   it('offers them also where the trades are read after the words were typed, and one that is opened meanwhile', () => {
-    for (const screen of SCREENS) {
+    const says: readonly (readonly [string, (b: string) => string])[] = [
+      ['sell my position', (b) => `close ${b}-PERP`],
+      ['close my long', (b) => `${b.toLowerCase()} close my long`],
+    ];
+    for (const [screen, typed, line] of SCREENS.flatMap((x) => says.map(([t, l]) => [x, t, l] as const))) {
       const heard = new Set<() => void>(),
         of = (coins: readonly string[]) =>
           coins.map((b): Position => ({ ...one, market: `${b}-PERP`, side: 'long', size: '1', value: '100' }));
@@ -221,14 +225,15 @@ describe('a sale of what somebody has is never a short', () => {
                 .c,
         offered = () => c.read().rows.flatMap((r) => (r.thing.is === 'more' ? [r.thing.line] : []));
       c.open();
-      c.type('sell my position');
-      for (const coins of [
-        ['BTC', 'ETH'],
-        ['BTC', 'ETH', 'SOL'],
-      ]) {
-        now = { is: 'known', value: of(coins), at: 0 };
+      c.type(typed);
+      for (const [is, coins] of [
+        ['old', ['BTC', 'ETH']],
+        ['known', ['BTC', 'ETH']],
+        ['known', ['BTC', 'ETH', 'SOL']],
+      ] as const) {
+        now = { is, value: of(coins), at: 0 };
         for (const f of [...heard]) f();
-        expect([screen, offered()]).toEqual([screen, coins.map((b) => `close ${b}-PERP`)]);
+        if (is === 'known') expect([screen, offered()]).toEqual([screen, coins.map(line)]);
       }
       c.close();
     }
