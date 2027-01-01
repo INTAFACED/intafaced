@@ -1,21 +1,12 @@
-
-const list=["add money","withdraw everything","move 500 to savings","where is my money","what are my fees","how much did i pay in fees","what did i make this week","what did i make last month","my trades today","last trade","history","how do i set a stop","what is funding","what is a limit order","what is leverage","help","what can you do","settings","turn on notifications","log out","change password","support","follow a trader","copy trade","who should i follow","test an idea","backtest rsi below 30","news","economic calendar","when is the next fed meeting","is btc overbought","is eth trending","what is the trend of btc","support level btc","volatility btc","what should i buy","is now a good time to buy btc","undo","repeat last trade","long eth and short btc 1000 each","hedge my eth","why did my stop hit","did my order fill","is my order filled","what is my win rate on eth","longest losing streak"];
+const PLACE='desk', SIZE='laptop';
 const nap=(ms)=>new Promise(r=>setTimeout(r,ms));
-if ("desk"==='desk') { if(!page.url().includes('/trade/futures')) await t.go('/trade/futures'); } else if(!/\/home/.test(page.url())) await t.go('/home');
+const phone = SIZE==='phone';
+if(PLACE==='desk'){ await t.go('/trade/futures');} else { await t.go('/home'); }
 await nap(1500);
-const phone=false;
-if(!phone) await page.keyboard.press('Control+k');
-await nap(400);
-for(const q of list){
- try{
-  const box=page.getByRole('combobox',{name:'Search, trade or do anything'}).last();
-  if(!(await box.isVisible().catch(()=>false))){ if(!phone) await page.keyboard.press('Control+k'); await nap(500);}
-  await box.fill('');
-  await nap(60);
-  await box.fill(q);
-  const found=page.locator('.found, .inkbody').filter({visible:true}).last();
-  let last='',same=0;
-  for(const end=performance.now()+7000; performance.now()<end;){ await nap(200); const now=((await found.innerText({timeout:1500}).catch(()=>''))||'').replace(/\s*\n\s*/g,' / ').trim(); same= now&&now===last&&!/^(Opening|Searching|Reading)/.test(now)?same+1:0; last=now; if(same>=3)break; }
-  print('#'+q+' => '+last.slice(0,420));
- }catch(e){ print('#'+q+' => !! '+String(e).slice(0,160)); }
+if(!phone){ await page.keyboard.press('Control+k'); await nap(400);}
+for (const [i,q] of ['can i afford long btc 5000 stop 2%','buy sol $600 in 3 steps from 59 to 57 stop 54','long eth and short btc 1000 each','what bills are due','risk $100 on eth with a stop at 1550','move 500 to savings','slippage 50000 btc'].entries()){
+ const box= PLACE==='desk'? page.getByRole('combobox',{name:'Search, trade or do anything'}).last() : page.getByRole('combobox').filter({visible:true}).last();
+ await box.fill(q); await nap(i===6?7000:3000);
+ print('#'+q+' => '+(await page.locator('.found, .inkbody').filter({visible:true}).last().innerText()).replace(/\s*\n\s*/g,' / '));
+ await t.snap(PLACE+'-'+i);
 }
