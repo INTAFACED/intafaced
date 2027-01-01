@@ -20,14 +20,14 @@ export function slipsIn(kept: unknown): OwnSlips {
 }
 
 /** What somebody typed in percent. `no`: why it isn't one. Empty: the largest holds again. */
-export function slipTyped(typed: string, most: Dec): { is: Dec | null } | { no: string } {
+export function slipTyped(typed: string, most: Dec): { slip: Dec | null } | { no: string } {
   const text = typed.trim();
-  if (text === '') return { is: null };
+  if (text === '') return { slip: null };
   const no = { no: `From ${percent(LEAST_SLIP)} to ${percent(most)}, in steps of ${percent(LEAST_SLIP)}.` };
   if (!/^\d{1,3}(\.\d{1,2})?$/.test(text)) return no;
   const of = mul(text, '0.01', 'floor');
   if (cmp(of, LEAST_SLIP) < 0 || cmp(of, most) > 0) return no;
-  return { is: cmp(of, most) === 0 ? null : of };
+  return { slip: cmp(of, most) === 0 ? null : of };
 }
 
 /** "0.5%": how far the worst price of this order lies from the best one. Null where another price holds it. */

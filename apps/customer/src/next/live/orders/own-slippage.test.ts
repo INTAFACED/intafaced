@@ -6,7 +6,15 @@ import type { Orders } from './engine';
 import { exchange } from './exchange.testkit';
 
 const BTC = 'BTC-PERP';
-const buy: Draft = { do: 'open', market: BTC, side: 'long', size: { in: 'base', amount: '0.1' }, kind: 'market', stop: '48000', target: 'none' };
+const buy: Draft = {
+  do: 'open',
+  market: BTC,
+  side: 'long',
+  size: { in: 'base', amount: '0.1' },
+  kind: 'market',
+  stop: '48000',
+  target: 'none',
+};
 const close = (share = '1'): Draft => ({ do: 'close', market: BTC, share, kind: 'market' });
 async function read(tab: Orders, draft: Draft): Promise<Reviewed> {
   const made = await tab.review(draft);
@@ -30,7 +38,7 @@ describe('their own largest slippage', () => {
     expect((await read(tab, close())).preview).toMatchObject({ worst: '49000', slip: { at: '0.02', own: true } });
     expect((await read(tab, close('0.5'))).preview).toMatchObject({ worst: '49000' });
     // Both halves of a flip: the close may go further than the new trade, and the further one is said.
-    expect((await read(tab, { do: 'flip', market: BTC })).preview.worst).toBe('49000');
+    expect((await read(tab, { do: 'flip', market: BTC })).preview).toMatchObject({ worst: '49000', slip: { at: '0.02', own: true } });
     expect(x.state.submits).toBe(1);
   });
   // Catches: a limit that was meant for entries keeping a stop from filling, and so a trade unprotected.
@@ -63,8 +71,9 @@ it('reads only a share that is one', () => {
   expect(slipsIn('x')).toEqual({ open: null, close: null });
 });
 it('takes a percentage inside the limit, and says which ones it takes', () => {
-  expect(slipTyped('0.2', '0.005')).toEqual({ is: '0.002' });
-  expect(slipTyped('0.5', '0.005')).toEqual({ is: null });
-  expect(slipTyped('', '0.005')).toEqual({ is: null });
-  for (const typed of ['0', '0.51', '0.001', '-1', 'a']) expect(slipTyped(typed, '0.005')).toEqual({ no: 'From 0.01% to 0.5%, in steps of 0.01%.' });
+  expect(slipTyped('0.2', '0.005')).toEqual({ slip: '0.002' });
+  expect(slipTyped('0.5', '0.005')).toEqual({ slip: null });
+  expect(slipTyped('', '0.005')).toEqual({ slip: null });
+  for (const typed of ['0', '0.51', '0.001', '-1', 'a'])
+    expect(slipTyped(typed, '0.005')).toEqual({ no: 'From 0.01% to 0.5%, in steps of 0.01%.' });
 });

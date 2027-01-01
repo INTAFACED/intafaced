@@ -136,7 +136,11 @@ export function OneClickSetting() {
           One-click trading: {on ? 'on' : 'off'}
         </button>
       </div>
-      <small>{on ? `One press sends ${on.market ? 'market and limit orders' : 'a limit order'} up to ${upTo(on)}.` : 'Every order opens its review.'}</small>
+      <small>
+        {on
+          ? `One press sends ${on.market ? 'market and limit orders' : 'a limit order'} up to ${upTo(on)}.`
+          : 'Every order opens its review.'}
+      </small>
     </div>
   );
 }
@@ -170,7 +174,7 @@ export function OneClickAsk() {
         value={typed}
         unit="USD"
         step="100"
-        range={['100', AT_ONCE_MOST]}
+        range={['1', AT_ONCE_MOST]}
         change={type}
         hint={`Up to ${upTo({ market, most: AT_ONCE_MOST })}`}
       />
@@ -180,8 +184,8 @@ export function OneClickAsk() {
       </small>
       <Switch label="Market orders too, from the order key" on={market} change={goesAtMarket} />
       <p>
-        Size, side and stop stand beside the key before you press{market ? ', and the worst price of a market order' : ''}. A limit order can
-        be taken back right after it.{market ? ' A market order can’t.' : ''}
+        Size, side and stop stand beside the key before you press{market ? ', and the worst price of a market order' : ''}. A limit order
+        can be taken back right after it.{market ? ' A market order can’t.' : ''}
       </p>
       <div className="confirmFoot">
         {on ? (
@@ -222,7 +226,8 @@ const exitsOf = ({ draft: d, stop }: Ready, m: Market): string =>
 const withIt = (one: Ready, m: Market): string =>
   [atMarket(one.draft) ? 'worst ' + shown(one.preview.worst, m) : '', exitsOf(one, m)].filter(Boolean).join(' · ');
 /** The same before the press. "Buy now": it trades at once instead of waiting. */
-const ahead = (one: Ready, m: Market, at = false): string => named(one, m, at).replace(' ', one.crosses && !atMarket(one.draft) ? ' now ' : ' ');
+const ahead = (one: Ready, m: Market, at = false): string =>
+  named(one, m, at).replace(' ', one.crosses && !atMarket(one.draft) ? ' now ' : ' ');
 const WHY: Readonly<Record<Exclude<ReviewedFor, 'worth'>, string>> = {
   market: 'Market orders open their review',
   several: 'This order opens its review',
@@ -385,7 +390,17 @@ function same(p: Plug, one: Ready, read: Reviewed): boolean {
   if (read.preview.size !== one.preview.size) return false;
   const taken = read.preview.cover?.taken ? read.preview.cover.stop : null;
   if (d.do === 'open' && d.stop === 'none' && taken !== one.stop) return false;
-  return reviewedFirst({ draft: d, preview: read.preview, side, quote: p.quote(d.market).read(), now: Date.now(), sets: false, yes: one.yes }) === null;
+  return (
+    reviewedFirst({
+      draft: d,
+      preview: read.preview,
+      side,
+      quote: p.quote(d.market).read(),
+      now: Date.now(),
+      sets: false,
+      yes: one.yes,
+    }) === null
+  );
 }
 function took(one: Ready, m: Market, out: Extract<Outcome, { result: 'accepted' }>): string {
   const { draft: d, preview: v } = one,
@@ -396,7 +411,8 @@ function took(one: Ready, m: Market, out: Extract<Outcome, { result: 'accepted' 
     tail = exits ? ' · ' + exits : '';
   const filled = cmp(out.filled, '0') > 0 ? `${did} ${units(out.filled)} ${m.base}${out.price ? ' at ' + shown(out.price, m) : ''}` : null;
   if (cmp(out.filled, size) >= 0) return filled + tail;
-  if (atMarket(d)) return (filled ? `${filled}. The rest wasn’t filled: the price went past ${shown(v.worst, m)}` : 'Nothing was filled') + tail;
+  if (atMarket(d))
+    return (filled ? `${filled}. The rest wasn’t filled: the price went past ${shown(v.worst, m)}` : 'Nothing was filled') + tail;
   const rests = `${does} ${units(sub(size, out.filled))} ${m.base} at ${shown(d.price, m)}`;
   return (filled ? `${filled}. The rest waits: ${rests}` : `Placed: ${rests}`) + tail;
 }

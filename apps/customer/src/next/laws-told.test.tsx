@@ -3316,7 +3316,7 @@ Take profit, a price: # @ phone pro → 1.2
 To @ phone pro → +3.0%
 To, a price: # @ phone pro → 3221.2
 Up to # @ phone pro → 25× | 3,127.4 | +2.00%
-Worst price → 49,747 | 152.82 | 3,143.1 | 50,502
+Worst price → 49,747 | 152.82 | 3,143.1 | 50,502 | 50,502 0.5% | 152.82 1% | 49,747 1% | 3,143.1 0.5%
 No answer came, so nobody knows yet whether this was saved. @ glass alert → 8.7%
 No answer came, so nobody knows yet whether this was saved. @ glass coin → 3,400.0 | 8.7%
 No answer came, so nobody knows yet whether this was saved. @ glass home → 3,400.0 | 8.7%
@@ -3502,7 +3502,7 @@ Size step @ desk ticket → $499.26 | $496.30 | $499.32 | $47,231.23
 Size step @ desk whole → $497.48
 Unrealized PnL @ phone coin → −$48.30 | −9.9% | +$263.50 | +15.9%
 Unrealized PnL @ phone home → +$263.50 | +15.9% | −$48.30 | −9.9%
-Worst price @ phone pro → 49,998 | 50,502 | 3,111.7
+Worst price @ phone pro → 49,998 | 50,502 | 3,111.7 | 50,502 0.5% | 49,998 0.5% | 3,111.7 0.5%
 You can use # @ phone pro → $4,896.56 | $7,011.11 | $7,313.18
 Your size # ETH, # → 1.0161 $3,177.85 | 0.5% | 1% | 2% | 3%
 Solana # → −3.07%
@@ -3753,10 +3753,10 @@ Withdrawing to your wallet → $1.00
 Without a stop loss you can lose about # if it rises #. An auto-clos → $465.42 10.9%
 Worst → −$66.22
 Worst day, to its low → −3.7%
-Worst price @ desk a → 3,143.1 | 3,111.7
-Worst price @ desk ticket → 150.54 | 152.06
-Worst price @ desk whole → 50,502
-Worst price · Est. fee → 49,747 | $2.35 | 152.82 | $3.84 | 3,143.1 | $0.39 | 50,502 | $0.83
+Worst price @ desk a → 3,143.1 | 3,111.7 | 0.5% | 3,143.1 0.5% | 3,111.7 0.5%
+Worst price @ desk ticket → 150.54 | 152.06 | 0.5%
+Worst price @ desk whole → 50,502 | 0.5% | 50,502 0.5%
+Worst price · Est. fee → 49,747 | $2.35 | 152.82 | $3.84 | 3,143.1 | $0.39 | 50,502 | $0.83 | 3,143.1 0.5% | 50,502 0.5% | 49,747 1% | 152.82 1%
 Worth @ glass activity → $4,466.70 | $5,171.10
 Worth @ glass done → $4,271.25
 Worth @ glass if → $4,271.17 | $870.03 | $8,670.00 | $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86
@@ -4300,9 +4300,9 @@ What # could do @ glass trade → $500
 What happened, newest first @ column room → +$10.33
 What is left, at its stop # from now → 47,100, | −$269.96
 With this order @ desk a → −5% | −$10.27
-Worst price @ desk a → 3,143.1
-Worst price @ desk ticket → 150.54
-Worst price @ phone pro → 49,998
+Worst price @ desk a → 3,143.1 | 0.5% | 3,143.1 0.5%
+Worst price @ desk ticket → 150.54 | 0.5%
+Worst price @ phone pro → 49,998 | 49,998 0.5%
 Worth @ glass line → $4,466.70 | $875.00
 Worth @ phone close → $4,271.17 | $3,480.13
 Worth @ phone line → $4,466.70
@@ -4566,9 +4566,9 @@ What # could do @ glass trade → $500
 What happened, newest first @ column room → +$10.33
 What is left, at its stop # from now → 47,100, | −$269.96
 With this order @ desk a → −5% | −$10.27
-Worst price @ desk a → 3,143.1
-Worst price @ desk ticket → 150.54
-Worst price @ phone pro → 49,998
+Worst price @ desk a → 3,143.1 | 0.5% | 3,143.1 0.5%
+Worst price @ desk ticket → 150.54 | 0.5%
+Worst price @ phone pro → 49,998 | 49,998 0.5%
 Worth @ glass line → $4,466.70 | $875.00
 Worth @ phone close → $4,271.17 | $3,480.13
 Worth @ phone line → $4,466.70
@@ -5465,9 +5465,9 @@ Win rate, # of # @ phone activity → 57.7% | 25.0%
 Win rate, # of # @ phone home → 25.0%
 Withdrawals → −$2.00
 Without a stop loss → 18
-Worst price @ desk a → 3,111.7
-Worst price @ desk ticket → 150.54
-Worst price · Est. fee → 149.78 | $0.63
+Worst price @ desk a → 3,111.7 | 0.5% | 3,111.7 0.5%
+Worst price @ desk ticket → 150.54 | 0.5%
+Worst price · Est. fee → 149.78 | $0.63 | 149.78 1%
 Worth @ glass if → $1,134.68 | $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86
 Worth @ glass line → $4,466.70 | $875.00
 Worth @ glass stories → $3,479.90
@@ -6258,10 +6258,10 @@ With this order @ desk ticket → +$2.43 | −5%
 Withdrawn → −$42.50
 Without a stop loss you can lose about # if it falls #. A stop loss  → $100.50 10%
 Without a stop loss you can lose all of it: #. We watch the price for → $136.08
-Worst price @ desk a → 3,111.7
-Worst price @ desk ticket → 150.54
-Worst price @ phone pro → 49,998 | 3,111.7
-Worst price · Est. fee → 49,747 | $0.28 | 3,143.1 | $0.39 | 50,502 | $0.83
+Worst price @ desk a → 3,111.7 | 0.5% | 3,111.7 0.5%
+Worst price @ desk ticket → 150.54 | 0.5%
+Worst price @ phone pro → 49,998 | 3,111.7 | 49,998 0.5% | 3,111.7 0.5%
+Worst price · Est. fee → 49,747 | $0.28 | 3,143.1 | $0.39 | 50,502 | $0.83 | 3,143.1 0.5% | 50,502 0.5% | 49,747 1%
 Worth @ glass if → $502.49 | $1,020.00 | $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86
 Worth @ phone close → $1,004.98 | $1,015.06
 XRP @ glass home → +2.67%
@@ -6613,7 +6613,7 @@ Litecoin @ glass home → +1.62% | 0.6×
 Litecoin @ glass markets → +1.62%
 Stop loss, a price: # @ phone pro → 3189.9
 Up to # @ phone pro → 40× | 50,250 | +2.53% | 25× | 3,127.4 | +2.00%
-Worst price @ phone pro → 49,998 | 3,111.7
+Worst price @ phone pro → 49,998 | 3,111.7 | 49,998 0.5% | 3,111.7 0.5%
 You can spend → $0.00
 You need # more in your trading account for this size. @ phone pro → $11.51 | $11.84
 You can spend # → $0.00
