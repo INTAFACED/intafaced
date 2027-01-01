@@ -1,7 +1,6 @@
-const S = kit.wait; const { b, q, who } = B2, v = q.page, p = b.page;
-await p.goto('https://app.local-test.invalid/uc/account'); await S(2000); await p.getByRole('button', { name: /^Freeze everything/ }).first().click(); await S(800); await p.locator('input[type=password]:visible').last().fill(who.password);
-await v.getByRole('button', { name: /^A day out of it/ }).last().click(); await S(800); await v.getByLabel('How much a day').last().fill('900'); await S(400); await v.getByRole('button', { name: 'Look at it once more' }).last().click(); await S(2500); await X.hold(v, /^Hold to set it/); await S(5000); print('waits ' + await v.getByRole('button', { name: 'Stop it', exact: true }).count());
-await X.hold(p, /Hold to freeze/); await S(4500); print('laptop: ' + p.url() + ' ' + (await X.text(p, 300)));
-await v.reload(); await S(3000); print('phone: ' + v.url() + ' ' + (await X.text(v, 250))); await q.snap('s-frozen');
-await kit.signIn(q, who).catch((e) => print('sign in ' + e.message.slice(0, 200))); await S(2500); await v.goto('https://app.local-test.invalid/uc/account'); await S(3500);
-print('doors ' + (await X.btn(v)).match(/[^|]*(rotect|main key|waits)[^|]*/g)?.join('|').slice(0, 500)); await q.snap('s-back');
+const S = kit.wait; const { q } = B2, v = q.page, { c, id } = q.keys;
+await v.getByRole('button', { name: /Something waits. Look at it now/ }).last().click(); await S(2000); const k = v.getByRole('button', { name: /^My main key is on this device/ }).first();
+{ const { credentials } = await c.send('WebAuthn.getCredentials', { authenticatorId: id }); print(credentials.map((x) => x.userName ?? x.userDisplayName ?? '?').join(' | '));
+  for (const x of credentials) if (!/main key/i.test(`${x.userName} ${x.userDisplayName}`)) await c.send('WebAuthn.removeCredential', { authenticatorId: id, credentialId: x.credentialId }); }
+await k.click().catch(() => print('no finder')); await S(6000); const n = await v.getByRole('button', { name: 'Stop it', exact: true }).count(); print('stop buttons ' + n); await q.snap('s-found');
+if (n) { await v.getByRole('button', { name: 'Stop it', exact: true }).last().click(); await S(3000); const x = await X.text(v, 30000); const i = x.lastIndexOf('What happens'); print('REVIEW ' + x.slice(i, i + 350)); await X.hold(v, /^Hold to stop it/); await S(9000); await q.snap('s-stopped'); const y = await X.text(v, 30000); print('AFTER stop buttons ' + await v.getByRole('button', { name: 'Stop it', exact: true }).count() + ', still waits: ' + y.includes('900 USDC a day can leave') + ' ' + (y.match(/A day out of it \$[\d,]+ left today/)?.[0] ?? '')); }
