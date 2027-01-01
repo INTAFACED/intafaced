@@ -1,0 +1,5 @@
+globalThis.B = new URL(t.page.url()).origin; globalThis.bodyOf = async (q) => (await q.locator('body').innerText()).replace(/\n+/g, ' | ');
+const p = t.page; print('OUT', JSON.stringify(await t.out(160)).slice(0, 160)); await p.goto(B + '/my/savings');
+const field = p.getByLabel('Keep in wallet').first(); await field.waitFor({ timeout: 20000 }); const on = p.getByRole('button', { name: 'Turn on savings' });
+for (let i = 0; i < 20; i++) { await field.fill('100'); await p.waitForTimeout(500); if (await on.isEnabled()) break; }
+await on.click(); let s = ''; for (let i = 0; i < 40; i++) { s = (await bodyOf(p)).split('| Desk |').pop().slice(0, 220); if (/Savings balance \| \$[1-9]/.test(s)) break; await p.waitForTimeout(900); } print('SAVINGS', s);
