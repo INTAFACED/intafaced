@@ -1,11 +1,7 @@
-const s=kit.here.shop??=await kit.another('phone','shop')
-await s.go('/my/till')
-await kit.wait(1100)
-const no=s.page.getByRole('button',{name:'Not now'})
-if(await no.isVisible()) await no.click()
-await s.page.getByLabel('Amount in dollars').fill('4.50',{timeout:4500})
-await s.page.locator('.till-form input').last().fill('Coffee')
-await s.page.locator('.till-form button[type=submit]').click({timeout:3500})
-await kit.wait(2500)
+const s=kit.here.shop
+await s.page.getByRole('button',{name:/Show code for/}).click({timeout:4000})
+await kit.wait(3500)
 await s.snap('coffee')
-return [(await page.locator('body').innerText()).slice(-340),(await s.page.locator('body').innerText()).slice(-360),s.page.url().includes('/sale/')]
+const u=new URL(s.page.url())
+if(u.pathname.includes('/sale/')){kit.here.sale=u.pathname.split('/').pop();await t.go('/my/till/pay/'+kit.here.sale);await kit.wait(2000)}
+return [(await page.locator('body').innerText()).slice(-480),(await s.page.locator('body').innerText()).slice(-320)]
