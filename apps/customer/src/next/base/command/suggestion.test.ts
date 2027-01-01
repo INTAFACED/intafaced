@@ -1,8 +1,10 @@
 /** The question in the empty search: what fits the hour, and never before news about a trade. TEST figures. */
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { Live, Plug, Trade } from '../../plug.ts';
 import { still } from '../known.ts';
 import { morningAsked } from './morning-said.ts';
+import { veil } from '../veil.ts';
+import { withSuggested } from './suggested.ts';
 import { suggestionFor } from './suggestion.ts';
 
 const live = <T>(value: T): Live<T> => still({ is: 'known', value, at: 0 });
@@ -52,4 +54,21 @@ it('goes behind whatever is open, waits, or needs them', () => {
   expect(suggestionFor(plug({ dangers: live([{ market: 'ETH-PERP' }]) }), true, MORNING)).toBe('Which trade needs attention?');
   expect(suggestionFor(plug({ positions: live([{}]) }), true, MORNING)).toBe('Can I sleep?');
   expect(suggestionFor(plug({ orders: live([{}]) }), true, MORNING)).toBe('How many orders are waiting?');
+});
+// Catches: the field that says "Can I sleep?" while the list it opens has no such line, one that stands there twice, and one that tells of a hidden trade.
+it('is the first line of the empty search, once', () => {
+  const says = (p: Plug): string[] =>
+      withSuggested(p, [
+        ['How am I trading?', ''],
+        ['can I walk away?', ''],
+        ['nvidia', ''],
+      ]).map(([say]) => say),
+    open = plug({ positions: live([{}]) });
+  expect(says(open)).toEqual(['Can I sleep?', 'How am I trading?', 'nvidia']);
+  const now = Date.now(),
+    traded = plug({ trades: closed(now, now, now, now, now) });
+  expect(says(traded)).toEqual(['How am I trading?', 'can I walk away?', 'nvidia']);
+  const hides = vi.spyOn(veil, 'on').mockReturnValue(true);
+  expect(says(open)).toEqual(['How am I trading?', 'can I walk away?', 'nvidia']);
+  hides.mockRestore();
 });

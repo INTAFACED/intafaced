@@ -14,6 +14,7 @@ export default {
     'apps/customer/src/next/base/command/morning.ts#morningOf',
     'apps/customer/src/next/ui/columns/morning.tsx#MorningPage',
     'apps/customer/src/next/base/command/suggestion.ts#suggestionFor',
+    'apps/customer/src/next/base/command/suggested.ts#suggested',
   ],
   marks: ['MorningPage'],
   proof: ['apps/customer/src/next/base/command/morning.test.ts', 'apps/customer/src/next/base/command/suggestion.test.ts'],

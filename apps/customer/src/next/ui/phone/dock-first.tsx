@@ -1,5 +1,6 @@
 /** What the dock shows before its search has understood anything: what one could say, and the frame of an answer. It comes with the first files. */
 import { useMemo, type JSX, type ReactNode } from 'react';
+import { withSuggested } from '../../base/command/suggested.ts';
 import { idea } from '../first/entry.ts';
 import type { Plug } from '../../plug.ts';
 import { leads, sells } from '../columns/can.ts';
@@ -28,7 +29,7 @@ export function Ideas({ plug, say, go }: { plug: Plug; say(t: string): void; go(
     if (quote) out.push([`tell me when btc hits ${Math.round((Number(quote) * 1.04) / 500) * 500}`, 'an alert']);
     const ask = known(plug.rest?.asks.read())?.find((x) => /fees|liquidation/i.test(x));
     out.push(ask ? [ask.replace(/\?$/, '').toLowerCase(), 'a question about your money'] : ['nvidia', 'any coin, share or metal']);
-    return out;
+    return withSuggested(plug, out);
   }, [plug]);
   return (
     <>
