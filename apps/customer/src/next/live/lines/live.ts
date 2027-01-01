@@ -44,7 +44,7 @@ import type { Rules } from '../../plug/rest.ts';
 import type { Leaving, Walk } from '../../plug/waits.ts';
 import { cell } from '../cell.ts';
 import { derive, type Get } from '../store.ts';
-import { leaveComes } from './leave.ts';
+import { leave, leaveComes, leaveEach } from './leave.ts';
 import { ofNow } from './of-now.ts';
 import { SPEAKERS } from './speakers.ts';
 import {
@@ -252,10 +252,13 @@ export function createLines(deps: LinesDeps): {
   ): Line | null => {
     const silence = readVal(silenceKnown, EMPTY_SILENCE);
     const all = collectAllowed(facts, extras, silenceKnown);
+    // `leave` names one trade at a time. What was put off about that one must not hide the others.
+    const trades =
+      applyDeferred && speakers.includes(leave) ? leaveEach(facts).filter((one) => allowWhenSilenceUnread(one, silenceKnown)) : [];
     if (pruneDeferred) {
       currentMarketsById.clear();
       const activeKeys = new Set<string>();
-      for (const candidate of all) {
+      for (const candidate of [...all, ...trades]) {
         if (candidate.market) currentMarketsById.set(candidate.id, candidate.market);
         activeKeys.add(episodeKeyOf(candidate, facts.positions));
       }
@@ -263,12 +266,12 @@ export function createLines(deps: LinesDeps): {
         if (!activeKeys.has(key)) deferredKeys.delete(key);
       }
     }
-    const candidates = applyDeferred
-      ? all.filter((candidate) => urgencyOf(candidate) === 'forced' || !deferredKeys.has(episodeKeyOf(candidate, facts.positions)))
-      : all;
-    const told = candidates.filter(
-      (candidate) => !isSilenced({ ...candidate, id: silenceKeyOf(candidate, facts.positions) }, silence, facts.now),
-    );
+    const isTold = (candidate: Line): boolean =>
+      !(applyDeferred && urgencyOf(candidate) !== 'forced' && deferredKeys.has(episodeKeyOf(candidate, facts.positions))) &&
+      !isSilenced({ ...candidate, id: silenceKeyOf(candidate, facts.positions) }, silence, facts.now);
+    const told = all.filter(isTold);
+    const next = told.some(({ moment }) => moment === 'leave') ? undefined : trades.find(isTold);
+    if (next) told.push(next);
     // What goes to a closed app stays the warning it was: a page that can't read is no reason to take it back, or to send it a second time.
     return chooseLine(applyDeferred ? told.map((candidate) => ofNow(candidate, facts)) : told, facts.now);
   };
