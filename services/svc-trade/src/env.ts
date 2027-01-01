@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { edgeEnvSchema, internalServiceEnvSchema, loadEnv, s2sEnvSchema, serviceEnvSchema } from '@intafaced/config';
 import { parseOwnerIntegerEnv } from './owner-int-env.js';
 import { COIN_FACTS_SOURCES } from './market-facts/coin-facts.js';
+import { DAY_RATES_SOURCES } from './market-facts/day-rates.js';
 
 const schema = serviceEnvSchema
   .merge(edgeEnvSchema)
@@ -171,6 +172,9 @@ const schema = serviceEnvSchema
 
       /** Where the desk's asset panel reads a coin's market cap, supply and description (`facts.coin`, market-facts/coin-facts.ts). Blank refuses every read by name (`trade.coin_facts_source_unset`); `coingecko` reads CoinGecko's public API, which takes no key and no sign-up. */
       TRADE_COIN_FACTS_SOURCE: z.enum(COIN_FACTS_SOURCES).default(''),
+
+      /** Where the tax file reads what a dollar was worth in somebody's own currency on each day (`facts.dayRates`, market-facts/day-rates.ts). Blank refuses every read by name (`trade.day_rates_source_unset`); `ecb` reads the European Central Bank's public reference rates, which take no key and no sign-up. */
+      TRADE_DAY_RATES_SOURCE: z.enum(DAY_RATES_SOURCES).default(''),
 
       /** Quant live-deploy eligibility pin (R-quant / PX-S15).
        * NO DEFAULT */

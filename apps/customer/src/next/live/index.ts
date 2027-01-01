@@ -1035,7 +1035,7 @@ const safeMoneyRemote = createSafeMoneyRemote({
 const bills = safeMoneyRemote.bills;
 const reviewBills = derive((get) => (get(safeMoneyUser) === null ? get(bills) : billsForReview(get(bills), get(payPlan), Date.now())));
 const safeMoneyStore = safeMoneyRemote.store;
-const allMoney = withMoves(moneyWith(sending.money), sending);
+const allMoney = withMoves(moneyWith(sending.money, kept('tax-as', { method: 'fifo', currency: 'USD' })), sending);
 /** What moves money takes the last picture with it, whatever becomes of it. */
 const liveMoney: typeof allMoney = {
   ...allMoney,

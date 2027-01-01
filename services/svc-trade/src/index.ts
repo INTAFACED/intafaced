@@ -1,4 +1,5 @@
 import { coinFactsReader } from './market-facts/coin-facts.js';
+import { dayRatesReader } from './market-facts/day-rates.js';
 import Fastify, { LogController } from 'fastify';
 import { databaseRetrySeconds, sslFor } from '@intafaced/db';
 import postgres from 'postgres';
@@ -797,6 +798,7 @@ export const appRouter = createTradeRouter(
   venueEntryExits,
   {
     coins: coinFactsReader(env.TRADE_COIN_FACTS_SOURCE),
+    dayRates: dayRatesReader(env.TRADE_DAY_RATES_SOURCE),
     dayLines: userVenueWiring.dayLines,
   },
   venueCoolDowns,

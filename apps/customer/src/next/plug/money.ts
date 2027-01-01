@@ -567,6 +567,13 @@ export interface Year {
   lost: number;
 }
 
+export interface TaxAs {
+  /** First in, first out, or the average of all that was held. */
+  method: 'fifo' | 'average';
+  /** "USD": in dollars alone. Any other: both, each amount at the rate of its day. */
+  currency: string;
+}
+
 // ---------------------------------------------------------------- what it costs
 
 export interface Rate {
@@ -681,6 +688,8 @@ export interface Money {
   preparedStatements?: Live<readonly Statement[]>;
   /** The same for whole calendar years, for a tax form. Its file has every closed trade of the year. */
   years?: Live<readonly Year[]>;
+  /** How a year's file is made, kept with the person: which coins count as sold first, and the currency beside the dollar. */
+  taxAs?: Live<TaxAs> & { set(next: TaxAs): void };
   /** A statement or an activity list as a file for the person. */
   file(
     of:
