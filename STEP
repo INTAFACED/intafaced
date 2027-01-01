@@ -1,3 +1,4 @@
-await t.ask('buy 900 of eth');
-await t.snap('ask-buy');
-print((await page.locator('body').innerText()).slice(0, 1500));
+await page.keyboard.press('Enter');
+await page.waitForTimeout(1500);
+await t.snap('review');
+print((await page.locator('[role=dialog], .review, .sheet').allInnerTexts()).join('\n---\n').slice(0, 1800));
