@@ -78,6 +78,7 @@ export interface TestPhoneBill {
 }
 export type WalletCardView = import('@intafaced/personal-pay-contract').WalletCardView;
 export interface WalletCard {
+  readonly first: boolean;
   read(): Promise<WalletCardView>;
   change(view: WalletCardView, settings: {perPayment: string; perDay: string; frozen: boolean}): Promise<WalletCardView>;
 }

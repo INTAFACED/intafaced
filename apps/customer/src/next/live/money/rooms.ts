@@ -94,7 +94,7 @@ function missing(get: Get, lists: Listed): string[] {
   const closed = lists.gaps.flatMap((one) => (one.unconnected ? [one.words] : []));
   const beside = lists.orders?.note ? [lists.orders.note] : [];
   const networks = lists.passages.flatMap(({ network, chainId, from, coins }) => [
-    ...(from === null && (chainId === main || holdsOn(get, chainId)) ? [`What moves in your wallet on ${network} isn’t listed`] : []),
+    ...(from === null && (chainId === main || holdsOn(get, chainId)) ? [`Your wallet transfers on ${network} aren’t listed`] : []),
     ...(from !== null && from > 0 ? [`Your wallet on ${network} is listed from ${dayDate(from)} on`] : []),
     ...(from !== null && coins ? [`On ${network} only ${coins.join(', ')} is listed`] : []),
   ]);
@@ -124,7 +124,7 @@ const inFlight = (rows: readonly Row[], ids: readonly string[]): readonly Row[] 
   rows.some((one) => one.state === 'done' && isFlying(one.id, ids))
     ? rows.map((one) => (one.state === 'done' && isFlying(one.id, ids) ? { ...one, state: 'on its way' as const } : one))
     : rows;
-const OLDER = 'What older trades paid in funding is still being read';
+const OLDER = 'Funding of older trades is still loading';
 type Lined = Pick<Listed, 'moved' | 'fills'> & { price: Parameters<typeof rowsOf>[1]; trades: readonly Trade[]; copied: boolean };
 const lined = kept(({ moved, price, trades, fills, copied }: Lined) => {
   const orders = new Map<string, string>();
@@ -194,7 +194,7 @@ const told = derive((get): Answer<Told> => {
       unshared,
       gaps: missing(get, lists.value),
       coming: [
-        ...(late ? [isHere(get, Date.now()) ? OLDER : 'Older trades are still being read'] : []),
+        ...(late ? [isHere(get, Date.now()) ? OLDER : 'Older trades are still loading'] : []),
         ...gaps.flatMap((one) => (one.unconnected ? [] : [one.words])),
       ],
       silent: isCopied ? gaps.filter((one) => one.of === 'trading') : gaps,
@@ -239,7 +239,7 @@ export const weekFees = part((get): Answer<readonly Paid[]> => {
   return out === null ? map(now, ({ rows }) => feesSince({ rows, since: WEEK_AGO })) : unread(out);
 });
 
-const JUST_NOW = 'What came in or went out just now is still being read';
+const JUST_NOW = 'Your latest transfers are still loading';
 /** Money came or went so lately that a list which has to tell of it doesn't yet. Both are always asked: they remember what lay there before. */
 const isJustNow = (get: Get, { likely }: Pick<Told, 'likely'>): boolean => [get(unlisted), get(unlistedInWallet), likely].some(Boolean);
 
@@ -421,7 +421,7 @@ const years = part((get): Answer<readonly Year[]> => {
   if (late) return LOADING;
   if (silent[0]) return unread(silent[0].words);
   if (fills >= MOST_FILLS)
-    return { missing: 'unread', why: 'The exchange no longer lists your oldest trades, so a year can’t be added up.' };
+    return { missing: 'unread', why: 'The exchange no longer lists your oldest trades, so yearly totals are unknown.' };
   const why = uncounted(rows);
   if (why !== null) return { missing: 'unread', why };
   return { ...now, value: yearsKept({ rows, trades, today: begins(Date.now(), 'day') }) };
@@ -525,7 +525,7 @@ const fees = part((get): Answer<Fees> => {
   if (!up) return has(costs) ? LOADING : costs;
   // no agreement at all means that we take nothing. One that can't be read is not that
   const ours = up.builder ? share(oursOn(up, 'trade')) : '0';
-  if (ours === null) return { missing: 'unread', why: 'What we take of a trade can’t be read right now.' };
+  if (ours === null) return { missing: 'unread', why: 'Our trading fee is unknown right now.' };
   return all([costs, get(account.ownListing), account.feeMost(get)], (tier, markets, most) => {
     const volume = tier.account?.volume.known ? tier.account.volume.value : null;
     const next = (tier.schedule.tiers ?? []).find((one) => volume !== null && (dec(one.fromVolume) ?? ZERO) > (dec(volume) ?? ZERO));
@@ -560,7 +560,7 @@ const referral = part((get): Answer<Referral | null> => {
 
 type Paper = { name: string; type: string; text: string };
 const CSV = 'text/csv;charset=utf-8';
-const NOT_YET: Refused = { refused: 'money.unread', words: 'It can’t be read right now. Try again in a moment.' };
+const NOT_YET: Refused = { refused: 'money.unread', words: 'This can’t be read right now. Try again in a moment.' };
 const ready = <T>(one: Live<T>): T | null => {
   const now = one.read();
   return 'value' in now ? now.value : null;

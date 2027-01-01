@@ -144,6 +144,8 @@ export const SENTENCES = {
     'Hold to pay': 'Mantené apretado para pagar',
     'Hold to confirm {amount}': 'Mantené apretado para confirmar {amount}',
     'Wallet card frozen': 'Tarjeta de la billetera congelada',
+    'This costs more than your limit per purchase.': 'El importe supera tu límite por compra.',
+    'This would take you over your daily card limit.': 'Con esta compra superarías el límite diario de tu tarjeta.',
     'Confirmed. Hold again to pay.': 'Confirmado. Volvé a mantener apretado para pagar.',
     'Your wallet card needs a second confirmation.': 'La tarjeta de tu billetera necesita una segunda confirmación.',
     'Hold to pay {amount}': 'Mantené apretado para pagar {amount}',
@@ -691,7 +693,7 @@ export const SENTENCES = {
     'Reading the rules…': 'Leyendo las condiciones…',
     'This takes longer than usual. Nothing is sent yet.': 'Está tardando más que de costumbre. Todavía no se envió nada.',
     'Try again': 'Probar de nuevo',
-    'An amount changed since you looked. Look again.': 'Cambió un importe desde que miraste. Revisalo de nuevo.',
+    'An amount changed since your review. Review it again.': 'Cambió un importe desde que lo revisaste. Revisalo de nuevo.',
     'You brought over the same amount a short while ago. Bring it once more?': 'Hace poco trajiste el mismo importe. ¿Lo traés otra vez?',
     'This can’t be brought over right now. Nothing left. Try again in a moment.':
       'Ahora no se puede traer. No salió nada. Probá de nuevo en un momento.',

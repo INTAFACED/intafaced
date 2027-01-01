@@ -250,7 +250,7 @@ type Unread = ReturnType<typeof unreadHere>;
 /** Under a sum that a place could be missing from. Undefined: all of it was read, and the usual words stand there. */
 const notAll = (unread: Unread): string | undefined => (unread.length ? `${leftOut(unread)} This may not be all of it.` : undefined);
 /** Nothing of it was found, and a place where it could lie wasn't read: that is no "none". */
-const unsureOf = (a: Asset): string => `How much ${nameOf(a)} you own isn’t known now`;
+const unsureOf = (a: Asset): string => `Your ${nameOf(a)} balance is unknown right now`;
 const mineOf = (plug: Plug, a: Asset) => {
   const { all, amount, worth } = ownedOf(someRead(plug.holdings.read()), a.symbol),
     /** One coin can be traded in several markets at once. */ ps = (known(plug.positions.read()) ?? []).filter((x) =>
@@ -587,7 +587,7 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       notPast(plug) ??
       say(
         x.unread.length
-          ? `No ${a.symbol} trade of yours is booked. How much of it you own isn’t known now`
+          ? `No ${a.symbol} trade of yours is booked. Your balance of it is unknown right now`
           : x.own
             ? `You own ${many(x.amount, 5)} ${a.symbol}, and no trade of it is booked`
             : `No ${a.symbol} trade of yours is booked${x.inOwn ? '' : ', and you own none'}`,

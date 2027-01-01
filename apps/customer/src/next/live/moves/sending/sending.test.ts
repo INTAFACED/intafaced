@@ -624,7 +624,7 @@ describe('one confirmation puts money in once', () => {
         late: false,
         now: { words: 'It is in trading.' },
       });
-    // Catches: "Money arrives +$50.00" for two seconds at every opening of Home, for a deposit that landed days ago (seen on the beta).
+    // Catches: "Deposit arrives +$50.00" for two seconds at every opening of Home, for a deposit that landed days ago (seen on the beta).
     for (const nobody of [unread, LOADING])
       expect(told(nobody, nobody)).toMatchObject({ state: 'moving', late: false, expected: null, unread: true });
     const fresh = rowOf(

@@ -13,7 +13,7 @@ import type { Plug } from '../../plug.ts';
 import { HouseIs } from './kit.tsx';
 import { known, type Page } from './trail.ts';
 
-export const DOORS_TITLE = 'More you can do';
+export const DOORS_TITLE = 'More';
 export interface Door {
   readonly name: string;
   /** What it does for a person, or what goes on there already. */
@@ -78,7 +78,7 @@ export function useDoors(plug: Plug, open: (p: Page) => void): readonly Door[] {
       door(
         LAB_TITLE,
         'chart',
-        'See what it would have made before you risk anything.',
+        'Backtest it before you risk anything.',
         ideas ? `${ideas} idea${ideas === 1 ? ' is' : 's are'} running.` : null,
         () => toIdeaPage(leave),
       );

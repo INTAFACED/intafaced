@@ -43,7 +43,7 @@ it('names the coin a person sends, never the balance the exchange credits', () =
     asset: 'USDC',
     most: '40',
     off: null,
-    dangers: ['Less than 5 USDC is never credited and doesn’t come back.'],
+    dangers: ['Less than 5 USDC is never credited and can’t be recovered.'],
   });
   expect(JSON.stringify(ways)).not.toContain('USDC-PERP');
 });
@@ -65,11 +65,11 @@ it('says beside a no why less may leave trading', () => {
         spending: null,
         into: null,
       }).find((one) => one.from === 'trading')!;
-  expect(out('0').off?.words).toBe(`No USDC in your trading account can leave now. ${words}`);
+  expect(out('0').off?.words).toBe(`No USDC in your trading account can be withdrawn now. ${words}`);
   expect(out('400')).toMatchObject({ off: null, because: words });
 });
 
-// Catches: "$0.00 can go" and "No USDC in your wallet can leave now." for dollars that lie there, because nobody could read them.
+// Catches: "$0.00 can go" and "No USDC in your wallet can be withdrawn now." for dollars that lie there, because nobody could read them.
 it('says that the dollars in a wallet can’t be read, and never that there are none', () => {
   const out = (coins: Network['coins'], unread: readonly string[] = []) =>
     waysOf({
@@ -92,7 +92,7 @@ it('says that the dollars in a wallet can’t be read, and never that there are 
   });
   // it stands there still, so the press that leads to it stays
   expect(out(none, ['USDC'])?.off).not.toHaveProperty('closed');
-  expect(out(none, ['ETH'])).toMatchObject({ most: '0', off: { words: 'No USDC in your wallet can leave now.', closed: true } });
+  expect(out(none, ['ETH'])).toMatchObject({ most: '0', off: { words: 'No USDC in your wallet can be withdrawn now.', closed: true } });
   expect(out({ missing: 'loading' })).toBeUndefined();
 });
 

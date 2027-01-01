@@ -319,7 +319,7 @@ test('the one sentence and its button have the same room in a card that asks for
   expect({ ...sold, card: '' }).toEqual({ ...warm, card: '' });
 });
 
-// Catches: "They can’t be read right now. They may still be open." for somebody whose wallet was never connected for trading, where waiting changes nothing (#21397).
+// Catches: "Positions can’t be read right now. They may still be open." for somebody whose wallet was never connected for trading, where waiting changes nothing (#21397).
 test('says why no open trade is there: not connected, or not read', () => {
   const { plug, times, open } = makePlug();
   const gaps = cell<readonly Gap[]>(known([]));
@@ -356,7 +356,7 @@ test('says why no open trade is there: not connected, or not read', () => {
       );
     });
   draw();
-  expect(box.textContent).toContain('They can’t be read right now. They may still be open.');
+  expect(box.textContent).toContain('Positions can’t be read right now. They may still be open.');
   act(() => gaps.set(known([partial<Gap>({ id: 'trading', words: 'TEST', unconnected: true })])));
   expect(box.textContent).toContain('Positions unavailable. Connect this wallet for trading.');
   expect(box.textContent).not.toContain('They may still be open');

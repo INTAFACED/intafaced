@@ -62,6 +62,8 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
         </Pane>
       </div>
     );
+  if (engine.walletCard?.first && (!now.card || at === 'new'))
+    return <WalletRoom engine={engine} Pane={Pane} phone back={now.card ? () => to('') : undefined} />;
   if (!now.card)
     return (
       <First

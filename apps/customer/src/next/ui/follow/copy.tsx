@@ -29,7 +29,7 @@ export function Offer({ copying: c, phone = false }: { copying: Copying; phone?:
           </button>
         )}
         <span>
-          <b>You follow them.</b> It isn’t real money.
+          <b>You follow them.</b> Not real money.
         </span>
       </div>
     );

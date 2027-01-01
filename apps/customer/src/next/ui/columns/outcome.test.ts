@@ -130,7 +130,7 @@ test('what never arrived is not told as received, and no fee is never claimed wh
 test('one time, and only a clock’s', () => {
   const now = new Date(2026, 11, 24, 12).getTime();
   expect(dueWords(move({ ...FLIES, expected: now + 60 * 60_000 }), now)).toBe('Should arrive at 13:00');
-  expect(dueWords(move(FLIES), now)).toBe('When it arrives isn’t known');
+  expect(dueWords(move(FLIES), now)).toBe('Arrival time unknown');
   expect(dueWords(move({ ...FLIES, inBlock: true }), now)).toBe('In a block, not final yet');
   expect(dueWords(move({ ...FLIES, late: true }), now)).toContain('Don’t send it again');
 });

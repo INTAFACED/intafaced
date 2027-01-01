@@ -15,7 +15,7 @@ describe('a wallet that is read more often than the list of what moved in it', (
   afterEach(() => void vi.useRealTimers());
   const later = (seconds: number) => vi.setSystemTime(Date.now() + seconds * 1_000);
 
-  // Catches: "It began with $9,996.46" for some seconds after $5 was sent, where it was $10,001.54 (the beta, 25 Dec 2026).
+  // Catches: "Opening balance $9,996.46" for some seconds after $5 was sent, where it was $10,001.54 (the beta, 25 Dec 2026).
   it('waits for the list after a send, and is right again as soon as it says so', () => {
     const behind = createBehind(dec('1')!);
     expect(behind('ann', lies('123'), came)).toBe(false);
@@ -31,7 +31,7 @@ describe('a wallet that is read more often than the list of what moved in it', (
     expect(behind('ann', lies('123'), came)).toBe(false);
     expect(behind('ann', lies('123', '0.00094'), came)).toBe(false);
   });
-  // Catches: "It began with $9,998.62" for four seconds after $1 was sent, where it was $9,997.53 (the beta, 25 Dec 2026).
+  // Catches: "Opening balance $9,998.62" for four seconds after $1 was sent, where it was $9,997.53 (the beta, 25 Dec 2026).
   it('waits for the wallet where the list is the first to tell', () => {
     const behind = createBehind(dec('1')!);
     behind('ann', lies('123'), came);
@@ -59,7 +59,7 @@ describe('a wallet that is read more often than the list of what moved in it', (
     // it does show it after all
     expect(behind('ann', lies('163'), older)).toBe(false);
   });
-  // Catches: "It began with $6,865.30" for $6,864.24 as long as the wallet couldn't be read after a payment (the beta, 29 Dec 2026, #20050).
+  // Catches: "Opening balance $6,865.30" for $6,864.24 as long as the wallet couldn't be read after a payment (the beta, 29 Dec 2026, #20050).
   it('waits for a wallet that can’t be read as long as that takes, and still believes news of the past', () => {
     const behind = createBehind(dec('1')!);
     const readAt = Date.now();
