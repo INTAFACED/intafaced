@@ -2,11 +2,8 @@ const T0=Date.now(); const step=async(n,f)=>{try{print('OK '+((Date.now()-T0)/10
 const B='https://app.local-test.invalid'; const ph=await home('phone'); const lt=await home('laptop'); ph.page.setDefaultTimeout(6000); lt.page.setDefaultTimeout(6000);
 const text=(t)=>t.page.evaluate(()=>document.body.innerText); const open=async(t,r)=>{await t.page.goto(B+r);await kit.settlePage(t.page);};
 const dlg=(t)=>t.page.evaluate(()=>[...document.querySelectorAll('dialog[open],[role=dialog]')].filter((x)=>x.innerText).map((x)=>x.innerText).join(' || '));
-const look=(t)=>t.page.evaluate(()=>{const c=document.querySelector('.one-line-pane, .quiet-row, .needs');const r=c?.getBoundingClientRect();return c?c.className+' h'+Math.round(r.height)+' y'+Math.round(r.top)+': '+c.innerText.replace(/\n/g,' / '):'no card';});
-const wait=async(t)=>{for(let i=0;i<20;i++){const s=await look(t);if(/Set stop loss/.test(s))return s;await t.page.waitForTimeout(500);}return 'NO BUTTON '+await look(t);};
-await step('trades',async()=>{await lt.long('SOL',300,{stop:false});await lt.long('ETH',600,{stop:2850});return 1;});
-for(const t of [ph,lt]){await step(t.size+' home 1',async()=>{await open(t,'/home');const first=await look(t);return first+' >> '+await wait(t);});await t.snap('home-1');}
-for(const t of [ph,lt]){await step(t.size+' home 2',async()=>{await open(t,'/home');const first=await look(t);return first+' >> '+await wait(t);});await t.snap('home-2');}
-await step('phone sheet',async()=>{await ph.page.locator('.quiet-line, .one-line-pane h2 button, .one-line-pane h2').first().click();await ph.page.waitForTimeout(1500);return dlg(ph);});await ph.snap('sheet');
-await step('phone press',async()=>{await open(ph,'/home');await wait(ph);await ph.page.getByRole('button',{name:'Set stop loss'}).last().click();await ph.page.waitForTimeout(1500);return dlg(ph);});await ph.snap('stop');
-print('DONE');
+const look=(t)=>t.page.evaluate(()=>{const c=document.querySelector('.one-line-pane, .quiet-row');const r=c?.getBoundingClientRect();return c?c.className+' h'+Math.round(r.height)+': '+c.innerText.replace(/\n/g,' / '):'no card';});
+await step('risky',async()=>{await lt.long('BTC',30000,{stop:false,leverage:20});return 1;});
+for(const t of [ph,lt]) await step(t.size+' sentence',async()=>{await open(t,'/home');await t.page.waitForTimeout(3500);return look(t);});
+await step('closed',async()=>{await lt.close('BTC');return 1;});
+for(const t of [ph,lt]) {await step(t.size+' card',async()=>{await open(t,'/home');const a=[await look(t)];for(let i=0;i<5;i++){await t.page.waitForTimeout(900);a.push(await look(t));}return [...new Set(a)].join(' >> ');});await t.snap('card');}
