@@ -113,7 +113,7 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
     coin: settings.env.SAVINGS_COIN,
     network: network.at.name,
     dollars: { chainId: network.at.chainId, token: network.dollars.verifyingContract },
-    at: [...network.places.keys(), ...(person === null ? [] : [person.pool])],
+    at: [network.savings, ...(person === null ? [] : [person.pool]), network.first],
     practice: app.borrower !== null,
     offers: { from: null, keep: toAmount(settings.keepFloor), most: toAmount(settings.most), leastMove: toAmount(settings.least) },
     practiceDay: app.borrower === null || person === null ? null : person.day,

@@ -136,7 +136,7 @@ export const overviewSchema = z.object({
   network: z.string(),
   /** Which dollars these are. What the wallet signs is held against it. */
   dollars: z.object({ chainId: z.number().int(), token: addressSchema }),
-  /** Our contract and the pool. Dollars that go there from the wallet, or come from there, only change their place. */
+  /** Our contract, the pool, and our contract before this one, where somebody may still save. Dollars that go there from the wallet, or come from there, only change their place. */
   at: z.array(addressSchema),
   /** The money there is worth nothing, and the borrower is a program of ours. */
   practice: z.boolean(),
