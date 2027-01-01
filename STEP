@@ -1,3 +1,1 @@
-// pay a friend: who can I pay? and then the card / spend
-const p=await open('phone'),P=p.page; await P.keyboard.press('Escape'); await P.goto(new URL('/money',page.url()).href); await kit.wait(1800); print(await p.snap('n26-money-after')); 
-await P.getByRole('button',{name:'Pay',exact:true}).last().click(); await kit.wait(1400); print(await p.snap('n27-pay')); print((await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(-600)); print(String(await kit.pressable(P)).slice(-400));
+const p=await open('phone'),P=p.page; await P.getByText('Send by link').last().click(); await kit.wait(1500); print(await p.snap('n28-sendlink')); print((await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500)); print(String(await kit.pressable(P)).slice(-350));
