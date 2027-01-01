@@ -197,6 +197,7 @@ export const HARMLESS: Readonly<Record<VenueIntentKind, Harmless>> = {
   create_sub_account: ELSEWHERE,
   approve_builder_fee: ELSEWHERE,
   claim_rewards: ELSEWHERE,
+  set_referrer: ELSEWHERE,
   withdraw: ELSEWHERE,
   usd_send: ELSEWHERE,
   market_margin_transfer: ELSEWHERE,

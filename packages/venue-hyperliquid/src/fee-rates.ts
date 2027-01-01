@@ -51,6 +51,9 @@ export function spotPairTerms(
   return { known: true, value: quotes.has(base) ? QUOTE_PAIR_TERMS : ACCOUNT_RATE_TERMS };
 }
 
+/** External (docs, "Referrals", read 1 Jan 2027): 4% off for the first $25M somebody trades, and 10% of their fees to the one they named. */
+export const REFERRAL_TERMS = { takesOff: parseAmount('0.04'), pays: parseAmount('0.1') } as const;
+
 /**
  * External: the account's own rates from `userFees`, before a market's terms. `activeReferralDiscount` isn't in the `user*Rate` figures:
  * the venue takes it off a fee, never off a rebate (the same formula). One that can't be read leaves every rate not known.

@@ -53,6 +53,8 @@ export interface Around {
   readonly silent: (market: MarketId) => boolean;
   readonly funding: (market: MarketId) => Quote['funding'];
   readonly now: Time;
+  /** Read from an address alone, where the stops that our server holds never show. Then the title speaks of the exchange's list, which is read. */
+  readonly addressOnly?: true;
 }
 interface Ranked extends Danger {
   readonly rank: number;
@@ -241,7 +243,9 @@ function ranked(around: Around): Ranked[] {
             ? SHORT[cover.not.worth](name, guard)
             : covered > ZERO
               ? `${name}: ${num(sub(size, covered))} of ${num(size)} has no ${guard}`
-              : `${name} has no ${guard}`,
+              : cover.kind === 'unread' && !around.addressOnly
+                ? `${name}: not every ${guard} is read yet`
+                : `${name} has no ${guard}`,
         when: toEnd === null ? goes(move) : `at worst, ${goes(move)}`,
         ...moved(against(one, move > ZERO ? move : ZERO)),
         fix: fired ? null : fix,
@@ -469,7 +473,9 @@ export function leavingOf(around: Pick<Around, 'account' | 'equity' | 'fills' | 
   const open = covers.filter(({ cover }) => cover.kind !== 'whole').sort((a, b) => (worth(a.one) > worth(b.one) ? -1 : 1));
   const fired = open.filter((one) => one.fired);
   const part = open.filter(({ cover, fired }) => !fired && cover.kind === 'part');
-  const none = open.filter(({ cover, fired }) => !fired && cover.kind !== 'part');
+  // Until the stops that our server holds are read too, nobody can say that there is none.
+  const unread = open.filter(({ cover, fired }) => !fired && cover.kind === 'unread');
+  const none = open.filter(({ cover, fired }) => !fired && cover.kind !== 'part' && cover.kind !== 'unread');
   const noneWord = 'stop loss';
   const there = [
     stops && `${stops} ${stops === 1 ? 'stop loss' : 'stop losses'}`,
@@ -484,6 +490,7 @@ export function leavingOf(around: Pick<Around, 'account' | 'equity' | 'fills' | 
     none.length > 0
       ? `${none.length > 2 ? `${none.length} positions` : joined(none.map(({ one }) => coinOf(one.symbol)))} ${none.length === 1 ? 'has' : 'have'} no ${noneWord} you can count on.`
       : '',
+    unread.length > 0 ? `Not every stop loss on ${joined(unread.map(({ one }) => coinOf(one.symbol)))} is read yet.` : '',
     ...part.map(
       ({ one, cover }) =>
         `The ${stopNoun(one.side)} on ${coinOf(one.symbol)} covers only ${num(dec(cover.covers) ?? ZERO)} of ${num(dec(one.size) ?? ZERO)}.`,

@@ -1779,6 +1779,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
           refuse(this.venue.id, 'not_offered', 'a withdrawal from a sub-account is not offered: move the funds to the main account first');
         }
         return;
+      case 'set_referrer':
+        return refuse(this.venue.id, 'not_offered', `${this.venue.displayName} has no referrals`);
       case 'claim_rewards':
         if (this.owedRewards(state.owner).length === 0) refuse(this.venue.id, 'venue_rejected', 'there is nothing to claim');
         return;
@@ -4039,6 +4041,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         if (compare(intent.maxFeeBps, ZERO) === 0) state.builderApprovals.delete(intent.builder.toLowerCase());
         else state.builderApprovals.set(intent.builder.toLowerCase(), intent.maxFeeBps);
         return accepted(null, null);
+      case 'set_referrer':
+        return refused('not_offered', `${this.venue.displayName} has no referrals`);
       case 'claim_rewards': {
         const owed = this.owedRewards(state.owner);
         if (owed.length === 0) return refused('venue_rejected', 'there is nothing to claim');

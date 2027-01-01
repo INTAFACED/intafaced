@@ -4382,6 +4382,66 @@ body {
   }
 }
 
+/* Pro or not: at the same place on both pages, in the line over the button. */
+.ph .f-go .f-note.switched {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  margin-bottom: 6px;
+  padding-inline-start: calc(var(--pad) - 12px);
+  text-align: start;
+  & > span {
+    flex: 1;
+  }
+}
+.ph .p-switch {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding-inline: 8px 2px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--w2);
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -7px 0;
+  }
+  & i {
+    position: relative;
+    width: 30px;
+    height: 18px;
+    border-radius: 9px;
+    background: rgba(var(--t3), 0.14);
+    box-shadow: inset 0 0 0 1px rgba(var(--t3), 0.3);
+  }
+  & i::after {
+    content: '';
+    position: absolute;
+    inset-block-start: 3px;
+    inset-inline-start: 3px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--w3);
+  }
+  &[aria-checked='true'] {
+    color: var(--w1);
+    & i {
+      background: var(--plate);
+      box-shadow: inset 0 0 0 1px rgba(var(--t1), 0.55);
+    }
+    & i::after {
+      inset-inline-start: 15px;
+      background: rgb(var(--t1));
+    }
+  }
+}
+
 /* ---- the review, held until it fills */
 .ph .sure {
   display: flex;
@@ -4641,7 +4701,7 @@ body {
   & .lossDetails[aria-expanded='true']::before {
     content: '▾ ';
   }
-  &[data-loss='simple'] > :is(.f-chips, .f-row, .f-ends, .f-chart, .facts, .f-when:not(:has(input))) {
+  &[data-loss='simple'] > :is(.f-chips.small, .f-row, .f-ends, .f-chart, .facts, .f-when:not(:has(input))) {
     display: none;
   }
   & + .f-go .f-note {

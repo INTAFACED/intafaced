@@ -119,6 +119,7 @@ describe('assertSignerMaySign', () => {
       'revoke_agent',
       'set_account_mode',
       'set_position_mode',
+      'set_referrer',
       'spot_perps_transfer',
       'staking_delegate',
       'staking_transfer',

@@ -25,6 +25,18 @@ export const venueDepositRouteSchema = z.object({
   namesAccount: z.literal(true).optional(),
 });
 export type VenueDepositRoute = z.infer<typeof venueDepositRouteSchema>;
+/** Money that goes in over Circle. Never a plain transfer: what is sent to `address` that way is lost. What arrives is the amount less the fee. */
+export const venueCircleRouteSchema = venueDepositRouteSchema.extend({
+  minimum: decimal,
+  circle: z.object({
+    fee: decimal,
+    domain: z.number().int().min(0),
+    forwarder: address,
+    tokenName: z.string().min(1),
+    tokenVersion: z.string().min(1),
+  }),
+});
+export type VenueCircleRoute = z.infer<typeof venueCircleRouteSchema>;
 
 export const venueStatusSchema = z.union([
   z.object({ enabled: z.literal(false) }),
@@ -41,6 +53,7 @@ export const venueStatusSchema = z.union([
       label: z.literal('TEST').optional(),
       chainId: z.number().int().nullable(),
       deposit: venueDepositRouteSchema.nullable().optional(),
+      circleDeposit: venueCircleRouteSchema.nullable().optional(),
     })
     .passthrough(),
 ]);

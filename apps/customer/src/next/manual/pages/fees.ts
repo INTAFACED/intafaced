@@ -18,7 +18,7 @@ export default {
   title: 'Fees and funding',
   part: 'Trade',
   asked: ['fee', 'funding', 'funding rate', 'commission', 'slippage', 'spread', 'maker', 'taker', 'maker fee', 'taker fee'],
-  about: ['History and funding paid', 'Activity and results'],
+  about: ['History and funding paid', 'Activity and results', 'Referral at the exchange'],
   opens:
     'A fee is taken each time an order fills, so once when you open and once when you close. Funding is a payment between longs and shorts every hour while a trade stands.',
   parts: [
@@ -51,6 +51,10 @@ export default {
               'A [limit order](order-types) that waits for its price has a lower rate than one that fills at once.',
             ],
             ['It holds two parts:', 'the exchange’s fee and ours. The app shows them as one figure.'],
+            [
+              'A referral lowers the exchange’s part.',
+              'Once you have money to trade with, Money asks whether we may be named as yours. Your wallet signs the yes, and it can’t be changed later.',
+            ],
           ],
         },
       ],

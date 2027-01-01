@@ -1,8 +1,10 @@
 # What the cloud builds by itself
 
-GitHub starts a cloud session on each issue of ours, also one a workflow of ours opens, that is opened with the label `bug`, `defect`, `flaky` or `flaky-test`, and on each issue or pull request that gets the label `cloud`.
+GitHub starts a cloud session on each issue of ours that is opened with the label `bug`, `defect`, `flaky` or `flaky-test`, and on each issue or pull request that gets the label `cloud`.
 
 ## Give it work
+
+**An issue that one of our workflows opened starts nothing,** not even when we add the label `cloud` (tried on 1 January 2027 with #21541, while an issue of our own started within a minute). Until that is changed, a builder on our machines takes it.
 
 - **A build job:** open an issue here with only the label `cloud`. It says what a person can do then, where in the code, "Done when" in things a test can show, and the steps that lead a person to it. Its branch ends in `fix-<number>`; the pull request says `Fixes #<number>`. A big job is several issues that don't touch the same files.
 - **A red check:** give your pull request the label `cloud`, and leave its branch alone from then on.

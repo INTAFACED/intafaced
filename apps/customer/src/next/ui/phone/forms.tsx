@@ -19,9 +19,9 @@ import { OrderNote } from '../columns/note.tsx';
 import { SmallerLine } from '../columns/SmallerLine.tsx';
 import { leastOf } from '../../base/smaller-next.ts';
 import { useSmallerNext } from '../../base/use-smaller-next.ts';
-import { LOSS_LEVERAGE, LOSS_QUESTION, LOSS_SHARES, lossStop, NO_RANGE } from '../../base/loss.ts';
+import { LOSS_EMPTY, LOSS_LEVERAGE, LOSS_QUESTION, LOSS_SHARES, lossStop, NO_RANGE } from '../../base/loss.ts';
 import { useLossUnit } from '../../base/use-loss-unit.ts';
-import { openPart } from '../../base/cover.ts';
+import { heldByUs, openPart } from '../../base/cover.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
 import { useFrozen } from '../../base/frozen.ts';
@@ -105,6 +105,8 @@ import { PhoneCandles } from './candles.tsx';
 import { feeAhead } from '../columns/outcome.ts';
 import { costs, exact, gets, makes } from './cents.ts';
 import { Finger } from './finger.tsx';
+import { ProSwitch } from './pro-switch.tsx';
+import { ProForm, usePro, type ProProps } from './pro-way.ts';
 import { Slider } from './slider.tsx';
 import { useOpens, useTyping } from './opens.ts';
 import { placeOf } from './place.ts';
@@ -145,7 +147,7 @@ const good = (t: string): Dec | null => {
  * a comma on this keyboard and no point, so "12,345" may be twelve and a bit: `small` says when only that fits, from the two ways to read it.
  */
 type Small = (thousands: Dec, decimals: Dec) => boolean;
-function useTyped(
+export function useTyped(
   value: string,
   set: (t: string) => void,
   small?: Small,
@@ -167,7 +169,7 @@ function useTyped(
   };
 }
 /** An amount of a coin: more than there is can't be meant, unless it is a round thousand. */
-const within =
+export const within =
   (have: Dec | null | undefined): Small =>
   (big, d) =>
     !!have && !d.endsWith('.000') && cmp(big, have) > 0;
@@ -390,12 +392,14 @@ export function GoBar({
   answer,
   beside,
   step,
+  mode,
 }: {
   off: boolean;
   press(): void;
   /** The finger is down on it: what the next page asks can go out now. */ begins?: () => void;
   children: ReactNode;
   step?: Step | undefined;
+  /** A switch for the whole page, in the line over the button. */ mode?: ReactNode;
   note?: ReactNode;
   /** What the amount means, right over the button while the keyboard hides the rest. */ answer?: ReactNode;
   /** What this order puts in danger, and the size that is safe: it never scrolls away under this bar (#18811). */ beside?: ReactNode;
@@ -410,7 +414,12 @@ export function GoBar({
   return (
     <div className="f-go">
       {beside}
-      {says ? <div className="f-note">{says}</div> : null}
+      {says || mode ? (
+        <div className={`f-note${mode && !types ? ' switched' : ''}`}>
+          <span>{says}</span>
+          {types ? null : mode}
+        </div>
+      ) : null}
       {/* A press can already have picked its target before pointerdown (#17918). Retire that button when its job changes. */}
       <button
         key={step?.words ?? ''}
@@ -574,6 +583,11 @@ const Waiting = ({ side, limit, quote }: { side: Side; limit: Dec; quote: Quote 
 };
 // ---------------------------------------------------------------- long and short
 export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; at: number }): JSX.Element {
+  const plug = usePlug(),
+    { on } = usePro(plug);
+  return on ? <ProForm page={page} at={at} /> : <Calm page={page} at={at} />;
+}
+function Calm({ page, at }: ProProps): JSX.Element {
   const back = useBackAgain(usePlug(), page);
   return <TradeFields key={back.nth} page={page} at={at} back={back} />;
 }
@@ -811,7 +825,12 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
   };
   // As a share of what they trade with. Nothing typed and nothing picked is the first of them, as it was where they came from.
   const part_ = byRisk ? (share ?? (!byLoss && text === '' ? FIRST_RISK : null)) : null,
-    risk = byRisk ? (part_ ? riskOf(account, part_) : amount) : null;
+    risk = byRisk ? (part_ ? riskOf(account, part_) : amount) : null,
+    /** What that share of the account is in dollars: a first loss is chosen by what it costs, not worked out from a percentage. */
+    lossIs = (of: Dec): string | null => {
+      const sum = riskOf(account, of);
+      return sum && cash(sum);
+    };
   const size: Size | null = byRisk
     ? risk
       ? { in: 'risk', amount: risk, ...(byLoss ? { atReach: false } : {}) }
@@ -878,6 +897,8 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
     /** Why it can't go to the review. It stands at the button, where it is in sight. */ stuck =
       access ??
       blocked ??
+      // Nothing waits for the exchange while nobody has said an amount.
+      (byLoss && text === '' && !share ? LOSS_EMPTY : null) ??
       waiting ??
       (byLoss && text !== '' && !risk ? 'Enter a loss above zero.' : null) ??
       (byLoss && risk && kind === 'at' && !limit ? 'Enter a limit price above zero.' : null) ??
@@ -994,7 +1015,13 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
           share={part_ ?? share}
           pick={pick}
           {...(against ? {} : { tabs: <By on={by} turn={turnTo} offer={preference.enabled} coins={coins} /> })}
-          {...(byRisk ? { shares: byLoss ? LOSS_SHARES : RISKS.map((x) => [pct(x, 1, false).replace('.0%', '%'), x] as const) } : {})}
+          {...(byRisk
+            ? {
+                shares: byLoss
+                  ? LOSS_SHARES.map(([word, x]) => [lossIs(x) ?? word, x] as const)
+                  : RISKS.map((x) => [pct(x, 1, false).replace('.0%', '%'), x] as const),
+              }
+            : {})}
           {...(against
             ? {
                 shares: REDUCTIONS,
@@ -1250,6 +1277,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
         step={asks}
         press={() => draft && ready && open({ k: 'sure', draft, ...(by === 'worth' && smaller ? { beside: smaller.next } : {}) }, at)}
         begins={() => beginReview(plug, draft)}
+        mode={plug.mode === 'watching' ? undefined : <ProSwitch />}
         beside={
           impactNotice ? (
             <>
@@ -1874,7 +1902,7 @@ export function ExitForm({
             <Fact
               name={
                 stops
-                  ? `Your ${stopNoun(p.coin ? 'coin' : p.side)} until now`
+                  ? `Your ${stopNoun(p.coin ? 'coin' : p.side)} ${heldByUs(p) ? 'on our server, stays' : 'until now'}`
                   : standing
                     ? 'Your first target until now'
                     : 'Your target until now'
