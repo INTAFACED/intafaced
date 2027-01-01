@@ -276,6 +276,14 @@ export class GetPaid implements Part {
       { weight: 5, does: () => this.tight(who()) },
       { weight: 9, does: some(buys, (b) => this.nextMonth(b)) },
       {
+        // Seldom by chance alone: it needs an account, a month that is still ahead, and a look at it before its time is over.
+        weight: 3,
+        does: some(
+          () => this.buys.filter((b) => b.who.hasAccount && b.key === null && !b.who.frozen.now && this.ahead(b).length > 0),
+          (b) => this.nextMonth(b, 'freezes'),
+        ),
+      },
+      {
         weight: 5,
         does: some(
           () => this.buys.filter(this.hasMonths),
@@ -584,11 +592,11 @@ export class GetPaid implements Part {
     }
   }
   /** The next month of somebody comes, and just before it they stop, freeze everything or hear that it costs less. */
-  private async nextMonth(b: Buy): Promise<void> {
+  private async nextMonth(b: Buy, sure?: 'freezes'): Promise<void> {
     const { dice, people, book, world, rounds } = this.town;
     const [next] = this.ahead(b).sort((x, y) => Number(x.validAfter - y.validAfter));
     if (next === undefined) return;
-    const how = dice.one(['freezes', 'freezes', 'stops', 'costs less', 'costs less', 'is short', 'is short', 'nothing'] as const);
+    const how = sure ?? dice.one(['freezes', 'freezes', 'stops', 'costs less', 'costs less', 'is short', 'is short', 'nothing'] as const);
     if (how === 'freezes' && b.who.hasAccount && !b.who.frozen.now) people.freeze(b.who, true);
     book.say(`${b.who.key} ${how}, and then the day of ${next.name} comes`);
     if (how === 'stops') await this.stop(b, dice.chance(0.5));
@@ -615,7 +623,7 @@ export class GetPaid implements Part {
     }
     await until(next.validAfter + 5n);
     if (dice.chance(0.5)) await until(next.validBefore - BigInt(dice.whole(60, 2_900)));
-    if (how === 'freezes' && b.who.hasAccount && dice.chance(0.6)) {
+    if (how === 'freezes' && b.who.hasAccount && (sure !== undefined || dice.chance(0.6))) {
       people.freeze(b.who, false);
       // Whoever opens it again mostly looks at once at what it kept back, and wants that month after all.
       if (dice.chance(0.7)) {
