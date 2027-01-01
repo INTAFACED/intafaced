@@ -1,3 +1,0 @@
-await page.goto(new URL('/home',page.url()).href); await kit.wait(1500); await page.getByText('Everything you can do').first().click(); await kit.wait(2000); print(page.url(),await t.snap('n42-everything'));
-const k=await kit.venueBook(user); print(kit.bookLine(k));
-await page.goto(new URL('/markets',page.url()).href); await kit.wait(2500); print(await t.snap('n43-markets'));
