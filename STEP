@@ -1,3 +1,9 @@
-const q = globalThis.friend; const s=(n)=>new Promise(r=>setTimeout(r,n));
-await q.getByRole('button',{name:'Let others find me'}).click({force:true}); await s(5000);
-print((await q.locator('body').innerText()).slice(-700)); print((await kit.pressable(q)).slice(-500));
+const s=(n)=>new Promise(r=>setTimeout(r,n)); await page.bringToFront();
+await t.go('/my/limits'); await t.draws(60); await s(5000); await t.draws(30);
+const let_ = page.getByRole('button',{name:'Let payments go again'}); if (await let_.count()) { await let_.click(); await t.draws(60); await s(4000); }
+print((await page.locator('main').last().innerText()).slice(0,400));
+await t.go('/money'); await t.draws(60); await s(5000);
+await page.getByRole('tab',{name:'People'}).click(); await t.draws(60);
+const pane = page.getByRole('region',{name:'Move, send, add',exact:true});
+await pane.getByRole('textbox',{name:'To'}).fill('@trader_3fabc860e1c5'); await pane.getByRole('textbox',{name:'They get $'}).fill('3'); await pane.getByRole('button',{name:'Every month'}).click(); await t.draws(60); await s(5000); await t.draws(30);
+print((await pane.innerText()).replace(/\n+/g,' | ').slice(0,700)); print((await kit.pressable(page)).slice(-500));
