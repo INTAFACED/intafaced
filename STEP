@@ -1,4 +1,4 @@
-await s.page.getByRole('button', { name: 'Join Blue Harbour Walk' }).click();
-await s.page.waitForTimeout(8000);
-await s.snap('03-joined');
-return [s.page.url(), (await s.page.locator('body').innerText()).slice(0,900), await kit.pressable(s.page).then(x=>String(x).slice(0,700))]
+await s.page.getByRole('button', { name: 'Trade Bitcoin' }).click();
+await s.page.waitForTimeout(4000);
+await s.snap('04-first-ticket');
+return [(await s.page.locator('dialog, [role=dialog]').last().innerText().catch(async()=>(await s.page.locator('body').innerText()))).slice(0,500), await kit.pressable(s.page).then(x=>String(x).slice(-600))]
