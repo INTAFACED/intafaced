@@ -1,6 +1,3 @@
-await page.getByRole('button',{name:'Close',exact:true}).first().click().catch(()=>{});
-await t.go('/'); await page.waitForTimeout(1500);
-await page.getByText('Follow a trader',{exact:true}).first().click(); await page.waitForTimeout(7000); await t.snap('follow');
-const a=(await page.locator('body').innerText()).replace(/\n+/g,' · ').replace(/0x[0-9a-fA-F]{6,}[^ ·]*/g,'[acct]');
 const btns=(await page.locator('button:visible, input:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.placeholder||e.innerText||'').replace(/\s+/g,' ').trim()).filter(Boolean))).map(x=>x.replace(/0x[0-9a-fA-F]{4,}[^ ]*/g,'[acct]'));
-return {a:a.slice(0,1800), btns: btns.slice(6,40)};
+const a=(await page.locator('body').innerText()).replace(/\n+/g,' · ').replace(/0x[0-9a-fA-F]{6,}[^ ·]*/g,'[acct]');
+return {n:btns.length, tail: btns.slice(40), a: a.slice(-1500)};
