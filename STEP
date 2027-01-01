@@ -1,7 +1,1 @@
-const sum = async () => { const a = (await page.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | '); const i = a.indexOf('Pay by name'); return a.slice(i, i + 380); };
-print('1 ' + await sum());
-const am = page.locator('input:visible[placeholder="0"]').first(); if (await am.count()) await am.fill('5'); await page.waitForTimeout(1500);
-const go = page.locator('button.m-go:visible').last(); print('go ' + (await go.innerText())); await go.click({ timeout: 4000 }); await page.waitForTimeout(1800);
-const ins = page.locator('input:visible'); for (let i = 0; i < await ins.count(); i++) { const e = ins.nth(i), ty = await e.getAttribute('type'), ml = await e.getAttribute('maxlength'); if (ty === 'checkbox') await e.check().catch(() => {}); else if (ml === '4') await e.fill('abcd'); }
-await page.waitForTimeout(500); print('2 ' + await sum()); print((await page.locator('button:visible').evaluateAll((x) => x.map((y) => y.innerText.replace(/\s+/g, ' ').slice(0, 30)))).slice(-8).join(' ; '));
-const h = page.locator('button:visible').filter({ hasText: /^Hold to/ }).last(); if (await h.count()) { await h.hover(); await page.mouse.down(); await page.waitForTimeout(2300); await page.mouse.up(); await page.waitForTimeout(12000); print('3 ' + await sum()); } await t.snap('sent');
+await t.go('/home'); await t.go('/money'); await page.waitForTimeout(12000); const a = (await page.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | '); print((a.match(/You can spend \| [^|]+/) ?? [''])[0]); const j = a.indexOf('Recent transfers'); print(a.slice(j, j + 170)); print('receipt shown: ' + await page.locator('details.pd-win:visible').count());
