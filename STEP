@@ -1,6 +1,4 @@
 const T = async (pg) => (await pg.locator('body').innerText()).replace(/^[\s\S]*?\nDesk\n/, '').replace(/\n+/g,' | ');
-await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-await kit.clock('2027-01-08T08:00:00Z'); await page.waitForTimeout(8000);
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(5000); if (await page.locator('.veil').count()) await page.keyboard.press('Escape');
-await t.snap('pd6'); const a = await T(page); const i = a.indexOf('Pay yourself |'); 
-return { top: a.slice(0,600), pay: a.slice(i, i+300), press: (await kit.pressable(page)).slice(-1200) };
+await page.getByRole('button', { name: /^Pay yourself What your wins/ }).click(); await page.waitForTimeout(5000); await t.snap('pd7');
+const a = await T(page); const i = a.lastIndexOf('What your wins can pay for');
+return { a: a.slice(i, i+700), press: (await kit.pressable(page)).slice(-500), got: JSON.stringify(kit.phone()).slice(0,600) };
