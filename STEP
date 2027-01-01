@@ -15,4 +15,14 @@ const go2 = async (act, name) => { const r = await F.review(act); if (name) awai
 const exs = async (w = t) => { const b = await kit.venueBook(w.user ?? user); return b.positions.map((p) => `${p.side} ${p.size} ${p.symbol} @${p.entryPrice} ${p.marginMode} ${p.leverageBps / 10000}x upnl ${p.unrealisedPnl}`).join('; ') + ' || ' + b.orders.map((o) => `${o.side} ${o.remaining}/${o.amount} ${o.symbol} ${o.type} ${o.trigger?.role ?? ''}${o.trigger?.price ?? ''} px ${o.price}${o.reduceOnly ? ' RO' : ''}${o.waitsForEntry ? ' waits' : ''}`).join('; ') + ' || free ' + Number(await kit.venueMoney(w.user ?? user)) / 1e18; };
 const key = async (k, ms = 1200) => { await off(); await P.keyboard.press(k); await P.waitForTimeout(ms); };
 const esc = async (n = 4) => { for (let i = 0; i < n; i++) { await P.keyboard.press('Escape'); await P.waitForTimeout(120); } };
-print(t.size, (await exs()).slice(0,160))
+const fakePush = async (page) => { await page.context().grantPermissions(['notifications'], { origin: kit.PUBLIC }).catch((e) => print('grant ' + e.message)); await page.addInitScript(() => {
+  const b64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  try { Object.defineProperty(Notification, 'permission', { get: () => 'granted' }); Notification.requestPermission = async () => 'granted'; } catch {}
+  const make = (s) => s && ({ endpoint: s.endpoint, expirationTime: null, options: {}, toJSON: () => s, unsubscribe: async () => { localStorage.removeItem('walk-push'); return true; } });
+  PushManager.prototype.getSubscription = async () => make(JSON.parse(localStorage.getItem('walk-push') ?? 'null'));
+  PushManager.prototype.subscribe = async () => { const k = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']); const s = { endpoint: 'https://fcm.googleapis.com/fcm/send/walk-' + Math.random().toString(36).slice(2), keys: { p256dh: b64(await crypto.subtle.exportKey('raw', k.publicKey)), auth: b64(crypto.getRandomValues(new Uint8Array(16))) } }; localStorage.setItem('walk-push', JSON.stringify(s)); return make(s); };
+}); };
+await size(); await fakePush(P); await P.goto(kit.PUBLIC + '/trade/futures'); await t.settle(); await P.waitForTimeout(2500);
+await err('trade', async () => JSON.stringify(await t.long('BTC', 20000, { stop: 58000, leverage: 10 })).slice(0, 300)); print(await exs());
+await err('ask', async () => { await esc(2); await P.waitForTimeout(2500); await t.snap('ask'); return sq(P.locator('.tellme-bar')); });
+await err('yes', async () => { await P.locator('.tellme-bar button').first().click(); await P.waitForTimeout(5000); await t.snap('ask2'); return (await sq(P.locator('.tellme-bar'))) + ' PHONE ' + JSON.stringify(kit.phone()); });
