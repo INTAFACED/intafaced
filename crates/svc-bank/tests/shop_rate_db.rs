@@ -60,13 +60,11 @@ fn without_a_fresh_rate_that_agrees_nothing_leaves_anybody() {
         minor: "45000",
         debit: "243",
     };
+    let never = uuid();
     let refused = |why: &str| {
         assert!(not_now(&k, &shop, "45000"), "{why}");
-        assert_eq!(
-            pay(&k, HOLDER, &shop, &bill(&uuid())).code(),
-            "bank.shop_not_now",
-            "{why}"
-        );
+        let said = pay(&k, HOLDER, &shop, &bill(&never));
+        assert_eq!(said.code(), "bank.shop_not_now", "{why}");
         assert_eq!(rings(&k), [why]);
         assert_eq!(has(&k, HOLDER), "40", "{why}");
         assert_eq!(count(&k, "SELECT count(*) FROM bank.shop_payments"), 0);
