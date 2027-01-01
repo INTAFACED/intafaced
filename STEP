@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","10","Oh, it picked the stop itself: if ETH rises to 1,658.2 it buys back, loss about 100. That's my stop loss I guess, it doesn't say the words stop loss here though. About 4,000 dollars of ETH, fine. Review."]);
+await globalThis.nc.do(print, ["press","Review"]);
