@@ -1,8 +1,4 @@
-await page.locator('.fo-offer').getByRole('button',{name:'Stop loss 10% away'}).click();
-const b = page.getByRole('button',{name:'Copy trader'}).first();
-for (let i=0;i<9;i++){ await page.waitForTimeout(4000); if (await b.count()) break; }
-if (await b.count()) { await b.click(); await page.waitForTimeout(800);
-const p = page.locator('.fo-copy .picks button'); if (await p.count()) await p.first().click();
-await page.getByRole('button',{name:'Start copying'}).click();
-for (let i=0;i<8;i++){ await page.waitForTimeout(3000); if (await page.getByRole('button',{name:'Stop following'}).count()) break; }
-await t.snap('copying'); print((await page.locator('.fo-follows').innerText()).slice(0,600)); } else print('no copy button '+(await page.locator('.fo-hero').innerText()).slice(0,500))
+await page.locator('.fo-side button').filter({hasText:'One that gained, and so would you'}).click();
+for (const w of ['stop following','stop copying']) { const a = await t.ask(w); await page.waitForTimeout(1200); await t.snap('laptop-'+w.replace(' ','-')); print('ASK', w, String(a).slice(0,400)); }
+await page.keyboard.press('Enter'); await page.waitForTimeout(3000); await t.snap('laptop-there'); print(page.url(), await page.getByRole('button',{name:'Stop following'}).count());
+await page.goto(kit.PUBLIC+'/trade/futures'); await page.waitForTimeout(3000); const d = await t.ask('stop following'); await page.waitForTimeout(1000); await t.snap('desk'); print('DESK', String(d).slice(0,400)); await page.keyboard.press('Enter'); await page.waitForTimeout(4000); print(page.url(), await page.getByRole('button',{name:'Stop following'}).count());
