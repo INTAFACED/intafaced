@@ -124,7 +124,11 @@ export class Places {
     const same = its.find((one) => isCall(one, call));
     return same === undefined ? null : { one: same, gives: false };
   }
-  /** What holds up everything behind it, and nobody has asked for since then. It was given up, or its time is over, so nobody will raise it. */
+  /** The network would refuse it now, so it isn't raised. Then it doesn't hold up the others for long either. */
+  letGo(what: string): void {
+    this.asked.delete(what);
+  }
+  /** What holds up everything behind it, and nobody has asked for since then. It was given up, its time is over or it would be refused, so nobody raises it. */
   async forsaken(since: Date): Promise<readonly NotedWaiting[]> {
     return (await this.line()).filter((one) => one.tooLow && one.at < since && !this.asked.has(one.what));
   }

@@ -98,6 +98,9 @@ it('names what nobody asks for any more, and only when it holds the others up', 
   const its = places(line, note(hash(1), 5, 'asked'), note(hash(2), 6, 'left'), note(hash(3), 7, 'new', 900), note(hash(4), 8, 'enough'));
   await its.of('asked', call);
   expect((await its.forsaken(new Date(500))).map((one) => one.what)).toEqual(['left']);
+  // Asked for, and the network would refuse it.
+  its.letGo('asked');
+  expect((await its.forsaken(new Date(500))).map((one) => one.what)).toEqual(['asked', 'left']);
 });
 it('offers a tenth more of both than the one it takes the place of, and never less than what is asked now', () => {
   const there = { most: 1_000n, tip: 80n };
