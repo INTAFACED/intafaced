@@ -1,5 +1,4 @@
 const o = globalThis.froz;
-await o.snap('frozen-dialog-l');
-const s = await o.page.locator('body').innerText();
-const d = (await o.page.locator('[role=dialog],[role=alertdialog]').allInnerTexts()).join('\n');
-return 'DIALOG:\n' + d.slice(0,2500);
+await o.page.getByRole('link', { name: 'Your security' }).click(); await o.page.waitForTimeout(9000);
+await o.snap('frozen-security-l');
+return (await o.page.locator('body').innerText()).slice(0,2000) + '\nURL ' + new URL(o.page.url()).pathname;
