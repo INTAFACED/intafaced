@@ -1,0 +1,14 @@
+const Q = 'how much did I make in the last 7 days';
+for (const size of ['laptop', 'phone']) {
+  const one = await open(size);
+  const h = await one.holdBack('venue/account-history', { fail: 503 });
+  const room = size === 'laptop' ? '/trade/futures?symbol=BTC-PERP' : '/home';
+  await one.go(room);
+  print(`${size}, history fails: ${await one.ask(Q)}`);
+  print(await one.snap(`${size}-fails`));
+  if (size === 'laptop') print(`30 days: ${await one.ask('how much did I make in the last 30 days')}`);
+  print(await h.letGo());
+  await one.go(room);
+  print(`${size}, history answers: ${await one.ask(Q)}`);
+  print(await one.snap(`${size}-answers`));
+}
