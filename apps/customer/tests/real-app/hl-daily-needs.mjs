@@ -7,7 +7,7 @@
  * (hl-testnet-send.yml).
  */
 import { pathToFileURL } from 'node:url';
-import { createPublicClient, erc20Abi, formatUnits, http, parseUnits } from 'viem';
+import { createPublicClient, erc20Abi, formatUnits, http, parseUnits, withRetry } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { HL_TESTNET_WALLET_NODE } from '../../../../tooling/scripts/local-test-venue.mjs';
 import { hlLiveKey } from './hl-file-run.mjs';
@@ -78,17 +78,10 @@ export async function holds(owner) {
 }
 
 /** Every question is asked up to four times: one without an answer says nothing about the money. */
-async function asked(what, read) {
-  for (let tries = 1; ; tries += 1) {
-    try {
-      return await read();
-    } catch (error) {
-      if (tries === 4) throw new Error(`${what} isn't known: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`);
-      // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- an outside network that gave no answer is asked again a moment later
-      await new Promise((done) => setTimeout(done, 5_000));
-    }
-  }
-}
+const asked = (what, read) =>
+  withRetry(read, { retryCount: 3, delay: 5_000 }).catch((error) => {
+    throw new Error(`${what} isn't known: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`);
+  });
 
 export async function enoughFor(files, { trading, onArbitrum, say = console.log }) {
   const [has, there] = await Promise.all([

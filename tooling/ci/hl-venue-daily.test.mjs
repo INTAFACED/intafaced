@@ -129,6 +129,13 @@ test('a short or unknown wallet stops before anything starts, and says what is m
     enoughFor([DEPOSIT, FROZEN, MONEY], reads),
     /38\.6 test USDC .* needs 41\.8 .*: 3\.2 is missing\. Nothing was started/,
   );
+  let asked = 0;
+  const silent = async () => {
+    asked += 1;
+    throw new Error('TEST no answer');
+  };
+  await assert.rejects(enoughFor([FROZEN], { ...reads, trading: silent }), /isn't known: TEST no answer/);
+  assert.equal(asked, 4);
   await enoughFor([FROZEN], reads);
   await enoughFor([DEPOSIT, FROZEN, MONEY], { ...reads, trading: async () => usd(41.8) });
 });
