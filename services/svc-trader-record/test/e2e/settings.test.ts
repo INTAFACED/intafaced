@@ -41,7 +41,7 @@ it('without a share of the exchange’s limit no request leaves, and it says so 
   await w.until(async () => (await w.call('/ready')).body.ready === true, 'the service goes round');
   expect((await throughout(2_000, () => w.reads())).flat()).toEqual([]);
   expect((await w.call('/ready')).body).toMatchObject({ ready: true, exchangeShare: 'not set' });
-  expect((await w.call('/v1/pace')).body).toEqual({ pointsPerMinute: null, small: null, middle: null, keepDays: null });
+  expect((await w.call('/v1/pace')).body).toEqual({ pointsPerMinute: null, small: null, middle: null, keepDays: 90 });
   expect((await w.call('/v1/verify')).status).toBe(200);
   await w.service.kill();
 
@@ -60,7 +60,7 @@ it('with a small share it says how long it takes, and nobody waits with an open 
   // What the tests before have asked.
   await w.reads();
   await w.asked();
-  expect((await w.call('/v1/pace')).body).toEqual({ pointsPerMinute: 50, small: 20, middle: 48, keepDays: null });
+  expect((await w.call('/v1/pace')).body).toEqual({ pointsPerMinute: 50, small: 20, middle: 48, keepDays: 90 });
   const begun = (await w.call('/v1/records', { address: first!.address })).body;
   // Nobody knows how many pages there are before every list is read.
   expect(begun.progress).toMatchObject({ minutesLeft: null, readTo: null });

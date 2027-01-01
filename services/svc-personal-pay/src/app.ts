@@ -26,6 +26,7 @@ export interface App {
   links: boolean;
   /** Whether our contract for payments to a partner is there. */
   spends: boolean;
+  cards: boolean;
   /** Something is to be sent or looked at now, and not only in the next round. */
   wake: () => void;
   /** Waits until the next round has looked, and never longer than this. */

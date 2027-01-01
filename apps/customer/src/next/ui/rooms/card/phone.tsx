@@ -1,3 +1,4 @@
+import { WalletChoice, WalletRoom } from './wallet.tsx';
 import { PassRow } from './shop-pass.tsx';
 /** Card on the phone: one page, the card first and what it can spend right under it. */
 import { useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
@@ -38,6 +39,8 @@ const Head = ({ children, more }: { children: ReactNode; more?: ReactNode }): JS
 export function CardPhone(props: ScreenProps<CardPart>): JSX.Element {
   const { owner } = props.engine,
     user = useSyncExternalStore(owner.watch, owner.read, owner.read);
+  if (user && props.at === 'wallet' && props.engine.walletCard)
+    return <WalletRoom key={user} engine={props.engine} Pane={Pane} phone back={() => props.to('')} />;
   return user ? <Yours key={user} {...props} /> : <First engine={props.engine} press={props.door} words="Sign in" makes />;
 }
 const FEW = 6;
@@ -61,7 +64,15 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
     );
   if (!now.card)
     return (
-      <First engine={engine} press={() => void now.first()} busy={now.busy === 'first'} bad={now.bad} makes={now.makes} words="Get card" />
+      <First
+        engine={engine}
+        wallet={engine.walletCard ? () => to('wallet') : undefined}
+        press={() => void now.first()}
+        busy={now.busy === 'first'}
+        bad={now.bad}
+        makes={now.makes}
+        words="Get card"
+      />
     );
   return (
     <div className="cdp">
@@ -74,6 +85,7 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
           </div>
         )}
         {making ? null : <Lately now={now} />}
+        {making ? null : <WalletChoice open={engine.walletCard ? () => to('wallet') : undefined} />}
         <Bad now={now} />
       </Pane>
       {making ? (
@@ -128,6 +140,7 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
 }
 function First({
   engine,
+  wallet,
   press,
   words,
   makes,
@@ -136,6 +149,7 @@ function First({
 }: {
   engine: CardPart;
   press(): void;
+  wallet?: (() => void) | undefined;
   words: string;
   /** Null: not known yet. */
   makes: boolean | null;
@@ -153,6 +167,7 @@ function First({
             {busy ? 'Creating card' : words}
           </button>
         )}
+        <WalletChoice open={wallet} />
         {bad ? (
           <p className="rk-warn" role="alert">
             {bad}

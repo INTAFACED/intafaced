@@ -15,6 +15,7 @@ import * as cards from './cards.js';
 import * as offers from './offers.js';
 import { buyerOf, strangerOf, type Buyer } from './people.js';
 import { toSend } from './own-send.js';
+import { myReceipt, theirReceipt } from './receipt.js';
 import type { Practice } from './practice.js';
 import { NOBODY, type GroupRow, type OfferRow } from './rows.js';
 import * as door from './shop-door.js';
@@ -135,6 +136,9 @@ export function registerRoutes(
   serve(call.OPEN_BUY_REKEY, ({ req, params, input }) => buys.rekey(app, theirs(req), { id: idOf(params), ...input }));
   serve(call.BUY_READ, ({ req, params }) => read(mine(req), idOf(params)));
   serve(call.OPEN_BUY_READ, ({ req, params }) => read(theirs(req), idOf(params)));
+  serve(call.BUY_RECEIPT, ({ req, params }) => theirReceipt(app, mine(req), idOf(params)));
+  serve(call.OPEN_BUY_RECEIPT, ({ req, params }) => theirReceipt(app, theirs(req), idOf(params)));
+  serve(call.CAME_RECEIPT, ({ req, params }) => myReceipt(app, who(req.headers), idOf(params)));
   serve(call.BUY_SIGN, ({ req, params, input }) => buys.sign(app, mine(req), { id: idOf(params), ...input }));
   serve(call.OPEN_BUY_SIGN, ({ req, params, input }) => buys.sign(app, theirs(req), { id: idOf(params), ...input }));
   serve(call.OPEN_BUY_SEND, ({ req, params }) => toSend(app, theirs(req), idOf(params)));

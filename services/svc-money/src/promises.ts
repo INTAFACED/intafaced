@@ -137,7 +137,7 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
   const { sql, network } = app;
   if (!app.rooms.includes(room)) throw unseen(`${room} isn’t on the list of those who pay from the wallets`);
   await everybodyHasCarried(app);
-  if (room === 'save' && takes.some((one) => one.to !== network.savings)) throw no('money.not_there');
+  if (room === 'save' && takes.some((one) => !network.savings.some((at) => at === one.to))) throw no('money.not_there');
   const wallet = lowerHex(given);
   const keys = takes.map((one) => one.key);
   const nonces = takes.map((one) => lowerHex(one.nonce));

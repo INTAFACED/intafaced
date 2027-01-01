@@ -1,7 +1,7 @@
 import { overviews } from '@intafaced/savings-contract/examples';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { SavingsNow } from '../../../plug/rooms/savings.ts';
-import { earned, firstMove, heldSays, inIt, moveNow, nextSays, reach, stateSays } from './words.ts';
+import { dollarSays, earned, firstMove, heldSays, inIt, moveNow, nextSays, reach, stateSays } from './words.ts';
 
 const NOW = Date.parse('2026-12-31T08:04:00Z');
 // What goes in on another day says the day, not the hour.
@@ -46,6 +46,20 @@ it('promises no move while the account is frozen, and says which of the two it i
   );
   expect(heldSays({ ...overviews.on, plan, held: 'unanswered' })).toMatch(/^Account status can’t be checked right now/);
   expect(heldSays({ ...overviews.on, plan, held: null })).toBeNull();
+});
+
+// Catches: "$400 goes into savings right after you confirm" while the coin is off its dollar and nothing will go in.
+it('promises no deposit while the coin is off its dollar, and says that the money can still leave', () => {
+  const off = { ...overviews.off, free: '500', dollar: { price: '0.97', isOne: false } };
+  expect(firstMove(off, '100')).toBe(
+    'USDC trades at $0.97. No deposits until it is between $0.99 and $1.01. Withdrawals and payments go on.',
+  );
+  expect(dollarSays({ ...off, dollar: { price: null, isOne: false } })).toMatch(
+    /price can’t be checked right now\. No deposits until it can\./,
+  );
+  expect(dollarSays({ ...off, dollar: { price: '1.0004', isOne: true } })).toBeNull();
+  // An answer from before it said this.
+  expect(dollarSays({ ...off, dollar: undefined })).toBeNull();
 });
 
 // Catches: "withdrawn automatically" right under "Nothing can be withdrawn right now", and an arrival that looks final while the network can still undo it.
