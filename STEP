@@ -35,4 +35,4 @@ globalThis.ways = async function (print, { builds, rounds = 3, busy = 0, hover =
   const mid = (a) => { const s = a.map((x) => x ?? 9999).sort((x, y) => x - y); return s[s.length >> 1]; };
   for (const [k, v] of Object.entries(all)) print('SUM', busy ? 'busy' : 'calm', latency, k, ['desk', 'uncovered', 'book', 'positions'].map((f) => f + ' ' + mid(v.map((x) => x[f])) + ' (' + v.map((x) => x[f]).join(',') + ')').join('  '));
 };
-await ways(print,{builds:['main','book'],rounds:5});
+await ways(print,{builds:['main','book'],rounds:5,busy:10,latency:50});
