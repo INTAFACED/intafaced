@@ -1,10 +1,9 @@
 const p = await open('phone'), pg = p.page;
-await pg.getByRole('button',{name:'Close this page'}).last().click(); await pg.waitForTimeout(2000);
-await p.snap('k-after');
-const phone = (await pg.locator('body').innerText()).match(/[^\n]*stop loss to entry[^\n]*/gi);
-await page.waitForTimeout(2000); await t.snap('k-after');
-const lapHome = (await page.locator('body').innerText()).match(/[^\n]*stop loss to entry[^\n]*/gi);
-await page.getByRole('link',{name:'Desk'}).or(page.getByRole('button',{name:'Desk'})).first().click(); await page.waitForTimeout(5000);
-await t.snap('l-desk-after');
-const desk = (await page.locator('body').innerText());
-return { phone, lapHome, orders: desk.match(/Open orders\n\d+/)?.[0], desk: desk.match(/[^\n]*stop loss to entry[^\n]*/gi), sl: desk.match(/[\d,.]+ \/ None/)?.[0] };
+const noteBtn = () => pg.getByRole('button',{name:/Write why you took it/}).or(pg.getByText('Write why you took it')).count();
+const h = await p.close('ETH', { half: true }).catch(e=>e.message.slice(0,300));
+await pg.waitForTimeout(3000); await p.snap('m-half-receipt');
+const halfNote = await noteBtn();
+await pg.getByRole('button',{name:'Done'}).click().catch(()=>{}); await pg.waitForTimeout(800);
+const f = await p.close('ETH').catch(e=>e.message.slice(0,300));
+await pg.waitForTimeout(5000); await p.snap('n-full-receipt');
+return { h, halfNote, f, fullNote: await noteBtn() };
