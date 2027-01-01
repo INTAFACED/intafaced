@@ -1,2 +1,2 @@
-t = await home(); print(String(await t.ask('add a bill')).slice(0,400)); await t.snap('q1-bill'); await t.page.keyboard.press('Enter'); await t.page.waitForTimeout(3000); await t.snap('q2-bill'); print((await t.page.locator('button:visible').allInnerTexts()).slice(-20).join(' | '));
-print(await t.page.evaluate(()=>[...document.querySelectorAll('input')].filter(i=>i.checkVisibility()).map(i=>i.getAttribute('aria-label')+'/'+i.placeholder+'/'+i.type).join(' ; ')));
+print(String(await t.safe(9500)).slice(0,300));
+t = await home(); print('ORDER', String(await t.ask('long eth 3000 stop 2%')).slice(0,900)); await t.snap('q3-typed-order');
