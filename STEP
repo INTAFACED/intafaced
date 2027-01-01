@@ -1,12 +1,3 @@
-globalThis.side = async (p, n = 900) => { for (const s of ['.y-form', '.y-say']) { const f = p.locator(s).filter({ visible: true }).last(); if (await f.count()) return (await f.locator('xpath=ancestor::*[self::section or self::aside or @role="dialog"][1]').innerText().catch(() => f.innerText())).replace(/\s+/g, ' ').slice(0, n); } return 'NO FORM: ' + (await sq(p, 300)); };
-globalThis.act = async (t, name, exact = false) => { const b = t.page.getByRole('button', { name, exact }).filter({ visible: true }).last(); await (t.size === 'phone' ? b.tap({ timeout: 8000 }) : b.click({ timeout: 8000 })); await kit.wait(1500); };
-globalThis.hold = async (t, name, ms = 1500) => { const b = t.page.getByRole('button', { name }).filter({ visible: true }).last(); await b.click({ delay: ms, timeout: 8000 }); await kit.wait(2500); };
-globalThis.pic = (t, n) => t.snap(n);
-globalThis.press = async (p, name, exact = true) => { const b = p.getByRole('button', { name, exact }).filter({ visible: true }).last(); await b.click({ timeout: 8000 }); };
-globalThis.at2 = async (p, to, ms = 800) => { await p.goto(to.startsWith('http') ? to : `${kit.PUBLIC}${to}`); await kit.settlePage(p); await kit.wait(ms); };
-const L = (globalThis.L = await kit.openTester({ shotName: (x) => `leader-${x}.webp` })); const p = L.page; await at2(p, 'https://desks.local-test.invalid/');
-await press(p, 'Make the link'); await kit.wait(1000); print('EMPTY', (await p.locator('[role=alert], .wrong, .no').allInnerTexts()).join(' | '));
-await p.getByLabel('Name of your group, as your members see it').fill('Walk Traders').catch(async (e) => { print(kit.why(e)); await p.getByRole('textbox', { name: /^Name of your group/ }).fill('Walk Traders'); });
-await p.getByRole('textbox', { name: /^Your name or handle/ }).fill('Lena the leader');
-print('payout?', await p.getByRole('textbox', { name: 'Payout address' }).inputValue(), await p.getByRole('textbox', { name: /^Part of the app fee/ }).inputValue());
-await press(p, 'Make the link'); await kit.wait(4000); print('MADE', p.url(), await sq(p, 2500)); print(await kit.pressable(p)); await L.snap('made');
+const p = L.page; print(p.url(), await sq(p, 700)); print(await kit.pressable(p)); await L.snap('dialog');
+const styles = await p.evaluate(() => [...document.querySelectorAll('[role=tab], .main-do')].slice(0, 6).map((e) => { const s = getComputedStyle(e); return [e.className, e.parentElement.className, s.padding, s.border, s.background.slice(0, 60)]; })); print(styles);
+print(await p.evaluate(() => [...document.styleSheets].map((s) => { try { return [s.href, s.cssRules.length]; } catch (e) { return [s.href, String(e)]; } })));
