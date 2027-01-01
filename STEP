@@ -1,5 +1,3 @@
-const size0 = q.viewportSize(); print('size ' + JSON.stringify(size0));
-await q.goto(kit.PUBLIC + '/money'); await q.waitForTimeout(6000); print('MONEY ' + (await say(1100))); await mm.t.snap('money-149');
-await q.goto(kit.PUBLIC + '/home'); await q.waitForTimeout(4500); const h = await txt(q); print('HOME ' + h.slice(0, 420)); print('HOMESPEND ' + (await say(250)));
-await q.goto(kit.PUBLIC + '/pay'); await q.waitForTimeout(5000); print('PAY ' + (await txt(q)).slice(0, 1200)); await mm.t.snap('pay-149');
-await q.keyboard.press('Control+k'); await q.waitForTimeout(1200); await q.keyboard.type('what can I spend'); await q.waitForTimeout(2500); print('SEARCH ' + (await txt(q)).match(/.{0,200}MetaMask.{0,200}/g)?.join(' || ')); await mm.t.snap('search-149'); await q.keyboard.press('Escape');
+await q.goto(kit.PUBLIC + '/money'); await q.waitForTimeout(4500); await q.getByText('Pay somebody', { exact: true }).first().click(); await q.waitForTimeout(3500);
+let b = await txt(q); print('URL ' + q.url() + ' PAYROOM ' + b.slice(0, 200) + ' ... ' + b.slice(-900)); await mm.t.snap('payroom');
+print('BTN ' + (await q.getByRole('button').allInnerTexts()).map((x) => x.replace(/\n/g, ' ')).filter((x) => x && x.length < 40).slice(-40).join(' / ')); print('IN ' + (await q.locator('input,textarea').evaluateAll((l) => l.map((x) => x.getAttribute('aria-label') || x.placeholder).join(' / '))));
