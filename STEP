@@ -1,8 +1,0 @@
-await page.getByRole('button',{name:'Cashiers, cash and closing the day'}).click();
-await page.waitForTimeout(1500);
-const txt = async () => (await page.locator('.till').first().innerText()).replace(/\n+/g,' | ').slice(0,900);
-print('NAME ' + await txt()); await t.snap('usd-1-name');
-await page.getByLabel('Shop name').fill('Corner Café');
-await page.getByRole('button',{name:'Open the shop'}).click();
-await page.waitForTimeout(3500);
-print('AFTER ' + await txt()); print(page.url()); await t.snap('usd-2-till');
