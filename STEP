@@ -1,11 +1,9 @@
 await page.goto('https://app.local-test.invalid/money');
 await page.waitForTimeout(7000);
-await page.getByRole('button', { name: 'Your account' }).first().evaluate(b => b.click());
+await t.ask('what can leave');
 await page.waitForTimeout(3000);
-const w = page.getByRole('button', { name: /What can leave/ });
-const n = await w.count();
-if (n) await w.first().evaluate(b => b.click());
+await page.keyboard.press('Enter');
 await page.waitForTimeout(6000);
 await t.snap('what-can-leave');
 const txt = (await page.locator('body').innerText());
-return { n, url: page.url(), tail: txt.slice(-1800), names: n ? [] : (await page.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(Boolean) };
+return { url: page.url(), tail: txt.slice(-1500) };
