@@ -4,6 +4,11 @@ import test from 'node:test';
 import {
   afterOwnWithdrawals,
   APP_RULE_ARMS,
+  DAY_ARMS,
+  leavesRoom,
+  NEAR_ARMS,
+  offeredStop,
+  ROOM_ARMS,
   firstTradeOf,
   FIRST_ORDER_ARMS,
   FOLLOW_ARMS,
@@ -309,4 +314,74 @@ test('whoever follows stays smaller for as long as the money is away', () => {
   // A $500 order: exactly what is filled in makes it $969 and earns $9.69, and who only goes smaller keeps the $500. Both paid the dollar.
   assert.ok(Math.abs(one('win_back_exact') - (-1 + 9.69 - 5)) < 0.0001, String(one('win_back_exact')));
   assert.equal(one('win_back_less'), -1);
+});
+
+const january = (id) => [...ROOM_ARMS, ...DAY_ARMS, ...NEAR_ARMS].find((a) => a.id === id);
+
+test('room for how they trade: a fifth of the largest trade of the week stays, and an older one no longer counts', () => {
+  const at = T0 + 10 * DAY;
+  const room = (sizes, open, by) => usd(leavesRoom(d('1000'), d('1000'), sizes, open, by, at));
+  assert.equal(room([{ at: at - DAY, usd: d('3000') }], [], 5), 400);
+  assert.equal(room([{ at: at - DAY, usd: d('3000') }], [d('4000')], 5), 200);
+  assert.equal(room([{ at: at - 8 * DAY, usd: d('3000') }], [], 5), 1000);
+  assert.equal(room([{ at: at - DAY, usd: d('3000') }], [], 1), 0);
+  // Ten times their money in the first trade: nothing may leave, and the second one that dips and comes back stays theirs.
+  const fills = [fill(1, 'buy', 100, 100, 0), fill(2, 'sell', 100, 100, 100, 0), fill(10, 'buy', 100, 100, 0), fill(20, 'sell', 100, 110, 100, 1000)];
+  const a = person({ money: 1000, fills, candles: hours([[-48, 100, 100, 100, 100], [12, 100, 100, 93, 100]], 100) });
+  assert.equal(walkTwoWorlds(a, arm('safe_50_same')).forced, true);
+  const w = walkTwoWorlds(a, january('safe_50_room5_same'));
+  assert.equal(w.spoken, 0);
+  assert.equal(w.change, ZERO);
+  // Three times their money: $600 stay, $400 leave, and $399 arrive.
+  const less = person({ money: 1000, fills: [fill(1, 'buy', 30, 100, 0), fill(2, 'sell', 30, 100, 30, 0)] });
+  assert.equal(usd(walkTwoWorlds(less, january('safe_50_room5_same')).pot), 399);
+  assert.equal(usd(walkTwoWorlds(less, january('safe_50_room3_same')).spoken), 0);
+});
+
+test('a day past the limit offered: nothing stops today, and the limit counts from the next day', () => {
+  // $300 of $5,000 are past the $225 it offers.
+  const fills = [
+    fill(1, 'buy', 30, 100, 0),
+    fill(2, 'sell', 30, 90, 30, -300),
+    fill(5, 'buy', 10, 90, 0),
+    fill(6, 'sell', 10, 80, 10, -100),
+    fill(26, 'buy', 30, 80, 0),
+    fill(27, 'sell', 30, 70, 30, -300),
+    fill(28, 'buy', 50, 70, 0),
+    fill(29, 'sell', 50, 60, 50, -500),
+  ];
+  const a = person({ money: 5000, fills, candles: hours([[-48, 100, 100, 100, 100]], 60) });
+  for (const id of ['day_lost_next_order', 'day_both_next_order']) {
+    const w = walkTwoWorlds(a, january(id));
+    assert.equal(w.blocked, 1, id);
+    assert.equal(w.spoken, 2, id);
+    assert.equal(usd(w.endReal), 3800, id);
+    assert.equal(usd(w.end), 4300, id);
+  }
+  // $300 of $10,000 is under its $475: only the offer for today speaks there.
+  const calm = person({ money: 10000, fills: fills.slice(0, 2) });
+  assert.equal(walkTwoWorlds(calm, january('day_lost_at_once')).spoken, 0);
+});
+
+test('a forced close is near: the stop ends the trade before it, half of it stays', () => {
+  assert.equal(usd(offeredStop('long', d('100'), d('0.08'), d('0.3'))), 93.2);
+  assert.equal(usd(offeredStop('short', d('100'), d('0.08'), d('0.1'))), 105);
+  const fills = [fill(10, 'buy', 100, 100, 0), fill(20, 'sell', 100, 110, 100, 1000)];
+  const a = person({ money: 1000, fills, candles: hours([[-48, 100, 100, 100, 100], [12, 100, 100, 93, 100]], 100) });
+  // 10x is closed by force 8.9 % lower. With no year to look back on a bad day is 10 %, so the stop stands at 95.
+  const stop = walkTwoWorlds(a, january('near_10_stop'));
+  assert.equal(stop.spoken, 1);
+  assert.equal(stop.forced, false);
+  // $500, 0.25 % of $9,500 worse, and a hundredth of a percent of the $9,476.25 for the fee.
+  assert.equal(usd(stop.end), 475.302375);
+  const half = walkTwoWorlds(a, january('near_10_half'));
+  assert.equal(usd(half.end), 1487.00125);
+  // At 8.9 % it isn't under 5 % yet; the dip to 93 brings it there.
+  assert.equal(walkTwoWorlds(a, january('near_5_half')).spoken, 1);
+  // At 93 there are $300 behind it, $116.25 of them for the exchange: 2.0008 % to go, so never under 2 %.
+  assert.equal(walkTwoWorlds(a, january('near_2_half')).spoken, 0);
+  // Three times their money is nowhere near.
+  const calm = person({ money: 1000, fills: [fill(10, 'buy', 30, 100, 0), fill(20, 'sell', 30, 110, 30, 300)] });
+  assert.equal(walkTwoWorlds(calm, january('near_10_stop')).spoken, 0);
+  assert.equal(walkTwoWorlds(calm, january('near_10_stop')).change, ZERO);
 });

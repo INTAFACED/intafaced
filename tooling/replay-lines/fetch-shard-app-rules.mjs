@@ -7,14 +7,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { APP_RULE_ARMS, FOLLOW_ARMS, moneyIn, rebuiltWell, startingMoney, walkTwoWorlds } from './app-rules.mjs';
+import { APP_RULE_ARMS, DAY_ARMS, moneyIn, NEAR_ARMS, ROOM_ARMS, rebuiltWell, startingMoney, walkTwoWorlds } from './app-rules.mjs';
 import { count, createRollup, foldWalk, ownCheck } from './app-rules-rollup.mjs';
 import { assertAnonymizedForPublicRepo, classifyAccount, randomRowId, shardForAddress } from './classifier.mjs';
 import { abs, buildMarginTiers, formatDec, ZERO } from './money.mjs';
 import { INTERVAL_MS, normalizeCandles, reconstructAccount } from './reconstruct.mjs';
 
-/** The two sentences after which money leaves trading, with and without the smaller next order. */
-const RUN = [...APP_RULE_ARMS, ...FOLLOW_ARMS].filter((a) => a.sentence !== 'day');
+/** Written down in project-state#5691 on 1 January 2027, before the run. */
+const RUN = [...APP_RULE_ARMS, ...ROOM_ARMS, ...DAY_ARMS, ...NEAR_ARMS];
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DAY_MS = 86_400_000;
 const YEAR_MS = 365 * DAY_MS;

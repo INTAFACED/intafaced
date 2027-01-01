@@ -29,6 +29,7 @@ import {
   ZERO,
 } from './money.mjs';
 import { expandBarSubPoints, inferClippedEntry, INTERVAL_MS } from './reconstruct.mjs';
+import { buildDailyIndex, causalWorstDayMove } from './beta-two.mjs';
 import { applyFinalMarks } from './guardian.mjs';
 
 const DAY_MS = 86_400_000;
@@ -75,6 +76,27 @@ export const FOLLOW_ARMS = Object.freeze([
   ),
   ...['exact', 'less'].map((follow) => ({ id: `win_back_${follow}`, sentence: 'win', after: 'same', follow })),
 ]);
+/**
+ * January 2027. 1 and 3 with room for how somebody trades: of what is in trading, at least their largest trade of the last seven days
+ * divided by `room` stays. 2 as it stands on main since intafaced#19583's words went in with #19804: a day that is past the limit offered
+ * gets one that counts from the next day. 4: a forced close is near, with one of the two things a button could do about it.
+ */
+export const ROOMS = Object.freeze([1, 2, 3, 5]);
+export const ROOM_ARMS = Object.freeze(
+  [...['0.25', '0.5', '0.75'].map((share) => [`safe_${Number(share) * 100}`, { sentence: 'safe', share: parseDec(share) }]), ['win', { sentence: 'win' }]].flatMap(
+    ([base, of]) => ROOMS.flatMap((room) => ['same', 'smaller'].map((after) => ({ id: `${base}_room${room}_${after}`, base, ...of, room, after }))),
+  ),
+);
+export const DAY_ARMS = Object.freeze(
+  ['both', 'lost'].flatMap((offers) =>
+    ['at once', 'next order'].map((seen) => ({ id: `day_${offers}_${seen.replace(' ', '_')}`, sentence: 'day', offers, seen, after: 'same' })),
+  ),
+);
+export const NEAR_ARMS = Object.freeze(
+  ['0.1', '0.05', '0.02'].flatMap((within) =>
+    ['stop', 'half'].map((act) => ({ id: `near_${Number(within) * 100}_${act}`, sentence: 'near', within: parseDec(within), act, after: 'same' })),
+  ),
+);
 export const FIRST_ORDER_ARMS = Object.freeze(
   ['0.005', '0.01', '0.02', 'own'].flatMap((typed) =>
     ['against', 'for'].map((doubt) => ({ id: `loss_${typed}_${doubt}`, sentence: 'loss', typed, doubt })),
@@ -142,6 +164,21 @@ export function winOffer(trades, since, most) {
   if (latest === null || latest <= ZERO || net < WIN_FROM) return null;
   const move = min(floorCents(net / 3n), floorCents(most));
   return move >= WIN_LEAST && move >= LEAST && move >= FEE * 5n ? move : null;
+}
+
+/** What may leave when the largest trade of the last seven days, those still open too, keeps its share behind it. */
+export function leavesRoom(most, equity, sizes, open, room, at) {
+  let largest = ZERO;
+  for (const t of sizes) if (t.at > at - HABIT_MS && t.usd > largest) largest = t.usd;
+  for (const usd of open) if (usd > largest) largest = usd;
+  return min(most, max(ZERO, sub(equity, (largest + BigInt(room) - 1n) / BigInt(room))));
+}
+/** `base/worst-day.ts` `worstDayStopPrice`: half the coin's worst day, at most 0.85 of the way to the forced close. */
+export function offeredStop(side, mark, toEnd, worstDay) {
+  const away = min(worstDay / 2n, mulBps(toEnd, 8500, 'floor'));
+  if (away < parseDec('0.0015')) return null;
+  const gap = mul(mark, away, 'floor');
+  return side === 'long' ? sub(mark, gap) : add(mark, gap);
 }
 
 const HABIT = { least: 3, most: 10 };
@@ -288,6 +325,11 @@ function dayWatch(atMs, worth) {
   };
 }
 
+const dailyKept = new WeakMap();
+function dailyOf(candlesByCoin) {
+  if (!dailyKept.has(candlesByCoin)) dailyKept.set(candlesByCoin, buildDailyIndex(candlesByCoin));
+  return dailyKept.get(candlesByCoin);
+}
 const worldOf = (cash) => ({ cash, at: new Map(), forced: false });
 const equityOf = (world, marks) => {
   let eq = world.cash;
@@ -322,6 +364,7 @@ export function startingMoney(account) {
  */
 export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal = null } = {}) {
   const { marketMap, candlesByCoin } = account;
+  const daily = spec?.act === 'stop' ? dailyOf(candlesByCoin) : null;
   const startMs = account.firstEventMs;
   // What came before the first fill is in the money it begins with.
   const events = account.events.filter((e) => e.atMs >= startMs);
@@ -351,11 +394,23 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
   let lastOut = 0;
   let handled = 0;
   let limit = null;
+  let coming = null;
   let reachedDay = null;
   let blocked = 0;
   let movedOut = ZERO;
   let clock = startMs;
   const trades = [];
+  /** How large their trades were at their largest, each at its entry, as far back as the app reads. */
+  let sizes = [];
+  const sizeOf = (p) => mul(max(p.most ?? ZERO, abs(p.size)), p.entry, 'half-up');
+  const openSizes = () => [...them.at.values()].flatMap((p) => (p.size === ZERO ? [] : [sizeOf(p)]));
+  const over = (p, at) => {
+    if (spec?.room) {
+      sizes = sizes.filter((t) => t.at > at - HABIT_MS);
+      sizes.push({ at, usd: sizeOf(p) });
+    }
+    p.most = ZERO;
+  };
   const scaleOf = new Map();
   /** What they placed and what left trading in their world, the newest first, as far back as the app reads. */
   let opened = [];
@@ -391,6 +446,7 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
     for (const [coin, p] of them.at) {
       if (p.size === ZERO) continue;
       trades.push({ at: clock, result: add(p.trade, mul(p.size, sub(marks.get(coin) ?? p.lastMark, p.entry), 'floor')) });
+      over(p, clock);
       Object.assign(p, { size: ZERO, same: false, out: true, trade: ZERO, traded: false });
     }
     them.cash = ZERO;
@@ -421,23 +477,89 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
     if (spec?.sentence !== 'day') return;
     const eq = theirEq();
     const lost = theirDay.lost(theirWorth());
+    const day = Math.floor(at / DAY_MS);
+    if (limit === null && coming !== null) {
+      if (day < coming.from) return;
+      limit = coming.limit;
+    }
     if (limit === null) {
-      if (eq <= ZERO || !isBadDay(lost, eq)) return;
-      const offer = suggestDayLimit(eq);
-      if (offer === null || lost >= offer) return;
+      // `live/lines/day.ts` on main: a day that took everything is measured by what there was before it.
+      const had = spec.offers && eq <= ZERO ? add(eq, lost) : eq;
+      if (had <= ZERO || !isBadDay(lost, had)) return;
+      const offer = suggestDayLimit(had);
+      if (offer === null) return;
+      if (lost >= offer) {
+        if (!spec.offers) return;
+        says();
+        coming = { limit: offer, from: day + 1 };
+        return;
+      }
+      if (spec.offers === 'lost') return;
       says();
       limit = offer;
       return;
     }
-    const day = Math.floor(at / DAY_MS);
     if (reachedDay !== day && lost >= limit) {
       reachedDay = day;
       says();
     }
   };
-  const look = (at) => {
+  /** Out at `price`, `slipBps` worse, with the fee of an order that takes. */
+  const leaves = (coin, p, qty, price) => {
+    const long = p.size > ZERO;
+    const px = long ? sub(price, mulBps(price, slipBps(coin), 'ceil')) : add(price, mulBps(price, slipBps(coin), 'ceil'));
+    const pnl = mul(qty, long ? sub(px, p.entry) : sub(p.entry, px), 'floor');
+    const fee = mulBps(mul(qty, px, 'ceil'), account.medianTakerBps, 'ceil');
+    them.cash = add(them.cash, sub(pnl, fee));
+    p.trade = add(p.trade, sub(pnl, fee));
+    p.most = max(p.most ?? ZERO, abs(p.size));
+    p.size = long ? sub(p.size, qty) : add(p.size, qty);
+    p.same = false;
+    p.traded = true;
+  };
+  /** A stop they set fills at its price, or where the price stands once it jumped over it. */
+  const stopsFill = (at, jumped) => {
+    for (const [coin, p] of them.at) {
+      if (p.size === ZERO || !p.stop) continue;
+      const mark = marks.get(coin) ?? p.lastMark;
+      if (p.size > ZERO ? mark > p.stop : mark < p.stop) continue;
+      leaves(coin, p, abs(p.size), jumped ? mark : p.stop);
+      Object.assign(p, { out: true, stop: null });
+      ends(p, at);
+      theirDay.settle(theirWorth());
+    }
+  };
+  /** Each trade once, when its forced close is nearer than that. */
+  const seesNear = (at) => {
+    const eq = theirEq();
+    const open = openOf(them, marks);
+    if (eq <= ZERO || open.length === 0) return;
+    const spare = sub(eq, portfolioMarginState(open, eq, marketMap).totalMM);
+    for (const one of open) {
+      const p = them.at.get(one.coin);
+      // Cheaply first: with what is spare it gets at least that far.
+      if (p.told || spare * 10n > mul(mul(abs(one.size), one.mark, 'floor'), spec.within, 'floor') * 11n) continue;
+      const end = singleMarketLiqMove(open, one.coin, eq, marketMap);
+      if (end === null || end.move >= spec.within || end.move <= ZERO) continue;
+      const side = one.size > ZERO ? 'long' : 'short';
+      const stop = spec.act === 'stop' ? offeredStop(side, one.mark, end.move, causalWorstDayMove(daily, one.coin, side, at).move) : null;
+      if (spec.act === 'stop' && stop === null) continue;
+      says();
+      p.told = true;
+      if (stop !== null) {
+        p.stop = stop;
+        continue;
+      }
+      leaves(one.coin, p, abs(p.size) / 2n, one.mark);
+      theirDay.settle(theirWorth());
+      return;
+    }
+  };
+  const look = (at, jumped = true) => {
     clock = at;
+    if (spec?.act === 'stop') stopsFill(at, jumped);
     checkForced();
+    if (spec?.sentence === 'near') seesNear(at);
     if (spec?.seen === 'at once') seesDay(at);
   };
   const turn = (at) => {
@@ -453,6 +575,10 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
     movedOut = add(movedOut, amount);
     lastOut = at;
   };
+  const mayLeave = (at, eq) => {
+    const most = maxSafeWithdrawal(openOf(them, marks), eq, marketMap);
+    return spec.room ? leavesRoom(most, eq, sizes, openSizes(), spec.room, at) : most;
+  };
   /** After everything of one moment has happened, and only if it lasts a minute: nobody reads a sentence between two parts of an order. */
   const seesMoney = (at, next) => {
     if (next - at < MINUTE_MS || (spec?.sentence !== 'safe' && spec?.sentence !== 'win')) return;
@@ -460,14 +586,14 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
     if (spec.sentence === 'safe') {
       if (target === null && eq >= MIN_START) target = mul(eq, spec.share, 'ceil');
       if (target === null || add(outside, pot) >= target) return;
-      const offer = safeOffer(target, add(outside, pot), maxSafeWithdrawal(openOf(them, marks), eq, marketMap));
+      const offer = safeOffer(target, add(outside, pot), mayLeave(at, eq));
       if (offer !== null) out(at, offer);
       return;
     }
     const since = Math.max(Math.floor(at / DAY_MS) * DAY_MS, handled, lastOut);
     while (trades.length > 0 && trades[0].at <= since) trades.shift();
     if (trades.length === 0) return;
-    const offer = winOffer(trades, since, maxSafeWithdrawal(openOf(them, marks), eq, marketMap));
+    const offer = winOffer(trades, since, mayLeave(at, eq));
     if (offer !== null) {
       out(at, offer);
       handled = at;
@@ -524,6 +650,7 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
   };
 
   const closes = (p, f, part, whole, forced) => {
+    p.most = max(p.most ?? ZERO, abs(p.size));
     const long = p.size > ZERO;
     const qty = whole ? abs(p.size) : mul(abs(p.size), part, 'half-up');
     const pnl = long ? mul(qty, sub(f.price, p.entry), 'floor') : mul(qty, sub(p.entry, f.price), 'floor');
@@ -534,6 +661,7 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
     if (forced) them.forced = true;
   };
   const ends = (p, at) => {
+    over(p, at);
     if (p.traded) trades.push({ at, result: p.trade });
     p.trade = ZERO;
     p.traded = false;
@@ -574,6 +702,7 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
     r.lastMark = f.price;
     p.lastMark = f.price;
     clock = f.atMs;
+    if (spec?.act === 'stop') stopsFill(f.atMs, true);
     checkForced();
 
     if (closed > ZERO) {
@@ -603,6 +732,7 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
         if (samePart) {
           them.cash = add(them.cash, sub(pnl, feeOut));
           p.trade = add(p.trade, sub(pnl, feeOut));
+          p.most = max(p.most ?? ZERO, abs(p.size));
           p.size = r.size;
           if (f.liquidates && !spared) them.forced = true;
         } else {
@@ -610,7 +740,7 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
         }
         if (p.size === ZERO) ends(p, f.atMs);
       }
-      if (whole) Object.assign(p, { size: ZERO, same: !ownSums, out: false });
+      if (whole) Object.assign(p, { size: ZERO, same: !ownSums, out: false, told: false, stop: null, most: ZERO });
       realDay.settle(realEq());
       theirDay.settle(theirWorth());
     } else if (f.liquidates) real.forced = true;
@@ -698,7 +828,7 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
           real.at.get(coin).lastMark = price;
           them.at.get(coin).lastMark = price;
         }
-        look(point.at);
+        look(point.at, point.phase === 0);
       }
     }
   };
@@ -730,6 +860,9 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
     ruined: them.forced || theirDay.w.lostHalf,
     forcedReal: real.forced,
     forced: them.forced,
+    /** More than half of all their money gone in one day, whatever was force-closed: money outside counts as theirs. */
+    halfReal: realDay.w.lostHalf,
+    half: theirDay.w.lostHalf,
     unsure,
     blocked,
     movedOut,

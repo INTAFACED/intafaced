@@ -2,7 +2,7 @@
  * Counts and verdicts for `app-rules.mjs`. Only sums leave a machine: no person, no address, no single amount.
  * The verdicts' rules stand in `project-state#5691`, written down before the first run. Nothing here chooses between arms.
  */
-import { APP_RULE_ARMS, FIRST_ORDER_ARMS, FOLLOW_ARMS, verdictOf } from './app-rules.mjs';
+import { APP_RULE_ARMS, DAY_ARMS, FIRST_ORDER_ARMS, FOLLOW_ARMS, NEAR_ARMS, ROOM_ARMS, verdictOf } from './app-rules.mjs';
 import { abs, toStatNumber, ZERO } from './money.mjs';
 
 export const SENTENCES = Object.freeze({
@@ -12,17 +12,18 @@ export const SENTENCES = Object.freeze({
   loss: { words: 'How much can you lose? (the first order ever)', insurance: true },
 });
 const ARMS = [...APP_RULE_ARMS, ...FIRST_ORDER_ARMS];
+const JANUARY = [...ROOM_ARMS, ...DAY_ARMS, ...NEAR_ARMS];
 /** Shares of the money there when it first spoke, in percent. 5 is an edge, so "less than 5 %" is counted and not read off a curve. */
-const PCT = [1, 1.5, 2, 3, 4, 5, 6, 7.5, 10, 15, 20, 30, 50, 75, 100, 200];
-const PER20 = [0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.75, 1, 1.5, 2, 3, 5, 10, 20];
+export const PCT = [1, 1.5, 2, 3, 4, 5, 6, 7.5, 10, 15, 20, 30, 50, 75, 100, 200];
+export const PER20 = [0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.75, 1, 1.5, 2, 3, 5, 10, 20];
 /** What somebody has in the end, in percent of what they had when it first spoke. */
-const LEFT = [0, 1, 5, 10, 20, 30, 40, 50, 60, 75, 100, 150, 200, 400];
+export const LEFT = [0, 1, 5, 10, 20, 30, 40, 50, 60, 75, 100, 150, 200, 400];
 const binOf = (edges, v) => {
   let i = 0;
   while (i < edges.length && v > edges[i]) i += 1;
   return i;
 };
-const middleOf = (edges, counts) => {
+export const middleOf = (edges, counts) => {
   const all = counts.reduce((a, b) => a + b, 0);
   if (all === 0) return null;
   let left = all / 2;
@@ -70,6 +71,11 @@ const emptyArm = () => ({
   /** Only of those who lost it all without the sentence: what they have in the end without it and with it. */
   leftWithout: Array(LEFT.length + 1).fill(0),
   leftWith: Array(LEFT.length + 1).fill(0),
+  /** The same of those who lost it all only with the sentence. */
+  leftNew: Array(LEFT.length + 1).fill(0),
+  /** Only by money: more than half of all theirs gone in one day. */
+  halfSaved: 0,
+  halfNew: 0,
   bySize: {},
 });
 export const createRollup = () => ({
@@ -85,8 +91,8 @@ export const createRollup = () => ({
   /** People who took out a quarter or more themselves, by how most of their times went on. */
   tookOut: { same: 0, smaller: 0, even: 0, times: { same: 0, smaller: 0 } },
   /** The first three sentences again, only on accounts whose rebuilt end fits the exchange's own count. */
-  near: Object.fromEntries([...APP_RULE_ARMS, ...FOLLOW_ARMS].map((a) => [a.id, emptyArm()])),
-  arms: Object.fromEntries([...ARMS, ...FOLLOW_ARMS].map((a) => [a.id, emptyArm()])),
+  near: Object.fromEntries([...APP_RULE_ARMS, ...FOLLOW_ARMS, ...JANUARY].map((a) => [a.id, emptyArm()])),
+  arms: Object.fromEntries([...ARMS, ...FOLLOW_ARMS, ...JANUARY].map((a) => [a.id, emptyArm()])),
 });
 export const count = (into, key, by = 1) => {
   into[key] = (into[key] ?? 0) + by;
@@ -138,8 +144,11 @@ export function foldWalk(rollup, id, walk, { orders, size }, arm = rollup.arms[i
   }
   if (!walk.ruinedReal && walk.ruined) {
     arm.newlyRuined += 1;
+    arm.leftNew[binOf(LEFT, (toStatNumber(walk.end) / Math.max(1e-9, toStatNumber(walk.base))) * 100)] += 1;
     by.newlyRuined += 1;
   }
+  if (walk.halfReal && !walk.half) arm.halfSaved += 1;
+  if (!walk.halfReal && walk.half) arm.halfNew += 1;
   if (walk.forcedReal && !walk.forced) arm.forcedSaved += 1;
   if (!walk.forcedReal && walk.forced) arm.forcedNew += 1;
 }

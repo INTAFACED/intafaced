@@ -1,6 +1,6 @@
-# The smaller next order after money has left trading, on the people of the first two runs (project-state#5691). Never merged: it runs on its own branch.
+# The app's sentences as they stand in January 2027, on real accounts (project-state#5691). Never merged: it runs on its own branch.
 # No person, address or single amount leaves a machine's memory.
-name: The smaller next order on real accounts
+name: The app's sentences on real accounts
 
 on:
   push:
@@ -22,7 +22,7 @@ jobs:
   prepare:
     name: Planted accounts, candles, plan
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       shards: ${{ steps.plan.outputs.shards }}
@@ -55,17 +55,15 @@ jobs:
           '
       - name: Planted accounts
         run: node --test tooling/replay-lines/*.test.mjs
-      - name: Candles and readers of run 52063412224
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: s3-prep
-          run-id: 52063412224
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: ${{ runner.temp }}/prep
+      - name: Readers and candles
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @intafaced/venue-practice... build
+          mkdir -p "$RUNNER_TEMP/prep"
+          tar -cf "$RUNNER_TEMP/prep/reader-dist.tar" packages/*/dist
+          CANDLE_COINS=50 node tooling/replay-lines/fetch-candles-beta2.mjs "$RUNNER_TEMP/prep/candles-beta2.json.gz"
       - name: Four-hour candles beside them
         run: |
-          pnpm install --frozen-lockfile --ignore-scripts
-          tar -xf "$RUNNER_TEMP/prep/reader-dist.tar"
           node tooling/replay-lines/fetch-candles-4h.mjs "$RUNNER_TEMP/prep/candles-beta2.json.gz" "$RUNNER_TEMP/prep/candles-4h.json.gz"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -83,7 +81,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJson(needs.prepare.outputs.matrix) }}
-        # Both ends of the list: the people of the first two runs.
+        # The front of the list chooses the room, its end judges.
         from_the_end: [false, true]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -134,10 +132,10 @@ jobs:
         with:
           pattern: machine-*
           path: ${{ runner.temp }}/all
-      - run: node tooling/replay-lines/aggregate-follow.mjs "$RUNNER_TEMP/all" "$RUNNER_TEMP/report"
+      - run: node tooling/replay-lines/aggregate-january.mjs "$RUNNER_TEMP/all" "$RUNNER_TEMP/report"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: follow-report
+          name: january-report
           path: ${{ runner.temp }}/report
           retention-days: 14
