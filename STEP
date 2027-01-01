@@ -1,9 +1,6 @@
-t = await open('phone'); const p = t.page;
-const state = await t.ctx.storageState({indexedDB:true}).catch(()=>t.ctx.storageState());
-const ctx = await t.browser.newContext({viewport:{width:390,height:844}, isMobile:true, hasTouch:true, deviceScaleFactor:3, ignoreHTTPSErrors:true, storageState: state, userAgent: await p.evaluate(()=>navigator.userAgent)});
-const q = await ctx.newPage();
-const c = await ctx.newCDPSession(q); await c.send('WebAuthn.enable');
-try { await c.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true,hasPrf:true}}); print('added'); } catch(e) { print(e.message.slice(0,100)) }
-await q.goto(new URL(p.url()).origin + '/uc/account').catch(e=>print(e.message.slice(0,200))); await q.waitForTimeout(15000); await q.screenshot({path:'/tmp/look5988/gh/p-ctx2.png', mask:[q.getByText(/0x[0-9a-fA-F]{4}/)]}).catch(()=>{});
-const s = await q.locator('body').innerText(); print(q.url().replace(/0x[0-9a-fA-F]{40}/g,'[a]'), s.slice(0,600).replace(/0x[0-9a-fA-F]{40}/g,'[a]').replace(/\n/g,' / '));
-globalThis.__q = q;
+const q = globalThis.__q; if(!q) { print('gone'); } else {
+await q.getByRole('button',{name:/Protect your money Set a daily/}).first().click(); await q.waitForTimeout(12000);
+await q.getByRole('button',{name:'Create main key'}).click(); await q.waitForTimeout(25000);
+const s=await q.locator('body').innerText(); const i=s.lastIndexOf('Protect your money'); print(s.slice(i, i+1200).replace(/0x[0-9a-fA-F]{40}/g,'[a]'));
+print(await q.evaluate(()=>[...document.querySelectorAll('button,input,textarea')].map(b=>(b.tagName!=='BUTTON'?'INPUT:'+(b.getAttribute('aria-label')||b.placeholder||b.labels?.[0]?.innerText||b.type):b.innerText.trim().replace(/\n/g,' '))+(b.disabled?'(off)':'')).filter(x=>/key|friend|protect|create|hold|\$|INPUT|copy/i.test(x)).slice(-16).join(' | ')));
+}
