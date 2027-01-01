@@ -99,14 +99,11 @@ function keptIn(list: string, state: State): Kept {
  * External: what the waiting orders for futures hold, in the venue's own figures. Added up from the orders it is a little else: the venue keeps one sum
  * and one average price for each side of a market, and once it reckons them anew it cuts that average to the market's last digit. Orders worth 60,358.74
  * in PUMP, at 0.0015109 on average, then count with 0.00151: $7.64 less. Two of 20 accounts, 1 January 2027, and nothing else it says tells which.
- * Null: all of the balance is held, and then the venue doesn't say how much more they need. Or a list says too little, and what it leaves open (`open`) is
- * under a dollar, or buys of coins lie in `hold` too.
+ * Null: all of the balance is held, and then the venue doesn't say how much more they need. Or a list says too little, and buys of coins lie in `hold` too.
  */
-async function ordersHoldOf(all: readonly Kept[], open: Amount, { one, rests }: Pick<Unified, 'one' | 'rests'>): Promise<Amount | null> {
+async function ordersHoldOf(all: readonly Kept[], { one, rests }: Pick<Unified, 'one' | 'rests'>): Promise<Amount | null> {
   if (one.leaves === ZERO) return null;
-  const whole = all.every(({ exact }) => exact);
-  // Under that the lists aren't asked for their orders.
-  if (!whole && open < mul(CENT, HUNDRED, 'floor')) return null;
+  // A list that isn't exact has open trades that share its margin, or orders. Where trades are open its orders are asked for anyway (`heldApart`).
   const waits = await Promise.all(all.map(async ({ list, exact }) => exact || (await rests(list)).futures));
   const said = all.filter((_, at) => waits[at]);
   if (said.every(({ exact }) => exact)) return said.reduce((sum, { least }) => add(sum, least), ZERO);
@@ -157,7 +154,7 @@ export async function freeOfUnified({ state, others, one, rests }: Unified): Pro
   const freeIsolated = await plain(main);
   const free = await cross(freeIsolated);
   const freeOn = await Promise.all(beside.map(async (kept) => ({ dex: kept.list, free: await plain(kept) })));
-  const ordersHold = await ordersHoldOf(all, open, { one, rests });
+  const ordersHold = await ordersHoldOf(all, { one, rests });
   return { free, ...(freeIsolated === free ? {} : { freeIsolated }), freeOn, ...(ordersHold === null ? {} : { ordersHold }) };
 }
 

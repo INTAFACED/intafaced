@@ -70,7 +70,8 @@ describe('one balance behind all lists: what a new order may use is the figure t
   it('the tenth that a position keeps back: only a cross order in the main list may use it', async () => {
     const main = { worth: '1500', open: [['1233.36', '49334.4']] } as const;
     const found = await unified({ [MAIN_LIST]: main, xyz: {} }, '10263.360788', '4933.44');
-    expect(found).toEqual({ cross: '9030.00', isolated: '5329.92', on: { xyz: '5329.92' }, asked: [] });
+    // Its orders are asked for to say that none of it is held for them. That is the same answer `heldApart` needs for the open trade.
+    expect(found).toEqual({ waits: '0', cross: '9030.00', isolated: '5329.92', on: { xyz: '5329.92' }, asked: [MAIN_LIST] });
   });
 
   it('orders on another list give their hundredth back there and nowhere else', async () => {
