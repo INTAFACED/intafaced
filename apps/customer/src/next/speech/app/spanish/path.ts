@@ -2501,4 +2501,5 @@ export default {
   'You are {name}': 'Eres {name}',
   '{coin} stop loss{a}': 'Stop loss de {coin}{a}',
   '{coin} take profit{a}': 'Take profit de {coin}{a}',
+  'From the mark price now': 'Desde el precio de marca actual',
 };
