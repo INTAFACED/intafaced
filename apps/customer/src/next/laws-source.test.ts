@@ -8408,14 +8408,16 @@ ui/first/book.tsx
 ui/first/entry.ts
   .k → room
   =account → everything | inTrading
+  =against → value
   =amount → value.everything | value
   =copied → value ×4
+  =held → stands
   =leave → made
-  =newAccount → value ×5
   =proposed → mul·floor | mul#0:total
   =ready → value
   =returning → made ×2
   =stamp → made
+  =surelyNew → value ×5
   riskDollars() → noBetter#0:proposed | round·0·half-up | round#0:proposed
   useExample() riskDollars#0 → everything
 ui/first/history.tsx
@@ -8439,6 +8441,7 @@ ui/first/reading.tsx
   =stamp → made
   useCopiedAt() → made
 ui/first/risk.tsx
+  .picked → picked
   .price → entry ×2
   =before → liquidation ×2
   =can → size | stop
@@ -8446,6 +8449,7 @@ ui/first/risk.tsx
   =level → mul·half-up | mul#0:mark | sub#1:fraction | add#1:fraction | toStep·half-up | toStep#0:v
   =mark → value.mark | value | mark
   =move → max·0.2 | max#1:min·7
+  =picked → picked
   =shown → round·1·half-up | round#0:div·half-up | div#0:mul·half-up | sub#0:exact | sub#1:mark | div#1:mark
   =start → value.everything | value
   =stop → stop | toStep·half-up | toStep#0:level
