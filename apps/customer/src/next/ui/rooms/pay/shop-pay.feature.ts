@@ -8,7 +8,7 @@ export default {
     'A payment ends as paid, not paid or money back.',
     'Two payments without an answer stop new ones.',
     'A known name with another number is said before the hold. The shop hears of it.',
-    'Every screen says SIMULATED MONEY, NOT A REAL PAYMENT. A real shop’s code is refused before a hold.',
+    'Every screen says: Simulated money. Not a real payment. A real shop’s code is refused before a hold.',
   ],
   reads: ['spendable'],
   changes: ['spendable'],

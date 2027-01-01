@@ -161,7 +161,7 @@ export class Watch {
           if (p.seen !== null || outcome !== null)
             await sql`
               UPDATE payments SET seen = NULL, seen_units = NULL, seen_at = NULL, seen_tx = NULL, seen_block = NULL, seen_block_hash = NULL, sent_at = NULL,
-                was_sent = was_sent OR coalesce(seen = 'paid', false),
+                was_sent = was_sent OR coalesce(seen = 'paid', false), undone_at = CASE WHEN seen = 'paid' THEN now() ELSE undone_at END,
                 outcome = ${outcome} WHERE id = ${p.id} AND outcome IS NULL`;
           if (outcome !== null) await this.neverCame(p, outcome);
           return;
@@ -171,7 +171,8 @@ export class Watch {
         if (p.seen !== is || p.seen_block_hash !== trace.blockHash || outcome !== null)
           await sql`
             UPDATE payments SET seen = ${is}, seen_units = ${units === null ? null : units.toString()}, seen_at = ${time}, seen_tx = ${trace.tx},
-              seen_block = ${trace.block}, seen_block_hash = ${trace.blockHash}, problem = NULL, short_since = NULL, outcome = ${outcome}
+              seen_block = ${trace.block}, seen_block_hash = ${trace.blockHash}, problem = NULL, short_since = NULL, outcome = ${outcome},
+              undone_at = CASE WHEN ${is === 'paid'} THEN NULL WHEN seen = 'paid' THEN now() ELSE undone_at END
             WHERE id = ${p.id} AND outcome IS NULL`;
         if (outcome !== null) await this.neverCame(p, outcome);
       } catch (err) {

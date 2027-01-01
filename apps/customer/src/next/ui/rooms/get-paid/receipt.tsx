@@ -7,6 +7,7 @@ import type { Came } from '../../../plug/rooms/get-paid.ts';
 import { known } from '../../columns/trail.ts';
 import { Sum } from '../family.tsx';
 import { No, useGo, useHere } from './kit.tsx';
+import { MAY_BE_UNDONE } from '../../../get-paid/words.ts';
 import { keepSays, leavesSays, timeOf } from './says.ts';
 
 /** Only money that nothing can take back, and of which nothing went back, is offered for trading. What was paid by card isn't in the wallet at all. */
@@ -21,7 +22,7 @@ const whereIs = ({ wallet, final, stray, from, back, backComing, left }: Came): 
         ? 'Paid by card. In Spending.'
         : final
           ? 'In your wallet, confirmed.'
-          : 'In your wallet. Confirmed in a few minutes.';
+          : `In your wallet. ${MAY_BE_UNDONE}`;
 
 export function Receipt({ code, id }: { code: string; id: string }): JSX.Element {
   const { engine, Box, to, trade } = useHere(),

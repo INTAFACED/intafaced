@@ -5,9 +5,12 @@ import { expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
 import type { Known, Live, Plug } from '../../../plug.ts';
 import type { Came, Morning, Offer, Page, Payment, Purchase, Sale } from '../../../plug/rooms/get-paid.ts';
+import type { Me } from '../../../plug/person.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import type { SpendNow } from '../../../plug/spend.ts';
 import { dayOf } from './today.tsx';
+import { HouseIs, type House } from '../../columns/kit.tsx';
+import { CHOOSE } from '../../pay/my-name.tsx';
 import { Counter, price } from './counter.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -70,18 +73,68 @@ it.each([
 ])('takes %s only down to whole cents', (typed, result) => {
   expect(price(typed!)).toBe(result);
 });
-it('offers a code only for a waiting sale, never after expiry or during confirmation', () => {
+it('offers a code only for a waiting sale, never after expiry or once somebody has paid', () => {
   const { host, open, close } = draw();
   expect(open('sale')).toContain('Waiting for payment');
   expect(host.querySelector('svg')).not.toBeNull();
   expect(open('sale', { sale: { offer: { ...offer, dueAt: at }, came: [] } })).toContain('Expired');
   expect(host.querySelector('svg')).toBeNull();
-  expect(open('sale', { sale: { offer: { ...offer, paid: true }, came: [partial<Came>({ ...paid, at, final: false })] } })).toContain(
-    'Confirming',
-  );
-  expect(host.textContent).not.toContain(id);
+  expect(open('sale', { sale: { offer: { ...offer, paid: true }, came: [] } })).toContain('Confirming');
   expect(host.querySelector('svg')).toBeNull();
   close();
+});
+// Catches: a guest who waits minutes for "Paid" while the dollars are there, a refund of money that can still go away, and a shop that hands out
+// goods for a payment that the network took back.
+it('says Paid to both as soon as it is there, and to both when the network takes it back', () => {
+  const { host, open, close } = draw(),
+    buys = (fields: Partial<Payment>) => [partial<Purchase>({ code, payments: [partial<Payment>({ ...paid, final: false, ...fields })] })];
+  const shop = open('sale', {
+    sale: { offer: { ...offer, paid: true }, came: [partial<Came>({ ...paid, at, left: amount, final: false })] },
+  });
+  const person = open('pay', { page: { ...page, shut: 'paid' }, buys: buys({ state: 'arrived', paidAt: at }) });
+  for (const view of [shop, person]) expect(view).toMatch(/Paid.*the network could still undo it/);
+  expect(shop).toContain('Take another payment');
+  expect(shop).not.toContain('refund');
+  for (const again of [true, false]) {
+    const gone = open('sale', { sale: { offer, came: [], undone: [{ id, for: title, kind: 'sale', code, amount, at, again }] } });
+    expect(gone).toContain('Not paid');
+    expect(gone).toContain(again ? 'being sent again' : 'won’t come any more');
+    expect(host.querySelector('svg')).toBeNull();
+  }
+  const told = open('pay', { page: { ...page, shut: 'busy' }, buys: buys({ state: 'sending', undone: true }) });
+  expect(told).toContain('it isn’t paid. It’s being sent again: don’t pay twice.');
+  expect(told).not.toContain('Hold to pay');
+  close();
+});
+// Catches: a customer who reads "@trader_29691e" as the shop, and a shop that can't take money with somebody waiting because it has no name yet.
+it('asks a shop without a name for one before its first sale, and lets it go on', () => {
+  const host = document.createElement('div'),
+    root = createRoot(host),
+    open = vi.fn(),
+    sales = partial<TillPart['sales']>({ morning: live(partial<Morning>({ buys: [] })), doing: live(null) }),
+    show = (handle: string) => {
+      const person = partial<NonNullable<Plug['person']>>({ me: live(partial<Me>({ handle, findable: true, handleChanges: null })) }),
+        plug = partial<Plug>({ person }),
+        engine: TillPart = { owner: { read: () => 'alex', watch: () => () => {} }, sales };
+      act(() =>
+        root.render(
+          <HouseIs.Provider value={partial<House>({ plug, open })}>
+            <Counter plug={plug} at="" engine={engine} to={vi.fn()} door={vi.fn()} />
+          </HouseIs.Provider>,
+        ),
+      );
+    },
+    press = (words: string) => act(() => [...host.querySelectorAll('button')].find((one) => one.textContent === words)?.click());
+  show('trader_29691ef02340');
+  expect(host.textContent).toContain('Now that is @trader_29691ef02340.');
+  expect(host.querySelector('input')).toBeNull();
+  press('Choose a name');
+  expect(open).toHaveBeenCalledWith('home', 0, '', CHOOSE, undefined);
+  press('Not now');
+  expect(host.querySelector('input')).not.toBeNull();
+  show('corner');
+  expect(host.textContent).not.toContain('Choose a name');
+  act(() => root.unmount());
 });
 it('shows the buyer who, what and how much, with no payment on open or rounding a smaller unit', () => {
   const { open, close, buy } = draw(),

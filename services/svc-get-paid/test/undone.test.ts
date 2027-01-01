@@ -117,3 +117,42 @@ it('our number used for less, or for somebody else, pays nothing, and the buyer 
   await w.rounds(3);
   expect((await w.ok(maya, call.MORNING_READ)).arrived).toBe('14');
 });
+
+// Catches: a shop and a guest who both read "Paid" and never hear that the network took the payment back, and a sale that counts all the same.
+it('a sale that the network takes back counts for nobody, both are told, and it is paid once when it is there again', async () => {
+  const shop = await w.person('corner_shop');
+  const buyer = await w.person('robin', 20);
+  const { code } = await w.offer(shop, { kind: 'sale', title: 'Dinner', amount: '12.4' });
+  const id = randomUUID();
+  const { toSign } = await w.ok(buyer, call.BUYS_CREATE, { params: { code }, body: { id } });
+  await w.ok(buyer, call.BUY_SIGN, { params: { id }, body: await w.signed(buyer.wallet, toSign) });
+  const sale = () => w.ok(shop, call.SALE_READ, { params: { code } });
+  const mine = async () => (await w.read(buyer, id)).payments[0];
+  const there = await until('in a block', sale, { good: (s) => s.came.length === 1 });
+  expect([there.came[0]?.final, there.undone]).toEqual([false, []]);
+  expect(await mine()).toMatchObject({ state: 'arrived', final: false });
+  expect((await mine())?.undone).toBeUndefined();
+  const payment = there.came[0]?.id ?? '';
+  // Nothing may be built on it yet: what is given back waits for the block that nothing can take back.
+  const one = await back(shop, payment, '12.4', '12.4');
+  expect((await rowOf(one)).sent_at).toBeNull();
+
+  await w.chain.automine(false);
+  await w.chain.replace(await depthOf(await rowOf(payment)));
+  const gone = await until('taken back', sale, { good: (s) => s.came.length === 0 });
+  expect(gone.undone).toMatchObject([{ id: payment, code, kind: 'sale', amount: '12.4', again: true }]);
+  expect(gone.offer).toMatchObject({ paid: false, got: '0' });
+  expect((await w.ok(shop, call.MORNING_READ)).undone?.map((u) => u.id)).toEqual([payment]);
+  expect(await mine()).toMatchObject({ undone: true, paidAt: null, final: false });
+  // Somebody else is told neither of it nor by whom it was paid.
+  expect(JSON.stringify(await w.ok(null, call.PAGE_READ, { params: { code } }))).not.toContain(payment);
+
+  await w.chain.automine(true);
+  await w.chain.mine(1);
+  const again = await until('there again', sale, { good: (s) => s.came.length === 1 });
+  expect(again.undone).toEqual([]);
+  await w.finish();
+  await until('for good, and given back', () => w.balance(buyer), { good: (b) => b === usd(20) });
+  expect(await w.chain.transfers(buyer.wallet.address, shop.wallet.address)).toEqual([usd(12.4)]);
+  expect(await w.chain.transfers(shop.wallet.address, buyer.wallet.address)).toEqual([usd(12.4)]);
+});

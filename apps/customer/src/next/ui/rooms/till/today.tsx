@@ -3,7 +3,7 @@ import type { JSX } from 'react';
 import { clockTime, dayIn } from '../../../../shared/time.ts';
 import { add, isZero, sub } from '../../../base/dec.ts';
 import { useLive, useNow } from '../../../base/use-live.ts';
-import type { Came, Morning } from '../../../plug/rooms/get-paid.ts';
+import type { Came, Morning, Undone } from '../../../plug/rooms/get-paid.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import { cash } from '../../columns/kit.tsx';
 import { Sum } from '../family.tsx';
@@ -12,6 +12,8 @@ export interface Day {
   readonly sales: readonly Came[];
   /** Money that came to a sale's code without paying for it. It isn't takings, and theirs to give back. */
   readonly strays: readonly Came[];
+  /** Paid, and then taken back by the network. It counts nowhere. */
+  readonly undone: readonly Undone[];
   /** Only money that is there for good. */
   readonly took: string;
   /** What of it went back, or is on its way back. */
@@ -24,7 +26,7 @@ export interface Day {
   /** The newest read failed, so a sale can be missing here. */
   readonly old?: boolean;
 }
-export function dayOf({ came, more, since }: Pick<Morning, 'came' | 'more' | 'since'>, now: number): Day {
+export function dayOf({ came, more, since, undone = [] }: Pick<Morning, 'came' | 'more' | 'since' | 'undone'>, now: number): Day {
   const today = dayIn(now),
     here = came.filter((one) => one.kind === 'sale' && dayIn(one.at) === today),
     sales = here.filter((one) => !one.stray),
@@ -35,6 +37,7 @@ export function dayOf({ came, more, since }: Pick<Morning, 'came' | 'more' | 'si
   return {
     sales,
     strays: here.filter((one) => one.stray),
+    undone: undone.filter((one) => one.kind === 'sale' && dayIn(one.at) === today),
     took,
     returned,
     kept: sub(took, returned),
@@ -44,7 +47,7 @@ export function dayOf({ came, more, since }: Pick<Morning, 'came' | 'more' | 'si
 }
 const stateOf = (one: Came): string =>
   !one.final
-    ? 'being confirmed'
+    ? 'just paid'
     : !isZero(one.backComing)
       ? 'going back'
       : isZero(one.back)
@@ -66,9 +69,9 @@ export function useToday({ sales, owner }: TillPart): Day | null {
   // Nothing in the list, and others that aren't in it: then nobody knows that nothing was sold.
   return !anyIn(day) && (day.partly || day.old) ? null : day;
 }
-export const anyIn = (day: Day): boolean => day.sales.length + day.strays.length > 0;
+export const anyIn = (day: Day): boolean => day.sales.length + day.strays.length + day.undone.length > 0;
 export function Today({ day, to }: { day: Day; to(where: string): void }): JSX.Element {
-  const { sales, strays, took, returned, kept, unsure, partly, old } = day,
+  const { sales, strays, undone, took, returned, kept, unsure, partly, old } = day,
     many = sales.length - unsure,
     owed = add('0', ...strays.filter((one) => one.final).map((one) => one.left)),
     lines = strays.length ? [...sales, ...strays].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)) : sales;
@@ -78,9 +81,13 @@ export function Today({ day, to }: { day: Day; to(where: string): void }): JSX.E
         <h2>{partly ? 'Newest today' : 'Today'}</h2>
         <Sum>{cash(kept)}</Sum>
         <p>
-          {!lines.length ? 'Nothing sold yet. Each sale stands here once it’s paid.' : many === 1 ? '1 sale' : `${many} sales`}
+          {!lines.length && !undone.length
+            ? 'Nothing sold yet. Each sale stands here once it’s paid.'
+            : many === 1
+              ? '1 sale'
+              : `${many} sales`}
           {isZero(returned) ? '' : ` · ${cash(took)} taken, ${cash(returned)} given back`}
-          {unsure ? ` · ${unsure} more being confirmed` : ''}
+          {unsure ? ` · ${unsure} more just paid` : ''}
         </p>
         {old ? <p role="status">Couldn’t check just now. A new sale can be missing here.</p> : null}
         {isZero(owed) ? null : <p>{cash(owed)} more came that isn’t a sale. Give it back.</p>}
@@ -95,6 +102,18 @@ export function Today({ day, to }: { day: Day; to(where: string): void }): JSX.E
                 <small>{stateOf(one)}</small>
               </span>
               <strong className={one.final && !one.stray && !isZero(one.left) ? undefined : 'dim'}>{cash(one.amount)}</strong>
+            </button>
+          </li>
+        ))}
+        {undone.map((one) => (
+          <li key={one.id}>
+            <button type="button" onClick={() => to('sale/' + one.code)}>
+              <time>{clockTime(one.at)}</time>
+              <span>
+                <b>{one.for}</b>
+                <small>not paid, the network took it back</small>
+              </span>
+              <strong className="dim">{cash(one.amount)}</strong>
             </button>
           </li>
         ))}
