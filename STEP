@@ -1,0 +1,6 @@
+t = await home('phone'); page = t.page;
+print(await t.long('BTC', 1000, {}).catch((e) => 'long: ' + e.message));
+await page.waitForTimeout(1500);
+print(page.url(), await page.evaluate(() => [innerWidth, innerHeight]));
+print(await t.snap('coin'));
+print(await page.evaluate(() => [...document.querySelectorAll('button')].filter(b => b.offsetParent).map(b => b.getAttribute('aria-label') || b.innerText).join(' | ')));
