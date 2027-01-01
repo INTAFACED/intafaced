@@ -75,8 +75,9 @@ function inPage(): Stored<Choice> {
 export const choiceStore = (plug: Plug): Stored<Choice> =>
   keptOnce(plug, 'desk:chart:phone', () => plug.kept?.<Choice>('desk:chart:phone', FIRST) ?? inPage());
 export const readChoice = (plug: Plug): Choice => choiceOf(known(choiceStore(plug).read()));
-export const setChoice = (plug: Plug, next: Partial<Choice>): void =>
+export const setChoice = (plug: Plug, next: Partial<Choice>): void => {
   choiceStore(plug).set({ ...readChoice(plug), ...next, ...(next.step ? { last: next.step } : {}) });
+};
 export function useChoice(plug: Plug): Choice {
   const raw = known(useLive(choiceStore(plug)));
   return useMemo(() => choiceOf(raw), [raw]);

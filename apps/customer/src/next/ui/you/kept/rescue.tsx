@@ -40,6 +40,19 @@ export interface Where {
   /** What they asked ran out, so nobody can sign it any more. */
   readonly over: boolean;
 }
+/**
+ * The key that they asked for got the account, and another one has it now: an heir, or a key after it. What was asked is over then, and "yours" would be
+ * untrue. A request of a later day is a new one.
+ */
+export const movedOn = (account: Account, asked: Request | null): boolean =>
+  !!asked &&
+  !same(account.owner, asked.newKey) &&
+  !account.next?.yours &&
+  account.happened.some(
+    (one) => one.what === 'taken' && same(one.who ?? null, asked.newKey) && one.at >= (asked.until - ASKED_FOR * DAY) * 1000,
+  );
+/** Days. So long a request is good at most (`asksUntil` in `live/protected`). */
+const ASKED_FOR = 6;
 /** Friends named a key that isn't theirs: they were fooled, or it isn't known here that it is. Until it is, it is never taken for the person's own. */
 export const claimAgainst = ({ next }: Account): Account['next'] => (next?.by === 'guardians' && !next.yours ? next : null);
 /** Only so many friends overrule a claim that stands, whatever became of the old key. Once theirs is in, it still goes by those numbers. */
@@ -52,7 +65,7 @@ export function whereOf(said: Old, account: Account, offer: Offer, asked: Asked 
     // One that is in counts, also when another device of theirs made it. One that whoever has the old key can still stop is no way out from them.
     mine = claim && (old === 'lost' || claim.overrules || account.now >= claim.from) ? claim : null,
     needed = old === 'taken' ? account.overrule : account.need,
-    over = !mine && !!asked?.over,
+    over = !mine && !!asked?.over && asked.over !== 'settled',
     signed = mine ? needed : over ? 0 : (asked?.signed.length ?? 0);
   return {
     against,
@@ -401,6 +414,7 @@ function Steps({
     fresh = !!held && (held.address === mine?.newKey || account.key === 'next'),
     it = whereOf(old, account, offer, asked, !!mine),
     [sent, copy] = useState(false),
+    [isAnew, askAnew] = useState(false),
     to = mine ? linkTo(mine) : '',
     /** The new key was about to take it. */ taking = useRef(false),
     /** The same key gives these their orders too, so it is lost or stolen for them as well. */
@@ -413,6 +427,24 @@ function Steps({
     if (taking.current && has) go({ do: 'kept money', id: account.address });
     taking.current = it.step === 'take';
   });
+  if (!isAnew && !has && movedOn(account, mine))
+    return (
+      <div className="k-set k-rescue">
+        {which}
+        <p className="y-lead">
+          This account has another main key now, {short(account.owner)}. The key your friends signed for had it before, and doesn’t open it
+          any more.
+        </p>
+        <p className="y-say">If that was your heir or a key of yours, there is nothing to do here. If it was neither, call your friends.</p>
+        <Press off={busy} press={() => void work(async () => (askAnew(true), part.ask(account.address, way)))}>
+          Ask my friends again
+        </Press>
+        <Press quiet small press={another}>
+          It is about another account
+        </Press>
+        {said ? <Heard of={said} /> : null}
+      </div>
+    );
   // The key they lost is found, or the new one has taken it already. Friends can't do more for them then.
   if (has && (old === 'lost' || taking.current))
     return (
