@@ -1,6 +1,7 @@
-const h = page.getByRole('button', { name: 'Hold to join' });
-const b = await h.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up();
-const seen = [];
-for (let i=0;i<30;i++) { await page.waitForTimeout(300); const s = (await page.locator('body').innerText()).match(/Still being checked[^\n]*|Paused[^\n]*|Signed for[^\n]*|Goes by itself[^\n]*|free days[^\n]*|First payment[^\n]*|frozen[^\n]*|Nothing leaves[^\n]*/gi); const j = (s||[]).join(' | '); if (j && seen.at(-1) !== j) seen.push(j); if (i===2) await t.snap('88-joining'); }
-await page.waitForTimeout(3000); await t.snap('89-joined');
-return { seen, text: (await page.locator('body').innerText()).slice(0,1500).replace(/0x[0-9a-fA-F…]+/g,'<a>') };
+const q = globalThis.t5, p = q.page;
+await p.reload(); await p.waitForTimeout(6000);
+await q.go('/money'); await p.waitForTimeout(3000);
+await p.getByRole('button', { name: 'Get paid', exact: true }).click(); await p.waitForTimeout(4000);
+await p.getByRole('button', { name: /Trading group/ }).first().click(); await p.waitForTimeout(4000);
+await q.snap('90-seller-members');
+return (await p.locator('body').innerText()).slice(-1100).replace(/0x[0-9a-fA-F…]+/g,'<a>').replace(/\S+\/pay\/\S+/g,'<link>');
