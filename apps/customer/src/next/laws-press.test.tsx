@@ -5683,7 +5683,7 @@ it.each(PRODUCTS)('%s: what opens over a page goes with its cross, Escape and Ba
   await show(draw(plugOf()));
   const wrong: string[] = [];
   // Each way of closing on a page or two.
-  for (const [i, words] of ['What you own', 'Comes next', 'Bitcoin', 'Add', 'Buy', 'Send'].entries())
+  for (const [i, words] of ['What you own', 'Upcoming', 'Bitcoin', 'Add', 'Buy', 'Send'].entries())
     for (const how of [WAYS_OUT[i % 4]!]) {
       const b = [...box.querySelectorAll<HTMLElement>('button')].find(
         (x) => !isAway(x) && wordsOf(x).replace(/ /g, '').startsWith(words.replace(/ /g, '')),
@@ -5718,7 +5718,7 @@ it.each(PRODUCTS)('%s: what opens over an open page goes alone, and what lay und
   const wrong: string[] = [];
   for (const [words, how] of [
     ['What you own', 'Escape'],
-    ['Comes next', 'Back'],
+    ['Upcoming', 'Back'],
     ['Bitcoin', 'Escape'],
   ] as const) {
     const top = way.at,

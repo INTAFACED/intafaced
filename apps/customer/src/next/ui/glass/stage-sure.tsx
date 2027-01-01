@@ -865,7 +865,7 @@ export function Receipt({ draft, out, words, since, heard }: Omit<Extract<Page, 
         {coin && buys ? (
           <Line to={{ k: 'alert', id: (coin as { id: string }).id, market: market! }} face={<Sign of="bell" />} name="Set price alert" />
         ) : null}
-        <Line to={{ k: 'next' }} face={<Sign of="clock" />} name="What comes next" />
+        <Line to={{ k: 'next' }} face={<Sign of="clock" />} name="Upcoming" />
       </div>
       <Others but={draft.do === 'protect' ? market : null} ended={became === 'closed' ? market : null} />
     </div>

@@ -1925,6 +1925,11 @@ function reportsLoop(paths, { script = path.join(paths.checkout, 'tooling', 'bet
   return passLoop(paths, { script, args: ['pass', '--root', paths.root], every: REPORTS_EVERY_MS });
 }
 
+/** The page of the trader's day, from what main's walks left on GitHub (beta-day.mjs). */
+function dayLoop(paths, { script = path.join(paths.checkout, 'tooling', 'beta', 'beta-day.mjs') } = {}) {
+  return passLoop(paths, { script, args: ['pass', '--root', paths.root], every: 2 * 60_000 });
+}
+
 function passLoop(paths, { script, args, every, wakeDelay = INVITED_WAKE_MS }) {
   let running = false;
   let nextAt = 0;
@@ -2223,6 +2228,7 @@ async function serve(paths) {
   const invited = invitedLoop(paths);
   serveMailbox(paths, MAILBOX_PORT, { onViewer: invited.wake });
   reportsLoop(paths);
+  dayLoop(paths);
   downLoop(paths);
   // A version that has to wait doesn't wake the beta: the round after the services' rest takes it, or a newer one.
   const proven = provenLook(ghConditional, () => {
