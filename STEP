@@ -1,17 +1,32 @@
-await page.setViewportSize({ width: 1710, height: 980 });
-if (!(await page.locator('.topbar').isVisible())) await page.getByRole('button', { name: 'Open the desk' }).first().click();
-await page.locator('.topbar').waitFor({ state: 'visible' });
-await page.waitForTimeout(5000);
-await t.snap('01-empty');
-await page.getByRole('button', { name: 'Add a box', exact: true }).click();
-await page.waitForTimeout(1200);
-await t.snap('04-picker');
-const trees = [];
-for (const name of ['Trades', 'Watchlist', 'Alerts']) {
-  if (!(await page.getByRole('dialog', { name: 'Add a box' }).isVisible())) await page.getByRole('button', { name: 'Add a box', exact: true }).click();
-  await page.waitForTimeout(300);
-  await page.getByRole('dialog', { name: 'Add a box' }).getByRole('button', { name: new RegExp('^' + name) }).first().click();
-  await page.waitForTimeout(600);
-}
-await t.snap('05-three-added');
-print(await page.evaluate(() => [...document.querySelectorAll('.boxes > .box:not([hidden])')].map((b) => [b.dataset.box, b.offsetLeft, b.offsetTop, b.offsetWidth, b.offsetHeight].join(' '))));
+const since = async (one) => (await one.page.locator('body').innerText()).split('\n').map((x) => x.trim()).filter(Boolean);
+const around = (lines) => { const i = lines.findIndex((x) => /since you left/i.test(x)); return i < 0 ? 'no such card: ' + lines.slice(0, 40).join(' | ') : lines.slice(i, i + 16).join(' | '); };
+print(await t.long('SOL', 2000, { stop: 148 }));
+await t.go('/home');
+print('before', (await since(t)).slice(0, 25).join(' | '));
+// prices they saw are written down every 20 seconds
+await page.waitForTimeout(45000);
+const seen = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.endsWith('.seen')).map((k) => localStorage.getItem(k)));
+print('seen', JSON.stringify(seen));
+await page.goto('about:blank');
+await kit.price('SOL', 147.9);
+await page.waitForTimeout(25000);
+print('book', JSON.stringify(await kit.venueBook(user), (k, v) => (typeof v === 'bigint' ? String(v) : v)));
+await kit.clock(new Date(Date.now() + 9 * 3600000).toISOString());
+await page.waitForTimeout(3000);
+await page.goto(new URL('/home', kit.PUBLIC).href);
+await page.waitForTimeout(8000);
+if (await kit.vis(kit.btn(page, 'Sign in').first())) { print('asked to sign in'); await home(); }
+await page.waitForTimeout(15000);
+print('home', around(await since(t)));
+await t.snap('since-laptop');
+await t.go('/trade/futures');
+await page.waitForTimeout(8000);
+const desk = (await since(t)).filter((x) => /away|stopped/i.test(x));
+print('desk', desk.slice(0, 6).join(' | '));
+await t.snap('since-desk');
+const p = await open('phone');
+print('phone url', p.page.url());
+await p.go('/home');
+await p.page.waitForTimeout(12000);
+print('phone', around(await since(p)));
+await p.snap('since-phone');
