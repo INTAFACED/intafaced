@@ -535,7 +535,7 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
             {`Without ${left.length > 1 ? `${left.length} trades of ` : ''}${coinsOf(plug, left)}: the exchange no longer lists all of ${left.length > 1 ? 'them' : 'it'}.`}
           </p>
         ) : groups.length ? null : (
-          <None is={ideas ? `${BY_IDEAS}. Their pages list each trade.` : 'No trade ended in these weeks.'} />
+          <None is={ideas ? `${BY_IDEAS}. Their trades are in the list.` : 'No trade ended in these weeks.'} />
         )}
       </div>
     </Pane>

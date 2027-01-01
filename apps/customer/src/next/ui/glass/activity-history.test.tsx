@@ -151,7 +151,7 @@ test('what a copy closed is said to be the copy’s, and the count beside own tr
   expect(text('.a-facts')).toContain('Closed before fees−$24.39');
   expect(text('.a-facts')).toContain('Fees−$3.71');
   expect(text('.a-week:not([disabled])')).toContain('by ideas and copies');
-  expect(text('.a-from')).toContain('Their pages list each trade.');
+  expect(text('.a-from')).toContain('Their trades are in the list.');
   expect(text('.a-best')).toContain('None of your own.');
   const own = {
     id: 'own',

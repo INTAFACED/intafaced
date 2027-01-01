@@ -1467,6 +1467,7 @@ live/money/activity.ts
   .fee → fees | fee
   .fees → fees ×3
   .funding → funding ×3
+  .ideas → closed
   .lost → lost ×2
   .openBefore → add#0:closed | add#1:openNow | sub#1:trading
   .openNow → open
@@ -9121,7 +9122,7 @@ ui/glass/activity-best.tsx
   Outcomes() withRest#1 → made
   Sources() groupedCents#1 → made
   The rest : → rest
-  and # more## , fees open trades, fees → more
+  and # more## , #fees##open trades, fees# → more
   aria-valuetext=Day by day. Enter shows what happened on it → cents
   className=<b → cents
   className=<span → closed | funding | fees | result
@@ -9189,7 +9190,8 @@ ui/glass/activity-days.tsx
   Few() inRoom#0 → made
   Still open, counts on the day it ends Still open → sum
   a-fig # → cents
-  aria-label=<button → cents | says
+  aria-label=#, #, ## Fee unknown → cents
+  aria-label=<button → says
   className=<small → made
   className=<strong → cents
   inRoom() cash#0 → round·half-up | round#0:mul·half-up | mul#0:of | round#1:places
@@ -9282,7 +9284,7 @@ ui/glass/activity-story.tsx
   v=<Fact → sum | what ×2 | amount | neg#0:fee | effect | proof.value ×2
 ui/glass/activity.tsx
   =days → value
-  =fresh → booked
+  =fresh → ideas | booked
   =left → from ×2 | to ×2
   =rows → max·3 | min#0:WEEKS | min#1:weeks
   ActivityRoom() → value
@@ -14663,7 +14665,7 @@ ui/from-wallet/phone.tsx → 0 | 8
 ui/from-wallet/words.ts → 7 | 7
 ui/glass/activity-best.tsx → 0 | 8
 ui/glass/activity-clock.ts → 1 | 0
-ui/glass/activity-days.tsx → 9 | 3
+ui/glass/activity-days.tsx → 9 | 7
 ui/glass/activity-list.tsx → 1 | 4
 ui/glass/activity-look.ts → 0 | 1
 ui/glass/activity-story.tsx → 0 | 3

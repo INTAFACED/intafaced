@@ -133,7 +133,7 @@ export default {
   'No trade ended in full in these weeks.': 'Ninguna operación terminó por completo en estas semanas.',
   'Closed by your ideas and copies': 'Cerrado por tus ideas y copias',
   'Closed by your ideas and copies.': 'Cerrado por tus ideas y copias.',
-  'Closed by your ideas and copies. Their pages list each trade.': 'Cerrado por tus ideas y copias. Sus páginas muestran cada operación.',
+  'Closed by your ideas and copies. Their trades are in the list.': 'Cerrado por tus ideas y copias. Sus operaciones están en la lista.',
   'No trade of your own has ended in full yet': 'Ninguna operación tuya ha terminado por completo todavía',
   'No trade of your own has ended in full yet.': 'Ninguna operación tuya ha terminado por completo todavía.',
   'No trade of your own ended in full in these weeks.': 'Ninguna operación tuya terminó por completo en estas semanas.',
