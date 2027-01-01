@@ -1,5 +1,7 @@
-await t.snap('d-ladder-review');
-await page.getByRole('button',{name:/Allow (stops|trading)/i}).first().click();
-await page.waitForTimeout(5000);
 await t.snap('e-allowed');
-return (await page.locator('[role=dialog]').last().innerText().catch(()=>'no dialog')).replace(/\n+/g,' | ').slice(0,700);
+const b=page.getByRole('button',{name:/hold|confirm|place|buy|send/i}).last();
+const name=await b.innerText(); const box=await b.boundingBox();
+await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(6000);
+await t.snap('f-ladder-sent');
+return [name, (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700)];
