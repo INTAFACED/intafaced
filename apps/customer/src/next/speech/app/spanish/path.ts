@@ -890,6 +890,8 @@ export default {
   'The {stopNoun} on {coinOf} fired, and {num} is still {x}. Nothing guarantees its price.':
     'El {stopNoun} de {coinOf} se activó, y {num} todavía está {x}. Nada garantiza su precio.',
   'I couldn’t read the money behind your {coinOf} position.': 'No pude leer el dinero detrás de tu posición de {coinOf}.',
+  'I couldn’t read the margin rules of {name}.': 'No pude leer las reglas de margen de {name}.',
+  'I couldn’t read your fee on {name}.': 'No pude leer tu comisión en {name}.',
   'Moving the {g} closer isn’t enough.': 'Acercar el {g} no es suficiente.',
   'One more thing is missing.': 'Falta una cosa más.',
   '{more} more things are missing.': 'Faltan {more} cosas más.',

@@ -1,7 +1,7 @@
 /**
  * Whether somebody can leave the account alone, for a card that stands on Home. The full check behind "Am I safe?" also reads the book of each
  * trade, who may trade the account and the sub-accounts, which nobody polls for one sentence. So the card asks it once, again when a trade, a
- * stop or an order is another one, and every few minutes, because a program can be let in elsewhere.
+ * stop or an order is another one, and every few minutes, because a program can be let in elsewhere. Only what couldn't be read is asked again soon.
  */
 import { useEffect, useState } from 'react';
 import { alsoNow, bareIdea, kindOf, walkBeside } from '../../base/also.ts';
@@ -18,6 +18,8 @@ import type { Leaving, Walk } from '../../plug/waits.ts';
 import { known } from './trail.ts';
 
 const AGAIN_MS = 5 * 60_000;
+/** Where the answer waits for one read that is asked again within seconds. */
+const SOON_MS = 10_000;
 const NONE: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
 
 /**
@@ -66,6 +68,7 @@ export function useAlone(plug: Plug, asks: boolean): Walk | null {
   useEffect(() => {
     if (!now || !source) return tell(null);
     let off: (() => void) | null = null;
+    let soon: ReturnType<typeof setTimeout> | undefined;
     const stop = (): void => {
       off?.();
       off = null;
@@ -76,6 +79,8 @@ export function useAlone(plug: Plug, asks: boolean): Walk | null {
       if (!off || !walk) return;
       stop();
       tell({ source, key, walk });
+      clearTimeout(soon);
+      if (walk.soon) soon = setTimeout(ask, SOON_MS);
     };
     const ask = (): void => {
       off ??= source.watch(look);
@@ -85,6 +90,7 @@ export function useAlone(plug: Plug, asks: boolean): Walk | null {
     const again = setInterval(ask, AGAIN_MS);
     return () => {
       clearInterval(again);
+      clearTimeout(soon);
       stop();
     };
   }, [now, source, key]);

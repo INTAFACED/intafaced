@@ -4712,6 +4712,7 @@ live/risk/own.ts
   =books → value
   =checks → data.value
   =cross → crossAvailable.value ×2 | value.crossAvailable ×2 | value ×2
+  =feeComes → value | takerFeeBps
   =inAll → add#0:sum
   =indexByMarket → index ×2
   =last → price
@@ -14723,7 +14724,7 @@ live/risk/margin.ts → 2 | 2
 live/risk/own.ts → 32 | 3
 live/risk/walk-away.feature.ts → 0 | 1
 live/risk/walk-away.ts → 1 | 0
-live/risk/walk.ts → 10 | 5
+live/risk/walk.ts → 13 | 7
 live/risk/worst-days.ts → 2 | 1
 live/rooms/borrow/index.ts → 5 | 6
 live/rooms/card/card.feature.ts → 0 | 1
