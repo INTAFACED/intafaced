@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["type","long","BTC","risk","$100","stop","2%"]);
+await globalThis.nc.do(print, ["say","25","OK now it's Bitcoin. But these numbers scare me: 'If the stop loss only fills at 43,650 -$469.91'? I thought I lose at most $100. And 'Loss if filled at 49,493 -$81.12' - a loss just for buying? Then at the bottom 'Est. loss if stopped out $99.99'. Three different losses. I'll go on, it says $100 mostly. Review."]);
