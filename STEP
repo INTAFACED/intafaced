@@ -1,3 +1,6 @@
+await page.getByRole('button',{name:'Close'}).last().click().catch(()=>{});
+await kit.price('BTC', 62500); await page.waitForTimeout(6000);
 await page.mouse.click(512, 806); await t.draws(60);
-await t.snap('d9-edit-order');
-return [await page.getByRole('dialog').last().innerText().catch(()=>null), await page.locator('select').evaluateAll(b=>b.map(x=>x.getAttribute('aria-label')+'='+x.value+' ['+[...x.options].map(o=>o.value)+']'))]
+const dlg = page.getByRole('dialog').last();
+const unit = async () => await dlg.evaluate(d=>d.innerText + ' || ' + [...d.querySelectorAll('input')].map(i=>i.value).join(',') + ' || ' + [...d.querySelectorAll('button')].map(b=>(b.getAttribute('aria-label')||b.textContent)).join(';'));
+return [await unit()]
