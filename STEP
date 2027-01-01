@@ -1,5 +1,3 @@
-globalThis.link = await page.locator('a[href*="/pay/"]').first().getAttribute('href');
-globalThis.b = await kit.another('laptop', 'buyer');
-await b.page.goto(link); await b.page.waitForTimeout(9000); await b.snap('d4-buyer-first');
-print((await b.page.locator('body').innerText()).split('\n').filter(Boolean).slice(0,30).join(' | ').slice(0,900));
-print((await kit.pressable(b.page)).slice(-500));
+await b.page.getByRole('button', { name: 'Pay with your INTAFACED account' }).click(); await b.page.waitForTimeout(8000); await b.snap('d5-buyer-account');
+print((await b.page.locator('body').innerText()).split('\n').filter(Boolean).slice(0,40).join(' | ').slice(0,900));
+print((await kit.pressable(b.page)).slice(-600));
