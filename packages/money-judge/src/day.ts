@@ -40,6 +40,7 @@ export interface Day {
   readonly moved: number;
   /** Of each part: how many payments were meant, and how many of them a block ever held. */
   readonly went: Readonly<Record<string, readonly [meant: number, went: number]>>;
+  readonly tally: readonly (readonly [string, number])[];
   readonly calls: number;
   readonly starts: number;
   readonly ms: number;
@@ -336,6 +337,13 @@ async function play(options: DayOptions): Promise<Day> {
       : '',
     deals: book.deals.length,
     moved: usdc.movements().length,
+    tally: Object.entries(
+      book.deals.filter((d) => d.isBack).reduce<Record<string, number>>((sum, d) => {
+        const key = `${d.part} ${d.units === 1n ? 'one' : 'real'} signed:${d.signed} yes:${d.yes} no:${d.no} over:${d.over} paid:${book.everPaid(d)}`;
+        sum[key] = (sum[key] ?? 0) + 1;
+        return sum;
+      }, {}),
+    ),
     went: Object.fromEntries(
       options.parts
         .filter(({ kind }) => !quiet.has(kind.name))
