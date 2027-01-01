@@ -1,4 +1,1 @@
-await t.tap('Not now'); await kit.wait(1500);
-await t.tap(/^Sign out/); await kit.wait(1500); print(t.snap('q1'), (await t.text()).slice(-200));
-if ((await t.see(/^Sign out/)).there) { await t.tap(/^Sign out$/).catch(e=>print(e.message.slice(0,200))); } await kit.wait(5000);
-print(t.snap('q2'), await t.names(), await t.js(()=>location.href));
+await t.tap('Sign in'); await kit.wait(4000); print(t.snap('q3'), await t.names()); print(await t.native.says(700));
