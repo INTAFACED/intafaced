@@ -1650,6 +1650,25 @@ describe('a placed order is read back until the venue record shows what its answ
     expect(reads()).toBe(7);
   });
 
+  // Catches: "placed" about an answer nobody knows, and "refused" about an order that filled while its market left the list.
+  it('an unknown word is no answer, and an order that filled stays taken when its market is gone a moment later', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, order());
+    fake.exchange.push(orderStatus('someNewWord'));
+    expect(await venue.submit(prepared, await sign(ownerKey, prepared))).toEqual({ definite: false, reason: 'venue_error_after_send' });
+
+    const filled = await venue.prepare(account, ownerSigner, order());
+    fake.exchange.push(orderStatus({ filled: { totalSz: '0.5', avgPx: '2000', oid: 77 } }));
+    const market: unknown = Reflect.get(venue, 'market');
+    if (typeof market !== 'function') throw new Error('the venue looks its markets up elsewhere now');
+    Reflect.set(venue, 'market', async (symbol: string) => {
+      if (fake.exchange.length > 0) return await Reflect.apply(market, venue, [symbol]);
+      throw new VenueRefusalError({ venueId: venue.venue.id, code: 'unknown_market', detail: `${symbol} is not listed on this venue` });
+    });
+    expect(await venue.submit(filled, await sign(ownerKey, filled))).toMatchObject({ definite: true, accepted: true, venueRef: '77' });
+  });
+
   it('a full-size non-reduce-only non-trigger single fill skips orderStatus and returns the filled order directly', async () => {
     for (const [intent, reply, expected] of [
       [
