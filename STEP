@@ -1,4 +1,5 @@
-await page.keyboard.press('Escape'); await t.ask('card'); await page.waitForTimeout(2000); await t.snap('l-ask-card');
-print(await page.evaluate(()=>[...document.querySelectorAll('[role=option],[role=listbox] li')].map(b=>b.innerText.replace(/\n/g,' ')).join(' | ').slice(0,900)));
-await page.keyboard.press('Enter'); await page.waitForTimeout(3500); await t.snap('l-card');
-print(page.url().replace(/0x[0-9a-fA-F]{40}/g,'[a]')); const s=await page.locator('body').innerText(); const i=s.search(/card/i); print(s.slice(Math.max(0,i-100), i+1500));
+await page.getByPlaceholder('Per purchase · $').fill('40').catch(async()=>page.getByLabel(/Per purchase/).fill('40'));
+await page.getByPlaceholder('Per day · $').fill('60').catch(async()=>page.getByLabel(/Per day/).fill('60'));
+await page.getByRole('button',{name:'Create wallet card'}).click(); await page.waitForTimeout(12000); await t.snap('l-card-made');
+const s=await page.locator('body').innerText(); print(s.slice(s.indexOf('Activity')+8, s.indexOf('Activity')+1500));
+print(await page.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.innerText.trim().replace(/\n/g,' ')+(b.disabled?'(off)':'')).filter(Boolean).join(' | ').slice(0,600)));
