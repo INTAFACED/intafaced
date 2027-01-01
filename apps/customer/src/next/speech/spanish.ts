@@ -1,5 +1,5 @@
 /** The same screens in Spanish, as it is spoken in Argentina. */
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { dayAsSaid } from '../../shared/time.ts';
 import { REFUSED, SENTENCES } from './sentences.ts';
 import { filled, type Sentence, type Speech } from './speech.ts';
 
@@ -17,18 +17,19 @@ export const SPANISH: Speech = {
   date(shown, at, weekday = false) {
     // A time of today is written the same way, and so is a day that nobody knows.
     if (!/[a-z]/i.test(shown)) return shown;
-    return dateTimeFormatter(
+    // The English beside it is read where the device is (`base/locale.ts`), so this is the same day.
+    return dayAsSaid(
+      at,
+      'es-AR',
       {
-        day: 'numeric',
-        month: 'short',
         ...(weekday ? { weekday: 'short' } : {}),
         ...(/\d{4}$/.test(shown) ? { year: 'numeric' } : {}),
       },
-      'es-AR',
-    ).format(new Date(at));
+      'device',
+    );
   },
   // What nobody has translated yet says nothing that could be untrue, and names its code for whoever is asked for help.
-  no: (code, _) =>
+  no: (code) =>
     (code && WHY[code]?.[1]) || filled(ALL['We can’t confirm that. Check here before you try again. ({code})'], { code: code ?? '–' }),
   heard: (words, otherwise) => (isSentence(words) ? ALL[words] : otherwise ? ALL[otherwise] : words),
 };

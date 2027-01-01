@@ -11986,12 +11986,11 @@ ui/rooms/till-sound.tsx
   ring() → frequency.value | gain ×3
   useTillSound() useState#0 → value
 ui/rooms/till/counter.tsx
-  =amount → typed
-  Show code for# → amount
-  onChange=<input → target.value | target
-  onChange=Amount in dollars → target.value | target
+  .amount → amount
+  =amount → amount
+  onChange=<input → target.value ×2 | target ×2
   pick=<SellAgain → amount
-  price() → plain#0:amount
+  price() → amount
   sale/# → done
 ui/rooms/till/dollars.tsx
   # of it is earning in savi → saved
@@ -12933,7 +12932,7 @@ ui/rooms/shop/book.tsx → 0 | 2
 ui/rooms/shop/shop.feature.ts → 0 | 1
 ui/rooms/shop/shop.tsx → 0 | 5
 ui/rooms/till-sound.tsx → 1 | 0
-ui/rooms/till/counter.tsx → 0 | 1
+ui/rooms/till/counter.tsx → 2 | 1
 ui/rooms/till/dollars.tsx → 0 | 2
 ui/rooms/till/sale.tsx → 21 | 15
 ui/rooms/till/today.tsx → 1 | 1
