@@ -32,9 +32,10 @@ case $MACHINE in
 1) for s in 732065339 46160503 62066911 67066536 91641204 35069027 78510002 88240712 91642206; do run $s 1 s$s; done; ../../node_modules/.bin/tsc --noEmit -p . > $O/types.txt 2>&1; echo "types $?" >> $O/types.txt;;
 2|3|4) WALLET=brought run $((102000000 + MACHINE * 100000)) 2500 fresh;;
 5) run 102500000 2500 fresh;;
-6) # Whatever goes in beside a lost one counts as both wanted: the scene of two forgotten ones has to go red without the rule, and green with it
-  WALLET=brought run 102600000 1500 withrule
-  sed -i 's/if (old \&\& (isMade || !wantsBoth(old, one)))/if (old)/' $T; WALLET=brought run 102600000 1500 withoutrule;;
+6) # without the rule the two scenes of two wanted payments have to go red, and with every pair excused the third one
+  sed -i 's/if (old \&\& (isMade || !wantsBoth(old, one)))/if (old)/' $T; timeout 300 node node_modules/vitest/vitest.mjs run src/next/live/from-wallet/order-stories.test.ts -t "they " > $O/noexcuse.txt 2>&1; git checkout -q $T
+  sed -i 's/now.words === LATE) doubted.add(press)/now.words === LATE) void press/' $T; timeout 300 node node_modules/vitest/vitest.mjs run src/next/live/from-wallet/order-stories.test.ts -t "they " > $O/anyexcuse.txt 2>&1; git checkout -q $T
+  WALLET=brought run 103600000 2500 fresh;;
 esac
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"
