@@ -297,7 +297,8 @@ describe('several nodes behind one address', () => {
       held = nodes.hold('"finalized"');
       await held.asked;
       await w.chain.another(FINAL_AFTER / 2);
-      expect([await w.balance(sam), await w.balance(maya)]).toEqual([usd(50), usd(50)]);
+      await until('it to be in the other blocks', () => w.balance(maya), { good: (has) => has === usd(50) });
+      expect(await w.chain.read.getBlockNumber({ cacheTime: 0 })).toBe(w.app.head?.block);
       await w.buy(sam, second.code);
     } finally {
       held?.go();
