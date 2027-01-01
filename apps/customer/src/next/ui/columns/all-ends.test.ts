@@ -1,4 +1,5 @@
 /** What all open trades come to at their ends, and which of them a "close everything" may ask for again. */
+import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { allAtStops } from '../../base/at-stops.ts';
 import { noBetter } from '../../base/cents.ts';
@@ -179,4 +180,11 @@ it('counts a trade in another dollar at what that dollar is worth, and has no su
     account = partial<Account>({ together: { ...money, lists } });
   expect(allEnds(two, undefined, account)[0].sum).toBe('-190');
   expect(allEnds(two)[0]).toEqual({ sum: null, words: 'Stop losses not known' });
+});
+// Catches: "at 2 stop losses, one not confir…" under Home's trades at 1440 wide: whether the sum counts every trade was cut off (#22881).
+it('the words under the sum take the rows they need on a laptop', () => {
+  const css = readFileSync('src/next/ui/glass/glass.css', 'utf8'),
+    line = /\.home \.together \{[\s\S]*?& small \{([^{}]*)\}/.exec(css)?.[1];
+  expect(line).toContain('line-height');
+  expect(line).not.toMatch(/nowrap|ellipsis|line-clamp|overflow:\s*(?:hidden|clip)/);
 });
