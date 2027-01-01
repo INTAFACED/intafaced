@@ -86,8 +86,11 @@ export interface PayReviewed {
 export type PayOutcome =
   | { result: 'accepted'; item: string }
   | { result: 'refused'; code: string; words: string }
-  /** Nobody knows yet, and `item` says so until its service does, also after a reload. Sending the review again asks what became of it before anything else. */
-  | { result: 'unanswered'; item: string; words: string };
+  /**
+   * Nobody knows yet, and `item` says so until its service does, also after a reload. Sending the review again asks what became of it before anything else.
+   * Null: the press broke off, so there is no page that could say it, and it is never told as a no.
+   */
+  | { result: 'unanswered'; item: string | null; words: string };
 
 export type PayState =
   /** Signed for a time that hasn't come. */

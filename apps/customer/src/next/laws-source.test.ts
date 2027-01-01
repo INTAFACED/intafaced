@@ -7854,6 +7854,7 @@ ui/from-wallet/acts.ts
   .no → stop
   .raise → to
   =before → open
+  =go → result
   =here → here
   =ready → stop
   =useWalletOrder → was
@@ -9962,6 +9963,7 @@ ui/pay/acts.ts
   =all → add#0:lack | add#1:fee
   =before → open
   =elsewhere → pay.elsewhere
+  =go → result
   =most → most ×2
   =there → noBetter#0:of
   =wants → amount ×3
