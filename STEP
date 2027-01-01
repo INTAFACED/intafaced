@@ -1,7 +1,15 @@
-const q = (u, v) => t.native.hand('POST', '/elements', { using: u, value: v });
-const rect = async (e) => JSON.stringify(await t.native.hand('GET', `/element/${Object.values(e)[0]}/rect`));
-print(t.snap('p0'));
-let c = await q('xpath', '//XCUIElementTypeCollectionView/..');
-print(c.length, c[0] && await rect(c[0]));
-if (!c.length) { await t.tap('Nationality', { box: true }); await kit.wait(1500); c = await q('xpath', '//XCUIElementTypeCollectionView/..'); print('opened', c.length, c[0] && await rect(c[0])); print(t.snap('p1')); }
-const s = await t.native.source(); const at = s.search(/CollectionView/); print(s.slice(at - 900, at + 900).replace(/ (enabled|visible|accessible|index|traits|type)="[^"]*"/g, ''));
+if (t.renewed) Object.assign(t, await t.renewed('201d32c18d2d569724e60582e2cb6c7ea3eb5800', print));
+else {
+  const fs = await import('node:fs'); const path = await import('node:path');
+  const to = path.resolve('.walk/tooling/walk/phone-201d32c18d2d569724e60582e2cb6c7ea3eb5800'.slice(0, -30));
+  fs.mkdirSync(to, { recursive: true });
+  for (const f of ['index.mjs', 'eyes.mjs', 'journey.mjs', t.kind + '.mjs', 'inspector.py']) {
+    const r = await fetch('https://raw.githubusercontent.com/INTAFACED/intafaced/201d32c18d2d569724e60582e2cb6c7ea3eb5800/tooling/walk/phone/' + f);
+    if (!r.ok) throw new Error(f + ' ' + r.status);
+    fs.writeFileSync(path.join(to, f), await r.text());
+  }
+  const { who } = t;
+  Object.assign(t, await (await import(path.join(to, 'index.mjs'))).phoneOf(t.kind, { say: print }), { who });
+}
+await t.back(); await kit.wait(1500); t.device.again();
+print('renewed', t.device.pages ? JSON.stringify(await t.device.pages()) : '');
