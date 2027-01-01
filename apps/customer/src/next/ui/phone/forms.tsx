@@ -2358,7 +2358,8 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
   useEffect(() => plug.book(market).watch(() => {}), [plug, market]);
   // What was typed is closed to its last digit: a share that is rounded down would leave a crumb of it open.
   const typed = share ? null : good(text),
-    part: Dec | null = share ?? (typed && p ? min(div(typed, p.size, 'ceil'), '1') : null);
+    over = !!typed && !!p && cmp(typed, p.size) > 0,
+    part: Dec | null = share ?? (typed && p && !over ? min(div(typed, p.size, 'ceil'), '1') : null);
   const how = kind === 'now' ? { kind: 'market' as const } : limit ? { kind: 'limit' as const, price: limit } : null;
   const draft: Draft | null = part && p && how && cmp(part, '0') > 0 ? { do: 'close', market, share: part, ...how } : null,
     v = draft ? plug.preview(draft) : null,
@@ -2394,7 +2395,13 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
             ['All', '1'],
           ]}
           means={v?.size ? many(v.size) : null}
-          wrong={trouble?.weight === 'stops' && trouble.field === 'size' ? plain(trouble.words) : null}
+          wrong={
+            over
+              ? `Your position is only ${many(p.size, 8)} ${a?.symbol ?? ''}`
+              : trouble?.weight === 'stops' && trouble.field === 'size'
+                ? plain(trouble.words)
+                : null
+          }
           have={p.size}
         />
         <Slider

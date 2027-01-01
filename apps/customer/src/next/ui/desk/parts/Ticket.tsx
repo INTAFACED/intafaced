@@ -865,9 +865,23 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           finish={() => {
             if (t.sizeValue && t.sizeValue !== t.sizeText) t.sizeTo(t.sizeValue);
           }}
-          unit={selected ? '%' : byLoss ? '$' : undefined}
+          unit={byLoss ? '$' : undefined}
         >
-          {!selected && (
+          {selected ? (
+            <UnitPick
+              label="Close in"
+              value={t.closeIn}
+              choices={[
+                { unit: 'quote', words: m.quote },
+                { unit: 'base', words: m.base },
+                { unit: 'percent', words: '%' },
+              ]}
+              change={(unit) => {
+                t.closeTo(unit);
+                t.sizeTo('');
+              }}
+            />
+          ) : (
             <UnitPick
               label="Size in"
               value={t.unit}

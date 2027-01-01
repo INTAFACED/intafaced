@@ -252,7 +252,7 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
   };
   const rests = !selected && t.kind === 'limit' && t.when === null,
     byLoss = !selected && (t.unit === 'loss' || t.unit === 'risk'),
-    byShare = !!selected || t.unit === 'percent',
+    byShare = (selected ? t.closeIn : t.unit) === 'percent',
     from = t.when ?? t.starts ?? null,
     /** Against an open trade on the other side this order makes that one smaller before it opens anything. */
     against = pos && pos.side !== side && !selected ? pos : null;
@@ -262,7 +262,13 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
     s = losesAt(t.draft, v),
     wins = winsAt(v),
     /** How far the thumb stands along the slider for an amount that was typed: only its place, no figure that is said. */
-    used = sums.margin && t.free && valid(t.free) ? (toPixel(sums.margin) / toPixel(t.free)) * 100 : 0,
+    used = selected
+      ? v?.size
+        ? (toPixel(v.size) / toPixel(selected.size)) * 100
+        : 0
+      : sums.margin && t.free && valid(t.free)
+        ? (toPixel(sums.margin) / toPixel(t.free)) * 100
+        : 0,
     empty = t.sizeText === '' && t.issue === EMPTY,
     issue = t.issue && !empty ? plain(t.issue) : null,
     targetAt = t.targets.fields.length > 0 ? null : t.targetValue || null,
@@ -471,7 +477,22 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
               <div>
                 <span>{selected ? 'Close' : byLoss ? 'Loss' : 'Size'}</span>
                 {selected ? (
-                  <span className="p-unit">%</span>
+                  <Pick
+                    label="Close in"
+                    value={t.closeIn}
+                    of={[
+                      ['quote', m.quote],
+                      ['base', base],
+                      ['percent', '% of the trade'],
+                    ]}
+                    shows={t.closeIn === 'base' ? base : t.closeIn === 'percent' ? '%' : m.quote}
+                    set={(to) => {
+                      // The same close counted the other way.
+                      const next = to === 'base' ? v?.size : to === 'quote' ? v?.value && noBetter(v.value) : null;
+                      t.closeTo(to);
+                      t.sizeTo((t.sizeText !== '' && next) || '');
+                    }}
+                  />
                 ) : (
                   <Pick
                     label="Size in"
@@ -488,9 +509,9 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
                 )}
               </div>
               <Num
-                label={selected ? 'How much to close, in percent' : byLoss ? 'Loss' : 'Size'}
+                label={selected ? 'How much to close' : byLoss ? 'Loss' : 'Size'}
                 value={t.sizeText}
-                have={t.unit === 'base' && v?.size ? v.size : null}
+                have={(selected ? t.closeIn : t.unit) === 'base' && v?.size ? v.size : null}
                 set={(x) => {
                   if (slid && !selected) {
                     t.unitTo(slid);
@@ -501,7 +522,7 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
               />
               <small>
                 {v?.size
-                  ? t.unit === 'base' && !selected
+                  ? (selected ? t.closeIn : t.unit) === 'base'
                     ? `≈ ${cash(v.value)}`
                     : `${many(v.size, 8)} ${base}`
                   : empty || !t.sizeText
@@ -522,7 +543,8 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
                 label={selected ? 'How much of the trade' : 'How much of the most you can use'}
                 at={byShare ? (valid(t.sizeText) ? toPixel(t.sizeText) : 0) : used}
                 set={(x) => {
-                  if (!selected && t.unit !== 'percent') {
+                  if (selected) t.closeTo('percent');
+                  else if (t.unit !== 'percent') {
                     slides(t.unit);
                     t.unitTo('percent');
                   }
