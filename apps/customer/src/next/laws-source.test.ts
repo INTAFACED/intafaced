@@ -12149,7 +12149,7 @@ ui/you/form.tsx
   Never → range.from | range.to
   Prove() useOn#1 → value
   press=<Press → next.to | to
-  …Change password Try again One moment… One moment… One mo → takes
+  …Change password Try again One moment… One moment… One moment → takes
 ui/you/kept/hand-over.tsx
   , the one your new phone shows now. It counts after → waits
   =asked → to
@@ -12347,6 +12347,8 @@ ui/you/qr.ts
   =d → abs#0:x | abs#0:y
   squareCode() put#1 → min·4
   squareCode() set#2 → abs#0:x | abs#0:y
+ui/you/room.tsx
+  =kept → protected.here
 ui/you/telling.tsx
   =kinds → about
   =pushHere → here
@@ -12893,6 +12895,7 @@ ui/you/letters.tsx → 4 | 2
 ui/you/new-mark.tsx → 1 | 0
 ui/you/news.tsx → 9 | 3
 ui/you/parts.tsx → 11 | 9
+ui/you/room.tsx → 1 | 0
 ui/you/telling.tsx → 0 | 3
 ui/you/words.ts → 6 | 1
 `;
