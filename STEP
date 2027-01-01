@@ -1,10 +1,5 @@
-// Two people, one sale, in Spanish. Both have it open, and both sign before either sends.
-await page.goto(site + '/my/till'); await until(page, /Simulated|Today/, 60); await kit.wait(1200);
-const nn = page.getByRole('button', { name: 'Not now' }); if (await nn.count()) await nn.click(); await kit.wait(500); const tk = page.getByRole('button', { name: 'Take another payment' }); if (await tk.count()) await tk.click(); await kit.wait(400);
-await page.getByLabel('Amount in dollars').fill('30'); await page.getByLabel('What for?').fill('One book');
-await page.getByRole('button', { name: /^Show code for/ }).click(); print('CODE', await until(page, /Waiting for payment/, 60)); await kit.wait(600); globalThis.linkC = await linkOf(page);
-globalThis.x = await guest('one'); globalThis.y = await guest('two');
-for (const w of [x, y]) { await w.page.goto(linkC); await until(w.page, /Payment method/, 60); print(await fund(w, '100')); await w.page.getByRole('button', { name: 'Foxy' }).click(); print('READY', await until(w.page, /Pay \$30/, 30)); }
-await y.page.getByRole('button', { name: 'Español' }).click(); await kit.wait(500);
-await x.page.evaluate(() => { window.foxyNo = 'eth_sendTransaction'; }); await x.page.getByRole('button', { name: 'Pay $30' }).click(); print('X SIGNED', await until(x.page, /Not sent yet/, 40)); await kit.wait(400); print(JSON.stringify(await x.page.evaluate(() => [...document.querySelectorAll('.gp-steps li')].map((e) => e.dataset.is + ' ' + e.innerText.slice(0, 60))))); await x.snap('1-not-sent');
-await y.page.getByRole('button', { name: /30/ }).first().click(); await kit.wait(4000); print('Y', (await words(y.page)).slice(0, 900)); await y.snap('1-es');
+print('Y', (await words(y.page)).slice(0, 700)); await y.snap('1-es');
+await x.page.evaluate(() => { window.foxyNo = ''; }); await x.page.getByRole('button', { name: /Send/ }).first().click(); print('X', await until(x.page, /Received @/, 50));
+await until(y.page, /Pagad|pagad/, 30); print('Y AFTER', (await words(y.page)).slice(0, 600)); await y.snap('2-es'); print('Y LOG', await y.page.evaluate(() => window.foxyLog.filter((x) => /sign|send/i.test(x)).join()));
+await until(n.page, /Save receipt/, 20); print('NEW', (await words(n.page)).match(/(Paid|Received) @.{0,160}/)?.[0]);
+await page.goto(site + '/my/till'); await until(page, /A used camera/, 60); await kit.wait(1200); const q = page.getByRole('button', { name: 'Not now' }); if (await q.count()) await q.click(); await page.getByRole('button', { name: /^13:28 A used/ }).click(); await until(page, /Hold to refund/, 20); await holdIt(page, /Hold to refund/); await kit.wait(6000); print((await words(page)).slice(50, 500)); await until(g.page, /Refunded/, 30); print('BACK', (await words(g.page)).match(/(Refunded|Paid) .{0,200}/)?.[0]); await g.snap('6-refunded');
