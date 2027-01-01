@@ -1,11 +1,2 @@
 const fs = await import('node:fs');
-for (let i = 0; i < 120 && !fs.existsSync('/tmp/iphone-hand/ready'); i++) await nap(300);
-const s0 = Date.now(), at = () => ((Date.now() - s0) / 1000).toFixed(1);
-globalThis.guest = kit.freshTester();
-await P.open(kit.PUBLIC + '/register?again=' + Date.now()); await nap(4000);
-print('field', await P.press('Email', { seconds: 8 }), at());
-await nap(700); await P.type(guest.email); print('typed', at());
-await P.press('Send code', { seconds: 6 }); print('sent', at());
-const code = await kit.mailedCode(guest.email, 'signup-code'); await nap(1500);
-await P.press('6-digit code', { seconds: 4 }).catch((e) => print(e.message)); await P.type(code); print('code typed', at());
-await nap(2500); await S('7-about'); print(await labels(), at());
+print(fs.readFileSync('/tmp/iphone-hand/hand2.log', 'utf8').slice(-1800)); print(fs.readdirSync('/tmp/iphone-hand').join(' ')); await S('now');
