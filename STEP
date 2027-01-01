@@ -1,8 +1,8 @@
 const p = await home('phone'), pg = p.page;
-await pg.getByRole('button',{name:'Close this page'}).locator('visible=true').last().click().catch(()=>{});
-await pg.reload(); await pg.waitForTimeout(9000);
-await p.ask('take the most margin out of ETH'); await pg.waitForTimeout(2000);
-await pg.keyboard.press('Enter'); await pg.waitForTimeout(5000);
+await p.ask('add margin to ETH'); await pg.waitForTimeout(3000);
 await p.snap('margin-ask');
-const t1 = await pg.locator('body').innerText();
-return t1.slice(0,900) + JSON.stringify(await pg.locator('button:visible,input:visible').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||x.innerText||x.value).replace(/\n/g,' ')))).slice(0,900);
+const opts = await pg.getByRole('option').locator('visible=true').allInnerTexts();
+if (opts.length) await pg.getByRole('option').locator('visible=true').first().click(); else await pg.keyboard.press('Enter');
+await pg.waitForTimeout(4000);
+await p.snap('margin-open');
+return JSON.stringify(opts.slice(0,5)) + JSON.stringify(await pg.locator('button:visible,input:visible,[role=tab]:visible').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||x.innerText||x.value).replace(/\n/g,' ')))).slice(-600);
