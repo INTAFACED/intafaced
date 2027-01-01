@@ -1,1 +1,0 @@
-await globalThis.nc.do(print, ["report"]);
