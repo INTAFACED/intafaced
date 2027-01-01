@@ -1,5 +1,6 @@
 const ph = await open('phone'); 
-await ph.page.getByRole('button',{name:'Stop loss',exact:true}).first().click();
+await ph.snap('k-phone-coin');
+await ph.page.getByRole('button',{name:'Move stop loss'}).first().click();
 await page.waitForTimeout(3000);
-await ph.snap('k-phone-stop');
-return (await ph.page.locator('[role=dialog]').last().innerText()).replace(/\n+/g,' | ').slice(0,600);
+await ph.snap('l-phone-stopform');
+return (await ph.page.locator('[role=dialog]').last().innerText().catch(()=>'-')).replace(/\n+/g,' | ').slice(0,600);
