@@ -1,6 +1,10 @@
+const T=Date.now(); const s=(x)=>print(Math.round((Date.now()-T)/1000)+'s '+x);
 const txt=(p)=>p.evaluate(()=>document.body.innerText).then(x=>x.replace(/\s+/g,' '));
-await page.goto(kit.PUBLIC+'/trade/futures'); await t.settle(); await kit.wait(1500);
-const all = await page.getByRole('button',{name:/Pay myself/}).all(); print('buttons', all.length); for (const b of all) print(await b.innerText(), await b.isVisible(), (await b.locator('xpath=..').innerText()).replace(/\s+/g,' ').slice(0,300));
-const x=await txt(page); const i=x.indexOf('Pay myself'); print(i, x.slice(Math.max(0,i-400),i+300));
-await t.snap('desk-win');
-print(await t.ask('pay myself')); await t.snap('ask-pay'); await page.keyboard.press('Enter'); await kit.wait(2500); await t.snap('pay-review'); print(page.url()); print(await kit.pressable(page)); print((await txt(page)).slice(0,1800));
+const W = await import(process.cwd()+'/tooling/life/world.mjs'); const me = W.person(t,'me');
+const ph = await open('phone'); const phT=async()=>{print('phone ask: '+await ph.ask('pay myself')); await ph.snap('ask-pay'); print(await kit.pressable(ph.page));}; await ph.page.goto(kit.PUBLIC+'/home'); await ph.settle(); await phT();
+const posts=[]; page.on('response',r=>{ if(r.request().method()==='POST') posts.push(Math.round((Date.now()-T)/1000)+' '+new URL(r.url()).pathname+' '+r.status())});
+await page.getByRole('button',{name:/^Hold to move/}).last().click({delay:1300});
+for (let i=0;i<50;i++){ await kit.wait(2000); const b=(await W.tool('/standing',{owner:me.id})).body; if(Number(b.seen)>0){ s(JSON.stringify(b)); if(i>2 && b.reservedBills!==false || i>45) break;} }
+print(posts.join('\n')); print(JSON.stringify((await W.tool('/standing',{owner:me.id})).body));
+await t.snap('paid-myself'); print(JSON.stringify((await me.read('payYourself.summary')).bills));
+await page.goto(kit.PUBLIC+'/money'); await t.settle(); await t.snap('money-after'); print((await txt(page)).slice(0,1500));
