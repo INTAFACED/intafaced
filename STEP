@@ -1,8 +1,3 @@
-W.study(); const last = W.mins.slice(-3), pct = (a, q) => a.length ? [...a].sort((x, y) => x - y)[Math.floor((a.length - 1) * q)] : null;
-print('hours open', Math.round((Date.now() - W.began) / 36000) / 100, 'now', new Date().toISOString(), JSON.stringify({ n: { ...W.n, press: undefined }, price: W.price }));
-print('wrong', JSON.stringify(W.wrong)); print('late', JSON.stringify(W.late.slice(-15)), W.late.length);
-print('lag ms median/95%/max', pct(W.lag, 0.5), pct(W.lag, 0.95), pct(W.lag, 1), 'of', W.lag.length, '· old price under "Live prices"', JSON.stringify(W.cur), JSON.stringify(W.stale.slice(-12)), W.stale.length);
-print('cuts', W.cuts.slice(-3).map((c) => JSON.stringify(c)).join('\n'));
-print('mem', W.mem.filter((_, i, a) => i < 2 || i > a.length - 3 || i % Math.ceil(a.length / 7) === 0).map((m) => [m.min, m.heap, m.nodes, m.ears, m.press, m.busy, m.script, JSON.stringify(m.rss)].join(' ')).join('\n'));
-print('mins', JSON.stringify(last)); print('says', JSON.stringify((W.says ?? []).slice(-8))); print('events', JSON.stringify(W.events ?? []), 'phone', JSON.stringify(kit.phone()).slice(0, 900)); print('bad', JSON.stringify(Object.fromEntries(Object.entries(W.bad4 ?? {}).slice(0, 12).map(([k, v]) => [k, v.slice(-4)])))); print('errs', JSON.stringify(W.errs)); print('exchange', kit.bookLine(await kit.venueBook(user)));
-await t.snap('at-' + Math.round((Date.now() - W.began) / 60000));
+const l = (await (await page.request.get(new URL('/', page.url()).href).catch(() => null))?.status?.()) ?? ''; const x = await W.truth(); print('positions', JSON.stringify(x.p.map((p) => [p.symbol, p.side, p.size, p.entryPrice, p.unrealisedPnl])), 'orders', x.o.map((o) => o.symbol + ' ' + o.side + ' ' + o.remaining + ' ' + (o.trigger?.price ?? o.price)).join(', '));
+const d = await W.seen(); print('rows', JSON.stringify(d.rows)); print('alerts', await page.evaluate(() => [...document.querySelectorAll('.alertLine')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' | ')));
+const r = page.waitForResponse((z) => /notify\.list/.test(z.url()) && z.ok(), { timeout: 30000 }).then((z) => z.json()).catch((e) => e.message); const n = await r; try { print('notices', n[0].result.data.items.map((i) => i.createdAt.slice(11, 19) + ' ' + i.title + ': ' + i.body).join('\n')); } catch { print(String(n).slice(0, 200)); }
