@@ -6,21 +6,24 @@ on:
 permissions:
   contents: read
 jobs:
-  rehearse:
+  empty-machine:
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
       - name: Scripts
-        run: git clone -q --depth 1 -b "$GITHUB_REF_NAME" --filter=blob:none --sparse "https://github.com/$GITHUB_REPOSITORY.git" /tmp/r && cd /tmp/r && git sparse-checkout set .rehearsal && ls .rehearsal
+        run: git clone -q --depth 1 -b "$GITHUB_REF_NAME" --filter=blob:none --sparse "https://github.com/$GITHUB_REPOSITORY.git" /tmp/r && cd /tmp/r && git sparse-checkout set .rehearsal
+      - name: An empty Ubuntu with one user
+        run: |
+          docker run -d --name m --init --shm-size=2g -v /tmp/r/.rehearsal:/s:ro ubuntu:24.04 sleep infinity
+          docker exec m bash -c 'apt-get -qq update && apt-get -qq install -y sudo curl ca-certificates psmisc xz-utils iproute2 procps >/dev/null 2>&1; echo "ubuntu ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/u'
       - name: Setup
-        run: time bash /tmp/r/.rehearsal/setup.sh
+        run: docker exec -u ubuntu -w /home/ubuntu -e HOME=/home/ubuntu -e USER=ubuntu m bash /s/setup.sh 2>&1 | tail -25
       - name: App
-        run: time bash /tmp/r/.rehearsal/app.sh
+        run: docker exec -u ubuntu -w /home/ubuntu -e HOME=/home/ubuntu -e USER=ubuntu m bash /s/app.sh
       - name: Logs when it failed
         if: failure()
-        run: for f in ~/install.log ~/stack.log ~/gates.log ~/seed.log; do echo "== $f"; tail -40 "$f" || true; done
+        run: docker exec m bash -c 'for f in install stack gates seed; do echo "== $f"; tail -40 /home/ubuntu/$f.log; done' || true
       - name: The app answers
-        run: bash /tmp/r/.rehearsal/app-check.sh
-      - name: Disk and database
-        if: ${{ !cancelled() }}
-        run: time bash /tmp/r/.rehearsal/disk.sh
+        run: docker exec -u ubuntu -w /home/ubuntu -e HOME=/home/ubuntu m bash /s/app-check.sh
+      - name: A test visitor signs up and trades
+        run: docker exec -u ubuntu -w /home/ubuntu -e HOME=/home/ubuntu -e USER=ubuntu m bash /s/walk.sh
