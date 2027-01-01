@@ -1,5 +1,5 @@
 await page.setViewportSize({ width: 1710, height: 980 });
-if (!(await page.locator('.topbar').count())) await page.getByRole('button', { name: 'Open the desk' }).first().click();
+if (!(await page.locator('.topbar').isVisible())) await page.getByRole('button', { name: 'Open the desk' }).first().click();
 await page.waitForSelector('.topbar');
 await page.waitForTimeout(5000);
 const nav = await page.locator('.topbar').innerText();
