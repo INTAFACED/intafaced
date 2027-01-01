@@ -1,8 +1,4 @@
-const to = page.getByPlaceholder('Their @handle');
-await to.click();
-const invoice = 'From: Test Apartment\nAccount: 0000000001\nTotal: USD 160.00\nDue: 2027-01-15\nReference: WATER-9';
-await page.evaluate((text)=>{ const el=document.activeElement; const dt=new DataTransfer(); dt.setData('text/plain',text); el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true})); }, invoice);
-await page.waitForTimeout(3000);
-await t.snap('l-invoice-paste');
-const body = await page.locator('body').innerText();
-return body.slice(Math.max(0,body.indexOf('Pay an invoice')-100), body.indexOf('Pay an invoice')+1200);
+await page.getByText('Pay by card',{exact:true}).click(); await page.waitForTimeout(3000);
+await t.snap('l-card-new');
+const b = await page.locator('main,body').first().innerText();
+return page.url()+'\n'+b.slice(0,1500)+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,600);
