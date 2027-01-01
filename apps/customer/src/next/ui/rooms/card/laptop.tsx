@@ -34,9 +34,13 @@ import './card.css';
 export function Card(props: ScreenProps<CardPart>): JSX.Element {
   const { owner } = props.engine,
     user = useSyncExternalStore(owner.watch, owner.read, owner.read);
-  if (user && props.at === 'wallet' && props.engine.walletCard)
-    return <WalletRoom key={user} engine={props.engine} Pane={Pane} back={() => props.to('')} />;
+  if (user && props.at === 'wallet' && props.engine.walletCard) return <OwnWallet key={user} {...props} />;
   return user ? <Yours key={user} {...props} /> : <First engine={props.engine} press={props.door} words="Sign in" makes />;
+}
+/** The card from their own wallet. The way to their other cards is there only for somebody who has one. */
+function OwnWallet({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
+  const { card } = useCards(engine, at, to);
+  return <WalletRoom engine={engine} Pane={Pane} back={card || !engine.walletCard?.first ? () => to('') : undefined} />;
 }
 function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
   const now = useCards(engine, at, to),

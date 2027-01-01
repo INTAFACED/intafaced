@@ -358,7 +358,7 @@ describe.each([
   // Catches: an address that waits outside the room for the next one who comes in.
   it('what somebody pasted before their sign-in ran out waits for nobody', async () => {
     const mine = open(phone, {});
-    mine.ask.mockResolvedValue({ ok: false, words: 'Sign in to look at a trader.', door: true });
+    mine.ask.mockResolvedValue({ ok: false, words: 'Sign in to read a trader.', door: true });
     await mine.paste(WHOM);
     expect(mine.door).toHaveBeenCalledTimes(1);
     act(() => root?.unmount());

@@ -665,6 +665,7 @@ export default {
   '{action} at {at} or higher.': '{action} a {at} o más.',
   'Current estimate': 'Estimación actual',
   'Limit price': 'Precio límite',
+  'Limit price, post only': 'Precio límite, solo maker',
   'Est. fill': 'Ejec. est.',
   'The account changed. Nothing was sent.': 'La cuenta cambió. No se envió nada.',
   'This needs your account.': 'Esto necesita tu cuenta.',
@@ -1774,6 +1775,17 @@ export default {
   'Max {dollars} per market.': 'Máx. {dollars} por mercado.',
   'Max {dollars} per market. Stop loss on every order, {percent} from entry.':
     'Máx. {dollars} por mercado. Stop loss en cada orden, a {percent} de la entrada.',
+  'Sign in to read a trader.': 'Inicia sesión para leer a un trader.',
+  'Traders can’t be read right now. Everything else works. Try again in a minute.':
+    'Ahora no se puede leer a los traders. Todo lo demás funciona. Inténtalo de nuevo en un minuto.',
+  'No response received. Press again. Nothing starts twice.': 'No llegó respuesta. Pulsa otra vez. Nada empieza dos veces.',
+  'Invalid request. Paste the full address and choose the amount and period again.':
+    'Solicitud no válida. Pega la dirección completa y elige otra vez el importe y el periodo.',
+  'INTAFACED’s fee isn’t set yet. Without it the result would look too good. Nothing was read.':
+    'La comisión de INTAFACED aún no está fijada. Sin ella el resultado parecería demasiado bueno. No se leyó nada.',
+  'Hourly limit reached. Try again later.': 'Límite por hora alcanzado. Inténtalo más tarde.',
+  'Their trading history couldn’t be read. Try again in a few minutes.':
+    'No se pudo leer su historial de trading. Inténtalo de nuevo en unos minutos.',
   '{fmtAmount} {name} is not closed yet after the {exit} at {fmtPrice}. We keep trying. Don’t place a second order.':
     '{fmtAmount} {name} aún no se cerró tras el {exit} a {fmtPrice}. Seguimos intentándolo. No envíes una segunda orden.',
   '{fmtAmount} {name} is no longer covered by the {exit} at {fmtPrice}. Check your exit orders.':

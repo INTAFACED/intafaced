@@ -4,6 +4,7 @@ import type { CardPart, WalletCardView } from '../../../plug/rooms/card.ts';
 import { cash } from '../../columns/kit.tsx';
 import { useNumber } from '../../columns/number.ts';
 import { Plate } from './metal.tsx';
+import { More } from './more.tsx';
 import { goodMost } from './parts.tsx';
 
 export function WalletChoice({ open }: { open?: (() => void) | undefined }) {
@@ -67,7 +68,7 @@ export function WalletRoom({
   }
 
   return (
-    <div className={phone ? 'cdp' : 'cd first'}>
+    <div className={phone ? 'cdp' : engine.moreCards ? 'cd three' : 'cd first'}>
       <Pane className="cd-card" label="Wallet card">
         <Plate
           engine={engine}
@@ -118,10 +119,11 @@ export function WalletRoom({
         ) : null}
         {back ? (
           <button type="button" className="m-copy" onClick={back}>
-            Spending cards
+            Other cards
           </button>
         ) : null}
       </Pane>
+      <More engine={engine} Pane={Pane} />
     </div>
   );
 }

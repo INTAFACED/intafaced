@@ -20,7 +20,7 @@ export default {
             'Press the button with the amount. The dollars are in Trading at once.',
           ],
         },
-        'To spend them, [transfer them](money) to your wallet or to Spending. That costs a fee, which you see first.',
+        'To spend them, [transfer them](money) to your wallet. That costs a fee, which you see first.',
       ],
     },
     {

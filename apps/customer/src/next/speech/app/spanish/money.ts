@@ -795,6 +795,8 @@ export default {
   'Nobody has it so far. The first try may still come in until {day}. Trying again sends the very same order, so it can’t trade twice.':
     'Por ahora nadie la tiene. El primer intento aún puede llegar hasta {day}. Intentarlo de nuevo envía exactamente la misma orden, así que no puede operar dos veces.',
   'Nobody is charged for it any more. Ask the sender for a new one.': 'Ya no se le cobra a nadie. Pide uno nuevo a quien te lo envió.',
+  'Nor can they send any from trading or take the key of your wallet. Trading itself goes on: freezing your account stops it too. A wallet you brought yourself can still pay a seller.':
+    'Tampoco puede enviar nada desde Trading ni sacar la clave de tu billetera. El trading sigue: congelar tu cuenta también lo detiene. Una billetera que trajiste tú todavía puede pagar a un vendedor.',
   'Nor can they send any from trading, move any into Spending or take the key of your wallet. Your card goes on with what is in Spending, and so does trading itself: freezing your account stops them too. A wallet you brought yourself can still pay a seller.':
     'Tampoco puede enviar nada desde Trading, mover nada a Spending ni sacar la clave de tu billetera. Tu tarjeta sigue con lo que hay en Spending, y el trading también: congelar tu cuenta los detiene a los dos. Una billetera que trajiste tú todavía puede pagar a un vendedor.',
   'Not added yet.': 'Aún no añadido.',
@@ -1451,6 +1453,8 @@ export default {
   'What has to be sent isn’t this payment. Nothing was sent.': 'Lo que hay que enviar no es este pago. No se envió nada.',
   'What has to be signed pays somebody else. Nothing was signed.': 'Lo que hay que firmar paga a otra persona. No se firmó nada.',
   'What is protected can’t be read right now{a}': 'Ahora no se puede leer lo que está protegido{a}',
+  'What stays yours isn’t counted: money for trading, and for your protected money {n} hours after we told you it counts as yours. What protected money pays out has the limit you gave it there.':
+    'Lo que sigue siendo tuyo no cuenta: el dinero para trading, y para tu dinero protegido {n} horas después de que te dijimos que cuenta como tuyo. Lo que paga el dinero protegido tiene el límite que le pusiste ahí.',
   'What stays yours isn’t counted: money for trading, for Spending, and for your protected money {n} hours after we told you it counts as yours. What protected money pays out has the limit you gave it there.':
     'Lo que sigue siendo tuyo no cuenta: el dinero para trading, para Spending, y para tu dinero protegido {n} horas después de que te dijimos que cuenta como tuyo. Lo que paga el dinero protegido tiene el límite que le pusiste ahí.',
   'What we read': 'Lo que leemos',
