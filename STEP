@@ -1,6 +1,7 @@
-const b = page.getByRole('button', { name: /^Let it trade/ }).first();
-await b.waitFor({ timeout: 60000 }).catch(() => print('no offer yet'));
-print((await page.locator('main.lab').innerText()).slice(0, 900));
-if (await b.isVisible()) { await b.click(); await page.locator('.alone-fields').waitFor({ timeout: 8000 });
-print(await page.locator('form').last().innerText()); print(await page.locator('form input').evaluateAll((a) => a.map((i) => i.getAttribute('aria-label') || i.labels?.[0]?.innerText || i.id))); }
-print(await t.snap('offer'));
+await page.getByRole('button', { name: 'I know that is too little to go by' }).click();
+for (const [n, v] of [['It gets', '1000'], ['One trade is worth', '500'], ['Stop after losing in a day', '50'], ['Stop after losing in all', '100']]) await page.getByLabel(n, { exact: true }).fill(v);
+const more = page.getByRole('button', { name: /is right$|^I want them that large$/ });
+for (const one of await more.all()) await one.click();
+await page.getByRole('button', { name: 'Let it trade', exact: true }).click();
+await page.getByRole('button', { name: /^Stop/ }).first().waitFor({ timeout: 45000 }).catch(() => print('not started'));
+print((await page.locator('main.lab').innerText()).slice(0, 700), await t.snap('runs'));
