@@ -2607,7 +2607,7 @@ BTC · Win rate → 0.0%
 BTC, # a usual day → 0.9× | 50,250 | +3.81%
 BTC, # traded @ phone home → $913M | 50,250 | +2.53%
 BTC, # traded @ phone markets → $913M | 50,250 | +2.53% | +6.38% | +3.81%
-BTC, SOL: # so far. Show them · BTC, SOL: # so far. Show them → +$215.20 +$215.20 | 123.45
+BTC, SOL: # so far. Show them · BTC, SOL: # so far. Show them → +$215.20 +$215.20 | 123.45 | 133.7
 BTC-PERP → 5 | 0 | 2
 BTCBTC · Amount → −$0.14 | −$0.15 | −$0.16
 BTCC · Price → 46,500
@@ -2739,7 +2739,7 @@ Current exits @ desk whole → −$172.19
 Cut to # → $42,342.78
 Day @ glass coin → −3.1% | +2.0% | +2.5%
 Day @ glass exit → −3.1% | +2.5%
-Day @ glass home → +2.5% | +3.1% | −3.2% | +2.0%
+Day @ glass home → +2.5% | +3.1% | −3.2% | +2.0% | −3.1%
 Day @ glass markets → −3.1%
 Day @ glass swap → −3.1% | +2.0%
 Day @ glass trade → +2.0% | +2.5% | −3.1%
@@ -3275,7 +3275,7 @@ Open on the desk @ glass alert → 48,620 50,990
 Open on the desk @ glass coin → 149.90 158.40 | 3,021.9 3,161.2 | 48,620 50,990
 Open on the desk @ glass done → 48,620 50,990 | 149.90 158.40 | 3,021.9 3,161.2
 Open on the desk @ glass exit → 149.90 158.40 | 48,620 50,990
-Open on the desk @ glass home → 48,620 50,990 | 3,021.9 3,161.2 | 143.10 149.90 | 14.40 15.30
+Open on the desk @ glass home → 48,620 50,990 | 3,021.9 3,161.2 | 143.10 149.90 | 14.40 15.30 | 149.90 158.40
 Open on the desk @ glass margin → 149.90 158.40
 Open on the desk @ glass markets → 149.90 158.40
 Open on the desk @ glass order → 3,021.9 3,161.2
@@ -3286,11 +3286,11 @@ Open on the desk @ glass taken → 3,021.9 3,161.2
 Open on the desk @ glass trade → 3,021.9 3,161.2 | 48,620 50,990 | 149.90 158.40
 Open orders → 4
 Open since ~, ~ → +$259.32 | −$49.91
-Open trades @ glass home → +$215.20
-Open trades @ glass if → +$215.20
-Open trades @ glass own → +$215.20
-Open trades @ phone home → +$215.20
-Open trades @ phone own → +$215.20
+Open positions @ glass home → +$215.20
+Open positions @ glass if → +$215.20
+Open positions @ glass own → +$215.20
+Open positions @ phone home → +$215.20
+Open positions @ phone own → +$215.20
 Order value → $696.49 | $1,280.00 | $1,492.45 | $899.86
 Our fee → $0.07 | $0.12 | $0.15 | $0.09
 Out at @ glass deal → 3,190.5 | 47,010
@@ -3557,7 +3557,7 @@ Total @ desk whole → 50,251 | 30.00000 | 30.000 | 50,252 | 60.00000 | 90.000 |
 #h volume @ glass coin → $87M | $455M | $913M
 #h volume @ glass done → $913M | $87M | $455M
 #h volume @ glass exit → $87M | $913M
-#h volume @ glass home → $913M | $455M | $190K | $270K
+#h volume @ glass home → $913M | $455M | $190K | $270K | $87M
 #h volume @ glass margin → $87M
 #h volume @ glass markets → $87M
 #h volume @ glass order → $455M
@@ -3917,7 +3917,7 @@ perpetual @ glass alert → 50,250 | +2.53%
 perpetual @ glass coin → 151.30 | −3.07% | 3,127.4 | +2.00% | 50,250 | +2.53%
 perpetual @ glass done → 50,250 | +2.53% | 151.30 | −3.07% | 3,127.4 | +2.00%
 perpetual @ glass exit → 151.30 | −3.07% | 50,250 | +2.53%
-perpetual @ glass home → 50,250 | +2.53% | 3,127.4 | +2.00%
+perpetual @ glass home → 50,250 | +2.53% | 3,127.4 | +2.00% | 151.30 | −3.07%
 perpetual @ glass margin → 151.30 | −3.07%
 perpetual @ glass markets → 151.30 | −3.07%
 perpetual @ glass order → 3,127.4 | +2.00%
@@ -4142,9 +4142,9 @@ Open → +$347.99
 Open on the desk @ glass coin → 149.90 158.40 | 3,021.9 3,161.2
 Open on the desk @ glass done → 48,620 50,990
 Open on the desk @ glass home → 48,620 50,990 | 3,021.9 3,161.2
-Open trades @ glass if → +$27.69 | +$726.82
-Open trades @ glass own → +$27.69 | +$726.82
-Open trades @ phone own → +$27.69 | +$726.82
+Open positions @ glass if → +$27.69 | +$726.82
+Open positions @ glass own → +$27.69 | +$726.82
+Open positions @ phone own → +$27.69 | +$726.82
 Out at @ glass line → 3,190.5
 Out at @ phone line → 3,190.5
 Price change · # at #, estimated # @ desk a → −5% 2,971.0 −$12.70
@@ -5111,11 +5111,11 @@ Open on the desk @ glass done → 48,620 50,990
 Open on the desk @ glass home → 149.90 158.40
 Open orders → 6
 Open since ~, ~ → +$329.61
-Open trades @ glass home → +$0.71
-Open trades @ glass if → +$0.71
-Open trades @ glass own → +$0.71
-Open trades @ phone home → +$0.71
-Open trades @ phone own → +$0.71
+Open positions @ glass home → +$0.71
+Open positions @ glass if → +$0.71
+Open positions @ glass own → +$0.71
+Open positions @ phone home → +$0.71
+Open positions @ phone own → +$0.71
 Order → 4.9%
 Out at @ glass deal → 47,100 | 3,190.5 | 47,010
 Out at @ glass line → 3,190.5 | 151.30
@@ -5951,11 +5951,11 @@ Open on the desk @ glass home → 149.90 158.40
 Open on the desk @ glass order → 3,021.9 3,161.2 | 48,620 50,990
 Open orders → 1
 Open since ~, ~ → +$8.55
-Open trades @ glass home → +$9.00
-Open trades @ glass if → +$9.00
-Open trades @ glass own → +$9.00
-Open trades @ phone home → +$9.00
-Open trades @ phone own → +$9.00
+Open positions @ glass home → +$9.00
+Open positions @ glass if → +$9.00
+Open positions @ glass own → +$9.00
+Open positions @ phone home → +$9.00
+Open positions @ phone own → +$9.00
 Out at @ glass deal → 152.40 | 3,088.0
 Positions → 1
 Price change · # at # estimated # → −5% 47,738, −$69.23
@@ -6673,9 +6673,9 @@ Unrealized PnL @ desk ticket → +$331.50
 Unrealized PnL @ desk whole → +$263.50
 Open on the desk @ glass markets → 48,620 50,990
 Open orders → 3
-Open trades @ glass if → −$291.06
-Open trades @ glass own → −$291.06
-Open trades @ phone own → −$291.06
+Open positions @ glass if → −$291.06
+Open positions @ glass own → −$291.06
+Open positions @ phone own → −$291.06
 Price change · # at # estimated # → −5% 47,738, −$293.58
 Projected account value → $13,557 | 93 | −$610.80
 SOL @ glass home → 151.20 | −3.07%

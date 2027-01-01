@@ -5090,7 +5090,7 @@ ui/columns/sure.tsx
   sold .left → left
   sold .price → price
   sure .draft → left
-  …Nothing else needs you. You can leave it alone. → plain#0:words ×3 | result | left
+  …No action pending. → plain#0:words ×3 | result | left
   …none → plain#0:no | plain#0:words ×2 | changed
 ui/columns/taken.ts
   .leverage → min#1:FIRST_LEVER
@@ -7366,7 +7366,7 @@ ui/first/trade-risks.tsx
   Change from now If falls rises % · → change
   Liquidation# → pct·1 | room
   Unknown − + % → change
-  Updating risk… things need you One thing needs you Open risk → parts.trades
+  Updating risk… items to review 1 item to review Open risk → parts.trades
   covers # → size
   order that waits Not counted Fills → change
   percent=<Comparison → percent

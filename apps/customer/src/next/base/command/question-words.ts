@@ -6,7 +6,7 @@ export const asksMissed = (text: string): boolean =>
   /\b(while|since|when) i (was|left|am|'?m)\b|\bdid i miss\b|^what(?: is|['’]?s) new\W*$/i.test(text.trim());
 /** "What comes next?", "Was kommt als Nächstes?": what will happen by itself, as Home lists it. Never what a price or a coin will do. */
 export const asksNext = (text: string): boolean =>
-  /^(?:what(?: (?:comes|happens|is(?: coming| happening)?)|['’`]?s(?: coming| happening)?)(?: up)? next|was (?:kommt|passiert|geschieht|ist)(?: jetzt)? als (?:n(?:ä|a\u0308|ae|a)chstes))[\s?!.]*$/i.test(
+  /^(?:upcoming|comes next|what(?: (?:comes|happens|is(?: coming| happening)?)|['’`]?s(?: coming| happening)?)(?: up)? next|was (?:kommt|passiert|geschieht|ist)(?: jetzt)? als (?:n(?:ä|a\u0308|ae|a)chstes))[\s?!.]*$/i.test(
     text.trim(),
   );
 

@@ -520,7 +520,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                         <th>Liquidation</th>
                         <th className="extra">Margin</th>
                         <th>SL / TP</th>
-                        <th title={against ? 'Each trade by itself, from now, before fees' : undefined}>
+                        <th title={against ? 'Change from now per position, before fees' : undefined}>
                           {against ? `If ${against.percent}% against it` : watching ? '' : 'Exit'}
                         </th>
                       </tr>

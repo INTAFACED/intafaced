@@ -662,7 +662,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         page: a ? { k: 'coin', id: a.id } : { k: 'next' },
         asset: a,
         sign: 'go',
-        verb: a ? `Open ${nameOf(a)}` : 'What comes next',
+        verb: a ? `Open ${nameOf(a)}` : 'Upcoming',
       },
     ];
   const of = (d: Deed, x: Asset | null, title: string, note: string, page: Page, verb: string, sign = 'go'): Opens => ({

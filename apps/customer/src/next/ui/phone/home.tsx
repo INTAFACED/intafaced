@@ -36,7 +36,7 @@ import { add, isZero, toPixel } from '../../base/dec.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import { opensAt } from '../../base/reviews.ts';
 import type { Line as OneLine } from '../../plug/lines.ts';
-import { pageForLine, useHomeOneLine, putOff, useLineRoom, useRoomCard } from '../columns/one-line.ts';
+import { pendingNote, pageForLine, useHomeOneLine, putOff, useLineRoom, useRoomCard } from '../columns/one-line.ts';
 import { countedIn, inCents, madeInCents } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
 import { usePricesOf, useUnsure } from '../../base/prices.ts';
@@ -498,7 +498,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         <>
           <reading.parts.ReadLine phone />
           {!oneLineMode ? (
-            <Pane label="What needs you">
+            <Pane label="Account status">
               <reading.parts.Finding phone />
             </Pane>
           ) : null}
@@ -539,8 +539,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         )
       ) : null}
       {trades.length || fresh || (expected && !visits) ? (
-        <Pane className="trades" label="Open trades" style={{ '--ln': `${wideOf(plug, last?.all ?? trades)}px` } as CSSProperties}>
-          <Title more={last ? <span className="dim">{last.from}</span> : <Sum />}>Open trades</Title>
+        <Pane className="trades" label="Open positions" style={{ '--ln': `${wideOf(plug, last?.all ?? trades)}px` } as CSSProperties}>
+          <Title more={last ? <span className="dim">{last.from}</span> : <Sum />}>Open positions</Title>
           {fresh?.fresh ? <Fresh t={fresh} fresh={fresh.fresh} /> : null}
           {trades.length ? (
             !visits && !first.previewing && !oneLineMode ? (
@@ -553,7 +553,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           ) : last && !fresh ? (
             last.all.map((p) => <LastTrade key={p.market} p={p} />)
           ) : expected && !fresh ? (
-            <p className="words">Reading your trades…</p>
+            <p className="words">Loading positions…</p>
           ) : null}
           {!reading && !scenario && (trades.length || fresh) ? <AllEnds close={(draft) => open({ k: 'sure', draft })} /> : null}
           <Holds name="open-trades-phone" waits={!!expected || unsure} />
@@ -566,11 +566,11 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         </>
       ) : null}
       {noTrades ? (
-        <Pane label="Open trades">
-          <Title>Open trades</Title>
+        <Pane label="Open positions">
+          <Title>Open positions</Title>
           <p className="words">
             {unconnected
-              ? 'This wallet isn’t connected for trading, so none can be seen here.'
+              ? 'Positions unavailable. Connect this wallet for trading.'
               : 'They can’t be read right now. They may still be open.'}
           </p>
         </Pane>
@@ -627,9 +627,9 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       {visits ? firstCoins : null}
       {recorded.again && recorded.ten ? <Again ten={recorded.ten} /> : null}
       {next.length ? (
-        <Pane className="coming" label="Comes next">
-          <Title to={{ k: 'next' }} more={<span className="dim">{last?.from ?? 'by itself, from now'}</span>}>
-            Comes next
+        <Pane className="coming" label="Upcoming">
+          <Title to={{ k: 'next' }} more={<span className="dim">{last?.from ?? 'Change from now'}</span>}>
+            Upcoming
           </Title>
           {next.slice(0, 7).map((x) => (
             <Line
@@ -757,7 +757,7 @@ function LineRoom({ beside, letGo, ...of }: { trades: boolean; calm: boolean; be
   useLookedAway(read && of.calm && !speaks, letGo);
   if (read && beside) return null;
   return (
-    <Pane className="needs calm one-line-pane" label="What needs you">
+    <Pane className="needs calm one-line-pane" label="Account status">
       <Title to={read ? { k: 'next' } : undefined}>{title}</Title>
       <p className="words">{words}</p>
     </Pane>
@@ -792,7 +792,7 @@ function Quiet(of: { trades: boolean; calm: boolean }): JSX.Element {
     open = useOpens();
   if (speaks)
     return (
-      <Pane className="needs calm" label="What needs you">
+      <Pane className="needs calm" label="Account status">
         <Title to={read ? { k: 'next' } : undefined}>{title}</Title>
         <p className="words">{words}</p>
       </Pane>
@@ -811,12 +811,7 @@ function CalmLeaving({ walk, safe }: { walk: Walk | null; safe: SafeNote }): JSX
     leaving = useKnown(plug.leaving),
     asked = useAsked(plug);
   return (
-    <p className="words">
-      {safe.words +
-        ((leaving && staysWords(leaving, walk)) ??
-          (plug.money ? `Nothing ${asked ? 'else' : 'of yours'} waits.` : 'None of your trades needs you.')) +
-        aloneBut(walk)}
-    </p>
+    <p className="words">{safe.words + ((leaving && staysWords(leaving, walk)) ?? pendingNote(!!plug.money, asked)) + aloneBut(walk)}</p>
   );
 }
 function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: OneLine) => void }): JSX.Element {
@@ -936,7 +931,7 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
     return (
       <Pane className="needs warm" needs label="Needs you">
         <Title more={all.some((n) => n.cost) ? <span className="dim">could cost</span> : null}>
-          {all.length === 1 ? 'One thing needs you' : `${all.length} things need you`}
+          {all.length === 1 ? '1 item to review' : `${all.length} items to review`}
         </Title>
         {all.map((n) => (
           <NeedLine key={n.id} n={n} />
@@ -967,7 +962,7 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
   if ((trades || !todo.length) && !signIn) return <Quiet trades={trades} calm />;
   if (trades || !todo.length)
     return (
-      <Pane className="needs calm" label="What needs you">
+      <Pane className="needs calm" label="Account status">
         <Title to={{ k: 'next' }}>{aloneTitle(trades, walk, safe, asked)}</Title>
         <CalmLeaving walk={walk} safe={safe} />
         {signIn}

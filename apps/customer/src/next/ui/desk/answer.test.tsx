@@ -272,21 +272,30 @@ test('"what comes next" is answered on the desk with Home’s own list, and lead
     ],
     at: 0,
   };
-  for (const words of ['what comes next', 'what’s next?', "what's next", 'whats next', 'what happens next', 'was kommt als Nächstes']) {
+  for (const words of [
+    'upcoming',
+    'comes next',
+    'what comes next',
+    'what’s next?',
+    "what's next",
+    'whats next',
+    'what happens next',
+    'was kommt als Nächstes',
+  ]) {
     await type(words);
     await vi.waitFor(() => expect(says(), words).toContain('One thing comes by itself'), { interval: 1 });
     expect(says(), words).toContain('Buy 2 ETHat 1,500.0');
   }
-  await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'What comes next')!.click());
+  await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Upcoming')!.click());
   expect(go.mock.calls).toEqual([['activity', undefined, 'next']]);
   expect(pageAt({ room: 'activity', part: 'next' })).toEqual({ k: 'next' });
   orders = { is: 'loading' };
   await type('what comes next');
-  await vi.waitFor(() => expect(says()).toContain('Reading what waits…'), { interval: 1 });
+  await vi.waitFor(() => expect(says()).toContain('Reading upcoming activity…'), { interval: 1 });
   expect(says()).not.toContain('Nothing');
   orders = { is: 'known', value: [], at: 0 };
   await type('what’s next');
-  await vi.waitFor(() => expect(says()).toContain('Nothing waits for a time or a price.'), { interval: 1 });
+  await vi.waitFor(() => expect(says()).toContain('No scheduled activity or pending price triggers.'), { interval: 1 });
 });
 
 // Catches: "No matches" on the desk for the last trade in one coin, or an answer that stays as it was when that trade has been read (#19840).

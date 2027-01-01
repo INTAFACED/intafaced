@@ -149,7 +149,7 @@ describe.each([true, false])('the phone’s Home, the one sentence switched on: 
       await answer(null);
       expect(parts(box)).toEqual(['trades', 'line']);
       expect(box.querySelector('.quiet-line')).toBe(line);
-      expect(line.textContent).toBe('Nothing needs you now');
+      expect(line.textContent).toBe('No pending tasks');
     });
   });
 
@@ -171,7 +171,7 @@ describe.each([true, false])('the phone’s Home, the one sentence switched on: 
   it('keeps the card over the trades where a sentence comes', async () => {
     const { plug, answer } = visit(true);
     await on(plug, phone, async (box) => {
-      expect(parts(box)).toEqual(['card: What needs you', 'trades']);
+      expect(parts(box)).toEqual(['card: Account status', 'trades']);
       await answer(partial<Sentence>({ id: 'day:reached', moment: 'day', words: 'Your limit is reached.', press: null }));
       expect(parts(box)).toEqual(['card: Needs you', 'trades']);
     });
@@ -180,7 +180,7 @@ describe.each([true, false])('the phone’s Home, the one sentence switched on: 
     const { plug, answer } = visit(true);
     await on(plug, phone, async (box, cover) => {
       await answer(null);
-      expect(parts(box)).toEqual(['card: Nothing needs you now', 'trades']);
+      expect(parts(box)).toEqual(['card: No pending tasks', 'trades']);
       await cover();
       expect(parts(box)).toEqual(['trades', 'line']);
     });
@@ -252,8 +252,8 @@ describe('the right side of the computer’s Home on the next visit, before the 
     await on(plug, home, async (box) => {
       const movers = card(box, 'Moving most');
       expect(movers).not.toBeNull();
-      expect(card(box, 'Comes next')!.className).toContain('short');
-      expect(card(box, 'Open trades')).toBeNull();
+      expect(card(box, 'Upcoming')!.className).toContain('short');
+      expect(card(box, 'Open positions')).toBeNull();
       await act(async () => positions.set({ is: 'unknown', why: 'It could not be read.' }));
       expect(card(box, 'Moving most')).toBe(movers);
       await act(async () => {
@@ -263,12 +263,12 @@ describe('the right side of the computer’s Home on the next visit, before the 
       expect(card(box, 'Moving most')).toBe(movers);
     });
   });
-  it('has the orders of last time in "Comes next" and says that the newest are being read', async () => {
+  it('has the orders of last time in "Upcoming" and says that the newest are being read', async () => {
     const waits = partial<Order>({ id: 'o', market: 'ETH-PERP', side: 'buy', price: '2500', size: '1', filled: '0' });
     const { plug } = visit({ positions: old([]), orders: old([waits]) });
     await on(plug, home, async (box) => {
-      expect(card(box, 'Comes next')!.querySelectorAll('.soon')).toHaveLength(1);
-      expect(card(box, 'Comes next')!.textContent).toMatch(/As of|Reading the newest/);
+      expect(card(box, 'Upcoming')!.querySelectorAll('.soon')).toHaveLength(1);
+      expect(card(box, 'Upcoming')!.textContent).toMatch(/As of|Reading the newest/);
     });
   });
   it('waits with it where nothing is known of a last visit', async () => {

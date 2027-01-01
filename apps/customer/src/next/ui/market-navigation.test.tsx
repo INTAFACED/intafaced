@@ -710,7 +710,7 @@ const guarded = partial<Position>({
     mayLeave: cell<string>(),
     activity: () => cell<never>(),
   } as never,
-  NEXT_ASKED = ['what comes next', 'What’s next?', 'what happens next', 'was kommt als Nächstes'];
+  NEXT_ASKED = ['upcoming', 'comes next', 'what comes next', 'What’s next?', 'what happens next', 'was kommt als Nächstes'];
 const told = () => ({
   title: box.querySelector('.found')?.textContent ?? '',
   lines: [...box.querySelectorAll('.a-told p')].map((x) => [...x.querySelectorAll('span,strong')].map((y) => y.textContent).join(': ')),
@@ -744,11 +744,11 @@ test.each([false, true])('"what comes next" is answered with the lines of the ca
 test.each([false, true])('"what comes next" says nothing waits only once all of it was read (desktop %s)', (desktop) => {
   const { type, orders } = search(desktop);
   type('what comes next');
-  expect(told().title).toContain('Nothing waits for a time or a price.');
+  expect(told().title).toContain('No scheduled activity or pending price triggers.');
   for (const [now, words] of [
-    [{ is: 'loading' }, 'Reading what waits…'],
-    [{ is: 'old', value: [], at: 0 }, 'Checking what waits…'],
-    [{ is: 'unknown', why: 'fetch failed' }, 'What waits can’t be read right now.'],
+    [{ is: 'loading' }, 'Reading upcoming activity…'],
+    [{ is: 'old', value: [], at: 0 }, 'Checking upcoming activity…'],
+    [{ is: 'unknown', why: 'fetch failed' }, 'Upcoming activity can’t be read right now.'],
   ] as const) {
     act(() => orders.set(now));
     expect(told().title, now.is).toContain(words);
@@ -763,7 +763,7 @@ test('"what comes next" says that more may come where a part wasn’t read', () 
   expect(told().title).not.toContain('There may be more');
   act(() => orders.set({ is: 'unknown', why: 'fetch failed' }));
   expect(told().lines).toHaveLength(2);
-  expect(told().title).toContain('What waits can’t be read right now. There may be more.');
+  expect(told().title).toContain('Upcoming activity can’t be read right now. There may be more.');
   act(() => orders.set(known([])));
   act(() => positions.set(known([guarded, partial<Position>({ market: other.id, side: 'long', size: '1', guardsRead: 'unknown' })])));
   expect(told().title).toContain('aren’t known right now. There may be more.');

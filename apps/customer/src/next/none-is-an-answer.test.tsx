@@ -313,7 +313,7 @@ function everywhere(also: Known<Also>, positions: readonly Position[] = []): Rec
 }
 const NONE =
     /Nothing of yours is open|You have no (?:losing|winning) trade(?! of your own)|No trade is open|No open trades$|Nothing is invested|Nothing is open|You have no open trades?(?: or orders)?(?!s| or| of your own)|nothing can be liquidated/i,
-  LEAVE = /You can go|You can leave it alone|Nothing (?:of yours )?needs you now|Only what your auto|^Yes\b/,
+  LEAVE = /You can go|No action pending|No pending tasks|No other tasks|Nothing (?:of yours )?needs you now|Only what your auto|^Yes\b/,
   AMOUNT = /can lose about \$([\d.,]+)(?!.*(?:without (?:your|what)|not counted|isn’t known))/i;
 
 describe.each([
@@ -346,7 +346,7 @@ it('says each of them where it is so', () => {
     'do all my trades have a stop?': 'You have no open trades.',
     'which trade is in trouble?': 'You have no open trades.',
     'how close am i to liquidation?': 'You have no open trades.',
-    Home: 'Nothing needs you now: ',
+    Home: 'No pending tasks: ',
     'my open trades': 'You have no open trade',
     'my losing trades': 'You have no losing trade',
     'the list of trades': expect.stringContaining('No trade is open.'),
@@ -361,5 +361,5 @@ it('says each of them where it is so', () => {
     'You have no open trade of your own | What your ideas trade can’t be read right now.',
   );
   expect(everywhere(of({ holds: [held] }))['how much can i lose']).toMatch(/^From now, your idea can lose about \$10\.00 today/);
-  expect(everywhere(NONE_NOW, [trade])['Home']).toContain('You can leave it alone');
+  expect(everywhere(NONE_NOW, [trade])['Home']).toContain('No action pending');
 });

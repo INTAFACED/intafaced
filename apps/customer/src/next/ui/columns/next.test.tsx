@@ -181,6 +181,6 @@ test('a deposit that should have landed is announced only once its list was read
       }),
     unread = with1({ ...deposit, unread: true });
   expect(soon(unread)).toEqual([]);
-  expect(waitingFor(unread, true).none).toBe('Reading what waits…');
+  expect(waitingFor(unread, true).none).toBe('Reading upcoming activity…');
   expect(soon(with1(deposit)).map((x) => x.name)).toEqual(['Money arrives']);
 });

@@ -128,9 +128,9 @@ function Search({ plug }: { plug: Plug }): JSX.Element {
 
 // Catches: "Only what your stop losses would cost" and "Nothing of yours needs you now" beside "No. Your safe money is $8,000.50 short."
 it('names the safe money that is short, and leads to Money', () => {
-  expect(answer(SHORT)).toEqual({ title: 'One thing needs you', words: [SAID], to: 'money' });
+  expect(answer(SHORT)).toEqual({ title: '1 item to review', words: [SAID], to: 'money' });
   const guarded = answer(SHORT, { positions: live([trade('1900')]), dangers: live([STOPS]) });
-  expect(guarded).toEqual({ title: 'One thing needs you', words: [SAID, 'ETH 6% lower costs $40.'], to: 'money' });
+  expect(guarded).toEqual({ title: '1 item to review', words: [SAID, 'ETH 6% lower costs $40.'], to: 'money' });
   expect(answer(safe({ shortfall: '8000.5', inTransitToSafe: '2500' })).words).toEqual([
     'Your safe money is $8,000.50 short, with $2,500 already on its way.',
   ]);
@@ -138,14 +138,14 @@ it('names the safe money that is short, and leads to Money', () => {
 
 it('names a trade without a stop, an order without an answer and a waiting transfer before it', () => {
   expect(answer(SHORT, { positions: live([trade(null)]), dangers: live([bare('ETH')]) })).toEqual({
-    title: '2 things need you',
+    title: '2 items to review',
     words: ['ETH has no stop: $900.00 if it falls 50%.', SAID],
     to: 'exit',
   });
   const holds = live([partial<Hold>({ market: 'ETH-PERP', since: 0, words: 'TEST' })]),
     move = partial<Move>({ id: 'm', asset: 'USDC', amount: '50', endedAt: null, needs: { what: 'code' } as never }),
     both = answer(SHORT, { holds, money: partial<NonNullable<Plug['money']>>({ moves: live([move]), people: live([]) }) });
-  expect(both.title).toBe('3 things need you');
+  expect(both.title).toBe('3 items to review');
   expect(both.words).toEqual([
     'ETH: no answer yet. We are asking the exchange.',
     expect.stringMatching(/^\$50.* waits for your code\. It stays where it is until then\.$/),
@@ -167,8 +167,8 @@ const waitsOf = (now: Live<readonly Wait[]>): Partial<Plug> => ({ waits: partial
 it('says what a ready order is, and what isn’t known where a cost isn’t', () => {
   const ready = 'ETH: your order is ready. Long ETH, 500 USDC, stop 3,038.',
     waits = waitsOf(live([READY]));
-  expect(answer(null, waits)).toEqual({ title: 'One thing needs you', words: [ready], to: 'sure' });
-  expect(answer(SHORT, waits)).toEqual({ title: '2 things need you', words: [ready, SAID], to: 'sure' });
+  expect(answer(null, waits)).toEqual({ title: '1 item to review', words: [ready], to: 'sure' });
+  expect(answer(SHORT, waits)).toEqual({ title: '2 items to review', words: [ready, SAID], to: 'sure' });
   expect(answer(null, { ...waits, dangers: live([bare('ETH')]) }).words).toEqual([ready, 'ETH has no stop: $900.00 if it falls 50%.']);
   const unpriced = { ...bare('ETH'), cost: null };
   expect(answer(null, { dangers: live([unpriced]) }).words).toEqual(['ETH has no stop. What that can cost isn’t known right now.']);
@@ -198,7 +198,7 @@ it('never leaves it out of a long answer', () => {
   const many = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map(bare),
     all = answer(SHORT, { dangers: live(many) }),
     shut = answer(SHORT, { dangers: live([...many, SHUT]) });
-  expect(all.title).toBe('8 things need you');
+  expect(all.title).toBe('8 items to review');
   expect(all.words.slice(-2)).toEqual([SAID, 'And 3 more.']);
   expect(shut.title).toBe('9 things to know');
   expect(shut.words.slice(-2)).toEqual([SAID, 'And 4 more.']);
@@ -221,7 +221,7 @@ it('says today’s words where it is covered, was never set, or there is none', 
   for (const one of CLEAR) {
     expect(answer(one)).toEqual({ title: 'Nothing of yours needs you now', words: [], to: 'next' });
     expect(answer(one, { dangers: live([STOPS]) }).title).toBe('Only what your stop losses would cost');
-    expect(answer(one, { dangers: live([bare('ETH')]) }).title).toBe('One thing needs you');
+    expect(answer(one, { dangers: live([bare('ETH')]) }).title).toBe('1 item to review');
   }
 });
 
@@ -263,7 +263,7 @@ it('follows the safe money while the question stands there, and hides its amount
 
 // Catches: "Nothing else needs you. You can leave it alone." under a receipt while safe money is short.
 it('the receipt promises nothing while safe money is short or unread, and nothing else in it changes', async () => {
-  const LAST = 'Nothing else needs you. You can leave it alone.',
+  const LAST = 'No action pending.',
     draft = { do: 'protect', market: 'ETH-PERP', stop: '1900', target: 'keep' } as Draft,
     receipt = async (status: Safe | null, more: Partial<Plug> = {}): Promise<string> => {
       let said = '';
