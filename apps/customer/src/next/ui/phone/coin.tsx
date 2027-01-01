@@ -65,8 +65,8 @@ const NONE: Live<readonly Owned[]> = { read: () => ({ is: 'loading' }), watch: (
 const NO_BOARD: Live<import('../../plug/markets.ts').Board> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 /** A button at the foot: its word, where it leads, and its look. */
 type Act = [string, Any, string?];
-/** How many buttons the bar at the foot holds. */
-const PLACES = 3;
+/** How many buttons the bar at the foot holds at most: who owns the coin sells it there, and can go long or short there as everybody else. */
+const PLACES = 4;
 const coinOf = (x: Owned | undefined): string | null => (x ? `${x.market}|${x.stop?.trigger ?? ''}|${x.stopsRead}` : null);
 export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   const a = useAsset(id),
@@ -179,7 +179,8 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   // Which buttons stand here hangs on their trade and on whether they own the coin. Until both are read only those stand that keep their place.
   const unread = !shut && (mine.is === 'loading' || (!market && !late && inTrading.is === 'loading' && sellable)),
     acts = !unread ? bar : mine.is === 'loading' || !a.own ? [] : own.slice(0, 1),
-    free = unread ? PLACES - acts.length : 0;
+    // As many as can come: a button that stands grows over an empty place, and never has to make room for another.
+    free = unread ? (sellable ? PLACES : PLACES - 1) - acts.length : 0;
   // A coin they own can have a stop and a target too. Beside a trade in it they stand with what else there is.
   const [owned, held, read] = coin ? coin.split('|') : [],
     ends: Act[] = owned
