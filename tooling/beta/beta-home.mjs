@@ -18,6 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spendingOf } from './active-account-kept.mjs';
+import { roomPaths } from './beta-rooms.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
@@ -294,11 +295,14 @@ export async function stack(root, checkout) {
   const { stateDir } = gates.gatePaths();
   const secrets = JSON.parse(fs.readFileSync(gates.gatePaths().secrets, 'utf8'));
   const chain = await homeChain(stateDir);
+  // On the beta savings are a room of their own, with its own word for its tables.
+  const room = path.join(roomPaths(root).rooms, 'savings', 'db-password'),
+    savings = fs.existsSync(room) ? { pgService: fs.readFileSync(room, 'utf8').trim() } : secrets;
   const read = () => ({
     book: gates.spendingBook(secrets),
     wallets: gates.walletsOf(secrets),
     monthly: gates.monthlyFromSpending(secrets),
-    savers: gates.savesByItself(secrets),
+    savers: gates.savesByItself(savings),
   });
   const inBook = () => gates.paidIntoSpending(secrets);
   let door = null;
