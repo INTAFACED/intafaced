@@ -1,7 +1,4 @@
 const lap = await open('laptop'); t = lap; const q=lap.page;
-await lap.snap('g-gp-after-hide');
-await q.getByRole('button').filter({hasText:'Example group'}).first().click(); await q.waitForTimeout(3000);
-await q.getByRole('button',{name:'Add made-up people'}).click(); await q.waitForTimeout(30000);
-await lap.snap('g-members');
-const x=(await q.locator('body').innerText());
-return [x.slice(x.indexOf('Members'),x.indexOf('Members')+700), JSON.stringify(await kit.pressable(q)).slice(0,1500)].join('\n===\n');
+await q.getByRole('button').filter({hasText:'@dario_21'}).first().click(); await q.waitForTimeout(4000);
+await lap.snap('g-member');
+return [(await q.locator('body').innerText()).slice(100,1600), JSON.stringify(await kit.pressable(q)).slice(0,1200)].join('\n===\n');
