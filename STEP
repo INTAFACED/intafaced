@@ -1,18 +1,14 @@
-await page.getByRole('button', { name: /^Close$/ }).last().click().catch(() => {});
-await page.getByRole('button', { name: /^Open orders/ }).first().click().catch(async () => page.getByRole('tab', { name: /^Open orders/ }).first().click());
-await page.waitForTimeout(1500);
-print(await page.locator('table.openOrders').first().innerText());
-print(await page.locator('table.openOrders button[aria-label], table.openOrders input').evaluateAll((x) => x.map((i) => i.getAttribute('aria-label'))));
-print(await t.snap('own-list'));
-const q = kit.q;
+const q = page.context().browser().contexts().flatMap((c) => c.pages()).filter((p) => p !== page).at(-1);
 await q.goto(new URL('/home', page.url()).href);
 await q.waitForTimeout(6000);
-print(q.url(), (await q.locator('body').innerText()).slice(0, 900));
+print(q.url(), (await q.locator('body').innerText()).slice(0, 700));
 const f = q.getByRole('textbox', { name: 'Public Hyperliquid address' });
 print('fields', await f.count());
 if (await f.count()) {
   await f.fill(user); await f.press('Enter');
   await q.waitForTimeout(12000);
   print((await q.locator('body').innerText()).slice(0, 1500));
-  await q.screenshot({ path: 'visitor-home.png' });
+  await q.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href);
+  await q.waitForTimeout(9000);
+  print('PANEL', await q.locator('.publicPosition').innerText({ timeout: 5000 }).catch(String));
 }
