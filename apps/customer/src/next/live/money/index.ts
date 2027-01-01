@@ -698,7 +698,8 @@ export const elsewhere: Live<readonly Elsewhere[]> = live(account.whose, (get): 
   const all = others.flatMap((other): Elsewhere[] => {
     const as = asOpen(get, other.address);
     const [own, coins] = [trading(as), wallet(as)];
-    if ([own, prices, ...coins.map((one) => one.coins)].some((one) => !has(one) && one.missing === 'loading')) return [];
+    const reads: readonly Answer<unknown>[] = [own, prices, ...coins.map((one) => one.coins)];
+    if (reads.some((one) => !has(one) && one.missing === 'loading')) return [];
     const seen = { address: other.address, exchange: '', trading: own, wallet: coins, spending: null, between: { value: [], at: 0 } };
     const { places } = haveOf({ ...seen, ...pricesOf(prices) }, Date.now());
     const worth = (where: Where): Dec | null => {

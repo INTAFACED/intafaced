@@ -492,7 +492,7 @@ it('counts nothing of a wallet they brought, and names what lies in it and in ou
         signs: still(known(true)),
         have: still(known(partial<Have>({ places, holdings: dollars === '0' ? [] : [coin('USDC', dollars)], copied: false }))),
         ways: still(known(ways)),
-        home: still(made),
+        home: { read: () => made, watch: () => () => undefined },
       }).now.read();
       return 'value' in now ? now.value : now;
     };

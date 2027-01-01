@@ -66,7 +66,7 @@ export function moveOf(brought: SpendNow['brought']): Said['move'] {
   if (!brought?.home) return null;
   const { to, amount } = brought.home;
   return {
-    words: 'Move to your INTAFACED wallet',
+    words: `Move ${cash(amount)}`,
     page: { k: 'send', to, name: 'INTAFACED wallet', asset: 'USDC', amount, from: 'wallet' },
   };
 }
