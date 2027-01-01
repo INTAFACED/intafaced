@@ -140,6 +140,8 @@ it('takes whole rupiah as they are written there, and a second press stays one s
 it('shows the code, then the rupiah that came, and never a dollar or a coin', async () => {
   for (const [sale, words] of [
     [open, ['Waiting for payment', 'Rp 45,000', 'not paid yet']],
+    // Somebody has said yes, which is no payment yet.
+    [{ ...open, paying: true }, ['Waiting for payment', 'Somebody is paying this right now.', 'not paid yet']],
     [paid, ['Rp 45,000 received', '1 sale', 'Take another payment']],
   ] as const) {
     const { host, close } = await draw(id, till([sale]));

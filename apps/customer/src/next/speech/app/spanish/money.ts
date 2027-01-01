@@ -1327,9 +1327,9 @@ export default {
   'The shop cancelled this code. Nothing left your account. Ask for a new one.':
     'La tienda canceló este código. No salió nada de tu cuenta. Pide uno nuevo.',
   'The shop couldn’t be paid. {cash} is back in your Spending.': 'No se pudo pagar a la tienda. {cash} están de vuelta en tu Spending.',
+  'The shop was paid. {cash} is back in your wallet all the same.': 'La tienda cobró. Aun así, {cash} están de vuelta en tu billetera.',
   'The shop couldn’t be paid. {cash} is back in your wallet.': 'No se pudo pagar a la tienda. {cash} están de vuelta en tu billetera.',
   'The shop gets': 'La tienda recibe',
-  'The shop has its rupiah. This is being written down.': 'La tienda tiene sus rupias. Se está anotando.',
   'The shop says {n} is right': 'La tienda dice que {n} es correcto',
   'The shop wasn’t paid. {cash} is on its way back to your wallet.': 'No se pagó a la tienda. {cash} van de vuelta a tu billetera.',
   'The wallet open here': 'La billetera abierta aquí',
