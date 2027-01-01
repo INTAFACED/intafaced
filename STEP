@@ -1,7 +1,33 @@
-await page.context().addInitScript(() => { const was = window.fetch; window.__log = []; window.fetch = async (i, o) => { const u = decodeURIComponent(typeof i === 'string' ? i : i.url ?? String(i)); const U = new URL(u, location.href); let r; try { r = await was(i, o); } catch (e) { window.__log.push('THROW ' + U.pathname + U.search.slice(0, 60) + ' ' + e); throw e; } const b = await r.clone().json().catch(() => null); const asks = U.searchParams.getAll('ask'); window.__log.push(r.status + ' ' + U.pathname + (b?.answers ? ' ' + b.answers.map((a, n) => (a?.status ?? 'null') + ':' + (asks[n] ?? '').replace('/api/v1/venue/', '').slice(0, 34) + (a?.status >= 400 ? JSON.stringify(a.body).slice(0, 120) : '')).join(' ') : ' ' + JSON.stringify(b).slice(0, 140))); return r; }; });
-await page.reload(); await page.waitForTimeout(10000);
-const first = await page.evaluate(() => window.__log.splice(0));
-print('status:', first.filter((x) => /venue\/status|THROW|40\d|50\d/.test(x)).slice(0, 12).join('\n'));
-const say = await t.close('BTC', { send: false }).catch((e) => 'x ' + e.message.slice(0, 200));
-print('close:', say);
-print((await page.evaluate(() => window.__log)).slice(0, 25).join('\n'));
+globalThis.patch = () => {
+  // TEST: the walk's exchange works nothing off over time, so its answer for that one list is written here.
+  const real = window.fetch.bind(window);
+  const mend = (path, status, body) => {
+    const fail = localStorage.getItem('TEST-twap') === 'away', now = Date.now();
+    if (path.startsWith('/api/v1/venue/status') && body?.venue) return [status, { ...body, venue: { ...body.venue, practice: false } }];
+    if (path.startsWith('/api/v1/venue/orders/over-time')) {
+      if (fail) return [503, { code: 'trade.venue.venue_down', message: 'TEST' }];
+      const from = (window.__from ??= now - 11 * 60000);
+      return [200, { venueId: 'hyperliquid-testnet', asOf: new Date().toISOString(), value: [{ venueOrderId: '7', symbol: 'BTC-PERP', side: 'buy', amount: '0.5', filled: '0.1825', reduceOnly: false, startedAt: new Date(from).toISOString(), endsAt: new Date(from + 30 * 60000).toISOString(), startsAt: null }] }];
+    }
+    return [status, body];
+  };
+  window.fetch = async (input, init) => {
+    const url = new URL(typeof input === 'string' ? input : input.url ?? String(input), location.href);
+    if (!/\/api\/v1\/(together|venue\/(status|orders\/over-time))$/.test(url.pathname)) return real(input, init);
+    url.searchParams.delete('inm');
+    const got = await real(url.href, init);
+    const body = await got.clone().json().catch(() => null);
+    if (!body) return got;
+    const json = (status, b) => new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
+    if (!url.pathname.endsWith('/together')) return json(...mend(url.pathname, got.status, body));
+    const asks = url.searchParams.getAll('ask');
+    if (body.answers) body.answers = body.answers.map((a, i) => { const [status, b] = mend(asks[i] ?? '', a.status, a.body); const { etag, ...rest } = a; return { ...rest, status, body: b }; });
+    return json(got.status, body);
+  };
+};
+const d = await home('laptop');
+print('laptop, unpatched?', await d.close('BTC', { send: false }).catch((e) => 'x ' + e.message.slice(0, 250)));
+const p = await home('phone');
+await p.page?.context().addInitScript(globalThis.patch);
+print('phone has page:', !!p.page, Object.keys(p).join(','));
+if (p.page) { await p.page.reload(); await p.page.waitForTimeout(8000); print('phone patched:', await p.close('BTC', { half: true, send: false }).catch((e) => 'x ' + e.message.slice(0, 400))); await p.snap('phone-close'); }
