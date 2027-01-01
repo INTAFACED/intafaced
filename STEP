@@ -1,4 +1,4 @@
-print(JSON.stringify(await t.long('BTC', 1000, { stop: 48400, target: 50900 }))?.slice(-200));
+print(JSON.stringify(await t.long("BTC", 1000, { stop: false }))?.slice(-200));
 const ph = await home('phone'), p = ph.page; const s=(ms)=>p.waitForTimeout(ms);
 const cdp = await p.context().newCDPSession(p); const T=(type,pts)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:pts.map(([x,y],id)=>({x,y,id}))});
 // The moves go out at a finger's pace, whether the page has answered the last one or not.
