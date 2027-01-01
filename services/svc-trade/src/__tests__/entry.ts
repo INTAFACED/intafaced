@@ -1,8 +1,5 @@
 import { vi } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
-import { partial } from '@intafaced/service-kit/testing';
-import { createTradeRouter } from '../router.js';
-import type { TradeService } from '../spot/trade-service.js';
 
 export interface BootedTrade {
   url: string;
@@ -26,10 +23,6 @@ export interface BootOptions {
   spy?: Readonly<Record<string, readonly string[]>>;
   record?: BootRecord;
   onQuery?: (text: string) => unknown[] | undefined;
-}
-
-export function tradeRouterPaths(): string[] {
-  return Object.keys(createTradeRouter(partial<TradeService>({}))._def.procedures).sort();
 }
 
 function fakeSql(queries: string[], onQuery?: (text: string) => unknown[] | undefined) {

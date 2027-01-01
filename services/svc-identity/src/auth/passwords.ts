@@ -138,12 +138,6 @@ export async function needsRehash(storedHash: string): Promise<boolean> {
   return storedHash.startsWith('$scrypt$') && (await argon2Available());
 }
 
-export function algorithmOf(storedHash: string): Algorithm | 'unknown' {
-  if (storedHash.startsWith('$argon2id')) return 'argon2id';
-  if (storedHash.startsWith('$scrypt$')) return 'scrypt';
-  return 'unknown';
-}
-
 export class WeakPasswordError extends Error {
   constructor(
     reason: string,

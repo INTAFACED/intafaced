@@ -6,7 +6,6 @@ export const API_ADVISORIES_HEADER = 'intafaced-advisories';
 
 export const API_VERSIONS = ['2026-11-20'] as const;
 export type ApiVersion = (typeof API_VERSIONS)[number];
-export const LATEST_API_VERSION: ApiVersion = API_VERSIONS.at(-1) ?? API_VERSIONS[0];
 export const apiVersionSchema = z.enum(API_VERSIONS);
 
 export type ApiVersionSource = 'header' | 'account';

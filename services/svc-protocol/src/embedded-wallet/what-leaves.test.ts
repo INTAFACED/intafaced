@@ -664,6 +664,7 @@ it('holds what protected money pays somebody else while payments are stopped, an
     keeper('pay', [account, DOLLARS, TRADING, 5n]),
     keeper('stop', [account, 0n, [], []]),
     keeper('alive', [account]),
+    keeper('stopAll', [account]),
     keeper('setDaily', [account, ZERO]),
   ])
     expect(await pays(act)).toBeNull();
@@ -678,6 +679,7 @@ it('holds whatever loosens protected money while payments are stopped, and never
     goes({ to: KEEPER, data: encodeFunctionData({ abi, functionName, args }) });
   const limit = (perDay: bigint, perPayee: bigint) => keeper('setLimit', [account, DOLLARS, { perDay, perPayee }]);
   const cap = (perDay: bigint) => keeper('setCap', [account, DOLLARS, SHOP, perDay]);
+  const allowance = (perDay: bigint) => ({ token: DOLLARS, perDay, total: 9n, until: 1_900_000_000, payees: [] });
   const reads = async ({ functionName }: { functionName: string }) => (functionName === 'limitOf' ? [100n, 50n] : [30n, true]);
   readContract.mockReset().mockImplementation(reads);
   const theirs = { perDay: 9n, perPayee: 9n };
@@ -693,6 +695,9 @@ it('holds whatever loosens protected money while payments are stopped, and never
     keeper('leave', [account, SHOP]),
     keeper('leave', [account, MINE]),
     keeper('setDaily', [account, SHOP]),
+    keeper('setDailyWith', [account, SHOP, allowance(1n)]),
+    keeper('makeWith', [names, 1n, allowance(1n)]),
+    keeper('allow', [account, SHOP, allowance(1n)]),
     keeper('setGuardians', [account, [SHOP], 1, 1]),
     keeper('setHeir', [account, SHOP, 60]),
     keeper('accept', [account]),
