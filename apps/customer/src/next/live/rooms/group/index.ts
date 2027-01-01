@@ -5,6 +5,7 @@
 import type { GroupInvite } from '@intafaced/contracts/trade-venue-groups';
 import { add, cmp, mul } from '../../../base/dec';
 import { forgetInvited, invitedTo, keepInvited } from '../../../base/invited';
+import { whenConnected, type Acting } from '../../../../features/trade/plain';
 import type { Dec, Known, Live, Refused } from '../../../plug';
 import type { Group, GroupPart } from '../../../plug/rooms/group';
 import { cell, type Cell } from '../../cell';
@@ -20,6 +21,8 @@ export interface GroupDeps {
   readonly wallet: Store<string | null>;
   /** Opens it where it isn't. A wallet made with their account asks nothing. */
   open(): Promise<Refused | null>;
+  /** Proves to our service that the wallet is theirs, where it wasn't shown yet: until then nobody reads its fee or its group. */
+  connect: Acting['connect'];
   /** In basis points: our fee on a trade, the most of it that the wallet signs for any order, and whether it did. Null: nobody could say. */
   fee(): { readonly bps: Dec; readonly most: Dec; readonly agreed: boolean } | null;
   look(): Promise<void>;
@@ -46,9 +49,13 @@ export const readAs = ({ code, name, ledBy, leader, version, cost }: GroupInvite
 
 export const CHANGED = 'What a trade costs changed after you opened this. Read it again, then join.';
 const known = <T>(now: Known<T>): T | null => ('value' in now ? now.value : null);
-const UNREAD: Refused = { refused: 'next.group_unread', words: 'The invitation can’t be read right now. Nothing was signed.', again: true };
+const UNREAD: Refused = { refused: 'next.group_unread', words: 'The invitation can’t be read right now. You haven’t joined.', again: true };
+const ELSEWHERE = (name: string): Refused => ({
+  refused: 'next.group_other',
+  words: `You trade in ${name} now. Leave that group to join this one.`,
+});
 const STILL_IN: Refused = { refused: 'next.group_stays', words: 'You are still in the group. Try again.', again: true };
-const ANOTHER: Refused = { refused: 'next.another_person', words: 'Somebody else is signed in now. Nothing was signed.' };
+const ANOTHER: Refused = { refused: 'next.another_person', words: 'Somebody else is signed in now. They haven’t joined.' };
 
 export function createGroup(deps: GroupDeps): GroupPart {
   const { door } = deps;
@@ -81,15 +88,25 @@ export function createGroup(deps: GroupDeps): GroupPart {
       theirs.set(key, (one = cell<Group | null>()));
       const now = one;
       void door.mine(owner).then((answer) => {
-        if (now.read().is === 'known') return;
-        now.set(
-          answer.ok
-            ? { is: 'known', value: answer.data.group && readAs(answer.data.group), at: Date.now() }
-            : { is: 'unknown', why: refusedAs(answer).words },
-        );
+        if (now.read().is !== 'known') tells(now, answer);
       });
     }
     return one;
+  };
+  const tells = (now: Cell<Group | null>, answer: Awaited<ReturnType<GroupDoor['mine']>>): void =>
+    now.set(
+      answer.ok
+        ? { is: 'known', value: answer.data.group && readAs(answer.data.group), at: Date.now() }
+        : { is: 'unknown', why: refusedAs(answer).words },
+    );
+  /** The group they are in, asked now by somebody who pressed: so their wallet may ask them to prove that it is theirs. */
+  const asksMine = async (user: string, owner: string): Promise<Refused | null> => {
+    const now = mineOf(user, owner);
+    const answer = await whenConnected({ connect: deps.connect, owner }, () => door.mine(owner));
+    if ('kind' in answer)
+      return { refused: 'next.wallet_failed', words: answer.detail ?? 'Your wallet didn’t answer. Try again.', again: true };
+    if (answer.ok || now.read().is !== 'known') tells(now, answer);
+    return answer.ok ? null : refusedAs(answer);
   };
   const NONE: Known<Group | null> = { is: 'known', value: null, at: 0 };
   const mine: Live<Group | null> = derive((get) => {
@@ -115,7 +132,13 @@ export function createGroup(deps: GroupDeps): GroupPart {
     const { said } = at(group.code);
     if (!said) return UNREAD;
     if (JSON.stringify(readAs(said)) !== JSON.stringify(group)) return { refused: 'next.group_changed', words: CHANGED };
-    if (!deps.fee()) await deps.look();
+    const unread = await asksMine(user, owner);
+    if (!same()) return ANOTHER;
+    if (unread) return unread;
+    const other = known(mineOf(user, owner).read());
+    if (other && other.code !== group.code) return ELSEWHERE(other.name);
+    // A look that began before the wallet was shown says nothing yet, and a second one waits for it.
+    for (let i = 0; i < 2 && !deps.fee(); i++) await deps.look();
     if (!same()) return ANOTHER;
     const fee = deps.fee();
     if (!fee) return UNREAD;
@@ -192,6 +215,18 @@ export function createGroup(deps: GroupDeps): GroupPart {
       return one.now;
     },
     again(code) {
+      if (code === null) {
+        const user = deps.userId.read(),
+          owner = deps.wallet.read();
+        if (user === null || owner === null) return;
+        const now = mineOf(user, owner);
+        if (now.read().is === 'known') return;
+        now.set({ is: 'loading' });
+        void asksMine(user, owner).then((no) => {
+          if (no && now.read().is === 'loading') now.set({ is: 'unknown', why: no.words });
+        });
+        return;
+      }
       const { now } = at(code);
       if (!('value' in now.read())) now.set({ is: 'loading' });
       void read(code);
@@ -246,6 +281,7 @@ export function groupOf(deps: RoomDeps): GroupPart {
         userId: deps.userId,
         wallet: deps.address,
         open: deps.opens,
+        connect: (owner) => deps.acting().connect(owner),
         fee: deps.fee.now,
         look: deps.fee.look,
         agree: deps.fee.agree,

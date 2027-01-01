@@ -37,6 +37,7 @@ export const STAYS: readonly string[] = [
   'first-look-dismissed',
   // What they were told or have read already, as marks and times: without them it is said a second time.
   'tell-asks',
+  'referral-no',
   'one-line-noticed',
   'answers-read',
   'ideas-settled',
@@ -61,7 +62,18 @@ const stays = (name: string): boolean => STAYS.some((one) => (one.endsWith('*') 
 
 /** These stand where a person's name would, and belong to nobody: public lists, this screen's size, how far the opening came, a leader's link that was
  * opened before anybody signed in. */
-const NOBODYS: ReadonlySet<string> = new Set(['visitor', 'around', 'film', 'size', 'candles', 'list', 'links-at', 'recorded', 'migrated', 'invited']);
+const NOBODYS: ReadonlySet<string> = new Set([
+  'visitor',
+  'around',
+  'film',
+  'size',
+  'candles',
+  'list',
+  'links-at',
+  'recorded',
+  'migrated',
+  'invited',
+]);
 /**
  * A trading account's own begin with its person: `<person>:<wallet>:<exchange>:<account>`. A name without a second part (`home-files`, the version whose
  * files are here) is nobody's either.

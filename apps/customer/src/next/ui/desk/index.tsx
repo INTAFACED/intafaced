@@ -19,6 +19,7 @@ import { heldOf, TicketLink, useLink } from './Link';
 import { useAcceptedMargins } from './margins';
 import { later } from '../columns/later.tsx';
 import { ShutWallet, useShut } from '../columns/shut.tsx';
+import { Simulated } from '../columns/simulated.tsx';
 import {
   createElement,
   memo,
@@ -286,6 +287,7 @@ function AccountBox() {
               {a && (
                 <>
                   <h2>{lies!.all === null ? '…' : cash(lies!.all)}</h2>
+                  <Simulated plug={p} as="small" />
                   {lies!.parts.map(({ name, of, cents }) => (
                     <Pair key={name} name={name}>
                       <Cash of={of} says={cents} />

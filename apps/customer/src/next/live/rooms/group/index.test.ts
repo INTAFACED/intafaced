@@ -30,18 +30,20 @@ const box = <T>(first: T): Store<T> & { put(next: T): void } => {
   };
 };
 const ok = <T>(data: T): ApiResult<T> => ({ ok: true, data });
+const unproven: ApiResult<never> = { ok: false, reason: 'error', code: 'trade.wallet_connection_none', message: 'Connect it.' };
 const silent: ApiResult<never> = { ok: false, reason: 'uncertain', message: 'No answer.' };
 
 beforeEach(() => localStorage.clear());
-function setUp(over: { invite?: GroupInvite; agreed?: boolean; fee?: string; most?: string } = {}) {
+function setUp(over: { invite?: GroupInvite; agreed?: boolean; fee?: string; most?: string; proven?: boolean } = {}) {
   let said: GroupInvite | null = over.invite ?? INVITE,
     group: GroupInvite | null = null,
-    agreed = over.agreed ?? false;
+    agreed = over.agreed ?? false,
+    proven = over.proven ?? true;
   const user = box<string | null>('u1'),
     wallet = box<string | null>(ME),
     door = {
       invite: vi.fn(async () => ok({ invite: said })),
-      mine: vi.fn(async () => ok({ group })),
+      mine: vi.fn(async (): Promise<ApiResult<{ group: GroupInvite | null }>> => (proven ? ok({ group }) : unproven)),
       join: vi.fn(async (_owner: string, invite: GroupInvite): Promise<ApiResult<{ group: GroupInvite | null }>> =>
         ok({ group: (group = invite) }),
       ),
@@ -53,18 +55,32 @@ function setUp(over: { invite?: GroupInvite; agreed?: boolean; fee?: string; mos
     agree = vi.fn(async () => {
       agreed = true;
       return null;
+    }),
+    connect = vi.fn(async (): ReturnType<GroupDeps['connect']> => {
+      proven = true;
+      return { ok: true };
     });
   const deps: GroupDeps = {
     door,
     userId: user,
     wallet,
     open: async () => null,
-    fee: () => ({ bps: over.fee ?? '0.5', most: over.most ?? '2', agreed }),
+    connect,
+    fee: () => (proven ? { bps: over.fee ?? '0.5', most: over.most ?? '2', agreed } : null),
     look: async () => undefined,
     agree,
   };
   const plug = createGroup(deps);
-  return { plug, door, agree, user, wallet, say: (next: GroupInvite | null) => (said = next), isIn: (next: GroupInvite) => (group = next) };
+  return {
+    plug,
+    door,
+    agree,
+    connect,
+    user,
+    wallet,
+    say: (next: GroupInvite | null) => (said = next),
+    isIn: (next: GroupInvite) => (group = next),
+  };
 }
 async function read(plug: ReturnType<typeof createGroup>) {
   plug.invite(INVITE.code);
@@ -132,6 +148,32 @@ describe('a leader’s link inside the app', () => {
     door.join.mockResolvedValueOnce(silent);
     expect(await plug.join(group)).not.toBeNull();
     expect(plug.mine.read()).toMatchObject({ value: null });
+  });
+
+  // Catches: a wallet our service hasn't seen yet, whose fee nobody can read, told forever that the invitation can't be read.
+  it('shows a wallet to our service first where it wasn’t yet, and joins with the same press', async () => {
+    const { plug, door, connect } = setUp({ proven: false }),
+      group = await read(plug);
+    await vi.waitFor(() => void plug.mine.read());
+    expect(await plug.join(group)).toBeNull();
+    expect(connect).toHaveBeenCalledTimes(1);
+    expect(door.join).toHaveBeenCalledTimes(1);
+    const no = setUp({ proven: false });
+    no.connect.mockResolvedValueOnce({ ok: false, detail: 'You turned it down in your wallet.' } as never);
+    expect(await no.plug.join(await read(no.plug))).toMatchObject({ words: 'You turned it down in your wallet.' });
+    expect(no.agree).not.toHaveBeenCalled();
+  });
+
+  // Catches: a member who reads that they are in no group while nobody could say, and a question that is never asked again.
+  it('never says "no group" where nobody knows, and asks again when told to', async () => {
+    const { plug, door, isIn, wallet } = setUp();
+    isIn(INVITE);
+    door.mine.mockResolvedValueOnce(silent);
+    await vi.waitFor(() => expect(plug.mine.read().is).toBe('unknown'));
+    plug.again(null);
+    await vi.waitFor(() => expect(plug.mine.read()).toMatchObject({ value: { code: INVITE.code } }));
+    wallet.put(null);
+    expect(plug.mine.read().is).toBe('loading');
   });
 
   // Catches: one person’s wallet joining after another has signed in meanwhile, and their group shown to the next one.

@@ -144,7 +144,7 @@ import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
 import { createWaits } from './waits';
-import { asksThem, connect, connected, ownWallets, pick, sign, shutNow, startWallet, suggested } from './wallet';
+import { asksThem, connect, connected, ownWallets, neverConnected, pick, sign, shutNow, startWallet, suggested } from './wallet';
 import { walletFirst } from './wallet-first';
 import { personLater } from './you/later';
 import { createSettings } from './you/settings';
@@ -422,13 +422,16 @@ const who: Live<Who> = derive((get): Known<Who> => {
   const { missing, unsure } = allowed.value;
   const what = askedNext(missing, 'value' in asked && asked.value.waiting ? (asked.value.what ?? null) : null);
   if (!what) return unsure ? checking : now;
+  // No balance can be read until it is allowed, so the way on stands where the balance would.
+  const sum = what === 'fee' ? null : account.summary(get),
+    shut = sum && 'missing' in sum && sum.missing === 'unread' && sum.unconnected ? neverConnected(get) : null;
   const words = what === 'trading and fee' ? bothFirst(access.status(), asksThem()).words : missing.find((one) => one.what === what)!.words;
   return {
     ...now,
     value: {
       ...now.value,
       blocked: ('value' in asked ? turnedDown(what) : null) ?? words + get(roomSaid(what)),
-      next: { ...offer(what), ...(what === 'fee' ? {} : { allows: true as const }) },
+      next: { ...offer(what), ...(what === 'fee' ? {} : { allows: true as const }), ...(shut ? { shut } : {}) },
     },
   };
 });
@@ -1029,6 +1032,12 @@ const liveMoney: typeof allMoney = {
   ...allMoney,
   send: (...one) => lastPicture.sends(() => allMoney.send(...one)),
   reply: (...one) => lastPicture.sends(() => allMoney.reply(...one)),
+  async refer() {
+    const no = await access.refer();
+    const { owner: mine } = access.acting();
+    if (mine) for (const key of [account.referralKey(mine), account.tierKey(mine)]) reloadVenueReads(key);
+    return no;
+  },
   ...(allMoney.sale ? { sale: { ...allMoney.sale, send: (one) => lastPicture.sends(() => allMoney.sale!.send(one)) } } : {}),
 };
 const tradingWithdrawable = (get: Get): Dec | null => {

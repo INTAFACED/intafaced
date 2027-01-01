@@ -34,7 +34,7 @@
 # X25519MLKEM768 first on every outgoing TLS call, with X25519 beside it for a
 # far end that lacks it, and it reports the group a connection agreed, which
 # services/svc-trade/src/venue/pq-tls.test.ts checks (intafaced#12935).
-FROM node:24-bookworm-slim AS base
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS base
 ENV PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH \
     CI=true

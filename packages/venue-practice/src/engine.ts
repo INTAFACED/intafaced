@@ -66,7 +66,7 @@ import {
 import { AccountChange, orderKey } from './change.js';
 import { countInterest, isDue, sellBehind, type LoanRate } from './loans.js';
 import { bookCoin, coinOf, COIN_UNIT, heldOf, isOwnable, tradedAs } from './coins.js';
-import { dayOf, feeOn, tierAt, VOLUME_DAYS, volumeOf } from './fees.js';
+import { dayOf, feeOn, tierOf, VOLUME_DAYS } from './fees.js';
 import { BPS_PER_X, practiceMarket, PRICE_SIGNIFICANT_FIGURES, symbolOf, type ListedCoin, type PracticeMarket } from './market.js';
 import { settleOwed, withOwed, type HourTerms } from './owed.js';
 import type { RatesByMarket } from './rates.js';
@@ -694,7 +694,7 @@ export class PracticeEngine {
 
   /** An account that could take the place of this one, for the same person and their trading keys. Nothing is written yet. */
   protected successor(no: number): AccountChange {
-    const { owner, builderApprovals, agents, retiredAgents } = structuredClone(this.loaded(no));
+    const { owner, builderApprovals, referredBy, agents, retiredAgents } = structuredClone(this.loaded(no));
     const now = this.clock();
     const { start } = this.options;
     const state = {
@@ -702,6 +702,7 @@ export class PracticeEngine {
       granted: start,
       putIn: -start,
       builderApprovals,
+      referredBy,
       agents,
       retiredAgents,
     };
@@ -716,9 +717,9 @@ export class PracticeEngine {
 
   /** The one that was set aside stands there again as it was, with the trading keys the person has now. Then it meets the prices of now. */
   protected goBack(no: number, before: number, run: Parameters<PracticeStore['turnRun']>[2] | null = null): void {
-    const { builderApprovals, agents, retiredAgents } = structuredClone(this.loaded(no));
+    const { builderApprovals, referredBy, agents, retiredAgents } = structuredClone(this.loaded(no));
     const tx = new AccountChange(
-      { ...this.store.aside(before), owner: this.ownerOf(no), builderApprovals, agents, retiredAgents },
+      { ...this.store.aside(before), owner: this.ownerOf(no), builderApprovals, referredBy, agents, retiredAgents },
       this.clock(),
     );
     if (run) this.store.turnRun(no, this.writtenWhole(tx), run);
@@ -728,9 +729,12 @@ export class PracticeEngine {
 
   /** A fresh account of the same person with dollars of its own. The one before is kept as it is, with everything that happened on it. */
   protected startFresh(no: number, start: Amount, kept: Parameters<PracticeStore['turnRun']>[2]): void {
-    const { owner, builderApprovals, agents, retiredAgents } = structuredClone(this.loaded(no));
+    const { owner, builderApprovals, referredBy, agents, retiredAgents } = structuredClone(this.loaded(no));
     const now = this.clock();
-    const tx = new AccountChange({ ...newAccount(this.store.nextNo(), owner, now), builderApprovals, agents, retiredAgents }, now);
+    const tx = new AccountChange(
+      { ...newAccount(this.store.nextNo(), owner, now), builderApprovals, referredBy, agents, retiredAgents },
+      now,
+    );
     this.grant(tx, start);
     this.store.turnRun(no, this.writtenWhole(tx), kept);
     this.takesPlace(no, tx.state);
@@ -1120,7 +1124,7 @@ export class PracticeEngine {
     const m = this.market(o.order.symbol);
     const { price, size, role } = deal;
     const notional = mul(price, size);
-    const tier = tierAt(volumeOf(s.volume, tx.now));
+    const tier = tierOf(s, tx.now);
     const rate = marketFeeRate({ known: true, value: role === 'taker' ? tier.taker : tier.maker }, m.feeTerms);
     // Never met: without them the market is away, and nothing but a free takeover is booked there.
     if (!rate.known && !deal.free) throw new Error(this.awayWords(m));
@@ -1279,7 +1283,7 @@ export class PracticeEngine {
   ): void {
     const s = tx.state;
     const { side, symbol, venueClientOrderId: cloid } = o.order;
-    const tier = tierAt(volumeOf(s.volume, tx.now));
+    const tier = tierOf(s, tx.now);
     const rate = role === 'taker' ? tier.coinTaker : tier.coinMaker;
     const fillId = `${this.store.epoch}:${s.no}:${tx.next()}`;
     const worth = mul(price, size);
