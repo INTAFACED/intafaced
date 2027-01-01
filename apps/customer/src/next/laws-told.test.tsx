@@ -658,6 +658,8 @@ say('moves', `next-withdrawals:${ME}`, [
   { nonce: '7', asset: 'USDC', amount: '61.5', destination: ME, askedAt: ago(9), status: 'pending', fee: NOT, networkFee: yes('1') },
 ]);
 say('vaults', `next-vaults:${ME}`, [{ asset: 'USDC', amount: '404.04' }]);
+// with the account, for nobody can say what of it is theirs without it
+say('account', `next-lending:${ME}`, null);
 say('coin stops', `next-coin-stops:${ME}`, [
   {
     id: 'cs',

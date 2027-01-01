@@ -83,6 +83,26 @@ const move = (moveId: string, kind: Apart['with'], direction: 'in' | 'out', asse
   movedAt: iso(ago(days)),
 });
 
+/** What was lent out is theirs, what is owed isn't, so of each move only the interest changes what they have. Two moves of public accounts, to the last digit. */
+describe('what Activity says of a loan whose interest the exchange names', () => {
+  const told = (kind: Apart['with'], direction: 'in' | 'out', amount: string, interest: string) => {
+    const [one] = movedOf({
+      ...none,
+      apart: [{ moveId: 'm', with: kind, direction, asset: 'USDC', amount, interest, place: '', movedAt: iso(ago(1)) }],
+    });
+    return [one!.kind, one!.words, one!.more, one!.legs.map(({ amount: by }) => str(by)), one!.fee && str(one!.fee.amount)];
+  };
+  // Catches: $500 that came and went in the change of the week for somebody who only lent it out and took it back.
+  it.each([
+    ['loan', 'in', '500', '0', ['apart', 'USDC borrowed', null, [], null]],
+    ['loan', 'out', '63.73831119', '0.73831119', ['apart', 'USDC paid back', 'With its interest', ['-0.73831119'], '0.73831119']],
+    ['lending', 'out', '500', '0', ['apart', 'USDC lent out', null, [], null]],
+    ['lending', 'in', '501.28183898', '1.28183898', ['apart', 'USDC back from lending', 'With what it earned', ['1.28183898'], null]],
+  ] as const)('a %s that goes %s with %s counts by its interest alone', (kind, direction, amount, interest, says) => {
+    expect(told(kind, direction, amount, interest)).toEqual(says);
+  });
+});
+
 describe('what Activity and the past say of it', () => {
   /** $200 borrowed, 3 cents of interest, 0.001 BTC sold for $90 of it, and the rest paid back. */
   const apart: Apart[] = [

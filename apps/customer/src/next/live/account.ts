@@ -296,7 +296,9 @@ export function lending(get: Get): Answer<VenueLending> {
   const now = lendingRead(get);
   if (!has(now)) return now;
   const isOver = get(reached(now.at + (now.value === null ? NEVER_STANDS_MS : LENDING_STANDS_MS)));
-  return isOver ? { missing: 'unread', why: LENDING_UNREAD } : now;
+  const there = balances(get);
+  // while the whole exchange is silent nothing newer lies beside it: then all of it is of the last time, and told as that
+  return isOver && !(has(there) && there.late) ? { missing: 'unread', why: LENDING_UNREAD } : now;
 }
 /** What the trading account is worth in dollars, open profit included. Null: the exchange gives no such figure for this kind of account. */
 export const worthNow = ({ equity, whole }: Pick<VenueAccountSummary, 'equity' | 'whole'>): string | null =>
