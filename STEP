@@ -1,6 +1,6 @@
-globalThis.laptop = page;
-const p = await home('phone');
-const pg = p.page ?? page;
-await pg.waitForTimeout(3000);
-await p.go?.('/money');
-return [pg.url(), (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900), Object.keys(p)];
+const p = await open('phone'); globalThis.ph = p;
+const pg = p.page;
+await pg.getByRole('button',{name:/Protected money/}).first().click();
+await pg.waitForTimeout(4000);
+await p.snap('p-protect');
+return [pg.url(), (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1800), await kit.pressable(pg)];
