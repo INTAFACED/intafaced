@@ -11,7 +11,7 @@ const is = { busy: null } as Savings,
 // Catches: a press that can only be refused, while nobody can say whether the account is frozen.
 it('is switched on only when nothing holds the account and that is known', () => {
   const now: SavingsNow = { ...overviews.off, offers: { ...overviews.off.offers, keep: '100.00' } };
-  expect(press({ ...now, held: null })).toContain('Switch on');
+  expect(press({ ...now, held: null })).toContain('Turn on savings');
   expect(press({ ...now, held: null })).not.toContain('disabled');
   expect(press({ ...now, held: 'frozen' })).toContain('disabled');
   expect(press({ ...now, held: 'unanswered' })).toContain('disabled');

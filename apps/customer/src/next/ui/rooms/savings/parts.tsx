@@ -36,11 +36,11 @@ export type Savings = ReturnType<typeof useSavings>;
 export function Tells({ children }: { children?: JSX.Element }): JSX.Element {
   return (
     <div className="sv-tells">
-      <h2>Money that waits can earn</h2>
-      <p>Say how much stays ready in your wallet. The rest earns interest until you need it, and comes back by itself when you pay.</p>
+      <h2>Earn interest on spare dollars</h2>
+      <p>Choose how much to keep in your wallet. The rest earns interest and is withdrawn automatically when you pay.</p>
       <p className="rk-note">
-        Interest comes from people who borrow these dollars. What they pay changes, and if somebody never pays back, everybody in the pool
-        loses a part.
+        Interest is paid by borrowers, and the rate varies. You can lose money: if a borrower defaults, everyone in the pool shares the
+        loss.
       </p>
       {children}
     </div>
@@ -54,37 +54,33 @@ export function There({ is, now, old }: { is: Savings; now: SavingsNow; old: num
     held = heldSays(now);
   return (
     <div className="sv-there">
-      <h2>In savings</h2>
+      <h2>Savings balance</h2>
       <Sum>{s ? inIt(s.worth) : '–'}</Sum>
       <p className={says.warn ? 'rk-warn' : 'rk-note'}>{says.line}</p>
       <dl>
         <div>
-          <dt>Earned so far</dt>
+          <dt>Interest earned</dt>
           <dd>{s?.earned ? earned(s.earned) : '–'}</dd>
         </div>
         <div>
-          <dt>Ready in your wallet</dt>
+          <dt>Available in wallet</dt>
           <dd>{canUse(now.free)}</dd>
         </div>
         {plan ? (
           <div>
-            <dt>Stays there</dt>
+            <dt>Kept in wallet</dt>
             <dd>{brief(plan.keep)}</dd>
           </div>
         ) : null}
       </dl>
-      {s && s.earned === null ? (
-        <p className="rk-note">Somebody moved this savings balance by hand, so we can’t say what of it was earned.</p>
-      ) : null}
+      {s && s.earned === null ? <p className="rk-note">This balance was moved by hand. Interest earned is unknown.</p> : null}
       {loss ? <p className="rk-warn">{loss}</p> : null}
       {now.walletOff ? (
-        <p className="rk-warn">
-          Payments from your wallet are turned off, so nothing goes in. What is inside still comes back when you need it.
-        </p>
+        <p className="rk-warn">Wallet payments are off. No deposits. Your savings are still withdrawn when you need them.</p>
       ) : null}
       {held ? <p className="rk-warn">{held}</p> : null}
       {next ? <p className="rk-note">{next}</p> : null}
-      {old === null ? null : <p className="rk-warn">No new answer since {when(old)}. We keep asking.</p>}
+      {old === null ? null : <p className="rk-warn">Last updated {when(old)}. We’ll keep checking.</p>}
       <p className="rk-note">
         {rateSays(now)} {paidBy(now)}
       </p>
@@ -115,7 +111,7 @@ export function Level({ is, engine, now }: { is: Savings; engine: SavingsPart; n
   return (
     <form className="sv-level" onSubmit={go}>
       <label>
-        <span>Stays ready in your wallet</span>
+        <span>Keep in wallet</span>
         <span className="rk-field">
           <span>$</span>
           <input inputMode="decimal" autoComplete="off" value={typed ?? first} onChange={(e) => type(e.currentTarget.value)} />
@@ -123,27 +119,27 @@ export function Level({ is, engine, now }: { is: Savings; engine: SavingsPart; n
       </label>
       <p className="rk-note">
         {!fits
-          ? 'Say how much in dollars, for example 200.'
+          ? 'Enter an amount in dollars, for example 200.'
           : on && !changed
-            ? 'Change it whenever you like.'
-            : (firstMove(now, keep) ?? 'We can’t see your wallet right now.')}
+            ? 'You can change this anytime.'
+            : (firstMove(now, keep) ?? 'Wallet balance can’t be read right now.')}
       </p>
-      {on ? null : <p className="rk-note">At most {brief(now.offers.most)} goes in. We pay the network’s fees.</p>}
+      {on ? null : <p className="rk-note">Maximum in savings: {brief(now.offers.most)}. We pay the network fees.</p>}
       <div className="sv-do">
         {changed ? (
           <button type="submit" className="press" disabled={!fits || busy || now.asOf === null || now.held !== null}>
             {is.busy === 'on'
-              ? 'Switching…'
+              ? 'Saving…'
               : now.state === 'must_sign' || now.state === 'stopping'
-                ? 'Switch it on again'
+                ? 'Turn on again'
                 : on
-                  ? 'Change it'
-                  : 'Switch on'}
+                  ? 'Save'
+                  : 'Turn on savings'}
           </button>
         ) : null}
         {on || now.state === 'must_sign' ? (
           <button type="button" className="press quiet" disabled={busy} onClick={() => void is.press('off', () => engine.off())}>
-            {is.busy === 'off' ? 'Switching off…' : 'Switch off, and bring all of it back'}
+            {is.busy === 'off' ? 'Turning off…' : 'Turn off and withdraw all'}
           </button>
         ) : null}
       </div>
@@ -160,7 +156,7 @@ export const State = ({ now }: { now: SavingsNow }): JSX.Element | null => {
 };
 
 export function Moves({ now }: { now: SavingsNow }): JSX.Element {
-  if (!now.moves.length) return <p className="rk-note sv-none">Each time money goes in or comes back, it stands here with its time.</p>;
+  if (!now.moves.length) return <p className="rk-note sv-none">No deposits or withdrawals yet.</p>;
   return (
     <ol className="sv-moves">
       {now.moves.map((one) => (
@@ -185,18 +181,18 @@ export function Moves({ now }: { now: SavingsNow }): JSX.Element {
 export function BadDay({ is, engine, now }: { is: Savings; engine: SavingsPart; now: SavingsNow }): JSX.Element | null {
   if (now.practiceDay === null) return null;
   const all: readonly (readonly [TryOut, string, string])[] = [
-    ['month', 'A month goes by', 'A whole month of interest arrives at once.'],
+    ['month', 'One month later', 'Adds a month of interest.'],
     now.practiceDay === 'dry'
-      ? ['calm', 'Borrowers pay back', 'The pool has cash again.']
-      : ['dry', 'Everything is lent out', 'The pool has no cash, so nothing can come back.'],
-    ['loss', 'Somebody never pays back', 'A twentieth of what is lent is lost for good.'],
+      ? ['calm', 'Borrowers repay', 'The pool has cash again.']
+      : ['dry', 'Everything lent out', 'No cash in the pool. Nothing can be withdrawn.'],
+    ['loss', 'Borrower defaults', '5% of the money lent is lost for good.'],
   ];
   return (
     <div className="sv-try">
       {all.map(([what, name, does]) => (
         <button key={what} type="button" disabled={is.busy !== null} onClick={() => void is.press(what, () => engine.attempt(what))}>
           <b>{name}</b>
-          <small>{is.busy === what ? 'One moment…' : does}</small>
+          <small>{is.busy === what ? 'Running…' : does}</small>
         </button>
       ))}
     </div>

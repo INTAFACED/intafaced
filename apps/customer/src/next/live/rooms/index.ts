@@ -131,7 +131,7 @@ export const ROOMS: readonly RoomOf[] = [
     title: ROOM_NAMES.savings,
     called: ['savings', 'my savings', 'earn'],
     also: 'earn interest grow wait yield save pool',
-    tells: 'Dollars that wait earn interest, and come back when you pay.',
+    tells: 'Earn interest on spare dollars. Withdrawn when you pay.',
     sign: 'line',
     under: 'keep',
     needs: ['savings'],
