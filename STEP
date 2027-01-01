@@ -1,11 +1,6 @@
-// Android's watch points: sideways, pull to refresh, large letters, sign of a passkey.
-await t.tap('Home'); await kit.wait(1500);
-await t.js(() => (window.__mark = 1));
-await t.swipe([0.5, 0.25], [0.5, 0.95], 500); await kit.wait(3500);
-print('pulled down: reloaded?', (await t.js(() => window.__mark)) !== 1, t.snap('25-pulled'));
-await t.turn('sideways'); await kit.wait(1500); print(t.snap('26-sideways-home'), JSON.stringify(await t.state()));
-await t.turn('upright'); await kit.wait(800);
-await t.letters('large'); await kit.wait(2500); print(t.snap('27-large-home'), JSON.stringify(await t.state()), await t.js(() => getComputedStyle(document.documentElement).fontSize));
-await t.letters('most'); await kit.wait(2500); print(t.snap('28-most-home'), JSON.stringify(await t.state()));
-await t.letters('usual'); await kit.wait(1500);
-await t.tap('Markets'); await kit.wait(3000); print(t.snap('29-markets'), (await t.names()).slice(0, 900));
+for (const size of ['large', 'most']) {
+  await t.letters(size); await kit.wait(9000); t.device.again();
+  for (const room of ['Home', 'Markets', 'Money']) { await t.tap(room); await kit.wait(3000); print(t.snap(`30-${size}-${room}`), JSON.stringify(await t.state())); }
+  await t.go('/trade/BTC-PERP').catch((e) => print(e.message)); await kit.wait(2500); print(t.snap(`31-${size}-coin`), (await t.names()).slice(0, 500));
+}
+await t.letters('usual'); await kit.wait(6000);
