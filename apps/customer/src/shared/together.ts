@@ -1,4 +1,5 @@
 import { isRecord } from '@intafaced/contracts/guards';
+import { isAside, standsAside } from './silent-line';
 
 /**
  * Initial reads share a request without adding a timer. A fast read waits only for siblings in its batch,
@@ -41,6 +42,12 @@ export function readParsedBody(response: Response): { readonly ok: true; readonl
 /** This signal's next reads come back by themselves, so they may wait this long for others to go with. */
 export const mayWait = (signal: AbortSignal, ms = COMPANY_MS): void => void patience.set(signal, ms);
 export const canWaitForPolls = (signal: AbortSignal | undefined): boolean => signal !== undefined && (patience.get(signal) ?? 0) > 0;
+/** The same signal, and it waits for others as long as that one would. */
+export function waitsLike(signal: AbortSignal, other: AbortSignal | undefined): AbortSignal {
+  const wait = other && patience.get(other);
+  if (wait !== undefined) patience.set(signal, wait);
+  return signal;
+}
 /** A signal of that kind for reads that nobody ends early. */
 export function inCompany(ms = COMPANY_MS): AbortSignal {
   const { signal } = new AbortController();
@@ -51,7 +58,10 @@ export function inCompany(ms = COMPANY_MS): AbortSignal {
 /** A shared read can join the initiating poll's batch, but none of its readers can cancel the others. */
 export function sharedPollSignal(initiator?: AbortSignal): AbortSignal | undefined {
   const wait = initiator && patience.get(initiator);
-  return wait === undefined ? undefined : inCompany(wait);
+  if (wait === undefined) return undefined;
+  const signal = inCompany(wait);
+  if (isAside(initiator)) standsAside(signal);
+  return signal;
 }
 
 /** How long until the last beat before `waitMs` from now, so that whatever comes back every two seconds comes back together. */

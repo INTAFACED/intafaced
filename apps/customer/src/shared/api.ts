@@ -7,7 +7,8 @@ import {
 } from '@intafaced/contracts/procedure';
 import { takeAhead } from './ahead';
 import { rememberStepUpBegin, signStepUpComplete } from './step-up-device';
-import { canWaitForPolls, gatherer, readParsedBody } from './together';
+import { canWaitForPolls, gatherer, readParsedBody, waitsLike } from './together';
+import { isAside, joinLine, lineAnswered, untilLineAnswers } from './silent-line';
 import { trpcBatcher } from './trpc-batch';
 import {
   deviceAuthorisationSchema,
@@ -138,7 +139,12 @@ export function createApiClient(
     onUnauthorized?: (requestToken: string | undefined) => unknown;
   } = {},
 ) {
-  const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
+  const ownFetch = options.fetch ?? globalThis.fetch.bind(globalThis);
+  const fetcher: typeof fetch = (...asked) => {
+    const answer = ownFetch(...asked);
+    void answer.then(lineAnswered, () => undefined);
+    return answer;
+  };
   const credentials = options.credentials ?? 'same-origin';
   const together = gatherer((url, token, signal) => {
     const timeout = AbortSignal.timeout(options.timeoutMs ?? 15_000);
@@ -194,13 +200,22 @@ export function createApiClient(
     const cancel = () => controller.abort(requestOptions.signal?.reason);
     if (requestOptions.signal?.aborted) cancel();
     else requestOptions.signal?.addEventListener('abort', cancel, { once: true });
-    const timeout = setTimeout(
-      () => controller.abort(new Error('Request timed out')),
-      requestOptions.timeoutMs ?? options.timeoutMs ?? 15_000,
-    );
+    const startClock = () =>
+      setTimeout(() => controller.abort(new Error('Request timed out')), requestOptions.timeoutMs ?? options.timeoutMs ?? 15_000);
+    let timeout = startClock();
+    const isLineRead = method === 'GET' && isAside(requestOptions.signal);
+    const line = isLineRead ? joinLine(() => controller.abort(new Error('The line is silent'))) : undefined;
+    // The signal that the shared question hears: it has to end with this read, or the question would stay behind in the silence.
+    const sharedSignal = isLineRead ? waitsLike(controller.signal, requestOptions.signal) : requestOptions.signal;
     try {
+      const held = line && untilLineAnswers(controller.signal);
+      if (held) {
+        await held;
+        clearTimeout(timeout);
+        timeout = startClock();
+      }
       const gathered = () =>
-        (!requestOptions.keepalive && !requestOptions.idempotencyKey ? together(url, token, requestOptions.signal) : undefined) ??
+        (!requestOptions.keepalive && !requestOptions.idempotencyKey ? together(url, token, sharedSignal) : undefined) ??
         (!raw && !requestOptions.keepalive && !requestOptions.idempotencyKey
           ? batcher(url, token, credentials, controller.signal, canWaitForPolls(requestOptions.signal))
           : undefined);
@@ -347,6 +362,7 @@ export function createApiClient(
       });
     } finally {
       clearTimeout(timeout);
+      line?.left();
       requestOptions.signal?.removeEventListener('abort', cancel);
     }
   }
