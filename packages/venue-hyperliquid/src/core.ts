@@ -118,6 +118,10 @@ const PER_ITEM_READS = new Set([
   'userFunding',
   'userNonFundingLedgerUpdates',
 ]);
+/** The most a list can weigh. External: Hyperliquid answers at most 2,000 entries at once, and 500 of what funding paid. */
+const FUNDING_LISTS = new Set(['fundingHistory', 'userFunding']);
+const mostWeight = (type: string): number | null =>
+  PER_ITEM_READS.has(type) && type !== 'recentTrades' ? baseWeight(type) + (FUNDING_LISTS.has(type) ? 25 : 100) : null;
 const BACKGROUND_SPENT = "the box's background share of the venue's weight is spent";
 const baseWeight = (type: string): number => (LIGHT_READS.has(type) ? 2 : 20);
 function readWeight(type: string, answer: Json | undefined): number {
@@ -703,13 +707,15 @@ export abstract class HyperliquidCore {
   ): Promise<string> {
     const type = String(body.type);
     const user = typeof body.user === 'string' ? body.user : null;
+    const lane = this.laneOf();
     let counted: Awaited<ReturnType<WeightBudget['admit']>> | null = null;
+    let listDone = () => {};
     if (this.weightBudget !== null) {
-      const lane = this.laneOf();
-      counted = await this.weightBudget.admit(lane, user?.toLowerCase() === NO_ACCOUNT ? null : user, {
-        weight: askedWeight(body),
-        wanted,
-      });
+      const who = user?.toLowerCase() === NO_ACCOUNT ? null : user;
+      const most = mostWeight(type);
+      const ask = { weight: askedWeight(body), wanted };
+      if (most === null) counted = await this.weightBudget.admit(lane, who, ask);
+      else ({ admitted: counted, done: listDone } = await this.weightBudget.admitList(lane, who, { ...ask, most }));
       if (!counted.ok) {
         const { reason, retryInMs } = counted.refusal;
         if (reason === 'nobody_waits')
@@ -733,7 +739,8 @@ export abstract class HyperliquidCore {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
-      const heldMs = held ? 0 : this.readsHeldUntilMs - this.clock().getTime();
+      // A refusal that somebody's history brought on holds up no order, close or cancel: those ask all the same.
+      const heldMs = held || lane === 'order' ? 0 : this.readsHeldUntilMs - this.clock().getTime();
       if (heldMs > 0) {
         throw new VenueReadsHeldError(
           this.venue.id,
@@ -757,6 +764,7 @@ export abstract class HyperliquidCore {
       const weight = readWeight(type, answer);
       this.spend(type, weight, user);
       if (counted?.ok) this.weightBudget?.settle(counted.entry, weight);
+      listDone();
       if (res.status === 429) {
         const said = Number(res.headers?.get('retry-after') ?? NaN);
         const holdMs = Number.isFinite(said) && said > 0 ? Math.min(Math.max(said * 1000, READ_HOLD_MS), READ_HOLD_MAX_MS) : READ_HOLD_MS;
@@ -780,6 +788,7 @@ export abstract class HyperliquidCore {
       throw refusal(this.venue.id, 'venue_down', `info ${String(body.type)} failed: ${(error as Error).message}`);
     } finally {
       clearTimeout(timer);
+      listDone();
     }
   }
 
