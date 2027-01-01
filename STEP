@@ -1,1 +1,2 @@
-print(1)
+const y = globalThis.ya ??= await kit.another('laptop', 'yann'); const p = y.page; await at2(p, '/developers', 2500); print('DEV', p.url().replace(kit.PUBLIC, ''), await side(p, 1500)); print(await kit.pressable(p)); await at2(p, '/agents', 2500); print('AGENTS', p.url().replace(kit.PUBLIC, ''), await side(p, 1500)); await y.snap('agents');
+await at2(p, '/my/ai', 2500); print('AI', p.url().replace(kit.PUBLIC, ''), await sq(p, 1800)); print(await kit.pressable(p)); await y.snap('ai');
