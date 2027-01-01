@@ -1,30 +1,22 @@
 const s = await kit.webShop();
-// Refund $7.25 of order 16, as the seller.
-await page.locator('.gr-row', { hasText: 'Order 16' }).first().click();
-await page.waitForTimeout(2000);
-await t.snap('20-receipt');
-print((await page.locator('.gr').innerText()).slice(0, 700));
-await page.getByRole('button', { name: /^Refund/ }).first().click();
-await page.waitForTimeout(1200);
-await t.snap('21-refund');
-print(await kit.pressable(page)); 
-// Second order, and the page is closed straight after the press.
-const ctx = await globalThis.own.newContext({ viewport: { width: 1280, height: 800 } });
-const b = await ctx.newPage(); globalThis.buyer2 = b;
-await b.goto(s.url + '/shop/');
-await b.locator('a.add_to_cart_button, button.add_to_cart_button').nth(0).click(); await b.waitForTimeout(1500);
-await b.locator('a.add_to_cart_button, button.add_to_cart_button').nth(1).click(); await b.waitForTimeout(1500);
-await b.goto(s.url + '/checkout/'); await b.waitForTimeout(3000);
-await b.getByLabel('Email address').fill('second@example.com');
-await b.getByLabel('Country/Region').selectOption({ label: 'Indonesia' }); await b.waitForTimeout(1200);
-for (const [l, v] of [['First name', 'Second'], ['Last name', 'Guest'], ['Address', 'Example Street 2'], ['City', 'Ubud'], ['Postcode', '80571'], ['ZIP Code', '80571'], ['Postal code', '80571']]) { const f = b.getByLabel(l, { exact: true }); if (await f.count()) await f.first().fill(v); }
-const prov = b.getByLabel(/^(Province|State)/); if (await prov.count()) await prov.first().selectOption({ label: 'Bali' }).catch(() => {});
-await b.waitForTimeout(2000);
-await b.getByRole('button', { name: 'Place Order' }).click();
-await b.waitForURL(/\/pay\//, { timeout: 25000 });
-await b.getByRole('button', { name: /^Use a new wallet/ }).click();
-await b.locator('button.m-go').first().waitFor({ timeout: 30000 });
-const title = /Order (\d+)/.exec(await b.locator('body').innerText())[1];
-await b.locator('button.m-go').first().click(); await b.waitForTimeout(700);
-await ctx.close();
-globalThis.second = Number(title); print('closed the page of order', title, 'after 0.7 s');
+const f = page.getByRole('textbox', { name: 'Refund amount' });
+await f.fill('7.25'); await page.waitForTimeout(800);
+const hold = page.getByRole('button', { name: /^Hold to refund/ });
+print(await hold.innerText()); await t.snap('22-refund-part');
+const box = await hold.boundingBox();
+await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await page.waitForTimeout(2600); await page.mouse.up();
+await page.waitForTimeout(2500); await t.snap('23-refunded');
+print((await page.locator('.gr').innerText()).slice(0, 500));
+const began = Date.now(); let last = '';
+while (Date.now() - began < 80000) {
+  const a = await s.order(16), b = await s.order(globalThis.second);
+  const now = JSON.stringify([a.status, a.refunds, b.status, b.total, b.record?.state ?? b.record, b.paymentComplete]);
+  if (now !== last) print(Math.round((Date.now() - began) / 1000) + ' s', now); last = now;
+  if (a.refunds.length && b.status === 'processing') { print(a.notes.slice(-2).join(' / ')); break; }
+  await page.waitForTimeout(1500);
+}
+const w = globalThis.owner;
+await w.goto(s.url + '/wp-admin/admin.php?page=wc-orders'); await w.waitForTimeout(1000);
+await w.screenshot({ path: kit.here.out + '/24-shop-orders.png' });
+await w.goto(s.url + '/wp-admin/admin.php?page=wc-orders&action=edit&id=16'); await w.waitForTimeout(1500);
+await w.screenshot({ path: kit.here.out + '/25-shop-order.png', fullPage: true });
