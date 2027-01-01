@@ -3440,11 +3440,9 @@ live/orders/so-far.ts
   wayOutBps() → add#0:taker | add#1:ours
   wholeAt() → add#0:net
 live/orders/still-trades.ts
-  =does → startsAt.price
   =other → add#0:other
   =reduces → add#0:reduces
   =total → min#0:reduces | min#1:size | add#1:other
-  =when → price
   is for the # → size
 live/orders/targets.ts
   .at → trigger.price | trigger
@@ -5444,7 +5442,6 @@ ui/columns/holds.tsx
 ui/columns/home.tsx
   # ### targets from, # of it# .at → trigger
   # ### targets from, # of it# .near → trigger
-  # of → filled
   # you own, ## stop loss partial stop loss .at → stop.trigger | stop
   # you own, ## stop loss partial stop loss .near → stop.trigger | stop
   , # of it → size
@@ -5452,7 +5449,7 @@ ui/columns/home.tsx
   .bought → amount
   .came → arrives
   .coin → size
-  .name → size | on.says
+  .name → on.says
   .near → price
   .price → did.price | did
   .width → max·1 | max#1:b
@@ -7026,6 +7023,8 @@ ui/desk/chart/studies.ts
   =up → max·0 | max#0:v
   fit() → round#0:inside
   hma() wma#1 → max·1
+ui/desk/chart/use-drawn.ts
+  =drawings → value
 ui/desk/core.tsx
   .cents → nearest#0:sum | sub#1:before
   .value → value
@@ -9872,12 +9871,10 @@ ui/glass/stage-told.ts
   # away → pct·1 | room
   # counted → coins
   # has no → size
-  # of → filled
   # since → abs#0:total
   # times as far → toFixed·1
   # to → amount
   # waits in its account. → lies
-  # · filled unknown → size
   #, since → amount
   #×, at → leverage
   #×, worth → leverage
@@ -9952,13 +9949,11 @@ ui/glass/stage-told.ts
   =span → closed
   =sum → amount
   =target → mul·half-up
-  =timed → value
   =together → abs#0:v | add#1:ideasLose
   =tot → add#0:n | add#1:v
   =total → everything
   =trade → fee
   =trades → value ×2
-  =trigger → startsAt.price ×2
   =u → usual
   =unheard → waits
   =usd → plus
@@ -10019,7 +10014,6 @@ ui/glass/stage-told.ts
   missed() cash#0 → made
   missed() gain#1 → made | rest
   missed() say#1 → each
-  of # filled · → size
   onOne() gain#1 → booked | neg#0:fees | neg#0:funded
   onOne() map#0 → booked | carry
   sells # → many·5 | size
@@ -10835,7 +10829,7 @@ ui/phone/coin.tsx
   #, not checked → trigger
   #× usual → toFixed·1
   , follows by # → x
-  .step → last ×2
+  .step → last ×4
   24h volume → volume
   3 months → pct·1 | quarter ×2
   =HIGH → round#0:max·232 | max#1:min·310 | max#0:innerHeight | max#1:innerWidth
@@ -11487,18 +11481,28 @@ ui/phone/study-said.ts
 ui/phone/study-stage.ts
   () drawImage#1 → max·0
   () loose#0 → value
-  () → pointed | anchor
+  () near#1 → left ×2
+  () → picked | pointed | anchor
+  .from → p | value
+  .go → moved | to
   .left → left
+  .price → p
+  .to → value
   .value → price | pointed
-  .y → max#0:top | pointed
+  .x → max·0 ×2 | min#1:x
+  .y → max·0 | min#1:y | max#0:top | pointed
   =all → toFixed·2 | abs#0:by | toFixed·4
   =barTo → max·1 | max#1:min·42
+  =d → picked
   =it → left
   =left → left
+  =now → v
   =place → max·0 | min#0:x
   =said → value
+  =strokeStyle → last
   =there → price
   =throwing → max#1:min·4 | min#1:speed
+  =to → from
   =two → round#0:v
   =way → up | down
   =word → left
@@ -11520,10 +11524,28 @@ ui/phone/study.tsx
   .volume → volume
   .whole → current.whole
   =away → away ×2
+  =far → div·half-up | sub#0:price | sub#1:from | div#1:from
+  =had → picked
   =line → price
+  =name → mark
+  =picked → picked ×2
   =pull → toFixed·8
+  =result → makes | price
+  =run → price
+  =within → max·4 | min#1:to
+  Aimed() pct#0 → far
+  Aimed() priced#1 → price
+  Aimed() → pct·2
+  Pulled() cash#0 → value
+  Pulled() makes#0 → result
+  Pulled() priced#1 → price
+  Pulled() → plain#0:words
   Study() priced#1 → at
+  Study() useLayoutEffect#0 → whole | picked
+  Study() → plain#0:refused
   aria-pressed=<button → volume
+  onChange=Words on the chart → target.value | target
+  onClick=<button → picked
   px,#px,0) → max·14
   translate3d(#px, → max·10
 ui/phone/sure.tsx
@@ -13327,7 +13349,7 @@ ui/columns/deal.tsx → 3 | 3
 ui/columns/doors.tsx → 1 | 1
 ui/columns/fresh.tsx → 1 | 0
 ui/columns/holds.tsx → 2 | 1
-ui/columns/home.tsx → 28 | 7
+ui/columns/home.tsx → 30 | 6
 ui/columns/kept.ts → 0 | 4
 ui/columns/kit.tsx → 13 | 20
 ui/columns/landed.ts → 2 | 0
@@ -13349,7 +13371,7 @@ ui/columns/outcome.ts → 1 | 8
 ui/columns/paper.tsx → 0 | 1
 ui/columns/record.tsx → 6 | 8
 ui/columns/rest.tsx → 1 | 3
-ui/columns/spread.tsx → 4 | 4
+ui/columns/spread.tsx → 5 | 4
 ui/columns/stands.ts → 3 | 1
 ui/columns/state.tsx → 18 | 30
 ui/columns/sure.tsx → 0 | 9
@@ -13416,7 +13438,7 @@ ui/desk/parts/History.tsx → 9 | 11
 ui/desk/parts/IfItMoves.tsx → 0 | 1
 ui/desk/parts/Keep.tsx → 6 | 6
 ui/desk/parts/LastVisit.tsx → 1 | 3
-ui/desk/parts/Ledger.tsx → 25 | 9
+ui/desk/parts/Ledger.tsx → 26 | 9
 ui/desk/parts/Levels.tsx → 3 | 2
 ui/desk/parts/Lists.tsx → 0 | 1
 ui/desk/parts/LookOnly.tsx → 3 | 3
@@ -13500,7 +13522,7 @@ ui/glass/stage-money.tsx → 3 | 0
 ui/glass/stage-own.tsx → 21 | 10
 ui/glass/stage-sure.tsx → 0 | 22
 ui/glass/stage-taken.tsx → 1 | 6
-ui/glass/stage-told.ts → 80 | 112
+ui/glass/stage-told.ts → 76 | 108
 ui/glass/stage.tsx → 1 | 4
 ui/glass/sums.tsx → 6 | 5
 ui/glass/tiles.tsx → 12 | 9
@@ -13555,7 +13577,7 @@ ui/phone/scrub.tsx → 33 | 8
 ui/phone/sheet.tsx → 2 | 0
 ui/phone/study-stage.ts → 0 | 1
 ui/phone/study-thumb.ts → 0 | 5
-ui/phone/study.tsx → 3 | 3
+ui/phone/study.tsx → 4 | 3
 ui/phone/sure.tsx → 1 | 30
 ui/phone/taken.tsx → 3 | 7
 ui/phone/ten/ask.tsx → 2 | 0

@@ -1171,8 +1171,9 @@ body {
   }
   & .name > span {
     max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
   }
   & .name > small {
     flex: none;

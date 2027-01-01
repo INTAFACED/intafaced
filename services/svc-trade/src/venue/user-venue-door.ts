@@ -495,6 +495,10 @@ interface TradesWatch {
 const TRADES_WATCH_HELD = 30;
 
 export type UserVenueDoorCode =
+  | 'trade.group_off'
+  | 'trade.group_changed'
+  | 'trade.group_unread'
+  | 'trade.group_refused'
   | 'trade.instant_cap_unset'
   | 'trade.instant_cap_invalid'
   | 'trade.instant_over_cap'
@@ -1982,6 +1986,11 @@ export class UserVenueDoor {
 
   publishedBuilderAddress(): string | null {
     return this.deps.builderAddress ?? this.deps.builder?.address ?? null;
+  }
+
+  /** What somebody agrees to once: the most of our fee that any order of theirs carries, a coin they sell among them. Null: we take none. */
+  mostOfOurFee(): Amount | null {
+    return this.deps.builder ? mostOfOurs(this.deps.builder) : null;
   }
 
   /**

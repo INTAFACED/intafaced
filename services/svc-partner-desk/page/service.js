@@ -61,6 +61,15 @@ let config = null;
 export const settings = async () => (config ??= await api('GET', '/v1/config'));
 /** Whether the exchange is one of our own that plays Hyperliquid, with money that isn't real. The frame asks for the settings before it draws a room. */
 export const isPractice = () => config?.practice === true;
+/** The most of the app fee that a leader gives out, in thousandths of a percent. Whoever the owner gave another part reads it once they signed in. */
+export const leaderShareMax = () => config?.leaderShareMax ?? 0;
+/** Whether members join and trade in INTAFACED's app, and not on this page. */
+export const inApp = () => Boolean(config?.appUrl);
+/** The link into a group. Without a code: only to where members trade. With the mark of a post, the leader sees how many came by that post. */
+export const linkTo = (code, post) =>
+  inApp()
+    ? new URL(code ? `/join/${encodeURIComponent(code)}` : '/', config.appUrl).href
+    : `${location.origin}/#invite=${code}${post ? `&post=${post}` : ''}`;
 
 /** Who paid and who counted, as it really was: in practice that isn't Hyperliquid. `first`: at the beginning of a sentence. */
 export const exchange = (first = false) => (isPractice() ? `${first ? 'T' : 't'}he exchange` : 'Hyperliquid');
