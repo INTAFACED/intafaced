@@ -1,12 +1,8 @@
-print(new URL(page.url()).origin)
-await t.ask('is it down'); await t.snap('ask')
-const open1 = page.context().waitForEvent('page', { timeout: 8000 }).catch(() => null)
-await page.keyboard.press('Enter')
-const st = await open1
-print('search opened', st && st.url())
 const base = new URL(page.url()).origin
-const p = await page.context().newPage()
-await p.goto(base + '/status'); await p.locator('.op-parts').waitFor()
-print(await p.locator('main').innerText())
-print(await p.evaluate(() => fetch('/api/edge/status').then(r => r.text())))
-await t.snap('status', { page: p }).catch(e => print(String(e)))
+await page.goto(base + '/status'); await page.locator('.op-parts').waitFor(); await t.snap('status')
+await page.goto(base + '/security'); await page.locator('.op-facts').first().waitFor(); await t.snap('security')
+print(await page.locator('main').innerText())
+await page.evaluate(() => document.querySelector('.op').scrollTo(0, 900)); await t.snap('security-2')
+const ph = await home('phone')
+for (const at of ['status','security']) { await ph.page.goto(base + '/' + at); await ph.page.locator('main h2').first().waitFor(); await ph.snap('phone-' + at)
+ print(at, await ph.page.evaluate(() => [document.documentElement.scrollWidth, innerWidth])) }
