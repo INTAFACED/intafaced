@@ -1,9 +1,7 @@
 const out={};
-out.long=await t.long('BTC',500,{stop:46000,target:55000,leverage:3}).catch(e=>String(e).slice(0,600));
-await page.goto(new URL('/trade/futures?layout=pro',page.url()).href); await page.waitForTimeout(6000);
-await page.getByRole('radio',{name:/stop entry/i}).or(page.getByRole('button',{name:/stop entry/i})).or(page.getByRole('tab',{name:/stop entry/i})).first().click({timeout:5000}); await page.waitForTimeout(800);
-const mark=Number((await page.locator('body').innerText()).match(/Mark\n([\d,]+)/)[1].replace(/,/g,'')); 
-await page.getByLabel('Trigger price').first().fill(String(Math.round(mark*1.02))); await page.getByLabel('Size',{exact:true}).first().fill('500'); await page.getByLabel('Stop loss price').first().fill(String(Math.round(mark*0.96))); await page.waitForTimeout(1500);
+await page.getByLabel('Trigger price').first().fill('50000'); await page.getByLabel('Size',{exact:true}).first().fill('500'); await page.getByLabel('Stop loss price').first().fill('47000'); await page.waitForTimeout(1500);
 await page.getByRole('button',{name:'Allow stops'}).first().click({timeout:4000}).catch(()=>{}); await page.waitForTimeout(3000);
 await page.locator('button:visible',{hasText:/^Review/}).first().click({timeout:6000}).catch(e=>out.e=String(e).slice(0,300)); await page.waitForTimeout(2500); await t.snap('stop-entry');
-const a=(await page.locator('body').innerText()); out.t=a.slice(a.lastIndexOf('Review · ')); return out;
+const a=(await page.locator('body').innerText()); out.t=a.slice(a.lastIndexOf('Review · ')); await page.keyboard.press('Escape');
+for (const r of ['/home','/money','/money/activity','/uc/account']) { await page.goto(new URL(r,page.url()).href); await page.waitForTimeout(5000); await t.snap('l'+r.replace(/\//g,'-')); const x=await page.locator('body').innerText(); out[r]=(x.match(/.*(take profit|Margin in use|Trading fees|Taker|Maker|closed trades|All activity|Export|Sign-in methods|Automatic|INTAFACED as your|\btarget).*/gi)||[]).join(' | '); }
+return out;
