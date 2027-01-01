@@ -1,4 +1,5 @@
 const p = await home('phone'), pg = p.page;
-await pg.getByRole('button',{name:'More',exact:true}).locator('visible=true').first().click(); await pg.waitForTimeout(2000);
+const press = async re => { await pg.getByRole('button',{name:re}).locator('visible=true').first().click(); await pg.waitForTimeout(2000); };
+await press(/^ETH5× Long/); await press('More');
 await p.snap('eth-more');
 return JSON.stringify(await pg.locator('button:visible,input:visible,[role=tab]:visible').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||x.innerText||x.value).replace(/\n/g,' '))));
