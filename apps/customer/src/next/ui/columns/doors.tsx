@@ -55,7 +55,7 @@ export function useDoors(plug: Plug, open: (p: Page) => void): readonly Door[] {
         () => toIdeaPage(leave),
       );
     if (leave && rooms && followRuns(plug))
-      door(FOLLOW_TITLE, 'people', 'See what copying somebody would have left you.', null, () => leave({ room: 'follow' }));
+      door(FOLLOW_TITLE, 'people', 'Estimate returns from copying a trader.', null, () => leave({ room: 'follow' }));
     if (orders > 0 || (sends && !!plug.fromWallet && known(rooms)?.some((one) => one.name === 'onchain')))
       door(
         orders ? 'Wallet orders' : 'Order from your own wallet',
