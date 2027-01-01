@@ -912,7 +912,6 @@ live/index.ts
   .sale → sale
   .send → sale | size.amount | size
   .signs → here
-  .slips → value
   .soFar → value
   .toAsk → keep
   .token → value ×2
@@ -954,6 +953,7 @@ live/index.ts
   =withoutTrading → value
   allow() set#0 → value
   dollarsAt() → value
+  slipsNow() slipsIn#0 → value
 live/lab-later.ts
   .waits → waits
 live/lab/index.ts
@@ -2359,6 +2359,7 @@ live/moves/coins.ts
   .filled → filled
   .marginUsed → marginUsed
   .platform → fees
+  .preview → slip
   .price → limitPrice | average
   .problems → size | lotSize
   .size → size
@@ -2376,11 +2377,13 @@ live/moves/coins.ts
   =bounds → add#0:best | add#1:run | sub#0:best | sub#1:run
   =fits → size
   =follows → size
-  =limit → value | tickSize | limitPrice
+  =limit → tickSize | limit | limitPrice
   =limited → from | to
+  =most → value
   =now → size
   =onSigned → left
-  =price → owner | up | pair | sized | limit
+  =own → slip
+  =price → owner | up | pair | sized | around
   =run → mul·floor | mul#0:best | mul#1:slip
   =short → limit
   =spend → mul·ceil | mul#0:size
@@ -2395,11 +2398,14 @@ live/moves/coins.ts
   changed() → sub#0:limit | sub#1:average ×3 | sub#0:average ×3 | sub#1:limit | add#0:fees.venue ×2 | add#0:fees ×2 | add#1:fees.own ×2 | add#1:fees ×2
   outcomeOf() dec#0 → filled
   outcomeOf() → figures.size
+  preview() asPreview#3 → slip
+  priced() runsTooFar#0 → limitPrice
   sendInTurn() over#0 → result | left
   shownAs() → data.value
   to # → size | average
   tooFar() dec#0 → bestPrice.price | price | slip
 live/moves/index.ts
+  # The same step agrees to → stops
   .agreed → data.value
   .ask → value.ask | value
   .bid → value.bid ×3 | value | data.value ×2
@@ -2407,7 +2413,7 @@ live/moves/index.ts
   .glance → up
   .has → data.value ×2
   .have → data.value ×2 | balances.value | mode.value
-  .limit → value ×2 | tickSize
+  .limit → value | tickSize
   .lotSize → lotSize
   .minOrderNotional → minOrderNotional
   .orders → data.value
@@ -2416,8 +2422,10 @@ live/moves/index.ts
   .tickSize → tickSize
   =listed → data.value
   =mine → value
+  =most → slippageCapBps.value
   =permissions → value
   =row → data.value ×3
+  =words → stops
 live/moves/left-behind.ts
   =pair → to ×2 | from ×2
 live/moves/listed.ts
@@ -3270,7 +3278,6 @@ live/orders/rules.ts
   .aheadIfStop → makes
   .aheadIfTarget → makes
   .amount → add#0:net | add#1:brings
-  .at → mul·floor | mul#0:cap
   .before → liquidation.before | liquidation
   .bestAsk → ask ×2
   .bestBid → bid ×2
