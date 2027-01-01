@@ -15,7 +15,7 @@ import {
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { devChainReachable, devChainRequired, devRpcUrl, devSuiteClients } from '../../scripts/dev-chain.js';
 import { deployedCodeMatches, loadArtifact } from './artifacts.js';
-import { renewKeeper, SAME_STORAGE } from './keeper-in-place.js';
+import { renewKeeper, SAME_STORAGE } from '../../scripts/keeper-in-place.js';
 import before from './account-keeper-first.json' with { type: 'json' };
 
 const chainUp = await devChainReachable();
