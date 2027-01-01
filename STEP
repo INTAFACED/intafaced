@@ -1,0 +1,26 @@
+await page.setViewportSize({ width: 5120, height: 1440 });
+const o = new URL(page.url()).origin;
+const on = () => page.evaluate(() => { const tx = document.body.innerText; return [...document.querySelectorAll('[aria-selected="true"],[aria-current="page"],[aria-pressed="true"]')].map((e) => e.textContent.trim()).filter(Boolean)[0] + (/Trade flow/.test(tx) ? ' +flow' : '') + (/\bDepth\b/.test(tx) ? ' +depth' : ''); });
+const clean = async (path) => {
+  await page.context().clearCookies();
+  await page.evaluate(async () => { localStorage.clear(); sessionStorage.clear(); for (const d of await indexedDB.databases()) indexedDB.deleteDatabase(d.name); });
+  await page.goto(o + path, { waitUntil: 'load' }); await page.waitForTimeout(9000);
+};
+const skip = () => page.getByRole('button', { name: 'Skip', exact: true }).filter({ visible: true }).first().click({ timeout: 8000 });
+const out = {};
+await clean('/trade/futures?around');
+await skip(); await page.waitForTimeout(5000);
+out.skip = await on();
+await page.reload(); await page.waitForTimeout(9000);
+out.skipReload = await on();
+await clean('/home');
+await skip().catch(() => (out.noHomeSkip = true)); await page.waitForTimeout(2000);
+const desk = page.getByRole('button', { name: /^(Open the desk|Trading)$/ }).or(page.getByRole('link', { name: /^(Open the desk|Trading|Trade)$/ })).filter({ visible: true }).first();
+await desk.click({ timeout: 8000 }); await page.waitForTimeout(9000);
+out.fromHome = await on(); out.homeUrl = page.url().replace(o, '');
+await t.snap('from-home-5120');
+await page.setViewportSize({ width: 1710, height: 980 });
+await clean('/trade/futures?around');
+await skip(); await page.waitForTimeout(5000);
+out.laptopSkip = await on();
+return JSON.stringify(out);
