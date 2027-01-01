@@ -1,4 +1,3 @@
-await t.go('/my');
-await t.snap('my');
-print(page.url());
-print((await page.locator('main').innerText()).slice(0,3000));
+const say = async () => print((await page.locator('main').last().innerText()).slice(0,1800), await kit.pressable(page));
+await page.getByRole('button',{name:/^Get paid/}).first().click(); await t.draws(30);
+await t.snap('gp-laptop'); print(page.url()); await say();
