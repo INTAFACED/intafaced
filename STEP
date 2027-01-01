@@ -1,7 +1,21 @@
-await page.unroute('**/api/savings/**');
-await page.reload(); await page.waitForTimeout(6000);
-await t.go('/money'); await page.waitForTimeout(4000);
-await page.getByRole('button', { name: 'Savings', exact: true }).click().catch(()=>{});
-await page.waitForTimeout(4000);
-await t.snap('53-savings-after');
-return [(await page.locator('body').innerText()).slice(-900), await kit.pressable(page).then(s=>s.slice(-300))];
+globalThis.log = []; globalThis.yesSent = false; globalThis.breakIt = true;
+const cdp = globalThis.cdp = await page.context().newCDPSession(page);
+cdp.on('Fetch.requestPaused', async (e) => {
+  try {
+    const m = e.request.method, path = new URL(e.request.url).pathname;
+    globalThis.log.push(m + ' ' + path + ' ' + e.responseStatusCode);
+    if (!globalThis.breakIt) return await cdp.send('Fetch.continueRequest', { requestId: e.requestId });
+    if (m === 'POST' && path.endsWith('/plans')) { globalThis.yesSent = true; return await cdp.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'ConnectionReset' }); }
+    if (m === 'GET' && path.endsWith('/overview') && globalThis.yesSent) return await cdp.send('Fetch.fulfillRequest', { requestId: e.requestId, responseCode: 503, responseHeaders: [{ name: 'content-type', value: 'application/json' }], body: Buffer.from('{"code":"unavailable"}').toString('base64') });
+    await cdp.send('Fetch.continueRequest', { requestId: e.requestId });
+  } catch (err) { globalThis.log.push('err ' + err.message.slice(0,100)); }
+});
+await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*api/savings/*', requestStage: 'Response' }] });
+await page.getByRole('textbox', { name: /Keep in wallet/ }).fill('100');
+await page.getByRole('button', { name: 'Turn on savings' }).click();
+await page.waitForTimeout(5000);
+await t.snap('54-savings-yes-lost');
+const a = (await page.locator('body').innerText()).slice(-900);
+await t.go('/money'); await page.waitForTimeout(6000);
+await t.snap('55-money-yes-lost');
+return [globalThis.log, a, (await page.locator('body').innerText()).slice(0,300), (await page.locator('body').innerText()).match(/Savings[\s\S]{0,60}|You have now[\s\S]{0,40}|couldn.t[^\n]*|can.t[^\n]*read[^\n]*|Not read[^\n]*/gi)];
