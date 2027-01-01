@@ -1,8 +1,9 @@
 const o={};
-o.r=[await t.long('BTC', 1000, { stop: 46900 }).catch(e=>String(e).slice(0,700)), await t.long('ETH', 600, { stop: 1531 }).catch(e=>String(e).slice(0,700))];
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 await t.go('/'); await page.waitForTimeout(2500); await t.snap('h');
 const b=async()=>(await page.innerText('body'));
-const H=await b();
-o.home=H.slice(0,300)+'\n...\n'+H.slice(H.indexOf('In the last 24'), H.indexOf('Moving most'))+H.slice(H.indexOf('Open positions'), H.indexOf('Open positions')+300);
-for (const q of ['how much can I lose','am I safe','what would a 10% drop cost me','how much can I spend']) { await t.ask(q); await page.waitForTimeout(3000); await t.snap('q-'+q.replace(/\W+/g,'-').slice(0,20)); o[q]=(await b()).split('Live\nYour account')[0].slice(0,900); await page.keyboard.press('Escape'); }
+let H=await b();
+o.home=H.slice(0,200)+'\n...\n'+H.slice(H.indexOf('No action'), H.indexOf('Moving most'))+H.slice(H.indexOf('Open positions'), H.indexOf('Open positions')+300);
+for (const q of ['how much can I lose','am I safe','how much can I spend']) { try { await t.ask(q); await page.waitForTimeout(3000); await t.snap('q-'+q.replace(/\W+/g,'-').slice(0,20)); o[q]=(await b()).split('Your account')[0].slice(0,900);} catch(e) {o[q]=String(e).slice(0,200)} await page.keyboard.press('Escape'); }
+await t.go('/money'); await page.waitForTimeout(2500); await t.snap('money'); o.money=(await b()).slice(0,1500);
 return JSON.stringify(o,null,1)
