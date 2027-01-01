@@ -5,7 +5,7 @@ import { coverOf, heldByUs, several, unsureSays } from '../base/cover';
 import { exitChange, heldIn } from '../base/held';
 import { positionOf } from './account';
 import { standsAt } from './figures';
-import { leavingOf } from './risk/dangers';
+import { dangersOf, leavingOf } from './risk/dangers';
 import { coverage, movable } from '../ui/desk/protection';
 import { marksOf } from '../ui/desk/chart/marks';
 
@@ -135,6 +135,27 @@ describe('a stop that our server holds', () => {
       } as never).words;
     expect(words(null)).toBe('Nothing of yours waits at the exchange. Not every stop loss on BTC is read yet.');
     expect(words([])).toBe('Nothing of yours waits at the exchange. BTC has no stop loss you can count on.');
+  });
+
+  // Catches: "SOL has no stop loss" as the heading of a danger while the list of our server was still on its way.
+  it('is not called missing in the list of dangers before our server’s list was read', () => {
+    const titles = (protections: ProtectionView[] | null, more = {}) =>
+      dangersOf({
+        account: { positions: [trade()], orders: [], protections, markets: null, mode: 'standard', crossAvailable: null },
+        equity: null,
+        fills: [],
+        atStop: () => null,
+        leaveBps: () => null,
+        closed: () => null,
+        silent: () => false,
+        funding: () => null,
+        now: 0,
+        ...more,
+      } as never).flatMap(({ kind, title }) => (kind === 'no stop' ? [title] : []));
+    expect(titles(null)).toEqual(['BTC: not every stop loss is read yet']);
+    expect(titles([])).toEqual(['BTC has no stop loss']);
+    // From an address alone our server's list never comes, so nothing is promised with "yet".
+    expect(titles(null, { addressOnly: true })).toEqual(['BTC has no stop loss']);
   });
 
   it('is never offered to be moved here, and its own price can be set at the exchange', () => {

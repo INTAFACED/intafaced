@@ -53,6 +53,8 @@ export interface Around {
   readonly silent: (market: MarketId) => boolean;
   readonly funding: (market: MarketId) => Quote['funding'];
   readonly now: Time;
+  /** Read from an address alone, where the stops that our server holds never show. Then the title speaks of the exchange's list, which is read. */
+  readonly addressOnly?: true;
 }
 interface Ranked extends Danger {
   readonly rank: number;
@@ -241,7 +243,9 @@ function ranked(around: Around): Ranked[] {
             ? SHORT[cover.not.worth](name, guard)
             : covered > ZERO
               ? `${name}: ${num(sub(size, covered))} of ${num(size)} has no ${guard}`
-              : `${name} has no ${guard}${cover.kind === 'unread' ? ' at the exchange' : ''}`,
+              : cover.kind === 'unread' && !around.addressOnly
+                ? `${name}: not every ${guard} is read yet`
+                : `${name} has no ${guard}`,
         when: toEnd === null ? goes(move) : `at worst, ${goes(move)}`,
         ...moved(against(one, move > ZERO ? move : ZERO)),
         fix: fired ? null : fix,
