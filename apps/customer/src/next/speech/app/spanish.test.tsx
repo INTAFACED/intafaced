@@ -326,6 +326,60 @@ it('leaves what it has said already, so that nothing is said twice', () => {
   expect(said('Sign in')).toBe('Iniciar sesión');
 });
 
+// Catches: the shop "Late Opening" as "Tarde Abriendo", because "Late {price}" took half of its name for a price (#22907).
+it('a name that somebody typed stays as it was typed, by itself and in a sentence', async () => {
+  const names = await import('../../../shared/typed-names.ts'),
+    own = saidBy(ALL);
+  // The label of a stop that fires too late is why the two words were on the list at all.
+  expect(own('Late 48,000')).toBe('Tarde 48,000');
+  names.onTyped(own.keep);
+  const row = { kind: 'card', name: 'Late Opening', reference: 'Opening', stage: 'paid' };
+  names.noteTyped('/api/bank/trpc/spending.list', { rows: [row], more: false });
+  names.noteTyped('/api/people-pay/v1/overview', {
+    items: [{ note: 'rent', who: 'Close' }, { title: 'BTC' }, { title: 'Bitcoin' }, { way: 'pass', title: 'Shop pass $25' }],
+  });
+  names.noteTyped('/api/bank/trpc/cards.list', [{ purpose: 'Everyday' }]);
+  const is = {
+    'Late Opening': 'Late Opening',
+    'Paid Late Opening': 'Pagado a Late Opening',
+    'Late Opening $5.00': 'Late Opening $5.00',
+    'Late Opening · Long': 'Late Opening · Long',
+    'Set aside for Late Opening, due 3 Jan': 'Apartado para Late Opening, vence 3 ene',
+    Opening: 'Opening',
+    rent: 'rent',
+    Close: 'Close',
+    // Words of ours that only look like a name.
+    'Buy BTC': 'Comprar BTC',
+    'Buy Bitcoin': 'Comprar Bitcoin',
+    Everyday: 'Diaria',
+    'Late 48,000': 'Tarde 48,000',
+    'Closed 0.1 BTC at 48,000.': 'Cerrados 0.1 BTC a 48,000.',
+  };
+  expect(Object.fromEntries(Object.keys(is).map((text) => [text, own(text)]))).toEqual(is);
+  expect(propsSaid('button', { children: 'Close' }, own, null)).toEqual({ children: 'Close' });
+  // They leave with whoever is signed in.
+  names.forgetTyped();
+  expect(own('Close')).toBe('Cerrar');
+});
+it('every answer of our services tells the names that are in it', async () => {
+  const { createApiClient } = await import('../../../shared/api.ts'),
+    { BANK_SPENDING_LIST } = await import('@intafaced/contracts/bank-spending-procedures'),
+    names = await import('../../../shared/typed-names.ts'),
+    own = saidBy(ALL);
+  names.onTyped(own.keep);
+  const row = {
+    ...{ id: 'a', kind: 'card', atMs: '1', name: 'Late Opening', asset: 'USDC', cents: '500', gone: '500', waits: '0' },
+    ...{ stage: 'paid', reference: null },
+  };
+  const api = createApiClient({ fetch: async () => Response.json({ result: { data: { rows: [row], more: false } } }) });
+  expect((await api.call(BANK_SPENDING_LIST, undefined)).ok).toBe(true);
+  expect(own('Late Opening')).toBe('Late Opening');
+  names.forgetTyped();
+});
+it('the line under an invoice on Pay has its Spanish', () => {
+  expect(said('Pay it from your wallet.')).toBe('Págala desde tu billetera.');
+});
+
 // Catches: an amount that is hidden in English and stands open in Spanish, because the veil reads the page after it was said.
 it('what the veil covers in English it covers in Spanish too', () => {
   /** What a sentence names is a name, what it counts is a figure of its own. */
