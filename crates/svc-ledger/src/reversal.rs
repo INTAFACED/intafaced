@@ -12,6 +12,7 @@ use crate::posting::rules::{AccountRef, Direction, Entry, PostRequest};
 pub const MODULE: &str = "ops";
 pub const REASON: &str = "operator.reversal";
 pub const ALREADY_REVERSED: &str = "ledger.reversal_already_reversed";
+pub const REVERSAL_FINAL: &str = "ledger.reversal_final";
 pub const TX_NOT_FOUND: &str = "ledger.tx_not_found";
 
 fn invalid(message: &str) -> Failure {
@@ -226,7 +227,7 @@ pub fn answer(store: &Store, posting: &Posting, input: &Value) -> (u16, Json) {
     // Reversing a reversal would book the original again, as often as somebody likes.
     if reverses == Some(true) {
         let message = "A reversal is final; what it took back is booked again by its own recipe";
-        return (400, Json::Object(body(message, errors::INVALID_ENTRY)));
+        return (409, Json::Object(body(message, REVERSAL_FINAL)));
     }
     if let Some((first, first_key)) = first
         && first_key != key

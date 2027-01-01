@@ -17,7 +17,7 @@ use svc_ledger::desk::{self, Actor};
 use svc_ledger::errors::{FROZEN, INVALID_ENTRY};
 use svc_ledger::freeze;
 use svc_ledger::posting::{self};
-use svc_ledger::reversal::{self, ALREADY_REVERSED, TX_NOT_FOUND};
+use svc_ledger::reversal::{self, ALREADY_REVERSED, REVERSAL_FINAL, TX_NOT_FOUND};
 use svc_ledger::status::read_freeze;
 
 const SEED_KEY: &str = "test:operator-reverse:seed-1";
@@ -204,8 +204,8 @@ fn a_reversal_is_final_and_is_never_reversed_itself() {
     let original = seed(&k);
     let (_, reply) = reverse(&k, "svc-ops", &original, "1");
     let (status, refused) = reverse(&k, "svc-ops", &s(&reply, "txId"), "1");
-    assert_eq!(status, 400, "{}", refused.compact());
-    assert_eq!(s(&refused, "code"), INVALID_ENTRY);
+    assert_eq!(status, 409, "{}", refused.compact());
+    assert_eq!(s(&refused, "code"), REVERSAL_FINAL);
     assert_eq!(reversals(&k), 1);
     assert_eq!(k.bal(&fees("USDT")), "0");
 }
