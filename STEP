@@ -1,13 +1,4 @@
 const s = await kit.webShop();
-await t.go('/my/get-paid'); await page.getByRole('button', { name: /^Online shop/ }).click();
-await page.getByLabel('Shop name', { exact: true }).fill('Kopi Corner'); await page.getByLabel('Shop address', { exact: true }).fill(s.url);
-await page.getByRole('button', { name: 'Connect', exact: true }).click(); await page.locator('.gr-keys code').nth(2).waitFor();
-const vals = await page.locator('.gr-keys code').allInnerTexts();
-const w = await (await s.browser.newContext()).newPage();
-await w.goto(s.url + '/wp-login.php'); await w.fill('#user_login', 'owner'); await w.fill('#user_pass', s.password); await w.click('#wp-submit'); await w.waitForURL(/wp-admin/);
-await w.goto(s.url + '/wp-admin/admin.php?page=wc-settings&tab=checkout&section=intafaced');
-const f = (n) => w.locator(`[name="woocommerce_intafaced_${n}"]`);
-await f('address').fill(vals[0]); await f('wallet').fill(vals[1]); await f('key').fill(vals[2]); await f('enabled').check(); await w.locator('button[name="save"]').click(); await w.getByText('Connected.').waitFor();
 globalThis.order = async () => {
   const c = await s.browser.newContext({ viewport: { width: 1280, height: 800 } }); const b = await c.newPage();
   await b.goto(s.url + '/shop/'); const added = b.waitForResponse((r) => r.request().method() === 'POST' && r.ok());
