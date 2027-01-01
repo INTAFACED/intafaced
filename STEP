@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","709","658"]);
+await globalThis.nc.do(print, ["say","3","Stop loss line on the chart at 1,647.6, Short 1x card, Move stop loss button. Done. Funny that it still shows 'Long 1,000' funding while I'm short."]);
