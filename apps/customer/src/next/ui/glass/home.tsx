@@ -25,7 +25,7 @@ import { pendingNote, pageForLine, useHomeOneLine, putOff, useLineRoom, useRoomC
 import { useUnsure } from '../../base/prices.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastVisit } from '../columns/last-trades.ts';
-import { TINY, countedIn, inCents, madeInCents } from '../../base/total.ts';
+import { TINY, countedIn, inCents, liesThere, madeInCents } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
 import type { Walk } from '../../plug/waits.ts';
@@ -1195,9 +1195,9 @@ function Cash({ where }: { where: Holding['where'] }): JSX.Element {
   const plug = usePlug(),
     k = usePart(seenOf(plug).holdings, (h) => {
       const x = h.find((y) => y.asset === 'USDC' && y.where === where && !y.onItsWay);
-      return (x && inCents(x)) ?? '';
+      return [(x && liesThere(x)) ?? '', x?.borrowed?.cents ?? '0'].join('|');
     }),
-    has = 'value' in k ? k.value : '',
+    [has = '', borrowed] = ('value' in k ? k.value : '').split('|'),
     then = useWould((t) => t.cash.get(where)),
     /** Where the dollars of an account lie that is only read is no page of anybody here. */ read = !!useReading()?.snapshot;
   return (
@@ -1213,7 +1213,7 @@ function Cash({ where }: { where: Holding['where'] }): JSX.Element {
       </span>
       <span className="n">
         {scenario ? (
-          cashThere(scenario, where, has)
+          cashThere(scenario, where, has, borrowed)
         ) : then && has ? (
           cash(add(has, then))
         ) : (

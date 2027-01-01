@@ -1831,6 +1831,44 @@ describe('whose money it is', () => {
       vi.useRealTimers();
     }
   });
+  // Catches: $0.89 of interest told as a correction of the time before the account began (#22226), and a month that waits for good for savings.
+  it('tells the interest that came back from savings as what savings made, and never as a correction', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00Z') });
+    try {
+      account('0xann', 'ann', '1020.5');
+      history('0xann');
+      w.answers.set('wallet', ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount: '340.88682' }], unread: [] }));
+      const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+      w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit }, at: 2 });
+      w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+      const opening = { at: '2026-12-17T14:24:00.000Z', value: '340', made: '0', prices: [] };
+      w.answers.set('months', ok({ opening, months: [] }));
+      const row = { network: 'Test', asset: 'USDC', with: overviews.off.at[0], sure: true, failed: false, link: null };
+      const rows = [
+        { ...row, hash: '0xa', id: 'a', at: Date.parse('2026-12-20T09:00:00Z'), amount: '323.5', way: 'out' },
+        { ...row, hash: '0xb', id: 'b', at: Date.parse('2026-12-23T09:00:00Z'), amount: '324.38682', way: 'in' },
+      ];
+      w.answers.set('passage', ok({ network: 'Test', chainId: 84532, from: Date.parse(opening.at), coins: null, rows, costs: [] }));
+      const savings = { ...overviews.on.savings, worth: '0', putIn: '323.5', takenOut: '324.38682', earned: '0.88682' };
+      const said = w.store({ is: 'known', at: Date.now(), value: { ...overviews.off, savings, moves: [] } });
+      const { statements } = (await openStatements()).moneyWith();
+      (await load('./savings')).joinsSavings({ runs: w.store(true), said } as never);
+      expect(statements.read()).toEqual({ is: 'loading' });
+      const day = w.readings.get('next-money-savings-began:2026-12-17:ann')!;
+      const point = { block: '1', at: opening.at, wallet: '0', worth: '0', putIn: '0', takenOut: '0', earned: '0' };
+      day.set(ok({ day: '2026-12-17', opens: point, closes: point, earned: '0' }));
+      const value = <T>(one: { read: () => unknown }) => (one.read() as { value: T }).value;
+      const month = () => value<Record<string, string>[]>(statements)[0]!;
+      expect(month()).toMatchObject({ start: '340', in: '1000', out: '0', trading: '20.5', coins: '0', savings: '0.89', end: '1361.39' });
+      expect([month().corrected, month().unlisted]).toEqual([undefined, undefined]);
+      expect(month().note ?? '').not.toMatch(/savings|correction/);
+      // nobody can say what they had made before: the month says so, and nothing of it is kept
+      day.set(no);
+      expect(month().note).toContain('What your savings made before this month can’t be read right now');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   // Catches: "What happened since 1 Dec can't be told right now" for good, because one network fee of the wallet can't be read (31 Dec 2026, the beta).
   it('tells the month that runs, also when the network doesn’t say what one transaction cost', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00Z') });

@@ -3,6 +3,7 @@
  * that trade by themselves, and what is on its way between those. A part that couldn't be read, or a coin without a price, is left out of the total by name (`gaps`), never as a zero.
  */
 import { add, compare, dec, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
+import { centsDown } from '../../base/cents.ts';
 import { lacks } from '../../base/total';
 import { dayDate } from '../../../shared/time';
 import type { Dec, Draft, Holding, MarketId, Time } from '../../plug';
@@ -343,6 +344,23 @@ export function haveOf(seen: Seen, now: number): Have {
       ...(own.lent ?? []),
       ...(own.owes ?? []).map((one) => ({ ...one, amount: str(sub(ZERO, dec(one.amount) ?? ZERO)) })),
     ]);
+    if (owed !== ZERO) {
+      const loan = { borrowed: { amount: str(owed), cents: str(sub(ZERO, centsDown(sub(ZERO, owed)))) } };
+      const at = holdings.findIndex((one) => one.where === 'trading' && one.asset === 'USDC' && !one.onItsWay);
+      // As much borrowed as lies there comes to nothing, and is still both dollars and a debt.
+      if (at < 0)
+        holdings.push({
+          asset: 'USDC',
+          name: seen.name('USDC'),
+          amount: '0',
+          price: '1',
+          value: '0',
+          change24h: seen.change('USDC', 'trading'),
+          where: 'trading',
+          ...loan,
+        });
+      else holdings[at] = { ...holdings[at]!, ...loan };
+    }
     if (own.separate === null) gap('dex-equity', 'trading', 'Your separate futures balances couldn’t be valued');
     // A coin without a price is missing from the sum by name. A debt without one would make the sum larger than what they have.
     incomplete = own.separate === null || [...separate, ...(own.owes ?? [])].some((one) => seen.price(one.asset, 'trading') === null);

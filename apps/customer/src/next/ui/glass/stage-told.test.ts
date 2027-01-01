@@ -220,6 +220,17 @@ describe('a place that couldn’t be read', () => {
     expect(title(plug({}), question)).toBe(whole);
     expect(asked(plug({}), question, false)?.foot ?? '').not.toContain('couldn’t be read');
   });
+  // Catches: "Trading $29.75" with the loan taken off in silence, while Money and Home say $40.00 and "Borrowed" (#22229).
+  it('lists borrowed dollars as a line of their own, and the sum is what is theirs', () => {
+    const own = trading(coin('BTC', '0.049'), coin('USDC', '40')) as { value: object; at: number };
+    const lent = asked(
+      plug({ trading: { ...own, value: { ...own.value, owed: '10.25' } } as Seen['trading'] }),
+      'how much cash do i have',
+      false,
+    );
+    expect(lent?.title).toBe('You have $32.75 in dollars');
+    expect(JSON.stringify(lent)).toMatch(/\$3\.00.*\$40\.00.*Borrowed.*−\$10\.25|\$40\.00.*Borrowed.*−\$10\.25.*\$3\.00/);
+  });
   it('says so of a silent network of the wallet too, and only of what could lie there', () => {
     const half = plug({ wallet: [...wallet, network('Base', unread)] });
     expect(title(half, 'how much btc do i have')).toBe('What could be read: 0.049 BTC, worth $2,450.00');

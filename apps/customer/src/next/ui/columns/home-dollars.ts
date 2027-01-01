@@ -1,13 +1,14 @@
 import { borrowedNow } from '../../base/borrowed.ts';
-import { cmp, sub } from '../../base/dec.ts';
+import { cmp, neg, sub } from '../../base/dec.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { inCents } from '../../base/total.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Plug } from '../../plug.ts';
 import { useWould } from '../glass/would.ts';
+import { seenOf } from './kit.tsx';
 import { useAt } from './times.tsx';
 
-type Dollar = { where: Holding['where'] } | { where: 'spending'; name: 'Dollars to spend' | 'Set aside'; value: Dec };
+type Dollar = { where: Holding['where'] } | { where: Holding['where']; name: 'Dollars to spend' | 'Set aside' | 'Borrowed'; value: Dec };
 
 /** The same cents as Pay. If either side is missing or they disagree, name only what is owned. */
 function spendingRows(total: Dec | null, free: Dec | null): Dollar[] {
@@ -29,7 +30,15 @@ export function useHomeDollars(plug: Plug, holdings: readonly Holding[] | null, 
     return h ? inCents(h) : null;
   });
   const free = usePart((live && plug.spend?.now) || NOT_YET, (s) => s?.parts.find((p) => p.pocket === 'spending')?.amount ?? null);
-  return dollars.flatMap(({ where }) =>
-    where === 'spending' && total.is === 'known' && free.is === 'known' ? spendingRows(total.value, free.value) : [{ where }],
+  // Of a past moment only the sum is known, with the loan off it.
+  const loan = usePart(
+    then ? NOT_YET : seenOf(plug).holdings,
+    (all) => all.find((x) => x.where === 'trading' && x.asset === 'USDC' && !x.onItsWay)?.borrowed?.cents ?? null,
   );
+  return dollars.flatMap(({ where }): Dollar[] => {
+    if (where === 'spending' && total.is === 'known' && free.is === 'known') return spendingRows(total.value, free.value);
+    return where === 'trading' && 'value' in loan && loan.value
+      ? [{ where }, { where, name: 'Borrowed', value: neg(loan.value) }]
+      : [{ where }];
+  });
 }

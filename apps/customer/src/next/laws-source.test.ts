@@ -1624,6 +1624,7 @@ live/money/files.ts
   Not listed yet → unlisted
   Opened (UTC) Closed (UTC) Market Side Size Entry Exit Net re → size | entry | exit | result | risk | against | favour
   Rounding → rounding
+  Savings → savings
   Sent → out
   Time (UTC) What Detail Market Asset Amount Fee, USD Changed  → amount | fee
   To (UTC) → to
@@ -1635,6 +1636,7 @@ live/money/have.ts
   # keeps it back# .amount → sub#0:value | sub#1:leaves
   , due # → due
   .amount → add#0:amount | amount | sub#0:ZERO ×2 | sub#1:owed | sub#1:amount | worth ×2
+  .cents → sub#0:ZERO ×2 | sub#1:owed
   .dollars → amount
   .interest → value.interest | trading.value | trading
   .value → amount
@@ -1787,25 +1789,56 @@ live/money/lots.ts
   firstInFirstOut() → many
 live/money/months-kept.ts
   .months → value
+live/money/months-savings.ts
+  =point → value
+live/money/months-spending.ts
+  .fees → sub#0:fees | sub#1:fees | fees
+  .in → add#0:net | add#1:gone
+  .moved → moved
+  .out → sub#0:out | sub#1:wentOut | sub#1:gone | out
+  =all → from | add#1:start | add#1:end
+  =came → add#0:came
+  =cameIn → add#0:cameIn | add#1:seen
+  =endOf → to
+  =fee → fee.amount | fee
+  =fees → add#0:fees | add#1:fee
+  =into → add#0:into | add#1:moves
+  =lay → sub#0:came | sub#1:left
+  =left → add#0:left | add#1:left
+  =momentsOf → from
+  =moves → amount
+  =net → sub#0:end | sub#1:start | sub#0:into | sub#1:out
+  =out → sub#0:out | sub#1:moves
+  =over → sub#0:ends | add#0:begins
+  =own → from | to
+  =paid → sub#0:left | sub#1:left | sub#1:out
+  =rounding → add#0:rounding | add#1:over
+  =seen → add#0:moves | add#1:fee
+  =there → amount
+  =wentOut → add#0:wentOut | add#1:seen
+  inSpendingNow() dec#0 → value
 live/money/months.ts
   .apart → apart
   .at → to
+  .coins → sub#1:savings | add#0:coins | add#1:rounding
   .fees → fees
   .funding → funding
   .out → out
-  .coins → add#0:coins | add#1:rounding
+  .savings → savings
   .trading → trading
-  .until → sub#0:end | sub#1:was
   .value → worth
+  .worth → sub#0:worth | sub#1:since
   = → add#1:over
-  =at → to
   =corrected → sub#0:worth | sub#1:start
   =end → worth
-  =pinsOf → made
-  =price → asset | t
-  =start → value
+  =madeAt → made
   =over → sub#0:end | sub#1:corrected
+  =price → asset | t
+  =savings → sub#0:savings | sub#1:savings
+  =since → sub#0:now
+  =start → value
   What happened since # can’t be told right now. → to
+  edgesSince() → add#0:begins
 live/money/moved.ts
   # at → amount
   .amount → amount ×5 | sub#0:came | sub#1:cost | gross | fee.beside | fee | add#0:did | add#1:owes | sub#0:amount | sub#1:paid
@@ -2079,6 +2112,22 @@ live/money/stands.ts
   =same → trading
   =trading → trading ×2
   createStands() → value
+live/money/statements.ts
+  .from → to
+  .holdings → value
+  .months → value
+  .moved → value.moved | value
+  .past → value
+  .said → value
+  .why → value ×3
+  =began → value
+  =counted → value
+  =lies → value ×2 | worth
+  =paper → value ×2
+  =statements → value
+  =unlisted → sub#0:end
+  =waits → corrected
+  standingNow() → value
 live/money/tax-file.ts
   .cost → own.cost
   .fees → own.fee
@@ -2159,6 +2208,7 @@ live/money/then.ts
   =firstMove → min#0:least | min#1:at
   =gap → value
   =gross → value
+  =grown → value.grown | value
   =held → value
   =hidden → value
   =hiddenIn → amount
@@ -4638,9 +4688,6 @@ live/rooms/savings/reading.ts
 live/say/coming.ts
   .watch → add#0:own ×3
 live/say/ladder-line.ts
-  =LADDER → raw
-  =N → raw
-  =ORDERS → raw
   =band → raw ×2
   =many → raw
   =near → mul#0:mark
@@ -5494,6 +5541,14 @@ ui/columns/half.ts
   .amount → many·64 | size
 ui/columns/holds.tsx
   =now → value
+ui/columns/home-dollars.ts
+  =free → amount
+  =loan → borrowed.cents | borrowed
+  =preview → cash
+  Borrowed .value → neg#0:value
+  Set aside .value → sub#0:total | sub#1:free
+  useHomeDollars() spendingRows#0 → value
+  useHomeDollars() spendingRows#1 → value
 ui/columns/home.tsx
   # ### targets from, # of it# .at → trigger
   # ### targets from, # of it# .near → trigger
@@ -8377,6 +8432,7 @@ ui/first/scenario.tsx
   =none → amount
   =ofOrders → add#1:change
   =open → value.openProfit | value
+  =own → result.dollars | result
   =places → each | value
   =proceeds → add#0:trades | add#1:cash
   =profit → nearest#0:open | add#1:trades | sub#1:ofOrders ×2
@@ -8389,13 +8445,13 @@ ui/first/scenario.tsx
   =waits → value.everything | value ×2
   At worst → answer.worst
   Coins → parts.coins
-  Ideas → parts.byIdeas
+  Ideas and copies → parts.byIdeas
   Opened() cash#0 → change
   PriceTotal() cash#0 → total
   Projected account value → parts.change
   Trades → parts.trades
   at # → price
-  cashThere() cash#0 → result.dollars | result
+  cashThere() cash#0 → add#0:own | add#1:borrowed
   className=<b → change | parts.byIdeas | answer.worst
   className=<span → parts.change
   falls rises# → toFixed·10
@@ -9021,7 +9077,7 @@ ui/glass/home.tsx
   =fit → max·3
   =gone → size
   =happened → plain#0:words
-  =has → value
+  =k → borrowed.cents | borrowed
   =lengthOf → leverage | value
   =lines → amount
   =list → volume ×3 | abs#0:move ×2
@@ -9037,6 +9093,7 @@ ui/glass/home.tsx
   =worth → value
   By you → price
   Cash() cash#0 → has ×2 | add#0:has | add#1:then
+  Cash() → value
   Long Short ×, → pct·1 | share
   Long Short → leverage | value
   Offers() slice#1 → max·3
@@ -9320,6 +9377,7 @@ ui/glass/money-lately.tsx
   Went out → out
   What moved lately → many·5 | size | plain#0:more
   You have now It ended with → to | end
+  Your savings → savings
   Your trades → trading
   move .id → move
   not known network’s free → takes
@@ -10103,7 +10161,7 @@ ui/glass/stage-told.ts
   iHave() price#1 → a
   iHave() say#0 → many·5
   iHave() says#1 → many·5
-  iHave() usd#0 → value ×3 | amount ×2 | total | last
+  iHave() usd#0 → value ×3 | amount ×2 | borrowed | neg#0:borrowed.cents | neg#0:borrowed | total | last
   in at # → entry
   lastIn() gain#1 → result
   liquidation() pct#0 → room
@@ -10173,7 +10231,7 @@ ui/glass/sums.tsx
   =all → round·0·half-up | round#0:change
   =at → price
   =bare → value
-  =before → add#0:n | add#1:amount
+  =before → add#0:n | add#1:amount | add#2:borrowed.amount | add#2:borrowed
   =byIdeas → round·0·half-up | round#0:byIdeas
   =coins → sub#0:all | sub#1:trades | sub#1:byIdeas
   =leverage → leverage ×2
@@ -11209,7 +11267,7 @@ ui/phone/home.tsx
   OneLinePhoneNeed() → takes
   Since you left, # ago# In the last 24 hours → each
   Sum() cash#0 → result.profit | result | amount | openProfit
-  b=<Line → value ×4 | worth ×2 | add#0:worth | add#1:more | profit | pct·1 | share
+  b=<Line → value ×4 | borrowed.cents | borrowed | worth ×2 | add#0:worth | add#1:more | profit | pct·1 | share
   className=<span → change | change24h | result.profit | result | openProfit | share ×2 | profit | brings
   d=<Line → change | change24h | pct·1 ×2 | share ×2 | brings
   lever=<Then → leverage
@@ -13302,7 +13360,9 @@ live/money/ideas.ts → 13 | 6
 live/money/index.ts → 81 | 15
 live/money/lists.ts → 38 | 12
 live/money/months-kept.ts → 1 | 4
-live/money/months.ts → 1 | 2
+live/money/months-savings.ts → 4 | 2
+live/money/months-spending.ts → 1 | 0
+live/money/months.ts → 0 | 4
 live/money/moved.ts → 15 | 0
 live/money/moves.ts → 7 | 7
 live/money/named.ts → 3 | 2
@@ -13318,9 +13378,10 @@ live/money/savings.ts → 16 | 3
 live/money/settled.ts → 4 | 1
 live/money/spent.ts → 1 | 3
 live/money/stands.ts → 12 | 2
+live/money/statements.ts → 15 | 7
 live/money/tax-file.ts → 1 | 5
 live/money/tax-report.feature.ts → 0 | 1
-live/money/then.ts → 129 | 36
+live/money/then.ts → 130 | 36
 live/money/unlisted.ts → 13 | 1
 live/money/ways.ts → 9 | 8
 live/moves/coin-ask.ts → 3 | 4
@@ -13484,6 +13545,7 @@ ui/columns/deal.tsx → 3 | 3
 ui/columns/doors.tsx → 1 | 1
 ui/columns/fresh.tsx → 1 | 0
 ui/columns/holds.tsx → 2 | 1
+ui/columns/home-dollars.ts → 3 | 0
 ui/columns/home.tsx → 30 | 6
 ui/columns/kept.ts → 0 | 4
 ui/columns/kit.tsx → 13 | 20
@@ -13639,6 +13701,7 @@ ui/glass/found.tsx → 24 | 5
 ui/glass/hero-ink.ts → 2 | 0
 ui/glass/hero.tsx → 14 | 6
 ui/glass/home-detail.tsx → 0 | 1
+ui/glass/home.feature.ts → 0 | 1
 ui/glass/home.tsx → 8 | 18
 ui/glass/index.tsx → 8 | 0
 ui/glass/liquid.ts → 2 | 0
@@ -13654,7 +13717,7 @@ ui/glass/parts.tsx → 5 | 5
 ui/glass/reach.ts → 1 | 4
 ui/glass/read-told.tsx → 0 | 4
 ui/glass/since.ts → 20 | 6
-ui/glass/stage-ask.ts → 33 | 14
+ui/glass/stage-ask.ts → 35 | 14
 ui/glass/stage-deal.tsx → 1 | 3
 ui/glass/stage-forms.tsx → 18 | 13
 ui/glass/stage-lists.tsx → 3 | 18

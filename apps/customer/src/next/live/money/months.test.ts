@@ -3,8 +3,8 @@ import type { KeptMonths } from '@intafaced/contracts/trade-kept-months-procedur
 import { add, dec, roundScaled, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import type { Statement } from '../../plug/money';
 import { cost, d, fill, iso, none, passed } from './month.testkit';
-import { movedOf, type Lists } from './moved';
-import { monthsOf, pinnedIn, pinsOf } from './months';
+import { movedOf, type Lists, type Moved } from './moved';
+import { edgesSince, monthsOf, pinnedIn, pinsOf, withSavings } from './months';
 import { driftOf, madeOf, pastOf } from './past';
 
 /** Everything here is from 2026, and a date from another year is written with its year. */
@@ -139,7 +139,7 @@ function somebody(seed: number, midnights: boolean) {
   const read = (
     now: number,
     kept: KeptMonths,
-    more: { readonly found?: Scaled; readonly silent?: string; readonly fees?: readonly Fee[] } = {},
+    more: { readonly found?: Scaled; readonly silent?: string; readonly fees?: readonly Fee[]; readonly saves?: Saves } = {},
   ) => {
     const { fees } = more;
     const ago = (at: number) => (Date.parse('2026-12-24T00:00:00Z') - at) / DAY;
@@ -149,7 +149,8 @@ function somebody(seed: number, midnights: boolean) {
       passed: fees ? [passed('in', 'ETH', '2', ago(OPENED), '0xeth')] : [],
       costs: paid.map((one, k) => cost(`0x${k}`, one.took, ago(one.at), one.told ? {} : { amount: null })),
     });
-    const moved = [...movedUntil(now), ...inWallet];
+    const saves = more.saves && now >= more.saves.at ? more.saves : null;
+    const moved = [...movedUntil(now), ...inWallet, ...(saves ? [saves.came] : [])];
     const line = record(now);
     const end = dec(line.at(-1)!.value)!;
     const has = [
@@ -157,13 +158,19 @@ function somebody(seed: number, midnights: boolean) {
       { where: 'trading' as const, asset: 'HYPE', amount: coins(now) },
       ...(fees ? [{ where: 'wallet' as const, asset: 'ETH', amount: gasLeft(fees, now) }] : []),
       ...(more.found ? [{ where: 'wallet' as const, asset: 'USDC', amount: more.found }] : []),
+      ...(saves ? [{ where: 'savings' as const, asset: 'USDC', amount: add(saves.put, saves.made(now)) }] : []),
     ];
     const pins = pinsOf(kept);
     const price = (asset: string, at: number) => pins.price(asset, at) ?? (asset === 'HYPE' || asset === 'ETH' ? coin(at) : null);
     const past = pastOf({
       now,
       has,
-      worth: sumOf([worth(now), more.found ?? ZERO, fees ? times(gasLeft(fees, now), coin(now)) : ZERO]),
+      worth: sumOf([
+        worth(now),
+        saves ? add(saves.put, saves.made(now)) : ZERO,
+        more.found ?? ZERO,
+        fees ? times(gasLeft(fees, now), coin(now)) : ZERO,
+      ]),
       made: pinnedIn(madeOf([line]), pins, end),
       moved,
       drift: driftOf(dollars(now), { at: -Infinity, worth: ZERO, made: end }, moved, ZERO),
@@ -174,7 +181,10 @@ function somebody(seed: number, midnights: boolean) {
     });
     if ('why' in past) throw new Error(past.why);
     const left = more.silent ? { partial: true as const, note: more.silent } : {};
-    return monthsOf({ ...past, ...left, costs: { coins: fees ? ['HYPE', 'ETH'] : ['HYPE'], price } }, kept);
+    const opening = Date.parse(kept.opening?.at ?? iso(past.moments[0]!.t));
+    const edges = edgesSince(opening, now).map((at) => ({ at, made: more.saves?.made(at) ?? ZERO }));
+    const counted = saves ? withSavings(past, saves.made(now), edges) : past;
+    return monthsOf({ ...counted, ...left, costs: { coins: fees ? ['HYPE', 'ETH'] : ['HYPE'], price } }, kept);
   };
   /** With what the wallet paid the network: what they really had. */
   const had = (at: number, fees: readonly Fee[]) => cents(add(worth(at), times(gasLeft(fees, at), coin(at))));
@@ -188,7 +198,7 @@ function keeping(kept: KeptMonths, next: ReturnType<typeof monthsOf>['next']): K
   for (const one of next.months) if (one.id > (months.at(-1)?.id ?? '')) months.push(one);
   return { opening: kept.opening ?? next.opening, months };
 }
-const LINES = ['in', 'out', 'apart', 'trading', 'coins', 'funding', 'fees', 'rounding', 'corrected'] as const;
+const LINES = ['in', 'out', 'apart', 'trading', 'coins', 'savings', 'funding', 'fees', 'rounding', 'corrected'] as const;
 const IN_CENTS = /^-?\d+(\.\d{1,2})?$/;
 /** Every line of every statement is looked at. `expect` is only asked for one that doesn't hold, because asking takes longer than the sum itself. */
 function addUp(all: readonly Statement[]) {
@@ -202,6 +212,13 @@ function addUp(all: readonly Statement[]) {
     const [older, newer] = [all[k]!, all[k - 1]!];
     if (older.end !== newer.start || older.to !== newer.from) expect([older.end, older.to]).toEqual([newer.start, newer.from]);
   }
+}
+/** What somebody put into savings, and what it had made by any moment. */
+interface Saves {
+  readonly at: number;
+  readonly put: Scaled;
+  readonly made: (at: number) => Scaled;
+  readonly came: Moved;
 }
 const NOTHING_KEPT: KeptMonths = { opening: null, months: [] };
 /** 31 December, 08:00 in Bali: from here the exchange's record has only one point a week for the end of November. */
@@ -261,6 +278,36 @@ describe('the months on paper', () => {
   });
 
   // Catches: December that begins on 25 November from 31 December, 08:00 Bali, on, and a January without a beginning on the first morning.
+  // Catches: the interest of this month told as a correction of the time before, in every month anew, and as money that lay there when the account began.
+  it.each([
+    ['whose exchange keeps midnight', true],
+    ['whose record gets coarser with age', false],
+  ])('tells what savings made in the month in which they made it, %s', (_who, midnights) => {
+    const at = Date.UTC(2026, 10, 9, 5);
+    const made = (t: number): Scaled => (t < at ? ZERO : amount(((t - at) / DAY) * 0.0921, 6));
+    const came: Moved = { ...movedOf({ ...none, passed: [passed('in', 'USDC', '800', 1, '0x5a')] })[0]!, at };
+    const saves: Saves = { at, put: d('800'), made, came: { ...came, legs: [{ where: 'savings', asset: 'USDC', amount: d('800') }] } };
+    for (let seed = 1; seed <= 5; seed++) {
+      const one = somebody(seed, midnights);
+      let kept = NOTHING_KEPT;
+      const over = new Map<string, Statement>();
+      for (const now of LOOKS) {
+        const { statements, next, corrected } = one.read(now, kept, { saves });
+        addUp(statements);
+        expect(corrected).toBe('0');
+        for (const month of statements) {
+          if (month.running) continue;
+          expect(over.get(month.id) ?? month).toEqual(month);
+          over.set(month.id, month);
+        }
+        kept = keeping(kept, next);
+      }
+      const byMonth = [...over.values()].sort((a, b) => a.from - b.from).map((month) => month.savings);
+      const all = [0, 1, 2, 3, 4].map((i) => cents(sub(made(Date.UTC(2026, 10 + i)), made(Date.UTC(2026, 9 + i)))));
+      expect(byMonth).toEqual(all.map((sum) => (sum === '0' ? undefined : sum)));
+    }
+  });
+
   it('turns from December to January at the first hour of the year, and keeps the beginning of December', () => {
     const one = somebody(7, true);
     const kept = keeping(NOTHING_KEPT, one.read(Date.UTC(2026, 11, 5), NOTHING_KEPT).next);

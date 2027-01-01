@@ -28,7 +28,7 @@ const beginOf = (id: string): Time => Date.parse(`${id}-01T00:00:00.000Z`);
 const called = (at: Time): string => NAMES[new Date(at).getUTCMonth()]!;
 const titled = (begins: Time): string => `${called(begins)} ${new Date(begins).getUTCFullYear()}`;
 
-const LINES = ['in', 'out', 'apart', 'trading', 'coins', 'funding', 'fees'] as const;
+const LINES = ['in', 'out', 'apart', 'trading', 'coins', 'savings', 'funding', 'fees'] as const;
 /**
  * The lines that are made of prices: the first of these in which something happened takes the cents that rounding every other one leaves over. Money
  * that was paid, came in or went out is never bent for it. Where no price has a part in it, they are told as what they are (`rounding`).
@@ -44,8 +44,18 @@ function countedIn(
   b: Moment,
   from: { readonly start: Scaled; readonly corrected: Scaled },
 ): Lines & { readonly end: Scaled; readonly rounding: Scaled } {
-  const { deposits, withdrawals, apart = '0', trading, coins, funding, fees } = changeOf(a, b);
-  const exact = { in: deposits, out: withdrawals, apart, trading, coins, funding, fees };
+  const { deposits, withdrawals, apart = '0', trading, coins: rest, funding, fees } = changeOf(a, b);
+  const savings = sub(a.savings ?? ZERO, b.savings ?? ZERO);
+  const exact = {
+    in: deposits,
+    out: withdrawals,
+    apart,
+    trading,
+    coins: str(sub(dec(rest)!, savings)),
+    savings: str(savings),
+    funding,
+    fees,
+  };
   const all = Object.fromEntries(LINES.map((line) => [line, centsNear(dec(exact[line])!)])) as Record<(typeof LINES)[number], Scaled>;
   const end = centsNear(b.worth);
   const over = sub(end, sumOf([from.start, from.corrected, ...LINES.map((line) => all[line])]));
@@ -56,7 +66,7 @@ function countedIn(
 }
 
 /** What stands in our service, as the screens read it. It has no line for the rounding, which lies with the coins there: whoever had no coin had only that. */
-function told({ id, note, from, to, apart, corrected, coins, made: _m, prices, ...sums }: KeptMonth): Statement {
+function told({ id, note, from, to, apart, savings = '0', corrected, coins, made: _m, prices, ...sums }: KeptMonth): Statement {
   const cents = dec(coins)!;
   const rounded = cents !== ZERO && prices.length === 0 && cents <= MOST_ROUNDING && -cents <= MOST_ROUNDING;
   return {
@@ -69,6 +79,7 @@ function told({ id, note, from, to, apart, corrected, coins, made: _m, prices, .
     to: Date.parse(to),
     running: false,
     ...(apart === '0' ? {} : { apart }),
+    ...(savings === '0' ? {} : { savings }),
     ...(corrected === '0' ? {} : { corrected }),
     ...(note === null ? {} : { note }),
   };
@@ -132,6 +143,39 @@ function unsaidFees(at: readonly Time[], from: Time, corrected: Scaled): readonl
     `${said} The correction has ${one ? 'it' : 'them'} in it, and whatever else of the time before ${everywhere(from)} was found only later.`,
   ];
 }
+/** What they had made from the beginning until a moment. */
+export interface Grown {
+  readonly at: Time;
+  readonly made: Scaled;
+}
+const madeAt = (t: Time, edges: readonly Grown[]): Scaled => {
+  const [day, far] = [Date.parse(utcDay(t)), (one: Grown) => Math.abs(one.at - t)];
+  const near = edges.find(({ at }) => at === day) ?? edges.reduce<Grown | null>((a, b) => (a && far(a) <= far(b) ? a : b), null);
+  return near?.made ?? ZERO;
+};
+/**
+ * `edges`: the first hours of months, and of the day on which the first one began. Where nobody knows what lay there at midnight a month ends with an
+ * earlier moment, by up to some days. It takes what savings had made by the midnight nearest to it, or the whole month of it would stand in the next one.
+ */
+export function withSavings(past: Past, now: Scaled, edges: readonly Grown[]): Past {
+  const moments = past.moments.map((one, i) => {
+    const since = sub(now, madeAt(one.t, edges));
+    return i === past.moments.length - 1 || since === ZERO ? one : { ...one, worth: sub(one.worth, since), savings: since };
+  });
+  return { ...past, moments };
+}
+
+/** The first hours at which a month can begin: of the day on which the first one began, and of every 1st since. The newest first. */
+export function edgesSince(opening: Time, now: Time): readonly Time[] {
+  const all = new Set([Date.parse(utcDay(opening))]);
+  const first = new Date(opening);
+  for (let month = first.getUTCMonth() + 1; ; month++) {
+    const begins = Date.UTC(first.getUTCFullYear(), month);
+    if (begins > now) return [...all].reverse();
+    all.add(begins);
+  }
+}
+
 export function monthsOf(past: Past, kept: KeptMonths): Months {
   const { moments, stopped, note, partial } = past;
   const [first, now] = [moments[0], moments.at(-1)];
@@ -189,6 +233,7 @@ export function monthsOf(past: Past, kept: KeptMonths): Months {
       apart: str(lines.apart),
       trading: str(lines.trading),
       coins: str(add(lines.coins, rounding)),
+      ...(lines.savings === ZERO ? {} : { savings: str(lines.savings) }),
       funding: str(lines.funding),
       fees: str(lines.fees),
       corrected: str(corrected),

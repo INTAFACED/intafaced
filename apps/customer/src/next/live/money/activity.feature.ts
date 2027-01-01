@@ -44,6 +44,7 @@ export default {
     'services/svc-onchain-desk/src/domain/trades.ts',
     'apps/customer/src/next/live/money/months.ts',
     'apps/customer/src/next/live/money/months-shared.ts',
+    'apps/customer/src/next/live/money/months-savings.ts',
     'apps/customer/src/next/live/money/statements.ts',
     'apps/customer/src/next/live/money/spent.ts',
     'crates/svc-bank/src/automations/spent.rs',
