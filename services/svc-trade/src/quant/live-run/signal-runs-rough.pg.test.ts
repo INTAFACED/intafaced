@@ -336,6 +336,51 @@ describe('a strategy while the exchange or the database has a bad moment', () =>
     expect(opened(w)).toBe(1);
   });
 
+  // Catches: a limit that is reached and closes nothing, or a trade on an old price, because the exchange's clock is not ours.
+  it.each([-16_000, 16_000])('closes at the last price there is and opens nothing while the exchange’s clock is %s ms off', async (off) => {
+    const w = world();
+    const [limited, waits] = [await holding(w, WIDE), await w.start()];
+    await mayLose(w, limited, '30');
+    const ask = w.venue.book.bind(w.venue);
+    const clock = vi.spyOn(w.venue, 'book').mockImplementation(async (...args) => {
+      const told = await ask(...args);
+      const at = new Date(w.now().getTime() + off);
+      return { ...told, asOf: at, reportedAt: at };
+    });
+    w.price(57_500);
+    await w.signal(waits, 'long');
+    await looks(w, 3);
+    expect(await w.state(limited)).toEqual({ state: 'stopped', endReason: 'daily_loss' });
+    expect(await w.look(limited.subAccount)).toMatchObject(FLAT);
+    await exact(w, limited);
+    expect((await w.look(waits.subAccount)).fills).toEqual([]);
+    clock.mockRestore();
+    w.wait(MINUTE);
+    await w.signal(waits, 'long');
+    await looks(w, 1);
+    expect((await w.look(waits.subAccount)).positions).toHaveLength(1);
+  });
+
+  // Catches: an idea that is called over while an order placed by hand on its account can still open something that nobody closes.
+  it.each(['fills', 'is cancelled'] as const)('is over only once an order placed by hand there %s', async (how) => {
+    const w = world();
+    const run = await holding(w);
+    const order = w.byHand('buy', '0.01', { type: 'limit', timeInForce: 'GTC', price: a('50000') });
+    await w.atTheExchange(order, run.subAccount);
+    await stop(w, run);
+    await looks(w, 3);
+    const said = async () => (await w.said(run)).join('\n');
+    expect((await w.look(run.subAccount)).positions).toEqual([]);
+    expect(await said()).toContain('still waits on its account');
+    expect(await said()).not.toContain('Nothing of this run is open');
+    if (how === 'fills') w.price(49_900);
+    else await w.atTheExchange({ kind: 'cancel_order', symbol: 'BTC-PERP', clientOrderKey: order.clientOrderKey }, run.subAccount);
+    await looks(w, 3);
+    expect(await w.look(run.subAccount)).toMatchObject({ ...FLAT, fills: { length: how === 'fills' ? 4 : 2 } });
+    expect(await said()).toContain('Nothing of this run is open');
+    await exact(w, run);
+  });
+
   // Catches: any one question to the database that fails once, and after it a second order, a position without its stop, or one that nobody closes.
   it.each(['before', 'after'] as const)(
     'trades once, protected and exact, whichever step fails %s it was written',
