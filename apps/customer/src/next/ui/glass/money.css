@@ -160,6 +160,8 @@
   container-type: inline-size;
   /* Ten pixels for each part, so that 10em in a question to this box are a hundred pixels for each. Nothing here is written in this size. */
   font-size: calc(var(--parts, 1) * 10px);
+  /* Chrome asks the 10em question again only when the box changes its size, not its letters: without this hair a fourth part that comes later never gets its rows. */
+  padding-inline-end: calc(var(--parts, 1) * 0.05px);
 }
 .money .m-keys em {
   font-style: normal;
