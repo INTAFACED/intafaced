@@ -1,7 +1,6 @@
-t = await open('phone'); const p=t.page; 
-await p.getByRole('button',{name:'Hold to long SOL with 3 orders'}).click({delay:2500}); await p.waitForTimeout(12000); await t.snap('ladder-sent');
-const a=(await p.locator('body').innerText()).replace(/\n+/g,' · ');
-await p.getByRole('button',{name:'Close this page'}).click().catch(()=>{});
-await t.go('/activity'); await p.waitForTimeout(4000); await t.snap('ladder-activity');
-const c=(await p.locator('body').innerText()).replace(/\n+/g,' · ');
-return {sent: a.slice(a.indexOf('with 3 orders')-200, a.indexOf('with 3 orders')+600), activity: c.slice(0,1400)};
+console.log(await t.long('ETH', 100, { stop:false }));
+await t.go('/'); await page.waitForTimeout(6000); await t.snap('later-line');
+const btns=(await page.locator('button:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').trim()).filter(Boolean)));
+const a=(await page.locator('body').innerText()).replace(/\n+/g,' · ');
+const i=a.indexOf('Later');
+return {later: btns.filter(x=>/later/i.test(x)), near: i<0?null:a.slice(Math.max(0,i-400), i+100), head:a.slice(0,300)};
