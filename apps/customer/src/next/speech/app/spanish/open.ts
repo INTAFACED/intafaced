@@ -100,9 +100,9 @@ export default {
   'A key for an AI can’t withdraw, pay out or change your settings, whatever it is told.':
     'Una clave para una IA no puede retirar, pagar ni cambiar tus ajustes, le digan lo que le digan.',
   'Where it ends': 'Dónde termina',
-  'Our staff can see your account.': 'Nuestro personal puede ver tu cuenta.',
-  'People who run the app can look up your balances, orders and payments without asking you first.':
-    'Quienes llevan la app pueden consultar tus saldos, órdenes y pagos sin preguntarte antes.',
+  'Staff with operator permission can see your account.': 'El personal con permiso de operador puede ver tu cuenta.',
+  'They can look up your balances, orders and payments without asking you first.':
+    'Puede consultar tus saldos, órdenes y pagos sin preguntarte antes.',
   'A stop doesn’t promise its price.': 'Un stop no promete su precio.',
   'In a fast market it can fill far from it.': 'En un mercado rápido puede ejecutarse lejos de él.',
   'Your own wallet is yours alone.': 'Tu propia billetera es solo tuya.',

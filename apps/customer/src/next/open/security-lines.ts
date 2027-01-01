@@ -117,7 +117,7 @@ export const PARTS: readonly Part[] = [
 
 /** What none of it can do. Nothing here is softened: somebody decides by it how much they bring. */
 export const LIMITS: readonly (readonly [says: string, more: string])[] = [
-  ['Our staff can see your account.', 'People who run the app can look up your balances, orders and payments without asking you first.'],
+  ['Staff with operator permission can see your account.', 'They can look up your balances, orders and payments without asking you first.'],
   ['A stop doesn’t promise its price.', 'In a fast market it can fill far from it.'],
   ['Your own wallet is yours alone.', 'Whoever has its key or recovery words can empty it, and nobody can bring that back.'],
   ['The exchange is public.', 'Whoever knows the address of your account there can look up its trades, without us.'],
