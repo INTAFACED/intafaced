@@ -1,3 +1,6 @@
 const B = globalThis.b;
+await B.page.getByRole('button', { name: /Let others find me/ }).click();
+await B.page.waitForTimeout(3000);
+await B.snap('b-people');
 const s = await B.page.locator('body').innerText();
-return (s.split('Add money').pop()).slice(0,900);
+return (s.split('Between you and others').pop()).slice(0,500);
