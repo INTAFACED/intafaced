@@ -45,6 +45,7 @@ export interface BookDay {
  gross:string;
  fee:string;
  back:string;
+ /** What new guests cost. */ guests?:string|null|undefined;
  net:string;
 }
 /** One payment or refund that the partner's statement has otherwise than the shop's book. Null: that side doesn't have it. */
@@ -59,6 +60,34 @@ export interface Book {
  gaps:Gap[]|null;
  days:BookDay[];
  /** All the rupiah that lie with the partner for this shop. */ held?:string|null|undefined;
+}
+/** When a shop gives something for new guests, by its own clock. `from` and `to` the same: all day. */
+export interface OfferHours {
+ from:string;
+ to:string;
+ /** Minutes ahead of UTC. */
+ zone:'420'|'480'|'540';
+}
+/** `most` and `spent`: whole rupiah within seven days. */
+export interface GuestOffer extends OfferHours {
+ on:boolean;
+ most:string;
+ spent:string;
+}
+/** Somebody's first bill here, and nothing of who it was. `waiting`: the shop gives its part at `takenMs`. `none`: the bill went back. `owed`: the bank didn't take it yet. */
+export interface NewGuest {
+ receipt:string;
+ atMs:string;
+ minor:string;
+ cost:string;
+ state:'waiting'|'taken'|'none'|'owed';
+ takenMs:string;
+}
+export interface Guests {
+ /** Null: never set. */
+ offer:GuestOffer|null;
+ /** The newest first. */
+ guests:NewGuest[];
 }
 /** Somebody who works at the till. */
 export interface Cashier {
@@ -96,6 +125,10 @@ export interface ShopPart {
  /** Begins a shift from the cashier's own account. */
  enter(staff:string,pin:string):Promise<void>;
  leave():Promise<void>;
+ /** What the owner gives for new guests, and who came. */
+ guests():Promise<Guests>;
+ /** Counts from the next bill on. Switched off, it keeps what it promised before. */
+ offer(set:OfferHours&Pick<GuestOffer,'on'|'most'>):Promise<void>;
  /** The owner's book, and the days that are closed. */
  book():Promise<Book>;
  /** Closes what came since the last close. The same number is the same day. */

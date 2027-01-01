@@ -71,6 +71,12 @@ test('the desk, the phone and Home say market, side, size in all, how much is do
   expect(await shown(plug, <SpreadRows plug={plug} />)).toContain('1,200.25 / 12,000.5 filled');
   expect(soon(plug)).toMatchObject([{ name: 'Buy BTC TWAP · 1,200.25 of 12,000.5', until: RUNS.ends }]);
 });
+// Catches: a long one whose pieces the exchange no longer has, drawn as if nothing of it were done.
+test('where nobody knows what is done it says so', async () => {
+  const plug = account(known([{ ...RUNS, filled: null }]));
+  expect(await shown(plug, <Ledger type="Open orders" />)).toContain('BTC · Buy TWAP12,000.5 · filled unknownEnds');
+  expect(soon(plug)).toMatchObject([{ name: 'Buy BTC TWAP · 12,000.5' }]);
+});
 // Catches: "no open orders" while one may be running that nobody could read.
 test('where it can’t be read every list says so, and none of them says that there is none', async () => {
   const plug = account(UNREAD);

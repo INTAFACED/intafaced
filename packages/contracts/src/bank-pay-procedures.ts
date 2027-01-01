@@ -31,6 +31,8 @@ const order = price.extend({
   backCents: unit.optional(),
   // Cents of `debit` that stay with us. The rest went to the partner that pays the shop.
   ours: unit.optional(),
+  // Their first bill at this shop: what of it comes back to them. `none`: the sale went back, and this with it.
+  newGuest: z.object({ cents, state: z.enum(['waiting', 'came', 'none', 'owed']), atMs: z.string().nullable() }).optional(),
   // At a till: no answer for so long that they may pay another way. `elsewhere`: they have said that they did.
   inDoubt: z.literal(true).optional(),
   elsewhere: z.literal(true).optional(),
@@ -122,7 +124,10 @@ export const BANK_PAY_SHOP = defineProcedure({
         tail: z.string().length(4),
         // This name and town are known here by a number that ends so, and the code has another: it may be somebody else's.
         usual: numberEnd.nullable(),
+        // With `charge`, what the till adds to its bill. Only with `asksTip` may more be paid.
         minor: unit.nullable(),
+        charge: unit.nullable(),
+        asksTip: z.boolean(),
         // One bill, which can be paid once. `taken`: somebody has. `paid`: this person's own payment of it.
         once: z.boolean(),
         taken: z.boolean(),
@@ -253,6 +258,8 @@ const tillDay = z.object({
   gross: whole,
   fee: whole,
   back: whole,
+  // What new guests cost.
+  guests: whole.nullish(),
   net: signed,
 });
 const tillDays = z.object({
@@ -298,6 +305,8 @@ export const BANK_PAY_TILL_BOOK = defineProcedure({
   output: z.array(
     z.object({
       back: z.boolean(),
+      // It went for a new guest, and not back to somebody.
+      guest: z.boolean().nullish(),
       madeMs: whole,
       // When the partner had it in the shop's bank, or took it back.
       bankMs: whole,
@@ -316,6 +325,49 @@ export const BANK_PAY_TILL_BOOK = defineProcedure({
     { verdict: 'accept', input: { fromMs: '0', toMs: '1' } },
     { verdict: 'refuse', input: 42 },
   ],
+});
+const clock = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
+/** When a shop gives something for a new guest, on its own clock: `zone` is how many minutes it is ahead of UTC. `from` and `to` the same: all day. */
+const offerHours = z.object({ from: clock, to: clock, zone: z.enum(['420', '480', '540']) });
+const tillGuests = z.object({
+  // Null: never set. `most` and `spent`: whole rupiah within seven days.
+  offer: offerHours.extend({ on: z.boolean(), most: whole, spent: whole }).nullable(),
+  // The newest first, and nothing of who they are. `taken`: the shop has given its part at `takenMs`. `waiting`: it does then. `owed`: its bank didn't take it, so nobody has it yet.
+  guests: z.array(
+    z.object({
+      receipt: z.string(),
+      atMs: whole,
+      minor: whole,
+      cost: whole,
+      state: z.enum(['waiting', 'taken', 'none', 'owed']),
+      takenMs: whole,
+    }),
+  ),
+});
+export const BANK_PAY_TILL_GUESTS = defineProcedure({
+  ...read,
+  name: 'bank.bankPay.tillGuests',
+  path: 'bankPay.tillGuests',
+  output: tillGuests,
+});
+/** What the shop gives for new guests from the next bill on. Switched off, it still keeps what it has promised. */
+export const BANK_PAY_TILL_OFFER = defineProcedure({
+  ...write,
+  name: 'bank.bankPay.tillOffer',
+  path: 'bankPay.tillOffer',
+  input: offerHours.extend({ on: z.boolean(), most: z.string().regex(/^[1-9]\d{0,11}$/) }),
+  output: tillGuests,
+  samples: [
+    { verdict: 'accept', input: { on: true, from: '14:00', to: '17:00', zone: '480', most: '500000' } },
+    { verdict: 'refuse', input: { on: true, from: '24:00', to: '17:00', zone: '480', most: '500000' } },
+  ],
+});
+/** Shops that give this person something back for their first bill there. `upTo`: the biggest bill that it still holds for. */
+export const BANK_PAY_SHOP_OFFERS = defineProcedure({
+  ...read,
+  name: 'bank.bankPay.shopOffers',
+  path: 'bankPay.shopOffers',
+  output: z.array(offerHours.extend({ name: z.string(), city: z.string(), now: z.boolean(), upTo: whole })),
 });
 /** Calls off a code that nobody has paid. Was somebody quicker, the sale comes back as paid. */
 export const BANK_PAY_TILL_VOID = defineProcedure({
@@ -387,7 +439,8 @@ export const BANK_PAY_QUOTE = defineProcedure({
   ...read,
   name: 'bank.bankPay.quote',
   path: 'bankPay.quote',
-  input: price.pick({ payee: true, minor: true }),
+  // `shopCode`: at a till, so that they read what comes back to them.
+  input: price.pick({ payee: true, minor: true }).extend({ shopCode: shopCode.optional() }),
   output: price.extend({
     // `nowLeft`: the room for what goes within a day, shared with the card and all else that leaves. `dayLeft`: what can still be set aside for bills.
     preview: z
@@ -406,6 +459,8 @@ export const BANK_PAY_QUOTE = defineProcedure({
         // At a shop: cents of `debit` that are ours. `free`: cents left this month on which somebody who trades here pays us nothing.
         ours: cents.optional(),
         free: cents.optional(),
+        // Their first bill at a shop that gives something back for it: how much, and from when it is theirs.
+        back: z.object({ cents: unit, atMs: z.string() }).optional(),
       })
       .optional(),
   }),
@@ -430,6 +485,8 @@ export const BANK_PAY_SCHEDULE = defineProcedure({
     shopCode: shopCode.optional(),
     /** The end of the number they were told this shop is known by, where the code has another. */
     warned: numberEnd.optional(),
+    /** The cents they read would come back to them. If that has changed, nothing is paid. */
+    back: unit.optional(),
     billLabel: z.string().min(1).max(60).optional(),
     source: z.enum(['new', 'bill']),
     id,

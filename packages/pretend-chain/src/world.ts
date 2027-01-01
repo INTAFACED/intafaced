@@ -301,10 +301,14 @@ export class World {
       void this.final;
     });
   }
+  /** Each time that went by at once, in the network's seconds. Whoever hasn't looked since still has the time before it. */
+  readonly jumps: { readonly from: number; readonly to: number }[] = [];
   /** The network makes no block for so long, and then one. A day costs nothing this way, where `pass` would make every block of it. */
   jump(seconds: number): Promise<void> {
     return this.alone(async () => {
+      const from = this.seconds;
       this.clock += seconds * 1000;
+      this.jumps.push({ from, to: this.seconds });
       await this.make(this.clock);
       void this.final;
     });

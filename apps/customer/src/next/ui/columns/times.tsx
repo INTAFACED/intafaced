@@ -2,6 +2,7 @@
  * The one line that runs through Home: to the left it goes back in time, to the right it moves every price. Its picture stands in Everything, and
  * the figures beside it follow. Each cell asks for its own figure, so that a moving line draws a few words again and never a page.
  */
+import { someRead } from '../../base/known.ts';
 import { exactGain } from '../../base/made.ts';
 import { cmp, sub, toPixel, add, div, mul, isZero } from '../../base/dec.ts';
 import { useContext, useLayoutEffect, useRef, useSyncExternalStore, type JSX, type ReactNode } from 'react';
@@ -172,7 +173,7 @@ export class Times {
     const events = known(this.plug.events.read());
     if (!events || events === this.read) return;
     this.read = events;
-    const moves = known(this.plug.money?.moves.read()) ?? [],
+    const moves = someRead(this.plug.money?.moves.read()),
       lots: { asset: string; many: number; paid: number; at: number }[] = [],
       came: { t: number; v: number }[] = [],
       added: { t: number; v: number }[] = [];
@@ -196,7 +197,7 @@ export class Times {
       }
     }
     // What was bought or sold at the exchange itself.
-    for (const f of known(this.plug.fills.read()) ?? []) {
+    for (const f of someRead(this.plug.fills.read())) {
       const m = this.engine.now.markets.get(f.market);
       if (m?.kind === 'spot') lots.push({ asset: m.base, many: (f.side === 'buy' ? 1 : -1) * toPixel(f.size), paid: 0, at: f.at });
     }

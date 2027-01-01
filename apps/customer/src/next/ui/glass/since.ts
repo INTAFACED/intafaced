@@ -4,7 +4,7 @@
  */
 import { nearest } from '../../base/cents.ts';
 import { add, sub, toPixel } from '../../base/dec.ts';
-import { NOT_YET } from '../../base/known.ts';
+import { NOT_YET, someRead } from '../../base/known.ts';
 import { exactGain, madeSince, missedIn, missedWords, sinceWords } from '../../base/made.ts';
 import { countedIn } from '../../base/total.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -100,7 +100,7 @@ export function became(plug: Plug, span: Range, from: number | null): Became | n
 function becameOf(plug: Plug, all: Change | null | undefined, holdings: Plug['holdings'], day: boolean): Became | null {
   if (!all) return null;
   const own = countedIn(known(holdings.read()) ?? []).filter((h) => h.asset !== 'USDC' && Number(h.value)),
-    names = new Map((known(plug.daily?.assets?.read()) ?? []).flatMap((a) => (a.name ? [[a.symbol, a.name] as const] : [])));
+    names = new Map(someRead(plug.daily?.assets?.read()).flatMap((a) => (a.name ? [[a.symbol, a.name] as const] : [])));
   for (const h of own) if (h.name) names.set(h.asset, h.name);
   // the line of the day counts what a sale made as well, and beside the coins that are left it says so
   const parted = new Set(day ? own.flatMap((h) => (h.sold ? [h.asset] : [])) : []);

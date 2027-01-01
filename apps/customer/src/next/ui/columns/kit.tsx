@@ -25,6 +25,7 @@ import { LOOK_FROM_HOME, LOOK_ON_DESK } from '../../base/where-orders.ts';
 import * as f from '../../base/format.ts';
 import type { ProductProps } from '../../base/house.ts';
 import { coinsWithStops, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
+import { someRead, type SomeRead } from '../../base/known.ts';
 import { useLive, useNow, usePart } from '../../base/use-live.ts';
 import type {
   Account,
@@ -141,6 +142,7 @@ export function useFreeIn(
   });
 }
 export const useKnown = <T,>(live: Live<T> | undefined): T | null => known(useLive<T>(live ?? NEVER));
+export const useSomeRead = <T,>(live: Live<readonly T[]> | undefined): SomeRead<T> => someRead(useLive<readonly T[]>(live ?? NEVER));
 /** Only a fresh trading balance can say how much there is to sell. A wallet or an incoming transfer cannot fill that gap. */
 export function useSaleBalance(plug: Plug, asset: string | undefined): { amount: Dec | null; words: string } {
   const holdings = useLive(plug.holdings),

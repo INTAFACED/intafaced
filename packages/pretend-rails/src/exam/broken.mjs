@@ -117,6 +117,13 @@ export const WAYS = {
         ];
       }),
   },
+  nameless: {
+    about: 'keeps a shop’s national number to itself',
+    breaks: (ask) => async (q) => {
+      const { number: _, ...said } = await ask(q);
+      return said;
+    },
+  },
 };
 export const name = 'the partner that is broken on purpose';
 

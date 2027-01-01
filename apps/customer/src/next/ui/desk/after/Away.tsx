@@ -8,6 +8,7 @@ import { age } from '../../../base/format';
 import { isZero } from '../../../base/dec';
 import { cash, tone, useFeed, usePlug, useShell, val } from '../core';
 import { LastTrade, Strip, useMemory } from './Line';
+import { AGAIN, useAgainOnce, worstOf } from '../../../base/again';
 import { nothing } from './memory';
 import { missed, type Missed } from './missed';
 import { usePlayed } from './SaidWas';
@@ -72,7 +73,8 @@ export function WhileAway({
   const p = usePlug(),
     m = useMemory(),
     { go } = useShell(),
-    play = usePlayed();
+    play = usePlayed(),
+    again = useAgainOnce(p, worstOf(val(useFeed<readonly Trade[] | null>(p.trades ?? nothing)), from, to), () => go('replay'));
   const since = useFeed<Dec | null>(useMemo(() => p.since?.(from) ?? nothing, [p, from]));
   const made = m.made(to, since, useFeed(p.who));
   const list = useMissed(from, to);
@@ -101,6 +103,11 @@ export function WhileAway({
       {list.length > (made ? 3 : 4) && (
         <button className="muted" onClick={() => open('history')}>
           {list.length - (made ? 3 : 4)} more
+        </button>
+      )}
+      {again && (
+        <button type="button" onClick={again}>
+          {AGAIN}
         </button>
       )}
     </Strip>

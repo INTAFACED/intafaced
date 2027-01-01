@@ -57,6 +57,12 @@ it('says what still trades after a close, with what is left of it', async () => 
   expect(everything, 'a market where nothing is open yet').toContain('sells up to 2 ETH, and can open a new short');
 });
 
+// Catches: a TWAP nobody knows the progress of, left out of the warning or said with less than it can still trade.
+it('counts all of it where nobody knows what has traded', async () => {
+  const { about } = await beside([{ ...buys, filled: null }]);
+  expect(await about(close())).toBe('A TWAP still buys up to 0.5 BTC, and can open a new long after this close.');
+});
+
 // Catches: a stop that is read as enough for a trade that is still growing, or a warning where nothing can be left without one.
 it('says that a stop is for what is open now while more is bought', async () => {
   const grows = await beside([buys]);

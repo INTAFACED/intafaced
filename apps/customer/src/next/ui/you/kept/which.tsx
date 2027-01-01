@@ -1,8 +1,10 @@
 /** Somebody can have several protected accounts: the one they made, and any they inherited. Which of them a page is about is always seen on it. */
 import { useEffect, useState, type JSX } from 'react';
 import { cmp } from '../../../base/dec.ts';
+import type { SomeRead } from '../../../base/known.ts';
 import type { Account, Request } from '../../../plug/protected.ts';
-import { useKnown, usePlug } from '../../columns/kit.tsx';
+import { usePlug, useSomeRead } from '../../columns/kit.tsx';
+import { useWhy } from '../../columns/state.tsx';
 import type { Act } from '../../columns/trail.ts';
 import { addressIn } from './ends.ts';
 import { sum } from './rescue.tsx';
@@ -18,8 +20,17 @@ export const alarmed = (account: Account): boolean =>
 export const requestFor = (all: readonly Request[] | null, account: Account | null): Request | null =>
   all?.find((one) => account !== null && same(one.account, account.address)) ?? null;
 
+/** Why nobody can say yet whether they have a protected account. */
+export function useUnread(): string | null {
+  const part = usePlug().protected;
+  return useWhy('Your protected money', part?.offer, part?.accounts);
+}
 export interface Picked {
-  readonly all: readonly Account[];
+  readonly all: SomeRead<Account>;
+  /** As `useUnread` says it. */
+  readonly unread: string | null;
+  /** It was read, and they have none. */
+  readonly none: boolean;
   /** Null: they have none, or the one that is asked for isn't known here, or not yet. */
   readonly account: Account | null;
   /** Null: one that isn't in the list. */
@@ -31,8 +42,9 @@ export interface Picked {
  */
 export function usePicked({ do: what, id }: Act, bad = false): Picked {
   const part = usePlug().protected,
-    own = useKnown(part?.accounts) ?? [],
-    looked = useKnown(bad ? part?.looked : undefined) ?? [],
+    unread = useUnread(),
+    own = useSomeRead(part?.accounts),
+    looked = useSomeRead(bad ? part?.looked : undefined),
     all = [...own, ...looked],
     page = `${what} ${id ?? ''}`,
     [picked, set] = useState<{ page: string; at: string | null } | null>(null),
@@ -46,11 +58,14 @@ export function usePicked({ do: what, id }: Act, bad = false): Picked {
   }, [at, first, page]);
   return {
     all,
+    unread,
+    none: unread === null && !all.length,
     account: at === undefined ? (all[0] ?? null) : (all.find((one) => same(one.address, at)) ?? null),
     pick: (address) => set({ page, at: address }),
   };
 }
-export function Which({ all, account, pick }: Picked): JSX.Element | null {
+export function Which({ all: some, account, pick }: Picked): JSX.Element | null {
+  const all = [...some];
   if (all.length < (account ? 2 : 1)) return null;
   return (
     <div className="k-which" role="group" aria-label="Which account">

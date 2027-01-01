@@ -13,7 +13,7 @@ import { atExit } from '../../base/exits.ts';
 import { makes } from '../columns/cents.ts';
 import { stopAction, stopCap } from '../../base/stop-words.ts';
 import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
-import { NOT_YET } from '../../base/known.ts';
+import { NOT_YET, someRead } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, MarketId, Owned } from '../../plug.ts';
 import type { Asset, Facts } from '../../plug/markets.ts';
@@ -43,6 +43,7 @@ import {
   when,
   whole,
   rough,
+  useSomeRead,
 } from '../columns/kit.tsx';
 import { isUnread, sells, staysInWallet } from '../columns/can.ts';
 import { useIdeasAt } from '../columns/ideas-at.ts';
@@ -96,7 +97,7 @@ export function Own({ id }: { id: string }): JSX.Element | null {
     return found ? `${found.market}:${found.size}` : '';
   });
   const holdings = known(plug.holdings.read()) ?? [],
-    positions = known(plug.positions.read()) ?? [];
+    positions = someRead(plug.positions.read());
   const mine = a ? holdings.filter((h) => h.asset === a.symbol && !h.onItsWay) : [],
     sell = !!a && sells(plug, a, mine),
     sellable = Boolean(a?.own || plug.money?.sale),
@@ -476,7 +477,7 @@ function OwnMargin({ id, market, margin }: { id: string; market: MarketId; margi
 function Waits({ a }: { a: Asset }): JSX.Element | null {
   const plug = usePlug(),
     m = useMarket(a.main),
-    orders = (useKnown(plug.orders) ?? []).filter((o) => a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target'),
+    orders = useSomeRead(plug.orders).filter((o) => a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target'),
     alerts = (useKnown(plug.daily?.alerts)?.list ?? []).filter((x) => a.markets.includes(x.market) && hasPlace(x));
   const all: { id: string; at: Dec | null; el: JSX.Element }[] = [
     ...orders.map((o) => {

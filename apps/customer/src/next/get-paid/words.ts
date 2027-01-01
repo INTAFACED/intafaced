@@ -53,7 +53,16 @@ const isUnchecked = ({ state, why }: Pick<Payment, 'state' | 'why'>): boolean =>
 /** All of it still waits for a yes. Nothing is frozen, so it isn't called paused. */
 export const isChecking = ({ state, payments }: Pick<Purchase, 'state' | 'payments'>): boolean =>
   state === 'paused' && payments.some(isUnchecked);
-export function paymentSays({ state, why, final }: Pick<Payment, 'state' | 'why' | 'final'>): string {
+/** It is in a block. Nothing that is built on it goes before the network can't take it back any more, and this is the one line that says so. */
+export const MAY_BE_UNDONE = 'For a few more minutes the network could still undo it.';
+/** They were told that it is paid, and it isn't any more. `again`: it is being sent once more, and whoever pays again would pay twice. */
+export const undoneSays = (again: boolean): string =>
+  again
+    ? 'The network took this payment back, so it isn’t paid. It’s being sent again: don’t pay twice.'
+    : 'The network took this payment back, so it isn’t paid.';
+export const isAgain = ({ undone, state }: Pick<Payment, 'undone' | 'state'>): boolean =>
+  undone === true && !['stopped', 'missed', 'stopping', 'to_sign'].includes(state);
+export function paymentSays({ state, why }: Pick<Payment, 'state' | 'why'>): string {
   if (isUnchecked({ state, why })) return 'Check in progress. Nothing is charged before it’s done';
   if (why !== null) return WHY[why];
   const say: Record<Payment['state'], string> = {
@@ -61,7 +70,7 @@ export function paymentSays({ state, why, final }: Pick<Payment, 'state' | 'why'
     held: 'On hold',
     planned: 'Scheduled',
     sending: 'Sending',
-    arrived: final ? 'Paid' : 'Confirming',
+    arrived: 'Paid',
     paid: 'Paid',
     stopping: 'Canceling',
     stopped: 'Canceled, not charged',
@@ -74,7 +83,7 @@ export function paymentSays({ state, why, final }: Pick<Payment, 'state' | 'why'
 export function nextSays({
   asks,
   payments,
-}: Pick<Purchase, 'asks'> & { readonly payments: readonly Pick<Payment, 'state' | 'why' | 'final'>[] }): string {
+}: Pick<Purchase, 'asks'> & { readonly payments: readonly Pick<Payment, 'state' | 'why'>[] }): string {
   if (asks === 'cheaper') return 'Charged once you authorize the lower price';
   const waits = payments.find(isUnchecked);
   return waits ? paymentSays(waits) : 'Charged automatically';
@@ -110,7 +119,10 @@ export function standing(p: Purchase): string {
   const { every, seat } = p,
     sent = outBefore(p),
     group = seat === null ? null : (seat.title ?? 'the group'),
-    until = p.paidUntil === null ? '' : when(p.paidUntil, every);
+    until = p.paidUntil === null ? '' : when(p.paidUntil, every),
+    undone =
+      p.kind !== 'member' && ['going', 'over'].includes(p.state) ? p.payments.find((one) => one.undone && one.state !== 'held') : undefined;
+  if (undone) return undoneSays(isAgain(undone));
   // What a freeze keeps back isn't on its way.
   switch (p.state === 'going' && p.payments.some(({ state, why }) => state === 'held' && why === 'paused') ? 'paused' : p.state) {
     case 'to_sign':
@@ -129,9 +141,9 @@ export function standing(p: Purchase): string {
       if (p.kind === 'member' && !hasPaid(p) && p.next !== null)
         return `Membership active. The first payment is on ${when(p.next.at, every)}, and nothing before it.`;
       return p.kind === 'member'
-        ? `Membership active. Paid until ${until}${p.payments.some(({ state, final }) => state === 'arrived' && !final) ? '. Awaiting network confirmation' : ''}.`
+        ? `Membership active. Paid until ${until}${p.payments.some(({ state, final }) => state === 'arrived' && !final) ? `. ${MAY_BE_UNDONE}` : '.'}`
         : p.payments[0]?.final === false
-          ? `${p.leader.handle === null ? 'The seller' : who(p.leader.handle)} received it. Awaiting network confirmation.`
+          ? `${p.leader.handle === null ? 'The seller' : who(p.leader.handle)} received it. ${MAY_BE_UNDONE}`
           : `${p.leader.handle === null ? 'The seller' : who(p.leader.handle)} received it.`;
     case 'short': {
       const out = p.outAt === null || (seat !== null && seat.state !== 'in') ? '' : ` You have access until ${when(p.outAt, every)}.`;
