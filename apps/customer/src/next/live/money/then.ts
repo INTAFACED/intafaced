@@ -612,13 +612,13 @@ function groundNow(key: string, firstOnly: boolean) {
     const savings = of === 'recorded' ? inSavings(get) : null;
     const grown = savings && has(savings) ? savings.value.grown : undefined;
     const unseen = of === 'recorded' ? unseenIn(lying, (one) => unexplained(one.where, holdings, known), lists.value.passages) : [];
-    const unlisted = of === 'recorded' ? unlistedIn(lying, (one) => unexplained(one.where, holdings, known)) : [];
+    const unsaid = of === 'recorded' ? unlistedIn(lying, (one) => unexplained(one.where, holdings, known)) : [];
     return {
       value: {
         time,
         ...(grown === undefined ? {} : { grown }),
         unseen,
-        unlisted,
+        unlisted: unsaid,
         lists: lists.value,
         holdings: lying,
         records,
