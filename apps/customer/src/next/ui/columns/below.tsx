@@ -36,7 +36,7 @@ export function Stops({
         at = mine ? now!.stop : (e?.trigger ?? null),
         brings = mine ? now!.brings : atExit(e),
         blind = unread(p, what),
-        noun = what === 'stop' ? stopNoun(p.side) : 'target',
+        noun = what === 'stop' ? stopNoun(p.side) : 'take profit',
         b = baseOf(plug, p.market),
         m = marketsBy(plug).get(p.market) ?? null;
       return (
@@ -76,7 +76,7 @@ export function Stops({
     const v = sum(what);
     return v ? (
       <Fact
-        name={what === 'stop' ? `If every ${sg} fires` : 'If every target is reached'}
+        name={what === 'stop' ? `If every ${sg} fires` : 'If every take profit is reached'}
         b={<b className={tone(v)}>{cash(v, true)}</b>}
         c=""
       />
@@ -89,7 +89,7 @@ export function Stops({
       {total('stop')}
       {targets ? (
         <>
-          <Part name="Your targets" a="price" b="change" c="gap / time" />
+          <Part name="Your take profits" a="price" b="change" c="gap / time" />
           {list.map(row('target'))}
           {total('target')}
         </>

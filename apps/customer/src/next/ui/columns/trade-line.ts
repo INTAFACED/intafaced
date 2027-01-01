@@ -26,3 +26,11 @@ export function byItsStop(
   const t = trades?.find((x) => x.closingFillId !== undefined && (x.closingFillId === l.id || !!l.parts?.includes(x.closingFillId)));
   return t?.ended === 'stop' ? `${b} hit its ${stopNoun(t.side)}` : null;
 }
+
+/** Older activity can still arrive with the previous exit names. */
+export const briefTrade = (text: string): string =>
+  text
+    .replace(/closed at its (?:target|take profit)/, 'hit its take profit')
+    .replace(/closed by its (?:auto-sell|auto-close|stop(?: loss)?)/, 'hit its stop loss')
+    .replace(/ at [\d.,]+$/, '')
+    .replace(/ · \d+ h$/, '');
