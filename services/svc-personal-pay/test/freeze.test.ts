@@ -330,6 +330,38 @@ it.each([1, 2, 3])('frozen right after answer %i, what says that nothing of it h
   );
 });
 
+// Catches: a payment that goes after its stop was taken, because the last question about a freeze was still out.
+it('stopped while it is asked for the last time, it isn’t sent', async () => {
+  const [zoe, kai] = [await w.person('zoe', { dollars: 20 }), await w.person('kai')];
+  const [pay, link] = [await words(zoe, 'kai', '5'), await newLink(zoe, '7')];
+  const atLast = (then: () => Promise<unknown>) => {
+    let asked = 0;
+    w.freezeAsked = async (id) => {
+      if (id !== zoe.id || ++asked !== 3) return;
+      w.freezeAsked = null;
+      await then();
+    };
+  };
+  atLast(async () => {
+    const { toSign } = await w.ok(zoe, call.PAYMENT_STOP_WORDS, { at: pay.at });
+    await w.ok(zoe, call.PAYMENT_STOP, { at: pay.at, body: await w.sign(zoe, toSign) });
+  });
+  await w.ok(zoe, call.PAYMENT_SIGN, pay);
+  await until('it to be stopped', () => w.payment(zoe, pay.id), { good: (p) => p.transaction !== null });
+  expect(await got(zoe, kai)).toEqual([]);
+  atLast(async () => {
+    const { toSign } = await w.ok(zoe, call.LINK_BACK_WORDS, { at: link.at });
+    await w.ok(zoe, call.LINK_TAKE_BACK, { at: link.at, body: await w.sign(zoe, toSign) });
+  });
+  await w.ok(zoe, call.LINK_SIGN, link);
+  await until('it to be asked three times', () => w.freezeAsked, { good: (is) => is === null, everyMs: 5 });
+  await both();
+  expect(await w.chain.transfers(zoe.wallet.address, w.app.network.vault)).toEqual([]);
+  await w.chain.finish();
+  await w.until('it to be stopped for good', () => w.payment(zoe, pay.id), 'stopped');
+  expect([await got(zoe, kai), await w.balance(zoe)]).toEqual([[], usd(20)]);
+});
+
 // Catches: "nothing was sent" because one node no longer knows a payment that another one still has, and a payment that we send again by ourselves.
 it.each(['arrives', 'is left alone'])('what was handed in and forgotten by a node says that it can still arrive, and %s', async (then) => {
   const one = then === 'arrives' ? 'a' : 'b';

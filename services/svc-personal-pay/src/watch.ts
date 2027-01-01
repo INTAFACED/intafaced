@@ -389,6 +389,8 @@ export class Watch {
         await may();
         return;
       }
+      // They can have stopped it while that was asked, and then it is never sent.
+      if (!(await write(tx))) return;
       await client.sendRawTransaction({ serializedTransaction: raw });
       this.stopAt('sent');
       // Only now is a trouble of before over.
