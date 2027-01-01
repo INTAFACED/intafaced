@@ -738,6 +738,64 @@ test('the file of a month has a row of its own under the figures', () => {
   act(() => root.unmount());
 });
 
+// Catches: eleven lines of a month printed over each other, and "You have now" behind the note (#22828). The heights are those of the card at 1440 × 900.
+test.each([
+  ['eleven lines with a note', { savings: '3.2', apart: '-12.5', corrected: '0.17' }, 86, true],
+  ['eight lines', {}, 30, false],
+] as const)('a month whose lines don’t fit one under the other has two columns: %s', (_, more, foot, two) => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      readonly #tell: (told: readonly unknown[]) => void;
+      constructor(tell: (told: readonly unknown[]) => void) {
+        this.#tell = tell;
+      }
+      observe(): void {
+        this.#tell([]);
+      }
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  );
+  const high = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.classList.contains('mo-in') ? 194 : this.classList.contains('mo-foot') ? foot : 0;
+  });
+  const month = partial<Statement>({
+      id: '2026-12',
+      name: 'December 2026',
+      from: Date.UTC(2026, 11, 1),
+      running: true,
+      start: '100',
+      end: '95.87',
+      in: '10',
+      out: '-2',
+      trading: '-5',
+      coins: '1',
+      funding: '-1',
+      fees: '-1',
+      note: 'TEST',
+      ...more,
+    }),
+    plug = partial<Plug>({ who: signedIn, money: partial<Money>({ statements: live([month]) }) }),
+    box = document.createElement('div'),
+    root = createRoot(box);
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <Months />
+        </HouseIs.Provider>,
+      ),
+    );
+    expect(box.querySelectorAll('.mo-line')).toHaveLength(two ? 11 : 8);
+    expect(box.querySelector('.mo-lines')!.classList.contains('two')).toBe(two);
+  } finally {
+    act(() => root.unmount());
+    high.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
 // Catches: "… and was found only…", the note under a month with a correction cut after two lines at 1440 × 900 (#22351).
 test('the note of a month is never cut off in a low box', () => {
   const rules = readFileSync('src/next/ui/glass/money.css', 'utf8').replace(/\s+/g, ' ');

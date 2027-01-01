@@ -2135,6 +2135,7 @@ live/money/past.ts
   =futures → sub#0:futures | sub#1:fees | add#0:futures | add#1:amount
   =gone → worth
   =halves → proof.value
+  =inCoins → value
   =inTrading → amount
   =inWallet → amount
   =isPlain → amount
@@ -2143,7 +2144,7 @@ live/money/past.ts
   =lay → add#0:then | add#1:by
   =left → sub#0:dollars | sub#1:worth | sub#1:made
   =made → sub#0:worth | sub#1:worth
-  =more → add#0:inTrading | add#1:trading | add#0:until | add#1:drift | sub#1:wrote
+  =more → add#0:until | add#1:drift | sub#1:wrote
   =names → each ×2
   =others → sub#0:sum | sub#1:coins | add#1:fees
   =put → add#0:put | add#1:value

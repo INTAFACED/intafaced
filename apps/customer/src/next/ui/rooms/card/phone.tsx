@@ -7,6 +7,7 @@ import { useOpens } from '../../phone/opens.ts';
 import { Pane } from '../../phone/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Plate } from './metal.tsx';
+import { More } from './more.tsx';
 import {
   Bad,
   Can,
@@ -127,6 +128,7 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
             <Head>Your cards</Head>
             <Pile now={now} engine={engine} to={to} making={making} />
           </Pane>
+          <More engine={engine} Pane={Pane} />
           {now.makes === false ? null : (
             <Pane label="Card types">
               <Head>Card types</Head>

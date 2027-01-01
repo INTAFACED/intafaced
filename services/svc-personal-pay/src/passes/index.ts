@@ -137,7 +137,7 @@ export class ShopPasses {
     const [mine] = await sql<PassRow[]>`SELECT * FROM shop_passes WHERE id::text = ${id} AND owner = ${who.id}`;
     const { row, spend } = await this.payment(sql, who, mine);
     if (stateOfSpend(this.app, spend) !== 'paid' || row.box === null) throw notReady();
-    await awake(this.app, who.id);
+    await awake(this.app, who.id, { pays: false });
     return { id: row.id, code: this.box.open(row.id, row.box) };
   }
   /** What they say they have paid with it. It moves no money: no till tells us, and it only says what is left. */

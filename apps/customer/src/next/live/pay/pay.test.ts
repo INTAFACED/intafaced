@@ -820,6 +820,11 @@ describe('paying somebody', () => {
     expect(away()).toBe(true);
     s.list.set({ ...emptyOverview, standing: { ...standing, service: 'off', seesNetwork: false } });
     expect(known(s.pay.now.read()).off).toMatch(/are stopped/);
+    expect(known(s.pay.now.read()).halted).toBeUndefined();
+    expect(away()).toBeUndefined();
+    // Paused for everybody: said before they fill anything in, and not as if it couldn't be reached.
+    s.list.set({ ...emptyOverview, standing: { ...standing, service: 'on', seesNetwork: true, stopped: true } });
+    expect(known(s.pay.now.read())).toMatchObject({ off: expect.stringMatching(/paused for everybody/), halted: true });
     expect(away()).toBeUndefined();
   });
 

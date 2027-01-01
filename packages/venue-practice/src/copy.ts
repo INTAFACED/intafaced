@@ -281,6 +281,7 @@ function writeOrders(
     readonly size: Amount;
     readonly far: Amount;
   }[] = [];
+  const entries = new Map(orders.map((one) => [one.id, one]));
   for (const o of orders) {
     const pair = coins.pairs.get(o.coin);
     const coin = pair && pair.paidIn === DOLLAR ? OWNABLE.get(pair.token) : undefined;
@@ -291,7 +292,10 @@ function writeOrders(
     }
     const position = s.positions.get(symbol)?.size ?? ZERO;
     const closes = position !== ZERO && position > ZERO === (o.side === 'sell');
-    const size = o.wholePosition && o.size === ZERO ? abs(position) : o.size;
+    // For the whole position it has no size of its own. Behind an entry that is what will be open once that has filled, so it counts here already.
+    const entry = o.behind === null ? undefined : entries.get(o.behind);
+    const then = entry ? add(position, entry.side === 'buy' ? entry.size : sub(ZERO, entry.size)) : position;
+    const size = o.wholePosition && o.size === ZERO ? abs(then) : o.size;
     const { kind } = o;
     if (kind === 'unknown' || (pair && kind !== 'limit') || (size === ZERO && !o.wholePosition)) leave(o, 'unknown_kind');
     else if (o.closesOnly && !closes && o.behind === null) leave(o, 'closes_nothing');

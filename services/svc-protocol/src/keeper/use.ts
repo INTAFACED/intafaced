@@ -50,6 +50,12 @@ const HELD: Readonly<Record<Held, () => ReturnType<typeof refusal>>> = {
       'protocol.protected_account_freeze_unread',
       'nobody could say whether the account is frozen, so this wasn’t handed in.',
     ),
+  stopped: () =>
+    refusal(
+      'PRECONDITION_FAILED',
+      'protocol.protected_account_stopped',
+      'payments are stopped for everybody right now, so this wasn’t handed in.',
+    ),
 };
 
 const NOT_WITH: Readonly<Record<NotWith, () => ReturnType<typeof refusal>>> = {
@@ -167,7 +173,7 @@ export function protectedAccountUse({
       on(chainId, async (at) => {
         const call = { by: userId, from: getAddress(from), data: hexOf(data) };
         const held = await whileFrozen.heldFor({ ...at, chainId }, call, userId);
-        if (held) return { is: 'refused', why: held === 'frozen' ? 'frozen' : 'freeze unread' };
+        if (held) return { is: 'refused', why: held === 'unanswered' ? 'freeze unread' : held };
         const not = await whichWallet.against(at, call);
         if (not) return { is: 'refused', why: not === 'unread' ? 'wallet unread' : not };
         const of = { chainId, signer: call.from };

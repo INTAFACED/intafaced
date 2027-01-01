@@ -131,6 +131,20 @@ it('says what keeps a bill from leaving the wallet', async () => {
   }
 });
 
+// Catches: "Only $0.34 more can leave Spending right now" to somebody with all their dollars in the wallet, when it is the wallet's limit that stops the bill.
+it('names the wallet and its limit to somebody with nothing in Spending', async () => {
+  const quote: BankPart['quote'] = async (payee, minor) => ({
+      ...{ payee, minor, fee: '0', debit: minor, currency: 'USD' },
+      preview: { atMs: String(Date.now()), perDollar: '100', nowLeft: '90', dayLeft: '90', wallet: PARTNER },
+    }),
+    page = await open('200', { quote }, {}, { today: { left: '90', more: null } });
+  expect(page.host.querySelector('[role=radio][aria-checked=true]')?.textContent).toMatch(/^Your wallet/);
+  expect(page.host.textContent).toContain('Your limit lets $90.00 go now.');
+  expect(page.host.textContent).not.toContain('can leave Spending');
+  expect(page.hold().disabled).toBe(true);
+  page.end();
+});
+
 // Catches: "Bring $60 from Spending first" under a limit that would stop the bill all the same.
 it('offers to bring what is missing only where the bill can be paid after it', async () => {
   for (const [now, offers] of [

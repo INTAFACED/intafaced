@@ -291,7 +291,7 @@ const HEARD = [
   'label',
 ];
 /** What stands in these is no text of ours. */
-const OWN = new Set(['style', 'script', 'textarea', 'input', 'code', 'pre']);
+export const OWN: ReadonlySet<string> = new Set(['style', 'script', 'textarea', 'input', 'code', 'pre']);
 
 /** The children of an element with their words said. Each element keeps its place among them, so none is built anew and no field loses the hand. */
 export function childrenSaid(all: readonly unknown[], said: Said): readonly unknown[] {

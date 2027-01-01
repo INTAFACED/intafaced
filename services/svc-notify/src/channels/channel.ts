@@ -93,6 +93,8 @@ const PHONE_KINDS: Readonly<Record<string, 'always' | 'choice'>> = {
   'trade.risk.liquidation': 'always',
   'bank.bill.missed': 'always',
   'bank.shop.other_number': 'always',
+  // Only to the card's owner. They have five minutes, and no answer is a no.
+  'money.card_asks': 'always',
   'protocol.protected_account.own.payment_asked': 'always',
   'protocol.protected_account.own.leave_asked': 'always',
   'protocol.protected_account.own.change_asked': 'always',

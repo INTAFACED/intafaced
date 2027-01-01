@@ -1115,6 +1115,10 @@ export const REFUSED = {
     'Esta clave no abre ninguna tienda. Creá una nueva en Cobrar.',
   ],
   'get_paid.shut': ['This link takes no payments right now.', 'Este enlace no recibe pagos ahora.'],
+  'get_paid.stopped': [
+    'Payments are paused for everybody right now. Nothing was sent.',
+    'Los pagos están en pausa para todos ahora. No se envió nada.',
+  ],
   'get_paid.sign_in': ['Sign in first.', 'Primero iniciá sesión.'],
   'get_paid.signature_wrong': ['The signature doesn’t fit. Nothing was sent.', 'La firma no coincide. No se envió nada.'],
   'get_paid.signatures_missing': ['Something isn’t signed yet. Nothing was sent.', 'Falta firmar algo. No se envió nada.'],
@@ -1153,6 +1157,10 @@ export const REFUSED = {
     'No podemos revisar ahora si tu cuenta está congelada. Probá de nuevo en un momento. Por más que aprietes, sale una sola vez.',
   ],
   'personal_pay.frozen': ['Paused: you froze your account. Nothing was sent.', 'En pausa: congelaste tu cuenta. No se envió nada.'],
+  'personal_pay.stopped': [
+    'Payments are paused for everybody right now. Nothing was sent.',
+    'Los pagos están en pausa para todos ahora. No se envió nada.',
+  ],
   'personal_pay.held_back': [
     'Not paid: your account was frozen. Nothing was sent. Open it again to pay it now.',
     'No pagado: tu cuenta estaba congelada. No se envió nada. Abrilo de nuevo para pagarlo ahora.',

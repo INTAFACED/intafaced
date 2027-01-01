@@ -210,6 +210,9 @@ it('the second person pays out of the owner’s wallet up to the limit, and abov
   expect(await w.balance(ada)).toBe(left);
   const { asks } = await list(ada);
   expect(asks).toMatchObject([{ id: dear.id, card: id, who: 'rio', payee: 'Warung Ibu Sari', amount: '500' }]);
+  // svc-money took the question for their phone. What was never asked isn't told.
+  const told = await w.app.sql<{ id: string }[]>`SELECT id FROM spends WHERE ask_told_at IS NOT NULL`;
+  expect(told.map((one) => one.id)).toEqual([dear.id]);
   // Nobody but the owner answers, and nobody signs in their place.
   const answer = await yes(ada, dear);
   expect(await w.no(rio, CARD_ASK_ANSWER, answer)).toBe('404 personal_pay.not_found');
@@ -311,6 +314,36 @@ it('one press ends every shared card, also in a frozen account, and the leave in
   const again = await card(cy, rex, '3');
   await pay(rex, again, '3');
   expect(await w.balance(cy)).toBe(usd(96));
+});
+
+// Catches: somebody else's card that still pays out of a wallet while nobody can be paid, and one that can't be ended then.
+it('while payments are paused for everybody the card pays nothing, and ending it goes at once', async () => {
+  const [dot, ray] = [await w.person('dot', { dollars: 100 }), await w.person('ray')];
+  const id = await card(dot, ray, '10');
+  const [small, big] = [offer(ray, id, '5'), offer(ray, id, '50')];
+  await shop.offer(small);
+  await shop.offer(big);
+  const pressed = await press(ray, small);
+  await w.ok(ray, SPEND_SIGN, await press(ray, big, true));
+  const answer = await yes(dot, big);
+  try {
+    for (const halted of [true, null]) {
+      w.halted = halted;
+      expect(await w.no(ray, SPEND_SIGN, pressed)).toBe('503 personal_pay.stopped');
+      expect(await w.no(dot, CARD_ASK_ANSWER, answer)).toBe('503 personal_pay.stopped');
+      await w.rounds(3);
+      expect(await w.balance(dot)).toBe(usd(100));
+    }
+    w.halted = false;
+    await w.ok(ray, SPEND_SIGN, pressed);
+    await paid(small);
+    w.halted = true;
+    await w.ok(dot, HELD_CARD_END, { at: { id }, body: {} });
+    await until('it to be over', () => list(dot), { good: ({ cards }) => cards.every((c) => c.state === 'ended') });
+    expect(await w.balance(dot)).toBe(usd(95));
+  } finally {
+    w.halted = false;
+  }
 });
 
 it('the owner’s own limit of the day counts all that a shared card can take, for as long as it lives', async () => {

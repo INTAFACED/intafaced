@@ -390,8 +390,9 @@ export class Watch {
    * never called a wallet that is short. What comes to them comes all the same.
    */
   private asksOnce(head: Head): (p: PaymentRow) => Promise<boolean> {
-    const { sql, freeze, log } = this.app;
+    const { sql, freeze, stop, log } = this.app;
     let silent = false;
+    let halted = false;
     return async (p) => {
       let pauses: readonly Pause[] | null = null;
       if (!silent)
@@ -402,13 +403,14 @@ export class Watch {
             log.warn({ err: messageOf(err) }, 'nobody says whether an account is frozen');
             return null;
           });
-      if (pauses === null) {
-        await sql`UPDATE payments SET sent_at = now(), problem = 'unasked' WHERE id = ${p.id} AND outcome IS NULL AND seen IS NULL`;
+      const due = sinceWhen(p, head);
+      if (pauses?.some((pause) => isOverdue(pause, due))) {
+        await this.skip(p);
         return false;
       }
-      const due = sinceWhen(p, head);
-      if (!pauses.some((pause) => isOverdue(pause, due))) return true;
-      await this.skip(p);
+      // What is left at an address goes back to whoever sent it there. That pays nobody, so a stop for everybody doesn't hold it.
+      if (pauses !== null && (p.kind === 'rest' || !(halted ||= await stop.stopped()))) return true;
+      await sql`UPDATE payments SET sent_at = now(), problem = 'unasked' WHERE id = ${p.id} AND outcome IS NULL AND seen IS NULL`;
       return false;
     };
   }

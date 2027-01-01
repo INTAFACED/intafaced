@@ -224,6 +224,7 @@ export class Promises {
       await this.tell();
       await this.askAgain();
       await this.tellBack();
+      await this.tellAsks();
     } catch (err) {
       this.told = false;
       this.parts.log.warn({ err: messageOf(err) }, 'what was signed could not be told');
@@ -296,6 +297,21 @@ export class Promises {
         await sql`UPDATE spends SET back_told = ${s.txs.join(' ') + (s.sure ? ' sure' : '')} WHERE id = ${s.id}`;
       } catch (err) {
         log.warn({ err: messageOf(err) }, 'what came back could not be told');
+      }
+  }
+
+  /** What waits for the yes of a card's owner. They have a few minutes, so their phone hears of it as soon as it is asked. */
+  private async tellAsks(): Promise<void> {
+    const { sql, door, log } = this.parts;
+    const all = await sql<SpendRow[]>`
+      SELECT * FROM spends WHERE ask_at IS NOT NULL AND ask_told_at IS NULL AND NOT is_signed AND held_at IS NULL AND outcome IS NULL AND seen IS NULL
+        AND ask_at > now() - interval '4 minutes' ORDER BY ask_at LIMIT ${PAGE}`;
+    for (const s of all.filter(isFixed))
+      try {
+        await door.cardAsks({ userId: payerOfSpend(s).id, key: spendKey(s), amount: toAmount(BigInt(s.units)) });
+        await sql`UPDATE spends SET ask_told_at = now() WHERE id = ${s.id}`;
+      } catch (err) {
+        log.warn({ err: messageOf(err) }, 'a question to a card’s owner could not be told');
       }
   }
 

@@ -137,12 +137,21 @@ fn a_refund_whose_dollars_have_not_come_back_keeps_the_day_open() {
         ("sale", Json::str(&sale)),
         ("minor", Json::str("18522")),
     ]);
-    let _held = call(&k, OTHER, CUSTOMER, "bankPay.tillRefund", &back);
+    // While payments are stopped for everybody none is begun, so nothing is left half done.
+    let refused = call(&k, OTHER, CUSTOMER, "bankPay.tillRefund", &back);
+    assert_eq!(refused.code(), "bank.posting_frozen");
     let again = |ms: i64| {
         k.db.client()
             .execute("UPDATE bank.shop_refunds SET retry_ms=$1", &[&ms])
             .unwrap();
     };
+    // One that was begun before: the partner gave it back, its answer got lost, and the stop came before the dollars.
+    k.posting.freeze(false);
+    bank.rehearse(&["lose", "refund", "1"]);
+    let _lost = call(&k, OTHER, CUSTOMER, "bankPay.tillRefund", &back);
+    k.posting.freeze(true);
+    again(0);
+    let _held = k.door.run_bank_orders();
     again(i64::MAX);
     bank.rehearse(&["clock", DAY]);
     assert_eq!(text(looked(&k).last().unwrap(), "state"), "open");

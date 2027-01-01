@@ -411,6 +411,30 @@ it('what is painted stays covered when the language changes under the veil, and 
   speakEnglish();
   expect(paint()).toBe('Close $1,234.50');
 });
+// Catches: the stylesheet of a kept picture, letters and all, that is looked for among the sentences and holds the page up for minutes (#22775).
+it('a stylesheet that is written past React is no text', async () => {
+  // Every browser has this setter on Node, and here it stands on Element.
+  const inBrowser = Object.getOwnPropertyDescriptor(Element.prototype, 'textContent')!,
+    here = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent')!;
+  Reflect.deleteProperty(Element.prototype, 'textContent');
+  Object.defineProperty(Node.prototype, 'textContent', inBrowser);
+  vi.resetModules();
+  const { speakSpanish, speakEnglish } = await import('./spanish/index.ts'),
+    written = (name: string): string | null => {
+      const one = document.createElement(name);
+      one.textContent = 'Close';
+      return one.textContent;
+    };
+  try {
+    speakSpanish();
+    expect(['p', 'style', 'script'].map(written)).toEqual(['Cerrar', 'Close', 'Close']);
+  } finally {
+    speakEnglish();
+    Object.defineProperty(Element.prototype, 'textContent', inBrowser);
+    Object.defineProperty(Node.prototype, 'textContent', here);
+    vi.resetModules();
+  }
+});
 // Catches: a row that opens something and says that it is open, because its word stands in an element inside the button.
 it('a row that is pressed says what it does, and an open order is still open', async () => {
   const { Row } = await import('../../ui/you/parts.tsx');

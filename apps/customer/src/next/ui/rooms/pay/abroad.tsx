@@ -12,6 +12,7 @@ import { known, useLive } from '../../../base/use-live.ts';
 import type { AbroadCode, AbroadPart, AbroadSaid, PayPart, ShopCode } from '../../../plug/rooms/pay.ts';
 import type { Page } from '../../columns/trail.ts';
 import { HouseIs, Sign, usePlug } from '../../columns/kit.tsx';
+import { HALTED } from '../../../base/stopped.ts';
 import { FROZEN } from '../../pay/words.ts';
 import { Letter, ReceiptNo, Sum, afterSays, canUse, useAsked, useOne } from '../family.tsx';
 import { LoanFor } from '../borrow/to-pay.tsx';
@@ -165,7 +166,7 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
     most = WAYS[wayIn(currency)].most,
     over = !!price && cmp(price.amount, most) > 0,
     limit = price && limitNo(now, price.amount),
-    stops = frozen ? FROZEN : now?.stopped ? 'You stopped payments, so nothing goes out.' : null,
+    stops = frozen ? FROZEN : now?.halted ? HALTED : now?.stopped ? 'You stopped payments, so nothing goes out.' : null,
     ready = !!price && !busy && frozen === false && !stops && !over && !limit && has !== undefined && has !== null && !lacks,
     brings = bringFor(now, lacks),
     isShort = !!lacks && !stops && !over && !limit,
