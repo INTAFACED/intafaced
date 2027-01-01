@@ -76,6 +76,8 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
         : { PROTOCOL_WALLET_SANCTIONS: 'TEST:0xe6d1aB28c0f3477FdBdAC2df19743CEae59e8A83' }),
       // Whether somebody's account is paused, asked right before a wallet of ours signs and before anything goes to protected money.
       IDENTITY_URL: urlOf('identity'),
+      // Whether a permission is the one that closes trades in a freeze. Trade says no to each until its own switch is on.
+      TRADE_URL: urlOf('trade'),
       ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'off'
         ? {}
         : process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey'

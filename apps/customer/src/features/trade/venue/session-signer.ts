@@ -41,6 +41,8 @@ export interface SessionSigning {
   readonly live: HeldKey | null;
   /** Every key may have ended, as in a frozen account: the wallet signs by itself what only closes or takes back, and no key is made for it. */
   readonly closesByWallet?: boolean;
+  /** The exchange takes no close from a wallet itself: the wallet confirms once, and our service signs each close for a few minutes. */
+  readonly serviceCloses?: boolean;
   /** Nobody could say whether the account is frozen, so nothing on the screen may say that it is. */
   readonly freezeUnread?: boolean;
 }
@@ -48,7 +50,7 @@ export interface SessionSigning {
 /** What the wallet may sign by itself where every key has ended: one order that only closes, or that waiting orders are taken back. */
 export const byItself = (intent: Parameters<typeof closesAtOnce>[0]): boolean => intent.kind === 'cancel_orders' || closesAtOnce(intent);
 
-export type SignerChoice = { readonly signer: DeskSigner } | { readonly needs: 'session' };
+export type SignerChoice = { readonly signer: DeskSigner } | { readonly needs: 'session' | 'closing' };
 
 export function chooseSigner(
   kind: VenueIntent['kind'],
@@ -60,7 +62,7 @@ export function chooseSigner(
   const asOwner = { signer: { role: 'owner', address: owner.toLowerCase() } } as const;
   if (!SESSION_SIGNED_KINDS.has(kind)) return asOwner;
   if (earlier) return { signer: earlier };
-  if (session?.closesByWallet && intent && byItself(intent)) return asOwner;
+  if (session?.closesByWallet && intent && byItself(intent)) return session.serviceCloses ? { needs: 'closing' } : asOwner;
   if (session?.live) return { signer: { role: 'agent', address: session.live.address.toLowerCase() } };
   if (session?.tradesSignedBy === 'session_key') return { needs: 'session' };
   return asOwner;
@@ -148,6 +150,27 @@ async function approveKey(d: SessionStartDeps, address: string): Promise<Session
     if (started.code === 'trade.venue_session_key_reused') d.forget();
     return { kind: 'refused', code: started.code ?? null, message: started.message };
   }
+  return confirmKey(d, address, started);
+}
+
+/** The key our service closes with while the account is frozen: no browser ever has it. */
+export interface ClosingKey {
+  readonly address: string;
+  readonly until: number;
+}
+type Confirming = Pick<SessionStartDeps, 'submit' | 'sign' | 'connect' | 'owner' | 'on'>;
+export async function startClosing(
+  d: Confirming & { readonly sessions: Pick<TradingSessionApi, 'startClosing'> },
+): Promise<{ readonly key: ClosingKey } | SessionStartResult> {
+  const started = await whenConnected(d, () => d.sessions.startClosing(d.owner));
+  if ('kind' in started) return started;
+  if (!started.ok) return { kind: 'refused', code: started.code ?? null, message: started.message };
+  const { agentAddress: address, closesUntil } = started.data;
+  const result = await confirmKey(d, address, started);
+  return result.kind === 'sent' && result.answer === 'accepted' ? { key: { address, until: Date.parse(closesUntil) } } : result;
+}
+
+async function confirmKey(d: Confirming, address: string, started: { readonly data: unknown }): Promise<SessionStartResult> {
   const parsed = preparedAnswerSchema.safeParse(started.data);
   if (!parsed.success) return { kind: 'refused', code: null, message: '' };
   const answer = parsed.data;

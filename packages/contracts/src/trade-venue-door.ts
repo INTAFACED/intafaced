@@ -128,6 +128,8 @@ export const venueStatusSchema = z.union([
     exitsOnTriggerEntry: z.boolean().optional(),
     tradesSignedBy: z.enum(['owner_wallet', 'session_key']).optional(),
     ownerSignsCloses: z.boolean().optional(),
+    /** While the account is frozen our service signs what only closes, for a few minutes after the wallet confirmed it once. */
+    serviceSignsCloses: z.boolean().optional(),
     withdrawalChainId: z.number().int().positive().nullable().optional(),
     withdrawalNetworks: z.array(venueWithdrawalNetworkSchema).optional(),
     scheduledCancel: z

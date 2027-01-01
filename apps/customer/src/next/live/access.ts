@@ -20,9 +20,12 @@ import {
   keys,
   noOrders,
   NOT_WHAT_WAS_ASKED,
+  startClosing,
   startSession,
   venueApi,
   type Acting,
+  type ActionResult,
+  type ClosingKey,
   type SessionSigning,
   type SignedOn,
   type VenueStatus,
@@ -161,6 +164,9 @@ const START_AGAIN_MS = [1_000, 2_000, 4_000] as const;
 const START_MOST_MS = 12_000;
 const NOT_STARTED = 'Our own service didn’t answer, so trading isn’t allowed and nothing was sent. Try again in a moment.';
 const ALLOWED_MS = 60_000;
+/** A close has to arrive before its key ends. */
+const CLOSES_STILL_MS = 15_000;
+const NOT_CONFIRMED = 'The exchange hasn’t confirmed it. Nothing was closed. Try again in a moment.';
 const ALL = ['trading', 'fee', 'stops'] as const;
 
 export function createAccess(person: Person, wallet: Wallet) {
@@ -199,8 +205,11 @@ export function createAccess(person: Person, wallet: Wallet) {
    * signature lets nobody do anything else, so it is never the riskier one.
    */
   async function closesByWallet(lacks: boolean): Promise<boolean> {
-    const is = byKey() && status()?.ownerSignsCloses === true && owner() !== null && (await isFrozen(lacks));
-    byWallet = is ? 'frozen' : lacks && is === null ? 'unread' : null;
+    const byService = status()?.serviceSignsCloses === true,
+      bySelf = status()?.ownerSignsCloses === true;
+    const is = byKey() && (bySelf || byService) && owner() !== null && (await isFrozen(lacks));
+    // Our service closes only for an account that it knows is frozen.
+    byWallet = is ? 'frozen' : bySelf && lacks && is === null ? 'unread' : null;
     // What holds the order against its review is there before the press, and says itself when it isn't.
     if (byWallet) void import('../../features/protocol/embedded-wallet/own-close').catch(() => undefined);
     return byWallet !== null;
@@ -210,7 +219,9 @@ export function createAccess(person: Person, wallet: Wallet) {
   const session = (): SessionSigning => ({
     tradesSignedBy: status()?.tradesSignedBy ?? 'owner_wallet',
     live: byKey() && keyFor(current, held) === 'use' ? held : null,
-    ...(byWallet ? { closesByWallet: true, freezeUnread: byWallet === 'unread' } : {}),
+    ...(byWallet
+      ? { closesByWallet: true, freezeUnread: byWallet === 'unread', ...(status()?.ownerSignsCloses ? {} : { serviceCloses: true }) }
+      : {}),
   });
   const connect: Acting['connect'] = async (address) => {
     const answer = await connectWallet(createVenueWalletApi(person.api()), address, (request) => wallet.sign(request, chain()));
@@ -218,6 +229,44 @@ export function createAccess(person: Person, wallet: Wallet) {
     if (answer.status === 'refused') return { ok: false, detail: refusedAs(answer.failure).words };
     return { ok: false, detail: answer.status === 'failed' ? answer.message : null };
   };
+  /** The key our service closes with while the account is frozen, and whose it is. One press of the wallet is enough for several closes. */
+  let closer: { readonly who: string; readonly key: Promise<ClosingKey | ActionResult> } | null = null;
+  const closing = async (): Promise<Awaited<ReturnType<NonNullable<Acting['closing']>>>> => {
+    const [mine, userId, on] = [owner(), person.userId(), status()];
+    if (!mine || !userId || !on) return { kind: 'wallet_failed', message: SAY['Signer not on venue network'] };
+    const who = whose(userId, mine);
+    const had = closer?.who === who ? closer : null;
+    const was = had && (await had.key);
+    const isOver = !was || 'kind' in was || was.until <= Date.now() + CLOSES_STILL_MS;
+    // Closes of several markets go out together, and whoever was first has asked for all of them.
+    if (isOver && (closer === had || closer?.who !== who)) closer = { who, key: confirmClosing(mine, on) };
+    const key = await closer!.key;
+    return 'kind' in key ? key : { role: 'agent', address: key.address };
+  };
+  async function confirmClosing(mine: string, on: VenueUp): Promise<ClosingKey | ActionResult> {
+    const sessions = createTradingSessionApi(person.api());
+    const given = await startClosing({
+      sessions,
+      submit: venueApi(person.api()).submit,
+      sign: (typedData) => wallet.sign({ kind: 'typedData', typedData }, chain()),
+      connect,
+      owner: mine,
+      on: signedOn(on),
+    });
+    if ('key' in given) {
+      // The exchange lists a new key a moment later, and takes nothing from it before.
+      for (let tries = 0; tries < 20; tries += 1) {
+        const now = await sessions.session(mine);
+        if (now.ok && now.data.current?.state === 'live' && now.data.current.agentAddress.toLowerCase() === given.key.address) break;
+        await new Promise((go) => setTimeout(go, 700));
+      }
+      return given.key;
+    }
+    if (given.kind === 'rejected' || (given.kind === 'unconnected' && given.detail === null)) return { kind: 'rejected' };
+    const code = 'code' in given ? (given.code ?? undefined) : undefined;
+    const message = code === NOT_WHAT_WAS_ASKED ? SAY['Not what was asked'] : 'message' in given ? given.message : NOT_CONFIRMED;
+    return { kind: 'refused', code, message: message || NOT_CONFIRMED, beforeWallet: false };
+  }
   const acting = (): Acting => ({
     owner: owner(),
     venue: venueApi(person.api()),
@@ -225,6 +274,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     connect,
     ...onNow(),
     session,
+    closing,
     say: (words) => SAY[words],
   });
   const actions = createVenueActions(acting, noOrders('Only the ticket sends orders. Nothing was sent.'));
@@ -421,6 +471,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     held = null;
     current = null;
     byWallet = null;
+    closer = null;
     saidFrozen = false;
     up.set({ is: 'loading' });
     now.set({ is: 'loading' });

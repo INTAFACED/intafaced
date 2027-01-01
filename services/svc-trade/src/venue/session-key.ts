@@ -4,6 +4,7 @@ import { SESSION_KEY_NAME, SESSION_KEY_NAMES } from '@intafaced/contracts/trade-
 import type { AsOf, UserVenueAgent, UserVenueDescriptor, VenueRefusal, VenueSubmitOutcome } from '@intafaced/venue-contracts';
 import type { PreparedActionStore, StoredVenueAction } from './prepared-action-store.js';
 import type { LiveSignIns, LiveSignInsRead } from '@intafaced/contracts/identity-live-sign-ins-client';
+import { CLOSING_KEY_MS, closingKey, closingKeyOf, endsSoon } from './closing-key.js';
 import { serverAgentKindOf } from './server-agent-approvals.js';
 import {
   SESSION_KEY_END_PREFIX,
@@ -93,7 +94,13 @@ export interface SessionKeysDeps {
   readonly liveSignIns: LiveSignInsRead;
   /** How long a new trading key lives where the browser is remembered (the beta, `betaShortcuts`). Null: SESSION_KEY_TTL_MS. */
   readonly rememberSeconds?: number | null;
+  /** What the key that closes in a freeze is made from. Blank: none is made. */
+  readonly agentKeySeed?: string;
 }
+
+/** With less left than this, a close could arrive too late, so it is confirmed anew. */
+const LAST_OF_IT_MS = 30_000;
+type ClosingStarted = PreparedAnswer & { readonly sessionId: string; readonly agentAddress: string; readonly closesUntil: Date };
 
 interface SlotFacts {
   readonly userId: string;
@@ -476,7 +483,40 @@ export class SessionKeys {
     };
   }
 
-  async start(principal: Principal, owner: string, agentAddress: string): Promise<PreparedAnswer & { sessionId: string }> {
+  /**
+   * Somebody whose account is frozen gets out of a trade where the exchange takes no order from the wallet itself: one confirmation of it, and for a few
+   * minutes our service closes what they press (`closing-key.ts`). One that still runs is given again, and the wallet isn't asked twice.
+   */
+  async startClosing(principal: Principal, owner: string): Promise<ClosingStarted> {
+    const { door, now, agentKeySeed: seed = '' } = this.deps;
+    const sid = this.sid(principal);
+    const [gives, frozen] = [await door.givesClosingKeys(), await door.isFrozen(principal.userId).catch(() => null)];
+    if (gives && frozen === null) {
+      throw new UserVenueDoorError(
+        'whether your account is frozen could not be read just now. Nothing was sent. Try again in a minute',
+        'trade.account_restriction_unavailable',
+        503,
+      );
+    }
+    if (!gives || !frozen) {
+      throw new UserVenueDoorError('a close needs the trading key of this sign-in here', 'trade.venue_session_none', 409);
+    }
+    const [account, { all }] = [await door.account(owner), await this.read(principal, { owner, sid, includeLive: false })];
+    const last = this.latestOf(all, sid);
+    const { intent } = last?.row.prepared ?? {};
+    const isRunning =
+      last &&
+      intent &&
+      closingKeyOf(seed, principal.userId, account, intent) &&
+      endsSoon(last.validUntil, new Date(now().getTime() + LAST_OF_IT_MS))
+        ? last.row.lastOutcome?.definite !== true || last.row.lastOutcome.accepted
+        : false;
+    const validUntil = isRunning && last?.validUntil ? last.validUntil : new Date(now().getTime() + CLOSING_KEY_MS);
+    const { address } = closingKey(seed, { userId: principal.userId, account, validUntil });
+    return { ...(await this.start(principal, owner, address, validUntil)), agentAddress: address.toLowerCase(), closesUntil: validUntil };
+  }
+
+  async start(principal: Principal, owner: string, agentAddress: string, until?: Date): Promise<PreparedAnswer & { sessionId: string }> {
     const sid = this.sid(principal);
     const address = (agentAddress ?? '').trim().toLowerCase();
     if (!ADDRESS_RE.test(address)) {
@@ -528,7 +568,7 @@ export class SessionKeys {
     if (places.full) refusePlacesFull(places);
     const n = (this.latestOf(every, sid)?.n ?? 0) + 1;
     const key = `${this.prefix(principal, venue.venue.id)}${sid}.${n}`;
-    const validUntil = new Date(this.deps.now().getTime() + this.ttlMs);
+    const validUntil = until ?? new Date(this.deps.now().getTime() + this.ttlMs);
     const answer = await this.deps.door.prepare(
       principal,
       {

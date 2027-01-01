@@ -1270,7 +1270,8 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     return answer(
       reply,
       session((s) => {
-        const b = body<{ owner?: string; agentAddress?: string }>(req);
+        const b = body<{ owner?: string; agentAddress?: string; toClose?: unknown }>(req);
+        if (b.toClose === true) return s.startClosing(principal, b.owner ?? '');
         return s.start(principal, b.owner ?? '', b.agentAddress ?? '');
       }),
     );

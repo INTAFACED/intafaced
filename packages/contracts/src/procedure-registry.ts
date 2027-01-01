@@ -141,6 +141,7 @@ import * as m_trade_account_copy_procedures from './trade-account-copy-procedure
 import * as m_trade_account_trades_procedures from './trade-account-trades-procedures.js';
 import * as m_trade_admin_procedures from './trade-admin-procedures.js';
 import * as m_trade_builder_mode_procedures from './trade-builder-mode-procedures.js';
+import * as m_trade_closing_approval_procedures from './trade-closing-approval-procedures.js';
 import * as m_trade_coin_facts_procedures from './trade-coin-facts-procedures.js';
 import * as m_trade_cool_down_procedures from './trade-cool-down-procedures.js';
 import * as m_trade_daily_loss_procedures from './trade-daily-loss-procedures.js';
@@ -1172,6 +1173,8 @@ const part_trade_builder_mode_procedures: readonly ProcedureRecord[] = [
   m_trade_builder_mode_procedures.TRADE_BUILDER_RECOVERY_WITHDRAW,
 ];
 
+const part_trade_closing_approval_procedures: readonly ProcedureRecord[] = [m_trade_closing_approval_procedures.TRADE_CLOSING_APPROVAL];
+
 const part_trade_coin_facts_procedures: readonly ProcedureRecord[] = [m_trade_coin_facts_procedures.TRADE_COIN_FACTS];
 
 const part_trade_cool_down_procedures: readonly ProcedureRecord[] = [
@@ -1463,6 +1466,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_account_trades_procedures,
   ...part_trade_admin_procedures,
   ...part_trade_builder_mode_procedures,
+  ...part_trade_closing_approval_procedures,
   ...part_trade_coin_facts_procedures,
   ...part_trade_cool_down_procedures,
   ...part_trade_daily_loss_procedures,

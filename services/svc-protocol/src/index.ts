@@ -28,6 +28,7 @@ import { createProtocolHotDoorsHttpInterceptor } from './venue-wallet/hot-doors-
 import { PostgresVenueConnectionStore } from './venue-wallet/connection.pg.js';
 import { embeddedWalletFromSetting, noPasskeyProvider } from './embedded-wallet/provider.js';
 import { registerSigningDoor } from './embedded-wallet/signing-door.js';
+import { closesForThem } from './embedded-wallet/closing-approval.js';
 import { coinsIn, leavesFromSetting, paysNobody, whatLeaves } from './embedded-wallet/what-leaves.js';
 import { whilePaused } from './embedded-wallet/while-paused.js';
 import { gasSponsorFromSetting } from './embedded-wallet/gas-sponsor.js';
@@ -208,6 +209,11 @@ const staysHere = whilePaused({
   keeperOn: (chainId) => keepers.get(chainId),
   tightens: async (call) => (isHex(call.data) && isUrgent(call.data)) || protectedAccountUses.tightens(call),
   keptBack: protectedAccountUses.keptBack,
+  closesFor: closesForThem({
+    url: env.TRADE_URL,
+    secret: env.INTERNAL_SERVICE_SECRET,
+    s2s: s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined,
+  }),
   pays: whatLeaves({
     ...leaves,
     keeperOn: (chainId) => keepers.get(chainId),
