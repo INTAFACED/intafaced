@@ -3,6 +3,7 @@ export const ROOM_NAMES = {
   till: 'Take a payment',
   shop: 'Your shop',
   pay: 'Pay',
+  passes: 'Shop passes',
   'get-paid': 'Get paid',
   card: 'Card',
   ai: 'Your AI',

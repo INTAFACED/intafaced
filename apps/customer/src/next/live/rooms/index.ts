@@ -5,7 +5,7 @@
 import type { ApiClient } from '../../../shared/api';
 import { ROOM_NAMES } from '../../base/room-names';
 import type { Live } from '../../plug';
-import type { More, MoreRoom } from '../../plug/more';
+import type { Held, More, MoreRoom } from '../../plug/more';
 import type { NextDoor } from '../../plug/next-door';
 import type { Dec, Refused } from '../../plug';
 import type { Connector } from '../../plug/rooms/ai';
@@ -13,6 +13,7 @@ import type { BorrowPart } from '../../plug/rooms/borrow';
 import type { CardPart } from '../../plug/rooms/card';
 import type { GetPaidPart } from '../../plug/rooms/get-paid';
 import type { GroupPart } from '../../plug/rooms/group';
+import type { PassesPart } from '../../plug/rooms/passes';
 import type { PayPart } from '../../plug/rooms/pay';
 import type { SavingsPart } from '../../plug/rooms/savings';
 import type { ShopPart } from '../../plug/rooms/shop';
@@ -71,6 +72,8 @@ export interface RoomOf<E = unknown> extends MoreRoom {
   engine(deps: RoomDeps): Promise<E>;
   /** What goes on there now, for Home: "$42.10 left today." Null: nothing. A room that says it brings its engine to every signed-in Home, so keep that file small. */
   goes?(engine: E): Live<string | null>;
+  /** Single things of theirs in it that Search finds by name, once its engine is here. */
+  holds?(engine: E): Live<readonly Held[]>;
 }
 /** Gives a room its own engine's type, and the list none of them. */
 export const roomOf = <E>(room: RoomOf<E>): RoomOf => room;
@@ -122,6 +125,20 @@ export const ROOMS: readonly RoomOf[] = [
     under: 'pay',
     needs: ['bank'],
     engine: (deps) => import('./pay').then((m) => m.createPay(deps)),
+  }),
+  roomOf<PassesPart>({
+    name: 'passes',
+    title: ROOM_NAMES.passes,
+    called: ['shop passes', 'shop pass', 'my passes', 'gift card', 'gift cards', 'shop voucher', 'voucher', 'pay with a pass'],
+    also: 'store credit barcode code till supermarket books left rest',
+    tells: 'Pay a shop that doesn’t take us, with a code for its till.',
+    sign: 'card',
+    under: 'pay',
+    needs: ['people-pay'],
+    emptyFor: (deps) => lazyLive(() => import('./passes/closed.ts').then((m) => m.passesClosed(deps))),
+    engine: (deps) => import('./passes').then((m) => m.createPasses(deps)),
+    goes: (passes) => passes.left,
+    holds: (passes) => passes.held,
   }),
   roomOf<GetPaidPart>({
     name: 'get-paid',
@@ -255,6 +272,20 @@ export function createRooms(deps: RoomDeps, list: readonly RoomOf[] = ROOMS): Mo
         const all = now.value.filter((room) => room.goes).map((room) => ({ room, said: get(says(room.name)) }));
         if (all.some(({ said }) => said.is === 'loading') && !get(late)) return LOADING;
         return map(now, () => all.flatMap(({ room, said }) => ('value' in said && said.value ? [{ room, now: said.value }] : [])));
+      },
+    ),
+    holds: live<readonly Held[]>(
+      (get) => get(deps.userId) ?? '',
+      (get) => {
+        const now = get(deps.userId) === null ? LOADING : open(get);
+        if (!has(now)) return now;
+        const all = now.value.flatMap((room) => {
+          // Search fetches no engine for it: Home has, for what goes on.
+          const engine = engines.get(room.name)?.here();
+          const said = engine && room.holds ? get(room.holds(engine)) : null;
+          return said && 'value' in said ? said.value : [];
+        });
+        return { value: all, at: now.at };
       },
     ),
     part,
