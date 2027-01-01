@@ -100,6 +100,12 @@ export class Groups {
   invite = async (code: string): Promise<GroupInvite | null> => this.shown(await this.deps.desk.byCode(code));
   mine = async (owner: string): Promise<GroupInvite | null> => this.shown(await this.deps.desk.ofAccount(owner.toLowerCase()));
 
+  /** The part of our fee that a leader gets where nothing else was agreed, as a share of one. */
+  leadersPart = async (): Promise<string | null> => {
+    const usual = await this.deps.desk.leadersPart();
+    return usual === null ? null : formatAmount((parseAmount('1') * BigInt(usual)) / WHOLE);
+  };
+
   /** On the words that were read, and with the most that their wallet has really signed at the exchange. */
   async join({ owner, code, version, cost }: z.output<typeof groupJoinSchema>): Promise<GroupInvite | null> {
     const now = await this.invite(code);
@@ -176,6 +182,9 @@ export function attachGroupRoutes(
       const code = groupCodeSchema.safeParse(req.params.code);
       return { invite: code.success ? await on.invite(code.data) : null };
     }),
+  );
+  app.get('/api/v1/groups/leaders-part', publicRead, async (_req, reply) =>
+    answer(reply, async (on) => ({ usual: await on.leadersPart() })),
   );
   app.get<{ Querystring: { owner?: string } }>('/api/v1/groups/mine', readsTheirs, async (req, reply) => {
     if (!admit(req, reply, 'trade:read')) return;
