@@ -1,0 +1,6 @@
+await page.setViewportSize({width:1710,height:980});
+const t0=Date.now(); await t.go('/'); await kit.wait(2000); print(page.url(), Date.now()-t0); print(await t.snap('01-home-1710'));
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,3000));
+await page.goto(new URL('/trade/futures',page.url()).href); await kit.wait(6000);
+print(await t.snap('02-desk-1710'));
+print(String(await kit.pressable(page)).slice(0,5000));
