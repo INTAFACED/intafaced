@@ -1,20 +1,11 @@
 const h = await t.holdBack('spread.list', { fail: 503 });
-const grab = async () => { const b = await page.locator('body').innerText(); return [b.split('Before you leave')[1]?.slice(0,220), b.split('Upcoming')[1]?.slice(0,250)].join(' || ').replace(/\n+/g,' / '); };
-await page.waitForTimeout(25000);
-await t.snap('l-21-list-fails');
-const failing = await grab();
-await t.ask('my orders');
-await page.waitForTimeout(1500);
-await t.snap('l-22-orders-while-failing');
-const q = (await page.locator('body').innerText()).slice(0,400).replace(/\n+/g,' / ');
+const grab = async () => { const b = await page.locator('body').innerText(); return [b.split('Before you leave')[1]?.slice(0,260) ?? ('(no Before you leave) ' + (b.split('Account status')[1]?.slice(0,300)??'')), b.split('Upcoming')[1]?.slice(0,250)].join(' || ').replace(/\n+/g,' / '); };
+await page.reload(); await page.waitForTimeout(20000);
+await t.snap('l-25-reload-list-fails');
+const a = await grab();
 await h.letGo();
-const t0 = Date.now();
-let back = '';
-while (Date.now()-t0 < 40000) { await page.waitForTimeout(2000); back = (await page.locator('body').innerText()).slice(0,400); if (/0\.\d+ left/.test(back) && !/couldn|being checked/.test(back)) break; }
-const secs = (Date.now()-t0)/1000;
-await t.snap('l-23-orders-back');
-await page.keyboard.press('Escape');
-await page.waitForTimeout(1500);
-const after = await grab();
-await t.snap('l-24-home-back');
-return ['FAILING', failing, 'SEARCH', q, 'BACK after '+secs+'s', back.replace(/\n+/g,' / '), 'HOME', after].join('\n');
+const t0 = Date.now(); let b='';
+while (Date.now()-t0<45000){ await page.waitForTimeout(3000); b = await grab(); if (/still being worked/.test(b) && /0\.\d+ left/.test(b) && !/couldn|can’t be read|checked/i.test(b)) break; }
+const secs=(Date.now()-t0)/1000;
+await t.snap('l-26-reload-recovered');
+return ['FAILING: '+a, 'after '+secs+'s: '+b].join('\n');
