@@ -1,1 +1,5 @@
-console.log('hello', await page.url()); return 'ret';
+await page.getByRole('button',{name:'Close',exact:true}).last().click().catch(()=>{});
+await t.go('/'); await page.waitForTimeout(1500);
+await t.snap('k-home');
+const b = await page.locator('button:visible').evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').slice(0,70)).filter(Boolean));
+return JSON.stringify(b);
