@@ -1,7 +1,7 @@
 const nap=(ms)=>new Promise(r=>setTimeout(r,ms)); const flat=(x)=>String(typeof x==='string'?x:JSON.stringify(x)).replace(/\s*\n\s*/g,' / ');
-await page.keyboard.press('Escape'); await t.go('/trade/futures'); await nap(1500);
-for (const q of ['can i pay my rent','long btc 5000 stop 2%']) { print('#Desk '+q+' => '+flat(await t.ask(q)).slice(0,500)); await nap(900); print('   effect '+flat(await page.locator('.effect').filter({visible:true}).last().innerText().catch(()=>'-'))); await t.snap('desk-'+q.slice(0,5).trim()); }
-await page.keyboard.press('Escape'); await t.go('/home'); await nap(800); await t.ask('pay yourself'); await page.keyboard.press('Enter'); await nap(3000);
-print('#Pay yourself '+page.url()+' => '+flat(await page.locator('main').last().innerText()).slice(0,1500)); await t.snap('pay-yourself');
-const p = await home('phone'); await p.go('/home'); for (const q of ['can i pay my rent','long btc 5000 stop 2%','going to sleep']) print('#Phone '+q+' => '+flat(await p.ask(q)).slice(0,700));
-await p.ask('can i pay my rent'); await nap(800); await p.snap('rent');
+await t.go('/money'); await nap(1500);
+const r=page.getByRole('region',{name:'Safe money',exact:true});
+print('#buttons '+(await r.getByRole('button').allInnerTexts()).join('|')+' links '+(await r.getByRole('link').allInnerTexts()).join('|'));
+const go=page.getByText(/^Pay yourself( ›)?$/).filter({visible:true}); print('n='+await go.count());
+await r.getByText('Pay yourself').last().click(); await nap(3500);
+print('#PY '+page.url()+' => '+flat(await page.locator('body').innerText()).slice(0,2200)); await t.snap('py');
