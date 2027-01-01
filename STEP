@@ -1,2 +1,0 @@
-globalThis.frees = []; page.on('response', async (r) => { const s = await r.text().catch(() => ''); const i = s.indexOf('"frees"'); if (i > 0) frees.push(new Date().toISOString().slice(11, 19) + ' ' + new URL(r.url()).pathname + ' …' + s.slice(Math.max(0, i - 160), i + 260)); });
-await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(7000); const s = await txt(page, 700); print(s.match(/You can spend.{0,330}/)?.[0]); print(frees.slice(-3).join('\n')); await t.snap('money-after');
