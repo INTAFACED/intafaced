@@ -1,0 +1,16 @@
+const mm = await kit.metamask();
+const x = mm.t, p = x.page; await p.bringToFront();
+await kit.signUp(x, kit.freshTester()); await kit.wait(6000);
+await p.goto(kit.PUBLIC + '/uc/account');
+const w = p.locator('button').filter({ hasText: /0x\w+…/ }).filter({ visible: true }).first();
+await w.click(); await kit.wait(2000);
+await p.getByRole('button', { name: /MetaMask/ }).filter({ visible: true }).first().click(); await kit.wait(2500);
+for (let i = 0; i < 3; i++) { const s = await mm.yes(); print('MM', s && s.slice(0, 120)); if (!s) break; }
+await p.bringToFront(); await kit.wait(2000);
+const say = async (name) => { await p.bringToFront(); await kit.shows(p.locator('.wallet-shut').first(), 7000); await kit.wait(1500);
+  print(name, 'WAYS', await p.locator('.wallet-shut').allInnerTexts());
+  print(name, 'TOP', (await p.locator('.m-total, .lead-in').allInnerTexts()).join(' || ').replace(/\s+/g, ' ').slice(0, 500));
+  print(name, 'PLACES', (await p.locator('.places').allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 500)); await x.snap(name); };
+await p.goto(kit.PUBLIC + '/money'); await say('before');
+await p.locator('.m-total .wallet-shut button').filter({ hasText: 'Use your INTAFACED wallet' }).click(); await kit.wait(6000);
+print('OURS, line gone:', (await p.locator('.m-total .wallet-shut').count()) === 0); await say('ours');
