@@ -10125,7 +10125,7 @@ ui/glass/sums.tsx
   You get → arrives | gets
   You keep → many·5 | left
   You sell → many·5 | amount
-  Your price Price now → price
+  Your price Est. fill Price now → price
   at # → price ×2
   at target # → at
   bare=<Makes → bare.stop | bare ×2 | bare.target
