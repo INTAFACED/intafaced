@@ -1,1 +1,11 @@
-await globalThis.nc.do(print, ["press","1205","286"]);
+const p = globalThis.nc.t.page;
+const see = () => p.evaluate(() => { const c = document.querySelector('.stage.sheet>canvas.ghost'); if (!c) return 'no ghost, backdrop ' + getComputedStyle(document.querySelector('.stage.sheet')).backdropFilter; const g = c.getContext('2d'); const d = g.getImageData(0,0,c.width,c.height).data; let a=0; for (let i=3;i<d.length;i+=4) a+=d[i]; return 'ground ' + Math.round(a/(d.length/4)) + ' of 255'; });
+print('before:', await see());
+await p.evaluate(() => { const gl = document.querySelector('canvas.pool').getContext('webgl2'); window.__x = gl.getExtension('WEBGL_lose_context'); window.__x.loseContext(); });
+await kit.wait(800); print('graphics gone:', await see());
+await p.screenshot({ path: 'x-gone.webp' }).catch(() => {});
+await p.evaluate(() => window.__x.restoreContext());
+await kit.wait(2500); print('graphics back:', await see());
+const stop = p.getByLabel('Stop loss price'); await stop.click(); const was = await stop.inputValue();
+let now = was; for (let i = 0; i < 120 && now === was; i++) { await kit.wait(500); now = await stop.inputValue(); }
+await p.keyboard.type('47000'); print('stop offered', was, 'then', now, 'typed 47000 reads', await stop.inputValue());
