@@ -1,0 +1,34 @@
+# One savings test with its repair and without it. It lives on its own branch and starts with a push to it.
+name: Savings stories
+on:
+  push:
+    branches: ['run/savings-stories*']
+permissions:
+  contents: read
+jobs:
+  play:
+    name: ${{ matrix.what }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [whole, without, savings-counted]
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - run: node_modules/.bin/turbo run build --filter='@intafaced/svc-savings^...' --filter='@intafaced/svc-money^...' --output-logs=errors-only
+      - run: docker pull -q ghcr.io/foundry-rs/foundry:v1.5.1
+      - if: ${{ matrix.what != 'whole' }}
+        env:
+          WHAT: ${{ matrix.what }}
+        run: |
+          if [ "$WHAT" = without ]; then put='left'; else put='left.filter((log) => after.size > 0 || lowerHex(log.args.to) === this.savings)'; fi
+          sed -i "s/const payments = .*/const payments = $put;/" services/svc-savings/src/network.ts
+          grep -n 'const payments' services/svc-savings/src/network.ts
+      - working-directory: services/svc-savings
+        run: ../../node_modules/.bin/vitest run test/on-its-way.test.ts -t 'offers to keep'
