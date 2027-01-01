@@ -23,7 +23,7 @@ The owner picked it from 23 to 25 December 2026 (project-state decision PR #5736
 - **Every other button** is flat with one hairline. Never white, solid green, big or 3D. No glass lies on glass.
 - **Thrown out:** big text, glow, 3D, empty screens and yellow in any room. Nothing moves unless something really happened. The desk keeps its gold stop line; he has not judged that yet.
 - **Rooms that both sizes share** (`ui/rooms/`, `ui/columns/`, `ui/you/`) hold the content once, with a `laptop.tsx` and a `phone.tsx` where the layout differs.
-- **Words:** a stop is "auto-sell" on a long or a coin and "auto-close" on a short, out of `base/stop-words.ts`; typing "stop" still finds it. An order leaves through "Review". No screen calls itself a test, a preview, practice or play money.
+- **Words:** the trading terms in [words.md](../../docs/agents/words.md): a stop is "Stop loss", never "auto-sell" or "auto-close" (`base/stop-words.ts` still says so and is being rewritten); typing "stop" finds it. An order leaves through "Review". No screen calls itself a test, a preview, practice or play money.
 
 How it is built and seen:
 
