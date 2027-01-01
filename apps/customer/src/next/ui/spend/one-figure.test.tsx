@@ -134,6 +134,31 @@ it('says what an old reading had in all and what kept the rest of it, in Search 
   vi.useRealTimers();
 });
 
+// Catches: $799 that had just arrived reads "You can spend $0.00, No balance yet" some seconds after the connection drops: those dollars lack the network's
+// coin, so only a payment by name takes them, and payments were the first to go silent (#22460).
+it('goes on telling what was there when payments can’t be reached, and no zero', () => {
+  vi.setSystemTime(NOON);
+  const arrived: SpendNow = { ...HAS, now: '799', atShop: null, parts: [{ pocket: 'wallet', amount: '799' }] },
+    nothing: SpendNow = { ...arrived, now: '0', noFee: '799', parts: [{ pocket: 'wallet', amount: '0' }] },
+    earlier = { at: NOON - 18_000, of: arrived },
+    away = { off: 'Payments between people can’t be reached right now.' },
+    asked = (spend: Known<SpendNow>, pay: Partial<PayNow> = away, more: World = {}) => canSpend(plugOf({ spend, pay, ...more }), cash);
+  for (const spend of [known({ ...nothing, earlier }), { ...old({ ...nothing, earlier }), at: NOON - 18_000 }])
+    expect(asked(spend)).toMatchObject({
+      title: CHECKED,
+      words: expect.stringMatching(/^You could spend at \d\d:\d\d: \$799\.00\.$/) as string,
+    });
+  // Nobody saw them before payments went silent.
+  expect(asked(known(nothing))).toEqual({ title: 'What you can spend isn’t known right now', words: away.off });
+  // Somebody who has nothing, and a freeze, stay a zero.
+  const { noFee: _, ...empty } = nothing;
+  expect(asked(known({ ...empty, earlier: { ...earlier, of: empty } }))?.sum).toBe('0');
+  expect(asked(known({ ...nothing, earlier }), away, { standing: known(partial<Standing>({ is: 'frozen' })) })?.sum).toBe('0');
+  // Payments answer, and the dollars do wait for the network's coin.
+  expect(asked(known(nothing), {})?.sum).toBe('0');
+  vi.useRealTimers();
+});
+
 // Catches: "You can spend $0.00" over "Your wallet can’t be read right now", beside $10,000 in Trading: 3 of 20 new people stopped there.
 it('says no zero while a place that could hold something is silent', () => {
   const asked = (parts: SpendNow['parts'], now = '0', frozen = false) =>

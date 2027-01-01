@@ -1,5 +1,15 @@
 /** A shop's till, in rupiah or in dollars: one price, one code that is paid once, cash beside it, and what came in. It reads of no other money anywhere. */
-import { useCallback, useMemo, useState, useSyncExternalStore, type ComponentType, type JSX, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ComponentType,
+  type JSX,
+  type ReactNode,
+} from 'react';
 import { takenIn } from '@intafaced/money-contract/ways';
 import { clockTime, dayIn } from '../../../../shared/time.ts';
 import { add, sub } from '../../../base/dec.ts';
@@ -90,20 +100,26 @@ function Mine({
     // Only the till for dollars remembers whose it is. Whoever works at one may have a shop in rupiah of their own.
     before = useMemo(() => (usd ? plug.kept?.<Before>('till-shop', '') : undefined), [plug, usd]),
     known = useKnown(before) ?? '',
+    // Not part of the question: a till without a connection keeps what it has read on each of its pages, so that the change is there to give.
+    here = useRef({ id, splits, at }),
     asked = useAsked(
       useCallback(async () => {
-        const day = await engine.day();
+        const { at, id, splits } = here.current,
+          day = await engine.day();
         if (day?.me) work(true);
         // A shift that ended says so until they choose, and nobody takes the shop's money into a wallet of their own by mistake.
         if (day?.me || day?.shop) before?.set(day.me ? 'works' : 'own');
         const one = day?.sales.find((each) => each.id === id);
         wait(splits || (!!id && !one?.arrivedMs && !one?.closed));
-        return day;
-      }, [engine, id, splits, before]),
+        return { day, at };
+      }, [engine, before]),
       waits && (id || splits) ? 2_000 : 10_000,
     ),
     kept = useSomeRead(engine.kept),
-    day = asked.is && withKept(asked.is, kept),
+    got = asked.is,
+    day = got?.day ? withKept(got.day, kept) : got?.day,
+    // What was sold or paid a moment ago is missing in what was read on the page before.
+    unread = !!got && got.at !== at && (id ? !day?.sales.some((one) => one.id === id) : splits && asked.lost === null),
     cash = day ? cashTill(engine, day, asked.again) : null,
     // Whose shift runs on this phone is back at the till with their link, without the PIN.
     link = opened !== null && opened === day?.link ? null : opened,
@@ -116,6 +132,12 @@ function Mine({
       await asked.again();
       to('');
     };
+  here.current = { id, splits, at };
+  const { again } = asked,
+    moved = !!got && got.at !== at;
+  useEffect(() => {
+    if (moved) void again();
+  }, [moved, at, again]);
   // Most who sell have no shop, and don't wait for an answer about one.
   if (simple && !worked && !day?.shop && known !== 'works' && (day === null ? link === null : at === '' && (day || known === '')))
     return <>{simple(!!day)}</>;
@@ -127,7 +149,7 @@ function Mine({
           {day?.shop && !day.me ? first : null}
           {day === null ? (
             <p role="status">{usd ? say('Can’t read your shop right now. Keep this page open.') : 'Rupiah can’t be taken here yet.'}</p>
-          ) : day === undefined ? (
+          ) : day === undefined || unread ? (
             <p role="status">{say(asked.lost === null ? 'Opening your shop…' : 'Can’t read your shop right now. Keep this page open.')}</p>
           ) : link !== null ? (
             <Begin engine={engine} staff={link} done={named} />

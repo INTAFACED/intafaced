@@ -6,7 +6,7 @@ import { agreedPassText, passesFor } from '@intafaced/rail-kit';
 import type { Hex } from 'viem';
 import type { z } from 'zod';
 import type { App } from '../app.js';
-import { transact } from '../db.js';
+import { transact, type Db } from '../db.js';
 import { awake } from '../freeze.js';
 import { toAmount, toUnits } from '../money.js';
 import type { Who } from '../people.js';
@@ -18,6 +18,9 @@ import type { Supplier } from './supplier.js';
 const SIGN_SECONDS = 120;
 /** The supplier isn't asked about more than so many at once. */
 const AT_ONCE = 20;
+/** One answer may take so long. Whoever doesn't answer in time is asked again after everybody else. */
+const ANSWERS_MS = 4_000;
+const AGAIN_MS = 1_000;
 /** What a till can read from a phone. */
 const CODE = /^[!-~]{4,48}$/;
 const CENT = 10_000n;
@@ -27,6 +30,17 @@ const dollars = (of: bigint): string => toAmount(of * CENT);
 const written = (of: bigint): string => `$${of / 100n}.${String(of % 100n).padStart(2, '0')}`;
 
 const notFound = () => new Refusal('personal_pay.not_found', 'There is nothing of yours here.');
+const inTime = async <T>(answer: Promise<T>): Promise<T> => {
+  const waited = new AbortController();
+  const late = sleep(ANSWERS_MS, undefined, { signal: waited.signal }).then(() =>
+    Promise.reject(new Error('the supplier takes too long to answer')),
+  );
+  try {
+    return await Promise.race([answer, late]);
+  } finally {
+    waited.abort();
+  }
+};
 const notReady = () => new Refusal('personal_pay.pass_not_ready', 'This pass isn’t there. Look at what became of its payment.');
 export const passesClosed = () =>
   new Refusal('personal_pay.passes_closed', 'Shop passes can’t be bought right now. Nothing was paid. Pay another way.');
@@ -74,24 +88,24 @@ export class ShopPasses {
     const before = await find();
     if (before) {
       if (!isThis(before)) throw used();
-      const [made] = await sql`SELECT 1 FROM spends WHERE id = ${id}`;
-      if (made) return { id };
+      return { id };
     }
     const shop = this.supplier.shops().find((one) => one.id === shopId);
     if (!shop || !passesFor(shop.sells, price).some((one) => one.face === face))
       throw new Refusal('personal_pay.pass_unsold', 'This shop doesn’t sell that pass. Nothing was paid.');
     if (face > cents(WAYS.pass.most))
       throw new Refusal('personal_pay.amount_wrong', `At most $${WAYS.pass.most} at a time this way. Nothing was paid.`);
+    // The payment first: where that is refused, because the id is somebody else's already, no pass stands here under it. The same press again completes it.
+    await offer(this.app, {
+      ...{ id, userId: who.id, way: 'pass', payee: shop.name, title: `Shop pass ${written(face)}` },
+      ...{ partner: this.supplier.address, amount: dollars(face), ours: '0' },
+      ...{ agreed: agreedPassText({ shop: shopId, name: shop.name, price, face }), signWithin: SIGN_SECONDS },
+    });
     await sql`
       INSERT INTO shop_passes (id, owner, shop, name, price, face)
       VALUES (${id}, ${who.id}, ${shopId}, ${shop.name}, ${price.toString()}, ${face.toString()}) ON CONFLICT (id) DO NOTHING`;
     const row = await find();
     if (!row || !isThis(row)) throw used();
-    await offer(this.app, {
-      ...{ id, userId: who.id, way: 'pass', payee: row.name, title: `Shop pass ${written(face)}` },
-      ...{ partner: this.supplier.address, amount: dollars(face), ours: '0' },
-      ...{ agreed: agreedPassText({ shop: shopId, name: row.name, price, face }), signWithin: SIGN_SECONDS },
-    });
     return { id };
   }
 
@@ -119,14 +133,17 @@ export class ShopPasses {
       }),
     };
   }
-  private async own(who: Who, id: string): Promise<{ row: PassRow; spend: SpendRow }> {
-    const [row] = await this.app.sql<PassRow[]>`SELECT * FROM shop_passes WHERE id::text = ${id} AND owner = ${who.id}`;
+  private async payment(db: Db, who: Who, row: PassRow | undefined): Promise<{ row: PassRow; spend: SpendRow }> {
     if (!row) throw notFound();
-    return { row, spend: await spendById(this.app.sql, row.id) };
+    const spend = await spendById(db, row.id);
+    if (spend.owner !== who.id || spend.way !== 'pass') throw notFound();
+    return { row, spend };
   }
   /** To its buyer alone, and only once it is paid: a code that came too late is never seen. */
   async code(who: Who, id: string): Promise<{ id: string; code: string }> {
-    const { row, spend } = await this.own(who, id);
+    const { sql } = this.app;
+    const [mine] = await sql<PassRow[]>`SELECT * FROM shop_passes WHERE id::text = ${id} AND owner = ${who.id}`;
+    const { row, spend } = await this.payment(sql, who, mine);
     if (stateOfSpend(this.app, spend) !== 'paid' || row.box === null) throw notReady();
     await awake(this.app, who.id);
     return { id: row.id, code: this.box.open(row.id, row.box) };
@@ -135,9 +152,8 @@ export class ShopPasses {
   async used(who: Who, id: string, input: z.output<(typeof PASS_USED)['input']>): Promise<Pass> {
     const [was, used] = [cents(input.was), cents(input.used)];
     return transact(this.app.sql, async (tx) => {
-      const [row] = await tx<PassRow[]>`SELECT * FROM shop_passes WHERE id::text = ${id} AND owner = ${who.id} FOR UPDATE`;
-      if (!row) throw notFound();
-      const spend = await spendById(tx, row.id);
+      const [mine] = await tx<PassRow[]>`SELECT * FROM shop_passes WHERE id::text = ${id} AND owner = ${who.id} FOR UPDATE`;
+      const { row, spend } = await this.payment(tx, who, mine);
       if (stateOfSpend(this.app, spend) !== 'paid') throw notReady();
       if (used > row.face) throw new Refusal('personal_pay.amount_wrong', 'That is more than the pass is worth.');
       if (row.used !== used) {
@@ -155,9 +171,16 @@ export class ShopPasses {
     await app.sql`
       UPDATE shop_passes p SET box = NULL FROM spends s
       WHERE s.id = p.id AND p.box IS NOT NULL AND s.outcome IN ('returned', 'missed')`;
+    // Whoever waited longest since the last try comes first, so that passes nobody answers for never keep the others waiting. Without a word, one that is past
+    // its time for asking isn't asked about any more (`askBefore` in spends.ts).
     const rows = await app.sql<Pick<PassRow, 'id' | 'word' | 'word_signature'>[]>`
-      SELECT p.id, p.word, p.word_signature FROM shop_passes p JOIN spends s ON s.id = p.id
-      WHERE s.seen = 'held' AND s.said IS NULL AND s.outcome IS NULL ORDER BY p.created_at LIMIT ${AT_ONCE}`;
+      UPDATE shop_passes SET asked_at = clock_timestamp() WHERE id IN (
+        SELECT p.id FROM shop_passes p JOIN spends s ON s.id = p.id
+        WHERE s.seen = 'held' AND s.said IS NULL AND s.outcome IS NULL
+          AND (p.word IS NOT NULL OR s.until - ceil(s.open_for / 3.0) > ${Math.floor(Date.now() / 1000)})
+          AND (p.asked_at IS NULL OR p.asked_at < clock_timestamp() - ${AGAIN_MS} * interval '1 millisecond')
+        ORDER BY COALESCE(p.asked_at, p.created_at), p.id LIMIT ${AT_ONCE} FOR UPDATE OF p SKIP LOCKED)
+      RETURNING id, word, word_signature`;
     await Promise.all(
       rows.map(async ({ id, word, word_signature: signature }) => {
         try {
@@ -176,7 +199,7 @@ export class ShopPasses {
     const row = await spendById(app.sql, id);
     if (spend.state !== 'held' || askBefore === null || !isFixed(row) || Date.now() >= Date.parse(askBefore)) return null;
     const at = { chainId: app.network.at.chainId, pay: app.network.pay };
-    const its = await this.supplier.make({ id, at, terms: spendTermsOf(row), agreed: row.agreed, before: Date.parse(askBefore) });
+    const its = await inTime(this.supplier.make({ id, at, terms: spendTermsOf(row), agreed: row.agreed, before: Date.parse(askBefore) }));
     // Without a code that a till can read there is no pass, whatever they signed. Nothing of it is handed on, and the dollars come back.
     if (its.made && !CODE.test(its.code)) throw new Error('the supplier’s code can’t be read by a till');
     const word = its.made ? 'made' : 'not_made';

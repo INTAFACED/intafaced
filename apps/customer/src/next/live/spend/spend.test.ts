@@ -505,6 +505,10 @@ it('keeps what an old reading was before its places went silent, for that person
   const end = now.watch(() => undefined);
   expect(now.read()).toMatchObject({ is: 'known', value: { now: '800', today: '100' } });
   const gone = { pay: known<PayNow>({ ...limited, off: 'Away.' }), have: seen(at - 120_000, 'old') };
+  // Payments fall silent first, while every place still counts as of now (#22460).
+  pay.value = gone.pay;
+  tell();
+  expect(now.read()).toMatchObject({ is: 'known', value: { earlier: { at, of: { now: '800' } } } });
   [pay.value, have.value] = [gone.pay, gone.have];
   tell();
   expect(now.read()).toMatchObject({ is: 'old', value: { now: '0', earlier: { at, of: { now: '800', today: '100' } } } });

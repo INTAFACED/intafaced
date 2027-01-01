@@ -13,6 +13,8 @@ CREATE TABLE personal_pay.shop_passes (
   -- The code, closed (`src/passes/box.ts`). Gone again when the dollars went back before the supplier's word counted.
   box text CHECK (box IS NULL OR word IS NOT DISTINCT FROM 'made'),
   created_at timestamptz NOT NULL DEFAULT now(),
+  -- When its supplier was asked last.
+  asked_at timestamptz,
   CHECK ((word IS NULL) = (word_signature IS NULL))
 );
 CREATE INDEX shop_passes_waiting ON personal_pay.shop_passes (created_at) WHERE word IS NULL;
