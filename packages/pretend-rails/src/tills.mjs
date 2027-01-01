@@ -3,6 +3,8 @@
 import { RUPIAH_PER_DOLLAR, writeShopCode } from './shops.mjs';
 
 const MOST = 100;
+/** Nobody asks a seller where they stand, so their code names no town. */
+const CITY = 'Indonesia';
 const isBill = (text) => typeof text === 'string' && /^[A-Z0-9]{12,25}$/.test(text);
 const idOf = (n) => 'ID9' + String(n).padStart(12, '0');
 export function tillBook(db) {
@@ -27,7 +29,7 @@ export function tillBook(db) {
       db.prepare('INSERT OR IGNORE INTO till_shops(owner) VALUES(?)').run(owner);
       const { n } = shopOf.get(owner);
       const said = 'Simulated ' + name;
-      const code = writeShopCode({ id: idOf(n), name: said, city: 'INDONESIA' }, bill, minor);
+      const code = writeShopCode({ id: idOf(n), name: said, city: CITY }, bill, minor);
       db.prepare('INSERT INTO till_bills VALUES(?,?,?,?,?)').run(bill, n, said, minor, code);
       return { code };
     },
@@ -35,7 +37,7 @@ export function tillBook(db) {
     read(code) {
       const row = typeof code === 'string' ? byCode.get(code) : undefined;
       if (!row) return null;
-      const shop = { name: row.name, tail: idOf(row.shop).slice(-4), country: 'ID', currency: 'IDR' };
+      const shop = { name: row.name, city: CITY, tail: idOf(row.shop).slice(-4), country: 'ID', currency: 'IDR' };
       return { token: 'till_' + row.shop, ...shop, minor: row.minor, once: true };
     },
     of(token) {
