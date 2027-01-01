@@ -200,10 +200,13 @@ const nodeCallSchema = z
   })
   .strict();
 
+/** External: EIP-1898: one block by its hash, where a height could be another one by now. */
+const nodeBlockSchema = z.object({ blockHash: nodeWord }).strict();
+
 const nodeChainId = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const nodeAsk = {
   method: z.enum(EMBEDDED_WALLET_NODE_READ_METHODS),
-  params: z.array(z.union([nodeWord, z.boolean(), nodeCallSchema])).max(3),
+  params: z.array(z.union([nodeWord, z.boolean(), nodeCallSchema, nodeBlockSchema])).max(3),
 };
 export const protocolEmbeddedWalletReadInputSchema = z.object({ chainId: nodeChainId, ...nodeAsk }).strict();
 /** So many reads travel in one question: more than a wallet has coins in the app, and still an address that every server takes. */
