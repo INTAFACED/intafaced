@@ -306,7 +306,8 @@ export async function stack(root, checkout) {
   });
   const inBook = () => gates.paidIntoSpending(secrets);
   let door = null;
-  const ask = async (...call) => (door ??= invited.partnerToolDoor(await gates.makeContext({ log: () => {} })))(...call);
+  const ready = async () => (door ??= invited.partnerToolDoor(await gates.makeContext({ log: () => {} })));
+  const ask = async (...call) => (await ready())(...call);
   /** Everybody who isn't one of our own testers goes after them: what goes wrong is seen before it reaches a person. */
   const guests = () => {
     const tokens = invited.readInvited(invited.invitedPaths(root).invited);
@@ -337,7 +338,7 @@ export async function stack(root, checkout) {
       { block } = await keepChain({ ask: chain.longAsk, file: chainKeptPath(stateDir) });
     console.log(`the TEST chain is kept as it is at block ${block} (${Math.round((Date.now() - at) / 100) / 10} s)`);
   };
-  return { file: homeFile(root), chain, read, inBook, ask, guests, called, keepNow };
+  return { file: homeFile(root), chain, read, inBook, ready, ask, guests, called, keepNow };
 }
 
 const sumOf = (rows, of) => rows.reduce((all, one) => all + of(one), 0n);
@@ -406,7 +407,9 @@ async function patient(ask, { tries = 6, pause = 5_000 } = {}) {
 
 export async function move({ root, checkout, many, only, withFilled, open = stack }) {
   if (!atHome()) throw new Error('LOCAL_STACK_DOLLARS_AT_HOME is not on: here dollars stay in Spending');
-  const { chain, read, ask, file, guests, keepNow } = await open(root, checkout);
+  const { chain, read, ready, ask, file, guests, keepNow } = await open(root, checkout);
+  // Whoever may not ask the bank finds out before a move is written down: the beta's own round would finish that one.
+  await ready?.();
   const first = read(),
     filled = filledIn(root),
     rows = await planHome({ ...first, holds: chain.holds });
