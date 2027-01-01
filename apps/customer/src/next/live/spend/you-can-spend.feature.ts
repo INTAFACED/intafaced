@@ -8,7 +8,7 @@ export default {
     'It is asked again when the payment is made, even if the figure looks the same.',
     'What can’t be read or is old makes it smaller or unknown, never larger.',
     'What can go now is worked out only in base/spend-now.ts, for every screen.',
-    'What may leave trading is one amount everywhere.',
+    'Every screen says one leaving amount.',
     'What is signed away in a link or a due payment is never in it.',
   ],
   reads: ['balance', 'position', 'protection', 'order', 'price'],
