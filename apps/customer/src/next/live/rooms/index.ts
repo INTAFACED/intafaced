@@ -142,7 +142,7 @@ export const ROOMS: readonly RoomOf[] = [
     title: ROOM_NAMES.borrow,
     called: ['borrow', 'loan', 'my loan', 'pay back'],
     also: 'borrow dollars on bitcoin coins credit interest owe repay keep',
-    tells: 'Dollars on the BTC or HYPE you keep, without selling any.',
+    tells: 'Borrow dollars against your BTC or HYPE.',
     sign: 'dollar',
     under: 'keep',
     needs: [],
