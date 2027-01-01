@@ -6480,6 +6480,7 @@ ui/desk/chart/Chart.tsx
   Long Short → size | result
   Reading() → toFixed·2 | abs#0:share
   Today() price#0 → low24h | high24h
+  VA → low | high
   aria-label=, not placed yet . Arrows move it, Enter reviews. → says | value
   className=<small → result
   face=<Drop → value ×4 | toFixed·0 | round#0:value
@@ -6514,12 +6515,20 @@ ui/desk/chart/PointActions.tsx
   Your waiting buys sells add → half.makes
   add → more
 ui/desk/chart/drawings.ts
-  () → ahead ×2
+  .by → by
+  .list → told
   .p → max#0:entry | max#1:p | min#0:entry | min#1:p
+  = → max#0:n
   =inside → min#0:x0 | min#1:x1 | max#0:x0 | max#1:x1 | min#0:y0 | min#1:y1 | max#0:y0 | max#1:y1
+  =its → by
   =k → max·0 | max#1:min·1 | min#1:k
-  =to → ahead
+  =list → by ×2
+  =my → by
+  =now → value
+  =told → told ×2
   =x → max#0:right | min#0:left
+  did() → ahead
+  grips() y#0 → low ×2 | size
 ui/desk/chart/feed.ts
   () → stop | whole ×4 | raw
   =old → raw
@@ -6565,6 +6574,26 @@ ui/desk/chart/point.ts
   =onTheWay → price ×2
   =split → fromEntry
   =targetFirst → trigger ×2
+ui/desk/chart/profile.ts
+  () clearTimeout#0 → told
+  () set#1 → min#0:from
+  () → open ×5 | value
+  .high → low | to | size
+  .low → low | from | size
+  .poc → low | size
+  = → max·0 | min#0:b | max#0:a | max#1:i
+  =hi → max#0:hi | max#1:h
+  =late → told
+  =least → max#1:finest
+  =lo → min#0:lo | min#1:l
+  =low → max·0
+  =one → open ×2
+  =row → min#0:x | abs#0:long | max·0.5
+  =stop → told
+  =tall → low | size
+  =told → told
+  =top → low | size
+  drawProfile() → high | low
 ui/desk/chart/scale.ts
   .from → from
   .hi → abs#0:hi
@@ -6583,10 +6612,11 @@ ui/desk/chart/scale.ts
   stack() → from
   timeLabel() → month
 ui/desk/chart/shapes.ts
-  .x → max#0:x0 | max#1:left
+  .x → max#0:x0 | max#1:left | min#0:x1 | min#1:right
   =at → min#1:x
   =entry → p
   =fillStyle → fall
+  =foot → low
   =from → p
   =ink2 → up | down
   =m → abs#0:ms
@@ -6597,10 +6627,16 @@ ui/desk/chart/shapes.ts
   =strokeStyle → last
   =target → p
   =to → p
+  =top → low | size
   =won → sub#0:target | sub#1:entry
   =y → max·16
+  VAH → high
+  VAL → low
   drawShape() flag#0 → toFixed·2
   drawShape() flag#3 → up | down | last
+  drawShape() say#1 → max#0:x0 | max#1:left
+  drawShape() stroke#0 → round#0:x
+  drawShape() stroke#2 → round#0:x
   drawShape() thin#0 → last | up | down
 ui/desk/chart/snap.ts
   =snapped → toFixed·10
@@ -6608,6 +6644,7 @@ ui/desk/chart/stage.ts
   # more# .value → value
   () arc#2 → min·1.7
   () bodies#2 → min#0:to
+  () clip#3 → add#0:id
   () cross#4 → price
   () exact#0 → value
   () exp#0 → max#1:min·140 | min#1:dy
@@ -6622,6 +6659,8 @@ ui/desk/chart/stage.ts
   () moveTo#0 → left ×2
   () press#1 → value
   () priceStep#0 → toFixed·12
+  () priced#0 → c
+  () priced#1 → stands
   () pull#0 → drag.mark | mark
   () pull#1 → from
   () read#0 → max·0
@@ -6638,7 +6677,7 @@ ui/desk/chart/stage.ts
   () toPixel#0 → price ×2
   () value#0 → min#1:y
   () zoom#1 → min#0:x | min#1:X
-  () → anchor ×8 | pickedStop | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | money· | was | left ×3 | fall | picked ×6 | moved | free ×2 | drag.moved | drag.to | plug.waits ×2
+  () → anchor ×8 | pickedStop | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | min·300 | money· | was | left ×3 | fall | picked ×6 | moved | free ×2 | drag.moved | drag.to | plug.waits ×2
   .as → quote.mark
   .at → min#0:bottom | max#0:top | max#1:y | max·6 | v
   .cash → v
@@ -6651,6 +6690,7 @@ ui/desk/chart/stage.ts
   .p → price
   .picked → picked
   .price → price ×2 | drag.to | value
+  .profile → min#0:t | min#1:t | max#0:t | max#1:t
   .share → percent·0 | v
   .step → toStep·half-up | toStep#0:v
   .text → was
@@ -6678,7 +6718,7 @@ ui/desk/chart/stage.ts
   =figures → value ×2
   =fillStyle → last ×5 | fall ×6 | up | down
   =finest → hi ×2
-  =first → max·0
+  =first → max·0 ×2
   =from → max·0 ×2 | price ×2 | max#0:PAD | to | value
   =gutter → max·131 | max#1:min·172
   =hi → max#0:hi ×4 | max#1:p ×2 | max·0 | quote.high24h
@@ -6722,6 +6762,7 @@ ui/desk/chart/stage.ts
   =throwing → max#1:min·4 | min#1:speed
   =to → min#0:X | min#1:ahead | max#0:top | min#0:bottom | min#1:y | drag.from
   =top → min#0:yo | min#1:yc
+  =until → min#0:to
   =v → max·1e-9 | max#0:value | from
   =val → value
   =value → drag.to | value
@@ -6736,6 +6777,8 @@ ui/desk/chart/stage.ts
   New stop New target .value → drag.to
   New stop New target .y → drag.to
   Stop · if hit .value → pickedStop
+  VAH → high
+  VAL → low
   reachOf() → far
 ui/desk/chart/steps.ts
   .h → max#0:h | max#1:open | max#2:close
@@ -12959,15 +13002,17 @@ ui/desk/boxes/kinds.ts → 1 | 0
 ui/desk/boxes/layout.ts → 1 | 0
 ui/desk/boxes/say.ts → 8 | 0
 ui/desk/chart/Cards.tsx → 11 | 3
-ui/desk/chart/Chart.tsx → 8 | 6
+ui/desk/chart/Chart.tsx → 8 | 7
 ui/desk/chart/Lines.tsx → 0 | 1
-ui/desk/chart/Menus.tsx → 0 | 1
+ui/desk/chart/Menus.tsx → 0 | 2
 ui/desk/chart/PointActions.tsx → 1 | 0
 ui/desk/chart/chart-sets.feature.ts → 0 | 1
+ui/desk/chart/drawings.ts → 5 | 0
 ui/desk/chart/feed.ts → 3 | 2
 ui/desk/chart/marks.ts → 9 | 1
 ui/desk/chart/point.ts → 2 | 0
-ui/desk/chart/stage.ts → 22 | 6
+ui/desk/chart/profile.ts → 2 | 0
+ui/desk/chart/stage.ts → 23 | 6
 ui/desk/core.tsx → 21 | 16
 ui/desk/drafts.ts → 11 | 0
 ui/desk/index.tsx → 14 | 6

@@ -49,7 +49,7 @@ export const HUNDRED: Readonly<Record<Part, readonly (readonly [typed: string, f
     ['daily chart of eth', /^Your desk: ETH 1d/],
     ['split screen eth sol', /^Your desk: ETH SOL · 2 charts/],
     ['4 charts', /^Your desk: .* · 4 charts/],
-    ['volume profile', /^Your desk: Add Volume by price/],
+    ['volume profile', /^Your desk: Visible range volume profile · BTC-PERP/],
     ['log scale', /^Your desk: Logarithmic scale/],
     ['draw a trendline', /^Your desk: Draw on the chart/],
     ['save indicators as breakout', /^Your desk: Save the set “breakout”/],
