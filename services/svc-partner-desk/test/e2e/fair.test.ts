@@ -1,5 +1,5 @@
 /** Two groups at one limit: the one that trades a lot leaves the other its part, in placing orders and in reading what became of them. */
-import { afterAll, expect, it } from 'vitest';
+import { afterAll, expect, it, vi } from 'vitest';
 import type { Context } from '../../src/context.js';
 import { unsettledAccounts } from '../../src/domain/settle.js';
 import { World } from '../support/world.js';
@@ -31,9 +31,21 @@ it('a busy group is asked to wait, the other one places its order, whoever close
   expect(told).toHaveLength(crowd.length);
   for (const refusal of told) expect(refusal).toMatch(/Your group has used its part of this minute.*Nothing was sent\./);
   expect((await quiet.member.trade('quiet', { size: '0.001' })).state).toBe('filled');
-  expect((await busy.member.trade('out', { side: 'sell', size: '0.01', limitPrice: '40000', reduceOnly: true })).state).not.toBe(
-    'rejected',
+  // The limit of everybody together can be full for some seconds too, and then it refuses a close as well. It is only ever that one, never their group's.
+  const closes = (): Promise<string> =>
+    busy.member.trade('out', { side: 'sell', size: '0.01', limitPrice: '40000', reduceOnly: true }).then(
+      (order) => order.state,
+      (error: Error) => error.message,
+    );
+  const out = await vi.waitFor(
+    async () => {
+      const said = await closes();
+      if (said.includes('Too much is going on at once')) throw new Error(said);
+      return said;
+    },
+    { timeout: 40_000, interval: 2_000 },
   );
+  expect(out).toBe('filled');
 
   await world.stop();
   await world.sql`UPDATE partner_desk.order_intents SET settled = false`;
