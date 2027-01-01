@@ -1,0 +1,35 @@
+const row = page.locator('.waitReady');
+const h = (n) => new Date(Math.floor(Date.now() / 36e5) * 36e5 + n * 36e5 + 60e3).toISOString();
+const [one, two] = [h(1), h(2)];
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
+await kit.settlePage(page);
+await t.ask('If btc rsi goes below 30 on 1h, buy eth $500 stop 2%');
+await page.keyboard.press('Enter');
+await kit.wait(3000);
+await kit.price('BTC', 64000);
+await kit.clock(one);
+await kit.wait(20000);
+await kit.price('BTC', 55000);
+await kit.clock(two);
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
+await kit.settlePage(page);
+for (let i = 0; i < 30 && !(await row.count()); i++) await kit.wait(1000);
+const say = async (n) => { await kit.wait(1000); await t.snap(n); print(n, await row.evaluateAll((all) => all.map((e) => { const w = e.querySelector('.afterWords'); return { box: e.offsetWidth, high: e.offsetHeight, room: w.clientWidth, needs: w.scrollWidth, cut: w.scrollWidth > w.clientWidth || w.scrollHeight > w.clientHeight, text: w.innerText }; }))); };
+await say('first');
+for (const name of ['Trading', 'Open charts', 'Chart focus', 'Scalping', 'Timeframes', 'Four markets', 'Open risk', 'Order flow', 'Execution', 'Scan', 'Portfolio', 'Pro desk']) {
+  try {
+    await page.getByRole('button', { name: 'Desks', exact: true }).first().click();
+    await page.getByRole('button', { name: new RegExp('^' + name + '(?! (in its|back))') }).last().click({ timeout: 4000 });
+    await say(name.replace(' ', '-'));
+  } catch (e) { print(name, String(e).slice(0, 200)); }
+}
+await page.setViewportSize({ width: 1260, height: 800 });
+await say('narrow');
+await page.setViewportSize({ width: 1440, height: 900 });
+await t.go('/home');
+await t.go('/trade/futures');
+await say('opened-again');
+const ph = await home('phone');
+await ph.page.goto('https://app.local-test.invalid/coin/ETH');
+await kit.settlePage(ph.page);
+await ph.snap('coin');
