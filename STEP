@@ -1,4 +1,8 @@
 const ph = await open('phone'); const p = ph.page;
-await p.getByRole('button', { name: 'Create main key' }).click(); await p.waitForTimeout(8000);
-await ph.snap('111-mainkey');
-return [(await p.locator('body').innerText()).slice(-900).replace(/0x[0-9a-fA-F…]+/g,'<a>'), await kit.pressable(p).then(x=>x.slice(-600).replace(/0x[0-9a-fA-F…]+/g,'<a>'))];
+const cdp = await p.context().newCDPSession(p);
+await cdp.send('WebAuthn.enable');
+await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'usb', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true } });
+await p.getByRole('button', { name: 'Create main key' }).click(); await p.waitForTimeout(12000);
+await ph.snap('112-mainkey');
+const out = (await p.locator('body').innerText()).slice(-700).replace(/0x[0-9a-fA-F…]+/g,'<a>');
+return [out, await kit.pressable(p).then(x=>x.slice(-600).replace(/0x[0-9a-fA-F…]+/g,'<a>'))];
