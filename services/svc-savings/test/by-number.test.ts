@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/savings-contract';
+import type { Hex } from 'viem';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { beginOf, Line } from './support/line.js';
 import { units, until, usd, World, type Human, type Order } from './support/world.js';
@@ -33,7 +34,12 @@ const became = (who: Human, id: string) =>
   until('it to be known what became of it', () => w.ok(who, call.SAVINGS_FILL_READ, { at: { id } }), {
     good: (one) => one.state !== 'coming',
   });
-const isSent = (who: Human) => w.lastMove(who, 'it to be sent', (move) => move.sent_tx !== null);
+/** It is written down just before it goes out, so a test that loses it or holds it back waits until the network really has it. */
+const isSent = async (who: Human): Promise<void> => {
+  await w.lastMove(who, 'it to be written down', (move) => move.sent_tx !== null);
+  const hash = (await w.moves(who)).at(-1)?.sent_tx;
+  await until('it to be with the network', () => w.chain.read.getTransaction({ hash: hash as Hex }).catch(() => null), { good: (tx) => tx !== null });
+};
 const outs = async (who: Human) =>
   (await w.see(who)).moves.filter((move) => move.way === 'out' && move.state !== 'not_done').map(({ amount }) => units(amount));
 /** It went out and got lost, and goes once more after so many seconds. Everything else goes on meanwhile. */
