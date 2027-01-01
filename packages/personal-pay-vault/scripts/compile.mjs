@@ -10,6 +10,7 @@ const CONTRACTS = [
   ['LinkVault', 'LINK_VAULT'],
   ['PayOnce', 'PAY_ONCE'],
   ['WalletCard', 'WALLET_CARD'],
+  ['PayTogether', 'PAY_TOGETHER'],
 ];
 
 const input = {

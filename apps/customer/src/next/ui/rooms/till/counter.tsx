@@ -21,6 +21,8 @@ type CounterProps = ScreenProps<TillPart> & {
   typing?: ((now: Typed) => void) | undefined;
   /** They could open a shop with cashiers. */ opens?: boolean;
 };
+/** Who said "Not now" to a name for their shop. It holds while the app is open, also after a sale, which draws the till anew. */
+const unnamed = new Set<string>();
 export function Counter({ engine, at, to, door, plug, typing, opens = false }: CounterProps): JSX.Element {
   const { owner, sales } = engine,
     user = useSyncExternalStore(owner.watch, owner.read, owner.read);
@@ -28,7 +30,9 @@ export function Counter({ engine, at, to, door, plug, typing, opens = false }: C
     code = path?.[2],
     me = useKnown(plug.person?.me),
     { say } = useSpeech(),
-    [later, wait] = useState(false);
+    // Who reads the name comes late. By then somebody may be at the form, and no question takes that away.
+    [begun, begin] = useState(false),
+    [, wait] = useState(false);
   return (
     <div className="till" key={JSON.stringify([user, at])}>
       <SpeechSwitch />
@@ -40,10 +44,16 @@ export function Counter({ engine, at, to, door, plug, typing, opens = false }: C
             {say('Sign in')}
           </button>
         </>
-      ) : at === '' && me && isGiven(me) && !later ? (
-        <NameFirst handle={me.handle} later={() => wait(true)} />
+      ) : at === '' && me && isGiven(me) && !begun && !unnamed.has(user) ? (
+        <NameFirst
+          handle={me.handle}
+          later={() => {
+            unnamed.add(user);
+            wait(true);
+          }}
+        />
       ) : at === '' ? (
-        <Start sales={sales} to={to} typing={typing} plug={plug} opens={opens} />
+        <Start sales={sales} to={to} typing={typing} plug={plug} opens={opens} begin={() => begin(true)} />
       ) : !code ? (
         <p>{say('This isn’t a shop link.')}</p>
       ) : path?.[1] === 'pay' ? (
@@ -76,7 +86,10 @@ function NameFirst({ handle, later }: { handle: string; later(): void }): JSX.El
 }
 
 type StartProps = Pick<TillPart, 'sales'> &
-  Pick<CounterProps, 'to' | 'typing' | 'plug'> & { /** They could open a shop with cashiers. */ opens: boolean };
+  Pick<CounterProps, 'to' | 'typing' | 'plug'> & {
+    /** They could open a shop with cashiers. */ opens: boolean;
+    /** They touched the form. */ begin(): void;
+  };
 /** The one amount that it means. Null: it means none, or two. */
 export function price(typed: string, lang: Lang = 'en'): string | null {
   const read = readDollars(typed, lang);
@@ -101,7 +114,7 @@ function ToShop(): JSX.Element | null {
     </button>
   ) : null;
 }
-function Start({ sales, to, typing, plug, opens }: StartProps): JSX.Element {
+function Start({ sales, to, typing, plug, opens, begin }: StartProps): JSX.Element {
   const hasShop = useKnown(plug.more?.rooms)?.some((one) => one.name === 'shop'),
     [opened] = useState(Date.now),
     [typed, type] = useState(''),
@@ -120,6 +133,8 @@ function Start({ sales, to, typing, plug, opens }: StartProps): JSX.Element {
       </header>
       <form
         className="till-form"
+        onClickCapture={begin}
+        onInputCapture={begin}
         onSubmit={(e) => {
           e.preventDefault();
           if (!amount || !title) return;
