@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:/^Protected money: daily limit/}).first().click(); await page.waitForTimeout(5000);
-const b = await page.locator('body').innerText(); print(page.url(), b.slice(0,2500));
-print((await kit.pressable(page)).toString().slice(0,1500));
-await t.snap('protected-room');
+t = await home('phone'); page = t.page ?? page;
+await page.goto(new URL('/uc/account', page.url()).href); await page.waitForTimeout(5000);
+print(page.url(), (await page.locator('body').innerText()).slice(0,2500));
+print((await kit.pressable(page)).toString().slice(0,1800));
+await t.snap('protected-phone');
