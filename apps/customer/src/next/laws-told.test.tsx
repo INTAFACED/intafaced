@@ -2125,7 +2125,7 @@ const TRUE_NOW = `
 # BTC @ phone coin → 0.17 | $8,542.50 | 0.085
 # BTC @ phone deal → 0.17
 # BTC @ phone home → 0.17 | $8,542.50 | 0.085
-# BTC @ phone sure → 0.085 | 0.0297
+# BTC @ phone sure → 0.085 | 0.0297 | 0.17
 # BTC at # @ glass activity → 0.11 47,010
 # BTC at # @ glass done → 0.085 50,250
 # BTC at # @ glass home → 0.17 48,700
@@ -2850,7 +2850,7 @@ Equity # @ desk ticket → $12,345.36
 Equity @ desk market → $11,946.17
 Equity @ desk sure → $12,345.67 | $12,343.24 | $12,338.66 | $12,341.38 | $12,345.26 | $12,344.82
 Equity over ~, low #, high #, change # → $13,211.01 $13,323.32 +$71.52
-Est. fee → $6.62 | $0.32 | $0.23
+Est. fee → $6.62 | $0.32 | $0.23 | $2.35
 Est. round trip @ desk a → $0.57 | $0.58
 Est. round trip @ desk ticket → $0.62 | $61.98 | $39.69 | $0.70
 Est. round trip @ desk whole → $0.57
