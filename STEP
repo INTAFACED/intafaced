@@ -1,19 +1,7 @@
-const cdp = await page.context().newCDPSession(page);
-const log = []; let sent = false;
-await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/savings/*', requestStage: 'Response' }] });
-cdp.on('Fetch.requestPaused', async (e) => {
-  const path = e.request.url.replace(/^https?:\/\/[^/]+/, '').split('?')[0];
-  try {
-    if (e.request.method === 'POST' && /\/sign$/.test(path)) { sent = true; log.push('sign answered by server ' + e.responseStatusCode + ', answer dropped'); return await cdp.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'ConnectionReset' }); }
-    if (e.request.method === 'GET' && sent && /overview/.test(path)) { log.push('overview made 503'); return await cdp.send('Fetch.fulfillRequest', { requestId: e.requestId, responseCode: 503, responseHeaders: [{ name: 'content-type', value: 'application/json' }], body: Buffer.from('{"error":"unavailable"}').toString('base64') }); }
-    await cdp.send('Fetch.continueRequest', { requestId: e.requestId });
-  } catch (x) { log.push('ERR ' + x.message.slice(0,80)); }
-});
-await page.getByRole('button', { name: 'Turn on savings' }).click(); await page.waitForTimeout(2500);
-await page.getByRole('tab', { name: 'Money' }).click();
-const read = async () => { const b = await page.locator('body').innerText(); const i = Math.max(b.indexOf('Everything you have'), b.indexOf('What could be read'), b.indexOf('What you had')); const s = b.indexOf('You can spend'); const k = b.match(/Savings\n([^\n]+)/); const w = b.match(/Dollars in your wallet\n([^\n]+)/); return [b.slice(i, i+50).replace(/\n/g,' '), b.slice(s, s+100).replace(/\n/g,' '), 'row '+(k && k[1]), 'walletdollars '+(w&&w[1])].join(' | '); };
-const seen = []; let last=''; const t0=Date.now();
-while (Date.now()-t0 < 75000) { const now = await read(); if (now!==last) { seen.push(((Date.now()-t0)/1000).toFixed(1)+'s '+now); last=now; } await page.waitForTimeout(300); }
-await t.snap('lost-real');
-await cdp.send('Fetch.disable'); await cdp.detach();
-return JSON.stringify({ log: [...new Set(log)], seen }, null, 1);
+await page.reload(); await page.waitForTimeout(12000); t = await home('laptop');
+const room = async (name) => { await page.getByRole('tab', { name: 'Home' }).click(); await page.waitForTimeout(500);
+  const e = page.getByRole('button', { name: /Everything you can do/ }); if (await e.count()) { await e.first().click(); await page.waitForTimeout(500); }
+  await page.getByRole('button', { name }).first().click(); await page.waitForTimeout(4000); };
+await room(/^Your AI/);
+await t.snap('your-ai');
+return JSON.stringify({ text: (await page.locator('body').innerText()).slice(0, 3000), press: (await kit.pressable(page)).slice(-1800) }, null, 1);
