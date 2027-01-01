@@ -1,5 +1,2 @@
-const s = await t.long('ETH', 500, { stop: 1500 });
-console.log(JSON.stringify(s).slice(0,600));
-const p = await t.long('PUMP', 200, { stop: false });
-console.log(JSON.stringify(p).slice(0,600));
-await t.snap('desk-three');
+await t.snap('desk-three2');
+return (await page.locator('body').innerText()).slice(-1800);
