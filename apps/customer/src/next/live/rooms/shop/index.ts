@@ -11,7 +11,7 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
     if (!user || userId.read() !== user) throw new Error('Open the shop again for this account.');
     return said;
   }
-  const isFrozen = (code: string): boolean => code === 'bank.account_frozen_self' || code === 'bank.security_locked';
+  const isFrozen = (code?: string): boolean => code === 'bank.account_frozen_self' || code === 'bank.security_locked';
   return {
     owner: userId,
     async open(shop) {
