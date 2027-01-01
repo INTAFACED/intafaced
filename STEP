@@ -1,4 +1,11 @@
 const pane = page.getByRole('region',{name:'Move, send, add',exact:true});
-await page.getByRole('textbox',{name:/^New address/}).fill('1111'); await t.draws(40); await new Promise(r=>setTimeout(r,2000));
-await hold(/^Hold to send/); 
-await t.snap('send-trading-60-done'); print('AFTER', (await pane.innerText()).replace(/\n+/g,' | ').slice(0,700)); print((await kit.pressable(page)).slice(-300));
+const fresh = async () => { await page.goto(page.url().replace(/\/money.*$/,'/money/move?do=send')); await t.draws(90); await new Promise(r=>setTimeout(r,6000)); await t.draws(30); };
+globalThis.fresh = fresh;
+await fresh(); await send('Your wallet','50');
+await page.getByRole('button',{name:'Review Enter'}).click(); await t.draws(90); await new Promise(r=>setTimeout(r,4000)); await t.draws(30);
+print('W50', (await pane.innerText()).replace(/\n+/g,' | ').slice(0,700)); print((await kit.pressable(page)).slice(-160));
+await t.snap('send-wallet-50-refused');
+await page.getByRole('button',{name:'Back',exact:true}).click(); await t.draws(60);
+await page.getByRole('textbox',{name:'Amount $'}).fill('30'); await t.draws(30); await new Promise(r=>setTimeout(r,2000));
+await page.getByRole('button',{name:'Review Enter'}).click(); await t.draws(90); await new Promise(r=>setTimeout(r,4000)); await t.draws(30);
+print('W30', (await pane.innerText()).replace(/\n+/g,' | ').slice(0,700)); print((await kit.pressable(page)).slice(-160));
