@@ -1,1 +1,2 @@
-print(1)
+// Somebody who reads only Spanish, on a phone, by the leader's link
+const r = L.page; await at2(r, '/group', 2500); const href = await r.evaluate(() => { const t = document.body.innerText; return /app\.local-test\.invalid\/\S+|\/join\/\S+|\/with\/\S+/.exec(t)?.[0] ?? [...document.querySelectorAll('input')].map((i) => i.value).join('|'); }); print('LINK', href, r.url()); print((await sq(r, 900)));
