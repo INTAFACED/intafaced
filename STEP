@@ -1,4 +1,7 @@
-await page.getByRole('button', { name: 'Stop it' }).click();
+await page.getByRole('button', { name: 'Back', exact: true }).click();
 await page.waitForTimeout(3000);
-await t.snap('stop1');
-return [(await page.locator('body').innerText()).slice(0,1200), JSON.stringify(await kit.pressable(page)).slice(0,1500)];
+await t.snap('stop2');
+const a = (await page.locator('body').innerText()).slice(0,1500), pa = JSON.stringify(await kit.pressable(page)).slice(0,1500);
+await t.ask('stop everything');
+await page.waitForTimeout(1500);
+return [a, pa, (await page.locator('body').innerText()).slice(0,500)];
