@@ -1,0 +1,6 @@
+page.on('request', (r) => { if (/notif/i.test(r.url())) globalThis.__n = [...(globalThis.__n ?? []), `${r.method()} ${new URL(r.url()).pathname} ${Object.keys(r.headers()).join(',')} ${(r.postData() ?? '').slice(0, 200)}`]; });
+print(await t.long('BTC', 120000, { stop: false, leverage: 20 }).catch((e) => 'long: ' + kit.why(e)));
+await t.snap('before-order');
+await page.reload(); await kit.settlePage(page);
+print(globalThis.__n ?? 'no notify calls');
+print(kit.phone());
