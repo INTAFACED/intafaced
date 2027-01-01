@@ -1,6 +1,6 @@
 const { execFileSync } = await import('node:child_process');
 const sim = (...a) => execFileSync('xcrun', ['simctl','spawn',process.env.PHONE_ID,'notifyutil',...a],{encoding:'utf8',timeout:120000});
-await t.go('/home'); await t.tap('Sign in'); await kit.wait(3000);
-await t.tap('Email, phone or handle',{box:true}); await kit.wait(3000);
-await t.keys(t.who.email); await kit.wait(3000); print((await t.see('Email, phone or handle',{box:true})).value, t.snap('q10'));
-await t.tap('Passkey'); await kit.wait(7000); print(t.snap('q11'), await t.native.says(500));
+await t.native.tap('Use Passkey', 4000).catch(async (e)=>{ print(e.message.slice(0,120)); await t.device.touch(201,741,80); });
+await kit.wait(4000); print(t.snap('q12'));
+sim('-p','com.apple.BiometricKit_Sim.pearl.match'); await kit.wait(9000);
+print(t.snap('q13'), (await t.text()).slice(0,300));
