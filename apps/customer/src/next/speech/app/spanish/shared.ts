@@ -2229,6 +2229,8 @@ export default {
     'Entonces puedes tomar la cuenta. Antes, su dueño puede terminar la reclamación pulsando una vez.',
   'You confirm it then. Until then you can stop it.': 'Lo confirmas entonces. Hasta entonces puedes detenerlo.',
   'New protected account': 'Nueva cuenta protegida',
+  'An earlier request may still be open in your wallet. Reject it there first, or both can go through.':
+    'Puede que una solicitud anterior siga abierta en tu billetera. Recházala allí primero o podrían pasar las dos.',
   'Your previous confirmation hasn’t gone through yet. This replaces it.': 'Tu confirmación anterior aún no ha pasado. Esta la sustituye.',
   'The wallet open here first sends your main key up to {atMost} {asset} for this fee.':
     'La billetera abierta aquí envía primero a tu clave principal hasta {atMost} {asset} para esta comisión.',
