@@ -1,4 +1,0 @@
-await page.getByPlaceholder('Its number, or what it is for').fill('INV-9'); await page.waitForTimeout(2000);
-await t.snap('a-left-after3');
-const a = await page.locator('body').innerText();
-return a.match(/You can send now[\s\S]{0,140}/)?.[0];
