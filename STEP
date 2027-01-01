@@ -1,0 +1,6 @@
+await t.go('/trade/futures'); await t.page.waitForTimeout(4000);
+for (const c of ['BTC','INJ','APT','OP']) {
+  await t.page.goto(`https://app.local-test.invalid/trade/futures?symbol=${c}-PERP`); await t.page.waitForTimeout(6000);
+  const txt = (await t.page.locator('body').innerText()); print(c, txt.match(/Slippage\s+Est\. in bps[\s\S]{0,140}/)?.[0].replace(/\s+/g,' '));
+}
+await t.snap('l1-ticket'); print((await t.page.locator('form').first().innerText()).slice(0,500));
