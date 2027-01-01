@@ -2,9 +2,14 @@ const T0=Date.now(); const step=async(n,f)=>{try{print('OK '+((Date.now()-T0)/10
 const B='https://app.local-test.invalid'; const ph=await home('phone'); const lt=await home('laptop'); ph.page.setDefaultTimeout(6000); lt.page.setDefaultTimeout(6000);
 const text=(t)=>t.page.evaluate(()=>document.body.innerText); const open=async(t,r)=>{await t.page.goto(B+r);await kit.settlePage(t.page);};
 const dlg=(t)=>t.page.evaluate(()=>[...document.querySelectorAll('dialog[open],[role=dialog]')].filter((x)=>x.innerText).map((x)=>x.innerText).join(' || '));
-await open(lt,'/trade/futures?symbol=BTC-PERP'); await kit.wait(2500);
-print(await lt.page.getByRole('form',{name:/^Order for /}).count());
-for (const q of ['add order ticket','new ticket','add panel','duplicate']) { try { const s=await lt.ask(q); print(q+' => '+s.replace(/\s+/g,' ').slice(0,500)); } catch(e){print(q,String(e).slice(0,200));} await lt.page.keyboard.press('Escape'); await lt.page.keyboard.press('Escape'); }
-print(JSON.stringify(await lt.page.evaluate(()=>[...document.querySelectorAll('[data-box]')].map(x=>x.dataset.box))));
-print((await lt.page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.getAttribute('aria-label')||b.innerText).join(' ; '))).slice(0,3000));
-await lt.snap('two1');
+await open(lt,'/trade/futures?symbol=BTC-PERP'); await kit.wait(2000);
+const box=(n)=>lt.page.locator('[data-box^="ticket"]').nth(n);
+const size=(n)=>box(n).getByRole('textbox',{name:/^(Size|Risk)$/}).first();
+if (await lt.page.locator('[data-box^="ticket"]').count()<2) { await lt.ask('add order'); await lt.page.keyboard.press('Enter'); await kit.wait(1500);}
+const see=async(w)=>{const o=[];for(let i=0;i<await lt.page.locator('[data-box^="ticket"]').count();i++) o.push([await box(i).getAttribute('data-box'),await size(i).inputValue().catch(()=>'?'),(/Unsent order from[^\n]*/.exec(await box(i).innerText())||[''])[0],/Review · (\w+)/.exec(await box(i).innerText())?.[1],(await box(i).innerText()).split('\n')[0]]);print(w,JSON.stringify(o));};
+await see('two');
+await box(1).getByRole('button',{name:/Sell \/ Short/}).first().click();
+await size(0).fill('237'); await size(1).fill('321'); await kit.wait(2000); await see('typed');
+await lt.page.reload(); await kit.settlePage(lt.page); await kit.wait(3500); await see('reloaded'); await lt.snap('two2');
+await box(0).getByRole('button',{name:/Start again/}).first().click(); await kit.wait(1500); await see('first started again');
+await lt.page.reload(); await kit.settlePage(lt.page); await kit.wait(3500); await see('reloaded again');
