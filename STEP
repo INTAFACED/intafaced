@@ -1,0 +1,5 @@
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
+await kit.settlePage(page);
+await t.ask('If btc rsi goes below 30 on 1h, buy eth $500 stop 2%');
+await t.snap('asked');
+print(await kit.pressable(page));
