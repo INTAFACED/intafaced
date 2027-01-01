@@ -1,3 +1,20 @@
-await page.getByRole('button',{name:/Your shop in Indonesia/}).click(); await page.waitForTimeout(4000);
-await t.snap('p-shop-open');
-return (await page.locator('body').innerText()).slice(-1200) + '\n---\n' + (await kit.pressable(page)).toString().slice(0,900);
+t = await open('laptop');
+await page.keyboard.press('Escape');
+const seen=[];
+await page.route(/funding-payments|\/together/, async route => {
+  const url = new URL(route.request().url());
+  const res = await route.fetch(); const text = await res.text();
+  let body; try { body = JSON.parse(text); } catch { seen.push(url.pathname+' notjson'); return route.fulfill({ response: res, body: text }); }
+  let hit=false;
+  const fix = (o) => { if (!o || typeof o!=='object') return; if (Array.isArray(o.value) && o.value.some(r=>r && (r.usdc!==undefined || r.fundingRate!==undefined || (r.amount!==undefined && r.rate!==undefined)))) { o.value = o.value.filter(r=>Date.parse(r.time ?? r.at) < Date.parse('2027-01-01T18:00:00Z')); o.reportedAt='2027-01-01T18:00:00.000Z'; hit=true; seen.push(Object.keys(o).join(',')); } for (const k in o) if (typeof o[k]==='object') fix(o[k]); };
+  fix(body);
+  if (url.pathname.endsWith('funding-payments') && !hit) { seen.push('direct '+text.slice(0,200)); if (body.value) { body.reportedAt='2027-01-01T18:00:00.000Z'; } else if (body.data?.value) body.data.reportedAt='2027-01-01T18:00:00.000Z'; }
+  else if (!hit) seen.push(url.search.slice(0,150));
+  await route.fulfill({ response: res, json: body });
+});
+await page.reload(); await page.waitForTimeout(8000);
+await page.getByRole('button',{name:'Open the desk'}).click().catch(()=>{}); await page.waitForTimeout(3000);
+await page.getByText('Funding',{exact:true}).locator('visible=true').last().click(); await page.waitForTimeout(4000);
+await t.snap('l-funding-pending');
+const txt = await page.locator('body').innerText();
+return JSON.stringify(seen.slice(0,8)) + '\n' + (txt.match(/Open orders[\s\S]{0,600}/)?.[0]);
