@@ -8,7 +8,7 @@
  * Pure exact decimal math (`base/dec.ts`, zero floats, zero DOM/network/wallet code).
  */
 import { noBetter, noLess, usd } from './cents.ts';
-import { NO_STOP_FALLBACK_MOVE, worstDayEnds } from '@intafaced/contracts/no-stop-gate';
+import { NEAR_LIQUIDATION, NO_STOP_FALLBACK_MOVE, worstDayEnds } from '@intafaced/contracts/no-stop-gate';
 import type { Dec, Position, Time } from '../plug.ts';
 import type { WorstDayMove } from '../plug/lines.ts';
 import { behindEnd } from './cover.ts';
@@ -309,6 +309,31 @@ export interface UnprotectedLineResult {
   /** Move share used: real worst 24-hour share or `'0.1'` (10% fallback), or `null` when unread. */
   readonly move: Dec | null;
   readonly source: 'worst-day' | 'fallback-10pct' | 'unread';
+}
+
+/** Under 2% the phone rings and the screen doesn't speak again: on public accounts a sentence that late was no clear help. */
+export const nearSteps = (): readonly Dec[] => NEAR_LIQUIDATION.slice(0, 2);
+
+/** What is said once a trade comes near its liquidation after its first sentence was put off. Null: it isn't near, or nobody knows. */
+export function nearLiquidationLine(
+  input: Pick<UnprotectedLineInput, 'coin' | 'side' | 'bareSize' | 'mark' | 'maxLoss'> & {
+    readonly late: boolean;
+    readonly room: Dec | null;
+  },
+): { readonly words: string; readonly cost: Dec; readonly step: Dec } | null {
+  const { coin, side, bareSize, mark, maxLoss, late, room } = input;
+  const step = posDec(room) ? nearSteps().findLast((one) => cmp(room, one) < 0) : undefined;
+  if (!step || !posDec(bareSize) || !posDec(mark) || !posDec(maxLoss)) return null;
+  const value = mul(bareSize, mark, 'ceil');
+  // All that can go there is said, because nobody knows at which price the exchange gets it closed.
+  const most = side === 'long' ? min(value, maxLoss) : maxLoss;
+  const { cost, shown } = cappedUsd(add(most, '1'), most);
+  const has = late ? `a ${stopNoun(side)} that comes after it` : `no ${stopNoun(side)}`;
+  return {
+    words: `${coin} is under ${mul(step, HUNDRED, 'half-up')}% from liquidation, with ${has}. That would cost ${shown}.`,
+    cost,
+    step,
+  };
 }
 
 /**

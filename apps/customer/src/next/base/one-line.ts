@@ -192,6 +192,9 @@ export function recordDismiss(silence: Silence, line: Pick<Line, 'id' | 'moment'
   };
 }
 
+/** The name of the sentence about a trade that came near its liquidation after its first sentence (`id`) was put off. */
+export const nearId = (id: string, step: string): string => `${id}:near-${step}`;
+
 /** The name of one trade in what is remembered: the line's `id` and when that trade was opened. */
 export const tradeKey = (id: string, openedAt: Time): string => `${id}@${openedAt}`;
 

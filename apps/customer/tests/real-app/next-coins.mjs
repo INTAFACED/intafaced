@@ -114,9 +114,11 @@ export async function chooseMargin(page, coin, mode) {
   const line = page.getByRole('combobox', { name: 'Search or say what to do', exact: true });
   const typed = `${coin} ${mode}`;
   await line.fill(typed, { timeout: 30_000 });
-  // While the page still reads what stands there, Enter only says so. It never puts other words there, and an understood line is gone after it.
+  // While the page still reads what stands there, Enter takes the nearest thing it knows ("eth leverage "). The same words are typed again then.
   await expect(async () => {
-    if ((await line.inputValue()) === typed) await line.press('Enter');
+    const stands = await line.inputValue();
+    if (stands !== typed && stands !== '') await line.fill(typed);
+    if (stands !== '') await line.press('Enter');
     await expect(line).toHaveValue('', { timeout: 1_000 });
   }).toPass({ timeout: 30_000 });
   const hold = page.getByRole('button', { name: 'Hold to change the leverage', exact: true, disabled: false });

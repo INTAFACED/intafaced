@@ -89,7 +89,7 @@ function Mine({ engine, at, to, pane: Pane, plug }: Inside & Pick<Props, 'pane' 
           ) : worked && !day.me ? (
             <>
               <h2>Your shift has ended</h2>
-              <p>Open your link again to go on.</p>
+              <p>Open your link again to go on. If it no longer works, ask the owner.</p>
             </>
           ) : id ? (
             <Sale
@@ -384,7 +384,12 @@ function Sale({
             <WentBack sale={sale} />
             <TestMoney />
           </section>
-          {open && open.paid === split?.minor ? <p role="status">The whole bill is paid: {rupiah(split.minor)}</p> : null}
+          {open && open.paid === split?.minor ? (
+            <p role="status">
+              The whole bill {open.back === '0' ? 'is' : 'was'} paid: {rupiah(split.minor)}
+              {open.back === '0' ? null : `. ${rupiah(open.back)} of it went back.`}
+            </p>
+          ) : null}
           {next}
           {engine ? <GiveBack engine={engine} sale={sale} again={again} /> : null}
         </>
