@@ -6019,7 +6019,7 @@ it('a claim is the owner’s own signature on an action without any amount: the 
   expect(fake.exchangeBodies).toMatchObject([{ action: { type: 'claimRewards' }, nonce: NOW, vaultAddress: null }]);
   await refusedWith(
     venue.prepare(account, { role: 'agent', address: agentKey.address.toLowerCase() }, { kind: 'claim_rewards' }),
-    'signer_not_authorised',
+    'agent_not_permitted',
   );
 });
 
