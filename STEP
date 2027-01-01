@@ -1,6 +1,9 @@
-await page.evaluate(() => { const roll=document.querySelector('aside.manual .mn-roll'); const h=[...roll.querySelectorAll('h2')].find(e=>e.textContent==='Let it trail'); h.scrollIntoView(); });
-await page.waitForTimeout(400);
-await t.snap('d05-stop-trail');
-await page.evaluate(() => { const roll=document.querySelector('aside.manual .mn-roll'); roll.scrollTop = roll.scrollHeight; });
-await page.waitForTimeout(400);
-await t.snap('d06-stop-end');
+await page.locator('aside.manual').getByRole('button',{name:'Close the manual'}).click();
+await page.waitForTimeout(600);
+await t.snap('d07-markets-after');
+print(await page.evaluate(() => [...document.querySelectorAll('button,a')].filter(b=>{const r=b.getBoundingClientRect();return r.top>70&&r.top<120&&r.left>1030}).map(b=>b.outerHTML.slice(0,200))));
+await t.go('/desk').catch(async e=>{ print(e.message); await page.getByText('Desk',{exact:true}).first().click(); });
+await page.waitForTimeout(2500);
+print(page.url());
+await t.snap('d08-desk');
+print(await page.locator('.manualMark').evaluateAll(a=>a.map(b=>{const r=b.getBoundingClientRect();return [b.getAttribute('aria-label'),Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)]})));
