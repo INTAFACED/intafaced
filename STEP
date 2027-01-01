@@ -1,2 +1,1 @@
-const o=[]; page.on('response', async r=>{ if(/spaces.list|partnerHolds/.test(r.url())) { try{o.push(r.status()+' '+r.url().slice(-45)+(await r.text()).slice(0,350))}catch{} }});
-await page.goto('/money'); await page.waitForTimeout(9000); print(o.join('\n')); print((await page.evaluate(()=>(document.body.innerText.match(/Spending[^]{0,100}/)||[''])[0].replace(/\n/g,' '))));
+const path = await import('node:path'), fs = await import('node:fs'); print(process.cwd().replace(/^.*\/work\//,'') +' '+ fs.readdirSync(process.cwd()).slice(0,20).join(' ')+' | '+Object.keys(process.env).filter(k=>/STACK|WALK/.test(k)).join(' ')+' | '+fs.readdirSync(kit.here.state).join(' ')+' | '+Object.keys(user).join(' '));
