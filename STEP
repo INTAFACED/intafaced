@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'Stop Entry',exact:true}).click();
+await page.getByText('Stop Entry',{exact:true}).first().click();
 await page.waitForTimeout(600);
 await t.snap('se-form');
 const inputs=await page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.getAttribute('aria-label'),e.name,e.placeholder,e.value,e.type].join('/')));
