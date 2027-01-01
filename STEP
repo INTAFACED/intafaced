@@ -1,8 +1,0 @@
-t = await home('phone'); const pg = t.page; await pg.setViewportSize({width:390,height:844}); const btn = (n) => pg.getByRole('button',{name:n,exact:true}).filter({visible:true}).last();
-const bar = async (w) => print(w, await kit.squash(pg.locator('.f-go').last()));
-const allow = async () => { for (let i=0;i<3;i++){ const a = pg.getByRole('button',{name:/^Allow/}).last(); if (await kit.vis(a)) { await a.tap(); await kit.wait(5000);} } };
-await pg.goto('/coin/BTC'); await t.settle(); await btn('Long').tap(); await kit.wait(2000);
-const fill = async (size, nth) => { const again = btn('Start again'); if (await kit.vis(again)) await again.tap(); await pg.getByRole('combobox',{name:'Size in'}).selectOption('base'); await btn('Limit').tap(); await pg.locator('.p-rows .bid').nth(nth).tap(); await pg.getByRole('textbox',{name:'Size',exact:true}).fill(size); await pg.keyboard.press('Enter'); await allow(); await kit.wait(700); };
-const H = () => pg.locator('.f-go .hold').last();
-let n = 0; await pg.route('**/venue/submit', async (r) => { n++; try { const a = await r.fetch(); print('service', a.status(), (await a.text()).slice(0,200)); } catch (e) { print('ERR', String(e).slice(0,300)); } await r.abort(); });
-await fill('0.03', 6); await bar('ready'); await H().click({delay:1300}); await kit.wait(3000); await bar('lost'); print(await t.book()); await kit.wait(8000); await bar('later'); print('submits', n, await t.book()); await pg.unroute('**/venue/submit');
