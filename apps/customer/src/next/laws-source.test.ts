@@ -10963,6 +10963,7 @@ ui/pay/glass.tsx
   You , not in it → shares
   Your part → each
   of=<Before → before
+  off=<Hold → ready
   onChange=<input → target.value ×2 | target ×4
   onClick=<button → add#0:p ×2
   paid .id → before
@@ -10995,6 +10996,7 @@ ui/pay/phone.tsx
   You , not in it → shares
   of # is in# They ask for this → each
   of=<Before → before
+  off=<Hold → ready
   onChange=<input → target.value ×3 | target ×5
   paid .id → before
   press=<Hit → add#0:p
@@ -12831,7 +12833,8 @@ ui/rooms/pay/laptop.tsx
 ui/rooms/pay/parts.tsx
   # more than your wallet ba → lack
   .amount → saved ×2 | sub#0:most | sub#1:saved | besides
-  =besides → amount
+  =all → spend
+  =besides → amount | spend
   =heldToday → today
   =lack → asked.amount
   =none → most ×2 | amount
@@ -12839,6 +12842,7 @@ ui/rooms/pay/parts.tsx
   =take → to | amount
   =useHasCard → closed
   Bill Cancel Done → amount
+  Confirming payment Hold to retry the same paymentHold to ret .off → ready
   Formerly @# → was
   Hold to pay # → amount
   Hold to retry # → amount
