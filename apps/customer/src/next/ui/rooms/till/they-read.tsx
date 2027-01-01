@@ -7,14 +7,14 @@ import { Ticket } from './ticket.tsx';
 
 export function TheyRead({ typed }: { typed: Typed }): JSX.Element {
   const { say, money } = useSpeech(),
-    idea = !typed.title && typed.amount === null,
-    // What stands in the form before anybody types. No price: nobody has named one.
-    { title, amount } = idea ? { title: say('Coffee and a pastry'), amount: null } : typed;
+    { title, amount } = typed,
+    empty = !title && amount === null;
   return (
-    <section className={idea ? 'till-read idea' : 'till-read'} aria-label={say('What your buyer sees')}>
+    <section className={empty ? 'till-read idea' : 'till-read'} aria-label={say('What your buyer sees')}>
       <h2>{say('What your buyer sees')}</h2>
       <div>
-        <Ticket title={title || say('What it is for')} amount={amount} />
+        {/* Nothing is made up here: a line that nobody wrote keeps its place and stays empty. */}
+        <Ticket title={title || '\u00a0'} amount={amount} />
         <span aria-hidden>{amount === null ? say('Hold to pay') : say('Hold to pay {amount}', { amount: money(cash(amount)) })}</span>
       </div>
     </section>

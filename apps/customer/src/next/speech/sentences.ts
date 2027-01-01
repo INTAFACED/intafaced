@@ -6,6 +6,8 @@
 export const SENTENCES = {
   /** Taking a payment: the form of whoever sells. */
   till: {
+    Back: 'Volver',
+    Pay: 'Pagar',
     'Take a payment': 'Cobrar',
     'Your buyer scans one code. The dollars (USDC) land in your wallet.':
       'Tu cliente escanea un solo código. Los dólares (USDC) llegan a tu billetera.',
@@ -21,7 +23,6 @@ export const SENTENCES = {
     'Show code for {amount}': 'Mostrar el código por {amount}',
     'Sell again': 'Vender de nuevo',
     'Your dollars and suppliers': 'Tus dólares y proveedores',
-    'Sell in Indonesia and get rupiah': 'Vender en Indonesia y cobrar en rupias',
     'Sign in': 'Iniciar sesión',
     'This isn’t a shop link.': 'Este enlace no es de un comercio.',
     'What is your shop called?': '¿Cómo se llama tu comercio?',
@@ -29,7 +30,6 @@ export const SENTENCES = {
     'Choose a name': 'Elegir un nombre',
     'Not now': 'Ahora no',
     'What your buyer sees': 'Lo que ve tu cliente',
-    'What it is for': 'Qué vendés',
     'Simulated money. Not a real payment.': 'Dinero simulado. No es un pago real.',
   },
   /** The code, and what becomes of the sale, for whoever sells. */

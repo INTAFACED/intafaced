@@ -16,6 +16,7 @@ import { PhonePaid, PhonePay, PhoneSurePay } from '../ui/pay/phone.tsx';
 import { Opens } from '../ui/phone/opens.ts';
 import { Counter } from '../ui/rooms/till/counter.tsx';
 import { Dollars } from '../ui/rooms/till/dollars.tsx';
+import { TillHead } from '../ui/rooms/till/head.tsx';
 import { TheyRead } from '../ui/rooms/till/they-read.tsx';
 import { Today, dayOf } from '../ui/rooms/till/today.tsx';
 import { choose } from './lang.ts';
@@ -184,6 +185,12 @@ it('leaves nothing of the day in English', () => {
   isSpanish('an empty day');
   draw(<TheyRead typed={{ title: '', amount: null }} />);
   isSpanish('what the buyer reads');
+  // Catches: an example that reads like the bill of somebody who has typed nothing.
+  expect(box.querySelector('bdi')!.textContent!.trim()).toBe('');
+  for (const pays of [true, false]) {
+    draw(<TillHead pays={pays} back={vi.fn()} />);
+    isSpanish('the line above it on the phone');
+  }
 });
 // Catches: a fridge for $1.50, or for $150,000, because a mark means the other thing where the shop stands.
 it.each([

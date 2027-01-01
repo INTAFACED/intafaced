@@ -87,13 +87,13 @@ function ToDollars({ to, plug }: Pick<StartProps, 'to' | 'plug'>): JSX.Element |
     </button>
   ) : null;
 }
-/** Whoever wants rupiah has a shop of their own, where nothing else is spoken of. */
+/** Whoever wants rupiah has a shop of their own, where nothing else is spoken of. It is in English, and so is the way to it. */
 function ToShop(): JSX.Element | null {
   const { leave } = useContext(HouseIs),
-    { say } = useSpeech();
-  return leave ? (
+    { lang } = useSpeech();
+  return leave && lang === 'en' ? (
     <button type="button" className="till-back" onClick={() => leave({ room: 'more', part: 'shop' })}>
-      {say('Sell in Indonesia and get rupiah')}
+      Sell in Indonesia and get rupiah
     </button>
   ) : null;
 }
