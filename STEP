@@ -1,7 +1,5 @@
-t = await open('phone');
-const cdp = await page.context().newCDPSession(page); await cdp.send('WebAuthn.enable'); const {authenticatorId} = await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true,hasPrf:true}});
-print('auth added');
-await t.go('/money'); await page.waitForTimeout(2000); await t.ask('protect my money').catch(e=>print(e.message.slice(0,80))); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(6000); await t.snap('p-prot');
-print('url', page.url().replace(/0x[0-9a-fA-F]{40}/g,'[a]'));
-let s=await page.locator('body').innerText(); print(s.slice(0,1500).replace(/0x[0-9a-fA-F]{40}/g,'[a]'));
-print(await page.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.innerText.trim().replace(/\n/g,' ')+(b.disabled?'(off)':'')).filter(Boolean).join(' | ').slice(0,800)));
+await page.getByRole('button',{name:/2 places couldn/}).first().click().catch(()=>{}); await page.waitForTimeout(2000); await t.snap('p-places');
+let s=await page.locator('body').innerText(); print((s.match(/[^\n]*(couldn’t be read|can’t be read|Not read)[^\n]*/gi)||[]).join(' / '));
+await page.keyboard.press('Escape'); await page.getByRole('button',{name:/^Protected money/}).first().click(); await page.waitForTimeout(9000); await t.snap('p-prot');
+s=await page.locator('body').innerText(); print('url', page.url().replace(/0x[0-9a-fA-F]{40}/g,'[a]')); print(s.slice(0,1800).replace(/0x[0-9a-fA-F]{40}/g,'[a]'));
+print(await page.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.innerText.trim().replace(/\n/g,' ')+(b.disabled?'(off)':'')).filter(Boolean).join(' | ').slice(0,600)));
