@@ -1,10 +1,10 @@
 const cp = await import('node:child_process'); const fs = await import('node:fs'); const rl = await import('node:readline')
-await page.getByRole('button',{name:'Connect your assistant'}).click(); await page.waitForTimeout(3000)
+
 await t.snap('71-connect')
 const a = (await page.locator('dialog[open], [role=dialog]').allInnerTexts()).join('|') || (await page.locator('body').innerText()).slice(0,900)
 const dl = page.waitForEvent('download',{timeout:15000}).catch(()=>null)
-const b = page.getByRole('button',{name:/Download/}); const l = page.getByRole('link',{name:/Download/})
-if (await b.count()) await b.first().click(); else if (await l.count()) await l.first().click()
+
+await page.getByRole('button',{name:'Save it again'}).click()
 const d = await dl
 if (!d) return {a, p:(await kit.pressable(page)).slice(-700)}
 const path = '/tmp/assistant-conn.mjs'; await d.saveAs(path)
