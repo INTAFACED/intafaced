@@ -1,7 +1,8 @@
 // The part of a walk that runs on GitHub's machine (.github/workflows/walk.yml). `settings` prints how the stack starts;
-// as the action's main it opens a signed-in tester, then takes one step after another from its walks/ branch.
+// as the action's main it opens a signed-in tester, then takes one step after another from its walks/ branch, or walks the part of the day that
+// START names (day.mjs) and leaves what it found in RUNNER_TEMP/day.
 import { spawn, spawnSync } from 'node:child_process';
-import { X509Certificate, createHash } from 'node:crypto';
+import { X509Certificate, createECDH, createHash } from 'node:crypto';
 import { cpSync, globSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
@@ -35,6 +36,9 @@ async function settings() {
     LOCAL_STACK_ROOMS: 'all',
     ...partSettings('all'),
     BETA_PUSH_GATEWAY: 'off',
+    // No message leaves this machine: what a phone would get is written down, and `kit.phone()` reads it.
+    NOTIFY_PUSH_TEST_OUTBOX: path.join(process.env.LOCAL_STACK_STATE, 'push-outbox.log'),
+    NOTIFY_PUSH_PUBLIC_KEY: createECDH('prime256v1').generateKeys('base64url'),
   };
   delete env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS;
   for (const [name, value] of Object.entries(env)) console.log(`${name}=${value}`);
@@ -180,14 +184,36 @@ function strays(since, into) {
   } catch {}
 }
 
+/**
+ * One part of the trader's day. Beside its pictures it leaves rows.json for the page (tooling/beta/beta-day.mjs), and the same as a report in the
+ * shape of Playwright's, so that main's alarm names a broken row like every other walk (tooling/ci/main-trust.mjs).
+ */
+async function walkDay({ app: sha, day: part }, person, out) {
+  mkdirSync(out, { recursive: true });
+  kit.here.out = out;
+  const { day } = await import('./day.mjs');
+  const rows = person
+    ? await day(part, { ...person, print: (...said) => console.log(...said) })
+    : [{ row: 'Sign up', parts: [{ what: 'Somebody new gets in', state: 'broken', why: 'nobody got in, twice' }], pictures: [] }];
+  const specs = rows.map(({ row, parts }) => {
+    const broken = parts.filter((one) => one.state === 'broken');
+    const message = broken.map((one) => `${one.what}: ${one.why}`).join(' · ');
+    const result = { status: message ? 'failed' : 'passed', ...(message && { error: { message } }) };
+    return { title: row, file: `day-${part}`, tests: [{ status: message ? 'unexpected' : 'expected', results: [result] }] };
+  });
+  writeFileSync(path.join(out, 'rows.json'), JSON.stringify({ sha, part, rows }));
+  writeFileSync(path.join(out, 'report.json'), JSON.stringify({ suites: [{ file: `day-${part}`, specs }] }));
+  return specs.every((one) => one.tests[0].status === 'expected');
+}
+
 async function stand() {
   const env = { ...process.env };
   for (const name of Object.keys(process.env)) if (/TOKEN|ACTIONS_(RUNTIME|RESULTS|CACHE)|SANCTIONS/.test(name)) delete process.env[name];
   const walk = path.resolve('.walk');
   const { STACK_PORTS } = await app('tooling/scripts/local-test-facts.mjs');
-  const send = sender(env);
   const root = path.join(env.RUNNER_TEMP, 'answers');
   const start = JSON.parse(readFileSync(path.join(walk, 'START'), 'utf8'));
+  const send = start.day ? async () => {} : sender(env);
   Object.assign(kit.here, { sha: start.app, state: env.LOCAL_STACK_STATE, exchange: `http://127.0.0.1:${STACK_PORTS['test-venue']}` });
   kit.here.rooms = await rooms(env.LOCAL_STACK_STATE, start.app).catch((e) => (console.log(kit.why(e)), {}));
   Object.assign(kit.here, await door(STACK_PORTS, kit.here.rooms));
@@ -216,6 +242,12 @@ async function stand() {
   };
   kit.here.open = open;
   const home = async (size = 'laptop') => kit.home(await open(size), who);
+  /** The same person at a computer they never used: nothing is there but what follows them. */
+  const elsewhere = async (size = 'laptop') => {
+    const t = await kit.openTester({ size, shotName: (x) => `elsewhere-${size}-${x}.webp` });
+    await kit.signIn(t, who);
+    return t;
+  };
   let user = null;
   const screens = async (print) => {
     // Every seventh step failed over a name that isn't there, and the next one then only asked for the names.
@@ -259,6 +291,10 @@ async function stand() {
       }
     }
   });
+  if (start.day)
+    return (process.exitCode = (await walkDay(start, ready && { home, elsewhere, user: () => user }, path.join(env.RUNNER_TEMP, 'day')))
+      ? 0
+      : 1);
   if (!ready) return (process.exitCode = 1);
   if (!start.first) await kit.within(20_000, kit.rest(), 'late').catch(() => {});
 
@@ -269,8 +305,8 @@ async function stand() {
     try {
       await kit.within(20_000, kit.wake(), 'the browser did not wake up');
       const t = await open();
-      const run = new Step('t', 'page', 'user', 'open', 'home', 'kit', 'print', `{ ${code}\n}`);
-      const said = await Promise.race([run(t, t.page, user, open, home, kit, print), late]);
+      const run = new Step('t', 'page', 'user', 'open', 'home', 'elsewhere', 'kit', 'print', `{ ${code}\n}`);
+      const said = await Promise.race([run(t, t.page, user, open, home, elsewhere, kit, print), late]);
       if (said !== undefined) print(said);
       return true;
     } catch (e) {

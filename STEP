@@ -1,9 +1,1 @@
-const f = p.locator('.k-in').last();
-await f.locator('input').first().fill('2000'); await p.waitForTimeout(500);
-await p.getByRole('button',{name:'Look at it once more'}).last().click(); await p.waitForTimeout(9000);
-print((await f.innerText()).slice(0,320));
-await f.locator('label.k-check').last().click(); await p.waitForTimeout(500);
-const h = f.getByRole('button',{name:/Hold/}).last();
-await h.focus(); await p.keyboard.down('Enter'); await p.waitForTimeout(3500); await p.keyboard.up('Enter'); await p.waitForTimeout(20000);
-print((await p.locator('.k-set').last().innerText()).slice(0,200));
-print((await p.locator('body').innerText()).match(/Everything you have[\s\S]{0,14}|Dollars in trading[\s\S]{0,14}|Dollars in your wallet[\s\S]{0,14}|Ethereum\n[\s\S]{0,20}/g), 'fills', fills);
+const all = await kit.day('money', { home, elsewhere, user, print }); for (const one of all) print(one.row, one.seconds, one.pictures.join(' '))
