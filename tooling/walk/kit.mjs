@@ -10,6 +10,8 @@ import { everyday } from './steps.mjs';
 export const ZONE = 'local-test.invalid';
 export const HOST = `app.${ZONE}`;
 /** The name a page beside the app has here. */
+/** Where the pretend web shop stands. */
+export const WEB_SHOP = 'http://127.0.0.1:8099';
 export const nameHere = (text) => text.replaceAll('beta.intafaced.com', HOST).replaceAll('.intafaced.com', `.${ZONE}`);
 export const PUBLIC = `https://${HOST}`;
 export const LONG = 60_000;
@@ -36,6 +38,37 @@ export const room = async (name) => {
   const stands = await page();
   return stands.port ?? fail(stands.why);
 };
+
+let shopping = null;
+/**
+ * A real WordPress with WooCommerce and our plugin beside the app, with three things to buy for dollars. Its owner signs in at `/wp-admin` with
+ * `owner` and `password`. The plugin still has to be connected, as a seller does it. Takes about half a minute, and ends with the machine.
+ * `browser` is for the shop and whoever buys there: the walk's own draws only the pages it opened itself.
+ */
+export const webShop = () =>
+  (shopping ??= (async () => {
+    // Ubuntu lets its MySQL write only into the machine's own folder.
+    execFileSync('sudo', ['sh', '-c', 'apparmor_parser -R /etc/apparmor.d/usr.sbin.mysqld || true'], { stdio: 'ignore' });
+    const shop = await import(path.resolve('services/svc-get-paid/woocommerce/test/shop.mjs'));
+    const stands = await shop.startShop({ port: Number(new URL(WEB_SHOP).port), app: { host: HOST, door: here.door } });
+    for (const [name, price] of [
+      ['Coffee beans, 250 g', '19.90'],
+      ['Ceramic cup', '24.00'],
+      ['Gift card', '50.00'],
+    ])
+      await shop.addProduct(stands, { name, price });
+    const { chromium } = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test');
+    const browser = await chromium.launch({
+      args: [
+        `--host-resolver-rules=MAP *.${ZONE}:443 ${here.door}`,
+        `--ignore-certificate-errors-spki-list=${here.spki}`,
+        '--font-render-hinting=none',
+      ],
+    });
+    const { walk } = await import(path.resolve('services/svc-get-paid/woocommerce/test/walk.mjs'));
+    const stand = { url: stands.url, browser, password: 'test-only-password', order: (id) => shop.readOrder(stands, id), log: stands.log };
+    return { ...stand, walk: (person) => walk({ ...person, shop: stand, out: here.out }) };
+  })());
 
 const LEFT_OUT = '(left out)';
 const HEADERS = String.raw`(?:proxy-)?authorization|(?:set-)?cookie|x-[\w-]*(?:key|token|secret|auth|session)[\w-]*`;
@@ -121,6 +154,8 @@ export const teller = (wallets = new Set()) => {
     },
   };
 };
+/** The real MetaMask in a browser of its own (metamask.mjs). */
+export const metamask = async () => (await import('./metamask.mjs')).metamask();
 /** One part of the trader's day (day.mjs), for somebody who walks it by hand. */
 export const day = async (...asked) => (await import('./day.mjs')).day(...asked);
 export const why = (e) =>
@@ -214,6 +249,16 @@ export async function price(coin, to) {
   if (!r.ok) fail(`the price of ${coin} can't be moved to ${to}: only a walk with --own-prices has prices of its own`);
   await wait(3000);
 }
+/** Leaves this many dollars at each price of one book in a walk with --own-prices: after `kit.depth('SOL', 50)` a large order fills only in part. */
+export async function depth(coin, dollars) {
+  const r = await fetch(`${here.exchange}/test/set-depth`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ symbol: `${coin}-PERP`, dollars: String(dollars) }),
+  });
+  if (!r.ok) fail(`the book of ${coin} can't hold ${dollars} at each price: only a walk with --own-prices has a book of its own`);
+  await wait(3000);
+}
 /** Moves what a long pays an hour in a walk with --own-prices: `kit.funding('ETH', '0.0002')` is 0.02 %. */
 export async function funding(coin, rate) {
   const r = await fetch(`${here.exchange}/test/set-funding`, {
@@ -251,7 +296,7 @@ function newestCode(email, purpose) {
   const mine = lines.filter((line) => line.includes(`purpose=${purpose} `) && line.includes(` email=${email} `));
   return /\bcode=(\d{6})\b/.exec(mine.at(-1) ?? '')?.[1] ?? null;
 }
-async function mailedCode(email, purpose, before = null) {
+export async function mailedCode(email, purpose, before = null) {
   for (const end = Date.now() + LONG; Date.now() < end; await wait(250)) {
     const code = newestCode(email, purpose);
     if (code && code !== before) return code;
@@ -265,6 +310,8 @@ async function mailedCode(email, purpose, before = null) {
  * for motion (it gives up at 200 ms), and then not at all until the next call. Its prices and its state go on meanwhile. Between two steps the
  * whole browser stands still, as in a laptop that is closed for a moment.
  */
+/** A Mac's browser can't be told when to draw, so there it draws as it always does. */
+const MAC = process.platform === 'darwin';
 const FPS = 8;
 const AFTER = 2000;
 /** A press waits until what it is meant for stands still over two pictures, so there they come quicker. */
@@ -285,16 +332,20 @@ async function start(options) {
     ...options,
     // Our own addresses don't exist here, however a step puts one together.
     args: [
-      '--disable-gpu',
-      '--enable-begin-frame-control',
-      '--run-all-compositor-stages-before-draw',
-      // With these the browser waits for every part of a picture, and once in ten changes of room it waited for ever: a colour that moves beside
-      // the page's own thread held the picture up, and the picture held the colour up.
-      '--disable-threaded-animation',
-      '--disable-threaded-scrolling',
-      '--disable-checker-imaging',
-      // Words as wide as in everybody's browser: without it the spaces between them nearly close.
-      '--font-render-hinting=none',
+      ...(MAC
+        ? []
+        : [
+            '--disable-gpu',
+            '--enable-begin-frame-control',
+            '--run-all-compositor-stages-before-draw',
+            // With these the browser waits for every part of a picture, and once in ten changes of room it waited for ever: a colour that moves beside
+            // the page's own thread held the picture up, and the picture held the colour up.
+            '--disable-threaded-animation',
+            '--disable-threaded-scrolling',
+            '--disable-checker-imaging',
+            // Words as wide as in everybody's browser: without it the spaces between them nearly close.
+            '--font-render-hinting=none',
+          ]),
       `--host-resolver-rules=MAP *.${ZONE}:443 ${here.door}, MAP *.intafaced.com 127.0.0.1:1`,
       `--ignore-certificate-errors-spki-list=${here.spki}`,
     ],
@@ -305,6 +356,7 @@ async function start(options) {
     for (const page of pages.keys()) if (page.context().browser() === mine) pages.delete(page);
   });
   root = await browser.newBrowserCDPSession();
+  if (MAC) return ctx;
   // Every call a step makes goes through here, so this is where it shows which page somebody uses.
   const calls = browser._connection;
   // A second browser, after the first was closed, speaks through the same one.
@@ -384,6 +436,14 @@ async function windowOf(options) {
   const before = await known();
   const ctx = first ?? (await browser.newContext(options));
   const browserContextId = (await known()).find((id) => !before.includes(id));
+  if (MAC) {
+    const page = ctx.pages()[0] ?? (await ctx.newPage());
+    const cdp = await ctx.newCDPSession(page);
+    hearsAsking(page);
+    pages.set(page, { page, cdp, last: performance.now() });
+    page.once('close', () => pages.delete(page));
+    return { ctx, page, cdp, draws: noop };
+  }
   const empty = ctx.pages();
   const watched = new WeakMap();
   ctx.on('page', (page) => watched.set(page, watch(page).catch(noop)));
@@ -421,7 +481,7 @@ async function processOf(cdp, renderers) {
 }
 /** Between two steps nobody looks: the browser stands still and costs nothing. */
 export async function rest() {
-  if (!root || stopped.length) return;
+  if (MAC || !root || stopped.length) return;
   const mine = ++rests;
   await turn.catch(noop);
   const all = (await root.send('SystemInfo.getProcessInfo')).processInfo;
