@@ -391,11 +391,14 @@ export class Book {
    * second.
    */
   mayOwe(who: Human, block: Block, { by = null, but = [] }: { by?: bigint | null; but?: readonly Deal[] } = {}): bigint {
-    return this.deals
-      .filter((d) => d.who === who && !but.includes(d) && (by === null || d.validAfter <= by))
-      .filter((d) => (d.signed && d.no === null) || this.maybePromised(d))
-      .filter((d) => d.numbers.every((n) => this.usdc.fate(who.address, n, block) === null))
-      .reduce((sum, d) => sum + d.units, 0n);
+    return (
+      this.deals
+        .filter((d) => d.who === who && !but.includes(d) && (by === null || d.validAfter <= by))
+        .filter((d) => (d.signed && d.no === null) || this.maybePromised(d))
+        .filter((d) => d.numbers.every((n) => this.usdc.fate(who.address, n, block) === null))
+        // Signed again for more, once it got dearer: the service can have its yes written down before anybody has heard it.
+        .reduce((sum, d) => sum + d.amounts.reduce((a, b) => (a > b ? a : b), d.units), 0n)
+    );
   }
   /** Money from nowhere. The network of the story has it at every block from then on, those that are long there included. */
   gives(who: Human, units: bigint): void {
