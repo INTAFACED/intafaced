@@ -3785,11 +3785,12 @@ describe('what is lent out and borrowed at the exchange', () => {
     // and the coins below it make the same sum
     const own = money.holdings.read();
     expect(sum('value' in own ? own.value.map((one) => one.value) : [])).toBe(all);
-    const places = money.places.read();
-    const [there] = 'value' in places ? places.value : [];
-    // a place is told in whole cents, and so is each part of it
-    expect(there).toMatchObject({ where: 'trading', value: nearest(all) });
-    expect(sum([there!.mayLeave, ...there!.stuck.map((one) => one.amount)])).toBe(nearest(all));
+    // exact, and its parts come to it: in whole cents the debt is rounded up and what can leave down, so a cent can be in the sum alone
+    const exactly = money.have.read();
+    const [there] = 'value' in exactly ? exactly.value.places : [];
+    expect(there).toMatchObject({ where: 'trading', value: all });
+    expect(sum([there!.mayLeave, ...there!.stuck.map((one) => one.amount)])).toBe(all);
+    expect(money.places.read()).toMatchObject({ value: expect.arrayContaining([expect.objectContaining({ value: nearest(all) })]) });
   });
 
   it('says beside the dollars that can leave what is lent out and what is borrowed', async () => {
