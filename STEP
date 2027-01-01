@@ -1,5 +1,4 @@
-t = await open('phone'); page = t.page;
-await page.getByRole('textbox', { name: 'What for?' }).fill('Coffee'); await page.waitForTimeout(1500);
-await t.snap('p-till3');
-const b = await page.locator('body').innerText(); print(b.slice(-500).replace(/\n+/g,' | '));
-const s = page.getByRole('button', { name: /^Show code/ }); if (await s.getAttribute('aria-disabled') !== 'true') { await s.click(); await page.waitForTimeout(8000); await t.snap('p-till-code'); print((await page.locator('body').innerText()).slice(-500).replace(/\n+/g,' | ')); }
+await page.goto(new URL(page.url()).origin + '/my/ai'); await page.waitForTimeout(9000);
+await t.snap('ai');
+const b = await page.locator('body').innerText(); print(b.slice(-1800).replace(/\n+/g,' | '));
+print(String(await kit.pressable(page)).slice(-900));
