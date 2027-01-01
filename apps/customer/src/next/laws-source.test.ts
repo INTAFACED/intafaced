@@ -4650,7 +4650,7 @@ live/risk/own.ts
   .markets → value ×2
   .mode → value ×2
   .orders → value ×2
-  .partTargets → up ×2
+  .partTargets → up
   .subAccountsInUse → value ×2
   .total → total | value
   .value → value
@@ -4672,7 +4672,6 @@ live/risk/own.ts
   =shares → value ×2
   =valueOf → value
   =worth → value
-  reading() untold#0 → up
   reading() untold#1 → value
 live/risk/steps.ts
   .tickSize → tickSize
@@ -4722,6 +4721,7 @@ live/risk/walk.ts
   =keepSize → size
   =left → margin | unrealisedPnl
   =loss → size
+  =mapped → tighten.stops
   =mark → mark.value | mark | value ×2 | size ×2 | markPrice
   =move → size ×2 | sub#0:mark | sub#1:stop | sub#0:stop | sub#1:mark
   =ours → ours
@@ -14408,7 +14408,7 @@ live/risk/draft-impact.ts → 31 | 60
 live/risk/impact-adapter.ts → 16 | 9
 live/risk/index.ts → 21 | 4
 live/risk/margin.ts → 2 | 2
-live/risk/own.ts → 31 | 2
+live/risk/own.ts → 32 | 3
 live/risk/walk-away.feature.ts → 0 | 1
 live/risk/walk-away.ts → 1 | 0
 live/risk/walk.ts → 10 | 5
