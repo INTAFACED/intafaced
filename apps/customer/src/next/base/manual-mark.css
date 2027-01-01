@@ -1,4 +1,4 @@
-/* The "?" beside a word: as quiet as the word, and with room for a finger around it. */
+/* The "?" beside a word: as quiet as the word, and with room for a finger around it. It is drawn here, so that the word it stands beside stays that word. */
 #root button.manualMark {
   position: relative;
   flex: none;
@@ -22,12 +22,15 @@
   vertical-align: middle;
   opacity: 0.55;
   cursor: help;
+  &::before {
+    content: '?';
+  }
   &::after {
     content: '';
     position: absolute;
     inset: -6px;
   }
-  &:is(:hover, :focus-visible) {
+  &:is(:hover, :focus-visible, [aria-expanded='true']) {
     opacity: 1;
   }
 }

@@ -38,4 +38,5 @@ export type PartName = (typeof PARTS)[number];
 /** A name that the app itself works out, so that it can't be another one here. */
 export const named = (name: string): string => `**\u2060${name}**`;
 /** A key as it is printed on the keyboard in front of them: `key('Shift+B')`. */
-export const key = (chord: string): string => `[[${keys(chord.replace('⌘', 'mod').replace(/Shift/, 'shift').replace(/Enter/, 'enter'))}]]`;
+export const key = (chord: string): string =>
+  `[[${keys(chord.replace('Mod', 'mod').replace(/Shift/, 'shift').replace(/Enter/, 'enter'))}]]`;

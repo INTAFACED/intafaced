@@ -26,6 +26,7 @@ export interface Head {
 export interface OpenAt {
   /** Empty: the list of all pages. */ readonly id: string;
   /** The side it lies on: away from what was pressed. */ readonly side: 'left' | 'right';
+  /** The word whose "?" opened it. */ readonly by?: string;
 }
 
 /** How the product on screen goes to a room of its own: the house alone would only change the address. Null: the desk, which the house moves. */
@@ -51,8 +52,8 @@ export const manual = {
       if (way === go) way = null;
     };
   },
-  open(id = '', side: OpenAt['side'] = now?.side ?? 'left'): void {
-    now = { id, side };
+  open(id = '', side: OpenAt['side'] = now?.side ?? 'left', by?: string): void {
+    now = { id, side, by };
     tell();
   },
   close(): void {

@@ -119,7 +119,8 @@ it('names a pocket that can’t be read, and offers no move of an unknown amount
   );
   expect(text).toContain('Spending can’t be read right now');
   expect(text).toContain('I can’t see the account now.');
-  expect(host.querySelector('button')).toBeNull();
+  // The "?" beside the figure only explains it.
+  expect(host.querySelector('button:not(.manualMark)')).toBeNull();
 });
 it('says what is missing where a trade has no stop', () => {
   const text = draw(
