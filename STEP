@@ -1,5 +1,5 @@
-const { totpNow } = await import(process.cwd() + '/tooling/scripts/local-founder-seed.mjs');
-globalThis.totp = (s, d = 0) => totpNow(s, new Date(Date.now() + d * 30000));
 const p = o.page; const who = o.who;
-await act(o, 'Confirm with my passkey'); await kit.wait(2500); print('ON', await side(p));
-await at2(p, '/uc/account'); await act(o, /^Add an authenticator/); await kit.wait(1500); print('AUTH', await side(p, 1200)); await o.snap('auth1'); print(await p.locator('.y-form button').allInnerTexts());
+await act(o, 'Confirm with my passkey'); await kit.wait(2500); print('SETUP', await side(p, 1500)); await o.snap('auth2');
+const secret = (await side(p, 2000)).match(/[A-Z2-7]{4}(?: ?[A-Z2-7]{4}){3,}/)?.[0].replace(/ /g, '') ?? null; globalThis.secret = secret; print('has secret', !!secret);
+const box = p.locator('.y-form input').filter({ visible: true }).first(); await box.click(); await p.keyboard.type('000000'); await kit.wait(600); await act(o, 'Turn it on').catch((e) => print(kit.why(e))); await kit.wait(1500); print('WRONG', await side(p, 700));
+if (secret) { await p.locator('.y-form input').filter({ visible: true }).first().click(); await p.keyboard.type(totp(secret)); await kit.wait(800); await act(o, 'Turn it on').catch((e) => print(kit.why(e))); await kit.wait(2500); const s = await side(p, 1500); globalThis.codes = s.match(/\b[A-Za-z0-9]{4,5}-[A-Za-z0-9-]{4,}\b/g) ?? []; print('DONE', s.replace(/\b[A-Za-z0-9]{4,5}-[A-Za-z0-9-]{4,}\b/g, '<code>')); print('codes', codes.length); print(await p.locator('.y-form button').allInnerTexts()); }
