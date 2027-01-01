@@ -75,7 +75,9 @@ export async function metamask() {
   await own.getByTestId('metametrics-i-agree').waitFor();
   for (const box of await own.locator('input[type=checkbox]').all()) if (await box.isChecked()) await box.click({ force: true });
   await press('metametrics-i-agree');
-  await own.getByTestId('onboarding-complete-done').waitFor();
+  await press('onboarding-complete-done');
+  // It opens itself beside the page then, and until it did it would come back to this one.
+  await kit.wait(2500);
   await own.goto(home('home'));
   await own.getByTestId('account-options-menu-button').waitFor();
 
@@ -84,22 +86,26 @@ export async function metamask() {
     await page.screenshot({ type: 'webp', quality: 75, path: path.join(kit.here.out, `${name}.webp`) });
     return `${name}.webp`;
   };
-  // MetaMask puts its questions beside the page, where no step can press. The same window stands at an address of its own.
+  const one = (page, ids) => page.locator(ids.map((id) => `[data-testid="${id}"]:visible`).join(', ')).first();
+  // MetaMask puts its questions beside the page, where no step can press. The same window stands at an address of its own. One that asks something stays
+  // as it is: opened anew it can take that for a no.
   let asking = null;
   const open = async () => {
+    const question = () => one(asking, [...YES, 'unlock-password']);
+    if (asking && !asking.isClosed() && (await kit.vis(question()))) return asking;
     if (!asking || asking.isClosed()) asking = await ctx.newPage();
     await asking.setViewportSize(WINDOW);
     await asking.goto(home('notification'));
-    const any = [...YES, 'unlock-password', 'account-options-menu-button'].map((id) => `[data-testid="${id}"]:visible`).join(', ');
-    await asking.locator(any).first().waitFor();
+    // Its own start page can stand there for a moment before the question does.
+    await kit.shows(question(), 4000);
     return asking;
   };
-  const one = (page, ids) => page.locator(ids.map((id) => `[data-testid="${id}"]:visible`).join(', ')).first();
   const asks = async () => {
     const page = await open();
     if (await kit.vis(page.getByTestId('unlock-password'))) return 'It is locked.';
     if (!(await kit.vis(one(page, YES)))) return null;
-    const said = await kit.squash(page.locator('#app-content'));
+    // It lets nobody run a script in its page, so only what Playwright reads from outside works there.
+    const said = (await page.locator('#app-content').innerText()).replace(/\s+/g, ' ').trim();
     await shot(page, `metamask-${++shots}`);
     return said;
   };
