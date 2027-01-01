@@ -4831,10 +4831,10 @@ ui/columns/lists.tsx
   =mark → mark
   =shown → max·40
   AwayIs() → moved | told
-  Brought, all costs inside → result
+  PnL after fees and funding → result
   Fee Fee inside it → fee
   In at → entry
-  Its # had promised# → said.amount
+  Planned PnL at ## → said.amount
   LineIs() many#0 → n
   LineIs() → plain#0:more
   Long Short → size
@@ -4998,7 +4998,7 @@ ui/columns/record.tsx
   Remaining → remaining
   Target → target
   Remaining # → sub#0:all | sub#1:size
-  Final close PnL → alone
+  Close PnL after fee → alone
   Value → worth
   You got, after the fee You got → arrives
   You paid Value → worth
@@ -8655,7 +8655,7 @@ ui/glass/stage-lists.tsx
   Funding → funding
   In at → entry | pct·1
   It didn’t happen → plain#0:words
-  Its # had promised# → said.amount
+  Planned PnL at ## → said.amount
   Out at → exit
   Past() cash#0 → toFixed·2
   Price → price

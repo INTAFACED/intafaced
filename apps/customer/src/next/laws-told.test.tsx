@@ -2652,7 +2652,7 @@ Booked since ~ @ asked what → −$2.21 | +$83.94
 Bought → 6.25
 Bought # SOL → 1.98
 Bought at # → 140.00 | +$69.40
-Brought, all costs inside → +$83.94 | −$66.22
+PnL after fees and funding → +$83.94 | −$66.22
 Buy # @ glass coin → 0.83 | 2,911.6 | 6.9%
 Buy # @ glass home → 0.83 | 2,911.6 | 6.9%
 Buy # @ phone coin → 0.83 | 2,911.6 | 6.9%
@@ -3535,10 +3535,10 @@ The whole trade at its stop losses → −$383.22
 Their stop loss, # → −3.2% | 3,025.0
 Their target, # → +9.4% | 3,420.0
 They got in at → 3,126.5 | 0.0%
-Final close PnL @ glass activity → +$85.91 | −$63.93
-Final close PnL @ glass line → +$85.91 | −$63.93
-Final close PnL @ glass stories → +$85.91
-Final close PnL @ phone line → +$85.91 | −$63.93
+Close PnL after fee @ glass activity → +$85.91 | −$63.93
+Close PnL after fee @ glass line → +$85.91 | −$63.93
+Close PnL after fee @ glass stories → +$85.91
+Close PnL after fee @ phone line → +$85.91 | −$63.93
 This closes your long → 50,250 | +2.53%
 Time @ desk book → 151.30 | 0.37 | 3,127.4 | 0.3700
 Time @ desk whole → 50,250 | 0.37000
@@ -4039,7 +4039,7 @@ Best and worst @ phone coin → +$83.94
 Bid @ desk a → 3,127.3 | −1% | 3,096.1 | −$7.85
 Bitcoin @ glass home → +2.53% | 0.9×
 Bitcoin @ phone markets → 50,250 | +2.53%
-Brought, all costs inside → +$83.94
+PnL after fees and funding → +$83.94
 Chainlink @ glass home → −3.18% | 1.1×
 Change by trade → −$267.97 | +$511.62
 Change from now → −$535.50 | +$347.99 | +$892.50 | −$380.88
@@ -4178,8 +4178,8 @@ Target hit → +$892.50
 The exchange then closes it by force at → 169.98 | 167.43
 The time, or a move of every price · If everything falls # → 10%
 The time, or a move of every price · If everything rises # → 14%
-Final close PnL @ glass line → +$85.91
-Final close PnL @ phone line → +$85.91
+Close PnL after fee @ glass line → +$85.91
+Close PnL after fee @ phone line → +$85.91
 Today @ phone activity → −$2.90
 #h volume @ phone coin → $87.4M | $455M
 #h volume @ glass coin → $87M | $455M
@@ -4312,7 +4312,7 @@ Best and worst @ phone coin → +$83.94
 Bid @ desk a → 3,127.3 | −1% | 3,096.1 | −$7.85
 Bitcoin @ glass home → +2.53% | 0.9×
 Bitcoin @ phone markets → 50,250 | +2.53%
-Brought, all costs inside → +$83.94
+PnL after fees and funding → +$83.94
 Chainlink @ glass home → −3.18% | 1.1×
 Change stop at # → 157.00
 Day @ glass coin → −3.1% | +2.0%
@@ -4428,8 +4428,8 @@ Target @ glass sure → +$443.65 | +$59.88
 Target @ phone trade → 3% | 5% | 8% | 12%
 Target at # estimated from now @ phone sure → 55,500, | +$443.65
 The exchange then closes it by force at → 169.98 | 167.43
-Final close PnL @ glass line → +$85.91
-Final close PnL @ phone line → +$85.91
+Close PnL after fee @ glass line → +$85.91
+Close PnL after fee @ phone line → +$85.91
 Today @ phone activity → −$2.90
 #h volume @ phone coin → $87.4M | $455M
 #h volume @ glass coin → $87M | $455M
@@ -4741,7 +4741,7 @@ Bitcoin fell # or more within a day on none of the last ~. → 6.7%
 Bitcoin rose # or more within a day on none of the last ~. → 3.5%
 Booked since ~ @ asked how → −$346.00 | −$53.97 | +$468.22
 Booked since ~ @ asked what → −$53.97 | −$346.00 | +$468.22
-Brought, all costs inside → +$83.94
+PnL after fees and funding → +$83.94
 Buy # @ glass coin → 2.35 | 141.70 | 6.3% | 0.6 | 2,951.3 | 5.6%
 Buy # @ glass home → 2.35 | 141.70 | 6.3%
 Buy # @ glass markets → 2.35 | 141.70 | 6.3%
@@ -5237,9 +5237,9 @@ The price since then → +$331.50 | −$330.79
 The week from ~ was your worst week, # → −$318.56
 The whole trade @ glass stories → −$51.48
 This also closes your ETH long # now. → 1.9
-Final close PnL @ glass line → +$85.91
-Final close PnL @ glass stories → −$49.87
-Final close PnL @ phone line → +$85.91
+Close PnL after fee @ glass line → +$85.91
+Close PnL after fee @ glass stories → −$49.87
+Close PnL after fee @ phone line → +$85.91
 Thursday ~ @ glass home → −$62.20
 Thursday ~ @ phone activity → −$62.20 | +$106.30
 Thursday ~, #, # of # won → +$54.80 1 1 | +$106.30 1 1 | −$62.20 0 1

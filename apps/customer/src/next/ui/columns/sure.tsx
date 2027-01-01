@@ -774,9 +774,9 @@ export function Lost({
         </div>
         {children}
         {plug.deal && trades(market) ? (
-          <Row id="deal" to={{ k: 'deal', market, id: null }} face={<Sign of="line" />} name="This trade, from its first order on" />
+          <Row id="deal" to={{ k: 'deal', market, id: null }} face={<Sign of="line" />} name="View trade history" />
         ) : null}
-        {market ? <Row id="coin" to={coinOf(plug, market)} face={<Face of={b} />} name={`Look at ${b}`} /> : null}
+        {market ? <Row id="coin" to={coinOf(plug, market)} face={<Face of={b} />} name={`Open market · ${b}`} /> : null}
       </div>
     </>
   );
@@ -817,7 +817,7 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
         <div className="body">
           <Words warn>{plain(out.words)}</Words>
           <Row id="again" to={{ k: 'sure', draft }} face={<Sign of="check" />} name="Review it again" />
-          {market ? <Row id="coin" to={coinOf(plug, market)} face={<Face of={b} />} name={`Look at ${b}`} /> : null}
+          {market ? <Row id="coin" to={coinOf(plug, market)} face={<Face of={b} />} name={`Open market · ${b}`} /> : null}
         </div>
       </>
     );
@@ -921,10 +921,10 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
             />
           </>
         ) : null}
-        <Part name="From here" />
+        <Part name="Actions" />
         {again ? <Row id="again" press={again} face={<Sign of="clock" />} name={AGAIN} /> : null}
-        {plug.deal && deal ? next('deal', 'line', 'This trade, from its first order on', deal) : null}
-        {market ? next('coin', 'chart', `Look at ${m?.name ?? b}`, coinOf(plug, market)) : null}
+        {plug.deal && deal ? next('deal', 'line', 'View trade history', deal) : null}
+        {market ? next('coin', 'chart', `Open market · ${m?.name ?? b}`, coinOf(plug, market)) : null}
         {market && buys
           ? next('alert', 'bell', 'Set price alert', { k: 'alert', id: (coinOf(plug, market) as { id: string }).id, market })
           : null}
