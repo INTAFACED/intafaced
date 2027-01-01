@@ -1,3 +1,5 @@
-const say = await t.close('BTC', { send: false }).catch((e) => 'x ' + e.message);
-print('close:', say); await t.snap('close');
-print('review', (await page.locator('[role=dialog], .review').allInnerTexts()).join('|').slice(0, 900));
+const seen = [];
+page.on('response', async (r) => { if (/\/api\//.test(r.url())) { const b = await r.text().catch(() => ''); seen.push(r.status() + ' ' + r.request().method() + ' ' + decodeURIComponent(r.url().split('/api/')[1]).slice(0, 160) + (r.status() >= 400 || /"status":[45]/.test(b) ? ' >> ' + b.slice(0, 300) : '')); } });
+page.on('requestfailed', (r) => seen.push('FAILED ' + r.url().slice(0, 140) + ' ' + r.failure()?.errorText));
+await page.getByText('Try again now').first().click(); await page.waitForTimeout(6000);
+print(seen.filter((x) => /FAILED|>>|facts|preview|entry|leverage/.test(x)).slice(0, 25).join('\n'));
