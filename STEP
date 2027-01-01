@@ -1,3 +1,0 @@
-await one('evm_setAutomine',[true]); await one('evm_setIntervalMining',[5]); await page.waitForTimeout(8000);
-await nina.page.reload(); await nina.page.waitForTimeout(6000); print('seller: '+(await nt()).slice(60,500));
-await page.goto(`${kit.PUBLIC}/my/savings`); await page.waitForTimeout(7000); print('buyer: '+(await text()).match(/Available in wallet · \$[\d.,]+/)?.[0]);
