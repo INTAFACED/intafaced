@@ -200,6 +200,7 @@ export const CARD_ASK_ANSWER = defineProcedure({
     'personal_pay.not_found': 'NOT_FOUND',
     'personal_pay.frozen': 'CONFLICT',
     'personal_pay.freeze_unknown': 'SERVICE_UNAVAILABLE',
+    'personal_pay.stopped': 'SERVICE_UNAVAILABLE',
     'personal_pay.not_enough': 'CONFLICT',
     'personal_pay.wallet_off': 'CONFLICT',
     'personal_pay.over_day': 'CONFLICT',
