@@ -1,17 +1,6 @@
-await page.goto('https://app.local-test.invalid/money');
-await page.waitForTimeout(2500);
-await page.getByRole('button', { name: /Move \$100 from your wallet to spending/ }).click();
-await page.waitForTimeout(2000);
-await page.getByRole('button', { name: /^Review\b/ }).last().click();
-await page.getByRole('checkbox').last().check();
-const b = page.getByRole('button', { name: /^Hold to move/ }).last();
-await page.waitForTimeout(1500);
-await b.hover(); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up();
-await page.waitForTimeout(12000);
-await t.snap('moved3');
-await page.goto('https://app.local-test.invalid/home');
-await page.waitForTimeout(2000);
-await page.getByRole('button', { name: 'Pay', exact: true }).first().click();
-await page.waitForTimeout(3000);
-print('URL ' + page.url() + ' ' + (await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).join(' | ').slice(-1200));
-await t.snap('pay-room3');
+for (const where of ['/my/pay', '/my/pay/shop']) {
+  await page.goto('https://app.local-test.invalid' + where);
+  await page.waitForTimeout(3500);
+  print(page.url() + '\n' + (await page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 1800));
+}
+await t.snap('pay-room4');
