@@ -1,5 +1,5 @@
-console.log('hello', await page.evaluate(() => location.pathname));
-await page.getByText('No stop loss').first().click();
+await page.getByRole('button', { name: /^ETH Long 1×/ }).click();
 await t.draws(5).catch(()=>{});
-console.log((await page.locator('body').innerText()).slice(0, 2500));
+console.log(await page.evaluate(() => location.pathname));
+console.log((await kit.pressable(page)).toString().slice(0, 2500));
 await t.snap('eth-page');
