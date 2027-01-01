@@ -1,4 +1,7 @@
-t = await home('phone'); const pg = t.page; const bar = async (w) => print(w, await kit.squash(pg.locator('.f-go').last()));
-const btn = (n) => pg.getByRole('button',{name:n,exact:true}).filter({visible:true}).last();
-print('lever', await pg.getByRole('combobox',{name:'Leverage'}).inputValue());
-await btn('Review').tap(); await kit.wait(2500); const h = pg.getByRole('button',{name:/^Hold to/}).last(); await h.waitFor(); await kit.wait(800); await h.click({delay:1400}); await kit.wait(4500); await t.snap('d-first'); print(await t.book()); print(await kit.squash(pg.getByRole('dialog').last()));
+t = await home('phone'); const pg = t.page; await pg.setViewportSize({width:390,height:844}); const btn = (n) => pg.getByRole('button',{name:n,exact:true}).filter({visible:true}).last();
+const bar = async (w) => print(w, await kit.squash(pg.locator('.f-go').last()));
+const allow = async () => { for (let i=0;i<3;i++){ const a = pg.getByRole('button',{name:/^Allow/}).last(); if (await kit.vis(a)) { await a.tap(); await kit.wait(5000);} } };
+await pg.goto('/coin/BTC'); await t.settle(); await btn('Long').tap(); await kit.wait(2000);
+const fill = async (size, nth) => { const again = btn('Start again'); if (await kit.vis(again)) await again.tap(); await pg.getByRole('combobox',{name:'Size in'}).selectOption('base'); await btn('Limit').tap(); await pg.locator('.p-rows .bid').nth(nth).tap(); await pg.getByRole('textbox',{name:'Size',exact:true}).fill(size); await pg.keyboard.press('Enter'); await allow(); await kit.wait(700); };
+const H = () => pg.locator('.f-go .hold').last();
+await fill('0.01', 3); await bar('first'); await btn('Review').tap(); await kit.wait(2500); const h = pg.getByRole('button',{name:/^Hold to/}).last(); await h.waitFor(); await kit.wait(800); await h.click({delay:1400}); await kit.wait(4500); await t.snap('d-first'); print(await t.book());
