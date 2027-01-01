@@ -8,6 +8,7 @@ import {
   hashTypedData,
   http,
   keccak256,
+  parseAbiItem,
   parseEther,
   zeroAddress,
   type Address,
@@ -509,7 +510,19 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     expect(await handedIn(owner, call('setDaily', [safe, key.address]))).toBe('not yours');
     expect(await handedIn(fresh, call('setDaily', [safe, key.address]))).toBe('done');
     // What the everyday key has left is counted out of the contract's own memory, and what it tells one address is never more.
-    const held0 = (await look()).tokens.find((one) => one.token === coin);
+    const seen = await look();
+    const held0 = seen.tokens.find((one) => one.token === coin);
+    // Catches: a payment that lies there and isn't told, or told with another block. The app would count it twice until the exchange says that it arrived.
+    expect(seen.came).toMatchObject({ tokens: [coin] });
+    const [given] = await clients.publicClient.getLogs({
+      address: coin,
+      event: parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)'),
+      args: { from: zeroAddress, to: safe },
+      fromBlock: BigInt(story.block!) + 1n,
+    });
+    expect(seen.came!.all.at(-1)).toMatchObject({ token: coin, from: zeroAddress, amount: '1000' });
+    expect(seen.came!.all.at(-1)).toMatchObject({ tx: given!.transactionHash, block: Number(given!.blockNumber) });
+    expect(seen.came!.since).toBeLessThanOrEqual(seen.came!.all[0]!.at);
     expect(held0).toMatchObject({ symbol: 'USDT', decimals: 6, holds: '1000', perDay: '100', perPayee: '60', caps: [] });
     await later(27n * 3_600n);
     expect(await handedIn(key, call('pay', [safe, coin, shop, 61n]))).toBe('over limit 60');

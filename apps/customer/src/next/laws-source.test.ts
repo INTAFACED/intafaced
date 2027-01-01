@@ -1777,7 +1777,7 @@ live/money/index.ts
   .orders → value
   .out → value
   .price → mark
-  .read → value
+  .read → value ×2
   .separateDollars → amount
   .stays → value
   .takes → amount ×5 | add#0:asked | add#1:fee.value | add#1:fee
@@ -1785,6 +1785,7 @@ live/money/index.ts
   .words → symbol ×2 | remaining
   =amount → amount
   =behind → asset | value
+  =blocks → to
   =coinsBehind → value.moved | value
   =counted → value
   =debit → add#0:id
@@ -2024,18 +2025,22 @@ live/money/once.ts
   =by → sub#0:worth ×2 | sub#1:worth ×2
   =counted → left ×4 | whole
   =had → amount
+  =holds → amount
   =isBy → add#0:step | add#1:step
   =landed → left
   =landedBy → min#0:landedBy | min#1:block
   =late → left
+  =mayBeProtected → up ×2 | wallet | rest
   =mayBeTheirs → up | savings | rest ×2
   =off → sub#0:amount | sub#1:step | sub#0:step | sub#1:amount
   =rest → sub#0:rest | sub#1:amount
   =step → up | rest ×2
   =whole → departs.whole | whole
   =worth → worth
-  byBlock() → left ×2
+  byBlock() → left
   createOnce() → value | add#0:id
+  explains() dec#0 → way.amount
+  explains() → add#0:key
   heardAt() → before ×2
   isApart() compare#0 → add#0:by | add#1:by
   isApart() → worth ×2 | left | whole ×3
@@ -2670,7 +2675,9 @@ live/moves/sending/index.ts
   .flying → to
   .frozen → value
   .has → amount ×2
+  .landed → to
   .may → sub#0:may
+  .ownFee → value
   .places → value
   .price → mark
   .value → value
@@ -2679,7 +2686,6 @@ live/moves/sending/index.ts
   =behind → to ×2
   =door → up
   =facts → value ×2
-  =flies → value
   =handedIn → value
   =holds → amount | coins.value
   =look → value
@@ -3744,16 +3750,16 @@ live/orders/unsent.ts
 live/pay/index.ts
   , who was called @#. → was
   .after → sub#0:before | sub#1:need
-  .amount → amount ×17
+  .amount → amount ×16
   .cash → wallet
   .earning → earning
-  .from → from
   .handle → to
   .left → left ×2
+  .limit → limit
   .made → made ×3
   .out → out
   .payment → to
-  .to → to ×2
+  .to → plan.keep | to ×2
   .watch → add#0:tell ×2
   .who → to ×2
   .words → today
@@ -3834,10 +3840,6 @@ live/pay/items.ts
 live/pay/later.ts
   .elsewhere → elsewhere
   =runs → here
-  ofLink() onceOf#0 → from
-  ofPayment() onceOf#0 → to | from
-  ofRepeat() onceOf#0 → to | from
-  unsignedOf() onceOf#0 → to
 live/pay/link.ts
   .watch → add#0:tell
   keep() setItem#1 → by
@@ -4924,6 +4926,7 @@ live/rooms/pay/abroad.ts
   =agrees → hundredths#0:total | price.amount | price ×2 | amount | price.ours | ours | rate
 live/rooms/pay/bank.ts
   .amount → debit
+  .fromWallet → add#0:id
   .ours → ours
   .shopsOpen → open
 live/rooms/savings/index.ts
@@ -9506,6 +9509,7 @@ ui/glass/asked.tsx
   =pool → abs#0:v ×2
   =right → enough
   =safe → safeMoney
+  =source → leaving
   =v → amount
   =waiting → waits
   =waits → rest
@@ -10173,6 +10177,7 @@ ui/glass/money.tsx
   Paid by name .amount → part
   Total() cash#0 → everything
   You can pay it to somebody by name. # → needs
+  You can pay it to somebody by name. ## .name → wallet
   can leave now, # more by name → amount
   onClick=<button → to ×2
   useSlices() filter#0 → value
@@ -11477,7 +11482,10 @@ ui/pay/acts.ts
   =all → add#0:lack | add#1:fee
   =before → open
   =elsewhere → pay.elsewhere
-  =most → most ×2
+  =has → had | sub#0:most | sub#1:had | arrives
+  =isBehind → arrives
+  =most → most ×3
+  =theirs → from | to
   =there → noBetter#0:of
   =unsure → result
   =wants → amount ×3
@@ -11488,8 +11496,6 @@ ui/pay/acts.ts
   factsOf() sum#0 → amount | fee
   payments of # to → amount
   titleOf() short#0 → amount ×2
-  useComing() find#0 → to
-  useComing() some#0 → from
   useLack() → sub#0:amount | sub#1:most
 ui/pay/all-between.ts
   =elsewhere → elsewhere
@@ -13162,7 +13168,7 @@ ui/rooms/borrow/parts.tsx
   Last request unconfirmed ( → open.amount | open
   Repay # → min#0:amount | min#1:owed
   onChange=<input → currentTarget.value
-  …Borrowing…Borrow ## Borrow → least
+  …Borrowing…Hold to borrow ## Hold to borrow → least
 ui/rooms/borrow/phone.tsx
   =owes → owed
 ui/rooms/borrow/to-pay.tsx
@@ -13175,8 +13181,8 @@ ui/rooms/borrow/to-pay.tsx
   =most → toPay.most | toPay
   =read → toPay.most | toPay
   =rest → sub#0:amount | sub#1:missing
-  Borrow # → amount
   Free in Trading → noBetter#0:has
+  Hold to borrow # → amount
   On, up to # owed in total. Your wall → most
   Transfer fee → noLess#0:fee
   You borrow → amount
@@ -13504,13 +13510,13 @@ ui/rooms/pay/abroad.tsx
   =dollars → usd· | of
   =has → sub#0:most | sub#1:saved
   =lacks → amount
+  =limit → amount
   =local → money·2 | amount
   =most → most
   =over → amount
   =part → of | nearest#0:of
   =pay → price
   =price → price
-  =today → today.left | today
   AbroadReceipt() → total
   Ask() local#1 → total | amount
   From your wallet → amount
@@ -13617,21 +13623,27 @@ ui/rooms/pay/passes-in.ts
   =has → closed
 ui/rooms/pay/pay-from.tsx
   .lacks → most | costs
+  .tooMuch → most
   =bringFor → noLess#0:short
   =freeOf → sub#0:most | sub#1:saved
   =lacks → costs
-  =left → sub#0:costs | noBetter#0:has | noBetter#0:saved | today.left | today
+  =left → sub#0:costs | noBetter#0:has | noBetter#0:saved
+  =limitNo → keeps
   =savings → sub#0:costs | sub#1:wallet
   =savingsFirst → savings | beside | saved | noBetter#0:saved
   =wallet → noBetter#0:has
+  =wants → sub#0:to | sub#1:rest
   From savings → savings
   From your wallet → wallet
   One bill from your wallet can be # at most. → bill.most
   One pass can be # at most. → pass.most
+  Your limit lets # go now. → today.left | today
   Your wallet and savings are # short. → noLess#0:short
   Your wallet is # short. → noLess#0:short ×2
+  refillOf() → sub#0:has | sub#1:wallet | sub#0:saved | sub#1:savings
   short. # more is in Savings. → saved
   shortOf() → sub#0:costs | sub#1:has
+  to your wallet, because you keep # there. → refills.to
   yment from your wallet to a shop can be # at most. → shop.most
 ui/rooms/pay/phone.tsx
   =shown → done | max·0
@@ -14742,7 +14754,7 @@ live/money/copied.ts → 8 | 4
 live/money/files.ts → 0 | 6
 live/money/have.ts → 32 | 40
 live/money/ideas.ts → 13 | 6
-live/money/index.ts → 89 | 15
+live/money/index.ts → 90 | 15
 live/money/lists.ts → 40 | 12
 live/money/months-kept.ts → 1 | 4
 live/money/months-savings.ts → 4 | 2
@@ -14753,7 +14765,7 @@ live/money/moved.ts → 15 | 0
 live/money/moves.ts → 7 | 8
 live/money/named.ts → 3 | 2
 live/money/names.ts → 2 | 3
-live/money/once.ts → 13 | 1
+live/money/once.ts → 14 | 1
 live/money/orders-wallet.ts → 23 | 7
 live/money/over-circle.ts → 2 | 0
 live/money/past.ts → 6 | 5
@@ -14783,7 +14795,7 @@ live/moves/rule-engine.ts → 1 | 0
 live/moves/sending/book.ts → 5 | 2
 live/moves/sending/by-us.ts → 9 | 1
 live/moves/sending/hands-in.ts → 7 | 4
-live/moves/sending/index.ts → 30 | 5
+live/moves/sending/index.ts → 31 | 6
 live/moves/sending/own.ts → 2 | 0
 live/moves/sending/pace.ts → 1 | 0
 live/moves/sending/pay.ts → 0 | 2
@@ -14874,7 +14886,7 @@ live/rooms/limits/limits.feature.ts → 0 | 1
 live/rooms/passes/closed.ts → 2 | 0
 live/rooms/passes/index.ts → 5 | 8
 live/rooms/pay/abroad.ts → 0 | 5
-live/rooms/pay/bank.ts → 0 | 3
+live/rooms/pay/bank.ts → 1 | 4
 live/rooms/pay/identify.ts → 0 | 5
 live/rooms/savings/may-sign.ts → 0 | 1
 live/rooms/savings/reading.ts → 4 | 5
@@ -15176,7 +15188,7 @@ ui/night/missing.tsx → 0 | 5
 ui/night/picture.tsx → 0 | 2
 ui/night/rows.tsx → 0 | 6
 ui/night/verdict.tsx → 2 | 4
-ui/pay/acts.ts → 6 | 11
+ui/pay/acts.ts → 8 | 11
 ui/pay/all-between.ts → 1 | 0
 ui/pay/between.tsx → 1 | 2
 ui/pay/brought.ts → 1 | 4
@@ -15264,7 +15276,7 @@ ui/rooms/pay/parts.tsx → 32 | 18
 ui/rooms/pay/pay-from.tsx → 1 | 3
 ui/rooms/pay/phone.tsx → 2 | 3
 ui/rooms/pay/received-invoice.ts → 1 | 2
-ui/rooms/pay/shop-pay.tsx → 0 | 15
+ui/rooms/pay/shop-pay.tsx → 0 | 16
 ui/rooms/pay/shops-paid.ts → 1 | 0
 ui/rooms/pay/state.ts → 8 | 13
 ui/rooms/payday/bill-account.tsx → 2 | 3

@@ -761,8 +761,8 @@ export default {
     'Escribe `borrow` en Buscar y ábrelo. Muestra cuánto puedes pedir prestado.',
   'Type an amount. Below it stands how much of your coin is locked, and the price at which the exchange can sell it.':
     'Escribe un importe. Debajo ves cuánto de tu moneda queda bloqueado, y el precio al que el exchange puede venderla.',
-  'Press the button with the amount. The dollars are in Trading at once.':
-    'Pulsa el botón con el importe. Los dólares están en Trading al momento.',
+  'Hold the button with the amount until it is full. The dollars are in Trading at once.':
+    'Mantén pulsado el botón con el importe hasta que se llene. Los dólares están en Trading al momento.',
   'To spend them, [transfer them](money) to your wallet. That costs a fee, which you see first.':
     'Para gastarlos, [transfiérelos](money) a tu billetera. Eso cuesta una comisión, que ves antes.',
   'What it costs': 'Cuánto cuesta',
@@ -770,8 +770,8 @@ export default {
     'El interés se cobra cada hora hasta que devuelvas el préstamo. La página muestra la tasa de un año y cuánto es al día. La tasa puede cambiar mientras el préstamo sigue.',
   'Pay it back': 'Devuélvelo',
   'When a shop costs more than you have': 'Cuando un comercio cuesta más de lo que tienes',
-  'Under **Loan at checkout**, say the most you want to owe and press **Turn on**. A shop payment you can’t cover then offers a loan for just what is missing. Your wallet, savings and free dollars in Trading go first. You see what it costs and sign each one.':
-    'En **Loan at checkout**, di cuánto quieres deber como máximo y presiona **Turn on**. Un pago en un comercio que no puedes cubrir te ofrece entonces un préstamo solo por lo que falta. Primero van tu billetera, tus ahorros y los dólares libres en Trading. Ves cuánto cuesta y firmas cada uno.',
+  'Under **Loan at checkout**, say the most you want to owe and press **Turn on**. A shop payment you can’t cover then offers a loan for just what is missing. Your wallet, savings and free dollars in Trading go first. You see what it costs and hold to take each one.':
+    'En **Loan at checkout**, di cuánto quieres deber como máximo y presiona **Turn on**. Un pago en un comercio que no puedes cubrir te ofrece entonces un préstamo solo por lo que falta. Primero van tu billetera, tus ahorros y los dólares libres en Trading. Ves cuánto cuesta y mantienes pulsado para pedir cada uno.',
   'Under **Repay**, type an amount or press **Repay all**. It is paid from free dollars in Trading. Your coins are released as you repay. There is no date by which you have to.':
     'En **Devolver**, escribe un importe o pulsa **Devolver todo**. Se paga con dólares libres de Trading. Tus monedas se liberan a medida que devuelves. No hay fecha límite.',
   'You can lose your coins.': 'Puedes perder tus monedas.',

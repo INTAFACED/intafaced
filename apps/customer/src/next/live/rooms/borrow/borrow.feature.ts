@@ -6,9 +6,10 @@ export default {
   called: ['borrow', 'loan', 'my loan', 'credit line', 'pay back a loan'],
   for: 'Dollars on the BTC or HYPE a person keeps, without selling any, and the way to pay them back.',
   never: [
-    'What is borrowed is never counted as money of theirs.',
+    'Borrowed money is never counted as theirs.',
     'The wallet signs only the sum and the coin that were read.',
-    'A press without an answer is looked up first and never made a second time.',
+    'A press without an answer is looked up first, never made twice.',
+    'Borrowing takes a hold, as payments do.',
     'No payment offers one before they switched it on with a limit.',
   ],
   note: 'Only on the practice exchange, while its switch is on.',
