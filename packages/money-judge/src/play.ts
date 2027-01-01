@@ -18,6 +18,8 @@ const { values: v } = parseArgs({
     days: { type: 'string', default: '4' },
     steps: { type: 'string', default: '40' },
     'at-once': { type: 'string', default: '2' },
+    /** After so long no new day begins, however many were asked for. */
+    minutes: { type: 'string' },
     network: { type: 'string', default: 'any' },
     /** The parts that this day has, with a comma between them. */
     part: { type: 'string', default: Object.keys(PARTS).join(',') },
@@ -35,6 +37,8 @@ const network = (['any', 'calm', 'ordinary', 'rare'] as const).find((one) => one
 if (network === undefined) throw new Error(`no network is called ${v.network}`);
 const [from, days, steps] = [Number(v.from), Number(v.days), Number(v.steps)];
 if (![from, days, steps].every(Number.isSafeInteger) || days < 1) throw new Error('--from, --days and --steps are whole numbers');
+const most = v.minutes === undefined ? Infinity : Number(v.minutes) * 60_000;
+if (!(most > 0)) throw new Error('--minutes is a number above nought');
 
 turnHere();
 const server = await startPostgres('money-judge');
@@ -102,7 +106,7 @@ const went = new Map<string, [meant: number, paid: number]>();
 const began = Date.now();
 const worker = async (): Promise<void> => {
   for (let seed = seeds.shift(); seed !== undefined; seed = seeds.shift()) {
-    if (v.first && wrong.length > 0) return;
+    if ((v.first && wrong.length > 0) || performance.now() > most) return;
     const parts = own.map(({ kind, folder, template }, i) => ({ kind, folder, template, name: `day_${seed}_${i}` }));
     const clock = new DayClock();
     for (const { name, template } of parts) {
