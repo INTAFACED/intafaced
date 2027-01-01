@@ -91,6 +91,8 @@ const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\/]/g, '
 /** "SOL order" is "Orden de SOL" by itself, and in the middle of a sentence "tu orden de SOL". */
 const LABEL = /^(?:Orden|Órdenes|Stop|Take|Objetivo|Objetivos)(?= )/;
 const MOST = 6_000;
+/** Where one sentence ends and the next one begins. */
+const ENDS = /(?<=[.?!]) (?=[\p{Lu}\d“$])/u;
 /** As many signs stand written in a pattern that is a sentence by itself. */
 const SENTENCE = 14;
 
@@ -170,8 +172,8 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
         : null;
     if (name === 'booked' && !/[\d•]/.test(text)) return null;
     if (!LETTERS.test(text)) return text;
-    // A figure ends where its sentence ends.
-    if (/^[\d$][\d.,]*\. \p{Lu}/u.test(text)) return null;
+    // A figure ends where its sentence ends, and doesn't begin in the one before.
+    if (/^[\d$][\d.,]*\. \p{Lu}/u.test(text) || (/^(?:cash|clock|day)$/.test(name) && ENDS.test(text))) return null;
     return whole(text) ?? (name === 'words' || ENGLISH_WORD.test(text) || speaks(text, false) ? null : text);
   };
   const look = (text: string): string | null => {
@@ -186,6 +188,8 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     for (const { test, gaps, says, weight, clocks, days, quoted } of [...near, ...bare].sort((a, b) => b.weight - a.weight)) {
       const [, ...by] = test.exec(text) ?? [];
       if (!by.length) continue;
+      // "{got} from {from}" is a few words, and never the end of one sentence with another one before it.
+      if (weight < SENTENCE && by.some((it) => ENDS.test(it))) continue;
       // "Last {when}" is no sentence yet: with a word filled in, "Last week" has to be on the list itself, or it would be glued from two halves.
       if (weight < SENTENCE && !by.some((it) => !LETTERS.test(it) || /\d/.test(it) || names.has(it) || !speaks(it, false))) continue;
       const filled = new Map<string, string>();
@@ -213,7 +217,7 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     // "Long · 5× · BTC" is three labels, and two sentences are two.
     for (const [cut, glue] of [
       [' · ', ' · '],
-      [/(?<=[.?!]) (?=[\p{Lu}\d“$])/u, ' '],
+      [ENDS, ' '],
     ] as const) {
       const parts = text.split(cut);
       if (parts.length < 2) continue;
