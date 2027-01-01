@@ -1,4 +1,7 @@
-await page.unroute(/protectedAccount\./);
-const reqs=[]; const f=r=>{const u=new URL(r.url()); if(!/\.(js|css|woff2?|png|svg|webp)$/.test(u.pathname)) reqs.push(r.method()+' '+u.host.replace(/^.{0,40}?(?=\.)/,'$&')+u.pathname.replace(/0x[0-9a-fA-F]{6,}/g,'<a>').replace(/[0-9a-f-]{20,}/g,'<id>')+(r.postData()&&r.postData().includes('"type"')?' '+(r.postData().match(/"type":"[^"]+"/)||[''])[0]:''))};
-page.on('request',f); await t.go('/'); await page.reload({timeout:30000}); await page.waitForTimeout(9000); page.off('request',f);
-return [...new Set(reqs)].join('\n')
+const o={};
+const b=async()=>(await page.innerText('body'));
+await t.go('/'); await page.waitForTimeout(1000);
+await page.getByRole('button',{name:'Buy',exact:true}).first().click(); await page.waitForTimeout(3000); await t.snap('buy');
+const d=page.getByRole('dialog').first(); o.d=await d.innerText().catch(async()=>(await b()).slice(-900)); o.buttons=(await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-15);
+o.url=page.url().replace(/https?:\/\/[^/]+/,'');
+return JSON.stringify(o,null,1)
