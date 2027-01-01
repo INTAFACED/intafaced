@@ -1,6 +1,6 @@
 const pg = P.page;
-await pg.goto(APP + '/uc/account?kept=protect'); await pg.waitForTimeout(10000);
-await P.snap('stolen-ready');
-const before = (await sheet(P)).slice(0, 700);
-const btns = (await pg.getByRole('button').filter({ visible: true }).allInnerTexts()).slice(-6);
-return { before, btns };
+await pg.getByRole('button', { name: 'Somebody else has my main key' }).last().click(); await pg.waitForTimeout(6000);
+const a = (await sheet(P, 'Somebody else has my main key\n')).slice(0, 900);
+const btns = (await pg.getByRole('button').filter({ visible: true }).allInnerTexts()).slice(-5);
+await P.snap('stolen-takeover');
+return { a, btns };
