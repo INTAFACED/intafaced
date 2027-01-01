@@ -927,6 +927,14 @@
   padding: 0;
 }
 .k-takes,
+/* Two fields of one form, one under the other and as wide as it. */
+.k-part > .k-field {
+  display: block;
+  width: 100%;
+}
+.k-part > .k-field + .k-field {
+  margin-top: 8px;
+}
 .k-helped .k-part {
   display: flex;
   flex-direction: column;
