@@ -1,3 +1,9 @@
-const fs = await import('node:fs');
-for (let i = 0; i < 180 && !fs.existsSync('/tmp/iphone-hand/ready'); i++) await new Promise((r) => setTimeout(r, 300));
-print('hand ready', fs.existsSync('/tmp/iphone-hand/ready'), Math.round((Date.now() - handFrom) / 1000), fs.readFileSync('/tmp/iphone-hand/hand2.log', 'utf8').slice(-300));
+const at = () => Math.round((Date.now() - s0) / 100) / 10; const s0 = Date.now();
+await page.getByRole('button', { name: '← Back', exact: true }).click();
+globalThis.labels = async (app) => (await P.screen(app)).split('\n').map((l) => l.split('|')).filter((x) => x[1]).map((x) => `${x[0]}:${x[1]}`).filter((v, i, a) => a.indexOf(v) === i).join(' · ');
+shop.link = ''; globalThis.link2 = await T.sell(t, shop, '7.25', 'Two espressos');
+const link = await P.tag(await T.held(shop.tag)); print('same', link === link2, at());
+await P.open(link); await nap(3000); print('open', at());
+await P.press('Close', { seconds: 1 }).catch(() => {}); print('tip', at());
+await P.press('Use a new wallet with $500', { seconds: 8 }).then((x) => print('pressed at', x, at()), (e) => print(e.message, at()));
+await nap(3000); await S('3-wallet'); print(await labels(), at());
