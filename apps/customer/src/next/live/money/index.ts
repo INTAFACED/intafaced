@@ -376,12 +376,12 @@ function between(get: Get): Answer<readonly Way[]> {
         const [asked, credit] = [dec(one.amount) ?? ZERO, to === 'spending' ? seen(one.txHash) : undefined];
         // Spending has seen it, and it is the same money: it stands there once more in its own list
         if (credit) paidOut.add(credit);
-        const reached = (to === 'protected' ? inside : landedThere)?.cameAt.get(one.nonce);
+        const seenThere = (to === 'protected' ? inside : landedThere)?.cameAt;
         const arrival = to === 'protected' ? inside?.arrivals.get(one.nonce) : undefined;
         const flies =
-          (one.status === 'pending' && reached === undefined) ||
+          (one.status === 'pending' && !seenThere?.has(one.nonce)) ||
           (to === 'spending' && (credit ? credit.status === 'pending' : unseen(one)));
-        const came = to === 'spending' ? undefined : (reached ?? arrivedAt(one));
+        const came = to === 'spending' ? undefined : (seenThere?.get(one.nonce) ?? arrivedAt(one));
         const lands = sub(asked, one.networkFee.known ? (dec(one.networkFee.value) ?? ZERO) : ZERO);
         return [
           {
