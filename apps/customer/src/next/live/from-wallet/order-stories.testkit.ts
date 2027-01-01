@@ -2018,7 +2018,8 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
     self.owner = async (unsigned, count) => {
       await clock.sleep(600 + roll() * 5_000);
       if (page.isOver) return never();
-      if (roll() < 0.04) return { ok: false, failure: 'passkey' };
+      // The dice fall either way, so that a story stays the same story. Once it is calm the passkey confirms, like everything else.
+      if (roll() < 0.04 && !isCalm) return { ok: false, failure: 'passkey' };
       const failure = await count();
       if (failure) return { ok: false, failure } as never;
       await clock.sleep(200);
