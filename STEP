@@ -1,3 +1,0 @@
-await t.go('/money'); await t.snap('money-first');
-console.log(await page.locator('body').innerText());
-console.log((await kit.pressable(page)));
