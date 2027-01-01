@@ -434,6 +434,24 @@ it('says that a refund stays in the wallet until the payment is confirmed, and t
   expect(keepSays({ ...signed, final: true })).toBe('The refund is about to leave. Keep $20 in your wallet until then.');
   expect([keepSays({ ...signed, backComing: '0' }), keepSays({ ...signed, wallet: null })]).toEqual([null, null]);
 });
+// Catches: “about to leave, keep it there” and a second refund offered, for one that the seller's own wallet has sent already (#22927).
+it('says that a refund their own wallet has sent is on its way, and asks for nothing more', () => {
+  const came = partial<Came>({ id: 'c1', code: CODE, from: 'Sam', for: 'One hour', amount: '20', left: '17.5', back: '0', wallet: '0x42' });
+  const sold = {
+    ...came,
+    ownBack: true as const,
+    backComing: '2.5',
+    final: true,
+    stray: false,
+    at: '2026-12-31T05:00:00.000Z',
+    toSend: null,
+  };
+  const { host, close } = draw(`paid-${CODE}.c1`, 'sam', {}, [], page, true, { came: [sold], offer: partial<Offer>({ invoice: null }) });
+  expect(host.textContent).toContain('Refund on its way$2.50');
+  expect(host.textContent).not.toMatch(/Keep \$|sent yet|all or part/);
+  expect(host.querySelector('.hold')).toBeNull();
+  close();
+});
 // Catches: the one sentence that says when money can go back, written past the edge of its box.
 it.each([
   ['a wallet payment that isn’t final yet', { wallet: '0x42', ownBack: true as const }, 'You can refund this in a few minutes'],

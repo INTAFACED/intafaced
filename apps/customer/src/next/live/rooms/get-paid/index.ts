@@ -51,6 +51,7 @@ import type { ZodType } from 'zod';
 import { walletTypedData } from '../../../../features/trade/venue-api';
 import type { ApiResult } from '../../../../shared/api';
 import { beginsAt, isKeptBack, toGoOn, wrongToBuy, wrongToGiveBack, wrongToSend, wrongToStop, type Read } from '../../../get-paid/may-sign';
+import { add } from '../../../base/dec';
 import { asksSix, isLarge, isSwapped, isTheirs, linkWith, scannedWith } from '../../../get-paid/whose';
 import { freeUsed, INVITE_USED, isAhead, isBought } from '../../../get-paid/words';
 import type { Live, Refused } from '../../../plug';
@@ -59,7 +60,7 @@ import { cell } from '../../cell';
 import { wardSays } from '../../pay/limit-says';
 import { said } from '../../orders/words';
 import type { Reading } from '../../services';
-import { live, LOADING, perKey, type Answer, type Get, type Store } from '../../store';
+import { live, LOADING, perKey, reached, type Answer, type Get, type Store } from '../../store';
 import type { RoomDeps } from '../index';
 import { webOf } from './web';
 
@@ -71,10 +72,33 @@ const MODULE = 'get-paid',
   /** The network needs a moment after a press, so it is read again then and not at its next turn. */
   AFTER_MS = [700, 2_000],
   TRIES_MS = [800, 2_500],
-  MOST_AGAIN = 20;
+  MOST_AGAIN = 20,
+  /** Our service sees a refund on the network seconds after the wallet sent it. After this long without it, it may never have got there. */
+  SEEN_MS = 60_000;
 const no = (refused: string, words: string): Refused => ({ refused, words });
 const OTHER = no('next.other_account', 'You switched accounts. Nothing was sent.');
 const NO_WALLET = no('next.no_wallet', 'Open your wallet first. Nothing was signed.');
+
+/** The refunds that their wallet said it sent, each with the moment until which that counts. The till and Get paid are two rooms, and both ask here. */
+const wentOut = cell<Readonly<Record<string, number>>>({ is: 'known', value: {}, at: 0 });
+const went = (back: string): void => {
+  const was = wentOut.read();
+  wentOut.set({ is: 'known', value: { ...('value' in was ? was.value : {}), [back]: Date.now() + SEEN_MS }, at: 0 });
+};
+/** One that went out is on its way, also while our service still waits for the wallet to send it. */
+function onTheWay<T extends { readonly came: readonly Came[] }>(get: Get, of: T): T {
+  const now = get(wentOut),
+    until = 'value' in now ? now.value : {};
+  const isOut = ({ toSend }: Came): boolean => {
+    const at = toSend ? until[toSend.back] : undefined;
+    return at !== undefined && !get(reached(at));
+  };
+  if (!of.came?.some(isOut)) return of;
+  return {
+    ...of,
+    came: of.came.map((c) => (c.toSend && isOut(c) ? { ...c, toSend: null, backComing: add(c.backComing, c.toSend.amount) } : c)),
+  };
+}
 
 type Call<T> = ProcedureRecord & HttpTransport & { readonly output: ZodType<T> };
 const unknown = (r: ApiResult<unknown>): boolean => !r.ok && (r.reason === 'uncertain' || r.reason === 'unreachable');
@@ -129,7 +153,16 @@ export function createGetPaid(
         ? { missing: 'unread', why: 'Sign in to get paid.', over: true }
         : answer(get(reading(user, what, call, params)));
     });
-  const morning: Live<Morning> = theirs('morning', MORNING_READ);
+  const withSent = <T extends { readonly came: readonly Came[] }>(one: Live<T>): Live<T> =>
+    live(whose, (get): Answer<T> => {
+      const now = get(one);
+      return 'value' in now
+        ? { value: onTheWay(get, now.value), at: now.at, late: now.is === 'old' }
+        : now.is === 'loading'
+          ? LOADING
+          : { missing: 'unread', why: now.why };
+    });
+  const morning: Live<Morning> = withSent(theirs('morning', MORNING_READ));
   const membersOf = perKey((offer) => {
     const all = theirs(`members:${offer}`, MEMBERS_READ, { id: offer });
     return live(whose, (get): Answer<readonly Member[]> => {
@@ -141,7 +174,7 @@ export function createGetPaid(
           : { missing: 'unread', why: now.why };
     });
   });
-  const saleOf = perKey((code) => theirs(`sale:${code}`, SALE_READ, { code }));
+  const saleOf = perKey((code) => withSent(theirs(`sale:${code}`, SALE_READ, { code })));
   const pageOf = perKey((code) =>
     live(
       () => code,
@@ -481,9 +514,11 @@ export function createGetPaid(
     const sent = await deps.pay({ chainId: send.chainId, to: send.to, data: send.data, value: '0x0' }, wallet, count);
     deps.moved();
     if (sent.is === 'no') return no(sent.refused, sent.words);
-    return sent.is === 'sent'
-      ? { done: last.done.back }
-      : no('next.refund_lost', 'Your wallet didn’t say whether the refund went out. You can press again: it goes back only once.');
+    if (sent.is === 'sent') {
+      went(back);
+      return { done: last.done.back };
+    }
+    return no('next.refund_lost', 'Your wallet didn’t say whether the refund went out. You can press again: it goes back only once.');
   };
   const sendBack: GetPaidPart['sendBack'] = (payment) =>
     act('Preparing', (user) =>
