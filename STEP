@@ -1,4 +1,4 @@
 const v = (await (await fetch(kit.here.exchange+'/venue')).json()).venue.id;
 const acc={venueId:v,owner:user,subAccount:null}; const q=async(r,m={})=>(await (await fetch(kit.here.exchange+r,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({account:acc,...m})})).json());
-for (const m of [{},{since:'2027-01-01T00:00:00.000Z'},{since:'2026-12-01T00:00:00.000Z'}]) for (const r of ['/funding-payments','/funding','/ledger-updates','/account-movements','/deposits']) print(r, JSON.stringify(await q(r,m)).slice(0,500));
+print(JSON.stringify(await q('/funding-payments',{since:'2026-12-01T00:00:00.000Z'}))); print((await q('/account-summary')).value.equity);
 await page.goto(kit.PUBLIC+'/money/activity'); await t.settle(); print((await page.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').slice(50,420));
