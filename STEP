@@ -3,6 +3,7 @@ const body=async(a=0,b=1000)=>(await kit.squash(page.locator('body'))).slice(a,b
 const tail=async(n=900)=>(await body(0,60000)).slice(-n);
 const press=async(n=1200)=>String(await kit.pressable(page)).slice(0,n);
 const hold=async(n)=>{const b=page.getByRole('button',{name:n}).last(); await b.scrollIntoViewIfNeeded(); const r=await b.boundingBox(); await page.mouse.move(r.x+r.width/2,r.y+r.height/2); await page.mouse.down(); await kit.wait(2200); await page.mouse.up();};
-// a phone like a real one: its fingerprint also answers for a main key (PRF)
-if (!globalThis.__prf) { const cdp=await page.context().newCDPSession(page); await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.disable'); await cdp.send('WebAuthn.enable'); const creds=(await t.keep().catch(()=>({}))).credentials??[]; const {authenticatorId}=await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,hasPrf:true,isUserVerified:true,automaticPresenceSimulation:true}}); for(const c of creds) await cdp.send('WebAuthn.addCredential',{authenticatorId,credential:c}).catch(e=>print('cred:',String(e.message).slice(0,80))); globalThis.__prf=true; print('fingerprint ready, passkeys carried over:', creds.length); }
-const t0=Date.now(); await page.getByRole('button',{name:'Create main key'}).click(); await kit.wait(5000); print('KEY', ((Date.now()-t0)/1000).toFixed(1)+'s', await tail(1100)); print('PRESS', await press()); await t.snap('p-key');
+const t0=Date.now(), el=()=>((Date.now()-t0)/1000).toFixed(1)+'s';
+for (const d of ['1','2','3','4']) { const f='0x'+(d.repeat(3)+'a').repeat(10); await page.getByRole('textbox',{name:/^A friend/}).fill(f); await page.getByRole('button',{name:'Add',exact:true}).first().click(); await kit.wait(900); }
+print(el(),'FRIENDS', (await tail(1000)).slice(0,520)); print('PRESS', await press(500)); await t.snap('p-friends');
+await page.getByRole('button',{name:/^Review/}).click(); await kit.wait(1500); print(el(),'REVIEW', await tail(1300)); print('PRESS', await press()); await t.snap('p-review');
