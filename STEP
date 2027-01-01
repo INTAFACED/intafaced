@@ -1,9 +1,4 @@
-const out = [];
-for (const q of ['tell me when btc 1m rsi above 50', 'tell me when btc funding above 0.5%', 'tell me when btc open interest above 1', 'tell me when eth above 1619']) {
-  await t.ask(q); await page.waitForTimeout(3000);
-  await page.getByRole('button', { name: /^Do it/ }).click(); await page.waitForTimeout(3000);
-  await t.snap('20-set-' + q.split(' ')[3] + '-' + q.split(' ')[4]);
-  const txt = await page.locator('body').innerText(); const i = txt.indexOf('Do\n'); out.push(q + ' => ' + txt.slice(Math.max(0,i), i+420));
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-}
-return out;
+const r = await t.long('SOL', 500, { stop: 55, leverage: 3 });
+await page.waitForTimeout(8000);
+const ph = await kit.phone();
+return [typeof r==='string'?r.slice(0,600):JSON.stringify(r).slice(0,800), ph.slice(1).map(x=>[x.kind,x.title,x.body,x.quiet&&x.quiet.body,x.href].join(' | '))];
