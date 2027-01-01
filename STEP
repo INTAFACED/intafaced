@@ -1,4 +1,4 @@
 const g = globalThis.mem; const s = (n=8000)=>new Promise(r=>setTimeout(r,n));
-await g.getByRole('textbox',{name:'Name in the group'}).fill('Test Member');
-await g.getByRole('button',{name:'Authorize and join'}).dispatchEvent('click'); await s(12000);
-print(g.url().slice(0,70)); print((await g.locator('body').innerText()).slice(0,900)); print(await kit.pressable(g));
+const pop = g.context().waitForEvent('page',{timeout:10000}).catch(()=>null);
+await g.getByRole('button',{name:'Open Discord'}).dispatchEvent('click'); const p = await pop; await s();
+const d = p || g; globalThis.dcm = d; print('popup', !!p, d.url().slice(0,90)); print((await d.locator('body').innerText()).slice(0,900)); print(await kit.pressable(d));
