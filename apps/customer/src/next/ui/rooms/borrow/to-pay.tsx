@@ -20,8 +20,9 @@ export function ToPay({ engine }: { engine: BorrowPart }): JSX.Element | null {
     wish = typed.replace(/^\$/, '').replaceAll(',', '').trim(),
     next = isDec(wish) && sign(wish) > 0 && (wish.split('.')[1]?.length ?? 0) <= 2 ? wish : null,
     set = (to: Dec | null): void => {
-      if (engine.toPay.set(to)) type('');
-      tell(engine.toPay.set(to) ? null : 'This browser can’t keep that, so it is on until you close the page.');
+      const kept = engine.toPay.set(to);
+      type('');
+      tell(kept ? null : 'This browser can’t keep that. It holds until you close the page.');
     },
     go = (e: FormEvent): void => {
       e.preventDefault();
