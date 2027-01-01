@@ -18,18 +18,16 @@ function room(answers: Readonly<Record<string, unknown>>) {
   const heard = new Set<() => void>(),
     asked: string[] = [],
     userId = { read: () => who, watch: (tell: () => void) => (heard.add(tell), () => void heard.delete(tell)) },
-    scopedRest = vi.fn(async (_: string, path: string, __: unknown, { method }: { method: string }) => {
+    scopedRest: ReturnType<SpendDeps['api']>['scopedRest'] = async (_, path, output, how) => {
       asked.push(path);
-      const is = answers[method === 'POST' ? `POST ${path}` : path];
-      return is instanceof Error
-        ? { ok: false, reason: 'refused', code: is.message, message: '' }
-        : is === undefined
-          ? { ok: false, reason: 'refused', code: 'personal_pay.not_found', message: '' }
-          : { ok: true, data: is };
-    }),
+      const is = answers[how?.method === 'POST' ? `POST ${path}` : path];
+      return is === undefined || is instanceof Error
+        ? { ok: false, reason: 'refused', code: is?.message ?? 'personal_pay.not_found', message: '' }
+        : { ok: true, data: output.parse(is) };
+    },
     engine = createPasses(
       partial<SpendDeps & Pick<RoomDeps, 'read' | 'again'>>({
-        api: (() => ({ scopedRest })) as unknown as SpendDeps['api'],
+        api: () => partial<ReturnType<SpendDeps['api']>>({ scopedRest }),
         userId: userId as SpendDeps['userId'],
         again: vi.fn(),
       }),
