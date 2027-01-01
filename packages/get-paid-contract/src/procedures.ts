@@ -346,6 +346,7 @@ export const BACKS_CREATE = defineProcedure({
     ...NETWORK,
     ...OVER,
     'get_paid.more_than_came': 'CONFLICT',
+    'get_paid.back_cents': 'BAD_REQUEST',
     'get_paid.not_enough': 'CONFLICT',
   },
   input: z.object({ id: idSchema, amount: amountSchema, left: amountSchema }).strict(),
