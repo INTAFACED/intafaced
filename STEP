@@ -1,3 +1,2 @@
-const s=(n)=>new Promise(r=>setTimeout(r,n)); const base = new URL(page.url()).origin;
-const c = page.getByRole('button',{name:'Close',exact:true}); if (await c.count()) await c.first().click().catch(()=>{});
-await page.goto(base+'/my/payday'); await t.draws(90); await s(10000); await t.draws(30); print(page.url()); await t.snap('payday'); print((await page.locator('main').last().innerText()).slice(0,1500)); print((await kit.pressable(page)).slice(-900));
+const s=(n)=>new Promise(r=>setTimeout(r,n));
+await t.go('/money'); await t.draws(60); await s(8000); await t.draws(30); await page.getByRole('button',{name:/^Pay yourself/}).first().click(); await t.draws(90); await s(8000); await t.draws(30); print(page.url()); await t.snap('payday'); const x = await page.locator('body').innerText(); const i = x.search(/Pay yourself|This week|Comes in|wins/); print(x.slice(-1500)); print((await kit.pressable(page)).slice(-900));
