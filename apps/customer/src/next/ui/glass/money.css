@@ -345,7 +345,7 @@
   }
 }
 /* What somebody sells and their own shop, on the line of their savings: each as wide as its name, and the rest is for the amount. */
-.money .aparts:has(.sells + .sells) {
+.money .m-pair:has(.aparts + .aparts) .aparts:has(.sells + .sells) {
   flex: 0 0 210px;
   flex-wrap: nowrap;
   & .vessel {
