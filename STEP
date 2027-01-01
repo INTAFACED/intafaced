@@ -1,5 +1,9 @@
+await kit.clock('2027-01-03T00:55:00Z'); await page.waitForTimeout(8000);
+await t.go('/money'); await page.waitForTimeout(4000);
+await page.getByRole('button', { name: /^Ethereum/ }).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: '$500', exact: true }).click(); await page.waitForTimeout(1000);
 await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(2500);
-const b = page.getByRole('button', { name: /^Hold to/ }).first(); const label = await b.innerText(); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(6000);
-await t.snap('sol-stop-set-l');
+let b = page.getByRole('button', { name: /Hold to buy ETH/ }); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(6000);
+await t.snap('eth-bought-l');
 const s = await page.locator('body').innerText();
-return label + '\n' + s.split('You own').pop().slice(0,900);
+return s.slice(0,300) + '\n---\n' + s.split('Month by month').pop().slice(0,900);
