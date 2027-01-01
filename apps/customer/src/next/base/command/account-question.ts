@@ -2,6 +2,7 @@
 import type { Dec, Live, Market, MarketId, Plug } from '../../plug.ts';
 import type { Line } from '../../plug/lines.ts';
 import type { ActivityAsk } from '../../plug/money.ts';
+import { daysTo } from '../afford.ts';
 import { coverOf } from '../cover.ts';
 import { dayDate, shownZone } from '../shared.ts';
 import { urgencyOf } from '../one-line.ts';
@@ -84,12 +85,15 @@ function billCover(p: Plug, now: number): QuestionFacts['cover'] {
   )
     return null;
   const day = 86_400_000;
-  const due = bills.filter((b) => !b.locked).map((b) => b.dueAt ?? now + b.dueDays * day);
+  const open = bills.filter((b) => !b.locked);
+  const due = open.map((b) => b.dueAt ?? now + b.dueDays * day);
   if (!due.length || due.some((at) => !Number.isFinite(at) || at > now + 45 * day)) return null;
   const last = Math.max(...due);
+  const next = open[due.indexOf(Math.min(...due))]!;
   return {
     short: max('0', sub(saved.billsTotal, saved.outsideSafe)),
     through: last < now ? null : dayDate(last, shownZone(), now, { year: true }),
+    ...(isDec(next.amount) && { next: { name: next.name, amount: next.amount, days: daysTo(next, now) } }),
   };
 }
 

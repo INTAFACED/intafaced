@@ -229,7 +229,7 @@ export default {
   'An order was received': 'Se recibió una orden',
   '{length} orders were received': 'Se recibieron {length} órdenes',
   'Could not save the limit right now.': 'Ahora no se pudo guardar el límite.',
-  'Last {stopNoun}': 'Último {stopNoun}',
+  'Last stop loss': 'Último stop loss',
   'Needs you': 'Te necesita',
   Later: 'Más tarde',
   'Set a daily loss limit of ${confirmMost}{begins}. Closing always works.':
