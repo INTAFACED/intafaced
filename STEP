@@ -1,11 +1,5 @@
 const ph = await open('phone');
-await ph.page.getByRole('button', { name: /Back/ }).first().click();
-await ph.page.waitForTimeout(800);
-await ph.go('/money');
-await ph.page.waitForTimeout(2000);
-await ph.page.getByRole('button', { name: 'Pay', exact: true }).first().click();
-await ph.page.waitForTimeout(2000);
-const d = ph.page.getByRole('dialog').last();
-const btns = await d.getByRole('button').evaluateAll(e=>e.map(x=>x.innerText.trim().replace(/\n/g,' ')+(x.disabled?' (off)':'')).filter(Boolean));
-const els = await d.locator('input:visible').evaluateAll(e=>e.map(x=>(x.type+':'+(x.placeholder||'')+':'+(x.getAttribute('aria-label')||'')+'='+x.value)));
+await ph.snap('54-phone-pay');
+const btns = await ph.page.getByRole('button').evaluateAll(e=>e.filter(x=>x.offsetParent).map(x=>x.innerText.trim().replace(/\n/g,' ')+(x.disabled?' (off)':'')).filter(Boolean));
+const els = await ph.page.locator('input:visible').evaluateAll(e=>e.map(x=>(x.type+':'+(x.placeholder||'')+':'+(x.getAttribute('aria-label')||'')+'='+x.value)));
 return JSON.stringify(btns)+JSON.stringify(els);
