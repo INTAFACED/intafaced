@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["open"]);
+await globalThis.nc.do(print, ["say","25","Night Shift? I was told to buy a little Bitcoin, this looks like a group invite. It says trade futures - I don't know what futures are, I just want Bitcoin. Someone earns money when I buy. Hm. I guess I need an account first."]);
