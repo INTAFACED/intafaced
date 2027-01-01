@@ -1,7 +1,5 @@
-const over=(P)=>P.evaluate(()=>{const out=[];for(const c of document.querySelectorAll('dt,th,td,dd')){const r=c.getBoundingClientRect();if(!r.width)continue;const g=document.createRange();g.selectNodeContents(c);for(const q of g.getClientRects())if(q.right>r.right+1){out.push(c.innerText.slice(0,40));break;}}if(document.documentElement.scrollWidth>innerWidth)out.push('SIDEWAYS');return out.join(' ; ')});
-const B='https://app.local-test.invalid';
-const q=await home('phone'); const ph=q.page??q.t?.page;
-let n=0;
-for(const id of ['ask','borrow','buy-a-coin','card','chart','close','desk','fees','find','first-trade','follow','help','home','leaders','leverage','money','move-money','order-types','own-limits','pay-a-shop','pay-yourself','pay','phone','protected','read-a-market','results','savings','sell','settings','share-and-replay','shop-pass','sign-in','stop','test-an-idea','try-it','waiting-order','walk-away','wallets','what-can-leave']){for(const [k,P] of [['laptop',page],['phone',ph]]){await P.goto(B+'/manual/'+id);await P.locator('article h1, article h2').first().waitFor({timeout:15000}).catch(()=>print('NO PAGE '+k+' '+id));const o=await over(P);n++;if(o)print(k+' '+id+': '+o);}}
-print('looked at '+n);
-for(const id of ['sign-in','settings']){await page.goto(B+'/manual/'+id);await page.locator('article h2').first().waitFor();await t.snap('n-'+id);}
+await page.goto('https://app.local-test.invalid/home'); await t.settle?.();
+await page.getByRole('button',{name:/Open the desk/}).or(page.getByRole('link',{name:/Open the desk/})).filter({visible:true}).first().click({timeout:20000});
+await page.waitForTimeout(6000);
+for (const w of ['settings','sign in']) { await page.keyboard.press('Escape'); await page.keyboard.press('Control+k'); await page.waitForTimeout(600); await page.keyboard.press('Control+a'); await page.keyboard.type('manual '+w); await page.waitForTimeout(1500);
+ const o=page.getByRole('option').filter({hasText:w==='settings'?/Settings: size/:/Signing in, and/}).first(); print(w, await o.count()); if(await o.count()){ await o.click(); await page.waitForTimeout(1500); await t.snap('desk-'+w.replace(' ','-')); print(await page.evaluate(()=>{const out=[];for(const c of document.querySelectorAll('dt,th,dd,td')){const r=c.getBoundingClientRect();if(!r.width)continue;const g=document.createRange();g.selectNodeContents(c);for(const q of g.getClientRects())if(q.right>r.right+1){out.push(c.innerText);break;}}return 'over: '+out.join(';')+' of '+document.querySelectorAll('dt').length})); } }
