@@ -123,6 +123,8 @@ let stranger: boolean;
 let unshown: boolean;
 /** What the contract wrote down of the payments that are asked about, and how far our service has read. */
 let paidBy: { block: number; whole: boolean; txs: string[] };
+/** What it answers before that, one after the other. */
+let paidFirst: (typeof paidBy)[];
 
 const good: ProtectedAccountCheck = {
   is: 'good',
@@ -232,7 +234,7 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
       turnedAway.clear();
       return { hash: `0x${'ab'.repeat(32)}` };
     case 'protectedAccount.paid':
-      return paidBy;
+      return paidFirst.shift() ?? paidBy;
     case 'protectedAccount.landed':
       return { state: landed === 'done' && turnedAway.has(String(input?.hash)) ? 'unseen' : landed };
     default:
@@ -319,6 +321,7 @@ beforeEach(() => {
   shut = null;
   unshown = false;
   paidBy = { block: 99, whole: true, txs: [] };
+  paidFirst = [];
   [left, sent, state, nextCheck, landed, gas, holds] = [[], [], null, null, 'done', 10n ** 18n, null];
   const storage = {
     getItem: () => null,
@@ -1574,6 +1577,17 @@ describe('whose account it is', () => {
     [walletSays, counts] = [null, { latest: 2, pending: 2 }];
     expect(await press(order)).toMatchObject({ result: 'done', words: 'Sent.' });
     expect(walletSent).toHaveLength(3);
+    // Before that one goes our service has read only a part, so what it finds later on can be from long ago.
+    walletSays = { is: 'lost' };
+    paidFirst = [
+      { block: 99, whole: false, txs: [] },
+      { block: 8, whole: true, txs: [] },
+    ];
+    expect(await press(order)).toMatchObject({ result: 'unanswered' });
+    expect(paidFirst).toEqual([]);
+    [walletSays, counts] = [null, { latest: 3, pending: 3 }];
+    expect(await press(order)).toMatchObject({ result: 'done', words: 'Sent.' });
+    expect(walletSent).toHaveLength(5);
   });
   // Catches: a friend with a wallet of their own in this browser, whom our service has never seen it with and turns away from an account that names them.
   it('lets a wallet that our service doesn’t know say whose it is, and asks nobody else for that', async () => {

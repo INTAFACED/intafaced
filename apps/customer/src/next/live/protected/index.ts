@@ -710,7 +710,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
   async function stateOf(one: Flight): Promise<'done' | 'over' | 'waiting' | 'maybe' | 'unseen' | null> {
     const { chainId, from, to, value, data, nonce, hash, takes } = one;
     if (to !== undefined && value !== undefined) {
-      const there = takes && { there: () => isPaid({ chainId, from, takes }) },
+      const there = takes && { there: () => isPaid(takes, one) },
         fate = await deps.became({ chainId, to, value, data }, from, { nonce, hash, ...there });
       if (fate.is === 'waits') return fate.again || fate.hash === null ? 'maybe' : 'waiting';
       return fate.is === 'done' || fate.is === 'unseen' ? fate.is : 'over';
@@ -720,24 +720,23 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     return now.ok ? (now.data.state === 'failed' ? 'over' : now.data.state) : null;
   }
   /**
-   * Whether that payment went through, as the contract wrote it down. Null: nobody could say. Our service has to have read as far as this wallet's own
-   * network is now, or what it doesn't show may only be too new for it.
+   * Every payment like this one that ever went through, as the contract wrote it down. Null: nobody could say. Our service has to have read all of the
+   * account, which can take more than one answer, and as far as this wallet's own network is now. Otherwise what it doesn't show may only be missing.
    */
-  async function isPaid({
-    chainId,
-    from,
-    takes: { had, ...of },
-  }: Pick<Flight, 'chainId' | 'from'> & { takes: NonNullable<Flight['takes']> }) {
+  async function allLike(takes: Takes, { chainId, from }: Pick<Flight, 'chainId' | 'from'>): Promise<readonly string[] | null> {
     const node = await deps.reach(from, chainId),
       top = node && (await node('eth_blockNumber', []).catch(() => null));
     if (typeof top !== 'string' || !/^0x[0-9a-f]+$/i.test(top)) return null;
     for (let n = 0; n < 5; n += 1) {
-      const now = await api().paid({ chainId, ...of });
-      if (now.ok && now.data.txs.some((tx) => !had.includes(tx))) return true;
-      if (now.ok && now.data.block >= Number(top)) return now.data.whole ? false : null;
+      const now = await api().paid({ chainId, ...takes });
+      if (now.ok && now.data.whole && now.data.block >= Number(top)) return now.data.txs;
       await wait(STEP_MS);
     }
     return null;
+  }
+  async function isPaid({ had, ...takes }: NonNullable<Flight['takes']>, of: Pick<Flight, 'chainId' | 'from'>): Promise<boolean | null> {
+    const now = await allLike(takes, of);
+    return now && now.some((tx) => !had.includes(tx));
   }
   /** What stands in the way of a new one: an earlier one that nobody has heard of since. Null: nothing. */
   async function before({ from, chainId, data, nonce, ahead, urgent, still = SENDING }: Coming): Promise<ProtectedOutcome | null> {
@@ -817,10 +816,10 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       value = less && holds !== null && holds < less.under ? less.value : most;
     if (holds !== null && holds <= value) return refuse(noGas(chainId, from, holds, value));
     // Known before it goes, so that it can be told apart from the same payment of another day, should its answer get lost.
-    const had = of?.takes ? await api().paid({ chainId, ...of.takes }) : null;
-    if (had && !had.ok) return refuse(UNREAD);
+    // Where nobody can say that, its number alone has to tell later on.
+    const had = of?.takes ? await allLike(of.takes, { chainId, from }) : null;
     if (gone()) return refuse(OTHER);
-    const takes = of?.takes && had ? { takes: { ...of.takes, had: had.data.txs } } : {},
+    const takes = of?.takes && had ? { takes: { ...of.takes, had } } : {},
       flight: Flight = { from, chainId, nonce, hash: null, data, to, value: `0x${value.toString(16)}`, ...takes },
       earlier = flying(from, chainId).find((one) => one.nonce === nonce);
     fly(flight);
