@@ -21,6 +21,8 @@ import type {
   Purchase,
   Sale,
   Seat,
+  Shop,
+  ShopOrder,
   Trading,
   Undone,
 } from '@intafaced/get-paid-contract';
@@ -45,6 +47,8 @@ export type {
   Purchase,
   Sale,
   Seat,
+  Shop,
+  ShopOrder,
   Trading,
   Undone,
 };
@@ -70,6 +74,32 @@ export type NewOffer = Form & { readonly title: string; readonly amount: Dec } &
 export type PracticeAct =
   'look' | 'open' | 'open_channel' | 'join' | 'leave' | 'remove_doorman' | 'let_doorman_back' | 'slow' | 'wait' | 'lost' | 'well';
 
+/** An order of one of their web shops, paid or not. */
+export type WebOrder = ShopOrder & { readonly shop: { readonly id: string; readonly name: string } };
+export interface WebPart {
+  /** The newest first. */
+  readonly orders: Live<{ readonly orders: readonly WebOrder[] }>;
+  /** Also those that were disconnected. */
+  readonly shops: Live<{ readonly shops: readonly Shop[] }>;
+  /** `key` is said once and never again. `address`: of this app, for the settings of their shop. */
+  connect(shop: Form & { readonly name: string; readonly site: string }): Promise<
+    Done<{ readonly shop: Shop; readonly key: string; readonly address: string }>
+  >;
+  /** Its key opens nothing from here on. What was ordered before can still be paid. */
+  end(shop: string): Promise<Done<Shop>>;
+  /** Everything that came in and went back in a month, from links, the till and web shops, and what it comes to. */
+  file(month: 'this' | 'last'): Promise<
+    Done<{
+      readonly name: string;
+      readonly type: string;
+      readonly text: string;
+      readonly got: Dec;
+      readonly back: Dec;
+      readonly net: Dec;
+      readonly count: number;
+    }>
+  >;
+}
 export interface GetPaidPart {
   /** Who is signed in. Null: nobody. */
   readonly user: { read(): string | null; watch(tell: () => void): () => void };
@@ -85,6 +115,8 @@ export interface GetPaidPart {
   page(code: string): Live<Page>;
   /** The same, asked now. For whoever decides by it once and doesn't keep looking: the price can have changed since it was last read. */
   freshPage(code: string): Promise<Done<Page>>;
+  /** Their web shops. */
+  readonly web: WebPart;
   /** What is being done right now, in words for the button that did it. Null: nothing. */
   readonly doing: Live<string | null>;
 
