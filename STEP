@@ -1,6 +1,6 @@
-const reply=page.waitForResponse(r=>r.url().includes('people-pay/v1/card'),{timeout:6000}).catch(()=>null)
-await t.go('/my/card')
-await page.getByRole('button',{name:'Wallet card',exact:true}).click({timeout:3200});await kit.wait(2000)
-const r=await reply;const x=await r?.json()
-await t.snap('card-made')
-return [r?.status(),x?.pending,x?.current?.version,(await page.locator('body').innerText()).slice(-300)]
+const got=page.waitForResponse(r=>r.url().includes('people-pay/v1/card'),{timeout:7500}).catch(()=>null)
+await t.go('/my/till/pay/'+kit.here.sale)
+const res=await got
+await kit.wait(2100)
+const x=await res?.json()
+return [res?.status(),x?.pending,x?.current?.version,(await page.locator('body').innerText()).slice(-390),await page.getByRole('radio').count()]
