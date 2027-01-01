@@ -1,7 +1,3 @@
-const o = new URL(page.url()).origin;
-await page.goto(o + '/money'); await page.waitForTimeout(3500);
-const s = await kit.squash(page.locator('body'));
-const i = s.search(/Month by month/i);
-await page.goto(o + '/coin/ETH'); await page.waitForTimeout(3500);
-await page.getByRole('button', { name: 'Buy', exact: true }).first().click(); await page.waitForTimeout(2500); await t.snap('buy-eth');
-return { m: s.slice(Math.max(i-200,0), i+900), i, s: (await kit.squash(page.locator('body'))).slice(-900), p: (await kit.pressable(page)).slice(0,1800) };
+const d = page.locator('[role=dialog]').last();
+await d.getByRole('button', { name: 'Buy', exact: true }).click(); await page.waitForTimeout(2500); await t.snap('buy-eth');
+return { s: (await kit.squash(page.locator('[role=dialog]').last())).slice(-1200), p: (await kit.pressable(page)).slice(0,1800) };
