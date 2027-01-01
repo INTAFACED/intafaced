@@ -229,6 +229,24 @@ export async function bringBack({ file, user, chain, now = () => new Date().toIS
   return change(file, user, (it) => Object.assign(it.back, { ...(tx && { tx }), sentAt: now() }));
 }
 
+/**
+ * The bank looks for dollars that come in only where somebody has asked after them since it started. So it is asked about each of these people, until their
+ * dollars stand in its book under this very payment. Somebody whose dollars aren't there in time is still open, and the next call goes on with them.
+ */
+export async function untilThere({ file, users, ask, inBook, pause = 1_000, tries = 180, now = () => new Date().toISOString() }) {
+  const open = () => users.filter((user) => !readHome(file).people[user].back.thereAt);
+  for (let i = 0; open().length; i++) {
+    if (i === tries) throw new Error(`${open().length} who went back don't have it in Spending yet: ask again`);
+    if (i) await new Promise((done) => setTimeout(done, pause));
+    const there = inBook();
+    for (const user of open()) {
+      const { tx } = readHome(file).people[user].back;
+      if (!tx || there.has(tx)) change(file, user, (it) => Object.assign(it.back, { thereAt: now() }));
+      else if (i % 20 === 0) await ask('/standing', { owner: user });
+    }
+  }
+}
+
 /** Whose first dollars come into the wallet: granted, and never given anything at the TEST partner. Somebody without a wallet waits for it. */
 export const planFirst = ({ granted, tokens, wallets }) =>
   Object.entries(granted)
@@ -270,9 +288,10 @@ async function stack(root, checkout) {
     monthly: gates.monthlyFromSpending(secrets),
     savers: gates.savesByItself(secrets),
   });
+  const inBook = () => gates.paidIntoSpending(secrets);
   let door = null;
   const ask = async (...call) => (door ??= partnerToolDoor(await gates.makeContext({ log: () => {} })))(...call);
-  return { file: homeFile(root), chain, read, ask, stateDir: gates.gatePaths().stateDir };
+  return { file: homeFile(root), chain, read, inBook, ask, stateDir: gates.gatePaths().stateDir };
 }
 
 const sumOf = (rows, of) => rows.reduce((all, one) => all + of(one), 0n);
@@ -379,10 +398,10 @@ async function check({ root, checkout }) {
   if (open) process.exitCode = 1;
 }
 
-/** The chain's copy is up to two minutes old. What went back counts only once it stands in one: then no crash can take it back again. */
+/** The chain's copy is minutes old, on a full machine up to a quarter of an hour. What went back counts only once it stands in one: then no crash can take it back again. */
 async function untilKept(stateDir, since) {
   const file = path.join(stateDir, 'test-chain-kept.json');
-  for (const until = Date.now() + 10 * 60_000; Date.now() < until; await new Promise((done) => setTimeout(done, 2_000))) {
+  for (const until = Date.now() + 30 * 60_000; Date.now() < until; await new Promise((done) => setTimeout(done, 2_000))) {
     const fd = fs.openSync(file, 'r'),
       head = Buffer.alloc(100);
     fs.readSync(fd, head, 0, 100, 0);
@@ -393,9 +412,9 @@ async function untilKept(stateDir, since) {
 }
 
 async function back({ root, checkout, many }) {
-  const { chain, file, stateDir } = await stack(root, checkout);
+  const { chain, file, ask, inBook, stateDir } = await stack(root, checkout);
   const went = Object.entries(readHome(file).people)
-    .filter(([, one]) => !one.back?.sentAt && one.moves.some(isSent))
+    .filter(([, one]) => !one.back?.thereAt && one.moves.some(isSent))
     .sort(([, a], [, b]) => String(b.since).localeCompare(String(a.since)))
     .slice(0, many);
   for (const [user] of went) {
@@ -404,13 +423,14 @@ async function back({ root, checkout, many }) {
       `one is back with $${done.amount}${unitsOf(done.short) > 0n ? `, $${done.short} less than went home: they have spent it` : ''}`,
     );
   }
+  await untilThere({ file, users: went.map(([user]) => user), ask, inBook });
   await untilKept(stateDir, Date.now());
   const { people } = readHome(file);
   for (const [user] of went) {
     const { tx, amount } = people[user].back;
     if (tx) await chain.paid({ tx, wallet: spendingOf(user), amount });
   }
-  console.log(`${went.length} went back, and each payment stands in the chain's kept copy`);
+  console.log(`${went.length} went back. Each payment stands in the bank's book and in the chain's kept copy`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
