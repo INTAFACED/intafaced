@@ -35,6 +35,12 @@ also while we can't see the network.
 in the link, behind the `#`, and never reaches us. Whoever takes a link back signs twice: one brings the money home, the other uses up the number it went in
 with, so that nobody can put it in again.
 
+**A payment to a partner who makes it** (`src/spends.ts`), such as a shop in rupiah, a bill or a card. A service of ours offers it (`SPEND_OFFER`, or `spendDoor`
+from `@intafaced/personal-pay-contract/spend-door`). The person signs once: this much, for exactly these terms, to this partner. The dollars wait in
+`PayOnce.sol` until the partner says, signed, that it is made; if it isn't, or nobody says a thing, they come back to the same wallet by themselves. Ask the
+partner only at `held`, and say "Paid" only at `paid`. A word that comes after the dollars went back changes nothing. What a way to pay is, its limits and its
+sentences stand once, in `packages/money-contract/src/ways.ts`. A freeze stops what hasn't gone; what is held is still paid, because it was agreed to.
+
 **A frozen account.** Whoever froze their account pays nobody, whenever they signed it. svc-identity is asked when they sign, again before a payment is made
 ready, and a last time right before it goes to the network; no answer counts as frozen (`src/freeze.ts`). What falls due while it is frozen, or fell
 due before they came back, never goes by itself: we drop its signature (`held_at`), and it says "Not paid: your account was frozen". Until its time is up they
