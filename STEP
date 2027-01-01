@@ -1,22 +1,23 @@
-await page.keyboard.press('Escape');
-await t.go('/money'); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'Pay somebody'}).click(); await page.waitForTimeout(2500); const toBox = page.getByRole('textbox',{name:/^To$|^Pay to/}).locator('visible=true').first(); if (!(await toBox.count())) return (await page.locator('input:visible,button:visible').evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')||x.innerText||x.placeholder))).join(';'); await toBox.fill('0x6666666666666666666666666666666666666665');
-await page.getByRole('textbox',{name:/They get \$|Amount/}).locator('visible=true').first().fill('5'); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:/^Review/}).locator('visible=true').first().click(); await page.waitForTimeout(5000);
-for (const box of await page.getByRole('textbox').locator('visible=true').all()) { const n = await box.evaluate(e => (e.closest('label')?.innerText || e.getAttribute('aria-label') || '')); if (/last four/i.test(n)) await box.fill('6666'); }
-for (const c of await page.getByRole('checkbox').locator('visible=true').all()) await c.check().catch(()=>{});
-for (const b of await page.getByRole('textbox',{name:/contract|located/}).all()) {}
+const p = await home('phone'), pg = p.page; await pg.reload(); await pg.waitForTimeout(9000);
+await p.go('/money'); await pg.waitForTimeout(1500);
+await pg.getByRole('button',{name:'Pay',exact:true}).locator('visible=true').first().click().catch(()=>{}); await pg.waitForTimeout(1500);
+const to = pg.getByRole('textbox',{name:'Pay to'}).locator('visible=true').first(); await to.fill('0x6666666666666666666666666666666666666666'); await to.press('Enter'); await pg.waitForTimeout(2500); await pg.getByRole('textbox',{name:'Amount'}).locator('visible=true').first().fill('20'); await pg.waitForTimeout(1500);
+await pg.getByRole('button',{name:/^Review/}).locator('visible=true').first().click(); await pg.waitForTimeout(5000);
+for (const box of await pg.getByRole('textbox').locator('visible=true').all()) {
+  const n = await box.evaluate(e => (e.closest('label')?.innerText || e.getAttribute('aria-label') || '') );
+  if (/last four/i.test(n)) await box.fill('6666');
+}
+for (const c of await pg.getByRole('checkbox').locator('visible=true').all()) await c.check().catch(()=>{});
+for (const re of [/This address is a contract/, /I am not located/]) { const b = pg.getByRole('checkbox',{name:re}); if (await b.count()) await b.first().check().catch(()=>{}); }
 const posts=[];
-await page.route('**/embeddedWallet.ticket*', r => { posts.push('ticket aborted'); return r.abort(); });
-const btn = page.getByRole('button',{name:/^Hold to send/}).locator('visible=true').first();
+await pg.route('**/*', r => { if (r.request().method()==='POST' && !/representation/.test(r.request().url())) { posts.push(new URL(r.request().url()).pathname); return r.abort(); } return r.fallback(); });
+const btn = pg.getByRole('button',{name:/^Hold to send/}).locator('visible=true').first();
+await btn.scrollIntoViewIfNeeded(); await p.snap('pay-review');
 const off = await btn.isDisabled();
-await btn.scrollIntoViewIfNeeded(); await t.snap('l-pay-review');
-const b = await btn.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(6000);
-await t.snap('l-pay-lost');
-const early = (await page.locator('body').innerText()).slice(-1100);
-await page.waitForTimeout(1000);
-await page.unroute('**/embeddedWallet.ticket*');
-await t.snap('l-pay-later');
-const late = await page.locator('body').innerText();
-return 'off '+off+' '+JSON.stringify(posts)+'\nEARLY '+early+'\nLATE '+late.slice(-900)+'\nrows '+JSON.stringify(late.match(/[^\n]*5555[^\n]*/g));
+const b = await btn.boundingBox(); await pg.mouse.move(b.x+b.width/2,b.y+b.height/2); await pg.mouse.down(); await pg.waitForTimeout(2500); await pg.mouse.up();
+await pg.waitForTimeout(8000);
+await p.snap('pay-noanswer');
+const txt = await pg.locator('body').innerText();
+await pg.unroute('**/*');
+const again = pg.getByRole('button',{name:/Hold|Try|again|Send|Check/}).locator('visible=true');
+return 'wasOff ' + off + ' posts ' + JSON.stringify(posts) + '\nbuttons ' + JSON.stringify(await again.evaluateAll(e=>e.map(x=>x.innerText+(x.disabled?' (off)':'')))) + '\n' + txt.slice(-900);
