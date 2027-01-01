@@ -150,16 +150,20 @@ it('whoever only names a wallet hears nothing about it, and keeps nobody out, an
   await w.chain.mine(1);
   await w.until('it to arrive', ada, going, (p) => p.state === 'on');
 
-  for (let i = 0; i < 30; i++)
-    await w.ask(eve, call.OPEN_BUYS_CREATE, { params: { code: plain.code }, body: { id: randomUUID(), wallet: ada.wallet.address } });
-  const more = { params: { code: plain.code }, body: { id: randomUUID(), wallet: ada.wallet.address } };
-  expect(await w.no(eve, call.OPEN_BUYS_CREATE, more)).toBe('429 get_paid.too_many');
+  // With free days none of these needs any money.
+  const opens = () => ({ params: { code: offer.code }, body: { id: randomUUID(), wallet: ada.wallet.address } });
+  for (let i = 0; i < 30; i++) await w.ask(eve, call.OPEN_BUYS_CREATE, opens());
+  expect(await w.no(eve, call.OPEN_BUYS_CREATE, opens())).toBe('429 get_paid.too_many');
+  await w.chain.mint(ada.wallet.address, usd(100));
   const other = await w.offer(maya, { kind: 'member', every: 'month', title: 'Alpha', group: group.id, freeDays: 14 });
   expect((await looks(ada, other.code)).purchase.freeDays).toBe(0);
 
   // A wallet without an account, in another browser of its owner.
   const sam = await w.stranger(100);
-  await stops(sam, await w.buy(sam, offer.code));
+  const had = await w.buy(sam, offer.code);
+  await stops(sam, had);
+  await w.wait(8n * DAY);
+  await w.until('it to be over', sam, had, (p) => p.state === 'over');
   const his = names(sam.wallet);
   const again = await looks(his, offer.code);
   expect(again.purchase.freeDays).toBe(7);
