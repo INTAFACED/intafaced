@@ -139,8 +139,10 @@ export function lay(flow: HTMLElement): Lines | null {
       says: says(first),
     });
   };
-  across('wallet', 'trading', sy(W.t + 29), 50, 30);
-  across('trading', 'wallet', sy(Math.min(W.t + 75, W.b - 34)), 24, 20);
+  // A wallet that is hardly more than its heading has the two close together: the upper one moves up, so that each keeps a line of words.
+  const second = Math.min(W.t + 75, W.b - 34);
+  across('wallet', 'trading', sy(Math.min(W.t + 29, second - 14)), 50, 30);
+  across('trading', 'wallet', sy(second), 24, 20);
   const past = sy(Math.min((P.t + P.b) / 2, P.t + 58)),
     toPeople = past > T.b - 10 ? { x: sx(T.r + 10) + 4, w: wl - 2 * LANE - sx(T.r + 10) - 8 } : lanes;
   across('trading', 'somebody', past, 10, 10);

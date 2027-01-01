@@ -65,6 +65,10 @@ test.each<[string, Seen]>([
     '1366 × 768, with trades',
     { gap: 74, trading: [184, 463], outside: [184, 228], wallet: [250, 352], people: [374, 406], spending: [417, 463] },
   ],
+  [
+    '1280 × 720, the wallet its heading too',
+    { gap: 74, trading: [216, 392], outside: [216, 260], wallet: [282, 338], people: [360, 392], spending: [403, 449] },
+  ],
 ])('no word beside a route stands on another one where Spending is only its heading: %s', (_, seen) => {
   expect(hits(seen)).toEqual([]);
 });
