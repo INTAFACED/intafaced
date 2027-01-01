@@ -1,6 +1,6 @@
-for (const c of page.context().browser().contexts().slice(-2)) { const pg=c.pages()[0]; if(pg && pg!==page && !/pay\//.test(pg.url())) await c.close().catch(()=>{}); }
-const ctx = await page.context().browser().newContext({viewport:{width:1440,height:900}}); const a = await ctx.newPage(); await a.bringToFront();
-await a.goto(new URL(page.url()).origin + '/'); await a.waitForTimeout(12000);
-const skip=a.getByRole('button',{name:'Skip'}); if(await skip.count()) await skip.click({timeout:5000,force:true}).catch(e=>print('skip',String(e.message).slice(0,80))); await a.waitForTimeout(3000);
-await a.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Sign in')?.click()); await a.waitForTimeout(8000);
-print('---', (await a.locator('body').innerText()).slice(-500)); print(await a.getByRole('button').allInnerTexts().then(x=>x.slice(-8))); print(await a.getByRole('textbox').count());
+for (const c of page.context().browser().contexts().slice(-1)) { const pg=c.pages()[0]; if(pg!==page && !/pay\//.test(pg?.url()??'')) await c.close().catch(()=>{}); }
+await page.bringToFront(); await t.out(600); 
+await kit.clock('2027-01-01T23:05:00Z'); await page.waitForTimeout(5000); await page.reload(); await page.waitForTimeout(10000);
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Pay somebody'}).click(); await page.waitForTimeout(5000);
+await t.snap('pay-somebody'); let x=await page.locator('body').innerText(); print(await page.evaluate(()=>new Date().toString())); print(x.slice(-900)); print(JSON.stringify(await kit.pressable(page)).slice(-900));
