@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","20","Back to the group page. Now it says join and I agree to an app fee, 0.025 percent, never more than 0.1 percent. Percent or dollars, above it said 70 cents. Someone sent me the link, so I'll join; there is no other big button to just trade."]);
+await globalThis.nc.do(print, ["press","Join","Night","Shift"]);
