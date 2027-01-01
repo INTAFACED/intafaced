@@ -250,16 +250,18 @@ export class Watch {
           const outcome = (await this.isOver({ from: s.from_wallet, nonce: s.spend_id }, s.put_in_before, head)) ? 'missed' : null;
           if (s.seen !== null || outcome !== null)
             await sql`
-              UPDATE spends SET seen = NULL, seen_tx = NULL, seen_block = NULL, seen_block_hash = NULL, sent_at = NULL, outcome = ${outcome}
+              UPDATE spends SET seen = NULL, seen_tx = NULL, left_tx = NULL, seen_block = NULL, seen_block_hash = NULL, sent_at = NULL, outcome = ${outcome}
               WHERE id = ${s.id} AND outcome IS NULL`;
           return;
         }
         const { is, trace } = now;
         const outcome = is !== 'held' && (await this.forGood(s, trace, { head, same: s.seen === is })) ? is : null;
+        // Where nothing waits, it leaves the wallet and arrives in one.
+        const leaves = is === 'held' || (is === 'paid' && s.until === 0n);
         if (s.seen !== is || s.seen_block_hash !== trace.blockHash || outcome !== null)
           // Its next step is another call, so what was handed in for the one before says nothing about it.
           await sql`
-            UPDATE spends SET seen = ${is}, seen_tx = ${trace.tx}, seen_block = ${trace.block}, seen_block_hash = ${trace.blockHash}, problem = NULL,
+            UPDATE spends SET seen = ${is}, seen_tx = ${trace.tx}, left_tx = CASE WHEN ${leaves} THEN ${trace.tx} ELSE left_tx END, seen_block = ${trace.block}, seen_block_hash = ${trace.blockHash}, problem = NULL,
               sent_at = CASE WHEN seen IS DISTINCT FROM ${is} THEN NULL ELSE sent_at END, outcome = ${outcome}
             WHERE id = ${s.id} AND outcome IS NULL`;
       } catch (err) {
