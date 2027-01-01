@@ -1,3 +1,6 @@
-K.print = print; const f = await K.front(); await page.keyboard.press("Escape");
-await t.long('ETH', 500, { limit: 1500, stop: 1400, send: false }); await page.keyboard.press('Escape');
-await K.try({ name: '2 limit+stop, killed right before it leaves (send time not yet written)', act: f.theTrade(page), moment: 'out', shot: 'k2' });
+K.print = print;
+K.tr = async (n = 14, like = '%') => (await K.sql`SELECT * FROM (SELECT n, at, left(md5(key),4) AS k, kind, what FROM walk.trace WHERE kind LIKE ${like} ORDER BY n DESC LIMIT ${n}) x ORDER BY n`).map((r) => `${r.at.toISOString().slice(14, 23)} ${r.k} ${r.kind} ${r.what}`).join(' | ');
+print(new Date().toISOString()); print(await K.tr(10));
+print(await kit.squash(page.locator('dialog.review'))); await t.snap('stuck2');
+const r = await K.sql`SELECT kind, created_at, signed_at, submitted_at, last_outcome, goes_out_at, resend_after, sending_until, prepared->'expiresAt' AS ex, prepared->'intent' AS intent FROM trade.user_venue_actions WHERE kind='update_leverage' ORDER BY created_at DESC LIMIT 1`; print(JSON.stringify(r[0]));
+print(JSON.stringify(await K.sql`SELECT * FROM trade.user_venue_market_claims`));
