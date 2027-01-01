@@ -312,7 +312,7 @@ export class Story implements Listens {
 
   // ---- from one person at the bank to another
   async findsSpace(who: Somebody): Promise<void> {
-    const said = await this.at.app(who.id, 'spaces.list', { reads: true });
+    const said = await this.at.app(who.id, 'spaces.list', { limit: 50, reads: true });
     const rows = Array.isArray(said?.data) ? said.data : at(said?.data, 'spaces');
     const own = Array.isArray(rows) ? rows.filter(isRecord).find((row) => (row['assetId'] ?? USD) === USD) : undefined;
     const id = own?.['id'] ?? own?.['spaceId'];
