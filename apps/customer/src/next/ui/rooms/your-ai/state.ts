@@ -38,7 +38,7 @@ export const uncheckable = (r: LabResult | null): string | null => r?.trust?.che
 export const dayWords = (n: number): string => (n === 1 ? 'day' : `${n} days`);
 /**
  * Its test in one line once it trades. Both parts stand there with their own days and trades: the average beside it counts the first days, so a sum of the
- * last days alone would never add up to it. Strategy starting as the lab answers: with the doubt, where there is one.
+ * last days alone would never add up to it. Lead with the Lab’s verdict and any caveat.
  */
 export function backOf(idea: Pick<TestIdea, 'days'>, first: LabResult, last: LabResult | null): string {
   const { open, closed } = daysOf(idea),

@@ -85,19 +85,19 @@ export function Runs({ room, job, lab, phone }: { room: Room; job: AssistantJob;
         ) : null}
         {'at' in alone.runs && isOld(alone.runs, room.now) ? (
           <p className="rk-warn" role="status">
-            This is from {whenOf(new Date(alone.runs.at).toISOString())}. What it does right now can’t be read
-            {entry.state === 'over' ? '' : ', and you can stop it all the same'}.
+            Last update {whenOf(new Date(alone.runs.at).toISOString())}. Trading status unknown
+            {entry.state === 'over' ? '' : '. You can still stop the strategy'}.
           </p>
         ) : null}
         <RunSaid alone={alone} run={entry} />
         {entry.began ? <Against result={result} test={r} each={entry.each} isOver={isDone(entry)} phone={phone} /> : null}
       </>
     );
-  if (!job.stopped) return run === 'unknown' ? <p className="rk-warn">Trading status unknown right now. We keep asking.</p> : null;
+  if (!job.stopped) return run === 'unknown' ? <p className="rk-warn">Trading status unknown. Checking again…</p> : null;
   const { at, reason, exposure } = job.stopped;
   return (
     <div className="ai-answer">
-      <h2>It stopped {whenOf(at)}</h2>
+      <h2>Strategy stopped {whenOf(at)}</h2>
       <p className="rk-note">
         Stopped because {STOPPED[reason]}. {EXPOSED[exposure?.state ?? 'unknown']}
         {exposure ? ` Last looked at ${whenOf(exposure.at)}.` : ''}
@@ -329,11 +329,11 @@ export function Outside({ door, phone = false, children }: { door(): void; phone
 }
 export const said = (room: Room): string | null =>
   room.is === 'loading'
-    ? 'Reading your connections'
+    ? 'Loading connections…'
     : room.is === 'away'
-      ? 'Your connections can’t be read right now. What trades goes on inside its limits, and stands in the Lab. We keep asking.'
+      ? 'Connections unavailable. Active strategies can still trade within their limits. Check Lab for current activity.'
       : room.is === 'shut'
-        ? 'Connecting an assistant isn’t open here yet. The room fills by itself as soon as it is.'
+        ? 'Assistant connections are unavailable here.'
         : null;
 export const useSignedIn = (plug: Plug): boolean | null => {
   const who = useKnown(plug.who);
