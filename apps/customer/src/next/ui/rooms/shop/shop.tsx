@@ -40,6 +40,7 @@ const EDIT = 'name',
 function Mine({ engine, at, to, pane: Pane }: Inside & Pick<Props, 'pane'>): JSX.Element {
   const link = at.startsWith(WORK) ? at.slice(WORK.length) : null,
     split = splitIn(at),
+    splits = split !== null,
     id = at === EDIT || at === STAFF || split || link !== null ? '' : at,
     // A shift that ran out leaves somebody at a till that isn't theirs any more, and no form of their own belongs there.
     [worked, work] = useState(false),
@@ -49,10 +50,10 @@ function Mine({ engine, at, to, pane: Pane }: Inside & Pick<Props, 'pane'>): JSX
         const day = await engine.day();
         if (day?.me) work(true);
         const one = day?.sales.find((each) => each.id === id);
-        wait(!!split || (!!id && !one?.arrivedMs && !one?.closed));
+        wait(splits || (!!id && !one?.arrivedMs && !one?.closed));
         return day;
-      }, [engine, id, !!split]),
-      waits && (id || split) ? 2_000 : 10_000,
+      }, [engine, id, splits]),
+      waits && (id || splits) ? 2_000 : 10_000,
     ),
     day = asked.is,
     // A cashier who types the owner's address stays at the till.

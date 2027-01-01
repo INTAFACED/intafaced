@@ -7,10 +7,10 @@ export default {
   rooms: ['my/shop'],
   never: [
     'A shop gets and reads only rupiah.',
-    'It takes nothing before customers can read its name and town.',
-    'It keeps its national number under any name.',
+    'It has a name and town before it sells.',
+    'It keeps its national number.',
     'A sale takes one payment.',
-    'A cashier works from their own account and reads only their own sales.',
+    'A cashier reads only their own sales, from their own account.',
     'A removed cashier is out at once.',
     'The parts of a bill are never more than the bill.',
     'Simulated money says so on every sale.',
