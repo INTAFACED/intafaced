@@ -29,6 +29,7 @@ import { freePart, heldName, leavesOf, useAllLeaves, useByName } from '../column
 import { SOME, Unread, useGap, useHad, useUnread, useWhy } from '../columns/state.tsx';
 import { ColIs, HouseIs, Sign, cash, seenOf, useKnown, useOpen, usePlug, type Col, type House, useSomeRead } from '../columns/kit.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
+import { ShutWallet, useShut } from '../columns/shut.tsx';
 import { Simulated } from '../columns/simulated.tsx';
 import { keyOf, known, paysOf, placePage, type Page } from '../columns/trail.ts';
 import {
@@ -453,6 +454,7 @@ function Total(): JSX.Element {
       (g) => !unread.some((x) => x.id === g.id) && !(unread.length && g.id.startsWith('leaves-')),
     ),
     why = useWhy('Your account', plug.account, plug.holdings),
+    shut = useShut(plug),
     had = useHad(),
     gap = useGap(plug.account),
     beside = useBeside(plug),
@@ -492,7 +494,10 @@ function Total(): JSX.Element {
         </strong>
         <Simulated plug={plug} />
         <p>
-          {why ??
+          {shut ? (
+            <ShutWallet next={shut} />
+          ) : (
+            (why ??
             (had
               ? ' '
               : may && !spend
@@ -511,9 +516,10 @@ function Total(): JSX.Element {
                   : `${may.label}: ${cash(may.amount)}`
                 : a && !a.everything
                   ? 'Total unknown here yet.'
-                  : ' ')}
+                  : ' '))
+          )}
         </p>
-        {may?.kept && !spend && !had && !why ? <p className="m-kept">{may.kept.words}</p> : null}
+        {may?.kept && !spend && !had && !why && !shut ? <p className="m-kept">{may.kept.words}</p> : null}
         {beside ? <p>{beside}</p> : null}
         {unkept ? (
           <button type="button" className="m-kept-row" onClick={() => open('', KEPT_ROW.to)}>
@@ -545,11 +551,13 @@ function Total(): JSX.Element {
             <Unread all={unread} />
           </p>
         ) : null}
-        {(unread.length > 1 ? others : [...unread, ...others]).map((g) => (
-          <p key={g.id} className="warn">
-            {gapLine(g)}
-          </p>
-        ))}
+        {(unread.length > 1 ? others : [...unread, ...others])
+          .filter((g) => !(shut && g.unconnected))
+          .map((g) => (
+            <p key={g.id} className="warn">
+              {gapLine(g)}
+            </p>
+          ))}
       </div>
       {slices.length ? (
         <div className="m-lies" style={{ '--parts': slices.length } as CSSProperties}>

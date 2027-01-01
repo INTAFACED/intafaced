@@ -36,6 +36,7 @@ import {
 } from '../columns/leaves.ts';
 import { Unread, Why, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf, whenEnded } from '../columns/outcome.ts';
+import { ShutWallet, useShut } from '../columns/shut.tsx';
 import { SIMULATED, useSimulated } from '../columns/simulated.tsx';
 import { SELLS, SELLS_WHAT, ShopRow, useSells, useShops } from '../columns/sells.ts';
 import { known, placePage } from '../columns/trail.ts';
@@ -601,8 +602,9 @@ export function MoneyRoom(): JSX.Element {
       (x) => x.amount === null && places.some((p) => p.where === x.where && p.read !== 'unknown'),
     ),
     silent = useUnread(),
+    shut = useShut(plug),
     /** One calm line for all places that don't answer. */ beyond = gaps.filter(
-      (g) => silent.length < 2 || (!silent.some((x) => x.id === g.id) && !g.id.startsWith('leaves-')),
+      (g) => !(shut && g.unconnected) && (silent.length < 2 || (!silent.some((x) => x.id === g.id) && !g.id.startsWith('leaves-'))),
     ),
     hold = plug.holdings.read(),
     unread = places.filter((p) => p.read === 'unknown'),
@@ -667,6 +669,11 @@ export function MoneyRoom(): JSX.Element {
           )}
         </Lead>
       )}
+      {shut ? (
+        <p className="m-shut">
+          <ShutWallet next={shut} />
+        </p>
+      ) : null}
       <BecauseOf of={places.find((p) => p.where === 'trading' && !p.aside)?.because} few={2} />
       <KeepUsual plug={plug} />
       <Presses people={!!pay} />

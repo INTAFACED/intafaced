@@ -437,7 +437,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
             </span>
           ) : null}
           <span className="line-word line-if" style={{ left: x0 }}>
-            {only ? `If only ${only.symbol} moves` : 'If every price moves'}
+            {only ? `If only ${only.symbol} moves, before fees` : 'If every price moves, before fees'}
           </span>
           {/* A typed question without an answer has no point on the line: at "no change" it would say that it costs nothing. */}
           {scenario && !scenario.result ? null : (
@@ -541,7 +541,7 @@ function Told({
         bare = bareRows.map((q) => name(q.market)),
         bareWord = 'stop loss';
       return [
-        [`${pct(at.move.toFixed(4), 1)}`, `${dollars(i.change, 0, true)}`, '', tone(String(i.change))].join('~'),
+        [`${pct(at.move.toFixed(4), 1)} before fees`, `${dollars(i.change, 0, true)}`, '', tone(String(i.change))].join('~'),
         ...hit.slice(0, 5).map((e) => {
           const p = n.positions.get(e.market),
             at_ = e.ends === 'stop' ? p?.stop?.trigger : e.ends === 'target' ? p?.target?.trigger : e.price,
