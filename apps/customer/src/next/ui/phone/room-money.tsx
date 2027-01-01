@@ -18,7 +18,7 @@ import { shareText, useShares } from '../columns/home.tsx';
 import { Beside } from '../columns/beside.tsx';
 import { HouseIs, Sign, cash, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { plainly } from '../columns/number.ts';
-import { KEPT_ROW, useKeptCount } from '../columns/doors.tsx';
+import { KEPT_ROW, useKeptCount, useKeptSilent } from '../columns/doors.tsx';
 import { BecauseOf } from '../columns/because.tsx';
 import {
   EARNS_HERE,
@@ -56,7 +56,7 @@ const WHERE: Record<Where, readonly [string, string]> = {
   spending: ['Spending', 'card'],
   savings: ['Savings', 'grows'],
   protected: ['Protected money', 'shield'],
-  ideas: ['Your ideas', 'find'],
+  ideas: ['Ideas and copies', 'find'],
   orders: ['Wallet for orders', 'clock'],
 };
 const USABLE: Record<Where, string> = {
@@ -65,7 +65,7 @@ const USABLE: Record<Where, string> = {
   spending: 'to spend',
   savings: 'in savings',
   protected: 'in protected money',
-  ideas: 'with your ideas',
+  ideas: 'with your ideas and copies',
   orders: 'for orders',
 };
 /** It stands under "Can leave now", so each of them says itself that it can't. */
@@ -75,7 +75,7 @@ const HELD_IN: Record<Where, string> = {
   spending: 'held in Spending',
   savings: 'held in savings',
   protected: 'held in protected money',
-  ideas: 'held with your ideas',
+  ideas: 'held with your ideas and copies',
   orders: 'held for orders from your wallet',
 };
 const lower = (name: string): string => name.charAt(0).toLowerCase() + name.slice(1);
@@ -525,7 +525,8 @@ export function MoneyRoom(): JSX.Element {
     sell = useSells(),
     shops = useShops(),
     pay = usePay(),
-    unkept = useKeptCount(plug) === 0;
+    unkept = useKeptCount(plug) === 0,
+    silentKept = useKeptSilent(plug);
   useLines(plug);
   useLook();
   const { leave } = useContext(HouseIs),
@@ -688,7 +689,17 @@ export function MoneyRoom(): JSX.Element {
             {...(p.where === 'savings' && leave ? { press: () => leave({ room: 'more', part: 'savings' }) } : { to: placePage(p.where) })}
             face={<Sign of={WHERE[p.where][1]} />}
             name={WHERE[p.where][0]}
-            sub={p.where === 'wallet' ? (on ? `On ${on}` : 'Only you') : isWayIn(p) ? EARNS_HERE : heldShort(p)}
+            sub={
+              p.where === 'wallet'
+                ? on
+                  ? `On ${on}`
+                  : 'Only you'
+                : isWayIn(p)
+                  ? EARNS_HERE
+                  : p.where === 'protected' && silentKept
+                    ? KEPT_ROW.silent
+                    : heldShort(p)
+            }
             mid={
               <span className="fill">
                 <i

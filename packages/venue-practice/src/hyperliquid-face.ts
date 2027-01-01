@@ -9,6 +9,7 @@ import { add, div, formatAmount, parseAmount, sub, ZERO, type Amount } from '@in
 import type { UserVenueAccount, UserVenueFill } from '@intafaced/venue-contracts';
 import type { PlacedOrder } from './account.js';
 import { coinOf } from './coins.js';
+import { isLive } from './store.js';
 import type { PracticeVenue } from './venue.js';
 
 /** External: the most trades one answer holds, and the most orders the exchange remembers. */
@@ -57,7 +58,8 @@ function orderRow({ order, placedAt }: PlacedOrder, number: number): Json {
 
 const withStatus = (o: PlacedOrder): Json => ({
   order: orderRow(o, orderNumber(o)),
-  status: o.order.status === 'canceled' && o.order.cancelReason === 'margin' ? 'marginCanceled' : o.order.status,
+  // There an order that filled in part is still open: only `sz` says how much is left.
+  status: isLive(o) ? 'open' : o.order.status === 'canceled' && o.order.cancelReason === 'margin' ? 'marginCanceled' : o.order.status,
   statusTimestamp: (o.endedAt ?? o.placedAt).getTime(),
 });
 
@@ -81,11 +83,6 @@ const fillRow = (f: UserVenueFill, oid: number): Json => ({
 const NOT_ASKED_HERE = Symbol('not asked here');
 
 export function hyperliquidFace(venue: PracticeVenue): (question: unknown) => Promise<unknown> {
-  const accountOf = (address: unknown): UserVenueAccount => ({
-    venueId: venue.venue.id,
-    owner: String(address),
-    subAccount: null,
-  });
   const rowsOf = async (account: UserVenueAccount, since: number): Promise<Json[]> => {
     const numbers = new Map<string, number>();
     const books = venue.placed(account);
@@ -117,13 +114,12 @@ export function hyperliquidFace(venue: PracticeVenue): (question: unknown) => Pr
   const open = (account: UserVenueAccount): Json[] =>
     venue
       .placed(account)
-      .newest(ORDERS_KEPT)
-      .filter((o) => o.order.status === 'open')
+      .waiting()
       .map((o) => orderRow(o, orderNumber(o)));
 
   return async (question) => {
     const q: Json = typeof question === 'object' && question !== null ? { ...question } : {};
-    const account = accountOf(q.user);
+    const account = venue.accountAt(String(q.user));
     switch (q.type) {
       // The one question of ours: which books these are. Books begun anew have another name, and whoever keeps figures beside them begins anew too.
       case 'practiceBooks':
@@ -165,7 +161,9 @@ export function hyperliquidFace(venue: PracticeVenue): (question: unknown) => Pr
       case 'orderStatus': {
         const books = venue.placed(account);
         const order =
-          typeof q.oid === 'number' ? books.newest(ORDERS_KEPT).find((o) => orderNumber(o) === q.oid) : books.byClientId(String(q.oid));
+          typeof q.oid === 'number'
+            ? [...books.waiting(), ...books.newest(ORDERS_KEPT)].find((o) => orderNumber(o) === q.oid)
+            : books.byClientId(String(q.oid));
         return order ? { status: 'order', order: withStatus(order) } : { status: 'unknownOid' };
       }
       case 'historicalOrders':

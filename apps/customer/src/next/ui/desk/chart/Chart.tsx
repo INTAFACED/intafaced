@@ -46,7 +46,8 @@ import { FrameContext, useFrame, useHands, type BoxProps, type Part } from '../p
 import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
 import './chart.css';
-import { NONE, openKept, SHAPES, together, type Drawing, type Drawings, type Shape, type Shelf } from './drawings';
+import { NONE, SHAPES, type Drawing, type Shape } from './drawings';
+import { useDrawn } from './use-drawn.ts';
 import { FIRST } from './first.ts';
 import { Slot } from './loop';
 import { type Mark } from './marks';
@@ -211,18 +212,6 @@ export const chartPart: Part<ChartChoice> = {
   view: Boxed,
 };
 
-/** What is drawn on a market, by everybody's charts of it and in every tab of this browser. */
-function useDrawings(market: MarketId) {
-  const shelf: Live<Drawings> & Shelf = useShelf('drawings:' + market, NONE),
-    drawings = openKept(val(useFeed(shelf)) ?? NONE).list,
-    { latest, keep } = useMemo(() => together(shelf), [shelf]);
-  useEffect(() => {
-    latest();
-    window.addEventListener('storage', latest);
-    return () => window.removeEventListener('storage', latest);
-  }, [latest]);
-  return { drawings, latest, keep };
-}
 function View({
   m,
   chosen: raw,
@@ -254,7 +243,7 @@ function View({
         askAlert({ x: r.x, y: r.bottom + 4, on, step: chosen.step });
       }
     : undefined;
-  const { drawings, latest, keep } = useDrawings(m.id);
+  const { drawings, latest, keep } = useDrawn(useShelf('drawings:' + m.id, NONE));
   const [played, play] = useState<Played | null>(null);
   usePlayAsked(m.id, play);
   const iv = played ? fitting(played) : chosen.step;

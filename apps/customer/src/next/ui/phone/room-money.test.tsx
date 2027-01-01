@@ -131,7 +131,7 @@ test('a place of which nothing can leave says that its money is held, beside the
     '$509.74 in wallet',
     '$3,000.00 held in protected money',
     '$40.00 held in savings',
-    '$30.00 held with your ideas',
+    '$30.00 held with your ideas and copies',
     '$20.00 held for orders from your wallet',
   ]);
 });
@@ -232,7 +232,7 @@ test('a share of more than nothing is never written as 0.0%, on either screen', 
 
 // Catches: $500.00 given to an idea that trades by itself gone from the phone's Money without a word, while the laptop's named it (#20491).
 test('what lies with ideas that trade by themselves is a part of the total on both faces, and is named when it can’t be read', () => {
-  const words = 'What your ideas trade with couldn’t be read',
+  const words = 'What your ideas and copies trade with couldn’t be read',
     mine = plugOf({
       places: [place('trading', '500', '500'), place('ideas', '500', '0', [held('other', '500')])],
       mayLeave: '500',
@@ -244,11 +244,11 @@ test('what lies with ideas that trade by themselves is a part of the total on bo
       everything: '500',
       gaps: [{ id: 'ideas', where: 'ideas', words, asset: null, amount: null, since: 1 }],
     });
-  expect(laptop(mine).map(([name, sum]) => [name, sum])).toContainEqual(['Your ideas', '$500.00']);
+  expect(laptop(mine).map(([name, sum]) => [name, sum])).toContainEqual(['Ideas and copies', '$500.00']);
   phone(mine);
   expect(
     texts('.place')
-      .filter((one) => one.includes('Your ideas'))
+      .filter((one) => one.includes('Ideas and copies'))
       .join(),
   ).toContain('$500.00');
   laptop(silent);
@@ -419,4 +419,34 @@ test('leads whoever has no protected money to it, on the phone and on the laptop
     act(() => row.click());
     expect(open.mock.lastCall).toContainEqual({ k: 'account', act: { do: 'protect' } });
   }
+});
+
+// Catches: protected money whose warnings reach no closed app, without a word of it in Money, and the word where a device of theirs does hear.
+test('says at their protected money that warnings come only while the app is open, and only while that is so', () => {
+  const PROTECTED: Place = { ...WALLET, where: 'protected', name: 'Protected money', keptBy: 'Your own rules' },
+    base = plugOf({ places: [TRADING, PROTECTED], mayLeave: '9305.64', everything: '10001.64' }),
+    words = (many: number, state: 'on' | 'not set up' | null): boolean[] => {
+      const plug: Plug = {
+        ...base,
+        who: live({ as: 'person', name: null, blocked: null }) as Plug['who'],
+        protected: partial<NonNullable<Plug['protected']>>({
+          here: live(true),
+          accounts: live(Array.from({ length: many }, () => partial<KeptAccount>({}))),
+        }),
+        person: partial<NonNullable<Plug['person']>>({
+          telling: state === null ? loading : live({ ways: [{ way: 'push' as const, state, to: null, words: '' }], about: [] }),
+        }),
+      };
+      phone(plug);
+      const onPhone = texts('.places .ln-row').some((x) => x.includes('Warnings only while the app is open'));
+      laptop(plug);
+      return [onPhone, texts('.m-kept-row').some((x) => x.includes('warnings only while the app is open'))];
+    };
+  expect(words(1, 'not set up')).toEqual([true, true]);
+  for (const [many, state] of [
+    [1, 'on'],
+    [1, null],
+    [0, 'not set up'],
+  ] as const)
+    expect(words(many, state)).toEqual([false, false]);
 });

@@ -13,7 +13,7 @@ const at = (instant: string): number => Date.parse(instant);
 const when = (instant: string | null): number | null => (instant === null ? null : at(instant));
 /** The most the service takes: larger than anybody may trade on the exchange, so nothing is held back. */
 const NO_LIMIT = '50';
-const termsOf = ({ money, days, delaySeconds, atStart, mostPerMarket, stop }: Look['terms']): FollowTerms => ({
+export const termsOf = ({ money, days, delaySeconds, atStart, mostPerMarket, stop }: Look['terms']): FollowTerms => ({
   money,
   days,
   delaySeconds,
@@ -24,7 +24,8 @@ const termsOf = ({ money, days, delaySeconds, atStart, mostPerMarket, stop }: Lo
 /** As the service takes them. Left out: what it begins with. */
 export const askedOf = ({ size, stop, ...terms }: FollowTerms) => ({
   ...terms,
-  ...(size === 'theirs' ? { mostPerMarket: NO_LIMIT, mostLeverage: NO_LIMIT } : {}),
+  // With a stop nothing is borrowed, whoever asks.
+  ...(size === 'theirs' && stop === null ? { mostPerMarket: NO_LIMIT, mostLeverage: NO_LIMIT } : {}),
   ...(stop === null ? {} : { stop }),
 });
 const words = (all: readonly { readonly words: string }[]): string[] => all.map((one) => one.words);
@@ -59,6 +60,7 @@ export function answerOf(a: Wire, { mostLoss }: Pick<Look['terms'], 'mostLoss'>)
     paid: a.paid && { exchange: a.paid.exchangeFees, app: a.paid.appFees, funding: a.paid.funding },
     orders: a.orders,
     fall: a.worstFall === null ? null : { deepest: a.worstFall, atMost: a.worstFallAtMost ?? a.worstFall },
+    sharpest: a.sharpest ? { coin: a.sharpest.market, at: at(a.sharpest.at), part: a.sharpest.part } : null,
     stoppedAt: when(a.stoppedAt),
     forcedAt: when(a.forcedAt),
     guessed: a.guessed?.positions ?? 0,
@@ -117,4 +119,5 @@ export const rowOf = (l: Listed): FollowRow => ({
   state: l.state,
   percent: l.progress?.percent ?? 0,
   short: l.short && { verdict: l.short.verdict, between: l.short.between, cannot: l.short.cannot ?? null, few: l.short.few },
+  ...(l.isOld ? { isOld: true } : {}),
 });

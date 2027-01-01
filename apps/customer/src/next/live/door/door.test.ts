@@ -106,10 +106,7 @@ describe('the door', () => {
     const one = door({});
     await one.enter({ do: 'open', back: '/join/F3VgSKeCTZf1anc5', fresh: true });
     await vi.waitFor(() =>
-      expect(one.at()).toMatchObject({
-        at: 'name',
-        invite: { state: 'good', words: '@nightdesk invites you to Night desk. You join after this.' },
-      }),
+      expect(one.at()).toMatchObject({ at: 'name', invite: { state: 'good', words: '@nightdesk invites you to Night desk. You join after this.' } }),
     );
     const other = door({});
     await other.enter({ do: 'open', back: '/join/leads-nowhere' });

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Dec, Refused } from '../../../plug.ts';
-import { BY_ITSELF, CANT_SEND, NAMED_FOR_LATER, ONLY_OPEN } from '../../../base/protected-said.ts';
+import { BY_ITSELF, CANT_SEND, NAMED_FOR_LATER } from '../../../base/protected-said.ts';
 import type { Account, Found, MainKey, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';
 import { Mark, Press } from '../bits.tsx';
 import { squareCode } from '../qr.ts';
@@ -10,6 +10,7 @@ import { Ends } from './ends.tsx';
 import { FindKey } from './main-key.tsx';
 import { DAY, long, proposed, type Choice } from './ends.ts';
 import { Heard, Order } from './order.tsx';
+import { Reaches } from './reach.tsx';
 import { short } from './said.ts';
 
 export const DAILY: readonly Dec[] = ['200', '500', '2000'],
@@ -77,7 +78,7 @@ export const CantSend = (): JSX.Element => (
   </p>
 );
 /** What it doesn't cover stands beside what it does, always, and that the waits are short where they are. */
-export const NotCovered = ({ waits }: { waits: Offer['waits'] | undefined }): JSX.Element => (
+export const NotCovered = ({ waits, account = null }: { waits: Offer['waits'] | undefined; account?: Account | null }): JSX.Element => (
   <ul className="k-not">
     {waits && waits.slow < DAY ? (
       <li>
@@ -85,7 +86,7 @@ export const NotCovered = ({ waits }: { waits: Offer['waits'] | undefined }): JS
       </li>
     ) : null}
     <li>
-      <b>Not while it is closed:</b> {ONLY_OPEN}
+      <b>Warnings:</b> <Reaches account={account} />
     </li>
     <li>
       <b>Not covered:</b> money in trading, and what lies in your everyday wallet itself.

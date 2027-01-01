@@ -113,10 +113,14 @@ export const venueStatusSchema = z.union([
     replacesCarryBuilderFee: z.boolean().optional(),
     movesTriggersInPlace: z.boolean().optional(),
     trailsStops: z.boolean().optional(),
+    /** Such a stop goes out alone, once the trade is open: a plain one leaves with the entry, and it takes that one's place. */
+    trailsStopsAlone: z.boolean().optional(),
     replacedOrdersPostOnly: z.boolean().optional(),
     cancelsPerAction: z.number().int().min(0).optional(),
     exitsWithEntry: z.boolean().optional(),
     severalTargets: z.boolean().optional(),
+    /** Each target needs an entry of its own, which brings its own stop. */
+    targetsByPart: z.boolean().optional(),
     entersOnTrigger: z.boolean().optional(),
     /** Our service keeps the stop and the target of such an entry, and sets them as it fills. */
     exitsOnTriggerEntry: z.boolean().optional(),

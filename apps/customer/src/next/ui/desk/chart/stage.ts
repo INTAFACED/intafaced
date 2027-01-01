@@ -263,12 +263,12 @@ export class Stage implements Drawn {
   private touches = new Map<number, { x: number; y: number }>();
   private hold: Hold | null = null;
   /** `move`: how the ticket hears of it. It is the one from the start until the hand lets go, whatever becomes of the ticket's draft on the way. */
-  private drag: { mark: Mark; from: Dec; to: Dec; y: number; moved: boolean; move: Held['move'] | undefined } | null = null;
+  protected drag: { mark: Mark; from: Dec; to: Dec; y: number; moved: boolean; move: Held['move'] | undefined } | null = null;
 
   drawings: readonly Drawing[] = [];
-  private tool: Shape | null = null;
-  private making: Drawing | null = null;
-  private pencil: { grip: Grip; from: Spot; first: Drawing; now: Drawing } | null = null;
+  protected tool: Shape | null = null;
+  protected making: Drawing | null = null;
+  protected pencil: { grip: Grip; from: Spot; first: Drawing; now: Drawing } | null = null;
   private ghost: Ghost | null = null;
   /** A quiet band from now to the right: how far this market normally goes. */
   band: { lo: number; hi: number } | null = null;
@@ -624,7 +624,7 @@ export class Stage implements Drawn {
     this.mine = { ...this.mine, held };
     this.remark();
   }
-  private letGo(): void {
+  protected letGo(): void {
     this.drag = null;
     this.takeHeld();
   }
@@ -1685,11 +1685,12 @@ export class Stage implements Drawn {
       exact: (p) => this.exact(p),
       iv: this.setup.iv,
       picked: busy || this.picked.read() === d.id,
+      knob: this.knob,
       source: this.sourceOf,
       places: (a, b) => Math.round(placeOf(this.feed.list, b, this.setup.iv) - placeOf(this.feed.list, a, this.setup.iv)),
     });
   }
-  private paper() {
+  protected paper() {
     return {
       x: this.xAt,
       y: this.yAt,
@@ -2532,14 +2533,21 @@ export class Stage implements Drawn {
     }
     return best;
   }
-  private drawingAt(x: number, y: number): { d: Drawing; grip: Grip } | null {
+  protected drawingAt(x: number, y: number, near?: number): { d: Drawing; grip: Grip } | null {
     if (x > this.X || y > this.bottom + 8) return null;
     for (let i = this.drawings.length - 1; i >= 0; i--) {
       const d = this.drawings[i] as Drawing,
-        grip = grips(d, x, y, this.paper());
+        grip = grips(d, x, y, this.paper(), near);
       if (grip !== null) return { d, grip };
     }
     return null;
+  }
+  /** So close to it a drawing's end jumps to a high, low, open or close, and so large are the ends of one that is picked. */
+  protected get magnet(): number {
+    return 8;
+  }
+  protected get knob(): number {
+    return 4;
   }
   /** The time of the line between two candles that is nearest. */
   private border(x: number): Time {
@@ -2549,7 +2557,7 @@ export class Stage implements Drawn {
     return i >= list.length && last ? closes(last.t, this.setup.iv) : (list[i]?.t ?? Math.round(timeAt(list, i, this.setup.iv)));
   }
   /** A drawing's end jumps to the high, low, open or close it is almost on. */
-  private hit(x: number, y: number, magnet = true, shape: Shape | undefined = this.making?.shape ?? this.tool ?? undefined): Spot {
+  protected hit(x: number, y: number, magnet = true, shape: Shape | undefined = this.making?.shape ?? this.tool ?? undefined): Spot {
     if (shape === 'profile') return { t: this.border(x), p: Number(this.priceAt(y)) };
     const place = this.placeOfX(x),
       i = Math.round(place),
@@ -2557,7 +2565,7 @@ export class Stage implements Drawn {
       p = Number(this.priceAt(y));
     if (!b || isHole(b)) return { t: this.timeOf(x), p };
     let best = p,
-      far = magnet ? 8 : 0;
+      far = magnet ? this.magnet : 0;
     for (const v of [b.h, b.l, b.o, b.c])
       if (Math.abs(this.yAt(v) - y) < far) {
         far = Math.abs(this.yAt(v) - y);
@@ -2740,7 +2748,7 @@ export class Stage implements Drawn {
     }
   }
   /** Room to pull a mark: the scale opens up when it lies outside, or when the hand goes past the edge. */
-  private open(y: number): void {
+  protected open(y: number): void {
     const d = this.drag,
       r = this.manual ?? this.range;
     if (!d || !r) return;
@@ -2816,7 +2824,7 @@ export class Stage implements Drawn {
     this.redraw();
     return busy;
   };
-  private dropped(p: { x: number; y: number }): void {
+  protected dropped(p: { x: number; y: number }): void {
     const d = this.drag;
     this.letGo();
     this.card.set(null);
@@ -3028,10 +3036,10 @@ export class Stage implements Drawn {
 
   // ---------------------------------------------------------------- drawing
 
-  private grown(d: Drawing, to: Spot): Drawing {
+  protected grown(d: Drawing, to: Spot): Drawing {
     return { ...d, at: [...d.at.slice(0, -1), to] };
   }
-  private dot(p: { x: number; y: number }): void {
+  protected dot(p: { x: number; y: number }): void {
     const shape = this.tool as Shape,
       at = this.hit(p.x, p.y);
     if (this.making) {
@@ -3061,7 +3069,7 @@ export class Stage implements Drawn {
       if (shape === 'text') this.ears.write(d);
     } else this.making = { id, shape, at: [at, at] };
   }
-  private finish(at: Spot): void {
+  protected finish(at: Spot): void {
     const d = this.making && this.grown(this.making, at);
     if (!d) return;
     if (d.at.length < spotsOf(d.shape)) {
@@ -3078,7 +3086,7 @@ export class Stage implements Drawn {
     const now = this.ears.latest?.();
     if (now && now !== this.drawings) this.draw(now);
   }
-  private keep(change: (all: Drawings) => Drawings, picked?: string): void {
+  protected keep(change: (all: Drawings) => Drawings, picked?: string): void {
     this.catchUp();
     const next = change(this.drawings);
     // Nothing changed: no step that Undo would have to go back over.

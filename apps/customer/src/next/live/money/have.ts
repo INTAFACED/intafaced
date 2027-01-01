@@ -167,7 +167,7 @@ const NAMES: Record<Where, string> = {
   spending: 'Spending',
   savings: 'Savings',
   protected: 'Protected money',
-  ideas: 'Your ideas',
+  ideas: 'Ideas and copies',
   orders: 'Wallet for orders',
 };
 
@@ -560,14 +560,22 @@ export function haveOf(seen: Seen, now: number): Have {
       const value = total(lies('ideas', [{ asset: 'USDC', amount: own.worth, sure: true }]));
       const stuck: Stuck = {
         why: 'other',
-        words: 'Your ideas trade with it. It comes back on their own page',
+        words: 'Your ideas and copies trade with it. It comes back on their own pages',
         amount: str(value),
         until: null,
       };
       if (value !== ZERO) place('ideas', keeper, null, value, [stuck], late ? 'old' : 'known', at);
     } else {
       if (seen.ideas.missing === 'unread')
-        gap('ideas', 'ideas', 'What your ideas trade with couldn’t be read', 'USDC', null, undefined, noneBefore(seen.ideas.why));
+        gap(
+          'ideas',
+          'ideas',
+          'What your ideas and copies trade with couldn’t be read',
+          'USDC',
+          null,
+          undefined,
+          noneBefore(seen.ideas.why),
+        );
       place('ideas', keeper, null, ZERO, [], 'unknown', now);
     }
   }

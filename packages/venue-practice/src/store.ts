@@ -173,7 +173,7 @@ function stateOf(body: string): Omit<AccountState, 'orders'> {
   return { ...kept, owed };
 }
 
-const isLive = (o: PlacedOrder): boolean => o.order.status === 'open' || o.order.status === 'partially_filled';
+export const isLive = (o: PlacedOrder): boolean => o.order.status === 'open' || o.order.status === 'partially_filled';
 
 /** Stands in the owner of an account that another one took the place of, before its own number. No address has it. */
 const SET_ASIDE = '#';
@@ -466,6 +466,12 @@ export class PracticeStore {
     this.snapshots.set(no, { booked: ZERO, coins: new Map(), ownMargins: new Map() });
     this.seqs.set(no, { entry: 0, coin: 0, fill: 0 });
     this.forgetLists(no);
+  }
+
+  /** The main account that this one stands beside. Null: it stands beside none. */
+  mainOf(id: string): number | null {
+    const [row] = this.rows('SELECT main FROM sub_accounts WHERE id = ?', id);
+    return row ? whole(row, 'main') : null;
   }
 
   /** The accounts beside this one, the first opened first. */

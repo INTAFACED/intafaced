@@ -127,7 +127,7 @@ async function begin(where: 'room' | 'sheet', first: readonly Page[]): Promise<{
           ? [{ field: 'amount', words: 'TEST more than there is', weight: 'stops' }]
           : [];
       },
-      find: async () => null,
+      find: async () => ana,
       review: () => new Promise(() => undefined),
       leave: () => undefined,
     }),

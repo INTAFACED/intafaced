@@ -19,6 +19,9 @@ export interface OpenPosition extends Exposure {
   readonly stops: readonly UserVenueOrder[];
   readonly covered: boolean;
 }
+/** What was set aside for a position and what that one made since, where nothing else stands behind it. That money stands behind no other one. */
+const setAside = ({ marginMode, margin, unrealisedPnl }: UserVenuePosition) =>
+  marginMode === 'isolated' ? { setAside: add(margin, unrealisedPnl) } : {};
 
 export interface AccountStands {
   readonly equity: Amount;
@@ -50,7 +53,8 @@ export async function openPosition(position: UserVenuePosition, orders: readonly
     if (far === null) return trigger.price;
     return compare(trigger.price, far) < 0 === (position.side === 'long') ? trigger.price : far;
   }, null);
-  if (!covered || farthest === null) return { symbol: position.symbol, position, stops, covered: false, notional, lossAtStop: notional };
+  const every = { symbol: position.symbol, position, stops, notional, ...setAside(position) };
+  if (!covered || farthest === null) return { ...every, covered: false, lossAtStop: notional };
   // A stop on the winning side of the price can only cost what closing costs.
   const isPast = position.side === 'long' ? compare(farthest, position.markPrice) > 0 : compare(farthest, position.markPrice) < 0;
   const exit = await feeBps(position.symbol);
@@ -60,7 +64,7 @@ export async function openPosition(position: UserVenuePosition, orders: readonly
     stop: farthest,
     feeBps: { entry: ZERO, exit },
   });
-  return { symbol: position.symbol, position, stops, covered: true, notional, lossAtStop: loss };
+  return { ...every, covered: true, lossAtStop: loss, stop: { isLong: position.side === 'long', size: position.size, at: farthest } };
 }
 
 /** What stands on an account now: that is known also while its day can't be counted. */

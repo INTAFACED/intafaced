@@ -4,10 +4,10 @@ import { Win } from '../rooms/payday/win.tsx';
  * the picture at once. Money that waits for the person stands above the form and is answered there.
  */
 import { leads } from '../columns/can.ts';
-import { useContext, useMemo, useRef, useSyncExternalStore, type CSSProperties, type JSX } from 'react';
+import { useContext, useMemo, useRef, useSyncExternalStore, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { add, apportion, cmp, toPixel } from '../../base/dec.ts';
 import { useBeside } from '../columns/beside.tsx';
-import { KEPT_ROW, useKeptCount } from '../columns/doors.tsx';
+import { KEPT_ROW, useKeptCount, useKeptSilent } from '../columns/doors.tsx';
 import { useFrozen } from '../../base/frozen.ts';
 import { useLive } from '../../base/use-live.ts';
 import { KeepUsual } from '../../base/use-smaller-next.ts';
@@ -197,13 +197,14 @@ export function MoneyRoom({ trail, back, shut, ahead }: RoomProps): JSX.Element 
                         />
                       )}
                     </ColIs.Provider>
+                    {/* In the card of the form and not beside it: one more card of its own shrank to nothing there, and the next one lay over its buttons. */}
+                    <AskReferral plug={plug} on={UnderForm} />
                   </div>
                 ) : null}
                 {form ? null : <Beside page={side!} col={col} leave={leave} />}
               </Guard>
             </div>
           </Pane>
-          {form ? <AskReferral plug={plug} on={Pane} /> : null}
           {pay && form ? <BetweenYou mine={!people} /> : null}
           {form ? <GlassFromWallet /> : null}
           {form ? <Payday on={Pane} /> : null}
@@ -235,6 +236,13 @@ function answer(hand: HTMLElement | null): void {
   const field = hand?.querySelector<HTMLElement>('[data-main]');
   if (field) field.focus({ preventScroll: true });
   else hand?.animate?.({ opacity: [0.35, 1] }, 260);
+}
+function UnderForm({ label, className, children }: { label: string; className?: string; children: ReactNode }): JSX.Element {
+  return (
+    <section className={`${className ?? ''} m-under`} aria-label={label}>
+      {children}
+    </section>
+  );
 }
 /** The ways to move money, where another product of the house has them. */
 function Doors(): JSX.Element {
@@ -326,7 +334,7 @@ const FREE: Record<Where, string> = {
     spending: 'Spending',
     savings: 'Savings',
     protected: 'Protected money',
-    ideas: 'Your ideas',
+    ideas: 'Ideas and copies',
     orders: 'Wallet for orders',
   },
   ALL: Record<Where, string> = { ...FREE, trading: 'Dollars in trading' };
@@ -426,6 +434,7 @@ function Total(): JSX.Element {
     gap = useGap(plug.account),
     beside = useBeside(plug),
     unkept = useKeptCount(plug) === 0,
+    silentKept = useKeptSilent(plug),
     slices = useSlices(),
     counted = slices.filter((x) => !x.aside),
     total = counted.reduce<Dec>((n, x) => add(n, x.amount), '0'),
@@ -488,6 +497,15 @@ function Total(): JSX.Element {
               {KEPT_ROW.name}: {KEPT_ROW.does.toLowerCase()}
             </span>
             <em>{KEPT_ROW.press}</em>
+          </button>
+        ) : null}
+        {silentKept ? (
+          <button type="button" className="m-kept-row" onClick={() => open('', { k: 'account', act: { do: 'kept money' } })}>
+            <Sign of="shield" />
+            <span>
+              {KEPT_ROW.name}: {KEPT_ROW.silent.toLowerCase()}
+            </span>
+            <em>Turn on</em>
           </button>
         ) : null}
         {unread.length > 1 ? (

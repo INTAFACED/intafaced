@@ -516,6 +516,14 @@ export const PARTS = Object.freeze([
     // repairs were checked (project-state decision PRs #5925 and #6078).
     switch: 'LOCAL_STACK_STRATEGY_RUNS',
   },
+  {
+    name: 'copies-alone',
+    is: 'A copy of a trader that trades by itself',
+    service: 'svc-trade',
+    // Read there as well. It asks svc-follow what to hold, and it needs the switch above beside its own. With practice money, on the beta since its
+    // repairs were checked (project-state decision PR #6078).
+    switch: 'LOCAL_STACK_FOLLOW_RUNS',
+  },
   // The test bank prepares Friday paydays and dated bills. Monthly orders also need the test transfer bank (project-state decision PR #6078).
   { name: 'payday', is: 'Friday payday and dated bills', service: 'svc-bank', switch: 'LOCAL_STACK_WEEKLY_PAYDAY' },
   { name: 'monthly-bills', is: 'Monthly bills', service: 'svc-bank', switch: 'LOCAL_STACK_MONTHLY_BILLS' },

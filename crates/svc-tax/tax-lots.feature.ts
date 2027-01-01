@@ -3,7 +3,7 @@ export default {
   called: ['fifo', 'lifo', 'cost basis', 'capital gains', 'tax pack', 'year pack', 'lot method'],
   for: 'Matches each sale with what was bought, by the method the person chose, and packs the year.',
   never: ['A sale without a known cost is said, never taken as zero.', 'Moving between own places is no sale.'],
-  note: 'The year file on the Activity page is the exchange’s own sum and doesn’t come from here.',
+  note: 'The tax report people download (`tax-report.feature.ts`) finds its purchases itself and doesn’t come from here.',
   reads: ['result', 'transfer'],
   changes: ['result'],
   on: { desktop: 'not on the desktop', phone: 'not on the phone' },

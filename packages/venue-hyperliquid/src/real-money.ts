@@ -57,6 +57,8 @@ export async function realMoneyMoves(signed: WhatIsSigned, facts: MarketFacts): 
     // A changed order keeps its id, and is counted beside what it was: the smaller one may have traded already.
     return leg === null ? [] : [String(action.oid) === leg.key ? { ...leg, key: `${leg.key}:${nonce}` } : leg];
   }
+  // A stop that follows the price only ever closes: nothing else goes out under this name (`trailWire`).
+  if (type === 'trailingStop' && action.reduceOnly === true) return [];
   const to = typeof action.destination === 'string' ? action.destination.toLowerCase() : null;
   if (type === 'sendAsset' && to === account) return [];
   return [{ purpose: 'send', key: `${type}:${account}:${nonce}`, account, usd: type === 'usdSend' ? amt(action.amount, 'amount') : null }];
