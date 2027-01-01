@@ -1,6 +1,6 @@
-globalThis.p = await home('phone');
 const out=[];
-const r = await p.long('BTC', 30000, { leverage: 20, stop: 40000, send: false }).then(x=>x, e=>({err:String(e.message).slice(0,900)}));
-out.push(JSON.stringify(r).slice(0,900));
-await p.snap('b1-late');
+for (const c of ['BTC','ETH']) { const r = await p.close(c).then(x=>x, e=>({err:String(e.message).slice(0,300)})); out.push(JSON.stringify(r).slice(0,300)); await page.getByRole('button',{name:'Done'}).first().click({timeout:1500}).catch(()=>{}); }
+const r = await p.long('BTC', 90000, { leverage: 20, stop: 40000, send: false }).then(x=>x, e=>({err:String(e.message).slice(0,1500)}));
+out.push(JSON.stringify(r).slice(0,1500));
+await p.snap('b2-late');
 return out.join('\n');
