@@ -1,2 +1,6 @@
-await page.getByRole('button',{name:'Let it trade by itself'}).click(); await page.waitForTimeout(8000)
-await t.snap('lab-alone'); return (await page.locator('body').innerText()).slice(0,2000) + '\n' + await kit.pressable(page)
+await page.getByRole('button',{name:'I know that is too little to go by'}).click()
+await page.getByRole('textbox',{name:'It gets'}).fill('200')
+await page.getByRole('textbox',{name:'One trade is worth'}).fill('50').catch(()=>{})
+await page.getByRole('textbox',{name:'Stop after losing in a day'}).fill('20')
+await page.getByRole('textbox',{name:'Stop after losing in all'}).fill('40'); await page.waitForTimeout(3000)
+await t.snap('lab-terms'); return (await page.locator('body').innerText()).split('Agai')[1]?.slice(-1800) + '\n' + (await page.getByRole('button',{name:'Let it trade',exact:true}).isEnabled())
