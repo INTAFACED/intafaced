@@ -53,6 +53,8 @@ export interface Market {
   /** Takes orders now. If not, `closed` says why in a few plain words. */
   open: boolean;
   closed: string | null;
+  /** Whether its home market gives prices now, by published hours; this market itself trades on. `opens` null: it isn't published. Absent: the hours aren't known. */
+  home?: { open: boolean; opens: Time | null };
   maxLeverage: number | null;
   sizeStep: Dec;
   /** The price step depends on the price. */
