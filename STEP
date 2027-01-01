@@ -2,6 +2,8 @@ const fs = await import('node:fs'); const { execSync } = await import('node:chil
 const dir = process.env.RUNNER_TEMP + '/bombadil';
 const f = execSync(`ls -t ${dir}/*.jsonl | head -1`, { encoding: 'utf8' }).trim();
 const js = fs.readFileSync(f,'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-print('NAMES', js[200].metadata.snapshots.map((s) => s.index + ' ' + s.name + ' ' + JSON.stringify(s.value).slice(0, 60)).join('\n'));
-const find = (s, k) => s.metadata.snapshots.find((x) => x.value && typeof x.value === 'object' && k in x.value)?.value;
-for (const s of js) { const st = find(s, 'found'), l = find(s, 'truth'); const c = {}; for (const x of st?.found ?? []) c[x.is] = (c[x.is]||0)+1; if (s.index % 6 === 0) print(s.index, JSON.stringify(s.metadata.action)?.slice(0,110), l?.path, JSON.stringify(c), 'pos', l?.positions?.length, 'ord', l?.orders?.length, 'truth', l?.truth?.positions?.length, l?.truth?.orders?.length, 'free', l?.free, l?.truth?.free, 'calm', l?.truth?.calmFor, 'sends', l?.truth?.sends, l?.review?.label ?? ''); }
+print(typeof js[78].metadata.state.screenshot, js[78].metadata.state.screenshot.slice?.(0,80)); print(execSync(`ls -la ${dir} ${f.replace('.jsonl','')} | head -40`, { encoding:'utf8' }));
+print(execSync(`${dir}/bombadil trace --help`, { encoding:'utf8' }));
+await page.setViewportSize({ width: 1440, height: 900 }); await page.goto(kit.PUBLIC + '/trade/futures'); await t.settle(); await t.shot?.('desk-1440');
+await page.setViewportSize({ width: 1710, height: 980 }); await t.settle(); await t.shot?.('desk-1710');
+print(await page.evaluate(() => [...document.querySelectorAll('button,a')].filter((e) => /^(Desk|Trade|Home|Money)$/.test(e.innerText.trim())).map((e) => e.outerHTML.slice(0,200))));
