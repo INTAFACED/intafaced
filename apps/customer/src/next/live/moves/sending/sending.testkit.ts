@@ -3,12 +3,14 @@
  * pays one signature once as the real one does, and can lose an answer, answer something else, get dearer, or say nothing.
  */
 import type { VenueDeposit } from '@intafaced/contracts/protocol-venue-account';
+import { decodeFunctionData, parseAbi } from 'viem';
 import { vi, type Mock } from 'vitest';
 import { add, dec, str, sub, type Scaled } from '../../../../data/decimal';
 import { LOST } from '../../../../features/protocol/embedded-wallet/nothing-sent';
 import type { SendResult } from '../../../../features/protocol/embedded-wallet/provider-client';
 import type { Called } from '../../../../features/protocol/embedded-wallet/what-became';
 import { asksOver, blockLike } from '../../../../features/protocol/embedded-wallet/what-became.testkit';
+import { doorIn, type SignRequest, type SignResult } from '../../../../features/protocol/plain';
 import type { MoneyDraft, MoneyReviewed } from '../../../plug/money';
 import { handsIn, type ByUs } from './by-us';
 import { bookOf, type Box } from './book';
@@ -29,6 +31,12 @@ const says = (code: string, message: string) => ({ ok: false as const, reason: '
 const UNIT = 10n ** 12n;
 const word = (value: bigint) => `0x${value.toString(16).padStart(64, '0')}`;
 
+/** External: Circle's own contract that takes the money and sends it on. */
+const OVER_CIRCLE = parseAbi([
+  'struct Took { uint256 amount; uint256 authValidAfter; uint256 authValidBefore; bytes32 authNonce; uint8 v; bytes32 r; bytes32 s; }',
+  'struct Burn { uint256 amount; uint32 destinationDomain; bytes32 mintRecipient; bytes32 destinationCaller; uint256 maxFee; uint32 minFinalityThreshold; bytes hookData; }',
+  'function batchDepositForBurnWithAuth(Took took, Burn burn)',
+]);
 interface Fast {
   chainId: number;
   network: string;
@@ -137,6 +145,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     away: null as null | 'silent' | 'switched',
     door: `0x${'22'.repeat(20)}`,
     reverts: false,
+    /** Money goes in over Circle, which keeps so much of it. Null: by a plain transfer. */
+    circle: null as string | null,
     /** The exchange shows a payment at once. */
     shows: true,
     known: { to: [] as string[], whole: true },
@@ -306,6 +316,15 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     arrivalSeconds: 60,
     ...(state.names ? { namesAccount: true as const } : {}),
   });
+  /** As the exchange says it: over Circle it stands under a name of its own, beside no plain way in. */
+  const waysIn = () => {
+    if (state.circle === null) return { deposit: route() };
+    const circle = { fee: state.circle, domain: 19, forwarder: `0x${'f0'.repeat(20)}`, tokenName: 'USD Coin', tokenVersion: '2' };
+    return { deposit: null, circleDeposit: { ...route(), circle } };
+  };
+  /** What the wallet let Circle take, and the numbers the coin has seen. */
+  const permits: Extract<SignRequest, { kind: 'typedData' }>['typedData'][] = [];
+  const taken = new Set<string>();
   const api = {
     call: vi.fn(async (record: { name: string }, input: { actionKey: string; version?: string }) => {
       const { actionKey } = input;
@@ -423,6 +442,14 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
       return { is: 'no', refused: 'wallet.chain', words: 'The network turned it down before it was sent. Nothing left.' };
     chain.count += 1;
     const hash = word(BigInt(0xabc000 + count));
+    if (call.to === state.door && state.circle !== null) {
+      const [took, burn] = decodeFunctionData({ abi: OVER_CIRCLE, data: call.data as `0x${string}` }).args;
+      const failed = state.reverts || taken.has(took.authNonce) || took.authValidBefore * 1000n <= BigInt(Date.now());
+      taken.add(took.authNonce);
+      chain.sent.push({ hash, units: burn.amount, count, to: call.to, token: call.to, data: call.data, at: Date.now(), failed });
+      if (!failed) state.wallet -= took.amount * UNIT;
+      return state.wallet_ === 'lost after' ? { is: 'lost' } : { is: 'sent', hash };
+    }
     const token = call.data === '0x' ? null : call.to;
     const [to, units] =
       token === null ? [call.to, BigInt(call.value)] : [`0x${call.data.slice(34, 74)}`, BigInt(`0x${call.data.slice(74, 138)}`)];
@@ -577,7 +604,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
       summary: async () => (state.summary ? as(summaryNow()) : lost),
       positions: async () => (state.trades ? as(state.trades) : lost),
       account: () => ({
-        status: async () => (state.node ? ok({ enabled: true, available: true, test: true, chainId: 84_532, deposit: route() }) : lost),
+        status: async () => (state.node ? ok({ enabled: true, available: true, test: true, chainId: 84_532, ...waysIn() }) : lost),
         withdrawalTerms: async () => as(termsNow()),
         withdrawals: async () => (state.list ? as(listNow()) : lost),
         deposits: async () => {
@@ -593,6 +620,13 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
       node: () => (state.node && !state.away ? node : null),
       elsewhere: () => state.away === 'switched',
       pay,
+      sign: async (request: SignRequest): Promise<SignResult> => {
+        if (request.kind !== 'typedData') throw new Error(request.kind);
+        state.prompts += 1;
+        if (state.wallet_ === 'turns down') return { status: 'rejected' };
+        permits.push(request.typedData);
+        return { status: 'signed', signature: `0x${'11'.repeat(64)}1b` };
+      },
       next: asks.next,
       became,
       landed: asks.landed,
@@ -625,7 +659,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
         in: () => ({
           coin: 'USDC',
           exchange: 'The Exchange',
-          route: route(),
+          route: doorIn(waysIn() as never)!,
           network: 'Main Net',
           may: sub(state.wallet, gone(route(), kept.list(), [], Date.now())),
           gas: { coin: 'ETH', has: state.gas },
@@ -646,6 +680,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
   return {
     state,
     chain,
+    permits,
     seen,
     paid,
     prepared,
