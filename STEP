@@ -1,9 +1,7 @@
-await t.go('/'); await page.waitForTimeout(1000);
-await t.ask('protect my sol at 55'); await page.waitForTimeout(3000); 
-const out=[(await kit.pressable(page)).slice(0,200)];
-await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(2000);
-const b = page.getByRole('button', { name: /Hold to/ }); const box = await b.boundingBox();
-await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(5000); await t.snap('26-stop-again');
-await page.getByRole('button', { name: /^Close$/ }).first().click().catch(()=>{});
-return out;
+await t.go('/'); await page.waitForTimeout(1500);
+const r = await t.long('SOL', 500, { stop: false });
+await page.waitForTimeout(1000); await t.snap('27-added-without-stop');
+await page.getByRole('button', { name: /^Done/ }).click().catch(()=>{});
+await page.waitForTimeout(75000);
+const ph = await kit.phone();
+return [JSON.stringify(r).slice(0,300), ph.slice(1).map(x=>[x.kind,x.title,x.body.slice(75),x.quiet&&x.quiet.body,x.href].join(' | '))];
