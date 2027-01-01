@@ -1,11 +1,1 @@
-const q=ph.page; const out=[];
-const n=async()=>(await kit.venueBook(ph.user)).orders.filter(o=>o.symbol.startsWith('DOGE')).map(o=>o.side+' '+o.type+' '+o.price+' '+o.amount);
-await q.getByRole('button',{name:'Turn it on'}).click(); await ph.draws(12);
-const row=q.getByRole('button',{name:/^Bid /}).filter({visible:true}).nth(6); await row.scrollIntoViewIfNeeded(); await row.tap().catch(()=>row.click()); await ph.draws(15); await new Promise(r=>setTimeout(r,2000));
-out.push('tap with one-click on: '+JSON.stringify(await n()));
-await ph.snap('g27-oneclick-ready'); out.push(JSON.stringify(await kit.pressable(q)).slice(-250));
-const b=q.getByRole('button',{name:/^Hold/}).last(); out.push(await b.innerText());
-await b.scrollIntoViewIfNeeded(); await b.hover(); await q.mouse.down(); for(let j=0;j<30;j++){await ph.draws(5); await new Promise(r=>setTimeout(r,140));} await q.mouse.up(); await ph.draws(20); await new Promise(r=>setTimeout(r,5000)); await ph.draws(20);
-out.push('after one hold: '+JSON.stringify(await n()));
-await ph.snap('g28-oneclick-sent');
-return out.join('\n');
+const q=ph.page; await ph.snap('g29-state'); const k=await kit.venueBook(ph.user); const foot=await q.locator('[role=dialog]').last().locator('button:visible').allInnerTexts(); return JSON.stringify(foot.filter(s=>/long|short|review|hold|buy|sell|at /i.test(s)))+' DOGE orders '+k.orders.filter(o=>o.symbol.startsWith('DOGE')).length;
