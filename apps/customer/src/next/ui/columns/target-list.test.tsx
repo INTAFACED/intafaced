@@ -54,9 +54,9 @@ const read = (ahead: boolean, left = targets.left) =>
 it('says from where the amount of a part is counted, also where no sum stands beside it', () => {
   expect(read(true)).toContain('+$5.00 from now');
   expect(read(false)).not.toContain('from now');
-  expect(read(true)).toContain('50% has no target.');
+  expect(read(true)).toContain('50% has no take profit.');
   // Catches: "0% has no target" while one size step of the trade had none (seen on the beta's phone, 31 December).
-  expect(read(true, '0.0027')).toContain('Less than 0.01% has no target.');
+  expect(read(true, '0.0027')).toContain('Less than 0.01% has no take profit.');
   expect(read(true, '0')).not.toContain('has no target');
 });
 
@@ -134,12 +134,12 @@ it('each target says by itself whether it is set, in its row and on its line', (
   const lines = (box: Element) => [...box.querySelectorAll('li')].map((one) => one.textContent),
     names = (box: Element) =>
       [...box.querySelectorAll('input')].map((one) => one.getAttribute('aria-label')).filter((one) => /price/.test(one!)),
-    more = (box: Element) => act(() => [...box.querySelectorAll('button')].find((one) => one.textContent === '+ Another target')!.click());
+    more = (box: Element) => act(() => [...box.querySelectorAll('button')].find((one) => one.textContent === '+ Add take profit')!.click());
 
   const one = opened([guard('a', '55000', '1')]);
   expect(lines(one.box)).toContain('55000 Take profit');
   more(one.box);
-  expect(lines(one.box)).toEqual(expect.arrayContaining(['55000 New target, not set yet', '60000 New target, not set yet']));
+  expect(lines(one.box)).toEqual(expect.arrayContaining(['55000 New take profit, not set yet', '60000 New take profit, not set yet']));
   expect(one.box.querySelectorAll('li')).toHaveLength(3);
   expect(names(one.box)).toEqual(['Take profit 1, a price, not set yet', 'Take profit 2, a price, not set yet']);
   one.shut();
@@ -152,7 +152,7 @@ it('each target says by itself whether it is set, in its row and on its line', (
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(second, '61000');
     second.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  expect(lines(two.box)).toEqual(expect.arrayContaining(['55000 Take profit', '61000 New target, not set yet']));
+  expect(lines(two.box)).toEqual(expect.arrayContaining(['55000 Take profit', '61000 New take profit, not set yet']));
   expect(names(two.box)).toEqual(['Take profit 1, a price', 'Take profit 2, a price, not set yet']);
   two.shut();
 });

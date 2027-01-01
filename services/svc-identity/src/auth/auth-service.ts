@@ -81,10 +81,11 @@ import {
   WeakPasswordError,
 } from './passwords.js';
 import { assertNotSecurityLocked } from './security-lock.js';
+import { SecurityStepUpError } from './security-step-up.js';
 import { assertLeavesAWayIn, lockedSigninMethods, startWalletChallenge, walletSigninAccount, type WalletConfig } from './signin-methods.js';
 import {
   accountHasSecondFactor,
-  assertFactorAddOpen,
+  assertFactorsMayChange,
   assertMayAddFactor,
   assertMayRemoveFactor,
   checkMayAddFactor,
@@ -175,6 +176,7 @@ import {
   requestHandleRecovery,
   requestPasswordReset,
   type PasswordResetMail,
+  type MailLang,
 } from './password-reset.js';
 import type { MerchantEmailInviteClaimer } from './merchant-email-invite-claim.js';
 import { generateRecoveryCodes, generateSecret, matchTotpStep, totpUri } from './totp.js';
@@ -1201,6 +1203,7 @@ export class AuthService {
 
   async loginCodeRequest(input: {
     identifier: string;
+    lang?: MailLang | undefined;
     sourceIp?: string | undefined;
     mayJoin: NewAddressMayJoin;
   }): Promise<LoginCodeAccepted> {
@@ -1208,7 +1211,12 @@ export class AuthService {
     return requestLoginCode(this.loginCodeDeps(), input);
   }
 
-  async loginCodeResend(input: { flowId: string; sourceIp?: string | undefined; mayJoin: NewAddressMayJoin }): Promise<LoginCodeAccepted> {
+  async loginCodeResend(input: {
+    flowId: string;
+    lang?: MailLang | undefined;
+    sourceIp?: string | undefined;
+    mayJoin: NewAddressMayJoin;
+  }): Promise<LoginCodeAccepted> {
     return resendLoginCode(this.loginCodeDeps(), input);
   }
 
@@ -2216,6 +2224,8 @@ export class AuthService {
     actor: FactorActor;
     currentPassword: string;
     newPassword: string;
+    /** A fresh second step for this one change, for a sign-in that had none: looked at first, and used up only once the old password fits. */
+    proof?: { held(): Promise<void>; spend(): Promise<void> } | undefined;
   }): Promise<void> {
     const { userId, sessionId, actor } = input;
     if (actor.delegated) {
@@ -2227,10 +2237,13 @@ export class AuthService {
     const user = rows[0];
     if (!user) throw new AuthError('User not found', 'auth.not_found');
     if (user.status !== 'active') throw new AuthError(`Account is ${user.status}`, 'auth.account_frozen');
-    if ((accountHasSecondFactor(user) || actor.privileged) && !actor.mfa) {
-      throw new AuthError('Verify with your second factor before changing your password', 'auth.mfa_required');
-    }
     await assertNotSecurityLocked(this.sql, userId);
+    const proof = actor.mfa ? undefined : input.proof;
+    if (!actor.mfa && !proof) {
+      if (accountHasSecondFactor(user)) throw new SecurityStepUpError('identity.step_up_required');
+      if (actor.privileged) throw new SecurityStepUpError('identity.second_factor_required');
+    }
+    await proof?.held();
     await this.reserve(userId, 'password');
     if (!(await verifyPassword(user.password_hash, input.currentPassword))) {
       throw new AuthError('Invalid credentials', 'auth.invalid_credentials');
@@ -2248,6 +2261,7 @@ export class AuthService {
       throw new AuthError('The new password must differ from the current one', 'auth.password_unchanged');
     }
     const nextHash = await hashPassword(input.newPassword);
+    await proof?.spend();
     const { revokedIds, noticed } = await transaction(this.sql, async (tx) => {
       const locked = PasswordStatusRow.array().parse(await tx`SELECT password_hash, status FROM users WHERE id = ${userId} FOR UPDATE`);
       if (!locked[0] || locked[0].password_hash !== user.password_hash) {
@@ -2478,7 +2492,7 @@ export class AuthService {
     const rows = TotpEnrolUserRow.array().parse(await this.sql`SELECT email, totp_secret, webauthn_creds FROM users WHERE id = ${userId}`);
     const user = rows[0];
     if (!user) throw new AuthError('User not found', 'auth.not_found');
-    await assertFactorAddOpen(this.sql, userId);
+    await assertFactorsMayChange(this.sql, userId);
     checkMayAddFactor({ totp_secret: user.totp_secret, webauthn_creds: user.webauthn_creds }, actor);
     if (user.totp_secret) throw new AuthError('Two-factor is already enrolled', 'auth.mfa_already_enrolled');
     const secret = generateSecret();
@@ -2537,7 +2551,7 @@ export class AuthService {
     );
     const user = rows[0];
     if (!user) throw new AuthError('User not found', 'auth.not_found');
-    await assertFactorAddOpen(this.sql, userId);
+    await assertFactorsMayChange(this.sql, userId);
     checkMayAddFactor(user, actor);
     const existing = asCredentialList(user.webauthn_creds);
     const challenge = generateChallenge();

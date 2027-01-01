@@ -14,7 +14,7 @@ import { morningOf } from './base/command/morning';
 import type { Seen } from './base/command/rows';
 import type { Account, Exit, Known, Live, Plug, Position, Quote } from './plug';
 import type { AloneRun } from './plug/alone';
-import type { Also } from './plug/also';
+import type { Also, AlsoRun } from './plug/also';
 import type { WalletOrder } from './plug/from-wallet';
 import type { Asset, Found, MarketsPart } from './plug/markets';
 import type { Money } from './plug/money';
@@ -37,8 +37,8 @@ const w = vi.hoisted(() => {
   return { userId: box<string | null>('ann'), owner: box<{ address: string | null }>({ address: '0xann' }) };
 });
 vi.mock('./live/services', () => ({ userId: w.userId, owner: w.owner }));
-const { createAlso, ownIdeas } = await import('./live/also');
-const { asksIdeas } = await import('./live/money/ideas');
+const { createAlso } = await import('./live/also');
+const { asksIdeas, tradesAlone } = await import('./live/money/ideas');
 
 const partial = <T,>(one: Partial<T>): T => one as T,
   known = <T,>(value: T): Known<T> => ({ is: 'known', value, at: 1 }),
@@ -63,48 +63,43 @@ const run = (some: Partial<AloneRun> = {}): AloneRun =>
     needsThem: false,
     holds: [],
     limits: { open: '500', times: '1', day: '10', total: '20' },
-    made: { today: '0', total: '0', worth: '500', at: 1 },
+    made: { today: '0', at: 1 },
+    inAll: '0',
     ...some,
   });
 
 describe('what a read says of their ideas', () => {
   type Read = { data: { runs: readonly object[] } | null; failure: { code?: string } | null; at: number };
   const says = (...runs: object[]): Read => ({ data: { runs }, failure: null, at: 1 }),
-    one = { runId: 'r1', account: '0xIDEA', state: 'running', startedAt: null },
+    limits = { maxOpen: '500', maxLeverage: '1', dailyLoss: '10', totalLoss: '20' },
+    one = { runId: 'r1', name: 'TEST', symbol: 'BTC-PERP', source: 'test', account: '0xIDEA', state: 'running', startedAt: null, stoppedAt: null, isClosing: false, isOnItsWay: false, open: [{ ...held, symbol: 'BTC-PERP' }], limits, made: null, ended: null, permission: null }, // prettier-ignore
     COMES: Read = { data: null, failure: null, at: 0 },
     LOST: Read = { data: null, failure: { code: 'TEST' }, at: 0 };
-  /** What the browser remembers, what the read of once a minute says, and what the page of the ideas says. */
-  function theirs(
-    before: readonly string[] | null,
-    seldom: Read,
-    runs: Known<readonly AloneRun[]>,
-    more: { rooms?: Known<readonly NextDoor[]> } = {},
-  ) {
+  /** What the browser remembers, what the read of once a minute says, and what the read of every few seconds says. */
+  function theirs(before: readonly string[] | null, seldom: Read, often: Read, more: { rooms?: Known<readonly NextDoor[]> } = {}) {
     const user = `u${Math.random()}`;
     if (before) localStorage.setItem(`if.next.ideas-at.${user}`, JSON.stringify(before));
     w.userId.set(user);
-    const list = { read: () => seldom, watch: () => () => undefined };
-    asksIdeas({ list: () => list, result: () => list } as never);
-    const alone = { runs: { read: () => runs, watch: () => () => undefined } },
-      off = { here: live(false), items: live([]) };
+    const list = (is: Read) => ({ read: () => is, watch: () => () => undefined });
+    asksIdeas({ list: (_: string, isOften: boolean) => list(isOften ? often : seldom), result: () => list(LOST) } as never);
+    const off = { here: live(false), items: live([]) };
     const also = createAlso({
-      alone,
       fromWallet: off as never,
       pay: off as never,
       rooms: { read: () => more.rooms ?? known([]), watch: () => () => undefined },
     }).read();
-    return { also: alsoNow(also), own: ownIdeas(alone).read() };
+    return { also: alsoNow(also), own: tradesAlone.read() };
   }
   beforeEach(() => localStorage.clear());
 
   // Catches: "Nothing of yours is open" beside an idea that was started on the phone, because this browser remembered that there was none (main, 31 Dec 2026).
   it.each([
-    ['has never answered', COMES, LOADING],
-    ['failed', LOST, UNKNOWN],
-    ['failed after it had said none', { ...says(), failure: { code: 'TEST' } }, UNKNOWN],
-  ] as const)('is no "none" where the read %s, whatever this browser remembers', (_, seldom, runs) => {
+    ['has never answered', COMES],
+    ['failed', LOST],
+    ['failed after it had said none', { ...says(), failure: { code: 'TEST' } }],
+  ] as const)('is no "none" where the read %s, whatever this browser remembers', (_, seldom) => {
     for (const before of [null, [], ['0xidea']]) {
-      const { also, own } = theirs(before, seldom as Read, runs);
+      const { also, own } = theirs(before, seldom, seldom);
       expect(holdsNone(also), JSON.stringify(before)).toBe(false);
       expect(own.is).not.toBe('known');
       expect(walkBeside(partial<Walk>({ is: 'go', line: '' }), also)?.is).not.toBe('go');
@@ -113,21 +108,21 @@ describe('what a read says of their ideas', () => {
   it('is "none" where the service says so now, and where no idea can trade here at all', () => {
     for (const seldom of [says(), { ...LOST, failure: { code: 'quant.live_disabled' } }])
       for (const before of [null, [], ['0xidea']]) {
-        const { also, own } = theirs(before, seldom, UNKNOWN);
+        const { also, own } = theirs(before, seldom, LOST);
         expect(holdsNone(also)).toBe(true);
         expect(own).toMatchObject({ is: 'known', value: [] });
       }
   });
   it('asks for the ideas themselves as soon as one is there, and says when that is of before', () => {
-    expect(theirs([], says(one), known([run({ holds: [held] })])).also.ideas).toHaveLength(1);
-    expect(holdsNone(theirs([], says(one), old([])).also)).toBe(false);
+    expect(theirs([], says(one), says(one)).also.ideas).toHaveLength(1);
+    expect(holdsNone(theirs(['0xidea'], COMES, { ...says(), failure: { code: 'TEST' } }).also)).toBe(false);
   });
   it('doesn’t take a service for missing before anybody read which ones run', () => {
-    expect(theirs([], says(), known([]), { rooms: LOADING }).also.coming).toBe(true);
-    expect(theirs([], says(), known([]), { rooms: UNKNOWN }).also.unread.length).toBeGreaterThan(0);
+    expect(theirs([], says(), COMES, { rooms: LOADING }).also.coming).toBe(true);
+    expect(theirs([], says(), COMES, { rooms: UNKNOWN }).also.unread.length).toBeGreaterThan(0);
     // Which part failed is said to somebody who had an idea. Whoever never had one is only told where it matters.
-    expect(theirs([], LOST, UNKNOWN).also.ideasUnread).toBe(false);
-    expect(theirs(['0xidea'], LOST, UNKNOWN).also.ideasUnread).toBe(true);
+    expect(theirs([], LOST, LOST).also.ideasUnread).toBe(false);
+    expect(theirs(['0xidea'], LOST, LOST).also.ideasUnread).toBe(true);
   });
 });
 
@@ -142,51 +137,62 @@ interface State {
   /** So many dollars can go at least, so no smaller amount is said to be the most. */
   readonly least?: number;
 }
-const runs = (now: Known<readonly AloneRun[]>): Known<Also> => known(alsoOf({ runs: now })),
-  of = (some: Partial<AloneRun>): Known<Also> => runs(known([run(some)])),
+type Kind = 'idea' | 'copied trader';
+const runs = (now: Known<readonly AlsoRun[]>): Known<Also> => known(alsoOf({ runs: now })),
+  /** A trader they copy trades in many markets, so it has no coin of its own. */
+  sort = (one: AloneRun, kind: Kind): AlsoRun => (kind === 'idea' ? one : { ...one, coin: null, what: 'copy' }),
   dark = { open: true, stay: true, endless: true };
-const NONE_NOW = of({ state: 'waiting' });
-const STATES: readonly (readonly [string, State])[] = [
-  ['all of it still loads', { read: LOADING, ...dark }],
-  ['nothing of it can be read', { read: UNKNOWN, ...dark }],
-  ['none, of before', { read: 'value' in NONE_NOW ? old(NONE_NOW.value) : NONE_NOW, ...dark }],
-  ['their ideas still load', { read: runs(LOADING), ...dark }],
-  ['their ideas can’t be read', { read: runs(UNKNOWN), ...dark }],
-  ['no idea, of before', { read: runs(old([])), ...dark }],
-  ['an idea, of before', { read: runs(old([run({ holds: [held] })])), ...dark }],
-  [
-    'their wallet’s orders still load',
-    { read: known(alsoOf({ runs: known([]), orders: LOADING as Known<readonly WalletOrder[]> })), ...dark },
-  ],
-  ['their payments can’t be read', { read: known(alsoOf({ runs: known([]), pays: UNKNOWN as Known<readonly PayItem[]> })), ...dark }],
-  ['one that trades, and what it holds isn’t known', { read: of({ holds: null }), ...dark }],
-  ['one that is over, and what it holds isn’t known', { read: of({ state: 'over', holds: null }), ...dark }],
-  ['one whose last order has no answer', { read: of({ state: 'over', leaving: true }), ...dark }],
-  ['one that holds what nothing protects', { read: of({ holds: [bare] }), ...dark }],
-  ['one that is over and still holds what nothing protects', { read: of({ state: 'over', holds: [held, bare] }), ...dark }],
-  ['one that trades and holds something', { read: of({ holds: [held] }), open: true, stay: false, endless: false }],
-  [
-    'one that reached its limit and still holds something',
-    { read: of({ holds: [held], made: { today: '-12', total: '-12', worth: '488', at: 1 } }), open: true, stay: false, endless: false },
-  ],
-  [
-    'one that won today, and can lose that again',
-    {
-      read: of({ holds: [held], made: { today: '7', total: '7', worth: '507', at: 1 } }),
-      open: true,
-      stay: false,
-      endless: false,
-      least: 17,
-    },
-  ],
-  ['one of which nobody knows what it made', { read: of({ holds: [held], made: null }), open: true, stay: false, endless: true }],
-  ['one that was stopped and keeps its trade', { read: of({ state: 'over', holds: [held] }), open: true, stay: false, endless: false }],
-  ['one that still closes', { read: of({ state: 'over', closing: true, holds: [held] }), open: true, stay: false, endless: false }],
-  [
-    'one that only their wallet can close',
-    { read: of({ state: 'over', needsThem: true, holds: [held] }), open: true, stay: false, endless: false },
-  ],
-];
+const NONE_NOW = runs(known([run({ state: 'waiting' })]));
+function statesOf(kind: Kind): readonly (readonly [string, State])[] {
+  const of = (some: Partial<AloneRun>): Known<Also> => runs(known([sort(run(some), kind)]));
+  return [
+    ['all of it still loads', { read: LOADING, ...dark }],
+    ['nothing of it can be read', { read: UNKNOWN, ...dark }],
+    ['none, of before', { read: 'value' in NONE_NOW ? old(NONE_NOW.value) : NONE_NOW, ...dark }],
+    ['their ideas still load', { read: runs(LOADING), ...dark }],
+    ['their ideas can’t be read', { read: runs(UNKNOWN), ...dark }],
+    ['no idea, of before', { read: runs(old([])), ...dark }],
+    ['an idea, of before', { read: runs(old([sort(run({ holds: [held] }), kind)])), ...dark }],
+    [
+      'their wallet’s orders still load',
+      { read: known(alsoOf({ runs: known([]), orders: LOADING as Known<readonly WalletOrder[]> })), ...dark },
+    ],
+    ['their payments can’t be read', { read: known(alsoOf({ runs: known([]), pays: UNKNOWN as Known<readonly PayItem[]> })), ...dark }],
+    ['one that trades, and what it holds isn’t known', { read: of({ holds: null }), ...dark }],
+    ['one that is over, and what it holds isn’t known', { read: of({ state: 'over', holds: null }), ...dark }],
+    ['one whose last order has no answer', { read: of({ state: 'over', leaving: true }), ...dark }],
+    ['one that holds what nothing protects', { read: of({ holds: [bare] }), ...dark }],
+    ['one that is over and still holds what nothing protects', { read: of({ state: 'over', holds: [held, bare] }), ...dark }],
+    ['one that trades and holds something', { read: of({ holds: [held] }), open: true, stay: false, endless: false }],
+    [
+      'one that reached its limit and still holds something',
+      {
+        read: of({ holds: [held], made: { today: '-12', at: 1 }, inAll: '-12' }),
+        open: true,
+        stay: false,
+        endless: false,
+        least: 4,
+      },
+    ],
+    [
+      'one that won today, and can lose that again',
+      {
+        read: of({ holds: [held], made: { today: '7', at: 1 }, inAll: '7' }),
+        open: true,
+        stay: false,
+        endless: false,
+        least: kind === 'idea' ? 17 : 27,
+      },
+    ],
+    ['one of which nobody knows what it made', { read: of({ holds: [held], made: null }), open: true, stay: false, endless: true }],
+    ['one that was stopped and keeps its trade', { read: of({ state: 'over', holds: [held] }), open: true, stay: false, endless: false }],
+    ['one that still closes', { read: of({ state: 'over', closing: true, holds: [held] }), open: true, stay: false, endless: false }],
+    [
+      'one that only their wallet can close',
+      { read: of({ state: 'over', needsThem: true, holds: [held] }), open: true, stay: false, endless: false },
+    ],
+  ];
+}
 const GO: Walk = { is: 'go', words: 'You can go', line: 'Nothing is open. You can go.', fix: null },
   trade = partial<Position>({
     market: 'ETH-PERP',
@@ -313,14 +319,17 @@ function everywhere(also: Known<Also>, positions: readonly Position[] = []): Rec
 }
 const NONE =
     /Nothing of yours is open|You have no (?:losing|winning) trade(?! of your own)|No trade is open|No open trades$|Nothing is invested|Nothing is open|You have no open trades?(?: or orders)?(?!s| or| of your own)|nothing can be liquidated/i,
-  LEAVE = /You can go|No action pending|No pending tasks|No other tasks|Nothing (?:of yours )?needs you now|Only what your auto|^Yes\b/,
+  LEAVE =
+    /You can go|No action pending|No action needed|No pending tasks|No other tasks|Nothing (?:of yours )?needs you now|Only what your auto|^Yes\b/,
   AMOUNT = /can lose about \$([\d.,]+)(?!.*(?:without (?:your|what)|not counted|isn’t known))/i;
 
 describe.each([
-  ['with no trade of their own', []],
-  ['beside a trade of their own', [trade]],
-] as const)('%s', (_, positions) => {
-  it.each(STATES)('says nothing calmer than the truth: %s', (__, { read, open, stay, endless, least = 0 }) => {
+  ['an idea, with no trade of their own', 'idea', []],
+  ['an idea beside a trade of their own', 'idea', [trade]],
+  ['a copied trader, with no trade of their own', 'copied trader', []],
+  ['a copied trader beside a trade of their own', 'copied trader', [trade]],
+] as const)('%s', (_, kind, positions) => {
+  it.each(statesOf(kind))('says nothing calmer than the truth: %s', (__, { read, open, stay, endless, least = 0 }) => {
     const calm = Object.entries(everywhere(read, positions)).filter(
       ([, words]) =>
         words === '' ||
@@ -330,6 +339,10 @@ describe.each([
         Number(AMOUNT.exec(words)?.[1]?.replaceAll(',', '') ?? Infinity) < least,
     );
     expect(calm).toEqual([]);
+    // And nobody who only copies a trader is told of an idea they never had.
+    const strange =
+      kind === 'copied trader' ? Object.values(everywhere(read, positions)).filter((words) => /\b(your|an) idea\b/i.test(words)) : [];
+    expect(strange).toEqual([]);
   });
 });
 // So that the law above isn't kept by saying nothing: each of these is said where it is true.
@@ -353,13 +366,16 @@ it('says each of them where it is so', () => {
     'the way to the desk': expect.stringMatching(/No open trades$/),
     'the morning': 'Nothing is open from before | ',
   });
+  for (const kind of ['idea', 'copied trader'] as const)
+    expect(everywhere(runs(known([sort(run({ holds: [held] }), kind)])))['how much can i lose']).toMatch(
+      new RegExp(`^From now, your ${kind} can lose about \\$${kind === 'idea' ? 10 : 20}\\.00 today`),
+    );
   // Catches: "You have no open trade" beside an idea that holds one, and while nobody can say whether one does (beta, 1 Jan 2027).
-  const beside = everywhere(of({ holds: [held] }));
+  const beside = everywhere(runs(known([sort(run({ holds: [held] }), 'idea')])));
   expect(beside['my open trades']).toBe('You have no open trade of your own | Your idea on BTC holds 0.03 BTC long');
   expect(beside['the list of trades']).toContain('No trade of your own is open. Your idea holds 0.03 BTC bought.');
   expect(everywhere(runs(UNKNOWN))['my open trades']).toBe(
     'You have no open trade of your own | What your ideas trade can’t be read right now.',
   );
-  expect(everywhere(of({ holds: [held] }))['how much can i lose']).toMatch(/^From now, your idea can lose about \$10\.00 today/);
   expect(everywhere(NONE_NOW, [trade])['Home']).toContain('No action pending');
 });

@@ -7,12 +7,13 @@ import { isDollar } from './past';
 const DAY = 86_400_000;
 const ONE = dec('1')!;
 /** External: the last decimal Hyperliquid rounds an amount of a coin and its fee to. */
-const ROUNDED = dec('0.00000001')!;
+export const ROUNDED = dec('0.00000001')!;
 type Of = Pick<Holding, 'asset' | 'where' | 'amount' | 'price' | 'value' | 'change24h' | 'onItsWay'>;
 
-interface Step {
+export interface Step {
   /** The move it is a part of. */
   readonly id: string;
+  readonly kind: Moved['kind'];
   readonly at: Time;
   readonly many: Scaled;
   /** Null: it wasn't bought or sold for dollars. */
@@ -45,7 +46,7 @@ function readSteps(moved: readonly Moved[]): Map<string, Step[]> {
       // a coin that was sent, or exchanged for another coin, has no price here
       const traded = move.kind === 'spot' && dollars !== ZERO && here.every((leg) => leg.asset === own.asset || isDollar(leg.asset));
       const [inCoin, fee] = [move.fee?.asset === own.asset, move.fee?.amount ?? ZERO];
-      const base = { id: move.id, at: move.at, many, traded: move.kind === 'spot' };
+      const base = { id: move.id, kind: move.kind, at: move.at, many, traded: move.kind === 'spot' };
       const step: Step = traded
         ? {
             ...base,
@@ -69,7 +70,7 @@ function readSteps(moved: readonly Moved[]): Map<string, Step[]> {
 const keyOf = (one: Pick<Holding, 'asset' | 'where'>) => `${one.where} ${one.asset}`;
 /** Read once for each list: a price that moves doesn't go through years of trades again. */
 const read = new WeakMap<readonly Moved[], Map<string, Step[]>>();
-function everyStep(moved: readonly Moved[]): ReadonlyMap<string, readonly Step[]> {
+export function everyStep(moved: readonly Moved[]): ReadonlyMap<string, readonly Step[]> {
   const known = read.get(moved) ?? readSteps(moved);
   read.set(moved, known);
   return known;
@@ -175,13 +176,37 @@ export function sinceNobodyKnows(one: Of, unlisted: Unlisted, covers: readonly C
   return left > ZERO && (AS_NOW.has(where) || cameUnseen(one, left, covers)) ? left : ZERO;
 }
 
+/** Coins that no move explains: how many, and what they are worth now. */
+export interface Unseen {
+  readonly asset: string;
+  readonly many: Scaled;
+  readonly value: Scaled;
+}
+function unseenOf(one: Of, worth: Scaled, unlisted: Unlisted, covers: readonly Covers[]): Unseen | null {
+  const [{ asset }, amount] = [one, dec(one.amount) ?? ZERO];
+  const old = sinceNobodyKnows(one, unlisted, covers);
+  if (old <= ZERO) return null;
+  return old >= amount ? { asset, many: amount, value: worth } : { asset, many: old, value: (worth * old) / amount };
+}
+/** All of them, each coin once. */
+export function unseenIn(holdings: readonly Of[], unlisted: (of: Of) => ReturnType<Unlisted>, covers: readonly Covers[]): Unseen[] {
+  const all = new Map<string, Unseen>();
+  for (const one of holdings) {
+    const worth = dec(one.value);
+    const is = worth === null ? null : unseenOf(one, worth, () => unlisted(one), covers);
+    const was = is && all.get(is.asset);
+    if (is) all.set(is.asset, was ? { ...is, many: add(was.many, is.many), value: add(was.value, is.value) } : is);
+  }
+  return [...all.values()];
+}
+
 type Counts = Pick<Holding, 'where'> & { readonly asset: string; readonly amount: Scaled; readonly value: Scaled };
 /** What a coin counts as in the past of the total. What no move explains stands as the dollars it is worth now, for nobody knows that its price made them anything. */
 export function countsAs(one: Of, worth: Scaled, unlisted: Unlisted, covers: readonly Covers[]): Counts[] {
   const [{ where, asset }, amount] = [one, dec(one.amount) ?? ZERO];
-  const old = sinceNobodyKnows(one, unlisted, covers);
-  if (old <= ZERO) return [{ where, asset, amount, value: worth }];
-  const still = old >= amount ? worth : (worth * old) / amount;
+  const left = unseenOf(one, worth, unlisted, covers);
+  if (left === null) return [{ where, asset, amount, value: worth }];
+  const [old, still] = [left.many, left.value];
   const known: Counts[] = old >= amount ? [] : [{ where, asset, amount: sub(amount, old), value: sub(worth, still) }];
   return [...known, { where, asset: 'USDC', amount: still, value: still }];
 }

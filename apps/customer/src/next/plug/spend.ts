@@ -2,7 +2,7 @@
  * "You can spend": what somebody can pay with now, without an open trade paying for it. Both figures come from `@intafaced/spendable`, which the
  * services ask too. A screen shows them and adds nothing up itself: what may leave trading is no part of `now`, it takes minutes and a yes of its own.
  */
-import type { Dec, Live, MarketId } from '../plug.ts';
+import type { Dec, Live, MarketId, Time } from '../plug.ts';
 
 export type Pocket = 'spending' | 'savings' | 'wallet';
 export interface SpendNow {
@@ -26,6 +26,11 @@ export interface SpendNow {
   readonly bills: { readonly amount: Dec; readonly many: number; readonly name: string; readonly due: number } | null;
   /** Null: that one couldn't be read. It is no zero, and `now` is without it. */
   readonly parts: readonly { readonly pocket: Pocket; readonly amount: Dec | null }[];
+  /**
+   * Only on an old one: the last reading in which every place had answered and payments could go. What goes silent leaves the figures above, so they are
+   * no longer what stood there at that time. Left out: there was none.
+   */
+  readonly earlier?: { readonly at: Time; readonly of: SpendNow };
 }
 export interface FromTrading {
   /** The most that may leave, the exchange's fee included, in whole cents. Null: nobody can tell. */

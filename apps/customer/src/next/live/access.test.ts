@@ -84,7 +84,7 @@ function stand(
           typedData:
             intent.kind === 'approve_builder_fee'
               ? (wrong?.fee ?? approveFee(BUILDER, '0.005%'))
-              : { domain: {}, types: {}, primaryType: 'UserSetAbstraction', message: {} },
+              : { domain: { name: 'INTAFACED Practice' }, types: {}, primaryType: 'UserSetAbstraction', message: {} },
           digest: `0x${'2'.repeat(64)}`,
         },
       };
@@ -115,6 +115,8 @@ function stand(
       }
       return { ok: true, data: (await said(path, opts.body)) as T };
     },
+    /** What a wallet signs to be connected for trading. */
+    call: async () => ({ ok: true, data: { challenge: 'TEST', message: 'TEST: connect' } }) as never,
   };
   const sign = vi.fn(async () => ({ status: 'signed' as const, signature: '0x1' as const }));
   const watch = () => () => {};
@@ -234,6 +236,22 @@ describe('trading that our service gives no answer about', () => {
     expect(sign).not.toHaveBeenCalled();
     expect(asked.filter((path) => path.includes('submit'))).toEqual([]);
   });
+});
+
+// Catches: "The exchange did not take it." to somebody who said no in MetaMask to connecting it for trading, where nothing had gone to the exchange.
+it('says that the wallet turned it down when the no was to connecting it for trading', async () => {
+  const { access, sign, waiting, asked } = stand({}, [], undefined, undefined, 0, { startSays: 'trade.wallet_connection_none' });
+  const look = access.look();
+  await vi.waitFor(() => expect(waiting).toHaveLength(1), QUICK);
+  waiting[0]!.answer(false);
+  await inTime(look);
+  sign.mockResolvedValueOnce({ status: 'rejected' } as never);
+  expect(await inTime(access.allow('trading'))).toEqual({
+    refused: 'next.wallet_rejected',
+    words: 'You turned it down in your wallet.',
+  });
+  expect(sign).toHaveBeenCalledTimes(1);
+  expect(asked.filter((path) => path.includes('submit'))).toEqual([]);
 });
 
 // Catches: a wallet that signs whatever our service hands it, so that a wrong answer lets somebody else trade or takes a higher fee.

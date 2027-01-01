@@ -4,14 +4,14 @@ The owner picked the look. His newest word wins over this page and over the code
 
 **Open a finished screen of the same product beside yours.** It teaches more than this page.
 
-| In `apps/customer/src/next/` | The desk, `ui/desk/` | The rest of the desktop, `ui/glass/` | The phone, `ui/phone/` |
-|---|---|---|---|
-| Feels like | a professional's instrument: near black, flat, dense, charts first | dark liquid glass over something that barely moves | the same glass, for one thumb |
-| Main button | flat, the side's colour in its letters and a thin line | clear dark glass with a brighter rim | the same glass, at the foot |
-| The yes in the review | Confirm, or Enter | hold | hold |
-| Letters | 12, small 11, headings 13; rows of 24 | 34, 15, 12.5, 11 | 34, 16, 13, 11 |
-| Values | `look/tokens.css`, `look/controls.css`, `desk.css` | `glass.css`, `primary.css`, `ui/press.css` | `phone.css`, and the same two |
-| Parts | `look/index.tsx`, `parts/` | `parts.tsx`, `stage-parts.tsx`, `pool.tsx` | `sheet.tsx`, `forms.tsx`, `pool.tsx` |
+| In `apps/customer/src/next/` | The desk, `ui/desk/`                                               | The rest of the desktop, `ui/glass/`               | The phone, `ui/phone/`               |
+| ---------------------------- | ------------------------------------------------------------------ | -------------------------------------------------- | ------------------------------------ |
+| Feels like                   | a professional's instrument: near black, flat, dense, charts first | dark liquid glass over something that barely moves | the same glass, for one thumb        |
+| Main button                  | flat, the side's colour in its letters and a thin line             | clear dark glass with a brighter rim               | the same glass, at the foot          |
+| The yes in the review        | Confirm, or Enter                                                  | hold                                               | hold                                 |
+| Letters                      | 12, small 11, headings 13; rows of 24                              | 34, 15, 12.5, 11                                   | 34, 16, 13, 11                       |
+| Values                       | `look/tokens.css`, `look/controls.css`, `desk.css`                 | `glass.css`, `primary.css`, `ui/press.css`         | `phone.css`, and the same two        |
+| Parts                        | `look/index.tsx`, `parts/`                                         | `parts.tsx`, `stage-parts.tsx`, `pool.tsx`         | `sheet.tsx`, `forms.tsx`, `pool.tsx` |
 
 What both sizes share lies once in `ui/rooms/`, `ui/columns/` and `ui/you/`.
 

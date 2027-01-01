@@ -341,7 +341,7 @@ async function play(options: DayOptions): Promise<Day> {
         .filter(({ kind }) => !quiet.has(kind.name))
         .flatMap(({ kind: { name, givesBack } }) =>
           [false, ...(givesBack === true ? [true] : [])].map((isBack) => {
-            const own = book.deals.filter((d) => d.part === name && d.isBack === isBack);
+            const own = book.deals.filter((d) => d.part === name && d.isBack === isBack && !d.isTry);
             return [isBack ? `${name}, what goes back` : name, [own.length, own.filter(book.everPaid).length]];
           }),
         ),

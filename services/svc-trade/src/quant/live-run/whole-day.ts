@@ -19,6 +19,9 @@ export interface OpenPosition extends Exposure {
   readonly stops: readonly UserVenueOrder[];
   readonly covered: boolean;
 }
+/** What was set aside for a position and what that one made since, where nothing else stands behind it. That money stands behind no other one. */
+const setAside = ({ marginMode, margin, unrealisedPnl }: UserVenuePosition) =>
+  marginMode === 'isolated' ? { setAside: add(margin, unrealisedPnl) } : {};
 
 export interface AccountStands {
   readonly equity: Amount;
@@ -30,6 +33,8 @@ export interface AccountStands {
 export interface AccountNow extends AccountStands {
   /** What it made since the day began, with what is open at the price of now, its fees and its funding. */
   readonly day: Amount;
+  /** When the oldest part of what stands there was true, without the lists that its day is counted from. */
+  readonly stoodAt: Date;
 }
 
 export type FeeBps = (symbol: string) => Promise<Amount>;
@@ -50,7 +55,8 @@ export async function openPosition(position: UserVenuePosition, orders: readonly
     if (far === null) return trigger.price;
     return compare(trigger.price, far) < 0 === (position.side === 'long') ? trigger.price : far;
   }, null);
-  if (!covered || farthest === null) return { symbol: position.symbol, position, stops, covered: false, notional, lossAtStop: notional };
+  const every = { symbol: position.symbol, position, stops, notional, ...setAside(position) };
+  if (!covered || farthest === null) return { ...every, covered: false, lossAtStop: notional };
   // A stop on the winning side of the price can only cost what closing costs.
   const isPast = position.side === 'long' ? compare(farthest, position.markPrice) > 0 : compare(farthest, position.markPrice) < 0;
   const exit = await feeBps(position.symbol);
@@ -60,7 +66,7 @@ export async function openPosition(position: UserVenuePosition, orders: readonly
     stop: farthest,
     feeBps: { entry: ZERO, exit },
   });
-  return { symbol: position.symbol, position, stops, covered: true, notional, lossAtStop: loss };
+  return { ...every, covered: true, lossAtStop: loss, stop: { isLong: position.side === 'long', size: position.size, at: farthest } };
 }
 
 /** What stands on an account now: that is known also while its day can't be counted. */
@@ -78,11 +84,24 @@ export async function accountStands(venue: UserVenue, account: UserVenueAccount,
 export async function accountNow(
   venue: UserVenue,
   account: UserVenueAccount,
-  { asset, now, days, feeBps }: { readonly asset: string; readonly now: Date; readonly days: DayCounter; readonly feeBps: FeeBps },
+  {
+    asset,
+    now,
+    days,
+    feeBps,
+    fresh = false,
+  }: {
+    readonly asset: string;
+    readonly now: Date;
+    readonly days: DayCounter;
+    readonly feeBps: FeeBps;
+    /** Asks for the trades of the day anew, where the answer of a moment ago could lack the last one. */
+    readonly fresh?: boolean;
+  },
 ): Promise<AccountNow> {
   const [stands, day] = await Promise.all([
     accountStands(venue, account, feeBps),
-    days.count(venue, account, { asset, since: startOfUtcDay(now) }),
+    days.count(venue, account, { asset, since: startOfUtcDay(now), fresh }),
   ]);
   return withDay(stands, day);
 }
@@ -90,12 +109,14 @@ export async function accountNow(
 export const withDay = (stands: AccountStands, day: { readonly result: Amount; readonly asOf: Date }): AccountNow => ({
   ...stands,
   day: day.result,
+  stoodAt: stands.asOf,
   asOf: oldest([stands, day]),
 });
 
 const oldest = (parts: readonly { readonly asOf: Date }[]): Date => new Date(Math.min(...parts.map(({ asOf }) => asOf.getTime())));
 
 const MOVE_READS = 3;
+const CENT = parseAmount('0.01');
 
 /** What an account made since it was opened: what it is worth, without the money that was moved to it or from it. */
 export async function madeSinceOpened(venue: UserVenue, account: UserVenueAccount): Promise<Amount> {
@@ -108,6 +129,21 @@ export async function madeSinceOpened(venue: UserVenue, account: UserVenueAccoun
     return before.reduce((made, one) => (one.direction === 'in' ? sub(made, one.amount) : add(made, one.amount)), equity);
   }
   throw new Unreadable('money kept moving while the account was read');
+}
+
+/**
+ * An account that got all of its money today made the same by its trades as by what it is worth. Where the two differ, money came or went that the
+ * exchange doesn't list yet, and nobody knows what was made. Only for one with nothing open: a price that moves between two looks is no such money.
+ */
+export async function isExplained(
+  venue: UserVenue,
+  account: UserVenueAccount,
+  { day, since }: { readonly day: Amount; readonly since: Date },
+): Promise<boolean> {
+  const moves = (await venue.ownMoves?.(account))?.value ?? [];
+  if (moves.some(({ movedAt }) => movedAt < since)) return true;
+  const apart = sub(await madeSinceOpened(venue, account), day);
+  return compare(isNegative(apart) ? sub(ZERO, apart) : apart, CENT) <= 0;
 }
 
 export interface WholeDay {

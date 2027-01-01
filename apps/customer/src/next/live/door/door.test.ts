@@ -46,6 +46,7 @@ function door(says: Record<string, Said>, outer: Said = () => yes({ next: 'sign_
       who = one;
     },
     endedByFreeze: () => frozen,
+    leads: async (code) => (code === 'F3VgSKeCTZf1anc5' ? '@nightdesk invites you to Night desk. You join after this.' : null),
     look,
     wallet,
     fromMail: () => {
@@ -99,6 +100,21 @@ describe('the door', () => {
     expect(two.at()).toMatchObject({ at: 'in' });
     two.freezes();
     expect(two.at()).toMatchObject({ at: 'name', ended: 'freeze' });
+  });
+  // Catches: somebody who makes their account for a leader's group and reads nothing of it there, or reads it at a door they came to for something else.
+  it('says which leader invited them, for as long as they go back to that link', async () => {
+    const one = door({});
+    await one.enter({ do: 'open', back: '/join/F3VgSKeCTZf1anc5', fresh: true });
+    await vi.waitFor(() =>
+      expect(one.at()).toMatchObject({
+        at: 'name',
+        invite: { state: 'good', words: '@nightdesk invites you to Night desk. You join after this.' },
+      }),
+    );
+    const other = door({});
+    await other.enter({ do: 'open', back: '/join/leads-nowhere' });
+    await Promise.resolve();
+    expect(other.at()).toMatchObject({ at: 'name', invite: null });
   });
   it('signs in with a mailed code and leads back to where they were', async () => {
     const one = door({ loginCodeRequest: CODE_SENT, loginWithCode: () => yes(session()) });
@@ -181,6 +197,22 @@ describe('the door', () => {
     one.look.mockImplementation(async () => void one.comesIn());
     await one.enter(order);
     expect(one.at().at).toBe('in');
+  });
+
+  // Catches: a Spanish mail for somebody whose page is in English, or the other way round.
+  it('asks for the mail in the language the page speaks, whatever the browser prefers', async () => {
+    vi.stubGlobal('navigator', { languages: ['es-AR', 'en'] });
+    for (const [lang, asks] of [
+      ['en', {}],
+      ['es', { lang: 'es' }],
+    ] as const) {
+      vi.stubGlobal('document', { documentElement: { lang } });
+      const one = door({ loginCodeRequest: CODE_SENT });
+      await one.enter({ do: 'open' });
+      await one.enter({ do: 'send a code', to: 'me@example.com' });
+      expect(one.sent.find(({ path }) => path === 'loginCodeRequest')?.input).toEqual({ identifier: 'me@example.com', ...asks });
+    }
+    vi.unstubAllGlobals();
   });
 
   // Catches: two codes in the mail after a double press, of which the first no longer works.

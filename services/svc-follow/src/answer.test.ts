@@ -3,7 +3,7 @@ import { termsSchema } from '@intafaced/follow-contract';
 import { EXAMPLES } from '@intafaced/follow-contract/examples';
 import { parseAmount as $ } from '@intafaced/ledger-client/money';
 import { expect, it } from 'vitest';
-import { dollars, percentLost, says, settledAnswer, soFarOf, sumTerms } from './answer.js';
+import { dollars, dollarsLost, percentLost, says, settledAnswer, soFarOf, sumTerms } from './answer.js';
 import type { AccountReading } from './source.js';
 
 const terms = termsSchema.parse({});
@@ -22,7 +22,7 @@ const nobody: AccountReading = {
   moves: [],
   purse: { kept: null, dollars: null, futures: [], moves: null },
 };
-const market = { tape: {} as Tape, reading: nobody, terms, sum, gapsUnknown: 0, bitcoin: [] };
+const market = { tape: {} as Tape, reading: nobody, terms, sum, gapsUnknown: 0, stopFails: new Set<string>(), bitcoin: [] };
 
 const gotWith = (theirTrades: string) =>
   Object.assign({} as Answer, {
@@ -65,9 +65,14 @@ it('no cost is told as something that spared money', () => {
 
 // Catches: "What spared you the most: your own limits" for somebody who had switched them off (#21492).
 it('calls nothing their own limits where they trade as large as the trader', () => {
-  const text = (mostPerMarket: string, held: { limited: number; stopped: number; stoppedAtMs: number | null }, amount = '190') => {
+  const text = (
+    mostPerMarket: string,
+    held: { limited: number; stopped: number; stoppedAtMs: number | null },
+    amount = '190',
+    stop?: string,
+  ) => {
     const got = gotWith('800');
-    const asked = termsSchema.parse({ mostPerMarket, mostLeverage: '50' });
+    const asked = termsSchema.parse({ mostPerMarket, mostLeverage: '50', ...(stop && { stop }) });
     const rests = { ...market, terms: asked, sum: sumTerms(asked, { untilMs: sum.untilMs, appFeeBps: sum.appFeeBps }) };
     return says(Object.assign(got, { follower: { ...got.follower, ...held } }), rests, [{ step: 'limits', amount }]).join(' ');
   };
@@ -80,6 +85,10 @@ it('calls nothing their own limits where they trade as large as the trader', () 
   expect(text('50', { limited: 0, stopped: 3, stoppedAtMs: null })).toContain('spared you the most: your stops, $190.');
   // The control: with their own limits on, it says so.
   expect(text('1', { limited: 9, stopped: 3, stoppedAtMs: null })).toContain('spared you the most: your own limits, $190.');
+  // With a stop nothing is borrowed, so it is their own money that held them back.
+  expect(text('50', { limited: 9, stopped: 3, stoppedAtMs: null }, '190', '0.1')).toContain(
+    'spared you the most: trading without borrowed money and your stops, $190.',
+  );
 });
 
 // Catches: "the exchange may have closed everything" beside a lower end of $1,049, where only one position on its own margin can have ended (a real trader).
@@ -142,6 +151,11 @@ it('a day that ended above by what is known, and isn’t sure, is told as that',
 // Catches: a gain told larger or a loss told smaller than it was, by the rounding of a sentence.
 it('rounds against whoever hopes', () => {
   expect(['1048.079', '-0.001', '1234567.5'].map((text) => dollars($(text)))).toEqual(['$1,048.07', '−$0.01', '$1,234,567.50']);
+  expect(['36.1101', '36.11', '0'].map((text) => dollarsLost($(text)))).toEqual(['$36.12', '$36.11', '$0']);
+  // Said without a sign, and still the same cent as the bar beside it (#22443).
+  const told = says(Object.assign(gotWith('1500'), { theyMade: $('-0.0357661') }), market, [{ step: 'exchange_fee', amount: '-36.1101' }]);
+  expect(told.join(' ')).toContain('the exchange’s fee, $36.12.');
+  expect(told).toContain('They themselves lost 3.6%, which is $35.77 on your money.');
   expect(['0.1161', '0.116', '0'].map((text) => percentLost($(text)))).toEqual(['11.7%', '11.6%', '0%']);
 });
 

@@ -61,6 +61,8 @@ export interface OutboundMessage {
   readonly tag?: string;
   /** When it happened. A phone that was off shows it once it's back, and then says since when it stands. */
   readonly at?: Date;
+  /** A moment that the body names as `text`. A device puts its own local time there (`push-sw.js`). */
+  readonly moment?: { readonly text: string; readonly at: number };
   readonly href: string | null;
   readonly locale: string;
   readonly address: string;
@@ -72,7 +74,7 @@ export interface DeliveryReceipt {
 }
 
 /**
- * What a phone is told while the app is closed. `always`: a trade or a shop's money in danger, or a bill that didn't go out, which only the switch of the device itself silences. `choice`: what the person can switch off by itself (`preferences/categories.ts`). Anything else never leaves the app this way.
+ * What a phone is told while the app is closed. `always`: a trade, a shop's money or their own protected money in danger, or a bill that didn't go out, which only the switch of the device itself silences. `choice`: what the person can switch off by itself (`preferences/categories.ts`). Anything else never leaves the app this way.
  * The beta's gateway keeps the same list (`tooling/beta/beta-push-gateway.mjs`), and its test compares the two.
  */
 const PHONE_KINDS: Readonly<Record<string, 'always' | 'choice'>> = {
@@ -91,6 +93,19 @@ const PHONE_KINDS: Readonly<Record<string, 'always' | 'choice'>> = {
   'trade.risk.liquidation': 'always',
   'bank.bill.missed': 'always',
   'bank.shop.other_number': 'always',
+  'protocol.protected_account.own.payment_asked': 'always',
+  'protocol.protected_account.own.leave_asked': 'always',
+  'protocol.protected_account.own.change_asked': 'always',
+  'protocol.protected_account.own.daily_changed': 'always',
+  'protocol.protected_account.own.allowance_given': 'always',
+  'protocol.protected_account.own.all_stopped': 'always',
+  'protocol.protected_account.own.owner_named': 'always',
+  'protocol.protected_account.own.owner_overruled': 'always',
+  'protocol.protected_account.own.claim_stopped': 'always',
+  'protocol.protected_account.own.owner_changed': 'always',
+  'protocol.protected_account.own.heir_waits': 'always',
+  'protocol.protected_account.own.unfollowed': 'always',
+  'protocol.protected_account.own.own_account': 'always',
   'trade.fill': 'choice',
   'trade.wait.ready': 'choice',
   'trade.wait.ended': 'choice',

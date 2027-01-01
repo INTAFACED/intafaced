@@ -40,6 +40,7 @@ const seen = ({ free = '0', most = '9000', of = plan(), moves = [] as readonly M
 
 it('says what the win covers of the next bill, after the fee and never a cent more than it made', () => {
   expect(winPays(won, seen(), now)).toEqual({
+    to: 'spending',
     out: '1085.18',
     arrives: '1084.18',
     words: 'Into Spending, after the $1.00 fee',
@@ -55,6 +56,33 @@ it('says what the win covers of the next bill, after the fee and never a cent mo
   expect(says('0', [bill(), bill({ id: 's', name: 'Studio', amount: '40', dueAt: '2027-01-05T00:00:00.000Z' })])).toContain(
     'Studio, $40.00',
   );
+});
+// Catches: another amount on the button than what arrives, a loss offered as money made, and the Spending sentence for dollars that go into the wallet.
+it('into the own wallet it says what was made and what the way costs, and no more than may leave', () => {
+  const into = (more: Parameters<typeof seen>[0] = {}): Seen => ({
+    ...seen({ ...more, of: plan({ paydayTo: 'wallet', bills: [bill()] }) }),
+    fee: '1',
+  });
+  expect(winPays({ ...won, net: '42.109' }, into(), now)).toEqual({
+    to: 'wallet',
+    out: '42.1',
+    arrives: '41.1',
+    words: '$42.10 made. The fee is $1.00',
+    friday: null,
+  });
+  expect(winPays({ ...won, net: '42.1' }, into({ most: '30' }), now)).toMatchObject({
+    out: '30',
+    arrives: '29',
+    words: '$42.10 made. $30.00 of it can leave now. The fee is $1.00',
+  });
+  expect(winPays({ ...won, net: '-42.1' }, into(), now)).toBeNull();
+  expect(winPays({ ...won, net: '42.1' }, into({ moves: [move({ amount: '42.1', to: { where: 'wallet' } })] }), now)).toBeNull();
+  // Nobody says what it costs: then nothing is offered.
+  expect(winPays(won, { ...into(), fee: null }, now)).toBeNull();
+});
+it('doesn’t say what a bill still needs while nobody says what is in Spending', () => {
+  const beside = { ...seen({ of: plan({ bills: [bill()] }) }), spending: known(null) };
+  expect(winPays(won, beside, now)?.words).toBe('Into Spending, after the $1.00 fee');
 });
 it('offers no more than may leave, and never the same win twice', () => {
   expect(winPays(won, seen({ most: '700.5' }), now)?.out).toBe('700.5');

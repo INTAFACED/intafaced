@@ -13,11 +13,12 @@ import { ordinaryIn } from '../../base/command/everyday.ts';
 import { asksWhichDollars, badNumberIn, numbersIn, priceWord, readsAsDollars, unclearDollars } from '../../base/command/numbers.ts';
 import { overTime, spreads } from '../../base/command/over-time.ts';
 import { isSale, ownSale, ownThing } from '../../base/command/own-sale.ts';
-import { ordinary } from '../../base/command/ordinary.ts';
+import { asksAfford, ordinary } from '../../base/command/ordinary.ts';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { ownMoney } from '../../base/command/own-money.ts';
 import { marketsOf } from '../../base/command/rows.ts';
 import { PAYS_SELF } from '../../base/command/room-names.ts';
+import { LADDER } from '../../base/command/several-orders.ts';
 import { amountOf, describe } from '../../base/command/words.ts';
 import { alsoNow } from '../../base/also.ts';
 import { coinAt, doubtsOf, heldWords, holdsNone } from '../../base/also-said.ts';
@@ -253,6 +254,8 @@ export interface Opens {
   verb: string;
   /** The sentence can mean several things, and this is one of them. */ which?: true;
   /** An amount was said that this form can't take, and its note says so: it opens and asks for it. */ asks?: true;
+  /** The sentence says more than this form holds: another amount or price, or a number of orders. `told`: its words say so. Otherwise nobody would hear of it. */
+  leaves?: 'told' | 'untold';
 }
 const SET = '(?:(?:set|move|change|put|place|add|make|create|raise|lower) )?(?:up )?(?:a |an |my |the )?(?:new )?';
 const DEEDS: readonly (readonly [Deed, RegExp])[] = [
@@ -364,6 +367,8 @@ export function formsOf(plug: Plug, words: string): readonly Opens[] {
   )
     return [];
   if (unclearDollars(words)) return [];
+  // "Can I afford a 5000 btc long" is that trade, and its line asks what is missing.
+  if (asksAfford(words) && ordinary(words, (w) => calls.has(w) || said.has(w))) return [];
   // No form that looks for somebody called "myself", unless they saved one under that name.
   if (PAYS_SELF.test(words.trim()) && !known(plug.money?.people.read())?.some((p) => /^(?:me|myself)$/i.test(p.name?.trim() ?? '')))
     return [];
@@ -372,7 +377,9 @@ export function formsOf(plug: Plug, words: string): readonly Opens[] {
   // Who sells what is theirs is never offered more of a short, nor to buy one back: the line says that they have a short there.
   const shorted = (x: Asset | null): boolean =>
       !!x && !!known(plug.positions.read())?.some((p) => p.side === 'short' && marketsBy(plug).get(p.market)?.base === x.symbol),
-    all = formsIn(plug, words).filter((f) => !own || (f.deed !== 'short' && !(f.deed === 'close' && shorted(f.asset))));
+    all = formsIn(plug, words).filter(
+      (f) => f.leaves !== 'untold' && (!own || (f.deed !== 'short' && !(f.deed === 'close' && shorted(f.asset)))),
+    );
   // No form fills in one dollar for "1.000" where a thousand may be meant: the line itself asks which.
   return all.length && readsAsDollars(words, (line) => formsIn(plug, line).map(({ page }) => dollarsIn(page))) ? [] : all;
 }
@@ -393,6 +400,8 @@ function formsIn(plug: Plug, words: string): readonly Opens[] {
   const line = plug.say?.(numbersIn(typed), null, { owns: true }),
     meant = line?.meant;
   if (meant === null || line?.problems.some((p) => asksWhichDollars(p.words))) return [];
+  // Several orders over a range of prices: a form holds one, and would leave the others and both prices out.
+  if (LADDER.test((meant ?? typed).trim())) return [];
   // As it was typed: its capitals are what tells a typing mistake.
   const text = meant ?? typed,
     shelf = marketsOf(plug),
@@ -562,6 +571,13 @@ function priceIn(rest: string): { at: string | null; meets: boolean; left: strin
     left: `${rest.slice(0, hit.index)} ${rest.slice(hit.index + hit[0].length)}`.trim(),
   };
 }
+/** "In 3 steps", "half at 59", "three times": several orders, where a form holds one. */
+const SEVERAL =
+  /^(?:steps?|parts?|pieces?|tranches?|rungs?|orders?|buys?|bids?|entries|limits|times|twice|thrice|each|halves|thirds?|quarters|split|spread|scaled?|layer(?:s|ed)?|ladder(?:s|ed)?|grid|dca|between)$/;
+/** What is left of a sentence once its price is out of it has one number, which says how much. Another one, or a word for several orders, has no place in the form. */
+const saysMore = (x: Asset, left: string, first: RegExpExecArray | null): boolean =>
+  (!!first && /\d/.test(left.slice(0, first.index) + left.slice(first.index + first[0].length))) ||
+  left.split(/[\s,;]+/).some((w) => SEVERAL.test(w) && !callsIt(x, w));
 const IN_DOLLARS = 'Amounts and prices here are in dollars. Fill them in again.';
 /** "100 euros of bitcoin" is no $100, and "0.5 btc at 70000 euros" no sale at once: with other money in it, a form takes no amount and no price from a sentence, and says so. Of the euro's own market, "500 eur" is a size. */
 const amountsOf = (x: Asset, rest: string): string => (withoutForeign(`1 ${x.symbol}`) ? withoutForeign(rest) : rest);
@@ -604,14 +620,14 @@ function withoutNames(plug: Plug, said: string): string {
 }
 function standing(p: Held, what: 'stop' | 'target'): string {
   const c = what === 'stop' ? currentStop(p) : null;
-  const word = what === 'stop' ? stopNoun(p.coin ? 'coin' : p.side) : 'target';
+  const word = what === 'stop' ? stopNoun(p.coin ? 'coin' : p.side) : 'take profit';
   if (c?.is === 'fired') return `Its ${word} fired and is still filling.`;
   const last = p[what];
   if (p.read !== 'known')
     return p.read === 'old' && last
       ? `Its ${word} can’t be read right now. Last at ${exactWords(last.trigger)}.`
       : `Its ${word} can’t be read right now, so it may have one.`;
-  if (c?.is === 'late') return `It closes by force before its ${word}.`;
+  if (c?.is === 'late') return `It would be liquidated before its ${word}.`;
   const exit = p[what];
   if (!exit) return what === 'stop' ? 'It has none: all of it can go.' : 'It has none yet.';
   const part = c?.is === 'part' ? ` for ${shareCovered(c, p.size)} of it` : c?.is === 'unsure' ? `, but ${unsureSays(c, word)}` : '';
@@ -821,12 +837,14 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         : chases
           ? `A coin can only wait for a ${way === 'buy' ? 'lower' : 'higher'} price than now.`
           : EXIT_IN.test(rest)
-            ? 'A coin gets its stop and its target once it is yours: this leaves them out.'
+            ? 'Stop loss and take profit can be set once you own the coin. They’re left out here.'
             : note,
       { k: 'swap', id: x.id, way, ...(amount ? { amount } : {}), ...(price ? { at: price } : {}) },
       amount ? 'Go on' : 'Say how much',
     );
-    return foreign ? { ...form, note: IN_DOLLARS, asks: true } : form;
+    if (foreign) return { ...form, note: IN_DOLLARS, asks: true };
+    if (secondPrice || chases) return { ...form, leaves: 'told' };
+    return saysMore(x, cleanLeft, first) ? { ...form, leaves: 'untold' } : form;
   };
   const eachTrade = (d: Deed, make: (p: Position, x: Asset) => Opens): Opens[] =>
     positions
@@ -853,7 +871,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
     of(
       deed,
       x,
-      `How much ${x.name ?? x.symbol} you have isn’t known now`,
+      `Your ${x.name ?? x.symbol} balance is unknown right now`,
       `${leftOut(unreadHere(plug, x.symbol))} Try again in a moment.`,
       { k: 'coin', id: x.id },
       `Open ${nameOf(x)}`,
@@ -998,7 +1016,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
                     isOld(plug.holdings)
                       ? `Checking how much ${a.name ?? a.symbol} you have`
                       : inOwn
-                        ? `How much ${a.name ?? a.symbol} you have isn’t known now`
+                        ? `Your ${a.name ?? a.symbol} balance is unknown right now`
                         : `You have no ${a.name ?? a.symbol} to sell`,
                     inOwn
                       ? inOwn

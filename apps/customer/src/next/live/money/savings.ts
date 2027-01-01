@@ -3,7 +3,7 @@
  * its place. What reads it comes in a file of its own (`live/rooms/savings`), so it is joined where the page is put together (`live/index.ts`).
  */
 import type { Overview } from '@intafaced/savings-contract';
-import { dec, ZERO } from '../../../data/decimal';
+import { add, dec, str, sub, ZERO } from '../../../data/decimal';
 import type { Dec, Known, Live } from '../../plug';
 import { userId } from '../services';
 import { derive, LOADING, reached, type Answer, type Get, type Store } from '../store';
@@ -69,6 +69,12 @@ const isIn = ({ plan, savings, moves }: Overview): boolean =>
   plan !== null ||
   (savings !== null && dec(savings.worth) !== ZERO) ||
   moves.some((one) => one.state === 'sending' || one.state === 'arrived');
+/**
+ * Their service knows of no yes of theirs and of no dollar that ever went in, and nothing goes in without it. So there is nothing, also while the network
+ * can't be seen, as for somebody whose wallet was made a moment ago.
+ */
+const neverSaved = ({ state, plan, canSignStop, moves, elsewhere }: Overview): boolean =>
+  state === 'off' && plan === null && !canSignStop && moves.length === 0 && elsewhere === undefined;
 /** Whoever hears from the savings service says it here. What is no longer there needn't be waited for next time. */
 export function heardOfSavings(user: string, now: Overview): void {
   if (!now.wallet) without = user;
@@ -110,11 +116,16 @@ const reading: Store<Known<Overview> | null> = derive((get) => {
 
 export interface InSavings {
   readonly worth: Dec;
+  /** What they made since the beginning: what lies there and all that came back, less all that went in. Left out: nothing ever went in. */
+  readonly grown?: Dec;
   /** The block it was read at, and the wallet on the same network. */
   readonly read?: Way['read'];
 }
 const readAt = ({ asOf, dollars }: Overview): Pick<Way, 'read'> =>
   asOf ? { read: { id: `wallet-${dollars.chainId}`, block: Number(asOf.block) } } : {};
+/** All three are of one block, so a move that no list shows yet never looks like something they made. */
+export const grownBy = ({ worth, putIn, takenOut }: { readonly worth: Dec; readonly putIn: Dec; readonly takenOut: Dec }): Dec =>
+  str(sub(add(dec(worth)!, dec(takenOut)!), dec(putIn)!));
 /** Null: nobody needs to hear of them. Somebody who has none finds the way in here once they answer, with nothing in it. */
 export function inSavings(get: Get): Answer<InSavings> | null {
   const user = get(userId);
@@ -140,8 +151,13 @@ export function inSavings(get: Get): Answer<InSavings> | null {
     if (Date.now() - now.at > OLD_MS) return unread;
   }
   const { savings } = now.value;
-  if (savings === null) return unread;
-  return { value: { worth: savings.worth, ...readAt(now.value) }, at: now.at, ...(now.is === 'old' ? { late: true } : {}) };
+  if (savings === null)
+    return now.is === 'known' && now.value.wallet && neverSaved(now.value) ? { value: { worth: '0' }, at: now.at } : unread;
+  return {
+    value: { worth: savings.worth, ...(dec(savings.putIn) === ZERO ? {} : { grown: grownBy(savings) }), ...readAt(now.value) },
+    at: now.at,
+    ...(now.is === 'old' ? { late: true } : {}),
+  };
 }
 /** For the list of what moved. While the savings don't answer, where they were last is enough to know that money went there. */
 export const savingsAt: Store<readonly string[]> = derive((get) => {

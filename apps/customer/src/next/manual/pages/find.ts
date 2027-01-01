@@ -83,5 +83,5 @@ export default {
     },
   ],
   act: { words: 'Open the Scanner', desktop: { room: 'desk', deskSearch: 'scanner' } },
-  next: ['first-trade', 'desk', 'walk-away'],
+  next: ['chart', 'first-trade', 'desk'],
 } satisfies Page;

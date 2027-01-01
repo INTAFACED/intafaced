@@ -27,7 +27,6 @@ export default {
     'can i spend',
     'spending',
     'trading account',
-    'wallet',
     'where is my money',
     'balance',
     'everything you have',
@@ -94,6 +93,7 @@ export default {
           ],
         },
         'Part of Trading is held as margin by your open trades and your waiting orders. Only the rest can leave.',
+        'While your limit for 24 hours keeps money back, **Transfer from Trading** isn’t shown: a transfer wouldn’t raise what you can spend today.',
       ],
     },
     {

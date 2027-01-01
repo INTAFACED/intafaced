@@ -13,6 +13,7 @@ import {
   createVenueAccountApi,
   createVenueWalletApi,
   depositCoin,
+  doorIn,
   nativeCurrency,
   networkLabel,
 } from '../../../../features/protocol/plain';
@@ -31,18 +32,19 @@ import { names } from '../../money/named';
 import { isFlying, peopleOf } from '../../money/moves';
 import { isDollar } from '../../money/past';
 import { withPlace } from '../../money/place-dollars';
+import { namedBySent } from '../../money/over-circle';
 import { askTill, depositRoute, spending, till, wallet, walletReads, type WalletChainState } from '../../money/reads';
 import { refusedAs, type Refusal } from '../../orders/words';
 import { wardSays } from '../../pay/limit-says';
-import { nextDoor } from '../../next-door';
 import { answered, api, made, owner, read, userId, venueStatus, walletNow } from '../../services';
 import { sign } from '../../wallet';
 import type { Entry } from './book';
 import { books, its, mine } from './own';
 import { soonOf, type Soon } from './pace';
-import { became, landed, next, nodeFor, pay, paysItself } from './pay';
+import { became, landed, looksFor, next, pay, paysItself, stays } from './pay';
 import type { Known, Purse } from './person';
 import { depositIn, rowOf, type Row } from './rows';
+import { goesThroughUs, handsIn, isHandedIn, isHandedInHome } from './hands-in';
 import { createSending, gone, networkOf, outFacts, type Passed, type SendingDeps, type Why } from './send';
 import { keeperOf, READING as BEING_READ, type InFacts, type OutFacts, type TillFacts } from './ways';
 
@@ -52,6 +54,8 @@ const hides = (chainId: number): boolean => walletHides(walletNow.read().connect
 /** Whether the wallet that is open here says itself that it is on another network than that one. */
 const isElsewhere = (get: Get, address: string | null, chainId: number): boolean => {
   const now = get(walletNow);
+  // where we read it ourselves, switching it would change nothing
+  if (address !== null && goesThroughUs(get, address, chainId) !== false) return false;
   return !!now.connected && now.address?.toLowerCase() === address?.toLowerCase() && now.chainId !== null && now.chainId !== chainId;
 };
 const AWAY = 'Your wallet can’t be read right now.';
@@ -76,7 +80,7 @@ const inNow = derive((get): InFacts | Why => {
   if (!has(to)) return why(to);
   if (rows === null) return UNKEPT;
   const route = to.value;
-  if (!route) return { why: 'The exchange takes no money from a wallet right now.' };
+  if (!route) return { why: 'The exchange isn’t accepting wallet deposits right now.' };
   const [coin, network] = [depositCoin(route), networkOf(route)];
   const on = wallet(get).find((one) => one.chainId === route.chainId);
   if (!on) return READING;
@@ -88,6 +92,7 @@ const inNow = derive((get): InFacts | Why => {
     };
   }
   const gas = nativeCurrency(route.chainId)?.symbol ?? on.gas ?? 'coin';
+  const [{ address }, hands] = [get(owner), get(handsIn)];
   if (on.unread.includes(coin) || on.unread.includes(gas)) return { why: AWAY };
   const holds = (asset: string) =>
     dec(
@@ -102,6 +107,7 @@ const inNow = derive((get): InFacts | Why => {
     network,
     may: sub(holds(coin), gone(route, rows, [], Date.now())),
     gas: { coin: gas, has: holds(gas) },
+    byUs: !route.circle && address !== null && has(hands) && isHandedInHome(hands.value, address, route),
   };
 });
 
@@ -109,7 +115,7 @@ const inNow = derive((get): InFacts | Why => {
 
 type Told = NonNullable<Extract<ReturnType<typeof till>, { value: unknown }>['value']>;
 function tillFacts({ into, leaves }: Told, rows: readonly Entry[], { takes, mined }: Soon): TillFacts {
-  const { up } = venueStatus.read();
+  const door = doorIn(venueStatus.read().up);
   const may = dec(leaves);
   return {
     coin: into.asset,
@@ -117,7 +123,7 @@ function tillFacts({ into, leaves }: Told, rows: readonly Entry[], { takes, mine
     fee: dec(into.fee),
     door: {
       chainId: into.chainId,
-      network: up?.deposit?.chainId === into.chainId ? networkOf(up.deposit) : networkLabel(into.chainId).name,
+      network: door?.chainId === into.chainId ? networkOf(door) : networkLabel(into.chainId).name,
       token: into.token,
       decimals: into.decimals,
       address: into.address,
@@ -143,8 +149,8 @@ const tillGlance = derive((get): TillFacts | Why => {
 
 type Token = Omit<Purse, 'has'>;
 /** The coins that are known by their contract: each network's own, what the exchange takes in, and what it pays out. */
-function tokensOf({ up }: { up: Pick<VenueUp, 'chainId' | 'deposit' | 'withdrawalNetworks'> | null }): Token[] {
-  const route = up?.deposit ?? null;
+function tokensOf({ up }: { up: Pick<VenueUp, 'chainId' | 'deposit' | 'circleDeposit' | 'withdrawalNetworks'> | null }): Token[] {
+  const route = doorIn(up);
   const dollar = route ? depositCoin(route) : 'USDC';
   return [...new Set([up?.chainId ?? APP_CHAIN_ID, APP_CHAIN_ID])].flatMap((chainId): Token[] => {
     const own = nativeCurrency(chainId);
@@ -172,7 +178,7 @@ async function pursesNow(address: string): Promise<readonly Purse[] | Refusal> {
   const rows = await Promise.all(
     [...new Set(tokens.map((one) => one.chainId))].map(async (chainId): Promise<Purse[]> => {
       const here = tokens.filter((one) => one.chainId === chainId);
-      const node = nodeFor(address, chainId);
+      const node = looksFor(address, chainId);
       // each under its own name: two coins can be called the same
       const asked = here.map((one) => ({ address: one.token, symbol: one.token ?? 'own', decimals: one.decimals }));
       const now = node ? await readWallet(node, chainId, address, asked) : null;
@@ -190,7 +196,7 @@ async function pursesNow(address: string): Promise<readonly Purse[] | Refusal> {
  * returns `has: null` (unknown) so old balances are never treated as spendable.
  */
 export function pursesFromReads(
-  up: Pick<VenueUp, 'chainId' | 'deposit' | 'withdrawalNetworks'> | null,
+  up: Pick<VenueUp, 'chainId' | 'deposit' | 'circleDeposit' | 'withdrawalNetworks'> | null,
   chains: readonly WalletChainState[],
 ): readonly Purse[] {
   const byChain = new Map(chains.map((one) => [one.chainId, one.state]));
@@ -243,33 +249,6 @@ const level = derive((get): Answer<boolean> => {
   const user = get(userId);
   return user === null ? { missing: 'unread', why: 'Sign in first.' } : answered(get(levelOf(user)));
 });
-/**
- * What our service hands in for a wallet that we made: which dollars, on which network. Null: nothing. Asked only where People pay runs, and kept for a minute,
- * because whoever pays asks the service itself.
- */
-const handsInOf = perKey((user) =>
-  read(
-    `next-hands-in:${user}`,
-    async (signal) => {
-      const { overviewSchema } = await import('@intafaced/personal-pay-contract');
-      const now = await api.read().scopedRest('people-pay', '/v1/overview', overviewSchema, { signal });
-      if (!now.ok) return now;
-      const { addresses, service, seesNetwork, chainId, token } = now.data.standing;
-      const coin = addresses && service === 'on' && seesNetwork ? { chainId, token: token.toLowerCase() } : null;
-      return { ok: true as const, data: { value: coin, asOf: new Date().toISOString() } };
-    },
-    60_000,
-  ),
-);
-const handsIn = derive((get): Answer<{ readonly chainId: number; readonly token: string; readonly owner: string } | null> => {
-  const [user, own, rooms] = [get(userId), get(made)?.wallet?.address, get(nextDoor)];
-  if (user === null || !own || rooms.is !== 'known' || !rooms.value.some((one) => one.name === 'people-pay')) return { value: null, at: 0 };
-  const now = answered(get(handsInOf(user)));
-  return has(now) ? { ...now, value: now.value && { ...now.value, owner: own.toLowerCase() } } : now;
-});
-type HandsIn = NonNullable<Extract<ReturnType<(typeof handsIn)['read']>, { value: unknown }>['value']>;
-const isHandedIn = (one: HandsIn | null, address: string, { chainId, token }: { chainId: number; token: string | null }): boolean =>
-  one !== null && one.owner === address.toLowerCase() && one.chainId === chainId && one.token === token?.toLowerCase();
 const people = derive((get): Answer<Known> => {
   const now = get(listed);
   if (!has(now)) return now;
@@ -365,7 +344,12 @@ const rows: Live<readonly Row[]> = live(account.whose, (get): Answer<readonly Ro
   const now = own.filter(
     (one) => !(apart && one.kind === 'withdraw' && one.account === null && one.is === 'left' && one.nonce !== null && !outOf(one)),
   );
-  const came = now.some((one) => one.kind === 'deposit' && one.tx !== null) ? account.arrivals(get) : LOADING;
+  const paid = now.filter((one) => one.kind === 'deposit' && one.tx !== null);
+  const over = paid.flatMap((one) =>
+    one.until === null ? [] : [{ hash: one.tx!, amount: one.amount, at: one.sentAt ?? one.at, fee: one.fee }],
+  );
+  const all = paid.length > 0 ? account.arrivals(get) : LOADING;
+  const came = has(all) ? { ...all, value: namedBySent(all.value, over) } : all;
   const paidIn = (one: Entry) => {
     const seen = depositIn(one.tx, into, came);
     // until it is known what another account of theirs received, nobody can say that one which no list has is still on its way
@@ -419,9 +403,11 @@ export function joinSending({ payday, feels, acting, status, whileAsked }: Sendi
     account: () => createVenueAccountApi(api.read()),
     allowed: (address, action) => createVenueWalletApi(api.read()).authorize(address, action),
     confirm: confirmWithStepUp,
-    node: nodeFor,
+    node: looksFor,
+    onlyByUs: (address, chainId) => goesThroughUs((one) => one.read(), address, chainId) !== false,
     elsewhere: (address, chainId) => isElsewhere((one) => one.read(), address, chainId),
     pay,
+    sign,
     byUs: {
       takes: async (address, coin) => isHandedIn(await soon(handsIn), address, coin),
       load: () =>
@@ -433,6 +419,7 @@ export function joinSending({ payday, feels, acting, status, whileAsked }: Sendi
     next,
     became,
     landed,
+    stays,
     ours: paysItself,
     hides,
     purses: pursesNow,

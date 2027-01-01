@@ -83,7 +83,7 @@ test('J-derivatives-03 #4 only the filled part gets a stop and target, and neith
   });
   await fillTicket(page, { market, side: 'long', price: entry, size, stop, target: '2950' });
   const ticket = page.getByRole('form', { name: 'Order for ' + market });
-  await expect(ticket.getByRole('status').filter({ hasText: /target has to be above 3,000/ })).toBeVisible(wait);
+  await expect(ticket.getByRole('status').filter({ hasText: /take profit has to be above 3,000/ })).toBeVisible(wait);
   await expect(theTrade(page).button).toBeDisabled();
   expect(writes).toEqual([]);
   expect(await orders()).toEqual([]);
@@ -187,4 +187,36 @@ test('J-derivatives-03 #4 only the filled part gets a stop and target, and neith
   await page.keyboard.press('Escape');
   await expect(mine).not.toContainText('Stop 3,100.0');
   expect(await orders()).toEqual(fresh);
+});
+
+// Catches: exits for only a part of the trade pushing Close off the table at 1440 × 900 (#22456).
+test('Half and Close are whole beside a stop and a take profit for a part of the trade', async ({ page }) => {
+  test.setTimeout(180_000);
+  page.setDefaultTimeout(30_000);
+  const btc = { market: 'BTC-PERP', side: 'long', stop: '57000' };
+  const { privateKey } = await wallet(btc.market);
+  await openToTrade(page, run.read().listed, privateKey);
+  await fillTicket(page, { ...btc, size: '0.0061' });
+  await confirm(theTrade(page), ['0.0061', '57000']);
+  await windowsAway(page);
+  await fillTicket(page, { ...btc, size: '0.0031', target: '66000' });
+  await page.getByRole('form', { name: 'Order for BTC-PERP' }).getByRole('checkbox', { name: 'Stop loss', exact: true }).uncheck();
+  await confirm(theTrade(page), ['0.0031', '66000']);
+  await windowsAway(page);
+  const row = page.locator('table.openPositions tr[data-market="BTC-PERP"]:visible');
+  await expect(row.getByRole('button', { name: 'Edit BTC exits', exact: true })).toContainText(
+    /Partial · 0\.0061.* \/ Partial · 0\.0031/,
+    wait,
+  );
+  for (const name of ['Close half of BTC', 'Close'])
+    await expect
+      .poll(
+        () =>
+          row.getByRole('button', { name, exact: true }).evaluate((button) => {
+            const end = (el) => el.getBoundingClientRect().right;
+            return end(button) <= end(button.closest('.scroll'));
+          }),
+        { ...wait, message: `${name} is whole` },
+      )
+      .toBe(true);
 });

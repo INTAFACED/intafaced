@@ -4,7 +4,7 @@ import { wholeOf } from '../../../base/aside';
 import { atThat } from '../../../base/at-price';
 import { abs, cmp, div, sub, toPixel } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
-import { aheadAt, atExit, atStop, atTarget, winsAt } from '../../../base/exits.ts';
+import { aheadAt, atExit, losesAt, lossAtStop, winsAt } from '../../../base/exits.ts';
 import type { Dec, Market, Position } from '../../../plug';
 import { cash, day, makes, pct, price, time as clock, tone, units, useFeed, usePlug, val } from '../core';
 import { OneClick } from '../one-click';
@@ -186,7 +186,7 @@ function Untaken({ m, at, now, away }: { m: Market; at: Dec; now: Dec; away: Dec
       : gone
         ? madeAt(plan, from, liquidation)
         : end === 'stop'
-          ? plan.preview.ifStop
+          ? lossAtStop(plan.preview)
           : end === 'target'
             ? winsAt(plan.preview)
             : madeAt(plan, from, at);
@@ -311,7 +311,7 @@ function DragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
   const result = stands
     ? atExit(stands)
     : card.as === 'stop'
-      ? atStop(preview)
+      ? losesAt(plan?.draft ?? card.draft, preview)
       : card.as === 'target'
         ? preview?.targets
           ? (one?.makes ?? null)
@@ -320,8 +320,8 @@ function DragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
   const fromNow = card.as !== 'price' && (one ? !!one.ahead : stands ? stands.ahead !== undefined : aheadAt(preview, card.as) !== null);
   const parts = stands ? several(mine, card.as === 'stop' ? 'stop' : 'target') : 0;
   const kept = result && cmp(result, '0') >= 0,
-    win = stands ? atExit(mine?.target) : atTarget(preview),
-    lose = stands ? atExit(mine?.stop) : atStop(preview),
+    win = stands ? atExit(mine?.target) : winsAt(preview),
+    lose = stands ? atExit(mine?.stop) : losesAt(plan?.draft ?? card.draft, preview),
     r = win && lose && cmp(lose, '0') < 0 ? timesRisk(win, lose) : null;
   const before = !card.still && card.as === 'stop' && !drafted && card.mark.kind === 'stop' ? atExit(mine?.stop) : null;
   const more = before && result ? sub(before, result) : null;
@@ -330,7 +330,7 @@ function DragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
   const way = side === 'short' ? 'up' : 'down';
   const far = from && card.as === 'stop' ? Math.abs(toPixel(card.price) / Number(from) - 1) : 0;
   const n = card.as === 'stop' && daily && far > 0 ? reached(daily, within, way, far, Date.now()) : null;
-  const name = card.mark.kind === 'entry' ? (card.as === 'stop' ? 'New stop' : 'New target') : card.mark.name;
+  const name = card.mark.kind === 'entry' ? (card.as === 'stop' ? 'New stop loss' : 'New take profit') : card.mark.name;
   return (
     <div className="atPointer wide" ref={at} role="status">
       <div className="first">

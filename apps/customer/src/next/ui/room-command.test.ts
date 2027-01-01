@@ -3,9 +3,12 @@ import { expect, it, vi } from 'vitest';
 import { did } from '../base/command/did.ts';
 import { marginStore, pickIn } from '../base/ticket-terms.ts';
 import { aloneAsked } from '../base/alone-of.ts';
+import { billAsked } from '../base/bill-asked.ts';
 import { around } from '../base/around.ts';
 import { FIRST } from '../base/recorded.ts';
 import type { Account, Live, Market, Plug, Position } from '../plug.ts';
+import { createSay } from '../live/say/index.ts';
+import type { Also, AlsoIdea, AlsoRun } from '../plug/also.ts';
 import type { CopyNow, CopyPart } from '../plug/copy.ts';
 import type { Money, MoneyPreview, Somebody } from '../plug/money.ts';
 import { asked, understood } from './glass/asked.tsx';
@@ -501,6 +504,60 @@ it.each([false, true])('shares Lab and Stop what trades by itself under availabi
   watching.c.close();
 });
 
+// Catches: "You have no open trade." as the answer to "stop following" while a copy runs (beta walk, 1 Jan 2027), also while nobody can say whether one does.
+it.each([false, true])('leads "stop following" to the copy that runs, and never says that nothing does (phone: %s)', (phone) => {
+  const run = (id: string, state: 'running' | 'over' = 'running') =>
+      ({ run: partial<AlsoRun>({ id, name: `Follows 0x${id}`, what: 'copy', coin: null, state, holds: [] }), most: null }) as AlsoIdea,
+    say = createSay({
+      markets: live([]),
+      quotes: live({}),
+      account: live(partial<Account>({})),
+      positions: live([]),
+      orders: live([]),
+      holdings: live([]),
+      watchlist: live([]),
+      setting: () => ({ leverageBps: 50_000, marginMode: 'cross' }),
+      lastRisk: () => null,
+    } as never),
+    open = (ideas: readonly AlsoIdea[], ideasRead: Also['ideasRead'] = 'all') =>
+      boxOf('person', phone, {
+        say,
+        follow: partial<NonNullable<Plug['follow']>>({ copies: {} as never }),
+        also: live(partial<Also>({ ideas, ideasRead, ended: [], orders: [], pays: [], unread: [], coming: false })),
+      }),
+    told = ({ c }: ReturnType<typeof boxOf>): string => JSON.stringify(c.read().rows.map((r) => [r.title, r.note, r.off]));
+  const one = open([run('a')]);
+  for (const line of [
+    'stop following',
+    'stop copying',
+    'Stop following my trader',
+    'stop copying this trader',
+    'end my copy',
+    'stop copy trading',
+  ]) {
+    one.c.type(line);
+    expect(one.c.read().rows[0], line).toMatchObject({ id: 'place:copy:a', note: 'Follows 0xa' });
+    expect(told(one), line).not.toContain('no open trade');
+  }
+  one.c.run(one.c.read().rows[0]!);
+  expect(one.visit.mock.calls.at(-1)?.[0]).toEqual({ room: 'follow', part: 'copy:a' });
+
+  // Two of them: each stands there by its name.
+  const two = open([run('a'), run('b')]);
+  two.c.type('stop following');
+  expect(two.c.read().rows.map((r) => r.id)).toEqual(['place:copy:a', 'place:copy:b']);
+  for (const ideasRead of ['reading', 'unread'] as const) {
+    const dark = open([], ideasRead);
+    dark.c.type('stop following');
+    expect(dark.c.read().rows[0], ideasRead).toMatchObject({ id: 'place:copies' });
+    expect(told(dark), ideasRead).not.toContain('no open trade');
+  }
+  // Without one the same words lead to no copy.
+  const none = open([]);
+  none.c.type('stop following');
+  expect(none.c.read().rows.some((r) => r.id.startsWith('place:cop'))).toBe(false);
+});
+
 // Catches: "stop everything" + Enter opening the stop of one trade while others go on by themselves, and Protected money that only its builder can find.
 it.each([false, true])('leads "stop everything" and "protected money" there first, whatever is open (phone: %s)', (phone) => {
   const here = live(true),
@@ -701,4 +758,38 @@ it.each([false, true])('leads to the trades of an address somewhere else (phone:
   none.c.type('my real trades');
   expect(none.c.read().rows.some((r) => r.title === 'My real trades')).toBe(false);
   none.c.close();
+});
+
+// Catches: a rent that was told to Search answered with price alerts, the Pay room or last week's fees (#22187).
+it.each([
+  ['Home', false],
+  ['the phone', true],
+] as const)('leads to the form for a bill on %s, and never for a visitor', (_, phone) => {
+  const bills = { ...live([]), set: vi.fn() } as never;
+  for (const [typed, bill] of [
+    ['note a bill', {}],
+    ['add a bill', {}],
+    ['remind me to pay rent 9500 on friday', { name: 'Rent', amount: '9500' }],
+  ] as const) {
+    const { c, visit, lead, plug } = boxOf('person', phone, { bills });
+    c.type(typed);
+    const row = c.read().rows[0]!;
+    expect([row.title, c.read().rows.length], typed).toEqual(['Add a bill reminder', 1]);
+    // Nothing else answers beside it, and only looking at it hands nothing over.
+    expect([asked(plug, typed, understood(c.read().rows), row), lead(row), billAsked.read()], typed).toEqual([null, null, null]);
+    c.run(row);
+    expect(visit.mock.calls[0]?.[0], typed).toEqual({ room: 'money' });
+    expect(billAsked.take(), typed).toMatchObject(bill);
+  }
+  const visitor = boxOf('visitor', phone, { bills });
+  visitor.c.type('note a bill');
+  expect(visitor.c.read().rows.map((r) => r.id)).not.toContain('bill');
+});
+it('sends nothing on for a sum that can be two amounts, and asks which', () => {
+  const { c, visit } = boxOf('person', false, { bills: { ...live([]), set: vi.fn() } as never });
+  c.type('remind me to pay rent 1.000 on friday');
+  const row = c.read().rows[0]!;
+  expect(row.off).toBe('Type 1 or 1000.');
+  c.run(row);
+  expect([visit.mock.calls.length, billAsked.read()]).toEqual([0, null]);
 });

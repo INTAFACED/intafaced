@@ -854,10 +854,26 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
       calm: true,
     });
 
-    // 6. Sign-out removes the push target so subsequent urgent warnings send nothing.
+    // 6. A warning about their protected money brings the moment that it names, for the device to write in its own time.
+    await bus.publish('protocolProtectedAccountWarned', {
+      userId: ALICE,
+      chainId: 84_532,
+      account: '0x00000000000000000000000000000000000A11cE',
+      warning: 'payment_asked',
+      own: true,
+      from: '2027-01-16T08:00:00.000Z',
+      warningKey: 'beta-walk-protected',
+    });
+    expect(delivered[3]?.body).toMatchObject({
+      body: expect.stringContaining('from 16 January 2027 at 08:00 UTC'),
+      moment: { text: '16 January 2027 at 08:00 UTC', at: Date.parse('2027-01-16T08:00:00Z') },
+      data: { href: '/uc/account?kept=protect' },
+    });
+
+    // 7. Sign-out removes the push target so subsequent urgent warnings send nothing.
     expect(await notify.removeTarget(ALICE, 'push')).toBe(true);
     await bus.publish('venueUrgentNotice', makeUrgent({ userId: ALICE, alertKey: 'urgent:beta-walk:2' }));
-    expect(delivered).toHaveLength(3);
+    expect(delivered).toHaveLength(4);
   });
 });
 
@@ -1170,6 +1186,25 @@ describe('failed stop or target notice (#16490)', () => {
     const body = en[`notify.trade.exit_failed.${kind}.body`];
     for (const p of ['{symbol}', '{price}', '{amount}']) expect(body).toContain(p);
   });
+
+  it('opens the coin it is about, and not the futures desk', async () => {
+    const notify = new NotifyService(new MemoryNotifyStore(), { fanoutEnabled: true });
+    const bus = new MemoryEventBus('svc-trade');
+    await subscribeNotificationEvents(bus, notify);
+    const exitKey = 'coin-stop:0d8d6c1e-1111-4111-8111-111111111111:open';
+    const left = { exitKey, userId: PERSON, symbol: 'BTC-USDC', kind: 'stop_loss' as const, triggerPrice: '95', unprotected: '600' };
+    await bus.publish('venueExitFailed', { ...left, stillTrying: 'to_close' });
+    await bus.publish('venueExitFailed', { ...left, exitKey: exitKey.replace('open', 'ended') });
+    const { items } = await notify.list({ userId: PERSON, limit: 20, unreadOnly: false });
+    expect(items.map(({ href, params }) => [href, params?.amount])).toEqual([
+      ['/trade/spot/BTC-USDC', '600'],
+      ['/trade/spot/BTC-USDC', '600'],
+    ]);
+    // Catches: "set a new one" said while our own stop still sells. Somebody who does that sells twice.
+    const words = items.map(({ bodyKey }) => String(en[bodyKey as keyof typeof en]));
+    expect(words.filter((body) => body.includes('We keep trying, so place no second order.'))).toHaveLength(1);
+    expect(words.filter((body) => body.includes('close the position or set a new one'))).toHaveLength(1);
+  });
 });
 
 const PERSON = '44444444-4444-4444-8444-4444444444c7';
@@ -1220,6 +1255,19 @@ it.each(strategyPermissionEnds.schema.shape.when.options)('tells them once that 
     { titleKey: `notify.trade.strategy_run.permission.title_${when}`, params: { name: 'TEST trend' }, href: `/lab?run=${runId}` },
   ]);
   for (const key of [items[0]!.titleKey, items[0]!.bodyKey]) expect(Object.keys(en)).toContain(key);
+});
+
+// Catches: a message about a copied trader that leads to the page of ideas, which knows no copies.
+it('leads to the copy when what ended, or waits for a signature, follows a trader', async () => {
+  const notify = new NotifyService(new MemoryNotifyStore(), { fanoutEnabled: true });
+  const bus = new MemoryEventBus('svc-trade');
+  await subscribeNotificationEvents(bus, notify);
+  const runId = '0d8d6c1e-1111-4111-8111-111111111111';
+  const copy = { userId: PERSON, runId, name: 'Follows 0xabab…abab', symbol: '*' };
+  await bus.publish('strategyPermissionEnds', { ...copy, when: 'over', endsAt: '2027-03-30T12:00:00.000Z', noticeKey: 'TEST-permission' });
+  await bus.publish('strategyRunEnded', { ...copy, reason: 'trader_over', endedAt: '2027-03-30T12:00:00.000Z', endKey: 'TEST-ended' });
+  const { items } = await notify.list({ userId: PERSON, limit: 20, unreadOnly: false });
+  expect(items.map((one) => one.href)).toEqual([`/follow?copy=${runId}`, `/follow?copy=${runId}`]);
 });
 
 // Catches: a strategy that stopped in the night, and a person who only finds out by looking, is told twice, or reads a key instead of a sentence.

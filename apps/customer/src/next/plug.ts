@@ -137,6 +137,10 @@ export type Step = '1m' | '5m' | '15m' | '1h' | '4h' | '1d' | '1w';
 
 // ---------------------------------------------------------------- the person
 
+export interface WalletShut {
+  readonly words: string;
+  readonly other: { readonly words: string; start(): Promise<void> };
+}
 export interface Who {
   /** A visitor sees the whole market and may try everything in practice. Only what is private needs a sign-in. */
   as: 'visitor' | 'person';
@@ -149,9 +153,10 @@ export interface Who {
   noWalletYet?: true;
   /**
    * The one step that gets them going again: start the session, change the network, connect the wallet. `wallet`: until it is done, nothing of theirs can be
-   * read or sent. `allows`: it lets this browser trade, which our service refuses while the account is frozen.
+   * read or sent. `allows`: it lets this browser trade, which our service refuses while the account is frozen. `shut`: the wallet they chose is
+   * closed, hasn't answered or was never connected for trading. Its words stand where the balance would, with this step and the other way on beside them.
    */
-  next?: { words: string; wallet?: true; allows?: true; waits?: string; start(): Promise<void> };
+  next?: { words: string; wallet?: true; allows?: true; waits?: string; start(): Promise<void>; shut?: WalletShut };
 }
 
 export interface Account {
@@ -235,8 +240,9 @@ export interface Exit {
   ahead?: Dec;
   /** Only when it closes a part: "0.4" is 40 % of the position. "0": the liquidation comes before it, so it closes nothing. */
   covers?: Dec;
-  /** They would close all of it, and not every one can be counted on. `limit`: it is a limit order, which a fast move can jump over. `end`: nobody knows whether the liquidation comes first. */
-  unsure?: 'limit' | 'end';
+  /** They would close all of it, and not every one can be counted on. `limit`: it is a limit order, which a fast move can jump over. `end`: nobody knows whether the liquidation comes first.
+   * `server`: our server holds it, and sends it to the exchange once the price comes. */
+  unsure?: 'limit' | 'end' | 'server';
   /** Only beside `covers`: how much of the position none of them closes, in the coin and to the last digit. What a screen says of both comes from `base/cover.ts`. */
   bare?: Dec;
 }
@@ -298,7 +304,7 @@ export interface Position {
   guards?: readonly Guard[];
   /** `unknown`: the guards couldn't be read. `old`: from an earlier read. Only `known` may say "no stop". */
   guardsRead: 'known' | 'old' | 'unknown';
-  /** `unknown` only because an order just left from here, and the list that knows what it did is on its way: nothing failed, so nobody says it did. */
+  /** `unknown` only because a list is on its way, as after an order that just left from here: nothing failed, so nobody says it did. */
   guardsCome?: true;
   /** The whole trade so far: paid in fees and funding (below zero is received), and `taken` out by closing a part. */
   paid: { fees: Dec; funding: Dec } | null;
@@ -493,6 +499,11 @@ export interface Holding {
    * them out: a value without a price, and somebody else's account.
    */
   cents?: Dec;
+  /**
+   * Dollars in trading only: what of those that lie there is borrowed. `amount` and `value` are less it, so that no sum takes a loan for money of theirs;
+   * with it added they are what lies there (`liesThere` in `base/total.ts`). `cents`: as the place writes the loan. Absent: nothing is borrowed.
+   */
+  borrowed?: { amount: Dec; cents: Dec };
   change24h: Dec | null;
   /** `ideas`: with the ideas that trade by themselves. `orders`: in their wallet, on the network of its own where orders from it trade. */
   where: 'wallet' | 'trading' | 'spending' | 'savings' | 'protected' | 'ideas' | 'orders';
@@ -701,11 +712,10 @@ export interface Example {
  * How big: in the coin, in dollars, by the most this trade may lose at its stop, fees included, or as a share of the most that fits now:
  * "1" is Max. The most leaves room for the fee and for the worst price the order may get, and is never so big that liquidation comes
  * before the stop, so it is never refused for its size. Its preview says what that is in dollars (`value`) and in the coin (`size`).
- * For one entry with Loss, `atReach` selects the sizing price (true for the exchange bound, false for the stop).
- * Omitted for the original Risk unit, including ladders and waiting orders.
+ * A risk is counted from the worst price the order may get in at, so that no fill loses more at the stop than was said.
  */
 export type Size =
-  { in: 'base'; amount: Dec } | { in: 'quote'; amount: Dec } | { in: 'risk'; amount: Dec; atReach?: boolean } | { in: 'free'; amount: Dec };
+  { in: 'base'; amount: Dec } | { in: 'quote'; amount: Dec } | { in: 'risk'; amount: Dec } | { in: 'free'; amount: Dec };
 
 /** One of several targets: its price, and how much of the trade it closes there: "0.5" is half. */
 export interface Aim {
@@ -908,6 +918,8 @@ export interface Preview {
   slippage: Dec | null;
   /** No market order may cross this price. */
   worst: Dec | null;
+  /** How far from the best price `worst` lies, as a share, and whether that is the person's own limit (`Plug.slippage`). Absent where another price holds it. */
+  slip?: { at: Dec; own: boolean };
   fee: Dec | null;
   /**
    * In and out: what it costs to open exactly this size and close it again, here and now, both at the market. Null when the order book
@@ -1194,6 +1206,16 @@ export type Outcome =
    */
   | { result: 'unanswered'; words: string; presses?: readonly string[]; atOnce?: string };
 
+/**
+ * How far from the best price an order may go, as shares. `open`: an order at the market. `close`: a close at the market. Null: as far as `most`, the largest
+ * that is taken at all. Where that isn't read yet it is null too.
+ */
+export interface Slippage {
+  open: Dec | null;
+  close: Dec | null;
+  most: { open: Dec | null; close: Dec | null };
+}
+
 /** Between the press and the answer. An engine that takes it always says `left`: until then a screen says that nothing is sent. */
 export interface Underway {
   /** The person gives it up. Before `left` nothing goes out any more, and the answer says so (`next.stopped`). After it this changes nothing. */
@@ -1201,10 +1223,15 @@ export interface Underway {
   /** It is leaving now. It can't be taken back, and only its answer ends it. */
   left(): void;
   /**
-   * Nobody read its review: one press with one-click trading on (`base/at-once.ts`). The engine and our service then take one limit order with its own
-   * stop and target, worth $10,000 at most, and answer anything else with a code of `REVIEWED_INSTEAD`. Nothing was sent then.
+   * Nobody read its review: one press with one-click trading on (`base/at-once.ts`), and what the person said yes to. The engine and our service then take one
+   * order with its own stop and target, worth that much at most, and answer anything else with a code of `REVIEWED_INSTEAD`. Nothing was sent then.
    */
-  atOnce?: true;
+  atOnce?: AtOnce;
+}
+/** What one press may send without a review. `market`: an order at the market too. `most`: the largest, in the market's own dollars. */
+export interface AtOnce {
+  readonly market: boolean;
+  readonly most: Dec;
 }
 
 /**
@@ -1320,7 +1347,7 @@ export interface OverTime {
 export interface Plug {
   overTime?: Live<readonly OverTime[]>;
   /** Schedules on this person's own account. Pausing or stopping leaves filled trades alone. */
-  spreads?: { orders: Live<readonly Spread[]>; change(row: Spread, action: 'stop' | 'pause' | 'resume'): Promise<boolean> };
+  spreads?: { orders: Live<readonly Spread[]>; change(row: Spread, action: 'stop' | 'pause' | 'resume'): Promise<boolean> } | undefined;
   payPlan?: Live<import('./plug/payday.ts').PaydayPlan>;
   previewBill?(
     bill: Pick<import('./plug/payday.ts').DueBill, 'id' | 'name' | 'amount' | 'dueAt'>,
@@ -1528,8 +1555,10 @@ export interface Plug {
 
   /** The orders they began to write and haven't sent, in this browser alone: `plug/unsent.ts`. Absent where nothing is kept. */
   unsent?: import('./plug/unsent.ts').UnsentPart;
+  /** Their own largest slippage. Absent where nothing is kept, or nothing can be sent. */
+  slippage?: Live<Slippage> & { set(next: Pick<Slippage, 'open' | 'close'>): void };
   /** What a person set up (layouts, keys, sizes, drawings). It belongs to their account and follows them to the next machine. */
-  kept?<T>(name: string, first: T): Live<T> & { set(next: T): void };
+  kept?<T>(name: string, first: T): Live<T> & { /** May say whether it was kept, so an effect never hands its answer on. */ set(next: T): unknown };
   /**
    * Keeps how the desk (`last`) or Home looks for the first moment of this person's next visit (`live/last-picture.ts`). `draw` gives it, for whoever this is,
    * and is asked while nobody needs the page. What it returns ends that. Absent for an account that is only looked at.

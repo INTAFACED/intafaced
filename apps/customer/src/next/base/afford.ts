@@ -6,9 +6,12 @@
  */
 import type { Bill, Danger, Dec, Draft, DraftImpact, MarketId, Position, Preview } from '../plug.ts';
 import type { SpendNow } from '../plug/spend.ts';
-import { add, cmp, isDec, neg, round, sign, sub } from './dec.ts';
+import { rateIn } from './aside.ts';
+import { atStops } from './at-stops.ts';
+import { noBetter, noLess, usd } from './cents.ts';
+import { add, cmp, isDec, neg, sign, sub } from './dec.ts';
 import { firstShort } from './draft-impact-words.ts';
-import { stopOf, wholeAhead } from './exits.ts';
+import { reviewStop, wholeAhead } from './exits.ts';
 import { owedTo } from './owed-to.ts';
 import { stopNoun } from './stop-words.ts';
 
@@ -21,6 +24,8 @@ export interface AffordFacts {
   /** What the whole trading account is worth now. */
   readonly equity: Dec | null;
   readonly spend: SpendNow | null;
+  /** What one of the dollars that each trade counts in is worth (`ratesEach`). Not there: only what counts in USDC is known. */
+  readonly rates?: Readonly<Record<MarketId, Dec | null>>;
   readonly bills: readonly Bill[] | null;
   /** What the order does to the bills while the trades are open. What they hold can't go to a bill. Null: nobody knows it. */
   readonly impact: DraftImpact | null;
@@ -40,11 +45,8 @@ export interface Afford {
 const DAY = 86_400_000,
   /** By the calendar. `live/risk/bills.ts` counts 45 begun days, so each of these is among them at any hour. */
   AHEAD = 44;
-const dollars = (x: Dec, way: 'ceil' | 'floor'): string => {
-  const places = cmp(x, '100') >= 0 ? 0 : 2,
-    [full = '0', cents = ''] = round(x, places, way).split('.');
-  return `$${full.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${places && sign(cents || '0') ? `.${cents.padEnd(2, '0')}` : ''}`;
-};
+/** To the cent, so that a loss reads the same here as in the figure beside it. */
+const dollars = (x: Dec, way: 'ceil' | 'floor'): string => usd(way === 'ceil' ? noLess(x) : noBetter(x), { bare: true });
 const listed = (all: readonly string[]): string => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)!}`);
 const dueIn = (days: number): string =>
   days < 0 ? 'overdue' : days === 0 ? 'due today' : days === 1 ? 'due tomorrow' : `due in ${days} days`;
@@ -71,7 +73,7 @@ export function afford(f: AffordFacts): Afford | null {
   const guard = stopNoun(draft.side),
     held = f.positions?.find((p) => p.market === draft.market) ?? null,
     adds = v.effect === 'adds',
-    stop = stopOf(v),
+    stop = reviewStop(draft, v),
     othersAtRisk = f.positions?.some((p) => p.market !== draft.market),
     heldOpen = othersAtRisk ? 'your trades' : 'this trade',
     lacks = f.impact && firstShort(f.impact, f.free),
@@ -88,8 +90,8 @@ export function afford(f: AffordFacts): Afford | null {
   if (mine === null) return say(`${first}. Loss on the full position unknown.`);
   const others = f.positions.filter((p) => p.market !== draft.market),
     cost = (p: Position): Dec | null => {
-      const d = f.dangers!.find((x) => x.kind === 'stop' && x.market === p.market);
-      return d?.cost && isDec(d.cost) ? d.cost : null;
+      const there = atStops(p, { is: 'known', value: f.dangers!, at: f.now }, rateIn(f.rates, p));
+      return there?.fees && there.makes && sign(there.makes) <= 0 ? neg(there.makes) : null;
     },
     open = others.filter((p) => cost(p) === null);
   if (open.length) {

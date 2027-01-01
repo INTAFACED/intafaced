@@ -1,6 +1,6 @@
 /** "Can I afford this?": every figure is TEST money. */
 import { expect, it } from 'vitest';
-import type { Bill, Danger, Draft, DraftImpact, Position, Preview } from '../plug.ts';
+import type { Bill, Danger, Draft, DraftImpact, Exit, Position, Preview } from '../plug.ts';
 import { afford, type AffordFacts } from './afford.ts';
 
 const partial = <T>(some: Partial<T>): T => some as T,
@@ -8,7 +8,16 @@ const partial = <T>(some: Partial<T>): T => some as T,
   day = (n: number): number => Date.UTC(2026, 11, 31 + n),
   long = partial<Draft>({ do: 'open', market: 'BTC-PERP', side: 'long' }),
   opens = partial<Preview>({ effect: 'opens', ifStop: '-99.2', ownAt: { stop: '98', target: null } }),
-  trade = (market: string): Position => partial<Position>({ market, side: 'long' }),
+  trade = (market: string): Position =>
+    partial<Position>({
+      market,
+      side: 'long',
+      size: '1',
+      mark: '100',
+      profit: '0',
+      guardsRead: 'known',
+      stop: partial<Exit>({ orderId: market, trigger: '90', result: null, open: null }),
+    }),
   costs = (market: string, cost: string | null, kind: Danger['kind'] = 'stop'): Danger =>
     partial<Danger>({ kind, market, cost, words: '' }),
   bill = (name: string, amount: string, days: number, locked = false): Bill => ({
@@ -57,12 +66,12 @@ const partial = <T>(some: Partial<T>): T => some as T,
 
 // Catches: a loss, a sum or a bill that sounds better than it is.
 it('says what a trade can cost and what that leaves', () => {
-  expect(says({})?.words).toBe('Est. loss if stopped out · $99.20. Est. balance left $10,400.');
+  expect(says({})?.words).toBe('Est. loss if stopped out · $99.20. Est. balance left $10,400.80.');
   expect(says({ positions: [trade('SOL-PERP')], dangers: [costs('SOL-PERP', '240.1')] })?.words).toBe(
-    'Est. loss if stopped out · $99.20 on this position · $340 across both positions. Est. balance left $10,160.',
+    'Est. loss if stopped out · $99.20 on this position · $339.30 across both positions. Est. balance left $10,160.70.',
   );
   expect(says({ bills: [bill('Rent', '1200', 4)] })).toEqual({
-    words: 'Est. loss if stopped out · $99.20. Est. balance left $10,400. Rent, $1,200 due in 4 days, is covered.',
+    words: 'Est. loss if stopped out · $99.20. Est. balance left $10,400.80. Rent, $1,200 due in 4 days, is covered.',
     short: false,
   });
   expect(
@@ -76,11 +85,11 @@ it('says how much is missing for the first bill that falls short', () => {
   const poor = { equity: '1000', spend: { now: '0', atShop: null, stillComing: '0', bills: null, parts: [] } };
   // 1000 − 99.20 = 900.80, and 299.20 are missing.
   expect(says({ ...poor, bills: [bill('Rent', '1200', 1)] })).toEqual({
-    words: 'Est. loss if stopped out · $99.20. Est. balance left $900, $300 short of Rent, due tomorrow.',
+    words: 'Est. loss if stopped out · $99.20. Est. balance left $900.80, $299.20 short of Rent, due tomorrow.',
     short: true,
   });
   expect(says({ ...poor, bills: [bill('Rent', '1200', 9), bill('Card', '900', 0)] })?.words).toMatch(
-    /Est\. balance left \$900, \$1,200 short of your bills up to Rent, due in 9 days\.$/,
+    /Est\. balance left \$900\.80, \$1,199\.20 short of your bills up to Rent, due in 9 days\.$/,
   );
   // More is lost than there is: nobody has less than nothing here.
   expect(says({ ...poor, equity: '50', bills: [bill('Rent', '1200', -2)] })?.words).toMatch(
@@ -101,7 +110,7 @@ it('never guesses', () => {
   const part = { now: '0', atShop: null, stillComing: '0', bills: null, parts: [{ pocket: 'wallet' as const, amount: null }] };
   expect(says({ equity: '1000', spend: part, bills: [bill('Rent', '1200', 4)] })).toEqual({
     words:
-      'Est. loss if stopped out · $99.20. Est. balance left at least $900. Some balances are unavailable. Coverage for Rent is unknown.',
+      'Est. loss if stopped out · $99.20. Est. balance left at least $900.80. Some balances are unavailable. Coverage for Rent is unknown.',
     short: false,
   });
   expect(says({ preview: partial<Preview>({ effect: 'opens' }) })?.words).toBe('Potential loss unknown without a stop loss price.');
@@ -119,12 +128,12 @@ it('calls no bill covered that the money able to leave doesn’t reach', () => {
     short = held(rent, { missing: '620.13', can: '8979.87' });
   expect(says({ ...two, spend: { now: '0', atShop: null, stillComing: '0', bills: null, parts: [] }, impact: short })).toEqual({
     words:
-      'Est. loss if stopped out · $99.20 on this position · $165 across both positions. With your trades open, $620.13 is missing for Rent, due in 4 days.',
+      'Est. loss if stopped out · $99.20 on this position · $164.10 across both positions. With your trades open, $620.13 is missing for Rent, due in 4 days.',
     short: true,
   });
   // The warning beside it has the figure already: one shortfall on a screen.
   expect(says({ ...two, impact: short, told: true })).toEqual({
-    words: 'Est. loss if stopped out · $99.20 on this position · $165 across both positions.',
+    words: 'Est. loss if stopped out · $99.20 on this position · $164.10 across both positions.',
     short: false,
   });
   // It was short before this order too, so no warning speaks of it: the card does.
@@ -141,7 +150,7 @@ it('calls no bill covered that the money able to leave doesn’t reach', () => {
   );
   for (const impact of [null, held(rent, 'unknown'), held([], 'covered')])
     expect(says({ ...two, impact })?.words).toMatch(
-      /Est\. balance left \$10,426\. Can’t confirm coverage for Rent while your trades are open\.$/,
+      /Est\. balance left \$10,426\.90\. Can’t confirm coverage for Rent while your trades are open\.$/,
     );
 });
 it('says nothing of what opens nothing', () => {

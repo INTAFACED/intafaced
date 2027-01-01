@@ -622,7 +622,7 @@ const nextTime = (ctx: Context) => ctx.sql`
     THEN now() + make_interval(secs => least(${LOOK_AGAIN_MAX_MS / 1000}::float8, ${ctx.env.LOOK_AGAIN_MS / 1000}::float8 * power(2, least(looks + 1, 20)))) END`;
 
 /** The order was called "not placed" before. If it turns up now, it is taken back, and the member is told: see `adopt` and `storePage`. */
-async function concludeAgain(
+export async function concludeAgain(
   ctx: Context,
   { order, firstHalf: { began }, finding }: { order: OrderRow; firstHalf: Pick<FirstHalf, 'began'>; finding: Finding | undefined },
 ): Promise<void> {
@@ -1039,10 +1039,13 @@ export async function accountsPaying(ctx: Context, recipients: readonly string[]
   return rows.map((r) => r.account);
 }
 
-/** Accounts with an order that is not finished, the one that has waited longest first. */
+/** Accounts with an order that is not finished, one of each group in turn, and in a group the one that has waited longest first. */
 export async function unsettledAccounts(ctx: Context): Promise<string[]> {
   const rows = await ctx.sql<{ account: string }[]>`
-    SELECT account FROM partner_desk.order_intents WHERE NOT settled AND NOT size_unsure
-    GROUP BY account ORDER BY min(coalesce(checked_at, to_timestamp(0)))`;
+    SELECT account FROM (
+      SELECT account, looked, row_number() OVER (PARTITION BY desk_id ORDER BY looked, account) AS turn FROM (
+        SELECT account, min(desk_id::text) AS desk_id, min(coalesce(checked_at, to_timestamp(0))) AS looked
+        FROM partner_desk.order_intents WHERE NOT settled AND NOT size_unsure GROUP BY account) a) b
+    ORDER BY turn, looked, account`;
   return rows.map((r) => r.account);
 }

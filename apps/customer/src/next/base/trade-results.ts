@@ -10,6 +10,7 @@
  */
 import type { Dec, Side, Time, Trade } from '../plug.ts';
 import type { Measured } from '../plug/measured.ts';
+import { begins } from './begins.ts';
 import { cmp, div, fromAtoms, toAtoms } from './dec.ts';
 
 /** What the sums need of a trade. A public account tells less than one's own. */
@@ -129,22 +130,14 @@ export function periodStart(period: Period, now: Time, utcDays = false): Time {
   if (period === 'All') return -Infinity;
   const back = period === '7d' ? 7 : period === '30d' ? 30 : 0;
   if (back && !utcDays) return now - back * 86_400_000;
+  if (!utcDays) return begins(now, period === 'This year' ? 'year' : period === 'This month' ? 'month' : 'day');
   const day = new Date(now);
-  const [year, month, date] = utcDays
-    ? [day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()]
-    : [day.getFullYear(), day.getMonth(), day.getDate()];
-  const first = [year, period === 'This year' ? 0 : month, period === 'This year' || period === 'This month' ? 1 : date - back] as const;
-  return utcDays ? Date.UTC(...first) : new Date(...first).getTime();
+  return Date.UTC(
+    day.getUTCFullYear(),
+    period === 'This year' ? 0 : day.getUTCMonth(),
+    period === 'This year' || period === 'This month' ? 1 : day.getUTCDate() - back,
+  );
 }
-/** "in 7 days", "this month": how a sentence names it. */
-export const periodSaid: Readonly<Record<Period, string>> = {
-  Today: 'today',
-  '7d': 'in 7 days',
-  '30d': 'in 30 days',
-  'This month': 'this month',
-  'This year': 'this year',
-  All: 'so far',
-};
 export interface Which {
   readonly from?: Time;
   readonly to?: Time;

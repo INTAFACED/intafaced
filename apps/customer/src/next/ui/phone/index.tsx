@@ -576,14 +576,21 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
   }, [plug, room, under, times]);
 
   const covered = live.length > 0 || under,
+    /** It has stepped back for what lies over it. */ back = !!(SheetIs && live.length) || under,
     /** The way around lies over all of it, so the liquid rests. */ around = useSyncExternalStore(phoneAround.watch, phoneAround.lies);
 
   return (
     <HouseIs.Provider value={house}>
       <Opens.Provider value={open}>
         <WouldIs.Provider value={would}>
-          <div className={`ph surfaceControls${asks ? ' asks' : ''}`} ref={box} inert={under}>
-            <div className={`scene${(SheetIs && live.length) || under ? ' back' : ''}`} ref={scene} inert={covered}>
+          <div
+            className={`ph surfaceControls${asks ? ' asks' : ''}`}
+            ref={box}
+            inert={under}
+            data-covered={back ? '' : undefined}
+            data-tunes={tuner ? '' : undefined}
+          >
+            <div className={`scene${back ? ' back' : ''}`} ref={scene} inert={covered}>
               <Pool held={covered || around} name={room} over={over}>
                 {mounted.map((r) => (
                   <Activity key={r} mode={r === room ? 'visible' : 'hidden'}>

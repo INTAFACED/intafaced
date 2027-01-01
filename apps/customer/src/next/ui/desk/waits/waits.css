@@ -24,7 +24,9 @@
   & .waitRow td:last-child :is(.tool,.waitGo){display:inline-flex;vertical-align:middle}
   & .waitMode{font-size:var(--sm);color:var(--dim);margin-right:4px}
   & .waitGo{padding:2px 8px;color:var(--fg);background:var(--lift);box-shadow:var(--hair);font-weight:570;gap:7px;flex:none}
-  & .waitReady{box-shadow:var(--order-edge)}
+  /* What happened is read before a yes, so it is never cut: it takes another line, and in a very narrow box the buttons go under it. */
+  & .waitReady,& .boxHost .ledger>.waitReady{flex-wrap:wrap;height:auto;min-height:26px;box-shadow:var(--order-edge)}
+  & .waitReady .afterWords,& .boxHost .ledger .waitReady .afterWords{flex:1 1 200px;height:auto;overflow:visible;white-space:normal;overflow-wrap:anywhere;line-height:18px}
   & .waitReady .waitGo{height:21px}
   & .waitReady .afterDone{color:var(--dim);gap:6px}
   & .hurts{display:grid;max-height:min(430px,calc(56*var(--vh,1vh)));overflow:auto;margin-inline:-6px}

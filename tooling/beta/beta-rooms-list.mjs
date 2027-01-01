@@ -166,29 +166,36 @@ const EVERY_ROOM = [
     // The desk of the beta asks it for a member's terms and tells it of their orders. Without this word it refuses both.
     shares: { INTERNAL_SERVICE_SECRET: 'tradePartnerDesk' },
     // Its exchange is the test network, and the service refuses any other.
-    reaches: ['desks.intafaced.com'],
+    reaches: ['desks.intafaced.com', 'beta.intafaced.com'],
     settings: {
       PARTNER_DESK_PRACTICE: 'on',
       VENUE_WEIGHT_PER_MINUTE: '700',
       PARTNER_DESK_BUILDER_ADDRESS: testValue('trade', 'TRADE_USER_VENUE_BUILDER_ADDRESS'),
       PARTNER_DESK_APP_FEE_TENTHS_BP: appFeeTenths,
-      PARTNER_DESK_LEADER_SHARE_MAX: '60000',
+      // For whoever is named nowhere (project-state#6129). Leaders with a part of their own stand on the box, in its desks.env, and in no file here.
+      PARTNER_DESK_LEADER_SHARE_MAX: '25000',
+      PARTNER_DESK_LEADER_SHARES: '',
       PARTNER_DESK_EARLY_SHARE: '70000',
       PARTNER_DESK_EARLY_DAYS: '365',
       PARTNER_DESK_EARLY_MOST: '8',
       // Blank: nobody is named yet, so nobody is one.
       PARTNER_DESK_EARLY_LEADERS: '',
       PUBLIC_ORIGIN: 'https://desks.intafaced.com',
+      // Members join and trade in the app.
+      PARTNER_DESK_APP_URL: 'https://beta.intafaced.com',
     },
     practice: {
       setting: 'PARTNER_DESK_PRACTICE',
-      port: 6252,
-      run: ['--import', 'tsx', 'test/fake-venue/server.ts'],
-      told: ({ port, keep }) => ({ FAKE_VENUE_PORT: String(port), PRACTICE_KEEP: keep }),
+      // The exchange of the app itself: only there a leader reads what their members' trades in the app paid.
+      withTheApp: true,
       settings: {
         // Only with this word it knows that it is the beta, and practises nowhere else.
         INTAFACED_BETA_POSTURE: 'test-networks',
-        HL_API_URL: 'http://127.0.0.1:6252',
+        HL_API_URL: practiceExchange,
+        // One program answers there, so no answer is older than the moment it came. With the waits for a real exchange, whose servers can be minutes
+        // behind, a day closed by hand would stand still for five minutes as soon as a member has a stop waiting.
+        VENUE_LAG_MS: '5000',
+        DEEP_READ_MS: '15000',
         // Nobody counts requests there.
         VENUE_WEIGHT_PER_MINUTE: '100000',
       },
@@ -321,15 +328,18 @@ const EVERY_ROOM = [
     reaches: [],
     settings: {
       GET_PAID_PRACTICE: 'on',
+      // Whoever pays a link once without an account sends it from their own wallet.
+      GET_PAID_SENDS: 'buyer',
       GET_PAID_COIN: 'USDC',
       GET_PAID_MONEY_URL: here(4062),
+      GET_PAID_PERSONAL_PAY_URL: here(4038),
       // What a leader made with the wallet they trade with, for whoever looks at their page.
       GET_PAID_RECORD_URL: here(6230),
       IDENTITY_URL: here(stack.identity),
       PROTOCOL_URL: here(stack.protocol),
     },
     // Whether a dollar is promised already by another part of the app. Without it the service doesn't start.
-    asks: { GET_PAID_MONEY_URL: 'money', GET_PAID_RECORD_URL: 'record' },
+    asks: { GET_PAID_MONEY_URL: 'money', GET_PAID_RECORD_URL: 'record', GET_PAID_PERSONAL_PAY_URL: 'people-pay' },
     needs: ['money'],
     // svc-identity says for this word whether somebody has frozen everything of theirs.
     shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
@@ -509,8 +519,18 @@ export const PARTS = Object.freeze([
     // repairs were checked (project-state decision PRs #5925 and #6078).
     switch: 'LOCAL_STACK_STRATEGY_RUNS',
   },
+  {
+    name: 'copies-alone',
+    is: 'A copy of a trader that trades by itself',
+    service: 'svc-trade',
+    // Read there as well. It asks svc-follow what to hold, and it needs the switch above beside its own. With practice money, on the beta since its
+    // repairs were checked (project-state decision PR #6078).
+    switch: 'LOCAL_STACK_FOLLOW_RUNS',
+  },
   // The test bank prepares Friday paydays and dated bills. Monthly orders also need the test transfer bank (project-state decision PR #6078).
   { name: 'payday', is: 'Friday payday and dated bills', service: 'svc-bank', switch: 'LOCAL_STACK_WEEKLY_PAYDAY' },
+  // One press brings the payday into the person's own wallet. Switched off, it goes to Spending as before (project-state#6140).
+  { name: 'payday-wallet', is: 'Payday into the own wallet', service: 'svc-bank', switch: 'LOCAL_STACK_PAYDAY_TO_WALLET' },
   { name: 'monthly-bills', is: 'Monthly bills', service: 'svc-bank', switch: 'LOCAL_STACK_MONTHLY_BILLS' },
   {
     name: 'borrowing',

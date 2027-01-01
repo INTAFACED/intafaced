@@ -4,7 +4,7 @@ import type { BANK_SPENDING_LIST } from '@intafaced/contracts/bank-spending-proc
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { ExplorerAddressTxsPage } from '@intafaced/contracts/indexer-procedures';
 import { exactUnits } from '../../../features/protocol/wallet/transfer';
-import { APP_CHAIN_ID, createExplorerApi, nativeCurrency, networkLabel } from '../../../features/protocol/plain';
+import { APP_CHAIN_ID, createExplorerApi, doorIn, nativeCurrency, networkLabel, type DoorIn } from '../../../features/protocol/plain';
 import type { VenueFill, VenueFundingPayment } from '../../../features/trade/venue-api';
 import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import { still } from '../../base/known';
@@ -29,10 +29,12 @@ import {
   type Passed,
 } from './moved';
 import { names } from './named';
+import { namedBySent, overCircle } from './over-circle';
 import { ideasUnlisted, ideaMoves, readsIdeas } from './ideas';
 import { withPlace } from './place-dollars';
 import { asksWhere, protectedMoves } from './protected';
 import { savingsAt } from './savings';
+import type { Arrival } from './once';
 import { createTold } from './told';
 import type { Names } from './names';
 import { credits, depositRoute, intoSpending, mine, spending, takenName } from './reads';
@@ -75,6 +77,8 @@ export interface Passage {
   readonly chainId: number;
   /** From when on everything that moved there is listed. Null: nobody reads this network, so what moved there isn't known. */
   readonly from: Time | null;
+  /** The last block that is in the list. The wallet itself is read apart from it, and can be ahead. */
+  readonly whole?: number;
   /** The coins that are looked for there. Null: all of them. */
   readonly coins: readonly string[] | null;
   readonly rows: readonly Passed[];
@@ -114,6 +118,7 @@ export function passedOf(
     network,
     failed: row.status !== 'success',
     link: null,
+    ...(row.from ? { by: low(row.from) } : {}),
   };
   const known = (token: string) => sure.has.has(low(token));
   return [
@@ -175,6 +180,7 @@ const passageOn = perKey((key) => {
             network: name,
             chainId,
             from: asOfHeight === null ? null : reach,
+            ...(asOfHeight === null ? {} : { whole: asOfHeight }),
             coins: coverage?.tokens ?? null,
             rows: rows.flatMap((row) => passedOf(row, name, coin, sure)),
             costs: rows.flatMap((row) => costOf(row, name, coin, address)),
@@ -192,12 +198,13 @@ function passageKeys(get: Get): { chainId: number; key: string }[] {
   const [{ address }, says] = [get(owner), get(venueSays)];
   if (address === null || !has(says)) return [];
   const up = says.value && withPlace(get, says.value);
+  const door = doorIn(up);
   return [...new Set([up?.chainId ?? APP_CHAIN_ID, APP_CHAIN_ID])].map((chainId) => {
     const sure = [
-      ...(up?.deposit?.chainId === chainId ? [up.deposit.token] : []),
+      ...(door?.chainId === chainId ? [door.token] : []),
       ...(up?.withdrawalNetworks ?? []).filter((one) => one.chainId === chainId).map((one) => one.token),
     ];
-    return { chainId, key: [chainId, address, takenName(up?.deposit), ...new Set(sure.map(low))].join(' ') };
+    return { chainId, key: [chainId, address, takenName(door), ...new Set(sure.map(low))].join(' ') };
   });
 }
 /** What moved in and out of the person's wallet, on each network it uses. */
@@ -215,12 +222,31 @@ export function passages(get: Get): { name: string; chainId: number; now: Answer
 /** Asks what moved in the wallet now, and not at its next turn. */
 export const askPassages = (): void => reloadVenueReads(...passageKeys((one) => one.read()).map(({ key }) => `next-passage:${key}`));
 
+/** Up to which block the wallet's list on this network is whole, for that coin. Null: nobody can read it. Undefined: it is still being read. */
+const wholeOf = (now: Answer<Passage>, asset: string): number | null | undefined => {
+  if (!has(now)) return now.missing === 'loading' ? undefined : null;
+  const { coins, whole } = now.value;
+  return coins === null || coins.includes(asset) ? (whole ?? null) : null;
+};
+/** Everything that left the wallet, as its own lists have it. They tell it before the place it goes to does. */
+export const leftWallet = (get: Get): readonly (Passed & { readonly chainId: number })[] =>
+  passages(get).flatMap(({ chainId, now }) =>
+    has(now) ? now.value.rows.filter((row) => row.way === 'out' && !row.failed).map((row) => ({ ...row, chainId })) : [],
+  );
+export const departsOn = (get: Get, chainId: number, asset: string): Pick<Arrival, 'whole'> => ({
+  whole: Object.fromEntries(
+    passages(get).flatMap((one) => (one.chainId === chainId ? [[`wallet-${chainId}`, wholeOf(one.now, asset)]] : [])),
+  ),
+});
 /**
- * Which of these withdrawals the wallet's own list shows as arrived, by number. The exchange says so later, with some bridges by minutes, and until
- * then a page that is opened anew finds the money in the wallet and still on its way. `asks`: that list is still being read.
+ * What the wallet's own lists say of these withdrawals: which arrived, by number, and with which block. The exchange says so later, with some bridges by
+ * minutes, and until then a page that is opened anew finds the money in the wallet and still on its way. `cameAt`: when each of them arrived.
  */
-export function landedIn(get: Get, left: readonly Left[]): { readonly has: ReadonlySet<string>; readonly asks: boolean } {
-  const lists = passages(get).map((one) => one.now);
+export function landedIn(
+  get: Get,
+  left: readonly Left[],
+): { readonly cameAt: ReadonlyMap<string, Time>; readonly arrivalOf: (nonce: string, asset: string) => Arrival } {
+  const lists = passages(get);
   const none = {
     fills: [],
     funding: [],
@@ -233,10 +259,25 @@ export function landedIn(get: Get, left: readonly Left[]): { readonly has: Reado
     till: null,
     credits: [],
   };
-  const passed = lists.flatMap((one) => (has(one) ? one.value.rows : []));
+  const passed = lists.flatMap(({ now }) => (has(now) ? now.value.rows : []));
   const moved = passed.length > 0 ? movedOf({ ...none, address: low(get(owner).address), left, passed }) : [];
-  const there = left.filter(({ nonce }) => moved.some((one) => one.id === `withdrawal:${nonce}` && one.state === 'done'));
-  return { has: new Set(there.map((one) => one.nonce)), asks: lists.some((one) => !has(one) && one.missing === 'loading') };
+  const rows = new Map(lists.flatMap(({ chainId, now }) => (has(now) ? now.value.rows.map((row) => [row.hash, { chainId, row }]) : [])));
+  const [cameAt, came] = [new Map<string, Time>(), new Map<string, NonNullable<Arrival['came']>>()];
+  for (const { nonce } of left) {
+    const one = moved.find(({ id, state }) => id === `withdrawal:${nonce}` && state === 'done');
+    const found = rows.get(one?.proof?.value ?? '');
+    if (!found) continue;
+    cameAt.set(nonce, found.row.at);
+    if (found.row.block !== undefined) came.set(nonce, { id: `wallet-${found.chainId}`, block: found.row.block });
+  }
+  return {
+    cameAt,
+    arrivalOf: (nonce, asset) => {
+      const arrived = came.get(nonce);
+      const whole = Object.fromEntries(lists.map(({ chainId, now }) => [`wallet-${chainId}`, wholeOf(now, asset)]));
+      return { whole, ...(arrived ? { came: arrived } : {}) };
+    },
+  };
 }
 
 // ---------------------------------------------------------------- Spending
@@ -325,7 +366,7 @@ export interface Listed {
   readonly ideas?: string;
 }
 /** Six lists of the exchange said each for itself that it couldn't be read, and that we keep asking (#21397). It is one thing, and only the person can change it. */
-const NOT_CONNECTED = 'This wallet isn’t connected for trading, so nothing that its trading account did is listed';
+const NOT_CONNECTED = 'This wallet isn’t connected for trading. Its trading account history isn’t listed';
 const NONE: readonly never[] = [];
 /** Two ask: with only what answers now, and with what was said before (`listedWith`). Most of the time it is the same, and is made once. */
 const SIDES = 2;
@@ -340,6 +381,12 @@ const newestFunding = newest<VenueFundingPayment>((one) => one.paymentId);
 const inWallet = kept((all: readonly (readonly Passed[])[]) => all.flat(), SIDES);
 const paidThere = kept((all: readonly (readonly Cost[])[]) => all.flat(), SIDES);
 const everyMove = kept(movedOf, SIDES);
+/** What arrived, where money goes in over Circle: named by what left the wallet for it. */
+const carriedOver = kept(
+  ({ came, rows, door }: { came: readonly account.Arrival[]; rows: readonly Passed[]; door: DoorIn }) =>
+    namedBySent(came, overCircle(rows, door)),
+  SIDES,
+);
 const named = kept(
   ({ moved, called, paid }: { moved: readonly Moved[]; called: Names; paid: Between }) => betweenIn(namedIn(moved, called), paid),
   SIDES,
@@ -389,19 +436,19 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
   const came = take(account.arrivals(get), 'trading', `Your deposits ${trading}`, { came: true });
   const coming = take(account.deposits(get), 'trading', `Deposits on their way ${trading}`, { came: true });
   const went = take(account.withdrawals(get), 'trading', `Your withdrawals ${trading}`);
-  const sent = take(departed(get), 'trading', `What you sent ${trading}`);
-  const beside = take(apart(get), 'trading', `Rewards, and what you moved to and from sub-accounts and vaults ${trading}`);
+  const sent = take(departed(get), 'trading', `Your transfers to others ${trading}`);
+  const beside = take(apart(get), 'trading', `Rewards, and transfers with sub-accounts and vaults ${trading}`);
   const wallets = passages(get);
   const passed = wallets.flatMap(
-    ({ name, chainId, now }) => take(now, 'wallet', `What moved in your wallet on ${name} couldn’t be read`, { chainId }) ?? [],
+    ({ name, chainId, now }) => take(now, 'wallet', `Your wallet transfers on ${name} couldn’t be read`, { chainId }) ?? [],
   );
   const bank = spending(get) !== null;
   // without it a payment into Spending would read as money sent to a stranger
-  const into = bank ? take(intoSpending(get), 'spending', 'Where Spending takes money in couldn’t be read') : null;
+  const into = bank ? take(intoSpending(get), 'spending', 'The deposit address of Spending couldn’t be read') : null;
   const filled = bank ? credits(get) : null;
-  const own = !bank ? NONE : take(ownMoves(get), 'spending', 'What moved between Spending and your wallet couldn’t be read');
-  const spent = bank ? take(paidFrom(get), 'spending', 'What you paid by card and by bank couldn’t be read') : null;
-  if (spent?.more) gaps.push({ of: 'spending', words: `Only your last ${spent.rows.length} payments by card and by bank are here` });
+  const own = !bank ? NONE : take(ownMoves(get), 'spending', 'Transfers between Spending and your wallet couldn’t be read');
+  const spent = bank ? take(paidFrom(get), 'spending', 'Your card and bank payments couldn’t be read') : null;
+  if (spent?.more) gaps.push({ of: 'spending', words: `Only your last ${spent.rows.length} card and bank payments are listed` });
   // where the wallet's own list has that network, its trades stand there already
   const asked = ordersTraded(get, (chainId) =>
     wallets.some((one) => one.chainId === chainId && !(has(one.now) && one.now.value.from === null)),
@@ -415,26 +462,28 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
   const [week, weekPaid] = [account.readFills(get), account.funding(get)];
   const traded = newestFills({ all: fills ?? NONE, fresh: has(week) ? week.value : NONE });
   const funding = newestFunding({ all: paid ?? NONE, fresh: has(weekPaid) ? weekPaid.value : NONE });
+  const door = has(says) ? doorIn(says.value) : null;
   const home = has(says) ? wallets.find((one) => one.chainId === says.value?.chainId)?.now : undefined;
   const walletTo = drawn && home && has(home) && !home.late && home.value.from !== null ? home.at - BEHIND_MS : null;
   // asked for only when it matters: with another time the whole list would be made again
   const route = walletTo !== null && came?.some((one) => Date.parse(one.arrivedAt) > walletTo) ? depositRoute(get) : LOADING;
   const newer = has(route) && route.value !== null && route.value.credits !== 'account';
+  const rows = inWallet(passed.map((one) => one.rows));
   const moved = everyMove({
     address: address.toLowerCase(),
     fills: traded,
     funding,
-    arrivals: came ?? NONE,
+    arrivals: came && door?.circle ? carriedOver({ came, rows, door }) : (came ?? NONE),
     landings: coming ?? NONE,
     left: went ?? NONE,
     departed: sent ?? NONE,
     apart: beside ?? NONE,
-    passed: inWallet(passed.map((one) => one.rows)),
+    passed: rows,
     costs: paidThere(passed.map((one) => one.costs)),
     own: own ?? NONE,
     spent: spent?.rows ?? NONE,
     ordered: ordered && has(ordered) ? ordered.value.rows : NONE,
-    door: has(says) ? (says.value?.deposit?.address ?? null) : null,
+    door: door?.address ?? null,
     till: into?.address ?? null,
     credits: filled && has(filled) ? filled.value : NONE,
     protected: get(protectedMoves),
@@ -448,7 +497,7 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
     ? {}
     : has(ordered)
       ? { orders: { unread: ordered.value.unread, note: ordered.value.note } }
-      : { orders: { unread: 'What orders from your wallet traded couldn’t be read', note: '' } };
+      : { orders: { unread: 'Fills of your wallet orders couldn’t be read', note: '' } };
   const unread = ideasUnlisted(get);
   return {
     value: {

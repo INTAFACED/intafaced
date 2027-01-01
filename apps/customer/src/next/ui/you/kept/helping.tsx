@@ -10,7 +10,7 @@ import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';
 import { ONLY_OPEN_FRIEND } from '../../../base/protected-said.ts';
 import { Copy } from './copy.tsx';
-import { addressIn, linkBad, long } from './ends.ts';
+import { addressIn, GOOD, linkBad, long } from './ends.ts';
 import { Heard, Order } from './order.tsx';
 import { NotYet, Setting, startFrom } from './protect.tsx';
 import { at } from './rescue.tsx';
@@ -47,7 +47,7 @@ export function helpedNow({ who, account, guardian, heir }: Helped): {
         };
   if (account.waiting.length > 0 || account.next)
     return {
-      head: `Something waits at the account of ${name}`,
+      head: `Pending request on the account of ${name}`,
       words: 'Their main key asked for a change. Mostly that is them. If they know nothing of it, somebody else has their key.',
       worry: true,
     };
@@ -169,7 +169,8 @@ function Heir({ of: { account }, phone, go }: { of: Helped; phone: boolean; go(a
     ) : (
       <>
         <p className="y-say">
-          Their main key has been silent for {long(heir.silence)}. Try to reach them first: we can tell them only while their app is open.
+          Their main key has been silent for {long(heir.silence)}. Try to reach them first: we tell them when you ask, and with their app
+          closed only if their notifications are on.
         </p>
         {offer.notYet ? (
           <NotYet why={offer.notYet} />
@@ -183,7 +184,7 @@ function Heir({ of: { account }, phone, go }: { of: Helped; phone: boolean; go(a
   ) : (
     <Setting
       offer={offer}
-      start={{ ...startFrom(account, offer), friends: 5, people: [], heir: null }}
+      start={{ ...startFrom(account, offer), friends: GOOD, people: [], heir: null }}
       take={{ account: account.address, as: 'heir' }}
       phone={phone}
       done={() => go({ do: 'kept money', id: account.address })}

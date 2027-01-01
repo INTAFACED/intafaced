@@ -3,8 +3,8 @@ import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import { freeOfSeparate, freeOfUnified, heldApart, MAIN_LIST, type Resting } from './free-margin.js';
 
 const a = parseAmount;
-const NOTHING: Resting = { futures: false, any: false };
-const FUTURES: Resting = { futures: true, any: true };
+const NOTHING: Resting = { futures: false, any: false, coins: false };
+const FUTURES: Resting = { futures: true, any: true, coins: false };
 
 interface Held {
   /** What the list is worth to its cross positions. */
@@ -40,13 +40,21 @@ async function unified(
   const { [MAIN_LIST]: main = {}, ...others } = lists;
   const states = Object.entries(others).map(([dex, held]) => [dex, list(held)] as const);
   const rests = async (name: string) => {
-    asked.push(name);
+    // As the reads do: one list is asked once, however often its answer is needed.
+    if (!asked.includes(name)) asked.push(name);
     return resting[name] ?? NOTHING;
   };
   const found = await freeOfUnified({ state: list(main), others: states, one: balance(total, hold), rests });
   const on = Object.fromEntries((found.freeOn ?? []).map(({ dex, free }) => [dex, shown(free)]));
   // Not there: the same as `free`.
-  return { cross: shown(found.free), isolated: 'freeIsolated' in found ? shown(found.freeIsolated) : shown(found.free), on, asked };
+  const waits = found.ordersHold === undefined ? {} : { waits: formatAmount(found.ordersHold) };
+  return {
+    ...waits,
+    cross: shown(found.free),
+    isolated: 'freeIsolated' in found ? shown(found.freeIsolated) : shown(found.free),
+    on,
+    asked,
+  };
 }
 
 // Every figure is what the exchange answered for one account in the same second, 26 December 2026, and the one it named itself for that market.
@@ -62,16 +70,38 @@ describe('one balance behind all lists: what a new order may use is the figure t
   it('the tenth that a position keeps back: only a cross order in the main list may use it', async () => {
     const main = { worth: '1500', open: [['1233.36', '49334.4']] } as const;
     const found = await unified({ [MAIN_LIST]: main, xyz: {} }, '10263.360788', '4933.44');
-    expect(found).toEqual({ cross: '9030.00', isolated: '5329.92', on: { xyz: '5329.92' }, asked: [] });
+    // Its orders are asked for to say that none of it is held for them. That is the same answer `heldApart` needs for the open trade.
+    expect(found).toEqual({ waits: '0', cross: '9030.00', isolated: '5329.92', on: { xyz: '5329.92' }, asked: [MAIN_LIST] });
   });
 
   it('orders on another list give their hundredth back there and nowhere else', async () => {
     const xyz = { worth: '1500', leaves: '100', open: [['400', '4000']] } as const;
     const found = await unified({ xyz, io: {} }, '5000', '1410');
-    expect(found).toEqual({ cross: '3590', isolated: '3590', on: { xyz: '3600', io: '3590' }, asked: [] });
+    expect(found).toEqual({ waits: '1000', cross: '3590', isolated: '3590', on: { xyz: '3600', io: '3590' }, asked: [] });
   });
 
   // Catches: a figure up to $425.10 off said as if it were known: the exchange named $383,875.53, and its other answers don't add up to it.
+  // Catches: $458,208.01 set aside where the exchange holds $458,200.24: it reckons orders for 39.9 million PUMP at 0.00151, not at 0.00151096.
+  it('what waiting orders hold is the sum of the exchange, also where one list lets nothing go', async () => {
+    const open = [
+      ['16453.971164', '329079.42328'],
+      ['125409.47845', '1254094.7845'],
+      ['69177.586221', '412115.15', 'isolated'],
+    ] as const;
+    const lists = {
+      [MAIN_LIST]: { worth: '338802.091601', open },
+      xyz: { worth: '42193.181242', leaves: '417.754269', open: [['0.01181', '0.095098', 'isolated']] },
+      io: { worth: '25923.30741', leaves: '256.66641' },
+    } as const;
+    const read = async (main: Resting) => (await unified(lists, '918016.99984639', '477923.759138', { [MAIN_LIST]: main })).waits;
+    expect(await read(FUTURES)).toMatch(/^247949\.24/);
+    // buys of coins lie in the same figure
+    expect(await read({ ...FUTURES, coins: true })).toBeUndefined();
+    expect(await read(NOTHING)).toBe('67442.067973');
+    // all of it is held, and then the exchange doesn't say how much more they need
+    expect((await unified({ xyz: lists.xyz }, '42193.193052', '42193.193052')).waits).toBeUndefined();
+  });
+
   it('orders that take all of a list: not known, in that list only', async () => {
     const main = {
       worth: '1479210.550002',
@@ -82,9 +112,9 @@ describe('one balance behind all lists: what a new order may use is the figure t
     } as const;
     const read = (resting: Resting) =>
       unified({ [MAIN_LIST]: main, xyz: {} }, '2519601.690332', '2249537.823627', { [MAIN_LIST]: resting });
-    expect(await read(FUTURES)).toEqual({ cross: null, isolated: null, on: { xyz: '270063.86' }, asked: [MAIN_LIST] });
+    expect(await read(FUTURES)).toEqual({ waits: '892500', cross: null, isolated: null, on: { xyz: '270063.86' }, asked: [MAIN_LIST] });
     // What is held back beside the positions is then for something else: a coin somebody buys.
-    expect(await read({ futures: false, any: true })).toMatchObject({ cross: '374950.53', isolated: '270063.86' });
+    expect(await read({ futures: false, any: true, coins: true })).toMatchObject({ cross: '374950.53', isolated: '270063.86' });
   });
 
   it('nothing may leave: a cross order still has the balance less the margin in use, any other one nothing', async () => {
@@ -196,8 +226,8 @@ describe('own orders that rest against an open position: a new order in that mar
     expect([far[0]![2], left('86306.7673', far)]).toEqual(['sell', '62976.33']);
     const small: Open = ['5000', '33.195', '6.639', 'cross', 5];
     expect(left('63.498632', apart(state(small), rows([['A', '0.03', '5000', only]])))).toBe('46.77');
-    // Filled in part, or beside other orders against the position: no account told, so it isn't known.
-    expect(apart(state(small), rows([['A', '0.03', '4000', { ...only, origSz: '5000' }]]))).toEqual([[COIN, null, 'sell']]);
+    // It counts with all it was sent with. Beside other orders against the position no account told, so it isn't known.
+    expect(left('63.498632', apart(state(small), rows([['A', '0.03', '4000', { ...only, origSz: '5000' }]])))).toBe('46.77');
     const mixed = rows([
       ['A', '0.03', '5000', only],
       ['A', '0.01', '100'],
@@ -205,6 +235,17 @@ describe('own orders that rest against an open position: a new order in that mar
     expect(apart(state(small), mixed)).toContainEqual([COIN, null, 'sell']);
     // A short has them far below, where they are worth less than it is.
     expect(apart(state(['-5000', '33.195', '6.639', 'cross', 5]), rows([['B', '0.001', '5000', only]]))).toEqual([]);
+  });
+
+  // Catches: $57,555.94 shown for a new buy where the exchange takes $56,168.22, with 919 of 4,000 left to close.
+  it('an exit that was sent for more than twice what is open holds margin itself', () => {
+    const only = { reduceOnly: true } as const;
+    const short = state(['-919.03', '131219.1034', '13121.91034', 'cross', 10], '40158.03883', '267.68444');
+    const orders = rows([['B', '136', '919.03', { ...only, origSz: '4000' }]]);
+    const found = apart(short, orders);
+    expect([found[0]![2], left('57555.942254', found)]).toEqual(['buy', '56168.20']);
+    // Under a short only what the list holds tells how much, and another market's order can be a part of that.
+    expect(apart(short, [...orders, ...elsewhere])).toEqual([[COIN, null, 'buy']]);
   });
 
   it('nothing is apart without such orders, or where the ones beside the position hold more', () => {

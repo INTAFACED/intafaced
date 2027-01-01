@@ -21,7 +21,7 @@ const NAMES: Record<End, string> = {
   spending: 'spending',
   savings: 'savings',
   protected: 'protected money',
-  ideas: 'your ideas',
+  ideas: 'your ideas and copies',
   orders: 'your wallet for orders',
   outside: 'outside',
   somebody: 'somebody',
@@ -59,7 +59,7 @@ function sentence(w: Road, byName: boolean): [string, string] {
   if (w.off) return ['', w.off.words];
   // Whoever is paid by their name gets all of it, and we pay the network. Only an address outside costs what the network takes.
   if (byName)
-    return ['Paying somebody by name', `is free.${w.weSend ? ' So is an address' : ' To an address it costs only the network’s own fee'}`];
+    return ['Paying somebody by name', `is free.${w.weSend ? ' So is an address' : ' To an address you pay only the network fee'}`];
   const what =
       w.from === 'outside'
         ? 'Bringing money in'
@@ -72,8 +72,8 @@ function sentence(w: Road, byName: boolean): [string, string] {
   return [
     what,
     w.fee === null
-      ? `has no known cost yet${takes ? ` and takes ${takes}` : ''}`
-      : `${!isZero(w.fee) ? `costs ${sumIn(w.asset, w.fee)}` : paysNetwork(w) ? 'costs only the network’s own fee' : 'is free'}${takes ? ` and takes ${takes}` : ''}`,
+      ? `has an unknown fee${takes ? ` and takes ${takes}` : ''}`
+      : `${!isZero(w.fee) ? `costs ${sumIn(w.asset, w.fee)}` : paysNetwork(w) ? 'costs only the network fee' : 'is free'}${takes ? ` and takes ${takes}` : ''}`,
   ];
 }
 /** Large sums leave their empty cents away, so that they always fit beside their line. */
@@ -98,7 +98,7 @@ const state = (m: Move): string =>
     : m.state === 'arrived'
       ? 'arrived'
       : m.state === 'asking'
-        ? 'finding out'
+        ? 'unconfirmed'
         : m.expected
           ? left(m.expected - Date.now())
           : 'on its way';
@@ -110,10 +110,10 @@ function told(m: Move): [string, string] {
       ? `to ${to} waits for ${m.needs.what === 'code' ? 'your code' : m.needs.what === 'signature' ? 'your signature' : 'you'}`
       : m.state === 'arrived'
         ? m.arrives === null
-          ? `left and arrived ${m.to.where === 'somebody' ? `at ${to}’s address` : `in ${to}`}. How much of it arrived isn’t known`
+          ? `arrived ${m.to.where === 'somebody' ? `at ${to}’s address` : `in ${to}`}. Received amount unknown`
           : `arrived ${m.to.where === 'somebody' ? `at ${to}’s address` : `in ${to}`}`
         : m.state === 'asking'
-          ? `to ${to}: we are finding out where it is`
+          ? `to ${to}: unconfirmed`
           : `is on its way to ${to}${m.expected ? `, ${left(m.expected - Date.now())}` : ''}`,
   ];
 }

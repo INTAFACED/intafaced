@@ -32,7 +32,7 @@ export async function twapFixture(page) {
     json = await response.json();
   const status = url.pathname === statusPath ? json : json.answers[pathsOf(url).indexOf(statusPath)]?.body;
   assert.ok(status?.test === true && status.venue?.proofLevel === 'simulator' && !status.walletReads, 'requires a TEST simulator');
-  const state = { position: false, filled: '0.2', writes: 0, schedules: 0 };
+  const state = { position: false, mixed: false, extra: 0, filled: '0.2', writes: 0, schedules: 0 };
   const startedAt = new Date().toISOString(),
     endsAt = new Date(Date.now() + 1800000).toISOString();
   await page.route('**/api/v1/venue/**', (route) => {
@@ -43,7 +43,7 @@ export async function twapFixture(page) {
   // Keep the browser's own DNS, authentication and permission checks, including for batched reads.
   await page.exposeFunction('testTwaps', () => {
     state.schedules++;
-    return ['7', '8'].map((venueOrderId) => ({
+    const sells = ['7', '8'].map((venueOrderId) => ({
       venueOrderId,
       symbol,
       side: 'sell',
@@ -54,6 +54,23 @@ export async function twapFixture(page) {
       endsAt,
       startsAt: null,
     }));
+    if (!state.mixed) return sells;
+    return [
+      { ...sells[0], amount: '0.015', filled: '0.005' },
+      { ...sells[1], amount: state.extra ? '0.123456789' : '0.012', filled: state.extra ? '0.023456781' : '0.002', reduceOnly: true },
+      ...Array.from({ length: state.extra }, (_, i) => ({ ...sells[0], venueOrderId: String(10 + i), amount: '0.004', filled: null })),
+      {
+        venueOrderId: '9',
+        symbol,
+        side: 'buy',
+        amount: '0.003',
+        filled: '0',
+        reduceOnly: false,
+        startedAt: null,
+        endsAt: null,
+        startsAt: { above: false, price: '45000' },
+      },
+    ];
   });
   await page.exposeFunction('testLong', () => (state.position ? [long] : null));
   await page.addInitScript(
@@ -98,6 +115,73 @@ export async function twapFixture(page) {
   return state;
 }
 
+// The DOM still contains the whole price when an ellipsis or a shorter parent hides it.
+async function checkRows(list, home) {
+  const rows = list.locator(home ? 'button' : 'p').filter({ hasText: 'BTC TWAP' });
+  await rows.nth(2).waitFor({ timeout: 30000 });
+  await list.scrollIntoViewIfNeeded();
+  const texts = await rows.evaluateAll(async (items) => {
+    await document.fonts.ready;
+    let bottom = 0;
+    return items.map((row) => {
+      const box = row.getBoundingClientRect();
+      if (box.top < bottom || box.bottom > innerHeight) throw Error(`Overlapping or offscreen row: ${row.textContent}`);
+      bottom = box.bottom;
+      const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent.trim() || node.parentElement.closest('.face, .coin')) continue;
+        range.selectNodeContents(node);
+        const lines = [...range.getClientRects()];
+        if (!lines.length) throw Error(`Hidden: ${node.textContent}`);
+        for (let el = node.parentElement; el; el = el.parentElement) {
+          const { overflowX, overflowY } = getComputedStyle(el);
+          const bounds = el.getBoundingClientRect();
+          for (const line of lines) {
+            if (
+              ((el === row || overflowX !== 'visible') && (line.left < bounds.left - 1 || line.right > bounds.right + 1)) ||
+              ((el === row || overflowY !== 'visible') && (line.top < bounds.top - 1 || line.bottom > bounds.bottom + 1))
+            )
+              throw Error(`${el.className} clips ${node.textContent}`);
+          }
+        }
+      }
+      return row.textContent;
+    });
+  });
+  assert.equal(texts.length, 3);
+  assert.ok(texts.some((s) => s.includes('Sell BTC TWAP') && s.includes('0.01 left · 0.005 of 0.015 filled')));
+  assert.ok(texts.some((s) => s.includes('Reduce only') && s.includes('0.01 left · 0.002 of 0.012 filled')));
+  assert.ok(texts.some((s) => s.includes('0.003 left · 0 of 0.003 filled') && /Starts below\s*45,000/.test(s)));
+}
+
+// Count only complete rows. An order in the DOM below the card is not visible.
+export async function checkUpcoming(page, total) {
+  const card = page.locator('.home .coming:visible');
+  await card
+    .locator('.list > .soon')
+    .nth(total - 1)
+    .waitFor({ state: 'attached' });
+  await card.evaluate(async () => document.fonts.ready.then(() => true));
+  await page.waitForFunction(
+    (n) => {
+      const card = document.querySelector('.home .coming');
+      const list = card?.querySelector('.list');
+      if (!list) return false;
+      const rows = [...list.querySelectorAll(':scope > .soon')].filter((row) => getComputedStyle(row).visibility === 'visible');
+      const edge = list.getBoundingClientRect().bottom;
+      return (
+        rows.length > 0 &&
+        rows.every((row) => row.getBoundingClientRect().bottom <= edge) &&
+        (rows.length === n || card.querySelector('.title').textContent.includes(`the next ${rows.length} of ${n}`))
+      );
+    },
+    total,
+    { timeout: 10000 },
+  );
+  return card.locator('.list > .soon:visible').count();
+}
+
 /** Leaves the half-close review open. Dispose the page after the check. */
 export async function checkTwaps(page, size, seen = () => {}) {
   const state = await twapFixture(page);
@@ -106,7 +190,24 @@ export async function checkTwaps(page, size, seen = () => {}) {
   const button = (name) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).last();
   const visible = async (scope, text) => scope.getByText(text).filter({ visible: true }).first().waitFor({ timeout: 30000 });
   await page.goto(origin + '/home');
-  await visible(page, /Sell BTC TWAP/);
+  const row = page
+    .getByText(/Sell BTC TWAP · 0\.3 left · 0\.2 of 0\.5 filled/)
+    .filter({ visible: true })
+    .first();
+  await row.waitFor({ timeout: 30000 });
+  await row.scrollIntoViewIfNeeded();
+  // A font can extend past its line height. Check the text against the actual row.
+  assert.ok(
+    await row.evaluate((el) => {
+      const box = el.closest('button').getBoundingClientRect();
+      const text = document.createRange();
+      text.selectNodeContents(el);
+      return (
+        el.scrollWidth <= el.clientWidth && [...text.getClientRects()].every((line) => line.top >= box.top && line.bottom <= box.bottom)
+      );
+    }),
+    'Home cuts off progress',
+  );
   await seen('home');
   if (!phone) await page.keyboard.press('Control+k');
   const input = page.getByRole('combobox').filter({ visible: true }).last();
@@ -119,6 +220,25 @@ export async function checkTwaps(page, size, seen = () => {}) {
   }
   assert.ok(state.schedules > 0);
   state.position = true;
+  state.mixed = true;
+  await page.goto(origin + '/home');
+  await checkRows(page.locator('.home .coming:visible'), true);
+  await seen('mixed-home');
+  if (!phone) await page.keyboard.press('Control+k');
+  for (const query of ['my orders', 'what do i have open']) {
+    await input.fill(query);
+    await visible(answer, query === 'my orders' ? /^3 orders open$/ : /^You have 1 trade and 3 orders open$/);
+    await checkRows(answer.locator('.a-told'), false);
+    await seen('mixed-' + query);
+  }
+  if (!phone) {
+    state.extra = 2;
+    await page.goto(origin + '/home');
+    await checkUpcoming(page, 5);
+    await seen('five-upcoming');
+    state.extra = 0;
+  }
+  state.mixed = false;
   const reviewStop = async () => {
     if (phone) {
       await page.goto(origin + '/coin/BTC');

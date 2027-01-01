@@ -37,7 +37,7 @@ import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import { opensAt } from '../../base/reviews.ts';
 import type { Line as OneLine } from '../../plug/lines.ts';
 import { pendingNote, pageForLine, useHomeOneLine, putOff, useLineRoom, useRoomCard, type SetStop } from '../columns/one-line.ts';
-import { countedIn, inCents, madeInCents } from '../../base/total.ts';
+import { countedIn, inCents, liesThere, madeInCents } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
 import { usePricesOf, useUnsure } from '../../base/prices.ts';
 import { still as stillLive, someRead } from '../../base/known.ts';
@@ -123,7 +123,7 @@ export const PLACE = {
   spending: 'In Spending',
   savings: 'Savings',
   protected: 'Protected money',
-  ideas: 'Your ideas',
+  ideas: 'Ideas and copies',
   orders: 'Dollars for orders from your wallet',
 } as const;
 export const isShare = (plug: Plug, m: MarketId): boolean => marketsBy(plug).get(m)?.group === 'stock';
@@ -439,6 +439,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   const { room, letGo } = useLineRoom(plug, phoneOneLine, { on: oneLineMode && laterId === null });
   const more = need.filter((n) => !isStanding(n)),
     others = more.length > 0,
+    /** Only what an order they typed would open stands in the list of trades. */
+    notSent = !!fresh?.fresh && !trades.length,
     /** Nothing needs a card of its own, so one line stands under the trades. Beside a trade that isn't protected it gives no all-clear, and it stays, so that nothing moves. Who holds nothing yet has their first coin there. */
     quiet = !need.length && !first.visible && !reading && (trades.length > 0 || coins.length > 0 || expected);
   const ended = reading ? null : <EndedIdeas key="ended" Pane={Pane} Title={Title} />,
@@ -542,8 +544,24 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         )
       ) : null}
       {trades.length || fresh || (expected && !visits) ? (
-        <Pane className="trades" label="Open positions" style={{ '--ln': `${wideOf(plug, last?.all ?? trades)}px` } as CSSProperties}>
-          <Title more={last ? <span className="dim">{last.from}</span> : <Sum />}>Open positions</Title>
+        <Pane
+          className="trades"
+          label={notSent ? AFTER_ORDER : 'Open positions'}
+          style={{ '--ln': `${wideOf(plug, last?.all ?? trades)}px` } as CSSProperties}
+        >
+          <Title
+            more={
+              last ? (
+                <span className="dim">{last.from}</span>
+              ) : notSent ? null : (
+                <>
+                  <span className="dim">before fees</span> <Sum />
+                </>
+              )
+            }
+          >
+            {notSent ? AFTER_ORDER : 'Open positions'}
+          </Title>
           {fresh?.fresh ? <Fresh t={fresh} fresh={fresh.fresh} /> : null}
           {trades.length ? (
             !visits && !first.previewing && !oneLineMode ? (
@@ -575,7 +593,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           <p className="words">
             {unconnected
               ? 'Positions unavailable. Connect this wallet for trading.'
-              : 'They can’t be read right now. They may still be open.'}
+              : 'Positions can’t be read right now. They may still be open.'}
           </p>
         </Pane>
       ) : null}
@@ -690,7 +708,7 @@ function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
                 : open(
                     {
                       k: 'told',
-                      words: 'You are looking around, and nothing you do here is real. Signing in opens in the app itself.',
+                      words: 'You’re browsing. Nothing here is real. Sign in from the app itself.',
                       good: true,
                     },
                     -1,
@@ -737,7 +755,7 @@ const NeedLine = ({ n }: { n: Need }): JSX.Element => {
   return (
     <Line
       className="need"
-      to={pressOf(plug, n)}
+      {...(n.press ? { press: n.press } : { to: pressOf(plug, n) })}
       face={n.market ? <Face of={baseOf(plug, n.market)} share={isShare(plug, n.market)} /> : <Sign of="between" />}
       name={n.words}
       sub={<Cost need={n} />}
@@ -980,7 +998,7 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
         <Title>Your account</Title>
         <p className="words">
           {why}
-          {why.endsWith('right now.') ? ' Until it can, nobody knows whether something needs you.' : ''}
+          {why.endsWith('right now.') ? ' Until then, we can’t say whether something needs you.' : ''}
         </p>
         {signIn}
       </Pane>
@@ -1050,7 +1068,7 @@ const Have = memo(function Have({ asset, where, name }: { asset: string; where: 
       useSaid(seenOf(plug).holdings, (l) =>
         l
           .filter(lies)
-          .map((x) => [x.where, x.amount, cash(inCents(x)), cash(x.day), pct(x.change24h)].join('|'))
+          .map((x) => [x.where, x.amount, cash(liesThere(x)), cash(x.day), pct(x.change24h)].join('|'))
           .join(),
       ) ?? []
     ).filter(lies),
@@ -1060,7 +1078,7 @@ const Have = memo(function Have({ asset, where, name }: { asset: string; where: 
     market = useMarket(it?.own ?? it?.main),
     id = it?.id ?? asset,
     path = useKnown(plug.daily?.paths?.('1D'))?.[id];
-  const worth = all.length && all.every((x) => x.value) ? all.map((x) => inCents(x)!).reduce((a, b) => add(a, b)) : null,
+  const worth = all.length && all.every((x) => x.value) ? all.map((x) => liesThere(x)!).reduce((a, b) => add(a, b)) : null,
     day = all.length && all.every((x) => x.day) ? all.map((x) => x.day!).reduce((a, b) => add(a, b)) : null;
   const scenario = useScenario(),
     projected = scenario?.result?.coins.get(asset);
@@ -1103,7 +1121,7 @@ const Have = memo(function Have({ asset, where, name }: { asset: string; where: 
       b={
         scenario ? (
           usd ? (
-            cashThere(scenario, where!, worth)
+            cashThere(scenario, where!, worth, h?.borrowed?.cents)
           ) : (
             cash(projected?.value)
           )
@@ -1475,6 +1493,8 @@ function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | nu
 const Fresh = ({ t, fresh }: { t: TradeThen; fresh: NonNullable<TradeThen['fresh']> }): JSX.Element => (
   <Then id={fresh.market} t={t} was={null} lever={useFreshLeverage(fresh)} />
 );
+/** Over the one trade of an order that is only typed: "Open positions" would say that it is theirs already. */
+const AFTER_ORDER = 'Positions after this order';
 const useFresh = (): TradeThen | null => useWould((x) => [...x.trades.values()].find((y) => y.fresh) ?? null);
 const First = ({ id, name, symbol, main }: { id: string; name: string; symbol: string; main: MarketId }): JSX.Element => {
   const path = useKnown(usePlug().daily?.paths?.('1D'))?.[id],

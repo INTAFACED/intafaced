@@ -61,6 +61,8 @@ const stable = (value) =>
             .map((key) => [key, stable(value[key])]),
         )
       : value;
+/** The newest block's number is a moment, too. */
+const notABlock = (one) => typeof one !== 'string' || !/^0x[0-9a-f]{1,8}$/.test(one);
 const parsed = (text) => {
   try {
     return JSON.parse(text);
@@ -79,15 +81,21 @@ export function questionsOf(method, address, body) {
     const batch = url.searchParams.has('batch');
     const given = parsed(method === 'GET' ? (url.searchParams.get('input') ?? 'null') : body || 'null');
     const parts = trpc[2].split(',').map((name, i) => {
-      const input = batch ? given?.[i] : given;
+      const asked = batch ? given?.[i] : given;
+      const blockless = (one) => (one?.params ? { ...one, params: one.params.filter(notABlock) } : one);
+      const input =
+        name === 'embeddedWallet.read'
+          ? blockless(asked)
+          : name === 'embeddedWallet.readAll' && Array.isArray(asked?.reads)
+            ? { ...asked, reads: asked.reads.map(blockless) }
+            : asked;
       return `${method} ${trpc[1]}${name} ${input == null ? '' : timeless(JSON.stringify(stable(input)))}`.trim();
     });
     return { how: batch ? 'batch' : 'one', parts };
   }
   const rpc = url.pathname.startsWith('/__test-wallet-provider/') ? parsed(body || 'null') : undefined;
   if (rpc?.method) {
-    // The newest block's number is a moment, too.
-    const params = (rpc.params ?? []).filter((one) => typeof one !== 'string' || !/^0x[0-9a-f]{1,8}$/.test(one));
+    const params = (rpc.params ?? []).filter(notABlock);
     return { how: 'one', parts: [`${method} ${url.pathname} ${rpc.method} ${timeless(JSON.stringify(stable(params)))}`] };
   }
   const query = [...url.searchParams].filter(([name]) => name !== 'bars' && name !== 'inm').sort(([a], [b]) => (a < b ? -1 : 1));

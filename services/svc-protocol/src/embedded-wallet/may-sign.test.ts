@@ -29,6 +29,7 @@ import {
   type Call,
 } from '@intafaced/onchain-desk-contract/signed';
 import type { VenueIntent } from '@intafaced/venue-contracts';
+import { USER_SIGNED_TYPES, userSignedTypedData, type UserSignedPrimaryType } from '@intafaced/venue-hyperliquid';
 import { practiceTypedData } from '@intafaced/venue-practice';
 import { loadArtifact } from '../chain/artifacts.js';
 import { EmbeddedWalletRefusedError, MemoryEmbeddedWalletStore } from './embedded.js';
@@ -485,9 +486,15 @@ describe('what is paid for is counted', () => {
     for (let n = 0; n < 60; n += 1) expect(await ask()).toBe(true);
     const venue = typed({
       domain: { ...DOMAIN, name: 'HyperliquidSignTransaction' },
-      types: { EIP712Domain, 'HyperliquidTransaction:UsdSend': [{ name: 'amount', type: 'string' }] },
+      types: {
+        EIP712Domain,
+        'HyperliquidTransaction:UsdSend': [
+          { name: 'hyperliquidChain', type: 'string' },
+          { name: 'amount', type: 'string' },
+        ],
+      },
       primaryType: 'HyperliquidTransaction:UsdSend',
-      message: { amount: '5' },
+      message: { hyperliquidChain: 'Testnet', amount: '5' },
     });
     expect(await s.maySign(venue)).toEqual({ counted: true });
     await expect(ask()).rejects.toMatchObject({ code: SPENT });
@@ -523,6 +530,34 @@ describe('what is paid for is counted', () => {
   });
 
   // Catches: signatures that go out after the month's limit was taken away, because they were counted before.
+  // Catches: a signature for the real exchange, which names no contract and so looked like one for practice.
+  it('nothing for an exchange where money is real, whatever it is called', async () => {
+    const { maySign, now } = await stand({ spent: 0 });
+    const signed = (type: UserSignedPrimaryType, hyperliquidChain: string) => {
+      const ours = { hyperliquidChain: 'Testnet', signatureChainId: '0x66eee', destination: WALLET, amount: '1', time: 1 };
+      const more = { agentAddress: OTHER, agentName: 'runs', nonce: 1 };
+      const one = userSignedTypedData(type, USER_SIGNED_TYPES[type], { ...ours, ...more } as never);
+      return typed({ ...one, message: { ...one.message, hyperliquidChain } });
+    };
+    const order = (source: string) =>
+      typed({
+        domain: { name: 'Exchange', version: '1', chainId: 1337, verifyingContract: zeroAddress },
+        types: {
+          Agent: [
+            { name: 'source', type: 'string' },
+            { name: 'connectionId', type: 'bytes32' },
+          ],
+        },
+        primaryType: 'Agent',
+        message: { source, connectionId: `0x${'1'.repeat(64)}` },
+      });
+    for (const type of ['HyperliquidTransaction:Withdraw', 'HyperliquidTransaction:ApproveAgent'] as const)
+      for (const chain of ['Mainnet', 'testnet']) expect(await maySign(signed(type, chain))).toBe('wallet.send_real_network');
+    for (const source of ['a', 'B']) expect(await maySign(order(source))).toBe('wallet.send_real_network');
+    expect(await now()).toEqual({ share: 0, exits: 0 });
+    expect(await maySign(signed('HyperliquidTransaction:ApproveAgent', 'Testnet'))).toEqual({ counted: true });
+    expect(await maySign(order('b'))).toEqual({ counted: true });
+  });
   it('without a limit nothing goes out, also not what was counted before', async () => {
     const s = await stand({ spent: 0 });
     const one = tx({ to: PAYEE, value: 5n });
@@ -564,4 +599,33 @@ describe('what is paid for is counted', () => {
     expect(await left()).toEqual({ left: 0, exits: 19, again });
     expect(await paidSignaturesLeft({ ...s.paid, ceiling: () => null }, { userId: PERSON, now: NOW })).toBeNull();
   });
+});
+
+// Catches: a browser that somebody left open gives the key away, or lets another passkey in.
+it('lets the key out only right after signing in, never while the account is frozen, and counts nothing for it', async () => {
+  const paid = new MemoryPaidSignatureStore();
+  const signedInAt = new Date(NOW.getTime() - 60_000);
+  let frozen = false;
+  const store = new MemoryEmbeddedWalletStore();
+  const row = { userId: PERSON, idempotencyKey: embeddedWalletKey(PERSON), provider: 'turnkey', providerWalletId: 'TEST/wallet' } as const;
+  await store.insert({ ...row, address: WALLET, test: false, createdAt: NOW });
+  const counter = signatureCounter({
+    store,
+    nodes: () => ({ kind: 'set', urls: new Map() }),
+    post: async () => ({ result: '0x' }),
+    paid: { store, paid, ceiling: () => 1 },
+    keeperOn: () => null,
+    isOwnKey: async () => false,
+    staysHere: async (_, act, ticket) =>
+      frozen ? 'frozen' : act.is === 'key' && !(ticket && ticket.at.getTime() - signedInAt.getTime() < 600_000) ? 'sign in again' : null,
+  });
+  const ask = (at: Date, sessionId?: string) =>
+    counter.maySign(PERSON, { what: 'key' }, at, sessionId).catch((err: unknown) => (err as EmbeddedWalletRefusedError).code);
+  const SESSION = '22222222-2222-4222-8222-222222222222';
+  expect(await ask(NOW, SESSION)).toEqual({ counted: false });
+  expect(await ask(NOW)).toBe('wallet.key_sign_in_again');
+  expect(await ask(new Date(NOW.getTime() + 600_000), SESSION)).toBe('wallet.key_sign_in_again');
+  frozen = true;
+  expect(await ask(NOW, SESSION)).not.toEqual({ counted: false });
+  expect(paid.rows.size).toBe(0);
 });

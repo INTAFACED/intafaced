@@ -61,6 +61,8 @@ export type LiveRunCode =
   | 'quant.signal_account_in_use'
   | 'quant.signal_start_elsewhere'
   | 'quant.signal_order_bound'
+  | 'quant.follow_not_theirs'
+  | 'quant.follow_unread'
   | 'quant.not_eligible'
   | 'quant.heartbeat_interval_unset'
   | 'quant.restart_attempts_unset'
@@ -95,6 +97,7 @@ export type LiveRunCode =
   | 'quant.test_without_trades'
   | 'quant.test_not_named'
   | 'quant.test_already_runs'
+  | 'quant.copy_still_closing'
   | 'quant.test_differs'
   | 'quant.test_unfinished'
   | 'quant.test_broken'
@@ -117,6 +120,12 @@ export class LiveRunError extends Error {
 function fail(code: LiveRunCode, message: string, status: number, detail: Readonly<Record<string, unknown>> = {}): never {
   throw new LiveRunError(code, message, status, detail);
 }
+
+export const COPY_STILL_CLOSING = [
+  'quant.copy_still_closing',
+  'your last copy of this trader still holds something, or waits to hear what became of an order. Nothing was started. Close what it holds, and then follow them again',
+  409,
+] as const satisfies readonly [LiveRunCode, string, number];
 
 export interface LiveRunValues {
   readonly enabled: boolean;
@@ -304,11 +313,15 @@ function eligibleOrFail(tier: Principal['tier'], region: string): void {
   if (refusal) fail('quant.not_eligible', `${refusal}; nothing was stored`, 403);
 }
 
+/** So many people are looked at beside each other. */
+const PEOPLE_AT_ONCE = 8;
+
 export class LiveRuns {
   private readonly signers = new Map<string, { signer: CappedAgentSigner; marks: Map<string, Amount | null> }>();
   private readonly workers = new Set<string>();
   private readonly locks = new Map<string, Promise<unknown>>();
-  private ticking = false;
+  /** Whose runs are being looked at, or wait for it. */
+  private readonly looking = new Set<string>();
 
   constructor(private readonly deps: LiveRunsDeps) {}
 
@@ -641,6 +654,7 @@ export class LiveRuns {
     if (begun === 'over') fail('quant.run_not_signing', `run ${r.runId} is over; nothing was started`, 409);
     if (begun === 'different') fail('quant.live_run_reused', `run ${r.runId} was started with other terms; a new run needs a new id`, 409);
     await this.deps.store.move(r.userId, r.runId, ['signing'], { state: 'abandoned' });
+    if (begun === 'closing') fail(...COPY_STILL_CLOSING);
     if (typeof begun === 'object')
       fail('quant.test_already_runs', 'a run of this test stands already; nothing was started', 409, { runId: begun.stands });
     fail('quant.signal_account_in_use', 'something else still uses this account; nothing was started', 409);
@@ -1500,72 +1514,87 @@ export class LiveRuns {
   }
 
   async tick(): Promise<void> {
-    if (this.ticking) return;
-    this.ticking = true;
-    try {
-      const frozen = new Map<string, boolean | null>();
-      const tiers = new Map<string, Principal['tier'] | null>();
-      for (const r of await this.deps.store.listActive()) {
-        try {
-          await this.locked(r, async () => {
-            const run = await this.deps.store.find(r.userId, r.runId);
-            if (!run || !STOPPABLE.includes(run.state)) return;
-            if (!frozen.has(run.userId))
-              frozen.set(run.userId, this.deps.freeze ? await this.deps.freeze.frozen(run.userId).catch(() => null) : null);
-            const isFrozen = frozen.get(run.userId);
-            if (isFrozen === true) return this.freezeStop(run);
-            if (isFrozen !== false)
-              return this.held(
-                run,
-                'freeze_unread',
-                'The account freeze could not be read, so the run places no order and restarts nothing until it can.',
-              );
-            if (!tiers.has(run.userId))
-              tiers.set(run.userId, this.deps.liveTier ? await this.deps.liveTier(run.userId).catch(() => null) : null);
-            const tier = tiers.get(run.userId) ?? null;
-            if (tier === null)
-              return this.held(
-                run,
-                'tier_unread',
-                'Your verification level could not be read, so the run places no order and restarts nothing until it can.',
-              );
-            const refusal = eligibility(tier, run.region);
-            if (refusal)
-              return this.heldFromOpening(run, tier, {
-                kind: 'not_eligible',
-                message: `${refusal}: the run places no order and restarts nothing while it stands.`,
-              });
-            let halt: HaltView | null;
-            try {
-              halt = this.deps.halts ? await this.deps.halts.haltOf(run.userId, run.strategyId) : null;
-            } catch {
-              return this.heldFromOpening(run, tier, {
-                kind: 'halt_unread',
-                message: 'The risk desk’s halts could not be read, so the run places no order until they can.',
-              });
-            }
-            if (halt)
-              return this.heldFromOpening(run, tier, {
-                kind: 'halted',
-                message: `Halted by INTAFACED's risk desk (${halt.reason}): the run places no new order. Liquidate, a reduce-only exit, still passes.`,
-              });
-            if (this.heldFor.get(this.id(run)) === 'halted')
-              await this.log(run, 'halt_lifted', 'The risk desk restored this strategy: the run trades again.');
-            this.heldFor.delete(this.id(run));
-            if (await this.isSignals(run)) return await this.stepSignals(run, tier, true);
-            if (this.workers.has(this.id(run)) && run.state === 'running') return this.step(run, tier);
-            return this.recover(run, tier);
-          });
-        } catch (error) {
-          process.stderr.write(
-            `${JSON.stringify({ level: 'warn', msg: 'trade.quant_live.tick_failed', runId: r.runId, message: error instanceof Error ? error.message : String(error) })}\n`,
+    const frozen = new Map<string, boolean | null>();
+    const tiers = new Map<string, Principal['tier'] | null>();
+    await this.besideEachOther(await this.deps.store.listActive(), 'tick_failed', async (r) => {
+      await this.locked(r, async () => {
+        const run = await this.deps.store.find(r.userId, r.runId);
+        if (!run || !STOPPABLE.includes(run.state)) return;
+        if (!frozen.has(run.userId))
+          frozen.set(run.userId, this.deps.freeze ? await this.deps.freeze.frozen(run.userId).catch(() => null) : null);
+        const isFrozen = frozen.get(run.userId);
+        if (isFrozen === true) return this.freezeStop(run);
+        if (isFrozen !== false)
+          return this.held(
+            run,
+            'freeze_unread',
+            'The account freeze could not be read, so the run places no order and restarts nothing until it can.',
           );
+        if (!tiers.has(run.userId))
+          tiers.set(run.userId, this.deps.liveTier ? await this.deps.liveTier(run.userId).catch(() => null) : null);
+        const tier = tiers.get(run.userId) ?? null;
+        if (tier === null)
+          return this.held(
+            run,
+            'tier_unread',
+            'Your verification level could not be read, so the run places no order and restarts nothing until it can.',
+          );
+        const refusal = eligibility(tier, run.region);
+        if (refusal)
+          return this.heldFromOpening(run, tier, {
+            kind: 'not_eligible',
+            message: `${refusal}: the run places no order and restarts nothing while it stands.`,
+          });
+        let halt: HaltView | null;
+        try {
+          halt = this.deps.halts ? await this.deps.halts.haltOf(run.userId, run.strategyId) : null;
+        } catch {
+          return this.heldFromOpening(run, tier, {
+            kind: 'halt_unread',
+            message: 'The risk desk’s halts could not be read, so the run places no order until they can.',
+          });
         }
+        if (halt)
+          return this.heldFromOpening(run, tier, {
+            kind: 'halted',
+            message: `Halted by INTAFACED's risk desk (${halt.reason}): the run places no new order. Liquidate, a reduce-only exit, still passes.`,
+          });
+        if (this.heldFor.get(this.id(run)) === 'halted')
+          await this.log(run, 'halt_lifted', 'The risk desk restored this strategy: the run trades again.');
+        this.heldFor.delete(this.id(run));
+        if (await this.isSignals(run)) return await this.stepSignals(run, tier, true);
+        if (this.workers.has(this.id(run)) && run.state === 'running') return this.step(run, tier);
+        return this.recover(run, tier);
+      });
+    });
+    await this.finishStopped();
+  }
+
+  /**
+   * The runs of one person one after the other, and people beside each other. Whoever is still being looked at is left out until that is over: an account
+   * that doesn't answer holds up what else its person has, and nobody else.
+   */
+  private async besideEachOther<T extends Pick<LiveRunRecord, 'userId' | 'runId'>>(
+    all: readonly T[],
+    failed: string,
+    look: (one: T) => Promise<void>,
+  ): Promise<void> {
+    const people = new Map<string, T[]>();
+    for (const one of all) if (!this.looking.has(one.userId)) people.set(one.userId, [...(people.get(one.userId) ?? []), one]);
+    for (const userId of people.keys()) this.looking.add(userId);
+    const left = people.entries();
+    const worker = async () => {
+      for (const [userId, runs] of left) {
+        for (const one of runs)
+          await look(one).catch((error: unknown) => {
+            process.stderr.write(
+              `${JSON.stringify({ level: 'warn', msg: `trade.quant_live.${failed}`, runId: one.runId, message: error instanceof Error ? error.message : String(error) })}\n`,
+            );
+          });
+        this.looking.delete(userId);
       }
-      await this.finishStopped();
-    } finally {
-      this.ticking = false;
-    }
+    };
+    await Promise.all(Array.from({ length: PEOPLE_AT_ONCE }, worker));
   }
 
   /** A permission that its person signed counts from the moment the exchange has it, also when nobody asks about it again. */
@@ -1624,13 +1653,12 @@ export class LiveRuns {
   private async finishStopped(): Promise<void> {
     const { signals } = this.deps;
     if (!signals) return;
-    for (const key of await signals.store.unfinished()) {
-      await this.finishOne(key).catch((error: unknown) => {
-        process.stderr.write(
-          `${JSON.stringify({ level: 'warn', msg: 'trade.quant_live.finish_failed', runId: key.runId, message: error instanceof Error ? error.message : String(error) })}\n`,
-        );
-      });
-    }
+    await this.besideEachOther(await signals.store.unfinished(), 'finish_failed', (key) => this.finishOne(key));
+    await signals.givePlacesBack().catch((error: unknown) => {
+      process.stderr.write(
+        `${JSON.stringify({ level: 'warn', msg: 'trade.quant_live.places_kept', message: error instanceof Error ? error.message : String(error) })}\n`,
+      );
+    });
   }
 
   /** The next look at one that was stopped, without waiting for its turn. */

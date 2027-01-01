@@ -280,6 +280,8 @@ export interface Message {
   look?: string;
   /** The idea at work that it is about, by its number: its page in the lab. */
   idea?: string;
+  /** The copied trader that it is about, by the number of the copy, for the same room. */
+  copy?: string;
   /** What closed, and what the whole trade earned, fees and funding included: "BTC stopped −$78.63". The result is `Trade.result`. Absent while it isn't known. */
   closed?: { by: 'stop' | 'target' | 'liquidation'; result: Dec };
   /**
@@ -397,6 +399,8 @@ export interface MarketsPart {
     would?(ask: AlertAsk): { days: number; at: readonly Time[] } | null;
     after?(id: string): Live<After>;
     ways: Live<readonly Way[]>;
+    /** Goes on reading what rings also while this page is hidden, until the answer is called. Only for a page that makes it heard. */
+    listens?(): () => void;
     /** Asks for the permission when it needs one. Call it from a press. */
     turn(way: Way['id'], on: boolean): Promise<Done>;
   };

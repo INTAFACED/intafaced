@@ -3,7 +3,7 @@
  * liquidation". The engine answers with figures that stand on other screens too; here they are drawn, one under the other, and never guessed.
  */
 import { ownedOf } from '../../base/owned-of.ts';
-import { ownTwaps } from '../../base/spread.ts';
+import { ownSpreads, ownTwaps } from '../../base/spread.ts';
 import { someRead } from '../../base/known.ts';
 import { NY_CLOSE, dayIn, spanWords } from '../../base/day.ts';
 import { borrowedNow } from '../../base/borrowed.ts';
@@ -21,7 +21,15 @@ import type { JSX } from 'react';
 import type { AccountPicture } from '../../base/command/account-picture.ts';
 import type { Row } from '../../base/command/index.ts';
 import { asksHow, asksTradeCost, inOurWords, asksRealMoney, asksRealPrices } from '../../base/command/our-words.ts';
-import { asksLeverage, asksNoPast, asksPastWithdrawal, asksTaxes, asksToLeave, asksWhatLeaves } from '../../base/command/question-words.ts';
+import {
+  asksLeverage,
+  asksNoPast,
+  asksPastWithdrawal,
+  asksTaxes,
+  asksToLeave,
+  asksWhatLeaves,
+  questionOf,
+} from '../../base/command/question-words.ts';
 import { WHAT_IF } from '../../base/command/typed.ts';
 import { movedBy } from '../../base/command/moved-by.ts';
 import { cmp, mul, neg, toPixel } from '../../base/dec.ts';
@@ -164,6 +172,7 @@ export function useAskedTime(plug: Plug, text: string): object {
     comes = asksNext(t),
     open = asksOpen(t),
     schedules = comes || open || /\borders?\b/i.test(t),
+    local = useLive<unknown>(schedules ? (ownSpreads(plug) ?? NEVER) : NEVER),
     timed = useLive<unknown>(schedules ? (ownTwaps(plug) ?? NEVER) : NEVER),
     // An answer about what can hurt them that stays open hears at once that its sources can't be read any more.
     risk = asksRisk(t) || asksSafe(t) || asksToWalk(t) || EXPOSED.test(t) || comes,
@@ -228,6 +237,7 @@ export function useAskedTime(plug: Plug, text: string): object {
     here,
     time,
     timed,
+    local,
     trade,
     goes,
     stops,
@@ -494,6 +504,8 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
   if (missing) return unpaid(missing);
   const late = !says && /\s/.test(t) ? comes(plug) : null;
   if (late) return late;
+  // The page that answers it for any address stands in the list. "I can’t answer that yet" would cover it.
+  if (!says && questionOf(text)?.intent === 'sleep') return null;
   return says
     ? { ...x, foot: x.ended?.counts ?? x.before ?? OWN }
     : ((own ? paidFees(plug, t) : null) ?? (/\s/.test(t) ? notKnown(plug, t) : null));

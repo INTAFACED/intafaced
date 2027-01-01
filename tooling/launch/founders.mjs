@@ -2,12 +2,11 @@
 // authenticator, the machine is told who they are, and together they say which markets we offer. Everything goes through the doors
 // their console uses. Until this is done a customer finds no market at all.
 import { createHash } from 'node:crypto';
-import { appendFileSync } from 'node:fs';
-import { generateInvites, totpNow } from '../scripts/local-founder-seed.mjs';
-import { Person } from './person.mjs';
-import { ROOT, compose, exchange, healthy, pause } from './stack.mjs';
+import { readFileSync } from 'node:fs';
+import { totpNow } from '../scripts/local-founder-seed.mjs';
+import { Person, post } from './person.mjs';
+import { ROOT, exchange, onHost, pause } from './stack.mjs';
 
-const SLOTS = ['IDENTITY_FOUNDER_NITRO_USER_ID', 'IDENTITY_FOUNDER_PHANTOM_USER_ID'];
 const nextCode = () => pause((Math.floor(Date.now() / 30_000) + 1) * 30_000 + 500 - Date.now());
 /** What both consoles and svc-trade make a hash of (services/svc-trade/src/admin/common.ts): the keys in order, no spaces. */
 const hashOf = (body) =>
@@ -15,20 +14,15 @@ const hashOf = (body) =>
     .update(JSON.stringify(Object.fromEntries(Object.entries(body).sort(([a], [b]) => (a < b ? -1 : 1)))))
     .digest('hex')}`;
 
-/** The invitations go into the settings before the first start; only their hashes do. */
-export function invited({ env, own }) {
-  const { codes, hashes, expiresAt } = generateInvites();
-  Object.assign(env, { IDENTITY_FOUNDER_INVITE_HASHES: hashes.join(','), IDENTITY_FOUNDER_INVITE_EXPIRES_AT: expiresAt });
-  Object.assign(own['svc-identity'], {
-    IDENTITY_FOUNDER_SESSION_SCOPES: 'admin:read,admin:write',
-    IDENTITY_ACTION_APPROVAL_TTL_SECONDS: '3600',
-  });
-  return codes;
-}
+/** From the sheet the host command has written for the two founders. */
+const invitations = () =>
+  readFileSync(`${ROOT}/.env.d/recovery-sheet.txt`, 'utf8')
+    .split('\n')
+    .filter((line) => /^[A-Z2-7]{4}(-[A-Z2-7]{4}){7}$/.test(line));
 
-export async function foundersOpen({ codes, symbols, note }) {
+export async function foundersOpen({ symbols, note }) {
   const from = Date.now();
-  const founders = codes.map((invite, i) => Object.assign(new Person(`founder${i}`), { invite }));
+  const founders = invitations().map((invite, i) => Object.assign(new Person(`founder${i}`), { invite }));
   const identity = (who, what, input) => who.must('POST', `/api/identity/trpc/${what}`, input);
   for (const [i, who] of founders.entries()) {
     const { invite, email, password } = who;
@@ -37,15 +31,20 @@ export async function foundersOpen({ codes, symbols, note }) {
     who.authenticator = (await identity(who, 'totp.enrol', {})).secret;
     await identity(who, 'totp.confirm', { secret: who.authenticator, code: totpNow(who.authenticator) });
   }
-  appendFileSync(`${ROOT}/.env`, founders.map((who, i) => `${SLOTS[i]}=${who.userId}\n`).join(''));
-  compose(['up', '-d', '--no-build', '--no-deps', 'svc-identity'], { quiet: true });
-  const broken = await healthy(['svc-identity']);
-  if (broken.length) throw new Error(`sign-in does not start with the two founders named: ${JSON.stringify(broken)}`);
+  if (founders.length !== 2 || !onHost('founders').ok) throw new Error('the machine does not know its two founders');
   await nextCode(); // a code works once, and each founder has just used one
   for (const who of founders) {
     const { email: identifier, password, authenticator } = who;
     who.token = (await identity(who, 'auth.login', { identifier, password, totpCode: totpNow(authenticator) })).accessToken;
   }
+  // With what the host takes when its owner says nothing: how long the code works and how often one may ask isn't asked of them.
+  for (const who of founders) {
+    await identity(who, 'auth.requestEmailConfirmation', {});
+    await identity(who, 'auth.confirmEmailCode', { code: (await post(who.email)).code });
+    const { emailVerified } = await who.must('GET', '/api/identity/trpc/me');
+    if (emailVerified !== true) throw new Error(`${who.email} is not confirmed after its code was taken`);
+  }
+  note('both founders confirmed their e-mail address with the code from their post box');
   const [asks, agrees] = founders;
   const { venue } = await exchange('/venue');
   const began = Date.now();
@@ -74,4 +73,5 @@ export async function foundersOpen({ codes, symbols, note }) {
   note(
     `two founders opened their accounts on the empty machine and offered ${symbols.length} markets, one approval each, in ${Math.round((Date.now() - from) / 1000)} s; before that there is no market for anybody`,
   );
+  return founders;
 }

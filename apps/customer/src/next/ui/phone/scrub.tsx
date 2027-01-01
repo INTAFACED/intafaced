@@ -15,6 +15,7 @@ import { totalOf } from '../../base/total.ts';
 import type { Dec, Point } from '../../plug.ts';
 import { HouseIs, cash, pct, rough, seenOf, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { nameOf, PriceTotal, useScenario } from '../first/scenario.tsx';
+import { ShutWallet, useShut } from '../columns/shut.tsx';
 import { useAt } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
 import { Lens } from '../glass/parts.tsx';
@@ -545,6 +546,8 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
     /** The line over it already says that it is trading alone. */ out = part ? null : left,
     had = useHad(),
     gap = useGap(plug.account),
+    shutNext = useShut(plug),
+    shut = m.is === 'now' ? shutNext : null,
     total = all === null ? null : Number(all),
     would = useWould((t) => t.total),
     soon = would !== null && all !== null && m.is === 'now',
@@ -580,11 +583,13 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
               : gap
             : dollars(total + change, 0),
     up = (v: number): string => (v >= 0 ? 'up' : 'down'),
-    /** A sentence stands under the figure and not what it made. */ says = !soon && m.is === 'now' && !!(had || (why ?? out));
+    /** A sentence stands under the figure and not what it made. */ says = !soon && m.is === 'now' && !!(shut || had || (why ?? out));
   const more = soon ? (
     <span>now {cash(all)}</span>
   ) : m.is === 'now' ? (
-    says ? (
+    shut ? (
+      <ShutWallet next={shut} />
+    ) : says ? (
       why === null && unread.length > 1 && out ? (
         <Unread all={unread} />
       ) : (
@@ -675,12 +680,12 @@ function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
 
   const guard = 'stop loss';
   if (!gone.length && !i.unsure && !stops.length && !targets.length && !buys.length && !opens.length && !unsaid.length && !bare.length)
-    return `No ${guard} and no target is reached`;
+    return `No ${guard} or take profit hit`;
   return [
-    gone.length ? `${list(gone)} closed by force` : '',
-    i.unsure ? 'a forced close can’t be ruled out' : '',
+    gone.length ? `${list(gone)} would be liquidated` : '',
+    i.unsure ? 'liquidation can’t be ruled out' : '',
     stops.length ? `${stops.length} ${guard}${stops.length === 1 ? '' : 'es'} hit` : '',
-    targets.length ? `${count(targets.length, 'target')} hit` : '',
+    targets.length ? `${count(targets.length, 'take profit')} hit` : '',
     buys.length ? `${count(buys.length, 'buy')} filled` : '',
     opens.length ? `${list(opens.map((q) => `${base(q.market)} ${q.met[0]!.what}`))} filled` : '',
     unsaid.length ? `the waiting order in ${list(unsaid)} isn’t counted` : '',

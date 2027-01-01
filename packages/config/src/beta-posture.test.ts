@@ -30,6 +30,7 @@ const beta = (extra: Env = {}): Env => ({
   [BETA_POSTURE_ENV]: 'test-networks',
   INTERNAL_SERVICE_SECRET: REAL,
   INTERNAL_SERVICE_BODY_BIND: 'require',
+  S2S_AUTH_MODE: 'keypair',
   PAY_CRYPTO_RPC_URL: 'https://sepolia.base.org',
   PAY_CRYPTO_CHAIN_ID: '84532',
   PROTOCOL_CHAIN_ID: '11155111',

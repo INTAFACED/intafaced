@@ -35,6 +35,8 @@ it('keeps the indicators they have when the list is opened from a range', async 
             }}
             grown={false}
             grow={null}
+            draw={null}
+            draws={false}
             tell={() => {}}
           />
         </HouseIs.Provider>,

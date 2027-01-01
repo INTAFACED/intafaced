@@ -39,8 +39,24 @@ import type { ApiClient } from '../../../shared/api';
 import { inCompany, untilBeat } from '../../../shared/together';
 import { partsInCents } from '../../base/exits';
 import { goodUntil } from '../../base/good-until';
+import type { OwnSlips } from '../../base/slippage';
 import { stopNoun } from '../../base/stop-words';
-import type { Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Problem, Refused, Reviewed, Short, Underway } from '../../plug';
+import type {
+  AtOnce,
+  Draft,
+  Guard,
+  Hold,
+  Known,
+  Live,
+  MarketId,
+  Outcome,
+  Preview,
+  Problem,
+  Refused,
+  Reviewed,
+  Short,
+  Underway,
+} from '../../plug';
 import type { Rules } from '../../plug/rest';
 import type { Allow, Offered } from '../access';
 import { cell } from '../cell';
@@ -96,8 +112,9 @@ import { partsOf } from './targets';
 import { blank, covered, exitsOn, judgeClose, judgeOpen, judgeProtect, leverageFor, leveragePreview, PAST_END, type Judged } from './rules';
 import type { Depth } from './cost';
 import { stillOf, type SoFar } from './so-far';
-import type { Pieces } from './still-trades';
-import { inCoin, NO_RATE, otherDollar, planInDollars, previewInDollars, type RateOf } from './in-dollars';
+import type { Pieces, Schedules } from './still-trades';
+import { inPieces, spreadsIn } from '../../base/spread';
+import { inCoin, marginInDollars, NO_RATE, otherDollar, planInDollars, previewInDollars, type RateOf } from './in-dollars';
 import { paidIn } from './names';
 import {
   cents,
@@ -204,6 +221,8 @@ export interface OrdersDeps {
     market: Facts['market'],
     set: Facts['leverage'],
   ) => { readonly leverage: string; readonly marginMode: 'cross' | 'isolated' | null };
+  /** How far the person lets an order at the market go, where it says nothing of its own. */
+  readonly slips?: () => OwnSlips;
   /** What the open trade in a market made or lost so far, as far as the account's own reads reach back. */
   readonly soFar?: (market: string) => SoFar | null;
   /** What the exchange works off over time: as the screen has it, and as it is now, for a review. */
@@ -338,8 +357,8 @@ interface Way {
   readonly over: AbortSignal;
   /** From here on it can't be taken back, and only its answer ends it. Throws when it is over already. */
   readonly leaves: () => void;
-  /** Nobody read its review (`Underway.atOnce`). */
-  readonly atOnce: boolean;
+  /** Nobody read its review (`Underway.atOnce`): what it may be. */
+  readonly atOnce: AtOnce | undefined;
 }
 /** Notes what is about to leave the browser. It throws when that can't be kept or the send is over, and then nothing leaves. */
 export interface Note {
@@ -378,11 +397,11 @@ const BY_WALLET = 'Your wallet signs this close itself, and the dollars stay in 
 const ONLY_NOW = refusal('next.frozen_only_now', 'Your account is frozen, so a trade closes only at the market. Nothing was sent.');
 const ONLY_CLOSES = refusal(
   'next.frozen_only_closes',
-  'Your account is frozen, so its stop and target stay where they are. You can still close all or a part of it. Nothing was sent.',
+  'Your account is frozen, so its stop loss and take profit can’t be changed. You can still close all or part of the trade. Nothing was sent.',
 );
 const EXITS_STAY = refusal(
   'next.frozen_exits_stay',
-  'Your account is frozen, so the stop and target of an open trade stay. You can still close the trade, and take back orders that wait. Nothing was sent.',
+  'Your account is frozen, so the stop loss and take profit of an open trade can’t be cancelled. You can still close the trade and cancel open orders. Nothing was sent.',
 );
 const REVIEW_OLD: Refusal = { refused: 'next.review_old', words: 'This review is too old. Nothing was sent. Review it again.' };
 
@@ -445,6 +464,7 @@ export function createOrders(deps: OrdersDeps) {
     soFar,
     overTime,
     usual,
+    slips,
     lists,
     watchActing,
     whole,
@@ -787,13 +807,6 @@ export function createOrders(deps: OrdersDeps) {
       : facts;
   };
 
-  function depthFor(draft: Draft, market: string) {
-    // A live Loss order must wait for its book. Other units use depth for display only.
-    if (depth && draft.do === 'open' && draft.kind === 'market' && draft.size.in === 'risk' && draft.size.atReach === false)
-      return depth(market, true) ?? { bids: [], asks: [] };
-    return depth?.(market);
-  }
-
   /** The last step before a screen: the parts of several targets come to the figure for all of them, also once they were brought to dollars. */
   const inCents = (then: Preview): Preview => (then.targets ? { ...then, targets: partsInCents(then.targets) } : then);
   /** What a draft would do, as a person reads it: every amount in dollars. */
@@ -803,8 +816,7 @@ export function createOrders(deps: OrdersDeps) {
    * figures of that list; `asRead` then makes it what a person reads. One press for several markets is in dollars from the start.
    */
   function asRead(draft: Draft, then: Preview): Preview {
-    // A change of margin is typed and said in the coin that lies behind the trade.
-    if (isWide(draft) || draft.do === 'margin') return then;
+    if (isWide(draft)) return then;
     const market = marketOf(draft);
     const facts = market ? lastOf(market) : null;
     // Nothing is read of that market yet, and its account's figures are of its list alone.
@@ -845,9 +857,18 @@ export function createOrders(deps: OrdersDeps) {
     const mode = draft.marginMode ?? marginMode;
     return { ...draft, leverage, ...(mode ? { marginMode: mode } : {}) };
   }
+  /** These are live while the preview is open. Never wait on an extra request to get out. */
+  function localSpreads(owner: string | null, draft: Draft): Schedules['spreads'] {
+    if (draft.do !== 'protect' && draft.do !== 'close' && draft.do !== 'flip' && draft.do !== 'close all' && draft.do !== 'protect all')
+      return undefined;
+    if (!owner || !deps.spreads || !status()?.spreads) return undefined;
+    const { current, doubt } = spreadsIn(deps.spreads.read());
+    return { rows: current.filter((row) => row.owner === owner).map(inPieces), doubt };
+  }
+
   function previewOf(asked: Draft, market: string, facts: Facts): Preview {
     const draft = withUsual(asked, facts);
-    const summed = withSums({ ...facts, overTime: overTime?.shown() });
+    const summed = withSums({ ...facts, overTime: overTime?.shown(), spreads: localSpreads(facts.owner, draft) });
     if (SUMMED.has(draft.do)) {
       const last = older.get(olderKey(facts));
       if (!summed.soFar && positionIn(facts) && Date.now() - (last?.asked ?? 0) > SUMS_AGAIN_MS) {
@@ -863,7 +884,7 @@ export function createOrders(deps: OrdersDeps) {
       }
       return judged(draft, withMargin(facts));
     }
-    return atMost(draft, judged(draft, summed, depthFor(draft, market)));
+    return atMost(draft, judged(draft, summed, depth?.(market)));
   }
 
   function judged(asked: Draft, read: Facts, seen?: Depth | null): Preview {
@@ -912,7 +933,7 @@ export function createOrders(deps: OrdersDeps) {
     const last = newest();
     const there = whole?.() ?? (last && { positions: last.positions, orders: last.orders, listed: null });
     if (!there) return unread();
-    const now = { ...there, overTime: overTime?.shown() };
+    const now = { ...there, overTime: overTime?.shown(), spreads: localSpreads(acting().owner, draft) };
     const ones = onesOf(draft, now);
     if ('refused' in ones) return stopped(unread(), ones);
     const each = ones.map((one) => ({ one, facts: withAgreed(glanceAt(one.market)) }));
@@ -926,7 +947,13 @@ export function createOrders(deps: OrdersDeps) {
       status ??= facts.status;
       // One market may have been read a while before the other: what is open and what rests is the same moment for all.
       const is = rated(
-        withSums({ ...facts, overTime: now.overTime, positions: now.positions ?? facts.positions, orders: now.orders ?? facts.orders }),
+        withSums({
+          ...facts,
+          overTime: now.overTime,
+          spreads: now.spreads,
+          positions: now.positions ?? facts.positions,
+          orders: now.orders ?? facts.orders,
+        }),
       );
       const planned = planOf(one, is);
       if (planned.ok) plans.push(shownPlan(planned.plan, is));
@@ -940,7 +967,7 @@ export function createOrders(deps: OrdersDeps) {
   /** What has to go into a trade, or can come out of it, for the exchange to close it by force at this price. */
   const marginFor = (market: string, price: string): ReturnType<typeof marginTo> => {
     const facts = lastOf(market);
-    return facts && marginTo(withMargin(facts), price);
+    return facts && marginTo(rated(withMargin(facts)), price);
   };
 
   /** What a draft would do once `market` stands at this price, by the rules of its review. Today's order book says nothing about then. */
@@ -948,7 +975,13 @@ export function createOrders(deps: OrdersDeps) {
     const now = preview(draft);
     const facts = known.get(market);
     if (marketOf(draft) !== market || !facts || facts.owner !== acting().owner) return now;
-    return asRead(draft, judged(withUsual(draft, facts), withRule(withSums({ ...shifted(facts, price), overTime: overTime?.shown() }))));
+    return asRead(
+      draft,
+      judged(
+        withUsual(draft, facts),
+        withRule(withSums({ ...shifted(facts, price), overTime: overTime?.shown(), spreads: localSpreads(facts.owner, draft) })),
+      ),
+    );
   }
 
   type Ready = { readonly ok: true; readonly made: Omit<Made, 'id' | 'left'>; readonly facts: Facts; readonly from: number | null };
@@ -966,7 +999,7 @@ export function createOrders(deps: OrdersDeps) {
     asked: Draft,
     market: string,
     reads?: Reads,
-    sharedPieces?: Promise<Pieces>,
+    shared?: Schedules,
   ): Promise<Ready | { readonly ok: false; readonly refusal: Refusal; readonly quote?: string }> {
     const no = (why: Refusal, facts?: Facts) => ({ ok: false as const, refusal: why, quote: facts?.market.quoteAsset });
     let draft = asked;
@@ -995,11 +1028,16 @@ export function createOrders(deps: OrdersDeps) {
     } catch {
       return no(UNREADABLE);
     }
-    const pieces = draft.do === 'close' || draft.do === 'protect' ? (sharedPieces ?? readPieces()) : undefined;
+    const pieces = !shared && (draft.do === 'close' || draft.do === 'protect') ? readPieces() : undefined;
     const read = await readFor(draft.do === 'close', market, reads);
     if (!read.ok) return no(read.refusal);
     const { from } = read;
-    if (pieces) read.facts = { ...read.facts, overTime: await pieces };
+    if (shared || pieces || draft.do === 'flip')
+      read.facts = {
+        ...read.facts,
+        overTime: shared ? shared.overTime : await pieces,
+        spreads: shared ? shared.spreads : localSpreads(read.facts.owner, draft),
+      };
     draft = withUsual(draft, read.facts);
     // A close whose account can't be read doesn't wait for another read, and one of several markets doesn't either.
     // Without them a figure is missing, never the order: they aren't waited for longer than that.
@@ -1016,7 +1054,7 @@ export function createOrders(deps: OrdersDeps) {
     const planned = planOf(
       draft,
       isBare ? { ...facts, status: { ...facts.status, severalTargets: false } } : takesBack ? { ...facts, setsNone: true } : facts,
-      depthFor(draft, market),
+      depth?.(market),
     );
     if (!planned.ok) return no(planned.refusal, facts);
     let { plan } = planned;
@@ -1081,7 +1119,10 @@ export function createOrders(deps: OrdersDeps) {
       // Our service and the exchange judge a new order too: limits, freezes and what the exchange itself refuses.
       for (const step of plan.steps) {
         if (step.do !== 'order') continue;
-        const judged = await venue().preview(facts.owner, step.intent);
+        // The parts of one entry are judged as what they are together: where the trade would end is about all of it.
+        if (step.rung && step.rung.index > 1) continue;
+        const whole = step.rung && plan.preview.size ? { ...step.intent, amount: plan.preview.size } : step.intent;
+        const judged = await venue().preview(facts.owner, whole);
         if (!judged.ok)
           return no(
             { ...notSent({ kind: 'refused', code: judged.code, message: judged.message, beforeWallet: true })!, ...unheard(judged) },
@@ -1204,7 +1245,7 @@ export function createOrders(deps: OrdersDeps) {
   };
   const rated = (facts: Facts): Facts => {
     const rate = rateIn(facts.market);
-    return rate === undefined ? facts : { ...facts, rate };
+    return { ...facts, ...(slips ? { slips: slips() } : {}), ...(rate === undefined ? {} : { rate }) };
   };
   const shownPlan = (plan: Plan, { rate }: Facts): Plan => (rate === undefined ? plan : planInDollars(plan, rate));
   /** What the person reads and confirms. Only what this makes can be sent. */
@@ -1213,23 +1254,6 @@ export function createOrders(deps: OrdersDeps) {
     each: readonly Ready[],
     { preview, words, wide, turned }: { preview: Preview; words: string; wide: boolean; turned?: readonly Turned[] },
   ): Reviewed {
-    if (draft.do === 'flip' || draft.do === 'close all' || (draft.do === 'close' && draft.kind === 'market')) {
-      const schedules = deps.spreads?.read();
-      if (schedules && 'value' in schedules) {
-        const whole = draft.do === 'flip' || dec(draft.share ?? '1') === SCALE;
-        for (const s of schedules.value) {
-          if (
-            (s.status !== 'active' && s.status !== 'sending') ||
-            !each.some(({ made }) => made.owner === s.owner && made.plan.market === s.symbol)
-          )
-            continue;
-          const unfilledQuantity = shown(str(sub(dec(s.totalQty)!, dec(s.filled)!)));
-          words += whole
-            ? ` This also stops your spread. ${unfilledQuantity} ${coinOf(s.symbol)} won’t be ${s.side === 'buy' ? 'bought' : 'sold'} unless already on its way. Any such fill closes too.`
-            : ` Your ${coinOf(s.symbol)} spread continues after this partial close.`;
-        }
-      }
-    }
     const changed = lastReviews.since(draft, each, turned);
     const from = each.reduce<number | null>(
       (first, one) => (one.from !== null && (first === null || one.from < first) ? one.from : first),
@@ -1349,13 +1373,14 @@ export function createOrders(deps: OrdersDeps) {
       orders: orders?.ok ? orders.data.value : orders ? null : (last?.orders ?? null),
       listed: markets?.ok ? markets.data.value.map((one) => one.symbol) : markets ? null : (last?.listed ?? null),
       overTime: await pieces,
+      spreads: localSpreads(owner, draft),
     };
     const ones = onesOf(draft, now);
     if ('refused' in ones) return offeredWith(ones);
     // One that breaks is one that refuses: it never keeps the others open.
     const broke = () => ({ ok: false as const, refusal: refusal('next.failed', 'That went wrong. Nothing was sent.') });
     const each = await Promise.all(
-      ones.map(async (one) => ({ market: one.market, ...(await prepare(one, one.market, reads, pieces).catch(broke)) })),
+      ones.map(async (one) => ({ market: one.market, ...(await prepare(one, one.market, reads, now).catch(broke)) })),
     );
     const ready = each.filter((one) => one.ok);
     const turned = each.flatMap((one): Turned[] => (one.ok ? [] : [{ market: one.market, why: one.refusal }]));
@@ -1508,7 +1533,7 @@ export function createOrders(deps: OrdersDeps) {
     if (underway?.stop.aborted) stopped();
     const timer = setTimeout(() => end(TOO_SLOW), SEND_MS);
     try {
-      return await unlessOver(over.signal, () => run({ over: over.signal, leaves, atOnce: underway?.atOnce === true }));
+      return await unlessOver(over.signal, () => run({ over: over.signal, leaves, atOnce: underway?.atOnce }));
     } finally {
       clearTimeout(timer);
       underway?.stop.removeEventListener('abort', stopped);
@@ -1598,7 +1623,7 @@ export function createOrders(deps: OrdersDeps) {
     if (away) return away;
     const rule = await unread;
     if (way.atOnce && !rule) return refused(TOO_SLOW);
-    const why = rule?.needsReview(mine.plan.steps, now.facts) ?? (await noRoom(mine.plan, now.facts));
+    const why = (way.atOnce && rule?.needsReview(mine.plan.steps, rated(now.facts), way.atOnce)) ?? (await noRoom(mine.plan, now.facts));
     if (why) return refused(why);
     if (mine.plan.priced) {
       // Ask about the same order. Keep the original review time for the duplicate check.
@@ -1614,7 +1639,7 @@ export function createOrders(deps: OrdersDeps) {
           words: `The terms changed. Nothing was sent. ${next.words} Review it again.`,
         });
     }
-    const goes = mine.plan.goesNow?.(seen) ?? { steps: mine.plan.steps, words: mine.words };
+    const goes = mine.plan.goesNow?.(rated(seen)) ?? { steps: mine.plan.steps, words: mine.words };
     if ('refused' in goes) return refused(goes);
     // Whoever comes next has this market's turn by now.
     if (way.over.aborted) return refused(way.over.reason as Refusal);
@@ -1690,7 +1715,8 @@ export function createOrders(deps: OrdersDeps) {
       plans.set(mine.id, hold);
       tellHolds();
     };
-    const note: Note = Object.assign(noted, { over: way.over, elsewhere, stops, atOnce: rule?.AT_ONCE_MOST });
+    const atRate = rateIn(now.facts.market);
+    const note: Note = Object.assign(noted, { over: way.over, elsewhere, stops, atOnce: way.atOnce && rule?.mostOf(way.atOnce, atRate) });
     let main: Extract<Sent, { is: 'taken' }> | null = null;
     let stopped: Refusal | null = null;
     let ordered = false;
@@ -1744,7 +1770,7 @@ export function createOrders(deps: OrdersDeps) {
         orders: did.ids,
         protected: isProtected || (position === null && alone),
         ...(left === undefined ? {} : { left }),
-        ...(mine.plan.goesNow ? { took: steps.flatMap((step) => marginIn(step))[0]! } : {}),
+        ...(mine.plan.goesNow ? { took: marginInDollars(steps.flatMap((step) => marginIn(step))[0]!, atRate ?? '1') } : {}),
         ...(parts.length > 1 || steps[0]?.moves || steps.some((step) => step.rung) ? { parts: [...parts] } : {}),
       };
     };
@@ -1768,6 +1794,10 @@ export function createOrders(deps: OrdersDeps) {
         early = failed().length;
         says(endedAs(did, { ok: true, facts }));
       }, TOLD_MS);
+    };
+    const sized = (step: Step): Step => {
+      const [all, filled] = [step.do === 'exit' && step.ofFilled ? dec(step.size) : null, dec(main?.filled)];
+      return step.do === 'exit' && all !== null && filled !== null ? { ...step, size: str(least(all, filled)) } : step;
     };
     for (const [i, step] of steps.entries()) {
       const { moves } = step;
@@ -1807,7 +1837,7 @@ export function createOrders(deps: OrdersDeps) {
       const not = several ? stops() : null;
       const sent = not
         ? turnedDown(not)
-        : await sendStep(step, facts, note, judgedAt, last ? flat : undefined).catch((): Sent =>
+        : await sendStep(sized(step), facts, note, judgedAt, last ? flat : undefined).catch((): Sent =>
             hold.sent.length > before
               ? { is: 'unanswered' }
               : {
@@ -2322,7 +2352,7 @@ export function createOrders(deps: OrdersDeps) {
       if (intent.trigger && !intent.reduceOnly && answer.kind === 'outcome' && answer.outcome.accepted && answer.outcome.order) {
         const guard = stopNoun(intent.side === 'buy' ? 'long' : 'short');
         const sets = (intent.exitsOnFill ?? []).map(({ role, price }) =>
-          part(`The ${role === 'stop_loss' ? guard : 'target'} at ${shown(price)} is set the moment it fills.`, 'done'),
+          part(`INTAFACED places the ${role === 'stop_loss' ? guard : 'take profit'} at ${shown(price)} once it fills.`, 'done'),
         );
         return { ...entry, parts: [part(words, 'done'), ...sets] };
       }
@@ -2333,7 +2363,7 @@ export function createOrders(deps: OrdersDeps) {
       return less && answer.outcome.order ? { ...entry, parts: [part(some, 'done')] } : entry;
     }
     const guard = stopNoun(intent.side === 'buy' ? 'long' : 'short');
-    const named = (kind: ExitLeg[0]) => (kind === 'stop_loss' ? guard : 'target');
+    const named = (kind: ExitLeg[0]) => (kind === 'stop_loss' ? guard : 'take profit');
     const exits = await readExitsNow({ sent: withExits, answer: result, sentAt }, (id) => venue().orderByClientId(owner, id));
     if (exits.is === 'nothing') return turnedDown(NOT_FILLED);
     if (exits.is === 'unread') return { is: 'unanswered' };
@@ -2438,7 +2468,8 @@ export function createOrders(deps: OrdersDeps) {
     }
     if (created.data.restsOn !== 'venue') return { is: 'taken', filled: '0', price: null, ids: [] };
     const { actionKey, prepared } = created.data;
-    const id = prepared.venueClientOrderId;
+    // Where the exchange gives such a stop no name of ours, only our service can say what became of it.
+    const id = step.trail && deps.status()?.trailsStopsAlone ? null : prepared.venueClientOrderId;
     const asked: Asked = { kind: step.role === 'stop_loss' ? 'stop' : 'target', trigger: step.at, covers: step.size, id: id ?? actionKey };
     const onSigned = () => note(id ? { by: 'order', id, key: actionKey } : { by: 'answer', key: actionKey }, [asked]);
     return taken(await actions.sendPrepared(created.data, { intent: null, onSigned }));
@@ -2532,7 +2563,7 @@ export function createOrders(deps: OrdersDeps) {
       const found = await Promise.all(those.map((one) => by(one.id)));
       if (found.some((one) => one !== null && one !== 'unread' && exitStands(one))) continue;
       if (!settled && found.some((one) => one === null || one === 'unread')) return null;
-      const name = `Its ${kind} at ${shown(trigger)}`;
+      const name = `Its ${kind === 'stop' ? 'stop loss' : 'take profit'} at ${shown(trigger)}`;
       if (found.includes('unread')) {
         lines.push(`${name} can't be read right now. Check the protection of your ${coinOf(held.market)} yourself.`);
         continue;
@@ -2731,6 +2762,8 @@ export function createOrders(deps: OrdersDeps) {
     seen: (market: string): Facts | null => known.get(market) ?? null,
     /** How the next trade in a market would stand. Asking reads it: "ETH isolated" names one that no page may have looked at. */
     leverage: (market: string): Facts['leverage'] | null => glanceAt(market)?.leverage ?? null,
+    /** How far an order at the market may go at the most, in hundredths of a percent, as it was read last. */
+    slipCap: (): string | null => newest()?.capBps ?? null,
     /** What this draft would use there, from what was read last: its own leverage and margin where it says them. */
     terms(market: string, draft: Draft): Facts['leverage'] | null {
       const facts = known.get(market);

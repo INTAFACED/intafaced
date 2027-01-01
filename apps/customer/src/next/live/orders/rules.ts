@@ -39,15 +39,16 @@ import {
   type VenuePosition,
 } from '../../../features/trade/plain';
 import { restingExits } from '../../../features/trade/screen/futures/exit-figures';
+import { capOf, slipOf } from '../../base/slippage';
 import type { Draft, Preview, Problem, Short, Trail } from '../../plug';
 import type { Offered } from '../access';
 import { oursOn, wayOf, type OurWay } from '../our-fee';
 import { asideAt, asideBefore, bareMargin, behindTrade, freed, kept, keptBy, once, opposes, setAside, sharedBy, spareFor } from './aside';
 import { endAfterPart } from './end';
-import { inAndOut, lossSize, taken, type Depth } from './cost';
+import { inAndOut, taken, type Depth } from './cost';
 import { atLeverage, changed, freeAfter, freeFor, freesIn, keepMore, positionIn, shifted, type Facts, type Frees } from './facts';
 import { guardsOf, metFirst, type Closing } from './guards';
-import { aimsOf, allOf, inParts, partsOf, sharesWrong, standingShares, tooSmallFor, type Aimed } from './targets';
+import { aimsOf, allOf, entriesOf, entryTooSmall, inParts, partsOf, sharesWrong, standingShares, tooSmallFor, type Aimed } from './targets';
 import { beginTrail, legWith, sameTrail, trailOf } from './trail';
 import { carriedBy, evenAt, leaves, ourWayOut, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
 import { afterClosing, besideStop } from './still-trades';
@@ -110,8 +111,6 @@ export interface OpenOrder {
   readonly size: string;
   /** A limit's price, or the worst price a market order may reach. */
   readonly price: string;
-  /** Average entry used for Loss. The signed limit still governs margin, exits and the worst case. */
-  readonly lossEntry?: string;
   readonly exits: readonly ExitLeg[];
   /** It waits in the book, so it can fill in parts. */
   readonly rests: boolean;
@@ -230,15 +229,6 @@ function notYet(draft: Open): string | null {
   return null;
 }
 
-/** The tighter of the person's own limit and the one our service publishes, in hundredths of a percent. */
-function capOf(slip: string | undefined, capBps: string | null): string | null {
-  if (capBps === null || slip === undefined) return capBps;
-  const own = dec(slip);
-  if (own === null || own <= ZERO) return null;
-  const bps = times(own, dec('10000')!);
-  return compare(bps, dec(capBps) ?? ZERO) < 0 ? str(bps) : capBps;
-}
-
 /** Whether a price is worse than another for whoever trades on this side. */
 const further = (side: 'buy' | 'sell', price: string, than: string): boolean => {
   const [one, other] = [dec(price) ?? ZERO, dec(than) ?? ZERO];
@@ -258,7 +248,7 @@ export function leverageFor(
   if (draft.leverage !== undefined && !/^[1-9]\d{0,3}$/.test(draft.leverage))
     return no('next.leverage_whole', 'Leverage is a whole number, 1 or more.');
   const leverageBps = draft.leverage === undefined ? now?.leverageBps : Number(draft.leverage) * 10_000;
-  if (leverageBps === undefined) return no('next.leverage_unread', `The leverage in ${coin} can't be read right now. Pick one yourself.`);
+  if (leverageBps === undefined) return no('next.leverage_unread', `${coin} leverage can't be read right now. Set it yourself.`);
   if (market.maxLeverageBps !== null && leverageBps > market.maxLeverageBps)
     return no('next.leverage_too_high', `${coin} allows up to ${market.maxLeverageBps / 10_000}×.`);
   if (draft.marginMode && !market.marginModes.includes(draft.marginMode))
@@ -307,7 +297,7 @@ export function heldTooMuch(f: Facts, to: NonNullable<Facts['leverage']>): [code
   const lacks = `${shown(centsUp(str(-then)))} ${paidIn(f.market)} more than you have free`;
   return [
     'next.leverage_short',
-    `At ${to.leverageBps / 10_000}× what already waits in ${coin} needs ${lacks}. Cancel some of it first, or pick a higher leverage.`,
+    `At ${to.leverageBps / 10_000}× your open ${coin} orders need ${lacks}. Cancel some first, or use higher leverage.`,
   ];
 }
 
@@ -434,9 +424,13 @@ function whenWrong(asked: Open, { market, status }: Facts): Found | null {
   if (asked.lasts !== undefined && asked.lasts !== 'rests')
     return no('price', 'next.not_here', 'A stop entry stays until it fires or you cancel it.');
   if (asked.trail)
-    return no('stop', 'next.when_stop_fixed', 'Set the stop as a price for now. It can follow the price once the order has filled.');
+    return no('stop', 'next.when_stop_fixed', 'Set a fixed stop loss first. It can trail the price once the order has filled.');
   if (inParts(aimsOf(asked)))
-    return no('target', 'next.when_one_target', 'Set one target for all of it for now. You can split it once the order has filled.');
+    return no(
+      'target',
+      'next.when_one_target',
+      'Set one take profit for the whole order first. You can split it once the order has filled.',
+    );
   if ((asked.stop !== 'none' || aimsOf(asked).length > 0) && status.exitsOnTriggerEntry !== true)
     return no('stop', 'next.stop_not_together', "Nobody could set this order's stop once it fills, so it isn't sent.");
   return null;
@@ -459,8 +453,8 @@ function judgeWhen(asked: Open, f: Facts): Judged<OpenOrder> {
 
 function judgeStill(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrder> {
   return withOldStop(draft, f, {
-    // Our service sets the stop of an order that waits for a breakout as a price.
-    follows: draft.when === undefined,
+    // Our service sets the stop of an order that waits for a breakout as a price, and some exchanges let none follow before the trade is open.
+    follows: draft.when === undefined && !(f.status.trailsStopsAlone === true && draft.kind === 'limit'),
     judge: (stop, trail) => {
       const { cover: _with, ...alone } = draft;
       return trail ? judgeOpen({ ...alone, stop, trail }, f, depth) : judgeAmount({ ...draft, stop }, f, depth);
@@ -625,10 +619,13 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
 
   // The price: a limit's own, or the worst one a market order may reach.
   let price: string | null = null;
+  /** The worst price by the slippage alone. */
+  let atUsual: string | null = null;
   if (draft.kind === 'market') {
-    const cap = capOf(draft.slip, f.capBps);
+    const cap = capOf(draft.slip ?? f.slips?.open, f.capBps);
     const usual = best && cap !== null ? slippageLimit(side, best, cap, market.tickSize) : null;
     const now = side === 'buy' ? best?.ask : best?.bid;
+    atUsual = usual;
     if (usual === null || !now) stops('market', 'next.no_price', `There is no price to trade ${coin} at right now.`);
     else if (draft.price === undefined) price = usual;
     else if (!above(draft.price)) stops('price', 'next.price_missing', 'Set a price above zero.');
@@ -651,9 +648,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   const builderBps = oursOn(status, way);
   const taker = market.takerFeeBps.known ? market.takerFeeBps.value : null;
   const stop = draft.stop === 'none' ? null : draft.stop;
-  const buffered = draft.size.in === 'risk' ? draft.size.atReach : undefined;
-  const lossUnit = buffered !== undefined;
-  // Use the very same worst fill we report in Review. Only the sizing price moves, never the trigger.
+  // The very same worst fill we report in Review.
   const reach = stop && above(stop) && onStep(stop, priceStepOf(market, stop)) ? reachOf(side === 'buy' ? 'sell' : 'buy', stop, f) : null;
 
   const sizedAt = price === null ? null : sizingPrice(draft.kind, side, price, best?.bid ?? null);
@@ -668,7 +663,6 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     );
 
   let size: string | null = null;
-  let lossEntry: string | undefined;
   if (!above(draft.size.amount)) stops('size', 'next.size_missing', 'Set a size above zero.');
   else if (draft.size.in === 'base') {
     if (!onStep(draft.size.amount, lot)) stops('size', 'next.size_step', `Sizes in ${coin} move in steps of ${shown(lot)}.`);
@@ -682,29 +676,14 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     if (bought.ok) size = bought.size;
     else if (bought.reason === 'below_minimum') tooSmall(bought);
   } else if (price !== null && draft.size.in === 'risk') {
-    const forBook = buffered === false && draft.kind === 'market' && draft.when === undefined ? depth : null;
-    const top = side === 'buy' ? forBook?.asks[0] : forBook?.bids[0];
-    const at = (entry: string) => riskAt(f, side, entry, buffered ? reach : stop, draft.size.amount, way);
-    const { sized, higher } = at(top?.price ?? price);
-    if (lossUnit && stop && !reach) stops('stop', 'next.stop_range_unread', 'We can’t check how far past your stop the order could fill.');
+    // From the worst price it may get in at, never from what the book shows now: a worse fill must not lose more than they said.
+    const { sized, higher } = riskAt(f, side, price, stop, draft.size.amount, way);
+    if (stop && !reach) stops('stop', 'next.stop_range_unread', 'We can’t check how far past your stop the order could fill.');
     else if (sized === null) stops('stop', 'next.risk_needs_stop', 'Set a stop to size this trade by what it may lose.');
     else if (sized.ok) {
       size = sized.size;
-      if (forBook) {
-        const lots = lossSize(forBook, side, price, lot, sized.size, (entry) => {
-          const result = at(entry).sized;
-          return result?.ok || result?.reason === 'below_minimum' ? result.size : null;
-        });
-        lossEntry = lots ? taken(forBook, side, lots)?.average : undefined;
-        size = lots;
-        if (!top) stops('market', 'next.loss_book_unread', 'Waiting for a fresh order book.');
-        else if (!lossEntry)
-          stops('size', 'next.loss_book_short', 'There aren’t enough orders in range for this size. Try a smaller loss or a limit order.');
-      }
-      if (lossUnit && size) {
-        const small = sizeBelowMinimum({ size, price: sizedAt, lot, minNotional, worthAt });
-        if (small) tooSmall(small);
-      }
+      const small = sizeBelowMinimum({ size, price: sizedAt, lot, minNotional, worthAt });
+      if (small) tooSmall(small);
       const fill = draft.kind === 'market' ? ((side === 'buy' ? best?.ask : best?.bid) ?? price) : price;
       const least = feesPerUnit({ entry: fill, stop: stop!, inBps: higher, outBps: taker, builderBps });
       const away = dec(fill)! > dec(stop)! ? sub(dec(fill)!, dec(stop)!) : sub(dec(stop)!, dec(fill)!);
@@ -718,24 +697,15 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
         );
       }
     } else if (sized.reason === 'below_minimum')
-      stops(
-        'size',
-        'trade.risk_size.below_minimum',
-        buffered
-          ? `The smallest order needs ${shown(centsUp(sized.minLoss))} ${quote} for the loss, including fees and a worse fill.`
-          : lossUnit
-            ? `Enter at least ${typed(sized.minLoss)} to cover the smallest order at this stop.`
-            : `The smallest order here would lose ${shown(sized.minLoss)} ${quote} at that stop.`,
-      );
+      stops('size', 'trade.risk_size.below_minimum', `Enter at least ${typed(sized.minLoss)} to cover the smallest order at this stop.`);
     else if (sized.reason === 'fee_unpublished' || sized.reason === 'fee_unread') problems.push(feesUnknown(f));
-    else if (lossUnit)
+    else if (sized.reason === 'stop_wrong_side')
       stops(
         'stop',
         'next.loss_stop_side',
-        buffered === false && sized.reason === 'stop_wrong_side'
-          ? `For a ${draft.side}, the ${stopNoun(draft.side)} has to be ${side === 'buy' ? 'below' : 'above'} ${shown(sized.price)}.`
-          : 'Put the stop on the losing side of the entry and current price.',
+        `For a ${draft.side}, the ${stopNoun(draft.side)} has to be ${side === 'buy' ? 'below' : 'above'} ${shown(sized.price)}.`,
       );
+    else stops('stop', 'next.loss_stop_side', 'Put the stop on the losing side of the entry and current price.');
   }
 
   // The stop and the target.
@@ -786,6 +756,8 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       exits.push(legWith(kind, at, kind === 'stop_loss' ? draft.trail : undefined));
     }
   }
+  if (draft.trail && later && status.trailsStopsAlone === true)
+    stops('stop', 'next.trail_once_open', 'A stop can trail the price only once the trade is open. Set a fixed price, or trade at market.');
   if (exits.length > 0 && draft.when === undefined && !signsExitsWithEntry({ status, market }, false, exits))
     stops(
       'stop',
@@ -814,7 +786,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       'stop',
       f.feeAllowed === false ? 'stops and fee' : 'stops',
       'next.stops_not_allowed',
-      `${draft.when === undefined ? 'A limit order can fill in parts. Allow INTAFACED to set your stop on each part first, or trade at market.' : 'It can fill while you are away. Allow INTAFACED to set your stop the moment it does.'}${f.feeAllowed === false ? ` The same step agrees to our fee. ${feeWords(status)}` : ''}`,
+      `${draft.when === undefined ? 'A limit order can fill in parts. Allow INTAFACED to set your stop on each part first, or trade at market.' : 'This order can fill while you are away. Allow INTAFACED to place the stop loss once it does.'}${f.feeAllowed === false ? ` The same step agrees to our fee. ${feeWords(status)}` : ''}`,
     );
   if (f.feeAllowed === null) problems.push(feeUnread(f));
   else if (!f.feeAllowed && !asksStops) asks('account', 'fee', 'next.fee_not_allowed', feeFirst(status).words);
@@ -825,7 +797,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       stops(
         'price',
         'next.price_outside_band',
-        `The exchange takes prices between ${shown(market.priceBand.value.bandLow)} and ${shown(market.priceBand.value.bandHigh)} right now.`,
+        `The exchange accepts prices between ${shown(market.priceBand.value.bandLow)} and ${shown(market.priceBand.value.bandHigh)} right now.`,
       );
   }
 
@@ -893,6 +865,12 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   const small = shares ? null : tooSmallFor(aims, parts, { least: minNotional, coin });
   if (small) stops('target', small.code, small.words);
   const several = inParts(aims);
+  if (several && !shares && !small && status.targetsByPart === true) {
+    const entered = fillAt !== null && compare(dec(fillAt) ?? ZERO, dec(price)!) < 0 ? fillAt : price;
+    const legs = aims.map(({ at }, i): ExitLeg => ['take_profit', at, undefined, parts[i]!]);
+    const part = entryTooSmall(entriesOf(legs, canonical(size)), entered, minNotional, coin);
+    if (part) stops('target', part.code, part.words);
+  }
   const aimed =
     exits.filter(([kind]) => kind === 'take_profit').length === aims.length ? aims.map(({ at }, i) => ({ at, size: parts[i]! })) : [];
   const closesAll = aimed.length > 0 && allOf(parts, size);
@@ -918,20 +896,11 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   };
   const targets = grown('take_profit', null);
   const atReach = atStop && own(resultAt(reach));
-  if (lossUnit && !missing) {
+  if (draft.size.in === 'risk' && !missing) {
     if (liquidation === null && !never) stops('stop', 'next.loss_end_unread', 'We can’t check whether the stop comes before liquidation.');
-    // The more distant sizing price must never make an invalid trigger or incomplete fee estimate look safe.
-    const limit = dec(draft.size.amount)!;
-    const triggerResult = dec(own(lossEntry && stop ? exitResultAt(stop, { ...basis, entry: lossEntry }) : atStop)),
-      fillResult = dec(atReach);
-    if (
-      !stop ||
-      !further(side, price, stop) ||
-      triggerResult === null ||
-      fillResult === null ||
-      triggerResult < -limit ||
-      (buffered && fillResult < -limit)
-    )
+    // An invalid trigger or an incomplete fee must never make the size look safe.
+    const atTrigger = dec(own(atStop));
+    if (!stop || !further(side, price, stop) || atTrigger === null || dec(atReach) === null || atTrigger < -dec(draft.size.amount)!)
       stops('stop', 'next.loss_not_covered', 'Check the stop and loss amount before you review.');
   }
   const filled = draft.kind === 'market' ? taken(depth, side, size) : null;
@@ -955,6 +924,9 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     ...(draft.kind === 'market' ? { filled: ifThere } : {}),
     slippage: filled?.slippage ?? null,
     worst: draft.kind === 'market' && !draft.spread ? price : null,
+    ...(draft.kind === 'market' && !draft.spread && price === atUsual
+      ? slipOf(capOf(draft.slip ?? f.slips?.open, f.capBps), f.capBps)
+      : {}),
     fee,
     ...(feeParts?.venueFee ? { feeParts: { venue: feeParts.venueFee.amount, platform: feeParts.builderFee?.amount ?? '0' } } : {}),
     inAndOut: inAndOut(depth, size, taker === null ? null : sumDecimals([taker, builderBps ?? '0'])),
@@ -1026,7 +998,6 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     rests: later,
     atStop,
     ending,
-    ...(lossEntry ? { lossEntry } : {}),
   };
   const found = known.problems as readonly Found[];
   return { problems: found, order: found.some((one) => one.weight === 'stops') ? null : order, preview: known };
@@ -1098,7 +1069,10 @@ function judgeLimit(price: string | undefined, side: 'buy' | 'sell', worst: stri
     );
   const band = market.priceBand?.known ? market.priceBand.value : null;
   if (band && clampToBand(at, band, market.tickSize).outside)
-    return no('next.price_outside_band', `The exchange takes prices between ${shown(band.bandLow)} and ${shown(band.bandHigh)} right now.`);
+    return no(
+      'next.price_outside_band',
+      `The exchange accepts prices between ${shown(band.bandLow)} and ${shown(band.bandHigh)} right now.`,
+    );
   return { price: at, rests };
 }
 
@@ -1143,7 +1117,8 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
   const side = closingSide(position.side);
 
   // The price: a limit's own, or the worst one that closing at the market may reach.
-  const cap = capOf(draft.slip, status.closeSlippageBps == null ? null : String(status.closeSlippageBps));
+  const mostBps = status.closeSlippageBps == null ? null : String(status.closeSlippageBps);
+  const cap = capOf(draft.slip ?? f.slips?.close, mostBps);
   if (draft.slip !== undefined && !above(draft.slip)) stops('price', 'next.slip', 'Say how far the price may move, above zero.');
   const slipBps = cap === null ? (status.closeSlippageBps ?? null) : Math.floor(Number(cap));
   const worst = closeMarketPrice(position, market.tickSize, best && { value: best }, slipBps);
@@ -1157,7 +1132,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
     stops(
       'size',
       'next.whole_close_taken',
-      `Your stop and your target each close all of your ${coin} already, so a limit for all of it can't go next to them. ${rests ? 'Move take profit instead, or close a part.' : 'Close at the market instead, or close a part.'}`,
+      `Your stop loss and take profit already close all of your ${coin}, so a limit close for all of it can’t be added. ${rests ? 'Move take profit instead, or close a part.' : 'Close at the market instead, or close a part.'}`,
     );
   const small = underSmallestOrder(market, { size, markPrice: limit ? price : position.markPrice });
   if (small && !(whole && !limit))
@@ -1176,7 +1151,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
     });
 
   const open = rests ? position.size : whole ? null : str(sub(dec(position.size)!, dec(size)!));
-  problems.push(...afterClosing(f.overTime, market.symbol, open === null ? null : { side: position.side, size: open }));
+  problems.push(...afterClosing(f.overTime, market.symbol, open === null ? null : { side: position.side, size: open }, f.spreads, limit));
 
   const at = rests ? price : ((side === 'sell' ? best?.bid : best?.ask) ?? position.markPrice);
   const moved = position.side === 'long' ? sub(dec(at)!, dec(position.entryPrice)!) : sub(dec(position.entryPrice)!, dec(at)!);
@@ -1259,6 +1234,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
       value: valueOf(size, at),
       price: at,
       worst: limit ? null : price,
+      ...(limit ? {} : slipOf(cap === null ? null : String(slipBps), mostBps)),
       fee,
       after,
       liquidation: {
@@ -1444,7 +1420,7 @@ export const WRONG_SIDE = 'trade.protection_wrong_side';
 /** An order with a price of its own that goes through at once. */
 export const PASSED = 'next.price_passed';
 export const pastEnd = (liquidation: string): string =>
-  `The exchange would close this trade near ${shown(liquidation)}, before your stop can fill.`;
+  `This trade would be liquidated near ${shown(liquidation)}, before your stop loss can fill.`;
 /** The stop comes first now, by less than a day of fees can move the liquidation. */
 const closeToEnd = (liquidation: string): Found => ({
   field: 'stop',
@@ -1463,7 +1439,7 @@ export const behind = {
   found: (late: readonly VenueOrder[], liquidation: string): Found => ({
     field: 'size',
     code: behind.code,
-    words: `With this order the exchange would close the whole position near ${shown(liquidation)}, before your stop at ${shown(late[0]!.trigger!.price)} can fill. Move that stop closer first, or take a smaller size.`,
+    words: `With this order the whole position would be liquidated near ${shown(liquidation)}, before your stop loss at ${shown(late[0]!.trigger!.price)} can fill. Move the stop loss closer first or use a smaller size.`,
     weight: 'warns',
   }),
 };
@@ -1658,7 +1634,7 @@ type Changes = Placed<{ readonly changes: ExitChange[] }>;
 function exitWrong(position: VenuePosition, f: Facts, role: ExitLeg[0], wanted: string): Extract<Changes, { ok: false }> | null {
   const { market } = f;
   const coin = coinOf(market.symbol);
-  const name = role === 'stop_loss' ? 'stop' : 'target';
+  const name = role === 'stop_loss' ? 'stop loss' : 'take profit';
   const mark = market.mark.known ? market.mark.value : null;
   const entry = position.side === 'long' ? 'buy' : 'sell';
   const liquidation = position.liquidationPrice.known ? position.liquidationPrice.value : null;
@@ -1685,7 +1661,11 @@ function exitFor(position: VenuePosition, f: Facts, role: ExitLeg[0], { at: want
       ? now.filter((one) => compare(dec(one.remaining) ?? ZERO, dec(position.size) ?? ZERO) >= 0)
       : now.filter((one) => nameIs(one, of));
   if (of !== undefined && all.length === 0)
-    return { ok: false, code: 'next.no_such_order', words: `That ${role === 'stop_loss' ? 'stop' : 'target'} is no longer there.` };
+    return {
+      ok: false,
+      code: 'next.no_such_order',
+      words: `That ${role === 'stop_loss' ? 'stop loss' : 'take profit'} is no longer open.`,
+    };
   const there = (one: VenueOrder) => sameTrail(trailOf(one), trail) && (trail !== undefined || canonical(one.trigger!.price) === at);
   const whole = all.find(there) ?? all[0];
   const others = of === undefined ? now.filter((one) => one !== whole).map((order) => ({ kind: 'drop', order, role }) as const) : [];
@@ -1694,7 +1674,8 @@ function exitFor(position: VenuePosition, f: Facts, role: ExitLeg[0], { at: want
   if (whole && there(whole)) return { ok: true, changes: others };
   // One that follows the price isn't moved by us, and none is made to follow where it stands: the new one takes its place, and then the old one goes.
   if (whole && (trail || trailOf(whole))) {
-    const replaces = whole.venueClientOrderId;
+    // By its number where the exchange gave it no name of ours.
+    const replaces = whole.venueClientOrderId ?? whole.venueOrderId;
     const place = { kind: 'place', role, at, ...part, ...(trail ? { trail } : {}), ...(replaces ? { replaces } : {}) } as const;
     return { ok: true, changes: [place, { kind: 'drop', order: whole, role }, ...others] };
   }
@@ -1841,7 +1822,7 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
   if (!refused && draft.stop !== 'keep' && draft.stop !== 'none') {
     const liquidation = endOf(position);
     if (comesClose({ side: position.side, liquidation }, stopAt)) problems.push(closeToEnd(liquidation!));
-    problems.push(...besideStop(f.overTime, market.symbol, position));
+    problems.push(...besideStop(f.overTime, market.symbol, position, f.spreads));
   }
   const bps = wayOutBps(f);
   const sum = stillOf(f.soFar, position);

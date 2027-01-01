@@ -30,6 +30,9 @@ import { answerQuestion, questionOf, sentence, type QuestionFacts } from './ques
 import { actsOf, missing, type Seen, type Row } from './rows.ts';
 import { Command, UNSEEN } from './command.ts';
 
+/** What changed by itself is read all at once right after it, before the browser draws: nobody sees or presses anything in between. */
+const drawn = (): Promise<void> => Promise.resolve();
+
 const partial = <T>(one: Partial<T>): T => one as T;
 const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
 const ETH = partial<Market>({
@@ -180,7 +183,7 @@ it('reads one forecast for the amount and the total, and none on an old account'
 });
 
 // Catches: the spread staying unknown until the next keystroke, or that keystroke copying a figure nobody saw.
-it('shows a late spread immediately but waits for a deliberate press before copying it', () => {
+it('shows a late spread immediately but waits for a deliberate press before copying it', async () => {
   let now = 1000,
     quote = partial<Quote>({ mark: '1500' });
   const listeners = new Set<() => void>(),
@@ -203,6 +206,7 @@ it('shows a late spread immediately but waits for a deliberate press before copy
   expect(before.acts?.[0]?.id).toBe('open');
   quote = { ...quote, bid: '1499', ask: '1501' };
   for (const notify of listeners) notify();
+  await drawn();
   const shown = row();
   expect(shown.acts?.[0]?.do).toEqual({ to: 'copy', text: '2' });
   box.run(shown);
@@ -326,7 +330,7 @@ it('never offers a close or market order under stop, target or alert phrases eve
   box.type('eth half off');
   expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Close half');
   box.type('remove target eth');
-  expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Take the target away');
+  expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Remove take profit');
   box.type('cancel stop eth');
   expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Take the stop loss away');
 });
@@ -417,7 +421,7 @@ it('refuses negated commands without offering trade actions or splicing away the
 
 // Catches: uncaught throws from find() / again() inside Command.refresh(), Command.tick() and Command.repeat(),
 // which previously crashed subscribers and left stale trade rows executable on Enter.
-it('clears stale rows and refuses cleanly when find() or again() throws during refresh(), tick() or repeat()', () => {
+it('clears stale rows and refuses cleanly when find() or again() throws during refresh(), tick() or repeat()', async () => {
   const reported = vi.fn();
   vi.stubGlobal('reportError', reported);
   const posListeners = new Set<() => void>(),
@@ -459,6 +463,7 @@ it('clears stale rows and refuses cleanly when find() or again() throws during r
   // 1. Live store notification triggers refresh() while find() throws: stale rows are cleared, no uncaught error.
   breakSay = true;
   for (const f of posListeners) f();
+  await drawn();
   expect(box.read()).toMatchObject({ rows: [], at: -1, hint: 'This line can’t be read here.' });
   expect(reported).toHaveBeenCalledTimes(1);
 
@@ -490,9 +495,11 @@ it('clears stale rows and refuses cleanly when find() or again() throws during r
   // 4. Quote update triggers tick() while again() throws: row is marked gone without throwing uncaught.
   breakSay = false;
   box.type('eth at 1600');
+  await drawn();
   expect(box.read().rows[0]).toMatchObject({ id: 'answer', of: ['ETH-PERP'] });
   breakQuote = true;
   for (const f of quoteListeners) f();
+  await drawn();
   expect(box.read().rows[0]).toMatchObject({ id: 'answer', gone: true });
   expect(reported).toHaveBeenCalledTimes(4);
 });
@@ -639,7 +646,7 @@ it('says how far the nearest liquidation is in a figure somebody can read, and n
     box.close();
     return title;
   };
-  expect(says('1.305634761904761905')).toBe('ETH is closest to a forced close at $1,350, 130.5% away.');
+  expect(says('1.305634761904761905')).toBe('ETH is closest to liquidation at $1,350, 130.5% away.');
   expect(says('0.0999')).toContain('9.9% away');
   expect(says('0.00456')).toContain('0.45% away');
 });
@@ -851,7 +858,7 @@ it('says that it reads the account until all of it is here, and only then that i
 
 // Catches: "You have no open trades or orders" for two seconds, and then "No. $2,500 of your safe money is still in trading." (seen on the beta):
 // the line about it was silent only because the safe money was still being read.
-it('gives no all-clear before the safe money, the held orders and the own limits have been read', () => {
+it('gives no all-clear before the safe money, the held orders and the own limits have been read', async () => {
   const loading = { is: 'loading' } as const,
     unread = { is: 'unknown', why: 'offline' } as const;
   const covered = { target: '2500', outsideSafe: '2500', covered: true },
@@ -903,6 +910,7 @@ it('gives no all-clear before the safe money, the held orders and the own limits
     until: null,
   } as never;
   changed();
+  await drawn();
   expect(box.read().rows[0]!.title).toBe('No. $2,500 of your safe money is still in trading.');
   line = null;
   for (const one of [unread, known({ ...short, outsideSafe: null })]) {
@@ -922,7 +930,7 @@ it('gives no all-clear before the safe money, the held orders and the own limits
 
 // Catches: three answers in one second ("A 10% fall would cost you $29.82", "Its worst day would cost you $72.84", "Your safe money is still in
 // trading"), and then the last of them held back for a quarter of a minute by a check that could not change it. Both seen on the beta.
-it('waits with a finding for what can change it, and for nothing else', () => {
+it('waits with a finding for what can change it, and for nothing else', async () => {
   type Days = NonNullable<NonNullable<Plug['lines']>['worstDay']>;
   let days: ReturnType<Days['read']> = { is: 'known', value: {}, at: 0 },
     trades: Known<readonly Position[]> = { is: 'known', value: [{ ...ethPos, stop: null }], at: 0 },
@@ -959,10 +967,12 @@ it('waits with a finding for what can change it, and for nothing else', () => {
   // Nobody could read that coin's history: this is an answer too.
   days = { is: 'known', value: { [ETH.id]: { down: null, up: null } }, at: 0 };
   heard();
+  await drawn();
   expect(says()).toBe('No. Your $2,500 safe money is still in trading.');
   // It is only being refreshed.
   trades = { is: 'old', value: [{ ...ethPos, stop: null }], at: 0 };
   heard();
+  await drawn();
   expect(says()).toBe('No. Your $2,500 safe money is still in trading.');
   box.close();
 });
@@ -1131,11 +1141,11 @@ describe('"Am I safe?" for somebody who owns the coin that they trade', () => {
   it('takes it along to the stop, and the sentence is then about the trade alone', () => {
     const row = asks('Am I safe?', btc('long', stopped('45000')), live([own('trading')]), safe('401.5'));
     expect(row.title).toBe(
-      'If your stop loss is hit, your trade loses about $402 from here, not counting the BTC you own. A sudden jump can cost more.',
+      'If your stop loss is hit, your trade loses about $401.50 from here, not counting the BTC you own. A sudden jump can cost more.',
     );
     expect(row.picture).toMatchObject({ change: '-801.5', after: '9198.5', says: 'If your stop loss is hit' });
     expect(asks('Bin ich sicher?', btc('short', stopped('55000')), live([own('trading')]), safe('401.5')).title).toMatch(
-      /^Wenn dein Stop-Loss greift, verliert dein Trade von jetzt an etwa 402 USD, deine eigenen BTC nicht mitgezählt\./,
+      /^Wenn dein Stop-Loss greift, verliert dein Trade von jetzt an etwa 401,50 USD, deine eigenen BTC nicht mitgezählt\./,
     );
   });
   it('says what of it isn’t in the figure, and has no figure while nobody knows', () => {
@@ -1229,6 +1239,23 @@ describe('what somebody earned, in other words than "make"', () => {
         expect(rows[0]!.title, form).not.toMatch(/\d|even/);
         expect(rows[0]!.acts, form).toEqual([]);
       }
+  });
+
+  // Catches: "Reading your account…" for good while the history can't be read, because a list that failed counted as one on its way (#22450).
+  it('says that the history can’t be read, and waits only for what is still loading', () => {
+    const failed = 'Your trades at the exchange couldn’t be read',
+      loading = 'Older trades are still loading',
+      says = (line: string, coming: string[]) => asked(line, () => ({ sums: null, coming })).rows[0]!.title;
+    for (const line of [
+      'How much did I make in the last 7 days',
+      'How much did I pay in fees today?',
+      'How much funding did I pay this week?',
+    ]) {
+      expect(says(line, [failed]), line).toBe('Your past trades can’t be read right now.');
+      expect(says(line, [loading]), line).toBe('Reading your account…');
+      expect(says(line, [loading, failed]), line).toBe('Reading your account…');
+    }
+    expect(says('Wie viel habe ich heute verdient?', [failed])).toBe('Deine bisherigen Trades können gerade nicht gelesen werden.');
   });
 
   it.each([
@@ -1651,11 +1678,21 @@ it('says what can still hurt, and not what today already cost', () => {
   });
   expect(sentence(limitReplyDe)).toBe('Nein. BTC stop is a limit order, so a fast move can jump over it.');
   expect(limitReplyDe.todo).toBe('Position prüfen');
-  const stop = (cost: string) => partial<Danger>({ kind: 'stop', cost });
+  const stop = (market: string, cost: string) => partial<Danger>({ kind: 'stop', market, cost });
   const walk = partial<Walk>({ is: 'go', covered: true });
-  const both = [partial<Position>({}), partial<Position>({})];
-  expect(said({ line: offer, positions: both, orders: [], dangers: [stop('96057.28'), stop('71000')], walk })).toBe(
-    'If both stop losses are hit, your account drops by about $167,058 from here. A sudden jump can cost more.',
+  const both = ['BTC-PERP', 'ETH-PERP'].map((market) =>
+    partial<Position>({
+      market,
+      side: 'long',
+      size: '1',
+      mark: '100',
+      profit: '0',
+      guardsRead: 'known',
+      stop: partial<Exit>({ orderId: market, trigger: '90', result: null, open: null }),
+    }),
+  );
+  expect(said({ line: offer, positions: both, orders: [], dangers: [stop('BTC-PERP', '96057.28'), stop('ETH-PERP', '71000')], walk })).toBe(
+    'If both stop losses are hit, your account drops by about $167,057.28 from here. A sudden jump can cost more.',
   );
   const reached = { ...offer, words: 'You’ve lost $62,000 today, past your $61,900 limit.', button: 'OK', press: null };
   expect(said({ line: reached, positions: both, orders: [], walk })).toBe('No. You’ve lost $62,000 today, past your $61,900 limit.');
@@ -2276,7 +2313,7 @@ it('offers pulling stops closer with the new loss, or shrinking the heaviest tra
 });
 
 // Catches: Enter refused with "This just changed" because the loss on the button had moved by a dollar, which it does every few seconds.
-it('opens the closer stop with one Enter while only its loss moves with the price, and not when the loss made a real step', () => {
+it('opens the closer stop with one Enter while only its loss moves with the price, and not when the loss made a real step', async () => {
   const prepareStop = vi.fn();
   const safer = (fix: Extract<Draft, { do: 'protect' | 'close' }>, fixLoss?: string): Leaving => ({
     words: 'Not yet',
@@ -2298,7 +2335,7 @@ it('opens the closer stop with one Enter while only its loss moves with the pric
     stop: { orderId: 's', trigger: '1400', result: '-100', open: '-100', ahead: '-100' },
     guardsRead: 'known',
   } as Position;
-  const pressed = (before: Leaving, after: Leaving) => {
+  const pressed = async (before: Leaving, after: Leaving) => {
     const review = vi.fn();
     let now = before;
     const tell = new Set<() => void>();
@@ -2313,17 +2350,18 @@ it('opens the closer stop with one Enter while only its loss moves with the pric
     box.open('Am I safe?');
     now = after;
     for (const f of tell) f();
+    await drawn();
     const row = box.read().rows[0]!;
     box.run(row);
     const { hint } = box.read();
     box.close();
     return { button: row.acts?.[0]?.title, stop: prepareStop.mock.calls[0]?.[0]?.press, cut: review.mock.calls[0]?.[0], hint };
   };
-  expect(pressed(stopAt('1500', '2553.4'), stopAt('1500.2', '2551.2'))).toMatchObject({
+  expect(await pressed(stopAt('1500', '2553.4'), stopAt('1500.2', '2551.2'))).toMatchObject({
     button: 'Move ETH stop (new loss $2,552 total)',
     stop: { stop: '1500.2' },
   });
-  const jumped = pressed(stopAt('1500', '2691'), stopAt('1504', '2533'));
+  const jumped = await pressed(stopAt('1500', '2691'), stopAt('1504', '2533'));
   expect(jumped).toMatchObject({
     button: 'Move ETH stop (new loss $2,533 total)',
     stop: undefined,
@@ -2331,8 +2369,8 @@ it('opens the closer stop with one Enter while only its loss moves with the pric
   });
   // The same for the trade that has to be made smaller.
   const cut = (share: string) => safer({ do: 'close', market: ETH.id, share, kind: 'market' });
-  expect(pressed(cut('0.4012'), cut('0.4009'))).toMatchObject({ button: 'Cut ETH by 41%', cut: { share: '0.4009' } });
-  expect(pressed(cut('0.40'), cut('0.46'))).toMatchObject({
+  expect(await pressed(cut('0.4012'), cut('0.4009'))).toMatchObject({ button: 'Cut ETH by 41%', cut: { share: '0.4009' } });
+  expect(await pressed(cut('0.40'), cut('0.46'))).toMatchObject({
     button: 'Cut ETH by 46%',
     cut: undefined,
     hint: expect.stringContaining('just changed'),
@@ -2804,4 +2842,22 @@ it('keeps the age of the price beside a scenario with a current position', () =>
     }),
   });
   expect(row?.note).toMatch(/price .+ old/);
+});
+
+// Catches: "can I sleep" answering only for the account here, so that nobody finds the page that answers it for any other.
+it('offers the page for any address under the answer to "can I sleep", and only there', () => {
+  const opened = vi.fn();
+  vi.stubGlobal('window', { open: opened });
+  const says = (on: boolean, text: string) => {
+    const lines = partial<NonNullable<Plug['lines']>>({ on, now: live(null) });
+    const box = new Command(basePlug({ positions: live([ethPos]), lines }), { here: () => ETH.id, open: () => undefined });
+    box.open(text);
+    const { rows } = box.read();
+    if (rows.at(-1)?.id === 'step:sleep') box.run(rows.at(-1)!);
+    return rows.map(({ id }) => id);
+  };
+  expect(says(true, 'can i sleep')).toEqual(['question', 'step:sleep']);
+  expect(says(false, 'Can I sleep tonight?')).toEqual(['step:sleep']);
+  expect(says(true, 'am i safe')).toEqual(['question']);
+  expect(opened.mock.calls).toEqual([1, 2].map(() => ['/walk-away', '_blank', 'noopener,noreferrer']));
 });

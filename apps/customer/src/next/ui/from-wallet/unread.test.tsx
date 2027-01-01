@@ -98,16 +98,16 @@ async function page(first: WalletNow, what: JSX.Element) {
     turn: (to: WalletNow) => act(async () => now.set(known(to))),
   };
 }
-const NOT_KNOWN = 'How much you have of it isn’t known now. What your own wallet holds couldn’t be read.';
+const NOT_KNOWN = 'Your balance of it is unknown right now. Your own wallet balance couldn’t be read.';
 
 // Catches: "You have no Ethereum" and no "Sell" for somebody whose wallet holds 5 ETH, after one failed read of that wallet.
 it('never says none, and keeps "Sell", while their own wallet couldn’t be read', async () => {
   const phone = await page(UNREAD, <PhoneCoin id="ETH" at={0} />),
     BAR = '.c-bar > :not(.dots)';
-  expect(phone.bar(BAR)).toEqual(['Buy', 'Sell', 'Long']);
+  expect(phone.bar(BAR)).toEqual(['Buy', 'Sell', 'Long', 'Short']);
   for (const [to, then] of [
-    [HAS, ['Buy', 'Sell', 'Long']],
-    [UNREAD, ['Buy', 'Sell', 'Long']],
+    [HAS, ['Buy', 'Sell', 'Long', 'Short']],
+    [UNREAD, ['Buy', 'Sell', 'Long', 'Short']],
     [NONE, ['Buy', 'Long', 'Short']],
   ] as const) {
     await phone.turn(to);
@@ -152,7 +152,7 @@ it('answers no question with none before their own wallet was read', async () =>
   for (const to of [UNREAD, { ...UNREAD, wallet: 'unproven' as const }, { ...UNREAD, reading: true as const }]) {
     await turn(to);
     for (const one of said()) {
-      expect(one).toMatch(/isn’t known now/);
+      expect(one).toMatch(/is unknown right now/);
       expect(one).not.toMatch(/You own no|You have no|You have 0/);
     }
   }

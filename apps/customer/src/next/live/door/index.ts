@@ -37,6 +37,7 @@ import {
 import { callAs, type ApiClient, type ApiResult, type DeviceAuthorisation, type SecondStep } from '../../../shared/api';
 import type { Answer, Door, DoorOrder, Invite, Limit, Person, Proof } from '../../plug/person';
 import { cell } from '../cell';
+import { NEXT_JOIN } from '../../../app/next-paths';
 import { standing } from '../you/facts';
 import { done, failed, mayHaveHappened, refused } from '../you/parts';
 import { createBackIn } from './back-in';
@@ -60,6 +61,8 @@ export interface DoorDeps {
   endedByFreeze(): boolean;
   /** What the link that opened this page brought along. Asking takes it out of the address. */
   fromMail(): FromMail | null;
+  /** Who invites to the group behind a leader's link, in a sentence. Null: it leads to none, or nobody can say. */
+  leads(code: string): Promise<string | null>;
 }
 export type AtDoor = Pick<Person, 'door' | 'enter' | 'removal'>;
 
@@ -84,6 +87,8 @@ const OVER = new Set([
 ]);
 /** After these, only signing in or a new code helps. */
 const AGAIN = new Set(['identity.signup_expired', 'identity.signup_code_used', 'auth.email_taken']);
+/** The mail with the code speaks the language of the page it was asked for on. */
+const mailed = (): { lang?: 'es' } => (globalThis.document?.documentElement.lang === 'es' ? { lang: 'es' } : {});
 const pause = (ms: number) => new Promise<void>((go) => setTimeout(go, ms));
 const NONE_DUE = refused('nothing_waits', 'That step is over. Start again.');
 
@@ -96,8 +101,24 @@ export function createDoor(deps: DoorDeps): AtDoor {
   };
   let back: string | null = null;
   let inviteToken: string | null = null;
-  /** Our service says who invited somebody only once they have joined. */
-  const invite = (): Invite | null => (inviteToken ? { from: null, state: 'unread', words: 'Your invitation comes along.' } : null);
+  /** The leader's link they go back to, and who stands behind it. */
+  let leader: { readonly code: string; readonly words: string } | null = null;
+  const codeIn = (to: string | null): string | null => (to?.startsWith(NEXT_JOIN) ? to.slice(NEXT_JOIN.length).split(/[?#]/)[0]! : null);
+  /** Of other invitations our service says who sent them only once somebody has joined. */
+  const invite = (): Invite | null => {
+    const code = codeIn(back);
+    if (code !== null && leader?.code === code) return { from: null, state: 'good', words: leader.words };
+    return inviteToken ? { from: null, state: 'unread', words: 'Your invitation comes along.' } : null;
+  };
+  async function readLeader(): Promise<void> {
+    const code = codeIn(back);
+    if (code === null || leader?.code === code) return;
+    const words = await deps.leads(code);
+    if (words === null || codeIn(back) !== code) return;
+    leader = { code, words };
+    const now = here();
+    if (now.at === 'name' && !now.ended) stand({ ...now, invite: invite() });
+  }
   /** Counts the steps: an answer to a step that somebody has left is none. */
   let turn = 0;
   let stop: AbortController | null = null;
@@ -224,12 +245,12 @@ export function createDoor(deps: DoorDeps): AtDoor {
 
   async function sendCode(to: string, fresh: boolean): Promise<Answer> {
     const name = to.trim();
-    if (!name) return refused('no_name', 'Enter your email.', { field: 'name' });
+    if (!name) return refused('no_name', fresh ? 'Enter your email.' : 'Enter your email, phone or handle.', { field: 'name' });
     // Else a mail that can reach nobody is said to be on its way. Whoever has an account may type their name instead, and that has no space.
     if (fresh ? !MAIL.test(name) : /\s/.test(name))
       return refused('no_email', 'Enter a valid email, like you@example.com.', { field: 'name' });
     const mine = turn;
-    const answer = await deps.api().call(IDENTITY_AUTH_LOGIN_CODE_REQUEST, { identifier: name }, { signal: signal() });
+    const answer = await deps.api().call(IDENTITY_AUTH_LOGIN_CODE_REQUEST, { identifier: name, ...mailed() }, { signal: signal() });
     if (mine !== turn) return NONE_DUE;
     if (!answer.ok) return no(answer, 'name');
     toCode({
@@ -245,7 +266,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
     const was = sent,
       mine = turn;
     if (!was) return NONE_DUE;
-    const answer = await deps.api().call(IDENTITY_AUTH_LOGIN_CODE_RESEND, { flowId: was.flowId }, { signal: signal() });
+    const answer = await deps.api().call(IDENTITY_AUTH_LOGIN_CODE_RESEND, { flowId: was.flowId, ...mailed() }, { signal: signal() });
     if (mine !== turn) return NONE_DUE;
     if (!answer.ok) return no(answer, 'code');
     toCode({ ...was, againAt: Date.now() + answer.data.resendAfterSeconds * 1000, until: Date.parse(answer.data.expiresAt) });
@@ -347,7 +368,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
 
   async function withPassword(typed: string, password: string): Promise<Answer> {
     const identifier = typed.trim();
-    if (!identifier) return refused('no_name', 'Enter your email or handle.', { field: 'name' });
+    if (!identifier) return refused('no_name', 'Enter your email, phone or handle.', { field: 'name' });
     if (!password) return refused('no_password', 'Enter your password.', { field: 'password' });
     const ask = async (totpCode?: string): Promise<In> => {
       const input = { identifier, password, ...(totpCode ? { totpCode } : {}) },
@@ -367,7 +388,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
 
   async function withPasskey(typed: string): Promise<Answer> {
     const name = typed.trim();
-    if (!name) return refused('no_name', 'Enter your email or handle, then select Passkey.', { field: 'name' });
+    if (!name) return refused('no_name', 'Enter your email, phone or handle, then select Passkey.', { field: 'name' });
     const mine = turn;
     const answer = await signInWithPasskey(deps.api(), name, {
       signal: signal(),
@@ -520,6 +541,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
   async function open({ back: to, invite: asked, help, fresh = false }: Extract<DoorOrder, { do: 'open' }>): Promise<Answer> {
     back = to ?? null;
     inviteToken = asked ?? inviteToken;
+    void readLeader();
     const { at } = here();
     const mail = deps.fromMail();
     if (mail) {

@@ -3,6 +3,7 @@
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { billAsked } from '../../base/bill-asked.ts';
 import { ONE_LINE_STORAGE_KEY } from '../../base/one-line.ts';
 import { safeShortWords } from '../../base/safe-short.ts';
 import { still } from '../../base/still.ts';
@@ -206,7 +207,7 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     const { plug, open } = makePlug({});
     await render(plug, open, <BillsPane />);
     expect(box.textContent).toContain('Upcoming bills');
-    expect(box.textContent).not.toContain('Choose how much money to keep separate from trading.');
+    expect(box.textContent).not.toContain('Amount to keep out of trading');
     expect(box.textContent).not.toContain('Safe money');
 
     // S3: With one-line OFF, a failed bill save MUST still show its error instead of failing silently.
@@ -245,7 +246,7 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     };
     await render(plug, open, <BillsPane />);
     expect(box.textContent).toContain('Safe money');
-    expect(box.textContent).toContain('Choose how much money to keep separate from trading.');
+    expect(box.textContent).toContain('Amount to keep out of trading');
   });
 
   it('renders unified Safe money + Upcoming bills pane when one-line is ON and opens review on Move click', async () => {
@@ -314,12 +315,27 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     expect(set).toHaveBeenCalledWith([expect.objectContaining({ name: 'Rent', amount: '4800', dueDays: 7 })]);
   });
 
+  // Catches: a bill told to Search that Money opens without, or that still lies there for whoever comes later.
+  it('opens the form with what Search was told, once, and saves nothing by itself', async () => {
+    localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
+    const { plug, open } = makePlug({});
+    const set = vi.fn();
+    billAsked.set({ name: 'Rent', amount: '9500', days: '2' });
+    await render(partial<Plug>({ ...plug, bills: { ...live<readonly Bill[]>([]), set } }), open, <BillsPane />);
+    const values = () => [...box.querySelectorAll<HTMLInputElement>('.mb-form input')].slice(-3).map((one) => one.value);
+    expect(values()).toEqual(['Rent', '9500', '2']);
+    expect([billAsked.read(), set.mock.calls.length]).toEqual([null, 0]);
+    // Another one while it stands open: the sum that isn't said again stays as it was written.
+    await act(async () => billAsked.set({ name: 'Phone', days: '' }));
+    expect(values()).toEqual(['Phone', '9500', '']);
+  });
+
   it('shows WORDS start copy with dimmed Keep separate when unset, honest unread when offline, shortfall when all in trading, and "All of it" when covered', async () => {
     localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
     const unset = makePlug({});
     await render(unset.plug, unset.open, <BillsPane />);
-    expect(box.textContent).toContain('Choose how much money to keep separate from trading.');
-    expect(box.textContent).toContain('Rent or another bill coming up? Add it and it counts as safe money until it’s paid.');
+    expect(box.textContent).toContain('Amount to keep out of trading');
+    expect(box.textContent).toContain('Add a bill and its amount counts as safe money until it’s paid.');
     expect(box.querySelector('.ms-input em')?.textContent).toBe('$');
     const input = box.querySelector<HTMLInputElement>('.ms-input input');
     expect(input?.placeholder).toBe('');
@@ -336,7 +352,7 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     };
     await render(offline.plug, offline.open, <BillsPane />);
     expect(box.textContent).toContain('Your safe money and bills can’t be read right now.');
-    expect(box.textContent).not.toContain('Choose how much money to keep separate from trading.');
+    expect(box.textContent).not.toContain('Amount to keep out of trading');
     const retryBtn = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Try again');
     expect(retryBtn).toBeDefined();
     await act(async () => retryBtn!.click());

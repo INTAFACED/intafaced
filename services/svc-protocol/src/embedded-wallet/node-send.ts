@@ -1,7 +1,8 @@
 import { quantityOf } from '@intafaced/contracts/in-a-block';
-import { madeWalletSendsOn } from '@intafaced/contracts/made-wallet-networks';
+import { madeWalletSendsOn, mostFeeOn } from '@intafaced/contracts/made-wallet-networks';
 import { WALLET_NODE_DOWN, WALLET_NODE_NO_WALLET, WALLET_NODE_UNSET } from '@intafaced/contracts/protocol-embedded-wallet';
 import {
+  WALLET_KEY_SIGN_IN_AGAIN,
   WALLET_SEND_CLOSED,
   WALLET_SEND_FEE,
   WALLET_SEND_FREEZE_UNREAD,
@@ -19,6 +20,7 @@ import {
   InsufficientFundsError,
   IntrinsicGasTooHighError,
   IntrinsicGasTooLowError,
+  keccak256,
   parseTransaction,
   recoverTransactionAddress,
   serializeTransaction,
@@ -31,9 +33,11 @@ import {
 import { handInLimit } from '../keeper/hand-in.js';
 import { isUrgent } from '../keeper/sends.js';
 import { EmbeddedWalletRefusedError, type EmbeddedWalletRow, type EmbeddedWalletStore } from './embedded.js';
-import { exitOf } from './exits.js';
+import { exitOf, type Call } from './exits.js';
 import type { SignatureCounter } from './may-sign.js';
-import { askNode, nodePost, type NodePost, type WalletNodes } from './node-read.js';
+import { RealMoneyRefusedError } from '@intafaced/real-money-lock';
+import { askNode, nodePost, nodesAt, type NodeAt, type NodePost, type WalletNodes } from './node-read.js';
+import { moveOf, type SendLock } from './real-sends.js';
 import { signedOf, whatIsOver, type SendStore, type Verdict } from './sends.js';
 import type { Act, MayLeave } from './while-paused.js';
 
@@ -42,7 +46,8 @@ export interface WalletNodeSendDeps {
   readonly walletOf: (userId: string, address: string) => Promise<EmbeddedWalletRow | null>;
   readonly nodes: () => WalletNodes;
   readonly post?: NodePost;
-  readonly mayHandIn?: (userId: string, hash: string) => boolean;
+  /** `what`: the hash of what stands under the signature, so one thing signed in two ways is one. */
+  readonly mayHandIn?: (userId: string, what: string) => boolean | Promise<boolean>;
   readonly sends: SendStore;
   /** Every signature of a wallet at the paid provider is paid for. Throws when this one had no room. */
   readonly counted: SignatureCounter['sent'];
@@ -75,6 +80,8 @@ export async function leaves(staysHere: MayLeave, userId: string, act: Act): Pro
     );
   if (why === 'limit unanswered')
     throw new EmbeddedWalletRefusedError(WALLET_SEND_LIMIT_UNREAD, 'Nobody could say what the limit for a day leaves. Nothing was sent.');
+  if (why === 'sign in again')
+    throw new EmbeddedWalletRefusedError(WALLET_KEY_SIGN_IN_AGAIN, 'That goes only within ten minutes of signing in. Nothing was changed.');
   throw no('This wallet can’t do that yet.');
 }
 
@@ -95,14 +102,35 @@ export async function theirs(walletOf: WalletNodeSendDeps['walletOf'], userId: s
   return wallet;
 }
 
-/** The node for a network where a made wallet may send. */
-export function nodeThatSends(nodes: () => WalletNodes, chainId: number): string {
-  if (!madeWalletSendsOn(chainId))
-    throw new EmbeddedWalletRefusedError(WALLET_SEND_REAL_NETWORK, 'This wallet sends on practice networks only. Nothing was sent.');
+/** Where a made wallet may send. `lock`: money is real there, and it holds what may leave. Null: money there is worth nothing. */
+export function nodeThatSends(nodes: () => WalletNodes, chainId: number): { readonly url: NodeAt; readonly lock: SendLock | null } {
   const set = nodes();
-  const url = set.kind === 'set' ? set.urls.get(chainId) : undefined;
+  const url = nodesAt(set, chainId);
+  const lock = (set.kind === 'set' && set.real?.urls.has(chainId) && set.real.lock) || null;
+  if (!madeWalletSendsOn(chainId) && !lock)
+    throw new EmbeddedWalletRefusedError(WALLET_SEND_REAL_NETWORK, 'This wallet sends on practice networks only. Nothing was sent.');
   if (!url) throw new EmbeddedWalletRefusedError(WALLET_NODE_UNSET, `No node is set for chain ${chainId}. Nothing was sent.`);
-  return url;
+  return { url, lock };
+}
+/** What takes nothing out of the wallet asks no lock: it has to go also once a release has ended. */
+export async function heldByLock(
+  lock: SendLock | null,
+  ask: 'check' | 'take',
+  { wallet, nonce, chainId, keeper, ...call }: Call & { wallet: Address; nonce: number; chainId: number; keeper: Address | null },
+): Promise<void> {
+  if (!lock || (call.value === 0n && exitOf(call, { chainId, wallet, keeper }))) return;
+  try {
+    await lock[ask](moveOf(wallet, nonce, { chainId, ...call }));
+  } catch (err) {
+    if (!(err instanceof RealMoneyRefusedError)) throw err;
+    throw new EmbeddedWalletRefusedError(WALLET_SEND_REAL_NETWORK, `${err.message}. Nothing was sent.`);
+  }
+}
+/** The page holds the same. Nobody else's word for a fee counts here either. */
+export function holdsFee(raw: string, chainId: number): void {
+  if (!isTypeTwo(raw)) throw no('Only a transaction of type 2 is taken.');
+  const { gas = 0n, maxFeePerGas = 0n } = parseTransaction(raw);
+  if (gas * maxFeePerGas > mostFeeOn(chainId)) throw no('Its fee could be more than any transaction here may cost.');
 }
 
 const isTypeTwo = (raw: string): raw is TransactionSerialized & Hex => /^0x02(?:[0-9a-fA-F]{2})+$/.test(raw);
@@ -143,6 +171,22 @@ const isOneOf = (result: unknown, hash: string): boolean =>
 const standsOn = ({ result }: { result?: unknown }, chainId: number): boolean =>
   typeof result === 'string' && /^0x[0-9a-fA-F]{1,16}$/.test(result) && Number(BigInt(result)) === chainId;
 
+/** Every node of that network gets it. `taken`: one of them has it now. Otherwise why each of them doesn't, null for one that didn't say. */
+async function giveOut(
+  post: NodePost,
+  { url, chainId }: { url: NodeAt; chainId: number },
+  raw: string,
+  hash: string,
+): Promise<'taken' | readonly (string | null)[]> {
+  const answers = await Promise.all(
+    (typeof url === 'string' ? [url] : url).map((one) =>
+      askNode(post, { url: one, chainId, method: 'eth_sendRawTransaction', params: [raw] }).catch(() => null),
+    ),
+  );
+  if (answers.some((one) => typeof one?.result === 'string' && one.result.toLowerCase() === hash)) return 'taken';
+  return answers.map((one) => one?.error?.message ?? null);
+}
+
 /**
  * Hands a signed transaction to our node, while the press it belongs to is open. The same one twice goes in once, and both times this says so. It is noted
  * before the node gets it, so whoever lost the answer finds it. What does the same as one that can still go in under another number is turned away. While
@@ -162,11 +206,13 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
     now = () => new Date(),
   } = deps;
   return async (userId: string, { id, chainId, signed }: { id: string; chainId: number; signed: string }): Promise<{ hash: Hex }> => {
-    const url = nodeThatSends(nodes, chainId);
+    const { url, lock } = nodeThatSends(nodes, chainId);
     if (!isTypeTwo(signed)) throw no('Only a transaction of type 2 is taken.');
     const by = await signerOf(signed, chainId);
     if ('wrong' in by) throw no(by.wrong);
     const wallet = await theirs(walletOf, userId, by.signer);
+    if (lock && wallet.test) throw nobodys();
+    holdsFee(signed, chainId);
     const of = { wallet: wallet.address, chainId };
     const keeper = keeperOn(chainId);
     const { to, value = 0n, data = '0x', nonce = 0 } = parseTransaction(signed);
@@ -174,7 +220,7 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
     const isStop = keeper !== null && value === 0n && to?.toLowerCase() === keeper.toLowerCase() && isUrgent(data);
     const one = signedOf(signed, chainId, isStop || (!!feeFor && (await isOwnKey(userId, chainId, feeFor).catch(() => false))));
     const { hash } = one;
-    if (!one.urgent && !mayHandIn(userId, hash))
+    if (!one.urgent && !(await mayHandIn(userId, keccak256(unsignedOf(signed)))))
       throw new EmbeddedWalletRefusedError(
         WALLET_SEND_TOO_MANY,
         'So many were sent within an hour that this one has to wait. Nothing was sent.',
@@ -217,7 +263,7 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
     };
     try {
       // Before anybody counts it: what doesn't go takes nothing of a limit.
-      if (!isThere) goesOn(await sends.wouldTake(press, one, isOver));
+      if (!isThere) goesOn(await sends.claim(press, one, isOver));
       if (!wallet.test) await counted(userId, { chainId, unsigned: unsignedOf(signed) }, now());
       if (!isThere)
         await leaves(staysHere, userId, {
@@ -229,6 +275,8 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
           data,
           nonce,
         });
+      // Written down as gone before it is. It stays so, whatever becomes of it: counted for nothing is the safe side, and the next try of it counts no more.
+      if (to) await heldByLock(lock, 'take', { ...of, keeper, nonce, to, value, data });
       goesOn(await sends.handIn(press, one, isOver));
     } catch (err) {
       // Whoever hears no is asked anew for the next one. Left open, this one could go in later without them, and would keep its number from everything else.
@@ -239,12 +287,13 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
       throw err;
     }
     if (isThere || (await known())) return { hash };
-    const answer = await ask('eth_sendRawTransaction', [signed]).catch(() => null);
-    if (typeof answer?.result === 'string' && answer.result.toLowerCase() === hash) return { hash };
-    if (await known()) return { hash };
-    const why = answer?.error?.message;
-    const little = why !== undefined && OFFERS_TOO_LITTLE.some((words) => words.test(why));
-    if (little || (why !== undefined && NEVER_WENT.some(({ nodeMessage }) => nodeMessage.test(why)))) {
+    const given = await giveOut(post, { url, chainId }, signed, hash);
+    if (given === 'taken' || (await known())) return { hash };
+    // Only if each of them says so. One that said nothing may have it.
+    const isLittle = (why: string | null): boolean => why !== null && OFFERS_TOO_LITTLE.some((words) => words.test(why));
+    const isNever = (why: string | null): boolean => why !== null && NEVER_WENT.some(({ nodeMessage }) => nodeMessage.test(why));
+    const little = given.some(isLittle);
+    if (given.every((why) => isLittle(why) || isNever(why))) {
       await sends.neverWent(of, hash);
       if (little) throw new EmbeddedWalletRefusedError(WALLET_SEND_FEE, 'The network takes more for it by now.');
       throw new EmbeddedWalletRefusedError(WALLET_SEND_REFUSED, 'The network turned it down.');
@@ -266,15 +315,17 @@ export function walletSendsAgain({
   post = nodePost,
   sends,
   staysHere,
+  keeperOn,
   now = () => new Date(),
-}: Pick<WalletNodeSendDeps, 'walletOf' | 'nodes' | 'post' | 'sends' | 'staysHere' | 'now'>) {
+}: Pick<WalletNodeSendDeps, 'walletOf' | 'nodes' | 'post' | 'sends' | 'staysHere' | 'keeperOn' | 'now'>) {
   const looked = new Map<string, number>();
   return async (
     { userId, sid }: { userId: string; sid: string },
     { chainId, wallet: address }: { chainId: number; wallet: string },
   ): Promise<{ wentIn: number }> => {
-    const url = nodeThatSends(nodes, chainId);
+    const { url, lock } = nodeThatSends(nodes, chainId);
     const wallet = await theirs(walletOf, userId, address);
+    if (lock && wallet.test) throw nobodys();
     const of = { wallet: wallet.address, chainId };
     const key = `${of.wallet.toLowerCase()}:${chainId}`;
     const at = now().getTime();
@@ -295,9 +346,13 @@ export function walletSendsAgain({
       const held = await staysHere(userId, act, urgent ? null : { at: new Date(now().getTime() - agoMs), sessionId: sid }).catch(
         () => 'unanswered',
       );
-      if (held !== null || !(await sends.again(of, hash))) continue;
-      const answer = await ask('eth_sendRawTransaction', [raw]);
-      if (typeof answer.result === 'string' && answer.result.toLowerCase() === hash) wentIn += 1;
+      if (held !== null) continue;
+      const isFree = await heldByLock(lock, 'take', { ...of, keeper: keeperOn(chainId), nonce, to, value, data }).then(
+        () => true,
+        () => false,
+      );
+      if (!isFree || !(await sends.again(of, hash))) continue;
+      if ((await giveOut(post, { url, chainId }, raw, hash)) === 'taken') wentIn += 1;
     }
     return { wentIn };
   };

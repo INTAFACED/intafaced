@@ -111,13 +111,22 @@ async function lockUser(tx: Queryable, userId: string): Promise<UserRow | undefi
 
 export async function queueMail(
   tx: Queryable,
-  input: { userId: string; key: string; purpose: string; recipient: string; code: string | null; expiresAt: Date; now: Date },
+  input: {
+    userId: string;
+    key: string;
+    purpose: string;
+    recipient: string;
+    code: string | null;
+    detail?: string;
+    expiresAt: Date;
+    now: Date;
+  },
 ): Promise<void> {
   await tx`
-    INSERT INTO mail_outbox (flow_id, user_id, dedupe_key, body_hash, purpose, recipient, code, expires_at, status, created_at)
+    INSERT INTO mail_outbox (flow_id, user_id, dedupe_key, body_hash, purpose, recipient, code, detail, expires_at, status, created_at)
     VALUES (
       NULL, ${input.userId}, ${input.key}, ${createHash('sha256').update(input.key).digest('hex')}, ${input.purpose},
-      ${input.recipient}, ${input.code}, ${input.expiresAt}, 'pending', ${input.now}
+      ${input.recipient}, ${input.code}, ${input.detail ?? null}, ${input.expiresAt}, 'pending', ${input.now}
     )
     ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`;
 }

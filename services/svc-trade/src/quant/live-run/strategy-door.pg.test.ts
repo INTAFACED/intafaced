@@ -77,7 +77,7 @@ describe('the door to strategies that trade by themselves', () => {
     throw new Error(why);
   };
   type Caller = ReturnType<typeof callerOf>;
-  type Asked = Parameters<Caller['start']>[0];
+  type Asked = Exclude<Parameters<Caller['start']>[0], { source: 'trader' }>;
 
   const asked = (w: SignalWorld, over: Partial<Asked> = {}): Asked => ({
     runId: randomUUID(),
@@ -333,6 +333,9 @@ describe('the door to strategies that trade by themselves', () => {
     const caller = callerOf(w, { lab: ask, review: read });
     await expect(caller.start(start)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
     tests.pop();
+    // Catches: a question nobody answered told to them as a job that ended.
+    const unheard = callerOf(w, { lab: ask, review: async () => Promise.reject(new Error('no answer')) });
+    await expect(unheard.start(start)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
     const { assistantJob: _job, endsAt: _end, ...missing } = start;
     await expect(caller.start(missing)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     await expect(callerOf(w, { lab: ask }).start(start)).rejects.toMatchObject({ code: 'BAD_REQUEST' });

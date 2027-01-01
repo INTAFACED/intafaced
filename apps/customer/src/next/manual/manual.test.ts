@@ -7,9 +7,9 @@ import { PAGES, pageOf } from './index.ts';
 import { PARTS, type Block, type Page } from './kinds.ts';
 
 const NEXT = fileURLToPath(new URL('..', import.meta.url));
-/** The app's own text, without the manual and its tests: a name that only stands there is no name on a screen. */
+/** The app's own text, without the manual, its tests and the list of translations: a name that only stands there is no name on a screen. */
 const code = readdirSync(NEXT, { recursive: true, encoding: 'utf8' })
-  .filter((one) => /\.tsx?$/.test(one) && !/\.(test|testkit|fixtures|feature)\.tsx?$/.test(one) && !/^(manual|testing)\//.test(one))
+  .filter((one) => /\.tsx?$/.test(one) && !/\.(test|testkit|fixtures|feature)\.tsx?$/.test(one) && !/^(manual|testing|speech)\//.test(one))
   .map((one) => readFileSync(join(NEXT, one), 'utf8'))
   .join('\n');
 const textIn = (of: Block): string[] =>
@@ -83,4 +83,13 @@ it('has the page behind every question mark', () => {
   const asked = [...code.matchAll(/<ManualMark\s+page="([^"]*)"/g)].map((hit) => hit[1]!);
   expect(asked.length).toBeGreaterThan(5);
   expect(asked.filter((id) => !pageOf(id))).toEqual([]);
+});
+
+// Catches: the page "You can spend" opens lying over the form that its own steps send somebody to. The browser places it by this one name.
+it('ends where the form of Money begins', () => {
+  const room = readFileSync(join(NEXT, 'ui/glass/money.css'), 'utf8'),
+    sheet = readFileSync(join(NEXT, 'manual/manual.css'), 'utf8');
+  expect(room).toMatch(/^\.money \.hand \{[^}]*anchor-name: --works;/m);
+  expect(sheet).toMatch(/\.mn-right \{\s*right: anchor\(--works left, 0px\);/);
+  expect(sheet).toMatch(/\.mn-free \{\s*left: max\(0px, anchor\(--works left, var\(--w\)\) - var\(--w\)\);/);
 });

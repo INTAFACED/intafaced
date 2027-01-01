@@ -13,6 +13,7 @@ import {
 } from '../../../features/notifications/screen/notify-api';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { sizeAfterFill } from '../../base/fill-words';
+import { day, hour } from '../../base/locale';
 import { stopNoun } from '../../base/stop-words';
 import type { Live } from '../../plug';
 import type { Inbox, MarketsPart, Message } from '../../plug/markets';
@@ -158,6 +159,16 @@ function warning({ kind, params }: Notification): Own | null {
   if (kind === 'trade.exit_failed.stop_loss' || kind === 'trade.exit_failed.take_profit') {
     const [price, amount, exit] = [of('price'), of('amount'), kind.endsWith('stop_loss') ? stopNoun() : 'take profit'];
     if (!price || !amount) return null;
+    if (params.trying === 'to_close')
+      return {
+        title: `${name}: ${exit} still closing`,
+        words: `${fmtAmount(amount)} ${name} is not closed yet after the ${exit} at ${fmtPrice(price, null)}. We keep trying, so place no second order.`,
+      };
+    if (params.trying === 'to_set')
+      return {
+        title: `${name}: ${exit} not set yet`,
+        words: `${fmtAmount(amount)} ${name} has no ${exit} at ${fmtPrice(price, null)} yet. We keep trying to set it.`,
+      };
     return {
       title: `${name}: ${exit} failed`,
       words: `${fmtAmount(amount)} ${name} was left without the ${exit} at ${fmtPrice(price, null)}. Check your current exit orders.`,
@@ -182,9 +193,20 @@ function traderRead({ title, body, params }: Notification): Own | null {
   const at = Date.parse(text(params.askedAt) ?? '');
   return Number.isNaN(at) ? null : { title, words: `You asked at ${new Date(at).toTimeString().slice(0, 5)}. ${body.trim()}` };
 }
+/** Protected money: the time from which something can happen, in the time of this device and no longer in UTC. */
+function ownTime({ kind, title, body, params }: Notification): Own | null {
+  const [from, at] = [text(params.from), Date.parse(text(params.fromAt) ?? '')];
+  if (!kind.startsWith('protocol.protected_account.') || !from || Number.isNaN(at)) return null;
+  const isToday = new Date(at).toDateString() === new Date().toDateString();
+  return { title, words: body.trim().replaceAll(from, isToday ? hour(at) : `${day(at)}, ${hour(at)}`) };
+}
 export function messageOf(one: Notification): Message {
-  const own = one.kind === 'trade.fill' ? fill(one) : one.kind.startsWith('follow.look.') ? traderRead(one) : warning(one),
-    market = text(one.params.symbol) ?? text(one.params.marketId);
+  const own =
+      one.kind === 'trade.fill' ? fill(one) : one.kind.startsWith('follow.look.') ? traderRead(one) : (ownTime(one) ?? warning(one)),
+    run = one.kind.startsWith('trade.strategy_run.') ? text(one.params.runId) : null,
+    // It trades in every market, so it is about none of them.
+    isCopy = run !== null && one.params.symbol === '*',
+    market = isCopy ? null : (text(one.params.symbol) ?? text(one.params.marketId));
   return {
     id: one.id,
     at: Date.parse(one.createdAt),
@@ -194,7 +216,7 @@ export function messageOf(one: Notification): Message {
     ...(own?.closes ? { closes: own.closes } : {}),
     ...(own?.fills ? { fills: own.fills } : {}),
     ...(one.kind.startsWith('follow.look.') && text(one.params.lookId) ? { look: text(one.params.lookId)! } : {}),
-    ...(one.kind.startsWith('trade.strategy_run.') && text(one.params.runId) ? { idea: text(one.params.runId)! } : {}),
+    ...(run ? { [isCopy ? 'copy' : 'idea']: run } : {}),
     market,
     weight: weight(one),
     read: one.readAt !== null,

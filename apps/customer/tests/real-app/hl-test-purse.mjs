@@ -181,7 +181,7 @@ async function plainAgain({ client, owner, node }) {
 }
 
 /** External: Hyperliquid's test network takes this route only for an address that exists on its real one too, or the money is gone. This one does: it is the account that refills the wallet (.github/workflows/hl-testnet-send.yml). */
-const REFILLS = '0x47e03ee499ba8efff97d8e6459ae2c64e8b28dc6';
+export const REFILLS = '0x47e03ee499ba8efff97d8e6459ae2c64e8b28dc6';
 /** External: Circle's CCTP on its test networks, and its forwarder to Hyperliquid (developers.circle.com/cctp/references/hypercore-contract-addresses). */
 const MESSENGER = '0x8fe6b999dc680ccfdd5bf7eb0974218be2542daa';
 const FORWARDER = pad('0x02e39ecb8368b41bf68ff99ff351ac9864e5e2a2', { size: 32 });

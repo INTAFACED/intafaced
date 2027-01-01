@@ -132,14 +132,9 @@ import * as m_support_guest_create_procedures from './support-guest-create-proce
 import * as m_support_guest_reply_procedures from './support-guest-reply-procedures.js';
 import * as m_support_guest_thread_procedures from './support-guest-thread-procedures.js';
 import * as m_support_guest_verify_procedures from './support-guest-verify-procedures.js';
-import * as m_support_kb_browse_procedures from './support-kb-browse-procedures.js';
-import * as m_support_kb_section_procedures from './support-kb-section-procedures.js';
 import * as m_support_list_queue_procedures from './support-list-queue-procedures.js';
 import * as m_support_official_channels_procedures from './support-official-channels-procedures.js';
 import * as m_support_read_grants from './support-read-grants.js';
-import * as m_support_safety_procedures from './support-safety-procedures.js';
-import * as m_support_views_list_procedures from './support-views-list-procedures.js';
-import * as m_support_views_save_procedures from './support-views-save-procedures.js';
 import * as m_tax_procedures from './tax-procedures.js';
 import * as m_trade_account_controls_procedures from './trade-account-controls-procedures.js';
 import * as m_trade_account_copy_procedures from './trade-account-copy-procedures.js';
@@ -150,6 +145,7 @@ import * as m_trade_coin_facts_procedures from './trade-coin-facts-procedures.js
 import * as m_trade_cool_down_procedures from './trade-cool-down-procedures.js';
 import * as m_trade_daily_loss_procedures from './trade-daily-loss-procedures.js';
 import * as m_trade_day_lines_procedures from './trade-day-lines-procedures.js';
+import * as m_trade_day_rates_procedures from './trade-day-rates-procedures.js';
 import * as m_trade_desk_snapshot from './trade-desk-snapshot.js';
 import * as m_trade_entry_exits_procedures from './trade-entry-exits-procedures.js';
 import * as m_trade_hourly_rsi_procedures from './trade-hourly-rsi-procedures.js';
@@ -164,7 +160,6 @@ import * as m_trade_own_agents_procedures from './trade-own-agents-procedures.js
 import * as m_trade_past_prices_procedures from './trade-past-prices-procedures.js';
 import * as m_trade_practice_runs_procedures from './trade-practice-runs-procedures.js';
 import * as m_trade_profit_lock_procedures from './trade-profit-lock-procedures.js';
-import * as m_trade_recurring_procedures from './trade-recurring-procedures.js';
 import * as m_trade_replay_procedures from './trade-replay-procedures.js';
 import * as m_trade_rfq_procedures from './trade-rfq-procedures.js';
 import * as m_trade_risk_alerts_procedures from './trade-risk-alerts-procedures.js';
@@ -255,6 +250,7 @@ const part_bank_ops_procedures: readonly ProcedureRecord[] = [
   m_bank_ops_procedures.BANK_OPS_SHOP_RAIL,
   m_bank_ops_procedures.BANK_OPS_SHOP_ALARMS,
   m_bank_ops_procedures.BANK_OPS_SHOP_DAYS,
+  m_bank_ops_procedures.BANK_OPS_SHOP_MONEY,
   m_bank_ops_procedures.BANK_OPS_TRANSFER_DETAIL,
 ];
 
@@ -281,15 +277,18 @@ const part_bank_pay_procedures: readonly ProcedureRecord[] = [
   m_bank_pay_procedures.BANK_PAY_SHOP_ELSEWHERE,
   m_bank_pay_procedures.BANK_PAY_TILL,
   m_bank_pay_procedures.BANK_PAY_TILL_REFUND,
+  m_bank_pay_procedures.BANK_PAY_TILL_DRAWER,
+  m_bank_pay_procedures.BANK_PAY_TILL_CASH,
+  m_bank_pay_procedures.BANK_PAY_TILL_COUNT,
   m_bank_pay_procedures.BANK_PAY_TILL_SALES,
-  m_bank_pay_procedures.BANK_PAY_TILL_SHOP,
-  m_bank_pay_procedures.BANK_PAY_TILL_VOID,
   m_bank_pay_procedures.BANK_PAY_TILL_DAYS,
+  m_bank_pay_procedures.BANK_PAY_TILL_CLOSE,
+  m_bank_pay_procedures.BANK_PAY_TILL_BOOK,
   m_bank_pay_procedures.BANK_PAY_TILL_GUESTS,
   m_bank_pay_procedures.BANK_PAY_TILL_OFFER,
   m_bank_pay_procedures.BANK_PAY_SHOP_OFFERS,
-  m_bank_pay_procedures.BANK_PAY_TILL_CLOSE,
-  m_bank_pay_procedures.BANK_PAY_TILL_BOOK,
+  m_bank_pay_procedures.BANK_PAY_TILL_VOID,
+  m_bank_pay_procedures.BANK_PAY_TILL_SHOP,
   m_bank_pay_procedures.BANK_PAY_TILL_HIRE,
   m_bank_pay_procedures.BANK_PAY_TILL_FIRE,
   m_bank_pay_procedures.BANK_PAY_TILL_ENTER,
@@ -582,6 +581,13 @@ const part_identity_device_key_procedures: readonly ProcedureRecord[] = [
 const part_identity_embedded_wallet_procedures: readonly ProcedureRecord[] = [
   m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_PROVISION,
   m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_ROUTE,
+  m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_KEPT,
+  m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_RECOVERY,
+  m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_RECOVERY_START,
+  m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_RECOVERY_STOP,
+  m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_RECOVERY_CODE,
+  m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_RECOVERY_PROVE,
+  m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_RECOVERY_DONE,
 ];
 
 const part_identity_factor_status_procedures: readonly ProcedureRecord[] = [m_identity_factor_status_procedures.IDENTITY_FACTOR_STATUS];
@@ -1032,6 +1038,7 @@ const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   m_protocol_wallet_procedures.PROTOCOL_VENUE_WALLETS_OF,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_STATUS,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_READ,
+  m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_READ_ALL,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_CREATE,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_TICKET,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
@@ -1057,106 +1064,33 @@ const part_support_account_freeze: readonly ProcedureRecord[] = [
 ];
 
 const part_support_customer_procedures: readonly ProcedureRecord[] = [
-  m_support_customer_procedures.SUPPORT_CATEGORIES,
   m_support_customer_procedures.SUPPORT_CREATE,
   m_support_customer_procedures.SUPPORT_LIST_MINE,
-  m_support_customer_procedures.SUPPORT_CREATED_BY_REQUEST,
-  m_support_customer_procedures.SUPPORT_RATED_MINE,
   m_support_customer_procedures.SUPPORT_GET,
   m_support_customer_procedures.SUPPORT_COMMENT,
   m_support_customer_procedures.SUPPORT_LIST_COMMENTS,
-  m_support_customer_procedures.SUPPORT_EVENTS,
-  m_support_customer_procedures.SUPPORT_SEARCH_KB,
-  m_support_customer_procedures.SUPPORT_GET_KB,
   m_support_customer_procedures.SUPPORT_CLOSE,
   m_support_customer_procedures.SUPPORT_RATE,
   m_support_customer_procedures.SUPPORT_RATING,
-  m_support_customer_procedures.SUPPORT_ATTACH,
-  m_support_customer_procedures.SUPPORT_TICKET_ATTACHMENTS,
-  m_support_customer_procedures.SUPPORT_ATTACHMENT_DOWNLOAD,
-  m_support_customer_procedures.SUPPORT_ATTACHMENT_LIMITS,
-  m_support_customer_procedures.SUPPORT_KB_FEEDBACK,
-  m_support_customer_procedures.SUPPORT_KB_RELATED,
-  m_support_customer_procedures.SUPPORT_KB_POPULAR,
-  m_support_customer_procedures.SUPPORT_KB_SEARCH_CLICK,
-  m_support_customer_procedures.SUPPORT_MY_TICKET_PROPERTIES,
   m_support_customer_procedures.SUPPORT_MY_LINKED_RECORDS,
-  m_support_customer_procedures.SUPPORT_REQUEST_TEAM,
-  m_support_customer_procedures.SUPPORT_REQUEST_FORMS,
 ];
 
 const part_support_desk_procedures: readonly ProcedureRecord[] = [
-  m_support_desk_procedures.SUPPORT_DESK_VIEWS_COUNTS,
-  m_support_desk_procedures.SUPPORT_DESK_PROPERTY_CHANGES,
-  m_support_desk_procedures.SUPPORT_DESK_CASE_FILE,
-  m_support_desk_procedures.SUPPORT_DESK_RATING,
-  m_support_desk_procedures.SUPPORT_DESK_TICKET_PROPERTIES,
-  m_support_desk_procedures.SUPPORT_DESK_ACCOUNT_STATE,
   m_support_desk_procedures.SUPPORT_DESK_TICKET_LINKS,
   m_support_desk_procedures.SUPPORT_DESK_LINK_RECORD,
-  m_support_desk_procedures.SUPPORT_DESK_TICKET_LIFECYCLE,
-  m_support_desk_procedures.SUPPORT_DESK_RATING_SUMMARY,
-  m_support_desk_procedures.SUPPORT_DESK_PREVIEW_MERGE,
-  m_support_desk_procedures.SUPPORT_DESK_BULK_POLICY,
-  m_support_desk_procedures.SUPPORT_DESK_CLAIM,
-  m_support_desk_procedures.SUPPORT_DESK_CLAIM_NEXT,
-  m_support_desk_procedures.SUPPORT_DESK_UNCLAIM,
-  m_support_desk_procedures.SUPPORT_DESK_ASSIGN,
-  m_support_desk_procedures.SUPPORT_DESK_INTERNAL_NOTE,
   m_support_desk_procedures.SUPPORT_DESK_SET_STATUS,
-  m_support_desk_procedures.SUPPORT_DESK_ESCALATE,
-  m_support_desk_procedures.SUPPORT_DESK_SET_PROPERTIES,
-  m_support_desk_procedures.SUPPORT_DESK_MERGE,
-  m_support_desk_procedures.SUPPORT_DESK_BULK_UPDATE,
-  m_support_desk_procedures.SUPPORT_DESK_STAFF_LIST,
-  m_support_desk_procedures.SUPPORT_DESK_STAFF_POLICY,
-  m_support_desk_procedures.SUPPORT_DESK_STAFF_SET_AVAILABILITY,
-  m_support_desk_procedures.SUPPORT_DESK_STAFF_HEARTBEAT,
-  m_support_desk_procedures.SUPPORT_DESK_AVAILABILITY_LOG,
   m_support_desk_procedures.SUPPORT_DESK_GROUPS_LIST,
   m_support_desk_procedures.SUPPORT_DESK_SCOPE,
   m_support_desk_procedures.SUPPORT_DESK_GROUPS_SAVE,
   m_support_desk_procedures.SUPPORT_DESK_GROUPS_ADD_MEMBER,
   m_support_desk_procedures.SUPPORT_DESK_GROUPS_REMOVE_MEMBER,
   m_support_desk_procedures.SUPPORT_DESK_GROUPS_LOG,
-  m_support_desk_procedures.SUPPORT_DESK_ROUTING_OVERVIEW,
-  m_support_desk_procedures.SUPPORT_DESK_ROUTING_WAITING,
-  m_support_desk_procedures.SUPPORT_DESK_TICKET_ROUTING,
-  m_support_desk_procedures.SUPPORT_DESK_ROUTING_SET_MODE,
-  m_support_desk_procedures.SUPPORT_DESK_STAFF_SET_ROUTING,
-  m_support_desk_procedures.SUPPORT_DESK_TICKET_SET_SKILL,
-  m_support_desk_procedures.SUPPORT_DESK_MACROS,
-  m_support_desk_procedures.SUPPORT_DESK_MACRO_APPLY,
-  m_support_desk_procedures.SUPPORT_DESK_SIGNATURE,
-  m_support_desk_procedures.SUPPORT_DESK_SIGNATURE_SET,
-  m_support_desk_procedures.SUPPORT_DESK_LIST_KB,
-  m_support_desk_procedures.SUPPORT_DESK_PUBLISH_KB,
-  m_support_desk_procedures.SUPPORT_DESK_UNPUBLISH_KB,
-  m_support_desk_procedures.SUPPORT_DESK_SET_KB_AUDIENCE,
 ];
 
 const part_support_desk_settings_procedures: readonly ProcedureRecord[] = [
-  m_support_desk_settings_procedures.SUPPORT_KB_LIBRARY,
-  m_support_desk_settings_procedures.SUPPORT_DESK_KB_TEMPLATES,
-  m_support_desk_settings_procedures.SUPPORT_DESK_KB_HISTORY,
-  m_support_desk_settings_procedures.SUPPORT_DESK_KB_DRAFT,
-  m_support_desk_settings_procedures.SUPPORT_DESK_KB_SAVE_DRAFT,
-  m_support_desk_settings_procedures.SUPPORT_DESK_KB_SUBMIT_FOR_REVIEW,
-  m_support_desk_settings_procedures.SUPPORT_DESK_KB_APPROVE,
-  m_support_desk_settings_procedures.SUPPORT_DESK_KB_SEND_BACK,
-  m_support_desk_settings_procedures.SUPPORT_DESK_KB_PUBLISH_DRAFT,
-  m_support_desk_settings_procedures.SUPPORT_DESK_KB_SAVE_TEMPLATE,
-  m_support_desk_settings_procedures.SUPPORT_DESK_ATTACH_OPS,
-  m_support_desk_settings_procedures.SUPPORT_DESK_ATTACHMENT_DOWNLOAD_OPS,
   m_support_desk_settings_procedures.SUPPORT_DESK_VERIFICATION_CHECKS,
   m_support_desk_settings_procedures.SUPPORT_DESK_RECORD_VERIFICATION_CHECK,
   m_support_desk_settings_procedures.SUPPORT_DESK_READ_DISCLOSURE,
-  m_support_desk_settings_procedures.SUPPORT_DESK_ATTACHMENT_STATUS,
-  m_support_desk_settings_procedures.SUPPORT_DESK_SET_ATTACHMENT_SETTINGS,
-  m_support_desk_settings_procedures.SUPPORT_CONTACT_CHANNELS,
-  m_support_desk_settings_procedures.SUPPORT_DESK_SET_CONTACT_CHANNELS,
-  m_support_desk_settings_procedures.SUPPORT_HELP_CENTRE,
-  m_support_desk_settings_procedures.SUPPORT_DESK_HELP_CENTRE_TRANSLATIONS,
 ];
 
 const part_support_guest_create_procedures: readonly ProcedureRecord[] = [m_support_guest_create_procedures.SUPPORT_GUEST_CREATE];
@@ -1166,13 +1100,6 @@ const part_support_guest_reply_procedures: readonly ProcedureRecord[] = [m_suppo
 const part_support_guest_thread_procedures: readonly ProcedureRecord[] = [m_support_guest_thread_procedures.SUPPORT_GUEST_THREAD];
 
 const part_support_guest_verify_procedures: readonly ProcedureRecord[] = [m_support_guest_verify_procedures.SUPPORT_GUEST_VERIFY];
-
-const part_support_kb_browse_procedures: readonly ProcedureRecord[] = [
-  m_support_kb_browse_procedures.SUPPORT_KB_TOPIC,
-  m_support_kb_browse_procedures.SUPPORT_KB_NEEDS_SIGN_IN,
-];
-
-const part_support_kb_section_procedures: readonly ProcedureRecord[] = [m_support_kb_section_procedures.SUPPORT_KB_SECTION];
 
 const part_support_list_queue_procedures: readonly ProcedureRecord[] = [
   m_support_list_queue_procedures.SUPPORT_LIST_QUEUE,
@@ -1191,12 +1118,6 @@ const part_support_read_grants: readonly ProcedureRecord[] = [
   m_support_read_grants.SUPPORT_VENUE_LINKS_READ,
   m_support_read_grants.SUPPORT_LINKED_RECORDS_READ,
 ];
-
-const part_support_safety_procedures: readonly ProcedureRecord[] = [m_support_safety_procedures.SUPPORT_SAFETY_MULE_POLICY];
-
-const part_support_views_list_procedures: readonly ProcedureRecord[] = [m_support_views_list_procedures.SUPPORT_VIEWS_LIST];
-
-const part_support_views_save_procedures: readonly ProcedureRecord[] = [m_support_views_save_procedures.SUPPORT_VIEWS_SAVE];
 
 const part_tax_procedures: readonly ProcedureRecord[] = [
   m_tax_procedures.TAX_HEALTH,
@@ -1269,6 +1190,8 @@ const part_trade_daily_loss_procedures: readonly ProcedureRecord[] = [
 
 const part_trade_day_lines_procedures: readonly ProcedureRecord[] = [m_trade_day_lines_procedures.TRADE_DAY_LINES];
 
+const part_trade_day_rates_procedures: readonly ProcedureRecord[] = [m_trade_day_rates_procedures.TRADE_DAY_RATES];
+
 const part_trade_desk_snapshot: readonly ProcedureRecord[] = [m_trade_desk_snapshot.TRADE_DESK_SNAPSHOT];
 
 const part_trade_entry_exits_procedures: readonly ProcedureRecord[] = [m_trade_entry_exits_procedures.ENTRY_EXITS_LIST];
@@ -1328,17 +1251,6 @@ const part_trade_profit_lock_procedures: readonly ProcedureRecord[] = [
   m_trade_profit_lock_procedures.PROFIT_LOCK_GET,
   m_trade_profit_lock_procedures.PROFIT_LOCK_SET,
   m_trade_profit_lock_procedures.PROFIT_LOCK_DECLINE,
-];
-
-const part_trade_recurring_procedures: readonly ProcedureRecord[] = [
-  m_trade_recurring_procedures.RECURRING_CREATE,
-  m_trade_recurring_procedures.RECURRING_SUBMIT_PERMISSION,
-  m_trade_recurring_procedures.RECURRING_GET,
-  m_trade_recurring_procedures.RECURRING_LIST,
-  m_trade_recurring_procedures.RECURRING_UPDATE,
-  m_trade_recurring_procedures.RECURRING_TERMINATE,
-  m_trade_recurring_procedures.RECURRING_PAUSE,
-  m_trade_recurring_procedures.RECURRING_RESUME,
 ];
 
 const part_trade_replay_procedures: readonly ProcedureRecord[] = [
@@ -1542,14 +1454,9 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_support_guest_reply_procedures,
   ...part_support_guest_thread_procedures,
   ...part_support_guest_verify_procedures,
-  ...part_support_kb_browse_procedures,
-  ...part_support_kb_section_procedures,
   ...part_support_list_queue_procedures,
   ...part_support_official_channels_procedures,
   ...part_support_read_grants,
-  ...part_support_safety_procedures,
-  ...part_support_views_list_procedures,
-  ...part_support_views_save_procedures,
   ...part_tax_procedures,
   ...part_trade_account_controls_procedures,
   ...part_trade_account_copy_procedures,
@@ -1560,6 +1467,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_cool_down_procedures,
   ...part_trade_daily_loss_procedures,
   ...part_trade_day_lines_procedures,
+  ...part_trade_day_rates_procedures,
   ...part_trade_desk_snapshot,
   ...part_trade_entry_exits_procedures,
   ...part_trade_hourly_rsi_procedures,
@@ -1574,7 +1482,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_past_prices_procedures,
   ...part_trade_practice_runs_procedures,
   ...part_trade_profit_lock_procedures,
-  ...part_trade_recurring_procedures,
   ...part_trade_replay_procedures,
   ...part_trade_rfq_procedures,
   ...part_trade_risk_alerts_procedures,

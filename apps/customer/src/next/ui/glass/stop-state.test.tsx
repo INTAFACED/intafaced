@@ -101,7 +101,7 @@ it('keeps both stop buttons and the receipt in step as the exchange answers', ()
     for (const words of split.words) expect(words).toContain('first at 55');
     expect(split.receipt).toContain('first at 55');
     const late = show({ stop: { ...stop, covers: '0' } });
-    expect(late.words[0]).toContain('closes by force first');
+    expect(late.words[0]).toContain('liquidates first');
     expect(late.words[1]).toContain('past liq. price');
     expect(late.receipt).toContain('Liquidation comes first');
     const fired = show({ size: '6', fired: { trigger: '55', done: '4', left: '6' } });

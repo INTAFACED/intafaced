@@ -103,7 +103,7 @@ test('marks a missing fee on its own day and keeps earlier exact days', () => {
   expect(box.querySelector('.lead-in')?.textContent).toContain('Known subtotal');
   expect(box.querySelector('.lead-in')?.textContent).toContain('1 network fee missing');
   expect(box.textContent).not.toContain('all fees inside');
-  expect(box.textContent).toContain('Trades closed −$541.66');
+  expect(box.textContent).toContain('Closed before fees −$541.66');
   read([{ ...day(60, '11.10'), missingFees: 1 }, day(1, '-541.66'), day(0, '0')]);
   expect(box.querySelector('.lead-in')?.textContent).not.toContain('Known subtotal');
   expect(sums()).toEqual(['trades and fees −$541.66', 'Fee unknown']);

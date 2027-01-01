@@ -3,6 +3,7 @@
  * that trade by themselves, and what is on its way between those. A part that couldn't be read, or a coin without a price, is left out of the total by name (`gaps`), never as a zero.
  */
 import { add, compare, dec, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
+import { centsDown } from '../../base/cents.ts';
 import { lacks } from '../../base/total';
 import { dayDate } from '../../../shared/time';
 import type { Dec, Draft, Holding, MarketId, Time } from '../../plug';
@@ -16,7 +17,7 @@ import type { InProtected } from './protected';
 import type { InSavings } from './savings';
 
 /** Why nobody can say what in the trading account is theirs, although it was read. */
-export const LENDING_UNREAD = 'What you lent and borrowed there isn’t known right now';
+export const LENDING_UNREAD = 'Your lent and borrowed amounts there are unknown right now';
 /** Only what the words of the gap don't say already. */
 const noneBefore = (why: string): string | undefined => (why === HAD_NONE ? why : undefined);
 
@@ -25,6 +26,8 @@ export interface Coin {
   readonly amount: Dec;
   /** Known by its contract, or by the exchange that holds it. A name alone is no proof: anybody can call a coin "USDC". */
   readonly sure: boolean;
+  /** Its contract, where it lies in a wallet. Null: the network's own coin. */
+  readonly token?: string | null;
   /** What one of it counts, where whoever keeps it says so. Left out: its market says it. */
   readonly each?: Dec;
 }
@@ -71,6 +74,8 @@ export interface Network {
   readonly unread: readonly string[];
   /** Its own coin, which pays for every move there. */
   readonly gas: string | null;
+  /** The dollars there that our service moves for this wallet, by their contract: they need none of that coin. */
+  readonly byUs?: string;
   /** Play money lies on a test network, whose name tells nobody anything. */
   readonly play?: boolean;
 }
@@ -102,8 +107,10 @@ export interface Between {
 }
 export interface Seen {
   readonly address: string;
-  /** Who keeps the trading account, by name. Null: the exchange hasn't said it yet. */
+  /** Who keeps the trading account, by name. Empty: the practice exchange, which is no name to a person. Null: the exchange hasn't said it yet. */
   readonly exchange: string | null;
+  /** Money leaves that account, and only with a signature of their own wallet. */
+  readonly yours?: boolean | undefined;
   readonly trading: Answer<Trading>;
   readonly wallet: readonly Network[];
   /** Null: there is no such account. */
@@ -116,7 +123,7 @@ export interface Seen {
   readonly ideas?: Answer<InIdeas> | null;
   /** In their wallet, on a network of its own where orders from it trade. Null or left out: nothing that isn't counted in the wallet. */
   readonly orders?: Answer<InOrders> | null;
-  readonly between: Answer<readonly Between[]> & { readonly flying?: readonly string[] };
+  readonly between: Answer<readonly Between[]> & { readonly flying?: readonly string[]; readonly unknown?: readonly Between[] };
   readonly price: (asset: string, where: Where) => Dec | null;
   readonly change: (asset: string, where: Where) => Dec | null;
   readonly name: (asset: string) => string | null;
@@ -165,7 +172,7 @@ const NAMES: Record<Where, string> = {
   spending: 'Spending',
   savings: 'Savings',
   protected: 'Protected money',
-  ideas: 'Your ideas',
+  ideas: 'Ideas and copies',
   orders: 'Wallet for orders',
 };
 
@@ -283,7 +290,7 @@ export function haveOf(seen: Seen, now: number): Have {
       const words =
         asset === coin.asset
           ? `${amount} ${asset} has no price`
-          : `The ${amount} ${coin.asset} in your wallet are another coin with the same name, so they don’t count as dollars`;
+          : `The ${amount} ${coin.asset} in your wallet is a different token with the same name and doesn’t count as dollars`;
       if (value === null) gap(`price-${where}-${asset}${sure ? '' : '-unsure'}`, where, words, asset, amount);
       return value === null ? [] : [{ asset, value }];
     });
@@ -318,10 +325,11 @@ export function haveOf(seen: Seen, now: number): Have {
       ...(on ? { on } : {}),
       ...(because?.length ? { because } : {}),
       ...(day ? { day } : {}),
+      ...(where === 'trading' && seen.yours ? { yours: true as const } : {}),
       ...aside(where),
     });
   };
-  const UNSAID = 'We couldn’t read what may leave';
+  const UNSAID = 'Withdrawable amount unknown';
 
   // ---- the trading account
   // a stand-in would be another name a moment later, and who keeps somebody's money never changes
@@ -340,6 +348,23 @@ export function haveOf(seen: Seen, now: number): Have {
       ...(own.lent ?? []),
       ...(own.owes ?? []).map((one) => ({ ...one, amount: str(sub(ZERO, dec(one.amount) ?? ZERO)) })),
     ]);
+    if (owed !== ZERO) {
+      const loan = { borrowed: { amount: str(owed), cents: str(sub(ZERO, centsDown(sub(ZERO, owed)))) } };
+      const at = holdings.findIndex((one) => one.where === 'trading' && one.asset === 'USDC' && !one.onItsWay);
+      // As much borrowed as lies there comes to nothing, and is still both dollars and a debt.
+      if (at < 0)
+        holdings.push({
+          asset: 'USDC',
+          name: seen.name('USDC'),
+          amount: '0',
+          price: '1',
+          value: '0',
+          change24h: seen.change('USDC', 'trading'),
+          where: 'trading',
+          ...loan,
+        });
+      else holdings[at] = { ...holdings[at]!, ...loan };
+    }
     if (own.separate === null) gap('dex-equity', 'trading', 'Your separate futures balances couldn’t be valued');
     // A coin without a price is missing from the sum by name. A debt without one would make the sum larger than what they have.
     incomplete = own.separate === null || [...separate, ...(own.owes ?? [])].some((one) => seen.price(one.asset, 'trading') === null);
@@ -356,7 +381,7 @@ export function haveOf(seen: Seen, now: number): Have {
     const stuck: Stuck[] = [
       {
         why: 'coins',
-        words: 'In coins. Only dollars can leave the trading account',
+        words: 'In coins. Only dollars can be withdrawn',
         amount: str(total(coins)),
         until: null,
         parts: coins.map(({ asset, value }) => ({ id: asset, words: asset, market: null, amount: str(value), free: null })),
@@ -380,12 +405,11 @@ export function haveOf(seen: Seen, now: number): Have {
       left = sub(left, amount);
     };
     const aside = least(left, dec(own.forCoins ?? '0') ?? ZERO);
-    if (!own.stays && leaves !== null && aside > ZERO)
-      hold('other', 'On the side for coins: it buys coins, and can’t leave from there', aside);
-    if (own.stays) hold('other', 'It isn’t real money, so it stays in INTAFACED', left);
+    if (!own.stays && leaves !== null && aside > ZERO) hold('other', 'Balance for buying coins. Can’t be withdrawn from there', aside);
+    if (own.stays) hold('other', 'Not real money. Can’t be withdrawn', left);
     else if (leaves === null) {
       hold('check', UNSAID, left);
-      gap('leaves-trading', 'trading', 'What may leave your trading account couldn’t be read');
+      gap('leaves-trading', 'trading', 'Your withdrawable trading balance couldn’t be read');
     } else {
       const sum = (of: readonly Kept[]) => sumOf(of.map((one) => dec(one.amount) ?? ZERO));
       if (left > ZERO) {
@@ -394,9 +418,9 @@ export function haveOf(seen: Seen, now: number): Have {
         const waits = least(left, sum(own.orders));
         hold('orders', 'Behind your open orders', waits, parts(waits, own.orders, 'The rest'));
       }
-      hold('other', left < ZERO ? 'You owe it to the exchange' : 'The exchange keeps it back', left);
+      hold('other', left < ZERO ? 'Owed to the exchange' : 'Held back by the exchange', left);
     }
-    if (own.apart === null) gap('vaults', 'trading', 'Whether you have money in a vault couldn’t be read');
+    if (own.apart === null) gap('vaults', 'trading', 'Your vault balance couldn’t be read');
     for (const { asset, amount } of own.apart ?? [])
       gap(`vault-${asset}`, 'trading', `${amount} ${asset} in vaults at the exchange isn’t counted`, asset, amount);
     place(
@@ -416,7 +440,7 @@ export function haveOf(seen: Seen, now: number): Have {
         gaps.push({
           id: 'trading',
           where: 'trading',
-          words: 'This wallet isn’t connected for trading, so its trading account can’t be seen here',
+          words: 'This wallet isn’t connected for trading. Its trading account isn’t shown',
           asset: null,
           amount: null,
           since: now,
@@ -442,7 +466,7 @@ export function haveOf(seen: Seen, now: number): Have {
   const inWallet = total(lies('wallet', lying));
   // a coin can't leave a network where nothing pays for the move
   const dry = read.flatMap((one): StuckPart[] => {
-    const coins = has(one.coins) ? one.coins.value : [];
+    const coins = (has(one.coins) ? one.coins.value : []).filter((coin) => !coin.token || coin.token.toLowerCase() !== one.byUs);
     if (
       one.gas === null ||
       one.unread.includes(one.gas) ||
@@ -454,7 +478,7 @@ export function haveOf(seen: Seen, now: number): Have {
       ? [
           {
             id: `gas-${one.name}`,
-            words: `You need ${one.gas} on ${one.name} for the network’s fee`,
+            words: `Needs ${one.gas} on ${one.name} for the network fee`,
             market: null,
             amount: str(value),
             free: null,
@@ -489,7 +513,7 @@ export function haveOf(seen: Seen, now: number): Have {
       const { value: own, at, late } = seen.spending;
       const value = total(lies('spending', own.coins));
       const leaves = own.leaves && least(value, sumOf(own.leaves.map((coin) => worth('spending', coin).value ?? ZERO)));
-      if (leaves === null && !own.stays) gap('leaves-spending', 'spending', 'What may leave Spending couldn’t be read');
+      if (leaves === null && !own.stays) gap('leaves-spending', 'spending', 'Your withdrawable Spending balance couldn’t be read');
       const stuck: Stuck = own.stays
         ? { why: 'other', words: 'In Spending. It can’t be moved from here', amount: str(value), until: null }
         : leaves === null
@@ -520,7 +544,7 @@ export function haveOf(seen: Seen, now: number): Have {
       const value = total(lies('savings', [{ asset: 'USDC', amount: own.worth, sure: true }]));
       const stuck: Stuck = {
         why: 'other',
-        words: 'It comes back on its own page, and by itself when you pay',
+        words: 'Withdraw it on its own page. Payments use it automatically',
         amount: str(value),
         until: null,
       };
@@ -537,10 +561,10 @@ export function haveOf(seen: Seen, now: number): Have {
     if (has(seen.protected)) {
       const { value: own, at, late } = seen.protected;
       const value = total(lies('protected', own.coins));
-      for (const coin of own.unread) gap(`protected-${coin}`, 'protected', `${coin} in your protected money couldn’t be read`, coin);
+      for (const coin of own.unread) gap(`protected-${coin}`, 'protected', `Your protected ${coin} balance couldn’t be read`, coin);
       if (own.unproven.length > 0)
-        gap('unproven', 'protected', 'What lies in the protected account you named isn’t counted until a key of yours opens it');
-      const stuck: Stuck = { why: 'other', words: 'It goes out on its own page', amount: str(value), until: null };
+        gap('unproven', 'protected', 'The protected account you named isn’t counted until one of your keys opens it');
+      const stuck: Stuck = { why: 'other', words: 'Withdraw it on its own page', amount: str(value), until: null };
       const [only, second] = own.at;
       if (only !== undefined) place('protected', KEYS, second === undefined ? only : null, value, [stuck], late ? 'old' : 'known', at);
     } else {
@@ -557,14 +581,14 @@ export function haveOf(seen: Seen, now: number): Have {
       const value = total(lies('ideas', [{ asset: 'USDC', amount: own.worth, sure: true }]));
       const stuck: Stuck = {
         why: 'other',
-        words: 'Your ideas trade with it. It comes back on their own page',
+        words: 'In use by your ideas and copies. Withdraw it on their pages',
         amount: str(value),
         until: null,
       };
       if (value !== ZERO) place('ideas', keeper, null, value, [stuck], late ? 'old' : 'known', at);
     } else {
       if (seen.ideas.missing === 'unread')
-        gap('ideas', 'ideas', 'What your ideas trade with couldn’t be read', 'USDC', null, undefined, noneBefore(seen.ideas.why));
+        gap('ideas', 'ideas', 'The balance of your ideas and copies couldn’t be read', 'USDC', null, undefined, noneBefore(seen.ideas.why));
       place('ideas', keeper, null, ZERO, [], 'unknown', now);
     }
   }
@@ -574,7 +598,8 @@ export function haveOf(seen: Seen, now: number): Have {
     if (has(seen.orders)) {
       const { value: own, at, late } = seen.orders;
       const value = total(lies('orders', own.coins));
-      for (const coin of own.unread) gap(`orders-${coin}`, 'orders', `${coin} in your wallet for orders couldn’t be read`, coin);
+      for (const coin of own.unread)
+        gap(`orders-${coin}`, 'orders', `The ${coin} balance of your wallet for orders couldn’t be read`, coin);
       const stuck: Stuck = { why: 'other', words: `On ${own.on}, for orders from your wallet`, amount: str(value), until: null };
       place('orders', 'Only you', own.address, value, [stuck], late ? 'old' : 'known', at, [own.on]);
     } else {
@@ -592,7 +617,9 @@ export function haveOf(seen: Seen, now: number): Have {
         seen.between.value.filter((one) => one.to === to).map(({ asset, amount }) => ({ asset, amount, sure: true })),
         true,
       );
-  else if (seen.between.missing === 'unread') gap('between', null, 'What is on its way between your places couldn’t be read');
+  else if (seen.between.missing === 'unread') gap('between', null, 'Pending transfers between your accounts couldn’t be read');
+  for (const { asset, amount } of seen.between.unknown ?? [])
+    gap('between', null, `The arrival of ${amount} ${asset} in your wallet couldn’t be read`, asset, amount);
 
   const [counted, from] = [holdings.filter((one) => !one.aside), places.filter((one) => !one.aside)];
   const sum = sumOf(counted.flatMap((one) => dec(one.value) ?? []));

@@ -17,7 +17,7 @@ export async function sendSpread(
   const stopped = note.stops();
   if (stopped || note.over.aborted) return { is: 'refused', refusal: stopped ?? CHANGED };
 
-  if (owner !== request.owner || !facts.status.venue.practice || step.together || step.intent.type !== 'market')
+  if (owner !== request.owner || facts.status.spreads !== true || step.together || step.intent.type !== 'market')
     return { is: 'refused', refusal: CHANGED };
   note({ by: 'answer', key: request.clientAlgoId });
   const sent = await api().call(TRADE_SPREAD_START, request);

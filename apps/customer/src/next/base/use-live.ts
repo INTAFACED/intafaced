@@ -50,6 +50,14 @@ export function useLive<T>(live: Live<T>): Known<T> {
   return useSyncExternalStore(whileSeen(live.watch), read, read);
 }
 const LOADING = { is: 'loading' } as const;
+/** The same for what makes itself heard, also in a tab nobody sees and behind the other screen. What only draws rests there, with `useLive`. */
+export function useUnseen<T>(live: Live<T>): Known<T> {
+  const read = useCallback((): Known<T> => {
+    const now = live.read();
+    return now.is === 'loading' ? LOADING : now;
+  }, [live]);
+  return useSyncExternalStore(live.watch, read, read);
+}
 
 /** One part of a live value: `usePart(plug.quote(id), (q) => q.mark)`. Draws again only when that part changed. */
 export function usePart<T, P extends string | number | boolean | null>(live: Live<T>, part: (value: T) => P): Known<P> {

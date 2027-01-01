@@ -5,6 +5,7 @@ export default {
   called: ['2fa', 'profile', 'security', 'devices', 'two factor', 'authenticator', 'passkeys', 'sessions', 'change email', 'sign out'],
   for: 'Shows who could get into the account, and changes the ways in, devices, name and address.',
   never: [
+    'Nobody is found by their name before they said so themselves.',
     'Every change asks the proof its rule wants, used once.',
     'A new key or code comes out once and is kept nowhere.',
     'The last way in can’t be removed.',
@@ -54,6 +55,7 @@ export default {
     'apps/customer/src/next/live/you/answers.test.ts',
     'apps/customer/src/next/ui/you/form.test.tsx',
     'services/svc-identity/src/auth/sign-in-ends.pg.test.ts',
+    'services/svc-identity/src/auth/factor-step-up-lock.pg.test.ts',
     'services/svc-notify/src/venue-urgent-notice-notify.test.ts',
     'apps/customer/tests/real-app/next-locks.pw.mjs',
   ],

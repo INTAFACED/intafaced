@@ -80,7 +80,7 @@ export function createRoomCommand({
       'total worth money',
       { k: 'worth' },
     ],
-    ['next', 'Upcoming', ['What comes next', 'Comes next'], 'orders stops targets waiting', { k: 'next' }],
+    ['next', 'Upcoming', ['What comes next', 'Comes next'], 'orders stops targets take profit waiting', { k: 'next' }],
     ['activity', 'Activity', ['profit'], 'history trades orders journal results pnl loss what happened', { k: 'activity' }],
     ['markets', 'Markets', ['prices'], phone ? 'coins' : 'coins shares stocks', { k: 'markets' }],
     [

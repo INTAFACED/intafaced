@@ -72,6 +72,7 @@ const client = Object.assign(keeperClient('http://127.0.0.1:1'), {
   request: async ({ method, params: [asked] }: { method: string; params: [string] }) => {
     const height = asked === 'latest' ? 9 : Number(asked);
     const hashOf = (n: number) => `0x${n.toString(16).padStart(64, '0')}`;
+    if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_getBlockByNumber')
       return { number: `0x${height.toString(16)}`, hash: hashOf(height), parentHash: hashOf(height - 1) };
     if (method === 'eth_getTransactionCount') return '0x0';
@@ -131,6 +132,7 @@ const use = () =>
 
 const start = { daily: zeroAddress, heir: zeroAddress, silence: 0, guardians: [], threshold: 0, overrule: 0, tokens: [], limits: [] };
 const call = (functionName: string, ...args: unknown[]): Hex => encodeFunctionData({ abi, functionName, args });
+const allowance = (perDay: bigint) => ({ token: COIN, perDay, total: 9n, until: 1_900_000_000, payees: [SHOP] });
 /** What takes money out or loosens something, and what doesn't. Together they are everything the contract lets anybody do. */
 const OUT: Readonly<Record<string, Hex>> = {
   'pays back': call('pay', SAFE, COIN, SHOP, 1n),
@@ -139,6 +141,8 @@ const OUT: Readonly<Record<string, Hex>> = {
   'raises the limit for each address, and lowers the day': call('setLimit', SAFE, COIN, { perDay: 99n, perPayee: 61n }),
   'raises the limit for one address': call('setCap', SAFE, COIN, SHOP, 61n),
   'names an everyday wallet': call('setDaily', SAFE, SHOP),
+  'names an everyday wallet with terms': call('setDailyWith', SAFE, SHOP, allowance(1n)),
+  'gives an allowance': call('allow', SAFE, SHOP, allowance(1n)),
   'names other friends': call('setGuardians', SAFE, [], 0, 0),
   'names an heir': call('setHeir', SAFE, SHOP, 120),
   'names another main key': call('setOwner', SAFE, SHOP),
@@ -147,6 +151,8 @@ const OUT: Readonly<Record<string, Hex>> = {
 };
 const GOES: Readonly<Record<string, Hex>> = {
   'stops what waits': call('stop', SAFE, 0n, [], []),
+  'stops everything': call('stopAll', SAFE),
+  'ends an allowance': call('allow', SAFE, SHOP, allowance(0n)),
   'switches the everyday wallet off': call('setDaily', SAFE, zeroAddress),
   'lowers the limit': call('setLimit', SAFE, COIN, { perDay: 99n, perPayee: 60n }),
   'lowers the limit for one address': call('setCap', SAFE, COIN, SHOP, 59n),
@@ -155,11 +161,14 @@ const GOES: Readonly<Record<string, Hex>> = {
   'asks for it as the heir': call('inherit', SAFE),
   'shows that they are there': call('alive', SAFE),
   'makes one': call('make', start, 1n),
+  'makes one whose everyday wallet has terms': call('makeWith', start, 1n, allowance(1n)),
 };
 
 /** All that takes nothing out and loosens nothing. What else goes at once can name friends, an heir and limits that count from then on. */
 const TIGHTENS = [
   'stops what waits',
+  'stops everything',
+  'ends an allowance',
   'switches the everyday wallet off',
   'lowers the limit',
   'lowers the limit for one address',
@@ -212,6 +221,7 @@ describe('while somebody has frozen their account', () => {
       whilePaused({
         pauses: { paused: async () => (now === null ? Promise.reject(new Error('no answer')) : { now, changedAt: null }) },
         signIns: { signInOf: async () => null },
+        isCoin: () => false,
         keeperOn: () => KEEPER,
         tightens: one.tightens,
         keptBack: one.keptBack,

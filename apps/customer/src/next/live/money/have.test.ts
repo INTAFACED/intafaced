@@ -97,7 +97,7 @@ describe('everything a person has', () => {
   it('keeps the exchange’s own reasons beside what may leave, and none for money that never leaves', () => {
     const because = [{ what: 'order', market: 'ETH-PERP', words: 'Your waiting ETH order can open a trade.' }] as const,
       of = (more: Partial<Trading>) => at(haveOf(seen({ trading: read(trading({ leaves: '0', because, ...more })) }), NOW), 'trading');
-    expect(of({})).toMatchObject({ mayLeave: '0', because, stuck: [{ words: 'The exchange keeps it back' }] });
+    expect(of({})).toMatchObject({ mayLeave: '0', because, stuck: [{ words: 'Held back by the exchange' }] });
     // also while nobody can say how much
     expect(of({ leaves: null })).toMatchObject({ because, stuck: [{ why: 'check' }] });
     expect(of({ stays: true }).because).toBeUndefined();
@@ -175,7 +175,7 @@ describe('everything a person has', () => {
     expect(have.everything).toBe('1000.37');
     expect(have.gaps.map((one) => [one.words, one.aside])).toEqual([
       ['Your wallet on Base couldn’t be read', true],
-      ['What is on its way between your places couldn’t be read', true],
+      ['Pending transfers between your accounts couldn’t be read', true],
     ]);
     // never the person's own wallet under the name of the copy
     expect(haveOf(seen({ trading: failed, copied: true }), NOW).everything).toBeNull();
@@ -202,7 +202,7 @@ describe('everything a person has', () => {
     expect(have.gaps.map((one) => one.words)).toEqual([
       'USDC on Arbitrum couldn’t be read',
       'Your wallet on Base couldn’t be read',
-      'What is on its way between your places couldn’t be read',
+      'Pending transfers between your accounts couldn’t be read',
     ]);
     const blind = haveOf(seen({ trading: failed, wallet: [network('Base', failed)] }), NOW);
     expect(blind.everything).toBeNull();
@@ -284,7 +284,7 @@ describe('everything a person has', () => {
       ['ETH', '0.01', '30.001'],
     ]);
     expect(have.gaps.map((one) => one.words)).toEqual([
-      'The 1000000 USDC in your wallet are another coin with the same name, so they don’t count as dollars',
+      'The 1000000 USDC in your wallet is a different token with the same name and doesn’t count as dollars',
       '3 ODD has no price',
     ]);
   });
@@ -298,13 +298,18 @@ describe('everything a person has', () => {
     const play = haveOf(seen({ trading: read(trading({ stays: true, leaves: null })) }), NOW);
     expect(at(play, 'trading')).toMatchObject({
       mayLeave: '0',
-      stuck: [{ why: 'other', words: 'It isn’t real money, so it stays in INTAFACED' }],
+      stuck: [{ why: 'other', words: 'Not real money. Can’t be withdrawn' }],
     });
     expect(play.gaps).toEqual([]);
     const dry = haveOf(seen({ wallet: [network('Base', read([coin('USDC', '12')]))] }), NOW);
     addsUp(dry);
     expect(at(dry, 'wallet')).toMatchObject({ value: '12', mayLeave: '0' });
-    expect(at(dry, 'wallet').stuck[0]?.parts?.[0]?.words).toBe('You need ETH on Base for the network’s fee');
+    expect(at(dry, 'wallet').stuck[0]?.parts?.[0]?.words).toBe('Needs ETH on Base for the network fee');
+    // Our service moves these dollars for this wallet and pays the network. Nothing else there goes without its coin.
+    const ours = { ...coin('USDC', '12'), token: '0xours' };
+    const moved = (coins: Coin[]) => at(haveOf(seen({ wallet: [{ ...network('Base', read(coins)), byUs: '0xours' }] }), NOW), 'wallet');
+    expect(moved([ours])).toMatchObject({ value: '12', mayLeave: '12' });
+    expect(moved([ours, { ...coin('USDC', '3'), token: '0xother' }])).toMatchObject({ value: '15', mayLeave: '12' });
     // and it says what of it is dollars, and where: those can be paid by name without that coin (#20463)
     const coins = [coin('USDC', '12'), coin('USDC', '900', false), coin('BTC', '0.01')];
     const mixed = haveOf(seen({ wallet: [network('Base', read(coins), { chainId: 8453 })] }), NOW);

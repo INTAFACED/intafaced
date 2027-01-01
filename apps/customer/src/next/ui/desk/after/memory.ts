@@ -22,7 +22,7 @@ export interface Bare {
 }
 export interface Memory {
   /** Stays, over a reload too, until the stop stands, the position is gone or the person says to leave it so. */
-  bare: Live<Bare | null> & { set(next: Bare | null): void };
+  bare: Live<Bare | null> & { set(next: Bare | null): unknown };
   gap: Live<Gap | null>;
   /** What the account made in the gap that ended at `to`: it follows until the return has settled, and then it is the past. */
   made(to: Time, since: Known<Dec | null>, who?: Known<Who>): Dec | null;

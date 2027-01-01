@@ -3,9 +3,10 @@ import type { KeptMonths } from '@intafaced/contracts/trade-kept-months-procedur
 import { add, dec, roundScaled, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import type { Statement } from '../../plug/money';
 import { cost, d, fill, iso, none, passed } from './month.testkit';
-import { movedOf, type Lists } from './moved';
-import { monthsOf, pinnedIn, pinsOf } from './months';
-import { driftOf, madeOf, pastOf } from './past';
+import { movedOf, type Lists, type Moved } from './moved';
+import { edgesSince, monthsOf, pinnedIn, pinsOf, withSavings } from './months';
+import { atTheirTime } from './months-unseen';
+import { driftOf, madeOf, NOTHING, pastOf } from './past';
 
 /** Everything here is from 2026, and a date from another year is written with its year. */
 beforeEach(() => void vi.setSystemTime(Date.UTC(2026, 11, 31, 12)));
@@ -139,7 +140,7 @@ function somebody(seed: number, midnights: boolean) {
   const read = (
     now: number,
     kept: KeptMonths,
-    more: { readonly found?: Scaled; readonly silent?: string; readonly fees?: readonly Fee[] } = {},
+    more: { readonly found?: Scaled; readonly silent?: string; readonly fees?: readonly Fee[]; readonly saves?: Saves } = {},
   ) => {
     const { fees } = more;
     const ago = (at: number) => (Date.parse('2026-12-24T00:00:00Z') - at) / DAY;
@@ -149,7 +150,8 @@ function somebody(seed: number, midnights: boolean) {
       passed: fees ? [passed('in', 'ETH', '2', ago(OPENED), '0xeth')] : [],
       costs: paid.map((one, k) => cost(`0x${k}`, one.took, ago(one.at), one.told ? {} : { amount: null })),
     });
-    const moved = [...movedUntil(now), ...inWallet];
+    const saves = more.saves && now >= more.saves.at ? more.saves : null;
+    const moved = [...movedUntil(now), ...inWallet, ...(saves ? [saves.came] : [])];
     const line = record(now);
     const end = dec(line.at(-1)!.value)!;
     const has = [
@@ -157,13 +159,19 @@ function somebody(seed: number, midnights: boolean) {
       { where: 'trading' as const, asset: 'HYPE', amount: coins(now) },
       ...(fees ? [{ where: 'wallet' as const, asset: 'ETH', amount: gasLeft(fees, now) }] : []),
       ...(more.found ? [{ where: 'wallet' as const, asset: 'USDC', amount: more.found }] : []),
+      ...(saves ? [{ where: 'savings' as const, asset: 'USDC', amount: add(saves.put, saves.made(now)) }] : []),
     ];
     const pins = pinsOf(kept);
     const price = (asset: string, at: number) => pins.price(asset, at) ?? (asset === 'HYPE' || asset === 'ETH' ? coin(at) : null);
     const past = pastOf({
       now,
       has,
-      worth: sumOf([worth(now), more.found ?? ZERO, fees ? times(gasLeft(fees, now), coin(now)) : ZERO]),
+      worth: sumOf([
+        worth(now),
+        saves ? add(saves.put, saves.made(now)) : ZERO,
+        more.found ?? ZERO,
+        fees ? times(gasLeft(fees, now), coin(now)) : ZERO,
+      ]),
       made: pinnedIn(madeOf([line]), pins, end),
       moved,
       drift: driftOf(dollars(now), { at: -Infinity, worth: ZERO, made: end }, moved, ZERO),
@@ -174,7 +182,10 @@ function somebody(seed: number, midnights: boolean) {
     });
     if ('why' in past) throw new Error(past.why);
     const left = more.silent ? { partial: true as const, note: more.silent } : {};
-    return monthsOf({ ...past, ...left, costs: { coins: fees ? ['HYPE', 'ETH'] : ['HYPE'], price } }, kept);
+    const opening = Date.parse(kept.opening?.at ?? iso(past.moments[0]!.t));
+    const edges = edgesSince(opening, now).map((at) => ({ at, made: more.saves?.made(at) ?? ZERO }));
+    const counted = saves ? withSavings(past, saves.made(now), edges) : past;
+    return monthsOf({ ...counted, ...left, costs: { coins: fees ? ['HYPE', 'ETH'] : ['HYPE'], price } }, kept);
   };
   /** With what the wallet paid the network: what they really had. */
   const had = (at: number, fees: readonly Fee[]) => cents(add(worth(at), times(gasLeft(fees, at), coin(at))));
@@ -188,7 +199,7 @@ function keeping(kept: KeptMonths, next: ReturnType<typeof monthsOf>['next']): K
   for (const one of next.months) if (one.id > (months.at(-1)?.id ?? '')) months.push(one);
   return { opening: kept.opening ?? next.opening, months };
 }
-const LINES = ['in', 'out', 'apart', 'trading', 'coins', 'funding', 'fees', 'rounding', 'corrected'] as const;
+const LINES = ['in', 'out', 'apart', 'trading', 'coins', 'savings', 'funding', 'fees', 'rounding', 'corrected'] as const;
 const IN_CENTS = /^-?\d+(\.\d{1,2})?$/;
 /** Every line of every statement is looked at. `expect` is only asked for one that doesn't hold, because asking takes longer than the sum itself. */
 function addUp(all: readonly Statement[]) {
@@ -202,6 +213,13 @@ function addUp(all: readonly Statement[]) {
     const [older, newer] = [all[k]!, all[k - 1]!];
     if (older.end !== newer.start || older.to !== newer.from) expect([older.end, older.to]).toEqual([newer.start, newer.from]);
   }
+}
+/** What somebody put into savings, and what it had made by any moment. */
+interface Saves {
+  readonly at: number;
+  readonly put: Scaled;
+  readonly made: (at: number) => Scaled;
+  readonly came: Moved;
 }
 const NOTHING_KEPT: KeptMonths = { opening: null, months: [] };
 /** 31 December, 08:00 in Bali: from here the exchange's record has only one point a week for the end of November. */
@@ -261,6 +279,36 @@ describe('the months on paper', () => {
   });
 
   // Catches: December that begins on 25 November from 31 December, 08:00 Bali, on, and a January without a beginning on the first morning.
+  // Catches: the interest of this month told as a correction of the time before, in every month anew, and as money that lay there when the account began.
+  it.each([
+    ['whose exchange keeps midnight', true],
+    ['whose record gets coarser with age', false],
+  ])('tells what savings made in the month in which they made it, %s', (_who, midnights) => {
+    const at = Date.UTC(2026, 10, 9, 5);
+    const made = (t: number): Scaled => (t < at ? ZERO : amount(((t - at) / DAY) * 0.0921, 6));
+    const came: Moved = { ...movedOf({ ...none, passed: [passed('in', 'USDC', '800', 1, '0x5a')] })[0]!, at };
+    const saves: Saves = { at, put: d('800'), made, came: { ...came, legs: [{ where: 'savings', asset: 'USDC', amount: d('800') }] } };
+    for (let seed = 1; seed <= 5; seed++) {
+      const one = somebody(seed, midnights);
+      let kept = NOTHING_KEPT;
+      const over = new Map<string, Statement>();
+      for (const now of LOOKS) {
+        const { statements, next, corrected } = one.read(now, kept, { saves });
+        addUp(statements);
+        expect(corrected).toBe('0');
+        for (const month of statements) {
+          if (month.running) continue;
+          expect(over.get(month.id) ?? month).toEqual(month);
+          over.set(month.id, month);
+        }
+        kept = keeping(kept, next);
+      }
+      const byMonth = [...over.values()].sort((a, b) => a.from - b.from).map((month) => month.savings);
+      const all = [0, 1, 2, 3, 4].map((i) => cents(sub(made(Date.UTC(2026, 10 + i)), made(Date.UTC(2026, 9 + i)))));
+      expect(byMonth).toEqual(all.map((sum) => (sum === '0' ? undefined : sum)));
+    }
+  });
+
   it('turns from December to January at the first hour of the year, and keeps the beginning of December', () => {
     const one = somebody(7, true);
     const kept = keeping(NOTHING_KEPT, one.read(Date.UTC(2026, 11, 5), NOTHING_KEPT).next);
@@ -289,7 +337,7 @@ describe('the months on paper', () => {
     const now = Date.UTC(2027, 1, 10);
     const [february, january, december] = one.read(now, NOTHING_KEPT).statements;
     expect(december!.note).toMatch(
-      /^What you had at the first hour of December and of January isn’t known, so it begins with \d+ Nov, \d\d:\d\d UTC and ends with \d+ Dec, \d\d:\d\d UTC\.$/,
+      /^Your balance at the first hour of December and of January is unknown, so it begins with \d+ Nov, \d\d:\d\d UTC and ends with \d+ Dec, \d\d:\d\d UTC\.$/,
     );
     expect(february!.note).toMatch(/so it begins with 31 Jan, \d\d:\d\d UTC\.$/);
     expect(january!.to).toBe(february!.from);
@@ -304,12 +352,55 @@ describe('the months on paper', () => {
     addUp(after.statements);
     expect(after.statements.slice(1)).toEqual(before.slice(1));
     expect(after).toMatchObject({ corrected: '0.17', statements: [{ id: '2026-12', corrected: '0.17', start: before[0]!.start }, {}, {}] });
-    expect(after.statements[0]!.note).toMatch(/^The correction is of the time before 1 Dec, 00:00 UTC/);
+    expect(after.statements[0]!.note).toMatch(/^The correction is for the time before 1 Dec, 00:00 UTC/);
     // it goes with December, and January knows nothing of it
     const closed = keeping(kept, one.read(NEW_YEAR + HOUR, kept, { found: d('0.17') }).next);
     const [january, december] = one.read(NEW_YEAR + DAY, closed, { found: d('0.17') }).statements;
     expect([january!.corrected, december!.corrected]).toEqual([undefined, '0.17']);
     expect(january!.start).toBe(december!.end);
+  });
+
+  // Catches: a market that moves told as a correction, month after month, for whoever holds coins that no list saw come (beta, 1 Jan 2027, #22266).
+  it('keeps how many coins no list saw come and at what price they counted, and then tells their price with the coins', () => {
+    const [opened, newYear, february] = [Date.UTC(2026, 11, 20), NEW_YEAR, Date.UTC(2027, 1, 1)];
+    /** Dollars that never change, and coins that count at the price of now wherever nobody says another one. */
+    const read = (now: number, mark: string, kept: KeptMonths, many = '3'): ReturnType<typeof monthsOf> => {
+      const value = times(d(many), d(mark));
+      const moments = [opened, newYear, february, now]
+        .filter((t) => t <= now)
+        .map((t) => ({ ...NOTHING, t, worth: add(d('1000'), value) }));
+      const costs = (_asset: string, t: number) => (t === newYear ? d('41.5') : t === february ? d('44.25') : null);
+      const unseen = [{ asset: 'HYPE', many: d(many), value }];
+      const past = { moments: atTheirTime(moments, unseen, { price: costs, last: pinsOf(kept).last }), note: null, stopped: null };
+      return monthsOf({ ...past, costs: { coins: ['HYPE'], price: costs } }, kept);
+    };
+    const first = read(opened + DAY, '40', NOTHING_KEPT);
+    addUp(first.statements);
+    expect(first.next!.opening).toMatchObject({ value: '1120', unseen: [{ asset: 'HYPE', amount: '3', price: '40' }] });
+    const kept = keeping(NOTHING_KEPT, first.next);
+    // December ends at the price of its last moment, and January goes on from there, whatever the market does while it runs
+    const december = read(newYear + HOUR, '42', kept);
+    expect(december.next!.months).toMatchObject([{ coins: '4.5', end: '1124.5', unseen: [{ amount: '3', price: '41.5' }] }]);
+    const closed = keeping(kept, december.next);
+    for (const [mark, coins] of [
+      ['42', '1.5'],
+      ['39', '-7.5'],
+      ['50', '25.5'],
+    ] as const) {
+      const now = read(newYear + 5 * DAY, mark, closed);
+      addUp(now.statements);
+      expect(now).toMatchObject({
+        corrected: '0',
+        statements: [
+          { id: '2027-01', start: '1124.5', coins },
+          { id: '2026-12', coins: '4.5' },
+        ],
+      });
+      // one more of them is news of the time before, and it stands still as well
+      const more = read(newYear + 5 * DAY, mark, closed, '4');
+      addUp(more.statements);
+      expect(more.corrected).toBe('41.5');
+    }
   });
 
   // Catches: the money of a place that is silent for a moment told as a correction, or kept in no month for good.
@@ -320,7 +411,7 @@ describe('the months on paper', () => {
     const why = 'Your wallet on Base couldn’t be read, so it isn’t counted here.';
     const { statements, next, corrected } = one.read(COARSER, kept, { silent: why });
     expect(statements.map((month) => [month.id, month.end])).toEqual([...kept.months].reverse().map((month) => [month.id, month.end]));
-    expect(statements[0]!.note).toBe(`What happened since 1 Dec, 00:00 UTC can’t be told right now. ${why}`);
+    expect(statements[0]!.note).toBe(`Activity since 1 Dec, 00:00 UTC is unknown right now. ${why}`);
     expect([next, corrected]).toEqual([null, '0']);
     expect(one.read(COARSER, kept, wallet).statements[0]).toMatchObject({ id: '2026-12', running: true, start: kept.months[1]!.end });
   });
@@ -341,14 +432,14 @@ describe('the months on paper', () => {
       expect([known!.start, known!.end, known!.corrected, known!.note]).toEqual([now!.start, now!.end, undefined, undefined]);
       expect(Number(now!.fees)).toBeGreaterThan(Number(known!.fees));
       expect(now!.note).toBe(
-        'Fees is without the unknown network fee of 14 Dec. The correction has it in it, and whatever else of the time before 1 Dec, 00:00 UTC was found only later.',
+        'Fees exclude one unknown network fee of 14 Dec. The correction includes it and everything else from before 1 Dec, 00:00 UTC that was found later.',
       );
       // over, it is kept like every other month, and January begins with what they really had
       const closed = keeping(kept, one.read(NEW_YEAR + HOUR, kept, { fees: [fee] }).next);
       expect(closed.months.map((month) => month.id)).toEqual(['2026-10', '2026-11', '2026-12']);
       const [january, december] = one.read(NEW_YEAR + DAY, closed, { fees: [fee] }).statements;
       expect([january!.start, january!.corrected, january!.note]).toEqual([one.had(NEW_YEAR, [fee]), undefined, undefined]);
-      expect(december!.note).toMatch(/^Fees is without the unknown network fee of 14 Dec/);
+      expect(december!.note).toMatch(/^Fees exclude one unknown network fee of 14 Dec/);
       // and it stays so when somebody can say the fee after all
       expect(one.read(NEW_YEAR + DAY, closed, { fees: [{ ...fee, told: true }] }).statements).toEqual([january, december, ...older]);
     }
@@ -363,13 +454,13 @@ describe('the months on paper', () => {
     addUp(statements);
     expect(statements.map((month) => month.id)).toEqual(['2026-12', '2026-10']);
     expect(statements[0]).toMatchObject({ start: one.had(Date.UTC(2026, 10, 1), fees), end: one.had(COARSER, fees) });
-    expect(statements[0]!.note).toMatch(/^Fees is without 4 unknown network fees between 3 Dec and 20 Dec\. The correction has them in it/);
-    expect(statements[0]!.note).toContain('What you had at the first hour of December isn’t known, so it begins with 1 Nov, 00:00 UTC.');
+    expect(statements[0]!.note).toMatch(/^Fees exclude 4 unknown network fees between 3 Dec and 20 Dec\. The correction includes them/);
+    expect(statements[0]!.note).toContain('Your balance at the first hour of December is unknown, so it begins with 1 Nov, 00:00 UTC.');
     expect(next).toBeNull();
     // nothing is kept yet: it begins after the last of them, and says why
     const [fresh, ...more] = one.read(COARSER, NOTHING_KEPT, { fees }).statements;
     expect([more, fresh!.from > fees[3]!.at, fresh!.end]).toEqual([[], true, one.had(COARSER, fees)]);
-    expect(fresh!.note).toMatch(/^The network fee isn’t known\./);
+    expect(fresh!.note).toMatch(/^The network fee is unknown\./);
   });
 
   /** One month from its first moment until now, with exactly this in it. */

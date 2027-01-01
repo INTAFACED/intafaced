@@ -1,6 +1,6 @@
 /** What Activity keeps for the next visit (`remembered`): its last weeks, all of them whole, so that the page stands at once and says from when it is. */
 import type { Drawn } from '../../plug/money';
-import { begins } from './activity';
+import { begins } from '../../base/begins.ts';
 
 /** As many as the page opens on. */
 const WEEKS = 5;

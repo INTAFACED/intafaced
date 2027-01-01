@@ -314,6 +314,36 @@ it('knows the coin and the prices of an order that is moved', () => {
   page.end();
 });
 
+// Catches: "Price now 57.989" with SOL at 60.8: the average of three limit orders under the name of the market's price (#22188).
+it('names the average of several limit orders as an estimated fill, never as the price of now', () => {
+  const draft: Draft = {
+    do: 'ladder',
+    market: 'BTC-PERP',
+    side: 'long',
+    size: { in: 'quote', amount: '600' },
+    from: '47000',
+    to: '45000',
+    count: 3,
+    stop: '44000',
+    target: 'none',
+  };
+  const page = draw((plug) => (
+    <HouseIs.Provider
+      value={partial<House>({
+        plug: { ...plug, preview: () => partial<Preview>({ problems: [], price: '45985', size: '0.013', before: unread, after: unread }) },
+      })}
+    >
+      <DraftSum draft={draft} />
+    </HouseIs.Provider>
+  ));
+  expect(box.textContent).toContain('Est. fill45,985');
+  expect(box.textContent).not.toContain('Price now');
+  // An average of their own limits doesn't age with the market's price.
+  net(false);
+  expect(box.textContent).toContain('Est. fill45,985');
+  page.end();
+});
+
 it('calls the price of a typed order by its time once it is old', () => {
   const page = draw(<DraftSum draft={partial<Draft>({ do: 'open', market: 'BTC-PERP', side: 'long' }) as Draft} />);
   expect(box.textContent).toContain('Price now');

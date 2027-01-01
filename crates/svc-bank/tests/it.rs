@@ -44,6 +44,8 @@ mod ops_approval_golden;
 mod ops_desk_db;
 #[path = "ops_desk_partner_balances_db.rs"]
 mod ops_desk_partner_balances_db;
+#[path = "our_part_db.rs"]
+mod our_part_db;
 #[path = "partner_account_closure.rs"]
 mod partner_account_closure;
 #[path = "partner_account_recovery.rs"]
@@ -74,6 +76,8 @@ mod shop_price_db;
 mod shop_refunds_db;
 #[path = "shop_sure_ends_db.rs"]
 mod shop_sure_ends_db;
+#[path = "shop_wallet_db.rs"]
+mod shop_wallet_db;
 #[path = "spaces_db.rs"]
 mod spaces_db;
 #[path = "spending_day_db.rs"]
@@ -82,10 +86,14 @@ mod spending_day_db;
 mod spending_list_db;
 #[path = "store_pg.rs"]
 mod store_pg;
+#[path = "till_cash_db.rs"]
+mod till_cash_db;
 #[path = "till_days_db.rs"]
 mod till_days_db;
 #[path = "till_db.rs"]
 mod till_db;
+#[path = "till_dollars_db.rs"]
+mod till_dollars_db;
 #[path = "transfers_guards_db.rs"]
 mod transfers_guards_db;
 #[path = "transfers_schedules_db.rs"]

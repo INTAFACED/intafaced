@@ -2,10 +2,11 @@
 import type { NodeRead } from '../../../../features/protocol/embedded-wallet/provider-client';
 import { LOST } from '../../../../features/protocol/embedded-wallet/nothing-sent';
 import { createEmbeddedWalletApi, embeddedWalletClient } from '../../../../features/protocol/plain';
+import { goesThroughUs } from './hands-in';
 import { api, made, walletNow } from '../../services';
 import { said } from '../../orders/words';
 import { sign } from '../../wallet';
-import type { Became, Landed, Next, Node, Paid, Pay, Waits } from './send';
+import type { Became, Landed, Next, Node, Paid, Pay, Stays, Waits } from './send';
 
 /** The wallet we made for them, or the one that was made before it: both are ours, and both go the same way. */
 const ours = (address: string) => {
@@ -35,6 +36,18 @@ export function nodeFor(address: string, chainId: number): Node | null {
   };
 }
 
+/**
+ * The same for whoever only looks and signs, and has nothing sent by the wallet itself: one that they brought is read through our service too, where its money
+ * lies on a network that it doesn't reach.
+ */
+export function looksFor(address: string, chainId: number): Node | null {
+  const isByUs = goesThroughUs((one) => one.read(), address, chainId);
+  if (isByUs === 'loading') return null;
+  if (!isByUs) return nodeFor(address, chainId);
+  const { read } = createEmbeddedWalletApi(api.read());
+  return (method, params) => read(method as Parameters<NodeRead>[0], params, chainId);
+}
+
 /** It was sent, so nobody says that nothing left, and it is over. */
 const TOOK_ITS_PLACE =
   'Another transaction of your wallet went in instead of this one, so this one can’t go in any more. Do it again if you still want it.';
@@ -44,7 +57,8 @@ const clientOf = (address: string) => {
   const own = ours(address);
   if (!own?.wallet) return null;
   const { read, door, ticketFor } = createEmbeddedWalletApi(api.read());
-  return { client: own.provider && embeddedWalletClient(own.provider, own.wallet, read, door, ticketFor), id: own.wallet.providerWalletId };
+  const wallet = { ...own.wallet, sendsOn: made.read()?.sendsOn };
+  return { client: own.provider && embeddedWalletClient(own.provider, wallet, read, door, ticketFor), id: wallet.providerWalletId };
 };
 /** What answers for the wallet comes only once somebody sends or something is out. */
 const later = () => import('../../../../features/protocol/embedded-wallet/wallet-door').catch(() => null);
@@ -87,8 +101,13 @@ export const became: Became = async (call, owner, asked) => {
 };
 
 export const landed: Landed = async (owner, chainId, hash) => {
-  const [node, place] = [nodeFor(owner, chainId), await later()];
+  const [node, place] = [looksFor(owner, chainId), await later()];
   return node && place ? place.fateByHash(asksOf(node), hash) : { is: 'waits', hash, words: null };
+};
+
+export const stays: Stays = async (owner, chainId, hash) => {
+  const [node, place] = [looksFor(owner, chainId), await later()];
+  return !!node && !!place && place.staysIn(asksOf(node), hash);
 };
 
 export const pay: Pay = async (call, owner, count, how) => {
@@ -96,13 +115,19 @@ export const pay: Pay = async (call, owner, count, how) => {
   if (own) {
     const { client } = own;
     if (!client) return no('next.wallet_away', 'The service that keeps this wallet can’t be reached here. Nothing left. Try again later.');
-    const sent = await client.sendTransaction(own.id, { ...call, nonce: count, ...(how?.urgent ? { urgent: true } : {}) });
+    const sent = await client.sendTransaction(own.id, {
+      ...call,
+      nonce: count,
+      ...(how?.urgent ? { urgent: true } : {}),
+      ...(how?.ceiling === undefined ? {} : { ceiling: how.ceiling }),
+      ...(how?.raise ? { raise: true } : {}),
+    });
     if (sent.ok) return { is: 'sent', hash: sent.data.hash };
     if (sent.failure === 'replaced' && !sent.nothingSent) return no('wallet.replaced', TOOK_ITS_PLACE);
     const words = await later();
     if (!sent.nothingSent) {
       const why = words?.lostWords(sent);
-      return { is: 'lost', ...(why ? { words: why } : {}) };
+      return { is: 'lost', ...(why ? { words: why } : {}), ...(sent.unraised ? { unraised: sent.unraised } : {}) };
     }
     const at = sent.failure === 'twice' ? sent.waits?.since : undefined;
     return {

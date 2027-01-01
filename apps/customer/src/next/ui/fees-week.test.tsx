@@ -373,30 +373,30 @@ test.each(['Home', 'desk', 'phone'])('on the %s no sum is told while one fee isn
   for (const text of ['fees this week', 'what did I pay in fees this week?', 'what did I pay in fees?', 'my funding this week']) {
     type(text);
     expect(says(), text).toContain('What you paid can’t be read right now');
-    expect(says(), text).toMatch(/What ETH was worth on .+ isn’t known/);
+    expect(says(), text).toMatch(/The price of ETH on .+ is unknown/);
     expect(says(), text).not.toMatch(/\$\d/);
   }
 });
 
 // Catches: one search keeping yesterday’s amount after a refresh, or another showing the older fallback total alongside it.
-test.each(['Home', 'desk', 'phone'])('on %s a spoken-style fee question has one current answer or no amount', (screen) => {
+test.each(['Home', 'desk', 'phone'])('on %s a spoken-style fee question has one current answer or no amount', async (screen) => {
   const line = cell<import('../plug/lines.ts').Line | null>(known(null));
   const activity = cell<import('../plug/money.ts').Activity>();
   plug.lines = partial<NonNullable<Plug['lines']>>({ on: true, now: line });
   plug.money!.activity = () => ({ ...activity, older: async () => false });
   const type = on(screen);
-  act(arrives);
+  await act(async () => arrives());
   type('Um, what did fees cost me yesterday?');
   expect(says()).not.toMatch(/\$[0-9]/);
   const value = { sums: partial<import('../plug/money.ts').Sums>({ fees: '-4.25' }), gaps: [], lines: [], more: false };
-  act(() => activity.set(known(value)));
+  await act(async () => activity.set(known(value)));
   expect(says().match(/\$[0-9.]+/g)).toEqual(['$4.25']);
   type('How much were yesterday’s fees?');
   expect(says()).toContain('yesterday');
   expect(says().match(/\$[0-9.]+/g)).toEqual(['$4.25']);
-  act(() => activity.set({ is: 'old', value, at: 1 }));
+  await act(async () => activity.set({ is: 'old', value, at: 1 }));
   expect(says()).not.toMatch(/\$[0-9]/);
-  act(() =>
+  await act(async () =>
     line.set(
       known<import('../plug/lines.ts').Line>({
         id: 'leave:eth',
@@ -417,7 +417,7 @@ test.each(['Home', 'desk', 'phone'])('on %s a spoken-style fee question has one 
 });
 
 // Catches: an empty account depending on the overnight calculation, an unrounded loss, or Enter doing more than opening Home's stop.
-test.each(['Home', 'desk', 'phone'])('on %s a safety answer prepares the same stop only on an explicit press', (screen) => {
+test.each(['Home', 'desk', 'phone'])('on %s a safety answer prepares the same stop only on an explicit press', async (screen) => {
   const line = cell<import('../plug/lines.ts').Line | null>(known(null));
   const trades = cell<readonly import('../plug.ts').Position[]>(known([]));
   const draft = { do: 'protect', market: 'ETH-PERP', stop: '1430', target: 'keep' } as const;
@@ -450,11 +450,11 @@ test.each(['Home', 'desk', 'phone'])('on %s a safety answer prepares the same st
   type('Can I sleep?');
   expect(says()).toContain('3 programs may trade this account.');
   type('am i safe?');
-  act(() => trades.set({ is: 'old', value: [], at: 0 }));
+  await act(async () => trades.set({ is: 'old', value: [], at: 0 }));
   expect(says()).not.toContain('Yes');
   type('how much did I lose today?');
   expect(says()).toContain('You lost $1.03 today, trading fees already included.');
-  act(() => {
+  await act(async () => {
     trades.set(
       known([partial<import('../plug.ts').Position>({ market: 'ETH-PERP', guardsRead: 'known', stop: null, size: '1', side: 'long' })]),
     );
@@ -476,14 +476,14 @@ test.each(['Home', 'desk', 'phone'])('on %s a safety answer prepares the same st
   expect(says()).toContain('You lost $1.03 today, trading fees already included, open trades not counted.');
   type('Am I safe?');
   expect(says()).toContain('Reading your account…');
-  act(() => account.set(known(partial<Account>({ equity: '10000' }))));
+  await act(async () => account.set(known(partial<Account>({ equity: '10000' }))));
   type('am I safe?');
   expect(says()).toContain('No. ETH has no stop.');
   const buttons = Array.from(document.querySelectorAll('button')).filter((b) => b.textContent?.includes('Add a stop'));
   expect(buttons).toHaveLength(1);
   expect(opened).not.toHaveBeenCalled();
   const input = document.querySelector<HTMLInputElement>('[role=combobox], .inksearch input')!;
-  act(() => {
+  await act(async () => {
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
   });
   expect(opened).toHaveBeenCalledTimes(1);

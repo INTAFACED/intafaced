@@ -16,7 +16,7 @@ import {
   type Terms as SumTerms,
 } from '@intafaced/follow-sum';
 import type { AccountReading, BarReading } from './source.js';
-import { MARKETS_MOST, tapeOf } from './tape.js';
+import { MARKETS_MOST, sharpestOf, tapeOf } from './tape.js';
 import { abs, formatAmount, mul, parseAmount, SCALE, ZERO, type Amount } from '@intafaced/ledger-client/money';
 
 /** Hyperliquid takes no order below this, unless it closes a whole position (`MIN_ORDER_NOTIONAL` in packages/venue-practice). */
@@ -46,6 +46,8 @@ export function dollars(value: Amount): string {
   const rest = size % 100n;
   return `${cents < 0n ? '−' : ''}$${whole}${rest === 0n ? '' : `.${rest.toString().padStart(2, '0')}`}`;
 }
+/** The same for what was lost or paid, told without a sign: never shown smaller than it was. */
+export const dollarsLost = (value: Amount): string => dollars(value + ((SCALE / 100n - (value % (SCALE / 100n))) % (SCALE / 100n)));
 /** A part as percent with one decimal, cut toward zero. */
 export function percent(part: Amount): string {
   const tenths = (part * 1_000n) / SCALE;
@@ -103,10 +105,14 @@ const SPARES: Readonly<Partial<typeof TAKES>> = {
   limits: TAKES.limits,
 };
 /** Whoever trades as large as the trader has set no limits of their own, so what held them back isn't called that. */
-function limitsOf({ limited, stopped, stoppedAtMs }: Answer['follower'], mostPerMarket: Amount): string {
+function limitsOf(
+  { limited, stopped, stoppedAtMs }: Answer['follower'],
+  { mostPerMarket, stop }: Pick<Rests['sum'], 'mostPerMarket' | 'stop'>,
+): string {
   if (mostPerMarket < LEVERAGE_MOST * SCALE) return TAKES.limits;
   const own = [...(stopped > 0 ? ['your stops'] : []), ...(stoppedAtMs === null ? [] : ['your loss limit'])];
-  const all = limited > 0 || own.length === 0 ? ['the most the exchange lets you hold', ...own] : own;
+  const all =
+    limited > 0 || own.length === 0 ? [stop ? 'trading without borrowed money' : 'the most the exchange lets you hold', ...own] : own;
   return all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`;
 }
 const NAMES = {
@@ -174,6 +180,8 @@ export interface Rests {
   readonly terms: Terms;
   readonly sum: SumTerms;
   readonly gapsUnknown: number;
+  /** Markets where a stop as far away as theirs wouldn't hold. */
+  readonly stopFails: ReadonlySet<string>;
   /** Bitcoin's hours over the whole time, whether the trader traded it or not. */
   readonly bitcoin: readonly BarReading[];
 }
@@ -193,7 +201,7 @@ const inBitcoin = (got: Answer, rests: Rests): Amount | null => bitcoinAt(got, r
 
 /** What their own trades already tell, before a single price of that time is read. It is the same as in the answer that follows. */
 export function soFarOf(reading: AccountReading, terms: SumTerms): SoFar {
-  const { tape } = tapeOf(reading, [], new Map());
+  const { tape } = tapeOf(reading, { markets: [], bars: new Map(), stop: null });
   const from = countedFrom(tape, terms);
   // Whoever trades ten thousand times within the hour is known only from this hour on, which has no end yet.
   const until = from < terms.untilMs ? terms.untilMs : Infinity;
@@ -327,7 +335,7 @@ export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): s
     out.push(
       theyMade >= ZERO
         ? `They themselves made ${percent(theyMade)}, which is ${dollars(mul(money, theyMade, 'floor'))} on your money.`
-        : `They themselves lost ${percent(-theyMade)}, which is ${dollars(-mul(money, theyMade, 'floor'))} on your money.`,
+        : `They themselves lost ${percentLost(-theyMade)}, which is ${dollarsLost(-mul(money, theyMade, 'floor'))} on your money.`,
     );
   const instead = inBitcoin(got, rests);
   if (instead !== null) out.push(`The same money in Bitcoin, bought once and left alone, would have become ${dollars(instead)}.`);
@@ -337,11 +345,11 @@ export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): s
   const [took, spared] = [by[0], by.filter(({ step }) => SPARES[step] !== undefined).at(-1)];
   // Then the amounts between the two results only say how the way was cut, and this is what matters.
   const named = (step: (typeof by)[number]['step'], names: Readonly<Partial<typeof TAKES>>): string | undefined =>
-    step === 'limits' ? limitsOf(follower, sum.mostPerMarket) : names[step];
+    step === 'limits' ? limitsOf(follower, sum) : names[step];
   if (got.theirTrades <= ZERO) out.push('Copied one to one and without your limits, their trades would have used up all your money.');
   else {
     if (took && -took.amount * 100n > money)
-      out.push(`What took the most on the way to you: ${named(took.step, TAKES)}, ${dollars(-took.amount)}.`);
+      out.push(`What took the most on the way to you: ${named(took.step, TAKES)}, ${dollarsLost(-took.amount)}.`);
     if (spared && spared.amount * 100n > money)
       out.push(`What spared you the most: ${named(spared.step, SPARES)}, ${dollars(spared.amount)}.`);
   }
@@ -416,7 +424,7 @@ function assumed({ sum, terms, tape }: Rests): FollowAnswer['assumed'] {
     {
       what: 'smallest_order',
       value: SMALLEST_ORDER,
-      words: `The exchange takes no order below $${SMALLEST_ORDER}, unless it closes the whole position. What is too small waits until it is large enough.`,
+      words: `The exchange takes no order below $${SMALLEST_ORDER}, unless it closes the whole position. A long with a stop needs a little more, so that its stop is still large enough when the price has fallen. What is too small waits until it is large enough.`,
     },
     {
       what: 'share',
@@ -426,14 +434,14 @@ function assumed({ sum, terms, tape }: Rests): FollowAnswer['assumed'] {
     {
       what: 'limits',
       value: `${terms.mostPerMarket} / ${terms.mostLeverage} / ${terms.mostLoss}`,
-      words: `At most ${times(terms.mostPerMarket)} in one market and ${times(terms.mostLeverage)} in all${terms.mostLoss === '1' ? '' : `, and it ends when ${percent(sum.mostLoss)} of your money is lost`}.`,
+      words: `${sum.stop ? 'Your copy trades without borrowed money: all that is open never comes to more than your own. ' : ''}At most ${times(terms.mostPerMarket)} in one market and ${times(terms.mostLeverage)} in all${terms.mostLoss === '1' ? '' : `, and it ends when ${percent(sum.mostLoss)} of your money is lost`}.`,
     },
     ...(sum.stop
       ? [
           {
             what: 'stop' as const,
             value: String(terms.stop),
-            words: `Each order that opens or adds has a stop ${percent(sum.stop)} away from its price. It fills there, or at the first price beyond it, and that position is left alone until they are out of it. All stops together stay inside your loss limit, so some orders come out smaller. The exchange goes by its own price for that, which can differ a little from the prices people paid.`,
+            words: `Each order that opens or adds has a stop ${percent(sum.stop)} away from its price. It fills there, or at the first price beyond it, and that position is left alone until they are out of it. All stops together stay inside your loss limit, so some orders come out smaller. Coins that the exchange lends less than five times the money for, or where each trade stands alone, are left out. The exchange goes by its own price for that, which can differ a little from the prices people paid.`,
           },
         ]
       : []),
@@ -506,7 +514,7 @@ export function settledAnswer(reading: AccountReading, terms: Terms, sum: SumTer
     const why = reading.role === 'trading key' || reading.role === 'vault' ? NOBODY[reading.role] : 'never_used';
     return { ...cannotAnswer(why, terms, sum), ...elsewhereIn(reading) };
   }
-  const { tape } = tapeOf(reading, [], new Map());
+  const { tape } = tapeOf(reading, { markets: [], bars: new Map(), stop: null });
   const cannot = settledBy(tape, sum);
   if (cannot === null) return null;
   const fromMs = countedFrom(tape, sum);
@@ -519,7 +527,7 @@ export function settledAnswer(reading: AccountReading, terms: Terms, sum: SumTer
 }
 
 const share = ({ dollars, ofDollars }: LeftOut): string => percent(ofDollars === ZERO ? ZERO : (dollars * SCALE) / ofDollars);
-function unknown(got: Answer, { reading, sum, gapsUnknown }: Rests): FollowAnswer['unknown'] {
+function unknown(got: Answer, { reading, sum, gapsUnknown, stopFails }: Rests): FollowAnswer['unknown'] {
   const { follower, gone } = got;
   // Those of them that nobody could have followed here then either.
   const leftOut = {
@@ -541,7 +549,7 @@ function unknown(got: Answer, { reading, sum, gapsUnknown }: Rests): FollowAnswe
     leftOut.trades > 0 && {
       what: 'markets_left_out',
       count: leftOut.trades,
-      words: `${many(leftOut.trades, 'trade')} on ${many(leftOut.coins, 'market')} are left out, because nobody can follow them here or because they are too small to change the answer: ${share(leftOut)} of all they traded.`,
+      words: `${many(leftOut.trades, 'trade')} on ${many(leftOut.coins, 'market')} are left out, because nobody can follow them here${stopFails.size > 0 ? ` (on ${[...stopFails].slice(0, 3).join(', ')}${stopFails.size > 3 ? ` and ${stopFails.size - 3} more` : ''} the exchange would close a trade by force before your stop is met)` : ''} or because they are too small to change the answer: ${share(leftOut)} of all they traded.`,
     },
     gone.trades > 0 && {
       what: 'market_gone',
@@ -644,6 +652,7 @@ export function answerOf(got: Answer, rests: Rests): FollowAnswer {
   const { follower, between, theyMade } = got;
   const { onYourMoney, trader } = theirs(theyMade, sum);
   const instead = bitcoinAt(got, rests);
+  const sharpest = sharpestOf(rests.tape.bars, got);
   const steps: FollowAnswer['steps'] = [
     ...(onYourMoney === null ? [] : [{ step: 'not_followed' as const, amount: formatAmount(got.theirTrades - sum.money - onYourMoney) }]),
     ...got.steps.map(({ step, amount }) => ({ step: NAMES[step], amount: formatAmount(amount) })),
@@ -690,6 +699,7 @@ export function answerOf(got: Answer, rests: Rests): FollowAnswer {
     guessed: got.guessed === null ? null : { positions: got.guessed.positions, otherLeft: formatAmount(got.guessed.otherLeft) },
     worstFall: formatAmount(follower.worstFall),
     worstFallAtMost: formatAmount(follower.worstFallInside),
+    sharpest: sharpest && { market: sharpest.coin, at: new Date(sharpest.atMs).toISOString(), part: formatAmount(sharpest.part) },
     stoppedAt: follower.stoppedAtMs === null ? null : new Date(follower.stoppedAtMs).toISOString(),
     forcedAt: follower.forcedAtMs === null ? null : new Date(follower.forcedAtMs).toISOString(),
     delays: got.delays.map(({ delayMs, left, least, isGain }) => ({

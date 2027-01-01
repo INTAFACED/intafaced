@@ -5,6 +5,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
 import type { VenueApi } from '../../../features/trade/venue-api';
+import { reviewedFirst } from '../../base/at-once-asks';
 import { noBetter } from '../../base/cents';
 import { cmp, mul } from '../../base/dec';
 import type { Dec, Draft, Order } from '../../plug';
@@ -102,7 +103,13 @@ describe('what a trade may lose', () => {
   // One BTC from 40,000 to 39,000 loses 1,000 and two fees of 0.055%: 22 and 21.45. 1,000 is 1,005.02 and 995.02 USDH: 0.963 and 0.953 BTC.
   // Catches: 0.958 BTC at 1.005, which loses $1,004.64 where $1,000 was typed.
   it('is at most the dollars that were typed', async () => {
-    const made = await Promise.all(RATES.map((rate) => desk(rate).seal(buy({ in: 'risk', amount: '1000' }))));
+    const made = await Promise.all(
+      RATES.map((rate) => {
+        const { x, seal } = desk(rate);
+        x.alone('BTC-PERP', '10000');
+        return seal(buy({ in: 'risk', amount: '1000' }));
+      }),
+    );
     expect(made.map(({ preview }) => preview.size)).toEqual(['0.958', '0.963', '0.953']);
     for (const { preview } of made) expect(cmp(preview.ifStop!, '-1000')).toBe(1);
   });
@@ -153,7 +160,7 @@ describe('the ticket before its review', () => {
     const words = async (rate: Dec) => {
       const { tab, seal } = desk(rate);
       await seal(buy(size));
-      return tab.preview(buy({ in: 'risk', amount: '0.5', atReach: false })).problems.map((one) => one.words);
+      return tab.preview(buy({ in: 'risk', amount: '0.5' })).problems.map((one) => one.words);
     };
     expect(await words('0.995')).toContain('Enter at least $1.04 to cover the smallest order at this stop.');
     expect(await words('1.005')).toContain('Enter at least $1.05 to cover the smallest order at this stop.');
@@ -172,6 +179,110 @@ describe('at no known rate', () => {
     await seal(buy({ in: 'base', amount: '0.1' }));
     expect(tab.preview(draft)).toMatchObject({ size: null, value: null });
     expect(tab.preview(draft).problems.map((one) => one.words)).toContain(words);
+  });
+});
+
+/** A long of 0.1 BTC from 50,000 with 1,000 USDH of its own, 80,000 free. The exchange wants 500 kept in it, so 500 can come out. */
+describe('margin put into one trade or taken out of it', () => {
+  const margin = (change: 'add' | 'take', amount: Dec, most?: true): Draft => ({
+    do: 'margin',
+    market: 'BTC-PERP',
+    change,
+    amount,
+    ...(most ? { most } : {}),
+  });
+  const held = (rate: Dec | null) => {
+    const at = desk(rate);
+    at.x.place({ symbol: 'BTC-PERP', side: 'buy', price: '50000', amount: '0.1' });
+    at.x.priceTo('BTC-PERP', '50000');
+    at.x.alone('BTC-PERP', '1000');
+    return at;
+  };
+
+  // 500.25 is 502.76381909… USDH at 0.995 and 497.76119402… at 1.005, and the exchange counts millionths. Catches: 500.25 USDH sent, $502.75 at 1.005.
+  it.each([
+    ['1', '500.25', '1000', '1500.25'],
+    ['0.995', '502.763819', '995', '1495.249999905'],
+    ['1.005', '497.761194', '1005', '1505.24999997'],
+  ] as const)('is turned into the coin once at %s, and never comes to more than was typed', async (rate, goes, before, after) => {
+    const { x, tab, seal } = held(rate);
+    const made = await seal(margin('add', '500.25'));
+    expect(made.draft).toMatchObject({ amount: '500.25' });
+    expect(made.preview.ownMargin).toMatchObject({ before: { margin: before }, after: { margin: after } });
+    expect(tab.preview(margin('add', '500.25')).ownMargin).toEqual(made.preview.ownMargin);
+    expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
+    expect(x.margin('BTC-PERP').changes).toEqual([goes]);
+  });
+
+  // Catches: a limit of 500 beside an amount that is typed in dollars, or a most that the exchange then turns down.
+  it.each([
+    ['0.995', '497.5', '497.50', '79,600.00'],
+    ['1.005', '502.5', '502.50', '80,400.00'],
+  ] as const)('has its limits in dollars at %s, and the most is what comes out', async (rate, most, said, free) => {
+    const { x, tab, seal } = held(rate);
+    const made = await seal(margin('take', most, true));
+    expect(made.preview.ownMargin).toMatchObject({ most, keeps: most });
+    const no = async (draft: Draft) => {
+      const sealed = await tab.review(draft);
+      return 'refused' in sealed ? sealed.words : 'reviewed';
+    };
+    expect(await no(margin('take', '503'))).toBe(`At most $${said} can come out: the exchange wants $${said} kept in this trade.`);
+    expect(await no(margin('add', '90000'))).toBe(`You have $${free} free.`);
+    expect(await tab.send(made)).toMatchObject({ result: 'accepted', took: most });
+    expect(x.margin('BTC-PERP').changes).toEqual(['-500']);
+  });
+
+  // Catches: the line on the chart asking for an amount in the coin, so that the exchange closes the trade earlier than where the hand put it.
+  it.each(RATES)('follows the line on the chart at %s: in dollars, and no earlier than there', async (rate) => {
+    const { tab, seal } = held(rate);
+    await seal(margin('add', '1'));
+    const asks = tab.marginFor('BTC-PERP', '38000')!;
+    expect(asks.change).toBe('add');
+    const then = tab.preview(margin('add', asks.amount)).liquidation.after!;
+    expect(cmp(then, '38001')).toBe(-1);
+    expect(cmp(then, '37998')).toBe(1);
+  });
+
+  it('is refused in words at no known rate, before the review and in it', async () => {
+    const { x, tab, seal, rateTo } = held('0.995');
+    const made = await seal(margin('add', '500'));
+    rateTo(null);
+    const words = "What USDH is worth in dollars isn't known right now, so this margin can't be changed yet.";
+    expect(await tab.review(margin('add', '500'))).toMatchObject({ refused: 'next.dollar_unread', words });
+    expect(tab.preview(margin('add', '500')).problems.map((one) => one.words)).toEqual([words]);
+    expect(tab.preview(margin('add', '500')).ownMargin).toBeUndefined();
+    expect(await tab.send(made)).toMatchObject({ result: 'refused' });
+    expect(x.margin('BTC-PERP').changes).toEqual([]);
+  });
+
+  it('does not go at a coin that became dearer since its review', async () => {
+    const { x, tab, seal, rateTo } = held('0.995');
+    const made = await seal(margin('add', '500'));
+    rateTo('0.9965');
+    expect(await tab.send(made)).toMatchObject({ result: 'refused', code: 'next.dollar_moved' });
+    expect(x.margin('BTC-PERP').changes).toEqual([]);
+  });
+});
+
+// 0.2 BTC at 49,000 is 9,800 USDH: $9,751 at 0.995 and $9,849 at 1.005. Catches: the largest order of one press counted in the coin.
+describe('the largest order of one press', () => {
+  it.each([
+    ['0.995', '9751', 'accepted', '9800'],
+    ['0.995', '9750', 'refused', null],
+    ['1.005', '9849', 'accepted', '9800'],
+    ['1.005', '9848', 'refused', null],
+    [null, '10000', 'refused', null],
+  ] as const)('is dollars at %s: one of $%s is %s', async (rate, most, result, told) => {
+    const { x, tab, seal, rateTo } = desk('1');
+    rateTo(rate);
+    const made = await seal(buy({ in: 'base', amount: '0.2' }, { price: '49000', stop: 'none' }));
+    const yes = { market: false, most };
+    const quote = { is: 'known' as const, at: 0, value: { bid: '49999', ask: '50001' } };
+    const why = reviewedFirst({ draft: made.draft, preview: made.preview, side: 'buy', quote, now: 0, sets: false, yes });
+    expect(why).toBe(result === 'accepted' ? null : 'worth');
+    const underway = { stop: new AbortController().signal, left: () => {}, atOnce: yes };
+    expect(await tab.send(made, undefined, undefined, underway)).toMatchObject({ result });
+    expect(x.state.atOnce).toEqual(told ? [{ amount: '0.2', price: '49000', most: told }] : []);
   });
 });
 

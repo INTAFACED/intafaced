@@ -63,6 +63,9 @@ export default {
             [key(defaults['Sell at market']!), 'Short, at the market'],
             [key(defaults['Move stop']!), 'Move the [stop loss](stop-loss)'],
             [key(defaults['Close market']!), '[Close](close) the trade'],
+            [key(defaults['Cancel all orders']!), 'Cancel every open order'],
+            [key(defaults['Leverage and margin']!), '[Leverage](leverage), and cross or isolated'],
+            [key(defaults['Withdraw']!), 'Withdraw'],
             [`${key('1')} to ${key('9')}`, 'Size, 10% to 90%'],
             [key('Alt+1'), 'The first desk, and so on to 9'],
             [key('Alt+Enter'), 'One panel over the whole desk, and back'],
@@ -77,7 +80,14 @@ export default {
       has: [
         {
           facts: [
-            ['One-click trading sends without a review.', 'It is off until you switch it on, and works only for limit orders.'],
+            [
+              'One-click trading sends without a review.',
+              'It is off until you switch it on. You choose the largest order, and whether market orders go too. On the phone it is a hold, for limit orders, switched on in Pro.',
+            ],
+            [
+              'Max slippage is yours to set.',
+              'In Desk settings, or on the worst price in the ticket. A tighter limit can leave part of an order unfilled.',
+            ],
             ['A narrow window has its own arrangement.', 'Your wide one is still there when you make it wide again.'],
             ['Closed a panel by mistake?', `${key('Alt+Z')} brings it back.`],
           ],

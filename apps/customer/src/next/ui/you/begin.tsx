@@ -70,7 +70,7 @@ function Runs({ runs, now }: { runs: NonNullable<Plug['runs']>; now: RunsNow }):
   return (
     <div className="y-form">
       <p className="y-lead">
-        You have <b>{holdsOf(now.now)}</b> here{ideasOf(now.now)}. It came from us, to trade with at real prices. It isn’t real money.
+        You have <b>{holdsOf(now.now)}</b> here{ideasOf(now.now)}. It came from us and isn’t real money. Prices are real.
       </p>
       {said ? (
         <p className={said.result === 'done' ? 'y-done' : 'y-wrong'} role={said.result === 'done' ? 'status' : 'alert'}>

@@ -23,6 +23,7 @@ import type {
 } from '../../plug';
 import { still } from '../../base/known';
 import { cell } from '../../live/cell';
+import { keeper } from '../../live/kept';
 import { fill } from '../../live/money/month.testkit';
 import { recordsOf } from '../../live/orders/record';
 import { SEEN } from '../columns/meant';
@@ -318,7 +319,7 @@ test.each([
   ['Confirm cancel BTC orders', { do: 'cancel', orders: 'all', market: 'BTC-PERP' }],
   ['Confirm cancel all orders', { do: 'cancel', orders: 'all' }],
   ['Remove BTC stop', { do: 'protect', market: 'BTC-PERP', stop: 'none', target: 'keep' }],
-  ['Remove BTC target, set stop', { do: 'protect', market: 'BTC-PERP', stop: '49000', target: 'none' }],
+  ['Remove BTC take profit, set stop loss', { do: 'protect', market: 'BTC-PERP', stop: '49000', target: 'none' }],
   ['Set BTC stop to entry', { do: 'protect', market: 'BTC-PERP', stop: 'entry', target: 'keep' }],
 ] as const)('the last press names its scope: %s', async (label, draft) => {
   await show(draft);
@@ -1586,6 +1587,39 @@ test('a stop that was read and is gone is said at once', async () => {
   expect(document.querySelector('.receipt')?.textContent).toMatch(/no stop loss/i);
 });
 
+// Catches: the whole app loading itself again under "Your BTC has no stop loss", just as somebody leaves it or puts the stop back (#22212).
+test.each(['Keep open', 'again'])('the receipt without a stop leaves quietly at "%s"', async (words) => {
+  reads = { after: 100, shows: { guards: [], guardsRead: 'known' } };
+  const dismiss = vi.fn(() => root.render(null)),
+    again = vi.fn();
+  // What the app itself keeps with, not one made for this test: what it gives back is what broke the page.
+  await show({ ...buy, stop: '49000' } as Draft, { ...plug, kept: keeper({ read: () => 'ann', watch: () => () => {} }) }, dismiss, again);
+  await pass(1000);
+  await press();
+  await pass(500);
+  const button = [...document.querySelectorAll<HTMLButtonElement>('.receipt button')].find((one) => one.textContent?.includes(words))!;
+  await act(async () => button.click());
+  await pass(100);
+  expect(dismiss).toHaveBeenCalledTimes(1);
+  expect(again).toHaveBeenCalledTimes(words === 'again' ? 1 : 0);
+});
+// Catches: "Your BTC has no stop loss" on an order whose stop stands, because the account was read between the order and its stop (#22212).
+test('a read from before the answer says nothing against a stop the exchange took', async () => {
+  answers = 1000;
+  const taken = { ...plug, send: async (...of: Parameters<Plug['send']>) => ({ ...(await plug.send(...of)), protected: true }) as Outcome };
+  await show({ ...buy, stop: '49000' } as Draft, taken);
+  await pass(1000);
+  await press();
+  await pass(500);
+  await act(async () => read('known', { guards: [], guardsRead: 'known' }));
+  await pass(1000);
+  expect(said()).toContain('Order filled');
+  expect(said()).toContain('Stop lossChecking');
+  expect(said()).not.toMatch(/no stop loss/i);
+  // A read from after the answer counts at once.
+  await act(async () => read('known', { guards: [], guardsRead: 'known' }));
+  expect(said()).toMatch(/no stop loss/i);
+});
 // Catches: editing just the size on the desk also putting back a price changed while the drawer was open.
 test('the desk checks the displayed order again at the press and only changes the edited field', async () => {
   const item: Order = {

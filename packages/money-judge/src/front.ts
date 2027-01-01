@@ -16,7 +16,7 @@ export interface Asked {
   /** Is told right before it gets to the service, which can be days after they pressed. Not at all if nobody is there. */
   readonly goes?: () => void;
   /** Is told once the service has answered, whether the person hears it or not. */
-  readonly done?: (heard: Heard) => void;
+  readonly done?: (heard: Heard) => void | Promise<void>;
 }
 
 export interface Call {
@@ -55,12 +55,12 @@ export class Front<Who> {
     if (late && writes) {
       this.late.push(async () => {
         book.say(`(late) ${this.speaks.nameOf(who)} ${record.name}`);
-        done(await this.really(who, record, asked));
+        await done(await this.really(who, record, asked));
       });
       return NOTHING;
     }
     const heard = await this.really(who, record, asked);
-    done(heard);
+    await done(heard);
     return lost && writes ? NOTHING : heard;
   }
   /** What was on its way gets there now. */
@@ -102,8 +102,9 @@ export class Front<Who> {
     const json: unknown = JSON.parse(text);
     if (status === 200) return { is: 'yes', json };
     const code = codeIn(json);
-    // What one of our services signs for another holds for a minute. Where a day went by in between, that signature was old before it got there.
-    const isOld = code?.endsWith('.service_only') === true && book.world.seconds - second > (performance.now() - began) / 1000 + 20;
+    // What one of our services signs for another holds for a minute, and what says who somebody is for a few. Where a day went by in between, it was old
+    // before it got there.
+    const isOld = /\.(service_only|sign_in)$/.test(code ?? '') && book.world.seconds - second > (performance.now() - began) / 1000 + 20;
     if (isOld) return NOTHING;
     // Only a refusal that names its reason says something. What broke in the middle says nothing about what was done.
     return code === null || !code.startsWith(prefix) || code === `${prefix}.internal` || unsure.includes(code)

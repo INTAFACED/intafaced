@@ -34,7 +34,7 @@ export interface Seen {
 const ended: Record<Trade['ended'], [number, string]> = {
   liquidation: [100, 'liquidated'],
   stop: [80, 'stopped'],
-  target: [60, 'hit its target'],
+  target: [60, 'hit take profit'],
   'by hand': [55, 'closed'],
   unknown: [55, 'closed'],
 };

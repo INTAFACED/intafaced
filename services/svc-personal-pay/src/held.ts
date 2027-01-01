@@ -32,7 +32,8 @@ export async function lies(
   // Read after the block: whoever signs later can't be in it.
   const open = await sql<{ id: string; nonce: string }[]>`
     SELECT id, nonce FROM payments WHERE from_user = ${me} AND from_wallet = ${wallet} AND ${mayBeThere(sql, block)} AND valid_after < ${time}
-    UNION ALL SELECT id, link_id AS nonce FROM links WHERE owner = ${me} AND from_wallet = ${wallet} AND ${mayBeThere(sql, block)}`;
+    UNION ALL SELECT id, link_id AS nonce FROM links WHERE owner = ${me} AND from_wallet = ${wallet} AND ${mayBeThere(sql, block)}
+    UNION ALL SELECT id, spend_id AS nonce FROM spends WHERE owner = ${me} AND from_wallet = ${wallet} AND ${mayBeThere(sql, block)}`;
   const unused = await Promise.all(open.map(({ nonce }) => network.isUnused({ from: wallet, nonce: hexOf(nonce) }, hash)));
   return { has, block, gone: open.flatMap(({ id }, i) => (unused[i] ? [] : [id])) };
 }
@@ -45,7 +46,8 @@ export async function heldBy(
   const its = db`from_wallet = ${wallet} AND ${mayBeThere(db, block)} AND id <> ALL(${gone}::uuid[])`;
   const [row] = await db<{ units: string }[]>`
     SELECT ((SELECT coalesce(sum(units), 0) FROM payments WHERE from_user = ${me} AND ${its} AND valid_after < ${before})
-      + (SELECT coalesce(sum(units), 0) FROM links WHERE owner = ${me} AND ${its}))::text AS units`;
+      + (SELECT coalesce(sum(units), 0) FROM links WHERE owner = ${me} AND ${its})
+      + (SELECT coalesce(sum(units), 0) FROM spends WHERE owner = ${me} AND ${its}))::text AS units`;
   return BigInt(row?.units ?? '0');
 }
 /** What somebody has signed away and our rounds haven't seen leave, for whoever can't look into a wallet. */
@@ -53,6 +55,7 @@ export async function goingFrom(db: Db, me: string, before: bigint | null): Prom
   const [row] = await db<{ units: string }[]>`
     SELECT ((SELECT coalesce(sum(units), 0) FROM payments WHERE from_user = ${me} AND is_signed AND outcome IS NULL AND seen IS NULL
         ${before === null ? db`` : db`AND valid_after < ${before}`})
-      + (SELECT coalesce(sum(units), 0) FROM links WHERE owner = ${me} AND is_signed AND outcome IS NULL AND seen IS NULL))::text AS units`;
+      + (SELECT coalesce(sum(units), 0) FROM links WHERE owner = ${me} AND is_signed AND outcome IS NULL AND seen IS NULL)
+      + (SELECT coalesce(sum(units), 0) FROM spends WHERE owner = ${me} AND is_signed AND outcome IS NULL AND seen IS NULL))::text AS units`;
   return BigInt(row?.units ?? '0');
 }

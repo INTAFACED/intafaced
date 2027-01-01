@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { formatAmount, isNegative, isZero, sum, type Amount } from './money.js';
+import { formatAmount, isNegative, isZero, type Amount } from './money.js';
 import type { PostRecipeCall } from './post-recipe-record.js';
 import {
   UnbalancedTransactionError,
@@ -108,10 +108,6 @@ export function assertPairedLocks(entries: readonly EntryInput[]): void {
   }
 }
 
-export function assertPurposedHolds(entries: readonly EntryInput[]): void {
-  assertPurposedLockKinds(entries, ['hold'], 'hold', 'P0-3, §4.2');
-}
-
 export function assertPurposedLocks(entries: readonly EntryInput[]): void {
   assertPurposedLockKinds(entries, LOCK_KIND_LIST, 'lock pot', 'P0-3 / L3-4 / L1-L3-5 / §8.1');
 }
@@ -164,6 +160,8 @@ export function assertIdempotencyKey(idempotencyKey: string | undefined): void {
 }
 
 export const IDEMPOTENCY_CONFLICT_CODE = 'ledger.idempotency_conflict' as const;
+/** Booked once and taken back by an operator's reversal: it is not in the books, and sending it again books nothing. */
+export const POSTING_REVERSED_CODE = 'ledger.posting_reversed' as const;
 
 export type IdempotencyConflictMode = 'refuse' | 'detect';
 
@@ -216,17 +214,4 @@ export function assertValidPost(request: PostRequest): void {
   assertPairedLocks(request.entries);
   assertPurposedLocks(request.entries);
   assertAvailableUnpurposed(request.entries);
-}
-
-export function volumeByAsset(entries: readonly EntryInput[]): Record<string, string> {
-  const out: Record<string, Amount> = {};
-  for (const e of entries) {
-    if (e.direction !== 'debit') continue;
-    out[e.account.assetId] = (out[e.account.assetId] ?? 0n) + e.amount;
-  }
-  return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, formatAmount(v)]));
-}
-
-export function totalDebits(entries: readonly EntryInput[]): Amount {
-  return sum(entries.filter((e) => e.direction === 'debit').map((e) => e.amount));
 }

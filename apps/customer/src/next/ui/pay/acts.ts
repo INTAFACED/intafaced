@@ -10,7 +10,7 @@ import { useOn } from '../columns/kept.ts';
 import { useDoor, useKnown, usePlug, useStep, type Step } from '../columns/kit.tsx';
 import { useReview } from '../columns/sure.tsx';
 import type { Page } from '../columns/trail.ts';
-import { at as nameOf, capital, EVERY, fullDay, ownLinkSays, saysOf, short, sum, withOf } from './words.ts';
+import { at as nameOf, capital, dayOf, EVERY, fullDay, ownLinkSays, saysOf, short, sum, withOf } from './words.ts';
 
 const toOf = (r: PayReviewed, speech: Speech = ENGLISH): string => withOf({ who: r.to, ...(r.once ? { once: r.once } : {}) }, speech);
 /** What the review is called before and after the service has answered. */
@@ -262,6 +262,9 @@ export const DOES: Record<Exclude<PayAct, 'yes' | 'again' | 'finish' | 'no for g
   stop: 'Stop',
   drop: 'Leave it',
 };
+/** What a freeze kept back was never on its way, so there is nothing to stop. */
+export const doesOf = (x: Pick<PayItem, 'heldBack'>, what: keyof typeof DOES): Plain =>
+  what === 'stop' && x.heldBack ? DOES.drop : DOES[what];
 /** One press, sent once; what came back stands under it. */
 export function useAct(): {
   busy: string | null;
@@ -316,22 +319,33 @@ export function useCollect(done: (item: string) => void) {
     [busy, wait] = useState(false),
     [bad, fail] = useState<string | null>(null),
     once = useRef(false),
+    speech = useSpeech(),
+    { say } = speech,
     x = came?.item ?? null,
     // The person of their own link is whoever collected it, and never the one who sends.
     own = x?.way === 'out',
     who = came?.from ?? x?.who ?? null,
     // Whoever isn't signed in reads nothing of the link yet, and has this one thing to do.
-    step = door ?? (x ? wallet : undefined);
+    step = inWords(door ?? (x ? wallet : undefined), speech),
+    /** The engine says it in English, with the time of a link that was collected inside it. */
+    words =
+      speech.lang !== 'en' && came?.words && x?.way === 'in' && x.collectedAt
+        ? say('You collected it: {day}. It is in your wallet.', { day: speech.date(dayOf(x.collectedAt), x.collectedAt) })
+        : came?.words && speech.heard(came.words, 'Nobody can say right now whether it can still be collected.');
   return {
-    title: own ? saysOf(x).title : who ? `${nameOf(who)} sends you` : 'Money for you',
+    title: own ? saysOf(x, speech).title : who ? say('{name} sends you', { name: nameOf(who) }) : say('Money for you'),
     who,
     x,
     can: !!came?.can && !busy,
     busy,
     step,
     /** What stands on the press. Null: there is nothing to press. */
-    press: step ? step.words : x && (busy || came?.can) ? (busy ? 'One moment' : `Take ${short(x.amount)}`) : null,
-    says: bad ?? (own ? ownLinkSays(x) : came?.words) ?? (came ? null : 'Reading the link.'),
+    press: step
+      ? step.words
+      : x && (busy || came?.can)
+        ? say(busy ? 'One moment' : 'Take {amount}', { amount: speech.money(short(x.amount)) })
+        : null,
+    says: bad ?? (own ? ownLinkSays(x, speech) : words) ?? (came ? null : say('Reading the link.')),
     go(): void {
       if (!pay || !came?.can || once.current) return;
       once.current = true;
@@ -344,7 +358,10 @@ export function useCollect(done: (item: string) => void) {
           once.current = false;
           wait(false);
           if (o.result === 'accepted') done(o.item);
-          else fail(o.words);
+          else
+            fail(
+              o.result === 'refused' ? speech.no(o.code, o.words) : speech.heard(o.words, 'No answer yet. Look here again in a moment.'),
+            );
         });
     },
   };

@@ -69,7 +69,8 @@ export type Page =
   /** `asked`: the comparison it was chosen from, and what lay open before that. Going back from the coin leads there again. */
   | { k: 'coin'; id: string; asked?: Compared }
   | { k: 'order'; id: string }
-  | { k: 'move'; id: string; pays?: Paying }
+  /** `shop`: it belongs to the till, and stands in the language of the till. */
+  | { k: 'move'; id: string; pays?: Paying; shop?: true }
   | { k: 'line'; id: string }
   | {
       k: 'swap';
@@ -115,7 +116,7 @@ export type Page =
   | { k: 'account'; act?: Act }
   | { k: 'add' }
   | { k: 'people'; asset?: string; amount?: string }
-  | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string }
+  | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string; note?: string }
   /** Paying people, asking them and sharing a bill are one form; then its review, and the page of what became of it. */
   | ({ k: 'pay' } & PayAsked)
   | { k: 'surepay'; draft: PayDraft; simulated?: true }
@@ -132,7 +133,7 @@ export type Page =
   | { k: 'shift'; from: Where; to: Where; amount?: string; pays?: Paying }
   /** `said`: what was typed for it, where it came from a typed line. `beside`: the smaller size it was offered beside, after money left trading. */
   | { k: 'sure'; draft: Draft; said?: string; beside?: Dec }
-  | { k: 'suremoney'; draft: MoneyDraft; pays?: Paying }
+  | { k: 'suremoney'; draft: MoneyDraft; pays?: Paying; shop?: true }
   | { k: 'suresell'; ask: SaleAsk }
   | { k: 'sold'; asset: string; amount: Dec; price: Dec; gets: Dec; fee: Dec; left: Dec; dollars: Dec; at: number }
   /** `since`: when it was sent. What became of it later is told from then on. `heard`: when its answer came. Only what was read after that can know of it. */
@@ -348,6 +349,8 @@ export interface Need {
   /** What pressing it leads to, in words. */
   act: string;
   page: Page;
+  /** Instead of the page: it opens a card that lies over every page. */
+  press?: () => void;
 }
 /** The press behind a Home button can change even when its time and words stay the same. */
 export const heldLines = (all: readonly Hold[]): string => JSON.stringify(all.map((x) => [x.market, x.since, x.review, x.words]));

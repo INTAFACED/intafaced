@@ -7,6 +7,7 @@ import { useCopiedAt } from '../first/reading.tsx';
 import { useContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { isWithout } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
+import { kindOf } from '../../base/also.ts';
 import { ifClosed } from '../../base/at-price.ts';
 import { useBlank } from '../../base/blank.ts';
 import { add, sign, sub, toPixel } from '../../base/dec.ts';
@@ -16,6 +17,7 @@ import { totalOf } from '../../base/total.ts';
 import type { Dec, Plug, Point } from '../../plug.ts';
 import { HouseIs, cash, everyTrade, marketsBy, pct, priced, seenOf, tone, usePlug, useSize } from '../columns/kit.tsx';
 import { SOME, Unread, Why, useCounted, useGap, useHad, useLeftOut, useNoLine, useUnread, usePartOnly, useWhy } from '../columns/state.tsx';
+import { ShutWallet, useShut } from '../columns/shut.tsx';
 import { useAt, useHead, type Times } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
 import { dollars } from '../sheet/figures.ts';
@@ -93,6 +95,7 @@ function Total({ span }: { span: Span }): JSX.Element {
     had = useHad(),
     gap = useGap(plug.account),
     copied = useCopiedAt() !== null,
+    shut = useShut(plug),
     [whole, cents] = (has === null ? gap : cash(then ? add(has, then) : has)).split('.');
   return (
     <div className="hero-sum">
@@ -124,6 +127,8 @@ function Total({ span }: { span: Span }): JSX.Element {
           <span>now {cash(has)}</span>
         ) : at ? (
           <span className={at.tone}>{at.more}</span>
+        ) : shut ? (
+          <ShutWallet next={shut} />
         ) : had || (why ?? out) ? (
           why === null && unread.length > 1 && out ? (
             <Unread all={unread} />
@@ -265,7 +270,8 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       return lean(a) + (lean(Math.min(40, a + 1)) - lean(a)) * (i - a);
     };
   // One step for each percent, and one on both sides of every stop and target: there the line bends, and nowhere else.
-  const sure = w > 0 && total !== null && counted === 'all',
+  // It doesn't wait for its size: a Home that is built behind the desk then has its sums before anybody goes there.
+  const sure = total !== null && counted === 'all',
     right = useAhead(
       { plug, only, on: sure, now: m.is === 'if' },
       [base.current, 'value' in own && own.value, 'value' in lie && lie.value, points],
@@ -539,7 +545,7 @@ function Told({
         ...hit.slice(0, 5).map((e) => {
           const p = n.positions.get(e.market),
             at_ = e.ends === 'stop' ? p?.stop?.trigger : e.ends === 'target' ? p?.target?.trigger : e.price,
-            endWord = e.ends === 'liquidation' ? 'closed by force' : e.ends === 'stop' ? stopNoun(p?.side) : e.ends;
+            endWord = e.ends === 'liquidation' ? 'liquidated' : e.ends === 'stop' ? stopNoun(p?.side) : e.ends;
           return line(`${name(e.market)} ${endWord} ${at_ ? priced(marketsBy(plug).get(e.market) ?? null, at_) : ''}`, ifClosed(e));
         }),
         ...i.opened.map((o) =>
@@ -559,12 +565,12 @@ function Told({
         }),
         ...i.stopped.map((x) =>
           line(
-            `Your idea’s ${x.coin} ${stopNoun(x.side)} ${priced(marketsBy(plug).get(`${x.coin}-PERP`) ?? null, x.at)}`,
+            `Your ${kindOf(x)}’s ${x.coin} ${stopNoun(x.side)} ${priced(marketsBy(plug).get(`${x.coin}-PERP`) ?? null, x.at)}`,
             sub('0', x.loss),
           ),
         ),
         ...(hit.length > 5 ? [[`${hit.length - 5} more end`, '', '', 'dim'].join('~')] : []),
-        ...(i.unsure ? [['A forced close can’t be ruled out', '', '', ''].join('~')] : []),
+        ...(i.unsure ? [['Liquidation can’t be ruled out', '', '', ''].join('~')] : []),
         ...(i.worst != null ? [['At worst', dollars(i.worst, 0, true), '', tone(String(i.worst))].join('~')] : []),
         ...(bare.length ? [[`${words(bare)} ${bare.length > 1 ? 'have' : 'has'} no ${bareWord}`, '', '', 'dim'].join('~')] : []),
       ].join('|');

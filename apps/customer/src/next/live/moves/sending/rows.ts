@@ -80,7 +80,7 @@ const PLACE: Record<Where, string> = {
   spending: 'Spending',
   savings: 'savings',
   protected: 'protected money',
-  ideas: 'your ideas',
+  ideas: 'your ideas and copies',
   orders: 'your wallet for orders',
 };
 const ASKS: Record<Entry['kind'], string> = {
@@ -90,6 +90,7 @@ const ASKS: Record<Entry['kind'], string> = {
   send: 'the network',
   fill: 'the network',
 };
+const IN_A_BLOCK = 'In a block, not final yet.';
 const BY_WALLET = 'Your wallet is sending it.';
 const ASKED: Record<Entry['kind'], string> = {
   withdraw: 'The exchange is being asked to send it.',
@@ -168,9 +169,11 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
   const arrived = one.into === null && seen.out?.arrivedAt ? Date.parse(seen.out.arrivedAt) : one.endedAt;
   // For a deposit, endedAt records when this browser noticed the payment. Neither that nor first detection is a block time.
   const credit = one.kind === 'deposit' && state === 'arrived' ? seen.creditedAt : undefined;
+  /** In a block that can still be taken back: nobody is told yet that it arrived. */
+  const isShallow = one.kind === 'send' && passed !== null && one.endedAt === null;
   const mined = one.endedAt !== null || seen.in !== undefined || (one.kind === 'fill' && passed !== null);
   const due = seen.in?.arrivesAt ? Date.parse(seen.in.arrivesAt) : null;
-  const late = listed === 'moving' && one.is === 'left' && !seen.unread && isLate(due, one.takes, since, now);
+  const late = listed === 'moving' && one.is === 'left' && !isShallow && !seen.unread && isLate(due, one.takes, since, now);
   const unread = state === 'moving' && seen.unread && now >= since + (one.takes ?? 0) * 1000;
 
   // not everybody is asked who they are: it is a step only for those who were
@@ -178,6 +181,10 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
   const proof = [one.confirmedAt === null ? 'You confirm that it’s you' : 'You confirmed it', one.confirmedAt] as const;
   type Step = readonly [string, Time | null];
   const pays: Step = [one.is === 'left' ? 'Your wallet sent it' : 'Your wallet signs and sends it', one.sentAt];
+  const raised: Step[] =
+    one.raisedAt === null || !one.gas?.most
+      ? []
+      : [[`You raised the network’s fee to at most ${many(one.gas.most, one.gas.coin)}`, one.raisedAt]];
   const comes = (at: Time | null, words = ''): Step => [`It ${state === 'arrived' ? 'arrived' : 'arrives'} ${goal}${words}`, at];
   const on = one.network ? ` on ${one.network}` : '';
   const signs = (is: boolean): Step => [is ? 'Your wallet signed it' : 'Your wallet signs it', one.sentAt];
@@ -204,10 +211,11 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
               : [comes(one.endedAt, on)]),
           ]
         : one.kind === 'send'
-          ? [pays, comes(one.endedAt, on)]
+          ? [pays, ...raised, ...(passed ? [['The network has it in a block', passed.at] as const] : []), comes(one.endedAt, on)]
           : [
               ...(halfway ? [['It left Spending and arrived in your wallet', passed.at] as const] : []),
               pays,
+              ...raised,
               [mined ? 'The network confirmed it' : 'The network confirms it', one.kind === 'fill' ? (passed?.at ?? null) : null],
               state === 'not credited' ? ['Not credited', null] : comes(one.kind === 'fill' ? one.endedAt : (credit ?? null)),
             ];
@@ -220,7 +228,7 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
         ? asked
           ? 3
           : 2
-        : (halfway ? 1 : 0) + (one.kind !== 'send' && mined ? 2 : 1);
+        : (halfway ? 1 : 0) + raised.length + ((one.kind === 'send' ? passed !== null : mined) ? 2 : 1);
   const behind =
     state === 'arrived'
       ? steps.length
@@ -241,7 +249,13 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
           ? { where: here, words: 'Your wallet is asked to sign it.' }
           : {
               where: 'on its way',
-              words: late ? LATE : due === null ? `On its way to ${to === null ? name[there] : them}.` : lands(due, now),
+              words: isShallow
+                ? IN_A_BLOCK
+                : late
+                  ? LATE
+                  : due === null
+                    ? `On its way to ${to === null ? name[there] : them}.`
+                    : lands(due, now),
             },
     asking: { where: 'not known', words: UNANSWERED.replace('the exchange', ASKS[one.kind]) },
     arrived:
@@ -314,10 +328,14 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
       now: told[state],
       steps: stepsOf(steps, behind, over),
       expected:
-        state !== 'moving' || one.is !== 'left' || seen.unread ? null : (due ?? (one.takes === null ? null : since + one.takes * 1000)),
+        state !== 'moving' || one.is !== 'left' || seen.unread || isShallow
+          ? null
+          : (due ?? (one.takes === null ? null : since + one.takes * 1000)),
+      ...(state === 'moving' && isShallow ? { inBlock: true } : {}),
       needs: state === 'needs you' ? needsOf(one) : null,
       problem: over || state === 'asking' ? one.why : null,
       canStop: state === 'needs you' && !begun(one),
+      ...(one.raise && one.gas && !over ? { raise: { asset: one.gas.coin, most: one.raise.most } } : {}),
       proof: tx ? { words: one.network ? `On ${one.network}` : 'On the network', value: tx, link: seen.in?.explorerUrl ?? null } : null,
     },
   };

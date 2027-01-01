@@ -63,6 +63,8 @@ export class World {
   /** Whoever has a name now, by the name in small letters. */
   readonly names = new Map<string, Card>();
   running: Running | null = null;
+  /** The wallets that somebody brought and connected, by their id, as svc-protocol knows it. */
+  readonly brought = new Map<string, readonly { readonly address: string; readonly status: 'live' | 'expired' }[]>();
   /** Whose account is frozen, by their id, as svc-identity knows it. */
   readonly frozen = new Set<string>();
   /** What it knows our services by. A copy that was started before svc-money stood beside it still has the first one. */
@@ -181,6 +183,11 @@ export class World {
       if (url.pathname === '/trpc/me') return void good({ userId: me, handle: card.handle });
       if (url.pathname === '/trpc/embeddedWallet.status')
         return void good({ ...WALLET_STATUS, wallet: card.hasWallet ? { ...WALLET, address: card.human.wallet.address } : null });
+      if (url.pathname === '/trpc/venueWallet.status') {
+        const at = { connectedAt: '2027-01-01T00:00:00.000Z', expiresAt: '2027-02-01T00:00:00.000Z', revokedAt: null };
+        const connections = (this.brought.get(me) ?? []).map((one) => ({ ...at, chainId: 31_337, holdsKey: false, ...one }));
+        return void good({ connections, made: null });
+      }
       const { handle } = JSON.parse(url.searchParams.get('input') ?? '{}');
       const hit = this.names.get(String(handle).toLowerCase());
       if (!hit || (hit.hidden && hit.human.id !== me)) return void good({ found: false });
@@ -196,6 +203,7 @@ export class World {
     await running.server.listen({ host: '127.0.0.1', port: Number(port) });
     const url = `http://127.0.0.1:${port}`;
     running.watch.start();
+    running.abroad?.start();
     await until(
       'the service to see the network',
       () => fetch(`${url}/ready`, { signal: AbortSignal.timeout(5_000) }).then((r) => r.status),

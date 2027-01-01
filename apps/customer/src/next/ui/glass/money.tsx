@@ -4,9 +4,20 @@ import { Win } from '../rooms/payday/win.tsx';
  * the picture at once. Money that waits for the person stands above the form and is answered there.
  */
 import { leads } from '../columns/can.ts';
-import { useContext, useMemo, useRef, useSyncExternalStore, type CSSProperties, type JSX } from 'react';
+import {
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type JSX,
+  type ReactNode,
+} from 'react';
 import { add, apportion, cmp, toPixel } from '../../base/dec.ts';
 import { useBeside } from '../columns/beside.tsx';
+import { KEPT_ROW, useKeptCount, useKeptSilent } from '../columns/doors.tsx';
 import { useFrozen } from '../../base/frozen.ts';
 import { useLive } from '../../base/use-live.ts';
 import { KeepUsual } from '../../base/use-smaller-next.ts';
@@ -18,6 +29,7 @@ import { freePart, heldName, leavesOf, useAllLeaves, useByName } from '../column
 import { SOME, Unread, useGap, useHad, useUnread, useWhy } from '../columns/state.tsx';
 import { ColIs, HouseIs, Sign, cash, seenOf, useKnown, useOpen, usePlug, type Col, type House, useSomeRead } from '../columns/kit.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
+import { Simulated } from '../columns/simulated.tsx';
 import { keyOf, known, paysOf, placePage, type Page } from '../columns/trail.ts';
 import {
   Form,
@@ -34,6 +46,8 @@ import {
   type Till,
 } from './money-form.tsx';
 import { Payday } from '../rooms/payday/index.tsx';
+import { AskReferral } from '../rooms/referral.tsx';
+import { useBillComes } from '../columns/bill-noted.ts';
 import { BillsPane } from './money-bills.tsx';
 import { Costs, Lately, Months, Years } from './money-lately.tsx';
 import { takeOff } from './loan-off.ts';
@@ -132,6 +146,9 @@ export function MoneyRoom({ trail, back, shut, ahead }: RoomProps): JSX.Element 
   const form = !side || FILLS.has(side.k),
     pay = usePay(),
     people = form && !!pay && paysPeople(plug, t),
+    /** Search brought a bill while the form for people stands here, which otherwise has the place of the bills. */ [noted, note] =
+      useState(false),
+    comes = useBillComes(),
     /** The form for people stays under its review, so that whoever goes back finds what they typed. */
     under = side?.k === 'surepay' && t.mode === 'send' && !t.outside,
     away = !!house.elsewhere?.({ room: 'money', part: 'move' }),
@@ -143,6 +160,10 @@ export function MoneyRoom({ trail, back, shut, ahead }: RoomProps): JSX.Element 
       shut();
       set({ mode: 'move', from, to, text });
     };
+  if (comes && people && !noted) note(true);
+  useEffect(() => {
+    if (!people) note(false);
+  }, [people]);
   return (
     <HouseIs.Provider value={inner}>
       <KeepUsual plug={plug} />
@@ -194,6 +215,8 @@ export function MoneyRoom({ trail, back, shut, ahead }: RoomProps): JSX.Element 
                         />
                       )}
                     </ColIs.Provider>
+                    {/* In the card of the form and not beside it: one more card of its own shrank to nothing there, and the next one lay over its buttons. */}
+                    <AskReferral plug={plug} on={UnderForm} />
                   </div>
                 ) : null}
                 {form ? null : <Beside page={side!} col={col} leave={leave} />}
@@ -204,7 +227,11 @@ export function MoneyRoom({ trail, back, shut, ahead }: RoomProps): JSX.Element 
           {form ? <GlassFromWallet /> : null}
           {form ? <Payday on={Pane} /> : null}
           {form ? <Win /> : null}
-          {people && !vast ? null : (form && t.mode !== 'send') || (form && wide) || side?.k === 'suremoney' || side?.k === 'move' ? (
+          {people && !vast ? (
+            noted ? (
+              <BillsPane />
+            ) : null
+          ) : (form && t.mode !== 'send') || (form && wide) || side?.k === 'suremoney' || side?.k === 'move' ? (
             <Costs under={form ? <BillsPane /> : null} />
           ) : form ? (
             <BillsPane />
@@ -232,12 +259,19 @@ function answer(hand: HTMLElement | null): void {
   if (field) field.focus({ preventScroll: true });
   else hand?.animate?.({ opacity: [0.35, 1] }, 260);
 }
+function UnderForm({ label, className, children }: { label: string; className?: string; children: ReactNode }): JSX.Element {
+  return (
+    <section className={`${className ?? ''} m-under`} aria-label={label}>
+      {children}
+    </section>
+  );
+}
 /** The ways to move money, where another product of the house has them. */
 function Doors(): JSX.Element {
   const open = useOpen(),
     plug = usePlug(),
     all: readonly (readonly [string, string, string, Page])[] = [
-      ['in', 'Add money', 'To trade with, or to keep.', { k: 'add' }],
+      ['in', 'Add money', 'Deposit from outside.', { k: 'add' }],
       ['person', 'Send', 'To any address.', { k: 'people' }],
       ['out', 'Withdraw', 'From trading to your wallet.', { k: 'shift', from: 'trading', to: 'wallet' }],
     ];
@@ -322,7 +356,7 @@ const FREE: Record<Where, string> = {
     spending: 'Spending',
     savings: 'Savings',
     protected: 'Protected money',
-    ideas: 'Your ideas',
+    ideas: 'Ideas and copies',
     orders: 'Wallet for orders',
   },
   ALL: Record<Where, string> = { ...FREE, trading: 'Dollars in trading' };
@@ -421,6 +455,8 @@ function Total(): JSX.Element {
     had = useHad(),
     gap = useGap(plug.account),
     beside = useBeside(plug),
+    unkept = useKeptCount(plug) === 0,
+    silentKept = useKeptSilent(plug),
     slices = useSlices(),
     counted = slices.filter((x) => !x.aside),
     total = counted.reduce<Dec>((n, x) => add(n, x.amount), '0'),
@@ -451,6 +487,7 @@ function Total(): JSX.Element {
           {whole}
           {cents ? <i>{`.${cents}`}</i> : null}
         </strong>
+        <Simulated plug={plug} />
         <p>
           {why ??
             (had
@@ -459,7 +496,7 @@ function Total(): JSX.Element {
                 ? may.now
                   ? may.kept
                     ? cmp(may.amount, '0') > 0
-                      ? `${cash(may.amount)} of it can move between your own places now`
+                      ? `${cash(may.amount)} of it can move between your own accounts now`
                       : byName && cmp(may.kept.left, '0') > 0
                         ? `${cash(may.kept.left)} of it can be paid by name now`
                         : ' '
@@ -470,11 +507,29 @@ function Total(): JSX.Element {
                       : `${cash(may.amount)} of it can leave now`
                   : `${may.label}: ${cash(may.amount)}`
                 : a && !a.everything
-                  ? 'The sum can’t be shown here yet.'
+                  ? 'Total unknown here yet.'
                   : ' ')}
         </p>
         {may?.kept && !spend && !had && !why ? <p className="m-kept">{may.kept.words}</p> : null}
         {beside ? <p>{beside}</p> : null}
+        {unkept ? (
+          <button type="button" className="m-kept-row" onClick={() => open('', KEPT_ROW.to)}>
+            <Sign of="shield" />
+            <span>
+              {KEPT_ROW.name}: {KEPT_ROW.does.toLowerCase()}
+            </span>
+            <em>{KEPT_ROW.press}</em>
+          </button>
+        ) : null}
+        {silentKept ? (
+          <button type="button" className="m-kept-row" onClick={() => open('', { k: 'account', act: { do: 'kept money' } })}>
+            <Sign of="shield" />
+            <span>
+              {KEPT_ROW.name}: {KEPT_ROW.silent.toLowerCase()}
+            </span>
+            <em>Turn on</em>
+          </button>
+        ) : null}
         {unread.length > 1 ? (
           <p>
             <Unread all={unread} />

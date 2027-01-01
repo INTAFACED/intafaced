@@ -7,12 +7,12 @@ import type { TestDatabase } from '@intafaced/db';
 import { parseAmount as a } from '@intafaced/ledger-client/money';
 import { subAccountTransferAssetOf, type PreparedVenueAction } from '@intafaced/venue-contracts';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
-import { START_HAS_IT } from '../../venue/account-use.js';
+import { COPY_HAS_IT, START_HAS_IT } from '../../venue/account-use.js';
 import { switchesOf } from '../../venue/by-itself.js';
 import { SqlPreparedActionStore } from '../../venue/prepared-action-store.js';
 import { EverythingOff } from './everything-off.js';
 import { keyOf } from './runs-judge.testkit.js';
-import { BUILDER, moment, signalWorld, type SignalWorld } from './signal-runs.testkit.js';
+import { BUILDER, madeUpTrader, moment, signalWorld, type SignalWorld } from './signal-runs.testkit.js';
 import { StrategyDoor } from './strategy-door.js';
 import { strategyRunsRouter } from './strategy-runs-router.js';
 
@@ -21,8 +21,8 @@ const MINUTE = 60_000;
 describe('who has an account right now', () => {
   let db: TestDatabase;
   const worlds: SignalWorld[] = [];
-  const world = () => {
-    const made = signalWorld(db.sql);
+  const world = (market: Parameters<typeof signalWorld>[1] = {}) => {
+    const made = signalWorld(db.sql, market);
     worlds.push(made);
     return made;
   };
@@ -102,11 +102,11 @@ describe('who has an account right now', () => {
       await w.signal(run, 'flat');
       const slow = w.process();
       const [reached, goes] = [moment(), moment()];
-      const seen = slow.store.ordersOf.bind(slow.store);
-      slow.store.ordersOf = async (of) => {
+      const seen = slow.store.triesOf.bind(slow.store);
+      slow.store.triesOf = async (...of) => {
         reached.now();
         await goes.is;
-        return seen(of);
+        return seen(...of);
       };
       const late = slow.runs.tick();
       await reached.is;
@@ -129,10 +129,23 @@ describe('who has an account right now', () => {
   });
 
   describe('frozen while it was still closing', () => {
-    const closing = async () => {
-      const w = world();
-      const run = await w.start();
-      await w.signal(run, 'long');
+    const holds = async (what: 'an idea' | 'a copied trader') => {
+      if (what === 'an idea') {
+        const w = world();
+        const run = await w.start();
+        await w.signal(run, 'long');
+        return { w, run };
+      }
+      const trader = madeUpTrader();
+      const w = world({ trader });
+      w.price(10_000);
+      const run = await w.follows(trader.followId);
+      trader.holds('BTC', '0.03');
+      w.wait(3_000);
+      return { w, run };
+    };
+    const closing = async (what: 'an idea' | 'a copied trader' = 'an idea') => {
+      const { w, run } = await holds(what);
       await w.first.runs.tick();
       await w.first.runs.all(w.person, { closes: true }, run.runId);
       return { w, run, caller: callerOf(w) };
@@ -161,6 +174,18 @@ describe('who has an account right now', () => {
         expect(await w.look(run.subAccount)).toMatchObject({ positions: [], equity: 0n });
       },
     );
+
+    it('its person may also trade there by hand at once when it copied a trader, and not before', async () => {
+      // Catches: the account of a copy that can close nothing any more and still counts as the copy's own.
+      const { w, run } = await closing('a copied trader');
+      const less = () => w.press(w.byHand('sell', '0.03', { reduceOnly: true }), run.subAccount);
+      expect(await saidTo(less())).toBe(COPY_HAS_IT);
+      w.freeze.frozenUsers.add(w.userId);
+      await w.first.runs.applySelfFreeze(w.userId);
+      expect(await callerOf(w).get({ runId: run.runId })).toMatchObject({ isClosing: false, needsThem: true });
+      expect(await saidTo(less())).toBe('taken');
+      expect((await w.look(run.subAccount)).positions).toEqual([]);
+    });
 
     it('it still hears what became of the close that had left, and then the account is theirs', async () => {
       // Catches: an order without an answer keeps the account for the whole freeze, because nobody asks about it any more.
@@ -196,7 +221,7 @@ describe('who has an account right now', () => {
       await w.press(before, subAccount);
       expect(await w.first.store.hold(account, { ...by, at: w.now() })).toBe('held');
       expect(await saidTo(w.press(w.byHand('buy', '0.01'), subAccount))).toBe(START_HAS_IT);
-      expect(await saidTo(w.press(resting(w), subAccount, w.process()))).toBe(START_HAS_IT);
+      expect(await saidTo(w.press(resting(w), subAccount, { on: w.process() }))).toBe(START_HAS_IT);
       // What rested there before can go: the start wants an account on which nothing is.
       const takesBack = { kind: 'cancel_order', symbol: 'BTC-PERP', clientOrderKey: before.clientOrderKey } as const;
       expect(await saidTo(w.press(takesBack, subAccount))).toBe('taken');
@@ -230,7 +255,7 @@ describe('who has an account right now', () => {
         await goes.is;
         return forward();
       };
-      const order = w.press(what === 'a position' ? w.byHand('buy', '0.01') : resting(w), subAccount, w.process());
+      const order = w.press(what === 'a position' ? w.byHand('buy', '0.01') : resting(w), subAccount, { on: w.process() });
       await reached.is;
       const start = askedOf(w);
       // The account looks empty, and the order that was signed is still on its way: nothing is asked for on top of that.
@@ -369,7 +394,11 @@ describe('who has an account right now', () => {
         .map(({ file }) => file)
         .toSorted();
     // Our own fees, from our own wallet, are the one thing that isn't somebody's account.
-    expect(having(/\bvenue\.submit\(/)).toEqual(['builder-fee/own-funds-sweep.ts', 'venue/user-venue-door.ts']);
+    expect(having(/\bvenue\.submit\(/)).toEqual([
+      'builder-fee/own-funds-claim.ts',
+      'builder-fee/own-funds-sweep.ts',
+      'venue/user-venue-door.ts',
+    ]);
     expect(having(/UPDATE trade\.user_venue_actions SET signature\b/)).toEqual(['venue/prepared-action-store.ts']);
     // What was signed before asks once more before it goes out again, and there is one line that sends.
     const door = all.find(({ file }) => file === 'venue/user-venue-door.ts')!.text;

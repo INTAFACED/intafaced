@@ -89,7 +89,7 @@ describe('a split that cannot be paid is refused before anything exists', () => 
   ])('%s', async (code, recipients) => {
     // A leader of its own each time: after three refusals that cost requests, the same one has to wait a minute.
     const by = await world.person('0');
-    const own = await by.createDesk('Mine', [{ address: by.address, share: 1000 }]);
+    const own = await by.createDesk(`Of ${by.address.slice(2, 12)}`, [{ address: by.address, share: 1000 }]);
     await expect(by.createDesk('Refused', recipients())).rejects.toEqual(refused(code));
     await expect(by.newSplit(own.id, recipients())).rejects.toEqual(refused(code));
     expect((await by.get<DeskView>(`/v1/desks/${own.id}`)).split.version).toBe(1);
@@ -98,7 +98,7 @@ describe('a split that cannot be paid is refused before anything exists', () => 
 
 describe('what a person reads', () => {
   const to = () => [{ address: leader.address, share: 1000 }];
-  it.each(["Nino's group", 'Nino’s  group ', 'Équipe de nuit', '夜のグループ', 'نادي الليل', '🌙 Night & Day, 24/7'])(
+  it.each(["Nino's group", 'Ana’s  group ', 'Équipe de nuit', '夜のグループ', 'نادي الليل', '🌙 Night & Day, 24/7'])(
     'a group can be named %s',
     async (name) => {
       const by = await world.person('0');
@@ -134,6 +134,25 @@ describe('what a person reads', () => {
     for (const name of ['INTAFACED', 'Hyperliquid Support', 'іntаfасеd', 'ɪɴᴛᴀꜰᴀᴄᴇᴅ', 'Official exchange support'])
       await expect(leader.createDesk(name, to())).rejects.toEqual(refused('desk.name_not_yours'));
     expect((await leader.createDesk('(VIP)', to())).name, 'a bracket at the front is harmless').toBe('(VIP)');
+  });
+
+  // Catches: somebody who opens a group under another leader's name, or one that reads like it, and is paid by that leader's people.
+  it('a group cannot carry the name of another group or its leader, and its own leader still can', async () => {
+    const [first, second] = [await world.person('0'), await world.person('0')];
+    const open = (by: typeof first, name: string, ledBy?: string) =>
+      by.post<DeskView>('/v1/desks', { name, ...(ledBy ? { ledBy } : {}), recipients: [{ address: by.address, share: 1000 }] });
+    await open(first, 'Harbour Lights', '@harbour');
+    for (const [name, ledBy] of [
+      ['harbour lights'],
+      ['HarbоurLіghts'],
+      ['Mine', '@Harbour'],
+      ['Harbour'],
+      ['Mine', 'Harbour Lights'],
+    ] as const)
+      await expect(open(second, name, ledBy), `${name} ${ledBy}`).rejects.toEqual(refused('desk.name_someone_elses'));
+    expect((await open(first, 'Harbour Lights 2', '@harbour')).ledBy).toBe('@harbour');
+    const both = await Promise.allSettled([open(first, 'Quay Nine'), open(second, 'Quay Nine')]);
+    expect(both.map((one) => one.status).sort()).toEqual(['fulfilled', 'rejected']);
   });
 
   it.each([

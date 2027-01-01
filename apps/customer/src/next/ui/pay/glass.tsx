@@ -5,8 +5,10 @@ import type { Dec } from '../../plug.ts';
 import type { Every, Payee, PayDraft } from '../../plug/pay.ts';
 import { HouseIs, Sign, useOpen, usePlug, useStep, type Step } from '../columns/kit.tsx';
 import { useSpokenField } from '../../speech/field.ts';
+import { InShop } from '../../speech/in-shop.tsx';
 import { Meant } from '../../speech/meant.tsx';
 import { useSpeech } from '../../speech/speech.ts';
+import { SpeechSwitch } from '../../speech/switch.tsx';
 import { useOn } from '../columns/kept.ts';
 import { pressedEnter, useMeant } from '../columns/meant.ts';
 import { plainly, useNumber } from '../columns/number.ts';
@@ -19,7 +21,7 @@ import { Bar, Face } from './between.tsx';
 import {
   agreesTo,
   COLLECTS,
-  DOES,
+  doesOf,
   ASKED_ONCE,
   factsOf,
   holds,
@@ -35,7 +37,9 @@ import {
   inWords,
   noWord,
 } from './acts.ts';
-import { LINK_DAYS, MOST_TIMES, usePayForm, type PayAsked, type PayForm as Form } from './form.ts';
+import { pastedInto } from './elsewhere.ts';
+import { LINK_DAYS, MOST_TIMES, usePayForm, type Leads, type PayAsked, type PayForm as Form } from './form.ts';
+import { useTellsRoom } from './here.ts';
 import type { PayWay } from '../../base/pay-said.ts';
 import { letThemGo } from '../../base/stopped.ts';
 import {
@@ -57,6 +61,7 @@ import {
   stateOf,
   runsSay,
   short,
+  spokenThere,
   sum,
   whoSees,
   withOf,
@@ -91,13 +96,16 @@ function Main({ off, press, step, children }: { off: boolean; press(): void; ste
 export function GlassPay({
   asked,
   address,
+  line,
   flows,
 }: {
   asked: PayAsked;
-  /** Shows the way to an address outside. */ address(): void;
+  /** Shows the way to an address outside, with the one that was put here. */ address(to?: Parameters<Leads['address']>[0]): void;
+  /** Where what is no name is read. Left out: the room that has the line. */ line?: (text: string) => void;
   /** What it would take out of the wallet, for a picture beside it. */ flows(amount: Dec | null): void;
 }): JSX.Element {
-  const f = usePayForm(asked),
+  const room = useTellsRoom(),
+    f = usePayForm(asked, { address, line: line ?? room }),
     plug = usePlug(),
     { leave } = useContext(HouseIs),
     open = useOpen(),
@@ -152,7 +160,7 @@ export function GlassPay({
       if (pressedEnter(e) && !off && !step) press();
     };
   return (
-    <div className="pay-mac">
+    <div className="pay-mac" onPaste={pastedInto(f.hears)}>
       <div className="pay-ways" {...(asked.supplier ? {} : { role: 'tablist', 'aria-label': 'What you want to do' })}>
         {asked.supplier ? (
           <b>{say('Pay a supplier')}</b>
@@ -163,7 +171,7 @@ export function GlassPay({
             </button>
           ))
         )}
-        <button type="button" className="pay-out" onClick={address}>
+        <button type="button" className="pay-out" onClick={() => address()}>
           {say('To an address')}
         </button>
       </div>
@@ -195,6 +203,7 @@ export function GlassPay({
       <label className="m-line">
         <span>{say(f.supplier ? 'Invoice' : 'For')}</span>
         <input
+          data-field="note"
           value={f.note}
           maxLength={120}
           placeholder={f.supplier ? say('Its number, or what it is for') : f.way === 'split' ? 'Dinner' : 'Say what it is for'}
@@ -266,6 +275,7 @@ function Who({ f, enter }: { f: Form; enter(e: React.KeyboardEvent): void }): JS
           </button>
         ) : (
           <input
+            data-field="name"
             value={f.query}
             placeholder={many && f.who.length ? 'Add somebody' : say('Their @handle')}
             autoComplete="off"
@@ -518,16 +528,27 @@ function Sure({ draft }: { draft: PayDraft }): JSX.Element {
 }
 
 // ---------------------------------------------------------------- a link that came
-export function GlassCollect(): JSX.Element {
-  const open = useOpen(),
+export const GlassCollect = (): JSX.Element => (
+  <InShop is>
+    <Collect />
+  </InShop>
+);
+function Collect(): JSX.Element {
+  const { say, money } = useSpeech(),
+    open = useOpen(),
     c = useCollect((id) => open('done', { k: 'paid', id }, true));
   return (
     <div className="m-form review pay-mac">
+      <SpeechSwitch />
       <h3>{c.title}</h3>
-      {c.x ? <strong className="m-sum">{sum(c.x.amount)}</strong> : null}
-      {c.x?.note ? <p className="m-lead">For {c.x.note}</p> : null}
+      {c.x ? <strong className="m-sum">{money(sum(c.x.amount))}</strong> : null}
+      {c.x?.note ? (
+        <p className="m-lead">
+          {say('For')} {c.x.note}
+        </p>
+      ) : null}
       <p className={c.says ? 'm-warn' : 'm-note'} role="status">
-        {c.says ?? COLLECTS}
+        {c.says ?? say(COLLECTS)}
       </p>
       {c.press ? (
         <Main off={c.busy} press={c.go} step={c.step}>
@@ -540,6 +561,14 @@ export function GlassCollect(): JSX.Element {
 
 // ---------------------------------------------------------------- one thing between people
 export function GlassPaid({ id }: { id: string }): JSX.Element {
+  const x = usePayItem(id);
+  return (
+    <InShop is={spokenThere(x)}>
+      <Paid id={id} />
+    </InShop>
+  );
+}
+function Paid({ id }: { id: string }): JSX.Element {
   const x = usePayItem(id),
     open = useOpen(),
     a = useAct(),
@@ -657,7 +686,7 @@ export function GlassPaid({ id }: { id: string }): JSX.Element {
           .filter((k) => x.may.includes(k) && (k !== 'remind' || (x.reminded?.next ?? 0) <= Date.now()))
           .map((k) => (
             <button key={k} type="button" className="m-copy" disabled={!!a.busy} onClick={() => void a.act(x.id, k)}>
-              {a.busy === `${x.id} ${k}` ? say('One moment') : say(DOES[k])}
+              {a.busy === `${x.id} ${k}` ? say('One moment') : say(doesOf(x, k))}
             </button>
           ))}
         {x.proof ? (

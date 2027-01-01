@@ -13,7 +13,7 @@ export const PLACE: Record<Where, string> = {
   spending: 'Spending',
   savings: 'savings',
   protected: 'protected money',
-  ideas: 'your ideas',
+  ideas: 'your ideas and copies',
   orders: 'your wallet for orders',
 };
 const HOLDS: Record<Where, string> = {
@@ -22,7 +22,7 @@ const HOLDS: Record<Where, string> = {
   spending: 'In Spending.',
   savings: 'In savings.',
   protected: 'In protected money.',
-  ideas: 'With your ideas.',
+  ideas: 'With your ideas and copies.',
   orders: 'In your wallet for orders.',
 };
 const size = (one: Scaled) => (one < ZERO ? -one : one);
@@ -31,7 +31,7 @@ const GRACE_MS = 180_000;
 /** Late is only what should have been here: by its own time when that is known, else by how long its way usually takes. */
 export const isLate = (due: Time | null, usual: number | null, since: Time, now: Time): boolean =>
   due === null ? withdrawalLate(usual, new Date(since).toISOString(), now) : now > due + GRACE_MS;
-export const LATE = 'It takes longer than usual. Don’t send it again.';
+export const LATE = 'Delayed. Don’t send it again.';
 export const lands = (due: Time, now: Time): string => {
   const day = dayDate(due);
   return `Lands in trading ${day === dayDate(now) ? 'at' : `on ${day},`} ${clockTime(due)}.`;
@@ -148,20 +148,20 @@ export function moveOf(one: Moved, now: Time): Move {
       where: there,
       words:
         there === 'somebody' || there === 'outside'
-          ? `It arrived at ${them === null ? 'the address you sent it to' : `${them}’s address`}.`
+          ? `Arrived at ${them === null ? 'the address you sent it to' : `${them}’s address`}.`
           : one.elsewhere
-            ? 'It arrived in the account you had then.'
+            ? 'Arrived in the account you had then.'
             : HOLDS[there],
     },
     moving:
       spending && spending.status !== 'sent'
         ? { where: start ?? 'not known', words: `Still in ${PLACE[start ?? 'spending']}. It is being sent.` }
         : { where: 'on its way', words: late ? LATE : due === null ? `On its way to ${name}.` : lands(due, now) },
-    asking: { where: 'not known', words: 'The exchange hasn’t confirmed it yet. We keep checking. Don’t send it again.' },
+    asking: { where: 'not known', words: 'Unconfirmed by the exchange. We keep checking. Don’t send it again.' },
     'came back': { where: start ?? 'not known', words: start ? HOLDS[start] : 'It didn’t go through.' },
-    'not credited': { where: 'outside', words: 'It lies at the exchange’s address and doesn’t come back.' },
+    'not credited': { where: 'outside', words: 'Not credited. It’s at the exchange’s address and can’t be recovered.' },
     // only a move somebody makes here can wait for them or be called back, and no list tells one of those
-    'needs you': { where: 'not known', words: 'It waits for you.' },
+    'needs you': { where: 'not known', words: 'Needs your confirmation.' },
     stopped: { where: start ?? 'not known', words: 'It never left.' },
   };
 
@@ -185,6 +185,7 @@ export function moveOf(one: Moved, now: Time): Move {
     arrives: unsaid ? null : lost ? '0' : str(sub(gross, inside)),
     ...(beside ? { also: { asset: beside.asset, amount: str(beside.amount) } } : {}),
     ...(beside?.asset === one.asset && start === 'wallet' && state !== 'came back' ? { left: str(add(gross, beside.amount)) } : {}),
+    ...(one.handedIn ? { weSend: true as const } : {}),
     from,
     to,
     startedAt: one.at,

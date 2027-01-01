@@ -6,9 +6,10 @@ import { useSpeech } from '../../../speech/speech.ts';
 import { HouseIs, cash, useKnown, usePlug, type House } from '../../columns/kit.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { MoveCard, Review } from '../../glass/money-form.tsx';
+import { tellLine } from '../../pay/elsewhere.ts';
 import type { PayAsked } from '../../pay/form.ts';
 import { GlassPaid, GlassPay, GlassSurePay } from '../../pay/glass.tsx';
-import { CanSend } from './parts.tsx';
+import { CanSend, sendsNow } from './parts.tsx';
 import '../../glass/money.css';
 import './pay.css';
 
@@ -37,7 +38,8 @@ export function Flowing({
 }): JSX.Element {
   const house = useContext(HouseIs),
     { say, money } = useSpeech(),
-    most = useKnown(usePlug().pay?.now)?.most ?? null,
+    now = useKnown(usePlug().pay?.now),
+    most = now ? sendsNow(now) : null,
     { over } = flow,
     here = useMemo<House>(
       () => ({
@@ -94,21 +96,21 @@ export function Flowing({
       </div>
       <div className="money in-sheet py-flow">
         <div className="m-form" hidden={!!over || flow.bare}>
-          <GlassPay key={flow.n} asked={flow.asked} address={() => house.open('home', 0, 'pay', { k: 'people' })} flows={take} />
+          <GlassPay
+            key={flow.n}
+            asked={flow.asked}
+            address={(one) => house.open('home', 0, 'pay', one ? { k: 'send', name: null, asset: 'USDC', ...one } : { k: 'people' })}
+            line={(text) => {
+              tellLine(text);
+              end();
+            }}
+            flows={take}
+          />
         </div>
         {over?.k === 'surepay' ? <GlassSurePay key={JSON.stringify(over.draft)} draft={over.draft} /> : null}
         {over?.k === 'paid' ? <GlassPaid key={over.id} id={over.id} /> : null}
-        {/* Moving one's own money between places is the app's, and the app speaks English. */}
-        {over?.k === 'suremoney' ? (
-          <div lang="en">
-            <Review key={JSON.stringify(over.draft)} draft={over.draft} leave={goOn} />
-          </div>
-        ) : null}
-        {over?.k === 'move' ? (
-          <div lang="en">
-            <MoveCard key={over.id} id={over.id} />
-          </div>
-        ) : null}
+        {over?.k === 'suremoney' ? <Review key={JSON.stringify(over.draft)} draft={over.draft} leave={goOn} /> : null}
+        {over?.k === 'move' ? <MoveCard key={over.id} id={over.id} /> : null}
       </div>
     </HouseIs.Provider>
   );

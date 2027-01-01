@@ -1,25 +1,40 @@
 /** `plug.money`: everything the money rooms read. What sends money is built apart and handed in, so that nothing here can move any. */
 import { coinName } from '@intafaced/contracts/coin-name';
 import { dec, str, sub, times, ZERO } from '../../../data/decimal';
+import { begins } from '../../base/begins.ts';
 import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
 import type { Dec, Live, MarketId, Range, Refused, Time, Trade } from '../../plug';
 import type { Paid } from '../../plug/rest';
-import type { Activity, ActivityAsk, Drawn, Fees, Money, MoneyPreview, Move, Rate, Somebody, Way, Year } from '../../plug/money';
+import type {
+  Activity,
+  ActivityAsk,
+  Drawn,
+  Fees,
+  Money,
+  MoneyPreview,
+  Move,
+  Rate,
+  Referral,
+  Somebody,
+  TaxAs,
+  Way,
+  Year,
+} from '../../plug/money';
 import { dayDate } from '../../../shared/time';
 import * as account from '../account';
 import { later } from '../later';
 import { feesIn } from '../rest/fees';
 import { ourWayOut, type SoFar } from '../orders/so-far';
 import { oursOn } from '../our-fee';
+import { handsIn, isHandedIn, isHandedInHome } from '../moves/sending/hands-in';
 import { soonOf } from '../moves/sending/pace';
 import { ownRate } from '../moves/coin-figures';
 import { keeperOf, stays } from '../moves/sending/ways';
-import { owner, venueSays, venueStatus } from '../services';
+import { api, owner, venueSays, venueStatus } from '../services';
 import { all, derive, has, kept, lazyLive, live, LOADING, map, perKey, perKeyLately, perObject, type Answer, type Get } from '../store';
 import { walked, type Ended, type Unshared, type Untold } from '../trades-of';
 import {
   activityOf,
-  begins,
   bookedOf,
   coinsSold,
   daysOf,
@@ -33,13 +48,14 @@ import {
   type Row,
 } from './activity';
 import { COPY_UNREAD, copyStands } from './copied';
-import { becauseOf, flying, gaps, mayLeave, places } from './index';
+import { unexplained } from './coins';
+import { becauseOf, flying, gaps, holdings, mayLeave, places } from './index';
 import { listed, passing, type Listed } from './lists';
 import { recalled } from './recalled';
 import { isFlying, movesOf, peopleOf } from './moves';
 import type { Moved } from './moved';
 import { call, names } from './named';
-import { within } from './past';
+import { cameIn, isDollar, within } from './past';
 import { depositRoute, intoSpending, spending, wallet, summary as paydaySummary } from './reads';
 import { isHere, settled } from './settled';
 import { answer, beganBy, holdsOn, paidAt, pastFor } from './then';
@@ -69,6 +85,8 @@ interface Told {
   /** A deposit is told as moved from their own wallet before the wallet's list says so. */
   readonly likely: boolean;
   readonly fills: number;
+  /** The moves that the lines are made of, for the purchases behind each sale. */
+  readonly moved: readonly Moved[];
 }
 /** What no list here tells, by name: a network nobody reads, and what lies before the first line. */
 function missing(get: Get, lists: Listed): string[] {
@@ -76,7 +94,7 @@ function missing(get: Get, lists: Listed): string[] {
   const closed = lists.gaps.flatMap((one) => (one.unconnected ? [one.words] : []));
   const beside = lists.orders?.note ? [lists.orders.note] : [];
   const networks = lists.passages.flatMap(({ network, chainId, from, coins }) => [
-    ...(from === null && (chainId === main || holdsOn(get, chainId)) ? [`What moves in your wallet on ${network} isn’t listed`] : []),
+    ...(from === null && (chainId === main || holdsOn(get, chainId)) ? [`Your wallet transfers on ${network} aren’t listed`] : []),
     ...(from !== null && from > 0 ? [`Your wallet on ${network} is listed from ${dayDate(from)} on`] : []),
     ...(from !== null && coins ? [`On ${network} only ${coins.join(', ')} is listed`] : []),
   ]);
@@ -106,7 +124,7 @@ const inFlight = (rows: readonly Row[], ids: readonly string[]): readonly Row[] 
   rows.some((one) => one.state === 'done' && isFlying(one.id, ids))
     ? rows.map((one) => (one.state === 'done' && isFlying(one.id, ids) ? { ...one, state: 'on its way' as const } : one))
     : rows;
-const OLDER = 'What older trades paid in funding is still being read';
+const OLDER = 'Funding of older trades is still loading';
 type Lined = Pick<Listed, 'moved' | 'fills'> & { price: Parameters<typeof rowsOf>[1]; trades: readonly Trade[]; copied: boolean };
 const lined = kept(({ moved, price, trades, fills, copied }: Lined) => {
   const orders = new Map<string, string>();
@@ -176,13 +194,14 @@ const told = derive((get): Answer<Told> => {
       unshared,
       gaps: missing(get, lists.value),
       coming: [
-        ...(late ? [isHere(get, Date.now()) ? OLDER : 'Older trades are still being read'] : []),
+        ...(late ? [isHere(get, Date.now()) ? OLDER : 'Older trades are still loading'] : []),
         ...gaps.flatMap((one) => (one.unconnected ? [] : [one.words])),
       ],
       silent: isCopied ? gaps.filter((one) => one.of === 'trading') : gaps,
       late,
       likely: !isCopied && hasLikely(moved),
       fills: fills.length,
+      moved: isCopied ? cameIn(moved) : moved,
     },
   };
 });
@@ -220,7 +239,7 @@ export const weekFees = part((get): Answer<readonly Paid[]> => {
   return out === null ? map(now, ({ rows }) => feesSince({ rows, since: WEEK_AGO })) : unread(out);
 });
 
-const JUST_NOW = 'What came in or went out just now is still being read';
+const JUST_NOW = 'Your latest transfers are still loading';
 /** Money came or went so lately that a list which has to tell of it doesn't yet. Both are always asked: they remember what lay there before. */
 const isJustNow = (get: Get, { likely }: Pick<Told, 'likely'>): boolean => [get(unlisted), get(unlistedInWallet), likely].some(Boolean);
 
@@ -402,7 +421,7 @@ const years = part((get): Answer<readonly Year[]> => {
   if (late) return LOADING;
   if (silent[0]) return unread(silent[0].words);
   if (fills >= MOST_FILLS)
-    return { missing: 'unread', why: 'The exchange no longer lists your oldest trades, so a year can’t be added up.' };
+    return { missing: 'unread', why: 'The exchange no longer lists your oldest trades, so yearly totals are unknown.' };
   const why = uncounted(rows);
   if (why !== null) return { missing: 'unread', why };
   return { ...now, value: yearsKept({ rows, trades, today: begins(Date.now(), 'day') }) };
@@ -431,6 +450,8 @@ const ways = part((get): Answer<readonly Way[]> => {
   const [networks, route, bank] = [wallet(get), depositRoute(get), spending(get)];
   const terms = has(now) ? account.terms(now.value.asset)(get) : now;
   const into = bank ? intoSpending(get) : null;
+  // Not read yet, or not running: then the wallet pays its network itself, and the review asks once more.
+  const byUs = get(handsIn);
   const parts: readonly Answer<unknown>[] = [
     route,
     terms,
@@ -446,6 +467,8 @@ const ways = part((get): Answer<readonly Way[]> => {
       exchange: keeperOf(up) ?? 'the exchange',
       route,
       networks,
+      sentByUs: (coin) => has(byUs) && isHandedIn(byUs.value, address, coin),
+      movedByUs: (coin) => has(byUs) && isHandedInHome(byUs.value, address, coin),
       leaves: has(now) ? account.withdrawable(get, now.value) : null,
       because: has(now) ? becauseOf(now.value) : [],
       stays: stays(up),
@@ -503,7 +526,7 @@ const fees = part((get): Answer<Fees> => {
   if (!up) return has(costs) ? LOADING : costs;
   // no agreement at all means that we take nothing. One that can't be read is not that
   const ours = up.builder ? share(oursOn(up, 'trade')) : '0';
-  if (ours === null) return { missing: 'unread', why: 'What we take of a trade can’t be read right now.' };
+  if (ours === null) return { missing: 'unread', why: 'Our trading fee is unknown right now.' };
   return all([costs, get(account.ownListing), account.feeMost(get)], (tier, markets, most) => {
     const volume = tier.account?.volume.known ? tier.account.volume.value : null;
     const next = (tier.schedule.tiers ?? []).find((one) => volume !== null && (dec(one.fromVolume) ?? ZERO) > (dec(volume) ?? ZERO));
@@ -526,21 +549,65 @@ const fees = part((get): Answer<Fees> => {
   });
 });
 
+/** Nobody is asked before there is money to trade with, or once the exchange knows who brought them. */
+const referral = part((get): Answer<Referral | null> => {
+  if (!get(venueStatus).up?.referralCode) return { value: null, at: 0 };
+  return all([account.summary(get), account.referral(get)], (now, { referredBy, takesOff, pays }) =>
+    !referredBy && (dec(account.worthNow(now)) ?? ZERO) > ZERO ? { takesOff, bringsUs: pays } : null,
+  );
+});
+
 // ---------------------------------------------------------------- on paper
 
 type Paper = { name: string; type: string; text: string };
 const CSV = 'text/csv;charset=utf-8';
-const NOT_YET: Refused = { refused: 'money.unread', words: 'It can’t be read right now. Try again in a moment.' };
+const NOT_YET: Refused = { refused: 'money.unread', words: 'This can’t be read right now. Try again in a moment.' };
 const ready = <T>(one: Live<T>): T | null => {
   const now = one.read();
   return 'value' in now ? now.value : null;
 };
-async function file(of: Parameters<Money['file']>[0]): Promise<Paper | Refused> {
+const DOLLARS: TaxAs = { method: 'fifo', currency: 'USD' };
+/** A cent of a coin that no list explains is a rounding, and a dollar of it isn't. */
+const SOME = dec('1')!;
+/** Each sale with its purchases, in dollars and at the rate of each day. Without the rates somebody asked for there is no file: half of one looks whole. */
+async function taxFile(year: Year, { rows, moved: all, ended, unshared }: Told, { method, currency }: TaxAs): Promise<string | Refused> {
+  const [{ ratesSince, yearFile }, { TRADE_DAY_RATES, DAY_RATE_CURRENCIES }] = await Promise.all([
+    import('./tax-file'),
+    import('@intafaced/contracts/trade-day-rates-procedures'),
+  ]);
+  const moved = all.filter((one) => !one.open);
+  const other = DAY_RATE_CURRENCIES.find((one) => one === currency && one !== 'USD');
+  const last = Number(year.id);
+  const first = ratesSince({ year, method, moved });
+  const read = other
+    ? await Promise.all(
+        Array.from({ length: last - first + 1 }, (_, i) => api.read().call(TRADE_DAY_RATES, { currency: other, year: first + i })),
+      )
+    : [];
+  const rates = read.flatMap((one) => (one.ok ? [one.data] : []));
+  if (rates.length < read.length)
+    return { refused: 'money.unread', words: `The daily rates for ${currency} can’t be read right now. Try again, or choose USD.` };
+  const lies = ready(holdings) ?? [];
+  const left = unexplained('trading', lies, moved);
+  return yearFile({
+    year,
+    method,
+    rates: other ? rates : null,
+    moved,
+    aside: new Set(rows.flatMap((one) => (one.aside ? [one.id] : []))),
+    ended,
+    unshared,
+    unexplained: lies.flatMap(({ where, asset, price }) =>
+      where === 'trading' && !isDollar(asset) && times(left.get(asset) ?? ZERO, dec(price) ?? ZERO) > SOME ? [asset] : [],
+    ),
+  });
+}
+async function file(of: Parameters<Money['file']>[0], taxAs: TaxAs = DOLLARS): Promise<Paper | Refused> {
   const who = () => account.whose((one) => one.read());
   const before = who();
   const saved = await import('./files').catch(() => null);
   if (!saved || before !== who()) return NOT_YET;
-  const { activityFile, tradesFile, yearFile, statementFile, NOT_REAL } = saved;
+  const { activityFile, tradesFile, statementFile, NOT_REAL } = saved;
   const says = venueSays.read();
   if (!has(says)) return NOT_YET;
   const paper = (name: string, text: string): Paper => ({
@@ -555,7 +622,11 @@ async function file(of: Parameters<Money['file']>[0]): Promise<Paper | Refused> 
   }
   if ('year' in of) {
     const one = ready(years)?.find((row) => row.id === of.year);
-    return one && has(now) ? paper(one.id, yearFile(one, now.value.trades, now.value.unshared)) : NOT_YET;
+    if (!one || !has(now)) return NOT_YET;
+    const text = await taxFile(one, now.value, taxAs).catch(() => NOT_YET);
+    // Somebody else may have signed in while the rates came.
+    if (before !== who()) return NOT_YET;
+    return typeof text === 'string' ? paper(`tax-report-${one.id}`, text) : text;
   }
   if ('trades' in of) return paper('trades', tradesFile(of.trades, of.gaps));
   if (!has(now)) return NOT_YET;
@@ -588,7 +659,7 @@ const closed: Sending = {
   send: () => Promise.resolve({ result: 'refused', code: no.refused, words: no.words }),
   reply: () => Promise.resolve(no),
 };
-export const moneyWith = (sending: Sending = closed): Money => ({
+export const moneyWith = (sending: Sending = closed, taxAs?: Money['taxAs']): Money => ({
   places,
   mayLeave,
   gaps,
@@ -609,7 +680,9 @@ export const moneyWith = (sending: Sending = closed): Money => ({
   statements,
   preparedStatements,
   years,
-  file,
+  ...(taxAs ? { taxAs } : {}),
+  file: (of) => file(of, (taxAs && ready(taxAs)) ?? DOLLARS),
   fees,
+  referral,
   ...sending,
 });

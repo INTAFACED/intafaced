@@ -56,7 +56,7 @@ describe('a stop that follows the price', () => {
     const made = await reviewed(tab, buy({ trail: TWO }));
     expect(made.preview).toMatchObject({ trail: TWO, exits: { stop: '49000' } });
     expect(made.words).toContain(
-      'It follows 2% behind the highest price BTC reaches and only ever moves up. The exchange moves it, so it goes on when INTAFACED is closed or down.',
+      'It trails 2% behind the highest price BTC reaches and only moves up. The exchange moves it, also when INTAFACED is closed or down.',
     );
     expect(await press(tab, buy({ trail: TWO }))).toMatchObject({ result: 'accepted' });
     expect(stops()).toMatchObject([{ amount: '0.4', trigger: { price: '49000', trail: { by: 'percent', retracement: '2' } } }]);
@@ -72,10 +72,14 @@ describe('a stop that follows the price', () => {
     const { x } = world();
     x.alone(BTC, '10000');
     const tab = x.tab({ depth: () => ({ bids: [], asks: [{ price: '50001', size: '1' }] }) });
-    for (const atReach of [{ atReach: false }, { atReach: true }, {}]) {
-      const made = await reviewed(tab, buy({ trail: TWO, size: { in: 'risk', amount: '50', ...atReach } }));
+    for (const size of [
+      { in: 'risk', amount: '50' },
+      { in: 'quote', amount: '5000' },
+      { in: 'free', amount: '0.5' },
+    ] as const) {
+      const made = await reviewed(tab, buy({ trail: TWO, size }));
       expect(made.words).toContain('Stop loss from 49,000');
-      expect(made.words).toContain('It follows 2% behind the highest price BTC reaches');
+      expect(made.words).toContain('It trails 2% behind the highest price BTC reaches');
     }
   });
 
@@ -88,7 +92,7 @@ describe('a stop that follows the price', () => {
     const made = await reviewed(tab, more);
     expect(made.preview.cover).toMatchObject({ taken: true, trail: TWO, stop: '50960' });
     expect(made.words).toContain('The added 0.1 BTC gets a stop loss of its own from 50,960');
-    expect(made.words).toContain('It follows 2% behind the highest price BTC reaches');
+    expect(made.words).toContain('It trails 2% behind the highest price BTC reaches');
     expect(await press(tab, more)).toMatchObject({ result: 'accepted' });
     x.priceTo(BTC, '55000');
     expect(stops().map((o) => [o.amount, o.trigger?.price])).toEqual(
@@ -99,7 +103,7 @@ describe('a stop that follows the price', () => {
     );
     const written = await reviewed(tab, { ...more, stop: '53900' } as Draft);
     expect(written.preview.cover).toMatchObject({ taken: true, still: true, stop: '53900' });
-    expect(written.words).toContain('That stop loss stays there; only the one you have follows the price.');
+    expect(written.words).toContain('This stop loss is fixed. The existing one still trails the price.');
     const rungs = await reviewed(tab, {
       do: 'ladder',
       market: BTC,
@@ -112,7 +116,7 @@ describe('a stop that follows the price', () => {
       target: 'none',
       cover: 'as meant',
     });
-    expect(rungs.words).toContain('That stop loss stays there; only the one you have follows the price.');
+    expect(rungs.words).toContain('This stop loss is fixed. The existing one still trails the price.');
     x.priceTo(BTC, '53900');
     expect(x.held(BTC)).toBe('0');
   });
@@ -166,7 +170,7 @@ describe('a stop that follows the price', () => {
     expect(stops()).toHaveLength(2);
     const still: Draft = { do: 'protect', market: BTC, stop: '48500', target: 'keep' };
     expect((await reviewed(tab, still)).words).toBe(
-      'Set the stop loss of your BTC long at a mark price of 48,500, for all of it. Your stop loss no longer follows the price. After that the stop losses at 49,000 are cancelled.',
+      'Set the stop loss of your BTC long at a mark price of 48,500, for all of it. Your stop loss no longer trails the price. After that the stop losses at 49,000 are cancelled.',
     );
     expect(await press(tab, still)).toMatchObject({ result: 'accepted' });
     expect(stops()).toMatchObject([{ amount: '0.8', trigger: { price: '48500' } }]);
@@ -237,7 +241,7 @@ describe('a stop that follows the price', () => {
     const entry = x.resting(BTC).find((o) => !o.trigger)!.venueClientOrderId!;
     x.fill(entry, '0.1');
     const made = await reviewed(tab, { do: 'cancel', orders: [entry], market: BTC });
-    expect(made.words).toContain('Your stop that follows by 2% is put back on the 0.1.');
+    expect(made.words).toContain('Your 2% trailing stop is put back on the 0.1.');
     expect(await press(tab, { do: 'cancel', orders: [entry], market: BTC })).toMatchObject({ result: 'accepted' });
     expect(stops()).toMatchObject([{ remaining: '0.1', trigger: { trail: { by: 'percent', retracement: '2' } } }]);
   });
@@ -267,5 +271,83 @@ describe('the sums of a trail', () => {
     expect(trailTo(TWO, 'long', '50000', '48500')).toEqual({ by: 'percent', away: '3' });
     expect(trailTo({ by: 'price', away: '10' }, 'short', '50000', '50750')).toEqual({ by: 'price', away: '750' });
     expect(trailTo(TWO, 'long', '50000', '50500')).toBeNull();
+  });
+});
+
+// Hyperliquid: such a stop is an action of its own, without a name of ours (its test network, 1 Jan 2027).
+describe('where a stop that follows goes out alone', () => {
+  const alone = (over: object = {}) => {
+    const made = world();
+    Object.assign(made.x.state, { trailsAlone: true, severalTargets: true, byPart: true, ...over });
+    return made;
+  };
+  const shown = (orders: ReturnType<ReturnType<typeof alone>['stops']>) =>
+    orders.map((o) => [o.amount, o.trigger?.price, o.trigger?.trail?.retracement]);
+
+  it('leaves with a plain stop, and the one that follows takes its place once the trade is open', async () => {
+    const { x, tab, stops } = alone();
+    const made = await reviewed(tab, buy({ trail: TWO }));
+    expect(made.words).toContain('It trails 2% behind the highest price BTC reaches');
+    expect(await press(tab, buy({ trail: TWO }))).toMatchObject({ result: 'accepted', protected: true });
+    expect(shown(stops())).toEqual([['0.4', '49000', '2']]);
+    x.priceTo(BTC, '55000');
+    x.priceTo(BTC, '53900');
+    expect(x.held(BTC)).toBe('0');
+  });
+
+  it('follows for all of an order with several targets, which keep standing', async () => {
+    const { x, tab, stops } = alone();
+    const targets = [
+      { at: '55000', share: '0.5' },
+      { at: '60000', share: '0.5' },
+    ];
+    await press(tab, buy({ trail: TWO, target: '55000', targets }));
+    expect(shown(stops())).toEqual([['0.4', '49000', '2']]);
+    x.priceTo(BTC, '55000');
+    expect([x.held(BTC), x.resting(BTC).filter((o) => o.trigger?.role === 'take_profit').length]).toEqual(['0.2', 1]);
+  });
+
+  it('keeps the plain stop and says so when the one that follows is refused, and only what filled is guarded', async () => {
+    const { x, tab, stops } = alone();
+    x.faults.set(BTC, 'half');
+    await press(tab, buy({ trail: TWO }));
+    expect(shown(stops())).toEqual([['0.2', '49000', '2']]);
+    const other = alone();
+    let n = 0;
+    other.x.state.onTheWay = () => {
+      n += 1;
+      if (n === 2) other.x.faults.set(BTC, 'stops');
+    };
+    const answer = await press(other.tab, buy({ trail: TWO }));
+    expect(answer).toMatchObject({ result: 'accepted', protected: true });
+    expect(JSON.stringify(answer)).toContain("Your stop loss is at 49,000 and doesn't trail the price.");
+    expect(shown(other.stops())).toEqual([['0.4', '49000', undefined]]);
+  });
+
+  it('is set on an open trade, gets another distance and is taken off, each by its number', async () => {
+    const { tab, stops } = alone();
+    await press(tab, buy());
+    expect(await press(tab, follow(TWO))).toMatchObject({ result: 'accepted' });
+    expect(shown(stops())).toEqual([['0.4', '49000', '2']]);
+    expect(await press(tab, follow({ by: 'percent', away: '3' }))).toMatchObject({ result: 'accepted' });
+    expect(shown(stops())).toEqual([['0.4', '48500', '3']]);
+    expect(await press(tab, { do: 'protect', market: BTC, stop: 'none', target: 'keep' })).toMatchObject({ result: 'accepted' });
+    expect(stops()).toEqual([]);
+  });
+
+  it('is refused on an order that waits, and what is added at a limit gets a stop that stays', async () => {
+    const { tab, stops } = alone();
+    expect(await tab.review(buy({ trail: TWO, kind: 'limit', price: '49500' }))).toMatchObject({ refused: 'next.trail_once_open' });
+    await press(tab, buy({ trail: TWO }));
+    const more = buy({ kind: 'limit', price: '49500', stop: 'none', cover: 'as meant', size: { in: 'base', amount: '0.1' } });
+    const made = await reviewed(tab, more);
+    expect(made.preview.cover).toMatchObject({ taken: true, still: true });
+    await press(tab, more);
+    expect(shown(stops())).toEqual(
+      expect.arrayContaining([
+        ['0.4', '49000', '2'],
+        ['0.1', '49000', undefined],
+      ]),
+    );
   });
 });

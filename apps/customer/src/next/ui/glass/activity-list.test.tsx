@@ -231,12 +231,12 @@ test('what is still being read is one line under the list, and nothing stands ab
   expect(box.querySelector('.a-lines')!.firstElementChild!.querySelectorAll('[data-line]')).toHaveLength(1);
   expect(box.querySelector('.a-lines')!.textContent).not.toContain('TEST list');
   const rest = box.querySelector('.rest')!;
-  expect(rest.textContent).toBe('Still reading 8 more lists.');
+  expect(rest.textContent).toBe('Loading 8 more lists.');
   act(() => rest.querySelector('button')!.click());
   for (const one of eight) expect(rest.textContent).toContain(one);
 });
 
-// Catches: "Nothing fits" under the Funding filter right above "Still reading one more list." (#19589).
+// Catches: "Nothing fits" under the Funding filter right above "Loading one more list." (#19589).
 test('a filter says that nothing fits only once every list was read', async () => {
   const says = async (coming?: readonly string[]): Promise<string> => {
     const now: Known<Activity> = {
@@ -251,7 +251,7 @@ test('a filter says that nothing fits only once every list was read', async () =
   };
   const waits = await says(['Funding couldn’t be read']);
   expect(waits).not.toContain('Nothing fits');
-  expect(waits).toContain('Still reading one more list.');
+  expect(waits).toContain('Loading one more list.');
   expect(await says()).toContain('Nothing fits');
 });
 

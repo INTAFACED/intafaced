@@ -670,6 +670,18 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           ...(x.needs
             ? [act('go', x.needs.what === 'signature' ? 'Sign it' : x.needs.what === 'code' ? 'Type the code…' : 'Go on', reply(s, x))]
             : []),
+          ...(x.raise && !x.endedAt
+            ? [
+                act(
+                  'raise',
+                  `Raise the fee to at most ${x.raise.most} ${x.raise.asset}`,
+                  work(async () => {
+                    const a = await m.reply(x.id, { raise: x.raise!.most });
+                    return 'refused' in a ? told(a.words, false) : told('The network is offered more for it. It stays one payment.');
+                  }),
+                ),
+              ]
+            : []),
           act('open', 'Show where it is', room(s, 'money', x.id)),
           ...(x.needs?.what === 'signature'
             ? [
@@ -786,9 +798,19 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     // The first minutes
     const { picking } = p;
     if (picking)
-      one('wallet', 'My wallet', 'make create first connect choose another metamask rabby ledger back up seed key safe address', {
-        to: 'go',
-        run: () => picking.set(true),
+      one(
+        'wallet',
+        'My wallet',
+        'make create first connect choose another metamask rabby ledger back up seed key safe address lost phone recover export',
+        {
+          to: 'go',
+          run: () => picking.set(true),
+        },
+      );
+    if (p.wallets && val(p.wallets.read())?.made?.back)
+      o('stop new passkey', 'Stop the new passkey for my wallet', 'cancel recovery stolen hacked security not me', {
+        do: 'get back into the wallet',
+        step: 'stop',
       });
     if (who?.invitedBy?.until) o('invite', 'Say who invited me', 'invite referral friend', { do: 'accept the invite' });
     // Who I am
@@ -995,7 +1017,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           t.id === 'app'
             ? 'Take this device’s permission to trade back'
             : t.id === 'stops'
-              ? 'Take back the permission for stop loss and targets'
+              ? 'Take back the permission for stop losses and take profits'
               : `Take the permission to trade back from ${t.program ?? (p.devices && val(p.devices.read()))?.list.find((d) => d.id === t.device)?.name ?? 'another device'}`,
           'revoke end remove away agent session stop trading from for me lost phone device',
           { do: 'stop trading for me', id: t.id },

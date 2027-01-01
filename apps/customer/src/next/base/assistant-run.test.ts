@@ -63,7 +63,7 @@ it('knows that a start which ended before it began never traded, with or without
 
 it('ages the list separately from the last trading figures and a failed read', () => {
   const job = partial<AssistantJob>({ id: 'J' });
-  const run = partial<AloneRun>({ id: 'J', state: 'running', made: { at: 1000, today: '0', total: '0', worth: '500' } });
+  const run = partial<AloneRun>({ id: 'J', state: 'running', made: { at: 1000, today: '0' }, inAll: '0' });
   const before = { is: 'known' as const, at: 1000, value: [run] };
   const later = { ...before, at: 21000 };
   expect(runState(job, before, 21000)).toBe('unknown');

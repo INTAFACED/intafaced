@@ -26,6 +26,14 @@ it.each([
   ['short sol 5x with $50.50 margin stop 104', 'short sol $252.5 5x stop 104'],
   ['add 500 to my eth', 'add 500 to eth'],
   ['half off, and the stop to where I got in', 'close half and stop to entry'],
+  ['can i afford long btc 5000 stop 2%', 'long btc 5000 stop 2%'],
+  ['can i afford a $5000 btc long?', 'long btc $5000'],
+  ['can i afford a 0.5 btc long stop 2%', 'long 0.5 btc stop 2%'],
+  ['do i have enough for a $300 eth short stop 104', 'short eth $300 stop 104'],
+  ['can i afford 500 of sol stop 3%', 'long sol $500 stop 3%'],
+  ['can i afford 2 btc stop 2%', 'long 2 btc stop 2%'],
+  ['could I still afford another sol long', 'long sol'],
+  ['can i afford eth', 'long eth'],
 ])('“%s” goes on as “%s”', (typed, line) => expect(read(typed)).toEqual({ line, ask: null }));
 
 // Catches: a side, an amount or a price taken for granted. Each of these leaves one thing open, and the lines answer it.
@@ -46,6 +54,8 @@ it.each([
   ['can i afford another 1000 on btc', /get out/, ['long btc $1000 stop 2%', 'long btc $1000 stop 5%', 'long btc $1000 no stop']],
   ['can i afford this?', /Which trade/, []],
   ['can I afford 2 btc?', /get out/, ['long 2 btc stop 2%', 'long 2 btc stop 5%', 'long 2 btc no stop']],
+  ['can i afford this trade?', /Which trade/, []],
+  ['can i afford a 20 btc long stop 2%', /Dollars or coins/, ['long btc $20 stop 2%', 'long 20 btc stop 2%']],
   ['close eth and go long btc with 500 dollars stop 95', /two orders/, ['close eth', 'long btc with 500 dollars stop 95']],
 ])('“%s” asks one thing', (typed, words, next) => {
   expect(read(typed)).toMatchObject({ line: null, ask: { next } });
@@ -71,4 +81,7 @@ it.each([
   'buy eth when it hits 90',
   'long btc $500 stop 2%',
   'go long eth 10x with 1.000 of my own money',
+  'can i afford my rent',
+  'can i afford a house',
+  'can i afford to close btc',
 ])('“%s” is left as it was typed', (typed) => expect(read(typed)).toBeNull());

@@ -69,7 +69,7 @@ export function staleReview(
 /** Asked for before anything is sent, so these words don't say that nothing was. */
 export const TRADING_FIRST: Refusal = {
   refused: 'trade.venue_session_needed',
-  words: 'Allow trading in this browser first, only this once. It can trade for you, and never withdraw.',
+  words: 'First allow this browser to send your orders, only this once. It can never withdraw.',
   allow: 'trading',
 };
 /** Said instead of it in a frozen account, where our service gives no permission to trade. */
@@ -186,7 +186,11 @@ export const waitsForPrices = (coin: string): string => `Waiting for fresh ${coi
 
 export const EXCHANGE_AWAY = "The exchange can't be reached right now.";
 
+const LOCKED = 'This opens more than is allowed right now. You can still close, cancel and take money out. Nothing was sent.';
 const OWN_WORDS: Readonly<Record<string, string>> = {
+  // Theirs says what the lock on real money lacks, which is for us (packages/real-money-lock).
+  'trade.venue.real_money_locked': LOCKED,
+  real_money_locked: LOCKED,
   'trade.email_proof_required': 'Confirm your email address first. Nothing was sent.',
   'trade.venue_session_needed': 'Allow trading in this tab first. Nothing was sent.',
   'trade.venue_session_key_gone': 'Trading is no longer allowed in this tab. Allow it again. Nothing was sent.',
@@ -244,7 +248,7 @@ const ENDED_BY: Record<VenueEndReason, string> = {
   self_trade: 'it would have met an order of your own',
   margin: 'there wasn’t enough free money for it',
   reduce_only: 'there was nothing left to close',
-  liquidated: 'the exchange closed a trade by force',
+  liquidated: 'a position was liquidated',
   delisted: 'the exchange took this market away',
   open_interest_cap: 'this market was full',
   no_liquidity: 'nobody traded at that price',

@@ -4,7 +4,17 @@
  * has sent, or a receipt (`one-place.test.ts`).
  */
 import { callWords } from '@intafaced/contracts/protocol-embedded-wallet';
-import { blockAt, DEEP, isUnder, landed, quantityOf, type AskNetwork, type Block, type Landed } from '@intafaced/contracts/in-a-block';
+import {
+  blockAt,
+  DEEP,
+  isUnder,
+  landed,
+  quantityOf,
+  settledBlock,
+  type AskNetwork,
+  type Block,
+  type Landed,
+} from '@intafaced/contracts/in-a-block';
 import { withRoom, type Handed } from './last-sent';
 import { lostWords } from './owner-words';
 import type { SendResult } from './provider-client';
@@ -73,20 +83,34 @@ export async function fateByHash(ask: Asks, hash: string): Promise<Fate> {
   return at && at.is !== 'unseen' ? told(at, hash) : waits(hash);
 }
 
-const countOf = async (ask: Asks, address: string, at: string): Promise<bigint | null> =>
+/** Whether it is there for good: it did what it says, in a block that nothing takes back any more. False also where nobody could say. */
+export async function staysIn(ask: Asks, hash: string): Promise<boolean> {
+  const at = await landed(ask, hash);
+  return at?.is === 'done' && at.block !== null && (await isUnder(ask, at.block, at.blockHash));
+}
+
+const countOf = async (ask: Asks, address: string, at: string | { readonly blockHash: string }): Promise<bigint | null> =>
   quantityOf(await ask('eth_getTransactionCount', [address, at]));
 const heightOf = (height: bigint): string => `0x${height.toString(16)}`;
 
-/** How many of this wallet lie so deep under that block that no other one takes them back. Null: nobody could say. */
+/**
+ * How many of this wallet are in blocks that nothing takes back. Null: nobody could say. `under`: asked through our service, whose nodes can be asked of one
+ * very block. Not every wallet that somebody brought can be.
+ */
 async function settledOf(ask: Asks, address: string, under?: Block): Promise<bigint | null> {
   const top = under ?? (await blockAt(ask, 'latest'));
-  if (!top) return null;
-  if (top.height < DEEP) return 0n;
-  const height = top.height - DEEP;
-  const at = await blockAt(ask, height);
-  const count = at && (await countOf(ask, address, heightOf(height)));
+  const at = top && (await settledBlock(ask, top));
+  if (at === 'none') return 0n;
+  const count = at && (await countOf(ask, address, under ? { blockHash: at.hash } : heightOf(at.height)));
   // It was counted in that very block, so it still has to stand there afterwards.
-  return at && (await isUnder(ask, height, at.hash)) ? count : null;
+  return at && (await isUnder(ask, at.height, at.hash)) ? count : null;
+}
+/**
+ * The same of a wallet that they brought, for what leaves next. On a real network it takes a quarter of an hour until a block is final, and whoever paid a
+ * moment ago would wait as long with the next payment. So here the last blocks are enough. Nobody is told by it that something never comes.
+ */
+async function nearlySettledOf(ask: Asks, address: string, top: Block): Promise<bigint | null> {
+  return top.height < DEEP ? 0n : countOf(ask, address, heightOf(top.height - DEEP));
 }
 
 interface Found {
@@ -218,7 +242,7 @@ export async function canStillLand(
   if (!top) return null;
   const used = await countOf(ask, address, heightOf(top.height));
   if (used === null) return null;
-  const settled = used === 0n ? 0n : await settledOf(ask, address, top);
+  const settled = used === 0n ? 0n : await (handedIn ? settledOf : nearlySettledOf)(ask, address, top);
   if (settled === null) return null;
   const counts = (nonce: bigint): boolean => taking === null || nonce !== BigInt(taking);
   const rows = handedIn && (await handedIn(Number(settled < used ? settled : used)).catch(() => null));

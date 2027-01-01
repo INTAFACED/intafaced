@@ -287,6 +287,43 @@ describe('the ticket', () => {
     }
   });
 
+  // Catches: an Enter after "+" that adds an order nobody asked for instead of reviewing the ones that stand there.
+  test('leaves the cursor in Size when an order is added, and its key never turns the ladder off', async () => {
+    await desk();
+    const ask = () => act(async () => shown({ instruction: { market: BTC, action: 'Ladder' } }));
+    await ask();
+    expect(last()).toMatchObject({ do: 'ladder', count: 3 });
+    expect(document.activeElement).toBe(input('Size'));
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    document.querySelector('[aria-label="One order more"]')!.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    await type('From', '49100');
+    await ask();
+    expect(last()).toMatchObject({ do: 'ladder', from: '49100', count: 3 });
+  });
+
+  // Catches: a digit or an Enter in the leverage panel that goes to the order behind it, or a letter that changes more than the margin.
+  test('takes the margin and the leverage from the keyboard, and Shift+Enter asks for exactly those', async () => {
+    await desk();
+    const panel = document.querySelector('.ticket .marginPop')!;
+    await act(async () => void panel.dispatchEvent(Object.assign(new Event('toggle'), { newState: 'open' })));
+    const key = (name: string, more: KeyboardEventInit = {}) =>
+      act(async () => {
+        const on = panel.contains(document.activeElement) ? document.activeElement! : panel.querySelector('button')!;
+        on.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...more }));
+      });
+    await key('i');
+    expect(document.activeElement).toBe(input('Leverage'));
+    await act(async () => panel.querySelector('button')!.focus());
+    await key('5');
+    expect(document.activeElement).toBe(input('Leverage'));
+    expect(input('Leverage')!.value).toBe('5');
+    await key('Enter', { shiftKey: true });
+    expect(text('[role=dialog], dialog')).toContain('5×');
+    expect(text('[role=dialog], dialog')).toContain('solated');
+    expect(answer).toBeNull();
+  });
+
   // Catches: Review moving as a ladder gets its first quote, or space left behind on a single limit order.
   test('reserves the rows for the chosen order count and releases them on leaving Ladder', async () => {
     await laddered();
@@ -565,7 +602,7 @@ describe('the review and its receipt', () => {
   const summary = [
     'Buy 0.061 BTC with 3 orders between 48,500 and 49,500.',
     'Each has its own stop loss at 47,530.',
-    'They are sent one after another; if one is refused or has no answer, the rest are not sent.',
+    'Orders are sent in sequence. If one is rejected or unconfirmed, the rest aren’t sent.',
   ].join(' ');
   const confirm = async () => {
     await press('Confirm');
@@ -586,7 +623,7 @@ describe('the review and its receipt', () => {
   // Catches: a yes to three orders of which only the sum is shown, or a margin and a loss of one of them said as those of all.
   test('says each price and size, the average, the margin and the loss of all of them before the one press', async () => {
     await reviewed();
-    expect(text('dialog .statement')).toBe('Set your leverage in BTC to 1×, cross margin. ' + summary);
+    expect(text('dialog .statement')).toBe('Set BTC leverage to 1×, cross margin. ' + summary);
     expect(rungs('dialog')).toEqual(THREE);
     expect(facts()).toEqual(
       expect.arrayContaining(['Average if all fill49,008', 'Order value$2,989.50', 'Reserved$20,000.00 → $22,989.50']),
@@ -724,7 +761,7 @@ describe('the review and its receipt', () => {
     await reviewed();
     await confirm();
     // The leverage that was set first is told, and is no fourth order.
-    expect(receipt()).toEqual({ title: '3 orders placed', role: 'status', each: ['Set your leverage in BTC to 1×, cross margin.'] });
+    expect(receipt()).toEqual({ title: '3 orders placed', role: 'status', each: ['Set BTC leverage to 1×, cross margin.'] });
     expect(rungs('.receipt')).toEqual(THREE);
     // The engine calls nothing protected while all of them wait, and each has its stop with it all the same.
     expect(answer).toMatchObject({ result: 'accepted', protected: false });
@@ -754,7 +791,7 @@ describe('the review and its receipt', () => {
       [null, 'stops', null],
       '1 of 3 orders placed',
       [
-        '! Order 1 of 3 (buy 0.021 BTC at 49,500) was placed. The exchange turned down the target at 52,000.',
+        '! Order 1 of 3 (buy 0.021 BTC at 49,500) was placed. The exchange turned down the take profit at 52,000.',
         "! Order 2 of 3 (buy 0.02 BTC at 49,000) wasn't sent.",
         "! Order 3 of 3 (buy 0.02 BTC at 48,500) wasn't sent.",
       ],
@@ -775,7 +812,7 @@ describe('the review and its receipt', () => {
     expect(said.title).toBe(title);
     expect(said.role).toBe('alert');
     expect(said.each.slice(0, 3)).toEqual(each);
-    expect(said.each[3]).toBe('Set your leverage in BTC to 7×, isolated margin.');
+    expect(said.each[3]).toBe('Set BTC leverage to 7×, isolated margin.');
     expect(x.resting(BTC).filter((one) => !one.trigger)).toHaveLength(1);
   });
 
@@ -808,6 +845,6 @@ describe('the review and its receipt', () => {
       ];
     const out = { result: 'accepted', filled: '0', price: null, orders: ['entry', 'target'], protected: false, parts } as const;
     await act(async () => root.render(<Laddered out={out} sealed={partial<Reviewed>({ draft, preview: {} as never })} close={() => {}} />));
-    expect(stopSaid()).toBe('A stop loss or a target is missing · Check open orders');
+    expect(stopSaid()).toBe('A stop loss or a take profit is missing · Check open orders');
   });
 });

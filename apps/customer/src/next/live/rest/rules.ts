@@ -31,7 +31,7 @@ import {
   type Trading,
 } from '../../base/reviews';
 import type { Draft, Live, Order, Outcome, Plug, Position, Reviewed, Time } from '../../plug';
-import type { AloneRun } from '../../plug/alone';
+import type { AlsoRun } from '../../plug/also';
 import type { Answer, Before } from '../../plug/person';
 import type { Rest, RestOrder, Rules } from '../../plug/rest';
 import { compare, dec, ZERO } from '../orders/amounts';
@@ -53,7 +53,7 @@ export interface RulesDeps {
   positions: Live<readonly Position[]>;
   names: Names;
   /** What trades by itself for them: a limit for a day ends it. */
-  ideas: Live<readonly AloneRun[]>;
+  ideas: Live<readonly AlsoRun[]>;
   review: (draft: Draft) => ReturnType<Plug['review']>;
   send: (reviewed: Reviewed) => Promise<Outcome>;
   /** It was placed here, so it can be cancelled here. */
@@ -223,6 +223,11 @@ export function createRules(deps: RulesDeps): Required<Pick<Rest, 'rules' | 'bef
     const mode = to?.hard ? 'blocking' : 'advisory';
     const set = to?.from === 'tomorrow' ? DAILY_LOSS_SET_FOR_TOMORROW : DAILY_LOSS_SET;
     const asked = to ? await api.call(set, { owner, limit: to.most, mode }) : await api.call(DAILY_LOSS_OFF, { owner });
+    // The exchange is away, and the service says so before it changes anything.
+    if (!asked.ok && asked.code === 'trade.daily_loss_unavailable') {
+      deps.again();
+      return { result: 'refused', code: asked.code, words: UNREAD };
+    }
     // Setting the same thing twice changes nothing, so what stands now is the answer that was lost.
     const now = asked.ok || turnedDown(asked) ? asked : await api.call(DAILY_LOSS_GET, { owner });
     deps.again();

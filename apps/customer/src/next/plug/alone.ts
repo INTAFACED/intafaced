@@ -83,9 +83,9 @@ export interface AloneRun {
   readonly stop: Dec;
   readonly test: string | null;
   readonly limits: AloneLimits;
-  /** What it made, with what is open at the price of now, its fees and its funding. Null: not known right now. */
-  readonly made: { readonly today: Dec; readonly total: Dec; readonly worth: Dec; readonly at: Time } | null;
-  /** What it made in all. Known also while today isn't, and after its account went to a newer one. Null: not known, or it never began. */
+  /** What it made today, with what is open at the price of now, its fees and its funding. Null: not known right now. */
+  readonly made: { readonly today: Dec; readonly at: Time } | null;
+  /** What it made in all, for every page that says it. Known also while today isn't, and after its account went to a newer one. Null: not known, or it never began. */
   readonly inAll: Dec | null;
   /** What lies in its account, open trades included. Known also while `made` isn't. Null: not known right now, or a newer one has it. */
   readonly worth: Dec | null;
@@ -143,9 +143,7 @@ export interface AloneTrade {
 /** What it really did, to lay beside its test. */
 export interface AloneResult {
   readonly money: Dec;
-  readonly net: Dec;
-  readonly netPercent: Dec;
-  /** What of `net` its trades, what is open now and the funding don't explain. */
+  /** What of all it made (`inAll` of its run) its trades, what is open now and the funding don't explain. */
   readonly unexplained?: Dec;
   readonly from: Time | null;
   readonly until: Time;
@@ -159,7 +157,7 @@ export interface AloneResult {
 /** One thing that may still trade without them. */
 export interface AloneActs {
   readonly id: string;
-  readonly kind: 'strategy' | 'recurring_buy' | 'order_in_parts' | 'agent_plan' | 'assistant' | 'armed_entry' | 'wallet' | 'elsewhere';
+  readonly kind: 'strategy' | 'order_in_parts' | 'agent_plan' | 'assistant' | 'armed_entry' | 'wallet' | 'elsewhere';
   readonly name: string | null;
   /**
    * `on`: it may open something. `leaving`: it is stopped, and an order that had left before has no answer yet, so it may still open something.
@@ -213,8 +211,6 @@ export interface AlonePart {
   readonly now: Live<AloneNow>;
   /** This person's own, the newest first. */
   readonly runs: Live<readonly AloneRun[]>;
-  /** What lies in the accounts of these ideas. The total has it as a place of its own (`live/money/ideas.ts`). Null: nothing. `worth` null: it can't be read right now. */
-  readonly money: Live<{ readonly worth: Dec | null; readonly trades: boolean } | null>;
   /**
    * What lies in each account that the next idea of the open wallet can take over, because the idea before it is over and holds nothing. Our service
    * takes the one with the most that isn't more than was asked for. Null: that one can't be read. Empty: a new account is opened.

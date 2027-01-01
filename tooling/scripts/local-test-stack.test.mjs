@@ -396,7 +396,7 @@ console.log('local-test-stack: 6 refusal checks passed');
       }
       if (venue === 'practice') assert.equal(trade.TRADE_VENUE_DAY_LINES_PACE_MS, '1000', 'practice paces day lines');
       if (venue === 'on') {
-        assert.equal(trade.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, undefined, 'simulator keeps fast balance watch');
+        assert.equal(trade.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, '1000', 'simulator keeps fast balance watch');
       }
     }
   } finally {
@@ -648,6 +648,12 @@ console.log('local-test-stack: a restart with a bad or different LOCAL_STACK_S2S
       opened ? [address, PLAN_SECRETS.moneyRooms] : [undefined, undefined],
       'on the beta it opens with its room',
     );
+    // A shop is paid from somebody's own wallet only where that wallet's payments run, and only with the count.
+    const { sharedDay } = await import('./local-stack-services/bank.mjs');
+    const pays = 'http://127.0.0.1:4038';
+    assert.equal(localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'bank').env.BANK_WALLET_URL, opened ? pays : undefined);
+    assert.deepEqual(sharedDay(PLAN_SECRETS, { PERSONAL_PAY_URL: pays }), {});
+    assert.equal(sharedDay(PLAN_SECRETS, { MONEY_URL: address }).BANK_WALLET_URL, undefined);
     // A test chain runs only beside a started stack, so here the wallet has no dollars to count, and asks nobody.
     const wallet = localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'protocol').env;
     assert.equal(wallet.PROTOCOL_MONEY_URL, undefined);
@@ -687,7 +693,8 @@ console.log('local-test-stack: a restart with a bad or different LOCAL_STACK_S2S
   const { betaPaths, stackEnv } = await import('../beta/beta-host.mjs');
   const keys = ['LOCAL_STACK_LIVE_TEST_NETWORK', 'LOCAL_STACK_DESK_OUTSIDE_SOURCES'];
   const before = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
-  const outside = (env) => Object.fromEntries(['TRADE_COIN_FACTS_SOURCE'].filter((k) => k in env).map((k) => [k, env[k]]));
+  const outside = (env) =>
+    Object.fromEntries(['TRADE_COIN_FACTS_SOURCE', 'TRADE_DAY_RATES_SOURCE'].filter((k) => k in env).map((k) => [k, env[k]]));
   const tradeEnvWith = (switches) => {
     for (const k of keys) delete process.env[k];
     Object.assign(process.env, switches);
@@ -778,6 +785,19 @@ await build;
     assert.equal(envOf(plain, 'protocol').PROTOCOL_EMBEDDED_WALLET_PROVIDER, 'TEST:test');
     process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET = 'turnkey';
     assert.throws(() => localTestServiceEnvs(PLAN_SECRETS), /LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=turnkey needs TURNKEY_ORGANIZATION_ID/);
+
+    // The stand-in's own key, and never beside a public address. With the owner's keys nobody is offered a mailed code: the wait is the owner's to say.
+    const { walletProvider } = await import('./local-stack-services/identity.mjs');
+    const turnkey = { LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey' };
+    const standIn = { ...turnkey, LOCAL_STACK_TEST_OWNER_PROVIDER: 'http://127.0.0.1:4999' };
+    const none = () => assert.fail("the owner's keys are not read");
+    const env = walletProvider({ vendorKeys: none }, standIn);
+    assert.equal(env.TURNKEY_TEST_URL, 'TEST:http://127.0.0.1:4999');
+    assert.ok(Number(env.IDENTITY_WALLET_RECOVERY_WAIT_SECONDS) > 0);
+    assert.throws(() => walletProvider({ vendorKeys: none, PUBLIC_ORIGIN: 'https://beta.example' }, standIn), /without a public address/);
+    assert.deepEqual(walletProvider({ vendorKeys: () => ({ KEYS: 'the owner’s' }), PUBLIC_ORIGIN: 'https://beta.example' }, turnkey), {
+      KEYS: 'the owner’s',
+    });
   } finally {
     if (prior === undefined) delete process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET;
     else process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET = prior;

@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import type { ServiceName } from './service-keys.js';
-import type { Context } from './trpc.js';
 import { guestReceiptEvidence } from './guest-notifications.js';
 
 export const GUEST_VERIFICATION_PROCEDURES = {
@@ -68,10 +67,8 @@ export const guestVerificationSendInputSchema = z
 export type GuestVerificationSendInput = z.infer<typeof guestVerificationSendInputSchema>;
 
 export const guestVerificationGetInputSchema = z.object({ businessKey: z.string().regex(GUEST_VERIFICATION_KEY) }).strict();
-export type GuestVerificationGetInput = z.infer<typeof guestVerificationGetInputSchema>;
 
 export const guestVerificationEraseInputSchema = z.object({ guestRequestId }).strict();
-export type GuestVerificationEraseInput = z.infer<typeof guestVerificationEraseInputSchema>;
 export const guestVerificationEraseReceiptSchema = z
   .object({
     guestRequestId,
@@ -110,9 +107,3 @@ export const guestVerificationReceiptSchema = z
   .strict()
   .superRefine(guestReceiptEvidence);
 export type GuestVerificationReceipt = z.infer<typeof guestVerificationReceiptSchema>;
-
-export interface GuestVerificationContract {
-  send(context: Context, input: GuestVerificationSendInput): Promise<GuestVerificationReceipt>;
-  get(context: Context, input: GuestVerificationGetInput): Promise<GuestVerificationReceipt | null>;
-  erase(context: Context, input: GuestVerificationEraseInput): Promise<GuestVerificationEraseReceipt>;
-}

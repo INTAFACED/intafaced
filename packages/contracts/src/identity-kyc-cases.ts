@@ -26,7 +26,6 @@ export const kycCaseSchema = z.object({
 export type KycCase = z.infer<typeof kycCaseSchema>;
 
 export const kycHistoryOutputSchema = z.object({ cases: z.array(kycCaseSchema) });
-export type KycHistory = z.infer<typeof kycHistoryOutputSchema>;
 
 export const kycStaffCaseSchema = kycCaseSchema.extend({
   screeningHeld: z.boolean(),
@@ -34,4 +33,3 @@ export const kycStaffCaseSchema = kycCaseSchema.extend({
 export type KycStaffCase = z.infer<typeof kycStaffCaseSchema>;
 
 export const kycHistoryForOutputSchema = z.object({ cases: z.array(kycStaffCaseSchema) });
-export type KycHistoryFor = z.infer<typeof kycHistoryForOutputSchema>;

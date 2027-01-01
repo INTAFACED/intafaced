@@ -274,6 +274,20 @@ export class World {
       }),
     );
   }
+  /** As it was for whoever switched it on before 2 January 2027: their plan and their permits are for our first contract. */
+  async onTheFirst(who: Human, how: { keep: string }): Promise<void> {
+    if (this.running === null) throw new Error('nothing runs');
+    const { sql } = this.running.app;
+    await this.look(who, 'the network to be seen', (seen) => seen.asOf !== null && seen.savings !== null);
+    const body = { id: randomUUID(), ...how };
+    await this.ok(who, call.SAVINGS_WORDS, { body });
+    await sql`UPDATE plans SET savings = NULL WHERE id = ${body.id}`;
+    const { toSign } = await this.ok(who, call.SAVINGS_WORDS, { body });
+    const by = new Map((await this.signed(who, toSign)).map((one) => [one.part, one.signature]));
+    await sql`UPDATE plans SET signature = ${by.get('plan') ?? ''}, signed_at = now(), for_dollars = ${by.get('dollars') ?? ''}, for_shares = ${by.get('shares') ?? ''}
+      WHERE id = ${body.id}`;
+    await this.look(who, 'savings to be on', (seen) => seen.state === 'on');
+  }
   /** Reads what there is to sign, signs it with the wallet, and waits until it is on. */
   async switchOn(who: Human, how: { keep: string; most?: string }): Promise<void> {
     await this.look(who, 'the network to be seen', (seen) => seen.asOf !== null && seen.savings !== null);
@@ -384,6 +398,12 @@ export class World {
     if (this.running === null) throw new Error('nothing runs');
     const { sql } = this.running.app;
     await sql`UPDATE moves SET sent_at = now() + make_interval(secs => ${seconds}) WHERE user_id = ${who.id} AND over IS NULL AND sent_tx IS NOT NULL`;
+  }
+  /** Nothing of this person's goes into savings by itself for the next hour, as if something had held it until then. */
+  async putsNothingAway(who: Human): Promise<void> {
+    if (this.running === null) throw new Error('nothing runs');
+    const { sql } = this.running.app;
+    await sql`UPDATE people SET held_at = now() + interval '1 hour' WHERE user_id = ${who.id}`;
   }
   /** Off, and signed, and everything is back. */
   async switchOff(who: Human): Promise<Overview> {
@@ -506,7 +526,13 @@ export class World {
     return true;
   }
   /** Somebody sends what was promised to them. It fails when the network refuses it. */
-  async collect(who: Human, amount: string, { nonce, diesAt }: Order): Promise<void> {
+  async collect(who: Human, amount: string, order: Order): Promise<void> {
+    const { message: m, signature } = await this.payment(who, amount, order);
+    const args = [m.from, m.to, m.value, m.validAfter, m.validBefore, m.nonce, signature] as const;
+    await this.chain.stranger(USD, encodeFunctionData({ abi: PAY, functionName: 'transferWithAuthorization', args }));
+  }
+  /** What they sign at the dollars to pay somebody. */
+  async payment(who: Human, amount: string, { nonce, diesAt }: Order) {
     const message = { from: who.wallet.address, to: SHOP, value: units(amount), validAfter: 0n, validBefore: diesAt, nonce };
     const signature = await who.wallet.signTypedData({
       domain: { name: 'TEST USD', version: '1', chainId: 84532, verifyingContract: USD },
@@ -523,8 +549,7 @@ export class World {
       primaryType: 'TransferWithAuthorization',
       message,
     });
-    const args = [message.from, message.to, message.value, message.validAfter, message.validBefore, nonce, signature] as const;
-    await this.chain.stranger(USD, encodeFunctionData({ abi: PAY, functionName: 'transferWithAuthorization', args }));
+    return { message, signature };
   }
 }
 

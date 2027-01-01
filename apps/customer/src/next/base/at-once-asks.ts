@@ -1,7 +1,7 @@
 /** What the screen asks before one press may send an order (`at-once.ts`). Everything else opens its review, as it does while the switch is off. */
-import type { Dec, Draft, Known, Preview, Quote } from '../plug.ts';
+import type { AtOnce, Dec, Draft, Known, Preview, Quote } from '../plug.ts';
 import { REVIEW_FIRST, small } from './at-once.ts';
-import { cmp, mul } from './dec.ts';
+import { cmp, div, mul } from './dec.ts';
 
 /** So old a price may be, as in the review itself. */
 const FRESH_MS = 15_000;
@@ -23,6 +23,8 @@ export interface Pressed {
   readonly side: 'buy' | 'sell' | null;
   readonly quote: Known<Pick<Quote, 'bid' | 'ask'>>;
   readonly now: number;
+  /** What they said yes to. */
+  readonly yes: AtOnce;
   /** The leverage or the margin of this market is set first. */
   readonly sets: boolean;
 }
@@ -39,7 +41,7 @@ function near(side: 'buy' | 'sell', price: Dec, { bid, ask }: Pick<Quote, 'bid' 
     : bid !== null && cmp(price, mul(bid, PAST.sell, 'ceil')) >= 0;
 }
 /** Null: one press sends it. */
-export function reviewedFirst({ draft: d, preview: v, side, quote, now, sets }: Pressed): ReviewedFor | null {
+export function reviewedFirst({ draft: d, preview: v, side, quote, now, sets, yes }: Pressed): ReviewedFor | null {
   if (d.do === 'ladder') return 'several';
   if (d.do !== 'open' && d.do !== 'close') return 'says';
   if (d.do === 'open') {
@@ -47,15 +49,18 @@ export function reviewedFirst({ draft: d, preview: v, side, quote, now, sets }: 
     if (d.when !== undefined || typeof d.lasts === 'object' || d.lasts === 'now or never' || d.trail || v.cover?.trail || d.targets)
       return 'several';
   } else if (d.stopTo !== undefined || d.targetTo !== undefined || d.orders === 'cancel') return 'several';
-  if (d.kind !== 'limit') return 'market';
+  if (d.kind !== 'limit' && !yes.market) return 'market';
   if (sets) return 'leverage';
   if (quote.is !== 'known' || now - quote.at > FRESH_MS) return 'price';
-  const { value } = quote;
+  const { value } = quote,
+    /** At the market it is held to the worst price it may get, which goes out with it. */
+    price = d.kind === 'market' ? v.worst : d.price;
   // Of all warnings only this one goes along: it trades at once, close to the price that stands in the book.
   const told = v.problems.filter(
     (one) =>
       !(
         d.do === 'open' &&
+        d.kind === 'limit' &&
         one.field === 'price' &&
         one.weight === 'warns' &&
         side &&
@@ -63,8 +68,10 @@ export function reviewedFirst({ draft: d, preview: v, side, quote, now, sets }: 
         near(side, d.price!, value)
       ),
   );
-  if (told.length > 0 || v.removes?.length || v.effect === 'turns' || v.impact?.status === 'danger' || !v.size || !d.price || side === null)
+  if (told.length > 0 || v.removes?.length || v.effect === 'turns' || v.impact?.status === 'danger' || !v.size || !price || side === null)
     return 'says';
   if (side === 'sell' && value.bid === null) return 'price';
-  return small(side, v.size, d.price, value.bid) ? null : 'worth';
+  // The largest order is dollars. Where the market's list counts in another dollar coin, its price is in that coin.
+  const { rate = '1' } = v;
+  return rate !== null && small(side, v.size, price, value.bid, div(yes.most, rate, 'floor')) ? null : 'worth';
 }

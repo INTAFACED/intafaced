@@ -76,7 +76,7 @@ import {
   SECOND_GATE_URL,
   TEST_CHAIN_ID,
 } from './local-test-chain.mjs';
-import { CHAIN_KEEP_BUDGET_MS, chainKeptPath, keepChain, putChainBack } from './local-test-chain-kept.mjs';
+import { CHAIN_KEEP_BUDGET_MS, chainKeptPath, keepChain, putChainBack, runFromNow } from './local-test-chain-kept.mjs';
 import {
   anotherCheckoutsStack,
   claimSlot,
@@ -98,7 +98,7 @@ import {
 import { edgePrincipalPublicKeyFromPrivate, edgeTrust } from './edge-public-key.mjs';
 import { agentStart, cloudSession, memoryShort, onGithub, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
 import { buildCommand } from './build-scope.mjs';
-import { buildMarks, partsToSwitch, schemasBehind, sqlFiles, switchParts } from './stack-switch.mjs';
+import { buildMarks, partsToSwitch, schemasBehind, shutDoor, sqlFiles, switchParts } from './stack-switch.mjs';
 import { keepOlderFiles } from './older-files.mjs';
 import { garbledRead } from './read-again.mjs';
 import { packScripts } from './static-encoding.mjs';
@@ -2588,8 +2588,7 @@ async function runLoadedChain(record) {
   const impersonateAddrs = [...new Set([record.feeRelayer, ...CHAIN_IMPERSONATE].filter(Boolean))];
   for (const addr of impersonateAddrs) await rpcCall('anvil_impersonateAccount', [addr]);
   await rpcCall('evm_setAutomine', [false]);
-  // The copy brings the time it was made with it, so what a person sends now would say it was sent then.
-  await rpcCall('evm_setTime', [Math.floor(Date.now() / 1000)]);
+  await runFromNow({ ask: askChainLong });
   await rpcCall('evm_setIntervalMining', [chainBlockSeconds()]);
 }
 
@@ -3758,7 +3757,7 @@ async function cmdSwitch(flags) {
         host: beside && { ...beside, enter: () => stopHost().then(beside.enter) },
         keep: (part, rec) => keepProc(part.name, rec),
         pause: async () => {
-          writePrivate(pauseFile, `${new Date().toISOString()}\n`);
+          shutDoor(pauseFile);
           await sleep(300);
         },
         gone,
@@ -4391,6 +4390,27 @@ async function cmdStop(names = []) {
   releaseSlot();
 }
 
+/** How long the ledger gets to finish what it is posting. Whatever it hasn't posted by then Postgres takes back as a whole. */
+const LEDGER_ENDS_MS = 1_500;
+/**
+ * The machine is going down and gives everything of its user a few seconds together: the ledger first, then Postgres with a checkpoint of its
+ * own, and nothing else, because only these two hold what has to be there again. The records stay, so the next start finds what has gone.
+ */
+async function cmdPark() {
+  const began = Date.now();
+  const procs = readProcs();
+  const ledgers = ['ledger', 'ledger-2'].map((name) => procs[name]).filter((rec) => rec && ownedAlive(rec));
+  for (const rec of ledgers) process.kill(rec.pid, 'SIGTERM');
+  const ended = () => !ledgers.some(stillRuns);
+  while (!ended() && Date.now() - began < LEDGER_ENDS_MS) await sleep(25);
+  say(`  ledger: ${ledgers.length === 0 ? 'not running' : ended() ? 'stopped' : 'still at work, and Postgres goes without it'}`);
+  if (!pgRunning()) return say('  postgres: not running');
+  const r = pgServerTool('pg_ctl', ['-D', P.pgdata, '-m', 'fast', '-w', 'stop'], { encoding: 'utf8', env: baseEnv() });
+  if (r.status !== 0) fail(`postgres: stop failed: ${r.stderr.trim()}`);
+  writePostgresMark(STATE, null);
+  say(`  postgres: stopped, ${Date.now() - began} ms after the first word`);
+}
+
 function cmdPlan(flags) {
   validS2sMode();
   const defs = serviceDefs(PLAN_SECRETS);
@@ -4834,6 +4854,7 @@ async function runCli() {
   else if (cmd === 'build') await cmdBuild(rest);
   else if (cmd === 'switch') await cmdSwitch(rest);
   else if (cmd === 'stop') await cmdStop(rest);
+  else if (cmd === 'park') await cmdPark();
   else if (cmd === 'reap') cmdReap(rest);
   else if (cmd === 'plan') cmdPlan(rest);
   else if (cmd === 'csp-report') cmdCspReport(rest);

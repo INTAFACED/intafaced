@@ -120,12 +120,12 @@ export function createCoinStops(deps: CoinStopsDeps) {
     const was = [...new Set(old.map((one) => canonical(one.triggerPrice!)))];
     const wasWords = was.map(shown).join(' and ');
 
-    if (draft.target !== 'keep') stop('target', `A target on a coin is an order to sell that waits: “sell ${base.toLowerCase()} at …”.`);
+    if (draft.target !== 'keep') stop('target', `Take profit on a coin is a limit sell: “sell ${base.toLowerCase()} at …”.`);
     if (stops === null) stop('stop', 'Your stops on coins can’t be read right now, so none can be changed. Try again in a moment.');
     if (old.some(tied))
       stop(
         'stop',
-        `Your ${base} has a stop and a target tied together from today’s desk. Cancel that pair there first, then set a new stop.`,
+        `Your ${base} has a linked stop loss and take profit, set on the desk. Cancel that pair there first, then set a new stop loss.`,
       );
 
     let at: string | null = null;
@@ -323,7 +323,7 @@ export function createCoinStops(deps: CoinStopsDeps) {
       const old = read.data.orders.filter((one) => one.symbol === market && stands(one));
       if (old.some(tied))
         return refused(
-          refusal('next.tied_stop', `A pair of a stop and a target was set in ${coin} meanwhile. Nothing was sent. Review it again.`),
+          refusal('next.tied_stop', `A linked stop loss and take profit was set in ${coin} meanwhile. Nothing was sent. Review it again.`),
         );
       const firing = old.find((one) => one.status === 'firing');
       if (firing)
@@ -352,7 +352,6 @@ export function createCoinStops(deps: CoinStopsDeps) {
     },
   });
 }
-export type CoinStops = ReturnType<typeof createCoinStops>;
 /** For what a list shows: the sum of what these sell, never more than there is. */
 export const sells = (rows: readonly StopRow[], has: Scaled): Scaled => {
   const sum = rows.reduce((all, one) => add(all, dec(one.quantity) ?? ZERO), ZERO);

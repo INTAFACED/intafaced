@@ -16,6 +16,10 @@
       "types": "./dist/studies.d.ts",
       "default": "./dist/studies.js"
     },
+    "./own-line": {
+      "types": "./dist/own-line.d.ts",
+      "default": "./dist/own-line.js"
+    },
     "./scan": {
       "types": "./dist/scan.d.ts",
       "default": "./dist/scan.js"

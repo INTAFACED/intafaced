@@ -5,13 +5,23 @@
  * in and isn't over counts, at every number: the same thing never goes out under a second one. Only a stop for protected money waits for nothing.
  */
 import { callWords } from '@intafaced/contracts/protocol-embedded-wallet';
-import { madeWalletSendsOn } from '@intafaced/contracts/made-wallet-networks';
+import { madeWalletSendsOn, mostFeeOn } from '@intafaced/contracts/made-wallet-networks';
 import type { ProtocolEmbeddedWalletMaySignInput } from '@intafaced/contracts/protocol-embedded-wallet-send';
 import { isUnder, itself, quantityOf as quantity } from '@intafaced/contracts/in-a-block';
 import { standing, waitsUntil, withRoom, type Ask, type Handed, type Hex } from './last-sent';
 import { onWalletLeaving, visitNow } from './leaving';
+import type { Kept } from './owner-ways';
 import { LOST, NOT_THERE, nothingSent, type Press } from './nothing-sent';
-import type { ClientFailure, ClientResult, NodeRead, SendResult, WaitsFor, WalletTransaction } from './provider-client';
+import type {
+  ClientFailure,
+  ClientResult,
+  NodeRead,
+  NothingSent,
+  NotKnown,
+  SendResult,
+  WaitsFor,
+  WalletTransaction,
+} from './provider-client';
 import { canStillLand } from './what-became';
 
 type Viem = typeof import('./provider-client-viem');
@@ -33,6 +43,8 @@ export interface WalletDoor {
   close(chainId: number, press: Press): Promise<{ readonly isOut: boolean } | null>;
   /** Our service looks for what the network lost of this wallet, and hands the very same in once more. So nothing goes through twice by it. */
   again(chainId: number, wallet: string): Promise<void>;
+  /** Who opens it, as the provider has it now. Null: no answer. Left out: nobody asks here. */
+  kept?(): Promise<Kept | null>;
 }
 
 export interface OwnerSendDeps {
@@ -48,8 +60,6 @@ export interface OwnerSendDeps {
   readonly now?: () => number;
 }
 
-/** More than any transaction of this app takes. A node that asks for more is wrong, and nobody has to pay for that. */
-const MOST_FEE = 10n ** 17n;
 const AGAIN_MS = [500, 1_500, 4_000];
 /** A node takes another one under the same number only for a tenth more. */
 const dearer = (fee: bigint): bigint => (fee * 9n) / 8n + 1n;
@@ -268,14 +278,17 @@ function askerOf(
   return { left, ask, count, became };
 }
 
+/** `sendsOn`: networks with real money where our service lets it send. */
+type Sender = { readonly address: string; readonly walletId: string; readonly sendsOn?: readonly number[] | undefined };
+
 export async function sendAsOwner(
   deps: OwnerSendDeps,
-  { address, walletId }: { address: string; walletId: string },
+  { address, walletId, sendsOn }: Sender,
   asked: WalletTransaction,
 ): Promise<SendResult> {
   const { chainId, nonce } = asked;
-  // By the list the whole beta goes by, before anything is read and long before a passkey. Our service holds the same.
-  if (!madeWalletSendsOn(chainId)) return NOT_THERE;
+  // By the list the whole beta goes by and what our service says, before anything is read and long before a passkey. Our service holds the same.
+  if (!madeWalletSendsOn(chainId) && !sendsOn?.includes(chainId)) return NOT_THERE;
   const visit = visitNow();
   const key = pageKey(walletId, chainId);
   // The same payment again, in any tab, waits for nothing and says nothing of its own until the one before it has read its answer. So no page can hear
@@ -289,10 +302,12 @@ export async function sendAsOwner(
       const viem = await deps.viem().catch(() => null);
       if (!viem) return nothing(pressed, 'down');
       const what = readable(viem, asked);
-      if (!what) return nothing(pressed, 'refused');
+      const ceiling = quantity(asked.ceiling);
+      // A limit that can't be read is no reason to go without one.
+      if (!what || (asked.ceiling !== undefined && ceiling === null)) return nothing(pressed, 'refused');
       const press = { ...pressed, call: callOf(viem, { chainId, ...what }) };
       const [here, its] = [
-        { here: pageOf(key), press, visit },
+        { here: pageOf(key), press, visit, ceiling, raise: asked.raise === true },
         { chainId, ...what },
       ];
       // Beside whatever else this wallet is at, also when that waits for a passkey in another tab.
@@ -318,11 +333,11 @@ export async function sendAsOwner(
  */
 export async function whatBecame(
   deps: Pick<OwnerSendDeps, 'read' | 'door' | 'viem' | 'now'>,
-  { address, walletId }: { address: string; walletId: string },
+  { address, walletId, sendsOn }: Sender,
   asked: WalletTransaction,
 ): Promise<SendResult> {
   const { chainId, nonce } = asked;
-  if (!madeWalletSendsOn(chainId)) return NOT_THERE;
+  if (!madeWalletSendsOn(chainId) && !sendsOn?.includes(chainId)) return NOT_THERE;
   const visit = visitNow();
   const key = pageKey(walletId, chainId);
   const viem = await deps.viem().catch(() => null);
@@ -352,9 +367,17 @@ export async function whatBecame(
   return { ...LOST, waits: { to: those[0].to, since: those[0].at, until: waitsUntil(those) } };
 }
 
+/** `ceiling`: the most the network may take, as the person read it. `raise`: this payment waits at the network, and more is offered for it. */
+interface Pressed {
+  readonly here: Here;
+  readonly press: Press & { readonly call: string };
+  readonly visit: number;
+  readonly ceiling: bigint | null;
+  readonly raise: boolean;
+}
 async function sendAlone(
   deps: OwnerSendDeps & { readonly loaded: Viem },
-  { here, press, visit }: { here: Here; press: Press & { call: string }; visit: number },
+  { here, press, visit, ceiling, raise }: Pressed,
   { chainId, to, value, data }: { chainId: number } & What,
 ): Promise<SendResult> {
   const { door, loaded: viem, wait = later, now = Date.now } = deps;
@@ -362,8 +385,11 @@ async function sendAlone(
   const what = `${nonce}:${call}`;
   /** `left`: whoever pressed isn't signed in any more, or signed in anew. Nothing is asked or told for them after that. */
   const { left, ask, count, became } = askerOf(deps, { chainId, press, visit });
-  const nothing = (failure: ClientFailure, waits?: WaitsFor) =>
-    nothingSent((...one) => door.close(...one), { chainId, press, visit }, failure, waits);
+  const nothing = async (failure: ClientFailure, waits?: WaitsFor): Promise<NothingSent | NotKnown> => {
+    const said = await nothingSent((...one) => door.close(...one), { chainId, press, visit }, failure, waits);
+    // The one before it is out, so nobody says that nothing was sent. Only this press never went in.
+    return raise && !said.nothingSent && !left() ? { ...said, unraised: failure } : said;
+  };
   /** Turned away because of one that may be lost. That one goes in again once this press is closed: beside an open one of its number it doesn't. */
   const behind = async (failure: ClientFailure, these?: readonly [Handed, ...Handed[]]): Promise<SendResult> => {
     const said = await nothing(failure, these && waitsFor(these));
@@ -442,9 +468,16 @@ async function sendAlone(
   };
 
   const again = before.some((one) => one.call === call);
+  // Nothing of it is out that more could be offered for. What a press sends for the first time the person has to have read first.
+  if (raise && !again) return nothing('replaced');
   if (again && isSome(before)) {
-    const known = await told(before, used);
+    const is = raise ? await standing(ask, before, used) : null;
+    if (left()) return LOST;
+    // More is offered only for what no block has yet. One of them in a block is the answer, and nothing is signed.
+    const known = is?.is === 'on its way' && is.one.call === call ? null : await told(before, used);
     if (known) return known;
+    // What our service has had gets nowhere by going in again.
+    if (raise && before.some(({ hash }) => hash === here.signed.get(what)?.one.hash)) here.signed.delete(what);
     // Something else took its number since. That one isn't pushed out by a press for this one as long as it may arrive, and after that not without a word.
     const other = before.filter((one) => one.call !== call);
     if (isSome(other)) {
@@ -510,8 +543,8 @@ async function sendAlone(
     over(holds, (one) => one.maxFeePerGas),
   );
   if (can < least || can === 0n) return nothing('fee');
-  const most = MOST_FEE / gas;
-  if (least > most) return nothing('chain');
+  const most = smallest(mostFeeOn(chainId), ceiling ?? mostFeeOn(chainId)) / gas;
+  if (least > most) return nothing(ceiling === null ? 'chain' : 'fee_rose');
   const offers = (these: readonly Handed[]) => {
     const maxFeePerGas = smallest(
       largest(
@@ -617,7 +650,7 @@ async function sendUrgent(
   if (has < value) return nothing('fee');
   if (!needs) return nothing(has === 0n ? 'fee' : 'chain');
   const gas = withRoom(needs);
-  const [can, most] = [(has - value) / gas, MOST_FEE / gas];
+  const [can, most] = [(has - value) / gas, mostFeeOn(chainId) / gas];
   if (can < price || can === 0n) return nothing('fee');
   if (price > most) return nothing('chain');
   const isBlind = here.little === nonce || (!isSome(there) && (next === null || next > BigInt(nonce)));

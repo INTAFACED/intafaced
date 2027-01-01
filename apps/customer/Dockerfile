@@ -1,6 +1,6 @@
 # Sole customer site; build from the repository root, independently of the
 # service/admin image. Only browser assets reach the Nginx runtime stage.
-FROM node:24-bookworm-slim AS build
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS build
 ENV CI=true
 WORKDIR /app
 RUN corepack enable
@@ -9,6 +9,8 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc tsconfig.base.json .
 COPY patches ./patches
 COPY packages ./packages
 COPY apps/customer ./apps/customer
+# The plugin that a seller downloads in Get paid.
+COPY services/svc-get-paid/woocommerce/intafaced-for-woocommerce ./services/svc-get-paid/woocommerce/intafaced-for-woocommerce
 # Every package build calls the repo's one compiler entry; CI=true above makes it run tsc.
 COPY tooling/scripts/tsc.mjs tooling/scripts/ensure-built.mjs ./tooling/scripts/
 # vite.config.ts imports these to start at all.
@@ -32,7 +34,7 @@ WORKDIR /src
 COPY tooling/voice/whisper-wasm.cpp tooling/voice/build-wasm.sh ./
 RUN chmod +x /src/build-wasm.sh && /src/build-wasm.sh /out
 
-FROM node:24-bookworm-slim AS voice-model
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS voice-model
 RUN mkdir -p /out && node -e " \
   const fs = require('node:fs'), crypto = require('node:crypto'); \
   const url = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin'; \
@@ -47,8 +49,9 @@ RUN mkdir -p /out && node -e " \
     if (got !== want) throw new Error('SHA mismatch: ' + got); \
   })().catch((e) => { console.error(e); process.exit(1); });"
 
-FROM nginx:1.30.5-alpine AS runtime
+FROM nginx:1.30.5-alpine@sha256:0985e772fb9f729e6fa0980da05fca5d9c468e870eed43071545afa9d2e27d94 AS runtime
 COPY apps/customer/nginx.conf /etc/nginx/conf.d/default.conf
+COPY apps/customer/caller-country.conf /etc/nginx/countries/caller-country.conf
 # Security headers. The CSP is rendered at container start (the official image's
 # entrypoint runs envsubst over /etc/nginx/templates) from these optional
 # variables, all empty by default:

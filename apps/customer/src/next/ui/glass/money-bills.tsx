@@ -13,6 +13,7 @@ import { useLive } from '../../base/use-live.ts';
 import { useCovered } from '../../base/veil.ts';
 import type { Bill, Dec, Live } from '../../plug.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
+import { useBillNoted } from '../columns/bill-noted.ts';
 import { cash, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
 import { plainly } from '../columns/number.ts';
 import { Title } from './parts.tsx';
@@ -73,10 +74,20 @@ export function BillsPane(): JSX.Element | null {
   const [safeInput, setSafeInput] = useState('');
   const [safeErr, setSafeErr] = useState<string | null>(null);
 
-  if (!plug.bills || plug.mode === 'watching' || (managed && !safeEnabled)) return null;
-  const list = bills ?? [];
+  const shown = Boolean(plug.bills) && plug.mode !== 'watching' && !(managed && !safeEnabled);
   const isUnread = Boolean(billsState.is === 'unknown' || (safeEnabled && safeStatusState.is === 'unknown'));
   const isLoading = Boolean(!isUnread && (billsState.is === 'loading' || (safeEnabled && safeStatusState.is === 'loading')));
+  const stands = shown && !isUnread && !isLoading;
+  const form = useBillNoted(stands, (bill) => {
+    setAdding(true);
+    setError(null);
+    // What they wrote there already stays, unless Search was told something else.
+    if (bill.name !== undefined) setName(bill.name);
+    if (bill.amount !== undefined) setAmount(bill.amount);
+    if (bill.days !== undefined) setDays(bill.days);
+  });
+  if (!shown) return null;
+  const list = bills ?? [];
   const unreadWords =
     (safeEnabled && safeStatusState.is === 'unknown' ? safeStatusState.why : undefined) ??
     (billsState.is === 'unknown' ? billsState.why : undefined) ??
@@ -184,6 +195,7 @@ export function BillsPane(): JSX.Element | null {
 
   const billsContent = adding ? (
     <form
+      ref={form}
       className="mb-form"
       onSubmit={(e) => {
         e.preventDefault();
@@ -216,7 +228,7 @@ export function BillsPane(): JSX.Element | null {
   ) : list.length === 0 ? (
     <p className="mb-empty">
       {safeEnabled
-        ? 'Rent or another bill coming up? Add it and it counts as safe money until it’s paid.'
+        ? 'Add a bill and its amount counts as safe money until it’s paid.'
         : 'Add bills due in the next 45 days so orders warn before putting them short.'}
     </p>
   ) : (
@@ -322,7 +334,7 @@ export function BillsPane(): JSX.Element | null {
             }}
           >
             <label className="mb-field">
-              <span>Choose how much money to keep separate from trading.</span>
+              <span>Amount to keep out of trading</span>
               <span className="ms-input">
                 <em aria-hidden="true">$</em>
                 <input type="text" inputMode="decimal" value={safeInput} placeholder="" onChange={(e) => setSafeInput(e.target.value)} />
@@ -365,7 +377,7 @@ export function BillsPane(): JSX.Element | null {
             ) : null}
             {safeStatus?.outsideSafe === null ? (
               <p className="ms-status" role="status">
-                {safeStatus.unknownReason ?? 'We can’t check how much of your safe money is outside trading right now.'}
+                {safeStatus.unknownReason ?? 'The safe money outside trading is unknown right now.'}
               </p>
             ) : safeStatus?.covered ? (
               <p className="ms-status ok" role="status">

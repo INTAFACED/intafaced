@@ -992,6 +992,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         });
       return (await d.venue()).builderFeeApproval(a, builder);
     },
+    '/api/v1/venue/referral': async (d, _q, { account: a }) => d.referral(a),
   };
   for (const path of [
     '/api/v1/venue/balances',
@@ -1028,6 +1029,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     '/api/v1/venue/funding-payments',
     '/api/v1/venue/scheduled-cancel',
     '/api/v1/venue/builder-fee-approval',
+    '/api/v1/venue/referral',
     '/api/v1/venue/fee-tier',
   ]) {
     const read = accountReads[path]!;
@@ -1124,7 +1126,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(reply, async (d) => {
-      const b = body<{ owner?: string; from?: string; to?: string; amount?: bigint; quoteKey?: string }>(req);
+      const b = body<{ owner?: string; from?: string; to?: string; amount?: bigint; quoteKey?: string; slippageBps?: number }>(req);
       const quote = await converts()
         .forPerson(forwardedOf(req))
         .quote(d, principal, {
@@ -1133,6 +1135,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
           to: b.to ?? '',
           amount: b.amount ?? 0n,
           quoteKey: b.quoteKey ?? '',
+          ...(b.slippageBps === undefined ? {} : { slippageBps: b.slippageBps }),
         });
       return presentConvertQuote(quote);
     });

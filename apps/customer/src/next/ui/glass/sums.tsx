@@ -6,8 +6,9 @@ import { useContext, type JSX, type ReactNode } from 'react';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { add, neg, round, sign, sub } from '../../base/dec.ts';
 import { goesItself } from '../../base/distance.ts';
-import { AHEAD_FOOT, STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
+import { AHEAD_FOOT, STOP_SAYS, reviewStop, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
 import { draftExitSide } from '../../base/stop-words.ts';
+import { kindOf } from '../../base/also.ts';
 import { useAge } from '../../base/prices.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug, Preview } from '../../plug.ts';
@@ -36,7 +37,7 @@ const AT: Record<Where, string> = {
   spending: 'to spend',
   savings: 'in savings',
   protected: 'in protected money',
-  ideas: 'with your ideas',
+  ideas: 'with your ideas and copies',
   orders: 'in your wallet for orders',
 };
 /**
@@ -48,7 +49,7 @@ export function lies(plug: Plug, asset: string, where: Where, by: Dec): { name: 
   if (!read || isUnread(plug, where, asset)) return null;
   const all = read.filter((h) => h.asset === asset && h.where === where && !h.onItsWay);
   if (!all.length && by.startsWith('-')) return null;
-  const before = all.reduce<Dec>((n, h) => add(n, h.amount), '0'),
+  const before = all.reduce<Dec>((n, h) => add(n, h.amount, h.borrowed?.amount ?? '0'), '0'),
     after = by.startsWith('-') ? sub(before, neg(by)) : add(before, by);
   return { name: `${asset === 'USDC' ? 'Dollars' : asset} ${AT[where]}`, before, after: after.startsWith('-') ? '0' : after };
 }
@@ -95,7 +96,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
     what = draft.do,
     /** It waits at a price of theirs. */ own = what === 'change order' || ('kind' in draft && draft.kind === 'limit'),
     waitsFor = draft.do === 'open' ? (draft.when ?? null) : null,
-    stop = stopOf(v),
+    stop = reviewStop(draft, v),
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
     near = aheadAt(v, 'target'),
@@ -123,7 +124,11 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
         {waitsFor ? <Pair name="Trigger price">{priced(m, waitsFor)}</Pair> : null}
         {waitsFor && own && 'price' in draft && draft.price ? <Pair name="Limit price">{priced(m, draft.price)}</Pair> : null}
         {v.price && what !== 'protect' && !waitsFor ? (
-          <Pair name={own ? 'Your price' : 'Price now'} dated={own ? undefined : about}>
+          <Pair
+            /* Several limit orders: their average once all have filled, named as in the review. It is no price of now. */
+            name={own ? 'Your price' : what === 'ladder' ? 'Est. fill' : 'Price now'}
+            dated={own || what === 'ladder' ? undefined : about}
+          >
             {priced(m, v.price)}
           </Pair>
         ) : null}
@@ -140,9 +145,9 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
             <Makes of={stop.makes} bare={v.bare?.stop} />
           </Pair>
         ) : null}
-        {stop.near ? (
-          <Pair name={STOP_SAYS.opened(priced(m, v.price))} t={tone(stop.near)}>
-            {makes(stop.near)}
+        {stop.other ? (
+          <Pair name={stop.other.label(priced(m, stop.other.price))} t={tone(stop.other.makes)}>
+            {makes(stop.other.makes)}
           </Pair>
         ) : null}
         {stop.reach ? (
@@ -159,7 +164,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
         {v.targets?.map((one) => (
           <Pair
             key={one.at}
-            name={`${many(one.size, 5)} ${b} at target ${priced(m, one.at)}${one.ahead ? ', from now' : ''}`}
+            name={`${many(one.size, 5)} ${b} at take profit ${priced(m, one.at)}${one.ahead ? ', from now' : ''}`}
             t={tone(one.makes)}
           >
             <Makes of={one.makes} bare={undefined} />
@@ -294,17 +299,17 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
         {sum(coins)}
       </Pair>
       {!unread && sign(byIdeas) ? (
-        <Pair name="Your ideas" t={tone(byIdeas)}>
+        <Pair name="Ideas and copies" t={tone(byIdeas)}>
           {sum(byIdeas)}
         </Pair>
       ) : null}
       {!unread && bare.length ? <Pair name="No price now, not counted">{bare.map((h) => h.asset).join(', ')}</Pair> : null}
       {stops ? <Pair name={stopEndName}>{stops}</Pair> : null}
-      {targets ? <Pair name="Reach their target">{targets}</Pair> : null}
+      {targets ? <Pair name="Reach take profit">{targets}</Pair> : null}
       {fills ? <Pair name="Fill on the way">{fills}</Pair> : null}
       {unsaid ? <Pair name="Waiting order, not counted">{unsaid}</Pair> : null}
       {gone ? (
-        <Pair name="Closed by force" t="down">
+        <Pair name="Liquidation" t="down">
           {gone}
         </Pair>
       ) : null}
@@ -334,7 +339,7 @@ export const notCounted = (plug: Plug, { opened }: Pick<If, 'opened'>): string =
 /** The coins that are all sold on the way there: at a stop, or by a sale that waited. */
 export const ownAt = (own: If['own'], e: 'stop' | 'target'): string[] => own.flatMap((c) => (c.ends === e ? [`${c.asset} you own`] : []));
 /** What their ideas hold that is closed at its stop on the way there. */
-export const ideasAtStop = (stopped: If['stopped'] = []): string[] => stopped.map(({ coin }) => `${coin} of your idea`);
+export const ideasAtStop = (stopped: If['stopped'] = []): string[] => stopped.map((one) => `${one.coin} of your ${kindOf(one)}`);
 /** The words for a way down and a way up, as they are typed. */
 export const FALLS =
     'falls?|fell|falling|drops?|dropped|dropping|sinks?|sank|crash(?:es|ed)?|dumps?|dumped|dips?|dipped|tanks?|tanked|plunges?|plunged|goes down|go down|went down|is down|down|loses?|lost',

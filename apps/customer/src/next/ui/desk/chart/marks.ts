@@ -38,6 +38,14 @@ export interface Mark {
   closes?: string;
   id?: string;
 }
+// Use the whole trading term or its short form. A state, price direction or rung number must survive a narrow chart.
+export function tagName(name: string, arrow: string, extra: string | undefined, fits: (label: string) => boolean): string {
+  const full = arrow + name;
+  if (extra && fits(`${full} ${extra}`)) return `${full} ${extra}`;
+  if (fits(full)) return full;
+  return full.replace(/\b[Tt]ake profit\b/, 'TP').replace(/^(↑ |↓ )?(\d+) more$/, '$1$2');
+}
+
 export interface Mine {
   position?: Position;
   /** The positions are old or couldn't be read. */
@@ -139,10 +147,12 @@ export function marksOf(m: Mine): Mark[] {
           ? { extra: m.share(div(covers, p.size, 'floor')) }
           : g.trail
             ? { extra: `trails ${trailShown(g.trail)}` }
-            : {}),
+            : alike.every((x) => x.rests === 'ours') && g.state === 'armed'
+              ? { extra: 'our server' }
+              : {}),
         ink: g.state === 'lost' || late ? 'risk' : g.kind === 'stop' ? 'warn' : 'up',
         firm: sure && g.state === 'armed' && !late, // a moved stop takes the place of every other, whichever of them was pulled
-        drag: sure && (only || g.kind === 'stop' || alike.length === 1) && g.state === 'armed',
+        drag: sure && (only || g.kind === 'stop' || alike.length === 1) && g.state === 'armed' && !alike.some((x) => x.rests === 'ours'),
       });
     }
     for (const kind of ['stop', 'target'] as const) {

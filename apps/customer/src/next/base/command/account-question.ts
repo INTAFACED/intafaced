@@ -6,6 +6,7 @@ import { coverOf } from '../cover.ts';
 import { dayDate, shownZone } from '../shared.ts';
 import { urgencyOf } from '../one-line.ts';
 import { safeUnread } from '../safe-short.ts';
+import { stillLoading } from '../still-loading.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
 import { accountAmount } from '../total.ts';
 import { alsoNow } from '../also.ts';
@@ -22,6 +23,7 @@ import { besideNames, besideOf, type BesideNow } from './beside.ts';
 import { room, sendMoney } from './deeds.ts';
 import { asksMarkets, asksTaxes } from './question-words.ts';
 import { answerQuestion, questionOf, sentence, type Question, type QuestionFacts } from './questions.ts';
+import { asksAfford, ordinary } from './ordinary.ts';
 import { soundsLikeQuestion } from './shared-words.ts';
 import { besideTheirs, lookedAtAnswer } from './looked-at.ts';
 import { FALLS, stopsPicture } from './account-picture.ts';
@@ -304,7 +306,10 @@ function read(s: Seen, names: Shelf, q: Question): Row {
       from = activity;
       const value = current(activity);
       if (value && !value.gaps.length && !value.coming?.length) facts.sums = value.sums;
-      reads ||= !!value?.coming?.length;
+      // A list that failed stands in `coming` too, and it can stay like that for as long as its service is down.
+      const loads = value?.coming?.some(stillLoading) ?? false;
+      reads ||= loads;
+      facts.pastUnread = !loads && !!value?.coming?.length;
       // What closed is exact by itself. The trades only say whether something is still open, and for that the last answer is good enough.
       if (q.intent === 'result') {
         const open = p.positions.read();
@@ -518,6 +523,8 @@ export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null
         return read(s, names, unknown);
     }
   }
+  // "Can I afford this?": the line asks which trade, and its card says what that one leaves.
+  if (asksAfford(text) && ordinary(text, (w) => names.calls.has(w) || names.said.has(w))) return null;
   if (primary?.intent === 'unknown') return read(s, names, primary);
   if (primary && !scoped(names, text)) {
     const theirs = lookedAtAnswer(s.plug, names, primary, s.now());

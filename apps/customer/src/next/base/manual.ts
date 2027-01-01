@@ -25,7 +25,8 @@ export interface Head {
 }
 export interface OpenAt {
   /** Empty: the list of all pages. */ readonly id: string;
-  /** The side it lies on: away from what was pressed. */ readonly side: 'left' | 'right';
+  /** The side it lies on: away from what was pressed. Absent where nothing in the room was: at the left, or beside the form. */
+  readonly side?: 'left' | 'right';
   /** The word whose "?" opened it. */ readonly by?: string;
 }
 
@@ -52,7 +53,7 @@ export const manual = {
       if (way === go) way = null;
     };
   },
-  open(id = '', side: OpenAt['side'] = now?.side ?? 'left', by?: string): void {
+  open(id = '', side: OpenAt['side'] = now?.side, by?: string): void {
     now = { id, side, by };
     tell();
   },
@@ -92,6 +93,8 @@ export function pageAsked(text: string): Head | null {
   if (about === said) return null;
   return heads.find(({ title, asked }) => [title, ...asked].some((one) => plain(one) === about)) ?? null;
 }
+/** The page for somebody who asks how to do a thing that Search then offers to do: "how do I close my trade". The thing stands first, this under it. */
+export const pageHow = (text: string): Head | null => pageAsked(text) ?? pageAsked(text.replace(/\b(?:my|the)\b/i, 'a'));
 /** A page is found by one of its words, or by the whole of a longer name: "pay my rent" holds words of several, and asks for none of them. */
 export const manualFits = (id: string, text: string): boolean => {
   const said = plain(text),

@@ -80,8 +80,7 @@ function barredBy(found: FoundTrade, { address, held }: Mine): Refused | null {
   if (address === null) return no('next.no_wallet', 'Connect your trading wallet to continue.');
   if (isMine(found, address)) return no('next.shared_own', 'This is your own trade.');
   if (held === null) return no('next.account_unread', 'Your positions can’t be read. Checking again…');
-  if (holds(held, market))
-    return no('next.shared_held', `You already have a ${coinOf(market)} position. Copying requires closing it first.`);
+  if (holds(held, market)) return no('next.shared_held', `You can’t copy this trade while your ${coinOf(market)} position is open.`);
   return null;
 }
 

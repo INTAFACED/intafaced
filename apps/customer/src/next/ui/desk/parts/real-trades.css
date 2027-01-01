@@ -11,7 +11,7 @@
     overflow: hidden auto;
     font-size: var(--body);
   }
-  & .window.realTrades > * + * {
+  & .window.realTrades > :where(:not(:first-child)) {
     margin-top: 10px;
   }
   & .realAsk {

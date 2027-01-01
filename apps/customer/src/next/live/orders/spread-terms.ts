@@ -20,7 +20,7 @@ export function checkSpread(asked: Open, f: Facts, total: string | null) {
     mark: market.mark.known ? market.mark.value : null,
     total,
   });
-  return !status.venue.practice ||
+  return status.spreads !== true ||
     asked.kind !== 'market' ||
     market.kind !== 'perpetual' ||
     asked.when !== undefined ||
@@ -30,7 +30,7 @@ export function checkSpread(asked: Open, f: Facts, total: string | null) {
     asked.lasts
     ? 'Spread is available for immediate market entries on perpetuals only.'
     : asked.target !== 'none' || asked.targets?.length || asked.trail || asked.size.in === 'risk' || asked.cover === 'yes'
-      ? 'Use a fixed stop price without targets and a size in coins or dollars.'
+      ? 'Use a fixed stop price without take profits and a size in coins or dollars.'
       : !sizes
         ? 'Choose 5 to 180 whole minutes and wait for the minimum size.'
         : sizes.short
@@ -52,7 +52,7 @@ export function describeSpread(draft: Open, order: OpenOrder, f: Facts, key: str
         minutes: draft.spread.minutes,
         vary: draft.spread.vary,
         clientAlgoId: 'spread-' + key,
-        slipBps: Number(round(min('300', min(f.capBps ?? '0', mul(draft.slip ?? '0.03', '10000', 'floor'))), 0, 'floor')),
+        slipBps: Number(round(min('300', min(f.capBps ?? '0', mul(draft.slip ?? f.slips?.open ?? '0.03', '10000', 'floor'))), 0, 'floor')),
       }
     : undefined;
   if (spread && spread.slipBps < 1) return { error: 'Each piece needs at least 0.01% price tolerance.' };
@@ -68,7 +68,7 @@ export function describeSpread(draft: Open, order: OpenOrder, f: Facts, key: str
   if (spread.stop && (!order.atStop?.money || !order.exits.some(([kind, price]) => kind === 'stop_loss' && price === spread.stop)))
     return { error: 'Check the stop price and loss for the full size.' };
   const protection = spread.stop
-    ? 'The stop covers every fill from the first. If it fires or changes, the remaining pieces stop. Stopping the spread keeps the filled position and its stop.'
+    ? `${f.status.spreadStopsByPiece ? 'Each piece leaves with its own stop, and the exchange holds it.' : 'The stop covers every fill from the first.'} If it fires or changes, the remaining pieces stop. Stopping the spread keeps the filled position and its stop.`
     : 'No stop covers new fills automatically. Stopping leaves fills open.';
   const description = `${buys} ${shown(order.size)} ${coin} over ${spread.minutes} minutes. ${pieces.pieces} market orders of about ${shown(pieces.each)} ${coin}${spread.vary ? ', varying in size' : ''}, about 30 seconds apart. Minimum total ${shown(pieces.smallest)} ${coin}. Each piece allows up to ${mul(String(spread.slipBps), '0.01', 'floor')}% from its own quote. Prices and total cost can change. INTAFACED keeps going with this page closed. ${protection}`;
   return { spread, description };

@@ -7,6 +7,7 @@ import { MemoryEventBus } from '@intafaced/events';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { SESSION_SCOPES, issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context, SamePersonActionType } from '@intafaced/contracts';
+import { doorForScope } from '@intafaced/contracts/customer-step-up';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { ActionApprovalService } from './action-approval-service.js';
 import { SqlActionApprovalStore } from './action-approval-store.js';
@@ -20,6 +21,12 @@ import { createIdentityRouter } from '../router.js';
 import { createStepUpRouter } from '../step-up-router.js';
 import { createSecurityLockRouter } from '../security-lock-router.js';
 import { totp } from './totp.js';
+import { TotpLifecycle } from './totp-lifecycle.js';
+import { SqlPendingTotpEnrolmentStore } from './pending-totp-store.js';
+import { setPasskeyPurposes, setPasskeySecondStep } from './passkey-manage.js';
+import { createPasskeyManageRouter } from '../passkey-manage-router.js';
+import { createTotpLifecycleRouter } from '../totp-lifecycle-router.js';
+import { EmailChange } from '../account/email-change.js';
 import { encodeCbor } from './cbor.js';
 import { b64urlEncode, buildAuthenticatorData, buildClientDataJSON, coseKeyFromJwk, type RegistrationResponseJSON } from './webauthn.js';
 
@@ -110,19 +117,10 @@ if (!available) {
     url: URL,
     migrations: migrations.map((body) => (schema: string) => rewriteSchemaSql(body, 'identity', schema)),
   });
+  const totpKey = randomBytes(32);
   const bus = new MemoryEventBus('svc-identity');
   const rank = new RankService(db.sql, bus);
-  const auth = new AuthService(
-    db.sql,
-    bus,
-    rank,
-    tokenConfig,
-    webauthnConfig,
-    randomBytes(32).toString('base64'),
-    undefined,
-    undefined,
-    25,
-  );
+  const auth = new AuthService(db.sql, bus, rank, tokenConfig, webauthnConfig, totpKey.toString('base64'), undefined, undefined, 25);
   const stepUpStore = new SqlCustomerStepUpStore(db.sql);
   const approvals = new ActionApprovalService(
     new SqlActionApprovalStore(db.sql),
@@ -260,6 +258,50 @@ if (!available) {
     expect(await stateOf(userId)).toEqual({ totp: false, credIds: [credentialId] });
   });
 
+  // Catches: somebody with a passkey who signed in with their password told to "sign in yourself" (#22114), or a password changed without a proof of their own, for this change, used once.
+  it('changes the password of a sign-in without a second step only with a fresh proof for exactly that', async () => {
+    const { userId, key } = await accountWithPasskey();
+    const c = await sessionCtx(userId, false);
+    const { id } = callersFor(c);
+    const old = 'correct horse battery staple';
+    const change = (ask: string, stepUpApprovalId?: string, currentPassword = old, newPassword = 'another long passphrase entirely') =>
+      id.auth.changePassword({ currentPassword, newPassword, ...(stepUpApprovalId ? { clientRequestId: ask, stepUpApprovalId } : {}) });
+    const mint = (who: Context, with_: ReturnType<typeof softAuthenticator>, ask: string) =>
+      mintWithPasskey(who, with_, 'identity.step_up.password_change_with_second_factor', 'account.password.change', ask, {
+        clientRequestId: ask,
+      });
+    const hash = async () => (await db.sql<Array<{ password_hash: string }>>`SELECT password_hash FROM users WHERE id = ${userId}`)[0];
+    const before = await hash();
+    const ask = randomUUID();
+
+    await expect(change(ask)).rejects.toMatchObject(precondition('identity.step_up_required'));
+    await expect(change(ask, undefined, 'not the password')).rejects.toMatchObject(precondition('identity.step_up_required'));
+
+    const forAnother = await mintWithPasskey(c, key, 'identity.step_up.totp_add', 'account.totp.add', ask, { clientRequestId: ask });
+    await expect(change(ask, forAnother)).rejects.toMatchObject(precondition('identity.step_up_target'));
+    const other = await accountWithPasskey();
+    const theirs = await mint(await sessionCtx(other.userId, false), other.key, ask);
+    await expect(change(ask, theirs)).rejects.toMatchObject(precondition('identity.step_up_not_yours'));
+    const elsewhere = await mint(await sessionCtx(userId, false), key, ask);
+    await expect(change(ask, elsewhere)).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+    expect(await hash()).toEqual(before);
+
+    const mine = await mint(c, key, ask);
+    await expect(change(randomUUID(), mine)).rejects.toMatchObject(precondition('identity.step_up_target'));
+    await expect(change(ask, mine, 'not the password')).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+      cause: { code: 'auth.invalid_credentials' },
+    });
+    expect(await hash()).toEqual(before);
+    await expect(change(ask, mine)).resolves.toEqual({ ok: true });
+    const after = await hash();
+    expect(after).not.toEqual(before);
+    await expect(change(ask, mine, 'another long passphrase entirely', 'a third long passphrase entirely')).rejects.toMatchObject(
+      precondition('identity.step_up_used'),
+    );
+    expect(await hash()).toEqual(after);
+  });
+
   // Catches: a thief on a signed-in device changing the password under a security lock, opening it without a fresh second step or before its wait, or moving its end; only a browser walk that no longer runs checked it.
   it('a security lock stops a password change; opening it takes a fresh step-up and the whole wait, and locking again withdraws that', async () => {
     const { userId, key } = await accountWithPasskey();
@@ -347,6 +389,85 @@ if (!available) {
     ).rejects.toMatchObject(precondition('identity.security_locked'));
 
     expect(await stateOf(userId)).toEqual({ totp: false, credIds: [credentialId] });
+  });
+
+  // Catches: a change to an authenticator, a passkey or the e-mail address that goes through although the owner or support has locked every change to signing in, or the owner has frozen the account.
+  it('changes no authenticator, recovery code, passkey or e-mail address while a security lock or a freeze of the owner holds', async () => {
+    const { userId, credentialId, key } = await accountWithPasskey();
+    const c = await sessionCtx(userId, true);
+    const started = await auth.startTotpEnrolment(userId, VERIFIED_FACTOR);
+    await auth.confirmTotpEnrolment(userId, VERIFIED_FACTOR, started.secret, totp(started.secret));
+    const lifecycle = new TotpLifecycle({ sql: db.sql, key: totpKey, pending: new SqlPendingTotpEnrolmentStore(db.sql) });
+    const mfa = createTotpLifecycleRouter(lifecycle, securityStepUp).createCaller(c).totpManage;
+    const passkeys = createPasskeyManageRouter(db.sql, securityStepUp).createCaller(c);
+    const mailed: string[] = [];
+    const email = new EmailChange({
+      sql: db.sql,
+      approvals: { consume: async () => undefined },
+      mail: { send: async (m) => void mailed.push(m.code) },
+      ttlSeconds: 600,
+      maxAttempts: 3,
+      now: () => new Date(),
+      log: { warn() {} },
+    });
+    const mine = { userId, sessionId: c.principal!.sid };
+    await email.begin({ ...mine, newEmail: 'moved@example.com', stepUpApprovalId: 'approval' });
+    const fresh = await lifecycle.replaceStart(userId);
+    const all = async () =>
+      (
+        await db.sql`SELECT email, totp_secret, recovery_code_hashes, webauthn_creds->0->'purposes' AS purposes, passkey_second_step
+          FROM users WHERE id = ${userId}`
+      )[0];
+    const before = await all();
+
+    const proved = async (scope: SamePersonActionType, fields: Record<string, string>) => {
+      const clientRequestId = randomUUID();
+      const signed: Record<string, string> = { ...fields, clientRequestId };
+      const door = doorForScope(scope)!;
+      const target = signed[door.targetField ?? ''] ?? '';
+      return { clientRequestId, stepUpApprovalId: await mintWithPasskey(c, key, scope, door.purpose, target, signed) };
+    };
+    const codes = await proved('identity.step_up.recovery_codes_regenerate', {});
+    const off = await proved('identity.step_up.totp_disable', {});
+    const other = await proved('identity.step_up.totp_replace', {});
+    const purposes = await proved('identity.step_up.passkey_purposes', { credentialId, purposes: 'signin' });
+    const second = await proved('identity.step_up.passkey_second_step', { on: 'on' });
+    const doors: Record<string, () => Promise<unknown>> = {
+      'new recovery codes': () => mfa.newRecoveryCodes(codes),
+      'authenticator off': () => mfa.disable({ ...off, code: totp(started.secret) }),
+      'another authenticator, begun': () => mfa.replaceStart(),
+      'another authenticator, confirmed': () =>
+        mfa.replaceConfirm({ ...other, secret: fresh.secret, newCode: totp(fresh.secret), currentCode: totp(started.secret) }),
+      'what a passkey is for': () => passkeys.setPasskeyPurposes({ ...purposes, credentialId, purposes: 'signin' }),
+      'passkey as second step': () => passkeys.setPasskeySecondStep({ ...second, on: true }),
+    };
+    const addresses: Record<string, () => Promise<unknown>> = {
+      'another address, begun': () => email.begin({ ...mine, newEmail: 'elsewhere@example.com', stepUpApprovalId: 'approval' }),
+      'another address, confirmed': () => email.confirm({ ...mine, code: mailed[0]! }),
+    };
+
+    await securityLock.lock(userId, { kind: 'support', userId });
+    for (const [door, knock] of Object.entries(doors))
+      await expect(knock(), door).rejects.toMatchObject(precondition('identity.security_locked'));
+    for (const [door, knock] of Object.entries(addresses))
+      await expect(knock(), door).rejects.toMatchObject({ code: 'identity.security_locked' });
+    expect(await all()).toEqual(before);
+
+    await db.sql`DELETE FROM account_security_locks WHERE user_id = ${userId}`;
+    await db.sql`INSERT INTO account_self_freezes (user_id, reason) VALUES (${userId}, 'compromise')`;
+    for (const [door, change] of Object.entries({
+      'new recovery codes': () => lifecycle.renewRecoveryCodes(userId),
+      'authenticator off': () => lifecycle.disable(userId, totp(started.secret)),
+      'another authenticator, begun': () => lifecycle.replaceStart(userId),
+      'what a passkey is for': () => setPasskeyPurposes(db.sql, userId, credentialId, ['signin']),
+      'passkey as second step': () => setPasskeySecondStep(db.sql, userId, true),
+    }))
+      await expect(change(), door).rejects.toMatchObject({ code: 'identity.account_frozen_self' });
+    expect(await all()).toEqual(before);
+
+    await db.sql`DELETE FROM account_self_freezes WHERE user_id = ${userId}`;
+    await email.confirm({ ...mine, code: mailed[0]! });
+    await expect(setPasskeySecondStep(db.sql, userId, true)).resolves.toBe(true);
   });
 
   // Catches: a new add-factor door that checks only the security lock, letting a factorless self-frozen session enrol a factor and lift its own freeze; the freeze lives in its own table, so no type or other test ties it to these doors.

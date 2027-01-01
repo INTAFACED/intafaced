@@ -43,7 +43,7 @@ impl Slice {
 }
 
 /// Every call, sorted by path.
-pub static CALLS: [Call; 151] = [
+pub static CALLS: [Call; 155] = [
     Call {
         path: "addMoney.methods",
         kind: Kind::Query,
@@ -426,7 +426,41 @@ pub static CALLS: [Call; 151] = [
         has_input: true,
     },
     Call {
+        path: "bankPay.tillCash",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+        }),
+        slice: Slice::Automations,
+        has_input: true,
+    },
+    Call {
         path: "bankPay.tillClose",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+        }),
+        slice: Slice::Automations,
+        has_input: true,
+    },
+    Call {
+        path: "bankPay.tillCount",
         kind: Kind::Mutation,
         access: Access::Scope(Scoped {
             scope: "bank:write",
@@ -457,7 +491,24 @@ pub static CALLS: [Call; 151] = [
             }),
         }),
         slice: Slice::Automations,
-        has_input: false,
+        has_input: true,
+    },
+    Call {
+        path: "bankPay.tillDrawer",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+        }),
+        slice: Slice::Automations,
+        has_input: true,
     },
     Call {
         path: "bankPay.tillEnter",
@@ -593,7 +644,7 @@ pub static CALLS: [Call; 151] = [
             }),
         }),
         slice: Slice::Automations,
-        has_input: false,
+        has_input: true,
     },
     Call {
         path: "bankPay.tillShop",
@@ -1344,6 +1395,18 @@ pub static CALLS: [Call; 151] = [
     },
     Call {
         path: "ops.shopDays",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "admin:read",
+            tier: None,
+            person: false,
+            region: None,
+        }),
+        slice: Slice::OpsDesk,
+        has_input: false,
+    },
+    Call {
+        path: "ops.shopMoney",
         kind: Kind::Query,
         access: Access::Scope(Scoped {
             scope: "admin:read",

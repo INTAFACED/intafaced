@@ -1,4 +1,5 @@
 /** While a copied account stands, Home counts it alone and says once that their own money is still there. TEST figures. */
+import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import type { Account, Holding, Live, Plug } from '../../plug.ts';
 import { readNow } from '../sheet/rows.ts';
@@ -108,4 +109,12 @@ test('one line says what lies beside a copy, and only then', () => {
   );
   // a sum without the coin that has no price would be too small
   expect(besideOf([has('USDC', 'wallet', '29', aside), has('ABC', 'wallet', null, aside)])).toBe('Your own wallet isn’t counted here');
+});
+
+// Catches: "…wallet for orders, $22,654.22, aren’t" on Home at 1440 wide, the sentence cut off at the edge of its card (#22236).
+test('on Home the sentence goes on in a second line, and is never held to one that cuts it off', () => {
+  const rules = readFileSync('src/next/ui/glass/glass.css', 'utf8'),
+    line = /\.glass \.coins \.beside \{([^{}]*)/.exec(rules)?.[1];
+  expect(line).toContain('font-size');
+  expect(line).not.toMatch(/white-space|text-overflow|line-clamp|(?:^|[\s;])(?:max-)?height:/);
 });

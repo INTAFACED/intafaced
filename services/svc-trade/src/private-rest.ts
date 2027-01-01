@@ -35,8 +35,7 @@ import type { OrderHold } from './spot/order-holds.js';
 import { createRequestEdgeContext, type EdgeTrust } from './edge-trust.js';
 import type { OrderLink } from './spot/order-links.js';
 import { letsKeys, privateRead, privateWith, privateWrite, publicRead } from './route-inventory.js';
-import { attachRecurringRestRoutes } from './recurring/recurring-rest.js';
-import type { RecurringBuys } from './recurring/recurring-buys.js';
+import { attachGroupRoutes, type Groups } from './partner-desk/groups.js';
 import { attachUserVenueRoutes, type UserVenueRestDeps } from './venue/user-venue-rest.js';
 import type { ActiveUsers } from './venue/active-users.js';
 import { attachAgentAccountRoutes } from './venue/agent-account-rest.js';
@@ -71,8 +70,8 @@ export interface PrivateRestDeps {
   edgeTrust?: EdgeTrust;
   serviceName: string;
   ledgerPages?: LedgerPages;
-  recurring?: RecurringBuys | null;
   userVenue?: UserVenueRouter | null;
+  groups?: Groups | null;
   userVenueSlippageCapBps?: number | null;
   userVenueSpreadLimitBps?: number | null;
   agentAccounts?: AgentAccounts | null;
@@ -667,11 +666,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     return requireTradeJurisdiction(req, reply, principal, tradeTier(principal));
   }
 
-  attachRecurringRestRoutes(app, deps.recurring ?? null, {
-    requirePrincipal,
-    requireTradeJurisdiction: requireVenueJurisdiction,
-    regionOf: (req) => contextFrom(req).region,
-  });
   const agentOrders = deps.agentOrders ?? null;
   attachUserVenueRoutes(app, deps.userVenue ?? null, {
     requirePrincipal,
@@ -688,6 +682,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     builderFeesOf: deps.venueBuilderFees ?? null,
     coverParts: (req, principal) => deps.venueProtections?.coverParts(principal, contextFrom(req).region) ?? null,
   });
+  attachGroupRoutes(app, deps.groups ?? null, { requirePrincipal, requireTradeJurisdiction: requireVenueJurisdiction });
   attachAgentAccountRoutes(
     app,
     deps.agentAccounts ?? null,

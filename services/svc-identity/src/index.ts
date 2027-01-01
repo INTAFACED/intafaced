@@ -101,7 +101,8 @@ import { createPasskeyManageRouter } from './passkey-manage-router.js';
 import { createFactorStatusRouter } from './factor-status-router.js';
 import { createSecurityLogRouter } from './security-log-router.js';
 import { createEmbeddedWalletRouter } from './embedded-wallet/router.js';
-import { turnkeyFromSettings } from './embedded-wallet/turnkey.js';
+import { turnkeyFromSettings, turnkeyTestUrl } from './embedded-wallet/turnkey.js';
+import { walletWayBack } from './embedded-wallet/way-back.js';
 import { embeddedWalletRouteFor, embeddedWalletRouteFromSettings } from './embedded-wallet/route.js';
 import { createSigninMethodsRouter } from './signin-methods-router.js';
 import { createServerTimeRouter } from './server-time-router.js';
@@ -180,9 +181,9 @@ import { SubAccountDeleteService } from './sub-accounts/sub-account-delete.js';
 import { SubAccountEditService } from './sub-accounts/sub-account-edit.js';
 import { AntiPhishingService, antiPhishingKey } from './profile/anti-phishing.js';
 import { SubAccountFeatureService, parseFeatureEligibility } from './sub-accounts/sub-account-features.js';
-import { closeDueAccounts, registerClosureFinalize, registerGraceClosureFinalize } from './closure/closure-job.js';
+import { closeDueAccounts, finishGraceClosures, registerClosureFinalize, registerGraceClosureFinalize } from './closure/closure-job.js';
 import { createClosureOpsRouter } from './closure/closure-ops-router.js';
-import { AccountClosureService } from './closure/closure-service.js';
+import { AccountClosureService, closingIsOpen } from './closure/closure-service.js';
 import { SqlWaitlistStore } from './waitlist/waitlist-store.js';
 import { parseWaveSize, WaitlistService } from './waitlist/waitlist-service.js';
 import { registerAffiliateProducerAccrue } from './affiliates/producer-accrue.js';
@@ -642,6 +643,7 @@ const account = new AccountChange({
   maxAttempts: env.IDENTITY_CONTACT_CHANGE_MAX_ATTEMPTS,
   now: () => new Date(),
   log: { warn() {} },
+  mailQueued: () => setImmediate(drainRecoveryMail),
 });
 const closureSecret = env.INTERNAL_SERVICE_SECRET;
 const bankClosureCheck = httpClosureChecker({
@@ -671,7 +673,7 @@ const subAccountFeatures = new SubAccountFeatureService({ sql, eligibility: pars
 const closure = new AccountClosureService({
   sql,
   approvals: actionApprovals,
-  enabled: env.IDENTITY_ACCOUNT_CLOSE_ENABLED,
+  enabled: closingIsOpen(env),
   coolingOffDays: env.IDENTITY_ACCOUNT_CLOSE_COOLING_OFF_DAYS,
   founderUserIds: founderPair ?? [],
   doors: closureDoors,
@@ -687,6 +689,14 @@ const embeddedWalletMaker = turnkeyFromSettings({
   organizationId: env.TURNKEY_ORGANIZATION_ID,
   apiPublicKey: env.TURNKEY_API_PUBLIC_KEY,
   apiPrivateKey: env.TURNKEY_API_PRIVATE_KEY,
+  baseUrl: turnkeyTestUrl(env.TURNKEY_TEST_URL, isExplicitDevOrTest(process.env.APP_ENV)),
+});
+const walletBack = walletWayBack({
+  sql,
+  provider: embeddedWalletMaker,
+  waitSeconds: env.IDENTITY_WALLET_RECOVERY_WAIT_SECONDS,
+  now: () => new Date(),
+  afterCommit: () => void setImmediate(drainRecoveryMail),
 });
 const embeddedWalletRoute = embeddedWalletRouteFromSettings(env.IDENTITY_EMBEDDED_WALLET_WALKERS, env.IDENTITY_EMBEDDED_WALLET_OWNER_WALK);
 const assistantJobs = new AssistantJobs(sql, testNetworksAllowed(), isExplicitDevOrTest(process.env.APP_ENV));
@@ -826,7 +836,7 @@ export const appRouter = mergeRouters(
   createPasskeyManageRouter(sql, securityStepUp, { maxPerAccount: env.PASSKEY_MAX_PER_ACCOUNT }),
   createFactorStatusRouter(sql),
   createSecurityLogRouter(sql),
-  createEmbeddedWalletRouter(embeddedWalletMaker, embeddedWalletRouteOf),
+  createEmbeddedWalletRouter(embeddedWalletMaker, embeddedWalletRouteOf, walletBack),
   createSigninMethodsRouter(sql, securityStepUp, { wallet: auth.walletConfig(), social, phone: { sms } }),
   createServerTimeRouter(),
   createSelfFreezeLiftRouter(selfFreezeLift, securityStepUp),
@@ -1414,7 +1424,16 @@ setInterval(() => {
       staffFreezeRelayRunning = false;
     });
 }, 1_000).unref();
-if (env.IDENTITY_ACCOUNT_CLOSE_ENABLED) setInterval(closeDueAccounts(closure, app.log), 60_000).unref();
+if (closingIsOpen(env))
+  setInterval(
+    closeDueAccounts((limit) => closure.finalize(limit), app.log),
+    60_000,
+  ).unref();
+// The day that two founders set for an account comes too, whether or not people may close theirs.
+setInterval(
+  closeDueAccounts((limit) => finishGraceClosures(founderControls, limit), app.log),
+  60_000,
+).unref();
 let kycCaseRelayRunning = false;
 setInterval(() => {
   if (kycCaseRelayRunning) return;

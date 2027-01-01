@@ -35,6 +35,12 @@ also while we can't see the network.
 in the link, behind the `#`, and never reaches us. Whoever takes a link back signs twice: one brings the money home, the other uses up the number it went in
 with, so that nobody can put it in again.
 
+**A payment to a partner who makes it** (`src/spends.ts`), such as a shop in rupiah, a bill or a card. A service of ours offers it (`SPEND_OFFER`, or `spendDoor`
+from `@intafaced/personal-pay-contract/spend-door`). The person signs once: this much, for exactly these terms, to this partner. The dollars wait in
+`PayOnce.sol` until the partner says, signed, that it is made; if it isn't, or nobody says a thing, they come back to the same wallet by themselves. Ask the
+partner only at `held`, and say "Paid" only at `paid`. A word that comes after the dollars went back changes nothing. What a way to pay is, its limits and its
+sentences stand once, in `packages/money-contract/src/ways.ts`. A freeze stops what hasn't gone; what is held is still paid, because it was agreed to.
+
 **A frozen account.** Whoever froze their account pays nobody, whenever they signed it. svc-identity is asked when they sign, again before a payment is made
 ready, and a last time right before it goes to the network; no answer counts as frozen (`src/freeze.ts`). What falls due while it is frozen, or fell
 due before they came back, never goes by itself: we drop its signature (`held_at`), and it says "Not paid: your account was frozen". Until its time is up they
@@ -61,8 +67,14 @@ local chain: Anvil if it is there (or named in `ANVIL`), else the same version i
 With `PERSONAL_PAY_PRACTICE=on`, only on a chain of this machine, it makes its own sender at each start and asks that chain for the fee money. That is how
 it runs on a walk's machine (`tooling/walk/walk.mjs`), as the room `people-pay` of `tooling/beta/beta-rooms-list.mjs`.
 
+Payments to a partner need `PERSONAL_PAY_HOUSE`, the address our part goes to; in practice it is one that nobody has the key of. Blank on any other network:
+there is no contract for them, and none is taken.
+
 With `PERSONAL_PAY_ADDRESSES=on` a wallet can be paid by its address too, and such a payment is over ten minutes after it was made. Blank is off: then only
 people are paid, and `standing` in the overview says so to the app.
+
+A payment leaves the wallet we made, or with `from` another one of theirs: svc-protocol has to know it as connected for trading by the same person at that
+moment, and only that wallet's own signature sends it.
 
 **A payment that lies there because the network's fee rose** is left in its place and never sent again behind itself. Whoever pays reads it (`hurry` on the
 payment), and one press (`PAYMENT_HURRY`) sends the very same call again under the same number with a higher fee, so the network can only ever take one of the

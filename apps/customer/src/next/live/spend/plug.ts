@@ -1,7 +1,7 @@
 import type { Known, Plug } from '../../plug';
 import type { PaydayPlan } from '../../plug/payday';
 import type { SpendPart } from '../../plug/spend';
-import { matchesPayday, payable, paydayLimit } from '../../base/payday-bills';
+import { matchesPayday, payable, paydayLimit, paydayTo } from '../../base/payday-bills';
 import type { Later } from '../later';
 
 export function spendPart(spend: Later<SpendPart>): SpendPart {
@@ -16,17 +16,18 @@ export function spendPart(spend: Later<SpendPart>): SpendPart {
 export function paydayAllowed(
   plug: Plug,
   plan: Known<PaydayPlan>,
-  request: { key: string; owner: string; amount: string; practice: boolean; signedIn: boolean },
+  request: { key: string; owner: string; amount: string; into?: 'wallet' | 'spending'; practice: boolean; signedIn: boolean },
 ): boolean {
-  const { key, owner, amount, practice, signedIn } = request;
+  const { key, owner, amount, into = 'spending', practice, signedIn } = request;
   const limit = paydayLimit(plug);
   return (
     practice &&
     signedIn &&
     plan.is === 'known' &&
+    paydayTo(plan.value) === into &&
     matchesPayday(plan.value, key, owner, amount) &&
     !!limit &&
-    payable(amount, limit.trading.read()) === amount &&
+    payable(amount, limit.trading.read(), into) === amount &&
     limit.mayLeave(amount)
   );
 }

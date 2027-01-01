@@ -1,4 +1,4 @@
-import { blockAt, DEEP, isUnder, landed, quantityOf } from '@intafaced/contracts/in-a-block';
+import { blockAt, isUnder, landed, quantityOf, settledBlock } from '@intafaced/contracts/in-a-block';
 import type { Address, Hex } from 'viem';
 
 /**
@@ -15,9 +15,10 @@ export async function numbersOver(
   const top = await blockAt(ask, 'latest');
   if (!top) throw unread();
   let used = 0n;
-  if (top.height > DEEP) {
-    const at = await blockAt(ask, top.height - DEEP);
-    const count = at && quantityOf(await ask('eth_getTransactionCount', [wallet, `0x${at.height.toString(16)}`]));
+  const at = await settledBlock(ask, top);
+  if (at !== 'none') {
+    // Asked of that very block. By its height another node can answer for a block that was replaced since.
+    const count = at && quantityOf(await ask('eth_getTransactionCount', [wallet, { blockHash: at.hash }]));
     if (!at || count === null || !(await isUnder(ask, at.height, at.hash))) throw unread();
     used = count;
   }

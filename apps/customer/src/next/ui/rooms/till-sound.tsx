@@ -1,6 +1,7 @@
 /** A till owns its sound only while it is on screen. No receipt, account or amount goes into storage. */
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { useSpeech } from '../../speech/speech.ts';
 import type { Plug } from '../../plug.ts';
 
 /** The same short rise and fade as a fill on the desk, with no audio file to fetch. */
@@ -52,6 +53,7 @@ function useScreen(active: boolean): void {
 
 export function useTillSound(active: boolean, plug: Pick<Plug, 'kept'>) {
   useScreen(active);
+  const { say } = useSpeech();
   const preference = useMemo(() => plug.kept?.('till-sound', true), [plug]),
     [on, set] = useState(() => {
       const saved = preference?.read();
@@ -142,15 +144,15 @@ export function useTillSound(active: boolean, plug: Pick<Plug, 'kept'>) {
     unlock: on ? unlock : undefined,
     controls: (
       <p>
-        <button type="button" className="till-edit" role="switch" aria-label="Till sound" aria-checked={on} onClick={toggle}>
-          Sound {on ? 'on' : 'off'}
+        <button type="button" className="till-edit" role="switch" aria-label={say('Till sound')} aria-checked={on} onClick={toggle}>
+          {say(on ? 'Sound on' : 'Sound off')}
         </button>
         {on && blocked ? (
           <>
             {' '}
             ·{' '}
             <button type="button" className="till-edit" onClick={unlock}>
-              Sound blocked. Tap to enable
+              {say('Sound blocked. Tap to enable')}
             </button>
           </>
         ) : null}

@@ -15,7 +15,12 @@ use svc_bank::errors::Refusal;
 
 /// What the trading service says about everybody. Nothing: it doesn't answer.
 #[derive(Clone)]
-struct Trades(Arc<Mutex<Option<bool>>>);
+pub struct Trades(Arc<Mutex<Option<bool>>>);
+impl Trades {
+    pub fn say(trades: bool) -> Trades {
+        Trades(Arc::new(Mutex::new(Some(trades))))
+    }
+}
 impl RealisedSource for Trades {
     fn trades(&self, _user: &str, _since: Instant) -> Option<bool> {
         *self.0.lock().unwrap()
@@ -30,15 +35,18 @@ impl RealisedSource for Trades {
         Ok(Read::Unread(REALISED_UNREAD.to_owned()))
     }
 }
-fn with_trades(bank: &PretendBank, trades: Option<bool>) -> Option<(Kit, Trades)> {
-    let mut k = open(bank)?;
+pub fn with_trades(bank: &PretendBank, trades: Option<bool>) -> Option<(Kit, Trades)> {
+    open(bank).map(|k| says_trades(k, trades))
+}
+pub fn says_trades(mut k: Kit, trades: Option<bool>) -> (Kit, Trades) {
     let says = Trades(Arc::new(Mutex::new(trades)));
     let mut wiring = AutomationsWiring::none();
     wiring.pay_yourself = pay_yourself::Wiring {
         realised: Some(Box::new(says.clone())),
+        to_wallet: false,
     };
     k.door = k.door.with_automations(wiring);
-    Some((k, says))
+    (k, says)
 }
 /// The whole price, our part of it, and what is left of the month without it.
 fn price(k: &Kit, shop: &Json, minor: &str) -> (String, String, Option<String>) {

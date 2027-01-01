@@ -1,6 +1,6 @@
 //! Every morning, and all day long: the partner's statement beside our book, number by number. A day is closed when every rupiah has its
 //! explanation, and not before. Dates decide nothing: midnight in Jakarta is one o'clock in Bali.
-use super::{Bank, Deps, Json, Refusal, field, invalid, pg, rail, unavailable, with};
+use super::{Bank, Deps, Json, Refusal, field, invalid, pg, rail, share, unavailable, with};
 use crate::spaces::space::in_tx;
 
 /// So often a day that is still open is looked at again.
@@ -54,7 +54,11 @@ impl Bank {
             .map(|r| r.get::<_, bool>(0))
             .map_err(|e| pg(&e))
         })?;
-        if due { self.look(d) } else { Ok(()) }
+        if due {
+            self.look(d).and(share::compare(d))
+        } else {
+            Ok(())
+        }
     }
 
     /// Every rupiah of this shop that the partner's newest statement doesn't say as our book does. Empty: all of it is explained. An error
@@ -180,15 +184,17 @@ WITH ours AS (
 )
 SELECT COALESCE(u.ref,t.ref),u.minor,t.minor FROM ours u FULL JOIN theirs t ON t.kind=u.kind AND t.ref=u.ref AND t.n=1
   WHERE u.minor IS DISTINCT FROM t.minor ORDER BY 1";
-/// Payments and refunds of the day whose dollars aren't in the book as they should be: the number, and the cents that should be there. `$2`:
+/// Payments and refunds of the day whose dollars aren't in the book as they should be (of one from a wallet the network says it, before it counts as paid
+/// or as back): the number, and the cents that should be there. `$2`:
 /// the day is over, so dollars still on their way back are missing too.
 const DOLLARS: &str = "
 SELECT l.ref,p.debit FROM bank.shop_lines l JOIN bank.bank_orders o ON o.id::text=l.ref JOIN bank.bank_plans p ON p.id=o.plan
-  WHERE l.day=$1::text::date AND l.kind='paid' AND o.stage='arrived' AND NOT EXISTS(
+  WHERE l.day=$1::text::date AND l.kind='paid' AND o.stage='arrived' AND NOT o.wallet AND NOT EXISTS(
     SELECT 1 FROM bank.partner_moves m WHERE m.key='dated-bill:'||l.ref||':pay' AND m.amount*100=p.debit)
 UNION ALL
 SELECT l.ref,f.cents FROM bank.shop_lines l JOIN bank.shop_refunds f ON f.ref::text=l.ref
   WHERE l.day=$1::text::date AND l.kind='refund' AND (f.back_ms IS NOT NULL OR $2) AND f.cents>0 AND NOT EXISTS(
+    SELECT 1 FROM bank.bank_orders o WHERE o.id=f.paid AND o.wallet AND f.back_ms IS NOT NULL) AND NOT EXISTS(
     SELECT 1 FROM bank.partner_moves m WHERE m.key='dated-bill:'||f.paid||':refund:'||l.ref AND m.amount*100=f.cents)
 ORDER BY 1";
 
@@ -301,10 +307,17 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
                 off: 1,
             });
         }
+        let mut waits = false;
+        for one in share::unexplained(tx, &read.day, (read.since, read.until), now - SETTLES_MS)? {
+            match one {
+                Some((about, says, off)) => gaps.push(Found { about, says, off }),
+                None => waits = true,
+            }
+        }
         let off: i64 = gaps.iter().map(|g| g.off).sum();
         tx.execute(
-            "UPDATE bank.shop_days SET unexplained=$2::int8,closed_ms=CASE WHEN ended AND $2::int8=0 THEN COALESCE(closed_ms,$3) END WHERE day=$1::text::date",
-            &[&read.day, &off, &now],
+            "UPDATE bank.shop_days SET unexplained=$2::int8,closed_ms=CASE WHEN ended AND $2::int8=0 AND NOT $4 THEN COALESCE(closed_ms,$3) END WHERE day=$1::text::date",
+            &[&read.day, &off, &now, &waits],
         )
         .map_err(broken)?;
         Ok(gaps)

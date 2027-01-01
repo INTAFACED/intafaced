@@ -444,7 +444,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
 
     // Whoever follows the account was told of each step, and not of an ordinary payment.
     await warnings.tick();
-    expect(said.map((one) => one.warning)).toEqual(['payment_asked', 'owner_named', 'owner_changed', 'daily_changed']);
+    expect(said.map((one) => one.warning)).toEqual(['payment_asked', 'owner_named', 'owner_changed']);
 
     // Every old limit is gone, and every old right is dead, and the new key works.
     for (const old of [theft, pay(thief, 1n), call('alive', [safe])]) expect(await send(owner, old)).toBe(false);
@@ -493,6 +493,9 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     expect(await handedIn(fresh, limit)).toBe('done');
     await later(WAITS.slow);
     expect(await handedIn(fresh, limit)).toBe('done');
+    // Catches: the lost phone that goes on paying after the friends brought the owner back. Nobody named its wallet again, so it gets nothing, though there
+    // is a limit and money within it.
+    expect(await send(daily, call('pay', [safe, coin, daily.address, 1n]))).toBe(false);
     const key = privateKeyToAccount(generatePrivateKey());
     await tester().setBalance({ address: key.address, value: parseEther('1') });
     expect(await handedIn(fresh, call('setDaily', [safe, key.address]))).toBe('brought wallet');

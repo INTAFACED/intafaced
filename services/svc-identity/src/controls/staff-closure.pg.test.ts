@@ -1,3 +1,4 @@
+import { finishGraceClosures } from '../closure/closure-job.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -325,7 +326,7 @@ if (!available) {
         controls.useClosureChecks(async () => ({ ok: false }));
         expect((await controls.finalizeGraceClosures(10)).held).toEqual([{ userId: target, code: 'identity.close_check_unavailable' }]);
         controls.useClosureChecks(async () => ({ ok: true, blockers: [] }));
-        expect(await controls.finalizeGraceClosures(10)).toEqual({ closed: [target], held: [] });
+        expect(await finishGraceClosures(controls, 10)).toEqual({ closed: 1, blocked: 0 });
         expect(await row()).toMatchObject({ status: 'closed', closed_reason: 'other', grace: null, sessions: '0' });
         expect(await controls.closureState(first, { userId: target })).toMatchObject({
           status: 'closed',

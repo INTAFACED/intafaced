@@ -2,6 +2,8 @@
 import { act, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { connectWallet } from '../../protocol/venue-wallet/open-connection';
+import { UNCONNECTED } from '../../../shared/account-stands';
 import type { ApiResult } from '../../../shared/api';
 import { PAINT_GAP_MS, paceStartsAfresh, pacedPaint } from '../../../data/paint-pace';
 import type { AsOf, VenueMarket } from '../venue-api';
@@ -12,6 +14,7 @@ import {
   READ_STALE,
   clockOf,
   forgetLastAnswers,
+  keepsReadingUnseen,
   onLookAgain,
   readAhead,
   reconcileCanceledOrders,
@@ -45,6 +48,11 @@ function Panel({ name, load, readKey }: { name: string; load: (signal: AbortSign
   return null;
 }
 
+function Timed({ load }: { load: Load<number> }) {
+  useRead(load, 'takes-its-time', 10_000);
+  return null;
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   host = document.createElement('div');
@@ -74,6 +82,52 @@ describe('a read that several panels share', () => {
       refreshForAlert('ann');
       await flush();
       expect(calls.map((one) => one.mock.calls.length)).toEqual([2, 2, 2, 1, 1]);
+    } finally {
+      for (const stop of stops) stop();
+    }
+  });
+
+  // Catches: "This wallet is not connected to your account" in three places on Home for up to a minute after it was connected (seen with MetaMask).
+  it('says nothing of a wallet that isn’t connected from the moment it is, and asks at once, also where an older question is still open', async () => {
+    const OWNER = '0xAb00000000000000000000000000000000000001';
+    let isConnected = false;
+    const no = { ok: false, reason: 'error', code: UNCONNECTED, message: 'TEST: not connected', status: 412 } as const;
+    const late: ((answer: ApiResult<number>) => void)[] = [];
+    const told = venueRead(
+      'next-history:' + OWNER,
+      async (): Promise<ApiResult<number>> => (isConnected ? { ok: true, data: 7 } : no),
+      60_000,
+    );
+    const open = venueRead(
+      'next-day:' + OWNER,
+      () => (isConnected ? Promise.resolve({ ok: true as const, data: 8 }) : new Promise<ApiResult<number>>((go) => void late.push(go))),
+      60_000,
+    );
+    const others = vi.fn(async (): Promise<ApiResult<number>> => ({ ok: true, data: 1 }));
+    const stops = [
+      told.subscribe(() => undefined),
+      open.subscribe(() => undefined),
+      venueRead('venue-markets', others, 60_000).subscribe(() => undefined),
+    ];
+    try {
+      await flush();
+      expect(told.getSnapshot().failure).toMatchObject({ code: UNCONNECTED });
+      const answer = { ok: true, data: { challenge: 'TEST', message: 'TEST' } } as never;
+      const connecting = connectWallet(
+        { challenge: async () => answer, open: async () => ((isConnected = true), answer) },
+        OWNER,
+        async () => ({
+          status: 'signed',
+          signature: '0x1',
+        }),
+      );
+      await connecting;
+      expect(told.getSnapshot().failure).toBeNull();
+      await flush();
+      late[0]!(no);
+      await flush();
+      expect([told.getSnapshot().data, open.getSnapshot().data, open.getSnapshot().failure]).toEqual([7, 8, null]);
+      expect(others).toHaveBeenCalledTimes(1);
     } finally {
       for (const stop of stops) stop();
     }
@@ -342,6 +396,28 @@ describe('an answer too old to show', () => {
     answer = { ok: true, data: { asOf: '2026-12-22T10:56:00.000Z', value: [] } };
     await advance(10_000);
     expect(read()).toMatchObject({ data: { value: [] }, said: null });
+  });
+
+  // Catches: one answer that takes longer than the wait for a second one leaves a timer behind that nothing ends. The page then asks for the same every six
+  // seconds more, for as long as it is open and even after everybody who wanted it has left. One open page sent fifty questions a second this way.
+  it('one slow answer leaves nothing behind that goes on asking', async () => {
+    const good: ApiResult<number> = { ok: true, data: 1 };
+    const waiting: ((answer: ApiResult<number>) => void)[] = [];
+    let slow = true;
+    const load = vi.fn(() => (slow ? new Promise<ApiResult<number>>((answer) => void waiting.push(answer)) : Promise.resolve(good)));
+    act(() => root.render(<Timed load={load} />));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(7_000)));
+    expect(load, 'asked once more beside the slow one').toHaveBeenCalledTimes(2);
+    slow = false;
+    for (const answer of waiting) answer(good);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)));
+    load.mockClear();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    expect(load.mock.calls.length, 'every ten seconds again').toBeLessThanOrEqual(6);
+    act(() => root.render(null));
+    load.mockClear();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    expect(load, 'nobody wants it any more').not.toHaveBeenCalled();
   });
 
   // Catches: a desk that asks a venue every two seconds for something that venue never offers; the screen reads the same either way.
@@ -1338,6 +1414,22 @@ describe('visibility pause and account reads', () => {
     await flush();
     expect(load).toHaveBeenCalledTimes(2);
     expect(seen.get('p')?.data).toBe(2);
+  });
+
+  // Catches: an alert that nobody hears because the tab behind another one stopped asking, and one that goes on asking when its sound is off.
+  it('reads on while hidden what an alert rings by, and only until nobody listens', async () => {
+    const load = vi.fn(() => Promise.resolve({ ok: true as const, data: 1 }));
+    await act(async () => root.render(<Panel name="alerts" load={load} readKey="next-watched:somebody" />));
+    const end = keepsReadingUnseen('next-watched:somebody');
+    act(() => setHidden(true));
+    load.mockClear();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(3 * VENUE_POLL_MS)));
+    expect(load.mock.calls.length).toBeGreaterThan(1);
+    end();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2 * VENUE_POLL_MS)));
+    load.mockClear();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(5 * VENUE_POLL_MS)));
+    expect(load).not.toHaveBeenCalled();
   });
 
   it('coalesces visibilitychange, woke, and online after 1h asleep into one single fetch without aborting it', async () => {

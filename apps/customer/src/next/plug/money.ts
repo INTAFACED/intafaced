@@ -76,6 +76,8 @@ export interface Place {
   name: string; // "Your wallet"
   /** Who holds it: "Only you", "Hyperliquid", the partner's name. Empty as long as nobody said it: then a screen says nothing. */
   keptBy: string;
+  /** Of the trading account: nothing takes money out of it but the signature of their own wallet. Missing: nobody said it, or nothing can leave there. */
+  yours?: true;
   /** The person's own address there, when there is one. */
   address: string | null;
   /** Of a wallet: the networks whose coins are counted here, by name. What it holds on another one isn't in `value`. */
@@ -208,7 +210,13 @@ export interface MoneyPreview {
   amount: Dec | null;
   fee: Dec | null;
   /** What the wallet pays its network for it, beside `fee`: about, in the network's own coin, and in dollars where its price is known. Only a review knows it. */
-  gas?: { readonly asset: string; readonly amount: Dec; readonly worth: Dec | null };
+  gas?: {
+    readonly asset: string;
+    readonly amount: Dec;
+    readonly worth: Dec | null;
+    /** The network never gets more than that: the wallet we made signs for no more. Left out: their own wallet names the fee. */
+    readonly most?: { readonly amount: Dec; readonly worth: Dec | null };
+  };
   /** What lands. `amount` less `fee`. */
   arrives: Dec | null;
   takes: number | null;
@@ -326,15 +334,19 @@ export interface Move {
   steps: readonly MoveStep[];
   /** When it should be there. */
   expected: Time | null;
+  /** In a block that the network can still take back, so nobody says yet that it arrived. */ inBlock?: true;
   needs: { what: 'code' | 'signature' | 'go on'; words: string; until: Time | null; /** Wrong codes left. */ tries?: number } | null;
   /** Why it failed or waits, in plain words. */
   problem: string | null;
   /** It can still be called back, because nothing left yet. */
   canStop: boolean;
+  /** The network leaves it waiting, and the same payment can be offered more for (`reply`). `most`: what the network then gets at most, for the whole of it. */
+  raise?: { asset: string; most: Dec };
   /** What anybody can check: the transaction on the network. */
   proof: { words: string; value: string; link: string | null } | null;
 }
-export type Reply = { code: string } | { signature: 'yes' | 'no' } | 'go on' | 'stop';
+/** `raise`: the most the network may have for one that waits, as the person read it in `Move.raise`. */
+export type Reply = { code: string } | { signature: 'yes' | 'no' } | { raise: Dec } | 'go on' | 'stop';
 
 // ---------------------------------------------------------------- what I earned
 
@@ -537,6 +549,8 @@ export interface Statement {
   apart?: Dec;
   trading: Dec;
   coins: Dec;
+  /** What savings made, or lost. Left out: nothing. */
+  savings?: Dec;
   funding: Dec;
   fees: Dec;
   /** What the rounding of the other lines leaves over, where no price has a part in it that could take it. Left out: nothing. */
@@ -565,6 +579,13 @@ export interface Year {
   lost: number;
 }
 
+export interface TaxAs {
+  /** First in, first out, or the average of all that was held. */
+  method: 'fifo' | 'average';
+  /** "USD": in dollars alone. Any other: both, each amount at the rate of its day. */
+  currency: string;
+}
+
 // ---------------------------------------------------------------- what it costs
 
 export interface Rate {
@@ -582,6 +603,14 @@ export interface Fees {
   next: { volume: Dec; now: Rate; waits: Rate } | null;
   /** The most of our part this person agreed to. Null: they haven't agreed yet. */
   agreed: Dec | null;
+}
+
+/** What changes for somebody who names us as the one who brought them to the exchange, as shares of the exchange's own fees. */
+export interface Referral {
+  /** Theirs: so much less they pay. */
+  takesOff: Dec;
+  /** Ours: so much of what they pay there comes to us. */
+  bringsUs: Dec;
 }
 
 // ---------------------------------------------------------------- the money part of the plug
@@ -671,6 +700,8 @@ export interface Money {
   preparedStatements?: Live<readonly Statement[]>;
   /** The same for whole calendar years, for a tax form. Its file has every closed trade of the year. */
   years?: Live<readonly Year[]>;
+  /** How a year's file is made, kept with the person: which coins count as sold first, and the currency beside the dollar. */
+  taxAs?: Live<TaxAs> & { set(next: TaxAs): void };
   /** A statement or an activity list as a file for the person. */
   file(
     of:
@@ -681,6 +712,10 @@ export interface Money {
       | { trades: readonly TradeOnPaper[]; gaps: readonly string[] },
   ): Promise<{ name: string; type: string; text: string } | Refused>;
   fees: Live<Fees>;
+  /** What to ask them, once. Null: nothing. They have no money there yet, somebody was named already, or we have no referral. */
+  referral?: Live<Referral | null>;
+  /** Their yes. Nothing else ever names us. */
+  refer?(): Promise<Refused | null>;
 
   /** Practice only: makes something happen, so that a room can be seen with life in it. */
   pretend?(what: 'deposit' | 'small deposit' | 'next fails' | 'next is lost' | 'next is late' | 'a gap'): Promise<void>;

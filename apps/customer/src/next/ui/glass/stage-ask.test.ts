@@ -279,6 +279,35 @@ const sol = partial<Market>({
     } as SayDeps),
   });
 
+// Catches: three buys from 140 to 137 opening on the phone as one purchase at the price there is now, because no stop was said (#22200).
+it('never makes one purchase of several orders over a range of prices', () => {
+  const coin = { ...solana, own: 'SOL' },
+    mine: Plug = { ...here([]), quotes: live({}), daily: partial<MarketsPart>({ assets: live([coin]), asset: () => live(coin) }) };
+  expect(formsOf(mine, 'buy sol $600')[0]?.page).toEqual({ k: 'swap', id: 'SOL', way: 'buy', amount: '600' });
+  for (const line of [
+    'buy sol $600 in 3 steps from 59 to 57',
+    'Buy $600 of SOL in three orders between 57 and 59',
+    'buy sol 600 in 3 steps from 59 to 57',
+    'buy sol in 3 steps from 59 to 57',
+    'long sol $600 in 3 steps from 59 to 57',
+    'buy sol $600 in 3 steps 59 to 57',
+    'buy sol $600 3 orders 59-57',
+    'buy sol $600 between 57 and 59',
+    'buy sol $600 from 59 to 57',
+    'buy sol $600 in 3 tranches from 59 to 57',
+    'buy sol $200 at 59, 58 and 57',
+    'buy sol $600 spread over 3 orders',
+    'buy sol 3 times $200 at 59',
+    'buy sol $200 three times',
+  ])
+    expect(formsOf(mine, line), line).toEqual([]);
+  // One price is kept, and a form that leaves one out says so: the phone opens none of those.
+  expect(formsOf(mine, 'buy sol $600 when it falls to 57')[0]).toMatchObject({ page: { amount: '600', at: '57' } });
+  expect(formsOf(mine, 'buy sol $600 at 57')[0]?.leaves).toBeUndefined();
+  for (const line of ['buy sol $300 at 59 and $300 at 57', 'buy sol $600 half at 59 half at 57'])
+    expect(formsOf(mine, line)[0]?.leaves, line).toBe('told');
+});
+
 // Catches: a fallback form still filling a dollar amount after the command asked for clarification. Forms can open independently of the reader.
 it('leaves ambiguous dollar amounts in Search instead of prefilling a form', () => {
   const mine = { ...here([]), money: partial<Money>(nothing) };
@@ -445,7 +474,9 @@ it('takes the price a coin has to come to out of the sentence, and never for how
     expect([line, opens(line).typed['at']]).toEqual([line, undefined]);
     expect(opens(line).note).toMatch(/^A coin can only wait for a (lower|higher) price than now\.$/);
   }
-  expect(opens('buy 500 of sol at 55 stop 50').note).toBe('A coin gets its stop and its target once it is yours: this leaves them out.');
+  expect(opens('buy 500 of sol at 55 stop 50').note).toBe(
+    'Stop loss and take profit can be set once you own the coin. They’re left out here.',
+  );
 });
 
 // Catches: "sell 1000 XRP over 30 minutes TWAP" offered as a sale at a price of 30, and "TWAP 30m" opening a form that sends all of it at once.
@@ -530,7 +561,7 @@ it('says what a stop covers when the price alone was left out', () => {
   const stop = { orderId: 's', trigger: '55', open: null, result: null };
   expect(note({ fired: { trigger: '55', done: '4', left: '6' } })).toContain('still filling');
   expect(note({ stop: { ...stop, covers: '0.4' } })).toContain('55 for 40%');
-  expect(note({ stop: { ...stop, covers: '0' } })).toContain('closes by force');
+  expect(note({ stop: { ...stop, covers: '0' } })).toContain('would be liquidated before');
   expect(note({ stop, guardsRead: 'old' })).toContain('can’t be read');
 });
 
@@ -660,7 +691,7 @@ it('never misreads stop, target or duplicate prices as a spot coin purchase amou
   const stopBuy = formsOf(mine, 'buy sol stop 50')[0];
   expect([stopBuy?.page, stopBuy?.note]).toEqual([
     { k: 'swap', id: 'SOL', way: 'buy' },
-    'A coin gets its stop and its target once it is yours: this leaves them out.',
+    'Stop loss and take profit can be set once you own the coin. They’re left out here.',
   ]);
   expect(formsOf(mine, 'buy sol target 80')[0]?.page).toEqual({ k: 'swap', id: 'SOL', way: 'buy' });
   const twoPrices = formsOf(mine, 'buy sol at 55 at 50')[0];

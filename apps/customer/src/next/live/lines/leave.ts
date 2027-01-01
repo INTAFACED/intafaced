@@ -91,6 +91,8 @@ function fixForPosition(
   worstDay: import('../../plug/lines.ts').WorstDayMove | null,
 ): LinePress {
   if (cover.is === 'fired') return { open: 'desk', market: pos.market };
+  // They chose the price already: what is missing is that the exchange holds it.
+  if (cover.is === 'unsure' && cover.why === 'server') return { do: 'protect', market: pos.market, stop: cover.at, target: 'keep' };
   const walk = val(facts.walk) ?? val(facts.leaving)?.walk ?? null;
   const tested = walk?.is === 'not yet' && walk.fix && 'market' in walk.fix && walk.fix.market === pos.market ? walk.fix : null;
   const jointStop = walk?.stops?.[pos.market] ?? facts.stops?.[pos.market] ?? walk?.named?.[pos.market] ?? null;
@@ -142,6 +144,7 @@ function positionCandidate(
   usual: Dec | null,
   quietBareMarkets: Set<MarketId>,
   stillRead: Set<MarketId>,
+  unjudged: Set<MarketId>,
 ): UnprotectedCandidate | null {
   if (!isDec(pos.size) || sign(pos.size) <= 0) return null;
   const cover = coverOf(pos);
@@ -159,6 +162,7 @@ function positionCandidate(
       stillRead.add(pos.market);
       return null;
     }
+    unjudged.add(pos.market);
     const stake = (isDec(pos.value) && sign(pos.value) > 0 && atRate(pos.value, rate)) || '0';
     return {
       rank: 1,
@@ -254,6 +258,7 @@ function positionCandidate(
     // One that has a stop comes here too, when nobody can tell whether it works. Then nobody says that it has none.
     if (ends === 'survives' || (endUnknown && cover.is !== 'none')) {
       quietBareMarkets.add(pos.market);
+      if (endUnknown) unjudged.add(pos.market);
       return null;
     }
   }
@@ -274,7 +279,7 @@ function positionCandidate(
     bareSize,
     mark: own?.mark ?? pos.mark,
     // It stands, so nobody says that there is none.
-    kind: cover.is === 'unsure' && kindTag === 'no-stop' ? 'unsure-stop' : kindTag,
+    kind: cover.is === 'unsure' && kindTag === 'no-stop' ? (cover.why === 'server' ? 'server-stop' : 'unsure-stop') : kindTag,
     ...(cover.is === 'part' ? { coveredShare: shareCovered(cover, pos.size) } : {}),
     maxLoss,
     worstDay,
@@ -369,6 +374,8 @@ interface Told {
   readonly trades: readonly UnprotectedCandidate[];
   readonly quiet: ReadonlySet<MarketId>;
   readonly stillRead: ReadonlySet<MarketId>;
+  /** Nobody can say right now whether these still lack what they lacked: something about them is being read, or can't be. */
+  readonly unjudged: ReadonlySet<MarketId>;
 }
 
 /** What is to be said about each open trade that lacks a part of its protection. */
@@ -381,6 +388,7 @@ function toldOf(facts: Facts, positions: readonly Position[]): Told {
   const candidates: UnprotectedCandidate[] = [];
   const quiet = new Set<MarketId>();
   const stillRead = new Set<MarketId>();
+  const unjudged = new Set<MarketId>();
   for (const pos of positions) {
     const behind = account && worthBehind(account, pos.market);
     const candidate = positionCandidate(
@@ -394,20 +402,22 @@ function toldOf(facts: Facts, positions: readonly Position[]): Told {
       usual,
       quiet,
       stillRead,
+      unjudged,
     );
     if (candidate) candidates.push(candidate);
   }
   candidates.sort((a, b) => a.rank - b.rank || cmp(b.stake, a.stake) || (a.market < b.market ? -1 : a.market > b.market ? 1 : 0));
-  return { trades: candidates, quiet, stillRead };
+  return { trades: candidates, quiet, stillRead, unjudged: new Set([...stillRead, ...unjudged]) };
 }
 
 /**
  * Every trade that lacks a part of its protection, in the order `leave` names them: whoever puts the first one off hears of the next. `near` is what
- * is said about the same trade once it comes near its liquidation all the same.
+ * is said about the same trade once it comes near its liquidation all the same. A trade that is missing in `trades` no longer lacks anything, unless it
+ * is `unjudged`.
  */
-export function leaveEach(facts: Facts): readonly Pick<UnprotectedCandidate, 'line' | 'near'>[] {
+export function leaveEach(facts: Facts): Pick<Told, 'trades' | 'unjudged'> {
   const positions = facts.mode === 'watching' ? null : val(facts.positions);
-  return positions ? toldOf(facts, positions).trades : [];
+  return positions ? toldOf(facts, positions) : { trades: [], unjudged: new Set() };
 }
 
 /**

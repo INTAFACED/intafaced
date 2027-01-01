@@ -1,5 +1,6 @@
 /** What the account room says: how safe somebody is in one sentence, and the words of every change they can make. */
 import type { Device, Devices, Me, PersonOrder, Security, Standing, WayIn } from '../../plug/person.ts';
+import { ENGLISH, type Speech } from '../../speech/speech.ts';
 import { dateWords, timeWords } from '../columns/locale.ts';
 import type { Act } from '../columns/trail.ts';
 
@@ -143,14 +144,22 @@ const one = (title: string, go: string, order: Deed['order'], more: Partial<Deed
 /** Somebody who opened a till and has no name yet. */
 export const fromTill = (act: Act): boolean => act.do === 'change handle' && act.id === 'shop';
 /** How often the name can still change once this one is taken. Nothing while nobody knows. */
-const changesAfter = (left: number | null): string =>
+const changesAfter = (left: number | null, { say }: Speech): string =>
   // Many is nothing to weigh.
   left === null || left < 1 || left > 6
     ? ''
     : left === 1
-      ? ' You can’t change it later.'
-      : ` You can change it ${left === 2 ? 'once' : `${left - 1} times`} later.`;
-export function deedOf(act: Act, s: Security | null, d: Devices | null, me: Pick<Me, 'handle' | 'handleChanges'> | null): Deed | null {
+      ? ` ${say('You can’t change it later.')}`
+      : ` ${left === 2 ? say('You can change it once later.') : say('You can change it {n} times later.', { n: left - 1 })}`;
+/** `speech`: a shop is named in the language of its till, and everything else about an account is said in English. */
+export function deedOf(
+  act: Act,
+  s: Security | null,
+  d: Devices | null,
+  me: Pick<Me, 'handle' | 'handleChanges'> | null,
+  speech: Speech = ENGLISH,
+): Deed | null {
+  const { say } = speech;
   const id = act.id ?? '',
     way = s?.ways.find((w) => w.id === id),
     device = d?.list.find((x) => x.id === id),
@@ -293,9 +302,9 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, me: Pick
       const order: Deed['order'] = (v) => ({ do: 'change handle', handle: v['handle'] ?? '' });
       // Whoever never chose one has nothing to take another one for, and nothing of ours to delete first.
       if (id === 'shop' || id === 'first')
-        return one(fromTill(act) ? 'What is your shop called?' : 'Choose a name', 'Take it', order, {
-          lead: `3 to 32 letters, numbers or underscores, without spaces.${changesAfter(me?.handleChanges ?? null)}`,
-          fields: [{ id: 'handle', label: fromTill(act) ? 'Customers see' : 'Others see' }],
+        return one(say(fromTill(act) ? 'What is your shop called?' : 'Choose a name'), say('Take it'), order, {
+          lead: `${say('3 to 32 letters, numbers or underscores, without spaces.')}${changesAfter(me?.handleChanges ?? null, speech)}`,
+          fields: [{ id: 'handle', label: fromTill(act) ? say('Customers see') : 'Others see' }],
         });
       return one('Take another name', 'Take it', order, { fields: [{ id: 'handle', label: 'Others see', first: me?.handle ?? '' }] });
     }
@@ -314,7 +323,7 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, me: Pick
     case 'stop trading for me':
       return one(
         id === 'stops'
-          ? 'Take back the permission for stop loss and targets'
+          ? 'Take back the permission for stop losses and take profits'
           : id === 'app'
             ? 'Take this device’s permission back'
             : id.startsWith('0x')
@@ -335,7 +344,7 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, me: Pick
   }
 }
 /** The words over a page beside the room, and on the way back to it. */
-export function titleOfAct(act: Act | undefined, security: Security | null): string {
+export function titleOfAct(act: Act | undefined, security: Security | null, speech: Speech = ENGLISH): string {
   if (!act) return 'Your account';
   if (act.do === 'news') return 'What happened';
   if (act.do === 'way') return 'How you get in';
@@ -351,5 +360,5 @@ export function titleOfAct(act: Act | undefined, security: Security | null): str
   if (act.do === 'hand over') return 'Your new phone';
   if (act.do === 'key lost') return 'I lost my main key';
   if (act.do === 'key taken') return 'Somebody else has my main key';
-  return deedOf(act, security, null, null)?.title ?? 'Your account';
+  return deedOf(act, security, null, null, speech)?.title ?? 'Your account';
 }

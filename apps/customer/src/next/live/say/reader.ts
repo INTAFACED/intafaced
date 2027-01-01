@@ -23,6 +23,7 @@ import {
   dollarsOrCoins,
   posOf,
   round,
+  suggest,
   targetOf,
   text,
   toStep,
@@ -1397,7 +1398,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
       what === 'entry'
         ? 'Which entry?'
         : what === 'target'
-          ? 'Which target? One order takes one.'
+          ? 'Which take profit? One order takes one.'
           : `${xs.length === 2 ? 'Two' : xs.length} ${label}: ${what === 'share' ? 'one part and another' : xs.map(show).join(' and ')}. Keep one.`,
       ...ways,
     );
@@ -1407,7 +1408,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     stopAim = has.stop[0];
   }
   if (has.target[0]) {
-    if (targetAim !== undefined && targetAim !== null) return no('target', 'Two different things about the target. Keep one.');
+    if (targetAim !== undefined && targetAim !== null) return no('target', 'Two different take profits. Keep one.');
     targetAim = has.target[0];
   }
   // "Cancel my sol stop" is "sol no stop" in other words.
@@ -1796,7 +1797,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     if (a === 'none') return 'none';
     const away = BigInt(what === 'stop' ? -dir : dir);
     if (a === 'entry' && what === 'target') {
-      stop(what, 'Enter a target price.');
+      stop(what, 'Enter a take profit price.');
       return null;
     }
     if (a === 'entry') return p ? 'entry' : null; // where that is, fees and funding paid, the engine works out when it is reviewed
@@ -1809,7 +1810,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     }
     if (a.unit === 'r') {
       if (stopAt === null) {
-        stop('target', 'Set a stop before using R for the target.');
+        stop('target', 'Set a stop loss before using R for take profit.');
         return null;
       }
       return text(toStep(m!, from + away * mul(abs(from - stopAt), a.n)));
@@ -1822,7 +1823,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     const found = targetOf(look, m!, at, dir === 1, targetAim.n, aim);
     // Twice the way to the stop is too near, so until the fees are read there is no target, and nothing that could be sent. A target that stands stays.
     if (found === null)
-      problems.push({ field: 'target', words: 'Reading the market. Your target comes with it.', weight: 'stops', reading: true });
+      problems.push({ field: 'target', words: 'Reading the market. Your take profit comes with it.', weight: 'stops', reading: true });
     return aim(found ?? unknown);
   };
   const nothing = (): Said =>
@@ -1889,7 +1890,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
       on('entry');
       return no('stop', 'Enter a stop price.');
     }
-    if (targetAim === null) return no('target', 'Enter a target price.');
+    if (targetAim === null) return no('target', 'Enter a take profit price.');
     const moves = stopAim !== undefined || targetAim !== undefined;
     if (stopAim === 'none' || targetAim === 'none') {
       const what = stopAim === 'none' ? 'stop' : 'target';
@@ -1944,7 +1945,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     has.stop[0]?.unit === '' &&
     has.target[0]?.unit === ''
   ) {
-    if (has.stop[0].n === has.target[0].n) return no('target', 'Set different prices for the stop and target.');
+    if (has.stop[0].n === has.target[0].n) return no('target', 'Set different prices for stop loss and take profit.');
     side = has.target[0].n > has.stop[0].n ? 'long' : 'short';
     verb = 'open';
   }
@@ -1964,7 +1965,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
       if (stopAim !== undefined && targetAim !== undefined)
         return no(
           'target',
-          'For a coin you own, set the two one after the other: first the stop, then the target.',
+          'For a coin you own, set them one at a time: first the stop loss, then the take profit.',
           `${coin} stop `,
           `${coin} target `,
         );
@@ -1972,11 +1973,11 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
         next = [`${coin} stop ${suggest(m, 1, mark)}`];
         return no('stop', 'Enter a stop price.');
       }
-      if (targetAim === null) return no('target', 'Enter a target price.');
+      if (targetAim === null) return no('target', 'Enter a take profit price.');
       const at = stopAim === 'entry' ? 'entry' : price((stopAim ?? targetAim)!, stopAim === undefined ? 'target' : 'stop', 1, mark, null);
       if (!at) return done(null);
       if (stopAim !== undefined) return done({ do: 'protect', market: m.id, stop: at, target: 'keep' });
-      if (at === 'none') return no('target', 'A target on a coin is an order to sell. Cancel that order.', `cancel ${m.id}`);
+      if (at === 'none') return no('target', 'Take profit on a coin is a limit sell. Cancel that order.', `cancel ${m.id}`);
       return done({ do: 'close', market: m.id, share: '1', kind: 'limit', price: at });
     }
     if (stopAim !== undefined || targetAim !== undefined) {
@@ -1988,7 +1989,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
       }
       if (targetAim === null) {
         on('2r');
-        return no('target', 'Enter a target price.');
+        return no('target', 'Enter a take profit price.');
       }
       const st = stopAim === undefined ? 'keep' : price(stopAim, 'stop', p.dir, mark, null);
       const at = st === 'entry' ? div(p.cost, p.size) : st !== 'keep' && st !== 'none' && st ? parse(st) : (p.stop?.price ?? null);
@@ -2040,7 +2041,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     return no('size', 'Your account can’t be read right now, so a part of it can’t be worked out.');
   const may = size?.unit === '%' && !risk ? (free?.free(m, lev, side === 'long' ? 'long' : 'short') ?? null) : null;
   if (size?.unit === '%' && !risk && may === null)
-    return no('size', 'What you can use isn’t known right now, so a part of it can’t be worked out.');
+    return no('size', 'Your available balance is unknown right now, so a percentage of it can’t be calculated.');
   const part = risk ?? size;
   if (!spot && part?.unit === '%') {
     if (part.n > 100n * ONE) return no('size', 'Choose up to 100%.');
@@ -2110,7 +2111,8 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
           !a || a === 'none' ? '' : ` ${word} ${typeof a === 'string' ? a : `${num(a.n).replace(/,/g, '')}${a.unit}`}`,
         amount =
           how.in === 'quote' ? `$${num(parse(how.amount)).replace(/,/g, '')}` : `exactly ${num(parse(how.amount)).replace(/,/g, '')}`,
-        what = stopAim && stopAim !== 'none' ? (targetAim && targetAim !== 'none' ? 'stop or target' : 'stop') : 'target',
+        what =
+          stopAim && stopAim !== 'none' ? (targetAim && targetAim !== 'none' ? 'stop loss or take profit' : 'stop loss') : 'take profit',
         future = all.find((x) => x.kind === 'perp' && x.base === m.base && !x.id.includes(':')),
         at = limit !== null ? ` at ${num(limit).replace(/,/g, '')}` : '';
       return no(
@@ -2136,7 +2138,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
   }
   if (targetAim === null) {
     on('2r', '3r');
-    return no('target', 'Enter a target price.');
+    return no('target', 'Enter a take profit price.');
   }
   const st = price(stopAim, 'stop', dir, start, null);
   const tg = targetAim === undefined ? 'none' : price(targetAim, 'target', dir, start, st && st !== 'none' ? parse(st) : null);
@@ -2163,7 +2165,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     if (right && big <= max(p.size, p.size + p.size / 50n))
       return no(
         'market',
-        `You hold ${/^[AEFHILMNORSX]/.test(m.base) ? 'an' : 'a'} ${m.base} ${p.dir === 1 ? 'long' : 'short'}. This would only make it smaller, so it takes no stop and no target.`,
+        `You hold ${/^[AEFHILMNORSX]/.test(m.base) ? 'an' : 'a'} ${m.base} ${p.dir === 1 ? 'long' : 'short'}. This order only reduces it, so it takes no stop loss or take profit.`,
         ...(how.in === 'base' && big < p.size ? [`close ${num(big)} ${coin}`] : []),
         `flip ${coin}`,
         `close ${coin}`,
@@ -2188,11 +2190,6 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
       target,
     }) as const;
   return done(paid(trade(tg), tg, dir, trade, 'none' as const));
-}
-
-/** Two percent away, on the market's step, written as it is typed. */
-function suggest(m: Market, dir: Dir, from: Amount): string {
-  return num(toStep(m, dir === 1 ? from - from / 50n : from + from / 50n)).replace(/,/g, '');
 }
 
 /** One wrong letter in a longer name: "bitcon", "solona". Only when no other market is as near. */

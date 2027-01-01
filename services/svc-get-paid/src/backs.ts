@@ -11,8 +11,10 @@ import { notFrozen, walletOf, type Who } from './people.js';
 import { saidNo, unseen } from './promises.js';
 import { oneAtATime, seenNow, withMoney } from './purse.js';
 import { cameUnits, isGone, isIn, termsOf, type PaymentRow } from './rows.js';
+import { stir } from './shop-door.js';
 import { backOf } from './views.js';
 
+const CENT = toUnits('0.01');
 const over = (why: string) => new Refusal('get_paid.over', why);
 
 async function mine(db: Db, who: Who, id: string): Promise<{ back: PaymentRow; pay: PaymentRow }> {
@@ -61,6 +63,10 @@ export async function createBack(
       const left = await leftOf(tx, pay);
       if (units > left) throw more(left);
       if (toUnits(asked.left) !== left) throw changed(left);
+      // A till counts its day in cents, so a sale in whole cents goes back in whole cents.
+      const [sale] = await tx<{ units: string }[]>`SELECT units FROM offers WHERE id = ${pay.offer_id} AND kind = 'sale'`;
+      if (sale && BigInt(sale.units) % CENT === 0n && units % CENT !== 0n && units !== left)
+        throw new Refusal('get_paid.back_cents', 'A sale goes back in whole cents. Nothing was sent.');
       await enough(units);
       const id = ownId(who.id, asked.id);
       const [last] = await tx<{ n: number }[]>`
@@ -69,6 +75,7 @@ export async function createBack(
         INSERT INTO payments (id, given, kind, member_id, offer_id, owner, back_of, n, from_wallet, to_wallet, units, valid_after, valid_before, nonce, request_hash, left_units)
         VALUES (${id}, ${asked.id}, 'back', ${pay.member_id}, ${pay.offer_id}, ${who.id}, ${pay.id}, ${(last?.n ?? 0) + 1}, ${me.wallet},
           ${pay.from_wallet}, ${units.toString()}, 0, ${seenNow(app).time + DAY}, ${nonceOf(id)}, ${hash}, ${left.toString()})`;
+      await stir(tx, pay.offer_id);
     });
   const { back, pay } = await mine(app.sql, who, asked.id);
   const open = back.signature === null && back.dead_at === null && back.outcome === null && back.seen === null;

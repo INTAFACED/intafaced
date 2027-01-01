@@ -4,6 +4,7 @@ import { percent } from '../../../base/format.ts';
 import type { Dec, Time } from '../../../plug.ts';
 import { face, plotInk as ink, thin } from '../look/chart.ts';
 import { type Drawing, LEVELS, type Paper, type Spot, apart, beyond, onPaper } from './drawings.ts';
+import { type Profile, drawProfile, pricesOf } from './profile.ts';
 import { type Interval, lasts } from './steps.ts';
 
 /** Words of a drawing that stand clear of everything that crosses them: `x` is their left end, `y` their middle. */
@@ -25,8 +26,12 @@ interface Tell {
   exact(p: number): Dec;
   iv: Interval;
   picked: boolean;
+  /** How large its ends are then. */
+  knob: number;
   /** How many candles lie between two moments. */
   places(a: Time, b: Time): number;
+  /** "5m candles" */
+  source(p: Profile): string;
 }
 const inks: Record<string, string> = { sand: ink.sand, sky: ink.sky, lilac: ink.lilac, sea: ink.sea, rose: ink.rose, pale: ink.pale };
 export const shapeInk = (d: Drawing): string => inks[d.ink ?? 'pale'] ?? ink.pale;
@@ -179,6 +184,39 @@ export function drawShape(c: CanvasRenderingContext2D, d: Drawing, s: Paper, t: 
       );
       break;
     }
+    case 'profile': {
+      const [x0, x1] = [Math.min(a[0], b[0]), Math.max(a[0], b[0])],
+        its = s.profile(d);
+      if (!its) {
+        if (x1 > x0) say('No candles here', x0, a[1] - 8);
+        stroke(x0, a[1], x1, a[1], thin(color, 0.5), [3, 4]);
+        break;
+      }
+      const top = s.y(its.low + its.size * its.rows.length),
+        foot = s.y(its.low),
+        at = pricesOf(its);
+      for (const x of [x0, x1]) stroke(Math.round(x) + 0.5, top, Math.round(x) + 0.5, foot, thin(color, t.picked ? 0.6 : 0.25));
+      drawProfile(c, its, { y: s.y, x: x0, wide: (x1 - x0) * 0.7, line: [x0, x1], color });
+      c.font = face(450);
+      const taken: number[] = [];
+      for (const [name, v] of [
+        ['POC', at.poc],
+        ['VAH', at.high],
+        ['VAL', at.low],
+      ] as const) {
+        const y = s.y(v);
+        if (y < t.head || taken.some((o) => Math.abs(o - y) < LINE)) continue;
+        taken.push(y);
+        const text = `${name} ${t.words(v)}`,
+          wide = c.measureText(text).width;
+        // Without room on the right it stands inside.
+        const w = { text, x: x1 + 6 + wide > s.right ? Math.min(x1, s.right) - 6 - wide : x1 + 6, y, wide, ink: thin(color, 0.95) };
+        if (t.clear) t.clear.push(w);
+        else drawWord(c, w);
+      }
+      say(t.source(its), Math.max(x0, s.left + 4), Math.min(foot + 10, s.bottom - 6), thin(color, 0.7), 'left', 450);
+      break;
+    }
     case 'text':
       say(d.words || 'Text', a[0], a[1] - 5, color, 'left', 560);
       break;
@@ -211,7 +249,7 @@ export function drawShape(c: CanvasRenderingContext2D, d: Drawing, s: Paper, t: 
   for (const [i, [x, y]] of p.entries()) {
     c.beginPath();
     const plan = d.shape === 'long' || d.shape === 'short';
-    c.arc(d.shape === 'level' ? s.right / 2 : plan && i === 2 ? (a[0] + x) / 2 : x, y, 4, 0, 7);
+    c.arc(d.shape === 'level' ? s.right / 2 : plan && i === 2 ? (a[0] + x) / 2 : x, y, t.knob, 0, 7);
     c.fillStyle = ink.lifted;
     c.fill();
     c.strokeStyle = plan ? ink.last : color;

@@ -267,7 +267,9 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
     o.opt_string("BANK_TEST_PARTNER_LABEL");
     // Who counts what leaves the wallets. Left out: the bank's own daily limit stands alone.
     o.url("BANK_MONEY_URL", None);
-    // What those two share alone, where they don't speak by the word of every service.
+    // Who keeps the payments out of people's own wallets. Left out: a shop is paid from Spending only.
+    o.url("BANK_WALLET_URL", None);
+    // What the bank shares with those two alone, where they don't speak by the word of every service.
     o.opt_string("BANK_MONEY_SIGNING");
     o.choice("BANK_TAX_EFFECTS", &OFF_TEST, "off");
     o.choice("BANK_ONRAMP_RATES", &ONRAMP_RATES, "none");
@@ -364,6 +366,7 @@ mod tests {
                 "a-non-placeholder-prod-internal-service-secret-0123456789",
             ),
             ("INTERNAL_SERVICE_BODY_BIND", "require"),
+            ("S2S_AUTH_MODE", "keypair"),
             (
                 "DATABASE_URL",
                 "postgres://svc_bank:u9K2mP7xQ4vL8nR1zW6cJ3fB5hT0yD@db.internal:5432/intafaced",

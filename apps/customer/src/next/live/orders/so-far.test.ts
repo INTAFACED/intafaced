@@ -236,21 +236,17 @@ describe('what a trade made so far', () => {
     ];
     expect(soFar(held('long', '1'), priorSameDay, [daily('2026-11-10T00:00:00.000Z', '-5', 15)])).toBeNull();
     expect(soFar(held('long', '1'), priorSameDay, [daily('2026-11-10T00:00:00.000Z', '-5', 7)])).toBeNull();
-    // the other side's row, a day before it, and a day that came to nothing are none of its business
-    const others = [
-      daily('2026-11-10T00:00:00.000Z', '-5', 8, 'short'),
-      daily('2026-11-09T00:00:00.000Z', '-5', 24),
-      daily('2026-11-10T00:00:00.000Z', '0', 15),
-    ];
+    // a day before it, and a day that came to nothing are none of its business
+    const others = [daily('2026-11-09T00:00:00.000Z', '-5', 24), daily('2026-11-10T00:00:00.000Z', '0', 15)];
     expect(soFar(held('long', '1'), priorSameDay, others)?.funding).toBe('0');
-    // a trade the other way round that ended the same day leaves the row to this one alone
+    // External: a trade the other way round that ended the same day is in the day's one row too, with its hours and by its side where it was larger
     const shortBefore = [
       isoFill('2026-11-10T02:00:00.000Z', 'sell', '1', '100', '0', '0'),
       isoFill('2026-11-10T10:00:00.000Z', 'buy', '1', '101', '-1', '0', '-1'),
       isoFill('2026-11-10T16:29:00.000Z', 'buy', '1', '100', '0', '0'),
     ];
-    const both = [daily('2026-11-10T00:00:00.000Z', '-0.7', 7), daily('2026-11-10T00:00:00.000Z', '0.8', 8, 'short')];
-    expect(soFar(held('long', '1'), shortBefore, both)?.funding).toBe('0.7');
+    expect(soFar(held('long', '1'), shortBefore, [daily('2026-11-10T00:00:00.000Z', '0.1', 15, 'short')])).toBeNull();
+    expect(soFar(held('long', '1'), shortBefore, [daily('2026-11-10T00:00:00.000Z', '0.1', 15)])).toBeNull();
 
     // 3) Sample count mismatch without visible prior fills -> not known
     expect(

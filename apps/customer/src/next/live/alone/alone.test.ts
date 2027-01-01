@@ -303,8 +303,8 @@ it('names a payment that repeats and what is still being closed, and says off to
         ] as const,
     ),
     [
-      { ...OFF, isOff: false, others: [{ kind: 'recurring_buy', id: 'b', trades: false, isOnItsWay: true }] },
-      { off: false, tradesNothing: false, acts: [{ kind: 'recurring_buy', state: 'leaving' }] },
+      { ...OFF, isOff: false, others: [{ kind: 'order_in_parts', id: 'b', trades: false, isOnItsWay: true }] },
+      { off: false, tradesNothing: false, acts: [{ kind: 'order_in_parts', state: 'leaving' }] },
     ],
     [
       { ...OFF, isOff: false, tradesNothing: false, unread: ['wallet_orders'] },
@@ -985,28 +985,8 @@ it('lets one go on with one signature, also after an answer that never came', as
   }
 });
 
-// Catches: money in an idea's account that no line names, because what can't be read was taken for nothing.
-it('never calls money that can’t be read nothing', async () => {
-  const money = async (runs: readonly unknown[], refused?: ApiResult<never>) => {
-    const one = tradesOf();
-    one.world.ours = { runs };
-    one.world.answers = () => refused;
-    const stop = one.alone.money.watch(() => undefined);
-    await vi.waitFor(() => expect(one.alone.money.read().is).not.toBe('loading'));
-    stop();
-    return one.alone.money.read();
-  };
-  const waits = { ...ENDED, state: 'waiting', trades: true, startedAt: null, stoppedAt: null };
-  expect(await money([{ ...waits, made: null }])).toMatchObject({ is: 'known', value: { worth: null } });
-  expect(await money([{ ...waits, made: { ...ENDED.made, worth: '0' } }])).toMatchObject({ value: null });
-  expect(await money([ENDED])).toMatchObject({ value: { worth: '412.5', trades: false } });
-  expect(await money([], lost)).toMatchObject({ is: 'unknown' });
-  // Where no idea can trade by itself at all, there is no such money either.
-  expect(await money([], { ok: false, reason: 'error', status: 409, message: '', code: 'quant.signal_runs_off' })).toMatchObject({
-    value: null,
-  });
-
-  // Of several on one account only the one that speaks for it says that its money can't be read.
+// Catches: money in an idea's account that no line names, because two of its runs say that somebody else knows.
+it('lets one run of an account say that its money can’t be read', async () => {
   const one = tradesOf();
   one.world.ours = {
     runs: [
@@ -1023,6 +1003,24 @@ it('never calls money that can’t be read nothing', async () => {
       ],
     }),
   );
+});
+
+// Catches: "See what it made" in the list, "It lost $3.20" on its page and nothing of it in the answer about a day limit: one figure is made here for all.
+it('says what an older one made by its trades, once its account went to a newer one', async () => {
+  const one = tradesOf(),
+    old = { ...ENDED, runId: 'old', made: null, madeInAll: null, worth: null, startedAt: '2026-12-01T10:00:00.000Z' },
+    dark = { ...old, runId: 'dark', account: AGENT };
+  one.world.ours = {
+    runs: [{ ...ENDED, runId: 'new' }, { ...old, state: 'running', runId: 'on' }, old, { ...old, runId: 'said', madeInAll: '-3.35' }, dark],
+  };
+  one.world.answers = (path) => (path === 'strategyRuns.result' ? { ok: true, data: { net: '-3.2' } as never } : undefined);
+  one.alone.runs.watch(() => undefined);
+  const made = () => {
+    const now = one.alone.runs.read();
+    return 'value' in now ? Object.fromEntries(now.value.map((run) => [run.id, run.inAll])) : null;
+  };
+  // Nobody can read the account of the last one, so what stands there may differ from its trades. One that trades has no last figure.
+  await vi.waitFor(() => expect(made()).toEqual({ new: '-87.5', on: null, old: '-3.2', said: '-3.35', dark: null }));
 });
 
 // Catches: a signature that moves more than they typed, another account's permission, or anything that a real exchange would take.

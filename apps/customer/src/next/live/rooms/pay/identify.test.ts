@@ -1,3 +1,4 @@
+import { scannedWith } from '../../../get-paid/whose.ts';
 import { it, expect } from 'vitest';
 import { identify } from './identify.ts';
 const origin = 'https://example.test';
@@ -31,6 +32,14 @@ it('only recognises unmodified bill links for this app, never passing links or f
     },
   });
 });
+it('says why a shop’s code isn’t shown, and never takes it for a name', () => {
+  const online = '00020126460014br.gov.bcb.pix2524pix.example.com/qr/v2/1753039865802BR63043E10';
+  const why = (text: string) => identify(text, origin).why;
+  expect(why(online)).toMatch(/keeps its price online/);
+  expect(why(online.slice(0, -6))).toMatch(/damaged/);
+  expect(why('upi://pay?pa=a@bank&PA=b@bank')).toMatch(/can’t read this code for certain/);
+  expect(why('upi://pay?pa=a@bank&cu=USD')).toMatch(/currency and country/);
+});
 it('checks mixed-case addresses, handles and bill codes before opening a review', () => {
   for (const input of ['0x' + '0'.repeat(36) + 'dead', '0x' + 'a'.repeat(39) + 'B', '@Ma\u0443a', '0002011234'])
     expect(identify(input, origin)).toMatchObject({ kind: 'unknown', value: '', why: expect.stringMatching(/\S+/) });
@@ -43,9 +52,14 @@ it('reads the same checkout on either phone without following a link', () => {
   const code = 'QF4X-dM8_k53Z5';
   const link = origin + '/pay/' + code;
   expect(identify(link, origin)).toEqual({ kind: 'checkout', value: code });
+  expect(scannedWith(code)).toBe('');
+  const to = `#to=0x${'ab'.repeat(20)}`;
+  expect(identify(link + to, origin)).toEqual({ kind: 'checkout', value: code });
+  expect(scannedWith(code)).toBe(to);
   for (const invalid of [
     link + '?total=45',
     link + '#someone',
+    link + '#to=0x12',
     link + '/',
     link.replace(origin, 'https://elsewhere.test'),
     link.replace(code, 'short'),

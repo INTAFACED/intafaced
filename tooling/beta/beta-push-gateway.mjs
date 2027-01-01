@@ -4,7 +4,8 @@
  * Approved by owner for closed-app urgent warnings (project-state decision PR #5728).
  *
  * Security invariants:
- * - Listens ONLY on 127.0.0.1 (never exposed off-box).
+ * - Listens ONLY on 127.0.0.1 (never exposed off-box). `--inside` is for a container on a host (tooling/host/host.yml): it listens on that
+ *   container's own network, which has no published port, and still wants the bearer token.
  * - Uses maintained `web-push` for RFC 8291 AES-128-GCM encryption and RFC 8292 VAPID ES256 signing.
  * - Generates its VAPID keypair + bearer token once on disk with mode 0600; never prints or logs secrets.
  * - Closed allowlist of browser push hosts (Google, Mozilla, Apple, Microsoft) over HTTPS:443 only,
@@ -59,6 +60,20 @@ export const ALLOWED_PUSH_KINDS = new Set([
   // Urgent and about their own account (project-state decision PR #6092).
   'bank.bill.missed',
   'bank.shop.other_number',
+  // Only to the owner of the account (project-state decision PR #6092). A friend's or an heir's warning has another name and is refused here (project-state#5944).
+  'protocol.protected_account.own.payment_asked',
+  'protocol.protected_account.own.leave_asked',
+  'protocol.protected_account.own.change_asked',
+  'protocol.protected_account.own.daily_changed',
+  'protocol.protected_account.own.allowance_given',
+  'protocol.protected_account.own.all_stopped',
+  'protocol.protected_account.own.owner_named',
+  'protocol.protected_account.own.owner_overruled',
+  'protocol.protected_account.own.claim_stopped',
+  'protocol.protected_account.own.owner_changed',
+  'protocol.protected_account.own.heir_waits',
+  'protocol.protected_account.own.unfollowed',
+  'protocol.protected_account.own.own_account',
   'trade.fill',
   'trade.wait.ready',
   'trade.wait.ended',
@@ -217,12 +232,14 @@ const textOf = ({ title, body }) => ({
   body: typeof body === 'string' ? body.trim().slice(0, 500) : '',
 });
 
+const isMoment = (at) => Number.isSafeInteger(at) && at > 0;
+
 /**
  * What the device gets: the text, a safe address in our own app, and whether it can wait while somebody is looking at the app (`calm`).
  * A message with amounts carries them only in `full`: a device shows that one when it knows that its owner shows amounts (`push-sw.js`),
  * and in every doubt the text without them.
  */
-export function buildWirePayload({ title, body, quiet, calm, tag, at, data }) {
+export function buildWirePayload({ title, body, quiet, calm, tag, at, moment, data }) {
   const full = textOf({ title, body });
   const without = quiet && typeof quiet === 'object' ? textOf(quiet) : null;
   const rawHref = data && typeof data === 'object' ? data.href : null;
@@ -234,7 +251,11 @@ export function buildWirePayload({ title, body, quiet, calm, tag, at, data }) {
     ...(without ? { full } : {}),
     ...(calm === true ? { calm: true } : {}),
     // A phone that was off shows it later, and then says when it happened (`push-sw.js`).
-    ...(Number.isSafeInteger(at) && at > 0 ? { at } : {}),
+    ...(isMoment(at) ? { at } : {}),
+    // A time that the text names in UTC. The device writes its own there. Only words that stand in the text already travel, so it can't say anything new.
+    ...(isMoment(moment?.at) && typeof moment.text === 'string' && moment.text && full.body.includes(moment.text)
+      ? { moment: { text: moment.text, at: moment.at } }
+      : {}),
     ...(typeof tag === 'string' && /^(?:order:[0-9a-f]{16}|forced(?::[23])?|unprotected|unwatched:\d{1,9})$/.test(tag) ? { tag } : {}),
   };
 }
@@ -608,7 +629,7 @@ export function createPushGatewayServer({
     const bodyRes = await readBoundedJson(req);
     if (!bodyRes.ok) return sendJson(res, bodyRes.status, { error: bodyRes.error });
 
-    const { channel, kind, to, title, body, quiet, calm, tag, at, severity, data } = bodyRes.value;
+    const { channel, kind, to, title, body, quiet, calm, tag, at, moment, severity, data } = bodyRes.value;
     if (channel !== 'push' || typeof title !== 'string' || typeof body !== 'string') {
       return sendJson(res, 400, { error: 'invalid_push_request' });
     }
@@ -623,7 +644,7 @@ export function createPushGatewayServer({
       return sendJson(res, 422, { error: 'endpoint_not_allowed' });
     }
 
-    const wirePayload = buildWirePayload({ title, body, quiet, calm, tag, at, data });
+    const wirePayload = buildWirePayload({ title, body, quiet, calm, tag, at, moment, data });
     const urgency = severity === 'critical' || severity === 'action' ? 'high' : 'normal';
 
     const outcome = await dedupStore.runOnce(idempotencyKey, async () => {
@@ -669,31 +690,33 @@ function parseCliArgs(argv) {
   let secretsPath = null;
   let dedupPath = null;
   let port = DEFAULT_PUSH_GATEWAY_PORT;
+  let host = LOOPBACK_HOST;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--secrets') secretsPath = argv[++i];
     else if (arg === '--dedup') dedupPath = argv[++i];
     else if (arg === '--port') port = Number(argv[++i]);
+    else if (arg === '--inside') host = '0.0.0.0';
   }
   if (!secretsPath) throw new Error('--secrets <path> is required');
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error(`invalid --port ${port}`);
-  return { secretsPath: path.resolve(secretsPath), dedupPath: dedupPath ? path.resolve(dedupPath) : null, port };
+  return { secretsPath: path.resolve(secretsPath), dedupPath: dedupPath ? path.resolve(dedupPath) : null, port, host };
 }
 
 const SELF = fileURLToPath(import.meta.url);
 if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
-  const { secretsPath, dedupPath, port } = parseCliArgs(process.argv.slice(2));
+  const { secretsPath, dedupPath, port, host } = parseCliArgs(process.argv.slice(2));
   const secrets = await ensurePushSecrets(secretsPath);
   const dedupStore = new PushIdempotencyStore(dedupPath);
   const log = (line) => process.stdout.write(`${new Date().toISOString()} ${line}\n`);
   const server = createPushGatewayServer({ secrets, dedupStore, log });
   server.on('error', (err) => {
     const code = err && typeof err === 'object' && 'code' in err ? err.code : 'listen_error';
-    log(`beta-push-gateway failed to listen on ${LOOPBACK_HOST}:${port} code=${String(code)}`);
+    log(`beta-push-gateway failed to listen on ${host}:${port} code=${String(code)}`);
     process.exit(1);
   });
-  server.listen(port, LOOPBACK_HOST, () => {
-    log(`beta-push-gateway listening on ${LOOPBACK_HOST}:${port}`);
+  server.listen(port, host, () => {
+    log(`beta-push-gateway listening on ${host}:${port}`);
   });
   const shutdown = () => {
     server.close(() => process.exit(0));

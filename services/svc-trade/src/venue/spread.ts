@@ -1,14 +1,48 @@
 import { randomInt } from 'node:crypto';
 import { formatAmount, SCALE, type Amount } from '@intafaced/ledger-client/money';
-import { venueClientOrderId, type UserVenueFill, type UserVenueMarket } from '@intafaced/venue-contracts';
+import {
+  entryKeyOf,
+  exitKeyBesideEntry,
+  PRACTICE_VENUE_ID,
+  takesExitsWithEntry,
+  venueClientOrderId,
+  type UserVenueDescriptor,
+  type UserVenueFill,
+  type UserVenueMarket,
+} from '@intafaced/venue-contracts';
 import type { SpreadOrder } from '@intafaced/contracts/trade-spread-procedures';
 import { TradeError } from '../spot/types.js';
 import type { VenueAlgoOrder } from './venue-algo-store.js';
 
 export const spreadStopKey = (row: Pick<VenueAlgoOrder, 'id'>) => 'spread-stop:' + row.id;
 export const PIECE_MS = 30_000;
+const ALGO_KEY = 'venue-algo:';
 export const venueAlgoKey = (row: Pick<VenueAlgoOrder, 'owner' | 'clientKey'>, slice: number) =>
-  `venue-algo:${row.owner}:${row.clientKey}:${slice}`;
+  `${ALGO_KEY}${row.owner}:${row.clientKey}:${slice}`;
+/** Sent by our own engine for such an order: no close of somebody else that would end it. */
+export const isOfAnAlgo = (key: string): boolean => key.startsWith(ALGO_KEY);
+
+/**
+ * Our engine works a large order off here. The practice exchange keeps one stop for all of it. Elsewhere each piece leaves together with a stop of its own,
+ * which the exchange holds: nothing that filled depends on us.
+ */
+export const takesSpreads = (venue: UserVenueDescriptor): boolean => venue.practice === true || takesExitsWithEntry(venue);
+
+/** Which exchange it is at, and whether it has a stop at all. */
+type ItsStop = Pick<VenueAlgoOrder, 'venueId'> & { readonly stop?: unknown };
+export const bringsItsStop = (row: ItsStop): boolean => row.stop !== undefined && row.venueId !== PRACTICE_VENUE_ID;
+/** A piece that leaves with its own stop, the two orders of one signed action, and what may have to follow it. */
+export const pieceKeys = (row: Pick<VenueAlgoOrder, 'owner' | 'clientKey'>, slice: number) => {
+  const piece = venueAlgoKey(row, slice);
+  const entry = entryKeyOf(piece);
+  const stop = exitKeyBesideEntry(entry, 'stop_loss');
+  if (stop === null) throw new TypeError('An entry always has a name for its stop.');
+  const closed = `${piece}:closed-again`;
+  return { entry, stop, closed: (n: number) => (n === 1 ? closed : `${closed}:${n}`) };
+};
+/** The name the exchange gives the fills of a piece. */
+export const pieceFillKey = (row: Pick<VenueAlgoOrder, 'owner' | 'clientKey'> & ItsStop, slice: number): string =>
+  bringsItsStop(row) ? pieceKeys(row, slice).entry : venueAlgoKey(row, slice);
 
 /** Divide whole lots. Vary neighbouring pieces in pairs, without changing their total or crossing the minimum. Persist this plan once. */
 export function spreadPlan(market: UserVenueMarket, total: Amount, { minutes, vary }: { minutes: number; vary: boolean }) {
@@ -41,7 +75,7 @@ export function spreadPlan(market: UserVenueMarket, total: Amount, { minutes, va
 export function spreadProgress(row: VenueAlgoOrder, fills: ReadonlyMap<string, UserVenueFill[]>, pausedByPlatform: boolean): SpreadOrder {
   if (row.spreadBps === undefined) throw new TradeError('Not a spread order.', 'trade.algo_bad_state');
   const childIds = Array.from({ length: Math.min(row.nextSlice + 1, row.plan.length) }, (_, i) =>
-    venueClientOrderId(row.venueId, venueAlgoKey(row, i)),
+    venueClientOrderId(row.venueId, pieceFillKey(row, i)),
   );
   let filled = 0n;
   let cost = 0n;

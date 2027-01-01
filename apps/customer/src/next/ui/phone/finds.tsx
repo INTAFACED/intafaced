@@ -17,11 +17,12 @@ import { createPortal, flushSync } from 'react-dom';
 import { borrowedNow } from '../../base/borrowed.ts';
 import type { Command, Row as Found } from '../../base/command/index.ts';
 import { leadsThere } from '../../base/command/rows.ts';
-import { STOP_ENTRY } from '../../base/command/typed.ts';
+import { rehearse } from '../../base/command/rehearse.ts';
+import { ANY_ACCOUNT, STOP_ENTRY } from '../../base/command/typed.ts';
 import { asksHeld, CHOICES } from '../../base/command/which.ts';
 import { Nearest } from '../../base/command/nearest.tsx';
 import { isZero } from '../../base/dec.ts';
-import { afterNextPicture, freeMoments } from '../../base/free.ts';
+import { afterNextPicture } from '../../base/free.ts';
 import { manual } from '../../base/manual.ts';
 import { NOTHING } from '../../base/nowhere.ts';
 import { FIRST as RECORDED } from '../../base/recorded.ts';
@@ -183,7 +184,9 @@ export function Finds({
     !understood(typed.rows) &&
     !leadsThere(typed.rows[0]) &&
     typed.rows[0]?.id !== STOP_ENTRY
-      ? (formsOf(plug, typed.text).find((f) => !f.which && (f.deed === 'margin' || fills(f.page) || asksMuch(f, typed.text))) ?? null)
+      ? (formsOf(plug, typed.text).find(
+          (f) => !f.which && !f.leaves && (f.deed === 'margin' || fills(f.page) || asksMuch(f, typed.text)),
+        ) ?? null)
       : null,
   );
   const stays = usePriceCommand(times.line, move, home, () => leave());
@@ -276,7 +279,10 @@ export function Finds({
         : one
           ? typed.rows
               // A move in one market also offers the line for the orders that it leaves in the other.
-              .filter((r, i) => i !== at && !r.off && (r.thing.is === 'line' || (on?.id === 'moves' && r.thing.is === 'more')))
+              .filter(
+                (r, i) =>
+                  i !== at && !r.off && (r.thing.is === 'line' || r.id === ANY_ACCOUNT || (on?.id === 'moves' && r.thing.is === 'more')),
+              )
               .slice(0, 2)
           : onePage(
               typed.rows.filter((r) => !endsHere(r)),
@@ -413,7 +419,8 @@ export function Finds({
           {page.k === 'sure' ? (
             <>
               <After />
-              {on.id === 'moves' && on.note ? <p className="words">{plain(on.note)}</p> : null}
+              {/* The prices it is spread over stand only here. */}
+              {(on.id === 'moves' || page.draft.do === 'ladder') && on.note ? <p className="a-words">{plain(on.note)}</p> : null}
               <DraftSum draft={page.draft} />
             </>
           ) : (
@@ -527,33 +534,6 @@ function answersLate(c: Command) {
         off();
       };
     },
-  };
-}
-/** So long the page rests before this. */
-const RESTED_MS = 1_500;
-/**
- * The first letter costs what reads it several times what the next one does, because the browser prepares that code only then. So each part reads one letter
- * before anybody types, in a free moment of its own, and nobody hears what it found: a letter alone is never an order. Twice, because the browser finishes
- * its patterns at the second reading.
- */
-function rehearse(parts: readonly (() => unknown)[]): () => void {
-  const over = new AbortController(),
-    free = freeMoments(over.signal),
-    t = setTimeout(async () => {
-      for (const part of [...parts, ...parts]) {
-        await free();
-        if (over.signal.aborted) return;
-        try {
-          part();
-        } catch {
-          // Whoever types these words hears of it where they are read.
-        }
-      }
-      over.abort();
-    }, RESTED_MS);
-  return () => {
-    clearTimeout(t);
-    over.abort();
   };
 }
 function put(on: Element | null, all: Readonly<Record<string, string | null>>): void {

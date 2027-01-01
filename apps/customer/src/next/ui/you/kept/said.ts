@@ -1,7 +1,7 @@
 /** What a change to protected money is, in words, with whom and how much: what somebody confirms is what these say, for the account that stands beside it. */
 import type { Account, Deed, ProtectedOrder, Someone } from '../../../plug/protected.ts';
 import { many } from '../../columns/kit.tsx';
-import { NAMED_FOR_LATER } from '../../../base/protected-said.ts';
+import { endsClaim, NAMED_FOR_LATER } from '../../../base/protected-said.ts';
 import { long } from './ends.ts';
 
 export const short = (address: string): string => `${address.slice(0, 6)}…${address.slice(-4)}`;
@@ -16,17 +16,17 @@ const whole = (one: Someone): string => (one.name ? `${one.name} ${short(one.add
 export function deedWords(it: Deed): string {
   switch (it.what) {
     case 'pay':
-      return `${many(it.amount, 18)} ${it.asset} go to ${named(it.to)}`;
+      return `Withdrawal: ${many(it.amount, 18)} ${it.asset} to ${named(it.to)}`;
     case 'limit':
-      return `${many(it.aDay, 18)} ${it.asset} a day can leave`;
+      return `Daily limit: ${many(it.aDay, 18)} ${it.asset}`;
     case 'cap':
-      return `${many(it.aDay, 18)} ${it.asset} a day can go to ${named(it.payee)}`;
+      return `Daily limit to ${named(it.payee)}: ${many(it.aDay, 18)} ${it.asset}`;
     case 'guardians':
-      return `Other friends: ${it.guardians.map(named).join(', ') || 'none'}${it.overrule ? '' : ', and nobody can overrule a stolen key any more'}`;
+      return `New friends: ${it.guardians.map(named).join(', ') || 'none'}${it.overrule ? '' : ', and nobody can overrule a stolen key any more'}`;
     case 'heir':
-      return it.heir ? `${named(it.heir)} becomes your heir` : 'Nobody is your heir any more';
+      return it.heir ? `New heir: ${named(it.heir)}` : 'Heir: none';
     case 'main key':
-      return `The main key moves to ${short(it.to)}`;
+      return `New main key: ${short(it.to)}`;
     case 'leave':
       return `The whole account goes to ${short(it.to)}`;
     case 'unknown':
@@ -39,7 +39,7 @@ const friendsWords = ({
   overrule,
 }: Pick<ProtectedOrder & { do: 'guardians' }, 'guardians' | 'need' | 'overrule'>): string =>
   guardians.length
-    ? `Your friends: ${guardians.map(whole).join(', ')}. ${need} bring you back, ${overrule ? `${overrule} overrule a stolen key` : 'and nobody can overrule a stolen key any more'}`
+    ? `Friends: ${guardians.map(whole).join(', ')}. ${need} bring you back, ${overrule ? `${overrule} overrule a stolen key` : 'and nobody can overrule a stolen key any more'}`
     : 'No friend can bring you back any more';
 /** What waits, as the order that asked for it: whoever finishes it confirms the same words, with every number that is signed. */
 function askedAs(it: Exclude<Deed, { what: 'unknown' }>, account: string): ProtectedOrder {
@@ -66,33 +66,39 @@ export function orderWords(it: ProtectedOrder, account: Account | null, key: str
     case 'protect':
     case 'take':
       return [
-        ...it.limits.map((one) => `${many(one.aDay, 18)} ${one.asset} a day can leave`),
+        ...it.limits.map((one) => `Daily limit: ${many(one.aDay, 18)} ${one.asset}`),
         friendsWords(it),
-        ...(it.heir ? [`${whole(it.heir)} is your heir`, ...(noHeirs ? [NAMED_FOR_LATER] : [])] : []),
+        ...(it.do === 'take' ? [it.everyday === null ? 'No everyday wallet' : `${short(it.everyday)} is your everyday wallet again`] : []),
+        ...(it.heir ? [`Heir: ${whole(it.heir)}`, ...(noHeirs ? [NAMED_FOR_LATER] : [])] : []),
       ].join('. ');
     case 'pay':
-      return `${many(it.amount, 18)} ${it.asset} go to ${same(it.to, account?.everyday) ? `your everyday wallet ${short(it.to)}` : it.to}`;
+      return `Withdraw ${many(it.amount, 18)} ${it.asset} to ${same(it.to, account?.everyday) ? `your everyday wallet ${short(it.to)}` : it.to}`;
     case 'limit':
-      return `${many(it.aDay, 18)} ${it.asset} a day can leave, ${many(it.perPayee, 18)} of it to one address`;
+      return `Daily limit: ${many(it.aDay, 18)} ${it.asset}. To one address: ${many(it.perPayee, 18)} ${it.asset}`;
     case 'cap':
-      return `${many(it.aDay, 18)} ${it.asset} a day can go to ${whole(it.payee)}`;
+      return `Daily limit to ${whole(it.payee)}: ${many(it.aDay, 18)} ${it.asset}`;
     case 'guardians':
       return friendsWords(it);
     case 'heir':
       return it.heir
         ? noHeirs
-          ? `${whole(it.heir)} becomes your heir, for when your main key was silent for ${long(it.silence)}. ${NAMED_FOR_LATER}`
-          : `${whole(it.heir)} becomes your heir, and can ask for it once your main key was silent for ${long(it.silence)}`
-        : 'Nobody is your heir any more';
+          ? `Heir: ${whole(it.heir)}, once your main key was silent for ${long(it.silence)}. ${NAMED_FOR_LATER}`
+          : `Heir: ${whole(it.heir)}. They can ask for it once your main key was silent for ${long(it.silence)}`
+        : 'Heir: none';
     case 'everyday':
-      return it.wallet ? `${short(it.wallet)} becomes your everyday wallet` : 'No wallet pays every day any more';
+      return it.wallet ? `Everyday wallet: ${short(it.wallet)}` : 'Everyday wallet: none';
     case 'finish': {
       const one = account?.waiting.find(({ id }) => id === it.id);
       if (!one) return 'What waited is done';
       return one.deed.what === 'unknown' ? deedWords(one.deed) : orderWords(askedAs(one.deed, it.account), account, key, noHeirs);
     }
     case 'stop':
-      return 'Everything that waits is void';
+      return 'Cancel everything that is pending';
+    case 'stop all':
+      return [
+        'End the everyday wallet, every allowance and everything pending. Only your main key can pay then',
+        ...(account && endsClaim(account) ? ['It ends your friends’ claim too'] : []),
+      ].join('. ');
     case 'alive':
       return 'You are there. Nobody inherits it now';
     case 'leave':
@@ -100,7 +106,7 @@ export function orderWords(it: ProtectedOrder, account: Account | null, key: str
     case 'bring back':
       return key ? `It goes to your new main key ${short(key)}` : 'It goes to your new main key';
     case 'move key':
-      return `The main key moves to ${short(it.to)}`;
+      return `New main key: ${short(it.to)}`;
     case 'accept':
       return 'This device holds its main key from now on';
     case 'inherit':

@@ -14,7 +14,7 @@ import { sum } from '../../pay/words.ts';
 import { GoesOut, useDue } from './next.tsx';
 import { usePrepared } from './prepared.ts';
 import { AtShop, Bill, Examples, Line, People, useHasCard, Ways, type Begins } from './parts.tsx';
-import { Invoice } from './invoice.tsx';
+import { Invoice, hand } from './invoice.tsx';
 import { ShopPay, scan } from './shop-pay.tsx';
 import './pay.css';
 
@@ -38,6 +38,10 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
       shop(code) {
         scan(code);
         to('shop');
+      },
+      invoice(text) {
+        hand(text);
+        to('invoice/new');
       },
       bring: (page) => open(page, -1),
     },
@@ -137,7 +141,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
           <div className="ttl">
             <h2>Payment options</h2>
           </div>
-          <Ways begins={begins} bank={engine.bank} invoice={(invoiceId) => to('invoice/' + invoiceId)} />
+          <Ways begins={begins} engine={engine} invoice={(invoiceId) => to('invoice/' + invoiceId)} />
         </Pane>
       ) : null}
     </div>

@@ -36,8 +36,17 @@ visible target without waiting for the screen's words or the three-second settli
 With `--case live` the recording sends the next price messages at each press. A missing feed is a failure. Use `--only 'phone home'`,
 `--only 'laptop home'` or `--only 'laptop desk'` to isolate a sequence.
 
-Both columns start at the first pointer or key event. **answers** is the first frame showing the expected change. **stands** requires the
+Both columns start at the first pointer or key event; where several letters are typed in a row, at the last of them. **answers** is the first frame
+showing the expected change. A sheet on the phone that slides away answers when it is seen leaving, and the page behind it stands when it is gone. **stands** requires the
 destination's own content and controls. For example the main chart, selected interval, ticket and four recorded candle prices have to agree.
 The frame times are estimates sampled after a rendering opportunity. They do not measure physical display latency. A row with any failed run
 shows the individual outcomes instead of medians. A response followed by “never ready” retains its response time for diagnosis only.
 The recording contains no trading permission. The close action stops at its review.
+
+## Styles that cost every press
+
+Two kinds of rule make the browser style a whole page anew, 8 to 13 ms for 600 elements, whenever anything is put in or taken out:
+
+- **`:has()` on what holds the page** (`html`, `.ph`, `.glass`, `.summit`). Say it there with a `data-` attribute instead. Where `:has()` stands lower
+  down, what follows it has to name a class or a tag: the browser keeps one list for all of them, and one `:has(…) > *` turns that list into "everything".
+- **A sibling without a name**, as in `* + *`. `> :where(:not(:first-child))` means the same and weighs the same.

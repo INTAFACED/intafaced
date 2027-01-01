@@ -1650,6 +1650,25 @@ describe('a placed order is read back until the venue record shows what its answ
     expect(reads()).toBe(7);
   });
 
+  // Catches: "placed" about an answer nobody knows, and "refused" about an order that filled while its market left the list.
+  it('an unknown word is no answer, and an order that filled stays taken when its market is gone a moment later', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, order());
+    fake.exchange.push(orderStatus('someNewWord'));
+    expect(await venue.submit(prepared, await sign(ownerKey, prepared))).toEqual({ definite: false, reason: 'venue_error_after_send' });
+
+    const filled = await venue.prepare(account, ownerSigner, order());
+    fake.exchange.push(orderStatus({ filled: { totalSz: '0.5', avgPx: '2000', oid: 77 } }));
+    const market: unknown = Reflect.get(venue, 'market');
+    if (typeof market !== 'function') throw new Error('the venue looks its markets up elsewhere now');
+    Reflect.set(venue, 'market', async (symbol: string) => {
+      if (fake.exchange.length > 0) return await Reflect.apply(market, venue, [symbol]);
+      throw new VenueRefusalError({ venueId: venue.venue.id, code: 'unknown_market', detail: `${symbol} is not listed on this venue` });
+    });
+    expect(await venue.submit(filled, await sign(ownerKey, filled))).toMatchObject({ definite: true, accepted: true, venueRef: '77' });
+  });
+
   it('a full-size non-reduce-only non-trigger single fill skips orderStatus and returns the filled order directly', async () => {
     for (const [intent, reply, expected] of [
       [
@@ -3485,7 +3504,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       amount: a('13.5'),
       destination: null,
       status: 'done',
-      fee: { known: false },
+      fee: { known: true, value: a('0') },
       networkFee: { known: true, value: a('1') },
       txHash: payout,
       requestedAt: new Date(NOW),
@@ -3951,6 +3970,121 @@ describe("public market data: best prices, prints and candles, no account (the d
     expect(sent).toBeGreaterThan(0);
     expect(sent * 70).toBeLessThanOrEqual(BOX_WEIGHT_BUDGET.background);
     expect(reads.filter((r) => r === 'refused')).toHaveLength(10 - sent);
+  });
+});
+
+// Catches: a stop that follows the price and goes out as a plain one, in other bytes than were signed, or with a size, side or distance that isn't what was
+// asked; and after a lost answer one that is taken for never sent, so that a second one goes out. The answers are those of Hyperliquid's test network, 1 January 2027.
+describe('a stop that follows the price', () => {
+  const PLACED = NOW + 400;
+  const resting = (over: Record<string, unknown> = {}) => ({
+    coin: 'ETH',
+    side: 'A',
+    limitPx: '1431.0',
+    sz: '0.5',
+    oid: 68194385935,
+    timestamp: PLACED,
+    triggerCondition: 'Activation immediate, retracement 1.5%, best 1614.2',
+    isTrigger: true,
+    triggerPx: '1589.99',
+    children: [],
+    isPositionTpsl: false,
+    reduceOnly: true,
+    orderType: 'Trailing Stop Market',
+    origSz: '0.5',
+    tif: null,
+    cloid: null,
+    ...over,
+  });
+  const row = (order: unknown, status = 'open', statusTimestamp = PLACED) => ({ order, status, statusTimestamp });
+  const trailing = (trail: { by: 'price' | 'percent'; retracement: bigint }): PlaceUserOrderIntent => ({
+    kind: 'place_order',
+    symbol: 'ETH-PERP',
+    side: 'sell',
+    type: 'market',
+    amount: a('0.5'),
+    price: a('1431'),
+    timeInForce: 'IOC',
+    reduceOnly: true,
+    trigger: { price: a('1590'), source: 'mark', role: 'stop_loss', trail },
+    clientOrderKey: 'protection:0x1:trailing_stop:a',
+    builderFee: null,
+  });
+  const PERCENT = { by: 'percent', retracement: a('1.5') } as const;
+  it('goes out as the one action the exchange has for it, and comes back under its number with what it follows', async () => {
+    const fake = fakeVenue();
+    const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), readBackGapMs: 0 });
+    fake.info.orderStatus = (b) => ({ status: 'order', order: row(b.oid === 68194385935 ? resting() : null) });
+    fake.exchange.push(ok({ type: 'trailingStop', data: { oid: 68194385935 } }));
+    const prepared = await venue.prepare(account, ownerSigner, trailing(PERCENT));
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(fake.exchangeBodies[0]!.action).toEqual({
+      type: 'trailingStop',
+      asset: 1,
+      isBuy: false,
+      sz: '0.5',
+      reduceOnly: true,
+      retracement: { pct: '1.5%' },
+      activationPx: null,
+    });
+    expect(outcome).toMatchObject({
+      accepted: true,
+      venueRef: '68194385935',
+      order: {
+        venueOrderId: '68194385935',
+        venueClientOrderId: null,
+        trigger: {
+          price: a('1589.99'),
+          role: 'stop_loss',
+          state: 'waiting',
+          trail: { ...PERCENT, watermark: a('1614.2') },
+        },
+      },
+    });
+  });
+
+  it('is refused before it is signed where it would be something else there', async () => {
+    const fake = fakeVenue();
+    const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), readBackGapMs: 0 });
+    const price = { by: 'price', retracement: a('12.5') } as const;
+    await venue.prepare(account, ownerSigner, trailing(price));
+    const no = async (intent: VenueIntent, why = /follow/) => expect(venue.prepare(account, ownerSigner, intent)).rejects.toThrow(why);
+    await no({ ...trailing(price), reduceOnly: false });
+    await no({ ...trailing(price), builderFee: { builder: AGENT, feeBps: ZERO } });
+    await no({ ...trailing(price), parentClientOrderKey: 'x:entry' });
+    await no(
+      { kind: 'replace_order', symbol: 'ETH-PERP', venueClientOrderId: `0x${'1'.repeat(32)}`, order: trailing(price) },
+      /replacement/,
+    );
+    expect(fake.exchangeBodies).toEqual([]);
+  });
+
+  it('is found after a lost answer by what it is and when it went out, and never taken for another one', async () => {
+    const fake = fakeVenue();
+    const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), readBackGapMs: 0 });
+    const times = { since: new Date(NOW), until: new Date(NOW + 60_000) };
+    const ask = async (rows: unknown[]) => {
+      fake.info.historicalOrders = () => rows;
+      fake.info.orderStatus = (b) => ({ status: 'order', order: row(resting({ oid: b.oid })) });
+      const stop = { symbol: 'ETH-PERP', side: 'sell', amount: a('0.5'), trail: PERCENT } as const;
+      return (await venue.trailingStopPlaced(account, stop, times)).value?.venueOrderId ?? null;
+    };
+    expect(await ask([row(resting())])).toBe('68194385935');
+    for (const over of [
+      { side: 'B' },
+      { coin: 'BTC' },
+      { origSz: '0.4' },
+      { timestamp: NOW - 1 },
+      { timestamp: NOW + 60_001 },
+      { reduceOnly: false },
+      { orderType: 'Stop Market' },
+      { triggerCondition: 'Activation immediate, retracement 2%, best 1614.2' },
+      { triggerCondition: 'Activation immediate, retracement 1.5, best 1614.2' },
+    ])
+      expect(await ask([row(resting(over))])).toBeNull();
+    // One that was taken off is still the one that arrived. Beside one that waits, the one that waits is meant.
+    expect(await ask([row(resting(), 'canceled', PLACED + 9), row(resting())])).toBe('68194385935');
+    expect(await ask([row(resting(), 'canceled', PLACED + 9), row(resting()), row(resting({ oid: 9 }))])).toBe('9');
   });
 });
 
@@ -5747,6 +5881,21 @@ describe('an entry signed together with its take profit and stop loss: the venue
     ]);
   });
 
+  // Catches: what is set aside left unknown for an account with buys of predictions, which the exchange holds at their price.
+  it('a buy of a prediction keeps what it costs, a sale of one no dollars', async () => {
+    const fake = fakeVenue();
+    const row = { coin: '#965531', limitPx: '0.3868', sz: '5.0', origSz: '7.0', timestamp: NOW, reduceOnly: false, orderType: 'Limit' };
+    fake.info.frontendOpenOrders = () => [
+      { ...row, side: 'B', oid: 90 },
+      { ...row, side: 'A', oid: 91 },
+    ];
+    const { value } = await venueWith(fake).openOrders(account);
+    expect(value.map((o) => [o.venueOrderId, o.symbol, o.locked, o.lockedAsset])).toEqual([
+      ['90', '#965531', a('1.934'), 'USDC'],
+      ['91', '#965531', a('0'), 'USDC'],
+    ]);
+  });
+
   // Catches: a group that could open or close something the review never showed: an exit for another market, side, size or entry,
   // two stops, exits on a closing order, or an exit that isn't reduce-only; each is a well-typed order.
   it('refuses, before anything is signed, a group whose exits are not exactly the exits of its entry', async () => {
@@ -5956,7 +6105,7 @@ describe('our builder fees as the venue records them: its totals and its claims 
   };
   const LEDGER = [
     { time: NOW - 5_000, hash: '0x' + 'aa'.repeat(32), delta: { type: 'deposit', usdc: '100.0' } },
-    { time: NOW - 2_000, hash: '0x' + 'BB'.repeat(32), delta: { type: 'rewardsClaim', amount: '1.0', token: 'USDC' } },
+    { time: NOW - 2_000, hash: '0x' + 'BB'.repeat(32), delta: { type: 'rewardsClaim', amount: '1.0', token: '' } },
     { time: NOW - 1_000, hash: '0x' + 'BB'.repeat(32), delta: { type: 'rewardsClaim', amount: '0.25', token: 'USDC' } },
   ];
 
@@ -6004,6 +6153,43 @@ describe('our builder fees as the venue records them: its totals and its claims 
     fake.info.referral = () => ({ tokenToState: [[999, { unclaimedRewards: '1', claimedRewards: '0', builderRewards: '1' }]] });
     await expect(venueWith(fake).builderTotals(BUILDER)).rejects.toThrow(/referral token 999 is not in spotMeta/);
   });
+});
+
+// Catches: a claim that names an amount or another address, or that a trading key may sign.
+it('a claim is the owner’s own signature on an action without any amount: the venue pays what it owes', async () => {
+  const fake = fakeVenue();
+  fake.exchange.push(ok({ type: 'default' }));
+  const venue = venueWith(fake);
+  const prepared = await venue.prepare(account, ownerSigner, { kind: 'claim_rewards' });
+  expect((prepared.typedData as L1TypedData).message.connectionId.toLowerCase()).toBe(
+    createL1ActionHash({ action: { type: 'claimRewards' }, nonce: NOW }).toLowerCase(),
+  );
+  expect(await venue.submit(prepared, await sign(ownerKey, prepared))).toMatchObject({ definite: true, accepted: true });
+  expect(fake.exchangeBodies).toMatchObject([{ action: { type: 'claimRewards' }, nonce: NOW, vaultAddress: null }]);
+  await refusedWith(
+    venue.prepare(account, { role: 'agent', address: agentKey.address.toLowerCase() }, { kind: 'claim_rewards' }),
+    'agent_not_permitted',
+  );
+});
+
+// Catches: somebody's referral asked for again after they have one, a different code than the one they said yes to, or another shape than the exchange reads.
+it('names who brought them once, by the owner, and reads who it is', async () => {
+  const fake = fakeVenue();
+  let by: unknown = null;
+  fake.info.referral = (body) => (body.user === account.owner ? { referredBy: by } : {});
+  fake.exchange.push(ok({ type: 'default' }));
+  const venue = venueWith(fake);
+  expect((await venue.referral(account)).value).toEqual({ referredBy: null, takesOff: a('0.04'), pays: a('0.1') });
+  const prepared = await venue.prepare(account, ownerSigner, { kind: 'set_referrer', code: 'TESTCODE' });
+  expect((prepared.typedData as L1TypedData).message.connectionId.toLowerCase()).toBe(
+    createL1ActionHash({ action: { type: 'setReferrer', code: 'TESTCODE' }, nonce: NOW }).toLowerCase(),
+  );
+  expect(await venue.submit(prepared, await sign(ownerKey, prepared))).toMatchObject({ definite: true, accepted: true });
+  expect(fake.exchangeBodies).toMatchObject([{ action: { type: 'setReferrer', code: 'TESTCODE' }, vaultAddress: null }]);
+
+  by = { referrer: `0x${'C0'.repeat(20)}`, code: 'SOMEBODY' };
+  expect((await venue.referral(account)).value.referredBy).toEqual({ address: `0x${'c0'.repeat(20)}`, code: 'SOMEBODY' });
+  await refusedWith(venue.prepare(account, ownerSigner, { kind: 'set_referrer', code: 'TESTCODE' }), 'venue_rejected');
 });
 
 describe("sub-accounts: the venue's own createSubAccount, subAccountTransfer and subAccounts list (#14496, J-derivatives-05 #6 #7)", () => {

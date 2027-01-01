@@ -47,7 +47,7 @@ export function FollowRoom({ plug, door }: FollowProps): JSX.Element {
   ) : (
     <main className="fo" data-open>
       <Pane className="fo-hero">
-        <p className="words">Traders can’t be read where this app runs now.</p>
+        <p className="words">Trader data isn’t available here.</p>
       </Pane>
     </main>
   );
@@ -196,7 +196,7 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
             <Fit of={a.assumed} />
           </Pane>
         ) : null}
-        <Quiet follows={part.copies !== undefined} />
+        <Quiet copies={part.copies} />
       </div>
     </main>
   );

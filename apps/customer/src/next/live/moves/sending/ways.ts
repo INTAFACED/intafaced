@@ -6,7 +6,7 @@ import { add, compare, dec, str, sub, ZERO, type Scaled } from '../../../../data
 import { CENT } from '../../../base/cents.ts';
 import type { WithdrawWay } from '../../../../features/money/move/move-flow';
 import { PAR_ASSETS } from '../../../../features/money/screen/standing';
-import { canonicalAmount, networkLabel, type VenueDepositRoute } from '../../../../features/protocol/plain';
+import { canonicalAmount, networkLabel, type DoorIn } from '../../../../features/protocol/plain';
 import type { Dec } from '../../../plug';
 import type { MoneyDraft, MoneyPreview, MoneyProblem, Place, Way, Where } from '../../../plug/money';
 import type { Behind } from '../../../plug/spend';
@@ -55,7 +55,7 @@ export const PLACE: Readonly<Record<Where, string>> = {
   spending: 'Spending',
   savings: 'savings',
   protected: 'protected money',
-  ideas: 'your ideas',
+  ideas: 'your ideas and copies',
   orders: 'your wallet for orders',
 };
 
@@ -111,10 +111,12 @@ export interface PayFacts {
 export interface InFacts {
   readonly coin: string;
   readonly exchange: string;
-  readonly route: VenueDepositRoute;
+  readonly route: DoorIn;
   readonly network: string;
   readonly may: Scaled;
   readonly gas: { readonly coin: string; readonly has: Scaled };
+  /** As in `PayFacts`. */
+  readonly byUs?: boolean;
 }
 /** What is known about Spending. */
 export interface TillFacts {
@@ -172,6 +174,8 @@ export function wayOut({ coin, exchange, may, because, way, first, hidden }: Out
         : [],
   };
 }
+/** What our service sends for somebody: it pays the network, and it is there after two blocks. Every form and review reads it here. */
+export const BY_US = { feeWords: 'We pay the network’s fee', takes: 10, weSend: true } as const;
 export function wayTo({ coin, network, chainId, first, may, decimals, keeps, gas, byUs = false }: PayFacts): Way {
   return {
     id: `wallet-somebody-${coin}${first ? '' : `-${chainId}`}`,
@@ -181,13 +185,12 @@ export function wayTo({ coin, network, chainId, first, may, decimals, keeps, gas
     most: str(cut(may, decimals)),
     least: null,
     fee: str(keeps ?? ZERO),
-    feeWords: byUs
-      ? 'We pay the network’s fee'
-      : keeps === null
+    feeWords:
+      keeps === null
         ? `The network’s own fee is paid in ${gas.coin}, from your wallet`
         : `Kept back for the network’s fee. What it doesn’t take stays in your wallet`,
-    ...(byUs ? { weSend: true as const } : {}),
-    takes: byUs ? 10 : null,
+    takes: null,
+    ...(byUs ? BY_US : {}),
     needs: ['signature'],
     legs: 1,
     off:
@@ -198,7 +201,7 @@ export function wayTo({ coin, network, chainId, first, may, decimals, keeps, gas
     dangers: dangersThere(coin, network),
   };
 }
-export function wayIn({ coin, exchange, route, network, may, gas }: InFacts): Way {
+export function wayIn({ coin, exchange, route, network, may, gas, byUs = false }: InFacts): Way {
   const least = route.minimum ?? null;
   return {
     id: wayId('wallet', coin),
@@ -207,12 +210,18 @@ export function wayIn({ coin, exchange, route, network, may, gas }: InFacts): Wa
     asset: coin,
     most: str(cut(may)),
     least,
-    fee: '0',
-    feeWords: `The network’s own fee is paid in ${gas.coin}, from your wallet`,
+    fee: route.circle?.fee ?? '0',
+    feeWords: byUs
+      ? BY_US.feeWords
+      : `${route.circle ? `${many(route.circle.fee, coin)} to Circle, which carries it over. ` : ''}The network’s own fee is paid in ${gas.coin}, from your wallet`,
+    ...(byUs ? { weSend: BY_US.weSend } : {}),
     takes: route.arrivalSeconds ?? null,
     needs: ['signature'],
     legs: 1,
-    off: gas.has <= ZERO ? { words: `Your wallet needs a little ${gas.coin} on ${network} first, to pay the network.`, until: null } : null,
+    off:
+      !byUs && gas.has <= ZERO
+        ? { words: `Your wallet needs a little ${gas.coin} on ${network} first, to pay the network.`, until: null }
+        : null,
     network,
     dangers: [
       ...(least === null ? [] : [`${exchange} never credits less than ${many(least, coin)}, and it doesn’t come back.`]),
@@ -263,8 +272,8 @@ export function fromSpending(till: TillFacts, onward: InFacts | null): Way {
     most: till.may === null ? null : str(cut(till.may)),
     least,
     // the bank pays out all of it
-    fee: till.fee === null ? null : '0',
-    feeWords: onward ? `The network’s own fee is paid in ${onward.gas.coin}, from your wallet` : 'Spending takes nothing for it',
+    fee: till.fee === null ? null : (onward?.route.circle?.fee ?? '0'),
+    feeWords: onward ? wayIn(onward).feeWords : 'Spending takes nothing for it',
     takes: onward ? plus(till.mined, onward.route.arrivalSeconds ?? null) : till.mined,
     needs: ['signature'],
     legs: onward ? 2 : 1,

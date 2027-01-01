@@ -2,7 +2,7 @@ import { memo, useState } from 'react';
 import type { Order } from '../../night';
 import type { Answer, NightRow, Nights, Reason } from '../../night/answer';
 import { stopCap, stopNoun } from '../../base/stop-words.ts';
-import { shortName } from '../../night/sums';
+import { parse, shortName } from '../../night/sums';
 import { Coin, Icon } from './art';
 import { Repair } from './missing';
 import { Key, Prices, Ruler, RulerHead } from './prices';
@@ -19,11 +19,17 @@ interface Props {
   old: boolean;
   repairs: readonly Reason[];
 }
-export function Rows({ answer: { rows, hold, line }, orders, chosen, choose, nights, clock, complete, old, repairs }: Props) {
+/** What could cost most stands first, and above all the trade that the answer names. */
+function worstFirst({ rows, badNight }: Answer, named: string | null | undefined): readonly NightRow[] {
+  const cost = ({ market }: NightRow) => parse(badNight?.each[market] ?? '0');
+  const late = ({ market, missing }: NightRow) => (market === named ? 0 : missing ? 1 : 2);
+  return [...rows].sort((a, b) => late(a) - late(b) || (cost(a) > cost(b) ? -1 : cost(a) < cost(b) ? 1 : 0));
+}
+export function Rows({ answer, orders, chosen, choose, nights, clock, complete, old, repairs }: Props) {
   const [tab, show] = useState<'positions' | 'orders'>('positions');
   const positions = tab === 'positions';
-  const first = rows.find((r) => r.market === repairs[0]?.market);
-  const ordered = first && first !== rows[0] ? [first, ...rows.filter((r) => r !== first)] : rows;
+  const { rows, hold, line, badNight } = answer;
+  const ordered = worstFirst(answer, repairs[0]?.market);
   const names = rows.map((r) => shortName(r.market));
   const canShow = (r: Reason) => positions && rows.some((row) => row.market === r.market);
   return (
@@ -67,11 +73,12 @@ export function Rows({ answer: { rows, hold, line }, orders, chosen, choose, nig
               <span>
                 <Key kind="stop" /> {'Stop loss'}
               </span>
+              <span>Bad night</span>
               <span>
-                <Key kind="forced" /> Forced close
+                <Key kind="forced" /> Liq. price
               </span>
               <span className="wide">{old ? 'Last funding' : <>Funding to {clock}</>}</span>
-              <span className="wide" title={`Nights with a stop loss, target or forced close`}>
+              <span className="wide" title={`Nights with a stop loss, take profit or liquidation`}>
                 Hits
               </span>
               <span />
@@ -90,6 +97,7 @@ export function Rows({ answer: { rows, hold, line }, orders, chosen, choose, nig
                   prices={nights?.day[row.market]}
                   pending={!nights || nights.reading.includes(row.market)}
                   old={old}
+                  night={old ? undefined : badNight?.each[row.market]}
                 />
                 {issues.map((reason) => (
                   <Repair key={reason.id} reason={reason} line={line} />
@@ -118,8 +126,10 @@ interface RowProps {
   chosen: boolean;
   choose(id: string): void;
   old: boolean;
+  /** What a bad night could take from this one. */
+  night: string | undefined;
 }
-const Row = memo(function Row({ row: r, duplicate, prices, hits, chosen, choose, old, pending }: RowProps) {
+const Row = memo(function Row({ row: r, duplicate, prices, hits, chosen, choose, old, pending, night }: RowProps) {
   const name = shortName(r.market);
   const label = duplicate ? r.market : name;
   const stop = r.missing !== null ? stopWord(r.missing, r.side) : price(r.stop);
@@ -132,7 +142,7 @@ const Row = memo(function Row({ row: r, duplicate, prices, hits, chosen, choose,
       disabled={old}
       aria-pressed={chosen}
       onClick={() => choose(r.market)}
-      aria-label={`${label} ${side}, worth ${cash(r.value)}, open profit or loss ${gain}, ${old ? 'last ' : ''}price ${price(r.mark)}, 24 hours ${change(r.change24h)}, ${stopNoun(r.side)} ${stop}, distance ${way(r.toStop)}, forced close ${price(r.forced)}, distance ${way(r.room)}, hits ${hits ?? 'unknown'}`}
+      aria-label={`${label} ${side}, worth ${cash(r.value)}, open profit or loss ${gain}, ${night === undefined ? '' : `a bad night could cost ${cash(night)}, `}${old ? 'last ' : ''}price ${price(r.mark)}, 24 hours ${change(r.change24h)}, ${stopNoun(r.side)} ${stop}, distance ${way(r.toStop)}, liquidation price ${price(r.forced)}, distance ${way(r.room)}, hits ${hits ?? 'unknown'}`}
     >
       <span className="pair instrument">
         <span>
@@ -167,9 +177,13 @@ const Row = memo(function Row({ row: r, duplicate, prices, hits, chosen, choose,
         <b className={r.missing ? 'amber' : ''}>{stop}</b>
         <small>{r.missing && r.stop !== null ? price(r.stop) : way(r.toStop)}</small>
       </span>
+      <span className="pair level-night">
+        <small className="label">Bad night</small>
+        <b>{night === undefined ? '—' : cash(minus(night))}</b>
+      </span>
       <span className="pair level-close">
         <small className="label">
-          <Key kind="forced" /> Forced close
+          <Key kind="forced" /> Liq. price
         </small>
         <b className={r.forced === null ? 'dim' : ''}>{r.forced === null ? 'Not quoted' : price(r.forced)}</b>
         <small>{way(r.room)}</small>

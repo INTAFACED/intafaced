@@ -37,7 +37,7 @@ const personOf = (now: string | null, then: string, me: boolean): Person => ({
 /** What the network says goes first. Only `outcome` is for good; until then nothing here says that something is over. */
 export function stateOf(app: App, p: PaymentView): PaymentState {
   if (p.outcome !== null) return p.outcome;
-  if (!p.is_signed && p.seen === null) return p.kind === 'ask' || p.kind === 'share' ? 'asked' : 'to_sign';
+  if (!p.is_signed && p.seen === null && p.stop_asked_at === null) return p.kind === 'ask' || p.kind === 'share' ? 'asked' : 'to_sign';
   if (!sees(app)) return 'unclear';
   if (p.seen === 'paid') return 'arrived';
   if (p.seen === 'stopped' || p.stop_asked_at !== null) return 'stopping';
@@ -78,9 +78,11 @@ export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Read
   const needsFee = pays && state === 'sending' && !frozen && p.problem === FEE && waiting(p, app) === null;
   const can: Payment['can'] = [];
   if (state === 'to_sign' && pays && alone) can.push('sign');
-  if (state === 'asked') can.push(...(pays ? (['pay', 'decline'] as const) : (['withdraw'] as const)));
+  // Kept back in a freeze. Somebody may still have its first signature, so leaving it makes that worthless, and only then is its money free again.
+  const isLeft = pays && isHeld(p) && (state === 'to_sign' || state === 'asked');
+  if (state === 'asked') can.push(...(!pays ? (['withdraw'] as const) : isLeft ? (['pay'] as const) : (['pay', 'decline'] as const)));
   if (state === 'asked' && !pays && nextAt !== null && nextAt.getTime() <= Date.now()) can.unshift('remind');
-  if (['sending', 'planned'].includes(state) && pays && alone) can.push('stop');
+  if (isLeft || (['sending', 'planned'].includes(state) && pays && alone)) can.push('stop');
   return {
     id: paymentId(p, me),
     kind: p.kind,
@@ -104,7 +106,7 @@ export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Read
           ? keptFrom(frozen, p, p.asked_signature !== null ? 'service' : null)
           : null,
     ...(pays && isHeld(p) && p.outcome !== 'declined' && p.outcome !== 'withdrawn'
-      ? { heldBack: true as const, ...(p.kept_no === null ? {} : { setAside: true as const }) }
+      ? { heldBack: true as const, ...(p.kept_no === null || p.outcome !== null ? {} : { setAside: true as const }) }
       : {}),
     ...(pays && p.repeat_id !== null && p.held_at !== null && !isHeld(p) ? { paidLate: true as const } : {}),
     ...(pays && p.repeat_id !== null ? { startsAt: iso(p.valid_after + 1n) } : {}),
@@ -246,11 +248,16 @@ export function linkOf(app: App, l: LinkView, { me, frozen = false }: Reader): L
         : null,
     collectedAt: knows && !back && l.seen === 'collected' ? (l.collected_at?.toISOString() ?? null) : null,
     claimKey: mine ? l.claim_key : null,
-    // What goes back isn't kept by a freeze.
-    waitsFor:
-      mine && !arrived && (state === 'sending' || state === 'leaving')
-        ? keptFrom(frozen && !back, l, waiting(back && l.problem === FROZEN ? { ...l, problem: null } : l, app))
-        : null,
+    // What goes back isn't kept by a freeze. One that lies there is: `linkAwake` lets nobody collect it.
+    waitsFor: !mine
+      ? null
+      : state === 'open'
+        ? frozen
+          ? 'frozen'
+          : null
+        : !arrived && (state === 'sending' || state === 'leaving')
+          ? keptFrom(frozen && !back, l, waiting(back && l.problem === FROZEN ? { ...l, problem: null } : l, app))
+          : null,
     ...(mine && isHeld(l) ? { heldBack: true as const } : {}),
     openUntil: iso(l.expires),
     // It leads to the wallets of both.
@@ -274,12 +281,12 @@ interface Read<Row, T> {
   readonly see: (row: Row, reader: Reader) => T;
 }
 /**
- * One of theirs as they read it now. Whether they have frozen their account is asked only of what would otherwise go by itself. If they have, it is read
- * once more: it can have gone since it was read.
+ * One of theirs as they read it now. Whether they have frozen their account is asked only of what would otherwise go by itself, or could be collected. If
+ * they have, it is read once more: it can have gone since it was read.
  */
 export async function readBy<Row, T extends Payment | Link>(app: App, me: string, { row, again, see }: Read<Row, T>): Promise<T> {
   const one = see(row, { me });
-  const goes = one.from.me && (['planned', 'sending', 'leaving'].includes(one.state) || one.waitsFor !== null);
+  const goes = one.from.me && (['planned', 'sending', 'leaving', 'open'].includes(one.state) || one.waitsFor !== null);
   return goes && (await pausedNow(app, me)) === FROZEN ? see(await again(), { me, frozen: true }) : one;
 }
 

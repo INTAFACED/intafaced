@@ -32,6 +32,7 @@ import {
   hasSubAccountReads,
   isTestVenue,
   subAccountTransferAssetOf,
+  venueClientOrderId,
   VenueRefusalError,
   widestStopAlone,
   type PreparedVenueAction,
@@ -47,17 +48,41 @@ import type { StoredVenueAction } from '../../venue/prepared-action-store.js';
 import type { EverythingNow, EverythingOff } from './everything-off.js';
 import type { LabTests, NotNamed, Tested, TestStands } from './lab-tests.js';
 import { ALERT_PATH, alertMessage, newAlertKey } from './alerts.js';
-import { LiveRunError, type LiveRunCode, type LiveRuns } from './live-runs.js';
-import { tradesOf } from './run-result.js';
+import { COPY_STILL_CLOSING, LiveRunError, type LiveRunCode, type LiveRuns } from './live-runs.js';
+import { copiedOf, didForTrades, tradesOf, type DidForTrade } from './run-result.js';
 import type { RunLimits } from './run-limits.js';
 import { holdsPermission, isPermissionEnding } from './run-permission.js';
 import { runLimitsSchema } from './signal-start.js';
 import { ENDED_BECAUSE, type Held, type SignalRuns } from './signal-runs.js';
 import { startOf, type SignalStore } from './signal-store.js';
-import { neverBegan, startLeftOut, type StartLeft } from './start-left.js';
+import { neverBegan, PERMISSION_BACK, startLeftOut, type StartLeft } from './start-left.js';
+import { runOfTerms, saysYesTo, shownOf, type AskStands, type Shown } from './trader-stands.js';
 import { liveApproveKey, liveFundKey, type LiveRunRecord, type LiveRunStore } from './store.js';
 
 type StartInput = z.output<(typeof STRATEGY_RUNS_START)['input']>;
+type IdeaStart = Exclude<StartInput, { source: 'trader' }>;
+type TraderStart = Extract<StartInput, { source: 'trader' }>;
+/** What a run is started with, wherever its orders come from. `signal`: as `signalStartOf` reads it. */
+interface Asked {
+  readonly runId: string;
+  readonly owner: string;
+  readonly money: string;
+  readonly signal: Readonly<Record<string, unknown>>;
+  /** The one market it trades. Null: whatever its trader trades. */
+  readonly symbol: string | null;
+}
+/** What its person is told before they say yes, and whether that yes is still missing. */
+interface Told {
+  readonly test: Started['test'];
+  /** Only where a trader is followed. */
+  readonly follow: Pick<Started, 'follow'>;
+  readonly needsYes: boolean;
+  /** The strategy as it was tested, for the run to keep. Null: there is none, or the run has it. */
+  readonly strategy: unknown;
+  /** The copy of the same trader that stands already. Null: there is none. */
+  readonly stands: string | null;
+}
+const NOTHING_TOLD: Told = { test: null, follow: {}, needsYes: false, strategy: null, stands: null };
 type Signed = z.output<typeof strategyRunSignedSchema>;
 type Started = z.input<typeof strategyRunStartedSchema>;
 type RunOut = z.input<typeof strategyRunSchema>;
@@ -68,7 +93,6 @@ const STRATEGY = 'signals';
 const OPEN_ACCOUNT = 'own:sub-account:run:';
 const AGREE_FEE = 'run-fee:';
 /** Takes the permission back that somebody gave for a start that never traded. */
-const PERMISSION_BACK = 'run-permission-back:';
 /** The exchange moves whole millionths of a dollar. */
 const [MILLION, ONE] = [parseAmount('1000000'), parseAmount('1')];
 /** A move that is offered for a signature can be sent for this long at least. */
@@ -84,6 +108,8 @@ const unlessOnItsWay = (error: unknown): null => {
 };
 const LAST_SIGNALS = 20;
 const LAST_WORDS = 50;
+/** Of a copy: what it did about so many of the trader's last trades. The app shows fewer. */
+const LAST_COPIED = 20;
 /** So often a result is read until all of it is of one moment. */
 const RESULT_READS = 3;
 const HUNDRED = parseAmount('100');
@@ -110,6 +136,8 @@ export interface StrategyDoorDeps {
   readonly signals: SignalRuns | null;
   /** Null: there is no lab here, so no run takes a test over. */
   readonly lab: LabTests | null;
+  /** Null or left out: nobody can be followed here. */
+  readonly follows?: AskStands | null;
   readonly review?: ReviewRead | null;
   /** Whom our fee goes to. Null: there is none. */
   readonly builder: string | null;
@@ -146,6 +174,12 @@ const TEST_SAYS: Readonly<Record<Exclude<TestStands['is'], 'may_run'>, readonly 
   unread: ['quant.test_unread', 'the lab did not answer, so that test can’t be looked at. Nothing was started. Try again in a moment', 503],
 };
 
+/** No answer says nothing about the job: it may stand exactly as it was reviewed. */
+const REVIEW_UNREAD = [
+  'quant.test_unread',
+  'nobody can say right now whether that job still stands as you reviewed it. Nothing was started. Try again in a moment',
+  503,
+] as const;
 const MOVE_NOT_ANSWERED = [
   'quant.live_plan_unavailable',
   'the exchange has not said yet whether the last move went through. Ask again in a moment',
@@ -156,6 +190,24 @@ const IN_USE_NOW = [
   'money is moving on the account for this run just now. Nothing was started. Ask again in a moment',
   503,
 ] as const;
+
+const FOLLOW_SAYS: Readonly<Record<'not_theirs' | 'unread' | 'borrows', readonly [LiveRunCode, string, number]>> = {
+  not_theirs: [
+    'quant.follow_not_theirs',
+    'that trader isn’t yours to follow any more. Begin with a new look at them. Nothing was started',
+    409,
+  ],
+  borrows: [
+    'quant.follow_not_theirs',
+    'that look at the trader still counts with borrowed money, and a copy trades with your own money only. Begin with a new look at them. Nothing was started',
+    409,
+  ],
+  unread: [
+    'quant.follow_unread',
+    'nobody can say right now what you agreed to about that trader. Nothing was started. Try again in a moment',
+    503,
+  ],
+};
 
 const NOT_SAID: Readonly<Record<NotNamed, string>> = { interval: 'how long a candle is', size: 'what one trade is worth' };
 
@@ -252,7 +304,7 @@ const isSizeFar = (tested: Tested, { money, orderValue }: { readonly money: Amou
 const isSame = (one: string, other: string): boolean => compare(parseAmount(one), parseAmount(other)) === 0;
 const testOut = (
   tested: Tested,
-  { testId, money, orderValue, yes }: Pick<StartInput, 'testId' | 'money' | 'orderValue' | 'yes'>,
+  { testId, money, orderValue, yes }: Pick<IdeaStart, 'testId' | 'money' | 'orderValue' | 'yes'>,
 ): NonNullable<Started['test']> => {
   const said = yes?.testId === testId ? yes : null;
   const isFar = isSizeFar(tested, { money: parseAmount(money), orderValue: parseAmount(orderValue) });
@@ -327,17 +379,20 @@ export class StrategyDoor {
     }
   }
 
-  private async oneStep(principal: Principal, { signed, ...input }: StartInput, { region, forwarded }: AskedAs): Promise<Started> {
+  private async oneStep(principal: Principal, input: StartInput, { region, forwarded }: AskedAs): Promise<Started> {
+    const { signed } = input;
     const { signals } = this.deps;
     if (!signals?.isOn || !this.deps.asset)
       return refuse('quant.signal_runs_off', 'strategies that trade by themselves are switched off here; nothing was stored', 409);
     // Version 8 belongs to jobs, including before the first signature has left the wallet.
-    if ((input.runId[14] === '8') !== Boolean(input.assistantJob))
+    const job = input.source === 'trader' ? undefined : input.assistantJob;
+    if ((input.runId[14] === '8') !== Boolean(job))
       return refuse('quant.live_request_invalid', 'open the original proposal in Your AI to continue this run', 409);
     let checks: AssistantReview['checks'];
     let checkedWarning: { verdict: string; says: string } | undefined;
-    if (input.assistantJob) {
-      const review = await this.deps.review?.(principal.userId, input.assistantJob).catch(() => null);
+    if (input.source !== 'trader' && job) {
+      const review = await this.deps.review?.(principal.userId, job).catch(() => 'unread' as const);
+      if (review === 'unread') return refuse(...REVIEW_UNREAD);
       if (review === 'over') {
         // Nobody can go on with it any more, so what it moved is free to come home. The same as "Take it back".
         const waits = await this.deps.runs.find(principal.userId, input.runId.toLowerCase());
@@ -370,37 +425,36 @@ export class StrategyDoor {
             ' dollars after costs. Review this warning before starting.',
         };
     }
-    if (input.endsAt && Date.parse(input.endsAt) <= this.deps.now().getTime())
+    if (input.source !== 'trader' && input.endsAt && Date.parse(input.endsAt) <= this.deps.now().getTime())
       return refuse('quant.live_request_invalid', 'the end you chose has passed. Review a new end before starting', 409);
     const runId = input.runId.toLowerCase();
     let run = await this.deps.runs.find(principal.userId, runId);
     // One press on two devices is one start. What decides is the step that stores it; this only saves a signature.
-    const stands =
-      run || input.testId === null
-        ? null
-        : await signals.store.ofTest({ userId: principal.userId, runId, testId: input.testId, beside: input.beside });
-    if (stands !== null) return { run: await this.get(principal, stands), sign: null, test: null };
+    const stands = run ? null : await signals.sameAs({ ...input, userId: principal.userId, runId });
+    const alreadyFollowed = input.source === 'trader' ? { alreadyFollowed: true } : {};
+    if (stands?.isOver) return refuse(...COPY_STILL_CLOSING);
+    if (stands) return { run: await this.get(principal, stands.runId), sign: null, test: null, ...alreadyFollowed };
     // Before the first step too: no account opens and no fee is agreed to for somebody who froze theirs.
     if (!run || run.state === 'signing') await this.deps.live.assertNotFrozen(principal, 'a start');
-    const { source } = input;
-    // A start can end between the run and the strategy it follows. The next one brings it, before anybody signs.
-    const lacksIt = run?.state === 'signing' && source === 'strategy' && (await signals.store.strategy(run)) === null;
-    const tested = !run || lacksIt || (checks && run.state === 'signing') ? await this.mayTakeOver(input, forwarded, checks) : null;
-    if (!run || run.state === 'signing') await this.assertStopHolds(input);
-    const strategy = tested?.strategy ?? null;
-    const test = tested && testOut(checkedWarning ? { ...tested, ...checkedWarning } : tested, input);
-    // What the lab holds against it, and trades far larger than its own, are told first, and take a yes to just that. Until then nothing is signed,
-    // sent or stored.
-    if (test?.needsYes) return { run: run && (await this.get(principal, runId)), sign: null, test };
+    const { told, asked } =
+      input.source === 'trader'
+        ? await this.toFollow(principal, input, { signals, run })
+        : await this.toTrade(input, { signals, run, forwarded, checks, checkedWarning });
+    const { test, follow, strategy } = told;
+    if (told.stands !== null) return { run: await this.get(principal, told.stands), sign: null, test: null, ...alreadyFollowed };
+    // What the lab holds against it, trades far larger than its own, and whom a run follows on which terms, are told first, and take a yes to just that.
+    // Until then nothing is signed, sent or stored.
+    if (told.needsYes) return { run: run && (await this.get(principal, runId)), sign: null, test, ...follow };
+    const money = parseAmount(asked.money);
     if (run && strategy !== null) await signals.store.keepStrategy(run, strategy);
     if (signed) {
-      const asked = { venue: await this.deps.door.venue(), money: parseAmount(input.money) };
+      const at = { venue: await this.deps.door.venue(), money };
       let movesSeen: number | undefined;
       if (signed.actionKey === liveApproveKey(STRATEGY, runId))
-        movesSeen = await this.assertExactly(principal, runId, { ...asked, step: 'let_it_trade' });
+        movesSeen = await this.assertExactly(principal, runId, { ...at, step: 'let_it_trade' });
       // The same signature once more is the question what became of the move, and moves nothing new.
       if (signed.actionKey === liveFundKey(STRATEGY, runId) && !(await this.deps.door.stored(principal, signed.actionKey))?.signature)
-        movesSeen = await this.assertExactly(principal, runId, { ...asked, step: 'move_money' });
+        movesSeen = await this.assertExactly(principal, runId, { ...at, step: 'move_money' });
       await this.sign(principal, runId, { ...signed, movesSeen });
       run = await this.deps.runs.find(principal.userId, runId);
     }
@@ -408,42 +462,113 @@ export class StrategyDoor {
     const venue = await this.deps.door.venue();
     const main: UserVenueAccount = { venueId: venue.venue.id, owner, subAccount: null };
     const held: HeldFor = { store: signals.store, userId: principal.userId, runId, at: this.deps.now() };
-    const place = run
-      ? { subAccount: run.subAccount }
-      : await this.accountFor(principal, { venue, main, runId, money: parseAmount(input.money), held });
+    const place = run ? { subAccount: run.subAccount } : await this.accountFor(principal, { venue, main, runId, money, held });
     // A permission counts for one account. When an earlier try made one ready and died, and that account isn't to be had any more, this start is over.
     const permission = run ? null : (await this.deps.door.stored(principal, liveApproveKey(STRATEGY, runId)))?.prepared.account.subAccount;
     if (permission && ('sign' in place || place.subAccount !== permission.toLowerCase())) {
       if (!('sign' in place)) await signals.store.letGo({ venueId: main.venueId, subAccount: place.subAccount }, held);
       return refuse(...GIVEN_AWAY);
     }
-    if ('sign' in place) return { run: null, sign: place.sign, test };
+    if ('sign' in place) return { run: null, sign: place.sign, test, ...follow };
     const { subAccount } = place;
-    const begun = await this.begin(principal, { ...input, runId, owner, subAccount }, { region, venue }).catch(async (error: unknown) => {
+    const begins = () => this.begin(principal, { ...asked, subAccount }, { region, venue });
+    const view = await begins().catch(async (error: unknown) => {
       await signals.store.letGo({ venueId: main.venueId, subAccount }, held);
       if (error instanceof LiveRunError && error.code === 'quant.test_already_runs') return String(error.detail.runId);
       throw error;
     });
-    if (typeof begun === 'string') return { run: await this.get(principal, begun), sign: null, test };
-    const { asked, view } = begun;
+    if (typeof view === 'string') return { run: await this.get(principal, view), sign: null, test, ...follow, ...alreadyFollowed };
     if (strategy !== null) await signals.store.keepStrategy({ userId: principal.userId, runId }, strategy);
     const waits = view.next && !view.next.signed ? view.next : null;
     if (waits) {
-      const fee = await this.feeToAgree(principal, { venue, account: { ...main, subAccount }, runId, symbol: input.symbol });
-      if (fee) return { run: await this.get(principal, runId), sign: fee, test };
+      const fee = await this.feeToAgree(principal, { venue, account: { ...main, subAccount }, runId, symbol: asked.symbol });
+      if (fee) return { run: await this.get(principal, runId), sign: fee, test, ...follow };
     }
     // One that was signed and has no answer yet goes out once more as it is. It can only count once, and the press that brought it sent it just now.
     if (view.next?.signed && view.next.actionKey !== signed?.actionKey) await this.again(principal, view.next.actionKey);
-    const { next } = view.next?.signed ? (await this.begin(principal, asked, { region, venue })).view : view;
+    const { next } = view.next?.signed ? await begins() : view;
     if (next?.signed) return refuse(...NOT_ANSWERED);
-    const asks = { venue, money: parseAmount(input.money) };
+    const asks = { venue, money };
     if (next?.actionKey === liveApproveKey(STRATEGY, runId)) await this.assertExactly(principal, runId, { ...asks, step: 'let_it_trade' });
     if (next?.actionKey === liveFundKey(STRATEGY, runId)) await this.assertExactly(principal, runId, { ...asks, step: 'move_money' });
     return {
       run: await this.get(principal, runId),
       sign: next && toSign(next.actionKey.startsWith('algo:fund:') ? 'move_money' : 'let_it_trade', next.actionKey, next.prepared),
       test,
+      ...follow,
     };
+  }
+
+  /** A strategy of ours, or alerts: one market, one size, and what the lab says about the test behind it. */
+  private async toTrade(
+    input: IdeaStart,
+    {
+      signals,
+      run,
+      forwarded,
+      checks,
+      checkedWarning,
+    }: {
+      signals: SignalRuns;
+      run: LiveRunRecord | null;
+      forwarded: AskedAs['forwarded'];
+      checks: AssistantReview['checks'];
+      checkedWarning: { verdict: string; says: string } | undefined;
+    },
+  ): Promise<{ readonly told: Told; readonly asked: Asked }> {
+    const { runId, owner, money, name, symbol, intervalMs, orderValue, stopPercent, source, testId, beside, limits, endsAt } = input;
+    // A start can end between the run and the strategy it follows. The next one brings it, before anybody signs.
+    const lacksIt = run?.state === 'signing' && source === 'strategy' && (await signals.store.strategy(run)) === null;
+    const tested = !run || lacksIt || (checks && run.state === 'signing') ? await this.mayTakeOver(input, forwarded, checks) : null;
+    if (!run || run.state === 'signing') await this.assertStopHolds(input);
+    const test = tested && testOut(checkedWarning ? { ...tested, ...checkedWarning } : tested, input);
+    return {
+      told: { ...NOTHING_TOLD, test, needsYes: test?.needsYes ?? false, strategy: tested?.strategy ?? null },
+      asked: {
+        runId: runId.toLowerCase(),
+        owner: owner.toLowerCase(),
+        money,
+        symbol,
+        signal: { name, symbol, intervalMs, orderValue, stopPercent, source, testId, beside, limits, ...(endsAt && { endsAt }) },
+      },
+    };
+  }
+
+  /** A trader, on the terms its person was shown. Once the run stands it keeps those, and nobody is asked again. */
+  private async toFollow(
+    principal: Principal,
+    { runId, owner, name, source, followId, yes }: TraderStart,
+    { signals, run }: { readonly signals: SignalRuns; readonly run: LiveRunRecord | null },
+  ): Promise<{ readonly told: Told; readonly asked: Asked }> {
+    const { largestOrder: most } = signals;
+    if (!this.deps.follows || most === null)
+      return refuse('quant.signal_runs_off', 'nobody can be followed here yet; nothing was stored', 409);
+    const asOf = (shown: Shown, maxOrder: Amount): Asked => {
+      const terms = runOfTerms(shown, { maxOrder });
+      return {
+        runId: runId.toLowerCase(),
+        owner: owner.toLowerCase(),
+        money: terms.money,
+        symbol: null,
+        signal: { name, source, followId, ...terms },
+      };
+    };
+    const terms = run && (await signals.store.terms(run));
+    if (terms && (terms.source !== 'trader' || terms.followId !== followId))
+      return refuse('quant.live_run_reused', `run ${runId} was started with other terms; a new run needs a new id`, 409);
+    const kept = run && (await signals.store.strategy(run));
+    if (run && kept) return { told: NOTHING_TOLD, asked: asOf(shownOf(kept), (await signals.store.firstLimits(run))?.maxOrder ?? most) };
+    const stands = await this.deps.follows({ followId, userId: principal.userId });
+    if (stands.is !== 'may_run') return refuse(...FOLLOW_SAYS[stands.is]);
+    const { shown } = stands;
+    // Each device can have made a follow of its own. Whoever it names decides, by their whole address.
+    const other = run
+      ? null
+      : await signals.sameAs({ source, followId, trader: shown.trader, userId: principal.userId, runId: runId.toLowerCase() });
+    if (other?.isOver) return refuse(...COPY_STILL_CLOSING);
+    if (other) return { told: { ...NOTHING_TOLD, stands: other.runId }, asked: asOf(shown, most) };
+    const needsYes = yes?.followId !== followId || !saysYesTo(yes, shown);
+    return { told: { ...NOTHING_TOLD, needsYes, follow: { follow: { followId, ...shown, needsYes } } }, asked: asOf(shown, most) };
   }
 
   /**
@@ -546,7 +671,7 @@ export class StrategyDoor {
     symbol,
     stopPercent,
     orderValue,
-  }: Pick<StartInput, 'symbol' | 'stopPercent' | 'orderValue'>): Promise<void> {
+  }: Pick<IdeaStart, 'symbol' | 'stopPercent' | 'orderValue'>): Promise<void> {
     const market = (await (await this.deps.door.venue()).markets(null)).value.find((one) => one.symbol === symbol);
     const widest = market ? widestStopAlone(market, parseAmount(orderValue)) : null;
     if (widest === null || compare(parseAmount(stopPercent), widest) <= 0) return;
@@ -559,7 +684,7 @@ export class StrategyDoor {
 
   /** What was tested. Null: signals come from outside, and no test of it was named. */
   private async mayTakeOver(
-    { testId, source, named, symbol, intervalMs, stopPercent }: Omit<StartInput, 'signed' | 'yes'>,
+    { testId, source, named, symbol, intervalMs, stopPercent }: Omit<IdeaStart, 'signed' | 'yes'>,
     forwarded: Readonly<Record<string, string>>,
     checks?: AssistantReview['checks'],
   ): Promise<Tested | null> {
@@ -747,11 +872,10 @@ export class StrategyDoor {
 
   private async begin(
     principal: Principal,
-    asked: Omit<StartInput, 'signed'> & { readonly subAccount: string },
+    { runId, owner, subAccount, money, signal }: Asked & { readonly subAccount: string },
     { region, venue }: { readonly region: string; readonly venue: UserVenue },
   ) {
-    const { runId, owner, subAccount, money, name, symbol, intervalMs, orderValue, stopPercent, source, testId, beside, limits } = asked;
-    const view = await this.deps.live.start(
+    return this.deps.live.start(
       principal,
       {},
       {
@@ -768,22 +892,10 @@ export class StrategyDoor {
           account: { venueId: venue.venue.id, owner, subAccount },
           money: parseAmount(money),
         }),
-        signal: {
-          name,
-          symbol,
-          intervalMs,
-          orderValue,
-          stopPercent,
-          source,
-          testId,
-          beside,
-          limits,
-          ...(asked.endsAt && { endsAt: asked.endsAt }),
-        },
+        signal,
       },
       region,
     );
-    return { asked, view };
   }
 
   /** What is missing to the money they said. Once the run stands it is what was asked for then. */
@@ -807,10 +919,10 @@ export class StrategyDoor {
   /** Our fee has to be allowed on the account that trades, or the exchange would refuse every order of the run. */
   private async feeToAgree(
     principal: Principal,
-    { venue, account, runId, symbol }: { venue: UserVenue; account: UserVenueAccount; runId: string; symbol: string },
+    { venue, account, runId, symbol }: { venue: UserVenue; account: UserVenueAccount; runId: string; symbol: string | null },
   ): Promise<ToSign | null> {
     const { door, builder } = this.deps;
-    const fee = builder === null ? null : await door.builderFeeFor(symbol, 'buy', 'perpetual');
+    const fee = builder === null ? null : await this.largestFee(venue, symbol);
     if (builder === null || !fee?.carries) return null;
     const isAgreed = async () => compare((await venue.builderFeeApproval(account, builder)).value, fee.feeBps) >= 0;
     if (await isAgreed()) return null;
@@ -828,6 +940,16 @@ export class StrategyDoor {
       actionKey: `${AGREE_FEE}${runId}`,
     });
     return toSign('app_fee', actionKey, prepared);
+  }
+
+  /** Of one market, or of the one where it is the largest: they agree to it once. A market whose fee nobody published is none that a run can trade. */
+  private async largestFee(venue: UserVenue, symbol: string | null) {
+    const { door } = this.deps;
+    if (symbol !== null) return door.builderFeeFor(symbol, 'buy', 'perpetual');
+    const markets = (await venue.markets(null)).value.filter((one) => one.kind === 'perpetual');
+    const fees = await Promise.all(markets.map((one) => door.builderFeeFor(one.symbol, 'buy', 'perpetual')));
+    const carried = fees.flatMap((fee) => (fee?.carries ? [fee] : []));
+    return carried.toSorted((x, y) => compare(y.feeBps, x.feeBps))[0] ?? null;
   }
 
   // Watching
@@ -887,7 +1009,8 @@ export class StrategyDoor {
     const isOnItsWay = state === 'over' && (left?.arrives != null || (await this.deps.live.isOnItsWay(r)));
     const now = this.deps.now();
     const later = here.filter((one) => one.createdAt > r.createdAt);
-    const [venue, open, figures, worth, madeInAll, asked, events, alertKeySince] = await Promise.all([
+    const isTrader = terms.source === 'trader';
+    const [venue, open, figures, worth, madeInAll, asked, events, alertKeySince, endWords, did] = await Promise.all([
       this.deps.door.venue(),
       isNewest && (!holder || holder.runId === r.runId) ? signals.holds(r).catch(unread('holds')) : [],
       isNewest ? signals.figures(r).catch(unread('figures')) : null,
@@ -896,6 +1019,8 @@ export class StrategyDoor {
       signals.store.signals(r, LAST_SIGNALS),
       this.deps.runs.events(r.userId, r.runId),
       signals.store.alertKeySince(r),
+      r.endReason && signals.store.endWords(r),
+      isTrader ? this.didFor(signals, r, terms.followId) : null,
     ]);
     return {
       runId: r.runId,
@@ -908,14 +1033,18 @@ export class StrategyDoor {
       needsThem: state === 'over' && !holdsPermission(r, now) && (open?.length ?? 0) > 0,
       ...(left && { left: startLeftOut(left) }),
       permission: state === 'running' ? permissionOut(r, now) : null,
-      ended: r.endReason && { why: r.endReason, words: ENDED_BECAUSE[r.endReason] },
-      symbol: terms.symbol,
-      intervalMs: terms.intervalMs,
-      orderValue: formatAmount(terms.orderValue),
+      ended: r.endReason && { why: r.endReason, words: endWords ?? ENDED_BECAUSE[r.endReason] },
+      symbol: isTrader ? null : terms.symbol,
+      intervalMs: isTrader ? null : terms.intervalMs,
+      orderValue: isTrader ? null : formatAmount(terms.orderValue),
       stopPercent: formatAmount(terms.stopPercent),
       source: terms.source,
-      testId: terms.testId,
-      ...(terms.endsAt && { endsAt: terms.endsAt.toISOString() }),
+      testId: isTrader ? null : terms.testId,
+      followId: isTrader ? terms.followId : null,
+      traderAddress: isTrader ? terms.trader : null,
+      ...(did && { did: did.map((one) => ({ ...one, size: one.size === null ? null : formatAmount(one.size) })) }),
+      ...(isTrader && { sees: state === 'running' ? signals.sees(r) : null }),
+      ...(!isTrader && terms.endsAt && { endsAt: terms.endsAt.toISOString() }),
       alertKeySince: alertKeySince?.toISOString() ?? null,
       account: r.subAccount,
       limits: limitsOut(limits.limits),
@@ -944,6 +1073,19 @@ export class StrategyDoor {
     };
   }
 
+  private async didFor(signals: SignalRuns, r: LiveRunRecord, followId: string): Promise<readonly DidForTrade[]> {
+    const { orders, notes } = await signals.store.lastCopied(r, LAST_COPIED);
+    const since = orders.at(-1)?.createdAt;
+    const venue = await this.deps.door.venue();
+    const read = since && (await venue.fills({ venueId: r.venueId, owner: r.owner, subAccount: r.subAccount }, since).catch(() => null));
+    return didForTrades(followId, {
+      orders,
+      notes,
+      fills: since ? (read?.value ?? null) : [],
+      nameOf: (key) => venueClientOrderId(r.venueId, key),
+    });
+  }
+
   async result(principal: Principal, runId: string): Promise<z.input<typeof strategyRunResultSchema>> {
     const { signals } = this.deps;
     const all = await this.deps.runs.listForUser(principal.userId);
@@ -970,11 +1112,12 @@ export class StrategyDoor {
         venue.fundingPayments?.(account, from),
         later.length === 0 ? venue.positions(account) : null,
       ]);
-      const trades = tradesOf(fills.value.filter((one) => isMine(one.filledAt)));
-      const paid = (funding?.value ?? []).filter((one) => isMine(one.periodAt)).reduce((sum, one) => add(sum, one.amount), ZERO);
+      const [did, held] = [fills.value.filter((one) => isMine(one.filledAt)), (funding?.value ?? []).filter((one) => isMine(one.periodAt))];
+      const trades = tradesOf(did);
+      const paid = held.reduce((sum, one) => add(sum, one.amount), ZERO);
       const markOf = (symbol: string) => positions?.value.find((one) => one.symbol === symbol)?.markPrice ?? ZERO;
       const listed = trades.reduce((sum, one) => add(add(sum, one.flow), mul(one.held, markOf(one.symbol))), paid);
-      return { trades, paid, listed, before, made: await signals.madeInAll(r, later) };
+      return { did, held, trades, paid, listed, before, made: await signals.madeInAll(r, later) };
     };
     let read = await once();
     // A price that moved, or a trade, between the first and the last of them: then they are of two moments.
@@ -989,7 +1132,7 @@ export class StrategyDoor {
       .reduce((sum, one) => (one.direction === 'in' ? add(sum, one.amount) : sub(sum, one.amount)), baseline);
     return {
       runId: r.runId,
-      testId: terms.testId,
+      testId: terms.source === 'trader' ? null : terms.testId,
       from: r.startedAt?.toISOString() ?? null,
       to: (r.stoppedAt ?? this.deps.now()).toISOString(),
       money: formatAmount(money),
@@ -1000,6 +1143,7 @@ export class StrategyDoor {
       unexplained: formatAmount(sub(net, listed)),
       trades: trades.map((one, at) => ({
         n: at + 1,
+        symbol: one.symbol,
         side: one.side,
         size: formatAmount(one.size),
         openedAt: one.openedAt.toISOString(),
@@ -1013,6 +1157,19 @@ export class StrategyDoor {
       won: closed.filter((one) => compare(one, ZERO) > 0).length,
       lost: closed.filter((one) => compare(one, ZERO) <= 0).length,
       skipped: skipped.map(({ why, times }) => ({ why, times })),
+      copied:
+        terms.source === 'trader'
+          ? copiedOf({
+              followId: terms.followId,
+              money,
+              fills: read.did,
+              funding: read.held,
+              orders: await signals.store.ordersOf(r),
+              notes: await signals.store.copied(r),
+              nameOf: (key) => venueClientOrderId(r.venueId, key),
+              end: r.endReason,
+            })
+          : null,
     };
   }
 
@@ -1102,6 +1259,7 @@ export class StrategyDoor {
     const largest = this.deps.signals?.largestOrder ?? null;
     return {
       canStart: largest !== null,
+      canFollow: largest !== null && Boolean(this.deps.follows),
       largestOrder: largest === null ? null : formatAmount(largest),
       isOff,
       tradesNothing,

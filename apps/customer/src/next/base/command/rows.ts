@@ -46,9 +46,9 @@ import { lastPress } from '../last-press.ts';
 import { asksWatch, newWithTrail, trails } from './newer-lines.ts';
 import { newWithTargets, readTargets, severalTargets } from './several-targets.ts';
 import { term } from './terms.ts';
-import { manualFits, manualPlaces, pageAsked } from '../manual.ts';
+import { manualFits, manualPlaces, pageAsked, pageHow } from '../manual.ts';
 import { addsTo, changesOrder } from './what-is-there.ts';
-import { ordinary } from './ordinary.ts';
+import { asksAfford, ordinary } from './ordinary.ts';
 import { morningRow } from './morning-said.ts';
 import { lacking, overTime, readOverTime, spreads } from './over-time.ts';
 import { ownSale, ownThing, plainSale } from './own-sale.ts';
@@ -57,10 +57,11 @@ import { type Shelf, callsOf, label, shelf } from './markets.ts';
 import { BEGUN, EXACT, GAPPED, INSIDE, NEAR, type Names, type Tier, WORDS, fits, namedOnce, plain, speaksOf, typedOf } from './match.ts';
 import { examplesOf, isPersonalWord, type Mine, type Word } from './mine.ts';
 import { asksWhichDollars, badNumberIn, numbersIn, unclearDollars } from './numbers.ts';
-import { inOurWords } from './our-words.ts';
-import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asksWhatLeaves } from './question-words.ts';
+import { asksHow, inOurWords } from './our-words.ts';
+import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asksWhatLeaves, questionOf } from './question-words.ts';
 import { ownMoney } from './own-money.ts';
 import { STOP_ENTRY, typedRow, typedToo, WHAT_IF } from './typed.ts';
+import { billRow } from './bill-said.ts';
 import { closeBy } from './close-by.ts';
 import { feltRow } from './felt.ts';
 import { several } from './several.ts';
@@ -856,6 +857,8 @@ function lineRow(s: Seen, typed: string, names: Shelf): Row | null {
     !said.next.length &&
     !(spoken && said.problems.length) &&
     !asksMuch &&
+    // "Can I afford this?" has no form that asks which trade.
+    !(ownWords?.ask && asksAfford(text)) &&
     !said.problems.some((p) => p.words.startsWith('You have no '))
   )
     return null;
@@ -975,6 +978,12 @@ const seeAccount = (s: Seen, address: string): Do => {
 /** Read for somebody without an account, who stays where they are: the desk itself becomes that account, and so does Home. */
 const seeHere = (s: Seen, copy: NonNullable<Plug['copy']>, address: string): Do =>
   readFor(copy, address, room(s, s.host.owns ? 'home' : 'desk'));
+/** "Can I sleep?" for an account that isn't here. That page reads the address in this browser, and none of our servers hears it. */
+const anyAccount = (s: Seen): Row =>
+  step(s, 'sleep', 'Can I sleep? For any Hyperliquid address', 'paste it, read only', {
+    to: 'go',
+    run: () => void window.open('/walk-away', '_blank', 'noopener,noreferrer'),
+  });
 const USE = 'step:use ';
 /** Every trade that is over, the newest first. `plug.trades` lacks one that was open for more than a week, so the last one is never told from it while the whole list is still on its way. */
 const endedOnes = (plug: Plug, last = false): readonly Trade[] => {
@@ -1138,6 +1147,9 @@ export function find(s: Seen, words: string): readonly Group[] {
   if (morning) return [{ title: 'Do', rows: [morning] }];
   // What isn't here is said plainly, before a reader makes another order out of half of the words.
   if (lacking(s, words)) return closeBy(s, words);
+  // A bill to keep in mind is no payment, and no question about what was paid.
+  const bill = billRow(s, words);
+  if (bill) return [{ title: TITLES.go, rows: [bill] }];
   const text = words.trim(),
     asked = text.replace(SCAN, ''),
     meant = asked === text ? [] : scansCalled(s, asked, NEAR);
@@ -1147,8 +1159,15 @@ export function find(s: Seen, words: string): readonly Group[] {
   const found = search(s, words),
     there = new Set(found.flatMap((g) => g.rows.map((r) => r.id))),
     // A name can also be a question or several markets, which have the list to themselves. Typed whole, the scan stands there too.
-    left = scansCalled(s, text, EXACT).filter((h) => !there.has(h.row.id));
-  return left.length ? [...found, { title: TITLES.scans, rows: left.map((h) => h.row) }] : found;
+    left = scansCalled(s, text, EXACT).filter((h) => !there.has(h.row.id)),
+    // "How do I close my trade" shows the closing itself, and with nothing to close that alone would teach nobody how.
+    how = asksHow(text) ? `manual-${pageHow(text)?.id}` : null,
+    page = how && !there.has(`place:${how}`) ? s.places().find((p) => p.id === how) : undefined;
+  return [
+    ...found,
+    ...(left.length ? [{ title: TITLES.scans, rows: left.map((h) => h.row) }] : []),
+    ...(page ? [{ title: TITLES.help, rows: [placeRow(s, page)] }] : []),
+  ];
 }
 function search(s: Seen, words: string): readonly Group[] {
   const said = wholly(words),
@@ -1193,7 +1212,9 @@ function searchAll(s: Seen, words: string): readonly Group[] {
   )
     return [];
   const question = accountQuestion(s, names, raw);
-  if (question) return [{ title: 'Answer', rows: [question] }];
+  // Said aloud there is one answer, and nothing beside it to press.
+  const any = questionOf(raw)?.intent === 'sleep' && !s.spoken?.() ? [anyAccount(s)] : [];
+  if (question) return [{ title: 'Answer', rows: [question, ...any] }];
   // A whole question about taxes finds what "tax file" finds: the desk has no page for it, only the file of each year.
   if (s.plug.money?.years && soundsLikeQuestion(raw) && asksTaxes(raw))
     return searchAll(s, `tax file ${/\b20\d\d\b/.exec(raw)?.[0] ?? ''}`.trim());
@@ -1496,6 +1517,7 @@ function searchAll(s: Seen, words: string): readonly Group[] {
       hit(p.kind === 'scan' ? 'scans' : p.kind === 'manual' ? 'help' : 'go', placeRow(s, p), all ? BEGUN : f);
   }
   // Pasting an address needs one: for the same words, a public account that is ready to look at comes first.
+  for (const r of any) hits.push({ part: 'help', row: r, tier: GAPPED, weight: 0 });
   for (const x of steps(s)) hit('do', x.row, fits(q, namedOnce(x.row.title, x.also)), x.row.id === 'step:look' ? -1 : 0);
   for (const x of offers)
     hit(PART[x.row.id.slice(0, x.row.id.indexOf(':'))] ?? 'do', x.row, x.about && !speaksOf(q, x.about) ? null : fits(q, x.names));
@@ -2037,6 +2059,7 @@ export function again(s: Seen, r: Row, typed: string): Row | null {
     return less ? lineRow(s, less, marketsOf(s.plug)) : now;
   }
   if (r.id === 'said') return saidRow(s, text);
+  if (r.id === 'bill') return billRow(s, typed);
   if (r.typed) {
     const names = marketsOf(s.plug),
       one = typedRow(s, names, expand(s, text));
@@ -2197,7 +2220,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
           { danger: true },
         );
       if (p.target)
-        act('drop target', 'Take the target away', { to: 'review', draft: { do: 'protect', market: id, stop: 'keep', target: 'none' } });
+        act('drop target', 'Remove take profit', { to: 'review', draft: { do: 'protect', market: id, stop: 'keep', target: 'none' } });
       act('close', 'Close all of it', { to: 'review', draft: { do: 'close', market: id, share: '1', kind: 'market' } }, { danger: true });
       act('flip', 'Turn it around', { to: 'review', draft: { do: 'flip', market: id } }, { danger: true });
       break;

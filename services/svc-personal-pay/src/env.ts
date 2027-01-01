@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { baseEnvSchema, edgeEnvSchema, edgeTrustFromEnv, httpEnvSchema, loadEnv } from '@intafaced/config';
 import { fieldOf, hexOf } from '@intafaced/feature-kit';
 import { TEST_NETWORKS } from '@intafaced/personal-pay-contract';
+import { PRACTICE_HOUSE } from '@intafaced/personal-pay-vault';
 import { z } from 'zod';
 
 /** Compose files pass an unset variable as an empty string. */
@@ -35,9 +36,19 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     PERSONAL_PAY_PRACTICE: blankable(z.enum(['on']).optional()),
     /** `on`: a wallet can be paid by its address, and not only a person by name. NO DEFAULT: blank is off. */
     PERSONAL_PAY_ADDRESSES: blankable(z.enum(['on']).optional()),
+    /** Where our part of a payment to a partner goes once nothing of it can come back. In practice nobody has the key. NO DEFAULT personal_pay.spends_unset: blank
+     * on any other network, and there is no contract for these payments and none is taken. */
+    PERSONAL_PAY_HOUSE: blankable(
+      z
+        .string()
+        .regex(/^0x[0-9a-fA-F]{40}$/)
+        .optional(),
+    ),
     PERSONAL_PAY_POLL_MS: blankable(z.coerce.number().int().min(20).max(60_000).default(2_000)),
     /** After this long without a trace, what we sent goes out again. The token takes it once. */
     PERSONAL_PAY_RETRY_SECONDS: blankable(z.coerce.number().int().min(1).max(3_600).default(30)),
+    /** So many blocks lie on top before we say that somebody's dollars are held and ask a partner to pay. Blank: none in practice, and otherwise two. */
+    PERSONAL_PAY_BLOCKS_ON_TOP: blankable(z.coerce.number().int().min(0).max(1_000).optional()),
     /** Who somebody is, and which wallet the app gave them. Both are asked in the name of whoever is signed in. */
     IDENTITY_URL: blankable(z.string().url().optional()),
     PROTOCOL_URL: blankable(z.string().url().optional()),
@@ -46,6 +57,10 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     /** What our own services know us by: svc-identity, which says whether somebody froze their account, and svc-money. NO DEFAULT personal_pay.freeze_unset */
     INTERNAL_SERVICE_SECRET: blankable(z.string().min(32).optional()),
     INTERNAL_SERVICE_BODY_BIND: blankable(z.enum(['accept-both', 'require']).optional()),
+    S2S_AUTH_MODE: blankable(z.string().optional()),
+    S2S_KEYRING: blankable(z.string().optional()),
+    S2S_SIGNING_KID: blankable(z.string().optional()),
+    S2S_SIGNING_KEY: blankable(z.string().optional()),
     EDGE_PRINCIPAL_PUBLIC_KEY: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_PUBLIC_KEY),
     EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS),
     EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS),
@@ -77,6 +92,8 @@ export function readSettings() {
     throw new Error('personal_pay.practice_refused: practice needs a network of ours on this machine');
   if (env.IDENTITY_URL === undefined || env.PROTOCOL_URL === undefined)
     throw new Error('personal_pay.people_unset: IDENTITY_URL and PROTOCOL_URL say who people are');
+  const practises = env.PERSONAL_PAY_PRACTICE === 'on';
+  const house = practises ? PRACTICE_HOUSE : env.PERSONAL_PAY_HOUSE === undefined ? null : hexOf(env.PERSONAL_PAY_HOUSE.toLowerCase());
   const { PERSONAL_PAY_MONEY_URL: url, INTERNAL_SERVICE_SECRET: word } = env;
   if (word === undefined)
     throw new Error(
@@ -87,7 +104,7 @@ export function readSettings() {
     word,
     money: url === undefined ? null : { url, secret: word },
     trust: edgeTrustFromEnv(env),
-    network: { node, token: hexOf(token.toLowerCase()), chainId, name: network, explorer: env.PERSONAL_PAY_EXPLORER ?? null },
+    network: { node, token: hexOf(token.toLowerCase()), house, chainId, name: network, explorer: env.PERSONAL_PAY_EXPLORER ?? null },
     relayerKey: env.PERSONAL_PAY_RELAYER_KEY_FILE === undefined ? null : keyFrom(env.PERSONAL_PAY_RELAYER_KEY_FILE),
     identityUrl: env.IDENTITY_URL,
     protocolUrl: env.PROTOCOL_URL,

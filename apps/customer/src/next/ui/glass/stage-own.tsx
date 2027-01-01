@@ -66,7 +66,7 @@ const WHERE = {
   trading: 'in trading',
   spending: 'to spend',
   protected: 'in protected money',
-  ideas: 'with your ideas',
+  ideas: 'with your ideas and copies',
   orders: 'in your wallet for orders',
   savings: 'in your savings',
 } as const;
@@ -126,7 +126,7 @@ export function Own({ id }: { id: string }): JSX.Element | null {
       <nav className="s-do" aria-label="What you can do">
         {can ? act('Buy', { k: 'swap', id, way: 'buy' }) : null}
         {sell ? act('Sell', { k: 'swap', id, way: 'sell' }) : null}
-        {late && !sell ? <Reads places={1} says={unlooked ? 'not read' : lies.is === 'loading' ? 'reading…' : ''} /> : null}
+        {late && !sell ? <Reads places={1} says={unlooked ? 'not read' : lies.is === 'loading' ? 'reading…' : 'none to sell'} /> : null}
         {waits ? <Reads places={future ? 3 : 1} /> : null}
         {future && !waits ? act('Long', { k: 'trade', id, market: future, side: 'long' }, 'up') : null}
         {future && !waits ? act('Short', { k: 'trade', id, market: future, side: 'short' }, 'down') : null}
@@ -365,7 +365,7 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
       </strong>
       <small>
         {c?.is === 'late' ? (
-          <b className="warn">closes by force first</b>
+          <b className="warn">liquidates first</b>
         ) : c?.is === 'unsure' ? (
           <b className="warn">may not hold</b>
         ) : e ? (
@@ -654,7 +654,15 @@ function Did({ a }: { a: Asset }): JSX.Element | null {
   const what = (t: (typeof trades)[number]): JSX.Element => (
     <>
       {t.side === 'long' ? 'Long' : 'Short'} {many(t.size, 4)}
-      <small>{t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'liquidation' ? 'liquidated' : `by its ${t.ended}`}</small>
+      <small>
+        {t.ended === 'by hand' || t.ended === 'unknown'
+          ? ''
+          : t.ended === 'liquidation'
+            ? 'liquidated'
+            : t.ended === 'stop'
+              ? 'at stop loss'
+              : 'at take profit'}
+      </small>
     </>
   );
   return (

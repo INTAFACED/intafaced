@@ -37,7 +37,7 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
         'In their last 30 trades, since 13 Dec 2026, the price about 2 minutes later was 0.02% better for you on average.',
         'They themselves made 16.1%, which is $161.88 on your money.',
         'The same money in Bitcoin, bought once and left alone, would have become $1,287.19.',
-        'What took the most on the way to you: the exchange’s fee, $36.11.',
+        'What took the most on the way to you: the exchange’s fee, $36.12.',
         'What spared you the most: what they lost on positions they had before you came, $15.10.',
         'Begun on 12 different days of that time, 12 would surely have left you with more than you had.',
         'On the way you would have been down 12.4% from the highest point.',
@@ -118,6 +118,11 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
       guessed: null,
       worstFall: '0.123092116475639452',
       worstFallAtMost: '0.123112909469161172',
+      sharpest: {
+        market: 'SOL',
+        at: '2026-10-21T20:00:00.000Z',
+        part: '0.00800000000000087',
+      },
       stoppedAt: null,
       forcedAt: null,
       delays: [
@@ -710,7 +715,7 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
           what: 'smallest_order',
           value: '10',
           words:
-            'The exchange takes no order below $10, unless it closes the whole position. What is too small waits until it is large enough.',
+            'The exchange takes no order below $10, unless it closes the whole position. A long with a stop needs a little more, so that its stop is still large enough when the price has fallen. What is too small waits until it is large enough.',
         },
         {
           what: 'share',
@@ -818,7 +823,7 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
         'In their last 23 trades, since 27 Dec 2026, the price 29 seconds later was 0.02% worse for you on average.',
         'They themselves made 16%, which is $160.95 on your money.',
         'The same money in Bitcoin, bought once and left alone, would have become $1,287.19.',
-        'What took the most on the way to you: the exchange’s fee, $149.99.',
+        'What took the most on the way to you: the exchange’s fee, $150.',
         'Begun on 12 different days of that time, none would surely have left you with more than you had.',
         'On the way you would have been down 17.6% from the highest point.',
       ],
@@ -895,6 +900,11 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
       guessed: null,
       worstFall: '0.17514425504787992',
       worstFallAtMost: '0.175370376075604646',
+      sharpest: {
+        market: 'DOGE',
+        at: '2026-10-31T07:00:00.000Z',
+        part: '0.002600000004027851',
+      },
       stoppedAt: null,
       forcedAt: null,
       delays: [
@@ -1487,7 +1497,7 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
           what: 'smallest_order',
           value: '10',
           words:
-            'The exchange takes no order below $10, unless it closes the whole position. What is too small waits until it is large enough.',
+            'The exchange takes no order below $10, unless it closes the whole position. A long with a stop needs a little more, so that its stop is still large enough when the price has fallen. What is too small waits until it is large enough.',
         },
         {
           what: 'share',

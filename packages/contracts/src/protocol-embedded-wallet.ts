@@ -1,7 +1,5 @@
 import { z } from 'zod';
 
-export const PROTOCOL_EMBEDDED_WALLET_CONTRACT_VERSION = 1 as const;
-
 export const PROTOCOL_EMBEDDED_WALLET_REFUSALS = [
   'wallet.embedded_provider_unset',
   'wallet.embedded_provider_unwired',
@@ -24,6 +22,7 @@ export const PROTOCOL_EMBEDDED_WALLET_REFUSALS = [
   'wallet.send_off',
   'wallet.send_over_day',
   'wallet.send_limit_unread',
+  'wallet.key_sign_in_again',
 ] as const;
 export type ProtocolEmbeddedWalletRefusal = (typeof PROTOCOL_EMBEDDED_WALLET_REFUSALS)[number];
 
@@ -77,6 +76,19 @@ export const protocolEmbeddedWalletStatusOutputSchema = z.object({
   wallet: protocolEmbeddedWalletRecordSchema.nullable(),
   gasSponsor: z.object({ set: z.literal(false), code: z.literal(GAS_SPONSOR_UNSET) }),
   backedUpAt: z.string().optional(),
+  /** Networks where money is real and this wallet may send, behind the lock on real money. Left out: none. */
+  sendsOn: z.array(z.number().int().positive()).optional(),
+  /** What would open it after this device is lost, as far as we know. We hold none of it. Left out: it opens without a passkey. */
+  ways: z
+    .object({
+      /** Its key was taken out. */
+      key: z.boolean(),
+      /** A mailed code lets them back in after a wait. */
+      mail: z.boolean(),
+      /** `synced`: whoever keeps that passkey has a copy of it beside this device. Null: nobody said. */
+      passkeys: z.array(z.object({ credentialId: base64url.max(1400), synced: z.boolean().nullable() })),
+    })
+    .optional(),
   /** Only on the beta: their wallet opens with its passkey alone, and one that opens with their sign-in can be made beside it if they ask. */
   second: z.literal('offered').optional(),
   /** Only where signatures are paid for: how many more this wallet may make this month, how many are kept beside them to end things, and when all are back. */
@@ -96,6 +108,17 @@ export const protocolEmbeddedWalletCreateOutputSchema = z.object({
   created: z.boolean(),
 });
 
+/** What they have beside it now. Left out: a page from before we asked. */
+export const protocolEmbeddedWalletBackedUpInputSchema = z
+  .discriminatedUnion('with', [
+    z.object({ with: z.literal('key') }).strict(),
+    z.object({ with: z.literal('passkey'), credentialId: base64url.max(1400), synced: z.boolean().nullable() }).strict(),
+    /** A mailed code let this one in, and the ones before it were taken away. */
+    z.object({ with: z.literal('new passkey'), credentialId: base64url.max(1400), synced: z.boolean().nullable() }).strict(),
+    z.object({ with: z.literal('mail'), on: z.boolean() }).strict(),
+  ])
+  .optional();
+export type ProtocolEmbeddedWalletBackedUp = NonNullable<z.infer<typeof protocolEmbeddedWalletBackedUpInputSchema>>;
 export const protocolEmbeddedWalletBackedUpOutputSchema = z.object({ backedUpAt: z.string().nullable() });
 
 export const EMBEDDED_WALLET_ACTS = ['sign', 'signtyped', 'signtx', 'export', 'recovery'] as const;
@@ -175,12 +198,19 @@ const nodeCallSchema = z
   })
   .strict();
 
-export const protocolEmbeddedWalletReadInputSchema = z
-  .object({
-    chainId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-    method: z.enum(EMBEDDED_WALLET_NODE_READ_METHODS),
-    params: z.array(z.union([nodeWord, z.boolean(), nodeCallSchema])).max(3),
-  })
+/** External: EIP-1898: one block by its hash, where a height could be another one by now. */
+const nodeBlockSchema = z.object({ blockHash: nodeWord }).strict();
+
+const nodeChainId = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+const nodeAsk = {
+  method: z.enum(EMBEDDED_WALLET_NODE_READ_METHODS),
+  params: z.array(z.union([nodeWord, z.boolean(), nodeCallSchema, nodeBlockSchema])).max(3),
+};
+export const protocolEmbeddedWalletReadInputSchema = z.object({ chainId: nodeChainId, ...nodeAsk }).strict();
+/** So many reads travel in one question: more than a wallet has coins in the app, and still an address that every server takes. */
+export const EMBEDDED_WALLET_READS_AT_ONCE = 16;
+export const protocolEmbeddedWalletReadAllInputSchema = z
+  .object({ chainId: nodeChainId, reads: z.array(z.object(nodeAsk).strict()).min(1).max(EMBEDDED_WALLET_READS_AT_ONCE) })
   .strict();
 /** Amounts are strings at every node. Some put a plain number beside them, as Anvil does with a receipt's time, and that is no reason to lose the receipt. */
 export type NodeJson = string | number | boolean | null | NodeJson[] | { [key: string]: NodeJson };
@@ -192,6 +222,12 @@ export const protocolEmbeddedWalletReadOutputSchema = z.object({
   chainId: z.number().int().positive(),
   result: nodeJsonSchema,
   error: z.object({ code: z.number().int(), message: z.string().max(500) }).nullable(),
+});
+
+/** One answer for each read, in the order they were asked. Null: the node didn't answer that one, which says nothing about the others. */
+export const protocolEmbeddedWalletReadAllOutputSchema = z.object({
+  chainId: z.number().int().positive(),
+  answers: z.array(protocolEmbeddedWalletReadOutputSchema.omit({ chainId: true }).nullable()).max(EMBEDDED_WALLET_READS_AT_ONCE),
 });
 
 /** The same words for the same thing asked for, whatever number and fee it goes out with. Our service and the page both keep only a hash of them. */

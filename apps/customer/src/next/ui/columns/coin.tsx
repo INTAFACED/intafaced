@@ -76,7 +76,7 @@ const stopWord = (p: Position, line = false): string => {
     case 'late':
       return lateSays(p);
     case 'unsure':
-      return `${stopCap(p.side)}, may not hold`;
+      return `${stopCap(p.side)}, ${c.why === 'server' ? 'on our server' : 'may not hold'}`;
     case 'part':
       return line ? `${stopCap(p.side)}, ${shareCovered(c, p.size)} of it` : `${stopCap(p.side)} for a part`;
     case 'fired':
@@ -192,7 +192,7 @@ const PLACE = {
   spending: 'spending',
   savings: 'savings',
   protected: 'protected money',
-  ideas: 'your ideas',
+  ideas: 'your ideas and copies',
   orders: 'your wallet for orders',
 } as const;
 export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
@@ -273,7 +273,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
                     id={`own:${what}`}
                     to={{ k: 'exit', id: a.id, market: coin.market, what }}
                     warn={what === 'stop' && !e}
-                    name={what === 'stop' ? coinStop(coin) : e ? word : `No ${what}`}
+                    name={what === 'stop' ? coinStop(coin) : e ? word : 'No take profit'}
                     a={
                       e
                         ? priced(coinIs, e.trigger)
@@ -464,7 +464,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
                       : t.ended === 'stop'
                         ? 'stop'
                         : t.ended === 'target'
-                          ? 'target'
+                          ? 'take profit'
                           : 'liquidated'}
                   </small>
                 </>

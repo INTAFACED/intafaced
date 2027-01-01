@@ -104,7 +104,7 @@ describe('moving every order that waits', () => {
     x.state.ends = ({ price }) => (price === '45100' ? '40500' : '39000');
     const made = await reviewed(tab, move('100'));
     expect(made.preview.problems[0]?.words).toBe(
-      '45,000 stays: the exchange would close this trade near 40,500, before your stop can fill.',
+      '45,000 stays: this trade would be liquidated near 40,500, before your stop loss can fill.',
     );
     expect(lines(await running(tab.send(made)))).toEqual(['done: Buy 0.1 BTC at 44,000 → 44,100']);
     expect([at(x), stops(x)]).toEqual([['45000', '44100'], 2]);
@@ -195,7 +195,7 @@ describe('moving every order that waits', () => {
     const answer = await running(tab.send(made));
     expect(answer.result).toBe('refused');
     expect(lines(answer)[0]).toContain('0.04 BTC of the old order filled before it was gone.');
-    expect(lines(answer)[0]).toContain('The stop at 40,000 covers the 0.04 you keep.');
+    expect(lines(answer)[0]).toContain('The stop loss at 40,000 covers the 0.04 you keep.');
     expect(x.resting(BTC).map((o) => [o.trigger?.price, o.remaining])).toEqual([['40000', '0.04']]);
   });
 

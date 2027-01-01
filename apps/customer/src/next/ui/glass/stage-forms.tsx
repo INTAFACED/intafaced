@@ -2,7 +2,7 @@
 import { alertSubtext, hasPlace, isOpen, followsName, goesSays } from '../../base/alerts.ts';
 import { TRAIL_WAYS, trailBehind, trailLabel, TRAILS } from '../../base/trail.ts';
 import { useTrail } from '../../base/use-trail.ts';
-import { openPart } from '../../base/cover.ts';
+import { heldByUs, openPart } from '../../base/cover.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
 import { oneLineOn } from '../../base/one-line.ts';
@@ -15,7 +15,7 @@ import { nearest } from '../../base/cents.ts';
 import { goesItself, stopEntry } from '../../base/distance.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { did } from '../../base/command/did.ts';
-import { STOP_SAYS, atStop, winsAt, endLabel, onLine, sinceAt } from '../../base/exits.ts';
+import { STOP_SAYS, losesAt, winsAt, endLabel, onLine, sinceAt } from '../../base/exits.ts';
 import { stopCap, stopNoun } from '../../base/stop-words.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { LOSS_LEVERAGE } from '../../base/loss.ts';
@@ -363,7 +363,7 @@ export function TradeForm({
       const by = w === 'stop entry' ? (s === 'long' ? '1.01' : '0.99') : s === 'long' ? '0.98' : '1.02';
       return mark && m ? toStep(mul(mark, by, 'half-up'), m.priceStep(mark), 'half-up') : '';
     },
-    brings = atStop(v),
+    brings = losesAt(draft, v),
     wins = targetAt ? winsAt(v) : null,
     spot = !asked,
     aside = v?.after.marginUsed && v.before.marginUsed ? sub(v.after.marginUsed, v.before.marginUsed) : null;
@@ -546,6 +546,12 @@ export function TradeForm({
             {aside && sub(aside, '0') !== '0' && !aside.startsWith('-') ? (
               <>
                 You set <b>{cash(aside)}</b> aside.{' '}
+                {/* A buy at market is counted from the worst price it may get (`sizingPrice`), so it takes a little less than was typed. */}
+                {side === 'long' && !limit && amount && v?.worst ? (
+                  <>
+                    Sized at the worst fill, to stay within <b>{cash(amount)}</b>.{' '}
+                  </>
+                ) : null}
               </>
             ) : (
               <>{lever === 1 ? 'Only your own money' : `${lever} times your own money`}. </>
@@ -609,7 +615,7 @@ export function TradeForm({
       {unread ? (
         <Say warn>
           {targets.fields.length > 0 && unread === 'target'
-            ? 'Give each target a price and how much it closes.'
+            ? 'Enter a price and a size for each take profit.'
             : `This ${unread} can’t be read as a price.`}
         </Say>
       ) : null}
@@ -1215,7 +1221,9 @@ function One({
   useShown({
     lines: [
       ...others(all, what),
-      ...(now && changed ? [{ id: 'was', price: now, word: 'until now', kind: 'was' as const }] : []),
+      ...(now && changed
+        ? [{ id: 'was', price: now, word: what === 'stop' && heldByUs(p) ? 'on our server, stays' : 'until now', kind: 'was' as const }]
+        : []),
       ...(price && p
         ? [
             {
@@ -1470,8 +1478,8 @@ function Behind({
           <b>Its margin</b>
         </Head>
         <Say lead>
-          This trade shares the margin of your whole account, so all your free money holds it already. More money in the account moves its
-          liquidation away.
+          This position uses cross margin. Your whole available balance already backs it. A deposit moves the liquidation price further
+          away.
         </Say>
         <Line to={{ k: 'add' }} name="Add money" more="to your trading account" />
         <TradeCard market={market} a={a} quiet />
@@ -1510,12 +1518,10 @@ function Behind({
         </>
       ) : null}
       <div className="f-if">
-        <span>{ends.after ? 'The exchange then closes it by force at' : 'The exchange closes it by force at'}</span>
+        <span>{ends.after ? 'New liquidation price' : 'Liquidation price'}</span>
         <strong>{(ends.after ?? ends.now).safe ? 'No price' : priced(m, (ends.after ?? ends.now).at)}</strong>
         <small>
-          {ends.after
-            ? `Until now ${ends.now.safe ? 'no price' : priced(m, ends.now.at)}, ${farOf(ends.now)}.`
-            : `That is ${farOf(ends.now)}.`}
+          {ends.after ? `Now ${ends.now.safe ? 'no price' : priced(m, ends.now.at)}, ${farOf(ends.now)}.` : `${farOf(ends.now)}.`}
         </small>
       </div>
       {own ? (
@@ -1531,7 +1537,7 @@ function Behind({
           <Tell name="Free to use" was={gets(own.before.free)}>
             {gets((own.after ?? own.before).free)}
           </Tell>
-          {adds ? null : <Tell name="The exchange wants kept">{cash(own.keeps)}</Tell>}
+          {adds ? null : <Tell name="Minimum margin">{cash(own.keeps)}</Tell>}
         </div>
       ) : null}
       {trouble ? <Say warn>{plain(trouble.words)}</Say> : null}
@@ -1845,7 +1851,7 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
     );
   return (
     <Form asked={!!asked} review={asked ? <Review draft={asked} back={back} /> : null}>
-      <Head more={<small>{o.closesOnly ? 'It can only make your trade smaller' : breaks ? 'Stop entry' : 'It waits for its price'}</small>}>
+      <Head more={<small>{o.closesOnly ? 'Reduce only' : breaks ? 'Stop entry' : 'It waits for its price'}</small>}>
         <b>{name}</b>
       </Head>
       <Big

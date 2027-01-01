@@ -22,11 +22,12 @@ declare module 'fastify' {
     beforeConnecting?: (owner: string) => Promise<unknown>;
     /** Whether this call takes back an order or a permission. A person may do that on an account they signed for before. */
     takesBack?: (body: unknown) => boolean;
+    /** What this says or changes about a wallet is its person's alone, also at an exchange where anybody may read an account. */
+    neverPublic?: true;
   }
 }
 
 export const publicRead = { config: { inventory: { access: 'public', scopes: ['trade:read'] } } } as const;
-export const publicWrite = { config: { inventory: { access: 'public', scopes: ['trade:write'] } } } as const;
 export const privateRead = { config: { inventory: { access: 'private', scopes: ['trade:read'] } } } as const;
 export const privateWrite = { config: { inventory: { access: 'private', scopes: ['trade:write'] } } } as const;
 export const orderWrite = {
@@ -36,7 +37,6 @@ export const orderWrite = {
 export const letsKeys = <C extends { readonly inventory: OfCallers }>(may: KeysMay, { config }: { readonly config: C }) => ({
   config: { ...config, inventory: { ...config.inventory, keys: may } },
 });
-export const internalRoute = { config: { inventory: { access: 'internal' } } } as const;
 export const privateWith = (...scopes: Scope[]) => ({ config: { inventory: { access: 'private' as const, scopes } } });
 
 const ROUTE_INVENTORY_PATH = '/api/v1/routes';

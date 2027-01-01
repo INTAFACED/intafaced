@@ -39,6 +39,7 @@ export default {
             ['“I couldn’t read…”', 'means that nobody can say right now. Take it as a no.'],
           ],
         },
+        'For any other Hyperliquid address, type `can i sleep`.',
         'This is about protection. It doesn’t say that the price will go your way.',
       ],
     },
@@ -85,6 +86,7 @@ export default {
           ],
         },
         'Press **Set the alert**. It rings once. With the app closed it reaches only the devices you allowed above. All of them stand under Alerts, where you can take one off.',
+        'On the desk it makes a sound too, also in a tab behind others. How loud, or silent, you choose under Alerts. After a reload the browser keeps it quiet until you click the page once.',
       ],
     },
     {

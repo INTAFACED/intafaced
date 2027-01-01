@@ -46,7 +46,7 @@ const OPENED = [fill(0, 'buy', '2', '100', '0'), fill(0, 'buy', '2', '102', '2')
 const LINK = `https://app.example/trade/futures#take=${pack(claimOf(runsOf(OPENED, MARKET)[0]!, { venue: 'v', owner: THEM }))}`;
 
 /** The exchange with their record and mine, and one reader's page of the app. */
-function world() {
+function world(symbol = MARKET) {
   const state = {
     step: null as 'sign-in' | 'verify' | null,
     venueId: 'v' as string | null,
@@ -66,11 +66,11 @@ function world() {
   };
   const best = (): BestRead => ({
     venueId: 'v',
-    value: { symbol: MARKET, bid: state.bid, ask: state.ask },
+    value: { symbol, bid: state.bid, ask: state.ask },
     asOf: new Date(T0).toISOString(),
     slippageCapBps: { known: false },
   });
-  const market = { symbol: MARKET, tickSize: '0.1', lotSize: '0.001', mark: { known: false } } as VenueMarket;
+  const market = { symbol, tickSize: '0.1', lotSize: '0.001', mark: { known: false } } as VenueMarket;
   const venue = {
     status: async () => ({ ok: true, data: { enabled: true, available: true, venue: { id: 'v' } } }),
     fills: async () => (state.dead.has('record') ? cut : { ok: true, data: { value: state.theirs.fills } }),
@@ -233,7 +233,7 @@ describe('taking it', () => {
     expect(await w.page.take(LINK, HOW)).toMatchObject({ refused: 'next.no_wallet' });
     w.state.owner = ME;
     w.state.mine = [position('short', '1')];
-    expect(await w.taking()).toEqual({ is: 'no', words: 'You already have a ZZZ position. Copying requires closing it first.' });
+    expect(await w.taking()).toEqual({ is: 'no', words: 'You can’t copy this trade while your ZZZ position is open.' });
     expect(await w.page.take(LINK, HOW)).toMatchObject({ refused: 'next.shared_held' });
     w.state.mine = null;
     expect(await w.taking()).toEqual({ is: 'no', words: expect.stringContaining('can’t be read') });
@@ -338,6 +338,16 @@ describe('a link that names nobody', () => {
     w.state.step = 'verify';
     expect(await w.look(plain())).toMatchObject({ value: { taking: { is: 'no', words: 'Confirm your email to review this trade.' } } });
     expect(await w.page.take(plain(), HOW)).toHaveProperty('refused');
+  });
+
+  // Catches “a ETH position” on the link or a different refusal when the reader tries to copy it.
+  it('names the open ETH position in both refusals', async () => {
+    w = world('ETH-PERP');
+    w.state.mine = [position('short', '1', 'ETH-PERP')];
+    const link = plain({ market: 'ETH-PERP' });
+    const words = 'You can’t copy this trade while your ETH position is open.';
+    expect(await w.look(link)).toMatchObject({ value: { taking: { is: 'no', words } } });
+    expect(await w.page.take(link, HOW)).toMatchObject({ refused: 'next.shared_held', words });
   });
 
   // Catches: a second trade on top of one that is there, and a review made of a price or an account that nobody could read.
