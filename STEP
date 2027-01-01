@@ -1,4 +1,3 @@
-await page.getByRole('button',{name:'Add a note, ETH long'}).click(); await page.waitForTimeout(1500);
-await page.keyboard.type('Bought the break of the morning high');
+await page.locator('button.noteWord').click(); await page.waitForTimeout(1500);
 await t.snap('c-note-panel');
-return await page.locator('[role=dialog]').allInnerTexts();
+return { d: await page.locator('[role=dialog]').allInnerTexts(), fields: await page.evaluate(()=>[...document.querySelectorAll('textarea,input')].filter(e=>e.offsetParent).map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder))) };
