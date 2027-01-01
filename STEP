@@ -27,11 +27,11 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
-const P2 = P.page; const W = L.page.context().pages().at(-1); const hist = async (coin) => (await rec('/order-history')).map((x) => x.order ?? x).filter((o) => o.symbol === coin + '-PERP').length;
-print('before the lock ' + await hist('SOL') + ' ' + await held('SOL'));
-await W.keyboard.press('Enter'); await kit.wait(1500);
-// at once, before the other windows can have heard: the phone's hold and the laptop's key
-const hold = P2.getByRole('button', { name: /^Hold to / }).last(); print('PHONE BUTTON ' + flat(await hold.innerText({ timeout: 2000 }).catch(() => 'none')));
-await hold.click({ delay: 1300, timeout: 4000 }).catch((e) => print('phone hold: ' + String(e).slice(0, 120))); await kit.wait(3500);
-print('after the phone ' + await hist('SOL') + ' ' + await held('SOL')); print('PHONE ' + flat(await P2.getByRole('dialog').last().innerText().catch(() => 'no dialog')).slice(-400)); await P.snap('e7-phone');
-print('LAPTOP ' + flat(await L.page.getByRole('form', { name: 'Order for SOL-PERP', exact: true }).innerText())); await L.snap('e7-laptop'); print((await kit.pressable(L.page)).slice(-1500));
+const P2 = P.page; const hist = async (coin) => (await rec('/order-history')).map((x) => x.order ?? x).filter((o) => o.symbol === coin + '-PERP').length;
+for (const w of L.page.context().pages()) if (w !== L.page) await w.close(); await L.page.bringToFront(); await kit.wait(4000);
+const form = L.page.getByRole('form', { name: 'Order for SOL-PERP', exact: true }); print('LAPTOP ' + flat(await form.innerText()).slice(-420)); await L.snap('e8-laptop');
+const key = form.getByRole('button', { name: /^(Buy 5 SOL|Review)/ }).first(); print('KEY ' + flat(await key.innerText().catch(() => 'none'))); await key.click({ timeout: 4000 }).catch((e) => print('key: ' + String(e).slice(0, 100))); await kit.wait(2500); await L.snap('e8-pressed');
+print('REVIEW ' + flat(await L.page.getByRole('dialog').last().innerText().catch(() => 'none')).slice(0, 700));
+const sb = P2.getByRole('dialog').last().getByRole('button', { name: 'Review', exact: true }); await sb.tap().catch((e) => print(String(e).slice(0, 100))); await kit.wait(1800); print('PHONE REVIEW ' + flat(await P2.getByRole('dialog').last().innerText()).slice(0, 500)); await P.snap('e8-phone');
+print('hist ' + await hist('SOL') + ' ' + await held('SOL'));
+await T.visit(P, '/you'); print('YOU ' + flat(await body(P)).slice(-900)); print((await kit.pressable(P2)).slice(-900));
