@@ -1,0 +1,15 @@
+await t.go('/my/card');
+await page.waitForTimeout(3000);
+const makes = page.getByRole('button', { name: /^Create card/ });
+print('button before: ' + (await kit.vis(makes)));
+await t.both('/my/card');
+await t.go('/my/card');
+if (await kit.vis(makes)) {
+  const began = Date.now();
+  await makes.click();
+  await makes.waitFor({ state: 'hidden', timeout: 20000 });
+  print('card open after ' + (Date.now() - began) + ' ms');
+}
+await page.waitForTimeout(2000);
+await t.both('/my/card');
+print((await page.evaluate(() => document.body.innerText)).slice(0, 1500));
