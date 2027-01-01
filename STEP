@@ -1,6 +1,6 @@
-await P.page.getByLabel('Amount to deposit').last().fill('300');
-await P.page.waitForTimeout(3000);
-await P.snap('deposit-300');
-const sheet = async () => (await P.page.locator('[role=dialog]:visible, .ln-sheet:visible').last().innerText().catch(() => '')).replace(/0x[0-9a-fA-F]{4,}/g, '0x…');
+await P.page.getByRole('button', { name: 'Review', exact: true }).last().click();
+await P.page.waitForTimeout(5000);
+await P.snap('deposit-review');
+const b = await P.page.locator('body').innerText();
 const btns = await P.page.getByRole('button').filter({ visible: true }).evaluateAll((e) => e.slice(-14).map((b) => b.innerText.replace(/\n/g, ' ') + (b.disabled ? ' (off)' : '')));
-return { s: (await sheet()).slice(0, 900), btns };
+return { s: (b.split('Protected money\n').slice(-1)[0]).slice(0, 700).replace(/0x[0-9a-fA-F]{4,}/g, '0x…'), btns: btns.slice(0, 6) };
