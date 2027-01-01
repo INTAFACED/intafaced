@@ -66,7 +66,9 @@ async function standIn(answer: (seen: Seen, res: ServerResponse) => void | Promi
         headers: req.headers,
         body: Buffer.concat(chunks).toString('utf8'),
       };
-      seen.push(one);
+      // The edge asks by itself whether each service runs, whenever it likes (`platform-status.ts`). Nobody's call is in that, so it isn't counted here.
+      const ownLook = one.method === 'GET' && ['/ready', '/health'].includes(one.url) && one.headers.authorization === undefined;
+      if (!ownLook) seen.push(one);
       void Promise.resolve(answer(one, res)).catch(() => res.writeHead(500).end());
     });
   });

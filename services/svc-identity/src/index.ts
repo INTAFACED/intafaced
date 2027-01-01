@@ -980,6 +980,10 @@ app.get('/ready', async () => ({
     launchDrop: env.LAUNCH_DROP,
   }),
   argon2: await argon2Available(),
+  database: await sql`SELECT 1`.then(
+    () => true,
+    () => false,
+  ),
   founderControls: founderControls.readiness(),
   signInChallenge: ((unset) => ({ ready: unset.length === 0, unset }))(signInChallenge.unset()),
   operationAdmission: configuredIdentityOperationOwners({
