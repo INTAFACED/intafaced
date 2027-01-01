@@ -523,12 +523,16 @@ const runs = ({ state }: Job): boolean => state === 'waiting' || state === 'read
  */
 export function withLoans(real: RealAccount, loans: readonly RealLoan[], { named }: RealCoins): RealAccount {
   if (real.money === 'with loans' || loans.length === 0) return real;
-  const coins = [...real.coins];
-  for (const { token, total } of loans) {
-    const at = coins.findIndex((one) => one.token === token);
+  const owing = new Map(loans.map(({ token, total }) => [token, total]));
+  const coins = real.coins.map((one) => {
+    const more = one.token === null ? undefined : owing.get(one.token);
+    if (one.token === null || more === undefined) return one;
+    owing.delete(one.token);
+    return { ...one, total: one.total + more };
+  });
+  for (const [token, total] of owing) {
     const name = [...named].find(([, number]) => number === token)?.[0] ?? String(token);
-    if (at < 0) coins.push({ token, name, total });
-    else coins[at] = { ...coins[at]!, total: coins[at]!.total + total };
+    coins.push({ token, name, total });
   }
   return { ...real, coins };
 }
