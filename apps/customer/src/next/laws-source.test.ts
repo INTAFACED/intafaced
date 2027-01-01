@@ -394,6 +394,7 @@ live/account.ts
   .profit → unrealisedPnl | realisedPnl
   .size → size | amount ×2
   .takerFeeBps → makerFeeBps
+  .to → max·0
   .trigger → trigger.price ×2 | trigger ×2
   .v → value
   .value → data.value ×2
@@ -1403,6 +1404,7 @@ live/money/activity.ts
   =ever → closed | cost
   =fees → cost ×2
   =feesAll → cost
+  =heldOver → max#0:from | min#0:to | min#1:closedAt
   =into → put
   =isPaidBuy → cost
   =isSale → sold
@@ -1831,7 +1833,9 @@ live/money/rooms.ts
   .into → value ×2
   .label → value
   .leaves → value ×2 | value.leaves
+  .openedAt → from
   .profit → unrealisedPnl
+  .since → value
   .watch → add#0:onChange
   =all → value
   =coming → value ×2
@@ -5715,6 +5719,7 @@ ui/desk/after/Holding.tsx
   =least → amount
   =left → max·4
   =s → max·0
+  =week → funding
   Funding · → carry.amount | carry
   Funding, past 7 days → week
   HoldingCost() → carry
@@ -5725,7 +5730,6 @@ ui/desk/after/Holding.tsx
   className=<span → carry.amount | carry ×2
   face=<Behind → amount | pct·4 | rate
   onClick=<button → style.left
-  useWeek() → sums.funding
 ui/desk/after/Line.tsx
   =bare → bare
   =open → add#0:what
@@ -7860,6 +7864,7 @@ ui/glass/activity-story.tsx
   =O → exit
   =P → toFixed·1 ×2
   =S → stop
+  =came → funding
   =end → to
   =entry → did ×2
   =hi → max#0:hi0 | max#1:S
@@ -7886,7 +7891,7 @@ ui/glass/activity-story.tsx
   d=<path → from ×3 | to ×2
   height=<rect → max·0 ×2 | max#1:y
   n=<Fact → plain#0:words
-  of=<Did → effect | funding
+  of=<Did → effect
   sum=<Steps → result | profit
   usePath() useState#0 → max·0
   v=<Fact → sum | what ×2 | amount | neg#0:fee | effect | proof.value ×2
@@ -11709,7 +11714,7 @@ live/money/once.ts → 11 | 0
 live/money/past.ts → 5 | 4
 live/money/reads.ts → 34 | 15
 live/money/recalled.ts → 1 | 0
-live/money/rooms.ts → 59 | 18
+live/money/rooms.ts → 60 | 18
 live/money/settled.ts → 4 | 1
 live/money/stands.ts → 10 | 1
 live/money/then.ts → 123 | 34
@@ -11929,7 +11934,7 @@ ui/desk/parts/DepthCost.tsx → 4 | 2
 ui/desk/parts/Exposure.tsx → 4 | 1
 ui/desk/parts/FlowTools.tsx → 4 | 7
 ui/desk/parts/Glance.tsx → 0 | 1
-ui/desk/parts/History.tsx → 8 | 11
+ui/desk/parts/History.tsx → 9 | 11
 ui/desk/parts/IfItMoves.tsx → 0 | 1
 ui/desk/parts/Keep.tsx → 6 | 6
 ui/desk/parts/LastVisit.tsx → 1 | 3
@@ -11952,6 +11957,7 @@ ui/desk/parts/StopKeys.tsx → 2 | 3
 ui/desk/parts/Ticket.tsx → 12 | 3
 ui/desk/parts/Views.tsx → 1 | 1
 ui/desk/parts/flow-tools.ts → 2 | 1
+ui/desk/parts/history.feature.ts → 0 | 1
 ui/desk/parts/plan.ts → 11 | 5
 ui/desk/parts/portfolio-risk-sums.ts → 20 | 3
 ui/desk/parts/scanner-feed.ts → 1 | 0
