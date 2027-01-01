@@ -1,3 +1,1 @@
-const p = globalThis.nc.t.page;
-await p.getByLabel('Full legal name').fill('Alberto Nunes'); await p.getByLabel(/^Birth date/).fill('25051962');
-print('filled');
+await globalThis.nc.do(print, ["choose","560","810","Portugal"]);
