@@ -1,9 +1,6 @@
 const out=[];
-await t.go('/'); await t.draws(5);
-await page.getByRole('tab',{name:'Markets'}).click().catch(async()=>{await page.getByRole('button',{name:'Markets',exact:true}).click();}); await t.draws(30);
-await t.snap('l1-markets'); out.push(((await page.locator('body').innerText()).match(/[^\n]*(sell|Sell)[^\n]*/g)||[]).slice(0,6).join(' | '));
-await t.go('/trade/futures?symbol=BTC-PERP').catch(()=>{}); await t.draws(20);
-await page.getByRole('button',{name:'1h'}).first().click(); await t.draws(8); await page.getByRole('option',{name:/^1 ?d(ay)?$/i}).first().click({timeout:3000}).catch(async()=>{ await page.getByText(/^1d$|^1 day$|^D$/).first().click({timeout:3000}).catch(()=>out.push('no 1d')); }); await t.draws(30); await t.snap('l2-day');
-await page.getByRole('button',{name:/^(1d|1D|D)$/}).first().click({timeout:3000}).catch(()=>out.push('no day button')); await t.draws(8);
-await page.getByRole('option',{name:/^5 ?m/i}).first().click({timeout:3000}).catch(async()=>{ await page.getByText(/^5m$|^5 min$/).first().click({timeout:3000}).catch(()=>out.push('no 5m')); }); await t.draws(40); await new Promise(r=>setTimeout(r,3000)); await t.draws(20); await t.snap('l3-5m');
+const pick=async(re)=>{ await page.getByRole('button',{name:'All intervals'}).first().click(); await t.draws(8); const o=page.getByRole('option',{name:re}).or(page.getByRole('menuitemradio',{name:re})).or(page.getByRole('menuitem',{name:re})).or(page.getByRole('button',{name:re})).first(); await o.click({timeout:4000}); await t.draws(30); };
+await pick(/^(1 day|1d|1 d|Day)$/i).catch(e=>out.push('day: '+JSON.stringify([]))); await new Promise(r=>setTimeout(r,2000)); await t.draws(20);
+await page.mouse.move(420,350); await page.mouse.down(); await page.mouse.move(200,350,{steps:10}); await page.mouse.up(); await t.draws(15); await t.snap('l4-day-future');
+await pick(/^(5 ?m|5 min|5 minutes)$/i).catch(e=>out.push('5m: '+String(e.message).slice(0,80))); await new Promise(r=>setTimeout(r,3000)); await t.draws(30); await t.snap('l5-then-5m');
 return out.join('\n');
