@@ -1,3 +1,6 @@
-await page.getByRole('button', { name: /^E Example group/ }).click(); await page.waitForTimeout(5000);
+await t.snap('ahead-leaver');
+const full = (await page.locator('body').innerText()); const i = full.indexOf('Received');
+const head = full.slice(i, i+700);
+await page.getByRole('button', { name: /Example group 5 members|Example group \d members|\$50 a month/ }).last().click(); await page.waitForTimeout(5000);
 await t.snap('group');
-return JSON.stringify({ text: (await page.locator('body').innerText()).slice(0, 3000), press: (await kit.pressable(page)).slice(-1800) }, null, 1);
+return JSON.stringify({ head, text: (await page.locator('body').innerText()).slice(0, 3000), press: (await kit.pressable(page)).slice(-1800) }, null, 1);
