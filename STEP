@@ -1,6 +1,0 @@
-const { execSync } = await import('node:child_process'); const fs = await import('node:fs');
-const root = execSync('git rev-parse --show-toplevel').toString().trim(); const cwd = root + '/apps/customer';
-const run = (a) => { try { return execSync('npx vitest run ' + a + ' 2>&1 | tail -45', { cwd, timeout: 540000 }).toString(); } catch (e) { return String(e.stdout || e.message); } };
-print('WITH ' + run('src/next/live/risk src/next/base/command'));
-const f = cwd + '/src/next/live/risk/index.ts', was = fs.readFileSync(f, 'utf8');
-fs.writeFileSync(f, was.replaceAll(', get(cameIn)]', ']')); print('WITHOUT ' + run('src/next/live/risk/leaving.test.ts')); fs.writeFileSync(f, was);
