@@ -1,3 +1,6 @@
-await page.getByRole('button',{name:'Not now'}).click(); await page.waitForTimeout(3000);
+await page.getByLabel('Amount in dollars').fill('12.35'); await page.getByPlaceholder('Coffee and a pastry').fill('Lunch');
+await page.getByRole('button',{name:'Show code'}).click(); await page.waitForTimeout(6000);
+await t.snap('l-till-code');
 const b = await page.locator('body').innerText();
-return b.slice(0,1200)+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,900)+'\nINPUTS '+JSON.stringify(await page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.getAttribute('aria-label'),e.placeholder])));
+const links = await page.locator('a[href], [data-link]').evaluateAll(a=>a.map(e=>e.href||e.dataset.link).filter(h=>/pay|till|sale|\/p\//i.test(h)));
+return b.slice(0,900)+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,600)+'\nLINKS '+links.join(' ');
