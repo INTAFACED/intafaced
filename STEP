@@ -1,0 +1,3 @@
+print(Object.keys(t), typeof page);
+const ask = (x) => t.eval ? t.eval(x) : t.run(x);
+print(JSON.stringify(await ask(`({ webkit: CSS.supports('-webkit-text-size-adjust', '100%'), plain: CSS.supports('text-size-adjust', '100%'), body: getComputedStyle(document.body).textSizeAdjust, web: getComputedStyle(document.body).webkitTextSizeAdjust, phone: document.documentElement.dataset.phone, at: location.pathname, dpr: devicePixelRatio, w: innerWidth })`)));
