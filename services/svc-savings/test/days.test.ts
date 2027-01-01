@@ -1,5 +1,6 @@
 import * as call from '@intafaced/savings-contract';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { countedTo } from '../src/book.js';
 import type { PersonRow } from '../src/db.js';
 import { hadAt } from '../src/midnights.js';
 import { Line } from './support/line.js';
@@ -121,6 +122,27 @@ it('begins with nothing where the network did, also once that has forgotten its 
   const [person] = await app.sql<PersonRow[]>`SELECT * FROM people WHERE wallet = ${ida.wallet.address.toLowerCase()}`;
   await expect(hadAt(app, person!, { number: next.number, hash: next.hash, time: next.timestamp })).rejects.toThrow();
   line.forgotten.clear();
+});
+
+// Catches: a day without an end, because the pool was made between two questions about the block before it (CI, 1 Jan 2027).
+it('has its end also while the network makes the pool of whoever asks', async () => {
+  await w.roundsByHand(async (round) => {
+    const jo = await w.person({ dollars: 70 });
+    await round();
+    // Now we know of them, and nobody has made their pool yet.
+    await w.ok(jo, call.SAVINGS_READ);
+    const { pool } = await w.own(jo);
+    const head = await countedTo(w.running!.app.sql);
+    if (head === null) throw new Error('nothing was counted');
+    const { number, time } = head.newest;
+    const isMade = line.stopAt('eth_getCode', `${pool}","0x${number.toString(16)}"`);
+    const its = ofDay(jo, dayAt(time));
+    await isMade.here;
+    await round();
+    await until('the pool to be made', () => w.chain.read.getCode({ address: pool }), { good: (code) => code !== undefined });
+    isMade.goOn('asOfNow');
+    expect((await its).closes).toMatchObject({ wallet: '70', ...zero });
+  });
 });
 
 // Catches: zero where nobody can say, a day that hasn't begun told as if it had, and one person's days shown to another.
