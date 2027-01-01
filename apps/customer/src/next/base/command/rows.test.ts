@@ -646,7 +646,7 @@ it('says how far the nearest liquidation is in a figure somebody can read, and n
     box.close();
     return title;
   };
-  expect(says('1.305634761904761905')).toBe('ETH is closest to a forced close at $1,350, 130.5% away.');
+  expect(says('1.305634761904761905')).toBe('ETH is closest to liquidation at $1,350, 130.5% away.');
   expect(says('0.0999')).toContain('9.9% away');
   expect(says('0.00456')).toContain('0.45% away');
 });

@@ -264,7 +264,7 @@ const NO_TILL = no(
   'The exchange can’t pay into Spending right now. Move it to your wallet first, and from there to Spending.',
 );
 const NOT_ALL = no('next.changed', 'Less than that is in Spending now. Look again. Nothing left.');
-const NO_DOOR = no('next.no_route', 'The exchange takes no money from a wallet right now.');
+const NO_DOOR = no('next.no_route', 'The exchange isn’t accepting wallet deposits right now.');
 const WALLET_UNREAD = unread('Your wallet couldn’t be read. Nothing left. Try again in a moment.');
 const NO_LIMIT = unread('The exchange doesn’t say how much may leave, so nothing can leave right now.');
 export const UNVERIFIED = no('next.unverified', 'Until your identity is verified, money leaves trading only to your own wallet.');
@@ -1394,7 +1394,7 @@ export function createSending(deps: SendingDeps) {
       low(route.token) !== door!.token ||
       low(route.address) !== door!.address ||
       route.tokenDecimals !== door!.decimals;
-    if (elsewhere) return ends(kept, one.id, no('next.changed', `The exchange takes money in at another place now. ${LOOK_AGAIN}`));
+    if (elsewhere) return ends(kept, one.id, no('next.changed', `The exchange’s deposit address has changed. ${LOOK_AGAIN}`));
     if ((dec(one.amount) ?? ZERO) > facts.may) return ends(kept, one.id, no('next.not_enough', STOPS.not_enough));
     const units = toTokenUnits(one.amount, route.tokenDecimals)!;
     if (route.circle && !same(route.circle.fee, one.fee) && (dec(route.circle.fee) ?? ZERO) > (dec(one.fee) ?? ZERO))

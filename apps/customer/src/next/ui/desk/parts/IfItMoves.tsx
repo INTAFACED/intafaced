@@ -34,7 +34,7 @@ export function IfItMoves({ m, trade }: { m: Market; trade: Position }) {
         {ends && ends !== 'liquidation' ? ` · ends at its ${ends}` : ''}
         {joins ? ` · ${joins} waiting ${joins === 1 ? 'order fills' : 'orders fill'} on the way` : ''}
       </small>
-      {ends === 'liquidation' ? <small className="warn">It is closed by force on the way. The exchange may keep more.</small> : null}
+      {ends === 'liquidation' ? <small className="warn">It would be liquidated on the way. The exchange may keep more.</small> : null}
     </div>
   );
 }
