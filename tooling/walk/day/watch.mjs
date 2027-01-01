@@ -129,7 +129,9 @@ export default {
         'both give the same figures',
         async () => {
           const [a, b] = [await asked(lt), await asked(ph)];
-          return (figures(a) && figures(a) === figures(b) && [a, b].every((x) => x.includes('ETH'))) || `${a} ## ${b}`;
+          const [laptop, phone] = [figures(a), figures(b)];
+          if (laptop && laptop === phone && [a, b].every((x) => x.includes('ETH'))) return true;
+          return `laptop ${laptop}, phone ${phone}. ${a} ## ${b}`;
         },
         20_000,
       );
