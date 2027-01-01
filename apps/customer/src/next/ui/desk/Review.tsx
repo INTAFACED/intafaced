@@ -2508,7 +2508,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
           </div>
         )}
       </div>
-      {r.guards?.map((g) => (
+      {(current ?? r).guards?.map((g) => (
         <Pair
           key={g.orderId}
           name={
