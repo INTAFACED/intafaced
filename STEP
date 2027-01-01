@@ -1,0 +1,19 @@
+const look = async (x, name) => {
+  for (const words of ['who may act for you', 'who may act for you?']) {
+    await x.go('/home');
+    print(x.size, words, '=>', (await x.ask(words)).slice(0, 200));
+    if (!words.endsWith('?')) await x.snap(`${name}-search`);
+    await x.page.keyboard.press('Enter');
+    await x.page.waitForTimeout(2500);
+    print(x.size, 'Enter =>', new URL(x.page.url()).pathname, 'who may act heading:', await x.page.getByText('Who may act for you', { exact: true }).filter({ visible: true }).count());
+  }
+  await x.snap(`${name}-opened`);
+  await x.go('/home');
+  print(x.size, 'a real question =>', (await x.ask('how many trades did i open today')).slice(0, 160));
+  await x.page.keyboard.press('Escape');
+};
+await look(t, 'acting');
+await look(await open('phone'), 'acting');
+await t.go('/trade/futures');
+print('desk =>', (await t.ask('who may act for you')).slice(0, 200));
+await t.snap('acting-desk');
