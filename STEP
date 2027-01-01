@@ -1,7 +1,4 @@
-await globalThis.t5.go('/money'); await globalThis.t5.page.waitForTimeout(3000);
-const got = (await globalThis.t5.page.locator('body').innerText()).match(/Your wallet\nOnly you have the key\n\$[\d,.]+/)?.[0];
-t = await home('phone');
-await page.waitForTimeout(3000);
-await t.go('/money'); await page.waitForTimeout(4000);
-await t.snap('71-phone-money');
-return [got, (await page.locator('body').innerText()).slice(0,900), await kit.pressable(page).then(s=>s.slice(0,900))];
+const p = t.page;
+await p.getByRole('button', { name: 'Pay', exact: true }).click(); await p.waitForTimeout(2500);
+await t.snap('72-phone-pay');
+return await kit.pressable(p).then(s=>s.slice(-700));
