@@ -33,7 +33,9 @@ const literal = (name: string): RegExp =>
 
 // Catches: a button that was renamed or taken away, and a page that still tells somebody to press it.
 it.each(PAGES.map((page) => [page.id, page] as const))('%s names only what stands on a screen', (_, page) => {
-  const gone = found(page, /\*\*(.+?)\*\*/g).filter((name) => !name.startsWith('\u2060') && !literal(name).test(code));
+  // Some tabs get their capitals from the style alone: the code says "stop entry".
+  const stands = (name: string): boolean => literal(name).test(code) || literal(name.toLowerCase()).test(code);
+  const gone = found(page, /\*\*(.+?)\*\*/g).filter((name) => !name.startsWith('\u2060') && !stands(name));
   expect(gone, `${page.id}: no screen says this any more. Write its new name, or take it from the code with named()`).toEqual([]);
 });
 
@@ -64,6 +66,16 @@ it('works out its examples with the sums of the app', () => {
   expect(rows('stop-loss').map((row) => row[2])).toEqual(['$98.00', '$107.80', '$107.80', '$107.80, it sells']);
   expect(rows('leverage').map((row) => row[2])).toEqual(['None', '$50.64', '$81.02', '$91.14', '$96.21']);
   expect(rows('money').map((row) => row[2])).toEqual(['$0', '$300', '$150', '$450']);
+  expect(rows('first-trade').map((row) => row[1])).toEqual(['up to $2,000', 'up to $1,000', 'up to $400']);
+  expect(rows('fees').map((row) => row[2])).toEqual(['$0.70', '$0.70', '$2.40', '$3.80']);
+});
+
+// Catches: a layout key that does something else now: they stand in one switch and have no list to take them from.
+it('teaches only layout keys that the desk listens to', () => {
+  const listens = readFileSync(join(NEXT, 'ui/desk/boxes/keys.ts'), 'utf8');
+  const taught = PAGES.flatMap((page) => found(page, /\[\[(?:Alt|⌥) ?([A-Z])\]\]/g));
+  expect(new Set(taught)).toEqual(new Set(['N', 'S', 'Z']));
+  expect(taught.filter((letter) => !listens.includes(`case 'Key${letter}'`))).toEqual([]);
 });
 
 // Catches: a "?" that opens a page which isn't there.

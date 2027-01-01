@@ -146,7 +146,12 @@ export function closeBy(s: Seen, typed: string): Group[] {
     if (score > 0 && !row.off && !TAKES.test(row.id) && !found.some((x) => x.row.id === row.id)) found.push({ row, score });
   };
   for (const [text, note, words] of LINES) if (may(text)) add(line(text.replace('{coin}', coin), note), near(asked, '', words));
-  for (const p of s.places()) if (!p.exactScan) add(placeRow(s, p), near(asked, p.title, `${p.also ?? ''} ${(p.called ?? []).join(' ')}`));
+  for (const p of s.places())
+    if (!p.exactScan) {
+      const score = near(asked, p.title, `${p.also ?? ''} ${(p.called ?? []).join(' ')}`);
+      // A page that explains stands under everything that can be done.
+      add(placeRow(s, p), p.kind === 'manual' ? Math.min(score, 0.5) : score);
+    }
   for (const x of steps(s)) add(x.row, near(asked, x.row.title, x.also));
   for (const x of deeds(s, names)) if (!x.about) add(x.row, near(asked, x.row.title, x.names.words.join(' ')));
   leads.sort((a, b) => called.indexOf(a.id) - called.indexOf(b.id));

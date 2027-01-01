@@ -92,6 +92,12 @@ export function pageAsked(text: string): Head | null {
   if (about === said) return null;
   return heads.find(({ title, asked }) => [title, ...asked].some((one) => plain(one) === about)) ?? null;
 }
+/** A page is found by one of its words, or by the whole of a longer name: "pay my rent" holds words of several, and asks for none of them. */
+export const manualFits = (id: string, text: string): boolean => {
+  const said = plain(text),
+    page = heads.find((one) => `manual-${one.id}` === id);
+  return !said.includes(' ') || (!!page && [page.title, ...page.asked].some((one) => plain(one).includes(said)));
+};
 /** Every page as a line of Search, under whatever else the words find. */
 export const manualPlaces = (): readonly Place[] =>
   heads.map(({ id, title, opens, asked }) => ({
