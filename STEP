@@ -1,8 +1,4 @@
-await page.getByRole('button', { name: /0x5fc0/ }).first().click();
-await page.waitForTimeout(6000);
-await t.snap('05-follow-pressed');
-const a = (await page.locator('body').innerText()).slice(0,1200);
 const ph = await home('phone');
-await ph.go('/money').catch(()=>{});
-await ph.page?.waitForTimeout?.(500);
-return a;
+await ph.snap('06-phone-home');
+const p = ph.page || page;
+return Object.keys(ph).join(',') + ' | ' + (await (ph.page ? ph.page.locator('body').innerText() : Promise.resolve('no page'))).slice(0,800);
