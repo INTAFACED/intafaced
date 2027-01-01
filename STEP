@@ -1,0 +1,13 @@
+print(await t.long('BTC', 1000, { stop: 57000, target: 66000, leverage: 2 }));
+const P = t.page, b = (n) => P.getByRole('button', { name: n }).filter({ visible: true });
+await P.goto('https://app.local-test.invalid/');
+await P.waitForTimeout(3000);
+await t.snap('laptop-home');
+await b(/Bitcoin|BTC/).first().click();
+await P.waitForTimeout(1500);
+print((await b(/./).allInnerTexts()).join(' | ').slice(0, 1200));
+await b(/^Take profit/).last().click({ timeout: 8000 });
+await b('+ Another target').last().click({ timeout: 8000 });
+await P.waitForTimeout(1500);
+await t.snap('laptop-two');
+print(await P.locator('.targetList').innerText());
