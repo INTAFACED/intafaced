@@ -1,7 +1,16 @@
 const posts=[]; const on=r=>{ if(r.method()!=='GET' && !/preview/.test(r.url())) posts.push(new URL(r.url()).pathname.replace('/api/v1/venue/','')); }; page.on('request',on);
-const win=async()=>{const d=page.locator('.summit dialog[open]'); return (await d.count())? (await d.last().innerText()).replace(/\n+/g,' | ').slice(0,350):'(no window)'};
-const drag=async(x,y,to)=>{await page.mouse.move(x,y); await page.waitForTimeout(250); print('cursor '+await page.evaluate(([x,y])=>{const e=document.elementFromPoint(x,y); return e.tagName+' '+e.className.toString().slice(0,40)+' '+getComputedStyle(e).cursor},[x,y])); await page.mouse.down(); await page.mouse.move(x,y-8,{steps:4}); await page.mouse.move(x,to,{steps:10}); await page.mouse.up(); await page.waitForTimeout(1800);};
-await drag(500,573,548); print('4 drag line: '+await win()+' posts '+JSON.stringify(posts)); await t.snap('drag-stop');
-if(/Review/.test(await win())){ await page.keyboard.press('Enter'); await page.waitForTimeout(3500); print(' after Enter: '+await win()+' posts '+JSON.stringify(posts)); }
-await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+const win=async()=>{const d=page.locator('.summit dialog[open]'); return (await d.count())? (await d.last().innerText()).replace(/\n+/g,' | ').slice(0,500):'(no window)'};
+const blur=()=>page.evaluate(()=>document.activeElement?.blur());
+// 9 post-only limit buy
+await page.keyboard.press('Escape'); await blur(); await page.keyboard.press('Shift+B'); await page.waitForTimeout(500); await page.keyboard.type('100'); await page.getByRole('checkbox',{name:'Post only'}).click(); await page.waitForTimeout(300); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+print('9 review: '+await win()); await page.keyboard.press('Enter'); await page.waitForTimeout(3500); print('9 posts '+JSON.stringify(posts)+' :: '+await win()); await page.keyboard.press('Escape'); await page.waitForTimeout(600);
+// 7 limit buy from the book with both exits
+posts.length=0; await page.getByText(/^49,0\d\d$|^48,9\d\d$/).filter({visible:true}).last().click(); await page.waitForTimeout(600);
+const tk=async()=>(await page.locator('.ticket').first().innerText()).replace(/\n+/g,' | ').slice(0,500);
+print('7 after book press: '+await tk()+' || size focus '+await page.evaluate(()=>document.activeElement.tagName));
+await t.snap('book-press');
+// 5, 19
+await blur(); await page.getByRole('button',{name:/Trading account/}).first().click(); await page.waitForTimeout(900);
+print('account: '+(await page.locator('.summit :popover-open, .summit [role=dialog], .summit dialog[open]').last().innerText().catch(()=>'-')).replace(/\n+/g,' | ').slice(0,700)); await t.snap('account');
+await page.keyboard.press('Escape');
 page.off('request',on);
