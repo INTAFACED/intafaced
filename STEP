@@ -4,5 +4,5 @@ print(new Date().toISOString());
 print(q('select state, result, left(body::text, 1500) from partner_desk.statements'));
 print(q('select * from partner_desk.accounts').slice(0,1500));
 await t.page.reload(); await t.page.waitForTimeout(4000);
-await t.snap('leader-6');
+await t.snap('leader-6-paid');
 print((await t.page.locator('body').innerText()).match(/Is it really paid\?[\s\S]{0,600}/)?.[0]);
