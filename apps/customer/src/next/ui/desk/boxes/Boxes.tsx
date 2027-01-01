@@ -50,7 +50,9 @@ import './narrow.css';
 import { DeskSeat, DeskSize } from '../../../base/desk-entry';
 import { keys } from '../../../base/keys';
 import { nextFrame } from '../../../base/windows';
-import { whenLaidOut } from '../../../base/rest';
+import { afterNextPicture } from '../../../base/free';
+import { builtBehind, whenLaidOut } from '../../../base/rest';
+import { way } from '../../../base/way';
 import { useAskAtHand } from '../../../base/ask-ahead';
 
 function MarketBar({ market }: { market: string }) {
@@ -453,6 +455,26 @@ function FirstCandles({ market, chosen }: { market: string; chosen: unknown }) {
   return null;
 }
 
+/** What the desk opens with: its bar, its charts and the order. */
+const FIRST: ReadonlySet<string> = new Set(['strip', 'chart', 'ticket']);
+/**
+ * Whether the lists are still to come. A desk that was built behind Home connected all of its boxes to their prices inside the press that opened it, so the
+ * hand waited for every list. Now what it opens with comes first and the lists two pictures later, under the canvas that lies over the first way in
+ * (`desk-way.ts`). Without that canvas they come at once.
+ */
+function useListsLater(): boolean {
+  const [toCome, set] = useState(builtBehind);
+  useLayoutEffect(() => {
+    if (!toCome) return;
+    if (!way.runs) return set(false);
+    let left = false;
+    // In one stroke: each list reads what is true now before it is seen.
+    afterNextPicture(() => afterNextPicture(() => left || flushSync(() => set(false))));
+    return () => void (left = true);
+  }, [toCome]);
+  return toCome;
+}
+
 /** What stands in a box. It never moves in React, so it keeps its state wherever its box goes, also into another window. */
 const Content = memo(function Content({
   id,
@@ -462,6 +484,7 @@ const Content = memo(function Content({
   g,
   rect,
   shown,
+  comes,
   marked,
 }: {
   id: Id;
@@ -471,6 +494,7 @@ const Content = memo(function Content({
   g: Group | null;
   rect: { w: number; h: number };
   shown: boolean;
+  /** It isn't connected yet (`useListsLater`). */ comes: boolean;
   /** Its head says its group. */ marked: boolean;
 }) {
   const bench = useBench(),
@@ -564,7 +588,7 @@ const Content = memo(function Content({
     }
   };
   return (
-    <Activity mode={shown ? 'visible' : 'hidden'}>
+    <Activity mode={shown && !comes ? 'visible' : 'hidden'}>
       <FrameContext.Provider value={frame}>
         <Shell.Provider value={here}>
           <Guard name={name} close={() => store.close([id], name)}>
@@ -633,6 +657,7 @@ function Slot({
   kind,
   rect,
   shown,
+  comes,
   full,
   host,
   goes,
@@ -641,6 +666,7 @@ function Slot({
   kind: string;
   rect: Rect;
   shown: boolean;
+  comes: boolean;
   full: boolean;
   host: HTMLElement;
   /** The whole desk goes, and not only this box. */
@@ -664,7 +690,7 @@ function Slot({
   useLayoutEffect(() => {
     hand.glide.put(id, ref.current!, kind, shown ? { x, y, w, h } : null);
   }, [hand, id, kind, x, y, w, h, shown]);
-  return <div className={'box' + (full ? ' fills' : '')} data-box={id} ref={ref} hidden={!shown} />;
+  return <div className={'box' + (full ? ' fills' : '')} data-box={id} data-comes={comes ? '' : undefined} ref={ref} hidden={!shown} />;
 }
 /** A box in a window of its own. It comes home when that window closes. */
 function Away({ id, host, sized }: { id: Id; host: HTMLElement; sized: (id: Id, w: number, h: number) => void }) {
@@ -755,6 +781,7 @@ export function Desk() {
     hand.layer = layer.current;
   }, [hand]);
   useKeys(bench, ref);
+  const toCome = useListsLater();
   const look = useFinish();
   const { desk, area } = now,
     rects = useMemo(() => standIn(look, store, desk, area), [look, store, desk, area]);
@@ -854,6 +881,7 @@ export function Desk() {
                   goes={goes}
                   full={fills}
                   shown={now.full ? fills : g.on === id}
+                  comes={toCome && !FIRST.has(desk.boxes[id]!.kind)}
                   rect={fills ? { x: 0, y: 0, w: area.w, h: area.h } : rects.groups.get(g.g)!}
                 />
               );
@@ -876,6 +904,7 @@ export function Desk() {
                   g={g}
                   marked={marked(b)}
                   shown={!g || (now.full ? now.full === id : g.on === id)}
+                  comes={toCome && !FIRST.has(b.kind)}
                   rect={g ? (now.full === id ? area : rects.groups.get(g.g)!) : (sizes[id] ?? { w: 600, h: 400 })}
                 />,
                 host(at),
