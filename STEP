@@ -1,4 +1,0 @@
-const body = async (x) => (await x.page.locator('body').innerText()).replace(/\s+/g,' ');
-const rent = (s) => s.match(/.{0,260}Rent.{0,260}/g);
-await t.go('/money'); await t.page.waitForTimeout(6000); const b = await body(t); print('MONEY', /safe money|bill/i.test(b), b.match(/.{0,120}(safe money|bill).{0,160}/gi));
-await t.page.getByRole('button',{name:/payday|pay yourself|Nothing set/i}).first().click(); await t.page.waitForTimeout(4000); await t.snap('b9-payday'); print('PAYDAY', rent(await body(t)), (await t.page.getByRole('button').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,900));
