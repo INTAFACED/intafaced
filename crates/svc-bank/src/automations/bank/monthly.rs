@@ -106,7 +106,7 @@ fn extend(
 }
 
 pub(super) fn advance(d: &Deps<'_>) -> Result<(), Refusal> {
-    if !d.monthly_bills {
+    if !d.can_pay_monthly() {
         return Ok(());
     }
     let now = d.now().0;

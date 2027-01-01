@@ -603,13 +603,13 @@ function onWatch(
   };
 }
 
-/** An order that waits can't bring a leverage (plan.ts), so what it will use has to be said before it is kept. */
+/** An order that waits can't bring a leverage (plan.ts): it goes out at the ticket's, and that is said before it is kept. */
 function termsOf(s: Mine, m: Market, d: Draft, p: Preview): Pick<WaitLook, 'currentTerms'> {
   if (d.do !== 'open' || m.kind !== 'perp' || p.effect === 'closes' || p.effect === 'shrinks') return {};
   if (s.unread || s.old) return { currentTerms: null };
   const open = posOf(s, m.id);
   if (open) return { currentTerms: { leverage: text(open.lev), marginMode: open.iso !== null ? 'isolated' : 'cross' } };
-  const set = s.setting(m.id);
+  const set = (s.usual ?? s.setting)(m.id);
   return { currentTerms: set && { leverage: text(set.lev), marginMode: set.mode } };
 }
 

@@ -2158,6 +2158,9 @@ importers:
       '@intafaced/venue-contracts':
         specifier: workspace:*
         version: link:../../packages/venue-contracts
+      '@intafaced/venue-practice':
+        specifier: workspace:*
+        version: link:../../packages/venue-practice
       '@intafaced/venue-sim':
         specifier: workspace:*
         version: link:../../packages/venue-sim

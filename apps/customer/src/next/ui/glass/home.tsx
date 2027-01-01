@@ -1,3 +1,4 @@
+import { useHomeDollars } from '../columns/home-dollars.ts';
 import { usePay } from '../pay/here.ts';
 import { BetweenYou } from '../pay/between.tsx';
 import { dayIn } from '../../base/day.ts';
@@ -100,7 +101,7 @@ import { useKept } from '../columns/kept.ts';
 const PLACE = {
   trading: 'Dollars in trading',
   wallet: 'Dollars in your wallet',
-  spending: 'Dollars to spend',
+  spending: 'In Spending',
   protected: 'Protected money',
   ideas: 'Your ideas',
   orders: 'Dollars for orders from your wallet',
@@ -243,7 +244,7 @@ function GlassBody({
       (a, b) => worth(b.asset) - worth(a.asset),
     ),
   );
-  const dollars = (holdings ?? []).filter((h) => h.asset === 'USDC' && !h.onItsWay),
+  const dollars = useHomeDollars(plug, holdings, !reading && !scenario),
     /** What stands there is from the last visit, and the newest is on its way. */
     again = !!holdings?.length && [plug.holdings, plug.account].some((one) => one.read().is === 'loading'),
     trades = ownFirst(
@@ -466,9 +467,18 @@ function GlassBody({
               {coins.map((h) => (
                 <Have key={h.asset} asset={h.asset} name={h.name ?? h.asset} />
               ))}
-              {dollars.map((h) => (
-                <Cash key={h.where} where={h.where} />
-              ))}
+              {dollars.map((h) =>
+                'name' in h ? (
+                  <Item key={h.name} to={placePage(h.where)} className="have">
+                    <Face of="USDC" />
+                    <span className="name">{h.name}</span>
+                    <span className="n">{cash(h.value)}</span>
+                    <span className="n far" />
+                  </Item>
+                ) : (
+                  <Cash key={h.where} where={h.where} />
+                ),
+              )}
               {coins.length || dollars.length ? null : (
                 <Why
                   what={holdingsTitle}

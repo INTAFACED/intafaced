@@ -1,3 +1,4 @@
+import { useHomeDollars } from '../columns/home-dollars.ts';
 import { SpreadRows } from '../columns/spread';
 import { useTradeNeeds, TradeRisks, type RiskInTrade } from '../first/trade-risks.tsx';
 import { calls } from '../../base/calls.ts';
@@ -116,7 +117,7 @@ import { Again, Offer, useTen } from './ten/offer.tsx';
 export const PLACE = {
   trading: 'Dollars in trading',
   wallet: 'Dollars in your wallet',
-  spending: 'Dollars to spend',
+  spending: 'In Spending',
   savings: 'Savings',
   protected: 'Protected money',
   ideas: 'Your ideas',
@@ -418,7 +419,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       (a, b) => worthOf(holdings!, b.asset) - worthOf(holdings!, a.asset),
     ),
   );
-  const dollars = (holdings ?? []).filter((h) => h.asset === 'USDC' && !h.onItsWay);
+  const dollars = useHomeDollars(plug, holdings, !reading && !scenario);
   const copiedAt = useCopiedAt();
   const trades = useKept([positions?.map((p) => p.market + p.size + openedHere(p, copiedAt)).join()], () =>
     ownFirst(
@@ -611,9 +612,13 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           {!scenario && coins.length > FIRST ? (
             <Others of={coins.slice(FIRST).map((h) => [h.asset, h.name ?? h.asset] as const)} open={all} turn={() => show(!all)} />
           ) : null}
-          {dollars.map((h) => (
-            <Have key={h.asset + h.where} asset={h.asset} where={h.where} name={PLACE[h.where]} />
-          ))}
+          {dollars.map((h) =>
+            'name' in h ? (
+              <Line key={h.name} className="thin" to={placePage(h.where)} face={<Face of="USDC" />} name={h.name} b={cash(h.value)} />
+            ) : (
+              <Have key={'USDC' + h.where} asset="USDC" where={h.where} name={PLACE[h.where]} />
+            ),
+          )}
           {reading?.snapshot ? null : <Beside press={() => open({ k: 'money' })} />}
         </Pane>
       ) : null}

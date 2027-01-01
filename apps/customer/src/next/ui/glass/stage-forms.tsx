@@ -16,8 +16,10 @@ import { did } from '../../base/command/did.ts';
 import { STOP_SAYS, atStop, winsAt, endLabel, onLine, sinceAt } from '../../base/exits.ts';
 import { stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
+import { LOSS_LEVERAGE } from '../../base/loss.ts';
 import { startsAt, stopFor } from '../../base/their-stop.ts';
 import { useWhileOpen } from '../../base/tell-here.ts';
+import { marginStore, readMargin, ticketOptions, ticketTerms } from '../../base/ticket-terms.ts';
 import { useLive } from '../../base/use-live.ts';
 import { beginReview } from '../../base/warm-review.ts';
 import type { Bill, Book, Dec, Draft, Live, MarketId, Preview, Problem, Quote } from '../../plug.ts';
@@ -211,6 +213,8 @@ export function TradeForm({
       (Boolean(plug.bills) && billsFeed.is !== 'known') || (safeOn && Boolean(plug.safeMoney) && safeSettingFeed.is !== 'known'),
     quote = known(useLive(plug.quote(market))),
     mark = quote?.mark,
+    picks = useKnown(marginStore(plug)),
+    options = useKnown(ticketOptions(plug)),
     all = useMarks(a);
   useKnown(plug.previewChanges);
   useKnown(hasBills || hasSafeTarget ? plug.money?.places : undefined);
@@ -259,7 +263,11 @@ export function TradeForm({
       pick(null);
       write(v);
     },
-    lever = pulled ?? Math.min(most, same ? Number(same.leverage) : 5),
+    /** What stands on the desk's ticket for this market stands here too. */
+    onTicket = m
+      ? ticketTerms(m, same ?? undefined, readMargin(picks?.[market]), options?.leverage ?? LOSS_LEVERAGE, null).leverage
+      : LOSS_LEVERAGE,
+    lever = pulled ?? Number(onTicket),
     free = useFreeIn(account, m, same, String(lever), side);
   const targets = useTargets({ offered: manyTargets && !against, side, from, step: (x) => m?.priceStep(x) ?? '1', one: aim });
   const at = (part: number): Dec =>

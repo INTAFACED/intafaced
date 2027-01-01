@@ -418,7 +418,8 @@ impl BankDoor {
         f(&crate::automations::Deps {
             t: &t,
             w: &self.automations,
-            monthly_bills: self.monthly_bills && self.transfer_bank.is_some(),
+            monthly_bills: self.monthly_bills,
+            transfer_bank_available: self.transfer_bank.is_some(),
         })
     }
 
