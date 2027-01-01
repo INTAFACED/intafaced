@@ -1,3 +1,7 @@
-await page.locator('summary', { hasText: 'Set aside a bill' }).click(); await page.waitForTimeout(3000);
-await t.snap('101-bill-form');
-return await page.locator('summary', { hasText: 'Set aside a bill' }).locator('..').innerText();
+await page.getByRole('textbox', { name: 'Bill name' }).fill('Rent');
+await page.getByRole('textbox', { name: 'Bill in dollars' }).fill('20');
+await page.getByLabel('Due date (UTC)').fill('2027-01-31');
+await page.waitForTimeout(1500);
+await page.getByRole('button', { name: 'Review bill' }).click(); await page.waitForTimeout(6000);
+await t.snap('102-bill-review');
+return [await page.locator('summary', { hasText: 'Set aside a bill' }).locator('..').innerText(), await kit.pressable(page).then(x=>x.slice(-300))];
