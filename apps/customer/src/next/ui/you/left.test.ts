@@ -7,7 +7,7 @@ import type { Move } from '../../plug/money.ts';
 import type { PayItem } from '../../plug/pay.ts';
 import type { DueBill } from '../../plug/payday.ts';
 import type { Wallets } from '../../plug/person.ts';
-import type { Account } from '../../plug/protected.ts';
+import type { Account, Allowance } from '../../plug/protected.ts';
 import type { BankHome } from '../../plug/rooms/bank.ts';
 import type { SavingsNow } from '../../plug/rooms/savings.ts';
 import { leftOf, loanOf, listed, type Left, type LeftFrom } from './left.ts';
@@ -424,6 +424,8 @@ describe('what a freeze leaves', () => {
           next: null,
           heir: null,
           waiting: [],
+          allowances: [],
+          now: 0,
           ...more,
         }),
       opens = (opens: 'passkey' | 'sign-in') => known({ made: partial<NonNullable<Wallets['made']>>({ address: '0xday', opens }) }),
@@ -447,6 +449,11 @@ describe('what a freeze leaves', () => {
         .runs.filter((x) => !x.ends)
         .map((x) => x.id),
     ).toEqual(['kept 0xacc']);
+    // Catches: a freeze that seems to end an allowance, which somebody goes on taking through the network.
+    const given = { everyday: null, allowances: [partial<Allowance>({ until: 9, total: '5' })] };
+    expect(of(given).decide.map((x) => [x.id, x.off])).toEqual([['kept gives 0xacc', '0xacc']]);
+    expect(of(given, false).runs.map((x) => [x.id, x.ends])).toContainEqual(['kept gives 0xacc', true]);
+    expect(of({ ...given, now: 9 }).decide).toEqual([]);
     const claim = partial<NonNullable<Account['next']>>({ by: 'guardians' });
     expect(
       of({ next: claim }, false)

@@ -1617,7 +1617,8 @@ function searchAll(s: Seen, words: string): readonly Group[] {
   // A page of the manual explains, so whatever does something stands above it, also one that the words fit less well: "borrow" once led to the page first.
   for (const h of hits) if (h.row.id.startsWith('place:manual-')) Object.assign(h, { tier: UNDER, weight: -h.tier });
   const best = new Map<Part, number>();
-  for (const h of hits) best.set(h.part, Math.min(best.get(h.part) ?? 9, h.tier));
+  // A page of the manual stands under whatever else the words find, also where they are its whole name: "borrow" does something before it explains.
+  for (const h of hits) best.set(h.part, Math.min(best.get(h.part) ?? 9, h.row.id.startsWith('place:manual-') ? 8 : h.tier));
   // A market that begins with these letters stands above what they led to before: one "borrow" once put eight actions above Bitcoin at every "b".
   // Only what they name exactly, and a sentence that was understood, comes before it.
   const market = best.get('markets');

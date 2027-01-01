@@ -1,4 +1,4 @@
-import type { PublicAccount, PublicOrder } from '@intafaced/account-reader';
+import type { PublicAccount, PublicOrder, PublicSlicedOrder } from '@intafaced/account-reader';
 import { formatAmount, parseAmount } from '@intafaced/money-math';
 import { expect, test } from 'vitest';
 import { leaves, leaving, mayLeave, withStop, type Leaves, type Sight } from './index.js';
@@ -96,6 +96,23 @@ test('only an order waits: nothing open shares the money, and still what it woul
   expect(usd(amount)).toBe(10_000 - 586.38);
   expect(mayLeave(sight, ALL, amount!)).toBe(true);
   expect(mayLeave(sight, ALL, amount! + CENT)).toBe(false);
+});
+
+// Catches: nothing at all may leave while a small order is worked off in pieces, or what its pieces still need leaves and they find no money.
+test('an order worked off in pieces holds back what its rest may cost, and everything where nobody says its size', () => {
+  const works = (more: Partial<PublicSlicedOrder>): Sight => {
+    const sight = lookAt(small, sightOf(small).account.orders);
+    return { ...sight, account: { ...sight.account, slicedOrders: [{ id: 's', coin: 'ETH', closesOnly: false, ...more }] } };
+  };
+  const buys = works({ rest: { side: 'buy', size: parseAmount('1') } });
+  const { amount, kept } = leaves(buys, ALL);
+  // 1,800 and a tenth more, with the most a fee can be.
+  expect(kept.map(({ words }) => words)).toEqual(['Your ETH order is still being worked, so up to $2,001.78 stays behind it.']);
+  expect(mayLeave(buys, ALL, amount!)).toBe(true);
+  expect(mayLeave(buys, ALL, amount! + CENT)).toBe(false);
+  const free = leaves(works({ closesOnly: true }), ALL).amount!;
+  expect(usd(free - amount!)).toBe(2_001.78);
+  expect(leaves(works({}), ALL)).toMatchObject({ amount: 0n, reason: { what: 'works' } });
 });
 
 test('beside a trade without a stop, a waiting order for a coin counts as paid', () => {
