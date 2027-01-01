@@ -16,5 +16,5 @@ const shot = async (name) => { const r = await page.locator('.askAlert').boundin
 page.setDefaultTimeout(5000);
 // Opened where there is room, then the window gets low, as a chart in a small window of its own is.
 await page.setViewportSize({ width: 1710, height: 980 }); await page.waitForTimeout(1500); await page.keyboard.press('Escape'); await draw().catch((e) => print('draw', e.message.slice(0, 200))); await ask('alert-before').catch((e) => print('ask', e.message.slice(0, 200)));
-await page.setViewportSize({ width: 900, height: 300 }); await page.waitForTimeout(900); print('low', await fits()); print(await shot('alert-low').catch((e) => e.message.slice(0, 120)));
+await page.setViewportSize({ width: 1400, height: 320 }); await page.waitForTimeout(900); print('low', await fits()); print(await shot('alert-low').catch((e) => e.message.slice(0, 120)));
 await page.locator('.askAlert').evaluate((e) => e.scrollTo(0, 9999)).catch(() => {}); print(await shot('alert-low-end').catch((e) => e.message.slice(0, 120)));
