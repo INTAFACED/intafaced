@@ -90,7 +90,8 @@ function Return({
             void run('back', async () => {
               if ('how' in line && line.how === 'card') {
                 if (!sales.cards || !('ref' in line) || typeof line.ref !== 'string') throw new Error('Card returns aren’t available.');
-                await sales.cards.send(line.ref, code, line.left, 'back');
+                if ((await sales.cards.send(line.ref, code, line.left, 'back')) !== 'taken')
+                  throw new Error('No answer yet. Hold again to check: it goes back only once.');
                 send(true);
                 return;
               }
@@ -204,6 +205,8 @@ function Pay({
       return one ? one.amount : '0';
     },
     [picked, pick] = useState<How | null>(null),
+    /** The card may have paid, and nobody has said so yet: until somebody does, the wallet can't pay it as well. */ [unsure, wonder] =
+      useState(false),
     card = offered.is ?? null,
     asking = !!sales.cards && offered.is === undefined && offered.lost === null,
     of = { card: afterSays(lies('spending'), page.amount), wallet: afterSays(lies('wallet'), page.amount) };
@@ -225,7 +228,7 @@ function Pay({
             </span>
           </button>
         ) : null}
-        <button type="button" role="radio" aria-checked={picked === 'wallet'} disabled={!!busy} onClick={() => pick('wallet')}>
+        <button type="button" role="radio" aria-checked={picked === 'wallet'} disabled={!!busy || unsure} onClick={() => pick('wallet')}>
           <i className="rk-dot" aria-hidden>
             <Sign of="wallet" />
           </i>
@@ -242,7 +245,13 @@ function Pay({
             if (Date.now() >= until) throw new Error('This code has expired.');
             if (picked === 'card') {
               if (!card || !sales.cards) throw new Error('This card can’t pay this right now.');
-              await sales.cards.send(card.id, page.code, page.amount, 'pay');
+              const came = await sales.cards.send(card.id, page.code, page.amount, 'pay');
+              if (came === 'unanswered') {
+                wonder(true);
+                throw new Error('No answer yet. Don’t pay another way. Hold again to check: your card pays only once.');
+              }
+              wonder(false);
+              if (came === 'declined') throw new Error('The card was declined. Check the sale before trying another way.');
             } else {
               // One immutable sale. Use the same intent after a reload, a second phone or a lost answer.
               const result = await sales.buy(page, { months: 1, opened: until });

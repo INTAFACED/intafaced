@@ -212,6 +212,59 @@ test.each(FACES)('a link that came opens its page on %s, and collects only when 
   await vi.waitFor(() => expect(opened.at(-1)).toEqual({ k: 'paid', id: 'c1' }));
 });
 
+// Catches: "One moment" for good over a press that ended without an answer, and nothing that can be pressed again.
+test.each(FACES)('a press that ends without an answer says so on %s, and can be pressed again', async (_face, form, _page, link) => {
+  const collect = vi
+      .fn<Pay['collect']>()
+      .mockRejectedValueOnce(new Error('TEST'))
+      .mockResolvedValueOnce({ result: 'accepted', item: 'c1' }),
+    ask = vi.fn<Pay['ask']>().mockRejectedValueOnce(new Error('TEST')).mockResolvedValueOnce({ result: 'accepted', item: 'b1' }),
+    came: PayCame = { item: item({ id: 'c1', kind: 'link', state: 'waits', amount: '20', may: [] }), from: ana, words: null, can: true };
+  for (const [face, words, sent, id] of [
+    [link(), 'Take $20', collect, 'c1'],
+    [form({ way: 'ask', amount: '18.50', who: [ana] }), 'Ask @test_ana', ask, 'b1'],
+  ] as const) {
+    await show(plugOf(payOf({ came: live(came), collect, ask })), <Fragment key={id}>{face}</Fragment>);
+    await press(words);
+    expect(box.textContent).toContain('No answer yet.');
+    expect(opened.at(-1)).not.toEqual({ k: 'paid', id });
+    await press(words);
+    expect(sent).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(opened.at(-1)).toEqual({ k: 'paid', id }));
+  }
+});
+// Catches: "Being sent" for good over a payment whose press ended without an answer.
+test.each([
+  ['the phone', PhoneSurePay],
+  ['the Mac', GlassSurePay],
+] as const)('a payment whose press ends without an answer says that it may be on its way, on %s', async (_face, Sure) => {
+  const draft = { do: 'pay', to: ana, amount: '20', note: 'Taxi', opened: 1 } as const,
+    review = partial<PayReviewed>({
+      id: 'p1',
+      draft,
+      to: ana,
+      amount: '20',
+      note: null,
+      fee: '0',
+      have: { before: '50', after: '30' },
+      must: [],
+      open: [],
+      runs: [],
+      asks: 0,
+      ends: Date.now() + 1e6,
+      until: Date.now() + 60_000,
+    }),
+    send = vi.fn<Pay['send']>().mockRejectedValue(new Error('TEST'));
+  await show(plugOf(payOf({ review: async () => review, send })), <Sure draft={draft} at={0} />);
+  await vi.waitFor(() => expect(button('Hold to pay').disabled).toBe(false));
+  await hold('Hold to pay');
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1), { timeout: 4000 });
+  await act(async () => undefined);
+  expect(box.textContent).toContain('No answer yet. It may be on its way');
+  expect(box.textContent).not.toContain('Being sent');
+  expect(opened).toEqual([]);
+});
+
 // Catches: "@test_ana sends you $20" to whoever made the link that @test_ana collected (#20681).
 test.each(FACES)('their own link never reads as money for them on %s, and says who collected it', async (_face, _form, _page, link) => {
   const collectedAt = new Date(2026, 0, 5, 18, 24).getTime(),
