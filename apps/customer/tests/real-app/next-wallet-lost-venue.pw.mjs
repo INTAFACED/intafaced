@@ -1,5 +1,6 @@
 // World: book, restart
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import * as viem from 'viem';
 import * as accounts from 'viem/accounts';
 import { standInHost, standInOwnerProvider, standInService } from '../../../../tooling/scripts/stand-in-owner-provider.mjs';
@@ -18,13 +19,10 @@ const wait = { timeout: 30_000 };
 test.describe.configure({ mode: 'default' });
 test.use({ baseURL: PASSKEY_ORIGIN });
 const provider = standInOwnerProvider({ viem, accounts, origins: [PASSKEY_ORIGIN], service: standInService() });
-/** External: the two signers of the provider's own sealed machines, which the page knows by heart. */
-const REAL = {
-  givesKeys:
-    '04cf288fe433cc4e1aa0ce1632feac4ea26bf2f5a09dcfe5a42c398e06898710330f0572882f4dbdf0f5304b8fc8703acd69adca9a4bbf7f5d00d20a5e364b2569',
-  takesCodes:
-    '046b4f88421f76b6ba418afc2ea1d8ced671337d7db6b80478a60d8531bf8f17fa9a512f0fef96fc0c9b4cd9dff70b34992e520ce04c79d931f6ff6296b547d201',
-};
+/** External: the two signers of the provider's own sealed machines, which the page knows by heart. Read there, so that they stand in one place. */
+const [GIVES, TAKES] = readFileSync(new URL('../../src/features/protocol/embedded-wallet/owner-sealed.ts', import.meta.url), 'utf8').match(
+  /\b04[0-9a-f]{128}\b/g,
+);
 let host;
 test.beforeAll(async () => {
   test.setTimeout(300_000);
@@ -58,7 +56,7 @@ async function someDevice(browser, more = {}, isNew = true) {
     const code = await answer.text();
     await route.fulfill({
       response: answer,
-      body: code.replaceAll(REAL.givesKeys, provider.signers.givesKeys).replaceAll(REAL.takesCodes, provider.signers.takesCodes),
+      body: code.replaceAll(GIVES, provider.signers.givesKeys).replaceAll(TAKES, provider.signers.takesCodes),
     });
   });
   const page = await context.newPage();

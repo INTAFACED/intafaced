@@ -4,9 +4,9 @@
  */
 
 /** External: the key with which the provider's machine signs a wallet's key it gives out, and the one for where a mailed code goes (its library `crypto`). */
-const GIVES_KEYS =
+const GIVES_OUT =
   '04cf288fe433cc4e1aa0ce1632feac4ea26bf2f5a09dcfe5a42c398e06898710330f0572882f4dbdf0f5304b8fc8703acd69adca9a4bbf7f5d00d20a5e364b2569';
-const TAKES_CODES =
+const TAKES_IN =
   '046b4f88421f76b6ba418afc2ea1d8ced671337d7db6b80478a60d8531bf8f17fa9a512f0fef96fc0c9b4cd9dff70b34992e520ce04c79d931f6ff6296b547d201';
 
 const P256 = { name: 'ECDH', namedCurve: 'P-256' } as const;
@@ -104,7 +104,7 @@ async function signedBy(signer: string, bundle: unknown): Promise<Record<string,
 
 /** A wallet's key on its way out: only this page can open it, and only once. `to`: where the provider seals it for. */
 export async function keyComesOut(
-  signer: string = GIVES_KEYS,
+  signer: string = GIVES_OUT,
 ): Promise<{ to: string; open(bundle: unknown, organizationId: string): Promise<Bytes> }> {
   const pair = await pairForOne();
   const mine = await whole(pair.publicKey);
@@ -121,7 +121,7 @@ export async function keyComesOut(
 }
 
 /** A mailed code and the key that it should let in, for the provider's machine alone. */
-export async function sealCode(target: string, code: string, publicKey: string, signer: string = TAKES_CODES): Promise<string> {
+export async function sealCode(target: string, code: string, publicKey: string, signer: string = TAKES_IN): Promise<string> {
   const to = fromHex((await signedBy(signer, target)).targetPublic);
   const pair = await pairForOne();
   const from = await whole(pair.publicKey);
