@@ -1,3 +1,3 @@
-const clear=async()=>{for(let i=0;i<3;i++){await page.keyboard.press('Escape');await kit.wait(100);}};
-const say=async(s,n)=>{await clear();await page.keyboard.press('Control+k');await kit.wait(350);await page.keyboard.type(s,{delay:8});await kit.wait(1100);print('«'+s+'»',(await page.locator('[role=dialog]').last().innerText().catch(()=>'-')).replace(/\n+/g,' | ').slice(0,250),n?await t.snap(n):'');};
-await say('can i leave?','44-can-i-leave'); await say('how am i trading?','45-how'); for(const s of ['replay','one-click trading','news','fed meeting','liquidations','api key','leaderboard','ladder','hotkeys','export trades','bet on election','import my tradingview'])await say(s);
+for(let i=0;i<3;i++){await page.keyboard.press('Escape');await kit.wait(100);}
+await page.keyboard.press('Control+k');await kit.wait(350);await page.keyboard.type('can i walk away?',{delay:8});await kit.wait(900);await page.keyboard.press('Enter');await kit.wait(4500);print(page.url(),await t.snap('46-walk-away'));print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
+await page.setViewportSize({width:5120,height:1440});await page.goto(new URL('/trade/futures?from=film&layout=pro&place=positions',page.url()).href);await kit.wait(6000);print(await t.snap('47-wide'));
