@@ -1,15 +1,11 @@
-// Put away and opened again, then everything closed, then Money only looked at.
-await t.tap('Close this page'); await kit.wait(1000);
-await t.away(); await kit.wait(15000); print(t.snap('20-away'));
-await t.back(); await kit.wait(2500);
-print(t.snap('21-back'), (await t.heard()).filter((x) => /visib|page/.test(x)).join(' / '), (await t.text()).slice(0, 300));
-const row = await t.see(/^BTC ?1×/); const y = row.at.y / row.view.h;
-await t.swipe([0.75, y], [0.25, y], 300); await kit.wait(800);
-await t.tap('Close'); await kit.wait(2500);
-print(t.snap('22-close'), await t.names());
-const j = await t.journey(print);
-print(await j.holds('23-closed'));
-print((await t.text()).slice(-500), await t.names());
-await t.tap('Close this page').catch(() => {}); await kit.wait(1200);
-await t.tap('Money'); await kit.wait(3500);
-print(t.snap('24-money'), (await t.text()).slice(0, 700)); print(await t.names());
+// Android's watch points: sideways, pull to refresh, large letters, sign of a passkey.
+await t.tap('Home'); await kit.wait(1500);
+await t.js(() => (window.__mark = 1));
+await t.swipe([0.5, 0.25], [0.5, 0.95], 500); await kit.wait(3500);
+print('pulled down: reloaded?', (await t.js(() => window.__mark)) !== 1, t.snap('25-pulled'));
+await t.turn('sideways'); await kit.wait(1500); print(t.snap('26-sideways-home'), JSON.stringify(await t.state()));
+await t.turn('upright'); await kit.wait(800);
+await t.letters('large'); await kit.wait(2500); print(t.snap('27-large-home'), JSON.stringify(await t.state()), await t.js(() => getComputedStyle(document.documentElement).fontSize));
+await t.letters('most'); await kit.wait(2500); print(t.snap('28-most-home'), JSON.stringify(await t.state()));
+await t.letters('usual'); await kit.wait(1500);
+await t.tap('Markets'); await kit.wait(3000); print(t.snap('29-markets'), (await t.names()).slice(0, 900));
