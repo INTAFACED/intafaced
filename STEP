@@ -1,10 +1,10 @@
-const { a } = mm; const p = a.page;
-mm.text = async () => (await p.locator('body').innerText()).replace(/\s+/g, ' ');
-await p.getByRole('dialog').getByRole('button', { name: 'Close' }).click(); await kit.wait(800);
-await a.go('/home'); await kit.wait(6000);
-print('HOME:', (await mm.text()).slice(0, 700)); await a.snap('b7-8-home-while-asked');
-await a.go('/trade/futures'); await kit.wait(4000);
-const form = p.getByRole('form', { name: /^Order for / });
-print('FORM:', (await form.innerText()).replace(/\s+/g, ' ').slice(0, 500)); await a.snap('b7-9-desk-while-asked');
-print('close:', await a.close('BTC', { half: true }).catch((e) => 'FAILED ' + kit.why(e)));
-await a.snap('b7-10-close-while-asked');
+const { a, h } = mm; const p = a.page;
+// MetaMask's own window, in a tab of its own so that a step can press in it.
+mm.ask = async () => { const x = mm.n && !mm.n.isClosed() ? mm.n : (mm.n = await mm.ctx.newPage()); x.setDefaultTimeout(12000); await x.setViewportSize({ width: 400, height: 640 }); await x.goto(`chrome-extension://${mm.id}/notification.html`); await kit.wait(2500); return x; };
+mm.words = async (x) => (await x.locator('#app-content').innerText()).replace(/\s+/g, ' ').slice(0, 700);
+await mm.card(); await mm.card();
+print('card, still asked:', (await mm.says()).slice(-200));
+const n = await mm.ask();
+await n.getByTestId('unlock-password').fill(mm.pass); await n.getByTestId('unlock-submit').click(); await kit.wait(4000);
+print('MM:', n.isClosed() ? 'closed' : (await mm.ids(n)) + ' :: ' + (await mm.words(n)));
+if (!n.isClosed()) await n.screenshot({ path: kit.here.out + '/b8-1-connect.png' });
