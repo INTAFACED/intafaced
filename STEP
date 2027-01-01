@@ -1,3 +1,7 @@
-const h = globalThis.__held; print(Object.keys(h), h.times?.(), JSON.stringify(h.asked ? [...h.asked()].slice(-15) : null));
-await page.waitForTimeout(15000);
-const x = await page.locator('body').innerText(); print('AFTER', x.slice(x.indexOf('You can send'), x.indexOf('Recent payments')).slice(0, 500));
+const m = await open('phone'); const p = m.page;
+await p.goto('https://app.local-test.invalid/my/pay'); await p.waitForTimeout(9000);
+const row = p.getByRole('button', { name: /every week to/ }); print(await row.count(), (await p.locator('body').innerText()).split('Pending payments')[1]?.slice(0, 200));
+await row.first().click(); await p.waitForTimeout(5000);
+const x = await p.locator('body').innerText(); print(x.slice(x.indexOf('every week'), x.indexOf('every week') + 600));
+print(JSON.stringify((await p.getByRole('button').allInnerTexts()).map((s) => s.replace(/\s+/g, ' ').slice(0, 40)).filter(Boolean)).slice(-400));
+await m.snap('repeat-notstarted');
