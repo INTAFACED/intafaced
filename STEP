@@ -1,1 +1,8 @@
-return JSON.stringify({ user: typeof t.user === 'object' && t.user ? Object.keys(t.user) : typeof t.user, keep: typeof t.keep });
+const cdp = await page.context().newCDPSession(page); await cdp.send('WebAuthn.enable').catch(()=>{});
+await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}}).catch(()=>{});
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:'Add a passkey',exact:true}).first().click(); await page.waitForTimeout(6000);
+await t.snap('l-add-passkey');
+const inputs = await page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.type,e.getAttribute('aria-label')||e.closest('label')?.innerText]));
+return (await page.locator('body').innerText()).split('Activity\nDesk').pop().slice(0,600)+'\nINPUTS '+JSON.stringify(inputs)+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).filter(x=>/passkey|Add|Hold|Confirm|Continue|Done/i.test(x)).join(' | ');
