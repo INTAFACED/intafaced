@@ -1,6 +1,8 @@
-const p = mm.t.page, a = mm.t; await p.bringToFront(); await kit.wait(1500);
-print('top:', (await mm.text()).match(/You can spend.{0,160}/)?.[0]); await a.snap('a2-money');
-const { chooseWay } = await import(process.cwd() + '/apps/customer/tests/real-app/next-hl-money.mjs');
-await chooseWay(p, 'Your wallet', 'Spending'); await kit.wait(800);
+const p = mm.t.page, a = mm.t; await p.bringToFront();
 const pane = p.getByRole('region', { name: 'Move, send, add', exact: true });
-await pane.getByRole('textbox', { name: /^Amount/ }).fill('50'); await kit.wait(1200); print('pane:', (await pane.innerText()).replace(/\s+/g, ' ').slice(0, 400)); await a.snap('b-to-spending');
+await pane.getByRole('button', { name: /^Review\b/ }).click(); await kit.wait(2500);
+for (const c of await p.getByRole('checkbox').all()) if (await kit.vis(c)) await c.check().catch(() => {});
+print('review:', (await p.getByRole('button', { name: /^Hold to/ }).last().locator('xpath=ancestor::section[1]').innerText()).replace(/\s+/g, ' ').slice(0, 500));
+await p.getByRole('button', { name: /^Hold to/ }).last().click({ delay: 1200 }); await kit.wait(2000);
+for (let i = 0; i < 4; i++) { const s = await mm.yes(); if (!s) break; print('asked:', s.match(/Primary type: \w+/)?.[0] ?? s.slice(0, 200), s.match(/Value: \d+/)?.[0]); await kit.wait(1500); }
+await p.bringToFront(); await kit.wait(2500); print('after:', (await p.locator('body').innerText()).replace(/\s+/g, ' ').match(/(Moving|Arrived|On its way|Not |Spending)[^]{0,200}$/)?.[0]?.slice(0, 300)); await a.snap('c-spending');
