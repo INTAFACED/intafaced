@@ -1,38 +1,42 @@
 globalThis.fresh = async () => { const { createRequire } = await import('node:module'); const { chromium } = createRequire('/home/runner/work/intafaced/intafaced/package.json')('@playwright/test'); const fs = await import('node:fs');
   const args = [...new Set((await import('node:child_process')).execSync("ps -eo args | grep '[c]hrome-headless-shell' | grep -v -- '--type=' | head -1", { encoding: 'utf8' }).split(/ (?=--)/).map((x) => x.trim()).filter((x) => /host-resolver|ignore-certificate|font-render/.test(x)))];
   return chromium.launch({ args }); };
-// the first way from a Home that stands to the desk: when bar, chart and book are there, in turns
-globalThis.ways = async function (print, { builds, rounds = 3, busy = 0, hover = 300, latency = 0 }) {
+// cold opens in turns: each build once per round
+globalThis.turns = async function (print, { builds, paths = ['/home'], rounds = 3, busy = 0, size = 'laptop', rest = 9000, list = false, latency = 0, slow = 1 }) {
   const { spawn, execFileSync } = await import('node:child_process');
   const serve = (...a) => execFileSync(process.execPath, ['tooling/scripts/local-test-stack.mjs', 'customer-dist', ...a], { cwd: '/home/runner/work/intafaced/intafaced', encoding: 'utf8' });
-  const t = await open('laptop'), browser = await fresh();
+  const t = await open(size), browser = await fresh();
   const load = Array.from({ length: busy }, () => spawn(process.execPath, ['-e', 'for(;;){}'], { stdio: 'ignore' }));
   const all = {};
   try {
-    for (let r = 0; r < rounds; r++) for (const name of r % 2 ? [...builds].reverse() : builds) {
+    for (let round = 0; round < rounds; round++) for (const path of paths) for (const name of round % 2 ? [...builds].reverse() : builds) {
       serve('/home/runner/dist-' + name);
-      const ctx = await browser.newContext({ storageState: { cookies: await t.page.context().cookies(), origins: [{ origin: kit.PUBLIC, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] }, viewport: { width: 1710, height: 980 }, ignoreHTTPSErrors: true });
-      const p = await ctx.newPage();
-      if (latency) { const net = await ctx.newCDPSession(p); await net.send('Network.enable'); await net.send('Network.emulateNetworkConditions', { offline: false, latency, downloadThroughput: 6e6, uploadThroughput: 2e6 }); }
-      await p.addInitScript(() => { for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {}; });
-      await p.bringToFront(); await p.goto(kit.PUBLIC + '/home', { waitUntil: 'commit' }); await kit.wait(busy ? 20000 : 9000);
-      await p.evaluate(() => { const out = (window.__w = {}); addEventListener('pointerdown', () => { out.t = performance.now();
-        const look = () => { const now = performance.now() - out.t, put = (k, v) => { if (v && out[k] === undefined) out[k] = Math.round(now); };
-          const vis = (e) => e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
-          put('desk', vis(document.querySelector('.box[data-box^="chart"]')));
-          const b = document.querySelector('.box[data-box^="book"]:not([hidden])');
-          put('uncovered', b && vis(b) && !b.hasAttribute('data-comes'));
-          put('book', b && vis(b) && !b.hasAttribute('data-comes') && (b.innerText.match(/\d[\d,.]*/g) ?? []).length > 20);
-          put('positions', [...document.querySelectorAll('.box[data-box^="positions"]')].some((e) => vis(e) && !e.hasAttribute('data-comes') && e.innerText.length > 60));
-          const s = document.querySelector('.box[data-box^="trades"]:not([hidden])');
-          put('trades', s && vis(s) && !s.hasAttribute('data-comes') && (s.innerText.match(/\d[\d,.]*/g) ?? []).length > 12);
-          if (now < 6000) requestAnimationFrame(look); }; requestAnimationFrame(look); }, { capture: true, once: true }); });
-      await p.waitForSelector('button.door', { state: 'attached', timeout: 60000 }).catch(async () => print('nodoor', p.url(), (await p.evaluate(() => document.body.innerText)).slice(0, 200))); const at = await p.evaluate(() => { const r = document.querySelector('button.door').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }); await p.mouse.move(at[0] + 500, at[1] - 200); await p.mouse.move(...at); await kit.wait(hover); await p.mouse.down(); await kit.wait(60); await p.mouse.up(); await kit.wait(6500);
-      const w = await p.evaluate(() => window.__w); (all[name] ??= []).push(w); print(name, JSON.stringify(w));
+      const ctx = await browser.newContext({ storageState: { cookies: await t.page.context().cookies(), origins: [{ origin: kit.PUBLIC, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] }, viewport: size === 'laptop' ? { width: 1710, height: 980 } : { width: 390, height: 844 }, ignoreHTTPSErrors: true, ...(size === 'phone' ? { isMobile: true, hasTouch: true, deviceScaleFactor: 3 } : {}) });
+      const p = await ctx.newPage(), asked = [], zero = { t: 0 };
+      if (list) { const cdp = await ctx.newCDPSession(p); await cdp.send('Network.enable'); const by = new Map(); cdp.on('Network.requestWillBeSent', (e) => { const o = { url: e.request.url, from: e.timestamp }; zero.t ||= e.timestamp; by.set(e.requestId, o); asked.push(o); }); cdp.on('Network.loadingFinished', (e) => Object.assign(by.get(e.requestId) ?? {}, { to: e.timestamp, bytes: e.encodedDataLength })); }
+      if (latency || slow > 1) { const net = await ctx.newCDPSession(p); await net.send('Network.enable'); if (latency) await net.send('Network.emulateNetworkConditions', { offline: false, latency, downloadThroughput: 6e6, uploadThroughput: 2e6 }); if (slow > 1) await net.send('Emulation.setCPUThrottlingRate', { rate: slow }); }
+      await p.addInitScript(() => {
+        for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {};
+        window.__log = []; let was = '';
+        setInterval(() => {
+          const text = document.body?.innerText ?? '';
+          const waits = [...new Set(text.split('\n').filter((l) => /\b(Reading|Loading|Opening|Waiting for|Checking|Connecting)\b/.test(l)).map((l) => l.slice(0, 40)))];
+          const now = (/Everything you have\s+\$[\d,]+/.test(text) ? 'TOTAL ' : '') + waits.join('|');
+          if (now !== was) window.__log.push([Math.round(performance.now()), now]); was = now;
+        }, 30);
+      });
+      await p.goto(kit.PUBLIC + path, { waitUntil: 'commit' });
+      await kit.wait(rest);
+      const log = await p.evaluate(() => window.__log);
+      const stands = log.find(([, l]) => !/Opening/.test(l))?.[0], total = log.find(([, l]) => l.startsWith('TOTAL'))?.[0];
+      const last = log.map(([, l]) => /Reading|Checking|Loading|Connecting|Opening/.test(l)).lastIndexOf(true), done = log[last + 1]?.[0];
+      (all[`${path} ${name}`] ??= []).push([stands, total, done]);
+      print(path, name, 'stands', stands, 'total', total, 'all', done, '|', log.map(([m, l]) => m + ':' + l).join(' > ').slice(0, 700));
+      if (list && round === rounds - 1) for (const o of asked) { const u = new URL(o.url); if (!/^\/api/.test(u.pathname)) continue; const w = u.pathname === '/api/v1/together' ? u.searchParams.getAll('ask').map((x) => x.replace('/api/v1/venue/', 'v/').split('?')[0]).join(' + ') : u.pathname; print(`  ${Math.round((o.from - zero.t) * 1e3)} ${o.to ? Math.round((o.to - zero.t) * 1e3) : '-'} ${o.bytes ?? ''} ${w.slice(0, 400)}`); }
       await t.page.context().addCookies(await ctx.cookies()); await ctx.close();
     }
   } finally { for (const l of load) l.kill('SIGKILL'); serve('--clear'); await browser.close(); }
-  const mid = (a) => { const s = a.map((x) => x ?? 9999).sort((x, y) => x - y); return s[s.length >> 1]; };
-  for (const [k, v] of Object.entries(all)) print('SUM', busy ? 'busy' : 'calm', latency, k, ['desk', 'uncovered', 'book', 'positions'].map((f) => f + ' ' + mid(v.map((x) => x[f])) + ' (' + v.map((x) => x[f]).join(',') + ')').join('  '));
+  const mid = (a) => { const s = a.filter((x) => x !== undefined).sort((x, y) => x - y); return s[s.length >> 1]; };
+  for (const [k, v] of Object.entries(all)) print('SUM', size, busy ? 'busy' : 'calm', latency ? latency + 'ms' : '', k, 'stands/total/all median', [0, 1, 2].map((i) => mid(v.map((x) => x[i]))).join(' / '), ' all runs', v.map((x) => x.join('/')).join('  '));
 };
-await ways(print,{builds:['main','book'],rounds:5,busy:10,latency:50});
+await turns(print,{builds:['main'],rounds:1,list:true}); await turns(print,{builds:['main'],rounds:1,list:true,busy:10,rest:14000});
