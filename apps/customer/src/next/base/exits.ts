@@ -141,8 +141,9 @@ export function targetOf(v: Preview | null | undefined): {
     limit: near !== null && v?.worst && noBetter(near) !== noBetter(worst!) ? { price: v.worst, makes: worst! } : null,
   };
 }
-/** The loss at the stop for a list that has room for one figure. */
-export const lossAtStop = (v: Preview | null | undefined): Dec | null => v?.filled?.ifStop ?? v?.ifStop ?? null;
+/** The loss at the stop for a list that has room for one figure: of the whole trade, also where the order adds to one. `filled` is of the new order alone. */
+export const lossAtStop = (v: Preview | null | undefined): Dec | null =>
+  (v?.ifStop != null && v.effect === 'opens' ? v.filled?.ifStop : null) ?? v?.ifStop ?? null;
 /** The figure at the target for a form, which speaks of the whole trade: also where the order adds to one. */
 export const winsAt = (v: Preview | null | undefined): Dec | null => (v?.effect === 'opens' ? targetOf(v).makes : atTarget(v));
 

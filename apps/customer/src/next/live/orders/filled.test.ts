@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { marketReview, reviewLine, reviewStop, stopOf, targetOf } from '../../base/exits';
-import type { Draft } from '../../plug';
+import { lossAtStop, marketReview, reviewLine, reviewStop, stopOf, targetOf } from '../../base/exits';
+import type { Draft, Preview } from '../../plug';
 import { exchange } from './exchange.testkit';
 
 const long = (stop: string, over: Partial<Extract<Draft, { do: 'open' }>> = {}): Draft => ({
@@ -101,4 +101,12 @@ it('leads with the loss at the price that is shown, and says what the other one 
   expect(Number(first)).toBeCloseTo(-Number(filled?.ifStop), 1);
   expect(Number(then)).toBeCloseTo(-Number(ifStop), 1);
   expect(Number(first)).toBeLessThan(Number(then));
+});
+
+// Catches: the loss of an added part shown as the loss of the whole trade, in a list that has room for one figure.
+it('a list counts the whole trade where an order adds to one, and says nothing while that is unread', () => {
+  const v = (over: object) => ({ effect: 'opens', ifStop: '-12', filled: { ifStop: '-10', ifTarget: null }, ...over }) as unknown as Preview;
+  expect(lossAtStop(v({}))).toBe('-10');
+  expect(lossAtStop(v({ effect: 'adds', ifStop: '-293' }))).toBe('-293');
+  expect(lossAtStop(v({ ifStop: null }))).toBeNull();
 });
