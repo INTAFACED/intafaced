@@ -5,8 +5,10 @@ import {
   BANK_PAY_TILL_DAYS,
   BANK_PAY_TILL_ENTER,
   BANK_PAY_TILL_FIRE,
+  BANK_PAY_TILL_GUESTS,
   BANK_PAY_TILL_HIRE,
   BANK_PAY_TILL_LEAVE,
+  BANK_PAY_TILL_OFFER,
   BANK_PAY_TILL_REFUND,
   BANK_PAY_TILL_SALES,
   BANK_PAY_TILL_SHOP,
@@ -51,6 +53,17 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
       throw new Error(
         isFrozen(back.code) ? 'Your account is frozen, so nothing goes back.' : 'No answer yet. Press again: it goes back only once.',
       );
+    },
+    async guests() {
+      const read = await asMe(() => api().call(BANK_PAY_TILL_GUESTS, undefined));
+      if (!read.ok) throw new Error('This can’t be read right now.');
+      return read.data;
+    },
+    async offer({ on, from, to, zone, most }) {
+      const set = await asMe(() => api().call(BANK_PAY_TILL_OFFER, { on, from, to, zone, most }));
+      if (set.ok) return;
+      if (isFrozen(set.code)) throw new Error('Your account is frozen, so this can’t be switched on.');
+      throw new Error(on ? 'Not saved yet. Press again.' : 'Not stopped yet. Press again.');
     },
     async book() {
       const read = await asMe(() => api().call(BANK_PAY_TILL_DAYS, undefined));

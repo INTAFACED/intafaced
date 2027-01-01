@@ -185,7 +185,7 @@ fn a_first_bill_costs_the_shop_a_tenth_once_after_seven_days_and_on_what_it_kept
     days_later(&k, 2);
     // The partner has done it and its answer gets lost: the guest gets nothing yet, and it isn't taken twice.
     bank.rehearse(&["lose", "refund", "1"]);
-    tick(&k);
+    assert!(k.door.run_bank_orders().is_err());
     assert_eq!(has(&k, HOLDER), "29.2");
     for _ in 0..3 {
         k.db.client()
@@ -298,6 +298,13 @@ fn a_shop_spends_no_more_than_it_set_and_only_in_its_hours() {
     offer(&k, HOLDER, true, "500000", ALL_DAY).ok();
     let other = bill(&k, HOLDER, OTHER, "50000");
     pays(&k, OTHER, &uuid(), &other, other.back.as_deref()).ok();
+    // This shop has never looked at its till since, so its seven days begin when the partner is asked.
+    days_later(&k, 8);
+    tick(&k);
+    assert_eq!(
+        (has(&k, HOLDER), has(&k, OTHER)),
+        ("37.43".into(), "37.3".into())
+    );
     days_later(&k, 8);
     for _ in 0..2 {
         tick(&k);

@@ -372,8 +372,8 @@ impl Bank {
                 match book {
                     "bankPay.tillClose" => bank()?.till_close(d, user, ctx),
                     "bankPay.tillDays" => bank()?.till_days(d, user),
-                    "bankPay.tillGuests" => Self::till_guests(d, user),
-                    "bankPay.tillOffer" => Self::till_offer(d, user, ctx),
+                    "bankPay.tillGuests" => bank()?.till_guests(d, user),
+                    "bankPay.tillOffer" => bank()?.till_offer(d, user, ctx),
                     _ => Self::till_book(d, user, ctx),
                 }
             }

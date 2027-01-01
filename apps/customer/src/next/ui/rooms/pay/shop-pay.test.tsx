@@ -177,3 +177,36 @@ it('says our part of the price before the hold, and why it is so', async () => {
     await page.end();
   }
 });
+
+it('says what comes back for a first bill before the hold and after it, and pays only for what was read', async () => {
+  scan('the code');
+  const at = String(Date.parse('2027-01-08T04:00:00Z')),
+    schedule = vi.fn<BankPart['schedule']>(async () => order('arrived')),
+    asked = vi.fn<BankPart['quote']>(async (payee, minor) => {
+      const price = await quote(payee, minor);
+      return { ...price, preview: { ...price.preview!, back: { cents: '12', atMs: at } } };
+    }),
+    page = await draw({ shop: async () => shop, quote: asked, schedule });
+  expect(asked).toHaveBeenCalledWith('p', '45000', 'the code');
+  expect(page.text()).toMatch(/Back to you\$0\.12 on 8 Jan/);
+  await act(async () => page.holds()!.click());
+  expect(schedule.mock.calls[0]![0]).toMatchObject({ back: '12' });
+  page.end();
+  for (const [state, words] of [
+    ['waiting', '$0.12 comes back to your Spending on 8 Jan'],
+    ['came', '$0.12 came back to your Spending on 8 Jan'],
+    ['none', 'Nothing comes back for your first bill'],
+  ] as const) {
+    const paid = await draw({ orders: async () => [{ ...order('arrived'), newGuest: { cents: '12', state, atMs: at } }] }, 'sent');
+    expect(paid.text()).toContain(words);
+    paid.end();
+  }
+});
+it('lists the shops that give something for a first bill, with their hours', async () => {
+  scan(null);
+  const page = await draw({
+    shopOffers: async () => [{ name: 'Kopi Satu', city: 'Ubud', from: '14:00', to: '17:00', zone: '480', now: true, upTo: '5000000' }],
+  });
+  expect(page.text()).toContain('Kopi Satu, UbudNow · 14:00 to 17:00, Bali time · bills up to Rp 5,000,000');
+  page.end();
+});

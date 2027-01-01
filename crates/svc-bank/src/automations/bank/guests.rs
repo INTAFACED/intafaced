@@ -143,7 +143,9 @@ pub(super) fn shops(d: &Deps<'_>, guest: &str) -> Result<Json, Refusal> {
 
 impl Bank {
     /// The owner's own page of it. Who the guests are isn't in it.
-    pub(super) fn till_guests(d: &Deps<'_>, owner: &str) -> Result<Json, Refusal> {
+    pub(super) fn till_guests(&self, d: &Deps<'_>, owner: &str) -> Result<Json, Refusal> {
+        // Without an answer, who has just paid is missing until the next time.
+        let _came = self.collect(d, owner);
         let now = d.now().0;
         let (set, guests) = with(d.store(), |c| {
             let set = c
@@ -188,7 +190,12 @@ impl Bank {
         ]))
     }
     /// It counts for the next bill. What was promised with an earlier one stays.
-    pub(super) fn till_offer(d: &Deps<'_>, owner: &str, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
+    pub(super) fn till_offer(
+        &self,
+        d: &Deps<'_>,
+        owner: &str,
+        ctx: &Ctx<'_>,
+    ) -> Result<Json, Refusal> {
         let v = |k| text(&ctx.input, k);
         let on = matches!(ctx.input.get("on"), Value::Bool(true));
         let (from, to, most) = (clock(v("from"))?, clock(v("to"))?, positive(v("most"))?);
@@ -206,7 +213,7 @@ impl Bank {
             .map_err(|e| pg(&e))
         })?;
         if set == 1 {
-            Self::till_guests(d, owner)
+            self.till_guests(d, owner)
         } else {
             Err(invalid())
         }
