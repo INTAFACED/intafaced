@@ -42,7 +42,7 @@ export function chosenFiles(asked, optedIn) {
  * with the first wallet, which also holds the coins on Arbitrum Sepolia that a deposit is paid from.
  */
 export const WALLETS = [1, 2, 3];
-const WALLET_OF = { 'next-hl-exits-venue.pw.mjs': 2, 'next-hl-venue.pw.mjs': 3 };
+const WALLET_OF = { 'next-hl-exits-venue.pw.mjs': 2, 'next-margin-hl-venue.pw.mjs': 2, 'next-hl-venue.pw.mjs': 3 };
 export const filesWithWallet = (wallet, files) => files.filter((name) => (WALLET_OF[name] ?? 1) === wallet);
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
