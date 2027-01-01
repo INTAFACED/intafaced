@@ -1,0 +1,6 @@
+print(await t.long('BTC', 600, { stop: 58800, target: 63000 }));
+await t.go('/trade/futures');
+await t.ask('buy btc $500 stop 58800');
+await t.snap('search-laptop');
+print(await page.locator('.effect').filter({visible:true}).last().innerText());
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
