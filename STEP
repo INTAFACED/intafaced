@@ -1,10 +1,8 @@
-const x = mm.t, p = x.page; await p.bringToFront();
-await p.goto(kit.PUBLIC + '/uc/account'); await kit.wait(3000);
-await p.getByRole('button', { name: /^Your wallet/ }).filter({ visible: true }).first().click(); await kit.wait(2000);
-print('1', await kit.pressable(p));
-const c = p.locator('dialog[open], [role=dialog]').getByRole('button', { name: /MetaMask/ }).filter({ visible: true }).first();
-if (await kit.vis(c)) { await c.click(); await kit.wait(2500); print('2', await kit.pressable(p)); }
-for (let i = 0; i < 4; i++) { const s = await mm.yes(); print('MM', s && s.slice(0, 160)); if (!s) break; }
-await p.bringToFront(); await kit.wait(2500); print('3', await kit.pressable(p)); await x.snap('w3');
-await p.goto(kit.PUBLIC + '/money'); await kit.wait(6000);
-print('WAYS', await p.locator('.wallet-shut').allInnerTexts(), (await p.locator('.m-total').allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 700)); await x.snap('m3');
+const x = mm.t, p = x.page; p.setDefaultTimeout(6000); await p.bringToFront();
+await p.goto(kit.PUBLIC + '/home'); await kit.wait(1500); await p.goto(kit.PUBLIC + '/uc/account'); await kit.wait(4000);
+const w = p.locator('button').filter({ hasText: /0x\w+…/ }).filter({ visible: true });
+print(p.url(), await w.allInnerTexts());
+if (await w.count()) { await w.first().click(); await kit.wait(2000); }
+print('1', await kit.pressable(p)); await x.snap('w1');
+const c = p.getByRole('button', { name: /MetaMask/ }).filter({ visible: true });
+print('C', await c.allInnerTexts());
