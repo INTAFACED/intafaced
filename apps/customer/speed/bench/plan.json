@@ -2,7 +2,7 @@
   "builds": {
     "main": "aa483a6e21aba670b1dcbcd4abc3b8a6107842fc"
   },
-  "rounds": 5,
+  "rounds": 3,
   "machines": [
     1,
     2
@@ -11,5 +11,6 @@
     "hand",
     "busy",
     "trace"
-  ]
+  ],
+  "recording": "apps/customer/speed/bench/recording-full.txt"
 }

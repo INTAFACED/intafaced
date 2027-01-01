@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 const plan = JSON.parse(fs.readFileSync(new URL('plan.json', import.meta.url), 'utf8'));
 const what = process.argv[2];
+if (plan.recording) Object.assign(process.env, { FULL: '1', RECORDING: plan.recording });
 fs.mkdirSync('out', { recursive: true });
 const cpu = os.cpus()[0].model;
 console.log(cpu, os.cpus().length);
@@ -34,7 +35,6 @@ for (let round = 0; round < plan.rounds; round++)
           '--only',
           only,
           ...(what === 'busy' ? ['--slow', '2.5'] : []),
-          ...(plan.recording ? ['--recording', plan.recording] : []),
         );
         console.log(text);
         for (const line of text.split('\n')) {

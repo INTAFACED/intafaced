@@ -11,7 +11,7 @@ import zlib from 'node:zlib';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 /** JSON, with every long list of the same kind of thing as a table (record.mjs). */
-export const RECORDING = path.join(HERE, 'recording.txt');
+export const RECORDING = process.env.RECORDING ?? path.join(HERE, 'recording.txt');
 const listOf = ({ TABLE, rows }) => rows.map(([kind, ...values]) => Object.fromEntries(TABLE[kind].map((name, i) => [name, values[i]])));
 export const readRecording = (file = RECORDING) =>
   JSON.parse(fs.readFileSync(file, 'utf8'), (_, value) => (Array.isArray(value?.TABLE) ? listOf(value) : value));

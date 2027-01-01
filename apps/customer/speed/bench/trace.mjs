@@ -28,6 +28,7 @@ for (let run = 0; run < Number(runs); run++) {
   const page = await context.newPage();
   const prices = livePrices(page, recording, Date.now);
   await prices.ready;
+  if (process.env.FULL) await page.addInitScript(() => void (window.__full = true));
   await page.addInitScript(observePress);
   await page.addInitScript(unlit);
   const tick = () => ['marks', 'book', 'trades'].forEach((ch) => prices.next(ch));
