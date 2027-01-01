@@ -1,3 +1,7 @@
-// freeze with a passkey; then the laptop, the phone, a close while frozen, a new order while frozen
-await hold(t, /^Hold to freeze/, 1700); await kit.wait(2500); print('FROZEN', page.url().replace(kit.PUBLIC, ''), await sq(page, 700)); await t.snap('frozen');
-print('PHONE', await (async () => { await ph.page.reload(); await ph.settle(); await kit.wait(1500); return ph.page.url().replace(kit.PUBLIC, '') + ' ' + await sq(ph.page, 400); })()); await ph.snap('frozen');
+// sign in again after a freeze, and what is possible while frozen
+const who = null; const em = await page.evaluate(() => null);
+await press(page, 'Sign in again').catch(() => {}); await kit.wait(1500); print(page.url().replace(kit.PUBLIC, ''), await sq(page, 300)); print(await kit.pressable(page));
+await press(page, 'Passkey'); await kit.wait(3500); print('IN', page.url().replace(kit.PUBLIC, ''), await sq(page, 900)); await t.snap('frozen-in');
+print('CLOSE WHILE FROZEN', await t.close('ETH').catch((e) => kit.why(e)));
+print('OPEN WHILE FROZEN', await t.long('ETH', 200, { stop: false }).catch((e) => kit.why(e))); await t.snap('open-frozen');
+await at2(page, '/uc/account'); await act(t, 'Unfreeze account', true); await kit.wait(1200); print('UNFREEZE', await side(page, 900)); print(await page.locator('.y-form button').allInnerTexts());
