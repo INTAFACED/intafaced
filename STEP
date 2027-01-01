@@ -1,5 +1,3 @@
-globalThis.P = await home('phone');
-await P.go('/money');
-await P.snap('money-phone');
-globalThis.A = await kit.another('phone', 'ana');
-return { p: Object.keys(P), a: A && Object.keys(A), atxt: A?.page && (await A.page.locator('body').innerText()).slice(0, 600), url: A?.page?.url() };
+await A.page.goto('https://app.local-test.invalid/money');
+await A.page.waitForTimeout(3000);
+return { who: A.who, user: typeof A.user, wallet: typeof A.wallet, txt: (await A.page.locator('body').innerText()).slice(0, 600) };
