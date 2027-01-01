@@ -1,0 +1,17 @@
+// A take profit goes off in a thin book: what every room says while the rest fills, and after it.
+await t.long('ETH', 600, { stop: 2800, target: 3100 });
+await kit.depth('ETH', 1);
+await kit.price('ETH', 3110);
+for (const room of ['/trade/futures', '/', '/coin/ETH']) print(await t.both(room, `filling-${room.replace(/\W+/g, '-')}`));
+for (const size of ['laptop', 'phone']) {
+  const other = await open(size);
+  for (const room of ['/', '/coin/ETH']) {
+    await other.go(room);
+    print(`${size} ${room}: ${(await other.page.locator('body').innerText()).split('\n').filter((l) => /take profit|fired|left|ETH|None/i.test(l)).join(' | ').slice(0, 1500)}`);
+  }
+}
+print(JSON.stringify(await kit.venueBook(user)).slice(0, 1500));
+await kit.depth('ETH', 1000000);
+await kit.price('ETH', 3111);
+print(await t.both('/trade/futures', 'after'));
+print(JSON.stringify(await kit.venueBook(user)).slice(0, 1500));
