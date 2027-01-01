@@ -194,6 +194,17 @@ export function About({ at, enter }: { at: At; enter: Enter }): JSX.Element {
       </div>
       {/* Whose password it is. Without it an iPhone saves the password under no name, and can't fill it in at the next sign-in. */}
       <input name="username" autoComplete="username" value={at.email} readOnly hidden />
+      {/* Whose password it is. Without it an iPhone keeps the password under no name, and asks for one in a window over the next page. */}
+      <input
+        className="dr-whose"
+        type="email"
+        name="username"
+        autoComplete="username"
+        value={at.email}
+        readOnly
+        tabIndex={-1}
+        aria-hidden
+      />
       <Secret
         label="Choose a password"
         value={password}
