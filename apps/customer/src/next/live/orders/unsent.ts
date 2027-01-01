@@ -57,7 +57,12 @@ export function createUnsent(
     all: watched,
     keep(place, one) {
       if (!one && !(place in now())) return;
-      write(({ [place]: _, ...rest }) => (one ? { ...rest, [place]: { ...one, at: Date.now() } } : rest));
+      write((orders) =>
+        Object.fromEntries([
+          ...Object.entries(orders).filter(([at]) => at !== place),
+          ...(one ? [[place, { ...one, at: Date.now() }] as const] : []),
+        ]),
+      );
     },
     /**
      * Before an order leaves, what was being written for its market goes out of the browser: a page that is loaded again a moment later must not offer it a
