@@ -656,7 +656,7 @@ export default {
   'Fill on the way': 'Se ejecutan en el camino',
   'Waiting order, not counted': 'Orden en espera, sin contar',
   ', sold at your {ends} at {said}': ', vendido en tu {ends} a {said}',
-  'your stop at {said} sells {many}': 'tu stop a {said} vende {many}',
+  'your stop loss at {said} sells {many}': 'tu stop loss a {said} vende {many}',
   'your sale at {said} sells {many}': 'tu venta a {said} vende {many}',
   'your {what} at {priced}': 'tu {what} a {priced}',
   'The stop of your coins': 'El stop de tus monedas',

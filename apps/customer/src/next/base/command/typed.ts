@@ -18,6 +18,7 @@ import { madeBy, madeUntil } from '../made.ts';
 import { accountAmount, madeInCents, placeOf, unreadOf } from '../total.ts';
 import { currentPosition } from '../cover.ts';
 import { liquidationOf } from '../liquidation.ts';
+import { metNoun } from '../stop-words.ts';
 import { whileOpen } from '../tell-here.ts';
 import { whileAway } from '../waits.ts';
 import { movePicture, type AccountPicture } from './account-picture.ts';
@@ -466,16 +467,17 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
   if (moved == null) return { title: 'Your account can’t be read right now', note: words, of };
   const how = [
     ...ends.map(
-      (p) => `${names.by.get(p.market)?.base ?? p.market} ${p.ends === 'liquidation' ? 'is liquidated' : `ends at its ${p.ends}`}`,
+      (p) =>
+        `${names.by.get(p.market)?.base ?? p.market} ${p.ends === 'liquidation' ? 'is liquidated' : `ends at its ${metNoun(p.ends!)}`}`,
     ),
     ...(w.opened ?? []).map(({ market, met, profit }) => {
       const m = names.by.get(market),
         name = m?.base ?? market;
       return profit === null
         ? `the order that waits in ${name} isn’t counted`
-        : `${name} ${met.map((x) => `${x.what} at ${m ? at(m, x.price) : x.price}`).join(', ')}: ${usd(profit, true)}`;
+        : `${name} ${met.map((x) => `${metNoun(x.what)} at ${m ? at(m, x.price) : x.price}`).join(', ')}: ${usd(profit, true)}`;
     }),
-    ...parts.map(([p, what]) => `a part of ${names.by.get(p.market)?.base ?? p.market} ends at its ${what}`),
+    ...parts.map(([p, what]) => `a part of ${names.by.get(p.market)?.base ?? p.market} ends at its ${metNoun(what)}`),
     ...(w.unsure ? ['a liquidation can’t be ruled out'] : []),
     ...(coins?.left ?? []),
   ].join(', ');
