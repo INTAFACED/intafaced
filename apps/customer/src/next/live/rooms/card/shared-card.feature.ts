@@ -7,7 +7,7 @@ export default {
   never: [
     'Above the limit nothing is paid without the owner’s yes to that one payment. No answer is a no.',
     'Its holder learns nothing of the owner but the name.',
-    'A refund goes to the owner, and only the owner and the shop read of it.',
+    'A refund goes to the owner, and its holder never hears.',
     'Stop everything ends every shared card, also in a frozen account.',
   ],
   note: 'The owner’s word that ends it is signed when it is made, and kept.',
