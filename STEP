@@ -1,0 +1,16 @@
+const mm = (globalThis.mm = await kit.metamask()); const p = mm.t.page, a = mm.t;
+mm.text = async () => (await p.locator('body').innerText()).replace(/\s+/g, ' ');
+mm.press = async (name) => { await p.getByRole('button', { name }).first().click(); await kit.wait(800); };
+mm.wallet = async () => (await mm.text()).match(/Your wallet Only you have the key \S+/)?.[0] ?? 'no card';
+mm.spending = async () => (await mm.text()).match(/Spending Money you pay with \S+/)?.[0] ?? 'no card';
+mm.answer = async (doing) => { let over = false; const said = []; const d = doing.then((x) => x, (e) => 'ERR ' + e.message).finally(() => (over = true)); await kit.wait(2500); while (!over) { const s = await mm.yes().catch(() => null); if (s) { said.push((s.match(/Primary type: \w+/)?.[0] ?? s.slice(0, 40)) + ' ' + (s.match(/Value: \d+/)?.[0] ?? '')); await p.bringToFront(); } await kit.wait(900); } return [await d, ...said]; };
+await kit.signUp(a, kit.freshTester()); await kit.wait(1500);
+await mm.press('Your account'); await kit.wait(600); await p.getByRole('button', { name: /^Your wallet/ }).last().click();
+const card = p.getByRole('dialog', { name: 'Your wallet' });
+await card.getByRole('button', { name: /^MetaMask/ }).click(); await mm.yes(); await kit.wait(1200);
+mm.address = await p.evaluate(() => new Promise((r) => { addEventListener('eip6963:announceProvider', (e) => e.detail.info.rdns === 'io.metamask' && e.detail.provider.request({ method: 'eth_accounts' }).then((x) => r(x[0])), { once: true }); dispatchEvent(new Event('eip6963:requestProvider')); }));
+mm.ready(mm.address); await a.go('/home'); await kit.wait(1500);
+await mm.press('Allow trading'); for (let i = 0; i < 6; i++) if (!(await mm.yes())) break;
+await p.bringToFront(); print('out:', JSON.stringify(await mm.answer(a.out(150))));
+await p.bringToFront(); await a.go('/money'); for (let i = 0; i < 20 && !/149/.test(await mm.wallet()); i++) await kit.wait(1500);
+print(await mm.wallet(), '|', await mm.spending());
