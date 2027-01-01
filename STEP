@@ -1,2 +1,7 @@
-const b = page.locator('[aria-label="Independent chart limit"]')
-return { n: await b.count(), html: await b.evaluateAll(a=>a.map(x=>x.outerHTML.slice(0,400))), val: await page.getByRole('textbox',{name:'24h, percent'}).inputValue() }
+await page.locator('select[aria-label="Independent chart limit"]').selectOption('3')
+await page.getByRole('textbox',{name:'Name of this scan'}).fill('Green net')
+await page.waitForTimeout(500)
+await t.snap('l5-scan-set')
+await page.getByRole('button',{name:'Save',exact:true}).click()
+await page.waitForTimeout(2000)
+await t.snap('l6-scan-saved')
