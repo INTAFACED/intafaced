@@ -248,8 +248,7 @@ export class PhoneStage extends Stage {
         const d = this.drag;
         if (!d) return;
         d.moved = true;
-        this.open(y);
-        d.to = this.exact(this.ruler.value(this.yAt(Number(d.from)) + y - d.y));
+        d.to = this.tug(y);
         this.pointer = { x: this.X - 1, y };
         this.keys = false;
         this.redraw();

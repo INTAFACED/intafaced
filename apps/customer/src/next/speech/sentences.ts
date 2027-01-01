@@ -903,6 +903,7 @@ export const SENTENCES = {
     'This isn’t in the book.': 'Esto no está en los registros.',
     'Write it down again': 'Anotarlo de nuevo',
     'Leave it out': 'Dejarlo afuera',
+    'Change due': 'Vuelto',
     'Change from {amount}': 'Vuelto de {amount}',
     'No answer from the shop’s book yet. It is saved here and recorded automatically, once.':
       'Los registros todavía no responden. Queda guardado acá y entra solo, una sola vez.',

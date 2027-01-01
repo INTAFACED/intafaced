@@ -67,6 +67,18 @@ export function reaching(r: Range, price: number): Range {
     hi = Math.max(r.hi, price);
   return hi - lo <= 5 * (r.hi - r.lo) ? { lo, hi } : r;
 }
+/**
+ * A price in the hand, `by` pixels from where it was taken. In the picture it stands under the hand. Past an edge the scale opens just far enough
+ * to hold it, and the farther the hand goes the more each pixel opens, so that a far price is one long pull. It counts only where the hand is,
+ * never how often it moved: a hand that rests or trembles changes nothing. One pull ends at a fifth of the price, above zero.
+ */
+export function tugged(kind: Kind, r: Range, top: number, bottom: number, from: number, by: number): { to: number; range: Range } {
+  const rule = new Ruler(kind, { lo: Math.min(r.lo, from), hi: Math.max(r.hi, from) }, top, bottom),
+    y = rule.y(from) + by,
+    past = y > bottom ? y - bottom : Math.min(0, y - top),
+    to = Math.max(rule.value(y + past * Math.min(2, Math.abs(past) / 40)), from / 5);
+  return { to, range: { lo: Math.min(rule.range.lo, to), hi: Math.max(rule.range.hi, to) } };
+}
 /** From one range to another in even steps for the eye, also on a logarithmic scale. */
 export function between(kind: Kind, a: Range, b: Range, k: number): Range {
   const mix = (x: number, y: number) => unbend(kind, bend(kind, x) + (bend(kind, y) - bend(kind, x)) * k);

@@ -123,7 +123,7 @@ it('takes cash to the cent, and never adds it to what came', async () => {
   await write('4.5');
   await press('Paid in cash');
   await write('20');
-  expect(text()).toContain('Change$15.50');
+  expect(text()).toContain('Change due$15.50');
   await press('Cash received');
   expect(takeCash.mock.calls[0]![0]).toMatchObject({ minor: '450', given: '2000' });
   await press('Back');
