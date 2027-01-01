@@ -1,5 +1,5 @@
-await t.go('/'); await page.waitForTimeout(5000); await t.snap('v-home-again');
-const a=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-await t.go('/money'); await page.waitForTimeout(5000); await t.snap('v-money-again');
-const b=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-return [a.match(/.{0,80}(no stop loss|Server, at).{0,60}/gi), b.match(/.{0,80}(no stop loss|on our server).{0,90}/gi)];
+globalThis.mm = await kit.metamask();
+await kit.signUp(mm.t, kit.freshTester());
+await mm.t.go('/money'); await mm.t.page.waitForTimeout(3000);
+await mm.t.snap('w-other-money');
+return (await mm.t.page.locator('body').innerText()).replace(/\n+/g,' | ').match(/.{0,200}find .{0,120}/gi);
