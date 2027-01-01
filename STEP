@@ -1,6 +1,5 @@
-await t.snap('pay-who');
-await page.getByRole('option', { name: /trader_28e5/ }).or(page.getByRole('button', { name: /trader_28e5/ })).first().click();
-await page.waitForTimeout(2000);
-await t.snap('pay-who2');
+await page.getByRole('button', { name: /^Review/ }).click();
+await page.waitForTimeout(3000);
+await t.snap('pay-review');
 const s = await page.locator('body').innerText();
-return (s.split('To an address').pop()).slice(0,500);
+return { text: (s.split('To an address').pop()).slice(0,700), buttons: (await page.getByRole('button').allInnerTexts()).filter(x=>/hold|pay|send|confirm|review|back/i.test(x)) };
