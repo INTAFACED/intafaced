@@ -1,1 +1,1 @@
-const b=await home('phone');return Promise.all([t,b].map(async a=>[await a.page.getByLabel('Per purchase',{exact:true}).inputValue(),await a.page.getByLabel('Per day',{exact:true}).inputValue()]))
+const h=await home('phone');return Promise.all([t,h].map(async a=>{await a.go('/my/card');return [await a.page.getByLabel('Per purchase',{exact:true}).inputValue({timeout:6500}),await a.page.getByLabel('Per day',{exact:true}).inputValue({timeout:3500})]}))
