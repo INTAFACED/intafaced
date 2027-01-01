@@ -176,6 +176,74 @@ fn a_shop_gets_its_rupiah_once_and_the_bill_is_never_paid_again() {
     assert_eq!(home.get("payees"), Some(&Json::Array(Vec::new())));
 }
 
+fn quote(k: &Kit, user: &str, shop: &Json, minor: &str) -> Answer {
+    call(
+        k,
+        user,
+        CUSTOMER,
+        "bankPay.quote",
+        &Json::obj([
+            ("payee", Json::str(text(shop, "payee"))),
+            ("minor", Json::str(minor)),
+        ]),
+    )
+}
+
+#[test]
+fn somebody_new_reads_the_bill_and_what_is_missing_and_pays_it_once_the_dollars_came() {
+    let bank = PretendBank::start();
+    let Some(k) = open(&bank) else { return };
+    let new = uuid();
+    let code = code_of(&k, "Simulated Kopi Satu");
+    let open = call(&k, &new, CUSTOMER, "bankPay.shopsOpen", &Json::Null).ok();
+    assert_eq!(open.get("open"), Some(&Json::Bool(true)));
+    let shop = scan(&k, &new, &code);
+    assert_eq!(text(&shop, "minor"), "45000");
+    let price = quote(&k, &new, &shop, "45000").ok();
+    assert_eq!(text(&price, "debit"), "243");
+    let preview = price.get("preview").unwrap();
+    assert_eq!(text(preview, "missing"), "243");
+    assert_eq!(text(preview, "nowLeft"), "1000");
+    // Reading opens no account, and nothing goes out without one.
+    assert!(
+        k.money()
+            .0
+            .lock()
+            .book
+            .holding(&svc_bank::partner::AccountRef::main(&new, "USDC"))
+            .is_none()
+    );
+    let id = uuid();
+    let bill = Pay {
+        id: &id,
+        code: &code,
+        minor: "45000",
+        debit: "243",
+    };
+    assert_ne!(pay(&k, &new, &shop, &bill).0, 200);
+    assert_eq!(count(&k, "SELECT count(*) FROM bank.shop_payments"), 0);
+    // A part of it came, then all of it: the same code is still good.
+    k.money().fund(&new, None, "USDC", "1");
+    crate::support::switch(k.money().0, &new, |s| "off".clone_into(&mut s.custody));
+    let price = quote(&k, &new, &shop, "45000").ok();
+    assert_eq!(text(price.get("preview").unwrap(), "missing"), "143");
+    k.money().fund(&new, None, "USDC", "1.43");
+    let price = quote(&k, &new, &shop, "45000").ok();
+    assert_eq!(price.get("preview").unwrap().get("missing"), None);
+    assert_eq!(text(&pay(&k, &new, &shop, &bill).ok(), "stage"), "arrived");
+    assert_eq!(has(&k, &new), "0");
+}
+
+#[test]
+fn an_account_that_is_switched_off_is_no_new_one() {
+    let bank = PretendBank::start();
+    let Some(k) = open(&bank) else { return };
+    let code = code_of(&k, "Simulated Kopi Satu");
+    let shop = scan(&k, HOLDER, &code);
+    crate::support::switch(k.money().0, HOLDER, |s| "on".clone_into(&mut s.custody));
+    assert_ne!(quote(&k, HOLDER, &shop, "45000").0, 200);
+}
+
 #[test]
 fn a_lost_answer_is_looked_up_and_dollars_for_a_closed_shop_come_back_once() {
     let bank = PretendBank::start();

@@ -3,10 +3,12 @@ import { act, type ComponentProps } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../../base/still.ts';
-import type { Plug } from '../../../plug.ts';
+import type { Known, Plug } from '../../../plug.ts';
+import type { Move } from '../../../plug/money.ts';
 import type { BankOrder, BankPart, TillShop } from '../../../plug/rooms/bank.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { HouseIs } from '../../columns/kit.tsx';
+import type { Page } from '../../columns/trail.ts';
 import { ShopPay, scan } from './shop-pay.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -31,17 +33,19 @@ const plug = partial<Plug>({
   positions: still({ is: 'loading' }),
   person: partial<NonNullable<Plug['person']>>({ standing: still({ is: 'unknown', why: '' }) }),
 });
-async function draw(bank: Partial<BankPart>, id?: string) {
+async function draw(bank: Partial<BankPart>, id?: string, more: Partial<Plug> = {}) {
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host),
-    to = vi.fn<(where: string) => void>();
+    to = vi.fn<(where: string) => void>(),
+    bring = vi.fn<(page: Page | null) => void>();
   await act(async () =>
     root.render(
-      <HouseIs.Provider value={partial<ComponentProps<typeof HouseIs.Provider>['value']>({ plug })}>
+      <HouseIs.Provider value={partial<ComponentProps<typeof HouseIs.Provider>['value']>({ plug: { ...plug, ...more } })}>
         <ShopPay
           engine={partial<PayPart>({ bank: partial<BankPart>(bank), scan: () => null })}
           id={id}
           to={to}
+          bring={bring}
           hold={({ off, go, words }) => (
             <button type="button" className="holds" disabled={off} onClick={go}>
               {words}
@@ -57,6 +61,7 @@ async function draw(bank: Partial<BankPart>, id?: string) {
     press: (words: string) => [...host.querySelectorAll('button')].find((one) => one.textContent === words)?.click(),
     holds: () => host.querySelector<HTMLButtonElement>('.holds'),
     to,
+    bring,
     end: () => act(() => root.unmount()),
   };
 }
@@ -77,6 +82,81 @@ it('says the price, the rate and the rounding before the hold, and looks a lost 
   expect(sent).toMatchObject({ minor: '45000', debit: '243', currency: 'IDR', firstMs: 'now', shopCode: 'the code' });
   expect(page.to).toHaveBeenCalledWith(`shop/${sent.id}`);
   page.end();
+});
+/** Trading has dollars, and a move from there costs a dollar. */
+function trading() {
+  const first: Known<Move[]> = { is: 'known', at: 1, value: [] },
+    told = new Set<() => void>();
+  let now = first;
+  const moves = { read: () => now, watch: (f: () => void) => (told.add(f), () => told.delete(f)) },
+    preview = vi.fn(() => ({ fee: '1', problems: [] }));
+  return {
+    money: partial<NonNullable<Plug['money']>>({ ways: still({ is: 'loading' }), moves: moves as never, preview: preview as never }),
+    preview,
+    turn: (value: Partial<Move>[]) =>
+      act(async () => {
+        now = { is: 'known', at: 2, value: value as Move[] };
+        for (const f of told) f();
+      }),
+  };
+}
+it('shows somebody without money in Spending the whole bill, and brings just what is missing from Trading', async () => {
+  scan('a code for somebody new');
+  let missing: string | undefined = '243';
+  const { money, preview, turn } = trading(),
+    page = await draw(
+      {
+        shop: async () => shop,
+        quote: async (payee, minor) => {
+          const price = await quote(payee, minor);
+          return { ...price, preview: { ...price.preview!, ...(missing ? { missing } : {}) } };
+        },
+      },
+      undefined,
+      { money },
+    );
+  for (const words of ['Rp 45,000', 'You pay$2.43', 'From Spending$0.00', 'Spending is $2.43 short.', 'Includes a $1.00 fee.'])
+    expect(page.text()).toContain(words);
+  expect(page.text()).not.toContain('can’t be checked');
+  expect(page.holds()).toBeNull();
+  await act(async () => page.press('Move $3.43 from Trading'));
+  expect(page.bring).toHaveBeenLastCalledWith({ k: 'shift', from: 'trading', to: 'spending', amount: '3.43' });
+  expect(preview).toHaveBeenLastCalledWith(expect.objectContaining({ amount: '3.43', to: 'spending' }));
+  // On its way: nobody is asked to bring it again.
+  await turn([{ id: 'm', from: { where: 'trading' }, to: { where: 'spending' }, state: 'moving', arrives: '2.43' } as Partial<Move>]);
+  expect(page.text()).toContain('$2.43 is on its way from Trading');
+  expect(page.text()).not.toContain('Move $3.43');
+  // It came: back to the same bill, ready to be paid.
+  missing = undefined;
+  await turn([]);
+  await act(async () => undefined);
+  expect(page.bring).toHaveBeenLastCalledWith(null);
+  expect(page.holds()!.disabled).toBe(false);
+  expect(page.holds()!.textContent).toBe('Hold to pay $2.43');
+  page.end();
+});
+it('asks nobody to move money for a bill that couldn’t be paid with it either', async () => {
+  for (const [more, words] of [
+    [{ nowLeft: '1' }, 'Only $1.00 more can leave Spending right now.'],
+    [{ notNow: true as const }, 'Shops can’t be paid right now.'],
+  ] as const) {
+    scan('a code above the limit');
+    const page = await draw(
+      {
+        shop: async () => shop,
+        quote: async (payee, minor) => {
+          const price = await quote(payee, minor);
+          return { ...price, preview: { ...price.preview!, missing: '243', ...more } };
+        },
+      },
+      undefined,
+      { money: trading().money },
+    );
+    expect(page.text()).toContain(words);
+    expect(page.text()).not.toContain('from Trading');
+    expect(page.holds()!.disabled).toBe(true);
+    page.end();
+  }
 });
 it('says before the hold that the shop can’t be paid right now', async () => {
   scan('a third code');

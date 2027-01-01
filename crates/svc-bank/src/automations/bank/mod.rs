@@ -201,22 +201,23 @@ impl Bank {
             service_kit::money::Amount::from_scaled(i128::from(cents) * orders::CENT),
             now,
         )?;
-        let bank = d.t.custody.bank_for(user).ok_or_else(unavailable)?;
-        let room = bank.bill_room(user, now)?;
+        let room = match d.t.custody.bank_for(user) {
+            Some(bank) => bank.room(user, now)?,
+            None => d.t.custody.before_first(user, now)?,
+        };
         let mut preview = Json::obj([
             ("atMs", Json::str(now.0.to_string())),
             ("perDollar", Json::str(field(&charge, "perDollar")?)),
             (
                 "dayLeft",
-                Json::str(service_kit::money::format_amount(room)),
+                Json::str(service_kit::money::format_amount(room.bills)),
             ),
             (
                 "nowLeft",
-                Json::str(service_kit::money::format_amount(bank.day_room(user, now)?)),
+                Json::str(service_kit::money::format_amount(room.day)),
             ),
         ]);
-        let free = bank.free_now(&crate::partner::AccountRef::main(user, "USDC"), now)?;
-        let missing = i128::from(cents) - free.scaled() / orders::CENT;
+        let missing = i128::from(cents) - room.free.scaled() / orders::CENT;
         if missing > 0
             && let Json::Object(fields) = &mut preview
         {
@@ -251,7 +252,15 @@ impl Bank {
         let user = p.user_id.as_str();
         // A shop gets rupiah from the partner, so it needs no Spending of its own.
         let is_till = ctx.call.path.starts_with("bankPay.till");
-        if !is_till && d.t.custody.bank_for(user).is_none() {
+        // Somebody new reads a shop's code and its price before their first dollars are here. Nothing moves by that.
+        let only_reads = matches!(
+            ctx.call.path,
+            "bankPay.shop" | "bankPay.shopCodes" | "bankPay.shopsOpen" | "bankPay.quote"
+        );
+        if !is_till
+            && d.t.custody.bank_for(user).is_none()
+            && !(only_reads && d.t.custody.is_new(user)?)
+        {
             return Err(unavailable());
         }
         let v = |k| text(&ctx.input, k);

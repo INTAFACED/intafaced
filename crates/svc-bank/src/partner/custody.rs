@@ -253,9 +253,55 @@ impl<'a> Custody<'a> {
                 partner,
             })
     }
+
+    /// Nobody ever had an account here under this name, and the book is sure of it. An account that is switched off, or one that
+    /// this book can't answer for, is never taken for that.
+    pub(crate) fn is_new(&self, user: &str) -> Result<bool, Refusal> {
+        let Some(partner) = self.partner else {
+            return Ok(false);
+        };
+        let state = partner.lock();
+        state.sure()?;
+        Ok(!state.board.knows(user)
+            && state
+                .book
+                .holding(&AccountRef::main(user, "USDC"))
+                .is_none())
+    }
+
+    /// What somebody new could pay with: nothing yet, and a whole day's room for it. What leaves their wallet counts for that day too.
+    pub(crate) fn before_first(&self, user: &str, now: Instant) -> Result<Room, Refusal> {
+        let partner = match self.partner {
+            Some(partner) if self.is_new(user)? => partner,
+            _ => return Err(super::partner_down()),
+        };
+        Ok(Room {
+            bills: super::fixed(super::DAILY_BILLS),
+            day: partner.smaller_room(user, super::fixed(super::DAILY_SEND), now)?,
+            free: service_kit::money::Amount::ZERO,
+        })
+    }
+}
+
+/// What a payment has to fit into at this moment.
+pub(crate) struct Room {
+    /// What can still be set aside for bills.
+    pub bills: service_kit::money::Amount,
+    /// What can still leave within a day.
+    pub day: service_kit::money::Amount,
+    /// What lies there and nothing else holds.
+    pub free: service_kit::money::Amount,
 }
 
 impl Held<'_> {
+    pub(crate) fn room(&self, user: &str, now: Instant) -> Result<Room, Refusal> {
+        Ok(Room {
+            bills: self.bill_room(user, now)?,
+            day: self.day_room(user, now)?,
+            free: self.free_now(&AccountRef::main(user, "USDC"), now)?,
+        })
+    }
+
     pub fn down(&self, user_id: &str) -> bool {
         self.partner.switches(user_id).down
     }

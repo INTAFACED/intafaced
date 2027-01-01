@@ -35,6 +35,7 @@ interface Flow {
   /** An ask that is answered has no form. */ readonly bare?: true;
   /** What stands over the form: its review, then what became of it, and between them the money that has to come over first. */
   readonly over: Extract<Page, { k: 'surepay' | 'paid' | 'suremoney' | 'move' }> | null;
+  /** It is for the shop's bill under it, which stays as it is. */ readonly till?: true;
   /** Where that money was missing: there it goes on. */ readonly goesOn?: Extract<Page, { k: 'surepay' }> | null;
 }
 function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
@@ -78,6 +79,18 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   useEffect(() => {
     if (kind === 'to' && id) set((was) => ({ n: (was?.n ?? 0) + 1, asked: { names: [id] }, over: null }));
   }, [kind, id]);
+  const bringToShop = (page: Page | null): void => {
+    if (page?.k === 'shift' && page.amount)
+      set({
+        n: 0,
+        asked: {},
+        bare: true,
+        till: true,
+        over: { k: 'suremoney', draft: { do: 'move', asset: 'USDC', amount: page.amount, from: page.from, to: page.to } },
+      });
+    else if (page?.k === 'move') set({ n: 0, asked: {}, bare: true, till: true, over: page });
+    else end();
+  };
   const prepared = usePrepared(kind === 'ai' && id ? id : null, (page) => {
     if (page.k === 'surepay' || page.k === 'paid') set((was) => ({ n: (was?.n ?? 0) + 1, asked: {}, bare: true, over: page }));
   });
@@ -104,17 +117,23 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
           {kind === 'invoice' && id ? (
             <Invoice key={id} engine={engine} id={id} back={() => to('')} />
           ) : kind === 'shop' ? (
-            <ShopPay
-              key={at}
-              engine={engine}
-              id={id}
-              to={to}
-              hold={({ off, go, words }) => (
-                <Hold off={off} go={go}>
-                  {words}
-                </Hold>
-              )}
-            />
+            <>
+              <div hidden={!!flow?.till}>
+                <ShopPay
+                  key={at}
+                  engine={engine}
+                  id={id}
+                  to={to}
+                  bring={bringToShop}
+                  hold={({ off, go, words }) => (
+                    <Hold off={off} go={go}>
+                      {words}
+                    </Hold>
+                  )}
+                />
+              </div>
+              {flow?.till ? <Flowing flow={flow} set={set} end={end} leaves={leaves} take={take} /> : null}
+            </>
           ) : bill ? (
             <Bill
               engine={engine}
@@ -269,7 +288,7 @@ function Flowing({
           className="m-copy"
           onClick={() => (isBringing ? goOn() : over?.k === 'surepay' && !flow.bare ? set({ ...flow, over: null }) : end())}
         >
-          {isBringing && (flow.goesOn || !flow.bare)
+          {isBringing && (flow.goesOn || flow.till || !flow.bare)
             ? 'Back to the payment'
             : over?.k === 'surepay' && !flow.bare
               ? 'Edit'
