@@ -3939,6 +3939,32 @@ live/rooms/borrow/index.ts
   =openNow → value.open | value
   =owed → owed
   does() → done
+live/rooms/index.ts
+  .now → value
+  =all → value | goes
+  =says → goes
+  =value → needs | value
+live/rooms/savings/index.ts
+  .dollars → value.dollars | value | dollars
+  during() → done
+live/rooms/savings/may-sign.ts
+  =at → dollars
+  =of → part
+live/rooms/savings/reading.ts
+  .watch → add#0:tell
+  .worth → worth
+  =beside → sub#1:there
+  =heardAt → max#1:at
+  =leaving → amount
+  =left → sub#1:units
+  =needOf → need
+  =units → amount
+  bring() → add#0:user | add#1:data.move
+  cameSince() dec#0 → free
+  cameSince() str#0 → sub#0:now | sub#1:then
+  canCome() → free
+  spare() dec#0 → free
+  spare() → sub#0:coming | sub#1:others
 live/say/coming.ts
   .watch → add#0:own ×3
 live/say/numbers-spoken.ts
@@ -10919,6 +10945,31 @@ ui/rooms/borrow/words.ts
   falls below $#, → round·ceil | round#0:price | round#1:digits | step
   isn’t enough for #, the least there is. → least
   takes() → max#0:needs | min#0:free | min#1:round·8·ceil | round#0:mul·ceil | mul#0:needs
+ui/rooms/savings/laptop.tsx
+  key=<Level → plan.keep
+ui/rooms/savings/parts.tsx
+  .most → offers.most
+  .now → value
+  =changed → plan.keep
+  =first → plan.keep | offers.keep
+  Available in wallet → free
+  Interest earned → earned
+  Kept in wallet → keep
+  Maximum in savings: → offers.most
+  Moves() cash#0 → amount ×2
+  Savings balance → worth
+  onChange=<input → currentTarget.value
+ui/rooms/savings/phone.tsx
+  key=<Level → plan.keep
+ui/rooms/savings/words.ts
+  #% a year. Variable, not g → hundredths·floor | hundredths#0:percent
+  =inIt → worth
+  =savedCents → add#0:worth
+  =over → sub#0:free | sub#1:keep
+  Wallet balance #. No deposit yet. Only mo → free
+  earned() cash#0 → neg#0:of | noBetter#0:of
+  nextSays() cash#0 → amount
+  nextSays() parse#0 → from
 ui/safe/picture.tsx
   .insetInlineStart → from
   .price → market | price
@@ -11318,6 +11369,9 @@ live/risk/own.ts → 27 | 1
 live/risk/walk-away.ts → 1 | 0
 live/risk/walk.ts → 10 | 5
 live/risk/worst-days.ts → 2 | 1
+live/rooms/index.ts → 10 | 5
+live/rooms/savings/may-sign.ts → 0 | 1
+live/rooms/savings/reading.ts → 4 | 5
 live/say/coming.ts → 3 | 6
 live/say/index.ts → 0 | 1
 live/say/numbers-spoken.ts → 2 | 0
@@ -11604,6 +11658,10 @@ ui/replay/own-trades.ts → 2 | 1
 ui/replay/receipt.ts → 1 | 0
 ui/replay/replay-plug.ts → 1 | 4
 ui/room-command.ts → 7 | 0
+ui/rooms/savings/laptop.tsx → 1 | 1
+ui/rooms/savings/parts.tsx → 3 | 6
+ui/rooms/savings/phone.tsx → 1 | 1
+ui/rooms/savings/words.ts → 0 | 4
 ui/safe/picture.tsx → 1 | 7
 ui/sheet/engine.ts → 21 | 7
 ui/sheet/figures.ts → 0 | 1
