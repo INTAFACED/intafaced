@@ -1,0 +1,28 @@
+const { execFileSync } = await import('node:child_process');
+const port = kit.here.door.split(':')[1];
+const rule = (a) => {
+  for (const d of ['--dport', '--sport']) execFileSync('sudo', ['-n', 'iptables', a, 'INPUT', '-i', 'lo', '-p', 'tcp', d, port, '-j', 'DROP']);
+};
+await t.go('/trade/futures');
+const reqs = new Map();
+let from = Infinity;
+const sec = (x) => ((x - from) / 1000).toFixed(0);
+page.on('request', (r) => reqs.set(r, { a: Date.now(), u: `${r.method()} ${new URL(r.url()).pathname.replace(/0x\w+|[0-9a-f-]{30,}/g, '*')} ${(new URL(r.url()).searchParams.getAll('ask')).length || ''}`, z: null }));
+const ended = (how) => (r) => { const o = reqs.get(r); if (o) { o.z = Date.now(); o.how = how; } };
+page.on('requestfailed', (r) => ended(r.failure()?.errorText)(r));
+page.on('requestfinished', ended('ok'));
+await page.waitForTimeout(15000);
+const syn = new Map();
+rule('-A');
+from = Date.now();
+try {
+  while (Date.now() - from < 90000) {
+    await page.waitForTimeout(500);
+    const out = execFileSync('ss', ['-tnH', 'state', 'syn-sent', 'dport', '=', `:${port}`], { encoding: 'utf8' });
+    for (const l of out.split('\n')) { const local = l.trim().split(/\s+/)[2]; if (local) { const s = syn.get(local) ?? { a: Date.now() }; s.z = Date.now(); syn.set(local, s); } }
+  }
+} finally { rule('-D'); }
+const back = Date.now();
+print('syn', [...syn.values()].map((s) => `${sec(s.a)}-${sec(s.z)}`).join(' '));
+await page.waitForTimeout(20000);
+for (const o of reqs.values()) if (o.a > from - 3000 ? o.a < back + 1000 : (o.z ?? Infinity) > from) print(`${sec(o.a)}..${o.z ? sec(o.z) : 'open'} ${o.u} ${o.how ?? ''}`);
