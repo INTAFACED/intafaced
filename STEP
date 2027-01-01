@@ -1,13 +1,13 @@
 page.setDefaultTimeout(12000);
 const txt = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
 const until = async (p, re, s) => { for (let i = 0; i < s * 4; i++) { const x = await txt(p); if (re.test(x)) return x; await p.waitForTimeout(250); } return 'NOT SEEN ' + (await txt(p)); };
-const name = globalThis.__name;
-await page.bringToFront(); await page.goto(kit.PUBLIC + '/my/pay'); await until(page, /You can send|You can spend/, 15);
-print('CARD ' + (/.{0,10}INTAFACED.{0,120}/.exec(await txt(page))?.[0]));
-await page.getByRole('textbox', { name: 'Pay to' }).fill(name + ' 10'); await page.waitForTimeout(2000);
-await page.getByRole('button', { name: new RegExp('^Pay @' + name) }).first().click(); await page.waitForTimeout(3000); await t.snap('friend-review-stopped');
-const dlg = page.getByRole('dialog').last(); const where = (await dlg.count()) ? dlg : page.locator('body');
-print('REVIEW ' + (await where.innerText()).replace(/\s*\n\s*/g, ' | ').slice(0, 900));
-print('OFF? ' + (await where.getByRole('button').evaluateAll((b) => b.map((x) => x.innerText.replace(/\n/g, ' ').slice(0, 40) + (x.disabled || x.getAttribute('aria-disabled') === 'true' ? ' [off]' : '')).join(' / '))).slice(0, 500));
-await page.goto(kit.PUBLIC + '/my/pay/shop'); await until(page, /In other countries/, 20); await page.locator('.py-tries').getByText('Kopitiam One').first().click();
-print('SHOP ' + (/Not a real payment.{0,520}/.exec(await until(page, /From your wallet|can’t be paid|paused/, 25))?.[0])); await t.snap('shop-stopped');
+await page.bringToFront(); await page.getByRole('button', { name: /^Hold to pay \$/ }).last().click({ delay: 1700 });
+print('SHOP HELD ' + (/Not a real payment.{0,520}/.exec(await until(page, /paused|Nothing was|Paid/, 15))?.[0])); await t.snap('shop-pressed-stopped');
+// a pass
+await page.goto(kit.PUBLIC + '/my/passes'); await until(page, /Coffee Two/, 20); await page.getByText('Coffee Two').first().click(); await page.getByLabel(/Price at the till/).fill('10'); await until(page, /Hold to pay \$/, 10);
+await page.getByRole('button', { name: /^Hold to pay \$/ }).last().click({ delay: 1700 }); print('PASS HELD ' + (/Not a real payment.{0,420}/.exec(await until(page, /paused|Nothing was|Not paid|on this pass/, 15))?.[0])); await t.snap('pass-pressed-stopped');
+// dollars to an address of their own goes on
+const to = '0x00000000000000000000000000000000000' + 'b0b1';
+await page.goto(kit.PUBLIC + '/money'); await until(page, /Withdraw/, 15); await page.getByRole('button', { name: 'Withdraw', exact: true }).first().click(); await page.waitForTimeout(1200);
+await page.getByRole('radio', { name: 'An address' }).first().click().catch(() => page.getByText('An address').first().click()); await page.waitForTimeout(600); await t.snap('send-form');
+print('FORM ' + (await page.locator('input').evaluateAll((a) => a.map((x) => x.placeholder + ':' + x.type).join(' / '))));
