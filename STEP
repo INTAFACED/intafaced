@@ -1,5 +1,5 @@
-await t.go('/');
-await t.ask('can i pay my rent');
-await t.snap('n-rent-q');
-const d = await page.evaluate(()=>[...document.querySelectorAll('[role=dialog],dialog,[role=listbox],[aria-modal=true]')].map(e=>e.getAttribute('role')+':'+e.getAttribute('aria-label')+' = '+e.innerText.replace(/\n+/g,' | ').slice(0,900)));
-return JSON.stringify(d,null,1);
+await page.getByRole('button',{name:/^Move \$8,50/}).first().click();
+await t.draws?.(5);
+await t.snap('n-rent-review');
+const x=await page.evaluate(()=>[...document.querySelectorAll('dialog[open],[role=dialog]')].filter(e=>e.offsetParent!==null&&e.innerText.trim()).map(e=>e.innerText.replace(/\n+/g,' | ').slice(0,700)));
+return JSON.stringify(x);
