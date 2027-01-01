@@ -1,7 +1,7 @@
 const p = await home('phone'), pg = p.page;
 await p.go('/money'); await pg.waitForTimeout(1500);
 await pg.getByRole('button',{name:'Pay',exact:true}).locator('visible=true').first().click().catch(()=>{}); await pg.waitForTimeout(1500);
-await pg.getByRole('button',{name:'To an address'}).locator('visible=true').first().click().catch(()=>{}); await pg.waitForTimeout(800);
+const to = pg.getByRole('textbox',{name:'Pay to'}).locator('visible=true').first(); await to.fill('0x4444444444444444444444444444444444444444'); await to.press('Enter'); await pg.waitForTimeout(2500); return (await pg.locator('body').innerText()).slice(-500) + JSON.stringify(await pg.locator('input:visible,button:visible').evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')||x.innerText||x.placeholder)));
 await pg.getByRole('textbox',{name:'To',exact:true}).locator('visible=true').first().fill('0x4444444444444444444444444444444444444444');
 await pg.getByRole('textbox',{name:/Amount \$|They get \$/}).locator('visible=true').first().fill('20'); await pg.waitForTimeout(1500);
 await pg.getByRole('button',{name:/^Review/}).locator('visible=true').first().click(); await pg.waitForTimeout(5000);
