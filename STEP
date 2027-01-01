@@ -1,12 +1,5 @@
-await page.getByRole('button', { name: 'Change price' }).click(); await page.waitForTimeout(1500);
-const i = page.locator('input:visible').last(); await i.fill('12.05'); await page.waitForTimeout(500);
-await t.snap('a-getpaid-price');
-const names = (await page.getByRole('button').allInnerTexts()).filter(x => /save|change|price|keep/i.test(x));
-await page.getByRole('button', { name: /^Save|^Change price|^Set/ }).last().click(); await page.waitForTimeout(4000);
-await t.snap('a-getpaid-priced');
-const a = await page.locator('body').innerText();
-const B = globalThis.b, bp = B.page; await bp.bringToFront();
-await bp.goto(globalThis.paylink); await bp.waitForTimeout(8000);
-await B.snap('b-pay-page');
+const B = globalThis.b, bp = B.page;
+await bp.getByRole('button', { name: 'Pay with your INTAFACED account' }).click(); await bp.waitForTimeout(6000);
+await B.snap('b-pay-account');
 const s = await bp.locator('body').innerText();
-return { names, a: a.slice(60,400), url: bp.url().replace(/#.*/,''), s: s.slice(0,900), btns: (await bp.getByRole('button').allInnerTexts()).slice(0,20) };
+return { s: s.slice(0,900), btns: (await bp.getByRole('button').allInnerTexts()).slice(0,20) };
