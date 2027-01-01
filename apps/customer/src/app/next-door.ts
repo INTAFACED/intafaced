@@ -1,4 +1,3 @@
-import { chosen } from '../next/speech/chosen';
 import { changedHands, pageSession } from '../features/session/page-session';
 import { MANUAL, pageAt } from './next-paths';
 import { stopped } from './stopped';
@@ -53,9 +52,7 @@ export async function openTheApp(): Promise<void> {
   // Anybody may read the manual, so nobody is asked who they are first.
   if (MANUAL.test(location.pathname)) return void (await import('../next/boot').then((next) => next.openManual()).catch(stopped));
   const atOnce = standsAtOnce();
-  // Whoever chose Spanish gets it with the first picture. Should it not come, the app stands in English.
-  const spoken = chosen() === 'es' ? import('../next/speech/app/follow').then((one) => one.speakChosen()).catch(() => false) : null;
-  const files = spoken ? Promise.all([import('../next/boot'), spoken]).then(([next]) => next) : import('../next/boot');
+  const files = import('../next/boot');
   // The page that this address opens comes with them. A failed fetch is told below, where it is waited for.
   files.then((next) => next.comeAlong()).catch(() => undefined);
   try {
