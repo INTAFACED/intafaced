@@ -9387,7 +9387,7 @@ ui/glass/stage-told.ts
   .fee → fee
   .lines → plug | a | week | month
   .most → nearest#0:most
-  =all → amount | value ×3 | max#0:from | max#1:from | to ×3 | result ×2 | add#0:change | add#0:trade | add#1:coins | add#1:change
+  =all → value ×5 | amount | result ×2 | to ×2 | add#0:change | add#0:trade | add#1:coins | add#1:change
   =at → mul·half-up | mul#0:mark | add#1:move
   =away → daily.away
   =booked → booked
@@ -9433,6 +9433,7 @@ ui/glass/stage-told.ts
   =open → profit ×2
   =other → plain#0:words | fee
   =out → value | from | to
+  =over → max#0:from | max#1:from | to
   =own → sub#0:coins | sub#1:bought
   =paid → fees
   =partial → value ×2
