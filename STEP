@@ -1,3 +1,3 @@
-await t.native.tap('Install'); await kit.wait(20000);
-await t.away(); await kit.wait(2000); print(t.snap('in-3'), await t.native.says());
+print(t.snap('in-4'), await t.native.says());
 print(t.native.shell('pm','list','packages').split('\n').filter(x=>/webapk/.test(x)).join());
+print(t.native.shell('logcat','-d').split('\n').filter(x=>/webapk|WebApk/i.test(x)).slice(-12).join('\n'));
