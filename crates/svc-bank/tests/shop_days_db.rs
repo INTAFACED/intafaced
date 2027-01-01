@@ -113,3 +113,45 @@ fn what_only_one_side_has_keeps_the_day_open_too() {
     assert!(named.contains("our book doesn’t have it, the partner’s statement says Rp 981,478"));
     assert!(named.contains(&format!("{id}: its $1.01 aren’t in our book")));
 }
+
+/// The shop's rupiah went back, and its customer's dollars are held up here. Both books of rupiah agree, and the day still doesn't close.
+#[test]
+fn a_refund_whose_dollars_have_not_come_back_keeps_the_day_open() {
+    let bank = PretendBank::start();
+    let Some(k) = open(&bank) else { return };
+    joins(&k, OTHER, "Kopi Satu", "Ubud").ok();
+    let sale = uuid();
+    let code = text(&till(&k, OTHER, &sale, "18522").ok(), "code");
+    let (shop, id) = (scan(&k, HOLDER, &code), uuid());
+    let bill = Pay {
+        id: &id,
+        code: &code,
+        minor: "18522",
+        debit: "100",
+    };
+    pay(&k, HOLDER, &shop, &bill).ok();
+    assert!(sales(&k, OTHER).0);
+    k.posting.freeze(true);
+    let back = Json::obj([
+        ("id", Json::str(uuid())),
+        ("sale", Json::str(&sale)),
+        ("minor", Json::str("18522")),
+    ]);
+    let _held = call(&k, OTHER, CUSTOMER, "bankPay.tillRefund", &back);
+    let again = |ms: i64| {
+        k.db.client()
+            .execute("UPDATE bank.shop_refunds SET retry_ms=$1", &[&ms])
+            .unwrap();
+    };
+    again(i64::MAX);
+    bank.rehearse(&["clock", DAY]);
+    assert_eq!(text(looked(&k).last().unwrap(), "state"), "open");
+    let named = differences(&k);
+    assert_eq!(named.len(), 1);
+    assert!(named[0].contains("its $1.00 aren’t in our book"));
+    k.posting.freeze(false);
+    again(0);
+    tick(&k);
+    assert_eq!(text(looked(&k).last().unwrap(), "state"), "closed");
+    assert!(differences(&k).is_empty());
+}
