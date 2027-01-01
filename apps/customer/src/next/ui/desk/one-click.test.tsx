@@ -22,11 +22,10 @@ import type {
   Underway,
 } from '../../plug';
 import { keeper } from '../../live/kept';
-import { AT_ONCE_MOST } from '../../base/at-once';
+import { agreedAs, AT_ONCE_MOST } from '../../base/at-once';
 import { Engine, Shell, type Popup } from './core';
 import { TicketLink } from './Link';
 import { Late, OneClick } from './one-click';
-import { AGREED } from './one-click-on';
 import { OneClickAsk, OneClickSetting } from './one-click-go';
 import { Book } from './parts/Book';
 import { Ticket } from './parts/Ticket';
@@ -37,6 +36,7 @@ vi.mock('./parts/Snapshot', () => ({ LastWeek: () => null, Snapshot: () => null 
 vi.mock('./parts/Exposure', () => ({ Exposure: () => null }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const AGREED = agreedAs({ market: false, most: AT_ONCE_MOST });
 const partial = <T,>(some: Partial<T>): T => some as T;
 function feed<T>(first: T) {
   let now = { is: 'known', value: first, at: Date.now() } as Known<T>;
@@ -113,7 +113,7 @@ const makePlug = () => {
       return { id: 'one', draft, words: 'TEST', until: Date.now() + 30_000, preview: looked(draft), ...said } as Reviewed;
     },
     send(reviewed, underway) {
-      sent.push({ draft: reviewed.draft, atOnce: underway?.atOnce === true });
+      sent.push({ draft: reviewed.draft, atOnce: !!underway?.atOnce });
       return answers(reviewed, underway);
     },
   });
@@ -330,6 +330,45 @@ describe('one-click trading', () => {
     await click(row('99.93'));
     await later(10);
     expect(sent).toHaveLength(2);
+  });
+
+  // Catches: a market order going out on a yes to limit orders, another worst price than the one beside the key, or a double press buying twice.
+  it('sends a market order only after a yes to that, up to their own size, and once', async () => {
+    says = { worst: '100.55' };
+    answers = async (_, underway) => (underway?.left(), { result: 'accepted', filled: '5', price: '100.06', orders: [], protected: true });
+    await turnOn();
+    await type('Size', '500');
+    await later(600);
+    expect(document.querySelector('.orderAction .oneClick')!.textContent).toContain('Market orders open their review');
+    await click(document.querySelector('.ticketPreferences button'));
+    await click([...document.querySelectorAll('[role="switch"]')].at(-1));
+    await type('Largest order', '502.74');
+    await click(button('Save'));
+    await later(600);
+    expect(document.querySelector('.orderAction .oneClick')!.textContent).toContain('Over $502.74: opens its review');
+    await click(document.querySelector('.ticketPreferences button'));
+    await type('Largest order', '502.75');
+    await click(button('Save'));
+    await later(600);
+    expect(key().textContent).toBe('Buy 5 X now');
+    expect(document.querySelector('.orderAction .oneClick')!.textContent).toContain('Buy 5 X at market · worst 100.55 · stop');
+    await click(key());
+    await later(600);
+    await click(key());
+    await later(100);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ atOnce: true, draft: { kind: 'market', price: '100.55', size: { in: 'base', amount: '5' } } });
+    expect(said()).toContain('Bought 5 X at 100.06');
+    expect(said()).toMatch(/stop [\d.]+\. This press sent nothing\./);
+    expect(button('Take it back')).toBeUndefined();
+    // Only part of it got in before the worst price: what is missing is said, and nothing of it is waiting.
+    answers = async () => ({ result: 'accepted', filled: '2', price: '100.50', orders: [], protected: true });
+    await later(1_100);
+    await click(key());
+    await later(100);
+    expect(sent).toHaveLength(2);
+    expect(said()).toContain('Bought 2 X at 100.50. The rest wasn’t filled: the price went past 100.55');
+    expect(button('Take it back')).toBeUndefined();
   });
 
   // Catches: a lost answer offered as a new try, or an order leaving long after the press.

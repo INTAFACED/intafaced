@@ -5,6 +5,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import { answersTo } from '../../base/answer-to.ts';
+import { AT_ONCE_MOST } from '../../base/at-once.ts';
 import { dollars } from '../../base/dollars.ts';
 import type { Market, Plug } from '../../plug.ts';
 import { plain } from '../columns/kit.tsx';
@@ -12,7 +13,7 @@ import { tellPressed } from '../columns/landed.ts';
 import { useLeft } from '../columns/left.ts';
 import { price as shown, useFeed, usePlug, useShell, val } from '../desk/core.tsx';
 import { AGREED_PHONE, useOneClick } from '../desk/one-click-on.ts';
-import { deskOf, exitsOf, MOST, named, orderOf, press, STAYS_MS, warm, WHY } from '../desk/one-click-send.ts';
+import { deskOf, exitsOf, named, orderOf, press, STAYS_MS, toRead, upTo, warm, whyNot } from '../desk/one-click-send.ts';
 import type { Plan } from '../desk/parts/plan.ts';
 import { toldOf } from '../desk/told.ts';
 import { Hold } from '../glass/hold.tsx';
@@ -51,10 +52,10 @@ export function useHolds(m: Market, t: Plan, at: number): Holds | null {
     desk = deskOf(p),
     going = useSyncExternalStore(desk.watch, () => desk.said()?.is === 'going');
   if (!on || m.kind !== 'perp') return null;
-  const own = orderOf(p, m, t, null);
+  const own = orderOf(p, m, t, null, on);
   if (!own) return null;
   const begins = (): void => warm(p, own);
-  if (own.why !== null) return { button: null, line: WHY[own.why], begins };
+  if (own.why !== null) return { button: null, line: whyNot(own.why, on), begins };
   const d = own.draft,
     ends = exitsOf(own, m),
     hands = {
@@ -96,7 +97,7 @@ export function useHolds(m: Market, t: Plan, at: number): Holds | null {
             tellPressed(d);
             if (!press(p, m, own, hands, { detail: 1 })) {
               tellPressed(null);
-              review(d);
+              review(toRead(d));
             }
           }}
         >
@@ -161,7 +162,7 @@ export function HoldSwitch({ m }: { m: Market }): JSX.Element | null {
         type="button"
         role="switch"
         className="p-switch"
-        aria-checked={on}
+        aria-checked={!!on}
         onClick={() => {
           tick(6);
           if (on) shelf.set(null);
@@ -174,8 +175,8 @@ export function HoldSwitch({ m }: { m: Market }): JSX.Element | null {
       {asks && !on ? (
         <>
           <p>
-            Holding the order button sends a limit order up to {MOST} straight to the exchange, without its review. Price, stop and target
-            stand over the button. Every other order still opens its review.
+            Holding the order button sends a limit order up to {upTo({ market: false, most: AT_ONCE_MOST })} straight to the exchange,
+            without its review. Price, stop and target stand over the button. Every other order still opens its review.
           </p>
           <div>
             <button type="button" className="press" onClick={() => ask(false)}>

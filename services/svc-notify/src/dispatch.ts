@@ -529,12 +529,17 @@ function outbound(
     title,
     body,
     ...(quiet ? { quiet } : {}),
-    ...(push ? { ...tagOf(notification), at: notification.createdAt } : {}),
+    ...(push ? { ...tagOf(notification), ...momentOf(notification), at: notification.createdAt } : {}),
     href: notification.href,
     locale: normaliseLocale(locale),
     address,
     idempotencyKey: `${notification.id}:${channel}${device}`,
   };
+}
+
+function momentOf({ params: { from, fromAt } }: Notification): Pick<OutboundMessage, 'moment'> {
+  const at = typeof fromAt === 'string' ? Date.parse(fromAt) : NaN;
+  return typeof from === 'string' && from && !Number.isNaN(at) ? { moment: { text: from, at } } : {};
 }
 
 /** The order's own name holds the wallet's address, so a phone gets only its fingerprint. */

@@ -3,10 +3,11 @@
  * own ticket (`usePlan`): the same rules, the same words for what is missing and the same order in the end. Here it is only drawn for one thumb.
  */
 import { useLayoutEffect, useEffectEvent, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import { slipSaid } from '../../base/slippage.ts';
 import { noBetter } from '../../base/cents.ts';
 import { div, sub, toPixel } from '../../base/dec.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
-import { atStop, winsAt } from '../../base/exits.ts';
+import { losesAt, winsAt } from '../../base/exits.ts';
 import { when as at_ } from '../../base/locale.ts';
 import { LOSS_SHARES } from '../../base/loss.ts';
 import { oneLineOn } from '../../base/one-line.ts';
@@ -258,7 +259,7 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
   const sums = shownOpenSums(v),
     slips = useSlips(t.canSpread && !t.spread ? v : null),
     danger = useDanger(plug, t.draft ?? IDLE, m, false),
-    s = atStop(v),
+    s = losesAt(t.draft, v),
     wins = winsAt(v),
     /** How far the thumb stands along the slider for an amount that was typed: only its place, no figure that is said. */
     used = sums.margin && t.free && valid(t.free) ? (toPixel(sums.margin) / toPixel(t.free)) * 100 : 0,
@@ -676,7 +677,9 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
                 ) : null}
               </>
             )}
-            {way === 'market' && v.worst ? <Fact name="Worst price">{priced(m, v.worst)}</Fact> : null}
+            {way === 'market' && v.worst ? (
+              <Fact name="Worst price">{[priced(m, v.worst), slipSaid(v)].filter(Boolean).join(' · ')}</Fact>
+            ) : null}
             {v.fee ? <Fact name="Est. fee">{costs(v.fee)}</Fact> : null}
             {!selected && sums.margin != null ? <Fact name="Margin">{cash(sums.margin)}</Fact> : null}
             {!selected && !(against && !v.liquidation.after && !v.noLiquidationAfter) ? (

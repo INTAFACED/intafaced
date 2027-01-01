@@ -546,7 +546,9 @@ describe('one confirmation puts money in once', () => {
     const tab = w.tab();
     const made = await reviewed(tab, into());
     expect(made.words).toBe('Move 50 USDC from your wallet to trading. It’s there in about 60 seconds.');
-    expect(made.steps[0]).toBe('Your wallet signs and sends it on Base Sepolia. The network takes about 0.000065 ETH for that');
+    expect(made.steps[0]).toBe(
+      'Your wallet signs and sends it on Base Sepolia. The network takes about 0.000065 ETH for that, and never more than 0.000195',
+    );
     await Promise.all([tab.send(made), tab.send(made), tab.send(made)]);
     expect(w.chain.sent).toMatchObject([{ units: 50_000_000n, count: 4, to: w.state.door }]);
     expect(w.row()).toMatchObject({ listed: `deposit:${w.chain.sent[0]!.hash}`, move: { state: 'moving' } });

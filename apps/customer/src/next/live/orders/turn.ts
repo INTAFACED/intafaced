@@ -111,6 +111,7 @@ export function planFlip(f: Facts, depth: Depth | null = null): Planned {
   if (last?.do !== 'order' || before.length > 0)
     return no('next.not_here', `This ${coin} ${old} can't be reversed here. Close it, then open a ${now}.`);
   const { preview: gets } = opening.plan;
+  const worst = further(closing.order.side, out.plan.preview.worst, gets.worst);
   const preview: Preview = {
     ...gets,
     effect: 'turns',
@@ -120,7 +121,9 @@ export function planFlip(f: Facts, depth: Depth | null = null): Planned {
     fee: plus(out.plan.preview.fee, gets.fee),
     feeParts: undefined,
     inAndOut: undefined,
-    worst: further(closing.order.side, out.plan.preview.worst, gets.worst),
+    worst,
+    // How far that is belongs to the one of the two it is the worst price of.
+    slip: worst === out.plan.preview.worst ? out.plan.preview.slip : gets.slip,
     exits: { stop, target },
     liquidation: { before: blank(f).liquidation.before, after: gets.liquidation.after },
     before: blank(f).before,

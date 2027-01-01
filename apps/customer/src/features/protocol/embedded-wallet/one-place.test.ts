@@ -23,6 +23,7 @@ const MAY: Readonly<Record<string, string>> = {
   'apps/customer/src/features/protocol/embedded-wallet/embedded-provider.ts': 'the door for other pages: it passes their questions on',
   'packages/contracts/src/protocol-embedded-wallet.ts': 'the list of questions that our service passes on',
   'services/svc-protocol/src/embedded-wallet/node-send.ts': 'whether the network knows it already, before it is handed in again',
+  'services/svc-protocol/src/embedded-wallet/two-nodes.ts': 'what several nodes say together: it decides nothing about a transaction',
   'services/svc-protocol/src/numbers-over.ts':
     'whether the same thing can still go in under another number, for the everyday wallet and the main key alike',
   'services/svc-protocol/src/embedded-wallet/exits.ts': 'which numbers of a wallet an exit may still use',

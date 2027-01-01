@@ -39,8 +39,24 @@ import type { ApiClient } from '../../../shared/api';
 import { inCompany, untilBeat } from '../../../shared/together';
 import { partsInCents } from '../../base/exits';
 import { goodUntil } from '../../base/good-until';
+import type { OwnSlips } from '../../base/slippage';
 import { stopNoun } from '../../base/stop-words';
-import type { Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Problem, Refused, Reviewed, Short, Underway } from '../../plug';
+import type {
+  AtOnce,
+  Draft,
+  Guard,
+  Hold,
+  Known,
+  Live,
+  MarketId,
+  Outcome,
+  Preview,
+  Problem,
+  Refused,
+  Reviewed,
+  Short,
+  Underway,
+} from '../../plug';
 import type { Rules } from '../../plug/rest';
 import type { Allow, Offered } from '../access';
 import { cell } from '../cell';
@@ -204,6 +220,8 @@ export interface OrdersDeps {
     market: Facts['market'],
     set: Facts['leverage'],
   ) => { readonly leverage: string; readonly marginMode: 'cross' | 'isolated' | null };
+  /** How far the person lets an order at the market go, where it says nothing of its own. */
+  readonly slips?: () => OwnSlips;
   /** What the open trade in a market made or lost so far, as far as the account's own reads reach back. */
   readonly soFar?: (market: string) => SoFar | null;
   /** What the exchange works off over time: as the screen has it, and as it is now, for a review. */
@@ -338,8 +356,8 @@ interface Way {
   readonly over: AbortSignal;
   /** From here on it can't be taken back, and only its answer ends it. Throws when it is over already. */
   readonly leaves: () => void;
-  /** Nobody read its review (`Underway.atOnce`). */
-  readonly atOnce: boolean;
+  /** Nobody read its review (`Underway.atOnce`): what it may be. */
+  readonly atOnce: AtOnce | undefined;
 }
 /** Notes what is about to leave the browser. It throws when that can't be kept or the send is over, and then nothing leaves. */
 export interface Note {
@@ -445,6 +463,7 @@ export function createOrders(deps: OrdersDeps) {
     soFar,
     overTime,
     usual,
+    slips,
     lists,
     watchActing,
     whole,
@@ -1207,7 +1226,7 @@ export function createOrders(deps: OrdersDeps) {
   };
   const rated = (facts: Facts): Facts => {
     const rate = rateIn(facts.market);
-    return rate === undefined ? facts : { ...facts, rate };
+    return { ...facts, ...(slips ? { slips: slips() } : {}), ...(rate === undefined ? {} : { rate }) };
   };
   const shownPlan = (plan: Plan, { rate }: Facts): Plan => (rate === undefined ? plan : planInDollars(plan, rate));
   /** What the person reads and confirms. Only what this makes can be sent. */
@@ -1511,7 +1530,7 @@ export function createOrders(deps: OrdersDeps) {
     if (underway?.stop.aborted) stopped();
     const timer = setTimeout(() => end(TOO_SLOW), SEND_MS);
     try {
-      return await unlessOver(over.signal, () => run({ over: over.signal, leaves, atOnce: underway?.atOnce === true }));
+      return await unlessOver(over.signal, () => run({ over: over.signal, leaves, atOnce: underway?.atOnce }));
     } finally {
       clearTimeout(timer);
       underway?.stop.removeEventListener('abort', stopped);
@@ -1601,7 +1620,7 @@ export function createOrders(deps: OrdersDeps) {
     if (away) return away;
     const rule = await unread;
     if (way.atOnce && !rule) return refused(TOO_SLOW);
-    const why = rule?.needsReview(mine.plan.steps, now.facts) ?? (await noRoom(mine.plan, now.facts));
+    const why = (way.atOnce && rule?.needsReview(mine.plan.steps, now.facts, way.atOnce)) ?? (await noRoom(mine.plan, now.facts));
     if (why) return refused(why);
     if (mine.plan.priced) {
       // Ask about the same order. Keep the original review time for the duplicate check.
@@ -1693,7 +1712,7 @@ export function createOrders(deps: OrdersDeps) {
       plans.set(mine.id, hold);
       tellHolds();
     };
-    const note: Note = Object.assign(noted, { over: way.over, elsewhere, stops, atOnce: rule?.AT_ONCE_MOST });
+    const note: Note = Object.assign(noted, { over: way.over, elsewhere, stops, atOnce: way.atOnce && rule?.mostOf(way.atOnce) });
     let main: Extract<Sent, { is: 'taken' }> | null = null;
     let stopped: Refusal | null = null;
     let ordered = false;
@@ -2739,6 +2758,8 @@ export function createOrders(deps: OrdersDeps) {
     seen: (market: string): Facts | null => known.get(market) ?? null,
     /** How the next trade in a market would stand. Asking reads it: "ETH isolated" names one that no page may have looked at. */
     leverage: (market: string): Facts['leverage'] | null => glanceAt(market)?.leverage ?? null,
+    /** How far an order at the market may go at the most, in hundredths of a percent, as it was read last. */
+    slipCap: (): string | null => newest()?.capBps ?? null,
     /** What this draft would use there, from what was read last: its own leverage and margin where it says them. */
     terms(market: string, draft: Draft): Facts['leverage'] | null {
       const facts = known.get(market);

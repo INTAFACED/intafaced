@@ -76,13 +76,15 @@ export function feeAhead({ fee, gas, way }: Pick<MoneyPreview, 'fee' | 'gas' | '
   if (!paysNetwork(way)) return inside ?? 'None';
   // a wallet that sends its network's own coin keeps back more of it than the network takes
   if (gas?.asset === way.asset) return `${inside ?? sumIn(gas.asset, gas.amount)} at most`;
+  const { amount, worth } = gas?.most ?? gas ?? { amount: '0', worth: null };
+  const upTo = gas?.most ? 'at most' : 'about';
   const network = !gas
     ? 'the network’s own'
-    : gas.worth === null
-      ? `about ${sumIn(gas.asset, gas.amount)}`
-      : cmp(gas.worth, '0.01') < 0
+    : worth === null
+      ? `${upTo} ${sumIn(gas.asset, amount)}`
+      : cmp(worth, '0.01') < 0
         ? 'less than $0.01'
-        : `about ${costs(gas.worth)}`;
+        : `${upTo} ${costs(worth)}`;
   return inside ? `${inside} and ${network}` : big(network);
 }
 

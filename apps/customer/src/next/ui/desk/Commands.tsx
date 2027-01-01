@@ -634,9 +634,21 @@ export function Commands({
                 'instant orders',
                 'fast orders',
               ],
-              also: 'one press instant limit order without review confirm perpetuals',
+              also: 'one press instant limit market order without review confirm perpetuals',
               now: () => (clickOn ? 'On' : 'Off'),
               go: () => popup('oneClick'),
+            },
+          ]
+        : []),
+      ...(p.slippage
+        ? [
+            {
+              id: 'slippage',
+              title: 'Max slippage',
+              kind: 'setting' as const,
+              called: ['slippage', 'my slippage', 'slippage limit', 'worst price'],
+              also: 'market order close largest limit percent',
+              go: () => popup('slippage'),
             },
           ]
         : []),
@@ -861,6 +873,7 @@ export function Commands({
     market,
     clickOn,
     clickOffered,
+    p.slippage,
     payOut,
     paySays,
   ]);

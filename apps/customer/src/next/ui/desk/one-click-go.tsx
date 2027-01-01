@@ -1,25 +1,31 @@
 /** What sends at one press, and what is drawn around it. The switch, and what the desk asks here, stand in `one-click.tsx`. */
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type MouseEvent, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type RefObject } from 'react';
 import type { Stored } from '../../base/kept';
 import { answersTo } from '../../base/answer-to';
+import { agreedAs, agreedIn, AT_ONCE_MOST } from '../../base/at-once';
+import { cmp } from '../../base/dec';
 import { dollars } from '../../base/dollars';
-import type { Dec, Market, Plug } from '../../plug';
+import type { AtOnce, Dec, Market, Plug } from '../../plug';
 import { Card } from './card';
 import { useAccountScope, useFeed, usePlug, useShell, val } from './core';
-import { AGREED, trades, useOneClick } from './one-click-on';
+import { Switch } from './look';
+import { Field } from './look/Field';
+import { trades, useOneClick } from './one-click-on';
 import {
   ahead,
   deskOf,
   exitsOf,
-  MOST,
   named,
   orderOf,
   press,
   STAYS_MS,
   tone,
+  toRead,
+  upTo,
   waitsFor,
   warm,
-  WHY,
+  whyNot,
+  withIt,
   type Ready,
   type Ticket,
 } from './one-click-send';
@@ -30,7 +36,6 @@ import './one-click.css';
 
 /** The key said "Review" until this long ago: a press that was on its way then was meant for the review. */
 const READ_MS = 400;
-
 const turnOff = (shelf: Stored<string | null>, tell: ReturnType<typeof useShell>['tell']): void => {
   shelf.set(null);
   tell('One-click trading is off. Every order opens its review.', true);
@@ -47,36 +52,74 @@ export function OneClickSetting() {
           One-click trading: {on ? 'on' : 'off'}
         </button>
       </div>
-      <small>{on ? `One press sends a limit order up to ${MOST}.` : 'Every order opens its review.'}</small>
+      <small>
+        {on
+          ? `One press sends ${on.market ? 'market and limit orders' : 'a limit order'} up to ${upTo(on)}.`
+          : 'Every order opens its review.'}
+      </small>
     </div>
   );
+}
+/** What somebody typed as their largest order. Null: that is none. */
+function mostIn(typed: string): Dec | null {
+  const text = typed.trim();
+  return /^\d{1,5}(\.\d{1,2})?$/.test(text) && cmp(text, '0') > 0 && cmp(text, AT_ONCE_MOST) <= 0 ? text : null;
 }
 /** What it changes, before it does, and off again. */
 export function OneClickAsk() {
   const { popup, tell } = useShell(),
-    { offered, on, shelf } = useOneClick();
-  const turn = () => {
+    { offered, on, shelf } = useOneClick(),
+    [market, goesAtMarket] = useState(on?.market ?? false),
+    [typed, type] = useState<string>(on?.most ?? AT_ONCE_MOST),
+    most = mostIn(typed),
+    yes = most === null ? null : { market, most };
+  const save = () => {
+    if (!yes || !offered) return;
     popup(null);
-    if (on) return turnOff(shelf, tell);
-    shelf.set(AGREED);
-    tell('One-click trading is on for perpetuals.', true);
+    shelf.set(agreedAs(yes));
+    tell(`One-click trading is on for perpetuals: ${market ? 'market and limit orders' : 'limit orders'} up to ${upTo(yes)}.`, true);
   };
   return (
     <Card title="One-click trading">
       <p className="statement">
-        One press sends a limit order on a perpetual straight to the exchange, up to {MOST}, without its review: on the order key, on a row
-        of the order book, and on the key beside a price in the chart.
+        One press sends an order of up to {upTo(yes ?? { market, most: AT_ONCE_MOST })} on a perpetual straight to the exchange, without its
+        review: on the order key, on a row of the order book, and on the key beside a price in the chart.
       </p>
+      <Field
+        label="Largest order"
+        value={typed}
+        unit="USD"
+        step="100"
+        range={['1', AT_ONCE_MOST]}
+        change={type}
+        hint={`Up to ${upTo({ market, most: AT_ONCE_MOST })}`}
+      />
+      <small className={most === null ? 'warn' : 'muted'} role={most === null ? 'alert' : undefined}>
+        {most === null ? 'Above zero and up to ' : 'Up to '}
+        {upTo({ market, most: AT_ONCE_MOST })}. A larger order opens its review.
+      </small>
+      <Switch label="Market orders too, from the order key" on={market} change={goesAtMarket} />
       <p>
-        Its size, side and stop are the ones in your ticket, and they stand beside the key before you press. Right after it, one press takes
-        it back. Every other order still opens its review.
+        Size, side and stop stand beside the key before you press{market ? ', and the worst price of a market order' : ''}. A limit order
+        can be taken back right after it.{market ? ' A market order can’t.' : ''}
       </p>
       <div className="confirmFoot">
-        <button data-start onClick={() => popup(null)}>
-          Keep it {on ? 'on' : 'off'}
-        </button>
-        <button className="primary" disabled={!offered} onClick={turn}>
-          Turn it {on ? 'off' : 'on'}
+        {on ? (
+          <button
+            onClick={() => {
+              popup(null);
+              turnOff(shelf, tell);
+            }}
+          >
+            Turn it off
+          </button>
+        ) : (
+          <button data-start onClick={() => popup(null)}>
+            Keep it off
+          </button>
+        )}
+        <button className="primary" disabled={!offered || !yes} onClick={save}>
+          {on ? 'Save' : 'Turn it on'}
         </button>
       </div>
     </Card>
@@ -91,7 +134,7 @@ function take(p: Plug, m: Market, ticket: Ticket, price: Dec, e: { detail: numbe
   if (!one) return false;
   if (press(p, m, one, hands, e)) return true;
   if (one.why === null) return false;
-  hands.review(one.draft);
+  hands.review(toRead(one.draft));
   return true;
 }
 /** Only a press on the key itself. Enter in one of the fields clicks this button too, and opens the review as always. */
@@ -102,29 +145,30 @@ function pressKey(p: Plug, m: Market, own: Ready, ticket: Ticket | null, e: Mous
 }
 /** The ticket's own key, while it is on (`useOnePress`). `goes`: one press sends it. */
 function pressOf(p: Plug, m: Market, t: Plan, agreed: string, ticket: RefObject<Ticket | null>) {
-  if (agreed !== AGREED || m.kind !== 'perp' || !trades(p)) return null;
-  const own = orderOf(p, m, t, null);
+  const yes = agreedIn(agreed);
+  if (!yes || m.kind !== 'perp' || !trades(p)) return null;
+  const own = orderOf(p, m, t, null, yes);
   return {
     goes: own?.why === null,
     label: own && named(own, m) + ' now',
-    line: <TicketLine own={own} m={m} t={t} ticket={ticket} />,
+    line: <TicketLine own={own} m={m} t={t} ticket={ticket} yes={yes} />,
     warm: () => warm(p, own),
     click: (e: MouseEvent<HTMLButtonElement>) => own?.why === null && pressKey(p, m, own, ticket.current, e),
   };
 }
 /** Over the ticket's key: that it is on, what goes, and off again. It also keeps what the book and the chart send for this market. */
-function TicketLine({ own, m, t, ticket }: { own: Ready | null; m: Market; t: Plan; ticket: RefObject<Ticket | null> }) {
+function TicketLine({ own, m, t, ticket, yes }: { own: Ready | null; m: Market; t: Plan; ticket: RefObject<Ticket | null>; yes: AtOnce }) {
   const p = usePlug(),
     desk = deskOf(p),
-    { review, tell } = useShell(),
-    { offered, scope, shelf } = useOneClick(),
+    { review, tell, popup } = useShell(),
+    { offered, scope, shelf, kept } = useOneClick(),
     [{ sounds }] = useTicketOptions(),
     goes = own?.why === null,
     waits = waitsFor(t);
   const now = (): boolean => {
     (shelf as { look?(): unknown }).look?.();
     const is = shelf.read();
-    return offered && 'value' in is && is.value === AGREED;
+    return offered && 'value' in is && is.value === kept;
   };
   const byHand = JSON.stringify([t.sizeText, t.unit, t.kind, t.side, t.protect, t.lasts, t.lev, t.mode, !!t.selected]),
     last = useRef({ goes, byHand });
@@ -133,7 +177,7 @@ function TicketLine({ own, m, t, ticket }: { own: Ready | null; m: Market; t: Pl
     last.current = { goes, byHand };
     let turned = ticket.current?.turned ?? 0;
     if (goes && !was.goes) turned = was.byHand === byHand ? Date.now() : 0;
-    ticket.current = { at: (price) => orderOf(p, m, t, price), waits, turned, hands: { review, scope, sounds, now } };
+    ticket.current = { at: (price) => orderOf(p, m, t, price, yes), waits, turned, hands: { review, scope, sounds, now } };
   });
   useLayoutEffect(() => desk.stands(m.id, ticket), [desk, m.id, ticket]);
   const key = JSON.stringify([own?.draft, own?.why, waits]);
@@ -141,8 +185,10 @@ function TicketLine({ own, m, t, ticket }: { own: Ready | null; m: Market; t: Pl
   useEffect(() => desk.tell(), [desk, key]);
   return (
     <div className={'oneClick' + (goes ? ' goes' : '')} role="status">
-      <b>1-click</b>
-      <span>{!own ? waits : own.why ? WHY[own.why] : [ahead(own, m, true), exitsOf(own, m)].filter(Boolean).join(' · ')}</span>
+      <button type="button" title="Largest order, and market orders" onClick={() => popup('oneClick')}>
+        <b>1-click</b>
+      </button>
+      <span>{!own ? waits : own.why ? whyNot(own.why, yes) : [ahead(own, m, true), withIt(own, m)].filter(Boolean).join(' · ')}</span>
       <button type="button" onClick={() => turnOff(shelf, tell)}>
         Turn off
       </button>
@@ -194,7 +240,7 @@ function BookLine({ price, m }: { price: Dec | null; m: Market }) {
         {!one ? (
           ticket.waits
         ) : one.why ? (
-          WHY[one.why]
+          whyNot(one.why, one.yes)
         ) : (
           <>
             <b className={tone(one)}>{ahead(one, m)}</b> {exitsOf(one, m)}

@@ -144,6 +144,9 @@ export function targetOf(v: Preview | null | undefined): {
 /** The loss at the stop for a list that has room for one figure: of the whole trade, also where the order adds to one. `filled` is of the new order alone. */
 export const lossAtStop = (v: Preview | null | undefined): Dec | null =>
   (v?.ifStop != null && v.effect === 'opens' ? v.filled?.ifStop : null) ?? v?.ifStop ?? null;
+/** The loss at the stop for a form, which speaks of the whole trade: for a new one the same figure as its review leads with. */
+export const losesAt = (draft: Draft | null | undefined, v: Preview | null | undefined): Dec | null =>
+  v?.effect === 'opens' ? reviewStop(draft, v).makes : atStop(v);
 /** The figure at the target for a form, which speaks of the whole trade: also where the order adds to one. */
 export const winsAt = (v: Preview | null | undefined): Dec | null => (v?.effect === 'opens' ? targetOf(v).makes : atTarget(v));
 

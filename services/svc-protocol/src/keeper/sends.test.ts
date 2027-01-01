@@ -25,6 +25,7 @@ async function overAt({ failed, done, used = 0, other }: { failed?: number; done
     parentHash: word(999 + n),
   });
   const answers: Readonly<Record<string, (params: readonly string[]) => unknown>> = {
+    eth_chainId: () => '0x14a34',
     eth_getBlockByNumber: ([at]) => (at === 'latest' ? block(top) : Number(at) > top ? null : block(Number(at))),
     eth_getTransactionCount: () => `0x${used.toString(16)}`,
     eth_getTransactionReceipt: ([hash]) => {

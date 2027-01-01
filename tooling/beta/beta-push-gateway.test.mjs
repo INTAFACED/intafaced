@@ -165,6 +165,21 @@ test('buildWirePayload carries only screen sentence and safe same-site href, nev
   assert.deepEqual(verify, { title: 'Confirm notifications', body: 'Code 123456' });
   assert.equal('kind' in verify, false);
 
+  // A time that the text names goes along for the device to write in its own, and nothing that the text doesn't say already.
+  const body = 'It can leave from 1 January 2027 at 11:24 UTC.';
+  const moment = { text: '1 January 2027 at 11:24 UTC', at: 1_798_802_640_000 };
+  assert.deepEqual(buildWirePayload({ title: 'T', body, moment: { ...moment, account: 'secret' } }), { title: 'T', body, moment });
+  for (const bad of [
+    null,
+    'x',
+    {},
+    { ...moment, at: 'soon' },
+    { ...moment, at: -1 },
+    { ...moment, text: '' },
+    { ...moment, text: 'secret' },
+  ])
+    assert.deepEqual(buildWirePayload({ title: 'T', body, moment: bad }), { title: 'T', body });
+
   // Control characters in href are stripped.
   const crlf = buildWirePayload({
     title: 'T',

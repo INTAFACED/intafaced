@@ -2,17 +2,18 @@
  * One order that leaves without its review, from the press to its answer: what may go, its words, and taking it back. The desk sends it at a press
  * (`one-click-go.tsx`), the phone at a hold (`ui/phone/pro-hold.tsx`). Nothing is drawn here.
  */
-import { AT_ONCE_MOST } from '../../base/at-once';
 import { crosses, REVIEWED_INSTEAD, reviewedFirst, type ReviewedFor } from '../../base/at-once-asks';
 import { cmp, sub } from '../../base/dec';
 import { beginReview, takeReview } from '../../base/warm-review';
-import type { Dec, Draft, Market, Outcome, Plug, Preview, Refused, Reviewed } from '../../plug';
+import type { AtOnce, Dec, Draft, Market, Outcome, Plug, Preview, Refused, Reviewed } from '../../plug';
 import { cash, price as shown, units, type useShell } from './core';
 import { chime } from './parts/Preferences';
 import { asMeant, type Plan } from './parts/plan';
 
 /** The second click of a double click, and a hand that slips: so long after a press another one is the same press. */
 const SAME_PRESS_MS = 500;
+/** At the market a second one is a second trade, and the first is often done before the hand is. So it waits longer, and is told that it sent nothing. */
+const SAME_MARKET_MS = 1_000;
 /** A press that hasn't left by then never leaves: nobody wants the order of a while ago. */
 const GIVES_UP_MS = 6_000;
 /** So long an order that was placed can be taken back from its line. Afterwards it stands in Open orders like any other. */
@@ -30,6 +31,8 @@ export interface Ready {
   readonly crosses: boolean;
   /** Null: one press sends it. */
   readonly why: ReviewedFor | null;
+  /** What the person said yes to. */
+  readonly yes: AtOnce;
 }
 /** What a ticket would send at a price. Without one: as it stands. Null: nothing stands in it that could go. */
 export type At = (price: Dec | null) => Ready | null;
@@ -79,6 +82,8 @@ function makeDesk() {
     /** Counts the presses: each is an order of its own. */
     presses: 0,
     pressedAt: -Infinity,
+    /** The last one went at the market. */
+    atMarket: false,
     busy: false,
     tell,
     turn: () => turn,
@@ -107,7 +112,9 @@ export type Desk = ReturnType<typeof makeDesk>;
 const desks = new WeakMap<Plug, Desk>();
 export const deskOf = (p: Plug): Desk => desks.get(p) ?? (desks.set(p, makeDesk()), desks.get(p)!);
 
-export const MOST = cash(AT_ONCE_MOST).replace(/\.00$/, '');
+/** "$2,500" */
+export const upTo = ({ most }: AtOnce): string => cash(most).replace(/\.00$/, '');
+const atMarket = ({ kind }: Order): boolean => kind === 'market';
 export const tone = ({ side }: Ready): string => (side === 'buy' ? 'pos' : 'neg');
 const buys = (d: Order, pos: Plan['pos']): boolean => (d.do === 'open' ? d.side === 'long' : pos?.side === 'short');
 /** "Buy 0.0103 BTC", and with its price where the key doesn't stand beside it. */
@@ -116,22 +123,26 @@ export const named = ({ draft: d, preview: v }: Ready, m: Market, at = false): s
   units(v.size) +
   ' ' +
   m.base +
-  (at ? ' at ' + shown(d.price, m) : '');
+  (at ? (atMarket(d) ? ' at market' : ' at ' + shown(d.price, m)) : '');
 export const exitsOf = ({ draft: d, stop }: Ready, m: Market): string =>
   d.do === 'close' ? '' : (stop ? 'stop ' + shown(stop, m) : 'no stop') + (d.target !== 'none' ? ' · target ' + shown(d.target, m) : '');
+/** What goes with it, before the press: at the market also how far it may go. */
+export const withIt = (one: Ready, m: Market): string =>
+  [atMarket(one.draft) ? 'worst ' + shown(one.preview.worst, m) : '', exitsOf(one, m)].filter(Boolean).join(' · ');
 /** The same before the press. "Buy now": it trades at once instead of waiting. */
-export const ahead = (one: Ready, m: Market, at = false): string => named(one, m, at).replace(' ', one.crosses ? ' now ' : ' ');
-export const WHY: Readonly<Record<ReviewedFor, string>> = {
+export const ahead = (one: Ready, m: Market, at = false): string =>
+  named(one, m, at).replace(' ', one.crosses && !atMarket(one.draft) ? ' now ' : ' ');
+const WHY: Readonly<Record<Exclude<ReviewedFor, 'worth'>, string>> = {
   market: 'Market orders open their review',
   several: 'This order opens its review',
   leverage: 'Sets your leverage first: opens its review',
   price: 'No fresh price: opens its review',
-  worth: `Over ${MOST}: opens its review`,
   says: 'Opens its review',
 };
+export const whyNot = (why: ReviewedFor, yes: AtOnce): string => (why === 'worth' ? `Over ${upTo(yes)}: opens its review` : WHY[why]);
 
 /** What a ticket sends at one press, at its own price or at the one that was pressed. */
-export function orderOf(p: Plug, m: Market, t: Plan, price: Dec | null): Ready | null {
+export function orderOf(p: Plug, m: Market, t: Plan, price: Dec | null, yes: AtOnce): Ready | null {
   const d = t.draft;
   if (m.kind !== 'perp' || !d || !t.preview || t.issue || t.next) return null;
   // A pressed price belongs to a new order. For a close and for several orders it goes into the ticket, as without the switch.
@@ -157,6 +168,11 @@ export function orderOf(p: Plug, m: Market, t: Plan, price: Dec | null): Ready |
     order = { ...order, size: { in: 'base', amount: preview.size } };
     preview = p.preview(order);
   }
+  // The worst price that stands beside the key is the worst it may get, whatever the market does until it leaves.
+  if (order.do === 'open' && atMarket(order) && yes.market && preview.worst) {
+    order = { ...order, price: preview.worst };
+    preview = p.preview(order);
+  }
   const { setting, pos } = t,
     sets =
       order.do === 'open' && !pos && (!setting || cmp(setting.leverage, t.lev) !== 0 || (t.mode !== null && setting.marginMode !== t.mode));
@@ -169,6 +185,7 @@ export function orderOf(p: Plug, m: Market, t: Plan, price: Dec | null): Ready |
     quote,
     now: Date.now(),
     sets,
+    yes,
   });
   const stop = order.do === 'close' ? null : order.stop !== 'none' ? order.stop : preview.cover?.taken ? preview.cover.stop : null;
   return {
@@ -178,26 +195,39 @@ export function orderOf(p: Plug, m: Market, t: Plan, price: Dec | null): Ready |
     stop,
     crosses: quote.is === 'known' && !(order.do === 'open' && order.lasts === 'maker only') && crosses(side, order.price, quote.value),
     why,
+    yes,
   };
 }
 
+/** What the last press did, and that this one did nothing. */
+const nothingMore = (words: string): string => {
+  const before = words.replace(/\.? This press sent nothing\.$/, '');
+  return `${before}${/[.…]$/.test(before) ? '' : '.'} This press sent nothing.`;
+};
 /** One press, one order. False: this press isn't one that sends, and does what it does without the switch. */
 export function press(p: Plug, m: Market, one: Ready, hands: Hands, e: { detail: number }): boolean {
   const desk = deskOf(p),
     now = performance.now();
   if (one.why !== null || !hands.now()) return false;
   if (e.detail > 1 || now - desk.pressedAt < SAME_PRESS_MS) return true;
-  if (desk.busy) {
+  if (desk.busy || (desk.atMarket && atMarket(one.draft) && now - desk.pressedAt < SAME_MARKET_MS)) {
     const said = desk.said();
-    if (said) desk.say({ ...said, words: said.words.replace(/ This press sent nothing\.$/, '') + ' This press sent nothing.' });
+    if (said) desk.say({ ...said, words: nothingMore(said.words) });
     return true;
   }
   desk.pressedAt = now;
+  desk.atMarket = atMarket(one.draft);
   desk.busy = true;
   void send(p, m, one, hands, desk).finally(() => {
     desk.busy = false;
   });
   return true;
+}
+/** Its review asks the market itself: the worst price that stood beside the key belongs to the press. */
+export function toRead(d: Order): Order {
+  if (!atMarket(d)) return d;
+  const { price: _price, ...rest } = d;
+  return rest as Order;
 }
 const OFFLINE: Refused = { refused: 'offline', words: 'You are offline.' };
 async function send(p: Plug, m: Market, one: Ready, hands: Hands, desk: Desk): Promise<void> {
@@ -237,14 +267,14 @@ async function send(p: Plug, m: Market, one: Ready, hands: Hands, desk: Desk): P
     if ('refused' in read) return no(`Not sent: ${read.words.replace(/ Nothing was sent\.$/, '')}`);
     if (!same(p, one, read)) {
       desk.say(null);
-      return hands.review(one.draft);
+      return hands.review(toRead(one.draft));
     }
     words = read.words;
-    const answer = await p.send(read, { stop: quit.signal, left: () => void (left = true), atOnce: true });
+    const answer = await p.send(read, { stop: quit.signal, left: () => void (left = true), atOnce: one.yes });
     if (answer.result !== 'refused') out = answer;
     if (answer.result === 'accepted') {
       if (hands.sounds && cmp(answer.filled, '0') > 0) chime('fill');
-      const rests = cmp(answer.filled, one.preview.size ?? '0') < 0 ? answer.orders[0] : undefined;
+      const rests = !atMarket(one.draft) && cmp(answer.filled, one.preview.size ?? '0') < 0 ? answer.orders[0] : undefined;
       const words = took(one, m, answer);
       const wrong = (answer.parts ?? []).filter((part) => part.state !== 'done');
       if (wrong.length > 0) return no([words, ...wrong.map((part) => part.words)].join(' '));
@@ -262,7 +292,7 @@ async function send(p: Plug, m: Market, one: Ready, hands: Hands, desk: Desk): P
     if (answer.code === 'next.stopped') return gone();
     if (REVIEWED_INSTEAD.has(answer.code)) {
       desk.say(null);
-      return hands.review(one.draft);
+      return hands.review(toRead(one.draft));
     }
     no(answer.words);
   } catch {
@@ -283,7 +313,17 @@ function same(p: Plug, one: Ready, read: Reviewed): boolean {
   if (read.preview.size !== one.preview.size) return false;
   const taken = read.preview.cover?.taken ? read.preview.cover.stop : null;
   if (d.do === 'open' && d.stop === 'none' && taken !== one.stop) return false;
-  return reviewedFirst({ draft: d, preview: read.preview, side, quote: p.quote(d.market).read(), now: Date.now(), sets: false }) === null;
+  return (
+    reviewedFirst({
+      draft: d,
+      preview: read.preview,
+      side,
+      quote: p.quote(d.market).read(),
+      now: Date.now(),
+      sets: false,
+      yes: one.yes,
+    }) === null
+  );
 }
 function took(one: Ready, m: Market, out: Extract<Outcome, { result: 'accepted' }>): string {
   const { draft: d, preview: v } = one,
@@ -294,6 +334,8 @@ function took(one: Ready, m: Market, out: Extract<Outcome, { result: 'accepted' 
     tail = exits ? ' · ' + exits : '';
   const filled = cmp(out.filled, '0') > 0 ? `${did} ${units(out.filled)} ${m.base}${out.price ? ' at ' + shown(out.price, m) : ''}` : null;
   if (cmp(out.filled, size) >= 0) return filled + tail;
+  if (atMarket(d))
+    return (filled ? `${filled}. The rest wasn’t filled: the price went past ${shown(v.worst, m)}` : 'Nothing was filled') + tail;
   const rests = `${does} ${units(sub(size, out.filled))} ${m.base} at ${shown(d.price, m)}`;
   return (filled ? `${filled}. The rest waits: ${rests}` : `Placed: ${rests}`) + tail;
 }
