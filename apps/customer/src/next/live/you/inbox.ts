@@ -159,6 +159,16 @@ function warning({ kind, params }: Notification): Own | null {
   if (kind === 'trade.exit_failed.stop_loss' || kind === 'trade.exit_failed.take_profit') {
     const [price, amount, exit] = [of('price'), of('amount'), kind.endsWith('stop_loss') ? stopNoun() : 'take profit'];
     if (!price || !amount) return null;
+    if (params.trying === 'to_close')
+      return {
+        title: `${name}: ${exit} still closing`,
+        words: `${fmtAmount(amount)} ${name} is not closed yet after the ${exit} at ${fmtPrice(price, null)}. We keep trying, so place no second order.`,
+      };
+    if (params.trying === 'to_set')
+      return {
+        title: `${name}: ${exit} not set yet`,
+        words: `${fmtAmount(amount)} ${name} has no ${exit} at ${fmtPrice(price, null)} yet. We keep trying to set it.`,
+      };
     return {
       title: `${name}: ${exit} failed`,
       words: `${fmtAmount(amount)} ${name} was left without the ${exit} at ${fmtPrice(price, null)}. Check your current exit orders.`,

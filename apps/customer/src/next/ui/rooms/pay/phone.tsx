@@ -141,7 +141,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
           <div className="ttl">
             <h2>Payment options</h2>
           </div>
-          <Ways begins={begins} bank={engine.bank} invoice={(invoiceId) => to('invoice/' + invoiceId)} />
+          <Ways begins={begins} engine={engine} invoice={(invoiceId) => to('invoice/' + invoiceId)} />
         </Pane>
       ) : null}
     </div>

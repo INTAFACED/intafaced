@@ -59,6 +59,7 @@ import { said } from '../../orders/words';
 import type { Reading } from '../../services';
 import { live, LOADING, perKey, type Answer, type Get, type Store } from '../../store';
 import type { RoomDeps } from '../index';
+import { webOf } from './web';
 
 const MODULE = 'get-paid',
   AWAY = 'Get paid can’t be reached right now.',
@@ -507,6 +508,7 @@ export function createGetPaid(
     sale: saleOf,
     page: pageOf,
     freshPage,
+    web: webOf({ theirs, sure, act, idOf, look, no, origin, morning }),
     doing,
     urlOf: ({ code, wallet }, invite) => {
       const open = deps.address.read();

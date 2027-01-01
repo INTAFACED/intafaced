@@ -25,6 +25,14 @@ function refuseDelegated(principal: { kid?: string | null | undefined; sub_accou
   if (principal.kid || principal.sub_account) throw new SecurityStepUpError('identity.delegated_refused');
 }
 
+/** "Add a passkey first" would send them in a circle: the lock refuses that too. */
+function nothingToProve(err: unknown): never {
+  if (err instanceof SecurityStepUpError && err.code === 'identity.second_factor_required') {
+    throw new SecurityLockError('identity.security_lock_nothing_to_prove');
+  }
+  throw err;
+}
+
 export function createSecurityLockRouter(lock: SecurityLock, stepUp: SecurityStepUp) {
   return router({
     securityLock: router({
@@ -58,16 +66,19 @@ export function createSecurityLockRouter(lock: SecurityLock, stepUp: SecuritySte
         async ({ ctx, input }) => {
           try {
             refuseDelegated(ctx.principal);
+            await lock.assertOwnersToEnd(ctx.principal.userId);
             lock.assertUnlockConfigured();
             const now = await lock.read(ctx.principal.userId);
             if (!now) throw new SecurityLockError('identity.security_lock_not_found');
             if (!now.locked || now.unlocksAt) return { ...now, changed: false };
-            await stepUp.require(
-              ctx.principal,
-              'identity.step_up.security_lock_unlock',
-              { clientRequestId: input.clientRequestId },
-              input.stepUpApprovalId,
-            );
+            await stepUp
+              .require(
+                ctx.principal,
+                'identity.step_up.security_lock_unlock',
+                { clientRequestId: input.clientRequestId },
+                input.stepUpApprovalId,
+              )
+              .catch(nothingToProve);
             return await lock.requestUnlock(ctx.principal.userId);
           } catch (err) {
             return mapError(err);

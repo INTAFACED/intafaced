@@ -201,6 +201,11 @@ export const SENTENCES = {
       'Si es algo chico, ya podés entregarlo. Si es algo valioso, esperá a que diga Pagado.',
     'Save receipt (PDF)': 'Guardar comprobante (PDF)',
     'The receipt can’t be read right now. Try again in a moment.': 'Ahora no podemos leer el comprobante. Probá de nuevo en un momento.',
+    'Came twice': 'Llegó dos veces',
+    'Bought nothing': 'No compró nada',
+    '{amount} arrived, but it bought nothing. {name} sees it and can send it back to your wallet.':
+      '{amount} llegó, pero no compró nada. {name} lo ve y puede devolverlo a tu billetera.',
+    '{amount} is back in the wallet you paid with.': '{amount} volvió a la billetera con la que pagaste.',
     'Not sent yet': 'Todavía sin enviar',
     'You’ve signed it, and your wallet hasn’t sent it. Send it by {time}, or it’s over and nothing is paid.':
       'Ya lo firmaste y tu billetera no lo envió. Envialo antes de las {time}; si no, se termina y no se paga nada.',
@@ -310,8 +315,6 @@ export const SENTENCES = {
       'Autorizado, revisión en curso. No se cobra nada hasta que termine.',
     'We can’t check your account right now, so nothing is charged. It may still be charged once we can, unless your account was frozen in the meantime.':
       'No podemos revisar tu cuenta ahora, así que no se cobra nada. Puede cobrarse cuando podamos, salvo que tu cuenta se haya congelado mientras tanto.',
-    'This payment was sent without a purchase. Ask {name} for a refund.':
-      'Este pago se envió sin una compra. Pedile la devolución a {name}.',
     '{amount} was sent just before you canceled and may still arrive.':
       '{amount} salieron justo antes de que cancelaras y todavía pueden llegar.',
     'Not paid: your account was frozen. Nothing left your wallet. Open the link again if you still want it.':
@@ -943,6 +946,23 @@ export const REFUSED = {
   ],
   'personal_pay.person_twice': ['Somebody is in it twice.', 'Hay una persona repetida.'],
   'personal_pay.service_only': ['This can’t be done from here. Nothing was sent.', 'Esto no se puede hacer desde acá. No se envió nada.'],
+  'personal_pay.bill_paid': ['This bill has already been paid. Nothing was sent.', 'Esta cuenta ya está pagada. No se envió nada.'],
+  'personal_pay.price_over': [
+    'The price has changed. Look at the new one. Nothing was paid.',
+    'El precio cambió. Mirá el nuevo. No se pagó nada.',
+  ],
+  'personal_pay.rate_closed': [
+    'There is no rate we can rely on right now. Nothing was paid. Pay another way.',
+    'Ahora no hay un tipo de cambio confiable. No se pagó nada. Pagá de otra forma.',
+  ],
+  'personal_pay.shop_unknown': [
+    'This shop can’t be paid here. Nothing was paid.',
+    'A este comercio no se le puede pagar acá. No se pagó nada.',
+  ],
+  'personal_pay.shops_closed': [
+    'Shops abroad can’t be paid right now. Nothing was paid. Pay another way.',
+    'Ahora no se puede pagar en comercios de otros países. No se pagó nada. Pagá de otra forma.',
+  ],
   'personal_pay.shares_do_not_add_up': ['The shares don’t come to the bill.', 'Las partes no suman la cuenta.'],
   'personal_pay.signature_wrong': [
     'The signature doesn’t fit this payment. Nothing left. Review it again.',

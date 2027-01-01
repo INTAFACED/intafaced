@@ -367,7 +367,7 @@ describe('the links svc-notify writes', () => {
     }
     // These say in one sentence that their page isn't in the app. Anything else has a page of its own.
     const waiting = links.filter((link) => nowhereOf(visitAt(new URL(link, origin)).part));
-    expect([...new Set(waiting)].sort()).toEqual(['/agents', '/agents/x1', '/p2p', '/p2p/orders/x1', '/p2p?makerId=x1', '/verification']);
+    expect([...new Set(waiting)].sort()).toEqual(['/verification']);
   });
 });
 

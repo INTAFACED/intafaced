@@ -105,6 +105,7 @@ import { busRiskAlertNotices, VenueRiskAlerts } from './venue/risk-alerts.js';
 import { MarginUseLevelsUnsetError, MarginUseWatch, marginUseLevels } from './venue/margin-use-watch.js';
 import { SqlMarginUseStore } from './venue/margin-use-store.js';
 import { registerNewOrdersStop, SqlNewOrdersStop } from './venue/new-orders-stop.js';
+import { busUncoveredNotices } from './venue/uncovered-notice.js';
 import { UrgentNoticeWatch } from './venue/urgent-notice-watch.js';
 import { SqlUrgentNoticeStore } from './venue/urgent-notice-store.js';
 import { SqlRiskAlertStore } from './venue/risk-alerts-store.js';
@@ -345,6 +346,7 @@ const venueProtections: VenueProtections | null =
         closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
         liveTier: (userId) => protectionTier.tierOf(userId),
         freeze: protectionFreeze,
+        notices: busUncoveredNotices(bus),
         now: () => new Date(),
       })
     : null;
@@ -361,6 +363,7 @@ const venueSpotConditionals: VenueSpotConditionals | null = userVenue
       keySeed: env.TRADE_AGENT_KEY_SEED,
       liveTier: (userId) => protectionTier.tierOf(userId),
       freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
+      notices: busUncoveredNotices(bus),
       now: () => new Date(),
     })
   : null;

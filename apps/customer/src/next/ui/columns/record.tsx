@@ -144,7 +144,7 @@ export function OrderRows({
 /** The stop that went out with an order, until the list has its trade: left out here, it looks like a trade without one. */
 export const stopSent = (draft: Draft): boolean => draft.do === 'open' && draft.stop !== undefined && draft.stop !== 'none';
 export const GuardSoon = ({ as: One }: { as: As }): JSX.Element => (
-  <One name="SL covers">
+  <One name="Stop loss covers">
     <span className="old">Checking…</span>
   </One>
 );
@@ -182,7 +182,7 @@ export function GuardedNow({
   return (
     <>
       {over}
-      <One name="SL covers">
+      <One name="Stop loss covers">
         {stop.is === 'unread' ? (
           p.guardsRead === 'old' && p.stop ? (
             `Unknown · Last seen at ${priced(m, p.stop.trigger)}`
