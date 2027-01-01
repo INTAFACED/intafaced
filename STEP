@@ -1,9 +1,11 @@
-const { a } = mm; const p = a.page;
-mm.raw = (method, params) => p.evaluate(([method, params]) => new Promise((r) => { addEventListener('eip6963:announceProvider', (e) => e.detail.info.rdns === 'io.metamask' && e.detail.provider.request({ method, params }).then((x) => r(['ok', typeof x === 'string' && x.length > 100 ? 'a signature' : x]), (x) => r([x.code, x.message, JSON.stringify(x.data ?? null).slice(0, 300)]))); dispatchEvent(new Event('eip6963:requestProvider')); setTimeout(r, 5000, 'waits for an answer'); }), [method, params]);
-const [, acc] = await mm.raw('eth_accounts', []);
-print('accounts', acc.length, 'unlocked', await p.evaluate(() => window.ethereum?._metamask?.isUnlocked?.()));
-print('permissions', JSON.stringify(await mm.raw('wallet_getPermissions', [])).slice(0, 900));
-print('sign hello', await mm.raw('personal_sign', ['0x68656c6c6f', acc[0]]));
-const n = await mm.ask(); print('MM:', await mm.ids(n), (await mm.words(n)).slice(0, 200));
-const c = n.locator('[data-testid="confirm-footer-cancel-button"]').first(); if (await kit.vis(c)) await c.click();
-await kit.wait(1000);
+const { a, w } = mm; const [, [acc]] = await mm.raw('eth_accounts', []);
+const no = async () => { const n = await mm.ask(); const c = n.locator('[data-testid="confirm-footer-cancel-button"]:visible').first(); const had = await kit.vis(c); if (had) await c.click(); return had ? 'MetaMask showed the question' : 'no question in MetaMask'; };
+print('A switch to 0x1', await mm.raw('wallet_switchEthereumChain', [{ chainId: '0x1' }]), await mm.chain());
+print('A sign on 0x1', await mm.raw('personal_sign', ['0x68656c6c6f', acc]), await no());
+print('B switch back', await mm.raw('wallet_switchEthereumChain', [{ chainId: '0x14a34' }]), await mm.chain());
+print('first tab', w.isClosed() ? 'closed' : await mm.ids(w));
+if (!w.isClosed() && await kit.vis(w.getByTestId('onboarding-complete-done'))) {
+  await w.getByTestId('onboarding-complete-done').click(); await kit.wait(3500);
+  print('after done', w.isClosed() ? 'closed' : await mm.ids(w));
+}
+print('C sign after set-up done', await mm.raw('personal_sign', ['0x68656c6c6f', acc]), await no());
