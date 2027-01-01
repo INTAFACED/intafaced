@@ -7,6 +7,8 @@ const keys = await page.evaluate(() => Object.keys(localStorage));
 const id = keys.join(' ').match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/)?.[0];
 const f = 'tooling/beta/active-account-money.mjs';
 fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('Math.ceil(need / 500) * 500', 'Math.ceil(need / 500) * 500 + 15000'));
+const g = 'tooling/beta/active-account.mjs';
+fs.writeFileSync(g, fs.readFileSync(g, 'utf8').split('\n').filter((l) => !/coin: 'xyz:NVDA', side/.test(l)).join('\n'));
 const run = (...a) => { const r = spawnSync('node', a, { encoding: 'utf8', env: { ...process.env, ACTIVE_ACCOUNT_OWNERS: `${user}:${id}` }, maxBuffer: 1e8 }); print(a.slice(0,3).join(' '), r.status, (r.stdout + r.stderr).slice(-500)); return r.status; };
 run('tooling/scripts/local-test-stack.mjs', 'stop', 'test-venue');
 const db = new DatabaseSync(path.join(state, 'practice-accounts.sqlite'));
