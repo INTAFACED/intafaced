@@ -1,8 +1,13 @@
-const A='0x52908400098527886E0F7030069857D2E4169EE7';
-const hold = async () => { const b = await page.getByRole('button',{name:/Hold to/}).last().boundingBox({timeout:2500}).catch(()=>null); if(!b) return false; await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(1700); await page.mouse.up(); return true; };
-const flat = async (l) => (await l.innerText({timeout:4000})).replace(/\n+/g,' | ');
-await t.go('/money'); await page.waitForTimeout(2000); print('top: '+(await flat(page.locator('.m-total').first())).slice(0,260));
-await page.getByRole('tab',{name:/Withdraw|Move/}).first().click(); await page.getByRole('radio',{name:'An address'}).click(); await page.waitForTimeout(400);
-await page.locator('input[placeholder="0x…"]').fill(A); await page.locator('.m-amount input').fill('120.55'); await page.waitForTimeout(900); await t.snap('laptop-form');
-await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(2000); await page.locator('.m-hand input').last().fill('9EE7'); await page.waitForTimeout(600); print('held '+await hold()+' '+await hold());
-await page.waitForTimeout(16000); print('card: '+(await flat(page.locator('.m-hand'))).slice(0,200)); print('trading '+await flat(page.locator('.vessel.trading strong').first())); print('top: '+(await flat(page.locator('.m-total').first())).slice(0,260)); await t.snap('laptop-sent');
+t = await home('phone'); page = t.page ?? page; print(JSON.stringify(page.viewportSize()));
+await t.go('/money'); await page.waitForTimeout(900);
+const w = page.getByRole('button',{name:/Withdraw/}); print('withdraw presses '+await w.count()); await page.getByRole('button',{name:'Withdraw',exact:true}).first().click({timeout:5000}).catch((e)=>print(e.message.slice(0,100))); await page.waitForTimeout(1200);
+const say = async (n) => print(n+' '+(await page.locator('.sh-body, .sheet').last().innerText({timeout:4000})).replace(/\n+/g,' | ').slice(0,420));
+
+await page.getByRole('button',{name:'An address',exact:true}).click({timeout:5000}); await page.waitForTimeout(1000); 
+await page.locator('input[placeholder="0x…"]').last().fill('0x52908400098527886E0F7030069857D2E4169EE7'); await page.getByRole('button',{name:'Go on'}).click({timeout:5000}); await page.waitForTimeout(1000);
+
+const say2 = async (n,l=500) => print(n+' '+(await page.locator('.sh-body').last().innerText({timeout:4000})).replace(/\n+/g,' | ').slice(0,l));
+await page.locator('.sh-body input[inputmode="decimal"]').last().fill('75.25'); await page.waitForTimeout(900); await say2('form'); await t.snap('p3-send');
+await page.getByRole('button',{name:'Review',exact:true}).last().click({timeout:5000}); await page.waitForTimeout(2200); await say2('review'); await page.locator('.sh-body input').last().fill('9EE7').catch(()=>print('no last four')); await page.waitForTimeout(700); await t.snap('p4-review');
+const hold = async () => { const b = await page.getByRole('button',{name:/Hold to send/}).boundingBox({timeout:1500}).catch(()=>null); if(!b) return false; await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(1700); await page.mouse.up(); return true; };
+print('hold '+await hold()+' '+await hold()); await page.waitForTimeout(17000); await say2('end'); await t.snap('p5-sent');
