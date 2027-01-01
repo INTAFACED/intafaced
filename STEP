@@ -1,10 +1,5 @@
 const o={};
-await page.keyboard.press('Escape');
-await kit.clock('2027-01-20T13:00:00Z'); await page.waitForTimeout(8000);
-await t.go('/'); await page.waitForTimeout(3000);
-o.b=(await t.close('BTC',{half:true}).catch(e=>String(e))).slice(0,300); await page.keyboard.press('Escape');
-await kit.clock('2027-02-02T13:00:00Z'); await page.waitForTimeout(8000);
-await t.go('/'); await page.waitForTimeout(3000); await t.snap('feb');
-for (const q of ['how much did I make in the last 30 days','how much did I make in the last 7 days','how much did I make this month','how much did I make the past month','how much did I make on BTC last month']) { try { await t.ask(q); await page.waitForTimeout(3000); await t.snap('f-'+q.replace(/\W+/g,'-').slice(-20)); o[q]=(await page.innerText('body')).split('Your account')[0].slice(0,500);} catch(e){o[q]=String(e).slice(0,150)} await page.keyboard.press('Escape'); }
-o.url=page.url().replace(/https?:\/\/[^/]+/,'');
+await t.go('/'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(4000);
+for (const q of ['how much did I make in the last 30 days','how much did I make in the last 7 days','30d','7 days','how much did I make on BTC last month']) { await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type(q); await page.waitForTimeout(3000); await t.snap('dk-'+q.replace(/\W+/g,'-').slice(-20)); const H=await page.innerText('body'); const i=H.search(/(Your [A-Za-z ]*trades (lost|made)|You (lost|made|are|have)|[^\n]*in the last \d+ days[^\n]*)/); o[q]=i<0?'(no sentence)':H.slice(i,i+300); await page.keyboard.press('Escape'); await page.waitForTimeout(300); }
 return JSON.stringify(o,null,1)
