@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","20","I'm in, I think. Now it wants me to join Night Shift and agree to an app fee. It says I pay the same without the group. My friend sent this link, so I suppose joining is what they want. 0.025% - fine, I think."]);
+await globalThis.nc.do(print, ["press","Join","Night","Shift"]);
