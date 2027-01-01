@@ -103,10 +103,10 @@ function Drawn({ of, to }: { of: Block; to: To }): JSX.Element {
           <tr key={row.join()}>
             {row.map((one, i) =>
               i ? (
-                <td key={i}>{one}</td>
+                <td key={i}>{say(one)}</td>
               ) : (
                 <th key={i} scope="row">
-                  {one}
+                  {say(one)}
                 </th>
               ),
             )}

@@ -48,8 +48,8 @@ function Alone(): JSX.Element {
             page={page}
             to={to}
             act={
-              // What only the desk has is no way on for a phone.
-              act && room ? (
+              // What only the desk has is no way on for a phone, and words for Search stand in no address.
+              act && room && !room.deskSearch ? (
                 <a className="mn-act" href={hrefOf(room)}>
                   {act.words}
                 </a>
@@ -59,7 +59,7 @@ function Alone(): JSX.Element {
         ) : (
           <div>
             <h1>{id ? 'There is no such page' : 'Manual'}</h1>
-            <p className="mn-opens">Every part of the app, one short page each. In the app, type the same words into Search.</p>
+            <p className="mn-opens">Short pages on how the app works. In the app, type a word into Search and its page comes up.</p>
           </div>
         )}
       </div>
