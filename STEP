@@ -1,10 +1,7 @@
-await t.go('/money'); await page.waitForTimeout(2000);
-await page.getByRole('button', { name: /SentTo 0x1111|Sent To 0x1111|0x1111…1111 −\$60/ }).first().click(); await page.waitForTimeout(2000);
-await t.snap('record-1111');
-const b = await page.locator('body').innerText(); const i = b.indexOf('0x1111…1111 received'); print(b.slice(i, i+400));
-t = await open('phone'); page = t.page;
-await page.keyboard.press('Escape'); await t.go('/money'); await page.waitForTimeout(2000);
-print(String(await kit.pressable(page)).match(/button "[^"]*0x(1111|2222)[^"]*"/g));
-await page.getByRole('button', { name: /0x1111…1111 received/ }).first().click(); await page.waitForTimeout(2000);
-await t.snap('p-record-1111');
-print((await page.locator('body').innerText()).slice(-900));
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /SentTo 0x2222…2222 −\$25/ }).first().click().catch(async()=>{ await page.getByRole('button', { name: /2222.*\$25/ }).first().click(); }); await page.waitForTimeout(2000);
+const b = await page.locator('body').innerText(); const i = b.indexOf('0x2222…2222 received'); print(b.slice(i, i+380));
+await page.goto(page.url()); await page.waitForTimeout(6000);
+await page.getByRole('button', { name: /0x2222…2222 −\$25/ }).first().click(); await page.waitForTimeout(2000);
+const c = await page.locator('body').innerText(); const j = c.indexOf('0x2222…2222 received'); print('AFTER RELOAD', c.slice(j, j+380));
+await t.snap('record-2222-reload');
