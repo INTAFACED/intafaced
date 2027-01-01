@@ -1,5 +1,6 @@
-await P.page.goto('https://app.local-test.invalid/uc/account?kept=protect');
-await P.page.waitForTimeout(9000);
-await P.snap('pending-bali');
+await P.go('/activity').catch(async () => { await P.page.goto('https://app.local-test.invalid/activity'); });
+await P.page.waitForTimeout(6000);
+await P.snap('activity');
 const b = await P.page.locator('body').innerText();
-return { s: b.split('Protected money\n').slice(-1)[0].slice(0, 500).replace(/0x[0-9a-fA-F]{4,}/g, '0x…'), tz: await P.page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone), now: new Date().toISOString() };
+const i = b.indexOf('above your limit'); 
+return { url: P.page.url(), s: b.slice(0, 1500).replace(/0x[0-9a-fA-F]{4,}/g, '0x…'), hit: b.match(/[^\n]*(protected money|limit requested)[^\n]*/gi) };
