@@ -1,1 +1,1 @@
-const F = await import(process.cwd() + '/apps/mobile/tap/played/fifty.mjs'); print(JSON.stringify(await F.payment(W, 0)));
+try { print('FILE ' + (await (await import(process.cwd() + '/apps/mobile/tap/played/fifty.mjs')).receiptFile(W))); } finally { await W.till.snap(kit.here.out + '/receipt-till.png'); print(await W.counter.text()); print(await W.till.shell('ls -l /sdcard/Download')); }
