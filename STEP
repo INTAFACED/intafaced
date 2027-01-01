@@ -1,6 +1,4 @@
 const o=globalThis.other; const q=o.page;
-await kit.signIn(o, o.who); await q.waitForTimeout(8000);
-if (!/money|account|uc/.test(q.url())) await q.goto('https://app.local-test.invalid/money');
-await q.waitForTimeout(6000);
+await q.getByRole('link',{name:'Your security'}).click(); await q.waitForTimeout(9000);
 await o.snap('g-o-frozen2');
-const x=(await q.locator('body').innerText()); return [q.url().replace(/#.*/,''), x.slice(0,3000), JSON.stringify(await kit.pressable(q)).slice(0,900)];
+const x=(await q.locator('body').innerText()); const i=x.indexOf('You decide this'); return [q.url().replace(/#.*/,''), x.slice(0,3500), JSON.stringify(await kit.pressable(q)).slice(0,900)];
