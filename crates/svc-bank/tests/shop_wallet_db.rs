@@ -419,6 +419,7 @@ fn a_new_guest_without_spending_pays_once_and_gets_back_to_the_cent() {
         text(&presses(&k, HOLDER, &id, &second).ok(), "stage"),
         "arrived"
     );
+    assert!(is_paid(&k, &second.sale));
     for _ in 0..3 {
         gives_back(&k, &second, &uuid(), "100000");
     }

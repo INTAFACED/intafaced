@@ -567,7 +567,7 @@ function says(order: BankOrder): { readonly state: string; readonly means: strin
           : order.stage === 'on_way'
             ? 'The shop has its rupiah. This is being written down.'
             : order.stage === 'waiting'
-              ? 'Leaving your wallet.'
+              ? 'Your wallet hasn’t sent it yet. Don’t pay this again.'
               : `${costs} is set aside for the shop. Don’t pay this again.`,
     };
   return { state: 'Checking', means: 'Don’t pay this again. The result shows here by itself.' };
