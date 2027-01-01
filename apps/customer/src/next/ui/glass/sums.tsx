@@ -309,7 +309,7 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
       {fills ? <Pair name="Fill on the way">{fills}</Pair> : null}
       {unsaid ? <Pair name="Waiting order, not counted">{unsaid}</Pair> : null}
       {gone ? (
-        <Pair name="Liquidated" t="down">
+        <Pair name="Liquidation" t="down">
           {gone}
         </Pair>
       ) : null}

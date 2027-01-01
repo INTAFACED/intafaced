@@ -1808,7 +1808,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     e === 'stop' ? ', hits its stop loss' : e === 'target' ? ', hits its take profit' : e === 'liquidation' ? ', would be liquidated' : '';
   /** Who the exchange closes, or that nobody can rule it out, and what is gone if it keeps the rest of their margin as well. */
   const out = (names: string, unsure: boolean, worst?: number | Dec | null): Line[] => [
-    ...(names || unsure ? [says('Liquidated', forced(names ? [names] : [], unsure))] : []),
+    ...(names || unsure ? [says('Liquidation', forced(names ? [names] : [], unsure))] : []),
     ...(worst == null ? [] : [gain('At worst', worst)]),
   ];
   const no = noCoins(plug) ?? noTrades(plug);
@@ -1877,7 +1877,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         met = (q?.met ?? []).map((o) => `your ${o.what} at ${priced(marketsBy(plug).get(m) ?? null, o.price)}`);
       // Where an order fills first, the stop or the target closes only what that one left.
       return met.length
-        ? `, after ${met.slice(0, -1).join(', ')}${met.length > 1 ? ' and ' : ''}${met.at(-1)}${q?.ends === 'liquidation' ? ', then liquidated' : ''}`
+        ? `, after ${met.slice(0, -1).join(', ')}${met.length > 1 ? ' and ' : ''}${met.at(-1)}${q?.ends === 'liquidation' ? ', then liquidation' : ''}`
         : ends(q?.ends ?? null);
     },
     trade = w.trades ?? '0',

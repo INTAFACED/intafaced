@@ -9964,7 +9964,7 @@ ui/glass/stage-forms.tsx
   at # → price
   es#At all take profits, # makes#If it gets there, # makes# – → entry | past
   fired, and #. A new → many·8 | x
-  hen closes it by force at The exchange closes it by force at → at | after
+  hen closes it by force at Liquidation price → at | after
   more=<Head → size | leverage
   name=<Line → k | price
   o stay within . Only your own money# times your own money# . → liq

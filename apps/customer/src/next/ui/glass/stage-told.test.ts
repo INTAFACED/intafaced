@@ -302,7 +302,7 @@ it('tells the same figures when they are known', () => {
     const said = asked({ ...held, ...part }, falls, false);
     expect(said?.title).toBe('What that does to your BTC can’t be counted right now');
     expect(JSON.stringify(said)).not.toMatch(/\$|ends at its stop/);
-    expect(said?.lines.at(-1)).toMatchObject({ words: 'Closed by force', text: 'can’t be ruled out' });
+    expect(said?.lines.at(-1)).toMatchObject({ words: 'Liquidation', text: 'can’t be ruled out' });
   }
   expect(title({ ...lit, orders: staleRows([]) }, falls)).toBe('If Bitcoin falls 20%, you lose $1,000.00');
   expect(title(lit, 'is btc up today')).toBe('Bitcoin is up 1.23% in 24 hours');
@@ -677,7 +677,7 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
   expect(noRows?.title).toContain('isn’t known');
   expect(noRows?.foot).toContain('Wallet on Base unread');
   expect(asked(plug(trade('BTC-PERP', 'long', { trigger: '49000', covers: '0' })), risk, false)?.lines[0]?.text).toBe(
-    'closed by force before its stop loss',
+    'would be liquidated before its stop loss',
   );
   const partly = plug(trade('BTC-PERP', 'long', { trigger: '49000', covers: '0.4' }));
   expect(title(partly, risk)).toBe('Your BTC long has a stop loss that doesn’t close all of it');
@@ -796,7 +796,7 @@ it('names what really fills, says that fees are not in it, and what can’t be r
   expect(told?.lines.map((l) => l.words)).toContain('Your short 2×, after your buy at 46,860 and your target at 45,410');
   expect(told?.foot).toContain('before fees');
   const unsure = asked(at({ unsure: true, positions: [{ market: 'BTC-PERP', profit: '0', ends: null }] }), 'what if btc rises 30%', false);
-  expect(unsure?.lines).toContainEqual(expect.objectContaining({ words: 'Closed by force', text: 'can’t be ruled out' }));
+  expect(unsure?.lines).toContainEqual(expect.objectContaining({ words: 'Liquidation', text: 'can’t be ruled out' }));
 });
 
 // Catches: "You are up $0.00" and "The same for everybody" under a person's own sum, and "I don't understand that yet" where the reason was known.

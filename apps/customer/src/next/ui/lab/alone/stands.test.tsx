@@ -333,10 +333,10 @@ it('says what the exchange covered or kept when it closed a trade by force, and 
       return box.textContent!;
     };
   expect(await of({ trades: [{ ...trade, settled: '5.715826' }] })).toContain(
-    'The exchange closed it by force and covered $5.72 of the loss.',
+    'Liquidated. The exchange covered $5.72 of the loss.',
   );
   expect(await of({ trades: [{ ...trade, settled: '-1.2' }] })).toContain(
-    'The exchange closed it by force and kept the last $1.20 that stood behind it.',
+    'Liquidated. The exchange kept the remaining margin of $1.20.',
   );
   const whole = await of({});
   expect(whole).not.toContain('by force');
