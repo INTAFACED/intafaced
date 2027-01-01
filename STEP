@@ -1,8 +1,5 @@
-const b0 = await page.locator('body').innerText();
-const tot = (b0.match(/Everything you have\n\$[\d,.]+/)||[])[0];
-const ph = await home('phone');
-await ph.go('/money').catch(()=>{}); await ph.page.waitForTimeout(3000);
-await ph.page.getByRole('button',{name:'Pay',exact:true}).first().click(); await ph.page.waitForTimeout(7000);
-await ph.snap('phone2-pay-before');
-const line = async()=> ((await ph.page.locator('body').innerText()).match(/[^\n]*\$[\d,.]+ (in your wallet|you can spend|in savings|can be spent|to spend)[^\n]*|You can spend[^\n]*\n\$[\d,.]+/gi)||[]).slice(0,4);
-return tot+' | '+JSON.stringify(await line())+'\n'+(await ph.page.locator('body').innerText()).slice(-700);
+await t.go('/money'); await page.waitForTimeout(4000);
+await page.getByText('Pay somebody',{exact:true}).first().click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'By link'}).click().catch(async()=>{ await page.getByText('By link',{exact:true}).click(); }); await page.waitForTimeout(2000);
+const inputs = await page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.getAttribute('aria-label'),e.placeholder]));
+return JSON.stringify(inputs)+'\n'+(await page.getByRole('button').allInnerTexts()).join(' | ').slice(-600);
