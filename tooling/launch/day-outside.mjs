@@ -112,7 +112,7 @@ function market() {
 
 export async function outside() {
   await dollarsOnTheChain();
-  await serveTestVenue({
+  const { venue } = await serveTestVenue({
     host: LOOPBACK,
     port: 7560,
     appEnv: process.env.APP_ENV,
@@ -122,6 +122,8 @@ export async function outside() {
     rpcUrl: CHAIN,
     depositToken: USDC,
   });
+  // Our books leave play money out, so they would say nothing of this exchange's fee. Here it says it is a real one, and they work as on the day itself.
+  venue.venue.practice = false;
   const prices = market();
   const to = { exchange: EXCHANGE, chain: CHAIN, desk: DESK };
   http
