@@ -71,6 +71,8 @@ export interface OwnWallet {
   readonly parts: (costs: Dec) => Parts | null;
   /** What a payment out of both makes savings do right after it. Nothing where they do nothing. */
   readonly after: (of: Parts) => string | null;
+  /** Whether it is more than one such payment can be. Then only another amount helps, and nothing else is in the way. */
+  readonly tooMuch: (costs: Dec) => boolean;
   /** When it was last read. */
   readonly at: number | null;
 }
@@ -87,6 +89,7 @@ export function useOwnWallet(way: Extract<WayId, 'shop' | 'bill' | 'pass'> = 'sh
     brings: (lacks) => bringFor(now, lacks, alone),
     savingsFirst: savingsFirst(now, alone),
     after: (of) => thenSays(now ?? undefined, of),
+    tooMuch: (costs) => cmp(costs, WAYS[way].most) > 0,
     at: read.is === 'known' ? read.at : null,
     lacks: (costs, most = WAYS[way].most) =>
       now && !now.stopped && (most === null || cmp(costs, most) <= 0) && !(now.today && cmp(costs, now.today.left) > 0)

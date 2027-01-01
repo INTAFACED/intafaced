@@ -81,7 +81,7 @@ it('warns against paying twice when the bank has yet to confirm a cancellation',
   for (const frozen of [false, true]) {
     for (const one of [bill({ ...pending, releaseFrozen: true }), order(pending)]) {
       expect(billGoes(one, now, frozen)).toEqual({ is: 'going' });
-      expect(billSays(one, now, frozen)).toBe('It may have been paid already. The bank is checking. Don’t pay it a second time.');
+      expect(billSays(one, now, frozen)).toBe('It may already be paid. The bank is checking. Don’t pay it a second time.');
     }
     expect(billGoes(bill({ stage: 'cancelling' }), now, frozen)).toEqual({ is: 'ending', held: frozen });
   }

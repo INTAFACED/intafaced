@@ -486,7 +486,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
       {both ? <p className="rk-note">{BACK_TO_WALLET}</p> : null}
       {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
       {frozen ? <p className="rk-warn">{FROZEN}</p> : null}
-      {notNow ? <p className="rk-warn">{NOT_NOW}</p> : null}
+      {notNow && !(isOwn && costs && own.tooMuch(costs)) ? <p className="rk-warn">{NOT_NOW}</p> : null}
       {lacks && !settling ? (
         <p className={coming ? 'rk-note' : 'rk-warn'} role="status">
           {coming ? comingSays(coming) : isOwn ? ownNo : `Spending is ${cash(lacks)} short.`}

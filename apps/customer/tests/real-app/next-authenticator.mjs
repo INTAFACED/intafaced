@@ -8,7 +8,7 @@ export async function enrolOnAccount(page, totp, phone = false) {
   await page.goto('/uc/account');
   await expectFront(page, 'next');
   await page.getByRole('button', { name: /^Add an authenticator/ }).click(wait);
-  const qr = page.getByRole('img', { name: 'A square code to scan with your authenticator' });
+  const qr = page.getByRole('img', { name: 'QR code to scan with your authenticator' });
   await expect(qr).toBeVisible(wait);
   const scanned = await scanQr(qr);
   // Keep setup material out of assertion messages, including on a mismatch.

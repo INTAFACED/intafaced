@@ -13,7 +13,7 @@ import { Row, Switch } from './parts.tsx';
 type Way = Told['ways'][number]['way'];
 const BY: Readonly<Record<Way, string>> = {
   app: 'in the app',
-  email: 'by mail',
+  email: 'by email',
   push: 'on this device',
   sms: 'by text message',
   telegram: 'on Telegram',
@@ -27,17 +27,17 @@ const FACE: Readonly<Record<string, MarkOf>> = {
   status: 'cold',
 };
 const DEVICE = [
-  ['orders', 'orders that fill'],
+  ['orders', 'order fills'],
   ['price_alerts', 'your alerts'],
 ] as const;
 /** What a device hears of, where that is less than the kind holds elsewhere. */
 const PUSHED: Readonly<Record<string, string>> = {
-  orders: 'Orders that fill',
-  price_alerts: 'Your alerts, and orders that wait for you',
+  orders: 'Order fills',
+  price_alerts: 'Your alerts, and orders awaiting your approval',
 };
 /** When a trade speaks here, and when it doesn't. The service decides it: `evaluateForcedClose` and `evaluateUnprotected` in svc-trade's `urgent-notice-math.ts`. */
 const DANGERS =
-  'Also with the app closed, you hear of a trade near liquidation, one whose stop covers only a part or doesn’t clear liquidation, and one without a stop that a bad day could liquidate. You get no warning about any other trade without a stop. You also hear of a request on your own protected money.';
+  'Also with the app closed, you are warned of a trade near liquidation, one whose stop loss covers only part of it or sits beyond liquidation, and one with no stop loss that a bad day could liquidate. Other trades with no stop loss trigger no warning. You also hear of requests on your own protected money.';
 const listed = (all: readonly string[]): string => (all.length < 2 ? (all[0] ?? '') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`);
 const placesOf = (here: boolean, others: number): string =>
   here
@@ -60,19 +60,19 @@ export function reachOf(ways: Told['ways'], canPush = false, about: Told['about'
     others = pushWay?.others ?? 0,
     device = ` On ${placesOf(pushWay?.here !== false, others)} you hear of ${listed(told)}, also with the app closed.`,
     chat =
-      ' On Telegram you hear of your alerts, of orders that fill, of low margin and a trade in danger, of a bill that didn’t go out and of a request on your own protected money.';
+      ' Telegram sends your alerts, order fills, low margin, trades in danger, failed bill payments and requests on your own protected money.';
   if (on.length)
-    return `It stands in What happened, and reaches you ${listed(on)} too.${off.length ? ` Nothing comes ${listed(off)}.` : ''}${push ? device : ''}${telegram ? chat : ''}`;
+    return `It shows in What happened, and reaches you ${listed(on)} too.${off.length ? ` Nothing comes ${listed(off)}.` : ''}${push ? device : ''}${telegram ? chat : ''}`;
   const why = out.some((w) => w.state !== 'off')
     ? 'no way is set up'
     : pushWay && pushWay.state !== 'off'
       ? 'we can’t send mail or text messages'
       : 'we can’t send mail, text messages or anything to your phone';
   const extra = `${push ? device : ''}${telegram ? chat : ''}`;
-  return `It stands in What happened, with a sign at your name.${
+  return `It shows in What happened, with a badge at your name.${
     extra
-      ? `${extra} Look in here for the rest.`
-      : ` Outside the app nothing reaches you: ${why}. So ${canPush ? 'turn on alerts on this device below, or ' : ''}look in here when a trade is open.`
+      ? `${extra} Check here for the rest.`
+      : ` Outside the app nothing reaches you: ${why}. ${canPush ? 'Turn on alerts on this device below, or check' : 'Check'} here while a trade is open.`
   }`;
 }
 
@@ -106,8 +106,8 @@ function Telegram({
       ? answer.words
       : (step ??
         (linked
-          ? 'Your alerts, orders that fill and a trade in danger. The bot answers /positions and /pnl, and never trades.'
-          : 'Your alerts, orders that fill and a trade in danger, in a private chat with our bot. It can’t trade or move money.'));
+          ? 'Your alerts, order fills and trades in danger. The bot answers /positions and /pnl, and never trades.'
+          : 'Your alerts, order fills and trades in danger, in a private chat with our bot. It can’t trade or move money.'));
   return (
     <section>
       <h3>On Telegram</h3>
@@ -248,8 +248,8 @@ export function Telling(): JSX.Element {
                       : pushStep
                         ? pushStep
                         : others
-                          ? 'Your other device hears from us already. Turn it on here, and both do.'
-                          : 'Hear of a trade in danger, an order that fills and an alert that rings, also with the app closed.'))
+                          ? 'Alerts are already on for your other device. Turn them on here too.'
+                          : 'Get liquidation warnings, order fills and your alerts, also with the app closed.'))
               }
               {...(pushStep
                 ? {}
@@ -262,7 +262,7 @@ export function Telling(): JSX.Element {
               <Row
                 face="bell"
                 name={others === 1 ? 'Your other device' : `Your ${others} other devices`}
-                more="Hears the same. Turn it off here if you no longer have it."
+                more="Gets the same alerts. Turn it off here if you no longer have it."
                 end={<Switch on />}
                 press={endOthers}
               />
