@@ -24,77 +24,40 @@ export default {
   'Sign-in changes aren’t locked.': 'Los cambios de inicio de sesión no están bloqueados.',
   'Whether sign-in changes are locked can’t be read right now.':
     'Ahora no se puede leer si los cambios de inicio de sesión están bloqueados.',
-  'We haven’t set how long the wait is, so the lock can’t be ended here.':
-    'No hemos fijado cuánto dura la espera, así que el bloqueo no se puede terminar aquí.',
-  'Dollars not known now': 'Aún no se conocen los dólares',
   ', and some of it is with your ideas': ', y una parte está con tus ideas',
   ', {gets} of it with your ideas': ', {gets} de ellos con tus ideas',
   'A copied account': 'Una cuenta copiada',
-  'Began with {cash} on {day}': 'Empezó con {cash} el {day}',
   'got {cash} more': 'recibió {cash} más',
   'one open trade that stands still': 'una operación abierta que no se mueve',
   '{open} open trades that stand still': '{open} operaciones abiertas que no se mueven',
   'Your money here': 'Tu dinero aquí',
   'This can’t be done here.': 'Esto no se puede hacer aquí.',
-  'No answer came. Look at what stands here before you press it once more.':
-    'No llegó respuesta. Mira lo que hay aquí antes de pulsar otra vez.',
   'Another amount': 'Otra cantidad',
   'Whole dollars, from {whole} to {whole2}.': 'Dólares enteros, de {whole} a {whole2}.',
   'Adding…': 'Añadiendo…',
-  'Your trades and orders stay as they are. It counts as money added, not as profit.':
-    'Tus operaciones y órdenes siguen como están. Cuenta como dinero añadido, no como ganancia.',
-  'Beginning again…': 'Empezando de nuevo…',
-  'Begin again with {whole}': 'Empezar de nuevo con {whole}',
-  'Begin again': 'Empezar de nuevo',
-  'A fresh start begins with {whole} at least.': 'Un nuevo comienzo empieza con {whole} como mínimo.',
-  'This account is put aside with its trades and its history, and you can bring it back.':
-    'Esta cuenta se aparta con sus operaciones y su historial, y puedes traerla de vuelta.',
-  'Your accounts from before. Bringing one back puts this one aside.': 'Tus cuentas de antes. Traer una de vuelta aparta esta.',
-  'Bringing it back…': 'Trayéndola de vuelta…',
   'Bring back': 'Traer de vuelta',
-  'That can’t be read right now. Try again in a minute.': 'Ahora no se puede leer. Inténtalo de nuevo en un minuto.',
   'It closes on {dateWords}.': 'Se cierra el {dateWords}.',
   'Keep my account': 'Conservar mi cuenta',
-  'Looking at what is still open…': 'Mirando lo que sigue abierto…',
-  'It was to close on {dateWords} and stayed open: {join}.': 'Iba a cerrarse el {dateWords} y siguió abierta: {join}.',
-  'It was to close on {dateWords} and stayed open.': 'Iba a cerrarse el {dateWords} y siguió abierta.',
-  'One thing comes first. Then it can be closed.': 'Antes falta una cosa. Después se puede cerrar.',
-  '{length} things come first. Then it can be closed.': 'Antes faltan {length} cosas. Después se puede cerrar.',
-  'In your trading account. It is yours and stays yours: closing doesn’t move it.':
-    'En tu cuenta de trading. Es tuyo y sigue siendo tuyo: cerrar no lo mueve.',
-  'What an open trade makes or loses isn’t in it yet. Coins in your own wallet stay in your wallet.':
-    'Lo que gana o pierde una operación abierta aún no está incluido. Las monedas de tu propia billetera se quedan en tu billetera.',
   'Coins in your own wallet stay in your wallet.': 'Las monedas de tu propia billetera se quedan en tu billetera.',
-  'Only you may close it, so it asks for a passkey first. Your account has none yet.':
-    'Solo tú puedes cerrarla, así que primero pide una llave de acceso. Tu cuenta aún no tiene ninguna.',
-  'Have you written down your wallet’s key?{a}': '¿Tienes anotada la clave de tu billetera?{a}',
-  'Once this account is closed, only that key opens your wallet.': 'Cuando esta cuenta esté cerrada, solo esa clave abre tu billetera.',
   'Sign in again': 'Iniciar sesión otra vez',
   Good: 'Válido',
   'Signed out after': 'Sesión cerrada después de',
-  'The code from the mail': 'El código del correo',
-  'Another new one': 'Otro nuevo',
   '12 characters or more': '12 caracteres o más',
   'One of your recovery codes': 'Uno de tus códigos de recuperación',
   '{go} with {how}': '{go} con {how}',
   'Confirm with {how}': 'Confirmar con {how}',
   'Current authenticator code': 'Código actual de la app de autenticación',
   'The code': 'El código',
-  'The old one shows': 'El anterior se muestra',
   'Nothing came?': '¿No llegó nada?',
   'Send it again': 'Enviarlo otra vez',
   'Or with': 'O con',
-  'A square code to scan with your authenticator': 'Un código cuadrado para escanear con tu app de autenticación',
   'Open it in your authenticator, or type the key there.': 'Ábrelo en tu app de autenticación, o escribe ahí la clave.',
   'Scan it with your authenticator, or type this key there.': 'Escanéalo con tu app de autenticación, o escribe ahí esta clave.',
   'Open the app': 'Abrir la app',
   'Copy the key': 'Copiar la clave',
   'Copy it by hand': 'Copiarla a mano',
-  '{words} Keep these codes: without your phone, one of them lets you in.':
-    '{words} Guarda estos códigos: sin tu teléfono, uno de ellos te deja entrar.',
   'Copy them': 'Copiarlos',
   'Copy them by hand': 'Copiarlos a mano',
-  'They are shown only now, and each works once.': 'Solo se muestran ahora, y cada uno sirve una vez.',
   'I kept them': 'Los guardé',
   'Your everyday wallet is stolen': 'Te roban la billetera diaria',
   'You switch it off with your main key': 'La desactivas con tu clave principal',
@@ -215,56 +178,26 @@ export default {
     'Sigue abierta y no tiene {guard}, así que nada la cierra cuando el precio {way}. Puedes cerrarla.',
   'It stays open. Whether its {guard} still stands can’t be read right now. You can close it.':
     'Sigue abierta. Ahora no se puede leer si su {guard} sigue puesto. Puedes cerrarla.',
-  'It left before you froze your account.': 'Salió antes de que congelaras tu cuenta.',
-  'It has left already.': 'Ya salió.',
-  'It may have left already. Nobody can say yet.': 'Puede que ya haya salido. Aún nadie puede decirlo.',
-  'We can’t see right now whether it has left or is paid.': 'Ahora no podemos ver si ya salió o si está pagado.',
-  'It has left your wallet and is being paid. If that fails, it comes back to your wallet by itself.':
-    'Salió de tu billetera y se está pagando. Si eso falla, vuelve solo a tu billetera.',
   'It has left your wallet and is being paid. If that fails, it comes back to your wallet by itself, from {billTime}.':
     'Salió de tu billetera y se está pagando. Si eso falla, vuelve solo a tu billetera, a partir del {billTime}.',
-  'You signed it, and it may have left already. If it hasn’t, it only goes with a new yes from you.':
-    'Lo firmaste, y puede que ya haya salido. Si no, solo sale si vuelves a aceptarlo.',
-  'You signed it, and it may have left already.': 'Lo firmaste, y puede que ya haya salido.',
-  'It never reached us, and it may still go out for a few minutes.': 'Nunca nos llegó, y aún puede salir durante unos minutos.',
   'You stopped it, and the network has to confirm that. That usually takes a minute. Until then it can still go out.':
     'Lo detuviste, y la red tiene que confirmarlo. Suele tardar un minuto. Hasta entonces aún puede salir.',
   'You stopped it, and the network has to confirm that. That usually takes {settles} minutes. Until then it can still go out.':
     'Lo detuviste, y la red tiene que confirmarlo. Suele tardar {settles} minutos. Hasta entonces aún puede salir.',
   'You stopped it, and the network has to confirm that. Until then it can still go out.':
     'Lo detuviste, y la red tiene que confirmarlo. Hasta entonces aún puede salir.',
-  'It has arrived already.': 'Ya llegó.',
-  'Somebody is collecting it, and it can’t be taken back any more.': 'Alguien lo está recogiendo, y ya no se puede recuperar.',
-  'Somebody has collected it already.': 'Alguien ya lo recogió.',
-  'It is on its way back to you.': 'Está volviendo a ti.',
   'Your protected money, {name}': 'Tu dinero protegido, {name}',
   'Your protected money, {slice}…{slice2}': 'Tu dinero protegido, {slice}…{slice2}',
-  'Our app takes nothing out of it now.': 'Nuestra app no saca nada de él ahora.',
-  'Our app takes nothing out of it then.': 'Nuestra app no saca nada de él entonces.',
-  'Something waits for your protected money': 'Algo espera a tu dinero protegido',
-  'A freeze doesn’t stop it, because it waits on the network. Look at what it is, and stop it there if it wasn’t you.':
-    'Congelar la cuenta no lo detiene, porque espera en la red. Mira qué es, y detenlo allí si no fuiste tú.',
   'up to {sum} today': 'hasta {sum} hoy',
-  '{ours} The wallet that owns it gives nothing away either, if we made it for you. Whoever has the key of one that you brought, or whose key you took out, can go to the network without us: they can take your limit a day, and more after the wait if you don’t stop it.':
-    '{ours} La billetera que lo controla tampoco entrega nada, si la creamos nosotros para ti. Quien tenga la clave de una que trajiste tú, o cuya clave sacaste, puede ir a la red sin nosotros: puede llevarse tu límite por día, y más después de la espera si no lo detienes.',
-  '{ours} Whoever has the passkey or the key of the wallet that owns it can go to the network without us: they can take your limit a day, and more after the wait if you don’t stop it.':
-    '{ours} Quien tenga la llave de acceso o la clave de la billetera que lo controla puede ir a la red sin nosotros: puede llevarse tu límite por día, y más después de la espera si no lo detienes.',
-  '{ours} Whoever has your main key can go to the network without us: they can take your limit a day, and more after the wait if you don’t stop it.':
-    '{ours} Quien tenga tu clave principal puede ir a la red sin nosotros: puede llevarse tu límite por día, y más después de la espera si no lo detienes.',
   '{ours} The wallet we made for you gives nothing away either. But if you brought your everyday wallet, or took its key out, whoever has that key can take {today} without us. If somebody may have it, switch it off as well.':
     '{ours} La billetera que creamos para ti tampoco entrega nada. Pero si trajiste tu billetera diaria, o sacaste su clave, quien tenga esa clave puede llevarse {today} sin nosotros. Si alguien puede tenerla, desactívala también.',
   '{ours} But whoever has the passkey or the key of your everyday wallet can take {today} without us. If somebody may have it, switch it off as well.':
     '{ours} Pero quien tenga la llave de acceso o la clave de tu billetera diaria puede llevarse {today} sin nosotros. Si alguien puede tenerla, desactívala también.',
-  'Your card said yes already, so the shop can still take it.': 'Tu tarjeta ya dijo que sí, así que la tienda aún puede cobrarlo.',
   'Not paid: your account was frozen. Once your account is open, pay it or leave it. Nothing happens by itself.':
     'Sin pagar: tu cuenta estaba congelada. Cuando tu cuenta esté abierta, págalo o déjalo. Nada pasa solo.',
   'Not paid: your account was frozen. Pay it now or leave it. Nothing happens by itself.':
     'Sin pagar: tu cuenta estaba congelada. Págalo ahora o déjalo. Nada pasa solo.',
-  '{day}Nobody can collect it while your account is frozen.': '{day}Nadie puede recogerlo mientras tu cuenta esté congelada.',
-  '{day}It doesn’t go out while your account is frozen.': '{day}No sale mientras tu cuenta esté congelada.',
   '{name}, account ending {tail}': '{name}, cuenta terminada en {tail}',
-  'The bank has sent it already.': 'El banco ya lo envió.',
-  'It may have been paid already. The bank is checking.': 'Puede que ya esté pagado. El banco lo está comprobando.',
   'Not paid on {fullDay}: your account was frozen. Once your account is open, pay it or take the money back. Nothing happens by itself.':
     'Sin pagar el {fullDay}: tu cuenta estaba congelada. Cuando tu cuenta esté abierta, págalo o recupera el dinero. Nada pasa solo.',
   'Not paid on {fullDay}: your account was frozen. Pay it now or take the money back. Nothing happens by itself.':
@@ -279,21 +212,11 @@ export default {
   '{short} for {name}, every month': '{short} para {name}, cada mes',
   ', every week': ', cada semana',
   ', every month': ', cada mes',
-  '{short} to somebody we can’t name right now{often} · {reference}': '{short} a alguien que ahora no podemos nombrar{often} · {reference}',
-  '{short} to somebody we can’t name right now{often}': '{short} a alguien que ahora no podemos nombrar{often}',
-  '{exactly} that you own. Its {stopNoun} at {exactly2} ended with the freeze. To sell it, open your account again.':
-    '{exactly} tuyos. Su {stopNoun} en {exactly2} terminó con el congelamiento. Para venderlos, abre de nuevo tu cuenta.',
   '{exactly} that you own. Its {stopNoun} at {exactly2} ended with the freeze. You can sell it.':
     '{exactly} tuyos. Su {stopNoun} en {exactly2} terminó con el congelamiento. Puedes venderlos.',
   '{exactly} that you own. Its {stopNoun} at {exactly2} ended with the freeze. You can close it now.':
     '{exactly} tuyos. Su {stopNoun} en {exactly2} terminó con el congelamiento. Puedes cerrarlo ahora.',
-  'It goes on, because you set it more than a day before the freeze. At that price it sells up to {exactly} {coinOf} into dollars in your own trading account, and nothing else. You can take it away at any time.':
-    'Sigue, porque lo pusiste más de un día antes de congelar. A ese precio vende hasta {exactly} {coinOf} por dólares en tu propia cuenta de trading, y nada más. Puedes quitarlo cuando quieras.',
-  'It goes on. At that price it sells up to {exactly} {coinOf} into dollars in your own trading account, and nothing else. You can take it away at any time.':
-    'Sigue. A ese precio vende hasta {exactly} {coinOf} por dólares en tu propia cuenta de trading, y nada más. Puedes quitarlo cuando quieras.',
   '{length} open trades, each with its {stopNouns}': '{length} operaciones abiertas, cada una con su {stopNouns}',
-  'They stay open. What closes them lies at the exchange and still works.':
-    'Siguen abiertas. Lo que las cierra está puesto en el exchange y sigue funcionando.',
   'Your order to {side} {exactly} {coinOf} at {exactly2} can still fill':
     'Tu orden para {side} {exactly} {coinOf} a {exactly2} aún puede ejecutarse',
   'It lies at the exchange. What it opens would have no {stopNoun}. You can take it back.':
@@ -303,86 +226,27 @@ export default {
     'hasta el {fullDay}, {clockTime}. Lo que dé a cambio va a tu propia billetera.',
   'Your order to {what} can still trade': 'Tu orden para {what} aún puede ejecutarse',
   'Your order to {what} may still trade': 'Puede que tu orden para {what} aún se ejecute',
-  'It was turned down, but whoever has it can still trade it {until} Only your wallet can make certain that it can’t. If we made it for you, it does that once your account is open again.':
-    'Se rechazó, pero quien la tenga aún puede ejecutarla {until} Solo tu billetera puede asegurar que no pase. Si la creamos nosotros para ti, lo hace cuando tu cuenta vuelva a estar abierta.',
-  'It was called back, but whoever has it can still trade it {until} Only your wallet can make certain that it can’t. If we made it for you, it does that once your account is open again.':
-    'Se retiró, pero quien la tenga aún puede ejecutarla {until} Solo tu billetera puede asegurar que no pase. Si la creamos nosotros para ti, lo hace cuando tu cuenta vuelva a estar abierta.',
-  'It left before the freeze. Whoever has it can trade it {until}':
-    'Salió antes del congelamiento. Quien la tenga puede ejecutarla {until}',
-  'We hand it to nobody while your account is frozen. If it got out before that, it can trade {until}':
-    'No se la damos a nadie mientras tu cuenta esté congelada. Si salió antes, puede ejecutarse {until}',
-  'Nobody can say right now whether it has left. If it has, it can trade {until}':
-    'Ahora nadie puede decir si ya salió. Si salió, puede ejecutarse {until}',
-  'We send no further part. Your wallet agreed to all of it, so only your wallet can end it for good.':
-    'No enviamos más partes. Tu billetera la aprobó entera, así que solo tu billetera puede terminarla del todo.',
-  'We can’t stop what another app made. Your wallet can.': 'No podemos detener lo que hizo otra app. Tu billetera sí.',
-  'They go on, because they only sell into dollars.': 'Siguen, porque solo venden por dólares.',
-  'One that has left already can still trade until its time is over. You can cancel it.':
-    'Una que ya salió aún puede ejecutarse hasta que termine su plazo. Puedes cancelarla.',
   '{sum} in savings': '{sum} en ahorros',
-  'It’s off. Nothing goes in any more, and what is in it still comes back to your wallet by itself, as soon as the pool can pay.':
-    'Está desactivado. Ya no entra nada, y lo que hay vuelve solo a tu billetera en cuanto el fondo pueda pagar.',
-  'It stays yours and goes on earning. Nothing goes in and nothing comes back by itself. Switch savings off, and it comes back to your wallet.':
-    'Sigue siendo tuyo y sigue rindiendo. Nada entra y nada vuelve solo. Desactiva los ahorros y vuelve a tu billetera.',
-  'It stays yours and goes on earning. Nothing goes in and nothing comes back by itself.':
-    'Sigue siendo tuyo y sigue rindiendo. Nada entra y nada vuelve solo.',
   '{short} you borrowed on your coins': '{short} que pediste prestados con tus monedas como garantía',
-  'It goes on costing interest, and if the coins fall very far, the exchange still sells some of those behind it, or all if it must. You can pay it back at any time with the dollars in your trading account. While your account is frozen, no coins can be sold for that.':
-    'Sigue costando intereses, y si las monedas caen mucho, el exchange aún vende parte de las que lo respaldan, o todas si hace falta. Puedes devolverlo cuando quieras con los dólares de tu cuenta de trading. Mientras tu cuenta esté congelada, no se pueden vender monedas para eso.',
   'Stop losses that protect a coin in your wallet': 'Stop losses que protegen una moneda en tu billetera',
-  'It was paid before this.': 'Se pagó antes de esto.',
   'Asked to stop': 'Se pidió detenerlo',
   'Keep it': 'Conservarlo',
   'Yes, stop it': 'Sí, detenerlo',
-  'Going back to Spending': 'Volviendo a Spending',
-  'Going back to your wallet': 'Volviendo a tu billetera',
-  'It goes out after its waiting day': 'Sale después de su día de espera',
   'Being paid': 'Pagándose',
-  'Not pay it at all?': '¿No pagarlo?',
   'Pay now': 'Pagar ahora',
-  'Reading who gets it': 'Leyendo quién lo recibe',
   'Switch my everyday wallet off': 'Desactivar mi billetera diaria',
-  'Waits for its day': 'Espera a su día',
-  'Not yours, or not wanted any more? Stop it before you open your account.':
-    '¿No es tuyo o ya no lo quieres? Detenlo antes de abrir tu cuenta.',
-  'We couldn’t check {listed}, so something may be missing here. We keep asking.':
-    'No pudimos comprobar {listed}, así que aquí puede faltar algo. Seguimos preguntando.',
-  'This goes on, also after a freeze': 'Esto sigue, también después de congelar',
   'The bank is unavailable. You can still return money to Spending.': 'El banco no está disponible. Aún puedes devolver dinero a Spending.',
   'The bank is unavailable. You can still return money to your wallet.':
     'El banco no está disponible. Aún puedes devolver dinero a tu billetera.',
-  'You decide this': 'Esto lo decides tú',
-  'You decide these': 'Estos los decides tú',
   Decided: 'Decidido',
-  '{toUpperCase}{slice}. Nobody can start one, you neither.': '{toUpperCase}{slice}. Nadie puede iniciar uno, tú tampoco.',
-  'Still going on': 'Todavía en curso',
   'The bank is unavailable. Bank payments show their last known status.':
     'El banco no está disponible. Los pagos bancarios muestran su último estado conocido.',
-  'Checking what else may still be on its way.': 'Comprobando qué más puede estar en camino.',
-  'Nothing else is on its way.': 'No hay nada más en camino.',
   'A trade or an order': 'Una operación o una orden',
   'Money in or out': 'Dinero que entra o sale',
   'My account': 'Mi cuenta',
-  'No answer came. Send it again: it never arrives twice.': 'No llegó respuesta. Envíalo otra vez: nunca llega dos veces.',
-  'Say what it is about.': 'Di de qué se trata.',
-  'Tell us what happened, in your own words. Somebody here reads it, and the answer comes in this place.':
-    'Cuéntanos qué pasó, con tus palabras. Alguien aquí lo lee, y la respuesta llega a este lugar.',
-  'What it is about': 'De qué se trata',
-  'Never write a password, a code or the key of your wallet. We don’t need them, and nobody here asks for them.':
-    'Nunca escribas una contraseña, un código ni la clave de tu billetera. No los necesitamos, y nadie aquí los pide.',
   'Your letters': 'Tus mensajes',
-  'What you wrote before': 'Lo que escribiste antes',
-  '{a}. We have it. The answer comes here.': '{a}. Lo tenemos. La respuesta llega aquí.',
-  '{a}. We answered. It is your turn.': '{a}. Respondimos. Te toca a ti.',
-  '{a}. It is settled. If you answer, it opens again.': '{a}. Está resuelto. Si respondes, se abre otra vez.',
-  'What was answered': 'Lo que se respondió',
   'Write a new one': 'Escribir uno nuevo',
-  'It is settled for me': 'Para mí está resuelto',
   'Mark all {unread} read': 'Marcar {unread} como leídos',
-  'Nothing has happened yet. Every order that fills and every dollar that arrives is told here.':
-    'Todavía no pasó nada. Aquí se cuenta cada orden que se ejecuta y cada dólar que llega.',
-  'Nothing of that kind in what was read so far.': 'Nada de ese tipo en lo leído hasta ahora.',
-  'Look further back': 'Mirar más atrás',
   '{many}{unit} left after this fill': 'Quedan {many}{unit} después de esta ejecución',
   'Nothing left after this fill': 'No queda nada después de esta ejecución',
   '{age} ago': 'hace {age}',
@@ -412,7 +276,6 @@ export default {
   'this device’s fingerprint, face or code': 'la huella, la cara o el código de este dispositivo',
   '6 digits from an app on your phone': '6 dígitos de una app en tu teléfono',
   'after {spanOf}': 'después de {spanOf}',
-  'Give it another name': 'Cambiarle el nombre',
   'Your stop loss and targets': 'Tu stop loss y tus objetivos',
   'INTAFACED sets them on each part of an order that fills in parts':
     'INTAFACED los pone en cada parte de una orden que se ejecuta por partes',
@@ -484,99 +347,42 @@ export default {
   'Signed in now': 'Con sesión abierta ahora',
   'can’t take money out': 'no puede sacar dinero',
   'Keys and your AI': 'Claves y tu IA',
-  'Orders that fill': 'Órdenes que se ejecutan',
-  'Your alerts, and orders that wait for you': 'Tus alertas, y órdenes que te esperan',
-  'Also with the app closed, you hear of a trade near liquidation, one whose stop covers only a part or doesn’t clear liquidation, and one without a stop that a bad day could liquidate. You get no warning about any other trade without a stop. You also hear of a request on your own protected money.':
-    'También con la app cerrada te avisamos de una operación cerca de la liquidación, de una cuyo stop cubre solo una parte o no queda antes de la liquidación, y de una sin stop que un mal día podría liquidar. No recibes aviso de ninguna otra operación sin stop. También te avisamos de una petición sobre tu propio dinero protegido.',
   'this device and your other one': 'este dispositivo y tu otro dispositivo',
   'this device and {others} others': 'este dispositivo y otros {others}',
   '{others} other devices': 'otros {others} dispositivos',
   'On {placesOf} you hear of {listed}, also with the app closed.': 'En {placesOf} te avisamos de {listed}, también con la app cerrada.',
-  'On Telegram you hear of your alerts, of orders that fill, of low margin and a trade in danger, of a bill that didn’t go out and of a request on your own protected money.':
-    'En Telegram te avisamos de tus alertas, de las órdenes que se ejecutan, del margen bajo y de una operación en peligro, de un pago que no salió y de una petición sobre tu propio dinero protegido.',
   'On Telegram': 'En Telegram',
   'Your Telegram chat': 'Tu chat de Telegram',
   'Open Telegram': 'Abrir Telegram',
   'Disconnecting…': 'Desconectando…',
   'Asking for your address…': 'Pidiendo tu enlace…',
-  'Your alerts, orders that fill and a trade in danger. The bot answers /positions and /pnl, and never trades.':
-    'Tus alertas, las órdenes que se ejecutan y una operación en peligro. El bot responde a /positions y /pnl, y nunca opera.',
-  'Your alerts, orders that fill and a trade in danger, in a private chat with our bot. It can’t trade or move money.':
-    'Tus alertas, las órdenes que se ejecutan y una operación en peligro, en un chat privado con nuestro bot. No puede operar ni mover dinero.',
   'Press Start there. The address works once, for five minutes.': 'Pulsa Iniciar allí. El enlace funciona una vez, durante cinco minutos.',
   'Send this to our bot on Telegram: {command}': 'Envía esto a nuestro bot en Telegram: {command}',
-  'Nothing more comes on Telegram.': 'Ya no llega nada por Telegram.',
-  'Telegram doesn’t pass our messages on to you. Unblock our bot there, or write to it.':
-    'Telegram no te entrega nuestros mensajes. Desbloquea nuestro bot allí, o escríbele.',
   'Fills, price alerts and a trade in danger': 'Ejecuciones, alertas de precio y una operación en peligro',
-  'It stands in What happened, and reaches you {listed} too. Nothing comes {listed2}.{device}{chat}':
-    'Está en Lo que pasó, y te llega {listed} también. Nada llega {listed2}.{device}{chat}',
-  'It stands in What happened, and reaches you {listed} too. Nothing comes {listed2}.{device}':
-    'Está en Lo que pasó, y te llega {listed} también. Nada llega {listed2}.{device}',
-  'It stands in What happened, and reaches you {listed} too. Nothing comes {listed2}.{chat}':
-    'Está en Lo que pasó, y te llega {listed} también. Nada llega {listed2}.{chat}',
-  'It stands in What happened, and reaches you {listed} too. Nothing comes {listed2}.':
-    'Está en Lo que pasó, y te llega {listed} también. Nada llega {listed2}.',
-  'It stands in What happened, and reaches you {listed} too.{device}{chat}':
-    'Está en Lo que pasó, y te llega {listed} también.{device}{chat}',
-  'It stands in What happened, and reaches you {listed} too.{device}': 'Está en Lo que pasó, y te llega {listed} también.{device}',
-  'It stands in What happened, and reaches you {listed} too.{chat}': 'Está en Lo que pasó, y te llega {listed} también.{chat}',
-  'It stands in What happened, and reaches you {listed} too.': 'Está en Lo que pasó, y te llega {listed} también.',
   'we can’t send mail or text messages': 'no podemos enviar correos ni mensajes de texto',
   'we can’t send mail, text messages or anything to your phone': 'no podemos enviar correos, mensajes de texto ni nada a tu teléfono',
-  'It stands in What happened, with a sign at your name.{extra} Look in here for the rest.':
-    'Está en Lo que pasó, con una señal junto a tu nombre.{extra} Mira aquí para el resto.',
-  'It stands in What happened, with a sign at your name. Outside the app nothing reaches you: {why}. So turn on alerts on this device below, or look in here when a trade is open.':
-    'Está en Lo que pasó, con una señal junto a tu nombre. Fuera de la app no te llega nada: {why}. Así que activa abajo los avisos en este dispositivo, o mira aquí cuando haya una operación abierta.',
-  'It stands in What happened, with a sign at your name. Outside the app nothing reaches you: {why}. So look in here when a trade is open.':
-    'Está en Lo que pasó, con una señal junto a tu nombre. Fuera de la app no te llega nada: {why}. Así que mira aquí cuando haya una operación abierta.',
   Notifications: 'Notificaciones',
   always: 'siempre',
   'On this device': 'En este dispositivo',
   'Turning off…': 'Desactivando…',
   'Turning on…': 'Activando…',
-  'Your other device hears from us already. Turn it on here, and both do.':
-    'Tu otro dispositivo ya recibe nuestros avisos. Actívalos aquí y los reciben los dos.',
-  'Hear of a trade in danger, an order that fills and an alert that rings, also with the app closed.':
-    'Recibe avisos de una operación en peligro, de una orden que se ejecuta y de una alerta que suena, también con la app cerrada.',
-  'Hears the same. Turn it off here if you no longer have it.': 'Recibe lo mismo. Desactívalo aquí si ya no lo tienes.',
   '6-digit verification code': 'Código de verificación de 6 dígitos',
   'Confirming…': 'Confirmando…',
   'Confirm this device': 'Confirmar este dispositivo',
   'Give your authenticator a new key': 'Dale una clave nueva a tu app de autenticación',
-  'Your second step is being taken away': 'Se está quitando tu segundo paso',
-  'Someone requested a reset with your password and an email code. Unless you cancel, we’ll remove your authenticator on {dateWords} at {timeWords}, and every device is signed out.':
-    'Alguien pidió un restablecimiento con tu contraseña y un código por correo. Si no lo cancelas, quitaremos tu app de autenticación el {dateWords} a las {timeWords}, y se cerrará la sesión en todos los dispositivos.',
   'All devices were signed out. Change your password first, then finish the security checks.':
     'Se cerró la sesión en todos los dispositivos. Cambia primero tu contraseña y después termina las comprobaciones de seguridad.',
   '{words} You can still close positions, cancel orders and receive payments.':
     '{words} Aún puedes cerrar posiciones, cancelar órdenes y recibir pagos.',
   'You can still close positions, cancel orders and receive payments.': 'Aún puedes cerrar posiciones, cancelar órdenes y recibir pagos.',
   'Unfreeze account': 'Descongelar cuenta',
-  'One thing left to look at': 'Queda una cosa por revisar',
-  '{length} things left to look at': 'Quedan {length} cosas por revisar',
   'You reported unauthorized access. Complete each security check.':
     'Avisaste de un acceso no autorizado. Completa cada comprobación de seguridad.',
-  'Until then everything works. If a trade, an order or a plan is still open on that day, it stays open.':
-    'Hasta entonces todo funciona. Si ese día aún hay abierta una operación, una orden o un plan, sigue abierta.',
-  'Somebody new signed in. Was it you?': 'Alguien nuevo inició sesión. ¿Fuiste tú?',
-  'New orders wait until you do. We send you 6 digits, and you type them here.':
-    'Las órdenes nuevas esperan hasta que lo hagas. Te enviamos 6 dígitos y los escribes aquí.',
-  'Send me the code': 'Enviarme el código',
   'your authenticator or a passkey': 'tu app de autenticación o una llave de acceso',
-  'Only you get in': 'Solo tú entras',
-  'Every new sign-in asks for {it}. Your mail or your password alone opens nothing. {why}':
-    'Cada nuevo inicio de sesión pide {it}. Tu correo o tu contraseña por sí solos no abren nada. {why}',
-  'Every new sign-in asks for {it}. Your mail or your password alone opens nothing.':
-    'Cada nuevo inicio de sesión pide {it}. Tu correo o tu contraseña por sí solos no abren nada.',
   'Email alone can grant access': 'El correo por sí solo puede dar acceso',
   'Password-only sign-in': 'Acceso solo con contraseña',
-  'A code to your mail is enough, and nobody asks for your passkey. One press changes that.':
-    'Un código a tu correo basta, y nadie pide tu llave de acceso. Un toque cambia eso.',
   'An email code is enough to sign in. Add a passkey to require another step.':
     'Un código por correo basta para iniciar sesión. Añade una llave de acceso para pedir otro paso.',
-  'Nothing else is asked. A passkey on this device closes that in a minute.':
-    'No se pide nada más. Una llave de acceso en este dispositivo lo cierra en un minuto.',
   'Ask for my passkey every time': 'Pedir mi llave de acceso cada vez',
   'You can’t change it later.': 'No puedes cambiarlo más adelante.',
   'You can change it once later.': 'Puedes cambiarlo una vez más adelante.',
@@ -585,45 +391,28 @@ export default {
   'Confirm the change with the code we email you. Your old password won’t restore access.':
     'Confirma el cambio con el código que te enviamos por correo. Tu contraseña anterior no devolverá el acceso.',
   'Make my passkey': 'Crear mi llave de acceso',
-  'Your fingerprint, your face or this device’s own code. It never leaves the device, so nobody can guess it, read it or trick it out of you.':
-    'Tu huella, tu cara o el código de este dispositivo. Nunca sale del dispositivo, así que nadie puede adivinarla, leerla ni sacártela con engaños.',
   'Call it': 'Ponle un nombre',
   'My laptop': 'Mi portátil',
   'Now ask for it at every sign-in': 'Ahora pídela en cada inicio de sesión',
   'Ask for it at every sign-in': 'Pedirla en cada inicio de sesión',
   'Stop asking for it': 'Dejar de pedirla',
-  'From then on your mail or your password alone opens nothing.': 'Desde entonces tu correo o tu contraseña por sí solos no abren nada.',
-  'Then a code to your mail or your password is enough to get in again.':
-    'Entonces un código a tu correo o tu contraseña bastan otra vez para entrar.',
   'Call it that': 'Llamarla así',
-  'An app on your phone that shows 6 new digits every half minute. Every sign-in then asks for them.':
-    'Una app en tu teléfono que muestra 6 dígitos nuevos cada medio minuto. Cada inicio de sesión los pide entonces.',
   'Your old authenticator will stop working. You’ll get new recovery codes and sign out on other devices.':
     'Tu app de autenticación anterior dejará de funcionar. Recibirás códigos de recuperación nuevos y se cerrará la sesión en los demás dispositivos.',
   'Save these recovery codes now. Each works once and won’t be shown again.':
     'Guarda ahora estos códigos de recuperación. Cada uno sirve una vez y no se volverá a mostrar.',
   'Take away your authenticator': 'Quitar tu app de autenticación',
   'Remove a sign-in method': 'Quitar una forma de iniciar sesión',
-  'Hold to take it away': 'Mantén pulsado para quitarla',
   'Current password': 'Contraseña actual',
-  'Sign me out by itself': 'Cerrar mi sesión sola',
-  'After so long without a touch, a device has to sign in again.':
-    'Después de ese tiempo sin un toque, un dispositivo tiene que iniciar sesión otra vez.',
   'Stop the reset': 'Detener el restablecimiento',
   'Your sign-in method won’t change. If you didn’t request this reset, someone knows your password. Change it now.':
     'Tu forma de iniciar sesión no cambiará. Si no pediste este restablecimiento, alguien conoce tu contraseña. Cámbiala ahora.',
   'Sign out here': 'Cerrar sesión aquí',
   'Sign out everywhere else': 'Cerrar sesión en todos los demás',
   'Sign them out': 'Cerrar su sesión',
-  'Only this device stays in. Each of the others has to sign in again.':
-    'Solo este dispositivo sigue dentro. Cada uno de los demás tiene que iniciar sesión otra vez.',
   'Sign it out': 'Cerrar su sesión',
   'That wasn’t you': 'No fuiste tú',
   'Throw it out': 'Expulsarlo',
-  '{name} is signed out and forgotten. It can’t come back with only a password.':
-    '{name} ya no tiene sesión y está olvidado. No puede volver solo con una contraseña.',
-  'That device is signed out and forgotten. It can’t come back with only a password.':
-    'Ese dispositivo ya no tiene sesión y está olvidado. No puede volver solo con una contraseña.',
   'That was you': 'Fuiste tú',
   'Yes, that was me': 'Sí, fui yo',
   'Approve device': 'Aprobar dispositivo',
@@ -636,8 +425,6 @@ export default {
     'Esto congela tu cuenta y cierra la sesión en todos los dispositivos. Inicia sesión otra vez para revisar los accesos.',
   'Trading, transfers and account changes resume. Revoked keys stay revoked.':
     'Operar, transferir y cambiar la cuenta vuelven a funcionar. Las claves revocadas siguen revocadas.',
-  'I looked over my addresses': 'Revisé mis direcciones',
-  'I looked over my devices': 'Revisé mis dispositivos',
   'Yes, all of them are mine': 'Sí, todos son míos',
   'Report missing funds': 'Informar de fondos que faltan',
   'Send report': 'Enviar informe',
@@ -647,19 +434,11 @@ export default {
   '3 to 32 letters, numbers or underscores, without spaces.': 'De 3 a 32 letras, números o guiones bajos, sin espacios.',
   'Others see': 'Los demás ven',
   'Customers see': 'Los clientes ven',
-  'Take another name': 'Elegir otro nombre',
   'Close your account': 'Cerrar tu cuenta',
   'Hold to close it': 'Mantén pulsado para cerrarla',
-  'It stays as it is, with everything in it. You can still close it another day.':
-    'Queda como está, con todo lo que hay en ella. Aún puedes cerrarla otro día.',
   'End this key': 'Terminar esta clave',
   'Hold to end it': 'Mantén pulsado para terminarla',
-  'Look at the others': 'Mirar las demás',
   'Take back the permission for stop loss and targets': 'Quitar el permiso para stop loss y objetivos',
-  'Take this device’s permission back': 'Quitar el permiso de este dispositivo',
-  'Take the program’s permission back': 'Quitar el permiso del programa',
-  'Take the other device’s permission back': 'Quitar el permiso del otro dispositivo',
-  'Your wallet signs it, as it did when you allowed it.': 'Lo firma tu billetera, igual que cuando lo permitiste.',
   'End every key': 'Terminar todas las claves',
   'Hold to end them all': 'Mantén pulsado para terminarlas todas',
   'The money here': 'El dinero aquí',

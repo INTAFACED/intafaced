@@ -296,6 +296,8 @@ function useWays({ offers, practice, trading }: Morning): Record<'till' | 'web' 
 }
 function Arrived({ morning, late }: { morning: Morning; late: boolean }): JSX.Element {
   const { arrived, parts, coming } = morning,
+    { spends } = useHere(),
+    where = parts !== null && parts.got !== '0' ? partsSay(parts, spends) : '',
     says =
       arrived === null
         ? 'Total unknown. Check again when the network responds.'
@@ -306,7 +308,7 @@ function Arrived({ morning, late }: { morning: Morning; late: boolean }): JSX.El
     <div className="gr-sum" aria-live="polite">
       <h2>{parts !== null && parts.back !== '0' ? 'Net since yesterday' : 'Received since yesterday'}</h2>
       <Sum>{arrived === null ? '–' : sum(arrived)}</Sum>
-      {parts !== null && parts.got !== '0' ? <p className="rk-note">{partsSay(parts)}</p> : null}
+      {where === '' ? null : <p className="rk-note">{where}</p>}
       {says === '' ? null : <p className="rk-note">{says}</p>}
     </div>
   );

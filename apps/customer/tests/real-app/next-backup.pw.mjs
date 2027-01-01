@@ -74,7 +74,7 @@ test('J-identity-04 #5 the ten recovery codes are shown once, one works and the 
   const { secret } = await enrolOnAccount(page, totp);
   const kept = button(page, 'I kept them');
   await expect(kept).toBeVisible(wait);
-  const list = page.getByText('They are shown only now, and each works once.', { exact: true }).locator('..').getByRole('list');
+  const list = page.getByText('Shown only once. Each code works once.', { exact: true }).locator('..').getByRole('list');
   const values = await list.getByRole('listitem').allTextContents();
   await kept.click();
   await expect(kept).toBeHidden(wait);

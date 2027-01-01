@@ -5,6 +5,7 @@ import { useSpeech } from '../../../speech/speech.ts';
 import { cash } from '../../columns/kit.tsx';
 import { sumIn } from '../../columns/outcome.ts';
 import type { Page } from '../../columns/trail.ts';
+import { LoanFor } from '../borrow/to-pay.tsx';
 import { topUpPage, useTopUp } from '../pay/bring.tsx';
 import { useOwnWallet } from '../pay/pay-from.tsx';
 
@@ -13,7 +14,7 @@ export function Fill({ amount, bring }: { amount: Dec; bring(page: Page | null):
   const { say, money } = useSpeech(),
     own = useOwnWallet('shop', true),
     began = useRef(false),
-    { coming, settling, move } = useTopUp(own.lacks(amount, null), own.at, 'wallet', () => {
+    { coming, settling, move, less } = useTopUp(own.lacks(amount, null), own.at, 'wallet', () => {
       if (began.current) bring(null);
       began.current = false;
     }),
@@ -39,7 +40,17 @@ export function Fill({ amount, bring }: { amount: Dec; bring(page: Page | null):
   if (settling) return <p role="status">{say('Checking your wallet…')}</p>;
   if (own.lacks(amount, null) === null) return null;
   if (move === null) return <p role="status">{say('Checking Trading…')}</p>;
-  if (move === 'less') return <p role="status">{say('Trading doesn’t have enough either. Add money first.')}</p>;
+  if (move === 'less')
+    return (
+      <>
+        <p role="status">
+          {own.savingsFirst
+            ? say('Trading doesn’t have enough either. Move money from savings to your wallet, or add some.')
+            : say('Trading doesn’t have enough either. Add money first.')}
+        </p>
+        {less && !own.savingsFirst ? <LoanFor lacks={less} /> : null}
+      </>
+    );
   if ('why' in move) return <p role="status">{move.why}</p>;
   return (
     <>

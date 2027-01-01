@@ -11,7 +11,7 @@ const noticeOf = (one: Letter, read: ReadAt): Message => ({
   id: `${NAME}${one.id}:${one.changed}`,
   at: one.changed,
   about: 'support',
-  title: one.is === 'settled' ? 'We marked your letter as settled' : 'We answered you',
+  title: one.is === 'settled' ? 'We marked your message as resolved' : 'We answered you',
   words: one.title,
   market: null,
   letter: one.id,

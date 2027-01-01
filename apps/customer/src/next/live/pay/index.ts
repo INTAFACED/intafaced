@@ -480,6 +480,11 @@ export function createPay(deps: PayDeps): Pay {
     const user = get(userId);
     return user !== null && deps.saves && get(deps.saves) ? get(savings.reading(user)).data : null;
   };
+  const stateOfSavings = (get: Get): Pick<PayNow, 'savings'> => {
+    if (get(userId) === null || !deps.saves || !get(deps.saves)) return {};
+    const state = savedNow(get)?.state;
+    return state === undefined ? { savings: 'reading' } : state === 'on' || state === 'starting' ? { savings: 'on' } : {};
+  };
   const freeOf = (o: Overview, get: Get, saved: SavingsOverview | null): Dec | null => {
     const said = dec(o.free ?? null);
     if (said === null) return null;
@@ -493,7 +498,7 @@ export function createPay(deps: PayDeps): Pay {
   const keepsOf = (day: Overview['day']): Pick<PayNow, 'stopped' | 'today' | 'keeps'> => {
     if (day?.off) return { stopped: true, keeps: { left: '0', words: STOPPED } };
     if (!day?.limited || day.left === null) return {};
-    const today = { left: day.left, more: moreOf(day.frees[0]) };
+    const today = { left: day.left, ...(day.limit ? { limit: day.limit } : {}), more: moreOf(day.frees[0]) };
     return { today, keeps: { left: day.left, words: limitSays(today) } };
   };
   const now = live(whose, (get): Answer<PayNow> =>
@@ -502,6 +507,7 @@ export function createPay(deps: PayDeps): Pay {
       most: withSavings(get),
       ...asSaved(joins(get)),
       ...(s.fromSavings ? { beside: true as const } : {}),
+      ...stateOfSavings(get),
       ...((dec(held) ?? ZERO) > ZERO ? { promised: held } : {}),
       chainId: s.chainId,
       // A wallet that somebody brought pays an address by itself (`moves/sending`).

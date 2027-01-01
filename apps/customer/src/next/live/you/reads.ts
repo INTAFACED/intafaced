@@ -41,7 +41,7 @@ export function createReads(own: MakeOwn, api: () => ApiClient, userId: () => st
     passkeys: own('passkeys', (signal) => api().call(IDENTITY_LIST_PASSKEYS, { limit: 200 }, { signal }), SLOW_MS, why('Your passkeys')),
     totp: own('totp', (signal) => api().call(IDENTITY_TOTP_MANAGE_STATUS, undefined, { signal }), SLOW_MS, why('Your authenticator')),
     idle: own('idle', (signal) => api().call(IDENTITY_SESSION_SETTINGS, {}, { signal }), SLOW_MS, why('When you are signed out')),
-    reset: own('reset', (signal) => api().call(IDENTITY_MFA_RESET_STATUS, undefined, { signal }), SLOW_MS, why('Your second step')),
+    reset: own('reset', (signal) => api().call(IDENTITY_MFA_RESET_STATUS, undefined, { signal }), SLOW_MS, why('Your authenticator')),
     lock: own(
       'sign-in-lock',
       (signal) => api().call(IDENTITY_SECURITY_LOCK_READ, undefined, { signal }),
@@ -81,7 +81,7 @@ export function createReads(own: MakeOwn, api: () => ApiClient, userId: () => st
       'wallet-kept',
       (signal) => api().call(IDENTITY_EMBEDDED_WALLET_KEPT, undefined, { signal }),
       SLOW_MS,
-      why('Who opens your wallet'),
+      why('Your wallet’s passkeys'),
     ),
     walletBack: own(
       'wallet-back',

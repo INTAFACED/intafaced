@@ -14,19 +14,19 @@ import { isGone, keepSays, leavesSays, notSentSays, timeOf } from './says.ts';
 /** Only money that nothing can take back, and of which nothing went back, is offered for trading. What was paid by card isn't in the wallet at all. */
 export const canTrade = (c: Pick<Came, 'final' | 'back' | 'backComing' | 'wallet' | 'toSend'>): boolean =>
   c.wallet !== null && c.final && c.back === '0' && c.backComing === '0' && !c.toSend;
-const whereIs = ({ wallet, final, stray, from, back, backComing, left }: Came): string =>
+const whereIs = ({ wallet, final, stray, from, back, backComing, left }: Came, spends: boolean | null): string =>
   stray
     ? `${from} sent this without a purchase. Refund it if you don’t know what it’s for.`
     : back !== '0' || backComing !== '0'
-      ? `${sum(left)} kept in ${wallet === null ? 'Spending' : 'your wallet'}.`
+      ? `${sum(left)} kept${wallet !== null || spends === false ? ' in your wallet' : spends ? ' in Spending' : ''}.`
       : wallet === null
-        ? 'Paid by card. In Spending.'
+        ? `Paid by card${spends === null ? '' : spends ? '. In Spending' : ', into your wallet'}.`
         : final
           ? 'In your wallet, confirmed.'
           : `In your wallet. ${MAY_BE_UNDONE}`;
 
 export function Receipt({ code, id }: { code: string; id: string }): JSX.Element {
-  const { engine, Box, to, trade } = useHere(),
+  const { engine, Box, to, trade, spends } = useHere(),
     now = useLive(engine.sale(code)),
     came = known(now)?.came.find((c) => c.id === id);
   if (!came)
@@ -60,7 +60,7 @@ export function Receipt({ code, id }: { code: string; id: string }): JSX.Element
           <div className="gr-sum">
             <h2>From {came.from}</h2>
             <Sum>{sum(came.amount)}</Sum>
-            <p className="rk-note">{gone ? 'Fully refunded.' : whereIs(came)}</p>
+            <p className="rk-note">{gone ? 'Fully refunded.' : whereIs(came, spends)}</p>
           </div>
           <dl className="gr-facts">
             <Fact name="For">{came.for}</Fact>

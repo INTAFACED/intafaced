@@ -3,21 +3,24 @@ import { useCallback, useContext, useState, type JSX, type ReactNode } from 'rea
 import { saysOf, WAYS, type SpendState } from '@intafaced/money-contract/ways';
 import type { AbroadPrice, AbroadShop } from '@intafaced/personal-pay-contract';
 import { clockTime, dayDate } from '../../../../shared/time.ts';
-import { nearest, noLess, usd } from '../../../base/cents.ts';
+import { nearest, usd } from '../../../base/cents.ts';
 import { cmp, isZero, places, sub } from '../../../base/dec.ts';
 import { money } from '../../../base/format.ts';
 import { useFreeze } from '../../../base/frozen.ts';
+import { NOT_YET } from '../../../base/known.ts';
+import { known, useLive } from '../../../base/use-live.ts';
 import type { AbroadCode, AbroadPart, AbroadSaid, PayPart, ShopCode } from '../../../plug/rooms/pay.ts';
 import type { Page } from '../../columns/trail.ts';
-import { HouseIs, Sign, useKnown, usePlug } from '../../columns/kit.tsx';
+import { HouseIs, Sign, usePlug } from '../../columns/kit.tsx';
 import { FROZEN } from '../../pay/words.ts';
 import { Letter, ReceiptNo, Sum, afterSays, canUse, useAsked, useOne } from '../family.tsx';
+import { LoanFor } from '../borrow/to-pay.tsx';
 import { Code } from '../till/ticket.tsx';
-import { Bring } from './bring.tsx';
+import { Bring, useTopUp } from './bring.tsx';
 import { localAmount } from './local-amount.ts';
 import { PASSES } from './passes-in.ts';
 import type { HoldOf } from './shop-pay.tsx';
-import { BACK_TO_WALLET, FromBoth, partsOf } from './pay-from.tsx';
+import { BACK_TO_WALLET, bringFor, FromBoth, partsOf, savingsFirst, shortOf, shortSays } from './pay-from.tsx';
 import { Top } from './shop-top.tsx';
 import { codeSays } from './state.ts';
 
@@ -137,7 +140,8 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
     { leave } = useContext(HouseIs),
     plug = usePlug(),
     frozen = useFreeze(plug),
-    now = useKnown(plug.pay?.now),
+    wallet = useLive(plug.pay?.now ?? NOT_YET),
+    now = known(wallet) ?? undefined,
     amount = shop.amount === null ? localAmount(typed, currency) : undefined,
     noTip = /^0*$/.test(more.trim()),
     extra = noTip ? undefined : localAmount(more, currency),
@@ -156,12 +160,16 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
     has = now ? (now.most === null || now.saved === null ? null : sub(now.most, now.saved ?? '0')) : undefined,
     // The wallet first, and savings for the rest, where they can pay it in the same step.
     both = price ? partsOf(now ?? undefined, price.amount) : null,
-    lacks = price && has && !both && cmp(price.amount, has) > 0 ? sub(price.amount, has) : null,
+    lacks = price ? shortOf(now, price.amount) : null,
     most = WAYS[wayIn(currency)].most,
     over = !!price && cmp(price.amount, most) > 0,
     today = now?.today && price && cmp(price.amount, now.today.left) > 0 ? now.today.left : null,
     stops = frozen ? FROZEN : now?.stopped ? 'You stopped payments, so nothing goes out.' : null,
-    ready = !!price && !busy && frozen === false && !stops && !over && !today && has !== undefined && has !== null && !lacks;
+    ready = !!price && !busy && frozen === false && !stops && !over && !today && has !== undefined && has !== null && !lacks,
+    brings = bringFor(now, lacks),
+    isShort = !!lacks && !stops && !over && !today,
+    // Trading goes before a loan, so that one is offered only where Trading hasn't enough either.
+    { less } = useTopUp(isShort ? brings : null, wallet.is === 'known' ? wallet.at : null, 'wallet', () => undefined);
   const pay = (): void =>
     void run('pay', async () => {
       if (!ready || !is) return;
@@ -218,12 +226,18 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
           {bad}
         </p>
       ) : null}
-      {lacks && !stops && !over && !today ? (
+      {isShort && now ? (
         <>
           <p className="rk-warn" role="status">
-            Your wallet is {usd(noLess(lacks))} short.{now?.saved && !isZero(now.saved) ? ` ${canUse(now.saved)} more is in Savings.` : ''}
+            {shortSays(now, lacks)}
           </p>
-          <Bring goes={bring} needs={lacks} />
+          {less && !savingsFirst(now) ? (
+            <LoanFor lacks={less}>
+              <Bring goes={bring} needs={brings ?? lacks} />
+            </LoanFor>
+          ) : (
+            <Bring goes={bring} needs={brings ?? lacks} />
+          )}
           <button type="button" className="press quiet" onClick={() => leave?.({ room: 'money', part: 'add' })}>
             Add money
           </button>

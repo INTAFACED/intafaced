@@ -6,6 +6,7 @@ import { Title } from '../../glass/parts.tsx';
 import { Pane } from '../../glass/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Back, Bad, Lend, Tells, There, useBorrow } from './parts.tsx';
+import { ToPay } from './to-pay.tsx';
 import { theirs } from './words.ts';
 
 export function Borrow({ engine, door }: ScreenProps<BorrowPart>): JSX.Element {
@@ -28,6 +29,7 @@ export function Borrow({ engine, door }: ScreenProps<BorrowPart>): JSX.Element {
             {owes ? <There now={now} old={is.old} /> : <Tells isSaid={theirs(now).length > 0} />}
             <Lend is={is} engine={engine} now={now} />
             <Bad is={is} />
+            <ToPay engine={engine} />
           </>
         )}
       </Pane>

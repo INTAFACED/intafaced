@@ -453,6 +453,8 @@ impl svc_bank::transfers::ports::SecurityLock for Slowly {
         if user == person(LATE) && self.first.swap(false, Ordering::SeqCst) {
             self.late.wait();
             self.late.wait();
+            // A busy machine may pause them right here, with the old answer in hand.
+            std::thread::sleep(std::time::Duration::from_millis(200));
         }
         answer
     }
@@ -585,6 +587,14 @@ fn a_freeze_set_while_somebody_waits_for_a_connection_still_stops_their_card() {
                 ..Default::default()
             },
         );
+        // Let go only once they stand in line. Before that nobody made them wait.
+        let start = std::time::Instant::now();
+        while door.cards_deps(system_now(), |d| svc_bank::locks::in_line(d.store())) == 0 {
+            if start.elapsed() > std::time::Duration::from_secs(5) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         frozen.wait();
         waiting.join().unwrap()
     });

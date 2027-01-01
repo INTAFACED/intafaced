@@ -434,7 +434,6 @@ export default {
   'Your {coin} position is no longer open.': 'Tu posición de {coin} ya no está abierta.',
   'Your {coin} position went from {held} to {held2}.': 'Tu posición de {coin} pasó de {held} a {held2}.',
   'You have a {coin} position now: {held}.': 'Ahora tienes una posición de {coin}: {held}.',
-  'Your {coin} position has no {name} any more.': 'Tu posición de {coin} ya no tiene {name}.',
   'The {name} of your {coin} position went from {before} to {now}.': 'El {name} de tu posición de {coin} pasó de {before} a {now}.',
   'Your {coin} position has a {name} now, at {now}.': 'Tu posición de {coin} tiene ahora un {name}, a {now}.',
   'The leverage in {coinOf} went from {said} to {said2}.': 'El apalancamiento en {coinOf} pasó de {said} a {said2}.',

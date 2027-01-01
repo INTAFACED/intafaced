@@ -127,7 +127,10 @@ it('names what can still go as it will go: what can go now, and then the nearest
 it('what is left before anybody asks goes through to the last cent, and not one more', async () => {
   const { me, wallet, pay, asks } = rich();
   const read = () => s.spending().read({ userId: me, asset: 'USDC' });
-  expect(await read()).toEqual({ day: { limited: true, left: '1000', frees: [] }, bill: { limited: true, left: '5000', frees: [] } });
+  expect(await read()).toEqual({
+    day: { limited: true, left: '1000', limit: '1000', frees: [] },
+    bill: { limited: true, left: '5000', limit: '5000', frees: [] },
+  });
   expect((await hold(card(me, '333.333333'))).ok).toBe(true);
   await age(me, '2 hours');
   const hundred = payment('100');
@@ -136,7 +139,7 @@ it('what is left before anybody asks goes through to the last cent, and not one 
   await age(me, '1 hour');
   expect((await hold(card(me, '4000'), 'bill')).ok).toBe(true);
   const { day, bill } = await read();
-  expect([day.left, day.frees.map(({ amount }) => amount)]).toEqual(['566.666667', ['333.333333', '100']]);
+  expect([day.left, day.limit, day.frees.map(({ amount }) => amount)]).toEqual(['566.666667', '1000', ['333.333333', '100']]);
   expect(Math.round((Date.parse(day.frees[0]?.from ?? '') - Date.now()) / 3_600_000)).toBe(21);
   expect([bill.left, bill.frees.map(({ amount }) => amount)]).toEqual(['1000', ['4000']]);
   // It was only asked, so nothing of it counts.
