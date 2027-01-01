@@ -1,4 +1,8 @@
 const p = ph.page
-await p.goto('https://app.local-test.invalid/my/savings'); await p.waitForTimeout(10000)
-await ph.snap('46-savings')
-return {s:(await p.locator('body').innerText()).slice(0,900), p:(await kit.pressable(p)).slice(0,500)}
+await p.getByRole('textbox',{name:'Keep in wallet $'}).fill('10'); await p.waitForTimeout(1500)
+await p.getByRole('button',{name:'Turn on savings'}).evaluate(e=>e.click()); await p.waitForTimeout(2000)
+const hold2 = p.getByRole('button',{name:/^Hold/})
+if (await hold2.count()) await hold(p,/^Hold/)
+for (let n=0;n<40;n++){ await p.waitForTimeout(3000); if (/Savings balance\n\$585/.test(await p.locator('body').innerText())) break }
+await ph.snap('47-savings-on')
+return (await p.locator('body').innerText()).slice(0,500)
