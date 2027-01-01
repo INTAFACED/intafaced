@@ -1,11 +1,16 @@
-const send = page.locator('dialog[open]').filter({visible:true}).last().getByRole('button', { name: /Let SOL stop follow/ });
-if (await send.isVisible().catch(()=>false)) await send.click();
-else { await page.keyboard.press('Escape'); await page.keyboard.press('Control+k'); await page.keyboard.type('trail sol 2%', { delay: 40 }); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(2500); await page.locator('dialog[open]').getByRole('button', { name: /Let SOL stop follow/ }).last().click(); }
-await page.waitForTimeout(5000);
-print((await page.locator('dialog[open]').filter({visible:true}).allInnerTexts()).join('\n').slice(0,500));
-await kit.price('SOL', 155); await page.waitForTimeout(5000);
-await kit.price('SOL', 153.5); await page.waitForTimeout(5000);
-await page.keyboard.press('Escape');
-await t.go('/'); await page.waitForTimeout(4000);
-await t.snap('laptop-home');
-print((await page.locator('body').innerText()).split('\n').filter((l, i, a) => /stop/i.test(a.slice(Math.max(0,i-1), i+3).join(' '))).join(' | ').slice(0,1500));
+const row = page.getByRole('button', { name: /SOL stop loss/ }).filter({visible:true}).first();
+print('HOME ' + (await page.locator('body').innerText()).replace(/\s+/g,' ').match(/SOL stop loss.{0,80}/)?.[0]);
+if (await row.isVisible().catch(()=>false)) await row.click(); else await page.getByText('SOL stop loss').filter({visible:true}).first().click();
+await page.waitForTimeout(3500);
+await t.snap('laptop-1');
+const txt = async (p) => (await p.locator('body').innerText()).replace(/\s+/g,' ');
+print('L1 ' + (await txt(page)).slice(0,2500));
+t2 = null;
+const ph = await home('phone'); const p2 = ph.page ?? here.page;
+await p2.waitForTimeout(4000);
+await ph.snap('phone-home');
+print('PH ' + (await txt(p2)).slice(0,900));
+await p2.getByText('SOL stop loss').filter({visible:true}).first().tap();
+await p2.waitForTimeout(3000);
+await ph.snap('phone-1');
+print('P1 ' + (await txt(p2)).slice(-1500));
