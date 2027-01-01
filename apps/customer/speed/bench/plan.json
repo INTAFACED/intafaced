@@ -1,1 +1,6 @@
-{ "builds": { "main": "7fd9c22743548b6be00fbd3c78733aae40bc1cdb", "again": "7fd9c22743548b6be00fbd3c78733aae40bc1cdb" }, "rounds": 4, "machines": [1, 2, 3], "what": ["presses", "live", "visit", "open", "profile"] }
+{
+  "builds": { "main": "b170de64e29f3bb272ad868106dc8fe400091900", "again": "b170de64e29f3bb272ad868106dc8fe400091900" },
+  "rounds": 4,
+  "machines": [1, 2, 3, 4],
+  "what": ["presses", "live", "visit", "open", "profile"]
+}
