@@ -1,3 +1,11 @@
-await P.page.waitForTimeout(3000);
-await P.snap('stolen-claimed-later');
-return { P: Object.keys(P), who: P.who ? Object.keys(P.who) : null, owner: (await sheet(P, 'Somebody else has my main key\n')).slice(0, 900), now: new Date().toISOString(), comeIn: String(kit.comeIn).slice(0, 600), another: String(kit.another).slice(0, 900) };
+const st = await P.ctx.storageState();
+await t.ctx.addCookies(st.cookies);
+const ls = (st.origins.find((o) => o.origin === APP) || { localStorage: [] }).localStorage.filter((e) => !/\.(main-key|main-key-shown|protected-draft|setup)$/.test(e.name));
+await t.page.evaluate((ls) => ls.forEach((e) => localStorage.setItem(e.name, e.value)), ls);
+await t.page.goto(APP + '/uc/account?kept=protect'); await t.page.waitForTimeout(10000);
+const connect = t.page.getByRole('button', { name: 'Connect main key' }).last();
+if (await connect.count()) { await connect.click(); await t.page.waitForTimeout(6000); }
+await t.snap('thief-blocked');
+const thief = (await sheet(t)).slice(0, 900);
+const btns = (await t.page.getByRole('button').filter({ visible: true }).allInnerTexts()).slice(-8);
+return { at: new Date().toISOString(), thief, btns };
