@@ -1,11 +1,3 @@
-page.setDefaultTimeout(15000);
-await page.getByRole('button', { name: 'Hold to buy' }).last().click({ delay: 1500 });
-await page.waitForTimeout(15000);
-await page.goto('https://app.local-test.invalid/money');
 const month = page.locator('section, .pane').filter({ has: page.getByRole('heading', { name: 'Month by month' }) }).last();
-await month.getByText('Came in', { exact: true }).waitFor({ timeout: 90000 });
-for (let i = 0; i < 4; i++) {
-  if (i) await page.waitForTimeout(25000);
-  print(i, (await month.innerText()).replace(/\s*\n\s*/g, ' | '));
-}
-await t.snap('money');
+print((await month.innerText()).replace(/\s*\n\s*/g, ' | '));
+await t.snap('money-main');
