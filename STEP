@@ -1,5 +1,6 @@
 const o=globalThis.other; const q=o.page;
-await q.setViewportSize({width:390,height:844}); await q.waitForTimeout(1000);
+await q.setViewportSize({width:390,height:844}); await q.waitForTimeout(3000);
+await q.getByRole('button',{name:'Stop',exact:true}).click(); await q.waitForTimeout(3000);
 await q.getByRole('button',{name:'Yes, stop it'}).click(); await q.waitForTimeout(30000);
 await o.snap('g-o-stopped-phone');
 const after=(await q.locator('body').innerText());
