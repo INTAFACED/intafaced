@@ -2,10 +2,13 @@ import { toInstant, type LeavesDoor } from '@intafaced/money-contract';
 import {
   SHARED_LEAVE,
   approveCardTypedData,
+  fromSavingsTypedData,
   heldCardTypedData,
   leaveTypedData,
   moreCardsAddress,
   payOnceAddress,
+  payTogetherAddress,
+  sharesTypedData,
   type TypedData,
 } from '@intafaced/personal-pay-vault';
 import { permitTypedData, planTypedData, practiceKey, practicePoolPlace, practiceRunner, savingsPlace } from '@intafaced/savings-pool';
@@ -43,12 +46,13 @@ const ask = vi.fn<LeavesDoor['ask']>();
 const dollars = { chainId: 84_532, token: DOLLARS };
 const ELSEWHERE = { chainId: 421_614, token: OTHER_COIN, to: `0x${'08'.repeat(20)}` } as const;
 const [SAVINGS, RUNNER] = [`0x${'5a'.repeat(20)}`, `0x${'a5'.repeat(20)}`] as const;
+const TOGETHER = `0x${'70'.repeat(20)}` as const;
 const [POOL, ANOTHERS_POOL] = [`0x${'9a'.repeat(20)}`, `0x${'9b'.repeat(20)}`] as const;
 const poolOf = (userId: string) => (userId === ME ? POOL : ANOTHERS_POOL);
 const own = {
   trading: [{ ...dollars, to: TRADING }, ELSEWHERE],
   spending: testSpending,
-  savings: { at: SAVINGS, runner: RUNNER, poolOf },
+  savings: { at: SAVINGS, runner: RUNNER, together: TOGETHER, poolOf },
 };
 const KEEPER = `0x${'6e'.repeat(20)}` as const;
 /** The list that a freeze goes by, on a network where the limit is 100 a day and 50 for one address. */
@@ -586,6 +590,11 @@ it('holds their part of the savings pool like the dollars in it', async () => {
     typed('Order', { sellToken: POOL, receiver: SHOP }),
     typed('SavingsPlan', { runner: RUNNER, pool: SHOP }),
     typed('SavingsPlan', { runner: RUNNER, pool: ANOTHERS_POOL }),
+    // What pays out of savings and wallet together takes no dollars by a right, nothing out of another pool, and is one contract alone.
+    typed('Permit', { spender: TOGETHER, value: '1' }),
+    typed('FromSavings', { pool: ANOTHERS_POOL }, { chainId: 84_532, verifyingContract: TOGETHER }),
+    typed('FromSavings', { pool: POOL }, { chainId: 84_532, verifyingContract: SHOP }),
+    typed('FromSavings', { pool: POOL }, { chainId: 421_614, verifyingContract: TOGETHER }),
     // Dollars that go in for somebody else, whichever pool it is.
     ...[POOL, OTHER_COIN].flatMap((to) => [
       goes({ to, data: encodeFunctionData({ abi, functionName: 'deposit', args: [5n, SHOP] }) }),
@@ -603,6 +612,8 @@ it('holds their part of the savings pool like the dollars in it', async () => {
   for (const act of [
     pool(encodeFunctionData({ abi, functionName: 'approve', args: [SAVINGS, 1n] })),
     typed('Permit', { spender: SAVINGS, value: '1' }, its),
+    typed('Permit', { spender: TOGETHER, value: '1' }, its),
+    typed('FromSavings', { pool: POOL }, { chainId: 84_532, verifyingContract: TOGETHER }),
     pool(encodeFunctionData({ abi, functionName: 'deposit', args: [5n, MINE] })),
     pool(encodeFunctionData({ abi, functionName: 'mint', args: [5n, MINE] })),
     typed('Order', { sellToken: POOL, receiver: MINE }),
@@ -924,7 +935,8 @@ it('starts with all of its settings or with none', async () => {
   const none = leavesFromSetting({ url: undefined, secret, dollars: said });
   expect(await whatLeaves(none)(ME, goes({ to: SHOP, value: '0x1' }))).toBeNull();
   // Where svc-savings puts them on a machine that practises, and who moves them there.
-  const savings = { at: savingsPlace(DOLLARS).address, runner: practiceRunner(secret).toLowerCase() };
+  const together = payTogetherAddress(payOnceAddress(DOLLARS));
+  const savings = { at: savingsPlace(DOLLARS).address, runner: practiceRunner(secret).toLowerCase(), together };
   const set = leavesFromSetting({ url, secret, dollars: said });
   expect(set).toMatchObject({ dollars, own: { savings } });
   // The words of svc-savings itself: its plan and both of its rights, for the pool that it makes for this person.
@@ -939,6 +951,17 @@ it('starts with all of its settings or with none', async () => {
   ]) {
     expect([primaryType, await words(ME, typed(primaryType, message, { ...domain }))]).toEqual([primaryType, null]);
     expect(await words(ME, typed(primaryType, { ...message, runner: SHOP, spender: SHOP }, { ...domain }))).toBe('over day');
+  }
+  // And what svc-personal-pay lets them sign, so that a part of a payment comes out of that pool.
+  const at = { chainId: dollars.chainId, together },
+    part = { payment: `0x${'5'.repeat(64)}`, person: MINE, from: { pool, amount: 1n, mostShares: 1n } } as const,
+    takes = { person: MINE, together, nonce: 0n, deadline: 3n };
+  for (const { primaryType, message, domain } of [
+    fromSavingsTypedData(at, part),
+    sharesTypedData({ ...token, verifyingContract: pool }, takes),
+  ]) {
+    expect([primaryType, await words(ME, typed(primaryType, message, { ...domain }))]).toEqual([primaryType, null]);
+    expect(await words(ME, typed(primaryType, { ...message, pool: SHOP, spender: SHOP }, { ...domain }))).toBe('over day');
   }
   expect(await words(ME, goes({ to: pool, data: transfer(SHOP, 5n) }))).toBe('over day');
   expect(leavesFromSetting({ url, secret, dollars: said.replace('"savings":"TEST"', '"savings":null') }).own.savings).toBeNull();

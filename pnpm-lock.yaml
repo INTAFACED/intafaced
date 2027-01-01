@@ -2113,6 +2113,9 @@ importers:
       '@intafaced/rail-kit':
         specifier: workspace:*
         version: link:../../packages/rail-kit
+      '@intafaced/savings-contract':
+        specifier: workspace:*
+        version: link:../../packages/savings-contract
       fastify:
         specifier: ^5.12.10
         version: 5.12.10

@@ -20,7 +20,17 @@ import type { Db } from './db.js';
 import { FROZEN, isOverdue, pauseNow, UNASKED } from './freeze.js';
 import { PAGE, type Head, type Network, type Terms, type Trace } from './network.js';
 import { FEE, linkTermsOf, termsOf, type LinkRow, type PaymentRow } from './rows.js';
-import { isFixed, payerOfSpend, spendRefundOf, spendTermsOf, type Fixed, type RefundRow, type SpendRow } from './spends.js';
+import {
+  fromWallet,
+  isFixed,
+  payerOfSpend,
+  spendRefundOf,
+  spendTermsOf,
+  togetherStep,
+  type Fixed,
+  type RefundRow,
+  type SpendRow,
+} from './spends.js';
 
 /** The kill test stops the process here. Only a test sets it. */
 export type StopPoint = 'written' | 'sent';
@@ -166,6 +176,7 @@ export class Watch {
     if (!app.links && (await app.network.isThere(app.network.vault))) [app.links, this.stuck] = [true, false];
     app.spends ||= await app.network.spendsThere();
     app.cards ||= await app.network.isThere(app.network.card);
+    app.together ||= app.savings !== null && (await app.network.isThere(app.network.together));
     app.moreCards ||= await app.network.isThere(app.network.moreCards);
     // Only once everything was read: until then nobody is told anything newer.
     app.head = head;
@@ -427,8 +438,8 @@ export class Watch {
     const { sql, network } = app;
     const retry = app.settings.PERSONAL_PAY_RETRY_SECONDS;
     const due = sql`(sent_at IS NULL OR sent_at < now() - ${retry} * interval '1 second')`;
-    if (!app.links || !app.spends || ((!app.cards || !app.moreCards) && app.settings.PERSONAL_PAY_PRACTICE === 'on'))
-      await this.makeContracts(relayer, still);
+    const isMissing = (!app.cards || !app.moreCards) && app.settings.PERSONAL_PAY_PRACTICE === 'on';
+    if (!app.links || !app.spends || isMissing || (app.savings !== null && !app.together)) await this.makeContracts(relayer, still);
     // Read once in a round, and only when something that was handed in before is looked at again.
     let read: Promise<Line> | undefined;
     const line = () => (read ??= this.line(relayer, head));
@@ -617,7 +628,7 @@ export class Watch {
         sent: () => sql`UPDATE spends SET problem = NULL WHERE id = ${s.id} AND outcome IS NULL`,
         fail: async (why) => {
           await say(why);
-          if (what.leaves && (await network.balance(payer.wallet)) < BigInt(s.units)) await say('money');
+          if (what.leaves && (await network.balance(payer.wallet)) < fromWallet(s)) await say('money');
         },
       });
     }
@@ -725,9 +736,11 @@ export class Watch {
 
   /** Each of our contracts can only have one address, and anybody may put it there. The first to need it does. */
   private async makeContracts(relayer: PrivateKeyAccount, still: Still): Promise<void> {
-    const { network } = this.app;
+    const { network, spends, savings } = this.app;
     this.stuck = false;
-    for (const { at, making } of network.contracts(this.app.settings.PERSONAL_PAY_PRACTICE === 'on'))
+    // The one that brings a part out of savings asks the one for payments as it is made, so that has to be there.
+    const all = network.contracts(this.app.settings.PERSONAL_PAY_PRACTICE === 'on', spends && savings !== null);
+    for (const { at, making } of all)
       if (!(await network.isThere(at)))
         await this.submit(relayer, making, {
           still,
@@ -765,6 +778,10 @@ const needsStep = (sql: Db, { time }: Head) => sql`spend_id IS NOT NULL AND (
  */
 export function spendStep(network: Network, s: Fixed, { time }: Head): LinkCall | null {
   const pay = (data: Hex, leaves = false): LinkCall => ({ to: network.pay, data, leaves });
+  if (s.seen === null && s.from_savings !== null) {
+    const both = time >= s.put_in_before ? null : togetherStep(s);
+    return both === null ? null : { to: network.together, data: both, leaves: true };
+  }
   if (s.seen === null) {
     if (s.signature === null || time >= s.put_in_before) return null;
     const signed = { validBefore: s.put_in_before, signature: s.signature, proof: s.proof };

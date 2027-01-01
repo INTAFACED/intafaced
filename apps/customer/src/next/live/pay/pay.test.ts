@@ -789,6 +789,24 @@ describe('paying somebody', () => {
     }
   });
 
+  // Catches: an outage of some seconds told as if somebody had stopped payments, and then "You can spend now $0.00" beside a full wallet.
+  it('says apart that payments can’t be reached and that they are stopped', () => {
+    const s = stand(),
+      { standing } = emptyOverview,
+      away = () => known(s.pay.now.read()).away;
+    s.list.set({ ...emptyOverview, standing: { ...standing, service: 'on', seesNetwork: true } });
+    expect(known(s.pay.now.read()).off).toBeNull();
+    expect(away()).toBeUndefined();
+    s.runs.set(false);
+    expect(away()).toBe(true);
+    s.runs.set(true);
+    s.list.set({ ...emptyOverview, standing: { ...standing, service: 'on', seesNetwork: false } });
+    expect(away()).toBe(true);
+    s.list.set({ ...emptyOverview, standing: { ...standing, service: 'off', seesNetwork: false } });
+    expect(known(s.pay.now.read()).off).toMatch(/are stopped/);
+    expect(away()).toBeUndefined();
+  });
+
   // Catches: "Your limit lets $600 go from tomorrow" to somebody who stopped payments, or a no about the amount before it.
   it('says before any amount that they stopped payments, and nothing of a limit', () => {
     const s = stand(),

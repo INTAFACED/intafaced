@@ -1,7 +1,17 @@
 import { SPEND_STATES, WAY_IDS } from '@intafaced/money-contract/ways';
 import { defineProcedure } from '@intafaced/contracts/procedure';
 import { z } from 'zod';
-import { addressSchema, amountSchema, idSchema, instantSchema, noteSchema, signatureSchema, titleSchema, toSignSchema } from './schemas.js';
+import {
+  addressSchema,
+  amountSchema,
+  idSchema,
+  instantSchema,
+  noteSchema,
+  signatureSchema,
+  titleSchema,
+  toSignSchema,
+  typedDataSchema,
+} from './schemas.js';
 
 /**
  * A PAYMENT OUT OF SOMEBODY'S OWN WALLET TO A PARTNER WHO MAKES IT: a shop in rupiah, a bill, a card. A service of ours offers it, the person signs once, and
@@ -28,6 +38,8 @@ export const spendSchema = z.object({
   /** Nothing can change it any more. */
   final: z.boolean(),
   amount: amountSchema,
+  /** So much of `amount` comes out of their savings in the same step. What comes back goes to the wallet. Left out: the wallet pays all of it. */
+  fromSavings: amountSchema.optional(),
   payee: titleSchema,
   title: noteSchema,
   /** All that the person said yes to, as the service wrote it. Its hash is inside what they signed. */
@@ -295,8 +307,23 @@ export const SPEND_WORDS = defineProcedure({
     'personal_pay.spends_unset': 'SERVICE_UNAVAILABLE',
     /** The service made it for a wallet that they don't have any more. */
     'personal_pay.over': 'CONFLICT',
+    /** Savings can't pay this part now, or the wallet hasn't the rest. Nothing was sent. */
+    'personal_pay.parts_changed': 'CONFLICT',
   },
-  output: z.object({ spend: spendSchema, toSign: z.array(toSignSchema), terms: spendTermsSchema.nullable() }),
+  /** `fromSavings`: the part that they read comes out of their savings. The wallet pays the rest. Left out: the wallet pays all of it. */
+  input: z.object({ fromSavings: amountSchema.optional() }).strict().optional(),
+  output: z.object({
+    spend: spendSchema,
+    toSign: z.array(toSignSchema),
+    terms: spendTermsSchema.nullable(),
+    /** What they sign beside it. `part`: so much out of savings, for this payment alone. `shares`: that our contract may take it. Null: it may already. */
+    savings: z.object({ part: typedDataSchema, shares: typedDataSchema.nullable() }).optional(),
+  }),
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'accept', input: { fromSavings: '25' } },
+    { verdict: 'refuse', input: { fromSavings: 25 } },
+  ],
 });
 /** The person's yes. svc-money promises the dollars first, and then they go. */
 export const SPEND_SIGN = defineProcedure({
@@ -317,18 +344,28 @@ export const SPEND_SIGN = defineProcedure({
     'personal_pay.over': 'CONFLICT',
     'personal_pay.wallet_off': 'CONFLICT',
     'personal_pay.over_day': 'CONFLICT',
+    'personal_pay.parts_changed': 'CONFLICT',
     ...CARD,
     ...LENT,
   },
   /**
-   * `proof`: what its guard wants to see. `ask`: with somebody else's card, and more than it pays by itself. Then it waits for the owner and stays `to_sign`
-   * until they say yes, and a no or the end of its time makes it `missed`.
+   * `proof`: what its guard wants to see. `savings`: both of what they signed beside it. `ask`: with somebody else's card, and more than it pays by itself.
+   * Then it waits for the owner and stays `to_sign` until they say yes, and a no or the end of its time makes it `missed`.
    */
-  input: z.object({ signature: signatureSchema, proof: proofSchema.optional(), ask: z.literal(true).optional() }).strict(),
+  input: z
+    .object({
+      signature: signatureSchema,
+      proof: proofSchema.optional(),
+      savings: z.object({ part: signatureSchema, shares: signatureSchema.optional() }).strict().optional(),
+      ask: z.literal(true).optional(),
+    })
+    .strict(),
   output: spendSchema,
   samples: [
     { verdict: 'accept', input: { signature: SIGNED } },
     { verdict: 'accept', input: { signature: SIGNED, proof: '0x01' } },
+    { verdict: 'accept', input: { signature: SIGNED, savings: { part: SIGNED } } },
+    { verdict: 'refuse', input: { signature: SIGNED, savings: {} } },
     { verdict: 'refuse', input: { signature: '0x' } },
   ],
 });
