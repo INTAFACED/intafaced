@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","6","Still signed in, good. Yesterday the group said 'Trade Bitcoin' but this shows ETH. Whatever, risk 100 dollars with a 2% stop loss sounds sensible. 'View order' must be the next step."]);
+await globalThis.nc.do(print, ["press","View","order"]);
