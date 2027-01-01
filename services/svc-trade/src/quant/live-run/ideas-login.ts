@@ -12,7 +12,7 @@ export async function assertCannotRaise(ideas: Sql): Promise<void> {
       has_table_privilege('trade.quant_run_limits', 'SELECT') AND has_table_privilege('trade.quant_live_run_orders', 'INSERT') AS trades`;
   if (!may || may.raises || may.begins)
     throw new Error('TRADE_IDEAS_DATABASE_URL: this login can change a limit, so no idea may trade with it');
-  if (!may.trades) throw new Error('TRADE_IDEAS_DATABASE_URL: this login was given nothing, run the migrations after it was made');
+  if (!may.trades) throw new Error('TRADE_IDEAS_DATABASE_URL: this login was given nothing: call trade.let_ideas_trade() as svc_trade');
 }
 
 /** Outside a test stack no idea trades with the login that sets its limits. */

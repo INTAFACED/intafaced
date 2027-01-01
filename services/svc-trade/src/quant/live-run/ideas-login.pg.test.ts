@@ -22,6 +22,7 @@ it.each([
   'UPDATE trade.user_venue_daily_loss_limits SET limit_amount = 1000000',
   'UPDATE trade.user_venue_daily_loss_limits SET reached_at = NULL',
   'DELETE FROM trade.quant_live_halts',
+  'SELECT trade.let_ideas_trade()',
 ])('the login an idea trades with is refused: %s', async (words) => {
   await expect(ideasLogin(db.sql).unsafe(words)).rejects.toMatchObject({ code: '42501' });
 });
