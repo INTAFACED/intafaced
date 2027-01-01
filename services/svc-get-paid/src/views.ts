@@ -43,11 +43,13 @@ import {
   isSkipped,
   isSold,
   isStray,
+  isToSend,
   isTrial,
   isUnsigned,
   NOBODY,
   payingOf,
   priceOf,
+  said,
   unfunded,
   verdictOn,
   wholes,
@@ -83,7 +85,11 @@ function backsOf(pay: PaymentRow, backs: readonly PaymentRow[]) {
 
 function paymentOf(app: App, p: PaymentRow, { verdict, backs }: { verdict: Verdict; backs: readonly PaymentRow[] }): Payment {
   const byCard = p.how === 'card';
-  const { state, why } = stateOfPayment(payingOf(p), { verdict, now: byCard ? 1n : verdict.at, sends: byCard || app.sends === 'on' });
+  const { state, why } = stateOfPayment(payingOf(p), {
+    verdict,
+    now: byCard ? 1n : verdict.at,
+    sends: byCard || p.own_send || p.agreed || app.sends === 'on',
+  });
   const { back, coming, backAt } = backsOf(p, backs);
   return {
     id: p.id,
@@ -160,6 +166,10 @@ export async function groupOf(app: App, g: GroupRow): Promise<Group> {
   };
 }
 
+/** Whoever pays this without an account sends it themselves. Later months are only ever ours to send: nobody opens their wallet for each. */
+export const theySend = ({ settings }: App, { kind }: Pick<OfferRow, 'kind'>): boolean =>
+  settings.GET_PAID_SENDS === 'buyer' && kind !== 'member';
+
 export function shutOf(
   app: App,
   offer: OfferRow,
@@ -169,7 +179,7 @@ export function shutOf(
   if (offer.state !== 'open') return offer.state;
   if (offer.due_at !== null && offer.due_at.getTime() <= Date.now()) return 'overdue';
   if (group !== null && (group.chat_id === null || group.trouble !== null)) return 'door';
-  return app.sends === 'on' && sees(app) ? null : 'service';
+  return (app.sends === 'on' || theySend(app, offer)) && sees(app) ? null : 'service';
 }
 
 interface Leader {
@@ -225,6 +235,8 @@ export async function pageOf(
     dueAt: offer.due_at?.toISOString() ?? null,
     backTo,
     shut,
+    sends: theySend(app, offer) ? 'buyer' : 'us',
+    signed: offer.signed,
     network: networkOf(app),
     practice: app.practice !== null,
   };
@@ -297,6 +309,7 @@ export async function purchasesOf(app: App, all: readonly Whole[]): Promise<Purc
       const can: Purchase['can'] = [];
       if (state === 'to_sign') can.push('sign');
       if (running && !isByCard(w)) can.push('stop');
+      if (running && now !== null && payments.some((p) => isToSend(p) && p.valid_before > now)) can.push('send');
       if (skipped || cheaper || again) can.push('renew');
       if (running && member.seat === 'left') can.push('stay');
       if (running && (seat?.state === 'ask' || (seat?.state === 'left' && seat.door !== null))) can.push('door');
@@ -411,6 +424,7 @@ export async function offerViews(app: App, offers: readonly OfferRow[], known?: 
       shop: o.shop,
       dueAt: o.due_at?.toISOString() ?? null,
       paid: isOnlyOnce(o) && came.length > 0,
+      signed: o.signed !== null,
       members: o.kind === 'member' ? mine.filter((w) => isMember(app, w)).length : mine.filter((w) => w.payments.some(isSold)).length,
       got: toAmount(sumOf(came.map(cameUnits)) - sumOf(back.map(cameUnits))),
       createdAt: o.created_at.toISOString(),
@@ -472,7 +486,7 @@ export async function movedOf({ sql }: App, me: string): Promise<{ moved: MovedF
     SELECT p.seen_tx AS hash, p.kind = 'back' AS back, o.owner = ${me} AS sells, m.name AS buyer,
       coalesce(o.shop, '@' || l.handle) AS seller, o.title
     FROM members m JOIN offers o ON o.id = m.offer_id JOIN payments p ON p.member_id = m.id LEFT JOIN people l ON l.user_id = o.owner
-    WHERE (o.owner = ${me} OR m.user_id = ${me}) AND p.kind IN ('pay', 'back') AND p.seen_tx IS NOT NULL AND p.signature IS NOT NULL
+    WHERE (o.owner = ${me} OR m.user_id = ${me}) AND p.kind IN ('pay', 'back') AND p.seen_tx IS NOT NULL AND ${said(sql)}
       AND (p.outcome = 'paid' OR (p.outcome IS NULL AND p.seen = 'paid'))
     ORDER BY p.seen_at DESC, p.id LIMIT ${MOST_MOVED}`;
   return {
@@ -551,7 +565,7 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
     wholes(
       sql,
       sql`m.user_id = ${me} AND EXISTS (SELECT 1 FROM payments p WHERE p.member_id = m.id AND p.kind = 'pay'
-        AND (p.signature IS NOT NULL OR p.how = 'card' OR p.seen IS NOT NULL OR p.outcome = 'paid'))`,
+        AND (${said(sql)} OR p.seen IS NOT NULL OR p.outcome = 'paid'))`,
       MOST_BUYS,
     ),
   ]);

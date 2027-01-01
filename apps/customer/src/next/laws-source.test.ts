@@ -1088,7 +1088,7 @@ live/lines/leave.ts
   leaveComes() isDec#0 → size
   leaveComes() sign#0 → size
   liquidation_cost .amount → cost
-  positionCandidate() → add#0:market ×3
+  positionCandidate() → add#0:market ×5
   stopIsSafe() behindEnd#2 → liquidation
   stopIsSafe() isDec#0 → liquidation
   stopIsSafe() sign#0 → liquidation
@@ -1097,9 +1097,10 @@ live/lines/leave.ts
   toldOf() cmp#1 → stake
 live/lines/live.ts
   .stops → stops ×2
-  =addDeferred → add#0:key
   =dayLimitOffered → value
+  =deferKeyOf → value
   =next → near | value ×3
+  =open → value
   =pos → value
   =readVal → value
   =roomOf → room | value
@@ -2757,7 +2758,7 @@ live/orders/aside.ts
   needed() → add#0:margin | add#1:waits | add#1:beside
   setAside() dec#0 → summary.equity | summary.free
 live/orders/at-once.ts
-  =mostOf → min#0:most | min#1:AT_ONCE_MOST
+  =mostOf → noBetter#0:div·floor | div#0:most | div#1:rate | min#1:AT_ONCE_MOST
 live/orders/change.ts
   # of it has filled already → filled ×2
   .after → after
@@ -3029,21 +3030,23 @@ live/orders/in-dollars.ts
   .after → after
   .aheadIfStop → aheadIfStop
   .aheadIfTarget → aheadIfTarget
-  .amount → div·floor | div#0:amount | div#1:rate | amount
+  .amount → round·floor | round#0:div·floor | div#0:amount ×2 | div#1:rate ×2 | round#1:MARGIN_PLACES | div·floor | amount
   .before → before ×2
   .by → by
   .carriedByRest → carriedByRest
   .equity → equity
   .fee → fee
   .fees → fees
-  .free → free
+  .free → free ×3
   .fromEntry → fromEntry
   .ifStop → ifStop ×2
   .ifStopNow → ifStopNow
   .ifTarget → ifTarget ×2
+  .keeps → keeps
   .makes → makes ×3
-  .margin → margin ×2
+  .margin → margin ×4
   .marginUsed → marginUsed
+  .most → most
   .ownIfStop → ownIfStop
   .ownIfTarget → ownIfTarget
   .platform → platform
@@ -3060,6 +3063,7 @@ live/orders/in-dollars.ts
   .was → was
   =coin → value
   =dearer → mul·floor | mul#0:was | mul#1:DRIFT
+  =marginInDollars → round·floor | round#0:mul·floor | mul#0:coin | mul#1:rate | round#1:MARGIN_PLACES
 live/orders/keep.ts
   # covers the # # you keep.# .entryAt → price
   , # filled: → filled
@@ -3139,14 +3143,16 @@ live/orders/margin.ts
   =account → before
   =adds → change
   =after → change
+  =amount → mul·ceil | mul#1:rate ×2 | mul·floor
   =asked → amount
   =before → liquidationPrice
   =end → liquidationPrice ×2
   =most → free | removable
   =said → free
   =used → marginUsed
-  At most # → removable
-  You have # → free
+  =worth → mul#0:value | mul#1:rate
+  At most # can come out: the exchan → removable
+  You have # free. → free
   endWith() endAt#1 → add#0:cash | add#1:by | sub#0:cash | sub#1:by
 live/orders/move-orders.ts
   # stays: → price
@@ -12859,30 +12865,68 @@ ui/rooms/savings/words.ts
   nextSays() parse#0 → from
 ui/rooms/shop/arrivals.ts
   () → here ×2 | add#0:id | add#0:receipt
+ui/rooms/shop/back.tsx
+  =leftOf → sub#0:minor
 ui/rooms/shop/book.tsx
   =diff → ours | theirs
+  =empty → cash
   =refund → ours | theirs
   Day #, closed# Since you last closed Not closed yet → net
   Day · , → net
   Fee → fee
-  …Fee → gross
+  QRIS · ## → gross
+  disabled=<button → cash
+  drawer=<CashOf → cash
+  drawer=<CountToClose → cash
+  drawer=<DrawerLines → cash
+  …Cash → sub#0:cash.gross | sub#0:cash | sub#1:cash.back | sub#1:cash
+  …QRIS → net
+ui/rooms/shop/cash.tsx
+  1 cash sale# cash sales# → gross
+  =change → sub#0:given ×2 | sub#1:minor ×2
+  =off → sub#0:amount | sub#1:has
+  Cash → sub#0:gross | sub#1:back
+  Counted differently → off
+  EndShift() useState#0 → last
+  Left in the drawer Should be in the drawer → has
+  set=Counted in the drawer → last
+  set=In the drawer now → last
+  …counted → by
+  …is still missing. → sub#0:minor | sub#1:given
+ui/rooms/shop/guests.tsx
+  =isAllDay → from | to
+  =isSame → most | from ×2 | to ×2
+  New guest · , → cost
+  Offer() rupiah#0 → most
+  Offer() useState#0 → from ×2 | to ×2
+  key=<Offer → offer.most | offer.from | offer.to
+  of → most
+  onChange=<input → target.value | target
+ui/rooms/shop/rupiah-in.tsx
+  =current → value ×2
+  =next → value
 ui/rooms/shop/shop.tsx
-  # given back → refunded
   =asked → closed
+  =backOf → add#1:cash
+  =inCash → cash ×2
+  =paid → cash
   =sound → lost
   =sure → lost
   Back to the bill · → sub#0:minor | sub#1:paid
-  Newest today Today , by you → sub#0:came | sub#1:back
+  Cash · → inCash
+  Newest today Today , by you → sub#1:back | paid
+  Part of ## Sale → by
+  QRIS · → paid
   onChange=<input → target.value ×3 | target ×3
-  onChange=Amount in rupiah → target.value | target
-  received# given back# cancelled not paid yet → by
   sell=<Form → sell
   sell=<SplitBill → sell
+  waiting=<Form → cash.waits | cash ×2
+  …Cash · → sub#1:cashBack
+  …QRIS · → sub#1:back
 ui/rooms/shop/split.tsx
   .back → add#1:refunded
   .left → sub#0:minor
   =parts → closed
-  onChange=This part in rupiah → target.value | target
   paid · # open → sub#0:minor | sub#1:paid
 ui/rooms/shop/staff.tsx
   onChange=<input → target.value ×2 | target ×2
@@ -13469,7 +13513,7 @@ live/later.ts → 0 | 1
 live/left-behind.ts → 5 | 3
 live/lines/day.ts → 6 | 3
 live/lines/leave.ts → 31 | 11
-live/lines/live.ts → 13 | 2
+live/lines/live.ts → 15 | 2
 live/lines/of-now.ts → 3 | 2
 live/lines/safe/adapter.ts → 45 | 26
 live/lines/safe/engine.ts → 23 | 26
@@ -13982,6 +14026,8 @@ ui/rooms/savings/phone.tsx → 1 | 1
 ui/rooms/savings/words.ts → 0 | 3
 ui/rooms/shop/arrivals.ts → 1 | 0
 ui/rooms/shop/book.tsx → 0 | 2
+ui/rooms/shop/cash.tsx → 1 | 1
+ui/rooms/shop/guests.tsx → 0 | 2
 ui/rooms/shop/shop.feature.ts → 0 | 1
 ui/rooms/shop/shop.tsx → 0 | 5
 ui/rooms/till-sound.tsx → 1 | 0
