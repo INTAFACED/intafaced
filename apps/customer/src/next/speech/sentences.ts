@@ -119,6 +119,9 @@ export const SENTENCES = {
   today: {
     Today: 'Hoy',
     'Newest today': 'Lo último de hoy',
+    'Before you opened the shop': 'Antes de abrir el negocio',
+    'Newest before you opened the shop': 'Lo último antes de abrir el negocio',
+    'It’s in your wallet, and in no day of the shop’s book.': 'Está en tu billetera, y en ningún día del libro del negocio.',
     'Nothing sold yet. Each sale stands here once it’s paid.': 'Todavía no vendiste nada. Cada venta aparece acá cuando está pagada.',
     '1 sale': '1 venta',
     '{n} sales': '{n} ventas',
@@ -150,6 +153,7 @@ export const SENTENCES = {
     '{now}, {missing} short': '{now}, faltan {missing}',
     'Your money is on its way from Trading. You can pay as soon as it’s here.':
       'Tu dinero viene en camino desde Trading. Podés pagar apenas llegue.',
+    'Your transfer from Trading waits for you.': 'Tu transferencia desde Trading te espera.',
     'View transfer': 'Ver transferencia',
     'Checking your wallet…': 'Comprobando tu billetera…',
     'Checking Trading…': 'Comprobando Trading…',
@@ -159,6 +163,7 @@ export const SENTENCES = {
     'Hold to pay': 'Mantené apretado para pagar',
     'Hold to confirm {amount}': 'Mantené apretado para confirmar {amount}',
     'Wallet card frozen': 'Tarjeta de la billetera congelada',
+    'Single-use card': 'Tarjeta de un solo uso',
     'This costs more than your limit per purchase.': 'El importe supera tu límite por compra.',
     'This would take you over your daily card limit.': 'Con esta compra superarías el límite diario de tu tarjeta.',
     'Confirmed. Hold again to pay.': 'Confirmado. Volvé a mantener apretado para pagar.',
@@ -1198,6 +1203,7 @@ export const REFUSED = {
     'The card changed or the request expired. Open Card again.',
     'La tarjeta cambió o venció la solicitud. Volvé a abrir Tarjeta.',
   ],
+  'personal_pay.card_over': ['This card is over. It pays nothing any more.', 'Esta tarjeta ya terminó. No paga nada más.'],
   'personal_pay.passes_closed': [
     'Shop passes can’t be bought right now. Nothing was paid. Pay another way.',
     'Ahora no se pueden comprar pases de tiendas. No se pagó nada. Pagá de otra forma.',

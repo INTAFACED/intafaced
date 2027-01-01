@@ -14,6 +14,7 @@ import type { PendingQuery, Row } from 'postgres';
 import { keccak256, type Address, type Hex, type PrivateKeyAccount } from 'viem';
 import type { App } from './app.js';
 import { cardChanges } from './card.js';
+import { heldCardChanges } from './held-cards.js';
 import type { Db } from './db.js';
 import { FROZEN, isOverdue, pauseNow, UNASKED } from './freeze.js';
 import { PAGE, type Head, type Network, type Terms, type Trace } from './network.js';
@@ -165,6 +166,7 @@ export class Watch {
     app.spends ||= await app.network.spendsThere();
     app.cards ||= await app.network.isThere(app.network.card);
     app.together ||= app.savings !== null && (await app.network.isThere(app.network.together));
+    app.moreCards ||= await app.network.isThere(app.network.moreCards);
     // Only once everything was read: until then nobody is told anything newer.
     app.head = head;
     app.sawAt = asked;
@@ -408,6 +410,7 @@ export class Watch {
     const rows = await sql<Handed[]>`
       SELECT sent_tx, before_tx FROM payments WHERE outcome IS NULL AND seen IS NULL AND sent_tx IS NOT NULL
       UNION ALL SELECT sent_tx, before_tx FROM card_changes WHERE sent_tx IS NOT NULL
+      UNION ALL SELECT sent_tx, before_tx FROM held_cards WHERE NOT settled AND sent_tx IS NOT NULL
       UNION ALL SELECT sent_tx, before_tx FROM links WHERE outcome IS NULL AND sent_tx IS NOT NULL AND ${needsCall(sql, head)}
       UNION ALL SELECT sent_tx, before_tx FROM spends WHERE outcome IS NULL AND sent_tx IS NOT NULL AND ${needsStep(sql, head)}
       UNION ALL SELECT sent_tx, before_tx FROM spend_refunds WHERE outcome IS NULL AND seen IS NULL AND sent_tx IS NOT NULL LIMIT 500`;
@@ -423,7 +426,7 @@ export class Watch {
     const { sql, network } = app;
     const retry = app.settings.PERSONAL_PAY_RETRY_SECONDS;
     const due = sql`(sent_at IS NULL OR sent_at < now() - ${retry} * interval '1 second')`;
-    const isMissing = !app.cards && app.settings.PERSONAL_PAY_PRACTICE === 'on';
+    const isMissing = (!app.cards || !app.moreCards) && app.settings.PERSONAL_PAY_PRACTICE === 'on';
     if (!app.links || !app.spends || isMissing || (app.savings !== null && !app.together)) await this.makeContracts(relayer, still);
     // Read once in a round, and only when something that was handed in before is looked at again.
     let read: Promise<Line> | undefined;
@@ -566,14 +569,15 @@ export class Watch {
     }
     // Control calls are owner-signed and versioned. They share this relayer's nonce queue.
     // A missed card read leaves its instruction in the outbox. It must not delay a refund.
-    const changes = await cardChanges(app, head).catch(() => {
-      app.log.warn('Card changes could not be read. Trying again next round.');
-      return null;
-    });
-    if (changes)
-      for (const { row, call, steps } of changes) {
+    for (const read of [cardChanges, ...(app.moreCards ? [heldCardChanges] : [])]) {
+      const changes = await read(app, head).catch(() => {
+        app.log.warn('Card changes could not be read. Trying again next round.');
+        return null;
+      });
+      if (!changes) continue;
+      for (const { row, call, steps } of changes)
         await this.submit(relayer, call, { ...steps, still, place: () => placeIn(row, call), raise: holdsUp(row) });
-      }
+    }
     const spends = await sql<SpendRow[]>`
       SELECT * FROM spends WHERE outcome IS NULL AND ${needsStep(sql, head)} AND (${due} OR ${isFirst}) ORDER BY ${isFirst} DESC, signed_at LIMIT 50`;
     for (const s of spends.filter(isFixed)) {

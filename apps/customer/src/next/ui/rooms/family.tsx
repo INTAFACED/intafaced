@@ -1,7 +1,8 @@
 /** What Pay, Card, Get paid and Your AI share, so that the four are one family: a figure, a mark with a letter, a choice, and an answer that is read again and again. */
 import { noBetter, noLess } from '../../base/cents.ts';
 import { useCallback, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import { cmp, sub } from '../../base/dec.ts';
+import { cmp, mul, places, sub } from '../../base/dec.ts';
+import { money as plainly } from '../../base/format.ts';
 import { ENGLISH, useSpeech, type Speech } from '../../speech/speech.ts';
 import { cash } from '../columns/kit.tsx';
 import type { Dec } from '../../plug.ts';
@@ -35,6 +36,11 @@ export function afterSays(
 /** 20 stands as $20, and $20.50 stays. */
 export const brief = (of: Dec): string => cash(of).replace(/\.00$/, '');
 
+/** A share of one as a percentage, with every digit it has: a fee is never rounded. */
+export const percentOf = (share: Dec): string => {
+  const a = mul(share, '100', 'half-up');
+  return `${plainly(a, { places: places(a) })}%`;
+};
 /** The one figure of a pane. Its cents stand back. */
 export function Sum({ children }: { children: string }): JSX.Element {
   const mark = useSpeech().lang === 'es' ? ',' : '.',
@@ -125,11 +131,14 @@ export function useAsked<T>(ask: () => Promise<T>, everyMs: number | null): Aske
     };
     void next();
     document.addEventListener('visibilitychange', seen);
+    // Back in reach: what couldn't be read is read at once, and not at the next turn.
+    window.addEventListener('online', seen);
     return () => {
       gone = true;
       turn.current += 1;
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', seen);
+      window.removeEventListener('online', seen);
     };
   }, [again, everyMs]);
   return { is: got?.to === ask ? got.is : undefined, lost: lost?.to === ask ? lost.at : null, again };

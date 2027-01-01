@@ -361,6 +361,7 @@ describe('post only', () => {
     expect(str(sub(await fee(close({ lasts: 'rests' })), await fee(close())))).toBe('0.408');
     const made = await reviewed(tab, close());
     expect(made.words).toContain('at 51,000 or better, post only: the exchange turns it down if it would trade at once.');
+    expect(made.preview.orderSummary?.title).toMatch(/· Limit, post only$/);
     expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', filled: '0' });
     const waits = () => x.resting(BTC).find((one) => !one.trigger)!;
     expect(waits()).toMatchObject({ side: 'sell', price: '51000', reduceOnly: true, timeInForce: 'ALO' });

@@ -347,6 +347,20 @@ describe('what the network took', () => {
     ).toEqual(['For a transaction of your wallet', 'For a transaction that didn’t go through']);
   });
 
+  // Catches: a shop paid out of the wallet and savings at once told as an exchange of dollars for dollars, which nobody made.
+  it('is no exchange when a part out of savings came in and left again in one payment', () => {
+    const [pool, shop] = [`0x${'5a'.repeat(20)}`, `0x${'5b'.repeat(20)}`];
+    const all = movedOf({
+      ...none,
+      savings: [pool],
+      passed: [passed('out', 'USDC', '125.86', 1, hash('1'), { with: shop }), passed('in', 'USDC', '25.86', 1, hash('1'), { with: pool })],
+    });
+    expect(all.map((one) => [one.words, one.kind, one.more, one.amount]).sort()).toEqual([
+      ['USDC moved to your wallet', 'own', 'From savings', '25.86'],
+      ['USDC sent', 'out', expect.stringMatching(/^To 0x5b5b/), '-125.86'],
+    ]);
+  });
+
   it('costs nothing where the coin it was paid in can’t be read, and the rest of the line stays', () => {
     const [seen] = readable({
       moved: movedOf({ ...none, passed: [month.passed[3]!], costs }),

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
@@ -170,6 +171,30 @@ it('asks a shop without a name for one before its first sale, and lets it go on'
   expect(host.textContent).not.toContain('Choose a name');
   act(() => root.unmount());
 });
+function typeIn(field: HTMLInputElement, text: string): void {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+}
+// Catches: 45 typed and 5 charged. A browser draws between two listeners of one key, which a test's own event doesn't do by itself.
+it('keeps the first digit of somebody who types without touching the field', () => {
+  const host = document.createElement('div'),
+    root = createRoot(host),
+    sales = partial<TillPart['sales']>({ morning: live(partial<Morning>({ buys: [] })), doing: live(null) }),
+    engine: TillPart = { owner: { read: () => 'mia', watch: () => () => {} }, sales };
+  act(() => root.render(<Counter plug={partial<Plug>({})} at="" engine={engine} to={vi.fn()} door={vi.fn()} />));
+  host.querySelector('form')!.addEventListener('input', () => flushSync(() => undefined), true);
+  for (const [label, text] of [
+    ['Amount in dollars', '4'],
+    ['What for?', 'T'],
+  ] as const) {
+    const field = [...host.querySelectorAll('input')].find(
+      (one) => one.getAttribute('aria-label') === label || one.closest('label')?.textContent === label,
+    )!;
+    act(() => typeIn(field, text));
+    expect(field.value).toBe(text);
+  }
+  act(() => root.unmount());
+});
 // Catches: a form taken away from under somebody who types, and a question that comes back after each sale.
 it('never puts the question for a name over a form that somebody has begun, and asks once', () => {
   const host = document.createElement('div'),
@@ -197,7 +222,7 @@ it('never puts the question for a name over a form that somebody has begun, and 
   expect(asks()).toBe(true);
   for (const [sale, touch] of [
     [3, (field: HTMLInputElement) => field.click()],
-    [4, (field: HTMLInputElement) => field.dispatchEvent(new Event('input', { bubbles: true }))],
+    [4, (field: HTMLInputElement) => typeIn(field, '4')],
   ] as const) {
     show('lou', null, sale);
     act(() => touch(host.querySelector('input')!));
@@ -363,6 +388,12 @@ it('fills the wallet from Trading for a sale, and offers no card that draws on a
   ]);
   expect(host.textContent).toContain('on its way from Trading');
   expect(button('Move $4.50 from Trading')).toBeUndefined();
+  // It hasn't left as long as they haven't signed it.
+  await turn([
+    { id: 'm', asset: 'USDC', from: { where: 'trading' }, to: { where: 'wallet' }, state: 'needs you', arrives: '3.5' } as Partial<Move>,
+  ]);
+  expect(host.textContent).toContain('Your transfer from Trading waits for you.');
+  expect(host.textContent).not.toContain('on its way');
   // It landed, and the wallet stands there as it was read before.
   await turn([]);
   expect(bring).toHaveBeenLastCalledWith(null);

@@ -4,7 +4,7 @@ import { add, dec, SCALE, str, times, ZERO } from '../../../data/decimal';
 import { createTradingSessionApi } from '../../../features/protocol/plain';
 import { VENUE_POLL_MS } from '../../../features/trade/venue/poll';
 import type { VenueAccountSummary, VenueBalance, VenuePosition } from '../../../features/trade/venue-api';
-import { inPieces, spreadsIn } from '../../base/spread';
+import { spreadsIn } from '../../base/spread';
 import type { Known, Spread } from '../../plug';
 import { balances, heldPositions, mode, openOrders, orderId, orNull, own, ownListing, placed, summary, worthNow } from '../account';
 import { quote } from '../market';
@@ -146,7 +146,7 @@ const NO_SPREADS: Known<readonly Spread[]> = { is: 'known', value: [], at: 0 };
 export function workedOff(there: Pieces, ours: Known<readonly Spread[]>): Own['sliced'] {
   const { rows, doubt } = spreadsIn(ours);
   if (!there || (doubt !== undefined && rows.length === 0)) return null;
-  return [...there, ...rows.filter((row) => !row.paused || row.status !== 'active').map(inPieces)];
+  return [...there, ...rows.filter(({ spread }) => !spread.paused || spread.status !== 'active')];
 }
 
 /**

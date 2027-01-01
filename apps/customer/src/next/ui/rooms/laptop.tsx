@@ -22,6 +22,7 @@ const SCREENS: Screens = {
   borrow: screen(() => import('./borrow/laptop.tsx').then((m) => m.Borrow)),
   group: screen(() => import('./group/laptop.tsx').then((m) => m.Group)),
   limits: screen(() => import('./limits/laptop.tsx').then((m) => m.Limits)),
+  fees: screen(() => import('./fees/laptop.tsx').then((m) => m.FeesPage)),
 };
 
 export function Rooms(props: RoomsProps): JSX.Element {

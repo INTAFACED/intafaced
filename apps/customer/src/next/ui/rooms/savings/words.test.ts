@@ -79,8 +79,8 @@ it('never says two opposite things about what is inside, and says when an arriva
   expect(moveNow(done!)).not.toMatch(/undo/);
 });
 
-// Catches: "$896.65" beside "Deposit $896.66", because the pool kept a millionth of a dollar, and a cent that isn't there.
-it('counts all that went in while the pool has kept no more than a millionth of it', () => {
-  expect(['896.659999', '896.66', '896.655', '0'].map(inIt)).toEqual(['$896.66', '$896.66', '$896.65', '$0.00']);
+// Catches: "$330.42" here beside "$330.41 in savings" in Money, where a millionth is missing and nobody can take that cent out.
+it('says what can really be taken out, and calls no millionth a loss', () => {
+  expect(['896.659999', '896.66', '896.655', '0'].map(inIt)).toEqual(['$896.65', '$896.66', '$896.65', '$0.00']);
   expect(earned('-0.000001')).toBe('None yet');
 });

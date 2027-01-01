@@ -189,8 +189,9 @@ impl Bank {
     fn home(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
         let directory = d.transfer_bank.and_then(|bank| bank.directory().ok());
         let online = directory.is_some();
-        // Nothing of theirs ever came to Spending, so only their own wallet can pay.
-        let only_wallet = d.t.custody.bank_for(user).is_none() && d.t.custody.is_new(user);
+        // Their dollars lie in their own wallet, or nothing of theirs ever came to Spending: only the wallet can pay.
+        let only_wallet = (d.w.own_moves.at_home && d.w.spends.is_some())
+            || (d.t.custody.bank_for(user).is_none() && d.t.custody.is_new(user));
         let saved = with(d.store(), |c| {
             c.query("SELECT id::text,name,country,tail,currency FROM bank.test_payees WHERE user_id=$1 AND NOT shop ORDER BY name,id",&[&user]).map_err(|e|pg(&e))
         })?;
