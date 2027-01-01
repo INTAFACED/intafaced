@@ -1,5 +1,5 @@
-const reply=page.waitForResponse(r=>r.url().includes('/v1/overview'),{timeout:5000}).catch(()=>null)
-await t.go('/money')
-const res=await reply
-const s=await res?.json().then(x=>x.standing).catch(()=>null)
-return [res?.status(),s?.seesNetwork,s?.links,s?.service,s?.chainId, (await page.locator('body').innerText()).slice(-470)]
+const {payOnceAddress,walletCardAddress,DEPLOYER}=await import(process.cwd()+'/packages/personal-pay-vault/dist/index.js')
+const {GATE_URL}=await import(process.cwd()+'/tooling/scripts/local-test-facts.mjs')
+const rpc=async(method,params)=>(await (await fetch(GATE_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})).json()).result
+const token='0x000000000000000000000000000000000000d011',pay=payOnceAddress(token),card=walletCardAddress(pay)
+return [await rpc('eth_blockNumber',[]),await Promise.all([DEPLOYER,token,pay,card].map(async addr=>(await rpc('eth_getCode',[addr,'latest']))?.length))]
