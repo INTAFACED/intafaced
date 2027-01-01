@@ -1,3 +1,0 @@
-const ph = await open('phone'); print((await ph.long('ETH', 500, {send:false})).slice(0,260)); const q=ph.page;
-await q.getByRole('button',{name:/Close/}).last().click(); await q.waitForTimeout(1200);
-print((await q.locator('body').innerText()).replace(/\n+/g,' · ').match(/If the stop.{0,80}/)?.[0]); await ph.snap('ticket');
