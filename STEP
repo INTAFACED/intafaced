@@ -1,9 +1,10 @@
-const ph = await open('phone'); const P = ph.page;
-const h = P.getByRole('button',{name:/^Hold to long/});
-const b = await h.boundingBox(); await P.mouse.move(b.x+b.width/2,b.y+b.height/2); await P.mouse.down(); await P.waitForTimeout(2800); await P.mouse.up();
-await P.waitForTimeout(40000);
-await t.snap('p-spread-sent');
-await P.getByRole('button',{name:'Close this page'}).first().click().catch(()=>{}); await P.waitForTimeout(1500);
-t = await home('phone'); await P.waitForTimeout(3000);
-await t.snap('p-home-spread');
-return (await P.locator('body').innerText()).split('\n').filter(x=>/spread|filled|piece|lost|stop|order|\$\d/i.test(x)).slice(0,40).join(' | ');
+t = await home('phone'); const ph = await open('phone'); const P = ph.page;
+await t.ask('day limit 1'); await P.waitForTimeout(2000);
+await P.getByText('Day limit $1',{exact:true}).first().click(); await P.waitForTimeout(3000);
+await t.snap('p-limit-review');
+const set = P.getByRole('button',{name:/^(Set it|Hold)/}).first();
+if (await set.count()) { const txt = await set.innerText(); if (/Hold/.test(txt)) { const b=await set.boundingBox(); await P.mouse.move(b.x+b.width/2,b.y+b.height/2); await P.mouse.down(); await P.waitForTimeout(2800); await P.mouse.up(); } else await set.click(); }
+await P.waitForTimeout(90000);
+t = await home('phone'); await P.waitForTimeout(5000);
+await t.snap('p-home-limit');
+return (await P.locator('body').innerText()).split('\n').filter(x=>/spread|filled|piece|lost|limit|stop|order|midnight|tomorrow|waits/i.test(x)).slice(0,40).join(' | ');
