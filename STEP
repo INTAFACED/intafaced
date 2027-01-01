@@ -1,9 +1,4 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(600);
-const r = await t.out(500).catch(e => 'ERR ' + e.message);
-await page.waitForTimeout(8000);
-await t.snap('l33-out-done');
-await page.keyboard.press('Escape'); await page.waitForTimeout(600);
-await t.go('/money'); await page.waitForTimeout(3000);
-await t.snap('l34-money-after-out');
+await page.waitForTimeout(75000);
+await t.snap('l35-money-arrived');
 const b = await page.locator('body').innerText();
-return [r, b.slice(b.indexOf('You can spend'), b.indexOf('You can spend')+200), b.slice(b.indexOf('Your wallet'), b.indexOf('Your wallet')+200), b.slice(b.indexOf('Recent transfers'), b.indexOf('Recent transfers')+200)]
+return [b.slice(b.indexOf('You can spend'), b.indexOf('You can spend')+200), b.slice(b.indexOf('Your wallet'), b.indexOf('Your wallet')+200), await kit.pressable(page).then(x=>String(x).slice(0,1800))]
