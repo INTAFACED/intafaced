@@ -1,6 +1,5 @@
 //! The partner that gives shops their rupiah: whether it has enough, and what somebody here has to hear about it.
-use super::{Bank, Deps, Json, Refusal, field, invalid, pg, refuse, unavailable, with};
-use crate::partner::{MoveRequest, custody::Held};
+use super::{Bank, Deps, Json, Refusal, field, invalid, pg, refuse, with};
 
 /// The partner has too few rupiah for a payment, or it can't say. Either way nothing has left the customer.
 fn not_now() -> Refusal {
@@ -84,22 +83,8 @@ pub(super) fn stopped(d: &Deps<'_>) -> Result<bool, Refusal> {
         .map_err(|e| pg(&e))
     })
 }
-/// The shop was paid, and so was it another way: the customer has these dollars back, once, and somebody here asks the shop for its rupiah.
-pub(super) fn give_back(
-    d: &Deps<'_>,
-    held: &Held<'_>,
-    plan: &str,
-    back: &MoveRequest,
-) -> Result<(), Refusal> {
-    d.t.partner
-        .partner
-        .as_ref()
-        .ok_or_else(unavailable)?
-        .lock()
-        .sure()?;
-    if held.move_by_key(&back.key).is_none() {
-        held.move_(back, d.now())?;
-    }
+/// The shop was paid, and so was it another way: the customer has their dollars back, and somebody here asks the shop for its rupiah.
+pub(super) fn paid_twice(d: &Deps<'_>, plan: &str) -> Result<(), Refusal> {
     alarm(
         d,
         "paid_twice",

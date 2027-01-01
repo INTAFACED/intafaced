@@ -711,16 +711,21 @@ impl Order {
             }
         }
         if next == "arrived" && self.elsewhere {
-            super::rail::give_back(
-                d,
-                held,
-                &self.plan,
-                &self.leg(
-                    "refund:elsewhere",
-                    payouts_account("USDC"),
-                    AccountRef::main(&self.user, "USDC"),
-                ),
-            )?;
+            let back = self.leg(
+                "refund:elsewhere",
+                payouts_account("USDC"),
+                AccountRef::main(&self.user, "USDC"),
+            );
+            d.t.partner
+                .partner
+                .as_ref()
+                .ok_or_else(unavailable)?
+                .lock()
+                .sure()?;
+            if held.move_by_key(&back.key).is_none() {
+                held.move_(&back, d.now())?;
+            }
+            super::rail::paid_twice(d, &self.plan)?;
         }
         // Only a confirmed reply can end the ninety days of follow-up.
         // A gap in polling, even a long one, is not an answer from the bank.

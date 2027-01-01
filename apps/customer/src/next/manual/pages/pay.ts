@@ -55,6 +55,7 @@ export default {
           ],
         },
         'Only simulated shops can be paid so far, with simulated money. Every screen of such a payment says so. If the shop can’t be paid, your dollars come back. If no answer comes, the app looks the payment up and never pays twice.',
+        'After 20 seconds without an answer you can pay another way: press **I paid another way**. A payment that went through after all comes back to Spending.',
       ],
     },
     {

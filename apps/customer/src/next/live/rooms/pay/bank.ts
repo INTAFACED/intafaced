@@ -8,6 +8,8 @@ import {
   BANK_PAY_SCHEDULE,
   BANK_PAY_SHOP,
   BANK_PAY_SHOP_CODES,
+  BANK_PAY_SHOP_ELSEWHERE,
+  BANK_PAY_SHOPS_OPEN,
 } from '@intafaced/contracts/bank-pay-procedures';
 import type { CheckoutDeps } from '../checkout-deps.ts';
 import type { BankPart } from '../../../plug/rooms/bank.ts';
@@ -65,6 +67,12 @@ export function bankPay({ api, userId, moved, again }: CheckoutDeps): BankPart {
       }
     },
     shop: async (code) => (await request(() => api().call(BANK_PAY_SHOP, { code }))).shop,
+    shopsOpen: async () => (await request(() => api().call(BANK_PAY_SHOPS_OPEN, undefined))).open,
+    async shopElsewhere(id) {
+      const order = await request(() => api().call(BANK_PAY_SHOP_ELSEWHERE, { id }));
+      moved();
+      return order;
+    },
     shopCodes: () => request(() => api().call(BANK_PAY_SHOP_CODES, undefined)),
     save: (details) => request(() => api().call(BANK_PAY_SAVE, details)),
     quote: (payee, minor) => request(() => api().call(BANK_PAY_QUOTE, { payee, minor })),
