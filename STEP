@@ -1,7 +1,1 @@
-const ph = globalThis.__ph2 ?? (await home('phone')); const q = ph.page; q.setDefaultTimeout(8000);
-const txt = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
-const until = async (p, re, s) => { for (let i = 0; i < s * 4; i++) { const x = await txt(p); if (re.test(x)) return x; await p.waitForTimeout(250); } return 'NOT SEEN ' + (await txt(p)).slice(0, 700); };
-await q.bringToFront(); await q.goto(kit.PUBLIC + '/my/pay/shop'); await until(q, /Kopitiam One/, 15); await q.locator('.py-tries').getByText('Kopitiam One').first().click();
-print('PHONE SHOP ' + (/.{0,260}paused for everybody.{0,60}/.exec(await until(q, /Payments are paused for everybody right now\./, 12))?.[0])); await ph.snap('phone-shop-says-why');
-await q.goto(kit.PUBLIC + '/my/passes'); await until(q, /Coffee Two/, 10); await q.getByText('Coffee Two').first().click(); await q.getByLabel(/Price at the till/).fill('10');
-print('PHONE PASS ' + (/.{0,260}paused for everybody.{0,60}/.exec(await until(q, /Payments are paused for everybody right now\./, 10))?.[0])); await ph.snap('phone-pass-says-why');
+const fs = await import('node:fs'); const x = fs.readFileSync('/tmp/stop-test.log', 'utf8'); print(x.split('\n').filter((l) => /DBG|✓|×|Tests|FAIL|Error/.test(l)).join('\n').slice(0, 5000) || x.slice(-600));
