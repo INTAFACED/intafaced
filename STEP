@@ -1,5 +1,10 @@
+await h1.letGo().catch(()=>{}); await h2.letGo().catch(()=>{});
+globalThis.h3 = await t.holdBack('orders/history', { fail: 503 });
+await page.evaluate(() => sessionStorage.setItem('away', '1'));
+await page.reload(); await page.waitForTimeout(25000);
+await t.snap('l-away-history');
 await t.ask('what happened while I was away');
-await page.waitForTimeout(5000);
-await t.snap('l-search-unread');
+await page.waitForTimeout(6000);
+await t.snap('l-search-history');
 await page.keyboard.press('Escape');
-return { fills: h1.times(), trades: h2.times() };
+return { history: h3.times() };
