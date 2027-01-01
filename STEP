@@ -2,7 +2,7 @@ globalThis.fresh = async () => { const { createRequire } = await import('node:mo
   const args = [...new Set((await import('node:child_process')).execSync("ps -eo args | grep '[c]hrome-headless-shell' | grep -v -- '--type=' | head -1", { encoding: 'utf8' }).split(/ (?=--)/).map((x) => x.trim()).filter((x) => /host-resolver|ignore-certificate|font-render/.test(x)))];
   return chromium.launch({ args }); };
 // cold opens in turns: each build once per round
-globalThis.warm = async function (print, { builds, paths = ['/home'], rounds = 3, busy = 0, size = 'laptop', rest = 9000, list = false, latency = 0, slow = 1 }) {
+globalThis.turns = async function (print, { builds, paths = ['/home'], rounds = 3, busy = 0, size = 'laptop', rest = 9000, list = false, latency = 0, slow = 1 }) {
   const { spawn, execFileSync } = await import('node:child_process');
   const serve = (...a) => execFileSync(process.execPath, ['tooling/scripts/local-test-stack.mjs', 'customer-dist', ...a], { cwd: '/home/runner/work/intafaced/intafaced', encoding: 'utf8' });
   const t = await open(size), browser = await fresh();
@@ -25,7 +25,7 @@ globalThis.warm = async function (print, { builds, paths = ['/home'], rounds = 3
           if (now !== was) window.__log.push([Math.round(performance.now()), now]); was = now;
         }, 30);
       });
-      await p.goto(kit.PUBLIC + path, { waitUntil: 'commit' }); await kit.wait(9000); await p.goto(kit.PUBLIC + path, { waitUntil: 'commit' });
+      await p.goto(kit.PUBLIC + path, { waitUntil: 'commit' });
       await kit.wait(rest);
       const log = await p.evaluate(() => window.__log);
       const stands = log.find(([, l]) => !/Opening/.test(l))?.[0], total = log.find(([, l]) => l.startsWith('TOTAL'))?.[0];
@@ -37,6 +37,6 @@ globalThis.warm = async function (print, { builds, paths = ['/home'], rounds = 3
     }
   } finally { for (const l of load) l.kill('SIGKILL'); serve('--clear'); await browser.close(); }
   const mid = (a) => { const s = a.filter((x) => x !== undefined).sort((x, y) => x - y); return s[s.length >> 1]; };
-  for (const [k, v] of Object.entries(all)) print('SUM warm', size, busy ? 'busy' : 'calm', latency ? latency + 'ms' : '', k, 'stands/total/all median', [0, 1, 2].map((i) => mid(v.map((x) => x[i]))).join(' / '), ' all runs', v.map((x) => x.join('/')).join('  '));
+  for (const [k, v] of Object.entries(all)) print('SUM', size, busy ? 'busy' : 'calm', latency ? latency + 'ms' : '', k, 'stands/total/all median', [0, 1, 2].map((i) => mid(v.map((x) => x[i]))).join(' / '), ' all runs', v.map((x) => x.join('/')).join('  '));
 };
-await warm(print,{builds:['before','money'],rounds:3,latency:100}); await warm(print,{builds:['before','money'],rounds:3});
+await turns(print,{builds:['before','money'],rounds:3,paths:['/trade/futures']}); await turns(print,{builds:['before','money'],rounds:3,paths:['/trade/futures'],latency:100});
