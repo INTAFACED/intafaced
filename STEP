@@ -1,1 +1,1 @@
-const j = await t.journey(print); await j.whole();
+print(t.snap('20-home')); await t.tap(/^BTC: it didn/); await kit.wait(4000); print(t.snap('21-what')); print(await t.text());
