@@ -1,4 +1,6 @@
 const p = t2.page;
-await t2.snap('k2-signin-state');
-const b = await p.locator('button:visible, input:visible').evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.innerText||e.placeholder||e.type||'').replace(/\s+/g,' ').slice(0,60)));
-return JSON.stringify(b);
+await p.getByRole('button',{name:'Your account Frozen'}).click(); await p.waitForTimeout(5000);
+await t2.snap('k2-account-frozen');
+const a = await p.locator('body').innerText();
+const btn = await p.locator('button:visible').evaluateAll(a=>a.map(e=>(e.innerText||'').replace(/\s+/g,' ').slice(0,80)).filter(s=>/happened|XRP|SOL|stop|open/i.test(s)));
+return a.replace(/\n+/g,' | ').slice(0,1800).replace(/\S+@local-test\.invalid/g,'[mail]').replace(/0x[0-9a-fA-F]{6,}/g,'[addr]') + '\n' + JSON.stringify(btn);
