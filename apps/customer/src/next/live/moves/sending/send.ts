@@ -863,12 +863,13 @@ export function createSending(deps: SendingDeps) {
     if (limit !== null) return no('next.limit', limit);
     if (gate.kind === 'refused') return GATES[gate.key];
     const terms = gate.kind === 'needed' ? gate.status : null;
+    const made = blank('send', owner, view, to);
     const entry: Entry = {
-      ...blank('send', owner, view, to),
+      ...made,
       signed: view.arrives!,
       door: { chainId, token: token && low(token), decimals, address: to },
       gas: fee && { coin: facts.gas.coin, fee: fee.amount },
-      by: byUs ? crypto.randomUUID() : null,
+      by: byUs ? moveIdOf(owner, made.id) : null,
     };
     if (heldBy(rows, entry)) return HELD;
     return {

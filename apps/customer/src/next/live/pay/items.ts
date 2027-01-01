@@ -40,6 +40,8 @@ export function ofPayment(p: Payment): PayItem | null {
   const asked = p.kind === 'ask' || p.kind === 'share';
   // An ask that somebody is about to pay is still an ask: until it is signed nothing has happened.
   if (p.state === 'to_sign' && !asked && !p.heldBack) return null;
+  // Out to an address it is a payment of the wallet, and stands among those (`moves/sending`).
+  if (p.toAddress !== undefined) return null;
   // Whoever is asked is the one who pays, so the request goes the other way than the money.
   const fromMe = p.from.me,
     way = asked ? (fromMe ? 'in' : 'out') : fromMe ? 'out' : 'in';

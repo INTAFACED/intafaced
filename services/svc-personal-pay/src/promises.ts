@@ -17,6 +17,9 @@ export const linkKey = ({ id, take_no }: Tried): string => `link:${id}:${take_no
 /** One line, as it is shown among everything else that somebody paid. */
 const oneLine = (text: string): string => text.replace(/[\p{Cc}\p{Zl}\p{Zp}\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu, ' ').slice(0, 200);
 
+/** An address as the app shows it everywhere. */
+const shortOf = (address: Address): string => `${address.slice(0, 6)}…${address.slice(-4)}`;
+
 const termsOfPayment = (p: PaymentRow): Terms => ({
   key: paymentKey(p),
   amount: toAmount(BigInt(p.units)),
@@ -25,7 +28,7 @@ const termsOfPayment = (p: PaymentRow): Terms => ({
   nonce: p.nonce,
   validFrom: p.valid_after === 0n ? null : toInstant(p.valid_after),
   diesAt: toInstant(p.valid_before),
-  what: { kind: 'person', title: oneLine(p.note), payee: oneLine(p.to_handle) || null },
+  what: { kind: 'person', title: oneLine(p.note), payee: p.to_user === null ? shortOf(p.to_wallet) : oneLine(p.to_handle) || null },
   refunds: null,
 });
 /** What leaves the wallet goes into the contract that keeps it. Who gets it from there is another matter, and none of the wallet's. */

@@ -1,5 +1,6 @@
 import { paymentSchema, type Payment } from '@intafaced/personal-pay-contract';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { ofPayment } from '../../pay/items';
 import { byUs } from './by-us';
 import { DOLLAR, FRIEND, KNOWS, OWNER, reviewed, T0, toFriend, world } from './sending.testkit';
 
@@ -128,7 +129,7 @@ function service() {
   };
   const by = byUs({ api: () => api as never, sign: sign as never, wait: async () => undefined });
   const only = () => [...rows.values()][0]!;
-  return { state, rows, by, only, comes: () => Object.assign(only(), { state: 'arrived', tx: `0x${'cd'.repeat(32)}` }) };
+  return { state, rows, by, only, payment, comes: () => Object.assign(only(), { state: 'arrived', tx: `0x${'cd'.repeat(32)}` }) };
 }
 function here() {
   const [w, s] = [world({ wallet: '80' }), service()];
@@ -222,4 +223,13 @@ it('leaves the network’s own coin to the wallet itself', async () => {
   const tab = w.byUsTab(s.by);
   await tab.send(await reviewed(tab, toFriend('wallet', '0.5', 'ETH')), KNOWS);
   expect([s.rows.size, w.chain.sent.length]).toEqual([0, 1]);
+});
+
+// Catches: one payment that stands twice, once among those of the wallet and once, without a name, among those between people.
+it('isn’t listed a second time among payments between people', async () => {
+  const { s, tab } = here();
+  await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
+  const [[id, row]] = [...s.rows] as [[string, Row]];
+  const { toAddress: _, ...named } = s.payment(id, row);
+  expect([ofPayment(s.payment(id, row)), ofPayment(named)]).toMatchObject([null, { id, way: 'out' }]);
 });
