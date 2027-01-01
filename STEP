@@ -1,7 +1,4 @@
-await t.go('/money'); await page.waitForTimeout(1500);
-const got=[]; page.on('request',r=>{const u=r.url(); if(/savings/i.test(u)) got.push(u.replace(/https?:\/\/[^/]+/,'').split('?')[0])});
-await page.getByRole('button',{name:/^Savings/}).first().click(); await page.waitForTimeout(5000); await t.snap('l-sav');
-let s=await page.locator('body').innerText(); let a=s.indexOf('Activity')+8; print(s.slice(a,a+700));
-print([...new Set(got)].join(' '));
-print(await page.evaluate(()=>[...document.querySelectorAll('input')].map(b=>(b.getAttribute('aria-label')||b.placeholder||b.labels?.[0]?.innerText||b.type)).join(' | ')));
-print(await page.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.innerText.trim().replace(/\n/g,' ')).filter(x=>/sav|put|add|review|\$|earn/i.test(x)).slice(0,25).join(' | ')));
+await page.getByRole('button',{name:'Turn on savings'}).click(); await page.waitForTimeout(25000); await t.snap('l-sav-on');
+let s=await page.locator('body').innerText(); let a=s.indexOf('Activity')+8; print(s.slice(a,a+800));
+await t.go('/money'); await page.waitForTimeout(4000); await t.snap('l-money-sav');
+s=await page.locator('body').innerText(); print((s.match(/You can spend\n[^\n]*\n[^\n]*\n[^\n]*/)||[''])[0].replace(/\n/g,' / '), '||', (s.match(/Everything you have\n[^\n]*/)||[''])[0].replace(/\n/g,' '), '||', (s.match(/Savings\n[^\n]*/)||[''])[0].replace(/\n/g,' '));
