@@ -1,4 +1,4 @@
-await page.getByRole('button', { name: /^BTC Long/ }).click();
+await page.getByRole('button', { name: /^Take profit/ }).click();
 await t.draws(20);
-await t.snap('l-pos');
-return [page.url(), (await page.locator('body').innerText()).slice(0,900), (await kit.pressable(page)).slice(0,1500)];
+await t.snap('l-tp');
+return (await kit.pressable(page)).slice(0,1800);
