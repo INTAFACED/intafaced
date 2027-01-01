@@ -252,11 +252,21 @@ export function wireBuilderFees(deps: {
       let sweepIdleEpoch = -1;
       const settled = new Map(userVenueDoors.map((door) => [door, new Set<string>()]));
       const findForgotten = async (door: UserVenueDoor, venue: UserVenue): Promise<void> => {
-        const run = await bookForgottenSweeps({ venue, builder, wallet: sweep.wallet, store, ledger, settled: settled.get(door) ?? new Set() });
+        const run = await bookForgottenSweeps({
+          venue,
+          builder,
+          wallet: sweep.wallet,
+          store,
+          ledger,
+          settled: settled.get(door) ?? new Set(),
+        });
         const line = { job: 'venue.own_funds_sweep', venueId: venue.venue.id, ...run };
         if (run.status === 'booked') log.warn(line, 'own funds: withdrawals our books had forgotten are booked from the venue’s list');
         else if (run.status === 'unexplained')
-          log.error({ alert: 'trade.own_funds_withdrawal_unexplained', ...line }, 'own funds: money left our account and our books do not say where to');
+          log.error(
+            { alert: 'trade.own_funds_withdrawal_unexplained', ...line },
+            'own funds: money left our account and our books do not say where to',
+          );
         const short = await shortAtVenue({ venue, builder, store, ledger });
         if (short > 0n)
           log.error(

@@ -189,7 +189,8 @@ export async function bookForgottenSweeps(
       const known = read.txHash && ownFundsMoveKey({ kind: 'venue-builder-account', venueId }, OWN_FUNDS_ASSET, read.txHash);
       if (!known || !(await ledger.getTxByKey(known))) {
         const destination = read.destination ?? (row ? sentTo(row) : null);
-        const move = destination === null ? { held: 'trade.own_funds_destination_unknown' } : moveOf(venue.venue, wallet, { ...read, destination });
+        const move =
+          destination === null ? { held: 'trade.own_funds_destination_unknown' } : moveOf(venue.venue, wallet, { ...read, destination });
         if ('held' in move) {
           unexplained.push({ nonce, reason: move.held });
           continue;
