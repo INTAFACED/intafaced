@@ -1,3 +1,2 @@
-await q.goto(kit.PUBLIC + '/money'); await q.waitForTimeout(4500); await q.getByText('Pay somebody', { exact: true }).first().click(); await q.waitForTimeout(3500);
-let b = await txt(q); print('URL ' + q.url() + ' PAYROOM ' + b.slice(0, 200) + ' ... ' + b.slice(-900)); await mm.t.snap('payroom');
-print('BTN ' + (await q.getByRole('button').allInnerTexts()).map((x) => x.replace(/\n/g, ' ')).filter((x) => x && x.length < 40).slice(-40).join(' / ')); print('IN ' + (await q.locator('input,textarea').evaluateAll((l) => l.map((x) => x.getAttribute('aria-label') || x.placeholder).join(' / '))));
+await q.setViewportSize({ width: 390, height: 844 }); await q.goto(kit.PUBLIC + '/money'); await q.waitForTimeout(6000); print('PHONE ' + (await txt(q)).slice(0, 700)); await mm.t.snap('phone-149');
+await q.goto(kit.PUBLIC + '/home'); await q.waitForTimeout(4500); print('PHOME ' + (await txt(q)).slice(0, 500)); await mm.t.snap('phone-home'); await q.setViewportSize({ width: 1440, height: 900 });
