@@ -191,6 +191,8 @@ describe('what a trading agent does by itself (TEST venue)', () => {
           otherUses: 0,
           waitingExits: 0,
           revokePending: false,
+          makesRoom: null,
+          placesFull: false,
         }),
         create: async (_, input) => {
           if (stopRefusal) throw stopRefusal;

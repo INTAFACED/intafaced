@@ -369,7 +369,7 @@ live/access.ts
   =status → value
   allowed() dec#0 → data.value
   allowed() others#2 → data.elsewhere
-  allowed() → most
+  allowed() → makesRoom.trading | most
   onTurn() → most
   others() → elsewhere
 live/account.ts
@@ -859,7 +859,8 @@ live/index.ts
   =protectedPaying → paying
   =push → value
   =pushWay → value
-  =roomSaid → value ×2
+  =room → value
+  =roomOf → value
   =runsNow → value
   =turnedDown → value
   =up → up
@@ -4470,7 +4471,7 @@ live/you/told.ts
   =brave → value
   =endpoint → value
 live/you/traders.ts
-  .value → value ×2 | value.elsewhere
+  .value → value ×3 | value.elsewhere
   =access → value
   =up → up
 live/you/wallets.ts
@@ -11454,6 +11455,7 @@ ui/you/parts.tsx
   =far → gets
   =list → here ×2
   =n → here
+  =on → value
   =one → here
   end=<Row → done
   never used, made # → made
@@ -11957,7 +11959,7 @@ ui/you/left.ts → 25 | 10
 ui/you/letters.tsx → 4 | 2
 ui/you/new-mark.tsx → 1 | 0
 ui/you/news.tsx → 9 | 3
-ui/you/parts.tsx → 8 | 7
+ui/you/parts.tsx → 11 | 9
 ui/you/telling.tsx → 0 | 3
 ui/you/words.ts → 6 | 1
 `;

@@ -60,7 +60,7 @@ function world() {
     appEnv: 'test',
     store,
     stepUp: { require: async () => ({ stepUpEventId: 'step-up-test', consumedAt: null, replayed: false }) },
-    builder: { address: null, feeBps: null },
+    builder: { address: keyOf('builder').address.toLowerCase(), feeBps: a('1') },
     slippageCapBps: null,
     closeSlippageBps: 1000,
     now,
