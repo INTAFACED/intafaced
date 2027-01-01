@@ -71,6 +71,8 @@ def sentences(tokens, times, offset):
 def main(model_dir, *files):
     options = onnxruntime.SessionOptions()
     options.intra_op_num_threads = 4
+    # On a full machine the threads would burn as much again only waiting for each other.
+    options.add_session_config_entry("session.intra_op.allow_spinning", "0")
     model = onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v3", model_dir, quantization="int8", sess_options=options, providers=["CPUExecutionProvider"]).with_timestamps()
     for file in files:
         try:

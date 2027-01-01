@@ -926,8 +926,10 @@ canvas{flex:1;min-width:0;height:26px}
     const presses = (e) => e.isTrusted !== false && !e.composedPath().includes(host) && point(wordsOn(e.target), true);
     const look = () => {
       const words = mouse ? wordsOn(document.elementFromPoint(...mouse)) : '';
-      if (words !== onIt) point(words);
-      onIt = words;
+      // A price under a still mouse moves, and it is the same place.
+      const place = words.replace(/[\d.,+−%-]/g, '');
+      if (place !== onIt) point(words);
+      onIt = place;
     };
     addEventListener('pointermove', moves, { capture: true, passive: true });
     addEventListener('click', presses, true);
