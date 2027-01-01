@@ -1,0 +1,16 @@
+for (const sym of ['xyz:SKHX','xyz:SMSN','xyz:HYUNDAI']) {
+  const said = await page.evaluate(async (s) => {
+    const out = [];
+    for (const e of performance.getEntriesByType('resource')) if (/\/api\/.*market/i.test(e.name)) {
+      const r = await fetch(e.name).then((x) => x.text()).catch(() => '');
+      const i = r.indexOf(`"${s}-PERP"`);
+      if (i >= 0) { const j = r.indexOf('"session"', i); out.push(new URL(e.name).pathname + ' ' + r.slice(j, j + 420)); }
+    }
+    return out.slice(0, 2);
+  }, sym);
+  print(sym, said);
+}
+try { print('long', await t.long('xyz:SKHX', 100)); } catch (e) { print('long failed', String(e).slice(0, 400)); }
+await t.both('/trade/futures?symbol=xyz:SKHX-PERP', 'desk');
+try { print('ask', await t.ask('what can go wrong')); } catch (e) { print('ask failed', String(e).slice(0, 300)); }
+await page.screenshot({ path: 'ask.png' }).catch(() => {});
