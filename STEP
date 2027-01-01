@@ -1,0 +1,13 @@
+print(await t.long('BTC', 1000, { stop: 40000, target: 200000 }));
+print(await t.long('BTC', 500, { limit: 42000 }));
+print(await t.snap('own-orders'));
+const v = await page.context().browser().newContext({ viewport: { width: 1710, height: 980 }, ignoreHTTPSErrors: true });
+const q = await v.newPage();
+await q.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href);
+await q.waitForTimeout(8000);
+await q.getByRole('textbox', { name: /public address/i }).first().fill(user);
+await q.getByRole('button', { name: 'View positions' }).first().click();
+await q.waitForTimeout(12000);
+print(q.url());
+print(await q.locator('.publicPosition').innerText().catch(String));
+print((await q.locator('.openOrders').allInnerTexts()).join('\n---\n'));
