@@ -17,7 +17,7 @@ import { CantSend, Friends, NotCovered, NotYet, Square } from './protect.tsx';
 import { at, claimAgainst, Letters, sum } from './rescue.tsx';
 import { calledOf, deedWords, named, short } from './said.ts';
 import { SendIn } from './send-in.tsx';
-import { alarmed, comesHere, friendsBring, isEmpty, requestFor, Which, type Picked } from './which.tsx';
+import { alarmed, comesHere, friendsBring, isEmpty, requestFor, useUnread, Which, type Picked } from './which.tsx';
 
 type Go = (act: Act) => void;
 /** Where nothing here can stop it: what can, and where that is. */
@@ -165,6 +165,7 @@ export function State({ go }: { go: Go }): JSX.Element | null {
   const part = usePlug().protected,
     here = useKnown(part?.here),
     accounts = useKnown(part?.accounts) ?? [],
+    unread = useUnread(),
     offer = useKnown(part?.offer) ?? null,
     helps = useKnown(part?.helps) ?? [],
     worried = helps.find((one) => helpedNow(one).worry);
@@ -178,6 +179,15 @@ export function State({ go }: { go: Go }): JSX.Element | null {
       </span>
     </button>
   ) : null;
+  if (unread)
+    return (
+      <>
+        <p className="y-say" role="status">
+          {unread}
+        </p>
+        {people}
+      </>
+    );
   if (!accounts.length)
     return (
       <>
@@ -256,11 +266,7 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
     return (
       <div className="k-set">
         <Which {...picked} />
-        <p className="y-say">
-          {offer && picked.all.length
-            ? 'The account you came for isn’t among yours right now. Choose the one you mean.'
-            : 'The network can’t be read right now.'}
-        </p>
+        <p className="y-say">{picked.unread ?? 'The account you came for isn’t among yours right now. Choose the one you mean.'}</p>
         <FindKey account={null} />
       </div>
     );

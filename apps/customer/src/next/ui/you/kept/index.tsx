@@ -40,20 +40,21 @@ const WHAT = 'Protected money';
 export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Act): void }): JSX.Element {
   const part = usePlug().protected,
     offer = useKnown(part?.offer) ?? null,
-    why = useWhy(WHAT, part?.offer),
     old = OLD[act.do],
     picked = usePicked(act, !!old),
-    { account, all } = picked,
+    { account, all, unread, none } = picked,
     mine = requestFor(useKnown(part?.mine), account),
     asked = useKnown(mine ? part?.asked(mine) : undefined) ?? null,
     [choice, set] = useState(first),
     // Once it is there, setting it up is over, also when it was the phone that did it.
-    has = !old && all.length > 0;
+    has = !old && !none;
   return (
     <>
       <Pane className="k-room" edge={20} label={old ? DAYS[old].title : has ? 'If something happens' : 'Protect your money'}>
-        {!offer ? (
-          <p className="y-say">{why}</p>
+        {unread || !offer ? (
+          <p className="y-say" role="status">
+            {unread}
+          </p>
         ) : has && !account ? (
           <div className="k-say">
             <h1>Choose the account you mean</h1>
@@ -62,7 +63,7 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
         ) : has && account ? (
           <div className="k-try">
             <div className="k-say">
-              {all.length > 1 ? <small>{calledOf(account)}</small> : null}
+              {[...all].length > 1 ? <small>{calledOf(account)}</small> : null}
               <h1>{alarmed(account) ? 'Something waits. Was it you?' : protectedWords(account, sum)}</h1>
               <p>
                 {alarmed(account)
@@ -123,15 +124,13 @@ export const KeptSheet = (props: { act: Act; go(act: Act): void }): JSX.Element 
 function Sheet({ act, go }: { act: Act; go(act: Act): void }): JSX.Element {
   const part = usePlug().protected,
     offer = useKnown(part?.offer) ?? null,
-    why = useWhy(WHAT, part?.offer),
     old = OLD[act.do],
     picked = usePicked(act, !!old);
   if (act.do === 'help friend') return <Friend id={act.id} phone />;
   if (act.do === 'hand over') return <HandOver id={act.id} phone go={go} />;
   if (act.do === 'helped') return <Helping id={act.id} phone go={go} />;
   if (old) return <Rescue key={picked.account?.address} old={old} of={act.id} picked={picked} phone go={go} />;
-  if (!offer) return <p className="y-say">{why}</p>;
-  if (picked.all.length) return <Kept picked={picked} phone go={go} />;
+  if (!offer || !picked.none) return <Kept picked={picked} phone go={go} />;
   const { dollarsADay, friends } = choiceOf(act.id, first(), DAILY, MANY);
   return (
     <Setting
