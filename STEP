@@ -1,8 +1,7 @@
-await mm.t.page.getByRole('button', { name: 'MetaMask Connect' }).click();
-await mm.t.page.waitForTimeout(3000);
-const a = await mm.asks();
-if (a) await mm.yes();
-await mm.t.page.waitForTimeout(3000);
+await mm.t.go('/money');
+await mm.t.page.waitForTimeout(5000);
 const b = await mm.asks();
-await mm.t.snap('m03-after-connect');
-return [String(JSON.stringify(a)).slice(0,300), String(JSON.stringify(b)).slice(0,400), (await mm.t.page.locator('body').innerText()).slice(0,900)]
+if (b) await mm.no();
+await mm.t.page.waitForTimeout(2000);
+await mm.t.snap('m04-money-metamask');
+return [String(JSON.stringify(b)).slice(0,300), (await mm.t.page.locator('body').innerText()).slice(0,1200), await kit.pressable(mm.t.page).then(x=>String(x).slice(0,900))]
