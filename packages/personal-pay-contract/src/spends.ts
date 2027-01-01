@@ -96,6 +96,10 @@ export const SPEND_OFFER = defineProcedure({
     'personal_pay.id_used': 'CONFLICT',
     /** Nothing, more than this way allows, or not more than our part of it. */
     'personal_pay.amount_wrong': 'BAD_REQUEST',
+    /** Only where it names the payer. Nothing is fixed then, and the same call again does it. */
+    'personal_pay.yourself': 'BAD_REQUEST',
+    'personal_pay.spends_unset': 'SERVICE_UNAVAILABLE',
+    ...NETWORK,
   },
   input: z
     .object({
@@ -107,6 +111,8 @@ export const SPEND_OFFER = defineProcedure({
       title: noteSchema,
       /** The wallet of whoever makes it. They get `amount` less `ours`. */
       partner: addressSchema,
+      /** The wallet that has to sign, where the service knows it. Its number and `signBefore` then stand at once and stay, so that it ends even if nobody looks. */
+      payer: addressSchema.optional(),
       /** A contract that has to agree in the same step, as a card's. */
       guard: addressSchema.optional(),
       amount: amountSchema,
@@ -120,7 +126,7 @@ export const SPEND_OFFER = defineProcedure({
   output: offeredSchema,
   samples: [
     { verdict: 'accept', input: offer },
-    { verdict: 'accept', input: { ...offer, way: 'card', guard: PARTNER, openFor: 0 } },
+    { verdict: 'accept', input: { ...offer, way: 'card', payer: PARTNER, guard: PARTNER, openFor: 0 } },
     { verdict: 'refuse', input: { ...offer, amount: 2.47 } },
     { verdict: 'refuse', input: { ...offer, way: 'somewhere' } },
     { verdict: 'refuse', input: { ...offer, agreed: '' } },
@@ -239,6 +245,8 @@ export const SPEND_WORDS = defineProcedure({
     'personal_pay.no_wallet': 'PRECONDITION_FAILED',
     'personal_pay.yourself': 'BAD_REQUEST',
     'personal_pay.spends_unset': 'SERVICE_UNAVAILABLE',
+    /** The service made it for a wallet that they don't have any more. */
+    'personal_pay.over': 'CONFLICT',
   },
   output: z.object({ spend: spendSchema, toSign: z.array(toSignSchema) }),
 });
