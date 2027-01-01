@@ -1,5 +1,7 @@
+await kit.clock('2027-01-08T16:00:00Z'); await page.waitForTimeout(20000);
 const ctxs=page.context().browser().contexts(); let q=null; for(const c of ctxs) for(const pg of c.pages()) if(/\/pay\//.test(pg.url())) q=pg;
-const name=q.getByLabel('Name in the group'); if(await name.count()) await name.fill('tester one');
-await q.getByRole('button',{name:'Authorize and join'}).click(); await q.waitForTimeout(6000);
-let x=await q.locator('body').innerText(); print(x.slice(100,1500)); print(await q.getByRole('button').allInnerTexts());
+await q.evaluate(()=>{localStorage.removeItem('if.getpaid.bought'); localStorage.removeItem('if.getpaid.for');}); await q.reload(); await q.waitForTimeout(12000);
+const b=q.getByRole('button',{name:/^Use a new wallet/}); if(await b.count()) { await b.click(); await q.waitForTimeout(12000); }
+let x=await q.locator('body').innerText(); print(x.slice(100,1000)); 
+const j=q.getByRole('button',{name:'Authorize and join'}); if(await j.count()) { const name=q.getByLabel('Name in the group'); if(await name.count()) await name.fill('tester one'); await j.click(); await q.waitForTimeout(8000); x=await q.locator('body').innerText(); print('--- after press', x.slice(100,1500)); print(await q.getByRole('button').allInnerTexts()); }
 await q.screenshot({path:'/tmp/look-5988/gh/rejoin-nofree.png'});
