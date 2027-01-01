@@ -1,5 +1,10 @@
 const ph = await open('phone');
-await ph.page.getByRole('button', { name: 'Delete', exact: true }).last().click();
-await ph.page.waitForTimeout(3000);
-await ph.snap('09-phone-follow-fresh');
+await ph.page.getByRole('button', { name: /Home/ }).first().click();
+await ph.page.waitForTimeout(1000);
+await ph.page.getByRole('button', { name: /^Everything you can do/ }).first().click();
+await ph.page.waitForTimeout(1500);
+await ph.snap('10-phone-everything');
+await ph.page.getByRole('button', { name: /^Your AI/ }).first().click();
+await ph.page.waitForTimeout(3500);
+await ph.snap('11-phone-your-ai');
 return (await ph.page.locator('body').innerText()).slice(0,900);
