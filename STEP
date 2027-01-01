@@ -1,1 +1,1 @@
-const s=globalThis.shopWalk;print(s.built(1));const r=await s.tool('/standing',{owner:s.customer.id});print([r.status,r.body?.message??r.body?.error?.message??Object.keys(r.body??{}),r.body?.free,r.body?.beside]);print([(await s.orders()).length,(await s.spend()).length,(await s.sales()).filter(v=>v.receipt).length,s.get("select what,op,times from rehearsals")]);
+const s=globalThis.shopWalk;s.between=await s.receipts();print([s.built(1),s.between]);s.assert.deepEqual(s.between,s.first);s.switched=s.lastSwitch;
