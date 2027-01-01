@@ -3,5 +3,5 @@ await s.page.goto('https://app.local-test.invalid/my/get-paid'); await s.page.wa
 await s.page.getByRole('button', { name: /Example group/ }).last().click(); await s.page.waitForTimeout(5000); await s.snap('member2');
 const a = (await T(s.page)).slice(0,1500);
 await page.goto('https://app.local-test.invalid/my/get-paid'); await page.waitForTimeout(3000); if (await page.locator('.veil').count()) await page.keyboard.press('Escape');
-await page.getByRole('button', { name: /E Example group 6 members/ }).first().click(); await page.waitForTimeout(4000); await t.snap('seller-members');
+await page.locator('button', { hasText: 'Example group' }).filter({ hasText: 'members' }).first().click(); await page.waitForTimeout(4000); await t.snap('seller-members');
 return { a, seller: (await T(page)).slice(0,1600) };
