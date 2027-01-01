@@ -1,4 +1,0 @@
-const phone = await home('phone');
-print('post only', await phone.long('BTC', 1000, { limit: 59000, stop: false }));
-await phone.go('/money'); await phone.page.waitForTimeout(1500);
-print((await phone.page.locator('body').innerText()).includes('trading costs') ? 'phone shows a fee table' : 'phone shows no fee table in Money');
