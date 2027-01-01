@@ -1,14 +1,12 @@
 const s=kit.here.shop
-const log=[]
-const record=async r=>{const route=new URL(r.url()).pathname; if(/\/wallet-card|\/spends\//.test(route)){const j=await r.json().catch(()=>({}));log.push([r.request().method(),route.split('/').at(-1).slice(-12),r.status(),j.code,j.state,j.spend?.state])}}
+const trace=[]
+const record=r=>{if(r.request().method()==='POST'&&/\/wallet-card|\/spends\//.test(r.url()))trace.push(r.status())}
 page.on('response',record)
-const card=page.getByRole('radio',{name:/Card ••/})
-if(await card.getAttribute('aria-checked',{timeout:2700})!=='true')await card.click()
-await t.snap('pay-review')
-const hold=page.getByRole('button',{name:/Hold to pay/}).first()
-await hold.click({delay:1250,timeout:4500})
-await kit.wait(6200)
+await page.reload()
+await kit.wait(4100)
+const payAgain=await page.getByRole('button',{name:/Hold to pay/}).count()
+const receipt=(await page.locator('body').innerText()).match(/Receipt …\w+/)?.[0]
 page.off('response',record)
-await t.snap('pay-result')
-await s.snap('receive-result')
-return [log,(await page.locator('body').innerText()).slice(-420),(await s.page.locator('body').innerText()).slice(-330)]
+const {GATE_URL}=await import(process.cwd()+'/tooling/scripts/local-test-facts.mjs')
+const bal=async who=>String(BigInt((await (await fetch(GATE_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'eth_call',params:[{to:'0x000000000000000000000000000000000000d011',data:'0x70a08231'+who.slice(2).padStart(64,'0')},'latest']})})).json()).result))
+return [receipt,payAgain,trace,await bal(user),await bal(s.user)]
