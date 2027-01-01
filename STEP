@@ -1,7 +1,9 @@
-await page.getByRole('button',{name:/^Done/}).click({timeout:3000}).catch(()=>{}); await page.getByRole('button',{name:'Close',exact:true}).first().click({timeout:1500}).catch(()=>{});
-await kit.wait(500); print(await t.snap('07-with-position'));
-// click the chart where support is: right click, as on TradingView
+await page.getByRole('button',{name:'Dismiss'}).click({timeout:3000}).catch(()=>{}); await kit.wait(500);
+await page.locator('text=Try again').locator('xpath=following::button[1]').click({timeout:2000}).catch(e=>print('no notif close'));
 await page.mouse.click(560,600,{button:'right'}); await kit.wait(700); print(await t.snap('08-chart-rightclick'));
-print(String(await kit.pressable(page)).slice(-900));
-await page.keyboard.press('Escape'); 
-await page.mouse.click(560,600); await kit.wait(600); print(await t.snap('09-chart-click'));
+print(String(await kit.pressable(page)).slice(-500));
+await page.keyboard.press('Escape'); await kit.wait(200);
+await page.mouse.dblclick(560,610); await kit.wait(700); print(await t.snap('09-chart-dblclick'));
+await page.keyboard.press('Escape');
+// book price click
+await page.getByText(/^47,\d{3}$/).nth(30).click({timeout:2000}).catch(e=>print('nobook')); await kit.wait(500); print(await t.snap('10-book-click'));
