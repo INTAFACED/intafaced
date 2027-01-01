@@ -5981,12 +5981,13 @@ ui/desk/chart/loop.ts
   wake() → add#0:one
 ui/desk/chart/marks.ts
   # ## Buy Sell .value → price
-  .extra → size | div·floor | div#0:covers | div#1:size | covers | preview.size
+  .extra → size ×2 | div·floor | div#0:covers | div#1:size | covers | preview.size
   .value → trigger | when.price | price
   =alike → trigger ×2
   =along → add#1:div·half-up | div#0:mul·half-up
   =covers → add#0:covers
   =first → stop | target
+  =own → covers | size
   =price → draft.price
   =stands → trigger
   =timesRisk → div·half-up | div#0:result
@@ -5994,12 +5995,13 @@ ui/desk/chart/marks.ts
   =waits → trigger
   =whole → size
   Alert rang Alert Alert off .value → price
-  Buy Sell if .extra → left
+  Buy Sell above below .extra → left
   Entry .value → entry
   Liq. .value → liquidation
   Saving Going Not sure .value → price
   Stop .value → draft.stop
   Stop Take profit ? .value → trigger
+  Take profit ## .extra → size
   Take profit .value → draft.target
   marksOf() cmp#0 → value
   marksOf() cmp#1 → value
@@ -6085,7 +6087,7 @@ ui/desk/chart/stage.ts
   () toPixel#0 → price ×2
   () value#0 → min#1:y
   () zoom#1 → min#0:x | min#1:X
-  () → anchor ×8 | pickedStop | max·18 | ahead | max·0.6 | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | money· | was | left ×3 | fall | picked ×6 | moved | free ×2 | drag.moved | drag.to | plug.waits ×2
+  () → anchor ×8 | pickedStop | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | money· | was | left ×3 | fall | picked ×6 | moved | free ×2 | drag.moved | drag.to | plug.waits ×2
   .as → quote.mark
   .at → min#0:bottom | max#0:top | max#1:y | max·6 | v
   .cash → v
@@ -6121,7 +6123,7 @@ ui/desk/chart/stage.ts
   =e → position.entry
   =end → min#0:until | min#1:to
   =ends → position.liquidation
-  =far → max·0
+  =far → max#0:most | min#0:MOST | max·0
   =figures → value ×2
   =fillStyle → last ×5 | fall ×6 | up | down
   =finest → hi ×2
@@ -6140,6 +6142,7 @@ ui/desk/chart/stage.ts
   =m → drag.mark | mark
   =manual → max#1:min·120 | min#1:dy
   =most → max·2 | max·4 | max#0:most | max#1:size
+  =n → max·0
   =name → market.sizeStep
   =now → quote.mark | drag.to | pencil.from | v
   =off → abs#0:value
@@ -6180,6 +6183,7 @@ ui/desk/chart/stage.ts
   New stop New target .value → drag.to
   New stop New target .y → drag.to
   Stop · if hit .value → pickedStop
+  reachOf() → far
 ui/desk/chart/steps.ts
   .h → max#0:h | max#1:open | max#2:close
   .l → min#0:l | min#1:open | min#2:close
@@ -9734,9 +9738,10 @@ ui/phone/coin.tsx
   #, not checked → trigger
   #× usual → toFixed·1
   , follows by # → x
+  .step → last ×2
   24h volume → volume
   3 months → pct·1 | quarter ×2
-  =HIGH → round#0:max·220 | max#1:min·300
+  =HIGH → round#0:max·232 | max#1:min·310 | max#0:innerHeight | max#1:innerWidth
   =at → round#0:max·0 | max#1:min·1 | min#1:mark
   =coinOf → stop.trigger | stop
   =day → change24h
@@ -9758,6 +9763,7 @@ ui/phone/coin.tsx
   Week → pct·1 | week ×2
   className=<small → share
   first at # → trigger
+  volume=< → volume
   …Close Make it smaller Cover it Repair it → plain#0:words
 ui/phone/deal.tsx
   =HIGH → round#0:max·210 | max#1:min·290
@@ -9788,9 +9794,11 @@ ui/phone/finds.tsx
   =at → max·0 | max#1:first
   =form → open
   =id → value
+  =says → says
   =waits → late.waits ×2
   =watch → add#0:f
   =words → open
+  Finds() createPortal#0 → plain#0:note
   Finds() map#0 → plain#0:x
   FoundRow() → plain#0:title
   move=<WhatSum → move
@@ -9998,12 +10006,15 @@ ui/phone/home.tsx
   was=<Then → value
 ui/phone/index.tsx
   .have → have
-  .leave → part | room
+  .leave → part ×2 | room ×2 | out
   .part → part
   .room → room
+  .way → part
   =at → out
+  =been → max·1
   =current → part
-  =even → have ×5
+  =deep → max·0
+  =even → have ×6
   =gone → out ×2
   =keep → out ×2 | max·0
   =live → out
@@ -10016,6 +10027,7 @@ ui/phone/index.tsx
   Phone() filter#0 → out
   Phone() useEffect#0 → have
   Phone() useState#0 → room | part
+  begin() set#0 → part
   top=<SheetIs → out
 ui/phone/lens.tsx
   () addEventListener#1 → lost ×2
@@ -10247,6 +10259,51 @@ ui/phone/slide.ts
   =k → max·120
   =t → max·0 | max#1:min·1 | min#1:x | min#0:ms
   =v_ → max#0:v | min#0:v
+ui/phone/study-said.ts
+  =MANY → raw
+  =key → plain#0:word
+ui/phone/study-stage.ts
+  () drawImage#1 → max·0
+  () loose#0 → value
+  () → pointed | anchor
+  .left → left
+  .value → price | pointed
+  .y → max#0:top | pointed
+  =all → toFixed·2 | abs#0:by | toFixed·4
+  =barTo → max·1 | max#1:min·42
+  =it → left
+  =left → left
+  =place → max·0 | min#0:x
+  =said → value
+  =there → price
+  =throwing → max#1:min·4 | min#1:speed
+  =two → round#0:v
+  =way → up | down
+  =word → left
+  phoneInks() setFace#2 → round·4
+ui/phone/study-thumb.ts
+  .x → left
+  =at → min#0:x | min#1:plot
+  =free → abs#0:dy | abs#0:dx
+  =held → min#0:x | min#1:plot
+  =tm → min#0:plot | min#1:x
+  =wheel → max#1:min·60 | min#1:deltaY
+  =wide → max·24
+ui/phone/study-way.ts
+  .last → last ×2
+  .strips → max·0 | max#1:min·3
+  .volume → volume
+  .watch → add#0:f
+ui/phone/study.tsx
+  .volume → volume
+  .whole → current.whole
+  =away → away ×2
+  =line → price
+  =pull → toFixed·8
+  Study() priced#1 → at
+  aria-pressed=<button → volume
+  px,#px,0) → max·14
+  translate3d(#px, → max·10
 ui/phone/sure.tsx
   # minutes → round#0:takes
   # seconds → takes
@@ -11512,10 +11569,11 @@ ui/desk/chart/Chart.tsx → 8 | 6
 ui/desk/chart/Lines.tsx → 0 | 1
 ui/desk/chart/Menus.tsx → 0 | 1
 ui/desk/chart/PointActions.tsx → 1 | 0
+ui/desk/chart/chart-sets.feature.ts → 0 | 1
 ui/desk/chart/feed.ts → 3 | 2
-ui/desk/chart/marks.ts → 7 | 1
+ui/desk/chart/marks.ts → 9 | 1
 ui/desk/chart/point.ts → 2 | 0
-ui/desk/chart/stage.ts → 21 | 6
+ui/desk/chart/stage.ts → 22 | 6
 ui/desk/core.tsx → 21 | 16
 ui/desk/drafts.ts → 2 | 0
 ui/desk/index.tsx → 14 | 6
@@ -11648,10 +11706,10 @@ ui/phone-around/guide.ts → 1 | 0
 ui/phone-around/live.ts → 0 | 4
 ui/phone-around/scenes.ts → 1 | 0
 ui/phone/candles.tsx → 1 | 3
-ui/phone/coin.tsx → 20 | 19
+ui/phone/coin.tsx → 20 | 20
 ui/phone/compared.ts → 1 | 0
 ui/phone/dock.tsx → 2 | 4
-ui/phone/finds.tsx → 8 | 1
+ui/phone/finds.tsx → 10 | 1
 ui/phone/forms.tsx → 25 | 42
 ui/phone/home.tsx → 15 | 21
 ui/phone/index.tsx → 4 | 0
@@ -11665,6 +11723,9 @@ ui/phone/room-markets.tsx → 0 | 2
 ui/phone/room-money.tsx → 20 | 24
 ui/phone/scrub.tsx → 32 | 8
 ui/phone/sheet.tsx → 2 | 0
+ui/phone/study-stage.ts → 0 | 1
+ui/phone/study-thumb.ts → 0 | 5
+ui/phone/study.tsx → 3 | 3
 ui/phone/sure.tsx → 1 | 28
 ui/phone/taken.tsx → 3 | 7
 ui/phone/ten/ask.tsx → 2 | 0

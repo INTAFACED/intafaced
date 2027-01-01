@@ -30,6 +30,7 @@ export default {
     'apps/customer/src/next/ui/desk/Commands.tsx',
     'apps/customer/src/next/ui/room-command.ts',
     'apps/customer/src/next/ui/phone/dock.tsx',
+    'apps/customer/src/next/ui/phone/study-said.ts',
   ],
   proof: [
     'apps/customer/src/next/ui/desk/hundred.test.tsx',
@@ -42,6 +43,7 @@ export default {
     'apps/customer/src/next/base/command/command.test.ts',
     'apps/customer/src/next/live/say/spoken.test.ts',
     'apps/customer/src/next/ui/room-command.test.ts',
+    'apps/customer/src/next/ui/phone/study-said.test.ts',
     'apps/customer/src/next/ui/desk/search-return.test.tsx',
   ],
 } satisfies Feature;
