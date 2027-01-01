@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:/\$200 is protected/}).click(); await page.waitForTimeout(9000);
-await t.snap('l-frozen-protected');
+await page.getByRole('button',{name:'Deposit'}).first().click().catch(async()=>{ await page.getByText('Deposit',{exact:true}).first().click(); }); await page.waitForTimeout(4000);
+const amt = page.locator('input:visible').last(); await amt.fill('5').catch(()=>{}); await page.waitForTimeout(2000);
+await t.snap('l-frozen-deposit');
 const b = await page.locator('body').innerText();
-return page.url()+'\n== MATCHES ' + JSON.stringify(b.match(/[^\n]*(wallet we made|send money in|network|frozen|freeze|Stop everything|Deposit|gives)[^\n]*/gi));
+return (await page.getByRole('button').evaluateAll(bs=>bs.filter(x=>/Review|Deposit|Hold/.test(x.innerText)).map(x=>x.innerText+(x.disabled?' (off)':'')))).join(' | ')+'\n'+JSON.stringify(b.match(/[^\n]*(frozen|Unfreeze|Deposit|can’t|Review)[^\n]*/gi));
