@@ -1,8 +1,13 @@
-const seen = [];
-const on = async (r) => { const u = r.url(); if (/payYourself|pay-yourself|payyourself|bankPay|bank\./i.test(u)) { let b=''; try { b = (await r.text()).slice(0,400) } catch {} seen.push({ u: u.split('?')[0].split('/').slice(3).join('/'), s: r.status(), b }); } };
-page.on('response', on);
 const d = page.getByRole('dialog').last();
-await d.getByRole('button', { name: 'Back', exact: true }).click(); await page.waitForTimeout(1500);
-await d.getByRole('button', { name: 'Review bill' }).click(); await page.waitForTimeout(8000);
-page.off('response', on);
-return JSON.stringify(seen, null, 1);
+await d.getByRole('button', { name: 'Close', exact: true }).first().click(); await page.waitForTimeout(800);
+const room = async (name) => { await page.getByRole('tab', { name: 'Home' }).click(); await page.waitForTimeout(500);
+  const e = page.getByRole('button', { name: /Everything you can do/ }); if (await e.count()) { await e.first().click(); await page.waitForTimeout(500); }
+  await page.getByRole('button', { name }).first().click(); await page.waitForTimeout(3000); };
+await room(/^Take a payment/);
+await page.getByRole('button', { name: 'Choose a name' }).click(); await page.waitForTimeout(1500);
+const boxes = page.locator('input:visible');
+const out = { inputs: await boxes.count() };
+await t.snap('till-name');
+out.text = (await page.locator('body').innerText()).slice(0, 2000);
+out.press = (await kit.pressable(page)).slice(-1500);
+return JSON.stringify(out, null, 1);
