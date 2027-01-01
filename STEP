@@ -1,4 +1,15 @@
-const fs=await import('node:fs'); const W=S.W; const {execFileSync:x}=await import('node:child_process');
-const pid=x('pgrep',['-f','svc-bank'],{encoding:'utf8'}).trim().split('\n'); print(pid);
-for (const q of pid) { try { const e=fs.readFileSync('/proc/'+q+'/environ','utf8').split('\0').filter(l=>/^(RAIL|BANK)_/.test(l)).map(l=>l.split('=')[0]); print(q, fs.readFileSync('/proc/'+q+'/cmdline','utf8').slice(0,80), e.join(' ')); } catch {} }
-print(Object.keys(JSON.parse(fs.readFileSync(W.STATE+'/run/processes.json','utf8'))).join(' '));
+// the beta runs its pretend bank beside svc-bank; a walk's machine doesn't, so it is started here the same way
+const fs=await import('node:fs'), cp=await import('node:child_process'), path=await import('node:path');
+S.W ??= await import(process.cwd()+'/tooling/life/world.mjs'); const W=S.W;
+const pid=Number(cp.execFileSync('pgrep',['-f','dist/svc-bank'],{encoding:'utf8'}).trim().split('\n').at(-1));
+const env=Object.fromEntries(fs.readFileSync(`/proc/${pid}/environ`,'utf8').split('\0').filter(Boolean).map(l=>[l.slice(0,l.indexOf('=')),l.slice(l.indexOf('=')+1)]));
+const cmd=fs.readFileSync(`/proc/${pid}/cmdline`,'utf8').split('\0')[0];
+await W.startRails(); const more=W.railEnv();
+process.kill(pid,'SIGTERM'); for(let i=0;i<100&&fs.existsSync(`/proc/${pid}`);i++) await S.wait(100);
+const log=fs.openSync(path.join(W.STATE,'logs','counter-bank.log'),'a');
+const kid=cp.spawn(cmd,{cwd:path.join(process.cwd(),'crates/svc-bank'),env:{...env,...more},stdio:['ignore',log,log]});
+await W.until('bank up',async()=>(await W.answered(`http://127.0.0.1:${W.PORTS.bank}/health`)).status===200,{seconds:30});
+print('bank up', kid.pid);
+const o=S.owner; await S.net(o,true); let n=0,b=0; o.cdp.on('Network.loadingFinished',e=>{n++;b+=e.encodedDataLength}); await o.cdp.send('Network.clearBrowserCache');
+let a=S.now(); await o.page.goto('/my/shop'); await S.see(o.page.getByLabel('Shop name'),100000).catch(()=>{}); print('cold slow', S.now()-a, n, Math.round(b/1000)+'kB', (await S.text(o)).slice(0,300));
+a=S.now(); n=b=0; await o.page.reload(); await S.see(o.page.getByLabel('Shop name'),100000).catch(()=>{}); print('warm slow', S.now()-a, n, Math.round(b/1000)+'kB');
