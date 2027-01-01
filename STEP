@@ -1,12 +1,19 @@
-const T0=Date.now(); const el=()=>((Date.now()-T0)/1000).toFixed(1)+'s'; const book=async()=>kit.bookLine(await kit.venueBook(user));
-const step=async(n,f)=>{const a=Date.now();try{const r=await f();print(el(),'OK ',n,Date.now()-a+'ms',String(r??'').replace(/\s*\n\s*/g,' | ').slice(0,260));}catch(e){print(el(),'BAD',n,String(e).replace(/\s*\n\s*/g,' | ').slice(0,420));}};
-const D=t; const hit=async(re,ms=6000)=>{const a=Date.now();for(;;){const r=await D.page.evaluate((s)=>{const b=[...document.querySelectorAll('button')].find(x=>x.offsetParent&&!x.disabled&&new RegExp(s).test((x.textContent||'').trim()));b?.click();return b?.textContent??null;},re);if(r)return r;if(Date.now()-a>ms)throw Error('no button '+re);await D.page.waitForTimeout(150);}};
-await step('alert by sentence',()=>t.ask('alert me when eth rsi below 30'));
-await step('BTC long',()=>t.long('BTC',2000)); await step('ETH long',()=>t.long('ETH',1000)); await step('SOL short',()=>t.short('SOL',800)); print(await book());
-await step('half BTC',()=>t.close('BTC',{half:true})); print(await book());
-await t.go('/trade/futures'); await D.page.waitForTimeout(1500); await D.snap('desk-three');
-await step('am I safe',()=>t.ask('Am I safe?'));
-await t.go('/trade/futures'); await D.page.waitForTimeout(1000);
-await step('Close all: open',()=>hit('^Close all$')); await D.page.waitForTimeout(1500); await D.snap('close-all');
-print(el(), await D.page.evaluate(()=>[...document.querySelectorAll('dialog[open],[role=dialog]')].map(x=>x.innerText.replace(/\s*\n\s*/g,' | ').slice(0,700)).join(' || ')));
-await step('Close all: confirm',()=>hit('^(Confirm|Close all .*|Close \\d)')); await D.page.waitForTimeout(3500); print(await book()); await D.snap('closed-all');
+await kit.price('ETH', 1600)
+for(const screen of [t,await home('phone')]){
+ for (const [kind,q] of [['stop','buy stop eth 1900 $500 stop 2%'],['sell','sell stop eth 1500 $500 stop 2%'],['limit','long eth $500 at 1450 stop 2%'],['spread','long eth $1500 stop 2% over 30 minutes']]){
+  await screen.go('/home')
+  const p=screen.page
+  try{
+   const response=await screen.ask(q)
+   const box=p.getByRole('combobox').filter({visible:true}).last()
+   await box.press('Enter',{timeout:2000})
+   const pane=p.locator('.form.review,.sure').filter({visible:true}).last()
+   await pane.waitFor({timeout:3500}).catch(()=>{})
+   await p.waitForTimeout(550)
+   const text=await pane.innerText({timeout:1000}).catch(()=>null)
+   print({kind,answer:response.slice(0,150),shown:text?.slice(0,680)??(await p.locator('body').innerText()).slice(-490)})
+   await screen.snap('entry-'+kind)
+   if (!text || !text.includes(({stop:'Triggers at or above 1,900.0 (mark price). No fill before then.',sell:'Triggers at or below 1,500.0 (mark price). No fill before then.',limit:'Buy at 1,450.0 or lower.',spread:'Split into smaller orders over 30 min.'})[kind])) throw Error('missing terms for '+kind)
+  }catch(e){ print({kind,error:e.message.slice(0,155)}); await screen.snap('problem-'+kind) }
+ }
+}
