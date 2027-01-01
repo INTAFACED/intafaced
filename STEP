@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","8","Now a search thing opened, and behind it the chart is back on ETH. My BTC choice is gone. I'll close this and pick BTC again."]);
+await globalThis.nc.do(print, ["key","Escape"]);
