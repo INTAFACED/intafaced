@@ -1,2 +1,7 @@
-await t.go('/money'); await page.getByRole('button', { name: 'Pay somebody' }).first().click(); await page.waitForTimeout(4000); await t.snap('pay-0');
-return (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1800) + '\nPRESS ' + JSON.stringify(await kit.pressable(page)).slice(0,2000);
+await page.getByRole('button', { name: 'To an address' }).click();
+await page.getByRole('textbox', { name: 'They get $' }).fill('150');
+await page.getByRole('textbox', { name: 'To', exact: true }).fill('0x1111111111111111111111111111111111111111');
+await page.waitForTimeout(2000);
+await page.getByRole('textbox', { name: 'They get $' }).scrollIntoViewIfNeeded();
+await t.snap('pay-form');
+return JSON.stringify(await kit.pressable(page)).slice(-900) + '\n' + (await page.locator('body').innerText()).replace(/\n+/g,' | ').split('To an address')[1].slice(0,600);
