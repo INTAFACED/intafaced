@@ -1,0 +1,6 @@
+const {checkTwaps}=await import(process.cwd()+'/apps/customer/tests/real-app/twap-fixture.mjs');
+const mobile=await home('phone');
+await Promise.all([t,mobile].map(async screen=>{
+  try{print(await checkTwaps(screen.page,screen.size,async name=>{print(screen.size+' '+name);await screen.snap(name.replaceAll(' ','-'))}))}
+  catch(e){print([screen.size,String(e.message).slice(0,250),e.stack.split('\n').find(l=>l.includes('twap-fixture.mjs:'))]);await screen.snap('stopped')}
+}))
