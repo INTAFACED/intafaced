@@ -1,8 +1,1 @@
-t = await open('laptop'); const o={};
-await page.keyboard.press('Escape');
-try { o.out = JSON.stringify(await t.out(200)).slice(0,300); } catch(e) { o.out = e.message.slice(0,600); }
-await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/^Savings/}).click(); await page.waitForTimeout(3000);
-await t.snap('d-savings');
-o.btn = (await kit.pressable(page)).slice(-700);
-return o;
+return (await page.locator('body').innerText()).slice(0,500);
