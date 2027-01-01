@@ -230,7 +230,7 @@ it.each([
   ['alert btc rsi below 99 1m', 'RSI 14 next goes below 99', 'RSI 14 goes below 99'],
   ['alert btc open interest above $1000', 'open interest next goes above 1000', 'open interest goes above $1K'],
   ['alert btc ema 20 crosses ema 50', 'EMA 20 next crosses EMA 50', 'EMA 20 crosses EMA 50'],
-  ['alert me on a btc golden cross', 'SMA 50 next goes above SMA 200', 'SMA 50 goes above SMA 200'],
+  ['alert me on a btc golden cross', 'SMA 50 next goes above SMA 200', 'MA 50 goes above MA 200'],
 ])('“%s” says it rings the next time, in the line, once it is set and in the list', async (text, says, listed) => {
   make.mockClear();
   const { row } = first(text, ONE),
