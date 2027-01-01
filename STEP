@@ -1,0 +1,5 @@
+print = (...a) => console.log(...a);
+await t.go('/money');
+await t.snap('money0');
+print(await kit.squash(page.locator('main')).catch(async()=> (await page.locator('body').innerText()).slice(0,3000)));
+print(await kit.pressable(page));
