@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["open"]);
+await globalThis.nc.do(print, ["say","25","Night Shift? My friend just said buy a little Bitcoin. It says futures and a wallet address, and 'hasn't checked the name, join only if you know who sent you the link'. I do know who sent it, so I guess it's fine. What is a wallet 0x9065? I have no wallet. I'll create an account."]);
