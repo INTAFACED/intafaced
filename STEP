@@ -1,8 +1,9 @@
 page.setDefaultTimeout(8000);
 const txt = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
 const until = async (p, re, s) => { for (let i = 0; i < s * 4; i++) { const x = await txt(p); if (re.test(x)) return x; await p.waitForTimeout(250); } return 'NOT SEEN ' + (await txt(p)).slice(-900); };
-await page.bringToFront(); await page.locator('input[placeholder="0"]').last().fill('3'); await page.waitForTimeout(1500);
-print('BTN ' + (await page.getByRole('button').evaluateAll((a) => a.slice(-10).map((b) => b.innerText + (b.disabled ? ' (off)' : '')).join(' / '))));
-await page.getByRole('button', { name: /^Review/ }).last().click(); await page.waitForTimeout(2500);
-print('REVIEW ' + (await txt(page)).slice(-1100)); await t.snap('address-review');
-print('INPUTS ' + (await page.locator('input').evaluateAll((a) => a.map((x) => (x.getAttribute('aria-label') ?? '') + ':' + x.placeholder + ':' + x.value).join(' / '))));
+await page.bringToFront();
+const all = page.locator('input'); const n = await all.count();
+await all.nth(n - 2).fill('0b15'); await all.nth(n - 1).check({ force: true }); await page.waitForTimeout(600);
+await page.getByRole('button', { name: /^Hold to send/ }).last().click({ delay: 1700 });
+print('SENT ' + (await until(page, /You sent|Arrived|arrived at|It arrived|On its way/, 25)).slice(-700)); await t.snap('address-sent-stopped');
+await page.waitForTimeout(6000); await page.goto(kit.PUBLIC + '/money'); const x = await until(page, /is there in all/, 15); print('AFTER ' + (/You can spend now.{0,200}/.exec(x)?.[0]));
