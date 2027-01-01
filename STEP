@@ -1,25 +1,4 @@
-// The stand-in device: `says` is what the browser's question is answered with.
-globalThis.standIn = async (page, { says = 'granted', ua, home = false, id = 'test-phone-of-a-walk' } = {}) => {
-  await page.addInitScript(({ says, ua, home, id }) => {
-    if (window.walkOn) return; window.walkOn = 1;
-    const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/' + id, options: {}, expirationTime: null,
-      toJSON() { return { endpoint: this.endpoint, keys: { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' } }; },
-      getKey(n) { return new Uint8Array(n === 'auth' ? 16 : 65).buffer; }, async unsubscribe() { sessionStorage.removeItem('walk-push'); return true; } };
-    if (typeof PushManager !== 'undefined') {
-      PushManager.prototype.subscribe = async function (o) { sub.options = o ?? {}; sessionStorage.setItem('walk-push', '1'); return sub; };
-      PushManager.prototype.getSubscription = async function () { return sessionStorage.getItem('walk-push') ? sub : null; }; }
-    let now = sessionStorage.getItem('walk-perm') ?? 'default';
-    Object.defineProperty(Notification, 'permission', { get: () => now });
-    Notification.requestPermission = async () => { now = window.walkSays ?? says; sessionStorage.setItem('walk-perm', now); window.walkAsked = (window.walkAsked ?? 0) + 1; return now; };
-    if (ua) Object.defineProperty(navigator, 'userAgent', { get: () => ua });
-    if (home) Object.defineProperty(navigator, 'standalone', { get: () => true });
-  }, { says, ua, home, id });
-  await page.reload(); await page.waitForTimeout(6000);
-};
-// What the service worker does when the push comes: it hands its words to the page.
-globalThis.arrives = (page, body) => page.evaluate((body) => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'intafaced:push-verify', body } })), body);
-globalThis.tellText = (page) => page.evaluate(() => [...document.querySelectorAll('.tellme')].map((e) => (e.className + ' [' + getComputedStyle(e).visibility + '] ' + e.innerText).replace(/\n+/g, ' | ')));
-await page.locator('.tellme button').filter({ hasText: 'Yes, tell me' }).first().click({ timeout: 5000 }); await page.waitForTimeout(3500);
-await arrives(page, kit.phone().at(-1)?.body); await page.waitForTimeout(3000);
-print('after yes: ' + JSON.stringify(await tellText(page)));
-print('so far ' + JSON.stringify(kit.phone().map((x) => [x.kind, x.title])));
+print(await t.close('BTC')); 
+print(await t.long('BTC', 120000, { leverage: 20, stop: false }));
+const at = (await kit.venueBook(user)).positions.map((p) => [p.symbol, p.size, p.markPrice, p.liquidationPrice]); print(JSON.stringify(at));
+await t.snap('n3');
