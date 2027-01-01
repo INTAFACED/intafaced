@@ -1,2 +1,3 @@
-// the other rooms by their address, each with its words; and "Everything you can do"
-await page.goto(`${kit.PUBLIC}/home`); await t.settle(); await press(page, /^Everything you can do/, false); await kit.wait(1500); print(page.url(), await sq(page, 5000)); await t.snap('everything'); print(await kit.pressable(page));
+globalThis.at2 = async (p, to, ms = 800) => { await p.goto(`${kit.PUBLIC}${to}`); await kit.settlePage(p); await kit.wait(ms); };
+// closing with an open trade and an order
+print(await t.long('BTC', 1000, { stop: false })); await at2(page, '/uc/account'); await press(page, 'Close my account'); await kit.wait(2500); print('CLOSE WITH TRADE', await sq(page, 1500)); print(await kit.pressable(page)); await t.snap('close-trade');
