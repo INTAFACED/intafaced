@@ -28,7 +28,7 @@ import {
   type Hex,
 } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
-import { renewKeeper } from '../src/chain/keeper-in-place.js';
+import { renewKeeper } from './keeper-in-place.js';
 import { ensureSignedPayments } from '../src/chain/test-dollars.js';
 
 const PUBLIC_ANVIL_DEV_MNEMONIC = 'test test test test test test test test test test test junk';
