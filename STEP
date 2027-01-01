@@ -1,8 +1,9 @@
 t = await open('phone');
 const p = t.page;
 await p.waitForTimeout(1000);
-await p.getByRole('button', { name: 'All, you sell' }).click();
-await p.waitForTimeout(4000);
-await t.snap('p-frozen-sell');
-const s = await p.locator('body').innerText();
-return 'SELL: ' + (s.match(/Your account is frozen[^\n]*/)?.[0]) + ' reviewOff=' + await p.getByRole('button', { name: 'Review' }).isDisabled({timeout:3000}) + ' allow=' + await p.getByRole('button', { name: /Allow trading/ }).count();
+if (await p.getByRole('button', { name: 'Close this page' }).count()) await p.getByRole('button', { name: 'Close this page' }).click();
+await p.waitForTimeout(1500);
+await p.getByRole('button', { name: 'Buy', exact: true }).click();
+await p.waitForTimeout(3000);
+await t.snap('p-buy1');
+return (await p.locator('body').innerText()).slice(-700) + '\n' + (await kit.pressable(p)).toString().slice(0,900);
