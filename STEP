@@ -1,5 +1,6 @@
-const s0 = Date.now(), at = () => ((Date.now() - s0) / 1000).toFixed(1);
-const holding = P.press('Hold to pay $7.25', { text: '3', seconds: 5 }).catch((e) => e.message);
-const pics = (async () => { for (let i = 1; i < 5; i++) { await nap(900); await S('15-mid' + i); print('picture', i, at()); } })();
-print('hold', await holding, at()); await pics; await nap(1000);
-await S('15-end'); print((await labels()).slice(150, 800), at()); print('springboard', (await labels('com.apple.springboard')).slice(0, 300));
+print('shop got:', JSON.stringify(await toShop()));
+const till = await page.locator('button', { hasText: /^Receipt|…/ }).evaluateAll((a) => a.map((e) => e.ariaLabel ?? e.innerText)).catch(() => []);
+print('till:', JSON.stringify(till), (await page.locator('main').last().innerText()).replace(/\s+/g, ' ').slice(0, 420));
+print('phone:', (await labels()).match(/Receipt [0-9a-f-]+/)?.[0]);
+print('passkeys of this wallet:', sql(`select count(*) from information_schema.tables where table_schema='protocol' and table_name like '%passkey%'`), sql(`select table_name from information_schema.tables where table_schema='protocol' and (table_name like '%passkey%' or table_name like '%wallet%')`).split('\n').join(' '));
+await t.snap('till-paid-2'); await S('16-paid');
