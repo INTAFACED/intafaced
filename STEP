@@ -1,2 +1,0 @@
-const fs=await import('node:fs'), cp=await import('node:child_process');
-print(fs.readFileSync(S.W.STATE+'/logs/counter-bank.log','utf8').slice(-900)); print(cp.execSync('pgrep -af svc-bank || true',{encoding:'utf8'}).slice(0,300)); print(cp.execSync('tail -c 500 '+S.W.STATE+'/logs/life-bank.log',{encoding:'utf8'}));
