@@ -1,1 +1,5 @@
-print(Object.keys(kit).join(' ')); print(Object.keys(t).join(' ')); print(String(home).slice(0,300)); print(typeof open === 'function' ? String(open).slice(0,300) : 'no open');
+await t.go('/money'); await page.waitForTimeout(5000);
+await page.getByRole('button', { name: 'Get paid', exact: true }).first().click(); await page.waitForTimeout(7000); await t.snap('d1-getpaid');
+print((await page.locator('body').innerText()).split('\n').filter(Boolean).slice(-45).join(' | ').slice(0,1200));
+print((await kit.pressable(page)).slice(-900));
+print(String(kit.freshTester).slice(0,200)); print(String(kit.another).slice(0,200));
