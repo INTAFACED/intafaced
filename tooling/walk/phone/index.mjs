@@ -159,10 +159,10 @@ export async function phoneOf(kind, { say }) {
         writeFileSync(path.join(to, f), r.ok ? await r.text() : fail(`${f} of ${sha}: ${r.status}`));
       }
       device.end?.();
-      const { who } = t;
+      const { who } = this;
       const fresh = await (await import(path.join(to, 'index.mjs'))).phoneOf(kind, { say: print });
       fresh.who = who;
-      return Object.assign(t, fresh);
+      return Object.assign(this, fresh);
     },
     who: freshTester(),
     mailedCode,

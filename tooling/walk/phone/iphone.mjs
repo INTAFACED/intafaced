@@ -21,6 +21,8 @@ const sim = (...args) =>
 async function inspector(say) {
   const sockets = execFileSync('sh', ['-c', 'lsof -aUc launchd_sim 2>/dev/null || true'], { encoding: 'utf8' });
   const at = /\/\S*webinspectord_sim\.socket/.exec(sockets)?.[0] ?? fail('the simulator has no Web Inspector');
+  // A tab answers one asker alone, so an earlier one has to be gone.
+  execFileSync('sh', ['-c', 'pkill -f inspector.py || true']);
   const bridge = spawn('python3', ['-I', path.join(import.meta.dirname, 'inspector.py'), at], { stdio: ['pipe', 'pipe', 'inherit'] });
   const me = randomUUID().toUpperCase();
   const apps = new Map();
