@@ -1,0 +1,9 @@
+const { page } = t;
+console.log(Object.keys(t).join(' '), '|', Object.keys(kit).join(' '));
+await kit.price('BTC', 60000);
+console.log(await t.long('BTC', 6000, { stop: false }));
+await kit.price('BTC', 62000);
+await page.waitForTimeout(3000);
+console.log(await t.close('BTC'));
+await page.waitForTimeout(3000);
+console.log(await t.both('/money'));
