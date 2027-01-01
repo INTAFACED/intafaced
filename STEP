@@ -1,6 +1,3 @@
-const q = V.page, who = nw; const tap = async (n, e = true) => { const b = q.getByRole('button', { name: n, exact: e }).filter({ visible: true }).last(); await b.tap({ timeout: 8000 }); await kit.wait(1200); };
-const fill = (n, v) => q.getByLabel(n, { exact: true }).fill(v);
-const before = await V.newestCode(who.email, 'signup-code'); await fill('Email', who.email); await tap('Send code'); print('AGAIN', await sq(q, 300)); 
-await fill('6-digit code', await kit.mailedCode(who.email, 'signup-code', before).catch(() => before)); await kit.wait(1500); print('ABOUT', await sq(q, 500)); await V.snap('about');
-await fill('Full legal name', 'TEST Walk Person'); await fill('Birth date · DDMMYYYY', '01052015'); for (const l of ['Nationality', 'Country of residence']) await q.getByLabel(l, { exact: true }).selectOption('DE'); await q.getByRole('radio', { name: 'No', exact: true }).check(); await fill('Choose a password', who.password); await tap('Create account'); await kit.wait(1500); print('CHILD', await sq(q, 500));
-await fill('Birth date · DDMMYYYY', '01051990'); await tap('Create account'); await kit.wait(5000); print('IN', q.url().replace(kit.PUBLIC, ''), await sq(q, 700)); await V.snap('joined-page');
+const q = V.page; await q.getByRole('button', { name: 'Join Walk Traders' }).tap(); await kit.wait(5000); print('PHONE JOINED', await sq(q, 500)); await V.snap('joined');
+const p = L.page; await p.reload(); await L.settle(); await kit.wait(2000); print('NOW', (await sq(p, 5000)).match(/Your members.{0,400}/)?.[0]);
+await press(p, 'Share it with somebody'); await kit.wait(1200); print('SHARE', (await sq(p, 6000)).slice(-1500)); print((await kit.pressable(p)).slice(-700)); await L.snap('share');
