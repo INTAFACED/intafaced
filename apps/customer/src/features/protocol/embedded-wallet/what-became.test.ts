@@ -417,6 +417,22 @@ describe('what became of a number, in the wallet that we made', () => {
 });
 
 describe('whether the next one may leave', () => {
+  // Catches: nobody with a MetaMask ever gets anything out, because it counts what is on its way in plain numbers.
+  it('reads how many are on their way, however their wallet writes it', async () => {
+    const net = network();
+    net.mine(sent(0), sent(1));
+    net.queues(sent(2));
+    for (const [said, is] of [
+      [3, 3],
+      ['0x3', 3],
+      [-1, null],
+      [1.5, null],
+      ['3', null],
+    ] as const) {
+      const ask: Asks = (method, params) => (params[1] === 'pending' ? Promise.resolve(said) : net.ask(method, params));
+      expect(await nextOf(ask, ME), String(said)).toBe(is);
+    }
+  });
   it('knows the number that it takes', async () => {
     const net = network();
     net.mine(sent(0));

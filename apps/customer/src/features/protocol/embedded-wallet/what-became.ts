@@ -91,8 +91,11 @@ export async function staysIn(ask: Asks, hash: string): Promise<boolean> {
   return at?.is === 'done' && at.block !== null && (await isUnder(ask, at.block, at.blockHash));
 }
 
-const countOf = async (ask: Asks, address: string, at: string | { readonly blockHash: string }): Promise<bigint | null> =>
-  quantityOf(await ask('eth_getTransactionCount', [address, at]));
+/** MetaMask says how many are on their way as a plain number, where a network writes `0x…`. */
+const countOf = async (ask: Asks, address: string, at: string | { readonly blockHash: string }): Promise<bigint | null> => {
+  const said = await ask('eth_getTransactionCount', [address, at]);
+  return typeof said === 'number' && Number.isSafeInteger(said) && said >= 0 ? BigInt(said) : quantityOf(said);
+};
 const heightOf = (height: bigint): string => `0x${height.toString(16)}`;
 
 /**
