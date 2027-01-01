@@ -1,4 +1,21 @@
-print(await t.long('SOL', 3000, { stop: 120 }));
-await kit.price('SOL', 147);
-await kit.wait(2000);
-print(await t.close('SOL'));
+const lim = async (words) => {
+  const where = page.url();
+  await page.keyboard.press('Control+k');
+  const box = page.getByRole('dialog', { name: 'Search and do anything' });
+  await box.getByRole('combobox').fill(words);
+  await kit.wait(1500);
+  const o = box.getByRole('option').first();
+  const said = await o.innerText();
+  await o.click();
+  await kit.wait(1500);
+  const yes = box.getByRole('button', { name: /^(Set it|Stop new trades)/ });
+  await yes.click({ delay: 1300 });
+  await kit.wait(3000);
+  return said;
+};
+await page.keyboard.press('Escape');
+await kit.wait(1500);
+print(await lim('day limit 30'));
+const ph = await home('phone');
+print((await ph.go('/')) ?? '');
+await ph.snap('p-limit');
