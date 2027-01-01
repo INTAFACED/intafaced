@@ -3305,6 +3305,10 @@ describe('what is said of it', () => {
       { id: some.trades[1]!.uid, at: some.trades[1]!.at! * 1000, transaction: some.trades[1]!.transaction },
       { at: null, gives: { amount: '100' } },
     ]);
+    // and what we put in, where that is kept
+    expect(told.given?.map(({ asset, amount }) => `${amount} ${asset}`)).toEqual(['10000 USDC', '5 ETH', '1 ETH']);
+    expect(told.given?.[0]!.at).toBe(some.given[0]!.at * 1000);
+    expect([tradesOf(desk, { ...some, given: null }).given, 'given' in tradesOf(desk, EXAMPLES.trades.none)]).toEqual([null, false]);
     const [one] = some.trades,
       turned = { ...one!, sellToken: WETH, buyToken: USDC, sold: '0.2', bought: '400' };
     expect(tradesOf(desk, { ...some, trades: [turned, { ...one!, buyToken: USDC }], more: true })).toMatchObject({

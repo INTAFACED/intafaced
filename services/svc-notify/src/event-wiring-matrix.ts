@@ -109,6 +109,12 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     effect: 'Inbox row bank.bill.new_payee for the owner of a larger bill to somebody they never paid before, at once when it is set up',
   },
   {
+    event: 'billExpired',
+    durable: 'notify-bill-expired',
+    subject: 'intafaced.bank.bill.expired',
+    effect: 'Inbox row bank.bill.missed, and the phone, for the owner of a bill whose time ran out before the bank took it, once per bill',
+  },
+  {
     event: 'moneyNotice',
     durable: 'notify-money-notice',
     subject: 'intafaced.money.notice.created',
@@ -260,6 +266,12 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     durable: 'notify-venue-unwatched',
     subject: 'intafaced.trade.venue_unwatched.triggered',
     effect: 'Urgent notice (push) that an account with an open trade can’t be read, once until it can again',
+  },
+  {
+    event: 'venueOrderStays',
+    durable: 'notify-venue-order-stays',
+    subject: 'intafaced.trade.venue_order_stays.triggered',
+    effect: 'Urgent notice (push) that a waiting order still stands which a person’s own rule should have cancelled, once a day',
   },
   {
     event: 'strategyPermissionEnds',

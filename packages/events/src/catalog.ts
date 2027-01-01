@@ -1218,6 +1218,25 @@ export const venueUnwatched = defineEvent(
   'The exchange hasn’t let svc-trade read an account with an open trade for a while, so none of its dangers would be told. svc-trade publishes once until a read works again; svc-notify dedupes on (noticeKey) and delivers on push only to people who allowed pushes.',
 );
 
+export const venueOrderStays = defineEvent(
+  'trade',
+  'venue_order_stays',
+  'triggered',
+  1,
+  z.object({
+    noticeKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    symbol: z.string().min(1).max(64),
+    side: z.enum(['buy', 'sell']),
+    amount: amountSchema,
+    price: amountSchema,
+    /** How many still stand, this one included. */
+    orders: z.number().int().min(1),
+    raisedAt: z.string().datetime({ offset: true }),
+  }),
+  'A person’s own rule (a day’s loss, a pause, “done for now”) lets nothing new open, and a waiting order of theirs that should have been cancelled still stands: svc-trade may not cancel for them, or the exchange didn’t take the cancel. svc-trade publishes once a day for the same orders; svc-notify dedupes on (noticeKey) and delivers on push only to people who allowed pushes.',
+);
+
 export const personalTransferPosted = defineEvent(
   'bank',
   'personal_transfer',
@@ -1252,6 +1271,23 @@ export const billToNewPayee = defineEvent(
     setUpAt: z.string().datetime({ offset: true }),
   }),
   'A larger bill was set up for somebody this person never paid before. svc-notify tells the owner at once, while it can still be stopped.',
+);
+
+export const billExpired = defineEvent(
+  'bank',
+  'bill',
+  'expired',
+  1,
+  z.object({
+    /** One month of a repeating bill has its own. */
+    billId: z.string().guid(),
+    userId: userIdSchema,
+    /** False: it was asked to go at once. */
+    scheduled: z.boolean(),
+    dueAt: z.string().datetime({ offset: true }),
+    expiredAt: z.string().datetime({ offset: true }),
+  }),
+  'The time to pay a bill ran out before the bank took it, and it is certain that nothing left. A skip, a stop or a duplicate never sends this. svc-notify tells the owner once per bill.',
 );
 
 export const moneyNotice = defineEvent(
@@ -1575,6 +1611,7 @@ export const EVENT_CATALOG = {
   quantOrderFilled,
   personalTransferPosted,
   billToNewPayee,
+  billExpired,
   moneyNotice,
   orderFilled,
   orderUpdated,
@@ -1616,6 +1653,7 @@ export const EVENT_CATALOG = {
   venueExitFailed,
   venueUrgentNotice,
   venueUnwatched,
+  venueOrderStays,
   venueAutoTopUpEnded,
   strategyRunEnded,
   assistantRunObserved,

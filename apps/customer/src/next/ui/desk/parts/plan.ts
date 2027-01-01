@@ -12,6 +12,7 @@ import { coverage } from '../protection';
 import { useCallback, useRef, useEffect, useEffectEvent, useInsertionEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { Dec, Draft, Market, Plug, Quote, Side, Size, Trail } from '../../../plug';
 import { FROZEN_LIMIT, FROZEN_NEW, useFrozen } from '../../../base/frozen';
+import { rateOf } from '../../../base/aside';
 import { freeAt, freeIn } from '../../../base/free-in';
 import { NOT_YET } from '../../../base/known';
 import { whenLaidOut } from '../../../base/rest';
@@ -302,7 +303,14 @@ export function usePlan(m: Market, seat: Seat = '') {
     free =
       !anyFree || pos || m.kind !== 'perp'
         ? anyFree
-        : freeAt(anyFree, m.id, { orders, set: setting?.leverage ?? null, picked: lev, side, adds: p.mode === 'practice' });
+        : freeAt(anyFree, m.id, {
+            orders,
+            set: setting?.leverage ?? null,
+            picked: lev,
+            side,
+            adds: p.mode === 'practice',
+            rate: rateOf(a, { market: m.id }),
+          });
   const testMoney = useMemo(() => isTestMoneyPage(), []);
   // Only a proposal to begin with, a small part of the account: it also stands while nobody can say yet what its leverage leaves free.
   const proposed = free ?? anyFree,

@@ -17,6 +17,48 @@ export interface ShopSale {
  receipt:string|null;
  /** The cashier who took it. Null: the owner. */
  by:string|null;
+ /** A part of one bill: which, and how much the whole of it is. */
+ split:Split|null;
+ /** Called off: nobody can pay its code any more. */
+ closed:boolean;
+ /** Whole rupiah that went back. */
+ refunded:string;
+ refunds:GoneBack[];
+}
+/** Rupiah of one sale that go back. `checking`: nobody has said yet, and they count as gone until then. */
+export interface GoneBack {
+ id:string;
+ sale:string;
+ minor:string;
+ state:'checking'|'done'|'refused';
+ atMs:string|null;
+}
+export interface Split {
+ id:string;
+ minor:string;
+}
+/** What came and went in whole rupiah. `no` and `closedMs` null: since the last close. */
+export interface BookDay {
+ no:string|null;
+ closedMs:string|null;
+ sales:string;
+ gross:string;
+ fee:string;
+ back:string;
+ net:string;
+}
+/** One payment or refund that the partner's statement has otherwise than the shop's book. Null: that side doesn't have it. */
+export interface Gap {
+ receipt:string;
+ ours:string|null;
+ theirs:string|null;
+}
+export interface Book {
+ open:BookDay;
+ /** Null: the partner doesn't say. Empty: every rupiah is explained. */
+ gaps:Gap[]|null;
+ days:BookDay[];
+ /** All the rupiah that lie with the partner for this shop. */ held?:string|null|undefined;
 }
 /** Somebody who works at the till. */
 export interface Cashier {
@@ -30,7 +72,9 @@ export interface ShopDay {
  shop:Shop|null;
  /** The cashier this account works as now, who reads only what they sold. Null: whoever reads it is the owner. */
  me:string|null;
+ /** The cashier's own link, while their shift runs. */ link?:string|null|undefined;
  staff:Cashier[];
+ /** All the rupiah that lie with the partner for this shop. Null: a cashier doesn't read it. */ held?:string|null|undefined;
  /** The newest hundred. */
  sales:ShopSale[];
 }
@@ -40,7 +84,11 @@ export interface ShopPart {
  /** Opens it, or changes what customers read. Asked again, it stays the same shop. */
  open(shop:Pick<Shop,'name'|'city'>):Promise<void>;
  /** The same sale asked for again stays one sale with one code. */
- sell(sale:Pick<ShopSale,'id'|'minor'|'what'>):Promise<void>;
+ sell(sale:Pick<ShopSale,'id'|'minor'|'what'>&{split?:Split}):Promise<void>;
+ /** Calls off a code that nobody has paid. If somebody was quicker, the sale is paid. */
+ cancel(id:string):Promise<void>;
+ /** Only the owner. The same refund asked for again gives nothing back twice. */
+ giveBack(refund:Pick<GoneBack,'id'|'sale'|'minor'>):Promise<GoneBack['state']>;
  /** The same cashier asked for again stays one. */
  hire(cashier:Cashier&{pin:string}):Promise<void>;
  /** They are out at once. */
@@ -48,6 +96,12 @@ export interface ShopPart {
  /** Begins a shift from the cashier's own account. */
  enter(staff:string,pin:string):Promise<void>;
  leave():Promise<void>;
+ /** The owner's book, and the days that are closed. */
+ book():Promise<Book>;
+ /** Closes what came since the last close. The same number is the same day. */
+ closeDay(id:string):Promise<Book>;
+ /** One closed day, or the month that somebody is in now or was in before, for a spreadsheet. */
+ file(of:{day:string}|{month:'this'|'last'},shop:string):Promise<{name:string;type:string;text:string}>;
  /** Null: nobody takes rupiah here. */
  day():Promise<ShopDay|null>;
 }

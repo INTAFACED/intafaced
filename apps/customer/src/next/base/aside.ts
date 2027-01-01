@@ -27,6 +27,12 @@ export function rateOf(a: Pick<Account, 'together'> | null, { market, dollar }: 
   const own = a?.together?.lists.find((one) => one.list === listOf(market));
   return own ? own.rate : dollar === undefined ? '1' : null;
 }
+/**
+ * The same for an amount that stands alone: what an order is worth, what a trade made. With one balance behind every list it is what that coin trades for. What
+ * lies behind a trade there isn't said by it: that is the coin's own balance, which nobody reads, so what a trade can cost asks `rateOf`.
+ */
+export const coinRate = (a: Pick<Account, 'together' | 'rates'> | null, one: Counts): Dec | null =>
+  rateOf(a, one) ?? ((one.dollar && !a?.together && a?.rates?.[one.dollar]) || null);
 /** The same for each of them, for whoever has the trades and not the account. */
 export const ratesEach = (a: Pick<Account, 'together'> | null, open: readonly Counts[]): Record<MarketId, Dec | null> =>
   Object.fromEntries(open.map((one) => [one.market, rateOf(a, one)]));

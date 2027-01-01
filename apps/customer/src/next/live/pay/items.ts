@@ -53,15 +53,21 @@ export function ofPayment(p: Payment): PayItem | null {
     ...onceOf(fromMe ? p.to : p.from),
     amount: p.amount,
     note: p.note || p.bill?.title || null,
+    ...(p.supplier ? { supplier: true as const } : {}),
     at: time(((p.heldBack || p.paidLate) && p.startsAt) || p.createdAt),
     state: p.state !== 'to_sign' ? PAYMENT[p.state] : asked ? 'asked' : 'not paid',
     final: p.final,
     waits: p.waitsFor,
+    ...(p.hurry ? { slow: p.hurry } : {}),
     ...(p.heldBack ? { heldBack: true as const } : {}),
     ...(p.setAside ? { setAside: true as const } : {}),
     ends: time(p.payBefore),
     // Its words were asked for and nobody signed: it can still be paid.
-    may: [...(fromMe && p.can.includes('sign') && !p.can.includes('pay') ? ([asked ? 'yes' : 'finish'] as const) : []), ...actsOf(p.can)],
+    may: [
+      ...(fromMe && p.can.includes('sign') && !p.can.includes('pay') ? ([asked ? 'yes' : 'finish'] as const) : []),
+      ...(p.hurry === 'offered' ? (['hurry'] as const) : []),
+      ...actsOf(p.can),
+    ],
     ...(p.reminders ? { reminded: { times: p.reminders.count, next: p.reminders.nextAt === null ? null : time(p.reminders.nextAt) } } : {}),
     proof: p.transaction?.url ?? null,
   };

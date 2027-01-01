@@ -1,4 +1,4 @@
-import { overTime } from './orders/over-time';
+import { overTime, piecesIn, piecesNow } from './orders/over-time';
 import { spreads } from './orders/spreads';
 /**
  * INTAFACED's own services behind the plug: the screens' one contract, filled with what the services answer. Each question about
@@ -210,6 +210,7 @@ const orders = createOrders({
     const now = account.soFars.read();
     return 'value' in now ? (now.value.get(one) ?? null) : null;
   },
+  overTime: { shown: () => piecesIn(overTime.read()), now: piecesNow },
   atMost: (draft, then) => risk.atMost(draft, then),
   usual({ symbol, marginModes, maxLeverageBps }, set) {
     // The ticket writes them through a reader of its own, so what the browser has by now is what counts.
@@ -476,7 +477,8 @@ const typed: SayDeps = {
 const liveWorstDay = worstDaysOf(account.positions);
 const risk = createRisk({
   holds: orders.holds,
-  preview: orders.preview,
+  // It counts beside the exchange's own figures of each list, so in the coin of that list.
+  preview: orders.reckoned,
   setting: orders.terms,
   bills: {
     read: () => reviewBills.read(),
@@ -1452,8 +1454,10 @@ const plug: Plug = {
   ...whileLooking(withVisitors.now, {
     preview(draft, detail) {
       if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
-      const then = opensFirst(coins.isMine(draft) ? coins.preview(draft) : orders.preview(draft));
-      return detail === 'comparison' ? then : risk.withImpact(draft, then);
+      const isCoin = coins.isMine(draft);
+      const then = opensFirst(isCoin ? coins.preview(draft) : orders.reckoned(draft));
+      const whole = detail === 'comparison' ? then : risk.withImpact(draft, then);
+      return isCoin ? whole : orders.asRead(draft, whole);
     },
     review(draft, along) {
       if (coinStops.isMine(draft)) return coinStops.review(draft);

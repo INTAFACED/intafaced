@@ -242,6 +242,14 @@ impl<'a> Custody<'a> {
         }
     }
 
+    /// The bank was read and holds no Spending for them. `bank_for` is also none while it can't say.
+    pub(crate) fn surely_none_for(&self, user_id: &str) -> bool {
+        self.partner.is_some_and(|partner| {
+            let state = partner.lock();
+            !state.down(user_id) && !state.holds_money_for(user_id)
+        })
+    }
+
     pub fn bank_for(&'a self, user_id: &str) -> Option<Held<'a>> {
         let partner = self.partner?;
         partner

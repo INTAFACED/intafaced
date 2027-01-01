@@ -73,6 +73,7 @@ export function registerRoutes(server: FastifyInstance, app: App): void {
   serve(call.PAYMENT_DECLINE, ({ req, params, input }) => payments.decline(app, who(req.headers), { id: idOf(params), ...input }));
   serve(call.PAYMENT_WITHDRAW, ({ req, params }) => payments.withdraw(app, who(req.headers), idOf(params)));
   serve(call.PAYMENT_REMIND, ({ req, params }) => payments.remind(app, who(req.headers), idOf(params)));
+  serve(call.PAYMENT_HURRY, ({ req, params }) => payments.hurry(app, who(req.headers), idOf(params)));
   serve(call.PAYMENT_STOP_WORDS, async ({ req, params }) => {
     const me = who(req.headers);
     const row = await payments.mine(app, me, idOf(params));

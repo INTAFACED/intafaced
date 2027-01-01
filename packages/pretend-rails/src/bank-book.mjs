@@ -77,7 +77,7 @@ export function bankBook(db, clock) {
     if (atTill(terms.token)) {
       // A shop has its money while the customer stands there. A bill that somebody else has paid isn't paid again.
       const payer = payerOf.get(terms.code)?.ref ?? ref;
-      if (isClosed(terms.token) || payer !== ref || terms.short) due(0, 'stopped');
+      if (isClosed(terms.token) || payer !== ref || terms.short || terms.late) due(0, 'stopped');
       else {
         due(0, 'on_way');
         due(0, 'arrived');
@@ -104,6 +104,8 @@ export function bankBook(db, clock) {
       return shop ? { match: 'exact', ...shop, taken: Boolean(payerOf.get(q.code)) } : { match: 'unknown' };
     }
     if (q?.op === 'rupiah') return atomic(() => rupiah.status());
+    if (q?.op === 'days') return atomic(() => rupiah.days());
+    if (q?.op === 'daybook') return atomic(() => rupiah.daybook(q));
     // Asked before the customer's dollars move. What is short here is never sent.
     if (q?.op === 'hold') {
       const shop = valid(q.ref) ? readCode(q.code) : null;
@@ -134,6 +136,7 @@ export function bankBook(db, clock) {
       });
     }
     if (q?.op === 'bill') return atomic(() => tills.write(q));
+    if (q?.op === 'close') return atomic(() => tills.close(q, (code) => payerOf.get(code)));
     if (q?.op === 'received')
       return atomic(() =>
         tills.received(q, (code) => {
@@ -191,11 +194,13 @@ export function bankBook(db, clock) {
       if (cancelled.get(q.ref)) return lookup(q.ref);
       const existing = read.get(q.ref);
       if (existing) {
-        const { short: _, ...was } = JSON.parse(existing.terms);
+        const { short: _, late: __, ...was } = JSON.parse(existing.terms);
         if (JSON.stringify(was) !== JSON.stringify(terms)) return { state: 'conflict', ref: q.ref };
       } else {
         const now = clock();
-        const pays = shop && !isClosed(shop.token) && !(shop.once && payerOf.get(q.code));
+        // The shop called the code off while this payment was on its way.
+        if (shop?.closed) terms.late = true;
+        const pays = shop && !shop.closed && !isClosed(shop.token) && !(shop.once && payerOf.get(q.code));
         if (pays && !rupiah.pay(q.ref, terms.minor, now)) terms.short = true;
         if (!pays) rupiah.release(q.ref);
         db.prepare('INSERT INTO orders VALUES(?,?,?)').run(q.ref, JSON.stringify(terms), now);

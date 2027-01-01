@@ -6,24 +6,37 @@ import type { Live } from '../../plug';
 import type { Money, Move, Way } from '../../plug/money';
 import * as account from '../account';
 import { answer } from '../money/then';
-import { has, live, map, perKey, type Answer, type Get, type Store } from '../store';
+import { has, live, map, perKey, perObject, type Answer, type Get, type Store } from '../store';
 import { isSame, type Row } from './sending/rows';
 import { UNVERIFIED } from './sending/send';
-import { dangersThere, notHere, wayId, wayToSomebody } from './sending/ways';
+import { dangersThere, many, notHere, wayId, wayToSomebody } from './sending/ways';
 
-/** The browser records the reversal. Only the network knows the fee, and only for this leg of the move. */
+/** What the network took for each transaction of the wallet, by its hash, as the list says it that is made from the receipts. */
+const receipts = perObject((listed: readonly Move[]): ReadonlyMap<string, readonly Move[]> => {
+  const by = new Map<string, Move[]>();
+  for (const one of listed) {
+    if (!one.also || !one.proof || one.from.where !== 'wallet') continue;
+    const tx = one.proof.value.toLowerCase();
+    by.set(tx, [...(by.get(tx) ?? []), one]);
+  }
+  return by;
+});
+/**
+ * This browser knows what it sent, and only the network what that cost: it takes less than was kept back for it. Until its receipt is listed, the fee
+ * stays a ceiling (`atMost`) or isn't named. It is the fee of this leg of the move alone.
+ */
 function ownMove({ move, tx }: Row, listed: () => readonly Move[]): Move {
-  if (!tx || move.state !== 'came back' || move.now.where !== 'wallet' || move.also) return move;
-  const paid = listed().filter(
-    (m) =>
-      m.state === 'came back' &&
-      m.from.where === 'wallet' &&
-      m.asset === move.asset &&
-      m.proof?.value.toLowerCase() === tx.toLowerCase() &&
-      m.also,
-  );
-  const also = paid.length === 1 ? paid[0]?.also : null;
-  return also ? { ...move, also } : move;
+  const isBack = move.state === 'came back';
+  if (!tx || move.also || move.weSend || move.state === 'stopped' || (isBack && move.now.where !== 'wallet')) return move;
+  const paid = receipts(listed())
+    .get(tx.toLowerCase())
+    ?.filter((one) => one.asset === move.asset && (one.state === 'came back') === isBack);
+  const [{ also, left } = {}] = paid?.length === 1 ? paid : [];
+  if (!also) return move;
+  if (isBack || !move.atMost) return { ...move, also };
+  if (left === undefined || move.arrives === null) return move;
+  const { atMost: _ceiling, ...rest } = move;
+  return { ...rest, amount: move.arrives, fee: '0', also, left, words: `${move.words} · ${many(also.amount, also.asset)} fee` };
 }
 
 /** Open ones first, then the newest. */

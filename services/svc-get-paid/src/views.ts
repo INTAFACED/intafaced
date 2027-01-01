@@ -23,7 +23,7 @@ import { stateOfPayment, type Verdict } from './judge.js';
 import { sumOf, toAmount } from './money.js';
 import { LASTS } from './months.js';
 import { saidNo } from './promises.js';
-import { freeAt, lies } from './purse.js';
+import { freeAt, liesNow } from './purse.js';
 import { EXAMPLE_TRADING } from './trading.js';
 import {
   caseOf,
@@ -240,7 +240,7 @@ async function addressOf(app: App, w: Whole, { state, next }: { state: Purchase[
   const { member, payments, rests } = w;
   // What a wallet has is nobody's to read here who merely names it.
   if (!member.by_address || member.wallet === null || !isProven(w)) return null;
-  const at = await lies(app, member.wallet);
+  const at = await liesNow(app, member.wallet);
   const first = state === 'to_fund' ? payments[0] : undefined;
   const wants = first ? BigInt(first.units) : next;
   const none = { held: new Map(), dies: new Set<string>(), excuses: new Set<string>(), send: new Set<string>() };

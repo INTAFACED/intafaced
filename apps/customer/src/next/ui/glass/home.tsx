@@ -912,7 +912,8 @@ function Sum(): JSX.Element {
     made = 'value' in a ? a.value : null;
   if (scenario) return <span className={tone(scenario.result?.profit)}>{cash(scenario.result?.profit, true)}</span>;
   if (reading?.project && reading.account && reading.answer?.trades) {
-    const amount = add(reading.account.openProfit, heldOnly(reading.answer, reading.answer.trades));
+    const open = reading.account.openProfit,
+      amount = open === null ? null : add(open, heldOnly(reading.answer, reading.answer.trades));
     return <span className={tone(amount)}>{cash(amount, true)}</span>;
   }
   return (

@@ -298,6 +298,41 @@ it('tells a nearer forced close and an account that can’t be read to their own
   }
 });
 
+// Catches: somebody who set a limit, closed the app and never hears that an order of theirs still waits. Or somebody else who hears it.
+it('tells its owner alone which order still waits, once, and hides the size where they hide amounts', async () => {
+  const { push, targets, store, bus } = await setup();
+  await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/alice' });
+  await verifyTarget(targets, { userId: BOB, channel: 'push', address: 'https://push.example.invalid/bob' });
+  const stays = {
+    noticeKey: 'order-stays:1',
+    userId: ALICE,
+    symbol: 'BTC-PERP',
+    side: 'buy',
+    amount: '0.5',
+    price: '49950',
+    orders: 1,
+    raisedAt: '2027-01-01T00:00:00.000Z',
+  } as const;
+  await bus.publish('venueOrderStays', stays);
+  await bus.publish('venueOrderStays', stays);
+  await bus.publish('venueOrderStays', { ...stays, noticeKey: 'order-stays:2', side: 'sell', orders: 3 });
+  expect(push.sent.map((m) => [m.address, m.title, m.body])).toEqual([
+    [
+      'https://push.example.invalid/alice',
+      'Your BTC order still waits',
+      'Your own rule lets nothing new open now, but we couldn’t cancel this order: buy 0.5 BTC at 49950. It can still fill until you cancel it.',
+    ],
+    [
+      'https://push.example.invalid/alice',
+      'Your BTC order still waits',
+      'Your own rule lets nothing new open now, but we couldn’t cancel 3 of your orders. One of them: sell 0.5 BTC at 49950. They can still fill until you cancel them.',
+    ],
+  ]);
+  expect(push.sent[0]?.quiet?.body).not.toContain('0.5');
+  expect(new Set(push.sent.map((m) => m.tag)).size).toBe(2);
+  expect((await store.list({ userId: BOB, limit: 10, unreadOnly: false })).items).toEqual([]);
+});
+
 describe('a forced close that got nearer', () => {
   // Catches: the second warning that takes the place of the first on the phone without a sound.
   it('has a name of its own on the phone, and says that it is nearer', async () => {
@@ -872,7 +907,7 @@ describe('what a phone is told', () => {
       was: '2.5',
     });
     const quiet = renderQuiet(waited, 'en');
-    expect(quiet?.body).toContain('ETH closed the hour at 2890, below 2900. You asked: “sell •••• ETH if it closes below ••••”.');
+    expect(quiet?.body).toContain('ETH closed the hour at 2,890, below 2,900. You asked: “sell •••• ETH if it closes below ••••”.');
     expect(quiet?.body).not.toMatch(/2\.5|1\.5/);
     const rang = { marketId: 'ETH', direction: 'below', targetPrice: '2900', markPrice: '2890' };
     expect(renderQuiet(row('notify.alert.price.crossed.title', 'notify.alert.price.crossed.body', rang), 'en')).toBeNull();
@@ -976,6 +1011,27 @@ describe('one order is one notice', () => {
     expect(await said('0.123', '0.00001', 'doge')).toBe('0.12300');
     // told by a service from before this
     expect(await said('3.02', undefined, 'old')).toBe('3.02');
+  });
+
+  // Catches: "The price was 49161." on the phone or in What happened, and a digit lost on the way.
+  it('says the price an alert rang at with its thousands apart, digit for digit', () => {
+    const said = (kind: string, bodyKey: string, markPrice: string, targetPrice = '49000') => {
+      const row = partial<Notification>({
+        kind,
+        titleKey: 'notify.alert.price.crossed.title',
+        bodyKey,
+        params: { market: 'ETH', markPrice, targetPrice },
+      });
+      const { body } = renderNotification(row, 'en', 'push');
+      expect(renderInboxCopy(row, 'en').body).toBe(body);
+      return body;
+    };
+    const fact = (price: string) => said('alert.watch.crossed', 'notify.alert.watch.crossed.fact.body', price);
+    expect(fact('1597.5')).toContain('The price is 1,597.5.');
+    expect(fact('1600.34')).toContain('The price is 1,600.34.');
+    expect(fact('0.00001234')).toContain('The price is 0.00001234.');
+    expect(said('alert.watch.crossed', 'notify.alert.watch.crossed.closed.body', '49161')).toContain('The price was 49,161.');
+    expect(said('alert.price.crossed', 'notify.alert.price.fired.body', '49161.5')).toMatch(/ 49,000\. The price was 49,161\.5\.$/);
   });
 
   it('says a margin call in figures a person can read, and never too little to add', () => {

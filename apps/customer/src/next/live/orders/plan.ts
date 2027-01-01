@@ -43,7 +43,9 @@ import {
   type OpenOrder,
 } from './rules';
 import { getsCents, paysCents } from '../moves/coin-figures';
+import { noBetter } from '../../base/cents';
 import { nearStep } from './so-far';
+import { OVER_TIME } from '../../base/spread';
 import { targetWords } from './targets';
 import { stillWords, trailOf, trailWords } from './trail';
 import { paidIn } from './names';
@@ -428,7 +430,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       return `${Guard} ${from} ${shown(stop!)}. At that price, this order loses about ${lost} ${paidIn(market)} including fees. ${more}${onward}`;
     }
     if (draft.size.in === 'risk' && draft.size.atReach && lost)
-      return `${Guard} ${from} ${shown(stop!)}. At that price, this order loses about ${lost} ${paidIn(market)} including fees. If the price jumps past your ${guard}, you can lose more than ${shown(draft.size.amount)} ${paidIn(market)}.${onward}`;
+      return `${Guard} ${from} ${shown(stop!)}. At that price, this order loses about ${lost} ${paidIn(market)} including fees. If the price jumps past your ${guard}, you can lose more than ${shown(f.rate ? noBetter(draft.size.amount) : draft.size.amount)} ${paidIn(market)}.${onward}`;
     if (cover?.trail)
       return `The added ${shown(cover.adds)} ${coin} gets a ${guard} of its own from ${shown(stop!)}${costs(made)}.${onward}`;
     if (draft.trail) return `${Guard} from ${shown(stop!)}${costs(made)}.${onward}`;
@@ -625,7 +627,7 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
   const fixed = { ...plain, ...(stopTo ? { stopTo } : {}), ...(targetTo ? { targetTo } : {}) };
   const alone = order.moves.length === 0;
   const summary: Preview['orderSummary'] =
-    alone && !shares && preview.earns && !resting && !problems.length && preview.price
+    alone && !shares && preview.earns && !resting && problems.every((one) => one.code === OVER_TIME) && preview.price
       ? {
           terms: words,
           title: `Close ${order.whole ? shown(order.size) : `${shown(order.size)} of ${shown(position.size)}`} ${coin} ${position.side} · ${limit ? 'Limit' : 'Market'}`,
@@ -808,6 +810,7 @@ function planProtect(draft: Extract<Draft, { do: 'protect' }>, f: Facts): Planne
     ...sayGone(changes, position.side),
     ...(even ? ['If it fills there, the whole trade loses nothing: its fees and the funding so far are paid.'] : []),
     ...(bare ? [`Your position then has no ${stopNoun(position.side)}.`] : []),
+    ...problems.map((one) => one.words),
   ].join(' ');
   const change = changes.length === 1 ? changes[0] : null;
   const summary: Preview['orderSummary'] =

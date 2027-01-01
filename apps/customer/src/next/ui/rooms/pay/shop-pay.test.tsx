@@ -14,12 +14,13 @@ const partial = <T,>(some: Partial<T>): T => some as T;
 const MARK = 'SIMULATED MONEY NOT A REAL PAYMENT';
 const shop: TillShop = {
   payee: 'p',
-  name: 'Simulated Kopi Satu',
+  name: 'Kopi Satu',
   city: 'Jakarta',
   tail: '0001',
   minor: '45000',
   once: true,
   taken: false,
+  closed: false,
   paid: null,
 };
 const order = (stage: BankOrder['stage']): BankOrder => ({
@@ -95,6 +96,7 @@ it('asks nobody to pay a shop it can’t pay, or a bill that is paid', async () 
   for (const [is, words] of [
     [null, 'Only simulated shops can be paid so far. Nothing left your account.'],
     [{ ...shop, taken: true }, 'This bill has already been paid. Nothing left your account.'],
+    [{ ...shop, closed: true }, 'The shop cancelled this code. Nothing left your account. Ask for a new one.'],
   ] as const) {
     scan('another code');
     const page = await draw({ shop: async () => is, quote });
@@ -104,8 +106,8 @@ it('asks nobody to pay a shop it can’t pay, or a bill that is paid', async () 
     page.end();
   }
 });
-it('tells both sides what came, and offers no second payment while nobody knows', async () => {
-  for (const [stage, words, received] of [
+it('says when it was paid, each fact once, and offers no second payment while nobody knows', async () => {
+  for (const [stage, words, paid] of [
     ['arrived', 'Paid', true],
     ['submitting', 'Don’t pay this again', false],
     ['review', 'Don’t pay this again', false],
@@ -114,7 +116,8 @@ it('tells both sides what came, and offers no second payment while nobody knows'
     const page = await draw({ orders: async () => [order(stage)] }, 'sent');
     expect(page.text()).toContain(MARK);
     expect(page.text()).toContain(words);
-    expect(page.text().includes('Rp 45,000 received')).toBe(received);
+    expect(/Paid\s*\d{1,2} \w{3}, \d{2}:\d{2}/.test(page.text())).toBe(paid);
+    for (const once of ['Rp 45,000', 'Kopi Satu', MARK]) expect(page.text().split(once)).toHaveLength(2);
     expect(page.holds()).toBeNull();
     page.end();
   }

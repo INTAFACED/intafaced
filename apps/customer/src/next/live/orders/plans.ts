@@ -12,15 +12,28 @@ import { ofCoin } from './coin-kind';
 import type { Depth } from './cost';
 import { freeAfter, type Facts } from './facts';
 import { isExit } from './guards';
+import { dearer, inCoin } from './in-dollars';
 import { isRarer, rarerNow } from './rarer-later';
 import { planMargin } from './margin';
 import { plan, type Plan, type Planned } from './plan';
+import { OVER_TIME } from '../../base/spread';
+import { afterClosing, unreadPieces, type Pieces } from './still-trades';
 import { cents, coinOf, shown, tradesCoins, type Refusal } from './words';
 
-export function planOf(draft: Draft, f: Facts, depth: Depth | null = null): Planned {
+export function planOf(asked: Draft, f: Facts, depth: Depth | null = null): Planned {
+  const draft = inCoin(asked, f);
+  if ('refused' in draft) return { ok: false, refusal: draft };
   const planned = planIn(draft, f, depth);
+  if (!planned.ok) return planned;
   const { part, asset = '' } = f.summary ?? {};
-  return planned.ok && part !== undefined ? { ...planned, plan: { ...planned.plan, behind: { part, asset } } } : planned;
+  const { again } = planned.plan;
+  const plan = {
+    ...planned.plan,
+    // Its size came from dollars, at the rate of the review.
+    ...(draft === asked ? {} : { again: (now: Facts) => (dearer(f.rate, now.rate) ? RATE_MOVED : again(now)) }),
+    ...(part === undefined ? {} : { behind: { part, asset } }),
+  };
+  return { ...planned, plan };
 }
 function planIn(draft: Draft, f: Facts, depth: Depth | null): Planned {
   const coin = ofCoin(draft, f);
@@ -46,10 +59,16 @@ export interface Whole {
   readonly orders: readonly VenueOrder[] | null;
   /** Every market the exchange has: a name that isn't one is a mistake, never a position that may close. */
   readonly listed: readonly string[] | null;
+  /** What the exchange works off over time. */
+  readonly overTime?: Pieces;
 }
 
 const open = (positions: readonly VenuePosition[]) => positions.filter((one) => (dec(one.size) ?? ZERO) > ZERO);
 export const refusal = (refused: string, words: string): Refusal => ({ refused, words });
+const RATE_MOVED = refusal(
+  'next.dollar_moved',
+  'The dollar coin this market counts in is worth more than at your review. Nothing was sent. Review it again.',
+);
 const RARER_AWAY = refusal('next.part_away', "A part of the app didn't load. Nothing was sent. Try again.");
 
 /** The same press, once for each market it touches. */
@@ -166,7 +185,7 @@ function leaves(others: readonly VenueOrder[]): readonly string[] {
 /** What one review says about all of it. A market that refuses is named with its reason, and the others still go. */
 export function together(
   draft: Wide,
-  { positions, orders }: Whole,
+  { positions, orders, overTime }: Whole,
   plans: readonly Plan[],
   turned: readonly Turned[],
   quote: string,
@@ -187,6 +206,16 @@ export function together(
     words: `${coinOf(market)} ${closing ? 'stays open' : 'stays as it is'}: ${why.words}`,
   }));
   const going = plans.map((one) => one.market);
+  if (overTime === null && (closing || guarding)) problems.push(unreadPieces());
+  else if (overTime && (closing || guarding)) {
+    // Closing everything leaves nothing open, and one of them can still open a trade where there was none.
+    const idle =
+      closing && !partial && !draft.only
+        ? overTime.map((one) => one.market).filter((one) => !tradesCoins(one) && !(positions ?? []).some(({ symbol }) => symbol === one))
+        : [];
+    const own = plans.flatMap(({ preview }) => preview.problems.filter((one) => 'code' in one && one.code === OVER_TIME));
+    problems.push(...own, ...[...new Set(idle)].flatMap((one) => afterClosing(overTime, one, null)));
+  }
   const byMarket = new Map(plans.map((one) => [one.market, one]));
   const held = open(positions ?? []);
   const names = held

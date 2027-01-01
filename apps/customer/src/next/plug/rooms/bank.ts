@@ -55,6 +55,8 @@ export interface BankOrder extends BankPrice,Repeat {
  /** At a till: no answer for so long that they may pay another way. `elsewhere`: they say that they did. */
  inDoubt?:true|undefined;
  elsewhere?:true|undefined;
+ /** The time to pay it ran out and nothing left. Never said of one that was skipped, stopped or may still have gone. */
+ expired?:true|undefined;
  leftMs?:string|undefined;
  arrivedMs?:string|undefined;
  reference?:string|undefined;
@@ -90,6 +92,8 @@ export interface TillShop {
  /** The code is one bill. `taken`: somebody has paid it. `paid`: the number of this person's own payment of it. */
  once:boolean;
  taken:boolean;
+ /** The shop called this code off. */
+ closed:boolean;
  paid:string|null;
 }
 export interface BankPart {

@@ -4,6 +4,8 @@ import type { Address, Hex } from 'viem';
 import type { Db } from './db.js';
 import type { Terms } from './network.js';
 
+/** As a `problem`: it waits on the network, because the fee rose after it went out, its own or that of one in front of it. */
+export const FEE = 'fee';
 type Outcome = 'paid' | 'stopped' | 'missed' | 'declined' | 'withdrawn';
 export interface PaymentRow {
   readonly id: string;
@@ -20,6 +22,8 @@ export interface PaymentRow {
   readonly to_handle: string;
   readonly units: string;
   readonly note: string;
+  /** A shop paid a supplier with it. */
+  readonly supplier: boolean;
   readonly bill_id: string | null;
   readonly repeat_id: string | null;
   readonly place: number | null;
@@ -39,7 +43,11 @@ export interface PaymentRow {
   readonly outcome: Outcome | null;
   /** The last time we handed it to the network. Null: we never did. */
   readonly sent_tx: Hex | null;
+  /** The one whose place on the network `sent_tx` was to take, with a higher fee. */
+  readonly before_tx: Hex | null;
   readonly sent_at: Date | null;
+  /** When whoever pays asked for a higher fee, until it is done. */
+  readonly hurried_at: Date | null;
   readonly problem: string | null;
   /** What whoever pays had seen of a changed name when they got its words. */
   readonly saw_change: string | null;
@@ -101,6 +109,7 @@ export interface LinkRow {
   readonly outcome: 'collected' | 'returned' | 'missed' | null;
   /** The last time we handed its next step to the network: putting it in, or, from the moment somebody signs for it, collecting it. Null: we never did. */
   readonly sent_tx: Hex | null;
+  readonly before_tx: Hex | null;
   readonly sent_at: Date | null;
   readonly problem: string | null;
   readonly collected_at: Date | null;

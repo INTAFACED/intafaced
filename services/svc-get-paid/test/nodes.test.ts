@@ -254,6 +254,61 @@ describe('several nodes behind one address', () => {
     expect(await w.chain.transfers(sam.wallet.address, maya.wallet.address)).toEqual([usd(50)]);
   });
 
+  // Catches: a yes for more than somebody has, because the money is read in one branch and what has left it in another one.
+  it('money that is back because its block is gone is still promised to the payment that took it', async () => {
+    const maya = await w.person('maya');
+    const [first, second] = [await w.offer(maya), await w.offer(maya)];
+    const sam = await w.stranger(80);
+    await w.chain.finish();
+    const id = await w.buy(sam, first.code);
+    await w.until('it to be there', sam, id, (p) => p.payments[0]?.state === 'arrived');
+    await w.rounds(2);
+    const held = nodes.hold('"finalized"');
+    await held.asked;
+    await w.chain.automine(false);
+    try {
+      await w.chain.replace(FINAL_AFTER / 2);
+      expect(await w.balance(sam)).toBe(usd(80));
+      await expect(w.buy(sam, second.code)).rejects.toThrow('get_paid.not_enough');
+    } finally {
+      held.go();
+      await w.chain.automine(true);
+    }
+    await until('it to arrive again', () => w.balance(maya), { good: (has) => has === usd(50) });
+    await w.finish();
+    expect(await w.chain.transfers(sam.wallet.address, maya.wallet.address)).toEqual([usd(50)]);
+  });
+
+  // Catches: somebody with enough who hears that it isn't, because a payment that the other branch has taken already counts once more.
+  it('a payment that is in the blocks which took the place of others isn’t taken off a second time', async () => {
+    const maya = await w.person('maya');
+    const [first, second] = [await w.offer(maya), await w.offer(maya)];
+    const sam = await w.stranger(100);
+    await w.chain.finish();
+    await w.rounds(2);
+    await w.chain.automine(false);
+    let held: ReturnType<Nodes['hold']> | undefined;
+    try {
+      const sent = nodes.hold('eth_sendRawTransaction');
+      await w.buy(sam, first.code);
+      await sent.asked;
+      sent.go();
+      await w.rounds(2);
+      held = nodes.hold('"finalized"');
+      await held.asked;
+      await w.chain.another(FINAL_AFTER / 2);
+      await until('it to be in the other blocks', () => w.balance(maya), { good: (has) => has === usd(50) });
+      expect(await w.chain.read.getBlockNumber({ cacheTime: 0 })).toBe(w.app.head?.block);
+      await w.buy(sam, second.code);
+    } finally {
+      held?.go();
+      await w.chain.automine(true);
+    }
+    await until('both to arrive', () => w.balance(maya), { good: (has) => has === usd(100) });
+    await w.finish();
+    expect(await w.chain.transfers(sam.wallet.address, maya.wallet.address)).toEqual([usd(50), usd(50)]);
+  });
+
   // Last in this file: afterwards nothing on this chain counts any more.
   // Catches: a buyer who is asked to pay again, because a final block that contradicts the one before it is believed.
   it('a final block that doesn’t follow the one before it is never believed, and nothing is said to be over by it', async () => {

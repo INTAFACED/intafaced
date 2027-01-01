@@ -1484,6 +1484,7 @@
     outline: none;
   }
   & .primary kbd {
+    flex: none;
     margin-left: 6px;
     color: inherit;
     background: #ffffff1a;

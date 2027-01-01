@@ -1140,3 +1140,85 @@ fn a_pause_after_an_unanswered_lookup_retries_only_the_unconfirmed_stop() {
             .get(0);
     assert!(!attempted);
 }
+
+/// A book nobody can read.
+#[derive(Debug)]
+struct Unread;
+impl svc_bank::partner::journal::Journal for Unread {
+    fn write(
+        &mut self,
+        _: i64,
+        _: &[svc_bank::partner::journal::Entry],
+    ) -> Result<(), svc_bank::partner::journal::Unwritten> {
+        Err(svc_bank::partner::journal::Unwritten::No)
+    }
+    fn from(&mut self, _: i64) -> Result<Vec<svc_bank::partner::journal::Entry>, String> {
+        Err("no answer".to_owned())
+    }
+}
+
+// Catches: "no Spending" told as a bank that is away, and a bank that is away told as "no payments".
+#[test]
+fn somebody_without_spending_has_no_bank_payments_and_a_bank_that_is_away_still_says_so() {
+    const AWAY: &str = "bank.partner_unavailable";
+    let bank = PretendBank::start();
+    let Some((k, payee)) = setup(&bank) else {
+        return;
+    };
+    let new = uuid();
+    let home = |k: &Kit, user: &str| call(k, user, CUSTOMER, "bankPay.home", &Json::Null);
+    let none = Json::obj([
+        ("directory", Json::Array(vec![])),
+        ("payees", Json::Array(vec![])),
+        ("invoices", Json::Array(vec![])),
+        ("orders", Json::Array(vec![])),
+        ("receiving", Json::Null),
+    ]);
+    assert_eq!(home(&k, &new).ok(), none);
+
+    // What moves money refuses as before.
+    let price = [("payee", Json::str(&payee)), ("minor", Json::str("1001"))];
+    let details = [
+        ("id", Json::str(uuid())),
+        ("country", Json::str("GB")),
+        ("name", Json::str("Test Return")),
+        ("account", Json::str("00000002")),
+        ("bank", Json::str("00-00-00")),
+    ];
+    for (path, input) in [
+        ("bankPay.quote", Json::obj(price)),
+        ("bankPay.save", Json::obj(details)),
+        ("bankPay.receive", Json::Null),
+    ] {
+        assert_eq!(
+            call(&k, &new, CUSTOMER, path, &input).code(),
+            AWAY,
+            "{path}"
+        );
+    }
+
+    // Whoever has something stored is never told that there is nothing.
+    let (saved, receives) = (uuid(), uuid());
+    let mut db = k.db.client();
+    db.execute("INSERT INTO bank.test_payees(id,user_id,token,name,country,tail,currency) VALUES($1::text::uuid,$2,'gb','Test Cottage','GB','0001','GBP')",&[&uuid(),&saved]).unwrap();
+    db.execute("INSERT INTO bank.receiving_accounts(user_id,owner,account,reference) VALUES($1,$2::text::uuid,'TEST-LOCAL','IN-LOCAL')",&[&receives,&uuid()]).unwrap();
+    for user in [&saved, &receives] {
+        assert_eq!(home(&k, user).code(), AWAY);
+    }
+
+    // The bank stops: its customer reads that it is away, and somebody without Spending still has nothing there.
+    drop(bank);
+    let held = home(&k, HOLDER).ok();
+    assert_eq!(held.get("unavailable"), Some(&Json::Bool(true)));
+    assert_eq!(home(&k, &new).ok(), none);
+
+    // Nobody can say who has Spending while its book can't be read.
+    let bank = PretendBank::start();
+    let partner = crate::support::partner_of(&[]).with_journal(Box::new(Unread));
+    let opts = Opts {
+        partner: Some(partner),
+        ..Opts::default()
+    };
+    let k = with_settings(opts, bank.settings()).unwrap();
+    assert_eq!(home(&k, &new).code(), AWAY);
+}

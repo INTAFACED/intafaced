@@ -4421,7 +4421,8 @@
       "shape": [
         ["id", 3],
         ["minor", 529],
-        ["what", 530]
+        ["what", 530],
+        ["split", 541]
       ]
     },
     {
@@ -4494,8 +4495,31 @@
       "t": "object",
       "shape": [
         ["id", 3],
+        ["minor", 529]
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 540
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
         ["sale", 3],
         ["minor", 529]
+      ]
+    },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[1-9]\\d{0,8}$/" }] },
+    { "t": "optional", "in": 543 },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^\\d{1,15}$/" }] },
+    { "t": "optional", "in": 545 },
+    {
+      "t": "object",
+      "shape": [
+        ["day", 544],
+        ["fromMs", 546],
+        ["toMs", 546]
       ]
     }
   ],
@@ -4613,9 +4637,12 @@
     "bankPay.shop": 528,
     "bankPay.shopElsewhere": 482,
     "bankPay.till": 531,
-    "bankPay.tillRefund": 540,
+    "bankPay.tillRefund": 542,
     "bankPay.tillShop": 534,
     "bankPay.tillHire": 537,
+    "bankPay.tillVoid": 538,
+    "bankPay.tillClose": 538,
+    "bankPay.tillBook": 547,
     "bankPay.tillFire": 538,
     "bankPay.tillEnter": 539,
     "partnerPast": 517,
