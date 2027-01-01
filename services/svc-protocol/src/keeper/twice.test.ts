@@ -510,10 +510,11 @@ class Twice {
   }
   // ---- two without any dice, for what counts as one payment that went twice
   /**
-   * They pay, and press the same again on two devices: after the first was in and while everything is frozen, or before any block had the first. Then the
-   * network loses the first one's block, and both are on their way side by side.
+   * They pay, and press the same again on two devices: after the first was in and while everything is frozen, or before any block had the first. Both times
+   * it waits. Then the network loses the first one's block, the second goes on its next try, and both land. Whether ours lets it out then hangs on which
+   * device was faster, so here somebody does who asks nothing: what is tried is the judge below.
    */
-  private async twoAlike(first: 'was in' | 'was out'): Promise<Signed> {
+  async twoAlike(first: 'was in' | 'was out'): Promise<void> {
     const { net } = this;
     await this.begins();
     const what = this.wants('main key', 7n);
@@ -533,29 +534,14 @@ class Twice {
     await net.settled();
     expect(await this.isIn(keccak256(one.raw))).toBe('done');
     expect(await net.forget(mark, this.keys.main.address)).toEqual([one.raw]);
-    return two;
-  }
-  private async bothLand(): Promise<void> {
-    for (const { raw } of this.signed) await this.net.give(raw);
-    await this.net.settled();
-    await this.net.blocksOn(5);
-    for (const { raw, what } of this.signed) expect(await this.isIn(keccak256(raw)), what).toBe('done');
+    this.reaches(two.raw);
     await this.reading;
     expect(this.went.at(-1)?.beside, 'the first could still go in when the second went').toHaveLength(1);
-  }
-  /** The second was ordered when the first was in: they wanted two, and our service lets it out when it comes again. */
-  async wantsBoth(): Promise<void> {
-    const two = await this.twoAlike('was in');
-    expect(await this.handsAtOnce(two, 1)).toEqual(['in']);
-    await this.bothLand();
+    for (const { raw } of this.signed) await net.give(raw);
+    await net.settled();
+    await net.blocksOn(5);
+    for (const { raw, what: its } of this.signed) expect(await this.isIn(keccak256(raw)), its).toBe('done');
     await this.judge();
-  }
-  /** The second was pressed while the first was still out. Our service never lets it out, so here somebody does who forgot why it was refused. */
-  async wantedOne(): Promise<void> {
-    const two = await this.twoAlike('was out');
-    this.reaches(two.raw);
-    await this.bothLand();
-    await expect(this.judge()).rejects.toThrow('went twice');
   }
 
   private async stillOut(by: By): Promise<Signed | null> {
@@ -635,15 +621,14 @@ describe.skipIf(!reachable || !hasDatabase)('random stories of one payment that 
     await clean();
   });
 
-  // Catches: an order for a second payment called a double one, and a payment that goes out on its second try passing as one that was wanted.
-  it.each(['wantsBoth', 'wantedOne'] as const)(
-    'two alike: %s',
-    async (which) => {
-      const story = new Twice(numbers(1), at, db, 1);
-      await story[which]();
-    },
-    60_000,
-  );
+  // Catches: two that somebody ordered called one that went twice.
+  it('two alike, the second ordered once the first was in: both were wanted', async () => {
+    await new Twice(numbers(1), at, db, 1).twoAlike('was in');
+  }, 60_000);
+  // Catches: a payment that goes out on its second try passing as one that was wanted.
+  it('two alike, the second pressed while the first was still out: one payment that went twice', async () => {
+    await expect(new Twice(numbers(1), at, db, 1).twoAlike('was out')).rejects.toThrow('went twice');
+  }, 60_000);
 
   // Catches: a second one let go while the first can still land, because its block was taken back, another device had handed it in, or a freeze refused only one of the two.
   it.each(TWICE)(

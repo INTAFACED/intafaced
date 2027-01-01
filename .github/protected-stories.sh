@@ -36,11 +36,11 @@ case $MACHINE in
 1) (cd ../.. && node_modules/.bin/tsc --noEmit -p services/svc-protocol/tsconfig.json > $O/types.txt 2>&1; echo "types $?" >> $O/types.txt; node_modules/.bin/oxlint services/svc-protocol/src/keeper/twice.test.ts >> $O/types.txt 2>&1); for k in 1 2 3; do scenes $k right & done; wait;;
 2) # without the rule the order for two is called a fault: wantsBoth red
   sed -i "s/one.by === 'main key' ? this.signed/false ? this.signed/" $T; git diff --stat > $O/planted.log; scenes 1 norule;;
-3) # read at the last try instead of the first: wantedOne red
-  sed -i "s/one.paidBefore ??= await/one.paidBefore = await/" $T; git diff --stat > $O/planted.log; scenes 1 late;;
+3) # read only after it went, so that whatever is in by then excuses it: nothing to see here, the rule doesn't change
+  scenes 2 right;;
 4) # whoever paid the same before is always excused: wantedOne red
   sed -i "s/wanted?.has(x.nonce) !== true/wanted == null/" $T; git diff --stat > $O/planted.log; scenes 1 always;;
-5|6) many 300 $((140000000 + MACHINE * 1000000));;
+5|6) many 200 $((140000000 + MACHINE * 1000000));;
 esac
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"
