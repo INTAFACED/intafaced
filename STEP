@@ -1,6 +1,22 @@
-R.print = print;
-print(await t.book(), (await page.locator('dialog[open]').allInnerTexts()).join('|').slice(0,300));
+R.print = print; await t.draws(30);
+const size = () => R.form().locator('[data-label="Size"] input');
+const settle = (ms = 2500) => page.waitForTimeout(ms);
+print(await t.long('BTC', 600, { stop: 58800 })); await R.away();
 await R.desk('BTC');
-await R.do('J03-key', async () => { await R.key('Shift+H'); await R.confirm(); await page.waitForTimeout(2500); return R.words + ' | ' + (await t.book()); });
-await R.do('J02-key', async () => { await R.key('Shift+F'); await R.confirm(); await page.waitForTimeout(3000); return R.words + ' | ' + (await t.book()); });
-await t.snap('after-j02');
+await R.do('J03', async () => { await R.key('Shift+H'); await R.confirm(); await settle(); return R.words + ' | ' + (await t.book()); });
+print(await t.long('ETH', 300, { stop: 2940 })); await R.away();
+await R.desk('ETH');
+await R.do('J12', async () => { await R.key('Shift+R'); await R.confirm(); await settle(); return R.words + ' | ' + (await t.book()); });
+await R.do('J02', async () => { await R.key('Shift+F'); await R.confirm(); await settle(3500); return R.words + ' | ' + (await t.book()); });
+await R.desk('BTC');
+await R.do('J01', async () => { await R.fill(size(), '30', 'Size'); await R.key('Enter', 'Review'); await R.confirm(); await settle(); return R.words + ' | ' + (await t.book()); });
+await t.snap('j01');
+await R.desk('SOL');
+await R.do('J13', async () => {
+  await R.click(page.getByRole('button', { name: 'Margin mode and leverage' }).first(), 'open');
+  const d = page.getByRole('dialog', { name: 'Margin mode and leverage' });
+  await R.click(d.getByRole('button', { name: 'Isolated' }), 'Isolated');
+  await R.click(d.getByRole('button', { name: '5×', exact: true }), '5x');
+  await R.click(d.getByRole('button', { name: 'Apply now' }), 'Apply now');
+  await R.confirm(); await settle(); return R.words;
+});
