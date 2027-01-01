@@ -489,6 +489,14 @@ export const monthlyFromSpending = (secrets) =>
     ).map(([who]) => who),
   );
 
+/** Whose savings fill by themselves from what lies in their wallet. */
+export const savesByItself = (secrets) =>
+  new Set(
+    psqlRead(secrets, 'svc_savings', `SELECT DISTINCT user_id::text FROM savings.plans WHERE signature IS NOT NULL AND off_at IS NULL`).map(
+      ([who]) => who,
+    ),
+  );
+
 /** The wallet each person has here: the one we made with them, or else the one they connected last. */
 export function walletsOf(secrets) {
   const rows = psqlRead(

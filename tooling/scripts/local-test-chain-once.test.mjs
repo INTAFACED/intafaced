@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import { anvilArgs, anvilBin } from './local-test-chain.mjs';
-import { OtherTerms, sendOnce } from './local-test-chain-once.mjs';
+import { hasPaid, OtherTerms, paidList, sendOnce } from './local-test-chain-once.mjs';
+import { ownTemp } from './own-temp.test-util.mjs';
 
+const HOUSE = '5e'.repeat(32);
 const TOKEN = '0x000000000000000000000000000000000000d011';
 const word = (hex) => hex.replace(/^0x/, '').padStart(64, '0');
 const text = (said) => `${word(said.length.toString(16))}${Buffer.from(said).toString('hex').padEnd(64, '0')}`;
@@ -50,7 +53,7 @@ test(
     const ann = `0x${'a1'.repeat(20)}`;
     const holds = async () => BigInt(await ask('eth_call', [{ to: TOKEN, data: `0x70a08231${word(ann)}` }, 'latest']));
     const mined = async (tx) => (await sent(tx)).transactionHash;
-    const pay = (key, units) => sendOnce({ ask, mined, token: { address: TOKEN }, to: ann, units, key });
+    const pay = (key, units) => sendOnce({ ask, mined, token: { address: TOKEN }, to: ann, units, key, house: HOUSE });
 
     const first = await pay('home:ann', 1_000_000_000n);
     assert.equal(await pay('home:ann', 1_000_000_000n), first, 'whoever asks again hears of the payment that was made');
@@ -68,5 +71,34 @@ test(
     await pay('home:four', 9n);
     await pay('home:four', 9n);
     assert.equal(await holds(), 1_000_000_023n, 'a chain that lost the payment gets it again, once');
+
+    // Somebody else signs under the very same name with a key of their own: nobody's payment is in their hands.
+    const ben = `0x${'b2'.repeat(20)}`;
+    await sendOnce({ ask, mined, token: { address: TOKEN }, to: ben, units: 1n, key: 'home:five', house: '77'.repeat(32) });
+    await pay('home:five', 1n);
+    assert.equal(await holds(), 1_000_000_024n);
+    await assert.rejects(sendOnce({ ask, mined, token: { address: TOKEN }, to: ann, units: 1n, key: 'home:six' }), /no key/);
+
+    // The chain dies and goes on from its last copy. Nobody asks for anything, and what it had forgotten is there again, once.
+    const file = path.join(ownTemp(), 'paid.jsonl');
+    const named = (key, amount) => ({ key, to: ann, asset: 'USDC', amount: String(amount) });
+    const send = ({ key, amount }) => pay(key, BigInt(amount));
+    const has = ({ key }) => hasPaid({ ask, token: { address: TOKEN }, key, house: HOUSE });
+    const list = paidList(file);
+    list.put(named('home:seven', 3));
+    await send(named('home:seven', 3));
+    const copy = await ask('evm_snapshot');
+    list.put(named('home:eight', 4));
+    await send(named('home:eight', 4));
+    assert.equal(await ask('evm_revert', [copy]), true);
+    assert.equal(await holds(), 1_000_000_027n);
+    fs.appendFileSync(file, '{"key":"home:ni');
+    const after = paidList(file);
+    assert.deepEqual(await after.again({ has, pay: send }), { asked: 2, again: 1, failed: 0 });
+    assert.deepEqual(await after.again({ has, pay: send }), { asked: 2, again: 0, failed: 0 });
+    assert.equal(await holds(), 1_000_000_031n);
+    assert.throws(() => after.put(named('home:eight', 5)), OtherTerms);
+    after.put(named('home:nine', 6));
+    assert.equal(fs.readFileSync(file, 'utf8').trim().split('\n').length, 3, 'a line that was cut off is gone, and the next one is whole');
   },
 );
