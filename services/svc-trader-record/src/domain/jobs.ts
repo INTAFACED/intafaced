@@ -37,6 +37,8 @@ export class Jobs {
   private readonly busy = new Map<string, Run>();
   /** Addresses something is deleted of right now. Nothing new begins for them. */
   private readonly held = new Set<string>();
+  /** Addresses something was deleted of since this round began. Its lists can be from before that, so it begins nothing for them. */
+  private readonly deletedMeanwhile = new Set<string>();
   /** New records of an address and deleting there, one after the other. */
   readonly turns = new InTurn();
   private sweptAt = -Infinity;
@@ -51,6 +53,7 @@ export class Jobs {
     if (this.busy.size >= SIDE_BY_SIDE) return;
     const hasRoom = (caller: string): boolean =>
       this.busy.size < SIDE_BY_SIDE && [...this.busy.values()].filter((run) => run.caller === caller).length < PER_CALLER;
+    this.deletedMeanwhile.clear();
     const waiting = await this.app.sql`SELECT id, address, asked_from_ms, caller FROM records WHERE state = 'reading' ORDER BY created_at`;
     for (const row of waiting) {
       const job: Job = {
@@ -86,7 +89,7 @@ export class Jobs {
     address: string,
     { caller, askedFrom, work }: { caller: string; askedFrom: Run['askedFrom']; work: (signal: AbortSignal) => Promise<void> },
   ): void {
-    if (this.busy.has(address) || this.held.has(address)) return;
+    if (this.busy.has(address) || this.held.has(address) || this.deletedMeanwhile.has(address)) return;
     const stop = new AbortController();
     const over = work(stop.signal)
       .catch((err: unknown) => this.app.log.warn({ err: String(err) }, 'work on an address failed'))
@@ -115,6 +118,7 @@ export class Jobs {
         }
         return deleted;
       } finally {
+        this.deletedMeanwhile.add(address);
         this.held.delete(address);
       }
     });
