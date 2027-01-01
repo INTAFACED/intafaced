@@ -225,7 +225,8 @@ test('a phone with the only passkey is lost, and a laptop trades on with the sam
   await send(order);
   const open = async () => (await venueRecord(address, '/positions')).value.map((one) => `${one.side} ${one.symbol}`);
   await expect.poll(open, { timeout: 60_000, message: 'the wallet of before holds the trade' }).toEqual(['long BTC-PERP']);
-  await laptop.page.keyboard.press('Escape');
+  await laptop.page.getByRole('button', { name: /^Done/ }).click(wait);
+  await expect(laptop.page.locator('table.openPositions tbody tr').filter({ hasText: 'BTC' })).toBeVisible({ timeout: 60_000 });
   await picture(laptop.page, 'laptop-3-trades-on');
   await laptop.gone();
 });
