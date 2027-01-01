@@ -546,7 +546,6 @@ type When = 'now' | 'at' | 'stop entry';
 function Whens({
   on,
   turn,
-  down,
   price,
   set,
   mark,
@@ -556,7 +555,6 @@ function Whens({
 }: {
   on: When;
   turn(k: When): void;
-  /** It waits for a lower price. */ down: boolean;
   price: string;
   set(t: string | null): void;
   mark: Dec | null | undefined;
@@ -564,11 +562,10 @@ function Whens({
   pick?(): void;
   /** The exchange can hold an order until the price breaks through. */ breaks?: boolean;
 }): JSX.Element {
-  const above = (on === 'stop entry') === down;
   return (
     <div className="f-when">
       <div className="f-tabs">
-        {([['now', 'Now'], ['at', 'At a price'], ...(breaks ? ([['stop entry', 'Stop entry']] as const) : [])] as const).map(([k, w]) => (
+        {([['now', 'Market'], ['at', 'Limit'], ...(breaks ? ([['stop entry', 'Stop entry']] as const) : [])] as const).map(([k, w]) => (
           <button key={k} type="button" aria-pressed={on === k} onClick={() => turn(k)}>
             {w}
           </button>
@@ -576,7 +573,7 @@ function Whens({
       </div>
       {on !== 'now' ? (
         <End
-          name={on === 'stop entry' ? 'Trigger price' : above ? 'At or above' : 'At or below'}
+          name={on === 'stop entry' ? 'Trigger price' : 'Limit price'}
           on={!!drag}
           pick={() => pick?.()}
           text={price}
@@ -1094,7 +1091,6 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
         <Whens
           on={kind}
           turn={whenTo}
-          down={up}
           price={wanted}
           set={(t) => (t === null ? propose(kind) : wait(t))}
           mark={mark}
@@ -1505,7 +1501,6 @@ export function SwapForm({
             when(k);
             if (k === 'at' && kind !== 'at') wait(better());
           }}
-          down={buys}
           price={wanted}
           set={(t) => wait(t ?? better())}
           mark={mark}
@@ -2471,7 +2466,6 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
             when(k);
             if (k === 'at' && kind !== 'at') wait(better());
           }}
-          down={down}
           price={wanted}
           set={(t) => wait(t ?? better())}
           mark={mark}

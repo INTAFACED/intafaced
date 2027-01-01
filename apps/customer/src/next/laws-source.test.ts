@@ -10539,8 +10539,8 @@ ui/glass/stage-forms.tsx
   on=How far away its liquidation then is → picked
   onClick=<button → safeQuote ×2 | safeBase ×2
   picks=Stop → x
-  placeholder=At or below At or above → mark
-  placeholder=Trigger price At or below At or above → mark
+  placeholder=Limit price → mark
+  placeholder=Trigger price Limit price → mark
   taking # away# .still → price ×2
   to=<Away → price
   under=First of # stop losses# → x | pct·1 | share

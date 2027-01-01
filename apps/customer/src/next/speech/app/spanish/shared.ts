@@ -4032,4 +4032,9 @@ export default {
     'Mover {amount} de tu billetera a trading. Llega en unos {n} minutos.',
   'Move {amount} from your wallet to trading. It arrives in about {n} seconds.':
     'Mover {amount} de tu billetera a trading. Llega en unos {n} segundos.',
+  'Fixed price': 'Precio fijo',
+  Trailing: 'Trailing',
+  'Distance above the low': 'Distancia sobre el mínimo',
+  'Distance below the high': 'Distancia bajo el máximo',
+  'Choose **Market**, or **Limit** to wait for a lower price.': 'Elige **Mercado**, o **Límite** para esperar un precio más bajo.',
 };

@@ -61,8 +61,8 @@ test('J-cex-spot-02 #1 a waiting buy has the reviewed size, price and client id,
   await expectFront(page, 'next');
   await markets(page);
   await button(page.getByRole('navigation', { name: 'What you can do' }), 'Buy').click();
-  await tab(page, 'At a price').click();
-  await page.getByRole('textbox', { name: /^At or below/ }).fill('54000');
+  await tab(page, 'Limit').click();
+  await page.getByRole('textbox', { name: /^Limit price/ }).fill('54000');
   const spend = page.getByRole('textbox', { name: /^You pay/ });
   await spend.fill('200');
   const review = await approvals(page);
@@ -174,8 +174,8 @@ test('J-cex-spot-02 #3 and #4 a lost answer still holds the market on reload unt
   const orders = async () => (await venueRecord(owner, '/open-orders')).value;
   const start = doorCalls(page);
   await go();
-  await tab(page, 'At a price').click();
-  await page.getByRole('textbox', { name: /^At or below/ }).fill('54000');
+  await tab(page, 'Limit').click();
+  await page.getByRole('textbox', { name: /^Limit price/ }).fill('54000');
   const amount = page.getByRole('textbox', { name: /^You pay/ });
   await amount.fill('200');
   const review = await approvals(page);
