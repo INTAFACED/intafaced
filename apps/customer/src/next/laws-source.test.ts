@@ -13546,6 +13546,14 @@ ui/rooms/payday/ready.tsx
   bills, # → all
   of=<Said → noBetter#0:arrives
   press() done#0 → move
+ui/rooms/payday/setup.tsx
+  =at → min#0:last | min#1:day
+  =balance → spend
+  =exact → rent
+  =free → amount | value
+  =plan → value
+  amount=<Delay → rent
+  n=<Money → sub#0:rent | sub#1:free
 ui/rooms/payday/win-pays.ts
   # made. → net
   # of it can leave now. → out
@@ -14947,6 +14955,7 @@ ui/rooms/payday/named-bill.ts → 1 | 0
 ui/rooms/payday/on-its-way.tsx → 2 | 1
 ui/rooms/payday/plan.tsx → 13 | 25
 ui/rooms/payday/ready.tsx → 3 | 2
+ui/rooms/payday/setup.tsx → 3 | 0
 ui/rooms/payday/win-pays.ts → 4 | 0
 ui/rooms/payday/win-row.tsx → 2 | 0
 ui/rooms/pays-to.tsx → 0 | 2

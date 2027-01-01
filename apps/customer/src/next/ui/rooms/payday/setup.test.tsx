@@ -21,6 +21,8 @@ async function visit(
     empty?: boolean;
     bill?: DueBill;
     free?: string | null;
+    /** Their dollars lie in their own wallet, and there is no Spending. */
+    atHome?: boolean;
   } = {},
 ) {
   vi.setSystemTime(new Date('2027-01-31T12:00:00Z'));
@@ -49,9 +51,24 @@ async function visit(
         bills: null,
         atShop: '25',
         stillComing: '5000',
-        parts: [{ pocket: 'spending', amount: opts.free === undefined ? '700.01' : opts.free }],
+        parts: [
+          opts.atHome
+            ? { pocket: 'wallet', amount: '9500' }
+            : { pocket: 'spending', amount: opts.free === undefined ? '700.01' : opts.free },
+        ],
       }),
     }),
+    ...(opts.atHome
+      ? {
+          more: partial<NonNullable<Plug['more']>>({
+            part: (async () => ({
+              bank: {
+                home: async () => ({ directory: [{ name: 'Test Apartment' }], payees: [], invoices: [], orders: [], onlyWallet: true }),
+              },
+            })) as never,
+          }),
+        }
+      : {}),
     ...(opts.previewBill ? { previewBill: opts.previewBill } : {}),
     editPayday,
   });
@@ -127,6 +144,16 @@ it('never counts another pocket or a pending payment as free Spending and leaves
       expect(save).not.toHaveBeenCalled();
     },
     { free: null, weekly: false },
+  ));
+// Catches: a bill set aside out of a Spending that somebody doesn't have, because all their dollars lie in their own wallet.
+it('sets no bill aside for somebody who pays from their own wallet', async () =>
+  visit(
+    async (el) => {
+      for (let i = 0; i < 10; i++) await act(async () => {});
+      expect(el.textContent).toContain('Friday');
+      expect(el.textContent).not.toMatch(/Set aside a bill|free Spending|Set up this bill/);
+    },
+    { atHome: true },
   ));
 it('does not count money twice for an existing dated bill', async () =>
   visit(
