@@ -69,7 +69,11 @@ it.each([
   ['0.00', null],
   ['-1', null],
   ['1e2', null],
-  ['1,000.00', null],
+  ['1,000.00', '1000'],
+  ['1,500', '1500'],
+  ['1.500', null],
+  ['1.500,50', '1500.5'],
+  ['1,00.00', null],
 ])('takes %s only down to whole cents', (typed, result) => {
   expect(price(typed!)).toBe(result);
 });

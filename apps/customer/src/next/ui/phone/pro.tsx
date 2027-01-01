@@ -655,9 +655,12 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
               ) : null
             ) : (
               <>
-                <Fact name={t.protect ? `At ${stopNoun(side)}, after fees` : stopName} warn={!t.protect && !against}>
-                  {!t.protect ? 'none, all of it can go' : s ? <span className={tone(s)}>{makes(s)}</span> : '–'}
-                </Fact>
+                {/* An order that makes the open trade smaller opens nothing that a stop or a liquidation could end. */}
+                {against && !s ? null : (
+                  <Fact name={t.protect ? `At ${stopNoun(side)}, after fees` : stopName} warn={!t.protect && !against}>
+                    {!t.protect ? 'none, all of it can go' : s ? <span className={tone(s)}>{makes(s)}</span> : '–'}
+                  </Fact>
+                )}
                 {wins ? (
                   <Fact name={t.targets.fields.length > 1 ? 'At all take profits' : 'At take profit'}>
                     <span className={tone(wins)}>{makes(wins)}</span>
@@ -668,7 +671,7 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
             {way === 'market' && v.worst ? <Fact name="Worst price">{priced(m, v.worst)}</Fact> : null}
             {v.fee ? <Fact name="Est. fee">{costs(v.fee)}</Fact> : null}
             {!selected && sums.margin != null ? <Fact name="Margin">{cash(sums.margin)}</Fact> : null}
-            {!selected ? (
+            {!selected && !(against && !v.liquidation.after && !v.noLiquidationAfter) ? (
               <Fact name="Liq. price">
                 {v.noLiquidationAfter ? 'None at this size' : v.liquidation.after ? priced(m, v.liquidation.after) : '–'}
               </Fact>

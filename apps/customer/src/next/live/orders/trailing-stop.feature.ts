@@ -9,7 +9,7 @@ export default {
     'The exchange holds and moves it where it can (trailsStops). Screens say who holds it.',
     'Where it can’t be had it is refused, never sent as a plain stop.',
   ],
-  note: 'Its trigger moves: read currentTrigger. Another distance is a new stop in place of the old one.',
+  note: 'Its trigger moves: read currentTrigger. Another distance is a new stop: until then forms quote the standing one.',
   reads: ['position', 'price', 'permission'],
   changes: ['protection'],
   on: { desktop: 'apps/customer/src/next/ui/desk/parts/TrailField.tsx', phone: 'apps/customer/src/next/ui/phone/forms.tsx#ExitForm' },
@@ -28,6 +28,7 @@ export default {
   marks: ['trailing_stop', 'trailingDistance', 'trailingPercent', 'trailsStops'],
   proof: [
     'apps/customer/src/next/live/orders/trailing-stop.test.ts',
+    'apps/customer/src/next/ui/columns/following-stop.test.tsx',
     'packages/venue-contracts/src/trail.test.ts',
     'packages/venue-practice/src/trail.test.ts',
     'services/svc-trade/src/venue/protections.test.ts',

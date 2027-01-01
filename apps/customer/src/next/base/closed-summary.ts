@@ -2,6 +2,7 @@
 import type { Known, MarketId, Side, Time, Trade } from '../plug.ts';
 import { add, cmp } from './dec.ts';
 import { closedIn, groupsOf, periodStart, tradeResults, type Period } from './trade-results.ts';
+import { spanOf, type Span as Days } from './when.ts';
 import { counted } from './results-said.ts';
 
 const calendar = ['Yesterday', 'This week', 'Last week', 'Last month', 'Last year'] as const;
@@ -50,23 +51,18 @@ export function selectionOf(part: string): Selection | null {
   return { span: name === 'All' ? 'All' : span, side: side || null, market: market.join(':') || null };
 }
 function limits(span: Span, now: Time) {
-  const today = new Date(periodStart('Today', now)),
-    year = today.getFullYear(),
-    month = today.getMonth(),
-    date = today.getDate(),
-    monday = date - ((today.getDay() + 6) % 7),
-    start = (day: number) => new Date(year, month, day).getTime();
   switch (span) {
     case 'Yesterday':
-      return { from: start(date - 1), to: today.getTime() };
     case 'This week':
-      return { from: start(monday) };
     case 'Last week':
-      return { from: start(monday - 7), to: start(monday) };
-    case 'Last month':
-      return { from: new Date(year, month - 1, 1).getTime(), to: periodStart('This month', now) };
-    case 'Last year':
-      return { from: new Date(year - 1, 0, 1).getTime(), to: periodStart('This year', now) };
+    case 'Last month': {
+      const { from, to } = spanOf(span, now) as Days;
+      return { from, to };
+    }
+    case 'Last year': {
+      const to = periodStart('This year', now);
+      return { from: new Date(new Date(now).getFullYear() - 1, 0, 1).getTime(), to };
+    }
     case '7d':
     case '30d':
     case 'Today':

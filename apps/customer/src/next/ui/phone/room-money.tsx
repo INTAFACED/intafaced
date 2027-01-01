@@ -233,7 +233,7 @@ function PhoneBills(): JSX.Element | null {
         </p>
       ) : null}
       <button type="submit" className="ph-b-save">
-        Save bill
+        {managed ? 'Save reminder' : 'Save bill'}
       </button>
     </form>
   ) : list.length === 0 ? (
@@ -455,31 +455,27 @@ function PhoneBills(): JSX.Element | null {
           ) : null}
         </div>
       ) : null}
-      {managed ? (
-        <p className="words">Review bills and reminders in Pay yourself.</p>
-      ) : (
-        <div className="ph-s-sub">
-          <div className="ph-s-sub-head">
-            <span>Upcoming bills</span>
-            <button
-              type="button"
-              className="ph-b-add"
-              onClick={() => {
-                setAdding((v) => !v);
-                setError(null);
-              }}
-            >
-              {adding ? 'Cancel' : '+ Add bill'}
-            </button>
-          </div>
-          {saveError && !adding ? (
-            <p className="words ph-b-err" role="status">
-              {saveError}
-            </p>
-          ) : null}
-          {billsBlock}
+      <div className="ph-s-sub">
+        <div className="ph-s-sub-head">
+          <span>{managed ? 'Bill reminders' : 'Upcoming bills'}</span>
+          <button
+            type="button"
+            className="ph-b-add"
+            onClick={() => {
+              setAdding((v) => !v);
+              setError(null);
+            }}
+          >
+            {adding ? 'Cancel' : managed ? '+ Add reminder' : '+ Add bill'}
+          </button>
         </div>
-      )}
+        {saveError && !adding ? (
+          <p className="words ph-b-err" role="status">
+            {saveError}
+          </p>
+        ) : null}
+        {managed && !adding ? <p className="words">Review bills and reminders in Pay yourself.</p> : billsBlock}
+      </div>
     </Pane>
   );
 }

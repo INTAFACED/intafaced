@@ -13,6 +13,11 @@ The rule: the edge fails closed, and nobody's funds are ever trapped. What to do
 2. Exits stay open: tRPC `cancel`, `DELETE /api/v1/orders[/:id]`, `POST /api/v1/positions/:id/close`, `POST /api/v1/futures/positions/close-all`. `DELETE /api/v1/positions/:id` does not close or release margin.
 3. Reads, `/admin/*`, `/health`, `/ready` pass the guard.
 4. Only modules in `UPSTREAMS` are enforced; `ws`, `matching`, `ledger`, `edge` are audit-only.
+5. `trade` off stops new orders everywhere, also those a strategy, a regular buy or an order in parts sends by itself: the edge tells svc-trade within a second. Closing, reduce-only orders, cancels, spot sells and withdrawals go on.
+
+## New orders stop, in one step, on the host
+
+`docker compose -f docker-compose.apps.yml exec -T svc-trade node services/svc-trade/dist/new-orders.js stop "<why>"`; `allow` takes it back, `show` says what stands. It writes into svc-trade's own table, so it works without the edge, sign-in or the console, and outlives a restart. The next order is refused with `trade.new_orders_stopped`. A stop set here and one set at the edge are two: each is taken back where it was set.
 
 ## Use
 

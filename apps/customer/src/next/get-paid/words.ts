@@ -2,6 +2,7 @@
 import type { Every, Page, Payment, Purchase, Seat } from '@intafaced/get-paid-contract';
 import { formatAmount, mul, parseAmount, sum as add } from '@intafaced/money-math';
 import { clockTime, dayDate } from '../../shared/time';
+import { ENGLISH, type Plain, type Speech } from '../speech/speech';
 
 /** "$50", "$1,250.50". Never rounded: what stands below a cent is written out. */
 export function sum(amount: string): string {
@@ -31,9 +32,10 @@ export function when(at: string, every: Every | null = null): string {
   return dayDate(at) === dayDate(Date.now()) ? clockTime(at) : dayDate(at);
 }
 export const dayOf = (at: string): string => dayDate(at);
-export const who = (handle: string | null): string => (handle === null ? 'the seller' : `@${handle.replace(/^@/, '')}`);
+export const who = (handle: string | null, { say }: Speech = ENGLISH): string =>
+  handle === null ? say('the seller') : `@${handle.replace(/^@/, '')}`;
 
-const WHY: Record<NonNullable<Payment['why']>, string> = {
+const WHY: Record<NonNullable<Payment['why']>, Plain> = {
   seat: 'Charged on joining',
   door: 'On hold: the group’s bot isn’t working',
   left: 'On hold: you left the group',
@@ -56,16 +58,16 @@ export const isChecking = ({ state, payments }: Pick<Purchase, 'state' | 'paymen
 /** It is in a block. Nothing that is built on it goes before the network can't take it back any more, and this is the one line that says so. */
 export const MAY_BE_UNDONE = 'For a few more minutes the network could still undo it.';
 /** They were told that it is paid, and it isn't any more. `again`: it is being sent once more, and whoever pays again would pay twice. */
-export const undoneSays = (again: boolean): string =>
+export const undoneSays = (again: boolean) =>
   again
     ? 'The network took this payment back, so it isn’t paid. It’s being sent again: don’t pay twice.'
     : 'The network took this payment back, so it isn’t paid.';
 export const isAgain = ({ undone, state }: Pick<Payment, 'undone' | 'state'>): boolean =>
   undone === true && !['stopped', 'missed', 'stopping', 'to_sign'].includes(state);
-export function paymentSays({ state, why }: Pick<Payment, 'state' | 'why'>): string {
-  if (isUnchecked({ state, why })) return 'Check in progress. Nothing is charged before it’s done';
-  if (why !== null) return WHY[why];
-  const say: Record<Payment['state'], string> = {
+export function paymentSays({ state, why }: Pick<Payment, 'state' | 'why'>, { say }: Speech = ENGLISH): string {
+  if (isUnchecked({ state, why })) return say('Check in progress. Nothing is charged before it’s done');
+  if (why !== null) return say(WHY[why]);
+  const is: Record<Payment['state'], Plain> = {
     to_sign: 'Not authorized',
     held: 'On hold',
     planned: 'Scheduled',
@@ -77,23 +79,25 @@ export function paymentSays({ state, why }: Pick<Payment, 'state' | 'why'>): str
     missed: 'Not charged',
     unclear: 'Status can’t be read right now',
   };
-  return say[state];
+  return say(is[state]);
 }
 /** What the next one does on its day. While nobody has agreed to it, or it costs less than they signed, it isn't said to go. */
-export function nextSays({
-  asks,
-  payments,
-}: Pick<Purchase, 'asks'> & { readonly payments: readonly Pick<Payment, 'state' | 'why'>[] }): string {
-  if (asks === 'cheaper') return 'Charged once you authorize the lower price';
+export function nextSays(
+  { asks, payments }: Pick<Purchase, 'asks'> & { readonly payments: readonly Pick<Payment, 'state' | 'why'>[] },
+  speech: Speech = ENGLISH,
+): string {
+  if (asks === 'cheaper') return speech.say('Charged once you authorize the lower price');
   const waits = payments.find(isUnchecked);
-  return waits ? paymentSays(waits) : 'Charged automatically';
+  return waits ? paymentSays(waits, speech) : speech.say('Charged automatically');
 }
 /** The wallet had enough when they signed, and hasn't any more: the same money was spent on something else first. */
 export const isShort = ({ why }: Pick<Payment, 'why'>): boolean => why === 'money';
 /** It was on its way when they stopped, and nobody can call it back: only the network knows whether it still arrives. */
-const outBefore = ({ payments }: Pick<Purchase, 'payments'>): string | null => {
+const outBefore = ({ payments }: Pick<Purchase, 'payments'>, { say, money }: Speech): string | null => {
   const out = payments.filter(({ why }) => why === 'sent');
-  return out.length === 0 ? null : `${sum(total(out.map((p) => p.amount)))} was sent just before you canceled and may still arrive.`;
+  return out.length === 0
+    ? null
+    : say('{amount} was sent just before you canceled and may still arrive.', { amount: money(sum(total(out.map((p) => p.amount)))) });
 };
 /** What the first payment of a kept place costs them, and when. They read it before they sign anything. */
 export function firstOf({ payments: [first], amount, seat }: Pick<Purchase, 'payments' | 'amount' | 'seat'>, now = Date.now()): string {
@@ -115,26 +119,31 @@ export function boughtBefore({ amount, payments }: Pick<Purchase, 'amount' | 'pa
   return at === null ? `Your payment of ${sum(amount)} for this is still open.` : `You already paid for this: ${sum(amount)}, ${when(at)}.`;
 }
 /** One sentence on where somebody stands with what they bought. */
-export function standing(p: Purchase): string {
+export function standing(p: Purchase, speech: Speech = ENGLISH): string {
   const { every, seat } = p,
-    sent = outBefore(p),
+    { say, money } = speech,
+    sent = outBefore(p, speech),
     group = seat === null ? null : (seat.title ?? 'the group'),
     until = p.paidUntil === null ? '' : when(p.paidUntil, every),
     undone =
       p.kind !== 'member' && ['going', 'over'].includes(p.state) ? p.payments.find((one) => one.undone && one.state !== 'held') : undefined;
-  if (undone) return undoneSays(isAgain(undone));
+  if (undone) return say(undoneSays(isAgain(undone)));
+  // Only a membership lasts, so none of its words are said of anything else.
+  if (p.kind === 'sale' && ['short', 'ends', 'door', 'to_fund'].includes(p.state)) return say('This payment isn’t paid yet.');
   // What a freeze keeps back isn't on its way.
   switch (p.state === 'going' && p.payments.some(({ state, why }) => state === 'held' && why === 'paused') ? 'paused' : p.state) {
     case 'to_sign':
-      return p.refused ?? 'No payment authorized yet.';
+      return p.refused && speech.lang === 'en' ? p.refused : say('No payment authorized yet.');
     case 'to_fund':
       return `Paid automatically once ${sum(p.amount)} arrives.`;
     case 'door':
       return `Authorized. ${sum(p.amount)} is charged once you join ${group ?? 'the group'}.`;
     case 'going':
       return p.payments.some(isShort)
-        ? `Your wallet has less than ${sum(p.amount)}, so this payment is waiting. Add funds, and it’s charged automatically.`
-        : `Sending ${sum(p.amount)} to ${who(p.leader.handle)}.`;
+        ? say('Your wallet has less than {amount}, so this payment is waiting. Add funds, and it’s charged automatically.', {
+            amount: money(sum(p.amount)),
+          })
+        : say('Sending {amount} to {name}.', { amount: money(sum(p.amount)), name: who(p.leader.handle, speech) });
     case 'on':
       if (p.kind === 'member' && !hasPaid(p) && p.next !== null && p.asks === 'cheaper')
         return `Membership active. The price dropped to ${sum(p.amount)}. Authorize it before ${when(p.next.at, every)}, or your membership ends after that day.`;
@@ -142,9 +151,8 @@ export function standing(p: Purchase): string {
         return `Membership active. The first payment is on ${when(p.next.at, every)}, and nothing before it.`;
       return p.kind === 'member'
         ? `Membership active. Paid until ${until}${p.payments.some(({ state, final }) => state === 'arrived' && !final) ? `. ${MAY_BE_UNDONE}` : '.'}`
-        : p.payments[0]?.final === false
-          ? `${p.leader.handle === null ? 'The seller' : who(p.leader.handle)} received it. ${MAY_BE_UNDONE}`
-          : `${p.leader.handle === null ? 'The seller' : who(p.leader.handle)} received it.`;
+        : say('{name} received it.', { name: p.leader.handle === null ? say('The seller') : who(p.leader.handle) }) +
+            (p.payments[0]?.final === false ? ` ${say(MAY_BE_UNDONE)}` : '');
     case 'short': {
       const out = p.outAt === null || (seat !== null && seat.state !== 'in') ? '' : ` You have access until ${when(p.outAt, every)}.`;
       if (p.asks === 'cheaper') return `The price dropped to ${sum(p.amount)}. Nothing is charged until you authorize it.${out}`;
@@ -153,7 +161,11 @@ export function standing(p: Purchase): string {
       return `This ${every ?? 'month'} isn’t paid yet.${out}`;
     }
     case 'paused': {
-      if (isChecking(p)) return 'Authorized, check in progress. Nothing is charged before it’s done.';
+      if (isChecking(p)) return say('Authorized, check in progress. Nothing is charged before it’s done.');
+      if (p.outAt === null && !p.payments.some(({ why }) => why === 'door'))
+        return say(
+          'We can’t check your account right now, so nothing is charged. It may still be charged once we can, unless your account was frozen in the meantime.',
+        );
       if (p.payments.some(({ why }) => why === 'door'))
         return 'The group’s chat isn’t responding, so nothing is charged. You keep your access.';
       // It never goes after their place ends, nor after a freeze: neither may read as a promise.
@@ -169,18 +181,20 @@ export function standing(p: Purchase): string {
         : `Canceled. You have access until ${until}. ${sent} Nothing after it is charged.`;
     case 'over': {
       if (p.payments.some(({ why }) => why === 'stray'))
-        return `This payment was sent without a purchase. Ask ${who(p.leader.handle)} for a refund.`;
-      if (sent !== null) return `Canceled. ${sent} Nothing after it is charged.`;
+        return say('This payment was sent without a purchase. Ask {name} for a refund.', { name: who(p.leader.handle, speech) });
+      if (sent !== null) return `${say('Canceled')}. ${sent} ${say('Nothing after it is charged.')}`;
       if (!hasPaid(p) && p.payments.some(({ why }) => why === 'frozen'))
-        return `Not paid: your account was frozen. ${p.address ? '' : 'Nothing left your wallet. '}Open the link again if you still want it.`;
+        return p.address
+          ? 'Not paid: your account was frozen. Open the link again if you still want it.'
+          : say('Not paid: your account was frozen. Nothing left your wallet. Open the link again if you still want it.');
       return p.kind === 'member'
         ? 'Membership ended. Nothing more is charged.'
         : p.address
           ? 'Not paid.'
-          : 'Not paid. Nothing left your wallet.';
+          : say('Not paid. Nothing left your wallet.');
     }
     case 'unclear':
-      return 'Payment status unknown. Wait for network confirmation before paying again.';
+      return say('Payment status unknown. Wait for network confirmation before paying again.');
   }
 }
 /** Asked before somebody stops, so it must never read as if it had happened. */
@@ -211,7 +225,7 @@ export const isAhead = (now: Pick<Purchase, 'payments'>, shown: Pick<Purchase, '
   signedIn(now).some((id) => !signedIn(shown).includes(id));
 
 /** Why a link takes nobody now, and what to do. */
-export const SHUT: Record<NonNullable<Page['shut']>, readonly [string, string]> = {
+export const SHUT: Record<NonNullable<Page['shut']>, readonly [Plain, Plain]> = {
   ended: ['This link has ended', 'Nobody is charged for it any more. Ask the sender for a new one.'],
   closed: ['Closed to new members', 'Current members keep their access. Ask the seller when it reopens.'],
   paid: ['Already paid', 'Nothing more is due.'],
@@ -221,5 +235,7 @@ export const SHUT: Record<NonNullable<Page['shut']>, readonly [string, string]> 
   service: ['Payments are paused right now', 'Nothing is charged. This page resumes automatically.'],
 };
 /** The most that can ever be taken by what is signed now. */
-export const most = (page: Pick<Page, 'amount'>, months: number): string =>
-  months === 1 ? `At most ${sum(page.amount)}, once.` : `At most ${sum(times(page.amount, months))} over ${months} payments`;
+export const most = (page: Pick<Page, 'amount'>, months: number, { say, money }: Speech = ENGLISH): string =>
+  months === 1
+    ? say('At most {amount}, once.', { amount: money(sum(page.amount)) })
+    : `At most ${sum(times(page.amount, months))} over ${months} payments`;

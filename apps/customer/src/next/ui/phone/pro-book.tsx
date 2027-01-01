@@ -11,6 +11,7 @@ import type { Dec, Level, Market } from '../../plug.ts';
 import { useLive } from '../../base/use-live.ts';
 import { many, priced, usePlug } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
+import { Age } from '../desk/core.tsx';
 import { ownHere, ownSays } from '../desk/parts/own-here.tsx';
 import { Sign } from '../columns/kit.tsx';
 import { Pick } from './pro-pick.tsx';
@@ -206,17 +207,21 @@ export function ProBook({
           >
             <b>{last ? priced(m, last) : '–'}</b>
             <small>
-              {!shown
-                ? book.is === 'unknown'
-                  ? 'Book can’t be read'
-                  : 'Reading the book…'
-                : book.is === 'old'
-                  ? 'Not up to date'
-                  : spread
-                    ? `Spread ${many(spread, 8)}`
-                    : asks.length
-                      ? 'No bids'
-                      : 'No asks'}
+              {!shown ? (
+                book.is === 'unknown' ? (
+                  'Book can’t be read'
+                ) : (
+                  'Reading the book…'
+                )
+              ) : book.is === 'old' ? (
+                <Age say at={book.at} />
+              ) : spread ? (
+                `Spread ${many(spread, 8)}`
+              ) : asks.length ? (
+                'No bids'
+              ) : (
+                'No asks'
+              )}
             </small>
           </button>
           <div className="bids">{bids.map((l) => line(l, false))}</div>

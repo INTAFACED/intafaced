@@ -180,7 +180,7 @@ beforeEach(async () => {
   const fee = await door.prepare(principal, {
     owner,
     signer: byWallet,
-    intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
+    intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') },
     actionKey: `builder-fee:${owner}:close-while-frozen`,
   });
   await door.submit(principal, fee.actionKey, await signed(fee.prepared));
