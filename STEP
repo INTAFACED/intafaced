@@ -1,4 +1,14 @@
-const p = await home('phone');
-const labels = await p.page.locator('button').evaluateAll((els) => els.map((e) => (e.getAttribute('aria-label') || e.innerText.replace(/\n/g,' ')).slice(0,40)).filter(Boolean));
-await p.snap('eth-coin');
-return labels.slice(-25);
+const n = await page.context().newPage();
+globalThis.__n = n;
+await n.goto(new URL('/trade/futures?symbol=ETH-PERP', page.url()).href);
+await n.waitForTimeout(7000);
+await n.getByRole('button', { name: 'Edit exits' }).click();
+await n.waitForTimeout(2000);
+await n.getByRole('button', { name: 'Share this trade' }).click();
+await n.waitForTimeout(2500);
+const a = await n.locator('body').innerText();
+const i = a.search(/Share/);
+const btns = (await n.getByRole('button').allInnerTexts()).filter((x) => /copy|share|link|create|make/i.test(x));
+const out = {btns, around: a.slice(-900)};
+const p0 = t.page; t.page = n; await t.snap('share-eth'); t.page = p0;
+return out;
