@@ -10,7 +10,7 @@ export function identify(raw: string, origin: string): PayTarget {
   const unknown: PayTarget = {
     kind: 'unknown',
     value: '',
-    why: 'We couldn’t read one clear recipient. Check the details or ask for another code.',
+    why: 'Recipient unclear. Check the details or ask for a new code.',
   };
   if (raw.length > 2048 || /\p{C}/u.test(raw)) return unknown;
   const value = raw.trim();

@@ -53,7 +53,7 @@ export function OpenOnes({
     open = useOpen(),
     act = (id: string, what: 'no' | 'remind', words: string): JSX.Element => (
       <button type="button" className="m-copy" disabled={!!a.busy} onClick={() => void a.act(id, what)}>
-        {a.busy === `${id} ${what}` ? 'One moment' : words}
+        {a.busy === `${id} ${what}` ? 'Sending' : words}
       </button>
     ),
     head = (x: PayItem, title: string, under: ReactNode, right: ReactNode): JSX.Element => (
@@ -67,8 +67,8 @@ export function OpenOnes({
       </button>
     );
   return (
-    <Pane className="py-open" label="Open between you">
-      <Title>Open between you</Title>
+    <Pane className="py-open" label="Pending payments">
+      <Title>Pending payments</Title>
       {a.bad ? (
         <p className="rk-warn" role="alert">
           {a.bad}
@@ -82,15 +82,15 @@ export function OpenOnes({
               <div key={x.id} className="needs">
                 {head(
                   x,
-                  capital(`${withOf(x)} asks you for ${short(x.amount)}`),
-                  [x.note, x.ends ? `until ${fullDay(x.ends)}` : null].filter(Boolean).join(' · ') || 'No reason given',
+                  capital(`${withOf(x)} requested ${short(x.amount)}`),
+                  [x.note, x.ends ? `expires ${fullDay(x.ends)}` : null].filter(Boolean).join(' · ') || 'No note',
                   null,
                 )}
                 <div className="py-does">
                   <button type="button" className="m-copy yes" onClick={() => answer(x.id)}>
                     Pay {short(x.amount)}
                   </button>
-                  {x.may.includes('no') ? act(x.id, 'no', 'Say no') : null}
+                  {x.may.includes('no') ? act(x.id, 'no', 'Decline') : null}
                 </div>
               </div>
             );
@@ -103,7 +103,7 @@ export function OpenOnes({
                   {(x.parts ?? []).map((p) => (
                     <span key={p.id} className={hasPaid(p) ? 'good' : ''}>
                       <b>{p.who ? nameOf(p.who) : withOf(p)}</b>
-                      {canRemind(p) ? act(p.id, 'remind', `Remind, ${short(p.amount)}`) : <small>{answerOf(p)[0]}</small>}
+                      {canRemind(p) ? act(p.id, 'remind', `Remind · ${short(p.amount)}`) : <small>{answerOf(p)[0]}</small>}
                     </span>
                   ))}
                 </div>
@@ -116,7 +116,7 @@ export function OpenOnes({
               <div key={x.id}>
                 {head(
                   x,
-                  capital(`${withOf(x)} gets ${short(x.amount)} ${x.every ? EVERY[x.every] : 'again and again'}`),
+                  `${short(x.amount)} ${x.every ? EVERY[x.every] : 'recurring'} to ${withOf(x)}`,
                   saysOf(x).under,
                   x.each?.length ? (
                     <strong className="py-of">
@@ -153,13 +153,11 @@ export function Lately({ all }: { all: Between | null }): JSX.Element {
     open = useOpen(),
     done = all?.done ?? [];
   return (
-    <Pane className="py-lately" label="Lately">
-      <Title>Lately</Title>
+    <Pane className="py-lately" label="Recent payments">
+      <Title>Recent payments</Title>
       {me ? <MyName className="rk-note" go={(to) => open('', to)} /> : null}
-      {said?.is === 'unknown' ? (
-        <p className="rk-note">What went between you and others can’t be read right now. Paying still works.</p>
-      ) : null}
-      {all && !done.length ? <p className="rk-note">Nothing yet. What you pay, and what somebody pays you, stands here.</p> : null}
+      {said?.is === 'unknown' ? <p className="rk-note">Recent payments unavailable. You can still pay.</p> : null}
+      {all && !done.length ? <p className="rk-note">No payments yet.</p> : null}
       <div className="list">
         {done.map((x) => {
           const says = saysOf(x),

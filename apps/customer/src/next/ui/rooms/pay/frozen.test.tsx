@@ -88,7 +88,7 @@ it('promises nothing to spend, to send or to move while the account is frozen, a
   const spend = await says('frozen', <Can />);
   expect(spend).toContain('$0.00');
   expect(spend).toContain('Your account is frozen, so nothing goes out.');
-  expect(spend).toContain('$417.51 is in Spending and $564.00 in your wallet.');
+  expect(spend).toContain('$417.51 in Spending · $564.00 in your wallet.');
   expect(spend).not.toContain('981.51');
   // Catches: "nothing goes out" and what the limit would let go, in one breath.
   expect(spend).not.toContain('limit');
@@ -123,7 +123,7 @@ it('names no sum before it knows whether the account is frozen, and names it whe
 it('leads with what can go now while it is open, and names under it what there is and until when the limit keeps it', async () => {
   const open = await says('open', <Can />);
   expect(open).toMatch(/^You can spend now\$100\.00\$981\.51 is there in all\. Your limit for 24 hours keeps the rest until /);
-  expect(open).toContain('$417.51 is in Spending and $564.00 in your wallet.');
+  expect(open).toContain('$417.51 in Spending · $564.00 in your wallet.');
   expect(await says('open', <CanSend />)).toContain('$100.00');
   expect(await says('open', <Leaves />)).toBe('Can move between your own places: 7008.69. Can move now: 564. true');
 });
@@ -148,12 +148,12 @@ function Soon(): JSX.Element | null {
 // Catches: the account just froze, the payments were read a moment before, and the list still counts them as going out.
 it('lists what repeats as paused and without a sum while the account is frozen, and as going out while it is open', async () => {
   const frozen = await says('frozen', <Soon />);
-  expect(frozen).toContain('Paused while your account is frozen. No sum.');
-  expect(frozen).toContain('What comes due while your account is frozen isn’t paid later by itself.');
-  expect(frozen).toContain('Cleaning · 2 times $25');
-  expect(frozen).not.toContain('Goes out');
+  expect(frozen).toContain('Paused · Account frozen. No sum.');
+  expect(frozen).toContain('Payments due while your account is frozen aren’t sent automatically later.');
+  expect(frozen).toContain('Cleaning · 2 payments of $25');
+  expect(frozen).not.toContain('Scheduled');
   const open = await says('open', <Soon />);
-  expect(open).toContain('Goes out in the next 30 days. 50.');
+  expect(open).toContain('Scheduled · Next 30 days. 50.');
   expect(open).not.toMatch(/paused|frozen/i);
 });
 // Catches: "Next Thu 7 Jan" over the list that says the same payment is paused. The phone's line said it right.

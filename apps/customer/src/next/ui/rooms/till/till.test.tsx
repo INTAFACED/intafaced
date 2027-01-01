@@ -178,7 +178,7 @@ it('shows what each way leaves, starts with the one that can pay, and pays with 
   expect(way('Your wallet').textContent).toContain('$3.00, $1.50 short');
   expect(way('4821').getAttribute('aria-checked')).toBe('true');
   await draw(null, '30');
-  expect(way('4821').textContent).toContain('can’t be read');
+  expect(way('4821').textContent).toContain('unavailable');
   await act(async () => (way('Your wallet') as HTMLButtonElement).click());
   expect(way('Your wallet').getAttribute('aria-checked')).toBe('true');
   expect(way('Your wallet').textContent).toContain('$25.50 after');

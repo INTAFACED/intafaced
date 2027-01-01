@@ -217,7 +217,7 @@ function Pay({
             </i>
             <span>
               <b>{card ? `Card •• ${card.tail}` : 'Card'}</b>
-              <small>{card ? `Spending has ${of.card.words}` : asking ? 'Reading your card' : 'This card can’t pay this right now'}</small>
+              <small>{card ? `Spending · ${of.card.words}` : asking ? 'Reading your card' : 'This card can’t pay this right now'}</small>
             </span>
           </button>
         ) : null}
