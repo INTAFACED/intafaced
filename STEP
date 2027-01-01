@@ -1,9 +1,9 @@
 const p = ph.page
-await p.getByRole('button',{name:'Buy',exact:true}).last().evaluate(e=>e.click()); await p.waitForTimeout(3000)
-await p.getByRole('tab',{name:'From my wallet'}).evaluate(e=>e.click()); await p.waitForTimeout(3000)
+
+await p.getByRole('button',{name:'From my wallet'}).evaluate(e=>e.click()); await p.waitForTimeout(3000)
 const show = p.getByRole('button',{name:/Show that it’s your wallet/}); if (await show.count()) { await show.evaluate(e=>e.click()); await p.waitForTimeout(8000) }
-await p.getByRole('tab',{name:'Regularly'}).evaluate(e=>e.click()); await p.waitForTimeout(2000)
-await p.getByRole('textbox',{name:'You pay each time $'}).fill('7'); await p.waitForTimeout(3000)
+await p.getByRole('button',{name:'Regularly'}).evaluate(e=>e.click()); await p.waitForTimeout(2000)
+await p.getByRole('textbox',{name:/You pay/}).fill('7'); await p.waitForTimeout(3000)
 await p.getByRole('button',{name:/^Review/}).evaluate(e=>e.click()); await p.waitForTimeout(5000)
 globalThis.signs=0
 await p.route('**/*', async route => { if (route.request().method()==='POST' && /client\/sign/.test(route.request().url())) { globalThis.signs++; if (globalThis.signs>=2) return } await route.continue() })
