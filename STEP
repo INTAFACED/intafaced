@@ -1,10 +1,3 @@
-const groups = (p) => p.evaluate(() => [...document.querySelectorAll('.money .trading .v-group')].map(e=>{const n=e.querySelector('.name');return {t:e.innerText.replace(/\n/g,' | '),h:e.clientHeight,name:[n.scrollWidth,n.clientWidth],vessel:e.closest('.v-in').clientWidth,two:e.closest('.v-two').className,why:e.querySelector('.v-why')&&getComputedStyle(e.querySelector('.v-why')).display}}));
-const sizes=[[1280,800],[1440,900],[1710,980],[2560,1300],[5120,1440]];
-const all=async(w)=>{for(const [a,b] of sizes){await page.setViewportSize({width:a,height:b});await page.waitForTimeout(700);print(w,a,JSON.stringify(await groups(page)));}};
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(3500);
-await all('coin only');
-await page.setViewportSize({width:1440,height:900});
-print(await t.long('ETH', 1000));
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(3500);
-await all('coin and trade');
-await page.setViewportSize({width:1440,height:900}); await page.waitForTimeout(600); await t.snap('trading1440');
+t = await home('phone'); await t.go('/money'); await t.page.waitForTimeout(1500);
+print(await t.page.locator('button').filter({hasText:/avings/}).allInnerTexts());
+await t.snap('before');
