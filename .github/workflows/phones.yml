@@ -34,7 +34,7 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_17_X64" TAP_KEYS="$RUNNER_TEMP/keys"
           mkdir "$TAP_KEYS"
           openssl rand -hex 16 > "$TAP_KEYS/word"
-          "$JAVA_HOME/bin/keytool" -genkeypair -alias tap -keyalg EC -groupname secp256r1 -validity 3650 -dname 'CN=INTAFACED tap, thrown away' \
+          "$JAVA_HOME/bin/keytool" -genkeypair -alias tap -keyalg EC -groupname secp256r1 -validity 3650 -dname 'CN=INTAFACED tap' \
             -storetype PKCS12 -keystore "$TAP_KEYS/tap.p12" -storepass:file "$TAP_KEYS/word"
           gradle --no-daemon :talk:test :till:assembleRelease :pay:assembleRelease :till:assembleReleaseAndroidTest :pay:assembleReleaseAndroidTest
           rm -r "$TAP_KEYS"
