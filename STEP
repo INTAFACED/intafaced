@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Create","an","account","to","join"]);
+await globalThis.nc.do(print, ["say","4","Again 8 seconds of nothing after pressing, I almost pressed again. OK email then code."]);
