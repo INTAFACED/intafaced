@@ -190,6 +190,15 @@ it('a part of everything keeps the space before the next word', () => {
     'Cerrados 0.1 BTC a 48,000.',
   ]);
 });
+it('the label of a level outside the picture says the same as inside it', () => {
+  expect(['↓ Buy 0.0075', '↑ Sell above 1.5', '↓ Liquidation', '↑ 3 more', '↑ Popcat'].map(said)).toEqual([
+    '↓ Comprar 0.0075',
+    '↑ Vender por encima de 1.5',
+    '↓ Liquidación',
+    '↑ 3 más',
+    '↑ Popcat',
+  ]);
+});
 it('a day keeps its figures', () => {
   expect(['2 Jan', 'Fri 2 Jan, 14:05', '1 Dec, 00:00 UTC', '2 January 2027', 'Mon', 'March'].map(some)).toEqual([
     '2 ene',

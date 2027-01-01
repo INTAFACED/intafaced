@@ -183,6 +183,11 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
   const look = (text: string): string | null => {
     const hit = exact.get(text) ?? dayOf(text);
     if (hit !== null && hit !== undefined) return hit;
+    // "↓ Buy 0.0075" on a chart is the label of a level that lies further down than the picture.
+    if (/^[↑↓] \p{Lu}/u.test(text)) {
+      const label = whole(text.slice(2));
+      return label && text.slice(0, 2) + label;
+    }
     const first = text[0]!,
       other = first === first.toLowerCase() ? first.toUpperCase() : first.toLowerCase(),
       same = exact.get(other + text.slice(1));
