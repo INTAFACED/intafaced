@@ -1,0 +1,21 @@
+// An open trade without a stop, then Money: the line under "You can spend" and the Trading card, read in the same moment ten times a second for 40 s.
+await t.long('BTC', 4000, { stop: false });
+await t.go('/money');
+await page.waitForFunction(() => /From Trading \$/.test(document.body.innerText), null, { timeout: 30000 });
+const seen = await page.evaluate(async () => {
+  const all = [];
+  let [same, apart] = [0, 0];
+  for (const end = performance.now() + 25_000; performance.now() < end; await new Promise((go) => setTimeout(go, 100))) {
+    const text = document.body.innerText.replace(/\s+/g, ' ');
+    const line = /From Trading (\$[\d,.]*\d)/.exec(text)?.[1] ?? null;
+    const card = /Can (?:move|leave) now:? ?(\$[\d,.]*\d)/i.exec(text)?.[1] ?? null;
+    if (line !== null && line === card) same += 1;
+    else apart += 1;
+    const words = /From Trading \$.*?You receive \S+ (.{0,110})/.exec(text)?.[1];
+    const now = `line ${line} card ${card} | ${words}`;
+    if (all.at(-1) !== now) all.push(now);
+  }
+  return { same, apart, all };
+});
+print(JSON.stringify(seen, null, 1));
+await t.snap('money');
