@@ -14,7 +14,7 @@ const left = async (p, name) => {
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
 const lp = globalThis.lap, p = lp.page;
-await p.getByRole('button', { name: /^Stop loss \d/ }).last().click(); await p.waitForTimeout(1500); await lp.snap('stop'); await left(p, 'laptop stop'); print((await esnames(p)).slice(-16));
-await p.getByRole('button', { name: '5%', exact: true }).last().click(); await p.waitForTimeout(900);
-await p.getByRole('button', { name: /^(Revisar|Ver)/ }).last().click(); await p.waitForTimeout(2000); await lp.snap('stop-review'); await left(p, 'laptop stop review'); print((await esnames(p)).slice(-5));
-const h = p.getByRole('button', { name: /^(Mantén pulsado|Hold)/ }).last(); await eshold(p, h); await p.waitForTimeout(3500); await lp.snap('stop-moved'); await left(p, 'laptop stop moved'); print((await esnames(p)).slice(-5));
+await p.goto('https://app.local-test.invalid/home'); await lp.settle(); await p.keyboard.press('Control+k'); await p.waitForTimeout(700); await p.keyboard.type('can i walk away', { delay: 8 }); await p.waitForTimeout(1800); await lp.snap('walk-search'); await left(p, 'walk search');
+await p.keyboard.press('Enter'); await p.waitForTimeout(3500); await lp.snap('walk-open'); await left(p, 'walk open');
+await p.goto('https://app.local-test.invalid/night'); await lp.settle(); await p.waitForTimeout(2500); await lp.snap('night'); await left(p, 'night');
+for (const r of ['desk', 'results', 'alerts']) { await p.goto('https://app.local-test.invalid/' + r); await lp.settle(); await p.waitForTimeout(3000); await lp.snap('r-' + r); await left(p, r); }
