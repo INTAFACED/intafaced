@@ -1,17 +1,9 @@
-for (const x of page.context().pages().filter(x=>x!==page)) await x.close();
-await page.unrouteAll();
 const B = globalThis.b, bp = B.page;
-await bp.bringToFront(); await bp.reload(); await bp.waitForTimeout(5000);
-await bp.getByRole('tab', { name: 'People' }).click().catch(async()=>{ await bp.getByRole('button', { name: 'Pay somebody' }).first().click(); });
-await bp.getByRole('tab', { name: 'Ask' }).or(bp.getByRole('button', { name: 'Ask', exact: true })).first().click();
+await bp.getByText('Ask', { exact: true }).last().click();
 await bp.waitForTimeout(1000);
-const ph = await bp.locator('input:visible').evaluateAll(a => a.map(e => e.placeholder));
 await bp.getByPlaceholder('0', { exact: true }).fill('4.20');
-await bp.getByPlaceholder('Their @handle').fill('@trader_dd86e473dee9');
-await bp.waitForTimeout(2500);
-await bp.getByRole('option', { name: /trader_dd86/ }).or(bp.getByRole('button', { name: /trader_dd86/ })).first().click();
-await bp.getByPlaceholder('Say what it is for').fill('cinema').catch(()=>{});
-await bp.waitForTimeout(800);
-await B.snap('b-ask');
-const btns = (await bp.getByRole('button').allInnerTexts()).filter(x=>/ask|review|send|hold/i.test(x));
-return { ph, btns };
+const to = bp.getByPlaceholder('Their @handle');
+if (await to.count()) { await to.fill('@trader_dd86e473dee9'); await bp.waitForTimeout(2500); }
+await B.snap('b-ask2');
+const s = await bp.locator('body').innerText();
+return { form: s.split('Add money')[1]?.slice(0,400), html: await bp.evaluate(() => [...document.querySelectorAll('[role=option], [role=listbox] *')].slice(0,6).map(e=>e.outerHTML.slice(0,150))) };
