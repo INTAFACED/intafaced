@@ -1,4 +1,4 @@
 const p = await home('phone');
-await p.page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/^Protect your money/.test(b.textContent)).at(-1).click()); await p.page.waitForTimeout(3500);
-print(p.page.url(), (await p.page.locator('body').innerText()).slice(-2600));
-print(await p.page.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.textContent.slice(0,50)).slice(-30).join(' | ')), await p.page.evaluate(()=>[...document.querySelectorAll('input,textarea')].map(i=>[i.getAttribute('aria-label'),i.placeholder].join('/')).join(' | '))); await p.snap('phone-prot');
+await p.page.getByRole('button',{name:/^Create main key/}).last().click(); await p.page.waitForTimeout(6000);
+const b=(await p.page.locator('body').innerText()); print(b.slice(b.indexOf('Protect your money',1500)));
+print(await p.page.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.textContent.slice(0,50)).slice(-28).join(' | ')), await p.page.evaluate(()=>[...document.querySelectorAll('input,textarea')].map(i=>[i.getAttribute('aria-label'),i.placeholder].join('/')).join(' | '))); await p.snap('phone-key');
