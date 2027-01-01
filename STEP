@@ -1,3 +1,4 @@
-await page.keyboard.press('Escape'); await page.goto(new URL('/pay',page.url()).href); await page.waitForTimeout(7000);
+await page.keyboard.press('Escape'); await t.go('/money'); await page.waitForTimeout(2500);
+await page.getByRole('button',{name:'Pay somebody'}).first().click(); await page.waitForTimeout(4000);
 await t.snap('z13-payroom');
-return [new URL(page.url()).pathname, (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700), await kit.pressable(page).then(x=>JSON.stringify(x).slice(0,900))];
+return [new URL(page.url()).pathname, (await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/.{0,300}(You can send now|left after this).{0,200}/g), await kit.pressable(page).then(x=>JSON.stringify(x).slice(0,900))];
