@@ -290,10 +290,9 @@ export function createRooms(deps: RoomDeps, list: readonly RoomOf[] = ROOMS): Mo
         return map(open(get), (all) =>
           all
             .filter((room) => room.holds)
-            .flatMap((room) => {
-              const said = get(held(room.name));
-              return 'value' in said ? said.value : [];
-            }),
+            .map((room) => get(held(room.name)))
+            .filter(has)
+            .flatMap((said) => said.value),
         );
       },
     ),
