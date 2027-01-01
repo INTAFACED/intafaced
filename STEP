@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","BTC"]);
+await globalThis.nc.do(print, ["say","20","Risk $100 but size 0.07818 BTC - that's like $3,800 of Bitcoin, not $100? Oh, I think it means I lose $100 if the stop at 48,020 hits. 'Stop loss · worst entry' is a strange label. I have $10,000 so ok. Let's View order."]);
