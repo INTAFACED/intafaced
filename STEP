@@ -14,12 +14,10 @@ const left = async (p, name) => {
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
 const lp = globalThis.lap, p = lp.page;
-await p.goto('https://app.local-test.invalid/coin/BTC'); await lp.settle(); await p.waitForTimeout(1500);
-const holdB = async (b) => { const box = await b.boundingBox(); await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.mouse.down(); await p.waitForTimeout(1800); await p.mouse.up(); };
-await p.getByRole('button', { name: /^Stop loss \d/ }).last().click(); await p.waitForTimeout(1500);
-await p.getByRole('button', { name: '5%', exact: true }).last().click(); await p.waitForTimeout(900);
-await p.getByRole('button', { name: /^(Revisar|Ver)/ }).last().click(); await p.waitForTimeout(2000);
-await holdB(p.getByRole('button', { name: /^Mantén pulsado/ }).last()); await p.waitForTimeout(3500); await lp.snap('stop-moved'); await left(p, 'laptop stop moved');
-await p.goto('https://app.local-test.invalid/coin/BTC'); await lp.settle(); await p.waitForTimeout(1500);
-print(JSON.stringify((await esnames(p)).filter((x) => /Cerr|Close/.test(x))));
-await p.getByRole('button', { name: 'Cerrar', exact: true }).last().click(); await p.waitForTimeout(1800); await lp.snap('close'); await left(p, 'laptop close');
+await p.context().addInitScript(() => { const seen = (globalThis.__ink = new Set()); const f = CanvasRenderingContext2D.prototype.fillText; const set = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'fillText'); CanvasRenderingContext2D.prototype.fillText = function (w, ...r) { seen.add(String(w)); return f.call(this, w, ...r); }; });
+const all = {};
+for (const [n, u] of [['coin','/coin/BTC'],['coin eth','/coin/ETH'],['home','/home'],['activity','/activity'],['results','/results'],['desk','/trade/futures?symbol=BTC-PERP'],['deal','/money/activity'],['follow','/follow'],['lab','/lab'],['money','/money']]) {
+  await p.goto('https://app.local-test.invalid' + u); await lp.settle().catch(() => {}); await p.waitForTimeout(3500); await p.mouse.move(600, 400); await p.waitForTimeout(400); await p.mouse.move(500, 300); await p.waitForTimeout(900);
+  all[n + ' ' + (await p.evaluate(() => location.pathname))] = await p.evaluate(() => [...globalThis.__ink].filter((t) => /[A-Za-z]{2}/.test(t)));
+}
+print('INK ' + JSON.stringify(all));
