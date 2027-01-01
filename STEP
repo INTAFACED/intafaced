@@ -1,5 +1,5 @@
-const o=[]; page.on('response', async r=>{ if(/bank\//.test(r.url())) { let b; try{b=await r.text()}catch(e){b=''} o.push(b) }});
-await page.goto('/money'); await page.waitForTimeout(6000);
-print((o.filter(b=>b.includes('"credits"')).at(-1)||'').replace(/.*"credits"/,'credits').slice(0,300));
-print(o.filter(b=>b.includes('heldAt')).at(-1)?.slice(0,300)??'no space');
-print((await page.evaluate(()=>(document.body.innerText.match(/Spending[^]{0,160}/)||[''])[0].replace(/\n/g,' '))));
+const fs = await import('node:fs'), path = await import('node:path');
+const ls = (d,n=0)=>fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()&&n<2?ls(path.join(d,e.name),n+1):[path.join(d,e.name)]);
+const all = ls(kit.here.state).filter(f=>/bank/.test(f)); print(all.slice(0,20).map(f=>path.relative(kit.here.state,f)).join(' '));
+for (const f of all.filter(f=>/log/.test(f)).slice(0,2)) print(fs.readFileSync(f,'utf8').split('\n').filter(l=>/pay-in|error|partner|WARN|ERROR/i.test(l)).slice(-12).join('\n').slice(0,2500));
+const r = await page.evaluate(async()=>{ const o=[]; for (const e of performance.getEntriesByType('resource').filter(e=>/bank\/trpc/.test(e.name)).slice(-8)) o.push(e.name.slice(-40)+' '+e.responseStatus); return o.join(' ; ')}); print(r);
