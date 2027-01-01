@@ -1,2 +1,5 @@
-await q.setViewportSize({ width: 390, height: 844 }); await q.goto(kit.PUBLIC + '/money'); await q.waitForTimeout(6000); print('PHONE ' + (await txt(q)).slice(0, 700)); await mm.t.snap('phone-149');
-await q.goto(kit.PUBLIC + '/home'); await q.waitForTimeout(4500); print('PHOME ' + (await txt(q)).slice(0, 500)); await mm.t.snap('phone-home'); await q.setViewportSize({ width: 1440, height: 900 });
+await q.goto(kit.PUBLIC + '/money'); await q.waitForTimeout(4500); await q.getByText('Pay somebody', { exact: true }).first().click(); await q.waitForTimeout(2500);
+const inp = q.locator('input,textarea'); const n = await inp.count(); for (let i = 0; i < n; i++) { const p = await inp.nth(i).evaluate((x) => x.getAttribute('aria-label') || x.placeholder); if (p === '0') await inp.nth(i).fill('20'); }
+await q.getByPlaceholder('Their @handle').fill('@somebody').catch((e) => print(String(e.message).slice(0, 200))); await q.waitForTimeout(2500);
+const b = await txt(q); print('WITH20 ' + b.slice(b.indexOf('They get'), b.indexOf('They get') + 700)); await mm.t.snap('pay-20');
+await q.getByText('To an address', { exact: true }).first().click(); await q.waitForTimeout(3000); const c = await txt(q); print('ADDR ' + c.slice(-1100)); await mm.t.snap('pay-address');
