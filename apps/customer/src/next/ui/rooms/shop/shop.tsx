@@ -2,7 +2,7 @@
 import { useCallback, useState, useSyncExternalStore, type ComponentType, type JSX, type ReactNode } from 'react';
 import { clockTime, dayIn } from '../../../../shared/time.ts';
 import { add, sub } from '../../../base/dec.ts';
-import { useSomeRead } from '../../../base/use-live.ts';
+import { useSomeRead } from '../../../ui/columns/kit.tsx';
 import { rupiah, wholeRupiah } from '../../../base/rupiah.ts';
 import type { Shop, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { ReceiptNo, Sum, useAsked, useOne } from '../family.tsx';
