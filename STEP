@@ -1,4 +1,4 @@
-const measure = () => page.evaluate(() => { let min=99, ex=[], zoom=new Set(); for (const e of document.querySelectorAll('body *')) { const tx=[...e.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent.trim()).join(''); if (tx.length<2) continue; const r=e.getBoundingClientRect(); if(!r.width||!r.height) continue; let z=1, p=e; while(p){ const q=parseFloat(getComputedStyle(p).zoom)||1; if(q!==1) zoom.add(q); z*=q; p=p.parentElement;} const s=parseFloat(getComputedStyle(e).fontSize)*z; if(s<min){min=s;ex=[];} if(s===min&&ex.length<5) ex.push(tx.slice(0,30)); } return {w:innerWidth, min, ex, zoom:[...zoom]}; });
-const out=[await measure()];
-for (const [w,h] of [[1536,864],[1920,1080]]) { await page.setViewportSize({width:w,height:h}); await page.reload(); await page.waitForTimeout(12000); out.push(await measure()); await t.snap('desk-'+w); }
-return out;
+await page.setViewportSize({ width: 1440, height: 900 }); await t.go('/home'); await page.waitForTimeout(3000);
+const r = await t.long('BTC', 1000, { stop: 30000, send: false });
+await t.snap('first-review');
+return r;
