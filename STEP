@@ -3,9 +3,9 @@ const B='https://app.local-test.invalid'; const ph=await home('phone'); const lt
 const text=(t)=>t.page.evaluate(()=>document.body.innerText); const open=async(t,r)=>{await t.page.goto(B+r);await kit.settlePage(t.page);};
 const dlg=(t)=>t.page.evaluate(()=>[...document.querySelectorAll('dialog[open],[role=dialog]')].filter((x)=>x.innerText).map((x)=>x.innerText).join(' || '));
 const W=(ms)=>new Promise(r=>setTimeout(r,ms)); const f=globalThis.__f;
-await step('lap of friend',async()=>{globalThis.__l=await kit.sameAt('laptop',f,f.who,{shotName:(x)=>'fl-'+x+'.webp'});await open(globalThis.__l,'/trade/futures');return globalThis.__l.page.url()}); const l=globalThis.__l; l.page.setDefaultTimeout(7000);
-await step('word',async()=>{const a=await l.ask('long sol risk $100 stop 140');await l.page.keyboard.press('Control+s');await W(1000);return a+' ## '+await dlg(l)}); await step('p',()=>l.snap('word2'));
-await step('word name',async()=>{await l.page.keyboard.type('dip');await W(500);const a=await dlg(l);await l.page.keyboard.press('Enter');await W(1200);return a+' ## '+await dlg(l)}); await step('p',()=>l.snap('word3'));
-await step('star',async()=>{await l.page.keyboard.press('Escape');await open(l,'/trade/futures');const a=await l.ask('star AVAX');await l.page.keyboard.press('Enter');await W(1500);return a+' ## '+await dlg(l)});
-await step('draft',async()=>{await open(l,'/trade/futures?symbol=BTC-PERP');const form=l.page.getByRole('form',{name:/^Order for /}).first();await form.getByRole('textbox',{name:/^(Size|Risk)/}).first().fill('777');await W(1500);return (await form.innerText()).slice(0,300)});
-await step('keys',async()=>l.page.evaluate(()=>Object.keys(localStorage).map(k=>k+'='+String(localStorage[k]).slice(0,60)).join(' ; ')));
+await step('signin else',async()=>{const e=await kit.openTester({size:'laptop',shotName:(x)=>'el-'+x+'.webp'});globalThis.__e=e;await kit.signIn(e,f.who);return e.page.url()+' '+(await text(e)).slice(0,500)}); const e=globalThis.__e; e.page.setDefaultTimeout(7000); await step('p',()=>e.snap('home'));
+await step('desk',async()=>{await open(e,'/trade/futures');await W(1500);const form=e.page.getByRole('form',{name:/^Order for /}).first();const v=await form.locator('input').evaluateAll(a=>a.map(x=>x.getAttribute('aria-label')+'='+x.value));const w=await e.page.locator('[data-box^="watchlist"]').first().innerText().catch(x=>'no list');return v.join(',')+' ## '+w.slice(0,300)}); await step('p',()=>e.snap('desk'));
+await step('word',async()=>e.ask('dip'));
+await step('word again',async()=>{await open(e,'/trade/futures');return e.ask('dip eth')});
+await step('l list',async()=>{const l=globalThis.__l;await open(l,'/trade/futures');return (await l.page.locator('[data-box^="watchlist"]').first().innerText()).slice(0,300)});
+await step('ph',async()=>{const p=await kit.openTester({size:'phone',shotName:(x)=>'ep-'+x+'.webp'});globalThis.__p=p;await kit.signIn(p,f.who);const a=await p.ask('dip');return a+' ## '+(await text(p)).slice(0,300)});
