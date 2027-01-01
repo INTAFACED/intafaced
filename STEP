@@ -1,3 +1,0 @@
-const pane = page.getByRole('region',{name:'Move, send, add',exact:true}); await pane.getByRole('button',{name:/Take back/}).click(); await page.waitForTimeout(1200); const h=pane.getByRole('button',{name:/^Hold/}); if(await h.count()) await h.click({delay:1400});
-for(let i=0;i<25;i++){ await page.waitForTimeout(900); if(/back in|Taken back|came back|is back/i.test(await pane.innerText())) break; } print((await pane.innerText()).replace(/\n+/g,' / ').replace(/https?:\S+/g,'[link]').slice(0,420));
-await page.waitForTimeout(3000); const s=await say(page,20000); print('SPEND', s.match(/You can spend.{0,200}/)?.[0]); await t.snap('link-back');
