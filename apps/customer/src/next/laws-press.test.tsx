@@ -5484,7 +5484,7 @@ it('the phone: a trade can be copied as a link where it can be shared', async ()
   const copied = vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(async (x) => void calls.push(`copy ${x}`));
   await show(mac(sheet({ k: 'share', market: 'ETH-PERP' }), plugOf()));
   calls.length = 0;
-  await press(button('Copy the link'));
+  await press(button('Copy link'));
   await settle();
   expect([calls.join(), wordsOf(box)]).toEqual([
     expect.stringContaining('https://trade.example/ETH-PERP'),
@@ -5499,7 +5499,7 @@ it('the Mac: on a wide screen each year gives its own file', async () => {
   happy.setViewport({ width: 5120, height: 1440 });
   try {
     await show(mac(<MoneyRoom trail={[]} {...way0} />, plugOf()));
-    const files = (): HTMLElement[] => here('button').filter((b) => /^(Every trade as a file|No file here)$/.test(wordsOf(b)));
+    const files = (): HTMLElement[] => here('button').filter((b) => /^(Download tax report|No file here)$/.test(wordsOf(b)));
     opened.length = 0;
     for (const n of files().keys()) await press(files()[n]!);
     await settle();

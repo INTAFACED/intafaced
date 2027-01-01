@@ -2,7 +2,7 @@
 import type { ProtocolEmbeddedWalletMaySignInput } from '@intafaced/contracts/protocol-embedded-wallet-send';
 import type { TypedDataDefinition } from 'viem';
 import { base64url } from '../../session/plain';
-import { visitNow } from './leaving';
+import { onWalletLeaving, visitNow } from './leaving';
 import type { WalletDoor } from './owner-transaction';
 import type { ClientFailure, ClientResult, NodeRead, OwnerProviderWallet, SendResult, WalletTransaction } from './provider-client';
 import { assertWalletPasskey } from './wallet-passkey';
@@ -40,6 +40,13 @@ export function joinSignature(result: unknown): `0x${string}` | null {
   return `0x${r.padStart(64, '0')}${s.padStart(64, '0')}${v.endsWith('1') ? '1c' : '1b'}`.toLowerCase() as `0x${string}`;
 }
 
+/**
+ * By wallet, the passkey that opened it here, so a device with several for this site offers only that one. Null: that one didn't work, so the next press lets
+ * them choose. Without an entry it is the one that our service noted.
+ */
+const opens = new Map<string, string | null>();
+onWalletLeaving(() => opens.clear());
+
 /** Whoever asked for it isn't signed in any more. A signature that was still made is given to nobody. */
 const LEFT = { ok: false, failure: 'refused', nothingSent: true } as const;
 
@@ -73,9 +80,16 @@ export function ownerSigner(deps: OwnerSignerDeps & { readonly loadViem: () => P
     const body = JSON.stringify({ type, timestampMs: String(Date.now()), organizationId, parameters });
     const challenge = await stampChallenge(body);
     if (left()) return LEFT;
-    const assertion = await assert(challenge, []);
+    const its = deps.wallet?.providerWalletId ?? organizationId;
+    const known = opens.has(its) ? opens.get(its) : deps.wallet?.credentialId;
+    const assertion = await assert(challenge, known ? [known] : []);
     if (left()) return LEFT;
-    if (!assertion.ok) return assertion;
+    if (!assertion.ok) {
+      // It may not be on this device any more. After a second no it is offered again: then it was the person who said it.
+      if (known) opens.set(its, null);
+      else opens.delete(its);
+      return assertion;
+    }
     const uncounted = await count().catch((): ClientFailure => 'down');
     if (left()) return LEFT;
     if (uncounted) return { ok: false, failure: uncounted, nothingSent: true };
@@ -87,6 +101,8 @@ export function ownerSigner(deps: OwnerSignerDeps & { readonly loadViem: () => P
     });
     for (let n = 0; ; n += 1) {
       const said = await answerOf(path, body, stamp);
+      if (!left() && said.ok) opens.set(its, assertion.data.credentialId);
+      if (!left() && !said.ok && said.failure === 'other_passkey') opens.set(its, null);
       const ms = again[n];
       if (said.ok || said.failure !== 'down' || ms === undefined) return said;
       await wait(ms);
@@ -106,6 +122,8 @@ export function ownerSigner(deps: OwnerSignerDeps & { readonly loadViem: () => P
         signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       });
       if (res.status >= 500) return { ok: false, failure: 'down' };
+      // External: it checks the stamp before anything else, and one from a passkey that this wallet doesn't have is a 401.
+      if (res.status === 401) return { ok: false, failure: 'other_passkey' };
       if (res.status !== 200 && res.status !== 429) return { ok: false, failure: 'refused' };
       const text = await res.text();
       // External: its "rate limited" and "over its allotted quota" are both a 429, and only the second lasts until the next month.

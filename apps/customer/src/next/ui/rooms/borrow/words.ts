@@ -66,10 +66,10 @@ export function once(now: BorrowNow, coin: BorrowCoin, amount: Dec): BorrowNow |
 export const theirs = ({ coins }: BorrowNow): readonly BorrowCoin[] => coins.filter((one) => sign(one.free) > 0 || sign(one.behind) > 0);
 
 export function rateSays({ yearly, owed }: BorrowNow): string {
-  if (yearly === null) return 'What it costs isn’t known right now, so nothing new is lent.';
+  if (yearly === null) return 'Interest rate unknown. New loans are paused.';
   const day = div(mul(max(owed, '100'), yearly, 'ceil'), '365', 'ceil');
-  const about = sign(owed) > 0 && cmp(owed, '100') >= 0 ? `${cents(day)} a day for what you owe` : `${cents(day)} a day for each $100`;
-  return `${share(yearly, 2)} a year, ${about}. It is counted every hour, and the rate can change.`;
+  const about = sign(owed) > 0 && cmp(owed, '100') >= 0 ? `${cents(day)} a day on your loan` : `${cents(day)} a day per $100`;
+  return `${share(yearly, 2)} a year, ${about}. Variable rate, charged hourly.`;
 }
 /** The interest so far. Something that costs never reads as nothing. */
 export const costSays = ({ cost }: BorrowNow): string => (sign(cost) > 0 && cmp(cost, '0.01') < 0 ? 'less than $0.01' : cash(noLess(cost)));
@@ -80,23 +80,22 @@ export function sellsSays(now: BorrowNow): string | null {
   if (!sells) return null;
   const only = now.coins.filter((one) => sign(one.behind) > 0);
   const [first] = only;
-  if (sells.fall === null) return 'We don’t know the price right now, so we can’t say how far it is from being sold.';
-  if (sign(sells.fall) <= 0) return 'The exchange is selling coins behind your loan now, to pay it back.';
+  if (sells.fall === null) return 'Liquidation price unknown: the coin’s price can’t be read right now.';
+  if (sign(sells.fall) <= 0) return 'Liquidation threshold reached. The exchange can sell your collateral to repay the loan.';
   if (only.length === 1 && first && sells.price) {
     const [digits, step] = cmp(sells.price, '100') < 0 ? [2, '0.01'] : [0, '1'];
-    return `If ${first.coin} falls below $${price(round(sells.price, digits, 'ceil'), step)}, ${isNear(sells.fall) ? 'less than 1%' : falls(sells.fall)} from here, the exchange sells some of the ${first.coin} behind your loan, or all of it if it must, to pay it back, for up to ${lost(only)} less than its price.`;
+    return `Liquidation if ${first.coin} falls below $${price(round(sells.price, digits, 'ceil'), step)}, ${isNear(sells.fall) ? 'less than 1%' : falls(sells.fall)} from here. The exchange can sell some or all of your ${first.coin} collateral, up to ${lost(only)} below market price.`;
   }
-  return `If they fall ${isNear(sells.fall) ? 'even 1%' : falls(sells.fall)} together, the exchange sells some of the coins behind your loan, or all of them if it must, to pay it back, for up to ${lost(only)} less than their price.`;
+  return `Liquidation if your collateral falls ${isNear(sells.fall) ? 'less than 1%' : falls(sells.fall)} together. The exchange can sell some or all of it, up to ${lost(only)} below market price.`;
 }
 
 /** What stops this amount, in words. Null: nothing does. */
 export function stops(now: BorrowNow, coin: BorrowCoin, amount: Dec): string | null {
   if (now.yearly === null) return rateSays(now);
-  if (coin.price === null || coin.room === null) return `The price of ${coin.coin} isn’t known right now. Try again in a moment.`;
-  if (cmp(coin.room, now.least) < 0)
-    return `Your free ${coin.coin} isn’t enough for ${cash(now.least).replace(/\.00$/, '')}, the least there is.`;
-  if (cmp(amount, now.least) < 0) return `At least ${cash(now.least).replace(/\.00$/, '')}.`;
-  if (cmp(amount, coin.room) > 0) return `You can borrow up to ${cash(noBetter(coin.room))} on your ${coin.coin}.`;
+  if (coin.price === null || coin.room === null) return `${coin.coin} price unknown right now. Try again in a moment.`;
+  if (cmp(coin.room, now.least) < 0) return `Not enough free ${coin.coin} for the minimum loan of ${cash(now.least).replace(/\.00$/, '')}.`;
+  if (cmp(amount, now.least) < 0) return `Minimum ${cash(now.least).replace(/\.00$/, '')}.`;
+  if (cmp(amount, coin.room) > 0) return `Maximum ${cash(noBetter(coin.room))} against your ${coin.coin}.`;
   return null;
 }
 /** When the exchange would sell once so much is borrowed, in the words that stand there afterwards. */
@@ -104,21 +103,21 @@ export function wouldSell(now: BorrowNow, coin: BorrowCoin, amount: Dec): string
   const then = once(now, coin, amount),
     says = then && sellsSays(then);
   if (!says || sign(now.owed) === 0) return says;
-  return `With this too: ${says.charAt(0).toLowerCase()}${says.slice(1)}`;
+  return `After this loan: ${says.charAt(0).toLowerCase()}${says.slice(1)}`;
 }
 /** What it takes, before anybody signs. */
 export function takesSays(now: BorrowNow, coin: BorrowCoin, amount: Dec): string | null {
   const needs = takes(now, coin, amount);
   if (needs === null) return null;
   return sign(needs) === 0
-    ? 'What stands behind your loan is enough for this too.'
-    : `${many(needs, coin.coin)} stands behind it. It stays yours, and you can’t sell it until you have paid back.`;
+    ? 'No extra collateral needed.'
+    : `${many(needs, coin.coin)} as collateral. Locked until repayment or liquidation.`;
 }
 /** Whether so much can go back now. */
 export function backStops(now: BorrowNow, amount: Dec): string | null {
-  if (sign(amount) <= 0) return 'Say how much.';
+  if (sign(amount) <= 0) return 'Enter an amount.';
   const pays = min(amount, now.owed);
   if (now.mayLeave !== null && cmp(pays, now.mayLeave) > 0)
-    return `Only ${cash(noBetter(max(now.mayLeave, '0')))} is free in your trading account. Move dollars there first, or pay back less.`;
+    return `Only ${cash(noBetter(max(now.mayLeave, '0')))} available in Trading. Transfer dollars there first, or repay less.`;
   return null;
 }

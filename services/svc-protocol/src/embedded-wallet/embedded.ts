@@ -40,6 +40,8 @@ export interface EmbeddedWalletRow {
   readonly providerWalletId: string;
   readonly address: Address;
   readonly test: boolean;
+  /** The passkey that opens it, as the browser names it. */
+  readonly credentialId?: string;
   readonly createdAt: Date;
   readonly backedUpAt?: Date | null;
 }
@@ -247,6 +249,7 @@ async function madeAt(
     providerWalletId: wallet.walletId,
     address: getAddress(wallet.address),
     test: adapter.info.test,
+    ...(input.passkey ? { credentialId: input.passkey.credentialId } : {}),
     createdAt: now,
   };
 }

@@ -108,6 +108,8 @@ const FROZEN = storySeeds({
   failed: [],
   about: ['services/svc-protocol/src/keeper', 'services/svc-protocol/src/embedded-wallet'],
 });
+/** So long the page lets nothing else of a wallet out behind something that may still come: `WAITS_MS` in the app's `last-sent.ts`. */
+const WAITS_MS = 5 * 60_000;
 /** One mistake put in on purpose, by its name. */
 const PLANT = process.env.PLANT ?? '';
 
@@ -486,6 +488,32 @@ class Story {
     }
     if (!isHeirs && (await net.state(account)).guardians.length > 0 && r.maybe(0.6)) await this.wayBack(account);
   }
+  /**
+   * A payment from right before the freeze got lost, and nobody can say whether it still comes. Another one of its number waits for it as long as the page
+   * says, and then goes in. A stop waits for nothing.
+   */
+  async runLost(order: 'limit' | 'stop'): Promise<void> {
+    const { net, ann, hal, identity } = this;
+    await this.come();
+    await this.begin(ann);
+    const account = this.accounts[0]!;
+    await this.inherits(account);
+    const pay = this.wants(this.small(account));
+    net.loses = true;
+    const out = await this.press(hal, await this.ready(hal), { order: pay.order, wish: pay });
+    expect(out?.result, 'a payment that got lost').toBe('unanswered');
+    identity.sets(hal.user, true);
+    net.loses = false;
+    const { first, second } = await net.most('limitOf', [account, this.at.coin]);
+    const lower = { aDay: String(first / USDT - 1n), perPayee: String(z.bigint().parse(second) / USDT - 1n) };
+    const wish = this.wants(order === 'stop' ? { do: order, account } : { do: order, account, asset: 'USDT', ...lower });
+    await this.goesIn(wish);
+    expect(wish.presses[0]?.out?.result, `the first ${order}`).toBe(order === 'stop' ? 'done' : 'refused');
+    expect(this.effects(pay), 'the payment from before the freeze').toEqual([]);
+    identity.sets(hal.user, false);
+    await this.judge();
+    this.once();
+  }
   /** Her phone is gone and her account is frozen. Her friends bring her back all the same, to a new key that has nothing for a fee. */
   private async wayBack(account: Address): Promise<void> {
     const { r, net, ann, identity } = this;
@@ -735,7 +763,10 @@ class Story {
     this.isDear = false;
     if (isEmpty) await tester().setBalance({ address: owner, value: parseEther('1') });
   }
-  /** It is in after four presses at the most, the last two with every answer. */
+  /**
+   * It is in after four presses at the most, the last two with every answer. Behind something that may still come the page says until when nothing else goes.
+   * Once that time is over it has three more. A stop and a sign of life get no time.
+   */
   private async goesIn(wish: Wish): Promise<void> {
     const { net, her } = this;
     const quiet = net.quiet;
@@ -744,12 +775,20 @@ class Story {
       await net.walk();
       return this.effects(wish).length > 0;
     };
-    for (let n = 0; n < 4 && !(await isThere()); n += 1) {
-      if (n >= 2) net.quiet = true;
+    const isUrgent = wish.order.do === 'stop' || wish.order.do === 'alive';
+    let hasWaited = false;
+    for (let left = 4; left > 0 && !(await isThere()); left -= 1) {
+      if (left <= 2 || hasWaited) net.quiet = true;
       if (this.isDear) await net.costs(this.dearest);
       const tab = await this.ready(her);
       await her.as(() => tab.look());
-      await this.press(her, tab, { order: wish.order, wish });
+      const out = await this.press(her, tab, { order: wish.order, wish });
+      if (isUrgent || hasWaited || out?.result !== 'refused' || out.code !== 'wallet.in_doubt') continue;
+      hasWaited = true;
+      left = 4;
+      this.say('   and it waits as long as the page says');
+      count('waits behind something from before the freeze');
+      await net.pass(WAITS_MS / 1000 + 1);
     }
     net.quiet = quiet;
     if (net.tell && !(await isThere()))
@@ -2028,6 +2067,18 @@ describe.skipIf(!reachable)('random stories of protected money', () => {
       } catch (err) {
         throw new Error(`seed ${seed}: ${err instanceof Error ? err.message : String(err)}\n${story.log.join('\n')}`, { cause: err });
       }
+    },
+    120_000,
+  );
+
+  // Catches: a lower limit that never goes in once a payment got lost right before the freeze, and a stop that waits behind one (1 January 2027).
+  it.each(['limit', 'stop'] as const)(
+    'a payment got lost right before the freeze, and the %s goes in',
+    async (order) => {
+      const story = new Story(numbers(5), { ...at, everyday: 'test' });
+      await story.runLost(order).catch((err: unknown) => {
+        throw new Error(`${err instanceof Error ? err.message : String(err)}\n${story.log.join('\n')}`, { cause: err });
+      });
     },
     120_000,
   );

@@ -1,8 +1,8 @@
 /**
- * "Tell us" on the beta: one small button at the edge of every screen. Press, talk or type, Send. beta-front.mjs puts this file into the page and
- * beta-tell.mjs keeps what comes; the product itself has none of it.
+ * Feedback on the beta: the app leaves a button for it in its top bar, and ⌥T (Alt T) opens the same bubble. Type, Enter, type the next. beta-front.mjs puts
+ * this file into the page and beta-tell.mjs keeps what comes; the product itself has only the empty place.
  *
- * The screen is copied before the sheet opens. Everything is written down in this browser as it is said, so a lock, another app or a closed page loses
+ * The screen is copied before the bubble opens. Everything is written down in this browser as it is said, so a closed bubble, a lock or a closed page loses
  * nothing, and "Sent" stands there only once the beta's machine has it all.
  */
 (() => {
@@ -23,6 +23,22 @@
     } catch {
       return null;
     }
+  };
+  /** What was typed is down before the next letter. The store behind it takes a moment, and a page that is reloaded doesn't wait for it. */
+  const TYPED = 'beta-tell-typed-';
+  const jotted = () => {
+    try {
+      return Object.keys(localStorage).flatMap((key) => (key.startsWith(TYPED) ? [JSON.parse(localStorage.getItem(key))] : []));
+    } catch {
+      return [];
+    }
+  };
+  const jot = ({ id, bubble, me, at, typed, answers, page }) =>
+    kept(TYPED + id, JSON.stringify({ id, bubble, me, state: 'draft', at, typed, parts: [], answers, page, errors: [] }));
+  const unjot = (id) => {
+    try {
+      localStorage.removeItem(TYPED + id);
+    } catch {}
   };
 
   // ---------------------------------------------------------------- what goes wrong in the page, the last few
@@ -94,6 +110,7 @@
       await inBase('bits', 'readwrite', (s) => s.delete(IDBKeyRange.bound(from, `${from}\uffff`))).catch(() => {});
       if (name) return;
       memory.said.delete(id);
+      unjot(id);
       await inBase('said', 'readwrite', (s) => s.delete(id)).catch(() => {});
     },
   };
@@ -324,187 +341,108 @@
   const host = document.createElement('div');
   host.id = 'beta-tell';
   const shade = host.attachShadow({ mode: 'open' });
-  const MIC =
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
-  const CROSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
-  const PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+  const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  const MIC = icon('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>');
+  const CROSS = icon('<path d="m6 6 12 12M18 6 6 18"/>');
+  const PLUS = icon('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 5 5 3-3 5 5"/>');
+  const UP = icon('<path d="M12 19V5m-6 6 6-6 6 6"/>');
   shade.innerHTML = `<style>
-:host{all:initial;position:fixed;inset:0;width:auto;height:auto;margin:0;padding:0;border:0;background:none;overflow:visible;pointer-events:none;z-index:2147483000;color:#eef4f1;font:400 13px/1.4 var(--f);-webkit-font-smoothing:antialiased;color-scheme:dark}
+:host{all:initial;position:fixed;inset:0;width:auto;height:auto;margin:0;padding:0;border:0;background:none;overflow:visible;pointer-events:none;z-index:2147483000;color:#eef1f0;font:400 13px/1.45 var(--f);-webkit-font-smoothing:antialiased;color-scheme:dark}
 *{box-sizing:border-box}[hidden]{display:none!important}
-svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
 button,label,textarea{font:inherit;color:inherit;margin:0;pointer-events:auto;-webkit-tap-highlight-color:transparent}
 button,label{cursor:pointer;touch-action:manipulation}
-:focus{outline:none}:focus-visible{outline:2px solid #dfeae6;outline-offset:2px}
-.tab{position:absolute;right:0;width:var(--hit);height:52px;padding:0;border:0;background:none;touch-action:none;user-select:none;-webkit-user-select:none}
-.tab i{position:absolute;right:0;top:3px;bottom:3px;width:var(--wide);display:grid;place-items:center;border:1px solid #ffffff52;border-right:0;border-radius:5px 0 0 5px;background:linear-gradient(#333b39f5,#1c2220f5);box-shadow:0 2px 12px #0009;color:#f1f6f4;transition:width .14s,background .14s}
-.tab svg{width:11px;height:11px}
-.tab{transition:opacity .12s}.tab.away,.tab.typing,.tab[aria-expanded=true]{opacity:0;pointer-events:none;visibility:hidden}.tab.thin svg{display:none}
-.tab:active i,.tab.held i{width:calc(var(--wide) + 5px);background:#2c3432}
-@media (hover:hover){.tab:hover i{width:26px;background:#2c3432;color:#fff}.tab:hover svg{width:14px;height:14px}}
-.tab.on i{background:linear-gradient(#8cf0c0,#57cf98);border-color:#b6f7d6;color:#06130d;box-shadow:0 0 0 1px #06130d,0 0 calc(4px + 16px*var(--loud,0)) #7ee8b5cc}
-.tab.on:hover i{background:#8cf0c0;color:#06130d}
-.dot{position:absolute;right:calc(var(--wide) - 4px);top:0;width:8px;height:8px;border-radius:50%;background:#7ee8b5;box-shadow:0 0 0 2px #0b0f0e}
-.sheet{position:absolute;pointer-events:auto;width:340px;right:12px;padding:12px;border-radius:9px;border:1px solid #ffffff2e;background:linear-gradient(#1a201ff5,#0c100ff7);box-shadow:0 18px 60px #000c,inset 0 1px 0 #ffffff12;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
-.phone .sheet{left:8px;right:8px;width:auto;padding:14px;font-size:14px}
-.top{display:flex;align-items:center;gap:8px}.top b{flex:1;font-weight:600}
-.time{color:#9fb0aa;font-variant-numeric:tabular-nums}
-.x{width:28px;height:28px;margin:-6px -6px -6px 0;padding:0;display:grid;place-items:center;border:0;background:none;color:#9fb0aa}
-.phone .x{width:44px;height:44px;margin:-12px -12px -12px 0}
-.x:hover{color:#fff}
-.ours{margin:10px 0 0;padding:9px 10px;border-radius:6px;background:#ffffff0d;border-left:2px solid #7ee8b5;white-space:pre-wrap;overflow-wrap:anywhere}
-.ours .to{display:block;margin:6px 0 0;padding:0;border:0;background:none;color:#9fb0aa;text-decoration:underline;text-underline-offset:3px;min-height:24px}.ours .to.on{color:#7ee8b5;text-decoration:none}
-.ours small{display:block;color:#9fb0aa;font-size:12px;margin-bottom:3px}
-.talk{display:flex;align-items:center;gap:10px;margin:10px 0 0}
-.mic{flex:none;width:34px;height:34px;padding:0;display:grid;place-items:center;border-radius:7px;border:1px solid #ffffff2e;background:#ffffff0a;color:#9fb0aa}
-.phone .mic{width:44px;height:44px}
-.mic.on{color:#7ee8b5;border-color:#7ee8b599;background:#7ee8b51a}
-canvas{flex:1;min-width:0;height:34px}
-.note{margin:8px 0 0;color:#c4d0cc}.note:empty{display:none}
-.row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 0;color:#9fb0aa;font-size:12px}
-.pic{position:relative;height:56px;min-width:26px;border-radius:5px;border:1px solid #ffffff2e;background:#ffffff0a;overflow:hidden}
-.pic img{height:100%;max-width:104px;display:block;object-fit:cover}
-.pic button{position:absolute;inset:0;width:100%;padding:0;border:0;background:#0009;color:#fff;display:grid;place-items:center;opacity:0}
-.pic button:hover,.pic button:focus-visible{opacity:1}
-.phone .pic button{opacity:1;background:none;place-items:start end}.phone .pic svg{width:16px;height:16px;padding:2px;background:#000b;border-radius:0 0 0 4px}
-.add{height:56px;width:36px;display:grid;place-items:center;border-radius:5px;border:1px dashed #ffffff4d;color:#c4d0cc;position:relative}
-.phone .add{width:46px}
-.add:hover{color:#fff;border-color:#ffffff80}
-.add input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;font-size:0}
-.add:focus-within{outline:2px solid #dfeae6;outline-offset:2px}
-textarea{display:block;width:100%;margin:10px 0 0;padding:8px 10px;min-height:36px;max-height:40vh;resize:none;border-radius:6px;border:1px solid #ffffff24;background:#0006;field-sizing:content}
-.phone textarea{font-size:16px;min-height:44px}
-textarea:focus-visible{outline:none;border-color:#ffffff66}
-textarea::placeholder{color:#8b9994;opacity:1}
-.acts{display:flex;gap:8px;margin:10px 0 0}
-.send,.other{flex:1;min-height:36px;padding:0 12px;border-radius:6px;font-weight:600;border:1px solid #dfeae6a6;background:linear-gradient(#39413f,#242a28)}
-.other{border-color:#ffffff2e;background:#ffffff0a;font-weight:500}
-.phone .send,.phone .other{min-height:46px}
-.send:hover,.other:hover{background:linear-gradient(#454e4b,#2d3432)}
-.line{position:absolute;right:calc(var(--wide) + 10px);max-width:min(300px,calc(100vw - 50px));margin:0;padding:8px 12px;border-radius:7px;border:1px solid #ffffff2e;background:#141918f7;box-shadow:0 8px 30px #000a;pointer-events:auto}
-.line button{border:0;background:none;padding:4px 0 4px 10px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+:focus{outline:none}:focus-visible{outline:2px solid #dfe5e2;outline-offset:1px}
+.sheet,.line{position:absolute;pointer-events:auto;border:1px solid #ffffff2b;border-radius:10px;background:linear-gradient(#1b2120f2,#0e1211f5);box-shadow:0 18px 60px #000c,inset 0 1px 0 #ffffff14;-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px)}
+.flat .sheet,.flat .line{border-radius:5px;background:#1a1c1f;border-color:#3a3d42;box-shadow:0 14px 40px #000b;-webkit-backdrop-filter:none;backdrop-filter:none}
+.sheet{width:348px;padding:10px;display:flex;flex-direction:column;gap:9px}
+.phone .sheet{width:auto;left:8px;right:8px;font-size:15px}
+.ours{padding:1px 2px 1px 10px;border-left:2px solid #7ee8b5;white-space:pre-wrap;overflow-wrap:anywhere}
+.said{display:flex;flex-direction:column;gap:7px;overflow-y:auto;max-height:min(38vh,300px);padding:2px 2px 0;overscroll-behavior:contain}.said:empty{display:none}
+.said p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.said small{display:block;color:#98a5a0;font-size:11.5px}.said small.ok{color:#7ee8b5}
+.box{border:1px solid #ffffff26;border-radius:7px;background:#0007}.flat .box{border-radius:4px;background:#0f1113;border-color:#34373c}
+.box:focus-within{border-color:#ffffff61}
+textarea{display:block;width:100%;padding:9px 10px;min-height:58px;max-height:34vh;resize:none;border:0;background:none;field-sizing:content}
+textarea:focus-visible{outline:none}textarea::placeholder{color:#8b9793;opacity:1}
+.phone textarea{font-size:16px}
+.talk{display:flex;align-items:center;gap:9px;padding:0 10px 8px;color:#b9c6c1;font-variant-numeric:tabular-nums}
+canvas{flex:1;min-width:0;height:26px}
+.row{display:flex;flex-wrap:wrap;gap:6px;padding:0 10px 9px}.row:empty{display:none}
+.pic{position:relative;height:44px;min-width:24px;border-radius:4px;border:1px solid #ffffff2e;background:#ffffff0a;overflow:hidden}
+.pic img{height:100%;max-width:92px;display:block;object-fit:cover}
+.pic button{position:absolute;right:0;top:0;padding:2px;border:0;border-radius:0 0 0 4px;background:#000c;color:#fff}.pic svg{width:12px;height:12px}
+.phone .pic{height:52px}.phone .pic svg{width:18px;height:18px}
+.acts{display:flex;align-items:center;gap:4px}
+.acts>button,.acts>label{height:30px;min-width:32px;padding:0 7px;display:flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:5px;background:none;color:#b9c6c1;position:relative}
+.phone .acts>button,.phone .acts>label{height:44px;min-width:44px}
+.acts>button:hover,.acts>label:hover{background:#ffffff14;color:#fff}
+.acts input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0}
+.acts label:focus-within{outline:2px solid #dfe5e2}
+.acts .mic.on{color:#7ee8b5;background:#7ee8b51f}
+.acts .gap{flex:1}
+.acts .send{color:#0b0f0e;background:#e6ecea;font-weight:600;padding:0 9px}.acts .send:hover{background:#fff;color:#0b0f0e}
+.x{padding:2px;border:0;background:none;color:#98a5a0}.x:hover{color:#fff}.x svg{width:13px;height:13px}
+.note{margin:0;padding:0 2px;color:#c4cfcb}.note:empty{display:none}
+.to{align-self:flex-start;padding:0 2px;border:0;background:none;color:#7ee8b5;text-decoration:underline;text-underline-offset:3px}
+.line{max-width:min(320px,calc(100vw - 16px));margin:0;padding:8px 12px}
 </style>
-<button type="button" class="tab" data-do="tab" aria-label="Tell us"><i>${MIC}</i><span class="dot" hidden></span></button>
-<div class="sheet" role="dialog" aria-label="Tell us" hidden></div>
-<p class="line" role="status" hidden></p>`;
+<div class="all"><section class="sheet" role="dialog" aria-label="Feedback" hidden></section><p class="line" role="status" hidden></p></div>`;
   const $ = (q) => shade.querySelector(q);
-  const tab = $('.tab'),
+  const all = $('.all'),
     sheet = $('.sheet'),
     line = $('.line');
-  sheet.classList.toggle('phone', phone);
-  const wrap = document.createElement('div');
-  wrap.className = phone ? 'phone' : 'desk';
-  wrap.append(sheet);
-  shade.append(wrap);
+  all.classList.toggle('phone', phone);
   const made = (html) => {
     const t = document.createElement('template');
     t.innerHTML = html;
     return t.content.firstElementChild;
   };
+  // What the app's own button shows of it. The app knows only that somebody takes feedback here.
+  const marks = document.createElement('style');
+  marks.textContent = `button[data-tell]{position:relative}html[data-feedback~=news] button[data-tell]::after{content:"";position:absolute;right:-3px;top:-3px;width:8px;height:8px;border-radius:50%;background:#7ee8b5;box-shadow:0 0 0 2px #0b0f0e}html[data-feedback~=open] button[data-tell]{background:#ffffff24;color:#fff}`;
+  const mark = () => {
+    const now_ = [!sheet.hidden && 'open', letters.some((l) => !l.seen) && 'news'].filter(Boolean).join(' ');
+    if (document.documentElement.dataset.feedback !== now_) document.documentElement.dataset.feedback = now_;
+  };
+
+  // ---------------------------------------------------------------- the key
+  const mac = /Mac|iP(?:hone|ad|od)/.test(navigator.platform || navigator.userAgent);
+  const KEY = mac ? '⌥T' : 'Alt T';
+  const alone = () => Boolean(navigator.standalone || matchMedia('(display-mode: standalone)').matches);
+  /** AltGraph writes letters on many keyboards, and on a Mac ⌥ counts as both. A browser keeps ⌘T for a new tab and no page hears it. Where the app has a window of its own it arrives, and means this. */
+  const isKey = (e) =>
+    e.code === 'KeyT' &&
+    !e.shiftKey &&
+    ((e.altKey && !e.metaKey && !e.ctrlKey && (mac || !e.getModifierState?.('AltGraph'))) ||
+      (!e.altKey && e.metaKey === mac && e.ctrlKey === !mac && alone()));
 
   // ---------------------------------------------------------------- where it stands
-  const PRESSED =
-    'button,a[href],input,select,textarea,summary,label,[role=button],[role=tab],[role=slider],[role=menuitem],[role=option],[role=switch],[role=checkbox],[role=separator],[contenteditable=true]';
-  const NEAR = 'beta-tell-place';
-  const TALL = 52;
-  const WIDE = phone ? 15 : 14;
-  let y = null;
-  const wantedY = () => Math.round((Number(kept(NEAR)) || 0.53) * innerHeight);
-  const held = (at) => Math.max(8, Math.min(innerHeight - TALL - 8, at));
-  /** What lies under the last `wide` points of the screen beside the button. */
-  const under = (top, wide) => {
-    const found = new Set();
-    for (const x of [innerWidth - 2, innerWidth - wide + 1])
-      for (let down = 4; down < TALL; down += 9) {
-        const el = document.elementsFromPoint(x, top + down).find((one) => one !== host);
-        if (el) found.add(el);
-      }
-    return found;
-  };
-  const written = document.createRange();
-  const hasWords = (el, top) =>
-    [...el.childNodes].some((node) => {
-      if (node.nodeType !== 3 || !node.data.trim()) return false;
-      written.selectNodeContents(node);
-      return [...written.getClientRects()].some(
-        (r) => r.right > innerWidth - WIDE && r.left < innerWidth && r.bottom > top + 3 && r.top < top + TALL - 3,
-      );
+  const SLOT = 'button[data-tell]';
+  /** The app's button as it can be seen now. One behind a sheet of the app doesn't count. */
+  const button = () =>
+    [...document.querySelectorAll(SLOT)].find((one) => {
+      const r = one.getBoundingClientRect();
+      if (!r.width || one.closest('[inert]')) return false;
+      const on = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !on || on === host || one.contains(on);
     });
-  const FREE = 0.09;
-  /** What it would take away here: a word or a number, or something to press. A row as wide as the screen can still be pressed beside it. */
-  const covers = (top) => {
-    let worst = 0;
-    for (const el of under(top, WIDE)) {
-      const part = el.closest(PRESSED),
-        box = part?.getBoundingClientRect(),
-        share = box?.width ? (Math.min(box.right, innerWidth) - Math.max(box.left, innerWidth - WIDE)) / box.width : 0;
-      // Numbers may be drawn at the edge of a chart.
-      worst = Math.max(worst, share > FREE ? 1 + share : share, hasWords(el, top) ? 1 : 0, el.localName === 'canvas' ? 0.3 : 0);
-    }
-    return worst;
-  };
-  let searched = { at: -1e9, bad: -1 };
-  const stand = (again = false) => {
-    if (!host.isConnected || drag || !sheet.hidden) return;
-    const want = held(wantedY());
-    let best = again || y === null ? want : held(y),
-      bad = covers(best);
-    // Where no place is free, looking again every second would only cost the desk time.
-    if (bad > FREE && (again || bad !== searched.bad || performance.now() - searched.at > 10_000)) {
-      for (let off = 12; bad > FREE && off < innerHeight; off += 12)
-        for (const at of [want - off, want + off]) {
-          if (at !== held(at) || bad <= FREE) continue;
-          const now = covers(at);
-          if (now < bad) [best, bad] = [at, now];
-        }
-      searched = { at: performance.now(), bad };
-    }
-    if (best !== y) {
-      y = best;
-      tab.style.top = `${y}px`;
-    }
-    const thin = bad >= 1;
-    tab.classList.toggle('thin', thin);
-    host.style.setProperty('--wide', thin ? '7px' : `${WIDE}px`);
-    // A finger gets more room than it sees, but never over something of the app.
-    host.style.setProperty(
-      '--hit',
-      phone && !thin && ![...under(y, 30)].some((el) => el.closest(PRESSED)) ? '30px' : thin ? '7px' : `${WIDE}px`,
-    );
-    level();
-  };
-  /** While what lies under it moves, it isn't there: nothing is covered on the way, and a finger that scrolls never meets it. */
-  let back = null,
-    moving = -1e9;
-  const leave = (e) => {
-    const el = e.target === document ? document.documentElement : e.target,
-      by = performance.now();
-    if (by - moving > 1_500 || !el?.getBoundingClientRect) return;
-    const box = el.getBoundingClientRect();
-    if (el !== document.documentElement && (box.right < innerWidth - WIDE || box.bottom < y || box.top > y + TALL)) return;
-    moving = by;
-    tab.classList.add('away');
-    clearTimeout(back);
-    back = setTimeout(() => {
-      stand();
-      tab.classList.remove('away');
-    }, 450);
-  };
   /** How much of the screen a phone's keyboard takes. */
   const keyboard = () => {
     const seen = window.visualViewport;
     return phone && seen ? Math.max(0, innerHeight - seen.height * seen.scale - seen.offsetTop) : 0;
   };
-  /** The sheet beside the button on a computer, at the lower edge of a phone, over its keyboard. */
   const level = () => {
-    line.style.top = `${held(y ?? 0) + 8}px`;
-    // Whoever types a size has no use for it, and the keyboard pushes everything else together.
-    tab.classList.toggle('typing', keyboard() > 120);
-    if (sheet.hidden) return;
-    if (phone) {
-      const lost = keyboard();
-      sheet.style.bottom = lost > 60 ? `${lost + 8}px` : 'calc(env(safe-area-inset-bottom, 0px) + 8px)';
-    } else sheet.style.top = `${Math.max(8, Math.min(innerHeight - sheet.offsetHeight - 8, (y ?? 0) - 40))}px`;
+    // The desk draws its whole page larger or smaller. This keeps its own size and measures as the screen does.
+    const drawn = host.currentCSSZoom ?? 1;
+    all.style.zoom = drawn === 1 ? '' : String(1 / drawn);
+    for (const one of [sheet, line]) {
+      if (one.hidden) continue;
+      const r = button()?.getBoundingClientRect() ?? { left: innerWidth, bottom: 46 },
+        room = innerHeight - keyboard() - 8;
+      if (one === line || !phone) one.style.left = `${Math.max(8, Math.min(r.left, innerWidth - one.offsetWidth - 8))}px`;
+      one.style.top = `${Math.max(8, Math.min(r.bottom + 7, room - one.offsetHeight))}px`;
+    }
   };
 
   /** A sheet of the app that shuts out everything beside it would shut this out too, so it goes inside the one on top. */
@@ -530,6 +468,7 @@ textarea::placeholder{color:#8b9994;opacity:1}
       try {
         host.showPopover();
       } catch {}
+    level();
   };
   const opens = window.HTMLDialogElement?.prototype;
   if (opens?.showModal) {
@@ -537,24 +476,104 @@ textarea::placeholder{color:#8b9994;opacity:1}
     opens.showModal = function (...given) {
       const got = was.apply(this, given);
       modals.push(this);
-      queueMicrotask(() => (settle(), stand()));
+      queueMicrotask(settle);
       return got;
     };
   }
 
-  // ---------------------------------------------------------------- one message
-  let now = null; // the one that is being said
-  let me = kept('beta-tell-me');
+  // ---------------------------------------------------------------- one bubble, and the message that is being written in it
+  let bubble = null; // {id, letter, from}
+  let now = null;
+  let drafts = []; // what was written and not sent, for the next bubble
+  /**
+   * Who is signed in, as the beta's door says it to this page. Null: nobody has said yet. Two people may use one browser, so what is stored here is shown
+   * and sent only for exactly this person, and each time a bubble opens the door is asked again.
+   */
+  let me = null;
+  /** What was begun here since the door was last asked. It belongs to whom the next answer names. */
+  const nameless = new Set();
   let letters = [];
   const save = (item) => {
-    const { id, me: whose, state, at, typed, parts, answers, page, errors: went } = item;
-    return store.put('said', id, { id, me: whose, state, at, typed, parts, answers, page, errors: went });
+    const { id, bubble: of, me: whose, state, at, typed, parts, answers, page, errors: went } = item;
+    const down = store.put('said', id, { id, bubble: of, me: whose, state, at, typed, parts, answers, page, errors: went });
+    return down.then((ok) => {
+      if (ok && item.typed === typed) unjot(id);
+      return ok;
+    });
   };
   const whole = (item) => item.parts.filter((p) => p.size > 0);
+  const own = (item) => item.typed.trim() !== '' || item.parts.some((p) => p.name !== 'screen' && p.size > 0);
   /** The one that is running has written down its own length up to the last piece, so it is counted by the clock alone. */
   const seconds = (item) =>
     item.parts.reduce((sum, p) => sum + (p === mic?.part ? 0 : (p.seconds ?? 0)), 0) + (mic?.item === item ? mic.sofar() : 0);
-  const busy = () => (now ? (host.dataset.busy = '') : delete host.dataset.busy);
+  /** While somebody says something, the page isn't reloaded away under them. */
+  const busy = () => (bubble ? (host.dataset.busy = '') : delete host.dataset.busy);
+  const copied = () => {
+    try {
+      return copyOf();
+    } catch (e) {
+      wrong(`The screen could not be copied: ${e?.message}`);
+      return null;
+    }
+  };
+  const placeNow = () => ({
+    where: location.pathname + location.search,
+    title: document.title.slice(0, 120),
+    screen: `${innerWidth}×${innerHeight} @${Math.round((devicePixelRatio || 1) * 100) / 100}`,
+    touch: phone,
+    installed: alone(),
+    language: navigator.language,
+    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    net: navigator.onLine === false ? 'offline' : (navigator.connection?.effectiveType ?? ''),
+    since: Math.round(performance.now() / 1000),
+  });
+  const fill = () => {
+    now = {
+      id: fresh(),
+      bubble: bubble.id,
+      me: bubble.sure ? me : null,
+      state: 'draft',
+      at: 0,
+      typed: '',
+      parts: [],
+      urls: {},
+      answers: bubble.letter?.id ?? null,
+      page: null,
+      errors: [],
+    };
+    if (!now.me) nameless.add(now);
+    void hold(now);
+  };
+  /** The first letter, word or picture: from here on it is a message, and this is the moment it is about. */
+  function begin(item) {
+    if (item.at) return;
+    const shot = bubble?.shot;
+    if (bubble) bubble.shot = null;
+    item.at = Date.now();
+    item.page = placeNow();
+    item.errors = errors.slice();
+    // The recorder marks the moment on its tape, and hands over what was pressed until now.
+    dispatchEvent(new CustomEvent('intafaced:told', { detail: item.id }));
+    const part = { name: 'screen', type: 'image/webp', size: 0 };
+    item.parts.push(part);
+    item.shot = after(0)
+      .then(() => picture(shot ?? copied()))
+      .then(async (blob) => {
+        if (!blob || !item.parts.includes(part)) return;
+        Object.assign(part, { type: blob.type, size: blob.size });
+        await store.put('bits', `${item.id}/screen/0`, blob);
+        item.urls.screen = URL.createObjectURL(blob);
+      })
+      .catch((e) => {
+        item.parts = item.parts.filter((p) => p !== part);
+        item.errors.push({ at: Date.now(), words: `The picture of the screen failed: ${e?.message}` });
+        if (now === item) say(`Your screen didn’t come along. ${phone ? 'Add' : 'Paste'} a screenshot if it helps.`);
+      })
+      .then(() => {
+        if (now === item) pictures();
+        return save(item);
+      });
+  }
 
   // ---- talking
   let mic = null;
@@ -580,8 +599,9 @@ textarea::placeholder{color:#8b9994;opacity:1}
     }
     item.asking = false;
     const track = stream.getAudioTracks()[0];
-    // They sent it, or closed the sheet, while the browser was still asking.
+    // They sent it, or closed the bubble, while the browser was still asking.
     if (now !== item || !track) return stream.getTracks().forEach((t) => t.stop());
+    begin(item);
     const type = TYPES.find((t) => MediaRecorder.isTypeSupported?.(t));
     let recorder;
     try {
@@ -617,11 +637,7 @@ textarea::placeholder{color:#8b9994;opacity:1}
           item.cut = true;
           say(part.seconds > 1 ? 'It was cut off. What you said is still here.' : 'It was cut off before we heard anything.');
         } else if (why === 'full') say('That’s ten minutes. Send it, then go on.');
-        else if (why === 'by hand') say('');
-        if (folded()) {
-          told(why === 'cut' ? 'It was cut off.' : 'That’s ten minutes.', { do: 'tab', words: 'Send what you said' }, 20_000);
-          listening();
-        }
+        else say('');
         draw();
       }
       if (recorder.state !== 'inactive')
@@ -635,10 +651,6 @@ textarea::placeholder{color:#8b9994;opacity:1}
       stream.getTracks().forEach((t) => t.stop());
       ears.end();
       await Promise.all(writes);
-      if (why === 'nothing') {
-        item.parts = item.parts.filter((p) => p !== part);
-        await store.drop(item.id, part.name);
-      }
       await save(item);
       if (now === item) draw();
       return ended;
@@ -694,34 +706,30 @@ textarea::placeholder{color:#8b9994;opacity:1}
     };
   }
 
-  // ---- the sheet
-  let ticking = null;
+  // ---- the bubble
   function say(words) {
     if (now) now.note = words;
     const p = $('.note');
     if (p) p.textContent = words;
     level();
   }
+  let ticking = null;
   function draw() {
-    const item = now;
-    if (!item) return;
-    const time = $('.time'),
-      button = $('.mic');
-    if (!time) return;
-    const s = seconds(item);
-    if (folded()) {
-      mic?.ears.look();
-      host.style.setProperty('--loud', String(Math.min(1, mic?.ears.past.at(-1) ?? 0)));
-      const words = mic ? `Listening, ${clock(s)}. Press to finish` : 'Press to send what you said';
-      if (tab.title !== words) tab.title = words;
-      tab.setAttribute('aria-label', words);
-      if (mic && s >= MOST.voice) void mic.stop('full');
-      else if (mic?.dead()) void mic.stop('cut');
-      return;
-    }
-    time.textContent = s >= 0.5 || mic ? clock(s) : '';
-    button.classList.toggle('on', Boolean(mic));
-    button.setAttribute('aria-label', mic ? 'Stop the microphone' : s ? 'Go on talking' : 'Talk');
+    const item = now,
+      row = $('.talk');
+    if (!item || !row) return;
+    const s = seconds(item),
+      shown = !row.hidden;
+    row.hidden = !mic && s < 0.5;
+    if (shown === row.hidden) level();
+    $('.time').textContent = clock(s);
+    const pressed = $('.mic');
+    pressed.classList.toggle('on', Boolean(mic));
+    pressed.setAttribute('aria-label', mic ? 'Stop the microphone' : s ? 'Go on talking' : 'Talk');
+    $('[data-do=unsay]').hidden = Boolean(mic);
+    clearTimeout(ticking);
+    if (mic) ticking = setTimeout(draw, 90);
+    if (row.hidden) return;
     const paper = $('canvas'),
       box = paper.getBoundingClientRect(),
       sharp = devicePixelRatio || 1,
@@ -730,8 +738,10 @@ textarea::placeholder{color:#8b9994;opacity:1}
       paper.width = Math.round(box.width * sharp);
       paper.height = Math.round(box.height * sharp);
     }
-    if (mic) mic.ears.look();
-    if (mic) item.wave = mic.ears.past;
+    if (mic) {
+      mic.ears.look();
+      item.wave = mic.ears.past;
+    }
     const past = item.wave ?? [],
       step = 5,
       many = Math.floor(box.width / step);
@@ -751,308 +761,278 @@ textarea::placeholder{color:#8b9994;opacity:1}
   function pictures() {
     const row = $('.row');
     if (!row || !now) return;
-    row.querySelectorAll('.pic').forEach((one) => one.remove());
-    const add = $('.add');
-    for (const part of now.parts.filter((p) => p.type?.startsWith('image/') || p.making)) {
-      const one = made(
-        `<span class="pic"><button type="button" data-do="drop" aria-label="Leave this picture out">${CROSS}</button></span>`,
-      );
-      one.firstElementChild.dataset.name = part.name;
-      const url = now.urls?.[part.name];
-      if (url) {
-        const img = new Image();
-        img.src = url;
-        img.alt = '';
-        one.prepend(img);
-      }
-      add.before(one);
-    }
-    $('.whose').textContent = now.parts.some((p) => p.name === 'screen')
-      ? 'Your screen. Add pictures if you like.'
-      : 'Add pictures if you like.';
-  }
-  /** They go on trading and think aloud: the sheet is away, the microphone isn't, and the button says so. */
-  const folded = () => Boolean(now) && sheet.hidden;
-  const listening = () => {
-    tab.classList.toggle('on', folded() && Boolean(mic));
-    dots();
-  };
-  const fold = () => {
-    sheet.hidden = true;
-    tab.setAttribute('aria-expanded', 'false');
-    stand();
-    listening();
-    told('Go on. We’re listening.', null, 3_000);
-  };
-  const unfold = () => {
-    sheet.hidden = false;
-    line.hidden = true;
-    tab.setAttribute('aria-expanded', 'true');
-    tab.removeAttribute('title');
-    listening();
+    row.replaceChildren(
+      ...now.parts
+        .filter((p) => p.type.startsWith('image/') && now.urls[p.name])
+        .map((part) => {
+          const one = made(
+              `<span class="pic"><button type="button" data-do="drop" aria-label="Leave ${part.name === 'screen' ? 'your screen' : 'this picture'} out">${CROSS}</button></span>`,
+            ),
+            img = new Image();
+          one.firstElementChild.dataset.name = part.name;
+          img.src = now.urls[part.name];
+          img.alt = '';
+          one.title = part.name === 'screen' ? 'Your screen as it was' : '';
+          one.prepend(img);
+          return one;
+        }),
+    );
     level();
-    draw();
-    $('.send').focus({ preventScroll: true });
-  };
-  /** The letters the app itself is written with here. The page around it names none. */
+  }
+  /** The letters the app itself is written with here, and whether this is the flat desk. */
   const letterhead = () => {
-    const from = [...document.querySelectorAll('button,p,h1,h2,b,span')].find((el) => el !== host && el.getClientRects().length),
+    const from =
+        button() ?? [...document.querySelectorAll('button,p,h1,h2,b,span')].find((el) => el !== host && el.getClientRects().length),
       family = from ? getComputedStyle(from).fontFamily : '';
     host.style.setProperty('--f', `${/^(?:times|serif|"times)/i.test(family) || !family ? '' : `${family},`}system-ui,sans-serif`);
+    all.classList.toggle('flat', !phone && Boolean(document.querySelector('.summit')?.getClientRects().length));
   };
-  const show = (html) => {
+  /** `wants`: the question of ours they want to see once more. */
+  function open(shot, wants = null) {
+    settle();
+    bubble = { id: fresh(), letter: null, from: document.activeElement, shot, wants, sure: false };
+    fill();
+    show();
+    void bringBack(bubble);
+  }
+  /**
+   * What was not sent comes back, whatever they were asked meanwhile: under its own question while that one waits, or as a message of its own. First the
+   * door says who is here now. Without its answer, or once they have begun to write, it waits for the next bubble.
+   */
+  async function bringBack(of) {
+    if (!(await news())) return;
+    await lookBack();
+    if (bubble !== of || now.at || now.asking) return;
+    const asks = letters.find((l) => (of.wants ? l.id === of.wants : !l.seen)) ?? null,
+      old = asks ? drafts.find((one) => one.answers === asks.id) : drafts[0],
+      letter = asks ?? letters.find((l) => l.id === old?.answers) ?? null;
+    bubble.letter = letter;
+    now.answers = letter?.id ?? null;
+    if (old) {
+      now.free?.();
+      bubble.shot = null;
+      old.answers = letter?.id ?? null;
+      drafts = drafts.filter((one) => one !== old);
+      now = Object.assign(old, { bubble: bubble.id, urls: old.urls ?? {} });
+      void redraw(old);
+    }
+    if (old || letter || letters.some((l) => l.asks)) show();
+  }
+  /** Draws the bubble as it is now, with the cursor in it. */
+  function show() {
+    const { letter } = bubble;
+    busy();
     letterhead();
-    sheet.innerHTML = html;
+    const waits = !letter && letters.some((l) => l.asks && l.seen);
+    sheet.innerHTML = `<div class="ours" hidden></div>
+<div class="said" role="log" aria-label="Sent just now"></div>
+<div class="box"><textarea rows="2" enterkeyhint="send" maxlength="${MOST.typed}" aria-label="Your feedback"></textarea>
+<div class="talk" hidden><canvas aria-hidden="true"></canvas><span class="time"></span><button type="button" class="x" data-do="unsay" aria-label="Leave what you said out">${CROSS}</button></div>
+<div class="row"></div></div>
+<p class="note" role="status"></p>
+<div class="acts"><button type="button" class="mic" data-do="mic" title="Talk" aria-label="Talk">${MIC}</button><label title="Add pictures">${PLUS}<input type="file" accept="image/*" multiple aria-label="Add pictures"></label><span class="gap"></span><button type="button" class="send" data-do="send" title="${phone ? 'Send' : 'Send (Enter)'}" aria-label="Send">${UP}</button></div>
+${waits ? '<button type="button" class="to" data-do="asked">We asked you something</button>' : ''}`;
+    const field = $('textarea');
+    field.placeholder = letter?.asks ? 'Your answer' : 'What’s off, or what would you like?';
+    if (letter) {
+      $('.ours').textContent = letter.words;
+      $('.ours').hidden = false;
+      letter.seen = true;
+      void post('/seen', JSON.stringify({ id: letter.id }), { 'content-type': 'application/json' }, 10_000).catch(() => {});
+    }
+    field.value = now.typed;
     sheet.hidden = false;
     line.hidden = true;
-    tab.setAttribute('aria-expanded', 'true');
-    level();
-  };
-  const top_ = (title) =>
-    `<div class="top"><b>${title}</b><span class="time"></span><button type="button" class="x" data-do="close" aria-label="Close">${CROSS}</button></div>`;
-
-  function open(shot, answers = null) {
-    const item = {
-      id: fresh(),
-      me,
-      state: 'draft',
-      at: Date.now(),
-      typed: '',
-      parts: [],
-      urls: {},
-      answers: answers?.id ?? null,
-      page: {
-        where: location.pathname + location.search,
-        title: document.title.slice(0, 120),
-        screen: `${innerWidth}×${innerHeight} @${Math.round((devicePixelRatio || 1) * 100) / 100}`,
-        touch: phone,
-        installed: Boolean(navigator.standalone || matchMedia('(display-mode: standalone)').matches),
-        language: navigator.language,
-        zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        net: navigator.onLine === false ? 'offline' : (navigator.connection?.effectiveType ?? ''),
-        since: Math.round(performance.now() / 1000),
-      },
-      errors: errors.slice(),
-    };
-    now = item;
-    hold(item);
-    busy();
-    // The recorder marks the moment on its tape, and hands over what was pressed until now.
-    dispatchEvent(new CustomEvent('intafaced:told', { detail: item.id }));
-    if (shot) {
-      const part = { name: 'screen', type: 'image/webp', size: 0, making: true };
-      item.parts.push(part);
-      item.shot = picture(shot)
-        .then(async (blob) => {
-          if (!blob || !item.parts.includes(part)) return;
-          Object.assign(part, { type: blob.type, size: blob.size });
-          await store.put('bits', `${item.id}/screen/0`, blob);
-          item.urls.screen = URL.createObjectURL(blob);
-        })
-        .catch((e) => {
-          item.parts = item.parts.filter((p) => p !== part);
-          item.errors.push({ at: Date.now(), words: `The picture of the screen failed: ${e?.message}` });
-          if (now === item)
-            say(
-              phone
-                ? 'Your screen didn’t come along. A screenshot of yours helps.'
-                : 'Your screen didn’t come along. You can paste a screenshot.',
-            );
-        })
-        .then(() => {
-          delete part.making;
-          if (now === item) pictures();
-          return save(item);
-        });
-    }
-    form(answers);
-    void save(item);
-    void listen(item);
-  }
-  function form(letter) {
-    show(`${top_('Say it however it comes out')}
-<div class="ours" hidden></div>
-<div class="talk"><button type="button" class="mic" data-do="mic" aria-label="Talk">${MIC}</button><canvas aria-hidden="true"></canvas></div>
-<p class="note" role="status"></p>
-<div class="row"><label class="add" aria-label="Add pictures">${PLUS}<input type="file" accept="image/*" multiple tabindex="0" aria-label="Add pictures"></label><span class="whose"></span></div>
-<textarea rows="1" maxlength="${MOST.typed}" placeholder="Or type it${phone ? '' : ', or paste a screenshot'}" aria-label="Or type it"></textarea>
-<div class="acts">${phone ? '' : '<button type="button" class="other" data-do="trade">Talk while I trade</button>'}<button type="button" class="send" data-do="send">Send</button></div>`);
-    if (letter) {
-      const ours = $('.ours');
-      ours.textContent = letter.words;
-      ours.hidden = false;
-    } else {
-      // Read, and not answered yet: it stays in reach without standing in the way.
-      const open_ = letters.find((l) => l.asks && l.seen);
-      if (open_) {
-        const ours = $('.ours');
-        ours.textContent = open_.words;
-        ours.append(made('<button type="button" class="to" data-do="this-answers">This answers it</button>'));
-        ours.hidden = false;
-      }
-    }
-    $('textarea').value = now.typed;
+    mark();
     say(now.note ?? '');
     pictures();
     draw();
-    clearInterval(ticking);
-    ticking = setInterval(draw, 90);
-    if (!phone) $('textarea').focus({ preventScroll: true });
-  }
-  const shut = () => {
-    clearInterval(ticking);
-    for (const url of Object.values(now?.urls ?? {})) URL.revokeObjectURL(url);
-    now = null;
-    waiting = null;
-    sheet.hidden = true;
-    sheet.innerHTML = '';
-    tab.setAttribute('aria-expanded', 'false');
-    tab.classList.remove('on');
-    tab.removeAttribute('title');
-    busy();
-  };
-  /** Somebody who comes back finds what they hadn't sent. While this page holds the name of one, no other page takes it for forgotten. */
-  const locks = navigator.locks;
-  const hold = (item) => {
-    void locks?.request(`beta-tell-${item.id}`, () => new Promise((free) => (item.free = free))).catch(() => {});
-  };
-  let forgotten = [];
-  async function lookBack() {
-    const drafts = (await store.all()).filter((one) => one.state === 'draft' && one.id !== now?.id && (!one.me || !me || one.me === me));
-    if (!drafts.length) return ((forgotten = []), dots());
-    const open_ = new Set(((await locks?.query())?.held ?? []).map((l) => l.name));
-    forgotten = [];
-    for (const one of drafts) {
-      if (open_.has(`beta-tell-${one.id}`)) continue;
-      if (whole(one).some((p) => p.name !== 'screen') || one.typed.trim()) forgotten.push(one);
-      else await store.drop(one.id);
-    }
-    dots();
-  }
-  let waiting = null; // a letter or something forgotten that stands in the sheet instead
-  function offer(shot) {
-    const old = forgotten[0],
-      letter = letters.find((l) => !l.seen);
-    waiting = { shot, old, letter };
-    if (old) {
-      const s = seconds(old);
-      show(`${top_('You weren’t finished')}<p class="note">${s >= 1 ? `The ${clock(s)} you said` : 'What you wrote'} before is still here.</p>
-<div class="acts"><button type="button" class="other" data-do="forget">Throw it away</button><button type="button" class="send" data-do="send-old">Send it</button></div>`);
-    } else {
-      show(`${top_('For you')}<div class="ours"></div>
-<div class="acts"><button type="button" class="other" data-do="new">Something else</button><button type="button" class="send" data-do="${letter.asks ? 'answer' : 'close'}">${letter.asks ? 'Answer' : 'OK'}</button></div>`);
-      const ours = $('.ours');
-      ours.textContent = letter.words;
-      if (letter.you) {
-        const small = document.createElement('small');
-        small.textContent = `You said: “${letter.you}”`;
-        ours.prepend(small);
-      }
-      letter.seen = true;
-      void fetch(`${AT}/seen`, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ id: letter.id }),
-      }).catch(() => {});
-      dots();
-    }
     level();
-    sheet.querySelector('.send').focus({ preventScroll: true });
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(field.value.length, field.value.length);
   }
-  const dots = () => {
-    const news = letters.some((l) => !l.seen) || forgotten.length > 0 || (folded() && !mic);
-    $('.dot').hidden = !news;
-    if (!folded()) tab.setAttribute('aria-label', letters.some((l) => !l.seen) ? 'Tell us. There is a question for you' : 'Tell us');
+  /** Pictures of something that was kept are read from this browser again. */
+  async function redraw(item) {
+    for (const part of whole(item).filter((p) => p.type.startsWith('image/') && !item.urls[p.name])) {
+      const [blob] = await store.bits(item.id, part.name);
+      if (blob) item.urls[part.name] = URL.createObjectURL(blob);
+    }
+    if (now === item) pictures();
+  }
+  /** Away it goes. What wasn't sent stands there again the next time. */
+  function close(back = false) {
+    if (!bubble) return;
+    const item = now,
+      { from } = bubble;
+    if (mic?.item === item) item.talking = mic.stop('closed');
+    bubble = now = null;
+    clearTimeout(ticking);
+    sheet.hidden = true;
+    sheet.replaceChildren();
+    busy();
+    mark();
+    if (back && from?.isConnected && from !== document.body) from.focus?.({ preventScroll: true });
+    if (own(item) || item.talking) {
+      drafts.unshift(item);
+      void save(item);
+      told(me ? 'Not sent yet. It’s kept for next time.' : 'Not sent yet. It’s kept while this page is open.', 2_600);
+    } else void away(item);
+  }
+  async function away(item) {
+    await item.shot;
+    item.free?.();
+    for (const url of Object.values(item.urls)) URL.revokeObjectURL(url);
+    await store.drop(item.id);
+  }
+  /** While this page holds the name of one, no other page takes it for forgotten, so nothing is written on in two places. False: another page has it. */
+  const locks = navigator.locks;
+  const hold = (item) =>
+    new Promise((done) => {
+      const here_ = (lock) => {
+        done(Boolean(lock));
+        return lock ? new Promise((free) => (item.free = free)) : null;
+      };
+      if (locks) locks.request(`beta-tell-${item.id}`, { ifAvailable: true }, here_).catch(() => done(true));
+      else done(true);
+    });
+  const unsent = async () => {
+    if (!me) return [];
+    const all_ = new Map((await store.all()).map((one) => [one.id, one]));
+    for (const one of jotted()) {
+      const had = all_.get(one.id);
+      if (!had) all_.set(one.id, one);
+      else if (had.state === 'draft') had.typed = one.typed;
+    }
+    return [...all_.values()].filter((one) => one.state === 'draft' && one.me === me);
   };
+  /** What was written and not sent, by this page before it was reloaded or by another one. */
+  async function lookBack() {
+    const whose = me;
+    for (const { id } of await unsent()) {
+      if (id === now?.id || drafts.some((had) => had.id === id)) continue;
+      const mine = { id };
+      if (!(await hold(mine))) continue;
+      // Another page may have sent it until now.
+      const one = (await unsent()).find((still) => still.id === id);
+      if (me !== whose || drafts.some((had) => had.id === id)) return mine.free?.();
+      if (one && own(one)) drafts.push(Object.assign(one, { urls: {}, free: mine.free }));
+      else {
+        if (one) await store.drop(id);
+        mine.free?.();
+      }
+    }
+  }
+  /** Out of this page's hands, and only in the store: it is somebody else's, or another page goes on with it. */
+  async function putAway(item) {
+    await Promise.all([item.shot, item.talking]);
+    await save(item);
+    item.free?.();
+    item.free = null;
+  }
+  /** What these hold is this person's. */
+  async function named(items) {
+    for (const item of items) {
+      if (!nameless.delete(item)) continue;
+      item.me = me;
+      if (item.typed && item.state === 'draft') jot(item);
+      if (item.at) await save(item);
+    }
+  }
+  /** Somebody else is signed in. Nothing of the one before stays in sight, and it is theirs when they sign in again. */
+  async function change(who, begun) {
+    me = who;
+    letters = [];
+    // A bubble that was opened since is already of the one who is here now.
+    if (bubble && !begun.includes(now)) close();
+    const theirs = drafts.filter((item) => !begun.includes(item));
+    drafts = drafts.filter((item) => begun.includes(item));
+    if (theirs.length) told('');
+    mark();
+    for (const item of theirs) {
+      for (const url of Object.values(item.urls ?? {})) URL.revokeObjectURL(url);
+      await putAway(item);
+    }
+  }
+  /** They go to another page of the app: it has what wasn't sent here. */
+  async function handOver() {
+    if (onlyHere || !locks) return;
+    for (const item of [...drafts]) {
+      await Promise.all([item.shot, item.talking]);
+      await save(item);
+      if (!document.hidden || onlyHere || !drafts.includes(item)) continue;
+      drafts = drafts.filter((one) => one !== item);
+      item.free?.();
+    }
+  }
 
   let quiet = null;
-  function told(words, act = null, ms = 4_000) {
+  function told(words, ms = 4_000) {
     clearTimeout(quiet);
     line.textContent = words;
-    if (act) {
-      const b = made('<button type="button"></button>');
-      b.textContent = act.words;
-      b.dataset.do = act.do;
-      line.append(b);
-    }
-    line.hidden = !sheet.hidden;
+    line.hidden = !words || !sheet.hidden;
     level();
     quiet = setTimeout(() => (line.hidden = true), ms);
   }
-
+  /** How it goes with one that was sent: at its own line, or beside the button once the bubble is closed. */
+  const going = (item, words, ok = false) => {
+    const at = $(`.said [data-id="${item.id}"] small`);
+    if (at) {
+      at.textContent = words;
+      at.classList.toggle('ok', ok);
+    }
+    return Boolean(at);
+  };
+  const rowOf = (item) => {
+    const one = made('<div><p></p><small>Sending…</small></div>'),
+      s = item.parts.filter((p) => p.name.startsWith('voice')).reduce((sum, p) => sum + (p.seconds ?? 0), 0),
+      many = item.parts.filter((p) => p.name.startsWith('photo')).length;
+    one.dataset.id = item.id;
+    one.firstChild.textContent = [
+      item.typed.trim(),
+      [s >= 0.5 && `Voice ${clock(s)}`, many && `${many} picture${many > 1 ? 's' : ''}`].filter(Boolean).join(', '),
+    ]
+      .filter(Boolean)
+      .join('\n');
+    return one;
+  };
   async function send() {
     const item = now;
-    if (!item || item.going) return;
-    item.going = true;
+    if (!item) return;
     const talking = mic?.item === item ? mic.stop('sent') : null;
-    const nothing = !whole(item).length && !talking && !item.typed.trim() && !item.shot;
-    if (nothing) {
-      item.going = false;
-      return say('There’s nothing in it yet.');
-    }
-    shut();
-    told('Sending…', null, 60_000);
+    if (!own(item) && !talking) return say('Type or say something first.');
+    begin(item);
+    clearTimeout(item.saving);
+    $('.said').append(rowOf(item));
+    $('.said').scrollTop = 1e6;
+    fill();
+    void save(item);
+    const field = $('textarea');
+    field.value = '';
+    field.style.height = '';
+    field.placeholder = 'Something else?';
+    field.focus({ preventScroll: true });
+    say('');
+    pictures();
+    draw();
     await talking;
     // A picture that is still being drawn comes along; one that never gets ready doesn't hold the words up.
     await Promise.race([item.shot, after(10_000)]);
     item.parts = whole(item);
     item.state = 'ready';
-    delete item.asking;
-    delete item.wave;
     await save(item);
     item.free?.();
     if (item.answers) letters = letters.filter((l) => l.id !== item.answers);
-    dots();
+    mark();
     await out(true);
-  }
-  let thrown = null;
-  async function throwAway() {
-    const item = now;
-    if (!item) return shut();
-    // A microphone that heard nothing leaves nothing worth an "Undo".
-    const silent = mic?.item === item && mic.ears.heard() === false ? mic.part : null;
-    item.talking = mic?.item === item ? mic.stop('closed') : null;
-    const some = item.typed.trim() || item.parts.some((p) => p.name !== 'screen' && p !== silent && (p.size || item.talking));
-    shut();
-    if (thrown) void forget();
-    thrown = item;
-    if (!some) return forget();
-    told('Thrown away.', { do: 'undo', words: 'Undo' }, 7_000);
-    item.timer = setTimeout(forget, 7_500);
-  }
-  async function forget() {
-    const item = thrown;
-    thrown = null;
-    if (!item) return;
-    clearTimeout(item.timer);
-    await item.talking;
-    await item.shot;
-    item.free?.();
-    await store.drop(item.id);
-  }
-  async function undo() {
-    const item = thrown;
-    thrown = null;
-    if (!item) return;
-    clearTimeout(item.timer);
-    now = item;
-    delete item.going;
-    busy();
-    item.urls = {};
-    for (const part of item.parts.filter((p) => p.type.startsWith('image/'))) {
-      const [blob] = await store.bits(item.id, part.name);
-      if (blob) item.urls[part.name] = URL.createObjectURL(blob);
-    }
-    form(null);
   }
 
   async function add(list) {
     const item = now;
     if (!item) return;
     // The list empties itself when the field does.
-    const files = [...list];
-    for (const file of files.filter((f) => f.type.startsWith('image/') || /\.(?:heic|heif)$/i.test(f.name ?? ''))) {
+    const files_ = [...list];
+    begin(item);
+    for (const file of files_.filter((f) => f.type.startsWith('image/') || /\.(?:heic|heif)$/i.test(f.name ?? ''))) {
       const has = item.parts.filter((p) => p.name.startsWith('photo-'));
       if (has.length >= MOST.photos) return say(`${MOST.photos} pictures are the most. Send this one, then go on.`);
       if (file.size > MOST.photo) {
@@ -1063,17 +1043,18 @@ textarea::placeholder{color:#8b9994;opacity:1}
         type = file.type || 'image/heic';
       item.parts.push({ name, type, size: file.size });
       item.urls[name] = URL.createObjectURL(file);
-      pictures();
+      if (now === item) pictures();
       await store.put('bits', `${item.id}/${name}/0`, file);
       await save(item);
     }
-    level();
   }
-  async function leaveOut(name) {
-    now.parts = now.parts.filter((p) => p.name !== name);
+  async function leaveOut(item, name) {
+    item.parts = item.parts.filter((p) => p.name !== name);
+    delete item.urls[name];
     pictures();
-    await store.drop(now.id, name);
-    await save(now);
+    draw();
+    await store.drop(item.id, name);
+    await save(item);
   }
 
   // ---------------------------------------------------------------- on its way
@@ -1088,9 +1069,10 @@ textarea::placeholder{color:#8b9994;opacity:1}
       signal: AbortSignal.timeout(ms),
     });
   const about = (item) => {
-    const { id, at, typed, page, errors: went, answers, parts } = item;
+    const { id, bubble: of, at, typed, page, errors: went, answers, parts } = item;
     return JSON.stringify({
       id,
+      bubble: of,
       me: item.me,
       at,
       now: Date.now(),
@@ -1125,6 +1107,8 @@ textarea::placeholder{color:#8b9994;opacity:1}
         }
         continue;
       }
+      // Somebody else is signed in by now.
+      if (r.status === 403) void news();
       if (r.status === 507) return 'full';
       if (r.status === 400 || r.status === 413) return 'refused';
       return false;
@@ -1135,14 +1119,25 @@ textarea::placeholder{color:#8b9994;opacity:1}
     tries = 0;
   async function out(watched = false) {
     clearTimeout(again);
+    let last = null;
+    if ((!me || nameless.size) && !(await news()) && !me) {
+      again = setTimeout(out, Math.min(60_000, 4_000 * 2 ** tries++));
+      if (watched) for (const item of nameless) going(item, 'Not sent yet. Keep this page open, and it goes out by itself.');
+      return;
+    }
     const one = async () => {
-      const ready = (await store.all()).filter((item) => item.state === 'ready' && (!item.me || !me || item.me === me));
+      const whose = me,
+        ready = (await store.all()).filter((item) => item.state === 'ready' && item.me === me);
       let went = 0,
         why = '';
       for (const item of ready) {
+        if (me !== whose) break;
         const got = await deliver(item).catch(() => false);
+        last = item;
         if (got === true) {
           await store.drop(item.id);
+          // Somebody who has closed the bubble meanwhile still learns that it arrived.
+          if (!going(item, 'Sent', true)) told('Sent.', 2_500);
           went++;
           continue;
         }
@@ -1150,139 +1145,106 @@ textarea::placeholder{color:#8b9994;opacity:1}
         if (got !== 'refused') break;
         item.state = 'refused';
         await save(item);
+        if (!going(item, 'This one couldn’t be taken. Please say it again.'))
+          told('That one couldn’t be taken. Please say it again.', 8_000);
       }
       return { went, why, left: ready.length - went };
     };
     const got = locks ? await locks.request('beta-tell-out', one).catch(one) : await one();
     if (got.left && got.why !== 'refused') {
       again = setTimeout(out, Math.min(60_000, 4_000 * 2 ** tries++));
-      if (watched)
-        told(
-          got.why === 'door'
-            ? 'Your sign-in to the beta ran out. Reload the page, and it goes out.'
-            : got.why === 'full'
-              ? `There’s no room for it right now. It’s kept on this ${here}.`
-              : onlyHere
-                ? 'Not sent yet. Keep this page open, and it goes out by itself.'
-                : LATER,
-          null,
-          8_000,
-        );
+      const words =
+        got.why === 'door'
+          ? 'Your sign-in to the beta ran out. Reload the page, and it goes out.'
+          : got.why === 'full'
+            ? `There’s no room for it right now. It’s kept on this ${here}.`
+            : onlyHere
+              ? 'Not sent yet. Keep this page open, and it goes out by itself.'
+              : LATER;
+      if (!going(last, words) && watched) told(words, 8_000);
     } else {
       tries = 0;
-      if (got.why === 'refused') told('That one couldn’t be taken. Please say it again.', null, 8_000);
-      else if (got.went) told('Sent.', null, 2_500);
       if (got.went) void news();
     }
   }
-  async function news() {
-    if (document.hidden) return;
+  async function askDoor() {
+    if (document.hidden) return false;
+    const begun = [...nameless],
+      shown = bubble;
+    let said = null;
     try {
-      const r = await fetch(AT, { cache: 'no-store', credentials: 'same-origin', redirect: 'manual' });
-      if (!r.ok) return;
-      const said = await r.json();
-      if (me !== said.me) {
-        me = said.me;
-        kept('beta-tell-me', me);
-      }
-      letters = said.letters.map((l) => ({ ...l, seen: l.seen || letters.some((had) => had.id === l.id && had.seen) }));
-      dots();
+      const r = await fetch(AT, { cache: 'no-store', credentials: 'same-origin', redirect: 'manual', signal: AbortSignal.timeout(10_000) });
+      said = r.ok ? await r.json() : null;
     } catch {}
+    const first = !me,
+      other = said?.me && said.me !== me;
+    if (other && !first) await change(said.me, begun);
+    else if (other) me = said.me;
+    // No line, no answer: nobody else can have signed in without one either.
+    if (!me) return false;
+    if (shown) shown.sure = true;
+    await named(begun);
+    if (!said?.me) return false;
+    if (other) {
+      await lookBack();
+      void out();
+    }
+    letters = said.letters.map((l) => ({ ...l, seen: l.seen || letters.some((had) => had.id === l.id && had.seen) }));
+    mark();
+    return true;
   }
+  let asked = Promise.resolve();
+  /** True: the door has said who is here now, and what we have asked them. Each call gets an answer that is younger than itself. */
+  const news = () => (asked = asked.then(askDoor).catch(() => false));
 
   // ---------------------------------------------------------------- what is pressed
-  let drag = null;
   let shotNow = null;
-  const press = (shot) => {
-    if (folded()) return unfold();
-    if (!sheet.hidden) return now ? void 0 : shut();
-    if (thrown) void forget();
-    line.hidden = true;
-    if (forgotten.length || letters.some((l) => !l.seen)) return offer(shot);
-    open(shot);
-  };
-  const copied = () => {
-    try {
-      return copyOf();
-    } catch (e) {
-      wrong(`The screen could not be copied: ${e?.message}`);
-      return null;
-    }
-  };
+  const toggle = (shot) => (bubble ? close(true) : open(shot));
   const DO = {
-    tab: () => {
-      const shot = shotNow ?? (sheet.hidden && !now ? copied() : null);
-      shotNow = null;
-      press(shot);
-    },
     mic: () => {
       if (mic) return mic.stop('by hand');
       now.note = '';
       return listen(now);
     },
-    trade: async () => {
+    unsay: async () => {
       const item = now;
-      if (!mic) {
-        item.note = '';
-        await listen(item);
-      }
-      // Without a microphone the sheet stays, and says so.
-      if (mic && now === item) fold();
+      for (const part of item.parts.filter((p) => p.name.startsWith('voice'))) await leaveOut(item, part.name);
     },
     send,
-    close: () => (now ? throwAway() : shut()),
-    drop: (el) => leaveOut(el.dataset.name),
-    undo: () => ((line.hidden = true), undo()),
-    new: () => {
-      const { shot } = waiting;
-      shut();
-      open(shot);
-    },
-    answer: () => {
-      const { shot, letter } = waiting;
-      shut();
-      open(shot, letter);
-    },
-    'this-answers': (el) => {
+    drop: (el) => leaveOut(now, el.dataset.name),
+    asked: () => {
       const letter = letters.find((l) => l.asks && l.seen);
-      now.answers = now.answers ? null : (letter?.id ?? null);
-      el.classList.toggle('on', Boolean(now.answers));
-      el.textContent = now.answers ? 'Goes as your answer' : 'This answers it';
-      return save(now);
-    },
-    forget: async () => {
-      const { old, shot } = waiting;
-      shut();
-      await store.drop(old.id);
-      await lookBack();
-      press(shot);
-    },
-    'send-old': async () => {
-      const { old } = waiting;
-      shut();
-      old.parts = whole(old);
-      old.state = 'ready';
-      await save(old);
-      await lookBack();
-      told('Sending…', null, 60_000);
-      await out(true);
+      close();
+      open(null, letter?.id);
     },
   };
   /** The app hears nothing of what happens in here: a letter typed here must never be a key of the desk, and its open lists stay open. */
   const mineAlone = (e) => {
-    const path = e.composedPath();
+    if (e.type === 'keydown' && isKey(e)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) toggle(bubble ? null : copied());
+      return;
+    }
+    const path = e.composedPath(),
+      theirs = path.find((one) => one.dataset?.tell !== undefined && one !== host);
+    if (theirs) {
+      e.stopImmediatePropagation();
+      if (e.type === 'pointerdown') shotNow = bubble ? null : copied();
+      // The cursor stays where it was until the bubble has it, and comes back there.
+      else if (e.type === 'mousedown') e.preventDefault();
+      else if (e.type === 'pointerover') theirs.title = phone ? '' : `Feedback (${KEY})`;
+      else if (e.type === 'click') {
+        const shot = shotNow ?? (bubble ? null : copied());
+        shotNow = null;
+        toggle(shot);
+      }
+      return;
+    }
     if (!path.includes(host)) {
-      if (now && !sheet.hidden && e.type === 'paste' && e.clipboardData?.files.length) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        void add(e.clipboardData.files);
-      } else if (
-        now &&
-        !sheet.hidden &&
-        !phone &&
-        (e.type === 'dragover' || e.type === 'drop') &&
-        [...(e.dataTransfer?.types ?? [])].includes('Files')
-      ) {
+      if (!bubble) return;
+      if (e.type === 'pointerdown') close();
+      else if ((e.type === 'dragover' || e.type === 'drop') && [...(e.dataTransfer?.types ?? [])].includes('Files')) {
         e.preventDefault();
         e.stopImmediatePropagation();
         if (e.type === 'drop') void add(e.dataTransfer.files);
@@ -1293,52 +1255,25 @@ textarea::placeholder{color:#8b9994;opacity:1}
     const el = path[0],
       pressed = path.find((one) => one.dataset?.do && one !== host);
     switch (e.type) {
-      case 'pointerdown':
-        if (pressed !== tab || e.button) break;
-        // Before anything of ours stands on the screen, and before a list of the app closes because something else has the focus.
-        shotNow = sheet.hidden && !now ? copied() : null;
-        drag = { id: e.pointerId, from: e.clientY, y, moved: false };
-        tab.setPointerCapture(e.pointerId);
-        break;
       case 'mousedown':
-        if (pressed === tab) e.preventDefault();
+        // The cursor stays in the field whatever is pressed around it.
+        if (el !== $('textarea')) e.preventDefault();
         break;
-      case 'pointermove':
-        if (!drag || drag.id !== e.pointerId) break;
-        if (!drag.moved && Math.abs(e.clientY - drag.from) < 7) break;
-        drag.moved = true;
-        tab.classList.add('held');
-        y = held(drag.y + e.clientY - drag.from);
-        tab.style.top = `${y}px`;
-        break;
-      case 'pointerup':
-      case 'pointercancel': {
-        if (!drag || drag.id !== e.pointerId) break;
-        const { moved } = drag;
-        drag = null;
-        tab.classList.remove('held');
-        if (!moved) break;
-        shotNow = null;
-        dragged = performance.now();
-        kept(NEAR, String(y / innerHeight));
-        stand();
-        break;
-      }
       case 'click':
-        if (pressed === tab && performance.now() - dragged < 400) break;
         if (pressed) void DO[pressed.dataset.do](pressed);
         break;
       case 'input':
         if (el.localName !== 'textarea' || !now) break;
         now.typed = el.value;
+        begin(now);
+        jot(now);
         if (!CSS.supports('field-sizing', 'content')) {
           el.style.height = 'auto';
-          el.style.height = `${el.scrollHeight + 2}px`;
+          el.style.height = `${el.scrollHeight}px`;
         }
-        // Who types without having said a word doesn't want the room recorded.
-        if (mic && mic.ears.heard() === false) void mic.stop('nothing');
+        if (now.note) say('');
         clearTimeout(now.saving);
-        now.saving = setTimeout((item) => item === now && save(item), 400, now);
+        now.saving = setTimeout((item) => item.state === 'draft' && save(item), 300, now);
         level();
         break;
       case 'paste':
@@ -1353,19 +1288,19 @@ textarea::placeholder{color:#8b9994;opacity:1}
         if (e.type === 'drop') void add(e.dataTransfer.files);
         break;
       case 'keydown':
-        if (e.isComposing) break;
-        if (e.key === 'Escape' && !sheet.hidden) {
+        if (e.isComposing || e.keyCode === 229) break;
+        if (e.key === 'Escape') {
           e.preventDefault();
-          DO.close();
-        } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && now) {
+          close(true);
+        } else if (e.key === 'Enter' && !e.shiftKey && el.localName === 'textarea') {
           e.preventDefault();
-          void send();
+          if (!e.repeat) void send();
         }
         break;
       default:
     }
   };
-  // This one never leaves the button's own corner of the page, so it is heard in there.
+  // This one never leaves the bubble's own corner of the page, so it is heard in there.
   shade.addEventListener('change', (e) => {
     const el = e.target;
     if (el.type !== 'file') return;
@@ -1377,7 +1312,6 @@ textarea::placeholder{color:#8b9994;opacity:1}
       void listen(now);
     }
   });
-  let dragged = -1_000;
   for (const type of [
     'pointerdown',
     'pointermove',
@@ -1413,25 +1347,12 @@ textarea::placeholder{color:#8b9994;opacity:1}
 
   // ---------------------------------------------------------------- and on it goes
   const start = async () => {
-    letterhead();
+    document.head.append(marks);
     host.setAttribute('popover', 'manual');
     settle();
-    stand();
-    let was = location.pathname;
-    for (const type of ['wheel', 'touchmove', 'keydown', 'mousedown'])
-      addEventListener(type, () => (moving = performance.now()), { capture: true, passive: true });
-    addEventListener('scroll', leave, { capture: true, passive: true });
-    // What a press opens may stand where the button does.
-    addEventListener('click', () => [150, 500].forEach((ms) => setTimeout(stand, ms)), { capture: true, passive: true });
-    setInterval(() => {
-      if (document.hidden) return;
-      settle();
-      if (tab.classList.contains('away')) return;
-      const moved = was !== location.pathname;
-      was = location.pathname;
-      stand(moved);
-    }, 1_200);
-    addEventListener('resize', () => stand(true));
+    mark();
+    setInterval(() => !document.hidden && settle(), 1_200);
+    addEventListener('resize', level);
     window.visualViewport?.addEventListener('resize', level);
     window.visualViewport?.addEventListener('scroll', level);
     document.addEventListener('fullscreenchange', settle);
@@ -1439,19 +1360,17 @@ textarea::placeholder{color:#8b9994;opacity:1}
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         mic?.flush();
-        if (now) void save(now);
+        if (now?.at) void save(now);
+        void handOver();
         return;
       }
       if (mic?.dead()) void mic.stop('cut');
-      void out();
       void news();
+      void out();
     });
     addEventListener('pagehide', () => mic?.flush());
     addEventListener('online', () => ((tries = 0), void out(true)));
     // What waits in this browser shows without a line.
-    await lookBack();
-    await news();
-    await lookBack();
     void out();
     setInterval(news, 60_000);
   };

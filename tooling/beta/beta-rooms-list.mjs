@@ -507,6 +507,16 @@ export const PARTS = Object.freeze([
     // repairs were checked (project-state decision PRs #5925 and #6078).
     switch: 'LOCAL_STACK_STRATEGY_RUNS',
   },
+  // The test bank prepares Friday paydays and dated bills (project-state decision PR #6078).
+  { name: 'payday', is: 'Friday payday and dated bills', service: 'svc-bank', switch: 'LOCAL_STACK_WEEKLY_PAYDAY' },
+  {
+    name: 'borrowing',
+    is: 'Dollars borrowed on the coins you keep',
+    service: 'test-venue',
+    // The practice exchange lends, with practice money (tooling/scripts/local-test-venue.mjs). svc-protocol is told the same, so that a loan can be
+    // paid back out of a frozen account. On the beta since its repairs were checked (project-state decision PR #6078).
+    switch: 'PRACTICE_VENUE_LENDS',
+  },
 ]);
 
 /** What the stack is told about them: `on` is the beta, `all` a machine for a walk. */

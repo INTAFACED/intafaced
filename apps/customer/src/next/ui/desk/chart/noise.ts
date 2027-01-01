@@ -3,10 +3,10 @@ import type { Candle, Step, Time } from '../../../plug.ts';
 import { closes } from './steps.ts';
 
 export type Within = '4h' | '1d' | '1w';
-export const WITHIN: Record<Within, { step: Step; last: number; words: string; of: string }> = {
-  '4h': { step: '4h', last: 180, words: 'within 4 hours', of: 'last 180 times' },
-  '1d': { step: '1d', last: 90, words: 'within a day', of: 'days' },
-  '1w': { step: '1w', last: 52, words: 'within a week', of: 'weeks' },
+export const WITHIN: Record<Within, { step: Step; last: number; unit: string; open: string }> = {
+  '4h': { step: '4h', last: 180, unit: '4-hour candle', open: '4-hour open' },
+  '1d': { step: '1d', last: 90, unit: 'day', open: 'daily open' },
+  '1w': { step: '1w', last: 52, unit: 'week', open: 'weekly open' },
 };
 const finished = (list: readonly Candle[], within: Within, now: Time): readonly Candle[] =>
   list.filter((c) => c.o > 0 && closes(c.t, within) <= now).slice(-WITHIN[within].last);
@@ -33,11 +33,12 @@ export function normal(list: readonly Candle[], within: Within, now: Time): { up
   };
   return { up: middle(all.map((c) => c.h / c.o - 1)), down: middle(all.map((c) => 1 - c.l / c.o)) };
 }
-/** "BTC fell this far within a day on 41 of the last 90 days". `far`: how far that is, where nothing beside these words shows it. */
+/** "BTC fell this far from the daily open on 41 of the last 90 days". `far`: how far that is, where nothing beside these words shows it. */
 export function noiseWords(name: string, within: Within, way: 'down' | 'up', n: { hits: number; of: number }, far = 'this far'): string {
   const w = WITHIN[within],
-    moved = way === 'down' ? 'fell' : 'rose';
-  return within === '4h'
-    ? `${name} ${moved} ${far} within 4 hours in ${n.hits || 'none'} of the last ${n.of} stretches`
-    : `${name} ${moved} ${far} ${w.words} ${within === '1d' ? 'on' : 'in'} ${n.hits || 'none'} of the last ${n.of} ${w.of}`;
+    moved = way === 'down' ? 'fell' : 'rose',
+    action = `${moved} ${far} from the ${w.open}`;
+  if (n.of === 1) return `${name} ${n.hits ? action : `never ${action}`} in the last ${w.unit}`;
+  if (!n.hits) return `${name} never ${action} in the last ${n.of} ${w.unit}s`;
+  return `${name} ${action} ${within === '1d' ? 'on' : 'in'} ${n.hits} of the last ${n.of} ${w.unit}s`;
 }

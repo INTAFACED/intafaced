@@ -16,6 +16,7 @@ type Row = {
   provider_wallet_id: string;
   address: string;
   test: boolean;
+  credential_id: string | null;
   created_at: Date | string;
   backed_up_at: Date | string | null;
 };
@@ -27,6 +28,7 @@ const toRow = (r: Row): EmbeddedWalletRow => ({
   providerWalletId: r.provider_wallet_id,
   address: getAddress(r.address),
   test: r.test,
+  ...(r.credential_id === null ? {} : { credentialId: r.credential_id }),
   createdAt: new Date(r.created_at),
   ...(r.backed_up_at === null ? {} : { backedUpAt: new Date(r.backed_up_at) }),
 });
@@ -48,7 +50,7 @@ export class PostgresEmbeddedWalletStore implements EmbeddedWalletStore {
 
   async find(userId: string): Promise<EmbeddedWalletRow | null> {
     const [row] = await this.sql<Row[]>`
-      SELECT user_id, idempotency_key, provider, provider_wallet_id, address, test, created_at, backed_up_at
+      SELECT user_id, idempotency_key, provider, provider_wallet_id, address, test, credential_id, created_at, backed_up_at
       FROM protocol.embedded_wallets WHERE user_id = ${userId}`;
     return row ? toRow(row) : null;
   }
@@ -57,11 +59,11 @@ export class PostgresEmbeddedWalletStore implements EmbeddedWalletStore {
     let inserted: Row | undefined;
     try {
       [inserted] = await this.sql<Row[]>`
-      INSERT INTO protocol.embedded_wallets (idempotency_key, user_id, provider, provider_wallet_id, address, test, created_at)
+      INSERT INTO protocol.embedded_wallets (idempotency_key, user_id, provider, provider_wallet_id, address, test, credential_id, created_at)
       VALUES (${input.idempotencyKey}, ${input.userId}, ${input.provider}, ${input.providerWalletId}, ${getAddress(input.address)},
-              ${input.test}, ${input.createdAt.toISOString()})
+              ${input.test}, ${input.credentialId ?? null}, ${input.createdAt.toISOString()})
       ON CONFLICT (idempotency_key) DO NOTHING
-      RETURNING user_id, idempotency_key, provider, provider_wallet_id, address, test, created_at, backed_up_at`;
+      RETURNING user_id, idempotency_key, provider, provider_wallet_id, address, test, credential_id, created_at, backed_up_at`;
     } catch (err) {
       const { code, constraint_name } = pgError(err);
       const lost =
@@ -98,7 +100,7 @@ export class PostgresEmbeddedWalletStore implements EmbeddedWalletStore {
 
 type SecondRow = Pick<Row, 'user_id' | 'provider_wallet_id' | 'address' | 'created_at'>;
 const toSecond = (r: SecondRow): EmbeddedWalletRow =>
-  toRow({ ...r, idempotency_key: embeddedWalletKey(r.user_id), provider: 'test', test: true, backed_up_at: null });
+  toRow({ ...r, idempotency_key: embeddedWalletKey(r.user_id), provider: 'test', test: true, credential_id: null, backed_up_at: null });
 
 /** In a table of its own: a wallet that opens with a passkey stays exactly as it was recorded. */
 export function postgresSecondWallets(sql: Sql): SecondWalletStore {
