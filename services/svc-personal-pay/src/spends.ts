@@ -45,6 +45,7 @@ export interface SpendRow {
   readonly sign_within: number;
   readonly open_for: number;
   readonly request_hash: string;
+  readonly only_wallet: Address | null;
   readonly from_wallet: Address | null;
   readonly spend_id: Hex | null;
   readonly put_in_before: bigint | null;
@@ -208,14 +209,16 @@ export async function offer(app: App, input: z.output<(typeof SPEND_OFFER)['inpu
   if (units > toUnits(way.most)) throw wrongAmount(`At most $${way.most} at a time this way.`);
   const openFor = input.openFor ?? way.waits;
   if (openFor > way.waits) throw wrongAmount('It can’t wait for so long this way.');
+  const payer = input.payer === undefined ? null : lowerHex(input.payer);
   const hash = hashOf(['spend', { ...input, openFor }]);
   await app.sql`
-    INSERT INTO spends (id, owner, way, payee, title, partner, guard, units, ours, agreed, sign_within, open_for, request_hash)
+    INSERT INTO spends (id, owner, way, payee, title, partner, guard, units, ours, agreed, sign_within, open_for, only_wallet, request_hash)
     VALUES (${input.id}, ${input.userId}, ${input.way}, ${input.payee}, ${input.title}, ${lowerHex(input.partner)}, ${lowerHex(input.guard ?? NO_GUARD)},
-      ${units.toString()}, ${ours.toString()}, ${input.agreed}, ${input.signWithin ?? 600}, ${openFor}, ${hash}) ON CONFLICT (id) DO NOTHING`;
+      ${units.toString()}, ${ours.toString()}, ${input.agreed}, ${input.signWithin ?? 600}, ${openFor}, ${payer}, ${hash}) ON CONFLICT (id) DO NOTHING`;
   const row = await spendById(app.sql, input.id);
   if (row.request_hash !== hash) throw new Refusal('personal_pay.id_used', 'This id stands for something else already.');
-  return offeredOf(app, row, await refundsOf(app.sql, row.id));
+  if (payer !== null && row.from_wallet === null) await fix(app, row, payer);
+  return seenBy(app, row.id);
 }
 
 const WAITS_MS = 10_000;
@@ -335,28 +338,32 @@ const words = (app: App, s: Fixed) => ({
   id: s.id,
   typedData: spendTypedData(app.network.domain, app.network.pay, { terms: spendTermsOf(s), validBefore: s.put_in_before }),
 });
+/** From here on it has its number and its end. */
+async function fix(app: App, row: SpendRow, wallet: Address): Promise<void> {
+  if (!app.spends) throw new Refusal('personal_pay.spends_unset', 'This can’t be paid from your wallet right now.');
+  if (wallet === row.partner) throw new Refusal('personal_pay.yourself', 'This is your own wallet.');
+  const { time } = seenNow(app);
+  const until = row.open_for === 0 ? 0n : time + BigInt(row.open_for);
+  const ends = time + BigInt(row.sign_within);
+  const before = until !== 0n && until < ends ? until : ends;
+  const terms = { payer: wallet, partner: row.partner, guard: row.guard, amount: BigInt(row.units), ours: BigInt(row.ours) };
+  const number = spendId(place(app), { ...terms, purpose: purposeOf(row.id, row.agreed), until });
+  await app.sql`
+    UPDATE spends SET from_wallet = ${wallet}, spend_id = ${number}, put_in_before = ${before}, until = ${until}
+    WHERE id = ${row.id} AND from_wallet IS NOT DISTINCT FROM ${row.from_wallet} AND NOT is_signed AND seen IS NULL AND outcome IS NULL`;
+}
 /**
  * Its number is fixed the first time they look at it, by the network's clock and with the wallet they have then. Nobody has signed anything before that, so
  * where they have another wallet by now, or only looked and came back too late, it is fixed anew.
  */
 export async function spendWords(app: App, who: Who, id: string): Promise<{ spend: Spend; toSign: ToSign[] }> {
-  if (!app.spends) throw new Refusal('personal_pay.spends_unset', 'This can’t be paid from your wallet right now.');
   const row = await ownSpend(app, who, id);
   if (row.is_signed || row.seen !== null || row.outcome !== null || row.held_at !== null)
     return { spend: await readSpend(app, who, id), toSign: [] };
   const { wallet } = await walletOf(app, who);
-  if (wallet === row.partner) throw new Refusal('personal_pay.yourself', 'This is your own wallet.');
-  if (row.from_wallet !== wallet) {
-    const { time } = seenNow(app);
-    const until = row.open_for === 0 ? 0n : time + BigInt(row.open_for);
-    const ends = time + BigInt(row.sign_within);
-    const before = until !== 0n && until < ends ? until : ends;
-    const terms = { payer: wallet, partner: row.partner, guard: row.guard, amount: BigInt(row.units), ours: BigInt(row.ours) };
-    const number = spendId(place(app), { ...terms, purpose: purposeOf(row.id, row.agreed), until });
-    await app.sql`
-      UPDATE spends SET from_wallet = ${wallet}, spend_id = ${number}, put_in_before = ${before}, until = ${until}
-      WHERE id = ${row.id} AND from_wallet IS NOT DISTINCT FROM ${row.from_wallet} AND NOT is_signed AND seen IS NULL AND outcome IS NULL`;
-  }
+  // Made for the wallet they had then. It runs out by itself, and the service offers another.
+  if (row.only_wallet !== null && row.only_wallet !== wallet) throw tooLate();
+  if (row.from_wallet !== wallet) await fix(app, row, wallet);
   const now = await ownSpend(app, who, id);
   const open = isFixed(now) && !now.is_signed && now.outcome === null && now.put_in_before > seenNow(app).time;
   return { spend: await readSpend(app, who, id), toSign: open && isFixed(now) ? [words(app, now)] : [] };

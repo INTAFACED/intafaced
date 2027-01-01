@@ -134,6 +134,26 @@ it('the same offer again is the same one, and another one under its id is refuse
   expect(await w.no(cid, call.SPEND_OFFER, { body: offer(cid) })).toBe('401 personal_pay.service_only');
 });
 
+// Catches: a sale at a till that stays taken for ever because its guest never looked, and a number that is another one by the time the till has it.
+it('where the service names the wallet, its number and its end stand at once, and nobody else’s wallet can pay it', async () => {
+  const [fay, gus] = [await w.person('fay', { dollars: 50 }), await w.person('gus', { dollars: 50 })];
+  const input = offer(fay, { payer: fay.wallet.address, openFor: 0, signWithin: 60 });
+  const first = await bank.offer(input);
+  expect(first).toMatchObject({ payer: fay.wallet.address.toLowerCase(), spend: { state: 'to_sign' } });
+  expect(first.payment).toMatch(/^0x[0-9a-f]{64}$/);
+  const { spend, toSign } = await w.ok(fay, call.SPEND_WORDS, { at: { id: input.id } });
+  expect([toSign.length, spend.signBefore, (await bank.offer(input)).payment]).toEqual([1, first.spend.signBefore, first.payment]);
+  // Hers to sign, but made for another wallet than she has.
+  const other = offer(fay, { payer: gus.wallet.address, signWithin: 60 });
+  await bank.offer(other);
+  expect(await w.no(fay, call.SPEND_WORDS, { at: { id: other.id } })).toBe('409 personal_pay.over');
+  // Nobody signs either of them: they end.
+  await w.wait(61n);
+  await w.chain.finish();
+  await Promise.all([is(input.id, 'missed'), is(other.id, 'missed')]);
+  expect([await w.balance(fay), await w.balance(gus)]).toEqual([usd(50), usd(50)]);
+});
+
 // Catches: dollars that stay away from their owner because nobody says anything, and a late "paid" that takes them after they went back.
 it('not made, or nobody says a thing: it comes back once, and a late "paid" changes nothing', async () => {
   const [dan, eve] = [await w.person('dan', { dollars: 10 }), await w.person('eve', { dollars: 10 })];
