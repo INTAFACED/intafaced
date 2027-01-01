@@ -1,8 +1,9 @@
-print(await t.out(500));
-await t.go('/money');
-await t.snap('money0');
+await page.getByLabel('Keep in wallet').fill('100');
+await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Turn on savings'}).click();
+const end=Date.now()+50000;
+while(Date.now()<end){await page.waitForTimeout(3000); const x=await page.locator('.sv').innerText(); if(/Savings balance/.test(x) && /\$[1-9]/.test(x.split('Interest')[0])) break;}
+print((await page.locator('.sv').innerText()).slice(0,900));
+await t.go('/money'); await page.waitForTimeout(2000);
 print(await page.locator('.aparts').allInnerTexts());
-await page.locator('.apart.savings button').first().click();
-await page.waitForTimeout(2500);
-print(page.url(), (await page.locator('main, body').first().innerText()).slice(0,1500));
-await t.snap('sav0');
+await t.snap('money1');
