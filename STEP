@@ -1,7 +1,10 @@
-const s0 = Date.now(); globalThis.at = () => ((Date.now() - s0) / 1000).toFixed(1);
-await step('not now', () => P.press('Not Now')); await nap(4000);
-await S('12-in'); print((await labels()).slice(0, 1600), at());
-const { execFileSync } = await import('node:child_process'); const fs = await import('node:fs');
-const secrets = JSON.parse(fs.readFileSync(kit.here.state + '/secrets.json', 'utf8')); const F = await import(process.cwd() + '/tooling/scripts/local-test-facts.mjs');
-globalThis.sql = (q) => execFileSync(process.env.LOCAL_STACK_PG_BIN + '/psql', ['-At', '-c', q], { encoding: 'utf8', env: { ...process.env, PGHOST: '127.0.0.1', PGPORT: String(F.STACK_PORTS.postgres), PGUSER: 'local_test_admin', PGPASSWORD: secrets.pgAdmin, PGDATABASE: 'intafaced_local_test' } }).trim();
-await step('wallets', () => sql(`select count(*) from protocol.embedded_wallets w join identity.users u on u.id::text = w.user_id::text where u.email = '${guest.email}'`));
+const s0 = Date.now(), at = () => ((Date.now() - s0) / 1000).toFixed(1);
+const step = async (name, f) => { try { const r = await f(); print(name, r ?? '', at()); return r ?? true; } catch (e) { print('NO ' + name, e.message.slice(0, 400), at()); return null; } };
+globalThis.guestWallet = await step('wallet', () => sql(`select w.address from protocol.embedded_wallets w join identity.users u on u.id::text = w.user_id::text where u.email = '${guest.email}'`));
+await step('$500', async () => { const r = await fetch(`http://localhost:${(await import(process.cwd() + '/tooling/scripts/local-test-facts.mjs')).STACK_PORTS.customer}/api/get-paid/v1/open/practice/dollars`, { method: 'POST', headers: { 'content-type': 'application/json', origin: kit.PUBLIC }, body: JSON.stringify({ wallet: guestWallet, amount: '500' }) }); return r.status; });
+await page.getByRole('button', { name: 'Take another payment', exact: true }).click().catch((e) => print(e.message.slice(0, 100)));
+shop.link = ''; globalThis.link2 = await step('sale', () => T.sell(t, shop, '7.25', 'Two espressos'));
+const link = await step('tag read by Apple', async () => P.tag(await T.held(shop.tag)));
+await P.open(link); await step('page', () => seen('Pay with your INTAFACED account', 15000).then(() => ''));
+await step('account', () => P.press('Pay with your INTAFACED account', { seconds: 5 }));
+await nap(4500); await S('13-bill'); print((await labels()).slice(0, 1200));
