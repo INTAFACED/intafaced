@@ -18,7 +18,7 @@ import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
 import { downIssuePath, downPass } from './beta-down.mjs';
 import { ghDeps } from './beta-reports.mjs';
 import { RETENTION_MS, REWIND_SETTINGS, hostRecords, hourKeyOf, keptBuilds, pruneExpired } from './beta-rewind-store.mjs';
-import { isMainRun } from '../ci/journey-verdict.mjs';
+import { APP_REPO, JUDGES, jobsBy, judgesOf, mainRuns, newestFirst, ofMain, passedAll } from '../ci/passed-all.mjs';
 import { building } from '../ci/phase.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 import { HL_TESTNET_BALANCE_NODE, HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
@@ -27,14 +27,19 @@ import { voiceAssetsFastReady } from '../voice/prepare-assets.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
-const PHASE_FILE = path.join(HERE, '..', 'ci', 'phase.mjs');
-const APP_REPO = 'INTAFACED/intafaced';
-// The switch and the list of parts are read when this file starts, so a change of either brings the new copy up too. Else a part that was just
+const CI = path.join(HERE, '..', 'ci');
+// The switch, what judges a version and the list of parts are read when this file starts, so a change of either brings the new copy up too. Else a part that was just
 // switched on for the beta stays off until something else restarts this file (31 December: a tested idea that trades by itself).
-export const READ_AT_START = Object.freeze([SELF, PHASE_FILE, path.join(HERE, 'beta-rooms-list.mjs')]);
+export const READ_AT_START = Object.freeze([
+  SELF,
+  path.join(CI, 'phase.mjs'),
+  path.join(CI, 'passed-all.mjs'),
+  path.join(HERE, 'beta-rooms-list.mjs'),
+]);
 const selfHash = () => READ_AT_START.map(fileHash).join(' ');
 
 export { BETA_SLOT };
+export { CI_BUILD, CI_FIRST, SHORT_WALK, passedAll } from '../ci/passed-all.mjs';
 export const BETA_LINK = `http://localhost:${3210 + 1000 * BETA_SLOT}/`;
 const MAILBOX_PORT = 6290;
 const MAILBOX_LINK = `http://localhost:${MAILBOX_PORT}/`;
@@ -890,56 +895,7 @@ export function decide({ screening, head, target, refused = null }) {
   return 'update';
 }
 
-// What judges a version of main. From the launch the beta takes main's newest version that passed all of it, and a version
-// that broke something waits for the one that puts it right (project-state#5207).
-const [WALKS, CI] = ['real-app-journeys.yml', 'ci.yml'];
-const JUDGES = [WALKS, CI];
-
-// Until the launch it waits for less (tooling/ci/phase.mjs, project-state decision PR #5549): the short walks on the very
-// build it takes, and every check of CI. A red one of the long walks opens its own repair.
-// The new front's always, and every other one the run has: the beta judges a version by the script of the one it serves, so
-// a list of names here would wait for ever for a walk that left.
-export const SHORT_WALK = 'Short walk (the new front)';
-const isShortWalk = (j) => j.name.startsWith('Short walk (');
-export const CI_FIRST = 'Affected tests'; // CI's other jobs exist once this one ended
-export const CI_BUILD = 'Typecheck & build';
-const PASSED = new Set(['success', 'skipped']);
-const passedJob = (jobs, name) => jobs.some((j) => j.name === name && j.conclusion === 'success');
-const FAILED = new Set(['failure', 'timed_out']);
-const ENOUGH = {
-  [WALKS]: (jobs) => passedJob(jobs, SHORT_WALK) && jobs.filter(isShortWalk).every((j) => j.conclusion === 'success'),
-  [CI]: (jobs) => [CI_FIRST, CI_BUILD].every((name) => passedJob(jobs, name)) && jobs.every((j) => PASSED.has(j.conclusion)),
-};
-
-const newestFirst = (runs) => [...runs].sort((a, b) => b.run_number - a.run_number);
-
-/**
- * `runs`: each judge's runs on main, by its file. A judge's newest run on a version speaks for it. A journeys run in which a
- * machine sent no report never ends in success (its step "Red when a shard was red or sent no report"). `jobsOf`: a run's
- * jobs, of its newest attempt or of `every` one; null when they can't be read.
- */
-export async function passedAll(sha, runs, { jobsOf = async () => null, early = building } = {}) {
-  const short = String(sha).slice(0, 9);
-  for (const judge of JUDGES) {
-    const on = newestFirst(runs[judge]).filter((r) => r.head_sha === sha);
-    const [run] = on;
-    if (!run) return { ok: false, why: `${judge} has not run on ${short}` };
-    if (judge === WALKS) {
-      // The short walks move money, so one that failed stays failed on this version, however often it runs again.
-      const tries = await Promise.all(on.map((r) => jobsOf(r, { every: true })));
-      if (tries.includes(null)) return { ok: false, why: `whether a short walk failed on ${short} is unread` };
-      const lost = tries.flat().find((j) => isShortWalk(j) && FAILED.has(j.conclusion));
-      if (lost) return { ok: false, why: `${lost.name} failed on ${short}, and a later pass doesn't clear it` };
-    }
-    if (run.conclusion === 'success') continue;
-    const jobs = early ? await jobsOf(run) : null;
-    if (jobs && ENOUGH[judge](jobs)) continue;
-    if (run.status !== 'completed') return { ok: false, why: `${judge} is still running on ${short}` };
-    return { ok: false, why: `${judge} ended ${run.conclusion} on ${short} (run ${run.run_number})` };
-  }
-  return { ok: true, why: `${short} passed ${early ? 'its fast checks and the short walk' : 'everything'}` };
-}
-
+// How a version is judged stands in tooling/ci/passed-all.mjs, because a real server asks the same.
 export const ASKED_AT_ONCE = 2;
 /**
  * Never looks past the version served, so a re-run of its checks can't take the beta back to an older one. `fits`: whether the
@@ -981,45 +937,12 @@ function ghApi(...args) {
     );
   return r.stdout;
 }
-const actionsAt = (p) => `repos/${APP_REPO}/actions/${p}`;
-
-// Which runs count as main's is the merge check's own rule.
-const ofMain = (answer) => answer.workflow_runs.filter((r) => isMainRun(r, APP_REPO));
-const mainRuns = (judge, more) => actionsAt(`workflows/${judge}/runs?branch=main&${more}`);
-const judgesOf = async (more, ask) =>
-  Object.fromEntries(
-    await Promise.all(JUDGES.map(async (judge) => [judge, ofMain((await ask(mainRuns(judge, more))) ?? { workflow_runs: [] })])),
-  );
 const judgesNow = (more) => judgesOf(more, askNow);
 async function askNow(p) {
   const r = await ghConditional(p);
   if (r.status !== 200) throw new Error(`GitHub answered ${r.status || 'nothing'} for ${p}`);
   return JSON.parse(r.body);
 }
-/** Reads a run's jobs, of which GitHub gives a hundred at a time. `ask` answers one page, or null. */
-function jobsBy(ask) {
-  const asked = new Map();
-  const list = (id, filter) => {
-    const pages = async () => {
-      const jobs = [];
-      for (let page = 1; ; page++) {
-        const got = await ask(actionsAt(`runs/${id}/jobs?filter=${filter}&per_page=100&page=${page}`));
-        if (!got) return null;
-        jobs.push(...got.jobs);
-        if (!got.jobs.length || jobs.length >= got.total_count) return jobs;
-      }
-    };
-    const key = `${filter} ${id}`;
-    if (!asked.has(key)) asked.set(key, pages());
-    return asked.get(key);
-  };
-  return async (run, { every = false } = {}) => {
-    const latest = await list(run.id, 'latest');
-    // Jobs that all belong to the first try have no earlier one to ask about.
-    return !every || !latest || latest.every((j) => j.run_attempt === 1) ? latest : list(run.id, 'all');
-  };
-}
-
 async function passedNow(sha) {
   try {
     return await passedAll(sha, await judgesNow(`head_sha=${sha}&per_page=20`), { jobsOf: jobsBy(askNow) });
