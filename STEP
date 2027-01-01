@@ -1,17 +1,13 @@
 const ph = await home('phone');
 const p = ph.page;
-const line = async () => (await p.evaluate(() => document.body.innerText)).replace(/\n+/g, ' ').match(/You (can|could) spend.{0,170}/)?.[0];
 await p.goto(new URL('/my/pay', page.url()).href);
-await p.waitForTimeout(10000);
-let was = await line();
-print('START', p.url(), was);
+await p.waitForTimeout(9000);
+await p.evaluate(() => {
+  window.__seen = []; const t0 = performance.now(); let was = '';
+  const look = () => { const now = document.querySelector('.py-can')?.innerText.replace(/\n+/g, ' ') ?? 'none'; if (now !== was) window.__seen.push(Math.round((performance.now() - t0) / 100) / 10 + 's ' + (was = now)); };
+  look(); new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true });
+});
 await p.context().setOffline(true);
-const t0 = Date.now();
-while (Date.now() - t0 < 80000) {
-  const now = await line();
-  if (now !== was) print(Math.round((Date.now() - t0) / 1000), now);
-  was = now;
-  await p.waitForTimeout(700);
-}
-await ph.snap('pay-offline');
+await p.waitForTimeout(100000);
+print((await p.evaluate(() => window.__seen)).join('\n'));
 await p.context().setOffline(false);
