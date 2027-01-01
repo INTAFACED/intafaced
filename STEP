@@ -1,0 +1,6 @@
+t = await home('phone');
+await t.go('/trade').catch((e) => print('go', String(e).slice(0, 200)));
+await t.page?.waitForTimeout?.(1500);
+await t.snap('start');
+print(Object.keys(t).join(' '));
+print(await (t.page ?? page).evaluate(() => location.pathname + ' | ' + document.body.innerText.slice(0, 800)));
