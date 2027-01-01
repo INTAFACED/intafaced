@@ -1,5 +1,5 @@
-await t.snap('phone');
-const s = page.getByRole('slider', { name: /move of every price|time/i });
-print(await s.count());
-await s.first().focus(); for (let i = 0; i < 20; i++) { await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(60); }
-await t.snap('phone-if'); print((await page.locator('body').innerText()).slice(0, 1800));
+await page.keyboard.press('Escape');
+const box = page.getByRole('combobox').first(); await box.click(); await box.fill('what if bitcoin falls 15%'); await page.waitForTimeout(3000);
+await t.snap('ask'); print((await page.locator('body').innerText()).split('\n').filter(x => /lose|fees|Your long|stop loss/i.test(x)).slice(0, 12));
+await box.fill('');
+t = await home('phone');
