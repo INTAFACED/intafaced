@@ -9,7 +9,7 @@ interface Keeper {
   postMessage(receipt: string): void;
   onmessage: ((said: { readonly data: unknown }) => void) | null;
 }
-const inApp = (): { readonly intafacedReceipt?: Keeper; readonly intafacedTill?: object } => globalThis;
+const inApp = () => globalThis as { readonly intafacedReceipt?: Keeper; readonly intafacedTill?: object };
 type Saved = 'by the browser' | 'in Downloads' | 'not' | 'never here';
 function save(file: ReceiptPdf): Saved | Promise<Saved> {
   const { intafacedReceipt: keeper, intafacedTill } = inApp();
