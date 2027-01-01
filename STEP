@@ -1,7 +1,7 @@
 const { page } = t;
-let bearer = null;
-page.on('request', (r) => { const a = r.headers().authorization; if (a) bearer = a; });
-await page.waitForTimeout(12000);
-globalThis.who = bearer && JSON.parse(Buffer.from(bearer.split('.')[1], 'base64url').toString()).sub;
-print('signed in', !!who);
-print((await page.locator('body').innerText()).slice(0, 2500));
+await page.getByText('Choose my Friday').first().click();
+await page.waitForTimeout(800);
+await t.snap('friday');
+const pl = page.locator('.pd-plan');
+print(await pl.innerText());
+print(await page.evaluate(() => [...document.querySelectorAll('.pd-plan input, .pd-plan button')].map((e) => e.tagName + ' ' + (e.type||'') + ' ' + (e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.innerText||e.value)).join(' | ')));
