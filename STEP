@@ -1,11 +1,12 @@
+t = await home('laptop');
+print(await t.close('BTC'));
+print(await t.long('BTC', 1000, { stop: 59800, target: 60300 }));
 t = await home('phone');
 const p = t.page ?? page;
 await p.goto(new URL('/coin/BTC', p.url()).href); await p.waitForTimeout(5000);
-const cv = p.locator('canvas.candles').filter({ visible: true }).first();
-const r = await cv.boundingBox();
-for (const f of [0.05, 0.9, 0.95]) {
+const r = await p.locator('canvas.candles').filter({ visible: true }).first().boundingBox();
+for (const f of [0.04, 0.9, 0.96]) {
   await p.touchscreen.tap(r.x + r.width * 0.5, r.y + r.height * f); await p.waitForTimeout(1200);
-  const s = (await p.locator('.c-there').innerText().catch(() => 'no card')).replace(/\s+/g, ' ');
-  print(f, s);
-  if (/closes it/.test(s)) { await p.locator('.c-there').scrollIntoViewIfNeeded(); await t.snap('phone-there'); }
+  print(f, (await p.locator('.c-there').innerText().catch(() => 'no card')).replace(/\s+/g, ' '));
+  if (f === 0.04) { await t.snap('phone-there'); }
 }
