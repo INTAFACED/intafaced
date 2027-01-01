@@ -1,1 +1,1 @@
-try { print('FILE ' + (await (await import(process.cwd() + '/apps/mobile/tap/played/fifty.mjs')).receiptFile(W))); } finally { await W.till.snap(kit.here.out + '/receipt-till.png'); print(await W.counter.text()); print(await W.till.shell('ls -l /sdcard/Download')); }
+await W.till.shell('am start -a android.intent.action.VIEW_DOWNLOADS'); await new Promise((r) => setTimeout(r, 5000)); await W.till.snap(kit.here.out + '/receipt-downloads.png'); print('looked');
