@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Outcome, Reviewed } from '../../plug';
 import type { Orders } from './engine';
 import { exchange } from './exchange.testkit';
+import { exitTold } from '../figures';
+import { wayOutBps } from './so-far';
 import { trailBegins, trailTo } from './trail';
 
 const BTC = 'BTC-PERP';
@@ -197,6 +199,27 @@ describe('a stop that follows the price', () => {
     expect(same.aheadIfStop).toBe(still.aheadIfStop);
     expect(same.ifStop).toBe(still.ifStop);
     expect(page.preview(follow({ by: 'percent', away: '1' })).exits?.stop).toBe('53955');
+  });
+
+  // Catches: after an addition two stops follow alike, and the page nobody changed still quoted one that would begin at the price of now.
+  it('counts several that follow alike from where they stand', async () => {
+    const { x, tab } = world();
+    await press(tab, buy({ trail: TWO }));
+    await press(tab, buy({ trail: TWO }));
+    x.priceTo(BTC, '55000');
+    x.priceTo(BTC, '54500');
+    await vi.advanceTimersByTimeAsync(5_000);
+    await reviewed(tab, follow({ by: 'percent', away: '3' }));
+    const f = tab.seen(BTC)!;
+    const stop = exitTold(
+      f.positions.find((one) => one.symbol === BTC)!,
+      f.orders,
+      'stop_loss',
+      { sum: f.soFar ?? null, bps: wayOutBps(f) },
+    );
+    expect(stop).toMatchObject({ trigger: '53900', trail: TWO, ahead: expect.stringMatching(/^-\d/) });
+    const stands = tab.preview({ do: 'protect', market: BTC, stop: 'keep', target: 'keep' });
+    expect(stands).toMatchObject({ exits: { stop: '53900' }, aheadIfStop: stop!.ahead });
   });
 
   it('is dragged to another distance, and keeps following', async () => {
