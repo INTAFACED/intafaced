@@ -1,4 +1,0 @@
-globalThis.P = print;
-{
-const p = O.page; await mine(p); await back(p, '400'); await mine(p); await back(p, '0.01'); await O.snap('11-cent-over'); await mine(p); print('NOW', await say(p, 500)); globalThis.creds = (await O.keep()).credentials;
-}
