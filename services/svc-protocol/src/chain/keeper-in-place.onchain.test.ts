@@ -15,7 +15,7 @@ import {
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { devChainReachable, devChainRequired, devRpcUrl, devSuiteClients } from '../../scripts/dev-chain.js';
 import { deployedCodeMatches, loadArtifact } from './artifacts.js';
-import { renewKeeper, SAME_STORAGE } from '../../scripts/keeper-in-place.js';
+import { renewKeeper, SAME_STORAGE } from './keeper-in-place.js';
 import before from './account-keeper-first.json' with { type: 'json' };
 
 const chainUp = await devChainReachable();
@@ -124,7 +124,7 @@ describe.skipIf(!chainUp && !devChainRequired())('protected accounts on a practi
     expect(SAME_STORAGE.has(keccak256(first))).toBe(true);
 
     const at = { address: keeper, madeWith: keccak256(first), args };
-    expect(await renewKeeper(clients, { abi, bytecode }, at)).toBe(true);
+    expect(await renewKeeper(clients.publicClient, { abi, bytecode }, at)).toBe(true);
     expect(deployedCodeMatches(now, await clients.publicClient.getCode({ address: keeper }))).toBe(true);
     expect(await everything()).toEqual(was);
     expect(await read('allowancesOf', safe)).toEqual([]);
@@ -151,8 +151,10 @@ describe.skipIf(!chainUp && !devChainRequired())('protected accounts on a practi
 
   it('a contract that nobody named stays as it is', async () => {
     const was = await clients.publicClient.getCode({ address: keeper });
-    expect(await renewKeeper(clients, { abi, bytecode }, { address: keeper, madeWith: keccak256('0x01'), args })).toBe(false);
-    expect(await renewKeeper(clients, { abi, bytecode }, { address: zeroAddress, madeWith: keccak256(first), args })).toBe(false);
+    expect(await renewKeeper(clients.publicClient, { abi, bytecode }, { address: keeper, madeWith: keccak256('0x01'), args })).toBe(false);
+    expect(await renewKeeper(clients.publicClient, { abi, bytecode }, { address: zeroAddress, madeWith: keccak256(first), args })).toBe(
+      false,
+    );
     expect(await clients.publicClient.getCode({ address: keeper })).toBe(was);
   });
 });
