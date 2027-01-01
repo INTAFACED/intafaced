@@ -216,12 +216,20 @@ function MyTrades({ asked, clear }: { asked: string; clear: () => void }) {
 
 /** The account's own answer, as it stands. */
 function Mine({ told }: { told: Told }) {
+  // What can leave and what is held say where money lies. Nobody made it, so it has no plus and no colour.
+  const lies = told.about.kind === 'move';
   return (
     <div className="inkAnswer" role="status">
       <b>{dollars(told.title)}</b>
       {told.lines.map((line, i) => (
         <Pair key={i} name={dollars(line.words)}>
-          {line.amount === undefined ? dollars(line.text ?? '') : <span className={tone(line.amount)}>{cash(line.amount, true)}</span>}
+          {line.amount === undefined ? (
+            dollars(line.text ?? '')
+          ) : lies ? (
+            cash(line.amount)
+          ) : (
+            <span className={tone(line.amount)}>{cash(line.amount, true)}</span>
+          )}
         </Pair>
       ))}
       <small>{told.ended?.counts ?? told.before ?? 'From your own account, as it is now.'}</small>

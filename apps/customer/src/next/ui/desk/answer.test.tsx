@@ -690,6 +690,16 @@ test.each([
   }
 });
 
+// Catches: "Behind your open positions +$1,493.02" in green, as if money that is held had been won (#22186).
+test('what can leave and what is held stand without a plus and without the colour of a profit', async () => {
+  await withAccount(async () => {
+    await type('how much can i withdraw');
+    expect(says()).toMatch(/Behind positions and orders\s*\$399\.50/);
+    expect(says()).not.toContain('+');
+    expect(document.querySelectorAll('.inkAnswer :is(.pos, .neg)')).toHaveLength(0);
+  });
+});
+
 // Catches: today's available cash presented as the amount withdrawn earlier.
 test('past withdrawals lead to Activity on Home and the desk, never to an available amount or an order', async () => {
   await import('../glass/stage-told');
