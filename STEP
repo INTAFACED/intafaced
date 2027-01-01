@@ -1,7 +1,1 @@
-await page.getByRole('button', { name: /Let them go again/ }).click(); await page.waitForTimeout(3000);
-const b = page.getByRole('button', { name: /^(Hold|Let payments|Let them|Confirm)/ }).first();
-if (await b.count()) { const box = await b.boundingBox(); await page.mouse.move(box.x + box.width/2, box.y + box.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); await page.waitForTimeout(8000); }
-print((await page.locator('body').innerText()).split('Which trade needs attention?').pop().slice(0, 600));
-await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(8000);
-await page.getByRole('button', { name: /^Freeze everything/ }).click(); await page.waitForTimeout(5000);
-print('FREEZE', (await page.locator('body').innerText()).split('Which trade needs attention?').pop().slice(-900));
+print(Object.keys(t.user ?? {}).join(' '), Object.keys(t.keep ?? {}).join(' ').slice(0,100));
