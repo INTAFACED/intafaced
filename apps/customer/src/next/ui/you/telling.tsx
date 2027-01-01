@@ -75,7 +75,7 @@ export function Telling(): JSX.Element {
     [pushNote, setPushNote] = useState<string | null>(null),
     [pushNeedsCode, setPushNeedsCode] = useState(false),
     [pushCode, setPushCode] = useState('');
-  if (!t) return <Why what="What we tell you" of={[p?.telling]} />;
+  if (!t) return <Why what="Notifications" of={[p?.telling]} />;
   const pushWay = t.ways.find((w) => w.way === 'push');
   const canPush = Boolean(p?.can('tell me by') && pushWay && pushWay.state !== 'off');
   // Show ON only when this very browser holds the verified subscription; another device's registration offers to switch here instead of deleting it.

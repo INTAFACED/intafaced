@@ -863,7 +863,7 @@ export function Receipt({ draft, out, words, since, heard }: Omit<Extract<Page, 
         {plug.deal && deal ? <Line to={deal} face={<Sign of="chart" />} name="This trade, from its first order on" /> : null}
         {coin ? <Line to={coin} face={<Face of={b} share={m?.group === 'stock'} />} name={`Look at ${m?.name ?? b}`} /> : null}
         {coin && buys ? (
-          <Line to={{ k: 'alert', id: (coin as { id: string }).id, market: market! }} face={<Sign of="bell" />} name="Tell me at a price" />
+          <Line to={{ k: 'alert', id: (coin as { id: string }).id, market: market! }} face={<Sign of="bell" />} name="Set price alert" />
         ) : null}
         <Line to={{ k: 'next' }} face={<Sign of="clock" />} name="What comes next" />
       </div>
