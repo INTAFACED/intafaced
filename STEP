@@ -1,6 +1,21 @@
-print(await t.see('Nationality', { box: true }).then((x) => x.there && x.value));
-if (!(await t.native.hand('POST', '/elements', { using: 'class name', value: 'XCUIElementTypeCollectionView' })).length) { await t.tap('Nationality', { box: true }); await kit.wait(1500); }
-await t.native.pick('Germany'); await kit.wait(1000);
-print((await t.see('Nationality', { box: true })).value, (await t.see('Country of residence', { box: true })).value);
-await t.tap('Create account'); await t.there(/^Join /, { most: 60000 }); await kit.wait(1500);
-print(t.snap('06-account'), (await t.native.says(9000)).match(/Save Password[^]{0,400}/)?.[0]);
+await t.native.tap('Not Now'); await kit.wait(1500);
+const variants = {
+  asis: 'type=email name=username autocomplete=username readonly tabindex=-1 aria-hidden=true style="position:absolute;width:1px;height:1px;padding:0;border:0;opacity:0;pointer-events:none"',
+  writable: 'type=email name=username autocomplete=username tabindex=-1 aria-hidden=true style="position:absolute;width:1px;height:1px;padding:0;border:0;opacity:0;pointer-events:none"',
+  plain: 'type=email name=username autocomplete=username style="display:block;height:40px;width:300px;font-size:16px"',
+  plainreadonly: 'type=email name=username autocomplete=username readonly style="display:block;height:40px;width:300px;font-size:16px"',
+  offscreen: 'type=text name=username autocomplete=username tabindex=-1 style="position:absolute;left:0;height:20px;width:200px;opacity:.01;font-size:16px;pointer-events:none"',
+};
+for (const [name, attrs] of Object.entries(variants)) {
+  await t.js(() => location.assign('/push-sw.js') ?? 1); await kit.wait(2500);
+  await t.js((attrs) => {
+    document.head.innerHTML = '<meta name=viewport content="width=device-width, initial-scale=1">';
+    document.body.innerHTML = `<form style="padding:80px 20px"><input ${attrs} value="someone@example.com"><input aria-label="Choose a password" type=password autocomplete=new-password style="display:block;height:44px;width:300px;font-size:16px;margin:10px 0"><button style="height:48px;width:200px">Go on</button></form>`;
+    document.forms[0].onsubmit = (e) => { e.preventDefault(); setTimeout(() => { document.body.innerHTML = '<h1>In</h1>'; history.pushState({}, '', '/push-sw.js?in'); }, 800); };
+  }, attrs);
+  await t.type('Choose a password', `TEST-${name}-secret-99`); await kit.wait(600);
+  await t.tap('Go on'); await kit.wait(3500);
+  print(name, t.snap('v-' + name), (await t.native.says(5000)).match(/Save Password[^]{0,160}|In"[^]{0,80}/)?.[0]);
+  if ((await t.native.find('Not Now')).length) await t.native.tap('Not Now');
+  await kit.wait(800);
+}
