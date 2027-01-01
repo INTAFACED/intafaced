@@ -1,18 +1,40 @@
-t = await home('phone');
-const P = t.page;
-await P.locator('button').filter({ hasText: /^SSolana/ }).first().click();
-await P.waitForTimeout(2500);
-await P.getByRole('button', { name: /^(Long|Short)$/ }).first().click();
-await P.waitForTimeout(2000);
-const w = P.getByText('Write why you take this trade');
-print(await w.count());
-await w.scrollIntoViewIfNeeded();
-await t.snap('phone-order');
-await w.click();
-await P.getByPlaceholder('Breakout, fade, news…').fill('Fade');
-await P.getByText('Save', { exact: true }).scrollIntoViewIfNeeded();
-await t.snap('phone-order-writes');
-await P.getByText('Save', { exact: true }).click();
-await P.waitForTimeout(2500);
-await t.snap('phone-order-saved');
-print(await P.evaluate(() => document.querySelector('.n-note')?.innerText));
+const post = (route, body) => fetch(kit.here.exchange + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(async (r) => [r.status, await r.text()]);
+const t = await home('laptop'), ph = await home('phone');
+await kit.funding('BTC', '0.0005');
+await t.long('BTC', 2000, { stop: false });
+await t.long('ETH', 1000, { stop: false });
+const now = new Date();
+const next = new Date(Math.ceil(now.getTime() / 3600000) * 3600000);
+print('before', now.toISOString(), 'strikes', next.toISOString());
+const payments = async () => {
+  const { venue } = await fetch(kit.here.exchange + '/venue').then((r) => r.json());
+  const [, body] = await post('/funding-payments', { account: { venueId: venue.id, owner: user(), subAccount: null }, since: new Date(0).toISOString() });
+  const { value, asOf, reportedAt } = JSON.parse(body);
+  return { rows: value.map((v) => [v.symbol, v.amount, v.periodAt]), asOf, reportedAt };
+};
+await kit.clock(new Date(next.getTime() - 8000).toISOString());
+await kit.wait(5000);
+print('cut', JSON.stringify(await post('/test/cut-line', { seconds: 150 })));
+await kit.wait(28000);
+print('owed', JSON.stringify(await payments()));
+const text = (p) => p.evaluate(() => document.body.innerText);
+const look = async (name) => {
+  for (const [who, one] of [['laptop', t], ['phone', ph]]) {
+    await one.page.goto(kit.PUBLIC + '/money/activity');
+    await kit.settlePage(one.page);
+    await kit.wait(3000);
+    await one.snap(`${name}-activity-${who}`);
+    print(name, who, (await text(one.page)).replace(/\s*\n\s*/g, ' | ').slice(0, 1800));
+    await one.page.getByRole('button', { name: 'Funding', exact: true }).last().click().catch(() => one.page.getByText('Funding', { exact: true }).last().click().catch((e) => print(String(e).slice(0, 200))));
+    await kit.wait(1500);
+    await one.snap(`${name}-funding-${who}`);
+    print(name, who, 'funding', (await text(one.page)).replace(/\s*\n\s*/g, ' | ').slice(0, 1800));
+  }
+};
+await look('owed');
+print('still owed', JSON.stringify(await payments()));
+for (let i = 0; i < 40; i++) { const p = await payments(); if (p.reportedAt === p.asOf) break; await kit.wait(5000); }
+print('paid', JSON.stringify(await payments()));
+await kit.wait(17000);
+for (const [who, one] of [['laptop', t], ['phone', ph]]) { await one.snap(`came-${who}`); print('came by itself', who, (await text(one.page)).replace(/\s*\n\s*/g, ' | ').slice(0, 1200)); }
+await look('paid');
