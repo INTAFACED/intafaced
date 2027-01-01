@@ -3567,10 +3567,10 @@ live/orders/rules.ts
   .platform → builderFee.amount
   .position → leverage
   .price → price
-  .remaining → size ×3 | order.remaining
+  .remaining → size ×4 | order.remaining
   .restIfStop → rest | makes
   .restIfTarget → rest | makes
-  .size → size.amount | size ×4 | sub#0:size | remaining
+  .size → size.amount | size ×4 | sub#0:size | sub#0:inside | sub#1:closed | remaining
   .slippage → slippage
   .stop → stop | trigger.price | trigger
   .target → target
@@ -3594,7 +3594,7 @@ live/orders/rules.ts
   =behindThen → sub#0:behind | sub#1:gone
   =cap → slip ×2 | slips.open | slips ×2
   =change → sub#0:brings
-  =closed → add#0:closed | add#1:closes
+  =closed → add#0:closed | add#1:size
   =closes → sub#0:of | sub#1:bare
   =comesBack → add#0:gone | add#1:change
   =cost → margin
@@ -3673,8 +3673,6 @@ live/orders/rules.ts
   afterOpen() less#0 → equity
   already to close # → remaining
   and # right now. → priceBand.value
-  byThen() dec#0 → remaining
-  byThen() map#0 → sub#0:inside | sub#1:closed
   feesPerUnit() dec#0 → add#0:entry | add#1:stop
   fromNow() dec#0 → markPrice | entryPrice | sub#1:size
   fromNow() str#0 → sub#0:makes
