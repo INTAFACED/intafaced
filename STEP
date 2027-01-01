@@ -1,6 +1,7 @@
-await page.getByRole('button', { name: 'Make my passkey' }).click();
-await page.waitForTimeout(6000);
-await page.getByRole('button', { name: /^Freeze everything/ }).click();
-await t.draws(30);
-await t.snap('freeze-ask');
-return (await page.locator('body').innerText()).split('Freeze everything').pop().slice(0,900) + '\n' + (await kit.pressable(page)).toString().slice(-500);
+const b = page.getByRole('button', { name: 'Hold to freeze with my passkey' });
+await b.scrollIntoViewIfNeeded();
+const bb = await b.boundingBox();
+await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
+await page.waitForTimeout(7000);
+await t.snap('frozen');
+return (await page.locator('body').innerText()).slice(0,900) + '\n' + (await kit.pressable(page)).toString().slice(0,600);
