@@ -4468,7 +4468,8 @@ export default {
   'From now, your trades can lose about {cash} at their stop losses, without automated trading':
     'Desde ahora, tus operaciones pueden perder unos {cash} en sus stop losses, sin contar el trading automático',
   'Automate it': 'Automatizarla',
-  'To end everything at once, open **Stop automated trading** and press **Stop everything**.': 'Para terminar todo a la vez, abre **Detener el trading automático** y pulsa **Detener todo**.',
+  'To end everything at once, open **Stop automated trading** and press **Stop everything**.':
+    'Para terminar todo a la vez, abre **Detener el trading automático** y pulsa **Detener todo**.',
   'What goes on all the same is listed there.': 'Lo que sigue de todos modos aparece allí.',
   'It closes what it holds and doesn’t start again.': 'Cierra lo que tiene y no vuelve a empezar.',
   'Open the idea and press **Stop it**.': 'Abre la idea y pulsa **Detenerlo**.',
