@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { AGAIN_MS, ASK_SECOND_MS, OVER_MS, STILL_MS, answer, tick, unheard } from './bell.mjs';
+import { appDown } from './facts.mjs';
 import { holds, lock, open, ticket } from './pulse.mjs';
 
 const wrong = [{ id: 'x', title: 'X', cause: 'c', step: 's', after: 20_000 }];
@@ -67,6 +69,63 @@ test('what comes and goes stays one alarm, and the end is said once', () => {
   const { rings } = play(400_000, (t) => (t < 100_000 && t % 30_000 !== 0 ? wrong : t < 100_000 ? [] : []));
   assert.equal(rings.filter(([, kind]) => kind === 'alarm').length, 1);
   assert.deepEqual(rings.at(-1), [95_000 + OVER_MS, 'over', 'founders']);
+});
+
+// Catches: "vendor-shell is down" on a phone, and then "Over: svc-edge is down", because that one was restarted in the minute before the end.
+test('the end names what rang, whatever else of it broke last', () => {
+  const down = (...parts) => [{ ...wrong[0], title: `${parts.join(', ')} down`, parts }];
+  const said = (to, what, heard = () => true) => {
+    const words = [];
+    let book = {};
+    for (let t = 0; t <= to; t += 5_000) {
+      const before = book;
+      const step = tick(book, what(t), t);
+      book = step.book;
+      for (const one of step.rings) {
+        if (heard(t))
+          words.push(
+            `${one.kind === 'over' ? 'over' : one.again ? 'still' : 'rang'}: ${one.title}${one.back?.length ? ` (${one.back.join(', ')})` : ''}`,
+          );
+        else book = unheard(book, one.id, before[one.id]);
+      }
+    }
+    return words;
+  };
+  // Seed 203 of the launch day: the site's shell rang while the machine came back, and the door was restarted to open it.
+  const short = (t) => (t <= 30_000 ? down('shell') : t >= 60_000 && t < 70_000 ? down('edge') : []);
+  assert.deepEqual(said(200_000, short), ['rang: shell down', 'over: shell down']);
+  // Another one that stays down is no "still", and the end names both.
+  const other = (t) => (t <= 30_000 ? down('shell') : t <= 300_000 ? down('edge') : []);
+  assert.deepEqual(said(400_000, other), ['rang: shell down', 'rang: edge down', 'over: edge down (shell, edge)']);
+  // What no phone took was told to nobody.
+  assert.deepEqual(
+    said(400_000, other, (t) => t < 100_000 || t > 250_000),
+    ['rang: shell down', 'rang: edge down', 'over: edge down (shell, edge)'],
+  );
+  assert.deepEqual(
+    said(400_000, other, (t) => t < 100_000 || t > 310_000),
+    ['rang: shell down', 'over: shell down'],
+  );
+});
+
+// Catches: "vendor-shell is down" while a machine that came back still starts it, and a service that fell called one that starts.
+test('what has not answered yet is called that, and what answered and fell is down', async () => {
+  let well = false;
+  const server = createServer((_, res) => res.writeHead(well ? 200 : 503).end());
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const targets = [{ targets: [`http://127.0.0.1:${server.address().port}/`], labels: { service: 'shell' } }];
+  const heard = new Set();
+  const says = async () => (await appDown(targets, heard)).map((one) => [one.title, one.after]);
+  try {
+    // It rings as soon as ever: only its words differ.
+    assert.deepEqual(await says(), [['shell does not answer yet', 20_000]]);
+    well = true;
+    assert.deepEqual(await says(), []);
+    well = false;
+    assert.deepEqual(await says(), [['shell is down', 20_000]]);
+  } finally {
+    server.close();
+  }
 });
 
 test('a watch believes only the other one, and only now', () => {
