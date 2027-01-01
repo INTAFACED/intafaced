@@ -368,7 +368,7 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
       {account.key === null || account.key === 'other' ? null : (
         <>
           <p className="y-say">Is another account of yours missing here? Its main key brings it back.</p>
-          <FindKey account={null} small />
+          <FindKey account={null} small another />
         </>
       )}
       {phone ? <NotCovered waits={offer?.waits} /> : null}

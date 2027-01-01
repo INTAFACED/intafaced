@@ -19,7 +19,15 @@ import { friendsBring } from './which.tsx';
  * there too, whatever wallet is open or none: nothing begins by it, and the account comes with everything that can be done there, first of all the stop.
  * `account`: the one that stands there. Null: none does, or it is about another one.
  */
-export function FindKey({ account, small }: { account: Account | null; small?: boolean }): JSX.Element | null {
+export function FindKey({
+  account,
+  small,
+  another,
+}: {
+  account: Account | null;
+  small?: boolean;
+  /** One is here already, so it is about the key of another account. */ another?: boolean;
+}): JSX.Element | null {
   const part = usePlug().protected,
     all = useLive<readonly Account[]>(part?.accounts ?? NEVER),
     asked = useLive<readonly Request[]>(part?.mine ?? NEVER),
@@ -49,7 +57,7 @@ export function FindKey({ account, small }: { account: Account | null; small?: b
         </p>
       ) : null}
       <Press quiet off={busy} {...(small ? { small } : {})} press={() => void find()}>
-        {busy ? 'Your device asks you…' : 'Connect main key'}
+        {busy ? 'Your device asks you…' : another ? 'Connect another main key' : 'Connect main key'}
       </Press>
     </>
   );

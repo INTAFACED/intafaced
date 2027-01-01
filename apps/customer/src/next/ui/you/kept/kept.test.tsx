@@ -355,7 +355,10 @@ describe('whoever holds a main key finds its account', () => {
     pages = ['protect', 'kept money', 'key lost', 'key taken'] as const,
     doors = [undefined, mine, other],
     FIND = 'Connect main key',
-    button = (words: string) => [...document.querySelectorAll('button')].find((one) => one.textContent === words),
+    button = (words: string) =>
+      [...document.querySelectorAll('button')].find(
+        (one) => one.textContent === words || (words === FIND && one.textContent === 'Connect another main key'),
+      ),
     draw = async (
       Page: typeof KeptRoom | typeof KeptSheet,
       act_: { do: (typeof pages)[number] | 'hand over'; id?: string },
@@ -1366,6 +1369,11 @@ it('says one thing about a main key that this browser doesn’t know, and offers
     expect([...document.querySelectorAll('button')].filter((one) => one.textContent === 'Connect main key')).toHaveLength(1);
     expect(document.body.textContent).not.toMatch(/main key is on this device/i);
   }
+  // Where it is, the same press is about the key of another account, and says so.
+  const here = await show({ accounts: some(account({ key: 'main' })) }, 'kept money');
+  expect(here).toContain('Main keyon this device');
+  expect(here).toContain('Connect another main key');
+  expect(here).not.toContain('Connect main key');
 });
 // Catches: somebody with two friends who made a key first and then stands before a form that never goes on (the beta, 1 Jan 2027).
 it('says at the start that three friends are needed and two bring you back', async () => {
