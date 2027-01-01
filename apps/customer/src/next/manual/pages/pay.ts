@@ -88,6 +88,6 @@ export default {
       has: ['The payment stands under **Lately** on Pay. Once it has arrived, it says so there.'],
     },
   ],
-  act: { words: 'Open Pay', desktop: { room: 'pay' }, phone: { room: 'pay' } },
+  act: { words: 'Open Pay', desktop: { room: 'more', part: 'pay' }, phone: { room: 'more', part: 'pay' } },
   next: ['money', 'protected'],
 } satisfies Page;
