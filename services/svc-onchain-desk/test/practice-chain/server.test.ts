@@ -9,6 +9,7 @@ import { size, toHex } from 'viem';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { chainClient, localAccount, USDC, WETH } from '../support/local-chain.js';
 import { FEED_ABI, TOKEN_ABI } from '../../src/cow/abi.js';
+import { practiceAt } from '../../src/practice.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const wallet = localAccount(5).address;
@@ -81,16 +82,25 @@ afterAll(() => {
 });
 
 // Catches: a restart of the beta that takes people's test coins away, gives them twice, or stands on another contract than their orders.
+// And one that forgets when they came: then Money told them as a correction of the time before (#21959).
 it('gives test coins once a day, and goes on with all of it after it was stopped', async () => {
   const first = await start();
+  const since = Math.floor(Date.now() / 1000);
+  const told = async (of = wallet) => (await practiceAt(`http://127.0.0.1:${ports[1]}`)).past(of);
+  expect(await told()).toEqual([]);
   // Two clicks at once.
   expect((await Promise.all([ask(), ask()])).map((a) => JSON.stringify(a)).sort()).toEqual(['{"given":false}', '{"given":true}']);
   expect([await held(USDC), await held(WETH)]).toEqual([10_000_000_000n, 5n * 10n ** BigInt(WETH.decimals)]);
   const price = { address: WETH.feed, abi: FEED_ABI, functionName: 'latestRoundData' } as const;
   expect((await chainClient(`http://127.0.0.1:${ports[0]}`).readContract(price))[1]).toBe(200_000_000_000n);
+  const past = await told();
+  expect(past?.map(({ symbol, amount }) => `${amount} ${symbol}`)).toEqual(['10000 USDC', '5 WETH', '1 ETH']);
+  expect(past!.every(({ at }) => at >= since && at <= Date.now() / 1000)).toBe(true);
+  expect(await told(localAccount(6).address)).toEqual([]);
   await end();
 
   expect(await start()).toEqual(first);
+  expect(await told()).toEqual(past);
   expect(await held(USDC)).toBe(10_000_000_000n);
   expect(await ask()).toEqual({ given: false });
   await end();
