@@ -16,8 +16,8 @@ export default {
     'Última solicitud sin confirmar ({brief}). Pulsa de nuevo y primero la comprobamos. Nunca se envía dos veces.',
   'You need {join} in Trading to borrow. Buy some there first, and it shows up here.':
     'Necesitas {join} en Trading para pedir prestado. Compra algo ahí primero, y aparece aquí.',
-  '{brief} added to Trading. To spend it, transfer it to your wallet or Spending in Money. You see the fee before you confirm.':
-    '{brief} añadidos a Trading. Para gastarlos, transfiérelos a tu billetera o a Spending en Dinero. Ves la comisión antes de confirmar.',
+  '{brief} added to Trading. To spend it, transfer it to your wallet in Money. You see the fee before you confirm.':
+    '{brief} añadidos a Trading. Para gastarlos, transfiérelos a tu billetera en Dinero. Ves la comisión antes de confirmar.',
   'Borrow against {coin}': 'Pedir prestado con {coin}',
   'Enter an amount in dollars, for example 200.': 'Escribe un importe en dólares, por ejemplo 200.',
   'Available to borrow: {cash} more.': 'Disponible para pedir: {cash} más.',
@@ -211,7 +211,7 @@ export default {
   'Set limits or freeze this card. You approve each change in your wallet.':
     'Pon límites o congela esta tarjeta. Apruebas cada cambio en tu billetera.',
   'Waiting for confirmation': 'Esperando confirmación',
-  'Spending cards': 'Tarjetas de Spending',
+  'Other cards': 'Otras tarjetas',
   'Per purchase': 'Por compra',
   'Per day': 'Por día',
   'The daily limit must cover one purchase.': 'El límite diario tiene que cubrir una compra.',
@@ -1087,7 +1087,6 @@ export default {
   'Code to {name}': 'Código a {name}',
   'Hold to bring {cash}': 'Mantén pulsado para traer {cash}',
   'Hold to confirm {cash}': 'Mantén pulsado para confirmar {cash}',
-  'Hold to hand it in': 'Mantén pulsado para entregarla',
   'Hold to protect': 'Mantén pulsado para proteger',
   'Hold to request limit': 'Mantén pulsado para solicitar el límite',
   'Hold to set limit': 'Mantén pulsado para poner el límite',

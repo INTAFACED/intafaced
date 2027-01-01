@@ -428,9 +428,9 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
         ? [{ unit: 'risk', words: 'Risk' } as const]
         : []),
   ] satisfies UnitChoice<typeof t.unit>[];
-  const rests = !selected && t.kind === 'limit' && t.when == null,
+  const rests = t.kind === 'limit' && (!!selected || t.when == null),
     // Post only has its tick. The list is there only for what the tick can't say.
-    fills = rests && !t.ladder && (t.ways?.once || t.ways?.time || t.lasts === 'now or never' || t.lasts === 'time');
+    fills = rests && !selected && !t.ladder && (t.ways?.once || t.ways?.time || t.lasts === 'now or never' || t.lasts === 'time');
   const step = (raw: string | null | undefined) => m.priceStep(raw && valid(raw) ? raw : (q?.mark ?? '1'));
   const guardCap = stopCap(guarded);
   const exits: Exit[] = [];

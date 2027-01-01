@@ -17,7 +17,7 @@ ALTER TABLE personal_pay.spends ADD COLUMN approved boolean NOT NULL DEFAULT fal
 ALTER TABLE personal_pay.spends ADD CONSTRAINT spends_shared CHECK (
   (card_owner IS NULL) = (card_wallet IS NULL) AND (card_owner IS NULL OR card IS NOT NULL) AND (ask_at IS NULL) = (ask_signature IS NULL)
   AND (card_owner IS NOT NULL OR (ask_at IS NULL AND NOT approved)) AND (NOT approved OR ask_at IS NOT NULL));
-CREATE INDEX spends_asked ON personal_pay.spends (card_owner, ask_at DESC) WHERE ask_at IS NOT NULL;
+CREATE INDEX spends_asks_owner ON personal_pay.spends (card_owner, ask_at DESC) WHERE ask_at IS NOT NULL;
 CREATE INDEX spends_card_owner ON personal_pay.spends (card_owner) WHERE card_owner IS NOT NULL AND outcome IS NULL;
 
 -- The owner let the contract of the shared cards take dollars. Here is their own word that takes that back, for when the last shared card is over.

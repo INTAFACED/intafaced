@@ -119,7 +119,7 @@ export function WalletRoom({
         ) : null}
         {back ? (
           <button type="button" className="m-copy" onClick={back}>
-            Spending cards
+            Other cards
           </button>
         ) : null}
       </Pane>
