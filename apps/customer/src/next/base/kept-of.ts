@@ -15,6 +15,9 @@ export const KEPT_CALLED = [
   'keep my money safe',
   'secure my money',
   'daily limit on my money',
+  'daily limit of my protected money',
+  'a day out of it',
+  'friends who bring you back',
 ];
 export const KEPT_ALSO = 'safe friends guardians heir inheritance passkey theft stolen hacked recover recovery lost key everyday wallet';
 

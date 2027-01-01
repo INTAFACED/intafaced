@@ -7,6 +7,7 @@ import { leads } from '../columns/can.ts';
 import { useContext, useMemo, useRef, useSyncExternalStore, type CSSProperties, type JSX } from 'react';
 import { add, apportion, cmp, toPixel } from '../../base/dec.ts';
 import { useBeside } from '../columns/beside.tsx';
+import { KEPT_ROW, useKeptCount } from '../columns/doors.tsx';
 import { useFrozen } from '../../base/frozen.ts';
 import { useLive } from '../../base/use-live.ts';
 import { KeepUsual } from '../../base/use-smaller-next.ts';
@@ -35,6 +36,7 @@ import {
   type Till,
 } from './money-form.tsx';
 import { Payday } from '../rooms/payday/index.tsx';
+import { AskReferral } from '../rooms/referral.tsx';
 import { BillsPane } from './money-bills.tsx';
 import { Costs, Lately, Months, Years } from './money-lately.tsx';
 import { takeOff } from './loan-off.ts';
@@ -201,6 +203,7 @@ export function MoneyRoom({ trail, back, shut, ahead }: RoomProps): JSX.Element 
               </Guard>
             </div>
           </Pane>
+          {form ? <AskReferral plug={plug} on={Pane} /> : null}
           {pay && form ? <BetweenYou mine={!people} /> : null}
           {form ? <GlassFromWallet /> : null}
           {form ? <Payday on={Pane} /> : null}
@@ -422,6 +425,7 @@ function Total(): JSX.Element {
     had = useHad(),
     gap = useGap(plug.account),
     beside = useBeside(plug),
+    unkept = useKeptCount(plug) === 0,
     slices = useSlices(),
     counted = slices.filter((x) => !x.aside),
     total = counted.reduce<Dec>((n, x) => add(n, x.amount), '0'),
@@ -477,6 +481,15 @@ function Total(): JSX.Element {
         </p>
         {may?.kept && !spend && !had && !why ? <p className="m-kept">{may.kept.words}</p> : null}
         {beside ? <p>{beside}</p> : null}
+        {unkept ? (
+          <button type="button" className="m-kept-row" onClick={() => open('', KEPT_ROW.to)}>
+            <Sign of="shield" />
+            <span>
+              {KEPT_ROW.name}: {KEPT_ROW.does.toLowerCase()}
+            </span>
+            <em>{KEPT_ROW.press}</em>
+          </button>
+        ) : null}
         {unread.length > 1 ? (
           <p>
             <Unread all={unread} />

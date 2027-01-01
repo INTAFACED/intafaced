@@ -1,3 +1,4 @@
+import { hourDays } from '../../base/begins.ts';
 import { noBetter } from '../../base/cents.ts';
 import { NOT_YET } from '../../base/known';
 import { dayOf } from '../../base/day';
@@ -275,10 +276,8 @@ function LimitStudy({ m, age }: { m: Market; age?: ReactNode }) {
   const periods = useMemo(() => {
     if (!bars?.length) return [];
     const hour = 3600000,
-      day = 24 * hour,
-      last = bars.at(-1)!.t + hour;
-    const today = Math.floor((Date.now() + 8 * hour) / day) * day - 8 * hour;
-    const week = today - ((new Date(today + 8 * hour).getUTCDay() + 6) % 7) * day;
+      last = bars.at(-1)!.t + hour,
+      { days, week, lastWeek, zone } = hourDays(Date.now(), 2);
     const rows: { name: string; low: Dec; high: Dec }[] = [];
     function range(name: string, from: number, to: number) {
       const sample = bars!.filter((b) => b.t >= from && b.t < to);
@@ -287,10 +286,10 @@ function LimitStudy({ m, age }: { m: Market; age?: ReactNode }) {
         high = snapped(m, Math.max(...sample.map((x) => x.h)));
       rows.push({ name, low, high });
     }
-    range('Today', today, last);
-    range('Yesterday', today - day, today);
-    range('This week', week, last);
-    range('Last week', week - day * 7, week);
+    range('Today' + zone, days[0]!, last);
+    range('Yesterday' + zone, days[1]!, days[0]!);
+    range('This week' + zone, week, last);
+    range('Last week' + zone, lastWeek, week);
     for (const n of [1, 4, 12, 24, 48, 72, 168]) range('Last ' + n + 'h', last - n * hour, last);
     return rows;
   }, [bars, m]);

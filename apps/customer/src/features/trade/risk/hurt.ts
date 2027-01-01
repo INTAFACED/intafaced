@@ -341,6 +341,26 @@ function followedProtectionsFor(protections: readonly ProtectionView[], symbol: 
   return by.get(`${symbol}\0${side}`) ?? EMPTY_FOLLOWED;
 }
 
+/** A stop that our server holds, in the words of an order, so that one sum takes it together with those at the exchange. */
+export type ServerStop = Pick<VenueOrder, 'type' | 'remaining' | 'venueOrderId' | 'venueClientOrderId' | 'trigger'> & {
+  readonly ours: true;
+};
+/** The stops of this position that wait on our server. One that stands at the exchange too, at the same price for as much, is told once, as the exchange's. */
+export function serverStops(
+  position: VenuePosition,
+  protections: readonly ProtectionView[],
+  resting: readonly Pick<VenueOrder, 'remaining' | 'trigger'>[],
+): ServerStop[] {
+  const sizeOf = (size: string) => ((dec(size) ?? ZERO) > ZERO ? size : position.size);
+  return followedProtectionsFor(protections, position.symbol, position.side === 'long' ? 'sell' : 'buy').flatMap((one): ServerStop[] => {
+    const price = (one.currentTrigger ?? one.triggerPrice)!;
+    const twice = resting.some((o) => samePrice(o.trigger?.price, price) && samePrice(sizeOf(o.remaining), sizeOf(one.quantity)));
+    if (one.role !== 'stop_loss' || twice) return [];
+    const trigger = { price, source: one.triggerSource, role: one.role, state: 'waiting', triggeredAt: null, failure: null } as const;
+    return [{ type: 'market', remaining: one.quantity, venueOrderId: null, venueClientOrderId: one.id, trigger, ours: true }];
+  });
+}
+
 interface CachedExits {
   readonly orders: HurtAccount['orders'];
   readonly protections: HurtAccount['protections'];

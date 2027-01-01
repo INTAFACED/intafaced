@@ -19,12 +19,12 @@ const isSafe = (account: Account): boolean =>
   account.inside !== null && account.guardians.length > 0 && !alarmed(account) && closedWords(account) === null;
 const cameWords = (account: Account): string =>
   isSafe(account)
-    ? 'It is in, and protected.'
+    ? 'Deposited and protected.'
     : closedWords(account) !== null || alarmed(account)
-      ? 'It is in, but something waits on this account. Look at that now.'
+      ? 'Deposited, but a request is pending on this account. Review it now.'
       : account.guardians.length === 0
-        ? 'It is in. No friend can bring you back yet, so name some.'
-        : 'It is in.';
+        ? 'Deposited. No friend can bring you back yet, so name some.'
+        : 'Deposited.';
 const wrong = (words: string): Refused => ({ refused: 'next.send_in', words });
 /** Nobody can buy dollars where the money isn't real, so whoever wants to see how this works gets some. That it isn't real is said right there. */
 function Fill({ upTo }: { upTo: Dec }): JSX.Element | null {
@@ -41,7 +41,7 @@ function Fill({ upTo }: { upTo: Dec }): JSX.Element | null {
   };
   return (
     <>
-      <p className="y-say">You can fill your wallet up to ${many(upTo)} and see how this works. This money isn’t real.</p>
+      <p className="y-say">Adds dollars to your wallet, up to ${many(upTo)}. This money isn’t real.</p>
       {said === 'done' ? (
         <p className="y-say" role="status">
           It is in your wallet. It shows here in a moment.
@@ -52,7 +52,7 @@ function Fill({ upTo }: { upTo: Dec }): JSX.Element | null {
         </p>
       ) : null}
       <Press quiet off={busy} press={() => void fill()}>
-        {busy ? 'One moment…' : 'Fill my wallet'}
+        {busy ? 'One moment…' : 'Add dollars'}
       </Press>
     </>
   );
@@ -158,17 +158,32 @@ export function SendIn({ account, offer, phone }: { account: Account; offer: Off
         inputMode="decimal"
         value={amount}
         onChange={(e) => setAmount(e.target.value.trim())}
-        placeholder={`How much, ${many(way.most)} in your wallet`}
-        aria-label="How much to send in"
+        placeholder={`Amount, ${many(way.most)} in your wallet`}
+        aria-label="Amount to deposit"
       />
-      {much ? <p className="y-wrong">Your wallet has less than that. Dollars in trading go to your wallet first, in Money.</p> : null}
+      {much ? <p className="y-wrong">More than your wallet has. Dollars in trading go to your wallet first, in Money.</p> : null}
       {review ? (
         <>
-          <p className="y-say">
-            {review.preview.arrives ? many(review.preview.arrives) : 'Your'} {asset} from your wallet into {account.name ?? 'your account'},{' '}
-            {short(account.address)}, on {account.network}.
-            {review.preview.gas ? ` The network takes about ${atMost(review.preview.gas.amount)} ${review.preview.gas.asset}.` : ''}
-          </p>
+          <dl className="k-what">
+            <dt>Deposit</dt>
+            <dd>
+              {review.preview.arrives ? many(review.preview.arrives) : 'Your'} {asset}
+            </dd>
+            <dt>To</dt>
+            <dd>
+              {account.name ?? 'Your account'}, {short(account.address)}
+            </dd>
+            <dt>Network</dt>
+            <dd>{account.network}</dd>
+            {review.preview.gas ? (
+              <>
+                <dt>Network fee</dt>
+                <dd>
+                  About {atMost(review.preview.gas.amount)} {review.preview.gas.asset}
+                </dd>
+              </>
+            ) : null}
+          </dl>
           {asks.map((one) => (
             <label key={one.id} className="k-check">
               <input type="checkbox" checked={must.agreed(one)} onChange={(e) => must.agree(one, e.target.checked)} />
@@ -185,11 +200,11 @@ export function SendIn({ account, offer, phone }: { account: Account; offer: Off
       {came}
       {review ? (
         <Hold off={busy || !ready} thumb={phone} go={() => void send(review)}>
-          Hold to send it in
+          Hold to deposit
         </Hold>
       ) : (
         <Press off={busy || !typed || much} press={() => void look()}>
-          {busy ? 'One moment…' : 'Look at it once more'}
+          {busy ? 'One moment…' : 'Review'}
         </Press>
       )}
       {review || move ? null : fill}

@@ -1,5 +1,6 @@
-import { add, compare, div, mul, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { add, compare, div, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { VenueFeeTiers } from '@intafaced/venue-contracts';
+import type { AccountState } from './account.js';
 
 const DAY_MS = 86_400_000;
 export const VOLUME_DAYS = 14;
@@ -53,6 +54,27 @@ export function tierAt(volume: Amount): (typeof TIERS)[number] {
   const at = TIERS.findLast((t) => compare(volume, t.from) >= 0);
   if (!at) throw new Error('a volume below zero has no fee tier');
   return at;
+}
+
+/**
+ * External: the exchange takes 4% off its own fees for whoever named somebody that brought them, and pays that one 10% of them (its referrals page, read
+ * 1 Jan 2027), on the main account only. There it ends at $25,000,000 traded; here it stays.
+ */
+export const REFERRAL_TERMS = { takesOff: parseAmount('0.04'), pays: parseAmount('0.1') } as const;
+const STILL_PAYS = sub(parseAmount('1'), REFERRAL_TERMS.takesOff);
+
+/** What this account pays now: the tier of its volume, less what a referral takes off. */
+export function tierOf({ volume, referredBy }: Pick<AccountState, 'volume' | 'referredBy'>, now: Date): (typeof TIERS)[number] {
+  const tier = tierAt(volumeOf(volume, now));
+  if (!referredBy) return tier;
+  const less = (bps: Amount) => mul(bps, STILL_PAYS);
+  return {
+    ...tier,
+    taker: less(tier.taker),
+    maker: less(tier.maker),
+    coinTaker: less(tier.coinTaker),
+    coinMaker: less(tier.coinMaker),
+  };
 }
 
 /**

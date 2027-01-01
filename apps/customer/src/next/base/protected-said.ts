@@ -77,9 +77,9 @@ export function closedWords({
   waiting,
   everyday,
 }: Pick<Account, 'next' | 'heir' | 'restsUntil' | 'waiting' | 'everyday'>): string | null {
-  if (next) return 'Somebody is to take this account over. Send nothing in before that is over.';
-  if (heir?.opens != null) return 'Your heir has asked for this account. Show first that you are there, and send nothing in before that.';
-  if (restsUntil !== null) return 'It isn’t settled yet whose account this is, so nothing leaves it. Send nothing in before that is over.';
+  if (next) return 'Somebody is to take this account over. Deposit nothing before that is over.';
+  if (heir?.opens != null) return 'Your heir has asked for this account. Show first that you are there, and deposit nothing before that.';
+  if (restsUntil !== null) return 'It isn’t settled yet whose account this is, so nothing leaves it. Deposit nothing before that is over.';
   const goes = waiting.some(
     ({ deed }) =>
       deed.what === 'leave' ||
@@ -87,9 +87,7 @@ export function closedWords({
       deed.what === 'unknown' ||
       (deed.what === 'pay' && deed.to.address.toLowerCase() !== everyday?.toLowerCase()),
   );
-  return goes
-    ? 'Something waits here that can take the money out again. Finish it or stop it first, and send nothing in before that.'
-    : null;
+  return goes ? 'A pending request can take the money out again. Confirm or stop it first, and deposit nothing before that.' : null;
 }
 
 /**

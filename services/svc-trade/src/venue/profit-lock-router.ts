@@ -4,6 +4,7 @@ import { PROFIT_LOCK_DECLINE, PROFIT_LOCK_GET, PROFIT_LOCK_SET } from '@intaface
 import { VenueRefusalError } from '@intafaced/venue-contracts';
 import { ProfitLockError, type VenueProfitLocks } from './profit-lock.js';
 import { UserVenueDoorError } from './user-venue-door.js';
+import { isVenueAwayError } from './venue-capabilities.js';
 import { venueChecks } from './venue-trade-clear.js';
 
 const STATUS: Record<ProfitLockError['code'], TRPCError['code']> = {
@@ -18,7 +19,11 @@ const STATUS: Record<ProfitLockError['code'], TRPCError['code']> = {
 function asProfitLockError(err: unknown): ProfitLockError | undefined {
   if (err instanceof ProfitLockError) return err;
   if (err instanceof UserVenueDoorError && err.status < 500) return new ProfitLockError(err.message, 'trade.profit_lock_request_invalid');
-  if (err instanceof VenueRefusalError) return new ProfitLockError(err.refusal.detail, 'trade.profit_lock_request_invalid');
+  if (err instanceof VenueRefusalError)
+    return new ProfitLockError(
+      err.refusal.detail,
+      isVenueAwayError(err) ? 'trade.profit_lock_unavailable' : 'trade.profit_lock_request_invalid',
+    );
   return undefined;
 }
 

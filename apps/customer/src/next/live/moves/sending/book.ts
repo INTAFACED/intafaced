@@ -20,8 +20,10 @@ const entrySchema = z.object({
   onward: z.boolean().default(false),
   /** The first half of its way is behind it: out of Spending into the wallet, or out of the wallet onto the network. */
   passed: z.object({ at: z.number(), tx: z.string() }).nullable().default(null),
-  /** Out of Spending: what the wallet signed. A lost answer is asked for again with the very same. */
+  /** What the wallet signed first. Out of Spending a lost answer is asked for again with the very same; over Circle it is the permission to take the money. */
   signature: z.string().nullable().default(null),
+  /** Over Circle: the second until which that permission can be used. */
+  until: z.number().nullable().default(null),
   owner: z.string().min(1),
   /** Which of the accounts behind that address it was about, where the exchange says it. A copy takes the place of the one before it. */
   account: z.string().nullable().default(null),

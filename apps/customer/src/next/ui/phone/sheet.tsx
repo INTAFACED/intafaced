@@ -22,6 +22,7 @@ import type { Asked } from './compared.ts';
 import { Opens, useKeyboard, useOpens, type Any, type Keyboard, type Open } from './opens.ts';
 import { MarketsList } from './room-markets.tsx';
 import { Slide, depthOf, give, rest, type Part } from './slide.ts';
+import { usePro } from './pro-way.ts';
 import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './sure.tsx';
 import { InShop } from '../../speech/in-shop.tsx';
 import { ShareTrade, TakenForm } from './taken.tsx';
@@ -509,6 +510,8 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
     return () => box.removeEventListener('scroll', f, true);
   }, []);
   const p = sheet.page,
+    pro = usePro(useContext(HouseIs)?.plug).on && p.k === 'trade',
+    upright = pro || tall(p),
     on = !sheet.out;
   /** The second of two quick taps lands beside a sheet that is still on its way up, and isn't meant to shut it (#19764). It counts from where the finger came down. */
   const early = useRef(false),
@@ -531,8 +534,8 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
       />
       <div
         ref={el}
-        className={`sh${on ? ' on' : ''}${top ? '' : ' beneath'}${tall(p) ? ' tall' : ''}${types && top ? ' typing' : ''}`}
-        style={{ zIndex: 21 + z * 2, ...(types && top ? between(keys, tall(p)) : {}) }}
+        className={`sh${on ? ' on' : ''}${top ? '' : ' beneath'}${upright ? ' tall' : ''}${types && top ? ' typing' : ''}`}
+        style={{ zIndex: 21 + z * 2, ...(types && top ? between(keys, upright) : {}) }}
         role="dialog"
         aria-modal="true"
         data-page={p.k}

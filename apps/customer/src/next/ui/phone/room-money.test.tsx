@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Account, Holding, Known, Live, Plug, Who } from '../../plug.ts';
 import type { Activity, Gap, Money, Place, Stuck, Way } from '../../plug/money.ts';
 import type { Pay, PayNow } from '../../plug/pay.ts';
+import type { Account as KeptAccount } from '../../plug/protected.ts';
 import { add, sub } from '../../base/dec.ts';
 import { cover } from '../../base/veil.ts';
 import { written } from '../../live/money/cents.ts';
@@ -13,6 +14,7 @@ import { HouseIs, type House } from '../columns/kit.tsx';
 import { PlaceIs } from '../columns/money.tsx';
 import { MoneyRoom as LaptopMoney } from '../glass/money.tsx';
 import type { RoomProps } from '../glass/stage.tsx';
+import { Opens } from './opens.ts';
 import { MoneyRoom as PhoneMoney } from './room-money.tsx';
 
 // The picture is drawn on a canvas, and nothing here is about it.
@@ -379,4 +381,42 @@ test('"You can spend" is the first figure on both, and only the laptop has all t
   expect(both(spends({}))).toEqual(['You can spend', '$1,236.56', 'Everything you have', '$10,001.64']);
   const gap = partial<Gap>({ id: 'trading', where: 'trading', words: 'TEST not read', asset: null, amount: null });
   expect(both(spends({ places: [WALLET], everything: '1236.56', mayLeave: '1236.56', gaps: [gap] }))[2]).toBe('What could be read');
+});
+
+// Catches: a person without protected money who has to know its name and search for it (the beta, 1 Jan 2027).
+test('leads whoever has no protected money to it, on the phone and on the laptop, and nobody else', () => {
+  const base = plugOf({ places: [TRADING, WALLET], mayLeave: '9305.64', everything: '10001.64' }),
+    kept = (many: number | null, here = true, more: Partial<Plug> = {}): Plug => ({
+      ...base,
+      who: live({ as: 'person', name: null, blocked: null }) as Plug['who'],
+      protected: partial<NonNullable<Plug['protected']>>({
+        here: live(here),
+        accounts: many === null ? loading : live(Array.from({ length: many }, () => partial<KeptAccount>({}))),
+      }),
+      ...more,
+    }),
+    said = (plug: Plug): [boolean, boolean] => {
+      phone(plug);
+      const onPhone = texts('.places .ln-row').some((x) => x.startsWith('Protected money'));
+      laptop(plug);
+      return [onPhone, texts('.m-kept-row').some((x) => x.startsWith('Protected money'))];
+    };
+  expect(said(kept(0))).toEqual([true, true]);
+  for (const plug of [kept(1), kept(null), kept(0, false), kept(0, true, { mode: 'watching' }), base])
+    expect(said(plug)).toEqual([false, false]);
+  const open = vi.fn();
+  for (const room of [<PhoneMoney key="phone" />, <LaptopMoney key="laptop" {...partial<RoomProps>({ trail: [] })} />]) {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug: kept(0), open })}>
+          <Opens.Provider value={open}>{room}</Opens.Provider>
+        </HouseIs.Provider>,
+      ),
+    );
+    const row = [...box.querySelectorAll('button')].find(
+      (x) => x.textContent?.includes('Protected money') && x.textContent.includes('Set up'),
+    )!;
+    act(() => row.click());
+    expect(open.mock.lastCall).toContainEqual({ k: 'account', act: { do: 'protect' } });
+  }
 });

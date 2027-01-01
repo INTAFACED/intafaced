@@ -891,12 +891,13 @@ describe('whose money it is', () => {
       value: { coins: place('USDC', amount), leaves: '1000', stays: false, apart: [], positions: [], orders: [] },
       at,
     });
-    let exchange: string | null = 'INTAFACED';
+    let exchange: string | null = 'Hyperliquid';
     const seen = (spending: unknown, between: unknown = { value: [], at }, trading: unknown = lies('1000')) =>
       ({
         value: {
           address: '0xann',
           exchange,
+          yours: exchange !== null,
           trading,
           wallet: [],
           spending,
@@ -917,10 +918,12 @@ describe('whose money it is', () => {
     expect('late' in stands).toBe(false);
     // who keeps the money is one name: never a stand-in first, and never gone again while the exchange doesn't say it (the beta, 25 Dec 2026)
     const keeper = (one: ReturnType<typeof say>) => 'value' in one && one.value.places.find((p) => p.where === 'trading')!.keptBy;
+    const yours = (one: ReturnType<typeof say>) => 'value' in one && one.value.places.find((p) => p.where === 'trading')!.yours;
     exchange = null;
-    expect(keeper(say('ann', seen(silent)))).toBe('INTAFACED');
+    expect(keeper(say('ann', seen(silent)))).toBe('Hyperliquid');
+    expect(yours(say('ann', seen(silent)))).toBe(true);
     expect(keeper(createStands()('ann', seen(silent)))).toBe('');
-    exchange = 'INTAFACED';
+    exchange = 'Hyperliquid';
 
     // 500 on its way: while nobody says whether it arrived it isn't in the rows, and the total doesn't fall by it. Nor does it stand there twice
     // when it did arrive and trading goes silent as well
@@ -3151,6 +3154,24 @@ describe('whose money it is', () => {
     // it left nothing of theirs: with it on its way there everything is as much as before
     expect(change('1W', 'everything').read()).toMatchObject({ value: { deposits: '1500', trading: '20.5', to: '1520.5' } });
   });
+  // Catches: "Kept by INTAFACED" over money that only its owner can take out, and "Only you can take it out" where nothing can leave at all.
+  it('says that only they can take money out of trading, where it can leave', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    beside('0xann');
+    const { moneyWith } = await load('./rooms');
+    const trading = () => {
+      const places = moneyWith().places.read();
+      return places.is === 'known' ? places.value.find((p) => p.where === 'trading') : places;
+    };
+    expect(trading()).toMatchObject({ keptBy: '', yours: true });
+    const { up } = w.venueStatus.read() as { up: object };
+    w.venueStatus.set({ up: { ...up, deposit: null }, closed: null });
+    expect(trading()).toMatchObject({ keptBy: '' });
+    expect(trading()).not.toHaveProperty('yours');
+    w.venueStatus.set({ up: { ...up, venue: { id: 'v', displayName: 'Hyperliquid' } }, closed: null });
+    expect(trading()).toMatchObject({ keptBy: 'Hyperliquid', yours: true });
+  });
   // Catches: $100 on its way to their own wallet missing from the total, and a month that began $100 lower, until the exchange's list told of it.
   it('counts what this browser just withdrew before any list tells of it, and once when it does', async () => {
     account('0xann', 'ann', '1020.5');
@@ -4916,6 +4937,19 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     // 1000 came in, the account made 20.5, the idea lost 12.5: a trade closed at −9.5 before its fee, and 2.5 is open
     expect(now).toMatchObject({ to: '1008', deposits: '1000', withdrawals: '0', trading: '8.5', fees: '-0.5' });
     expect(now['note'] ?? '').not.toMatch(/sub-account|ideas/);
+  });
+
+  // Catches: what its trades came to told as all it made, while what is open now can't be read and its own page says "PnL unavailable".
+  it('lists the trades that ended, and says that what it made in all isn’t known', async () => {
+    account('0xann', 'ann', '1000');
+    history('0xann');
+    const trade = { n: 1, closedAt: iso(day / 4), openedAt: iso(day / 3), net: '-10', fees: '0.5' };
+    await ideas(says(run({ made: null, worth: null })), { data: { net: '-12.5', trades: [trade] }, failure: null, at: 1 });
+    const { activity } = (await load('./rooms')).moneyWith();
+    expect(value<{ coming: string[] }>(activity({})).coming).toContain('What your ideas made couldn’t be read');
+    const { listed } = await load('./lists');
+    const rows = value<{ moved: { id: string }[] }>(listed).moved.filter(({ id }) => id.startsWith('idea:'));
+    expect(rows.map(({ id }) => id)).toEqual(['idea:r1:1']);
   });
 
   // Catches: the $500 in neither place, or in both, for the seconds between the signature and the next read of each.
