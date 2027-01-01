@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Withdraw"]);
+await globalThis.nc.do(print, ["say","30","Withdraw goes From Trading To Your wallet. Hmm, is that 'out'? It says my wallet is only me that has the key, so I guess out of their hands into mine. Fee 1 dollar, about 10 seconds. OK, I'll try a small amount, 10 dollars. Where do I type — the big $0 I suppose."]);
