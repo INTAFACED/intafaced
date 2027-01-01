@@ -27,13 +27,22 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
-await T.visit(L, '/trade/futures?symbol=SOL-PERP');
-await F.fillTicket(L.page, { market: 'SOL-PERP', side: 'long', size: '40', stop: '50', minutes: 10 });
-await sent(F.theTrade(L.page));
-await kit.wait(40000);
-await everywhere('SOL', 'd1-spread', { asks: ['can I walk away', 'am I safe', 'what am I waiting for'] });
-await T.visit(L, '/trade/futures?symbol=SOL-PERP');
-const line = await F.spreadShown(L.page, 'SOL-PERP');
-await line.getByRole('button', { name: 'Pause' }).click(); await kit.wait(5000);
-for (const q of ['can I walk away', 'am I safe']) { print(`PAUSED "${q}" → ` + (await L.ask(q).catch((e) => kit.why(e))).slice(0, 400)); await L.page.keyboard.press('Escape'); }
-await T.visit(L, '/home'); print('PAUSED HOME ' + (await body(L)).slice(0, 700)); await L.snap('d1-paused-home');
+const P2 = P.page; const hist = async (coin) => (await rec('/order-history')).map((x) => x.order ?? x).filter((o) => o.symbol === coin + '-PERP').length;
+await T.visit(L, '/trade/futures?symbol=SOL-PERP'); await sent(F.closeAll(L.page, 'SOL-PERP')).catch((e) => print(kit.why(e))); print(await held('SOL'));
+await T.visit(P, '/coin/ETH'); await P2.getByRole('button', { name: /^Long$/ }).last().tap(); await kit.wait(900);
+const s = P2.getByRole('dialog').last();
+const pro = s.getByRole('switch', { name: /^Pro/ }); if (await kit.vis(pro) && (await pro.getAttribute('aria-checked')) !== 'true') { await pro.tap(); await kit.wait(1500); }
+const sw = s.getByRole('switch', { name: 'One-click trading' }); if ((await sw.getAttribute('aria-checked')) !== 'true') { await sw.tap(); await kit.wait(800); await s.getByRole('button', { name: /^Turn it on/ }).tap(); await kit.wait(1000); }
+await s.getByRole('button', { name: 'Limit', exact: true }).tap(); await kit.wait(500);
+const box = (n) => s.getByRole('textbox', { name: n });
+const px = Number((await ask('/venue')).x ?? 0) || 1500;
+await box('Limit price').fill('1500'); await box('Size').fill('0.2'); await kit.wait(1500);
+print('TICKET ' + flat(await s.innerText()).slice(-700)); await P.snap('e1-ready', { fullPage: true });
+print('SWITCHES ' + (await s.getByRole('checkbox').evaluateAll((a) => a.map((x) => x.ariaLabel + '=' + x.checked))).join(' | '));
+const hold = P2.getByRole('button', { name: /^Hold to / }).last();
+if (!(await kit.vis(hold))) { const tr = s.getByRole('checkbox', { name: /Trailing/ }); if (await tr.isChecked().catch(() => false)) { await tr.uncheck({ force: true }); await kit.wait(1200); print('trailing off: ' + flat(await s.innerText()).slice(-400)); } }
+print('BUTTON ' + flat(await hold.innerText({ timeout: 4000 }).catch(() => 'none')));
+if (await kit.vis(hold)) {
+  const n0 = await hist('ETH'); await hold.tap(); await kit.wait(2500); print(`before ${n0}, a tap alone ${await hist('ETH')} ${await held('ETH')}`);
+  await hold.click({ delay: 1300 }); await hold.click({ delay: 1300, timeout: 3000 }).catch(() => print('a second hold found no button')); await kit.wait(4000); await P.snap('e1-held'); print('after a hold, and a second at once: ' + await hist('ETH') + ' ' + await held('ETH')); print(flat(await s.innerText().catch(() => '')).slice(-400));
+}
