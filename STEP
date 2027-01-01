@@ -1,9 +1,9 @@
-await t.go('/'); await page.waitForTimeout(1000);
 const out = [];
-for (const q of ['tell me when btc 1m rsi above 50', 'tell me when btc funding above 0.5%', 'tell me when btc open interest above 100000']) {
-  await t.ask(q); await page.waitForTimeout(3500);
-  await t.snap('19-ask-' + q.split(' ')[4]);
-  const txt = await page.locator('body').innerText(); out.push(q + ' => ' + txt.slice(txt.indexOf('Do'), txt.indexOf('Do')+500), (await kit.pressable(page)).slice(0,400));
+for (const q of ['tell me when btc 1m rsi above 50', 'tell me when btc funding above 0.5%', 'tell me when btc open interest above 1', 'tell me when eth above 1619']) {
+  await t.ask(q); await page.waitForTimeout(3000);
+  await page.getByRole('button', { name: /^Do it/ }).click(); await page.waitForTimeout(3000);
+  await t.snap('20-set-' + q.split(' ')[3] + '-' + q.split(' ')[4]);
+  const txt = await page.locator('body').innerText(); const i = txt.indexOf('Do\n'); out.push(q + ' => ' + txt.slice(Math.max(0,i), i+420));
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
 }
 return out;
