@@ -708,7 +708,7 @@ it.each([
 ])('says when a run ends by itself also after its assistant was disconnected (%s)', async (_, Page) => {
   const { list, runs, plug } = trading(),
     ends = Date.parse(limits.until),
-    agreed = `It ends by itself on ${day(ends)} at ${hour(ends)}.`,
+    agreed = `Scheduled stop on ${day(ends)} at ${hour(ends)}.`,
     until = Date.parse('2027-03-31T06:00:00Z'),
     lab = partial<LabPart>({ test: () => still({ is: 'loading' }) }),
     props = partial<ComponentProps<typeof YourAI>>({ plug: { ...plug, lab }, engine: partial<Connector>({}), at: '', to: vi.fn() });
