@@ -1,6 +1,4 @@
-await page.getByText(/^Positions$/).last().click().catch(()=>{});
-await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Close',exact:true}).last().click();
-await page.waitForTimeout(3000);
-await t.snap('29-close-window');
-return (await page.getByRole('dialog').last().innerText().catch(()=>'' )).slice(0,900);
+await page.getByRole('dialog').last().getByRole('button',{name:/Confirm close/}).click();
+await page.waitForTimeout(8000);
+await t.snap('30-closed');
+return JSON.stringify(await t.book().catch(e=>String(e.message)));
