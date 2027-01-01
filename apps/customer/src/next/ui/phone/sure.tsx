@@ -113,6 +113,8 @@ export const PhoneSure = (p: OrderAsk): JSX.Element => (
   </Anew>
 );
 function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const plug = usePlug(),
     /** Made smaller here, so that it endangers nothing else. What was typed no longer says this order. */ [cut, cutTo] =
       useState<Draft | null>(null),
@@ -351,7 +353,14 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
         {no && step ? (
           <StepBar step={step} />
         ) : (
-          <Hold thumb off={!r || !awake || state !== 'read'} why={state === 'read' ? NOT_READY : undefined} red={red} go={go}>
+          <Hold
+            thumb
+            off={!r || !awake || state !== 'read'}
+            why={state === 'read' ? NOT_READY : undefined}
+            unsent={state === 'read' ? unsent : undefined}
+            red={red}
+            go={go}
+          >
             {state === 'read' ? `Hold to ${title.charAt(0).toLowerCase()}${title.slice(1)}` : GOING[state]}
           </Hold>
         )}
@@ -394,6 +403,8 @@ export const PhoneSureMoney = (p: { draft: MoneyDraft; at: number; shop?: true |
   </Anew>
 );
 function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: true | undefined }): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const plug = usePlug(),
     wallet = useStep('wallet'),
     money = plug.money!,
@@ -585,6 +596,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
           <Hold
             thumb
             off={!r || !ready || state !== 'read'}
+            unsent={state === 'read' ? unsent : undefined}
             red={draft.do === 'send'}
             duration={isDip ? safeDip!.holdMs : undefined}
             go={go}
@@ -627,6 +639,8 @@ export const PhoneSureSell = (p: { ask: SaleAsk; at: number }): JSX.Element => (
   </Anew>
 );
 function Sale({ ask, at }: { ask: SaleAsk; at: number }): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const plug = usePlug(),
     sale = plug.money!.sale!,
     open = useOpens(),
@@ -716,7 +730,13 @@ function Sale({ ask, at }: { ask: SaleAsk; at: number }): JSX.Element {
         {no && step ? (
           <StepBar step={step} />
         ) : (
-          <Hold thumb off={!r || !awake || state !== 'read'} why={state === 'read' ? NOT_READY : undefined} go={go}>
+          <Hold
+            thumb
+            off={!r || !awake || state !== 'read'}
+            why={state === 'read' ? NOT_READY : undefined}
+            unsent={state === 'read' ? unsent : undefined}
+            go={go}
+          >
             {state === 'sending'
               ? 'Selling…'
               : state === 'sent'
