@@ -55,6 +55,7 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.PRACTICE_NETWORK,
   m_procedures.PRACTICE_PEOPLE,
   m_procedures.PRACTICE_CHAT,
+  m_procedures.WALLET_CARD_BUY,
 ];
 
 const part_shop_door: readonly ProcedureRecord[] = [
