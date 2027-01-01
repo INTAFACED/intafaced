@@ -187,6 +187,8 @@ export interface WalletTrades {
   list: readonly WalletTrade[];
   /** There are older ones that aren't here. */
   more: boolean;
+  /** What we put into the wallet there, and when: its money isn't real. Null: that can't be read now. Left out: nobody keeps what came into it. */
+  given?: readonly (Sum & { at: Time })[] | null;
 }
 export interface WalletNow {
   /** The coins it can trade, against dollars. */

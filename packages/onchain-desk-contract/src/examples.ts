@@ -425,6 +425,11 @@ const trades = {
       traded('d2', { sold: '100', bought: '0.04991', transaction: hash('12'), block: '88', settled: true, at: null }),
     ],
     more: false,
+    given: [
+      { symbol: 'USDC', amount: '10000', at: NOW - WEEK },
+      { symbol: 'WETH', amount: '5', at: NOW - WEEK },
+      { symbol: 'ETH', amount: '1', at: NOW - WEEK },
+    ],
   },
 } satisfies Record<string, TradesView>;
 
