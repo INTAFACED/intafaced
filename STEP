@@ -1,5 +1,5 @@
 const p = mm.t.page, a = mm.t;
 await a.go('/home'); await a.go('/money'); await kit.wait(1000);
-const out = a.out(60).then((x) => 'done ' + x, (e) => 'failed: ' + kit.why(e));
-const q = await mm.until(mm.no, 6); print('no to:', q?.match(/"amount".{0,8}/)?.[0]); await kit.wait(2000);
-print('after no:', (await mm.side()).slice(0, 420)); await a.snap('w6-no'); print('sent:', mm.sent.splice(0)); print('free:', (await mm.text()).match(/Free(?: in trading)? \$[\d,.]+/)?.[0]);
+print('back:', await Promise.race([a.back().then((x) => 'done ' + x, (e) => 'failed: ' + kit.why(e)), kit.wait(30000).then(() => 'still waits')]));
+print((await mm.side()).slice(0, 500)); await a.snap('w7-back'); print('MetaMask:', String(await mm.asks()).slice(0, 300)); print('sent:', mm.sent.splice(0));
+print('top:', (await mm.text()).match(/You can spend.{0,330}/)?.[0]);
