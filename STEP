@@ -1,4 +1,4 @@
-const p = await home('laptop'), pg = p.page;
+const p = await home('phone'), pg = p.page;
 await pg.keyboard.press('Escape').catch(()=>{});
 const h = await p.holdBack('protection-agent', { fail: 503 });
 await pg.reload(); await pg.waitForTimeout(12000);
