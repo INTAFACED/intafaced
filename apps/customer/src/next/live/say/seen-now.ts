@@ -1,5 +1,6 @@
 /** What a typed line is read against: this person's account and the market, as they are now. The page has this from the start, the reader comes after it. */
 import { dec, str, times, ZERO } from '../../../data/decimal';
+import { rateOf } from '../../base/aside';
 import { buysWith, freeAt, freeIn, modeIn, type Rests, type Spendable } from '../../base/free-in';
 import { isOld } from '../../base/old';
 import { unreadOf } from '../../base/total';
@@ -15,7 +16,7 @@ type Closed = Pick<Trade, 'market' | 'side' | 'size' | 'entry' | 'openedAt' | 'c
 export interface SayDeps {
   readonly markets: Live<readonly Market[]>;
   readonly quotes: Live<Readonly<Record<MarketId, Pick<Quote, 'mark' | 'bid' | 'ask'>>>>;
-  readonly account: Live<Pick<Account, 'equity'> & Spendable>;
+  readonly account: Live<Pick<Account, 'equity' | 'together'> & Spendable>;
   readonly positions: Live<readonly Held[]>;
   readonly orders: Live<readonly Rests[]>;
   readonly holdings: Live<readonly Pick<Holding, 'asset' | 'amount' | 'where'>[]>;
@@ -150,6 +151,7 @@ function mineOf(deps: SayDeps, all: readonly Market[]): Mine {
                   picked: str(leverage),
                   side,
                   adds: deps.practice?.() === true,
+                  rate: rateOf(account, { market: market.id }),
                 }),
               );
             },
