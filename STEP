@@ -1,1 +1,1 @@
-await pp.goto(new URL('/my/pay', page.url()).href); await pp.waitForTimeout(3000); print((await pp.locator('body').innerText()).slice(0,60)); print(new Date().toISOString());
+await pp.goto(new URL('/my/pay', page.url()).href); await pp.waitForTimeout(3500); print((await pp.locator('body').innerText()).slice(0,60)); print(new Date().toISOString());
