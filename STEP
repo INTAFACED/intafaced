@@ -1,2 +1,0 @@
-await q.goto(kit.PUBLIC + '/account'); await q.waitForTimeout(3000); const s = q.getByText('Español', { exact: true }); print('es ' + (await s.count())); if (await s.count()) { await s.first().click(); await q.waitForTimeout(1500); }
-await q.goto(kit.PUBLIC + '/money'); await q.waitForTimeout(5000); print('ES ' + (await txt(q)).match(/.{0,160}MetaMask.{0,120}/g)?.join(' || ')); await mm.t.snap('spanish');
