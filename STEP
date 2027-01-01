@@ -4,9 +4,9 @@ await p.waitForTimeout(1000)
 
 const close = async () => { for (let i=0;i<3;i++) { const x = p.getByRole('button',{name:'Close this page'}).last(); if (await x.isVisible().catch(()=>false)) { await x.click().catch(()=>{}); await p.waitForTimeout(1200) } } }
 await close()
-await p.getByRole('button',{name:'Markets',exact:true}).click(); await p.waitForTimeout(2500)
-await ph.snap('p9-markets')
-await p.getByRole('button',{name:/^Home/}).click(); await p.waitForTimeout(1500)
+
+
+await p.getByText('Home',{exact:true}).last().click(); await p.waitForTimeout(1500)
 await p.reload(); await p.waitForTimeout(9000)
 const search = async (words) => { await p.getByRole('combobox',{name:'Search or say what to do'}).click(); await p.waitForTimeout(500); await p.keyboard.type(words); await p.waitForTimeout(2000) }
 await search('eth'); await p.keyboard.press('Enter'); await p.waitForTimeout(3000)
