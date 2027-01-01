@@ -215,6 +215,14 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
   const told = <T>(answer: ApiResult<T>, words: string | ((data: T) => string), field?: Parameters<typeof failed>[1]): Answer =>
     answer.ok ? done(typeof words === 'string' ? words : words(answer.data)) : failed(answer, field);
 
+  /** Whoever holds a phone that was lost shouldn't go on reading on its lock screen what happens in the account. */
+  const silenceOthers = async (): Promise<boolean> => {
+    const quiet = await disableOtherDevices(api()).catch(() => null);
+    reads.told.again();
+    return quiet?.result === 'done';
+  };
+  const STILL_TOLD = 'Your other devices may still hear our messages: turn that off in What we tell you.';
+
   // ---------------------------------------------------------------- the ways in
 
   const named = (credentialId: string): string =>
@@ -509,7 +517,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
         return answer;
       }
       if (to === 'others-off') {
-        const answer = await disableOtherDevices(api(), now('told'));
+        const answer = await disableOtherDevices(api());
         reads.told.again();
         return answer;
       }
@@ -536,6 +544,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       const answer = await api().call(IDENTITY_AUTH_CHANGE_PASSWORD, { currentPassword: current, newPassword: next });
       again('sessions', 'broken');
       const field = !answer.ok && answer.code === 'auth.invalid_credentials' ? 'now' : 'password';
+      if (answer.ok && !(await silenceOthers())) return done(`Your new password works from now on. ${STILL_TOLD}`);
       return told(answer, 'Your new password works from now on. Your other devices were signed out.', field);
     },
     'renew password': async ({ next }) => {
@@ -665,6 +674,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     'sign out the others': async () => {
       const answer = await api().call(IDENTITY_REVOKE_OTHER_SESSIONS, {});
       again('sessions', 'trusted');
+      if (answer.ok && !(await silenceOthers())) return refused('still_told', `They are signed out. ${STILL_TOLD}`);
       return told(answer, ({ revokedFamilies: n }) =>
         n === 0 ? 'Nobody else was signed in.' : n === 1 ? 'The other device is signed out.' : `${n} other devices are signed out.`,
       );

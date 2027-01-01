@@ -5,6 +5,7 @@ import {
   removeTarget,
   setCategoryPref,
   setMute,
+  targets,
   verifyTarget,
 } from '../../../features/notifications/screen/notify-api';
 import {
@@ -152,11 +153,11 @@ export async function disablePushDevice(api: ApiClient, host: PushHost = browser
 }
 
 /** Ends them on every other device, also on one that is lost. */
-export async function disableOtherDevices(api: ApiClient, now: Told | null, host: PushHost = browserHost()): Promise<Answer> {
-  const push = now?.channels.push;
-  if (!push) return refused('not_read', 'Your devices couldn’t be read. Try again.');
-  const own = await currentDeviceEndpoint(host);
-  const ends = hearers(push.address, push.devices).filter((endpoint) => endpoint !== own);
+export async function disableOtherDevices(api: ApiClient, host: PushHost = browserHost()): Promise<Answer> {
+  const [rows, own] = await Promise.all([targets(api), currentDeviceEndpoint(host)]);
+  if (!rows.ok) return failed(rows);
+  const push = rows.data.find((row) => row.channel === 'push');
+  const ends = hearers(push?.address, push?.devices).filter((endpoint) => endpoint !== own);
   const answers = await Promise.all(ends.map((endpoint) => removeTarget(api, 'push', endpoint)));
   const wrong = answers.find((answer) => !answer.ok);
   return wrong && !wrong.ok ? failed(wrong) : done('Your other devices hear nothing from us any more.');

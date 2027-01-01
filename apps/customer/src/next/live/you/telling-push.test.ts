@@ -4,6 +4,7 @@ import {
   NOTIFY_PUSH_KEY,
   NOTIFY_REGISTER_TARGET,
   NOTIFY_REMOVE_TARGET,
+  NOTIFY_TARGETS,
   NOTIFY_VERIFY_TARGET,
 } from '@intafaced/contracts/notify-procedures';
 import { NOTIFY_SET_CATEGORY_PREF, NOTIFY_SET_MUTE } from '@intafaced/contracts/notify-notify-procedures';
@@ -278,6 +279,18 @@ describe('device push setup and cross-user isolation', () => {
     };
     const removed: unknown[] = [];
     const api = fakeApi({
+      [NOTIFY_TARGETS.name]: () => ({
+        ok: true,
+        data: [
+          {
+            channel: 'push',
+            address: SUB_ADDRESS,
+            locale: 'en',
+            verifiedAt: null,
+            devices: ['https://web.push.apple.com/phone-1', ENDPOINT],
+          },
+        ],
+      }),
       [NOTIFY_REMOVE_TARGET.name]: (input) => {
         removed.push(input);
         return { ok: true, data: { removed: true } };
@@ -319,7 +332,7 @@ describe('device push setup and cross-user isolation', () => {
     expect(unsub).toHaveBeenCalledTimes(3);
     expect(readPushOwner()).toBe('user-b');
     removed.length = 0;
-    await disableOtherDevices(api, { channels: { push: { address: phone.to, devices: [PHONE, ENDPOINT] } } } as never, host);
+    await disableOtherDevices(api, host);
     expect(removed).toEqual([{ channel: 'push', device: PHONE }]);
 
     // Explicit disable cleans both server and device.
