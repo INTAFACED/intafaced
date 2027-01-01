@@ -1,1 +1,1 @@
-await page.goto(kit.PUBLIC+'/my/ai'); await kit.settlePage(page); await kit.wait(2500); print(await kit.pressable(page)); for(const n of ['SOL']){ await page.getByText(n,{exact:true}).filter({visible:true}).first().click().catch(e=>print(kit.why(e))); await kit.wait(1000);} const s=await sq(page,6000); print(s.match(/Find one simple.{0,200}/)?.[0]??s.slice(900,1500));
+await page.goto(kit.PUBLIC+'/follow'); await kit.settlePage(page); await kit.wait(4000); print(await sq(page,2500)); print(await kit.pressable(page)); await t.snap('follow');
