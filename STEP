@@ -1,7 +1,7 @@
-await page.waitForTimeout(25000);
-await t.both('/money');
-const tx = await page.locator('body').innerText();
-const money = tx.replace(/\n+/g,' · ');
-await t.go('/'); await page.waitForTimeout(3000); await t.both('/');
-const home = (await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,1800);
-return {wallet: money.slice(money.indexOf('Your wallet'), money.indexOf('Your wallet')+250), top: money.slice(0,700), month: money.slice(money.indexOf('Month by month'), money.indexOf('Tax reports')), home};
+const seen=[]; const h=r=>{const u=r.url(); if(u.includes('/api/')||u.includes('trpc')) seen.push(u)}; page.on('request',h);
+await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(8000); page.off('request',h);
+const count=(w)=>seen.filter(u=>u.includes('embeddedWallet.'+w)).length;
+const names=seen.map(u=>decodeURIComponent(u).match(/embeddedWallet\.\w+/g)||[]).flat();
+const tx=(await page.locator('body').innerText()).replace(/\n+/g,' · ');
+await t.ask('borrow'); await t.snap('ask-borrow');
+return {names, wallet: tx.slice(tx.indexOf('Your wallet · Your'), tx.indexOf('Your wallet · Your')+80), ask:(await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,900)};
