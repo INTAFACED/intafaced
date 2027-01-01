@@ -5,7 +5,8 @@ import { guestTitle } from './guest-title';
 import { madeInCents } from '../../../base/total.ts';
 import { coverAll, coverOf, endSays, unsureSays } from '../../../base/cover.ts';
 import { stopNoun } from '../../../base/stop-words.ts';
-import { cmp } from '../../../base/dec';
+import { cmp, plain } from '../../../base/dec';
+import { targetFiredSays } from '../../../base/fired.ts';
 import { stopEntry } from '../../../base/distance.ts';
 import { TO_ENTRY, useEntryOffer, type EntryOffer } from '../../../base/stop-to-entry.ts';
 import { listed } from '../../../base/keys';
@@ -203,7 +204,16 @@ const PositionRow = memo(function PositionRow({
             ) : (
               <ExitStatus of={stop.status} />
             )}{' '}
-            / {target.full ? price(target.trigger, m) : target.status === 'No take profit' ? 'None' : <ExitStatus of={target.status} />}{' '}
+            /{' '}
+            {r.targetFired ? (
+              targetFiredSays(plain(r.targetFired.left))
+            ) : target.full ? (
+              price(target.trigger, m)
+            ) : target.status === 'No take profit' ? (
+              'None'
+            ) : (
+              <ExitStatus of={target.status} />
+            )}{' '}
             {!watching && <Icon name="edit" size={11} />}
           </button>
         </td>

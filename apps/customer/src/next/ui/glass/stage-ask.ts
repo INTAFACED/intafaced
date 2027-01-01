@@ -621,7 +621,7 @@ function withoutNames(plug: Plug, said: string): string {
 function standing(p: Held, what: 'stop' | 'target'): string {
   const c = what === 'stop' ? currentStop(p) : null;
   const word = what === 'stop' ? stopNoun(p.coin ? 'coin' : p.side) : 'take profit';
-  if (c?.is === 'fired') return `Its ${word} fired and is still filling.`;
+  if (c?.is === 'fired' || (what === 'target' && p.targetFired)) return `Its ${word} fired and is still filling.`;
   const last = p[what];
   if (p.read !== 'known')
     return p.read === 'old' && last
