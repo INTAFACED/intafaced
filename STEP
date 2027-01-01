@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","220","699"]);
+await globalThis.nc.do(print, ["say","8","62 SOL? That's like 3,700 dollars, not small. Risk 100 is too much for me. First make the stop 3%, then lower the risk."]);
