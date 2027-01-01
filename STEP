@@ -1,0 +1,17 @@
+// The list of ideas at work can't be read: Lab says so and keeps the way to stop everything, on both sizes.
+for (const size of ['laptop', 'phone']) {
+  const one = await open(size);
+  const held = await one.holdBack('strategyRuns.list', { fail: 503 });
+  await one.go('/lab');
+  await one.page.getByText('so nobody can say that nothing trades').first().waitFor({ timeout: 20000 });
+  print(size, await one.snap('unread'));
+  const stop = one.page.getByRole('button', { name: 'Stop everything', exact: true }).first();
+  await (size === 'phone' ? stop.tap() : stop.click());
+  await one.page.getByText('What trades without you').first().waitFor({ timeout: 10000 });
+  print(size, await one.snap('stops'));
+  await one.go('/lab');
+  await one.page.getByText('so nobody can say that nothing trades').first().waitFor({ timeout: 20000 });
+  print(await held.letGo());
+  await one.page.getByText('so nobody can say that nothing trades').first().waitFor({ state: 'hidden', timeout: 20000 });
+  print(size, 'read again:', await one.snap('again'));
+}
