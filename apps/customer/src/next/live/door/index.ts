@@ -36,7 +36,6 @@ import {
 } from '../../../features/session/plain';
 import { callAs, type ApiClient, type ApiResult, type DeviceAuthorisation, type SecondStep } from '../../../shared/api';
 import type { Answer, Door, DoorOrder, Invite, Limit, Person, Proof } from '../../plug/person';
-import { lang } from '../../speech/lang';
 import { cell } from '../cell';
 import { NEXT_JOIN } from '../../../app/next-paths';
 import { standing } from '../you/facts';
@@ -89,7 +88,7 @@ const OVER = new Set([
 /** After these, only signing in or a new code helps. */
 const AGAIN = new Set(['identity.signup_expired', 'identity.signup_code_used', 'auth.email_taken']);
 /** The mail with the code speaks the language of the page it was asked for on. */
-const mailed = (): { lang?: 'es' } => (lang() === 'es' ? { lang: 'es' } : {});
+const mailed = (): { lang?: 'es' } => (globalThis.document?.documentElement.lang === 'es' ? { lang: 'es' } : {});
 const pause = (ms: number) => new Promise<void>((go) => setTimeout(go, ms));
 const NONE_DUE = refused('nothing_waits', 'That step is over. Start again.');
 
