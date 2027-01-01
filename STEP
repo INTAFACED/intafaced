@@ -1,0 +1,5 @@
+const p = t.page;
+await p.goto('https://desks.local-test.invalid/');
+await p.waitForTimeout(3000);
+await t.snap('desk-1');
+print((await p.locator('body').innerText()).slice(0, 1500));
