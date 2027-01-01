@@ -2,7 +2,10 @@ const T0=Date.now(); const step=async(n,f)=>{try{print('OK '+((Date.now()-T0)/10
 const B='https://app.local-test.invalid'; const ph=await home('phone'); const lt=await home('laptop'); ph.page.setDefaultTimeout(6000); lt.page.setDefaultTimeout(6000);
 const text=(t)=>t.page.evaluate(()=>document.body.innerText); const open=async(t,r)=>{await t.page.goto(B+r);await kit.settlePage(t.page);};
 const dlg=(t)=>t.page.evaluate(()=>[...document.querySelectorAll('dialog[open],[role=dialog]')].filter((x)=>x.innerText).map((x)=>x.innerText).join(' || '));
-const W=(ms)=>new Promise(r=>setTimeout(r,ms));
-await step('word',async()=>{const r=[];for(const q of ['save long sol $100 stop 140 as dip','star LINK']){await open(lt,'/trade/futures');r.push(q+' => '+await lt.ask(q));await lt.page.keyboard.press('Enter');await W(1500);r.push((await dlg(lt)).slice(0,400));}return r.join(' ## ')}); await step('p',()=>lt.snap('word'));
-await step('words page',async()=>{await open(lt,'/trade/futures');const a=await lt.ask('dip');return a});
-
+const W=(ms)=>new Promise(r=>setTimeout(r,ms)); const f=globalThis.__f;
+await step('lap of friend',async()=>{globalThis.__l=await kit.sameAt('laptop',f,f.who,{shotName:(x)=>'fl-'+x+'.webp'});await open(globalThis.__l,'/trade/futures');return globalThis.__l.page.url()}); const l=globalThis.__l; l.page.setDefaultTimeout(7000);
+await step('word',async()=>{const a=await l.ask('long sol risk $100 stop 140');await l.page.keyboard.press('Control+s');await W(1000);return a+' ## '+await dlg(l)}); await step('p',()=>l.snap('word2'));
+await step('word name',async()=>{await l.page.keyboard.type('dip');await W(500);const a=await dlg(l);await l.page.keyboard.press('Enter');await W(1200);return a+' ## '+await dlg(l)}); await step('p',()=>l.snap('word3'));
+await step('star',async()=>{await l.page.keyboard.press('Escape');await open(l,'/trade/futures');const a=await l.ask('star AVAX');await l.page.keyboard.press('Enter');await W(1500);return a+' ## '+await dlg(l)});
+await step('draft',async()=>{await open(l,'/trade/futures?symbol=BTC-PERP');const form=l.page.getByRole('form',{name:/^Order for /}).first();await form.getByRole('textbox',{name:/^(Size|Risk)/}).first().fill('777');await W(1500);return (await form.innerText()).slice(0,300)});
+await step('keys',async()=>l.page.evaluate(()=>Object.keys(localStorage).map(k=>k+'='+String(localStorage[k]).slice(0,60)).join(' ; ')));
