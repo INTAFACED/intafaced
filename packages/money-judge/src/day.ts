@@ -313,6 +313,7 @@ async function play(options: DayOptions): Promise<Day> {
     /** Whatever is under way has its time. What still is then goes on tomorrow: it has to end by the last day, and not by tonight. */
     const evening = async (day: number, began: number, wrong: number): Promise<void> => {
       await calms();
+      await everyPart(async (part) => part.finishes?.());
       let open: string[] = [];
       for (const end = performance.now() + 20_000; performance.now() < end;) {
         await world.blocks(16);
