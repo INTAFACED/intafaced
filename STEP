@@ -1,5 +1,4 @@
-await page.getByRole('button',{name:'Go on'}).click().catch(()=>{}); await page.waitForTimeout(20000);
-await t.snap('l-frozen-account2');
+await page.getByText('Your protected money',{exact:true}).first().click(); await page.waitForTimeout(8000);
+await t.snap('l-frozen-protected');
 const b = await page.locator('body').innerText();
-const i = b.indexOf('Your account is frozen'), j = b.indexOf('Sign-in methods');
-return page.url()+'\n'+b.slice(i, j>i? j : i+3000) + '\n== MATCHES ' + JSON.stringify(b.match(/[^\n]*(wallet we made|send money in|network without us|Weekly calls|payday|\$15|Hold to freeze)[^\n]*/gi));
+return page.url()+'\n== MATCHES ' + JSON.stringify(b.match(/[^\n]*(wallet we made|send money in|network|frozen|freeze|Stop everything|Deposit)[^\n]*/gi));
