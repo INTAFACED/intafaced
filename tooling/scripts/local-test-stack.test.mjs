@@ -779,6 +779,19 @@ await build;
     assert.equal(envOf(plain, 'protocol').PROTOCOL_EMBEDDED_WALLET_PROVIDER, 'TEST:test');
     process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET = 'turnkey';
     assert.throws(() => localTestServiceEnvs(PLAN_SECRETS), /LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=turnkey needs TURNKEY_ORGANIZATION_ID/);
+
+    // The stand-in's own key, and never beside a public address. With the owner's keys nobody is offered a mailed code: the wait is the owner's to say.
+    const { walletProvider } = await import('./local-stack-services/identity.mjs');
+    const turnkey = { LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey' };
+    const standIn = { ...turnkey, LOCAL_STACK_TEST_OWNER_PROVIDER: 'http://127.0.0.1:4999' };
+    const none = () => assert.fail("the owner's keys are not read");
+    const env = walletProvider({ vendorKeys: none }, standIn);
+    assert.equal(env.TURNKEY_TEST_URL, 'TEST:http://127.0.0.1:4999');
+    assert.ok(Number(env.IDENTITY_WALLET_RECOVERY_WAIT_SECONDS) > 0);
+    assert.throws(() => walletProvider({ vendorKeys: none, PUBLIC_ORIGIN: 'https://beta.example' }, standIn), /without a public address/);
+    assert.deepEqual(walletProvider({ vendorKeys: () => ({ KEYS: 'the owner’s' }), PUBLIC_ORIGIN: 'https://beta.example' }, turnkey), {
+      KEYS: 'the owner’s',
+    });
   } finally {
     if (prior === undefined) delete process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET;
     else process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET = prior;

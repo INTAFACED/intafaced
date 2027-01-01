@@ -3,6 +3,7 @@
  * a transaction is the same as there: `sendAsOwner` makes it, and our own service hands it in.
  */
 import type { EmbeddedWalletAct } from '@intafaced/contracts/protocol-embedded-wallet';
+import { passkeySynced } from '@intafaced/contracts/passkey-synced';
 import { base64url } from '../../session/plain';
 import { visitNow } from './leaving';
 import type { WalletDoor } from './owner-transaction';
@@ -10,6 +11,7 @@ import type {
   ClientFailure,
   ClientResult,
   EmbeddedWalletClient,
+  KnownPasskey,
   NodeRead,
   OwnerProviderWallet,
   SendResult,
@@ -146,10 +148,13 @@ export function testProviderClient(
     signMessage: (walletId: string, message: string, visit = visitNow()) => act<Signed>(walletId, 'sign', { message }, visit),
     signTypedData: (walletId: string, typedData: unknown, visit = visitNow()) => act<Signed>(walletId, 'signtyped', { typedData }, visit),
     exportKey: (walletId: string, visit = visitNow()) => act<{ privateKey: string }>(walletId, 'export', undefined, visit),
-    async addRecoveryPasskey(walletId: string, visit = visitNow()): Promise<ClientResult<{ passkeys: number }>> {
+    async addRecoveryPasskey(walletId: string, visit = visitNow()): Promise<ClientResult<{ passkeys: number; added: KnownPasskey }>> {
       const passkey = await create();
       if (!passkey.ok) return passkey;
-      return act(walletId, 'recovery', { passkey: passkey.data }, visit);
+      const { credentialId, registration } = passkey.data;
+      const done = await act<{ passkeys: number }>(walletId, 'recovery', { passkey: passkey.data }, visit);
+      const added = { credentialId, synced: passkeySynced(registration?.attestationObject) };
+      return done.ok ? { ok: true, data: { passkeys: done.data.passkeys, added } } : done;
     },
     sendTransaction,
     async read(method, params, chainId) {

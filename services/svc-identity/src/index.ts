@@ -101,7 +101,8 @@ import { createPasskeyManageRouter } from './passkey-manage-router.js';
 import { createFactorStatusRouter } from './factor-status-router.js';
 import { createSecurityLogRouter } from './security-log-router.js';
 import { createEmbeddedWalletRouter } from './embedded-wallet/router.js';
-import { turnkeyFromSettings } from './embedded-wallet/turnkey.js';
+import { turnkeyFromSettings, turnkeyTestUrl } from './embedded-wallet/turnkey.js';
+import { walletWayBack } from './embedded-wallet/way-back.js';
 import { embeddedWalletRouteFor, embeddedWalletRouteFromSettings } from './embedded-wallet/route.js';
 import { createSigninMethodsRouter } from './signin-methods-router.js';
 import { createServerTimeRouter } from './server-time-router.js';
@@ -687,6 +688,14 @@ const embeddedWalletMaker = turnkeyFromSettings({
   organizationId: env.TURNKEY_ORGANIZATION_ID,
   apiPublicKey: env.TURNKEY_API_PUBLIC_KEY,
   apiPrivateKey: env.TURNKEY_API_PRIVATE_KEY,
+  baseUrl: turnkeyTestUrl(env.TURNKEY_TEST_URL, isExplicitDevOrTest(process.env.APP_ENV)),
+});
+const walletBack = walletWayBack({
+  sql,
+  provider: embeddedWalletMaker,
+  waitSeconds: env.IDENTITY_WALLET_RECOVERY_WAIT_SECONDS,
+  now: () => new Date(),
+  afterCommit: () => void setImmediate(drainRecoveryMail),
 });
 const embeddedWalletRoute = embeddedWalletRouteFromSettings(env.IDENTITY_EMBEDDED_WALLET_WALKERS, env.IDENTITY_EMBEDDED_WALLET_OWNER_WALK);
 const assistantJobs = new AssistantJobs(sql, testNetworksAllowed(), isExplicitDevOrTest(process.env.APP_ENV));
@@ -826,7 +835,7 @@ export const appRouter = mergeRouters(
   createPasskeyManageRouter(sql, securityStepUp, { maxPerAccount: env.PASSKEY_MAX_PER_ACCOUNT }),
   createFactorStatusRouter(sql),
   createSecurityLogRouter(sql),
-  createEmbeddedWalletRouter(embeddedWalletMaker, embeddedWalletRouteOf),
+  createEmbeddedWalletRouter(embeddedWalletMaker, embeddedWalletRouteOf, walletBack),
   createSigninMethodsRouter(sql, securityStepUp, { wallet: auth.walletConfig(), social, phone: { sms } }),
   createServerTimeRouter(),
   createSelfFreezeLiftRouter(selfFreezeLift, securityStepUp),

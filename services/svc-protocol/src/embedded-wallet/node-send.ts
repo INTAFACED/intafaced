@@ -2,6 +2,7 @@ import { quantityOf } from '@intafaced/contracts/in-a-block';
 import { madeWalletSendsOn, mostFeeOn } from '@intafaced/contracts/made-wallet-networks';
 import { WALLET_NODE_DOWN, WALLET_NODE_NO_WALLET, WALLET_NODE_UNSET } from '@intafaced/contracts/protocol-embedded-wallet';
 import {
+  WALLET_KEY_SIGN_IN_AGAIN,
   WALLET_SEND_CLOSED,
   WALLET_SEND_FEE,
   WALLET_SEND_FREEZE_UNREAD,
@@ -79,6 +80,8 @@ export async function leaves(staysHere: MayLeave, userId: string, act: Act): Pro
     );
   if (why === 'limit unanswered')
     throw new EmbeddedWalletRefusedError(WALLET_SEND_LIMIT_UNREAD, 'Nobody could say what the limit for a day leaves. Nothing was sent.');
+  if (why === 'sign in again')
+    throw new EmbeddedWalletRefusedError(WALLET_KEY_SIGN_IN_AGAIN, 'That goes only within ten minutes of signing in. Nothing was changed.');
   throw no('This wallet can’t do that yet.');
 }
 

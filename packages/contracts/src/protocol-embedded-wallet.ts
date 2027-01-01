@@ -24,6 +24,7 @@ export const PROTOCOL_EMBEDDED_WALLET_REFUSALS = [
   'wallet.send_off',
   'wallet.send_over_day',
   'wallet.send_limit_unread',
+  'wallet.key_sign_in_again',
 ] as const;
 export type ProtocolEmbeddedWalletRefusal = (typeof PROTOCOL_EMBEDDED_WALLET_REFUSALS)[number];
 
@@ -79,6 +80,17 @@ export const protocolEmbeddedWalletStatusOutputSchema = z.object({
   backedUpAt: z.string().optional(),
   /** Networks where money is real and this wallet may send, behind the lock on real money. Left out: none. */
   sendsOn: z.array(z.number().int().positive()).optional(),
+  /** What would open it after this device is lost, as far as we know. We hold none of it. Left out: it opens without a passkey. */
+  ways: z
+    .object({
+      /** Its key was taken out. */
+      key: z.boolean(),
+      /** A mailed code lets them back in after a wait. */
+      mail: z.boolean(),
+      /** `synced`: whoever keeps that passkey has a copy of it beside this device. Null: nobody said. */
+      passkeys: z.array(z.object({ credentialId: base64url.max(1400), synced: z.boolean().nullable() })),
+    })
+    .optional(),
   /** Only on the beta: their wallet opens with its passkey alone, and one that opens with their sign-in can be made beside it if they ask. */
   second: z.literal('offered').optional(),
   /** Only where signatures are paid for: how many more this wallet may make this month, how many are kept beside them to end things, and when all are back. */
@@ -98,6 +110,17 @@ export const protocolEmbeddedWalletCreateOutputSchema = z.object({
   created: z.boolean(),
 });
 
+/** What they have beside it now. Left out: a page from before we asked. */
+export const protocolEmbeddedWalletBackedUpInputSchema = z
+  .discriminatedUnion('with', [
+    z.object({ with: z.literal('key') }).strict(),
+    z.object({ with: z.literal('passkey'), credentialId: base64url.max(1400), synced: z.boolean().nullable() }).strict(),
+    /** A mailed code let this one in, and the ones before it were taken away. */
+    z.object({ with: z.literal('new passkey'), credentialId: base64url.max(1400), synced: z.boolean().nullable() }).strict(),
+    z.object({ with: z.literal('mail'), on: z.boolean() }).strict(),
+  ])
+  .optional();
+export type ProtocolEmbeddedWalletBackedUp = NonNullable<z.infer<typeof protocolEmbeddedWalletBackedUpInputSchema>>;
 export const protocolEmbeddedWalletBackedUpOutputSchema = z.object({ backedUpAt: z.string().nullable() });
 
 export const EMBEDDED_WALLET_ACTS = ['sign', 'signtyped', 'signtx', 'export', 'recovery'] as const;

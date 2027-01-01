@@ -29,7 +29,8 @@ const MOST_RESTS = 20;
 /**
  * The money is there, or was taken by the very payment that waited for it: from now on this is a purchase like any other. Whoever pays from an exchange
  * waits hours sometimes, so the time they pay for begins only now, and every later month with it. What is signed for those lasts so much longer from the
- * start (`months`), and what isn't signed yet gets the new days.
+ * start (`months`), and what isn't signed yet gets the new days. It never ends sooner than the words they were shown before: whoever signed those can
+ * still send them, so until then nobody says that it is over for good.
  */
 export async function fund(app: App, id: string, { at, came }: { at: At; came: boolean }): Promise<void> {
   const [before] = await wholes(app.sql, app.sql`m.id = ${id}`, 1);
@@ -56,7 +57,7 @@ export async function fund(app: App, id: string, { at, came }: { at: At; came: b
     await tx`
       UPDATE payments SET waits = false, covers_from = covers_from + ${late}, covers_until = covers_until + ${late},
         valid_after = CASE WHEN signature IS NULL AND n > 1 THEN covers_from + ${late} - 1 ELSE valid_after END,
-        valid_before = CASE WHEN signature IS NULL AND n > 1 THEN covers_from + ${late} + ${grace} ELSE valid_before END
+        valid_before = CASE WHEN signature IS NULL AND n > 1 THEN greatest(valid_before, covers_from + ${late} + ${grace}) ELSE valid_before END
       WHERE member_id = ${id} AND kind = 'pay'`;
   });
 }
