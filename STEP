@@ -1,15 +1,13 @@
-const T = globalThis.n3, P = T.page, who = globalThis.who3;
-const see = async (name, n = 700) => { await P.waitForTimeout(1200); await T.snap(name); print(`--- ${name} ${P.url()}`); print((await kit.squash(P.locator('body'))).slice(-n)); };
-const box = (n) => P.getByRole('textbox', { name: n, exact: true }).or(P.getByLabel(n, { exact: true })).first();
-await P.getByRole('button', { name: 'Create an account' }).click(); await see('5-create', 400);
-await box('Email').fill(who.email); await P.getByRole('button', { name: 'Send code' }).click();
-const code = await T.mailedCode(who.email, 'signup-code'); await see('6-code', 400);
-await box('6-digit code').fill(code); await see('7-about', 800);
-await box('Full legal name').fill('TEST Walk Person'); await box('Birth date · DDMMYYYY').fill('01051990');
-for (const l of ['Nationality', 'Country of residence']) await P.getByLabel(l, { exact: true }).selectOption('DE');
-await P.getByRole('radio', { name: 'No', exact: true }).check(); await box('Choose a password').fill(who.password); await see('8-filled', 300);
-const b = Date.now(); await P.getByRole('button', { name: 'Create account' }).click();
-await P.waitForURL((u) => !/^\/(login|register)/.test(u.pathname), { timeout: 60000 }); print('in after', Date.now() - b);
-await see('9-in', 300); await P.waitForTimeout(6000); await see('10-in-later', 300);
+const T = globalThis.n3, P = T.page;
 const form = P.getByRole('form', { name: /^Order for / }).first();
-if (await form.isVisible().catch(() => false)) print(await kit.squash(form));
+const see = async (name) => { await P.waitForTimeout(1200); await T.snap(name); print(`--- ${name}`); print((await kit.squash(form)).slice(0, 900)); };
+print(await kit.squash(P.locator('button:visible', { hasText: /Allow trading/ }).first()));
+const b = Date.now(); await form.getByRole('button', { name: /^Allow trading/ }).click(); await see('11-allow');
+await form.getByRole('button', { name: /^(Allow|Agree)/ }).first().waitFor({ state: 'detached', timeout: 30000 }).catch(() => print('still asks')); print('allowed after', Date.now() - b);
+await see('12-allowed');
+for (const r of await form.getByRole('textbox').all()) print('box:', await r.getAttribute('aria-label') ?? await r.getAttribute('name'), JSON.stringify(await r.inputValue()), await r.isVisible());
+await form.getByRole('textbox', { name: 'Risk' }).first().fill('50').catch((e) => print(String(e).slice(0, 300))); await see('13-risk');
+// somebody new at the door that says "Sign in"
+const D = (globalThis.d = await kit.openTester({ shotName: (x) => `d-${x}.webp` })).page; await D.setViewportSize({ width: 1536, height: 730 });
+await D.goto(kit.PUBLIC + '/login'); await D.getByLabel('Email, phone or handle').fill(kit.freshTester().email); await D.getByRole('button', { name: 'Send code' }).click(); await D.waitForTimeout(3000);
+await globalThis.d.snap('no-account'); print((await kit.squash(D.locator('body'))).slice(-400));
