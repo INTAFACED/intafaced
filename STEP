@@ -1,0 +1,3 @@
+page.setDefaultTimeout(8000); const text=async(n=1800)=>(await page.evaluate(()=>document.body.innerText)).replace(/\s*\n\s*/g,' | ').slice(0,n);
+await page.setViewportSize({width:1920,height:1080}); await page.goto('https://app.local-test.invalid/home',{waitUntil:'domcontentloaded'}); await page.waitForTimeout(4000); print(page.url(),await text(1500)); print('inputs',await page.evaluate(()=>[...document.querySelectorAll('input')].filter(x=>x.offsetParent).map(x=>`${x.type}|${x.getAttribute('aria-label')||x.placeholder}|${x.value}`))); await t.snap('home');
+print(String(await kit.pressable(page)).slice(0,1200));
