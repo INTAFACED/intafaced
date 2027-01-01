@@ -1,7 +1,7 @@
-const S = kit.wait; const b = await kit.another('laptop', 'second'); globalThis.B2 = { b, who: b.who }; print('in, password known ' + !!b.who?.password);
-print(JSON.stringify(await b.out(300)));
-const q = await kit.sameAt('phone', b, b.who); B2.q = q; const v = q.page; v.setDefaultTimeout(8000); await kit.home(q, b.who).catch((e) => print('home ' + e.message.slice(0, 100)));
-await X.prf(q); await v.goto('https://app.local-test.invalid/uc/account'); await S(2500);
-await v.getByRole('button', { name: /Protect your money/ }).last().click(); await S(1200); await v.getByRole('button', { name: 'Make my main key' }).click(); await S(6000);
-for (const a of ['1', '2', '3']) { await v.getByLabel(/^A friend/).first().fill('0x' + a.repeat(40)); await S(500); await v.getByLabel('What you call them').first().fill('Friend ' + a); await v.locator('.k-set').getByRole('button', { name: 'Add', exact: true }).first().click(); await S(1200); }
-await v.getByRole('button', { name: 'Look at it once more' }).last().click(); await S(3000); await X.hold(v, /Hold to protect/); await S(11000); await q.snap('s-made'); print('made ' + await v.getByRole('button', { name: /^A day out of it/ }).count());
+const S = kit.wait; const { b, q, who } = B2, v = q.page, p = b.page;
+await p.goto('https://app.local-test.invalid/uc/account'); await S(2000); await p.getByRole('button', { name: /^Freeze everything/ }).first().click(); await S(800); await p.locator('input[type=password]:visible').last().fill(who.password);
+await v.getByRole('button', { name: /^A day out of it/ }).last().click(); await S(800); await v.getByLabel('How much a day').last().fill('900'); await S(400); await v.getByRole('button', { name: 'Look at it once more' }).last().click(); await S(2500); await X.hold(v, /^Hold to set it/); await S(5000); print('waits ' + await v.getByRole('button', { name: 'Stop it', exact: true }).count());
+await X.hold(p, /Hold to freeze/); await S(4500); print('laptop: ' + p.url() + ' ' + (await X.text(p, 300)));
+await v.reload(); await S(3000); print('phone: ' + v.url() + ' ' + (await X.text(v, 250))); await q.snap('s-frozen');
+await kit.signIn(q, who).catch((e) => print('sign in ' + e.message.slice(0, 200))); await S(2500); await v.goto('https://app.local-test.invalid/uc/account'); await S(3500);
+print('doors ' + (await X.btn(v)).match(/[^|]*(rotect|main key|waits)[^|]*/g)?.join('|').slice(0, 500)); await q.snap('s-back');
