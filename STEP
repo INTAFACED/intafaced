@@ -1,6 +1,16 @@
-for (const a of ['0xb96713f7abbf826d667d1ae9b4ff99bc5bfa7d95','0x304657235746f9c0e1bced0cdb27a8d089c9c1f8','0x213f6841fd201f470c9f047765b38b0aa5dba7cc']) {
-  await page.getByPlaceholder(/public address|0x/).or(page.getByLabel(/public address/)).first().fill(a);
-  const inc = page.getByRole('button',{name:'Include open positions',exact:true}).first(); if ((await inc.getAttribute('aria-pressed'))==='true') await inc.click();
-  await page.getByRole('button',{name:'View results',exact:true}).first().click(); await page.waitForTimeout(3000);
+// Starts copying each of the three as soon as its answer allows it, and says what the copies did.
+const rows = async () => (await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/^0x/.test(x));
+const end=Date.now()+60000; let said='';
+while (Date.now()<end) {
+  const all=await rows(); const s=all.filter(x=>/^0x(b967|3046|213f)/.test(x)).map(x=>x.slice(0,6)+(/You follow/.test(x)?' FOLLOW':'')+x.slice(x.indexOf('10%')+3)).join(' | '); if (s!==said) print(new Date().toISOString().slice(11,19), s); said=s;
+  for (const who of ['0xb967','0x3046','0x213f']) { const r=all.find(x=>x.startsWith(who)); const st=r?.slice(r.indexOf('10%')+3).trim() ?? '';
+    if (!r || /You follow/.test(r) || /^\d+%$|Waiting|Can’t|Couldn/.test(st)) continue;
+    await page.getByRole('button',{name:new RegExp('^'+who)}).first().click(); await page.waitForTimeout(1200);
+    const c=page.getByRole('button',{name:'Copy trader',exact:true}); if (!(await c.count())) { print(who,'no button'); continue; }
+    await c.last().click(); await page.waitForTimeout(1200);
+    for (const n of (await page.getByRole('button').allInnerTexts()).filter(b=>/^I know/.test(b))) await page.getByRole('button',{name:n}).click();
+    await page.waitForTimeout(300); await page.getByRole('button',{name:'Start copying',exact:true}).click(); await page.waitForTimeout(7000);
+    print(who,(await page.locator('.fo-copy').first().innerText().catch(()=>'-')).replace(/\s+/g,' ').slice(0,250)); }
+  await page.waitForTimeout(3000);
 }
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/^0x/.test(x)).join(' | '));
+for (const r of (await rows()).filter(x=>/You follow/.test(x))) { const who=r.slice(0,6); await page.getByRole('button',{name:new RegExp('^'+who+'.*You follow')}).first().click(); await page.waitForTimeout(1500); print('>>',who,(await page.locator('.fo-copy').first().innerText().catch(()=>'-')).replace(/\s+/g,' ').slice(0,700)); }
