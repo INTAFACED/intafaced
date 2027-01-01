@@ -1,2 +1,6 @@
-const a = await P.page.evaluate(() => [Notification.permission, 'PushManager' in window, !!navigator.serviceWorker]);
-return { a, wake: String(kit.wake).split('\n')[0], phoneFn: String(kit.phone).split('\n')[0] };
+const o = 'https://app.local-test.invalid';
+await P.ctx.grantPermissions(['notifications'], { origin: o });
+let a = await P.page.evaluate(() => Notification.permission);
+if (a !== 'granted') { const s = await P.ctx.newCDPSession(P.page); await s.send('Browser.setPermission', { permission: { name: 'notifications' }, setting: 'granted', origin: o }).catch((e) => (a = 'cdp ' + e.message.slice(0, 200))); }
+const b = await P.page.evaluate(() => Notification.permission);
+return { a, b };
