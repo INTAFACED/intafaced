@@ -1,11 +1,6 @@
 await page.waitForTimeout(2000);
-await page.mouse.move(430,420); await page.waitForTimeout(500); await page.mouse.move(440,425); await page.waitForTimeout(2500);
-let btn = page.locator('.oneClickHere button');
-let how='hover';
-if (!await btn.count()) { await page.mouse.click(440,425); await page.waitForTimeout(2500); how='click'; }
-await t.snap('63-chart-key');
-const label = await btn.first().textContent().catch(()=>null);
-if (label) await btn.first().click();
-await page.waitForTimeout(8000);
-await t.snap('64-chart-key-pressed');
-return how+' '+label+'\n'+JSON.stringify(await t.book().catch(e=>String(e.message)));
+await page.mouse.click(440,425); await page.waitForTimeout(2500);
+await t.snap('65-chart-card');
+const n = await page.locator('.oneClickHere button').count();
+const m = await page.locator('.pointActions').count();
+return n+' '+m+' '+(m? await page.locator('.pointActions').first().innerText():'');
