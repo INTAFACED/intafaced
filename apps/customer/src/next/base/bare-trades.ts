@@ -5,7 +5,7 @@
 import type { Dec, MarketId, Position } from '../plug.ts';
 import type { WorstDayMove } from '../plug/lines.ts';
 import type { Walk } from '../plug/waits.ts';
-import { coverOf } from './cover.ts';
+import { coverOf, unsureSays } from './cover.ts';
 import { add, cmp, isDec, min, mul, sign } from './dec.ts';
 import { stopNoun } from './stop-words.ts';
 import { cappedUsd, maxRealLossForPosition, unprotectedLine, type UnprotectedLineInput } from './worst-day.ts';
@@ -145,6 +145,10 @@ export function lookedWalk(open: readonly Position[], behind: Behind, coming: bo
   if (fired) return say('not yet', `The ${stopNoun(fired.side)} on ${coin(fired.market)} fired, and a part of the trade is still open.`);
   if (late) return say('not yet', `The ${stopNoun(late.side)} on ${coin(late.market)} comes after the forced close.`);
   if (part) return say('not yet', `The ${stopNoun(part.side)} on ${coin(part.market)} covers only a part of it.`);
+  for (const p of open) {
+    const c = coverOf(p);
+    if (c.is === 'unsure') return say('not yet', `On ${coin(p.market)}, ${unsureSays(c, stopNoun(p.side))}.`);
+  }
   const sides = [...new Set(open.map(({ side }) => side))];
   const guard = sides.length > 1 ? 'stop loss' : stopNoun(sides[0]);
   if (by('unread')) return say('cant tell', `Its ${guard}es couldn’t be read.`);

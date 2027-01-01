@@ -1,4 +1,5 @@
 /** One row. The figures at its end live by themselves: a new price redraws one number and never the list. */
+import { nearest } from '../../base/cents.ts';
 import { dayOf } from '../../base/day';
 import { NyMark } from '../../base/day-words';
 import { madeInCents } from '../../base/total.ts';
@@ -155,7 +156,7 @@ function End({ row, plug }: { row: Row; plug: Plug }): ReactNode {
 const tone = (a: Dec): 'up' | 'down' | undefined => (sign(a) > 0 ? 'up' : sign(a) < 0 ? 'down' : undefined);
 /** What a trade made. It has no dollar sign here, so it says itself that it is theirs. */
 const Money = ({ value }: { value: Dec }) => (
-  <span data-own data-tone={tone(round(value, 2, 'half-up'))}>
+  <span data-own data-tone={tone(nearest(value))}>
     {f.money(value, { plus: true })}
   </span>
 );

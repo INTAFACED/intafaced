@@ -1,9 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { SCOPES, type Principal } from '@intafaced/auth';
 import { router, type Context } from '@intafaced/contracts/trpc';
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
-import { getAddress, keccak256, toHex, type Address, type Hex } from 'viem';
+import { getAddress, keccak256, parseTransaction, toHex, type Address, type Hex } from 'viem';
 import type { PrivateKeyAccount } from 'viem/accounts';
 import { z } from 'zod';
 import { createProtectedAccountRouter, type ProtectedAccounts } from './router.js';
@@ -12,8 +12,6 @@ import type { Recovery, Vouch, VouchStore } from './vouch.js';
 
 /** The people of a random story, for `random.test.ts`: each in a browser of their own with the app's own engine, over our own service. */
 
-const hexOf = z.custom<Hex>((one) => typeof one === 'string' && one.startsWith('0x'));
-const asksOf = z.object({ to: hexOf, data: hexOf });
 // ---- what the app is, as far as the story needs it. The app's own types stay with the app: its code is loaded where the test runs.
 export interface Store<T> {
   read(): T;
@@ -112,6 +110,10 @@ export interface App {
   readonly createProtected: (deps: Record<string, unknown>) => Engine;
   readonly createApiClient: (options: { fetch: Fetcher }) => unknown;
   readonly keeper: (who: Store<string | null>) => (name: string, first: unknown) => unknown;
+  /** What a page needs for a wallet that we made. */
+  readonly own: OwnCode;
+  /** The one place that says what became of a number, over a network. */
+  readonly asksOver: (node: () => Asks, ours?: () => (call: Call & { nonce: number }) => Promise<Sent>) => Record<string, unknown>;
   readonly alone: (...of: [locks: unknown, owner: string, work: () => Promise<unknown>, waits: boolean]) => Promise<unknown>;
 }
 
@@ -141,12 +143,55 @@ export interface Press {
   /** What a call that waited was, when it is confirmed the second time. */
   readonly call: Hex | null;
   out: Outcome | null;
+  /** Nobody pressed: our service hands in once more what the network lost. */
+  readonly isByItself?: true;
 }
 interface Doing {
   readonly person: Person;
   readonly press: Press | null;
 }
 export const doing = new AsyncLocalStorage<Doing>();
+
+// ---- what svc-identity says about somebody's account
+type Heard = { readonly is: 'free' | 'paused' | 'silent'; readonly asked: number; readonly at: number };
+export class Identity {
+  silent = false;
+  private readonly pauses = new Map<string, { readonly now: boolean; readonly changedAt: Date | null }>();
+  private readonly said = new WeakMap<Press, Map<string, Heard>>();
+  private next: { left: number; readonly does: () => void } | null = null;
+  constructor(private readonly net: StoryNet) {}
+  /** Whatever stops an account: its person, the security lock or us. It is the same to everybody who asks. */
+  sets(user: string, now: boolean): void {
+    this.pauses.set(user, { now, changedAt: new Date(Date.now()) });
+  }
+  isPaused = (user: string): boolean => this.pauses.get(user)?.now === true;
+  /** When it last changed. Null: it never did. */
+  since = (user: string): number | null => this.pauses.get(user)?.changedAt?.getTime() ?? null;
+  /** At the question after so many others, before it is answered. */
+  at(question: number, does: () => void): void {
+    this.next = { left: question, does };
+  }
+  /** What the last question of this press heard about somebody. Undefined: nobody asked. */
+  heard = (press: Press, user: string): Heard | undefined => this.said.get(press)?.get(user);
+  paused = async (user: string): Promise<{ now: boolean; changedAt: Date | null }> => {
+    if (this.next && (this.next.left -= 1) <= 0) {
+      const { does } = this.next;
+      this.next = null;
+      does();
+    }
+    const is = this.pauses.get(user) ?? { now: false, changedAt: null };
+    const press = doing.getStore()?.press;
+    if (press) {
+      const all = this.said.get(press) ?? new Map<string, Heard>();
+      this.said.set(
+        press,
+        all.set(user, { is: this.silent ? 'silent' : is.now ? 'paused' : 'free', asked: this.net.asked, at: Date.now() }),
+      );
+    }
+    if (this.silent) throw new Error('identity says nothing');
+    return is;
+  };
+}
 
 interface Passkey {
   readonly id: Uint8Array<ArrayBuffer>;
@@ -155,6 +200,9 @@ interface Passkey {
 export class Person {
   readonly user: string;
   readonly session = box<string | null>(null);
+  /** Their sign-in now, and those that they ended. */
+  visit: string = crypto.randomUUID();
+  readonly ended = new Set<string>();
   readonly names = box<ReadonlyMap<string, string>>(new Map());
   /** On the device they have now. */
   passkeys: Passkey[] = [];
@@ -163,6 +211,10 @@ export class Person {
   tabs: Tab[] = [];
   /** The wallet in their browser: it sends, it only signs, or it isn't open. */
   readonly has = box<'sends' | 'only signs' | 'closed'>('sends');
+  /** Where we made that wallet with them. Null: their browser brings it. */
+  own: OwnWallet | null = null;
+  /** Where it is the one for the test networks: what keeps its key, and signs. */
+  test: TestWallet | null = null;
   /** For now our service doesn't take that they want to be warned. */
   unheard = false;
   constructor(
@@ -172,6 +224,10 @@ export class Person {
   ) {
     this.user = `${String(at).repeat(8)}-0000-4000-8000-000000000000`;
     this.session.set(this.user);
+    this.session.watch(() => {
+      if (this.session.read() === null) this.ended.add(this.visit);
+      else this.visit = crypto.randomUUID();
+    });
   }
   get address(): Address {
     return this.wallet.address;
@@ -180,6 +236,198 @@ export class Person {
     address !== null && (address.toLowerCase() === this.address.toLowerCase() || this.keys.has(address.toLowerCase()));
   /** Whatever this person does, the browser knows who is at it. */
   as = <T>(work: () => Promise<T>, press: Press | null = null): Promise<T> => doing.run({ person: this, press }, work);
+}
+
+// ---- the wallet that we made: it only signs, and our service hands in
+const hexOf = z.custom<Hex>((one) => typeof one === 'string' && one.startsWith('0x'));
+type Said = { status: number; body: unknown };
+type Asks = (method: string, params: unknown[]) => Promise<unknown>;
+interface Call {
+  readonly to: string;
+  readonly data: string;
+  readonly value: string;
+  readonly chainId: number;
+}
+type Sent =
+  | { readonly ok: true; readonly data: { readonly hash: string } }
+  | { readonly ok: false; readonly failure: string; readonly nothingSent?: unknown; readonly waits?: { readonly since: number } };
+interface Door {
+  maySign(what: object): Promise<string | null>;
+  handIn(chainId: number, id: string, signed: string): Promise<unknown>;
+}
+interface TestProvider {
+  ticketFor(of: { walletId: string; ownerRef: string; sessionId: string; act: string; hash: string }): Said;
+  act(action: string, body: unknown): Promise<Said>;
+  snapshot(): { ticketKey: string };
+}
+/** The app's own code around such a wallet, and the provider for the test networks. */
+export interface OwnCode {
+  readonly createTestWalletProvider: (how: Record<string, unknown>) => TestProvider;
+  readonly testProviderClient: (deps: Record<string, unknown>) => { sendTransaction(walletId: string, tx: object): Promise<Sent> };
+  readonly sendAsOwner: (deps: object, wallet: object, tx: object) => Promise<Sent>;
+  readonly walletDoor: (api: object, forget: () => void) => Door;
+  readonly nextNumber: (...asked: [deps: object, address: string, chainId: number, urgent?: true]) => Promise<number | null>;
+  readonly stillOut: (...asked: [deps: object, address: string, chainId: number, taking: number | null]) => Promise<boolean | null>;
+  readonly whatBecame: (deps: object, wallet: object, tx: object) => Promise<Sent>;
+  readonly payWords: (failure: string, waits?: object) => string;
+  readonly lostWords: (sent: object) => string | null;
+  readonly viem: () => Promise<unknown>;
+}
+/** What our service answers to a wallet that is about to sign. Null: it may. */
+export type Stays = (asked: { userId: string; ticket: { at: number; sessionId: string } | null; act: unknown }) => Promise<string | null>;
+export type OurService = (who: { user: string; sid: string }, what: string, input: unknown) => Promise<{ readonly ok: boolean }>;
+
+/** What stands for the provider on the test networks: its own code. */
+export class TestWallet {
+  static readonly id = 'testw_story';
+  private provider: TestProvider;
+  constructor(
+    private readonly of: Person,
+    private readonly how: {
+      readonly code: OwnCode;
+      readonly stays: Stays;
+      readonly chainId: number;
+      readonly keyOf: (of: Person) => object;
+    },
+  ) {
+    this.provider = this.starts(null);
+  }
+  /** It comes back with what it had written down. */
+  startsAgain(): void {
+    this.provider = this.starts(this.provider.snapshot());
+  }
+  private starts(before: ReturnType<TestProvider['snapshot']> | null): TestProvider {
+    const { of } = this;
+    const { code, stays, chainId, keyOf } = this.how;
+    const wallet = { walletId: TestWallet.id, ownerRef: of.user, privateKey: 'its own', passkeys: [], exportedAt: null };
+    return code.createTestWalletProvider({
+      origins: [],
+      noPasskey: true,
+      accounts: { ...keyOf(of), keccak256 },
+      staysHere: async (asked: Parameters<Stays>[0]) => stays(z.custom<Parameters<Stays>[0]>().parse(JSON.parse(JSON.stringify(asked)))),
+      saved: { ...JSON.parse(JSON.stringify(before ?? {})), wallets: [wallet] },
+      rpc: async (method: string) => {
+        if (method === 'eth_chainId') return toHex(chainId);
+        throw new Error('it asks its node nothing more');
+      },
+    });
+  }
+  /** What stands for their passkey, for this one act and exactly what it says, as our service gives it to whoever is signed in. */
+  ticket(action: string, payload: unknown): string {
+    const hash = createHash('sha256')
+      .update(JSON.stringify([action, payload]))
+      .digest('base64url');
+    return this.ticketFor(action, hash);
+  }
+  ticketFor(act: string, hash: string): string {
+    const said = this.provider.ticketFor({ walletId: TestWallet.id, ownerRef: this.of.user, sessionId: this.of.visit, act, hash });
+    return z.object({ ticket: z.string() }).parse(said.body).ticket;
+  }
+  act = (action: string, body: object): Promise<Said> => this.provider.act(action, { ...body, walletId: TestWallet.id });
+  /** Past every page: somebody who has such a ticket asks for a signature. True: they got something. */
+  gives = async (action: 'signtx' | 'sign' | 'signtyped', payload: unknown, ticket: string): Promise<boolean> =>
+    (await this.act(action, { payload, ticket })).status === 200;
+}
+
+/** Such a wallet, as the pages of the person who has it use it. */
+export class OwnWallet {
+  private opened = 0;
+  /** Whatever our service got of them, and when last. */
+  readonly given = new Map<Hex, number>();
+  /** While our service hands in once more what the network lost. */
+  readonly again = new Set<Promise<object>>();
+  constructor(
+    private readonly of: Person,
+    private readonly around: { readonly net: StoryNet; readonly code: OwnCode; readonly service: OurService },
+  ) {}
+  /** The page asks our service. A question or its answer can be lost. Whoever signed out since is another visit, and that page hears nothing more. */
+  private api(visit: string) {
+    const { of } = this;
+    const { net, service } = this.around;
+    const lost = { ok: false, reason: 'uncertain', message: 'no answer' };
+    const asks = async (what: string, input: unknown): Promise<object> => {
+      if (of.session.read() === null || of.visit !== visit) return lost;
+      const luck = net.luck();
+      if (luck < 0.03) return lost;
+      await net.later(net.deps.r.whole(0, 3));
+      const said = await service({ user: of.user, sid: visit }, what, input);
+      if (!said.ok || what === 'send')
+        net.tell?.(`      our service on ${what} of ${of.name}: ${JSON.stringify(said).slice(0, 150)} (${luck.toFixed(2)})`);
+      return luck < 0.07 ? lost : said;
+    };
+    return {
+      call: ({ path }: { path: string }, input: unknown): Promise<object> => {
+        const what = path.split('.').at(-1) ?? '';
+        if (what !== 'again') return asks(what, input);
+        const press: Press = { by: of, order: { do: 'alive', account: '' }, hashes: new Set(), call: null, out: null, isByItself: true };
+        const goes = doing.run({ person: of, press }, () => asks(what, input));
+        this.again.add(goes);
+        return goes.finally(() => this.again.delete(goes));
+      },
+    };
+  }
+  /** For one page, which remembers what it had signed. */
+  client(node: Asks) {
+    const { of } = this;
+    const { net, code } = this.around;
+    const { visit, address } = of;
+    const id = `${of.user}/${(this.opened += 1)}`;
+    const whole = code.walletDoor(this.api(visit), () => undefined);
+    const door: Door = {
+      ...whole,
+      handIn: (chainId, press, signed) => {
+        const hash = keccak256(hexOf.parse(signed));
+        if ((parseTransaction(hexOf.parse(signed)).data ?? '0x') !== '0x') doing.getStore()?.press?.hashes.add(hash);
+        this.given.set(hash, Date.now());
+        return whole.handIn(chainId, press, signed);
+      },
+    };
+    const read = (method: string, params: unknown[]) => node(method, params).catch(() => undefined);
+    const here = { read, door, wait: (ms: number) => net.later(Math.ceil(ms / 150)) };
+    const isGone = () => of.session.read() === null || of.visit !== visit;
+    const owned = { address, walletId: id };
+    /** The passkey, our service that counts it, and then the provider. */
+    const sign = async (unsigned: string, count: () => Promise<string | null>) => {
+      const luck = net.luck();
+      if (luck < 0.02) return { ok: false, failure: 'cancelled', nothingSent: true };
+      const no = await count().catch(() => 'down');
+      if (no || isGone()) return { ok: false, failure: no ?? 'refused', nothingSent: true };
+      const { type: _, ...fields } = parseTransaction(hexOf.parse(unsigned));
+      const raw = await of.wallet.signTransaction(
+        z.custom<Parameters<PrivateKeyAccount['signTransaction']>[0]>().parse({ ...fields, type: 'eip1559' }),
+      );
+      return luck < 0.05 ? { ok: false, failure: 'down' } : { ok: true, data: raw };
+    };
+    const { test } = of;
+    const tester =
+      test &&
+      code.testProviderClient({
+        ...here,
+        noPasskey: true,
+        wallet: { address, providerWalletId: id },
+        loadViem: code.viem,
+        ticketFor: async (act: string, hash: string) => {
+          await net.later(net.deps.r.whole(0, 2));
+          return net.luck() < 0.05 || isGone() ? null : test.ticketFor(act, hash);
+        },
+        post: async (path: string, body: object) => {
+          const luck = net.luck();
+          if (luck < 0.05) return null;
+          await net.later(net.deps.r.whole(0, 3));
+          const said = await test.act(path, JSON.parse(JSON.stringify(body)));
+          if (said.status !== 200)
+            net.tell?.(`      the TEST wallet of ${of.name} says ${said.status} ${JSON.stringify(said.body).slice(0, 140)}`);
+          return luck < 0.12 ? null : JSON.parse(JSON.stringify(said));
+        },
+      });
+    return {
+      send: (tx: Call & { nonce: number; urgent?: true }): Promise<Sent> =>
+        tester ? tester.sendTransaction(id, tx) : code.sendAsOwner({ ...here, viem: code.viem, sign }, owned, tx),
+      next: (chainId: number, urgent?: true) => code.nextNumber(here, address, chainId, urgent),
+      waits: (chainId: number, taking: number | null) => code.stillOut(here, address, chainId, taking),
+      became: (tx: Call & { nonce: number }) => code.whatBecame({ ...here, viem: code.viem }, owned, tx),
+    };
+  }
 }
 
 // ---- the browser
@@ -238,7 +486,19 @@ export const BROWSER = {
 export function forget(person: Person, but: RegExp = /^$/): void {
   for (const key of kept.keys()) if (key.includes(person.user) && !but.test(key)) kept.delete(key);
 }
-export const forgetAll = (): void => kept.clear();
+export const forgetAll = (): void => {
+  kept.clear();
+  beside.clear();
+};
+/** What each of them keeps on the device that they don't have in their hands. */
+const beside = new Map<string, Map<string, string>>();
+/** They take up their other device. Their passkeys are on both, and whatever else a page keeps stays where it is. */
+export function changeDevice(person: Person): void {
+  const here = new Map([...kept].filter(([key]) => key.includes(person.user)));
+  for (const key of here.keys()) kept.delete(key);
+  for (const [key, value] of beside.get(person.user) ?? []) kept.set(key, value);
+  beside.set(person.user, here);
+}
 /** The browser's own locks: whoever asks waits in line, until they give up. */
 function locks() {
   const lines = new Map<string, Promise<unknown>>();
@@ -336,14 +596,15 @@ export class Tab {
       },
       sends: { read: () => person.has.read() === 'sends', watch: person.has.watch },
       // One they brought. It asks a node of its own, so the engine has to find out that both are on one network.
-      made: () => false,
+      made: () => person.own !== null,
       // Told as one that an account may go with already: these stories are about what becomes of the money then, with a stop right behind whatever hangs.
       brought: box(false),
-      paysAhead: () => false,
+      paysAhead: () => person.own !== null && process.env.BEHIND_IT !== '1',
       on: box(world.net.deps.chainId),
       node: () => (method: string, params: unknown[]) => this.node(method, params),
       sign: this.sign,
-      pay: this.pay,
+      // For one that their browser brings, what is on its way is what the node says, and nobody else knows more.
+      ...(person.own ? this.ownWays(person.own) : { pay: this.pay, ...app.asksOver(() => (method, params) => this.node(method, params)) }),
       reach: async () => (method: string, params: unknown[]) => this.node(method, params),
       alone: (owner: string, work: () => Promise<unknown>) => app.alone(line, owner, work, true),
       read: this.read,
@@ -394,14 +655,9 @@ export class Tab {
   private node(method: string, params: unknown[]): Promise<unknown> {
     const { net } = this.world;
     if (net.luck() < 0.02) return Promise.reject(new Error('the node is away'));
-    if (method === 'eth_getTransactionCount')
-      return net.reader
-        .getTransactionCount({ address: getAddress(String(params[0])), blockTag: params[1] === 'latest' ? 'latest' : 'pending' })
-        .then((n) => toHex(n));
-    if (method === 'eth_getBalance') return net.reader.getBalance({ address: getAddress(String(params[0])) }).then((n) => toHex(n));
-    if (method !== 'eth_call') return Promise.reject(new Error(`the wallet's node doesn't know ${method}`));
-    const { to, data } = asksOf.parse(params[0]);
-    return net.reader.call({ to, data }).then((said) => said.data ?? '0x');
+    return net.reader
+      .request<{ Method: string; Parameters: unknown[]; ReturnType: unknown }>({ method, params })
+      .then((said) => net.withHanging(method, params, said));
   }
 
   // ---- the wallet that is open here
@@ -415,6 +671,37 @@ export class Tab {
     const whole = z.custom<Parameters<PrivateKeyAccount['signTypedData']>[0]>().parse(typedData);
     return { status: 'signed', signature: await this.person.wallet.signTypedData(whole) };
   };
+  /** As `pay.ts` in `moves/sending` asks a wallet that we made, and what it makes of the answers. */
+  private ownWays(own: OwnWallet) {
+    const { app } = this.world;
+    const mine = own.client((method, params) => this.node(method, params));
+    const no = (refused: string, words: string) => ({ is: 'no', refused, words });
+    return {
+      ...app.asksOver(
+        () => (method, params) => this.node(method, params),
+        () => mine.became,
+      ),
+      next: (_: string, chainId: number, how?: { urgent?: true }) => mine.next(chainId, how?.urgent),
+      waits: (_: string, chainId: number, taking: number | null) => mine.waits(chainId, taking),
+      pay: async (...[call, , nonce, how]: [call: Call, from: string, nonce: number, how?: { urgent?: true }]) => {
+        const sent = await mine.send({ ...call, nonce, ...(how?.urgent ? { urgent: true as const } : {}) });
+        if (sent.ok) {
+          // It can be the one of an earlier press, which is the answer to this one too.
+          if (call.data !== '0x') doing.getStore()?.press?.hashes.add(hexOf.parse(sent.data.hash));
+          return { is: 'sent', hash: sent.data.hash };
+        }
+        this.world.net.tell?.(`      ${this.person.name}'s wallet: ${JSON.stringify(sent).slice(0, 150)}`);
+        if (sent.failure === 'replaced' && !sent.nothingSent)
+          return no('wallet.replaced', 'Another transaction of your wallet went in instead of this one, so this one can’t go in any more.');
+        if (!sent.nothingSent) {
+          const words = app.own.lostWords(sent);
+          return { is: 'lost', ...(words ? { words } : {}) };
+        }
+        const at = sent.failure === 'twice' ? sent.waits?.since : undefined;
+        return { ...no(`wallet.${sent.failure}`, app.own.payWords(sent.failure, sent.waits)), ...(at === undefined ? {} : { at }) };
+      },
+    };
+  }
   private readonly pay = async (call: { to: string; data: string; value: string; chainId: number }, _: string, nonce: number) => {
     const { net, r } = this.world;
     const no = { is: 'no', refused: 'next.wallet_rejected', words: 'You turned it down in your wallet. Nothing left.' };

@@ -53,11 +53,11 @@ const order = (clientOrderKey: string): PlaceUserOrderIntent =>
   }) as PlaceUserOrderIntent;
 
 class CountingGate implements PaidSignatureGate {
-  readonly asked: Array<{ address: string; key: string }> = [];
+  readonly asked: Array<{ address: string; key: string; typedData: unknown }> = [];
   constructor(readonly ceiling: number) {}
-  async spend(_principal: Principal, address: string, key: string) {
+  async spend(_principal: Principal, address: string, { key, typedData }: { key: string; typedData: unknown }) {
     if (this.asked.length >= this.ceiling) throw new UserVenueDoorError('TEST: the month is spent', 'trade.paid_signatures_spent', 429);
-    this.asked.push({ address, key });
+    this.asked.push({ address, key, typedData });
   }
 }
 
@@ -92,15 +92,17 @@ describe('the door spends a paid signature before each owner-signed prepare', ()
       paidSignatures: gate,
     });
 
-  it('counts an owner-signed prepare once, and past the ceiling prepares and stores nothing', async () => {
+  // Catches: a way out that is asked for by a name, while something else goes to the person to sign.
+  it('counts an owner-signed prepare once, by the very thing the person then signs, and past the ceiling prepares and stores nothing', async () => {
     const gate = new CountingGate(1);
     const store = new InMemoryPreparedActionStore();
     const d = door(gate, store);
     const principal = principalOf();
     const first = `order:${owner}:btc-usdc:p1`;
+    const made = await d.prepare(principal, { owner, signer: { role: 'owner', address: owner }, intent: order(first) });
     await d.prepare(principal, { owner, signer: { role: 'owner', address: owner }, intent: order(first) });
-    await d.prepare(principal, { owner, signer: { role: 'owner', address: owner }, intent: order(first) });
-    expect(gate.asked).toEqual([{ address: owner, key: first }]);
+    expect(gate.asked).toEqual([{ address: owner, key: first, typedData: made.prepared.typedData }]);
+    expect(made.prepared.typedData).toMatchObject({ primaryType: expect.any(String), message: expect.any(Object) });
     const second = `order:${owner}:btc-usdc:p2`;
     await expect(d.prepare(principal, { owner, signer: { role: 'owner', address: owner }, intent: order(second) })).rejects.toMatchObject({
       code: 'trade.paid_signatures_spent',
@@ -121,11 +123,15 @@ describe('the gate over svc-protocol', () => {
     return { fetcher, calls };
   };
   const ADDRESS = '0x4444444444444444444444444444444444444444';
+  const K = { key: 'k', typedData: {} };
 
   it('asks as authenticated svc-trade with userId in the body, and a counted answer lets the prepare go', async () => {
     const { fetcher, calls } = answering(200, { result: { data: { counted: true } } });
     const principal = principalOf();
-    await createPaidSignatureGate('http://127.0.0.1:4019', INTERNAL, { s2s: undefined, fetcher }).spend(principal, ADDRESS, 'order:1');
+    await createPaidSignatureGate('http://127.0.0.1:4019', INTERNAL, { s2s: undefined, fetcher }).spend(principal, ADDRESS, {
+      key: 'order:1',
+      typedData: { primaryType: 'T', message: { big: 2n ** 60n, text: 'x' } },
+    });
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toBe('http://127.0.0.1:4019/trpc/embeddedWallet.spend');
     expect(
@@ -138,30 +144,37 @@ describe('the gate over svc-protocol', () => {
       rejected: null,
     });
     expect(Object.keys(calls[0]!.headers).filter((h) => h.toLowerCase().startsWith('x-intafaced-principal'))).toEqual([]);
-    expect(JSON.parse(calls[0]!.body)).toEqual({ userId: USER, address: ADDRESS, actionKey: 'order:1' });
+    expect(JSON.parse(calls[0]!.body)).toEqual({
+      userId: USER,
+      address: ADDRESS,
+      actionKey: 'order:1',
+      json: `{"primaryType":"T","message":{"big":"${2n ** 60n}","text":"x"}}`,
+    });
   });
 
   it('a spent month is the typed error with svc-protocol’s plain words; an unreadable answer refuses', async () => {
     const words =
       "This month's 400 signatures at the beta's wallet provider are used up, so nothing was prepared and nothing will be signed.";
-    const spent = answering(429, { error: { message: `wallet.paid_signatures_spent: ${words}`, data: { code: 'TOO_MANY_REQUESTS' } } });
     const principal = principalOf();
-    await expect(
-      createPaidSignatureGate('http://p', INTERNAL, { s2s: undefined, fetcher: spent.fetcher }).spend(principal, ADDRESS, 'k'),
-    ).rejects.toMatchObject({
-      code: 'trade.paid_signatures_spent',
-      status: 429,
-      message: words,
-    });
+    for (const code of ['wallet.paid_signatures_spent', 'wallet.paid_signatures_gone']) {
+      const spent = answering(429, { error: { message: `${code}: ${words}`, data: { code: 'TOO_MANY_REQUESTS' } } });
+      await expect(
+        createPaidSignatureGate('http://p', INTERNAL, { s2s: undefined, fetcher: spent.fetcher }).spend(principal, ADDRESS, K),
+      ).rejects.toMatchObject({
+        code: 'trade.paid_signatures_spent',
+        status: 429,
+        message: words,
+      });
+    }
     const garbled = answering(200, { result: { data: { counted: 'yes' } } });
     await expect(
-      createPaidSignatureGate('http://p', INTERNAL, { s2s: undefined, fetcher: garbled.fetcher }).spend(principal, ADDRESS, 'k'),
+      createPaidSignatureGate('http://p', INTERNAL, { s2s: undefined, fetcher: garbled.fetcher }).spend(principal, ADDRESS, K),
     ).rejects.toMatchObject({
       code: 'trade.paid_signatures_unavailable',
     });
     const refused = answering(401, { error: { message: 'Authentication required' } });
     await expect(
-      createPaidSignatureGate('http://p', INTERNAL, { s2s: undefined, fetcher: refused.fetcher }).spend(principal, ADDRESS, 'k'),
+      createPaidSignatureGate('http://p', INTERNAL, { s2s: undefined, fetcher: refused.fetcher }).spend(principal, ADDRESS, K),
     ).rejects.toMatchObject({
       code: 'trade.paid_signatures_unavailable',
     });

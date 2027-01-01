@@ -1,8 +1,9 @@
 /** What a freeze stopped, what still runs and why, what the person has to decide, and what waits. It adds nothing up and guesses nothing: what couldn't be read is named. */
+import { nearest } from '../../base/cents.ts';
 import type { Dec, Known, Position } from '../../plug.ts';
 import { clockTime } from '../../../shared/time.ts';
 import { billGoes, missedBill, sameMiss, type BillLike } from '../../base/bill-goes.ts';
-import { coverOf } from '../../base/cover.ts';
+import { coverOf, unsureSays, type Cover } from '../../base/cover.ts';
 import { price } from '../../base/format.ts';
 import { stopNoun, stopNouns } from '../../base/stop-words.ts';
 import type { AloneNow } from '../../plug/alone.ts';
@@ -19,7 +20,8 @@ import type { Page } from '../columns/trail.ts';
 import { kindsOf, namedOf } from '../lab/alone/words.ts';
 import { alarmed, isEmpty } from './kept/which.tsx';
 import { EVERY, fullDay, short, sum, withOf } from '../pay/words.ts';
-import { div, isZero, plain, round } from '../../base/dec.ts';
+import { savedCents } from '../rooms/savings/words.ts';
+import { div, isZero, plain } from '../../base/dec.ts';
 
 /** How one that waits is stopped, with exactly what it is known by. */
 export type Stop =
@@ -101,7 +103,7 @@ const EACH = 4;
 /** What becomes of an open trade, from its stop. `bare`: a price can take all of it, or nobody could say that it can't. */
 function tradeOf(p: Position): { readonly name: string; readonly more: string; readonly bare: boolean } {
   const coin = coinOf(p.market),
-    worth = p.dollar && p.dollar !== 'USDC' ? '' : `, ${sum(round(p.value, 2, 'half-up'))} now`,
+    worth = p.dollar && p.dollar !== 'USDC' ? '' : `, ${sum(nearest(p.value))} now`,
     name = `${exactly(p.size)} ${coin} ${p.side}${worth}`,
     cover = coverOf(p),
     way = p.side === 'long' ? 'falls' : 'rises',
@@ -114,6 +116,8 @@ function tradeOf(p: Position): { readonly name: string; readonly more: string; r
       },
       late: () =>
         `It stays open. The exchange would close it by force before its ${guard} at ${exactly((cover as { at: Dec }).at)}. You can close it.`,
+      unsure: () =>
+        `It stays open. Its ${guard} at ${exactly((cover as { at: Dec }).at)} lies at the exchange, but ${unsureSays(cover as Extract<Cover, { is: 'unsure' }>, guard)}. You can close it.`,
       fired: () => `Its ${guard} was reached, and the exchange is closing it.`,
       none: () => `It stays open and has no ${guard}, so nothing closes it when the price ${way}. You can close it.`,
       unread: () => `It stays open. Whether its ${guard} still stands can’t be read right now. You can close it.`,
@@ -465,7 +469,7 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
     runs.push({
       id: 'savings',
       face: 'lock',
-      name: `${sum(round(worth, 2, 'floor'))} in savings`,
+      name: `${sum(savedCents(worth))} in savings`,
       more:
         saved!.state === 'stopping'
           ? 'It’s off. Nothing goes in any more, and what is in it still comes back to your wallet by itself, as soon as the pool can pay.'

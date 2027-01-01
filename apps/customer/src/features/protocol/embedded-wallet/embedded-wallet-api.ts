@@ -12,6 +12,8 @@ import {
   PROTOCOL_EMBEDDED_WALLET_TICKET,
 } from '@intafaced/contracts/protocol-wallet-procedures';
 import type { ApiClient, ApiResult } from '../../../shared/api';
+import { onWalletLeaving } from './leaving';
+import type { WalletDoor } from './owner-transaction';
 import type { NodeRead, TicketFor } from './provider-client';
 
 const keepSessionFor = PROTOCOL_EMBEDDED_WALLET_REFUSALS;
@@ -25,7 +27,12 @@ interface SharedStatusEntry {
 }
 
 let statusGeneration = 0;
-const sharedStatuses = new WeakMap<Pick<ApiClient, 'call'>, SharedStatusEntry>();
+let sharedStatuses = new WeakMap<Pick<ApiClient, 'call'>, SharedStatusEntry>();
+
+onWalletLeaving(() => {
+  statusGeneration += 1;
+  sharedStatuses = new WeakMap();
+});
 
 function awaitWithSignal<T>(flight: Promise<ApiResult<T>>, signal?: AbortSignal): Promise<ApiResult<T>> {
   if (!signal) return flight;
@@ -84,13 +91,25 @@ export function readSharedEmbeddedStatus(
   return awaitWithSignal(flight, signal);
 }
 
+/** The way to our service, there at once and opened when somebody needs it. */
+export const lateDoor = (opened: () => Promise<WalletDoor>): WalletDoor => ({
+  maySign: async (...asked) => (await opened()).maySign(...asked),
+  handedIn: async (...asked) => (await opened()).handedIn(...asked),
+  open: async (...asked) => (await opened()).open(...asked),
+  close: async (...asked) => (await opened()).close(...asked),
+  handIn: async (...asked) => (await opened()).handIn(...asked),
+  again: async (...asked) => (await opened()).again(...asked),
+});
+
 export function createEmbeddedWalletApi(api: Pick<ApiClient, 'call'>) {
   const read: NodeRead = async (method, params, chainId) => {
     const ask = protocolEmbeddedWalletReadInputSchema.safeParse({ chainId, method, params });
-    if (!ask.success) return null;
+    if (!ask.success) return undefined;
     const answer = await api.call(PROTOCOL_EMBEDDED_WALLET_READ, ask.data, { keepSessionFor }).catch(() => null);
-    return answer?.ok && answer.data.error === null ? (answer.data.result ?? null) : null;
+    return answer?.ok && answer.data.error === null ? (answer.data.result ?? null) : undefined;
   };
+  /** Loaded when somebody signs, so nobody waits for it before the page stands. */
+  const door = lateDoor(async () => (await import('./wallet-door')).walletDoor(api, () => forgetEmbeddedWalletStatus(api)));
   const ticketFor: TicketFor = async (act, hash) => {
     const answer = await api.call(PROTOCOL_EMBEDDED_WALLET_TICKET, { act, hash }, { keepSessionFor });
     return answer.ok ? answer.data.ticket : null;
@@ -103,6 +122,7 @@ export function createEmbeddedWalletApi(api: Pick<ApiClient, 'call'>) {
   };
   return {
     read,
+    door,
     status,
     ticketFor,
     create: async (passkey?: EmbeddedWalletPasskey) => {

@@ -1,6 +1,7 @@
 /** The three things somebody opens this sheet for: what comes in, what is promised, and what is left. Nothing is added up that wasn't read. */
 import { dayDate, weekdayShort } from '../../../../shared/time.ts';
-import { add, cmp, isZero, round, sub } from '../../../base/dec.ts';
+import { add, cmp, isZero, sub } from '../../../base/dec.ts';
+import { noBetter, noLess } from '../../../base/cents.ts';
 import { payable } from '../../../base/payday-bills.ts';
 import type { Dec, Known } from '../../../plug.ts';
 import type { DueBill, PaydayPlan } from '../../../plug/payday.ts';
@@ -24,7 +25,7 @@ export interface Told {
   readonly under: readonly (string | { readonly of: Dec })[];
 }
 /** What is there to the cent below, what is missing to the cent above. */
-export const figureOf = ({ sum, missing }: Told): string => (sum === null ? '' : cash(round(sum, 2, missing ? 'ceil' : 'floor')));
+export const figureOf = ({ sum, missing }: Told): string => (sum === null ? '' : cash((missing ? noLess : noBetter)(sum)));
 export const dayOf = (at: string | number): string => `${weekdayShort(at)} ${dayDate(at)}`;
 
 /** The payday that waits for a yes. An older one that was never checked against the losses isn't one. */

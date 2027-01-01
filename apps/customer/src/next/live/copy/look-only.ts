@@ -7,6 +7,7 @@
 import { behindEach } from '../../base/aside.ts';
 import { abs, cmp } from '../../base/dec.ts';
 import { lookedWalk } from '../../base/bare-trades.ts';
+import { coverOf, unsureSays } from '../../base/cover.ts';
 import { leaveReading, lookedAt, lookOnlyWords } from '../../base/borrowed.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import type { Danger, Draft, Fill, Known, Live, Plug, Preview, Range, Refused } from '../../plug.ts';
@@ -60,11 +61,20 @@ function dangersOf(positions: Plug['positions']): Live<readonly Danger[]> {
       if (near && !p.stop) return { rank: 0, one: { ...about, kind: 'near liquidation', words: `${coin} is close to its liquidation.` } };
       if (p.guardsRead !== 'known')
         return { rank: 2, one: { ...about, kind: 'no stop', words: `${coin}: its ${guard} couldn’t be read.` } };
-      if (!p.stop) return { rank: 1, one: { ...about, kind: 'no stop', words: `${coin} has no ${guard}.` } };
-      return {
-        rank: 3,
-        one: { ...about, kind: 'stop', words: p.stop.covers ? `A ${guard} covers a part of ${coin}.` : `${coin} has a ${guard}.` },
-      };
+      const cover = coverOf(p);
+      const words = {
+        none: `${coin} has no ${guard}.`,
+        unread: `${coin}: its ${guard} couldn’t be read.`,
+        fired: `The ${guard} on ${coin} fired and isn’t done.`,
+        late: `The ${guard} on ${coin} comes after the liquidation.`,
+        part: `A ${guard} covers a part of ${coin}.`,
+        unsure: cover.is === 'unsure' ? `On ${coin}, ${unsureSays(cover, guard)}.` : '',
+        whole: `${coin} has a ${guard}.`,
+      }[cover.is];
+      if (cover.is === 'late') return { rank: 1, one: { ...about, kind: 'late stop', words } };
+      return cover.is === 'whole' || cover.is === 'part'
+        ? { rank: 3, one: { ...about, kind: 'stop', words } }
+        : { rank: 1, one: { ...about, kind: 'no stop', words } };
     });
     return { ...now, value: all.sort((a, b) => a.rank - b.rank).map(({ one }) => one) };
   });

@@ -1,5 +1,6 @@
 /** Who pays how much of a bill, to the cent. All shares together are always the bill, or `left` says by how much they aren't. */
-import { add, cmp, div, isDec, isZero, mul, places, round, sub } from '../../base/dec.ts';
+import { noBetter } from '../../base/cents.ts';
+import { add, cmp, div, isDec, isZero, mul, places, sub } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 
 export interface Shares {
@@ -24,7 +25,7 @@ export function sharesOf(total: Dec, who: readonly string[], me: boolean, own: R
   const each = new Map(who.map((id) => [id, own.get(id) ?? '0'] as const));
   // Where the typed shares come to the bill or to more, there is nothing left to share.
   if (!heads || cmp(rest, '0') <= 0) return { mine: me ? '0' : null, each, left: rest };
-  const one = round(div(rest, String(heads), 'floor'), 2, 'floor');
+  const one = noBetter(div(rest, String(heads), 'floor'));
   let over = sub(rest, mul(one, String(heads), 'half-up'));
   for (const id of free) {
     const more = !me && !isZero(over);

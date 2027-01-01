@@ -1,6 +1,7 @@
 /** What the Borrow room is made of, the same on a laptop and on the phone: what is owed and when it would be sold, a loan, and the way back. */
+import { noBetter, noLess } from '../../../base/cents.ts';
 import { useState, useSyncExternalStore, type FormEvent, type JSX } from 'react';
-import { cmp, isDec, min, round, sign } from '../../../base/dec.ts';
+import { cmp, isDec, min, sign } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Dec, Refused } from '../../../plug.ts';
 import type { BorrowNow, BorrowPart } from '../../../plug/rooms/borrow.ts';
@@ -64,7 +65,7 @@ export function There({ now, old }: { now: BorrowNow; old: number | null }): JSX
   return (
     <div className="sv-there">
       <h2>You owe</h2>
-      <Sum>{cash(round(now.owed, 2, 'ceil'))}</Sum>
+      <Sum>{cash(noLess(now.owed))}</Sum>
       <dl>
         <div>
           <dt>Stands behind it</dt>
@@ -159,8 +160,8 @@ export function Lend({ is, engine, now }: { is: Borrow; engine: BorrowPart; now:
               ? coin.room === null || cmp(coin.room, now.least) < 0
                 ? stops(now, coin, now.least)
                 : sign(now.owed) > 0
-                  ? `Up to ${cash(round(coin.room, 2, 'floor'))} more.`
-                  : `Up to ${cash(round(coin.room, 2, 'floor'))}. That is ${share(now.most)} of what your ${coin.coin} is worth.`
+                  ? `Up to ${cash(noBetter(coin.room))} more.`
+                  : `Up to ${cash(noBetter(coin.room))}. That is ${share(now.most)} of what your ${coin.coin} is worth.`
               : takesSays(now, coin, amount)))}
       </p>
       {sells ? <p className="bo-sells">{sells}</p> : null}

@@ -5,7 +5,7 @@
  *   long btc risk 200 stop 44200 target 2r · btc half off, stop to entry · flip eth · close everything except sol
  */
 import type { Dec, Draft, Market, MarketId, Problem, Said, Size } from '../../plug';
-import { roundScaled } from '../../../data/decimal';
+import { centsDown } from '../../base/cents.ts';
 import { AT_ONCE, laterIn } from '../../base/command/lines';
 import { shelf } from '../../base/command/markets';
 import { plain } from '../../base/command/match';
@@ -2028,9 +2028,8 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     const percent = part.uses.find((one) => one.unit === '%');
     if (percent) percent.means = risk ? `Risk · ${text(part.n)}% of equity` : `Order value · ${text(part.n)}% of available ${m.quote}`;
   }
-  if (risk)
-    how = { in: 'risk', amount: text(risk.unit === '%' ? roundScaled(mul(free!.equity, risk.n / 100n, 'floor'), 2, 'down') : risk.n) };
-  else if (size && may !== null) how = { in: 'quote', amount: text(round(mul(may, size.n / 100n), 2)) };
+  if (risk) how = { in: 'risk', amount: text(risk.unit === '%' ? centsDown(mul(free!.equity, risk.n / 100n, 'floor')) : risk.n) };
+  else if (size && may !== null) how = { in: 'quote', amount: text(centsDown(mul(may, size.n / 100n, 'floor'))) };
   else if (size && size.unit === '$') how = { in: 'quote', amount: text(size.n) };
   // Nobody means cents.
   else if (size && (size.coins || size.n < ONE)) {

@@ -1,5 +1,6 @@
 /** What one closed win could pay for, said beside it. Nothing here moves money: the press opens the ordinary review. */
-import { add, cmp, isZero, max, min, round, sub } from '../../../base/dec.ts';
+import { noBetter, noLess } from '../../../base/cents.ts';
+import { add, cmp, isZero, max, min, sub } from '../../../base/dec.ts';
 import type { Dec, Known } from '../../../plug.ts';
 import type { Deal } from '../../../plug/deal.ts';
 import type { Move } from '../../../plug/money.ts';
@@ -10,8 +11,8 @@ import { cash } from '../../columns/kit.tsx';
 import { readyOf } from './first.ts';
 
 /** What they get is told to the cent below, what is still needed to the cent above. */
-const down = (of: Dec): string => cash(round(of, 2, 'floor')),
-  up = (of: Dec): string => cash(round(of, 2, 'ceil'));
+const down = (of: Dec): string => cash(noBetter(of)),
+  up = (of: Dec): string => cash(noLess(of));
 const WEEK = 7 * 86_400_000;
 export interface Seen {
   readonly trading: Known<FromTrading | null>;
@@ -58,7 +59,7 @@ export function winPays(
   if (moves.is !== 'known' || trading.is !== 'known' || plan.is !== 'known' || !plan.value.weekly) return null;
   const may = trading.value;
   if (!may || may.to !== 'spending' || may.most === null || may.fee === null) return null;
-  const out = min(round(sub(d.net, paidSince(moves.value, d.closedAt)), 2, 'floor'), may.most),
+  const out = min(noBetter(sub(d.net, paidSince(moves.value, d.closedAt))), may.most),
     arrives = sub(out, may.fee);
   if (cmp(arrives, '0') <= 0 || (least !== null && cmp(out, least) < 0)) return null;
   const { rule, bills } = plan.value,

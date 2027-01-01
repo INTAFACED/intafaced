@@ -21,6 +21,10 @@ const ONE_CENT = parseAmount('0.01');
 const ONE_TENTH_PCT = parseAmount('0.1');
 /** Near liquidation threshold: strictly below 10% distance (matches `dangers.ts` `far < TENTH`). */
 export const NEAR_LIQUIDATION_THRESHOLD = parseAmount('0.1');
+/** Nearer than these it is told again: nobody should sleep through the way from 10% down to 1%. */
+const NEARER = [parseAmount('0.05'), parseAmount('0.02')];
+/** How near a forced close is: 1 under 10%, 2 under 5%, 3 under 2%. */
+export const nearnessOf = (distance: Amount): number => 1 + NEARER.filter((one) => compare(distance, one) < 0).length;
 /** Rearm hysteresis: distance must recover to at least 15% before firing another near-liquidation notice. */
 export const NEAR_LIQUIDATION_REARM = parseAmount('0.15');
 

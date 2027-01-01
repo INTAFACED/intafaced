@@ -444,6 +444,8 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
     <button type="button" onClick={() => go({ k: 'exit', id: a.id, market, what })}>
       {what === 'stop' && c.is === 'late' ? (
         <b className="warn">{stopCap(p.side)} after liquidation</b>
+      ) : what === 'stop' && c.is === 'unsure' ? (
+        <b className="warn">{stopCap(p.side)} may not hold</b>
       ) : what === 'stop' && c.is === 'fired' ? (
         <b className="warn">{stopCap(p.side)} fired</b>
       ) : p.guardsRead !== 'known' ? (
