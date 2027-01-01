@@ -1,4 +1,5 @@
-await t.out(500);
-await t.go('/money');
-await t.snap('money');
-print(await page.getByRole('button').evaluateAll((all) => all.map((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').trim().slice(0, 60)).filter(Boolean)));
+await t.go('/home');
+await page.getByRole('button', { name: /^(Your wallet|Dollars in your wallet)/ }).first().click().catch((e) => print(String(e).slice(0, 200)));
+await page.waitForTimeout(1500);
+await t.snap('wallet-open');
+print(await page.getByRole('button').evaluateAll((all) => all.map((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').trim().slice(0, 50)).filter((x) => /send|pay|withdraw/i.test(x))));
