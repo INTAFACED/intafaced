@@ -2450,30 +2450,44 @@ function finerPrice(one, mark, before) {
  */
 async function fitsItsMinute(flag) {
   const record = JSON.parse(fs.readFileSync(path.join(dir, flag.file), 'utf8')),
-    at = record.wsFinishedAtMs,
+    saved = record.wsFinishedAtMs,
     dec = (v) => parseDec(v) ?? 0n;
+  // The record names its own moment, which can be a minute after the account was saved.
+  const named =
+    (record.rest?.portfolio ?? record.ws?.portfolio ?? []).find(([range]) => range === 'day')?.[1]?.accountValueHistory?.at(-1)?.[0] ??
+    saved;
+  const [from, to] = [Math.min(saved, named) - 120000, Math.max(saved, named) + 60000];
   const marks = new Map(metaRaw.spotMetaAndAssetCtxs[1].map((one) => [one.coin, dec(one.markPx)]));
   let low = dec(flag.actual),
     high = low;
-  for (const { token, total } of (record.rest?.spotClearinghouseState ?? record.ws.spotState.spotState).balances) {
-    const pair = metaRaw.spotMeta.universe.find((one) => one.tokens[0] === token && one.tokens[1] === 0)?.name,
-      much = dec(total),
-      was = marks.get(pair);
-    if (!was || much === 0n || (absB(much) * was) / UNIT < UNIT) continue;
+  const moves = async (coin, much, was) => {
     const answer = await fetch('https://api.hyperliquid.xyz/info', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ type: 'candleSnapshot', req: { coin: pair, interval: '1m', startTime: at - 120000, endTime: at + 60000 } }),
+      body: JSON.stringify({ type: 'candleSnapshot', req: { coin, interval: '1m', startTime: from, endTime: to } }),
     });
     const rows = answer.ok ? await answer.json() : [];
-    if (!rows.length) continue;
+    if (!rows.length) return;
     const [least, most] = [
       rows.map((x) => dec(x.l)).reduce((x, y) => (x < y ? x : y)),
       rows.map((x) => dec(x.h)).reduce((x, y) => (x > y ? x : y)),
     ];
     low += (much * ((much > 0n ? least : most) - was)) / UNIT;
     high += (much * ((much > 0n ? most : least) - was)) / UNIT;
+  };
+  for (const { token, total } of (record.rest?.spotClearinghouseState ?? record.ws.spotState.spotState).balances) {
+    const pair = metaRaw.spotMeta.universe.find((one) => one.tokens[0] === token && one.tokens[1] === 0)?.name,
+      much = dec(total),
+      was = marks.get(pair);
+    if (!was || much === 0n || (absB(much) * was) / UNIT < UNIT) continue;
+    await moves(pair, much, was);
   }
+  // An open trade moves it too: 17.24 BTC short, and $17 on the price are $293.
+  for (const [, state] of record.ws.allDexsClearinghouseState.clearinghouseStates)
+    for (const { position: p } of state.assetPositions) {
+      const size = dec(p.szi);
+      if (size !== 0n && dec(p.positionValue) >= UNIT) await moves(p.coin, size, (dec(p.positionValue) * UNIT) / absB(size));
+    }
   const said = dec(flag.expected);
   return said >= low - 2n * UNIT && said <= high + 2n * UNIT;
 }
