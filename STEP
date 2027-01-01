@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","690","557"]);
+await globalThis.nc.do(print, ["type","TEST-morning-lamp-5104"]);
