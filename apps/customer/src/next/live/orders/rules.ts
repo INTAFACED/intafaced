@@ -1169,8 +1169,8 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
   const result = str(times(moved, dec(size)!));
   const bps = wayOutBps(f);
   const book = best && { bestBid: best.bid, bestAsk: best.ask };
-  /** What this order itself pays: less when it waits in the book. */
-  const own = rests ? dec(openingFeeBps(market, 'limit', side, price, book, ourWayOut(f))) : bps;
+  /** What this order itself pays: less when it waits in the book, and less again to us when it can only wait. */
+  const own = rests ? dec(openingFeeBps(market, 'limit', side, price, book, ourWayOut(f, wayOf(draft)))) : bps;
   const sum = stillOf(f.soFar, position);
   const brings = own === null ? null : leaves(position, size, at, own);
   const earns = brings === null ? null : { amount: str(whole && sum ? add(dec(sum.net)!, brings) : brings), whole: whole && sum !== null };
