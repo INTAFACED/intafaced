@@ -1,4 +1,4 @@
-await t.tap('Sign out'); await kit.wait(3000); print(t.snap('61-out'), await t.names());
+await t.tap(/^Your account/); await kit.wait(2000); await t.tap('Sign out'); await kit.wait(1500); await t.tap('Sign out'); await kit.wait(4000); print(t.snap('61-out'), await t.names());
 const { freshTester } = kit; Object.assign(t.who, freshTester());
 const j = await t.journey(print);
 await t.js(() => location.assign('/register') ?? 1); await kit.wait(5000); print(await t.names());
