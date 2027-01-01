@@ -1,12 +1,10 @@
-const spending = async (who) => {
-  const seen = who.page.waitForRequest((r) => /cards\.list/.test(r.url()), { timeout: 20000 });
-  await who.page.goto('/my/card'); const r = await seen; const h = r.headers(); const list = r.url();
-  const keep = Object.fromEntries(Object.entries(h).filter(([k]) => /authorization|x-|content-type|csrf/i.test(k)));
-  return who.page.evaluate(async ([url, headers]) => {
-    const u = new URL(url); u.search = ''; u.pathname = u.pathname.replace('cards.list', 'cards.issue');
-    const a = await fetch(u.href, { method: 'POST', credentials: 'include', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ cardId: crypto.randomUUID(), assetId: 'USDC', perAuthorizationLimit: '100', cardType: 'virtual', purpose: 'Everyday', designId: 'dragon' }) });
-    return a.status + ' ' + (await a.text()).slice(0, 300);
-  }, [list, keep]);
-};
-globalThis.spending = spending;
-print('owner', await spending(t)); print('friend', await spending(globalThis.all.friend));
+const { friend, more, buys } = globalThis.all;
+await page.goto('/my/card'); await kit.wait(5000); print('owner quiet', await kit.squash(more(t))); print(await t.snap('v4-first-quiet'));
+await friend.page.goto('/my/card'); await kit.wait(5000); print('friend', await kit.squash(more(friend))); print(await friend.snap('v4-first-lent'));
+await buys('7.25', 'Vegetables', 'Hold to pay'); await buys('50', 'Rice cooker', 'Hold to ask for');
+await page.goto('/notifications'); await kit.wait(3500); await page.getByRole('button', { name: /waits for your yes/ }).first().click(); await kit.wait(4500);
+print('after the notice', page.url(), await kit.squash(more(t))); print(await t.snap('v4-first-asks'));
+const phone = await home('phone'); await phone.page.goto('/my/card'); await kit.wait(5000); print('phone', await kit.squash(more(phone))); print(await phone.snap('v4-first-asks'));
+await globalThis.all.hold(t, /Hold to pay \$50/); await kit.wait(7000);
+await more(t).getByRole('button', { name: /Kitchen/ }).click(); await kit.wait(1500); print('paid', await kit.squash(more(t))); print(await t.snap('v4-first-open'));
+await phone.page.goto('/my/card'); await kit.wait(5000); await more(phone).scrollIntoViewIfNeeded(); await kit.wait(500); print(await phone.snap('v4-first-quiet'));
