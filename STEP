@@ -1,3 +1,12 @@
-page.on('response', async (r) => { if (/till/i.test(r.url())) print(r.status(), new URL(r.url()).pathname, (await r.text().catch(() => '')).slice(0, 300)); });
-await page.goto(new URL('/my/till', page.url()).href);
-await page.waitForTimeout(8000);
+const id = '7b3f2222-30b9-4155-8813-000000000002', now = Date.now();
+const data = { checked: true, nowMs: `${now}`, me: null, link: null, staff: [], held: null, shop: { name: 'Corner', city: '', number: '' }, drawer: null, cash: [],
+  sales: [{ id, minor: '450', what: 'Flat white', code: 'ABC123123123', madeMs: `${now}`, arrivedMs: null, receipt: null, by: null, split: null, closed: false, onWay: null, refusedUntilMs: `${now + 300000}`, refunded: '0', refunds: [] }] };
+const phone = await open('phone');
+for (const one of [t, phone]) {
+  await one.page.unrouteAll({ behavior: 'ignoreErrors' });
+  await one.page.route(/bankPay\.tillSales/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ result: { data } }) }));
+  await one.page.goto(new URL('/my/till/' + id, page.url()).href);
+  await one.page.getByText(/Payment refused/).waitFor({ timeout: 25000 });
+  print(await one.page.locator('.till').filter({ visible: true }).first().innerText());
+  await one.snap('shop-refused');
+}
