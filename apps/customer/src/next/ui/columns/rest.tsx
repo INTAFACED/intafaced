@@ -3,6 +3,7 @@
  * They used to stand above the lines, each on its own, and eight of them pushed the list away under the hand (a walk on the beta, 25 Dec 2026).
  */
 import { useState, type JSX } from 'react';
+import { stillLoading } from '../../base/still-loading.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Known, Live } from '../../plug.ts';
 import type { Activity } from '../../plug/money.ts';
@@ -19,10 +20,9 @@ export const sinceWhen = (now: Known<unknown>): string | null =>
       ? hour(now.at)
       : `${day(now.at)}, ${hour(now.at)}`;
 
-const COMES = /still loading$/;
 /** What is still being asked for, in one sentence without its full stop. */
 export const stillComes = (coming: readonly string[]): string =>
-  coming.length === 1 && COMES.test(coming[0]!)
+  coming.length === 1 && stillLoading(coming[0]!)
     ? coming[0]!
     : `Loading ${coming.length === 1 ? 'one more list' : `${coming.length} more lists`}`;
 /** `seen`: what stands in the list where it can't answer yet. */
@@ -40,7 +40,7 @@ export function Rest({ of, seen }: { of: Live<Activity>; seen?: Known<{ readonly
       : (waits ?? (gaps.length === 1 ? `${gaps[0]}.` : gaps.length ? `${gaps.length} gaps in this list.` : null));
   if (!from && !words) return null;
   // one that says all of it has nothing to open
-  const more = names.length > 1 || (coming.length === 1 && !COMES.test(coming[0]!));
+  const more = names.length > 1 || (coming.length === 1 && !stillLoading(coming[0]!));
   return (
     <div className="rest" onKeyDown={(e) => (e.key === 'Escape' && on ? (e.stopPropagation(), set(false)) : undefined)}>
       <span role="status">

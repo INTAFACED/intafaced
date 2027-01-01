@@ -6,6 +6,7 @@ import { coverOf } from '../cover.ts';
 import { dayDate, shownZone } from '../shared.ts';
 import { urgencyOf } from '../one-line.ts';
 import { safeUnread } from '../safe-short.ts';
+import { stillLoading } from '../still-loading.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
 import { accountAmount } from '../total.ts';
 import { alsoNow } from '../also.ts';
@@ -305,7 +306,10 @@ function read(s: Seen, names: Shelf, q: Question): Row {
       from = activity;
       const value = current(activity);
       if (value && !value.gaps.length && !value.coming?.length) facts.sums = value.sums;
-      reads ||= !!value?.coming?.length;
+      // A list that failed stands in `coming` too, and it can stay like that for as long as its service is down.
+      const loads = value?.coming?.some(stillLoading) ?? false;
+      reads ||= loads;
+      facts.pastUnread = !loads && !!value?.coming?.length;
       // What closed is exact by itself. The trades only say whether something is still open, and for that the last answer is good enough.
       if (q.intent === 'result') {
         const open = p.positions.read();

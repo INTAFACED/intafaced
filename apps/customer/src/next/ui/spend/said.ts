@@ -53,11 +53,9 @@ const LABEL = 'You can spend';
 function nowSaid(now: CanSpendNow): Omit<Said, 'trading'> {
   if (now.is === 'reading') return { label: LABEL, figure: '…', limit: null, parts: [] };
   if (now.is === 'unknown') return { label: LABEL, figure: '–', limit: null, parts: [now.why] };
-  if (now.is === 'late')
-    return { label: hadWords(now.at, 'You could spend'), figure: cash(now.of.now), limit: null, parts: partsOf(now.of, false) };
   const limit = now.says(cash);
   return {
-    label: limit && now.held !== 'frozen' ? `${LABEL} now` : LABEL,
+    label: now.is === 'late' ? hadWords(now.at, 'You could spend') : limit && now.held !== 'frozen' ? `${LABEL} now` : LABEL,
     figure: cash(now.sum),
     limit,
     parts: partsOf(now.of, limit !== null),
@@ -78,7 +76,11 @@ export function useSpend(): Said | null {
   if (!now) return null;
   // Whoever has nothing in trading hears nothing about it. While the limit or a stop keeps some here, more from there lets nobody spend more.
   if (now.limit !== null || !lies || cmp(lies.value, '0') <= 0) return { ...now, trading: null };
-  const parts = now.parts.length ? now.parts : now.figure === cash('0') ? ['No spendable balance outside Trading'] : now.parts;
+  const parts = now.parts.length
+    ? now.parts
+    : now.figure === cash('0')
+      ? ['Your money is in Trading. Transfer it out to spend it']
+      : now.parts;
   if (told.is === 'loading') return { ...now, parts, trading: { words: 'Checking available funds in Trading…', bring: null, free: null } };
   if (!from) return { ...now, parts, trading: null };
   const stop = next && market && side ? `Review ${idOf(plug, market.id)} ${stopNoun(side)} at ${waitsAt(market, next.stop)}` : null;

@@ -490,6 +490,16 @@ test('the note of a month is never cut off in a low box', () => {
   expect(words).not.toMatch(/line-clamp|overflow: hidden/);
 });
 
+// Catches: "$19,554.33 not coun…", the wallet for orders beside a copied account at 1440 × 900 (#22447).
+test('what stands beside a sum in the narrow list is never cut off', () => {
+  const rules = readFileSync('src/next/ui/glass/money.css', 'utf8').replace(/\s+/g, ' ');
+  const narrow = rules.slice(rules.indexOf('@container (max-width: 10em)'), rules.indexOf('/* ---- the places */'));
+  expect(/& button \{([^}]*)/.exec(narrow)?.[1]).toContain('flex-wrap: wrap;');
+  const beside = /& small \{([^}]*)/.exec(narrow)?.[1];
+  expect(beside).toContain('white-space: normal;');
+  expect(beside).not.toMatch(/ellipsis|overflow: hidden/);
+});
+
 // Catches: rejecting a wallet signature or leaving a move at `needs.what === 'signature'` immediately re-prompting the wallet via `sign()`.
 test('does not automatically re-prompt the wallet when a move waits for a signature', async () => {
   const reply = vi.fn(async () => ({ ok: true as const }));

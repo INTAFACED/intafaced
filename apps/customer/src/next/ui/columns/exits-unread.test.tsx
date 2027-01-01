@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it } from 'vitest';
 import { still } from '../../base/known.ts';
-import type { Exit, Market, Plug, Position, Quote } from '../../plug.ts';
+import type { Danger, Exit, Market, Plug, Position, Quote } from '../../plug.ts';
 import { Stops } from './below.tsx';
 import { broughtWords, type Soon } from './home.tsx';
 import { HouseIs, type House } from './kit.tsx';
@@ -14,10 +14,11 @@ import { HouseIs, type House } from './kit.tsx';
 const partial = <T,>(some: Partial<T>): T => some as T;
 const exit = (trigger: string, ahead: string): Exit => partial<Exit>({ trigger, ahead });
 
-function told(more: Partial<Position>, now?: Parameters<typeof Stops>[0]['now']): string {
+function told(more: Partial<Position>, now?: Parameters<typeof Stops>[0]['now'], dangers: readonly Danger[] = []): string {
   const position = partial<Position>({ market: 'BTC-PERP', side: 'long', size: '1', value: '90500', stop: null, target: null, ...more }),
     quote = still({ is: 'known', value: partial<Quote>({ mark: '90500' }), at: 0 }),
     plug = partial<Plug>({
+      dangers: still({ is: 'known', value: dangers, at: 0 }),
       positions: still({ is: 'known', value: [position], at: 0 }),
       markets: still({
         is: 'known',
@@ -78,4 +79,11 @@ it('says an exit in the cents of its review, and the sum of them is the rows as 
   const line = (k: 'exit' | 'next') =>
     broughtWords(partial<Soon>({ page: k === 'exit' ? partial<Soon['page']>({ k }) : { k } }), '-60.331');
   expect([line('exit'), line('next')]).toEqual(['−$60.34', '−$60.33']);
+});
+// Catches: the nearest of several stops told as all of them, beside Home and Search that count what the engine says every one costs (#22411).
+it('says of a trade with several stops what all of them cost', () => {
+  const cost = partial<Danger>({ kind: 'stop', market: 'BTC-PERP', cost: '75.001' });
+  const text = told({ stop: exit('80000', '-60.331'), guardsRead: 'known' }, undefined, [cost]);
+  expect(text.match(/−\$75\.01/g)).toHaveLength(2);
+  expect(text).not.toContain('60.3');
 });

@@ -459,11 +459,8 @@ export default {
   'Without a {guard} you can lose all of it: {cash}.': 'Sin un {guard} puedes perderlo todo: {cash}.',
   'Without a {guard} you can lose all of it.': 'Sin un {guard} puedes perderlo todo.',
   'Without a {guard} you can lose {lost}.': 'Sin un {guard} puedes perder {lost}.',
-  'Without a {guard} only the exchange ends this trade, by force. What that can cost isn’t known right now.':
-    'Sin un {guard}, solo el exchange termina esta operación, a la fuerza. Ahora no se sabe cuánto puede costar.',
   'all of {cash} can go': 'puede perderse todo: {cash}',
   'you can lose {lost}': 'puedes perder {lost}',
-  'what it can cost isn’t known now': 'ahora no se sabe cuánto puede costar',
   'Your notes are being read.': 'Se están leyendo tus notas.',
   'Change the note': 'Cambiar la nota',
   'Write why you take this trade': 'Escribe por qué haces esta operación',
@@ -1381,4 +1378,55 @@ export default {
   'from us, not real money. Prices are real': 'de nosotros, no es dinero real. Los precios son reales',
   'The money for your bills outside trading is unknown right now.':
     'Ahora no se sabe cuánto dinero para tus facturas hay fuera de trading.',
+  'It would be liquidated on the way. The exchange may keep more.': 'Se liquidaría en el camino. El exchange puede quedarse con más.',
+  'Their position would be liquidated before that {stopNoun}.': 'Su posición se liquidaría antes de ese {stopNoun}.',
+  'Enter a price for each take profit': 'Escribe un precio para cada take profit',
+  'Enter the size of each take profit': 'Escribe el tamaño de cada take profit',
+  'Enter a take profit price': 'Escribe un precio de take profit',
+  'New liquidation price': 'Nuevo precio de liquidación',
+  'Now no price, {farOf}.': 'Ahora ningún precio, {farOf}.',
+  'Now {priced}, {farOf}.': 'Ahora {priced}, {farOf}.',
+  'Minimum margin': 'Margen mínimo',
+  'liquidates first': 'se liquida antes',
+  'Stop loss and take profit can be set once you own the coin. Leave them out for now.':
+    'El stop loss y el take profit se pueden poner cuando la moneda ya sea tuya. Déjalos fuera por ahora.',
+  'The new liquidation price is unknown right now.': 'Ahora no se sabe el nuevo precio de liquidación.',
+  'It then has no liquidation price.': 'Entonces no tiene precio de liquidación.',
+  'Liquidation price after: {shown}.': 'Precio de liquidación después: {shown}.',
+  'Liquidation price after: {shown}, now {shown2}.': 'Precio de liquidación después: {shown}; ahora: {shown2}.',
+  'Use a fixed stop price without take profits and a size in coins or dollars.':
+    'Usa un precio de stop fijo sin take profits y un tamaño en monedas o dólares.',
+  'a position was liquidated': 'se liquidó una posición',
+  'The open order here isn’t counted.': 'La orden abierta aquí no se cuenta.',
+  'Your open order fills on the way and is liquidated at {priced}. This is the minimum loss, at worst {cash}.':
+    'Tu orden abierta se ejecuta en el camino y se liquida a {priced}. Esta es la pérdida mínima, en el peor caso {cash}.',
+  'Your open order fills on the way and is liquidated at {priced}. This is the minimum loss.':
+    'Tu orden abierta se ejecuta en el camino y se liquida a {priced}. Esta es la pérdida mínima.',
+  'Your open order fills on the way, and its {ends} closes it.': 'Tu orden abierta se ejecuta en el camino, y su {ends} la cierra.',
+  'Your open order fills on the way.': 'Tu orden abierta se ejecuta en el camino.',
+  'It would be liquidated before its {word}.': 'Se liquidaría antes de su {word}.',
+  'Stop loss and take profit can be set once you own the coin. They’re left out here.':
+    'El stop loss y el take profit se pueden poner cuando la moneda ya sea tuya. Aquí quedan fuera.',
+  'Ideas and copies have margin of their own and can be liquidated too.':
+    'Las ideas y las copias tienen su propio margen y también se pueden liquidar.',
+  'Your {baseOf} {side} would be liquidated before its {stopNoun}': 'Tu {side} de {baseOf} se liquidaría antes de su {stopNoun}',
+  'would be liquidated before its {stopNoun}': 'se liquidaría antes de su {stopNoun}',
+  'Without a {guard} only liquidation closes this trade. The possible loss is unknown right now.':
+    'Sin un {guard}, solo la liquidación cierra esta operación. Ahora no se sabe cuánto puedes perder.',
+  'the possible loss is unknown right now': 'ahora no se sabe cuánto puedes perder',
+  'The exchange accepts prices between {shown} and {shown2} right now.': 'El exchange acepta ahora precios entre {shown} y {shown2}.',
+  'The {named} stand on the {shown} you keep, but this trade would be liquidated near {shown2}, before they are all reached.':
+    'Los {named} están puestos sobre los {shown} con los que te quedas, pero esta operación se liquidaría cerca de {shown2}, antes de que se alcancen todos.',
+  'The {named} stands on the {shown} you keep, but this trade would be liquidated near {shown2}, before they are all reached.':
+    'El {named} está puesto sobre los {shown} con los que te quedas, pero esta operación se liquidaría cerca de {shown2}, antes de que se alcancen todos.',
+  'The {named} stands on the {shown} you keep, but this trade would be liquidated near {shown2}, before it is reached.':
+    'El {named} está puesto sobre los {shown} con los que te quedas, pero esta operación se liquidaría cerca de {shown2}, antes de que se alcance.',
+  'Once only {some} filled, the trade would be liquidated near {shown}, before your stop loss can fill.':
+    'Cuando solo {some} se haya ejecutado, la operación se liquidaría cerca de {shown}, antes de que tu stop loss se pueda ejecutar.',
+  'This trade would then be liquidated near {shown}, before your stop loss at {shown2} can fill.':
+    'Esta operación se liquidaría entonces cerca de {shown}, antes de que tu stop loss a {shown2} se pueda ejecutar.',
+  'This trade would be liquidated near {shown}, before your stop loss can fill.':
+    'Esta operación se liquidaría cerca de {shown}, antes de que tu stop loss se pueda ejecutar.',
+  'With this order the whole position would be liquidated near {shown}, before your stop loss at {shown2} can fill. Move the stop loss closer first or use a smaller size.':
+    'Con esta orden, toda la posición se liquidaría cerca de {shown}, antes de que tu stop loss a {shown2} se pueda ejecutar. Acerca primero el stop loss o usa un tamaño menor.',
 };

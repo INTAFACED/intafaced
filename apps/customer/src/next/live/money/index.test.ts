@@ -4428,6 +4428,23 @@ describe('dollars in savings', () => {
     expect(all()).toBe('2000');
     expect(value<Row[]>(money.places)).toContainEqual(expect.objectContaining({ where: 'savings', value: '0' }));
   });
+  // Catches: "Your savings couldn’t be read" in the withdrawal of somebody who never had any, because the network was silent for a moment.
+  it('knows while the network is silent that somebody who never saved has none, and says it of nobody else', async () => {
+    const unseen = { asOf: null, savings: null, rate: null, free: null },
+      of = (more: Row) => ({ ...says('0'), value: { ...overviews.off, ...unseen, ...more } });
+    const { said, all, money } = await opens(of({}), '1000');
+    const gaps = () => value<Row[]>(money.gaps).map((one) => one.id);
+    expect([all(), gaps()]).toEqual(['2000', []]);
+    for (const more of [
+      { state: 'on', plan: overviews.on.plan },
+      { state: 'stopping', canSignStop: true },
+      { moves: overviews.stopping.moves },
+      { elsewhere: overviews.elsewhere.elsewhere },
+    ]) {
+      said.set(of(more));
+      expect(gaps()).toEqual(['savings']);
+    }
+  });
   // Catches: $800 less than they have and not a word about it, on a new device or right after they switched it on.
   it('waits for them, and says that they can’t be read, where nobody has said yet that there are none', async () => {
     const { said, all, money } = await opens({ is: 'loading' }, '200');
