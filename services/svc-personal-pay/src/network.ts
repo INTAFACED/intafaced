@@ -3,6 +3,9 @@ import {
   DEPLOYER,
   LINK_VAULT_ABI,
   linkId,
+  PAY_ONCE_ABI,
+  payOnceAddress,
+  payOnceDeployment,
   vaultAddress,
   vaultDeployment,
   type LinkTerms,
@@ -75,6 +78,7 @@ const traceOf = (log: { transactionHash: Hex; blockNumber: bigint; blockHash: He
   block: log.blockNumber,
   blockHash: log.blockHash,
 });
+const SPEND_STATES = ['none', 'held', 'paid', 'returned'] as const;
 const LINK_STATES = ['none', 'open', 'collected', 'returned'] as const;
 
 const PAGE = 5_000n;
@@ -95,6 +99,8 @@ async function back<T>(head: Head, look: (range: { fromBlock: bigint; toBlock: b
 /** Everything we ask the network, and everything people sign for it. */
 export class Network {
   readonly vault: Address;
+  /** Our contract for payments to a partner. Where nobody said whom our part belongs to, it is never there: `spendsThere`. */
+  readonly pay: Address;
   private readonly blocks = new Blocks({
     byNumber: (blockNumber) => this.client.getBlock({ blockNumber }),
     byHash: (blockHash) => this.client.getBlock({ blockHash }),
@@ -105,6 +111,7 @@ export class Network {
     readonly domain: TokenDomain,
   ) {
     this.vault = vaultAddress(at.token, LONGEST_LINK);
+    this.pay = payOnceAddress(at.token, at.house ?? undefined);
   }
 
   /** Refuses a node of another network, and a token that wouldn't understand what we let people sign. */
@@ -139,11 +146,15 @@ export class Network {
     return new Network(client, at, domain);
   }
 
-  /** Links need the contract. Only the one address that proves how it was made counts. */
-  async hasVault(): Promise<boolean> {
-    return ((await this.client.getCode({ address: this.vault })) ?? '0x') !== '0x';
+  /** Our contracts, and what makes each. Only the one address that proves how it was made counts. */
+  readonly contracts = (): readonly { readonly at: Address; readonly making: { readonly to: Address; readonly data: Hex } }[] => [
+    { at: this.vault, making: { to: DEPLOYER, data: vaultDeployment(this.at.token, LONGEST_LINK) } },
+    ...(this.at.house === null ? [] : [{ at: this.pay, making: { to: DEPLOYER, data: payOnceDeployment(this.at.token, this.at.house) } }]),
+  ];
+  spendsThere = async (): Promise<boolean> => this.at.house !== null && (await this.isThere(this.pay));
+  async isThere(address: Address): Promise<boolean> {
+    return ((await this.client.getCode({ address })) ?? '0x') !== '0x';
   }
-  readonly vaultMaking = () => ({ to: DEPLOYER, data: vaultDeployment(this.at.token, LONGEST_LINK) });
 
   /** On a practice network of ours the coins for its fees come from the network itself. Refused by any other node. */
   async practise(relayer: Address): Promise<void> {
@@ -250,6 +261,32 @@ export class Network {
     });
     const to = log.eventName === 'Claimed' ? lowerHex(log.args.to) : null;
     return { is, to, trace: traceOf(log) };
+  }
+
+  /** Where the dollars of a payment to a partner are, as our contract says it at this block. */
+  async spendAt(
+    { payer, id }: { payer: Address; id: Hex },
+    head: Head,
+  ): Promise<{ is: 'held' | 'paid' | 'returned'; trace: Trace } | null> {
+    const pay = { address: this.pay, abi: PAY_ONCE_ABI } as const;
+    const [, , state] = await this.client.readContract({ ...pay, functionName: 'payments', args: [id], blockNumber: head.block });
+    const is = SPEND_STATES[state] ?? 'none';
+    if (is === 'none') {
+      // Its number taken away: it can't go in any more, and nothing left.
+      const log = await this.usedAt({ from: payer, nonce: id }, head);
+      return log === null ? null : { is: 'returned', trace: traceOf(log) };
+    }
+    const eventName = is === 'held' ? 'Held' : is === 'paid' ? 'Paid' : 'Returned';
+    const log = await back(head, async (range) => {
+      const [found] = await this.client.getContractEvents({ ...pay, ...range, args: { id }, strict: true, eventName });
+      return found;
+    });
+    return { is, trace: traceOf(log) };
+  }
+  /** Whether this refund has arrived. The partner's number is used only by the contract, so a cancelled one is the only other way. */
+  async refundAt({ partner, number }: { partner: Address; number: Hex }, head: Head): Promise<{ arrived: boolean; trace: Trace } | null> {
+    const log = await this.usedAt({ from: partner, nonce: number }, head);
+    return log === null ? null : { arrived: log.eventName === 'AuthorizationUsed', trace: traceOf(log) };
   }
 
   readonly linkIdOf = (t: LinkTerms): Hex => linkId({ chainId: this.at.chainId, vault: this.vault }, t);
