@@ -22,7 +22,7 @@ export default {
     'A quiet tape shows its age.',
     'Cancelling one of several own orders at a price leaves the others.',
   ],
-  note: 'The phone has the book beside the order in Pro, and no list of trades.',
+  note: 'On the phone in Pro, without the trades.',
   reads: ['price', 'selection'],
   changes: ['ticket'],
   panels: ['book', 'trades'],
