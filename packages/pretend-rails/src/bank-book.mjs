@@ -102,6 +102,8 @@ export function bankBook(db, clock) {
       return shop ? { match: 'exact', ...shop, taken: Boolean(payerOf.get(q.code)) } : { match: 'unknown' };
     }
     if (q?.op === 'rupiah') return atomic(() => rupiah.status());
+    if (q?.op === 'days') return atomic(() => rupiah.days());
+    if (q?.op === 'daybook') return atomic(() => rupiah.daybook(q));
     // Asked before the customer's dollars move. What is short here is never sent.
     if (q?.op === 'hold') {
       const shop = valid(q.ref) ? readCode(q.code) : null;

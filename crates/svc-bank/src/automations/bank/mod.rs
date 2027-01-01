@@ -1,5 +1,6 @@
 //! Test transfers use a saved, verified beneficiary. Raw details never go in a
 //! schedule. Amounts are local minor units and USDC cents respectively.
+mod days;
 mod incoming;
 mod monthly;
 pub(crate) mod orders;
@@ -550,8 +551,8 @@ impl Bank {
     pub fn run(&self, d: &Deps<'_>) -> Result<(), Refusal> {
         let outgoing = orders::run(Some(self), d).and(new_payee::tell(d, None));
         let both = outgoing.and(incoming::run(self, d)).and(self.refunds(d));
-        // A partner that doesn't say what it has left holds up no payment. The next round asks again.
-        let _told = self.watch(d);
+        // A partner that doesn't say what it has holds up no payment. The next round asks again.
+        let _told = self.watch(d).and_then(|()| self.days(d));
         both
     }
 }

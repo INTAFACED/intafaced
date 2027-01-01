@@ -60,7 +60,7 @@ async function handle(req, res) {
     res.destroy();
     return;
   }
-  const body = JSON.stringify(result);
+  const body = JSON.stringify(q.op === 'daybook' ? goesWrong.statement(result) : result);
   send(res, 200, { body, signature: sign('reply.' + auth + '.' + body).toString('hex') });
 }
 const server = createServer((req, res) => {

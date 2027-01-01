@@ -272,6 +272,7 @@ const GROUPS: &[Group] = &[
             "ops.partnerStops",
             "ops.shopRail",
             "ops.shopAlarms",
+            "ops.shopDays",
         ],
         &[
             Some("UNAUTHORIZED Authentication required"),
