@@ -1,5 +1,6 @@
-const main = async () => (await page.locator('body').innerText()).split('Actividad').pop();
-await page.getByRole('button', { name: /Primero traé/ }).click(); await page.waitForTimeout(5000);
-print(page.url(), (await main()).slice(0, 1000));
-print(JSON.stringify(await kit.pressable(page)).slice(300, 900));
-await t.snap('es-bring');
+const main = async () => (await page.locator('body').innerText()).split('Back to the till').pop();
+await page.getByRole('button', { name: 'English' }).click(); await page.waitForTimeout(3000);
+print((await main()).slice(0, 900));
+await t.snap('en-bring');
+await page.getByRole('button', { name: 'Español' }).click(); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).split('Volver a la caja').pop().slice(0, 500));
