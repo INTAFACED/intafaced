@@ -1,4 +1,5 @@
 const lap = await open('laptop'); t = lap; const q=lap.page;
-await q.getByRole('button').filter({hasText:'@dario_21'}).first().click(); await q.waitForTimeout(4000);
-await lap.snap('g-member');
-return [(await q.locator('body').innerText()).slice(100,1600), JSON.stringify(await kit.pressable(q)).slice(0,1200)].join('\n===\n');
+await q.goto('https://app.local-test.invalid/money'); await q.waitForTimeout(7000);
+await q.getByRole('button',{name:/Pay somebody/}).first().click(); await q.waitForTimeout(3000);
+await lap.snap('g-pay');
+return [(await q.locator('body').innerText()).slice(100,1200), JSON.stringify(await kit.pressable(q)).slice(0,1500)].join('\n===\n');
