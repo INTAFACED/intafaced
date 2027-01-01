@@ -5941,7 +5941,7 @@ export class UserVenueDoor {
   /** Its answer was lost, and the exchange holds it under a number that nobody here has heard: it is found by what it is and when it went out. */
   private async unnamedStop(
     venue: UserVenue,
-    { account, intent, nonce, signedExpiryMs }: PreparedVenueAction,
+    { account, intent, preparedAt, signedExpiryMs }: PreparedVenueAction,
   ): Promise<AsOf<UserVenueOrder | null>> {
     const trail = intent.kind === 'place_order' ? intent.trigger?.trail : null;
     if (!venue.trailingStopPlaced || intent.kind !== 'place_order' || !trail)
@@ -5950,13 +5950,13 @@ export class UserVenueDoor {
         code: 'venue_down',
         detail: 'a stop without a name cannot be looked up here',
       });
-    const signedAt = Number(nonce);
+    const madeAt = preparedAt.getTime();
     return venue.trailingStopPlaced(
       account,
       { symbol: intent.symbol, side: intent.side, amount: intent.amount, trail },
       {
-        since: new Date(signedAt - CLOCKS_APART_MS),
-        until: new Date((signedExpiryMs ?? signedAt + UNNAMED_LANDS_MS) + CLOCKS_APART_MS),
+        since: new Date(madeAt - CLOCKS_APART_MS),
+        until: new Date((signedExpiryMs ?? madeAt + UNNAMED_LANDS_MS) + CLOCKS_APART_MS),
       },
     );
   }
