@@ -4,9 +4,8 @@ const look = (p) => p.evaluate(() => {
   return { line: m(/From Trading (\$[\d,.]+)/), card: m(/Only you can take it out.{0,40}?Can (?:leave|move) now (\$[\d,.]+|Not known)/), limit: m(/(Exchange limit.{0,14})/), kept: m(/Kept back (\$[\d,.]+)/) };
 });
 const many = async (p, n, every) => { const got = []; for (let i = 0; i < n; i++) { got.push(await look(p)); await p.waitForTimeout(every); } const same = got.filter((g) => g.line && g.line === g.card).length; print(n + ' readings, equal ' + same + ', both there and different ' + got.filter((g) => g.line && g.card && g.line !== g.card).length + ', amounts ' + [...new Set(got.map((g) => g.card))].join(' ')); const odd = got.filter((g) => g.line !== g.card).slice(0, 6); if (odd.length) print(JSON.stringify(odd)); };
-const b = page.getByRole('button', { name: /Transfer from Trading/ });
-print(await b.count(), JSON.stringify(await b.first().boundingBox()));
-await b.first().click(); await page.waitForTimeout(700);
-await t.snap('form2');
-const shown = await page.evaluate(() => [...document.querySelectorAll('[role=dialog],aside,section')].map((e) => e.getAttribute('aria-label') + ': ' + e.innerText.replace(/\s+/g, ' ').slice(0, 300)));
-print(JSON.stringify(shown).slice(0, 2500));
+const btn = (re) => page.getByRole('button', { name: re }).first();
+await btn(/^Review/).click(); await page.waitForTimeout(1200);
+await t.snap('review');
+const names = await page.getByRole('button').evaluateAll((all) => all.filter((e) => e.checkVisibility()).map((e) => e.innerText.replace(/\s+/g, ' ')).filter(Boolean));
+print(JSON.stringify(names.slice(-25)));
