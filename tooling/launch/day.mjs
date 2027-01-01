@@ -592,6 +592,16 @@ async function planted({ got, moved, lost, back, note, fail }) {
   else note(`planted, and each was seen: ${[...seen, 'a fee lost from our ledger'].join(', ')}`);
 }
 
+/** Which trades the leaders' desk never heard of. */
+async function unknownToTheDesk(got) {
+  const knows = new Set(sql(`SELECT cloid FROM partner_desk.order_intents`).map(([id]) => id));
+  const lacks = [];
+  for (const { owner } of got.came)
+    for (const one of await record(owner, '/fills', { since: new Date(0).toISOString() }))
+      if (units(one.builderFee) > 0n && !knows.has(one.venueClientOrderId)) lacks.push(`${one.filledAt} ${owner} fee ${one.builderFee}`);
+  return lacks.length === 0 ? '' : ` Trades their desk doesn't know: ${lacks.slice(0, 20).join(', ')}`;
+}
+
 async function ourFee({ got, head, note, fail }) {
   let whole = 0n;
   for (const { owner } of got.came)
@@ -646,7 +656,7 @@ async function ourFee({ got, head, note, fail }) {
   }
   if (units(closed.earned) !== theirs)
     fail(
-      `the exchange gave the leader ${dollars(theirs)}, and their statement says ${closed.earned} earned and ${closed.recipients[0]?.credited} credited (${closed.result}): ${closed.words}`,
+      `the exchange gave the leader ${dollars(theirs)}, and their statement says ${closed.earned} earned and ${closed.recipients[0]?.credited} credited (${closed.result}): ${closed.words}${await unknownToTheDesk(got)}`,
     );
   else
     note(

@@ -682,6 +682,7 @@ const builderFeeWiring = wireBuilderFees({
   userVenue,
   userVenueDoors,
   leadersSharesAt: userVenueWiring.partnerDesk?.sharesAt,
+  tellForgotten: userVenueWiring.partnerDesk?.tellForgotten,
   log: app.log,
 });
 const { builderFees } = builderFeeWiring;
