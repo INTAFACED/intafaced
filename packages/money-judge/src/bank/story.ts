@@ -262,9 +262,9 @@ export class Story implements Listens {
     this.calls++;
     this.say(`${who.name} pays ${dollars(one.cents)} out of their wallet in ${one.room}${again === undefined ? '' : ', again'}: ${code}`);
     const before = one.took;
-    // One that nobody cashed in yesterday ran out since.
-    const ranOut = code === 'money.over' && one.asked < (this.nights.at(-1) ?? 0);
-    if (before === true && took === false && !ranOut)
+    // One that nobody cashed in runs out by its own time. "Too late" is right only after that, and only of one that still stands in the book as taken.
+    const isLate = code === 'money.over' && wallets.ranOut(one) && (await wallets.counts(who, one)) === true;
+    if (before === true && took === false && !isLate)
       this.wrong('4 as it is', `${dollars(one.cents)} was promised, and then ${code}`, one.key);
     if (took === true && before !== true && who.frozen.between(from, Date.now()).every(Boolean))
       this.wrong('3 shut', `${who.name} paid ${dollars(one.cents)} out of their wallet while everything was frozen`, one.key);
@@ -272,7 +272,7 @@ export class Story implements Listens {
     // A later no says nothing about the call that got no answer. The book of whoever counts does.
     if (one.took === null && took === false) {
       one.took = await wallets.counts(who, one);
-      if (one.took === true) this.wrong('4 as it is', `${dollars(one.cents)} was promised, and then ${code}`, one.key);
+      if (one.took === true && !isLate) this.wrong('4 as it is', `${dollars(one.cents)} was promised, and then ${code}`, one.key);
     }
     if (one.took === true && before !== true) one.known = Date.now();
     else if (one.took !== null) one.known ??= Date.now();

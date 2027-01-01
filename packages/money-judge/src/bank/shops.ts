@@ -319,7 +319,11 @@ export class Shops {
       if (shown !== undefined) back.took = shown['state'] !== 'refused';
     }
   }
-  /** Whatever a shop gave back is in the payer's Spending, to the cent. */
+  /** At the end nobody is shut any more, so all that shops ever gave back has to be there. */
+  async allBack(): Promise<void> {
+    await this.comesBack(this.sales);
+  }
+  /** Whatever a shop gave back is where the payer paid from, to the cent. */
   private async comesBack(sales: readonly Sale[]): Promise<void> {
     const { story } = this;
     for (const sale of sales) {
@@ -327,13 +331,14 @@ export class Shops {
       if (sale.isBack || sale.backs.length === 0 || wire === undefined) continue;
       const given = sale.backs.reduce((sum, one) => (one.took === true ? sum + one.minor : sum), 0n);
       const due = backOf(wire, given);
-      // Whoever lost their phone can't look. They do when they are back.
+      // Whoever lost their phone can't look. They do on the evening when they are back, and by the end everybody is (`allBack`).
       if (wire.owner.isShut(Date.now(), Date.now())) continue;
       // To a wallet the second one of a payment only goes when the first is there for good, and the bank asks for that twice a minute.
+      const most = wire.from === 'wallet' && sale.backs.filter((one) => one.took === true).length > 1 ? 240_000 : 60_000;
       const isThere = await story.stays(
         `${dollars(due)} of ${wire.name} don't come back`,
         async () => (await story.listsWires(wire.owner), wire.backCents === due),
-        240_000,
+        most,
       );
       if (!isThere) continue;
       sale.isBack = true;

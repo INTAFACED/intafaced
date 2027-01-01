@@ -724,6 +724,7 @@ export async function playMonth(options: MonthOptions): Promise<Month> {
     story.step = days + 1;
     story.opensAll();
     await story.starts();
+    await town.shops.allBack();
     await town.allHome();
     await settles(story, { look, night: town.night }, saysWhy(book));
   } catch (err) {

@@ -253,6 +253,10 @@ export class Wallets {
     if (said.status === 200) return { took: true, code };
     return { took: said.status < 500 && code.startsWith('money.') && code !== 'money.unseen' ? false : null, code };
   }
+  /** Whether its own time is over, by the clock of the network. */
+  ranOut({ terms }: Paid): boolean {
+    return Date.parse(terms.diesAt) <= Math.max(Date.now(), this.network.world.seconds * 1000);
+  }
   /** Whether whoever counts has it in its book, whatever it answered before. `null`: nobody says. */
   async counts(who: Somebody, { room, key }: Paid): Promise<boolean | null> {
     const said = await this.asks(room, call.MONEY_PROMISE_READ.path, { userId: who.id, wallet: who.wallet, key });
