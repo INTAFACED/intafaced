@@ -1,9 +1,11 @@
 const r = [];
-await page.keyboard.press('Escape');
-t = await open('phone'); const ph = t.page; r.push(ph.viewportSize());
-await t.go('/lab'); await ph.waitForTimeout(4000);
-r.push((await ph.locator('body').innerText()).match(/Trading by itself[\s\S]{0,300}/)?.[0]);
-await ph.getByText('Stop everything').first().click(); await ph.waitForTimeout(2500);
-r.push((await ph.getByRole('button').allInnerTexts()).filter(s=>/stop|close|keep|everything/i.test(s)));
-await t.snap('stop-all');
+const ph = t.page; r.push(ph.viewportSize());
+await ph.reload(); await ph.waitForTimeout(9000);
+await t.go('/lab'); await ph.waitForTimeout(9000);
+const x = await ph.locator('body').innerText();
+r.push(/Trading by itself|Stop everything|couldn.t be read|can.t be checked/i.test(x), x.slice(0,250));
+await t.snap('lab-unread');
+await t.ask('stop everything').catch(async e=>r.push(e.message.slice(0,100))); await ph.waitForTimeout(2000);
+r.push((await kit.pressable(ph)).slice(0,300));
+await t.snap('lab-unread-ask');
 return r;
