@@ -187,6 +187,8 @@ export interface PayNow {
   most: Dec | null;
   /** So much of it lies in their savings, and is back in the wallet before the payment goes. Left out: none. Null: some, and nobody can say how much of it can come, so `most` is without it. */
   saved?: Dec | null;
+  /** A shop or a bill can take what the wallet lacks out of `saved` in the very step that pays it. Left out: it has to be back in the wallet first. */
+  beside?: true;
   /** Signed away in links and payments that are due, and still in the wallet. `most` is without it. Left out: nothing is. */
   promised?: Dec;
   /** What their limit for 24 hours lets go now, whatever the wallet has, and when more of it fits. Left out: nobody has said that there is one. */

@@ -48,11 +48,12 @@ const agrees =
       wrongIn(is, Date.now()) === null
     );
   };
-const paidOf = ({ way, state, final, amount, agreed, refunded, payee, title, createdAt }: Spend): AbroadPaid => {
+const paidOf = ({ way, state, final, amount, agreed, refunded, payee, title, createdAt, fromSavings }: Spend): AbroadPaid => {
   const said = readAgreed(agreed);
   return {
     ...{ way, state, final, amount, refunded, shop: payee, total: title, at: Date.parse(createdAt) },
     ours: said && ofUnits(said.price.ours),
+    ...(fromSavings !== undefined && { savings: fromSavings }),
   };
 };
 /** The shops and the invoices a wallet paid last, in Indonesia too. What was never signed or never left isn't one of them. */
@@ -81,10 +82,10 @@ export function abroadPay(deps: SpendDeps): AbroadPart & Pick<PayPart, 'underWay
   return {
     shop: async (code) => sure(await ask(ABROAD_SHOP, {}, { code })).shop,
     price: async ({ code, amount, tip }) => sure(await ask(ABROAD_PRICE, {}, { code, amount, tip })),
-    async pay(id, { shop, ...said }, price) {
+    async pay(id, { shop, savings, ...said }, price) {
       const { code, amount, tip } = said;
       sure(await ask(ABROAD_PAY, {}, { id, code, amount, tip, dollars: price.amount, rateAt: price.rateAt }));
-      const done = await spends.sign(id, { amount: price.amount, ours: price.ours, payee: shop, fits: agrees(said, price) });
+      const done = await spends.sign(id, { amount: price.amount, ours: price.ours, payee: shop, savings, fits: agrees(said, price) });
       if ('refused' in done) throw new AbroadNo(done.words);
     },
     async look(id) {

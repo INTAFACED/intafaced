@@ -500,6 +500,7 @@ export function createPay(deps: PayDeps): Pay {
       ...keepsOf(day),
       most: withSavings(get),
       ...asSaved(joins(get)),
+      ...(s.fromSavings ? { beside: true as const } : {}),
       ...((dec(held) ?? ZERO) > ZERO ? { promised: held } : {}),
       chainId: s.chainId,
       // A wallet that somebody brought pays an address by itself (`moves/sending`).

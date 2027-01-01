@@ -26,7 +26,7 @@ import {
   roomFor,
   type InvoiceFields,
 } from './received-invoice.ts';
-import { PayFrom, useOwnWallet, type From } from './pay-from.tsx';
+import { BACK_TO_WALLET, FromBoth, PayFrom, useOwnWallet, type From } from './pay-from.tsx';
 import './invoice.css';
 
 const labels: InvoiceFields = {
@@ -232,13 +232,16 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
   const costs = checked ? fromMinor(checked.terms.debit) : null,
     partner = checked?.preview.leavesMs ? undefined : checked?.preview.wallet,
     ownNo = costs ? (frozen ? FROZEN : own.no(costs)) : null,
-    // The wallet, as long as it can pay this. Spending where only that can. What they chose themselves stays.
+    split = costs && ownNo === null ? own.parts(costs) : null,
+    // The wallet, as long as it can pay this. Spending where only that can without savings. What they chose themselves stays.
     isOwn =
       when === 'now' &&
       !!checked &&
-      (!!home?.onlyWallet || (!!partner && (chosen ?? (ownNo === null || checked.preview.missing ? 'wallet' : 'spending')) === 'wallet')),
+      (!!home?.onlyWallet ||
+        (!!partner && (chosen ?? ((ownNo === null && !split) || checked.preview.missing ? 'wallet' : 'spending')) === 'wallet')),
+    both = isOwn ? split : null,
     ownStops = isOwn ? (partner ? ownNo : (ownNo ?? 'This bill can’t be paid from your wallet right now.')) : null,
-    lacks = isOwn && partner && !frozen && costs && own.has && cmp(costs, own.has) > 0 ? sub(costs, own.has) : null,
+    lacks = isOwn && partner && !frozen && costs && own.has && !both && cmp(costs, own.has) > 0 ? sub(costs, own.has) : null,
     step = useBring(lacks, (page) => {
       hand(source, me);
       bring?.(page);
@@ -332,7 +335,13 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
     const { name, country, account } = checked.destination,
       plan = { ...checked.terms, ...(similar ? { previousPayment: similar.id } : {}), firstMs: 'now' };
     try {
-      await bank.fromWallet(plan, { shop: name, ours: '0', partner, bill: { country, tail: clean(account).slice(-4) } });
+      await bank.fromWallet(plan, {
+        shop: name,
+        ours: '0',
+        partner,
+        bill: { country, tail: clean(account).slice(-4) },
+        savings: both?.savings,
+      });
       // The receipt is read before this page turns to it.
       await latest.again();
       save(plan);
@@ -552,14 +561,23 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
                   has={[own.has, spending]}
                 />
               ) : null}
-              <p className="rk-note">
-                {isOwn
-                  ? `Your wallet has ${lacks ? canUse(own.has) : afterSays(own.has, fromMinor(checked.terms.debit)).words}`
-                  : spending === undefined
-                    ? 'From Spending'
-                    : `Spending has ${afterSays(spending, fromMinor(checked.terms.debit)).words}`}
-                . No fee.
-              </p>
+              {both ? (
+                <>
+                  <dl className="py-sums">
+                    <FromBoth of={both} />
+                  </dl>
+                  <p className="rk-note">{BACK_TO_WALLET} No fee.</p>
+                </>
+              ) : (
+                <p className="rk-note">
+                  {isOwn
+                    ? `Your wallet has ${lacks ? canUse(own.has) : afterSays(own.has, fromMinor(checked.terms.debit)).words}`
+                    : spending === undefined
+                      ? 'From Spending'
+                      : `Spending has ${afterSays(spending, fromMinor(checked.terms.debit)).words}`}
+                  . No fee.
+                </p>
+              )}
               {checked.terms.currency !== 'USD' ? (
                 <>
                   <p className="rk-note">

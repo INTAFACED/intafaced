@@ -1944,7 +1944,7 @@ live/money/moved.ts
   =paid → add#0:fee.inside | add#0:fee | add#1:fee.beside | add#1:fee | sub#0:gross | sub#1:amount
   =signed → left
   =spent → to
-  =swap → size
+  =swap → size ×2
   =toWallet → to
   To # → to ×2
   at # → price
@@ -3720,6 +3720,7 @@ live/pay/index.ts
   , who was called @#. → was
   .after → sub#0:before | sub#1:need
   .amount → amount ×17
+  .cash → wallet
   .earning → earning
   .from → from
   .handle → to
@@ -3820,11 +3821,14 @@ live/pay/may-sign.ts
   .ours → ours
   .sender → from
   =isCancel → from
+  =isPart → amount ×2
 live/pay/spend.ts
   .agreed → agreed
-  .amount → amount
+  .amount → amount | savings
+  .fromSavings → savings
   .sign → done
   .waits → waits
+  =signOnce → part | shares
   =why → amount
 live/pay/spends-moved.ts
   steady() → by
@@ -4820,7 +4824,7 @@ live/rooms/borrow/index.ts
 live/rooms/card/checkout.ts
   .amount → amount
   =amount → amount
-  =partner → leader
+  =partner → leader.wallet | leader
   payWithCard() → done
 live/rooms/card/index.ts
   .left → data.left
@@ -8482,6 +8486,7 @@ ui/desk/parts/plan.ts
   .share → div·half-up | div#0:sizeValue | share
   =at → mark
   =bandWaits → from ×2
+  =bare → next.wallet
   =beginFrom → from
   =beginTo → to
   =best → bid ×2 | ask ×2
@@ -13412,10 +13417,13 @@ ui/rooms/pay/abroad.tsx
   # came back. → refunded
   # left your wallet → amount
   # more is in Savings. → saved
+  # of it came from savings. → savings
   # of it, at most 2% → ours
   , # of it for us → ours
   .places → max·2
   .price → said
+  .savings → savings
+  =both → amount
   =dollars → usd· | of
   =has → sub#0:most | sub#1:saved
   =lacks → sub#0:amount | sub#1:has
@@ -13473,8 +13481,11 @@ ui/rooms/pay/flowing.tsx
 ui/rooms/pay/invoice.tsx
   .firstMs → due
   .k → target.value | target
+  .savings → savings
   =changed → changed
   =lacks → sub#0:costs | sub#1:has
+  =me → used
+  =partner → preview.wallet
   =ready → lost
   =similar → due
   =useSpending → amount | spend
@@ -13528,8 +13539,12 @@ ui/rooms/pay/passes-in.ts
 ui/rooms/pay/pay-from.tsx
   # more is in Savings. → saved
   .lacks → most | sub#0:costs | sub#1:has
-  =has → sub#0:most | sub#1:saved
+  =freeOf → sub#0:most | sub#1:saved
   =left → today.left | today
+  =savings → sub#0:costs | sub#1:wallet
+  =wallet → noBetter#0:has
+  From savings → savings
+  From your wallet → wallet
   One bill from your wallet can be # at most. → bill.most
   One pass can be # at most. → pass.most
   Your wallet is # short. → sub#0:costs | sub#1:has
@@ -13548,16 +13563,19 @@ ui/rooms/pay/received-invoice.ts
 ui/rooms/pay/shop-pay.tsx
   # is on its way from Tradi → arrives
   # leaves Trading and → leaves ×2
+  # of it came from savings. → savings
   # of it, at most 2% → ours
   # stays in Spending after → left
   # stays in your wallet aft → left
   , # of it for us. → ours
   .back → cents
   .ours → ours
+  .savings → savings
   .warned → usual
   =code → target.value | target
-  =here → elsewhere
+  =isPaid → elsewhere
   =onlyOwn → spend
+  =partner → wallet
   =read → is.price
   =ready → lost
   Bring # to Spending → arrives
@@ -13898,6 +13916,7 @@ ui/rooms/till/sale.tsx
   =much → waiting
   =off → short | limit
   =offered → amount ×3
+  =options → wallet
   =page → value
   =paid → value.buys | value
   =part → amount
@@ -13910,14 +13929,16 @@ ui/rooms/till/sale.tsx
   =spend → value
   =theirs → value.buys | value
   =unread → min#0:at
-  Buyer() → leader ×3
+  Buyer() → leader ×3 | leader.wallet ×2
   Pay() say#0 → limit
+  Pay() → wallet
   Return() useEffect#1 → left
   Seller() → value
   amount=<Fill → amount
   amount=<Ticket → amount ×2
   go=<Hold → left ×2
   onChange=<input → target.value | target
+  wallet=<PaysTo → wallet
 ui/rooms/till/shop.tsx
   .amount → add#1:left
   =theirs → left
@@ -14692,7 +14713,7 @@ live/orders/words.ts → 0 | 4
 live/pay/index.ts → 29 | 14
 live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
-live/pay/may-sign.ts → 1 | 5
+live/pay/may-sign.ts → 1 | 6
 live/pay/pay.feature.ts → 0 | 1
 live/pay/spends-moved.ts → 3 | 0
 live/pay/words.ts → 0 | 8
