@@ -1079,7 +1079,7 @@ export default {
   'In one day they {a}. There was no payday.': 'Resultado de un día: {a}. No hubo ningún cobro.',
   'Shop passes': 'Pases de tienda',
   'For a shop that doesn’t take us: a pass for what you buy, out of your wallet, with a code for its till.':
-    'Para una tienda que no nos acepta: un pase por lo que llevas, pagado desde tu billetera, con un código para su caja.',
+    'Para una tienda que no nos acepta: un pase por lo que compras, desde tu billetera, con un código para su caja.',
   'For a shop that doesn’t take us. You get a code for its till.': 'Para una tienda que no nos acepta. Recibes un código para su caja.',
   'Pay a shop that doesn’t take us, with a code for its till.': 'Paga en una tienda que no nos acepta, con un código para su caja.',
   'Buy a shop pass': 'Comprar un pase de tienda',
@@ -1092,9 +1092,9 @@ export default {
   'Loading the code': 'Cargando el código',
   'The shops can’t be read right now.': 'Ahora no se pueden leer las tiendas.',
   'The shops can’t be read right now. Nothing was paid.': 'Ahora no se pueden leer las tiendas. No se pagó nada.',
-  'This shop sells no pass any more. Nothing was paid.': 'Esta tienda ya no ofrece pases. No se pagó nada.',
+  'This shop sells no pass any more. Nothing was paid.': 'Esta tienda ya no vende pases. No se pagó nada.',
   'No shop sells a pass here right now. Passes you have still work.':
-    'Ahora ninguna tienda ofrece pases aquí. Los que ya tienes siguen sirviendo.',
+    'Ahora ninguna tienda vende pases aquí. Los que ya tienes siguen sirviendo.',
   'Getting the pass': 'Consiguiendo el pase',
   '{sells}. Type the price at the till.': '{sells}. Escribe el precio en la caja.',
   'No pass for exactly {cash}. The nearest:': 'No hay un pase por exactamente {cash}. Los más cercanos:',
