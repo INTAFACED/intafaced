@@ -1,0 +1,9 @@
+page.setDefaultTimeout(10000); await page.setViewportSize({width:1920,height:1080}); const book=async(x)=>print(x,kit.bookLine(await kit.venueBook(user)),'free',String(await kit.venueMoney(user)));
+const one=(s)=>String(s).replace(/\s*\n\s*/g,' | ').slice(0,260);
+await kit.price('BTC',49136); await page.waitForTimeout(1500); await book('start');
+print(one(await t.long('BTC',1000,{stop:48500,leverage:10}))); await book('opened');
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP',page.url()).href,{waitUntil:'domcontentloaded'}); await page.getByRole('button',{name:'limit',exact:true}).first().waitFor({timeout:25000}); await page.waitForTimeout(2500);
+const ticket=async(tag)=>{await page.getByRole('button',{name:'limit',exact:true}).first().click(); await page.getByRole('textbox',{name:/Limit price/}).first().fill('47000'); await page.getByLabel('Size',{exact:true}).first().fill('500'); await page.getByRole('textbox',{name:/Stop loss price/}).first().fill('46060'); await page.waitForTimeout(2000); print(tag,await page.evaluate(()=>{const t=document.body.innerText;const i=t.indexOf('Whole position');return i<0?'no line':t.slice(i,i+130).replace(/\s*\n\s*/g,' | ')}));};
+await ticket('BEFORE HALF'); await t.snap('before-half');
+const a=page.getByRole('button',{name:/^Allow stops/}).first(); if(await a.isVisible()){await a.click(); await page.waitForTimeout(4000);}
+print(one(await t.close('BTC',{half:true}))); await page.waitForTimeout(1500); await book('halved'); for(let i=0;i<2;i++){await page.keyboard.press('Escape');await page.waitForTimeout(300);} await ticket('AFTER HALF'); await t.snap('after-half');
