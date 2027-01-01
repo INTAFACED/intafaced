@@ -1,6 +1,2 @@
-const r = await page.evaluate(async()=>{ const u=[...new Set(performance.getEntriesByType('resource').map(e=>e.name).filter(n=>/facts|scan/i.test(n)))]; return u.map(x=>x.slice(0,300)); });
-print(r.join('\n'));
-const q = await page.evaluate(async()=>{ const a=await (await fetch('/api/trade/trpc/facts.hourlyRsi?input=%7B%7D')).json(); const b=await (await fetch('/api/trade/trpc/facts.dayLines?input='+encodeURIComponent(JSON.stringify({every:'1h'})))).json(); return [a,b]; });
-const m=q[0]?.result?.data?.markets??{}; for (const s of ['BTC','ETH','SOL','LINK','ADA']) print(s, JSON.stringify(m[s+'-PERP']), 'line', JSON.stringify((l=>l&&({readAt:l.readAt,at:l.openAt.slice(-3),c:l.close.slice(-6),v:l.volume.slice(-3)}))(q[1]?.result?.data?.lines?.[s+'-PERP'])));
-print(JSON.stringify(q).slice(0,200), 'phone', JSON.stringify(kit.phone()));
-print(await page.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert]')].filter(e=>e.checkVisibility()).map(e=>e.innerText).join(' | ')));
+const { execSync } = await import('node:child_process');
+print(execSync(`ls -la ${kit.here.state}; ls ${kit.here.state}/logs 2>/dev/null`).toString().slice(0,2500));
