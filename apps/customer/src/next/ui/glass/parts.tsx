@@ -276,6 +276,8 @@ export const Track = memo(function Track({
     aged = k.is === 'old' && !readOnce,
     unsure = aged || freshness === 'unknown' || freshness === 'old',
     reach = Math.max(S ? Math.abs(now - S) : 0, T ? Math.abs(T - now) : 0, Math.abs(now - e) * 1.25, now * 0.02);
+  /** What a take profit that fired still has to close. A target somebody types in its place is told instead. */
+  const fills = unsure || (would && T) ? '' : filling;
   /** Its stop closes only this much of it, or comes after the liquidation. */
   const part = state.startsWith('part ') ? state.slice(5) : '';
   const a = S ?? now - up * reach,
@@ -312,14 +314,8 @@ export const Track = memo(function Track({
                     ? `${stopCap(side)} fired`
                     : noStopStatus(side)}
           </small>
-          <small className={T || unsure || filling ? undefined : 'none'}>
-            {filling && !unsure && !(would && T)
-              ? targetFiredSays(filling)
-              : T
-                ? priced(m, target)
-                : unsure
-                  ? 'Take profit –'
-                  : 'No take profit'}
+          <small className={fills ? 'filling' : T || unsure ? undefined : 'none'}>
+            {fills ? targetFiredSays(fills) : T ? priced(m, target) : unsure ? 'Take profit –' : 'No take profit'}
           </small>
         </>
       )}

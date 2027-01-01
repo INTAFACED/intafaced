@@ -157,7 +157,8 @@ it('says on the laptop and the phone that a take profit fired and how much of it
         phone = words(<Mine a={a} market={market} go={vi.fn()} />);
       expect(row).toContain('Take profit fired, 2.5 left');
       expect(card).toContain('fired, 2.5 SOL left');
-      expect(phone).toContain('Take profit fired, 2.5 SOL left');
+      // The line above this button says how much is left. A target that waits behind it can still be moved.
+      expect(phone).toContain(target ? 'Take profit 70' : 'Take profit fired');
       for (const said of [row, card, phone]) expect(said).not.toMatch(/No take profit|Set take profit|none yet/);
       if (target) expect(card).toContain('next at 70');
     }
