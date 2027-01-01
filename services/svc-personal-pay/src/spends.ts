@@ -97,6 +97,7 @@ export interface RefundRow {
   readonly signed_at: Date | null;
   readonly seen: 'arrived' | null;
   readonly seen_tx: Hex | null;
+  readonly seen_block: bigint | null;
   readonly seen_block_hash: Hex | null;
   readonly outcome: 'arrived' | 'missed' | null;
   readonly sent_tx: Hex | null;
@@ -286,6 +287,8 @@ export async function said(app: App, input: z.output<(typeof SPEND_SAID)['input'
   return seenBy(app, row.id);
 }
 
+/** One at a time moves the mark up to where the refunds of our contract were read. */
+export const refundsReadLock = (tx: Db) => tx`SELECT pg_advisory_xact_lock(hashtextextended('personal-pay:refunds-read', 0))`;
 /**
  * What our contract says has come back of a payment, asked before anything is locked. Somebody can have handed it a refund without us. The watch writes that
  * down; where it has looked through all those blocks and doesn't have it, the network had shown it too little, and it looks through them again.
@@ -303,8 +306,14 @@ async function cameBack(app: App, { id, refund: number }: { id: string; refund: 
   ]).catch(() => {
     throw unseen();
   });
-  const sum = all.filter((r) => r.outcome === 'arrived').reduce((of, r) => of + BigInt(r.units), 0n);
-  if (isOld && final > sum) await app.sql`UPDATE refunds_read SET block = ${row.seen_block - 1n} WHERE block >= ${finalBlock}`;
+  // Ours up to that same block: a later one of ours would hide that an earlier one is missing.
+  const sum = all.filter((r) => r.outcome === 'arrived' && (r.seen_block ?? 0n) <= finalBlock).reduce((of, r) => of + BigInt(r.units), 0n);
+  if (isOld && final > sum)
+    await app.sql.begin(async (tx) => {
+      // Never between the two halves of a page that the watch writes down, which would undo it.
+      await refundsReadLock(tx);
+      await tx`UPDATE refunds_read SET block = ${row.seen_block - 1n} WHERE block >= ${finalBlock}`;
+    });
   return now;
 }
 /** Made once under its id. Another one of the same payment waits until this one has arrived, or its time ran out: each number follows from the one before. */

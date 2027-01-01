@@ -19,7 +19,7 @@ import type { Db } from './db.js';
 import { FROZEN, isOverdue, pauseNow, UNASKED } from './freeze.js';
 import { PAGE, type Head, type Network, type Terms, type Trace } from './network.js';
 import { FEE, linkTermsOf, termsOf, type LinkRow, type PaymentRow } from './rows.js';
-import { isFixed, spendRefundOf, spendTermsOf, type Fixed, type RefundRow, type SpendRow } from './spends.js';
+import { isFixed, refundsReadLock, spendRefundOf, spendTermsOf, type Fixed, type RefundRow, type SpendRow } from './spends.js';
 
 /** The kill test stops the process here. Only a test sets it. */
 export type StopPoint = 'written' | 'sent';
@@ -327,7 +327,7 @@ export class Watch {
       const toBlock = done < finalBlock - PAGE ? done + PAGE : finalBlock;
       const made = toBlock > done ? await network.refundsIn({ fromBlock: done + 1n, toBlock }) : [];
       const isOurTurn = await sql.begin(async (tx) => {
-        await tx`SELECT pg_advisory_xact_lock(hashtextextended('personal-pay:refunds-read', 0))`;
+        await refundsReadLock(tx);
         // Another one of us can have been here meanwhile.
         if ((await upTo(tx)) !== was) return false;
         for (const { id, back, before, trace } of made) {
