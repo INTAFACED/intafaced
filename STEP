@@ -1,5 +1,4 @@
-await page.getByRole('button',{name:'All of it'}).click(); await t.draws(10);
-await page.getByRole('button',{name:/^(Review|Sell)/}).last().click(); await t.draws(15);
-await t.snap('e7-sellreview');
-const b=await page.locator('body').innerText();
-return b.slice(-700)+'\nPRESS: '+JSON.stringify(await kit.pressable(page)).slice(0,900);
+const b=page.getByRole('button',{name:'Hold to sell all of your BTC'}); await b.scrollIntoViewIfNeeded(); await b.hover(); await page.mouse.down(); for(let i=0;i<20;i++){await t.draws(5); await new Promise(r=>setTimeout(r,120));} await page.mouse.up(); await t.draws(30); await new Promise(r=>setTimeout(r,3000)); await t.draws(30);
+await t.snap('e8-sold');
+const s=await page.locator('body').innerText();
+const i=s.search(/Sold [\d.]+ BTC/); return s.slice(i, i+400);
