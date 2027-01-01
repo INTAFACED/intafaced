@@ -1,5 +1,4 @@
-await page.waitForTimeout(6000);
+await page.getByRole('button',{name:/^Do it/}).click(); await page.waitForTimeout(5000);
+await t.snap('m-wait-set');
 const b = await page.locator('body').innerText();
-const open = page.getByRole('button',{name:'Open',exact:true}).first();
-await t.snap('m-wait-ready');
-return { head: b.slice(0,600), enabled: await open.isEnabled().catch(e=>e.message.slice(0,80)), press: String(await kit.pressable(page)).slice(0,300) }
+return { head: b.slice(0,900), press: String(await kit.pressable(page)).slice(0,500) }
