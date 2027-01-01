@@ -12,7 +12,7 @@ export const OTHER: FollowNo = { ok: false, words: 'Another account is open now.
 
 const SAID: Readonly<Record<string, string>> = {
   'follow.input_invalid': 'Invalid request. Paste the full address and choose the amount and period again.',
-  'follow.look_not_found': 'It no longer exists.',
+  'follow.look_not_found': 'It isn’t there any more.',
   'follow.app_fee_unset': 'INTAFACED’s fee isn’t set yet. Without it the result would look too good. Nothing was read.',
   'follow.source_unset': 'Past trades can’t be read here yet.',
   'follow.too_many_requests': 'Hourly limit reached. Try again later.',
