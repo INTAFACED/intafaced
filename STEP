@@ -1,5 +1,6 @@
 await page.setViewportSize({ width: 1710, height: 980 });
-await open('/desk');
+if (!(await page.locator('.topbar').count())) await page.getByRole('button', { name: 'Open the desk' }).first().click();
+await page.waitForSelector('.topbar');
 await page.waitForTimeout(5000);
 const nav = await page.locator('.topbar').innerText();
 const order = page.locator('form[aria-label^="Order for"]').first();
@@ -12,7 +13,7 @@ await order.locator('.cta').click();
 out.afterPress = [await at(), await size.inputValue(), await page.locator('dialog[open]').count()];
 await t.snap('02-pressed');
 for (const [way, label] of [['limit', 'Limit price'], ['stop entry', 'Trigger price']]) {
-  await order.getByRole('tab', { name: way, exact: true }).or(order.getByRole('button', { name: way, exact: true })).first().click();
+  await order.locator('.method').getByText(way, { exact: true }).first().click();
   await size.fill('');
   await order.locator('.cta').click();
   const empty = [await at(), await status()];
