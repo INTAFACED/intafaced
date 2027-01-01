@@ -1,5 +1,7 @@
 const mask=s=>s.replace(/0x[0-9a-fA-F]{4,}[^ ·]*/g,'[acct]').replace(/0x[0-9a-fA-F]{4}…[0-9a-fA-F]{4}/g,'[acct]');
-await page.getByRole('option',{name:/Copy its trades/}).first().click(); await page.waitForTimeout(20000); await t.snap('copy-read2');
-const b=(await page.locator('button:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').trim()).filter(Boolean))).map(mask);
+await page.getByRole('button',{name:'Do it Enter'}).click(); await page.waitForTimeout(30000);
+await t.go('/money'); await page.waitForTimeout(10000); await t.snap('money-copy2');
+const m=mask((await page.locator('body').innerText()).replace(/\n+/g,' · '));
+await page.getByRole('button',{name:/Pay yourself/}).first().click(); await page.waitForTimeout(8000); await t.snap('payyourself-copy2');
 const a=mask((await page.locator('body').innerText()).replace(/\n+/g,' · '));
-return {a:a.slice(0,700), b:b.filter(x=>/copy|clear|leave|use|keep|do it|open/i.test(x))};
+return {money:m.slice(0,600), pay: a.slice(a.indexOf('Comes in'), a.indexOf('Comes in')+220)};
