@@ -1,13 +1,8 @@
-await page.getByRole('button', { name: /Hold to buy/ }).last().click({ delay: 1500 });
-await page.waitForTimeout(25000);
-await t.snap('5-bought');
+t = await home('phone');
+const p = t.page;
 await t.go('/money');
-await page.waitForTimeout(8000);
-const body = async (l) => { const s = await page.locator('body').innerText(); const i = s.indexOf('Month by month'); print(l, s.slice(s.indexOf('What moved lately'), s.indexOf('Tax reports')), '| says correction:', /correction/i.test(s)); };
-await body('at once:');
-await page.waitForTimeout(45000);
-await body('later:');
-const open = page.getByRole('button', { name: /January 2027/ }).last();
-if (await open.count()) { await open.scrollIntoViewIfNeeded(); await t.snap('6-month'); await open.click().catch(() => {}); await page.waitForTimeout(2000); await body('opened:'); }
-await page.getByText('Month by month').last().scrollIntoViewIfNeeded();
-await t.snap('7-month-open');
+await p.waitForTimeout(12000);
+const s = await p.locator('body').innerText();
+print(s.slice(0, 1800), '| correction:', /correction/i.test(s), '| wallet-for-orders note:', /Your wallet for orders counts/.test(s));
+const m = p.getByText('Month by month').last();
+if (await m.count()) { await m.scrollIntoViewIfNeeded(); await p.waitForTimeout(1500); await t.snap('8-phone'); await m.click().catch(() => {}); await p.waitForTimeout(4000); await t.snap('9-phone-month'); print((await p.getByRole('dialog').last().innerText().catch(() => '')).slice(0, 800)); }
