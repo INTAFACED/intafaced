@@ -1,5 +1,5 @@
 const cdp = await page.context().newCDPSession(page); await cdp.send('WebAuthn.enable').catch(()=>{});
-await page.getByRole('button',{name:'Unfreeze account',exact:true}).last().click(); await page.waitForTimeout(12000);
-await t.snap('l-unfrozen');
+await page.getByRole('button',{name:'Confirm with my passkey'}).click(); await page.waitForTimeout(15000);
 const b = await page.locator('body').innerText();
-return page.url()+'\n'+b.slice(0,500)+'\n...'+JSON.stringify(b.match(/[^\n]*(unfrozen|frozen|Unfreeze|Sign in)[^\n]*/gi));
+await t.snap('l-unfrozen');
+return (b.includes('Your account is frozen')?'STILL FROZEN':'open') + ' ' + JSON.stringify(b.match(/[^\n]*(unfrozen|unfreeze|passkey.*(fail|wrong)|tomorrow|wait)[^\n]*/gi));
