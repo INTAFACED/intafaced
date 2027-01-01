@@ -197,7 +197,9 @@ export function stopsPicture(
           ? `After ${first.name}’s worst day`
           : first?.at === 'ten'
             ? `If ${first.name} ${first.side === 'long' ? 'falls' : 'rises'} 10%`
-            : `With no ${first ? stopNoun(first.side) : sg}`,
+            : first?.cover === 'unsure'
+              ? `If ${first.name}’s ${stopNoun(first.side)} doesn’t hold`
+              : `With no ${first ? stopNoun(first.side) : sg}`,
     change,
     parts:
       change === null ? [] : [...shown.map((r) => ({ key: r.market, name: r.name, makes: r.makes!, at: r.at })), ...(owned?.parts ?? [])],
