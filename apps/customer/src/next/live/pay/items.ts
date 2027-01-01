@@ -217,6 +217,19 @@ export function itemsOf(o: Overview, urlOf: (link: Link) => string | null): PayI
     if (!billed.has(p.id) && !(p.repeatId && repeated.has(p.repeatId))) add(ofPayment(p));
   return [...all.values()].map((x) => (x.state === 'stopping' && settles ? { ...x, settles } : x)).sort((a, b) => b.at - a.at);
 }
+/** The transactions, in small letters, of what arrived in a block that the network can still take back: of payments, shares, repeats and collected links. */
+export function undoableOf(o: Overview): string[] {
+  const paid = [
+      o.toAnswer,
+      o.sent,
+      o.received,
+      o.asked,
+      ...o.bills.map((b) => b.shares),
+      ...o.repeats.map((r) => r.payments.map((p) => p.payment)),
+    ].flat(),
+    there = [...paid.filter((p) => p.state === 'arrived'), ...o.links.filter((l) => l.arrived)];
+  return [...new Set(there.flatMap((x) => (x.final || !x.transaction ? [] : [x.transaction.hash.toLowerCase()])))];
+}
 /** For so long the service takes the signature of a link after it was made. */
 const LINK_SIGNS_MS = 3_600_000;
 /** Payments that were made and that the service has no signature for. If somebody confirmed one elsewhere, it can still come in until `ends`. */

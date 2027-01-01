@@ -5,6 +5,7 @@ import { asks, UNSENT, type Later } from '../later';
 import { cameLink, forgetLink, letLinkGo } from './link';
 import { derive, type Store } from '../store';
 
+const NONE: Live<readonly string[]> = { read: () => ({ is: 'known', value: [], at: 0 }), watch: () => () => undefined };
 /** `may`: somebody is signed in, and the front door says that the service runs. */
 export function payLater(pay: Later<Pay>, may: Store<boolean>): Pay {
   const work = asks<Pay, Refused>(pay, UNSENT);
@@ -29,6 +30,7 @@ export function payLater(pay: Later<Pay>, may: Store<boolean>): Pay {
     people: once((now) => now.people),
     items: once((now) => now.items),
     elsewhere: once((now) => now.elsewhere),
+    undoable: once((now) => now.undoable ?? NONE),
     // Nearly nobody opens the app with a link, and nobody else fetches the file for it.
     came: derive((get): Known<PayCame | null> => (get(cameLink) ? get(coming) : { is: 'known', value: null, at: 0 })),
     look: (draft) => pay.here()?.look(draft) ?? [],

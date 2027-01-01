@@ -112,9 +112,11 @@ export function moveAmounts(m: Move): MoveAmount[] {
   if (m.from.where !== 'outside')
     facts.push([hasLeft(m) ? 'Left' : 'Leaves', wholeIn(m.asset, m.left ?? m.amount) + most(m)], ['Fee', feeOf(m)]);
   const isThere = m.state === 'arrived' || m.inBlock === true,
+    // What a bank delivers out of Spending is in no block, and the bank says when it arrived.
+    byBank = m.from.where === 'spending' && m.to.where === 'outside',
     name =
-      m.kind === 'send' && isThere
-        ? thereSays(m.state === 'arrived')
+      m.kind === 'send' && isThere && !byBank
+        ? thereSays(m.state === 'arrived' && !m.inBlock)
         : isThere
           ? 'Arrived'
           : m.state === 'not credited'

@@ -232,6 +232,8 @@ export interface Pay {
    * at it. A list shows it too: whoever confirmed it and got no answer would otherwise find nothing and pay again.
    */
   elsewhere: Live<readonly PayItem[]>;
+  /** The transactions of what is there and could still be undone by the network, for whoever tells of the same money from another list. */
+  undoable?: Live<readonly string[]>;
   /** What is wrong with it from what is known this moment. Cheap: ask on every key press. */
   look(draft: PayDraft): readonly PayProblem[];
   review(draft: PayDraft): Promise<PayReviewed | Refused>;

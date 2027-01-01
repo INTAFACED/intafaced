@@ -230,5 +230,7 @@ test('what somebody is sent is received at once, and paid once nothing can undo 
     there = move({ ...FLIES, inBlock: true });
   expect([outcomeOf(there).lead, names(there)]).toEqual(['Mara received', 'Received']);
   expect(names(move())).toBe('Paid');
+  // By name it stands in the network's list at once, and the service says that it isn't for good yet.
+  expect(names(move({ inBlock: true }))).toBe('Received');
   expect([outcomeOf(move(FLIES)).lead, names(move(FLIES))]).toEqual(['Mara should receive', 'Arrives']);
 });
