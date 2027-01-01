@@ -1,5 +1,9 @@
 const out=[];
-const r = await t.long('BTC', 90000, { leverage: 20, stop: 54280, send: false }).then(x=>x, e=>({err:String(e.message).slice(0,900)}));
-out.push(JSON.stringify(r).slice(0,1800));
-await t.snap('a4-review-close');
+const r = await t.long('BTC', 90000, { leverage: 20, stop: 54280 }).then(x=>x, e=>({err:String(e.message).slice(0,900)}));
+out.push(JSON.stringify(r).slice(0,900));
+const r2 = await t.long('ETH', 40000, { stop: false }).then(x=>x, e=>({err:String(e.message).slice(0,900)}));
+out.push(JSON.stringify(r2).slice(0,900));
+await t.go('/trade/futures?symbol=BTC-PERP').catch(()=>{});
+await t.draws(10);
+await t.snap('a5-late-row');
 return out.join('\n');
