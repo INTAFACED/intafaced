@@ -26,7 +26,8 @@ async function arriving(t) {
   let arrives;
   await until('the review says what arrives', async () => {
     const text = await sheet(t).innerText();
-    arrives = units(/\$([\d,.]+) arrives/.exec(text)?.[1].replaceAll(',', '') ?? '');
+    const [, before, after] = /\$([\d,.]+) arrives|Arrives\s+\$([\d,.]+)/.exec(text) ?? [];
+    arrives = units((before ?? after ?? '').replaceAll(',', ''));
     return Boolean(arrives) || text;
   });
   return arrives;
