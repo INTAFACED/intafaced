@@ -1,8 +1,6 @@
 const p = t2.page;
-const b = await p.locator('body').innerText();
-try { await p.locator('input[type=password]').first().fill(t2.who.password); } catch { return 'could not fill the field'; }
-const hold = p.getByRole('button',{name:'Hold to freeze'});
-await hold.hover(); await p.mouse.down(); await p.waitForTimeout(3500); await p.mouse.up(); await p.waitForTimeout(12000);
-await t2.snap('k2-freeze-after');
+try { await kit.signIn(t2, t2.who); } catch (e) { await t2.snap('k2-signin-fail'); return 'sign-in helper failed'; }
+await p.waitForTimeout(8000);
+await t2.snap('k2-signed-in');
 const a = await p.locator('body').innerText();
-return 'BEFORE ' + b.slice(b.indexOf('Still active'), b.indexOf('Hold to freeze')).replace(/\n+/g,' | ') + '\nAFTER ' + a.replace(/\n+/g,' | ').slice(0,2500).replace(/\S+@local-test\.invalid/g,'[mail]').replace(/0x[0-9a-fA-F]{6,}/g,'[addr]');
+return a.replace(/\n+/g,' | ').slice(0,2500).replace(/\S+@local-test\.invalid/g,'[mail]').replace(/0x[0-9a-fA-F]{6,}/g,'[addr]');
