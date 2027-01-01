@@ -28,6 +28,7 @@ export const STAYS: readonly string[] = [
   'desk:order-unit',
   'desk:tape-from',
   'phone:order-unit',
+  'phone:pro',
   'order-margins',
   'had-trades',
   'height-*',
