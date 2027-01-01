@@ -16,11 +16,11 @@ export const Heard = ({ of }: { of: Said }): JSX.Element => (
   </p>
 );
 /** From when it holds. What the friends or the heir ask for has no second press here, so those two say it themselves. */
-function whenWords(of: ProtectedOrder['do'], waits: number | null): { readonly when: string; readonly then: string | null } {
-  if (waits === null) return { when: 'Immediately', then: null };
+function whenWords(of: ProtectedOrder['do'], waits: number | null): { readonly when: string; readonly after: string | null } {
+  if (waits === null) return { when: 'Immediately', after: null };
   return {
     when: `In ${long(waits)}`,
-    then:
+    after:
       of === 'bring back'
         ? 'Your new key can take the account then.'
         : of === 'inherit'
@@ -98,7 +98,7 @@ export function Order({
     here = useRef(true),
     // What was looked at counts only for what stands there now.
     review = seen?.key === key ? seen.is : null,
-    then = review && whenWords(order.do, review.waits).then;
+    after = review && whenWords(order.do, review.waits).after;
   useEffect(() => {
     here.current = true;
     return () => void (here.current = false);
@@ -134,10 +134,10 @@ export function Order({
         <>
           <What review={review} />
           {review.means ? <p className="k-means">{review.means}</p> : null}
-          {then || review.instead || review.gift ? (
+          {after || review.instead || review.gift ? (
             <p className="y-say">
               {[
-                then,
+                after,
                 review.instead ? 'What you confirmed before it hasn’t gone through yet. This takes its place, so that one won’t go.' : null,
                 review.gift
                   ? `The wallet that is open here ${review.gift.first ? 'first' : 'then'} gives your main key up to ${atMost(review.gift.amount)} ${review.gift.asset} for ${review.gift.first ? 'this fee' : 'the next one'}.`
