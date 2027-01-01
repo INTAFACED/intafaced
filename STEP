@@ -1,8 +1,0 @@
-const T0=Date.now(); const step=async(n,f)=>{try{print('OK '+((Date.now()-T0)/1000|0)+'s '+n, String((await f())??'').replace(/\s*\n\s*/g,' | ').slice(0,1600));}catch(e){print('BAD '+n,String(e?.message??e).slice(0,400));}};
-const B='https://app.local-test.invalid'; const ph=await home('phone'); const lt=await home('laptop'); ph.page.setDefaultTimeout(6000); lt.page.setDefaultTimeout(6000);
-const text=(t)=>t.page.evaluate(()=>document.body.innerText); const open=async(t,r)=>{await t.page.goto(B+r);await kit.settlePage(t.page);};
-const dlg=(t)=>t.page.evaluate(()=>[...document.querySelectorAll('dialog[open],[role=dialog]')].filter((x)=>x.innerText).map((x)=>x.innerText).join(' || '));
-// another computer: same person, a new browser
-await step('sees',async()=>{const k=Object.keys(globalThis);return String(typeof who)+String(typeof user)+kit.nameHere+'';});
-await step('keep',async()=>{const t3=await kit.openTester({size:'laptop',shotName:(x)=>'other-'+x+'.webp'});globalThis.t3=t3;const w=typeof me!=='undefined'?me:null;return String(kit.comeIn).slice(0,900);});
-await step('home',async()=>String(home).slice(0,600)+String(kit.sameAt).slice(0,900)+' HOME '+String(kit.home).slice(0,900));
