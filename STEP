@@ -1,1 +1,4 @@
-return { user: typeof t.user === 'object' ? Object.keys(t.user) : typeof t.user, testerPw: Object.keys(kit).filter(k=>/pass/i.test(k)) };
+await page.getByRole('button', { name: /^Password signs you in/ }).click();
+await page.waitForTimeout(1500);
+await t.snap('17-pw');
+return [await kit.pressable(page)].map(s=>s.slice(-700)).concat((await page.locator('body').innerText()).slice(-700));
