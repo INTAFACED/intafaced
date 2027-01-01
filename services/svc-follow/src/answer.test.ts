@@ -51,6 +51,18 @@ it('says that the trades alone would have used up the money, instead of two amou
   expect(text('1500')).not.toContain('used up');
 });
 
+// Catches: a fee or a loss of theirs a cent smaller in the sentence than in the amount beside it (#22443).
+it('no cost and no loss is told smaller than it was', () => {
+  const text = says({ ...gotWith('800'), theyMade: $('-0.035766333667803526') }, market, [
+    { step: 'exchange_fee', amount: '-36.117253267658044532' },
+    { step: 'start', amount: '15.109' },
+  ]).join(' ');
+  expect(text).toContain('took the most on the way to you: the exchange’s fee, $36.12.');
+  expect(text).toContain('They themselves lost 3.6%, which is $35.77 on your money.');
+  // The control: what was spared is never told larger than it was.
+  expect(text).toContain('they had before you came, $15.10.');
+});
+
 // Catches: "What spared you the most: the exchange’s fee" (a real trader, 30 Dec 2026).
 it('no cost is told as something that spared money', () => {
   const steps = [

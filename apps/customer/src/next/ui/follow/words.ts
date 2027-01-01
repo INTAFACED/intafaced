@@ -23,8 +23,10 @@ import type {
 export const dollars = (of: Dec, plus = false): string => {
   return usd(noBetter(of), { plus, bare: true });
 };
-/** What a thing took or spared, without a sign. */
-const size = (of: Dec): string => dollars(abs(of));
+/** What a thing took or spared, without a sign. The cents are cut before the sign goes: a cost reads here as it does with its minus, and never smaller than it was. */
+const size = (of: Dec): string => dollars(abs(noBetter(of)));
+/** What was paid, told as an amount above zero. */
+export const paidWords = (of: Dec): string => size(neg(of));
 /** A part as percent with one decimal, cut toward less: "0.3142" is "31.4%". What is below zero, or a loss without its sign (`up`), is never shown smaller than it was. */
 export const percent = (of: Dec, how: { plus?: boolean; up?: boolean } = {}): string => {
   const way = (how.up ?? sign(of) < 0) ? 'ceil' : 'floor',
@@ -305,7 +307,7 @@ export const theirsWords = ({ made, onYourMoney }: FollowTrader): string =>
   made === null || onYourMoney === null
     ? 'What they made themselves isn’t in the exchange’s record.'
     : sign(onYourMoney) < 0
-      ? `They themselves lost ${percent(abs(made), { up: true })}, which is ${size(noBetter(onYourMoney))} on your money.`
+      ? `They themselves lost ${percent(abs(made), { up: true })}, which is ${size(onYourMoney)} on your money.`
       : `They themselves made ${percent(made)}, which is ${dollars(onYourMoney)} on your money.`;
 
 /** What holds back whoever trades as large as they do: their own limits are off then, so nothing may be called that. In a sentence, and in the chart. */

@@ -21,6 +21,7 @@ import {
   heldWords,
   knownOf,
   laterWords,
+  paidWords,
   partWords,
   rangeWords,
   reasonsOf,
@@ -177,11 +178,11 @@ describe('both ends', () => {
   // Catches: money that holding brought in a list of costs as if it had been paid, and the other way round.
   it('says which way holding went', () => {
     expect(heldWords('0.2182')).toEqual(['Holding brought you', '+$0.21']);
-    expect(heldWords('-50.129')).toEqual(['Holding cost', '$50.12']);
+    expect(heldWords('-50.129')).toEqual(['Holding cost', '$50.13']);
     expect(heldWords('0')).toEqual(['Holding cost', '$0']);
     // What isn't known is no zero, and a part of it isn't all of it.
     expect(heldWords('0', false)).toEqual(['Holding cost', 'Unknown']);
-    expect(heldWords('-50.129', false)).toEqual(['Holding cost, as far as known', '$50.12']);
+    expect(heldWords('-50.129', false)).toEqual(['Holding cost, as far as known', '$50.13']);
   });
   // Catches: a gain in green where the lower end is a loss.
   it('have no colour while one of them is a gain and the other a loss', () => {
@@ -207,8 +208,18 @@ describe('a result that looks impossible', () => {
     expect(reasonsOf(holder, terms)?.all[0]).toEqual({
       step: 'exchange_fee',
       words: 'the exchange’s fee, higher than theirs',
-      amount: '$36.11',
+      amount: '$36.12',
     });
+  });
+  // Catches: one fee with two amounts on one screen, a cent apart (#22443).
+  it('gives each amount the same cents as its bar', () => {
+    for (const a of [holder, scalper, strange]) {
+      const reasons = reasonsOf(a, terms)!.all,
+        bars = new Map(wayOf(a, terms).map((one) => [one.key, one.says.slice(1)]));
+      expect(reasons.length).toBeGreaterThan(0);
+      for (const one of reasons) expect([one.step, one.amount]).toEqual([one.step, bars.get(one.step)]);
+    }
+    expect(reasonsOf(scalper, terms)!.all.map((one) => one.amount)).toEqual(['$150', '$109.11']);
   });
   // Catches: a cost that is said to have spared somebody money.
   it('never calls a cost something that spared them money', () => {
@@ -531,6 +542,10 @@ it('the fee that was paid and what it changed have two names', () => {
   const names = wayOf(holder, terms).map((one) => one.name);
   expect(names).toContain('What INTAFACED’s fee changed');
   expect(names).not.toContain('Paid to INTAFACED');
+});
+// Catches: a fee that is shown a cent smaller than what was paid.
+it('what was paid is never told smaller than it was', () => {
+  expect(['47.363307', '12.5', '0', '0.0001'].map(paidWords)).toEqual(['$47.37', '$12.50', '$0', '$0.01']);
 });
 
 // Catches: a wait that says nothing, and an early figure without whose it is.

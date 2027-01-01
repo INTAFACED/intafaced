@@ -43,6 +43,7 @@ import {
   lateWords,
   many,
   OVER,
+  paidWords,
   partWords,
   percent,
   QUIET,
@@ -648,8 +649,8 @@ export function Costs({ look, answer: a }: { look: FollowLook; answer: FollowAns
 export function Paid({ answer: a }: { answer: FollowAnswer }): JSX.Element | null {
   if (!a.paid || !a.orders) return null;
   const all: readonly (readonly [string, string])[] = [
-    ['Paid to the exchange', dollars(a.paid.exchange)],
-    ['Paid to INTAFACED', dollars(a.paid.app)],
+    ['Paid to the exchange', paidWords(a.paid.exchange)],
+    ['Paid to INTAFACED', paidWords(a.paid.app)],
     heldWords(a.paid.funding, !a.unsure.includes('funding')),
     ['Your orders', count(a.orders.sent)],
     ['Bought and sold in all', dollars(a.orders.dollars)],
