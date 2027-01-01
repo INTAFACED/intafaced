@@ -1,0 +1,3 @@
+await t.go('/money');
+await t.snap('money-laptop-start');
+print((await page.locator('body').innerText()).slice(0,3500));
