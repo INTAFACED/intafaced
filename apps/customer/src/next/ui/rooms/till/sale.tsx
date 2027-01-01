@@ -597,6 +597,7 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
           {asksSix(page, scannedWith(page.code)) && !line ? `${page.leader.wallet.slice(0, -6)}……` : page.leader.wallet}
         </p>
         <p>{say('{coin} on {network}', { coin: page.network.coin, network: page.network.name })}</p>
+        {line ? null : <p>{say('Pay on this page. Dollars that you send to this address yourself don’t count for this sale.')}</p>}
       </details>
     </>
   );
