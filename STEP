@@ -1,0 +1,25 @@
+// The list as money.tsx writes it for a copied account (TEST amounts), put into the real room: no walk can copy an account.
+await page.goto('https://app.local-test.invalid/money'); await page.locator('.m-keys button').first().waitFor(); await page.waitForTimeout(1500);
+await page.evaluate(()=>{
+  const was=document.querySelector('.m-lies'), mine=was.cloneNode(true); mine.id='mine'; was.after(mine); document.head.append(Object.assign(document.createElement('style'),{textContent:'.m-lies:not(#mine){display:none}'}));
+  window.fill=(parts)=>{
+    const box=document.querySelector('#mine'), keys=box.querySelector('.m-keys');
+    box.style.setProperty('--parts',parts.length);
+    keys.className='m-keys'+(parts.length>6?' most':parts.length>5?' many':'');
+    keys.innerHTML=parts.map(([n,s,a,sh,w,b],i)=>`<button type="button"><span><i class="free" style="--i:${i}"></i><em class="name">${n}</em><em class="whole">${n}</em><em class="brief">${s}</em></span><b>${a}</b><small>${sh?`<em class="share">${sh}, </em><em class="whole">${w}</em><em class="brief">${b}</em>`:`not counted<em class="whole">, ${w}</em><em class="brief"></em>`}</small></button>`).join('');
+  };
+  window.all=(amount)=>[['Free in trading','Free','$210,118.27','61.2%','can leave','can go'],['Behind your trades','Trades','$133,204.10','38.8%','held','held'],['Your wallet','Your wallet','$1,204.55','','can leave',''],['Paid by name','Paid by name','$250.00','','by name',''],['Spending','Spending','$320.00','','can leave',''],['Savings','Savings','$1,000.00','','can leave',''],['Wallet for orders','For orders',amount,'','stays there','']];
+  window.cut=()=>{const k=document.querySelector('#mine .m-keys');return {w:document.querySelector('#mine').clientWidth,cols:getComputedStyle(k).display+' '+getComputedStyle(k).gridTemplateColumns,h:k.offsetHeight,cut:[...k.querySelectorAll('button')].map(b=>{const s=b.querySelector('small'),r=document.createRange();r.selectNodeContents(s);const a=b.querySelector('b').getBoundingClientRect(),q=s.getBoundingClientRect();return [b.querySelector('.name').textContent,s.scrollWidth-s.clientWidth,b.querySelector('b').scrollWidth-b.querySelector('b').clientWidth,Math.round(q.left-a.right),Math.round(q.top-a.top)].join('|')})}};
+});
+
+const bad=await page.evaluate(()=>{const m=document.querySelector('#mine');m.style.flex='none';const out={tried:0,cut:[],heights:{}};
+ const extra=[['Protected money','Protected money','$640.00','','held',''],['Behind your orders','Orders','$4,120.00','3.1%','held','held']];
+ for(const a of ['$19,554.33','$1,234,567.89','$123,456,789.01'])for(const n of [4,5,6,7,8,9]){fill([...all(a).slice(Math.max(0,7-n)),...extra.slice(0,Math.max(0,n-7))]);
+  for(let w=300;w<=n*100;w+=10){m.style.width=w+'px';const c=cut();if(!c.cols.startsWith('grid'))continue;out.tried++;
+   const k=document.querySelector('#mine .m-keys');
+   for(const e of k.querySelectorAll('b,small')){const btn=e.closest('button').getBoundingClientRect(),r=document.createRange();r.selectNodeContents(e);const q=r.getBoundingClientRect();
+    if(e.scrollWidth>e.clientWidth||q.right>btn.right+.5||q.bottom>btn.bottom+.5)out.cut.push([n,w,a,e.textContent].join(' '));}
+   if(a==='$19,554.33'&&(w===620||w===560))out.heights[n+'@'+w]=c.h;}}
+ return {...out,cutCount:out.cut.length,cut:out.cut.slice(0,12)}});
+print(JSON.stringify(bad,null,1));
+for(const [n,w] of [[7,620],[6,560],[7,301]]){await page.evaluate(([n,w])=>{const m=document.querySelector('#mine');m.style.width=w+'px';fill(all('$19,554.33').slice(7-n))},[n,w]);await page.waitForTimeout(150);await t.snap(`w${w}-${n}`);}
