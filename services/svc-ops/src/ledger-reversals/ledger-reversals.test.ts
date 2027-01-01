@@ -145,4 +145,72 @@ describe('operator reversal desk (OPS-ledger-desk-02)', () => {
     expect(await desk.get('1')).toMatchObject({ state: 'refused', code: 'ledger.insufficient_funds' });
     expect(ledger.bookings()).toBe(0);
   });
+
+  const KEY = `ops:reversal:${ORIGINAL}:1`;
+  const approved = async ({ desk, ids }: ReturnType<typeof setup>) => {
+    await desk.request(FOUNDER, ask);
+    return { requestNo: '1', ...ids.propose('1', ask.reason, ask.caseRef) };
+  };
+
+  // Catches: a reversal that was booked and reads as refused, so that somebody asks for it again.
+  it.each(['said', 'thrown'])(
+    'an answer that got lost (%s) is settled by asking again under the same key, and it is booked once',
+    async (how) => {
+      const all = setup();
+      const { desk, ledger, tick } = all;
+      const run = await approved(all);
+      const { reverse } = ledger.ledger;
+      ledger.next('lost');
+      if (how === 'thrown')
+        Object.assign(ledger.ledger, {
+          reverse: async (...sent: Parameters<typeof reverse>) => {
+            await reverse(...sent);
+            throw new Error('connection reset');
+          },
+        });
+      expect(await desk.execute(FOUNDER, run)).toMatchObject({ state: 'pending_retry', code: 'ledger.reply_lost', settledAt: null });
+      Object.assign(ledger.ledger, { reverse });
+      tick(30_000);
+      expect(await desk.resolve()).toBe(1);
+      expect(await desk.get('1')).toMatchObject({ state: 'posted', reversingTxId: REVERSING, code: null });
+      expect(ledger.sent.map(({ key }) => key)).toEqual([KEY, KEY]);
+      expect(ledger.bookings()).toBe(1);
+    },
+  );
+
+  // Catches: an approved reversal that nobody takes up again after a restart, or one that is sent on after it is settled.
+  it('a crash after it was booked and before that was written down: taken up after the restart, booked once, and then left alone', async () => {
+    const all = setup();
+    const { desk, store, ledger, tick } = all;
+    const run = await approved(all);
+    const update = store.update.bind(store);
+    store.update = async (requestNo, fn) => {
+      if (ledger.sent.length > 0) throw new Error('stopped here');
+      return update(requestNo, fn);
+    };
+    await expect(desk.execute(FOUNDER, run)).rejects.toThrow('stopped here');
+    store.update = update;
+    expect(await desk.get('1')).toMatchObject({ state: 'posting', attempts: 1 });
+    tick(60_000);
+    expect(await desk.resolve()).toBe(1);
+    expect(await desk.get('1')).toMatchObject({ state: 'posted', reversingTxId: REVERSING });
+    tick(7 * 60_000);
+    expect(await desk.resolve()).toBe(0);
+    expect((await desk.execute(FOUNDER, run)).state).toBe('posted');
+    expect(ledger.sent).toHaveLength(2);
+    expect(ledger.bookings()).toBe(1);
+  });
+
+  // Catches: one approval more than was needed, or a second send while the first one is still on its way.
+  it('pressed twice at once it goes out once, and with another approval it is refused', async () => {
+    const all = setup();
+    const { desk, ids, ledger } = all;
+    const run = await approved(all);
+    const states = (await Promise.all([desk.execute(FOUNDER, run), desk.execute(FOUNDER, run)])).map(({ state }) => state);
+    expect(states).toContain('posted');
+    expect(ledger.sent).toHaveLength(1);
+    const other = { requestNo: '1', ...ids.propose('1', ask.reason, ask.caseRef) };
+    await expect(desk.execute(FOUNDER, other)).rejects.toMatchObject({ code: 'ops.reversal_state_illegal' });
+    expect(ids.consumed()).toBe(1);
+  });
 });
