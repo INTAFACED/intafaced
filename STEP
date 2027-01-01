@@ -1,8 +1,3 @@
 const p = await home('phone'), pg = p.page;
-const b = pg.getByRole('button',{name:'Sign it'}).locator('visible=true').last();
-const attr = await b.evaluate(e=>e.outerHTML.slice(0,300));
-const box = await b.boundingBox();
-const at = await pg.evaluate(([x,y])=>{const e=document.elementFromPoint(x,y); return e.outerHTML.slice(0,200)}, [box.x+box.width/2, box.y+box.height/2]);
-await b.focus(); await pg.keyboard.press('Enter'); await pg.waitForTimeout(8000);
-const txt = await pg.locator('body').innerText();
-return attr+'\n'+JSON.stringify(box)+'\n'+at+'\n'+(txt.match(/20 USDC[\s\S]{0,200}/)?.[0]);
+const all = await pg.getByText('Sign it',{exact:true}).evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect(); const h=e.closest('button,[role=button]')||e; return r.y+' '+h.outerHTML.slice(0,200)}));
+return JSON.stringify(all,null,1);
