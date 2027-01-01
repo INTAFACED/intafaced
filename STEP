@@ -1,1 +1,1 @@
-print(1)
+await at2(page, '/uc/account', 2000); await page.getByRole('button', { name: /^Write to us/ }).first().click().catch(() => {}); await at2(page, '/trade/futures?symbol=BTC-PERP', 3000); const s = page.getByRole('combobox', { name: /Search/ }).first(); await page.keyboard.press('Control+k'); await kit.wait(600); await page.keyboard.type('am i safe?'); await kit.wait(2000); print('ASK', (await sq(page, 900)));
