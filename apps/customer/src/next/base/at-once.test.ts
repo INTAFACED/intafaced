@@ -129,7 +129,19 @@ it('a market order goes only with their yes to it, and never for more than their
 // Catches: an old yes, to limit orders alone, read as one to market orders, or a changed entry in the browser letting more out than anybody may choose.
 it('reads only a yes that was given, for what it was given', () => {
   expect(agreedIn('limit 10000 ticket book chart')).toEqual({ market: false, most: '10000' });
-  for (const yes of [{ market: true, most: '2500' }, { market: false, most: '0.5' }]) expect(agreedIn(agreedAs(yes))).toEqual(yes);
-  for (const no of [null, true, '', 'market 100', 'limit market 10000.01 ticket book chart', 'limit 0 ticket book chart', 'limit market -5 ticket book chart'])
+  for (const yes of [
+    { market: true, most: '2500' },
+    { market: false, most: '0.5' },
+  ])
+    expect(agreedIn(agreedAs(yes))).toEqual(yes);
+  for (const no of [
+    null,
+    true,
+    '',
+    'market 100',
+    'limit market 10000.01 ticket book chart',
+    'limit 0 ticket book chart',
+    'limit market -5 ticket book chart',
+  ])
     expect([no, agreedIn(no)]).toEqual([no, null]);
 });

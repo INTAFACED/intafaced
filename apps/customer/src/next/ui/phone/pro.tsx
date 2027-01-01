@@ -669,7 +669,9 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
                 ) : null}
               </>
             )}
-            {way === 'market' && v.worst ? <Fact name="Worst price">{[priced(m, v.worst), slipSaid(v)].filter(Boolean).join(' · ')}</Fact> : null}
+            {way === 'market' && v.worst ? (
+              <Fact name="Worst price">{[priced(m, v.worst), slipSaid(v)].filter(Boolean).join(' · ')}</Fact>
+            ) : null}
             {v.fee ? <Fact name="Est. fee">{costs(v.fee)}</Fact> : null}
             {!selected && sums.margin != null ? <Fact name="Margin">{cash(sums.margin)}</Fact> : null}
             {!selected && !(against && !v.liquidation.after && !v.noLiquidationAfter) ? (

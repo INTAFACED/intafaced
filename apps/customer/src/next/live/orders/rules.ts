@@ -962,7 +962,9 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     ...(draft.kind === 'market' ? { filled: ifThere } : {}),
     slippage: filled?.slippage ?? null,
     worst: draft.kind === 'market' && !draft.spread ? price : null,
-    ...(draft.kind === 'market' && !draft.spread && price === atUsual ? slipOf(capOf(draft.slip ?? f.slips?.open, f.capBps), f.capBps) : {}),
+    ...(draft.kind === 'market' && !draft.spread && price === atUsual
+      ? slipOf(capOf(draft.slip ?? f.slips?.open, f.capBps), f.capBps)
+      : {}),
     fee,
     ...(feeParts?.venueFee ? { feeParts: { venue: feeParts.venueFee.amount, platform: feeParts.builderFee?.amount ?? '0' } } : {}),
     inAndOut: inAndOut(depth, size, taker === null ? null : sumDecimals([taker, builderBps ?? '0'])),

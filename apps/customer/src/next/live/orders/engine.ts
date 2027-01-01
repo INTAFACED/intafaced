@@ -41,7 +41,22 @@ import { partsInCents } from '../../base/exits';
 import { goodUntil } from '../../base/good-until';
 import type { OwnSlips } from '../../base/slippage';
 import { stopNoun } from '../../base/stop-words';
-import type { AtOnce, Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Problem, Refused, Reviewed, Short, Underway } from '../../plug';
+import type {
+  AtOnce,
+  Draft,
+  Guard,
+  Hold,
+  Known,
+  Live,
+  MarketId,
+  Outcome,
+  Preview,
+  Problem,
+  Refused,
+  Reviewed,
+  Short,
+  Underway,
+} from '../../plug';
 import type { Rules } from '../../plug/rest';
 import type { Allow, Offered } from '../access';
 import { cell } from '../cell';

@@ -412,7 +412,9 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
           {v.price && draft.do !== 'protect' && draft.do !== 'change order' ? (
             <Tell name={priceIs(draft, v)}>{priced(m, v.price)}</Tell>
           ) : null}
-          {v.worst && draft.do !== 'protect' ? <Tell name="Worst price">{[priced(m, v.worst), slipSaid(v)].filter(Boolean).join(' · ')}</Tell> : null}
+          {v.worst && draft.do !== 'protect' ? (
+            <Tell name="Worst price">{[priced(m, v.worst), slipSaid(v)].filter(Boolean).join(' · ')}</Tell>
+          ) : null}
           {v.fee ? <Tell name="Fee">{costs(v.fee)}</Tell> : null}
           {guards && v.size && v.exits?.stop ? (
             <Tell name="It sells">

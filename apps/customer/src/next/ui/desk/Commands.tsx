@@ -857,6 +857,7 @@ export function Commands({
     market,
     clickOn,
     clickOffered,
+    p.slippage,
     payOut,
     paySays,
   ]);

@@ -909,17 +909,17 @@ live/index.ts
   .platformFeeBps → up ×2
   .price → mark ×2 | value ×4
   .safeMoneyTarget → value.target | value
-  .said → value
   .sale → sale
   .send → sale | size.amount | size
   .signs → here
+  .slips → value
   .soFar → value
   .toAsk → keep
   .token → value ×2
   .told → told
   .tradingStays → up
   .usual → value ×2 | value.leverage
-  .value → value ×6 | up ×2
+  .value → value ×7 | up ×2
   .venue → up ×2
   .venueId → up
   .visits → value
@@ -944,6 +944,7 @@ live/index.ts
   =roomOf → value
   =runsNow → value
   =saysFrozen → value
+  =share → mul·floor | mul#0:bps
   =turnedDown → value
   =up → up
   =waiting → value
@@ -2614,6 +2615,8 @@ live/orders/aside.ts
   keptIn() → add#0:least | add#1:closing
   needed() → add#0:margin | add#1:waits | add#1:beside
   setAside() dec#0 → summary.equity | summary.free
+live/orders/at-once.ts
+  =mostOf → min#0:most | min#1:AT_ONCE_MOST
 live/orders/change.ts
   # of it has filled already → filled ×2
   .after → after
@@ -2735,7 +2738,6 @@ live/orders/engine.ts
   # of it filled at once. → filled ×2
   .again → before
   .at → trigger
-  .atOnce → AT_ONCE_MOST
   .by → by
   .covers → size
   .each → made
@@ -3192,6 +3194,7 @@ live/orders/rules.ts
   .aheadIfStop → makes
   .aheadIfTarget → makes
   .amount → add#0:net | add#1:brings
+  .at → mul·floor | mul#0:cap
   .before → liquidation.before | liquidation
   .bestAsk → ask ×2
   .bestBid → bid ×2
@@ -3242,7 +3245,7 @@ live/orders/rules.ts
   =behind → sub#0:at | sub#1:now | sub#0:now | sub#1:at
   =behindThen → sub#0:behind | sub#1:gone
   =buffered → size
-  =cap → slip ×2
+  =cap → slip ×2 | slips.open | slips ×2
   =change → sub#0:brings
   =closed → add#0:closed | add#1:closes
   =closes → sub#0:of | sub#1:bare
@@ -3292,7 +3295,7 @@ live/orders/rules.ts
   =own → stop | price | add#1:brings
   =part → size ×2
   =parts → market.lotSize | size | lotSize
-  =plain → margin
+  =plain → margin | slip | slips.open | slips
   =price → price ×2
   =pricesAway → feed.value
   =reached → liquidation
@@ -3368,6 +3371,22 @@ live/orders/so-far.ts
   walkSymbol() → funding ×2 | fees ×2
   wayOutBps() → add#0:taker | add#1:ours
   wholeAt() → add#0:net
+live/orders/spread-terms.ts
+  , about 30 seconds apart. Minimum total # → smallest
+  . Each piece allows up to #% from its own quote. Pri → mul·floor
+  .lot → lotSize ×2
+  .mark → mark.value ×2 | mark ×2
+  .minimum → minOrderNotional ×2
+  .minutes → spread
+  .slipBps → round·0·floor | min#1:mul·floor | mul#0:slip | mul#0:slips.open | mul#0:slips
+  .stop → stop
+  .total → size
+  .totalQty → size
+  .vary → spread
+  =description → size
+  =terms → spread
+  market orders of about # → each
+  pieces the minimum is # → smallest
 live/orders/still-trades.ts
   =does → startsAt.price
   =other → add#0:other
@@ -3382,8 +3401,8 @@ live/orders/turn.ts
   .equity → equity
   .fee → preview.fee | fee
   .size → size ×2
+  .slip → preview.slip | slip
   .value → value ×2 | add#0:more | add#1:kept | preview.value
-  .worst → preview.worst | worst
   =at → toStep#1:market
   =back → add#0:margin
   =bounds → price | intent.price
@@ -3395,6 +3414,7 @@ live/orders/turn.ts
   =moved → add#0:was | add#1:by
   =stop → stop ×2
   =target → target ×2
+  =worst → preview.worst | worst
   Close first → size
   Est. entry → price
   Est. exit → preview.price
@@ -6951,6 +6971,7 @@ ui/desk/drafts.ts
   DraftKeeper() load#0 → value
   DraftKeeper() load#1 → value
 ui/desk/index.tsx
+   the app. You can keep looking around here. Back to the desk → slippage
   .--one → max·1 | round#0:sharp
   .before → before
   .from → from
@@ -6965,7 +6986,7 @@ ui/desk/index.tsx
   =positions → value
   =prefix → value
   =recompare → before
-  =stop → stop
+  =stop → stops | stop
   =told → whole
   =watch → target ×2
   =windows → closed
@@ -7020,6 +7041,33 @@ ui/desk/look/walk.ts
   =at → target ×2
 ui/desk/margins.ts
   =one → value
+ui/desk/one-click-go.tsx
+  .amount → size
+  .crosses → price | value
+  .filled → filled
+  .price → worst
+  .stands → add#0:one
+  .watch → add#0:run
+  1-click → waits
+  =answered → waits
+  =byHand → lev
+  =filled → filled
+  =now → value
+  =rests → sub#0:size | sub#1:filled
+  =row → dataset.price | target
+  =sets → leverage | lev
+  =size → size
+  =stop → stop | cover.stop
+  =taken → cover.stop
+  =upTo → most
+  Close Buy Sell# → size
+  OneClickAsk() useState#0 → most
+  at # → price
+  at# → price ×2
+  rest wasn’t filled: the price went past # → worst
+  worst# → preview.worst
+  · target# → target
+  …Try again Take it back → words
 ui/desk/one-line.tsx
   .stop → stop
   readDeskTicketClaim() → best
@@ -7670,6 +7718,7 @@ ui/desk/parts/Ticket.tsx
   =none → stop
   =of → noBetter#0:mul·floor | mul#0:equity | mul#1:share
   =own → ownIfStop
+  =part → stops
   =safeOn → p.safeMoney
   =safeOrBillsUnread → p.safeMoney
   =safeSetting → p.safeMoney
@@ -7700,6 +7749,7 @@ ui/desk/parts/Ticket.tsx
   Mark → mark ×2
   None at size → room | trigger
   Now → before.free | before
+  OrderTicket() useEffect#0 → stops ×2
   Spread# → inAndOut.spread
   Take profit .set → targetTo
   Take profit → trigger
@@ -7958,6 +8008,23 @@ ui/desk/protection.ts
   sameReduction() cmp#0 → size ×2
   sameReduction() cmp#1 → size | mul·floor | mul#0:size
   sameReduction() → effect ×2
+ui/desk/slippage.tsx
+   of an order or a close unfilled. Stop losses keep their own → most ×2 | most.close
+  , market closes #. → close.slip | most
+  .close → most | close.slip
+  .open → open ×2 | most.open | most | open.slip
+  .range → mul·floor | mul#0:most
+  =inPercent → mul·floor | mul#0:share
+  =most → most
+  =now → slippage ×2
+  =read → most
+  =wrong → open
+  Limit # → most
+  Market orders → open | most.open | most
+  Max slippage → slippage
+  Max slippage: market orders #, market closes → open.slip | open | most.open | most
+  set=<Limits → slippage
+  · Market closes → most
 ui/desk/waits/index.tsx
   # with a line at ## → mark | price
   =all → waits
@@ -11421,8 +11488,10 @@ ui/phone/sure.tsx
   =m → risk
   =pairs → from | neg#0:amount | to | arrives
   =red → stop
+  =s → sale
   =safeDip → safeMoney
   =safeOn → safeMoney
+  =sale → money.sale
   =sum → x ×2 | many·8
   =typed → x
   =was → before
@@ -13286,6 +13355,7 @@ ui/desk/last-picture.ts → 0 | 1
 ui/desk/look-up.ts → 0 | 1
 ui/desk/look/Field.tsx → 0 | 1
 ui/desk/margins.ts → 1 | 0
+ui/desk/one-click-go.tsx → 10 | 1
 ui/desk/parts/ActivityNotice.tsx → 10 | 0
 ui/desk/parts/Book.tsx → 15 | 5
 ui/desk/parts/ContextPanels.tsx → 8 | 4
@@ -13325,6 +13395,7 @@ ui/desk/parts/scans.ts → 9 | 9
 ui/desk/parts/tape-from.ts → 1 | 0
 ui/desk/protection.ts → 4 | 2
 ui/desk/shortcuts.ts → 1 | 0
+ui/desk/slippage.tsx → 0 | 2
 ui/desk/waits/index.tsx → 11 | 7
 ui/desk/wishes.ts → 3 | 0
 ui/door/back-in.tsx → 1 | 1
