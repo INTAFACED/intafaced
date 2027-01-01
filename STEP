@@ -1,7 +1,6 @@
-await P.page.goto('https://app.local-test.invalid/home');
-await P.page.waitForTimeout(6000);
-await P.page.getByRole('button', { name: 'Activity' }).or(P.page.getByRole('link', { name: 'Activity' })).last().click();
-await P.page.waitForTimeout(5000);
-await P.snap('activity');
+await P.page.goto('https://app.local-test.invalid/uc/account');
+await P.page.waitForTimeout(7000);
+await P.snap('your-account');
 const b = await P.page.locator('body').innerText();
-return { url: P.page.url(), s: b.slice(0, 1500).replace(/0x[0-9a-fA-F]{4,}/g, '0x…') };
+const btns = await P.page.getByRole('button').filter({ visible: true }).evaluateAll((e) => e.map((b) => b.innerText.replace(/\n/g, ' ').slice(0, 60)));
+return { s: b.slice(-1500).replace(/0x[0-9a-fA-F]{4,}/g, '0x…'), btns: btns.slice(0, 60) };
