@@ -1,5 +1,2 @@
-await page.getByRole('textbox',{name:/I am not located/}).count().catch(()=>0);
-await page.getByLabel(/I am not located/).check(); await page.waitForTimeout(500);
-await page.getByRole('button',{name:/Hold to move \$100/}).click({delay:2500}); await page.waitForTimeout(12000);
-await t.snap('to-spending-done');
-print(JSON.stringify(await kit.pressable(page)).slice(1200,2600)); const x=await page.locator('body').innerText(); print(x.slice(x.indexOf('Spending'),x.indexOf('Spending')+200)); print(x.slice(-900));
+await page.waitForTimeout(3000); await t.snap('spending-arrived');
+const x=await page.locator('body').innerText(); print(x.slice(x.indexOf('You can spend'),x.indexOf('You can spend')+200)); print(x.slice(x.indexOf('Spending\nMoney you'),x.indexOf('Spending\nMoney you')+60)); print(x.slice(x.indexOf('Month by month'),x.indexOf('Tax reports')));
