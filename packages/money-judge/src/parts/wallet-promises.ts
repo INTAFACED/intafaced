@@ -411,6 +411,7 @@ export class WalletPromises implements Part {
       if (first !== null && isMore) book.taken(deal.who, first, { what: name, deals: all.map((o) => o.deal) });
       this.backNotAbove(all);
       this.keepsWard(all, at);
+      if (!at.isNew) this.stillKeeps(all, at);
       return;
     }
     if (heard.is === 'nothing') for (const o of all) o.unheard ??= at.from;
@@ -430,23 +431,39 @@ export class WalletPromises implements Part {
     this.noIsRight(all, heard.code, at);
   }
   /**
-   * Once "off" is answered nothing new is agreed to, and never more in a day than they said. A first yes is held against what is so now. What is agreed to
-   * stays agreed to, whatever they say later, and the answer to it can have got lost. So a yes that is said again is held against what was so at some moment
-   * since the service first had it: never off all that time, nothing that contradicted it before, and no more than the highest limit since.
+   * The same yes again: whoever never heard the first one asks once more. What is agreed to stays agreed to, whatever they say later, so this is held against
+   * what was so since the service first had it: never off all that time, nothing that contradicted it before, and no more than the highest limit since.
    */
-  private keepsWard(all: readonly Order[], { from, limit: atOnce, isNew, there }: Began): void {
+  private stillKeeps(all: readonly Order[], { from, there }: Began): void {
     const { who } = sure(all[0]).deal;
     const ward = this.wardOf(who);
     const name = all.map((o) => o.deal.name).join(', ');
-    this.book.must('5 off', who.frozen.between(from, Date.now()).includes(false), () => `${name} got a yes while everything is frozen`);
-    const isOn = ward.off.between(isNew ? from : Math.min(from, there), Date.now()).includes(false);
-    this.book.must('5 off', isOn, () => `${name} was agreed to while all is off`);
+    const isOn = ward.off.between(Math.min(from, there), Date.now()).includes(false);
+    this.book.must('5 off', isOn, () => `${name} was agreed to again, and all was off since it was asked first`);
     this.book.must(
       '3 free',
-      !(isNew ? this.isHeld(who) : this.isHeld(who, there)),
+      !this.isHeld(who, there),
+      () => `${name} was agreed to again, and something contradicted it before it was asked first`,
+    );
+    const limit = mostSince(ward, there, Date.now());
+    if (limit !== null)
+      this.book.keepsDays(
+        all.map((o) => o.deal),
+        limit,
+      );
+  }
+  /** Once "off" is answered nothing new is agreed to, and never more in a day than they said. */
+  private keepsWard(all: readonly Order[], { from, limit, isNew }: Began): void {
+    const { who } = sure(all[0]).deal;
+    const name = all.map((o) => o.deal.name).join(', ');
+    this.book.must('5 off', who.frozen.between(from, Date.now()).includes(false), () => `${name} got a yes while everything is frozen`);
+    if (!isNew) return;
+    this.book.must(
+      '3 free',
+      !this.isHeld(who),
       () => `${name} was agreed to, and something that contradicts it can still leave the wallet`,
     );
-    const limit = isNew ? atOnce : mostSince(ward, there, Date.now());
+    this.book.must('5 off', this.wardOf(who).off.between(from, Date.now()).includes(false), () => `${name} was agreed to while all is off`);
     const today = (o: Order): boolean => o.gives === null && o.terms.validFrom === null;
     if (limit !== null)
       this.book.keepsDays(
