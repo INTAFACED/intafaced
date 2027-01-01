@@ -1,8 +1,6 @@
 const ph = await open('phone'); const p = ph.page; const out = [];
-await p.getByRole('button', { name: /^Bitcoin BTC/ }).first().click(); await p.waitForTimeout(2000);
-out.push({ coin: (await p.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(x=>/Buy|Sell|Long|Short|Trade/i.test(x)) });
-await ph.snap('24-coin');
-await p.getByRole('button', { name: /^(Long|Trade|Buy)/ }).last().click(); await p.waitForTimeout(2000);
-await ph.snap('25-sheet');
-out.push({ sheet: (await p.getByRole('dialog').last().innerText().catch(()=>'(none)')).slice(0,700), buttons: (await p.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(-20) });
-return out;
+const review = p.getByRole('button', { name: 'Review', exact: true }).last();
+const st = { disabled: await review.isDisabled(), dialogs: await p.getByRole('dialog').count() };
+if (!st.disabled) { await review.click(); await p.waitForTimeout(1500); st.after = (await p.getByRole('dialog').last().innerText()).slice(0,300); st.focus = await p.evaluate(()=>[document.activeElement.tagName, document.activeElement.value ?? null]); }
+await ph.snap('26-sheet-review-empty');
+return st;
