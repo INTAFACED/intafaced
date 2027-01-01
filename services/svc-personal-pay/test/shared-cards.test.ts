@@ -210,9 +210,9 @@ it('the second person pays out of the owner’s wallet up to the limit, and abov
   expect(await w.balance(ada)).toBe(left);
   const { asks } = await list(ada);
   expect(asks).toMatchObject([{ id: dear.id, card: id, who: 'rio', payee: 'Warung Ibu Sari', amount: '500' }]);
-  // Their phone hears of it once, and nobody else's does.
-  expect((await money.tells(ada.id)).map((one) => ({ ...one }))).toEqual([{ kind: 'card_asks', units: '500000000' }]);
-  expect(await money.tells(rio.id)).toEqual([]);
+  // svc-money took the question for their phone. What was never asked isn't told.
+  const told = await w.app.sql<{ id: string }[]>`SELECT id FROM spends WHERE ask_told_at IS NOT NULL`;
+  expect(told.map((one) => one.id)).toEqual([dear.id]);
   // Nobody but the owner answers, and nobody signs in their place.
   const answer = await yes(ada, dear);
   expect(await w.no(rio, CARD_ASK_ANSWER, answer)).toBe('404 personal_pay.not_found');
