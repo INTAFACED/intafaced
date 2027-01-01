@@ -1,0 +1,2 @@
+console.log('hello');
+console.log((await page.locator('body').innerText()).slice(0,2500));
