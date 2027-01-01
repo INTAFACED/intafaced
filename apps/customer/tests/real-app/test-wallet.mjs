@@ -53,7 +53,7 @@ function tokenAnswers(chainId, owner, token) {
  */
 export async function installTestWallet(
   page,
-  { chainId, tokens = [], privateKey = generatePrivateKey(), rpcUrl = null, nodes = {}, name = TEST_WALLET.name },
+  { chainId, tokens = [], privateKey = generatePrivateKey(), rpcUrl = null, nodes = {}, name = TEST_WALLET.name, already = false },
 ) {
   // `nodes` connects the wallet to more networks, {chainId: rpcUrl}, the way a real wallet holds several (the stack's
   // second TEST chain, where a bridge mints): on each it signs and sends, and passes unanswered reads to that node.
@@ -166,7 +166,7 @@ export async function installTestWallet(
   });
   // The wallet remembers that it authorised this page across navigations and reloads, as a real one does, so the app's
   // eth_accounts restore finds the account again. A new page starts unauthorised.
-  let authorised = false;
+  let authorised = already;
   await page.exposeFunction('__testWalletAuthorised', (next) => {
     if (next !== undefined) authorised = next;
     return authorised;

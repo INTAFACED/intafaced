@@ -1,4 +1,4 @@
-import { expect } from './journey.mjs';
+import { expect, test } from './journey.mjs';
 import { signIn } from './desk.mjs';
 import { toUnits } from './stack.mjs';
 import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
@@ -124,12 +124,13 @@ export async function openToTrade(page, who, privateKey, weight = STEP_WEIGHT, n
 
 export async function secondDesk(page, privateKey) {
   const { chainId } = await venueInfo();
-  await installTestWallet(page, { chainId, privateKey });
+  await installTestWallet(page, { chainId, privateKey, already: true });
   await page.goto('/trade/futures');
   await expectFront(page, 'next');
-  const connect = ticket(page).getByRole('button', { name: new RegExp(`^${OPENS}$`) });
-  await connect.click({ timeout: 30_000 });
-  await expect(connect, 'the wallet opened').toHaveCount(0, { timeout: 30_000 });
+  // Nobody presses anything.
+  await expect(ticket(page).getByRole('button', { name: /^Allow trading/ })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/is closed/)).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('second-tab.png') });
 }
 
 /**
