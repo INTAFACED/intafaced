@@ -1,5 +1,2 @@
-const box=page.getByRole('textbox',{name:'Product and price'});
-const out=[];
-for (const part of ['Signals room','Signals room 2','Signals room 25','Signals room 25 a month','Logo design']) { await box.fill(part); await page.waitForTimeout(500); const txt=await page.locator('body').innerText(); out.push(part+' => '+txt.slice(txt.indexOf('What customers see'), txt.indexOf('What customers see')+140).replace(/\n/g,' | ')); if(part==='Logo design') await t.snap('g-gp-noprice'); }
-await box.fill('Signals room 25 a month'); await page.waitForTimeout(700); await t.snap('g-gp-typed');
-return out.join('\n');
+await page.keyboard.press('Enter'); await page.waitForTimeout(5000); await t.snap('g-gp-made');
+return (await page.locator('body').innerText()).slice(100,3000) + '\n----\n' + JSON.stringify(await kit.pressable(page)).slice(0,3000);
