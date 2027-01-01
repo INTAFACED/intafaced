@@ -239,7 +239,7 @@ export class Watch {
       const [taken, now] = await Promise.all([network.taken(some, final), network.taken(some, newest)]);
       await Promise.all(
         some.map(async (one) => {
-          const it = sql`wallet = ${one.wallet} AND nonce = ${one.nonce} AND over_at IS NULL AND went IS NULL`;
+          const it = sql`wallet = ${one.wallet} AND nonce = ${one.nonce} AND pay_to <> ${network.cards} AND over_at IS NULL AND went IS NULL`;
           if (!taken.has(nameOf(one))) {
             const seen = now.has(nameOf(one));
             await sql`UPDATE signatures SET seen = ${seen} WHERE ${it} AND seen <> ${seen}`;

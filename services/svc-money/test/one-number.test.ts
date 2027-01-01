@@ -440,3 +440,30 @@ it('a shared card and a payment with it count beside a number of the wallet that
   expect((await held.signs({ ...dear, to: ATTACKER, amount: '100' })).no).toBeNull();
   expect(await held.used()).toBe('1000');
 });
+
+// Catches: an ordinary payment that takes a card, or a yes to a payment with one, out of the count when it goes, because its number has the same 32 bytes.
+it('what goes under a number of the wallet says nothing about a card or a yes that was signed under the same one', async () => {
+  const [pay, CARDS] = [payOnceAddress(USD).toLowerCase(), moreCardsAddress(payOnceAddress(USD)).toLowerCase()];
+  const [card, yes, late] = [rich(), rich(), rich()];
+  // All three can still go when the small payment does.
+  for (const [who, to] of [
+    [card, CARDS],
+    [yes, pay],
+  ] as const) {
+    const small = payment('1');
+    expect((await who.signs(small)).no).toBeNull();
+    expect((await who.signs({ ...small, to, amount: '600' })).no).toBeNull();
+    await goes(who.wallet, small);
+    expect(await who.used()).toBe('601');
+    expect((await who.signs({ ...small, to, amount: '1000' })).no).toBe('over_day');
+    expect((await who.signs(payment('400'))).no).toBe('over_day');
+    expect((await who.signs(payment('399'))).no).toBeNull();
+  }
+  // And a yes under a number that is used up already.
+  const small = payment('1');
+  expect((await late.signs(small)).no).toBeNull();
+  await goes(late.wallet, small);
+  expect((await late.signs({ ...small, to: pay, amount: '1000' })).no).toBe('over_day');
+  expect((await late.signs({ ...small, to: pay, amount: '999' })).no).toBeNull();
+  expect(await late.used()).toBe('1000');
+});
