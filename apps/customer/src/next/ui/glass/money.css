@@ -715,7 +715,9 @@
 /* Its words go on in a second line where trades stand beside it, in the same height. */
 .money .v-coins .v-group .name {
   white-space: normal;
+  text-wrap: pretty;
   line-height: 13px;
+  padding-block: 1px;
 }
 .money .v-held .v-row ~ .v-group {
   margin-top: 7px;

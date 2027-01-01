@@ -6051,6 +6051,7 @@ ui/columns/money.tsx
   =START → from
   =all → ahead
   =coins → to | from | most
+  =hasIdeas → ideas
   =need → needs
   =s → v
   =tall → min·13 | min#1:max·8
