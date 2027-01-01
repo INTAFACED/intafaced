@@ -11,6 +11,7 @@ await pg.waitForTimeout(800);
 await pg.locator('input[aria-label="Worth"]').first().fill('600');
 await pg.waitForTimeout(800);
 await p.snap('s-form');
+const as=pg.getByRole('button',{name:'Allow stops'}); if(await as.count()){ await p.snap('s-allowstops'); await as.click(); await pg.waitForTimeout(3000);}
 await pg.getByRole('button',{name:'Review',exact:true}).click();
 await pg.waitForTimeout(2000);
 const al=pg.getByRole('button',{name:'Allow trading'}); if(await al.count()){ await al.click(); await pg.waitForTimeout(3000);}
