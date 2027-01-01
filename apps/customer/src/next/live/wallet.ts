@@ -17,7 +17,7 @@ import { cell } from './cell';
 import { chosenOf } from './chosen';
 import { api, choice, made, madeWallet, passkeyHere, signIn, userId, wallet, walletNow } from './services';
 import type { Get } from './store';
-import { closedWords, foundShut, isShut, shutWallet, walletName } from './wallet-shut';
+import { shutWords, foundShut, isShut, shutWallet, walletName } from './wallet-shut';
 
 const OWN = 'INTAFACED wallet';
 const FIRST = 'INTAFACED wallet with a passkey';
@@ -155,7 +155,7 @@ export function shutNow(
     own = wallets.find(isOurs);
   return {
     name,
-    words: connecting?.provider === one.provider ? `Waiting for ${name}. Confirm there.` : closedWords(name),
+    words: connecting?.provider === one.provider ? `Waiting for ${name}. Confirm there.` : shutWords(name),
     other: own
       ? { words: `Use your ${OWN}`, start: async () => void (await use(own)) }
       : { words: 'Use another wallet', start: async () => pick(true) },

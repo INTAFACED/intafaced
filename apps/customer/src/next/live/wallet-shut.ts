@@ -14,5 +14,7 @@ export const foundShut = (rdns: string | null): void => shutWallet.set({ is: 'kn
 
 const SHOWN = 24;
 export const walletName = (name: string): string => name.trim().slice(0, SHOWN) || 'Your wallet';
-/** Where the balance would stand. A screen knows the sentence by its beginning (`ui/columns/state.tsx`). */
-export const closedWords = (name: string): string => `${name} is closed, so your balance can’t be read.`;
+/** Where the balance stands, with both ways on. A screen knows both sentences by their shape (`ui/columns/state.tsx`). */
+export const shutWords = (name: string): string => `${name} is closed, so your balance can’t be read.`;
+/** Everywhere else that waits for that wallet. */
+export const openWords = (name: string): string => `Open ${name} to see it.`;

@@ -547,7 +547,7 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
     had = useHad(),
     gap = useGap(plug.account),
     shutNext = useShut(plug),
-    /** The balance can't be there before they open it. */ shut = all === null && m.is === 'now' ? shutNext : null,
+    shut = m.is === 'now' ? shutNext : null,
     total = all === null ? null : Number(all),
     would = useWould((t) => t.total),
     soon = would !== null && all !== null && m.is === 'now',

@@ -122,12 +122,12 @@ function Total({ span }: { span: Span }): JSX.Element {
         )}
       </strong>
       <p>
-        {shut && has === null ? (
-          <ShutWallet next={shut} />
-        ) : then && has ? (
+        {then && has ? (
           <span>now {cash(has)}</span>
         ) : at ? (
           <span className={at.tone}>{at.more}</span>
+        ) : shut ? (
+          <ShutWallet next={shut} />
         ) : had || (why ?? out) ? (
           why === null && unread.length > 1 && out ? (
             <Unread all={unread} />

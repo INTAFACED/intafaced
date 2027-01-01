@@ -58,7 +58,7 @@ import {
 } from './services';
 import { all, derive, has, live, LOADING, map, perKey, perObject, reached, type Answer, type Get } from './store';
 import { dollarFee } from './trades-of';
-import { closedWords } from './wallet-shut';
+import { openWords } from './wallet-shut';
 
 // ---------------------------------------------------------------- whose
 
@@ -88,7 +88,7 @@ export function own<T>(key: (owner: string) => string, load: Load<T>, everyMs = 
   return (get) => {
     const { address, unknown, shut, unread } = get(owner);
     if (address) return answered(get(of(address)));
-    if (shut) return { missing: 'unread', why: closedWords(shut) };
+    if (shut) return { missing: 'unread', why: openWords(shut) };
     if (unread) return NO_ANSWER;
     if (unknown) {
       const soon = get(probably);

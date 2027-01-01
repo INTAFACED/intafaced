@@ -190,8 +190,12 @@ export function Wallet() {
           <div className="grow" />
           <small>Reconnecting…</small>
         </div>
-      ) : !v && shut ? (
-        <ShutWallet next={shut} press="" />
+      ) : shut ? (
+        <>
+          {v && <strong>{lies!.all === null ? '…' : <Cash of={lies!.all} />}</strong>}
+          {last && <small>{last.from}</small>}
+          <ShutWallet next={shut} press="" />
+        </>
       ) : (
         <Buffered of={a}>
           {v && (

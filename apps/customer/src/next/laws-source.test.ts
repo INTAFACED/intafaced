@@ -7102,7 +7102,7 @@ ui/desk/parts/Markets.tsx
   Position → size | leverage | room
   Unrealized PnL → openProfit
   Wallet() cash#0 → made
-  Wallet() → from
+  Wallet() → from ×2
   WatchPanel() useState#0 → max·24
   Withdrawable → withdrawable
   equity=<EquityCurve → equity
@@ -12774,7 +12774,7 @@ ui/desk/parts/Lists.tsx → 0 | 1
 ui/desk/parts/LookOnly.tsx → 3 | 3
 ui/desk/parts/Margin.tsx → 1 | 1
 ui/desk/parts/MarketPeek.tsx → 4 | 1
-ui/desk/parts/Markets.tsx → 18 | 9
+ui/desk/parts/Markets.tsx → 18 | 10
 ui/desk/parts/PortfolioRisk.tsx → 18 | 25
 ui/desk/parts/PriceStudy.tsx → 5 | 2
 ui/desk/parts/RecordedTrade.tsx → 1 | 2

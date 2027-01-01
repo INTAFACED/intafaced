@@ -278,26 +278,29 @@ function AccountBox() {
     <Card title={p.borrowed ? accountWord(p.borrowed.address) : 'Trading account'}>
       {visits ? (
         <GuestDoor says="No account open. Prices, charts and books here are live." />
-      ) : !a && shut ? (
-        <ShutWallet next={shut} press="" />
       ) : (
-        <Buffered of={s}>
-          {a && (
-            <>
-              <h2>{lies!.all === null ? '…' : cash(lies!.all)}</h2>
-              {lies!.parts.map(({ name, of, cents }) => (
-                <Pair key={name} name={name}>
-                  <Cash of={of} says={cents} />
-                </Pair>
-              ))}
-              <Pair name="Available">{gets(wholeOf(a).free)}</Pair>
-              <Pair name="Margin used">{cash(wholeOf(a).marginUsed)}</Pair>
-              <Pair name="Unrealized PnL">{cash(a.openProfit, true)}</Pair>
-              {!a.unread?.includes('withdrawable') && <Pair name="Withdrawable">{gets(a.withdrawable)}</Pair>}
-              {wholeMissingSays(a, cash) && <p className="warn">{wholeMissingSays(a, cash)}</p>}
-            </>
+        <>
+          {shut && <ShutWallet next={shut} press="" />}
+          {(a || !shut) && (
+            <Buffered of={s}>
+              {a && (
+                <>
+                  <h2>{lies!.all === null ? '…' : cash(lies!.all)}</h2>
+                  {lies!.parts.map(({ name, of, cents }) => (
+                    <Pair key={name} name={name}>
+                      <Cash of={of} says={cents} />
+                    </Pair>
+                  ))}
+                  <Pair name="Available">{gets(wholeOf(a).free)}</Pair>
+                  <Pair name="Margin used">{cash(wholeOf(a).marginUsed)}</Pair>
+                  <Pair name="Unrealized PnL">{cash(a.openProfit, true)}</Pair>
+                  {!a.unread?.includes('withdrawable') && <Pair name="Withdrawable">{gets(a.withdrawable)}</Pair>}
+                  {wholeMissingSays(a, cash) && <p className="warn">{wholeMissingSays(a, cash)}</p>}
+                </>
+              )}
+            </Buffered>
           )}
-        </Buffered>
+        </>
       )}
       {p.mode === 'watching' && p.glance && <AccountGlance feed={p.glance} />}
       {p.mode !== 'watching' && connected && !visits && (
