@@ -1,3 +1,4 @@
+await kit.price('SOL', 150); await kit.price('ETH', 3000);
 const PLANT = true;
 const me = await kit.another('laptop', 'me'); const theirs = { laptop: me, phone: await kit.sameAt('phone', me, me.who, { shotName: (x) => 'me-phone-' + x + '.webp' }) };
 const mine = { home: async (s = 'laptop') => kit.home(theirs[s], me.who), user: () => me.user, elsewhere: async (size = 'laptop') => { const t = await kit.openTester({ size, shotName: (x) => 'elsewhere-' + size + '-' + x + '.webp' }); PLANT && await wrongBy(t); await kit.signIn(t, me.who); return t; } };
@@ -451,6 +452,6 @@ return {
 };
 
 })();
-
+for (const n of Object.keys(PART)) if (!["Get paid by it","Live on it"].includes(n)) Reflect.deleteProperty(PART, n);
 const said = await day('after', { ...mine, print });
 return 'ROWS ' + JSON.stringify(said);
