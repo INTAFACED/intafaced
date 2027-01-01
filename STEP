@@ -1,5 +1,5 @@
 t = await open('phone'); const p=t.page; 
-await p.getByRole('button',{name:'Allow trading'}).click(); await p.waitForTimeout(9000); await t.snap('ladder-allowed');
+await p.getByRole('button',{name:'Allow stops'}).click(); await p.waitForTimeout(9000); await t.snap('ladder-stops');
+const btns=(await p.locator('button:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').trim()+(e.getAttribute('aria-disabled')==='true'||e.disabled?' (off)':'')).filter(Boolean))).slice(-4).join(' | ');
 const a=(await p.locator('body').innerText()).replace(/\n+/g,' · ');
-const btns=(await p.locator('button:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').trim()+(e.getAttribute('aria-disabled')==='true'||e.disabled?' (off)':'')).filter(Boolean))).slice(-6).join(' | ');
-return {a: a.slice(a.indexOf('Long SOL with'), a.indexOf('Long SOL with')+900), btns};
+return {a: a.slice(a.indexOf('Long SOL with'), a.indexOf('Long SOL with')+400), btns};
