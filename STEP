@@ -1,14 +1,1 @@
-await P.page.getByLabel(/^Amount/).last().fill('50');
-await P.page.waitForTimeout(2000);
-await P.page.getByRole('button', { name: 'Review', exact: true }).last().click();
-await P.page.waitForTimeout(4000);
-await hold(P, 'Hold to request withdrawal');
-await P.page.waitForTimeout(22000);
-const pick = async () => (await P.page.locator('body').innerText()).split('Protected money\n').slice(-1)[0].replace(/0x[0-9a-fA-F]{4,}/g, '0x…');
-const pending = (await pick()).slice(0, 250);
-await P.page.getByRole('button', { name: 'Stop everything' }).last().click();
-await P.page.waitForTimeout(5000);
-await P.snap('stop-review');
-const rev = await pick();
-const h = await P.page.getByRole('button', { name: /^Hold|^Stop everything/ }).allInnerTexts();
-return { pending, rev: rev.split('Stop everything').slice(1).join('Stop everything').slice(0, 700), h };
+return (await P.page.locator('body').innerText()).split('Protected money\n').slice(-1)[0].replace(/0x[0-9a-fA-F]{4,}/g, '0x…').slice(-1400);
