@@ -7,7 +7,9 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { answersTo } from '../../base/answer-to.ts';
 import { dollars } from '../../base/dollars.ts';
 import type { Market, Plug } from '../../plug.ts';
+import { plain } from '../columns/kit.tsx';
 import { tellPressed } from '../columns/landed.ts';
+import { useLeft } from '../columns/left.ts';
 import { price as shown, useFeed, usePlug, useShell, val } from '../desk/core.tsx';
 import { AGREED_PHONE, useOneClick } from '../desk/one-click-on.ts';
 import { deskOf, exitsOf, MOST, named, orderOf, press, STAYS_MS, warm, WHY } from '../desk/one-click-send.ts';
@@ -111,26 +113,33 @@ export function HoldSaid(): JSX.Element | null {
     { scope } = useOneClick(true),
     said = useSyncExternalStore(desk.watch, desk.said),
     told = val(useFeed(toldOf(p))),
-    answered = said?.scope === scope && !!answersTo(said.waits, told);
-  useEffect(() => {
-    if (answered && desk.said() === said) desk.say(null);
-  }, [desk, said, answered]);
+    { hear } = useLeft(p),
+    /** The answer that came after all: it stands here until it was read, and then the coin's page needn't tell it again. */
+    answers = said?.scope === scope ? answersTo(said.waits, told) : undefined;
   useEffect(() => {
     if (!said || said.is === 'going' || said.is === 'no') return;
     const t = setTimeout(() => desk.said() === said && desk.say(null), said.is === 'placed' ? STAYS_MS : 5_000);
     return () => clearTimeout(t);
   }, [desk, said]);
-  if (!said || said.scope !== scope || answered) return null;
+  if (!said || said.scope !== scope) return null;
   return (
     <div className="p-said" role={said.is === 'no' ? 'alert' : 'status'} data-is={said.is}>
-      <span>{dollars(said.words)}</span>
+      <span>{answers ? plain(answers.map((one) => one.words).join(' ')) : dollars(said.words)}</span>
       {said.back ? (
         <button type="button" className="f-cut" onClick={said.back}>
           {said.is === 'no' ? 'Try again' : 'Take it back'}
         </button>
       ) : null}
       {said.is === 'going' ? null : (
-        <button type="button" className="p-x" aria-label="Dismiss notification" onClick={() => desk.say(null)}>
+        <button
+          type="button"
+          className="p-x"
+          aria-label="Dismiss notification"
+          onClick={() => {
+            if (answers) hear(answers);
+            desk.say(null);
+          }}
+        >
           ×
         </button>
       )}
@@ -169,11 +178,12 @@ export function HoldSwitch({ m }: { m: Market }): JSX.Element | null {
             stand over the button. Every other order still opens its review.
           </p>
           <div>
-            <button type="button" onClick={() => ask(false)}>
+            <button type="button" className="press" onClick={() => ask(false)}>
               Keep it off
             </button>
             <button
               type="button"
+              className="press"
               onClick={() => {
                 tick(6);
                 shelf.set(AGREED_PHONE);

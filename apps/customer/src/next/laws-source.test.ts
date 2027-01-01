@@ -11270,7 +11270,7 @@ ui/phone/pro-book.tsx
 ui/phone/pro-hold.tsx
   .line → price
   .now → value
-  =answered → waits
+  =answers → waits
   …Try again Take it back → words
 ui/phone/pro-pick.tsx
   onChange=<select → target.value | target

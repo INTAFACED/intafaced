@@ -380,6 +380,10 @@
     color: var(--w2);
     text-wrap: pretty;
   }
+  & .press {
+    --bh: 44px;
+    --bf: 13px;
+  }
   & > div {
     display: grid;
     grid-template-columns: 1fr 1fr;

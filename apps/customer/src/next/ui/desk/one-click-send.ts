@@ -253,7 +253,12 @@ async function send(p: Plug, m: Market, one: Ready, hands: Hands, desk: Desk): P
       if (back) return takes();
       return say('placed', words, { back: takes });
     }
-    if (answer.result === 'unanswered') return no(answer.words, answer.presses);
+    // The words of a whole review stand before it: here the order in a few is enough.
+    if (answer.result === 'unanswered')
+      return no(
+        answer.words.startsWith(read.words + ' Sent at') ? `${what}.${answer.words.slice(read.words.length)}` : answer.words,
+        answer.presses,
+      );
     if (answer.code === 'next.stopped') return gone();
     if (REVIEWED_INSTEAD.has(answer.code)) {
       desk.say(null);

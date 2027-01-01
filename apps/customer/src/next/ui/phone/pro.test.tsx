@@ -5,7 +5,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { still } from '../../base/still.ts';
-import type { Account, Draft, Known, Market, Order, Plug, Position, Preview, Quote } from '../../plug.ts';
+import type { Account, Draft, Known, Market, Order, Plug, Position, Preview, Quote, Told } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Unsent } from '../../plug/unsent.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
@@ -18,10 +18,23 @@ const partial = <T,>(some: Partial<T>): T => some as T,
   is = <T,>(value: T): Known<T> => ({ is: 'known', value, at: 1 }),
   live = <T,>(value: T) => still(is(value)),
   none = live([] as never);
+const keptLive = () => {
+  const tell = new Set<() => void>();
+  let now = is<readonly Told[]>([]);
+  return {
+    read: () => now,
+    watch: (f: () => void) => (tell.add(f), () => void tell.delete(f)),
+    set: (all: readonly Told[]) => {
+      now = is(all);
+      tell.forEach((f) => f());
+    },
+  };
+};
 type Trade = Extract<Page, { k: 'trade' }>;
 const LONG: Trade = { k: 'trade', id: 'BTC', market: 'BTC-PERP', side: 'long' };
 let shelves: Record<string, never>;
 let orders: Readonly<Record<string, Unsent>>, root: Root, box: HTMLElement, opened: Any[];
+let became: ReturnType<typeof keptLive>;
 const send = vi.fn(),
   review = vi.fn();
 beforeEach(() => {
@@ -29,6 +42,7 @@ beforeEach(() => {
   localStorage.setItem('intafaced:switch:one-line', '0');
   orders = {};
   shelves = {};
+  became = keptLive();
   send.mockReset();
   review.mockReset();
 });
@@ -112,6 +126,7 @@ async function open(page: Trade = LONG, positions: Partial<Position>[] = [], wai
       } as never),
     review,
     send,
+    became,
     daily: partial<NonNullable<Plug['daily']>>({
       asset: () => live(partial<Asset>({ id: 'BTC', symbol: 'BTC', name: 'Bitcoin', markets: ['BTC-PERP'], future: 'BTC-PERP' })),
       assets: none,
@@ -294,4 +309,18 @@ it('tells the answer on a page of its own when Pro was closed', async () => {
   await later(50);
   expect(opened.at(-1)).toMatchObject({ k: 'done', out: { result: 'unanswered' }, draft: { price: '59998' } });
   expect(send).toHaveBeenCalledOnce();
+});
+// Catches: "no answer yet" that goes away in silence, so that nobody knows whether to send it again.
+it('says what became of an order that had no answer at first', async () => {
+  await ready();
+  await turnOn();
+  send.mockImplementation(
+    async (_, way) => (way.left(), { result: 'unanswered', words: 'TEST Sent at 11:00, no answer yet.', presses: ['one'] }),
+  );
+  await holdFor(900);
+  expect(box.querySelector('.p-said')!.textContent).toContain('Buy 0.05 BTC at 59,998. Sent at 11:00, no answer yet.');
+  await act(async () =>
+    became.set([{ market: 'BTC-PERP', at: Date.now(), review: 'one', words: 'It never reached the exchange.', reached: false }]),
+  );
+  expect(box.querySelector('.p-said')!.textContent).toContain('It never reached the exchange.');
 });
