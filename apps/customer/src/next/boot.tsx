@@ -12,7 +12,11 @@ import { openPlug } from './live';
 import { takeByMail } from './live/door/by-mail';
 import { catchPayLink } from './live/pay/link';
 import { attachRewindBelief } from './live/rewind-belief';
-import { followChoice } from './speech/app/follow';
+import { followChoice, speakChosen } from './speech/app/follow';
+import { chosen } from './speech/chosen';
+
+// Whoever chose Spanish gets it with the first picture. Should it not come, the app stands in English, and English waits for nothing.
+if (chosen() === 'es') await speakChosen();
 
 /**
  * Every figure of the plug in plain words, at `/home?plain`: the browser walk reads there what no room shows yet, such as what the
