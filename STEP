@@ -1,0 +1,5 @@
+await page.goto(page.url().replace(/(https:\/\/[^/]+).*/, '$1/my/pay'));
+await page.waitForTimeout(8000);
+await t.snap('pay-room');
+print(page.url(), (await page.locator('body').innerText()).slice(0, 2500));
+print('kit: ' + Object.keys(kit).join(' '), 'user: ' + Object.keys(user ?? {}).join(' '));
