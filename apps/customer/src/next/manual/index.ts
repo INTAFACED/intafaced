@@ -4,6 +4,7 @@ import type { Page } from './kinds.ts';
 import ask from './pages/ask.ts';
 import borrow from './pages/borrow.ts';
 import buyACoin from './pages/buy-a-coin.ts';
+import card from './pages/card.ts';
 import chart from './pages/chart.ts';
 import close from './pages/close.ts';
 import desk from './pages/desk.ts';
@@ -13,17 +14,21 @@ import firstTrade from './pages/first-trade.ts';
 import follow from './pages/follow.ts';
 import help from './pages/help.ts';
 import home from './pages/home.ts';
+import leaders from './pages/leaders.ts';
 import leverage from './pages/leverage.ts';
 import money from './pages/money.ts';
 import moveMoney from './pages/move-money.ts';
 import orderTypes from './pages/order-types.ts';
 import ownLimits from './pages/own-limits.ts';
 import pay from './pages/pay.ts';
+import payAShop from './pages/pay-a-shop.ts';
+import payYourself from './pages/pay-yourself.ts';
 import phone from './pages/phone.ts';
 import protectedMoney from './pages/protected.ts';
 import readAMarket from './pages/read-a-market.ts';
 import results from './pages/results.ts';
 import savings from './pages/savings.ts';
+import sell from './pages/sell.ts';
 import settings from './pages/settings.ts';
 import shareAndReplay from './pages/share-and-replay.ts';
 import shopPass from './pages/shop-pass.ts';
@@ -70,7 +75,12 @@ export const PAGES: readonly Page[] = [
   savings,
   borrow,
   pay,
+  payAShop,
   shopPass,
+  card,
+  payYourself,
+  sell,
+  leaders,
 ];
 export const pageOf = (id: string): Page | undefined => PAGES.find((one) => one.id === id);
 export const HEADS: readonly Head[] = PAGES.map(({ id, title, opens, asked }) => ({ id, title, opens, asked }));
