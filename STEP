@@ -1,9 +1,10 @@
 const L='en';
-const W = kit.within, sec = (x) => new Promise((r) => setTimeout(r, x * 1000)); await ph.ctx.close().catch(() => {});
-globalThis.ph = await home('phone'); const p = ph.page;
-await p.evaluate((l) => localStorage.setItem('if.speech', l), L); await p.goto(kit.PUBLIC + '/home'); await ph.settle(); await sec(2);
-await p.setViewportSize({ width: 1710, height: 980 }); await sec(3);
-globalThis.m = await p.context().newCDPSession(p); await m.send('Performance.enable');
-globalThis.mt = async () => Object.fromEntries((await m.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
-globalThis.m0 = await mt(); globalThis.at0 = Date.now();
-print(L, 'set up', await W(4000, p.evaluate(() => document.documentElement.lang + ' ' + innerWidth), 'stuck'));
+const W = kit.within, sec = (x) => new Promise((r) => setTimeout(r, x * 1000)); const p = ph.page; const { execSync } = await import('node:child_process');
+const sh = (x) => { try { return execSync(x, { timeout: 20000 }).toString(); } catch (e) { return 'E ' + String(e.stderr || e.message).slice(0, 200); } };
+const a = Date.now(); let back = false; const ask = p.evaluate(() => 1).then(() => { back = true; return Date.now() - a; }, (e) => e.message);
+await sec(3);
+if (!back) { const pid = Number(sh("ps -eo pid,pcpu,args --sort=-time | grep -- --type=renderer | grep -v grep | head -1 | awk '{print $1}'")); print('busy renderer', pid); print(sh(`sudo perf record -q -g -F 199 -p ${pid} -o /tmp/p.data -- sleep 3 2>&1 | tail -2; sudo perf report -i /tmp/p.data --no-children --stdio -g none --percent-limit 1 2>/dev/null | grep -v '^#' | head -25`)); }
+print(L, 'answered after', await W(60000, ask, 'not within 60 s').catch((e) => e.message), 'ms');
+const b = await W(5000, mt(), 'no metrics').catch((e) => print(e.message));
+if (b) print(L, ['TaskDuration', 'ScriptDuration', 'LayoutDuration', 'RecalcStyleDuration', 'LayoutCount', 'RecalcStyleCount', 'Nodes', 'JSEventListeners', 'JSHeapUsedSize'].map((k) => `${k} +${(b[k] - m0[k]).toFixed(2)}`).join(' '), 'in', Date.now() - at0, 'ms');
+if (b) globalThis.m0 = b; globalThis.at0 = Date.now();
