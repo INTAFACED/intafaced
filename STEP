@@ -1,6 +1,7 @@
-globalThis.laptopT = t
-t = await home('phone')
 const p = t.page
-await p.goto('https://app.local-test.invalid/my/pay'); await p.waitForTimeout(8000)
-await t.snap('39-pay-room')
-return {s:(await p.locator('body').innerText()).slice(0,1000), p:(await kit.pressable(p)).slice(0,600)}
+await p.getByRole('button',{name:/every week Next/}).evaluate(e=>e.click()); await p.waitForTimeout(3000)
+await t.snap('40-repeat-sheet')
+const stop = p.getByRole('button',{name:'Stop',exact:true})
+await stop.evaluate(e=>e.click()); await p.waitForTimeout(3000)
+await t.snap('41-being-stopped')
+return {s:(await p.locator('dialog[open], body').last().innerText()).slice(0,900), b:(await p.locator('body').innerText()).slice(0,300)}
