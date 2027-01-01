@@ -1,6 +1,17 @@
-await page.getByRole('button', { name: /^Review/ }).first().evaluate(e => e.click());
-await page.waitForTimeout(6000);
-await t.snap('pay-review');
+globalThis.hold = async (p, name) => {
+  const b = p.getByRole('button', { name }).first();
+  await b.evaluate(e => e.scrollIntoView({ block: 'center' }));
+  await p.waitForTimeout(600);
+  const r = await b.boundingBox();
+  await p.mouse.move(r.x + r.width/2, r.y + r.height/2);
+  await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up();
+};
+await hold(page, 'Hold to pay');
+await page.waitForTimeout(25000);
 const txt = await page.locator('body').innerText();
-const i = txt.indexOf('To an address');
-return { panel: txt.slice(i-60, i+700), names: (await page.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(x=>/hold|confirm|pay|send|back|edit/i.test(x)) };
+const b = globalThis.B;
+await b.page.goto('https://app.local-test.invalid/money'); await b.page.waitForTimeout(9000);
+const bt = await b.page.locator('body').innerText();
+await t.snap('pay-sent'); await b.snap('b-received');
+const i = txt.indexOf('Add money');
+return { a: txt.slice(0,250) + ' || ' + txt.slice(i, i+500), b: bt.slice(0,300) + ' || ' + bt.slice(bt.indexOf('Your wallet'), bt.indexOf('Your wallet')+200) + ' || ' + bt.slice(bt.indexOf('Recent transfers'), bt.indexOf('Recent transfers')+300) };
