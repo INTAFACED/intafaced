@@ -1,8 +1,11 @@
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=SOL-PERP'); await page.waitForTimeout(4000);
-await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
-await page.keyboard.type('trail sol 2%', { delay: 40 }); await page.waitForTimeout(1500);
-await t.snap('search-typed');
-print(await page.evaluate(() => document.activeElement.outerHTML.slice(0, 300)));
-await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
-print((await page.locator('dialog[open]').filter({visible:true}).allInnerTexts()).join('\n---\n').slice(0,1500));
-await t.snap('search-review');
+const send = page.locator('dialog[open]').filter({visible:true}).last().getByRole('button', { name: /Let SOL stop follow/ });
+if (await send.isVisible().catch(()=>false)) await send.click();
+else { await page.keyboard.press('Escape'); await page.keyboard.press('Control+k'); await page.keyboard.type('trail sol 2%', { delay: 40 }); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(2500); await page.locator('dialog[open]').getByRole('button', { name: /Let SOL stop follow/ }).last().click(); }
+await page.waitForTimeout(5000);
+print((await page.locator('dialog[open]').filter({visible:true}).allInnerTexts()).join('\n').slice(0,500));
+await kit.price('SOL', 155); await page.waitForTimeout(5000);
+await kit.price('SOL', 153.5); await page.waitForTimeout(5000);
+await page.keyboard.press('Escape');
+await t.go('/'); await page.waitForTimeout(4000);
+await t.snap('laptop-home');
+print((await page.locator('body').innerText()).split('\n').filter((l, i, a) => /stop/i.test(a.slice(Math.max(0,i-1), i+3).join(' '))).join(' | ').slice(0,1500));
