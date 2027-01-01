@@ -1,8 +1,9 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('tab', { name: 'From my wallet' }).click();
-await page.waitForTimeout(2500);
-await page.getByRole('textbox', { name: /You pay/ }).fill('5.05').catch((e)=>print(e.message));
-await page.waitForTimeout(2500);
+await page.getByRole('button', { name: /Show that it/ }).filter({visible:true}).click();
+await page.getByRole('button', { name: /^Put .* in it/ }).click({timeout:15000});
+await page.waitForTimeout(4000);
 print(await page.locator('.form').last().innerText());
-print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-8));
-await t.snap('swap');
+await page.getByRole('textbox', { name: /You pay/ }).fill('5.05');
+await page.getByRole('button', { name: /^Review/ }).click({timeout:15000});
+await page.waitForTimeout(4000);
+print(await page.locator('.form').last().innerText());
