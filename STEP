@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","4","A Province field popped up. Fine, pick mine."]);
+await globalThis.nc.do(print, ["press","565","1098"]);
