@@ -6,7 +6,7 @@
 //! the partner's word is on its way to the network. `arrived`: the partner has its dollars too. `cancelling`: it isn't paid and the dollars come back.
 //! `returned`: they are back. `cancelled`: they never left.
 use super::{
-    Bank, Deps, Json, Order, RETRY_MS, Refusal, SHOP_MS, SHOP_RETRY_MS, field, invalid, is_sure_no,
+    Bank, Deps, Json, Order, RETRY_MS, Refusal, SHOP_MS, SHOP_RETRY_MS, Verdict, field, invalid,
     load, may_pay, pg, unavailable, with,
 };
 use crate::automations::bank::{guests, positive, rail, shop, spends::Said, text};
@@ -373,9 +373,8 @@ impl Order {
                 Ok(Next::Again)
             }
             ("waiting", "held") => {
-                let stops = self.too_late(d.now().0)
-                    || may_pay(d, &self.user).as_ref().is_err_and(is_sure_no);
-                self.save(d, if stops { "cancelling" } else { "submitting" })?;
+                // Whether it may go is asked in `word`, right before the partner is.
+                self.save(d, "submitting")?;
                 Ok(Next::Again)
             }
             // Its word is there, and the network doesn't have it yet.
@@ -439,10 +438,15 @@ impl Order {
             return Err(invalid());
         }
         if field(&answer, "state")? == "missing" {
-            let stops =
-                self.too_late(d.now().0) || may_pay(d, &self.user).as_ref().is_err_and(is_sure_no);
-            if self.stage == "submitting" && stops {
-                self.save(d, "cancelling")?;
+            if self.stage == "submitting" {
+                let allowed = may_pay(d, &self.user);
+                // Read last, so that nothing between the two is missed.
+                let history = d.t.w.lock.pauses(&self.user, d.now().0).ok();
+                match self.verdict(d, history.as_ref(), allowed)? {
+                    Verdict::Goes => {}
+                    // Its dollars come back as with every other one that isn't paid.
+                    Verdict::Stops | Verdict::RanOut => self.save(d, "cancelling")?,
+                }
             }
             answer = match self.stage.as_str() {
                 "submitting" => self.hand_over(d, bank, &answer, head, Some(&payment))?,
