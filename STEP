@@ -1,7 +1,9 @@
-const W = kit.within, sec = (x) => new Promise((r) => setTimeout(r, x * 1000)); const p = ph.page;
-const c = globalThis.arm2 ??= await p.context().newCDPSession(p); await W(5000, c.send('Debugger.enable'), 'late').catch((e) => print(e.message));
-const c2 = globalThis.cpu2 ??= await p.context().newCDPSession(p);
-const alive = (ms = 4000) => W(ms, p.evaluate(() => 1), 'stuck').then(() => true, () => false);
-const dump = async (n) => { print(n, 'STUCK'); for (let k = 0; k < 7; k++) { const got = new Promise((r) => c.once('Debugger.paused', r)); c.send('Debugger.pause').catch(() => {}); const e = await W(4000, got, 'never paused').catch((x) => print(x.message)); if (e) { print('STACK ' + e.callFrames.slice(0, 22).map((f) => `${f.functionName || '(anon)'}@${f.url.split('/').pop()}:${f.location.lineNumber + 1}:${f.location.columnNumber}`).join(' < ')); if (k < 3) for (const f of e.callFrames.slice(0, 2)) for (const s of f.scopeChain.filter((x) => /local|block/.test(x.type))) print('  ' + s.type + ' ' + (await c.send('Runtime.getProperties', { objectId: s.object.objectId, ownProperties: true })).result.map((x) => x.name + '=' + String(JSON.stringify(x.value?.value ?? x.value?.description ?? null)).slice(0, 200)).join(', ').slice(0, 1500)); } await c.send('Debugger.resume').catch(() => {}); await sec(0.2); } await c.send('Runtime.terminateExecution').catch(() => {}); };
-let ok = true; for (let i = 0; i < 16 && ok; i++) { ok = await alive(); if (ok) await sec(1); }
-if (!ok) await dump('after the pause'); print('alive', ok);
+const L='es';
+const W = kit.within, sec = (x) => new Promise((r) => setTimeout(r, x * 1000)); await ph.ctx.close().catch(() => {});
+globalThis.ph = await home('phone'); const p = ph.page;
+await p.evaluate((l) => localStorage.setItem('if.speech', l), L); await p.goto(kit.PUBLIC + '/home'); await ph.settle(); await sec(2);
+await p.setViewportSize({ width: 1710, height: 980 }); await sec(3);
+globalThis.m = await p.context().newCDPSession(p); await m.send('Performance.enable');
+globalThis.mt = async () => Object.fromEntries((await m.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
+globalThis.m0 = await mt(); globalThis.at0 = Date.now();
+print(L, 'set up', await W(4000, p.evaluate(() => document.documentElement.lang + ' ' + innerWidth), 'stuck'));
