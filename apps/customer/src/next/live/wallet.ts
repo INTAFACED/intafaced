@@ -173,7 +173,8 @@ export async function use(one: DiscoveredWallet): Promise<'used' | 'declined' | 
     if (userId.read() !== user) return 'silent';
     const { status: now, connected: held, problem } = walletNow.read();
     if (now !== 'connected' || held?.provider !== one.provider) {
-      if (status === 'connected' && before && now !== 'connected') await wallet.connect(before);
+      // While another one is being asked since, that is the one they want.
+      if (status === 'connected' && before && now === 'disconnected') await wallet.connect(before);
       return problem === 'connectRejected' ? 'declined' : 'silent';
     }
   }
