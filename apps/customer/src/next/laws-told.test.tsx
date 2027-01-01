@@ -3542,10 +3542,10 @@ The whole trade at its auto-sells → −$383.22
 Their auto-sell, # → −3.2% | 3,025.0
 Their target, # → +9.4% | 3,420.0
 They got in at → 3,126.5 | 0.0%
-This close alone @ glass activity → +$85.91 | −$63.93
-This close alone @ glass line → +$85.91 | −$63.93
-This close alone @ glass stories → +$85.91
-This close alone @ phone line → +$85.91 | −$63.93
+Final close PnL @ glass activity → +$85.91 | −$63.93
+Final close PnL @ glass line → +$85.91 | −$63.93
+Final close PnL @ glass stories → +$85.91
+Final close PnL @ phone line → +$85.91 | −$63.93
 This closes your long → 50,250 | +2.53%
 Time @ desk book → 151.30 | 0.37 | 3,127.4 | 0.3700
 Time @ desk whole → 50,250 | 0.37000
@@ -3709,7 +3709,7 @@ You add to your short → 151.30 | −3.07%
 You added → +$2,814.40
 You are up # in ~ → $73.49
 You can use # @ glass swap → $7,011.11 | $25 | $100 | $500 | $1,000 | $5,000
-You can use # @ glass trade → $6,829.86 | $100 | $500 | $1,000 | $5,000 | $7,011.11 | $7,313.18
+You can use # @ glass trade → $4,896.56 | $100 | $500 | $1,000 | $5,000 | $7,011.11 | $7,313.18
 You can use # @ phone swap → $7,011.11
 You can use # @ phone trade → $4,896.56 | $7,011.11
 You can use # in trading → $7,011.11
@@ -3966,7 +3966,7 @@ your wallet → $1.00
 ~, ~ UTC → $10,802.64
 ~, ~ to ~, held ~ → +$83.94
 ~, ~ to ~, ~, held ~ @ glass deal → −$66.22
-~, ~ · the whole trade, after fees → +$83.94 | −$66.22
+~, ~ · Net PnL → +$83.94 | −$66.22
 · # stop → 2%
 · #d @ desk funding → −$0.52
 · #d @ desk history → $15.47
@@ -4185,8 +4185,8 @@ Target hit → +$892.50
 The exchange then closes it by force at → 169.98 | 167.43
 The time, or a move of every price · If everything falls # → 10%
 The time, or a move of every price · If everything rises # → 14%
-This close alone @ glass line → +$85.91
-This close alone @ phone line → +$85.91
+Final close PnL @ glass line → +$85.91
+Final close PnL @ phone line → +$85.91
 Today @ phone activity → −$2.90
 Traded @ phone coin → $87.4M | $455M
 Traded in #h @ glass coin → $87M | $455M
@@ -4213,7 +4213,7 @@ Worth @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 
 XRP @ glass home → +2.67%
 Year @ glass worth → $14,168.73 | +$498.77
 Yesterday @ phone activity → +$80.05
-You can use # @ glass trade → $6,829.86 | $100 | $500 | $1,000 | $5,000 | $7,011.11
+You can use # @ glass trade → $4,896.56 | $100 | $500 | $1,000 | $5,000 | $7,011.11
 You get @ glass swap → $479.88
 You get @ phone swap → $479.88
 You get about @ glass exit → $874.52 | $1,062.23
@@ -4244,7 +4244,7 @@ rose and @ glass markets → 3
 to → 157.00
 worth @ glass trade → $8,542.50
 worth @ phone trade → $8,542.50
-~, ~ · the whole trade, after fees → +$83.94
+~, ~ · Net PnL → +$83.94
 · Worst change # → +$561.46
 `;
 const TRUE_THEN = `
@@ -4435,8 +4435,8 @@ Target @ glass sure → +$443.65 | +$59.88
 Target @ phone trade → 3% | 5% | 8% | 12%
 Target at # estimated from now @ phone sure → 55,500, | +$443.65
 The exchange then closes it by force at → 169.98 | 167.43
-This close alone @ glass line → +$85.91
-This close alone @ phone line → +$85.91
+Final close PnL @ glass line → +$85.91
+Final close PnL @ phone line → +$85.91
 Today @ phone activity → −$2.90
 Traded @ phone coin → $87.4M | $455M
 Traded in #h @ glass coin → $87M | $455M
@@ -4460,7 +4460,7 @@ Worth @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 
 XRP @ glass home → +2.67%
 Year @ glass worth → $14,168.73 | +$498.77
 Yesterday @ phone activity → +$80.05
-You can use # @ glass trade → $6,829.86 | $100 | $500 | $1,000 | $5,000 | $7,011.11
+You can use # @ glass trade → $4,896.56 | $100 | $500 | $1,000 | $5,000 | $7,011.11
 You get @ glass swap → $479.88
 You get @ phone swap → $479.88
 You get about @ glass exit → $874.52 | $1,062.23
@@ -4490,7 +4490,7 @@ rose and @ glass markets → 3
 to → 157.00
 worth @ glass trade → $8,542.50
 worth @ phone trade → $8,542.50
-~, ~ · the whole trade, after fees → +$83.94
+~, ~ · Net PnL → +$83.94
 `;
 const TRUE_LATER = `
  @ desk holding → $2.00 | $10.00 | $50.00 | $1,752.77 | $7,011.11 | 144.2
@@ -5246,9 +5246,9 @@ The price since then → +$331.50 | −$330.79
 The week from ~ was your worst week, # → −$318.56
 The whole trade @ glass stories → −$51.48
 This also closes your ETH long # now. → 1.9
-This close alone @ glass line → +$85.91
-This close alone @ glass stories → −$49.87
-This close alone @ phone line → +$85.91
+Final close PnL @ glass line → +$85.91
+Final close PnL @ glass stories → −$49.87
+Final close PnL @ phone line → +$85.91
 Thursday ~ @ glass home → −$62.20
 Thursday ~ @ phone activity → −$62.20 | +$106.30
 Thursday ~, #, # of # won → +$54.80 1 1 | +$106.30 1 1 | −$62.20 0 1
@@ -5480,7 +5480,7 @@ would have been @ phone money → $800
 ~ should receive → $146.25
 ~, ~ to ~, ~, held ~ @ glass deal → −$279.64 | −$66.22
 ~, ~ to ~, ~, held ~ @ phone deal → −$279.64
-~, ~ · the whole trade, after fees → +$83.94
+~, ~ · Net PnL → +$83.94
 `;
 // No ETH position remains in calm(). What fits uses its own 1× again. The 3,127.5 ask plus 50 bps, rounded down
 // to the tick, gives 3,143.1. At the $500 cap that buys 0.1590 ETH, so margin is $499.75. The previous 8× gave $62.47.
@@ -6510,9 +6510,9 @@ You have # SOL free to sell. → 0
 You have # in dollars → $0.00
 You have now → $0.00
 You made # since ~ → $0.00
-You need # more in your trading account for this size. @ desk sure → $175.38 | $160.32 | $300.81 | $225.19
+You need # more in your trading account for this size. @ desk sure → $175.38 | $160.32 | $300.81 | $225.19 | $1,500.74
 You need # more in your trading account for this size. @ desk whole → $11.63
-You need # more in your trading account for this size. @ glass if → $175.38 | $160.32 | $300.81 | $225.19
+You need # more in your trading account for this size. @ glass if → $175.38 | $160.32 | $300.81 | $225.19 | $1,500.74
 You need # more in your trading account for this size. @ phone trade → $51.20
 You paid in ~ → $0.00
 You sell: # → 1.2
@@ -6597,7 +6597,7 @@ All your places together → $13,793.91
 At a price → 1 | 5
 At auto-sell from entry → −$293.58
 At auto-sell from now · est. after fees → −$539.91
-At or above @ glass trade → $11 | 5
+At or above @ glass trade → $11 | 1
 At the target, # → −4.5% | −6.4%
 At worst @ asked what → −$11,533.23 | −$3,325.49
 Auto-close @ phone trade → +1.9% | −0.1%
@@ -6811,9 +6811,9 @@ glass sure protect: All of it → $12,345.67
 glass sure protect: Free to use → $7,011.11
 glass trade BTC BTC-PERP short 900 5 51200 48000: , or press on the chart → 5
 glass trade BTC BTC-PERP short 900 5 51200 48000: at → 3% | 5%
-glass trade ETH ETH-PERP long 500: , or press on the chart → 5
+glass trade ETH ETH-PERP long 500: , or press on the chart → 1
 glass trade ETH ETH-PERP long 500: at → 3% | 5%
-glass trade SOL SOL-PERP short 40 153 157: , or press on the chart → 5
+glass trade SOL SOL-PERP short 40 153 157: , or press on the chart → 1
 glass trade SOL SOL-PERP short 40 153 157: at → 3% | 5%
 glass worth: Year → $0.00
 phone add: Send USDC on Base Sepolia to → 1717

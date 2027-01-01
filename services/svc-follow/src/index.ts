@@ -1,9 +1,9 @@
 import { JetStreamEventBus } from '@intafaced/events';
+import { DRAWN } from '@intafaced/follow-contract/drawn';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { buildApp } from './app.js';
 import { readSettings } from './env.js';
 import { Besides } from './beside.js';
-import { DRAWN } from './drawn.js';
 import { DrawnReader } from './drawn-reader.js';
 import { Follows } from './follows.js';
 import { Looks } from './looks.js';

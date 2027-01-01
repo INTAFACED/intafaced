@@ -11,6 +11,10 @@ export default {
   ],
   reads: ['position', 'protection', 'price', 'account'],
   changes: ['message'],
+  on: {
+    desktop: 'apps/customer/src/next/ui/alerts/TellHere.tsx#TellHost',
+    phone: 'apps/customer/src/next/ui/alerts/TellHere.tsx#TellHost',
+  },
   code: ['services/svc-trade/src/venue/urgent-notice-math.ts', 'apps/customer/src/next/live/lines/urgent-notice.ts'],
   marks: ['urgent-notice'],
   proof: ['apps/customer/src/next/live/lines/urgent-notice.test.ts', 'services/svc-notify/src/venue-urgent-notice-notify.test.ts'],

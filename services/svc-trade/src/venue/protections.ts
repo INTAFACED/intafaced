@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import type { TypedDataDefinition } from 'viem';
 import type { PrivateKeyAccount } from 'viem/accounts';
 import { add, compare, formatAmount, max, min, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { AuthError, type Principal } from '@intafaced/auth';
+import { AuthError, refuseKeys, type Principal } from '@intafaced/auth';
 import { JurisdictionError } from '@intafaced/contracts/trpc';
 import { sleep } from '@intafaced/contracts/sleep';
+import { onlyThePersonLoosens } from '@intafaced/contracts/trpc';
 import { movedLimitPrice } from '@intafaced/contracts/venue-price';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertPlaceEligible } from '../spot/place-eligibility.js';
@@ -74,7 +75,9 @@ export type ProtectionErrorCode =
   | 'trade.breakeven_history_short'
   | 'trade.breakeven_foreign_stop'
   | 'trade.trigger_move_not_offered'
-  | 'trade.trigger_not_resting';
+  | 'trade.trigger_not_resting'
+  | 'trade.account_frozen_self'
+  | 'trade.freeze_unavailable';
 
 export class ProtectionError extends Error {
   constructor(
@@ -777,6 +780,8 @@ export class VenueProtections implements AgentUse {
       return { restsOn: 'venue', actionKey: answer.actionKey, prepared: answer.prepared, reused: answer.reused };
     }
 
+    // From here on nobody signs any more: our engine closes the position with the permission they gave it once.
+    refuseKeys(principal);
     assertTradingLevel(principal, 'place_order');
     if (this.deps.freeze && (await this.deps.freeze.frozen(principal.userId))) {
       throw new ProtectionError('trade.protection_agent_unapproved', 'your account is frozen, so no engine protection can be armed', 409);
@@ -983,7 +988,9 @@ export class VenueProtections implements AgentUse {
         409,
       );
     }
-    const role = order.trigger.role;
+    const { role, price: from } = order.trigger;
+    if (role === 'stop_loss')
+      onlyThePersonLoosens(principal, order.side === 'sell' ? compare(triggerPrice, from) < 0 : compare(triggerPrice, from) > 0);
     if (compare(triggerPrice, ZERO) <= 0 || triggerPrice % market.tickSize !== ZERO)
       bad(`the trigger price must be on ${symbol}'s tick (${formatAmount(market.tickSize)})`);
     const now = this.priceOf(market, order.trigger.source);
@@ -1166,14 +1173,29 @@ export class VenueProtections implements AgentUse {
   }
 
   async cancel(principal: Principal, id: string): Promise<ProtectionView> {
+    refuseKeys(principal);
     const row = await this.deps.store.get(principal.userId, id);
     if (!row) throw new ProtectionError('trade.protection_unknown', 'no engine protection with that id on your account', 404);
+    if (row.status === 'armed') await this.assertMayGo(principal.userId);
     if (!(await this.deps.store.move(row.id, 'armed', 'cancelled', this.deps.now()))) {
       const now = await this.deps.store.get(principal.userId, id);
       if (now?.status === 'cancelled') return engineView(now, null);
       throw new ProtectionError('trade.protection_final', `that protection is already ${now?.status ?? 'gone'}`, 409);
     }
     return engineView((await this.deps.store.get(principal.userId, id))!, null);
+  }
+
+  /** In a frozen account no stop is taken off a trade, whoever asks, and without an answer about that it stays too. */
+  private async assertMayGo(userId: string): Promise<void> {
+    const frozen = this.deps.freeze ? await this.deps.freeze.frozen(userId).catch(() => null) : false;
+    if (frozen === false) return;
+    throw frozen
+      ? new ProtectionError('trade.account_frozen_self', 'your account is frozen, so this stop stays. You can still close the trade', 423)
+      : new ProtectionError(
+          'trade.freeze_unavailable',
+          'whether your account is frozen could not be read just now, so this stop stays. Try again in a minute',
+          503,
+        );
   }
 
   private priceOf(market: UserVenueMarket, source: ProtectionSource): Amount | null {

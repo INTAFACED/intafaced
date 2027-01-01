@@ -737,7 +737,7 @@ const lapsesAt = ({ expiresAtMs, signedExpiryMs }: PreparedVenueAction): number 
 };
 
 /**
- * The owner's wallet signs this one order itself, and it only closes: no newer proof that the wallet is theirs is needed than that very signature, which is
+ * The owner's wallet signs this one action itself, and it only closes a trade or pays back a loan: no newer proof that the wallet is theirs is needed than that very signature, which is
  * checked before anything leaves. Only where they proved it before, so nobody asks for another person's. A frozen account couldn't give a new proof.
  */
 const provesItself = (
@@ -748,7 +748,7 @@ const provesItself = (
   why.code === 'trade.wallet_connection_expired' &&
   signer?.role === 'owner' &&
   signer.address.toLowerCase() === owner.toLowerCase() &&
-  closesAtOnce(intent);
+  (closesAtOnce(intent) || intent.kind === 'repay');
 const expired = ({ signedExpiryMs }: PreparedVenueAction, at: number): boolean => signedExpiryMs !== undefined && at >= signedExpiryMs;
 
 const withdrawnOutcome = (row: StoredVenueAction): VenueSubmitOutcome | null =>
@@ -3170,27 +3170,26 @@ export class UserVenueDoor {
 
   /**
    * Whether a cancel may take no stop and no target of an open trade with it. In a frozen account a yes to that isn't enough: whoever froze it may not be
-   * the one who presses. No answer counts as frozen where the wallet signs a cancel only because every key has ended. What our own engine tidies up isn't meant.
+   * the one who presses. `unread`: what counts where nobody can say whether it is frozen. What our own engine tidies up isn't meant.
    */
   private async exitsStay(
     userId: string,
-    { signer, intent }: Pick<PreparedVenueAction, 'signer' | 'intent'>,
-    { venue: { venue }, caller }: { readonly venue: ConnectedUserVenue; readonly caller: DoorCaller },
+    intent: VenueIntent,
+    { caller, unread }: { readonly caller: DoorCaller; readonly unread: boolean },
   ): Promise<boolean> {
     const read = this.deps.tradingRestriction;
     if (!read || (intent.kind !== 'cancel_order' && intent.kind !== 'cancel_orders') || !personPresses(caller)) return false;
     return read.read(userId).then(
       (gates) => gates.selfFrozen,
-      () => signer.role === 'owner' && venue.ownerSignsCloses === true,
+      () => unread,
     );
   }
 
-  /** Asked again of what was made ready before: the freeze can have come since, and no yes from before it counts. */
+  /** Asked again of what was made ready before: the freeze can have come since, and no yes from before it counts. Without an answer they stay as well. */
   private async assertExitsStay({ userId, prepared }: StoredVenueAction, caller: DoorCaller): Promise<void> {
     if (prepared.intent.kind !== 'cancel_order' && prepared.intent.kind !== 'cancel_orders') return;
-    const venue = await this.venue();
-    if (await this.exitsStay(userId, prepared, { venue, caller }))
-      await this.assertStopKept(venue, prepared.account, { userId, intent: prepared.intent, replacedBy: null, allStay: true });
+    if (await this.exitsStay(userId, prepared.intent, { caller, unread: true }))
+      await this.assertStopKept(await this.venue(), prepared.account, { userId, intent: prepared.intent, replacedBy: null, allStay: true });
   }
 
   private businessKey(intent: VenueIntent, actionKey: string | null | undefined): string {
@@ -3426,7 +3425,7 @@ export class UserVenueDoor {
   /** Asked right before it is handed in: the freeze can have come while it was checked and signed. Why it waits, or null. */
   private async heldByFreeze(row: StoredVenueAction, caller: DoorCaller): Promise<unknown> {
     const { userId, prepared } = row;
-    const asked = heldInFreeze(prepared.intent) === null ? this.assertExitsStay(row, caller) : this.assertIdentityAdmits(userId, prepared);
+    const asked = Promise.all([this.assertExitsStay(row, caller), this.assertIdentityAdmits(userId, prepared)]);
     return asked.then(
       () => null,
       (error: unknown) => error,
@@ -3708,7 +3707,9 @@ export class UserVenueDoor {
         : venue.venue.practice && venue.venue.protectsEachFill && group && group.entry.timeInForce !== 'IOC';
       if (protect) finalIntent = { ...finalIntent, protectEachFill: true };
     }
-    const allStay = !existing?.signature && (await this.exitsStay(principal.userId, { signer, intent: finalIntent }, { venue, caller }));
+    // Without an answer only a key of this sign-in goes on, and only where less stop isn't asked for.
+    const unread = signer.role === 'owner' || req.removesStop === true || isApiKeyPrincipal(principal);
+    const allStay = !existing?.signature && (await this.exitsStay(principal.userId, finalIntent, { caller, unread }));
     if (!existing?.signature && (allStay || (req.removesStop !== true && !opts.agentAccount && !isApiKeyPrincipal(principal))))
       await this.assertStopKept(venue, account, {
         userId: principal.userId,
@@ -3719,9 +3720,7 @@ export class UserVenueDoor {
     if (finalIntent.kind === 'schedule_cancel')
       finalIntent = this.scheduleCancelIntent(venue, finalIntent, existing?.prepared.intent ?? null);
     if (existing) {
-      if (existing.signature === null && (finalIntent.kind === 'approve_agent' || heldInFreeze(finalIntent) !== null)) {
-        await this.assertIdentityAdmits(principal.userId, { intent: finalIntent });
-      }
+      if (existing.signature === null) await (identityCheck ?? this.assertIdentityAdmits(principal.userId, { intent: finalIntent }));
       finalIntent = await this.storedFees(principal, existing, finalIntent);
       const again = this.reuse(existing, account, signer, finalIntent);
       if (existing.signature !== null) return again;
@@ -4960,6 +4959,11 @@ export class UserVenueDoor {
         if (recorded.claimCleared === true) claim.cleared = true;
         if (!recorded.recorded) return { actionKey: key, outcome: recorded.outcome, readBack: readBackOf(p, recorded.outcome) };
         throw markedBeforeSending(held);
+      }
+      // Its answer was lost, and by now something that trades by itself can have this account. It would open beside that.
+      if (row.signature && !(await this.deps.store.mayGoAgain(signed, this.deps.now()))) {
+        const outcome: VenueSubmitOutcome = row.lastOutcome ?? { definite: false, reason: 'already_submitted' };
+        return { actionKey: key, outcome, readBack: readBackOf(p, outcome) };
       }
       // Only after this exit has been authorised and recorded. The practice exchange also
       // checks any piece that was signed before the schedule could be turned off.

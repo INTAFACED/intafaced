@@ -209,19 +209,12 @@ pub fn with<T>(
     pool: &Store,
     f: impl FnOnce(&mut postgres::Client) -> Result<T, Refusal>,
 ) -> Result<T, Refusal> {
-    let pool = pool.pool().map_err(db)?;
-    let borrowed = pool.held_here();
-    pool.with_session_client(|client| {
-        let result = f(client)?;
-        // A raw query group inside a lock must still own its session
-        // when it hands control back to the operation. A transaction
-        // above has its own acknowledgement from COMMIT.
-        if borrowed {
-            client.check_connection().map_err(|e| pg(&e))?;
-        }
-        Ok(result)
-    })
-    .map_err(db)?
+    // The query's own acknowledgement decides the result, including a
+    // committed write followed by a disconnect during session cleanup.
+    pool.pool()
+        .map_err(db)?
+        .with_session_client(f)
+        .map_err(db)?
 }
 
 pub fn find(c: &mut impl GenericClient, space_id: &str) -> Result<Option<Space>, Refusal> {

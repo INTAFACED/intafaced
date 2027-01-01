@@ -44,7 +44,7 @@ async function isPractice(client: { request(asked: { method: 'web3_clientVersion
 }
 
 /**
- * On a practice network of ours nobody can buy the coins for the network's fee, so whoever opens protected money finds them in their own wallet. The
+ * On a practice network of ours nobody can buy the coins for the network's fee, so whoever begins to use protected money finds them in their own wallet. The
  * main key gets none: as for real, the wallet pays for it. The node itself is asked whether it is a practice network, and any other gives nothing.
  */
 export function practiceFees({

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/personal-pay-contract';
+import type { Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { signWith, until, usd, World, type Human } from './support/world.js';
@@ -258,6 +259,120 @@ it('what went out a moment before says that it can’t be called back', async ()
   await until('it to arrive', () => got(gil, hal), { good: (all) => all.length === 1 });
   await both();
   expect(await got(gil, hal)).toHaveLength(1);
+});
+
+// Catches: "nothing was sent" because one node no longer knows a payment that another one still has, and a payment that we send again by ourselves.
+it.each(['arrives', 'is left alone'])('what was handed in and forgotten by a node says that it can still arrive, and %s', async (then) => {
+  const one = then === 'arrives' ? 'a' : 'b';
+  const [ria, sol] = [await w.person(`ria_${one}`, { dollars: 61 }), await w.person(`sol_${one}`)];
+  // So that the contract for links is there.
+  const first = await newLink(ria, '1');
+  await w.ok(ria, call.LINK_SIGN, first);
+  await w.until('the first link to be open', () => w.link(ria, first.code), 'open');
+  const [pay, link] = [await words(ria, `sol_${one}`, '5'), await newLink(ria, '7')];
+  const outOf = async () => {
+    const rows = await w.app.sql<{ sent_tx: Hex | null; sent_at: Date | null }[]>`
+      SELECT sent_tx, sent_at FROM payments WHERE given = ${pay.id} UNION ALL SELECT sent_tx, sent_at FROM links WHERE code = ${link.code}`;
+    return rows.map(({ sent_tx, sent_at }) => ({ tx: sent_tx, at: sent_at?.getTime() ?? 0 }));
+  };
+  /** Each has had its turn again since then. */
+  const turn = async () => {
+    const before = Date.now();
+    await until('both to have their turn', outOf, { good: (all) => all.every(({ at, tx }) => tx === null || at > before) });
+  };
+  const says = async () => {
+    expect(await w.payment(ria, pay.id)).toMatchObject({ state: 'sending', waitsFor: 'left_before_freeze', can: ['stop'] });
+    expect(await w.payment(ria, pay.id)).not.toHaveProperty('heldBack');
+    expect(await w.link(ria, link.code)).toMatchObject({ state: 'sending', waitsFor: 'left_before_freeze' });
+    expect(await w.link(ria, link.code)).not.toHaveProperty('heldBack');
+    for (const id of [pay.id, link.body.signatures[0]?.id ?? ''])
+      expect(await w.ok(ria, call.OUTCOME_READ, { at: { id } })).toMatchObject({ answer: 'not_certain_yet' });
+  };
+  await w.chain.automine(false);
+  await w.ok(ria, call.PAYMENT_SIGN, pay);
+  await w.ok(ria, call.LINK_SIGN, link);
+  const handedIn = await until('both to be handed in', outOf, { good: (all) => all.every(({ tx }) => tx !== null) });
+  // It is written down a moment before the network gets it.
+  const onNetwork = () => Promise.all(handedIn.map(({ tx }) => w.chain.read.getTransaction({ hash: tx ?? '0x' }).catch(() => null)));
+  const calls = (await until('the network to have both', onNetwork, { good: (all) => all.every((one) => one !== null) })).flatMap(
+    (one) => one ?? [],
+  );
+  w.frozen.add(ria.id);
+  // Whatever was on its way out when they froze it is out by the second turn.
+  await turn();
+  await turn();
+  await w.chain.forget();
+  await turn();
+  await says();
+  // They are back, and we don't hand it in again.
+  w.thawed.set(ria.id, new Date());
+  w.frozen.clear();
+  await turn();
+  await says();
+  await w.chain.automine(true);
+  await w.chain.mine(1);
+  await both();
+  expect(await w.balance(ria)).toBe(usd(60));
+  if (then === 'arrives') {
+    // Another node had it all along.
+    for (const { to, input } of calls) await w.chain.stranger(to ?? '0x', input);
+    await until('it to arrive', () => w.payment(ria, pay.id), { good: (p) => p.state === 'arrived' });
+    await w.until('the link to be open', () => w.link(ria, link.code), 'open');
+    await both();
+    expect([await got(ria, sol), await w.balance(ria)]).toEqual([[usd(5)], usd(48)]);
+    return;
+  }
+  await w.wait(3_700n);
+  await w.chain.finish();
+  await w.until('its time to be over', () => w.payment(ria, pay.id), 'missed');
+  await w.until('the time of the link to be over', () => w.link(ria, link.code), 'missed');
+  expect(await w.balance(ria)).toBe(usd(60));
+});
+
+// Catches: a freeze that never was, told to somebody whose payment the network lost, and a payment that nobody sends again then.
+it('what the network lost of somebody who froze nothing since goes in again, and says nothing of a freeze', async () => {
+  const [vera, will] = [await w.person('vera', { dollars: 20 }), await w.person('will')];
+  // Long over before they paid.
+  w.thawed.set(vera.id, new Date(Date.now() - 60_000));
+  const pay = await words(vera, 'will', '5');
+  await w.chain.automine(false);
+  await w.ok(vera, call.PAYMENT_SIGN, pay);
+  const out = () => w.app.sql<{ sent_tx: Hex | null }[]>`SELECT sent_tx FROM payments WHERE given = ${pay.id}`;
+  await until('it to be handed in', out, { good: ([p]) => !!p?.sent_tx });
+  await w.chain.forget();
+  const said = await w.payment(vera, pay.id);
+  expect(said).toMatchObject({ state: 'sending', can: ['stop'] });
+  expect([said.waitsFor, 'heldBack' in said]).toEqual([null, false]);
+  await w.chain.automine(true);
+  await until('it to arrive', () => got(vera, will), { good: (all) => all.length === 1 });
+  await both();
+  expect(await got(vera, will)).toEqual([usd(5)]);
+});
+
+// Catches: a link that neither of the two can do anything with, because its money was on its way when its sender froze the account.
+it('what somebody was collecting goes on once its sender is back', async () => {
+  const [tia, uwe] = [await w.person('tia', { dollars: 20 }), await w.person('uwe')];
+  const link = await newLink(tia, '8');
+  await w.ok(tia, call.LINK_SIGN, link);
+  await w.until('it to be open', () => w.link(tia, link.code), 'open');
+  const claim = await claimOf(uwe, link);
+  await w.chain.automine(false);
+  await w.ok(uwe, call.LINK_COLLECT, claim);
+  const out = () =>
+    w.app.sql<{ sent_tx: Hex | null; problem: string | null }[]>`SELECT sent_tx, problem FROM links WHERE code = ${link.code}`;
+  await until('it to be handed in', out, { good: ([l]) => !!l?.sent_tx });
+  w.frozen.add(tia.id);
+  await until('it to wait', out, { good: ([l]) => l?.problem === 'frozen' });
+  await w.chain.forget();
+  await w.chain.automine(true);
+  await both();
+  expect(await w.link(uwe, link.code)).toMatchObject({ state: 'leaving', goes: 'to_collector' });
+  expect(await w.balance(uwe)).toBe(0n);
+  w.thawed.set(tia.id, new Date());
+  w.frozen.clear();
+  await until('it to be collected', () => w.balance(uwe), { good: (b) => b === usd(8) });
+  await both();
+  expect([await w.balance(tia), await w.balance(uwe)]).toEqual([usd(12), usd(8)]);
 });
 
 // Catches: silence taken for "not frozen", and a stop that waits for an answer it doesn't need.

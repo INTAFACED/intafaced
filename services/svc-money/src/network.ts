@@ -241,6 +241,9 @@ export class Network {
   /** How many transactions of its own a wallet had sent, up to and with this block. */
   private sent = async (wallet: Address, hash: Hex): Promise<bigint> =>
     BigInt(await this.client.getTransactionCount({ address: wallet, blockHash: hash, requireCanonical: true }));
+  /** Whether its transaction of this number is in a block, as of this one. */
+  readonly hasSent = async ({ wallet, number }: { wallet: Address; number: bigint }, at: Block): Promise<boolean> =>
+    (await this.sent(wallet, at.hash)) > number;
   /**
    * How many dollars a wallet paid to these in its transaction of this number, and when. `to` null: to anybody. Null: as of this block it has sent none under it yet. The very block where the count
    * goes past the number is looked for, and there both sides of it are proven by hash, so a node that is behind can't make it a zero.

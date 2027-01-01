@@ -6,6 +6,7 @@ export default {
   note: 'The year file on the Activity page is the exchange’s own sum and doesn’t come from here.',
   reads: ['result', 'transfer'],
   changes: ['result'],
+  on: { desktop: 'not on the desktop', phone: 'not on the phone' },
   code: ['crates/svc-tax/src', 'packages/contracts/src/tax-procedures.ts'],
   marks: ['TAX_LOT_BOOK', 'TAX_EXPORT_PACK'],
   proof: ['crates/svc-tax/tests/lot_engine.rs', 'crates/svc-tax/tests/year_pack.rs', 'crates/svc-tax/tests/own_moves.rs'],

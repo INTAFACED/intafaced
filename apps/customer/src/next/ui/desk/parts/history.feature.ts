@@ -8,6 +8,7 @@ export default {
   reads: ['result', 'price'],
   changes: ['selection'],
   panels: ['history', 'funding'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/History.tsx', phone: 'apps/customer/src/next/ui/phone/room-activity.tsx' },
   code: ['apps/customer/src/next/ui/desk/parts/History.tsx', 'apps/customer/src/next/live/account.ts#funding'],
   proof: ['apps/customer/src/next/ui/desk/parts/history.test.tsx', 'apps/customer/tests/real-app/next-funding-venue.pw.mjs'],
 } satisfies Feature;

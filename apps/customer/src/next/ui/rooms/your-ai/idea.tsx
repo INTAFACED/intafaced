@@ -184,6 +184,14 @@ export function Idea({ engine, inbox, job, lab, run, phone, idea, tests }: JobPr
   useEffect(() => {
     if (opened) tests.opened(opened);
   });
+  // It never traded, so its test is all there is of it.
+  if (run === 'never' && done && t)
+    return (
+      <>
+        <Rule idea={idea} />
+        <Tested key={t.id} engine={engine} inbox={inbox} job={job} lab={lab} phone={phone} idea={idea} tests={tests} t={t} end={end} />
+      </>
+    );
   // While it trades, what it does now leads, and its test is a look back.
   if (run !== 'not_started' && done && t)
     return (
@@ -393,7 +401,7 @@ function Untested({
             ? `The Lab is fetching the past prices of ${idea.market}. That happens once and can take minutes. You can look around meanwhile: the test goes on by itself.`
             : 'The Lab stopped answering. Your test is asked for again until it does, and counts as one try.'}
         </p>
-      ) : begun.is && !one.busy && !one.bad && !loses.length && !(seen && begun.is === 'gone') ? (
+      ) : begun.is && !one.busy && !one.bad && !loses.length && !(seen && begun.is !== 'goes') ? (
         <p className="rk-note" role="status">
           {begun.is === 'goes'
             ? 'The Lab is starting this test. Its answer comes here by itself.'

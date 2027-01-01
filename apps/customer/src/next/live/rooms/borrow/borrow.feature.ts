@@ -14,6 +14,7 @@ export default {
   reads: ['balance', 'account'],
   changes: ['balance'],
   rooms: ['my/borrow'],
+  on: { desktop: 'apps/customer/src/next/ui/rooms/borrow/laptop.tsx', phone: 'apps/customer/src/next/ui/rooms/borrow/phone.tsx' },
   code: ['apps/customer/src/next/live/rooms/borrow/index.ts#createBorrow', 'apps/customer/src/next/live/rooms/borrow/asked.ts#isAsked'],
   marks: ['Borrow', 'BorrowPhone'],
   proof: [
