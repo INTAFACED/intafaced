@@ -1,6 +1,2 @@
-await page.keyboard.press('Escape').catch(()=>{});
-t = await home('phone'); await page.waitForTimeout(3000); await t.snap('ph-home');
-const h = await kit.squash(page.locator('body'));
-await page.getByRole('button', { name: 'Your account', exact: true }).click(); await page.waitForTimeout(2000); await t.snap('ph-acct');
-const a = await kit.squash(page.locator('body'));
-return { h: (h.match(/.{0,80}(\+\$|−\$).{0,40}/g)||h.slice(0,800)), a: a.match(/What happened.{0,300}/)?.[0], p: (await kit.pressable(page)).slice(0,800) };
+t = await open('phone'); 
+return { k: Object.keys(t), s: t.page ? t.page.viewportSize() : null, ps: page.viewportSize() };
