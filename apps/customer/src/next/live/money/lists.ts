@@ -34,6 +34,7 @@ import { ideasUnlisted, ideaMoves, readsIdeas } from './ideas';
 import { withPlace } from './place-dollars';
 import { asksWhere, protectedMoves } from './protected';
 import { savingsAt } from './savings';
+import type { Arrival } from './once';
 import { createTold } from './told';
 import type { Names } from './names';
 import { credits, depositRoute, intoSpending, mine, spending, takenName } from './reads';
@@ -76,6 +77,8 @@ export interface Passage {
   readonly chainId: number;
   /** From when on everything that moved there is listed. Null: nobody reads this network, so what moved there isn't known. */
   readonly from: Time | null;
+  /** The last block that is in the list. The wallet itself is read apart from it, and can be ahead. */
+  readonly whole?: number;
   /** The coins that are looked for there. Null: all of them. */
   readonly coins: readonly string[] | null;
   readonly rows: readonly Passed[];
@@ -177,6 +180,7 @@ const passageOn = perKey((key) => {
             network: name,
             chainId,
             from: asOfHeight === null ? null : reach,
+            ...(asOfHeight === null ? {} : { whole: asOfHeight }),
             coins: coverage?.tokens ?? null,
             rows: rows.flatMap((row) => passedOf(row, name, coin, sure)),
             costs: rows.flatMap((row) => costOf(row, name, coin, address)),
@@ -219,11 +223,14 @@ export function passages(get: Get): { name: string; chainId: number; now: Answer
 export const askPassages = (): void => reloadVenueReads(...passageKeys((one) => one.read()).map(({ key }) => `next-passage:${key}`));
 
 /**
- * Which of these withdrawals the wallet's own list shows as arrived, by number. The exchange says so later, with some bridges by minutes, and until
- * then a page that is opened anew finds the money in the wallet and still on its way. `asks`: that list is still being read.
+ * What the wallet's own lists say of these withdrawals: which arrived, by number, and with which block. The exchange says so later, with some bridges by
+ * minutes, and until then a page that is opened anew finds the money in the wallet and still on its way. `cameAt`: when each of them arrived.
  */
-export function landedIn(get: Get, left: readonly Left[]): { readonly has: ReadonlySet<string>; readonly asks: boolean } {
-  const lists = passages(get).map((one) => one.now);
+export function landedIn(
+  get: Get,
+  left: readonly Left[],
+): { readonly cameAt: ReadonlyMap<string, Time>; readonly arrivalOf: (nonce: string, asset: string) => Arrival } {
+  const lists = passages(get);
   const none = {
     fills: [],
     funding: [],
@@ -236,10 +243,30 @@ export function landedIn(get: Get, left: readonly Left[]): { readonly has: Reado
     till: null,
     credits: [],
   };
-  const passed = lists.flatMap((one) => (has(one) ? one.value.rows : []));
+  const passed = lists.flatMap(({ now }) => (has(now) ? now.value.rows : []));
   const moved = passed.length > 0 ? movedOf({ ...none, address: low(get(owner).address), left, passed }) : [];
-  const there = left.filter(({ nonce }) => moved.some((one) => one.id === `withdrawal:${nonce}` && one.state === 'done'));
-  return { has: new Set(there.map((one) => one.nonce)), asks: lists.some((one) => !has(one) && one.missing === 'loading') };
+  const rows = new Map(lists.flatMap(({ chainId, now }) => (has(now) ? now.value.rows.map((row) => [row.hash, { chainId, row }]) : [])));
+  const [cameAt, came] = [new Map<string, Time>(), new Map<string, NonNullable<Arrival['came']>>()];
+  for (const { nonce } of left) {
+    const one = moved.find(({ id, state }) => id === `withdrawal:${nonce}` && state === 'done');
+    const found = rows.get(one?.proof?.value ?? '');
+    if (!found) continue;
+    cameAt.set(nonce, found.row.at);
+    if (found.row.block !== undefined) came.set(nonce, { id: `wallet-${found.chainId}`, block: found.row.block });
+  }
+  const wholeOf = (now: Answer<Passage>, asset: string) => {
+    if (!has(now)) return now.missing === 'loading' ? undefined : null;
+    const { coins, whole } = now.value;
+    return coins === null || coins.includes(asset) ? (whole ?? null) : null;
+  };
+  return {
+    cameAt,
+    arrivalOf: (nonce, asset) => {
+      const arrived = came.get(nonce);
+      const whole = Object.fromEntries(lists.map(({ chainId, now }) => [`wallet-${chainId}`, wholeOf(now, asset)]));
+      return { whole, ...(arrived ? { came: arrived } : {}) };
+    },
+  };
 }
 
 // ---------------------------------------------------------------- Spending
