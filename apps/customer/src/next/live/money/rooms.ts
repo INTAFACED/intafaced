@@ -1,6 +1,7 @@
 /** `plug.money`: everything the money rooms read. What sends money is built apart and handed in, so that nothing here can move any. */
 import { coinName } from '@intafaced/contracts/coin-name';
 import { dec, str, sub, times, ZERO } from '../../../data/decimal';
+import { begins } from '../../base/begins.ts';
 import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
 import type { Dec, Live, MarketId, Range, Refused, Time, Trade } from '../../plug';
 import type { Paid } from '../../plug/rest';
@@ -19,7 +20,6 @@ import { all, derive, has, kept, lazyLive, live, LOADING, map, perKey, perKeyLat
 import { walked, type Ended, type Unshared, type Untold } from '../trades-of';
 import {
   activityOf,
-  begins,
   bookedOf,
   coinsSold,
   daysOf,

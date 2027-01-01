@@ -212,7 +212,7 @@ const asLine = (row: Row, i: number, id: string): MorningLine => {
 const PAUSE =
   /^(?:(?:no|don['’]?t|do not|block|lock|pause|stop)\b.*\b(?:trad(?:es?|ing)|me|out)\b.*?|nothing (?:new )?)\b(before|until|till|til)\s+(.+)$/i;
 
-/** Yesterday's high or low, of the market's own finished day. */
+/** Yesterday's high or low, of the market's own finished day. That one is the exchange's, by UTC, so the line says UTC. */
 function levelOf(s: Seen, m: Market, side: 'high' | 'low'): { at: Dec | null; from: Live<unknown> } {
   const from = s.plug.candles(m.id, '1d'),
     today = Math.floor(s.now() / 86_400_000) * 86_400_000,
@@ -241,7 +241,7 @@ export function yesterdayLine(
       .trim()
       .toLowerCase(),
     m = word ? marketBy(s, names, word) : s.here ? (names.by.get(s.here) ?? null) : null,
-    title = `Tell me at yesterday’s ${side ?? 'high or low'}`,
+    title = `Tell me at yesterday’s ${side ?? 'high or low'}, UTC`,
     no = (off: string, next: string[] = [], from: Live<unknown> | null = null) => ({ row: null, off, next, title, from });
   if (!m)
     return no(
@@ -269,7 +269,7 @@ export function yesterdayLine(
     };
   const row = alertLine(s, names, `alert ${coin} ${at}`);
   return row
-    ? { row: { ...row, note: [`yesterday’s ${side}`, row.note].filter(Boolean).join(' · ') }, off: null, next: [], title, from }
+    ? { row: { ...row, note: [`yesterday’s ${side}, UTC`, row.note].filter(Boolean).join(' · ') }, off: null, next: [], title, from }
     : no('This can’t be watched here.');
 }
 
