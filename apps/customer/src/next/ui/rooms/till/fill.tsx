@@ -23,7 +23,13 @@ export function Fill({ amount, bring }: { amount: Dec; bring(page: Page | null):
   if (coming)
     return (
       <>
-        <p role="status">{say('Your money is on its way from Trading. You can pay as soon as it’s here.')}</p>
+        <p role="status">
+          {say(
+            coming.state === 'needs you'
+              ? 'Your transfer from Trading waits for you.'
+              : 'Your money is on its way from Trading. You can pay as soon as it’s here.',
+          )}
+        </p>
         <button type="button" className="press" onClick={() => open({ k: 'move', id: coming.id })}>
           {say('View transfer')}
         </button>
