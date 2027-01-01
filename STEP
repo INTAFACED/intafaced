@@ -1,7 +1,9 @@
+await t.go('/money');
+await page.getByRole('tab', { name: 'Home' }).click(); await t.draws?.(10);
+await page.getByRole('button', { name: /Everything you can do/ }).click(); await page.waitForTimeout(1500);
+await t.snap('everything');
 const out = {};
-out.money = (await page.locator('body').innerText()).slice(0, 3000);
-out.press = await kit.pressable(page);
-await t.go('/pay'); await t.snap('pay-first');
-out.pay = (await page.locator('body').innerText()).slice(0, 3000);
-out.payPress = await kit.pressable(page);
+out.text = (await page.locator('body').innerText()).slice(0, 5000);
+out.press = (await kit.pressable(page)).slice(0, 3000);
+out.url = page.url();
 return JSON.stringify(out, null, 1);
