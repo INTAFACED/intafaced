@@ -4789,11 +4789,12 @@ live/say/seen-now.ts
   =size → size
   =valueOf → value
 live/say/seen.ts
+  =dollarsOrCoins → worth
   =price → mul#0:made | div#1:made ×2
   =results → ownIfStop | ownIfTarget | ifStop | ifTarget
   =wanted → mul·ceil | mul#0:lost | mul#1:r
   num() formatAmount#0 → round#0:one | round#1:places
-  usd() formatAmount#0 → abs#0:round·2 | round#0:one
+  or # → many
 live/say/spoken.ts
   .words → ask
   =after → index ×4
@@ -13291,7 +13292,7 @@ live/rooms/savings/may-sign.ts → 0 | 1
 live/rooms/savings/reading.ts → 4 | 5
 live/say/coming.ts → 3 | 6
 live/say/index.ts → 0 | 1
-live/say/ladder-line.ts → 0 | 2
+live/say/ladder-line.ts → 0 | 3
 live/say/numbers-spoken.ts → 2 | 0
 live/say/own-sale.ts → 9 | 4
 live/say/portfolio.ts → 12 | 7
