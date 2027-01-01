@@ -366,6 +366,9 @@ it.each([
     );
     isSpanish(JSON.stringify(some));
     expect(box.textContent, JSON.stringify(some)).toMatch(/US\$\u00a01\.41[01],50/);
+    // What came back or never left cost nothing: the fee that was quoted must not stand there as paid.
+    if (m.state === 'came back' || m.state === 'stopped') expect(box.textContent, JSON.stringify(some)).not.toMatch(/US\$\u00a01,00/);
+    if (m.state === 'came back') expect(box.textContent).toContain('Ninguno');
   }
 });
 // Catches: a shop on the phone that is led through the app's own English form for the dollars it is short of.

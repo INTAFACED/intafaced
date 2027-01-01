@@ -5,7 +5,7 @@
 import type { Move, MoneyDraft, MoneyPreview, MoneyReviewed } from '../../plug/money.ts';
 import type { Dec } from '../../plug.ts';
 import { ENGLISH, useSpeech, type Plain, type Speech } from '../../speech/speech.ts';
-import { dueWords, feeAhead, feeOf, hasLeft, moveAmounts, outcomeOf, sumIn } from '../columns/outcome.ts';
+import { dueWords, feeAhead, hasLeft, moveAmounts, outcomeOf, sumIn } from '../columns/outcome.ts';
 import { dayOf } from './words.ts';
 
 const PLACES: Partial<Record<string, string>> = { spending: 'Spending', trading: 'trading' },
@@ -104,9 +104,12 @@ export function moveSays(m: Move, speech: Speech, english: (words: string) => st
     over = m.state === 'came back' || m.state === 'stopped' || m.state === 'not credited',
     // What is over or has no answer yet stands with all that it was about, and never as what arrived.
     figure = (m.state === 'arrived' || m.state === 'moving') && m.arrives !== null ? m.arrives : m.amount,
-    fee = feeOf(m)
-      .split(' and ')
-      .map((one) => heard(money(one)));
+    // The fee as `moveAmounts` tells it: what came back cost nothing, whatever was quoted before.
+    told = (value: string): string =>
+      value
+        .split(' and ')
+        .map((one) => heard(money(one)))
+        .join(' + ');
   return {
     lead: say(LEAD[m.state]),
     figure: dollars(figure),
@@ -119,7 +122,7 @@ export function moveSays(m: Move, speech: Speech, english: (words: string) => st
         }`,
     now: m.state === 'arrived' || over ? null : nowSays(m, speech),
     facts: moveAmounts(m).map(([name, value, arrival]): MoveSaid['facts'][number] => {
-      const said = value === null ? null : name === 'Fee' ? fee.join(' + ') : money(value);
+      const said = value === null ? null : name === 'Fee' ? told(value) : money(value);
       return arrival ? [heard(name), said, true] : [heard(name), said];
     }),
   };
