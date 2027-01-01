@@ -298,7 +298,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     setting = settingRead.is === 'known' ? settingRead.value : null,
     { marginMode: mode, leverage: lev } = ticketTerms(m, pos, picked, options.leverage, setting),
     orders = val(useFeed(p.orders)) ?? null,
-    anyFree = a && freeIn(a, m.id, mode),
+    anyFree = a && freeIn(a, m.id, mode, side),
     /** What a new trade here may use, once it has set its leverage. */
     free =
       !anyFree || pos || m.kind !== 'perp'

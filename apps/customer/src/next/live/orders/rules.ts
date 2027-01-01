@@ -1782,6 +1782,13 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
         : exitFor(position, f, role, { at: placed.at, trail, of: draft.of });
     if (change.ok) changes.push(...change.changes);
     else problems.push({ field, code: change.code, words: change.words, weight: 'stops' });
+    // One that follows by as much already stays as it is, so every figure counts from where it stands and not from where a new one would begin.
+    if (trail && change.ok && change.changes.every((one) => one.kind === 'drop')) {
+      const stays = exitsOn(position, f.orders, role).find(
+        (one) => !change.changes.some((gone) => gone.kind === 'drop' && gone.order === one),
+      );
+      if (stays) stopAt = canonical(stays.trigger!.price);
+    }
     if (change.ok && draft.nearer && role === 'stop_loss') {
       const near = nearestOf(position, f.orders, stopAt);
       if (near !== null)
