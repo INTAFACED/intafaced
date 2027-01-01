@@ -1,5 +1,5 @@
 import { overviews } from '@intafaced/savings-contract/examples';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Position } from '../../plug.ts';
 import type { AloneNow } from '../../plug/alone.ts';
 import type { WalletOrder } from '../../plug/from-wallet.ts';
@@ -13,6 +13,9 @@ import type { UnderWay } from '../../plug/rooms/pay.ts';
 import type { SavingsNow } from '../../plug/rooms/savings.ts';
 import { leftOf, loanOf, listed, type Left, type LeftFrom } from './left.ts';
 
+// The rent below falls due on 2 January 2027, and this is the day before it. Once it is due the app rightly says other words.
+beforeAll(() => void vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2027, 0, 1, 12) }));
+afterAll(() => void vi.useRealTimers());
 const known = <T>(value: T): { is: 'known'; value: T; at: number } => ({ is: 'known', value, at: 1 }),
   paid = (more: Partial<PayItem>): PayItem => ({
     id: 'p1',
