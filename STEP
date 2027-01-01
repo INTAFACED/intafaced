@@ -1,9 +1,6 @@
-const pg = E.page;
-globalThis.takeAmount = async (v) => { const i = pg.locator('input:visible').last(); await i.fill(v); await pg.waitForTimeout(2000); };
-const inputs = await pg.locator('input:visible').evaluateAll((e) => e.map((i) => (i.getAttribute('aria-label') || i.placeholder)));
-await takeAmount('30');
-await pg.getByRole('button', { name: 'Review', exact: true }).last().click();
-await pg.waitForTimeout(5000);
-await E.snap('take-review');
-const b = await pg.locator('body').innerText();
-return { inputs, s: b.split('Left in total').slice(-1)[0].slice(0, 700).replace(/0x[0-9a-fA-F]{4,}/g, '0x…') };
+await hold(E, 'Hold to withdraw');
+await E.page.waitForTimeout(25000);
+await E.snap('took30');
+const b = await E.page.locator('body').innerText();
+const w = await (async () => { await takeAmount('121'); const rv = E.page.getByRole('button', { name: 'Review', exact: true }).last(); if (await rv.count() && !(await rv.isDisabled())) { await rv.click(); await E.page.waitForTimeout(3000); } await E.snap('over121'); return (await E.page.locator('body').innerText()).split('Left today').slice(-1)[0].slice(0, 500).replace(/0x[0-9a-fA-F]{4,}/g, '0x…'); })();
+return { after30: b.split('People you help').slice(-1)[0].slice(0, 500).replace(/0x[0-9a-fA-F]{4,}/g, '0x…'), over: w };
