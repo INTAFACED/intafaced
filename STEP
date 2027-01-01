@@ -1,0 +1,10 @@
+const words = async (x) => (await x.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1800);
+await page.goto(kit.PUBLIC + '/home'); await kit.settlePage(page); await t.snap('01-home-empty'); print('HOME', await words(t));
+print(await t.long('ETH', 2000, { stop: 2940 }));
+await t.snap('02-desk-after-entry');
+await kit.price('ETH', 3100);
+await kit.wait(4000);
+await t.snap('03-desk-ahead'); print('DESK AHEAD', await words(t));
+await t.go('/home'); await kit.wait(2500); await t.snap('04-home-ahead'); print('HOME AHEAD', await words(t));
+const p = await home('phone'); await kit.wait(2500); await p.snap('05-phone-ahead'); print('PHONE AHEAD', await words(p));
+await p.page.goto(kit.PUBLIC + '/coin/ETH'); await kit.settlePage(p.page); await p.snap('06-phone-coin-ahead'); print('PHONE COIN', await words(p));
