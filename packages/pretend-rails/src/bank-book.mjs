@@ -50,7 +50,7 @@ export function bankBook(db, clock, wallet) {
   /** Its word on a payment whose dollars wait for it: made, or sure never to be. Until then it says none. */
   const withWord = (said) => {
     const payment = said && words.of(said.ref);
-    if (!payment || !['arrived', 'stopped', 'cancelled'].includes(said.state)) return said;
+    if (!payment || !['arrived', 'stopped', 'returned', 'cancelled'].includes(said.state)) return said;
     return { ...said, sign: wordFor(payment, said.state === 'arrived') };
   };
   /** What it promises about our numbers: under one that it has had, nothing moves a second time, however much later it comes. */
@@ -143,13 +143,15 @@ export function bankBook(db, clock, wallet) {
         return said;
       });
     }
-    // Its part of the dollars goes back: for rupiah that the shop gave back, or because the guest had paid another way too.
+    // Its part of the dollars goes back: for rupiah that the shop gave back, because the guest had paid another way too, or because the transfer came back.
     if (q?.op === 'dollars') {
       if (!valid(q.ref) || !valid(q.of) || !wallet) return null;
       return atomic(() => {
         const paid = lookup(q.of);
         const gave = refunds.told(q.ref);
-        if (paid?.state !== 'arrived' || (q.elsewhere !== true && (gave.state !== 'done' || gave.of !== q.of))) return null;
+        const gone = paid?.state === 'arrived' && (q.elsewhere === true || (gave.state === 'done' && gave.of === q.of));
+        // A transfer that the other bank sent back.
+        if (!gone && paid?.state !== 'returned') return null;
         return words.back(q, { from: wallet, got: BigInt(paid.debit) * 10_000n, now: Math.floor(clock() / 1000) });
       });
     }
@@ -167,11 +169,9 @@ export function bankBook(db, clock, wallet) {
       const target = targetOf(q.token);
       const price = quote(target, q);
       if (!price || !target) return null;
-      const said = { ...price, perDollar: String(target.perDollar) };
+      const said = { ...price, perDollar: String(target.perDollar), ...(wallet ? { wallet } : {}) };
       // `margin`: whether this partner lets us keep a part of what a guest pays. One that says nothing doesn't.
-      return atTill(q.token)
-        ? atomic(() => ({ ...said, enough: rupiah.enough(q.minor), margin: 'allowed', ...(wallet ? { wallet } : {}) }))
-        : said;
+      return atTill(q.token) ? atomic(() => ({ ...said, enough: rupiah.enough(q.minor), margin: 'allowed' })) : said;
     }
     if (q?.op === 'lookup')
       return atomic(() => {

@@ -33,7 +33,7 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     GET_PAID_KEY_FILE: blankable(z.string().optional()),
     /** `on`: the network is Anvil on this machine, so fees, practice dollars and one-minute months come from it. NO DEFAULT: blank is off. */
     GET_PAID_PRACTICE: blankable(z.enum(['on']).optional()),
-    /** `buyer`: whoever pays once without an account sends it from their own wallet, and no key of ours is in it. Blank: we send it. Months always need us. */
+    /** `buyer`: whoever pays once without an account sends it from their own wallet, and a seller what they give back: no key of ours is in either. Blank: we send it. Months always need us. */
     GET_PAID_SENDS: blankable(z.enum(['us', 'buyer']).default('us')),
     GET_PAID_POLL_MS: blankable(z.coerce.number().int().min(20).max(60_000).default(1_000)),
     /** After this long without a trace, what we sent goes out again. The token takes it once. */

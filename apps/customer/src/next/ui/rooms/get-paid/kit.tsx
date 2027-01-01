@@ -5,7 +5,7 @@ import type { Dec } from '../../../plug.ts';
 import type { Page } from '../../columns/trail.ts';
 import type { Came, Done, GetPaidPart } from '../../../plug/rooms/get-paid.ts';
 import { Letter } from '../family.tsx';
-import { timeOf } from './says.ts';
+import { isGone, timeOf } from './says.ts';
 
 export interface BoxProps {
   readonly title?: string;
@@ -97,20 +97,22 @@ export function Copy({ of, words = 'Copy' }: { of: string; words?: string }): JS
 }
 
 export function CameRow({ came: c, press }: { came: Came; press?: () => void }): JSX.Element {
-  const gone = c.left === '0' && c.backComing === '0';
+  const gone = isGone(c);
   return (
     <button type="button" className="gr-row" disabled={!press} onClick={press}>
       <Letter of={c.from} dim={gone} />
       <span>
         <b>{c.from}</b>
         <small>
-          {gone
-            ? `${c.for} · refunded`
-            : c.back !== '0'
-              ? `${c.for} · ${sum(c.back)} refunded`
-              : c.stray
-                ? `${c.for} · sent without a purchase`
-                : c.for}
+          {c.toSend
+            ? `${c.for} · refund not sent`
+            : gone
+              ? `${c.for} · refunded`
+              : c.back !== '0'
+                ? `${c.for} · ${sum(c.back)} refunded`
+                : c.stray
+                  ? `${c.for} · sent without a purchase`
+                  : c.for}
         </small>
       </span>
       <span className="much">

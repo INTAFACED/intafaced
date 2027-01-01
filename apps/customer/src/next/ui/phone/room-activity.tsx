@@ -6,7 +6,7 @@ import { dateWords, numberWords } from '../columns/locale.ts';
 import { memo, startTransition, useEffect, useMemo, useState, type JSX } from 'react';
 import { MADE_BY_TRADING, byForce, dayResult, isBesideCash } from '../../base/activity-amounts.ts';
 import { isZero } from '../../base/dec.ts';
-import { closedParts, noneEnded, tradeHistory } from '../../base/ended.ts';
+import { closedByIdeas, closedParts, noneEnded, tradeHistory } from '../../base/ended.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import { noteOf, useNoted } from '../../base/use-note.ts';
@@ -121,17 +121,21 @@ export function ActivityRoom(): JSX.Element {
     history = tradeHistory(drawn),
     inView = (at: number) => at >= from && (!one || new Date(at).toDateString() === new Date(one.at).toDateString()),
     missing = !!untold?.some((x) => inView(x.at)),
+    ideas = closedByIdeas(seen),
     flat = !won && !lost && trades?.some((t) => inView(t.closedAt) && isZero(t.result)),
     none =
       won || lost
         ? null
         : !missing && flat
-          ? 'Closed trades broke even'
+          ? ideas
+            ? 'Your own trades broke even'
+            : 'Closed trades broke even'
           : !missing && history === 'checking'
             ? 'Checking your trades…'
             : noneEnded({
                 parts: seen.some(closedParts),
                 untold: missing,
+                ideas,
                 when: one ? 'that day' : history === 'none' ? 'yet' : 'in 30 days',
               });
   return (
@@ -167,6 +171,7 @@ export function ActivityRoom(): JSX.Element {
           </>
         ) : days ? (
           <>
+            {ideas ? <span>Your own trades</span> : null}
             <span>{won} won</span>
             <span>{lost} lost</span>
             <span>{missing ? 'some trades missing' : pending ? pendingNotice(pending) : 'all fees inside'}</span>

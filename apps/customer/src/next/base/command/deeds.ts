@@ -732,7 +732,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     one(
       'file',
       'Save my activity as a file',
-      'download export csv tax history download trades activity',
+      'download export csv tax report history trades activity',
       file({ activity: { what: 'all' } }),
     );
     function file(of: Parameters<NonNullable<Plug['money']>['file']>[0]): Do {
