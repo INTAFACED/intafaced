@@ -1,9 +1,3 @@
-const listed = async () => { // the list is drawn as it scrolls
-  const got = new Set();
-  for (let i = 0; i < 60; i++) {
-    const now = await t.page.evaluate(() => { const o = [...document.querySelectorAll('[role=option]')]; const l = o.at(-1); l?.scrollIntoView(); return o.map((e) => e.innerText.replace(/\s+/g, ' ').split(/ [\d–]/)[0]); });
-    const was = got.size; now.forEach((n) => got.add(n)); await t.page.waitForTimeout(120); if (got.size === was && i > 3) break;
-  }
-  return [...got];
-};
-for (const tab of ['Coins', 'Shares', 'Indexes']) { await t.page.getByRole('tab', { name: tab, exact: true }).click(); await t.page.waitForTimeout(600); const l = await listed(); print(tab, l.length, l.join(', ').slice(0, 3800)); print('letters', await plain(t.page)); }
+for (const [name, path] of [['money', '/money'], ['activity', '/money/activity'], ['convert', '/money/move?do=convert'], ['buy', '/trade/coin/BTC'], ['everything', '/my'], ['keys', '/uc/safe/api-keys'], ['help', '/help']]) {
+  await t.page.goto(kit.PUBLIC + path).catch(String); await t.settle(); await t.snap(name + '-1710'); print(name, t.page.url(), 'letters', await plain(t.page));
+}
