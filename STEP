@@ -1,4 +1,3 @@
-const d = page;
-await d.getByLabel('Bill name').fill('Rent'); await d.getByLabel('Bill in dollars').fill('4800'); await d.getByLabel('Due date (UTC)').fill('2027-01-20'); await page.waitForTimeout(3500);
-const t2 = (await page.locator('body').innerText()).replace(/\n+/g, ' / '); const j = t2.indexOf('Set aside a bill'); print('filled |', t2.slice(j, j + 500));
-print('review disabled', await page.getByRole('button', { name: 'Review bill' }).isDisabled()); await t.snap('filled');
+await page.getByRole('button', { name: 'Review bill' }).click(); await page.waitForTimeout(4000);
+const dlg = (await page.locator('body').innerText()).replace(/\n+/g, ' / '); const j = dlg.indexOf('Set aside a bill'); print('asked |', dlg.slice(j, j + 700)); await t.snap('asked');
+print('buttons', (await page.locator('.pd-ask button, [role=dialog] button, .pd-pane button, section button').allInnerTexts()).join(' | ').slice(0, 700));
