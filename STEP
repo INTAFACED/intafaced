@@ -1,3 +1,0 @@
-await t.snap('l0');
-const g = async (tt,n) => { const p = tt.page ?? page; await p.goto(new URL('/my/follow', p.url()).href); await p.waitForTimeout(6000); print(n, p.url(), (await p.locator('main').first().innerText()).replace(/\s+/g,' ').slice(0,1800)); await tt.snap(n); };
-await g(t,'laptop-follow');
