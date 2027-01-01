@@ -1,7 +1,9 @@
-await page.getByRole('button', { name: 'Make the chart large' }).filter({ visible: true }).first().tap(); await page.waitForTimeout(1500);
-print(await t.snap('large'));
-print(await page.evaluate(() => [...document.querySelectorAll('button')].filter(b => b.offsetParent && b.getBoundingClientRect().top < 860 && b.getBoundingClientRect().width).map(b => b.getAttribute('aria-label') || b.innerText).join(' | ')));
-await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(1800);
-print(await t.snap('turned'));
-const pen = page.getByRole('button', { name: /draw|pencil/i }).filter({ visible: true }).first();
-if (await pen.count()) { await pen.tap(); await page.waitForTimeout(700); print(await t.snap('pen')); print(await page.evaluate(() => [...document.querySelectorAll('[role=dialog],[popover]')].filter(x => x.offsetParent || x.matches(':popover-open')).map(x => x.innerText.replace(/\n+/g, ' ; ').slice(0, 500)).join('##'))); }
+t = await home('phone'); page = t.page;
+await page.goto(page.url().split('/deal')[0].replace(/\/$/, '') + '/trade/futures?symbol=BTC-PERP').catch(() => {}); await page.waitForTimeout(2500);
+print(page.url()); print(await t.snap('a'));
+const big = page.getByRole('button', { name: 'Make the chart large' }).filter({ visible: true }).last();
+if (await big.count()) { await big.tap(); await page.waitForTimeout(1500); print(await t.snap('large')); }
+await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(1800); print(await t.snap('turned'));
+print(await page.evaluate(() => [...document.querySelectorAll('button')].filter(b => { const r = b.getBoundingClientRect(); return r.width && r.top >= 0 && r.top < 390; }).map(b => b.getAttribute('aria-label') || b.innerText).join(' | ')));
+const pen = page.getByRole('button', { name: /^draw|pencil/i }).filter({ visible: true }).last();
+if (await pen.count()) { await pen.tap(); await page.waitForTimeout(700); print(await t.snap('pen')); print(await page.evaluate(() => [...document.querySelectorAll('button')].filter(b => { const r = b.getBoundingClientRect(); return r.width && r.top >= 0 && r.top < 390; }).map(b => b.getAttribute('aria-label') || b.innerText).join(' | '))); }
