@@ -1,0 +1,10 @@
+const {checkTwaps}=await import(process.cwd()+'/apps/customer/tests/real-app/twap-fixture.mjs');
+const mobile=await home('phone');
+await Promise.all([t,mobile].map(async screen=>{
+  const state=await checkTwaps(screen.page,screen.size,async name=>{
+    print(screen.size+' '+name);
+    if (name==='home') print(await screen.page.getByText(/Sell BTC TWAP · 0\.3 left/).first().evaluate(el=>[el.clientWidth,el.scrollWidth,el.textContent]));
+    await screen.snap(name.replaceAll(' ','-'));
+  });
+  print(state);
+}));
