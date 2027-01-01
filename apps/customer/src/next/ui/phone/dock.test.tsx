@@ -297,3 +297,16 @@ it('says which waiting orders a move leaves in place, and offers the line for th
   expect(says()).not.toContain('stay where they are');
   expect(open).not.toHaveBeenCalled();
 });
+
+// Catches: a page of the manual opened from an answer, whose button goes on to Money: the answer and the keyboard stood over that room (#21788).
+it('is shut and has let go of the keyboard once a page of the manual comes', async () => {
+  const { manual } = await import('../../base/manual.ts');
+  for (const l of 'glint') await letter(l);
+  await passes(1000);
+  expect(field().getAttribute('aria-expanded')).toBe('true');
+  await does(() => manual.open('money'));
+  expect(field().value).toBe('');
+  expect(field().getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).not.toBe(field());
+  await does(() => manual.close());
+});
