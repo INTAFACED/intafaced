@@ -19,7 +19,8 @@ import { LivePrices } from './prices.js';
  * It goes on over restarts from what it wrote down, says READY with the moment it first began, and ends as a whole: the service then starts again on it.
  *
  *   PRACTICE_PORT          where the network listens, on this machine only
- *   PRACTICE_BOOK_PORT     where the order book listens, on this machine only. `/practice/money` there says what it gives, and gives it to a wallet once a day
+ *   PRACTICE_BOOK_PORT     where the order book listens, on this machine only. `/practice/money` there says what it gives, and gives it to a wallet once a day.
+ *                          With `?wallet=` it says what that one got, and when
  *   PRACTICE_KEEP          the file that holds it all. Unreadable, it is set aside, and another network begins with another first moment
  *   PRACTICE_PRICES_URL    the practice exchange whose book gives the prices. While it gives none, nothing trades and no price is made up
  *   PRACTICE_PRICE         instead of that: one price for ETH that never moves, for a try without the app
@@ -55,6 +56,12 @@ const [USDC_GIVEN, WETH_GIVEN, ETH_GIVEN] = [
 
 const OURS = Object.values(NETWORK.ours).join(' ');
 
+interface Gift {
+  readonly wallet: Address;
+  /** In milliseconds, before the first of it lay there. */
+  readonly at: number;
+  readonly gives: readonly { readonly symbol: string; readonly amount: string }[];
+}
 interface Kept {
   /** When this network first began, in milliseconds. The service's tables carry it in their name. */
   readonly epoch: string;
@@ -66,6 +73,8 @@ interface Kept {
   readonly book: KeptBook;
   /** The last day on which each wallet got test coins. */
   readonly given: readonly (readonly [Address, string])[];
+  /** Everything each wallet ever got. Left out: it was kept before anybody wrote that down. */
+  readonly gifts?: readonly Gift[];
   /** The name of that block, by which what stood at it and at those before is found. */
   readonly last?: Hex;
 }
@@ -142,6 +151,9 @@ if (before !== null) cow.putBack(before.book);
 // Ready to hand out, for thousands of wallets.
 else await chain.send(WETH.address, 'deposit', [], parseEther('100000'));
 const given = new Map(before?.given);
+const gifts = new Set(before?.gifts);
+/** Still on their way into a block. */
+const going = new Set<Gift>();
 // From here on blocks are made below, and each is written down before the next.
 await anvil.client.setAutomine(false);
 // With no code there, no block leaves its mark.
@@ -155,7 +167,7 @@ let [wrote, wroteAt] = ['', 0];
  * which nothing happened is written down with the next ones, and a crash before that costs nothing but a few empty blocks.
  */
 async function keep({ number, hash }: { number: bigint; hash: Hex }, state: Hex | null): Promise<void> {
-  const rest = JSON.stringify({ epoch, market, ours: OURS, book: cow.kept(), given: [...given] });
+  const rest = JSON.stringify({ epoch, market, ours: OURS, book: cow.kept(), given: [...given], gifts: [...gifts] });
   if (state === null && rest === wrote && Date.now() - wroteAt < QUIET_MS) return;
   const all = {
     epoch,
@@ -166,6 +178,7 @@ async function keep({ number, hash }: { number: bigint; hash: Hex }, state: Hex 
     state: state ?? (await ask<Hex>(anvil.client, 'anvil_dumpState')),
     book: cow.kept(),
     given: [...given],
+    gifts: [...gifts],
   } satisfies Kept;
   writeFileSync(`${file}.next`, JSON.stringify(all), { mode: 0o600 });
   renameSync(`${file}.next`, file);
@@ -194,6 +207,9 @@ async function money(wallet: Address): Promise<boolean> {
   if (last === today) return false;
   // Written down first, so that two questions at once give once.
   given.set(wallet, today);
+  const gift = { wallet, at: Date.now(), gives: GIVES };
+  gifts.add(gift);
+  going.add(gift);
   try {
     // First what pays for the transactions of its own.
     const { client } = anvil;
@@ -203,12 +219,21 @@ async function money(wallet: Address): Promise<boolean> {
   } catch (err) {
     if (last === undefined) given.delete(wallet);
     else given.set(wallet, last);
+    gifts.delete(gift);
     throw err;
+  } finally {
+    going.delete(gift);
   }
 }
 cow.also = async (method, path, body) => {
-  if (path !== '/practice/money') return null;
-  if (method === 'GET') return { status: 200, body: { gives: GIVES } };
+  const { pathname, searchParams } = new URL(path, 'http://127.0.0.1');
+  if (pathname !== '/practice/money') return null;
+  const asked = searchParams.get('wallet')?.toLowerCase();
+  if (method === 'GET' && asked === undefined) return { status: 200, body: { gives: GIVES } };
+  if (method === 'GET') {
+    const past = [...gifts].filter((one) => one.wallet === asked && !going.has(one)).map(({ at, gives }) => ({ at, gives }));
+    return { status: 200, body: { past } };
+  }
   const wallet = fieldOf(body, 'wallet');
   if (typeof wallet !== 'string' || !isAddress(wallet, { strict: false })) return { status: 400, body: { errorType: 'NoWallet' } };
   return { status: 200, body: { given: await money(wallet.toLowerCase() as Address) } };

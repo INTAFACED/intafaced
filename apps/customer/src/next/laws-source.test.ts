@@ -807,12 +807,15 @@ live/from-wallet/index.ts
   stillRight() → result
 live/from-wallet/items.ts
   .at → from
+  .list → sold
   .next → from
   .price → trigger | price ×3
   =asideOf → free
   =ends → decimals
+  =final → fill.settled
   =got → add#0:n
-  Its time is over. In about a quarter of an hour it is certain that it did .price → amount ×4
+  =settled → settled
+  Its time is over. In about a quarter of an hour it is certai .price → amount ×4
 live/from-wallet/later.ts
   .cut → cut#0:permit | cut#1:to
   =runs → here
@@ -1754,6 +1757,13 @@ live/money/once.ts
   isApart() compare#0 → add#0:by | add#1:by
   isApart() → worth ×2 | left | whole ×3
   moved() → rest
+live/money/orders-wallet.ts
+  .amount → add#0:amount
+  .asset → gives | got ×2
+  =lineOf → gives.amount | gives | got.amount | got
+  inOrders() lies#1 → value
+  inOrders() → value ×2
+  ordersTraded() → value
 live/money/past.ts
   .apart → add#0:apart | add#1:apart
   .deposits → add#0:deposits | add#1:deposits
@@ -1913,12 +1923,11 @@ live/money/then.ts
   .v → worth
   .value → value ×14 | value.fees | max#0:first | max#1:value | max#2:from
   .whole → value
-  .why → value
   .worth → value ×2 | sub#1:aside
   =aside → value
   =assetsIn → fee
   =began → accountValue.value | value
-  =behind → value ×2
+  =behind → value ×3
   =by → value ×2 | value.by
   =counts → value
   =dark → value
@@ -1942,6 +1951,8 @@ live/money/then.ts
   =holdsOn → coins.value | amount
   =inSpending → value
   =isAfter → moved
+  =isLate → value
+  =isOlderInOrders → amount | value
   =isSame → size ×4
   =isSilent → value
   =isUnknown → value ×2
@@ -1976,7 +1987,7 @@ live/money/then.ts
   =until → pnl.value | value
   =value → value
   =was → before
-  =why → value
+  =why → value ×2
   =worth → amount | price | accountValue.value | value
   aheadOf() dec#0 → value ×2
   aheadOf() → accountValue.value ×2 | sub#0:is | sub#1:was
@@ -12011,13 +12022,14 @@ live/money/moves.ts → 7 | 7
 live/money/named.ts → 3 | 2
 live/money/names.ts → 2 | 3
 live/money/once.ts → 11 | 0
+live/money/orders-wallet.ts → 23 | 7
 live/money/past.ts → 5 | 4
 live/money/reads.ts → 34 | 15
 live/money/recalled.ts → 1 | 0
 live/money/rooms.ts → 60 | 18
 live/money/settled.ts → 4 | 1
 live/money/stands.ts → 10 | 1
-live/money/then.ts → 125 | 34
+live/money/then.ts → 126 | 36
 live/money/unlisted.ts → 13 | 1
 live/money/ways.ts → 9 | 8
 live/moves/coin-ask.ts → 3 | 4
