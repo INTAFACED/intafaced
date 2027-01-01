@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Allow","trading"]);
+await globalThis.nc.do(print, ["say","8","OK, now it makes more sense: stop loss 1,651.5 costs about 81, 100 only at worst entry. The last screen had those labels the other way round. Sell 2.33 ETH market. Hold to short."]);
