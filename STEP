@@ -1,4 +1,7 @@
+await page.getByRole('button',{name:'Done'}).first().click().catch(()=>{});
+await page.getByText(/^Open orders/).first().click();
+await page.waitForTimeout(1500);
+await t.snap('08-open-orders');
+const a=(await page.locator('body').innerText()); const i=a.indexOf('Open orders');
 const b = await t.book().catch(e=>String(e.message));
-const w = typeof t.wallet==='function'? await t.wallet().catch(e=>String(e.message)) : t.wallet;
-const um = await kit.venueBook(w?.address||w).catch(e=>String(e.message));
-return JSON.stringify({b, um, sq: kit.bookLine?.(b)}).slice(0,3000);
+return a.slice(i,i+1200) + '\nBOOK ' + JSON.stringify(b).slice(0,1500);
