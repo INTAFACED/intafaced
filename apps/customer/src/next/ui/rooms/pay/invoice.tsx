@@ -175,6 +175,14 @@ export const hand = (text: string, by: string | null = null): void => {
   handed = text;
   handedBy = by;
 };
+const isUnderWay = (order: BankOrder | undefined): boolean =>
+  !!order?.fromWallet && ['waiting', 'submitting', 'on_way', 'cancelling'].includes(order.stage);
+const JUST_MS = 600_000;
+/** The newest invoice from their own wallet that is still under way, or was paid a few minutes ago. */
+const justPaid = (orders: readonly BankOrder[], now: number): BankOrder | undefined =>
+  orders
+    .filter((o) => o.fromWallet && o.reference && (isUnderWay(o) || Number(o.dueMs) > now - JUST_MS))
+    .reduce<BankOrder | undefined>((a, b) => (a && Number(a.dueMs) >= Number(b.dueMs) ? a : b), undefined);
 /** Pay a bill received from elsewhere. The file and the unedited text stay on this device. */
 export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Element {
   const bank = engine.bank;
@@ -196,12 +204,15 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
     serial = useRef(0),
     action = useOne();
   // One from the wallet is over in seconds, and whoever pays is looking at it.
-  const [every, often] = useState(8000);
+  const [every, often] = useState(8000),
+    [follows, follow] = useState(false);
   const latest = useAsked(
     useCallback(() => bank.home(), [bank]),
-    pending || id !== 'new' ? every : null,
+    pending || id !== 'new' || follows ? every : null,
   );
   const home = latest.is;
+  // After a reload, or in another tab, this page is an empty one again. What they just paid stands on it before anything else, so nobody pays it twice.
+  const last = id === 'new' && !pending && !source.trim() ? justPaid(home?.orders ?? [], Date.now()) : undefined;
   const [repeat, allowRepeat] = useState('');
   const similar =
     checked && home
@@ -234,8 +245,9 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
   const seller = checkoutIn(source, typeof window === 'undefined' ? '' : window.location.origin);
   // A message about a bill that didn’t go out opens the one month it is about.
   const receipt = home?.orders.find((o) => (o.reference ? o.plan === (pending?.id ?? id) : !!o.expired && o.id === id)) ?? answer;
-  const isGoing = !!receipt?.fromWallet && ['waiting', 'submitting', 'on_way', 'cancelling'].includes(receipt.stage);
+  const isGoing = isUnderWay(receipt ?? last);
   useEffect(() => often(isGoing ? 2000 : 8000), [isGoing]);
+  useEffect(() => follow(!!last && isGoing), [!!last && isGoing]);
   const busy = action.busy !== null;
   function paste(text: string) {
     serial.current++;
@@ -440,6 +452,12 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
         </div>
       ) : (
         <div className="inv-pair">
+          {last ? (
+            <div className="inv-block">
+              <strong>{isUnderWay(last) ? 'This invoice is being paid. Don’t pay it again.' : 'Your last invoice'}</strong>
+              {showReceipt(last, home)}
+            </div>
+          ) : null}
           <div className="inv-block">
             <strong>Original invoice</strong>
             <textarea
