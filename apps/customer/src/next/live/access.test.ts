@@ -5,7 +5,7 @@ import { createApiClient, type ApiClient } from '../../shared/api';
 import { accountChanged, accountHeard } from '../../shared/account-stands';
 import { inTime, soon } from '../../shared/test-clock.testkit';
 import { approveAgent, approveFee, endAgent } from '../../features/trade/venue/approvals.testkit';
-import { askedNext, createAccess } from './access';
+import { askedNext, createAccess, mayCancelAway, type Access } from './access';
 
 const OWNER = '0x00000000000000000000000000000000000000aa';
 const BUILDER = '0x00000000000000000000000000000000000000bb';
@@ -140,6 +140,16 @@ function stand(
   };
   return { access, sign, waiting, missing, asked, ended, changes, kept, signedIn };
 }
+
+// Catches: a permission that nobody could read, taken for one that was given (#17515).
+it('knows whether INTAFACED may cancel for somebody who is away only once the exchange said so', () => {
+  const read = (over: Partial<Access>) => mayCancelAway({ is: 'known', value: { missing: [], unread: [], ...over }, at: 0 });
+  expect(read({})).toBe(true);
+  expect(read({ missing: [{ what: 'stops', words: '' }] })).toBe(false);
+  expect(read({ unread: ['stops'] })).toBeNull();
+  expect(read({ unread: ['fee'], missing: [{ what: 'trading', words: '' }] })).toBe(true);
+  expect(mayCancelAway({ is: 'loading' })).toBeNull();
+});
 
 describe('a permission that was just given', () => {
   // Catches: "Allow trading" back after the wallet signed, so that a second press signs again and replaces the session (#17263);
