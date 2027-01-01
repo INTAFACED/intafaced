@@ -35,7 +35,7 @@ export interface SendNotes {
   note(of: Of, one: OneSend, over: (noted: Noted) => boolean): Promise<Verdict>;
   /** From that number on, the oldest first. */
   from(of: Of, nonce: number): Promise<readonly Noted[]>;
-  /** It surely never went. One that came more than once stays: nobody can say that of the other try. */
+  /** One try of it surely never went. It is gone once that is so of every try: nobody can say it of somebody else's. */
   forget(of: Of, hash: Hex): Promise<void>;
   tooLow(of: Of, hash: Hex): Promise<void>;
 }
@@ -90,6 +90,8 @@ const Row = z.object({
   urgent: z.boolean(),
   too_low: z.boolean(),
 });
+/** One thing at a time for one key. */
+const lockOf = ({ chainId, signer }: Of): string => `protocol.main_key_sends:${signer.toLowerCase()}:${chainId}`;
 export function postgresSendNotes(sql: Sql): SendNotes {
   const read = async (by: Sql | TransactionSql, { chainId, signer }: Of, nonce: number): Promise<Noted[]> =>
     Row.array()
@@ -112,7 +114,7 @@ export function postgresSendNotes(sql: Sql): SendNotes {
     async note(of, one, over) {
       const [chainId, signer] = [of.chainId, of.signer.toLowerCase()];
       const said = await sql.begin(async (tx) => {
-        await tx`SELECT pg_advisory_xact_lock(hashtext(${`protocol.main_key_sends:${signer}:${chainId}`}))`;
+        await tx`SELECT pg_advisory_xact_lock(hashtext(${lockOf(of)}))`;
         const verdict = judge(await read(tx, of, 0), one, over);
         if (verdict === 'new')
           await tx`
@@ -127,9 +129,12 @@ export function postgresSendNotes(sql: Sql): SendNotes {
       return said();
     },
     async forget({ chainId, signer }, hash) {
-      await sql`
-        DELETE FROM protocol.main_key_sends
-        WHERE chain_id = ${chainId} AND signer = ${signer.toLowerCase()} AND hash = ${hash} AND tries = 1`;
+      const its = sql`chain_id = ${chainId} AND signer = ${signer.toLowerCase()} AND hash = ${hash}`;
+      await sql.begin(async (tx) => {
+        await tx`SELECT pg_advisory_xact_lock(hashtext(${lockOf({ chainId, signer })}))`;
+        await tx`DELETE FROM protocol.main_key_sends WHERE ${its} AND tries <= 1`;
+        await tx`UPDATE protocol.main_key_sends SET tries = tries - 1 WHERE ${its}`;
+      });
     },
     async tooLow({ chainId, signer }, hash) {
       await sql`

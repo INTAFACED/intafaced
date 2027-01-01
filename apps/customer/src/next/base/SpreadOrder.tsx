@@ -141,14 +141,14 @@ function Line({ row, plug, at, old, history }: { row: Spread; plug: Plug; at: nu
 export function Rows({
   rows,
   plug,
-  market,
+  markets,
   at,
   old,
   history,
 }: {
   rows: readonly Spread[];
   plug: Plug;
-  market?: string | undefined;
+  markets?: readonly string[] | undefined;
   at: number;
   old: boolean;
   history: boolean;
@@ -158,7 +158,7 @@ export function Rows({
       (history ||
         workingSpread(row) ||
         ((row.stopEnded || row.status === 'failed') && row.endedAt && at - Date.parse(row.endedAt) < 180000)) &&
-      (!market || market === row.symbol),
+      (!markets || markets.includes(row.symbol)),
   );
   if (!list.length) return null;
   return (

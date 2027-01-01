@@ -476,7 +476,13 @@ function Sure({ draft, at }: { draft: PayDraft; at: number }): JSX.Element {
         <span>
           <b>{s.title}</b>
           <small>
-            {s.no ? 'Not sent' : s.before.length ? 'Look at this one first' : (GOES[s.state] ?? 'Look once, then hold to send')}
+            {s.no
+              ? s.unsure
+                ? 'Not certain yet'
+                : 'Not sent'
+              : s.before.length
+                ? 'Look at this one first'
+                : (GOES[s.state] ?? 'Look once, then hold to send')}
           </small>
         </span>
       </div>
