@@ -185,6 +185,10 @@ it('an invoice is called paid only once the network can’t take the money back'
       stray: false,
       ...more,
     });
+  // Two invoices for the same thing are told apart by their number.
+  const list = draw('', [offer('2999-01-16T12:00:00.000Z', true, '50')], [came(true)]);
+  expect(list.host.textContent).toContain('INV-0001 · Design');
+  list.close();
   for (const [got, all, says] of [
     ['50', [came(false)], 'Received'],
     ['50', [came(true)], 'Paid'],

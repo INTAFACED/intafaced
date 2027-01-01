@@ -28,17 +28,15 @@ const whereIs = ({ wallet, final, stray, from, back, backComing, left }: Came, s
 export function Receipt({ code, id }: { code: string; id: string }): JSX.Element {
   const { engine, Box, to, trade, spends } = useHere(),
     now = useLive(engine.sale(code)),
-    came = known(now)?.came.find((c) => c.id === id);
+    sale = known(now),
+    came = sale?.came.find((c) => c.id === id),
+    bill = sale?.offer.invoice;
   if (!came)
     return (
       <div className="gr one">
         <Box>
           <p className="rk-note">
-            {now.is === 'unknown'
-              ? now.why
-              : known(now)
-                ? 'This payment no longer exists. The network reversed its block.'
-                : 'Loading payment'}
+            {now.is === 'unknown' ? now.why : sale ? 'This payment no longer exists. The network reversed its block.' : 'Loading payment'}
           </p>
           <button type="button" className="press quiet" onClick={() => to('')}>
             Get paid
@@ -63,6 +61,7 @@ export function Receipt({ code, id }: { code: string; id: string }): JSX.Element
             <p className="rk-note">{gone ? 'Fully refunded.' : whereIs(came, spends)}</p>
           </div>
           <dl className="gr-facts">
+            {bill ? <Fact name="Invoice">{`${bill.number} · ${bill.to}`}</Fact> : null}
             <Fact name="For">{came.for}</Fact>
             <Fact name="Date">{timeOf(came.at)}</Fact>
             {came.back !== '0' ? (
