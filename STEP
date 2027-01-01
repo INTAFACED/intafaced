@@ -1,19 +1,34 @@
-const code = globalThis.shop.page.url().split('/').pop();
-await page.goto('/my/till/pay/' + code).catch(() => {});
-await kit.wait(4000);
-print(page.url(), await kit.squash(page.locator('main')));
-print(await t.snap('buyer'));
-const card = page.getByRole('radio').filter({ hasText: 'Concert tickets' });
-print('cards', await card.count());
-if (await card.count()) {
-  await card.click();
-  print(await t.snap('buyer-picked'));
-  const hold = page.getByRole('button', { name: /Hold to pay \$9.40/ });
-  const box = await hold.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down(); await kit.wait(2500); await page.mouse.up();
-  for (let i = 0; i < 12; i++) { await kit.wait(1500); const now = await kit.squash(page.locator('main')); print(now.slice(0, 300)); if (/Paid/.test(now)) break; }
-  print(await t.snap('buyer-paid'));
-  print('shop', await kit.squash(globalThis.shop.page.locator('main')));
-  print(await globalThis.shop.snap('till-paid'));
-}
+const s = globalThis.shop; const p = s.page;
+// A second sale: the card that is over isn't offered.
+await p.goto('/my/till'); await kit.wait(2500);
+await p.getByLabel('Amount in dollars', { exact: true }).pressSequentially('3.00');
+await p.getByLabel('What for?', { exact: true }).fill('Tea');
+await p.getByRole('button', { name: /^Show code/ }).click({ timeout: 8000 });
+await kit.wait(3500);
+const code = p.url().split('/').pop();
+await page.goto('/my/till/pay/' + code); await kit.wait(4000);
+print('second sale', await kit.squash(page.locator('main')));
+// Its state in Card, and a second card that is ended.
+await page.goto('/my/card'); await kit.wait(3500);
+const more = page.getByRole('region', { name: 'More cards', exact: true });
+print('card', await kit.squash(more));
+await more.getByRole('button', { name: /Concert tickets/ }).click();
+await more.getByRole('button', { name: 'New single-use card' }).click();
+await more.getByLabel('Card name').fill('Weekend trip');
+await more.getByLabel('Maximum').fill('250');
+await more.getByRole('button', { name: 'Create single-use card' }).click();
+await more.getByText('One purchase, up to $250.00').waitFor({ timeout: 40000 });
+print('two', await kit.squash(more));
+print(await t.snap('cards-laptop'));
+const phone = await home('phone');
+await phone.page.goto('/my/card'); await kit.wait(4000);
+const mine = phone.page.getByRole('region', { name: 'More cards', exact: true });
+await mine.scrollIntoViewIfNeeded(); await kit.wait(800);
+print('phone', await kit.squash(mine));
+print(await phone.snap('cards-phone'));
+await mine.getByRole('button', { name: /Weekend trip/ }).click();
+await mine.getByRole('button', { name: 'End card' }).click();
+await mine.getByRole('button', { name: 'End for good' }).click();
+await mine.getByText('Ended').waitFor({ timeout: 40000 }).catch(() => {});
+print('ended', await kit.squash(mine));
+await mine.scrollIntoViewIfNeeded(); print(await phone.snap('cards-phone-ended'));
