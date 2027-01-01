@@ -20,7 +20,7 @@ export default {
     'WooCommerce',
     'accountant',
   ],
-  for: 'Asks for money with a link: once, by an invoice, or every month for a place in a group.',
+  for: 'Asks for money by link: once, by an invoice, or every month for a place in a group.',
   never: [
     'An old link never pays a wallet its seller left.',
     'The payer signs exactly what they read.',
