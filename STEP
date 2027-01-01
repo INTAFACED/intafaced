@@ -1,9 +1,49 @@
-const inList = () => page.locator('.found').last().innerText().catch((e) => String(e).slice(0, 80));
-for (const c of ['BTC', 'ETH', 'SOL', 'DOGE', 'HYPE']) await t.long(c, 200, { stop: false });
-for (const words of ['sell my position', 'close my long', 'sell my long', 'sell my position']) {
-  await page.goto(new URL('/', page.url()).href);
-  await t.ask(words);
-  for (const ms of [0, 1500, 4000]) { await page.waitForTimeout(ms); print({ words, ms, list: (await inList()).replace(/\s+/g, ' ') }); }
-  await t.ask('sell my position');
-  print({ then: 'sell my position', list: (await inList()).replace(/\s+/g, ' ') });
-}
+// A long with targets: the parts come to the total on the phone's form, in its review, and every other place says the same.
+const ph = await open('phone');
+const text = (one) => kit.squash(one);
+const money = (s) => [...s.matchAll(/([+−-])\$([\d,]+\.\d\d)/g)].map((m) => Math.round((m[1] === '+' ? 1 : -1) * Number(m[2].replace(/,/g, '')) * 100));
+print(await ph.long('BTC', 1000, { stop: 58700 }));
+await ph.page.goto(`${kit.PUBLIC}/coin/BTC`);
+await kit.settlePage(ph.page);
+const own = ph.page.locator('.own-trade').first();
+print('position page:', await text(own));
+await own.getByRole('button', { name: /take profit/i }).tap();
+const sheet = () => ph.page.getByRole('dialog').last();
+const box = sheet().getByRole('textbox').first();
+await box.fill('61313');
+await sheet().getByRole('button', { name: '+ Another target' }).tap();
+await sheet().getByRole('button', { name: '+ Another target' }).tap();
+await kit.wait(1500);
+for (const [i, at] of ['61313', '62717', '63939'].entries()) await sheet().getByRole('textbox', { name: `Take profit ${i + 1}, a price` }).fill(at);
+await kit.wait(1500);
+const list = await text(sheet().locator('.targetList'));
+const facts = await text(sheet().locator('.facts').first());
+print('parts:', list); print('total:', facts);
+const parts = money(list), total = money(facts)[0];
+print(`parts ${parts.join(' + ')} = ${parts.reduce((a, b) => a + b, 0)}, total ${total}`);
+if (parts.length !== 3 || parts.reduce((a, b) => a + b, 0) !== total) kit.fail('the parts do not come to the total');
+print(await ph.snap('form'));
+await sheet().getByRole('button', { name: 'Review', exact: true }).tap();
+await kit.wait(2500);
+print('review:', await text(sheet()));
+print(await ph.snap('review'));
+await ph.page.getByRole('button', { name: /^Hold to/ }).last().click({ delay: 1500 });
+await kit.wait(6000);
+await ph.page.goto(`${kit.PUBLIC}/`);
+await kit.settlePage(ph.page);
+print('phone Home:', (await text(ph.page.locator('body'))).slice(0, 2500));
+print(await ph.snap('home'));
+await ph.page.goto(`${kit.PUBLIC}/coin/BTC`);
+await kit.settlePage(ph.page);
+print('position page after:', await text(ph.page.locator('.own-trade').first()));
+print(await ph.snap('position'));
+await ph.page.locator('.own-trade').first().getByRole('button', { name: /stop loss/i }).tap();
+await kit.wait(1500);
+print('stop form:', await text(sheet()));
+// The laptop's Search, where nothing is sent.
+await t.page.goto(`${kit.PUBLIC}/trade/futures?symbol=BTC-PERP`);
+await kit.settlePage(t.page);
+print('search:', await t.ask('if btc crosses 62000, buy $1000 stop 2%'));
+await kit.wait(2000);
+print('whole page:', (await text(t.page.locator('body'))).match(/.{0,80}26\.\d\d.{0,40}/g));
+print(await t.snap('search'));
