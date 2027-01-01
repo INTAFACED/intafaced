@@ -1,8 +1,5 @@
 const ph = await home('phone');
-await ph.page.goto(new URL('/money', page.url()).href); await ph.page.waitForTimeout(12000);
+await ph.go('/money'); await ph.page.waitForTimeout(10000);
 await ph.snap('phone-money-after-payday');
 const body = await ph.page.locator('body').innerText();
-await ph.page.goto(new URL('/activity', page.url()).href); await ph.page.waitForTimeout(8000);
-await ph.snap('phone-activity-after-payday');
-const b2 = await ph.page.locator('body').innerText();
-return 'money: ' + JSON.stringify(body.match(/[^\n]*(What this win|paid for|Moved to your wallet)[^\n]*/gi)) + '\nactivity: '+ JSON.stringify(b2.match(/[^\n]*(What this win|paid for|Moved to your wallet|296)[^\n]*/gi))+'\n'+b2.slice(0,300);
+return page.url()+' money: ' + JSON.stringify(body.match(/[^\n]*(What this win|paid for|Moved to your wallet|296|Month by month)[^\n]*/gi))+'\n'+body.slice(0,1200);
