@@ -1,4 +1,4 @@
 const q = page.context().pages().at(-1);
-await q.evaluate(()=>{localStorage.removeItem('if.getpaid.bought'); localStorage.removeItem('if.getpaid.for');}); await q.reload(); await q.waitForTimeout(12000);
+await q.getByRole('button',{name:/^Use a new wallet/}).click(); await q.waitForTimeout(12000);
 let x=await q.locator('body').innerText(); print(x.slice(100,1400)); print(await q.getByRole('button').allInnerTexts());
 await q.screenshot({path:'/tmp/look-5988/gh/rejoin.png'});
