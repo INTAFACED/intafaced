@@ -3,7 +3,7 @@ import { spotKeys } from './spot-keys.js';
 import type { SpotConditional } from './spot-conditional-store.js';
 
 /** Whoever got in just before the freeze must not have set it. */
-const SET_BEFORE_MS = 24 * 60 * 60 * 1000;
+export const SET_BEFORE_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Whether a stop on a coin goes on while its owner has the account frozen (Nino, 1 January 2027): it only sells that coin into dollars of the same

@@ -40,18 +40,31 @@ export const openingOrderSchema = z.object({
 });
 export type OpeningOrder = z.infer<typeof openingOrderSchema>;
 
+export const keptStopSchema = z.object({
+  id: z.string().min(1),
+  account,
+  symbol: z.string().min(1),
+  /** The most it sells. */
+  size: decimal,
+  /** The price it stands at. */
+  price: decimal,
+});
+export type KeptStop = z.infer<typeof keptStopSchema>;
+
 export const venueFreezeLeftSchema = z.object({
   /** What the last freeze ended and nothing has taken the place of, as long as what it protected is still held. The largest size of a market first. */
   stops: z.array(endedStopSchema),
   /** Orders at the exchange that could still open something. A freeze takes back only what we send by ourselves. */
   orders: z.array(openingOrderSchema),
+  /** Stops on a coin that go on in a freeze: each has stood as it is now for more than a day. It only sells that coin into dollars on the same account. */
+  keeps: z.array(keptStopSchema),
   /** Accounts nobody could read just now: nothing is known about them, so an empty list isn't "nothing" while one stands here. */
   unread: z.array(account),
   asOf: z.iso.datetime(),
 });
 export type VenueFreezeLeft = z.infer<typeof venueFreezeLeftSchema>;
 
-/** What a freeze leaves standing for the person who asks: trades and coins whose stop it ended, and orders that can still fill. */
+/** What a freeze leaves standing for the person who asks: trades and coins whose stop it ended, orders that can still fill, and the stops on a coin that go on. */
 export const VENUE_FREEZE_LEFT = defineProcedure({
   service: 'svc-trade',
   module: 'trade',
