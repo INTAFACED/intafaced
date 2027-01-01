@@ -1,2 +1,16 @@
-const { execFileSync } = await import('node:child_process');
-print(execFileSync('bash', ['-c', 'tail -5 /tmp/v.log; which anvil initdb; ls /tmp/w1/services/svc-personal-pay | head -3']).toString().slice(-1200));
+const { spawn, execFileSync } = await import('node:child_process');
+const fs = await import('node:fs');
+const log = execFileSync('bash', ['-c', 'tail -4 /tmp/v.log; docker ps --format "{{.Names}} {{.Image}}"; ls ~/.foundry/bin 2>/dev/null; echo $LOCAL_STACK_ANVIL_BIN; ls /usr/lib/postgresql/16/bin | head -30 | tr "\\n" " "']).toString();
+print(log.slice(-1500));
+if (/END/.test(log)) {
+  fs.writeFileSync('/tmp/t.sh', `
+export PATH=/usr/lib/postgresql/16/bin:$PATH
+[ -x "$LOCAL_STACK_ANVIL_BIN" ] && export ANVIL="$LOCAL_STACK_ANVIL_BIN"
+cd /tmp/w1/services/svc-personal-pay
+(npx vitest run test/abroad.test.ts > /tmp/t-abroad.log 2>&1; echo END >> /tmp/t-abroad.log) &
+(npx vitest run test/passes.test.ts > /tmp/t-passes.log 2>&1; echo END >> /tmp/t-passes.log) &
+wait
+`);
+  spawn('bash', ['/tmp/t.sh'], { detached: true, stdio: 'ignore' }).unref();
+  print('tests started');
+}
