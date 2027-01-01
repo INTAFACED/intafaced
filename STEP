@@ -1,4 +1,4 @@
 const ph = await open('phone'); const p = ph.page;
-await p.getByRole('button', { name: /^Savings/ }).first().click(); await p.waitForTimeout(4000);
-await ph.snap('78-phone-savings-on');
-return [(await p.locator('body').innerText()).slice(-900), await kit.pressable(p).then(s=>s.slice(-400))];
+await p.getByRole('button', { name: 'Turn off and withdraw all' }).click(); await p.waitForTimeout(15000);
+await ph.snap('79-phone-savings-off');
+return [(await p.locator('body').innerText()).slice(-900), await kit.pressable(p).then(s=>s.slice(-300))];
