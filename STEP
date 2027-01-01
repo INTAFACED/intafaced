@@ -1,7 +1,8 @@
-await page.getByRole('button',{name:/Why did my cash change today/}).click(); await page.waitForTimeout(6000);
+await page.getByText('Why did my cash change today?').click(); await page.waitForTimeout(6000);
 await t.snap('why-cash-laptop');
-let x = await page.locator('body').innerText(); print(x.slice(x.indexOf('Why did my cash'),x.indexOf('Why did my cash')+2000));
-const p = await home('phone'); await p.page.getByRole('tab',{name:'Activity'}).click().catch(async()=>{await p.go('/money')}); await p.page.waitForTimeout(3000);
-await p.page.getByRole('button',{name:/Why did my cash change today/}).click(); await p.page.waitForTimeout(6000);
+print(await page.locator('details.cash-day').innerText());
+const p = await home('phone'); await p.page.getByRole('tab',{name:'Activity'}).click(); await p.page.waitForTimeout(3000);
+await p.page.getByText('Why did my cash change today?').click(); await p.page.waitForTimeout(6000);
+await p.page.locator('details.cash-day').scrollIntoViewIfNeeded();
 await p.snap('why-cash-phone');
-x = await p.page.locator('body').innerText(); print('--phone', x.slice(x.indexOf('Why did my cash'),x.indexOf('Why did my cash')+1500));
+print('--phone', await p.page.locator('details.cash-day').innerText());
