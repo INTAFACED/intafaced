@@ -5,6 +5,10 @@
       display: flex;
       gap: 22px;
       margin-inline-end: auto;
+      & a:first-child {
+        color: inherit;
+        font-weight: 400;
+      }
       & a[aria-current] {
         color: var(--ink);
       }

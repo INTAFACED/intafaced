@@ -15,6 +15,7 @@ const WELL: Facts = {
   trade: ok({ ready: true, newOrders: 'open' }),
   book: book(),
   protocol: ok({ ready: true }),
+  protocolRuns: ok({ ok: true }),
   notify: alerts(),
   stopped: false,
 };
@@ -48,7 +49,8 @@ describe('whether each part works', () => {
     ],
     ['nobody knows whether they are stopped', { trade: ok({ newOrders: 'unknown' }) }, ['works', 'unknown', 'works', 'works']],
     ['the network is gone', { protocol: { status: 503, body: { ready: false } } }, ['works', 'works', 'partly network_away', 'works']],
-    ['wallets can’t sign', { protocol: null }, ['works', 'works', 'down away', 'works']],
+    ['the network hangs', { protocol: null }, ['works', 'works', 'partly network_away', 'works']],
+    ['wallets can’t sign', { protocol: null, protocolRuns: null }, ['works', 'works', 'down away', 'works']],
     ['alerts weren’t looked at', { notify: alerts({ sweep: { lastAt: ago(600_000) } }) }, ['works', 'works', 'works', 'down late']],
     ['alerts were never looked at', { notify: alerts({ sweep: { lastAt: null } }) }, ['works', 'works', 'works', 'down late']],
     ['alerts can’t ring', { notify: alerts({ venue: { canFire: false } }) }, ['works', 'works', 'works', 'down not_connected']],
@@ -60,7 +62,7 @@ describe('whether each part works', () => {
     ],
     [
       'nothing was set up',
-      { identity: 'unset', trade: 'unset', book: 'unset', protocol: 'unset', notify: 'unset' },
+      { identity: 'unset', trade: 'unset', book: 'unset', protocol: 'unset', protocolRuns: 'unset', notify: 'unset' },
       Array(4).fill('unknown'),
     ],
   ])('%s', (_, over, all) => expect(said(over)).toEqual(all));
@@ -71,6 +73,7 @@ const BODIES: Record<string, Heard> = {
   'http://trade/ready': WELL.trade,
   'http://trade/api/v1/venue/public-book': WELL.book,
   'http://protocol/ready': WELL.protocol,
+  'http://protocol/health': WELL.protocolRuns,
   'http://notify/ready': WELL.notify,
 };
 function watched() {

@@ -36,6 +36,8 @@ export interface Facts {
   readonly trade: Heard;
   readonly book: Heard;
   readonly protocol: Heard;
+  /** Whether that service runs at all: it waits for its network before it says anything else. */
+  readonly protocolRuns: Heard;
   readonly notify: Heard;
   /** A person switched new orders off at this door. */
   readonly stopped: boolean;
@@ -101,7 +103,7 @@ export function judge(facts: Facts, now: number): Record<PlatformPart, Judged> {
     if (fault) return fault;
     if (protocol === 'unset') return UNKNOWN;
     if (good(protocol)) return WORKS;
-    return protocol !== null && at(protocol, 'body', 'ready') === false ? partly('network_away') : down('away');
+    return good(facts.protocolRuns) ? partly('network_away') : down('away');
   };
 
   const alerts = (): Judged => {
@@ -162,15 +164,16 @@ export class PlatformWatch {
   }
 
   async look(): Promise<void> {
-    const [identity, trade, book, protocol, notify] = await Promise.all([
+    const [identity, trade, book, protocol, protocolRuns, notify] = await Promise.all([
       this.ask('identity', '/ready'),
       this.ask('trade', '/ready'),
       this.ask('trade', `/api/v1/venue/public-book?symbol=${SYMBOL}&depth=1`),
       this.ask('protocol', '/ready'),
+      this.ask('protocol', '/health'),
       this.ask('notify', '/ready'),
     ]);
     const now = this.clock();
-    const judged = judge({ identity, trade, book, protocol, notify, stopped: this.deps.isKilled('trade') }, now);
+    const judged = judge({ identity, trade, book, protocol, protocolRuns, notify, stopped: this.deps.isKilled('trade') }, now);
     const checkedAt = new Date(now).toISOString();
     for (const part of PLATFORM_PARTS) {
       const last = this.seen.get(part),

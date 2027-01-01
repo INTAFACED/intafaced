@@ -5,12 +5,19 @@ export const STATUS = '/status';
 export const SECURITY = '/security';
 const opens = (at: string) => () => void window.open(at, '_blank', 'noopener');
 
+/** "Is it down": about us and not about their account, where "down" means money lost. */
+export const asksUp = (text: string): boolean =>
+  /^(?:(?:is|are) (?:it|this|you|everything|anything|there|intafaced|trading|(?:the |your )?(?:app|site|website|servers?|exchange|platform|system)) (?:all )?(?:down|up|online|offline|working|broken|(?:an |any )?outages?|ok|okay)(?: (?:right )?now| today)?|(?:server |system |service )?status(?: page)?|outage)[?.! ]*$/i.test(
+    text.trim(),
+  );
+
 export const OPEN_PLACES: readonly Place[] = [
   {
     id: 'status',
     title: 'Is everything working?',
     also: 'status down broken outage trouble server maintenance is it down not working',
     kind: 'help',
+    matches: asksUp,
     go: opens(STATUS),
   },
   {
