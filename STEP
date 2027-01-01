@@ -1,9 +1,11 @@
-await p2.getByRole('button', { name: /Protected money/ }).first().click();
-await p2.waitForTimeout(3000);
-await p2.getByRole('button', { name: /^Create main key/ }).click();
-await p2.waitForTimeout(12000);
+const els = await p2.locator('input:visible').evaluateAll(e=>e.map(x=>(x.type+':'+(x.placeholder||'')+':'+(x.getAttribute('aria-label')||'')+'='+x.value)));
+const friends = ['0x1111111111111111111111111111111111111111','0x2222222222222222222222222222222222222222','0x3333333333333333333333333333333333333333'];
+for (const f of friends) {
+  const box = p2.getByRole('textbox', { name: /friend|name or|@name|address/i }).first();
+  const target = (await box.count()) ? box : p2.locator('input:visible[placeholder*="name" i]').first();
+  await target.fill(f);
+  await p2.getByRole('button', { name: /^Add$/ }).filter({ visible: true }).nth((await p2.getByRole('button', { name: /^Add$/ }).filter({ visible: true }).count()) - 2).click();
+  await p2.waitForTimeout(2000);
+}
 const txt = await p2.locator('body').innerText();
-const b = await p2.getByRole('button').evaluateAll(e=>e.map(x=>x.innerText.trim().replace(/\n/g,' ')+(x.disabled?' (off)':'')).filter(Boolean));
-await p2.screenshot({ path: '/tmp/x.png' });
-globalThis.shot = true;
-return JSON.stringify(b.slice(-8)) + '\n' + txt.slice(-1100);
+return JSON.stringify(els) + '\n' + txt.slice(txt.lastIndexOf('Daily limit'), txt.lastIndexOf('Daily limit')+700);
