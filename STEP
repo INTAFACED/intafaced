@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","25","Again Ethereum! The button said 'long BTC risk $100 stop 2%' and I get 'Long ETH, risk $100'. This is annoying, I don't trust it now. The text at the bottom is a box I can type in - maybe I just write BTC there myself."]);
+await globalThis.nc.do(print, ["press","380","1612"]);
