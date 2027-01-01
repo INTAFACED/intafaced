@@ -1,0 +1,3 @@
+const r = await t.long('BTC', 1000, { stop: false });
+console.log(JSON.stringify(r));
+console.log(typeof globalThis, process.cwd(), page.url());
