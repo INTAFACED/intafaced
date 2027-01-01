@@ -1,0 +1,62 @@
+const { holds, until, visit } = await import('./day.mjs');
+const ph = await home('phone');
+const friend = await kit.another('phone', 'friend');
+const sheet = (x) => x.page.getByRole('dialog').last();
+const words = (x) => x.page.evaluate(() => document.body.innerText);
+await visit(friend, '/money');
+await friend.page.getByRole('button', { name: 'Let others find me', exact: true }).tap();
+let name;
+await until('the friend can be found', async () => Boolean((name = /You are @(\w+)/.exec(await words(friend))?.[1])) || 'not yet');
+const pay = async () => {
+  await visit(ph, '/money');
+  await ph.page.getByRole('button', { name: 'Pay', exact: true }).first().tap();
+  return ph.page.getByRole('textbox', { name: 'Pay to' });
+};
+// Every week.
+await (await pay()).fill(name);
+await ph.page.getByRole('status').getByRole('button', { name: new RegExp(name) }).first().tap();
+await sheet(ph).locator('input').first().fill('1');
+await sheet(ph).getByRole('button', { name: 'Every week', exact: true }).tap();
+await sheet(ph).getByRole('button', { name: 'Once less' }).tap();
+await sheet(ph).getByRole('button', { name: /^(Review|Pay )/ }).last().tap();
+await holds(ph);
+await kit.wait(8000);
+await ph.snap('repeat-page');
+// A link, which the friend collects.
+await (await pay()).fill(name);
+await ph.page.getByRole('status').getByRole('button', { name: new RegExp(name) }).first().tap();
+await sheet(ph).locator('input').first().fill('2');
+await sheet(ph).getByRole('button', { name: new RegExp(`^Leave|${name}`) }).first().tap().catch(() => {});
+await ph.snap('link-form');
+await sheet(ph).getByRole('button', { name: 'By link', exact: true }).first().tap();
+await sheet(ph).getByRole('button', { name: /^(Review|Pay |Make)/ }).last().tap();
+await ph.page.evaluate(() => { navigator.clipboard.writeText = async (s) => void (window.copied = s); });
+await holds(ph);
+const copy = sheet(ph).getByRole('button', { name: 'Copy', exact: true });
+await copy.waitFor({ timeout: 60000 });
+await copy.tap();
+const url = await ph.page.evaluate(() => window.copied);
+await friend.page.goto(url);
+await friend.page.getByRole('button', { name: /^Take \$/ }).tap({ timeout: 60000 });
+await kit.wait(6000);
+// What the list says, and whether any of it is cut off.
+const lt = await home('laptop');
+await until('the link was collected', async () => {
+  await visit(ph, '/money');
+  await ph.page.getByRole('button', { name: 'Pay', exact: true }).first().tap();
+  await kit.wait(2500);
+  return (await words(ph)).includes('collected your link') || (await words(ph)).slice(0, 400);
+}, 90000);
+const rows = () => ph.page.evaluate(() => [...document.querySelectorAll('.pay-line .ln b')].filter((b) => b.clientWidth).map((b) => ({ says: b.textContent.replace(/@trader_\w+/, '@trader_(12 characters)'), cut: b.scrollWidth > b.clientWidth, high: Math.round(b.closest('.pay-line').getBoundingClientRect().height) })));
+print(JSON.stringify(await rows()));
+await ph.page.locator('.pay-line').filter({ visible: true }).first().scrollIntoViewIfNeeded();
+await ph.snap('payments');
+await ph.page.setViewportSize({ width: 320, height: 640 });
+await kit.wait(800);
+print('320 wide: ' + JSON.stringify(await rows()));
+await ph.page.locator('.pay-line').filter({ visible: true }).first().scrollIntoViewIfNeeded();
+await ph.snap('payments-320');
+await visit(lt, '/money');
+await lt.page.getByRole('button', { name: 'Pay', exact: true }).first().click();
+await kit.wait(2500);
+await lt.snap('payments');
