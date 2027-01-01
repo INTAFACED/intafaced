@@ -36,11 +36,6 @@
       "value": "{\"published\": true, \"version\": \"test-zero-fee\", \"makerBps\": \"0\", \"takerBps\": \"0\", \"perpetual\": {\"makerBps\": \"0\", \"takerBps\": \"0\"}}",
       "note": "Zero fee schedule, spot and perpetual, so the order paths post no fee. Without the perpetual block futures orders refuse."
     },
-    "TRADE_BOTS_VERIFICATION_LEVEL": {
-      "service": "trade",
-      "value": "full",
-      "note": "TEST verification level for creating a bot: full, the level the journeys verify to, so an unverified account is refused (trade.bots_verification_insufficient)."
-    },
     "TRADE_CHART_FEED_FALLBACK_SOURCES": {
       "service": "trade",
       "value": "test-backup",
@@ -50,11 +45,6 @@
       "service": "trade",
       "value": "1000",
       "note": "LOCAL TEST ONLY, not an owner decision: the most chart control changes one audit export holds (J-charts-desk-19 #4). Blank refuses trade.chart_feed.export_row_limit_unset; more rows refuse trade.chart_feed.export_over_limit."
-    },
-    "TRADE_RECURRING_TOPUP_CAP": {
-      "service": "trade",
-      "value": "{\"USDC\":\"100\"}",
-      "note": "TEST cap on what one recurring buy may invest in all once topped up: 100 USDC, so J-copy-bots-otc-19 #6 sees a top-up from 30 to 50 pass and one to 101 refused (trade.recurring_topup_cap)."
     },
     "TRADE_USER_VENUE_BUILDER_ADDRESS": {
       "service": "trade",

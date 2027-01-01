@@ -5,8 +5,6 @@ import { parseAmount as a } from '@intafaced/ledger-client/money';
 import { partial } from '@intafaced/service-kit/testing';
 import { VenueRefusalError, type UserVenueOrder } from '@intafaced/venue-contracts';
 import { NO_PAUSES } from '../../controls/platform-pauses.js';
-import { RecurringBuys } from '../../recurring/recurring-buys.js';
-import { InMemoryRecurringStore, type RecurringRule } from '../../recurring/store.js';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { InMemoryAgentAccountStore, type AgentAccountRecord } from '../../venue/agent-account-store.js';
 import { parseAgentAccountValues } from '../../venue/agent-account.js';
@@ -29,7 +27,7 @@ import { moment, signalWorld, type SignalWorld } from './signal-runs.testkit.js'
 
 const HOUR = 3_600_000;
 const AGENT_SEED = 'intafaced unit TEST agent seed';
-const NONE = { buys: null, parts: null, plans: null, assistants: null, entries: null } as const;
+const NONE = { parts: null, plans: null, assistants: null, entries: null } as const;
 
 /** Every kind runs its own engine here, on a practice exchange. Only the exchange's answers are made up where a test needs one. */
 describe('what else opens something for a person, after a stop', () => {
@@ -81,193 +79,6 @@ describe('what else opens something for a person, after a stop', () => {
     const { runId } = await w.start();
     const stops = async () => w.process().signals.stop((await w.first.live.find(w.userId, runId))!, 'user_stop', false);
     expect(await sendsAfter(w, { sender: 'strategy', id: runId }, stops)).toBe(false);
-  });
-
-  describe('a buy that repeats', () => {
-    const buying = async (w: SignalWorld, over: Partial<RecurringRule>) => {
-      const store = new InMemoryRecurringStore();
-      const buys = new RecurringBuys({
-        door: w.first.door,
-        store,
-        verification: () => ({ mode: 'off' }),
-        keySeed: 'intafaced unit TEST recurring seed',
-        liveTier: async () => 'basic',
-        freeze: w.freeze,
-        now: w.now,
-      });
-      const ruleId = randomUUID();
-      const half = { baseAsset: 'BTC', weightPct: a('50'), lowestPrice: null, highestPrice: null };
-      await store.insertOnce({
-        ruleId,
-        userId: w.userId,
-        clientRequestId: 'TEST',
-        requestHash: 'TEST',
-        venueId: 'practice',
-        owner: w.owner,
-        agentAddress: `0x${'aa'.repeat(20)}`,
-        region: 'DE',
-        quoteAsset: 'USDC',
-        basket: [
-          { ...half, symbol: 'BTC-USDC' },
-          { ...half, symbol: 'ETH-USDC', baseAsset: 'ETH' },
-        ],
-        amount: a('100'),
-        frequency: 'daily',
-        maxInvestment: null,
-        status: 'active',
-        statusReason: null,
-        nextRunAt: w.now(),
-        createdAt: w.now(),
-        updatedAt: w.now(),
-        ...over,
-      });
-      return { buys, store, ruleId };
-    };
-    const cutOff = async (w: SignalWorld, { store, ruleId }: Awaited<ReturnType<typeof buying>>) => {
-      const next = new Date(w.now().getTime() + 24 * HOUR);
-      await store.scheduleSlot(
-        { ruleId, from: w.now(), to: next, at: w.now() },
-        { ruleId, slot: 0, amount: a('100'), outcome: 'pending', at: w.now() },
-      );
-      const orderKey = `recurring:${ruleId}:0:BTC-USDC`;
-      await store.insertOrder({
-        orderKey,
-        ruleId,
-        slot: 0,
-        kind: 'buy',
-        symbol: 'BTC-USDC',
-        price: a('60000'),
-        qty: a('0.001'),
-        status: 'open',
-        filled: 0n,
-        quote: 0n,
-        venueFee: 0n,
-        builderFee: 0n,
-        feeAsset: null,
-        placedAt: w.now(),
-        closedAt: null,
-      });
-      return orderKey;
-    };
-
-    // Catches: a buy that still waits for its signature, left out of the answer and begun by that signature later.
-    it('that nobody has signed yet is ended', async () => {
-      const w = world();
-      const { buys, store, ruleId } = await buying(w, { status: 'signing', nextRunAt: null });
-      expect(await off(w, { buys }).now()).toMatchObject({ isOff: false, others: [{ id: ruleId, trades: true }] });
-      const ended = { isOff: true, others: [{ kind: 'recurring_buy', id: ruleId, trades: false, isOnItsWay: false }], unread: [] };
-      expect(await off(w, { buys }).stop()).toMatchObject(ended);
-      expect((await store.find(ruleId))?.status).toBe('terminated');
-    });
-
-    // Catches: a press that a running buy turns away, or "off" while that buy has no answer.
-    it('is turned off while a buy of it runs, and that buy is named until it is answered', async () => {
-      const w = world();
-      const made = await buying(w, {});
-      const { buys, store, ruleId } = made;
-      const orderKey = await cutOff(w, made);
-      const signed = vi.spyOn(w.first.door, 'withdrawUnsent').mockResolvedValue('signed');
-      const answer = vi.spyOn(w.first.door, 'orderByKey');
-      answer.mockResolvedValue({ state: 'unknown', order: null } as never);
-      const leaving = { isOff: false, others: [{ id: ruleId, trades: true, isOnItsWay: true }] };
-      expect(await off(w, { buys }).stop()).toMatchObject(leaving);
-      expect(signed).toHaveBeenCalledWith(expect.objectContaining({ userId: w.userId }), orderKey);
-      expect((await store.find(ruleId))?.status).toBe('paused');
-      // Resumed now, the buy that nobody knows about would be followed by the rest of it.
-      await expect(buys.resume(w.person, ruleId)).rejects.toMatchObject({ code: 'trade.recurring_buy_running' });
-      expect(await off(w, { buys }).now()).toMatchObject(leaving);
-      answer.mockResolvedValue({ state: 'refused', order: null, refusal: null } as never);
-      expect(await off(w, { buys }).now()).toMatchObject({ isOff: true, others: [] });
-      expect(await off(w, { buys }).stop()).toMatchObject({ isOff: true });
-      await buys.resume(w.person, ruleId);
-      expect(await store.slots(ruleId)).toMatchObject([{ outcome: 'skipped_not_permitted' }]);
-      expect(await store.orders(ruleId)).toMatchObject([{ orderKey, status: 'refused' }]);
-    });
-
-    // Catches: a buy that was still being made ready when the stop said "off", and that went out a moment later.
-    it('signs nothing that was being made ready at the stop', async () => {
-      const w = world();
-      const rule = await buying(w, {});
-      const { buys, store, ruleId } = rule;
-      await cutOff(w, rule);
-      let said: Awaited<ReturnType<ReturnType<typeof off>['stop']>> | undefined;
-      const { door } = w.first;
-      vi.spyOn(w.venue, 'markets').mockResolvedValue({ value: [], asOf: w.now() } as never);
-      const book = { bids: [{ price: a('9'), size: a('1000') }], asks: [{ price: a('10'), size: a('1000') }] };
-      vi.spyOn(w.venue, 'book').mockResolvedValue({ value: book, asOf: w.now() } as never);
-      vi.spyOn(door, 'prepare').mockImplementation(async (_who, { signer, owner, actionKey }) => {
-        said = await off(w, { buys }).stop();
-        const typedData = { domain: {}, types: {}, primaryType: 'TEST', message: {} };
-        return {
-          actionKey,
-          signed: false,
-          lastOutcome: null,
-          prepared: { account: { owner, subAccount: null }, signer, typedData },
-        } as never;
-      });
-      const [signTypedData, submit] = [vi.fn(), vi.spyOn(door, 'submit')];
-      const keys = Reflect.get(Reflect.get(buys, 'rt'), 'keys');
-      vi.spyOn(keys, 'signingKeyFor').mockResolvedValue({ signer: { signTypedData }, key: { agentAddress: `0x${'aa'.repeat(20)}` } });
-      await buys.tickAll();
-      expect(said).toMatchObject({ isOff: true, others: [{ id: ruleId, trades: false, isOnItsWay: false }] });
-      expect(signTypedData).not.toHaveBeenCalled();
-      expect(submit).not.toHaveBeenCalled();
-      expect((await store.orders(ruleId)).filter(({ status }) => status === 'open')).toEqual([]);
-    });
-
-    // Catches: a buy that was decided before its rule was turned off, and is signed after that.
-    it('signs nothing any more that was decided before it was turned off', async () => {
-      const w = world();
-      const { buys, ruleId } = await buying(w, {});
-      expect(await sendsAfter(w, { sender: 'recurring_buy', id: ruleId }, () => buys.turnOff(w.userId, ruleId))).toBe(false);
-    });
-
-    // Catches: a coin of a basket bought after the stop: the second one, or the first one while its price was being read.
-    it.each([
-      { when: 'its first order leaves', reads: 0, asked: ['BTC-USDC'] },
-      { when: 'the price of its first coin is read', reads: 1, asked: [] },
-      { when: 'the price of its second coin is read', reads: 2, asked: ['BTC-USDC'] },
-    ])('buys none of the rest of its basket, turned off while $when', async ({ reads, asked: expected }) => {
-      const w = world();
-      const { buys, store, ruleId } = await buying(w, {});
-      const spot = { kind: 'spot', status: null, lotSize: a('0.0001'), quoteAsset: 'USDC' };
-      vi.spyOn(w.venue, 'markets').mockResolvedValue({
-        value: [
-          { ...spot, symbol: 'BTC-USDC', baseAsset: 'BTC' },
-          { ...spot, symbol: 'ETH-USDC', baseAsset: 'ETH' },
-        ],
-        asOf: w.now(),
-      } as never);
-      const book = { bids: [{ price: a('9'), size: a('1000') }], asks: [{ price: a('10'), size: a('1000') }] };
-      let read = 0;
-      vi.spyOn(w.venue, 'book').mockImplementation(async () => {
-        read += 1;
-        if (read === reads) await off(w, { buys }).stop();
-        return { value: book, asOf: w.now() } as never;
-      });
-      vi.spyOn(w.venue, 'balances').mockResolvedValue({
-        value: [{ asset: 'USDC', free: a('1000'), total: a('1000') }],
-        asOf: w.now(),
-      } as never);
-      const asked: string[] = [];
-      vi.spyOn(w.first.door, 'prepare').mockImplementation(async (_who, { intent }) => {
-        asked.push('symbol' in intent ? intent.symbol : intent.kind);
-        if (reads === 0) {
-          await off(w, { buys }).stop();
-          throw new Error('TEST: no answer');
-        }
-        throw new VenueRefusalError({ venueId: 'practice', code: 'order_below_venue_min', detail: 'TEST: too small' });
-      });
-      vi.spyOn(w.first.door, 'stored').mockResolvedValue(null);
-      const keys = Reflect.get(Reflect.get(buys, 'rt'), 'keys');
-      vi.spyOn(keys, 'signingKeyFor').mockResolvedValue({ signer: {}, key: { agentAddress: `0x${'aa'.repeat(20)}` } });
-      await buys.tickAll();
-      await buys.tickAll();
-      expect(asked).toEqual(expected);
-      expect((await store.orders(ruleId)).filter(({ status }) => status === 'open').length).toBeLessThanOrEqual(1);
-      expect((await store.find(ruleId))?.status).toBe('paused');
-      expect(await off(w, { buys }).now()).toMatchObject({ isOff: true });
-    });
   });
 
   const inParts = (w: SignalWorld, status: VenueAlgoOrder['status']): VenueAlgoOrder => ({

@@ -122,6 +122,9 @@ export function boughtBefore({ amount, payments }: Pick<Purchase, 'amount' | 'pa
 /** It came for a sale that somebody else had paid, for one that was over, or without a yes here: it bought nothing, and its seller can give it back. */
 export const extraOf = ({ state, payments }: Pick<Purchase, 'state' | 'payments'>): Payment | undefined =>
   state === 'over' || state === 'to_sign' ? payments.find(({ why }) => why === 'stray') : undefined;
+/** All of what they paid once is back in their wallet. */
+export const isAllBack = ({ kind, payments: [one] }: Pick<Purchase, 'kind' | 'payments'>): boolean =>
+  kind !== 'member' && one !== undefined && one.amount === one.back;
 /** One sentence on where somebody stands with what they bought. */
 export function standing(p: Purchase, speech: Speech = ENGLISH): string {
   const { every, seat } = p,
@@ -161,6 +164,8 @@ export function standing(p: Purchase, speech: Speech = ENGLISH): string {
         return `Membership active. The price dropped to ${sum(p.amount)}. Authorize it before ${when(p.next.at, every)}, or your membership ends after that day.`;
       if (p.kind === 'member' && !hasPaid(p) && p.next !== null)
         return `Membership active. The first payment is on ${when(p.next.at, every)}, and nothing before it.`;
+      if (isAllBack(p))
+        return say('{amount} is back in the wallet you paid with.', { amount: money(sum(p.payments[0]?.back ?? p.amount)) });
       return p.kind === 'member'
         ? `Membership active. Paid until ${until}${p.payments.some(({ state, final }) => state === 'arrived' && !final) ? `. ${MAY_BE_UNDONE}` : '.'}`
         : say('{name} received it.', { name: p.leader.handle === null ? say('The seller') : who(p.leader.handle) }) +

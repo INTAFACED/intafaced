@@ -156,7 +156,7 @@ export function Everything(): JSX.Element {
         (t) => money(t.ahead && t.ahead.trades + t.ahead.byIdeas, true),
       ])}
       {line('Funding', (x) => x.funding, false, ['Stop losses reached', (t) => ended(t, 'stop')])}
-      {line('Fees', (x) => x.fees, false, ['Targets reached', (t) => ended(t, 'target')])}
+      {line('Fees', (x) => x.fees, false, ['Take profits hit', (t) => ended(t, 'target')])}
       {line('It is', END, true, ['It would be', (t) => money(t.whole())])}
       {c.note ? <Words>{c.note}</Words> : null}
     </>
@@ -380,7 +380,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
                       to={coinOf(plug, t.market)}
                       face={<Face of={b} share={t.market.includes(':')} />}
                       name={b}
-                      more={`${t.side}${t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'stop' ? ', by its stop' : t.ended === 'target' ? ', at its target' : ', liquidated'}`}
+                      more={`${t.side}${t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'stop' ? ', at stop loss' : t.ended === 'target' ? ', at take profit' : ', liquidated'}`}
                       b={<span className={tone(t.result)}>{cash(t.result, true)}</span>}
                       c={when(t.closedAt)}
                     />

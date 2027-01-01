@@ -780,9 +780,9 @@ test.each<[string, JSX.Element]>([
 
 // Catches: a confirmation offering to set a target it will remove, or to close a trade that stays (#17519).
 for (const [draft, action] of [
-  [{ do: 'protect', market: 'ETH-PERP', stop: 'keep', target: 'none' }, 'Take the target away'],
-  [{ do: 'protect', market: 'ETH-PERP', stop: 'none', target: 'none' }, 'Take the stop and the target away'],
-  [{ do: 'protect', market: 'ETH-PERP', stop: '2900', target: 'none' }, 'Change the stop and the target'],
+  [{ do: 'protect', market: 'ETH-PERP', stop: 'keep', target: 'none' }, 'Remove take profit'],
+  [{ do: 'protect', market: 'ETH-PERP', stop: 'none', target: 'none' }, 'Remove stop loss and take profit'],
+  [{ do: 'protect', market: 'ETH-PERP', stop: '2900', target: 'none' }, 'Change stop loss and take profit'],
   [{ do: 'close all', except: ['ETH-PERP'] }, 'Close everything except ETH'],
   [{ do: 'close all', only: ['SOL-PERP', 'BTC-PERP'] }, 'Close SOL and BTC'],
 ] as const satisfies readonly (readonly [Draft, string])[]) {
@@ -823,7 +823,7 @@ test.each(PAGES)('%s: away for longer, it says once that the stop isn’t set, s
   await pass(700);
   away = true;
   await pass(31_000);
-  const SAYS = 'The service could not be reached. This stop isn’t set yet. Trying again…';
+  const SAYS = 'The service could not be reached. Stop loss not set yet. Trying again…';
   const still = box.innerHTML;
   expect(box.textContent).toContain(SAYS);
   for (let i = 0; i < 20; i += 1) {

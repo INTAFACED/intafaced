@@ -1,7 +1,17 @@
 /** Protected money as it is now: what is in it, what a stolen everyday wallet could take today, whatever waits, and everything that can be changed about it. */
 import { useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../../base/dec.ts';
-import { closedWords, FROZEN_HOLDS, FROZEN_WORKS, frozenReach, protectedWords, restsWords } from '../../../base/protected-said.ts';
+import {
+  closedWords,
+  FROZEN_HOLDS,
+  FROZEN_WORKS,
+  frozenReach,
+  protectedWords,
+  restsWords,
+  stopsWith,
+  endsClaim,
+  toStop,
+} from '../../../base/protected-said.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Account, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';
 import { many, useKnown, usePlug } from '../../columns/kit.tsx';
@@ -244,7 +254,7 @@ export function State({ go }: { go: Go }): JSX.Element | null {
 }
 
 /** While they have frozen everything: what that does here, and what it can't. */
-function Frozen(): JSX.Element | null {
+function Frozen({ account }: { account: Account }): JSX.Element | null {
   const { person } = usePlug(),
     held = useKnown(person?.wallets)?.made?.opens === 'sign-in';
   if (useKnown(person?.standing)?.is !== 'frozen') return null;
@@ -253,7 +263,8 @@ function Frozen(): JSX.Element | null {
       <p>
         {FROZEN_HOLDS} {FROZEN_WORKS}
       </p>
-      <p>{frozenReach(held)}</p>
+      {/* Once it is stopped there too, only the main key can take something out, and the line under the sum says that. */}
+      {toStop(account) ? <p>{frozenReach(held)}</p> : null}
     </div>
   );
 }
@@ -301,7 +312,7 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
     <div className="k-set" key={account.address}>
       <Which {...picked} />
       <Warnings account={account} phone={phone} go={go} />
-      <Frozen />
+      <Frozen account={account} />
       <Unwarned account={account} />
       <TellOfIt account={account} />
       {unknownKey(account) && !findsInWarning(account) ? <FindKey account={account} /> : null}
@@ -360,6 +371,25 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
           </div>
         ))}
       </div>
+      {toStop(account) && stopsWith(account, offer.onlySigns === true) ? (
+        <div className="k-takes">
+          <Order
+            order={{ do: 'stop all', account: account.address }}
+            look="Stop everything"
+            hold="Hold to stop everything"
+            phone={phone}
+            red
+            quiet
+          />
+          <p className="y-say">
+            Ends the everyday wallet and everything pending, on the network itself. Only{' '}
+            {account.key === 'wallet' ? 'the wallet that owns it' : 'your main key'} names a wallet again.
+            {endsClaim(account)
+              ? ' It ends your friends’ claim too. Nothing leaves while that stands, so leave it alone if you asked them.'
+              : ''}
+          </p>
+        </div>
+      ) : null}
       <div className="y-doors">
         <button type="button" className="press quiet" onClick={() => go({ do: 'key lost', id: account.address })}>
           <Mark of="key" />

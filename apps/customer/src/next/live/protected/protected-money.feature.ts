@@ -36,6 +36,7 @@ export default {
     'protected:everyday',
     'protected:finish',
     'protected:stop',
+    'protected:stop all',
     'protected:alive',
     'protected:leave',
     'protected:bring back',
@@ -48,6 +49,7 @@ export default {
   code: [
     'apps/customer/src/next/live/protected/index.ts',
     'apps/customer/src/next/live/protected/check.ts',
+    'apps/customer/src/next/live/protected/stop-all.ts',
     'apps/customer/src/next/ui/you/kept/index.tsx',
     'services/svc-protocol/src/accounts',
   ],

@@ -117,11 +117,11 @@ it.each([
   ['targets 60000 and 65000', LONG, 'How much closes at each?', /^take half at 60000, the rest at 65000$/],
   ['targets 60k, 65k and 70k', LONG, 'How much closes at each?', /^take 34% at 60k, 33% at 65k, the rest at 70k$/],
   ['take 70% at 60000 and 50% at 65000', LONG, 'Together that is more than the whole trade.', null],
-  ['take half at 5% and the rest at 10%', LONG, 'Say each target as a price.', null],
+  ['take half at 5% and the rest at 10%', LONG, 'Enter each take profit as a price.', null],
   ['take half at 60000 and dance and the rest at 65000', LONG, /^I can’t read all of this/, null],
   ['take half at 60000 and the rest at 65000 on zzzz', LONG, 'I don’t know “zzzz”.', null],
-  ['take half at 60000 and the rest at 65000', plugOf([]), /no trade open/, null],
-  ['take half at 60000 and the rest at 65000', plugOf([held('BTC', 'long')], false), /takes one target/, null],
+  ['take half at 60000 and the rest at 65000', plugOf([]), /No open trade/, null],
+  ['take half at 60000 and the rest at 65000', plugOf([held('BTC', 'long')], false), /One take profit per trade/, null],
 ])('“%s” asks or says why not', (text, plug, off, next) => {
   const row = first(text, plug);
   expect(row.off).toEqual(typeof off === 'string' ? off : expect.stringMatching(off));
@@ -140,7 +140,7 @@ it('puts them on a new trade', () => {
   expect(asks.off).toBe('Where is your stop?');
   expect(asks.thing).toMatchObject({ said: { next: ['long btc $1000 stop 2% take half at 60000 and the rest at 65000'] } });
   expect(first('long btc $1000 stop 48000 take half at 60000 and the rest at 65000', plugOf([], false))).toMatchObject({
-    off: expect.stringMatching(/takes one target/),
+    off: expect.stringMatching(/One take profit per trade/),
   });
 });
 it.each([

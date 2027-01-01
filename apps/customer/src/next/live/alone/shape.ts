@@ -86,7 +86,6 @@ export const resultOf = (r: ResultView): AloneResult => ({
 export const UNREAD = {
   ours: 'What trades by itself on the exchange',
   wallets: 'What your own wallet does by itself',
-  recurring_buy: 'Repeated buys',
   order_in_parts: 'Orders in parts',
   agent_plan: 'Plans of your agents',
   assistant: 'Assistants',

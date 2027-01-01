@@ -18,6 +18,10 @@ let takes: 'heard' | 'lost' | 'gone' = 'heard';
 let asked = 0;
 /** Whether what was signed before gets there, or null: as it comes. */
 let carries: Promise<boolean> | null = null;
+/** What somebody does right before a question is heard. */
+let before: (() => Promise<unknown>) | null = null;
+/** `next`: what is said next of money that goes back stays on its way, until somebody lets it go. */
+let late: 'no' | 'next' | (() => void) = 'no';
 beforeAll(async () => {
   w = await World.create();
   money = await w.withMoney();
@@ -25,6 +29,12 @@ beforeAll(async () => {
     if (req.url?.endsWith('/carry') === true && carries !== null && !(await carries)) return void res.destroy();
     const isTake = req.url?.endsWith('/takes') === true;
     if (isTake) asked++;
+    const first = isTake ? before : null;
+    if (first !== null) {
+      before = null;
+      await first();
+    }
+    if (late === 'next' && req.url?.endsWith('/v1/refunds') === true) await new Promise<void>((goes) => void (late = goes));
     if (isTake && takes === 'gone') return void res.destroy();
     const on = request(`${money.url}${req.url}`, { method: req.method, headers: req.headers }, (answer) => {
       if (isTake && takes === 'lost') {
@@ -45,6 +55,8 @@ beforeAll(async () => {
 beforeEach(() => {
   takes = 'heard';
   carries = null;
+  before = null;
+  late = 'no';
 });
 afterAll(async () => {
   await w?.stop();
@@ -472,6 +484,31 @@ it('one to give back that nobody signed holds no room, and another amount goes i
   await opens('30');
   await w.ok(maya, call.BACK_SIGN, await signs(maya, await opens('10')));
   await until('the smaller one to be back', () => w.balance(sam), { good: (has) => has === usd(10) });
+  expect([await friend(maya, '5.000001'), (await friend(maya, '5')).ok]).toEqual([{ ok: false, code: 'money.over_day' }, true]);
+});
+
+// Catches: a seller who reads that no more can leave today, because their other phone opened a refund of the same payment in the same second.
+it('one that is opened on another phone while this one is asked for doesn’t make it count as a payment', async () => {
+  const [maya, sam] = [await w.person('maya'), await w.stranger(30)];
+  const offer = await w.offer(maya, { amount: '30' });
+  const payment = (await w.until('it to arrive', sam, await w.buy(sam, offer.code), (p) => p.state === 'on')).payments[0]?.id ?? '';
+  await w.chain.finish();
+  await limit(maya, '5');
+  const opens = async (amount: string) => {
+    const id = randomUUID();
+    return { id, ...(await w.ok(maya, call.BACKS_CREATE, { params: { id: payment }, body: { id, amount, left: '30' } })) };
+  };
+  const mine = await signs(maya, await opens('20'));
+  late = 'next';
+  const other = opens('15');
+  const goes = await until('the other one to be on its way', async () => late, { good: (is) => typeof is === 'function' });
+  before = () => {
+    if (typeof goes === 'function') goes();
+    return other;
+  };
+  await w.ok(maya, call.BACK_SIGN, mine);
+  expect(before).toBeNull();
+  await until('it to be back', () => w.balance(sam), { good: (has) => has === usd(20) });
   expect([await friend(maya, '5.000001'), (await friend(maya, '5')).ok]).toEqual([{ ok: false, code: 'money.over_day' }, true]);
 });
 

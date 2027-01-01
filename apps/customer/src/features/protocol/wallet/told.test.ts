@@ -101,3 +101,65 @@ describe('any other wallet', () => {
     expect(await silent).toEqual({ status: 'failed', reason: 'timeout', message: `The wallet did not answer in time. ${NOTHING}` });
   });
 });
+
+describe('a MetaMask that was just given the network', () => {
+  const OTHER = '0x2222222222222222222222222222222222222222';
+  const HASH = `0x${'ab'.repeat(32)}`;
+  /** It lets this page sign nothing there before it was asked once more to be connected. `gives`: whom it connects then. */
+  const metamask = ({ gives = ME, no = false, lets = true }: { gives?: string; no?: boolean; lets?: boolean } = {}) => {
+    const asked: string[] = [];
+    let [account, may] = [ME, false];
+    const request = async ({ method }: { method: string }) => {
+      asked.push(method);
+      if (method === 'eth_chainId') return `0x${CHAIN.toString(16)}`;
+      if (method === 'eth_accounts') return [account];
+      if (method === 'wallet_requestPermissions') {
+        if (no) throw Object.assign(new Error('User rejected the request.'), { code: 4001 });
+        [account, may] = [gives, lets];
+        return [];
+      }
+      if (!may) throw Object.assign(new Error('The requested account and/or method has not been authorized by the user.'), { code: 4100 });
+      return HASH;
+    };
+    return { one: partial<Eip1193Provider>({ request: request as Eip1193Provider['request'] }), asked };
+  };
+  const sends = (asked: string[]) => asked.filter((one) => one === 'eth_sendTransaction').length;
+
+  // Catches: somebody with MetaMask who says yes to the network and can never allow trading, because it refuses every signature there.
+  it('is asked once more to be connected, and then for the same thing', async () => {
+    const theirs = metamask();
+    expect(await run(theirs.one)).toEqual({ status: 'sent', hash: HASH });
+    expect(sends(theirs.asked)).toBe(2);
+  });
+  it('sends nothing for another account than the one on the page, after a no, or when it still refuses', async () => {
+    const other = metamask({ gives: OTHER });
+    expect(await run(other.one)).toMatchObject({ status: 'failed' });
+    expect(sends(other.asked)).toBe(1);
+    const no = metamask({ no: true });
+    expect(await run(no.one)).toMatchObject({ status: 'rejected' });
+    expect(sends(no.asked)).toBe(1);
+    const never = metamask({ lets: false });
+    expect(await run(never.one)).toMatchObject({ status: 'failed' });
+    expect(never.asked.filter((one) => one === 'wallet_requestPermissions')).toHaveLength(1);
+  });
+  // Catches: "Nothing was signed or sent" on the page, and then a question in the wallet that sends it after all.
+  it('is asked for nothing more once the page has said that it took too long', async () => {
+    const theirs = metamask();
+    const real = theirs.one.request.bind(theirs.one);
+    let connect = () => {};
+    const slow = partial<Eip1193Provider>({
+      request: async (one: { method: string }) => {
+        if (one.method === 'wallet_requestPermissions') await new Promise<void>((done) => (connect = done));
+        return real(one);
+      },
+    });
+    vi.useFakeTimers();
+    const said = run(slow, 5_000);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await said).toMatchObject({ reason: 'timeout' });
+    connect();
+    await vi.advanceTimersByTimeAsync(1);
+    vi.useRealTimers();
+    expect(sends(theirs.asked)).toBe(1);
+  });
+});
