@@ -1,1 +1,4 @@
-return Object.keys(t).join(',')+'\n'+(await t.snap('ph-check'))+'\n'+JSON.stringify(page.viewportSize());
+const p = await home('phone'); const pg=p.page;
+await pg.waitForTimeout(3000);
+await p.snap('home');
+return pg.url()+' '+JSON.stringify(pg.viewportSize())+'\n'+(await pg.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,900);
