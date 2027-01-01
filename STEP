@@ -1,0 +1,2 @@
+print(await t.out(500)); await t.go('/money'); await t.snap('before');
+print(await page.evaluate(()=>{const k=document.querySelector('.m-keys');const l=document.querySelector('.m-lies');return {w:l.clientWidth,html:k.outerHTML}}));
