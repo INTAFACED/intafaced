@@ -992,6 +992,8 @@ body {
     min-height: 48px;
     & .ln {
       flex: 0 0 var(--ln, 80px);
+      /* The room is only estimated from the letters. What a trade is worth is read whole whatever the letters take; the track gives way. */
+      min-width: max-content;
     }
     & .ln b {
       overflow: visible;

@@ -35,8 +35,12 @@ it('answers anew when the pages come after the words', async () => {
   c.open();
   c.type('what is a trailing stop');
   expect(c.read().rows[0]?.note ?? '').not.toContain('A trailing stop does the same');
+  const { c: named } = box(true);
+  named.open();
+  named.type('What is your money doing?');
   await bringManual();
   await vi.waitFor(() => expect(c.read().rows[0]!.note).toContain('A trailing stop does the same'));
+  await vi.waitFor(() => expect(named.read().rows[0]!.id).toBe('place:manual-money'));
 });
 
 // Catches: a question about a word that Search leaves without an answer, or whose answer doesn't lead on to the page.
@@ -154,4 +158,20 @@ it('finds the page about safe money by that name, and still answers whether it i
   expect(questionOf('safe money')).toBeNull();
   expect(questionOf('is my money safe')?.intent).toBe('safety');
   expect(questionOf('is my safe money ok')?.intent).toBe('safety');
+});
+
+// Catches: "What is your money doing?" answered with the week's result, and "how do I borrow" without the page that says how.
+it.each([false, true])('opens a page by its whole title, and puts it under how to do the same thing (phone: %s)', async (phone) => {
+  const { c } = box(phone);
+  await bringManual();
+  c.open();
+  const wrong: string[] = [];
+  for (const { id, title, asked } of manual.heads()) {
+    c.type(title);
+    const rows = c.read().rows.map((one) => one.id);
+    if (asked.includes(title.toLowerCase()) ? !rows.includes(`place:manual-${id}`) : rows[0] !== `place:manual-${id}`) wrong.push(title);
+  }
+  expect(wrong).toEqual([]);
+  c.type('how do I borrow');
+  expect(c.read().rows.at(-1)?.id).toBe('place:manual-borrow');
 });

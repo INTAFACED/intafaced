@@ -440,6 +440,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       copiedAt,
     ),
   );
+  // `trades` keep the value they were sorted by. The rows show the newest one, so their room is counted from that.
+  usePart(plug.positions, (all) => wideOf(plug, all));
   const [laterId, setLaterId] = useState<string | null>(null);
   useEffect(() => {
     if (laterId !== null && oneLine?.id !== laterId) setLaterId(null);
@@ -557,7 +559,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         <Pane
           className="trades"
           label={notSent ? AFTER_ORDER : 'Open positions'}
-          style={{ '--ln': `${wideOf(plug, last?.all ?? trades)}px` } as CSSProperties}
+          style={{ '--ln': `${wideOf(plug, last?.all ?? positions ?? trades)}px` } as CSSProperties}
         >
           <Title
             more={

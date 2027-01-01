@@ -87,6 +87,8 @@
 }
 .ph .home[data-projecting] .ln-row.trade .ln {
   flex-basis: max(var(--ln, 80px), 90px);
+  /* Here the words go on in a second line instead. */
+  min-width: 0;
 }
 .ph .home[data-projecting] .ln-row.trade .ln small {
   white-space: normal;

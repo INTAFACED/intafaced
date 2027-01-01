@@ -59,7 +59,9 @@ export function Can(): JSX.Element {
             : 'You can spend now'}
       </h2>
       <Sum>{now.is === 'reading' ? NOTHING_YET : canUse(now.sum)}</Sum>
-      <p className="rk-note">{now.is === 'reading' ? NOTHING_YET : [limit, splitSays(now.of)].filter(Boolean).join(' ')}</p>
+      <p className="rk-note">
+        {now.is === 'reading' ? NOTHING_YET : [limit, splitSays({ ...now.of, parts: now.parts })].filter(Boolean).join(' ')}
+      </p>
     </div>
   );
 }

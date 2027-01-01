@@ -1260,7 +1260,7 @@ live/lines/safe/adapter.ts
   =coming → covered
   =ded → maintenanceDeduction
   =dex → listedBy.value
-  =haveFresh → value
+  =haveFresh → value.stands | value
   =haveKnown → have
   =haveNow → have ×3
   =haveVal → value
@@ -1268,6 +1268,7 @@ live/lines/safe/adapter.ts
   =mk → markPrice | mark
   =rate → maintenanceRate
   =rawTiers → marginTiers.value
+  =read → stands
   =recentTrades → value
   =resolvedAmount → amount ×2
   =set → target ×2
@@ -1290,6 +1291,7 @@ live/lines/safe/engine.ts
   .inTransitToSafe → inTransitToSafe ×2
   .margin → margin
   .markPrice → mark
+  .outsideCents → cents
   .price → price | trigger
   .remaining → size | filled.remaining | filled
   .size → size
@@ -1352,6 +1354,7 @@ live/lines/safe/math.ts
   =wayFee → fee
   =wayMost → most
   =withdrawable → tradingWithdrawable
+  computeSafeOutsideCash() parseExactDec#0 → cents
 live/lines/safe/remote.ts
   .amount → amount ×2
   .dueAt → max·0
@@ -5384,6 +5387,7 @@ live/spend/index.ts
   .least → least
   .mayLeave → out
   .missing → covers
+  .onHome → value
   .part → amount | value
   .reaches → open
   .stop → price
@@ -5393,6 +5397,7 @@ live/spend/index.ts
   =back → refill
   =beside → goes
   =byName → amount
+  =differs → amount
   =fee → fee
   =goesAnyway → promised
   =isUnsaid → value
@@ -10145,11 +10150,10 @@ ui/glass/money-bills.tsx
   =saved → value
   =showTradingNote → covered | outsideSafe
   =tradingDollars → inTrading | equity
-  =whole → round·0·floor | round#0:amount ×2 | round·0·ceil
   BillAmount() cash#0 → amount
   Move → moveOffer.amount
   amount=<BillAmount → amount
-  amount=<SafeFigure → target | shortfall ×2 | outsideSafe | inTransitToSafe
+  amount=<SafeFigure → target | shortfall ×2 | outsideCents | outsideSafe | inTransitToSafe
   arrives (# USDC fee). → moveOffer.fee
   onChange=<input → target.value ×4 | target ×4
   onClick=<button → safeMoney ×2
@@ -12518,13 +12522,12 @@ ui/phone/room-money.tsx
   =tradingDollars → inTrading | equity
   =unsaid → amount
   =waits → needs
-  =whole → round·0·floor | round#0:amount ×2 | round·0·ceil
   Can be paid by name now Can leave now → worth | amount
   MoneyRoom() cash#0 → amount
   Move → moveOffer.amount
   PhoneBillAmount() cash#0 → amount
   amount=<PhoneBillAmount → amount
-  amount=<PhoneSafeFigure → target | shortfall ×2 | outsideSafe | inTransitToSafe
+  amount=<PhoneSafeFigure → target | shortfall ×2 | outsideCents | outsideSafe | inTransitToSafe
   arrives (# USDC fee). → moveOffer.fee
   b=# so far# → booked
   b=<Line → value
@@ -14549,8 +14552,10 @@ ui/spend/said.ts
   # now# .figure → sum
   .stop → stop
   =from → value
+  =opens → spend
   =told → spend.trading | spend
   From Trading # · Fee → most
+  Move # → amount
   at # → stop
   on # → due
   partsOf() cash#0 → amount
@@ -15613,7 +15618,7 @@ ui/sheet/figures.ts → 0 | 1
 ui/sheet/histories.ts → 7 | 2
 ui/sheet/moment.ts → 8 | 0
 ui/sheet/rows.ts → 10 | 14
-ui/spend/said.ts → 8 | 10
+ui/spend/said.ts → 9 | 10
 ui/wallet/index.tsx → 2 | 1
 ui/wallet/need.ts → 3 | 0
 ui/wallet/ways.tsx → 0 | 1

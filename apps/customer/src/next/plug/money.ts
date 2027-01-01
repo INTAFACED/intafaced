@@ -327,6 +327,8 @@ export interface Move {
   left?: Dec;
   /** `fee` is only what was kept back for the network, which takes less. So it is a ceiling, and `amount` with it, until the receipt says what it took (`also`). */
   atMost?: true;
+  /** Out of the own wallet, and it paid somebody: a bill, by card, or somebody by name. Left out: it didn't, or nobody can say. */
+  paid?: 'bill' | 'card' | 'name';
   /** Out of the wallet, and we pay its network. */
   weSend?: true;
   from: End;

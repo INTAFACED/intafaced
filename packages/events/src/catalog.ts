@@ -882,8 +882,10 @@ export const venueLoanSold = defineEvent(
       .array(z.object({ coin: z.string().min(1).max(32), amount: amountSchema }))
       .min(1)
       .max(20),
-    /** In dollars and cents, as it is said: what is owed less for it, and what is still owed. "0.00": nothing. */
+    /** In dollars and cents, as it is said: what is owed less for it, what was owed right before it, and right after. "0.00": nothing. */
     paid: z.string().min(1).max(40),
+    /** Left out by a version that didn't say it yet. */
+    before: z.string().min(1).max(40).optional(),
     owed: z.string().min(1).max(40),
     soldAt: z.string().datetime({ offset: true }),
   }),

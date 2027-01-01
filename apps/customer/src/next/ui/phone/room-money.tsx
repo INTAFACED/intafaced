@@ -2,8 +2,8 @@ import { Win } from '../rooms/payday/win.tsx';
 import { Payday, PaydayReady, useBillsInPayday } from '../rooms/payday/index.tsx';
 /** Phone Money room: where balances lie, what moves, and who you send to. */
 import { Suspense, useContext, useEffect, useState, type JSX } from 'react';
-import { add, cmp, isDec, round, sub } from '../../base/dec.ts';
-import { money as fmtMoney } from '../../base/format.ts';
+import { add, cmp, isDec, sub } from '../../base/dec.ts';
+import { cents as safeCents } from '../../base/safe-short.ts';
 import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import { useCovered } from '../../base/veil.ts';
@@ -93,20 +93,18 @@ const billDaysLeft = (b: Bill): number =>
 const billDueLabel = (left: number): string =>
   left < 0 ? 'overdue' : left === 0 ? 'due today' : left === 1 ? 'due tomorrow' : `in ${left}d`;
 
-function shortUsd(amount: Dec): string {
-  const whole = round(amount, 0, 'floor') === round(amount, 0, 'ceil');
-  return `$${fmtMoney(amount, { places: whole ? 0 : 2 })}`;
-}
-
 function PhoneBillAmount({ amount }: { amount: string }): JSX.Element {
   return <span className="ph-b-amt">{useCovered(cash(amount))}</span>;
 }
 
-function PhoneSafeFigure({ amount }: { amount: Dec }): JSX.Element {
-  return <strong>{useCovered(shortUsd(amount))}</strong>;
+/** What moves: no cent more than goes. */
+const shortUsd = (amount: Dec): string => safeCents(amount, false, 'floor');
+/** `way`: what is missing or has to stay is rounded up, what is there or moves is rounded down, as Home and the answers say it. */
+function PhoneSafeFigure({ amount, way }: { amount: Dec; way: 'ceil' | 'floor' }): JSX.Element {
+  return <strong>{useCovered(safeCents(amount, false, way))}</strong>;
 }
 
-function PhoneBills(): JSX.Element | null {
+export function PhoneBills(): JSX.Element | null {
   const plug = usePlug();
   const open = useOpens();
   const who = useKnown(plug.who);
@@ -405,7 +403,7 @@ function PhoneBills(): JSX.Element | null {
         <div className="ph-s-summary">
           <div className="ph-s-head">
             <span>Must stay safe</span>
-            <PhoneSafeFigure amount={safeStatus!.target!} />
+            <PhoneSafeFigure amount={safeStatus!.target!} way="ceil" />
           </div>
           {saveError ? (
             <p className="words ph-b-err" role="status">
@@ -425,15 +423,15 @@ function PhoneBills(): JSX.Element | null {
               <p className="ph-s-status warn" role="status">
                 {allShortfallInTrading && safeStatus.shortfall ? (
                   <>
-                    <PhoneSafeFigure amount={safeStatus.shortfall} /> of it is still in trading.
+                    <PhoneSafeFigure amount={safeStatus.shortfall} way="ceil" /> of it is still in trading.
                   </>
                 ) : (
                   <>
-                    <PhoneSafeFigure amount={safeStatus.outsideSafe!} /> {placeWord}
+                    <PhoneSafeFigure amount={safeStatus.outsideCents ?? safeStatus.outsideSafe!} way="floor" /> {placeWord}
                     {safeStatus.shortfall ? (
                       <>
                         {' '}
-                        — <PhoneSafeFigure amount={safeStatus.shortfall} /> short.
+                        — <PhoneSafeFigure amount={safeStatus.shortfall} way="ceil" /> short.
                       </>
                     ) : (
                       '.'
@@ -444,7 +442,7 @@ function PhoneBills(): JSX.Element | null {
               {showTradingNote ? <p className="ph-s-note">Money in trading can be lost, so it never counts as safe.</p> : null}
               {safeStatus.inTransitToSafe && cmp(safeStatus.inTransitToSafe, '0') > 0 ? (
                 <p className="ph-s-note">
-                  <PhoneSafeFigure amount={safeStatus.inTransitToSafe} /> is already on its way out.
+                  <PhoneSafeFigure amount={safeStatus.inTransitToSafe} way="floor" /> is already on its way out.
                 </p>
               ) : null}
               {safeStatus.moveOffer ? (
