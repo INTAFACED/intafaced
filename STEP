@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["wait","2"]);
+await globalThis.nc.do(print, ["say","5","The screen went blurry for a moment, I thought something broke. Now it asks for email."]);
