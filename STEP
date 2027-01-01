@@ -1,5 +1,11 @@
-await page.getByRole('button', { name: /Move \$100 from your wallet to spending/ }).click();
+const hold = async (re) => { const b = page.getByRole('button', { name: re }).last(); await b.waitFor({ timeout: 15000 }); await b.hover(); await page.mouse.down(); await page.waitForTimeout(1600); await page.mouse.up(); };
+await page.getByRole('button', { name: /^Review\b/ }).last().click();
+await hold(/^Hold to/);
+await page.waitForTimeout(8000);
+await t.snap('moved');
+await page.goto('https://app.local-test.invalid/money');
 await page.waitForTimeout(3000);
-print('SHEET ' + (await page.getByRole('dialog').allInnerTexts()).join('\n').slice(0,1500));
-print('BUTTONS ' + (await page.getByRole('button').allInnerTexts()).filter(x=>/hold|review|confirm|move/i.test(x)).join(' | '));
-await t.snap('to-spending');
+await page.getByRole('button', { name: /^Pay somebody/ }).first().click();
+await page.waitForTimeout(2500);
+print('BUTTONS ' + (await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/scan|shop|pay|spending/i.test(x)).join(' | '));
+await t.snap('pay-room');
