@@ -343,7 +343,7 @@ function useShelfOf(plug: Plug, market: string): Live<Drawings> & Shelf {
   }
   return one;
 }
-const SHORT: Partial<Record<Shape, string>> = { fib: 'Fib', long: 'Long', short: 'Short' };
+const SHORT: Partial<Record<Shape, string>> = { fib: 'Fib', profile: 'Profile', long: 'Long', short: 'Short' };
 const Glyph = ({ d }: { d: string }): JSX.Element => (
   <svg viewBox="0 0 24 24" aria-hidden>
     <path d={d} />

@@ -187,7 +187,7 @@ export class PhoneStage extends Stage {
     };
   }
   private bends(d: Drawing, grip: Grip, x0: number, y0: number): Hand {
-    const from = this.hit(x0, y0, false);
+    const from = this.hit(x0, y0, false, d.shape);
     const over = (): void => {
       this.pencil = null;
       this.aimAt(null);
@@ -196,7 +196,7 @@ export class PhoneStage extends Stage {
     return {
       go: (x, y) => {
         const p = this.inside(x, y),
-          now = moved(d, grip, from, this.hit(p.x, p.y, grip !== 'body'), (v) => Number(this.exact(v)));
+          now = moved(d, grip, from, this.hit(p.x, p.y, grip !== 'body', d.shape), (v) => Number(this.exact(v)));
         this.pencil = { grip, from, first: d, now };
         const at = grip === 'body' ? (d.shape === 'level' ? now.at[0] : undefined) : now.at[grip];
         this.aimAt(

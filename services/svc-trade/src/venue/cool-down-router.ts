@@ -3,6 +3,7 @@ import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-moun
 import { COOL_DOWN_GET, COOL_DOWN_HOLD, COOL_DOWN_OFF, COOL_DOWN_SET } from '@intafaced/contracts/trade-cool-down-procedures';
 import { VenueRefusalError } from '@intafaced/venue-contracts';
 import { CoolDownError, type VenueCoolDowns } from './cool-down.js';
+import { isVenueAwayError } from './venue-capabilities.js';
 import { venueChecks } from './venue-trade-clear.js';
 
 const STATUS: Record<CoolDownError['code'], TRPCError['code']> = {
@@ -16,7 +17,7 @@ const refusalOf: RefusalOf = (err) => {
     err instanceof CoolDownError
       ? err
       : err instanceof VenueRefusalError
-        ? new CoolDownError(err.refusal.detail, 'trade.cool_down_request_invalid')
+        ? new CoolDownError(err.refusal.detail, isVenueAwayError(err) ? 'trade.cool_down_unavailable' : 'trade.cool_down_request_invalid')
         : undefined;
   return e ? { code: e.code, error: new TRPCError({ code: STATUS[e.code], message: e.message, cause: e }) } : undefined;
 };

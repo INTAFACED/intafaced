@@ -12,7 +12,7 @@ import {
   type AsOf,
   type UserVenueMarket,
 } from '@intafaced/venue-contracts';
-import { HttpUserVenue } from './http-user-venue.js';
+import { HttpUserVenue, readCircleRoute } from './http-user-venue.js';
 import { inOrderLane, inWatchLane } from './venue-lane.js';
 
 let server: http.Server | null = null;
@@ -55,6 +55,37 @@ describe('the Hyperliquid test network behind the HTTP venue protocol (hl-record
     moved = true;
     expect(before).toMatch(/^[1-8]/);
     expect(await btcMark()).toBe(before?.replace(/^\d/, '9'));
+  });
+
+  // Catches: an old price of the way in over Circle kept for good, half a route passed on, or the route under the name of a plain transfer, whose money would be lost.
+  it('hands on the way in over Circle under its own name, whole and with a price of the last minute', async () => {
+    let fee = 200_000;
+    const started = await startHyperliquidVenueServer({
+      host: '127.0.0.1',
+      port: 0,
+      appEnv: 'test',
+      fetch: replayRecording(loadOrderRecording()),
+      clock: () => new Date(Date.now()),
+      circleDeposits: true,
+      fetchCircle: async () => ({
+        ok: fee > 0,
+        status: 200,
+        text: async () => JSON.stringify([{ finalityThreshold: 1000, minimumFee: 0, forwardFee: { high: fee } }]),
+      }),
+    });
+    server = started.server;
+    const venue = await HttpUserVenue.connect({ baseUrl: started.url, timeoutMs: 5_000 });
+    const first = await venue.circleDeposit();
+    expect(first).toMatchObject({ minimum: '1.2', circle: { fee: '0.2', domain: 19, tokenName: 'USD Coin' } });
+    expect(venue.depositRoute?.address).not.toBe(first?.address);
+    const at = Date.now();
+    const clock = vi.spyOn(Date, 'now');
+    fee = 300_000;
+    clock.mockReturnValue(at + 30_000);
+    expect((await venue.circleDeposit())?.circle.fee).toBe('0.2');
+    clock.mockReturnValue(at + 130_000);
+    expect((await venue.circleDeposit())?.circle.fee).toBe('0.3');
+    expect(readCircleRoute({ ...first, circle: { ...first?.circle, forwarder: '' } })).toBeNull();
   });
 
   // Catches: HttpUserVenue failing to negotiate ETag / 304 end-to-end with the Hyperliquid server or losing lastingWire reuse.

@@ -1,7 +1,7 @@
 /**
  * What stands behind an answer about the whole account, as figures a screen draws: the account now, the account then, and in between each trade's part and
  * that of the coins owned beside it.
- * Nothing is worked out here. What a stop costs is the danger's own figure, what a trade without one costs is the sentence's (`unprotected`), and what a
+ * Nothing is worked out here. What a stop costs comes from `at-stops.ts`, what a trade without one costs is the sentence's (`unprotected`), and what a
  * move does is `whatIf`'s. Only the cents are shared out, so that the lines come to the sentence as they are written.
  */
 import { centsTo, nearest } from '../cents.ts';
@@ -11,7 +11,7 @@ import { abs, add, cmp, div, isDec, mul, neg, sign, sub } from '../dec.ts';
 import { noBetter, noLess } from '../dollars.ts';
 import { stopNoun } from '../stop-words.ts';
 import type { BesideNow } from './beside.ts';
-import { unprotected, type QuestionFacts } from './questions.ts';
+import { stopsOf, unprotected, type QuestionFacts } from './questions.ts';
 
 /** What one asks after "Am I safe?": the button, and the line it puts in the search. */
 export const FALLS = {
@@ -124,30 +124,28 @@ export function stopsPicture(
     said = told === 'said',
     reading = told === 'reading';
   if (!open?.length) return null;
-  const costs = new Map<MarketId, Dec>();
-  const all = open.map((p): PictureRow => {
+  const stops = stopsOf(f);
+  const all = open.map((p, i): PictureRow => {
     const row = rowOf(p),
       mine = p.market === led.market;
-    let cost: Dec | null = null,
+    let makes: Dec | null = null,
       at: PictureCase = null,
       move: Dec | null = null;
+    const there = stops[i];
     if (row.cover === 'whole') {
-      const told = f.dangers?.find((d) => d.kind === 'stop' && !d.draft && d.market === p.market)?.cost,
-        // Somebody else's account has no list of dangers and no fees: from the price of now to their stop.
-        ahead = theirs ? (known(p.stop?.open) ? sub(p.stop.open, p.profit) : null) : f.dangers ? null : p.stop?.ahead;
-      cost = known(told) ? told : known(ahead) && sign(ahead) <= 0 ? abs(ahead) : null;
-      at = cost === null ? null : 'stop';
+      // Somebody else's account has no fees: from the price of now to their stop.
+      if (there?.makes && (there.fees || theirs) && sign(there.makes) <= 0) makes = there.makes;
+      at = makes === null ? null : 'stop';
     } else if (said && (row.cover === 'none' || row.cover === 'late' || row.cover === 'part')) {
       const bare = unprotected(p.market, f);
-      cost = bare?.cost ?? null;
-      if (mine && cost !== null && led.stake !== null) cost = led.stake;
+      const cost = bare?.cost == null ? null : mine && led.stake !== null ? led.stake : bare.cost;
+      makes = cost === null ? null : neg(noLess(cost));
       at = cost === null ? null : bare?.source === 'worst-day' ? 'worst day' : 'ten';
       move = bare?.move ?? null;
     }
-    if (cost !== null) costs.set(p.market, cost);
     return {
       ...row,
-      makes: cost === null ? null : neg(noLess(cost)),
+      makes,
       at,
       move,
       there: move === null ? null : priceAt(p, move),
@@ -157,20 +155,11 @@ export function stopsPicture(
   });
   const now = known(f.equity) ? nearest(f.equity) : null,
     covered = all.every((r) => r.cover === 'whole'),
-    counted = said && covered && costs.size === all.length;
-  let rows = all;
-  if (counted) {
-    // Up to the next cent, as the sentence goes up to the next dollar.
-    const drop = neg(noLess(add('0', ...costs.values()))),
-      each = centsTo(
-        all.map((r) => neg(costs.get(r.market)!)),
-        drop,
-      );
-    rows = all.map((r, i) => ({ ...r, makes: each[i]! }));
-  }
-  const bare = rows.filter((r) => r.cover !== 'whole').sort(costly),
+    // Each trade in its own cents, so that they come to the amount that the sentence says.
+    counted = said && covered && all.every((r) => r.makes !== null);
+  const bare = all.filter((r) => r.cover !== 'whole').sort(costly),
     first = bare.find((r) => r.market === led.market) ?? bare[0];
-  rows = [...(first ? [first] : []), ...bare.filter((r) => r !== first), ...rows.filter((r) => r.cover === 'whole').sort(costly)];
+  const rows = [...(first ? [first] : []), ...bare.filter((r) => r !== first), ...all.filter((r) => r.cover === 'whole').sort(costly)];
   const shown = counted ? rows : first && first.makes !== null ? [first] : [],
     unread = typeof beside === 'string' && shown.length > 0 ? beside : null,
     owned = typeof beside === 'string' || !shown.length ? null : ownParts(beside, shown, theirs),

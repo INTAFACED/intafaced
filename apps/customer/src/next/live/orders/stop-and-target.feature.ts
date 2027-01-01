@@ -26,6 +26,7 @@ export default {
     'One that waits for its entry, was only asked for or failed never counts as protection.',
     'A stop past the forced close protects nothing.',
     'Moving it never leaves the trade bare in between.',
+    'One that our server holds is never told as none or full cover.',
   ],
   note: 'The exchange fires it by the mark price, not the last trade. Several exits can share one trade.',
   reads: ['position', 'price', 'permission'],
@@ -43,6 +44,7 @@ export default {
   marks: ['judgeProtect'],
   proof: [
     'apps/customer/src/next/live/orders/ends.test.ts',
+    'apps/customer/src/next/live/server-stop.test.ts',
     'apps/customer/src/next/live/orders/both-sides.test.ts',
     'services/svc-trade/src/venue/entry-with-exits.test.ts',
     'apps/customer/tests/real-app/next-exits-venue.pw.mjs',

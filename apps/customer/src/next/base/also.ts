@@ -26,8 +26,8 @@ function mostOf(run: AloneRun): Dec | null {
   );
   if (atStops === null || !tradesItself(run)) return atStops;
   // Its limits count from where the day and it itself began. So what it has won since then can go first, and without that figure nobody can say.
-  if (!run.made) return null;
-  const inAll = add(run.limits.total, run.made.total);
+  if (!run.made || run.inAll === null) return null;
+  const inAll = add(run.limits.total, run.inAll);
   const left = least(add(run.limits.day, run.made.today), inAll);
   return most(left, atStops);
 }

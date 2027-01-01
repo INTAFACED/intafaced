@@ -675,7 +675,9 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
       {what === 'stop' && c.is === 'late' ? (
         <b className="warn">{lateSays(p)}</b>
       ) : what === 'stop' && c.is === 'unsure' ? (
-        <b className="warn">{stopCap(p.side)} may not hold</b>
+        <b className="warn">
+          {stopCap(p.side)} {c.why === 'server' ? 'on our server' : 'may not hold'}
+        </b>
       ) : what === 'stop' && c.is === 'fired' ? (
         <b className="warn">{stopCap(p.side)} fired</b>
       ) : p.guardsRead !== 'known' ? (

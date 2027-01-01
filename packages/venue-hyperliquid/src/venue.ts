@@ -74,6 +74,7 @@ import {
   type HlAbstraction,
   actionHash,
   assertSignedFor,
+  CLAIM_REWARDS_ACTION,
   createSubAccountAction,
   l1TypedData,
   subAccountTransferAction,
@@ -575,7 +576,7 @@ function entryIdOf(venueId: string, orders: readonly PlaceUserOrderIntent[]): st
 }
 
 /** What this adapter asks of the founders' lock. */
-export type VenueLock = Pick<RealMoneyLock, 'check' | 'take' | 'giveBack' | 'counted'>;
+export type VenueLock = Pick<RealMoneyLock, 'check' | 'take' | 'giveBack' | 'counted' | 'release'>;
 
 /** The one network, fixed at the start. The real one can't be had without the lock. */
 export type HlStart = { readonly network: HlTestnet; readonly lock?: never } | { readonly network: HlMainnet; readonly lock: VenueLock };
@@ -1142,6 +1143,8 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
           'nonce',
         );
       }
+      case 'claim_rewards':
+        return l1(CLAIM_REWARDS_ACTION);
       case 'approve_agent': {
         const name = intent.agentName;
         if (name.trim() === '') throw refusal(venueId, 'venue_rejected', 'an agent needs a name, so it can be listed and replaced');

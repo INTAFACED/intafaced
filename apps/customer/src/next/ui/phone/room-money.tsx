@@ -17,6 +17,7 @@ import { shareText, useShares } from '../columns/home.tsx';
 import { Beside } from '../columns/beside.tsx';
 import { HouseIs, Sign, cash, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { plainly } from '../columns/number.ts';
+import { KEPT_ROW, useKeptCount } from '../columns/doors.tsx';
 import { BecauseOf } from '../columns/because.tsx';
 import { EARNS_HERE, NOT_SAID, freePart, heldName, isWayIn, usePlaces, leavesOf, useAllLeaves, useByName } from '../columns/leaves.ts';
 import { Unread, Why, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
@@ -509,7 +510,8 @@ export function MoneyRoom(): JSX.Element {
     open = useOpens(),
     sell = useSells(),
     shops = useShops(),
-    pay = usePay();
+    pay = usePay(),
+    unkept = useKeptCount(plug) === 0;
   useLines(plug);
   useLook();
   const { leave } = useContext(HouseIs),
@@ -687,6 +689,15 @@ export function MoneyRoom(): JSX.Element {
             d={p.read === 'unknown' ? '' : <span className="dim">{p.aside ? 'not counted' : (byPlace.get(p.where) ?? '–')}</span>}
           />
         ))}
+        {unkept ? (
+          <Line
+            to={KEPT_ROW.to}
+            face={<Sign of="shield" />}
+            name={KEPT_ROW.name}
+            sub={KEPT_ROW.does}
+            b={<span className="dim">{KEPT_ROW.press}</span>}
+          />
+        ) : null}
         {silent.length > 1 ? (
           <p className="words">
             <Unread all={silent} />
