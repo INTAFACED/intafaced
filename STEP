@@ -1,10 +1,7 @@
 const ph = await open('phone');
-await ph.go('/money');
-await ph.page.waitForTimeout(2000);
-await ph.snap('44-phone-money');
-await ph.page.getByRole('button', { name: /Protected money/ }).first().click();
-await ph.page.waitForTimeout(5000);
-await ph.snap('45-phone-protected');
+await ph.page.getByRole('button', { name: /^Create main key/ }).click();
+await ph.page.waitForTimeout(9000);
+await ph.snap('46-phone-create-key');
 const txt = await ph.page.locator('body').innerText();
 const b = await ph.page.getByRole('button').evaluateAll(e=>e.map(x=>x.innerText.trim().replace(/\n/g,' ')+(x.disabled?' (off)':'')).filter(Boolean));
-return JSON.stringify(b) + '\n' + txt.slice(0,2500);
+return JSON.stringify(b) + '\n' + txt.slice(0,1500);
