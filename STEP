@@ -1,5 +1,7 @@
 const p = await home('phone'); await p.draws(30); await p.page.waitForTimeout(6000); await p.draws(30);
 await p.page.getByRole('button', { name: 'Pay', exact: true }).click(); await p.page.waitForTimeout(6000); await p.draws(30);
 await p.page.locator('button:visible', { hasText: '20:04' }).first().click(); await p.page.waitForTimeout(5000); await p.draws(30);
-await p.snap('o-pay-to');
-return { body: (await p.page.locator('body').innerText()).slice(-400), c: (await kit.pressable(p.page)).slice(0,900) };
+await p.page.getByRole('textbox', { name: 'They get' }).fill('20'); await p.page.waitForTimeout(3000); await p.draws(30);
+await p.page.getByRole('button', { name: /^Review/ }).click(); await p.page.waitForTimeout(6000); await p.draws(30);
+await p.snap('o-review-again');
+return (await p.page.locator('body').innerText()).slice(-500);
