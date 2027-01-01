@@ -1,7 +1,1 @@
-const mask=s=>s.replace(/0x[0-9a-fA-F]{4,}[^ ·]*/g,'[acct]').replace(/0x[0-9a-fA-F]{4}…[0-9a-fA-F]{4}/g,'[acct]');
-const ph = await home('phone'); const p=ph.page; await p.waitForTimeout(6000);
-await ph.go('/money'); await p.waitForTimeout(6000); await ph.snap('money-copy');
-const m=mask((await p.locator('body').innerText()).replace(/\n+/g,' · '));
-const b=p.getByText(/Pay yourself/).first(); await b.scrollIntoViewIfNeeded(); await b.click(); await p.waitForTimeout(8000); await ph.snap('payyourself-copy');
-const a=mask((await p.locator('body').innerText()).replace(/\n+/g,' · '));
-return {money:m.slice(0,300), pay: a.slice(a.indexOf('Comes in'), a.indexOf('Comes in')+220)};
+return kit.day('after', { home, user: () => user, print });
