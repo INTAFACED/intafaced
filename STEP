@@ -1,5 +1,2 @@
-await page.getByRole('button',{name:'$100 a day'}).click(); await t.draws(90); await new Promise(r=>setTimeout(r,4000)); await t.draws(30);
-await t.snap('wcl-100'); print((await page.locator('main').last().innerText()).slice(0,300), await kit.pressable(page));
-await t.go('/money'); await t.draws(60); await new Promise(r=>setTimeout(r,5000));  await t.draws(30);
-await page.getByRole('tab',{name:'Withdraw'}).click(); await t.draws(30);
-const pane = page.getByRole('region',{name:'Move, send, add',exact:true}); print((await pane.innerText()).slice(0,900));
+const pane = page.getByRole('region',{name:'Move, send, add',exact:true});
+await page.getByRole('button',{name:/^Sending from trading costs/}).click(); await t.draws(60); print((await pane.innerText()).slice(0,900)); print((await kit.pressable(page)).slice(-1200));
