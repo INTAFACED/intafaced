@@ -12041,7 +12041,6 @@ ui/rooms/till/sale.tsx
   onChange=<input → target.value | target
 ui/rooms/till/they-read.tsx
   .amount → amount
-  =idea → amount
 ui/rooms/till/ticket.tsx
   Ticket() cash#0 → amount
   onFocus=<input → target
