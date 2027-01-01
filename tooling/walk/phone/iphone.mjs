@@ -14,7 +14,8 @@ const fail = (why) => {
   throw new Error(why);
 };
 const id = process.env.PHONE_ID;
-const sim = (...args) => execFileSync('xcrun', ['simctl', ...args], { encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] });
+const sim = (...args) =>
+  execFileSync('xcrun', ['simctl', ...args], { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 90_000, stdio: ['ignore', 'pipe', 'pipe'] });
 
 /** One open line to Safari, and the page that lies in front. */
 async function inspector(say) {
@@ -30,7 +31,9 @@ async function inspector(say) {
   const send = (selector, more = {}) =>
     bridge.stdin.write(`${JSON.stringify({ __selector: selector, __argument: { WIRConnectionIdentifierKey: me, ...more } })}\n`);
   const list = (app) => send('_rpc_forwardGetListing:', { WIRApplicationIdentifierKey: app });
-  const isOurs = (a) => a?.WIRApplicationBundleIdentifierKey === SAFARI || apps.get(a?.WIRHostApplicationIdentifierKey)?.WIRApplicationBundleIdentifierKey === SAFARI;
+  const isOurs = (a) =>
+    a?.WIRApplicationBundleIdentifierKey === SAFARI ||
+    apps.get(a?.WIRHostApplicationIdentifierKey)?.WIRApplicationBundleIdentifierKey === SAFARI;
   createInterface({ input: bridge.stdout }).on('line', (line) => {
     const { __selector: selector, __argument: a } = JSON.parse(line);
     if (selector === '_rpc_reportConnectedApplicationList:') {
@@ -47,7 +50,8 @@ async function inspector(say) {
       pages.set(a.WIRApplicationIdentifierKey, Object.values(a.WIRListingKey ?? {}));
     } else if (selector === '_rpc_applicationSentData:') {
       const said = JSON.parse(a.WIRMessageDataKey);
-      if (said.method === 'Target.targetCreated' && !said.params.targetInfo.isProvisional && now) now.target = said.params.targetInfo.targetId;
+      if (said.method === 'Target.targetCreated' && !said.params.targetInfo.isProvisional && now)
+        now.target = said.params.targetInfo.targetId;
       if (said.method === 'Target.didCommitProvisionalTarget' && now) now.target = said.params.newTargetId;
       if (said.method === 'Target.targetDestroyed' && now?.target === said.params.targetId) now.target = null;
       const inner = said.method === 'Target.dispatchMessageFromTarget' ? JSON.parse(said.params.message) : said;
@@ -66,13 +70,17 @@ async function inspector(say) {
       if (now?.target) return now;
       for (const [key, one] of apps) if (isOurs(one)) list(key);
       await wait(200);
-      const all = [...pages].flatMap(([app, some]) => some.map((p) => ({ app, page: p.WIRPageIdentifierKey, url: p.WIRURLKey, type: p.WIRTypeKey })));
+      const all = [...pages].flatMap(([app, some]) =>
+        some.map((p) => ({ app, page: p.WIRPageIdentifierKey, url: p.WIRURLKey, type: p.WIRTypeKey })),
+      );
       const one = all.filter((p) => /Web/.test(p.type ?? 'Web') && /^https?:/.test(p.url ?? '')).at(-1);
       if (!one || (now?.app === one.app && now.page === one.page && performance.now() - now.since < 4000)) continue;
       now = { ...one, sender: randomUUID().toUpperCase(), target: null, since: performance.now() };
       send('_rpc_forwardSocketSetup:', { WIRApplicationIdentifierKey: now.app, WIRPageIdentifierKey: now.page, WIRSenderKey: now.sender });
     }
-    return fail(`Safari shows no page to read. Apps: ${[...apps.values()].map((a) => a.WIRApplicationBundleIdentifierKey).join(', ')}; pages: ${JSON.stringify([...pages.values()].flat().map((p) => p.WIRURLKey))}`);
+    return fail(
+      `Safari shows no page to read. Apps: ${[...apps.values()].map((a) => a.WIRApplicationBundleIdentifierKey).join(', ')}; pages: ${JSON.stringify([...pages.values()].flat().map((p) => p.WIRURLKey))}`,
+    );
   };
   const call = async (method, params) => {
     for (let go = 1; ; go++) {
@@ -81,7 +89,12 @@ async function inspector(say) {
       const answer = new Promise((ok, no2) => waits.set(no, { ok, no: no2 }));
       const message = JSON.stringify({ id: no, method, params });
       const data = JSON.stringify({ id: no, method: 'Target.sendMessageToTarget', params: { targetId: target, message } });
-      send('_rpc_forwardSocketData:', { WIRApplicationIdentifierKey: app, WIRPageIdentifierKey: page, WIRSenderKey: sender, WIRSocketDataKey: data });
+      send('_rpc_forwardSocketData:', {
+        WIRApplicationIdentifierKey: app,
+        WIRPageIdentifierKey: page,
+        WIRSenderKey: sender,
+        WIRSocketDataKey: data,
+      });
       const late = wait(8000).then(() => fail('Safari did not answer in 8 s'));
       try {
         return await Promise.race([answer, late]);
@@ -142,13 +155,26 @@ export async function iphone({ say }) {
   session = (await ask('POST', '/session', { capabilities: { alwaysMatch: {} } })).sessionId;
   await hand('POST', '/appium/settings', { settings: { waitForIdleTimeout: 0, animationCoolOffTimeout: 0, snapshotMaxDepth: 60 } });
   say('the hand is there');
-  const open = (url) => sim('openurl', id, url);
+  // A phone that was started for the first time still sorts itself out for some minutes and lets a link wait too long.
+  const open = (url) => {
+    for (let go = 1; ; go++)
+      try {
+        return sim('openurl', id, url);
+      } catch (e) {
+        if (go === 5) throw e;
+        say(`the link waits: ${e.message.split('\n')[2] ?? e.message}`);
+      }
+  };
   const touch = (moves) =>
     hand('POST', '/actions', { actions: [{ type: 'pointer', id: 'finger', parameters: { pointerType: 'touch' }, actions: moves }] });
   const move = (x, y, duration = 0) => ({ type: 'pointerMove', duration, x: Math.round(x), y: Math.round(y), origin: 'viewport' });
   const quoted = (x) => `'${x.replaceAll("'", "\\'")}'`;
   const native = {
-    find: (label) => hand('POST', '/elements', { using: 'predicate string', value: `label == ${quoted(label)} OR name == ${quoted(label)} OR value == ${quoted(label)}` }),
+    find: (label) =>
+      hand('POST', '/elements', {
+        using: 'predicate string',
+        value: `label == ${quoted(label)} OR name == ${quoted(label)} OR value == ${quoted(label)}`,
+      }),
     async tap(label, most = 8000) {
       for (const end = performance.now() + most; ; await wait(400)) {
         const all = await native.find(label);
@@ -187,7 +213,8 @@ export async function iphone({ say }) {
       return { x: width / 2, y: height * 0.4 };
     },
     touch: (x, y, ms) => touch([move(x, y), { type: 'pointerDown' }, { type: 'pause', duration: ms }, { type: 'pointerUp' }]),
-    drag: (from, to, ms) => touch([move(from.x, from.y), { type: 'pointerDown' }, { type: 'pause', duration: 40 }, move(to.x, to.y, ms), { type: 'pointerUp' }]),
+    drag: (from, to, ms) =>
+      touch([move(from.x, from.y), { type: 'pointerDown' }, { type: 'pause', duration: 40 }, move(to.x, to.y, ms), { type: 'pointerUp' }]),
     type: (text) => hand('POST', '/wda/keys', { value: [text] }),
     async hideKeys() {
       for (const label of ['Done', 'selected']) if ((await native.find(label)).length) return native.tap(label);
@@ -202,7 +229,13 @@ export async function iphone({ say }) {
     back: () => hand('POST', '/wda/apps/activate', { bundleId: SAFARI }),
     turn: (how) => hand('POST', '/orientation', { orientation: how === 'sideways' ? 'LANDSCAPE' : 'PORTRAIT' }),
     /** As in Settings, Display & Brightness, Text Size. */
-    letters: (size) => sim('ui', id, 'content_size', { usual: 'large', large: 'extra-extra-extra-large', most: 'accessibility-extra-extra-extra-large' }[size] ?? size),
+    letters: (size) =>
+      sim(
+        'ui',
+        id,
+        'content_size',
+        { usual: 'large', large: 'extra-extra-extra-large', most: 'accessibility-extra-extra-extra-large' }[size] ?? size,
+      ),
     log: (text) => writeFileSync(path.join(process.env.RUNNER_TEMP, 'hand.log'), text, { flag: 'a' }),
     readFile: (f) => readFileSync(f, 'utf8'),
   };

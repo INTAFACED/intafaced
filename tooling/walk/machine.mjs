@@ -99,7 +99,16 @@ async function door(ports, beside, phone) {
   mkdirSync(dir, { recursive: true });
   const [key, cert] = [path.join(dir, 'key.pem'), path.join(dir, 'cert.pem')];
   const made = ['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-keyout', key, '-out', cert];
-  sh('openssl', ['req', '-x509', ...made, '-subj', `/CN=${kit.HOST}`, '-addext', `subjectAltName=DNS:*.${kit.ZONE}`, ...(phone ? PHONE_CERT : [])]);
+  sh('openssl', [
+    'req',
+    '-x509',
+    ...made,
+    '-subj',
+    `/CN=${kit.HOST}`,
+    '-addext',
+    `subjectAltName=DNS:*.${kit.ZONE}`,
+    ...(phone ? PHONE_CERT : []),
+  ]);
   const { appRequestHeaders } = await app('tooling/beta/beta-front.mjs');
   const site = { upstreamHost: `localhost:${ports.customer}`, upstreamOrigin: `http://localhost:${ports.customer}` };
   const headers = (req, upgrade) =>
@@ -288,7 +297,8 @@ async function stand() {
         return true;
       } catch (e) {
         print(`ERROR ${String(e?.stack ?? e).slice(0, 1500)}`);
-        return false;
+        // With a phone in hand the next step can look at what stopped it.
+        return Boolean(phone);
       }
     }
     for (const last of [false, true]) {
@@ -332,7 +342,14 @@ async function stand() {
       return true;
     } catch (e) {
       print(`ERROR ${String(e?.message ?? e).slice(0, 1200)}`);
-      if (phone) print(`the phone then: ${phone.snap(`error-${Date.now()}`)}; to press there: ${await kit.within(8000, phone.names(), 'no answer').catch(kit.why)}`);
+      if (phone)
+        try {
+          print(
+            `the phone then: ${phone.snap(`error-${Date.now()}`)}; to press there: ${await kit.within(8000, phone.names(), 'no answer')}`,
+          );
+        } catch (e2) {
+          print(`and no picture of the phone: ${kit.why(e2)}`);
+        }
       else await screens(print);
       return false;
     } finally {
