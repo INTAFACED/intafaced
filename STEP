@@ -1,6 +1,5 @@
-globalThis.say = async (q=page, n=900) => (await q.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,n);
-print('out', await t.out(500)); await t.go('/money'); await page.waitForTimeout(3000);
-const b = page.getByRole('button',{name:/^Savings|Savings/}).or(page.getByRole('link',{name:/Savings/})).first(); print('savings button', await b.count());
-await b.click(); await page.waitForTimeout(3000); print(page.url()); 
-const all = await say(page, 20000); const i = all.search(/Savings/); print(all.slice(Math.max(0,i-100), i+2500)); await t.snap('savings');
-print('buttons', (await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(Boolean).join(' | ').slice(0,1500));
+await page.waitForTimeout(1500); print((await say(page, 1400)).match(/Keep in wallet.*/)?.[0]);
+const f = page.locator('input').first(); print('field', await f.inputValue()); await f.fill('100'); await page.waitForTimeout(600);
+await page.getByRole('button',{name:'Turn on savings'}).click(); 
+for (let i=0;i<20;i++){ await page.waitForTimeout(1500); const s = (await say(page,3000)).replace(/.*Payments can draw/,''); if (i%4===0) print(i, s.slice(0,900)); if (/In savings|in savings \$/.test(s) && i>3) break; }
+print('buttons', (await page.getByRole('button').allInnerTexts()).join(' | ')); await t.snap('on');
