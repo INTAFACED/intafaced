@@ -41,8 +41,8 @@ interface Fast {
   arrivalSeconds: number | null;
 }
 export const FAST: Fast = {
-  chainId: 84_532,
-  network: 'Base Sepolia',
+  chainId: 43_114,
+  network: 'Fast Net',
   token: `0x${'77'.repeat(20)}`,
   tokenDecimals: 6,
   networkFee: '0.2',
@@ -384,7 +384,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     coin: 'USDC',
     may: sub(state.spending, gone('spending', rows, [], Date.now())),
     fee: state.keeps_ === null ? null : dec(state.keeps_),
-    door: { chainId: 84_532, network: 'Base Sepolia', token: DOLLAR, decimals: 6, address: state.till, blocks: 12 },
+    door: { chainId: 84_532, network: 'Fast Net', token: DOLLAR, decimals: 6, address: state.till, blocks: 12 },
     takes: 60,
     mined: 5,
   });
@@ -548,7 +548,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
   });
   const texts: string[] = [];
   const purses = (): Purse[] => {
-    const base = { chainId: 84_532, network: 'Base Sepolia' };
+    const base = { chainId: 84_532, network: 'Fast Net' };
     const has = (one: Scaled) => (state.node ? one : null);
     return [
       { ...base, coin: 'ETH', token: null, decimals: 18, has: has(state.gas) },

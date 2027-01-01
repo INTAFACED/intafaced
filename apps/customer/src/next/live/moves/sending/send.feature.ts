@@ -5,7 +5,7 @@ export default {
   called: ['send usdc', 'qr code', 'send', 'send crypto', 'withdraw to an address', 'payout address'],
   for: 'Sends a coin from the wallet to an address on a network.',
   never: [
-    'The network and the whole address are shown before the wallet signs exactly that.',
+    'The network, the amount and the whole address are shown before the wallet signs exactly that.',
     'What was sent can’t be called back, so an unanswered one is never sent again.',
     'What the network took is told as paid only from its receipt. Until then the fee is a ceiling: “at most”.',
   ],
@@ -17,12 +17,14 @@ export default {
     'apps/customer/src/next/live/moves/sending/send.ts',
     'apps/customer/src/next/live/moves/sending/person.ts',
     'apps/customer/src/next/live/moves/listed.ts',
+    'apps/customer/src/features/protocol/embedded-wallet/own-withdrawal.ts',
     'services/svc-protocol/src/address-book',
   ],
   proof: [
     'apps/customer/src/next/live/moves/listed.test.ts',
     'apps/customer/src/next/live/moves/sending/person.test.ts',
     'apps/customer/src/next/live/moves/sending/spending.test.ts',
+    'apps/customer/src/features/protocol/embedded-wallet/own-withdrawal.test.ts',
     'apps/customer/tests/real-app/next-phone-send-venue.pw.mjs',
   ],
 } satisfies Feature;

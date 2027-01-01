@@ -74,12 +74,12 @@ describe('one confirmation takes money out once', () => {
     w.state.hides = [1];
     const made = await reviewed(tab);
     expect(made.preview).toMatchObject({ amount: '100', fee: '1.25', arrives: '98.75' });
-    expect(made.words).toContain('on Base Sepolia in about 20 seconds');
+    expect(made.words).toContain('on Fast Net in about 20 seconds');
     // the name it has in the list of ways that a screen shows
     expect(made.preview.way!.id).toBe('trading-wallet-USDC');
     expect(made.steps[1]).toBe('Your wallet signs for 98.95 USDC. The Exchange takes 1.05 USDC beside it');
     await tab.send(made);
-    expect(w.paid).toMatchObject([{ amount: '98.95', route: { chainId: 84_532, networkFee: '0.2', openingFee: '1' } }]);
+    expect(w.paid).toMatchObject([{ amount: '98.95', route: { chainId: 43_114, networkFee: '0.2', openingFee: '1' } }]);
     expect(str(w.state.trading)).toBe('900');
     const all = await reviewed(tab, out('all'));
     expect(all.preview.amount).toBe('900');
