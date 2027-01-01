@@ -163,7 +163,7 @@ describe('the door', () => {
     await one.enter({ do: 'open' });
     await one.enter({ do: 'use a password', name: 'me@example.com', password: 'correct horse battery' });
     await vi.advanceTimersByTimeAsync(5 * 60_000);
-    expect(one.at()).toMatchObject({ at: 'name', said: expect.stringContaining('too long') });
+    expect(one.at()).toMatchObject({ at: 'name', said: expect.stringContaining('Timed out') });
     const asked = one.sent.length;
     expect(await one.enter({ do: 'second step', with: 'authenticator', code: '654321' })).toMatchObject({ result: 'refused' });
     expect(one.sent).toHaveLength(asked);

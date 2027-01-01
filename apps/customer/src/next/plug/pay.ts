@@ -193,8 +193,8 @@ export interface PayNow {
   savings?: 'on' | 'reading';
   /** Signed away in links and payments that are due, and still in the wallet. `most` is without it. Left out: nothing is. */
   promised?: Dec;
-  /** What their limit for 24 hours lets go now, whatever the wallet has, and when more of it fits. Left out: nobody has said that there is one. */
-  today?: { left: Dec; more: { from: Time; amount: Dec } | null };
+  /** What their limit for 24 hours lets go now, whatever the wallet has, and when more of it fits. `limit`: the whole of it, where the service says it. Left out: nobody has said that there is one. */
+  today?: { left: Dec; limit?: Dec; more: { from: Time; amount: Dec } | null };
   /** They stopped payments from their wallet, so nothing goes before they let them go again. Left out: nobody has said so. */
   stopped?: true;
   /**

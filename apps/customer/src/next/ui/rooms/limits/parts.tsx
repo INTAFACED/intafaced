@@ -1,6 +1,7 @@
 /** What can leave them, the same on both sizes: the day's limit, everything that can still go, and one press that stops new payments. */
 import { useState, type JSX, type ReactNode } from 'react';
 import { cmp, isDec, sign, toPixel } from '../../../base/dec.ts';
+import { whySoLong } from '../../../base/from-when.ts';
 import { useFreeze } from '../../../base/frozen.ts';
 import { FROZEN } from '../../../base/stopped.ts';
 import { useLive } from '../../../base/use-live.ts';
@@ -102,7 +103,7 @@ function Used({ ward, frozen }: { ward: Ward; frozen: boolean }): JSX.Element {
           ? `${cash(ward.wentOut)} of your ${brief(ward.day)} a day is used or promised.`
           : `Up to ${brief(ward.day)} in any 24 hours. Nothing has gone yet.`}
         {first && !frozen
-          ? ` ${cmp(first.amount, ward.wentOut) === 0 ? 'It is free again' : `${cash(first.amount)} more can go`} ${sameDay(first.from, now) ? 'at ' : ''}${said(first.from, now)}.`
+          ? ` ${cmp(first.amount, ward.wentOut) === 0 ? 'It is free again' : `${cash(first.amount)} more can go`} ${sameDay(first.from, now) ? 'at ' : ''}${said(first.from, now)}.${whySoLong(first.from, now)}`
           : ''}
       </p>
     </div>

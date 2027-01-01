@@ -20,6 +20,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
     ...c('svc-trade', PORTS.trade),
     ...(shortWayIn(PUBLIC_ORIGIN) ? NOT_ASKED_AGAIN : {}),
     DATABASE_URL: dbUrl('svc_trade', secrets),
+    TRADE_IDEAS_DATABASE_URL: dbUrl('svc_trade_ideas', secrets),
     LEDGER_URL: urlOf('ledger'),
     TRADE_COIN_FACTS_SOURCE: liveOutsideSource('coingecko'),
     TRADE_DAY_RATES_SOURCE: liveOutsideSource('ecb'),

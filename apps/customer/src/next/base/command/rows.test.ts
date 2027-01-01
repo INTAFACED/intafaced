@@ -2302,7 +2302,7 @@ it.each(['watching', 'blind', 'paused', 'stopped', 'rang', 'ended', 'saving', 'l
           }),
           ways: live([
             { id: 'here', state: 'on', words: 'In the app, on every page.' },
-            { id: 'email', state: 'off', words: 'Not by mail.' },
+            { id: 'email', state: 'off', words: 'Not by email.' },
             { id: 'push', state: 'on', words: 'On your devices.' },
           ]),
           turn: vi.fn(async () => ({ done: true as const })),
@@ -2333,7 +2333,7 @@ it('never offers price alerts on this device in the command list', () => {
         ...live({ list: [], watched: 'always' as const, room: null }),
         ways: live([
           { id: 'here', state: 'on', words: 'In the app, on every page.' },
-          { id: 'email', state: 'off', words: 'Not by mail.' },
+          { id: 'email', state: 'off', words: 'Not by email.' },
           { id: 'push', state: 'on', words: 'On your devices.' },
         ]),
         turn: vi.fn(async () => ({ done: true as const })),
@@ -2348,7 +2348,7 @@ it('never offers price alerts on this device in the command list', () => {
   const box = new Command(plug, { here: () => ETH.id, open: () => undefined });
   box.open('Price alerts');
   const titles = box.read().rows.map((r) => r.title);
-  expect(titles).toContain('Price alerts by mail');
+  expect(titles).toContain('Price alerts by email');
   expect(titles).not.toContain('Price alerts on this device');
   box.close();
 });

@@ -498,7 +498,7 @@ export function createPay(deps: PayDeps): Pay {
   const keepsOf = (day: Overview['day']): Pick<PayNow, 'stopped' | 'today' | 'keeps'> => {
     if (day?.off) return { stopped: true, keeps: { left: '0', words: STOPPED } };
     if (!day?.limited || day.left === null) return {};
-    const today = { left: day.left, more: moreOf(day.frees[0]) };
+    const today = { left: day.left, ...(day.limit ? { limit: day.limit } : {}), more: moreOf(day.frees[0]) };
     return { today, keeps: { left: day.left, words: limitSays(today) } };
   };
   const now = live(whose, (get): Answer<PayNow> =>

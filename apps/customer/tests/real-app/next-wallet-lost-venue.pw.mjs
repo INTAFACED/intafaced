@@ -207,7 +207,7 @@ test('a phone with the only passkey is lost, and a laptop trades on with the sam
     expect(atProvider.passkeys).toHaveLength(1);
     await code.fill(provider.mailed.at(-1).code);
     await button(box, 'Make a new passkey').click();
-    await expect(box.getByText(/^Your wallet opens with your new passkey\. The earlier ones don’t open it any more\./)).toBeVisible(wait);
+    await expect(box.getByText(/^Your wallet opens with your new passkey\. Earlier ones no longer open it\./)).toBeVisible(wait);
   } finally {
     await emptyIfThere(code);
   }

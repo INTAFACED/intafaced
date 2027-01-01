@@ -409,8 +409,8 @@ test('"stop everything" and Enter lead to what stops everything, also beside a t
   type('stop everything');
   await comes();
   await passes(1000);
-  expect(lines()[0]).toContain('Stop what trades by itself');
-  expect(lines().filter((x) => x.includes('Stop what trades by itself'))).toHaveLength(1);
+  expect(lines()[0]).toContain('Stop automated trading');
+  expect(lines().filter((x) => x.includes('Stop automated trading'))).toHaveLength(1);
   const before = aloneAsked.read();
   key('Enter');
   expect(aloneAsked.read()).toBe(before + 1);
