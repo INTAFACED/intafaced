@@ -1,7 +1,11 @@
 const lap = await open('laptop'); t = lap; const p = lap.page;
-const href = await p.getByRole('link',{name:'Open payment page'}).getAttribute('href');
-globalThis.exurl = new URL(href, p.url()).href;
-const ph = await open('phone'); t = ph; await ph.page.goto(globalThis.exurl); await ph.page.waitForTimeout(8000);
-await ph.snap('g-ph-ex');
-const q=ph.page; const links=await q.evaluate(()=>[...document.querySelectorAll('a')].map(a=>a.innerText+' -> '+a.getAttribute('href')));
-return [(await q.locator('body').innerText()).slice(0,1500), links.join('; ')].join('\n===\n');
+let code=null; const hear=async r=>{ try{ if(/get-?paid/i.test(r.url())){ const s=await r.text(); const m=s.match(/"example":"([^"]+)"/); if(m) code=m[1]; } }catch{} };
+p.on('response',hear);
+await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(6000);
+await p.getByRole('button',{name:/Get paid/}).first().click(); await p.waitForTimeout(8000);
+p.off('response',hear);
+const x=await p.locator('body').innerText();
+if(!code) return ['no code', x.slice(x.indexOf('Trading record')-50,x.indexOf('Trading record')+500)];
+await p.goto('https://app.local-test.invalid/pay/'+code); await p.waitForTimeout(8000);
+await lap.snap('g-maker');
+return [(await p.locator('body').innerText()).slice(0,1500), await p.evaluate(()=>[...document.querySelectorAll('a')].map(a=>a.innerText+' -> '+a.getAttribute('href')).join('; ')), x.slice(x.indexOf('Trading record')-50,x.indexOf('Trading record')+500)];
