@@ -1,7 +1,11 @@
 const c = S.cashier, g = S.g1; const P = (k, v) => print(k + ': ' + (typeof v === 'string' ? v : JSON.stringify(v)));
-await S.net(c, false); await S.net(g, false); const r = [];
-for (const rp of [31000, 32000, 33000, 34000]) { const k = await S.code(c, rp); await S.bill(g, k.code); const h = await S.pay(g); const [t, p] = await Promise.all([S.got(c), S.paid(g)]); r.push({ codeMs: k.ms, tillMs: t - h, guestPaidMs: p - h }); await S.next(c); }
-P('fastLine', r);
-// how big things are under a thumb, at 360 wide
-P('sizes', await c.page.evaluate(() => [...document.querySelectorAll('.till button, .till input')].slice(0, 14).map((e) => { const b = e.getBoundingClientRect(); return [(e.innerText || e.getAttribute('aria-label') || e.tagName).slice(0, 22), Math.round(b.width) + 'x' + Math.round(b.height)]; })));
-P('sideways', await c.page.evaluate(() => document.documentElement.scrollWidth));
+for (const x of [c, g]) x.page.setDefaultTimeout(20000); await S.net(c, true); await S.net(g, true);
+S.pg ??= S.W.person(g, 'g'); await g.page.reload(); await S.pay0(g);
+for (const [rp, cutAt] of [[66000, 900], [68000, 2500]]) {
+  const k = await S.code(c, rp); await S.B(g, 'Done').click({ timeout: 1500 }).catch(() => {}); await S.bill(g, k.code); await S.pay(g); await S.wait(cutAt); await S.net(g, 'cut'); await S.wait(9000); P('cut' + cutAt, (await S.text(g)).slice(60, 700)); P('till' + cutAt, (await S.text(c)).slice(0, 130));
+  await S.net(g, true); const again = g.page.getByRole('button', { name: /^Hold to pay \$/ }).first(); let held = false; for (let i = 0; i < 8 && !held; i++) { if (await again.isVisible().catch(() => false) && await again.isEnabled().catch(() => false)) { await S.hold(g, /^Hold to pay \$/); held = true; } else await S.wait(500); }
+  await S.wait(12000); P('heldAgain' + cutAt, held); P('guestEnd' + cutAt, (await S.text(g)).slice(60, 330)); P('tillEnd' + cutAt, (await S.text(c)).slice(0, 130));
+  const l = await S.pg.read('bankPay.orders'); P('orders' + cutAt, l.orders.filter((o) => o.minor === String(rp)).map((o) => [o.stage, o.debit]));
+  await S.B(c, 'Take another payment').click({ timeout: 3000 }).catch(async () => { await S.B(c, 'New sale').click(); }); await S.see(S.amt(c));
+}
+await g.snap('19-retry');
