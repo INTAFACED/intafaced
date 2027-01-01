@@ -1,31 +1,9 @@
-const held = []; let letGo; const gate = new Promise((ok) => (letGo = ok));
-await page.context().route('**/*.js', async (r) => {
-  const res = await r.fetch().catch(() => null);
-  if (!res) return r.continue();
-  const body = await res.text();
-  if (body.includes('what trades by itself') && body.includes('autopilot')) { held.push(new URL(r.request().url()).pathname); await gate; }
-  await r.fulfill({ response: res, body });
-});
-await page.reload(); 
+const look = () => page.evaluate(() => ({ active: document.activeElement?.outerHTML.slice(0, 160), dialog: [...document.querySelectorAll('[role=dialog],dialog')].map((e) => e.className + ':' + (e.textContent ?? '').slice(0, 200)) }));
+await page.goto('/trade/futures?symbol=ETH-PERP').catch(async () => t.go('/trade/futures'));
 await page.waitForTimeout(6000);
-print('held before search: ' + held.join());
-const look = () => page.evaluate(() => ({
-  rows: [...document.querySelectorAll('[role=dialog] [role=listbox]:not(.inkmenu *) [role=option]')].slice(0, 4).map((e) => e.textContent + (e.getAttribute('aria-selected') === 'true' ? ' <<' : '')),
-  menu: [...document.querySelectorAll('.inkmenu .k-act')].map((e) => e.textContent),
-}));
-await page.keyboard.press('Control+k');
-await page.waitForTimeout(800);
-await page.keyboard.type('autopilot');
-await page.waitForTimeout(500);
-print('held after search: ' + held.join());
-await page.keyboard.press('Control+k');
-await page.waitForTimeout(400);
-print('actions open, pages held: ' + JSON.stringify(await look()));
-letGo();
-await page.waitForTimeout(2500);
-print('pages arrived: ' + JSON.stringify(await look()));
-await t.snap('actions-kept');
-await page.keyboard.press('Escape'); await page.waitForTimeout(200);
-await page.keyboard.press('Control+a'); await page.keyboard.type('What is your money doing?');
-await page.waitForTimeout(600);
-print('a page by its name: ' + JSON.stringify(await look()));
+await page.keyboard.press('Control+k'); await page.waitForTimeout(800);
+await page.keyboard.type('autopilot'); await page.waitForTimeout(800);
+print(JSON.stringify(await look()));
+print(JSON.stringify(await page.evaluate(() => performance.getEntriesByType('resource').map((e) => new URL(e.name).pathname).filter((x) => x.endsWith('.js')).slice(-8))));
+print(JSON.stringify(await page.evaluate(async () => (await navigator.serviceWorker?.getRegistrations?.() ?? []).length)));
+await t.snap('desk-search');
