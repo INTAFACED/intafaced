@@ -1,5 +1,9 @@
 const pg = ph.page;
-for (const c of ['2','3','4']) { await pg.getByRole('textbox',{name:/^A friend/}).fill('0x'+c.repeat(40)); await pg.getByRole('button',{name:'Add',exact:true}).first().click(); await pg.waitForTimeout(1200); }
-await pg.getByRole('button',{name:'Review'}).click(); await pg.waitForTimeout(3000);
-await ph.snap('p-protect-review');
-return [(await pg.locator('body').innerText()).split('Protect your money').pop().replace(/\n+/g,' | ').slice(-900), await kit.pressable(pg)];
+await ph.snap('p-friend');
+const names=['Ana','Ben','Cleo'];
+for (let i=0;i<3;i++) {
+  if (i>0) { await pg.getByRole('textbox',{name:/^A friend/}).fill('0x'+String(i+2).repeat(40)); await pg.getByRole('button',{name:'Add',exact:true}).first().click(); await pg.waitForTimeout(1200); }
+  await pg.getByRole('textbox',{name:'What you call them'}).fill(names[i]);
+  await pg.getByRole('textbox',{name:'What you call them'}).press('Enter'); await pg.waitForTimeout(1200);
+}
+return [(await pg.locator('body').innerText()).split('Your main key is on this phone').pop().replace(/\n+/g,' | ').slice(0,900), await kit.pressable(pg)];
