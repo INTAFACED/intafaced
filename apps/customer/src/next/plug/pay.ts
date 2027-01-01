@@ -261,4 +261,6 @@ export interface Pay {
   forget(): void;
   /** It was read, and nothing is left to do with it: it stays for this page, and another page load doesn't open it again. */
   shown(): void;
+  /** Money that came from another place of theirs is in the wallet: asks for `now` at once, and not at its next turn. */
+  reread(): void;
 }

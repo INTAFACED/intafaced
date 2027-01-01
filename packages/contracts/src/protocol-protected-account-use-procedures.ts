@@ -130,6 +130,17 @@ export const protectedAccountViewSchema = z.object({
   changes: z.array(protectedAccountChangeSchema),
   /** False: older changes, or caps of single payees, may be missing here. */
   whole: z.boolean(),
+  /**
+   * What was paid into it lately, as the contracts of these tokens tell it: everything from `since` up to this very block. Absent: an older service, or
+   * nobody could read it.
+   */
+  came: z
+    .object({
+      since: time,
+      tokens: z.array(address),
+      all: z.array(z.object({ token: address, from: address, amount: units, at: time, tx: hash, block: z.number().int().nonnegative() })),
+    })
+    .optional(),
 });
 export type ProtectedAccountView = z.infer<typeof protectedAccountViewSchema>;
 

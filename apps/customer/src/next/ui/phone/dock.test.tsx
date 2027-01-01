@@ -335,6 +335,21 @@ it('answers "pay myself" with the newest win that still pays', async () => {
   expect(open).toHaveBeenCalledWith({ k: 'suremoney', draft }, 99, undefined, undefined);
 });
 
+// Catches: the security page's own title answered with what a trade could lose, or with an account that isn't read yet.
+it.each(['what protects my money', 'What protects my money?'])(
+  'opens the security page for "%s", before the account is read',
+  async (words) => {
+    const opens = vi.fn();
+    vi.stubGlobal('open', opens);
+    for (const l of words) await letter(l);
+    await passes(1000);
+    expect(box.querySelector('.found [role=option]')?.textContent).toContain('What protects my money');
+    await enter();
+    expect(opens).toHaveBeenCalledWith('/security', '_blank', 'noopener');
+    expect(open).not.toHaveBeenCalled();
+  },
+);
+
 // Catches: "Money" in Search that opens what everything is worth, where "Pay yourself" and moving money aren't, and not the room of its own button.
 it('opens the Money room for "money", as the button in the dock does', async () => {
   for (const l of 'money') await letter(l);

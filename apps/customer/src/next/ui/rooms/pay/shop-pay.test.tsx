@@ -584,7 +584,12 @@ it('says why a wallet can’t pay, and leaves the bill open when it wasn’t sig
   for (const [now, why] of [
     [wallet('2', { saved: '1' }), 'Your wallet is $1.43 short.'],
     [wallet('100', { stopped: true }), 'You stopped payments from your wallet'],
-    [wallet('100', { today: { left: '1', more: null } }), 'Your daily limit lets $1.00 go now.'],
+    [wallet('100', { today: { left: '1', more: null } }), 'Your limit lets $1.00 go now.'],
+    // Too little is there as well, but more of it wouldn't help: the limit is what stands in the way.
+    [
+      wallet('2', { today: { left: '1', more: null }, keeps: { left: '1', words: 'Your limit lets $1 go now, and $20 more from 14:05.' } }),
+      'Your limit lets $1 go now, and $20 more from 14:05.',
+    ],
   ] as const) {
     scan('a code it can’t pay');
     const page = await draw({ shop: async () => shop, quote: ownPrice }, undefined, now);
@@ -611,6 +616,38 @@ it('says why a wallet can’t pay, and leaves the bill open when it wasn’t sig
   expect(schedule).toHaveBeenCalledTimes(1);
   expect(schedule.mock.calls[0]![0].id).not.toBe(fromWallet.mock.calls[0]![0].id);
   expect(page.to).toHaveBeenCalledWith(`shop/${schedule.mock.calls[0]![0].id}`);
+  page.end();
+});
+// Catches: "Don't pay again" for a minute after a cut connection, and a second payment where the first may have been written down.
+it('stays open for the same payment when nobody was reached before the wallet signed', async () => {
+  scan('a code without a connection');
+  const unheard = Object.assign(new Error('The bank couldn’t be reached. Nothing was sent. Try again.'), {
+      name: 'BankRefusal',
+      unheard: true,
+    }),
+    fromWallet = vi.fn<BankPart['fromWallet']>().mockRejectedValueOnce(unheard).mockResolvedValue(undefined),
+    page = await draw({ shop: async () => shop, quote: ownPrice, fromWallet }, undefined, wallet('100'));
+  await act(async () => page.holds()!.click());
+  expect(page.text()).toContain(unheard.message);
+  expect(page.to).not.toHaveBeenCalled();
+  await act(async () => page.holds()!.click());
+  const [one, two] = fromWallet.mock.calls.map(([plan]) => plan.id);
+  expect(two).toBe(one);
+  expect(page.to).toHaveBeenCalledWith(`shop/${one}`);
+  page.end();
+});
+it('sends nothing without a connection, from Spending either, and pays once it is back', async () => {
+  scan('a code while offline');
+  const schedule = vi.fn<BankPart['schedule']>(),
+    line = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false),
+    page = await draw({ shop: async () => shop, quote, schedule });
+  await act(async () => page.holds()!.click());
+  expect(page.text()).toContain('No connection. Nothing was sent.');
+  expect(schedule).not.toHaveBeenCalled();
+  expect(page.to).not.toHaveBeenCalled();
+  line.mockRestore();
+  await act(async () => page.holds()!.click());
+  expect(schedule).toHaveBeenCalledTimes(1);
   page.end();
 });
 // Catches: somebody whose dollars are all in Trading stands at the till with a refusal and no way on, and is asked to bring the same money twice.
