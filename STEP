@@ -1,2 +1,5 @@
-t = await home('phone');
-print('phone ask', (await t.ask('how much can i lose')).slice(0,200));
+const near = async (re) => page.evaluate((src) => { const s = document.body.innerText.replace(/\s+/g,' '); return [...s.matchAll(new RegExp(src,'g'))].map((m) => s.slice(Math.max(0,m.index-40), m.index+200)).slice(0,3); }, re);
+t = await home('laptop');
+await page.goto('https://app.local-test.invalid/money/pay'); await page.waitForTimeout(8000);
+print('pay', page.url(), JSON.stringify(await near('You (can|could) spend|You can send now')));
+await t.snap('pay3');
