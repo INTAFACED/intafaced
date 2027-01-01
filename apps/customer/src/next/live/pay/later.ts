@@ -1,11 +1,12 @@
 /** The same contract while its file is still on the way. Whoever watches whether it is here fetches it; nobody who isn't signed in does. */
+import { still } from '../../base/still';
 import type { Pay, PayCame } from '../../plug/pay';
 import type { Known, Live, Refused } from '../../plug';
 import { asks, UNSENT, type Later } from '../later';
 import { cameLink, forgetLink, letLinkGo } from './link';
 import { derive, type Store } from '../store';
 
-const NONE: Live<readonly string[]> = { read: () => ({ is: 'known', value: [], at: 0 }), watch: () => () => undefined };
+const NONE: Live<readonly string[]> = still({ is: 'known', value: [], at: 0 });
 /** `may`: somebody is signed in, and the front door says that the service runs. */
 export function payLater(pay: Later<Pay>, may: Store<boolean>): Pay {
   const work = asks<Pay, Refused>(pay, UNSENT);
