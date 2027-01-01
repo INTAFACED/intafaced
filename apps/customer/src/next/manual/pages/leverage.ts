@@ -1,6 +1,6 @@
 import { liquidationPriceOf } from '@intafaced/venue-contracts';
 import { add, div, neg, round, sub } from '../../base/dec.ts';
-import { usd } from '../../base/cents.ts';
+import { CENT, usd } from '../../base/cents.ts';
 import { money } from '../../base/format.ts';
 import { dec, str } from '../../../data/decimal.ts';
 import type { Page } from '../kinds.ts';
@@ -14,7 +14,7 @@ function liquidatedAt(leverage: string): string | null {
     tiers: [{ maintenanceRate: dec(KEEPS)!, maintenanceDeduction: 0n }],
     size: dec(div(VALUE, PRICE, 'floor'))!,
     cash: dec(add(div(VALUE, leverage, 'floor'), neg(VALUE)))!,
-    step: dec('0.01')!,
+    step: CENT,
   });
   return at ? str(at) : null;
 }
