@@ -1,5 +1,9 @@
-t = await open('phone'); const ph=t.page; const posts=[]; const on=r=>{ if(r.method()!=='GET' && !/preview/.test(r.url())) posts.push(new URL(r.url()).pathname); }; ph.on('request',on);
-const body=async()=>(await ph.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500);
-const h=ph.getByRole('button',{name:'Hold to add margin to SOL'}); await h.click({delay:2500}); await ph.waitForTimeout(4000);
-print('after: '+await body()); print('posts '+JSON.stringify(posts)); await t.snap('margin-done');
-ph.off('request',on);
+t = await open('phone'); const ph=t.page;
+const body=async()=>(await ph.locator('body').innerText()).replace(/\n+/g,' | ');
+await ph.keyboard.press('Escape'); await ph.waitForTimeout(500);
+const x=ph.getByRole('button',{name:'Close this page'}); if(await x.count()) await x.first().click().catch(()=>{});
+await ph.waitForTimeout(500);
+await ph.getByRole('button',{name:'Home',exact:true}).click(); await ph.waitForTimeout(800);
+await ph.getByRole('button',{name:/^Buy 0\.4 ETH/}).click(); await ph.waitForTimeout(1500); await t.snap('order');
+print('order page: '+(await ph.locator('[role=dialog], dialog[open]').last().innerText().catch(()=>'-')).replace(/\n+/g,' | ').slice(-500));
+print('btns '+(await ph.locator('[role=dialog] button:visible, dialog[open] button:visible').allInnerTexts()).join(' / ').replace(/\n/g,' ').slice(0,300));
