@@ -1,4 +1,5 @@
 const p = ph.page
-await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(12000)
-await ph.snap('116-phone-money')
-return {hits:(await p.locator('body').innerText()).match(/[^\n]*(wallet|Weekly|Every|ETH)[^\n]*/gi)?.slice(0,30), p:(await kit.pressable(p)).slice(0,1800)}
+await p.getByRole('button',{name:/Buy ETH for \$5, 12 times/}).evaluate(e=>e.click()); await p.waitForTimeout(5000)
+await ph.snap('117-phone-order')
+const a = await p.locator('body').innerText()
+return {s:a.slice(0,900), p:(await kit.pressable(p)).slice(0,700)}
