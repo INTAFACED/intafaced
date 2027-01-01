@@ -1,5 +1,0 @@
-print('Y', (await words(y.page)).slice(0, 700)); await y.snap('1-es');
-await x.page.evaluate(() => { window.foxyNo = ''; }); await x.page.getByRole('button', { name: /Send/ }).first().click(); print('X', await until(x.page, /Received @/, 50));
-await until(y.page, /Pagad|pagad/, 30); print('Y AFTER', (await words(y.page)).slice(0, 600)); await y.snap('2-es'); print('Y LOG', await y.page.evaluate(() => window.foxyLog.filter((x) => /sign|send/i.test(x)).join()));
-await until(n.page, /Save receipt/, 20); print('NEW', (await words(n.page)).match(/(Paid|Received) @.{0,160}/)?.[0]);
-await page.goto(site + '/my/till'); await until(page, /A used camera/, 60); await kit.wait(1200); const q = page.getByRole('button', { name: 'Not now' }); if (await q.count()) await q.click(); await page.getByRole('button', { name: /^13:28 A used/ }).click(); await until(page, /Hold to refund/, 20); await holdIt(page, /Hold to refund/); await kit.wait(6000); print((await words(page)).slice(50, 500)); await until(g.page, /Refunded/, 30); print('BACK', (await words(g.page)).match(/(Refunded|Paid) .{0,200}/)?.[0]); await g.snap('6-refunded');
