@@ -1,13 +1,4 @@
-const sheet = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: /^Hold to send/ }) }).last();
-await page.getByRole('textbox', { name: /last four/i }).fill('79C8');
-for (const one of await page.getByRole('checkbox').all()) await one.check().catch(() => {});
-await page.waitForTimeout(500);
-await page.getByRole('button', { name: /^Hold to send/ }).click({ delay: 1500 });
-let last = '';
-for (let i = 0; i < 24; i++) {
-  const all = await page.locator('body').innerText();
-  const said = all.split('\n').filter((x) => /final|block|arrived|on its way|sent 4|Sent \$4|signing|sign/i.test(x)).slice(-8).join(' | ');
-  if (said !== last) { print(i * 2.5 + 's: ' + said); last = said; if (/not final/.test(said)) await t.snap('not-final'); }
-  await page.waitForTimeout(2500);
-}
-await t.snap('after-send');
+await t.go('/activity');
+await page.waitForTimeout(2500);
+await t.snap('activity');
+print((await page.locator('main').last().innerText()).slice(0, 900));
