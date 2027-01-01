@@ -76,7 +76,6 @@ K.try = async ({ name, act, moment, how = 'rollback', press, also, pg = page, mo
   K.print('   ' + kit.bookLine(await kit.venueBook(K.user)));
 };
 print('healthy ' + (await K.health()), 'cmd ' + K.trade.argv.map((a) => a.split('/').slice(-3).join('/')).join(' '), 'history ' + (await K.history()).length);
-; print('now: ' + (await kit.squash(page.locator('dialog.review'))).slice(0, 700)); await t.snap('k24a');
-const f = await K.front(); await f.windowsAway(page); const r = await f.review(f.closeAll(page, 'SOL-PERP')); print('close again: ' + r.sends + ' ' + r.words.replace(/\s+/g, ' ').slice(0, 500)); print('ticks: ' + await page.locator('dialog.review').getByRole('checkbox').count()); await t.snap('k24b');
-if (r.sends) { const b = page.locator('dialog.review .confirmFoot').getByRole('button', { name: /^Confirm / }); print('enabled ' + await b.isEnabled()); await kit.wait(800); await b.click({ timeout: 5000 }).catch((e) => print(e.message.slice(0, 200))); await kit.wait(3000); print('then: ' + (await kit.squash(page.locator('dialog.review'))).slice(0, 300)); }
-print(kit.bookLine(await kit.venueBook(user))); print((await K.history()).filter((o) => o.symbol === 'SOL-PERP').map((o) => `${o.side} ${o.amount} ${o.type} ${o.status}`).join('; '));
+; const f = await K.front(); await f.windowsAway(page);
+await K.try({ name: '16 close HYPE, signed, never arrived; after 32 s by holding on its own page', act: f.closeAll(page, 'HYPE-PERP'), moment: 'out', shot: 'k26', most: 3000,
+  press: async (at) => { await kit.wait(Math.max(0, 32500 - 1000 * Number(at()))); const a = at(); const r = await t.close('HYPE', { hold: true }).catch((e) => 'FAILED ' + e.message.slice(0, 260)); return ` | held at ${a}, ${at()}: ${r.slice(0, 400)}`; } });
