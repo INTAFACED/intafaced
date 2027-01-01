@@ -29,7 +29,12 @@ type Row = {
   key_out_at: Date | string | null;
   mail_back_at: Date | string | null;
 };
+const iso = (at: Date | null | undefined): string | null => at?.toISOString() ?? null;
 const passkeysSchema = z.array(z.object({ credentialId: z.string(), synced: z.boolean().nullable() }));
+function passkeysFrom(raw: unknown) {
+  const passkeys = passkeysSchema.parse(raw);
+  return passkeys.length ? { passkeys } : {};
+}
 
 const toRow = (r: Row): EmbeddedWalletRow => ({
   userId: r.user_id,
@@ -41,7 +46,7 @@ const toRow = (r: Row): EmbeddedWalletRow => ({
   ...(r.credential_id === null ? {} : { credentialId: r.credential_id }),
   createdAt: new Date(r.created_at),
   ...(r.backed_up_at === null ? {} : { backedUpAt: new Date(r.backed_up_at) }),
-  passkeys: passkeysSchema.parse(r.passkeys),
+  ...passkeysFrom(r.passkeys),
   ...(r.key_out_at === null ? {} : { keyOutAt: new Date(r.key_out_at) }),
   ...(r.mail_back_at === null ? {} : { mailBackAt: new Date(r.mail_back_at) }),
 });
@@ -75,7 +80,7 @@ export class PostgresEmbeddedWalletStore implements EmbeddedWalletStore {
       INSERT INTO protocol.embedded_wallets (idempotency_key, user_id, provider, provider_wallet_id, address, test, credential_id, created_at, passkeys)
       VALUES (${input.idempotencyKey}, ${input.userId}, ${input.provider}, ${input.providerWalletId}, ${getAddress(input.address)},
               ${input.test}, ${input.credentialId ?? null}, ${input.createdAt.toISOString()},
-              ${this.sql.json([...(input.passkeys ?? [])])})
+              ${JSON.stringify(input.passkeys ?? [])}::text::jsonb)
       ON CONFLICT (idempotency_key) DO NOTHING
       RETURNING user_id, idempotency_key, provider, provider_wallet_id, address, test, credential_id, created_at, backed_up_at, passkeys, key_out_at, mail_back_at`;
     } catch (err) {
@@ -108,8 +113,8 @@ export class PostgresEmbeddedWalletStore implements EmbeddedWalletStore {
       const now = backedUp(toRow(held), at, what);
       await tx`
         UPDATE protocol.embedded_wallets
-        SET credential_id = ${now.credentialId ?? null}, passkeys = ${tx.json([...now.passkeys])}, backed_up_at = ${now.backedUpAt},
-            key_out_at = ${now.keyOutAt}, mail_back_at = ${now.mailBackAt}
+        SET credential_id = ${now.credentialId ?? null}, passkeys = ${JSON.stringify(now.passkeys)}::text::jsonb, backed_up_at = ${iso(now.backedUpAt)},
+            key_out_at = ${iso(now.keyOutAt)}, mail_back_at = ${iso(now.mailBackAt)}
         WHERE user_id = ${userId}`;
     });
     return this.find(userId);

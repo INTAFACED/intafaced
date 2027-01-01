@@ -7,7 +7,7 @@ import { applyMigrations, assertTestDatabase, postgresAvailable } from '@intafac
 import { createDb } from '@intafaced/db/drizzle';
 import { embeddedWalletKey } from '@intafaced/contracts/protocol-embedded-wallet';
 import { PostgresEmbeddedWalletStore, postgresSecondWallets } from './embedded.pg.js';
-import { EMBEDDED_WALLET_MISMATCH, EmbeddedWalletRefusedError, type EmbeddedWalletRow } from './embedded.js';
+import { EMBEDDED_WALLET_MISMATCH, EmbeddedWalletRefusedError, keptAlone, type EmbeddedWalletRow } from './embedded.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -72,6 +72,29 @@ describe('embedded wallet store (Postgres)', () => {
     // A second press with another passkey changes nothing: the wallet still opens with the first.
     expect((await store.insert({ ...theirs, credentialId: 'b3RoZXI' })).row).toEqual(theirs);
     expect(await store.find(OTHER)).toEqual(before);
+    await cleanup();
+  });
+
+  // Catches: a lost passkey that still counts as a way in, and an account closed over a wallet that then opens only through us.
+  it('keeps every way into a wallet, one at a time, and says which of them works without us', async () => {
+    const store = new PostgresEmbeddedWalletStore(sql);
+    const first = { credentialId: 'Y3JlZA', synced: false };
+    const wallet = row(PERSON, 'sub-org/its-ways', '0x00000000000000000000000000000000000000e3');
+    await store.insert({ ...wallet, credentialId: first.credentialId, passkeys: [first] });
+    const at = (ms: number) => new Date(T0.getTime() + ms);
+    const more = Array.from({ length: 6 }, (_, n) => ({ credentialId: `bW9yZQ${n}`, synced: true }));
+    await Promise.all(more.map((one) => store.markBackedUp(PERSON, at(1), { with: 'passkey', ...one })));
+    const many = await store.find(PERSON);
+    expect(many?.passkeys?.map((one) => one.credentialId).sort()).toEqual([first, ...more].map((one) => one.credentialId).sort());
+
+    const mail = await store.markBackedUp(PERSON, at(2), { with: 'mail', on: true });
+    expect(mail && keptAlone(mail)).toBeNull();
+    const fresh = { credentialId: 'bmV3', synced: null };
+    const back = await store.markBackedUp(PERSON, at(3), { with: 'new passkey', ...fresh });
+    expect(back).toMatchObject({ credentialId: fresh.credentialId, passkeys: [fresh], mailBackAt: at(2) });
+    const key = await store.markBackedUp(PERSON, at(4), { with: 'key' });
+    expect(key && keptAlone(key)).toEqual(at(4));
+    expect(await store.markBackedUp(OTHER, at(5), { with: 'key' })).toBeNull();
     await cleanup();
   });
 

@@ -565,3 +565,32 @@ describe('what is paid for is counted', () => {
     expect(await paidSignaturesLeft({ ...s.paid, ceiling: () => null }, { userId: PERSON, now: NOW })).toBeNull();
   });
 });
+
+// Catches: a browser that somebody left open gives the key away, or lets another passkey in.
+it('lets the key out only right after signing in, never while the account is frozen, and counts nothing for it', async () => {
+  const paid = new MemoryPaidSignatureStore();
+  const signedInAt = new Date(NOW.getTime() - 60_000);
+  let frozen = false;
+  const store = new MemoryEmbeddedWalletStore();
+  const row = { userId: PERSON, idempotencyKey: embeddedWalletKey(PERSON), provider: 'turnkey', providerWalletId: 'TEST/wallet' } as const;
+  await store.insert({ ...row, address: WALLET, test: false, createdAt: NOW });
+  const counter = signatureCounter({
+    store,
+    nodes: () => ({ kind: 'set', urls: new Map() }),
+    post: async () => ({ result: '0x' }),
+    paid,
+    keeperOn: () => null,
+    isOwnKey: async () => false,
+    staysHere: async (_, act, ticket) =>
+      frozen ? 'frozen' : act.is === 'key' && !(ticket && ticket.at.getTime() - signedInAt.getTime() < 600_000) ? 'sign in again' : null,
+  });
+  const ask = (at: Date, sessionId?: string) =>
+    counter.maySign(PERSON, { what: 'key' }, at, sessionId).catch((err: unknown) => (err as EmbeddedWalletRefusedError).code);
+  const SESSION = '22222222-2222-4222-8222-222222222222';
+  expect(await ask(NOW, SESSION)).toEqual({ counted: false });
+  expect(await ask(NOW)).toBe('wallet.key_sign_in_again');
+  expect(await ask(new Date(NOW.getTime() + 600_000), SESSION)).toBe('wallet.key_sign_in_again');
+  frozen = true;
+  expect(await ask(NOW, SESSION)).not.toEqual({ counted: false });
+  expect(paid.rows.size).toBe(0);
+});
