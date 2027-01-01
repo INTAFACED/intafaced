@@ -1,13 +1,4 @@
 const ph = (await open('phone')).page;
-await ph.getByRole('button', { name: 'Pay $18.93' }).click();
-const start = Date.now(); let g = null, s = null, gt = '', st = '';
-for (let i = 0; i < 60 && (g === null || s === null); i++) {
-  await ph.waitForTimeout(500);
-  const extra = ph.getByRole('button', { name: /Confirm|Approve|Send|Pay /i });
-  if (await extra.count() && await extra.first().isEnabled().catch(()=>false)) { await extra.first().click().catch(()=>{}); }
-  gt = await kit.squash(ph.locator('body')); st = await kit.squash(page.locator('body'));
-  if (g === null && /\bPaid\b/.test(gt) && !/called paid once/.test(gt)) g = (Date.now() - start)/1000;
-  if (s === null && /\bPaid\b/.test(st)) s = (Date.now() - start)/1000;
-}
-await (await open('phone')).snap('guest-paid'); await (await open('laptop')).snap('shop-paid');
-return { g, s, guest: gt.slice(0,800), shop: st.slice(0,900) };
+const o = new URL(page.url()).origin;
+await ph.goto(o + '/my/till'); await ph.waitForTimeout(6000); await (await open('phone')).snap('shop-phone');
+return { s: (await kit.squash(ph.locator('body'))).slice(0,900) };
