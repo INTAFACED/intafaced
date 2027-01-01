@@ -14,6 +14,4 @@ const left = async (p, name) => {
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
 const ph = globalThis.esp, p = ph.page, names = globalThis.esnames;
-await p.getByRole('button', { name: /^\$50\.00/ }).last().tap(); await p.waitForTimeout(800);
-await ph.snap('ticket-full'); await left(p, 'phone ticket full'); print(await names());
-await p.getByRole('button', { name: /Revisar|Permitir|Activar/ }).last().tap(); await p.waitForTimeout(2500); await ph.snap('review'); await left(p, 'phone review'); print(await names());
+await p.getByRole('button', { name: /^Permitir trading/ }).last().tap(); await p.waitForTimeout(6000); await ph.snap('ready'); await left(p, 'phone ready'); print((await names()).slice(-8));
