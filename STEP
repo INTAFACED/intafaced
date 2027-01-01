@@ -7,15 +7,6 @@ const form = (c) => P.getByRole('form', { name: `Order for ${c}-PERP`, exact: tr
 const dlg = () => P.getByRole('dialog').last();
 const err = async (what, f) => { try { const r = await f(); print('OK ' + what + ': ' + (r ?? '')); return r; } catch (e) { print('ERR ' + what + ': ' + String(e.message).slice(0, 700)); await t.snap('err-' + what.replace(/\W+/g, '-').slice(0, 40)).catch(() => {}); } };
 const size = (w = 1710, h = 980) => P.setViewportSize({ width: w, height: h });
-await P.waitForTimeout(200);
-const pop = async () => JSON.stringify(await P.evaluate(() => [...document.querySelectorAll('[popover],dialog,[role=menu],[role=listbox],.menu,.pop')].filter(x=>x.offsetParent||x.matches(':popover-open,[open]')).map(x=>[x.className,x.ariaLabel,x.innerText.replace(/\s+/g,' ').slice(0,1500)])));
-await err('ind', async () => { await P.getByRole('button', { name: 'Indicators and comparisons' }).first().click(); await P.waitForTimeout(800); await t.snap('ind'); return pop(); });
-await P.keyboard.press('Escape');
-await err('draw', async () => { await P.getByRole('button', { name: 'Draw' }).first().click(); await P.waitForTimeout(800); await t.snap('draw'); return pop(); });
-await P.keyboard.press('Escape');
-await err('addbox', async () => { await P.getByRole('button', { name: 'Add a box' }).first().click(); await P.waitForTimeout(800); await t.snap('addbox'); return pop(); });
-await P.keyboard.press('Escape');
-await err('desks', async () => { await P.getByRole('button', { name: 'Desks', exact: true }).first().click(); await P.waitForTimeout(800); await t.snap('desks'); return pop(); });
-await P.keyboard.press('Escape');
-await err('settings', async () => { await P.getByRole('button', { name: 'Desk settings' }).first().click(); await P.waitForTimeout(800); await t.snap('settings'); return pop(); });
-await P.keyboard.press('Escape');
+const off = async () => { await F.windowsAway(P); await P.evaluate(() => document.activeElement?.blur()); };
+await off();
+await err('scan desk', async () => { await P.keyboard.press('Alt+1'); await P.waitForTimeout(1500); await t.snap('desk1'); await P.getByRole('button', { name: 'Desks', exact: true }).first().click(); await P.getByText('Pro desk', { exact: true }).click(); await P.waitForTimeout(4000); await t.snap('prodesk'); return (await P.locator('body').innerText()).replace(/\s+/g,' ').slice(0, 7000); });
