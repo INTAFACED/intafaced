@@ -1,0 +1,106 @@
+# A month in a town: pretend people and shops live many days in a row in our bank and our wallets, and every evening all books are added up to the cent
+# (packages/money-judge, "A month in a town"). Each machine is a quarter of its own, with a clock that turns a night in seconds. All money, partners, chains
+# and people are made up; nothing here has a key or reaches a network.
+# A push that changes the file TOWN on a town/ branch starts it: {"people": 50, "shops": 3, "days": 3, "from": 1, "machines": 1}, for each machine.
+name: Town
+
+on:
+  push:
+    branches: ['town/**']
+    paths: [TOWN]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: town-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+
+jobs:
+  plan:
+    name: How many machines
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      seeds: ${{ steps.plan.outputs.seeds }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        run: echo "seeds=$(jq -c '[range(.from; .from + .machines)]' TOWN)" >> "$GITHUB_OUTPUT"
+
+  quarter:
+    name: Seed ${{ matrix.seed }}
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240 # a night takes about 20 seconds, and a day a minute or two
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: ${{ fromJSON(needs.plan.outputs.seeds) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - uses: ./.github/actions/nats-server
+        with:
+          path: ${{ runner.temp }}/nats-server
+      - name: The clock that can be turned
+        run: sudo apt-get install -y -q faketime || { sudo apt-get update -q && sudo apt-get install -y -q faketime; }
+      - name: The Rust build's key
+        id: rust
+        run: echo "bins=stack-bins-$RUNNER_OS-$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)" >> "$GITHUB_OUTPUT"
+      - name: Main's bank
+        id: bins
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: crates/*/dist
+          key: ${{ steps.rust.outputs.bins }}
+      - if: steps.bins.outputs.cache-hit != 'true'
+        uses: ./.github/actions/rust
+      - name: Build what they need
+        env:
+          HIT: ${{ steps.bins.outputs.cache-hit }}
+        run: |
+          node_modules/.bin/turbo run build --filter=@intafaced/money-judge --filter=@intafaced/svc-money
+          if [ "$HIT" != true ]; then
+            cargo build -p svc-bank
+            mkdir -p crates/svc-bank/dist && cp target/debug/svc-bank crates/svc-bank/dist/
+          fi
+      - name: Live it
+        env:
+          SEED: ${{ matrix.seed }}
+        run: |
+          read -r people shops days < <(jq -r '"\(.people) \(.shops) \(.days)"' TOWN)
+          echo +0 > "$RUNNER_TEMP/clock"
+          cd packages/money-judge
+          # Everybody can read this, so only the evenings' numbers are shown. Whoever plays the seed again sees what was wrong.
+          code=0
+          env LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1 FAKETIME_TIMESTAMP_FILE="$RUNNER_TEMP/clock" FAKETIME_NO_CACHE=1 \
+            FAKETIME_DONT_FAKE_MONOTONIC=1 DONT_FAKE_MONOTONIC=1 \
+            node dist/bank/play.js --root ../.. --program ../../crates/svc-bank/dist/svc-bank --money ../../services/svc-money \
+            --nats "$RUNNER_TEMP/nats-server" --from "$SEED" --days 1 --at-once 1 --month "$days" --people "$people" --shops "$shops" \
+            --out "$RUNNER_TEMP/town" > >(tee "$RUNNER_TEMP/all.txt" | grep --line-buffered -E '^seed [0-9]+, day [0-9]+ \(|^[0-9]+ days, ') 2> "$RUNNER_TEMP/err.txt" || code=$?
+          exit "$code"
+      # What was wrong is readable only for whoever started it: their public key lies beside TOWN.
+      - name: Keep the details, sealed
+        if: always() && hashFiles('TOWN.pem') != ''
+        run: |
+          mkdir -p "$RUNNER_TEMP/town" "$RUNNER_TEMP/sealed"
+          cp "$RUNNER_TEMP/all.txt" "$RUNNER_TEMP/err.txt" "$RUNNER_TEMP/town/" || true
+          tar -czf "$RUNNER_TEMP/town.tgz" -C "$RUNNER_TEMP" town
+          openssl cms -encrypt -binary -aes-256-cbc -in "$RUNNER_TEMP/town.tgz" -outform DER -out "$RUNNER_TEMP/sealed/town.cms" TOWN.pem
+      - name: The evenings' numbers
+        if: always()
+        run: mkdir -p "$RUNNER_TEMP/sealed" && cp "$RUNNER_TEMP"/town/month-*.jsonl "$RUNNER_TEMP/sealed/" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: town-${{ matrix.seed }}
+          path: ${{ runner.temp }}/sealed
+          retention-days: 7

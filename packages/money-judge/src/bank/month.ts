@@ -141,7 +141,7 @@ class Town {
       [0.45, async () => paydays.earns(who)],
       [0.02, () => paydays.skips(who)],
       // Wages, and a top-up when there is too little.
-      [this.day % 7 === Number.parseInt(who.id.slice(0, 2), 16) % 7 ? 1 : 0.02, async () => paydays.sendsIn(who)],
+      [this.day % 7 === Number(who.name.slice(1)) % 7 ? 1 : 0.02, async () => paydays.sendsIn(who)],
       [free < 5_000n ? 0.8 : 0.03, () => story.funds(who, BigInt(dice.whole(50, 400)) * 100n)],
       [
         0.55,
