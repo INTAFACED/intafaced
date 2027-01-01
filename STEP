@@ -1,0 +1,12 @@
+const { execFileSync } = await import('node:child_process')
+const sh = (c) => { try { return execFileSync('bash', ['-c', c]).toString() } catch (e) { return 'ERR ' + e.message.slice(0,200) } }
+const base = new URL(page.url()).origin
+await page.goto(base + '/security'); await page.locator('.op-facts').first().waitFor(); await t.snap('security')
+const w = await page.locator('main').innerText(); print(w.slice(w.indexOf('Who else'), w.indexOf('Who else') + 700))
+await page.goto(base + '/status'); await page.locator('.op-parts').waitFor(); await t.snap('status')
+print((await page.locator('main').innerText()).split('How this')[0])
+const ph = await home('phone')
+await ph.page.goto(base + '/security'); await ph.page.locator('.op-facts').first().waitFor(); await ph.snap('phone-security')
+await ph.page.goto(base + '/status'); await ph.page.locator('.op-parts').waitFor(); await ph.snap('phone-status')
+print(sh("ps -eo args | grep -i postgres | head -5; which psql; docker ps --format '{{.Names}}'; psql --version; ss -ltn | grep -E '5432|1754|175' | head -40"))
+print(Object.keys(process.env).filter((k) => /PG|DATABASE/.test(k)).join(' '))
