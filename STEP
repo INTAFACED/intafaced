@@ -1,7 +1,5 @@
-await t.close('ETH'); await page.waitForTimeout(3000); await t.draws(30);
 const resp = []; page.on('response', async r => { if (r.request().method()==='POST' && /notes\.write/i.test(r.url())) resp.push([ (r.request().postData()||'').slice(0,200), (await r.text().catch(()=>'')).slice(0,250)]); });
-await page.getByText('+ Note').first().click(); await t.draws(20); await page.waitForTimeout(500);
-await page.getByPlaceholder('Breakout, fade, news...').fill('Slow clock: third ETH trade'); await t.draws(10);
+await page.getByRole('textbox', { name: 'Setup' }).fill('Slow clock: third ETH trade'); await t.draws(10);
 await page.getByRole('button', { name: 'Save' }).click(); await page.waitForTimeout(3000); await t.draws(20);
 await t.snap('l-slow-note-saved');
-return resp;
+return [resp, await page.evaluate(() => Date.now())];
