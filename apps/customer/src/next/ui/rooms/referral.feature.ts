@@ -3,13 +3,13 @@ import type { Feature } from '../../feature';
 export default {
   name: 'Referral at the exchange',
   called: ['lower exchange fees', 'referral at the exchange', 'exchange referral'],
-  for: 'Asks somebody once whether we may be named as the one who brought them, which lowers what the exchange takes from them.',
+  for: 'Asks somebody once whether we may be named as their referral, which lowers the exchange’s fees.',
   never: [
-    'Nobody is named without their own yes, and never by a trading key.',
+    'Named only on their own yes, never by a trading key.',
     'The question says that we earn from it, and that it can’t be changed.',
-    'Asked once: not before there is money to trade with, not when somebody is named already, not after a no.',
+    'Not asked before there is money to trade with, when somebody is named already, or after a no.',
   ],
-  note: 'The code belongs to an address that is no builder of ours, or our two incomes can’t be told apart.',
+  note: 'The code belongs to an address that is no builder of ours: else our two incomes can’t be told apart.',
   reads: ['account', 'permission'],
   changes: [],
   on: {
@@ -22,7 +22,7 @@ export default {
     'packages/venue-practice/src/fees.ts#tierOf',
     'services/svc-trade/src/venue/user-venue-door.ts#parseReferralCode',
   ],
-  marks: ['set_referrer', 'referralCode'],
+  marks: ['set_referrer'],
   proof: [
     'apps/customer/src/next/ui/rooms/referral.test.tsx',
     'packages/venue-practice/src/referral.test.ts',

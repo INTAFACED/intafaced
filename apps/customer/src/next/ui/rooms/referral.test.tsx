@@ -9,6 +9,7 @@ import type { Money, Referral } from '../../plug/money.ts';
 import { AskReferral } from './referral.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const partial = <T,>(some: Partial<T>): T => some as T;
 const live = <T,>(value: T): Live<T> => still<T>({ is: 'known', value, at: 1 });
 const TERMS: Referral = { takesOff: '0.04', pays: '0.1' };
 let root: Root | null = null;
@@ -19,7 +20,10 @@ afterEach(() => {
 async function show({ asks = TERMS, no = false, answer = null }: { asks?: Referral | null; no?: boolean; answer?: Refused | null } = {}) {
   const kept = { ...live(no), set: vi.fn() },
     refer = vi.fn(async () => answer),
-    plug = { mode: 'yours', kept: () => kept, money: { referral: live(asks), refer } as Partial<Money> } as unknown as Plug,
+    plug = partial<Plug>({
+      kept: <T,>() => kept as Live<unknown> as Live<T> & { set(next: T): void },
+      money: partial<Money>({ referral: live(asks), refer }),
+    }),
     box = document.body.appendChild(document.createElement('div'));
   root = createRoot(box);
   await act(async () =>
