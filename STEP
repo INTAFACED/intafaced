@@ -13,6 +13,9 @@ const left = async (p, name) => {
   const big = all.filter((a) => !all.some((b) => b !== a && b.includes(a)));
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
+// a short at a price, with a target, seen in the review and not sent; then a short at market, half closed
 const nu = sololaptop, p = nu.page;
-const w = await kit.getFunded(nu); nu.user = w.address.toLowerCase(); await p.goto('https://app.local-test.invalid/join/26Dd4kaA4Cm_EOYP'); await nu.settle(); await p.waitForTimeout(1500);
-await p.getByRole('button', { name: /^Unirme a/ }).click(); await p.waitForTimeout(5000); await nu.snap('joined'); await left(p, 'joined'); print(await p.evaluate(() => document.body.innerText.slice(80, 700))); print((await esnames(p)).slice(9));
+await p.goto('https://app.local-test.invalid/coin/ETH'); await nu.settle(); await p.waitForTimeout(1000);
+await p.getByRole('button', { name: /^Short/ }).last().click(); await p.waitForTimeout(1000);
+await p.getByRole('button', { name: '$1,000', exact: true }).last().click(); await p.waitForTimeout(500);
+await p.getByRole('button', { name: 'A un precio', exact: true }).last().click(); await p.waitForTimeout(900); await nu.snap('short-limit'); await left(p, 'short at a price'); print((await esnames(p)).slice(-26));
