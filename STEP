@@ -1,7 +1,2 @@
-for (const who of ['0xd99f','0x2cb5']) {
-  await page.getByRole('button', { name: new RegExp('^'+who) }).first().click();
-  await page.waitForTimeout(1500);
-  const x=(await page.locator('body').innerText()).replace(/\s+/g, ' ');
-  print(who, x.slice(260, 3600)); print('-----');
-  await t.snap('cant-'+who);
-}
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/^0x/.test(x)).join(' | '));
+print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
