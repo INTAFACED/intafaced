@@ -1,10 +1,7 @@
 const body = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-const say = async (l) => { await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.press('Control+a'); await page.keyboard.type(l); await page.waitForTimeout(1300); await page.keyboard.press('Enter'); await page.waitForTimeout(2500); };
-const toast = async()=>{ const x=page.getByRole('button',{name:'Try again'}); if(await x.count()) await x.locator('xpath=..').getByRole('button',{name:'Close'}).click().catch(()=>{}); };
-await toast(); await t.go('/money'); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Pay somebody'}).click().catch(e=>print(e.message)); await page.waitForTimeout(2000);
-let s=await body(); print('PAY', page.url(), ['Send by link','Scan','Request money','Split a bill','Recent payments','Take a payment','Pay'].map(w=>w+':'+s.includes(w)).join(' ')); await t.snap('d33-pay');
-await t.go('/money').catch(()=>{}); await page.waitForTimeout(800);
-await say('send 20 to sam'); await t.snap('d34-pay-form'); s=await body(); print('PAYFORM', page.url(), s.slice(0,500));
-await t.go('/money').catch(()=>{}); await page.waitForTimeout(800);
-await say('scanner'); await page.waitForTimeout(1500); await say('scanner'); await page.waitForTimeout(1500); await t.snap('d35-scanner'); s=await body(); print('SCAN', page.url(), ['vs BTC','Vol 1h','OI','Funding/yr'].map(w=>w+':'+s.includes(w)).join(' '));
+await page.keyboard.press('Escape'); await page.waitForTimeout(300); await page.keyboard.press('Enter').catch(()=>{}); await page.waitForTimeout(500);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.press('Control+a'); await page.keyboard.type('add scanner'); await page.waitForTimeout(1000); await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+let s=await body(); print('SCAN', ['vs BTC','Vol 1h','OI','Funding/yr'].map(w=>w+':'+s.includes(w)).join(' ')); await t.snap('d36-scanner-open');
+await page.keyboard.press('Alt+n'); await page.waitForTimeout(1200); print('altN', (await page.getByRole('dialog').allInnerTexts()).map(x=>x.replace(/\n+/g,' | ').slice(0,120))); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.keyboard.press('Alt+s'); await page.waitForTimeout(1200); print('altS', (await page.getByRole('dialog').allInnerTexts()).map(x=>x.replace(/\n+/g,' | ').slice(0,160))); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.keyboard.press('Alt+z'); await page.waitForTimeout(1200); s=await body(); print('after altZ scanner still:', s.includes('Vol 1h')); await page.keyboard.press('Alt+1'); await page.waitForTimeout(1500); await t.snap('d37-desk1');
