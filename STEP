@@ -1,12 +1,6 @@
-const fs = await import('node:fs');
-const text = async () => (await page.locator('body').innerText()).replace(/\s+/g, ' ');
-await page.getByRole('tab', { name: 'Activity', exact: true }).click(); await page.waitForTimeout(3500);
-const a = await text(); print('ACTIVITY', a.slice(60, 1900));
-await t.snap('activity');
-const save = page.getByRole('button', { name: /Save (this list|it) as a file/ }).first();
-if (await save.count()) { const [d] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), save.click()]); print('FILE activity\n' + fs.readFileSync(await d.path(), 'utf8').slice(0, 1800)); } else print('no save here');
-await t.go('/money'); await page.waitForTimeout(2500);
-const m = await text(); print('MONTH', m.slice(m.indexOf('What moved lately'), m.indexOf('What moved lately') + 700));
-const s2 = page.getByRole('button', { name: 'Save it as a file' }).first();
-const [d2] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), s2.click()]); print('FILE month\n' + fs.readFileSync(await d2.path(), 'utf8'));
-await t.snap('money');
+const text = async (x) => (await x.innerText()).replace(/\s+/g, ' ');
+const box = page.getByRole('region', { name: 'Move, send, add', exact: true });
+print(await t.back(100));
+let last = '';
+for (let i = 0; i < 80; i++) { const now = await text(box); if (now !== last) print('TRADING ' + i + 's', (last = now).slice(0, 520)); if (/Fee 0\.0/.test(now)) break; await page.waitForTimeout(1000); }
+await t.snap('to-trading');
