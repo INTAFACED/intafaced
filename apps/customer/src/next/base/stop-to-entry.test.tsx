@@ -57,6 +57,12 @@ it('comes once a trade is ahead by what it risked, for one trade, and stays away
   expect(await show(trade({ mark: '3059.9' }))).toBe(null);
   expect(await show(trade({ mark: '3060' }))).toBe('ETH-PERP');
   expect(now!.draft).toEqual({ do: 'protect', market: 'ETH-PERP', stop: 'entry', target: 'keep' });
+  // Part of it was closed at a profit, so it breaks even below its entry. The stop goes to the entry, and that is the price it names.
+  expect(await show(trade({ breakEven: '2950', openedAt: 3 }))).toBe('ETH-PERP');
+  expect(now!.at).toBe('3000');
+  expect(await show(trade({ breakEven: '2950', openedAt: 3, mark: '2990' }))).toBe(null);
+  expect(await show(trade())).toBe('ETH-PERP');
+  expect(now!.at).toBe('3003');
   // A little back, and it stands. Back at the entry it can't be had.
   expect(await show(trade({ mark: '3040' }))).toBe('ETH-PERP');
   expect(await show(trade({ mark: '3002' }))).toBe(null);

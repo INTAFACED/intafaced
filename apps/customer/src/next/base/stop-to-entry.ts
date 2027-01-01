@@ -19,15 +19,22 @@ type Trade = Pick<
 const nameOf = (p: Trade): string => `${p.market}@${p.openedAt}@${p.stop?.trigger}`;
 
 /**
+ * The price the new stop gets, as `evenOf` (`live/orders/rules.ts`) chooses it: the entry, or break-even where that lies further on. What a trade took at a
+ * profit before can put its break-even behind the entry; the stop goes to the entry all the same.
+ */
+export function entryStop({ side, entry, breakEven }: Pick<Trade, 'side' | 'entry' | 'breakEven'>): Dec | null {
+  return breakEven ? (cmp(breakEven, entry) * (side === 'long' ? 1 : -1) > 0 ? breakEven : entry) : null;
+}
+/**
  * Whether the stop can go to the entry now and would end the trade better there: it stands on the losing side for all of it, by itself and at one price, and the
  * price has passed the entry with its fees. What isn't read, or follows the price already, is never offered.
  */
 export function canGoToEntry(p: Trade): boolean {
   if (p.guardsRead !== 'known' || p.guardsCome || p.fired || coverOf(p).is !== 'whole' || p.stop?.trail || several(p)) return false;
-  const even = p.breakEven,
+  const at = entryStop(p),
     stop = p.stop!.trigger,
     way = p.side === 'long' ? 1 : -1;
-  return !!even && cmp(stop, p.entry) * way < 0 && cmp(stop, even) * way < 0 && cmp(even, p.mark) * way < 0;
+  return !!at && cmp(stop, p.entry) * way < 0 && cmp(at, p.mark) * way < 0;
 }
 /** Ahead by what it risked: the price is as far past the entry as the stop is behind it. */
 export function aheadByItsRisk({ side, entry, mark, stop }: Trade): boolean {
@@ -39,7 +46,7 @@ export function aheadByItsRisk({ side, entry, mark, stop }: Trade): boolean {
 
 export interface EntryOffer {
   readonly market: MarketId;
-  /** Where the trade ends without a loss, its fees included. */
+  /** Where the new stop goes: the trade ends there without a loss, its fees included. */
   readonly at: Dec;
   readonly draft: Extract<Draft, { do: 'protect' }>;
   /** "Leave it": nothing is said of this trade again as long as its stop stands there. */
@@ -99,7 +106,7 @@ export function useEntryOffer(plug: Plug, positions: readonly Trade[] | null | u
   const name = nameOf(one);
   return {
     market: one.market,
-    at: one.breakEven!,
+    at: entryStop(one)!,
     draft: { do: 'protect', market: one.market, stop: 'entry', target: 'keep' },
     leave: () => store.set([name, ...left.value.filter((x) => x !== name)].slice(0, KEEPS)),
   };
