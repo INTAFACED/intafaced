@@ -1,7 +1,12 @@
-const src = await t.native.source();
-print(src.length, 'depth', Math.max(...[...src.matchAll(/\n( *)</g)].map((m) => m[1].length)));
-print(src.split('\n').filter((l) => !/visible="false"/.test(l)).map((l) => l.trim().replace(/(accessible|index|enabled|traits|placeholderValue|minValue|maxValue)="[^"]*" ?/g, '').slice(0, 170)).slice(0, 25).join('\n'));
-print(JSON.stringify(await t.native.ask('GET', '/wda/activeAppInfo')));
+const el = (await t.native.hand('POST', '/elements', { using: 'predicate string', value: 'name BEGINSWITH "TabOverviewItemView"' })).at(-1);
+await t.native.hand('POST', `/element/${Object.values(el)[0]}/click`, {});
+await kit.wait(2000);
 await t.native.hand('POST', '/appium/settings', { settings: { snapshotMaxDepth: 200 } });
-print((await t.native.find('Albania')).length, (await t.native.find('Germany')).length);
-const s2 = await t.native.source(); print(s2.length, s2.includes('Albania'));
+t.device.again();
+print(t.snap('20-back'), JSON.stringify(await t.state()));
+await t.tap('Nationality', { box: true });
+await kit.wait(1500);
+print(t.snap('21-open'));
+const s = await t.native.source();
+const at = s.search(/Collection|Table|Popover|Albania|Afghanistan/);
+print(s.length, at, s.slice(Math.max(0, at - 600), at + 2500));
