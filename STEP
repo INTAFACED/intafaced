@@ -1,0 +1,14 @@
+Object.assign(kit.SIZES, { w5120: { viewport: { width: 5120, height: 1440 } }, w3440: { viewport: { width: 3440, height: 1440 } }, l1710: { viewport: { width: 1710, height: 980 } } });
+const look = async (p) => { await p.locator('.summit .box').first().waitFor({ timeout: 60000 }); await p.waitForTimeout(6000); return p.evaluate(() => { const all = [...document.querySelectorAll('.summit .box:not([hidden])')].filter((b) => b.offsetWidth);
+  return JSON.stringify({ wide: innerWidth, panels: all.length, charts: all.filter((b) => /^chart/.test(b.dataset.box)).length, late: all.filter((b) => b.textContent.includes('candles are late')).length, on: [...document.querySelectorAll('.topbar .active, .topbar [aria-pressed=true]')].map((x) => x.textContent.trim()).join('|') }); }); };
+const ways = { skip: async (p) => { await p.goto(kit.PUBLIC + '/'); await p.getByRole('button', { name: 'Skip', exact: true }).first().click({ timeout: 60000 }); await p.waitForTimeout(4000); }, market: (p) => p.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP') };
+for (const size of ['w5120', 'w3440', 'l1710', 'phone']) for (const [name, way] of Object.entries(ways)) {
+  if (size === 'phone' && name === 'skip') continue;
+  const o = await kit.openTester({ size });
+  try { await way(o.page);
+    if (size === 'phone') { await o.page.waitForTimeout(8000); print('phone', await o.page.evaluate(() => JSON.stringify({ phone: !!document.querySelector('.ph'), desk: !!document.querySelector('.summit'), path: location.pathname + location.search }))); }
+    else print(size, name, await look(o.page));
+    if (name === 'skip' && size !== 'l1710') { await o.page.waitForTimeout(45000); print(size, 'a minute later', await look(o.page)); }
+    await o.snap(name); } catch (e) { print(size, name, 'FAILED', String(e).slice(0, 300)); }
+  await o.ctx.close().catch(() => {});
+}
