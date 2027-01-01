@@ -1197,9 +1197,8 @@ test('a large order on the phone says what it slips at market beside the spread'
     },
     none = live([]),
     full: Known<Book> = { is: 'known', value: { bids: [], asks: [] }, at: 1 },
-    empty: Known<Book> = { is: 'loading' },
     /** As in the engine: the book is there, and with it what an order slips, only once somebody watches it. */
-    levels = { now: empty },
+    levels: { now: Known<Book> } = { now: { is: 'loading' } },
     book: Live<Book> = { read: () => levels.now, watch: () => ((levels.now = full), () => undefined) },
     plug = partial<Plug>({
       mode: 'practice',
