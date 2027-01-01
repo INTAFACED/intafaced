@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","12","Wait, it says ETH again. I picked SOL and it jumped back to ETH when I tapped the stop. That's scary, I almost traded the wrong coin. Tap SOL again."]);
+await globalThis.nc.do(print, ["press","220","699"]);
