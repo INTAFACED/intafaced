@@ -1,0 +1,25 @@
+const {twapFixture,checkUpcoming}=await import(process.cwd()+'/apps/customer/tests/real-app/twap-fixture.mjs')
+const pg=await page.context().newPage()
+const origin=new URL(page.url()).origin
+try{
+ await pg.goto(origin+'/home')
+ const state=await twapFixture(pg)
+ state.position=true
+ state.mixed=true
+ state.extra=23
+ await pg.goto(origin+'/home')
+ const card=pg.locator('.home .coming:visible')
+ for (const [width,height] of [[1440,900],[1710,980],[5120,1440],[1440,900]]){
+   await pg.setViewportSize({width,height})
+   await kit.wait(600)
+   const count=await checkUpcoming(pg,26)
+   const label=await card.locator('.title').innerText()
+   print({size:'laptop',width,count,label})
+   if(width===1440&&count>=26)throw Error('No overflow tested')
+   if(width===5120&&count!==26)throw Error('Not all rows came back')
+   if(width===1440)await card.screenshot({path:kit.here.out+'/overflow.png'})
+ }
+ await card.getByRole('button',{name:/Upcoming/}).first().click()
+ await pg.getByText(/Starts below/).filter({visible:true}).first().waitFor({timeout:15000})
+ print({size:'laptop',whole:'trigger visible after opening Upcoming'})
+}finally{await pg.close()}
