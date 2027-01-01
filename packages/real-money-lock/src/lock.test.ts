@@ -12,15 +12,16 @@ const [one, other, stranger] = [made('one'), made('other'), made('stranger')];
 const COMMIT = 'a'.repeat(40);
 const ACCOUNT = `0x${'1'.repeat(40)}`;
 const NOW = new Date('2027-01-10T12:00:00Z');
-const TEXT = releaseText({
+const RELEASE = {
   commit: COMMIT,
-  network: 'mainnet',
-  allows: ['trade'],
+  network: 'mainnet' as const,
+  allows: ['trade' as const],
   accounts: [ACCOUNT],
   largest: parseAmount('50'),
   largestPerDay: parseAmount('120'),
   endsAt: new Date('2027-01-11T12:00:00Z'),
-});
+};
+const TEXT = releaseText(RELEASE);
 const sign = (who: typeof one, text = TEXT) => who.signMessage({ message: text });
 const both = async (text = TEXT) => ({ text, signatures: [await sign(one, text), await sign(other, text)] });
 const ENV = { APP_ENV: 'prod', REAL_MONEY_RELEASE_FILE: '/release.json', REAL_MONEY_FOUNDERS: `${one.address},${other.address}` };
@@ -101,7 +102,7 @@ describe('the lock on real money', () => {
       ['signature_not_a_founders', { file: { ...good, text: TEXT.replace(ACCOUNT, `0x${'2'.repeat(40)}`) } }],
       ['other_build', { builtFrom: 'b'.repeat(40) }],
       ['other_build', { file: await both(TEXT.replace(COMMIT, 'b'.repeat(40))) }],
-      ['other_network', { file: await both(TEXT.replace('mainnet', 'testnet')) }],
+      ['other_network', { file: await both(releaseText({ ...RELEASE, network: 'testnet' as 'mainnet' })) }],
       ['release_ended', { now: new Date('2027-01-11T12:00:00Z') }],
     ];
     for (const [reason, mistake] of planted)
