@@ -1,7 +1,0 @@
-const say = (n, r) => print(n, r.status, r.code ?? '', r.said ?? '');
-say('authenticator off', await L.call('totpManage.disable', {}));
-say('new recovery codes', await L.call('totpManage.newRecoveryCodes', {}));
-const p = await L.proof('identity.step_up.security_lock_unlock', 'account.securityLock.unlock', { clientRequestId: 'walk-open-1' });
-const r = await L.call('securityLock.requestUnlock', { clientRequestId: 'walk-open-1', stepUpApprovalId: p.id });
-say('owner asks to unlock', r); print(JSON.stringify(r.data));
-say('enrol while the wait runs', await L.call('totp.enrol', { clientRequestId: 'x' }));
