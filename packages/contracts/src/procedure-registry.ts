@@ -584,6 +584,13 @@ const part_identity_device_key_procedures: readonly ProcedureRecord[] = [
 const part_identity_embedded_wallet_procedures: readonly ProcedureRecord[] = [
   m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_PROVISION,
   m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_ROUTE,
+  m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_KEPT,
+  m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_RECOVERY,
+  m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_RECOVERY_START,
+  m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_RECOVERY_STOP,
+  m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_RECOVERY_CODE,
+  m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_RECOVERY_PROVE,
+  m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_RECOVERY_DONE,
 ];
 
 const part_identity_factor_status_procedures: readonly ProcedureRecord[] = [m_identity_factor_status_procedures.IDENTITY_FACTOR_STATUS];

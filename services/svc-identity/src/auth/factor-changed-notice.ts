@@ -27,6 +27,8 @@ export async function recordFactorChange(
     now: Date;
     mail?: boolean;
     trustedDeviceId?: string;
+    /** When it takes effect. Left out: it has. */
+    until?: Date;
   },
 ): Promise<{ noticeKey: string; ended: string[] }> {
   const [user] = await tx<Array<{ email: string | null; email_verified_at: Date | null }>>`
@@ -46,7 +48,7 @@ export async function recordFactorChange(
       INSERT INTO mail_outbox (flow_id, user_id, dedupe_key, body_hash, purpose, recipient, code, detail, expires_at, status, created_at)
       VALUES (
         NULL, ${input.userId}, ${key}, ${createHash('sha256').update(key).digest('hex')}, 'factor-changed',
-        ${user.email}, NULL, ${input.change}, ${input.now}, 'pending', ${input.now}
+        ${user.email}, NULL, ${input.change}, ${input.until ?? input.now}, 'pending', ${input.now}
       )
       ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
     `;

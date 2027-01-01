@@ -610,7 +610,7 @@ describe('embeddedWallet.* mounted', () => {
       id: 'turnkey',
       displayName: 'Turnkey',
       test: false,
-      capabilities: { export: false, recovery: false },
+      capabilities: { export: true, recovery: true },
     });
     expect((await caller(deps({ kind: 'unset' }, store)).embeddedWallet.status()).provider).toMatchObject({ id: 'test', test: true });
     expect((await caller(deps({ kind: 'unset' }, store), signedIn(BOB)).embeddedWallet.status()).provider).toBeNull();
@@ -629,7 +629,7 @@ describe('embeddedWallet.* mounted', () => {
       id: 'turnkey',
       displayName: 'Turnkey',
       test: false,
-      capabilities: { export: false, recovery: false },
+      capabilities: { export: true, recovery: true },
     });
   });
 

@@ -19,6 +19,9 @@ export const WALLET_SEND_OFF = 'wallet.send_off' as const;
 export const WALLET_SEND_OVER_DAY = 'wallet.send_over_day' as const;
 export const WALLET_SEND_LIMIT_UNREAD = 'wallet.send_limit_unread' as const;
 
+/** Its key goes out only right after signing in. */
+export const WALLET_KEY_SIGN_IN_AGAIN = 'wallet.key_sign_in_again' as const;
+
 const sendChainId = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const transactionHash = z.string().regex(/^0x[0-9a-fA-F]{64}$/);
 const typeTwo = z
@@ -33,6 +36,8 @@ export const protocolEmbeddedWalletMaySignInputSchema = z.discriminatedUnion('wh
   z.object({ what: z.literal('transaction'), chainId: sendChainId, unsigned: typeTwo }).strict(),
   z.object({ what: z.literal('typed data'), json: typedDataJson }).strict(),
   z.object({ what: z.literal('message'), message: z.string().max(10_000) }).strict(),
+  /** Its key is taken out, or another passkey opens it from now on. Nothing is counted for that. */
+  z.object({ what: z.literal('key') }).strict(),
 ]);
 export type ProtocolEmbeddedWalletMaySignInput = z.infer<typeof protocolEmbeddedWalletMaySignInputSchema>;
 export const protocolEmbeddedWalletMaySignOutputSchema = z.object({
