@@ -1,31 +1,13 @@
-tw.fail = false;
-tw.rows = [
-  row('21', 'sell', '0.015', '0.005'),
-  row('22', 'sell', '0.012', '0.002', { reduceOnly: true }),
-  row('23', 'buy', '0.003', '0', { startsAt: { above: false, price: '45000' } }),
-];
-const out = {};
-for (const run of [1, 2]) {
-  await t.go('/home').catch(() => {});
-  await page.reload();
-  await page.getByText(/BTC TWAP/).filter({ visible: true }).first().waitFor({ timeout: 40000 });
-  await page.waitForTimeout(3000);
-  await t.snap('plain-home-' + run);
-  out['home' + run] = await page.evaluate(() => {
-    const rows = [...document.querySelectorAll('button')].filter((b) => /TWAP/.test(b.innerText) && b.getBoundingClientRect().width > 0);
-    return rows.map((b) => {
-      const box = b.getBoundingClientRect();
-      const kids = [...b.querySelectorAll('*')].filter((e) => !e.children.length && e.textContent.trim());
-      const tops = kids.map((e) => e.getBoundingClientRect());
-      return { h: Math.round(box.height), textTop: Math.round(Math.min(...tops.map((r) => r.top)) - box.top), textBottom: Math.round(Math.max(...tops.map((r) => r.bottom)) - box.top) };
-    });
-  });
-  if (t.size === 'laptop') await page.keyboard.press('Control+k');
-  const input = page.getByRole('combobox').filter({ visible: true }).last();
-  await input.fill('my orders'); await page.waitForTimeout(2500);
-  await t.snap('plain-orders-' + run);
-  out['cut' + run] = await page.locator('.found, .inkbody').filter({ visible: true }).last().evaluate((root) =>
-    [...root.querySelectorAll('*')].filter((e) => !e.children.length && /TWAP|filled/.test(e.textContent) && e.scrollWidth > e.clientWidth + 1).map((e) => ({ text: e.textContent, shown: e.clientWidth, needs: e.scrollWidth })));
-  await page.keyboard.press('Escape');
-}
-return out;
+t = await home('phone');
+await install(t.page);
+await t.page.getByText(/BTC TWAP/).filter({ visible: true }).first().waitFor({ timeout: 40000 });
+await t.page.getByText(/BTC TWAP/).filter({ visible: true }).last().scrollIntoViewIfNeeded();
+await t.page.waitForTimeout(2000);
+await t.snap('plain-home');
+const input = t.page.getByRole('combobox').filter({ visible: true }).last();
+await input.fill('my orders'); await t.page.waitForTimeout(2500);
+await t.snap('plain-orders');
+const a = await t.page.locator('.found, .inkbody').filter({ visible: true }).last().innerText();
+await input.fill('what do i have open'); await t.page.waitForTimeout(2500);
+await t.snap('plain-open');
+return { a, b: await t.page.locator('.found, .inkbody').filter({ visible: true }).last().innerText() };
