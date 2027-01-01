@@ -4776,6 +4776,37 @@ describe('protected money', () => {
     expect([total(), again.mock.calls.length]).toEqual(['1300', 1]);
   });
 
+  // Catches: "Everything you have" $50 too high, and the month's opening with it, on the laptop right after $50 went in or came back on the phone: the
+  // page's first look had the money in its new place, and the list that tells of it came after that (the beta, 2 Jan 2027).
+  it.each([
+    ['in', 'the wallet’s own list', { wallet: '250', there: '50' }],
+    ['back', 'the account itself', { wallet: '300', there: '0' }],
+  ] as const)('counts what went %s on another device once, told by %s', async (way, _, lay) => {
+    account('0xann', 'ann', '1000');
+    const at = Date.now() - 20_000;
+    const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Test' }, chainId: 84532, deposit }, at: 2 });
+    const wallet = (block: string, amount: string) => ok({ block, rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [] });
+    const passage = { network: 'Test', chainId: 84532, from: 1, whole: 20, coins: null, costs: [] };
+    const paid = { what: 'pay', asset: 'USDC', amount: '50', to: { address: '0xANN', name: null }, at, tx: '0xOUT', block: 12 };
+    const reads = (block: number, holds: string) =>
+      says(kept({ chainId: 84532, block, happened: way === 'back' && block >= 12 ? [paid] : [] }, holds));
+    w.answers.set('wallet', wallet('20', lay.wallet));
+    w.answers.set('passage', ok({ ...passage, rows: [] }));
+    // What came back is in the wallet already, and the account was read before it: this page can't know that yet, and says the sum with its next answer.
+    const { accounts } = await joins(reads(way === 'in' ? 20 : 11, '50'));
+    const money = await load('./index');
+    onTestFinished(money.ownAccount.watch(() => undefined));
+    const total = () => value<{ everything: string }>(money.ownAccount).everything;
+    const flies = () => value<{ onItsWay?: true }[]>(money.holdings).some((one) => one.onItsWay);
+    if (way === 'in') {
+      expect([total(), flies()]).toEqual(['1300', false]);
+      const list = [...w.readings].find(([key]) => key.startsWith('next-passage:'))![1];
+      list.set(ok({ ...passage, rows: [moved({ amount: '50', at, block: 12, token: '0xdollar' })] }));
+    } else accounts.set(reads(20, '0'));
+    expect([total(), flies()]).toEqual(['1300', false]);
+  });
+
   // Catches: "All your money" $3,000 lower after somebody moved $3,000 to where nobody can take it (main, 30 Dec 2026).
   it('counts in the total, as a place of its own from which nothing leaves by a form', async () => {
     account('0xann', 'ann', '1000');
