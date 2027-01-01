@@ -1,4 +1,7 @@
-await page.getByRole('button', { name: 'Go on' }).click(); await page.waitForTimeout(6000); await t.draws(40);
-await page.getByRole('button', { name: /^Unfreeze account/ }).first().click(); await page.waitForTimeout(4000); await t.draws(30);
-await t.snap('l-unfreeze');
-return { body: (await page.locator('body').innerText()).slice(-900), c: (await kit.pressable(page)).slice(-500) };
+await t.snap('l-unfreeze-sheet');
+const dlg = page.getByRole('dialog');
+const b = (await dlg.count()) ? dlg.last().getByRole('button', { name: /Unfreeze/ }) : page.getByRole('button', { name: /Unfreeze account/ }).last();
+const n = await page.getByRole('button', { name: /Unfreeze/ }).count();
+await b.last().click(); await page.waitForTimeout(8000); await t.draws(40);
+await t.snap('l-unfrozen');
+return { n, dlg: await dlg.count(), body: (await page.locator('body').innerText()).slice(0,1200), tail: (await page.locator('body').innerText()).slice(-300) };
