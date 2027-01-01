@@ -48,7 +48,7 @@ export function ShopPay({ engine, id, to, hold, bring }: Props): JSX.Element {
       ) : code ? (
         <Bill key={code} engine={engine} code={code} to={to} hold={hold} bring={bring} back={() => take(null)} />
       ) : (
-        <Scan bank={engine.bank} read={take} back={() => to('')} />
+        <Scan engine={engine} read={take} back={() => to('')} />
       )}
     </div>
   );
@@ -66,8 +66,10 @@ const Top = ({ title, city, press, words }: { title: string; city?: string; pres
     </button>
   </header>
 );
-function Scan({ bank, read, back }: { bank: Bank; read(code: string): void; back(): void }): JSX.Element {
-  const [camera, look] = useState(false),
+function Scan({ engine, read, back }: { engine: PayPart; read(code: string): void; back(): void }): JSX.Element {
+  const { bank } = engine,
+    [camera, look] = useState(false),
+    [pasted, paste] = useState(''),
     codes = useAsked(
       useCallback(() => bank.shopCodes(), [bank]),
       null,
@@ -95,6 +97,27 @@ function Scan({ bank, read, back }: { bank: Bank; read(code: string): void; back
       <button type="button" className="press" onClick={() => look(!camera)}>
         {camera ? 'Close camera' : 'Scan QRIS code'}
       </button>
+      <label className="py-paste">
+        <span>No camera? Paste the code</span>
+        <input
+          value={pasted}
+          maxLength={512}
+          placeholder="000201…"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          onChange={(e) => {
+            const code = e.target.value.trim();
+            if (engine.scan(code)?.scheme === 'QRIS') read(code);
+            else paste(e.target.value);
+          }}
+        />
+      </label>
+      {pasted.trim() ? (
+        <p className="rk-note" role="status">
+          This isn’t a whole QRIS code yet.
+        </p>
+      ) : null}
       {codes?.length ? (
         <section className="py-tries">
           <h3>No code at hand? Try one of these</h3>
@@ -116,7 +139,7 @@ function Scan({ bank, read, back }: { bank: Bank; read(code: string): void; back
               >
                 {shown === one.name ? 'Hide code' : 'Show code to scan'}
               </button>
-              {shown === one.name ? <Code url={one.code} words="Scan it in Pay on your phone." copy="Copy code" /> : null}
+              {shown === one.name ? <Code url={one.code} words="On your phone, open Pay and press Scan." copy="Copy code" /> : null}
             </div>
           ))}
         </section>

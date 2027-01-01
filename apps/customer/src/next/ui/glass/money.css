@@ -2608,6 +2608,10 @@
     & .aparts:has(.sells) {
       flex: 0 0 132px;
     }
+    & .aparts:has(.sells + .sells) {
+      flex: 0 0 232px;
+      flex-wrap: nowrap;
+    }
     & .v-head {
       height: 46px;
       padding-inline: 6px;

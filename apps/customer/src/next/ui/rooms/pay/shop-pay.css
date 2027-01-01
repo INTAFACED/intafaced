@@ -17,6 +17,25 @@
   & > .rk-sum {
     font-variant-numeric: tabular-nums;
   }
+  & .py-paste {
+    display: grid;
+    gap: 6px;
+    color: var(--w3);
+    font-size: 12.5px;
+    & input {
+      height: 44px;
+      min-width: 0;
+      padding: 0 12px;
+      border-radius: 10px;
+      background: rgba(var(--g0), 0.42);
+      box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.24);
+      color: var(--w1);
+      font-size: 16px;
+      &::placeholder {
+        color: var(--w3);
+      }
+    }
+  }
   & .py-much {
     display: flex;
     align-items: baseline;

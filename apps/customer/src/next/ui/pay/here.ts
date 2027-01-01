@@ -1,15 +1,21 @@
 /** Whether people can pay each other here, and what waits for an answer: what every room needs to know of it, without the form and its review. */
-import { useRef } from 'react';
+import { useContext, useRef } from 'react';
 import type { Plug } from '../../plug.ts';
 import type { Pay, PayItem } from '../../plug/pay.ts';
 import { useOn } from '../columns/kept.ts';
-import { useKnown, usePlug } from '../columns/kit.tsx';
+import { HouseIs, useKnown, usePlug } from '../columns/kit.tsx';
 import { needsMe } from './words.ts';
 
 /** Null: its service doesn't run, and every screen is complete without it. */
 export function usePay(): Pay | null {
   const pay = usePlug().pay;
   return useKnown(pay?.here) ? pay! : null;
+}
+/** On the phone every "Pay" begins in one place: names, links and the scanner for a shop's code. Null: that room doesn't run, and the form does it. */
+export function usePayRoom(): (() => void) | null {
+  const { leave } = useContext(HouseIs),
+    runs = useKnown(usePlug().more?.rooms)?.some((one) => one.name === 'pay');
+  return runs && leave ? () => leave({ room: 'more', part: 'pay' }) : null;
 }
 /** What asks for an answer of theirs, what a freeze kept back, and what was pressed here and never sent. */
 export function useAsksMe(): readonly PayItem[] {

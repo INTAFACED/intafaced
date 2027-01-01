@@ -235,6 +235,7 @@ export function Line({
             <svg viewBox="0 0 16 16" aria-hidden>
               <path d="M2.500 5.500v-2a1 1 0 0 1 1-1h2M10.500 2.500h2a1 1 0 0 1 1 1v2M13.500 10.500v2a1 1 0 0 1-1 1h-2M5.500 13.500h-2a1 1 0 0 1-1-1v-2M4.500 8h7" />
             </svg>
+            <span aria-hidden>{camera ? 'Close' : 'Scan'}</span>
           </button>
         )}
       </div>
@@ -361,6 +362,11 @@ export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart[
     8000,
   );
   const home = invoices.is;
+  // Any answer means that shops can be paid here, also for somebody whose Spending is still empty.
+  const shops = useAsked(
+    useCallback(() => bank.shopsOpen(), [bank]),
+    null,
+  ).is;
   const plug = usePlug(),
     frozen = useFrozen(plug),
     links = useKnown(plug.pay?.now)?.links,
@@ -409,9 +415,9 @@ export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart[
           Pay now or on the due date.
         </Go>
       ) : null}
-      {home?.directory.length && !home.unavailable ? (
-        <Go press={() => begins.shop(null)} face={mark('wallet')} title="Pay a shop in Indonesia">
-          Scan its QRIS code. You pay in dollars, the shop gets rupiah.
+      {shops !== undefined && !home?.unavailable ? (
+        <Go press={() => begins.shop(null)} face={mark('wallet')} title="Scan a shop’s code">
+          QRIS in Indonesia. You pay in dollars, the shop gets rupiah.
         </Go>
       ) : null}
       {hasTill && leave ? (

@@ -100,7 +100,7 @@ import {
 } from '../columns/trail.ts';
 import { hasTrades, told, useSince } from '../glass/since.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
-import { usePay } from '../pay/here.ts';
+import { usePay, usePayRoom } from '../pay/here.ts';
 import { PhoneAsks } from '../pay/lines.tsx';
 import { Me } from '../glass/me.tsx';
 import { Track } from '../glass/parts.tsx';
@@ -713,13 +713,14 @@ export function Presses({ people = false }: { people?: boolean }): JSX.Element {
   const open = useOpens(),
     plug = usePlug();
   useKnown(plug.money?.ways);
-  const pay = usePay();
+  const pay = usePay(),
+    room = usePayRoom();
   return (
     <Pane as="div" className="presses" label="Your money" r={9} edge={12} lift={10}>
       {PRESSES.filter(([, , p]) => leads(plug, p) && !(people && p.k === 'people'))
         .map((one) => (one[2].k === 'people' && pay ? PAY : one))
         .map(([w, s, p]) => (
-          <button key={w} type="button" onClick={() => open(p, -1)}>
+          <button key={w} type="button" onClick={() => (p.k === 'pay' && room ? room() : open(p, -1))}>
             <Sign of={s} />
             <span>{w}</span>
           </button>

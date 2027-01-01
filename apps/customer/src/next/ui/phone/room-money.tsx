@@ -1,7 +1,7 @@
 import { Win } from '../rooms/payday/win.tsx';
 import { Payday, useBillsInPayday } from '../rooms/payday/index.tsx';
 /** Phone Money room: where balances lie, what moves, and who you send to. */
-import { useContext, useState, type JSX } from 'react';
+import { Suspense, useContext, useState, type JSX } from 'react';
 import { add, cmp, isDec, round, sub } from '../../base/dec.ts';
 import { money as fmtMoney } from '../../base/format.ts';
 import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
@@ -21,7 +21,7 @@ import { BecauseOf } from '../columns/because.tsx';
 import { EARNS_HERE, NOT_SAID, freePart, heldName, isWayIn, usePlaces, leavesOf, useAllLeaves, useByName } from '../columns/leaves.ts';
 import { Unread, Why, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf, whenEnded } from '../columns/outcome.ts';
-import { SELLS, SELLS_WHAT, useSells } from '../columns/sells.ts';
+import { SELLS, SELLS_WHAT, ShopRow, useSells, useShops } from '../columns/sells.ts';
 import { known, placePage } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
 import { useCountedOn } from '../from-wallet/form.ts';
@@ -512,6 +512,7 @@ export function MoneyRoom(): JSX.Element {
     none = useNoMoves(),
     open = useOpens(),
     sell = useSells(),
+    shops = useShops(),
     pay = usePay();
   useLines(plug);
   useLook();
@@ -705,6 +706,11 @@ export function MoneyRoom(): JSX.Element {
       {sell ? (
         <Pane label={SELLS}>
           <Line press={sell} face={<Sign of="in" />} name={SELLS} sub={SELLS_WHAT} />
+          {shops ? (
+            <Suspense fallback={null}>
+              <ShopRow more={shops} draw={({ name, sub, go }) => <Line press={go} face={<Sign of="wallet" />} name={name} sub={sub} />} />
+            </Suspense>
+          ) : null}
         </Pane>
       ) : null}
       <PhoneFromWallet />

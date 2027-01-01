@@ -4,7 +4,7 @@
  * beside it is filled in.
  */
 import { useFrozen } from '../../base/frozen.ts';
-import { memo, useContext, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
+import { Suspense, memo, useContext, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { add, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Plug } from '../../plug.ts';
@@ -32,7 +32,7 @@ import {
   useSize,
 } from '../columns/kit.tsx';
 import { useGap, useWhy } from '../columns/state.tsx';
-import { SELLS, SELLS_WHAT, useSells } from '../columns/sells.ts';
+import { SELLS, SELLS_WHAT, ShopRow, useSells, useShops } from '../columns/sells.ts';
 import { baseOf, coinOf, known, placePage } from '../columns/trail.ts';
 import { Offers } from './home.tsx';
 import { Copy, NAME, SIGN, type Plan } from './money-form.tsx';
@@ -604,7 +604,8 @@ function Apart({ places }: { places: readonly Place[] }): JSX.Element | null {
   ) : null;
 }
 function Sells(): JSX.Element | null {
-  const sell = useSells();
+  const sell = useSells(),
+    shops = useShops();
   return sell ? (
     <div className="aparts">
       <Pane className="vessel apart sells" edge={20} label={SELLS}>
@@ -620,6 +621,28 @@ function Sells(): JSX.Element | null {
           </header>
         </div>
       </Pane>
+      {shops ? (
+        <Suspense fallback={null}>
+          <ShopRow
+            more={shops}
+            draw={({ name, sub, go }) => (
+              <Pane className="vessel apart sells" edge={20} label={name}>
+                <div className="v-in">
+                  <header className="v-head">
+                    <button type="button" title={sub} onClick={go}>
+                      <Sign of="wallet" />
+                      <span>
+                        <b>{name}</b>
+                        <small>{sub}</small>
+                      </span>
+                    </button>
+                  </header>
+                </div>
+              </Pane>
+            )}
+          />
+        </Suspense>
+      ) : null}
     </div>
   ) : null;
 }
