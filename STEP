@@ -1,2 +1,4 @@
-let p=globalThis.__hl; if(!p||p.isClosed()){const c=await page.context().browser().newContext({viewport:{width:1710,height:980}});p=await c.newPage();await p.goto('https://app.hyperliquid.xyz/trade/BTC',{waitUntil:'domcontentloaded',timeout:20000});await kit.wait(12000);globalThis.__hl=p;}
-const s=await p.context().newCDPSession(p); const r=await Promise.race([s.send('Page.captureScreenshot',{format:'jpeg',quality:60}),kit.wait(15000)]); print('TEXT '+(await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(900,2600)); print('IMG'+(r?.data??'none'));
+// newcomer words on the desk + indicators + drawing tools available
+await page.bringToFront(); await page.setViewportSize({width:1710,height:980}); await page.goto(new URL('/trade/futures?layout=pro&from=film',page.url()).href); await kit.wait(2500);
+await page.getByText('Indicators',{exact:true}).first().click(); await kit.wait(700); print(await t.snap('n21-indicators')); print('IND',String(await kit.pressable(page)).slice(-1500));
+await page.keyboard.press('Escape'); await page.getByText('Draw',{exact:true}).first().click(); await kit.wait(700); print(await t.snap('n22-draw')); print('DRAW',String(await kit.pressable(page)).slice(-900));
