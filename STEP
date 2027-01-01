@@ -15,6 +15,4 @@ const go2 = async (act, name) => { const r = await F.review(act); if (name) awai
 const exs = async (w = t) => { const b = await kit.venueBook(w.user ?? user); return b.positions.map((p) => `${p.side} ${p.size} ${p.symbol} @${p.entryPrice} ${p.marginMode} ${p.leverageBps / 10000}x upnl ${p.unrealisedPnl}`).join('; ') + ' || ' + b.orders.map((o) => `${o.side} ${o.remaining}/${o.amount} ${o.symbol} ${o.type} ${o.trigger?.role ?? ''}${o.trigger?.price ?? ''} px ${o.price}${o.reduceOnly ? ' RO' : ''}${o.waitsForEntry ? ' waits' : ''}`).join('; ') + ' || free ' + Number(await kit.venueMoney(w.user ?? user)) / 1e18; };
 const key = async (k, ms = 1200) => { await off(); await P.keyboard.press(k); await P.waitForTimeout(ms); };
 const esc = async (n = 4) => { for (let i = 0; i < n; i++) { await P.keyboard.press('Escape'); await P.waitForTimeout(120); } };
-await size(); await P.goto(kit.PUBLIC + '/trade/futures'); await t.settle(); await P.waitForTimeout(2500);
-for (const w of ['compare btc eth', 'btc vs eth', 'compare btc, eth and sol', 'compare btc eth sol']) { await err(w, async () => (await t.ask(w)).slice(0, 180)); await esc(3); }
-const ph = await home('phone'); for (const w of ['compare btc eth', 'compare btc eth sol']) await err('phone ' + w, async () => { const x = await ph.ask(w); await ph.snap('cmp'); return x.slice(0, 250); });
+print(t.size, (await exs()).slice(0,160))
