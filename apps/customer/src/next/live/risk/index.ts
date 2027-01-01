@@ -98,6 +98,22 @@ const heldNow = derive((get): readonly unknown[] => {
   ];
 });
 
+/**
+ * Which of what a warning rests on has come: the list of markets, the account, the fills and each trade's fee. Judged before, a trade has no stop to
+ * offer and a stop no cost, and that isn't left standing until the next price.
+ */
+const cameIn = derive((get): readonly boolean[] => {
+  const own = get(risked);
+  const trades = has(own) ? own.value.positions : [];
+  return [
+    valueOf(get(markets)) !== null,
+    valueOf(get(account)) !== null,
+    valueOf(get(positions)) !== null,
+    has(readFills(get)),
+    ...trades.map((one) => leaveBps(get, one.symbol) !== null),
+  ];
+});
+
 const sameRecord = (a: Readonly<Record<MarketId, Dec>>, b: Readonly<Record<MarketId, Dec>>): boolean => {
   const keysA = Object.keys(a);
   if (keysA.length !== Object.keys(b).length) return false;
@@ -126,7 +142,7 @@ function stopsCheck(
     return last;
   };
   // a trade, a stop or an order counts at once, and so does what this waits for
-  const but = derive((get): readonly unknown[] => [get(loader.loaded), worstDay && get(worstDay), get(holds), get(heldNow)]);
+  const but = derive((get): readonly unknown[] => [get(loader.loaded), worstDay && get(worstDay), get(holds), get(heldNow), get(cameIn)]);
   const check = (get: Get): Known<Readonly<Record<MarketId, Dec>>> => {
     if (!worstDay) return empty();
     const summary = get(leaving);
@@ -211,7 +227,7 @@ export function createRisk({
     };
   };
   const reading: Get = (one) => one.read();
-  const pace: Pace = { everyMs: DANGERS_EVERY_MS, but: derive((get): readonly unknown[] => [get(holds), get(heldNow)]) };
+  const pace: Pace = { everyMs: DANGERS_EVERY_MS, but: derive((get): readonly unknown[] => [get(holds), get(heldNow), get(cameIn)]) };
   const dangers: Live<readonly Danger[]> = live(whose, (get) => map(get(risked), (own) => dangersOf(around(get, own))), pace);
   // Home needs only what stays at the exchange.
   const leaving: Live<Leaving> = live(whose, (get) => map(get(risked), (own) => leavingOf(around(get, own))), pace);

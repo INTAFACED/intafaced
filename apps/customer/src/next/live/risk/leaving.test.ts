@@ -5,6 +5,7 @@ import { createRisk } from './index';
 
 const watched = vi.hoisted(() => new Set<string>());
 const refresh = vi.hoisted(() => ({ failed: false }));
+const list = vi.hoisted(() => ({ now: { is: 'loading' } as unknown, tell: new Set<() => void>() }));
 const exchange = vi.hoisted(() => ({ up: null as { venue: { practice: true }; severalTargets: true } | null }));
 vi.mock('../services', async (original) => {
   const services = await original<typeof import('../services')>();
@@ -44,7 +45,14 @@ vi.mock('../services', async (original) => {
 });
 vi.mock('../market', async () => {
   const { NOT_YET } = await import('../../base/known');
-  return { markets: NOT_YET, quote: () => NOT_YET };
+  const markets = {
+    read: () => list.now,
+    watch: (tell: () => void) => {
+      list.tell.add(tell);
+      return () => void list.tell.delete(tell);
+    },
+  };
+  return { markets, quote: () => NOT_YET };
 });
 
 const risk = () =>
@@ -122,5 +130,26 @@ it('both looks at the account know that a stop stays when a target for a part is
     expect(looks()).toEqual([true, true]);
   } finally {
     exchange.up = null;
+  }
+});
+
+// Catches: "Can I walk away?" naming the cheaper trade as the worst, because what was judged before the list of markets came stood for two more seconds.
+it('judges again at once when the list of markets comes', () => {
+  const plug = risk();
+  const shut = () => {
+    const now = plug.dangers.read();
+    return 'value' in now ? now.value.filter((one) => one.kind === 'closed market').length : null;
+  };
+  let heard = 0;
+  const close = plug.dangers.watch(() => void (heard += 1));
+  try {
+    expect(shut()).toBe(7);
+    list.now = { is: 'known', value: Array.from({ length: 7 }, (_, i) => ({ id: `COIN${i}-PERP`, closed: null })), at: 1 };
+    for (const tell of [...list.tell]) tell();
+    expect(heard).toBe(1);
+    expect(shut()).toBe(0);
+  } finally {
+    list.now = { is: 'loading' };
+    close();
   }
 });
