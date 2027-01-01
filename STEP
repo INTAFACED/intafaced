@@ -1,3 +1,0 @@
-const s=kit.here.shop
-const body=(await s.page.locator('body').innerText()).slice(-480)
-return [body,await s.page.getByRole('button',{name:/Refund/}).count()]
