@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { building } from '../../../tooling/ci/phase.mjs';
-import { firstFiles, from, grown, LIMITS, lowered, ROOM, tooHeavy } from './first-files.mjs';
+import { firstFiles, firstWeighed, from, grown, LIMITS, lowered, ROOM, tooHeavy } from './first-files.mjs';
 
 const limits = JSON.parse(fs.readFileSync(LIMITS, 'utf8'));
 
@@ -88,5 +88,23 @@ test('what grew is told by its page and by its source, the most first', () => {
       { file: 'b', by: 20 },
       { file: 'c', by: 3 },
     ],
+  );
+});
+
+// Catches: two changes that don't build together reach main, and every repair is stopped because main can't be weighed.
+test('a main that can’t be built is passed over for the commit before it, and a build that never works stops', async () => {
+  const asked = [],
+    weighOne = async (commit) => {
+      asked.push(commit);
+      if (commit !== 'good') throw new Error(`${commit} does not build`);
+      return 'its weight';
+    };
+  assert.equal(await firstWeighed(['good', 'older'], weighOne), 'its weight');
+  assert.deepEqual(asked.splice(0), ['good']);
+  assert.equal(await firstWeighed(['bad', 'worse', 'good', 'older'], weighOne, () => {}), 'its weight');
+  assert.deepEqual(asked, ['bad', 'worse', 'good']);
+  await assert.rejects(
+    firstWeighed(['bad', 'worse'], weighOne, () => {}),
+    /^Error: bad does not build$/,
   );
 });

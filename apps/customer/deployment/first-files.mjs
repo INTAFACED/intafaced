@@ -203,9 +203,31 @@ async function weighCommit(commit) {
     git('worktree', 'remove', '--force', tree);
   }
 }
+/**
+ * The first of them that can be weighed. Main may not build, and then no repair of it could go in, because nothing stood there to compare with. What came in
+ * since the last commit that builds is counted too. The change itself has to build in any case.
+ */
+export async function firstWeighed(commits, weighOne, say = console.log) {
+  let why;
+  for (const commit of commits)
+    try {
+      return await weighOne(commit);
+    } catch (error) {
+      why ??= error;
+      say(`${commit.slice(0, 11)} can't be built, so the commit before it is weighed.`);
+    }
+  throw why;
+}
+const before = (commit) =>
+  [
+    ...new Set([
+      git('rev-parse', commit),
+      ...git('rev-list', '--first-parent', '--max-count=12', commit, '--', APP, 'packages').split('\n'),
+    ]),
+  ].filter(Boolean);
 async function compared(commit) {
   await built(ROOT); // first, so the other tree finds in the cache what both share
-  const [now, was] = await Promise.all([weigh(ROOT), weighCommit(commit)]);
+  const [now, was] = await Promise.all([weigh(ROOT), firstWeighed(before(commit), weighCommit)]);
   const pages = grown(now.pages, was.pages);
   const lines = pages.map(({ page, now: is, by }) => `${page.padEnd(6)} ${is} bytes, ${by < 0 ? '−' : '+'}${Math.abs(by)}`);
   return { most: pages[0], lines, sources: from(now.parts[pages[0].page], was.parts[pages[0].page] ?? {}).slice(0, 12) };
