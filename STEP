@@ -1,12 +1,16 @@
 const T=Date.now(); const s=(x)=>print(Math.round((Date.now()-T)/1000)+'s '+x);
-const o = globalThis.other; const handle = await o.page.evaluate(()=>0) ?? 0;
-const me = await open('laptop');
-// their name
-await o.page.goto(kit.PUBLIC+'/my/pay'); await o.settle(); await o.snap('friend-pay');
-print((await o.page.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').slice(0,900));
+const o = globalThis.other;
+const nameOf = async (x)=>{ const said = x.page.waitForResponse(r=>/handle\.get/.test(r.url()),{timeout:20000}).then(async r=>{const j=await r.json(); return JSON.stringify(j)}); await x.page.goto(kit.PUBLIC+'/my/pay'); return said.catch(e=>'none '+e.message.slice(0,80)); };
+const raw = await nameOf(o); print(raw.slice(0,200));
+const handle = /trader_[0-9a-f]+/.exec(raw)?.[0] ?? /trader_[0-9a-f]+/.exec(await o.page.evaluate(()=>document.body.innerText))[0]; globalThis.handle=handle;
+await page.goto(kit.PUBLIC+'/my/pay'); await t.settle();
+const urls=[]; page.on('request',r=>{ if(r.method()==='POST'&&/people-pay/.test(r.url())) urls.push(new URL(r.url()).pathname)});
 const line = page.getByRole('textbox',{name:'Who or what you pay'});
-await line.fill(o.who.handle+' 25 dinner'); await kit.wait(1500); await t.snap('line');
-await line.press('Enter'); await kit.wait(2000); await t.snap('form'); print(await kit.pressable(page));
-const ph = await home('phone'); await ph.page.goto(kit.PUBLIC+'/my/pay'); await ph.settle(); await ph.snap('pay-room'); print(await kit.pressable(ph.page));
+await line.fill(handle+' 25 dinner'); await line.press('Enter'); await kit.wait(2000); await t.snap('form'); print(await kit.pressable(page));
+const rv = page.getByRole('button',{name:/^Review/}).last(); await rv.click(); await kit.wait(1500); await t.snap('review'); print(await kit.pressable(page));
+const hold = page.getByRole('button',{name:/^Hold to/}).last(); print(await hold.innerText()); await hold.click({delay:1300}); 
+for(let i=0;i<12;i++){ await kit.wait(1000); const x=(await page.locator('main, body').first().innerText()).replace(/\s+/g,' '); if(/arrived|is there|Paid/i.test(x)) {s('arrived? '+x.slice(0,700)); break;} }
+await t.snap('paid'); print(urls.join(' '));
+const ph = await home('phone'); await ph.page.goto(kit.PUBLIC+'/my/pay'); await ph.settle();
 const l2 = ph.page.getByRole('textbox',{name:'Who or what you pay'});
-await l2.fill('ask '+o.who.handle+' for 24 taxi'); await l2.press('Enter'); await kit.wait(2000); await ph.snap('ask-form'); print(await kit.pressable(ph.page));
+await l2.fill('ask '+handle+' for 24'); await l2.press('Enter'); await kit.wait(2000); await ph.snap('ask-form'); print(await kit.pressable(ph.page));
