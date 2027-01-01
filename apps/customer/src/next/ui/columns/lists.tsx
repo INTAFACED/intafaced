@@ -240,9 +240,9 @@ export function LineIs({ id }: { id: string }): JSX.Element {
             <Fact name={t.side === 'long' ? 'Long' : 'Short'}>
               {many(t.size)} {b}
             </Fact>
-            <Fact name="In at">{priced(m, t.entry)}</Fact>
-            <Fact name="Out at">{priced(m, t.exit)}</Fact>
-            <Fact name="Held">{long(t.closedAt - t.openedAt)}</Fact>
+            <Fact name="Entry price">{priced(m, t.entry)}</Fact>
+            <Fact name="Exit price">{priced(m, t.exit)}</Fact>
+            <Fact name="Time held">{long(t.closedAt - t.openedAt)}</Fact>
             <Fact name="PnL after fees and funding">
               <b className={tone(t.result)}>{cash(t.result, true)}</b>
             </Fact>

@@ -4849,13 +4849,13 @@ ui/columns/lists.tsx
   AwayIs() → moved | told
   PnL after fees and funding → result
   Fee Fee inside it → fee
-  In at → entry
+  Entry price → entry
   Planned PnL at ## → said.amount
   LineIs() many#0 → n
   LineIs() → plain#0:more
   Long Short → size
   Not known · # left → filled.remaining | filled
-  Out at → exit
+  Exit price → exit
   Price → price | did.price | did
   Size → did.size | did
   Told() → plain#0:words ×2
@@ -7737,8 +7737,8 @@ ui/glass/activity-story.tsx
   =t0 → from
   =t1 → max#0:to | max#1:to
   =word → plain#0:words
-  In at → entry
-  Now Out at → exit
+  Entry price → entry
+  Now Exit price → exit
   Path() → min#0:y | max#0:y
   Stop → stop
   Story() useMove#0 → move
@@ -8445,8 +8445,8 @@ ui/glass/parts.tsx
   =px → value
   =s → stop ×2 | target ×2 | size
   =then → made
-  In at # → entry
-  In at ## → stop | target
+  Entry price # → entry
+  Entry price ## → stop | target
   part # → size
 ui/glass/pool.tsx
   .h → max·0
@@ -8577,12 +8577,12 @@ ui/glass/stage-deal.tsx
   =line → says | sum
   Fees → neg#0:fees
   Funding → funding
-  In at → entry
-  Open now → many·8 | open
-  Out so far at Out at → exit
-  Sold for it Bought for it → many·8 | size
-  What it made → sum | says
-  What you asked for → value
+  Entry price → entry
+  Open size → many·8 | open
+  Partial exit price Exit price → exit
+  Total entry size → many·8 | size
+  PnL breakdown → sum | says
+  Original order → value
   What you can do → stop
   Without an ## → many·8 | bare
   className=<em → figure
@@ -8717,10 +8717,10 @@ ui/glass/stage-lists.tsx
   Fee Fee inside it → fee
   Fees → fees
   Funding → funding
-  In at → entry | pct·1
+  Entry price → entry | pct·1
   It didn’t happen → plain#0:words
   Planned PnL at ## → said.amount
-  Out at → exit
+  Exit price → exit
   Past() cash#0 → toFixed·2
   Price → price
   Allocation → cents | each

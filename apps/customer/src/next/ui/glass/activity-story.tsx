@@ -163,12 +163,14 @@ function Path({ c }: { c: Course }): JSX.Element {
         : null;
     tags = (
       <>
-        <span style={{ ...(inR ? { right: w - left } : { left: Math.max(0, left) }), top: inside(inTop) }}>In at {priced(m, c.entry)}</span>
+        <span style={{ ...(inR ? { right: w - left } : { left: Math.max(0, left) }), top: inside(inTop) }}>
+          Entry price {priced(m, c.entry)}
+        </span>
         <span
           className={won ? 'up' : 'down'}
           style={{ ...(outR ? { right: Math.max(0, w - end) } : { left: end + 8 }), top: inside(outTop) }}
         >
-          {c.running ? 'Now' : 'Out at'} {priced(m, c.exit)}
+          {c.running ? 'Now' : 'Exit price'} {priced(m, c.exit)}
         </span>
         {stop ? (
           <span className="warn" style={{ ...(stopR ? { right: w - left } : { left: stop.from }), top: stop.top }}>
