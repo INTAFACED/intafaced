@@ -1,2 +1,0 @@
-await t.go('/activity').catch(()=>{}); await kit.wait(2500); print('ACTIVITY', page.url(), (await words(page)).slice(40, 1100));
-print('PHONE', JSON.stringify(kit.phone()));
