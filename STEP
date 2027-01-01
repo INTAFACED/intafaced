@@ -1,6 +1,0 @@
-const out=[];
-const pick=async(re)=>{ await page.getByRole('button',{name:'All intervals'}).first().click(); await t.draws(8); const o=page.getByRole('option',{name:re}).or(page.getByRole('menuitemradio',{name:re})).or(page.getByRole('menuitem',{name:re})).or(page.getByRole('button',{name:re})).first(); await o.click({timeout:4000}); await t.draws(30); };
-await pick(/^(1 day|1d|1 d|Day)$/i).catch(e=>out.push('day: '+JSON.stringify([]))); await new Promise(r=>setTimeout(r,2000)); await t.draws(20);
-await page.mouse.move(420,350); await page.mouse.down(); await page.mouse.move(200,350,{steps:10}); await page.mouse.up(); await t.draws(15); await t.snap('l4-day-future');
-await pick(/^(5 ?m|5 min|5 minutes)$/i).catch(e=>out.push('5m: '+String(e.message).slice(0,80))); await new Promise(r=>setTimeout(r,3000)); await t.draws(30); await t.snap('l5-then-5m');
-return out.join('\n');
