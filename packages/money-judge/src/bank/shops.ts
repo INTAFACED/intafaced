@@ -204,16 +204,16 @@ export class Shops {
     const { story } = this;
     const mine = this.of(owner);
     if (owner.isShut(Date.now(), Date.now())) return null;
-    let said: Answer | null = null;
+    const heard: { sales: Answer | null; closed: Answer | null } = { sales: null, closed: null };
     const isRead = await story.stays(
       `${owner.name} can't read what came into the shop`,
       async () => {
-        said = await story.at.app(owner.id, 'bankPay.tillSales', { reads: true });
-        return said?.status === 200 && at(said.data, 'checked') === true;
+        heard.sales = await story.at.app(owner.id, 'bankPay.tillSales', { reads: true });
+        return heard.sales?.status === 200 && at(heard.sales.data, 'checked') === true;
       },
       30_000,
     );
-    const data = (said as Answer | null)?.data;
+    const data = heard.sales?.data;
     if (!isRead) return null;
     const rows = rowsOf(at(data, 'sales'));
     for (const row of rows) this.reads(owner, row);
@@ -230,17 +230,17 @@ export class Shops {
     const gross = sales.reduce((sum, one) => sum + one.minor, 0n);
     const back = backs.reduce((sum, one) => sum + one.minor, 0n);
     const id = randomUUID();
-    let closed: Answer | null = null;
     const nothing = sales.length === 0 && backs.length === 0;
     await story.stays(
       `${owner.name} can't close the day`,
       async () => {
-        closed = await story.at.app(owner.id, 'bankPay.tillClose', { id });
+        const closed = await story.at.app(owner.id, 'bankPay.tillClose', { id });
+        heard.closed = closed;
         return closed?.status === 200 || (nothing && closed?.status !== undefined && closed.status < 500);
       },
       45_000,
     );
-    const book = (closed as Answer | null)?.status === 200 ? (closed as Answer | null)?.data : null;
+    const book = heard.closed?.status === 200 ? heard.closed.data : null;
     if (nothing || book === null || book === undefined) return { gross, held };
     const [day] = rowsOf(at(book, 'days'));
     mine.days++;
@@ -303,11 +303,11 @@ export class Shops {
   /** The partner's own list: every payment that left somebody, once, and nothing else. */
   async partner(): Promise<void> {
     const { story } = this;
-    let rows: readonly Row[] | null = null;
-    await story.stays('the other bank shows no statement', async () => (rows = await story.at.statement()) !== null, 20_000);
+    const shown: { rows: readonly Row[] | null } = { rows: null };
+    await story.stays('the other bank shows no statement', async () => (shown.rows = await story.at.statement()) !== null, 20_000);
     const wires = new Map(story.people.flatMap((one) => one.wires).map((one) => [one.id, one]));
     const seen = new Map<string, string>();
-    for (const row of (rows as readonly Row[] | null) ?? []) {
+    for (const row of shown.rows ?? []) {
       const ref = String(row['ref']);
       const wire = wires.get(ref);
       if (seen.has(ref)) story.wrong('2 once', `the other bank has ${wire?.name ?? 'something'} twice`, ref);
