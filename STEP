@@ -1,5 +1,9 @@
-await page.getByText(/^stop entry$/i).first().click({timeout:8000});
-await t.draws(20);
-const inputs = await page.locator('input:visible').evaluateAll(els=>els.map((e,i)=>i+':'+(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.name||e.type)+'='+e.value));
-await t.snap('stopentry-form');
-return inputs.join(' | ');
+await page.getByLabel('Trigger price').fill('48000');
+await page.getByLabel('Size',{exact:false}).first().fill('500');
+await page.getByLabel('Stop loss price').fill('46000');
+await t.draws(30);
+await t.snap('stopentry-filled');
+await page.getByRole('button',{name:/^Review/}).first().click();
+await t.draws(40);
+await t.snap('stopentry-review');
+return (await page.getByRole('dialog').first().innerText().catch(async()=>await page.locator('body').innerText())).slice(0,2500);
