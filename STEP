@@ -1,0 +1,6 @@
+await t.both('/money');
+print(await page.locator('.costs').innerText().catch((e) => 'no costs: ' + e.message.slice(0,100)));
+print(await t.long('BTC', 1000, { stop: false }));
+await t.snap('after-long');
+const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
+print('FORM', (await form.innerText()).replace(/\s+/g, ' '));
