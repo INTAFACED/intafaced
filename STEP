@@ -1,5 +1,9 @@
-const m = await open('phone');
-const b = await kit.venueBook(m.user);
-print(JSON.stringify(b.positions).slice(0, 900));
-await t.go('/activity'); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).split('Which trade needs attention?').pop().slice(0, 1500));
+const main = () => page.locator('body').innerText();
+await t.go('/'); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /^BTC Long/ }).click(); await page.waitForTimeout(2000);
+await page.getByRole('button', { name: /^Take profit/ }).first().click(); await page.waitForTimeout(3000);
+print('SET', (await main()).split('From high').pop().slice(0, 900));
+await t.snap('tp-laptop-set');
+await page.getByRole('button', { name: '+ Add take profit' }).click(); await page.waitForTimeout(2500);
+print('ADDED', (await main()).split('From high').pop().slice(0, 700));
+await t.snap('tp-laptop-added');
