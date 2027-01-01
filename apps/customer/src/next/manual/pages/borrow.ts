@@ -24,6 +24,12 @@ export default {
       ],
     },
     {
+      title: 'When a shop costs more than you have',
+      has: [
+        'Under **Loan at checkout**, say the most you want to owe and press **Turn on**. A shop payment you can’t cover then offers a loan for just what is missing. Your wallet, savings and free dollars in Trading go first. You see what it costs and sign each one.',
+      ],
+    },
+    {
       title: 'What it costs',
       has: [
         'Interest is charged every hour until you repay. The page shows the rate for a year and what that makes a day. The rate can change while the loan stands.',
