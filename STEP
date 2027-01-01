@@ -1,8 +1,24 @@
-// pull the right end by 100px, then see that it moved; then undo; then the days; then the phrase to take it off
-const d=()=>page.evaluate(()=>JSON.parse(Object.entries(localStorage).find(([k])=>/drawings:BTC/.test(k))[1])[0].at);
-await page.getByRole('button',{name:'Indicators and comparisons'}).first().click(); await page.waitForTimeout(300);
-await page.locator('button:visible',{hasText:/^Volume profile\s*Daily/}).click(); await page.keyboard.press('Escape');
-await page.waitForTimeout(3000); await t.snap('days');
-await t.ask('remove volume profile'); await page.waitForTimeout(500); await t.snap('off'); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
-print('legend now', JSON.stringify(await page.locator('.legend').first().innerText().catch(()=>null)));
-await page.setViewportSize({width:5120,height:1300}); await page.waitForTimeout(3000); await t.snap('wide');
+const got=[];
+page.on('response', async r=>{ if(/candle/i.test(r.url())) { try{ got.push([r.url(),await r.text()]) }catch{} } });
+await page.setViewportSize({width:1710,height:980});
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(6000);
+await page.waitForTimeout(6000);
+print('KEPT'+JSON.stringify(await page.evaluate(()=>Object.entries(localStorage).filter(([k])=>/drawings:BTC/.test(k)).map(([k,v])=>v.slice(0,160)))));
+// pull its right end: on the POC line
+await page.waitForTimeout(500);
+for (const [u,b] of got) if(/interval=5m/.test(u)) print('GOT '+u.slice(38,140)+' '+b.length);
+const all=new Map();
+for (const [u,b] of got) if(/interval(=|%3D|%253D)5m/.test(u)&&!/interval(=|%3D|%253D)(1h|15m|1d|4h)/.test(u)) for (const m of b.replace(/\\"/g,'"').matchAll(/"openAt":"([^"]+)","openPrice":"[^"]+","highPrice":"([^"]+)","lowPrice":"([^"]+)","closePrice":"[^"]+","baseVolume":"([^"]+)"/g)) all.set(m[1],[m[3],m[2],m[4]]);
+const rows=[...all].sort();
+print('N',rows.length,rows[0]?.[0],rows.at(-1)?.[0]);
+const d=JSON.parse(await page.evaluate(()=>Object.entries(localStorage).find(([k])=>/drawings:BTC/.test(k))[1]))[0];
+const [a,z]=d.at.map(x=>x.t).sort((x,y)=>x-y);
+const mine=rows.filter(([t0])=>Date.parse(t0)>=a&&Date.parse(t0)<z);
+print('RANGE',new Date(a).toISOString(),new Date(z).toISOString(),mine.length,'of',(z-a)/3e5);
+// other way: cut each candle into 2000 equal parts and drop each into its $-row
+const lo=Math.min(...mine.map(r=>+r[1][0])),hi=Math.max(...mine.map(r=>+r[1][1]));
+for (const size of [20,50,100]) { 
+ const bins={}; let tot=0; for(const [,[l,h,v]] of mine){ for(let i=0;i<2000;i++){const p=+l+(h-l)*(i+.5)/2000; const k=Math.floor(p/size); bins[k]=(bins[k]??0)+v/2000; tot+=v/2000;} }
+ const top=+Object.entries(bins).sort((x,y)=>y[1]-x[1])[0][0]; let A=top,B=top,H=bins[top]; while(H<tot*.7){const u=(bins[B+1]??0)+(bins[B+2]??0),w=(bins[A-1]??0)+(bins[A-2]??0); if(u>=w&&bins[B+1]){H+=u;B+=2}else{H+=w;A-=2}}
+ print('BY HAND size',size,'lo',lo,'hi',hi,'POC',(top+.5)*size,'VAH',(B+1)*size,'VAL',A*size,'volume',tot);
+}
