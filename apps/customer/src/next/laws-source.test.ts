@@ -8172,7 +8172,7 @@ ui/desk/parts/Ladder.tsx
 ui/desk/parts/LastVisit.tsx
   # left → filled.remaining | filled
   # left# → filled
-  Stop entry · Waiting → trigger | price | size
+  · Waiting → trigger | price | size
   ▲ Long ▼ Short × → size | value | entry | mark | pct·1 | share
   ▲ Long ▼ Short → leverage
 ui/desk/parts/Ledger.tsx
@@ -8196,7 +8196,6 @@ ui/desk/parts/Ledger.tsx
   None at size Unknown ⚠ → margin
   Server Unsure trails ## Late / None → against
   Server Unsure → trigger
-  Stop entry · Waiting → size
   Unknown → size
   Unrealized PnL before fees Close all → waits
   aria-label=Select → trigger | price
@@ -8209,6 +8208,7 @@ ui/desk/parts/Ledger.tsx
   trails # → stop | x
   trails ## Late → plain#0:targetFired.left | trigger
   value=<data → entry
+  · Waiting → size
   …Exits not checked → from
   …Move stop → stop | target | key
   …has no → bare
