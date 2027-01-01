@@ -2,6 +2,7 @@
  * One order, told line by line from the exchange's own record: what was asked for, what filled of it and when, what it cost and made, and what a
  * stop covers now. The receipt, a line of what happened and the phone say exactly this; only `as`, how a line is drawn, differs.
  */
+import { nearest } from '../../base/cents.ts';
 import type { ComponentType, JSX, ReactNode } from 'react';
 import { bareOf, forAll, several } from '../../base/cover.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -24,7 +25,7 @@ const quantity = (size: Dec): string => money(size, { places: places(size) });
 /** A fill average can fall between market steps. Keep enough places to reproduce the receipt's worth to the cent. */
 function filledAt(m: Market | null, price: Dec, size: Dec): string {
   if (!m) return priced(m, price);
-  const worth = (p: Dec) => round(mul(p, size, 'half-up'), 2, 'half-up');
+  const worth = (p: Dec) => nearest(mul(p, size, 'half-up'));
   const paid = worth(price),
     last = places(price);
   let digits = places(m.priceStep(price));

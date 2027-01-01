@@ -144,6 +144,22 @@ const CASES = [
     fault: { [NEXT]: 'export const flip = (v: string) => String(-Number(v));\n' },
     right: { [NEXT]: "import { neg } from '../../base/dec.ts';\nexport const flip = (v: string) => neg(v);\n" },
   },
+  // An amount becomes cents in next/base/cents.ts alone. Each way somebody would write their own again:
+  ...[
+    "round(a, 2, 'floor')",
+    'roundScaled(a, 2)',
+    "toStep(a, '0.01', 'floor')",
+    "downTo(a, '0.01')",
+    "dec('0.01')",
+    '10n ** 16n',
+    'cash(a.toFixed(2))',
+    '`$${money(a)}`',
+    "'$' + money(a)",
+  ].map((own) => ({
+    rule: 'cents-in-one-place',
+    fault: { [NEXT]: `export const Free = (a) => ${own};\n` },
+    right: { [NEXT]: "export const Free = (a) => usd(noBetter(a)) + round(a, 6, 'floor');\n" },
+  })),
 ];
 
 // Every sample goes through one start of the linter, with the repository's whole config. Samples that name the same file

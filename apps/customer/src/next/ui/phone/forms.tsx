@@ -1,3 +1,4 @@
+import { noBetter, noLess } from '../../base/cents.ts';
 import { SpreadField, spreadBudget } from '../columns/spread';
 /**
  * The phone's own forms. One amount, typed or picked (25, 50, 75 %, the most); a stop or a target dragged on a small chart or picked by distance;
@@ -45,7 +46,7 @@ import {
 import { goesItself } from '../../base/distance.ts';
 import { did } from '../../base/command/did.ts';
 import { atItsEnd } from '../../base/at-price.ts';
-import { abs, add, cmp, div, isDec, plain as decimalText, min, mul, neg, round, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
+import { abs, add, cmp, div, isDec, plain as decimalText, min, mul, neg, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { aheadAt, atStop, winsAt, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
@@ -784,14 +785,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
   const loss = v?.filled?.ifStop ?? (v?.ownIfStop === undefined ? v?.ifStop : v.ownIfStop);
   const lossLine =
     byLoss && !trouble && m && v?.size && loss && stopAt ? (
-      <LossLine
-        side={side}
-        size={many(v.size, 8)}
-        coin={m.base}
-        at={priced(m, stopAt)}
-        cost={cash(round(abs(loss), 2, 'ceil'))}
-        edit={changeStop}
-      />
+      <LossLine side={side} size={many(v.size, 8)} coin={m.base} at={priced(m, stopAt)} cost={cash(noLess(abs(loss)))} edit={changeStop} />
     ) : null;
   const lines = useMemo<readonly Mark[]>(
     () => [
@@ -1249,7 +1243,7 @@ export function SwapForm({
         ? 'all'
         : share && base
           ? buys
-            ? round(mul(base, share, 'floor'), 2, 'floor')
+            ? noBetter(mul(base, share, 'floor'))
             : mul(base, share, 'floor')
           : n;
   const m = useMarket(a?.own),
@@ -2326,7 +2320,7 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
     [share, pick] = useState<string | null>(null);
   useLive(plug.account);
   const n = good(text),
-    amount: Dec | 'all' | null = share === '1' ? 'all' : share && way?.most ? round(mul(way.most, share, 'floor'), 2, 'floor') : n;
+    amount: Dec | 'all' | null = share === '1' ? 'all' : share && way?.most ? noBetter(mul(way.most, share, 'floor')) : n;
   const draft: MoneyDraft | null = amount ? { do: 'move', asset: 'USDC', amount, from, to } : null,
     v = draft ? money.preview(draft) : null,
     bad = worst(v?.problems),
@@ -2480,13 +2474,7 @@ export function SendForm({
     usd = asset === 'USDC';
   const n = good(text),
     amountIs: Dec | 'all' | null =
-      share === '1'
-        ? 'all'
-        : share && way?.most
-          ? usd
-            ? round(mul(way.most, share, 'floor'), 2, 'floor')
-            : mul(way.most, share, 'floor')
-          : n;
+      share === '1' ? 'all' : share && way?.most ? (usd ? noBetter(mul(way.most, share, 'floor')) : mul(way.most, share, 'floor')) : n;
   const draft: MoneyDraft | null = amountIs
       ? { do: 'send', asset, amount: amountIs, from, to, ...(note.trim() ? { note: note.trim() } : {}) }
       : null,

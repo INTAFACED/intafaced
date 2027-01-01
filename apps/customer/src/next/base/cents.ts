@@ -1,6 +1,6 @@
 /**
  * How an amount of money becomes cents, and cents become text: here and nowhere else, so that two screens never say two amounts of one thing. The name says
- * the direction.
+ * the direction. `garden/cents-in-one-place` refuses another rounding to cents in the app.
  *
  * - `noBetter`: what somebody gets, has free or may take. Rounded down, a loss away from nothing: a cent that isn't there is never promised.
  * - `noLess`: what something costs, lacks or can still lose. Rounded up: it is never shown smaller than it is.
@@ -37,6 +37,9 @@ export function usd(a: Dec, { plus = false, places = 2, bare = false }: { plus?:
   const text = money(a, { plus, places }).replace(/^([−+]?)/, '$1$$');
   return bare ? text.replace(/\.0+$/, '') : text;
 }
+
+/** What was read off a curve that is only drawn, such as a past day under a finger. Any other amount is text from the start and never a number. */
+export const drawn = (v: number): Dec => nearest(v.toFixed(2));
 
 /** One part of a sum. `last`: the higher it is, the later the part is touched, for a figure that also stands somewhere by itself. */
 export interface Part {
