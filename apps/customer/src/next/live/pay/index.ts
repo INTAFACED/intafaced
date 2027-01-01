@@ -476,13 +476,15 @@ export function createPay(deps: PayDeps): Pay {
     return has(o) && get(deps.address) !== null ? freeOf(o.value, get, savedNow(get)) : null;
   };
   let lastSaved: { readonly whose: string; readonly said: SavingsOverview } | null = null;
+  // It leaves with the person, also while nobody looks at a figure.
+  userId.watch(() => void (lastSaved = null));
   /**
    * The savings service's last answer stays when it falls silent. Money that only it saw come in would be gone otherwise, and the wallet's own older answer
    * would say "$0.00". A newer answer of the wallet counts without it (`cameSince`).
    */
   const savedNow = (get: Get): SavingsOverview | null => {
     const [user, address] = [get(userId), get(deps.address)];
-    if (user === null || !deps.saves) return (lastSaved = null);
+    if (user === null || !deps.saves) return null;
     const whose = `${user}:${address}`;
     if (lastSaved?.whose !== whose) lastSaved = null;
     const said = get(deps.saves) ? get(savings.reading(user)).data : null;
