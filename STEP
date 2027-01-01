@@ -1,6 +1,2 @@
-const txt = () => page.evaluate(() => (document.querySelector('.y-told')?.closest('.y-form')?.innerText ?? 'none').replace(/\n+/g, ' | ').slice(0, 420));
-await page.getByRole('button', { name: /^Alerts on this device/ }).first().click({ timeout: 5000 }); await page.waitForTimeout(3000); print('laptop off: ' + await txt()); await t.snap('y4-off');
-const n = kit.phone().length; await kit.price('SOL', 139); await page.waitForTimeout(12000);
-print('the stop closed SOL: ' + JSON.stringify(kit.phone().slice(n).map((x) => [x.kind, x.title, x.quiet?.body])));
-await p.page.reload(); await p.page.waitForTimeout(5000); print('phone keeps its address: ' + await p.page.evaluate(() => sessionStorage.getItem('walk-push')));
-print('laptop keeps none: ' + await page.evaluate(() => sessionStorage.getItem('walk-push')));
+const pg = p.page; await pg.goto(pg.url().replace(/^(https?:\/\/[^/]+).*/, '$1/you')); await pg.waitForTimeout(3500); print(pg.url());
+print((await pg.evaluate(() => document.body.innerText)).replace(/\n+/g, ' | ').slice(0, 700)); await p.snap('y6-you');
