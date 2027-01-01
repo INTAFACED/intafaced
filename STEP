@@ -1,10 +1,8 @@
-const c = S.cashier, g = S.g1; for (const x of [c,g]) x.page.setDefaultTimeout(25000); const P = (k, v) => print(k + ': ' + (typeof v === 'string' ? v : JSON.stringify(v)));
-// one table of four: three phones, one in cash
-let a = S.now(); await S.amt(c).fill('487000'); await S.B(c, 'Split this bill').click(); let taps = 1; const marks = [];
-for (let i = 0; i < 4; i++) {
-  await S.see(S.B(c, i < 3 ? new RegExp('^1/' + (4 - i) + ' ') : /^The rest/)); await S.B(c, i < 3 ? new RegExp('^1/' + (4 - i) + ' ') : /^The rest/).click(); taps++;
-  if (i < 3) { await S.B(c, /^Show code for/).click(); await S.see(S.B(c, 'Copy code')); const code = await S.copy(c, 'Copy code'); await S.bill(g, code); await S.pay(g); await S.got(c); taps += 2; await S.B(c, /^Back to the bill/).click(); if (i === 1) { await S.wait(500); await c.snap('10-split'); } }
-  else { await S.B(c, 'Paid in cash').click(); await S.B(c, 'Cash received').click(); await S.see(c.page.getByRole('heading', { name: /in cash$/ })); taps += 2; }
-  marks.push(S.now() - a);
-}
-await S.wait(800); P('split', { marks, taps }); await c.snap('10-split-done'); P('splitEnd', (await S.text(c)).slice(0, 500)); await S.B(c, /^(Take another payment|Back to the bill)/).click(); await S.see(S.amt(c)).catch(() => {});
+const c = S.cashier, o = S.owner, g = S.g1; const P = (k, v) => print(k + ': ' + (typeof v === 'string' ? v : JSON.stringify(v)));
+for (const x of [c, o, g]) x.page.setDefaultTimeout(25000);
+const sleep = async (ph, on) => { ph.cdp ??= await ph.ctx.newCDPSession(ph.page); await ph.page.evaluate((h) => { const d = document, v = (value) => ({ configurable: true, value }); if (h) Object.defineProperties(d, { hidden: v(true), visibilityState: v('hidden') }); else { delete d.hidden; delete d.visibilityState; } d.dispatchEvent(new Event('visibilitychange')); }, on); if (on) await ph.cdp.send('Page.setWebLifecycleState', { state: 'frozen' }); else await ph.cdp.send('Page.setWebLifecycleState', { state: 'active' }); };
+// the guest holds, and puts the phone away at once: line gone and page gone
+let k = await S.code(c, 64000); await S.bill(g, k.code); const h = await S.pay(g); await S.wait(150); await S.net(g, 'cut'); await S.got(c).then((x) => P('leftAfterHoldTillMs', x - h), async () => P('leftAfterHold', (await S.text(c)).slice(0, 400)));
+await S.wait(5000); await g.snap('13-guest-cut'); P('leftGuestSees', (await S.text(g)).slice(60, 420)); await S.net(g, true); await S.wait(6000); P('leftGuestLater', (await S.text(g)).slice(60, 300)); await c.snap('13-till-left'); await S.B(c, 'Take another payment').click().catch(() => {});
+// the cashier's phone sleeps with the code open, the guest pays, the phone wakes after 70 seconds
+k = await S.code(c, 73000); await S.B(g, 'Done').click().catch(() => {}); await S.bill(g, k.code); const before = await c.page.evaluate(() => window.__rings.length); await sleep(c, true); await S.pay(g); await S.paid(g); await S.wait(66000); await sleep(c, false); const w = S.now(); await S.got(c); P('lockWakeMs', S.now() - w); await S.wait(1500); P('lockRings', { before, after: await c.page.evaluate(() => window.__rings.length) }); await c.snap('14-woke'); await S.next(c);
