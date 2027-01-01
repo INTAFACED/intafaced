@@ -3934,11 +3934,18 @@ live/rooms/borrow/index.ts
   .now → mayLeave | data.value
   .price → price
   .room → room
+  .sellsAt → sellsAt
+  .soldBelow → soldBelow
   =amount → add#0:owed | add#1:CENT
   =intent → data.value
   =openNow → value.open | value
   =owed → owed
   does() → done
+live/rooms/index.ts
+  .now → value
+  =all → value | goes
+  =says → goes
+  =value → needs | value
 live/say/coming.ts
   .watch → add#0:own ×3
 live/say/numbers-spoken.ts
@@ -10881,43 +10888,52 @@ ui/room-command.ts
 ui/rooms/borrow/laptop.tsx
   =owes → owed
 ui/rooms/borrow/parts.tsx
-  # is paid back. → min#0:amount | min#1:owed
-  . That is # of what your → most
-  .most → free
+  # repaid. → min#0:amount | min#1:owed
+  , # of your → most
   .now → value
   =Bad → done
   =allNo → owed
   =behind → behind
   =open → open ×3
-  Pay back # → min#0:amount | min#1:owed
-  Stands behind it → behind | coin
-  Up to # more. → noBetter#0:room
-  Up to #. That is → noBetter#0:room
-  You owe → noLess#0:owed
-  he exchange hasn’t said yet whether your last press worked ( → open.amount | open
+  =sells → least
+  Amount owed → noLess#0:owed
+  Available to borrow: # more. → noBetter#0:room
+  Available to borrow: #, → noBetter#0:room
+  Collateral → behind | coin
+  Last request unconfirmed ( → open.amount | open
+  Repay # → min#0:amount | min#1:owed
   onChange=<input → currentTarget.value
   …Borrowing…Borrow ## Borrow → least
 ui/rooms/borrow/phone.tsx
   =owes → owed
 ui/rooms/borrow/words.ts
-  # stands behind it. It sta → needs | coin
-  , # from here, the exchange → fall
+  # as collateral. Locked un → needs | coin
+  , # from here. The exchange → fall
+  .behind → add#0:behind | add#1:needs
+  .fall → sub#1:div·ceil | div#0:owed | div#1:holds
+  .free → sub#0:free | sub#1:needs
+  .price → div·ceil | div#0:owed | div#1:mul·floor | mul#0:behind | mul#1:sellsAt
+  =behind → behind
   =costSays → noLess#0:cost
   =day → div·ceil | div#0:mul·ceil | max#0:owed | mul#1:yearly
+  =holds → add#0:sum | add#1:mul·floor | mul#0:mul·floor | mul#0:behind | mul#1:price | mul#1:sellsAt
   =lacks → sub#0:div·ceil | add#0:owed | add#1:amount | div#1:most | sub#1:worth
+  =lost → max#0:most | max#1:soldBelow
   =many → round·8·ceil | round#0:amount
+  =needs → round·8·ceil | round#0:div·ceil | div#0:lacks | div#1:price
   =only → behind
+  =owed → add#0:owed | add#1:amount
   =pays → min#0:amount | min#1:owed
   =share → mul#0:part | mul#2:way | round#1:places | round#2:way
   =theirs → free | behind
   =worth → add#0:worth | add#1:mul·floor | mul#0:behind | mul#1:price
-  At least #. → least
-  If they fall # together, the exchange s → fall
-  Only # is free in your trading → max#0:mayLeave
-  You can borrow up to # on your → noBetter#0:room
+  Liquidation if your collateral falls # together. The exchange c → fall
+  Maximum # against your → noBetter#0:room
+  Minimum #. → least
+  Only # available in Trading. Tr → max#0:mayLeave
   about # → noLess#0:value
   falls below $#, → round·ceil | round#0:price | round#1:digits | step
-  isn’t enough for #, the least there is. → least
+  for the minimum loan of #. → least
   takes() → max#0:needs | min#0:free | min#1:round·8·ceil | round#0:mul·ceil | mul#0:needs
 ui/safe/picture.tsx
   .insetInlineStart → from
@@ -11318,6 +11334,8 @@ live/risk/own.ts → 27 | 1
 live/risk/walk-away.ts → 1 | 0
 live/risk/walk.ts → 10 | 5
 live/risk/worst-days.ts → 2 | 1
+live/rooms/borrow/index.ts → 5 | 6
+live/rooms/index.ts → 10 | 5
 live/say/coming.ts → 3 | 6
 live/say/index.ts → 0 | 1
 live/say/numbers-spoken.ts → 2 | 0
@@ -11604,6 +11622,10 @@ ui/replay/own-trades.ts → 2 | 1
 ui/replay/receipt.ts → 1 | 0
 ui/replay/replay-plug.ts → 1 | 4
 ui/room-command.ts → 7 | 0
+ui/rooms/borrow/laptop.tsx → 1 | 1
+ui/rooms/borrow/parts.tsx → 3 | 4
+ui/rooms/borrow/phone.tsx → 1 | 1
+ui/rooms/borrow/words.ts → 0 | 3
 ui/safe/picture.tsx → 1 | 7
 ui/sheet/engine.ts → 21 | 7
 ui/sheet/figures.ts → 0 | 1
