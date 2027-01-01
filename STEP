@@ -1,13 +1,11 @@
-await page.getByRole('textbox', { name: /You never sent/ }).fill('1111');
-await page.getByText(/I am not located in/).click();
-const b = page.getByRole('button', { name: 'Hold to send $150.00' });
-await page.waitForTimeout(800);
-const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2600); await page.mouse.up();
-const out=[];
-for (let i=0;i<14;i++){ const s=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-  const g = (re)=>(s.match(re)||[])[1];
-  out.push(i+': spend='+g(/You can spend \| ([^|]+)/)+' ('+g(/You can spend \| [^|]+\| ([^|]+)/)+') all='+g(/Everything you have \| ([^|]+)/)+' wallet='+g(/Your wallet \| (?:−\$[\d.,]+ \| )?Your wallet \| ([^|]+)/)+' sav='+g(/Savings \| Savings \| ([^|]+)/)+' :: '+((s.match(/Sending[^|]*|On its way[^|]*|Sent[^|]*|arrived[^|]*/g)||[]).slice(0,2).join(' / ')));
-  if(i===1) await t.snap('pay-sending');
-  await page.waitForTimeout(1100); }
-await t.snap('pay-sent');
-return out.join('\n');
+const cdp = await page.context().newCDPSession(page);
+await cdp.send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Makassar' }).catch(e=>e.message);
+await page.reload(); await page.waitForTimeout(6000);
+await page.getByRole('tab', { name: 'Activity' }).click(); await page.waitForTimeout(3000);
+const h = page.getByText('Why did my cash change today?').first();
+await h.scrollIntoViewIfNeeded(); await h.click(); await page.waitForTimeout(5000); await h.scrollIntoViewIfNeeded();
+const f = page.getByText('Trading and fees shown separately').first(); if (await f.count()) await f.click();
+await page.waitForTimeout(1500);
+await h.scrollIntoViewIfNeeded(); await t.snap('cash-2');
+const tx=await page.locator('body').innerText();
+return (await page.evaluate(()=>Intl.DateTimeFormat().resolvedOptions().timeZone)) + '\n' + tx.slice(tx.indexOf('Why did my cash'), tx.indexOf('Why did my cash')+1500);
