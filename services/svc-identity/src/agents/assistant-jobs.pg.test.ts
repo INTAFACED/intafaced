@@ -2,6 +2,7 @@ import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from '
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import type { TransactionSql } from 'postgres';
+import type { AssistantDecision } from '@intafaced/contracts/identity-assistant-procedures';
 import { postgresAvailable } from '@intafaced/db';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { applySelfFreeze, mintFreezeLink, redeemFreezeLink } from '../auth/freeze-link.js';
@@ -580,12 +581,12 @@ if (await postgresAvailable(url)) {
     const service = () => new AssistantJobs(db.sql, true, true);
     // What both answers mean, by hand.
     const idea = { ...test, tool: 'test', market: 'BTC', interval: '1h', days: 90, rule: 'ema_cross' } as const;
-    const limitsTo = (end: string) =>
+    const limitsTo = (end: string, dailyLoss = '5') =>
       ({
         tool: 'prepare_run',
         maxOpen: '150',
         maxLeverage: '1',
-        dailyLoss: '5',
+        dailyLoss,
         totalLoss: '10',
         ordersPerMinute: 2,
         until: end,
@@ -603,8 +604,11 @@ if (await postgresAvailable(url)) {
       verdict: 'nothing_against_it',
     } as const;
     const lab = async () => figures;
-    const yesTo = (id: string, limits: ReturnType<typeof limitsTo>) =>
-      ({ action: 'review_run', id, review: { testId: TEST_ID, idea, limits, checks: [figures] } }) as const;
+    const yesTo = (id: string, limits: ReturnType<typeof limitsTo>): AssistantDecision => ({
+      action: 'review_run',
+      id,
+      review: { testId: TEST_ID, idea, limits, checks: [figures] },
+    });
     const person = async () => {
       const handle = 'style_' + randomBytes(5).toString('hex');
       const [one] = await db.sql<
@@ -676,7 +680,7 @@ if (await postgresAvailable(url)) {
       expect(await service().reviewNow(user, first.id)).toEqual(agreed);
 
       const next = await prepared(user, { until: end, dailyLoss: '6' }),
-        other = { ...limits, dailyLoss: '6' } as unknown as typeof limits;
+        other = limitsTo(end, '6');
       expect((await next.seen())?.reviewedTest).toBeUndefined();
       expect(await service().reviewNow(user, next.id)).toBeNull();
       // The old yes, sent to the new job.

@@ -35,7 +35,7 @@ function inBlocks({ until, dailyLoss = '5', amount = '8' }: Terms): readonly Cal
       { type: 'tool_use', name: 'prepare_payment', input: { handle: 'river', amount, asset: 'USDC', note: 'Dinner' } },
     ],
   };
-  return answer.content.flatMap((part) => ('input' in part ? [{ tool: part.name, ...part.input }] : []));
+  return answer.content.flatMap(({ name, input }) => (name && input ? [{ ...input, tool: name }] : []));
 }
 
 /** One answer per call, its fields as a text in another order, every amount with six places, the payment first, and a claim nobody made. */
@@ -61,7 +61,10 @@ function inTurns({ until, dailyLoss = '5', amount = '8' }: Terms): readonly Call
   ];
   return answers.flatMap(({ choices }) =>
     choices.flatMap(({ message }) =>
-      message.tool_calls.map(({ function: f }) => ({ tool: f.name, ...(JSON.parse(f.arguments) as Record<string, unknown>) })),
+      message.tool_calls.map(({ function: f }) => {
+        const fields: Record<string, unknown> = JSON.parse(f.arguments);
+        return { ...fields, tool: f.name };
+      }),
     ),
   );
 }
