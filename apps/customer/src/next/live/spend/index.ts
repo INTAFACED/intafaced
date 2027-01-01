@@ -31,6 +31,10 @@ export interface SpendDeps {
   readonly plan: Live<PaydayPlan>;
   readonly have: Live<Have>;
   readonly ways: Live<readonly Way[]>;
+  /** The address of the wallet we made. Null or left out: there is none, or nobody can say. */
+  readonly home?: Store<string | null>;
+  /** Opens that one. */
+  readonly openOurs?: () => Promise<void>;
   /** What is on its way. Left out: nobody says, and then the account alone counts. */
   readonly moves?: Live<readonly Move[]>;
   /** What the exchange lets go. Null: not read. */
@@ -226,11 +230,15 @@ function besides(name: string, holdings: Have['holdings'] | null, pay: Known<Pay
     .reduce((sum, { amount }) => sum + (dec(amount) ?? ZERO), ZERO);
   return { name, amount: dollars === undefined ? null : written(dollars), ...(ours >= CENT ? { ours: written(ours) } : {}) };
 }
-/** The same with what of it can go into Spending, by the way that is there. */
-function withMove(of: SpendNow, ways: readonly Way[] | null): SpendNow {
-  const way = of.brought?.amount && ways?.find((one) => one.from === 'wallet' && one.to === 'spending' && isDollar(one.asset) && !one.off);
-  const most = way ? (dec(way.most) ?? ZERO) : ZERO;
-  return of.brought && most >= CENT ? { ...of, brought: { ...of.brought, move: written(most) } } : of;
+/** The same with what of it can go into Spending, and else into the wallet we made (`home`), each by the way that is there. */
+function withMove(of: SpendNow, ways: readonly Way[] | null, home: string | null): SpendNow {
+  const { brought } = of;
+  if (!brought?.amount) return of;
+  const most = (to: Way['to']): Scaled =>
+    dec(ways?.find((one) => one.from === 'wallet' && one.to === to && isDollar(one.asset) && !one.off)?.most) ?? ZERO;
+  const [into, out] = [most('spending'), most('somebody')];
+  if (into >= CENT) return { ...of, brought: { ...brought, move: written(into) } };
+  return home !== null && out >= CENT ? { ...of, brought: { ...brought, home: { to: home, amount: written(out) } } } : of;
 }
 
 /** The way out that ends in Spending, or the one to the own wallet. */
@@ -281,6 +289,8 @@ export function createSpend({
   plan,
   have,
   ways,
+  home,
+  openOurs,
   moves,
   withdrawable,
   around,
@@ -347,7 +357,7 @@ export function createSpend({
     // The wallet alone would be said for a moment with what is promised in it.
     if (signing && paying.is === 'loading') return { is: 'loading' };
     const pockets = pocketsOf({ ...all.value, networks: networks?.(get) }, paying, billsOf(get(plan), all.value.places), signing);
-    const value = pockets?.brought ? withMove(pockets, valueOf(get(ways))) : pockets;
+    const value = pockets?.brought ? withMove(pockets, valueOf(get(ways)), home ? get(home) : null) : pockets;
     const pays = paying.is === 'known' ? paying.value.off === null : paying.is !== 'old' && !signing;
     if (value && all.is === 'known' && pays && value.parts.every(({ amount }) => amount !== null)) last = { whose, at: all.at, of: value };
     if (value && (all.is === 'old' || !pays) && last) return { ...all, value: { ...value, earlier: { at: last.at, of: last.of } } };
@@ -390,6 +400,7 @@ export function createSpend({
       return { holds: false, words: `That’s ${usd(written(over))} above the estimated transfer limit. ${first}` };
     },
     savesOn: () => valueOf(pay.read())?.chainId ?? null,
+    openOurs: async () => void (await openOurs?.()),
     mayLeave(out) {
       const now = asked((one) => one.read());
       const amount = dec(out);

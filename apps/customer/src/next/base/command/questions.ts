@@ -38,6 +38,8 @@ export interface WholeMoney {
   }[];
   /** A copied account stands in trading, and the total is that account alone. */
   copied: boolean;
+  /** What lies in a wallet of theirs that isn't open, a sentence each: it is in no total. Left out: nothing does. */
+  beside?: readonly string[];
 }
 
 export interface QuestionFacts {
@@ -285,6 +287,7 @@ function everything(w: WholeMoney | null, trading: Dec | null | undefined, de: b
         : de
           ? `${dark[0]!} hat gerade keinen Preis und ist nicht mitgezählt`
           : `${dark[0]!} has no price now and isn’t counted`,
+    ...(w.beside?.length ? (de ? ['Deine anderen Wallets sind nicht mitgezählt'] : w.beside) : []),
   ];
   // What is listed is of now, and never the parts of a total of before.
   const why = [w.had ? '' : whereItLies(w.lines, de), ...missing].filter(Boolean).join('. ');

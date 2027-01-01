@@ -116,6 +116,18 @@ export interface Gap {
 }
 
 /**
+ * A wallet of theirs that isn't the open one, with the trading account it has of its own. The total, the lists and the months follow the open wallet, so
+ * nothing of this is in them. Null: that one couldn't be read, which is no zero.
+ */
+export interface Elsewhere {
+  readonly address: string;
+  /** INTAFACED made it. Else they brought it, and its name is known only while it is open. */
+  readonly ours: boolean;
+  readonly wallet: Dec | null;
+  readonly trading: Dec | null;
+}
+
+/**
  * Everything a person has, in the pieces a hand can take: what can leave, and what is held and by what. All pieces together are
  * `account.everything`, and those with `leaves` are `money.mayLeave`.
  */
@@ -670,6 +682,8 @@ export interface Money {
   /** The sum of `Place.mayLeave`, without what lies beside a copied account (`Place.aside`). */
   mayLeave: Live<Dec>;
   gaps: Live<readonly Gap[]>;
+  /** Their other wallets, where something lies in one or it couldn't be read. Left out: nobody asks. */
+  elsewhere?: Live<readonly Elsewhere[]>;
   ways: Live<readonly Way[]>;
   /** Open ones first, then the newest. */
   moves: Live<readonly Move[]>;
