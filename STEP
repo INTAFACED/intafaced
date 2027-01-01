@@ -1,3 +1,6 @@
-const lap = await open('laptop'); t = lap;
-await lap.page.goto(kit.APP ?? kit.BASE ?? 'about:blank').catch(()=>{});
-return [Object.keys(kit).join(',')];
+const lap = await open('laptop'); t = lap; const p = lap.page;
+await p.goto(kit.HOST.startsWith('http')?kit.HOST+'/money':'https://'+kit.HOST+'/money'); await p.waitForTimeout(7000);
+await p.getByRole('button',{name:/Get paid/}).first().click(); await p.waitForTimeout(4000);
+const href = await p.getByRole('link',{name:'Open payment page'}).getAttribute('href');
+globalThis.payurl = new URL(href, p.url()).href;
+return [String(kit.HOST), globalThis.payurl.replace(/#.*/,''), (await p.locator('body').innerText()).slice(100,900)];
