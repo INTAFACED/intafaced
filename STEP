@@ -1,0 +1,7 @@
+print(await t.long('BTC', 500, {}));
+globalThis.openedAt = Date.now();
+print(await t.long('ETH', 500, { stop: '5%' }).catch((e) => String(e).slice(0, 600)));
+await t.go('/trade').catch((e) => print(String(e).slice(0, 300)));
+print(page.url());
+print((await page.locator('body').ariaSnapshot()).slice(0, 9000));
+await t.snap('opened');
