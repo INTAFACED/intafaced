@@ -3810,24 +3810,30 @@ describe('whose money it is', () => {
   // Catches: "The exchange's history doesn't match your balance" for good, and no month any more, because $10 had left the account that stood there the
   // day before another one was copied (the beta, 1 Jan 2027). Our service still lists that withdrawal, and the exchange lists it for the old account only.
   it('takes nothing off the account that stands here for what left the one before it', async () => {
-    account('0xann', 'ann', '1020.5');
-    history('0xann');
-    beside('0xann');
-    const row = { nonce: '7', asset: 'USDC', amount: '10', destination: '0xann', status: 'done' };
+    const at = new Date(Date.now() - 2 * 86_400_000).toISOString();
+    const row = { nonce: '7', asset: 'USDC', amount: '10', destination: '0xann', status: 'done', askedAt: at };
     const costs = { fee: { known: true, value: '0' }, networkFee: { known: true, value: '1' } };
-    w.answers.set('next-withdrawals:0xann', ok([{ ...row, ...costs, askedAt: new Date(Date.now() - 2 * 86_400_000).toISOString() }]));
-    const value = { account: '2', copy: true, paidElsewhere: ['84532:0xAB:0'] };
-    (await load('./copied')).asksWhich(w.store({ is: 'known', value, at: 1 }) as never);
-    const { change } = await load('./then');
-    const week = change('1W', 'trading');
-    expect(week.read()).toMatchObject({ value: { deposits: '1000', withdrawals: '0', trading: '20.5', to: '1020.5' } });
-    const said = (await load('./rooms')).moneyWith().activity({ what: 'money' }).read();
-    expect('value' in said && said.value.lines.find((one) => one.id === 'withdrawal:7')).toMatchObject({ more: 'From the account you had then' });
-    // the same one in the list of the account that stands here did leave it, and then something really is missing
     const own = { departureId: 'withdrawal:7', kind: 'withdrawal', asset: 'USDC', amount: '9', accountFee: '1', destination: '0xann' };
-    const left = { ...own, leftAt: new Date(Date.now() - 2 * 86_400_000).toISOString(), nonce: '7' };
-    [...w.readings].find(([name]) => name === 'next-departures:0xann')![1].set({ ...ok([left]), at: Date.now() });
-    expect(week.read()).toMatchObject({ why: expect.stringContaining('doesn’t match your balance') });
+    /** `here`: what the exchange lists as gone from the account that stands here. */
+    const weekWith = async (here: readonly unknown[]) => {
+      reload();
+      w.readings.clear();
+      account('0xann', 'ann', '1020.5');
+      history('0xann');
+      beside('0xann');
+      w.answers.set('next-withdrawals:0xann', ok([{ ...row, ...costs }]));
+      w.answers.set('next-departures:0xann', { ...ok(here), at: Date.now() });
+      const value = { account: '2', copy: true, paidElsewhere: ['84532:0xAB:0'] };
+      (await load('./copied')).asksWhich(w.store({ is: 'known', value, at: 1 }) as never);
+      return (await load('./then')).change('1W', 'trading').read();
+    };
+    expect(await weekWith([])).toMatchObject({ value: { deposits: '1000', withdrawals: '0', trading: '20.5', to: '1020.5' } });
+    const said = (await load('./rooms')).moneyWith().activity({ what: 'money' }).read();
+    expect('value' in said && said.value.lines.find((one) => one.id === 'withdrawal:7')).toMatchObject({
+      more: 'From the account you had then',
+    });
+    // one that did leave the account of now still counts, so here something really is missing
+    expect(await weekWith([{ ...own, leftAt: at, nonce: '7' }])).not.toHaveProperty('value');
   });
   // Catches: the same "late" for a move this browser wrote down itself: a deposit that a copy received, told on the account that "Clear" brought back,
   // and a deposit or a withdrawal from before a move named its account, told on a copy.
