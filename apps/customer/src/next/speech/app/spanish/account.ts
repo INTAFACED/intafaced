@@ -325,6 +325,41 @@ export default {
   'Whoever has the wallet that owns it can take {sum} a day, and all of it later':
     'Quien tenga la billetera dueña de ella puede sacar {sum} al día, y todo más tarde',
   'Only your main key can take something out of it': 'Solo tu clave principal puede sacar algo',
+  'Your main key can take something out of it, and so can whoever has an allowance':
+    'Tu clave principal puede sacar algo, y también quien tenga una asignación',
+  'Copy their link': 'Copiar su enlace',
+  'Ends on': 'Termina el',
+  'Ends on {dayOf}.': 'Termina el {dayOf}.',
+  'Give another allowance': 'Dar otra asignación',
+  'Hold to give it': 'Mantén pulsado para darla',
+  'How long it lasts': 'Cuánto dura',
+  'Left in all': 'Queda en total',
+  'Left today': 'Queda hoy',
+  'New allowance': 'Nueva asignación',
+  'Nothing leaves this account right now. Ask whoever gave you the allowance.':
+    'Ahora mismo no sale nada de esta cuenta. Pregunta a quien te dio la asignación.',
+  'Only to': 'Solo a',
+  'Open your wallet here first.': 'Abre primero tu billetera aquí.',
+  'The allowances can’t be read right now.': 'Las asignaciones no se pueden leer ahora.',
+  'This network has no dollar coin we know, so no allowance can be set in dollars.':
+    'Esta red no tiene ninguna moneda en dólares que conozcamos, así que no se puede fijar una asignación en dólares.',
+  'This takes the place of the allowance they have.': 'Esto sustituye la asignación que ya tienen.',
+  'To whom': 'A quién',
+  'Your main key gives and ends them. “Stop everything” below ends all of them from your everyday wallet too.':
+    'Tu clave principal las da y las termina. “Parar todo”, abajo, las termina todas también desde tu billetera diaria.',
+  Allowances: 'Asignaciones',
+  'Hold to set this end': 'Mantén pulsado para fijar este final',
+  'Hold to stop everything': 'Mantén pulsado para parar todo',
+  'Hold to use it without an end': 'Mantén pulsado para usarla sin final',
+  'How long it withdraws': 'Hasta cuándo retira',
+  'It withdraws until you switch it off.': 'Retira hasta que la desactives.',
+  'Set this end': 'Fijar este final',
+  'Stop everything': 'Parar todo',
+  'Use it without an end': 'Usarla sin final',
+  'Your allowance': 'Tu asignación',
+  'You have no part in this account now': 'Ya no tienes parte en esta cuenta',
+  'You take it yourself, and nobody has to say yes each time. They can end it at any moment.':
+    'La retiras tú, y nadie tiene que decir que sí cada vez. Pueden terminarla en cualquier momento.',
   'A stolen everyday wallet could take {sum} today': 'Una billetera diaria robada podría sacar {sum} hoy',
   'People you help{a}': 'Personas a las que ayudas{a}',
   'Accounts on your list{a}': 'Cuentas de tu lista{a}',
@@ -376,8 +411,8 @@ export default {
     '¿Falta aquí otra cuenta tuya? Su clave principal la trae de vuelta.',
   'Or send to this address from any wallet, on {network} only.': 'O envía a esta dirección desde cualquier billetera, solo en {network}.',
   'The address as a code': 'La dirección como código',
-  'Stolen? Switch it off. Then only your main key can withdraw, until it names another.':
-    '¿Robada? Desactívala. Entonces solo tu clave principal puede retirar, hasta que nombre otra.',
+  'Stolen? Switch it off. Then it withdraws nothing, until your main key names it again.':
+    '¿Robada? Desactívala. Entonces no retira nada, hasta que tu clave principal la nombre de nuevo.',
   'Switch it off': 'Desactivarla',
   'Hold to switch it off': 'Mantén pulsado para desactivarla',
   'No everyday wallet. Name one here, and never one that was stolen or is still on a phone you lost.':

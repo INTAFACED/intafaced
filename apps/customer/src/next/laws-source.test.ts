@@ -1317,6 +1317,7 @@ live/market.ts
   .bid → bid | value.bid | value
   .bids → plain#0:value.bids ×2 | plain#0:value ×2
   .c → closePrice
+  .from → from
   .h → max#0:h | max#1:c | highPrice
   .high24h → high ×2
   .index → index
@@ -1338,7 +1339,6 @@ live/market.ts
   = → value
   =bookOf → plain#0:bids | plain#0:asks
   =comingFunding → funding
-  =covers → schedule.covers | session.value
   =facts → value.value | value
   =figures → price ×2
   =funding → funding.value | funding
@@ -1360,6 +1360,7 @@ live/market.ts
   =rows → data.value
   =sameListed → minOrderNotional ×2
   =since → value.value | value ×2
+  homeOf() → value
   sinceCloseOf() dec#0 → sinceClose.price
 live/markets/assets.ts
   .future → open
@@ -3847,6 +3848,7 @@ live/protected/index.ts
   =seen → value ×2
   =shown → value
   =slow → waits
+  =to → to
   =turn → from ×2
   =value → value
   =valueOf → value
@@ -3862,28 +3864,34 @@ live/protected/index.ts
   startOf() unitsOf#1 → decimals ×2
   straysNow() standsKey#1 → value
   straysNow() → value
+  tell() unitsOf#0 → aDay | total
+  tell() unitsOf#1 → decimals ×2
   up to # → round·4·ceil
 live/protected/later.ts
   .fuel → fuel
   =runs → here
 live/protected/stop-all.ts
+  =both → value
   =here → here
   =isClaimed → next.by
+  =isNearlyEmpty → inside ×2
   =onlySigns → value
   =read → value
   =watched → here
 live/protected/view.ts
-  .aDay → amount ×2
+  .aDay → amount ×3
   .amount → decimals
   .coins → aDay
   .decimals → decimals ×2
   .from → next.from | from
   .inside → worth
-  .left → amount | left
+  .left → amount ×2 | left ×2
   .perPayee → amount | perPayee
+  .total → amount | total
   .whole → whole
   =each → asset
   =holds → amount
+  =ofEveryday → left
   =today → left
   =worth → decimals
   leave .to → to
@@ -7633,7 +7641,7 @@ ui/desk/parts/Equity.tsx
   =span → max·0.01
   Equity over 24 hours, low# → low
 ui/desk/parts/Exposure.tsx
-  =exchange → open
+  =exchange → open ×2
   =more → exits.stop
   =pending → value
   =row → value
@@ -13463,13 +13471,14 @@ ui/rooms/receipt-file.tsx
 ui/rooms/savings/parts.tsx
   .most → offers.most
   .now → value
+  =came → noBetter#0:amount
   =changed → plan.keep
   =first → plan.keep | offers.keep
   Available in wallet → free
   Interest earned → earned
   Kept in wallet → keep
   Maximum in savings: → offers.most
-  Moves() cash#0 → amount ×2
+  Moves() came#0 → amount ×2
   Savings balance → worth
   key=<Level → keep
   onChange=<input → currentTarget.value
@@ -13906,6 +13915,21 @@ ui/you/form.tsx
   Prove() useOn#1 → value
   press=<Press → next.to | to
   …Change password Try again One moment… One moment… → takes
+ui/you/kept/allow.tsx
+  # a day, → aDay
+  , # a day → aDay
+  , else # → most
+  =most → mul·ceil | mul#0:aDay
+  =much → amount
+  Left in all → total
+  Left today → left
+  To your wallet #. → to
+  a day, # left in all, until → total
+  onChange=Amount in ## → target.value | target
+  onChange=The most a day, in ## → target.value | target
+  onChange=The most in all, in ## → target.value | target
+  onChange=To whom → target.value | target
+  …Copy their link → who.address
 ui/you/kept/ends.ts
   =atLeast → round·floor | round#0:has
   =atMost → round·ceil | round#0:fee
@@ -13926,7 +13950,7 @@ ui/you/kept/helping.tsx
   Their account → account
   You can ask for the account from → from
   onChange=What you call them → target.value | target
-  …you help, and you are the heir you are the heir you help on  → address
+  …you help, and you are the heir you are the heir you help you → address
 ui/you/kept/index.tsx
   .need → need
   =here → here
@@ -13950,11 +13974,13 @@ ui/you/kept/money.tsx
   # is to have it → key
   # left today → left | canTake
   # of → need
+  ## , and your allowance Your allowance Accounts on your list → left
   . You can confirm it from #. If it wasn’t you, stop → from
   .Everyday wallet → everyday
   .Withdraw → holds
   .silence → waits
   =after → waits
+  =alone → aDay
   =fuel → fuel
   =held → made
   =here → here
@@ -13963,7 +13989,7 @@ ui/you/kept/money.tsx
   A stolen everyday wallet could take # today → canTake
   Amount, # left today → left
   New daily limit, now # → aDay
-  Use # → everyday
+  Use # → theirs
   after # → waits
   can take # a day, and all of it → byMainKey.aDay
   onChange=Amount New daily limit → target.value | target
@@ -13998,7 +14024,7 @@ ui/you/kept/protect.tsx
   Their wallet is → who.address
   can ask for it once your main key was silent for → waits
   on=Daily limit → dollarsADay
-  onChange=#: #the address of their wallet# Your heir A friend their @n → target.value | target
+  onChange=#: #the address of their wallet# their @name or → target.value | target
   onChange=<input → target
   onChange=What you call your heir What you call them → target.value | target
   say=Daily limit → cash·0 ×2 | x ×2
@@ -14060,14 +14086,17 @@ ui/you/kept/said.ts
   Everyday wallet: # → wallet
   It goes to your new main key # → key
   New main key: # → to ×2
+  Take # → many·18 | amount
   The whole account goes to # → to ×2
   Withdraw # → many·18 | amount
   Withdrawal: # → many·18 | amount
+  a day without asking you, # → many·18 | total
   deedWords() many#0 → aDay
   deedWords() → many·18
+  may take up to # → many·18 | aDay
   orderWords() many#0 → aDay
   orderWords() → many·18
-  to # → to ×2
+  to # → to ×3
   your everyday wallet # → to
 ui/you/kept/send-in.tsx
   =isSafe → inside
@@ -14259,7 +14288,7 @@ live/lines/sold.ts → 7 | 7
 live/lines/urgent-notice.ts → 2 | 1
 live/lists-kept.ts → 1 | 0
 live/lists.ts → 4 | 5
-live/market.ts → 44 | 10
+live/market.ts → 47 | 11
 live/markets/assets.ts → 2 | 0
 live/markets/away.ts → 7 | 0
 live/markets/day.ts → 2 | 0
@@ -14358,11 +14387,11 @@ live/pay/pay.feature.ts → 0 | 1
 live/pay/spends-moved.ts → 3 | 0
 live/pay/words.ts → 0 | 8
 live/protected/check.ts → 0 | 2
-live/protected/index.ts → 66 | 14
+live/protected/index.ts → 66 | 16
 live/protected/later.ts → 0 | 1
-live/protected/stop-all.ts → 7 | 9
+live/protected/stop-all.ts → 7 | 11
 live/protected/view.ts → 1 | 1
-live/protected/words.ts → 4 | 18
+live/protected/words.ts → 5 | 18
 live/reading/choose.ts → 1 | 0
 live/reading/habits.ts → 4 | 0
 live/reading/index.ts → 29 | 17
@@ -14829,6 +14858,7 @@ ui/wallet/ways.tsx → 0 | 1
 ui/you/begin.tsx → 0 | 2
 ui/you/closing.tsx → 0 | 2
 ui/you/form.tsx → 1 | 4
+ui/you/kept/allow.tsx → 0 | 2
 ui/you/kept/friend.tsx → 0 | 3
 ui/you/kept/hand-over.tsx → 2 | 0
 ui/you/kept/helping.tsx → 0 | 1
