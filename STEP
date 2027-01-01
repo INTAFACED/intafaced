@@ -1,11 +1,8 @@
 const o={};
-for (let i=0;i<4;i++) await page.keyboard.press('Escape');
-await page.waitForTimeout(1000);
-const ask=async(q,name)=>{ await page.keyboard.press('Control+k'); await page.waitForTimeout(800); await page.keyboard.press('Control+a'); await page.keyboard.type(q); await page.waitForTimeout(5000); await t.snap(name); const H=await page.innerText('body'); const m=H.match(/I can.t answer that yet|(Your [A-Za-z ]*trades (lost|made)|You (lost|made|are|have))[^\n]*/); o[q]=m?m[0]:'(no sentence)'; for (let i=0;i<4;i++) await page.keyboard.press('Escape'); await page.waitForTimeout(800); };
-await ask('how much did I make in the last 30 days','dk2-30');
-await ask('how much did I make in the last 7 days','dk2-7');
-await ask('how much did I make last month','dk2-lm');
-await ask('how much did I make today','dk2-td');
-await ask('how much did I make on BTC in the last 30 days','dk2-btc30');
-o.url=page.url().replace(/https?:\/\/[^/]+/,'');
-return JSON.stringify(o,null,1)
+for (let n=1;n<=2;n++) {
+ await page.reload({timeout:30000}); await page.waitForTimeout(3000);
+ await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type('how much did I make in the last 30 days');
+ const got=[]; for (const ms of [1500,4000,10000]) { await page.waitForTimeout(ms); const H=await page.innerText('body'); const m=H.match(/I can.t answer that yet|Reading[^\n]*|Your past trades[^\n]*|Your trades (lost|made)[^\n]*/); got.push(m?m[0]:'(no sentence)'); if(ms===4000) await t.snap('dk3-'+n); }
+ o['try'+n]=got; for (let i=0;i<4;i++) await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+}
+return JSON.stringify(o)
