@@ -1,5 +1,6 @@
-// the member: tester t opens the leader's link in the app
-const p = L.page; const link = (await p.evaluate(() => document.body.innerText.match(/https:\/\/\S+\/join\/[\w-]+/)[0])); globalThis.link = link;
-await page.goto(link); await t.settle(); await kit.wait(2500); print(page.url().replace(kit.PUBLIC, ''), await sq(page, 2500)); print((await kit.pressable(page)).slice(-700)); await t.snap('invite');
-// a visitor without an account opens it on a phone
-const V = (globalThis.V = await kit.openTester({ size: 'phone', shotName: (x) => `newmember-${x}.webp` })); await V.page.goto(link); await V.settle(); await kit.wait(2500); print('VISITOR', V.page.url().replace(kit.PUBLIC, ''), await sq(V.page, 1800)); print(await kit.pressable(V.page)); await V.snap('invite');
+// t joins, trades; visitor signs up from the phone and comes back to the page
+await press(page, 'Join Walk Traders'); await kit.wait(4000); print('JOINED', page.url().replace(kit.PUBLIC, ''), await sq(page, 1500)); print((await kit.pressable(page)).slice(-500)); await t.snap('joined');
+print(await t.long('BTC', 2000, { stop: false })); print(await t.close('BTC'));
+await at2(page, '/my/group'); print('GROUP', await sq(page, 1500)); await t.snap('group');
+const p = L.page; await p.reload(); await L.settle(); await kit.wait(2000); print('LEADER', (await sq(p, 1400)).slice(200)); print('0x in leader page:', (await p.evaluate(() => document.body.innerText.match(/0x\w+…?\w*/g))));
+const q = V.page; await q.getByRole('button', { name: 'Create an account to join' }).tap(); await kit.wait(1500); print('SIGNUP', q.url().replace(kit.PUBLIC, ''), await sq(q, 400));
