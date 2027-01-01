@@ -281,6 +281,8 @@ export const standingSchema = z.object({
   links: z.boolean(),
   /** A wallet can be paid by its address too. Left out: only people can. */
   addresses: z.literal(true).optional(),
+  /** What the wallet lacks for a payment to a partner can come out of savings in the same step. Left out: the wallet pays all of it. */
+  fromSavings: z.literal(true).optional(),
   /** We can see the newest blocks. False: whatever isn't final is `unclear`. */
   seesNetwork: z.boolean(),
   asOf: instantSchema.nullable(),

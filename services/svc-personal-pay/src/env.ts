@@ -54,6 +54,8 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     PROTOCOL_URL: blankable(z.string().url().optional()),
     /** Where every part of the app that pays from the same wallet promises its payments: svc-money. NO DEFAULT personal_pay.money_unset: blank asks nobody. */
     PERSONAL_PAY_MONEY_URL: blankable(z.string().url().optional()),
+    /** What of somebody's savings can pay a part of a payment, asked in their name: svc-savings. NO DEFAULT: blank, and the wallet pays all of it. */
+    PERSONAL_PAY_SAVINGS_URL: blankable(z.string().url().optional()),
     /** What our own services know us by: svc-identity, which says whether somebody froze their account, and svc-money. NO DEFAULT personal_pay.freeze_unset */
     INTERNAL_SERVICE_SECRET: blankable(z.string().min(32).optional()),
     INTERNAL_SERVICE_BODY_BIND: blankable(z.enum(['accept-both', 'require']).optional()),
@@ -99,8 +101,12 @@ export function readSettings() {
     throw new Error(
       'personal_pay.freeze_unset: without INTERNAL_SERVICE_SECRET svc-identity can’t say whether somebody froze their account',
     );
+  // A part out of savings is only safe where the wallet keeps the rest free, which svc-money does.
+  if (env.PERSONAL_PAY_SAVINGS_URL !== undefined && url === undefined)
+    throw new Error('personal_pay.money_unset: PERSONAL_PAY_SAVINGS_URL needs PERSONAL_PAY_MONEY_URL');
   return {
     env,
+    savingsUrl: env.PERSONAL_PAY_SAVINGS_URL ?? null,
     word,
     money: url === undefined ? null : { url, secret: word },
     trust: edgeTrustFromEnv(env),

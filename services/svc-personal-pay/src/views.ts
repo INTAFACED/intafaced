@@ -366,6 +366,7 @@ export async function overviewOf(app: App, me: string, wallet: Address | null): 
       service: app.sends ?? 'off',
       links: app.links,
       ...(app.settings.PERSONAL_PAY_ADDRESSES === 'on' ? { addresses: true as const } : {}),
+      ...(app.together ? { fromSavings: true as const } : {}),
       seesNetwork: sees(app),
       asOf: head === null ? null : iso(head.time),
       settlesIn: head === null ? null : Number(head.time - head.finalTime),

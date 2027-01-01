@@ -58,6 +58,7 @@ const termsOfSpend = (s: Fixed, pay: Address): Terms => ({
   diesAt: toInstant(s.put_in_before),
   what: { kind: 'purchase', title: oneLine(s.title), payee: oneLine(s.payee).slice(0, 80) || null },
   refunds: null,
+  ...(s.from_savings !== null && { beside: toAmount(BigInt(s.from_savings)) }),
 });
 
 /** It doesn't say that nothing was sent: the same press on another device, or the one before this, can still be on its way through here. */
