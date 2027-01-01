@@ -3,7 +3,7 @@ const sh = (c) => { try { return execSync(c, { encoding: 'utf8' }); } catch (e) 
 let auth = '';
 const own = { all: 0, bad: [] };
 const PARTS = /\/api\/(people-pay|savings|onchain|get-paid|money)\b/;
-page.on('request', (r) => { auth = r.headers().authorization || auth; });
+page.on('request', (r) => { if (PARTS.test(r.url())) auth = r.headers().authorization || auth; });
 page.on('response', (r) => { if (PARTS.test(r.url())) { own.all++; if (r.status() >= 400) own.bad.push(r.status() + ' ' + new URL(r.url()).pathname); } });
 page.on('requestfailed', (r) => { if (PARTS.test(r.url())) own.bad.push('failed ' + new URL(r.url()).pathname + ' ' + r.failure()?.errorText); });
 await page.reload(); await t.go('/money'); await t.draws(30);
