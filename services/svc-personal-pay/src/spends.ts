@@ -1,18 +1,30 @@
 import { hexOf, lowerHex, Refusal } from '@intafaced/feature-kit';
 import { isWay, WAYS, type WayId } from '@intafaced/money-contract/ways';
 import {
+  fromSavingsTypedData,
   NO_GUARD,
   notPaidTypedData,
   paidTypedData,
   purposeOf,
   refundId,
   refundTypedData,
+  sharesTypedData,
   spendId,
   spendTypedData,
+  togetherCall,
   type SpendRefund,
   type SpendTerms,
 } from '@intafaced/personal-pay-vault';
-import type { Offered, SPEND_OFFER, SPEND_REFUND, SPEND_SAID, Spend, SpendTermsSaid, ToSign } from '@intafaced/personal-pay-contract';
+import type {
+  Offered,
+  SPEND_OFFER,
+  SPEND_REFUND,
+  SPEND_SAID,
+  SPEND_SIGN,
+  SPEND_WORDS,
+  Spend,
+  ToSign,
+} from '@intafaced/personal-pay-contract';
 import type { TakeNo } from '@intafaced/money-contract';
 import type { Address, Hex } from 'viem';
 import type { z } from 'zod';
@@ -28,6 +40,7 @@ import { wrongSignature } from './payments.js';
 import { walletOf, type Who } from './people.js';
 import { saidNo, unseen } from './promises.js';
 import { seenNow, withMoney } from './purse.js';
+import { partsChanged, type Part } from './savings.js';
 
 /** How long the partner's signature for a refund is good. Nobody waits for a person here. */
 const REFUND_SECONDS = 3_600n;
@@ -56,6 +69,16 @@ export interface SpendRow {
   /** 0: nothing waits, whoever is paid has it at once. */
   readonly until: bigint | null;
   readonly proof: Hex;
+  /** So much of it comes out of their savings in the same step. Null: the wallet pays all of it. */
+  readonly from_savings: string | null;
+  readonly savings_pool: Address | null;
+  readonly savings_pool_name: string | null;
+  readonly savings_pool_version: string | null;
+  readonly savings_most: string | null;
+  /** Null: our contract may take shares of theirs already. */
+  readonly shares_nonce: string | null;
+  readonly savings_signature: Hex | null;
+  readonly shares_signature: Hex | null;
   readonly signature: Hex | null;
   readonly asked_signature: Hex | null;
   readonly take_no: bigint | null;
@@ -115,6 +138,26 @@ export const spendTermsOf = (s: Fixed): SpendTerms => ({
   purpose: purposeOf(s.id, s.agreed),
   until: s.until,
 });
+/** What of it the wallet itself pays. */
+export const fromWallet = (s: Pick<SpendRow, 'units' | 'from_savings'>): bigint => BigInt(s.units) - BigInt(s.from_savings ?? 0);
+/** Its part out of savings, as they sign it. */
+function partOf(s: SpendRow) {
+  const { from_savings: units, savings_pool: pool, savings_pool_name: name, savings_pool_version: version, savings_most: most } = s;
+  if (units === null || pool === null || name === null || version === null || most === null) return null;
+  return { from: { pool, amount: BigInt(units), mostShares: BigInt(most) }, named: { name, version } };
+}
+/** Puts both parts in. Null: it has no part out of savings, or nobody has signed it. */
+export function togetherStep(s: Fixed): Hex | null {
+  const part = partOf(s);
+  if (part === null || s.signature === null || s.savings_signature === null) return null;
+  return togetherCall(spendTermsOf(s), {
+    validBefore: s.put_in_before,
+    signature: s.signature,
+    from: part.from,
+    fromSignature: s.savings_signature,
+    shares: s.shares_signature === null ? null : { deadline: s.put_in_before, signature: s.shares_signature },
+  });
+}
 export const spendRefundOf = (s: Fixed, r: Pick<RefundRow, 'before' | 'units'>): SpendRefund => ({
   id: s.spend_id,
   partner: s.partner,
@@ -185,6 +228,7 @@ function spendOf(app: App, s: SpendRow, refunds: readonly RefundRow[]): Spend {
     state: stateOfSpend(app, s),
     final: s.outcome !== null,
     amount: toAmount(BigInt(s.units)),
+    ...(s.from_savings !== null && { fromSavings: toAmount(BigInt(s.from_savings)) }),
     payee: s.payee,
     title: s.title,
     agreed: s.agreed,
@@ -243,7 +287,7 @@ export async function offer(app: App, input: z.output<(typeof SPEND_OFFER)['inpu
       ${units.toString()}, ${ours.toString()}, ${input.agreed}, ${input.signWithin ?? 600}, ${openFor}, ${payer}, ${last}, ${input.card ?? null}, ${hash}) ON CONFLICT (id) DO NOTHING`;
   const row = await spendById(app.sql, input.id);
   if (row.request_hash !== hash) throw new Refusal('personal_pay.id_used', 'This id stands for something else already.');
-  if (payer !== null && row.from_wallet === null) await fix(app, row, payer);
+  if (payer !== null && row.from_wallet === null) await fix(app, row, { wallet: payer, part: null });
   return seenBy(app, row.id);
 }
 
@@ -403,83 +447,168 @@ const words = (app: App, s: Fixed) => ({
   id: s.id,
   typedData: spendTypedData(app.network.domain, app.network.pay, { terms: spendTermsOf(s), validBefore: s.put_in_before }),
 });
-/** From here on it has its number and its end. */
-async function fix(app: App, row: SpendRow, wallet: Address): Promise<void> {
+/** What they sign beside it, so that a part comes out of their savings: that part for this payment, and where our contract may not yet, that it may take shares. */
+function savingsWords(app: App, s: Fixed) {
+  const its = partOf(s);
+  if (its === null) return null;
+  const at = { chainId: app.network.at.chainId, together: app.network.together };
+  const pool = { ...its.named, chainId: at.chainId, verifyingContract: its.from.pool };
+  return {
+    part: fromSavingsTypedData(at, { payment: s.spend_id, person: s.from_wallet, from: its.from }),
+    shares:
+      s.shares_nonce === null
+        ? null
+        : sharesTypedData(pool, {
+            ...{ person: s.from_wallet, together: at.together },
+            ...{ nonce: BigInt(s.shares_nonce), deadline: s.put_in_before },
+          }),
+  };
+}
+/** A part out of savings, and the pool's next number for a permit where our contract needs one. */
+type Given = Part & { readonly units: bigint; readonly nonce: bigint | null };
+/** From here on it has its number and its end. Fixed anew for the same wallet, because its parts are others, it keeps its end. */
+async function fix(app: App, row: SpendRow, { wallet, part }: { wallet: Address; part: Given | null }): Promise<void> {
   if (!app.spends) throw new Refusal('personal_pay.spends_unset', 'This can’t be paid from your wallet right now.');
   if (wallet === row.partner) throw new Refusal('personal_pay.yourself', 'This is your own wallet.');
   const { time } = seenNow(app);
-  const until = row.open_for === 0 ? 0n : time + BigInt(row.open_for);
+  const stands = row.from_wallet === wallet && isFixed(row) ? row : null;
+  const until = stands?.until ?? (row.open_for === 0 ? 0n : time + BigInt(row.open_for));
   const ends = [until === 0n ? null : until, row.last_moment];
-  const before = ends.reduce<bigint>((first, end) => (end !== null && end < first ? end : first), time + BigInt(row.sign_within));
+  const before =
+    stands?.put_in_before ??
+    ends.reduce<bigint>((first, end) => (end !== null && end < first ? end : first), time + BigInt(row.sign_within));
   if (before <= time) throw tooLate();
-  const terms = { payer: wallet, partner: row.partner, guard: row.guard, amount: BigInt(row.units), ours: BigInt(row.ours) };
+  // Its guard is the contract that brings the part, so nobody can put it in without that.
+  const guard = part !== null ? app.network.together : row.from_savings !== null ? NO_GUARD : row.guard;
+  const terms = { payer: wallet, partner: row.partner, guard, amount: BigInt(row.units), ours: BigInt(row.ours) };
   const number = spendId(place(app), { ...terms, purpose: purposeOf(row.id, row.agreed), until });
   await app.sql`
-    UPDATE spends SET from_wallet = ${wallet}, spend_id = ${number}, put_in_before = ${before}, until = ${until}
-    WHERE id = ${row.id} AND from_wallet IS NOT DISTINCT FROM ${row.from_wallet} AND NOT is_signed AND seen IS NULL AND outcome IS NULL`;
+    UPDATE spends SET from_wallet = ${wallet}, spend_id = ${number}, put_in_before = ${before}, until = ${until}, guard = ${guard},
+      from_savings = ${part?.units.toString() ?? null}, savings_pool = ${part?.pool ?? null}, savings_pool_name = ${part?.name ?? null},
+      savings_pool_version = ${part?.version ?? null}, savings_most = ${part?.mostShares.toString() ?? null}, shares_nonce = ${part?.nonce?.toString() ?? null}
+    WHERE id = ${row.id} AND from_wallet IS NOT DISTINCT FROM ${row.from_wallet} AND spend_id IS NOT DISTINCT FROM ${row.spend_id}
+      AND NOT is_signed AND seen IS NULL AND outcome IS NULL`;
+}
+/** The part as their savings say it now. The wallet pays the rest, so that has to be free in it. */
+async function askPart(app: App, who: Who, { row, wallet, units }: { row: SpendRow; wallet: Address; units: bigint }): Promise<Given> {
+  const { savings, promises, network } = app;
+  // A till or a card has its number already, and one guard is all that a payment has.
+  const isFree = row.only_wallet === null && (row.guard === NO_GUARD || row.from_savings !== null);
+  if (savings === null || promises === null || !app.together || !isFree)
+    throw new Refusal('personal_pay.spends_unset', 'Savings can’t pay a part of this.');
+  if (units <= 0n || units > BigInt(row.units)) throw partsChanged();
+  if ((await promises.free({ id: who.id, wallet })) < BigInt(row.units) - units) throw partsChanged();
+  // Another try of it that nobody can sign any more keeps nothing.
+  const before = row.from_savings === null || row.spend_id === null ? {} : { over: row.spend_id };
+  const part = await savings.beside(who, { amount: toAmount(units), ...before });
+  return { ...part, units, nonce: await network.sharesNonce(part.pool, wallet) };
 }
 /**
  * Its number is fixed the first time they look at it, by the network's clock and with the wallet they have then. Nobody has signed anything before that, so
- * where they have another wallet by now, or only looked and came back too late, it is fixed anew.
+ * where they have another wallet by now, or only looked and came back too late, it is fixed anew. `fromSavings`: the part they read that comes out of their
+ * savings. With another one, or none, it is another number.
  */
 export async function spendWords(
   app: App,
   who: Who,
-  id: string,
-): Promise<{ spend: Spend; toSign: ToSign[]; terms: SpendTermsSaid | null }> {
+  { id, fromSavings }: { id: string; fromSavings?: string | undefined },
+): Promise<z.output<(typeof SPEND_WORDS)['output']>> {
   const row = await ownSpend(app, who, id);
   if (row.is_signed || row.seen !== null || row.outcome !== null || row.held_at !== null)
     return { spend: await readSpend(app, who, id), toSign: [], terms: null };
   const { wallet } = await walletOf(app, who);
   // Made for the wallet they had then. It runs out by itself, and the service offers another.
   if (row.only_wallet !== null && row.only_wallet !== wallet) throw tooLate();
-  if (row.from_wallet !== wallet) await fix(app, row, wallet);
+  const part = fromSavings === undefined ? null : await askPart(app, who, { row, wallet, units: toUnits(fromSavings) });
+  if (row.from_wallet !== wallet || !isSamePart(row, part)) await fix(app, row, { wallet, part });
   const now = await ownSpend(app, who, id);
   const open = isFixed(now) && !now.is_signed && now.outcome === null && now.put_in_before > seenNow(app).time;
   const spend = await readSpend(app, who, id);
   if (!open || !isFixed(now)) return { spend, toSign: [], terms: null };
   const { chainId, token } = app.network.at;
   const { partner, guard, ours, until } = spendTermsOf(now);
-  return { spend, toSign: [words(app, now)], terms: { chainId, token, partner, guard, ours: toAmount(ours), until: String(until) } };
+  const savings = savingsWords(app, now);
+  return {
+    spend,
+    toSign: [words(app, now)],
+    terms: { chainId, token, partner, guard, ours: toAmount(ours), until: String(until) },
+    ...(savings !== null && { savings }),
+  };
 }
+const isSamePart = (row: SpendRow, part: Given | null): boolean =>
+  part === null
+    ? row.from_savings === null
+    : row.from_savings === part.units.toString() &&
+      row.savings_pool === part.pool &&
+      row.savings_most === part.mostShares.toString() &&
+      row.shares_nonce === (part.nonce?.toString() ?? null);
 
 /** The question that svc-money hasn't answered yet. */
 const waitsAs = (s: SpendRow): bigint | null => (s.asked_signature === null ? null : s.take_no);
+type Press = Omit<z.output<(typeof SPEND_SIGN)['input']>, 'proof'> & { readonly id: string; readonly proof?: string | undefined };
 /** As with every payment here: written down first, promised by svc-money, and then sent by the watch. */
-export async function signSpend(
-  app: App,
-  who: Who,
-  { id, signature, proof }: { id: string; signature: string; proof?: string | undefined },
-): Promise<Spend> {
+export async function signSpend(app: App, who: Who, { id, signature, proof, savings }: Press): Promise<Spend> {
   const row = await ownSpend(app, who, id);
-  const no = row.is_signed
-    ? waitsAs(row)
-    : await writeDown(app, who, { row, given: hexOf(signature), proof: hexOf(proof ?? '0x') }).catch(async (err: unknown) => {
-        // The press before this one can have written it down in the meantime. Then it goes on, whatever this one met.
-        if (!(err instanceof Refusal)) throw err;
-        const now = await ownSpend(app, who, id);
-        if (!now.is_signed) throw err;
-        return waitsAs(now);
-      });
-  if (no !== null) await app.promises?.take(no);
+  try {
+    const no = row.is_signed
+      ? waitsAs(row)
+      : await writeDown(app, who, { row, given: hexOf(signature), proof: hexOf(proof ?? '0x'), savings }).catch(async (err: unknown) => {
+          // The press before this one can have written it down in the meantime. Then it goes on, whatever this one met.
+          if (!(err instanceof Refusal)) throw err;
+          const now = await ownSpend(app, who, id);
+          if (!now.is_signed) throw err;
+          return waitsAs(now);
+        });
+    if (no !== null) await app.promises?.take(no);
+  } catch (err) {
+    // A no throws every signature of it away, so what was kept of their savings for it is free for the next try.
+    const now = row.from_savings === null ? null : await ownSpend(app, who, id);
+    if (now !== null && now.spend_id !== null && !now.is_signed)
+      await app.savings?.over(who, { amount: toAmount(BigInt(now.units)), over: now.spend_id });
+    throw err;
+  }
   app.wake();
   return readSpend(app, who, id);
 }
-async function writeDown(app: App, who: Who, { row, given, proof }: { row: SpendRow; given: Hex; proof: Hex }): Promise<bigint | null> {
+/** What they signed for the part out of savings is theirs, and savings keep it for this payment from now until its last second. */
+async function keepPart(app: App, who: Who, row: Fixed, given: Press['savings']): Promise<{ part: Hex; shares: Hex | null } | null> {
+  const [its, asked] = [partOf(row), savingsWords(app, row)];
+  if (its === null || asked === null) {
+    if (given !== undefined) throw partsChanged();
+    return null;
+  }
+  if (given === undefined) throw partsChanged();
+  const [part, shares] = [hexOf(given.part), given.shares === undefined ? null : hexOf(given.shares)];
+  if (!(await signedBy(row.from_wallet, asked.part, part))) throw wrongSignature();
+  if (asked.shares !== null && (shares === null || !(await signedBy(row.from_wallet, asked.shares, shares)))) throw wrongSignature();
+  if (app.savings === null) throw partsChanged();
+  const keep = { pays: row.spend_id, diesAt: iso(row.put_in_before) };
+  const now = await app.savings.beside(who, { amount: toAmount(its.from.amount), keep });
+  // The pool lost something since: the network would refuse what they signed.
+  if (now.pool !== its.from.pool || now.mostShares > its.from.mostShares) throw partsChanged();
+  return { part, shares: asked.shares === null ? null : shares };
+}
+async function writeDown(
+  app: App,
+  who: Who,
+  { row, given, proof, savings }: { row: SpendRow; given: Hex; proof: Hex; savings: Press['savings'] },
+): Promise<bigint | null> {
   if (!isFixed(row) || row.outcome !== null || row.held_at !== null || row.put_in_before <= seenNow(app).time) throw tooLate();
   if (!(await signedBy(row.from_wallet, words(app, row).typedData, given))) throw wrongSignature();
   await awake(app, who.id);
+  const part = await keepPart(app, who, row, savings);
   const { promises } = app;
   return withMoney(app, { id: who.id, wallet: row.from_wallet }, async (tx, enough) => {
     const now = await spendById(tx, row.id);
     // Fixed anew while the signature was looked at.
-    if (now.spend_id !== row.spend_id) throw tooLate();
+    if (now.spend_id !== row.spend_id || now.savings_most !== row.savings_most || now.shares_nonce !== row.shares_nonce) throw tooLate();
     if (now.is_signed) return waitsAs(now);
     if (row.card !== null) await mayPayWith(tx, { card: row.card, holder: who.id, units: BigInt(row.units) }, row.id);
-    await enough(BigInt(row.units));
+    await enough(fromWallet(row));
     const ours = promises === null ? null : await promises.next(tx);
     const [done] = await tx`
-      UPDATE spends SET ${ours === null ? tx`signature = ${given}` : tx`asked_signature = ${given}, take_no = ${ours}`}, proof = ${proof}, signed_at = now(), said_no = NULL
+      UPDATE spends SET ${ours === null ? tx`signature = ${given}` : tx`asked_signature = ${given}, take_no = ${ours}`}, proof = ${proof},
+        savings_signature = ${part?.part ?? null}, shares_signature = ${part?.shares ?? null}, signed_at = now(), said_no = NULL
       WHERE id = ${row.id} AND spend_id = ${row.spend_id} AND NOT is_signed AND outcome IS NULL AND held_at IS NULL RETURNING id`;
     if (!done) throw tooLate();
     return ours;

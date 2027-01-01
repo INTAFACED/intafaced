@@ -155,6 +155,8 @@ export const SENTENCES = {
     'Hold to confirm {amount}': 'Mantené apretado para confirmar {amount}',
     'Wallet card frozen': 'Tarjeta de la billetera congelada',
     'Single-use card': 'Tarjeta de un solo uso',
+    'Limit {limit} · Closes after this payment': 'Límite {limit} · Se cierra después de este pago',
+    'Your wallet: {balance}': 'Tu billetera: {balance}',
     'This costs more than your limit per purchase.': 'El importe supera tu límite por compra.',
     'This would take you over your daily card limit.': 'Con esta compra superarías el límite diario de tu tarjeta.',
     'Confirmed. Hold again to pay.': 'Confirmado. Volvé a mantener apretado para pagar.',
@@ -207,6 +209,11 @@ export const SENTENCES = {
     'Last 6 characters': 'Últimos 6 caracteres',
     'This is a large sum. Ask the seller to read you the last 6 characters of their address, in person or by phone.':
       'Es una suma grande. Pedile a quien vende que te lea los últimos 6 caracteres de su dirección, en persona o por teléfono.',
+    'Pay on this page. Dollars that you send to this address yourself don’t count for this sale.':
+      'Pagá en esta página. Los dólares que mandes por tu cuenta a esta dirección no cuentan para esta venta.',
+    'This link has lost the seller’s address. Open the whole link, or ask the seller to read you its last 6 characters.':
+      'A este enlace le falta la dirección de quien vende. Abrí el enlace completo, o pedile que te lea los últimos 6 caracteres.',
+    'Pays your wallet that ends in {six}.': 'Se paga a tu billetera que termina en {six}.',
     'Those aren’t the last 6 characters of the address this pays. Don’t pay before the seller has read them to you.':
       'No son los últimos 6 caracteres de la dirección a la que va este pago. No pagues hasta que quien vende te los haya leído.',
     Received: 'Recibido',
@@ -218,6 +225,10 @@ export const SENTENCES = {
       'Si es algo chico, ya podés entregarlo. Si es algo valioso, esperá a que diga Pagado.',
     'Save receipt (PDF)': 'Guardar comprobante (PDF)',
     'The receipt can’t be read right now. Try again in a moment.': 'Ahora no podemos leer el comprobante. Probá de nuevo en un momento.',
+    'Saved in Downloads.': 'Guardado en Descargas.',
+    'The receipt couldn’t be saved on this phone. Try again.': 'No se pudo guardar el comprobante en este teléfono. Probá de nuevo.',
+    'This app can’t save files. Open INTAFACED in your browser to save the receipt.':
+      'Esta app no puede guardar archivos. Abrí INTAFACED en tu navegador para guardar el comprobante.',
     'Came twice': 'Llegó dos veces',
     'Bought nothing': 'No compró nada',
     '{amount} arrived, but it bought nothing. {name} sees it and can send it back to your wallet.':
@@ -1182,6 +1193,10 @@ export const REFUSED = {
   'personal_pay.not_wanted': ['They don’t want to be asked for money by you.', 'Esa persona no quiere que le pidas dinero.'],
   'personal_pay.nothing_to_stop': ['There is nothing left to stop.', 'Ya no queda nada para frenar.'],
   'personal_pay.over': ['This is over and can’t be paid any more.', 'Esto ya terminó y no se puede pagar más.'],
+  'personal_pay.parts_changed': [
+    'What can come out of your savings has changed. Nothing was sent. Look at it again.',
+    'Cambió lo que puede salir de tus ahorros. No se envió nada. Revisalo de nuevo.',
+  ],
   'personal_pay.over_day': [
     'That is more than can leave in 24 hours. Nothing was sent.',
     'Es más de lo que puede salir en 24 horas. No se envió nada.',

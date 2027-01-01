@@ -68,11 +68,13 @@ export function invoiceIn(text: string, origin: string): string | null {
   return (account && (amount || name)) || checkoutIn(text, origin) ? text : null;
 }
 
+/** The page of a payment link of ours, with the seller's address that their app wrote behind the #. */
 export function checkoutIn(text: string, origin: string): string | null {
   for (const [word] of text.matchAll(/https?:\/\/[^\s<>"']+/gi)) {
     try {
       const u = new URL(word);
-      if (u.origin === origin && /^\/pay\/[A-Za-z0-9_-]{16}$/.test(u.pathname)) return u.pathname;
+      if (u.origin === origin && /^\/pay\/[A-Za-z0-9_-]{16}$/.test(u.pathname))
+        return u.pathname + (/^#to=0x[0-9a-f]{40}/i.exec(u.hash)?.[0] ?? '');
     } catch {
       continue;
     }

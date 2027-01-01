@@ -30,11 +30,13 @@ function Pin({ value, set, busy, shown }: { value: string; set(to: string): void
 
 export function Cashiers({
   engine,
+  hands = '',
   staff,
   again,
   back,
 }: {
   engine: ShopPart;
+  /** What their link says behind its #, where no server sees it. */ hands?: string | undefined;
   staff: readonly Cashier[];
   again(): Promise<unknown>;
   back(): void;
@@ -60,7 +62,7 @@ export function Cashiers({
             )}
           </p>
         </header>
-        <Code url={linkOf(one.id, usd)} words={say('Or scan it with the camera.')} />
+        <Code url={linkOf(one.id, usd) + hands} words={say('Or scan it with the camera.')} />
         {bad ? <p role="alert">{heard(bad)}</p> : null}
         <button
           type="button"

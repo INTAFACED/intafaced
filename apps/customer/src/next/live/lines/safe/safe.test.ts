@@ -271,7 +271,9 @@ describe('SAFE MONEY — Pillar 2: honest safe accounting across account modes',
     // They chose less than the bills come to, so the figure is the bills' one.
     expect(said({ explicitTarget: '2000' })).toBe('$1,000 for your bills is still in trading. Move it out?');
     expect(said({ explicitTarget: '2500' })).toBe('$1,000 of your safe money is still in trading. Move it out?');
-    expect(safeShortWords(assessSafeStatus({ ...facts, explicitTarget: null, bills: rent }), false)).toBe('Your bills are $1,000 short');
+    expect(safeShortWords(assessSafeStatus({ ...facts, explicitTarget: null, bills: rent }), false)).toBe(
+      'Money outside trading is $1,000 short for your bills',
+    );
     const toTrading = { do: 'move', asset: 'USDC', amount: '500', from: 'wallet', to: 'trading' } as const;
     expect(checkSafeMove({ ...facts, explicitTarget: null, bills: rent }, toTrading).line?.words).toBe(
       'Your bills need this $500. Move it to trading anyway?',

@@ -156,9 +156,11 @@ describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
     const period = [new Date(at), new Date('2026-11-09T16:00:00.000Z')] as const;
     await store.record(fee('n1', at, 'not_our_order'), new Date('2026-06-01T00:00:00.000Z'));
     expect(await store.inPeriod('test-venue-sim', ...period)).toEqual([fee('n1', at, 'not_our_order')]);
-    await store.record(fee('n1', at, 'posted'), new Date('2026-06-01T00:00:00.000Z'));
+    // What is booked can be less than the fee on the order, when a leader got a part of it.
+    const booked = { ...fee('n1', at, 'posted'), amount: parseAmount('0.000098765431209876') };
+    await store.record(booked, new Date('2026-06-01T00:00:00.000Z'));
     await store.record(fee('n1', at, 'not_our_order'), new Date('2026-06-01T00:00:00.000Z'));
-    expect(await store.inPeriod('test-venue-sim', ...period)).toEqual([fee('n1', at, 'posted')]);
+    expect(await store.inPeriod('test-venue-sim', ...period)).toEqual([booked]);
     await expect(
       db!.sql`UPDATE trade.venue_builder_fees SET status = 'not_our_order', refusal_code = NULL WHERE fill_id = 'n1'`,
     ).rejects.toThrow(/venue_builder_fees_outcome_ck/);

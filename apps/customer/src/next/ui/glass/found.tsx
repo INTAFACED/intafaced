@@ -63,7 +63,7 @@ import {
 import { idea } from '../first/entry.ts';
 import { question, usePriceCommand } from '../first/scenario.tsx';
 import { unreadHere } from '../columns/can.ts';
-import { SOME } from '../columns/state.tsx';
+import { SOME, useOfDays } from '../columns/state.tsx';
 import { TRADING_ASK, tellsTrading } from '../columns/asks-trading.tsx';
 import { Drawn, ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from './asked.tsx';
 import { useAskedMove } from './if-asked.ts';
@@ -1137,6 +1137,7 @@ function CoinLook({
     a = useAsset(id),
     path = useKnown(plug.daily?.paths?.('1D'))?.[id],
     f = useKnown(plug.daily?.board)?.rows[id],
+    ofDays = useOfDays(),
     p = someRead(useLive(plug.positions)).find((x) => a?.markets.includes(x.market)),
     has = ownedOf(useSomeRead(plug.holdings), a?.symbol);
   useLive<unknown>(plug.money?.gaps ?? NOT_YET);
@@ -1157,12 +1158,12 @@ function CoinLook({
       <SmallOf id={a.main} path={path} kind="tile" />
       <dl>
         <Pair name="Week" t={tone(f?.week)}>
-          {pct(f?.week)}
+          {ofDays(pct(f?.week))}
         </Pair>
         <Pair name="Month" t={tone(f?.month)}>
-          {pct(f?.month)}
+          {ofDays(pct(f?.month))}
         </Pair>
-        <Pair name="Median daily move">{f?.usual ? `±${pct(f.usual, 1, false)}` : '–'}</Pair>
+        <Pair name="Median daily move">{ofDays(f?.usual ? `±${pct(f.usual, 1, false)}` : '–')}</Pair>
       </dl>
       {has.all.length ? (
         <dl className="mine">

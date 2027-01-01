@@ -367,6 +367,7 @@ export function createSpend({
           : `If the price reaches every ${stopNouns(sides)} at once, the exchange could liquidate a position first.`;
       return { holds: false, words: `That’s ${usd(written(over))} above the estimated transfer limit. ${first}` };
     },
+    savesOn: () => valueOf(pay.read())?.chainId ?? null,
     mayLeave(out) {
       const now = asked((one) => one.read());
       const amount = dec(out);
