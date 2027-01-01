@@ -1,3 +1,1 @@
-t = await home('phone'); await page.waitForTimeout(1000);
-await page.goto(globalThis.payurl ?? 'about:blank').catch(()=>{});
-return 'ok';
+return [typeof t, page.url().replace(/#.*/,''), (await page.locator('body').innerText()).slice(0,300), Object.keys(t).join(',')].join(' | ');
