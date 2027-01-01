@@ -1,4 +1,4 @@
-const r = await t.long('SOL', 500, { stop: 55, leverage: 3 });
-await page.waitForTimeout(8000);
-const ph = await kit.phone();
-return [typeof r==='string'?r.slice(0,600):JSON.stringify(r).slice(0,800), ph.slice(1).map(x=>[x.kind,x.title,x.body,x.quiet&&x.quiet.body,x.href].join(' | '))];
+await page.getByRole('button', { name: /^Done/ }).click().catch(()=>{}); await page.waitForTimeout(1000);
+await t.go('/'); await page.waitForTimeout(2000); await t.snap('21-home-with-trade');
+const p = await kit.pressable(page);
+return [(await page.locator('body').innerText()).slice(0,700), p.slice(0,2000)];
