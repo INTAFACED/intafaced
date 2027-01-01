@@ -1,7 +1,20 @@
-await hold(P, 'Hold to confirm');
-let second = 'pressed again';
-try { await P.page.waitForTimeout(150); const b = P.page.getByRole('button', { name: /Hold to confirm|Confirm withdrawal|Confirming|Sending/ }).last(); second = (await b.innerText()) + (await b.isDisabled() ? ' (off)' : ''); if (!(await b.isDisabled())) await hold(P, /Hold to confirm|Confirm withdrawal/); } catch (e) { second = 'no button'; }
-await P.page.waitForTimeout(25000);
-await P.snap('confirmed');
-const b = await P.page.locator('body').innerText();
-return { second, s: b.split('Protected money\n').slice(-1)[0].slice(0, 600).replace(/0x[0-9a-fA-F]{4,}/g, '0x…') };
+const txt = async () => (await P.page.locator('body').innerText());
+const wallet = ((await txt()).match(/Dollars in your wallet\n\$[\d,.]+/) || [])[0];
+await P.page.getByRole('button', { name: /^Deposit/ }).last().click();
+await P.page.waitForTimeout(3000);
+await P.page.getByLabel('Amount to deposit').last().fill('220');
+await P.page.getByRole('button', { name: 'Review', exact: true }).last().click();
+await P.page.waitForTimeout(3000);
+const tick = P.page.getByText(/I am not located in/); if (await tick.count()) await tick.last().click();
+await hold(P, 'Hold to deposit');
+await P.page.waitForTimeout(18000);
+const after = (await txt()).split('Protected money\n').slice(-1)[0].slice(0, 120);
+globalThis.E = await kit.another('phone', 'eve');
+await E.page.goto('https://app.local-test.invalid/money'); await E.page.waitForTimeout(3000);
+try { await E.madeWallet(); } catch {}
+addr.E = (await E.wallet()).address;
+await P.page.getByRole('button', { name: /^Allowances/ }).last().click();
+await P.page.waitForTimeout(3000);
+await P.snap('allowances-open');
+const inputs = await P.page.locator('input:visible').evaluateAll((e) => e.map((i) => (i.getAttribute('aria-label') || i.placeholder || i.labels?.[0]?.innerText) + ' [' + i.type + ']=' + i.value));
+return { walletBefore: wallet, after, inputs, s: (await txt()).split('Allowances\n').slice(-1)[0].slice(0, 600) };
