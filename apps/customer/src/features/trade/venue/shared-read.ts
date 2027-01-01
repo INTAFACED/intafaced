@@ -735,9 +735,10 @@ function firstAnswer(entry: Entry, load: Load<unknown>, signal: AbortSignal, tak
     };
     const again = () => {
       timer = setTimeout(() => {
+        // First the next turn: asking sets it anew, and the other way round it would leave one behind that nothing ends.
+        again();
         // out of sight nobody waits for it: what was asked may still answer
         if (!pageAway()) beside(2);
-        again();
       }, HANGS_MS);
     };
     const ask = (send: Load<unknown>, second: boolean) => {
