@@ -2,7 +2,23 @@
 // (apps/customer/tests/real-app), read from the version that is walked: whoever changes a button changes it there, or the checks fail.
 // A step ends when the exchange has it. Where its button is gone it fails and says which one.
 import path from 'node:path';
-import { bookLine, fail, go, here, PUBLIC, settlePage, squash, units, venueBook, venueMoney, vis, wait, why } from './kit.mjs';
+import {
+  askedFor,
+  bookLine,
+  fail,
+  go,
+  here,
+  PUBLIC,
+  settlePage,
+  squash,
+  units,
+  venueBook,
+  venueMoney,
+  vis,
+  wait,
+  why,
+  wrong,
+} from './kit.mjs';
 
 const recorded = (file) => import(path.join(process.cwd(), 'apps/customer/tests/real-app', file));
 /** `here.patience`: a busy machine that other people use too says how long a button may take to come. */
@@ -212,7 +228,8 @@ export function everyday(t, user) {
     back: (amount = 'all', how) => moved(false, amount, how),
     /**
      * Holds back one answer the app waits for ('positions', 'orders/open', 'balances', any end of an address under /api/), or with `{ fail: 503 }`
-     * lets it fail, each time it is asked, until `letGo()`. That one fails when nobody had asked, because then the look proved nothing.
+     * lets it fail, each time it is asked, until `letGo()`. That one fails when nobody had asked, because then the look proved nothing,
+     * and when the holding itself went wrong. The step then fails too, also without `letGo()`.
      */
     async holdBack(answer, { fail: status = 0 } = {}) {
       let open;
@@ -238,19 +255,28 @@ export function everyday(t, user) {
           return route.fallback();
         }
         // What our service does with a part that is late: the others come, and the page asks for this one by itself.
-        const response = await route.fetch();
-        const json = await response.json();
+        const whole = await askedFor(route.request());
+        // A bundle that was refused as a whole holds no parts: the page gets that answer as it came.
+        if (whole.status !== 200) return route.fulfill(whole);
+        const json = JSON.parse(whole.body);
         for (const i of hits) json.answers[i] = status ? refused : null;
-        return route.fulfill({ response, json });
+        return route.fulfill({ ...whole, body: JSON.stringify(json) });
       };
-      // The page may have given up on a question that was held for long.
-      const guarded = (route) => handler(route).catch((e) => console.log(`holding back ${answer}: ${why(e)}`));
+      let broke = null;
+      const guarded = (route) =>
+        handler(route).catch(async (e) => {
+          // The page may have given up on a question that was held for long.
+          if (page.isClosed() || route.request().failure()) return;
+          if (!broke) wrong.push((broke = new Error(`holding back ${answer}: ${why(e)}`)));
+          await route.abort().catch(() => {});
+        });
       await page.route('**/api/**', guarded);
       return {
         times: () => times,
         async letGo() {
           open();
           await page.unroute('**/api/**', guarded);
+          if (broke) throw broke;
           if (!times) fail(`nobody asked for "${answer}" meanwhile, so nothing was held back. Asked were: ${[...asked].sort().join(', ')}`);
           return `${answer} was held back ${times} times`;
         },
