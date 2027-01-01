@@ -4,14 +4,15 @@ use super::{Deps, Json, Refusal, orders, pg, rail, unavailable, with};
 use crate::spaces::ports::LedgerAccount;
 use service_kit::money::{Amount, format_amount};
 
-/// Our dollars stay at the bank that holds Spending, because the shops' partner is only sent its own price. Our rupiah lie at that partner.
+/// Our dollars of a payment from somebody's own wallet wait in the contract until nothing of it can be refunded, so only the others are booked.
+/// Those stay at the bank that holds Spending, because the shops' partner is only sent its own price. Our rupiah lie at that partner.
 const PLACES: [(&str, &str, i128); 2] = [
     ("USDC", "spending-bank", orders::CENT),
     ("IDR", "shop-partner", 100 * orders::CENT),
 ];
 const MODULE: &str = "bank";
 const DUE: &str = "SELECT x.what,x.ref::text,x.paid::text,CASE WHEN x.ours_minor<>0 THEN 'IDR' ELSE 'USDC' END,CASE WHEN x.ours_minor<>0 THEN x.ours_minor ELSE x.ours END
-  FROM bank.shop_parts x WHERE (x.ours<>0 OR x.ours_minor<>0) AND NOT EXISTS(SELECT 1 FROM bank.shop_booked b WHERE b.what=x.what AND b.ref=x.ref)
+  FROM bank.shop_parts x JOIN bank.bank_orders o ON o.id=x.paid WHERE (NOT o.wallet OR x.ours_minor<>0) AND (x.ours<>0 OR x.ours_minor<>0) AND NOT EXISTS(SELECT 1 FROM bank.shop_booked b WHERE b.what=x.what AND b.ref=x.ref)
   ORDER BY x.what<>'sale',x.at_ms,x.ref LIMIT 64";
 
 fn place(asset: &str) -> Result<(&'static str, i128), Refusal> {
@@ -113,11 +114,11 @@ pub(super) fn unexplained(
 ) -> Result<Vec<Option<Gap>>, Refusal> {
     let rows = tx
         .query(
-            "SELECT u.paid::text,u.cents,u.minor,u.waits FROM bank.shop_unexplained(ARRAY(
+            "SELECT u.paid::text,CASE WHEN o.wallet THEN 0 ELSE u.cents END,u.minor,u.waits FROM bank.shop_unexplained(ARRAY(
                SELECT o.id FROM bank.shop_lines l JOIN bank.bank_orders o ON o.id::text=l.ref WHERE l.day=$1::text::date AND l.kind='paid'
                UNION SELECT f.paid FROM bank.shop_lines l JOIN bank.shop_refunds f ON f.ref::text=l.ref WHERE l.day=$1::text::date AND l.kind='refund'
                UNION SELECT o.id FROM bank.shop_payments s JOIN bank.bank_orders o ON o.plan=s.plan WHERE s.back_ms>=$2 AND s.back_ms<$3
-               UNION SELECT paid FROM bank.shop_booked WHERE booked_ms>=$2 AND booked_ms<$3),$4) u WHERE u.cents<>0 OR u.minor<>0 ORDER BY 1",
+               UNION SELECT paid FROM bank.shop_booked WHERE booked_ms>=$2 AND booked_ms<$3),$4) u JOIN bank.bank_orders o ON o.id=u.paid WHERE u.cents<>0 AND NOT o.wallet OR u.minor<>0 ORDER BY 1",
             &[&day, &since, &until, &young],
         )
         .map_err(|e| pg(&e))?;

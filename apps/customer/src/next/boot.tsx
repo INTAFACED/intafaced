@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './base/fonts.css';
 import './boot.css';
 import { createApiClient } from '../shared/api';
+import { catchTillLink } from './get-paid/came-with.ts';
 import { Waiting } from './enter/waiting';
 import { Whole } from './enter/whole';
 import { isApple } from './base/keys';
@@ -13,13 +14,13 @@ import { takeByMail } from './live/door/by-mail';
 import { catchPayLink } from './live/pay/link';
 import { attachRewindBelief } from './live/rewind-belief';
 import { followChoice, speakChosen } from './speech/app/follow';
-import { chosen } from './speech/chosen';
+import { lang } from './speech/lang';
 
 /**
- * Whoever chose Spanish gets it with the first picture. It is asked for with the app's own files. Only the drawing waits for it, never this file: the Spanish
+ * Whoever chose Spanish, or chose nothing in a browser that speaks it, gets it with the first picture. It is asked for with the app's own files. Only the drawing waits for it, never this file: the Spanish
  * one needs parts of this one and would wait for it in turn. Should it not come, the app stands in English, and English waits for nothing.
  */
-const spoken = chosen() === 'es' ? speakChosen() : null;
+const spoken = lang() === 'es' ? speakChosen() : null;
 const onceSpoken = (draw: () => void): void => (spoken ? void spoken.then(draw) : draw());
 
 /**
@@ -59,6 +60,7 @@ export function standBy(askNow: () => void): () => void {
 export function open(visitor = false): void {
   const root = emptyPage();
   catchPayLink();
+  catchTillLink(location.href);
   document.documentElement.toggleAttribute('data-bars', !isApple());
   // The colour of what is selected is worked out for every element, so the sheets say it only once there is a selection (`ui/glass/glass.css`).
   addEventListener('selectstart', () => document.documentElement.toggleAttribute('data-selects', true), { capture: true, once: true });

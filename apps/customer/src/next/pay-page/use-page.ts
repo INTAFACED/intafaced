@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DiscoveredWallet } from '../../shared/eip1193';
 import { inviteFor, keepInvite, takeInvite } from '../get-paid/invite';
 import { beginsAt, isKeptBack, toGoOn, wrongToBuy, wrongToGiveBack, wrongToSend, wrongToStop } from '../get-paid/may-sign';
-import { asksSix, isSwapped, isTheirs } from '../get-paid/whose';
+import { asksSix, isSwapped, isTheirs, linkSays } from '../get-paid/whose';
 import { extraOf, freeUsed, INVITE_USED, isAhead, isBought, total } from '../get-paid/words';
 import { useOwnSpeech } from '../speech/speaks';
 import { ENGLISH } from '../speech/speech';
@@ -59,10 +59,10 @@ export const playSum = ({ amount, months }: Pick<Page, 'amount' | 'months'>): st
 };
 /**
  * The same link in our own app. A place that waits for them is kept in this browser and doesn't stand in the address. What a shop sells at its till
- * is paid where a scan in Pay leads too.
+ * is paid where a scan in Pay leads too, and the seller's address that their app wrote into the link goes along.
  */
 export const inOurApp = ({ code, kind }: Pick<Page, 'code' | 'kind'>): string =>
-  kind === 'sale' ? `/my/till/pay/${code}` : `/my/get-paid/buy-${code}`;
+  kind === 'sale' ? `/my/till/pay/${code}${linkSays(location.hash) === undefined ? '' : location.hash}` : `/my/get-paid/buy-${code}`;
 /** Nobody has free days a second time, and whoever has a place kept for them gets in when nobody new does. */
 const forThem = (page: Page, { invited, hadFree }: Pick<Now, 'invited' | 'hadFree'>): Page =>
   page.kind !== 'member' || !(invited || hadFree)

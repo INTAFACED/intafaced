@@ -17,6 +17,7 @@ const abi = parseAbi([
   'function setOwner(address safe, address newOwner)',
   'function leave(address safe, address to)',
   'function alive(address safe)',
+  'function stopAll(address safe)',
   'function stop(address safe, uint256 deadline, address[] signers, bytes[] signatures)',
   'function recover(address safe, address newOwner, bool overrules, uint256 deadline, address[] signers, bytes[] signatures)',
   'function take(address safe, Start s)',
@@ -65,6 +66,8 @@ export type KeeperCall =
   | { readonly do: 'owner'; readonly safe: string; readonly owner: string }
   | { readonly do: 'leave'; readonly safe: string; readonly to: string }
   | { readonly do: 'alive' | 'accept' | 'inherit'; readonly safe: string }
+  /** Ends the everyday wallet, every allowance and all that waits. The owner and the everyday wallet itself can do it. */
+  | { readonly do: 'stop all'; readonly safe: string }
   /** The words of guardians count only against a claim that overrules the main key. Otherwise it takes none, and no deadline. */
   | { readonly do: 'stop'; readonly safe: string; readonly deadline: number; readonly signatures: readonly Signed[] }
   | {
@@ -133,6 +136,8 @@ export function callData(call: KeeperCall): `0x${string}` {
     case 'accept':
     case 'inherit':
       return encodeFunctionData({ abi, functionName: call.do, args: [at(call.safe)] });
+    case 'stop all':
+      return encodeFunctionData({ abi, functionName: 'stopAll', args: [at(call.safe)] });
     case 'recover': {
       const { signers, signatures } = signedBy(call.signatures);
       const args = [at(call.safe), at(call.newOwner), call.overrules, BigInt(call.deadline), signers, signatures] as const;

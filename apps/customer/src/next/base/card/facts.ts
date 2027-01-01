@@ -144,7 +144,7 @@ export function facts(t: Trade, market: CardMarket, candles: readonly Candle[], 
     r: r == null ? null : `${money(r, { plus: true })} R`,
     ended:
       t.ended === 'target'
-        ? 'Hit its target'
+        ? 'Take profit hit'
         : t.ended === 'stop'
           ? won
             ? 'Stopped in profit'

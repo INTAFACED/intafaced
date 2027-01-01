@@ -231,6 +231,8 @@ function happenedOf(one: ProtectedAccountChange, deed: (of: ProtectedAccountAsk 
       return { what: 'asked', asked: deed(one.asked), ...when };
     case 'stopped':
       return { what: 'stopped', until: one.until === null ? null : one.until * 1000, ...when };
+    case 'stopped all':
+      return { what: 'stopped all', who: one.by, ...when };
     case 'cleared':
       return { what: 'begun anew', ...when };
     case 'named':

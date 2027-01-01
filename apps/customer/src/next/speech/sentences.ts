@@ -42,6 +42,10 @@ export const SENTENCES = {
     'This isn’t a till sale.': 'Esta venta no es de la caja.',
     'Scan in Pay': 'Escanear con Pay',
     'Press Scan in Pay, or open the link.': 'Tocá Escanear en Pay, o abrí el enlace.',
+    'Hold their phone to the back of this one, or let them scan.': 'Acercá su teléfono a la parte de atrás de este, o que escanee.',
+    'Their phone has the bill.': 'Su teléfono ya tiene la cuenta.',
+    'NFC is off on this phone. Let them scan, or switch it on in its settings.':
+      'El NFC de este teléfono está apagado. Que escanee, o prendelo en los ajustes.',
     'Open the link to pay.': 'Abrí el enlace para pagar.',
     'Copy link': 'Copiar enlace',
     Copied: 'Copiado',
