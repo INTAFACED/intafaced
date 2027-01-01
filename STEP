@@ -1,6 +1,26 @@
-await t.go('/markets'); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/Your account/}).first().click(); await page.waitForTimeout(2000);
-await page.getByText('Notifications', { exact: true }).first().click(); await page.waitForTimeout(3000);
-await t.snap('l-tell2');
+await page.addInitScript(() => {
+  const b = (u) => btoa(String.fromCharCode(...new Uint8Array(u))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  let sub = null;
+  const make = async () => {
+    let kept = localStorage.getItem('standin');
+    if (!kept) {
+      const k = await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'}, true, ['deriveBits']);
+      kept = JSON.stringify({ endpoint: 'https://fcm.googleapis.com/fcm/send/standin-' + b(crypto.getRandomValues(new Uint8Array(12))), p256dh: b(await crypto.subtle.exportKey('raw', k.publicKey)), auth: b(crypto.getRandomValues(new Uint8Array(16))) });
+      localStorage.setItem('standin', kept);
+    }
+    const s = JSON.parse(kept);
+    return { endpoint: s.endpoint, expirationTime: null, options: {}, toJSON: () => ({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }), unsubscribe: async () => { localStorage.removeItem('standin'); return true; }, getKey: () => null };
+  };
+  Object.defineProperty(Notification, 'permission', { get: () => 'granted', configurable: true });
+  Notification.requestPermission = async () => 'granted';
+  if (self.PushManager) {
+    PushManager.prototype.subscribe = async () => make();
+    PushManager.prototype.getSubscription = async () => (localStorage.getItem('standin') ? make() : null);
+  }
+});
+await page.reload(); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:/Your account/}).first().click().catch(()=>{}); await page.waitForTimeout(2000);
+await page.getByText('Notifications', { exact: true }).first().click().catch(()=>{}); await page.waitForTimeout(3000);
+await t.snap('l-tell3');
 const s = await page.locator('body').innerText();
-return { url: page.url(), p: await page.evaluate(()=>Notification.permission), s: s.slice(s.indexOf('What happened')) };
+return { p: await page.evaluate(()=>Notification.permission), s: s.slice(s.indexOf('What happened'), s.indexOf('What happened')+900) };
