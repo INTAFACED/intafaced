@@ -1,17 +1,1 @@
-t = await open('phone');
-const ask = async (q) => { await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(400); await t.ask(q); await t.draws?.(6);
-  return await t.page.evaluate(()=>{ const i=[...document.querySelectorAll('input,textarea')].find(i=>i.offsetParent!==null&&i.value); let e=i; if(!e) return '(no field)';
-    while(e.parentElement && e.parentElement!==document.body && (e.innerText||'').trim().length<25) e=e.parentElement; return (e.innerText||'').replace(/\n+/g,' | ').slice(0,550); }); };
-const run = async (list, tag) => { const out=[]; let n=0; for (const q of list) { const a = await ask(q); n++; await t.snap(`n-${tag}-${n}`); out.push(`${n}. ${q} => ${a}`); } return out.join('\n'); };
-await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(800);
-for (let i=0;i<3;i++){ const c=t.page.getByRole('button',{name:/^(Close|Back|Cancel)/}); if(!(await c.count())) break; await c.last().click().catch(()=>{}); await t.draws?.(8); }
-const out=[];
-for (let k=0;k<2;k++){
-  await ask('can i pay my rent');
-  const b=t.page.getByRole('button',{name:/^Move \$/}).last(); const before=await b.innerText(); await b.click(); await t.draws?.(10);
-  const x=(await t.page.locator('body').innerText()).replace(/\n+/g,' | ');
-  out.push(before+' -> '+(x.match(/Take \$[\d,.]+ out of trading\. \$[\d,.]+ arrives/)||['(no review): '+x.slice(-300)])[0]+' | '+(x.match(/Hold to withdraw \$[\d,.]+/)||[''])[0]);
-  await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(800);
-  for (let i=0;i<3;i++){ const c=t.page.getByRole('button',{name:/^(Close|Back|Cancel)/}); if(!(await c.count())) break; await c.last().click().catch(()=>{}); await t.draws?.(8); }
-}
-return out.join('\n');
+return kit.day('trade', { home, user: () => user, print });
