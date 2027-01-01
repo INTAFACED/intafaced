@@ -1,6 +1,7 @@
 const lap=await open('laptop'); t=lap; const q=lap.page;
-await q.goto('https://app.local-test.invalid/my/limits'); await q.waitForTimeout(7000);
-await q.getByRole('button',{name:'Let payments go again'}).click(); await q.waitForTimeout(5000);
-const a=(await q.locator('body').innerText()).slice(-700);
-const h=q.getByRole('button',{name:/Hold|Let payments go|Confirm/}).last(); const box=await h.boundingBox(); await q.mouse.move(box.x+box.width/2, box.y+box.height/2); await q.mouse.down(); await q.waitForTimeout(2200); await q.mouse.up(); await q.waitForTimeout(5000);
-return [a, '===', (await q.locator('body').innerText()).slice(-700), JSON.stringify(await kit.pressable(q)).slice(0,700)];
+await q.goto('https://app.local-test.invalid/money'); await q.waitForTimeout(7000);
+await lap.ask('sell ETH at a price from my wallet'); await q.waitForTimeout(2500);
+const a=(await q.locator('body').innerText()).slice(0,600);
+await q.keyboard.press('Escape'); await q.getByRole('button',{name:/^Ethereum 0\.001/}).click(); await q.waitForTimeout(6000);
+await lap.snap('g-eth');
+return [a, '===', (await q.locator('body').innerText()).slice(-1500), JSON.stringify(await kit.pressable(q)).slice(-1200), q.url().replace(/#.*/,'')];
