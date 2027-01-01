@@ -2475,9 +2475,17 @@ async function fitsItsMinute(flag) {
     low += (much * ((much > 0n ? least : most) - was)) / UNIT;
     high += (much * ((much > 0n ? most : least) - was)) / UNIT;
   };
-  for (const { token, total } of (record.rest?.spotClearinghouseState ?? record.ws.spotState.spotState).balances) {
+  // Every coin the sum above counts: on the account, staked, and lent or owed. With portfolio margin the balances already hold what is lent and owed.
+  const held = new Map(),
+    add = (token, much) => held.set(token, (held.get(token) ?? 0n) + much),
+    staked = record.rest?.delegatorSummary;
+  for (const { token, total } of (record.rest?.spotClearinghouseState ?? record.ws.spotState.spotState).balances) add(token, dec(total));
+  add(150, dec(staked?.delegated) + dec(staked?.undelegated) + dec(staked?.totalPendingWithdrawal));
+  if (flag.mode !== 'portfolioMargin')
+    for (const [token, lent] of record.rest?.borrowLendUserState?.tokenToState ?? [])
+      add(Number(token), dec(lent?.supply?.value) - dec(lent?.borrow?.value));
+  for (const [token, much] of held) {
     const pair = metaRaw.spotMeta.universe.find((one) => one.tokens[0] === token && one.tokens[1] === 0)?.name,
-      much = dec(total),
       was = marks.get(pair);
     if (!was || much === 0n || (absB(much) * was) / UNIT < UNIT) continue;
     await moves(pair, much, was);
