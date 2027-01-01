@@ -37,12 +37,15 @@ fn open(bank: &PretendBank) -> Option<Kit> {
     }
     Some(k)
 }
+fn list(answer: Json) -> Vec<Json> {
+    match answer {
+        Json::Array(rows) => rows,
+        _ => Vec::new(),
+    }
+}
 /// The code that this pretend shop shows now.
 fn code_of(k: &Kit, name: &str) -> String {
-    let Json::Array(codes) = call(k, HOLDER, CUSTOMER, "bankPay.shopCodes", &Json::Null).ok()
-    else {
-        panic!("no codes")
-    };
+    let codes = list(call(k, HOLDER, CUSTOMER, "bankPay.shopCodes", &Json::Null).ok());
     text(
         codes.iter().find(|c| text(c, "name") == name).unwrap(),
         "code",
@@ -270,8 +273,6 @@ fn a_frozen_account_pays_no_shop_and_what_waited_never_leaves_later() {
     assert_eq!(has(&k, HOLDER), "39");
 }
 fn pay_stage(k: &Kit, id: &str) -> Json {
-    let Json::Array(orders) = call(k, HOLDER, CUSTOMER, "bankPay.orders", &Json::Null).ok() else {
-        panic!("no orders")
-    };
+    let orders = list(call(k, HOLDER, CUSTOMER, "bankPay.orders", &Json::Null).ok());
     orders.into_iter().find(|o| text(o, "id") == id).unwrap()
 }

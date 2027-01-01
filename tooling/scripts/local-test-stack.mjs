@@ -2174,6 +2174,7 @@ function transferPart() {
     'bank',
     'bank-book',
     'incoming',
+    'shops',
   ]);
 }
 
