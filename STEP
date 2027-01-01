@@ -26,9 +26,7 @@ const send = async (amount, shot) => {
   return true;
 };
 return { p, text, names, seen, send }; };
-const { p: lp, text: lt, seen: ls, send: lsend } = mk(t);
-let cut = 0; await lp.route(/\/assets\/.*by-us.*\.js/, (r) => { cut++; return r.abort(); }); await lp.reload(); await kit.wait(4000);
-const ok = await lsend('7', 'b-7'); await kit.wait(5000); await t.snap('b-7-blocked'); print('BLOCKED', ok, cut, (await lt()).split('You can’t undo it').pop().slice(-600));
-print(ls.join('; ')); ls.length = 0;
-await lp.unroute(/\/assets\/.*by-us.*\.js/);
-await t.go('/money'); await kit.wait(3000); print('ROW', (await lt()).split('What moved lately')[1]?.slice(0, 400), '##', /wait|goes on|confirm/i.test(await lt())); await t.snap('b-7-row');
+const { p, text, seen } = mk(t); await t.go('/money'); await kit.wait(2500);
+const w = p.getByText(/\$7\.00 waits|waits for your signature/).filter({ visible: true }); if (!(await p.getByRole('button', { name: 'Sign it', exact: true }).filter({ visible: true }).count()) && await w.count()) { await w.first().click(); await kit.wait(1500); }
+await vis(p.getByRole('button', { name: 'Sign it', exact: true })).click(); await kit.wait(12000); await t.snap('b-7-again'); print('AGAIN', (await text()).split('Save it as a file').pop().slice(0, 500)); print(seen.join('; '));
+await t.go('/money'); await kit.wait(2500); print('MOVED', (await text()).split('What moved lately')[1]?.slice(0, 260));
