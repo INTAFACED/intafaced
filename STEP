@@ -1,1 +1,2 @@
-const w = await page.locator('body').innerText(); const i = w.indexOf('Automated trading'); print(w.slice(Math.max(0, i), i + 400)); const j = w.indexOf('Every trade'); print(w.slice(j, j + 700)); await t.snap('later')
+for (let i = 0; i < 30; i++) { const w = await page.locator('body').innerText(); if (!/It holds nothing right now/.test(w) || !/No trade yet/.test(w)) break; await new Promise(r => setTimeout(r, 10000)) }
+const w = await page.locator('body').innerText(); const i = w.indexOf('Automated trading'); print(w.slice(Math.max(0, i), i + 400)); const j = w.indexOf('Every trade'); print(w.slice(j, j + 500)); await t.snap('traded')
