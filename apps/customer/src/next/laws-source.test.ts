@@ -10162,31 +10162,26 @@ ui/night/verdict.tsx
   Uncovered → bare
   hits → hit
 ui/pay/acts.ts
-  # in your wallet, → saved.cash | saved
-  # is on its way from → arrives
+  .amount → amount ×3 | arrives | all
+  .cash → saved.cash | saved
+  .earning → saved.earning | saved
+  .name → to ×2
   .who → to ×3
   =all → add#0:lack | add#1:fee
   =before → open
   =elsewhere → pay.elsewhere
-  =go → result
   =most → most ×2
   =there → noBetter#0:of
+  =unsure → result
   =wants → amount ×3
   =who → from
-  A link with # → amount
   All # together# → total
-  Bring # from → all
-  Comes out of savings → saved.out | saved
-  In the link → amount
-  In your wallet## , after the first → have.before | have ×2 | have.after | sub#0:most | sub#1:amount
-  It costs you → fee
-  Pay # → to ×2
+  First LastAll # together# – → saved.out | saved
+  In your wallet, after the first → have.before | have ×2 | have.after | sub#0:most | sub#1:amount
   Take # → amount
-  You allow one payment of # to → amount
-  You put # aside for whoever opens → amount
-  in your wallet, # earning → saved.earning | saved
+  factsOf() sum#0 → amount | fee
   payments of # to → amount
-  titleOf() short#0 → amount ×3
+  titleOf() short#0 → amount ×2
   useComing() find#0 → to
   useComing() some#0 → from
   useLack() → sub#0:amount | sub#1:most
@@ -10209,13 +10204,13 @@ ui/pay/between.tsx
   was @# → was
 ui/pay/form.ts
   # each → same
-  # for this invoice, → amount
   # of the bill is nobody’s → left
-  .amount → amount | each
+  .amount → amount ×2 | each | noBetter#0:most | noBetter#0:left
   .toggle → add#0:p
   .who → to
   =asks → each
   =beginsLike → was
+  =left → today.left | today
   =same → who.other
   =zero → from | amount
   The shares come to # more than the bill. → neg#0:left
@@ -10224,25 +10219,29 @@ ui/pay/form.ts
   usePayForm() useState#0 → amount
 ui/pay/glass.tsx
   #ch → max·1 | max#1:value
+  .amount → amount
+  .name → was
+  .onBlur → left
+  .onChange → target.value | target
+  .value → value
   =lack → short
   =leaves → amount
   =t → target.value | target
   For → says
-  Pay → amount
   Remind Let it go → amount
+  Sure() factsOf#1 → most
+  Sure() mustSays#1 → to
+  Sure() → waits
   You , not in it → shares
   Your part → each
   of=<Before → before
-  onBlur=<input → left
   onChange=<input → target.value ×2 | target ×4
   onClick=<button → add#0:p ×2
   paid .id → before
   pay . → filled
   value=<Share → shares.each | shares
   value=<input → value
-  was @# → was
   …For → x.amount
-  …Your wallet asks times, once for each payment. → waits | most
   …of # is in# They ask for this → got | amount
 ui/pay/here.ts
   useAsksMe() filter#0 → cut
@@ -10250,6 +10249,8 @@ ui/pay/here.ts
 ui/pay/lines.tsx
   .flexGrow → amount
 ui/pay/phone.tsx
+  .amount → amount
+  .name → was
   =done → done | max·0
   =lack → short
   =share → shares.each | shares
@@ -10257,14 +10258,14 @@ ui/pay/phone.tsx
   =stands → needs
   =t → target.value | target
   By link → x.amount | says
-  Not sent Look at this one first Look once, then hold to send → waits | most
-  Pay → amount
   Remind Let it go → amount
-  Was @# → was
+  Sure() factsOf#1 → most
+  Sure() mustSays#1 → to
+  Sure() → waits
   You , not in it → shares
   of # is in# They ask for this → each
   of=<Before → before
-  onChange=<input → target.value ×2 | target ×4
+  onChange=<input → target.value ×3 | target ×5
   paid .id → before
   press=<Hit → add#0:p
   …of # is in# They ask for this → got | amount
@@ -10278,12 +10279,18 @@ ui/pay/shares.ts
   sharesOf() set#1 → add#0:one | add#1:CENT
 ui/pay/words.ts
   # of → got
-  # to → amount
+  .amount → amount ×2
+  .paid → add#1:amount
+  .waits → waits
+  .was → was ×2
+  =each → each
+  =last → each
+  =missed → each
   =moneyOf → amount
-  =next → each
+  =next → each ×2
+  =nothingMoved → each | cut
   =owedOf → sub#0:amount
   =sum → x
-  @# is called @ → was
 ui/phone-around/arrives.ts
   translate(#px, → left ×2
 ui/phone-around/figures.ts
@@ -11764,6 +11771,11 @@ ui/rooms/card/trouble.tsx
   =others → here
   Included: merchant, → amount
   onChange=<textarea → target.value | target
+ui/rooms/family.tsx
+  .after → sub#0:has | sub#1:takes
+  .missing → sub#0:takes | sub#1:has
+  =brief → of
+  =canUse → noBetter#0:of
 ui/rooms/get-paid/buying.tsx
   # refunded# → amount
   =mine → buys
@@ -11837,8 +11849,7 @@ ui/rooms/pay/bring.tsx
 ui/rooms/pay/camera.tsx
   =ratio → min·1 | max#0:videoWidth | max#1:videoHeight
 ui/rooms/pay/flowing.tsx
-  # left after this. → sub#0:most | sub#1:leaves
-  .amount → amount
+  .amount → amount | sub#0:most | sub#1:leaves
   .from → from
   .to → to
   =most → most
@@ -11852,9 +11863,8 @@ ui/rooms/pay/laptop.tsx
   more=<Title → sum
   of=<OpenOnes → open
 ui/rooms/pay/parts.tsx
-  # more is in Spending. → besides
   # more than your wallet ba → lack
-  .amount → sub#0:most | sub#1:saved | saved
+  .amount → saved ×2 | sub#0:most | sub#1:saved | besides
   =besides → amount
   =day → today
   =lack → asked.amount
@@ -11863,11 +11873,11 @@ ui/rooms/pay/parts.tsx
   =today → today
   =useHasCard → closed
   Bill Cancel Done → amount
+  CanSend() canUse#0 → left | most
   Formerly @# → was
   Hold to pay # → amount
   Hold to retry # → amount
   Send #to → amount
-  You can send now → left | most
   onChange=Pay to → target.value | target
   to # → to
 ui/rooms/pay/phone.tsx
@@ -12009,64 +12019,65 @@ ui/rooms/things.ts
 ui/rooms/till-sound.tsx
   ring() → frequency.value | gain ×3
   useTillSound() useState#0 → value
+ui/rooms/till/again.tsx
+  =came → value
+  SellAgain() cash#0 → amount
+  aria-pressed=<button → amount ×3
+  key=<button → amount
+  soldBefore() → plain#0:amount
 ui/rooms/till/counter.tsx
-  =amount → typed
-  Show code for# → amount
-  onChange=<input → target.value | target
-  onChange=Amount in dollars → target.value | target
+  .amount → amount
+  =amount → amount
+  onChange=<input → target.value ×2 | target ×2
   pick=<SellAgain → amount
-  price() → plain#0:amount
+  price() → amount
   sale/# → done
 ui/rooms/till/dollars.tsx
-  # of it is earning in savi → saved
+  .amount → saved
   =suppliersPaid → cut
   =useSimulated → value
-  Arrived → amount
-  In your wallet → most
+  USDC##. ## → amount
+  …USDC##. ## → most
 ui/rooms/till/sale.tsx
-  # more came → amount
+  .amount → amount ×6 | back | backComing | left | sub#0:left | sub#1:part | noBetter#0:amount
   .card → amount
   .wallet → amount
+  =amount → left
   =asking → lost
   =came → amount
   =cents → plain#0:amount
+  =fits → left
   =gone → value
   =lies → amount
   =off → short
   =offered → amount ×2
   =page → value
   =paid → value.buys | value
+  =part → amount
   =practice → value
-  =result → left
   =returned → amount
   =spend → value
   =unread → min#0:at
-  Hold to pay# → amount
-  Hold to refund# → left
-  Not paid yet. Your wallet hasn’t got → amount
+  Return() useEffect#1 → left
   Seller() → value
-  Spending has Your wallet has → noBetter#0:amount
   amount=<Ticket → amount ×2
-  …: not paid. → amount
-  …back in Spending back in your wallet returned → back
-  …going back → backComing
-  …more is coming in for this sale. → amount
+  go=<Hold → left ×2
+  onChange=<input → target.value | target
+ui/rooms/till/they-read.tsx
+  .amount → amount
 ui/rooms/till/ticket.tsx
   Ticket() cash#0 → amount
-  onFocus=Payment link → target
+  onFocus=<input → target
 ui/rooms/till/today.tsx
-   be missing here. more came that isn’t a sale. Give it back. → amount
-  # given back → back
+  .amount → back | owed
   .kept → sub#0:took | sub#1:returned
+  .returned → returned
+  .taken → took
   =day → value
   =owed → add#1:left
   =returned → add#0:back | add#1:backComing
   =took → amount
-  Newest today Today → kept
-  not paid, the network took it back → amount
-  taken, # given back → returned
-  · # taken, → took
-  …more came that isn’t a sale. Give it back. → owed
+  Today() cash#0 → kept | amount ×2
 ui/safe/picture.tsx
   .insetInlineStart → from
   .price → market | price
@@ -12877,14 +12888,14 @@ ui/night/missing.tsx → 0 | 4
 ui/night/picture.tsx → 0 | 2
 ui/night/rows.tsx → 0 | 6
 ui/night/verdict.tsx → 2 | 3
-ui/pay/acts.ts → 0 | 10
+ui/pay/acts.ts → 6 | 10
 ui/pay/all-between.ts → 1 | 0
 ui/pay/between.tsx → 1 | 2
 ui/pay/form.ts → 3 | 2
 ui/pay/glass.tsx → 2 | 6
-ui/pay/phone.tsx → 4 | 9
+ui/pay/phone.tsx → 5 | 9
 ui/pay/shares.ts → 1 | 0
-ui/pay/words.ts → 0 | 2
+ui/pay/words.ts → 0 | 4
 ui/phone-around/arrives.ts → 1 | 0
 ui/phone-around/guide.ts → 1 | 0
 ui/phone-around/live.ts → 0 | 4
@@ -12935,6 +12946,7 @@ ui/rooms/card/refill.tsx → 2 | 2
 ui/rooms/card/shop-pass.tsx → 0 | 6
 ui/rooms/card/state.ts → 3 | 11
 ui/rooms/card/trouble.tsx → 1 | 1
+ui/rooms/family.tsx → 0 | 4
 ui/rooms/get-paid/buying.tsx → 1 | 4
 ui/rooms/get-paid/kit.tsx → 0 | 1
 ui/rooms/get-paid/offer.tsx → 1 | 4
@@ -12959,9 +12971,11 @@ ui/rooms/shop/book.tsx → 0 | 2
 ui/rooms/shop/shop.feature.ts → 0 | 1
 ui/rooms/shop/shop.tsx → 0 | 5
 ui/rooms/till-sound.tsx → 1 | 0
-ui/rooms/till/counter.tsx → 0 | 1
+ui/rooms/till/again.tsx → 1 | 0
+ui/rooms/till/counter.tsx → 2 | 1
 ui/rooms/till/dollars.tsx → 0 | 2
-ui/rooms/till/sale.tsx → 21 | 15
+ui/rooms/till/sale.tsx → 22 | 14
+ui/rooms/till/they-read.tsx → 0 | 2
 ui/rooms/till/today.tsx → 1 | 1
 ui/safe/picture.tsx → 1 | 7
 ui/sheet/engine.ts → 21 | 7
