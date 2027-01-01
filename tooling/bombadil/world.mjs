@@ -53,7 +53,9 @@ export async function world({ kit, owner, jar, kept, mood = 'all', start = 'day'
 
   async function direct(intent) {
     const by = { role: 'agent', address: agent.address };
-    const prepared = await exchange('/prepare', { account, signer: by, intent });
+    const prepared = await exchange('/prepare', { account, signer: by, intent }).catch((e) => {
+      throw new Error(`${e.message} (${intent.kind} ${intent.side ?? ''} ${intent.amount ?? ''} ${intent.symbol ?? ''} ${intent.clientOrderKey ?? ''})`);
+    });
     const { domain, types, primaryType, message } = prepared.typedData;
     const signature = await signer.signTypedData({ domain, types, primaryType, message });
     return exchange('/submit', { prepared, signature: { digest: prepared.digest, signature, signedBy: agent.address } });
