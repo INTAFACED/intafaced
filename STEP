@@ -9,8 +9,9 @@ globalThis.ask = async (q)=>{ await page.keyboard.press('Control+k'); await page
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0]); } };
 globalThis.hold = async (name,ms=1500)=>{ const x=b(name); await x.click({delay:ms,timeout:6000}); await page.waitForTimeout(2500); return 'HELD '+name+': '+await diff(); };
 globalThis.fill = async (name,v)=>{ const x=(typeof name==='string'?page.getByLabel(name):page.getByRole('textbox',{name})).filter({visible:true}).last(); await x.fill(v); return 'FILLED '+name+'='+v+': '+await diff(); };
-await go1(()=>hold(/^Hold to buy/)); await t.snap('bought');
-await go1(()=>at('/coin/ETH',1800));
-await go1(()=>press(/^Sell/)); await t.snap('sellform');
-await go1(()=>press('Half')); 
-await go1(()=>press('Review')); await t.snap('sellrev');
+await go1(()=>at('/coin/ETH',300));
+await go1(()=>press('Sell')); await go1(()=>press('All of it')); await go1(()=>press('Review')); await go1(()=>hold(/^Hold to sell/));
+await go1(()=>at('/coin/ETH',300)); await go1(()=>press('Buy')); await go1(()=>press('At a price')); 
+await go1(async()=>{ await page.locator('input:visible').last().waitFor(); const n=await page.getByRole('textbox').filter({visible:true}).evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder||'?')+'='+e.value)); return n.join(' ; ')});
+await go1(()=>fill(/You pay/,'5')); await go1(()=>fill(/You pay/,'50')); await t.snap('buyat');
+await go1(()=>press('Review')); await t.snap('buyatrev');
