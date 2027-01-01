@@ -1,4 +1,3 @@
-globalThis.rpc = async (method, params) => (await (await fetch('http://127.0.0.1:17531', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result;
-await rpc('anvil_setBalance', [taker, '0x2386f26fc10000']); print('gas ' + (await rpc('eth_getBalance', [taker, 'latest'])));
-await op.bringToFront(); await op.evaluate(() => { navigator.clipboard.writeText = async (x) => { window.__c = x; }; }); await op.getByRole('button', { name: 'Copy link' }).last().click(); await op.waitForTimeout(500); globalThis.lnk = await op.evaluate(() => window.__c); globalThis.safe = /0x[0-9a-fA-F]{40}/.exec(lnk)?.[0]; print('LINK ' + lnk);
-const q = mm.t.page; await q.bringToFront(); await q.goto(lnk); await q.waitForTimeout(3500); print((await txt(q)).slice(-700)); print((await q.getByRole('button').allInnerTexts()).slice(-8).join(' / ').replace(/\n/g, ' '));
+const q = mm.t.page; await q.getByRole('button', { name: 'Save', exact: true }).last().click(); for (let i = 0; i < 4; i++) { await q.waitForTimeout(1500); const a = await mm.yes(); print('ASKS ' + String(a).slice(0, 450)); if (!a) break; }
+await q.bringToFront(); await q.waitForTimeout(2500); const x = await txt(q); print(x.slice(x.indexOf('People you help')).slice(0, 1100)); await mm.t.snap('helped');
+print(await q.locator('input').evaluateAll((a) => a.map((e) => e.getAttribute('aria-label') + ':' + e.type).join(' | ')));
