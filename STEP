@@ -1,5 +1,6 @@
 const ph = await open('phone'), p = ph.page;
-const probe = () => p.evaluate(()=>{const s=document.querySelector('.ph .scene'), sh=document.querySelector('.ph .sh'); return {card: 'card' in document.documentElement.dataset, covered: document.querySelector('.ph')?.hasAttribute('data-covered'), scene: s && getComputedStyle(s).filter, sheet: sh && getComputedStyle(sh).filter}});
-await ph.snap('p-wallet-card'); const open_ = await probe();
-await p.locator('dialog.glass.over button.ov-x').click(); await ph.draws(40); const shut = await probe(); await ph.snap('p-wallet-card-shut');
-return { open_, shut };
+const probe = () => p.evaluate(()=>({tunes: document.querySelector('.ph')?.hasAttribute('data-tunes'), tuner: !!document.querySelector('.ph > .tuner'), dock: (d=>d&&[getComputedStyle(d).opacity,getComputedStyle(d).translate, getComputedStyle(d).pointerEvents])(document.querySelector('.ph .dock'))}));
+await p.keyboard.press('Escape'); await ph.draws(30);
+await p.goto(new URL('/home?colours=1', p.url()).href); await new Promise(r=>setTimeout(r,6000)); await ph.draws(30); await ph.snap('p-colours'); const on = await probe();
+await p.keyboard.press('Escape'); await ph.draws(40); const off = await probe(); await ph.snap('p-colours-off');
+return { on, off };
