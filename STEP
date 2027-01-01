@@ -1,6 +1,9 @@
-await page.getByRole('button',{name:'Go on'}).click().catch(()=>{}); await page.waitForTimeout(2000);
-await t.snap('l-frozen-list');
-await page.locator('button:visible',{hasText:/\$829\.00 in savings/}).first().click(); await page.waitForTimeout(6000); await t.snap('l-frozen-savings');
-let s=await page.locator('body').innerText(); print(page.url().replace(/0x[0-9a-fA-F]{40}/g,'[a]'), s.slice(s.indexOf('Activity')+8, s.indexOf('Activity')+700).replace(/\n+/g,' / '));
-await t.go('/money'); await page.waitForTimeout(5000); await t.snap('l-frozen-money'); s=await page.locator('body').innerText(); print((s.match(/You can spend[^]{0,250}/)||s.match(/Your account is frozen[^]{0,300}/)||[''])[0].replace(/\n+/g,' / '));
-const p=(await open('phone')).page; await p.reload(); await p.waitForTimeout(8000); s=await p.locator('body').innerText(); print('PHONE', p.url().replace(/0x[0-9a-fA-F]{40}/g,'[a]'), s.slice(0,600).replace(/\n+/g,' / '));
+const p=(await open('phone')).page; 
+await p.locator('input:visible').last().fill('trader_0709df812e70'); await p.getByRole('button',{name:'Send code'}).first().click(); await p.waitForTimeout(8000);
+const fs = await import('node:fs'); const path = await import('node:path');
+const line = fs.readFileSync(path.join(kit.here.state,'email-outbox.log'),'utf8').split('\n').filter(l=>l.includes('purpose=login-code ')).at(-1);
+const code = /\bcode=(\d{6})\b/.exec(line)[1];
+await p.locator('input:visible').last().fill(code); await p.waitForTimeout(1000); await p.getByRole('button',{name:'Sign in',exact:true}).last().click().catch(()=>{}); await p.waitForTimeout(12000);
+await p.getByRole('button',{name:'Go on'}).click().catch(()=>{}); await p.waitForTimeout(5000);
+const ph = await open('phone'); await ph.snap('p-frozen-list');
+let s=await p.locator('body').innerText(); print(p.url().replace(/0x[0-9a-fA-F]{40}/g,'[a]'), (s.match(/Your account is frozen[^]{0,900}/)||[''])[0].replace(/0x[0-9a-fA-F]{40}/g,'[a]').replaceAll(code,'[c]').replace(/\n+/g,' / '));
