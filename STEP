@@ -6,9 +6,9 @@ const pbuy=async(side,kind)=>{await closeP(); await pp.getByRole('button',{name:
 const dl=()=>pp.getByRole('dialog').last();
 const review=async(name)=>{await dl().getByRole('button',{name:/^Review/}).click(); await pp.waitForTimeout(6000); await t.snap(name+'-review'); print((await top()).slice(0,1300));};
 const phold=async(name)=>{const b=dl().getByRole('button',{name:/^Hold/}); await b.scrollIntoViewIfNeeded(); await b.hover(); await pp.mouse.down(); await pp.waitForTimeout(2300); await pp.mouse.up(); await pp.waitForTimeout(24000); await t.snap(name+'-after'); print((await top()).slice(0,900)); print('sent', sent.splice(0).join(' '));};
-await pbuy('Buy','Regularly');
-await dl().getByRole('textbox',{name:/You pay/}).fill('5.55'); await pp.waitForTimeout(3000);
-await t.snap('p-weekly'); await review('p-weekly'); await phold('p-weekly');
-await pbuy('Buy','At a price');
-await dl().getByRole('textbox',{name:/You pay/}).fill('11.11'); await dl().getByRole('textbox',{name:/At or below/}).fill('1400'); await pp.waitForTimeout(3000);
-await t.snap('p-price'); await review('p-price'); await phold('p-price');
+await pbuy('Sell','If it falls');
+const tb=dl().getByRole('textbox'); print((await tb.count()));
+await tb.nth(0).fill('0.0111'); await tb.nth(1).fill('1250'); await pp.waitForTimeout(3000);
+await t.snap('p-stop'); await review('p-stop'); await phold('p-stop');
+await closeP(); await t.go('/money'); await pp.waitForTimeout(6000);
+const x=await pp.locator('body').innerText(); const a=x.indexOf('On our own network:'); print(x.slice(a,a+900));
