@@ -1,16 +1,3 @@
-const W = kit.within, sec = (x) => new Promise((r) => setTimeout(r, x * 1000));
-const p = ph.page; const c = globalThis.arm ??= await p.context().newCDPSession(p);
-await W(5000, c.send('Debugger.enable'), 'enable late');
-await p.evaluate(() => localStorage.setItem('if.speech', 'es'));
-const catchIt = async (n) => {
-  for (let i = 0; i < 12; i++) { if (!(await W(4000, p.evaluate(() => 1), 'stuck').then(() => 1, () => 0))) {
-    print(n, 'STUCK at', i);
-    for (let k = 0; k < 6; k++) { const got = new Promise((r) => c.once('Debugger.paused', r)); c.send('Debugger.pause').catch(() => {}); const e = await W(4000, got, 'never paused').catch((x) => { print(x.message); });
-      if (e) { print('STACK ' + e.callFrames.slice(0, 20).map((f) => `${f.functionName || '(anon)'}@${f.url.split('/').pop()}:${f.location.lineNumber + 1}:${f.location.columnNumber}`).join(' < '));
-        for (const f of e.callFrames.slice(0, 2)) for (const s of f.scopeChain.filter((x) => x.type === 'local' || x.type === 'block')) print('  ' + s.type + ' ' + (await c.send('Runtime.getProperties', { objectId: s.object.objectId, ownProperties: true })).result.map((x) => x.name + '=' + String(JSON.stringify(x.value?.value ?? x.value?.description ?? null)).slice(0, 160)).join(', ').slice(0, 1200));
-      }
-      await c.send('Debugger.resume').catch(() => {}); await sec(0.3); }
-    return true; } await sec(0.5); }
-  print(n, 'answers'); return false;
-};
-(await catchIt('as it was')) || (await p.setViewportSize({ width: 390, height: 844 }), await catchIt('narrow')) || (await p.setViewportSize({ width: 1710, height: 980 }), await catchIt('wide')) || (await p.reload().catch(() => {}), await catchIt('reloaded'));
+const p = ph.page;
+const got = await kit.within(8000, p.evaluate(() => [...(globalThis.stillEnglish ?? [])].filter((x) => x.length > 25).sort((a, b) => b.length - a.length).slice(0, 120)), 'no answer').catch((e) => [e.message]);
+print(JSON.stringify(got));
