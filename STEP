@@ -1,4 +1,0 @@
-print(kit.bookLine(await kit.venueBook(user)));
-const phone = await home('phone');
-print(await phone.ask('what do i have open'));
-print(await phone.snap('after-close'));
