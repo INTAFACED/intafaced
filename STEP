@@ -1,11 +1,8 @@
-const https = await import('node:https'), fs = await import('node:fs');
-const dir = process.env.RUNNER_TEMP + '/door/'; globalThis.heard = [];
-const html = `<!doctype html><meta name=viewport content="width=device-width"><body style="font:28px system-ui;padding:40px 20px"><button id=mk style="font-size:28px">Make</button> <button id=us style="font-size:28px">Use</button><p id=st></p><script>
-const tell=(w)=>{st.textContent=w;fetch('/said',{method:'POST',body:w})};let id;const r=()=>crypto.getRandomValues(new Uint8Array(32));tell('open');
-mk.onclick=async()=>{tell('asked');try{const c=await navigator.credentials.create({publicKey:{rp:{name:'INTAFACED wallet'},user:{id:r(),name:'wallet',displayName:'Your wallet'},challenge:r(),pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection:{residentKey:'required',userVerification:'required'},attestation:'none'}});id=c.rawId;tell('made '+c.response.getPublicKeyAlgorithm())}catch(e){tell('no '+e)}};
-us.onclick=async()=>{tell('asked again');try{const c=await navigator.credentials.get({publicKey:{challenge:r(),allowCredentials:[{type:'public-key',id}],userVerification:'required'}});tell('used, signature of '+c.response.signature.byteLength+' bytes')}catch(e){tell('no '+e)}}</script>`;
-const srv = https.createServer({ key: fs.readFileSync(dir + 'key.pem'), cert: fs.readFileSync(dir + 'cert.pem') }, async (q, a) => { if (q.method === 'POST') { let b = ''; for await (const c of q) b += c; heard.push(b); return a.end(); } a.writeHead(200, { 'content-type': 'text/html' }).end(html); });
-await new Promise((d) => srv.listen(8443, '0.0.0.0', d));
-await P.open(kit.PUBLIC + ':8443/'); for (let i = 0; i < 20 && !heard.includes('open'); i++) await nap(400);
-await nap(500); await P.press('Make', { seconds: 4 }); await nap(3000);
-await S('17-make'); print(heard.join(' | ')); print('safari', (await labels()).slice(0, 500)); print('springboard', (await labels('com.apple.springboard')).slice(0, 500));
+const s0 = Date.now(), at = () => ((Date.now() - s0) / 1000).toFixed(1); const SB = 'com.apple.springboard';
+const until = async (w, ms) => { const e = Date.now() + ms; while (Date.now() < e) { if (heard.some((h) => h.startsWith(w))) return true; await nap(250); } return false; };
+await P.press('Add Passkey', { app: SB, seconds: 4 }); await nap(1200); await P.face();
+print('made', await until('made', 12000), heard.at(-1), at()); 
+if (!heard.some((h) => h.startsWith('made'))) { await S('18-stuck'); print((await labels(SB)).slice(0, 500)); return; }
+await nap(1200); await P.press('Use', { seconds: 4 }); await nap(2500); await S('18-use'); print((await labels(SB)).slice(0, 400), at());
+await P.face(); if (!(await until('used', 4000))) { await P.press('Continue', { app: SB, seconds: 2 }).catch((e) => print(e.message)); await P.press('Sign In', { app: SB, seconds: 1 }).catch(() => {}); await nap(1000); await P.face(); }
+print('used', await until('used', 10000), heard.join(' | '), at()); await S('19-used');
