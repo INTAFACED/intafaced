@@ -1,12 +1,6 @@
-const txt=async()=>(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
 await page.keyboard.press('Escape');
-await page.waitForTimeout(1500);
-print((await txt()).slice(0,900));
-await t.snap('a4-limit-set');
-const b=page.getByRole('button',{name:/Got it/}); if(await b.count()) { await b.first().click(); await page.waitForTimeout(3000); }
-print('AFTER', (await txt()).slice(0,900));
-await t.go('/desk').catch(e=>print('go: '+e.message));
-await page.waitForTimeout(3000);
-await t.snap('a5-desk-held');
+await page.getByRole('button',{name:'Desk'}).or(page.getByRole('link',{name:'Desk'})).first().click();
+await page.waitForTimeout(6000);
+print(page.url());
 print('DESK', (await page.locator('[aria-label^="Order for"]').first().innerText().catch(e=>e.message)).replace(/\n+/g,' | '));
+await t.snap('a5-desk-held');
