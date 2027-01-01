@@ -1,0 +1,5 @@
+globalThis.txt = async (p, n = 900) => (await p.locator('body').innerText()).replace(/\n+/g, ' / ').replace(/0x\w{6,}/g, '0x…').slice(0, n);
+globalThis.days = []; globalThis.hear = (p) => p.on('response', async (r) => { if (/personal-pay|\/money\/|payYourself|pay-yourself/i.test(r.url()) && r.status() < 400) { const s = await r.text().catch(() => ''); for (const m of s.matchAll(/"(?:day|ward|today)":\{[^{}]*(?:\[[^\]]*\])?[^{}]*\}/g)) { const l = m[0].slice(0, 300); if (!days.some((d) => d.endsWith(l))) days.push(new Date().toISOString().slice(11, 19) + ' ' + new URL(r.url()).pathname + ' ' + l); } } });
+hear(page); await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(3000); print('BEFORE', days.join('\n')); days.length = 0;
+print('out', await t.out(2000)); print('just after', (await txt(page, 400)));
+await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(5000); print('MONEY', await txt(page, 900)); print('DAYS', days.join('\n')); await t.snap('money-after');
