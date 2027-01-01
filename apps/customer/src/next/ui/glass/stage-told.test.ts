@@ -1130,7 +1130,7 @@ describe('what waits on a coin is counted when somebody asks what a move does', 
     expect(answer(live([split]))?.foot).toContain('before fees');
   });
   it('what can be lost begins with the stop of the coin', () => {
-    expect(title(both, 'how much can i lose on xrp')).toBe('From now, your XRP can lose about $1,498.95 at its stop loss');
+    expect(title(both, 'how much can i lose on xrp')).toBe('From now, your XRP can lose about $1,498.96 at its stop loss');
   });
   // Catches: "$52.56" over coins of $25.74 and $26.81, and "$50.73" over $25.45 and $25.29 (both seen on 31 Dec 2026, play money).
   it('what coins can lose at their stop losses is the sum of the lines under it, to the cent', () => {
@@ -1157,10 +1157,11 @@ describe('what waits on a coin is counted when somebody asks what a move does', 
       );
       return [/about (\S+) at/.exec(said?.title ?? '')?.[1], ...(said?.lines.map((l) => l.text) ?? [])];
     };
-    expect(lose('25.744', '26.814')).toEqual(['$52.55', '−$25.74', '−$26.81']);
+    expect(lose('25.744', '26.814')).toEqual(['$52.57', '−$25.75', '−$26.82']);
     expect(lose('25.445', '25.285')).toEqual(['$50.74', '−$25.45', '−$25.29']);
+    // Each as on its own page, where a loss goes up to the next cent (#21962).
     // Those that share the last line are in it with the cents they would have alone.
-    expect(lose(...Array<string>(8).fill('1.004'))).toEqual(['$8.00', ...Array<string>(5).fill('−$1.00'), '−$3.00']);
+    expect(lose(...Array<string>(8).fill('1.004'))).toEqual(['$8.08', ...Array<string>(5).fill('−$1.01'), '−$3.03']);
   });
 });
 

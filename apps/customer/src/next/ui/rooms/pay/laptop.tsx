@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore, type JSX } from 'react';
 import type { Dec } from '../../../plug.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
+import type { Page } from '../../columns/trail.ts';
 import { useKnown, useOpen, usePlug } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
 import { Title } from '../../glass/parts.tsx';
@@ -65,6 +66,18 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   useEffect(() => {
     if (kind === 'to' && id) set((was) => ({ n: (was?.n ?? 0) + 1, asked: { names: [id] }, over: null }));
   }, [kind, id]);
+  const bringToShop = (page: Page | null): void => {
+    if (page?.k === 'shift' && page.amount)
+      set({
+        n: 0,
+        asked: {},
+        bare: true,
+        bill: true,
+        over: { k: 'suremoney', draft: { do: 'move', asset: 'USDC', amount: page.amount, from: page.from, to: page.to } },
+      });
+    else if (page?.k === 'move') set({ n: 0, asked: {}, bare: true, bill: true, over: page });
+    else end();
+  };
   const prepared = usePrepared(kind === 'ai' && id ? id : null, (page) => {
     if (page.k === 'surepay' || page.k === 'paid') set((was) => ({ n: (was?.n ?? 0) + 1, asked: {}, bare: true, over: page }));
   });
@@ -91,17 +104,23 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
           {kind === 'invoice' && id ? (
             <Invoice key={id} engine={engine} id={id} back={() => to('')} />
           ) : kind === 'shop' ? (
-            <ShopPay
-              key={at}
-              engine={engine}
-              id={id}
-              to={to}
-              hold={({ off, go, words }) => (
-                <Hold off={off} go={go}>
-                  {words}
-                </Hold>
-              )}
-            />
+            <>
+              <div hidden={!!flow?.bill}>
+                <ShopPay
+                  key={at}
+                  engine={engine}
+                  id={id}
+                  to={to}
+                  bring={bringToShop}
+                  hold={({ off, go, words }) => (
+                    <Hold off={off} go={go}>
+                      {words}
+                    </Hold>
+                  )}
+                />
+              </div>
+              {flow?.bill ? <Flowing flow={flow} set={set} end={end} leaves={leaves} take={take} /> : null}
+            </>
           ) : bill ? (
             <Bill
               engine={engine}

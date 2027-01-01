@@ -147,7 +147,8 @@ export const unlisted = derive((get): boolean => {
   if (lists.value.gaps.some((one) => one.of === 'trading')) return false;
   const there = cameIn(lists.value.moved);
   const here = seen.value.holdings.filter((one) => one.where === 'trading' && !one.onItsWay && isDollar(one.asset));
-  const dollars = sumOf(here.map((one) => dec(one.amount) ?? ZERO));
+  // no list tells of interest before it is paid
+  const dollars = sub(sumOf(here.map((one) => dec(one.amount) ?? ZERO)), dec(seen.value.interest ?? '0') ?? ZERO);
   const open = sumOf(
     held.value.map((one) => {
       const worth = times(dec(one.size) ?? ZERO, dec(one.markPrice) ?? ZERO);

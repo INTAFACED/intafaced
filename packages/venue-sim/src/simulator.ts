@@ -107,6 +107,7 @@ import {
   type UserVenueMarket,
   type UserVenueMarketStatus,
   type UserVenueOrder,
+  type UserVenueLentCoin,
   type UserVenueOrderOverTime,
   type UserVenueOrderRecord,
   type UserVenuePosition,
@@ -2684,6 +2685,13 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         };
       }),
     );
+  }
+
+  /** Hyperliquid offers this read. Nobody can lend or borrow here, so the answer is that of an account that never did, never an error. */
+  async lentAndOwed(account: UserVenueAccount): Promise<AsOf<readonly UserVenueLentCoin[] | null>> {
+    this.up();
+    this.account(account);
+    return this.asOf(null);
   }
 
   async vaultHoldings(account: UserVenueAccount): Promise<AsOf<UserVenueVaultHoldings>> {

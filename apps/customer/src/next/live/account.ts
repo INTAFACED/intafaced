@@ -13,6 +13,7 @@ import type {
   VenueFill,
   VenueFundingPayment,
   VenueHistoryRange,
+  VenueLending,
   VenueMarket,
   VenueOrder,
   VenuePosition,
@@ -27,6 +28,7 @@ import { exitTold, type Trade } from './figures';
 import { settledOf } from './fill-result';
 import { quote } from './market';
 import { tradesInCents } from './money/cents';
+import { LENDING_UNREAD } from './money/have';
 import { HOLE, holed, isDollar } from './money/past';
 import { liesApart } from './orders/aside';
 import { exitsOnceIn, firedOf, orderFill, waitsToEnter, type OwedExit } from './orders/guards';
@@ -54,7 +56,7 @@ import {
   venue,
   venueStatus,
 } from './services';
-import { all, derive, has, live, LOADING, map, perKey, perObject, type Answer, type Get } from './store';
+import { all, derive, has, live, LOADING, map, perKey, perObject, reached, type Answer, type Get } from './store';
 import { dollarFee } from './trades-of';
 
 // ---------------------------------------------------------------- whose
@@ -274,6 +276,31 @@ export const vaults = own(
   },
   TERMS_MS,
 );
+/** Each reading of who lends or owes weighs as much as ten of the balances. */
+const LENDING_MS = 10_000;
+const lendingRead = own<VenueLending>(
+  (one) => `next-lending:${one}`,
+  async (from, one, signal) => {
+    const now = await from.lending(one, signal);
+    if (now.ok || !/not_offered/.test(`${now.code ?? ''} ${now.message}`)) return now;
+    return { ok: true, data: { value: null, asOf: new Date().toISOString() } };
+  },
+  LENDING_MS,
+);
+/** So long what one reading says stands for now. That somebody never lent or borrowed is told by a list that is given out again for a while. */
+const [LENDING_STANDS_MS, NEVER_STANDS_MS] = [30_000, 60_000];
+/**
+ * Every coin in the account with what is lent out and owed of it, all of one moment: theirs is added up from nothing else. Null: nothing is lent or owed
+ * that the balances don't count. It runs out as a whole, because an older one beside a newer balance says $700 to who has $1,200 (#19586).
+ */
+export function lending(get: Get): Answer<VenueLending> {
+  const now = lendingRead(get);
+  if (!has(now)) return now;
+  const isOver = get(reached(now.at + (now.value === null ? NEVER_STANDS_MS : LENDING_STANDS_MS)));
+  const there = balances(get);
+  // while the whole exchange is silent nothing newer lies beside it: then all of it is of the last time, and told as that
+  return isOver && !(has(there) && there.late) ? { missing: 'unread', why: LENDING_UNREAD } : now;
+}
 /** What the trading account is worth in dollars, open profit included. Null: the exchange gives no such figure for this kind of account. */
 export const worthNow = ({ equity, whole }: Pick<VenueAccountSummary, 'equity' | 'whole'>): string | null =>
   whole === undefined ? equity : whole.known ? whole.value : null;

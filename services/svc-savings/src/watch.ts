@@ -191,9 +191,15 @@ export class Watch {
     const { app, runner } = this;
     const { sql, network } = app;
     const due = sql`now() - ${app.settings.env.SAVINGS_RETRY_SECONDS} * interval '1 second'`;
+    await runner.begins(await network.madeBy(app.runner, final).catch(() => null));
     // Only one address proves how it was made, and anybody may put it there.
     if (!(await network.isThere(network.savings)))
-      await runner.submit(network.making(network.savingsPlace), { still, write: async () => true, fail: async () => undefined });
+      await runner.submit(network.making(network.savingsPlace), {
+        what: 'savings',
+        still,
+        write: async () => true,
+        fail: async () => undefined,
+      });
 
     await this.passOver(still);
     const isDue = (move: MoveRow) =>
@@ -220,8 +226,10 @@ export class Watch {
           await runner.submit(
             { to: network.savings, data: stopCall(plan.wallet, plan.number, plan.stop_signature) },
             {
+              what: `stop:${plan.id}`,
               still,
               write: async () => (await sql`UPDATE plans SET stop_sent_at = now() WHERE id = ${plan.id} RETURNING id`).length === 1,
+              waits: () => sql`UPDATE plans SET stop_sent_at = now() WHERE id = ${plan.id}`,
               fail: async () => undefined,
             },
           );
@@ -247,7 +255,9 @@ export class Watch {
             }),
           },
           {
+            what: `allow:${plan.id}`,
             still,
+            waits: () => sql`UPDATE plans SET allow_sent_at = now() WHERE id = ${plan.id}`,
             write: async () => (await sql`UPDATE plans SET allow_sent_at = now() WHERE id = ${plan.id} RETURNING id`).length === 1,
             last: async () => {
               if (await this.isOpen(plan.user_id)) return true;
@@ -260,6 +270,8 @@ export class Watch {
     }
     // Asked before anything is laid aside for it.
     for (const move of ins ?? []) if ((await this.may(move)) && (await promise(app, move))) await this.sendMove(move, still);
+    // Twice as long as between two tries: then nobody tries it any more.
+    await runner.makeWay(new Date(Date.now() - app.settings.env.SAVINGS_RETRY_SECONDS * 2_000), still);
   }
 
   /**
@@ -271,8 +283,13 @@ export class Watch {
     const due = app.sql`now() - ${app.settings.env.SAVINGS_RETRY_SECONDS} * interval '1 second'`;
     const [last] = await app.sql<{ nonce: bigint | null }[]>`
       SELECT max(sent_nonce) AS nonce FROM moves WHERE gave_up IS NOT NULL AND over IS NULL AND dead_at IS NULL AND sent_at < ${due}`;
-    if (last?.nonce == null || (await app.network.madeBy(app.runner, 'pending')) > last.nonce) return;
-    await runner.submit({ to: app.runner, data: '0x' }, { still, write: async () => true, fail: async () => undefined });
+    if (last?.nonce == null) return;
+    const next = await app.network.madeBy(app.runner, 'pending');
+    if (next > last.nonce) return;
+    await runner.submit(
+      { to: app.runner, data: '0x' },
+      { what: `nothing:${next}`, still, write: async () => true, fail: async () => undefined },
+    );
   }
 
   private isOpen = async (userId: string): Promise<boolean> => (await stillFor(this.app, userId)) === null;
@@ -306,7 +323,9 @@ export class Watch {
     await this.runner.submit(
       { to: network.savings, data },
       {
+        what: `run:${move.run}`,
         still,
+        waits: () => sql`UPDATE moves SET sent_at = now(), problem = NULL WHERE id = ${move.id} AND over IS NULL AND gave_up IS NULL`,
         // Never into savings that were switched off or changed a moment ago: this row says so before anything goes out.
         write: async (tx, nonce) =>
           (

@@ -37,6 +37,7 @@ import { venueClientOrderId } from '@intafaced/venue-contracts';
 import { accountStanding, accountTurn as stands, clearsWithAccount, watchAccountTurns } from '../../../shared/account-stands';
 import type { ApiClient } from '../../../shared/api';
 import { inCompany, untilBeat } from '../../../shared/together';
+import { partsInCents } from '../../base/exits';
 import { goodUntil } from '../../base/good-until';
 import { stopNoun } from '../../base/stop-words';
 import type { Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Problem, Refused, Reviewed, Short, Underway } from '../../plug';
@@ -796,6 +797,8 @@ export function createOrders(deps: OrdersDeps) {
     return depth?.(market);
   }
 
+  /** The last step before a screen: the parts of several targets come to the figure for all of them, also once they were brought to dollars. */
+  const inCents = (then: Preview): Preview => (then.targets ? { ...then, targets: partsInCents(then.targets) } : then);
   /** What a draft would do, as a person reads it: every amount in dollars. */
   const preview = (draft: Draft): Preview => asRead(draft, reckoned(draft));
   /**
@@ -809,7 +812,7 @@ export function createOrders(deps: OrdersDeps) {
     const facts = market ? lastOf(market) : null;
     // Nothing is read of that market yet, and its account's figures are of its list alone.
     const rate = facts ? rateIn(facts.market) : market && then.before.apart ? deps.rate?.(market, '') : undefined;
-    return rate === undefined || rate === '1' ? then : previewInDollars(then, rate);
+    return inCents(rate === undefined || rate === '1' ? then : previewInDollars(then, rate));
   }
   function reckoned(draft: Draft): Preview {
     if (isWide(draft)) {
@@ -1232,7 +1235,7 @@ export function createOrders(deps: OrdersDeps) {
     const until = Date.now() + REVIEW_MS;
     const { rate } = wide ? {} : each[0]!.facts;
     const figures = wide ? preview : atMost(draft, preview);
-    const shownFigures = rate === undefined ? figures : previewInDollars(figures, rate);
+    const shownFigures = inCents(rate === undefined ? figures : previewInDollars(figures, rate));
     const reviewed = frozen({
       id: name,
       draft,
