@@ -1,6 +1,8 @@
 const p = globalThis.p2;
 await p.bringToFront();
-const c = await kit.clock('2027-01-03T00:05:00Z');
-await p.reload(); await p.waitForTimeout(9000);
+await p.getByRole('button', { name: 'Deposit' }).evaluate(b => b.click());
+await p.waitForTimeout(4000);
+const inp = p.locator('input');
+const ph = await inp.evaluateAll(a=>a.map((i,n)=>n+':'+(i.placeholder||i.getAttribute('aria-label')||i.type)+':'+!!i.offsetParent));
 const txt = (await p.locator('body').innerText());
-return { c: String(JSON.stringify(c)), url: p.url(), head: txt.slice(0,900), tail: txt.slice(txt.indexOf('Tax reports')+60), names: (await p.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(Boolean).slice(-14) };
+return { ph, tail: txt.slice(txt.indexOf('Tax reports')+60).slice(0,1200), names: (await p.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(Boolean).slice(-8) };
