@@ -1,0 +1,14 @@
+const { execSync } = await import('node:child_process');
+const sh = (c, cwd) => { try { return execSync(c, { cwd, encoding: 'utf8', stdio: ['ignore','pipe','pipe'], timeout: 500000 }); } catch (e) { return 'EXIT ' + e.status + '\n' + String(e.stdout).slice(-2500) + String(e.stderr).slice(-1500); } };
+print('cwd', process.cwd(), 'HEAD', sh('git rev-parse HEAD').trim());
+const runs = {
+  'apps/customer': 'src/next/live/money/past.test.ts src/next/live/money/coins.test.ts src/next/base/free-in.test.ts src/next/live/orders/aside.test.ts src/next/live/orders/so-far.test.ts src/next/live/orders/still-trades.test.ts src/next/ui/desk/parts/over-time.test.tsx src/next/live/figures.test.ts',
+  'packages/address-reader': 'src/reader.test.ts',
+  'packages/venue-hyperliquid': 'src/venue.test.ts src/free-margin.test.ts src/account-stream.test.ts',
+  'packages/venue-contracts': 'src/funding-attribution.test.ts',
+  'services/svc-trade': 'src/venue/trade-journal.test.ts',
+};
+for (const [dir, files] of Object.entries(runs)) {
+  const out = sh(`node_modules/.bin/vitest run ${files} 2>&1`, dir);
+  print(dir, out.replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter(l => /Test Files|^\s+Tests |✓ src|✗|✖|❯ src|FAIL|EXIT|No test files/.test(l)).slice(-20).join('\n'));
+}
