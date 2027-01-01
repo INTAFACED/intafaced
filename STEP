@@ -1,50 +1,12 @@
-const S = (globalThis.S ??= {});
-S.now = Date.now; S.wait = (ms) => new Promise((r) => setTimeout(r, ms));
-S.net = async (ph, on = true) => { ph.cdp ??= await ph.ctx.newCDPSession(ph.page); await ph.cdp.send('Network.enable'); await ph.cdp.send('Network.emulateNetworkConditions', on === 'cut' ? { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 } : { offline: false, latency: on ? 300 : 0, downloadThroughput: on ? 200000 : -1, uploadThroughput: on ? 94000 : -1 }); };
-S.mine = async (ph) => { await ph.page.setViewportSize({ width: 360, height: 740 }); await ph.ctx.addInitScript(() => { window.__rings = []; const o = window.OscillatorNode?.prototype.start; if (o) window.OscillatorNode.prototype.start = function (...a) { window.__rings.push(Date.now()); return o.apply(this, a); }; }); ph.page.setDefaultTimeout(90000); return ph; };
-S.B = (ph, n, x = true) => ph.page.getByRole('button', { name: n, exact: x }).first();
-S.see = (l, ms = 90000) => l.waitFor({ timeout: ms });
-S.text = async (ph) => (await ph.page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 1600);
-S.copy = async (ph, name) => { await ph.page.evaluate(() => { navigator.clipboard.writeText = async (x) => { window.__c = x; }; }); await S.B(ph, name).click(); await S.wait(60); return ph.page.evaluate(() => window.__c); };
-S.amt = (ph) => ph.page.getByLabel(/^Amount in rupiah/);
-S.code = async (ph, amount) => { await S.amt(ph).fill(String(amount)); const at = S.now(); await S.B(ph, /^Show code for/).click(); await S.see(S.B(ph, 'Copy code')); return { at, ms: S.now() - at, code: await S.copy(ph, 'Copy code') }; };
-S.pay0 = async (g) => { await g.page.goto('/my/pay/shop'); await S.see(g.page.getByPlaceholder('000201…')); };
-S.bill = async (g, code) => { const box = g.page.getByPlaceholder('000201…'); if (!(await box.isVisible().catch(() => false))) { await S.B(g, 'Done').click().catch(() => {}); await S.see(box); } const at = S.now(); await box.fill(code); await g.page.waitForFunction(() => { const b = [...document.querySelectorAll('button')].find((x) => /^Hold to pay \$/.test(x.innerText.trim())); return (b && !b.disabled) || /short\.|already been paid|cancelled this code|Add money|from Trading/.test(document.body.innerText); }, null, { timeout: 45000 }); return S.now() - at; };
-S.hold = async (ph, re) => { const h = ph.page.getByRole('button', { name: re }).first(); await S.see(h); await h.scrollIntoViewIfNeeded(); await h.focus(); await ph.page.keyboard.down('Enter'); await S.wait(800); await ph.page.keyboard.up('Enter'); return S.now(); };
-S.pay = (g) => S.hold(g, /^Hold to pay \$/);
-S.paid = async (g) => { await g.page.waitForFunction(() => /^\s*(Paid|Not paid|Money back)/.test(document.querySelector('.py-state')?.innerText ?? ''), null, { timeout: 60000 }); return S.now(); };
-S.got = async (ph) => { await S.see(ph.page.getByRole('heading', { name: /received$/ }), 60000); return S.now(); };
-S.next = async (ph) => { await S.B(ph, 'Take another payment').click(); await S.see(S.amt(ph)); };
-// the same pretend bank the beta runs, at the stack's own address and with the stack's own key file
-const fs=await import('node:fs'), cp=await import('node:child_process'), path=await import('node:path'), {randomBytes}=await import('node:crypto');
-S.W ??= await import(process.cwd()+'/tooling/life/world.mjs'); const W=S.W, port=W.PORTS['test-transfer-bank'], data=path.join(W.STATE,'data');
-const key=path.join(data,'test-transfer-bank.signing'); if(!fs.existsSync(key)) fs.writeFileSync(key,randomBytes(32),{mode:0o600});
-const set={RAIL_BANK:'stand-in',RAIL_BANK_URL:`http://127.0.0.1:${port}`,RAIL_BANK_SECRET_FILE:key};
-const l2=fs.openSync(path.join(W.STATE,'logs','counter-rail.log'),'a');
-S.railKid=cp.spawn(process.execPath,['packages/pretend-rails/src/bank.mjs'],{env:{PATH:process.env.PATH,APP_ENV:'test',...set,TEST_BANK_FILE:path.join(data,'test-transfer-bank.sqlite')},stdio:['ignore',l2,l2]});
-await W.until('rail',async()=>(await W.answered(`http://127.0.0.1:${port}/health`)).status===200,{seconds:15});
-let pid=null; try { pid=Number(cp.execFileSync('pgrep',['-f','dist/svc-bank'],{encoding:'utf8'}).trim().split('\n').at(-1)); } catch {}
-if (pid) { S.bankEnv=Object.fromEntries(fs.readFileSync(`/proc/${pid}/environ`,'utf8').split('\0').filter(Boolean).map(l=>[l.slice(0,l.indexOf('=')),l.slice(l.indexOf('=')+1)])); S.bankCmd=fs.readFileSync(`/proc/${pid}/cmdline`,'utf8').split('\0')[0]; process.kill(pid,'SIGTERM'); for(let i=0;i<100&&fs.existsSync(`/proc/${pid}`);i++) await S.wait(100); }
-const log=path.join(W.STATE,'logs','counter-bank.log'), fd=fs.openSync(log,'a');
-cp.spawn(S.bankCmd,{cwd:path.join(process.cwd(),'crates/svc-bank'),env:{...S.bankEnv,...set},stdio:['ignore',fd,fd]});
-await W.until('bank up',async()=>(await W.answered(`http://127.0.0.1:${W.PORTS.bank}/health`)).status===200,{seconds:20}).catch(e=>{throw Error(e.message+fs.readFileSync(log,'utf8').slice(-400))});
-print('bank up');
-// the cast, on this machine: a guest with money, an owner, two cashiers
-const out = {};
-const setup = async () => {
-  S.g1 = await S.mine(await home('phone'));
-  const wallet = (async () => { try { out.moved = String(JSON.stringify(await S.g1.out(300))).slice(0, 200); } catch (e) { out.movedErr = e.message.slice(0, 300); } })();
-  const make = async (role) => { const who = kit.freshTester(); const ph = await S.mine(await kit.openTester({ size: 'phone', shotName: (x) => `${role}-${x}.webp` })); ph.who = who; await S.net(ph); const a = S.now(); await kit.signUp(ph, who); out[`${role}SignupMs`] = S.now() - a; S[role] = ph; };
-  await Promise.all([make('owner'), make('cashier'), wallet]);
-};
-await setup();
-const o = S.owner, c = S.cashier;
-let a = S.now(); await o.page.goto('/my/shop'); await S.see(o.page.getByLabel('Shop name')); out.ownerLoadMs = S.now() - a; await o.snap('1-open-shop');
-await o.page.getByLabel('Shop name').fill('Kopi Batu Bolong'); await o.page.getByLabel('Town').fill('Canggu'); await S.B(o, 'Open the shop').click(); await S.see(S.amt(o)); out.openShopMs = S.now() - a;
-S.hire = async (name, pin) => { await S.B(o, 'Cashiers').click(); await o.page.getByLabel('Name').fill(name); await o.page.getByLabel('PIN').fill(pin); await S.B(o, 'Add cashier').click(); await S.see(S.B(o, 'Copy link')); const l = await S.copy(o, 'Copy link'); await o.snap('2-link-' + name); await S.B(o, 'All cashiers').click(); await S.B(o, 'Back to the till').click(); await S.see(S.amt(o)); return l; };
-S.ketut = await S.hire('Ketut', '482913'); S.wayan = await S.hire('Wayan', '135790');
-a = S.now(); await c.page.goto(S.ketut); await S.see(c.page.getByLabel('PIN')); out.cashierLoadMs = S.now() - a; await c.page.getByLabel('PIN').fill('482913'); a = S.now(); await S.B(c, 'Open the till').click(); await S.see(S.amt(c)); out.pinMs = S.now() - a; await c.snap('3-till');
-// the same phone again, as it is after a lunch break: how long until it can take money
-a = S.now(); await c.page.reload(); await S.see(S.amt(c)); out.reloadMs = S.now() - a;
-await S.net(S.g1); a = S.now(); await S.pay0(S.g1); out.guestLoadMs = S.now() - a;
-print(JSON.stringify(out)); print(await S.text(c));
+const c = S.cashier, o = S.owner, g = S.g1; const P = (k, v) => print(k + ': ' + (typeof v === 'string' ? v : JSON.stringify(v)));
+for (const x of [c, o, g]) x.page.setDefaultTimeout(30000);
+const g2 = S.g2 = await S.mine(await kit.another('phone', 'guest2')); await g2.out(300); await S.net(g2); await S.net(g); await Promise.all([S.pay0(g), S.pay0(g2)]);
+// one guest scans the same bill again after paying, and a friend does too
+const k = await S.code(c, 90000); await S.bill(g, k.code); await S.pay(g); await Promise.all([S.got(c), S.paid(g)]);
+await Promise.all([S.bill(g, k.code).catch((e) => P('again', e.message.slice(0, 200))), S.bill(g2, k.code).catch(() => {})]); P('sameGuestAgain', (await S.text(g)).slice(0, 300)); P('friendSameBill', (await S.text(g2)).slice(0, 300)); await g2.snap('11-already-paid'); await S.next(c);
+// two people hold for the same bill at the same moment
+const d = await S.code(c, 110000); await S.B(g, 'Done').click().catch(() => {}); await S.B(g2, 'Done').click().catch(() => {}); await Promise.all([S.bill(g, d.code), S.bill(g2, d.code)]);
+const both = await Promise.all([S.pay(g), S.pay(g2)]); await S.got(c); await S.wait(14000); P('raceApartMs', Math.abs(both[0] - both[1])); P('raceG1', (await S.text(g)).slice(60, 330)); P('raceG2', (await S.text(g2)).slice(60, 330)); P('raceTill', (await S.text(c)).slice(0, 420)); await g.snap('12-race-1'); await g2.snap('12-race-2'); await S.next(c);
+// two tills, two guests, the same second
+await o.page.goto('/my/shop'); await S.see(S.amt(o)); const [x, y] = await Promise.all([S.code(o, 41000), S.code(c, 52000)]);
+for (const q of [g, g2]) await q.page.goto('/my/pay/shop'); await Promise.all([S.bill(g, x.code), S.bill(g2, y.code)]); const t2 = await Promise.all([S.pay(g), S.pay(g2)]); const r2 = await Promise.all([S.got(o), S.got(c)]); P('twoTills', { heldApart: Math.abs(t2[0] - t2[1]), ownerMs: r2[0] - t2[0], cashierMs: r2[1] - t2[1] }); await S.next(c); await S.next(o); P('ownerList', (await S.text(o)).slice(0, 600)); P('cashierList', (await S.text(c)).slice(0, 500));
