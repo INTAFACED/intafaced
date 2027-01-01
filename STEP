@@ -1,6 +1,14 @@
-const got=page.waitForResponse(r=>r.url().includes('people-pay/v1/card'),{timeout:7500}).catch(()=>null)
-await t.go('/my/till/pay/'+kit.here.sale)
-const res=await got
-await kit.wait(2100)
-const x=await res?.json()
-return [res?.status(),x?.pending,x?.current?.version,(await page.locator('body').innerText()).slice(-390),await page.getByRole('radio').count()]
+const s=kit.here.shop
+const log=[]
+const record=async r=>{const route=new URL(r.url()).pathname; if(/\/wallet-card|\/spends\//.test(route)){const j=await r.json().catch(()=>({}));log.push([r.request().method(),route.split('/').at(-1).slice(-12),r.status(),j.code,j.state,j.spend?.state])}}
+page.on('response',record)
+const card=page.getByRole('radio',{name:/Card ••/})
+if(await card.getAttribute('aria-checked',{timeout:2700})!=='true')await card.click()
+await t.snap('pay-review')
+const hold=page.getByRole('button',{name:/Hold to pay/}).first()
+await hold.click({delay:1250,timeout:4500})
+await kit.wait(6200)
+page.off('response',record)
+await t.snap('pay-result')
+await s.snap('receive-result')
+return [log,(await page.locator('body').innerText()).slice(-420),(await s.page.locator('body').innerText()).slice(-330)]
