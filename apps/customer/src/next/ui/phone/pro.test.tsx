@@ -232,14 +232,14 @@ it('is the order that a sentence said, whatever was left unsent', async () => {
   expect(asked()).toMatchObject({ size: { in: 'quote', amount: '250' }, kind: 'limit', price: '58000', stop: '57000' });
 });
 
-const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+const later = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const holdFor = async (ms: number) => {
   const on = box.querySelector<HTMLElement>('.f-go .hold')!,
     at = (type: string) => on.dispatchEvent(Object.assign(new KeyboardEvent(type, { key: 'Enter', bubbles: true, cancelable: true })));
   await act(async () => void at('keydown'));
-  await wait(ms);
+  await later(ms);
   await act(async () => void at('keyup'));
-  await wait(20);
+  await later(20);
 };
 const ready = async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -291,7 +291,7 @@ it('tells the answer on a page of its own when Pro was closed', async () => {
   await holdFor(900);
   await act(async () => root.render(null));
   await act(async () => answer({ result: 'unanswered', words: 'TEST no answer yet' }));
-  await wait(50);
+  await later(50);
   expect(opened.at(-1)).toMatchObject({ k: 'done', out: { result: 'unanswered' }, draft: { price: '59998' } });
   expect(send).toHaveBeenCalledOnce();
 });
