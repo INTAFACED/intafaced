@@ -954,7 +954,9 @@ export class GetPaid implements Part {
   private payment(p: Told): void {
     const { book } = this;
     const { deal, name, state } = p;
-    deal.said = `${state}${p.why === null ? '' : `, ${p.why}`}${p.final ? ', for good' : ''}`;
+    const said = `${state}${p.why === null ? '' : `, ${p.why}`}${p.final ? ', for good' : ''}`;
+    if (said !== deal.said) book.say(`${name} reads ${said}`);
+    deal.said = said;
     if (this.isTaken(p, deal.isBack) && deal.handing === 0 && deal.signed && !deal.yes) {
       deal.yes = true;
       book.agrees([deal]);

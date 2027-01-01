@@ -374,6 +374,7 @@ async function settles(book: Book, { parts, rounds }: { parts: readonly Part[]; 
       await sleep(100);
       continue;
     }
+    book.say(`nothing is under way, and ${next - world.seconds + 5} seconds later the next one is due`);
     await world.jump(next - world.seconds + 5);
     [since, looks] = [performance.now(), 0];
   }
