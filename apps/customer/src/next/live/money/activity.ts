@@ -60,7 +60,13 @@ export interface Row extends Line {
 
 /** What the network took is its own, whatever the transaction moved. */
 const paidFor = (one: Moved): Row['paidFor'] =>
-  one.kind === 'gas' || one.fee?.gas || one.networkFeeUnknown ? 'the network' : isTrade(one) ? 'trading' : 'withdrawals';
+  one.kind === 'gas' || one.fee?.gas || one.networkFeeUnknown
+    ? 'the network'
+    : isTrade(one)
+      ? 'trading'
+      : one.row && 'spent' in one.row
+        ? 'shops'
+        : 'withdrawals';
 const CANT = 'isn’t known, so the fees can’t be added up.';
 function uncountedOf(one: Moved, parts: unknown): string | null {
   if (!parts && one.networkFeeUnknown) return `The network fee on ${dayDate(one.at)} ${CANT}`;

@@ -29,6 +29,7 @@ export const feesIn = ({ rows, since }: { rows: readonly Row[]; since: Time }): 
 const KINDS = [
   ['trading', 'Trading'],
   ['withdrawals', 'Withdrawals'],
+  ['shops', 'Shops'],
   ['the network', 'Network'],
 ] as const satisfies readonly (readonly [Paid['for'], string])[];
 /**
