@@ -1,10 +1,7 @@
 const lap = await open('laptop'); t = lap; const q=lap.page;
-await q.getByRole('button',{name:'Hide from my links'}).click(); await q.waitForTimeout(1500);
-const one=(await q.locator('body').innerText()).slice(100,600); const b1=JSON.stringify(await kit.pressable(q)).slice(-200);
-await q.getByRole('button',{name:/Hide|Yes|Delete|Confirm/}).last().click(); await q.waitForTimeout(4000);
-const two=(await q.locator('body').innerText()); const back=q.getByRole('button',{name:'← Get paid'}); if(await back.count()) await back.click(); await q.waitForTimeout(2000);
-await q.getByRole('button',{name:/Try an example/}).click(); await q.waitForTimeout(7000);
-await q.getByRole('button',{name:'Add made-up people'}).click(); await q.waitForTimeout(25000);
+await lap.snap('g-gp-after-hide');
+await q.getByRole('button',{name:/^E Example group/}).click(); await q.waitForTimeout(3000);
+await q.getByRole('button',{name:'Add made-up people'}).click(); await q.waitForTimeout(30000);
 await lap.snap('g-members');
 const x=(await q.locator('body').innerText());
-return [one,b1,two.slice(100,400), x.slice(x.indexOf('Members'),x.indexOf('Members')+700), JSON.stringify(await kit.pressable(q)).slice(0,1500)].join('\n===\n');
+return [x.slice(x.indexOf('Members'),x.indexOf('Members')+700), JSON.stringify(await kit.pressable(q)).slice(0,1500)].join('\n===\n');
