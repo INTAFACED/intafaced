@@ -109,8 +109,20 @@ export function firstFor(
   if (!out || cmp(lacks, '0') <= 0) return null;
   if (known(money.moves.read())?.some((m) => !m.endedAt && m.to.where === 'wallet' && m.asset === d.asset))
     return { move: null, words: 'A transfer to your wallet is pending. You can send it once it arrives.' };
-  const saved = known(plug.spend?.now.read())?.parts.find((p) => p.pocket === 'savings')?.amount;
-  if (plug.more && d.asset === 'USDC' && (!d.network || d.network === out.network) && saved && cmp(lacks, saved) <= 0)
+  // Savings come back on a network of their own, which needn't be the one the exchange pays out on. Only what the wallet lacks there can come from them.
+  const saved = known(plug.spend?.now.read())?.parts.find((p) => p.pocket === 'savings')?.amount,
+    home = plug.spend?.savesOn?.() ?? null,
+    there = ways.find((w) => w.from === 'wallet' && w.to === 'somebody' && w.asset === d.asset && w.chainId === home),
+    short = sub(d.amount, there?.most ?? '0');
+  if (
+    plug.more &&
+    d.asset === 'USDC' &&
+    home !== null &&
+    (!d.network || d.network === there?.network) &&
+    saved &&
+    cmp(short, '0') > 0 &&
+    cmp(short, saved) <= 0
+  )
     return { move: null, words: 'Your savings have the rest.', need: d.amount };
   if (out.dry === undefined) return null;
   if (out.dry)

@@ -193,6 +193,7 @@ export function waysOf(all: WaysIn): Way[] {
         legs: 1,
         off: byUs ? null : off(dry),
         network: net.name,
+        chainId: net.chainId,
         dangers: [NEVER_BACK],
         ...(byUs ? BY_US : {}),
       });

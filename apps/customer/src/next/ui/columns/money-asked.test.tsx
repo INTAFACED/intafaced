@@ -15,16 +15,39 @@ const live = <T,>(value: T): Live<T> => {
   const now = { is: 'known', value, at: 0 } as const;
   return { read: () => now, watch: () => () => undefined };
 };
-const way = (from: 'wallet' | 'trading', to: 'somebody' | 'wallet', most: Dec) =>
-  partial<Way>({ from, to, asset: 'USDC', network: 'Base', most, fee: to === 'wallet' ? '1' : '0', dry: null, off: null });
+const BASE = 8453;
+const way = (from: 'wallet' | 'trading', to: 'somebody' | 'wallet', most: Dec, network = 'Base') =>
+  partial<Way>({
+    from,
+    to,
+    asset: 'USDC',
+    network,
+    chainId: network === 'Base' ? BASE : 42161,
+    most,
+    fee: to === 'wallet' ? '1' : '0',
+    dry: null,
+    off: null,
+  });
 
-/** $100 in the wallet, `saved` in savings, and $500 that could come out of trading for a dollar. */
-async function draw(saved: Dec, bring: SavingsPart['bring'], amount = '300') {
+/** $100 in the wallet, `saved` in savings, which pay out on Base, and $500 that could come out of trading for a dollar. */
+async function draw(
+  saved: Dec,
+  bring: SavingsPart['bring'],
+  ways: readonly Way[] = [way('wallet', 'somebody', '100'), way('trading', 'wallet', '500')],
+  network?: string,
+) {
   let there = false;
-  const draft: MoneyDraft = { do: 'send', asset: 'USDC', amount, from: 'wallet', to: '0x1111111111111111111111111111111111111111' };
+  const draft: MoneyDraft = {
+    do: 'send',
+    asset: 'USDC',
+    amount: '300',
+    from: 'wallet',
+    to: '0x1111111111111111111111111111111111111111',
+    ...(network ? { network } : {}),
+  };
   const plug = partial<Plug>({
     money: partial<Money>({
-      ways: live([way('wallet', 'somebody', '100'), way('trading', 'wallet', '500')]),
+      ways: live(ways),
       moves: live([]),
       gaps: live([]),
       preview: (d) =>
@@ -32,6 +55,7 @@ async function draw(saved: Dec, bring: SavingsPart['bring'], amount = '300') {
     }),
     spend: partial<NonNullable<Plug['spend']>>({
       now: live({ now: '500', bills: null, atShop: null, stillComing: '0', parts: [{ pocket: 'savings', amount: saved }] }),
+      savesOn: () => BASE,
     }),
     more: partial<NonNullable<Plug['more']>>({
       part: async () =>
@@ -92,4 +116,17 @@ it('says why savings gave nothing, and can be asked again', async () => {
 it('leads to trading where savings have too little', async () => {
   const { el } = await draw('199.99', async () => null);
   expect(el.textContent).toContain('Move 201');
+});
+// Catches: "Your savings have the rest" of a payment that leaves on another network, or counted from dollars that lie there.
+it('counts only what the wallet lacks on the network savings pay out on', async () => {
+  const both = (base: Dec) => [
+    way('wallet', 'somebody', '100', 'Arbitrum'),
+    way('wallet', 'somebody', base),
+    way('trading', 'wallet', '500', 'Arbitrum'),
+  ];
+  // $100 on Arbitrum is no help on Base: $300 are missing there, and $250 are saved.
+  expect((await draw('250', async () => null, both('0'))).el.textContent).toContain('Move 201');
+  // It is to go out on Arbitrum.
+  expect((await draw('400', async () => null, both('50'), 'Arbitrum')).el.textContent).toContain('Move 201');
+  expect((await draw('250', async () => null, both('50'))).el.textContent).toContain('Take it out of savings first');
 });
