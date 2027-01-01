@@ -2794,6 +2794,78 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(fake.infoTypes).not.toContain('userTwapSliceFillsByTime');
   });
 
+  describe('orders the venue works off over time', () => {
+    const STARTED = NOW - 120_000;
+    const state = (extra: Record<string, unknown> = {}) => ({
+      coin: 'ETH',
+      user: OWNER,
+      side: 'B',
+      sz: '3.0',
+      executedSz: '0.0',
+      executedNtl: '0.0',
+      minutes: 30,
+      reduceOnly: false,
+      randomize: false,
+      timestamp: STARTED,
+      trigger: null,
+      stopPx: null,
+      ...extra,
+    });
+    const row = (twapId: number, status: string, extra: Record<string, unknown> = {}) => ({
+      time: Math.ceil(STARTED / 1000),
+      state: state(extra),
+      status: { status },
+      twapId,
+    });
+    const piece = (twapId: number, tid: number, sz: string) => ({
+      twapId,
+      fill: { coin: 'ETH', px: '2000', sz, side: 'B', time: STARTED + tid, oid: tid, tid, crossed: true, fee: '0.1', feeToken: 'USDC' },
+    });
+
+    // Catches: a size done read from the row of the start, which says 0 for ever; the pieces of another order counted in; an ended one shown as running.
+    it('names each that runs with what its own pieces traded, and none that ended', async () => {
+      const fake = fakeVenue();
+      fake.info.twapHistory = () => [
+        row(9, 'waitingForTrigger', { side: 'A', reduceOnly: true, trigger: { px: '1900.5', above: false } }),
+        row(8, 'terminated', { executedSz: '0.5' }),
+        row(8, 'activated'),
+        row(7, 'activated'),
+      ];
+      fake.info.userTwapSliceFillsByTime = () => [piece(7, 1, '0.1'), piece(8, 2, '0.5'), piece(7, 3, '1.1')];
+      const [waits, runs, ...more] = (await venueWith(fake).ordersOverTime(account)).value;
+      expect(more).toEqual([]);
+      expect(runs).toEqual({
+        venueOrderId: '7',
+        symbol: 'ETH-PERP',
+        side: 'buy',
+        amount: a('3'),
+        filled: a('1.2'),
+        reduceOnly: false,
+        startedAt: new Date(STARTED),
+        endsAt: new Date(STARTED + 30 * 60_000),
+        startsAt: null,
+      });
+      expect(waits).toMatchObject({ side: 'sell', filled: ZERO, reduceOnly: true, startedAt: null, endsAt: null });
+      expect(waits?.startsAt).toEqual({ price: a('1900.5'), above: false });
+    });
+
+    // Catches: a list nobody could read, or only half of it, told as "none runs".
+    it.each([
+      ['the list fails', { twapHistory: undefined }],
+      ['the pieces fail', { userTwapSliceFillsByTime: undefined }],
+      ['it is in a state we don’t know', { twapHistory: () => [row(7, 'paused')] }],
+      ['it is another account’s', { twapHistory: () => [row(7, 'activated', { user: `0x${'9'.repeat(40)}` })] }],
+      ['its pieces come to more than it was sent for', { userTwapSliceFillsByTime: () => [piece(7, 1, '3.1')] }],
+    ])('refuses when %s', async (_why, broken) => {
+      const fake = fakeVenue();
+      const info = { twapHistory: () => [row(7, 'activated')], userTwapSliceFillsByTime: () => [piece(7, 1, '0.1')], ...broken };
+      for (const [name, answer] of Object.entries(info))
+        if (answer) fake.info[name] = answer;
+        else delete fake.info[name];
+      await expect(venueWith(fake).ordersOverTime(account)).rejects.toBeInstanceOf(VenueRefusalError);
+    });
+  });
+
   // Catches: userTwapSliceFillsByTime paginating infinitely on identical-ms boundaries or truncating at the 2,000-row venue cap.
   it('fills: paginates userTwapSliceFillsByTime past the 2,000-row cap across identical-ms boundaries and refuses >2,000 slices in one millisecond', async () => {
     const fake = fakeVenue();

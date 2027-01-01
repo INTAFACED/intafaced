@@ -60,8 +60,8 @@ export interface RulesDeps {
   ours(id: string): boolean;
   /** What the exchange itself says about an order. Null: it doesn't say, or nobody could read it. */
   became(id: string): Promise<Pick<VenueOrder, 'status' | 'filled'> | null>;
-  /** INTAFACED may cancel for this person while they are away. */
-  watched(): boolean;
+  /** INTAFACED may cancel for this person while they are away. Null: nobody could read whether it may. */
+  watched(): boolean | null;
   /** A borrowed account stands in place of theirs. What they set there holds for them, so for their own account as well. */
   borrowed(): boolean;
 }
@@ -110,6 +110,11 @@ export function createRules(deps: RulesDeps): Required<Pick<Rest, 'rules' | 'bef
   };
   const seen = () => ({ now: Date.now(), orders: valueOf(deps.orders), positions: valueOf(deps.positions), names });
 
+  const alone = (): boolean | null => {
+    const watched = deps.watched();
+    return watched === null ? null : !watched;
+  };
+
   const no = (refused: string): Before => ({ refused, takes: [] });
   const yes = (...takes: string[]): Before => ({ refused: null, takes: deps.borrowed() ? [...takes, OWN_TOO] : takes });
 
@@ -118,7 +123,7 @@ export function createRules(deps: RulesDeps): Required<Pick<Rest, 'rules' | 'bef
     if (!deps.owner()) return no(NO_WALLET);
     const now = valueOf(rules);
     if (order.do === 'done') {
-      const says = doneSays({ ...seen(), until: order.until, was: now?.done ?? null, alone: !deps.watched(), ideas: ideas() });
+      const says = doneSays({ ...seen(), until: order.until, was: now?.done ?? null, alone: alone(), ideas: ideas() });
       return 'refused' in says ? no(says.refused) : yes(...says.lines);
     }
     const odd = oddRule(order);
@@ -139,7 +144,7 @@ export function createRules(deps: RulesDeps): Required<Pick<Rest, 'rules' | 'bef
           until: now.today.until,
           ideas: ideas(),
           tomorrow: order.dayLoss?.from === 'tomorrow',
-          alone: !deps.watched(),
+          alone: alone(),
         }),
       );
     }

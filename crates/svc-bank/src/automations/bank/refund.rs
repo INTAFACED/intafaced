@@ -98,9 +98,15 @@ impl Bank {
                     super::rail::rupiah(whole - before)
                 )));
             }
+            tx.execute(
+                "SELECT 1 FROM bank.shop_payments s JOIN bank.bank_orders o ON o.plan=s.plan WHERE o.id::text=$1 FOR UPDATE OF s",
+                &[&paid],
+            )
+            .map_err(|e| pg(&e))?;
+            // Dollars that came back already, because they paid another way too, don't come back a second time.
             let debit = tx
                 .query_opt(
-                    "SELECT p.debit FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan
+                    "SELECT CASE WHEN EXISTS(SELECT 1 FROM bank.shop_payments s WHERE s.plan=p.id AND s.elsewhere_ms IS NOT NULL) THEN 0 ELSE p.debit END FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan
                      WHERE o.id::text=$1 AND p.minor=$2 AND o.stage='arrived'",
                     &[&paid, &whole],
                 )
@@ -163,11 +169,36 @@ impl Bank {
         paid: &str,
         minor: i64,
     ) -> Result<Option<i64>, Refusal> {
-        let mut said = self.ask(Json::obj([
+        let day = with(d.store(), |c| {
+            c.query_one(
+                "SELECT asked_day FROM bank.shop_refunds WHERE ref=$1::text::uuid",
+                &[&number],
+            )
+            .map(|r| r.get::<_, Option<String>>(0))
+            .map_err(|e| pg(&e))
+        })?;
+        let asked = day.is_some();
+        let mut query = Json::obj([
             ("op", Json::str("refund_lookup")),
             ("ref", Json::str(number)),
-        ]))?;
+        ]);
+        if let (Some(day), Json::Object(fields)) = (day, &mut query) {
+            fields.push(("day".to_owned(), Json::str(day)));
+        }
+        let mut said = self.ask(query)?;
         if field(&said, "state")? == "missing" {
+            // Without an answer to the first one, only a partner that takes a number once and for ever is asked again.
+            if asked && !super::wire::once_for_ever(&said) {
+                return Err(unavailable());
+            }
+            let today = field(&said, "day")?;
+            with(d.store(), |c| {
+                c.execute(
+                    "UPDATE bank.shop_refunds SET asked_day=COALESCE(asked_day,$2) WHERE ref=$1::text::uuid",
+                    &[&number, &today],
+                )
+                .map_err(|e| pg(&e))
+            })?;
             let owner = with(d.store(), |c| {
                 c.query_one(
                     "SELECT owner::text FROM bank.till_shops WHERE user_id=$1",

@@ -48,7 +48,7 @@ fn list(answer: Json) -> Vec<Json> {
     }
 }
 /// The code that this pretend shop shows now.
-fn code_of(k: &Kit, name: &str) -> String {
+pub fn code_of(k: &Kit, name: &str) -> String {
     let codes = list(call(k, HOLDER, CUSTOMER, "bankPay.shopCodes", &Json::Null).ok());
     text(
         codes.iter().find(|c| text(c, "name") == name).unwrap(),
@@ -281,7 +281,7 @@ fn pay_stage(k: &Kit, id: &str) -> Json {
     orders.into_iter().find(|o| text(o, "id") == id).unwrap()
 }
 
-fn alarms(k: &Kit) -> Vec<Json> {
+pub fn alarms(k: &Kit) -> Vec<Json> {
     list(call(k, HOLDER, &["admin:read"], "ops.shopAlarms", &Json::Null).ok())
 }
 

@@ -117,10 +117,13 @@ export function Warnings({ account, phone, go }: { account: Account; phone: bool
               off={busy}
               press={() => {
                 setBusy(true);
-                void part!.ask(account.address, 'lost').then((out) => {
-                  setBusy(false);
-                  if ('refused' in out) say(out.words);
-                });
+                void part!
+                  .ask(account.address, 'lost')
+                  .catch(() => ({ refused: 'next.no_answer', words: 'No answer yet. Press again.' }))
+                  .then((out) => {
+                    setBusy(false);
+                    if ('refused' in out) say(out.words);
+                  });
               }}
             >
               Ask friends to stand by me

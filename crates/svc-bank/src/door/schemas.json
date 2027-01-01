@@ -4623,6 +4623,7 @@
     "bankPay.save": 501,
     "bankPay.schedule": 502,
     "bankPay.shop": 528,
+    "bankPay.shopElsewhere": 482,
     "bankPay.till": 531,
     "bankPay.tillRefund": 542,
     "bankPay.tillShop": 534,

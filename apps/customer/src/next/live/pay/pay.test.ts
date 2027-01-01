@@ -1344,6 +1344,116 @@ describe('paying somebody', () => {
         vi.unstubAllGlobals();
       }
     });
+    // Catches: 20 to Nina shown to the wallet by both tabs, when both were pressed in the same second. Whoever says yes to both has paid her twice.
+    describe('with a wallet that asks', () => {
+      /** What the browser does with a name: one holder, and it is given back when the work is over or its tab goes. */
+      const held = new Map<string, object>();
+      beforeEach(() => {
+        held.clear();
+        vi.stubGlobal('navigator', {
+          locks: {
+            request: async (name: string, _how: unknown, work: (lock: object | null) => unknown) => {
+              if (held.has(name)) return work(null);
+              const mine = {};
+              held.set(name, mine);
+              return Promise.resolve(work(mine)).finally(() => held.get(name) === mine && held.delete(name));
+            },
+          },
+        });
+      });
+      afterEach(() => void vi.unstubAllGlobals());
+      /** Two tabs, each with the same payment in its review. Its wallet answers when the test says so. */
+      const both = async (two: Partial<Extract<PayDraft, { do: 'pay' }>> = { opened: 8 }, tabs = browser()) => {
+        const [a, b] = [tabs.tab(), tabs.tab()],
+          says: ((x: SignResult) => void)[] = [];
+        for (const s of [a, b]) s.sign.mockImplementation(() => new Promise((resolve) => says.push(resolve)));
+        tabs.goOn();
+        return { tabs, a, b, ra: await reviewed(a), rb: await reviewed(b, draft(two)), says };
+      };
+      const yes: SignResult = { status: 'signed', signature: SIG };
+      const UNDER_WAY = {
+        result: 'refused',
+        code: 'next.under_way',
+        words: expect.stringMatching(/^A payment to @nina is already under way in another tab\./),
+      };
+
+      it.each([
+        ['of two forms', { opened: 8 }],
+        ['of one form that stands in both', { opened: 7 }],
+      ])('asks it once when both are pressed in the same moment, %s', async (_what, second) => {
+        const { a, b, ra, rb, says } = await both(second),
+          outcomes = [a.pay.send(ra, []), b.pay.send(rb, [])] as const;
+        expect(await outcomes[1]).toMatchObject(UNDER_WAY);
+        await pressed(a);
+        says[0]!(yes);
+        // The first one isn't disturbed by it.
+        expect(await outcomes[0]).toMatchObject({ result: 'accepted' });
+        expect(b.sign).not.toHaveBeenCalled();
+        expect([signs(a).length, signs(b).length]).toEqual([1, 0]);
+      });
+      it('says so while the wallet there still asks, and marks nothing as pressed here', async () => {
+        const { a, b, ra, rb, says } = await both(),
+          first = a.pay.send(ra, []);
+        await pressed(a);
+        expect(await b.pay.send(rb, [])).toMatchObject(UNDER_WAY);
+        expect(b.calls.filter((c) => c.path === `/v1/reviews/${rb.id}/pressed`)).toEqual([]);
+        // Turned down there, it can be paid here.
+        says[0]!({ status: 'rejected' });
+        expect(await first).toMatchObject({ result: 'refused', code: 'next.wallet_rejected' });
+        const again = b.pay.send(await reviewed(b, draft({ opened: 9 })), []);
+        await pressed(b);
+        says[1]!(yes);
+        expect(await again).toMatchObject({ result: 'accepted' });
+      });
+      it('can be paid here once the tab that held it has gone', async () => {
+        const { tabs, a, b, ra, says } = await both();
+        void a.pay.send(ra, []);
+        await pressed(a);
+        // Its page goes without a word, and the browser gives back what it held.
+        held.clear();
+        const now = await reviewed(b, draft({ opened: 9 }));
+        // What that tab wrote down is still asked about: nobody is paid next to it without a look.
+        expect(now.open.map((x) => x.id)).toEqual([ra.id]);
+        const again = b.pay.send(now, ['pay anyway']);
+        await pressed(b);
+        says[1]!(yes);
+        expect(await again).toMatchObject({ result: 'accepted' });
+        expect(tabs.now().sent.length).toBeGreaterThan(0);
+      });
+      it('goes on for somebody else, and for whoever saw the first one and pays anyway', async () => {
+        const { a, b, ra, says } = await both();
+        void a.pay.send(ra, []);
+        await pressed(a);
+        const kim = b.pay.send(await reviewed(b, draft({ opened: 9, to: { handle: 'kim', was: null, lastPaid: null } })), []);
+        await pressed(b);
+        says[1]!(yes);
+        expect(await kim).toMatchObject({ result: 'accepted' });
+        const nina = await reviewed(b, draft({ opened: 10 }));
+        expect(nina.open.map((x) => x.id)).toContain(ra.id);
+        const more = b.pay.send(nina, ['pay anyway']);
+        await vi.waitFor(() => expect(says).toHaveLength(3));
+        says[2]!(yes);
+        expect(await more).toMatchObject({ result: 'accepted' });
+      });
+      // The same one is never a second payment that somebody can want.
+      it('never asks for the very same one twice, also not with a yes to pay anyway', async () => {
+        const { a, b, ra, rb } = await both({ opened: 7 });
+        expect(ra.id).toBe(rb.id);
+        void a.pay.send(ra, []);
+        await pressed(a);
+        expect(await b.pay.send(rb, ['pay anyway'])).toMatchObject(UNDER_WAY);
+        expect(b.sign).not.toHaveBeenCalled();
+      });
+      it('asks once in one tab alone', async () => {
+        const { a, ra, says } = await both(),
+          only = a.pay.send(ra, []);
+        await pressed(a);
+        says[0]!(yes);
+        expect(await only).toMatchObject({ result: 'accepted' });
+        expect(a.sign).toHaveBeenCalledTimes(1);
+        expect(held.size).toBe(0);
+      });
+    });
     it('sends at most one when both are pressed in the same moment', async () => {
       const { tab, goOn } = browser(),
         [one, two] = [tab(), tab()],
@@ -1954,6 +2064,27 @@ describe('a link', () => {
         expect(s.calls.filter((c) => c.path.endsWith('/collect'))).toHaveLength(good ? 1 : 0);
       }
     } finally {
+      forgetLink();
+      stop();
+    }
+  });
+  // Catches: a press that never ends because a part of the app didn't load, as after a new version, and one that says so although it went out.
+  it('says that a press did nothing when a part of the app doesn’t load, and the next one collects', async () => {
+    const stop = open('sam').stop,
+      s = stand((c) => (c.path.endsWith('/collect') ? { ok: true, data: { ...linkForMe, state: 'leaving' } } : null)),
+      collected = () => s.calls.filter((c) => c.path.endsWith('/collect'));
+    try {
+      s.came.set({ link: linkForMe, claim: claimTypedData(at, `0x${'cd'.repeat(32)}`, ME) });
+      vi.doMock('viem/accounts', () => {
+        throw new Error('TEST: the file is gone');
+      });
+      expect(await s.pay.collect()).toMatchObject({ result: 'refused', code: 'next.not_loaded' });
+      expect(collected()).toHaveLength(0);
+      vi.doUnmock('viem/accounts');
+      expect((await s.pay.collect()).result).toBe('accepted');
+      expect(collected()).toHaveLength(1);
+    } finally {
+      vi.doUnmock('viem/accounts');
       forgetLink();
       stop();
     }

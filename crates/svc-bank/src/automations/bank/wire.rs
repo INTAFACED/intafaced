@@ -10,6 +10,13 @@ use sha2::Sha256;
 use std::collections::BTreeMap;
 type Tag = Hmac<Sha256>;
 
+/// "Takes a number once, for ever": under a number it has had, this partner moves nothing a second time, however late the request comes.
+/// Whoever connects a partner has to state it. Where it isn't stated, or a number is only good for a day, a payment or refund without an
+/// answer is looked up and never sent again.
+pub(super) fn once_for_ever(answer: &Json) -> bool {
+    answer.get("numbers") == Some(&Json::str("ever"))
+}
+
 pub struct Bank {
     port: u16,
     key: Vec<u8>,

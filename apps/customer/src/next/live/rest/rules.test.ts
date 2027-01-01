@@ -109,7 +109,7 @@ function world() {
   });
   const seen = {
     orders: true,
-    watched: true,
+    watched: true as boolean | null,
     borrowed: false,
     foreign: [] as string[],
     ideas: { is: 'known', value: [], at: T0 } as Known<readonly Trades[]>,
@@ -321,6 +321,18 @@ describe('the most to lose in a day', () => {
     // Nobody may cancel for them while they are away, so nobody promises it.
     seen.watched = false;
     expect(rules.before(limit('400')).takes[2]).toMatch(/^Orders that wait to open something stay until you cancel them/);
+  });
+
+  // Catches: "they are cancelled then" while nobody could read whether INTAFACED may cancel for them (#17515).
+  it('says that it can’t tell while the permission can’t be read, and promises nothing', () => {
+    const { seen, rules } = world();
+    seen.watched = null;
+    const { takes } = rules.before(limit('400'));
+    expect(takes[2]).toMatch(/may stay: whether INTAFACED may cancel them for you can’t be read right now\.$/);
+    seen.orders = false;
+    const done = rules.before({ do: 'done', until }).takes;
+    expect(done[1]).toMatch(/Cancel those that open something yourself: whether INTAFACED may do it for you can’t be read either\.$/);
+    expect([...takes, ...done].join(' ')).not.toMatch(/cancelled then|as soon as they can be/);
   });
 });
 

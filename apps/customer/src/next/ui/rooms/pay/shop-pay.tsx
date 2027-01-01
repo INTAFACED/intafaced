@@ -21,6 +21,7 @@ let scanned: string | null = null;
 export const scan = (code: string | null): void => {
   scanned = code;
 };
+const NOT_NOW = 'Shops can’t be paid right now. Nothing was sent. Pay another way.';
 type Bank = PayPart['bank'];
 type HoldOf = (p: { off: boolean; go(): void; words: string }) => ReactNode;
 interface Props {
@@ -68,6 +69,10 @@ function Scan({ bank, read, back }: { bank: Bank; read(code: string): void; back
       useCallback(() => bank.shopCodes(), [bank]),
       null,
     ).is,
+    isOpen = useAsked(
+      useCallback(() => bank.shopsOpen(), [bank]),
+      5_000,
+    ).is,
     [shown, show] = useState<string | null>(null),
     hear = useRef(read),
     seen = useCallback((code: string) => hear.current(code.trim()), []);
@@ -78,6 +83,11 @@ function Scan({ bank, read, back }: { bank: Bank; read(code: string): void; back
     <>
       <Top title="Pay a shop" press={back} words="Cancel" />
       <p className="rk-note">Scan the QRIS code at the till. You see the price in rupiah and dollars before you pay.</p>
+      {isOpen === false ? (
+        <p className="rk-warn" role="status">
+          {NOT_NOW}
+        </p>
+      ) : null}
       {camera ? <Camera read={seen} /> : null}
       <button type="button" className="press" onClick={() => look(!camera)}>
         {camera ? 'Close camera' : 'Scan QRIS code'}
@@ -243,7 +253,7 @@ function Ask({ bank, shop, code, to, hold, back }: Omit<BillProps, 'engine'> & {
       ) : null}
       {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
       {frozen ? <p className="rk-warn">{FROZEN}</p> : null}
-      {notNow ? <p className="rk-warn">This shop can’t be paid right now. Nothing was sent. Pay another way.</p> : null}
+      {notNow ? <p className="rk-warn">{NOT_NOW}</p> : null}
       {short ? <p className="rk-warn">Spending is {cash(fromMinor(preview.missing!))} short.</p> : null}
       {!short && over ? (
         <p className="rk-warn">
@@ -272,20 +282,24 @@ const WAITS_MS = 60_000;
 const OVER = ['arrived', 'cancelled', 'stopped', 'returned'];
 /** What became of it, for whoever paid. While nobody knows, it says so and offers no second payment. */
 function says(order: BankOrder): { readonly state: string; readonly means: string } {
-  const costs = cash(fromMinor(order.debit));
-  switch (order.stage) {
-    case 'arrived':
-      return { state: 'Paid', means: `${costs} left Spending. No fee.` };
-    case 'cancelled':
-      return { state: 'Not paid', means: `It took too long, so it was stopped. ${costs} is in your Spending.` };
-    case 'stopped':
-    case 'returned':
-      return { state: 'Not paid', means: `The shop couldn’t be paid. ${costs} is back in your Spending.` };
-    case 'review':
-      return { state: 'Not clear yet', means: 'We can’t tell whether the shop was paid. Don’t pay again. We’re checking this payment.' };
-    default:
-      return { state: 'Paying the shop', means: 'This can take a minute. Don’t pay again. The result shows here by itself.' };
+  const costs = cash(fromMinor(order.debit)),
+    back = order.backCents ? cash(fromMinor(order.backCents)) : null;
+  if (order.stage === 'arrived') {
+    if (back === null)
+      return {
+        state: 'Paid',
+        means: order.inDoubt ? `${costs} left Spending. Paid another way too? Then you get it back.` : `${costs} left Spending. No fee.`,
+      };
+    return order.elsewhere
+      ? { state: 'Money back', means: `This reached the shop after you paid another way. ${back} is back in your Spending.` }
+      : { state: 'Paid', means: `${costs} left Spending. The shop gave back ${back}, and it is in your Spending.` };
   }
+  if (order.stage === 'cancelled') return { state: 'Not paid', means: `This payment was stopped. ${costs} is in your Spending.` };
+  if (order.stage === 'stopped' || order.stage === 'returned')
+    return { state: 'Not paid', means: `The shop couldn’t be paid. ${costs} is back in your Spending.` };
+  if (order.elsewhere) return { state: 'Checking', means: `If this went through too, you get ${costs} back. You don’t have to stay here.` };
+  if (order.inDoubt) return { state: 'Checking', means: 'Pay another way. If this went through, you get it back.' };
+  return { state: 'Checking', means: 'Don’t pay this again. The result shows here by itself.' };
 }
 function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX.Element {
   const [since] = useState(Date.now),
@@ -298,7 +312,8 @@ function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX
       }, [bank, id]),
       every,
     ),
-    order = asked.is?.order;
+    order = asked.is?.order,
+    { busy, bad, run } = useOne();
   if (!order)
     return (
       <>
@@ -318,7 +333,7 @@ function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX
       <Top title={order.shop ?? 'Shop'} press={done} words="Done" />
       <Sum>{amount}</Sum>
       <p className="py-state" role="status">
-        {order.stage === 'arrived' ? (
+        {order.stage === 'arrived' && !order.elsewhere ? (
           <svg viewBox="0 0 16 16" aria-hidden>
             <path d="M3.400 8.400l3 3 6.200-6.800" />
           </svg>
@@ -326,7 +341,27 @@ function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX
         {state}
       </p>
       <p className="rk-note">{means}</p>
-      {order.stage === 'arrived' ? (
+      {order.inDoubt ? (
+        <button
+          type="button"
+          className="press"
+          disabled={!!busy}
+          onClick={() =>
+            void run('elsewhere', async () => {
+              await bank.shopElsewhere(id);
+              await asked.again();
+            })
+          }
+        >
+          I paid another way
+        </button>
+      ) : null}
+      {bad ? (
+        <p className="rk-warn" role="alert">
+          {bad}
+        </p>
+      ) : null}
+      {order.stage === 'arrived' && !order.elsewhere ? (
         <section className="py-they" aria-label="What the shop sees">
           <small>What the shop sees</small>
           <strong>{amount} received</strong>

@@ -55,6 +55,7 @@ async function draw(bank: Partial<BankPart>, id?: string) {
   await act(async () => undefined);
   return {
     text: () => host.textContent ?? '',
+    press: (words: string) => [...host.querySelectorAll('button')].find((one) => one.textContent === words)?.click(),
     holds: () => host.querySelector<HTMLButtonElement>('.holds'),
     to,
     end: () => act(() => root.unmount()),
@@ -87,7 +88,7 @@ it('says before the hold that the shop can’t be paid right now', async () => {
       return { ...price, preview: { ...price.preview!, notNow: true } };
     },
   });
-  expect(page.text()).toContain('This shop can’t be paid right now. Nothing was sent. Pay another way.');
+  expect(page.text()).toContain('Shops can’t be paid right now. Nothing was sent. Pay another way.');
   expect(page.holds()!.disabled).toBe(true);
   page.end();
 });
@@ -108,8 +109,8 @@ it('asks nobody to pay a shop it can’t pay, or a bill that is paid', async () 
 it('tells both sides what came, and offers no second payment while nobody knows', async () => {
   for (const [stage, words, received] of [
     ['arrived', 'Paid', true],
-    ['submitting', 'Don’t pay again', false],
-    ['review', 'Don’t pay again', false],
+    ['submitting', 'Don’t pay this again', false],
+    ['review', 'Don’t pay this again', false],
     ['stopped', '$2.43 is back in your Spending', false],
   ] as const) {
     const page = await draw({ orders: async () => [order(stage)] }, 'sent');
@@ -119,4 +120,27 @@ it('tells both sides what came, and offers no second payment while nobody knows'
     expect(page.holds()).toBeNull();
     page.end();
   }
+});
+it('says before anybody scans that shops can’t be paid right now', async () => {
+  scan(null);
+  const page = await draw({ shopCodes: async () => [], shopsOpen: async () => false });
+  expect(page.text()).toContain('Shops can’t be paid right now. Nothing was sent. Pay another way.');
+  page.end();
+});
+it('lets somebody without an answer pay another way, and never shows that payment as the shop’s receipt', async () => {
+  let now: BankOrder = { ...order('submitting'), inDoubt: true };
+  const shopElsewhere = vi.fn<BankPart['shopElsewhere']>(async () => (now = { ...order('arrived'), elsewhere: true, backCents: '243' })),
+    page = await draw({ orders: async () => [now], shopElsewhere }, 'sent');
+  expect(page.text()).toContain('Pay another way. If this went through, you get it back.');
+  await act(async () => page.press('I paid another way'));
+  expect(shopElsewhere).toHaveBeenCalledWith('sent');
+  expect(page.text()).toContain('Money back');
+  expect(page.text()).toContain('$2.43 is back in your Spending');
+  expect(page.text()).not.toContain('received');
+  page.end();
+});
+it('says what the shop gave back', async () => {
+  const page = await draw({ orders: async () => [{ ...order('arrived'), backCents: '81' }] }, 'sent');
+  expect(page.text()).toContain('The shop gave back $0.81');
+  page.end();
 });
