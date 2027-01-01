@@ -1,6 +1,11 @@
-print(await t.js(()=>JSON.stringify({n:[...document.querySelectorAll('.swipe')].map(b=>({t:b.innerText.slice(0,40).replace(/\n/g,' '),out:b.dataset.out,r:b.getBoundingClientRect().toJSON(),tr:b.firstElementChild.style.transform})),vis:document.visibilityState})));
-await t.js(() => { window.__l=[]; const b=[...document.querySelectorAll('.swipe')].find(x=>/^BTC/.test(x.innerText.trim())); window.__b=b;
- for (const k of ['touchstart','touchmove','touchend','touchcancel']) b.addEventListener(k,(e)=>{const c=e.changedTouches[0]; __l.push([k.slice(5),Math.round(c.clientX),e.touches.length,e.defaultPrevented?'P':'-',b.firstElementChild.style.transform,b.dataset.out??'',e.cancelable?'c':'n',e.target.className].join('|'))},{passive:true});});
-const { at, view } = await t.there(/^BTC ?1×/); const y=(at.y-view.top)/view.height;
-await t.swipe([0.75,y],[0.25,y],300); await kit.wait(1500);
-print('y',at.y, await t.js(()=>JSON.stringify({l:__l,conn:__b.isConnected,out:__b.dataset.out,tr:__b.firstElementChild.style.transform,comp:getComputedStyle(__b.firstElementChild).transform}))); print(t.snap('sw')); print(JSON.stringify((await t.see('Half'))));
+await t.go('/home'); await t.says('Open positions',60000); const T=Date.now();
+await t.js(()=>{window.__l=[]; for(const k of ['touchstart','touchmove','touchend']) addEventListener(k,(e)=>{ if(k==='touchmove'&&window.__mv){return;} window.__mv=k==='touchmove'; const b=e.target.closest?.('.swipe'); __l.push([k.slice(5),e.target.isConnected,!!b,b?.firstElementChild.style.transform??'',e.defaultPrevented].join(','));},{passive:true});});
+for (let i=0;i<9;i++) {
+  const before=(await t.text()).slice(0,90); await t.js(()=>{__l.length=0; window.__mv=false; window.__n=document.querySelector('.swipe')});
+  const { at, view } = await t.there(/^BTC ?1×/,{most:30000}); const y=(at.y-view.top)/view.height;
+  await t.swipe([0.75,y],[0.25,y],300); await kit.wait(900);
+  const r=await t.js(()=>JSON.stringify({l:__l,out:document.querySelector('.swipe')?.dataset.out,same:window.__n===document.querySelector('.swipe')}));
+  print(Math.round((Date.now()-T)/1000)+'s',Math.round(at.y),r,'|',before);
+  if (JSON.parse(r).out) { await t.swipe([0.25,y],[0.75,y],300); await kit.wait(700);}
+  await kit.wait(3000);
+}
