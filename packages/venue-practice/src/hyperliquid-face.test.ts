@@ -1,0 +1,91 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { hyperliquidFace, numberOf } from './hyperliquid-face.js';
+import { a, exit, market, order, person, send, world, type World } from './practice.testkit.js';
+
+const [member, leader, ours] = ['member', 'leader', 'ours'].map(person) as [
+  ReturnType<typeof person>,
+  ReturnType<typeof person>,
+  ReturnType<typeof person>,
+];
+const at = (who: typeof member): string => who.wallet.address.toLowerCase();
+const fee = { builder: at(ours), feeBps: a('0.5'), shares: [{ address: at(leader), perHundredThousand: 60_000 }] };
+
+let w: World;
+const opened: World[] = [];
+afterEach(() => opened.splice(0).forEach((one) => one.close()));
+async function open() {
+  opened.push((w = world()));
+  w.live('BTC', { bid: '50000', ask: '50001' });
+  await send(w, member, { kind: 'approve_builder_fee', builder: at(ours), maxFeeBps: a('0.5') });
+  const ask = hyperliquidFace(w.venue);
+  return { ask: (type: string, more: object = {}) => ask({ type, user: at(member), ...more }) as Promise<never> };
+}
+const buy = (amount: string) => market('buy', { amount, price: '50100', builderFee: fee });
+
+describe('the same books in Hyperliquid’s words', () => {
+  // Catches: a leader's statement that is off by a digit, or that says money came which no trade explains.
+  it('what the leader earned is exactly their part of what each trade says it paid', async () => {
+    const { ask } = await open();
+    for (const amount of ['0.01272', '0.00031', '0.0333']) await send(w, member, buy(amount));
+    const fills: { builderFee: string; fee: string; px: string; sz: string; oid: number; tid: number }[] = await ask('userFillsByTime', {
+      startTime: 0,
+    });
+    expect(fills.map((f) => f.builderFee)).toEqual(['0.0318', '0.000775', '0.083251']);
+    // 60% of each, down to a hundred-millionth, as the exchange itself does it.
+    const { builderRewards } = (await ask('referral', { user: at(leader) })) as { builderRewards: string };
+    expect(builderRewards).toBe('0.0694956');
+    expect((await ask('referral', { user: at(ours) })) as unknown).toEqual({ builderRewards: '0.0463304' });
+    expect(new Set(fills.map((f) => f.tid)).size).toBe(3);
+  });
+
+  // Catches: an order that can't be found again by the number its trade names, or whose traded size is read wrong.
+  it('an order is the same one by its id, by its number, in the lists and on its trades', async () => {
+    const { ask } = await open();
+    await send(w, member, buy('0.01'));
+    await send(w, member, order('buy', { amount: '0.02', price: '40000', builderFee: fee }));
+    const [resting] = (await ask('frontendOpenOrders')) as { oid: number; cloid: string; sz: string; origSz: string }[];
+    expect(resting).toMatchObject({ coin: 'BTC', side: 'B', limitPx: '40000', sz: '0.02', origSz: '0.02' });
+    const history = (await ask('historicalOrders')) as { order: { oid: number; cloid: string; sz: string }; status: string }[];
+    expect(history.map((o) => [o.status, o.order.sz])).toEqual([
+      ['open', '0.02'],
+      ['filled', '0'],
+    ]);
+    const [fill] = (await ask('userFills')) as { oid: number; cloid: string }[];
+    expect(fill!.oid).toBe(history[1]!.order.oid);
+    for (const { order: one } of history)
+      for (const oid of [one.oid, one.cloid])
+        expect(await ask('orderStatus', { oid })).toMatchObject({ status: 'order', order: { order: one } });
+    expect(await ask('orderStatus', { oid: `0x${'0'.repeat(32)}` })).toEqual({ status: 'unknownOid' });
+  });
+
+  it('says what is held, how much may be charged, and everything at one moment', async () => {
+    const { ask } = await open();
+    await send(w, member, buy('0.01'));
+    await send(w, member, exit('stop_loss', 'sell', { amount: '0.01', at: '48000' }));
+    const view = (await ask('webData2')) as {
+      clearinghouseState: { time: number; assetPositions: unknown[] };
+      openOrders: { cloid: string }[];
+    };
+    expect(view.clearinghouseState).toMatchObject({ time: w.now, assetPositions: [{ position: { coin: 'BTC', szi: '0.01' } }] });
+    expect(view.openOrders).toHaveLength(1);
+    expect(await ask('maxBuilderFee', { builder: at(ours) })).toBe(5);
+    expect(await ask('maxBuilderFee', { builder: at(leader) })).toBe(0);
+  });
+
+  // Catches: a coin that was bought itself, taken for its future: then a position never fits its trades.
+  it('keeps the coin itself apart from its future', async () => {
+    const { ask } = await open();
+    await send(w, member, market('buy', { symbol: 'BTC-USDC', amount: '0.01', price: '50100' }));
+    expect(((await ask('userFills')) as { coin: string }[]).map((f) => f.coin)).toEqual(['BTC-USDC']);
+  });
+
+  // Catches: two orders or trades under one number, or a number that JSON rounds.
+  it('gives every name a whole number of its own, and stops rather than reuse one', () => {
+    const names = ['0123abcd-1-1', '0123abcd-1-2', '0123abcd-2-1', '0123abce-1-1', 'fffffff-262143-4194303'];
+    const numbers = names.map(numberOf);
+    expect(new Set(numbers).size).toBe(names.length);
+    expect(numbers.every(Number.isSafeInteger)).toBe(true);
+    expect(() => numberOf('0123abcd-1-4194304')).toThrow('run out');
+    expect(() => numberOf('')).toThrow('no number');
+  });
+});

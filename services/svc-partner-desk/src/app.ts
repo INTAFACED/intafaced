@@ -217,6 +217,7 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
     // Nobody outside reaches a program on this machine, so there the page asks through here.
     venueUrl: ctx.env.PARTNER_DESK_PRACTICE === 'on' ? '/practice' : ctx.env.HL_API_URL,
     leaderShareMax: ctx.env.PARTNER_DESK_LEADER_SHARE_MAX ?? null,
+    appUrl: ctx.env.PARTNER_DESK_APP_URL ?? null,
     testNetworks: [...BETA_TESTNET_CHAIN_IDS.keys()],
   }));
 

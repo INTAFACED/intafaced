@@ -7,11 +7,12 @@ import { ROOM_NAMES } from '../../base/room-names';
 import type { Live } from '../../plug';
 import type { More, MoreRoom } from '../../plug/more';
 import type { NextDoor } from '../../plug/next-door';
-import type { Dec } from '../../plug';
+import type { Dec, Refused } from '../../plug';
 import type { Connector } from '../../plug/rooms/ai';
 import type { BorrowPart } from '../../plug/rooms/borrow';
 import type { CardPart } from '../../plug/rooms/card';
 import type { GetPaidPart } from '../../plug/rooms/get-paid';
+import type { GroupPart } from '../../plug/rooms/group';
 import type { PayPart } from '../../plug/rooms/pay';
 import type { SavingsPart } from '../../plug/rooms/savings';
 import type { ShopPart } from '../../plug/rooms/shop';
@@ -50,6 +51,14 @@ export interface RoomDeps {
   readonly mayLeave: Store<Dec | null>;
   /** The exchange lends on coins here, or this person still owes something. */
   readonly lends: Store<boolean>;
+  /** Opens their wallet where it isn't. One made with their account asks nothing. */
+  readonly opens: () => Promise<Refused | null>;
+  /** Our fee on an order now, in basis points, and whether this wallet agreed to it (null: nobody could say), and the one signature that does. */
+  readonly fee: {
+    now(): { readonly bps: Dec; readonly agreed: boolean } | null;
+    look(): Promise<void>;
+    agree(): Promise<Refused | null>;
+  };
 }
 export interface RoomOf<E = unknown> extends MoreRoom {
   /** The services it can't be without, as the front door names them. */
@@ -171,6 +180,20 @@ export const ROOMS: readonly RoomOf[] = [
     under: 'keep',
     needs: ['money'],
     engine: (deps) => import('./limits').then((m) => m.createLimits(deps)),
+  }),
+  roomOf<GroupPart>({
+    name: 'group',
+    title: ROOM_NAMES.group,
+    called: ['my group', 'trading group', 'leave my group'],
+    also: 'invitation leader join leave community',
+    tells: 'Who leads it, what a trade costs, and the way out.',
+    sign: 'people',
+    under: 'trade',
+    needs: [],
+    // Only a leader's link leads there, or the group they are in.
+    emptyFor: (deps) => lazyLive(() => import('./group').then((m) => m.groupOf(deps).none)),
+    engine: (deps) => import('./group').then((m) => m.groupOf(deps)),
+    goes: (group) => group.waits,
   }),
 ];
 

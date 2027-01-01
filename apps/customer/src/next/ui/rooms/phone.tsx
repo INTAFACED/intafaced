@@ -19,6 +19,7 @@ const SCREENS: Screens = {
   'get-paid': screen(() => import('./get-paid/phone.tsx').then((m) => m.GetPaidPhone)),
   ai: screen(() => import('./your-ai/phone.tsx').then((m) => m.YourAIPhone)),
   borrow: screen(() => import('./borrow/phone.tsx').then((m) => m.BorrowPhone)),
+  group: screen(() => import('./group/phone.tsx').then((m) => m.GroupPhone)),
   limits: screen(() => import('./limits/phone.tsx').then((m) => m.LimitsPhone)),
 };
 

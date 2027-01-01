@@ -1298,6 +1298,19 @@ const rooms = later(async () => {
     acting: access.acting,
     mayLeave: derive((get) => dollarsAt(get)?.free ?? null),
     lends: derive((get) => dollarsAt(get)?.owed !== undefined),
+    opens: connect,
+    fee: {
+      now() {
+        const mine = connected(),
+          on = access.status();
+        if (!mine || !on) return null;
+        if (!on.builder) return { bps: '0', agreed: true };
+        const agreed = access.feeAgreed(mine);
+        return agreed === null ? null : { bps: on.builder.feeBps, agreed };
+      },
+      look: () => access.look(),
+      agree: () => allow('fee'),
+    },
   });
 });
 

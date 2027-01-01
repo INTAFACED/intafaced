@@ -1,0 +1,35 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { add } from '../../base/dec';
+import type { Group } from '../../plug/group';
+import { costsOf, exactly, pays, percentOf, without } from './index';
+
+const group = (leader: string, ours: string, most: string): Group => ({
+  code: 'F3VgSKeCTZf1anc5',
+  name: 'Night desk',
+  ledBy: '@nightdesk',
+  version: 1,
+  cost: { exchange: '0.00045', leader, ours, most },
+});
+
+describe('what an invitation says about money', () => {
+  // Catches: a part that is rounded away, or three parts that no longer make the sum above them.
+  it.each(['100', '1000', '10000', '123.45'])('shows every digit of a trade for $%s', (dollars) => {
+    const c = costsOf(group('0.0000299997', '0.0000200003', '0.00005').cost, dollars);
+    expect(add(c.exchange, c.leader, c.ours)).toBe(c.all);
+    for (const part of [c.exchange, c.leader, c.ours]) expect(exactly(part).replace(/[$,]/g, '')).toContain(part);
+  });
+  it('writes cents as cents and smaller amounts in full', () => {
+    expect([exactly('0.5'), exactly('0.003'), exactly('1234.5')]).toEqual(['$0.50', '$0.003', '$1,234.50']);
+    expect(percentOf('0.00005')).toBe('0.005%');
+  });
+  // Catches: "the fee you pay anyway" and "you pay the same" where nobody pays one without the group.
+  it('says only what is so at the fee of now', () => {
+    expect(pays(group('0.00003', '0.00002', '0.00005'))).toContain('the fee you pay anyway');
+    expect(without(group('0.00003', '0.00002', '0.00005'), '1000')).toBe('Without the group you pay the same $0.50.');
+    expect(without(group('0.00003', '0.00002', '0.0001'), '1000')).toBe('Without the group you pay $0.55.');
+    const none = group('0', '0', '0');
+    expect(pays(none)).toContain('gets nothing');
+    expect(without(none, '1000')).toBe('Without the group you pay the same $0.45.');
+  });
+});

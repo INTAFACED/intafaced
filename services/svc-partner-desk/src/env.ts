@@ -33,6 +33,11 @@ const schema = baseEnvSchema
        * the page is enough. NO DEFAULT: blank is off. Only on the beta, and never together with a real network.
        */
       PARTNER_DESK_PRACTICE: blankable(z.enum(['on'])),
+      /**
+       * Where INTAFACED's app is, when members join and trade there: a leader's link opens it, and this page keeps the leader's side alone. It has to
+       * trade on the exchange that this service reads. Blank: members join and trade on this page.
+       */
+      PARTNER_DESK_APP_URL: blankable(z.string().url()),
 
       /** With this, or a keyring in `S2S_KEYRING`, svc-trade can ask for an account's terms and tell of its orders. Blank: nobody can. */
       INTERNAL_SERVICE_SECRET: blankable(z.string().min(32)),
