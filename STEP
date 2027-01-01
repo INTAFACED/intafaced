@@ -1,7 +1,8 @@
 t = await open('phone'); const p = t.page;
-await p.getByRole('textbox',{name:/^Type the last four/}).fill('1111'); await t.draws(30); await new Promise(r=>setTimeout(r,1500)); await t.draws(30);
-const ck = p.getByText(/^I am not located/); if (await ck.count()) await ck.click(); await t.draws(30);
-const b = p.getByRole('button',{name:/^Hold to send/}); await b.scrollIntoViewIfNeeded(); await t.draws(30); print('enabled', await b.isEnabled());
-const box = await b.boundingBox(); const cdp = await p.context().newCDPSession(p); const pt=[{x:box.x+box.width/2,y:box.y+box.height/2}];
-await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:pt}); for(let i=0;i<14;i++){await t.draws(20); await new Promise(r=>setTimeout(r,250));} await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-await new Promise(r=>setTimeout(r,6000)); await t.draws(60); await t.snap('stopped-press-phone'); print((await p.locator('body').innerText()).slice(-700)); print((await kit.pressable(p)).slice(-300));
+await p.getByRole('button',{name:/^Call it back/}).first().click().catch(e=>print('callback', e.message.slice(0,80))); await t.draws(60); await new Promise(r=>setTimeout(r,3000));
+print('waiting gone', !(await p.locator('body').innerText()).includes('Waits for you'));
+// a second made-up person, in a browser of their own
+const base = new URL(page.url()).origin;
+const ctx = await page.context().browser().newContext({viewport:{width:1440,height:900}, ignoreHTTPSErrors:true});
+const q = globalThis.friend = await ctx.newPage(); await q.goto(base+'/register'); await new Promise(r=>setTimeout(r,8000));
+print((await q.locator('body').innerText()).slice(0,300)); print((await kit.pressable(q)).slice(0,500));
