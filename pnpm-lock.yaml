@@ -1553,6 +1553,9 @@ importers:
       '@intafaced/personal-pay-vault':
         specifier: workspace:*
         version: link:../../packages/personal-pay-vault
+      '@intafaced/real-money-lock':
+        specifier: workspace:*
+        version: link:../../packages/real-money-lock
       '@intafaced/trader-record-contract':
         specifier: workspace:*
         version: link:../../packages/trader-record-contract

@@ -39,6 +39,7 @@ export interface OfferRow {
   readonly lines: NonNullable<Offer['invoice']>['lines'] | null;
   readonly due_at: Date | null;
   readonly shop: string | null;
+  readonly signed: Hex | null;
   readonly state: Offer['state'];
   readonly request_hash: string;
   readonly created_at: Date;
@@ -95,6 +96,10 @@ export interface PaymentRow {
   readonly nonce: Hex;
   readonly request_hash: string;
   readonly signature: Hex | null;
+  /** Whoever pays sends it from their own wallet. It is never ours to send. */
+  readonly own_send: boolean;
+  /** They said yes to it in another part of the app, so no signature of it lies here. */
+  readonly agreed: boolean;
   readonly signed_at: Date | null;
   /** It fell due in a freeze. What was signed is good at the token all the same, but nothing of it is sent before they have said yes to it again. */
   readonly skipped_at: Date | null;
@@ -156,8 +161,13 @@ export function termsOf(p: PaymentRow): Terms {
     ...(p.wallet_card ? { walletCard: true } : {}),
   };
 }
-/** Whoever pays has said yes: with their wallet, or at the till with their card. */
-export const isSaid = (p: Pick<PaymentRow, 'signature' | 'how'>): boolean => p.signature !== null || p.how === 'card';
+/** Whoever pays has said yes: with their wallet, at the till with their card, or in another part of the app. */
+export const isSaid = (p: Pick<PaymentRow, 'signature' | 'how' | 'agreed'>): boolean =>
+  p.signature !== null || p.how === 'card' || p.agreed;
+/** The same, asked of the database. */
+export const said = (db: Db) => db`(p.signature IS NOT NULL OR p.how = 'card' OR p.agreed)`;
+/** Signed, and their own wallet can still send it. */
+export const isToSend = (p: PaymentRow): boolean => p.own_send && p.signature !== null && isIdle(p);
 export const isByCard = ({ payments }: Pick<Whole, 'payments'>): boolean => payments.some((p) => p.how === 'card');
 /** Paid by one, and then by nobody else. */
 export const isOnlyOnce = ({ kind }: Pick<OfferRow, 'kind'>): boolean => kind === 'invoice' || kind === 'sale';
@@ -208,6 +218,7 @@ export function payingOf(p: PaymentRow, backs: readonly PaymentRow[] = []): Payi
     wasSent: p.was_sent,
     excused: p.excused_at !== null,
     skipped: p.skipped_at !== null,
+    unsent: p.own_send && p.sent_at === null,
     seen: p.seen,
     outcome: p.outcome,
   };
@@ -242,7 +253,7 @@ export const priceOf = ({ offer, payments }: Pick<Whole, 'offer' | 'payments'>):
 function readUntil(payments: readonly Paying[], { rows, trust, now }: { rows: readonly PaymentRow[]; trust: bigint; now: bigint }): bigint {
   const ends = payments.flatMap((p, i) => {
     const row = rows[i];
-    if (row === undefined || row.how !== 'wallet' || row.signature === null || row.waits) return [];
+    if (row === undefined || row.how !== 'wallet' || !isSaid(row) || row.waits) return [];
     if (p.stopAsked || p.dead || p.seen !== null || p.outcome !== null) return [];
     const unusedAt = row.unused_at ?? 0n;
     return [p.validBefore, ...(p.shortSince === null ? [] : [p.shortSince + trust])].filter((end) => end <= now && unusedAt < end);

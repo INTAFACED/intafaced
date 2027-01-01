@@ -1,10 +1,13 @@
 import {
+  BaseError,
   createPublicClient,
   createTestClient,
   createWalletClient,
+  decodeFunctionData,
   defineChain,
   domainSeparator,
   encodeFunctionData,
+  ExecutionRevertedError,
   getAddress,
   http,
   isAddressEqual,
@@ -288,6 +291,25 @@ export class Network {
       functionName: 'transferWithAuthorization',
       args: [t.from, t.to, t.units, t.validAfter, t.validBefore, t.nonce, signature],
     });
+  /** Only on a practice network: one question of a wallet, as it asks it. */
+  readonly raw = (method: string, params: readonly unknown[]): Promise<unknown> => this.client.transport.request({ method, params });
+  readonly isPayCall = (data: Hex): boolean => {
+    try {
+      return decodeFunctionData({ abi: TOKEN_ABI, data }).functionName === 'transferWithAuthorization';
+    } catch {
+      return false;
+    }
+  };
+  /** Whether the token would take it from this wallet right now, tried without sending anything. */
+  async passes(from: Address, data: Hex): Promise<boolean> {
+    try {
+      await this.client.call({ account: from, to: this.at.token, data });
+      return true;
+    } catch (err) {
+      if (err instanceof BaseError && err.walk((e) => e instanceof ExecutionRevertedError) !== null) return false;
+      throw err;
+    }
+  }
   readonly stopCall = (t: Pick<Terms, 'from' | 'nonce'>, signature: Hex): Hex =>
     encodeFunctionData({ abi: TOKEN_ABI, functionName: 'cancelAuthorization', args: [t.from, t.nonce, signature] });
 }

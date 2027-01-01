@@ -8,13 +8,16 @@ import type { App } from './app.js';
 import type { Doorman } from './doorman.js';
 import type { Example } from './example.js';
 import * as backs from './backs.js';
+import { bookOf } from './book.js';
 import * as address from './address.js';
 import * as buys from './buys.js';
 import * as cards from './cards.js';
 import * as offers from './offers.js';
 import { buyerOf, strangerOf, type Buyer } from './people.js';
+import { toSend } from './own-send.js';
 import type { Practice } from './practice.js';
 import { NOBODY, type GroupRow, type OfferRow } from './rows.js';
+import * as door from './shop-door.js';
 import type { Trading } from './trading.js';
 import { inTurn } from './turns.js';
 import { morningOf, movedOf, pageOf, purchaseOf } from './views.js';
@@ -76,7 +79,9 @@ export function registerRoutes(
   serve(call.TRADING_HIDE, ({ req }) => trading().hide(who(req.headers).id));
   serve(call.OFFERS_CREATE, ({ req, input }) => offers.createOffer(app, who(req.headers), input));
   serve(call.OFFER_CHANGE, ({ req, params, input }) => offers.changeOffer(app, who(req.headers), { id: idOf(params), change: input }));
+  serve(call.OFFER_SIGN, ({ req, params, input }) => offers.signOffer(app, who(req.headers), { id: idOf(params), ...input }));
   serve(call.SALE_READ, ({ req, params }) => offers.readSale(app, who(req.headers), codeOf(params)));
+  serve(call.BOOK_READ, ({ req, params }) => bookOf(app, who(req.headers).id, params));
   serve(call.MOVED_READ, ({ req }) => movedOf(app, who(req.headers).id));
   serve(call.MEMBERS_READ, ({ req, params }) => offers.membersOf(app, who(req.headers), idOf(params)));
   serve(call.MEMBERS_BRING, ({ req, params, input }) => offers.bring(app, who(req.headers), { id: idOf(params), people: input.people }));
@@ -93,8 +98,21 @@ export function registerRoutes(
     if (!offer) throw offers.notFound();
     example.looked(offer);
     const [group] = offer.group_id === null ? [] : await app.sql<GroupRow[]>`SELECT * FROM groups WHERE id = ${offer.group_id}`;
-    return pageOf(app, offer, { group: group ?? null, shut: await buys.shutNow(app, app.sql, offer) });
+    return pageOf(app, offer, {
+      group: group ?? null,
+      shut: await buys.shutNow(app, app.sql, offer),
+      backTo: await door.backTo(app.sql, offer),
+    });
   });
+
+  serve(call.SHOPS_CREATE, ({ req, input }) => door.createShop(app, who(req.headers), input));
+  serve(call.SHOPS_READ, ({ req }) => door.shopsOf(app, who(req.headers)));
+  serve(call.SHOP_END, ({ req, params }) => door.endShop(app, who(req.headers), idOf(params)));
+  serve(call.SHOP_ORDERS_READ, ({ req }) => door.ordersOf(app, who(req.headers)));
+  // A shop's computer has no account and no browser's key. Each order takes its turn in the database.
+  serve(call.SHOP_ORDER_CREATE, async ({ req, input }) => door.createOrder(app, await door.shopBy(app, req.headers), input));
+  serve(call.SHOP_ORDER_READ, async ({ req, params }) => door.readOrder(app, await door.shopBy(app, req.headers), params.order ?? ''));
+  serve(call.SHOP_ORDER_END, async ({ req, params }) => door.endOrder(app, await door.shopBy(app, req.headers), params.order ?? ''));
 
   serve(call.BUYS_CREATE, ({ req, params, input }) => {
     const me = who(req.headers);
@@ -119,6 +137,7 @@ export function registerRoutes(
   serve(call.OPEN_BUY_READ, ({ req, params }) => read(theirs(req), idOf(params)));
   serve(call.BUY_SIGN, ({ req, params, input }) => buys.sign(app, mine(req), { id: idOf(params), ...input }));
   serve(call.OPEN_BUY_SIGN, ({ req, params, input }) => buys.sign(app, theirs(req), { id: idOf(params), ...input }));
+  serve(call.OPEN_BUY_SEND, ({ req, params }) => toSend(app, theirs(req), idOf(params)));
   serve(call.BUY_WORDS, ({ req, params }) => buys.words(app, mine(req), idOf(params)));
   serve(call.OPEN_BUY_WORDS, ({ req, params }) => buys.words(app, theirs(req), idOf(params)));
   serve(call.BUY_STOP, ({ req, params }) => buys.stop(app, mine(req), idOf(params)));
@@ -149,6 +168,7 @@ export function registerRoutes(
   written(call.CARD_BACK, async ({ req, input }) => (bank(req), cards.back(app, input)));
 
   serve(call.PRACTICE_DOLLARS, ({ input }) => practice().dollars(lowerHex(input.wallet), input.amount));
+  serve(call.PRACTICE_NETWORK, async ({ input }) => ({ result: await practice().asks(input.method, input.params) }));
   serve(call.PRACTICE_PEOPLE, async ({ req, params }) => {
     const town = practice();
     const offer = await offers.myOffer(app.sql, who(req.headers), idOf(params));
