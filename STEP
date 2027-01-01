@@ -1,3 +1,5 @@
+await P.page.getByText('Withdrawal above an account’s limit requested').last().click();
+await P.page.waitForTimeout(7000);
+await P.snap('from-message');
 const b = await P.page.locator('body').innerText();
-const j = b.lastIndexOf('All of it') >= 0 ? b.lastIndexOf('All of it') : b.lastIndexOf('What happened');
-return { s: b.slice(-3200, -850).replace(/0x[0-9a-fA-F]{4,}/g, '0x…'), phone: kit.phone().map((m) => m.kind.replace('protocol.protected_account.', '') + ' | ' + m.title + ' | ' + m.body.replace(/TEST — written by the LOCAL TEST push stand-in, not sent\. ?/, '').slice(0, 140) + ' | ' + m.href) };
+return { url: P.page.url(), s: b.split('Protected money\n').slice(-1)[0].slice(0, 500).replace(/0x[0-9a-fA-F]{4,}/g, '0x…') };
