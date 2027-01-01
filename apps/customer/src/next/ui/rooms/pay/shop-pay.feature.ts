@@ -7,7 +7,7 @@ export default {
     'Price, rate and rounding stand there before the hold. One bill is paid once. Without an answer nobody is offered a second payment.',
     'Every screen of it says SIMULATED MONEY, NOT A REAL PAYMENT. A code of a real shop is refused before a hold.',
   ],
-  note: ['The partner that pays is asked only in the bank service’s `wire.rs`. A code of our own till is opened there instead.'],
+  note: 'The partner that pays is asked only in the bank service’s `wire.rs`. The shop’s side reads rupiah and nothing else.',
   reads: ['spendable'],
   changes: ['spendable'],
   marks: ['ShopPay', 'shopCode', 'shop_payments'],
