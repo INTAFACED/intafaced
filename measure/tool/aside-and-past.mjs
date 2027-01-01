@@ -1,0 +1,222 @@
+// Two sums the app works out itself, held to what the exchange says: what an account has set aside, and what it was worth on a day that is over.
+// Each says what the app shows, what the exchange says, and null where one of them doesn't say it. Nothing here is a rule of the app.
+import { coinName } from '@intafaced/contracts/coin-name';
+import { encodeVenueWire } from '@intafaced/venue-contracts';
+import * as theirs from '@APP@/apps/customer/src/next/live/orders/aside.ts';
+import { cameIn, driftOf, isDollar, madeOf, pastOf } from '@APP@/apps/customer/src/next/live/money/past.ts';
+import { absB, fmtDec, parseDec, UNIT } from './independent-oracle.mjs';
+
+const dec = (v) => parseDec(v) ?? 0n;
+const larger = (a, b) => (a > b ? a : b);
+const sum = (all) => all.reduce((a, b) => a + b, 0n);
+const isCoinMarket = (coin) => /^@|\//.test(coin);
+const listOf = (coin) => (coin.includes(':') ? coin.slice(0, coin.indexOf(':')) : '');
+
+/** The futures markets in which an order waits that would open something. Its margin follows the leverage of that market, which the exchange names one by one. */
+export const opensIn = (orders) => [
+  ...new Set(orders.filter((o) => !o.reduceOnly && !o.isTrigger && !/^[@#+]|\//.test(o.coin)).map((o) => String(o.coin))),
+];
+
+/**
+ * External: `hold` of the one dollar balance is the margin of every position, what the main list keeps back above that (a tenth of a cross position's
+ * value where that is more), 101% of what resting futures orders keep, and what resting buys of coins cost. In lists with money of their own the orders
+ * keep what such a list is worth, less what its positions keep and what may leave. Found on a thousand accounts, 26 December 2026 (`free-margin.ts`).
+ * `moved`: how far prices went between the two reads.
+ */
+export function asideBeside({ raw, spot, orders, mode, metaRaw, summary, vhOrders, vhPositions, moved }) {
+  const wire = (one) => encodeVenueWire(one);
+  const now = wire(summary);
+  // Where each list has money of its own, a review counts the list of its market alone (`behindMarket`), and the account all of them together.
+  // An app from before that counted the margin of the main list only, and the orders of every list.
+  const { behindMarket, liesApart } = theirs;
+  const each = !!behindMarket && liesApart(now);
+  const shown = (inList) => {
+    const told = theirs.setAside({
+      summary: inList === undefined ? now : behindMarket(now, inList === '' ? 'BTC-PERP' : `${inList}:X-PERP`),
+      orders: vhOrders.map(wire),
+      positions: vhPositions.map(wire),
+      status: { venue: {} },
+    });
+    return told === null ? null : dec(told);
+  };
+  const nameOf = (index) => metaRaw.spotMeta.tokens.find((t) => t.index === index)?.name;
+  const inDollars = (dex) => !dex || nameOf(metaRaw.metaAndAssetCtxs[dex]?.[0]?.collateralToken ?? 0) === 'USDC';
+  const lists = raw.clearinghouseStates
+    .filter(([dex]) => inDollars(dex))
+    .map(([dex, state]) => {
+      const cross = state.crossMarginSummary;
+      const used = dec(cross.totalMarginUsed);
+      const each = state.assetPositions
+        .map((x) => x.position)
+        .filter((p) => p.leverage?.type !== 'isolated')
+        .map((p) => larger(dec(p.marginUsed), dec(p.positionValue) / 10n));
+      const kept = dex ? used : larger(larger(used, dec(cross.totalNtlPos) / 10n), sum(each));
+      const leaves = dec(state.withdrawable);
+      const waits = opensIn(orders).some((coin) => listOf(coin) === dex);
+      return {
+        dex,
+        used: dec(state.marginSummary.totalMarginUsed),
+        extra: kept - used,
+        inOrders: !waits ? 0n : leaves > 0n ? dec(cross.accountValue) - kept - leaves : null,
+      };
+    });
+  const pairs = new Map(metaRaw.spotMeta.universe.map((one) => [one.name, one]));
+  const buys = sum(
+    orders
+      .filter((o) => isCoinMarket(o.coin) && o.side === 'B' && !o.isTrigger && pairs.get(o.coin)?.tokens[1] === 0)
+      .map((o) => (dec(o.limitPx) * dec(o.sz)) / UNIT),
+  );
+  const hold = dec(spot.balances.find((b) => b.coin === 'USDC')?.hold ?? '0');
+  const [used, extra] = [sum(lists.map((one) => one.used)), sum(lists.map((one) => one.extra))];
+  // The exchange rounds each order to a millionth.
+  const slack = UNIT / 200n + (BigInt(orders.length) * UNIT) / 1_000_000n + ((used + extra) * moved) / UNIT;
+  const close = (a, b) => a !== null && b !== null && absB(a - b) <= slack;
+  if (each) {
+    // What buys of coins keep lies on the side for coins, and that is no list.
+    const beside = lists.map((one) => ({ app: shown(one.dex), said: one.inOrders === null ? null : one.used + one.inOrders }));
+    const total = (of) => (beside.some((one) => one[of] === null) ? null : sum(beside.map((one) => one[of])));
+    return { app: total('app'), said: total('said'), fits: beside.every((one) => close(one.app, one.said)), leavesOut: false };
+  }
+  const app = shown();
+  let said;
+  if (mode === 'unifiedAccount') said = used + buys + ((hold - used - extra - buys) * 100n) / 101n;
+  else {
+    const waits = lists.map((one) => one.inOrders);
+    said = waits.includes(null) ? null : used + sum(waits) + hold;
+  }
+  const fits = (one) => close(one, said);
+  const apart = mode === 'unifiedAccount' ? 0n : sum(lists.filter((one) => one.dex).map((one) => one.used));
+  return { app, said, fits: fits(app), leavesOut: app !== null && !fits(app) && fits(app + apart) };
+}
+
+const DUST = UNIT / 1_000_000n;
+/** What moved each coin in the exchange's own lists after a moment, without a rule of the app. Dollars are left out: their check is the worth itself. */
+function coinsSince(record, spotMeta, address, fills, moves) {
+  const me = address.toLowerCase();
+  const nameOf = new Map(spotMeta.tokens.map((t) => [t.index, t.name]));
+  const pairs = new Map(spotMeta.universe.map((one) => [one.name, [nameOf.get(one.tokens[0]), nameOf.get(one.tokens[1])]]));
+  const rows = [];
+  const put = (at, coin, amount) => {
+    if (coin && amount !== 0n) rows.push({ at, coin: coinName(coin), amount });
+  };
+  for (const f of fills) {
+    const pair = pairs.get(f.coin);
+    if (!pair) continue;
+    const [size, paid] = [dec(f.sz), (dec(f.px) * dec(f.sz)) / UNIT];
+    const way = f.side === 'B' ? 1n : -1n;
+    put(f.time, pair[0], way * size);
+    put(f.time, pair[1], -way * paid);
+    put(f.time, f.feeToken, -dec(f.fee));
+  }
+  for (const { time, delta: d } of moves) {
+    const amount = dec(d.amount);
+    if (d.type === 'spotTransfer' || d.type === 'send') {
+      const [from, to] = [String(d.user).toLowerCase() === me, String(d.destination).toLowerCase() === me];
+      if (from) {
+        put(time, d.token, -amount);
+        put(time, d.feeToken || 'USDC', -dec(d.fee));
+        put(time, 'HYPE', -dec(d.nativeTokenFee));
+      }
+      if (to) put(time, d.token, amount);
+    } else if (d.type === 'cStakingTransfer') put(time, d.token, d.isDeposit ? -amount : amount);
+    else if (d.type === 'spotGenesis' || d.type === 'rewardsClaim') put(time, d.token || 'USDC', amount);
+    else if (/Gas(?:Auction)?$/.test(d.type)) put(time, d.token, -amount);
+    else if (d.type === 'borrowLend') put(time, d.token, /^(?:supply|repay)$/.test(d.operation) ? -amount : amount);
+  }
+  return rows.filter((one) => !isDollar(one.coin)).sort((a, b) => b.at - a.at);
+}
+
+/** Where something of theirs lay beside the account at a moment, the exchange's own record has it and the app's sum says that it hasn't. */
+function besideAt(moves, at) {
+  const left = new Map();
+  for (const { time, delta: d } of moves) {
+    if (time > at) continue;
+    if (/^vault(?:Create|Deposit|Withdraw|Distribution)$/.test(d.type)) return true;
+    const [kind, out] =
+      d.type === 'cStakingTransfer'
+        ? ['stake', d.isDeposit]
+        : d.type === 'borrowLend'
+          ? [/^(?:supply|withdraw)$/.test(d.operation) ? 'lent' : 'owed', /^(?:supply|repay)$/.test(d.operation)]
+          : [null, false];
+    if (kind === null) continue;
+    const name = `${kind} ${d.token}`;
+    // What comes back brings its interest along, which was never put in.
+    const amount = dec(d.amount) - dec(d.interestAmount ?? '0');
+    left.set(name, (left.get(name) ?? 0n) + (out ? amount : -amount));
+  }
+  return [...left.values()].some((one) => absB(one) > DUST);
+}
+
+/**
+ * What the app says the account was worth at each moment the exchange recorded: how many of each coin lay there, by the exchange's own lists, and where
+ * it was dollars alone, the worth to the cent. `since`: from when on every trade is known.
+ */
+export function pastBeside({ record, moved, vhBalances, vhPositions, summary, history, metaRaw, fills, moves, since }) {
+  const none = { coins: { same: 0, off: 0 }, worth: { same: 0, off: [] }, noSecondSource: 0, stops: false };
+  const saved = Array.isArray(record.rest?.portfolio) ? new Map(record.rest.portfolio) : null;
+  if (!saved?.get('allTime') || !history.pnl.known || history.pnl.value.length === 0) return { ...none, not: 'pastNotSaved' };
+  // External: every record begins with a zero of its own, also where money lay there already (three accounts, 27 December 2026). It says nothing.
+  const record0 = saved.get('allTime').accountValueHistory.map(([at, v]) => [at, dec(v)]);
+  const worthThen = new Map(record0[0]?.[1] === 0n ? record0.slice(1) : record0);
+  const line = (one) => one.value.map((p) => ({ at: p.at.toISOString(), value: fmtDec(p.value) }));
+  const pnl = line(history.pnl);
+
+  // ---- as the app does it: live/money/then.ts, for the exchange's side alone
+  const lies = (asset, amount) => ({ where: 'trading', asset: coinName(asset), amount });
+  // The money in a list of its own stands beside the balances, as it does in the app's total.
+  const beside = summary?.dexEquity?.known ? summary.dexEquity.value : [];
+  const has = [...vhBalances.map((b) => lies(b.asset, b.total)), ...beside.map((one) => lies(one.asset, one.equity))];
+  const there = cameIn(moved);
+  const dollars = sum(has.filter((one) => isDollar(one.asset)).map((one) => one.amount));
+  const open = sum(vhPositions.map((p) => absB((p.size * p.markPrice) / UNIT)));
+  const [first, last] = [dec(pnl[0].value), dec(pnl.at(-1).value)];
+  const began = history.accountValue.known ? history.accountValue.value[0] : undefined;
+  const drift =
+    driftOf(dollars, { at: -Infinity, worth: 0n, made: last }, there, open) ??
+    (began ? driftOf(dollars, { at: began.at.getTime(), worth: began.value, made: last - first }, there, open) : null);
+  if (drift === null) return { ...none, not: 'pastNotKnown' };
+  const assets = [...new Set([...has, ...moved.flatMap((one) => one.legs)].map((one) => one.asset))].filter((one) => !isDollar(one));
+  const weight = new Map(assets.map((asset, i) => [asset, BigInt(i + 1) * UNIT]));
+  const back = (price) =>
+    pastOf({
+      now: record.wsFinishedAtMs,
+      has: has.filter((one) => one.amount !== 0n),
+      worth: 0n,
+      made: madeOf([pnl], pnl),
+      moved: there,
+      drift,
+      known: Number.isFinite(since) ? [{ from: since, words: 'cut off' }] : [],
+      price,
+      paid: () => 0n,
+      only: ['trading'],
+    });
+  // Priced at nothing, a past is its dollars. Priced at a number of its own for each coin, the rest says how many of which lay there.
+  const [bare, counted] = [back(() => 0n), back((asset) => weight.get(asset) ?? 0n)];
+  if ('why' in bare || 'why' in counted) return { ...none, not: 'pastNotKnown' };
+  const inCoins = new Map(counted.moments.slice(0, -1).map((one) => [one.t, one.worth]));
+
+  // ---- as the exchange lists it
+  const rows = coinsSince(record, metaRaw.spotMeta, record.address, fills, moves);
+  const lay = new Map();
+  for (const one of has) if (!isDollar(one.asset)) lay.set(one.asset, (lay.get(one.asset) ?? 0n) + one.amount);
+  let next = 0;
+  const out = { coins: { same: 0, off: 0 }, worth: { same: 0, off: [] }, noSecondSource: 0 };
+  for (const { t, worth } of bare.moments.slice(0, -1).reverse()) {
+    for (; next < rows.length && rows[next].at > t; next++) lay.set(rows[next].coin, (lay.get(rows[next].coin) ?? 0n) - rows[next].amount);
+    const app = inCoins.get(t);
+    if (app === undefined) continue;
+    const said = sum([...lay].map(([coin, amount]) => (amount * (weight.get(coin) ?? UNIT)) / UNIT));
+    const slack = DUST * BigInt(assets.length * (assets.length + 1) + 1);
+    if (absB(app - worth - said) <= slack) out.coins.same++;
+    else out.coins.off++;
+    const whole = worthThen.get(t);
+    if (whole === undefined || [...lay.values()].some((one) => absB(one) > DUST) || besideAt(moves, t)) {
+      out.noSecondSource++;
+      continue;
+    }
+    // Two figures of the exchange, each rounded, and every trade's fee among them.
+    if (absB(worth - whole) <= UNIT / 10n + absB(whole) / 100_000n) out.worth.same++;
+    else out.worth.off.push({ at: t, app: worth, said: whole });
+  }
+  return { ...out, stops: counted.stopped !== null };
+}

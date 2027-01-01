@@ -1,0 +1,123 @@
+# Holds every amount the app shows for about a thousand public Hyperliquid accounts to the exchange's own public answers. Reads public data only and
+# sends nothing. Each machine reads accounts of its own, at most 800 of the 1,200 a minute that one address may spend there. The log and the open
+# files hold counts only; what belongs to an account leaves the machine encrypted (measure/tool/cert.pem) or not at all.
+# A push that changes START starts it: one version of the app on each line, each compared on the same accounts.
+name: Real accounts
+on:
+  push:
+    branches: ['measure/real-accounts']
+    paths: [measure/START]
+permissions:
+  contents: read
+concurrency:
+  group: real-accounts
+  cancel-in-progress: false
+jobs:
+  # SIZE: how many machines, accounts on each, and minutes for reading whole histories.
+  plan:
+    name: Plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      all: ${{ steps.size.outputs.all }}
+      parts: ${{ steps.size.outputs.parts }}
+      target: ${{ steps.size.outputs.target }}
+      minutes: ${{ steps.size.outputs.minutes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: size
+        run: |
+          read -r parts target minutes < measure/SIZE
+          echo "all=$(seq 0 $((parts - 1)) | jq -cs .)" >> "$GITHUB_OUTPUT"
+          printf 'parts=%s\ntarget=%s\nminutes=%s\n' "$parts" "$target" "$minutes" >> "$GITHUB_OUTPUT"
+  part:
+    needs: plan
+    name: Part ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.all) }}
+    env:
+      PART: ${{ matrix.part }}/${{ needs.plan.outputs.parts }}
+      TARGET_ACCOUNTS: ${{ needs.plan.outputs.target }}
+      MINUTES: ${{ needs.plan.outputs.minutes }}
+      COLLECT_PER_MIN: 380
+      WEIGHT_PER_MIN: 400
+      RUN: ${{ github.workspace }}/../run
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - name: Read the accounts
+        run: |
+          mkdir -p "$RUN/meta" "$RUN/accounts"
+          cp -r measure/tool "$RUN/../tool"
+          cd "$RUN/../tool"
+          node markets.mjs "$RUN" > /dev/null
+          node deepen.mjs "$RUN" "$MINUTES" > "$RUN/deep.log" 2>&1 &
+          node collect.mjs "$RUN" | tail -3
+          touch "$RUN/collected"
+          wait
+          tail -1 "$RUN/deep.log"
+      - name: Compare each version
+        run: |
+          mkdir -p open closed
+          while read -r sha _; do
+            [ -n "$sha" ] || continue
+            git fetch -q --depth 1 origin "$sha"
+            echo "::group::$sha"
+            APP=$GITHUB_WORKSPACE "$RUN/../tool/run.sh" compare "$RUN" "$sha" || true
+            echo "::endgroup::"
+            out=$(echo "$RUN"/compared-"${sha:0:10}"*)
+            mkdir -p "open/$sha"
+            for f in "$out"/today-totals-*.json "$out"/again.json "$out"/saved-.json; do
+              [ -f "$f" ] && cp "$f" "open/$sha/$(basename "$f" .json | sed 's/-$//')-${{ matrix.part }}.json"
+            done
+            mkdir -p "closed/$sha" && cp "$out"/*.jsonl "$out"/*.log "closed/$sha/" 2> /dev/null || true
+          done < measure/START
+      # Only the accounts that a difference names, and those with an order in small pieces.
+      - name: Lock what belongs to an account
+        if: always()
+        run: |
+          mkdir -p open closed/accounts
+          cat closed/*/*.jsonl 2> /dev/null | grep -oE '"file":"[0-9a-f]{16}\.json"' | sort -u | cut -d'"' -f4 | head -60 | while read -r f; do cp "$RUN/accounts/$f" closed/accounts/; done || true
+          cp "$RUN/deep.log" "$RUN/meta/market-meta.json" closed/ || true
+          tar -cz closed | openssl cms -encrypt -aes-256-cbc -binary -stream -outform DER -out "closed-${{ matrix.part }}.cms" measure/tool/cert.pem
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: open-${{ matrix.part }}
+          path: open
+          retention-days: 14
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: closed-${{ matrix.part }}
+          path: closed-${{ matrix.part }}.cms
+          retention-days: 2
+  sum:
+    name: Sum
+    needs: part
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: open-*
+          path: all
+      - run: |
+          while read -r sha _; do
+            [ -n "$sha" ] || continue
+            mkdir -p "sum/$sha" && cp all/*/"$sha"/* "sum/$sha/" || true
+            { echo "### $sha"; echo '```'; python3 -I measure/tool/sum.py "sum/$sha" || true; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          done < measure/START
