@@ -81,7 +81,7 @@ function draw(at: string, offers: Offer[] = [], came: Came[] = []) {
           arrived: '0',
           coming: null,
           parts: null,
-          members: { now: 0, fresh: 0, left: 0 },
+          members: { now: 0, fresh: 0, left: 0, endsSoon: 0 },
         }),
         at: 1,
       }),
