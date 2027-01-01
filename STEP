@@ -1,8 +1,6 @@
-const ph = await open('phone'); await ph.page.keyboard.press('Escape');
-await page.keyboard.press('Escape'); await t.go('/'); await page.waitForTimeout(1500);
-await t.ask('what is your money doing'); await page.waitForTimeout(2000);
-await t.snap('z21-manual-row');
-await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
-await page.getByText(/While your limit for 24 hours keeps money back/).first().scrollIntoViewIfNeeded().catch(()=>{});
-await page.waitForTimeout(800); await t.snap('z22-manual');
-return [(await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/.{0,300}While your limit.{0,200}/)?.[0], await kit.pressable(page).then(x=>JSON.stringify(x).slice(0,500))];
+await page.keyboard.press('Escape'); await page.goto(new URL('/manual/money',page.url()).href); await page.waitForTimeout(5000);
+const s=page.getByText(/While your limit for 24 hours keeps money back/).first(); await s.scrollIntoViewIfNeeded().catch(()=>{}); await page.waitForTimeout(800); await t.snap('z22-manual');
+const a=(await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/.{0,400}While your limit.{0,200}/)?.[0];
+const ph = await open('phone'); await ph.page.goto(new URL('/manual/money',ph.page.url()).href); await ph.page.waitForTimeout(5000);
+await ph.page.getByText(/While your limit for 24 hours keeps money back/).first().scrollIntoViewIfNeeded().catch(()=>{}); await ph.page.waitForTimeout(800); await ph.snap('z22-manual');
+return [a, (await ph.page.locator('body').innerText()).includes('While your limit for 24 hours keeps money back')];
