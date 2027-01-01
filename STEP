@@ -1,6 +1,26 @@
-let hits = 0, liq = null, lim = null;
-const on = async (res) => { try { if (!res.url().includes('/api/v1/')) return; const b = await res.text(); hits++; const m = b.match(/"symbol":"BTC-PERP"[^{}]*?"liquidationPrice":\{[^}]*\}/); if (m) liq = m[0].slice(-80); const p = b.match(/"kind":"stop_loss"[\s\S]{0,300}/); if (p) lim = p[0]; } catch {} };
-page.on('response', on);
+await page.context().unrouteAll({behavior:'ignoreErrors'}).catch(()=>{});
+const sw = await page.evaluate(() => !!navigator.serviceWorker?.controller);
+const src = () => {
+  if (window.__edited) return; window.__edited = true;
+  const walk = (o) => {
+    if (Array.isArray(o)) return o.forEach(walk);
+    if (!o || typeof o !== 'object') return;
+    if (o.symbol === 'BTC-PERP' && 'liquidationPrice' in o) { o.liquidationPrice = { known: false }; window.__hits = (window.__hits||0)+1; }
+    if (o.symbol === 'ETH-PERP' && o.kind === 'stop_loss' && 'triggerPrice' in o) { o.limitPrice = '1490'; window.__lim = (window.__lim||0)+1; }
+    Object.values(o).forEach(walk);
+  };
+  const real = window.fetch.bind(window);
+  window.fetch = async (...a) => {
+    const res = await real(...a);
+    const url = String(a[0]?.url ?? a[0]);
+    if (!url.includes('/api/v1/') || !res.ok) return res;
+    try { const j = await res.clone().json(); walk(j); return new Response(JSON.stringify(j), { status: res.status, headers: res.headers }); } catch { return res; }
+  };
+};
+await page.addInitScript(src);
+await page.reload();
 await page.waitForTimeout(12000);
-page.off('response', on);
-return {hits, liq, lim, url: page.url()};
+await t.snap('warn-desk');
+const a = await page.locator('body').innerText();
+const lines = a.split('\n').filter((l) => /stop loss|Unsure|can’t|may not/i.test(l));
+return {sw, hits: await page.evaluate(() => [window.__hits, window.__lim]), url: page.url(), lines: lines.slice(0,20)};
