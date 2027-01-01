@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","20","Wait, it says Long ETH! I picked Short and the box said short ETH. Now it's long, stop below at 1,585. That's the opposite of my trade. Good thing I read it. At least I see I'd have ,000. I'll fix the text at the bottom to short."]);
+await globalThis.nc.do(print, ["press","380","1612"]);
