@@ -1,10 +1,11 @@
-const o={};
-await t.ask('close my long'); await t.draws?.(2); await page.waitForTimeout(1500);
-await t.snap('d-close-my-long');
-await page.keyboard.press('Escape');
-await t.ask('sell my position'); await page.waitForTimeout(1500); await t.snap('d-sell-my-position');
-await page.keyboard.press('Escape');
-await t.go('/'); await page.waitForTimeout(1500);
-await t.ask('sell my long'); await page.waitForTimeout(1500); await t.snap('d-home-sell-my-long');
-o.btn = (await kit.pressable(page)).slice(0,60);
-return o;
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await page.getByText('Desk',{exact:true}).last().click(); await page.waitForTimeout(2000);
+await page.getByText('Markets',{exact:true}).first().click().catch(()=>{});
+await page.waitForTimeout(500);
+// chart on a market with no trade
+await t.ask('BNB'); await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(2000);
+await t.ask('close my long'); await page.waitForTimeout(1500); await t.snap('d2-close-my-long');
+const rows = page.getByText(/close [A-Z]+-PERP/);
+const n = await rows.count(); const texts = await rows.allInnerTexts();
+if (n>=5) { await rows.nth(4).click(); await page.waitForTimeout(2000); await t.snap('d2-fifth'); }
+return {n,texts};
