@@ -19,11 +19,7 @@ globalThis.standIn = async (page, { says = 'granted', ua, home = false, id = 'te
 // What the service worker does when the push comes: it hands its words to the page.
 globalThis.arrives = (page, body) => page.evaluate((body) => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'intafaced:push-verify', body } })), body);
 globalThis.tellText = (page) => page.evaluate(() => [...document.querySelectorAll('.tellme')].map((e) => (e.className + ' [' + getComputedStyle(e).visibility + '] ' + e.innerText).replace(/\n+/g, ' | ')));
-const WIN = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36';
-await standIn(page, { ua: WIN, id: 'walk-laptop-near' });
-print(await t.long('BTC', 1000, { leverage: 20 })); await page.waitForTimeout(3000);
-print('asked: ' + JSON.stringify(await tellText(page)));
-const { execFileSync } = await import('node:child_process');
-print('exchange ' + kit.here.exchange + ' | ' + execFileSync('bash', ['-c', 'ss -ltnp | grep ":' + kit.here.exchange.split(':').pop() + ' " | cut -c1-200']).toString());
-print(JSON.stringify((await kit.venueBook(user)).positions).slice(0, 700));
-await t.snap('n1');
+await page.locator('.tellme button').filter({ hasText: 'Yes, tell me' }).first().click({ timeout: 5000 }); await page.waitForTimeout(3500);
+await arrives(page, kit.phone().at(-1)?.body); await page.waitForTimeout(3000);
+print('after yes: ' + JSON.stringify(await tellText(page)));
+print('so far ' + JSON.stringify(kit.phone().map((x) => [x.kind, x.title])));
