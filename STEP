@@ -1,1 +1,1 @@
-const j = await t.journey(print); await j.whole();
+const o=(await import('node:os')).default; print('load', o.loadavg().join(' '), t.snap('now')); print(await t.native.says(600));
