@@ -6,8 +6,6 @@ import { TRADE_MARKET_DAYS } from '@intafaced/contracts/trade-market-days-proced
 import { unsetCoinFacts, type CoinFactsReader } from './market-facts/coin-facts.js';
 import { unsetDayRates, type DayRatesReader } from './market-facts/day-rates.js';
 import { asFactsTrpc } from './market-facts/outside-json.js';
-import type { RecurringBuys } from './recurring/recurring-buys.js';
-import { recurringRouter } from './recurring/router.js';
 import { NO_DAY_LINES, type DayLinesReader } from './venue/venue-day-lines.js';
 import type { VenueRiskAlerts } from './venue/risk-alerts.js';
 import { riskAlertsRouter } from './venue/risk-alerts-router.js';
@@ -227,7 +225,6 @@ export function createTradeRouter(
   venueActivity?: OwnVenueActivityDeps,
   agentDesk?: AgentDesk | null,
   quantHalts?: StrategyHaltDesk | null,
-  recurring?: RecurringBuys | null,
   venueAccounts?: VenueAccountReadDeps | null,
   riskAlerts?: VenueRiskAlerts | null,
   journal?: TradeJournalDeps | null,
@@ -298,7 +295,6 @@ export function createTradeRouter(
       ),
     }),
     venue: ownVenueActivityRouter(venueActivity),
-    bots: router({ recurring: recurringRouter(recurring) }),
     riskAlerts: riskAlertsRouter(riskAlerts),
     profitLock: profitLockRouter(profitLocks),
     ...(marginUse ? { workItems: marginUseWorkItemsRouter(marginUse) } : {}),

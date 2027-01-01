@@ -290,7 +290,8 @@ const handedIn = { ...send, from: 'signature', nonce: sample.nonce, validFrom: n
 const { coin: _, ...paidOut } = { ...handedIn, from: 'trading', nonce: 1798761600000000 } as const;
 /**
  * Asked right before a wallet that we made signs something that pays somebody. `send` null: it lets somebody fetch money who counts it themselves, or a coin
- * that nobody counts. From a `signature` its number is the token's, and a promise that is taken for that number later speaks for it, so it counts once. `nonce`: the number of the transaction. Under one number only one can ever go, so the highest that was asked for under it
+ * that nobody counts. From a `signature` its number is the token's, and a promise that is taken for that number later speaks for it, so it counts once. With
+ * `staysTheirs` it goes into their own protected account and counts for no limit, and only "off" stops it. `nonce`: the number of the transaction. Under one number only one can ever go, so the highest that was asked for under it
  * counts, once, and none of it any more when the network shows that the number went on something else. `amount` null: it isn't dollars, so only "off" stops it.
  */
 export const MONEY_LEAVES = defineProcedure({
@@ -312,6 +313,9 @@ export const MONEY_LEAVES = defineProcedure({
     { verdict: 'refuse', input: { userId: NINA, send: { ...paidOut, diesAt: undefined } } },
     { verdict: 'accept', input: { userId: NINA, send: null } },
     { verdict: 'accept', input: { userId: NINA, send: handedIn } },
+    { verdict: 'accept', input: { userId: NINA, send: { ...handedIn, staysTheirs: true } } },
+    { verdict: 'refuse', input: { userId: NINA, send: { ...handedIn, staysTheirs: false } } },
+    { verdict: 'refuse', input: { userId: NINA, send: { ...send, staysTheirs: true } } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...handedIn, nonce: 7 } } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...handedIn, amount: null } } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...handedIn, validFrom: handedIn.diesAt } } },

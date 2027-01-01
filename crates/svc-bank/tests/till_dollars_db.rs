@@ -224,6 +224,30 @@ fn a_day_in_dollars_has_its_own_cashiers_and_closes_to_the_cent() {
         assert_eq!(list(one, "refunds").len(), 1);
     }
 
+    // Their own link, sold elsewhere, can go finer than a cent. It is no business of this till and stops nothing in it.
+    sales.lock().unwrap().insert(
+        uuid(),
+        Sale {
+            owner: HOLDER.into(),
+            amount: "9.005".into(),
+            state: "paid",
+            backs: vec![(uuid(), "1.255", true)],
+        },
+    );
+    // Of this till's own sale it is named, and never rounded into the day.
+    let odd = uuid();
+    let backs = |all: Vec<(String, &'static str, bool)>| {
+        sales.lock().unwrap().get_mut(&coffee).unwrap().backs = all;
+    };
+    backs(vec![
+        (back.clone(), "1.25", true),
+        (odd.clone(), "0.005", true),
+    ]);
+    let gaps = list(&ask(&k, HOLDER, "tillDays", &[]).ok(), "gaps");
+    assert_eq!(gaps.len(), 1);
+    assert_eq!(text(&gaps[0], "receipt"), odd);
+    backs(vec![(back, "1.25", true)]);
+
     // 4.50 and 10.00 came, 1.25 went back, and 200.00 and 7.25 should be in the drawer.
     let days = ask(&k, HOLDER, "tillDays", &[]).ok();
     let open = days.get("open").unwrap();

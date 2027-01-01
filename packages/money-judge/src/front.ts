@@ -16,7 +16,7 @@ export interface Asked {
   /** Is told right before it gets to the service, which can be days after they pressed. Not at all if nobody is there. */
   readonly goes?: () => void;
   /** Is told once the service has answered, whether the person hears it or not. */
-  readonly done?: (heard: Heard) => void;
+  readonly done?: (heard: Heard) => void | Promise<void>;
 }
 
 export interface Call {
@@ -55,12 +55,12 @@ export class Front<Who> {
     if (late && writes) {
       this.late.push(async () => {
         book.say(`(late) ${this.speaks.nameOf(who)} ${record.name}`);
-        done(await this.really(who, record, asked));
+        await done(await this.really(who, record, asked));
       });
       return NOTHING;
     }
     const heard = await this.really(who, record, asked);
-    done(heard);
+    await done(heard);
     return lost && writes ? NOTHING : heard;
   }
   /** What was on its way gets there now. */
