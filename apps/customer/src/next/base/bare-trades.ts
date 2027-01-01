@@ -200,7 +200,7 @@ export function lookedWalk(open: readonly Position[], behind: Behind, coming: bo
     );
   const [fired, late, part] = [by('fired'), by('late'), by('part')];
   if (fired) return say('not yet', `The ${stopNoun(fired.side)} on ${coin(fired.market)} fired, and a part of the trade is still open.`);
-  if (late) return say('not yet', `The ${stopNoun(late.side)} on ${coin(late.market)} comes after the forced close.`);
+  if (late) return say('not yet', `The ${stopNoun(late.side)} on ${coin(late.market)} is beyond the liquidation price.`);
   if (part) return say('not yet', `The ${stopNoun(part.side)} on ${coin(part.market)} covers only a part of it.`);
   for (const p of open) {
     const c = coverOf(p);

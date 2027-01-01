@@ -30,7 +30,7 @@ export function checkSpread(asked: Open, f: Facts, total: string | null) {
     asked.lasts
     ? 'Spread is available for immediate market entries on perpetuals only.'
     : asked.target !== 'none' || asked.targets?.length || asked.trail || asked.size.in === 'risk' || asked.cover === 'yes'
-      ? 'Use a fixed stop price without targets and a size in coins or dollars.'
+      ? 'Use a fixed stop price without take profits and a size in coins or dollars.'
       : !sizes
         ? 'Choose 5 to 180 whole minutes and wait for the minimum size.'
         : sizes.short

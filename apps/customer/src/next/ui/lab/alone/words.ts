@@ -842,8 +842,8 @@ export const madeZero = (of: Dec): boolean => isZero(noBetter(of));
 /** The line of a trade that the exchange closed by force. What it covered or kept is in what the trade made, and no price explains it. */
 export const forcedWords = (settled: Dec): string =>
   sign(settled) > 0
-    ? `The exchange closed it by force and covered ${exact(settled, false)} of the loss.`
-    : `The exchange closed it by force and kept the last ${exact(abs(settled), false)} that stood behind it.`;
+    ? `Liquidated. The exchange covered ${exact(settled, false)} of the loss.`
+    : `Liquidated. The exchange kept the remaining margin of ${exact(abs(settled), false)}.`;
 /** Where the trades don't come to what its account made. Null: they do, to the cent. */
 export function unexplainedWords({ unexplained }: Pick<AloneResult, 'unexplained'>): string | null {
   if (unexplained === undefined || isZero(nearest(unexplained))) return null;

@@ -1910,8 +1910,8 @@ export function ExitForm({
                 stops
                   ? `Your ${stopNoun(p.coin ? 'coin' : p.side)} ${heldByUs(p) ? 'on our server, stays' : 'until now'}`
                   : standing
-                    ? 'Your first target until now'
-                    : 'Your target until now'
+                    ? 'First take profit now'
+                    : 'Take profit now'
               }
             >
               {priced(m, now)}
