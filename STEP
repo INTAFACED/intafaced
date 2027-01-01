@@ -27,20 +27,10 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
-// clean: several targets from the phone, a stop moved on the laptop, then half
-await kit.depth('ETH', 1000000); await kit.price('ETH', 3000);
-print(await P.long('SOL', 1500, { stop: 140 })); 
-const P2 = P.page; await T.visit(P, '/coin/SOL');
-await P2.getByRole('button', { name: /take profit/i }).last().tap(); await kit.wait(900);
-const s = P2.getByRole('dialog').last(); const box = (n) => s.getByRole('textbox', { name: n });
-const add = s.getByRole('button', { name: /Add take profit/ }).first();
-print('FIRST ' + flat(await s.innerText()));
-if (await kit.vis(add)) await add.tap(); await kit.wait(500); await s.getByRole('button', { name: /Add take profit/ }).first().tap().catch(() => {}); await kit.wait(500);
-print((await s.getByRole('textbox').evaluateAll((a) => a.map((x) => x.ariaLabel + '=' + x.value))).join(' | '));
-const n = await s.getByRole('textbox', { name: /how much it closes/ }).count();
-const at = ['160', '165', '170'], pc = n === 3 ? ['30', '30', '40'] : ['40', '60'];
-for (let i = 0; i < n; i++) { await box(new RegExp(`^Take profit ${i + 1}, a price`)).fill(at[i]); await box(new RegExp(`^Take profit ${i + 1}, how much`)).fill(pc[i]); }
-await kit.wait(600); await P.snap('c12-sheet'); await s.getByRole('button', { name: 'Review', exact: true }).tap(); await kit.wait(1800);
-print('REVIEW ' + flat(await P2.getByRole('dialog').last().innerText())); await T.holds(P); await kit.wait(5000); await P.snap('c12-sent'); print('PHONE SAYS ' + flat(await P2.getByRole('dialog').last().innerText()));
-await everywhere('SOL', 'c12-targets', { asks: ['am I protected'] });
-await T.visit(L, '/trade/futures?symbol=SOL-PERP'); await sent(F.closeHalf(L.page, 'SOL-PERP')); print(await held('SOL'));
+// a stop our own server holds, made through the door the app's own key opens
+let auth = null; L.page.on('request', (r) => { const h = r.headers().authorization; if (h) auth = h; });
+await L.page.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await L.settle(); await kit.wait(1500);
+await sent(F.closeAll(L.page, 'SOL-PERP'));
+print('has key ' + Boolean(auth));
+const call = (path, method, b) => L.page.evaluate(async ([p, m, a, d]) => { const r = await fetch(p, { method: m, headers: { authorization: a, 'content-type': 'application/json' }, ...(d && { body: JSON.stringify(d) }) }); return r.status + ' ' + (await r.text()).slice(0, 900); }, [path, method, auth, b]);
+print('LIST ' + await call('/api/v1/venue/protections?owner=' + (typeof user === 'function' ? user() : user), 'GET'));
