@@ -1,3 +1,4 @@
-const b = await t.book().catch(e=>String(e.message));
-const a=(await page.locator('body').innerText()); const j=a.indexOf('Open orders');
-return JSON.stringify(b) + '\n' + a.slice(j,j+700);
+t = await home('phone');
+await t.page.waitForTimeout(5000);
+await t.snap('12-home');
+return (await t.page.locator('body').innerText()).slice(0,1800);
