@@ -39,8 +39,9 @@ export async function afterClosing(page, owner, deposit, phone = false) {
     const trading = region('Balances').getByRole('button', { name: /^Trading\b/ });
     await visible(trading.getByText(/^\$/), dollars(equity));
     await trading.click();
+    // This exchange never says whether there is a loan, so the amount ends up under this name. For a moment before that it stands under "Can leave now".
     await visible(
-      page.getByText('Can leave now', { exact: true }).locator('..').locator('.n.b'),
+      page.getByText('Exchange limit', { exact: true }).locator('..').locator('.n.b'),
       dollars(wholeCents(toUnits(account.withdrawable))),
     );
   } else {
