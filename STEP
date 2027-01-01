@@ -1,1 +1,6 @@
-return [Object.keys(t.user || {}), String(t.mailedCode).slice(0,0), t.mailedCode.length, Object.keys(mm.t)];
+const p = globalThis.mm.t.page;
+const st = await page.context().storageState();
+await p.context().addCookies(st.cookies);
+for (const o of st.origins) { if (p.url().startsWith(o.origin)) await p.evaluate(items => { for (const { name, value } of items) localStorage.setItem(name, value); }, o.localStorage); }
+await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(12000); await mm.t.snap('mm-carried');
+return [p.url(), st.cookies.length, st.origins.length, (await p.locator('body').innerText()).slice(0,200)];
