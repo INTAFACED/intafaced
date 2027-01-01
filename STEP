@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","5","ugh, a whole form. but no ID upload, ok, fine."]);
+await globalThis.nc.do(print, ["press","Full","legal","name"]);
