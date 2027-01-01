@@ -1,4 +1,0 @@
-const txt = async (w, sel='main') => print('## ' + w + ': ' + (await page.locator(sel).last().innerText()).replace(/\n+/g,' | ').slice(0,3000));
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-for (const r of ['/follow','/lab','/your-ai','/activity','/account','/you/happened']) { await page.goto(new URL(r, page.url()).href).catch(()=>{}); await page.waitForTimeout(3500); print(r+' -> '+page.url()); await txt(r).catch(e=>print(e.message.slice(0,100))); }
-print((await page.locator('button').allInnerTexts()).join(' | ').slice(0,1500));
