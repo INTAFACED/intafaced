@@ -2559,7 +2559,8 @@ function MoneyFacts({
       {[v?.amount ? lies(plug, asset, from, neg(v.amount)) : null, v?.arrives && to ? lies(plug, asset, to, v.arrives) : null].map((x) =>
         x ? (
           <Fact key={x.name} name={x.name}>
-            {x.after === null ? sum(x.before) : `${sum(x.before)} → ${sum(x.after)}`}
+            {sum(x.before)}
+            {x.after === null ? null : <> → {sum(x.after)}</>}
           </Fact>
         ) : null,
       )}
