@@ -1,4 +1,3 @@
 const s=(n)=>new Promise(r=>setTimeout(r,n)); t = await open('laptop'); const pg = t.page;
-const all = pg.getByRole('button',{name:/^Unfreeze account$/}); print('count', await all.count());
-const txt = await pg.locator('body').innerText(); const i = txt.indexOf('Trading, transfers and account changes resume'); print('i', i, txt.slice(Math.max(0,i-100), i+300));
-await t.snap('unfreeze-sheet');
+await pg.getByRole('button',{name:'Confirm with my passkey'}).click(); await t.draws(90); await s(9000); await t.draws(30);
+const txt = await pg.locator('body').innerText(); print(pg.url()); print(txt.slice(0,900)); print((await kit.pressable(pg)).slice(0,600));
