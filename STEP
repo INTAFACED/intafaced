@@ -1,10 +1,5 @@
-await page.getByRole('button',{name:/^Bitcoin \$/}).first().click(); await t.draws(20);
-const out=['A '+JSON.stringify(await kit.pressable(page)).slice(0,900)];
-await page.getByRole('button',{name:/^Sell/}).first().click().catch(async e=>{ await page.getByRole('tab',{name:/^Sell/}).first().click(); }); await t.draws(15);
-await page.getByRole('button',{name:'100%'}).first().click().catch(()=>{});
-await page.getByRole('button',{name:'Max'}).first().click({timeout:2000}).catch(()=>{});
-await t.draws(10); await t.snap('e6-sell');
+await page.getByRole('button',{name:'All of it'}).click(); await t.draws(10);
+await page.getByRole('button',{name:/^(Review|Sell)/}).last().click(); await t.draws(15);
+await t.snap('e7-sellreview');
 const b=await page.locator('body').innerText();
-out.push(b.slice(b.lastIndexOf('Sell')-200).slice(-1100));
-out.push('B '+JSON.stringify(await kit.pressable(page)).slice(0,900));
-return out.join('\n');
+return b.slice(-700)+'\nPRESS: '+JSON.stringify(await kit.pressable(page)).slice(0,900);
