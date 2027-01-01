@@ -1,10 +1,9 @@
 const r = [];
-await page.route(/protectedAccount\.(where|followed|held)|strategyRuns\.list/, rt => rt.fulfill({ status: 503, body: 'x' }));
-await page.reload(); await page.waitForTimeout(8000);
-await t.go('/money'); await page.waitForTimeout(8000);
-r.push((await page.locator('body').innerText()).slice(100,1100));
-await t.snap('unread-money');
-await t.go('/activity').catch(async()=>{ await page.getByRole('tab',{name:'Activity'}).click(); }); await page.waitForTimeout(6000);
-r.push((await page.locator('body').innerText()).slice(100,900));
-await t.snap('unread-activity');
+await t.go('/money'); await page.waitForTimeout(5000);
+await page.getByText(/places couldn’t be read/).first().click().catch(e=>r.push(e.message.slice(0,100)));
+await page.waitForTimeout(2000);
+const x = await page.locator('body').innerText();
+r.push(x.match(/[\s\S]{0,300}couldn’t be read[\s\S]{0,300}/g));
+r.push(x.match(/.*(when we last looked|no ideas|Protected money).*/gi));
+await t.snap('unread-named');
 return r;
