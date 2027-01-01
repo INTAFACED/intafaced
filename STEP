@@ -1,1 +1,4 @@
-console.log('hi'); return 'yo';
+await t.out(3000); await page.waitForTimeout(12000); await t.go('/money');
+await page.getByRole('button',{name:/Get paid/}).first().click(); await page.waitForTimeout(4000);
+await t.snap('g-getpaid-empty');
+return (await page.locator('body').innerText()).slice(0,2500) + '\n----\n' + JSON.stringify(await kit.pressable(page)).slice(0,2500);
