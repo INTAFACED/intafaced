@@ -1,4 +1,4 @@
-await t.go('/money'); await t.draws(15);
-await page.getByRole('button',{name:'Buy',exact:true}).nth(1).click(); await t.draws(20);
+await page.getByRole('button',{name:/^BitcoinBTC/}).first().click(); await t.draws(25);
 await t.snap('e3-buycoin');
-return (await page.locator('body').innerText()).slice(0,1200)+'\nPRESS: '+JSON.stringify(await kit.pressable(page)).slice(0,1500);
+const b=await page.locator('body').innerText();
+return b.slice(0,900)+'\nPRESS: '+JSON.stringify(await kit.pressable(page)).slice(0,1800);
