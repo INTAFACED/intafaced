@@ -1,1 +1,4 @@
-await page.waitForTimeout(2000); return {s:(await page.locator('body').innerText()).slice(0,1500), p:(await kit.pressable(page)).slice(0,900)}
+await page.getByRole('button',{name:/Buy BTC on the 1 minute chart/}).first().click(); await page.waitForTimeout(6000)
+await t.snap('91-lab-run')
+const a = await page.locator('body').innerText()
+return {hits:a.match(/[^\n]*(ends|stop on|Scheduled|until|since|Stop)[^\n]*/gi), url:page.url()}
