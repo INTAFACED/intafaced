@@ -18,6 +18,11 @@
   flex-wrap: nowrap;
   white-space: nowrap;
 }
+/* Why a wallet said no is longer than that line. Nothing is drawn under it then. */
+.hero-sum .wallet-shut > span:first-child {
+  min-width: 0;
+  white-space: normal;
+}
 .hero-sum .wallet-shut {
   margin-block: -5px;
   & button {
