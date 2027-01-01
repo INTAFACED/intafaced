@@ -1,16 +1,9 @@
-page.setDefaultTimeout(8000);
-const measure = () => page.evaluate(() => [...document.querySelectorAll('.big-under')].filter(e => e.offsetParent).map(e => { const b = e.getBoundingClientRect(); return { text: e.innerText, box: [b.left, b.right, b.top, b.bottom].map(Math.round), over: e.scrollWidth - e.clientWidth, spans: [...e.children].map(s => { const r = s.getBoundingClientRect(); return [s.innerText, Math.round(r.left), Math.round(r.right), Math.round(r.top), Math.round(r.bottom)]; }) }; }));
-await page.getByRole('button', { name: /^Stop loss 48/ }).filter({ visible: true }).last().click();
-await page.waitForTimeout(1500);
-print('standing', JSON.stringify(await measure()));
-await t.snap('laptop-before-choosing');
-await page.getByRole('button', { name: '3%', exact: true }).filter({ visible: true }).last().click();
-await page.waitForTimeout(1000);
-print('3%', JSON.stringify(await measure()));
-await t.snap('laptop-3-percent');
-for (const [width, height] of [[1710, 980], [1440, 640], [1100, 800], [5120, 1440]]) {
-  await page.setViewportSize({ width, height }); await page.waitForTimeout(500);
-  print(width, height, JSON.stringify(await measure()));
-  if (height === 640) await t.snap('laptop-low');
-}
-await page.setViewportSize({ width: 1440, height: 900 });
+const p = await home('phone');
+await p.go('/coin/BTC').catch(() => p.page.goto('https://app.local-test.invalid/coin/BTC'));
+p.page.setDefaultTimeout(8000); await p.page.waitForTimeout(2500);
+await p.page.getByRole('button', { name: /^Stop loss/ }).filter({ visible: true }).last().tap();
+await p.page.waitForTimeout(1500);
+await p.page.getByRole('button', { name: '3%', exact: true }).filter({ visible: true }).last().tap();
+await p.page.waitForTimeout(1000);
+print(await p.page.getByRole('dialog').last().innerText());
+await p.snap('phone-3-percent');
