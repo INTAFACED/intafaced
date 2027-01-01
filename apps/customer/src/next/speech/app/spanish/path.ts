@@ -1683,6 +1683,7 @@ export default {
   'All of it is {x}': 'Todo está {x}',
   'You could spend': 'Podrías gastar',
   'No spendable balance outside Trading': 'No hay saldo para gastar fuera de Trading',
+  'Your money is in Trading. Transfer it out to spend it': 'Tu dinero está en Trading. Transfiérelo para gastarlo',
   'Checking available funds in Trading…': 'Comprobando los fondos disponibles en Trading…',
   'Review {idOf} {stopNoun} at {waitsAt}': 'Revisar el {stopNoun} de {idOf} a {waitsAt}',
   'Available transfer from Trading unknown.': 'No se sabe cuánto se puede transferir desde Trading.',
@@ -2285,13 +2286,6 @@ export default {
   'If you’re wrong there, {pct} of what you trade with': 'Si te equivocas ahí, {pct} de lo que tienes para operar',
   'Your {side} at {priced} fills on the way.': 'Tu {side} a {priced} se ejecuta en el camino.',
   '{length} of your orders fill on the way.': '{length} de tus órdenes se ejecutan en el camino.',
-  'The order that waits here isn’t counted.': 'La orden que espera aquí no se cuenta.',
-  'Your order that waits fills on the way, and the exchange closes it by force at {priced}. This is the least it costs, at worst {cash}.':
-    'Tu orden en espera se ejecuta en el camino, y el exchange la cierra a la fuerza a {priced}. Esto es lo mínimo que cuesta, en el peor caso {cash}.',
-  'Your order that waits fills on the way, and the exchange closes it by force at {priced}. This is the least it costs.':
-    'Tu orden en espera se ejecuta en el camino, y el exchange la cierra a la fuerza a {priced}. Esto es lo mínimo que cuesta.',
-  'Your order that waits fills on the way, and its {ends} closes it.': 'Tu orden en espera se ejecuta en el camino, y su {ends} la cierra.',
-  'Your order that waits fills on the way.': 'Tu orden en espera se ejecuta en el camino.',
   'Your buy of {many} {symbol} at {priced} fills on the way.': 'Tu compra de {many} {symbol} a {priced} se ejecuta en el camino.',
   'Your stop at {priced} sells your {symbol} on the way.': 'Tu stop a {priced} vende tus {symbol} en el camino.',
   'Your stop at {priced} sells {many} {symbol} on the way.': 'Tu stop a {priced} vende {many} {symbol} en el camino.',

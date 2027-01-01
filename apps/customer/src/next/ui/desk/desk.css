@@ -236,16 +236,16 @@
     font-weight: 440;
   }
   /* An amount keeps its width beside a long name, and goes below it where even that is too narrow. */
-  & .drawer .pair {
+  & :is(.drawer, .resultsSums) .pair {
     flex-wrap: wrap;
     gap: 0 8px;
   }
-  & .drawer .pair > span:first-child {
+  & :is(.drawer, .resultsSums) .pair > span:first-child {
     flex: 1 1 0;
     min-width: min-content;
     white-space: normal;
   }
-  & .drawer .pair > span + span {
+  & :is(.drawer, .resultsSums) .pair > span + span {
     flex: none;
     max-width: 100%;
     margin-inline-start: auto;

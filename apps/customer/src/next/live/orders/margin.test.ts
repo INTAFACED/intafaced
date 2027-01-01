@@ -78,9 +78,7 @@ describe('margin of one trade', () => {
       liquidation: { before: '40406', after: '39143' },
       ownMargin: { most: '80000', before: { margin: '4000', free: '80000' }, after: { margin: '4500.25', free: '79499.75' } },
     });
-    expect(made.words).toBe(
-      'Add 500.25 USDC of margin to your BTC long. The exchange then closes it by force at 39,143, where that is 40,406 now.',
-    );
+    expect(made.words).toBe('Add 500.25 USDC of margin to your BTC long. Liquidation price after: 39,143, now 40,406.');
     expect(await running(tab.send(made))).toMatchObject({ result: 'accepted' });
     expect(x.margin(BTC)).toEqual({ held: '4500.25', free: '79499.75', changes: ['500.25'] });
     expect(x.held(BTC)).toBe('0.4');
@@ -98,10 +96,10 @@ describe('margin of one trade', () => {
     expect((await reviewed(tab, margin('take', '1600'))).preview.problems).toEqual([]);
     await press(tab, { do: 'protect', market: BTC, stop: '43000', target: 'keep' });
     const made = await reviewed(tab, margin('take', '1600'));
-    expect(made.words).toContain('before your stop at 43,000 can fill');
+    expect(made.words).toContain('before your stop loss at 43,000 can fill');
     const safe = await reviewed(tab, margin('add', '16500'));
     expect([safe.preview.noLiquidationAfter, safe.preview.liquidation.after]).toEqual([true, null]);
-    expect(safe.words).toContain('Then no price can make the exchange close it by force.');
+    expect(safe.words).toContain('It then has no liquidation price.');
   });
 
   it('works out what it takes to have that price somewhere else, and the exchange then puts it there', async () => {

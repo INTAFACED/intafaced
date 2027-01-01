@@ -7,6 +7,8 @@ import { billAsked } from '../base/bill-asked.ts';
 import { around } from '../base/around.ts';
 import { FIRST } from '../base/recorded.ts';
 import type { Account, Live, Market, Plug, Position } from '../plug.ts';
+import { createSay } from '../live/say/index.ts';
+import type { Also, AlsoIdea, AlsoRun } from '../plug/also.ts';
 import type { CopyNow, CopyPart } from '../plug/copy.ts';
 import type { Money, MoneyPreview, Somebody } from '../plug/money.ts';
 import { asked, understood } from './glass/asked.tsx';
@@ -500,6 +502,60 @@ it.each([false, true])('shares Lab and Stop what trades by itself under availabi
   watching.c.type('stop everything');
   expect(watching.c.read().rows.some((r) => r.id === 'place:alone')).toBe(false);
   watching.c.close();
+});
+
+// Catches: "You have no open trade." as the answer to "stop following" while a copy runs (beta walk, 1 Jan 2027), also while nobody can say whether one does.
+it.each([false, true])('leads "stop following" to the copy that runs, and never says that nothing does (phone: %s)', (phone) => {
+  const run = (id: string, state: 'running' | 'over' = 'running') =>
+      ({ run: partial<AlsoRun>({ id, name: `Follows 0x${id}`, what: 'copy', coin: null, state, holds: [] }), most: null }) as AlsoIdea,
+    say = createSay({
+      markets: live([]),
+      quotes: live({}),
+      account: live(partial<Account>({})),
+      positions: live([]),
+      orders: live([]),
+      holdings: live([]),
+      watchlist: live([]),
+      setting: () => ({ leverageBps: 50_000, marginMode: 'cross' }),
+      lastRisk: () => null,
+    } as never),
+    open = (ideas: readonly AlsoIdea[], ideasRead: Also['ideasRead'] = 'all') =>
+      boxOf('person', phone, {
+        say,
+        follow: partial<NonNullable<Plug['follow']>>({ copies: {} as never }),
+        also: live(partial<Also>({ ideas, ideasRead, ended: [], orders: [], pays: [], unread: [], coming: false })),
+      }),
+    told = ({ c }: ReturnType<typeof boxOf>): string => JSON.stringify(c.read().rows.map((r) => [r.title, r.note, r.off]));
+  const one = open([run('a')]);
+  for (const line of [
+    'stop following',
+    'stop copying',
+    'Stop following my trader',
+    'stop copying this trader',
+    'end my copy',
+    'stop copy trading',
+  ]) {
+    one.c.type(line);
+    expect(one.c.read().rows[0], line).toMatchObject({ id: 'place:copy:a', note: 'Follows 0xa' });
+    expect(told(one), line).not.toContain('no open trade');
+  }
+  one.c.run(one.c.read().rows[0]!);
+  expect(one.visit.mock.calls.at(-1)?.[0]).toEqual({ room: 'follow', part: 'copy:a' });
+
+  // Two of them: each stands there by its name.
+  const two = open([run('a'), run('b')]);
+  two.c.type('stop following');
+  expect(two.c.read().rows.map((r) => r.id)).toEqual(['place:copy:a', 'place:copy:b']);
+  for (const ideasRead of ['reading', 'unread'] as const) {
+    const dark = open([], ideasRead);
+    dark.c.type('stop following');
+    expect(dark.c.read().rows[0], ideasRead).toMatchObject({ id: 'place:copies' });
+    expect(told(dark), ideasRead).not.toContain('no open trade');
+  }
+  // Without one the same words lead to no copy.
+  const none = open([]);
+  none.c.type('stop following');
+  expect(none.c.read().rows.some((r) => r.id.startsWith('place:cop'))).toBe(false);
 });
 
 // Catches: "stop everything" + Enter opening the stop of one trade while others go on by themselves, and Protected money that only its builder can find.

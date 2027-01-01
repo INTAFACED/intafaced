@@ -99,7 +99,7 @@ export const tradeName = ({ side, ends, fills }: There) => {
   if (ends === 'liquidation') return `${upper(side)}, liquidated`;
   return `${upper(side)}${orders ? `, after ${orders}${at ? ` and ${at}` : ''}` : at ? `, at ${at}` : ''}`;
 };
-const UNSURE = ' That the exchange closes a trade by force on the way can’t be ruled out.';
+const UNSURE = ' Liquidation on the way can’t be ruled out.';
 /** The move that hurts. `coins`: what the coins they own of it do on the way. Null: they own none. `change`: all of it together, below zero. */
 type Moved = There & {
   coin: string;
@@ -136,7 +136,7 @@ export function everythingWords(one: {
 }): string {
   const would = (n: number, does: string, where: string) =>
     n ? [`${count(n)} would ${does}${where && ` at ${n === 1 ? 'its' : 'their'} ${where}`}`] : [];
-  const targets = would(one.targets, 'end', 'target');
+  const targets = would(one.targets, 'end', 'take profit');
   const ends = [
     ...would(one.gone, 'be liquidated', ''),
     ...would(one.stops, 'end', 'stop loss'),
@@ -272,10 +272,10 @@ export const bookedHow = (one: { moving: Scaled; coins: boolean }) =>
   `${HOW.booked}${one.moving > ZERO ? ` There the ${money(one.moving)} for moving money is among the fees too.` : ''}${
     one.coins ? ' The coins you bought and sold aren’t counted in, and neither are their fees.' : ''
   }`;
-export const lateHow = (side: Side) => `The exchange would close the trade by force before the price gets to the ${stopNoun(side)}.`;
+export const lateHow = (side: Side) => `The trade would be liquidated before the ${stopNoun(side)}.`;
 /** How it was counted. */
 export const HOW = {
-  late: 'The exchange would close the trade by force before the price gets to the stop loss.',
+  late: 'The trade would be liquidated before the stop loss.',
   limit: 'It is a limit order, so a fast move can jump over it.',
   now: 'As it is now.',
   stops: 'Read from the orders that wait at the exchange now.',

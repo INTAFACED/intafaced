@@ -27,7 +27,6 @@ export default {
     'can i spend',
     'spending',
     'trading account',
-    'wallet',
     'where is my money',
     'balance',
     'everything you have',

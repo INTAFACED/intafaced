@@ -2,6 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Candle, Known, Live, Market, Order, Plug, Quote } from '../../../plug.ts';
 import type { Hands } from '../parts.ts';
+import { tagName } from './marks.ts';
 import { Stage, type Ears } from './stage.ts';
 
 const partial = <T>(some: Partial<T>): T => some as T;
@@ -43,6 +44,18 @@ const order = (i: number, side: 'buy' | 'sell', price: number): Order =>
     filled: '0',
     closesOnly: false,
   });
+
+// Catches: a whole order type reduced to “Take” or “Trigge” and a waiting exit drawn like an active one.
+it('uses whole chart labels and keeps the order state and direction', () => {
+  const narrow = (label: string) => label.length <= 5;
+  expect(tagName('Take profit', '', '50%', narrow)).toBe('TP');
+  expect(tagName('Take profit 2', '', undefined, narrow)).toBe('TP 2');
+  expect(tagName('Take profit?', '↑ ', undefined, narrow)).toBe('↑ TP?');
+  expect(tagName('Take profit waits', '↓ ', undefined, narrow)).toBe('↓ TP waits');
+  expect(tagName('New take profit', '', undefined, narrow)).toBe('New TP');
+  expect(tagName('Trigger', '', undefined, narrow)).toBe('Trigger');
+  expect(tagName('Take profit', '', '50%', () => true)).toBe('Take profit 50%');
+});
 
 // Catches: with hundreds of waiting orders every label was squeezed into the axis, one over the other, and the price of now stood far from its line.
 it.each([
