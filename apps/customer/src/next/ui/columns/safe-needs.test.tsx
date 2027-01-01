@@ -126,7 +126,7 @@ function Search({ plug }: { plug: Plug }): JSX.Element {
   );
 }
 
-// Catches: "Only what your auto-sells would cost" and "Nothing of yours needs you now" beside "No. Your safe money is $8,000.50 short."
+// Catches: "Only what your stop losses would cost" and "Nothing of yours needs you now" beside "No. Your safe money is $8,000.50 short."
 it('names the safe money that is short, and leads to Money', () => {
   expect(answer(SHORT)).toEqual({ title: 'One thing needs you', words: [SAID], to: 'money' });
   const guarded = answer(SHORT, { positions: live([trade('1900')]), dangers: live([STOPS]) });
@@ -220,7 +220,7 @@ it('gives no all-clear and no amount where nobody can say', () => {
 it('says today’s words where it is covered, was never set, or there is none', () => {
   for (const one of CLEAR) {
     expect(answer(one)).toEqual({ title: 'Nothing of yours needs you now', words: [], to: 'next' });
-    expect(answer(one, { dangers: live([STOPS]) }).title).toBe('Only what your auto-sells would cost');
+    expect(answer(one, { dangers: live([STOPS]) }).title).toBe('Only what your stop losses would cost');
     expect(answer(one, { dangers: live([bare('ETH')]) }).title).toBe('One thing needs you');
   }
 });

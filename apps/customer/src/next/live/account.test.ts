@@ -337,7 +337,7 @@ it('reads what they set for a market where an order waits to open a trade, and f
   }
 });
 
-// Catches: "SOL auto-sell can't be read right now." on Home for a second after every close of a trade without a stop, while nothing had failed (seen on the beta, 27 December).
+// Catches: "SOL stop loss can't be read right now." on Home for a second after every close of a trade without a stop, while nothing had failed (seen on the beta, 27 December).
 it('says that newer orders are on their way right after an order left, and that they are unknown once they stay away', async () => {
   const long: VenuePosition = {
     symbol: 'BTC-PERP',

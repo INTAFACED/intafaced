@@ -273,7 +273,7 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     durable: 'notify-venue-urgent-notice',
     subject: 'intafaced.trade.venue_urgent_notice.triggered',
     effect:
-      'One inbox row and push-only delivery (when push is allowed) for an open trade without a protective stop or near liquidation, once per trade and danger',
+      'One inbox row and push-only delivery (when push is allowed) for an open trade without a protective stop or near liquidation, once per trade and danger, and again when a forced close gets nearer (5%, 2%)',
   },
   {
     event: 'coreOpsReconciliationAlertOpened',

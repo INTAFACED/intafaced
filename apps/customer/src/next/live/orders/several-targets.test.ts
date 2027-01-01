@@ -118,7 +118,7 @@ describe('several targets on one entry', () => {
     await press(tab, buy({ kind: 'limit', price: '45000', stop: '44000' }));
     const waits = x.resting(BTC).find((o) => !o.trigger)!;
     const cancel: Draft = { do: 'cancel', orders: [waits.venueClientOrderId!] };
-    expect((await reviewed(tab, cancel)).words).toContain('Its waiting auto-sell at 44,000 and targets at 55,000 and 60,000 also end.');
+    expect((await reviewed(tab, cancel)).words).toContain('Its waiting stop loss at 44,000 and targets at 55,000 and 60,000 also end.');
     expect(await press(tab, cancel)).toMatchObject({ result: 'accepted' });
     expect(x.resting(BTC)).toEqual([]);
   });

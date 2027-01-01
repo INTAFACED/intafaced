@@ -54,9 +54,9 @@ import { GuardedNow, OrderRows, figureOf, idleTitle, underOf } from './record.ts
 const brief = (t: string): string =>
   t
     .replace('closed at its target', 'hit its target')
-    .replace('closed by its auto-sell', 'hit its auto-sell')
-    .replace('closed by its auto-close', 'hit its auto-close')
-    .replace('closed by its stop', 'hit its auto-close')
+    .replace('closed by its auto-sell', 'hit its stop loss')
+    .replace('closed by its auto-close', 'hit its stop loss')
+    .replace(/closed by its stop(?: loss)?/, 'hit its stop loss')
     .replace(/ at [\d.,]+$/, '')
     .replace(/ · \d+ h$/, '');
 const KIND: Record<string, string> = {
