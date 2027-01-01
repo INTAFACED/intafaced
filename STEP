@@ -1,2 +1,2 @@
 const w=globalThis.walk,r=w.act.page;
-print([new URL(r.url()).pathname,(await r.getByText(/Kopi Bulan/).evaluateAll(els=>els.map(e=>[e.tagName,e.closest('section')?.className,e.parentElement.innerText.slice(0,165)]))),(await w.words(r)).slice(-340)]);
+const a=r.getByText("Activity",{exact:true}).first(); await a.click();await w.wait(2800);print([new URL(r.url()).pathname,await r.getByText(/Kopi Bulan/).evaluateAll(els=>els.map(e=>[e.closest('section')?.className,e.parentElement.innerText.slice(0,165)])),(await w.words(r)).slice(-310)]);
