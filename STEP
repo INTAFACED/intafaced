@@ -1,6 +1,2 @@
-const done = page.getByRole('button',{name:/^Done/}); if (await done.count()) await done.first().click();
-await page.locator('[data-goes="account"]').filter({visible:true}).first().click(); await page.waitForTimeout(2000);
-const back = page.getByRole('button',{name:'What happened'}); if (await back.count()) await back.first().click(); await page.waitForTimeout(1500);
-await t.snap('m-inbox');
 const b = await page.locator('body').innerText(); const i = b.lastIndexOf('What happened\nAll');
-return b.slice(i, i+2200)
+return b.slice(Math.max(0,i)-0, i+0) || (()=>{ const j=b.indexOf('Sold 1.99001 BTC'); return b.slice(b.lastIndexOf('Money\nAccount', j), j) })()
