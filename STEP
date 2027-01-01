@@ -1,5 +1,6 @@
-await page.getByRole('button', { name: /Somebody/ }).first().click(); await kit.wait(1500);
-await until(page, /Paid|final/, 5);
-print('RECEIPT', page.url(), (await words(page)).slice(60, 1200)); await t.snap('own-9-receipt');
+await page.getByRole('button', { name: /^Refund$/ }).click(); await kit.wait(800);
+print('R1', (await words(page)).slice(60, 900)); 
 print('BTN', (await page.getByRole('button').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).filter(Boolean).join(' | ').slice(0, 900));
-print('IN', JSON.stringify(await page.locator('input').evaluateAll((l) => l.map((i) => [i.getAttribute('aria-label'), i.placeholder, i.value, i.disabled]))));
+const f = page.locator('.gr input').last(); await f.fill('20').catch((e) => print('NOFILL', String(e).slice(0, 200))); await kit.wait(300);
+await holdIt(page, /Hold to refund|Refund \$|Hold/); await kit.wait(5000);
+print('R2', (await words(page)).slice(60, 1100)); await t.snap('own-10-refund');
