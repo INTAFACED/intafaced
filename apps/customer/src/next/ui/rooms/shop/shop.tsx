@@ -6,7 +6,6 @@ import { rupiah, wholeRupiah } from '../../../base/rupiah.ts';
 import type { Shop, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { ReceiptNo, Sum, useAsked, useOne } from '../family.tsx';
 import type { ScreenProps } from '../screen.ts';
-import { TestMoney } from '../test-money.tsx';
 import { Code } from '../till/ticket.tsx';
 import { partsOf, splitAt, splitIn, SplitBill } from './split.tsx';
 import { Begin, Cashiers, WORK } from './staff.tsx';
@@ -134,7 +133,6 @@ function Name({ engine, shop, done }: { engine: ShopPart; shop: Shop | null; don
     off = !shown || !!busy;
   return (
     <>
-      {shop ? null : <TestMoney />}
       <header>
         <h2>{shop ? shop.name : 'Open your shop'}</h2>
         <p>{shop ? `National shop number ${shop.number}` : 'Customers scan one QRIS code. You get rupiah, without a fee.'}</p>
@@ -225,7 +223,6 @@ function Form({ engine, shop, me, to, leave }: Till): JSX.Element {
   };
   return (
     <>
-      <TestMoney />
       <header>
         <h2>{shop.name}</h2>
         <p>
@@ -302,6 +299,8 @@ function Form({ engine, shop, me, to, leave }: Till): JSX.Element {
   );
 }
 
+/** Under every code and receipt, so that nobody at the counter takes one for real money. */
+const NotReal = (): JSX.Element => <p role="note">Simulated money. Not a real payment.</p>;
 function Sale({
   sale,
   sales,
@@ -338,7 +337,6 @@ function Sale({
   const { minor, what, code, arrivedMs, receipt, by, closed } = sale;
   return (
     <>
-      <TestMoney />
       {arrivedMs ? (
         <>
           <section className="till-receipt" role="status">
@@ -350,6 +348,7 @@ function Sale({
                 <ReceiptNo of={receipt} />
               </p>
             ) : null}
+            <NotReal />
           </section>
           {open && open.paid === split?.minor ? <p role="status">The whole bill is paid: {rupiah(split.minor)}</p> : null}
           {next}
@@ -376,6 +375,7 @@ function Sale({
             <p role="status">Can’t check this sale right now. It may have been paid: don’t take it a second time.</p>
           )}
           <Code url={code} words="Your customer scans this in Pay. It can be paid once." copy="Copy code" />
+          <NotReal />
           {bad ? <p role="alert">{bad}</p> : null}
           <button type="button" className="till-back" onClick={() => to(split ? splitAt(split) : '')}>
             {split ? 'Back to the bill' : 'New sale'}

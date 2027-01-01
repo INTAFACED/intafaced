@@ -13,7 +13,7 @@ export default {
     'A cashier reads only their own sales, from their own account.',
     'Removed cashiers are out at once.',
     'A bill’s parts are never more than the bill.',
-    'Simulated money says so every time.',
+    'Simulated money says so on every code and receipt.',
   ],
   reads: ['account'],
   changes: [],

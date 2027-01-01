@@ -4,7 +4,6 @@ import { add, sub } from '../../../base/dec.ts';
 import { rupiah, wholeRupiah } from '../../../base/rupiah.ts';
 import type { ShopPart, ShopSale, Split } from '../../../plug/rooms/shop.ts';
 import { Sum, useOne } from '../family.tsx';
-import { TestMoney } from '../test-money.tsx';
 
 /** Its address says the whole, so the bill stands before its first part and after the page was loaded anew. */
 export const splitAt = ({ id, minor }: Split): string => `split-${id}-${minor}`;
@@ -52,7 +51,6 @@ export function SplitBill({
     });
   return (
     <>
-      <TestMoney />
       <section className="till-ticket">
         <Sum>{rupiah(split.minor)}</Sum>
         <p>{paid === split.minor ? 'Paid in full' : `${rupiah(paid)} paid · ${rupiah(sub(split.minor, paid))} open`}</p>
