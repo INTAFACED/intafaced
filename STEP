@@ -2,5 +2,5 @@ const measure = () => page.evaluate(() => {
   const r = (s) => [...document.querySelectorAll('.money ' + s)].map((e) => { const b = e.getBoundingClientRect(); return `${e.className.replace(/\s+/g,'.')} y${b.top.toFixed(0)}-${b.bottom.toFixed(0)} h${b.height.toFixed(0)}`; });
   return JSON.stringify({ total: r('.m-total'), flow: r('.flow'), right: r('.f-right'), kids: r('.f-right > *'), pair: r('.m-pair .aparts'), months: r('.months'), lens: r('.months .lens button').length, text: document.querySelector('.money .m-total')?.innerText }, null, 1);
 });
-await t.go('/money'); await page.waitForTimeout(2500);
-print(await measure()); await t.snap('before');
+print(await t.out(500)); await t.go('/money'); await page.waitForTimeout(2500);
+print(await measure()); await t.snap('out500');
