@@ -1,13 +1,5 @@
-const signs = [];
-await page.context().route(/people-pay\/v1\/payments\/[^/]+\/sign/, async (r)=>{ signs.push(r.request().frame().page()===page?'one':'two'); await new Promise(x=>setTimeout(x,15000)); await r.continue(); });
-const hold = async (p)=>{ const b = p.getByRole('button',{name:/Hold to pay/}); const box = await b.boundingBox(); await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); };
-await page.bringToFront(); await hold(page); await hold(two);
-await page.waitForTimeout(6000); await page.mouse.up(); await two.mouse.up();
-const says = async (p)=>(await p.locator('body').innerText()).replace(/\n+/g,' · ').match(/.{0,260}(under way|One moment|Sending|Hold to pay).{0,260}/)?.[0];
-print('one: '+await says(page)); print('two: '+await says(two)); print('signed by: '+signs.join(','));
-await two.screenshot({path: undefined}).catch(()=>0);
-await two.waitForTimeout(16000);
-print('one later: '+(await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(80,700));
-print('two later: '+(await two.locator('body').innerText()).replace(/\n+/g,' · ').slice(80,700));
-await page.context().unrouteAll();
-await t.snap('one-later');
+await two.waitForTimeout(20000);
+for (const [n,p] of [['one',page],['two',two],['nina',nina.page]]) { if(n==='nina'){await p.goto(`${kit.PUBLIC}/my/pay`);await p.waitForTimeout(6000);} print(n+': '+(await p.locator('body').innerText()).replace(/\n+/g,' · ').slice(80,620)); }
+await two.bringToFront();
+const shots = await two.screenshot({type:'png'}).catch(e=>null); print('shot '+!!shots);
+await t.snap('after');
