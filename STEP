@@ -1,7 +1,6 @@
-await page.waitForTimeout(45000)
-await t.go('/money'); await page.waitForTimeout(3000)
-const a = await page.locator('body').innerText()
-await t.snap('27-savings-two-done')
-const ob = await bal(o)
-await o.snap('second-received')
-return {first:a.slice(a.indexOf('You can spend'), a.indexOf('You can spend')+120), lately:a.slice(a.indexOf('Recent transfers'), a.indexOf('Recent transfers')+700), wallet:a.slice(a.indexOf('Only you have the key'), a.indexOf('Only you have the key')+60), other:ob, otherWallet:(await o.page.locator('body').innerText()).match(/Only you have the key\n\$[\d,.]+/)?.[0]}
+await t.go('/money'); await page.waitForTimeout(1500)
+await page.getByRole('button',{name:'Savings',exact:true}).click(); await page.waitForTimeout(5000)
+await page.getByRole('button',{name:'Turn off and withdraw all'}).click(); await page.waitForTimeout(2000)
+const b = page.getByRole('button',{name:/^Hold|Turn off|Withdraw all/})
+const ask = (await page.locator('body').innerText()).slice(0,900)
+return {ask, p:(await kit.pressable(page)).slice(-300)}
