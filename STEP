@@ -1,3 +1,5 @@
-const p = await home('phone'); await p.page.waitForTimeout(6000); await p.snap('h-offer-home');
-const txt = await p.page.locator('body').innerText();
-return { phone: txt.match(/[^\n]*[Ss]top loss to entry[^\n]*(\n[^\n]*){0,4}/gi), ph: txt.slice(0,400), url: p.page.url() };
+const p = await open('phone'), pg = p.page;
+await pg.getByRole('group',{name:'ETH: Stop loss to entry'}).getByRole('button',{name:'Review'}).click(); await pg.waitForTimeout(3000);
+await p.snap('i-review');
+const txt = await pg.locator('body').innerText();
+return { review: txt.slice(-700), can: String(await kit.pressable(pg)).slice(-400) };
