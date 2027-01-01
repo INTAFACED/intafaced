@@ -8,6 +8,7 @@ import { onLine, onStudy } from '../../alerts/draft';
 import type { Drawing } from './drawings';
 import type { Used } from './studies';
 import { useShell, usePlug } from '../core';
+import '../parts/condition-desk.css';
 
 export interface AskedAlert {
   readonly x: number;
