@@ -1,0 +1,2 @@
+await t.go('/money'); await t.out(2500); await t.go('/uc/account');
+print((await t.page.locator('body').innerText()).slice(0,1800)); await t.snap('acc');
