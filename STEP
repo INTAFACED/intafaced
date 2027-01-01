@@ -1,10 +1,10 @@
 const p = mm.t.page, a = mm.t;
-mm.sent = []; p.on('request', (r) => { if (r.method() === 'POST' && /venue\/(prepare|submit)|withdraw|transfer/i.test(r.url())) { const b = r.postData() ?? ''; mm.sent.push(new URL(r.url()).pathname.split('/').slice(-2).join('/') + ' ' + (b.match(/"kind":"[^"]+"/)?.[0] ?? '') + ' ' + (b.match(/withdraw:[a-z0-9.]+/)?.[0]?.slice(0, 26) ?? '')); } });
-p.on('response', async (r) => { if (r.request().method() === 'POST' && /venue\/submit/.test(r.url())) mm.sent.push('  -> ' + r.status() + ' ' + (await r.text().catch(() => '')).slice(0, 160)); });
-mm.side = async () => (await mm.text()).replace(/.*?(Withdraw People Add money|Back )/, '$1').slice(0, 420);
-await a.go('/home'); await a.go('/money'); await kit.wait(1500);
+mm.until = async (ask, n = 6) => { for (let i = 0; i < n; i++) { const s = await ask(); if (s) return s; } return null; };
+const q1 = await mm.until(mm.asks, 3); print('overlooked question:', q1?.match(/"amount".{0,20}/)?.[0], q1?.match(/withdraw:[a-z0-9.]+/)?.[0]);
+print('page now:', await mm.side()); await a.snap('w3-overlooked'); print(mm.sent.splice(0));
+const free = async () => (await mm.text()).match(/Free in trading \$[\d,.]+|Free \$[\d,.]+/)?.[0];
+print('free before:', await free());
+await a.go('/home'); await a.go('/money'); await kit.wait(800);
 const out = a.out(150).then((x) => 'done ' + x, (e) => 'failed: ' + kit.why(e));
-let q = null; for (let i = 0; i < 14 && !q; i++) { await kit.wait(700); q = mm.sent.find((x) => /prepare/.test(x)); }
-await kit.wait(1500); await a.snap('w1-waits'); print('waits:', await mm.side());
-print('MetaMask, no:', (await mm.no())?.match(/"amount".{0,20}/)?.[0]); await kit.wait(1800); await a.snap('w2-no'); print('after no:', await mm.side());
-print(mm.sent.splice(0)); print(await Promise.race([out, kit.wait(15000).then(() => 'step still waits')]));
+await kit.wait(14000); print('pressed again; page:', (await mm.side()).slice(0, 300)); print(mm.sent.splice(0)); await a.snap('w4-pressed-again');
+mm.out = out;
