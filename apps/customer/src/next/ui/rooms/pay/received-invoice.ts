@@ -34,6 +34,25 @@ export function readInvoice(text: string): InvoiceFields {
   return result;
 }
 
+/** The square code on a European invoice: one fact on each line. As the lines that an invoice has. */
+function slipIn(text: string): string | null {
+  const [tag, version, letters, kind, , name, iban, amount = '', , structured, free] = text.split(/\r?\n/).map((x) => x.trim());
+  if (tag !== 'BCD' || !/^00[12]$/.test(version ?? '') || !/^[1-8]$/.test(letters ?? '') || kind !== 'SCT' || !name || !iban) return null;
+  // An amount written in another way could mean two things, so the page asks for it.
+  const total = /^EUR\d+(?:\.\d{1,2})?$/.test(amount) ? 'EUR ' + amount.slice(3) : '';
+  return [`Pay to: ${name}`, `IBAN: ${iban}`, total && `Total: ${total}`, (structured || free) && `Reference: ${structured || free}`]
+    .filter(Boolean)
+    .join('\n');
+}
+/** An invoice that somebody pasted or scanned where they pay. Null: these lines aren't one. */
+export function invoiceIn(text: string, origin: string): string | null {
+  if (!text.includes('\n')) return null;
+  const slip = slipIn(text);
+  if (slip || text.startsWith('BCD')) return slip;
+  const { account, amount, name } = readInvoice(text);
+  return (account && (amount || name)) || checkoutIn(text, origin) ? text : null;
+}
+
 export function checkoutIn(text: string, origin: string): string | null {
   for (const [word] of text.matchAll(/https?:\/\/[^\s<>"']+/gi)) {
     try {

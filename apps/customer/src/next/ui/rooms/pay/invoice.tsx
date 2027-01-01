@@ -154,12 +154,18 @@ function Timing({ checked, when }: { checked: Checked; when: 'now' | 'due' }) {
 /** What is free in Spending. Undefined: it isn't there yet, or not told here. */
 export const useSpending = (): string | null | undefined =>
   useKnown(usePlug().spend?.now)?.parts.find((one) => one.pocket === 'spending')?.amount;
+/** What the line of the Pay room was given. Gone as soon as the page has it, so nobody else who signs in here sees it. */
+let handed = '';
+export const hand = (text: string): void => {
+  handed = text;
+};
 /** Pay a bill received from elsewhere. The file and the unedited text stay on this device. */
 export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
   const bank = engine.bank;
   const spending = useSpending();
-  const [source, setSource] = useState(''),
-    [fields, edit] = useState(() => readInvoice(''));
+  const [source, setSource] = useState(() => (id === 'new' ? handed : '')),
+    [fields, edit] = useState(() => readInvoice(source));
+  useEffect(() => hand(''), []);
   const [checked, review] = useState<Checked | null>(null),
     [when, choose] = useState<'now' | 'due'>('now');
   const [confirmed, confirm] = useState(false),

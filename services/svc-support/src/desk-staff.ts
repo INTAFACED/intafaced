@@ -2,7 +2,6 @@ import type { Sql } from 'postgres';
 
 export type StaffRole = 'agent' | 'lead';
 export type StaffAvailability = 'online' | 'busy' | 'offline';
-export const STAFF_AVAILABILITIES: readonly StaffAvailability[] = ['online', 'busy', 'offline'];
 
 export interface StaffMember {
   readonly userId: string;
@@ -14,28 +13,10 @@ export interface StaffMember {
   readonly lastHeartbeatAt: string | null;
 }
 
-export interface AvailabilityLogEntry {
-  readonly userId: string;
-  readonly availability: StaffAvailability;
-  readonly by: string;
-  readonly reason: string | null;
-  readonly at: string;
-}
-
 export interface StaffBook {
   list(): Promise<StaffMember[]>;
   get(userId: string): Promise<StaffMember | null>;
   appoint(input: { userId: string; role: StaffRole; by: string; at: string }): Promise<StaffMember>;
-  setAvailability(input: {
-    userId: string;
-    value: StaffAvailability;
-    by: string;
-    reason: string | null;
-    at: string;
-    heartbeat: boolean;
-  }): Promise<StaffMember | null>;
-  heartbeat(userId: string, at: string): Promise<StaffMember | null>;
-  availabilityHistory(userId?: string): Promise<AvailabilityLogEntry[]>;
   begin(key: string, fingerprint: string): Promise<'new' | 'replay'>;
   save<T>(key: string, value: T): Promise<void>;
   read<T>(key: string): Promise<T | null>;
@@ -67,43 +48,6 @@ export class MemoryStaffBook implements StaffBook {
     };
     this.members.set(input.userId, member);
     return member;
-  }
-
-  readonly availabilityLog: { userId: string; availability: StaffAvailability; by: string; reason: string | null; at: string }[] = [];
-
-  async setAvailability(input: {
-    userId: string;
-    value: StaffAvailability;
-    by: string;
-    reason: string | null;
-    at: string;
-    heartbeat: boolean;
-  }): Promise<StaffMember | null> {
-    const prior = this.members.get(input.userId);
-    if (!prior) return null;
-    const lastHeartbeatAt = input.heartbeat ? input.at : prior.lastHeartbeatAt;
-    if (prior.availability === input.value) {
-      if (lastHeartbeatAt === prior.lastHeartbeatAt) return prior;
-      const same = { ...prior, lastHeartbeatAt };
-      this.members.set(input.userId, same);
-      return same;
-    }
-    const next: StaffMember = { ...prior, availability: input.value, availabilitySetAt: input.at, lastHeartbeatAt };
-    this.members.set(input.userId, next);
-    this.availabilityLog.push({ userId: input.userId, availability: input.value, by: input.by, reason: input.reason, at: input.at });
-    return next;
-  }
-
-  async availabilityHistory(userId?: string): Promise<AvailabilityLogEntry[]> {
-    return this.availabilityLog.filter((e) => userId === undefined || e.userId === userId).map((e) => ({ ...e }));
-  }
-
-  async heartbeat(userId: string, at: string): Promise<StaffMember | null> {
-    const prior = this.members.get(userId);
-    if (!prior) return null;
-    const next = { ...prior, lastHeartbeatAt: at };
-    this.members.set(userId, next);
-    return next;
   }
 
   async begin(key: string, fingerprint: string): Promise<'new' | 'replay'> {
@@ -172,62 +116,6 @@ export class SqlStaffBook implements StaffBook {
     return fromStaff(rows[0]!);
   }
 
-  async setAvailability(input: {
-    userId: string;
-    value: StaffAvailability;
-    by: string;
-    reason: string | null;
-    at: string;
-    heartbeat: boolean;
-  }): Promise<StaffMember | null> {
-    return this.sql.begin(async (tx) => {
-      const locked = await tx<StaffRow[]>`
-        SELECT ${tx.unsafe(STAFF_COLUMNS)} FROM support.staff WHERE user_id = ${input.userId} FOR UPDATE
-      `;
-      const prior = locked[0];
-      if (!prior) return null;
-      if (prior.availability === input.value) {
-        if (!input.heartbeat) return fromStaff(prior);
-        const stamped = await tx<StaffRow[]>`
-          UPDATE support.staff SET last_heartbeat_at = ${input.at} WHERE user_id = ${input.userId}
-          RETURNING ${tx.unsafe(STAFF_COLUMNS)}
-        `;
-        return fromStaff(stamped[0]!);
-      }
-      const updated = await tx<StaffRow[]>`
-        UPDATE support.staff
-        SET availability = ${input.value}, availability_at = ${input.at},
-            last_heartbeat_at = ${input.heartbeat ? input.at : prior.last_heartbeat_at}
-        WHERE user_id = ${input.userId}
-        RETURNING ${tx.unsafe(STAFF_COLUMNS)}
-      `;
-      await tx`
-        INSERT INTO support.staff_availability_log (user_id, availability, set_by, reason, set_at)
-        VALUES (${input.userId}, ${input.value}, ${input.by}, ${input.reason}, ${input.at})
-      `;
-      return fromStaff(updated[0]!);
-    }) as Promise<StaffMember | null>;
-  }
-
-  async availabilityHistory(userId?: string): Promise<AvailabilityLogEntry[]> {
-    const rows = await this.sql<
-      { user_id: string; availability: StaffAvailability; set_by: string; reason: string | null; set_at: Date | string }[]
-    >`
-      SELECT user_id, availability, set_by, reason, set_at FROM support.staff_availability_log
-      ${userId === undefined ? this.sql`` : this.sql`WHERE user_id = ${userId}`}
-      ORDER BY id ASC
-    `;
-    return rows.map((r) => ({ userId: r.user_id, availability: r.availability, by: r.set_by, reason: r.reason, at: iso(r.set_at) }));
-  }
-
-  async heartbeat(userId: string, at: string): Promise<StaffMember | null> {
-    const rows = await this.sql<StaffRow[]>`
-      UPDATE support.staff SET last_heartbeat_at = ${at} WHERE user_id = ${userId}
-      RETURNING ${this.sql.unsafe(STAFF_COLUMNS)}
-    `;
-    return rows[0] ? fromStaff(rows[0]) : null;
-  }
-
   async begin(key: string, fingerprint: string): Promise<'new' | 'replay'> {
     const inserted = await this.sql<CommandRow[]>`
       INSERT INTO support.desk_commands (idempotency_key, fingerprint)
@@ -265,8 +153,6 @@ export class SqlStaffBook implements StaffBook {
     `;
   }
 }
-
-const STAFF_COLUMNS = '"user_id", "role", "appointed_by", "appointed_at", "availability", "availability_at", "last_heartbeat_at"';
 
 const iso = (value: Date | string): string => (value instanceof Date ? value.toISOString() : new Date(value).toISOString());
 
