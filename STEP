@@ -1,6 +1,10 @@
 const { friend, shop, hold, sale, rio, owner } = globalThis.all;
-const bal = async (s) => s.page.evaluate(async () => { const k = Object.keys(localStorage).filter((x) => /wallet/i.test(x)); return k.slice(0, 6).join(','); });
-await page.goto('/my/wallet'); await kit.wait(4000); print(page.url(), (await kit.squash(page.locator('body'))).slice(0, 500));
-await friend.page.goto('/my/till'); await kit.wait(3000);
-const code = await sale('1', 'Bag');
-for (const [n, s] of [['owner', t], ['friend', friend]]) { await s.page.goto('/my/till/pay/' + code); await kit.wait(5000); print(n, await kit.squash(s.page.locator('main'))); }
+const more = page.getByRole('region', { name: 'More cards', exact: true });
+// Another card for the same friend, then everything stopped while a question is open.
+await page.goto('/my/card'); await kit.wait(4000);
+const code = await sale('45', 'Wok');
+await friend.page.goto('/my/till/pay/' + code); await kit.wait(4500);
+await friend.page.getByRole('radio').filter({ hasText: 'Kitchen' }).click(); await kit.wait(400);
+await hold(friend, /Hold to ask for \$45/); await kit.wait(4000);
+await page.goto('/my/you'); await kit.wait(4000);
+print(page.url(), (await kit.squash(page.locator('main'))).slice(0, 1200)); print(await kit.pressable(page));
