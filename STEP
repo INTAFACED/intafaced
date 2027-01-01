@@ -1,6 +1,5 @@
-await page.keyboard.press('Escape'); 
-print(await t.out(1000));
-await t.go('/money'); await page.waitForTimeout(6000);
-await page.getByRole('button', { name: 'Pay somebody' }).first().click(); await page.waitForTimeout(3000);
-await page.getByText('To an address').first().click(); await page.waitForTimeout(3000); await t.snap('c1-to-address');
-print((await kit.pressable(page)).slice(-900));
+await page.waitForTimeout(15000);
+await page.getByPlaceholder('0x...').fill('0x000000000000000000000000000000000000dEaD').catch(async()=>{ await page.getByRole('textbox', { name: /To/ }).first().fill('0x000000000000000000000000000000000000dEaD'); });
+const amt = page.getByRole('textbox', { name: /Amount/ }).first(); await amt.fill('133.50').catch(async e=>{ await page.getByText('$0').last().click(); await page.keyboard.type('133.50'); });
+await page.waitForTimeout(5000); await t.snap('c2-send-filled');
+print((await kit.pressable(page)).split('radio').slice(-1)[0].slice(-700));
