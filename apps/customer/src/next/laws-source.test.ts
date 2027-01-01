@@ -4991,7 +4991,7 @@ ui/columns/record.tsx
   =stopSent → stop ×2
   =worth → round·2·half-up | round#0:mul·half-up | mul#0:p | mul#1:size | size | price
   Fee → fee.amount ×2 | fee ×3
-  Protected now → stop
+  SL covers → stop
   Remaining → remaining
   Target → target
   Remaining # → sub#0:all | sub#1:size

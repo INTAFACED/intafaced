@@ -136,7 +136,7 @@ export function OrderRows({
 /** The stop that went out with an order, until the list has its trade: left out here, it looks like a trade without one. */
 export const stopSent = (draft: Draft): boolean => draft.do === 'open' && draft.stop !== undefined && draft.stop !== 'none';
 export const GuardSoon = ({ as: One }: { as: As }): JSX.Element => (
-  <One name="Protected now">
+  <One name="SL covers">
     <span className="old">Checking…</span>
   </One>
 );
@@ -160,9 +160,10 @@ export function GuardedNow({
   const stop = currentStop(p),
     covers = (exit: Exit, what: 'stop' | 'target'): ReactNode => {
       if (what === 'stop' ? stop.is === 'late' : exit.covers !== undefined && isZero(exit.covers))
-        return <span className="warn">nothing, it closes by force first</span>;
+        return <span className="warn">None · Liquidation comes first</span>;
       const at = `${several(p, what) ? 'first at' : 'at'} ${priced(m, exit.trigger)}`;
-      if (exit.covers === undefined || cmp(exit.covers, '1') >= 0) return `all of it, ${at}`;
+      if (exit.covers === undefined || cmp(exit.covers, '1') >= 0)
+        return what === 'stop' ? `all ${size(p.size)}, ${at}` : `all of it, ${at}`;
       const much = `${many(sub(p.size, bareOf(exit, p.size)), 8)} of ${many(p.size, 8)} ${b}, ${at}`;
       return what === 'stop' ? <span className="warn">{much}</span> : much;
     };
@@ -173,19 +174,19 @@ export function GuardedNow({
   return (
     <>
       {over}
-      <One name="Protected now">
+      <One name="SL covers">
         {stop.is === 'unread' ? (
           p.guardsRead === 'old' && p.stop ? (
-            `not read now, last at ${priced(m, p.stop.trigger)}`
+            `Unknown · Last seen at ${priced(m, p.stop.trigger)}`
           ) : (
-            'not read'
+            'Unknown'
           )
         ) : p.stop ? (
           covers(p.stop, 'stop')
         ) : stop.is === 'fired' ? (
-          <span className="warn">nothing is guaranteed, its {stopNoun(p.side)} fired</span>
+          <span className="warn">Unconfirmed · {stopNoun(p.side)} triggered</span>
         ) : (
-          <span className="warn">nothing, it has no {stopNoun(p.side)}</span>
+          <span className="warn">None · No {stopNoun(p.side)}</span>
         )}
       </One>
       {fired ? (
