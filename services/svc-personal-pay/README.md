@@ -41,6 +41,19 @@ from `@intafaced/personal-pay-contract/spend-door`). The person signs once: this
 partner only at `held`, and say "Paid" only at `paid`. A word that comes after the dollars went back changes nothing. What a way to pay is, its limits and its
 sentences stand once, in `packages/money-contract/src/ways.ts`. A freeze stops what hasn't gone; what is held is still paid, because it was agreed to.
 
+**A part of it out of savings** (`src/savings.ts`). With `PERSONAL_PAY_SAVINGS_URL` set, such a payment can take what the wallet lacks out of the person's
+savings. They read both parts and sign the second one too: that much, out of that pool, for at most so many shares, for this payment alone. `PayTogether.sol`
+puts both in with one transaction or neither. svc-savings keeps its part for the payment until the network has it or its time is over, svc-money promises the
+whole amount with the part named, and a no frees it at once. If the pool says something else than they read, it is `personal_pay.parts_changed` and nothing
+was sent. What comes back, because nobody made it, comes back to the wallet, also what came out of savings. Not for a payment whose payer or guard was named
+when it was offered (a till, a card).
+
+**A shop that takes nothing of ours** (`src/passes`). The person buys a pass of that shop for its till. It is a payment to a partner like the one above: the
+supplier makes the code, and its signed word brings it the dollars. The code is written down, closed (`box.ts`), before anybody hears that the pass is made.
+Its buyer alone reads it, only at `paid` and not while the account is frozen. A code that comes after the dollars went back is thrown away unread. So far only
+a made-up supplier makes any, in practice; a real one needs a key of its own for the codes, because a new `INTERNAL_SERVICE_SECRET` makes older ones
+unreadable. What is left on a pass is what its owner says they paid with it: no till tells us.
+
 **A frozen account.** Whoever froze their account pays nobody, whenever they signed it. svc-identity is asked when they sign, again before a payment is made
 ready, and a last time right before it goes to the network; no answer counts as frozen (`src/freeze.ts`). What falls due while it is frozen, or fell
 due before they came back, never goes by itself: we drop its signature (`held_at`), and it says "Not paid: your account was frozen". Until its time is up they

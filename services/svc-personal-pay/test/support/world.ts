@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request, type Server } from 'node:http';
@@ -27,6 +27,7 @@ import { build, type Running } from '../../src/server.js';
 import { TOKEN_ABI } from '../../src/network.js';
 import { startChain, USD, type Chain } from './chain.js';
 import { Money } from './money.js';
+import { Savings } from './savings.js';
 
 const HERE = fileURLToPath(new URL('../..', import.meta.url));
 export const usd = (dollars: number): bigint => BigInt(Math.round(dollars * 100)) * 10_000n;
@@ -77,6 +78,8 @@ export class World {
   freezeAsked: ((id: string) => unknown) | null = null;
   /** Null: people-pay is alone, and asks nobody. */
   money: Money | null = null;
+  /** Null: nobody has savings that could pay a part. */
+  savings: Savings | null = null;
   private count = 0;
   private readonly lines: Server[] = [];
   url = '';
@@ -138,13 +141,20 @@ export class World {
     return world;
   }
   /** From the next start on it promises its payments at svc-money. */
-  async withMoney(): Promise<Money> {
+  async withMoney(more: Readonly<Record<string, string>> = {}): Promise<Money> {
     // Both ask the same svc-identity whether somebody froze their account.
     const front = { ...this.door.settings, IDENTITY_URL: this.env.IDENTITY_URL ?? '' };
-    this.money = await Money.on(await this.postgres.database('money_test'), { url: this.chain.url, token: USD }, front);
+    this.money = await Money.on(await this.postgres.database('money_test'), { url: this.chain.url, token: USD }, front, { more });
     this.secrets.push(this.money.secret);
     Object.assign(this.env, this.money.settings);
     return this.money;
+  }
+
+  /** From the next start on what the wallet lacks for a partner can come out of savings. svc-money has to be there. */
+  async withSavings(): Promise<Savings> {
+    this.savings = await Savings.beside(this, await this.postgres.database('savings_test'));
+    this.env.PERSONAL_PAY_SAVINGS_URL = this.savings.url;
+    return this.savings;
   }
 
   /** svc-identity and svc-protocol, as far as this service asks them. */
@@ -165,7 +175,7 @@ export class World {
       if (about !== undefined) {
         const signed = { rawBody: { retained: true, bytes: Buffer.alloc(0) }, mode: 'require' } as const;
         const [service] = this.secrets.flatMap((one) => verifyServiceHeaders(req.headers, one, signed).service ?? []);
-        if (service !== 'svc-personal-pay' && service !== 'svc-money') return void say(401, {});
+        if (service !== 'svc-personal-pay' && service !== 'svc-money' && service !== 'svc-savings') return void say(401, {});
         if (this.freezeSilent) return void res.destroy();
         const frozen = this.frozen.has(about);
         const since = frozen ? '2026-12-31T00:00:00.000Z' : null;
@@ -174,6 +184,14 @@ export class World {
             ? say(200, { userId: about, frozen, since })
             : say(200, { userId: about, now: frozen, changedAt: since ?? this.thawed.get(about)?.toISOString() ?? null });
         return void Promise.resolve(service === 'svc-personal-pay' && this.freezeAsked?.(about)).then(answer, answer);
+      }
+      const [, account] = /^\/internal\/open-account\/([^/]+)$/.exec(req.url ?? '') ?? [];
+      if (account !== undefined) {
+        const signed = { rawBody: { retained: true, bytes: Buffer.alloc(0) }, mode: 'require' } as const;
+        if (!this.secrets.some((one) => verifyServiceHeaders(req.headers, one, signed).service === 'svc-personal-pay'))
+          return void say(401, {});
+        const theirs = [...this.names.values()].find((c) => c.human.id === account);
+        return void (theirs ? say(200, { userId: account, handle: theirs.handle }) : say(404, {}));
       }
       const me = read({ headers: req.headers }).principal?.userId;
       const card = [...this.names.values()].find((c) => c.human.id === me);
@@ -204,6 +222,7 @@ export class World {
     const url = `http://127.0.0.1:${port}`;
     running.watch.start();
     running.abroad?.start();
+    running.passes?.start();
     await until(
       'the service to see the network',
       () => fetch(`${url}/ready`, { signal: AbortSignal.timeout(5_000) }).then((r) => r.status),
@@ -217,11 +236,31 @@ export class World {
     const { running, url } = await this.serve(this.env.HTTP_PORT ?? '');
     [this.running, this.url] = [running, url];
   }
+  /** The service in a process of its own, until it is dead or a test ends it. */
+  process(...words: string[]) {
+    const child = spawn(process.execPath, ['--import', 'tsx', ...words], {
+      cwd: HERE,
+      env: { ...process.env, ...this.env },
+      stdio: 'ignore',
+    });
+    const gone = new Promise<string | null>((resolve) => child.once('exit', (_, signal) => resolve(signal)));
+    const url = `http://127.0.0.1:${this.env.HTTP_PORT}`;
+    const asked = () =>
+      fetch(`${url}/ready`, { signal: AbortSignal.timeout(5_000) }).then(
+        (r) => r.status,
+        () => 0,
+      );
+    return {
+      gone,
+      end: () => child.kill('SIGKILL'),
+      ready: () => until('the service to be ready', asked, { good: (s) => s === 200, seconds: 60 }),
+    };
+  }
   /** One more of the same, on the same database and with the same key. Whoever starts it ends it. */
   another = async () => this.serve(String(await freePort()));
   async stop(): Promise<void> {
     await this.running?.close();
-    await this.money?.kill();
+    await Promise.all([this.money?.kill(), this.savings?.kill()]);
     for (const server of [this.people, ...this.lines]) {
       server.close();
       server.closeAllConnections();

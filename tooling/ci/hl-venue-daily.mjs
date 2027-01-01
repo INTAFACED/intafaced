@@ -36,11 +36,21 @@ export function chosenFiles(asked, optedIn) {
   return names.length === 0 ? optedIn : optedIn.filter((name) => names.includes(name));
 }
 
+/**
+ * External: the exchange lets one address ask 1,200 a minute, and the walks ask it for an hour's worth. So they run on three machines at once, each with a
+ * TEST wallet of its own, because a walk reads its wallet to the cent and another one may not move it meanwhile. Whatever isn't named here runs
+ * with the first wallet, which also holds the coins on Arbitrum Sepolia that a deposit is paid from.
+ */
+export const WALLETS = [1, 2, 3];
+const WALLET_OF = { 'next-hl-exits-venue.pw.mjs': 2, 'next-margin-hl-venue.pw.mjs': 2, 'next-hl-venue.pw.mjs': 3 };
+export const filesWithWallet = (wallet, files) => files.filter((name) => (WALLET_OF[name] ?? 1) === wallet);
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [cmd, asked = ''] = process.argv.slice(2);
-  if (cmd !== 'files') {
-    console.error("usage: node tooling/ci/hl-venue-daily.mjs files ['<file> <file>']");
+  const [cmd, asked = '', wallet = ''] = process.argv.slice(2);
+  if (cmd !== 'files' || (wallet !== '' && !WALLETS.includes(Number(wallet)))) {
+    console.error(`usage: node tooling/ci/hl-venue-daily.mjs files ['<file> <file>' [${WALLETS.join('|')}]]`);
     process.exit(2);
   }
-  process.stdout.write(chosenFiles(asked, optedInFiles()).join(' '));
+  const files = chosenFiles(asked, optedInFiles());
+  process.stdout.write((wallet === '' ? files : filesWithWallet(Number(wallet), files)).join(' '));
 }

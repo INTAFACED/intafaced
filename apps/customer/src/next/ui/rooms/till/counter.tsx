@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState, useSyncExternalStore, type JSX } from 'react';
+import { useContext, useEffect, useMemo, useState, useSyncExternalStore, type JSX } from 'react';
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import { readDollars, typedAs } from '../../../speech/amount.ts';
 import { Meant } from '../../../speech/meant.tsx';
@@ -9,7 +9,7 @@ import { CHOOSE_SHOP, isGiven } from '../../pay/my-name.tsx';
 import { useOne } from '../family.tsx';
 import { SellAgain } from './again.tsx';
 import type { ScreenProps } from '../screen.ts';
-import { Buyer, Seller, TakenBack } from './sale.tsx';
+import { Buyer, Seller, TakenBack, type BuyerProps } from './sale.tsx';
 import './till.css';
 
 /** What stands in the form: the laptop shows it beside it, as whoever pays will read it. */
@@ -20,15 +20,23 @@ export interface Typed {
 type CounterProps = ScreenProps<TillPart> & {
   typing?: ((now: Typed) => void) | undefined;
   /** They could open a shop with cashiers. */ opens?: boolean;
+  /** Opens the move that fills the wallet of whoever pays. Null: back to the sale. */ bring?: BuyerProps['bring'];
 };
-export function Counter({ engine, at, to, door, plug, typing, opens = false }: CounterProps): JSX.Element {
+/** Who said "Not now" to a name for their shop. This browser keeps it under their own name. This holds it where nothing is kept. */
+const unnamed = new Set<string>();
+export function Counter({ engine, at, to, door, plug, typing, opens = false, bring }: CounterProps): JSX.Element {
   const { owner, sales } = engine,
     user = useSyncExternalStore(owner.watch, owner.read, owner.read);
   const path = /^(sale|pay)\/([A-Za-z0-9_-]{12,40})$/.exec(at),
     code = path?.[2],
     me = useKnown(plug.person?.me),
     { say } = useSpeech(),
-    [later, wait] = useState(false);
+    later = useMemo(() => plug.kept?.<boolean>('till-unnamed', false), [plug]),
+    // Not read yet is no reason to ask them again.
+    asks = useKnown(later) === false || !later,
+    // Who reads the name comes late. By then somebody may be at the form, and no question takes that away.
+    [begun, begin] = useState(false),
+    [, wait] = useState(false);
   return (
     <div className="till" key={JSON.stringify([user, at])}>
       <SpeechSwitch />
@@ -40,14 +48,21 @@ export function Counter({ engine, at, to, door, plug, typing, opens = false }: C
             {say('Sign in')}
           </button>
         </>
-      ) : at === '' && me && isGiven(me) && !later ? (
-        <NameFirst handle={me.handle} later={() => wait(true)} />
+      ) : at === '' && me && isGiven(me) && !begun && asks && !unnamed.has(user) ? (
+        <NameFirst
+          handle={me.handle}
+          later={() => {
+            unnamed.add(user);
+            later?.set(true);
+            wait(true);
+          }}
+        />
       ) : at === '' ? (
-        <Start sales={sales} to={to} typing={typing} plug={plug} opens={opens} />
+        <Start sales={sales} to={to} typing={typing} plug={plug} opens={opens} begin={() => begin(true)} />
       ) : !code ? (
         <p>{say('This isn’t a shop link.')}</p>
       ) : path?.[1] === 'pay' ? (
-        <Buyer sales={sales} code={code} plug={plug} />
+        <Buyer sales={sales} code={code} plug={plug} bring={bring} />
       ) : (
         <Seller sales={sales} code={code} to={to} />
       )}
@@ -76,7 +91,10 @@ function NameFirst({ handle, later }: { handle: string; later(): void }): JSX.El
 }
 
 type StartProps = Pick<TillPart, 'sales'> &
-  Pick<CounterProps, 'to' | 'typing' | 'plug'> & { /** They could open a shop with cashiers. */ opens: boolean };
+  Pick<CounterProps, 'to' | 'typing' | 'plug'> & {
+    /** They could open a shop with cashiers. */ opens: boolean;
+    /** They touched the form. */ begin(): void;
+  };
 /** The one amount that it means. Null: it means none, or two. */
 export function price(typed: string, lang: Lang = 'en'): string | null {
   const read = readDollars(typed, lang);
@@ -101,7 +119,7 @@ function ToShop(): JSX.Element | null {
     </button>
   ) : null;
 }
-function Start({ sales, to, typing, plug, opens }: StartProps): JSX.Element {
+function Start({ sales, to, typing, plug, opens, begin }: StartProps): JSX.Element {
   const hasShop = useKnown(plug.more?.rooms)?.some((one) => one.name === 'shop'),
     [opened] = useState(Date.now),
     [typed, type] = useState(''),
@@ -120,6 +138,7 @@ function Start({ sales, to, typing, plug, opens }: StartProps): JSX.Element {
       </header>
       <form
         className="till-form"
+        onClickCapture={begin}
         onSubmit={(e) => {
           e.preventDefault();
           if (!amount || !title) return;
@@ -153,6 +172,7 @@ function Start({ sales, to, typing, plug, opens }: StartProps): JSX.Element {
               value={typed}
               onChange={(e) => {
                 hush();
+                begin();
                 type(e.target.value);
               }}
             />
@@ -168,6 +188,7 @@ function Start({ sales, to, typing, plug, opens }: StartProps): JSX.Element {
             value={what}
             onChange={(e) => {
               hush();
+              begin();
               describe(e.target.value);
             }}
           />

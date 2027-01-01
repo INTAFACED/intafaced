@@ -1,0 +1,40 @@
+import { expect, it } from 'vitest';
+import type { BankOrder } from '../../../plug/rooms/bank.ts';
+import type { AbroadPaid } from '../../../plug/rooms/pay.ts';
+import { shopsPaid } from './shops-paid.ts';
+
+const spend = (id: string, some: Partial<AbroadPaid>): AbroadPaid & { id: string } => ({
+  ...{ id, way: 'shop-sg', state: 'paid', final: true, amount: '5.05', ours: '0.09', refunded: '0', shop: id, total: 'SGD 6.40', at: 1 },
+  ...some,
+});
+const order = (plan: string, some: Partial<BankOrder>): BankOrder =>
+  ({ plan, id: `o-${plan}`, shop: plan, minor: '45000', debit: '243', dueMs: '1', leftMs: '2', stage: 'arrived', ...some }) as BankOrder;
+
+// Catches: a shop that is missing from the recent payments, or stands there twice, so that somebody pays it again or looks for a payment that never was.
+it('has every shop once, from the wallet and from Spending, the newest first and each with its own receipt', () => {
+  const list = shopsPaid(
+    [
+      spend('one', { at: 30 }),
+      spend('back', { at: 20, state: 'returned' }),
+      spend('rupiah', { at: 10, way: 'shop', total: 'Rp 45,000' }),
+      spend('invoice', { at: 5, way: 'bill', total: '€5.00' }),
+    ],
+    [
+      order('rupiah', { fromWallet: true }),
+      order('spent', { leftMs: '25' }),
+      order('invoice', { shop: undefined, reference: 'INV-91', fromWallet: true }),
+      order('going', { leftMs: '15', stage: 'on_way' }),
+      order('called off', { stage: 'cancelled' }),
+      order('waits', { leftMs: undefined, stage: 'waiting' }),
+      order('no shop', { shop: undefined, reference: 'INV-1' }),
+    ],
+  );
+  expect(list.map(({ id, says, amount, back, where }) => [id, says, amount, back, where])).toEqual([
+    ['one', 'SGD 6.40', '5.05', false, 'shop/from-wallet-one'],
+    ['spent', 'Rp 45,000', '2.43', false, 'shop/spent'],
+    ['back', 'Money back · SGD 6.40', '5.05', true, 'shop/from-wallet-back'],
+    ['going', 'Paying · Rp 45,000', '2.43', false, 'shop/going'],
+    ['rupiah', 'Rp 45,000', '5.05', false, 'shop/rupiah'],
+    ['invoice', '€5.00', '5.05', false, 'invoice/invoice'],
+  ]);
+});

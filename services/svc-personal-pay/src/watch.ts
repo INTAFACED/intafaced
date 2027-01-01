@@ -6,6 +6,7 @@ import {
   openCall,
   paidCall,
   refundCall,
+  refundId,
   spendCall,
   takeBackCall,
 } from '@intafaced/personal-pay-vault';
@@ -13,11 +14,22 @@ import type { PendingQuery, Row } from 'postgres';
 import { keccak256, type Address, type Hex, type PrivateKeyAccount } from 'viem';
 import type { App } from './app.js';
 import { cardChanges } from './card.js';
+import { heldCardChanges } from './held-cards.js';
 import type { Db } from './db.js';
 import { FROZEN, isOverdue, pauseNow, UNASKED } from './freeze.js';
-import type { Head, Network, Terms, Trace } from './network.js';
+import { PAGE, type Head, type Network, type Terms, type Trace } from './network.js';
 import { FEE, linkTermsOf, termsOf, type LinkRow, type PaymentRow } from './rows.js';
-import { isFixed, spendRefundOf, spendTermsOf, type Fixed, type RefundRow, type SpendRow } from './spends.js';
+import {
+  fromWallet,
+  isFixed,
+  refundsReadLock,
+  spendRefundOf,
+  spendTermsOf,
+  togetherStep,
+  type Fixed,
+  type RefundRow,
+  type SpendRow,
+} from './spends.js';
 
 /** The kill test stops the process here. Only a test sets it. */
 export type StopPoint = 'written' | 'sent';
@@ -156,10 +168,15 @@ export class Watch {
     await this.lookAtPayments(head);
     await this.lookAtLinks(head);
     await this.lookAtSpends(head);
+    await this.lookAtReturns(head).catch((err: unknown) =>
+      app.log.warn({ err: messageOf(err) }, 'the refunds of our contract could not be read'),
+    );
     // Whoever has made a contract, everyone sees it.
     if (!app.links && (await app.network.isThere(app.network.vault))) [app.links, this.stuck] = [true, false];
     app.spends ||= await app.network.spendsThere();
     app.cards ||= await app.network.isThere(app.network.card);
+    app.together ||= app.savings !== null && (await app.network.isThere(app.network.together));
+    app.moreCards ||= await app.network.isThere(app.network.moreCards);
     // Only once everything was read: until then nobody is told anything newer.
     app.head = head;
     app.sawAt = asked;
@@ -271,12 +288,18 @@ export class Watch {
     const refunds = await this.openRefunds();
     await sideBySide(refunds, async ({ refund: r, spend: s }) => {
       try {
-        const now = await network.refundAt({ partner: s.partner, number: r.refund_id }, head);
-        // The partner took its number away, or its time ran out: another one can be made.
+        const [before, units] = [BigInt(r.before), BigInt(r.units)];
+        const now = await network.refundAt({ partner: s.partner, number: r.refund_id, id: s.spend_id, back: units, before }, head);
+        // The partner took its number away or used it up for something else, or its time ran out: another one can be made.
         if (now?.arrived !== true) {
           const gone = now !== null && (await network.isFinal(now.trace, head));
           const outcome =
-            gone || (now === null && (await this.isOver({ from: s.partner, nonce: r.refund_id }, r.valid_before, head))) ? 'missed' : null;
+            gone ||
+            (now === null &&
+              ((await this.isOver({ from: s.partner, nonce: r.refund_id }, r.valid_before, head)) ||
+                (await this.isPassed(s, before, head))))
+              ? 'missed'
+              : null;
           if (r.seen !== null || outcome !== null)
             await sql`
               UPDATE spend_refunds SET seen = NULL, seen_tx = NULL, seen_block = NULL, seen_block_hash = NULL, sent_at = NULL, outcome = ${outcome}
@@ -293,6 +316,46 @@ export class Watch {
         log.warn({ err: messageOf(err), refund: r.id }, 'a refund could not be read');
       }
     });
+  }
+  /** Another refund came first, for good. The number of this one follows from what had come back before, so the contract never takes it any more. */
+  private async isPassed(s: Fixed, before: bigint, { finalBlock }: Head): Promise<boolean> {
+    const isOld = s.seen_block !== null && s.seen_block <= finalBlock;
+    return isOld && (await this.app.network.refundedOf(s.spend_id, finalBlock)) > before;
+  }
+  /**
+   * Refunds that somebody handed straight to the contract, with the partner's signature. They are written down once they are for good, beside ours: the
+   * receipt says them, and the next refund starts after them. What was looked through already is remembered, so a service that was off misses none.
+   */
+  private async lookAtReturns({ finalBlock }: Head): Promise<void> {
+    const { sql, network, spends } = this.app;
+    if (!spends) return;
+    const upTo = async (db: Db) => (await db<{ block: bigint }[]>`SELECT block FROM refunds_read`)[0]?.block ?? null;
+    const [first] = await sql<{ block: bigint | null }[]>`SELECT min(seen_block) AS block FROM spends`;
+    let was = await upTo(sql);
+    for (let page = 0; page < 20 && was !== finalBlock; page++) {
+      const done = was ?? (first?.block ?? finalBlock) - 1n;
+      // A network that was put back counts its blocks again, and so do we.
+      const toBlock = done < finalBlock - PAGE ? done + PAGE : finalBlock;
+      const made = toBlock > done ? await network.refundsIn({ fromBlock: done + 1n, toBlock }) : [];
+      const isOurTurn = await sql.begin(async (tx) => {
+        await refundsReadLock(tx);
+        // Another one of us can have been here meanwhile.
+        if ((await upTo(tx)) !== was) return false;
+        for (const { id, back, before, trace } of made) {
+          const number = refundId({ id, before, back });
+          await tx`
+            INSERT INTO spend_refunds (id, spend, before, units, refund_id, valid_before, seen, seen_tx, seen_block, seen_block_hash, outcome)
+            SELECT gen_random_uuid(), s.id, ${before.toString()}, ${back.toString()}, ${number}, 0,
+              'arrived', ${trace.tx}, ${trace.block}, ${trace.blockHash}, 'arrived'
+            FROM spends s WHERE s.spend_id = ${id} AND NOT EXISTS (
+              SELECT 1 FROM spend_refunds r WHERE r.spend = s.id AND r.refund_id = ${number} AND r.outcome IS DISTINCT FROM 'missed')`;
+        }
+        await tx`INSERT INTO refunds_read (block) VALUES (${toBlock}) ON CONFLICT (one) DO UPDATE SET block = EXCLUDED.block`;
+        return true;
+      });
+      if (!isOurTurn) return;
+      was = toBlock;
+    }
   }
   private async openRefunds(): Promise<{ refund: RefundRow; spend: Fixed }[]> {
     const { sql } = this.app;
@@ -357,6 +420,7 @@ export class Watch {
     const rows = await sql<Handed[]>`
       SELECT sent_tx, before_tx FROM payments WHERE outcome IS NULL AND seen IS NULL AND sent_tx IS NOT NULL
       UNION ALL SELECT sent_tx, before_tx FROM card_changes WHERE sent_tx IS NOT NULL
+      UNION ALL SELECT sent_tx, before_tx FROM held_cards WHERE NOT settled AND sent_tx IS NOT NULL
       UNION ALL SELECT sent_tx, before_tx FROM links WHERE outcome IS NULL AND sent_tx IS NOT NULL AND ${needsCall(sql, head)}
       UNION ALL SELECT sent_tx, before_tx FROM spends WHERE outcome IS NULL AND sent_tx IS NOT NULL AND ${needsStep(sql, head)}
       UNION ALL SELECT sent_tx, before_tx FROM spend_refunds WHERE outcome IS NULL AND seen IS NULL AND sent_tx IS NOT NULL LIMIT 500`;
@@ -372,7 +436,8 @@ export class Watch {
     const { sql, network } = app;
     const retry = app.settings.PERSONAL_PAY_RETRY_SECONDS;
     const due = sql`(sent_at IS NULL OR sent_at < now() - ${retry} * interval '1 second')`;
-    if (!app.links || !app.spends || (!app.cards && app.settings.PERSONAL_PAY_PRACTICE === 'on')) await this.makeContracts(relayer, still);
+    const isMissing = (!app.cards || !app.moreCards) && app.settings.PERSONAL_PAY_PRACTICE === 'on';
+    if (!app.links || !app.spends || isMissing || (app.savings !== null && !app.together)) await this.makeContracts(relayer, still);
     // Read once in a round, and only when something that was handed in before is looked at again.
     let read: Promise<Line> | undefined;
     const line = () => (read ??= this.line(relayer, head));
@@ -514,14 +579,15 @@ export class Watch {
     }
     // Control calls are owner-signed and versioned. They share this relayer's nonce queue.
     // A missed card read leaves its instruction in the outbox. It must not delay a refund.
-    const changes = await cardChanges(app, head).catch(() => {
-      app.log.warn('Card changes could not be read. Trying again next round.');
-      return null;
-    });
-    if (changes)
-      for (const { row, call, steps } of changes) {
+    for (const read of [cardChanges, ...(app.moreCards ? [heldCardChanges] : [])]) {
+      const changes = await read(app, head).catch(() => {
+        app.log.warn('Card changes could not be read. Trying again next round.');
+        return null;
+      });
+      if (!changes) continue;
+      for (const { row, call, steps } of changes)
         await this.submit(relayer, call, { ...steps, still, place: () => placeIn(row, call), raise: holdsUp(row) });
-      }
+    }
     const spends = await sql<SpendRow[]>`
       SELECT * FROM spends WHERE outcome IS NULL AND ${needsStep(sql, head)} AND (${due} OR ${isFirst}) ORDER BY ${isFirst} DESC, signed_at LIMIT 50`;
     for (const s of spends.filter(isFixed)) {
@@ -556,7 +622,7 @@ export class Watch {
         sent: () => sql`UPDATE spends SET problem = NULL WHERE id = ${s.id} AND outcome IS NULL`,
         fail: async (why) => {
           await say(why);
-          if (what.leaves && (await network.balance(s.from_wallet)) < BigInt(s.units)) await say('money');
+          if (what.leaves && (await network.balance(s.from_wallet)) < fromWallet(s)) await say('money');
         },
       });
     }
@@ -664,9 +730,11 @@ export class Watch {
 
   /** Each of our contracts can only have one address, and anybody may put it there. The first to need it does. */
   private async makeContracts(relayer: PrivateKeyAccount, still: Still): Promise<void> {
-    const { network } = this.app;
+    const { network, spends, savings } = this.app;
     this.stuck = false;
-    for (const { at, making } of network.contracts(this.app.settings.PERSONAL_PAY_PRACTICE === 'on'))
+    // The one that brings a part out of savings asks the one for payments as it is made, so that has to be there.
+    const all = network.contracts(this.app.settings.PERSONAL_PAY_PRACTICE === 'on', spends && savings !== null);
+    for (const { at, making } of all)
       if (!(await network.isThere(at)))
         await this.submit(relayer, making, {
           still,
@@ -704,6 +772,10 @@ const needsStep = (sql: Db, { time }: Head) => sql`spend_id IS NOT NULL AND (
  */
 export function spendStep(network: Network, s: Fixed, { time }: Head): LinkCall | null {
   const pay = (data: Hex, leaves = false): LinkCall => ({ to: network.pay, data, leaves });
+  if (s.seen === null && s.from_savings !== null) {
+    const both = time >= s.put_in_before ? null : togetherStep(s);
+    return both === null ? null : { to: network.together, data: both, leaves: true };
+  }
   if (s.seen === null)
     return s.signature === null || time >= s.put_in_before
       ? null

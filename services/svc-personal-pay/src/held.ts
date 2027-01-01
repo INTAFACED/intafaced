@@ -47,7 +47,7 @@ export async function heldBy(
   const [row] = await db<{ units: string }[]>`
     SELECT ((SELECT coalesce(sum(units), 0) FROM payments WHERE from_user = ${me} AND ${its} AND valid_after < ${before})
       + (SELECT coalesce(sum(units), 0) FROM links WHERE owner = ${me} AND ${its})
-      + (SELECT coalesce(sum(units), 0) FROM spends WHERE owner = ${me} AND ${its}))::text AS units`;
+      + (SELECT coalesce(sum(units - coalesce(from_savings, 0)), 0) FROM spends WHERE owner = ${me} AND ${its}))::text AS units`;
   return BigInt(row?.units ?? '0');
 }
 /** What somebody has signed away and our rounds haven't seen leave, for whoever can't look into a wallet. */
@@ -56,6 +56,6 @@ export async function goingFrom(db: Db, me: string, before: bigint | null): Prom
     SELECT ((SELECT coalesce(sum(units), 0) FROM payments WHERE from_user = ${me} AND is_signed AND outcome IS NULL AND seen IS NULL
         ${before === null ? db`` : db`AND valid_after < ${before}`})
       + (SELECT coalesce(sum(units), 0) FROM links WHERE owner = ${me} AND is_signed AND outcome IS NULL AND seen IS NULL)
-      + (SELECT coalesce(sum(units), 0) FROM spends WHERE owner = ${me} AND is_signed AND outcome IS NULL AND seen IS NULL))::text AS units`;
+      + (SELECT coalesce(sum(units - coalesce(from_savings, 0)), 0) FROM spends WHERE owner = ${me} AND is_signed AND outcome IS NULL AND seen IS NULL))::text AS units`;
   return BigInt(row?.units ?? '0');
 }

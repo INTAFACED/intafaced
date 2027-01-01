@@ -1,7 +1,7 @@
 import { Win } from '../rooms/payday/win.tsx';
 import { Payday, PaydayReady, useBillsInPayday } from '../rooms/payday/index.tsx';
 /** Phone Money room: where balances lie, what moves, and who you send to. */
-import { Suspense, useContext, useState, type JSX } from 'react';
+import { Suspense, useContext, useEffect, useState, type JSX } from 'react';
 import { add, cmp, isDec, round, sub } from '../../base/dec.ts';
 import { money as fmtMoney } from '../../base/format.ts';
 import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
@@ -17,6 +17,7 @@ import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import { shareText, useShares } from '../columns/home.tsx';
 import { Beside } from '../columns/beside.tsx';
 import { HouseIs, Sign, cash, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
+import { MonthLines } from '../columns/months.tsx';
 import { plainly } from '../columns/number.ts';
 import { KEPT_ROW, useKeptCount, useKeptSilent } from '../columns/doors.tsx';
 import { useBillNoted } from '../columns/bill-noted.ts';
@@ -528,6 +529,28 @@ function PhoneTaxes(): JSX.Element | null {
     </Pane>
   );
 }
+/** The month that runs, line by line. Its page has every month, each with its file. */
+function PhoneMonth(): JSX.Element | null {
+  const plug = usePlug(),
+    [stands, see] = useState(false);
+  // The room is built ahead and hidden: the months are asked for once somebody sees it, as on the laptop.
+  useEffect(() => {
+    see(true);
+    return () => see(false);
+  }, []);
+  const of = stands ? plug.money?.statements : plug.money?.preparedStatements,
+    months = useKnown(of),
+    s = months?.[0];
+  if (!plug.money?.statements || months?.length === 0) return null;
+  return (
+    <Pane label="Month by month">
+      <Title to={{ k: 'months' }} more={s ? <span className="dim">{s.name}</span> : null}>
+        Month by month
+      </Title>
+      {s ? <MonthLines s={s} low /> : <Why what="Your months" of={[of]} />}
+    </Pane>
+  );
+}
 export function MoneyRoom(): JSX.Element {
   const gap = useGap(usePlug().money?.places);
   const plug = usePlug(),
@@ -542,6 +565,7 @@ export function MoneyRoom(): JSX.Element {
   useLines(plug);
   useLook();
   const { leave } = useContext(HouseIs),
+    passes = useKnown(plug.more?.goes)?.find((one) => one.room.name === 'passes'),
     { places, gaps, byPlace } = usePlaces(),
     on = useCountedOn(),
     people = useKnown(plug.money?.people) ?? [],
@@ -729,6 +753,15 @@ export function MoneyRoom(): JSX.Element {
             d={p.read === 'unknown' ? '' : <span className="dim">{p.aside ? 'not counted' : (byPlace.get(p.where) ?? '–')}</span>}
           />
         ))}
+        {passes && leave ? (
+          <Line
+            press={() => leave({ room: 'more', part: 'passes' })}
+            face={<Sign of="card" />}
+            name="Shop passes"
+            sub={passes.now}
+            b={<span className="dim">Open</span>}
+          />
+        ) : null}
         {unkept ? (
           <Line
             to={KEPT_ROW.to}
@@ -849,6 +882,7 @@ export function MoneyRoom(): JSX.Element {
             ))}
         {done.length || came(plug).length ? null : <p className="words">{none}</p>}
       </Pane>
+      <PhoneMonth />
       <PhoneTaxes />
       <div className="home-end" />
     </div>

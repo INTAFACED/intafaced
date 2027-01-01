@@ -82,7 +82,7 @@ test('on the phone send dollars to the checked address once and reconcile both w
   const receipt = page
     .getByRole('dialog')
     .filter({ has: page.getByText(new RegExp(`^${friend.slice(0, 6)}…${friend.slice(-4)} received$`, 'i')) });
-  await expect(receipt.getByText('Arrived', { exact: true }).locator('..')).toContainText('$4.27', { timeout: 60_000 });
+  await expect(receipt.getByText('Paid', { exact: true }).locator('..')).toContainText('$4.27', { timeout: 60_000 });
   await page.reload();
   await expectFront(page, 'next');
   expect(await balance(owner)).toBe(before - 4_270_000n);

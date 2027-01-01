@@ -79,6 +79,7 @@ const BESIDE: ReadonlySet<string> = new Set([
     'told',
     'activity',
     'taxes',
+    'months',
     'done',
     'pay',
     'surepay',
@@ -273,7 +274,7 @@ function Doors(): JSX.Element {
     all: readonly (readonly [string, string, string, Page])[] = [
       ['in', 'Add money', 'Deposit from outside.', { k: 'add' }],
       ['person', 'Send', 'To any address.', { k: 'people' }],
-      ['out', 'Withdraw', 'From trading to your wallet.', { k: 'shift', from: 'trading', to: 'wallet' }],
+      ['out', 'Withdraw', 'From trading to your wallet or an address.', { k: 'shift', from: 'trading', to: 'wallet' }],
     ];
   useKnown(plug.money?.ways);
   return (
@@ -457,6 +458,8 @@ function Total(): JSX.Element {
     beside = useBeside(plug),
     unkept = useKeptCount(plug) === 0,
     silentKept = useKeptSilent(plug),
+    { leave } = useContext(HouseIs),
+    passes = useKnown(plug.more?.goes)?.find((one) => one.room.name === 'passes'),
     slices = useSlices(),
     counted = slices.filter((x) => !x.aside),
     total = counted.reduce<Dec>((n, x) => add(n, x.amount), '0'),
@@ -528,6 +531,13 @@ function Total(): JSX.Element {
               {KEPT_ROW.name}: {KEPT_ROW.silent.toLowerCase()}
             </span>
             <em>Turn on</em>
+          </button>
+        ) : null}
+        {passes && leave ? (
+          <button type="button" className="m-kept-row" onClick={() => leave({ room: 'more', part: 'passes' })}>
+            <Sign of="card" />
+            <span>{passes.now}</span>
+            <em>Open</em>
           </button>
         ) : null}
         {unread.length > 1 ? (

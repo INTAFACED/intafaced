@@ -77,6 +77,8 @@ export interface Moved {
   readonly creditedAt?: Time | null;
   /** Paid by name or over a link, or for their own key's fees: `other` is an address that nobody chose, and nobody is offered it to send to. */
   readonly between?: true;
+  /** What it bought stands on a page of its own: its place after `/my/`, "passes/<number>". */
+  readonly opens?: string;
   /** The row of the service that knows how far it is. */
   readonly row?: { readonly left: Left } | { readonly landing: Landing } | { readonly spending: Own } | { readonly spent: Move };
   readonly proof?: NonNullable<Move['proof']>;
@@ -257,6 +259,8 @@ export interface Sold {
   readonly for: string;
   /** What stands under it instead of who it went to. */
   readonly under?: string;
+  /** `Moved.opens` */
+  readonly opens?: string;
 }
 const DID: Readonly<Record<Sold['did'], string>> = {
   sold: 'Got paid for',
@@ -285,6 +289,7 @@ export function betweenIn(moved: readonly Moved[], between: Between): readonly M
         ...one,
         ...(who === null ? {} : { name: who, more: name.under ?? `${one.kind === 'in' ? 'From' : 'To'} ${who}` }),
         between: true,
+        ...(name.opens === undefined ? {} : { opens: name.opens }),
         words: `${DID[did]} ${name.for}`,
       };
     }
@@ -931,8 +936,12 @@ export function movedOf(all: Lists): Moved[] {
     else alone.set(one.hash, [one]);
   }
   for (const rows of alone.values()) {
-    // one coin went and another came in the same transaction: an exchange of one for the other
-    const swap = rows.length > 1 && rows.every((one) => one.sure && !one.failed) && new Set(rows.map((one) => one.way)).size === 2;
+    // one coin went and another came in the same transaction: an exchange of one for the other. The same coin both ways isn't: a part out of savings that
+    // paid at once
+    const swap =
+      rows.every((one) => one.sure && !one.failed) &&
+      new Set(rows.map((one) => one.way)).size === 2 &&
+      new Set(rows.map((one) => one.asset)).size > 1;
     for (const one of rows) {
       const [asset, amount] = [calledHere(one.asset, one.sure), one.way === 'in' ? of(one.amount) : -of(one.amount)];
       const leads = (address: string | null | undefined) => one.way === 'out' && !!address && low(one.with) === low(address);

@@ -46,7 +46,7 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
     over = !!last && !OWN.has(last.k);
   // Only a complete, current reading can say there has never been a trade, even when every day nets to zero.
   const history = tradeHistory(now),
-    fresh = history === 'none' && !!days && days.every((d) => !d.missingFees && !d.pending && isZero(d.booked));
+    fresh = history === 'none' && !!days && days.every((d) => !d.missingFees && !d.pending && !d.ideas && isZero(d.booked));
   const s = useKept<Shown & { list: readonly Trade[]; more: boolean; to: number }>([days, byWeek, trades, page, today, fresh], () => {
     const mon = monday(Date.now()),
       began = beganAt(days, trades),
@@ -141,7 +141,7 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
           ) : (
             <div className="a-under">
               <Sources trades={s.list} days={shown} left={left} />
-              <Extremes trades={s.list} left={left} />
+              <Extremes trades={s.list} days={shown} left={left} />
             </div>
           )}
           <List days={all} trades={trades ?? NONE} seen={now} />

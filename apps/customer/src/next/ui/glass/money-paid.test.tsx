@@ -107,7 +107,7 @@ function room(): { at(...trail: Page[]): Promise<string | null>; text(): string;
 
 // Catches: "−$0.07" beside a wallet that stands without it already, on the page of a payment that arrived or a link that came back (#20506).
 test.each([
-  ['a payment that arrived', { k: 'pay', who: [ana], amount: '0.07' }, pays, 'p1', '−$0.07', 'Arrived'],
+  ['a payment that arrived', { k: 'pay', who: [ana], amount: '0.07' }, pays, 'p1', '−$0.07', 'Paid'],
   ['a link that came back', { k: 'pay', link: true, amount: '0.11' }, links, 'l1', '−$0.11', 'Back with you'],
 ] as const)('the tag beside the wallet stands until it is sent, and not beside %s', async (_what, form, draft, id, tag, says) => {
   const r = room(),

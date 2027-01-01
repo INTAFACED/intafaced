@@ -1,16 +1,18 @@
-import { Refusal } from '@intafaced/feature-kit';
+import { hexOf, Refusal } from '@intafaced/feature-kit';
 import { walletCardSaleWords, type WALLET_CARD_BUY } from '@intafaced/get-paid-contract';
 import { WAYS } from '@intafaced/money-contract/ways';
 import {
+  MORE_CARDS_ABI,
   WALLET_CARD_ABI,
   WALLET_CARD_SLOT,
+  moreCardsAddress,
   payOnceAddress,
   purposeOf,
   spendId,
   walletCardAddress,
   walletCardId,
 } from '@intafaced/personal-pay-vault';
-import { isAddressEqual, getAddress, type Address } from 'viem';
+import { isAddressEqual, getAddress, type Address, type Hex } from 'viem';
 import type { z } from 'zod';
 import type { App } from './app.js';
 import { shutNow, SHUT } from './buys.js';
@@ -27,10 +29,11 @@ const unavailable = () => new Refusal('get_paid.network_unseen', 'Check the sale
 const elsewhere = () => shut('The sale has changed. Open it again.');
 type Asked = z.output<(typeof WALLET_CARD_BUY)['input']>;
 
-function payment(app: App, offer: OfferRow, id: string, payer: Address, end: bigint) {
+/** `card` is one of those beside the everyday one. A try again is always the payment that was reserved, with the card it was reserved for. */
+function payment(app: App, offer: OfferRow, { id, payer, end, card }: { id: string; payer: Address; end: bigint; card: Hex | null }) {
   const { chainId, token } = app.network.at;
   const pay = payOnceAddress(token);
-  const guard = walletCardAddress(pay);
+  const guard = (card === null ? walletCardAddress : moreCardsAddress)(pay);
   const amount = toAmount(BigInt(offer.units));
   const partner = offer.to_wallet;
   const agreed = walletCardSaleWords({ ...offer, amount }, partner);
@@ -50,6 +53,7 @@ function payment(app: App, offer: OfferRow, id: string, payer: Address, end: big
       partner,
       payer,
       guard,
+      ...(card === null ? {} : { card }),
       amount,
       agreed,
       ours: '0',
@@ -60,11 +64,45 @@ function payment(app: App, offer: OfferRow, id: string, payer: Address, end: big
   };
 }
 
+/** Why this card can't pay this, as it stands on the network. Null: it can. */
+async function refusalOf(
+  { network }: App,
+  asked: { card: Hex | null; wallet: Address; units: bigint; version: bigint; blockHash: Hex },
+): Promise<string | null> {
+  const pay = payOnceAddress(network.at.token);
+  const { card, wallet, units, version, blockHash } = asked;
+  const unread = () => {
+    throw unavailable();
+  };
+  if (card !== null) {
+    const one = await network.client
+      .readContract({ address: moreCardsAddress(pay), abi: MORE_CARDS_ABI, functionName: 'read', args: [card], blockHash })
+      .catch(unread);
+    // Whose it is isn't said.
+    if (!isAddressEqual(one.owner, wallet) || !isAddressEqual(one.holder, wallet)) return 'There is no such card of yours.';
+    if (one.over) return 'This card is over. Choose another one.';
+    if (one.version !== version) return 'Your card changed. Open it again.';
+    return units > one.limit ? 'This exceeds your card limit.' : null;
+  }
+  const policy = await network.client
+    .readContract({
+      address: walletCardAddress(pay),
+      abi: WALLET_CARD_ABI,
+      functionName: 'read',
+      args: [walletCardId(wallet, WALLET_CARD_SLOT)],
+      blockHash,
+    })
+    .catch(unread);
+  if (policy.frozen) return 'This card is frozen. Unfreeze it in Card before paying.';
+  if (policy.version !== version) return 'Your card changed. Open it again.';
+  return units > policy.perPayment || units + policy.spent > policy.perDay ? 'This exceeds your card limit.' : null;
+}
+
 /** Take the very same turn as a direct wallet sale and an issuer card. Write the
  * exact token nonce and a hard deadline BEFORE opening the offer. A crash on either
  * side of that call can therefore be settled by the ordinary token watcher. */
 export async function walletCardSale(app: App, who: Who, code: string, asked: Asked) {
-  const { spends, network } = app;
+  const { spends } = app;
   if (!spends || !app.practice) throw shut('Wallet card payments aren’t open here.');
   const units = positive(asked.amount);
   if (units > toUnits(WAYS.card.most)) throw shut('This costs more than a wallet card can pay.');
@@ -75,17 +113,8 @@ export async function walletCardSale(app: App, who: Who, code: string, asked: As
   if (sale.to_wallet !== asked.partner.toLowerCase() || BigInt(sale.units) !== units) throw elsewhere();
   await notFrozen(app, [who.id]);
   const { hash } = seenNow(app);
-  const policy = await network.client
-    .readContract({
-      address: walletCardAddress(payOnceAddress(network.at.token)),
-      abi: WALLET_CARD_ABI,
-      functionName: 'read',
-      args: [walletCardId(wallet, WALLET_CARD_SLOT)],
-      blockHash: hash,
-    })
-    .catch(() => {
-      throw unavailable();
-    });
+  const card = asked.card === undefined ? null : hexOf(asked.card);
+  const why = await refusalOf(app, { card, wallet, units, version: BigInt(asked.version), blockHash: hash });
   const buyer = buyerOf(who);
   const kept = await transact(app.sql, async (tx) => {
     await oneAtATime(tx, `offer:${sale.id}`);
@@ -101,29 +130,35 @@ export async function walletCardSale(app: App, who: Who, code: string, asked: As
       if (old.from_wallet !== wallet) throw elsewhere();
       if (old.outcome === 'paid') return { state: 'paid' as const, id: old.id };
       if (old.seen || old.valid_before <= time) return { state: 'checking' as const, id: old.id };
-      return { state: 'ready' as const, ...payment(app, offer, old.id, wallet, old.valid_before) };
+      // Its number, its card and its end were written down. Another card never takes them over.
+      if (old.card !== card) throw shut('You started paying this with another card. Finish with that one, or wait three minutes.');
+      return { state: 'ready' as const, ...payment(app, offer, { id: old.id, payer: wallet, end: old.valid_before, card }) };
     }
-    const why = await shutNow(app, tx, offer);
-    if (why !== null) throw shut(SHUT[why]);
-    if (policy.frozen) throw shut('This card is frozen. Unfreeze it in Card before paying.');
-    if (policy.version !== BigInt(asked.version)) throw shut('Your card changed. Open it again.');
-    if (units > policy.perPayment || units + policy.spent > policy.perDay) throw shut('This exceeds your card limit.');
+    const closed = await shutNow(app, tx, offer);
+    if (closed !== null) throw shut(SHUT[closed]);
+    if (why !== null) throw shut(why);
+    if (card !== null) {
+      // For one purchase, also when two tills ask at the same moment. The contract would undo the second one. Here nobody signs it.
+      await oneAtATime(tx, `card:${card}`);
+      const [other] = await tx`SELECT 1 FROM payments WHERE card=${card} AND (outcome IS NULL OR outcome='paid')`;
+      if (other) throw shut('This card is paying something else already, or has paid. Choose another one.');
+    }
     const limit = time + 180n;
     const due = offer.due_at ? BigInt(Math.floor(offer.due_at.getTime() / 1000)) : limit;
     const end = due < limit ? due : limit;
     if (end <= time) throw shut('This code has expired.');
     const member = idFrom(offer.id, `wallet-card:${who.id}:${prior.length}`);
     const id = idFrom(member, 1);
-    const details = payment(app, offer, id, wallet, end);
+    const details = payment(app, offer, { id, payer: wallet, end, card });
     const request = hashOf([details.nonce, end.toString()]);
     await tx`
       INSERT INTO members(id,given,offer_id,buyer,user_id,wallet,name,door,request_hash)
       VALUES(${member},${member},${offer.id},${buyer.of},${who.id},${wallet},'Wallet card',${newCode()},${request})`;
     await tx`
       INSERT INTO payments(id,kind,member_id,offer_id,owner,n,units,from_wallet,to_wallet,valid_after,valid_before,nonce,
-        request_hash,wallet_card,agreed,signed_at)
+        request_hash,wallet_card,card,agreed,signed_at)
       VALUES(${id},'pay',${member},${offer.id},${offer.owner},1,${offer.units},${wallet},${offer.to_wallet},0,${end},
-        ${details.nonce},${request},true,true,now())`;
+        ${details.nonce},${request},true,${card},true,now())`;
     return { state: 'ready' as const, ...details };
   });
   if (kept.state !== 'ready') return kept;

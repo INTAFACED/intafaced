@@ -14,7 +14,7 @@ import { handleIn, putAs } from '../pay/elsewhere.ts';
 import { usePay, useTellsRoom } from '../pay/here.ts';
 import { FROZEN } from '../pay/words.ts';
 import { Moves } from './below.tsx';
-import { PASTE, ends, looksUpNames, staysHome } from './can.ts';
+import { PASTE, ends, isFeeCoin, looksUpNames, staysHome } from './can.ts';
 import { MadeOf } from './home.tsx';
 import { PLACE } from './mine.tsx';
 import { sentTo } from './called.tsx';
@@ -190,7 +190,7 @@ export function Everything(): JSX.Element {
   );
   const months = papers?.length ? (
     <>
-      <Part name="Month by month" b="at the end" />
+      <Part id="months" to={{ k: 'months' }} name="Month by month" b="at the end" />
       {papers.slice(0, 8).map((s) => (
         <Fact key={s.id} name={s.name} b={cash(s.end)} title={s.running ? undefined : everywhere(s.to)} />
       ))}
@@ -302,7 +302,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
         ) : null}
         {(byName?.stuck ?? p.stuck).map((s) => (
           <div key={s.why}>
-            <Part name={s.words} b={cash(s.amount)} />
+            <Part whole name={s.words} b={cash(s.amount)} />
             {s.parts?.map((x) => (
               <Row
                 key={x.id}
@@ -352,6 +352,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
               to={h.asset === 'USDC' ? null : { k: 'coin', id: h.asset }}
               face={<Face of={h.asset} />}
               name={h.asset === 'USDC' ? 'Dollars' : (h.name ?? h.asset)}
+              more={where === 'wallet' && isFeeCoin(plug, h.asset) ? 'Pays network fees' : null}
               a={h.asset === 'USDC' ? '' : many(h.amount)}
               b={cash(inCents(h))}
               c={h.asset === 'USDC' ? '' : <span className={tone(h.change24h, 4)}>{pct(h.change24h)}</span>}
@@ -408,12 +409,12 @@ function NothingToSend(): JSX.Element {
     <Why what="What you can send" of={[money?.ways, money?.gaps]} none="Nothing to send in your wallet." />
   );
 }
-export function People({ asset, amount }: { asset?: string; amount?: string }): JSX.Element {
-  const what = { ...(asset ? { asset } : {}), ...(amount ? { amount } : {}) };
+export function People({ asset, amount, from = 'wallet' }: { asset?: string; amount?: string; from?: Where }): JSX.Element {
+  const what = { ...(asset ? { asset } : {}), ...(amount ? { amount } : {}), ...(from === 'wallet' ? {} : { from }) };
   const plug = usePlug(),
     open = useOpen(),
     people = useKnown(plug.money?.people) ?? [],
-    coins = (useKnown(plug.money?.ways) ?? []).filter((w) => w.to === 'somebody' && w.from === 'wallet' && Number(w.most) > 0),
+    coins = (useKnown(plug.money?.ways) ?? []).filter((w) => w.to === 'somebody' && w.from === from && Number(w.most) > 0),
     [to, set] = useState(''),
     pay = usePay(),
     line = useTellsRoom(),
@@ -423,7 +424,7 @@ export function People({ asset, amount }: { asset?: string; amount?: string }): 
     dollars = !asset || asset === 'USDC',
     read = pay && line && putAs(to)?.is === 'line' ? line : null,
     name = !looksUpNames(plug) && !handle && !read && !!to.trim() && !/^0(x|$)/i.test(to.trim()),
-    stays = staysHome(plug),
+    stays = from === 'wallet' ? staysHome(plug) : null,
     ok = !!handle || !!read || (to.trim().length > 10 && !name),
     go = (): void => {
       if (handle) open('new', { k: 'pay', names: [handle], ...(amount && dollars ? { amount } : {}) }, true);
@@ -433,7 +434,11 @@ export function People({ asset, amount }: { asset?: string; amount?: string }): 
     frozen = useFrozen(plug);
   return (
     <>
-      <Head face={<Sign of="person" />} name={asset ? `Send ${asset}` : 'Send money'} sub="To a saved name or an address" />
+      <Head
+        face={<Sign of="person" />}
+        name={from === 'trading' ? 'Withdraw to an address' : asset ? `Send ${asset}` : 'Send money'}
+        sub={from === 'trading' ? 'From trading' : 'To a saved name or an address'}
+      />
       <div className="body">
         {people.length ? <Part name="People" c="last" /> : null}
         {people.map((p) => (
@@ -447,7 +452,7 @@ export function People({ asset, amount }: { asset?: string; amount?: string }): 
             c={p.lastSent ? when(p.lastSent) : ''}
           />
         ))}
-        <Part name="Somebody new" />
+        <Part name={from === 'trading' ? 'New address' : 'Somebody new'} />
         <Field label="To" wide value={to} set={set} placeholder="0x…" go={go} />
         {name ? <Words warn>{PASTE}</Words> : null}
         <Go kind="quiet" press={go} off={!ok}>

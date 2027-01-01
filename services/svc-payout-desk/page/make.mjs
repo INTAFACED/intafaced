@@ -54,6 +54,9 @@ const {
 const glass = read(join(app, 'glass/glass.css')).replace(/@font-face \{[\s\S]*?\n\}/, '');
 const shared = glass.indexOf('/* ---- Home */');
 if (shared < 0) throw new Error('glass.css has another shape now: where its shared part ends is not known');
+/** Its rules hold only below the class that carries them, so without it every press and every choice is plain text. */
+const press = read(join(app, 'press.css'));
+if (!press.includes('\n.surfaceControls {')) throw new Error('press.css has another shape now: which class carries it is not known');
 const css = transformSync(
   [
     `@font-face{font-family:Glass;src:url(/assets/glass.woff2) format('woff2');font-weight:200 900;font-stretch:75% 125%}`,
@@ -62,7 +65,7 @@ const css = transformSync(
       .join(';')}}`,
     'body{margin:0}',
     glass.slice(0, shared),
-    read(join(app, 'press.css')),
+    press,
     read(join(app, 'glass/primary.css')),
     read(join(here, 'family.css')),
     read(join(here, 'payout.css')),
@@ -90,5 +93,5 @@ writeFileSync(join(out, 'page.css'), css);
 writeFileSync(join(out, 'glass.woff2'), readFileSync(join(app, 'glass/glass.woff2')));
 writeFileSync(
   join(out, 'index.html'),
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="dark"><title>Payout desk · INTAFACED</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/assets/page.css"><script src="/assets/test-wallet.js"></script><script type="module" src="/assets/page.js"></script></head><body><canvas class="pool"></canvas><div class="glass" id="app"></div></body></html>\n`,
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="dark"><title>Payout desk · INTAFACED</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/assets/page.css"><script src="/assets/test-wallet.js"></script><script type="module" src="/assets/page.js"></script></head><body><canvas class="pool"></canvas><div class="glass surfaceControls" id="app"></div></body></html>\n`,
 );

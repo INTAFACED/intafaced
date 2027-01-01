@@ -48,10 +48,10 @@ const DAY = 86_400_000,
 /** To the cent, so that a loss reads the same here as in the figure beside it. */
 const dollars = (x: Dec, way: 'ceil' | 'floor'): string => usd(way === 'ceil' ? noLess(x) : noBetter(x), { bare: true });
 const listed = (all: readonly string[]): string => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)!}`);
-const dueIn = (days: number): string =>
+export const dueIn = (days: number): string =>
   days < 0 ? 'overdue' : days === 0 ? 'due today' : days === 1 ? 'due tomorrow' : `due in ${days} days`;
 /** Whole days by the calendar, as the bills themselves count them. */
-const daysTo = (b: Bill, now: number): number =>
+export const daysTo = (b: Bill, now: number): number =>
   b.dueAt === undefined ? Math.trunc(b.dueDays) : Math.floor(b.dueAt / DAY) - Math.floor(now / DAY);
 
 const missingWords = (
@@ -62,7 +62,8 @@ const missingWords = (
 ): string => {
   const { names, together } = owedTo(impact, bill),
     own = together ? undefined : f.bills?.find((b) => b.id === bill.id);
-  return `With ${open} open, ${missing ?? 'something'} is missing for ${names}${own ? `, ${dueIn(daysTo(own, f.now))}` : ''}.`;
+  // Elsewhere stands what the bills lack outside trading. This is what they lack although the rest is taken out, and it says so.
+  return `With ${open} open, ${missing ?? 'something'} is missing for ${names}${own ? `, ${dueIn(daysTo(own, f.now))}` : ''}, even with all that can leave trading.`;
 };
 
 /** Null: it opens nothing. A coin that is bought to own never gets here (`useAfford`). */

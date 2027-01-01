@@ -395,6 +395,19 @@ it('free days aren’t called paid, to nobody who reads about them', () => {
     expect.stringContaining('Paid until'),
   ]);
 });
+// Catches: a purchase called paid in full in the list, while a part of it is back in the wallet.
+it('says in the list what came back of a purchase', () => {
+  const said = (back: string) =>
+    stateOf(
+      partial<Purchase>({
+        kind: 'once',
+        state: 'on',
+        paidUntil: null,
+        payments: [partial<Payment>({ state: 'paid', why: null, final: true, amount: '4', back })],
+      }),
+    );
+  expect(['0', '1.5', '4'].map(said)).toEqual(['Paid', 'Paid, $1.50 refunded', 'Refunded']);
+});
 // Catches: a seller who has given money back and spends those dollars before they leave, because nobody told them that they still lie there.
 it('says that a refund stays in the wallet until the payment is confirmed, and to keep it there', () => {
   const came = { left: '50', final: false };

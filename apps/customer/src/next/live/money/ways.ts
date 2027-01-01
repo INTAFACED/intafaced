@@ -17,6 +17,8 @@ export interface WaysIn {
   readonly route: Answer<DoorIn | null>;
   readonly networks: readonly Network[];
   /** Whether our service sends this very coin of the wallet and pays for it. */
+  /** What a network takes now of its own coin. */
+  readonly ownFee?: (chainId: number) => Dec | null;
   readonly sentByUs?: (coin: { readonly chainId: number; readonly token: string | null }) => boolean;
   /** The same into trading and Spending. */
   readonly movedByUs?: (coin: { readonly chainId: number; readonly token: string | null }) => boolean;
@@ -30,6 +32,8 @@ export interface WaysIn {
   readonly terms: Answer<VenueWithdrawalTerms>;
   /** What may leave Spending, coin by coin, and who keeps it. Null: there is none. */
   readonly spending: { readonly label: string; readonly leaves: readonly Coin[] | null } | null;
+  /** Dollars lie in the own wallet here: from Spending there is a way out and none in. */
+  readonly staysHome?: boolean;
   /** Where Spending takes money in, and what the partner keeps of it. Null: it takes none now. */
   readonly into: ({ readonly chainId: number; readonly token?: string; readonly fee: Dec | null; readonly asset: string } & Soon) | null;
 }
@@ -151,7 +155,7 @@ export function waysOf(all: WaysIn): Way[] {
         ...(inByUs ? HANDED_IN : {}),
       });
     }
-    if (all.spending && all.into?.chainId === net.chainId) {
+    if (all.spending && !all.staysHome && all.into?.chainId === net.chainId) {
       const { asset, fee, takes, chainId, token = null } = all.into;
       const byUs = all.movedByUs?.({ chainId, token }) === true;
       const most = sumOf(coins.filter((one) => one.asset === asset).map((one) => of(one.amount)));
@@ -176,6 +180,7 @@ export function waysOf(all: WaysIn): Way[] {
     }
     for (const one of coins) {
       const byUs = all.sentByUs?.({ chainId: net.chainId, token: one.token ?? null }) === true;
+      const ownFee = one.asset === gas && !byUs ? all.ownFee?.(net.chainId) : null;
       out.push({
         id: `wallet-somebody-${one.asset}${net === networks[0] ? '' : `-${net.chainId}`}`,
         from: 'wallet',
@@ -185,12 +190,14 @@ export function waysOf(all: WaysIn): Way[] {
         least: null,
         // paid in the same coin it comes off the amount, and nobody knows how much before it is asked for
         fee: one.asset === gas ? null : '0',
+        ...(ownFee ? { ownFee } : {}),
         feeWords: one.asset === gas ? `The network fee is also paid from your ${gas}` : feeWords,
         takes: null,
         needs: ['signature'],
         legs: 1,
         off: byUs ? null : off(dry),
         network: net.name,
+        chainId: net.chainId,
         dangers: [NEVER_BACK],
         ...(byUs ? BY_US : {}),
       });
@@ -233,7 +240,7 @@ export function waysOf(all: WaysIn): Way[] {
   }
 
   // the same way out, to the address where Spending takes it in
-  const there = all.spending && all.into ? (ways.find((one) => one.chainId === all.into?.chainId) ?? null) : null;
+  const there = all.spending && all.into && !all.staysHome ? (ways.find((one) => one.chainId === all.into?.chainId) ?? null) : null;
   if (all.spending && there) {
     const [cost, kept] = [costOf(there), dec(all.into?.fee)];
     const fee = cost === null || kept === null ? null : add(cost, kept);

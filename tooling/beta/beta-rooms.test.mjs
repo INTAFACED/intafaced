@@ -653,6 +653,7 @@ test('a part inside a service that waits is shut on the beta, and open on a mach
       ['copies-alone', 'svc-trade', false],
       ['payday', 'svc-bank', false],
       ['payday-wallet', 'svc-bank', false],
+      ['dollars-at-home', 'svc-bank', false],
       ['monthly-bills', 'svc-bank', false],
       ['borrowing', 'test-venue', false],
     ],
@@ -663,6 +664,7 @@ test('a part inside a service that waits is shut on the beta, and open on a mach
     LOCAL_STACK_FOLLOW_RUNS: 'on',
     LOCAL_STACK_WEEKLY_PAYDAY: 'on',
     LOCAL_STACK_PAYDAY_TO_WALLET: 'on',
+    LOCAL_STACK_DOLLARS_AT_HOME: 'on',
     LOCAL_STACK_MONTHLY_BILLS: 'on',
     PRACTICE_VENUE_LENDS: 'on',
   };
@@ -708,6 +710,12 @@ test('what a room asks of another one is blank where that one waits, and its add
   const money = real.find((one) => one.name === 'money');
   for (const rooms of [real, onBeta(real.map((one) => ({ ...one, waitsOnBeta: undefined })))])
     for (const who of [[], ['get-paid', 'GET_PAID_MONEY_URL']]) assert.equal(asked(rooms, ...who), `http://127.0.0.1:${money.port}`);
+  // Without savings beside it, or with nobody to keep the rest free, the wallet pays all of it.
+  const parts = (rooms) => asked(rooms, 'people-pay', 'PERSONAL_PAY_SAVINGS_URL');
+  const savings = real.find((one) => one.name === 'savings');
+  assert.equal(parts(onBeta(real.map((one) => ({ ...one, waitsOnBeta: undefined })))), `http://127.0.0.1:${savings.port}`);
+  assert.equal(parts(onBeta(real.filter((one) => one.name !== 'savings'))), '');
+  assert.equal(parts(onBeta(waiting)), '');
 });
 
 // Catches: a room that moves money open on the beta while nobody counts what the other rooms have promised from the same wallets.

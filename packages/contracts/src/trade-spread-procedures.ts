@@ -56,7 +56,7 @@ export const TRADE_SPREAD_START = defineProcedure({
   name: 'trade.spread.start',
   path: 'spread.start',
   kind: 'mutation',
-  access: { caller: 'person', scope: 'trade:write', module: 'trade' },
+  access: { caller: 'person', scope: 'trade:write', check: 'venueTradeClear' },
   refusals,
   input: start,
   output: written,

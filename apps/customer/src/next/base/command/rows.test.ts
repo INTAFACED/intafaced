@@ -31,6 +31,7 @@ import { cents } from '../safe-short.ts';
 import { answerQuestion, questionOf, sentence, type QuestionFacts } from './questions.ts';
 import { actsOf, missing, type Seen, type Row } from './rows.ts';
 import { Command, UNSEEN } from './command.ts';
+import { asksUp } from '../open-pages.ts';
 
 /** What changed by itself is read all at once right after it, before the browser draws: nobody sees or presses anything in between. */
 const drawn = (): Promise<void> => Promise.resolve();
@@ -97,6 +98,23 @@ function answer(line: string, more: Partial<Plug>) {
   box.type(line);
   return box.read().rows.find((r) => r.id === 'answer');
 }
+
+// Catches: "is it down" answered with what they won or lost this week, while they want to know whether our servers run.
+it.each(['is it down', 'is the app down?', 'is everything working', 'server status', 'status', 'are there any outages'])(
+  '%s leads to the status page',
+  (line) => {
+    const box = new Command(basePlug(), { here: () => ETH.id, open: () => undefined });
+    box.open();
+    box.type(line);
+    const rows = box.read().rows;
+    expect(rows.map((r) => r.id)).not.toContain('answer');
+    expect(rows[0]?.id).toBe('place:status');
+  },
+);
+it('still answers what an account or a coin is down', () => {
+  for (const line of ['how much am i down this week', 'am i down today']) expect(asksUp(line)).toBe(false);
+  expect(asksUp('is btc down')).toBe(false);
+});
 
 // Catches: reporting no position, or no change in a fall, before the list has been read.
 it.each(['eth profit', 'eth to entry', 'what if everything falls 10%', 'what if eth falls 10%'])(
@@ -699,6 +717,42 @@ it('offers the stop with its answer also when Home and the desk stay quiet about
   box.run(row);
   expect(prepareStop.mock.calls[0]?.[0]).toMatchObject({ market: ETH.id, press: fix });
   box.close();
+});
+
+// Catches: "which trades have no stop loss" that names the bare ones and leaves nothing to press, or passes over a stop that couldn't be read (#22599).
+it.each(['which trades have no stop loss', 'naked positions', 'am i protected'])('“%s” names each trade and sets the stop', (typed) => {
+  const prepareStop = vi.fn();
+  const fix = (market: string, stop: string) => ({ do: 'protect', market, stop, target: 'keep' }) as const;
+  const trade = (market: string, size: string, mark: string, more: Partial<Position> = {}) =>
+    partial<Position>({ ...ethPos, market, size, entry: mark, mark, stop: null, guardsRead: 'known', ...more });
+  const stop = { orderId: 's1', trigger: '90', result: '-10', open: '-10', ahead: '-10' };
+  const [btc, eth] = [trade('BTC-PERP', '50', '49000'), trade(ETH.id, '2500', '1560')];
+  const sol = trade('SOL-PERP', '1', '100', { stop });
+  const dark = trade('SOL-PERP', '1', '100', { guardsRead: 'unknown' });
+  const asked = (positions: Position[], run = false) => {
+    const plug = basePlug({
+      positions: live(positions),
+      dangers: live(
+        [fix('BTC-PERP', '47530'), fix(ETH.id, '1528.8')]
+          .filter((one) => positions.some((p) => p.market === one.market))
+          .map((one) => ({ kind: 'no stop' as const, market: one.market, words: 'It has no stop.', cost: '300', fix: one })),
+      ),
+      lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+    });
+    const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop });
+    box.open(typed);
+    const row = box.read().rows[0]!;
+    if (run) box.run(row);
+    box.close();
+    return [row.title, row.acts?.find((one) => one.id === 'stop')?.title];
+  };
+  expect(asked([sol])).toEqual(['Every open trade has a stop for the full size.', undefined]);
+  expect(asked([eth, sol])).toEqual(['ETH has no stop loss.', 'Set stop loss']);
+  expect(asked([btc, eth, dark], true)).toEqual(['BTC and ETH have no stop loss. Stop loss unknown: SOL.', 'Set stop loss for ETH']);
+  expect(prepareStop.mock.calls[0]?.[0]).toMatchObject({ market: ETH.id, press: fix(ETH.id, '1528.8') });
+  const unknown = asked([dark]);
+  expect(unknown[0]).toMatch(/can’t tell/);
+  expect(unknown[1]).toBeUndefined();
 });
 
 // Catches: every tick of the market making Enter deaf for 0.6 s beside "No. BTC has no stop" (met on the beta, real Brave).
@@ -1605,6 +1659,33 @@ it('only offers the current safe-money move, and never an external send or an un
   box.close();
 });
 
+// Catches: one trade without a stop named as if it were the only one, a shortfall without the bill and its day, and a question for advice that reads as
+// if nobody had understood it.
+it('names every trade without a full stop, the bill that is due first, and gives no advice', () => {
+  const trade = (market: string) =>
+      partial<Position>({ market, side: 'long', size: '1', mark: '100', profit: '0', guardsRead: 'known', stop: null }),
+    said = (text: string, facts: Omit<QuestionFacts, 'now'>) => sentence(answerQuestion(questionOf(text)!, { now: 1, ...facts }));
+  expect(said('where are my stops', { positions: [trade('ETH-PERP'), trade('BTC-PERP'), trade('SOL-PERP')] })).toBe(
+    'ETH, BTC and SOL have no stop loss.',
+  );
+  expect(said('where are my stops', { positions: [trade('ETH-PERP')] })).toBe('ETH has no stop loss.');
+  const next = { name: 'Rent', amount: '9500', days: 7 };
+  expect(said('what bills are due', { cover: { short: '9500', through: null, next } })).toBe(
+    'Money outside trading is $9,500 short for your bills. Next: Rent, $9,500, due in 7 days.',
+  );
+  // The card of a trade names another sum for the same rent: each says what it counts, and here is how much of it can leave.
+  const safe = partial<NonNullable<QuestionFacts['safe']>>({
+    moveOffer: partial<NonNullable<NonNullable<QuestionFacts['safe']>['moveOffer']>>({ amount: '8498.83' }),
+  });
+  expect(said('can i pay my rent', { cover: { short: '9500', through: null, next }, safe })).toBe(
+    'Money outside trading is $9,500 short for your bills. You can move $8,498.83 out now. Next: Rent, $9,500, due in 7 days.',
+  );
+  expect(said('when is my rent due', { cover: { short: '0', through: '8 Jan 2027', next: { ...next, days: -1 } } })).toBe(
+    'Money outside trading covers the bills you entered through 8 Jan 2027. Next: Rent, $9,500, overdue.',
+  );
+  expect(said('should i buy btc?', {})).toBe('Nobody can tell you that. We give no advice on what to buy or sell.');
+});
+
 // Catches: "No. You’ve lost $111,892.53 today with no daily limit." to somebody who has just closed everything, or whose trades all have a stop
 // (seen on the beta).
 it('says what can still hurt, and not what today already cost', () => {
@@ -2496,7 +2577,7 @@ const takesAway = (trades: Live<readonly Trade[]>): Plug => {
     security: live(
       partial<Security>({
         ways: [],
-        lock: partial<Security['lock']>({ on: false }),
+        lock: { is: 'open' },
         idle: partial<Security['idle']>({ seconds: 0 }),
         mailWord: null,
       }),

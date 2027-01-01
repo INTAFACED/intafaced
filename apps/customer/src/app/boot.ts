@@ -4,7 +4,7 @@ import { askEarly } from '../shared/early-question';
 import { askAhead } from './ask-ahead';
 import { watchFiles } from './late-files';
 import { comesNew } from './comes-new';
-import { MANUAL, NARROW, NEXT_PATHS, pageAt, type NextPage } from './next-paths';
+import { MANUAL, NARROW, NEXT_PATHS, OPEN_PAGES, pageAt, type NextPage } from './next-paths';
 
 /** The files that each page of the app starts with, beside those that every page needs. */
 type PageFiles = Readonly<Record<NextPage, readonly string[]>>;
@@ -97,7 +97,7 @@ export const bootScript = (
   var files = ${JSON.stringify(files)};
   var narrow = Math.min(screen.width, screen.height) < ${NARROW} || innerWidth < ${NARROW};
   var path = location.pathname.replace(/(.)\\/+$/, '$1');
-  if (${MANUAL}.test(path)) return;
+  if (${MANUAL}.test(path) || ${OPEN_PAGES}.test(path)) return;
   var page = ${JSON.stringify(PAGES)}[path] || 'home';
   // Somebody new is shown around first, over the desk that this ends at. What this visit keeps from now on says nothing about that any more.
   // A phone gets its own (\`next/ui/phone-around/\`), and the film's link leads it elsewhere.

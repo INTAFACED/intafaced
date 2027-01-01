@@ -11,6 +11,7 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.SAVINGS_OFF,
   m_procedures.SAVINGS_OFF_SIGN,
   m_procedures.SAVINGS_FILL,
+  m_procedures.SAVINGS_BESIDE,
   m_procedures.SAVINGS_TRY,
   m_procedures.SAVINGS_FILL_READ,
 ];

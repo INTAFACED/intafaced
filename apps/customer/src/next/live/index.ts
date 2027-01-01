@@ -4,18 +4,9 @@ import { spreads } from './orders/spreads';
  * INTAFACED's own services behind the plug: the screens' one contract, filled with what the services answer. Each question about
  * money has one answer, worked out in one place from the services' own figures. What isn't answered says so and is never empty or zero.
  */
-import { listAlerts, listAlertTriggers, readAlertQuota, type AlertList } from '../../features/notifications/screen/notify-api';
 import { browserHost, readPermission } from '../../features/notifications/screen/push-device';
 import { pageSession } from '../../features/session/page-session';
-import {
-  onLookAgain,
-  refreshForAlert,
-  reloadAccountReads,
-  reloadAfterOrder,
-  keepsReadingUnseen,
-  reloadVenueReads,
-  speaksForNow,
-} from '../../features/trade/venue/shared-read';
+import { onLookAgain, reloadAccountReads, reloadAfterOrder, reloadVenueReads, speaksForNow } from '../../features/trade/venue/shared-read';
 import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
 import { venueApi } from '../../features/trade/venue-api';
 import { dec, str, ZERO } from '../../data/decimal';
@@ -33,10 +24,8 @@ import { mul } from '../base/dec';
 import { NO_SLIPS, slipsIn, type OwnSlips } from '../base/slippage';
 import { defaults, usualTerms, type OPTIONS, type PICKED, type Picks } from '../base/ticket-terms';
 import { askedNext, createAccess, mayCancelAway, partsOf, type Allow, type Offered } from './access';
-import { earlierAlerts } from './alert-refresh';
-import type { AlertsDeps } from './alerts';
+import { createAlertReads } from './alert-reads';
 import { daily } from './around-later';
-import { createScanAlerts, readScans } from './scan-alerts';
 import { cell } from './cell';
 import * as account from './account';
 import { standing, whatIf } from './act';
@@ -132,7 +121,8 @@ import {
   madeWallet,
   owner,
   read,
-  type Reading,
+  own,
+  told,
   signIn,
   statusRead,
   userId,
@@ -151,7 +141,7 @@ import { asksThem, connect, connected, neverConnected, ownWallets, pick, picking
 import { walletFirst } from './wallet-first';
 import { personLater } from './you/later';
 import { createSettings } from './you/settings';
-import { alertWaysOf, readNotifyChannels, reconcilePushOwner } from './you/telling';
+import { reconcilePushOwner } from './you/telling';
 
 const access = createAccess(
   {
@@ -462,11 +452,6 @@ const setup = setupSoon({ api: () => api.read(), userId }),
   ticketPicks = kept<Picks>('order-margins' satisfies typeof PICKED, {}),
   ownSlips = kept<OwnSlips>('largest-slippage', NO_SLIPS);
 if (typeof window !== 'undefined') setup.start();
-/** One of a person's own reads as it is now. `why` is said when nobody could read it. */
-function told<T>(one: Reading<T>, why: string): Answer<T> {
-  if (one.data) return { value: one.data, at: one.at, ...(one.failure ? { late: true } : {}) };
-  return one.failure ? { missing: 'unread', why } : LOADING;
-}
 const LISTS_MS = 60_000;
 const listsKey = (user: string) => `next-lists:${user}`;
 const { lists, watchlist } = createLists({
@@ -824,66 +809,6 @@ asksOrdersWallet({
   }),
 });
 
-/** What our service watches for this person: price alerts, and orders that wait. Both are one list, read once. */
-const WATCHED_MS = 10_000;
-const SLOW_MS = 60_000;
-const own = <T>(name: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>, everyMs: number, why: string) => {
-  const key = (user: string) => `next-${name}:${user}`;
-  return {
-    now: derive((get): Answer<T> => {
-      const user = get(userId);
-      return user === null ? { missing: 'unread', why: 'Sign in to see it.' } : told(get(read(key(user), load, everyMs)), why);
-    }),
-    again() {
-      const user = userId.read();
-      if (user !== null) reloadVenueReads(key(user));
-    },
-  };
-};
-const newestWatched = cell<AlertList | null>({ is: 'known', value: null, at: 0 });
-const watched = own<AlertList>(
-  'watched',
-  async (signal) => {
-    const user = userId.read();
-    const now = await listAlerts(api.read(), signal);
-    if (now.ok && !signal.aborted && userId.read() === user) newestWatched.set({ is: 'known', value: now.data, at: Date.now() });
-    return now;
-  },
-  WATCHED_MS,
-  'What waits can’t be read right now.',
-);
-const rang = own(
-  'rang',
-  (signal) => listAlertTriggers(api.read(), { limit: 100 }, signal),
-  WATCHED_MS,
-  'What rang can’t be read right now.',
-);
-const quota = own('alert-quota', (signal) => readAlertQuota(api.read(), signal), SLOW_MS, 'It can’t be read right now.');
-const notifyChannels = own(
-  'alert-ways',
-  (signal) => readNotifyChannels(api.read(), signal),
-  SLOW_MS,
-  'How alerts reach you can’t be read right now.',
-);
-const scansWatched = own('watched-scans', (signal) => readScans(api.read(), signal), SLOW_MS, 'What you watch can’t be read right now.');
-const alerts: AlertsDeps = {
-  api: () => api.read(),
-  userId,
-  kept: earlierAlerts(watched.now, userId, market.quotes, refreshForAlert),
-  newest: newestWatched,
-  rang: derive((get) => map(get(rang.now), ({ items }) => items)),
-  quota: quota.now,
-  ways: derive((get) => map(get(notifyChannels.now), alertWaysOf)),
-  again(what) {
-    if (what === 'ways') return notifyChannels.again();
-    watched.again();
-    quota.again();
-  },
-  markets: market.markets,
-  quote: market.quote,
-  unseen: (user) => keepsReadingUnseen(...['watched', 'rang', 'watched-scans'].map((name) => `next-${name}:${user}`)),
-  permission: () => readPermission(browserHost()),
-};
 /**
  * What reads a typed line comes after the page. Both that need it share the one file. The day around them and their account come with it, where no room
  * has asked for them yet: a search looks through those too, and hears only of the reader.
@@ -897,6 +822,7 @@ const openTrades: Plug['positions'] = reader.firstBy(
   account.positions,
   (now) => 'value' in now && now.value.length === 0 && visitAt(location).room === 'home',
 );
+const { alerts, watched, scanAlerts } = createAlertReads(market);
 const waiting = createWaits({
   api: () => api.read(),
   venue: () => venue.read(),
@@ -1049,7 +975,11 @@ const safeMoneyRemote = createSafeMoneyRemote({
 const bills = safeMoneyRemote.bills;
 const reviewBills = derive((get) => (get(safeMoneyUser) === null ? get(bills) : billsForReview(get(bills), get(payPlan), Date.now())));
 const safeMoneyStore = safeMoneyRemote.store;
-const allMoney = withMoves(moneyWith(sending.money, kept('tax-as', { method: 'fifo', currency: 'USD' })), sending);
+const undoable = derive((get): readonly string[] => {
+  const now = pay.undoable && get(pay.undoable);
+  return now && 'value' in now ? now.value : [];
+});
+const allMoney = withMoves(moneyWith(sending.money, kept('tax-as', { method: 'fifo', currency: 'USD' })), { ...sending, undoable });
 /** What moves money takes the last picture with it, whatever becomes of it. */
 const liveMoney: typeof allMoney = {
   ...allMoney,
@@ -1234,14 +1164,20 @@ const person = later(() =>
   ),
 );
 const acts = later(async () => {
-  const [{ createActs }, { stopsToo }, now] = await Promise.all([import('./you/acts'), import('./protected/stop-all'), person.get()]);
+  const [{ createActs }, { everyStop }, { stopsToo }, now] = await Promise.all([
+    import('./you/acts'),
+    import('./you/every-stop'),
+    import('./protected/stop-all'),
+    person.get(),
+  ]);
   return createActs({
     api: () => api.read(),
     userId,
     changed: () => reloadVenueReads('venue-markets', `next-me:${userId.read()}`),
     settings: settings.set,
     freezesHere,
-    stopsToo: stopsToo(protectedMoney),
+    // Whatever can go on spending without a new signature of its owner needs its stop in here.
+    stopsToo: everyStop([stopsToo(protectedMoney)]),
     person: now,
   });
 });
@@ -1360,6 +1296,7 @@ const rooms = later(async () => {
     sign,
     sends: walletSends,
     pay: payFrom,
+    next: nextFrom,
     async reach(address, chainId) {
       if (walletNow.read().chainId !== chainId) await wallet.switchNetwork(chainId);
       return nodeFor(address, chainId);
@@ -1520,7 +1457,7 @@ const plug: Plug = {
   },
   waits: waiting.waits,
   daily: theDay,
-  scanAlerts: createScanAlerts({ api: () => api.read(), userId, kept: scansWatched }),
+  scanAlerts,
   person: you,
   replay: replayLater(
     later(() => import('./replay').then(({ createReplay }) => createReplay(() => api.read(), owner))),
@@ -1551,6 +1488,7 @@ const plug: Plug = {
   more: {
     rooms: rooms.live((now) => now.rooms),
     goes: rooms.live((now) => now.goes),
+    holds: rooms.live((now) => now.holds),
     part: async (name) => (await rooms.get()).part(name),
   },
   rest: { ...createRest(trades, orders.preview, { now: reader.came.read, answers: reader.answers }, pay.now), ...ownRules },
@@ -1615,7 +1553,7 @@ function startPushOwnerGuard(): () => void {
     const uid = userId.read();
     const toldNow = telling.read();
     const pushWay = toldNow && 'value' in toldNow ? (toldNow.value.ways.find((w) => w.way === 'push') ?? null) : null;
-    void reconcilePushOwner(uid, pushWay, undefined, api.read()).then((again) => again && notifyChannels.again());
+    void reconcilePushOwner(uid, pushWay, undefined, api.read()).then((again) => again && alerts.again('ways'));
   };
   sync();
   const stopUser = userId.watch(sync);

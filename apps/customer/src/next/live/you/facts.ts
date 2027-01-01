@@ -5,8 +5,8 @@
 import { byFamily, deviceName } from '../../../features/account/plain';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { IDENTITY_SECURITY_LOG } from '@intafaced/contracts/identity-security-log-procedures';
-import type { Device, Devices, Happened, Limit, Reach, Security, Standing, WayIn } from '../../plug/person';
-import type { Answer } from '../store';
+import type { Device, Devices, Happened, Limit, Reach, Security, SignInLock, Standing, WayIn } from '../../plug/person';
+import { has, type Answer } from '../store';
 import type { Reads } from './reads';
 
 type Of<K extends keyof Reads> = Reads[K]['now'] extends { read(): Answer<infer V> } ? V : never;
@@ -33,7 +33,14 @@ export const secondStep = (f: Pick<Facts, 'factors' | 'passkeys'>): 'authenticat
   f.factors.authenticator.on ? 'authenticator' : f.passkeys.secondStep && f.passkeys.passkeys.length > 0 ? 'passkey' : null;
 
 type InSecurity = Pick<Facts, 'factors' | 'methods' | 'passkeys' | 'totp' | 'idle' | 'trusted'>;
-export function security(f: InSecurity & Pick<Facts, 'reset'>): Security {
+/** A lock that couldn't be read is said as that: the rest of the page still stands, and nobody is told that nothing is locked. */
+export function lockOf(read: Answer<Facts['lock']>): SignInLock {
+  if (!has(read)) return { is: read.missing === 'loading' ? 'loading' : 'unread' };
+  const { locked, setBy, unlocksAt } = read.value;
+  if (!locked) return { is: 'open' };
+  return { is: 'locked', by: setBy === 'self' ? 'you' : setBy === 'support' ? 'us' : null, until: time(unlocksAt) };
+}
+export function security(f: InSecurity & Pick<Facts, 'reset'>, lock: SignInLock): Security {
   const second = secondStep(f),
     ways: WayIn[] = [];
   if (f.methods.password) ways.push({ id: 'password', kind: 'password', words: 'Password', added: null, for: ['sign in'] });
@@ -77,7 +84,7 @@ export function security(f: InSecurity & Pick<Facts, 'reset'>): Security {
     open.push({ words: 'Add a second passkey', why: 'If you lose the only one, you are locked out for a while.', order: 'add passkey' });
   if (f.factors.authenticator.on && f.factors.recoveryCodesLeft < 3)
     open.push({
-      words: 'Make new recovery codes',
+      words: 'Create new recovery codes',
       why: `Only ${f.factors.recoveryCodesLeft} of your recovery codes are left.`,
       order: 'new recovery codes',
     });
@@ -87,7 +94,7 @@ export function security(f: InSecurity & Pick<Facts, 'reset'>): Security {
     mailWord: null,
     asksForPasskey: f.passkeys.secondStep && keys > 0,
     knowsDevices: f.trusted.check === 'on',
-    lock: { on: false, until: null },
+    lock,
     idle: { seconds: f.idle.own.idleSeconds, range: { from: f.idle.range.minSeconds, to: f.idle.range.maxSeconds } },
     reset: f.reset.waiting ? { until: Date.parse(f.reset.waiting.completesAt) } : null,
     open,

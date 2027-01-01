@@ -65,6 +65,45 @@ beforeEach(() => {
   actions = createVenueActions(() => acting, planMemory({ holds: () => true, wroteDown: () => true, words: '' }));
 });
 
+/** In a frozen account, where the exchange takes no close from a wallet itself: our service holds the key, and this browser has none. */
+describe('a close that our service signs', () => {
+  const CLOSER = `0x${'0c'.repeat(20)}`;
+  const close = (key: string): OrderIntent => ({ ...order(key), side: 'sell', type: 'market', timeInForce: 'IOC', reduceOnly: true });
+  const closing = vi.fn<NonNullable<Acting['closing']>>();
+  const acting = (): Acting => ({
+    owner: OWNER,
+    venue: { ...venue, release: vi.fn() } as Acting['venue'],
+    sign,
+    connect: async () => ({ ok: true }),
+    session: () => session,
+    closing,
+    on: { venueId: 'hl', test: true },
+    say: (words: string) => words,
+  });
+  beforeEach(() => {
+    session = { tradesSignedBy: 'session_key', live: null, closesByWallet: true, serviceCloses: true };
+    closing.mockReset().mockResolvedValue({ role: 'agent', address: CLOSER });
+    actions = createVenueActions(acting, planMemory({ holds: () => true, wroteDown: () => true, words: '' }));
+  });
+
+  it('goes back to it unsigned, once, and a second try after a lost answer is the same one', async () => {
+    venue.submit.mockResolvedValueOnce({ ok: false, reason: 'uncertain', message: 'lost' } as never);
+    expect(await actions.run(close('close:s'))).toMatchObject({ kind: 'unknown' });
+    expect(await actions.resend(close('close:s'))).toMatchObject({ kind: 'outcome' });
+    const unsigned = ['close:s', { digest: `0x${'cd'.repeat(32)}`, signature: '0x', signedBy: CLOSER }];
+    expect(venue.submit.mock.calls).toEqual([unsigned, unsigned]);
+    expect(venue.prepare.mock.calls.map(([{ signer }]) => signer.address)).toEqual([CLOSER, CLOSER]);
+    expect([sign, closing].map((one) => one.mock.calls.length)).toEqual([0, 1]);
+  });
+  it('is not sent when the wallet says no, and nothing but a close asks for that key', async () => {
+    closing.mockResolvedValueOnce({ kind: 'rejected' });
+    expect(await actions.run(close('close:no'))).toEqual({ kind: 'rejected' });
+    expect(await actions.run(order('order:new'))).toMatchObject({ kind: 'refused', beforeWallet: true });
+    expect([venue.prepare, venue.submit].map((one) => one.mock.calls.length)).toEqual([0, 0]);
+    expect(closing).toHaveBeenCalledTimes(1);
+  });
+});
+
 const order = (key: string) =>
   ({
     kind: 'place_order',

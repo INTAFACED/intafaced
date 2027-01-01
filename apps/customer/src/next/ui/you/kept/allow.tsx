@@ -28,7 +28,7 @@ export function allowanceWords(account: Account): string {
   return all.length === 0 ? 'none' : all.length === 1 ? `${named(all[0]!.who)}, ${much(all[0]!.aDay, all[0]!)} a day` : `${all.length}`;
 }
 const terms = (one: Allowance): string =>
-  `${much(one.aDay, one)} a day, ${much(one.total, one)} left in all, until ${dayOf(one.until)}. ${one.only.length ? `Only to ${one.only.map(named).join(', ')}.` : 'To any address.'}`;
+  `${much(one.aDay, one)} a day, ${much(one.total, one)} left in total, until ${dayOf(one.until)}. ${one.only.length ? `Only to ${one.only.map(named).join(', ')}.` : 'To any address.'}`;
 
 export function Allowances({
   account,
@@ -48,8 +48,8 @@ export function Allowances({
   return (
     <>
       <p className="y-lead">
-        Somebody, or an app, takes up to your limit for them by itself. Everybody together, your everyday wallet too, takes at most{' '}
-        {sum(limit)} a day.
+        A person or an app can withdraw up to the limit you set, without asking. All allowances and your everyday wallet together withdraw
+        at most {sum(limit)} a day.
       </p>
       {all.map((one) => (
         <div className="k-part k-takes" key={`${one.who.address} ${one.asset}`}>
@@ -57,7 +57,7 @@ export function Allowances({
             {named(one.who)} <small>{one.until <= account.now ? 'over' : one.who.name ? short(one.who.address) : ''}</small>
           </h3>
           <p className="y-say">{terms(one)}</p>
-          {one.until > account.now ? <Copy of={linkHelp(account.address)}>Copy their link</Copy> : null}
+          {one.until > account.now ? <Copy of={linkHelp(account.address)}>Copy link</Copy> : null}
           {signs ? (
             <Order
               order={{ do: 'end allowance', account: account.address, who: one.who, asset: one.asset }}
@@ -71,14 +71,16 @@ export function Allowances({
         </div>
       ))}
       {!signs ? (
-        <p className="y-say">Your main key gives and ends them. “Stop everything” below ends all of them from your everyday wallet too.</p>
+        <p className="y-say">
+          Your main key sets and ends allowances. “Stop everything” below ends all of them, also from your everyday wallet.
+        </p>
       ) : offer.dollar === null ? (
-        <p className="y-say">This network has no dollar coin we know, so no allowance can be set in dollars.</p>
+        <p className="y-say">No supported dollar coin on this network, so no allowance in dollars.</p>
       ) : giving || all.length === 0 ? (
         <Give account={account} asset={offer.dollar} limit={limit} phone={phone} done={() => give(false)} />
       ) : (
         <button type="button" className="press quiet" onClick={() => give(true)}>
-          Give another allowance
+          Add allowance
         </button>
       )}
     </>
@@ -111,22 +113,22 @@ function Give({
       <h3>
         New allowance <small>in {asset} only</small>
       </h3>
-      <Friends all={who} set={setWho} most={1} who="Who gets it" />
+      <Friends all={who} set={setWho} most={1} who="Recipient" />
       <input
         className="k-field"
         inputMode="decimal"
         value={aDay}
         onChange={(e) => setDay(e.target.value.trim())}
         placeholder={`${asset} a day`}
-        aria-label={`The most a day, in ${asset}`}
+        aria-label={`Daily limit, in ${asset}`}
       />
       <input
         className="k-field"
         inputMode="decimal"
         value={inAll}
         onChange={(e) => setAll(e.target.value.trim())}
-        placeholder={`${asset} in all${most ? `, else ${many(most)}` : ', optional'}`}
-        aria-label={`The most in all, in ${asset}`}
+        placeholder={`${asset} in total${most ? `, otherwise ${many(most)}` : ', optional'}`}
+        aria-label={`Total limit, in ${asset}`}
       />
       <Chips<(typeof LASTS)[number]>
         all={LASTS}
@@ -137,10 +139,10 @@ function Give({
       />
       <p className="y-say">Ends on {dayOf(until)}.</p>
       <h3>
-        Only to <small>optional, a shop or any address. None named: to anybody</small>
+        Only to <small>optional. A shop or any address. Blank: anyone</small>
       </h3>
-      <Friends all={only} set={setOnly} most={5} who="Who may be paid" />
-      {there ? <p className="y-say">This takes the place of the allowance they have.</p> : null}
+      <Friends all={only} set={setOnly} most={5} who="Allowed payees" />
+      {there ? <p className="y-say">This replaces their current allowance.</p> : null}
       <Order
         order={{
           do: 'allow',
@@ -152,12 +154,12 @@ function Give({
           until,
           only,
         }}
-        hold="Hold to give it"
+        hold="Hold to set allowance"
         phone={phone}
         off={!who[0] || most === null || (inAll !== '' && !isAmount(inAll))}
         done={done}
       />
-      <p className="y-say">They don’t ask you again. Your daily limit of {sum(limit)} holds it as well.</p>
+      <p className="y-say">No further approval needed. Your daily limit of {sum(limit)} also applies.</p>
     </div>
   );
 }
@@ -179,7 +181,7 @@ function One({ one, account, wallet, phone }: { one: Allowance; account: Account
     to = one.only.length ? (one.only.find(({ address }) => address === picked) ?? one.only[0]!).address : wallet;
   // Why is its owner's business. It can be somebody who claims the account, and a friend who takes from it isn't told that.
   if (account.restsUntil !== null)
-    return <p className="y-say">Nothing leaves this account right now. Ask whoever gave you the allowance.</p>;
+    return <p className="y-say">Withdrawals from this account are blocked right now. Ask the person who gave you the allowance.</p>;
   // With its hour: the day ends where its giver is, which can be elsewhere.
   if (one.until <= account.now) return <p className="y-say">Your allowance ended on {at(one.until)}.</p>;
   return (
@@ -187,7 +189,7 @@ function One({ one, account, wallet, phone }: { one: Allowance; account: Account
       <dl className="k-what">
         <dt>Left today</dt>
         <dd>{much(one.left, one)}</dd>
-        <dt>Left in all</dt>
+        <dt>Left in total</dt>
         <dd>{much(one.total, one)}</dd>
         <dt>Ends on</dt>
         <dd>{at(one.until)}</dd>
@@ -218,7 +220,7 @@ function One({ one, account, wallet, phone }: { one: Allowance; account: Account
       </p>
       <Order
         order={{ do: 'draw', account: account.address, asset: one.asset, amount, to: to ?? '' }}
-        hold="Hold to take it"
+        hold="Hold to withdraw"
         phone={phone}
         off={!isAmount(amount) || to === null}
         done={() => setAmount('')}

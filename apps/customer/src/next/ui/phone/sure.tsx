@@ -70,6 +70,7 @@ import { baseOf, known } from '../columns/trail.ts';
 import { sign } from '../glass/signs.ts';
 import { lies } from '../glass/sums.tsx';
 import { feeSays, lasts, NOT_NOW, reviewSays, riskSays, stepSays, useBroughtBy } from '../pay/brought.ts';
+import { carried } from '../../base/carried.ts';
 import { feeAhead } from '../columns/outcome.ts';
 import { costs, exact, gets, makes, afterwards } from './cents.ts';
 import { afterLift, useOpens } from './opens.ts';
@@ -412,7 +413,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
     { waits, retry } = waitsFor(look),
     must = useMust(draft, r),
     ready = awake && must.all,
-    first = useFirst(draft, !!no && !step && state === 'read');
+    first = useFirst(draft, !!no && !step && state === 'read', look.again);
   const who = draft.do === 'send' ? personAt(known(money.people.read()), draft.to) : null,
     title =
       draft.do === 'send'
@@ -569,6 +570,11 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
             Move {exact(first.amount)} from trading first
           </button>
         ) : null}
+        {first?.step ? (
+          <button type="button" className="press s-again" onClick={() => void first.step!.start()}>
+            {first.step.words}
+          </button>
+        ) : null}
         {step && !r ? (
           <StepBar step={{ ...step, words: heard(step.words) }} />
         ) : (
@@ -584,7 +590,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
               : state === 'sent'
                 ? say('Sent')
                 : draft.do === 'send'
-                  ? `Hold to send ${amountIs(asks.amount, typed)}`
+                  ? `Hold to send ${amountIs(draft.from === 'wallet' ? carried(asks) : asks.amount, typed)}`
                   : speech.lang === 'en'
                     ? `Hold to ${isOut(draft) ? 'withdraw' : 'move'} ${amountIs(asks.amount, typed)}`
                     : asks.amount === null

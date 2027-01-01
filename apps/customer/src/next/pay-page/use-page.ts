@@ -315,7 +315,7 @@ export function usePayPage(code: string | null) {
         put({ swapped: true });
         return null;
       }
-      if (asksSix(page) && !isTheirs(page.leader.wallet, six))
+      if (asksSix(page, location.hash) && !isTheirs(page.leader.wallet, six))
         return say('Those aren’t the last 6 characters of the address this pays. Don’t pay before the seller has read them to you.');
       if (invited) {
         const has = making.current,

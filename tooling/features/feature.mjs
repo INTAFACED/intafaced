@@ -404,9 +404,12 @@ const ASKING = new Set(
 /** What a question is about: each word once, however often it was said. */
 const subject = (asked) => [...new Set(meant(asked))].filter((w) => !ASKING.has(w));
 
-/** When no record holds every word: the ones that hold the rarest of them, each with the words it holds. */
+/** A whole name inside a sentence beats a stray rare word. One-word names still need the other clues. */
 export function nearest({ features }, asked) {
   const words = subject(asked),
+    sentence = ` ${stems(asked).join(' ')} `,
+    named = (f) =>
+      [f.name, ...(f.called ?? [])].some((name) => subject(name).length > 1 && sentence.includes(` ${stems(name).join(' ')} `)),
     held = features.map((f) => {
       const has = new Set([f.name, ...(f.called ?? []), f.for, ...(f.never ?? [])].flatMap(stems));
       return words.filter((w) => has.has(w));
@@ -414,9 +417,9 @@ export function nearest({ features }, asked) {
     times = new Map();
   for (const w of held.flat()) times.set(w, (times.get(w) ?? 0) + 1);
   return features
-    .map((f, i) => ({ f, words: held[i], sum: held[i].reduce((sum, w) => sum + 1 / times.get(w), 0) }))
-    .filter(({ sum }) => sum >= 0.1)
-    .sort((x, y) => y.sum - x.sum)
+    .map((f, i) => ({ f, named: named(f), words: held[i], sum: held[i].reduce((sum, w) => sum + 1 / times.get(w), 0) }))
+    .filter(({ named, sum }) => named || sum >= 0.1)
+    .sort((x, y) => Number(y.named) - Number(x.named) || y.sum - x.sum)
     .slice(0, 5);
 }
 

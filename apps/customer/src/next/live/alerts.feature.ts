@@ -31,6 +31,7 @@ export default {
   on: { desktop: 'apps/customer/src/next/ui/desk/parts/AlertsBox.tsx', phone: 'apps/customer/src/next/ui/phone/forms.tsx#AlertForm' },
   code: [
     'apps/customer/src/next/live/alerts.ts#createAlerts',
+    'apps/customer/src/next/live/alert-reads.ts#createAlertReads',
     'services/svc-notify/src/alerts/service.ts#assertListed',
     'services/svc-notify/src/alerts/service.ts#quoteRoute',
     'services/svc-notify/src/alerts/evaluate.ts',
@@ -48,6 +49,7 @@ export default {
   proof: [
     'apps/customer/src/next/live/alerts.test.ts',
     'apps/customer/src/next/ui/glass/stage-alerts.test.tsx',
+    'apps/customer/src/next/ui/alerts/tell-here.test.tsx',
     'services/svc-notify/src/alerts/trade-http-mark.test.ts',
     'services/svc-notify/src/alerts/watches.test.ts',
     'packages/conditions/src/judge.test.ts',

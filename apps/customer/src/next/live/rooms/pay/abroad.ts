@@ -10,7 +10,7 @@ import {
 } from '@intafaced/personal-pay-contract';
 import { hundredths, readAgreed, totalOf, wrongIn } from '@intafaced/rail-kit';
 import type { ApiResult } from '../../../../shared/api';
-import type { AbroadPaid, AbroadPart, AbroadSaid } from '../../../plug/rooms/pay.ts';
+import type { AbroadPaid, AbroadPart, AbroadSaid, PayPart, UnderWay } from '../../../plug/rooms/pay.ts';
 import { asksPay, createSpends, type SpendDeps } from '../../pay/spend.ts';
 import { ofUnits, units } from '../../pay/may-sign.ts';
 
@@ -48,29 +48,44 @@ const agrees =
       wrongIn(is, Date.now()) === null
     );
   };
-const paidOf = ({ way, state, final, amount, agreed, refunded, payee, title, createdAt }: Spend): AbroadPaid => {
+const paidOf = ({ way, state, final, amount, agreed, refunded, payee, title, createdAt, fromSavings }: Spend): AbroadPaid => {
   const said = readAgreed(agreed);
   return {
     ...{ way, state, final, amount, refunded, shop: payee, total: title, at: Date.parse(createdAt) },
     ours: said && ofUnits(said.price.ours),
+    ...(fromSavings !== undefined && { savings: fromSavings }),
   };
 };
-/** The shops a wallet paid last, in Indonesia too. What was never signed or never left isn't one of them. */
+/** The shops and the invoices a wallet paid last, in Indonesia too. What was never signed or never left isn't one of them. */
 export const shopsIn = (spends: readonly Spend[]): readonly (AbroadPaid & { readonly id: string })[] =>
   spends
-    .filter(({ way, state }) => (way === 'shop' || way.startsWith('shop-')) && state !== 'to_sign' && state !== 'missed')
-    .slice(0, 5)
+    .filter(
+      ({ way, state }) =>
+        (way === 'bill' || way === 'shop' || way === 'pass' || way.startsWith('shop-')) && state !== 'to_sign' && state !== 'missed',
+    )
     .map((one) => ({ id: one.id, ...paidOf(one) }));
-export function abroadPay(deps: SpendDeps): AbroadPart {
+/** What somebody signed and that can still leave, be paid or come back. */
+export const underWayIn = (spends: readonly Spend[]): readonly UnderWay[] =>
+  spends.flatMap(({ id, payee, amount, state, until }) =>
+    state === 'sending' || state === 'held' || state === 'unclear'
+      ? [{ id, payee, amount, state, until: until === null ? null : Date.parse(until) }]
+      : [],
+  );
+export function abroadPay(deps: SpendDeps): AbroadPart & Pick<PayPart, 'underWay'> {
   const ask = asksPay(deps.api),
-    spends = createSpends(deps, ask);
+    spends = createSpends(deps, ask),
+    all = async (): Promise<readonly Spend[]> => {
+      const r = await ask(SPENDS_LIST);
+      // Where nobody can pay from a wallet, nobody did.
+      return !r.ok && r.code === 'personal_pay.spends_unset' ? [] : sure(r).spends;
+    };
   return {
     shop: async (code) => sure(await ask(ABROAD_SHOP, {}, { code })).shop,
     price: async ({ code, amount, tip }) => sure(await ask(ABROAD_PRICE, {}, { code, amount, tip })),
-    async pay(id, { shop, ...said }, price) {
+    async pay(id, { shop, savings, ...said }, price) {
       const { code, amount, tip } = said;
       sure(await ask(ABROAD_PAY, {}, { id, code, amount, tip, dollars: price.amount, rateAt: price.rateAt }));
-      const done = await spends.sign(id, { amount: price.amount, ours: price.ours, payee: shop, fits: agrees(said, price) });
+      const done = await spends.sign(id, { amount: price.amount, ours: price.ours, payee: shop, savings, fits: agrees(said, price) });
       if ('refused' in done) throw new AbroadNo(done.words);
     },
     async look(id) {
@@ -79,7 +94,8 @@ export function abroadPay(deps: SpendDeps): AbroadPart {
       if (!is.ok) throw new Error('No answer from the payments.');
       return paidOf(is.data);
     },
-    lately: async () => shopsIn(sure(await ask(SPENDS_LIST)).spends),
+    lately: async () => shopsIn(await all()),
+    underWay: async () => underWayIn(await all()),
     // None is an answer too: then nothing of this is shown.
     codes: async () => sure(await ask(ABROAD_CODES)).codes,
   };
