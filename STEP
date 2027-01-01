@@ -1,5 +1,10 @@
-await page.mouse.move(2000, 10);
-await page.waitForTimeout(60000);
-const txt = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-await t.snap('signedin-5120b');
-return 'late=' + (txt.match(/candles are late/gi)||[]).length + ' loading=' + (txt.match(/Loading candles/gi)||[]).length + ' breadth=' + JSON.stringify(txt.match(/.{60}(breadth|ahead|advanc|declin|rising|falling).{60}/gi));
+const heads = async () => (await page.locator('body').innerText()).replace(/\n+/g,' ').match(/(BTC|ETH|SOL|ZEC) (Order book|Trades|Depth|Trade flow|Volume by price|Large trades|Order|Hourly volume)\b/g);
+const before = await heads();
+await page.getByRole('row').filter({ hasText: /^\s*ETH/ }).first().click().catch(async e => { throw new Error(e.message.slice(0,200)); });
+await page.waitForTimeout(6000);
+const after = await heads();
+await t.snap('eth-5120');
+await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(12000);
+const re = await heads();
+const txt = (await page.locator('body').innerText());
+return JSON.stringify({ before, after, re, url: page.url(), late: (txt.match(/candles are late/gi)||[]).length, loading: (txt.match(/Loading candles/gi)||[]).length });
