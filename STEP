@@ -1,7 +1,3 @@
-await page.getByText('Loss', {exact:true}).last().click();
-await page.waitForTimeout(500);
-await page.getByText('USDC', {exact:true}).last().click();
-await page.waitForTimeout(500);
-const size = page.locator('input').filter({visible:true}).and(page.locator('[aria-label="Size"], [aria-label="Amount"], [aria-label="Risk"]')).first();
-const read = async (n) => { await size.fill(n); await page.waitForTimeout(2500); await t.snap('g-size-'+n); const txt = await page.locator('body').innerText(); const a = txt.indexOf('Buy / Long'); return txt.slice(a, txt.indexOf('Slippage\nEst', a)); };
-return { label: await size.getAttribute('aria-label'), small: await read('400'), big: await read('40000') };
+const size = page.getByRole('textbox', {name:'Size'}).or(page.getByLabel('Size', {exact:true})).first();
+const read = async (n) => { await size.fill(n); await page.waitForTimeout(2500); await t.snap('g-size-'+n); const txt = await page.locator('body').innerText(); const a = txt.indexOf('Buy / Long'); return txt.slice(a, txt.indexOf('Est. in bps', a)).replace(/\n+/g,' | '); };
+return { small: await read('400'), big: await read('40000') };
