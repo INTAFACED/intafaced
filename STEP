@@ -1,3 +1,5 @@
-print(Object.keys(kit.here.rooms));
-const seen=[]; page.on('response', r=>{ if(/trpc|api/.test(r.url())) seen.push(r.status()+' '+r.url().slice(0,160)); });
-await page.reload(); await t.settle(); print(seen.join('\n'));
+const cp = await import('node:child_process');
+const run = (c) => { try { return cp.execSync(c, {encoding:'utf8', timeout: 20000}); } catch (e) { return String(e.stdout||'') + String(e.stderr||e.message).slice(0,500); } };
+print(run('ps aux | grep -i "test-transfer\\|test-card" | grep -v grep | cut -c1-200'));
+print(run(`ls ${kit.here.state} ${kit.here.state}/logs 2>/dev/null | head -80`));
+print(run(`tail -5 ${kit.here.state}/logs/test-transfer-bank.log`));
