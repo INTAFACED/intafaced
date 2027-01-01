@@ -1,1 +1,6 @@
-print(Object.keys(t).join(' ')); print(Object.keys(kit).join(' ')); print(t.page.url());
+const S = kit.wait;
+globalThis.X = { log: [], text: async (p, n = 3000) => (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, n), btn: async (p) => (await p.locator('button:visible').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' | '),
+  hold: async (p, name) => { const b = p.getByRole('button', { name }).last(); await b.scrollIntoViewIfNeeded().catch(() => {}); const r = await b.boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await S(2400); await p.mouse.up(); } };
+const [g, s] = await Promise.all([kit.another('phone', 'guest'), kit.another('laptop', 'supplier')]); X.g = g; X.s = s;
+print('in ' + g.page.url() + ' ' + s.page.url());
+await page.goto(kit.PUBLIC + '/my/till'); await S(3500); print(await X.text(page, 2500)); await t.snap('a1-till');
