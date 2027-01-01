@@ -1,2 +1,4 @@
-await act(t, 'Close', true); await at2(page, '/uc/account'); await act(t, /^Add a passkey/); await act(t, 'Make my passkey', true); await kit.wait(2500); print(await side(page));
-await at2(page, '/uc/account'); await act(t, 'Close my account', true); await kit.wait(2500); print('CLOSE', await side(page, 1500)); await t.snap('close-ready'); print(await page.locator('.y-form button').allInnerTexts());
+await hold(t, /^Hold to close it/, 1600); await kit.wait(1500); print('HELD', await side(page, 900)); await t.snap('closing'); await at2(page, '/uc/account'); print((await sq(page, 400))); await t.snap('closing-room');
+const ph = (globalThis.ph = await open('phone')); await ph.go('/uc/account'); await kit.wait(1500); print('PHONE', await sq(ph.page, 900)); await ph.snap('closing-room');
+// reload, then trade still works?
+print('TRADE WHILE CLOSING', await t.long('ETH', 200, { stop: false }).catch((e) => kit.why(e)));
