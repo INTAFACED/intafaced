@@ -1,8 +1,12 @@
 const text = async (n=1500) => (await page.locator('body').innerText()).slice(0,n);
 const buttons = async () => (await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,1500);
+const INIT="(() => {\n  const real = window.fetch.bind(window);\n  const started = Date.now() - 11 * 60000;\n  const twap = () => ({ venueId: 'intafaced-practice', account: '1', asOf: new Date().toISOString(), value: [] });\n  const as = (body, res) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });\n  window.fetch = async (input, init) => {\n    const url = new URL(typeof input === 'string' ? input : input.url || String(input), location.href);\n    if (url.pathname === '/api/v1/venue/orders/over-time') return as(twap());\n    const res = await real(input, init);\n    if (url.pathname === '/api/v1/venue/status') { const j = await res.clone().json(); j.venue.practice = false; return as(j); }\n    if (url.pathname === '/api/v1/together') {\n      const asks = url.searchParams.getAll('ask');\n      if (!asks.some((a) => a.includes('over-time') || a.includes('venue/status'))) return res;\n      const j = await res.clone().json();\n      asks.forEach((a, i) => {\n        if (a.includes('orders/over-time')) j.answers[i] = { status: 200, body: twap() };\n        if (a.includes('venue/status') && j.answers[i]?.body?.venue) j.answers[i] = { status: 200, body: { ...j.answers[i].body, venue: { ...j.answers[i].body.venue, practice: false } } };\n      });\n      return as(j);\n    }\n    return res;\n  };\n})();\n";
 const p = t.page;
-const seen = async () => (await p.locator('body').innerText()).split('\n').filter(l=>/TWAP (still|orders)|still (buys|sells)|can (add|make|turn|open)|Spread orders|can't be reached|can’t be reached/i.test(l)).join(' / ');
+await p.addInitScript({ content: INIT });
+await p.reload(); await p.waitForTimeout(15000);
+const seen = async () => (await p.locator('body').innerText()).split('\n').filter(l=>/TWAP|can't be reached|can’t be reached|Est\. fill|Close [0-9.]/i.test(l)).join(' / ');
+const home = await seen();
 let r;
-try { r = await t.close('BTC', { send: false }); } catch (e) { r = 'ERR ' + e.message.slice(0,300); }
-await t.snap('p-twap-close');
-return JSON.stringify(r).slice(0,600) + '\n' + await seen();
+try { r = await t.close('BTC', { send: false }); } catch (e) { r = 'ERR ' + e.message.slice(0,200); }
+await t.snap('p-close-emptytwap');
+return home + '\n' + JSON.stringify(r).slice(0,500);
