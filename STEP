@@ -1,25 +1,16 @@
-globalThis.full = async (one) => one.page.route('**/api/v1/**', async (route) => {
-  if (!/protection-agent|together/.test(route.request().url()) || route.request().method() !== 'GET') return route.fallback();
-  const r = await route.fetch(); let j; try { j = await r.json(); } catch { return route.fulfill({ response: r }); }
-  const edit = (o) => { if (o && typeof o === 'object') { if ('approved' in o && 'placesFull' in o) { o.placesFull = true; o.makesRoom = null; } Object.values(o).forEach(edit); } };
-  edit(j); return route.fulfill({ response: r, json: j });
-});
-globalThis.b = await kit.another('laptop', 'full');
-globalThis.bp = await kit.sameAt('phone', b, b.who, { shotName: (x) => `full-phone-${x}.webp` });
-await full(b); await full(bp);
-const see = async (one, name, at) => {
-  await kit.go(one.page, at); await kit.wait(3000);
-  await one.ask('buy stop btc 62000 $500 stop 2%'); await kit.wait(1500);
-  if (one === bp) await one.page.getByRole('button', { name: 'Review', exact: true }).last().tap(); else await one.page.keyboard.press('Enter');
-  await kit.wait(3000);
-  const first = one.page.getByRole('button', { name: /^Allow trading/ }).last();
-  if (await first.isVisible().catch(() => false)) { await (one === bp ? first.tap() : first.click()); await kit.wait(8000); }
-  await one.snap(name + '-review');
-  print(name + ' REVIEW ' + (await kit.squash(one.page.getByRole('dialog').last())).slice(0, 420));
-  const go = one.page.getByRole('button', { name: 'See who may act for you' }).last();
-  await (one === bp ? go.tap({ timeout: 8000 }) : go.click({ timeout: 8000 })).catch((e) => print(name + ' NO BUTTON ' + String(e).slice(0, 200)));
-  await kit.wait(4000); await one.snap(name + '-there');
-  print(name + ' THERE ' + one.page.url() + ' who may act on screen: ' + (await one.page.getByText('Each of these acts without asking you every time').last().isVisible().catch(() => false)));
-};
-globalThis.see = see;
-await see(b, 'home', '/home'); await see(bp, 'phone', '/home'); await see(b, 'desk', '/trade/futures');
+for (const one of [b, bp]) {
+  await one.page.unroute('**/api/v1/**');
+  await one.page.addInitScript(() => {
+    const real = window.fetch;
+    window.fetch = async (...a) => {
+      const r = await real(...a); const url = String(a[0]?.url ?? a[0]);
+      if (!/protection-agent|together/.test(url)) return r;
+      const j = await r.clone().json().catch(() => null); if (!j) return r;
+      let hit = false;
+      const edit = (o) => { if (o && typeof o === 'object') { if ('approved' in o && 'placesFull' in o) { o.placesFull = true; o.makesRoom = null; hit = true; } Object.values(o).forEach(edit); } };
+      edit(j);
+      return hit ? new Response(JSON.stringify(j), { status: r.status, headers: { 'content-type': 'application/json' } }) : r;
+    };
+  });
+}
+for (const [one, name, at] of [[b, 'home', '/home'], [bp, 'phone', '/home'], [b, 'desk', '/trade/futures']]) await see(one, name, at).catch((e) => print(name + ' ERR ' + String(e).slice(0, 300)));
