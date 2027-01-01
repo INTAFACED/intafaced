@@ -12,8 +12,8 @@ export default {
   reads: ['position', 'protection', 'price', 'account'],
   changes: ['message'],
   on: {
-    desktop: 'apps/customer/src/next/ui/glass/home.tsx#PushOfferNeed',
-    phone: 'apps/customer/src/next/ui/phone/home.tsx#PushOfferPhoneNeed',
+    desktop: 'apps/customer/src/next/ui/alerts/TellHere.tsx#TellHost',
+    phone: 'apps/customer/src/next/ui/alerts/TellHere.tsx#TellHost',
   },
   code: ['services/svc-trade/src/venue/urgent-notice-math.ts', 'apps/customer/src/next/live/lines/urgent-notice.ts'],
   marks: ['urgent-notice'],

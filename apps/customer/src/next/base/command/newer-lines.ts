@@ -6,6 +6,7 @@ import type { Watch, WatchFrame, WatchSide } from '@intafaced/contracts/alert-wa
 import type { Dec, Draft, Market, Position } from '../../plug.ts';
 import { div, mul, plain as plainDec } from '../dec.ts';
 import { price } from '../format.ts';
+import { whileOpen } from '../tell-here.ts';
 import { trailBehind, trailStart, validTrail } from '../trail.ts';
 import { room } from './deeds.ts';
 import { label, type Shelf } from './markets.ts';
@@ -341,7 +342,7 @@ export function watchLine(s: Seen, names: Shelf, text: string): Row | null {
                 ? { to: 'told', words: r.words, good: false }
                 : {
                     to: 'told',
-                    words: `You will hear when ${name}: ${says}.`,
+                    words: `You will hear when ${name}: ${says}${whileOpen(s.plug)}.`,
                     good: true,
                     undo: {
                       words: `the ${name} alert`,

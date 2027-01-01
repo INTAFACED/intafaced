@@ -47,8 +47,6 @@ export function BankLine({
   const recipient = desk.home.payees.find((p) => p.id === order.payee),
     // The day beside the line is the invoice's own already.
     dates = datesOf(order.invoiceDueDay === dayIn(Number(order.dueMs), shownZone()) ? { ...order, invoiceDueDay: undefined } : order),
-    // Skipping even the last listed month leaves the plan running.
-    later = desk.home.orders.some((o) => o.plan === order.plan && Number(o.dueMs) > Number(order.dueMs)),
     next = again && againOf(order, again.label, Date.now(), shownZone());
   const [ask, review] = useState(false),
     act = useOne();
@@ -95,7 +93,14 @@ export function BankLine({
           </button>
         )
       ) : null}
-      <EveryMonth order={order} bank={desk.bank} name={order.billLabel ?? 'this bill'} frozen={frozen} last={!later} refresh={refresh} />
+      <EveryMonth
+        order={order}
+        bank={desk.bank}
+        name={order.billLabel ?? 'this bill'}
+        frozen={frozen}
+        orders={desk.home.orders}
+        refresh={refresh}
+      />
       {next ? (
         <button type="button" className="press quiet" onClick={() => again.fill(next)}>
           Same again for {dayDate(next.day + 'T12:00:00Z', 'UTC')}
