@@ -1,4 +1,16 @@
-import { encodeAbiParameters, encodeDeployData, encodeFunctionData, getAddress, keccak256, toHex, type Address, type Hex } from 'viem';
+import {
+  decodeAbiParameters,
+  encodeAbiParameters,
+  encodeDeployData,
+  encodeFunctionData,
+  getAddress,
+  keccak256,
+  maxUint256,
+  parseAbi,
+  toHex,
+  type Address,
+  type Hex,
+} from 'viem';
 import { MORE_CARDS_ABI, MORE_CARDS_BYTECODE } from './artifact.js';
 import { deployment, placeOf } from './deployer.js';
 import type { TokenDomain, TypedData } from './link.js';
@@ -95,7 +107,9 @@ export const heldCardPaymentTypedData = (at: CardsPlace, p: HeldCardPayment): Ty
 export const approveCardTypedData = (at: CardsPlace, p: HeldCardPayment): TypedData =>
   words(at, 'ApproveCardPayment', PAYMENT, paymentWords(p));
 
-/** The owner's leave in USDC itself, for what their shared cards pay. */
+/** What the leave is for. The contract takes dollars only in `pay`, for a card that their owner signed, so the cards' own limits are what holds. */
+export const SHARED_LEAVE = maxUint256;
+/** The owner's leave in USDC itself, for what their shared cards pay. With a value of nothing it takes that back. */
 export const leaveTypedData = (
   { name, version, chainId, verifyingContract }: TokenDomain,
   p: { owner: Address; guard: Address; value: bigint; nonce: bigint; deadline: bigint },
@@ -132,22 +146,37 @@ export const endCardCall = (owner: Address, slot: Hex, signature: Hex): Hex =>
 export const sharedPayCall = (t: SpendTerms, { validBefore, signature, proof }: { validBefore: bigint; signature: Hex; proof: Hex }): Hex =>
   encodeFunctionData({ ...call, functionName: 'pay', args: [t, validBefore, signature, proof] });
 
+const TOKEN = parseAbi([
+  'function allowance(address owner, address spender) view returns (uint256)',
+  'function nonces(address owner) view returns (uint256)',
+  'function permit(address owner, address spender, uint256 value, uint256 deadline, bytes signature)',
+]);
+export const LEAVE_ABI = TOKEN;
+/** Hands the owner's word to the dollars themselves that nobody of these cards takes any more. It has no end of its own, and can do nothing else. */
+export const leaveOffCall = (owner: Address, guard: Address, signature: Hex): Hex =>
+  encodeFunctionData({ abi: TOKEN, functionName: 'permit', args: [owner, guard, 0n, maxUint256, signature] });
+
+const PROOF = [
+  {
+    type: 'tuple',
+    components: [
+      { name: 'cardId', type: 'bytes32' },
+      { name: 'deadline', type: 'uint64' },
+      { name: 'signature', type: 'bytes' },
+      { name: 'approval', type: 'bytes' },
+    ],
+  },
+] as const;
 export const heldCardProof = (
   { cardId, deadline }: Pick<HeldCardPayment, 'cardId' | 'deadline'>,
   signature: Hex,
   approval: Hex = '0x',
-): Hex =>
-  encodeAbiParameters(
-    [
-      {
-        type: 'tuple',
-        components: [
-          { name: 'cardId', type: 'bytes32' },
-          { name: 'deadline', type: 'uint64' },
-          { name: 'signature', type: 'bytes' },
-          { name: 'approval', type: 'bytes' },
-        ],
-      },
-    ],
-    [{ cardId, deadline, signature, approval }],
-  );
+): Hex => encodeAbiParameters(PROOF, [{ cardId, deadline, signature, approval }]);
+/** Null: it is no such proof. */
+export function readCardProof(proof: Hex): { cardId: Hex; deadline: bigint; signature: Hex; approval: Hex } | null {
+  try {
+    return decodeAbiParameters(PROOF, proof)[0];
+  } catch {
+    return null;
+  }
+}

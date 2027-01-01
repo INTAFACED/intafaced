@@ -1,4 +1,4 @@
-import { payOnceAddress, walletCardRecipient } from '@intafaced/personal-pay-vault';
+import { MORE_CARDS_ABI, moreCardsAddress, payOnceAddress, walletCardReceipt } from '@intafaced/personal-pay-vault';
 import { Blocks, lowerHex, type BlockName, type Header } from '@intafaced/feature-kit';
 import type { Coin, Room } from '@intafaced/money-contract';
 import { firstSavingsPlace, savingsPlace } from '@intafaced/savings-pool';
@@ -48,9 +48,12 @@ export interface Numbered {
   readonly room: Room;
   readonly wallet: Address;
   readonly nonce: Hex;
+  /** Who signed it, where that isn't the wallet: whoever holds a card of its owner. The number is theirs. */
+  readonly by?: Address | null;
 }
+const signer = ({ wallet, by }: Pick<Numbered, 'wallet' | 'by'>): Address => by ?? wallet;
 /** The savings contract and the token each keep numbers of their own, so a number alone doesn't say which one is meant. */
-export const nameOf = ({ room, wallet, nonce }: Numbered): string => `${room}:${wallet}:${nonce}`;
+export const nameOf = ({ room, wallet, nonce, by }: Numbered): string => `${room}:${signer({ wallet, by })}:${nonce}`;
 export interface Payment extends Numbered {
   readonly to: Address;
 }
@@ -154,7 +157,7 @@ export class Network {
   /** Which of these numbers have been taken, as of this block, each by its `nameOf`. */
   async taken(numbers: readonly Numbered[], at: Block): Promise<ReadonlySet<string>> {
     const said = await Promise.all(
-      numbers.map(async ({ room, wallet, nonce }) => {
+      numbers.map(async ({ room, nonce, ...whose }) => {
         const there = { blockHash: at.hash, requireCanonical: true } as const;
         const by = async (address: Address): Promise<boolean> => {
           try {
@@ -162,7 +165,7 @@ export class Network {
               address,
               abi: TOKEN_ABI,
               functionName: 'authorizationState',
-              args: [wallet, nonce],
+              args: [signer(whose), nonce],
               ...there,
             });
           } catch (err) {
@@ -184,12 +187,38 @@ export class Network {
   async fate({ to, ...numbered }: Payment, at: Block): Promise<Fate> {
     const { block, moved } = await this.tookIt(numbered, at);
     if (moved === null) return { is: 'stopped', block, instead: null };
+    if (signer(numbered) !== numbered.wallet) {
+      // Whoever holds the card can use up their own number with dollars of their own. Only what left this wallet for it is this payment.
+      const its = await this.broughtBy(numbered.wallet, moved);
+      if (its === null || lowerHex(moved.args.to) !== to) return { is: 'stopped', block, instead: null };
+      return { is: 'moved', block, tx: lowerHex(moved.transactionHash), log: its.logIndex, units: moved.args.value };
+    }
     const [got, units] = [lowerHex(moved.args.to), moved.args.value];
     // A wallet can sign the same number for somebody else. To the same one it is this payment, also with another amount than we were told: the token took
     // a signature for it.
     return got === to
       ? { is: 'moved', block, tx: lowerHex(moved.transactionHash), log: moved.logIndex, units }
       : { is: 'stopped', block, instead: { to: got, units } };
+  }
+  /** The same dollars out of the owner's wallet into the signer's, right before the token took the signer's number. */
+  private async broughtBy(
+    owner: Address,
+    {
+      args: { from, value },
+      blockHash,
+      transactionHash,
+      logIndex,
+    }: { args: { from: Address; value: bigint }; blockHash: Hex; transactionHash: Hex; logIndex: number },
+  ) {
+    const all = await this.client.getContractEvents({
+      address: this.token,
+      abi: TOKEN_ABI,
+      eventName: 'Transfer',
+      args: { from: owner, to: from },
+      blockHash,
+      strict: true,
+    });
+    return all.find((one) => one.transactionHash === transactionHash && one.logIndex === logIndex - 2 && one.args.value === value) ?? null;
   }
   /** What left with a number that is taken as of this block, to whomever, and when. */
   async wentWith(numbered: Numbered, at: Block): Promise<Went> {
@@ -203,7 +232,7 @@ export class Network {
   async brought(
     { from, nonce, near }: { from: Address; nonce: Hex; near?: bigint | undefined },
     at: Block,
-  ): Promise<{ to: Address; units: bigint; block: Block; viaCard?: Address } | null> {
+  ): Promise<{ to: Address; units: bigint; block: Block; viaCard?: Address; paidBy?: Address } | null> {
     const it = { room: 'get-paid', wallet: from, nonce } as const;
     if (!(await this.taken([it], at)).has(nameOf(it))) return null;
     const { block, moved } = await this.tookIt(it, at, near);
@@ -216,11 +245,24 @@ export class Network {
     const receipt = await this.client.getTransactionReceipt({ hash: moved.transactionHash });
     const start = receipt.logs.findIndex((log) => log.logIndex === moved.logIndex);
     if (start < 0 || receipt.blockHash !== block.hash) throw new Error('The receipt changed while checking the card payment.');
-    const seller = walletCardRecipient(this.token, { from, nonce, units }, receipt.logs.slice(start));
-    return seller ? { to: lowerHex(seller), units, block, viaCard: to } : null;
+    const paid = walletCardReceipt(this.token, { from, nonce, units }, receipt.logs.slice(start));
+    if (paid === null) return null;
+    const its = { to: lowerHex(paid.seller), units, block, viaCard: to };
+    if (paid.cardId === null) return its;
+    // Somebody else can hold this card, and then the dollars were its owner's. The contract says whose it is, and that never changes.
+    const { owner } = await this.client.readContract({
+      address: moreCardsAddress(payOnceAddress(this.token)),
+      abi: MORE_CARDS_ABI,
+      functionName: 'read',
+      args: [paid.cardId],
+      blockHash: at.hash,
+      requireCanonical: true,
+    });
+    return { ...its, paidBy: lowerHex(owner) };
   }
   /** `moved` null: it was cancelled. */
-  private async tookIt({ room, wallet, nonce }: Numbered, at: Block, near?: bigint) {
+  private async tookIt({ room, nonce, ...whose }: Numbered, at: Block, near?: bigint) {
+    const wallet = signer(whose);
     const ofIt = { address: this.keepers(room), abi: TOKEN_ABI, args: { authorizer: wallet, nonce }, strict: true } as const;
     let toBlock = at.number;
     const hint = near !== undefined && near <= at.number ? [{ fromBlock: near, toBlock: near }] : [];

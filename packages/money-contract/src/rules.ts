@@ -65,6 +65,7 @@ const sameButTheAmount = (a: Terms, b: Terms): boolean =>
   a.to === b.to &&
   a.toUser === b.toUser &&
   a.nonce === b.nonce &&
+  a.by === b.by &&
   second(a.validFrom) === second(b.validFrom) &&
   toSeconds(a.diesAt) === toSeconds(b.diesAt) &&
   a.refunds === b.refunds;
@@ -335,7 +336,11 @@ export function goesBack(
   known: {
     readonly before: (Announced & { readonly isAway: boolean }) | null;
     /** What that number really brought, to whom. Null: nothing came with it. */
-    readonly came: { readonly to: string; readonly units: bigint } | null;
+    readonly came: {
+      readonly to: string;
+      readonly units: bigint;
+      /** Whose dollars they were, where somebody else signed: of a card's owner. */ readonly paidBy?: string;
+    } | null;
     readonly others: readonly { readonly units: bigint; readonly isAsked: boolean }[];
   },
 ): 'same' | 'fresh' | 'instead' | { readonly no: 'money.refund_unknown' | 'money.refund_too_much' } {
@@ -351,7 +356,8 @@ export function goesBack(
     if (!isSame) return { no: 'money.refund_unknown' };
     if (!before.isAway) return 'same';
   }
-  if (known.came === null || known.came.to !== wallet || to !== came.from || to === wallet) return { no: 'money.refund_unknown' };
+  if (known.came === null || known.came.to !== wallet || to !== (known.came.paidBy ?? came.from) || to === wallet)
+    return { no: 'money.refund_unknown' };
   const rest = known.came.units - units;
   const of = (all: typeof known.others): bigint => sum(all.map((one) => one.units));
   if (of(known.others) <= rest) return 'fresh';

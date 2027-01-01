@@ -128,6 +128,11 @@ interface BesideRow {
   readonly at: Date;
   readonly until: Date | null;
 }
+/**
+ * Signed by whoever holds somebody's card. The dollars are the card owner's, and the promise of them counts for that owner. That contract gives its yes only
+ * while it brings them, so this signature takes nothing out of the wallet that signed.
+ */
+const withACard = (db: Db) => db`EXISTS (SELECT 1 FROM promises c WHERE c.by = signatures.wallet AND c.nonce = signatures.nonce)`;
 const secondsOf = (at: bigint | null): string | null => (at === null ? null : toInstant(at));
 /**
  * By the clock of the database, which is one for all of us. What can still go is decided by the network's. `but`: a move that nobody here can look up, and
@@ -146,7 +151,8 @@ async function read(db: Db, app: App, { userId, but }: { userId: string; but?: s
     db<SendRow[]>`
       SELECT * FROM sends WHERE user_id = ${userId} AND (went IS NULL OR COALESCE(to_timestamp(went_at), at) > now() - interval '2 days')`,
     db<SignatureRow[]>`
-      SELECT * FROM signatures WHERE user_id = ${userId} AND over_at IS NULL AND (went IS NULL OR to_timestamp(went_at) > now() - interval '2 days')`,
+      SELECT * FROM signatures WHERE user_id = ${userId} AND over_at IS NULL AND (went IS NULL OR to_timestamp(went_at) > now() - interval '2 days')
+        AND NOT ${withACard(db)}`,
     // What came in can still be taken back until it is sure, and then what goes out is a payment like any other.
     db<RefundRow[]>`
       SELECT * FROM refunds WHERE user_id = ${userId} AND sure AND over_at IS NULL AND (went IS NULL OR to_timestamp(went_at) > now() - interval '3 days')`,
@@ -212,7 +218,7 @@ export async function allowed(tx: Db, app: App, { userId, wallet, nonces }: { us
 // final, matching return to the original wallet joins their receipts.
 const cardReturns = (db: Db) => db`
   FROM promises sale
-  JOIN refunds r ON r.came_from = sale.wallet AND r.came_nonce = sale.nonce
+  JOIN refunds r ON r.came_from = COALESCE(sale.by, sale.wallet) AND r.came_nonce = sale.nonce
   JOIN promises ret ON ret.wallet = r.wallet AND ret.nonce = r.nonce
   WHERE sale.room = 'people-pay' AND sale.kind = 'purchase' AND sale.key LIKE 'spend:%'
     AND ret.room = 'get-paid' AND ret.kind = 'refund' AND ret.pay_to = sale.wallet
@@ -278,7 +284,7 @@ const ward = async (db: Db, app: App, userId: string): Promise<Ward> => {
 async function signedAlone(db: Db, userId: string): Promise<SignedAlone[]> {
   const rows = await db<SignatureRow[]>`
     SELECT s.* FROM signatures s
-    WHERE s.user_id = ${userId} AND s.went IS NULL AND NOT s.seen AND s.over_at IS NULL AND s.dies_at > COALESCE((SELECT final_time FROM network), 0)
+    WHERE NOT EXISTS (SELECT 1 FROM promises c WHERE c.by = s.wallet AND c.nonce = s.nonce) AND s.user_id = ${userId} AND s.went IS NULL AND NOT s.seen AND s.over_at IS NULL AND s.dies_at > COALESCE((SELECT final_time FROM network), 0)
       AND NOT EXISTS (
         SELECT 1 FROM promises p WHERE p.wallet = s.wallet AND p.nonce = s.nonce AND p.room <> 'save' AND (
           p.ended = 'final' OR (
@@ -514,6 +520,8 @@ async function signedFor(tx: Db, it: Day, { userId, wallet, nonce, staysTheirs, 
   if (before?.theirs === false) throw notTheirs();
   // Its number is used up for good, so whatever is signed under it now goes nowhere.
   if (before?.used) return { no: null, left: null, again: null };
+  const [card] = await tx`SELECT 1 FROM promises WHERE by = ${wallet} AND nonce = ${nonce}`;
+  if (card) return { no: null, left: null, again: null };
   const units = toUnits(one.amount);
   const own = staysTheirs ? ownOf(one.to, units, toSeconds(one.diesAt)) : null;
   const { ok, left, again } = oneMore(it, tokenNumber(wallet, nonce), { ...canGo(one, it.now), to: one.to, units }, own);

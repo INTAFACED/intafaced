@@ -7,6 +7,7 @@ import {
   paidCall,
   refundCall,
   refundId,
+  sharedPayCall,
   spendCall,
   takeBackCall,
 } from '@intafaced/personal-pay-vault';
@@ -19,7 +20,7 @@ import type { Db } from './db.js';
 import { FROZEN, isOverdue, pauseNow, UNASKED } from './freeze.js';
 import { PAGE, type Head, type Network, type Terms, type Trace } from './network.js';
 import { FEE, linkTermsOf, termsOf, type LinkRow, type PaymentRow } from './rows.js';
-import { isFixed, spendRefundOf, spendTermsOf, type Fixed, type RefundRow, type SpendRow } from './spends.js';
+import { isFixed, payerOfSpend, spendRefundOf, spendTermsOf, type Fixed, type RefundRow, type SpendRow } from './spends.js';
 
 /** The kill test stops the process here. Only a test sets it. */
 export type StopPoint = 'written' | 'sent';
@@ -581,6 +582,7 @@ export class Watch {
       SELECT * FROM spends WHERE outcome IS NULL AND ${needsStep(sql, head)} AND (${due} OR ${isFirst}) ORDER BY ${isFirst} DESC, signed_at LIMIT 50`;
     for (const s of spends.filter(isFixed)) {
       const what = spendStep(network, s, head);
+      const payer = payerOfSpend(s);
       if (what === null) continue;
       // What it was when we looked. The partner's word, or a block, can have changed it since, and then this isn't its next step any more.
       const same = sql`id = ${s.id} AND outcome IS NULL AND seen IS NOT DISTINCT FROM ${s.seen} AND said IS NOT DISTINCT FROM ${s.said}`;
@@ -599,8 +601,11 @@ export class Watch {
         place: () => placeIn(s, what),
         raise: holdsUp(s),
         waits: () => sql`UPDATE spends SET sent_at = now(), problem = NULL WHERE ${same}`,
-        may: async () => !what.leaves || mayLeave(s.owner, leaving),
-        goes: async () => !what.leaves || stillFree(s.owner, leaving),
+        // With a shared card the owner's freeze stops it too.
+        may: async () =>
+          !what.leaves || ((await mayLeave(s.owner, leaving)) && (payer.id === s.owner || (await mayLeave(payer.id, leaving)))),
+        goes: async () =>
+          !what.leaves || ((await stillFree(s.owner, leaving)) && (payer.id === s.owner || (await stillFree(payer.id, leaving)))),
         unwrite: (tx) =>
           sql`UPDATE spends SET sent_tx = ${s.sent_tx}, before_tx = ${s.before_tx}, sent_at = ${s.sent_at}, problem = ${s.problem} WHERE ${same} AND sent_tx = ${tx}`,
         write: async (tx, before) =>
@@ -611,7 +616,7 @@ export class Watch {
         sent: () => sql`UPDATE spends SET problem = NULL WHERE id = ${s.id} AND outcome IS NULL`,
         fail: async (why) => {
           await say(why);
-          if (what.leaves && (await network.balance(s.from_wallet)) < BigInt(s.units)) await say('money');
+          if (what.leaves && (await network.balance(payer.wallet)) < BigInt(s.units)) await say('money');
         },
       });
     }
@@ -759,10 +764,13 @@ const needsStep = (sql: Db, { time }: Head) => sql`spend_id IS NOT NULL AND (
  */
 export function spendStep(network: Network, s: Fixed, { time }: Head): LinkCall | null {
   const pay = (data: Hex, leaves = false): LinkCall => ({ to: network.pay, data, leaves });
-  if (s.seen === null)
-    return s.signature === null || time >= s.put_in_before
-      ? null
-      : pay(spendCall(spendTermsOf(s), { validBefore: s.put_in_before, signature: s.signature, proof: s.proof }), true);
+  if (s.seen === null) {
+    if (s.signature === null || time >= s.put_in_before) return null;
+    const signed = { validBefore: s.put_in_before, signature: s.signature, proof: s.proof };
+    return s.card_owner === null
+      ? pay(spendCall(spendTermsOf(s), signed), true)
+      : { to: network.moreCards, data: sharedPayCall(spendTermsOf(s), signed), leaves: true };
+  }
   if (s.seen !== 'held') return null;
   if (time >= s.until) return pay(notPaidCall(s.spend_id));
   if (s.said_signature === null) return null;

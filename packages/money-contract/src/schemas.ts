@@ -73,6 +73,11 @@ const terms = {
    * the day's limit counts all of it. Left out: the wallet pays all of it.
    */
   beside: payAmountSchema.optional(),
+  /**
+   * With a card that its owner shared: whoever holds it signed, so the token takes the number of that wallet, and the dollars come out of `wallet` in the same
+   * transaction. Left out: the wallet that pays signed it.
+   */
+  by: walletSchema.optional(),
 };
 export const termsSchema = z.object(terms).strict();
 export type Terms = z.infer<typeof termsSchema>;

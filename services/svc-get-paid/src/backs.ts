@@ -39,7 +39,7 @@ export const more = (left: bigint) =>
 
 const changed = (left: bigint) => over(`Some of this has gone back already. $${toAmount(left)} can still go back.`);
 
-/** To the wallet that paid, and never more than came from it. */
+/** To the wallet whose dollars paid, and never more than came from it. */
 export async function createBack(
   app: App,
   who: Who,
@@ -63,7 +63,7 @@ export async function createBack(
       if (await known(tx)) return;
       if (!isIn(pay)) throw over('This hasn’t arrived, so there is nothing to give back.');
       if (pay.how === 'card') throw over('This was paid by card. Give it back at your till.');
-      if (pay.from_wallet === me.wallet) throw over('This came from your own wallet.');
+      if (pay.from_wallet === me.wallet || pay.back_to === me.wallet) throw over('This came from your own wallet.');
       // Once it has left their wallet nobody can hold it back, so the payment has to be there for good first.
       if (ownSend && pay.outcome !== 'paid')
         throw over('This payment isn’t confirmed for good yet. You can refund it in a few minutes. Nothing was sent.');
@@ -82,7 +82,7 @@ export async function createBack(
       await tx`
         INSERT INTO payments (id, given, kind, member_id, offer_id, owner, back_of, n, from_wallet, to_wallet, units, valid_after, valid_before, own_send, nonce, request_hash, left_units)
         VALUES (${id}, ${asked.id}, 'back', ${pay.member_id}, ${pay.offer_id}, ${who.id}, ${pay.id}, ${(last?.n ?? 0) + 1}, ${me.wallet},
-          ${pay.from_wallet}, ${units.toString()}, 0, ${seenNow(app).time + (ownSend ? READY : DAY)}, ${ownSend}, ${nonceOf(id)}, ${hash}, ${left.toString()})`;
+          ${pay.back_to ?? pay.from_wallet}, ${units.toString()}, 0, ${seenNow(app).time + (ownSend ? READY : DAY)}, ${ownSend}, ${nonceOf(id)}, ${hash}, ${left.toString()})`;
       await stir(tx, pay.offer_id);
     });
   }

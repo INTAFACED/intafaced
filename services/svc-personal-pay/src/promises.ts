@@ -6,7 +6,7 @@ import { frozen } from './freeze.js';
 import { toAmount, toUnits } from './money.js';
 import { notYours } from './people.js';
 import type { LinkRow, PaymentRow } from './rows.js';
-import { isFixed, type Fixed, type SpendRow } from './spends.js';
+import { isFixed, payerOfSpend, type Fixed, type SpendRow } from './spends.js';
 
 const PAGE = 100;
 
@@ -58,6 +58,7 @@ const termsOfSpend = (s: Fixed, pay: Address): Terms => ({
   diesAt: toInstant(s.put_in_before),
   what: { kind: 'purchase', title: oneLine(s.title), payee: oneLine(s.payee).slice(0, 80) || null },
   refunds: null,
+  ...(s.card_wallet !== null && { by: s.from_wallet }),
 });
 
 /** It doesn't say that nothing was sent: the same press on another device, or the one before this, can still be on its way through here. */
@@ -139,10 +140,13 @@ export class Promises {
         all.filter(isFixed),
       ),
     ]);
-    const [payment, link] = [payments[0], links[0] ?? spends[0]];
+    const [payment, link, spend] = [payments[0], links[0], spends[0]];
+    const payer = spend && payerOfSpend(spend);
     const who = payment
       ? { userId: payment.from_user, wallet: payment.from_wallet }
-      : link && { userId: link.owner, wallet: link.from_wallet };
+      : link
+        ? { userId: link.owner, wallet: link.from_wallet }
+        : payer && { userId: payer.id, wallet: payer.wallet };
     if (!who) {
       // Somebody else has heard the answer. A no takes the number away.
       const [left] = await sql`SELECT 1 FROM payments WHERE take_no = ${no} UNION ALL SELECT 1 FROM links WHERE take_no = ${no}
@@ -253,8 +257,8 @@ export class Promises {
       ...payments.map((p) => ({ userId: p.from_user, wallet: p.from_wallet, signedAt: p.signed_at.toISOString(), ...termsOfPayment(p) })),
       ...links.map((l) => ({ userId: l.owner, wallet: l.from_wallet, signedAt: l.signed_at.toISOString(), ...termsOfLink(l, vault) })),
       ...spends.map((s) => ({
-        userId: s.owner,
-        wallet: s.from_wallet,
+        userId: payerOfSpend(s).id,
+        wallet: payerOfSpend(s).wallet,
         signedAt: (s.signed_at ?? s.created_at).toISOString(),
         ...termsOfSpend(s, pay),
       })),
@@ -281,7 +285,7 @@ export class Promises {
             SELECT s.seen_tx AS tx, s.outcome IS NOT NULL AS sure WHERE COALESCE(s.outcome, s.seen) = 'returned' AND s.seen_tx IS NOT NULL
             UNION SELECT r.seen_tx, r.outcome IS NOT NULL FROM spend_refunds r
               WHERE r.spend = s.id AND COALESCE(r.outcome, r.seen) = 'arrived' AND r.seen_tx IS NOT NULL) x) b
-        WHERE s.promised_at IS NOT NULL AND s.from_wallet IS NOT NULL AND b.txs IS NOT NULL) its
+        WHERE s.promised_at IS NOT NULL AND s.from_wallet IS NOT NULL AND s.card_owner IS NULL AND b.txs IS NOT NULL) its
       WHERE telling IS DISTINCT FROM back_told ORDER BY created_at LIMIT ${PAGE}`;
     for (const s of all)
       try {

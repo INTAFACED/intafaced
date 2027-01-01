@@ -86,6 +86,8 @@ export interface PaymentRow {
   readonly wallet_card?: boolean;
   /** Which one of the cards beside the everyday one. Null: that one, or none. */
   readonly card: Hex | null;
+  /** Whose dollars it was, where whoever signed only holds the card. What goes back goes there. Null: to `from_wallet`. */
+  readonly back_to: Address | null;
   /** Of a card: the number that whoever keeps the cards gave it. */
   readonly ref: string | null;
   /** Null: it was paid by card. */
