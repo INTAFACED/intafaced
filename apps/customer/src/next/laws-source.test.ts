@@ -8699,7 +8699,7 @@ ui/door/about.tsx
   onChange=<select → currentTarget.value
   onChange=legal name → currentTarget.value
 ui/door/back-in.tsx
-  We mailed → told
+  We emailed → told
   after # → waits
   onChange=<input → currentTarget.value
   onChange=<textarea → currentTarget.value
