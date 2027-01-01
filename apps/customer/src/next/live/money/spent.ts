@@ -21,9 +21,14 @@ const comesIn = ({ kind }: SpendingRow): boolean => kind === 'arrival' || kind =
 const isAskedBack = ({ kind, stage, gone }: SpendingRow): boolean =>
   (kind === 'arrival' && stage === 'review' && gone !== '0') || (kind === 'sale' && stage === 'held');
 
-/** Our part of so much of a payment to a shop, up to a cent. What the shop gives back takes the same share of it along. */
-const oursIn = ({ ours, cents }: SpendingRow, of: bigint): Scaled =>
-  ours && of > 0n ? inUnits(String((BigInt(ours) * of + BigInt(cents) - 1n) / BigInt(cents))) : ZERO;
+/**
+ * Our part of so much of a payment to a shop, up to a cent. What the shop gives back takes the same share of it along, but not what it gives for a first
+ * bill: of that bill we keep all of our part.
+ */
+function oursIn({ ours, cents, firstBack }: SpendingRow, left: bigint): Scaled {
+  const of = left + BigInt(firstBack ?? '0');
+  return ours && of > 0n ? inUnits(String((BigInt(ours) * of + BigInt(cents) - 1n) / BigInt(cents))) : ZERO;
+}
 
 interface Told {
   readonly row: SpendingRow;

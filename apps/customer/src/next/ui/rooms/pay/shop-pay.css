@@ -69,6 +69,29 @@
     color: var(--w3);
     font-variant-numeric: tabular-nums;
   }
+  & .py-firsts {
+    & ul {
+      display: grid;
+      list-style: none;
+    }
+    & li {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 44px;
+    }
+    & b,
+    & small {
+      display: block;
+    }
+    & b {
+      font-weight: 560;
+    }
+    & small {
+      color: var(--w2);
+      font-size: var(--rk-small);
+    }
+  }
   & .py-tries {
     display: grid;
     gap: 6px;

@@ -9,6 +9,7 @@ import type { ScreenProps } from '../screen.ts';
 import { Code } from '../till/ticket.tsx';
 import { GiveBack, WentBack } from './back.tsx';
 import { BookPage, Held } from './book.tsx';
+import { GuestsPage } from './guests.tsx';
 import { partsOf, splitAt, splitIn, SplitBill } from './split.tsx';
 import { Begin, Cashiers, WORK } from './staff.tsx';
 import '../till/till.css';
@@ -38,12 +39,14 @@ export function ShopRoom({ engine, at, to, door, pane }: Props): JSX.Element {
 type Inside = Pick<Props, 'engine' | 'at' | 'to'>;
 const EDIT = 'name',
   STAFF = 'cashiers',
-  BOOK = 'book';
+  BOOK = 'book',
+  GUESTS = 'guests',
+  OWNERS = [EDIT, STAFF, BOOK, GUESTS];
 function Mine({ engine, at, to, pane: Pane }: Inside & Pick<Props, 'pane'>): JSX.Element {
   const opened = at.startsWith(WORK) ? at.slice(WORK.length) : null,
     split = splitIn(at),
     splits = split !== null,
-    id = at === EDIT || at === STAFF || at === BOOK || split || opened !== null ? '' : at,
+    id = OWNERS.includes(at) || split || opened !== null ? '' : at,
     // A shift that ran out leaves somebody at a till that isn't theirs any more, and no form of their own belongs there.
     [worked, work] = useState(false),
     [waits, wait] = useState(true),
@@ -61,7 +64,7 @@ function Mine({ engine, at, to, pane: Pane }: Inside & Pick<Props, 'pane'>): JSX
     // Whose shift runs on this phone is back at the till with their link, without the PIN.
     link = opened !== null && opened === day?.link ? null : opened,
     // A cashier who types the owner's address stays at the till.
-    settles = (at === EDIT || at === STAFF || at === BOOK) && !day?.me,
+    settles = OWNERS.includes(at) && !day?.me,
     sure = asked.lost === null && !!day?.checked,
     named = async (): Promise<void> => {
       await asked.again();
@@ -102,6 +105,8 @@ function Mine({ engine, at, to, pane: Pane }: Inside & Pick<Props, 'pane'>): JSX
             <Name key={day.shop?.number} engine={engine} shop={day.shop} done={named} />
           ) : at === BOOK && !day.me ? (
             <BookPage engine={engine} shop={day.shop.name} back={() => to('')} />
+          ) : at === GUESTS && !day.me ? (
+            <GuestsPage engine={engine} back={() => to('')} />
           ) : at === STAFF && !day.me ? (
             <Cashiers engine={engine} staff={day.staff} again={asked.again} back={() => to('')} />
           ) : (
@@ -252,6 +257,10 @@ function Form({ engine, shop, me, to, leave }: Till): JSX.Element {
               ·{' '}
               <button type="button" className="till-edit" onClick={() => to(BOOK)}>
                 Book
+              </button>{' '}
+              ·{' '}
+              <button type="button" className="till-edit" onClick={() => to(GUESTS)}>
+                New guests
               </button>
             </>
           )}

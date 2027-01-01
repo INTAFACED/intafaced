@@ -4,6 +4,7 @@ import { clockTime, dayDate } from '../../../../shared/time.ts';
 import { bankAmount } from '../../../base/bank-amount.ts';
 import { cmp, isZero, sub } from '../../../base/dec.ts';
 import { useFreeze } from '../../../base/frozen.ts';
+import { hoursSay } from '../../../base/offer-hours.ts';
 import { rupiah, wholeRupiah } from '../../../base/rupiah.ts';
 import type { BankOrder, TillShop } from '../../../plug/rooms/bank.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
@@ -79,6 +80,10 @@ function Scan({ bank, read, back }: { bank: Bank; read(code: string): void; back
       useCallback(() => bank.shopsOpen(), [bank]),
       5_000,
     ).is,
+    offers = useAsked(
+      useCallback(() => bank.shopOffers(), [bank]),
+      30_000,
+    ).is,
     [shown, show] = useState<string | null>(null),
     hear = useRef(read),
     seen = useCallback((code: string) => hear.current(code.trim()), []);
@@ -98,6 +103,27 @@ function Scan({ bank, read, back }: { bank: Bank; read(code: string): void; back
       <button type="button" className="press" onClick={() => look(!camera)}>
         {camera ? 'Close camera' : 'Scan QRIS code'}
       </button>
+      {offers?.length ? (
+        <section className="py-tries py-firsts">
+          <h3>5% of your first bill comes back</h3>
+          <ul>
+            {offers.map((one) => (
+              <li key={`${one.name} ${one.city}`}>
+                <Letter of={one.name} />
+                <span>
+                  <b>
+                    {one.name}, {one.city}
+                  </b>
+                  <small>
+                    {one.now ? 'Now · ' : ''}
+                    {hoursSay(one)} · bills up to {rupiah(one.upTo)}
+                  </small>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {codes?.length ? (
         <section className="py-tries">
           <h3>No code at hand? Try one of these</h3>
@@ -196,7 +222,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
     frozen = useFreeze(usePlug()),
     minor = shop.minor ?? wholeRupiah(typed),
     asked = useAsked(
-      useCallback(async () => (minor ? bank.quote(shop.payee, minor) : null), [bank, shop.payee, minor]),
+      useCallback(async () => (minor ? bank.quote(shop.payee, minor, code) : null), [bank, shop.payee, minor, code]),
       minor ? 10_000 : null,
     ),
     price = asked.is?.minor === minor && asked.is.currency === 'IDR' ? asked.is : null,
@@ -207,6 +233,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
     short = missing !== null,
     over = !!preview && !!costs && (cmp(costs, preview.nowLeft) > 0 || !!preview.leavesMs),
     notNow = !!preview?.notNow,
+    first = preview?.back,
     // The bank has the money already, and the list of what is there is read a moment later: until then it isn't called short.
     still = !!preview && !short && !!costs && !!has && cmp(has, costs) < 0,
     // Nobody moves money for a bill that can't be paid afterwards either.
@@ -231,10 +258,14 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
           ...{ payee, debit, currency, fee, minor: price.minor, id },
           ...{ source: 'new', cadence: 'once', times: '1', firstMs: 'now', shopCode: code },
           ...(shop.usual ? { warned: shop.usual } : {}),
+          ...(first ? { back: first.cents } : {}),
         });
       } catch (error) {
         // Only a clear no leaves this bill open here. After any other answer it may have been paid, so the payment itself is looked up.
-        if (error instanceof Error && error.name === 'BankRefusal') throw error;
+        if (error instanceof Error && error.name === 'BankRefusal') {
+          void asked.again();
+          throw error;
+        }
       }
       to(`shop/${id}`);
     });
@@ -305,8 +336,17 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
               {missing && costs ? canUse(sub(costs, missing)) : costs ? afterSays(still ? undefined : has, costs).words : canUse(has)}
             </dd>
           </div>
+          {first ? (
+            <div>
+              <dt>Back to you</dt>
+              <dd>
+                {cash(fromMinor(first.cents))} on {dayDate(Number(first.atMs))}
+              </dd>
+            </div>
+          ) : null}
         </dl>
       ) : null}
+      {first ? <p className="rk-note">Your first bill at this shop. It is yours after seven days, if the bill isn’t given back.</p> : null}
       {preview ? <Terms {...preview} /> : null}
       {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
       {frozen ? <p className="rk-warn">{FROZEN}</p> : null}
@@ -387,6 +427,15 @@ function says(order: BankOrder): { readonly state: string; readonly means: strin
   if (order.inDoubt) return { state: 'Checking', means: 'Pay another way. If this went through, you get it back.' };
   return { state: 'Checking', means: 'Don’t pay this again. The result shows here by itself.' };
 }
+/** What the shop gives them for their first bill there. */
+function backSays({ cents, state, atMs }: NonNullable<BankOrder['newGuest']>): string {
+  if (state === 'none') return 'Nothing comes back for your first bill, because the shop gave this one back.';
+  if (state === 'owed') return `Your first bill here: the shop still owes you ${cash(fromMinor(cents))}. It isn’t in your Spending yet.`;
+  const day = atMs ? ` on ${dayDate(Number(atMs))}` : '';
+  return state === 'came'
+    ? `Your first bill here: ${cash(fromMinor(cents))} came back to your Spending${day}.`
+    : `Your first bill here: ${cash(fromMinor(cents))} comes back to your Spending${day}.`;
+}
 function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX.Element {
   const [since] = useState(Date.now),
     [every, set] = useState<number | null>(2_000),
@@ -429,6 +478,7 @@ function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX
         {here ? <span>{`${dayDate(at)}, ${clockTime(at)}`}</span> : null}
       </p>
       <p className="rk-note">{means}</p>
+      {order.newGuest && here ? <p className="rk-note">{backSays(order.newGuest)}</p> : null}
       {order.inDoubt ? (
         <button
           type="button"

@@ -284,6 +284,21 @@ impl Bank {
             )
             .map_err(|e| pg(&e))
         })?;
+        self.ask_came(d, user, &open)
+    }
+    /// The same for the bill of one payment, however many others are open.
+    pub(super) fn collect_one(&self, d: &Deps<'_>, user: &str, plan: &str) -> Result<(), Refusal> {
+        let open = with(d.store(), |c| {
+            c.query(
+                "SELECT s.owner::text,t.bill FROM bank.shop_payments p JOIN bank.till_sales t ON t.code=p.code JOIN bank.till_shops s ON s.user_id=t.user_id
+                 WHERE p.plan=$2::text::uuid AND t.user_id=$1 AND t.arrived_ms IS NULL AND t.closed_ms IS NULL",
+                &[&user, &plan],
+            )
+            .map_err(|e| pg(&e))
+        })?;
+        self.ask_came(d, user, &open)
+    }
+    fn ask_came(&self, d: &Deps<'_>, user: &str, open: &[postgres::Row]) -> Result<(), Refusal> {
         let Some(first) = open.first() else {
             return Ok(());
         };
@@ -336,7 +351,7 @@ impl Bank {
         let refunds = with(d.store(), |c| {
             c.query(
                 &format!(
-                    "{} WHERE user_id=$1 ORDER BY made_ms DESC,id",
+                    "{} WHERE user_id=$1 AND NOT new_guest ORDER BY made_ms DESC,id",
                     refund::REFUNDS
                 ),
                 &[&user],

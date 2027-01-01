@@ -5,6 +5,7 @@ import { sheet } from '../../money/files';
 
 export interface BookLine {
   back: boolean;
+  guest?: boolean | null | undefined;
   madeMs: string;
   bankMs: string;
   receipt: string;
@@ -37,9 +38,10 @@ export const named = (shop: string, part: string): string =>
 export function bookFile(lines: readonly BookLine[], zone = deviceTimeZone()): string {
   const rows = lines.map((one) => {
     const gross = one.back ? '0' : one.minor,
-      back = one.back ? one.minor : '0',
-      net = sub(gross, add(one.fee, back));
-    return { one, gross, back, net };
+      back = one.back && !one.guest ? one.minor : '0',
+      guest = one.guest ? one.minor : '0',
+      net = sub(gross, add(one.fee, back, guest));
+    return { one, gross, back, guest, net };
   });
   const sum = (of: (row: (typeof rows)[number]) => string): string => add('0', ...rows.map(of));
   return sheet([
@@ -53,27 +55,45 @@ export function bookFile(lines: readonly BookLine[], zone = deviceTimeZone()): s
       'Gross, Rp',
       'Fee, Rp',
       'Given back, Rp',
+      'New guests, Rp',
       'Net, Rp',
       'At the partner on',
       'At the partner at',
       'Given back from',
       'Closed day',
     ],
-    ...rows.map(({ one, gross, back, net }) => [
+    ...rows.map(({ one, gross, back, guest, net }) => [
       ...at(one.madeMs, zone),
       one.receipt,
-      one.back ? 'Given back' : 'Sale',
+      one.guest ? 'New guest' : one.back ? 'Given back' : 'Sale',
       one.what,
       one.back ? '' : (one.by ?? 'Owner'),
       gross,
       one.fee,
       back,
+      guest,
       net,
       ...at(one.bankMs, zone),
       one.of,
       one.day ?? 'still open',
     ]),
-    ['', '', '', 'Total', '', '', sum((r) => r.gross), sum((r) => r.one.fee), sum((r) => r.back), sum((r) => r.net), '', '', '', ''],
+    [
+      '',
+      '',
+      '',
+      'Total',
+      '',
+      '',
+      sum((r) => r.gross),
+      sum((r) => r.one.fee),
+      sum((r) => r.back),
+      sum((r) => r.guest),
+      sum((r) => r.net),
+      '',
+      '',
+      '',
+      '',
+    ],
     ['Simulated money. Not a real payment.'],
   ]);
 }

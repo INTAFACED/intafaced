@@ -5,6 +5,7 @@ import { rupiah } from '../../../base/rupiah.ts';
 import type { Book, BookDay, Gap, ShopPart } from '../../../plug/rooms/shop.ts';
 import { keep } from '../../columns/paper.tsx';
 import { Sum, useAsked, useOne } from '../family.tsx';
+import { NewGuests } from './guests.tsx';
 
 const signed = (whole: string): string => (whole.startsWith('-') ? '−' + rupiah(whole.slice(1)) : rupiah(whole));
 const sales = (n: string): string => (n === '1' ? '1 sale' : `${n} sales`);
@@ -26,6 +27,12 @@ function Lines({ day }: { day: BookDay }): JSX.Element {
         <dt>Given back</dt>
         <dd>{rupiah(day.back)}</dd>
       </div>
+      {day.guests && day.guests !== '0' ? (
+        <div>
+          <dt>New guests</dt>
+          <dd>{rupiah(day.guests)}</dd>
+        </div>
+      ) : null}
     </dl>
   );
 }
@@ -55,7 +62,7 @@ function Open({ engine, book, again }: { engine: ShopPart; book: Book; again(): 
     { busy, bad, run } = useOne(),
     // One number until the day is closed, so a second press after a lost answer closes the same one.
     [id, next] = useState(() => crypto.randomUUID()),
-    empty = open.sales === '0' && open.back === '0';
+    empty = open.sales === '0' && open.back === '0' && (open.guests ?? '0') === '0';
   return (
     <>
       <header>
@@ -97,11 +104,18 @@ function Open({ engine, book, again }: { engine: ShopPart; book: Book; again(): 
     </>
   );
 }
+const WEEK_MS = 7 * 86_400_000;
 export function BookPage({ engine, shop, back }: { engine: ShopPart; shop: string; back(): void }): JSX.Element {
   const asked = useAsked(
       useCallback(() => engine.book(), [engine]),
       10_000,
     ),
+    came = useAsked(
+      useCallback(() => engine.guests(), [engine]),
+      10_000,
+    ),
+    // What is older is on the page of its own.
+    lately = (came.is?.guests ?? []).filter((one) => Number(one.atMs) > Date.now() - WEEK_MS),
     [said, tell] = useState(''),
     book = asked.is,
     save = (of: Parameters<ShopPart['file']>[0]): void => void keep(engine.file(of, shop), tell);
@@ -118,6 +132,7 @@ export function BookPage({ engine, shop, back }: { engine: ShopPart; shop: strin
     <>
       <Open engine={engine} book={book} again={asked.again} />
       <Held all={book.held} />
+      <NewGuests guests={lately} />
       {book.days.length ? (
         <section aria-label="Closed days">
           <ul className="till-staff">
