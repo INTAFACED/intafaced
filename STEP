@@ -1,18 +1,6 @@
-const said = async (pg) => (await pg.locator('body').innerText()).split('\n').filter(l=>/shall we|Yes, tell me|Not now|This is how|tell you|Set\. |while the app|too\?|Tell me here|on this/i.test(l)).join(' | ');
-const setAlert = async (price) => {
-  await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-  await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-  await t.ask('alert me when BTC is above ' + price);
-  await page.waitForTimeout(800);
-  await page.getByRole('button', { name: /^Go on/ }).click();
-  await page.waitForTimeout(1500);
-  await page.getByRole('button', { name: /^Set it/ }).click();
-  await page.waitForTimeout(3500);
-  print(price, '=>', await said(page));
-};
-await page.getByRole('button', { name: 'Not now' }).click();
-await page.waitForTimeout(1000); print('after not now =>', await said(page));
-await setAlert(210000); await t.snap('second-alert');
-const nn = page.getByRole('button', { name: 'Not now' }); if (await nn.count()) await nn.first().click();
-await page.waitForTimeout(800);
-await setAlert(220000); await t.snap('third-alert');
+const said = async (pg) => (await pg.locator('body').innerText()).split('\n').filter(l=>/shall we|Yes, tell me|This is how|tell you|Set\. |app is open|app closed|too\?|Tell me on|code|didn|couldn|6 digits/i.test(l)).join(' | ');
+await page.getByRole('button', { name: /Tell me on this/ }).click();
+await page.waitForTimeout(6000);
+print('laptop =>', await said(page));
+await t.snap('yes-laptop');
+print(JSON.stringify(kit.phone()).slice(-900));
