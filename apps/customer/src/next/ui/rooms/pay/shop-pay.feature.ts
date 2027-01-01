@@ -2,12 +2,12 @@ import type { Feature } from '../../../feature';
 export default {
   name: 'Pay a shop by QRIS',
   called: ['qris', 'scan to pay', 'pay a shop', 'rupiah'],
-  for: 'Scan an Indonesian till’s code and pay from your own wallet, or from Spending. The shop gets rupiah.',
+  for: 'Scan an Indonesian till’s code and pay from your wallet or Spending. The shop gets rupiah.',
   never: [
     'The hold shows the whole price, any charge, our part and the rate. We take 2% at most, nothing on a trader’s first $300 a month.',
-    'One bill is paid once, and ends as paid, unpaid or money back. From the wallet, the partner gets its dollars only after it paid the shop.',
-    'A known name with another number is said before the hold, and to the shop.',
-    'Every screen says: Simulated money. Not a real payment. Real shops are refused.',
+    'Paid once, unpaid, or money back. The partner gets the wallet’s dollars only after paying the shop.',
+    'A known name with another number is said before the hold.',
+    'Every screen says: Simulated money. Not a real payment.',
   ],
   reads: ['spendable'],
   changes: ['spendable'],

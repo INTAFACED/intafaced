@@ -4689,6 +4689,10 @@ live/rooms/pay/abroad.ts
   .dollars → amount
   .ours → price.ours | price | ours
   =agrees → hundredths#0:total | price.amount | price ×2 | amount | price.ours | ours | rate
+live/rooms/pay/bank.ts
+  .amount → debit
+  .ours → ours
+  .shopsOpen → open
 live/rooms/savings/index.ts
   .dollars → value.dollars | value | dollars
   =by → elsewhere
@@ -12705,6 +12709,12 @@ ui/rooms/pay/parts.tsx
   You can spend You can spend now → sum
   onChange=Pay to → target.value | target
   to # → to
+ui/rooms/pay/pay-from.tsx
+  # more is in Savings. → saved
+  =has → sub#0:most | sub#1:saved
+  =left → today.left | today
+  Your wallet is # short. → sub#0:costs | sub#1:has
+  yment from your wallet to a shop can be # at most. → shop.most
 ui/rooms/pay/phone.tsx
   =shown → done | max·0
   =stands → needs
@@ -12719,14 +12729,16 @@ ui/rooms/pay/shop-pay.tsx
   # leaves Trading and → leaves
   # of it, at most 2% → ours
   # stays in Spending after → left
+  , # of it for us. → ours
   .back → cents
+  .ours → ours
   .warned → usual
   =code → target.value | target
   =here → elsewhere
   =read → is.price
   =ready → lost
   Bring → arrives
-  From Spending → sub#0:costs | sub#1:missing
+  From your wallet From Spending → sub#0:costs | sub#1:missing
   Hold to pay # → costs
   Move # from Trading → leaves
   Only # more can leave Spending → nowLeft
@@ -12736,7 +12748,6 @@ ui/rooms/pay/shop-pay.tsx
   disabled=<button → lost ×2
   fee=<MoveCosts → fee
   is known here by the number ending in → usual
-  left Spending, # of it for us. → ours
   onChange=<input → target.value | target
   onChange=Amount in rupiah → target.value | target
   onChange=Tip in rupiah → target.value | target
@@ -13695,6 +13706,7 @@ live/rooms/get-paid/get-paid.feature.ts → 0 | 2
 live/rooms/get-paid/index.ts → 11 | 12
 live/rooms/index.ts → 10 | 5
 live/rooms/pay/abroad.ts → 0 | 5
+live/rooms/pay/bank.ts → 0 | 2
 live/rooms/pay/identify.ts → 0 | 5
 live/rooms/savings/may-sign.ts → 0 | 1
 live/rooms/savings/reading.ts → 4 | 5
@@ -14050,6 +14062,7 @@ ui/rooms/pay/bring.tsx → 2 | 3
 ui/rooms/pay/invoice.tsx → 0 | 6
 ui/rooms/pay/laptop.tsx → 0 | 1
 ui/rooms/pay/parts.tsx → 30 | 15
+ui/rooms/pay/pay-from.tsx → 0 | 2
 ui/rooms/pay/phone.tsx → 2 | 2
 ui/rooms/pay/received-invoice.ts → 1 | 2
 ui/rooms/pay/shop-pay.tsx → 0 | 15
