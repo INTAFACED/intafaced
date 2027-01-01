@@ -1,9 +1,32 @@
-const T0=Date.now(); const say=(n,x)=>print(((Date.now()-T0)/1000).toFixed(0)+'s',n,String(x??'').replace(/\s*\n\s*/g,' | ').slice(0,900));
-const step=async(n,f)=>{try{say('OK '+n,await f());}catch(e){say('BAD '+n,String(e?.message??e).slice(0,500));}};
-const text=(p)=>p.evaluate(()=>document.body.innerText); const book=async()=>kit.bookLine(await kit.venueBook(user));
-const lt = await home('laptop'); const ph = await home('phone');
-await step('pay yourself', async () => { await ph.page.goto('https://app.local-test.invalid/money'); await kit.settlePage(ph.page); await ph.page.getByText(/^Pay yourself/).first().tap(); await kit.settlePage(ph.page); return ph.page.url() + ' ' + await text(ph.page); }); await ph.snap('payyourself');
-await step('lt payself', async () => { await lt.page.goto(ph.page.url()); await kit.settlePage(lt.page); return await text(lt.page); });
-await step('order types', async () => { await lt.go('/trade/futures'); return lt.page.locator('form.orderForm').first().evaluate((f) => [...f.querySelectorAll('button,select,[role=combobox]')].map((x) => x.ariaLabel || x.innerText).join(' ~ ')); });
-for (const q of ['if btc goes above 61000 buy $500 stop 59000', 'buy btc above 61000 stop 59000', 'buy eth $1000 between 2950 and 2800 in 4 orders', 'ladder eth 2950 to 2800', 'note to self']) { await step(q, () => lt.ask(q)); await lt.page.keyboard.press('Escape'); }
-say('phone pushes', JSON.stringify(kit.phone()));
+const step = async (n, f) => { try { print('OK ' + n, String((await f()) ?? '').slice(0, 1100)); } catch (e) { print('BAD ' + n, String(e?.message ?? e).slice(0, 400)); } };
+const lt = await home('laptop');
+const ph = await home('phone');
+await step('sentence', () => lt.ask('long btc risk $100 stop 58000'));
+await step('enter', async () => {
+  await lt.page.keyboard.press('Enter');
+  await lt.page.waitForTimeout(2000);
+  return lt.page.evaluate(() => [...document.querySelectorAll('dialog[open],[role=dialog]')].filter((x) => x.innerText).map((x) => x.innerText).join(' || '));
+});
+await lt.snap('risk-review');
+await step('press', () => kit.pressable(lt.page));
+await step('ph sentence', () => ph.ask('long btc risk $100 stop 58000'));
+await step('ph press', () => kit.pressable(ph.page));
+await ph.snap('ph-risk');
+await step('ph loss', async () => {
+  await ph.page.goto('https://app.local-test.invalid/coin/BTC');
+  await kit.settlePage(ph.page);
+  await ph.page.getByRole('button', { name: 'Long', exact: true }).tap();
+  await ph.page.getByRole('button', { name: 'Loss', exact: true }).tap();
+  await ph.page.waitForTimeout(800);
+  return kit.pressable(ph.page);
+});
+await step('ph fill', async () => {
+  const s = ph.page.getByRole('dialog').last();
+  await s.getByRole('textbox', { name: /^Loss/ }).fill('100');
+  await s.getByRole('textbox', { name: /^Auto-sell, a price/ }).fill('58000');
+  await ph.page.waitForTimeout(1000);
+  await s.getByRole('button', { name: 'Review', exact: true }).tap();
+  await ph.page.waitForTimeout(1500);
+  return kit.squash(ph.page.getByRole('dialog').last());
+});
+await ph.snap('ph-loss');
