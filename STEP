@@ -1,3 +1,0 @@
-const seen=[]; page.on('response', async r => { if (/bankPay/.test(r.url())) seen.push(r.status()+' '+r.url().slice(0,160)+' '+(await r.text().catch(()=>'')).slice(0,400)); });
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(800);
-await page.goto(new URL('/my/pay/shop', page.url()).href); await page.waitForTimeout(6000); print(seen.join('\n'));
