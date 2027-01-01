@@ -1,8 +1,3 @@
-const p = mp, row = (x, n) => x.locator('.k-list .y-row', { hasText: n }).first(), box = (x) => x.locator('.k-set').last().locator('.k-in');
-const shot = async (x, name) => { const d = await x.screenshot({ type:'jpeg', quality: 70, scale: 'css' }); print('PIC ' + name + ' ' + d.toString('base64').length); return d; };
-await row(p,'Withdraw').click(); await p.waitForTimeout(1200); print('W0', (await box(p).innerText()).replace(/\n+/g,' / '));
-await box(p).getByLabel('Amount').fill('200.01'); await p.waitForTimeout(700); print('OVER', (await box(p).innerText()).replace(/\n+/g,' / '));
-await box(p).getByRole('button',{name:'Review'}).click(); await p.waitForTimeout(7000); print('OVER REVIEW', (await box(p).innerText()).replace(/\n+/g,' / '));
-const keep = T.page; T.page = p; await T.snap('phone-over').catch((e)=>print(String(e))); T.page = keep;
-await box(p).getByLabel('Amount').fill('20'); await box(p).getByRole('button',{name:'Review'}).click(); await p.waitForTimeout(7000); print('WITHIN', (await box(p).innerText()).replace(/\n+/g,' / '));
-await hold(p, /Hold to withdraw/); await p.waitForTimeout(16000); print('BACK', await say(p, 500));
+const p = mp, box = (x) => x.locator('.k-set').last().locator('.k-in');
+await box(p).getByLabel('Amount').fill('180.01'); await p.waitForTimeout(500); await box(p).getByRole('button',{name:'Review'}).click(); await p.waitForTimeout(7000); await hold(p, /Hold to request withdrawal/); await p.waitForTimeout(16000); print('ASKED', await say(p, 700));
+const keep = T.page; T.page = p; await k(p).evaluate((x)=>x.scrollIntoView()); await T.snap('phone-asked').catch((e)=>print(String(e))); T.page = keep;
