@@ -1,8 +1,6 @@
-print(page.url());
-await page.keyboard.press('Control+k'); await kit.wait(500);
-await page.keyboard.type('long btc risk $100 stop 2%',{delay:20}); await kit.wait(1500);
-print(await t.snap('03-search-risk'));
-await page.keyboard.press('Enter'); const t0=Date.now(); await kit.wait(2000);
-print(await t.snap('04-after-enter'));
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-2600));
-print(String(await kit.pressable(page)).slice(-1500));
+if(!(await page.getByRole('button',{name:/Confirm buy/}).count())){ await page.keyboard.press('Control+k');await kit.wait(400);await page.keyboard.type('long btc risk $100 stop 2%',{delay:15});await kit.wait(1200);await page.keyboard.press('Enter');await page.getByRole('button',{name:/Confirm buy/}).waitFor({timeout:8000}).catch(()=>{}); }
+print(await t.snap('05-review'));
+const b=page.getByRole('button',{name:/Confirm buy/}); const t0=Date.now(); await b.click({timeout:5000});
+for(const w of [300,900,2500,6000]){await kit.wait(Math.max(0,w-(Date.now()-t0)));print(Date.now()-t0,(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500));}
+print(await t.snap('06-after-confirm'));
+print(kit.bookLine(await kit.venueBook(user)));
