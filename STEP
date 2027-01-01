@@ -1,5 +1,4 @@
 const txt = async (n=900) => (await page.locator('main, body').first().innerText()).replace(/\s+/g,' ').slice(0,n);
-await page.getByRole('button', { name: 'Turn on savings', exact: true }).click();
-for (let i=0;i<20;i++){ await page.waitForTimeout(3000); const s=await txt(1500); if(/Deposited|Moved in|came|\$59/.test(s) && !/Saving…/.test(s) && i>5) break; }
-print(await txt(1800));
-await t.snap('savings-on');
+await page.goto(new URL('/pay/shop', page.url()).href); await page.waitForTimeout(5000);
+print(page.url(), await txt(1500));
+await t.snap('shop-scan');
