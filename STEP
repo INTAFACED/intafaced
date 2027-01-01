@@ -1,4 +1,1 @@
-await page.evaluate(() => { const was = URL.createObjectURL; window.files = []; URL.createObjectURL = (x) => { x.text().then((text) => window.files.push(text)); return was(x); }; });
-await page.getByRole('button', { name: 'Close the day' }).click(); print('CLOSED', await until(page, /Day 1 ·/), (await words(page)).slice(50, 450)); await kit.wait(400); await t.snap('2-closed');
-await page.getByRole('button', { name: /Save day 1/ }).click(); await kit.wait(1500); print('SAID', /Saved/.test(await words(page))); await page.getByRole('button', { name: 'Save this month' }).click(); await kit.wait(1500); print((await page.evaluate(() => window.files)).join('\n-----\n'));
-const s = await home('phone'), sp = s.page; await sp.goto(new URL('/my/shop/book', page.url()).href); await until(sp, /Day 1/); await kit.wait(500); await s.snap('3-book-phone'); print('WIDE', await sp.evaluate(() => [document.documentElement.scrollWidth, innerWidth]));
+print(page.url(), (await page.title())); print(await t.long('ETH', 200, { stop: false })); print(await t.close('ETH'));

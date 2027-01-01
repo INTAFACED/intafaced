@@ -38,91 +38,27 @@ export const room = async (name) => {
 };
 
 const LEFT_OUT = '(left out)';
-const HEADERS = String.raw`(?:proxy-)?authorization|(?:set-)?cookie|x-[\w-]*(?:key|token|secret|auth|session)[\w-]*`;
-const GAP = String.raw`(?:\s|\\+[nrt])*`;
 /** Up to the end of the line, also where the whole text was put into JSON and its line ends are written out. */
-const HEADER = new RegExp(String.raw`\b(${HEADERS})(\\*"?\s*[:=]\s*)(?!\s|\[?${GAP}\\*["'])(?:(?!\\+[nr"])[^\n\r"])+`, 'gi');
-/** The same headers as data, up to where the value opens: `"cookie":"`, `"set-cookie":["`, `["cookie","`, and `{"name":"…","value":"` of any cookie or header. */
-const AS_DATA = new RegExp(
-  [
-    String.raw`(?:\b(?:${HEADERS})\\*["']?${GAP}[:=]${GAP}(?<list>\[${GAP})?`,
-    String.raw`(?<=["'])(?:${HEADERS})\\*["']${GAP},${GAP}`,
-    String.raw`\bname\\*["']?${GAP}:${GAP}\\*["'](?<name>[^\s"'\\]*)\\*["']${GAP},${GAP}\\*["']?value\\*["']?${GAP}:${GAP})(?<open>\\*["'])`,
-  ].join('|'),
-  'gi',
-);
-/** A pair whose value stays: a plain header, or a sum, a word, a sentence or an address under a name that promises no secret. */
-const PLAIN_HEADER = /^(?::\w+|accept[\w-]*|content-[\w-]+|cache-control|date|etag|host|origin|sec-[\w-]+|server|user-agent|vary)$/i;
-const SECRET_NAME = /cookie|auth|token|secret|sess|csrf|passw|jwt|api[_-]?key|\bsid\b/i;
-const PLAIN = /^(?:[-+]?\$?[\d.,]+%?|[a-z]{1,12}|0x[\da-f]{40}|[^=;]*\s[^=;]*)$/i;
-/** After such a value the pair ends or goes on with something that no cookie has. Where that was cut off, nobody can tell. */
-const NO_COOKIE = new RegExp(
-  String.raw`\\*["']${GAP}(?:\}|,${GAP}\\*["']?(?!(?:domain|path|expires|httpOnly|secure|sameSite)\b)\w+\\*["']?${GAP}:)`,
-  'iy',
-);
-const NEXT = new RegExp(String.raw`\\*["']${GAP},${GAP}(\\*["'])`, 'y');
-const sticky = (pattern, text, at) => ((pattern.lastIndex = at), pattern.exec(text));
-/** Where a value that was opened by `open` ends. A quote inside it has more backslashes; one with fewer closes what is around it, so the value was cut off. */
-function closes(text, from, open) {
-  const deep = open.length - 1;
-  for (const { 0: found, 1: slashes, index } of text.slice(from).matchAll(new RegExp(`(\\\\*)${open.at(-1)}|\\n`, 'g'))) {
-    if (found === '\n' || slashes.length < deep) return { end: from + index, whole: false };
-    if ((slashes.length - deep) % (2 * deep + 2) === 0) return { end: from + index + slashes.length - deep, whole: true };
-  }
-  return { end: text.length, whole: false };
-}
-function withoutData(text) {
-  let [out, done] = ['', 0];
-  for (let m; (m = sticky(AS_DATA, text, AS_DATA.lastIndex));) {
-    const from = AS_DATA.lastIndex;
-    const { list, name, open } = m.groups;
-    let { end, whole } = closes(text, from, open);
-    for (let next; list && whole && (next = sticky(NEXT, text, end));) ({ end, whole } = closes(text, NEXT.lastIndex, next[1]));
-    const plain =
-      name !== undefined &&
-      whole &&
-      !SECRET_NAME.test(name) &&
-      sticky(NO_COOKIE, text, end) &&
-      (PLAIN_HEADER.test(name) || PLAIN.test(text.slice(from, end)));
-    if (end === from || plain) continue;
-    out += text.slice(done, from) + LEFT_OUT;
-    done = AS_DATA.lastIndex = end;
-  }
-  return out + text.slice(done);
-}
+const HEADER =
+  /\b((?:proxy-)?authorization|(?:set-)?cookie|x-[\w-]*(?:key|token|secret|auth|session)[\w-]*)(\\*"?\s*[:=]\s*)(?:(?!\\+[nr"])[^\n\r"])+/gi;
 const NAMED = /((?:access|refresh|session|id|csrf|api|auth)[_-]?(?:token|key)|password|secret)(\\*"\s*:\s*\\*")[^"\\]+/gi;
 const BEARER = /\bbearer\s+(?=[\w.~+/=-]*[\d._=-])[\w.~+/=-]{4,}/gi;
 const SIGNED = /\beyJ[\w-]*(?:\.[\w-]*){0,2}/g;
 /** What a walk says is public, and the message of a request that failed holds its headers. A token is left out, also one that was cut off. */
 export const unspoken = (text) =>
-  withoutData(String(text))
+  String(text)
     .replace(HEADER, `$1$2${LEFT_OUT}`)
     .replace(NAMED, `$1$2${LEFT_OUT}`)
     .replace(BEARER, `Bearer ${LEFT_OUT}`)
     .replace(SIGNED, LEFT_OUT);
 /** What one step prints, and all of it so far. */
-export const teller = (wallets = new Set()) => {
+export const teller = () => {
   let all = '';
   return {
     print: (...said) => void (all += unspoken(`${said.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ')}\n`)),
-    said: () => {
-      // The same tester can appear in full or abbreviated on the three layouts.
-      const written = new Set(wallets);
-      for (const address of wallets)
-        for (const [left, right] of [
-          [6, 4],
-          [8, 6],
-          [10, 6],
-        ])
-          written.add(address.slice(0, left) + '…' + address.slice(-right));
-      return all.replace(/0x(?:[0-9a-f]{40}|[0-9a-f]{4,8}…[0-9a-f]{4,6})/gi, (address) =>
-        written.has(address.toLowerCase()) ? '[tester]' : address,
-      );
-    },
+    said: () => all,
   };
 };
-/** One part of the trader's day (day.mjs), for somebody who walks it by hand. */
-export const day = async (...asked) => (await import('./day.mjs')).day(...asked);
 export const why = (e) =>
   unspoken(e?.message ?? e)
     .split('\n')[0]
@@ -213,25 +149,6 @@ export async function price(coin, to) {
   });
   if (!r.ok) fail(`the price of ${coin} can't be moved to ${to}: only a walk with --own-prices has prices of its own`);
   await wait(3000);
-}
-/** Moves what a long pays an hour in a walk with --own-prices: `kit.funding('ETH', '0.0002')` is 0.02 %. */
-export async function funding(coin, rate) {
-  const r = await fetch(`${here.exchange}/test/set-funding`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ symbol: `${coin}-PERP`, rate: String(rate) }),
-  });
-  if (!r.ok) fail(`the funding of ${coin} can't be ${rate}: only a walk with --own-prices has a market of its own`);
-  await wait(3000);
-}
-/** What the phones of this walk's people got, the oldest first. No message leaves the machine (services/svc-notify/src/channels/test-outbox.ts). */
-export function phone() {
-  const file = path.join(here.state, 'push-outbox.log');
-  const lines = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean) : [];
-  return lines.map((line) => {
-    const { kind, title, body, quiet, href } = JSON.parse(line.replace('LOCAL-TEST ', ''));
-    return { kind, title, body, quiet, href };
-  });
 }
 export const bookLine = ({ orders, positions }) =>
   `the exchange holds ${positions.map((p) => `${p.side} ${p.size} ${p.symbol}`).join(', ') || 'no position'} and ${
@@ -556,19 +473,14 @@ export async function signUp(t, who) {
   const fill = (name, value) => field(p, name).fill(value);
   await p.goto(`${PUBLIC}/register`);
   await fill('Email', who.email);
-  await btn(p, 'Send code').click();
-  await fill('6-digit code', await t.mailedCode(who.email, 'signup-code'));
-  // Main's tester also opens older app revisions. Match one complete form, never a mixture of the two.
-  const legal = field(p, 'Full legal name');
-  const previous = field(p, 'Full name, as on your papers');
-  await legal.or(previous).waitFor();
-  const current = await legal.isVisible();
-  await (current ? legal : previous).fill('TEST Walk Person');
-  await fill(current ? 'Birth date · DDMMYYYY' : 'Born: day month year', '01051990');
-  for (const list of ['Nationality', current ? 'Country of residence' : 'Country you live in']) await field(p, list).selectOption('DE');
+  await btn(p, 'Send me a code').click();
+  await fill('The 6 digits', await t.mailedCode(who.email, 'signup-code'));
+  await fill('Full name, as on your papers', 'TEST Walk Person');
+  await fill('Born: day month year', '01051990');
+  for (const list of ['Nationality', 'Country you live in']) await field(p, list).selectOption('DE');
   await p.getByRole('radio', { name: 'No', exact: true }).check();
   await fill('Choose a password', who.password);
-  await btn(p, current ? 'Create account' : 'Open my account').click();
+  await btn(p, 'Open my account').click();
   await letIn(p, 'after "About you"');
 }
 export async function signIn(t, who) {
@@ -579,9 +491,9 @@ export async function signIn(t, who) {
   await field(p, 'Email, phone or handle').fill(who.email);
   await field(p, 'Password').fill(who.password);
   await btn(p, 'Sign in').click();
-  const asks = p.getByRole('heading', { name: 'Verify this browser', exact: true });
+  const asks = p.getByRole('heading', { name: 'New on this browser', exact: true });
   await Promise.race([asks.waitFor(), p.waitForURL((u) => !u.pathname.startsWith('/login'))]).catch(noop);
-  if (await asks.isVisible()) await field(p, '6-digit code').fill(await t.mailedCode(who.email, 'new-device-code', before));
+  if (await asks.isVisible()) await field(p, 'The 6 digits').fill(await t.mailedCode(who.email, 'new-device-code', before));
   await letIn(p, 'after the password');
   await t.settle();
 }
