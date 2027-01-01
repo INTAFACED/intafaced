@@ -1,0 +1,3 @@
+print(await t.long('BTC', 1000));
+print(await t.close('BTC'));
+for (const q of ['my last trade','worst trade','win rate','how much did i make on btc today','how much btc do i have']) { await t.ask(q); await page.waitForTimeout(1500); print(q, '=>', (await page.locator('body').innerText()).slice(0, 0)); await t.snap(q.replace(/ /g,'-')); }
