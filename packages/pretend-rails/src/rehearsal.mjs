@@ -11,10 +11,27 @@
  *   node rehearsal.mjs <book file> daily            it knows a number only for a day: on the next one the same number is another payment
  *   node rehearsal.mjs <book file> quiet            it says nothing about a margin of ours, so there is none
  *   node rehearsal.mjs <book file> hides 100       its rupiah rate is so many hundredths of a percent worse than the market's, and it doesn't say so
+ *   node rehearsal.mjs <book file> slow 68 150      a payment takes so many seconds, and after so many it is in doubt
+ *   node rehearsal.mjs <book file> back <number>    that payment arrived, and now its rupiah come back
  *   node rehearsal.mjs <book file> over              all of it ends, except the clock and the rupiah */
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { rupiahBook } from './rupiah.mjs';
+
+/** The exam measures how long this partner takes, and this is what came out. */
+const DOUBT_MS = 20_000;
+
+/** The rupiah of a payment that had arrived lie here again. */
+function takeBack(db, ref, now) {
+  // One that knows a number only for a day has it with that day.
+  const order = db
+    .prepare("SELECT ref,terms FROM orders JOIN journal USING(ref) WHERE state='arrived' AND (ref=?1 OR ref LIKE ?1||'-____-__-__')")
+    .get(ref);
+  if (!order) throw new Error('That payment hasn’t arrived.');
+  ref = order.ref;
+  db.prepare("INSERT INTO journal(ref,at,state) VALUES(?,?,'returned')").run(ref, now);
+  rupiahBook(db, () => now).back(ref, JSON.parse(order.terms).minor, 'returned');
+}
 
 export function rehearsal(db, clock) {
   db.exec('CREATE TABLE IF NOT EXISTS rehearsals(what TEXT NOT NULL,op TEXT NOT NULL,times INTEGER NOT NULL,PRIMARY KEY(what,op))');
@@ -27,6 +44,11 @@ export function rehearsal(db, clock) {
     isDaily: () => Boolean(db.prepare("SELECT 1 FROM rehearsals WHERE what='daily'").get()),
     isQuiet: () => Boolean(db.prepare("SELECT 1 FROM rehearsals WHERE what='quiet'").get()),
     isNow: (what, op) => once.run(what, String(op)).changes > 0,
+    /** How long a payment to a shop takes, and after how long it is in doubt. Milliseconds. */
+    slow() {
+      const of = (op) => db.prepare("SELECT times FROM rehearsals WHERE what='slow' AND op=?").get(op)?.times;
+      return { takes: of('takes') ?? 0, doubt: of('doubt') ?? DOUBT_MS };
+    },
     /** What its statement says, with the figures that are wrong on purpose. */
     statement(said) {
       const wrong = new Map(
@@ -50,11 +72,13 @@ export function rehearsal(db, clock) {
       if (what === 'wrong' && /^[a-z0-9_-]{1,96}$/.test(rest[0] ?? '')) return void set(what, rest[0], n(rest[1]));
       if (what === 'silent') return void set(what, '', Date.now() + n(rest[0]) * 1000);
       if (what === 'hides' && n(rest[0]) < 5_000) return void db.prepare('UPDATE rate SET hides=? WHERE id=1').run(n(rest[0]));
+      if (what === 'slow') return void [set(what, 'takes', n(rest[0]) * 1000), set(what, 'doubt', n(rest[1]) * 1000)];
+      if (what === 'back' && /^[a-z0-9_-]{1,96}$/.test(rest[0] ?? '')) return takeBack(db, rest[0], clock());
       if (what === 'daily' || what === 'quiet') return void set(what, '', 1);
       if (what === 'clock') return void db.prepare('UPDATE clock SET offset=offset+? WHERE id=1').run(n(rest[0]));
       if (what === 'forget') return void db.exec('DELETE FROM codes; DELETE FROM journal; DELETE FROM orders');
       if (what === 'over') return void db.exec('DELETE FROM rehearsals; UPDATE rate SET hides=0');
-      throw new Error('leave, lose, deaf, silent, clock, wrong, forget, daily, quiet, hides or over');
+      throw new Error('leave, lose, deaf, silent, clock, wrong, forget, daily, quiet, hides, slow, back or over');
     },
   };
 }

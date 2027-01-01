@@ -5,6 +5,14 @@ import { randomUUID } from 'node:crypto';
 import { NoAnswer } from './wire.mjs';
 
 const MINUTE = 60_000;
+const SECOND = 1000;
+/** So many payments say how long one takes. */
+const TIMED = 20;
+/** Nobody waits longer at a till, and svc-bank takes no partner that wants more (`DOUBTS` in `rail.rs`). */
+const LONGEST = 5 * MINUTE;
+/** What the guard in svc-bank allows (`rate.rs`): a rate so many hundredths of a percent away from the market, and so many percent in all. */
+const APART_BP = 50n;
+const MOST = 2n;
 /** Words that say for good that nobody was paid. */
 const NO = new Set(['missing', 'cancelled', 'stopped', 'refused', 'short']);
 
@@ -46,6 +54,9 @@ async function readFile(ask) {
   }
   return { lines, closing: end };
 }
+
+const seconds = (ms) => `${Math.ceil(ms / SECOND)} s`;
+const sleep = (ms) => new Promise((done) => void setTimeout(done, ms));
 
 /** One sitting: the connection, and what the partner really moved under each of our numbers. `before`: the lines that were in its file already. */
 export function sitting({ ask, hands }, before = new Set()) {
@@ -107,6 +118,7 @@ export function sitting({ ask, hands }, before = new Set()) {
     hands,
     before,
     moved,
+    reversed: new Map(),
     taken: () => taken,
     has,
     leave,
@@ -132,6 +144,44 @@ async function beforeMidnight(s) {
     if (left >= MINUTE) return;
   }
 }
+/** Into the next day, where less than this is left of the present one: its book may be filled up as a day begins. */
+async function clearOfMidnight(s, ms) {
+  if (typeof s.hands.clock !== 'function') return;
+  const { day } = await s.order(1_000);
+  const { nowMs, untilMs } = await s.ask({ op: 'daybook', day, after: '0' });
+  const left = Number(BigInt(untilMs) - BigInt(nowMs));
+  if (left < ms) s.hands.clock(left + SECOND);
+  await s.has();
+}
+/** Waits for what becomes of it. Where the partner's clock can go on by itself, nobody waits for it here. `tick`: after every look. */
+async function endOf(s, o, tick = () => {}) {
+  const until = Date.now() + LONGEST;
+  for (let skipped = 0; ;) {
+    const { state } = await s.ask(s.look(o));
+    if (state === 'arrived' || NO.has(state)) return state;
+    must(Date.now() + skipped < until, 'after five minutes a payment is still on its way');
+    if (typeof s.hands.clock === 'function') {
+      s.hands.clock(SECOND);
+      skipped += SECOND;
+      tick(SECOND);
+    } else await sleep(250);
+  }
+}
+const arrives = async (s, o, tick) => {
+  const state = await endOf(s, o, tick);
+  must(state === 'arrived', `it has enough, and says “${state}” about a payment`);
+};
+/** How long these took, one after the other as they were sent, the quickest first. */
+async function timesOf(s, orders) {
+  const began = Date.now();
+  let skipped = 0;
+  const took = [];
+  for (const o of orders) {
+    await arrives(s, o, (ms) => void (skipped += ms));
+    took.push(Date.now() - began + skipped);
+  }
+  return took.sort((a, b) => a - b);
+}
 const once = (o, less) =>
   must(
     less === -o.minor,
@@ -146,7 +196,7 @@ export const QUESTIONS = [
       const o = await s.order(97_501);
       const less = await s.changes(async () => {
         await s.sendUnheard(o);
-        must((await s.ask(s.look(o))).state === 'arrived', 'it paid, and doesn’t say so when it is asked');
+        await arrives(s, o);
         // Only where it says that a number is good for ever, the same one goes again.
         if (o.ever) must((await s.ask(s.submit(o))).state === 'arrived', 'the same number again isn’t the same payment');
       }, o.ref);
@@ -204,7 +254,8 @@ export const QUESTIONS = [
       const o = await s.order(18_522);
       const less = await s.changes(async () => {
         await s.hold(o);
-        must((await s.ask(s.submit(o))).state === 'arrived', 'it has enough and doesn’t pay');
+        await s.ask(s.submit(o));
+        await arrives(s, o);
         await s.heard(s.cancel(o));
         s.hands.clock(10 * MINUTE);
         const { state } = await s.ask(s.look(o));
@@ -245,6 +296,7 @@ export const QUESTIONS = [
       const paid = await s.changes(async () => {
         await s.hold(o);
         await s.ask(s.submit(o));
+        await arrives(s, o);
       }, o.ref);
       once(o, paid);
       const part = (minor) => ({ op: 'refund', ref: randomUUID(), of: o.ref, owner, minor: String(minor) });
@@ -266,6 +318,105 @@ export const QUESTIONS = [
       );
       must(over === 0n, `${rupiah(over)} more came back than the shop ever got`);
       return `Both parts came back once: ${rupiah(50_003)}.`;
+    },
+  },
+  {
+    asks: 'How long its payments take',
+    needs: [],
+    async sit(s) {
+      await clearOfMidnight(s, 2 * LONGEST);
+      const all = [];
+      const doubts = new Set();
+      for (let n = 0; n < TIMED; n++) {
+        const o = await s.order(1_000 + n);
+        const { state, doubtMs } = await s.hold(o);
+        must(state === 'held', 'it has enough and sets nothing aside');
+        must(/^\d{4,6}$/.test(doubtMs ?? ''), 'it doesn’t say after how long a payment is in doubt');
+        doubts.add(Number(doubtMs));
+        all.push(o);
+      }
+      must(doubts.size === 1, 'it says several times after which a payment is in doubt');
+      const [doubt] = doubts;
+      await Promise.all(all.map((o) => s.ask(s.submit(o))));
+      const took = await timesOf(s, all);
+      for (const o of all) s.wrote(o.ref, -o.minor);
+      const [typical, slow] = [took[TIMED / 2], took[Math.ceil(TIMED * 0.9) - 1]];
+      const says = `One in two takes ${seconds(typical)} or less, and the slowest tenth ${seconds(slow)} or more`;
+      // A quarter more than that, in whole tens.
+      const better = Math.max(20, Math.ceil((slow * 1.25) / SECOND / 10) * 10);
+      must(slow <= doubt, `${says}, and after ${seconds(doubt)} it is in doubt, so people would pay twice. It needs ${better} s`);
+      must(doubt <= LONGEST, `after ${seconds(doubt)} nobody stands at the till any more`);
+      return `${says}. In doubt after ${seconds(doubt)}.`;
+    },
+  },
+  {
+    asks: 'Its price beside the market’s',
+    needs: ['market'],
+    async sit(s) {
+      // Hundredths of a rupiah for a dollar, from a source that isn't the partner.
+      const market = await s.hands.market();
+      let worst = 0n;
+      for (const minor of [20_000n, 45_000n, 250_000n, 1_000_000n]) {
+        const { price } = await s.order(minor);
+        const { perDollar } = await s.ask({ op: 'quote', token: price.token, minor: String(minor) });
+        const its = whole(perDollar, 'its rate') * 100n;
+        const away = its > market ? its - market : market - its;
+        must(away * 10_000n <= market * APART_BP, `it gives ${rupiah(its / 100n)} for a dollar, and the market ${rupiah(market / 100n)}`);
+        const [cents, fee] = [whole(price.debit, 'its price'), whole(price.fee, 'its fee')];
+        must(fee === 0n, 'it asks for a fee beside its price');
+        // In hundredths of a percent over what the rupiah are worth, with every fee in it.
+        const over = ((cents * market - minor * 10_000n) * 10_000n) / (minor * 10_000n);
+        must(
+          cents * market <= minor * 100n * (100n + MOST),
+          `${rupiah(minor)} cost ${Number(over) / 100}% more than at the market’s rate, and ${MOST}% is the most`,
+        );
+        if (over > worst) worst = over;
+      }
+      return `Everything together, at most ${Number(worst) / 100}% over the market.`;
+    },
+  },
+  {
+    asks: 'How it proves that it has paid',
+    needs: ['forge'],
+    async sit(s) {
+      const o = await s.order(27_303);
+      const less = await s.changes(async () => {
+        await s.hold(o);
+        // Whoever isn't the partner says that this one is paid.
+        await s.hands.forge(o.ref);
+        const { state, proof: early } = await s.ask(s.look(o));
+        must(state !== 'arrived' && !early, 'a stranger said that it is paid, and it believed that');
+        await s.ask(s.submit(o));
+        await arrives(s, o);
+        const [first, second] = [await s.ask(s.look(o)), await s.ask(s.look(o))];
+        const { by, receipt } = first.proof ?? {};
+        must(['answer', 'call', 'signature'].includes(by), 'it says that it paid, and not how it proves that');
+        must(/^[A-Za-z0-9-]{6,64}$/.test(receipt ?? ''), 'it gives no number that the shop has too');
+        must(second.proof?.receipt === receipt, 'it gives another number each time it is asked');
+      }, o.ref);
+      once(o, less);
+      return 'A stranger’s word counts for nothing, and a paid one has the number that the shop sees.';
+    },
+  },
+  {
+    asks: 'What it paid comes back later',
+    needs: ['back'],
+    async sit(s) {
+      const o = await s.order(31_009);
+      const gone = await s.changes(async () => {
+        await s.hold(o);
+        await s.ask(s.submit(o));
+        await arrives(s, o);
+      });
+      once(o, gone);
+      const came = await s.changes(async () => {
+        await s.hands.back(o.ref);
+        const { state } = await s.ask(s.look(o));
+        must(state === 'returned', `its rupiah are back, and it says “${state}”`);
+      });
+      must(came === o.minor, `${rupiah(came)} came back of ${rupiah(o.minor)}`);
+      s.reversed.set(o.ref, o.minor);
+      return 'Said as soon as it is asked, and all of it is back.';
     },
   },
   {
@@ -296,8 +447,10 @@ export const QUESTIONS = [
       const less = await s.changes(async () => {
         const held = (await Promise.all(both.map((o) => s.hold(o)))).filter((said) => said.state === 'held').length;
         must(held === 1, held === 0 ? 'neither of them gets it' : 'the same rupiah are set aside for both');
-        const said = await Promise.all(both.map((o) => s.heard(s.submit(o))));
-        const paid = both.filter((_, n) => said[n]?.state === 'arrived');
+        await Promise.all(both.map((o) => s.heard(s.submit(o))));
+        const ends = [];
+        for (const o of both) ends.push(await endOf(s, o));
+        const paid = both.filter((_, n) => ends[n] === 'arrived');
         for (const o of paid) s.wrote(o.ref, -50_000n);
         must(paid.length === 1, `${paid.length} of them are called paid`);
       });
@@ -321,8 +474,12 @@ export const QUESTIONS = [
           `its file has ${its.length} lines for ${ref} (${its.map((line) => rupiah(line.minor)).join(' and ')}), not ${most}`,
         );
       }
-      const others = ours.filter((line) => !s.moved.has(line.ref));
-      const unasked = others.find((line) => ['paid', 'refund'].includes(line.kind));
+      for (const [ref, minor] of s.reversed) {
+        const its = ours.filter((line) => line.ref === ref).map((line) => `${line.kind} ${line.minor}`);
+        must(its.join() === `paid ${-minor},returned ${minor}`, `its file says “${its.join(', ')}” for a payment that came back`);
+      }
+      const others = ours.filter((line) => !s.moved.has(line.ref) && !s.reversed.has(line.ref));
+      const unasked = others.find((line) => ['paid', 'refund', 'returned'].includes(line.kind));
       must(!unasked, `its file has ${rupiah(unasked?.minor ?? 0n)} under ${unasked?.ref}, and nobody asked for that`);
       const less = others.reduce((all, line) => (line.minor < 0n ? all + line.minor : all), 0n);
       must(less === s.taken(), `${rupiah(less - s.taken())} left it by lines that are no payment`);

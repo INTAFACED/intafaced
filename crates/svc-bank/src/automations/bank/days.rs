@@ -155,6 +155,11 @@ WITH ours AS (
   FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.shop_payments s ON s.plan=p.id WHERE o.stage='arrived'
   UNION ALL
   SELECT 'refund',ref::text,minor,gave_ms FROM bank.shop_refunds WHERE gave_ms IS NOT NULL
+  UNION ALL
+  -- Under way, and the partner says so: its rupiah have left it. Or it arrived, and the partner took it back later: two lines there.
+  SELECT x.kind,o.id::text,x.minor,NULL FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.shop_payments s ON s.plan=p.id
+    CROSS JOIN LATERAL (VALUES('paid',-p.minor),('returned',p.minor)) x(kind,minor)
+    WHERE o.stage IN ('accepted','on_way') AND x.kind='paid' OR o.stage='returned'
 ), theirs AS (
   SELECT l.kind,l.ref,l.minor,l.at_ms,CASE WHEN EXISTS(
     SELECT 1 FROM bank.shop_lines b WHERE b.kind=l.kind AND b.ref=l.ref AND b.seq<l.seq) THEN l.seq ELSE 0 END AS again
@@ -198,10 +203,15 @@ SELECT l.ref,f.cents FROM bank.shop_lines l JOIN bank.shop_refunds f ON f.ref::t
     SELECT 1 FROM bank.partner_moves m WHERE m.key='dated-bill:'||f.paid||':refund:'||l.ref AND m.amount*100=f.cents)
 ORDER BY 1";
 
+const UNDER_WAY: &str =
+    "SELECT EXISTS(SELECT 1 FROM bank.shop_lines l JOIN bank.bank_orders o ON o.id::text=l.ref
+  WHERE l.day=$1::text::date AND l.kind='paid' AND o.stage IN ('accepted','on_way'))";
+
 fn named(kind: &str, number: &str, ours: i64, theirs: i64, again: bool) -> String {
     let what = match kind {
         "paid" => format!("Payment {number}"),
         "refund" => format!("Refund {number}"),
+        "returned" => format!("Return of payment {number}"),
         _ => format!("Move {number}"),
     };
     let off = rail::rupiah((ours - theirs).abs());
@@ -307,7 +317,11 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
                 off: 1,
             });
         }
-        let mut waits = false;
+        // A day stays open until each of its payments has its end.
+        let mut waits = tx
+            .query_one(UNDER_WAY, &[&read.day])
+            .map_err(broken)?
+            .get::<_, bool>(0);
         for one in share::unexplained(tx, &read.day, (read.since, read.until), now - SETTLES_MS)? {
             match one {
                 Some((about, says, off)) => gaps.push(Found { about, says, off }),
