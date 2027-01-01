@@ -114,6 +114,7 @@ import { clockTime, dayDate } from '../../base/shared';
 import { prices, TRADES_LATE, usePrices, useUnsure } from '../../base/prices';
 import { HandsContext, type Hands } from './parts';
 import { cap, keys } from '../../base/keys';
+import { Feedback } from '../../base/feedback';
 import { DeskEntry, DeskSeat, DeskSize, isSearchKey, type SearchSelection } from '../../base/desk-entry';
 
 function modalLater<P extends object>(load: () => Promise<ComponentType<P>>) {
@@ -481,6 +482,7 @@ function Top() {
         <kbd>K</kbd>
       </button>
       <div className="status">
+        <Feedback />
         {p.borrowed ? <Whose /> : <Mode />}
         {/* The words beside it say whose account this is. */}
         <button

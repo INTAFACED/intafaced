@@ -80,6 +80,15 @@
     opacity 0.18s linear,
     scale 0.26s var(--ease);
 }
+.over .feedback {
+  position: absolute;
+  right: 52px;
+  top: 16px;
+  --bh: 28px;
+  --bf: 12px;
+  --bp: 10px;
+  z-index: 3;
+}
 .over .ov-x {
   position: absolute;
   right: 14px;

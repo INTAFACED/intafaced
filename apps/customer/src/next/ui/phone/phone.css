@@ -2524,6 +2524,28 @@ body {
     }
   }
 }
+/* The beta's own button: in the first line of Home, beside the name of a room, and beside the cross of a page. */
+.ph .feedback {
+  --bh: 28px;
+  --bf: 12px;
+  --bp: 10px;
+}
+.ph .top .feedback {
+  margin-left: auto;
+  & + * {
+    margin-left: 0;
+  }
+}
+.ph .lead-in .feedback {
+  position: absolute;
+  right: 10px;
+  top: 28px;
+}
+.ph .sh-head .feedback {
+  position: absolute;
+  right: 52px;
+  top: 17px;
+}
 .ph .sh-x {
   position: absolute;
   right: 7px;
