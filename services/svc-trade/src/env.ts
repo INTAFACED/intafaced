@@ -115,6 +115,8 @@ export const tradeEnvSchema = serviceEnvSchema
       TRADE_QUANT_LIVE_HEARTBEAT_MS: z.string().default(''),
       /** `on`: a tested strategy may trade by itself on practice money, on an account of its own. Blank: none starts, and nobody gets such an account. */
       TRADE_STRATEGY_RUNS: z.enum(['', 'on']).default(''),
+      /** The login such a strategy trades with, which can't raise its limits (quant/live-run/ideas-login.ts). Blank: the service's own, and outside a test stack no strategy trades then. */
+      TRADE_IDEAS_DATABASE_URL: z.union([z.literal(''), z.string().url()]).default(''),
       /** `on`: where the exchange takes no order from a wallet itself, somebody whose account is frozen confirms once and our service closes for them, for five minutes (venue/closing-key.ts). Blank: a freeze refuses every key. */
       TRADE_CLOSE_WHILE_FROZEN: z.enum(['', 'on']).default(''),
       /** Owner value: the largest order such a strategy may send, whatever its person allows. Blank refuses every start quant.signal_order_bound. */

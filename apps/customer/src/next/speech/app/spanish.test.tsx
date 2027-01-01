@@ -53,7 +53,7 @@ it('no text that moves money says the opposite, and none is called like a coin',
       [/\bliquidat/i, /\bliquid/i],
     ],
     time =
-      /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b|\bthem short\b|\bshort pages\b|\bended short\b|\bcut short\b|\bshort of\b|\bshort word\b|^You’re\s+short for the bills\b|\b(bills are|money is)\s+short$|\bshort (for ,|in free )|\bbeen\s+short\b|\bis \$\s*short\b|^\s*short$|^— |\b(is|are)\s+short( together|[.,]| —)/i,
+      /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b|\bthem short\b|\bshort pages\b|\bended short\b|\bcut short\b|\bshort of\b|\bshort word\b|^You’re\s+short for the bills\b|^Money outside trading is\s+short for your bills\b|\bis still short \(|\bbill falls short\b|\b(bills are|money is)\s+short$|\bshort (for ,|in free )|\bbeen\s+short\b|\bis \$\s*short\b|^\s*short$|^— |\b(is|are)\s+short( together|[.,]| —)/i,
     /** In an order book a bid buys and an ask sells. Everywhere else somebody asks for something. */
     book = /^(?:[▲▼] |\{n\} )?(Bid|Ask)s?( \{(?!name|length)|, average|$)|\bbids?\b.*\basks?\b/i,
     wrong = rows.filter(({ en: whole, es: said }) => {
@@ -143,6 +143,34 @@ it('a network is never said as a day', () => {
     'Llega el 3 ene',
     'Llega el viernes',
     'Llega en Base Sepolia',
+  ]);
+});
+// Catches: "Llegan Sacar 100 USDC de trading. 99 USDC", one sentence said in the middle of the other, and "El stop loss el BTC cubre 0.4 de 1".
+it('what is filled in never reaches into the sentence or the label beside it', () => {
+  const near = saidBy({
+    '{many} arrives.': 'Llegan {many}.',
+    'Take {many} out.': 'Sacar {many}.',
+    '{many} fee': 'comisión de {many}',
+    'It fell on {day}': 'Cayó el {day}',
+    'Lost {cash} since {clock}.': 'Perdiste {cash} desde las {clock}.',
+    'BTC covers {a} of {b}.': 'BTC cubre {a} de {b}.',
+    'Not sent: {many}': 'Sin enviar: {many}',
+    'Pay {name}': 'Pagar a {name}',
+  });
+  expect(
+    [
+      'Take 100 USDC out. 99 USDC arrives.',
+      'Not sent: 99 USDC · 1 USDC fee',
+      'Lost $4 since 08:00.',
+      'Pay the former @ana, and nothing else',
+      'It fell on BTC covers 0.4 of 1. 50% lower',
+    ].map(near),
+  ).toEqual([
+    'Sacar 100 USDC. Llegan 99 USDC.',
+    'Sin enviar: 99 USDC · comisión de 1 USDC',
+    'Perdiste $4 desde las 08:00.',
+    'Pay the former @ana, and nothing else',
+    'It fell on BTC covers 0.4 of 1. 50% lower',
   ]);
 });
 it('a day keeps its figures', () => {

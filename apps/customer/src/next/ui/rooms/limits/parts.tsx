@@ -7,7 +7,7 @@ import { FROZEN } from '../../../base/stopped.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Dec, Refused, Time } from '../../../plug.ts';
 import type { LimitsPart, Paid, Ward } from '../../../plug/rooms/limits.ts';
-import { cash, day, hour, useKnown, usePlug } from '../../columns/kit.tsx';
+import { cash, day, hour, useKeepsSpending, useKnown, usePlug } from '../../columns/kit.tsx';
 import { brief, canUse, Chips, Letter, Sum, useOne } from '../family.tsx';
 
 const DAY = 86_400_000;
@@ -74,8 +74,6 @@ export function Daily({ engine, head }: LimitsNow): JSX.Element {
     </>
   );
 }
-/** Whether something of theirs still lies in Spending. New dollars lie in their own wallet. */
-const useKeepsSpending = (): boolean => !!useKnown(usePlug().money?.places)?.some((one) => one.where === 'spending');
 function Used({ ward, frozen }: { ward: Ward; frozen: boolean }): JSX.Element {
   const { left } = ward,
     [first] = ward.frees,

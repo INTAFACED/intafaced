@@ -772,6 +772,9 @@ export default {
   'Interest is charged every hour until you repay. The page shows the rate for a year and what that makes a day. The rate can change while the loan stands.':
     'El interés se cobra cada hora hasta que devuelvas el préstamo. La página muestra la tasa de un año y cuánto es al día. La tasa puede cambiar mientras el préstamo sigue.',
   'Pay it back': 'Devuélvelo',
+  'When a shop costs more than you have': 'Cuando un comercio cuesta más de lo que tienes',
+  'Under **Loan at checkout**, say the most you want to owe and press **Turn on**. A shop payment you can’t cover then offers a loan for just what is missing. Your wallet, savings and free dollars in Trading go first. You see what it costs and sign each one.':
+    'En **Loan at checkout**, di cuánto quieres deber como máximo y presiona **Turn on**. Un pago en un comercio que no puedes cubrir te ofrece entonces un préstamo solo por lo que falta. Primero van tu billetera, tus ahorros y los dólares libres en Trading. Ves cuánto cuesta y firmas cada uno.',
   'Under **Repay**, type an amount or press **Repay all**. It is paid from free dollars in Trading. Your coins are released as you repay. There is no date by which you have to.':
     'En **Devolver**, escribe un importe o pulsa **Devolver todo**. Se paga con dólares libres de Trading. Tus monedas se liberan a medida que devuelves. No hay fecha límite.',
   'You can lose your coins.': 'Puedes perder tus monedas.',

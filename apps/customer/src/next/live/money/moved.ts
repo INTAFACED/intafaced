@@ -77,6 +77,8 @@ export interface Moved {
   readonly creditedAt?: Time | null;
   /** Paid by name or over a link, or for their own key's fees: `other` is an address that nobody chose, and nobody is offered it to send to. */
   readonly between?: true;
+  /** It went to their own main key, which pays the network's fees with it. Still theirs, and counted in no total, as what is `apart`. */
+  readonly toOwnKey?: true;
   /** What it bought stands on a page of its own: its place after `/my/`, "passes/<number>". */
   readonly opens?: string;
   /** The row of the service that knows how far it is. */
@@ -960,7 +962,7 @@ export function movedOf(all: Lists): Moved[] {
         ...(to === 'trading' ? { creditedAt: null } : {}),
         kind: swap ? 'swap' : door ? 'own' : one.way,
         to,
-        what: swap || door ? 'transfer' : one.way === 'in' ? 'deposit' : 'withdrawal',
+        what: swap || door || forFees ? 'transfer' : one.way === 'in' ? 'deposit' : 'withdrawal',
         state: one.failed ? 'failed' : flies ? 'on its way' : 'done',
         words: one.failed
           ? `${one.amount} ${asset} didn’t leave your wallet`
@@ -985,7 +987,7 @@ export function movedOf(all: Lists): Moved[] {
         amount: str(door && !swap && amount < ZERO ? -amount : amount),
         where: (back ? own : null) ?? 'wallet',
         other: door || swap ? null : one.with,
-        ...(forFees ? { name: 'your main key', between: true as const } : {}),
+        ...(forFees ? { name: 'your main key', between: true as const, toOwnKey: true as const } : {}),
         // a deposit the exchange hasn't seen yet is still the person's, and is counted as on its way
         legs:
           one.failed || !one.sure

@@ -8,6 +8,7 @@ import { plain } from './match.ts';
 import { lacking } from './over-time.ts';
 import { placesNamed } from './room-names.ts';
 import { soundsLikeQuestion } from './shared-words.ts';
+import { manualNamed } from '../manual.ts';
 
 /** Words traders use for the same thing. A word finds everything its line finds. */
 const SAME = `
@@ -149,8 +150,8 @@ export function closeBy(s: Seen, typed: string): Group[] {
   for (const p of s.places())
     if (!p.exactScan) {
       const score = near(asked, p.title, `${p.also ?? ''} ${(p.called ?? []).join(' ')}`);
-      // A page that explains stands under everything that can be done.
-      add(placeRow(s, p), p.kind === 'manual' ? Math.min(score, 0.5) : score);
+      // A page that explains stands under everything that can be done, and the one with these very words above the other pages.
+      add(placeRow(s, p), p.kind === 'manual' ? Math.min(score, manualNamed(p.id, typed) ? 0.5 : 0.4) : score);
     }
   for (const x of steps(s)) add(x.row, near(asked, x.row.title, x.also));
   for (const x of deeds(s, names)) if (!x.about) add(x.row, near(asked, x.row.title, x.names.words.join(' ')));

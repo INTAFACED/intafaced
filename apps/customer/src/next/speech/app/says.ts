@@ -12,6 +12,8 @@ const ENGLISH_WORD = /(?:^|[\s(“"‘/])[a-z]{2,}/;
 /** A word that stands for something else is no name either: "It has no stop" isn't about a coin called It. */
 const PRONOUN =
   /(?:^|\s)(?:It|They|This|That|These|Those|You|We|One|Both|Each|None|Nothing|Nobody|The|Your|Its|Their|Our)$|^(?:The|Your|Its|Their|Our|This|That|No)\s/;
+/** A sentence that ends and another one that begins: what is filled in holds no such place. */
+const REACHES = /(?:\p{L}{2}|\d)[.?!] [\p{Lu}\d$]/u;
 const GAP = /\{(\w+)\}/g;
 /** "0x1111…1111", "@test_ana" and "an•••@mail.com": what stands in them is no word. */
 const ADDRESS = /\b0x\w*…?\w*|[\w.+•-]*@\w[\w.-]*/g;
@@ -70,6 +72,8 @@ interface Pattern {
   readonly clocks: ReadonlySet<string>;
   /** The gaps behind "el" that are a day: "on 3 Jan" is "el 3 ene", and "on Base" isn't. */
   readonly days: ReadonlySet<string>;
+  /** It is several labels with " · " between them. In any other one a gap holds no such mark, or it would reach into the label beside it. */
+  readonly labels: boolean;
   /** The gaps in “quotation marks”. */
   readonly quoted: ReadonlySet<string>;
   /** How much of it stands written. The one that says most is the one that is meant. */
@@ -91,8 +95,6 @@ const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\/]/g, '
 /** "SOL order" is "Orden de SOL" by itself, and in the middle of a sentence "tu orden de SOL". */
 const LABEL = /^(?:Orden|Órdenes|Stop|Take|Objetivo|Objetivos)(?= )/;
 const MOST = 6_000;
-/** Where one sentence ends and the next one begins. */
-const ENDS = /(?<=[.?!]) (?=[\p{Lu}\d“$])/u;
 /** As many signs stand written in a pattern that is a sentence by itself. */
 const SENTENCE = 14;
 
@@ -137,8 +139,9 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
         ),
         gaps,
         says,
-        clocks: new Set([...says.matchAll(/\ba las? \{(\w+)\}/g)].map(([, name]) => name!)),
+        clocks: new Set([...says.matchAll(/\b(?:a|desde|hasta) las? \{(\w+)\}/g)].map(([, name]) => name!)),
         days: new Set([...says.matchAll(/\bel \{((?:\w*[dD]ay\w*|date\w*|when|until|billTime)\d*)\}/g)].map(([, name]) => name!)),
+        labels: english.includes(' · '),
         quoted: new Set([...english.matchAll(/“\{(\w+)\}”/g)].map(([, name]) => name!)),
         weight: written.join('').length,
       };
@@ -160,7 +163,7 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     // An address and somebody's @name hold no word of a sentence.
     if (/^(?:@\w+|0x\w+…?\w*)$/.test(text)) return text;
     // Somebody's own name, or "the leader" where there is none.
-    if (name === 'name') return /^the /i.test(text) ? (whole(text) ?? text) : speaks(text, true) ? null : text;
+    if (name === 'name') return /^the /.test(text) ? whole(text) : speaks(text, true) ? null : text;
     if (/^(?:coin|base|market|symbol)(?:Of)?$/.test(name))
       return /^\S+(?: \S+){0,3}$/.test(text) &&
         /\p{L}/u.test(text) &&
@@ -172,8 +175,8 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
         : null;
     if (name === 'booked' && !/[\d•]/.test(text)) return null;
     if (!LETTERS.test(text)) return text;
-    // A figure ends where its sentence ends, and doesn't begin in the one before.
-    if (/^[\d$][\d.,]*\. \p{Lu}/u.test(text) || (/^(?:cash|clock|day)$/.test(name) && ENDS.test(text))) return null;
+    // What is filled in ends where its sentence ends.
+    if (as !== 'words' && REACHES.test(text)) return null;
     return whole(text) ?? (name === 'words' || ENGLISH_WORD.test(text) || speaks(text, false) ? null : text);
   };
   const look = (text: string): string | null => {
@@ -185,11 +188,9 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     // "stop loss" in the middle of a line is the "Stop loss" of a label.
     if (same && text.length > 1) return (first === first.toLowerCase() ? same[0]!.toLowerCase() : same[0]!.toUpperCase()) + same.slice(1);
     const near = [...new Set(text.match(/[\p{L}’']+/gu))].flatMap((word) => byWord.get(word) ?? []);
-    for (const { test, gaps, says, weight, clocks, days, quoted } of [...near, ...bare].sort((a, b) => b.weight - a.weight)) {
+    for (const { test, gaps, says, weight, clocks, days, labels, quoted } of [...near, ...bare].sort((a, b) => b.weight - a.weight)) {
       const [, ...by] = test.exec(text) ?? [];
-      if (!by.length) continue;
-      // "{got} from {from}" is a few words, and never the end of one sentence with another one before it.
-      if (weight < SENTENCE && by.some((it) => ENDS.test(it))) continue;
+      if (!by.length || (!labels && by.some((it) => it.includes(' · ')))) continue;
       // "Last {when}" is no sentence yet: with a word filled in, "Last week" has to be on the list itself, or it would be glued from two halves.
       if (weight < SENTENCE && !by.some((it) => !LETTERS.test(it) || /\d/.test(it) || names.has(it) || !speaks(it, false))) continue;
       const filled = new Map<string, string>();
@@ -201,8 +202,10 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
               ? (whole(by[i]!) ?? by[i]!)
               : clocks.has(name) && !/\d:\d\d/.test(by[i]!)
                 ? null
-                : days.has(name) && !/^(?:[A-Z][a-z]+,? )?\d/.test(by[i]!)
-                  ? whole(by[i]!)
+                : days.has(name) && !/^(?:[A-Z][a-z]+,? )?\d(?!\d?:\d)/.test(by[i]!)
+                  ? /^\S+(?: \S+){0,5}$/.test(by[i]!) && !REACHES.test(by[i]!)
+                    ? whole(by[i]!)
+                    : null
                   : gap(by[i]!, name);
           if (it !== null) filled.set(name, it);
           return it !== null;
@@ -217,7 +220,7 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     // "Long · 5× · BTC" is three labels, and two sentences are two.
     for (const [cut, glue] of [
       [' · ', ' · '],
-      [ENDS, ' '],
+      [/(?<=[.?!]) (?=[\p{Lu}\d“$])/u, ' '],
     ] as const) {
       const parts = text.split(cut);
       if (parts.length < 2) continue;
