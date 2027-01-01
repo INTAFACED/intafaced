@@ -1,4 +1,6 @@
-await page.setViewportSize({width:1440,height:900}); await page.waitForTimeout(2000);
-await page.goto('https://app.local-test.invalid/my/limits'); await page.waitForTimeout(8000);
-await t.snap('l-limits-frozen');
-return (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,1800);
+await page.setViewportSize({width:390,height:844}); await page.waitForTimeout(2000);
+await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(8000);
+await page.getByRole('button',{name:/Your link/}).first().click(); await page.waitForTimeout(6000);
+await t.snap('n-link-frozen');
+const a = (await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/Your link.{0,300}/g)?.slice(-1)[0];
+return a;
