@@ -930,7 +930,7 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
         {plug.deal && deal ? next('deal', 'line', 'This trade, from its first order on', deal) : null}
         {market ? next('coin', 'chart', `Look at ${m?.name ?? b}`, coinOf(plug, market)) : null}
         {market && buys
-          ? next('alert', 'bell', 'Tell me at a price', { k: 'alert', id: (coinOf(plug, market) as { id: string }).id, market })
+          ? next('alert', 'bell', 'Set price alert', { k: 'alert', id: (coinOf(plug, market) as { id: string }).id, market })
           : null}
         {next('next', 'clock', 'What comes next', { k: 'next' })}
         {!need && now.stands && waiting.none && safe.clear && (market ? clear : every) ? (

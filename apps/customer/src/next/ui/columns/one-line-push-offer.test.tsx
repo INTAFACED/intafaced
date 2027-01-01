@@ -184,7 +184,7 @@ describe('one-time post-Later push offer and account push toggle', () => {
     expect(orders).toEqual([{ do: 'tell me by', way: 'push', to: 'this-device' }]);
   });
 
-  it('shows the iPhone Home Screen step immediately in What we tell you and after Later, and shows Brave restart note only on Brave', async () => {
+  it('shows the iPhone Home Screen step immediately in Notifications and after Later, and shows Brave restart note only on Brave', async () => {
     const iphoneStep = 'On iPhone, tap Share, then Add to Home Screen, and open the app from there to allow alerts.';
     const iosPlug = makePlug('not set up', async () => ({ result: 'done', words: 'ok' }), false, { step: iphoneStep });
     await act(async () =>
