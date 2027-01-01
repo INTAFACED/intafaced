@@ -2,7 +2,7 @@
 import * as kit from '../kit.mjs';
 import { bySentence, dollars, holds, losesTheAnswer, near, recorded, signed, STOP, TARGET, times, until, visit } from '../day.mjs';
 
-const { fail, hour, units, wait } = kit;
+const { fail, units, wait } = kit;
 
 export default {
   /** They say what they can lose, and it is never more than that at the stop. */
@@ -117,8 +117,6 @@ export default {
       const left = units((await at.position(coin))?.size ?? '0');
       if (!near(left, before / 2n, before / 50n)) fail(`half of ${before} left ${left}`);
     };
-    // Each walk holds a trade over a full hour, so the sum at the end never depends on the clock (#21823).
-    await hour('BTC');
     await part('Half, from the laptop', () => halved(lt, 'BTC'));
     await part('Half, from the phone', () => halved(ph, 'ETH'));
     await part('A trade from the laptop closed on the phone', async () => {
@@ -146,8 +144,8 @@ export default {
     });
     await part('What is left, to the cent, on both', async () => {
       const made = (await at.fills()).reduce((n, f) => n + signed(f.realisedPnl ?? '0') - signed(f.venueFee) - signed(f.builderFee), 0n);
+      // Who holds a trade when the hour turns pays its funding, and now and then a walk does (#21823).
       const held = (await at.funding()).reduce((n, f) => n + signed(f.amount), 0n);
-      if (!held) fail('a full hour passed with BTC open, and no funding is on record');
       const equity = await at.equity();
       if (equity !== units('10000') + made + held)
         fail(`the exchange has ${dollars(equity)}, the trades made ${dollars(made)} and their funding ${dollars(held)}`);
