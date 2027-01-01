@@ -1,5 +1,16 @@
-await page.getByRole('button', { name: 'Back', exact: true }).click(); await page.waitForTimeout(2000);
-await page.getByLabel('Due date (UTC)').fill('2027-01-05'); await page.waitForTimeout(1500);
-await page.getByRole('button', { name: 'Review bill' }).click(); await page.waitForTimeout(7000);
-await t.snap('103-bill-review2');
-return [await page.locator('summary', { hasText: 'Set aside a bill' }).locator('..').innerText(), await kit.pressable(page).then(x=>x.slice(-300))];
+await page.getByRole('button', { name: 'Close', exact: true }).click().catch(()=>{});
+const q = globalThis.t5, p = q.page;
+await p.waitForTimeout(90000);
+const s0 = await p.locator('body').innerText();
+await q.snap('104-refund-box');
+const b = p.getByRole('button', { name: 'Refund', exact: true });
+if (!(await b.count())) return ['no refund button', s0.slice(-500)];
+await b.click(); await p.waitForTimeout(2000);
+await q.snap('105-refund-form');
+const form = (await p.locator('body').innerText()).slice(-400);
+const h = p.getByRole('button', { name: /^Hold to refund/ });
+const r = await h.boundingBox(); await p.mouse.move(r.x+r.width/2,r.y+r.height/2); await p.mouse.down(); await p.waitForTimeout(2000); await p.mouse.up();
+const seen = [];
+for (let i=0;i<30;i++) { await p.waitForTimeout(700); const x = (await p.locator('body').innerText()).match(/[^\n]*(refund|Refund|Goes back|On its way|Keep \$)[^\n]*/g)?.join(' | '); if (x && seen.at(-1)!==x) seen.push(x); if (i===1) await q.snap('106-refunding'); }
+await q.snap('107-refunded');
+return [form, seen];
