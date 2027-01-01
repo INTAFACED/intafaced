@@ -1,11 +1,16 @@
 page.setDefaultTimeout(8000);
-const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(2500);
-await front.windowsAway(page);
-const act = await front.anotherTrail(page, 'BTC-PERP', '1');
-await front.review(act);
-await front.send(act); print(JSON.stringify(await front.answer(act)));
-await front.windowsAway(page);
-await page.goto('https://app.local-test.invalid/coin/BTC'); await page.waitForTimeout(3000);
-print(page.url(), (await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | '));
-await t.snap('coin');
+const measure = () => page.evaluate(() => [...document.querySelectorAll('.big-under')].filter(e => e.offsetParent).map(e => { const b = e.getBoundingClientRect(); return { text: e.innerText, box: [b.left, b.right, b.top, b.bottom].map(Math.round), over: e.scrollWidth - e.clientWidth, spans: [...e.children].map(s => { const r = s.getBoundingClientRect(); return [s.innerText, Math.round(r.left), Math.round(r.right), Math.round(r.top), Math.round(r.bottom)]; }) }; }));
+await page.getByRole('button', { name: /^Stop loss 48/ }).filter({ visible: true }).last().click();
+await page.waitForTimeout(1500);
+print('standing', JSON.stringify(await measure()));
+await t.snap('laptop-before-choosing');
+await page.getByRole('button', { name: '3%', exact: true }).filter({ visible: true }).last().click();
+await page.waitForTimeout(1000);
+print('3%', JSON.stringify(await measure()));
+await t.snap('laptop-3-percent');
+for (const [width, height] of [[1710, 980], [1440, 640], [1100, 800], [5120, 1440]]) {
+  await page.setViewportSize({ width, height }); await page.waitForTimeout(500);
+  print(width, height, JSON.stringify(await measure()));
+  if (height === 640) await t.snap('laptop-low');
+}
+await page.setViewportSize({ width: 1440, height: 900 });
