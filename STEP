@@ -1,9 +1,11 @@
-await page.getByRole('button', { name: 'Sign in', exact: true }).first().click();
+const out=[];
+await page.getByRole('button', { name: 'Sign in', exact: true }).first().click().catch(e=>out.push('nosignin'));
 await page.waitForTimeout(1500);
 const dlg = page.getByRole('dialog').last();
+await dlg.locator('input:visible').first().fill('trader_64b5436e542a');
 await dlg.getByRole('button', { name: /^Passkey/ }).click();
-await page.waitForTimeout(3000);
-await t.snap('passkey-signin');
-const a = await page.getByRole('dialog').last().innerText().catch(()=>'(no dialog)');
-await page.waitForTimeout(6000);
-return a + '\n----\n' + (await page.locator('body').innerText()).slice(0,500);
+await page.waitForTimeout(9000);
+await t.snap('signed-again');
+out.push(await page.getByRole('dialog').last().innerText().catch(()=>'(no dialog)'));
+out.push((await page.locator('body').innerText()).slice(0,900));
+return out.join('\n---\n');
