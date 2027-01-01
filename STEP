@@ -1,6 +1,3 @@
-t = await open('phone'); page = t.page; 
-await page.getByRole('button', { name: 'Activity', exact: true }).last().click(); await page.waitForTimeout(4000); await t.snap('g1-activity');
-await page.getByRole('button', { name: 'Money', exact: true }).last().click(); await page.waitForTimeout(3000); await t.snap('g2-money');
-await page.getByRole('button', { name: /^Pay( somebody)?$/ }).first().click(); await page.waitForTimeout(2000);
-const a = page.getByRole('button', { name: 'To an address' }).first(); if (await a.count()) await a.click(); await page.waitForTimeout(1500); await t.snap('g3-pay');
-print((await page.locator('body').ariaSnapshot()).split('\n').filter(l => /textbox|radio|button "(To|Review|Pay by|Change)/i.test(l)).slice(-12).join('\n'));
+t = await open('phone'); page = t.page;
+await page.getByRole('textbox', { name: 'Pay to' }).fill('0x000000000000000000000000000000000000dEaD'); await page.getByRole('textbox', { name: 'Pay to' }).press('Enter'); await page.waitForTimeout(3000); await t.snap('g4-to');
+print((await page.locator('body').ariaSnapshot()).split('\n').filter(l => /textbox|radio|tab |button "(Review|ETH|Dollars|Ethereum|Continue|Next)/i.test(l)).slice(-12).join('\n'));
