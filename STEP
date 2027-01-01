@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Allow","trading"]);
+await globalThis.nc.do(print, ["say","40","'A stop loss can fill at a worse price or fail to fill.' Fail to fill?! So the stop might not work at all? That is exactly what I was afraid of. 'Your leverage in BTC becomes 1x, cross margin' - no idea what cross margin is. And the button 'Hold to long BTC' - does 'Hold' mean keep it, like hodl? Or hold the button down? 'long' as a verb I don't know. I think I have to hold the button down. It's only $100 of simulated money, so I do it."]);
