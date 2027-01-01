@@ -1,1 +1,4 @@
-return (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,3000)
+await page.getByText('Read them now').first().click()
+await page.waitForTimeout(5000)
+await t.snap('03-reading')
+return (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900)
