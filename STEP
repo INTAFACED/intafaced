@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["open"]);
+await globalThis.nc.do(print, ["say","12","Someone invited me to a group. Says money stays in my own wallet. But how do I take it out? I want to see that before I sign up. There is a Money button on the left, let me try that."]);
