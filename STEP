@@ -1,18 +1,17 @@
 const words = async (x, n=1500) => (await x.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,n);
 const strip = async () => (await page.locator('.after').allInnerTexts()).join(' // ').replace(/\n+/g,' | ');
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-print('NOW', new Date().toISOString(), await page.evaluate(()=>new Date().toISOString()));
-print(await t.long('SOL', 3000, { stop: 148 })); await kit.wait(2000);
-const p = await home('phone');
-await p.go('/home'); 
-await page.goto('about:blank'); await p.page.goto('about:blank');
-await kit.price('SOL', 147.9); await kit.wait(5000);
-await kit.price('SOL', 151);
-const d = new Date(Date.now() + 9*3600e3).toISOString(); 
-try { print('CLOCK', String(await kit.clock(d))); } catch (e) { print('CLOCK FAIL', String(e).slice(0,300)); }
-await kit.wait(8000);
-await page.goto(kit.PUBLIC + '/home'); await kit.settlePage(page); await kit.wait(5000);
-await t.snap('11-home-morning-after-stop'); print('HOME MORNING', await words(t,2200));
-await page.goto(kit.PUBLIC + '/trade/futures?symbol=SOL-PERP'); await kit.settlePage(page); await kit.wait(6000);
-await t.snap('12-desk-morning-after-stop'); print('DESK STRIP', await strip());
-await p.page.goto(kit.PUBLIC + '/home'); await kit.settlePage(p.page); await kit.wait(5000); await p.snap('13-phone-morning'); print('PHONE MORNING', await words(p,1200));
+await page.keyboard.press('Escape');
+for (let i = 0; i < 3; i++) {
+  await page.keyboard.press('Meta+k').catch(()=>{}); await kit.wait(400);
+  let box = page.getByRole('combobox').or(page.locator('input[type=search]')).first();
+  if (!(await box.isVisible().catch(()=>false))) { await page.keyboard.press('Control+k'); await kit.wait(500); }
+  await page.keyboard.type('long eth risk 50 stop 2%'); await kit.wait(1500);
+  if (i===2) { await t.snap('14-search-third-time'); print('SEARCH', (await page.getByRole('dialog').last().innerText().catch(()=>'')).replace(/\n+/g,' | ').slice(0,900)); }
+  await page.keyboard.press('Enter'); await kit.wait(1500);
+  if (i===0) { await t.snap('15-search-review'); print('REVIEW', (await page.getByRole('dialog').last().innerText().catch(()=>'')).replace(/\n+/g,' | ').slice(0,900)); }
+  await page.keyboard.press('Enter'); await kit.wait(3500);
+  print('SENT', i, (await page.getByRole('dialog').last().innerText().catch(()=>'')).replace(/\n+/g,' | ').slice(0,400));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await kit.wait(500);
+  print(await t.close('ETH')); await kit.wait(1000); await page.keyboard.press('Escape');
+}
+print('STRIP', await strip());
