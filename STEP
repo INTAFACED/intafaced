@@ -1,5 +1,6 @@
 const b = globalThis.b
-await b.go('/activity'); await b.page.waitForTimeout(6000); await b.snap('activity')
-await t.go('/activity'); await page.waitForTimeout(8000); await t.snap('activity')
-const p = await home('phone'); await open('phone'); await p.go('/activity'); await (p.page??page).waitForTimeout(5000); await p.snap('activity')
+const act = async (pg) => { await pg.getByRole('button',{name:'Close'}).first().click({timeout:3000}).catch(()=>{}); await pg.getByRole('tab',{name:'Activity'}).or(pg.getByRole('button',{name:'Activity',exact:true})).first().click(); await pg.waitForTimeout(5000) }
+await act(b.page); await b.snap('activity'); 
+await open('laptop'); await act(page); await t.snap('activity')
+const p = await home('phone'); await open('phone'); const pg = p.page ?? page; await act(pg); await p.snap('activity')
 return 'seller:\n'+(await page.locator('body').innerText()).slice(0,900) + '\nbuyer:\n' + (await b.page.locator('body').innerText()).slice(0,900)
