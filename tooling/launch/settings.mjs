@@ -54,6 +54,7 @@ function decided(posture) {
       IDENTITY_MAIL_GATEWAY_URL: 'https://mail.intafaced.test:8443/send',
       IDENTITY_MAIL_GATEWAY_KEY: randomBytes(32).toString('hex'),
       IDENTITY_MAIL_FROM: 'hello@intafaced.test',
+      ...(posture === 'prod' ? {} : { MAIL: 'on' }),
       PROTOCOL_CHAIN_ID: posture === 'prod' ? '8453' : '84532',
       PROTOCOL_RPC_URL: 'https://node.intafaced.test/',
       INDEXER_RPC_URL: 'https://node.intafaced.test/',
