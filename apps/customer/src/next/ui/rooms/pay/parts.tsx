@@ -4,6 +4,7 @@ import { cmp, isZero, sub } from '../../../base/dec.ts';
 import { useFreeze, useFrozen } from '../../../base/frozen.ts';
 import { useSpendNow } from '../../../base/spend-now.ts';
 import { letThemGo, STOPPED } from '../../../base/stopped.ts';
+import { scannedWith } from '../../../get-paid/came-with.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Payee, PayNow } from '../../../plug/pay.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
@@ -158,7 +159,7 @@ function useSale(): (code: string) => void {
   return (code) =>
     leave && rooms?.some((one) => one.name === 'till')
       ? leave({ room: 'more', part: `till/pay/${code}` })
-      : location.assign(`/pay/${code}`);
+      : location.assign(`/pay/${code}${scannedWith(code)}`);
 }
 /** The one line: a name, an address, a link or a code. What it understood stands under it, and Enter takes the first of it. */
 export function Line({

@@ -531,7 +531,7 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
   const page = read.value;
   if (page.code !== code || page.kind !== 'sale' || !page.dueAt || !cents(page.amount))
     return (
-      <a className="press" href={sales.urlOf({ code })}>
+      <a className="press" href={sales.urlOf({ code }) + scannedWith(code)}>
         {say('Review this link in Get paid')}
       </a>
     );
