@@ -101,7 +101,11 @@ describe('what a freeze leaves', () => {
   it('says that a loan goes on, and where it is paid back', () => {
     for (const frozen of [true, false])
       expect(leftOf({ loan: known('149.5') }, frozen).runs).toMatchObject([
-        { name: '$149.50 you borrowed on your coins', more: expect.stringMatching(/interest.*pay it back/), at: { part: 'borrow' } },
+        {
+          name: '$149.50 you borrowed on your coins',
+          more: expect.stringMatching(/interest.*pay it back.*with the dollars in your trading account.*no coins can be sold/),
+          at: { part: 'borrow' },
+        },
       ]);
     expect(leftOf({}, true).runs).toEqual([]);
   });

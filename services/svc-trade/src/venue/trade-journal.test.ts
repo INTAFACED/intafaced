@@ -200,6 +200,36 @@ describe('trade journal: the read and its own record', () => {
     return tradeJournalSchema.parse(outcome.journal);
   }
 
+  // Catches: a stop added minutes after a trade opened counted as what it risked, so one small risk pulled the average of all trades (#21695).
+  // Every figure of it is well formed, so no type or schema sees that.
+  it('gives a trade no risk when its first stop came later, also one that was kept with a risk', async () => {
+    const stopAt = (placedAt: Date, parent: string | null = null) =>
+      venue({
+        orderHistory: async () => ({
+          venueId: 'hl-test',
+          asOf: clock,
+          value: [trigger('BTC-PERP', 'sell', 'stop_loss', '96', placedAt, parent)],
+        }),
+      });
+    const btc = async (v: JournalVenue, store?: InMemoryTradeJournalStore) =>
+      (await answered(readTradeJournal(deps(v, store), input, 'user-1'))).trades.find((t) => t.symbol === 'BTC-PERP');
+    const none = {
+      plannedStop: '96',
+      risk: null,
+      rMultiple: null,
+      rMissing: 'no_stop_when_opened',
+      rules: { verdict: 'no_stop', oneR: null },
+    };
+    const store = new InMemoryTradeJournalStore();
+
+    // With its entry, or seconds after it: our engine covers what filled of a resting entry.
+    expect(await btc(stopAt(at('10:00:30'), 'c-entry'), store)).toMatchObject({ risk: '10', rMissing: null, rules: { verdict: 'kept' } });
+    expect(await btc(stopAt(at('10:00:50')))).toMatchObject({ risk: '10', rMissing: null });
+    expect(await btc(stopAt(at('10:02:00')))).toMatchObject(none);
+    // The same trade, kept before with a risk.
+    expect(await btc(stopAt(at('10:02:00')), store)).toMatchObject(none);
+  });
+
   // Catches: the chart is complete before the last funding period is published. The same fills must give the same result as a fresh read.
   it('includes each newly reported funding period once and keeps the original replay', async () => {
     const store = new InMemoryTradeJournalStore();

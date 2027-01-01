@@ -1425,7 +1425,7 @@ function Rest({
   return (
     <div className="facts">
       {records && (made.reads || (made.record && closes(made.record))) ? (
-        <Pair name={'It made, ' + countsWords(made)}>
+        <Pair name={countsWords(made)}>
           {made.amount ? <span className={tone(made.amount)}>{cash(made.amount, true)}</span> : made.reads ? 'Checking' : 'Not known'}
         </Pair>
       ) : null}

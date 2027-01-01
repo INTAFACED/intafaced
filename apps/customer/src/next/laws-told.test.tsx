@@ -3533,10 +3533,10 @@ The whole trade at its stop losses → −$383.22
 Their stop loss, # → −3.2% | 3,025.0
 Their target, # → +9.4% | 3,420.0
 They got in at → 3,126.5 | 0.0%
-This close alone @ glass activity → +$85.91 | −$63.93
-This close alone @ glass line → +$85.91 | −$63.93
-This close alone @ glass stories → +$85.91
-This close alone @ phone line → +$85.91 | −$63.93
+Final close PnL @ glass activity → +$85.91 | −$63.93
+Final close PnL @ glass line → +$85.91 | −$63.93
+Final close PnL @ glass stories → +$85.91
+Final close PnL @ phone line → +$85.91 | −$63.93
 This closes your long → 50,250 | +2.53%
 Time @ desk book → 151.30 | 0.37 | 3,127.4 | 0.3700
 Time @ desk whole → 50,250 | 0.37000
@@ -3957,7 +3957,7 @@ your wallet → $1.00
 ~, ~ UTC → $10,802.64
 ~, ~ to ~, held ~ → +$83.94
 ~, ~ to ~, ~, held ~ @ glass deal → −$66.22
-~, ~ · the whole trade, after fees → +$83.94 | −$66.22
+~, ~ · Net PnL → +$83.94 | −$66.22
 · # stop → 2%
 · #d @ desk funding → −$0.52
 · #d @ desk history → $15.47
@@ -4176,8 +4176,8 @@ Target hit → +$892.50
 The exchange then closes it by force at → 169.98 | 167.43
 The time, or a move of every price · If everything falls # → 10%
 The time, or a move of every price · If everything rises # → 14%
-This close alone @ glass line → +$85.91
-This close alone @ phone line → +$85.91
+Final close PnL @ glass line → +$85.91
+Final close PnL @ phone line → +$85.91
 Today @ phone activity → −$2.90
 Traded @ phone coin → $87.4M | $455M
 Traded in #h @ glass coin → $87M | $455M
@@ -4235,7 +4235,7 @@ rose and @ glass markets → 3
 to → 157.00
 worth @ glass trade → $8,542.50
 worth @ phone trade → $8,542.50
-~, ~ · the whole trade, after fees → +$83.94
+~, ~ · Net PnL → +$83.94
 · Worst change # → +$561.46
 `;
 const TRUE_THEN = `
@@ -4426,8 +4426,8 @@ Target @ glass sure → +$443.65 | +$59.88
 Target @ phone trade → 3% | 5% | 8% | 12%
 Target at # estimated from now @ phone sure → 55,500, | +$443.65
 The exchange then closes it by force at → 169.98 | 167.43
-This close alone @ glass line → +$85.91
-This close alone @ phone line → +$85.91
+Final close PnL @ glass line → +$85.91
+Final close PnL @ phone line → +$85.91
 Today @ phone activity → −$2.90
 Traded @ phone coin → $87.4M | $455M
 Traded in #h @ glass coin → $87M | $455M
@@ -4481,7 +4481,7 @@ rose and @ glass markets → 3
 to → 157.00
 worth @ glass trade → $8,542.50
 worth @ phone trade → $8,542.50
-~, ~ · the whole trade, after fees → +$83.94
+~, ~ · Net PnL → +$83.94
 `;
 const TRUE_LATER = `
  @ desk holding → $2.00 | $10.00 | $50.00 | $1,752.77 | $7,011.11 | 144.2
@@ -5235,9 +5235,9 @@ The price since then → +$331.50 | −$330.79
 The week from ~ was your worst week, # → −$318.56
 The whole trade @ glass stories → −$51.48
 This also closes your ETH long # now. → 1.9
-This close alone @ glass line → +$85.91
-This close alone @ glass stories → −$49.87
-This close alone @ phone line → +$85.91
+Final close PnL @ glass line → +$85.91
+Final close PnL @ glass stories → −$49.87
+Final close PnL @ phone line → +$85.91
 Thursday ~ @ glass home → −$62.20
 Thursday ~ @ phone activity → −$62.20 | +$106.30
 Thursday ~, #, # of # won → +$54.80 1 1 | +$106.30 1 1 | −$62.20 0 1
@@ -5469,7 +5469,7 @@ would have been @ phone money → $800
 ~ should receive → $146.25
 ~, ~ to ~, ~, held ~ @ glass deal → −$279.64 | −$66.22
 ~, ~ to ~, ~, held ~ @ phone deal → −$279.64
-~, ~ · the whole trade, after fees → +$83.94
+~, ~ · Net PnL → +$83.94
 `;
 // No ETH position remains in calm(). What fits uses its own 1× again. The 3,127.5 ask plus 50 bps, rounded down
 // to the tick, gives 3,143.1. At the $500 cap that buys 0.1590 ETH, so margin is $499.75. The previous 8× gave $62.47.

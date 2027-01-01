@@ -425,7 +425,7 @@ test('a part that was closed says what it made, what is still open and what each
     await act(async () => button('Confirm close half').click());
     await pass(1_000);
     expect(said()).toContain('Sold 0.25 ETH at 3,000');
-    expect(facts()).toEqual(['It made, this part, after its fee−$1.50', 'Still long0.25 ETH', 'Stop lossChecking', 'TargetChecking']);
+    expect(facts()).toEqual(['Realized PnL · net of closing fee−$1.50', 'Still long0.25 ETH', 'Stop lossChecking', 'TargetChecking']);
     now = at('0.25');
     await act(async () => root.render(<Desk />));
     await pass(1_000);
