@@ -1,2 +1,0 @@
-print('alive', page.url());
-print((await page.locator('body').innerText()).split('Which trade needs attention?').pop().slice(0, 900));
