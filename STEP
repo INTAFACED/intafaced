@@ -1,7 +1,7 @@
 t = await home('phone');
 await t.page.goto(new URL('/follow', t.page.url()).href);
-await t.page.waitForTimeout(9000);
-for (const [i, label] of ['One that gained, and so would you', 'One that gained, and you would have lost'].entries()) {
+await t.page.waitForTimeout(4000);
+for (const [i, label] of ['You gain too', 'Only they gain'].entries()) {
   const b = t.page.getByText(label).first();
   if (!(await b.count())) { print('not there', (await t.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900)); await t.snap('phone-start' + i); break; }
   await b.click({ timeout: 8000 });
@@ -11,5 +11,5 @@ for (const [i, label] of ['One that gained, and so would you', 'One that gained,
   print('phone', i, '\n S:', around('missed or paid'), '\n B:', around('Exchange fee above'), '\n P:', around('Paid to the exchange'));
   await t.snap('phone-' + i);
   await t.page.goto(new URL('/follow', t.page.url()).href);
-  await t.page.waitForTimeout(6000);
+  await t.page.waitForTimeout(3000);
 }
