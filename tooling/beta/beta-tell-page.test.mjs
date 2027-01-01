@@ -7,7 +7,7 @@ const { Window } = createRequire(new URL('../../apps/customer/package.json', imp
 const PAGE = fs.readFileSync(new URL('./beta-tell-page.js', import.meta.url), 'utf8');
 
 /** The button's own page script in a page of its own, with a clock, a microphone and a line that the test holds. */
-async function page(t, letters = []) {
+async function page(t, letters = [], { deaf = false } = {}) {
   const window = new Window({
     url: 'https://beta.example.test/desk',
     settings: { enableJavaScriptEvaluation: true, suppressInsecureJavaScriptEnvironmentWarning: true },
@@ -22,10 +22,12 @@ async function page(t, letters = []) {
     (again) =>
     (f, ms = 0, ...given) => (waiting.set(++timers, { f: () => f(...given), at: now + ms, every: again ? ms : 0 }), timers);
   class MediaRecorder {
-    static isTypeSupported = (type) => type.startsWith('audio/webm');
+    static isTypeSupported = (type) => /^(?:audio|video)\/webm/.test(type);
     state = 'inactive';
     mimeType = 'audio/webm;codecs=opus';
-    constructor() {
+    constructor(stream, { mimeType } = {}) {
+      if (mimeType) this.mimeType = mimeType;
+      this.stream = stream;
       recorders.push(this);
     }
     start() {
@@ -48,9 +50,20 @@ async function page(t, letters = []) {
       const track = { readyState: 'live', stop: () => (track.readyState = 'ended') };
       tracks.push(track);
       return { getAudioTracks: () => [track], getTracks: () => [track] };
+    },
+    refused = async () => Promise.reject(Object.assign(new Error('no'), { name: 'NotAllowedError' })),
+    screen = async () => {
+      const track = { readyState: 'live', stop: () => (track.readyState = 'ended') };
+      tracks.push(track);
+      return { getVideoTracks: () => [track] };
     };
   Object.assign(window, {
     MediaRecorder,
+    MediaStream: class {
+      constructor(given) {
+        this.given = given;
+      }
+    },
     setTimeout: later(false),
     setInterval: later(true),
     clearTimeout: (id) => waiting.delete(id),
@@ -62,7 +75,9 @@ async function page(t, letters = []) {
     },
   });
   Object.defineProperty(window, 'performance', { value: { now: () => now } });
-  Object.defineProperty(window.navigator, 'mediaDevices', { value: { getUserMedia: microphone } });
+  Object.defineProperty(window.navigator, 'mediaDevices', {
+    value: { getUserMedia: deaf ? refused : microphone, getDisplayMedia: screen },
+  });
   const pen = new Proxy({}, { get: () => () => {}, set: () => true });
   window.HTMLCanvasElement.prototype.getContext = () => pen;
   window.document.documentElement.dataset.feedback = '';
@@ -253,4 +268,34 @@ test('a microphone that is taken away says so, and what was said is still sent',
     p.sent[0].parts.map((one) => one.name),
     ['voice-1'],
   );
+});
+
+// Catches: a recording that ends at a press in the app, one that says nothing of its missing sound, and one that is lost when it is stopped.
+test('the screen is recorded while they trade, says when there is no sound, and stands in the bubble once it is stopped', async (t) => {
+  for (const deaf of [false, true]) {
+    const p = await page(t, [], { deaf });
+    await p.open();
+    await p.type('look');
+    await p.press('[data-do=film]');
+    assert.equal(p.$('.sheet').hidden, true);
+    assert.equal(p.$('.film').hidden, false);
+    assert.equal(p.recorder().stream.given.length, deaf ? 1 : 2);
+    await p.goBy(42);
+    await p.fire(p.window.document.getElementById('buy'), 'pointerdown');
+    await p.fire(p.window.document.getElementById('buy'), 'click');
+    assert.equal(p.recorder().state, 'recording');
+    assert.equal(p.$('.film .long').textContent, '0:42');
+    assert.equal(p.$('.film em').textContent, deaf ? 'No sound' : '');
+    await p.press('[data-do=cut]');
+    await p.goBy(4);
+    assert.equal(p.recorder().state, 'inactive');
+    assert.equal(p.track().readyState, 'ended');
+    assert.deepEqual([p.$('.film').hidden, p.$('.sheet').hidden, p.$('textarea').value], [true, false, 'look']);
+    assert.equal(p.$('.clip span').textContent, '0:42');
+    await p.key('Enter');
+    await p.goBy(12);
+    const [video] = p.sent[0].parts.filter(({ name }) => name === 'video-1');
+    assert.ok(video.pieces > 5 && video.seconds === 42, JSON.stringify(video));
+    assert.deepEqual(p.rows(), [['look\nRecording 0:42', 'Sent']]);
+  }
 });

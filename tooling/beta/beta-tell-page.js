@@ -526,7 +526,8 @@ canvas{flex:1;min-width:0;height:26px}
   const own = (item) => item.typed.trim() !== '' || item.parts.some((p) => p.name !== 'screen' && p.size > 0);
   /** The one that is running has written down its own length up to the last piece, so it is counted by the clock alone. */
   const seconds = (item) =>
-    item.parts.reduce((sum, p) => sum + (p === mic?.part ? 0 : (p.seconds ?? 0)), 0) + (mic?.item === item ? mic.sofar() : 0);
+    item.parts.reduce((sum, p) => sum + (p === mic?.part || !p.name.startsWith('voice-') ? 0 : (p.seconds ?? 0)), 0) +
+    (mic?.item === item ? mic.sofar() : 0);
   /** While somebody says something, the page isn't reloaded away under them. */
   const busy = () => (bubble || film ? (host.dataset.busy = '') : delete host.dataset.busy);
   const copied = () => {
@@ -756,6 +757,7 @@ canvas{flex:1;min-width:0;height:26px}
       if (now === item && e?.name !== 'NotAllowedError') say('The recording didn’t start. Press it again, or add a video.');
       return;
     }
+    if (now === item) say('Allow the microphone too, so we hear you. Without it there is no sound.');
     voice = await navigator.mediaDevices
       .getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
       .catch(() => null);
@@ -771,6 +773,8 @@ canvas{flex:1;min-width:0;height:26px}
         ...(type ? { mimeType: type } : {}),
         videoBitsPerSecond: 2_000_000,
         audioBitsPerSecond: 48_000,
+        // Somebody looks for a moment in it later, and finds it from the picture before.
+        videoKeyFrameIntervalDuration: 5_000,
       }),
       part = {
         name: nextOf(item, 'video'),
@@ -1047,6 +1051,7 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
     return [...all_.values()].filter((one) => one.state === 'draft' && (!one.me || !me || one.me === me));
   };
   /** What was written and not sent, by this page before it was reloaded or by another one. */
+  const cutShort = new Set();
   async function lookBack() {
     for (const { id } of await unsent()) {
       if (id === now?.id || id === film?.item.id || drafts.some((had) => had.id === id)) continue;
@@ -1058,7 +1063,7 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
         // The page went away under a recording. It isn't going on, and what there is goes out as it is.
         await save(Object.assign(one, { parts: whole(one), state: 'ready', filming: false }));
         mine.free?.();
-        told('The recording ended with the page. What you showed until then is being sent.', 8_000);
+        cutShort.add(id);
       } else if (one && own(one)) drafts.push(Object.assign(one, { urls: {}, free: mine.free }));
       else {
         if (one) await store.drop(id);
@@ -1303,7 +1308,8 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
         if (got === true) {
           await store.drop(item.id);
           // Somebody who has closed the bubble meanwhile still learns that it arrived.
-          if (!going(item, 'Sent', true)) told('Sent.', 2_500);
+          if (cutShort.delete(item.id)) told('The recording ended when the page closed. What you showed until then is sent.', 8_000);
+          else if (!going(item, 'Sent', true)) told('Sent.', 2_500);
           went++;
           continue;
         }
