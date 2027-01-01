@@ -1,1 +1,16 @@
-await t.snap('87-list'); await page.getByRole('button',{name:/BTC, 2 and 3/}).click(); await page.waitForTimeout(6000); return {s:(await page.locator('body').innerText()).slice(0,2000).match(/[^\n]*(didn’t start|Trading status|turned down|can go to it|Connected until)[^\n]*/g), p:(await kit.pressable(page)).slice(-300)}
+await t.close('BTC',{half:true})
+
+await page.getByRole('button',{name:'Review trading limits'}).click(); await page.waitForTimeout(7000)
+globalThis.net = []
+const log = async r => { if (/strategyRuns\.start|assistant\.decide/.test(r.url())) { let b=''; try{b=await r.text()}catch{}; const req=r.request().postData()||''; globalThis.net.push({u:r.url().split('/trpc/')[1]?.slice(0,22), s:r.status(), action:req.match(/"action":"(\w+)"/)?.[1], signed:/"signature"/.test(req), step:b.match(/"step":"(\w+)"/)?.[1], run:b.match(/"run":(null|\{)/)?.[1], err:b.match(/"message":"([^"]{0,90})/)?.[1]}) } }
+page.on('response', log)
+let release; const gate = new Promise(r=>release=r); let waiting=false
+await page.route(/strategyRuns\.start/, async route => { if(/"signature":\{/.test(route.request().postData()||'') && !waiting){ waiting=true; await gate } await route.continue() })
+await hold(page,'Hold to start trading anyway')
+for (let n=0;n<40 && !waiting;n++) await page.waitForTimeout(500)
+const held = waiting
+const r = await ph.long('BTC', 4200, {leverage:1, stop:false}).catch(e=>'ERR '+e.message.slice(0,200))
+release(); await page.bringToFront(); await page.waitForTimeout(30000)
+await page.unroute(/strategyRuns\.start/); page.off('response', log)
+await t.snap('87-refused-after-signature')
+return {held, r:r.slice?.(0,40), net:globalThis.net, say:(await page.locator('body').innerText()).match(/[^\n]*(didn’t start|Trading status|isn’t listed|turned down|Stop it|can go to it)[^\n]*/g)}
