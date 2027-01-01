@@ -1,5 +1,81 @@
-K.print = print; const got = []; const on = async (r) => { if (/venue\/(submit|prepare|orders\/state|order|action)/.test(r.url())) got.push(`${r.request().method()} ${new URL(r.url()).pathname} ${r.status()} ${(await r.text().catch(() => '')).slice(0, 420)}`); };
-page.on('response', on); await kit.wait(8000); page.off('response', on); for (const g of got.slice(0, 5)) print(g);
-print(new Date().toISOString(), await K.tr(3, '%leverage')); print(await kit.squash(page.locator('dialog.review')));
-const logs = (await import('node:fs')).readFileSync(K.state + '/logs/trade.log', 'utf8').split('\n').slice(-6).map((l) => l.slice(0, 300)); print(logs.join('\n'));
-const r = await K.sql`SELECT guard IS NOT NULL AS guarded, (prepared->>'preparedAt') AS made, prepared->'signedExpiryMs' AS sx, prepared->'expiresAtMs' AS ex FROM trade.user_venue_actions WHERE kind='update_leverage' ORDER BY created_at DESC LIMIT 1`; print(JSON.stringify(r[0]));
+const fs = await import('node:fs'); const path = await import('node:path'); const cp = await import('node:child_process'); const { createRequire } = await import('node:module');
+const K = (globalThis.K = {}); K.print = print;
+K.state = kit.here.state; K.user = user;
+K.rec = (n) => JSON.parse(fs.readFileSync(path.join(K.state, 'run', 'processes.json'), 'utf8'))[n];
+K.live = (end) => Number(fs.readdirSync('/proc').find((p) => { if (!/^\d+$/.test(p)) return false; try { return fs.readFileSync(`/proc/${p}/cmdline`, 'utf8').split('\0').filter(Boolean).at(-1)?.endsWith(end); } catch { return false; } }));
+K.take = (n) => { const r = { pid: K.live('svc-trade/dist/index.mjs') }; const env = Object.fromEntries(fs.readFileSync(`/proc/${r.pid}/environ`, 'utf8').split('\0').filter(Boolean).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])); return { pid: r.pid, argv: fs.readFileSync(`/proc/${r.pid}/cmdline`, 'utf8').split('\0').filter(Boolean), cwd: fs.readlinkSync(`/proc/${r.pid}/cwd`), env }; };
+K.trade = K.take('trade'); K.venuePid = K.rec('test-venue').pid;
+const secrets = JSON.parse(fs.readFileSync(path.join(K.state, 'secrets.json'), 'utf8'));
+const u = new URL(K.trade.env.DATABASE_URL); u.username = 'local_test_admin'; u.password = secrets.pgAdmin; u.search = '';
+const postgres = createRequire(path.resolve('services/svc-trade/package.json'))('postgres'); const pgf = postgres.default ?? postgres;
+K.sql = pgf(u.href, { max: 6, onnotice: () => {} });
+await K.sql.unsafe(`
+CREATE SCHEMA IF NOT EXISTS walk;
+CREATE TABLE IF NOT EXISTS walk.hook (moment text PRIMARY KEY, secs float8, left_ int);
+CREATE TABLE IF NOT EXISTS walk.trace (n bigserial, at timestamptz DEFAULT clock_timestamp(), key text, kind text, what text);
+CREATE OR REPLACE FUNCTION walk.h() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $f$
+DECLARE m text; s float8; BEGIN
+ m := CASE WHEN OLD.signature IS NULL AND NEW.signature IS NOT NULL THEN 'sign'
+   WHEN NEW.goes_out_at IS DISTINCT FROM OLD.goes_out_at THEN 'out'
+   WHEN NEW.last_outcome IS DISTINCT FROM OLD.last_outcome THEN 'answer' END;
+ IF m IS NOT NULL THEN SELECT secs INTO s FROM walk.hook WHERE moment = m AND left_ > 0;
+  IF s IS NOT NULL THEN PERFORM pg_sleep(s); END IF; END IF;
+ IF m = 'out' THEN NEW.goes_out_at := clock_timestamp(); END IF;
+ RETURN NEW; END $f$;
+CREATE OR REPLACE FUNCTION walk.t() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $f$ BEGIN
+ INSERT INTO walk.trace(key, kind, what) SELECT NEW.business_key, NEW.kind, w FROM unnest(ARRAY[
+  CASE WHEN NEW.sending_by IS DISTINCT FROM OLD.sending_by OR (NEW.sending_until IS NOT NULL AND NEW.sending_until IS DISTINCT FROM OLD.sending_until) THEN 'claim ' || coalesce(left(NEW.sending_by::text,4),'-') END,
+  CASE WHEN OLD.signature IS NULL AND NEW.signature IS NOT NULL THEN 'signed' END,
+  CASE WHEN NEW.resend_after IS DISTINCT FROM OLD.resend_after THEN 'taken-over' END,
+  CASE WHEN NEW.goes_out_at IS DISTINCT FROM OLD.goes_out_at THEN 'OUT' END,
+  CASE WHEN NEW.last_outcome IS DISTINCT FROM OLD.last_outcome THEN 'answer ' || coalesce(NEW.last_outcome->>'definite','?') || '/' || coalesce(NEW.last_outcome->>'accepted','-') END]) w WHERE w IS NOT NULL;
+ RETURN NULL; END $f$;
+DROP TRIGGER IF EXISTS a_walk_h ON trade.user_venue_actions; CREATE TRIGGER a_walk_h BEFORE UPDATE ON trade.user_venue_actions FOR EACH ROW EXECUTE FUNCTION walk.h();
+DROP TRIGGER IF EXISTS z_walk_t ON trade.user_venue_actions; CREATE TRIGGER z_walk_t AFTER UPDATE ON trade.user_venue_actions FOR EACH ROW EXECUTE FUNCTION walk.t();
+GRANT USAGE ON SCHEMA walk TO PUBLIC;`);
+K.ask = async (at, body) => (await fetch(kit.here.exchange + at, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+K.venue = (await (await fetch(kit.here.exchange + '/venue')).json()).venue.id;
+K.account = { venueId: K.venue, owner: K.user, subAccount: null };
+K.history = async () => (await K.ask('/order-history', { account: K.account })).value.map((r) => r.order);
+K.fills = async () => (await K.ask('/fills', { account: K.account, since: new Date(0).toISOString() })).value;
+K.health = async () => (await fetch(`http://127.0.0.1:${K.trade.env.HTTP_PORT}/health`, { signal: AbortSignal.timeout(800) }).catch(() => null))?.status === 200;
+K.again = () => { const { argv, cwd, env } = K.trade; const fd = fs.openSync(path.join(K.state, 'logs', 'trade.log'), 'a'); const c = cp.spawn(argv[0], argv.slice(1), { cwd, env, detached: true, stdio: ['ignore', fd, fd] }); c.unref(); K.trade.pid = c.pid; };
+K.slept = async (ms = 25000) => { for (const end = Date.now() + ms; Date.now() < end; await kit.wait(8)) { const r = await K.sql`SELECT pid FROM pg_stat_activity WHERE wait_event = 'PgSleep' AND pid <> pg_backend_pid()`; if (r.length) return r.map((x) => x.pid); } return null; };
+/** The screen from the press on: each new wording once, with its second. */
+K.watch = (pg, t0) => { const seen = []; let on = true, last = ''; const done = (async () => { while (on) { const w = await pg.evaluate(() => { const d = document.querySelector('dialog.review'); return d ? `[${d.ariaLabel}] ` + d.innerText : '(no window)'; }).catch((e) => 'ERR ' + e.message.slice(0, 60)); const s = w.replace(/\s+/g, ' ').slice(0, 260), k = s.replace(/\d/g, '#'); if (k !== last) { seen.push([((Date.now() - t0) / 1000).toFixed(1), s]); last = k; } await kit.wait(120); } })(); return { seen, stop: async () => { on = false; await done; return seen; } }; };
+K.front = () => import(path.join(process.cwd(), 'apps/customer/tests/real-app', 'next-front.mjs'));
+/** moment: 'sign' | 'out' | 'answer' with how, or a number of ms after the press. */
+K.try = async ({ name, act, moment, how = 'rollback', press, also, pg = page, most = 45000, shot }) => {
+  const f = await K.front(); const before = await K.history(), fillsB = (await K.fills()).length; const [{ n: n0 }] = await K.sql`SELECT coalesce(max(n),0) AS n FROM walk.trace`;
+  const ready = await f.review(act); if (!ready.sends) { K.print(`${name}: REVIEW REFUSED ${ready.words}`); return; }
+  await K.sql`DELETE FROM walk.hook`; if (typeof moment === 'string') await K.sql`INSERT INTO walk.hook VALUES (${moment}, ${how === 'rollback' ? 3 : how === 'freeze' ? 0.5 : 0.25}, 1)`;
+  const yes = pg.locator('dialog.review .confirmFoot').getByRole('button', { name: /^(Confirm|Set|Let|Remove) / });
+  const t0 = Date.now(); const at = () => ((Date.now() - t0) / 1000).toFixed(2); const w = K.watch(pg, t0); const clicked = yes.click(); const more = also?.(t0).catch((e) => 'ALSO ' + e.message.slice(0, 300));
+  let killed = null, note = '';
+  if (typeof moment === 'number') { await kit.wait(Math.max(0, moment - (Date.now() - t0))); process.kill(K.trade.pid, 'SIGKILL'); killed = at(); }
+  else { const pids = await K.slept(); if (!pids) { note = 'MOMENT NEVER CAME '; }
+    else {
+      if (how === 'freeze') { process.kill(K.venuePid, 'SIGSTOP'); await kit.wait(1100); process.kill(K.trade.pid, 'SIGKILL'); killed = at(); await K.sql`DELETE FROM walk.hook`; await kit.wait(150); process.kill(K.venuePid, 'SIGCONT'); }
+      else { process.kill(K.trade.pid, 'SIGKILL'); killed = at(); await K.sql`DELETE FROM walk.hook`; if (how === 'rollback') for (const p of pids) await K.sql`SELECT pg_terminate_backend(${p})`; }
+    } }
+  await K.sql`DELETE FROM walk.hook`; await clicked.catch((e) => (note += e.message.slice(0, 200)));
+  const [st] = await K.sql`SELECT string_agg(what, ' > ' ORDER BY n) AS s FROM walk.trace WHERE n > ${n0}`;
+  let up = null; if (killed) { K.again(); for (const end = Date.now() + 40000; Date.now() < end && !up; await kit.wait(40)) if (await K.health()) up = at(); }
+  let pressed2 = ''; if (press) pressed2 = await press(at).catch((e) => 'PRESS ' + e.message.slice(0, 200));
+  const settled = () => pg.evaluate(() => /^(Receipt|Declined|Exchange answered|Didn.t go through)$/.test(document.querySelector('dialog.review')?.ariaLabel ?? '') ).catch(() => false);
+  let yesAt = null; for (const end = t0 + most; Date.now() < end && !yesAt; await kit.wait(60)) if (await settled()) yesAt = at();
+  const other = await more; await kit.wait(1500); if (shot) await t.snap(shot);
+  const seen = await w.stop(); const after = await K.history(); const old = new Set(before.map((o) => o.venueOrderId)); const fresh = after.filter((o) => !old.has(o.venueOrderId));
+  const ids = fresh.map((o) => o.venueClientOrderId); const tr = await K.sql`SELECT extract(epoch from at)*1000 AS ms, left(md5(key),4) AS k, kind, what FROM walk.trace WHERE n > ${n0} ORDER BY n`;
+  K.print(`### ${name} | killed ${killed} after: ${st.s ?? 'nothing'} | up ${up} | answer ${yesAt} ${note}${pressed2}${other ? ' | other: ' + JSON.stringify(other) : ''}`);
+  for (const [s, x] of seen) K.print(`   ${s}s ${x}`);
+  K.print('   trace: ' + tr.map((r) => `${((r.ms - t0) / 1000).toFixed(2)} ${r.k} ${r.kind} ${r.what}`).join(' | '));
+  K.print(`   exchange: ${fresh.length} new orders, ${new Set(ids).size} names, fills +${(await K.fills()).length - fillsB}: ` + fresh.map((o) => `${o.side} ${o.amount} ${o.symbol} ${o.type}${o.reduceOnly ? ' reduce' : ''}${o.trigger ? ' stop' : ''} ${o.status} ${o.filled}`).join('; '));
+  K.print('   ' + kit.bookLine(await kit.venueBook(K.user)));
+};
+print('healthy ' + (await K.health()), 'cmd ' + K.trade.argv.map((a) => a.split('/').slice(-3).join('/')).join(' '), 'history ' + (await K.history()).length);
+; const f = await K.front(); await page.keyboard.press('Escape');
+await t.long('SOL', 500, { limit: 55, stop: 50, send: false }); await page.keyboard.press('Escape');
+const got = []; let z = Date.now(); const on = async (r) => { if (/venue\/(submit|prepare|order)/.test(new URL(r.url()).pathname)) got.push(`${((Date.now() - z) / 1000).toFixed(1)} ${new URL(r.url()).pathname.split('/').pop()} ${r.status()} ${(await r.text().catch(() => '')).replace(/"prepared":\{.*?"typedData".*?\}\}/, '').slice(0, 260)}`); }; page.on('response', on);
+await K.try({ name: '2b SOL, first order there: the leverage change before it, killed right before it leaves', act: f.theTrade(page), moment: 'out', shot: 'k7', most: 110000 });
+page.off('response', on); let l = ''; for (const g of got) { const k = g.replace(/^\S+/, '').replace(/\d/g, '#'); if (k !== l) print('   ' + g); l = k; }
