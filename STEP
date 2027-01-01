@@ -1,5 +1,0 @@
-const { friend, buys, hold } = globalThis.all;
-await buys('7.25', 'Vegetables', 'Hold to pay'); await buys('50', 'Rice cooker', 'Hold to ask for');
-await page.goto('/my/card'); await kit.wait(4000); await hold(t, /Hold to pay \$50/); await kit.wait(9000);
-const read = async (s, who) => { await s.page.goto('/money/activity'); await kit.wait(8000); const x = await kit.squash(s.page.locator('body')); print(who, x.slice(x.indexOf('Everything that happened'), x.indexOf('Save this list'))); };
-await read(t, 'owner'); print(await t.snap('v5-activity')); await read(friend, 'friend');
