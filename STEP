@@ -1,6 +1,8 @@
-await page.keyboard.press('Escape'); await t.draws(20);
 const o=[];
-try { o.push(JSON.stringify(await t.long('ETH', 150000, { leverage: 20, stop: 1300, send:false }))); } catch(e) { o.push('ERR '+e.message.slice(0,600)); }
-await t.snap('eth-liq-review');
-o.push((await page.getByRole('form',{name:/Order for ETH/}).innerText().catch(()=>'noform')));
+o.push(JSON.stringify(await t.long('ETH', 300, { stop: 1400 })));
+await page.getByRole('button',{name:'Done'}).first().click({timeout:3000}).catch(()=>{});
+await page.getByText(/^Positions/).first().click();
+await t.draws(20);
+await t.snap('two-positions');
+o.push((await kit.pressable(page)).toString().match(/button "[^"]*(Share|share)[^"]*"/g)?.join(', ') || 'no share button on desk');
 return o.join('\n---\n');
