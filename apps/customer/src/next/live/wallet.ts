@@ -54,7 +54,7 @@ function unhear(): void {
 }
 /**
  * The wallet they chose may be locked, and nobody else finds out: the front waits for it, and their balance with it. It is asked once whether it lets
- * this page in, which opens no window. Shut, it is said, and it connects by itself as soon as they unlock it.
+ * this page in, which opens no window. Shut, it is said, and it connects by itself as soon as they unlock it. Open, as in a second tab, it connects.
  */
 function hear(): void {
   const { status, wallets } = walletNow.read(),
@@ -82,7 +82,9 @@ function hear(): void {
     if (lets) await new Promise((resolve) => setTimeout(resolve, OPENS_MS));
     if (heard !== mine) return;
     mine.over = true;
-    hear();
+    // It lets this page in and nobody opened it: it isn't closed, so it is opened, which asks them nothing. Only when that fails is it said.
+    if (lets && walletNow.read().status === 'disconnected' && userId.read() === user) await wallet.connect(one);
+    if (heard === mine) hear();
   });
 }
 

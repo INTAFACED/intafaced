@@ -26,6 +26,7 @@ const NEVER_ASKS: ReadonlySet<string> = new Set([
   'approveAgent',
   'approveBuilderFee',
   'claimRewards',
+  'setReferrer',
 ]);
 
 export interface WhatIsSigned {

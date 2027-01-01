@@ -9,6 +9,7 @@ import { still } from '../../base/still.ts';
 import { useCovered } from '../../base/veil.ts';
 import { countedIn, gapLine } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
+import { AskReferral } from '../rooms/referral.tsx';
 import { KeepUsual } from '../../base/use-smaller-next.ts';
 import type { Bill, Dec, Live } from '../../plug.ts';
 import type { Move, Where } from '../../plug/money.ts';
@@ -19,7 +20,18 @@ import { HouseIs, Sign, cash, tone, useKnown, usePlug, when } from '../columns/k
 import { plainly } from '../columns/number.ts';
 import { KEPT_ROW, useKeptCount, useKeptSilent } from '../columns/doors.tsx';
 import { BecauseOf } from '../columns/because.tsx';
-import { EARNS_HERE, NOT_SAID, freePart, heldName, isWayIn, usePlaces, leavesOf, useAllLeaves, useByName } from '../columns/leaves.ts';
+import {
+  EARNS_HERE,
+  NOT_SAID,
+  freePart,
+  heldName,
+  heldShort,
+  isWayIn,
+  usePlaces,
+  leavesOf,
+  useAllLeaves,
+  useByName,
+} from '../columns/leaves.ts';
 import { Unread, Why, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf, whenEnded } from '../columns/outcome.ts';
 import { SELLS, SELLS_WHAT, ShopRow, useSells, useShops } from '../columns/sells.ts';
@@ -622,6 +634,7 @@ export function MoneyRoom(): JSX.Element {
       <BecauseOf of={places.find((p) => p.where === 'trading' && !p.aside)?.because} few={2} />
       <KeepUsual plug={plug} />
       <Presses people={!!pay} />
+      <AskReferral plug={plug} on={Pane} />
       {waits.length ? (
         <Pane className="warm" needs label="Needs you">
           <Title>Needs you</Title>
@@ -682,7 +695,7 @@ export function MoneyRoom(): JSX.Element {
                   ? EARNS_HERE
                   : p.where === 'protected' && silentKept
                     ? KEPT_ROW.silent
-                    : p.keptBy
+                    : heldShort(p)
             }
             mid={
               <span className="fill">

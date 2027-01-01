@@ -101,6 +101,11 @@
       "value": "1.5",
       "note": "LOCAL TEST ONLY, not an owner decision: 0.015% on a perpetual order that can only wait (post only). Blank, such an order pays the ordinary fee."
     },
+    "TRADE_USER_VENUE_REFERRAL_CODE": {
+      "service": "trade",
+      "value": "TESTREFERRAL",
+      "note": "LOCAL TEST ONLY, not an owner decision: a made-up referral. Blank, nobody is asked whether we brought them to the exchange."
+    },
     "TRADE_AGENT_ACCOUNT_CEILING": {
       "service": "trade",
       "value": "500",
