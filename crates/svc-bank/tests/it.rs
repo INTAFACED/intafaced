@@ -90,6 +90,8 @@ mod till_cash_db;
 mod till_days_db;
 #[path = "till_db.rs"]
 mod till_db;
+#[path = "till_dollars_db.rs"]
+mod till_dollars_db;
 #[path = "transfers_guards_db.rs"]
 mod transfers_guards_db;
 #[path = "transfers_schedules_db.rs"]
