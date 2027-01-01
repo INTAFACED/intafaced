@@ -2,7 +2,7 @@ const cp = await import('node:child_process'), fs = await import('node:fs'), cry
 const { L } = globalThis, e = L.env; print(['APP_ENV', 'NODE_ENV', 'HTTP_HOST', 'HTTP_PORT', 'LOCAL_STACK_STATE', 'LOCAL_STACK_PUBLIC_ORIGIN', 'BANK_TEST_PARTNER', 'BANK_TEST_PARTNER_WRITES'].map((k) => k + '=' + (e[k] ?? '(none)')).join('\n'));
 if (e.LOCAL_STACK_PUBLIC_ORIGIN) { print('hosted: stop here'); return; }
 const data = (e.LOCAL_STACK_STATE ?? process.env.LOCAL_STACK_STATE) + '/data', key = data + '/test-transfer-bank.signing'; if (!fs.existsSync(key)) fs.writeFileSync(key, crypto.randomBytes(32), { flag: 'wx', mode: 0o600 });
-const rail = { RAIL_BANK: 'stand-in', RAIL_BANK_URL: 'http://127.0.0.1:14527', RAIL_BANK_SECRET_FILE: key }; L.book = data + '/test-transfer-bank.sqlite';
+const rail = { RAIL_BANK: 'stand-in', RAIL_BANK_URL: 'http://127.0.0.1:17527', RAIL_BANK_SECRET_FILE: key }; L.book = data + '/test-transfer-bank.sqlite';
 sh('pkill -f pretend-rails/src/bank.mjs'); await kit.wait(500);
 L.run(process.execPath, [process.cwd() + '/packages/pretend-rails/src/bank.mjs'], { PATH: process.env.PATH, APP_ENV: 'test', BANK_TEST_PARTNER: 'test', TEST_BANK_FILE: L.book, ...rail }, process.cwd()); await kit.wait(1500);
 L.env = { ...L.env, LOCAL_STACK_STATE: e.LOCAL_STACK_STATE ?? process.env.LOCAL_STACK_STATE, ...rail }; L.run(L.exe, [], L.env, L.cwd); await kit.wait(4000); print('log ' + sh(`tail -c 400 ${L.dir}/log`).slice(-400));
