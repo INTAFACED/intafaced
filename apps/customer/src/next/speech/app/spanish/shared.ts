@@ -3228,7 +3228,7 @@ export default {
   'Another app set {length} orders that can use the money reserved for yours. We can’t tell what they do.':
     'Otra app puso {length} órdenes que pueden usar el dinero reservado para las tuyas. No podemos saber qué hacen.',
   'Your open orders need {named} in total. Your wallet holds {named2}. The first to fill uses it. Later deposits go to the others.':
-    'Tus órdenes abiertas necesitan {named} en total. Tu billetera tiene {named2}. La primera que se ejecute lo usa. Lo que llegue después va a las otras.',
+    'Tus órdenes abiertas necesitan {named} en total. Tu billetera tiene {named2}. La primera que se ejecute lo usa. Los depósitos posteriores van a las otras.',
   '{named} is reserved for another app’s order and isn’t counted in your wallet balance.':
     '{named} está reservado para la orden de otra app y no cuenta en el saldo de tu billetera.',
   '{named} is reserved for an active order and isn’t counted in your wallet balance.':
