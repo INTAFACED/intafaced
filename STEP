@@ -1,5 +1,5 @@
 const a=globalThis.ann,p=a.page;const B='main[data-room=borrow]';const txt=async(q,s='body')=>(await q.locator(s).first().innerText()).replace(/\s+/g,' ');
-if(!(await p.locator('[role=tab]').count()))print('IN',await kit.comeIn(a,a.who).catch(e=>String(e).slice(0,200)));await p.waitForTimeout(3000);
+print('IN',await kit.comeIn(a,a.who).catch(e=>String(e).slice(0,300)));await p.waitForTimeout(3000);
 const go=p.getByRole('button',{name:/^Go on/});if(await go.count()){await go.first().click();await p.waitForTimeout(3000);}
 await p.goto('/my/borrow').catch(()=>{});await p.waitForTimeout(6000);
 print('FROZEN?',(await txt(p)).match(/.{0,80}frozen.{0,120}/i)?.[0]??'no word of a freeze here');print('ROOM',(await txt(p)).slice(0,500));
