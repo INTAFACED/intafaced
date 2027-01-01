@@ -1,0 +1,7 @@
+await page.goto('/fees'); await kit.wait(4000);
+print('own', (await kit.squash(page.locator('body'))).match(/Deposit, withdraw.*?Everything/)?.[0]);
+await page.context().clearCookies(); await page.evaluate(async () => { localStorage.clear(); sessionStorage.clear(); for (const d of await indexedDB.databases()) indexedDB.deleteDatabase(d.name); });
+await page.goto('/fees'); await kit.wait(8000);
+const said = await kit.squash(page.locator('body')); print(said.slice(0, 260), '…', said.match(/Deposit, withdraw.*/)?.[0]); await t.snap('visitor-fees');
+const ph = await home('phone').catch((e) => print(String(e).slice(0, 200)));
+if (ph) { await ph.page.context().clearCookies(); await ph.page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); }); await ph.page.goto('/fees'); await kit.wait(8000); print((await kit.squash(ph.page.locator('body'))).slice(0, 200)); await ph.snap('visitor-fees'); }
