@@ -1,11 +1,7 @@
 const clean=s=>String(s).replace(/0x[0-9a-fA-F…]+/g,'0x…');
-const o=[];
-await page.keyboard.press('Escape');
-const rooms = page.getByRole('tablist',{name:'Rooms'});
-await rooms.getByRole('tab',{name:'Money'}).click(); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'Buy',exact:true}).first().click();
-await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/^BitcoinBTC/}).first().click();
+await page.waitForTimeout(2500);
 await t.snap('buy-coin-form');
-o.push(clean((await page.locator('body').innerText()).slice(-2500)));
-o.push((await kit.pressable(page)).toString().slice(-900));
-return o.join('\n---\n');
+const amt = page.getByRole('textbox').last();
+const names = await page.locator('input:visible').evaluateAll(els=>els.map((e,i)=>i+':'+(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.name||e.type)));
+return names.join(' | ') + '\n' + clean((await page.locator('body').innerText()).slice(0,3500));
