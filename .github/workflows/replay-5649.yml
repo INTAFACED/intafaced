@@ -14,20 +14,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { of: 'get-paid,wallet-promises', n: 20 }
-          - { of: 'get-paid,wallet-promises', n: 21 }
-          - { of: 'get-paid,wallet-promises', n: 22 }
-          - { of: 'get-paid,wallet-promises', n: 23 }
-          - { of: 'get-paid,wallet-promises', n: 24 }
-          - { of: 'get-paid,wallet-promises', n: 25 }
-          - { of: 'get-paid,wallet-promises', n: 26 }
-          - { of: 'get-paid,wallet-promises', n: 27 }
-          - { of: 'get-paid,wallet-promises', n: 28 }
-          - { of: 'get-paid,wallet-promises', n: 29 }
-          - { of: 'get-paid,wallet-promises', n: 30 }
-          - { of: 'get-paid,wallet-promises', n: 31 }
-          - { of: 'get-paid,wallet-promises', n: 32 }
-          - { of: 'get-paid,wallet-promises', n: 33 }
+          - { of: planted get-paid, n: 21 }
+          - { of: planted get-paid, n: 22 }
+          - { of: planted get-paid, n: 23 }
+          - { of: planted get-paid, n: 24 }
+          - { of: planted get-paid, n: 25 }
+          - { of: planted get-paid, n: 26 }
     env:
       TURBO_TELEMETRY_DISABLED: 1
       OF: ${{ matrix.of }}
@@ -38,7 +30,7 @@ jobs:
           persist-credentials: false
       - if: matrix.n >= 20
         run: |
-          git fetch -q --depth=1 origin main && git checkout FETCH_HEAD -- packages services pnpm-lock.yaml package.json tooling
+          git fetch -q --depth=1 origin local/5649-dearer && git checkout FETCH_HEAD -- packages services pnpm-lock.yaml package.json tooling
           git log -1 --format=%H FETCH_HEAD
       - uses: ./.github/actions/node-modules
       - run: node_modules/.bin/turbo run build --filter=@intafaced/money-judge --filter=@intafaced/svc-money --filter=@intafaced/svc-get-paid --filter=@intafaced/svc-personal-pay
@@ -47,6 +39,7 @@ jobs:
           out="$RUNNER_TEMP/out"; mkdir -p "$out"; cd packages/money-judge; code=0
           days() { node dist/play.js --part "$1" --from $((81000000000 + N * 10000)) --days 9000 --minutes "$2" --at-once 4 --steps 50 --out "$out/days" > "$out/said.txt" 2>&1; }
           case "$OF" in
+            planted\ get-paid) node dist/plants.js --of get-paid --part "$((N - 20))/6" --out "$out/planted" > "$out/said.txt" 2>&1 || code=$? ;;
             as\ *) node dist/plants.js --of wallet-promises --only "$N" --days 500 --out "$out/planted" > "$out/said.txt" 2>&1 || code=$? ;;
             planted\ wallet-promises) node dist/plants.js --of wallet-promises --part "$N/3" --out "$out/planted" > "$out/said.txt" 2>&1 || code=$? ;;
             planted\ people-pay) node dist/plants.js --of people-pay --only "$N" --out "$out/planted" > "$out/said.txt" 2>&1 || code=$? ;;
