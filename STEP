@@ -1,19 +1,4 @@
-const got=[];
-page.on('response', async r=>{ if(/candle/i.test(r.url())) { try{ got.push({u:r.url().slice(0,300),b:await r.text()}) }catch{} } });
-await page.setViewportSize({width:1710,height:980});
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(6000);
-await t.ask('volume profile'); await page.waitForTimeout(600); await t.snap('search'); await page.keyboard.press('Enter'); await page.waitForTimeout(7000);
-const leg=()=>page.locator('.legend').first().innerText();
-print('search gives', await leg());
-await page.getByRole('button',{name:'Draw',exact:true}).first().click(); await page.waitForTimeout(200);
-await page.locator('button:visible',{hasText:'Volume profile'}).last().click();
-await page.mouse.move(380,500); await page.mouse.down(); await page.mouse.move(430,420,{steps:6}); await page.mouse.move(480,400,{steps:6}); await page.mouse.up();
-await page.waitForTimeout(5000); await t.snap('drawn');
-const kept=()=>page.evaluate(()=>Object.entries(localStorage).filter(([k])=>/drawings/.test(k)).map(([k,v])=>v.slice(0,700)));
-print('kept', JSON.stringify(await kept()));
-await page.reload(); await page.waitForTimeout(9000);
-print('after reload', await leg(), JSON.stringify(await kept()).length);
-await t.snap('reload');
-print(JSON.stringify(got.map(g=>[g.u,g.b.length])).slice(0,3000));
-const fine=got.filter(g=>/5m|1m/.test(g.u));
-print('DATA'+JSON.stringify(fine.slice(-6)).slice(0,1500));
+for (const q of ['symbol=BTC-PERP&interval=5m&limit=720&before=2026-12-29T01%3A30%3A00.000Z','symbol=BTC-PERP&interval=1m&limit=720'])
+ print(await page.evaluate(async(q)=>{const r=await fetch('/api/v1/venue/candles?'+q);return r.status+' '+(await r.text()).slice(0,340)},q));
+await page.waitForTimeout(25000);
+print(await page.locator('.legend').first().innerText());
