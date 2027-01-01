@@ -220,6 +220,18 @@ fn who_paid_another_way_has_their_dollars_back_whatever_became_of_it() {
         assert_eq!(has(&k, HOLDER), "40");
     }
 
+    // The shop gave nothing back, and their list doesn't say that it did.
+    let said = call(&k, HOLDER, CUSTOMER, "spending.list", &Json::Null).ok();
+    let rows = match said.get("rows") {
+        Some(Json::Array(rows)) => rows.as_slice(),
+        _ => &[],
+    };
+    assert_eq!(rows.len(), 2);
+    for row in rows {
+        let told = ["kind", "stage", "undone"].map(|key| text(row, key));
+        assert_eq!(told, ["shop", "returned", "elsewhere"]);
+    }
+
     // It never reached the shop: called off there, so it can't arrive later either.
     bank.rehearse(&["deaf", "submit", "1"]);
     let never = pays(&k, SHOP, "70000", "378");

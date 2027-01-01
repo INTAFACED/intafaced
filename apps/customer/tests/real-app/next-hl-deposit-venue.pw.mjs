@@ -100,4 +100,5 @@ test('on Hyperliquid’s test network dollars come from the wallet over the brid
   await toTheirWallet(page, owner, BROUGHT);
   expect(deposits(), 'one press sent one deposit').toHaveLength(1);
   expect(await bridge.listed(owner, began), 'and the exchange still lists one').toEqual([{ hash, amount: BROUGHT }]);
+  await bridge.ahead(privateKeyToAccount(privateKey), BROUGHT);
 });

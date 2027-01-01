@@ -37,6 +37,19 @@ it('own orders against an open trade: that market has its own figure, and only t
   expect(freeIn({ ...now, free: '0' }, 'BTC-PERP', 'cross')).toBe('0');
 });
 
+it('exits far from the price leave less for a trade on their side alone', () => {
+  const now: Spendable = {
+    free: '100',
+    withdrawable: '100',
+    heldAt: [
+      { symbol: 'BTC-PERP', heldMore: '4' },
+      { symbol: 'BTC-PERP', heldMore: '30', side: 'sell' },
+    ],
+  };
+  expect([freeIn(now, 'BTC-PERP', 'cross', 'long'), freeIn(now, 'BTC-PERP', 'cross', 'short')]).toEqual(['96', '66']);
+  expect(freeIn(now, 'BTC-PERP', 'cross')).toBe('96');
+});
+
 it('what nobody said is not known, and never the figure of another market', () => {
   expect(freeIn(account, 'BTC-PERP', null)).toBeNull();
   expect(freeIn(account, 'flx:GOLD-PERP', 'cross')).toBeNull();

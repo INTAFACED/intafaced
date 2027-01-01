@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Bill, Dec, Holding, Trade, Who } from '../../../plug.ts';
 import type { Gap, Move, Place, Way } from '../../../plug/money.ts';
+import { safeShortWords } from '../../../base/safe-short.ts';
 import { cell } from '../../cell.ts';
 import { derive } from '../../store.ts';
 import type { Scope } from '../../kept.ts';
@@ -260,6 +261,21 @@ describe('SAFE MONEY — Pillar 2: honest safe accounting across account modes',
     expect(line?.words).toBe('$1,000 of your safe money is still in trading. Move it out?');
     expect(line?.button).toBe('Move $1,001');
     expect(line?.press).toEqual({ do: 'move', asset: 'USDC', amount: '1001', from: 'trading', to: 'wallet' });
+
+    // Catches: a rent that somebody entered, told as an amount they had chosen to keep safe.
+    const rent = [{ id: 'rent', name: 'Rent', amount: '2500', dueAt: NOW + 4 * 86_400_000, dueDays: 4 }];
+    const said = (over: Partial<SafeAccountFacts>) => safeStartLine({ ...facts, bills: rent, ...over })?.words;
+    const allInTrading = { places: [place('trading', '5000'), place('wallet', '0')], holdings: [holding('trading', 'USDC', '5000')] };
+    expect(said({ explicitTarget: null, ...allInTrading })).toBe('The $2,500 for your bills is still in trading. Move it out?');
+    expect(said({ explicitTarget: null })).toBe('$1,000 for your bills is still in trading. Move it out?');
+    // They chose less than the bills come to, so the figure is the bills' one.
+    expect(said({ explicitTarget: '2000' })).toBe('$1,000 for your bills is still in trading. Move it out?');
+    expect(said({ explicitTarget: '2500' })).toBe('$1,000 of your safe money is still in trading. Move it out?');
+    expect(safeShortWords(assessSafeStatus({ ...facts, explicitTarget: null, bills: rent }), false)).toBe('Your bills are $1,000 short');
+    const toTrading = { do: 'move', asset: 'USDC', amount: '500', from: 'wallet', to: 'trading' } as const;
+    expect(checkSafeMove({ ...facts, explicitTarget: null, bills: rent }, toTrading).line?.words).toBe(
+      'Your bills need this $500. Move it to trading anyway?',
+    );
 
     // All $8,000 still in trading with a small unliquidatable SOL cross long + normal positive Hyperliquid funding + stop:
     const solLong: SafePositionFact = {

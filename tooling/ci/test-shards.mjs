@@ -46,6 +46,7 @@ export const NO_SERVICES = new Set([
   '@intafaced/personal-pay-vault',
   '@intafaced/pretend-chain',
   '@intafaced/pretend-venue',
+  '@intafaced/real-money-lock',
   '@intafaced/safe-regex',
   '@intafaced/savings-contract',
   '@intafaced/savings-pool',

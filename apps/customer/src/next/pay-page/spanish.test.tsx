@@ -1,0 +1,174 @@
+// @vitest-environment happy-dom
+/** What a customer without an account reads of a sale in Spanish, from the price to the refund. */
+import type { Page, Payment, Purchase } from '@intafaced/get-paid-contract';
+import { act, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+
+vi.mock('../ui/glass/pool', () => ({
+  Pool: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  Pane: ({ children, className }: { children: ReactNode; className?: string }) => <section className={className}>{children}</section>,
+}));
+// Each Spanish sentence stands between ‹ and ›.
+vi.mock('../speech/sentences.ts', async (real) => (await import('../speech/marked.testkit.ts')).marks(await real()));
+import { choose } from '../speech/lang.ts';
+import { bareDollars, leftInEnglish } from '../speech/marked.testkit.ts';
+import { rememberBought } from './calls';
+import { PayPage } from './page';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const CODE = 'abcdefghijkl',
+  ID = '6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11',
+  KEY = 'k'.repeat(43),
+  AT = '2026-12-31T05:00:00.000Z',
+  WALLET = `0x${'ab'.repeat(20)}`,
+  NAMES = ['Nevera 300', 'Frío Sur', 'Base Sepolia', 'INTAFACED', KEY],
+  leader = { handle: 'frio', since: AT, wallet: WALLET, trading: null },
+  page = (more: Partial<Page> = {}): Page => ({
+    code: CODE,
+    kind: 'sale',
+    title: 'Nevera 300',
+    amount: '1730.5',
+    every: null,
+    freeDays: 0,
+    months: 1,
+    leader,
+    group: null,
+    invoice: null,
+    shop: 'Frío Sur',
+    dueAt: new Date(Date.now() + 900_000).toISOString(),
+    shut: null,
+    network: { name: 'Base Sepolia', chainId: 84532, token: WALLET, coin: 'USDC' },
+    practice: true,
+    ...more,
+  }),
+  payment = (more: Partial<Payment> = {}): Payment => ({
+    id: ID,
+    how: 'wallet',
+    n: 1,
+    amount: '1730.5',
+    state: 'paid',
+    why: null,
+    final: true,
+    startsAt: AT,
+    payBefore: AT,
+    covers: { from: AT, until: AT },
+    transaction: null,
+    back: '0',
+    backComing: '0',
+    paidAt: AT,
+    backAt: null,
+    ...more,
+  }),
+  purchase = (pay: Partial<Payment>, more: Partial<Purchase> = {}): Purchase => ({
+    id: ID,
+    code: CODE,
+    title: 'Nevera 300',
+    kind: 'sale',
+    leader,
+    amount: '1730.5',
+    every: null,
+    state: 'on',
+    paidUntil: null,
+    outAt: null,
+    next: null,
+    asks: null,
+    off: '0',
+    seat: null,
+    payments: [payment(pay)],
+    address: null,
+    can: [],
+    createdAt: AT,
+    ...more,
+  });
+let root: Root, at: HTMLElement;
+beforeEach(() => {
+  rememberBought(CODE, null);
+  localStorage.clear();
+  choose('es');
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+  choose('en');
+});
+async function open(says: Page | 404 | null, bought?: Purchase): Promise<void> {
+  history.replaceState(null, '', `/pay/${CODE}${bought ? `#mine=${ID}.${KEY}` : ''}`);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string) => {
+      const of = path.includes('/buys/') ? (bought ?? 404) : says;
+      if (of === null) throw new TypeError('fetch failed');
+      return of === 404
+        ? new Response(JSON.stringify({ error: { code: 'get_paid.not_found', message: 'There is nothing here.' } }), { status: 404 })
+        : new Response(JSON.stringify(of));
+    }),
+  );
+  at = document.body.appendChild(document.createElement('div'));
+  root = createRoot(at);
+  await act(async () => root.render(<PayPage />));
+  await vi.waitFor(
+    async () => {
+      await act(async () => undefined);
+      expect(at.querySelectorAll('h1, h2').length).toBeGreaterThan(0);
+      expect(at.textContent).not.toContain('‹Cargando›');
+      if (bought) expect(vi.mocked(fetch).mock.calls.some(([path]) => String(path).includes('/buys/'))).toBe(true);
+      await act(async () => undefined);
+    },
+    { timeout: 20_000 },
+  );
+}
+const isSpanish = (what: string): void => {
+  expect(leftInEnglish(at, NAMES), what).toEqual([]);
+  expect(bareDollars(at), what).toEqual([]);
+  expect(document.documentElement.lang, what).toBe('es');
+};
+
+test.each([
+  ['before they pay', page(), 'Cómo querés pagar'],
+  ['without a shop name', page({ shop: null }), 'Vende acá desde'],
+  ['no such link', 404, 'No encontramos este enlace'],
+  ['the service is away', null, 'No podemos cargar esta página'],
+  ['already paid', page({ shut: 'paid' }), 'Ya está pagado'],
+  ['somebody else pays', page({ shut: 'busy' }), 'Pago en curso'],
+  ['too late', page({ shut: 'overdue' }), 'El enlace de pago venció'],
+  ['ended', page({ shut: 'ended' }), 'Este enlace ya terminó'],
+  ['paused', page({ shut: 'service' }), 'Los pagos están en pausa'],
+] as const)('leaves no English on the customer’s page: %s', async (what, says, words) => {
+  await open(says);
+  expect(at.textContent).toContain(words);
+  isSpanish(what);
+});
+test('names dollars and the whole price, and a button that says the same', async () => {
+  await open(page());
+  expect(at.textContent).toContain('US$\u00a01.730,50');
+});
+test.each([
+  ['going', { state: 'sending', final: false, paidAt: null }, { state: 'going' }],
+  ['there, and not for good yet', { state: 'arrived', final: false }, {}],
+  ['there for good', {}, {}],
+  ['too little in the wallet', { state: 'held', why: 'money', final: false, paidAt: null }, { state: 'to_fund' }],
+  ['a part went back', { back: '200', backAt: AT }, {}],
+  ['the network took it back', { state: 'sending', undone: true, final: false }, { state: 'going' }],
+  ['not charged', { state: 'missed', paidAt: null }, { state: 'over' }],
+] as const)('leaves no English in what they bought: %s', async (what, pay, more) => {
+  await open(page({ shut: 'paid' }), purchase(pay as Partial<Payment>, more as Partial<Purchase>));
+  isSpanish(what);
+});
+// Catches: a membership that is half in Spanish. Only the shop's page is translated.
+test('leaves a membership in English, whatever this device speaks', async () => {
+  await open(page({ kind: 'member', every: 'month', title: 'Morning calls', shop: null }));
+  expect(at.textContent).not.toMatch(/[‹›]/);
+  expect(at.querySelector('.speech-switch')).toBeNull();
+  expect(document.documentElement.lang).toBe('en');
+});
+test('turns to English and back by one press', async () => {
+  await open(page());
+  const press = (): Promise<void> => act(async () => at.querySelector<HTMLButtonElement>('.speech-switch')!.click());
+  await press();
+  expect(at.textContent).toContain('No account needed.');
+  expect(document.documentElement.lang).toBe('en');
+  await press();
+  isSpanish('back again');
+});

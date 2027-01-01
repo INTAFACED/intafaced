@@ -30,6 +30,7 @@ coverage
 **/target
 
 # Host-side state
+.built-from
 .git
 .githooks
 .docker-data

@@ -179,6 +179,26 @@ describe('a stop that follows the price', () => {
     expect(await tab.review(follow({ by: 'percent', away: '2.0' }))).toMatchObject({ refused: 'next.no_change' });
   });
 
+  // Catches: the page of a stop nobody changed counting from a new one that would begin at the price of now (#22040).
+  it('counts from where it stands while its distance is the same, and from a new beginning once it is another', async () => {
+    const { x, tab } = world();
+    await press(tab, buy({ trail: TWO }));
+    x.priceTo(BTC, '55000');
+    x.priceTo(BTC, '54500');
+    // A screen opened now: each look is drawn again once what it asked for is there.
+    const page = x.tab();
+    for (let look = 0; look < 2; look += 1) {
+      page.preview(follow(TWO));
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    const [same, still] = [page.preview(follow(TWO)), page.preview({ do: 'protect', market: BTC, stop: '53900', target: 'keep' })];
+    expect(same.exits?.stop).toBe('53900');
+    expect(same.aheadIfStop).not.toBeNull();
+    expect(same.aheadIfStop).toBe(still.aheadIfStop);
+    expect(same.ifStop).toBe(still.ifStop);
+    expect(page.preview(follow({ by: 'percent', away: '1' })).exits?.stop).toBe('53955');
+  });
+
   it('is dragged to another distance, and keeps following', async () => {
     const { tab, stops } = world();
     await press(tab, buy({ trail: TWO }));
