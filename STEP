@@ -1,4 +1,5 @@
-const s=(n)=>new Promise(r=>setTimeout(r,n)); t = await open('laptop'); const pg = t.page; await pg.bringToFront(); await pg.goto(globalThis.sale); await t.draws(90); await s(12000); await t.draws(30);
-const op = pg.getByRole('button',{name:'Open it in your INTAFACED account'}); if (await op.count()) { await op.click(); await t.draws(90); await s(12000); await t.draws(30); }
-await t.snap('card-receipt-refunded'); print(pg.url().replace(/0x[0-9a-f]+/gi,'0x…')); print('BUYER', (await pg.locator('body').innerText()).slice(-600)); print((await kit.pressable(pg)).slice(-300));
-const q = globalThis.friend; await q.bringToFront(); await s(8000); print('SELLER', (await q.locator('body').innerText()).match(/Refund on the way|\$2\.00 (given back|refunded|returned)|Refunded[^\n]*/g)); await pg.bringToFront();
+const s=(n)=>new Promise(r=>setTimeout(r,n)); t = await open('laptop'); const pg = t.page; const base = new URL(pg.url()).origin;
+await pg.goto(base+'/my/card'); await t.draws(90); await s(10000); await t.draws(30);
+await pg.getByRole('button',{name:'Freeze',exact:true}).click(); await t.draws(90); await s(15000); await t.draws(60);
+await t.snap('card-frozen'); print((await pg.locator('main').last().innerText()).slice(0,500)); print((await kit.pressable(pg)).slice(-400));
+t = await home('phone'); const p = t.page; await p.goto(base+'/my/card'); await t.draws(90); await s(12000); await t.draws(30); await t.snap('card-frozen-phone'); print('PHONE', (await p.locator('body').innerText()).slice(0,500)); print((await kit.pressable(p)).slice(-400));
