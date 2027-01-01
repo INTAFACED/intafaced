@@ -7,7 +7,7 @@
  */
 import { behindEach, worthBehind } from '../../base/aside.ts';
 import { shrinkButton, tightenButton } from '../../base/command/shared-words.ts';
-import { coverAll, coverOf, shareCovered, type Cover } from '../../base/cover.ts';
+import { behindEnd, coverAll, coverOf, shareCovered, type Cover } from '../../base/cover.ts';
 import { abs, cmp, isDec, mul, round, sign, sub } from '../../base/dec.ts';
 import { noLess, usd as inDollars } from '../../base/cents.ts';
 import { waitingSize } from '../../base/distance.ts';
@@ -34,11 +34,7 @@ function stopIsSafe(pos: Position, stop: Dec): boolean {
   if (!isDec(stop) || sign(stop) <= 0) return false;
   const wrongSide = pos.side === 'long' ? cmp(stop, pos.mark) >= 0 : cmp(stop, pos.mark) <= 0;
   if (wrongSide) return false;
-  if (pos.liquidation !== null && isDec(pos.liquidation) && sign(pos.liquidation) > 0) {
-    const pastLiq = pos.side === 'long' ? cmp(stop, pos.liquidation) <= 0 : cmp(stop, pos.liquidation) >= 0;
-    if (pastLiq) return false;
-  }
-  return true;
+  return pos.liquidation === null || !isDec(pos.liquidation) || sign(pos.liquidation) <= 0 || !behindEnd(pos.side, stop, pos.liquidation);
 }
 
 /** Propose a protective stop reusing `base/offer.ts` (`stopAway`) and `base/usual-stop.ts` (`usualStop`). */
@@ -260,7 +256,8 @@ function positionCandidate(
     side: pos.side,
     bareSize,
     mark: pos.mark,
-    kind: kindTag,
+    // It stands, so nobody says that there is none.
+    kind: cover.is === 'unsure' && kindTag === 'no-stop' ? 'unsure-stop' : kindTag,
     ...(cover.is === 'part' ? { coveredShare: shareCovered(cover, pos.size) } : {}),
     maxLoss,
     worstDay,

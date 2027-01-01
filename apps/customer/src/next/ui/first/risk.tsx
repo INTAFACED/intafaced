@@ -5,6 +5,7 @@ import { Finger } from '../phone/finger.tsx';
 import type { Mark } from '../columns/chart.tsx';
 /** Move the stop and the size changes underneath it. Size, loss and fee all come from search's own order preview. */
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { behindEnd } from '../../base/cover.ts';
 import { abs, add, cmp, div, mul, round, sub, toPixel, toStep } from '../../base/dec.ts';
 import { atStop } from '../../base/exits.ts';
 import { stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
@@ -256,8 +257,7 @@ export function Stop({ source, trade, phone, updating }: { source: Plug; trade: 
   const scenario = valid ? source.whatIf({ [trade.market]: stop }) : null;
   const result = scenario?.positions.find((p) => p.market === trade.market);
   const before =
-    result?.ends === 'liquidation' ||
-    (stop && trade.liquidation && (down ? cmp(stop, trade.liquidation) <= 0 : cmp(stop, trade.liquidation) >= 0));
+    result?.ends === 'liquidation' || (stop && trade.liquidation && behindEnd(down ? 'long' : 'short', stop, trade.liquidation));
   const symbol = m?.base ?? trade.market;
   const drag = (v: string) => {
     if (!m || cmp(v, '0') <= 0 || (down ? cmp(v, mark) >= 0 : cmp(v, mark) <= 0)) return;

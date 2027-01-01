@@ -208,7 +208,16 @@ function alike(a: string, b: string): boolean {
 /** What the left end says of it: how its stops were read, and "part 6%" where they close only that much. */
 function saidOf(p: Position): string {
   const c = coverOf(p);
-  const part = c.is === 'part' ? `part ${shareCovered(c, p.size)}` : c.is === 'late' ? 'part Late,' : c.is === 'fired' ? 'fired' : '';
+  const part =
+    c.is === 'part'
+      ? `part ${shareCovered(c, p.size)}`
+      : c.is === 'late'
+        ? 'part Late,'
+        : c.is === 'unsure'
+          ? 'part Unsure,'
+          : c.is === 'fired'
+            ? 'fired'
+            : '';
   return [part, p.guardsRead ?? 'unknown', several(p) ? 'split' : ''].join(':');
 }
 /** A trade between the two prices that end it. The bead is the price of now, or of the moment the line stands at; the notch is where they got in. */

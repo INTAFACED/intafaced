@@ -92,21 +92,24 @@ export function orderWords(o: Pick<Order, 'market' | 'side' | 'size' | 'filled' 
 function staysOpen(all: readonly Position[], names: Names): string {
   const called = (p: Position): string => `${names(p.market).base} ${p.side}`;
   const one = all.length === 1;
-  const dark = (p: Position): boolean => p.guardsRead === 'unknown' || (p.guardsRead === 'old' && !p.stop && !p.fired);
+  const dark = (p: Position): boolean => coverOf(p).is === 'unread';
   const unread = all.filter(dark);
   const known = all.filter((p) => !dark(p));
-  const fired = known.filter((p) => !p.stop && p.fired);
-  const bare = known.filter((p) => !p.stop && !p.fired);
+  const fired = known.filter((p) => coverOf(p).is === 'fired');
+  const bare = known.filter((p) => coverOf(p).is === 'none');
   const part = known.filter((p) => /part|late/.test(coverOf(p).is));
+  const unsure = known.filter((p) => coverOf(p).is === 'unsure');
   const who = all.length <= 3 ? list(all.map(called), 3) : `${all.length} positions`;
   const stays = `${who} ${one ? 'stays' : 'stay'} open`;
-  if (!unread.length && !part.length && !bare.length && !fired.length) return `${stays}, ${one ? 'with its stop' : 'each with its stop'}.`;
+  if (!unread.length && !part.length && !unsure.length && !bare.length && !fired.length)
+    return `${stays}, ${one ? 'with its stop' : 'each with its stop'}.`;
   if (bare.length === all.length) return `${stays}, ${one ? 'without a stop' : 'none of them with a stop'}.`;
   return said([
     `${stays}.`,
     bare.length && `Without a stop: ${list(bare.map(called), 6)}.`,
     fired.length && `Its stop fired and isn’t done: ${list(fired.map(called), 6)}.`,
     part.length && `With a stop for only a part: ${list(part.map(called), 6)}.`,
+    unsure.length && `With a stop that may not hold: ${list(unsure.map(called), 6)}.`,
     unread.length && `Stop can’t be read: ${list(unread.map(called), 6)}.`,
   ]);
 }
