@@ -185,6 +185,13 @@ export async function day({ note, fail, founders, ca, seed, people: many, minute
       `${strangers.asked} times somebody asked for another person's trades, money or group, or for their money itself: nobody got anything`,
     );
   await ourFee({ got, head, note, fail });
+  // The leaders' desks start only when the owner names them, so they are on no fixed list of what has to answer.
+  const stopped = Date.now();
+  compose(['stop', 'svc-partner-desk'], { quiet: true });
+  const rings = () => heard.find((one) => one.alarm?.id === 'app-down' && one.at > stopped);
+  while (!rings() && Date.now() - stopped < 120_000) await pause(500);
+  if (rings()) note(`the leaders' desks stand still, and a founder's phone rang after ${s(rings().at - stopped)}: "${rings().title}"`);
+  else fail("the leaders' desks stood still for two minutes and no phone rang");
   await planted({ got, moved, lost, back, note, fail });
   for (const one of heard.filter((one) => one.broken)) fail(`a push that ${one.phone} could not open: ${one.broken}`);
   if (heard.some((one) => one.phone.endsWith('signed out'))) fail('a phone that was signed out rang');
