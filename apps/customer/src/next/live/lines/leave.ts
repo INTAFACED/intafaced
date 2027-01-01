@@ -332,6 +332,49 @@ function waitingEntryStake(orders: readonly Order[], facts: Facts, rateAt: (orde
   return sign(total) > 0 ? total : null;
 }
 
+interface Told {
+  /** The worst first. */
+  readonly lines: readonly Line[];
+  readonly quiet: ReadonlySet<MarketId>;
+  readonly stillRead: ReadonlySet<MarketId>;
+}
+
+/** What is to be said about each open trade that lacks a part of its protection. */
+function toldOf(facts: Facts, positions: readonly Position[]): Told {
+  const dangers = val(facts.dangers);
+  const markets = val(facts.markets);
+  const account = val(facts.account);
+  const usual = val(facts.usualStop);
+  const shared = behindEach(account, positions);
+  const candidates: UnprotectedCandidate[] = [];
+  const quiet = new Set<MarketId>();
+  const stillRead = new Set<MarketId>();
+  for (const pos of positions) {
+    const behind = account && worthBehind(account, pos.market);
+    const candidate = positionCandidate(
+      pos,
+      facts,
+      dangers,
+      markets,
+      behind,
+      rateOf(account, pos),
+      shared[pos.market] ?? null,
+      usual,
+      quiet,
+      stillRead,
+    );
+    if (candidate) candidates.push(candidate);
+  }
+  candidates.sort((a, b) => a.rank - b.rank || cmp(b.stake, a.stake) || (a.market < b.market ? -1 : a.market > b.market ? 1 : 0));
+  return { lines: candidates.map(({ line }) => line), quiet, stillRead };
+}
+
+/** Every trade that lacks a part of its protection, in the order `leave` names them: whoever puts the first one off hears of the next. */
+export function leaveEach(facts: Facts): readonly Line[] {
+  const positions = facts.mode === 'watching' ? null : val(facts.positions);
+  return positions ? toldOf(facts, positions).lines : [];
+}
+
 /**
  * Pure speaker for "Before you go" (`leave`).
  * Speaks at any hour when an open trade is unprotected or the walk-away judge flags an issue; silent when calm.
@@ -340,11 +383,8 @@ export function leave(facts: Facts): Line | null {
   if (facts.mode === 'watching') return null;
 
   const positions = val(facts.positions);
-  const dangers = val(facts.dangers);
   const markets = val(facts.markets);
   const account = val(facts.account);
-  const usual = val(facts.usualStop);
-  const shared = behindEach(account, positions ?? []);
 
   // If positions failed to load while the person is explicitly leaving, say so honestly instead of staying falsely quiet.
   if (positions === null) {
@@ -365,30 +405,8 @@ export function leave(facts: Facts): Line | null {
   }
 
   // Evaluate every open position for missing, partial, late, fired, or unreadable stops.
-  const candidates: UnprotectedCandidate[] = [];
-  const quietBareMarkets = new Set<MarketId>();
-  const stillRead = new Set<MarketId>();
-  for (const pos of positions) {
-    const behind = account && worthBehind(account, pos.market);
-    const candidate = positionCandidate(
-      pos,
-      facts,
-      dangers,
-      markets,
-      behind,
-      rateOf(account, pos),
-      shared[pos.market] ?? null,
-      usual,
-      quietBareMarkets,
-      stillRead,
-    );
-    if (candidate) candidates.push(candidate);
-  }
-
-  if (candidates.length > 0) {
-    candidates.sort((a, b) => a.rank - b.rank || cmp(b.stake, a.stake) || (a.market < b.market ? -1 : a.market > b.market ? 1 : 0));
-    return candidates[0]!.line;
-  }
+  const { lines, quiet: quietBareMarkets, stillRead } = toldOf(facts, positions);
+  if (lines[0]) return lines[0];
   if (stillRead.size > 0) return null;
 
   // All open positions either have whole stops or were intentionally kept quiet by `no_stop_prod_wd_liq`.

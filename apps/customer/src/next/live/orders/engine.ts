@@ -108,6 +108,7 @@ import {
   MOVE_UNFINISHED,
   STOPPED,
   TRADING_FIRST,
+  NOTHING_NEW,
   clock,
   coinOf,
   notSent,
@@ -382,10 +383,6 @@ const ONLY_CLOSES = refusal(
 const EXITS_STAY = refusal(
   'next.frozen_exits_stay',
   'Your account is frozen, so the stop and target of an open trade stay. You can still close the trade, and take back orders that wait. Nothing was sent.',
-);
-const NOTHING_NEW = refusal(
-  'next.frozen',
-  'Your account is frozen, so nothing new starts. You can still close a trade and take back an order that waits.',
 );
 const REVIEW_OLD: Refusal = { refused: 'next.review_old', words: 'This review is too old. Nothing was sent. Review it again.' };
 

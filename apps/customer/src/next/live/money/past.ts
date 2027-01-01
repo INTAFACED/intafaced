@@ -453,13 +453,15 @@ export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: 
   if (steps.length === 0 && stopped !== null) return { why: stopped };
 
   const dollars = sumOf(all.has.filter((one) => isDollar(one.asset)).map((one) => one.amount));
-  const said = isPlain(all.has, unpriced, moved) ? all.said : undefined;
+  const said = isPlain(all.has, unpriced) ? all.said : undefined;
+  // From the first dollar in a vault or a loan on, that stands in the figure too.
+  const alone = Math.min(...moved.filter((one) => one.beside !== undefined).map((one) => one.at));
   const inTrading = sumOf(all.has.filter((one) => one.where === 'trading' && isDollar(one.asset)).map((one) => one.amount));
   let off = ZERO;
   const moments = steps.map(({ of, rest, trading, since, futures, each }): Moment => {
     const { at, until } = made[of]!;
     const wrote = said?.at.get(at);
-    if (said && wrote !== undefined && trading !== null) {
+    if (said && wrote !== undefined && trading !== null && at < alone) {
       const more = sub(sub(add(inTrading, trading), add(until, drift)), wrote);
       if ((more < ZERO ? -more : more) <= said.within) off = more;
     }
@@ -486,13 +488,11 @@ export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: 
 }
 
 /**
- * Whether what the exchange wrote down can be held against the lists. It counts another dollar at its price and a vault or a loan among the rest, and
- * here those stand at a dollar each or in a place of their own.
+ * Whether what the exchange wrote down can be held against the lists. It counts another dollar at its price, and here it stands at a dollar.
  */
-const isPlain = (has: PastIn['has'], unpriced: PastIn['unpriced'], moved: readonly Moved[]): boolean =>
+const isPlain = (has: PastIn['has'], unpriced: PastIn['unpriced']): boolean =>
   !has.some((one) => one.where === 'trading' && isDollar(one.asset) && one.asset !== 'USDC' && one.amount !== ZERO) &&
-  !unpriced?.some((one) => one.where === 'trading') &&
-  !moved.some((one) => one.beside !== undefined);
+  !unpriced?.some((one) => one.where === 'trading');
 /** Every record begins with a zero of its own, also where money lay there already, and that says nothing. */
 export const saidIn = perObject((line: Line): ReadonlyMap<Time, Scaled> => {
   const at = new Map<Time, Scaled>();

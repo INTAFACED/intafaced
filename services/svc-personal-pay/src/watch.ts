@@ -163,7 +163,7 @@ export class Watch {
   /** Too late for any block that could still come, and its number unused in the last one that nothing can take back. */
   private async isOver(number: Pick<Terms, 'from' | 'nonce'>, before: bigint, head: Head): Promise<boolean> {
     if (before > head.finalTime) return false;
-    if (await this.app.network.wasUnused(number, head)) return true;
+    if (await this.app.network.isUnused(number, head.finalHash)) return true;
     throw new Error('its number is used in a block that is final, and the newest block doesn’t show it');
   }
 

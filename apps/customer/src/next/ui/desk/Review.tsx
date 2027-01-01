@@ -2392,6 +2392,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
       offered: trails,
       side: r.side,
       stop: active.full ? r.stop : null,
+      stands: active.trigger,
       mark: (current ?? r).mark,
       step: (x) => m?.priceStep(x) ?? '1',
       pulled: initialStop,
