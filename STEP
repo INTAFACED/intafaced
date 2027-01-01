@@ -1,6 +1,10 @@
-const m = await open('phone'); const p = m.page;
-await p.getByRole('dialog').last().getByRole('button', { name: 'Let others find me' }).click(); await p.waitForTimeout(3500);
-await p.getByRole('dialog').last().getByRole('button', { name: 'Choose a name' }).click(); await p.waitForTimeout(3500);
-print((await p.getByRole('dialog').last().innerText()).slice(0, 500));
-print('field', await p.getByRole('textbox').evaluateAll((els) => els.map((e) => e.value)));
-await m.snap('money-choose');
+await t.go('/'); await page.waitForTimeout(1000);
+await page.goto('https://app.local-test.invalid/my/till'); await page.waitForTimeout(5000);
+await page.getByRole('button', { name: 'Choose a name' }).click(); await page.waitForTimeout(3000);
+const f = page.getByRole('textbox', { name: /Customers see/ });
+await f.fill('my shop'); await page.getByRole('button', { name: 'Take it' }).click(); await page.waitForTimeout(3000);
+print('SPACE', (await page.locator('body').innerText()).split('Back to the till').pop().slice(0, 300));
+await f.fill('testshop4417'); await page.waitForTimeout(500); await page.getByRole('button', { name: 'Take it' }).click(); await page.waitForTimeout(4000);
+print('TAKEN', (await page.locator('body').innerText()).split('Back to the till').pop().slice(0, 500));
+print(JSON.stringify(await kit.pressable(page)).slice(0, 700));
+await t.snap('name-taken');
