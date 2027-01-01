@@ -1,2 +1,0 @@
-const body = (await page.locator('body').innerText());
-const i = body.indexOf('Only you can take it out'); print(JSON.stringify(body.slice(i - 12, i + 130)));
