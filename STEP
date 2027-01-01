@@ -1,5 +1,6 @@
 const t = await open('laptop'), browser = t.page.context().browser();
-for (const front of [0,1]) { const ctx = await browser.newContext({ storageState: { cookies: await t.page.context().cookies() , origins: []}, viewport: { width: 1710, height: 980 }, ignoreHTTPSErrors: true });
-const p = await ctx.newPage(); await p.goto(kit.PUBLIC + '/home', { waitUntil: 'commit' }); await kit.wait(6000);
-const s=()=>p.evaluate(()=>new Promise(r=>{let n=0;const t=performance.now();const f=()=>{n++; if(performance.now()-t<1000)requestAnimationFrame(f);};requestAnimationFrame(f);setTimeout(()=>r([n,document.visibilityState]),1100)}));
-print(front, await s()); let a=Date.now(); await p.mouse.move(600,700); print('move',Date.now()-a, await s()); a=Date.now(); await p.mouse.move(43,933); print('move',Date.now()-a, await s()); await ctx.close(); }
+const s=(p)=>p.evaluate(()=>new Promise(r=>{let n=0;const t=performance.now();const f=()=>{n++; if(performance.now()-t<1000)requestAnimationFrame(f);};requestAnimationFrame(f);setTimeout(()=>r([n,document.visibilityState]),1100)}));
+print('t.page', await s(t.page), browser.contexts().length, browser.contexts().map(c=>c.pages().map(p=>p.url())));
+const c=await browser.newContext(); const q=await c.newPage(); await q.goto('data:text/html,<p>hi'); print('plain new', await s(q)); await c.close();
+const { execSync }=await import('node:child_process'); print(execSync('uptime; free -m | head -2; ps aux --sort=-%cpu | head -8 | cut -c1-160; ps aux | grep -c "[c]hrom"').toString());
+print(browser.version(), Object.keys(kit).join(' '));
