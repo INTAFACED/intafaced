@@ -107,6 +107,7 @@ import {
   type UserVenueMarket,
   type UserVenueMarketStatus,
   type UserVenueOrder,
+  type UserVenueOrderOverTime,
   type UserVenueOrderRecord,
   type UserVenuePosition,
   type UserVenueSubAccount,
@@ -2337,6 +2338,13 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       .sort((a, b) => b.seq - a.seq)
       .map((o) => ({ order: o.order, placedAt: o.placedAt }));
     return this.asOf(list);
+  }
+
+  /** Hyperliquid offers this read. Nobody can start an order over time here, so the answer is none, never an error. */
+  async ordersOverTime(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrderOverTime[]>> {
+    this.up();
+    this.account(account);
+    return this.asOf([]);
   }
 
   async fills(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFill[]>> {
