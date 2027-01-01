@@ -1,11 +1,4 @@
-await page.getByRole('button', { name: 'Set the alert' }).click();
-await page.waitForTimeout(2500);
-await t.snap('alert-set');
-await page.keyboard.press('Escape');
-await t.go('/home');
-await t.ask('BTC long');
-await page.waitForTimeout(1000);
-await page.getByRole('option', { name: /BTC long/ }).click();
-await page.waitForTimeout(2500);
-await t.snap('pos');
-return { u: page.url(), s: (await kit.squash(page.locator('body'))).slice(-1800), p: (await kit.pressable(page)).slice(0,3500) };
+await page.getByRole('button', { name: /^Take profit/ }).click();
+await page.waitForTimeout(1500);
+await t.snap('tp0');
+return { s: (await kit.squash(page.locator('[role=dialog]').last())).slice(0,900), p: (await kit.pressable(page)).slice(0,2500) };
