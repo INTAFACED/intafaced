@@ -1,0 +1,6 @@
+const ask = async (w) => { await page.keyboard.press('Escape'); await page.keyboard.press('ControlOrMeta+k'); const f = page.locator('[role=combobox]:visible, input[type=search]:visible').first(); await f.fill(w); await page.waitForTimeout(1800); return (await page.evaluate(() => (document.querySelector('[role=dialog]')?.innerText || document.body.innerText).slice(0, 700))); };
+await page.goto('/trade'); await page.waitForTimeout(5000);
+print(page.url());
+print('TICKET', await page.evaluate(() => [...document.querySelectorAll('form')].map((f) => f.innerText).join('\n---\n').slice(0, 1500)));
+for (const w of ['what can i spend', 'what can hurt me', 'stop btc 58000']) { try { print('ASK', w, await ask(w)); } catch (e) { print('FAIL', w, String(e).slice(0, 300)); } }
+await t.snap('ask-desk');
