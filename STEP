@@ -1,14 +1,11 @@
-const cdp = await page.context().newCDPSession(page);
-await cdp.send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Makassar' });
-await page.goto(page.url().replace(/\/money.*/, '/'));
-await page.waitForTimeout(5000);
-await t.ask("alert me if BTC breaks yesterday's high");
-await page.waitForTimeout(2000);
-await t.snap('l39-yesterday-high');
+await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+await t.ask('set up my morning: ETH and SOL, risk 1% stop 2%, alert me if BTC breaks yesterday’s high, no trades before 9');
+await page.waitForTimeout(3000);
+await t.snap('l41-morning');
 const a = (await page.locator('body').innerText()).slice(0,900);
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await t.ask('day limit 400');
-await page.waitForTimeout(2000);
-await t.snap('l40-day-limit-ask');
-const b = (await page.locator('body').innerText()).slice(0,900);
-return [a, b]
+await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+await t.ask('day limit 400'); await page.waitForTimeout(1500);
+await page.keyboard.press('Enter'); await page.waitForTimeout(2000);
+await t.snap('l42-day-limit-review');
+const r = await kit.pressable(page).then(x=>String(x).slice(-300));
+return [a, r, (await page.locator('dialog, [role=dialog]').last().innerText().catch(()=>'')).slice(0,600)]
