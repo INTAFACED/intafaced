@@ -99,7 +99,7 @@ function Mine({
         const one = day?.sales.find((each) => each.id === id);
         wait(splits || (!!id && !one?.arrivedMs && !one?.closed));
         return day;
-      }, [engine, id, splits, before, usd]),
+      }, [engine, id, splits, before]),
       waits && (id || splits) ? 2_000 : 10_000,
     ),
     kept = useSomeRead(engine.kept),
