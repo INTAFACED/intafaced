@@ -1,18 +1,7 @@
-const { page } = t;
-print(await t.out(100));
-await page.waitForTimeout(3000);
 const ph = await home('phone'); const p = ph.page;
-await p.goto(new URL('/my/pay/invoice/new', page.url()).href); await p.waitForTimeout(8000);
-const due = new Date(Date.now() + 12 * 864e5).toISOString().slice(0, 10);
-const enter = async (name, account, total, ref) => {
-  await p.getByLabel('Original invoice').fill(`From: ${name}\nAccount: ${account}\nTotal: ${total}\nDue: ${due}\nReference: ${ref}`);
-  await p.waitForTimeout(800);
-  await p.getByRole('button', { name: 'Check account with bank' }).click();
-  await p.waitForTimeout(4000);
-};
-await enter('Test Stop', '0000000002', 'USD 150.00', 'STOP-1');
-print('SHORT', (await p.locator('.py-invoice').innerText()).replace(/\n+/g, ' | ').slice(0, 700));
-await ph.snap('short');
+const out = async () => (await p.locator('.py-invoice').innerText().catch(() => 'no page')).replace(/\n+/g, ' | ');
+await p.waitForTimeout(3000);
+print('URL', p.url(), (await out()).slice(0, 300));
 const step = p.getByRole('button', { name: /Bring .* first/ });
 print('bring', await step.count(), await step.innerText().catch(() => ''));
-if (await step.count()) { await step.click(); await p.waitForTimeout(4000); print('REVIEW', p.url(), (await p.locator('body').innerText()).replace(/\n+/g, ' | ').slice(-700)); await ph.snap('bring'); }
+if (await step.count()) { await step.click(); await p.waitForTimeout(4000); print('REVIEW', p.url(), (await p.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 900)); await ph.snap('bring'); }
