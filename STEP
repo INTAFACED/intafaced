@@ -1,1 +1,11 @@
-print(t.snap('now')); 
+await t.native.tap('Not Now').catch(() => {}); await kit.wait(800);
+const snap = async (n) => { await kit.wait(3000); print(n, t.snap('8' + n)); };
+await t.js(() => location.assign('/home') ?? 1); await kit.wait(6000);
+await t.turn('sideways'); await snap('1-home');
+await t.js(() => location.assign('/money') ?? 1); await kit.wait(3500); await snap('2-money');
+await t.js(() => location.assign('/trade') ?? 1); await kit.wait(3500); await snap('3-markets');
+await t.js(() => location.assign('/coin/BTC') ?? 1); await kit.wait(3500); await snap('4-coin');
+await t.turn('upright'); await kit.wait(2500); await t.tap('Long'); await kit.wait(2000);
+await t.turn('sideways'); await snap('5-long');
+await t.tap('Worth', { box: true }).catch((e) => print(e.message)); await snap('6-long-keys'); print(JSON.stringify(await t.state()));
+await t.turn('upright');
