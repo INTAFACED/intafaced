@@ -1,4 +1,4 @@
-await t.go('/'); await page.waitForTimeout(2500); await t.snap('30-home');
+await t.snap('31-home-prompt');
+await page.getByRole('button', { name: 'Alert · BTC funding above 0.5% an hour' }).click(); await page.waitForTimeout(2500); await t.snap('32-alert-open');
 const txt = await page.locator('body').innerText();
-const i = txt.indexOf('Upcoming');
-return [txt.slice(i, i+500), (await kit.pressable(page)).slice(0,1500)];
+return [txt.slice(0,700), (await kit.pressable(page)).slice(0,900)];
