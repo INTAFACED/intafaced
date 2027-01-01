@@ -1,8 +1,18 @@
-W.study(); const last = W.mins.slice(-3), pct = (a, q) => a.length ? [...a].sort((x, y) => x - y)[Math.floor((a.length - 1) * q)] : null;
-print('hours open', Math.round((Date.now() - W.began) / 36000) / 100, 'now', new Date().toISOString(), JSON.stringify({ n: { ...W.n, press: undefined }, price: W.price }));
-print('wrong', JSON.stringify(W.wrong)); print('late', JSON.stringify(W.late.slice(-15)), W.late.length);
-print('lag ms median/95%/max', pct(W.lag, 0.5), pct(W.lag, 0.95), pct(W.lag, 1), 'of', W.lag.length, '· old price under "Live prices"', JSON.stringify(W.cur), JSON.stringify(W.stale.slice(-12)), W.stale.length);
-print('cuts', W.cuts.slice(-3).map((c) => JSON.stringify(c)).join('\n'));
-print('mem', W.mem.filter((_, i, a) => i < 2 || i > a.length - 3 || i % Math.ceil(a.length / 7) === 0).map((m) => [m.min, m.heap, m.nodes, m.ears, m.press, m.busy, m.script, JSON.stringify(m.rss)].join(' ')).join('\n'));
-print('mins', JSON.stringify(last)); print('says', JSON.stringify((W.says ?? []).slice(-8))); print('events', JSON.stringify(W.events ?? []), 'phone', JSON.stringify(kit.phone()).slice(0, 900)); print('bad', JSON.stringify(Object.fromEntries(Object.entries(W.bad4 ?? {}).slice(0, 12).map(([k, v]) => [k, v.slice(-4)])))); print('errs', JSON.stringify(W.errs)); print('exchange', kit.bookLine(await kit.venueBook(user)));
-await t.snap('at-' + Math.round((Date.now() - W.began) / 60000));
+const fsx = await import('node:fs'); const c2 = await t.ctx.newCDPSession(page); const parts = []; c2.on('HeapProfiler.addHeapSnapshotChunk', (e) => parts.push(e.chunk));
+await c2.send('HeapProfiler.collectGarbage'); await c2.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false }); await c2.detach();
+const S = JSON.parse(parts.join('')); parts.length = 0; const { nodes: N, edges: E, strings: T, snapshot: { meta: M } } = S;
+const nf = M.node_fields, ef = M.edge_fields, nl = nf.length, el = ef.length, nt = M.node_types[0], et = M.edge_types[0], f = (x) => nf.indexOf(x), [ty, nm, id, sz, ec] = ['type', 'name', 'id', 'self_size', 'edge_count'].map(f);
+const nameOf = (i) => { const k = nt[N[i + ty]], n = T[N[i + nm]]; return /string/.test(k) ? '(string)' : k === 'code' ? '(code)' : k === 'hidden' || k === 'object shape' ? '(' + k + ')' : k === 'number' ? '(number)' : k + ':' + n.slice(0, 60); };
+const agg = {}; let top = 0, total = 0; for (let i = 0; i < N.length; i += nl) { const a = (agg[nameOf(i)] ??= [0, 0]); a[0]++; a[1] += N[i + sz]; total += N[i + sz]; top = Math.max(top, N[i + id]); }
+const was = globalThis.H; globalThis.H = { agg, top, at: Date.now() };
+print('heap', Math.round(total / 1e4) / 100, 'MB', N.length / nl, 'objects', new Date().toISOString());
+if (was) {
+  print('minutes between', Math.round((Date.now() - was.at) / 6000) / 10);
+  const cx = (o) => Object.entries(o).filter(([k]) => /scope @/.test(k)).reduce((a, [, [n, z]]) => [a[0] + n, a[1] + z], [0, 0]); print('contexts', cx(was.agg), cx(agg)); print('grew', Object.entries(agg).map(([k, [n, s]]) => [k, n - (was.agg[k]?.[0] ?? 0), s - (was.agg[k]?.[1] ?? 0)]).filter(([k]) => !/scope @/.test(k)).sort((a, b) => b[2] - a[2]).slice(0, 28).map(([k, n, s]) => `${Math.round(s / 1024)}K +${n} ${k}`).join('\n'));
+  const par = new Int32Array(N.length / nl).fill(-1), pe = new Int32Array(N.length / nl); let e = 0;
+  const first = new Int32Array(N.length / nl + 1); for (let i = 0, k = 0; i < N.length; i += nl, k++) { first[k] = e; e += N[i + ec] * el; } first[N.length / nl] = e;
+  const q = [0]; par[0] = 0; for (let h = 0; h < q.length; h++) { const k = q[h]; for (let j = first[k]; j < first[k + 1]; j += el) { if (et[E[j]] === 'weak') continue; const to = E[j + 2] / nl; if (par[to] === -1) { par[to] = k; pe[to] = j; q.push(to); } } }
+  const g = {}, ex = {};  const edge = (j) => { const k = et[E[j]]; return k === 'element' || k === 'hidden' ? '[]' : '.' + T[E[j + 1]].slice(0, 30); };
+  for (let i = 0, k = 0; i < N.length; i += nl, k++) if (N[i + id] > was.top && par[k] > 0 && /string/.test(nt[N[i + ty]])) { let p = '', x = k; for (let d = 0; d < 12 && x > 0; d++) { p = edge(pe[x]) + (d % 2 ? '' : '<' + nameOf(x * nl).replace(/^(object|closure|native|array):/, '').slice(0, 24) + '>') + p; x = par[x]; } const a = (g[p] ??= [0, 0]); a[0]++; a[1] += N[i + sz]; (ex[p] ??= []).length < 4 && ex[p].push(T[N[i + nm]].slice(0, 30)); }
+  print('new, by who holds it\n' + Object.entries(g).sort((a, b) => b[1][1] - a[1][1]).slice(0, 45).map(([p, [n, s]]) => `${Math.round(s / 1024)}K ${n} ${JSON.stringify(ex[p])} ${p}`).join('\n'));
+}
