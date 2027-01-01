@@ -13,6 +13,7 @@ export const OURS = [
   'partner:test-merchant',
   'partner:incoming-payments',
   'partner:fees',
+  'partner:chain-out',
 ];
 export const amountOf = (row: Row): bigint => centsOf(row['amount']);
 
@@ -62,7 +63,12 @@ export class Look {
       const main = rows.filter((row) => row['spaceId'] === null && row['asset'] === USD);
       const free = main.reduce((sum, row) => sum + amountOf(row), 0n);
       if (free < 0n) return `${who.name} has ${dollars(free)}`;
-      const off = this.near(story.free(who), free);
+      let off = this.near(story.free(who), free);
+      if (off === (this.off.get(who.id) ?? 0n)) return null;
+      // The bank can have called something off by itself since they looked at it last: a bill whose day went by without it.
+      await story.listsWires(who);
+      await story.listsBills(who);
+      off = this.near(story.free(who), free);
       if (off === (this.off.get(who.id) ?? 0n)) return null;
       about = `${off}`;
       return `${who.name} has ${dollars(free)} free, ${dollars(off < 0n ? -off : off)} too ${off < 0n ? 'little' : 'much'}: it can be ${[...story.free(who)].slice(0, 6).map(dollars).join(' or ')}`;
