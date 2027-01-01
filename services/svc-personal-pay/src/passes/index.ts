@@ -8,6 +8,7 @@ import type { z } from 'zod';
 import type { App } from '../app.js';
 import { transact, type Db } from '../db.js';
 import { awake } from '../freeze.js';
+import { inTime } from '../in-time.js';
 import { toAmount, toUnits } from '../money.js';
 import type { Who } from '../people.js';
 import { isFixed, offer, said, seen, spendById, spendTermsOf, stateOfSpend, type SpendRow } from '../spends.js';
@@ -18,8 +19,7 @@ import type { Supplier } from './supplier.js';
 const SIGN_SECONDS = 120;
 /** The supplier isn't asked about more than so many at once. */
 const AT_ONCE = 20;
-/** One answer may take so long. Whoever doesn't answer in time is asked again after everybody else. */
-const ANSWERS_MS = 4_000;
+/** Whoever got no answer is asked about again after so long, behind everybody who waits longer. */
 const AGAIN_MS = 1_000;
 /** What a till can read from a phone. */
 const CODE = /^[!-~]{4,48}$/;
@@ -30,17 +30,6 @@ const dollars = (of: bigint): string => toAmount(of * CENT);
 const written = (of: bigint): string => `$${of / 100n}.${String(of % 100n).padStart(2, '0')}`;
 
 const notFound = () => new Refusal('personal_pay.not_found', 'There is nothing of yours here.');
-const inTime = async <T>(answer: Promise<T>): Promise<T> => {
-  const waited = new AbortController();
-  const late = sleep(ANSWERS_MS, undefined, { signal: waited.signal }).then(() =>
-    Promise.reject(new Error('the supplier takes too long to answer')),
-  );
-  try {
-    return await Promise.race([answer, late]);
-  } finally {
-    waited.abort();
-  }
-};
 const notReady = () => new Refusal('personal_pay.pass_not_ready', 'This pass isn’t there. Look at what became of its payment.');
 export const passesClosed = () =>
   new Refusal('personal_pay.passes_closed', 'Shop passes can’t be bought right now. Nothing was paid. Pay another way.');

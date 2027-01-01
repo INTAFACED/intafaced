@@ -8,6 +8,7 @@ import follow from './follow.ts';
 import ideas from './ideas.ts';
 import lab from './lab.ts';
 import laptop from './laptop.ts';
+import late from './late.ts';
 import manual from './manual.ts';
 import money from './money.ts';
 import names from './names.ts';
@@ -33,6 +34,7 @@ export const ALL: Readonly<Record<string, string>> = {
   ...ideas,
   ...lab,
   ...laptop,
+  ...late,
   ...manual,
   ...money,
   ...names,

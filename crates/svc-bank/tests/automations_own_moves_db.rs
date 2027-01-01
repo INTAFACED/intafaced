@@ -252,6 +252,7 @@ struct Options {
     refuse_step_up: bool,
     skip_confirmation: bool,
     pay_in: Option<PayInRail>,
+    at_home: bool,
 }
 
 impl Default for Options {
@@ -265,6 +266,7 @@ impl Default for Options {
             refuse_step_up: false,
             skip_confirmation: false,
             pay_in: None,
+            at_home: false,
         }
     }
 }
@@ -291,6 +293,7 @@ fn wired(db: &TestDb, o: Options) -> Bank {
             .then(|| Box::new(sends.clone()) as Box<dyn Delivery>),
         sanctions: Some(o.sanctions.to_owned()),
         deposits: o.deposits.map(|c| Box::new(c) as Box<dyn DepositReader>),
+        at_home: o.at_home,
     };
     let door = BankDoor::new(DoorConfig {
         edge_secret: SECRET.to_owned(),
@@ -1072,6 +1075,10 @@ fn poll(b: &Bank) {
 }
 
 fn tool(b: &Bank, body: &str, signed_as: Option<&str>) -> (u16, Json) {
+    tool_at(b, "standing", body, signed_as)
+}
+
+fn tool_at(b: &Bank, door: &str, body: &str, signed_as: Option<&str>) -> (u16, Json) {
     let mut headers = vec![("content-type".to_owned(), "application/json".to_owned())];
     if let Some(service) = signed_as {
         headers.extend(
@@ -1087,7 +1094,7 @@ fn tool(b: &Bank, body: &str, signed_as: Option<&str>) -> (u16, Json) {
     let res = b.door.handle_from(
         &Request {
             method: "POST",
-            url: "/test-partner/standing",
+            url: &format!("/test-partner/{door}"),
             headers: &headers,
             body,
         },
@@ -1303,4 +1310,55 @@ fn what_somebody_has_in_spending_is_told_to_the_stacks_tools_only() {
         .0,
         400
     );
+}
+
+/// Catches: dollars that reach the wallet twice or not at all when the answer to a move home got lost, more than lies free leaving, and a move
+/// home where people's dollars stay in Spending, or asked for by anybody but the stack's own tool.
+#[test]
+fn the_tool_brings_what_lies_free_home_once_and_only_where_dollars_live_in_the_wallet() {
+    let Some(db) = db() else { return };
+    let chain = Paid::at(100);
+    let b = wired(
+        &db,
+        Options {
+            pay_in: chain.rail(),
+            fails_once: true,
+            at_home: true,
+            ..Options::default()
+        },
+    );
+    poll(&b);
+    standing(&b, ADA);
+    poll(&b);
+    let wallet = WALLET;
+    let id = uuid();
+    let body = |amount: &str| {
+        format!(r#"{{"owner":"{ADA}","moveId":"{id}","wallet":"{wallet}","amount":"{amount}"}}"#)
+    };
+    let home = |b: &Bank, amount: &str| tool_at(b, "home", &body(amount), Some("local-test-stack"));
+    assert_eq!(tool_at(&b, "home", &body("1000"), Some("svc-edge")).0, 401);
+    assert_eq!(tool_at(&b, "home", &body("1000"), None).0, 401);
+    assert_eq!(home(&b, "1000.01").0, 409);
+    assert_eq!(standing(&b, ADA), ["1000", "0", "0", "0", "0"]);
+    // The partner let it go and nobody heard that the wallet has it: it is on its way, in one figure.
+    assert_eq!(home(&b, "1000").0, 500);
+    assert_eq!(standing(&b, ADA), ["0", "0", "1000", "0", "0"]);
+    let (status, said) = home(&b, "1000");
+    assert_eq!(status, 200, "{}", said.compact());
+    assert_eq!(field(&said, "status"), Json::str("sent"));
+    assert_eq!(home(&b, "1000").1, said);
+    assert_eq!(standing(&b, ADA), ["0", "0", "0", "0", "1000"]);
+    assert_eq!(home(&b, "1").0, 409);
+    let listed = call(&b, ADA, "ownMoves.list", r#"{"limit":10}"#).ok();
+    assert!(listed.compact().contains(&id), "{}", listed.compact());
+
+    let stays = wired(&db, Options::default());
+    let other = uuid();
+    let (status, _) = tool_at(
+        &stays,
+        "home",
+        &format!(r#"{{"owner":"{BOB}","moveId":"{other}","wallet":"{wallet}","amount":"1"}}"#),
+        Some("local-test-stack"),
+    );
+    assert_eq!(status, 409);
 }
