@@ -88,7 +88,7 @@ class TooLittle extends Refusal {
 export async function withMoney<T>(
   app: App,
   wallet: Address,
-  work: (tx: Db, enough: (units: bigint) => Promise<void>) => Promise<T>,
+  work: (tx: Db, enough: (units: bigint, more?: { readonly onlyHas: boolean }) => Promise<void>) => Promise<T>,
 ): Promise<T> {
   seenNow(app);
   const { has, block } = await app.network.purse(wallet).catch(() => {
@@ -97,9 +97,10 @@ export async function withMoney<T>(
   const once = () =>
     transact(app.sql, async (tx) => {
       await oneAtATime(tx, `wallet:${wallet}`);
-      return work(tx, async (units) => {
-        if (units > 0n && has - (await heldBy(tx, wallet, { now: seenNow(app).time, ahead: APART, after: block })) < units)
-          throw new TooLittle(units);
+      // `onlyHas`: by what everybody can read of it on the network, and nothing of what it has signed away here.
+      return work(tx, async (units, { onlyHas } = { onlyHas: false }) => {
+        const held = units === 0n || onlyHas ? 0n : await heldBy(tx, wallet, { now: seenNow(app).time, ahead: APART, after: block });
+        if (units > 0n && has - held < units) throw new TooLittle(units);
       });
     });
   try {

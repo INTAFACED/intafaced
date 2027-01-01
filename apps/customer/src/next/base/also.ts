@@ -132,13 +132,9 @@ export function staysBeside(words: string, also: Also): string {
   const exits = also.ideas.flatMap(({ run }) => (run.holds ?? []).filter((one) => one.stop).map((one) => ({ run, side: one.side })));
   const own = `Your account has nothing waiting at the exchange.${words.slice(OF_ACCOUNT.length)}`;
   if (!exits.length) return own;
-  const word = exits.every((one) => one.side === 'long')
-      ? 'auto-sell'
-      : exits.every((one) => one.side === 'short')
-        ? 'auto-close'
-        : 'auto-exit',
+  const word = 'stop loss',
     whose = new Set(exits.map(({ run }) => run.id)).size === 1 ? 'your idea' : 'your ideas';
-  return `${own} ${exits.length === 1 ? `The ${word} of ${whose} stays` : `The ${exits.length} ${word}s of ${whose} stay`} there.`;
+  return `${own} ${exits.length === 1 ? `The ${word} of ${whose} stays` : `The ${exits.length} ${word}es of ${whose} stay`} there.`;
 }
 /** What goes on while they are away, and what is stopped with a trade still open, in short sentences without a figure. Empty: nothing of it. */
 export function alsoWords(also: Also): string {

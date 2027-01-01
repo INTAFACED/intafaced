@@ -13,9 +13,9 @@ const MONEY = { words: 'Open Money', to: 'money' } as const;
 const TOPICS = [
   topic(
     'stop',
-    'How auto-sell and auto-close work',
+    'How stop losses work',
     [
-      'An auto-sell (stop loss on a long or coin, or auto-close on a short) sends an order that closes your position once the price gets there.',
+      'A stop loss triggers an order to sell a long or buy back a short.',
       'It rests at the exchange, so it works with this page closed.',
       'In a fast market it can fill at a worse price than the one you set.',
     ],

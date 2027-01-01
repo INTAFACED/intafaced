@@ -88,10 +88,10 @@ const stopWord = (p: Position, line = false): string => {
 /** What its result is counted from, as `atExit` chose it. Nothing where no result stands beside it. */
 const countedFrom = (e: Exit | null | undefined): string => (e?.ahead ? ', from now' : atExit(e) ? ', from entry' : '');
 function coinStop(coin: Owned): string {
-  if (coin.stopsRead !== 'known') return coin.stop && coin.stopsRead === 'old' ? 'Last auto-sell, not checked' : 'Auto-sell not read';
+  if (coin.stopsRead !== 'known') return coin.stop && coin.stopsRead === 'old' ? 'Last stop loss, not checked' : 'Stop loss not read';
   if (!coin.stop) return noStopStatus('coin');
   const c = coverOf({ size: coin.size, stop: coin.stop, guardsRead: coin.stopsRead });
-  return c.is === 'part' ? `Auto-sell, ${shareCovered(c, coin.size)} of it` : 'Auto-sell';
+  return c.is === 'part' ? `Stop loss, ${shareCovered(c, coin.size)} of it` : 'Stop loss';
 }
 export function useMarks(a: Asset | null): readonly Mark[] {
   const plug = usePlug();
@@ -283,7 +283,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               })
             : null}
           {coin?.failed ? (
-            <Fact name={`Its auto-sell at ${priced(coinIs, coin.failed.stop)} was reached and didn’t sell`} b="" c="">
+            <Fact name={`Its stop loss at ${priced(coinIs, coin.failed.stop)} was reached and didn’t sell`} b="" c="">
               {undefined}
             </Fact>
           ) : null}
@@ -408,7 +408,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
       <CoinIdeas a={a} />
       {alerts.length ? (
         <>
-          <Part name="Tells you" a="at" b="" c="away" />
+          <Part name="Alerts" a="at" b="" c="away" />
           {alerts.map((x) => (
             <Row
               key={x.id}
