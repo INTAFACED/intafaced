@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["clear"]);
+await globalThis.nc.do(print, ["type","58.65"]);
