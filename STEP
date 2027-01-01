@@ -1,16 +1,2 @@
-const s = await kit.webShop();
-await t.go('/my/get-paid');
-await page.getByRole('button', { name: /^Online shop/ }).click();
-await page.getByLabel('Shop name', { exact: true }).fill('Kopi Corner');
-await page.getByLabel('Shop address', { exact: true }).fill(s.url);
-await page.getByRole('button', { name: 'Connect', exact: true }).click();
-await page.locator('.gr-keys code').nth(2).waitFor();
-const [zip] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download the plugin' }).click()]);
-const at = kit.here.out + '/' + zip.suggestedFilename(); await zip.saveAs(at);
-const w = await (await s.browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); globalThis.w = w;
-await w.goto(s.url + '/wp-login.php'); await w.fill('#user_login', 'owner'); await w.fill('#user_pass', s.password); await w.click('#wp-submit'); await w.waitForURL(/wp-admin/);
-await w.goto(s.url + '/wp-admin/plugin-install.php?tab=upload');
-await w.setInputFiles('#pluginzip', at);
-await w.click('#install-plugin-submit'); await w.waitForTimeout(4000);
-await w.screenshot({ path: kit.here.out + '/up.png' });
-print(w.url(), (await w.locator('#wpbody-content').innerText()).slice(0, 1200));
+const w = globalThis.w; await w.getByRole('link', { name: /^Replace \w+ with uploaded/ }).click(); await w.waitForTimeout(3000);
+print((await w.locator('#wpbody-content').innerText()).slice(0, 500));
