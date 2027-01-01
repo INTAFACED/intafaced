@@ -2671,8 +2671,8 @@ export default {
     'Terminan todas las claves. No aceptamos órdenes de ningún dispositivo, salvo para cerrar una operación o cancelar una orden. Los permisos de tu billetera siguen hasta que los revoques.',
   'INTAFACED places no orders for you. Only a stop loss on a coin set or moved more than a day ago stays active. It sells that coin into your trading account.':
     'INTAFACED no envía órdenes por ti. Solo sigue activo un stop loss de una moneda puesto o movido hace más de un día. Vende esa moneda y el dinero va a tu cuenta de trading.',
-  'Your copies and ideas stop for good. What they hold stays open, with the stop loss it has.':
-    'Tus copias y tus ideas se detienen para siempre. Lo que tienen sigue abierto, con el stop loss que tiene.',
+  'Copies and ideas that trade for you stop for good. What they hold stays open, with the stop loss it has.':
+    'Las copias y las ideas que operan por ti se detienen para siempre. Lo que tienen sigue abierto, con el stop loss que tiene.',
   'You have no passkey or authenticator. Without one, only Support can unfreeze your account.':
     'No tienes llave de acceso ni app de autenticación. Sin una de ellas, solo Soporte puede descongelar tu cuenta.',
   'Without it, your email or password alone is enough to sign in.':

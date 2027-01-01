@@ -46,7 +46,6 @@ function orders(
   now: Partial<Facts>,
   answer: (path: string, input: unknown) => unknown = () => ({ ok: true, data: {} }),
   stopsToo?: OrdersDeps['stopsToo'],
-  tradesAlone?: OrdersDeps['tradesAlone'],
 ) {
   const sent: { path: string; input: Record<string, unknown> }[] = [],
     reread: string[] = [],
@@ -76,7 +75,6 @@ function orders(
       changed: () => void sent.push({ path: 'read again', input: {} }),
       freezesHere: (is) => void here.push(is),
       ...(stopsToo ? { stopsToo } : {}),
-      ...(tradesAlone ? { tradesAlone } : {}),
     }),
   };
 }
@@ -548,14 +546,13 @@ describe('a change to the account', () => {
 });
 
 // Catches: somebody who freezes and learns only afterwards that a copied trade is still open.
-it('says before a freeze that copies and ideas stop, and what they hold stays open', () => {
-  const says = (is: boolean) =>
-    orders(facts(), undefined, undefined, () => is)
-      .before({ do: 'freeze', why: 'a break' })
-      .takes.join(' ');
-  expect(says(true)).toContain('What they hold stays open, with the stop loss it has.');
-  expect(says(false)).not.toContain('What they hold stays open');
-});
+it.each([{ do: 'freeze', why: 'a break' }, { do: 'freeze', why: 'my own reasons' }, { do: 'someone got in' }] as const)(
+  'says before a freeze that copies and ideas stop, and what they hold stays open: %o',
+  (order) => {
+    const { takes } = orders(facts()).before(order);
+    expect(takes).toContain('Copies and ideas that trade for you stop for good. What they hold stays open, with the stop loss it has.');
+  },
+);
 
 describe('what happened while somebody was away', () => {
   const fill = (params: Record<string, unknown>) =>

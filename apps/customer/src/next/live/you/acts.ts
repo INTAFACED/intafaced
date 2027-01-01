@@ -15,7 +15,6 @@ export function createActs({
   settings,
   freezesHere,
   stopsToo,
-  tradesAlone,
   person,
 }: {
   readonly api: () => ApiClient;
@@ -24,7 +23,6 @@ export function createActs({
   readonly settings: (change: Partial<Settings>) => Answer;
   readonly freezesHere: (is: boolean) => void;
   readonly stopsToo: NonNullable<OrdersDeps['stopsToo']>;
-  readonly tradesAlone: NonNullable<OrdersDeps['tradesAlone']>;
   readonly person: Whole;
 }): Acts {
   const { reads, walletOrder, endTrading } = person.behind;
@@ -33,7 +31,6 @@ export function createActs({
     settings,
     freezesHere,
     stopsToo,
-    tradesAlone,
     userId: () => userId.read(),
     reads,
     changed,
