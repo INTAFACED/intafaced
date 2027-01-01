@@ -1,5 +1,4 @@
-const { execFileSync } = await import('node:child_process')
-const sh = (c) => { try { return execFileSync('bash', ['-c', c]).toString().trim() } catch (e) { return 'ERR ' + e.message.slice(0,200) } }
-const pid = sh(`ss -ltnp "sport = :17504" | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2`)
-print('switches', sh(`tr '\\0' '\\n' < /proc/${pid}/environ | grep -E '^TRADE_(STRATEGY_RUNS|LAB_URL|FOLLOW_URL|USER_VENUE_URL)='`), sh(`tr '\\0' '\\n' < /proc/${pid}/environ | grep -c '^TRADE_IDEAS_DATABASE_URL=postgres://svc_trade_ideas:'`))
-print(sh(`ps -eo args | grep '^postgres: svc_trade' | sort | uniq -c`))
+await t.go('/lab').catch(async () => page.goto(new URL(page.url()).origin + '/lab'))
+await new Promise(r => setTimeout(r, 3000)); await t.snap('lab')
+print(new URL(page.url()).pathname, (await page.locator('main, body').first().innerText()).slice(0, 2500))
+print(await page.evaluate(() => [...document.querySelectorAll('button,input,textarea')].map(b => b.tagName + ':' + (b.getAttribute('aria-label') || b.placeholder || b.innerText).slice(0, 50)).join(' | ')))
