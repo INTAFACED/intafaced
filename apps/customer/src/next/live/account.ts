@@ -107,7 +107,8 @@ export const since = new Date(Date.now() - WEEK_MS).toISOString();
 
 /** What this person pays, for a market whose fee the exchange tells to them alone. */
 export const tierKey = (address: string): string => `next-fee-tier:${address}`;
-export const tier = own(tierKey, (from, one, signal) => from.feeTier(one, signal), 300_000);
+/** It hardly changes, but while it is unread no fee of a trade is known, so after a failure it is asked again soon. */
+export const tier = own(tierKey, (from, one, signal) => from.feeTier(one, signal), 300_000, 10_000);
 export const feeMostKey = (address: string): string => `next-builder-fee:${address}`;
 /** The most of our own fee this wallet agreed to, in hundredths of a percent: "0" when it never did. */
 export const feeMost = own(feeMostKey, (from, one, signal) => from.builderFeeApproval(one, signal), 60_000);

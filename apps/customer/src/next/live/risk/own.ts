@@ -6,7 +6,7 @@ import { VENUE_POLL_MS } from '../../../features/trade/venue/poll';
 import type { VenueAccountSummary, VenueBalance, VenuePosition } from '../../../features/trade/venue-api';
 import { spreadsIn } from '../../base/spread';
 import type { Known, Spread } from '../../plug';
-import { balances, heldPositions, mode, openOrders, orderId, orNull, own, ownListing, placed, summary, worthNow } from '../account';
+import { balances, heldPositions, mode, openOrders, orderId, orNull, own, ownListing, placed, summary, tier, worthNow } from '../account';
 import { quote } from '../market';
 import { ideaAccounts } from '../money/ideas';
 import { answered, api, read, venue, venueStatus } from '../services';
@@ -151,25 +151,27 @@ export function workedOff(there: Pieces, ours: Known<readonly Spread[]>): Own['s
 
 /**
  * Null while a part of it is on its way for the first time. Without the list of markets nothing can be judged either: an answer from an empty
- * one said "ETH isn’t a market I know" to somebody who holds ETH.
+ * one said "ETH isn’t a market I know" to somebody who holds ETH. The fee of a market can hang on the person's own, which comes by itself.
  */
 export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed' | 'silent' | 'now'>): Own | null {
   const [positions, orders, listed, how] = [heldPositions(get), openOrders(get), get(ownListing), mode(get)];
   const [keys, ours, subs, dated] = [programs(get), ourPrograms(get), subAccounts(get), placed(get)];
   const [money, sums, ideas, pieces] = [balances(get), summary(get), get(ideaAccounts), get(overTime)];
-  const { up } = get(venueStatus);
+  const [{ up }, rates] = [get(venueStatus), tier(get)];
   const local = up?.spreads === true ? get(spreads.orders) : NO_SPREADS;
   // all asked before the first of them is looked at: one that only asks once the others have come makes the person wait twice
   const books = new Map((has(positions) ? positions.value : []).map((one) => [one.symbol, bookFor(get, one)]));
   if ([positions, orders, how, keys, ours, subs, ideas, dated].some(loading) || !has(positions) || !has(orders) || !has(listed))
     return null;
+  const open = positions.value.filter((one) => (dec(one.size) ?? ZERO) > ZERO);
+  const feeComes = (market: string) => listed.value.some((one) => one.symbol === market && !one.takerFeeBps.known);
+  if (loading(rates) && open.some((one) => feeComes(one.symbol))) return null;
   const shares = has(how) && how.value.mode === 'unified';
   if (pieces.is === 'loading' || local.is === 'loading' || loading(sums) || (shares && loading(money)) || [...books.values()].some(loading))
     return null;
   const cross = has(sums) && sums.value.crossAvailable?.known ? dec(sums.value.crossAvailable.value) : null;
   const needs = has(sums) ? dec(sums.value.maintenanceMargin) : null;
   const parts = [positions, orders, ...(shares && has(money) ? [money] : []), ...(has(sums) ? [sums] : [])];
-  const open = positions.value.filter((one) => (dec(one.size) ?? ZERO) > ZERO);
   const indexByMarket = new Map(open.map((one) => [one.symbol, valueOf(get(quote(one.symbol)))?.index ?? null]));
   return {
     now,

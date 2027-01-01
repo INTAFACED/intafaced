@@ -31,6 +31,7 @@ import { cents } from '../safe-short.ts';
 import { answerQuestion, questionOf, sentence, type QuestionFacts } from './questions.ts';
 import { actsOf, missing, type Seen, type Row } from './rows.ts';
 import { Command, UNSEEN } from './command.ts';
+import { asksUp } from '../open-pages.ts';
 
 /** What changed by itself is read all at once right after it, before the browser draws: nobody sees or presses anything in between. */
 const drawn = (): Promise<void> => Promise.resolve();
@@ -97,6 +98,23 @@ function answer(line: string, more: Partial<Plug>) {
   box.type(line);
   return box.read().rows.find((r) => r.id === 'answer');
 }
+
+// Catches: "is it down" answered with what they won or lost this week, while they want to know whether our servers run.
+it.each(['is it down', 'is the app down?', 'is everything working', 'server status', 'status', 'are there any outages'])(
+  '%s leads to the status page',
+  (line) => {
+    const box = new Command(basePlug(), { here: () => ETH.id, open: () => undefined });
+    box.open();
+    box.type(line);
+    const rows = box.read().rows;
+    expect(rows.map((r) => r.id)).not.toContain('answer');
+    expect(rows[0]?.id).toBe('place:status');
+  },
+);
+it('still answers what an account or a coin is down', () => {
+  for (const line of ['how much am i down this week', 'am i down today']) expect(asksUp(line)).toBe(false);
+  expect(asksUp('is btc down')).toBe(false);
+});
 
 // Catches: reporting no position, or no change in a fall, before the list has been read.
 it.each(['eth profit', 'eth to entry', 'what if everything falls 10%', 'what if eth falls 10%'])(

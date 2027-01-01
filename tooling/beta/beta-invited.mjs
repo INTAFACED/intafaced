@@ -38,6 +38,8 @@ export const agentsInvite = (token) => {
   return t.startsWith(AGENTS_INVITE_PREFIX) || AGENTS_ACCESS_EMAIL_SHA256.some((h) => t.endsWith(`-${h.slice(0, 10)}`));
 };
 
+const PAYIN_AGAIN = `http://${CHAIN_HOST}:${CHAIN_PORTS.relay}/payin-again`;
+
 export const PARTNER_FUND_ID = 'beta-invite:v2';
 
 export function readBankInstance(gates) {
@@ -222,6 +224,7 @@ async function pass({ root, checkout }) {
       state: gates.gatePaths().stateDir,
       bank: readBankInstance(gates),
       partner: async () => partnerToolDoor(await gates.makeContext({ log: () => {} })),
+      ...(atHome() ? { forgotten: () => payForgotten(PAYIN_AGAIN) } : {}),
     });
   } catch (err) {
     console.log(`filled accounts: ${err.message}`);
@@ -272,7 +275,7 @@ export async function bringFirst({
   tokens,
   files,
   first = (one) => payFirst({ url: `http://${CHAIN_HOST}:${CHAIN_PORTS.relay}/payin-deliver`, ...one }),
-  forgotten = () => payForgotten(`http://${CHAIN_HOST}:${CHAIN_PORTS.relay}/payin-again`),
+  forgotten = () => payForgotten(PAYIN_AGAIN),
   chainOf = homeChain,
   door = partnerToolDoor,
   log = (l) => console.log(l),

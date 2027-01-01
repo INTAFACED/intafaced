@@ -40,6 +40,7 @@ import { answered, api, made, owner, read, userId, venueStatus, walletNow } from
 import { sign } from '../../wallet';
 import type { Entry } from './book';
 import { books, its, mine } from './own';
+import { ownFee } from './own-fee';
 import { soonOf, type Soon } from './pace';
 import { became, landed, looksFor, next, pay, paysItself, stays } from './pay';
 import type { Known, Purse } from './person';
@@ -393,6 +394,15 @@ export function joinSending({ payday, feels, acting, status, whileAsked }: Sendi
       return has(now) ? now.value : null;
     }),
   );
+  const feeNow = (
+    (kept) => (address: string, chainId: number) =>
+      kept(`${address} ${chainId}`)
+  )(
+    perKey((key) => {
+      const [address = '', chain = ''] = key.split(' ');
+      return whileAsked(derive((get) => answered(get(ownFee(address, Number(chain))))));
+    }),
+  );
   const { start, preview, review, send, reply } = createSending({
     ...(payday ? { payday } : {}),
     api: () => api.read(),
@@ -464,6 +474,10 @@ export function joinSending({ payday, feels, acting, status, whileAsked }: Sendi
         }),
       ),
       byUs: (address, coin) => isHandedIn(handedIn(), address, coin),
+      ownFee: (address, chainId) => {
+        const now = feeNow(address, chainId)();
+        return has(now) ? now.value : now.missing === 'loading' ? undefined : null;
+      },
       places: whileAsked(
         derive((get) => {
           const now = get(places);

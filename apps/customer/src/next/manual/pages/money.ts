@@ -45,7 +45,10 @@ export default {
             ['Trading', 'pays for trades and carries their losses. It never pays a shop or a friend directly.'],
             ['Your wallet', 'is your own address. Coins and dollars there can be sent to anybody.'],
             ['Spending', 'pays your card and your bills.'],
-            ['Savings', 'earn until you need them. What can come back at once counts as spendable.'],
+            [
+              'Savings',
+              'earn until you need them. What can come back at once counts as spendable, and pays what your wallet lacks at a shop.',
+            ],
           ],
         },
         'A place you have never used may not be shown.',

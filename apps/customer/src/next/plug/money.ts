@@ -149,6 +149,8 @@ export interface Way {
   least: Dec | null;
   /** All fees together, in `asset`. Null: not known, and the screen says so. */
   fee: Dec | null;
+  /** What the network is expected to take now of this very coin, where it takes its fee in it. The form and the review say the most of it. Missing: it takes none, or nobody knows yet. */
+  ownFee?: Dec;
   /** "1 USDC to Hyperliquid", "The network's fee is paid in ETH". */
   feeWords: string;
   /** Out of the wallet, and we pay its network: it costs them nothing. */
@@ -336,7 +338,7 @@ export interface Move {
   steps: readonly MoveStep[];
   /** When it should be there. */
   expected: Time | null;
-  /** In a block that the network can still take back, so nobody says yet that it arrived. */ inBlock?: true;
+  /** It is there, and the network can still take it back: "Received", and not "Paid" yet. */ inBlock?: true;
   needs: { what: 'code' | 'signature' | 'go on'; words: string; until: Time | null; /** Wrong codes left. */ tries?: number } | null;
   /** Why it failed or waits, in plain words. */
   problem: string | null;
@@ -415,10 +417,11 @@ export interface Day {
   won: number;
   lost: number;
   /**
-   * Which market it came from: the part of `booked` that has one. `sold`: coins themselves were sold there that day. `bought`: when coins were last
-   * bought there that day for a fee. That fee is in `booked`, and in what a coin still held has gained as well.
+   * Which market it came from. `booked`: the part of the day's `booked` that has one, every fee on the day it was paid. `made`: what came of the trades
+   * and of the coins that were sold, those with the fees of buying and selling them, whenever they were paid. The fee of buying a coin still held isn't
+   * in `made`: what that coin gained has it. Left out: coins were bought there, and nothing else. `sold`: coins themselves were sold there that day.
    */
-  markets?: readonly { market: MarketId; booked: Dec; sold?: true; bought?: Time }[];
+  markets?: readonly { market: MarketId; booked: Dec; made?: Dec; sold?: true }[];
 }
 
 // ---------------------------------------------------------------- what happened
@@ -609,6 +612,8 @@ export interface Fees {
   next: { volume: Dec; now: Rate; waits: Rate } | null;
   /** The most of our part this person agreed to. Null: they haven't agreed yet. */
   agreed: Dec | null;
+  /** What the exchange takes for sending dollars out of trading, for somebody whose own ways of moving money can't be read yet. */
+  leaving?: Dec;
 }
 
 /** What changes for somebody who names us as the one who brought them to the exchange, as shares of the exchange's own fees. */
@@ -700,7 +705,7 @@ export interface Money {
   /** The same ask gives the same live value, so call it as often as you draw. */
   activity(ask?: ActivityAsk): Live<Activity> & { older(): Promise<boolean> };
   /** Free USDC for the given UTC day. Its balance at midnight is read independently. */
-  cashDay?(day: string): Live<import('./cash-day.ts').CashDay>;
+  cashDay?(day: string): Live<import('./cash-day.ts').CashDay | import('./cash-day.ts').CashMoves>;
   statements: Live<readonly Statement[]>; // newest first
   /** A hidden Money room can draw months already loaded by another view without asking for the statement file. */
   preparedStatements?: Live<readonly Statement[]>;

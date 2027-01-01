@@ -16,6 +16,9 @@ const sure = <T>(one: T | undefined): T => {
   return one;
 };
 
+/** Who lives in a scene that needs more than three. */
+export const CROWDS: Readonly<Record<string, number>> = { 'many open a card at the same moment': 12 };
+
 /** Three people with a hundred dollars and a card each. After every step the judge looks, as on any other day. */
 class Play {
   readonly ada: Somebody;
@@ -69,6 +72,16 @@ class Play {
  * says anything about a later one.
  */
 export const SCENES: Readonly<Record<string, Scene>> = {
+  // A bank that began anew whenever it had to wait for one of its lines to the database never got to most of these cards.
+  'many open a card at the same moment': async ({ story, look }) => {
+    story.step++;
+    for (let round = 0; round < 3; round++) {
+      await Promise.all(story.people.map((who) => story.issues(who, undefined, 5_000n)));
+      for (const who of story.people)
+        if (who.cards.at(-1)?.took !== true) story.wrong('6 settles', `${who.name} can’t open a card while others do`, who.name);
+    }
+    await look.all();
+  },
   'a year of rent': yearOfRent,
   'a shop takes the rest after the bank started anew': async (stage) => {
     const { story } = stage;
