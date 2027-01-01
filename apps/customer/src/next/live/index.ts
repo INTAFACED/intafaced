@@ -12,6 +12,7 @@ import {
   refreshForAlert,
   reloadAccountReads,
   reloadAfterOrder,
+  keepsReadingUnseen,
   reloadVenueReads,
   speaksForNow,
 } from '../../features/trade/venue/shared-read';
@@ -839,6 +840,7 @@ const alerts: AlertsDeps = {
   },
   markets: market.markets,
   quote: market.quote,
+  unseen: (user) => keepsReadingUnseen(...['watched', 'rang', 'watched-scans'].map((name) => `next-${name}:${user}`)),
   permission: () => readPermission(browserHost()),
 };
 /**

@@ -474,11 +474,13 @@ live/alerts.ts
   .open → open ×3
   .price → targetPrice | markPrice | price
   .room → max·0
+  .says → says
   .targetPrice → targetPrice
   .watch → add#0:tell
+  =going → on.says
   =mark → value.mark | value
   =open → open ×5
-  =room → room
+  =price → mark
   =same → targetPrice ×3
   =targetPrice → price
   =valueOf → value
@@ -6759,9 +6761,23 @@ ui/desk/parts.ts
   =madeAt → add#0:size | add#0:price | size
 ui/desk/parts/ActivityNotice.tsx
   =failed → value
+  =fresh → value
   =now → value
+  =volume → volume
+  =waits → value ×2
   ActivityNotice() useEffect#0 → value | add#0:id ×2
+  Alert ·# → on.says
   fell to rose to# → price
+ui/desk/parts/AlertSound.tsx
+  .volume → target.value | target
+  knock() exponentialRampToValueAtTime#0 → max·0.0002
+  knock() → frequency.value | gain ×3
+  onKeyUp=<input → currentTarget.value
+  onPointerUp=<input → currentTarget.value
+  ringAlerts() play#1 → min#0:mine | min#1:MOST
+ui/desk/parts/AlertsBox.tsx
+  =name → price
+  at # → rang.price
 ui/desk/parts/Book.tsx
   .width → min·100 | min#1:total | min#1:max·1e-12 | max#0:max
   =L → level ×2
@@ -12510,6 +12526,7 @@ live/access.ts → 14 | 11
 live/account.ts → 27 | 8
 live/act.ts → 5 | 2
 live/alert-refresh.ts → 2 | 0
+live/alerts.feature.ts → 0 | 1
 live/alerts.ts → 9 | 21
 live/around-later.ts → 0 | 2
 live/cell.ts → 0 | 1
@@ -12715,7 +12732,7 @@ live/you/orders.ts → 10 | 12
 live/you/parts.ts → 0 | 16
 live/you/reads.ts → 0 | 1
 live/you/telling-sends.ts → 0 | 5
-live/you/telling-words.ts → 1 | 0
+live/you/telling-words.ts → 2 | 0
 live/you/told.ts → 0 | 1
 live/you/traders.ts → 9 | 6
 live/you/wallets.ts → 0 | 11
@@ -12817,7 +12834,7 @@ ui/desk/last-picture.ts → 0 | 1
 ui/desk/look-up.ts → 0 | 1
 ui/desk/look/Field.tsx → 0 | 1
 ui/desk/margins.ts → 1 | 0
-ui/desk/parts/ActivityNotice.tsx → 6 | 0
+ui/desk/parts/ActivityNotice.tsx → 10 | 0
 ui/desk/parts/Book.tsx → 15 | 5
 ui/desk/parts/ContextPanels.tsx → 8 | 4
 ui/desk/parts/DepthCost.tsx → 4 | 2

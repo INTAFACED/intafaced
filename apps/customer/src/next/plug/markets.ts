@@ -397,6 +397,8 @@ export interface MarketsPart {
     would?(ask: AlertAsk): { days: number; at: readonly Time[] } | null;
     after?(id: string): Live<After>;
     ways: Live<readonly Way[]>;
+    /** Goes on reading what rings also while this page is hidden, until the answer is called. Only for a page that makes it heard. */
+    listens?(): () => void;
     /** Asks for the permission when it needs one. Call it from a press. */
     turn(way: Way['id'], on: boolean): Promise<Done>;
   };

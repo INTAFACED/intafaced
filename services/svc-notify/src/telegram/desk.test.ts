@@ -51,6 +51,7 @@ function rig(opts: { token?: boolean } = {}) {
   const sent: { chatId: string; text: string }[] = [];
   const reads: { userId: string; since: string }[] = [];
   const store = new MemoryTelegramStore();
+  const rang: { id: string; text: string; at: Date }[] = [];
   const codes = ['code-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'code-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'code-cccccccccccccccccccccccccccccccc'];
   const service = new TelegramDesk({
     store,
@@ -68,6 +69,7 @@ function rig(opts: { token?: boolean } = {}) {
         return desk;
       },
     },
+    rang: async (userId, since) => (userId === USER ? rang.filter((one) => one.at >= since) : []),
     now: () => now,
     bot: '@intafaced_test_bot',
     testBot: true,
@@ -77,6 +79,7 @@ function rig(opts: { token?: boolean } = {}) {
     service,
     store,
     sent,
+    rang,
     reads,
     at: (d: Date) => {
       now = d;
@@ -162,6 +165,19 @@ function fill(fillId: string, over: Partial<TradeDeskSnapshot['fills'][number]> 
     ...over,
   };
 }
+
+describe('an alert that rang', () => {
+  // Catches: an alert that stays unsaid because the exchange can't be read, one that is said at every look, or one from before the chat was theirs.
+  it('reaches the chat once, also while the exchange can’t be read', async () => {
+    const r = await linked();
+    r.desk({ state: 'unavailable', code: 'trade.desk_snapshot_unavailable' });
+    r.rang.push({ id: 'old', text: 'Before the link', at: new Date(T0.getTime() - 1) });
+    r.rang.push({ id: 'n1', text: 'BTC-PERP crossed 65,000', at: new Date(T0.getTime() + 1000) });
+    expect(await r.service.sweep()).toMatchObject({ unread: 1, raised: 1, sent: 1 });
+    await r.service.sweep();
+    expect(r.sent).toEqual([{ chatId: CHAT, text: 'BTC-PERP crossed 65,000' }]);
+  });
+});
 
 describe('the position nearest liquidation', () => {
   const p = (symbol: string, mark: string, liq: string | null) => ({
