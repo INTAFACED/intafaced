@@ -27,7 +27,11 @@ interface Asked {
 export async function beside(
   app: App,
   who: Who,
-  input: { readonly amount: string; readonly keep?: { readonly pays: string; readonly diesAt: string } | undefined },
+  input: {
+    readonly amount: string;
+    readonly keep?: { readonly pays: string; readonly diesAt: string } | undefined;
+    readonly over?: string | undefined;
+  },
 ): Promise<FromSavings> {
   const asked: Asked = {
     units: toUnits(input.amount),
@@ -35,6 +39,7 @@ export async function beside(
   };
   if (asked.units === 0n) throw new Refusal('savings.amount_zero', 'Say how much you need.');
   const person = await app.people.me(who);
+  if (input.over !== undefined) await app.sql`DELETE FROM beside WHERE user_id = ${person.user_id} AND pays = ${input.over}`;
   for (const until = Date.now() + PATIENCE_MS; ; await pause(LOOK_AGAIN_MS)) {
     const said = await look(app, person, asked);
     if (said !== 'again') return said;

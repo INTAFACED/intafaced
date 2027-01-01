@@ -159,7 +159,7 @@ export const SAVINGS_FILL = defineProcedure({
 /**
  * For a payment that takes what the wallet lacks out of savings itself, in the same transaction that pays. Nothing moves here. `keep`: the person has said
  * yes to it, so this much is kept for the payment with this number until the dollars take it, or until `diesAt`, when they don't take it any more. One at a
- * time. The same again is the same one.
+ * time. The same again is the same one. `over`: nothing of the payment with this number can go any more, so what was kept for it is free before the rest.
  */
 export const SAVINGS_BESIDE = defineProcedure({
   ...base,
@@ -177,11 +177,18 @@ export const SAVINGS_BESIDE = defineProcedure({
     /** They are moving, or kept for another payment. */
     'savings.busy': 'CONFLICT',
   },
-  input: z.object({ amount: amountSchema, keep: z.object({ pays: numberSchema, diesAt: instantSchema }).strict().optional() }).strict(),
+  input: z
+    .object({
+      amount: amountSchema,
+      keep: z.object({ pays: numberSchema, diesAt: instantSchema }).strict().optional(),
+      over: numberSchema.optional(),
+    })
+    .strict(),
   output: fromSavingsSchema,
   samples: [
     { verdict: 'accept', input: { amount: '25' } },
     { verdict: 'accept', input: { amount: '25', keep: { pays: `0x${'1f'.repeat(32)}`, diesAt: '2027-01-02T06:30:00.000Z' } } },
+    { verdict: 'accept', input: { amount: '25', over: `0x${'1f'.repeat(32)}` } },
     { verdict: 'refuse', input: { amount: 25 } },
     { verdict: 'refuse', input: { amount: '25', keep: { pays: '1', diesAt: '2027-01-02T06:30:00.000Z' } } },
   ],

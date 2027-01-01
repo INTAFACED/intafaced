@@ -54,6 +54,9 @@ it('switched off meanwhile, everything else waits until the payment is over, and
   await w.levels(ben);
   expect(await w.has(ben)).toBe(usd(200));
   expect((await w.see(ben)).state).toBe('stopping');
+  // Only the part of a payment that is named is free at once, and of no other.
+  const body = { amount: '1', over: (await w.order()).nonce };
+  expect(await w.no(ben, call.SAVINGS_BESIDE, { body })).toBe('409 savings.busy');
   await w.chain.wait(601n);
   await w.look(ben, 'it to be off', (seen) => seen.state === 'off');
   expect(await w.has(ben)).toBeGreaterThanOrEqual(usd(1_000));
@@ -64,6 +67,9 @@ it('switched off meanwhile, everything else waits until the payment is over, and
 it('refuses more than there is, and to keep it for longer than an hour', async () => {
   const cid = await w.saver(300);
   expect(await w.no(cid, call.SAVINGS_BESIDE, { body: { amount: '200' } })).toBe('409 savings.not_enough');
+  const order = await w.order();
+  await w.ok(cid, call.SAVINGS_BESIDE, { body: { amount: '90', keep: keep({ ...order, diesAt: order.diesAt - 600n }) } });
+  await w.ok(cid, call.SAVINGS_BESIDE, { body: { amount: '90', over: order.nonce } });
   const late = { ...(await w.order()), diesAt: (await w.chain.read.getBlock()).timestamp + 9_000n };
   expect(await w.no(cid, call.SAVINGS_BESIDE, { body: { amount: '50', keep: keep(late) } })).toBe('400 savings.input_invalid');
   expect(await w.no(null, call.SAVINGS_BESIDE, { body: { amount: '50' } })).toBe('401 savings.sign_in');
