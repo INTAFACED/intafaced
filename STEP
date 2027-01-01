@@ -1,8 +1,27 @@
-const lines = async (p, re) => (await p.locator('body').innerText()).split('\n').filter((x) => re.test(x));
-await t.ask('am i safe'); await page.waitForTimeout(4000); await t.snap('ask2'); print('ask |', await lines(page, /bills|safe/i)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await t.go('/desk').catch(async () => { await page.getByText('Desk', { exact: true }).first().click(); }); await page.waitForTimeout(9000); print('desk |', page.url(), await lines(page, /bills|safe money/i)); await t.snap('desk');
-const ph = await home('phone'); await ph.go('/money'); await ph.page.waitForTimeout(6000);
-await ph.page.getByRole('button', { name: '+ Add reminder' }).scrollIntoViewIfNeeded(); await ph.page.getByRole('button', { name: '+ Add reminder' }).click(); await ph.snap('phone-form');
-await ph.page.getByPlaceholder('Rent on the 1st').fill('Phone'); await ph.page.locator('.ph-b-form').getByPlaceholder('2500').fill('40.50'); await ph.page.getByRole('button', { name: 'Save reminder' }).click(); await ph.page.waitForTimeout(4000);
-await ph.go('/'); await ph.page.waitForTimeout(6000); print('phone |', await lines(ph.page, /for your bills|safe money/i)); await ph.snap('phone-home');
-print('laptop |', await lines(page, /for your bills/i));
+// Run with node tooling/walk/walk.mjs run <this file> --own-prices --branch <branch>
+const { checkTwaps } = await import(process.cwd() + '/apps/customer/tests/real-app/twap-fixture.mjs');
+const failed = [];
+for (const size of ['laptop', 'phone']) {
+  const tester = await home(size);
+  const screen = tester.page;
+  print({ size, viewport: screen.viewportSize() });
+  try {
+    const result = await checkTwaps(screen, size, async step => {
+      const shot = await tester.snap(step.replaceAll(' ', '-'));
+      print(shot);
+      if (step.startsWith('mixed-')) {
+        const rows = screen.locator(step === 'mixed-home' ? '.home .coming:visible button' : '.found:visible .a-told p').filter({hasText:'BTC TWAP'});
+        print(await rows.evaluateAll(items => items.map(item => {
+          const { top, bottom, height } = item.getBoundingClientRect();
+          return { top, bottom, height, text: item.textContent };
+        })));
+      }
+    });
+    print(result);
+  } catch (e) {
+    failed.push(size);
+    print(String(e.stack).slice(0,900));
+    await tester.snap('failed');
+  }
+}
+if (failed.length) throw Error('TWAP check failed on ' + failed.join(', '));
