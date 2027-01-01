@@ -65,6 +65,42 @@ export function watchOutside() {
     );
 }
 
+/** Two alarms of the shops, at night: one wakes the founders, the other waits for the morning. Each ends on their phones too. */
+async function shopAlarms({ ring, answer, heard, note, fail }) {
+  const watchAt = (night) => {
+    process.env.WATCH_NIGHT = night;
+    compose(['up', '-d', '--no-build', '--no-deps', 'watch'], { quiet: true });
+  };
+  const hour = (new Date().getUTCHours() + 8) % 24;
+  watchAt(`${(hour + 22) % 24}-${(hour + 3) % 24}`);
+  const payment = `planted-${randomUUID()}`;
+  const planted = Date.now();
+  sql(`INSERT INTO bank.shop_alarms (kind, ref, says, at_ms) VALUES
+         ('silence', '', 'planted', ${planted}), ('paid_twice', '${payment}', 'Payment ${payment}', ${planted})`);
+  const silent = await ring('shop-silence', planted, 180_000);
+  if (!silent) return fail('the partner of the shops was silent and no phone rang');
+  note(`the partner that pays shops is silent at night: a founder's phone rang after ${seconds(silent.at - planted)}, "${silent.title}"`);
+  await answer(silent);
+  await pause(60_000);
+  if (heard.some((one) => one.alarm?.id === 'shop-paid-twice')) fail('a payment made twice woke somebody at night');
+  const morning = Date.now();
+  watchAt('none');
+  const twice = await ring('shop-paid-twice', morning, 120_000);
+  if (!twice) return fail('the night was over and no phone said that a payment was made twice');
+  note(`a payment made twice waited for the morning: a founder's phone rang ${seconds(twice.at - morning)} after it, "${twice.title}"`);
+  await pause(200_000);
+  const again = heard.filter((one) => one.alarm?.id === 'shop-paid-twice' && one.phone === twice.phone).length;
+  if (again !== 1) fail(`one payment made twice rang ${again} times`);
+  const ended = Date.now();
+  sql(`UPDATE bank.shop_alarms SET ended_ms = ${ended} WHERE ended_ms IS NULL`);
+  for (const began of [silent, twice]) {
+    const over = await ring(began.alarm.id, ended, 180_000, (one) => one.title === `Over: ${began.title}`);
+    if (over) note(`it ended, and the phone said so after ${seconds(over.at - ended)}: "${over.title}"`);
+    else fail(`the phones never heard the end of "${began.title}"`);
+  }
+  if (heard.some((one) => `${one.title} ${one.body}`.includes(payment))) fail('a phone was told which payment it is');
+}
+
 export async function alarms({ note, fail, founders }) {
   const { phone, heard, close } = await phones();
   const second = await new Person('second-person').signUp();
@@ -118,6 +154,8 @@ export async function alarms({ note, fail, founders }) {
     if (!over) fail('the phones never heard that the exchange is back');
   }
 
+  await shopAlarms({ ring, answer, heard, note, fail });
+
   // Several things at once, each planted where the alarm looks. svc-trade stands still, so it can't put its own table right.
   const died = (from = Date.now());
   compose(['stop', 'svc-trade'], { quiet: true });
@@ -129,7 +167,9 @@ export async function alarms({ note, fail, founders }) {
        VALUES (gen_random_uuid(), '${secondId}', 'planted', '0x${'0'.repeat(40)}', 'planted', 'planted', 'BTC-PERP', 'stop_loss', 'sell', 1, 'mark', 'EU',
          'waiting', 1, now(), now());
        SET session_replication_role = replica;
-       UPDATE ledger.ledger_entries SET amount = amount + 1 WHERE ctid = (SELECT ctid FROM ledger.ledger_entries LIMIT 1);`);
+       UPDATE ledger.ledger_entries SET amount = amount + 1 WHERE ctid = (SELECT ctid FROM ledger.ledger_entries LIMIT 1);
+       REVOKE SELECT ON bank.shop_alarms FROM watcher;
+       REVOKE SELECT (id, kind, at_ms, ended_ms) ON bank.shop_alarms FROM watcher;`);
   run('docker', ['stop', 'launch-store'], { quiet: true });
   const rang = await Promise.all([
     alarm('app-down', 'svc-trade dies and stays away', 90_000, died),
@@ -137,6 +177,7 @@ export async function alarms({ note, fail, founders }) {
     alarm('orders-unanswered', 'an order gets no answer', 240_000, planted),
     alarm('money-off', "one line of the ledger doesn't add up", 660_000, planted),
     alarm('backup-old', 'the storage of the backup is gone', 840_000, planted),
+    alarm('cannot-look', 'the alarm loses its right to read what shops are missing', 780_000, planted),
   ]);
   // Nobody touches the first one. Whoever is asked second opens the app's own address, and answers.
   const first = rang[0];
