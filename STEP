@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","8","No MetaMask popup at all - it just allowed it. Fine by me, but I don't know whose wallet signs. Now 'Hold to long BTC'. The chart says stop -$14.31, the box says -$14.19, numbers keep jumping. I'll hold."]);
+await globalThis.nc.do(print, ["hold","Hold","to","long","BTC"]);
