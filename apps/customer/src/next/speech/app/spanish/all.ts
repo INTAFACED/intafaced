@@ -14,6 +14,7 @@ import orders from './orders.ts';
 import path from './path.ts';
 import pay from './pay.ts';
 import phone from './phone.ts';
+import rest from './rest.ts';
 import screens from './screens.ts';
 import search from './search.ts';
 import sent from './sent.ts';
@@ -36,6 +37,7 @@ export const ALL: Readonly<Record<string, string>> = {
   ...path,
   ...pay,
   ...phone,
+  ...rest,
   ...screens,
   ...search,
   ...sent,
