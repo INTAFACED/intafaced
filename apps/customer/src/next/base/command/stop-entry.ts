@@ -53,8 +53,8 @@ interface Said {
 const sideOf = (word: string): 'long' | 'short' => (/^(?:buy|long)$/i.test(word) ? 'long' : 'short');
 const digits = (word: string): Dec | null => amountOf(word.replace(/^\$/, ''));
 
-/** What stands between the kind of order and its exits: a coin, a price and how much. `known`: the price was said already. */
-function told(side: Said['side'], head: string, tail: string, known: Dec | null, near: (coin: string, at: Dec) => boolean): Said | null {
+/** What stands between the kind of order and its exits: a coin, a price and how much. `said`: the price, when it stood there already. */
+function told(side: Said['side'], head: string, tail: string, said: Dec | null, near: (coin: string, at: Dec) => boolean): Said | null {
   const limit = LIMIT.exec(`${head} ${tail}`),
     clean = (text: string): string => text.replace(LIMIT, ' ').replace(/\s+/g, ' ').trim(),
     risk = RISK.exec(clean(head)),
@@ -67,7 +67,7 @@ function told(side: Said['side'], head: string, tail: string, known: Dec | null,
     isNumber = (w: string | undefined): boolean => w !== undefined && /^\$?\d[\d.,]*k?$/.test(w) && digits(w) !== null,
     coin = words.filter((w) => !isNumber(w) && !DOLLARS.test(w) && !FILLER.test(w)).join(' ');
   let size: string | null = risk ? risk[0] : null,
-    price = known;
+    price = said;
   const loose: { n: Dec; beside: boolean }[] = [];
   for (const [i, w] of words.entries()) {
     if (!isNumber(w)) continue;
@@ -87,7 +87,7 @@ function told(side: Said['side'], head: string, tail: string, known: Dec | null,
   if (counts) size = counts.beside ? `${counts.n} ${coin}` : `$${counts.n}`;
   // A number nobody can place is never left out.
   else if (last) return null;
-  return { side, coin, price, size, limit: limit ? digits(limit[1]!) : null, tail: clean(tail), either: known !== null };
+  return { side, coin, price, size, limit: limit ? digits(limit[1]!) : null, tail: clean(tail), either: said !== null };
 }
 function saidIn(text: string, near: (coin: string, at: Dec) => boolean): Said | null {
   const line = text.trim().replace(/[?!.;]+$/, ''),

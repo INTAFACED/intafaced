@@ -11,6 +11,7 @@ import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { useEffect, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import { abs, add, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
+import { goesItself } from '../../base/distance.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { did } from '../../base/command/did.ts';
 import { STOP_SAYS, atStop, winsAt, endLabel, onLine, sinceAt } from '../../base/exits.ts';
@@ -530,12 +531,7 @@ export function TradeForm({
         )}
       </div>
       {there ? <Say>The price is there already, so this goes out at once.</Say> : null}
-      {breaks ? (
-        <Say>
-          The exchange {up ? 'buys by itself once the price rises there' : 'sells by itself once the price falls there'}, also with the app
-          closed.
-        </Say>
-      ) : null}
+      {breaks ? <Say>{goesItself(up)}</Say> : null}
       {less ? (
         <div className="lever-box">
           <p>

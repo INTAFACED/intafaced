@@ -42,6 +42,7 @@ import {
   type JSX,
   type ReactNode,
 } from 'react';
+import { goesItself } from '../../base/distance.ts';
 import { did } from '../../base/command/did.ts';
 import { atItsEnd } from '../../base/at-price.ts';
 import { abs, add, cmp, div, isDec, plain as decimalText, min, mul, neg, round, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
@@ -523,8 +524,6 @@ function Whens({
   );
 }
 const WAITS = 'It waits until the price is there. Nothing is traded before that.';
-const breaksWords = (up: boolean): string =>
-  `The exchange ${up ? 'buys by itself once the price rises there' : 'sells by itself once the price falls there'}, also with this app closed.`;
 // ---------------------------------------------------------------- long and short
 export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; at: number }): JSX.Element {
   const { id, market, side } = page,
@@ -1107,7 +1106,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           </Fact>
         </div>
         <Say of={stuck || (less && !limit) ? undefined : trouble} />
-        {waitsFor && !trouble ? <p className="f-say">{breaks ? breaksWords(up) : WAITS}</p> : null}
+        {waitsFor && !trouble ? <p className="f-say">{breaks ? goesItself(up) : WAITS}</p> : null}
         <OrderNote market={market} held={same ?? against} />
         <div className="sh-end" />
       </div>

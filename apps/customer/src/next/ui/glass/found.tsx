@@ -10,6 +10,7 @@ import { UNSEEN } from '../../base/command/command.ts';
 import { Nearest } from '../../base/command/nearest.tsx';
 import { leadsThere } from '../../base/command/rows.ts';
 import type { Row, SoundAlike, State, VoiceHook } from '../../base/command/index.ts';
+import { goesItself } from '../../base/distance.ts';
 import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
 import { draftExitSide, stopAction } from '../../base/stop-words.ts';
 import { NOT_YET } from '../../base/known.ts';
@@ -1152,6 +1153,7 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
   const v = plug.preview(draft),
     trouble = v.problems.find((p) => p.weight === 'stops') ?? v.problems[0],
     b = about ? baseOf(plug, about) : '',
+    waitsFor = draft.do === 'open' ? (draft.when ?? null) : null,
     stop = stopOf(v),
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
@@ -1165,6 +1167,7 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
         <h4>{title}</h4>
       </header>
       {trouble ? <p className="warn">{plain(trouble.words)}</p> : null}
+      {waitsFor && !trouble ? <p className="quiet">{goesItself(draft.do === 'open' && draft.side === 'long')}</p> : null}
       <dl className="rows">
         {v.size ? (
           <Pair name="Size">
@@ -1172,7 +1175,8 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
           </Pair>
         ) : null}
         {v.value ? <Pair name="Worth">{cash(v.value)}</Pair> : null}
-        {v.price ? (
+        {waitsFor ? <Pair name="Trigger price">{priced(m, waitsFor)}</Pair> : null}
+        {v.price && !waitsFor ? (
           <Pair name="Price now" dated={market}>
             {priced(m, v.price)}
           </Pair>

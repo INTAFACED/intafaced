@@ -618,7 +618,7 @@ test('a stop entry waits past the price of now, and its auto-sell is counted fro
     expect(Number(last().stop)).toBeGreaterThan(95_000);
     act(() => named('+3%')!.click());
     expect(last().when).toBe('103000');
-    expect(box.textContent).toContain('The exchange buys by itself once the price rises there, also with this app closed.');
+    expect(box.textContent).toContain('The exchange buys by itself once the price rises there, also with the app closed.');
     act(() => named('Now')!.click());
     expect(last()).not.toHaveProperty('when');
     show('short');

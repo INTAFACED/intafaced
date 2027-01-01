@@ -6467,7 +6467,7 @@ ui/desk/parts/Ladder.tsx
 ui/desk/parts/LastVisit.tsx
   # left → filled.remaining | filled
   # left# → filled
-  Entry trigger · Waiting → trigger | price | size
+  Stop entry · Waiting → trigger | price | size
   ▲ Long ▼ Short × → size | value | entry | mark | pct·1 | share
   ▲ Long ▼ Short → leverage
 ui/desk/parts/Ledger.tsx
@@ -6482,7 +6482,7 @@ ui/desk/parts/Ledger.tsx
   Change order → trigger | price
   Cover all of it at → at
   Edit exits · # to move stop → key
-  Entry trigger · Waiting → size
+  Stop entry · Waiting → size
   If #% against it → percent
   Late / None → against
   Late → trigger
