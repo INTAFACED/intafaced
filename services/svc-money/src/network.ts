@@ -1,6 +1,7 @@
+import { payOnceAddress, walletCardRecipient } from '@intafaced/personal-pay-vault';
 import { Blocks, lowerHex, type BlockName, type Header } from '@intafaced/feature-kit';
 import type { Coin, Room } from '@intafaced/money-contract';
-import { savingsPlace } from '@intafaced/savings-pool';
+import { firstSavingsPlace, savingsPlace } from '@intafaced/savings-pool';
 import {
   BaseError,
   ContractFunctionZeroDataError,
@@ -8,6 +9,8 @@ import {
   defineChain,
   http,
   parseAbi,
+  parseEventLogs,
+  TransactionReceiptNotFoundError,
   type Address,
   type Hex,
   type PublicClient,
@@ -21,6 +24,12 @@ export const TOKEN_ABI = parseAbi([
   'function decimals() view returns (uint8)',
   'function balanceOf(address account) view returns (uint256)',
   'function authorizationState(address authorizer, bytes32 nonce) view returns (bool)',
+]);
+
+/** What `PayOnce.sol` says when dollars of a payment go back to whoever paid it. */
+const BACK_ABI = parseAbi([
+  'event Returned(bytes32 indexed id, address indexed payer, uint256 amount)',
+  'event Refunded(bytes32 indexed id, address indexed payer, uint256 amount, uint256 ours, uint256 refunded)',
 ]);
 
 /** One block. Everything that is asked "at" it is asked by its hash, so two answers can't be of two branches. */
@@ -68,21 +77,21 @@ const PAGE = 5_000n;
 const MOST_PAGES = 400;
 
 export class Network {
-  /** The only contract that puts money into savings: its address follows from its code and these dollars. */
-  readonly savings: Address;
+  /** The only contracts that put money into savings, the newest first: each address follows from its code and these dollars. */
+  readonly savings: readonly Address[];
   private readonly blocks: Blocks;
   private constructor(
     private readonly client: PublicClient,
     readonly chainId: number,
     private readonly token: Address,
   ) {
-    this.savings = lowerHex(savingsPlace(token).address);
+    this.savings = [savingsPlace(token), firstSavingsPlace(token)].map(({ address }) => lowerHex(address));
     const header = async (which: { blockNumber: bigint } | { blockHash: Hex }): Promise<Header> => this.client.getBlock(which);
     this.blocks = new Blocks({ byNumber: (blockNumber) => header({ blockNumber }), byHash: (blockHash) => header({ blockHash }) });
   }
 
   /** Who takes the numbers of this part of the app. The transfer is the token's in any case. */
-  private readonly keeper = (room: Room): Address => (room === 'save' ? this.savings : this.token);
+  private readonly keepers = (room: Room): Address[] => (room === 'save' ? [...this.savings] : [this.token]);
 
   /** Whether these are the dollars that are looked at here. What becomes of any others nobody here can see. */
   readonly isOurs = ({ chainId, token }: Coin): boolean => chainId === this.chainId && token === this.token;
@@ -146,21 +155,23 @@ export class Network {
   async taken(numbers: readonly Numbered[], at: Block): Promise<ReadonlySet<string>> {
     const said = await Promise.all(
       numbers.map(async ({ room, wallet, nonce }) => {
-        const keeper = this.keeper(room);
         const there = { blockHash: at.hash, requireCanonical: true } as const;
-        try {
-          return await this.client.readContract({
-            address: keeper,
-            abi: TOKEN_ABI,
-            functionName: 'authorizationState',
-            args: [wallet, nonce],
-            ...there,
-          });
-        } catch (err) {
-          if (!saidNothing(err) || (await this.client.getCode({ address: keeper, ...there })) !== undefined) throw err;
-          // As of this block the contract isn't there yet, so it has taken nothing. On a new network, or with new savings, the final block is that old.
-          return false;
-        }
+        const by = async (address: Address): Promise<boolean> => {
+          try {
+            return await this.client.readContract({
+              address,
+              abi: TOKEN_ABI,
+              functionName: 'authorizationState',
+              args: [wallet, nonce],
+              ...there,
+            });
+          } catch (err) {
+            if (!saidNothing(err) || (await this.client.getCode({ address, ...there })) !== undefined) throw err;
+            // As of this block the contract isn't there yet, so it has taken nothing. On a new network, or with new savings, the final block is that old.
+            return false;
+          }
+        };
+        return (await Promise.all(this.keepers(room).map(by))).includes(true);
       }),
     );
     return new Set(numbers.flatMap((one, i) => (said[i] ? nameOf(one) : [])));
@@ -192,15 +203,25 @@ export class Network {
   async brought(
     { from, nonce, near }: { from: Address; nonce: Hex; near?: bigint | undefined },
     at: Block,
-  ): Promise<{ to: Address; units: bigint; block: Block } | null> {
+  ): Promise<{ to: Address; units: bigint; block: Block; viaCard?: Address } | null> {
     const it = { room: 'get-paid', wallet: from, nonce } as const;
     if (!(await this.taken([it], at)).has(nameOf(it))) return null;
     const { block, moved } = await this.tookIt(it, at, near);
-    return moved && { to: lowerHex(moved.args.to), units: moved.args.value, block };
+    if (!moved) return null;
+    const to = lowerHex(moved.args.to);
+    const units = moved.args.value;
+    if (to !== lowerHex(payOnceAddress(this.token))) return { to, units, block };
+    // A wallet card sends through the contract. Prove the second leg against the same
+    // transaction and block before treating anybody as the seller who can give it back.
+    const receipt = await this.client.getTransactionReceipt({ hash: moved.transactionHash });
+    const start = receipt.logs.findIndex((log) => log.logIndex === moved.logIndex);
+    if (start < 0 || receipt.blockHash !== block.hash) throw new Error('The receipt changed while checking the card payment.');
+    const seller = walletCardRecipient(this.token, { from, nonce, units }, receipt.logs.slice(start));
+    return seller ? { to: lowerHex(seller), units, block, viaCard: to } : null;
   }
   /** `moved` null: it was cancelled. */
   private async tookIt({ room, wallet, nonce }: Numbered, at: Block, near?: bigint) {
-    const ofIt = { address: this.keeper(room), abi: TOKEN_ABI, args: { authorizer: wallet, nonce }, strict: true } as const;
+    const ofIt = { address: this.keepers(room), abi: TOKEN_ABI, args: { authorizer: wallet, nonce }, strict: true } as const;
     let toBlock = at.number;
     const hint = near !== undefined && near <= at.number ? [{ fromBlock: near, toBlock: near }] : [];
     for (let page = 0; page < MOST_PAGES; page++) {
@@ -236,6 +257,40 @@ export class Network {
       return { block, moved: next };
     }
     throw new Error('the token has taken the number, and the block that shows it can’t be found');
+  }
+
+  /**
+   * What a contract sent back of one payment in these transactions, as of this block. It says so itself under the payment's own number, and the dollars have to
+   * have moved right before that, in the same amount. One that isn't in a block of this branch brought nothing.
+   */
+  async sentBack({ from, to, number }: { from: Address; to: Address; number: Hex }, transactions: readonly Hex[], at: Block) {
+    const all = await Promise.all(
+      transactions.map(async (tx) => {
+        const receipt = await this.client.getTransactionReceipt({ hash: tx }).catch((err: unknown) => {
+          if (err instanceof TransactionReceiptNotFoundError) return null;
+          throw err;
+        });
+        if (receipt === null || receipt.blockNumber > at.number) return [];
+        if (!(await this.under({ number: receipt.blockNumber, hash: receipt.blockHash }, at))) return [];
+        const moved = parseEventLogs({ abi: TOKEN_ABI, eventName: 'Transfer', logs: receipt.logs });
+        const said = parseEventLogs({ abi: BACK_ABI, logs: receipt.logs, args: { id: number } }).filter(
+          (one) => lowerHex(one.address) === from,
+        );
+        if (said.length === 0) return [];
+        const block = await this.block({ blockHash: receipt.blockHash });
+        return said.flatMap(({ logIndex, args: { amount: units } }) => {
+          const its = moved.find((one) => one.logIndex === logIndex - 1);
+          const isIt =
+            its !== undefined &&
+            lowerHex(its.address) === this.token &&
+            lowerHex(its.args.from) === from &&
+            lowerHex(its.args.to) === to &&
+            its.args.value === units;
+          return isIt ? [{ tx, log: its.logIndex, units, block }] : [];
+        });
+      }),
+    );
+    return all.flat();
   }
 
   /** How many transactions of its own a wallet had sent, up to and with this block. */

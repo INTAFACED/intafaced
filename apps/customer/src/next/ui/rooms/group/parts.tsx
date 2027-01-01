@@ -7,10 +7,13 @@ import { usd } from '../../../base/cents.ts';
 import { add, cmp, isZero, mul, places } from '../../../base/dec.ts';
 import { money } from '../../../base/format.ts';
 import { still } from '../../../base/known.ts';
-import { useLive } from '../../../base/use-live.ts';
+import { useLive, usePart } from '../../../base/use-live.ts';
 import type { Dec, Known, Live, Who } from '../../../plug.ts';
 import type { Group, GroupCost, GroupPart } from '../../../plug/rooms/group.ts';
+import { PickLanguage } from '../../../speech/app/pick.tsx';
+import { gets } from '../../columns/cents.ts';
 import { HouseIs } from '../../columns/kit.tsx';
+import { useSimulated } from '../../columns/simulated.tsx';
 import { known, type Page } from '../../columns/trail.ts';
 import type { ScreenProps } from '../screen.ts';
 import './group.css';
@@ -60,8 +63,14 @@ export interface AtInvite {
   /** They left this one just now. */
   readonly left: boolean;
   press(): void;
+  /** What they can trade with now. Null: nothing, or nobody knows yet. */
+  readonly free: Dec | null;
+  /** That money isn't real. */
+  readonly simulated: boolean;
   /** To the first trade. */
   start(): void;
+  /** To every other market. */
+  others(): void;
   /** Out of the group they are in, this one or the other. */
   leave(): void;
   again(): void;
@@ -69,7 +78,10 @@ export interface AtInvite {
 /** The first trade: Bitcoin, without leverage, and nothing filled in. */
 export const FIRST: Page = { k: 'trade', id: 'BTC', market: 'BTC-PERP', side: 'long', lever: 1 };
 /** Everything the page knows and does. */
-export function useInvite({ engine: part, plug, at }: ScreenProps<GroupPart>, start: () => void, door: () => void): AtInvite {
+export function useInvite(
+  { engine: part, plug, at, door }: ScreenProps<GroupPart>,
+  { start, others }: { start: () => void; others: () => void },
+): AtInvite {
   const house = useContext(HouseIs),
     theirs = useLive(part.mine),
     mine = known(theirs),
@@ -77,6 +89,8 @@ export function useInvite({ engine: part, plug, at }: ScreenProps<GroupPart>, st
     code = at || mine?.code || kept,
     said = useLive<Group | null>(code ? part.invite(code) : NO_LINK),
     who = known(useLive(plug.who)),
+    free = known(usePart(plug.account, (a) => a.free)),
+    simulated = useSimulated(plug),
     [busy, wait] = useState(false),
     [no, refuse] = useState<string | null>(null),
     [left, goes] = useState(false),
@@ -102,7 +116,10 @@ export function useInvite({ engine: part, plug, at }: ScreenProps<GroupPart>, st
     busy,
     no,
     left: left && !isIn,
+    free: free !== null && cmp(free, '0') > 0 ? free : null,
+    simulated,
     start,
+    others,
     leave() {
       if (!mine || busy) return;
       wait(true);
@@ -134,6 +151,10 @@ export function useInvite({ engine: part, plug, at }: ScreenProps<GroupPart>, st
   };
 }
 
+/** Whoever has just joined: that there is money to trade with, and how the first order begins. */
+export const joined = ({ free, simulated }: Pick<AtInvite, 'free' | 'simulated'>): string =>
+  `You’re in. ${free === null ? '' : `You can use ${gets(free)}${simulated ? ' of simulated funds' : ''}. `}Your first ticket opens without leverage.`;
+
 const Rows = ({ children }: { children: ReactNode }): JSX.Element => <dl className="gi-rows">{children}</dl>;
 const Line = ({ name, of, note, mark }: { name: ReactNode; of: string; note?: string; mark?: string }): JSX.Element => (
   <div className="gi-line">
@@ -151,12 +172,12 @@ export const earns = (g: Group): string =>
   isZero(g.cost.leader)
     ? `INTAFACED takes no part of a trade now, so ${leaderOf(g)} earns nothing from yours.`
     : `${capital(leaderOf(g))} earns ${exactly(mul(g.cost.leader, '1000', 'half-up'))} each time you buy or sell for $1,000.`;
-/** What the one signature allows: the most of our fee on any order. Selling a coin can cost more than a trade, so both are said where they differ. */
+/** What joining agrees to. A wallet we made signs it without asking, so nobody is told to wait for a signature: the most of our fee on any order. Selling a coin can cost more than a trade, so both are said where they differ. */
 export function signs({ cost }: Group): string {
   const trade = add(cost.leader, cost.ours);
   return cmp(trade, cost.most) === 0
-    ? `One signature: never more than ${percentOf(cost.most)} on top of the exchange’s own fee.`
-    : `One signature for the app fee: ${percentOf(trade)} on a trade like this, and never more than ${percentOf(cost.most)} on any order.`;
+    ? `You agree to the app fee once: never more than ${percentOf(cost.most)} on top of the exchange’s own fee.`
+    : `You agree to the app fee once: ${percentOf(trade)} on a trade like this, and never more than ${percentOf(cost.most)} on any order.`;
 }
 /** What the same trade costs somebody who is in no group. */
 export function without({ cost }: Group, dollars: Dec): string {
@@ -285,7 +306,7 @@ export function Join({ at }: { at: AtInvite }): JSX.Element | null {
     under = newer
       ? 'The leader changed what a trade pays them. Your old terms stay until you agree.'
       : isIn
-        ? 'You’re in. Your first ticket opens without leverage.'
+        ? joined(at)
         : other
           ? `You trade in ${other.name} now. It’s one group at a time: leave that one to join this one.`
           : left
@@ -301,6 +322,11 @@ export function Join({ at }: { at: AtInvite }): JSX.Element | null {
       <p className={no ? 'gi-no' : undefined} role={no ? 'alert' : 'status'}>
         {no ?? under}
       </p>
+      {isIn && !newer ? (
+        <button type="button" className="gi-out" disabled={busy} onClick={at.others}>
+          Choose another market
+        </button>
+      ) : null}
       {newer ? (
         <button type="button" className="gi-out" disabled={busy} onClick={at.start}>
           Trade Bitcoin on the old terms
@@ -311,6 +337,7 @@ export function Join({ at }: { at: AtInvite }): JSX.Element | null {
           Leave {out.name}
         </button>
       ) : null}
+      {who?.as === 'person' ? null : <PickLanguage />}
     </div>
   );
 }

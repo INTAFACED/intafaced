@@ -4,7 +4,6 @@ import { kycReasonCodeSchema } from './identity-kyc-cases.js';
 
 export const APPEAL_STATUSES = ['submitted', 'in_review', 'upheld', 'lifted', 'withdrawn'] as const;
 export const appealStatusSchema = z.enum(APPEAL_STATUSES);
-export type AppealStatus = z.infer<typeof appealStatusSchema>;
 
 export const APPEALABLE_RESTRICTIONS = ['trading_restricted', 'staff_freeze'] as const;
 export const appealRestrictionSchema = z.enum(APPEALABLE_RESTRICTIONS);
@@ -29,7 +28,6 @@ export const appealSubmitSignedOutInputSchema = withOwnerProof(
   },
   1024,
 );
-export type AppealSubmitSignedOutInput = z.infer<typeof appealSubmitSignedOutInputSchema>;
 
 export const appealDecisionReasonSchema = z
   .object({ code: kycReasonCodeSchema, text: z.string().min(1).nullable(), guidance: z.string().min(1).nullable() })

@@ -21,6 +21,5 @@ export const ownMoveViewSchema = z.object({
   sentAt: z.string().nullable(),
   depositAt: z.string().nullable(),
 });
-export type OwnMoveView = z.infer<typeof ownMoveViewSchema>;
 
 export const ownMoveMessageSchema = z.object({ message: z.string() });

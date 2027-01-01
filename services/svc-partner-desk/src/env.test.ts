@@ -1,10 +1,15 @@
 import { randomBytes } from 'node:crypto';
 import { expect, it } from 'vitest';
-import { SMALLEST_SHARE, readEnv } from './env.js';
+import { SMALLEST_SHARE, SMALLEST_SHARE_BESIDE_THE_APP, readEnv } from './env.js';
 
-const start = (share: string, appEnv = 'dev') =>
-  readEnv({ APP_ENV: appEnv, DATABASE_URL: 'postgres://nobody@127.0.0.1:1/none', DATABASE_POOL_MAX: '1', VENUE_WEIGHT_PER_MINUTE: share })
-    .VENUE_WEIGHT_PER_MINUTE;
+const start = (share: string, appEnv = 'dev', more: Record<string, string> = {}) =>
+  readEnv({
+    APP_ENV: appEnv,
+    DATABASE_URL: 'postgres://nobody@127.0.0.1:1/none',
+    DATABASE_POOL_MAX: '1',
+    VENUE_WEIGHT_PER_MINUTE: share,
+    ...more,
+  }).VENUE_WEIGHT_PER_MINUTE;
 
 it('a share too small for certainty about a lost order: the service does not start, and says what it needs', () => {
   for (const share of [1, 200, SMALLEST_SHARE - 1])
@@ -15,6 +20,10 @@ it('a share too small for certainty about a lost order: the service does not sta
   // Blank starts, and every question is refused by its name. The tests may measure smaller ones.
   expect(start('')).toBeUndefined();
   expect(start('300', 'test')).toBe(300);
+  // Where members trade in the app, no order of this page needs room, and the two can share one address.
+  const beside = { PARTNER_DESK_APP_URL: 'https://app.example.com' };
+  expect(start(String(SMALLEST_SHARE_BESIDE_THE_APP), 'dev', beside)).toBe(SMALLEST_SHARE_BESIDE_THE_APP);
+  expect(() => start(String(SMALLEST_SHARE_BESIDE_THE_APP - 1), 'dev', beside)).toThrow('too few');
 });
 
 it('practice starts only on the beta, in dev and in tests, and only with an exchange of our own', () => {

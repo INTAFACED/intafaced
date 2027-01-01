@@ -1,6 +1,6 @@
 /** The words of the Get paid room, for whoever sells. */
 import { add, cmp, sub } from '../../../base/dec.ts';
-import type { Ahead, Came, Member, Morning, Offer, Purchase } from '../../../plug/rooms/get-paid.ts';
+import type { Ahead, Came, Member, Morning, Offer, Purchase, WebOrder } from '../../../plug/rooms/get-paid.ts';
 import { dayOf, hasPaid, isChecking, paymentSays, sum, when } from '../../../get-paid/words.ts';
 
 export const timeOf = (at: string): string => when(at);
@@ -17,6 +17,18 @@ export function arrives({ amount, count, certainIn }: NonNullable<Morning['comin
     certainIn !== null && certainIn > 0 ? `Estimated confirmation in ${about(certainIn)}.` : null,
   ].filter(Boolean);
   return said.length > 0 ? said.join(' ') : null;
+}
+/** Where an order of a web shop stands. Nothing is called paid before the network can't take it back. */
+export function orderSays({ state, received, givenBack, dueAt }: Pick<WebOrder, 'state' | 'received' | 'givenBack' | 'dueAt'>): string {
+  if (givenBack !== '0') return givenBack === received ? 'Refunded' : `Paid, ${sum(givenBack)} refunded`;
+  const SAYS: Record<WebOrder['state'], string> = {
+    open: `Not paid. Can be paid until ${when(dueAt)}`,
+    busy: 'Payment on its way',
+    received: 'Received, confirming',
+    paid: 'Paid',
+    over: 'Expired, not paid',
+  };
+  return SAYS[state];
 }
 /** Before they give some of it back: what stays, and when the rest leaves. Until then it is theirs to keep there, because nobody holds it for them. */
 export function leavesSays({ left, final }: Pick<Came, 'left' | 'final'>, amount: string): string {

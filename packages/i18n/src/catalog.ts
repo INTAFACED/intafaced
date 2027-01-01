@@ -236,6 +236,12 @@ export const en = {
   'notify.protocol.protected_account.daily_changed.title': 'The everyday wallet of an account was changed',
   'notify.protocol.protected_account.daily_changed.body':
     'Protected account {account} has another everyday wallet now, or none. An everyday wallet can pay within the account’s limits. If it wasn’t the owner, the main key can take it away and lower the limits, and both count at once.',
+  'notify.protocol.protected_account.allowance_given.title': 'An account gave somebody an allowance',
+  'notify.protocol.protected_account.allowance_given.body':
+    'Protected account {account} lets a person or an app take money within a limit, until an end date. It counts toward the account’s daily limit. If it wasn’t the owner, the main key can end it at once: open the account and press “Stop everything”.',
+  'notify.protocol.protected_account.all_stopped.title': 'Everything was stopped in an account',
+  'notify.protocol.protected_account.all_stopped.body':
+    'In protected account {account} the everyday wallet and every allowance are over, and whatever was waiting is void. Only the main key can pay, and only it can allow anybody again. If it wasn’t the owner, somebody else has one of its keys: the friends can claim the account for a new main key.',
   'notify.protocol.protected_account.owner_named.title': 'Somebody asked to take over an account',
   'notify.protocol.protected_account.owner_named.body':
     'A new main key was named for protected account {account}. It can take the account from {from}. If it is a mistake or a theft, the main key it has now can stop it before then.',
@@ -276,6 +282,12 @@ export const en = {
   'notify.protocol.protected_account.daily_changed.phone.title': 'Everyday wallet changed',
   'notify.protocol.protected_account.daily_changed.phone.body':
     'Another wallet, or none, can pay from your protected money now. If this was not you, open INTAFACED and remove it.',
+  'notify.protocol.protected_account.allowance_given.phone.title': 'Allowance given from your protected money',
+  'notify.protocol.protected_account.allowance_given.phone.body':
+    'Somebody can take money within a limit now. If this was not you, open INTAFACED and stop everything.',
+  'notify.protocol.protected_account.all_stopped.phone.title': 'Everything stopped',
+  'notify.protocol.protected_account.all_stopped.phone.body':
+    'Only your main key can pay from your protected money now. If this was not you, somebody else has one of your keys: open INTAFACED.',
   'notify.protocol.protected_account.owner_named.phone.title': 'New main key requested',
   'notify.protocol.protected_account.owner_named.phone.body':
     'It can take over your protected money from {from}. If this was not you, open INTAFACED and stop it before then.',
@@ -300,6 +312,12 @@ export const en = {
   'notify.trade.profit_lock.ready.title': 'Profit lock ready',
   'notify.trade.profit_lock.ready.body':
     'This week’s realised profit on your venue account is {profit} {asset}, as the venue reports it, past your target of {target} {asset}. Your {share}% share, {amount} {asset}, is ready to withdraw to your cold wallet {address}. Open it to sign, or close it and nothing moves.',
+  'notify.trade.exit_open.to_close.title': 'Stop loss still closing: {symbol}',
+  'notify.trade.exit_open.to_close.body':
+    'Your stop loss at {price} went off, and {amount} of your {symbol} position is not closed yet. We keep trying, so place no second order. You hear it if we give up.',
+  'notify.trade.exit_open.to_set.title': 'Stop loss not set yet: {symbol}',
+  'notify.trade.exit_open.to_set.body':
+    'The exchange has not taken your stop loss at {price} for {amount} of your {symbol} position, so that part has no stop yet. We keep trying. You hear it if we give up.',
   'notify.trade.exit_failed.stop_loss.title': 'Stop loss not working: {symbol}',
   'notify.trade.exit_failed.stop_loss.body':
     'Your stop loss at {price} did not go through, so {amount} of your {symbol} position is no longer covered by it. Open the desk to see why, then close the position or set a new one.',

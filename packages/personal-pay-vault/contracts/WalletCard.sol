@@ -155,7 +155,8 @@ contract WalletCard {
             if (!signedBy(payer, confirmationDigest(digest), p.confirmation)) revert WrongSignature();
             card.withoutPin = 0;
             card.sinceConfirmation = 0;
-            ++card.version;
+            // Only a settings change advances the version. A confirmed sale racing
+            // an owner-signed freeze must not invalidate it. The payment id is single-use.
         } else {
             if (amount + card.sinceConfirmation > withoutPinAmount || card.withoutPin >= withoutPinCount) revert ConfirmationNeeded();
             ++card.withoutPin;

@@ -1,3 +1,4 @@
+import { WalletChoice, WalletRoom } from './wallet.tsx';
 import { PassRow } from './shop-pass.tsx';
 /** Card on the laptop: the card with what it can spend, what was bought, and what it may do, beside each other. */
 import { useContext, useSyncExternalStore, type JSX } from 'react';
@@ -33,6 +34,8 @@ import './card.css';
 export function Card(props: ScreenProps<CardPart>): JSX.Element {
   const { owner } = props.engine,
     user = useSyncExternalStore(owner.watch, owner.read, owner.read);
+  if (user && props.at === 'wallet' && props.engine.walletCard)
+    return <WalletRoom key={user} engine={props.engine} Pane={Pane} back={() => props.to('')} />;
   return user ? <Yours key={user} {...props} /> : <First engine={props.engine} press={props.door} words="Sign in" makes />;
 }
 function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
@@ -46,7 +49,15 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
   if (!now.all) return <Waits engine={engine} lost={now.lost} />;
   if (!now.card)
     return (
-      <First engine={engine} press={() => void now.first()} busy={now.busy === 'first'} bad={now.bad} makes={now.makes} words="Get card" />
+      <First
+        engine={engine}
+        wallet={engine.walletCard ? () => to('wallet') : undefined}
+        press={() => void now.first()}
+        busy={now.busy === 'first'}
+        bad={now.bad}
+        makes={now.makes}
+        words="Get card"
+      />
     );
   /** One card and nothing bought: the card lies where it lay at the welcome, and beside it what comes next. */
   const fresh = !making && now.open.length < 2 && !!now.bought && !bought.length;
@@ -80,6 +91,7 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
               <Can now={now} />
               <Freeze now={now} />
             </div>
+            <WalletChoice open={engine.walletCard ? () => to('wallet') : undefined} />
             <Bad now={now} />
             {bought.length ? (
               <div className="cd-out">
@@ -158,6 +170,7 @@ function Waits({ engine, lost }: { engine: CardPart; lost: boolean }): JSX.Eleme
 /** Nobody's yet: the card lies there already, and one press makes it theirs. */
 function First({
   engine,
+  wallet,
   press,
   words,
   makes,
@@ -166,6 +179,7 @@ function First({
 }: {
   engine: CardPart;
   press(): void;
+  wallet?: (() => void) | undefined;
   words: string;
   /** Null: not known yet. */
   makes: boolean | null;
@@ -187,6 +201,7 @@ function First({
             {busy ? 'Creating card' : words}
           </button>
         )}
+        <WalletChoice open={wallet} />
         {bad ? (
           <p className="rk-warn" role="alert">
             {bad}

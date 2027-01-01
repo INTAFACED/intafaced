@@ -49,7 +49,9 @@ function draw() {
         page: () => live(args.page ?? page),
         sale: () => live(args.sale ?? { offer, came: [] }),
         doing: live(null),
-        urlOf: (c) => 'https://shop.test/pay/' + c,
+        wallet: { read: () => null, watch: () => () => {} },
+        receipt: vi.fn(),
+        urlOf: ({ code: c }) => 'https://shop.test/pay/' + c,
         make: vi.fn(),
         buy,
         giveBack,
@@ -89,14 +91,16 @@ it('offers a code only for a waiting sale, never after expiry or once somebody h
 });
 // Catches: a guest who waits minutes for "Paid" while the dollars are there, a refund of money that can still go away, and a shop that hands out
 // goods for a payment that the network took back.
-it('says Paid to both as soon as it is there, and to both when the network takes it back', () => {
+it('says Received to both as soon as it is there and Paid once it is final, and to both when the network takes it back', () => {
   const { host, open, close } = draw(),
     buys = (fields: Partial<Payment>) => [partial<Purchase>({ code, payments: [partial<Payment>({ ...paid, final: false, ...fields })] })];
   const shop = open('sale', {
     sale: { offer: { ...offer, paid: true }, came: [partial<Came>({ ...paid, at, left: amount, final: false })] },
   });
   const person = open('pay', { page: { ...page, shut: 'paid' }, buys: buys({ state: 'arrived', paidAt: at }) });
-  for (const view of [shop, person]) expect(view).toMatch(/Paid.*the network could still undo it/);
+  for (const view of [shop, person]) expect(view).toMatch(/Received.*the network could still undo it/);
+  expect(shop).toContain('wait until this says Paid');
+  expect(person).not.toContain('wait until this says Paid');
   expect(shop).toContain('Take another payment');
   expect(shop).not.toContain('refund');
   for (const again of [true, false]) {
@@ -220,7 +224,9 @@ it('shows what each way leaves, starts with the one that can pay, and pays with 
           page: () => live(page),
           sale: () => live({ offer, came: [] }),
           doing: live(null),
-          urlOf: (c) => c,
+          wallet: { read: () => null, watch: () => () => {} },
+          receipt: vi.fn(),
+          urlOf: ({ code: c }) => c,
           make: vi.fn(),
           giveBack: vi.fn(),
           buy,
@@ -254,7 +260,9 @@ it('says that nobody answered a card, for a payment and a refund, and lets the s
       page: () => live(page),
       sale: () => live({ offer: { ...offer, paid: true }, came: [came] }),
       doing: live(null),
-      urlOf: (c) => c,
+      wallet: { read: () => null, watch: () => () => {} },
+      receipt: vi.fn(),
+      urlOf: ({ code: c }) => c,
       cards: { offer: async () => ({ id: 'k1', tail: '4821' }), send },
     }),
     engine: TillPart = { owner: { read: () => 'alex', watch: () => () => {} }, sales },
@@ -335,7 +343,9 @@ it('keeps what somebody is about to pay on the page while the sale is read again
       page: () => reading,
       sale: () => live({ offer, came: [] }),
       doing: live(null),
-      urlOf: (c) => c,
+      wallet: { read: () => null, watch: () => () => {} },
+      receipt: vi.fn(),
+      urlOf: ({ code: c }) => c,
       make: vi.fn(),
       giveBack: vi.fn(),
       buy: vi.fn(),
@@ -368,7 +378,9 @@ it('never tells a seller that a sale waits or has expired once it can’t be rea
         morning: live(partial<Morning>({ buys: [] })),
         sale: () => still({ is, value: { offer: { ...offer, ...one }, came: [] }, at: 1 }),
         doing: live(null),
-        urlOf: (c) => c,
+        wallet: { read: () => null, watch: () => () => {} },
+        receipt: vi.fn(),
+        urlOf: ({ code: c }) => c,
       }),
     });
     act(() => root.render(<Counter plug={partial<Plug>({})} at={'sale/' + code} engine={engine} to={vi.fn()} door={vi.fn()} />));

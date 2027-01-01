@@ -20,7 +20,9 @@ it('every warning about a protected account reaches the person once, in words, a
   const bus = new MemoryEventBus('svc-protocol');
   await subscribeNotificationEvents(bus, new NotifyService(store));
   for (const warning of [...PROTECTED_ACCOUNT_WARNINGS, ...PROTECTED_ACCOUNT_WARNINGS]) {
-    const from = ['daily_changed', 'owner_changed', 'unfollowed', 'left_out'].includes(warning) ? null : '2027-01-16T08:00:00.000Z';
+    const from = ['daily_changed', 'allowance_given', 'all_stopped', 'owner_changed', 'unfollowed', 'left_out'].includes(warning)
+      ? null
+      : '2027-01-16T08:00:00.000Z';
     await bus.publish(
       'protocolProtectedAccountWarned',
       { userId: ALICE, chainId: 84_532, account: ACCOUNT, warning, from, warningKey: `protected-account:${warning}` },

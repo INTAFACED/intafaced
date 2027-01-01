@@ -208,7 +208,9 @@ function history(w: Wishes, list: string): void {
   // The panel's file may still be on its way.
   let tries = 40;
   const look = (): void => {
-    const tab = [...document.querySelectorAll<HTMLElement>(`[data-box="${id}"] .historyNav button`)].find((b) => b.textContent === list);
+    const tab = [...document.querySelectorAll<HTMLElement>(`[data-box="${id}"] .historyNav button`)].find(
+      (b) => (b.dataset.en ?? b.textContent) === list,
+    );
     if (tab) tab.click();
     else if (tries-- > 0) setTimeout(look, 50);
   };
@@ -247,7 +249,9 @@ function draws(w: Wishes, text: string): Place | null {
     `Opens the lines and shapes · ${at?.name ?? ''}`,
     () => {
       w.done();
-      setTimeout(() => document.querySelector<HTMLElement>(`[data-box="${at!.id}"] button[aria-label="Draw"]`)?.click());
+      setTimeout(() =>
+        document.querySelector<HTMLElement>(`[data-box="${at!.id}"] button:is([aria-label="Draw"], [data-en="Draw"])`)?.click(),
+      );
     },
     at ? undefined : 'No chart stands on this desk.',
   );

@@ -1,12 +1,5 @@
 import { z } from 'zod';
 
-export const WORK_LIST_CAP_UNSET = 'home.work_list_cap_unset' as const;
-export const WORK_LIST_ORDER_UNSET = 'home.work_list_order_unset' as const;
-export const SEARCH_RESULT_CAP_UNSET = 'home.search_result_cap_unset' as const;
-export const NOTICE_STRIP_LIMIT_UNSET = 'home.notice_strip_limit_unset' as const;
-export const RECENT_ACTIVITY_LIMIT_UNSET = 'home.recent_activity_limit_unset' as const;
-export const BANK_MARGIN_WARNING_UNSET = 'bank.margin_warning_unset' as const;
-
 export const WORK_ITEM_SOURCES = {
   verification: 'identity',
   new_device: 'identity',
@@ -94,23 +87,3 @@ export const workItemsReplySchema = z.object({ items: z.array(workItemFieldsSche
 export function ownsAll(source: WorkItemSource, output: WorkItemsOutput): boolean {
   return output.items.every((item) => item.source === source);
 }
-
-export const homeConfigOutputSchema = z.object({
-  workListCap: z.number().int().min(1).max(50).nullable(),
-  workListOrder: z
-    .array(workItemKindSchema)
-    .min(1)
-    .refine((kinds) => new Set(kinds).size === kinds.length, 'each kind once')
-    .nullable(),
-  searchResultCap: z.number().int().min(1).max(20).nullable(),
-  noticeStripLimit: z.number().int().min(1).max(10).nullable().default(null),
-  recentActivityLimit: z.number().int().min(1).max(20).nullable().default(null),
-  revision: z.number().int().nonnegative(),
-});
-export type HomeConfig = z.infer<typeof homeConfigOutputSchema>;
-
-export const homeConfigReplySchema = homeConfigOutputSchema.extend({ workListOrder: z.array(workItemKindSchema).min(1).nullable() });
-export const eachWorkKindOnce = (reply: unknown): boolean => {
-  const order = homeConfigReplySchema.safeParse(reply).data?.workListOrder;
-  return order !== undefined && (order === null || new Set(order).size === order.length);
-};

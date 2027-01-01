@@ -56,18 +56,9 @@ export function roundStepFloor(v: bigint, step: bigint): bigint {
   return divFloor(v, step) * step;
 }
 
-export function roundStepCeil(v: bigint, step: bigint): bigint {
-  return divCeil(v, step) * step;
-}
-
 export function roundDecimalsFloor(v: bigint, decimals: number): bigint {
   const step = 10n ** BigInt(18 - Math.max(0, Math.min(18, decimals)));
   return roundStepFloor(v, step);
-}
-
-export function roundDecimalsCeil(v: bigint, decimals: number): bigint {
-  const step = 10n ** BigInt(18 - Math.max(0, Math.min(18, decimals)));
-  return roundStepCeil(v, step);
 }
 
 export const minBig = (a: bigint, b: bigint): bigint => (a < b ? a : b);

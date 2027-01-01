@@ -10,7 +10,6 @@ export const MLDSA65_SIGNATURE_B64URL_LENGTH = 4412;
 const b64url = (length: number) => z.string().regex(new RegExp(`^[A-Za-z0-9_-]{${length}}$`));
 
 export const p256PublicJwkSchema = z.object({ kty: z.literal('EC'), crv: z.literal('P-256'), x: b64url(43), y: b64url(43) }).strict();
-export type P256PublicJwk = z.infer<typeof p256PublicJwkSchema>;
 
 export const hybridPublicKeySchema = z
   .object({ alg: z.enum(HYBRID_ALGS), mldsa: b64url(MLDSA65_PUBLIC_KEY_B64URL_LENGTH), p256: p256PublicJwkSchema })
@@ -71,8 +70,6 @@ export const deviceApprovalSchema = z.object({ keyId: z.string().guid(), signatu
 export type DeviceApproval = z.infer<typeof deviceApprovalSchema>;
 
 export const WITHDRAW_TOKEN_APPROVAL = { scope: 'identity.auth.stepUp', payloadHash: 'trade:withdraw' } as const;
-
-export type DeviceApprovalBinding = { readonly scope: string; readonly payloadHash: string };
 
 export const withdrawTokenApprovalSchema = deviceApprovalSchema.extend({ challengeId: z.string().guid() }).strict();
 export type WithdrawTokenApproval = z.infer<typeof withdrawTokenApprovalSchema>;

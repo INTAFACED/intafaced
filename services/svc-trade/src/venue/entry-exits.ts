@@ -22,6 +22,7 @@ import {
   type VenueTrigger,
 } from '@intafaced/venue-contracts';
 import type { z } from 'zod';
+import { passes, passesUnsent, tryAgain, type Missed } from './door-refusal.js';
 import type { EntryExit, EntryExitStore } from './entry-exit-store.js';
 import { stopWorstPrice } from './close-slippage.js';
 import { admitEngineOrder, engineActor, restsStill, signForEngine, type EngineGates } from './protections.js';
@@ -42,17 +43,20 @@ const UNAPPROVED_READ_MS = 15_000;
 const ORDER_READ_LASTS_MS = 3_000;
 const FREEZE_AGAIN_MS = 400;
 const FAILED_SHOWN_MS = 24 * 60 * 60 * 1000;
+/** A no that passes is mostly over within a second or two. Somebody whose part still has no stop after this hears it. */
+const TELL_AFTER_MS = 5_000;
 
 export type EntryExitView = z.output<typeof entryExitSchema>;
 
 export interface EntryExitNotices {
-  failed(exit: EntryExit): Promise<void>;
+  /** `open`: what filled stands without this stop, and our engine still tries to set it. `not_allowed`: it may not, so the person has to act. */
+  failed(exit: EntryExit, moment?: 'open' | 'not_allowed'): Promise<void>;
 }
 
 export function busEntryExitNotices(bus: Pick<EventBus, 'publish'>): EntryExitNotices {
   return {
-    async failed(e) {
-      const exitKey = `entry-exit:${e.id}`;
+    async failed(e, moment) {
+      const exitKey = `entry-exit:${e.id}${moment ? `:${moment}` : ''}`;
       await bus.publish(
         'venueExitFailed',
         {
@@ -62,6 +66,7 @@ export function busEntryExitNotices(bus: Pick<EventBus, 'publish'>): EntryExitNo
           kind: e.kind,
           triggerPrice: formatAmount(e.triggerPrice),
           unprotected: formatAmount(e.unprotected),
+          ...(moment === 'open' ? { stillTrying: 'to_set' as const } : {}),
         },
         { idempotencyKey: exitKey },
       );
@@ -75,6 +80,8 @@ interface RefusedPart {
   readonly trigger: boolean;
   readonly price: Amount;
   readonly why: string;
+  /** The tries in a row that were refused for now. Null: the last no is a lasting one. */
+  readonly missed: Missed | null;
 }
 
 interface ClosedPart {
@@ -129,6 +136,9 @@ export class VenueEntryExits {
   private readonly deaf = new Set<string>();
   private readonly positionGone = new Set<string>();
   private readonly goneSince = new Map<string, number>();
+  /** Turned away before anything was sent, so no order tells of it. */
+  private readonly heldUp = new Map<string, Missed>();
+  private readonly toldOpen = new Set<string>();
 
   constructor(private readonly deps: EntryExitsDeps) {}
 
@@ -272,6 +282,9 @@ export class VenueEntryExits {
       entries.set(key, [...(entries.get(key) ?? []), row]);
     }
     for (const seen of [this.nextRead, this.lastRead]) for (const key of seen.keys()) if (!entries.has(key)) seen.delete(key);
+    const waiting = new Set([...entries.values()].flat().map(({ id }) => id));
+    for (const id of this.heldUp.keys()) if (!waiting.has(id)) this.heldUp.delete(id);
+    for (const told of this.toldOpen) if (!waiting.has(told.split(':')[0] ?? '')) this.toldOpen.delete(told);
     for (const key of this.watches.keys()) if (!entries.has(key)) this.unwatch(key);
     for (const rows of entries.values()) if (rows[0]) await this.check(rows[0], rows);
     await this.tellFailures();
@@ -461,11 +474,27 @@ export class VenueEntryExits {
         await this.deps.notices.failed(row);
         await this.deps.store.markTold(row.id, this.deps.now());
       } catch (err) {
-        process.stderr.write(
-          `${JSON.stringify({ level: 'warn', msg: 'trade.entry_exits.notice_unsent', exit: row.id, message: err instanceof Error ? err.message : String(err) })}\n`,
-        );
+        this.untold(row, err);
       }
     }
+  }
+
+  /** What filled and still has no stop, once. A target that isn't set yet leaves nobody unprotected. */
+  private async tellOpen(row: EntryExit, unprotected: Amount, { since }: Missed, moment: 'open' | 'not_allowed' = 'open'): Promise<void> {
+    const told = `${row.id}:${moment}`;
+    if (row.kind !== 'stop_loss' || this.toldOpen.has(told) || this.deps.now().getTime() - since.getTime() < TELL_AFTER_MS) return;
+    try {
+      await this.deps.notices.failed({ ...row, unprotected }, moment);
+      this.toldOpen.add(told);
+    } catch (err) {
+      this.untold(row, err);
+    }
+  }
+
+  private untold(row: EntryExit, err: unknown): void {
+    process.stderr.write(
+      `${JSON.stringify({ level: 'warn', msg: 'trade.entry_exits.notice_unsent', exit: row.id, message: err instanceof Error ? err.message : String(err) })}\n`,
+    );
   }
 
   private async pass(first: EntryExit, rows: readonly EntryExit[]): Promise<boolean> {
@@ -706,6 +735,7 @@ export class VenueEntryExits {
     for (const { part } of parts) {
       const { intent } = part.prepared;
       if (!part.signature || intent.kind !== 'place_order') continue;
+      const sentAt = part.sentAt ?? part.createdAt;
       let outcome = part.lastOutcome;
       if (ended && !outcome?.definite) {
         // Nothing of an exit that has ended is sent again: its orders are only read.
@@ -722,13 +752,18 @@ export class VenueEntryExits {
       }
       if (!outcome.accepted) {
         if (practice && retryPracticePart(row, outcome.refusal)) continue;
-        refused = refusedPart(row, intent, outcome.refusal.detail);
+        refused = refusedPart(
+          row,
+          intent,
+          outcome.refusal.detail,
+          passes(outcome.refusal.code) && nextMiss(refused, sentAt, outcome.refusal),
+        );
         continue;
       }
       const done = await this.done(actor, intent, outcome.order);
       if (done === null) return 'closing';
       if (done === ZERO) {
-        refused = refusedPart(row, intent, NOTHING_FILLED);
+        refused = refusedPart(row, intent, NOTHING_FILLED, nextMiss(refused, sentAt));
         continue;
       }
       refused = null;
@@ -809,9 +844,14 @@ export class VenueEntryExits {
     const outstanding = min(due, position.size);
     await uncovered(outstanding);
     const scope = { userId: row.userId, venueId: row.venueId, owner: row.owner, kind: 'protections' as const };
-    if (!(await this.deps.keys.statusOnVenue({ userId: row.userId, kind: 'protections', venue, account })).approved) return 'unapproved';
+    const held = this.heldUp.get(row.id) ?? refused?.missed;
+    const unapproved = async () => {
+      if (held) await this.tellOpen(row, outstanding, held, 'not_allowed');
+      return 'unapproved' as const;
+    };
+    if (!(await this.deps.keys.statusOnVenue({ userId: row.userId, kind: 'protections', venue, account })).approved) return unapproved();
     const signing = await this.deps.keys.signingKeyFor(scope, { venue });
-    if (!signing) return 'unapproved';
+    if (!signing) return unapproved();
     const admitted = await admitEngineOrder(this.deps, row);
     if ('refusal' in admitted) return fail(admitted.refusal);
     const market = (await venue.markets(null)).value.find((m) => m.symbol === row.symbol);
@@ -828,7 +868,17 @@ export class VenueEntryExits {
     const amount = rebound ? crossedAmount : outstanding;
     const mark = practiceStop ? (liveCross ? position.markPrice : rebound ? row.triggerPrice : null) : passedMark(row, market);
     const passed = mark !== null;
-    if (refused && !(passed && (refused.trigger || ranPast(row.side, mark, refused.price)))) return fail(refused.why);
+    const unsent = this.heldUp.get(row.id);
+    const waits = async (missed: Missed) => {
+      await this.tellOpen(row, outstanding, missed);
+      return 'done' as const;
+    };
+    if (refused && !(passed && (refused.trigger || ranPast(row.side, mark, refused.price)))) {
+      const again = refused.missed ? tryAgain(refused.missed, this.deps.now()) : 'over';
+      if (again === 'over' || !refused.missed) return fail(refused.why);
+      if (again === 'wait') return waits(refused.missed);
+    }
+    if (unsent && tryAgain(unsent, this.deps.now()) === 'wait') return waits(unsent);
     const from = mark ?? row.triggerPrice;
     const price = stopWorstPrice(row.side, {
       from,
@@ -856,6 +906,7 @@ export class VenueEntryExits {
     // Reading and admitting took a while: it may have been cancelled meanwhile.
     if (await this.endIfTakenOff(row, at)) return 'done';
     let refusal: string;
+    let missed: Missed | false = false;
     try {
       const { actionKey, prepared } = await this.deps.door.prepare(
         admitted.actor,
@@ -865,6 +916,7 @@ export class VenueEntryExits {
       const { outcome } = await this.deps.door.submit(admitted.actor, actionKey, await signForEngine(signing.signer, prepared), {
         protectionEngine: true,
       });
+      this.heldUp.delete(row.id);
       if (!outcome.definite) return passed ? 'closed' : 'done';
       if (outcome.accepted) {
         const done = await this.done(admitted.actor, intent, outcome.order);
@@ -877,15 +929,31 @@ export class VenueEntryExits {
           return passed ? 'closed' : 'done';
         }
         refusal = NOTHING_FILLED;
+        missed = nextMiss(refused, this.deps.now());
       } else if (venue.venue.practice && retryPracticePart(row, outcome.refusal)) return 'done';
-      else refusal = outcome.refusal.detail;
+      else {
+        refusal = outcome.refusal.detail;
+        missed = passes(outcome.refusal.code) && nextMiss(refused, this.deps.now(), outcome.refusal);
+      }
     } catch (err) {
       if (venue.venue.practice && err instanceof VenueRefusalError && retryPracticePart(row, err.refusal)) return 'done';
       const said = orderRefusal(err);
       if (said === null) throw err;
+      if (err instanceof VenueRefusalError && passesUnsent(err.refusal.code)) {
+        const at = this.deps.now();
+        const missed = {
+          times: (unsent?.times ?? 0) + 1,
+          since: unsent?.since ?? at,
+          last: at,
+          retryAfterSeconds: err.refusal.retryAfterSeconds,
+        };
+        if (tryAgain(missed, at) === 'over') return fail(said);
+        this.heldUp.set(row.id, missed);
+        return waits(missed);
+      }
       refusal = said;
     }
-    return this.protect(row, { ...at, n: n + 1, refused: refusedPart(row, intent, refusal) });
+    return this.protect(row, { ...at, n: n + 1, refused: refusedPart(row, intent, refusal, missed) });
   }
 }
 
@@ -955,12 +1023,20 @@ function retryPracticePart(row: EntryExit, refusal: VenueRefusalError['refusal']
   );
 }
 
-function refusedPart(row: EntryExit, intent: PlaceUserOrderIntent, detail: string): RefusedPart {
+/** One more in the run of tries that were refused for now. It counts from the first one that was sent, by our own clock. */
+const nextMiss = (before: RefusedPart | null, at: Date, no?: VenueRefusalError['refusal']): Missed => ({
+  times: (before?.missed?.times ?? 0) + 1,
+  since: before?.missed?.since ?? at,
+  last: at,
+  retryAfterSeconds: no?.retryAfterSeconds,
+});
+
+function refusedPart(row: EntryExit, intent: PlaceUserOrderIntent, detail: string, missed: Missed | false): RefusedPart {
   const trigger = intent.trigger != null;
   const why = trigger
     ? detail
     : `the mark price had already passed ${formatAmount(row.triggerPrice)}, and the order to close ${formatAmount(intent.amount)} did not go through (${detail})`;
-  return { trigger, price: intent.price, why };
+  return { trigger, price: intent.price, why, missed: missed || null };
 }
 
 function passedMark(row: EntryExit, market: UserVenueMarket | undefined): Amount | null {
