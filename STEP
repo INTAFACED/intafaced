@@ -1,7 +1,0 @@
-await t.page.reload(); await t.page.waitForTimeout(4000);
-await t.snap('b-leader-5-paid');
-await t.page.screenshot({ path: '/tmp/x.png' });
-const all = await t.page.locator('body').innerText();
-print(all.match(/Night Shift, since[\s\S]{0,300}/)?.[0]);
-print(all.match(/From your link[\s\S]{0,420}/)?.[0]);
-print(all.match(/Is it really paid\?[\s\S]{0,300}/)?.[0]);
