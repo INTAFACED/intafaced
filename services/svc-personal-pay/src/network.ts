@@ -59,6 +59,7 @@ export interface Terms {
 /** The newest block, and the newest one that nothing can take back. Times are the network's own, in seconds. */
 export interface Head {
   readonly block: bigint;
+  readonly hash: Hex;
   readonly time: bigint;
   readonly finalBlock: bigint;
   readonly finalHash: Hex;
@@ -158,16 +159,23 @@ export class Network {
       this.client.getBlock({ blockTag: 'latest' }),
       this.client.getBlock({ blockTag: 'finalized' }),
     ]);
-    return { block: newest.number, time: newest.timestamp, finalBlock: final.number, finalHash: final.hash, finalTime: final.timestamp };
+    return {
+      block: newest.number,
+      hash: newest.hash,
+      time: newest.timestamp,
+      finalBlock: final.number,
+      finalHash: final.hash,
+      finalTime: final.timestamp,
+    };
   }
   /** What a wallet has, and at which block. */
-  async purse(of: Address): Promise<{ readonly has: bigint; readonly block: bigint }> {
-    const block = await this.client.getBlockNumber({ cacheTime: 0 });
-    return { has: await this.balance(of, block), block };
+  async purse(of: Address): Promise<{ readonly has: bigint; readonly block: bigint; readonly hash: Hex }> {
+    const { number: block, hash } = await this.client.getBlock({ blockTag: 'latest' });
+    return { has: await this.balance(of, hash), block, hash };
   }
-  balance(of: Address, block?: bigint): Promise<bigint> {
+  balance(of: Address, blockHash?: Hex): Promise<bigint> {
     const asked = { address: this.at.token, abi: TOKEN_ABI, functionName: 'balanceOf', args: [of] } as const;
-    return this.client.readContract(block === undefined ? asked : { ...asked, blockNumber: block });
+    return this.client.readContract(blockHash === undefined ? asked : { ...asked, blockHash });
   }
 
   /**
@@ -178,9 +186,9 @@ export class Network {
     return block <= finalBlock && (await this.blocks.under({ number: block, hash: blockHash }, { number: finalBlock, hash: finalHash }));
   }
   /** Whether nobody had used this number up to that very block. A node that doesn't have the block can't say. */
-  async wasUnused({ from, nonce }: Pick<Terms, 'from' | 'nonce'>, { finalHash }: Head): Promise<boolean> {
+  async isUnused({ from, nonce }: Pick<Terms, 'from' | 'nonce'>, blockHash: Hex): Promise<boolean> {
     const asked = { address: this.at.token, abi: TOKEN_ABI, functionName: 'authorizationState', args: [from, nonce] } as const;
-    return !(await this.client.readContract({ ...asked, blockHash: finalHash }));
+    return !(await this.client.readContract({ ...asked, blockHash }));
   }
 
   /** Who used the number of a signed payment up, and how. `null`: nobody. */

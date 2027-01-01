@@ -1,5 +1,6 @@
 /** A review that was only looked at leaves nothing behind, and what the wallet can pay with is one figure of one moment. */
 import { randomUUID } from 'node:crypto';
+import { hexOf } from '@intafaced/feature-kit';
 import * as call from '@intafaced/personal-pay-contract';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, expect, it } from 'vitest';
@@ -151,6 +152,64 @@ it('what can be paid with is right while the payment is in the network and not y
   // Beside svc-money it is that one's to say, and it has a line to the network of its own.
   expect(await free()).toBe(w.money === null ? null : '297');
   Object.assign(network, { balance: read });
+});
+
+/** Of this wallet no payment can be read, and everything else can. */
+function unread(who: Human) {
+  const { network } = w.app;
+  const real = network.paymentAt;
+  const wallet = who.wallet.address.toLowerCase();
+  Object.assign(network, {
+    paymentAt: (...asked: Parameters<typeof real>) =>
+      asked[0].from.toLowerCase() === wallet ? Promise.reject(new Error('this one can’t be read')) : real.apply(network, asked),
+  });
+  return () => Object.assign(network, { paymentAt: real });
+}
+
+// Catches: a payment that is taken off twice for as long as it can't be read, and a payment refused that the wallet has the money for.
+it('a payment that has left and can’t be read is taken off once, and the rest can be paid', async () => {
+  const [kim, lou] = [await w.person('kim', { dollars: 300 }), await w.person('lou')];
+  const read = unread(kim);
+  try {
+    await w.ok(kim, call.PAYMENT_SIGN, await send(kim, 'lou', '3'));
+    await until('it to have left', async () => String(await w.balance(kim)), { good: (x) => x === String(usd(297)) });
+    await w.rounds(3);
+    expect((await overview(kim)).free).toBe('297');
+    const rest = await send(kim, 'lou', '297');
+    expect((await w.ask(kim, call.PAYMENT_SIGN, rest)).status).toBe(200);
+    await until('the rest to be there', () => w.balance(lou), { good: (x) => x === usd(300) });
+  } finally {
+    read();
+  }
+  await w.rounds(3);
+  expect(await overview(kim)).toMatchObject({ free: '0', held: '0' });
+});
+
+// Catches: money that is promised already, offered once more, because the network took back the block that the payment was seen in.
+it('a payment whose block is gone is promised again, also while it can’t be read', async () => {
+  const [mia, ned] = [await w.person('mia', { dollars: 300 }), await w.person('ned')];
+  await w.chain.finish();
+  const { at, body } = await send(mia, 'ned', '200');
+  await w.ok(mia, call.PAYMENT_SIGN, { at, body });
+  const { transaction } = await w.until('it to be seen', () => w.payment(mia, at.id), 'arrived');
+  const { blockNumber } = await w.chain.read.getTransactionReceipt({ hash: hexOf(transaction?.hash ?? '') });
+  const read = unread(mia);
+  try {
+    await w.chain.automine(false);
+    await w.chain.replace(Number((await w.chain.read.getBlockNumber()) - blockNumber) + 1);
+    expect(await w.balance(mia)).toBe(usd(300));
+    await w.chain.mine(1);
+    await w.rounds(3);
+    // It has her signature and can go in again at any moment.
+    expect((await overview(mia)).free).toBe('100');
+    expect(await w.no(mia, call.PAYMENT_SIGN, await send(mia, 'ned', '250'))).toBe('409 personal_pay.not_enough');
+  } finally {
+    read();
+    await w.chain.automine(true);
+  }
+  await until('it to be there again', () => w.balance(ned), { good: (x) => x === usd(200) });
+  await w.rounds(3);
+  expect(await overview(mia)).toMatchObject({ free: '100', held: '0' });
 });
 
 it('says when a link was collected to the two it is about, and how far behind what is final lies', async () => {
