@@ -1,15 +1,9 @@
-const T=Date.now(); const s=(x)=>print(Math.round((Date.now()-T)/1000)+'s '+x);
 const txt=(p)=>p.evaluate(()=>document.body.innerText).then(x=>x.replace(/\s+/g,' '));
-const W = await import(process.cwd()+'/tooling/life/world.mjs'); const S = await import(process.cwd()+'/tooling/life/steps.mjs');
-const me = globalThis.me = W.person(t,'me'); await page.goto(kit.PUBLIC+'/money'); await t.settle();
-globalThis.fr = await kit.another('phone','friend'); const f = globalThis.F = W.person(fr,'friend'); await fr.page.goto(kit.PUBLIC+'/my/pay'); await fr.settle(); s('friend '+Boolean(f.id));
-const card = await S.takeCard(me); s('card '+JSON.stringify(card).slice(0,600));
-const bill = { id: S.randomUUID(), shop: 'Warung', category: '5814', minor: '1275' };
-print('open', JSON.stringify(await f.write('cards.openBill', bill)).slice(0,300));
-const ph=await open('phone'); await ph.page.goto(kit.PUBLIC+'/my/pay/bill/'+bill.id); await ph.settle(); await kit.wait(1500); await ph.snap('bill'); print((await txt(ph.page)).slice(0,500)); print(await kit.pressable(ph.page));
-const hold=ph.page.getByRole('button',{name:/^Hold to pay/}).last(); await hold.click({delay:1300}); await kit.wait(2500); await ph.snap('bill-paid'); print((await txt(ph.page)).slice(0,500));
-print(JSON.stringify((await W.tool('/standing',{owner:me.id})).body)); print(JSON.stringify(await f.read('cards.bill',{id:bill.id}))); print(JSON.stringify(await W.cardFirm()).slice(0,1200));
-// the other bank
-const b = globalThis.lifeRuns.bank; for (const [k,v] of Object.entries(W.railEnv())) if (k.startsWith('RAIL_BANK')) b.env[k]=v; try{ print('restart',await W.restartBank()); }catch(e){print(e.message.slice(0,800));}
-print(JSON.stringify(await me.read('bankPay.directory').catch(e=>e.message)).slice(0,600));
-await page.goto(kit.PUBLIC+'/my/pay'); await t.settle(); await kit.wait(1500); print(await kit.pressable(page));
+const W = await import(process.cwd()+'/tooling/life/world.mjs'); const { fork } = await import('node:child_process'); const fs = await import('node:fs'); const { randomBytes } = await import('node:crypto');
+const st=kit.here.state; const url='http://127.0.0.1:'+W.PORTS['test-transfer-bank']; const file=st+'/data/test-transfer-bank.signing'; if(!fs.existsSync(file)) fs.writeFileSync(file, randomBytes(32),{mode:0o600});
+const rail={RAIL_BANK:'stand-in',RAIL_BANK_URL:url,RAIL_BANK_SECRET_FILE:file};
+const log=fs.openSync(st+'/logs/day-bank.log','a'); globalThis.child=fork(process.cwd()+'/packages/pretend-rails/src/bank.mjs',{env:{PATH:process.env.PATH,APP_ENV:'test',...rail,TEST_BANK_FILE:st+'/data/test-transfer-bank.sqlite'},stdio:['ignore',log,log,'ipc']});
+await kit.wait(1500); print('h', (await W.answered(url+'/health')).status);
+const b=globalThis.lifeRuns.bank; for (const k of Object.keys(b.env)) if(k.startsWith('RAIL_BANK')) delete b.env[k]; Object.assign(b.env,rail); print(b.env.LOCAL_STACK_STATE, b.env.BANK_TEST_PARTNER_WRITES, b.env.LOCAL_STACK_PUBLIC_ORIGIN ?? 'no origin');
+try{ print('restart',await W.restartBank()); }catch(e){print(e.message.slice(-500));}
+await page.goto(kit.PUBLIC+'/my/pay/invoice/new'); await t.settle(); await kit.wait(2000); await t.snap('invoice'); print(await kit.pressable(page)); print((await txt(page)).slice(0,1200));
