@@ -1,5 +1,5 @@
 t = await open('phone'); page = t.page;
-await page.getByRole('button', { name: 'Not now' }).click(); await page.waitForTimeout(3000);
-await t.snap('p-till2'); print(String(await kit.pressable(page)).slice(-500));
-const amt = page.locator('input:visible').first(); if (await amt.count()) { await amt.fill('4.50'); await page.waitForTimeout(1000); }
-print(String(await kit.pressable(page)).slice(-300));
+await page.getByRole('textbox', { name: 'What for?' }).fill('Coffee'); await page.waitForTimeout(1500);
+await t.snap('p-till3');
+const b = await page.locator('body').innerText(); print(b.slice(-500).replace(/\n+/g,' | '));
+const s = page.getByRole('button', { name: /^Show code/ }); if (await s.getAttribute('aria-disabled') !== 'true') { await s.click(); await page.waitForTimeout(8000); await t.snap('p-till-code'); print((await page.locator('body').innerText()).slice(-500).replace(/\n+/g,' | ')); }
