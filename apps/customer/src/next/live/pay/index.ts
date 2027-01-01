@@ -522,7 +522,7 @@ export function createPay(deps: PayDeps): Pay {
             ? s.stopped
               ? 'Payments are paused for everybody right now. You can still ask for money, and send to an address.'
               : null
-            : 'The network can’t be seen right now, so nothing can be paid. Asking still works.',
+            : 'The network can’t be read right now, so nothing can be paid. Asking still works.',
       links: s.links,
     })),
   );
@@ -893,10 +893,10 @@ export function createPay(deps: PayDeps): Pay {
     }
     // What was asked for stands in the ask. What was typed here has to come back as it was typed.
     if (d.do !== 'answer' && compare(dec(m.amount)!, dec(d.amount)!) !== 0)
-      return no('next.pay_differs', 'The amount that came back is another one. Nothing was signed.');
+      return no('next.pay_differs', 'The amount doesn’t match what you entered. Nothing was signed.');
     // The same for the name. A new one is agreed to above, and then `to` has it.
     if (to && m.to?.handle.toLowerCase() !== to.handle.toLowerCase())
-      return no('next.pay_differs', 'The name that came back is another one. Nothing was signed.');
+      return no('next.pay_differs', 'The name doesn’t match the one you chose. Nothing was signed.');
     const shared = split && ((await split)?.(numberOf(m.toSign)) ?? null);
     if (userId.read() !== user) return OTHER;
     if (split && !shared)
@@ -988,7 +988,7 @@ export function createPay(deps: PayDeps): Pay {
         again();
         const what = r.to ? `A payment to @${r.to.handle}` : 'This',
           where = mine.has(name) ? '' : ' in another tab';
-        return refuse(no('next.under_way', `${what} is already under way${where}. Look at that one first. Nothing was sent from here.`));
+        return refuse(no('next.under_way', `${what} is already under way${where}. Check that one first. Nothing was sent from here.`));
       }
       mine.add(name);
       try {
@@ -1018,10 +1018,10 @@ export function createPay(deps: PayDeps): Pay {
     // Confirmed before, and nobody has said yet what became of it: that one goes on, and nothing is signed a second time.
     const open = waitingFor(r.id);
     if (open && !(s.heldAt !== null && open.sentAt < s.heldAt)) return resend(s.user, open);
-    if (Date.now() >= r.until) return refuse(no('next.review_old', 'This review is too old. Nothing was sent. Review it again.'));
-    if (r.must.some((m) => !agreed.includes(m.id))) return refuse(no('next.not_agreed', 'Agree to what changed first. Nothing was sent.'));
+    if (Date.now() >= r.until) return refuse(no('next.review_old', 'Review expired. Nothing was sent. Review it again.'));
+    if (r.must.some((m) => !agreed.includes(m.id))) return refuse(no('next.not_agreed', 'Accept the change first. Nothing was sent.'));
     if (r.open.length && !agreed.includes(PAY_ANYWAY))
-      return refuse(no('next.one_is_open', 'Another payment to them is still open. Look at that one first. Nothing was sent.'));
+      return refuse(no('next.one_is_open', 'Another payment to them is still open. Check that one first. Nothing was sent.'));
     // Said before the look, so that of two tabs that are pressed together at least one sees the other.
     if (r.to) {
       pressing.add(r.id);
@@ -1038,13 +1038,13 @@ export function createPay(deps: PayDeps): Pay {
       if (!now.ok)
         return refuse(
           r.to
-            ? no('next.pay_away', 'We couldn’t look whether they were paid just now. Nothing was sent. Try it again.')
+            ? no('next.pay_away', 'We couldn’t check whether they were just paid. Nothing was sent. Try again.')
             : no('next.pay_away', `${AWAY} Nothing was sent. Try it again.`),
         );
       if (r.to && openTo(r.to, r, now.data).open.some((x) => !r.open.some((y) => y.id === x.id))) {
         again();
         return refuse(
-          no('next.one_is_open', `Another payment to @${r.to.handle} came up just now. Nothing was sent. Look at that one first.`),
+          no('next.one_is_open', `Another payment to @${r.to.handle} came up just now. Nothing was sent. Check that one first.`),
         );
       }
     }
@@ -1081,7 +1081,7 @@ export function createPay(deps: PayDeps): Pay {
   const nobodyKnows = (w: Waiting): PayOutcome => ({
     result: 'unanswered',
     item: w.id,
-    words: 'No answer yet. It may be on its way, so don’t pay it a second time.',
+    words: 'No response yet. It may be on its way, so don’t pay again.',
   });
   /** The service has it. Its id stays here until that is final. */
   const arrived = (user: string, w: Waiting, item: PayItem | null): PayOutcome => {
@@ -1205,12 +1205,12 @@ export function createPay(deps: PayDeps): Pay {
       again();
       return { result: 'accepted', item: answer.data.id };
     }
-    if (lost(answer)) return { result: 'unanswered', item: id, words: 'No answer yet. Press again: nobody is asked twice.' };
+    if (lost(answer)) return { result: 'unanswered', item: id, words: 'No response yet. Press again: nobody is asked twice.' };
     const { refused, words } = refusalOf(answer);
     if (refused !== NAME_CHANGED) return { result: 'refused', code: refused, words };
     // The names in the list are older than the change.
     again();
-    return { result: 'refused', code: refused, words: 'Nobody was asked yet. Look at who has this name now, then press again.' };
+    return { result: 'refused', code: refused, words: 'Nobody was asked yet. Check who has this name now, then press again.' };
   }
 
   // ---- what can be done about it later
@@ -1227,7 +1227,7 @@ export function createPay(deps: PayDeps): Pay {
     }
     const done = (r: ApiResult<unknown>, kind: Kind): { ok: true } | Refused => {
       again();
-      if (!r.ok) return lost(r) ? no('next.no_answer', 'No answer yet. Look here again in a moment.') : refusalOf(r);
+      if (!r.ok) return lost(r) ? no('next.no_answer', 'No response yet. Check again in a moment.') : refusalOf(r);
       // The list says it too, a moment later. A part of a bill stands in its bill.
       if (!x.parts && valueOf(items.read())?.some((one) => one.id === id)) note(user, itemOf[kind](r.data));
       return { ok: true };
@@ -1341,7 +1341,7 @@ export function createPay(deps: PayDeps): Pay {
         value: {
           item: null,
           from: null,
-          words: gone ? 'This link isn’t there. Ask whoever sent it for a new one.' : AWAY,
+          words: gone ? 'This link doesn’t exist. Ask the sender for a new one.' : AWAY,
           can: false,
           ...(gone ? { over: true as const } : {}),
         },
@@ -1372,7 +1372,7 @@ export function createPay(deps: PayDeps): Pay {
   const notCertain = (code: string): PayOutcome => ({
     result: 'unanswered',
     item: code,
-    words: 'Not certain yet whether it got through. This page asks again by itself.',
+    words: 'Not confirmed yet. This page keeps checking.',
   });
   async function collectNow(): Promise<PayOutcome> {
     wentOut = null;
@@ -1465,10 +1465,10 @@ const cameWords = (l: Link): string | null =>
         ? `You collected it${l.collectedAt ? ` ${whenOf(Date.parse(l.collectedAt))}` : ''}. It is in your wallet.`
         : 'It is on its way to your wallet.'
       : l.state === 'sending'
-        ? 'It isn’t ready yet. This page says so once it is.'
+        ? 'Not ready yet. This page updates once it is.'
         : l.state === 'unclear'
-          ? 'Nobody can say right now whether it can still be collected.'
-          : 'It can’t be collected any more: somebody has it, or it went back.';
+          ? 'We can’t check right now whether it can still be collected.'
+          : 'No longer available: it was collected or went back.';
 /** The name an answer is held against. One that is somebody else's now is never the same as that name. */
 const whom = ({ who, once }: { who: Payee | null; once?: string | undefined }): string | null =>
   who?.handle ?? (once ? `the former ${once}` : null);

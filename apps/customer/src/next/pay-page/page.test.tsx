@@ -677,7 +677,7 @@ test('what is left goes where they say, and nothing else is signed', async () =>
     await act(async () => button(at, 'Withdraw $8.50')?.click());
   };
   await send();
-  await sees(() => expect(at.textContent).toContain('pays somebody else'));
+  await sees(() => expect(at.textContent).toContain('pays someone else'));
   expect(calls.some((c) => c.path.endsWith('/rest/sign'))).toBe(false);
   to = mine;
   await send();

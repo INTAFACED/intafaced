@@ -180,7 +180,7 @@ it('has arrived only once our service says that it is final', async () => {
       state: 'moving',
       endedAt: null,
       inBlock: true,
-      now: { words: 'It is there. For a few more minutes the network could still undo it.' },
+      now: { words: 'Arrived. The network can still reverse it for a few minutes.' },
     });
     Object.assign(s.only(), { state: 'sending', tx: null });
     await tab.look();

@@ -1319,7 +1319,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
           <span>{riskSays(x, speech)}</span>
         </label>
       ))}
-      {r && state === 'read' && must.missing ? <p className="m-note">{heard(must.missing, 'Agree to the line above first.')}</p> : null}
+      {r && state === 'read' && must.missing ? <p className="m-note">{heard(must.missing, 'Accept the line above first.')}</p> : null}
       {r?.steps.length ? (
         <>
           <h4>{say('What happens then')}</h4>
@@ -1384,7 +1384,7 @@ const backOf = (money: Money, id: string, d: MoneyDraft): Pick<Did, 'undo' | 'wh
     do: {
       to: 'work',
       run: async () => {
-        const r = await money.reply(id, 'stop').catch(() => ({ refused: 'x', words: 'No answer. Look again in a moment.' }));
+        const r = await money.reply(id, 'stop').catch(() => ({ refused: 'x', words: 'No response. Check again in a moment.' }));
         return 'refused' in r
           ? { to: 'told', words: r.words, good: false }
           : { to: 'told', words: 'Called back. Nothing was sent.', good: true };
@@ -1406,7 +1406,7 @@ function useReply(id: string): { busy: boolean; bad: string | null; reply(x: Rep
       if (busy) return false;
       work(true);
       say(null);
-      const r = await money.reply(id, x).catch(() => ({ refused: 'x', words: 'No answer. Look again in a moment.' }));
+      const r = await money.reply(id, x).catch(() => ({ refused: 'x', words: 'No response. Check again in a moment.' }));
       work(false);
       if ('refused' in r) {
         say(r.words);

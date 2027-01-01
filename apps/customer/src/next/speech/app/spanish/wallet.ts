@@ -2,7 +2,7 @@
 export default {
   '{a}{b} We make one for you. You can connect your own later.': '{a}{b} Te creamos una. Puedes conectar la tuya más adelante.',
   'This account, i{way}': 'Esta cuenta, i{way}',
-  'No answer yet. Look here again in a moment.': 'Aún sin respuesta. Vuelve a mirar aquí en un momento.',
+  'No response yet. Check again in a moment.': 'Aún sin respuesta. Vuelve a mirar aquí en un momento.',
   '{length} other networks': 'otras {length} redes',
   'There are no dollars in your wallet': 'No hay dólares en tu billetera',
   'There is no {asset} in your wallet': 'No hay {asset} en tu billetera',
@@ -471,7 +471,7 @@ export default {
   'It can confirm {more} more things this month. After that it only {still}. {then}':
     'Puede confirmar {more} cosas más este mes. Después solo {still}. {then}',
   'It has confirmed all it can this month. It still {still}. {then}': 'Ya confirmó todo lo que puede este mes. Todavía {still}. {then}',
-  'It can confirm nothing more this month. What you set still ends by itself on its end date, and your main key still stops protected money. {then}':
+  'It can confirm nothing more this month. Permissions you set still expire on their end date, and your main key still stops protected money. {then}':
     'No puede confirmar nada más este mes. Lo que pusiste termina solo en su fecha final, y tu clave principal sigue deteniendo el dinero protegido. {then}',
   'Its key': 'Su clave',
   'Set up your wallet': 'Configura tu billetera',

@@ -15019,10 +15019,10 @@ live/orders/words.ts → 0 | 6
 live/pay/index.ts → 29 | 15
 live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
-live/pay/may-sign.ts → 1 | 6
+live/pay/may-sign.ts → 1 | 0
 live/pay/pay.feature.ts → 0 | 1
 live/pay/spends-moved.ts → 3 | 0
-live/pay/words.ts → 0 | 8
+live/pay/words.ts → 0 | 5
 live/protected/check.ts → 0 | 2
 live/protected/index.ts → 66 | 16
 live/protected/later.ts → 0 | 1
@@ -15385,9 +15385,9 @@ ui/pay/between.tsx → 1 | 2
 ui/pay/brought.ts → 1 | 4
 ui/pay/form.ts → 7 | 4
 ui/pay/glass.tsx → 2 | 6
-ui/pay/phone.tsx → 5 | 9
+ui/pay/phone.tsx → 5 | 8
 ui/pay/shares.ts → 1 | 0
-ui/pay/words.ts → 0 | 4
+ui/pay/words.ts → 0 | 3
 ui/phone-around/arrives.ts → 1 | 0
 ui/phone-around/guide.ts → 1 | 0
 ui/phone-around/live.ts → 0 | 4

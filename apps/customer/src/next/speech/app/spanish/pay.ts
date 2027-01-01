@@ -88,11 +88,11 @@ export default {
     'Después de este préstamo: precio de liquidación desconocido: ahora no se puede leer el precio de la moneda.',
   'This bill can’t be paid from your wallet right now.': 'Ahora esta factura no se puede pagar desde tu billetera.',
   'One bill from your wallet can be {cash} at most.': 'Una factura desde tu billetera puede ser de {cash} como máximo.',
-  'It hasn’t left your wallet yet. After about 10 minutes it ends by itself.':
+  'Not sent from your wallet yet. It expires after about 10 minutes.':
     'Aún no ha salido de tu billetera. Tras unos 10 minutos termina por sí solo.',
   'The bank has paid it. This is being written down.': 'El banco lo ha pagado. Se está registrando.',
   'Not paid. The money is on its way back to your wallet.': 'No se pagó. El dinero vuelve a tu billetera.',
-  'Set aside for them. We’re waiting to hear that it arrived. Don’t pay it a second time.':
+  'Set aside for them. Waiting for confirmation that it arrived. Don’t pay again.':
     'Apartado para ellos. Esperamos la confirmación de que llegó. No lo pagues otra vez.',
   'Trading doesn’t have enough either. Move money from savings to your wallet, or add some.':
     'En Trading tampoco alcanza. Mueve dinero de tus ahorros a tu billetera, o añade más.',
@@ -325,12 +325,12 @@ export default {
   'Approved by you': 'Aprobado por ti',
   'Approved by {who}': 'Aprobado por {who}',
   'Hold to pay {amount}': 'Mantén pulsado para pagar {amount}',
-  'Nobody can be found by that name. They switch it on in their account.': 'Nadie se encuentra por ese nombre. Se activa en su cuenta.',
+  'No one found with that name. They switch it on in their account.': 'Nadie se encuentra por ese nombre. Se activa en su cuenta.',
   'Check the name.': 'Revisa el nombre.',
   'Can’t look up this name right now. Try again in a moment.': 'Ahora no se puede buscar este nombre. Inténtalo en un momento.',
   'This isn’t open any more.': 'Esto ya no está abierto.',
   'This changed. Check it again.': 'Esto cambió. Revísalo de nuevo.',
-  'No answer yet. Press again: it pays once.': 'Aún sin respuesta. Pulsa de nuevo: se paga una sola vez.',
+  'No response yet. Press again: it pays once.': 'Aún sin respuesta. Pulsa de nuevo: se paga una sola vez.',
   'Every card that you shared with somebody ends, and can’t be used again.':
     'Termina cada tarjeta que compartiste con alguien, y no se puede volver a usar.',
   'The cards you shared pay nothing more here. Their end is on its way to the network.':
@@ -353,8 +353,8 @@ export default {
   'Can’t read these cards right now. Checking again.': 'Ahora no se pueden leer estas tarjetas. Comprobando de nuevo.',
   'Check your cards before trying again.': 'Revisa tus tarjetas antes de intentarlo de nuevo.',
   'This card is over. Choose another way to pay.': 'Esta tarjeta ya terminó. Elige otra forma de pagar.',
-  'No answer yet. Press again: it makes one card only.': 'Aún sin respuesta. Pulsa de nuevo: solo se crea una tarjeta.',
-  'No answer yet. Press again to end this card.': 'Aún sin respuesta. Pulsa de nuevo para terminar esta tarjeta.',
+  'No response yet. Press again: it makes one card only.': 'Aún sin respuesta. Pulsa de nuevo: solo se crea una tarjeta.',
+  'No response yet. Press again to end this card.': 'Aún sin respuesta. Pulsa de nuevo para terminar esta tarjeta.',
   '{every}{firstFree}. Includes the group on {chat}.': '{every}{firstFree}. Incluye el grupo en {chat}.',
   '{every}. Includes the group on {chat}.': '{every}. Incluye el grupo en {chat}.',
   'one-time{firstFree}. Includes {title} on {chat}.': 'un solo pago{firstFree}. Incluye {title} en {chat}.',
@@ -596,7 +596,7 @@ export default {
   'Copy these three there. The key is shown only now.': 'Copia estos tres ahí. La clave se muestra solo ahora.',
   'Connect another shop': 'Conectar otra tienda',
   'Connect your WooCommerce shop': 'Conecta tu tienda WooCommerce',
-  'Customers pay into your wallet at checkout, and the order turns to paid by itself. Prices in US dollars.':
+  'Customers pay into your wallet at checkout, and the order is marked paid automatically. Prices in US dollars.':
     'Los clientes pagan a tu billetera al finalizar, y el pedido pasa a pagado por sí solo. Precios en dólares.',
   'Shop name': 'Nombre de la tienda',
   'Shop address': 'Dirección de la tienda',
@@ -666,7 +666,7 @@ export default {
   '{dollars} left your wallet. {dollars2} came back.': '{dollars} salieron de tu billetera. Volvieron {dollars2}.',
   'Paid with @{sharedBy}’s card. Nothing left your wallet.': 'Pagado con la tarjeta de @{sharedBy}. No salió nada de tu billetera.',
   '{saysOf} It is {dollars}.': '{saysOf} Son {dollars}.',
-  'No answer right now. Don’t pay this again.': 'Ahora no hay respuesta. No pagues esto de nuevo.',
+  'No response right now. Don’t pay this again.': 'Ahora no hay respuesta. No pagues esto de nuevo.',
   'Hide code': 'Ocultar código',
   'On your phone, open Pay and press Scan.': 'En tu teléfono, abre Pay y pulsa Escanear.',
   'in about {seconds} seconds': 'en unos {seconds} segundos',
@@ -770,11 +770,11 @@ export default {
   'Savings then move {cash} to your wallet, because you keep {cash2} there.':
     'Tus ahorros pasan después {cash} a tu billetera, porque mantienes {cash2} ahí.',
   '{cash} of it came from savings.': '{cash} salieron de tus ahorros.',
-  'What can come out of your savings has changed. Nothing was sent. Look at it again.':
+  'The amount available from your savings changed. Nothing was sent. Review it again.':
     'Ha cambiado lo que puede salir de tus ahorros. No se envió nada. Vuelve a revisarlo.',
-  'What came back takes something else out of your savings. Nothing was signed.':
+  'The prepared payment takes a different amount from your savings. Nothing was signed.':
     'La respuesta saca otra cantidad de tus ahorros. No se firmó nada.',
-  'What has to be signed takes something else out of your savings than you read. Nothing was signed.':
+  'The signature request takes a different amount from your savings. Nothing was signed.':
     'Lo que hay que firmar saca de tus ahorros algo distinto de lo que leíste. No se firmó nada.',
   '{amount} more is in Spending.': 'Hay {amount} más en Spending.',
   'Name, address or link': 'Nombre, dirección o enlace',

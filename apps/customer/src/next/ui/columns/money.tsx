@@ -494,7 +494,7 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
     if (busy) return;
     work(true);
     tell(null);
-    const r = await money.reply(m.id, x).catch(() => ({ refused: 'x', words: 'No answer. Look again in a moment.' }));
+    const r = await money.reply(m.id, x).catch(() => ({ refused: 'x', words: 'No response. Check again in a moment.' }));
     work(false);
     if ('refused' in r) tell(r.words);
     else {

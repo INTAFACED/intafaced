@@ -158,10 +158,10 @@ it.each([
   const nobody = { from: null, item: null, can: false };
   for (const [key, came] of Object.entries<PayCame>({
     door: { ...nobody, words: 'Sign in to collect it. It stays here until then.' },
-    gone: { ...nobody, words: 'This link isn’t there. Ask whoever sent it for a new one.', over: true },
-    away: { ...nobody, words: 'Payments between people can’t be reached right now.' },
+    gone: { ...nobody, words: 'This link doesn’t exist. Ask the sender for a new one.', over: true },
+    away: { ...nobody, words: 'Payments between people aren’t available right now.' },
     wallet: { item: link(), from: shop, words: 'Your wallet isn’t ready yet. Once it is, you can take it here.', can: false },
-    sending: { item: link(), from: shop, words: 'It isn’t ready yet. This page says so once it is.', can: false },
+    sending: { item: link(), from: shop, words: 'Not ready yet. This page updates once it is.', can: false },
     mine: {
       item: link({ state: 'collected', collectedAt: Date.now() }),
       from: shop,
@@ -171,7 +171,7 @@ it.each([
     over: {
       item: link({ state: 'ended' }),
       from: shop,
-      words: 'It can’t be collected any more: somebody has it, or it went back.',
+      words: 'No longer available: it was collected or went back.',
       can: false,
     },
     own: {

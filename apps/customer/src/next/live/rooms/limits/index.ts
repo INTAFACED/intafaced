@@ -117,7 +117,7 @@ export function createLimits({ api, userId, read, again }: Pick<RoomDeps, 'api' 
       refused: one.code ?? `next.${one.reason}`,
       words:
         one.reason === 'uncertain'
-          ? 'No answer came, so it isn’t certain that this holds. Look here again in a moment.'
+          ? 'No response, so this limit isn’t confirmed. Check again in a moment.'
           : 'This can’t be reached right now, and nothing changed. Try again in a moment.',
     };
   }

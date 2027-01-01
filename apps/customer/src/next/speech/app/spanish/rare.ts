@@ -1292,7 +1292,7 @@ export default {
   'After costs this would have made {a} on {b}.': 'Después de costos, esto habría ganado {a} con {b}.',
   'You tested another idea on the days that were set aside for this one.':
     'Probaste otra idea en los días que estaban apartados para esta.',
-  'No answer yet. It may be on its way': 'Aún sin respuesta. Puede que esté en camino',
+  'No response yet. It may be on its way': 'Aún sin respuesta. Puede que esté en camino',
   'You allow one payment of {cash} to {name}': 'Permites un pago de {cash} a {name}',
   'You allow one payment of {cash}': 'Permites un pago de {cash}',
   'Nobody can be found as {name}.': 'No se encuentra a nadie como {name}.',
@@ -1409,7 +1409,7 @@ export default {
   '{cash} made.': '{cash} ganados.',
   'The fee is {cash}': 'La comisión es de {cash}',
   'Savings is off.': 'Los ahorros están apagados.',
-  'No answer yet. Press again': 'Aún sin respuesta. Pulsa de nuevo',
+  'No response yet. Press again': 'Aún sin respuesta. Pulsa de nuevo',
   'Couldn’t check just now.': 'No se pudo comprobar ahora.',
   'One code takes up to {cash}.': 'Un código admite hasta {cash}.',
   'The shop can’t be read right now.': 'La tienda no se puede leer ahora.',
@@ -1739,7 +1739,7 @@ export default {
   'Another {cash} came later.': 'Otros {cash} llegaron después.',
   'Whether it is in Spending yet': 'Si ya está en Spending',
   'Cover your {coin} {side} first.': 'Cubre antes tu {side} de {coin}.',
-  'It is kept here and goes in by itself, once.': 'Se guarda aquí y entra solo, una vez.',
+  'It is saved here and recorded automatically, once.': 'Se guarda aquí y entra solo, una vez.',
   'This test is waiting for the Lab on the device where you started it.':
     'Esta prueba espera al Laboratorio en el dispositivo donde la empezaste.',
   'Connection started on your computer': 'Conexión iniciada en tu computadora',

@@ -198,7 +198,7 @@ function Return({
                 if (!sales.cards || !('ref' in line) || typeof line.ref !== 'string')
                   throw new Error(say('Card returns aren’t available.'));
                 if ((await sales.cards.send(line.ref, code, line.left, 'back')) !== 'taken')
-                  throw new Error(say('No answer yet. Hold again to check: it goes back only once.'));
+                  throw new Error(say('No response yet. Hold again to check: it goes back only once.'));
                 send(line.left);
                 return;
               }
@@ -577,7 +577,7 @@ function Pay({
                 : await sales.cards.send(card.id, page.code, page.amount, 'pay');
               if (came === 'unanswered') {
                 wonder(true);
-                throw new Error(say('No answer yet. Don’t pay another way. Hold again to check: your card pays only once.'));
+                throw new Error(say('No response yet. Don’t pay another way. Hold again to check: your card pays only once.'));
               }
               wonder(false);
               if (came === 'asked' && card.shared) {
@@ -664,7 +664,7 @@ export function Buyer({ sales, code, plug, bring }: BuyerProps): JSX.Element {
         </Receipt>
       ) : unread !== null && !payable ? null : short ? (
         <p role="status">
-          {say('Not paid yet. Your wallet hasn’t got {amount} any more. Put it back, and it goes by itself until {time}.', {
+          {say('Not paid yet. Your wallet hasn’t got {amount} any more. Top it up, and it goes out automatically until {time}.', {
             amount: money(cash(short.amount)),
             time: clock(short.payBefore),
           })}

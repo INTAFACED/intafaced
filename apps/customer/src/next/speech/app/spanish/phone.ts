@@ -502,13 +502,13 @@ export default {
   'Liq. price': 'Precio de liq.',
   'once it fills': 'cuando se ejecute',
   'Send to this address': 'Enviar a esta dirección',
-  'No answer yet. It may have gone out, so it isn’t sent again. Look under Activity.':
+  'No response yet. It may have gone out, so it isn’t sent again. Check Activity.':
     'Sin respuesta todavía. Puede haber salido, así que no se envía de nuevo. Mira en Actividad.',
   'Look once, then hold to send': 'Mira una vez y luego mantén pulsado para enviar',
   'Takes about': 'Tarda unos',
   '{base} liquidation moves to': 'La liquidación de {base} pasa a',
   'It goes as': 'Sale como',
-  'Agree to the line above first.': 'Acepta primero la línea de arriba.',
+  'Accept the line above first.': 'Acepta primero la línea de arriba.',
   'Move {exact} from trading first': 'Mueve primero {exact} desde trading',
   'Hold to send {amountIs}': 'Mantén pulsado para enviar {amountIs}',
   'Hold to withdraw {amountIs}': 'Mantén pulsado para retirar {amountIs}',
@@ -516,7 +516,7 @@ export default {
   'Hold to bring all of it': 'Mantén pulsado para traerlo todo',
   'Hold to bring {amount}': 'Mantén pulsado para traer {amount}',
   'What happens then': 'Qué pasa después',
-  'No answer yet. It may be sold, so it isn’t sent again. Look under Activity.':
+  'No response yet. It may be sold, so it isn’t sent again. Check Activity.':
     'Sin respuesta todavía. Puede estar vendido, así que no se envía de nuevo. Mira en Actividad.',
   'Look once, then hold to sell': 'Mira una vez y luego mantén pulsado para vender',
   'Reading the price…': 'Leyendo el precio…',

@@ -106,7 +106,7 @@ export function PhonePay({ asked, at }: { asked: PayAsked; at: number }): JSX.El
       <PayFields asked={asked} at={at} />
     </InShop>
   ) : (
-    <p className="words">Paying people can’t be reached right now.</p>
+    <p className="words">Payments to people aren’t available right now.</p>
   );
 }
 function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element {
@@ -269,7 +269,7 @@ function noteOf(f: Form, lack: Dec | null, speech: Speech): ReactNode {
   if (f.stopped) return null;
   if (f.now?.off) return <span className="warn">{speech.heard(f.now.off, 'Payments can’t go out right now.')}</span>;
   if (f.now?.brought) return f.bad?.field === 'account' ? null : holds(f.now, speech);
-  if (f.now?.most === null) return speech.say('What you can pay with couldn’t be read right now.');
+  if (f.now?.most === null) return speech.say('Your available balance can’t be read right now.');
   // Too little is said at the amount, with the same figure.
   return f.now && lack === null ? holds(f.now, speech) : null;
 }
@@ -630,7 +630,7 @@ function Sure({ draft, at, simulated }: { draft: PayDraft; at: number; simulated
             {s.step.words}
           </button>
         ) : (
-          <Hold thumb off={!s.ready || s.state !== 'read'} why={s.missing ? say('Agree to the line above first.') : undefined} go={s.go}>
+          <Hold thumb off={!s.ready || s.state !== 'read'} why={s.missing ? say('Accept the line above first.') : undefined} go={s.go}>
             {say(s.state === 'read' ? (draft.do === 'link' ? 'Hold to make the link' : 'Hold to pay') : GOING[s.state])}
           </Hold>
         )}

@@ -218,7 +218,7 @@ export function CashReceipt({ sale, engine }: { sale: ShopSale; engine: ShopPart
             <span>{say('Change from {amount}', { amount: show(cash.given) })}</span>
             <strong>{show(change)}</strong>
           </p>
-          {cash.waits ? <p>{say('No answer from the shop’s book yet. It is kept here and goes in by itself, once.')}</p> : null}
+          {cash.waits ? <p>{say('No answer from the shop’s book yet. It is saved here and recorded automatically, once.')}</p> : null}
         </>
       )}
     </section>

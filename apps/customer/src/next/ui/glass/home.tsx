@@ -1275,7 +1275,7 @@ function Movers({ busy = false }: { busy?: boolean }): JSX.Element {
       <Title
         opens="markets"
         press={() => open('', { k: 'markets' })}
-        more={<span className="dim">{busy ? 'in 24 hours' : 'today against a usual day'}</span>}
+        more={<span className="dim">{busy ? 'in 24 hours' : 'today vs. a usual day'}</span>}
       >
         {busy ? 'Traded most' : 'Moving most'}
       </Title>

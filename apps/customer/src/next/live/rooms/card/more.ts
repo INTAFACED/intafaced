@@ -72,7 +72,7 @@ export async function makeOnce(deps: CardDeps, { slot, name, limit }: { slot: st
     if (!answer.ok) {
       if (['personal_pay.frozen', 'personal_pay.freeze_unknown', 'personal_pay.too_many_open'].includes(answer.code ?? ''))
         throw new Error(answer.message);
-      throw new Error('No answer yet. Press again: it makes one card only.');
+      throw new Error('No response yet. Press again: it makes one card only.');
     }
     checkCards(answer.data, owner);
     return answer.data;
@@ -95,7 +95,7 @@ export async function endCard(deps: CardDeps, id: string): Promise<HeldCards> {
       body: signature ? { signature } : {},
     });
     check();
-    if (!answer.ok) throw new Error('No answer yet. Press again to end this card.');
+    if (!answer.ok) throw new Error('No response yet. Press again to end this card.');
     checkCards(answer.data, owner);
     return answer.data;
   });
@@ -110,7 +110,7 @@ export async function findSharer(deps: CheckoutDeps, name: string): Promise<Shar
   const answer = await deps.api().scopedRest('people-pay', path, PEOPLE_WALLET.output, { method: 'GET' });
   check();
   if (answer.ok) return answer.data;
-  if (answer.code === 'personal_pay.nobody') throw new Error('Nobody can be found by that name. They switch it on in their account.');
+  if (answer.code === 'personal_pay.nobody') throw new Error('No one found with that name. They switch it on in their account.');
   const known = ['yourself', 'they_have_no_wallet', 'lookups_used_up'].some((why) => answer.code === `personal_pay.${why}`);
   throw new Error(known ? answer.message : 'Can’t look up this name right now. Try again in a moment.');
 }
@@ -160,7 +160,7 @@ export async function shareCard(
       }
       if (SAID.some((why) => answer.code === `personal_pay.${why}`)) throw new Error(answer.message);
       const isSoon = answer.code === 'personal_pay.leave_needed' || answer.code === 'personal_pay.network_unseen';
-      if (!isSoon || i >= TRIES) throw new Error('No answer yet. Press again: it makes one card only.');
+      if (!isSoon || i >= TRIES) throw new Error('No response yet. Press again: it makes one card only.');
       await new Promise<void>((done) => setTimeout(done, 2_500));
       check();
     }
@@ -191,7 +191,7 @@ export async function answerAsk(deps: CardDeps, ask: CardAsk, yes: boolean): Pro
       const known = ['not_enough', 'over', 'over_day', 'wallet_off', 'card_over', 'frozen', 'stopped'].some(
         (why) => answer.code === `personal_pay.${why}`,
       );
-      throw new Error(known ? answer.message : 'No answer yet. Press again: it pays once.');
+      throw new Error(known ? answer.message : 'No response yet. Press again: it pays once.');
     }
     checkCards(answer.data, owner);
     deps.moved();

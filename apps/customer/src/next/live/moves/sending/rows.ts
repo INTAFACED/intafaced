@@ -92,7 +92,7 @@ const ASKS: Record<Entry['kind'], string> = {
   send: 'the network',
   fill: 'the network',
 };
-const IN_A_BLOCK = 'It is there. For a few more minutes the network could still undo it.';
+const IN_A_BLOCK = 'Arrived. The network can still reverse it for a few minutes.';
 const BY_WALLET = 'Your wallet is sending it.';
 const ASKED: Record<Entry['kind'], string> = {
   withdraw: 'Requested from the exchange.',

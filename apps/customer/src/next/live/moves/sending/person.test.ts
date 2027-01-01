@@ -54,7 +54,7 @@ describe('sending to somebody out of the wallet', () => {
         state: 'moving',
         endedAt: null,
         expected: null,
-        now: { words: 'It is there. For a few more minutes the network could still undo it.' },
+        now: { words: 'Arrived. The network can still reverse it for a few minutes.' },
       });
       expect(move.steps.map(({ state }) => state)).toEqual(['done', 'done', 'now']);
     }

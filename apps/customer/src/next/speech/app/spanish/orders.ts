@@ -112,7 +112,6 @@ export default {
     'Tu cuenta está bloqueada, así que su stop y su objetivo se quedan donde están. Todavía puedes cerrarla entera o una parte. No se envió nada.',
   'Your account is frozen, so the stop and target of an open trade stay. You can still close the trade, and take back orders that wait. Nothing was sent.':
     'Tu cuenta está bloqueada, así que el stop y el objetivo de una operación abierta se quedan. Todavía puedes cerrar la operación y retirar las órdenes en espera. No se envió nada.',
-  'This review is too old. Nothing was sent. Review it again.': 'Esta revisión es demasiado antigua. No se envió nada. Revísala de nuevo.',
   'What this would leave free in your account can’t be read right now.': 'Ahora no se puede leer qué dejaría esto libre en tu cuenta.',
   "This browser can't show what it sent before, so an order could go out twice. Nothing was sent.":
     'Este navegador no puede mostrar lo que envió antes, así que una orden podría salir dos veces. No se envió nada.',

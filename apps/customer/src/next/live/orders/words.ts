@@ -62,7 +62,7 @@ export function staleReview(
   stop: AbortSignal | undefined,
 ): Refusal | null {
   if (stop?.aborted) return STOPPED;
-  if (Date.now() >= until) return { refused: 'next.review_old', words: 'This review is too old. Nothing was sent. Review it again.' };
+  if (Date.now() >= until) return { refused: 'next.review_old', words: 'Review expired. Nothing was sent. Review it again.' };
   if (current?.toLowerCase() !== owner.toLowerCase())
     return { refused: 'next.other_wallet', words: 'Another wallet is connected now. Nothing was sent. Review it again.' };
   return null;

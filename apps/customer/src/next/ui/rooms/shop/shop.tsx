@@ -629,7 +629,7 @@ function Sale({
           {sure ? (
             <h2 role="status">{say('Waiting for payment')}</h2>
           ) : (
-            <p role="status">{say('Can’t check this sale right now. It may have been paid: don’t take it a second time.')}</p>
+            <p role="status">{say('Can’t check this sale right now. It may have been paid: don’t charge again.')}</p>
           )}
           {link ? (
             <HeldOut url={link(code)} />

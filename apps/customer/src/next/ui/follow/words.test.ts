@@ -302,7 +302,7 @@ describe('a result nobody can be sure of', () => {
     expect(verdictWords(few)).toMatch(/^2 closed trades may be luck\. Your \$1,000 would have become \$1,014\.03 to/);
     expect(row(few)).toEqual({ says: 'Too few trades', tone: '' });
     expect(wayOf(few, terms).find((one) => one.key === 'yours')?.tone).toBe('');
-    expect(factsOf(few)[1]).toMatchObject({ more: 'days surely ended above $1,000, by the same few trades', heed: true });
+    expect(factsOf(few)[1]).toMatchObject({ more: 'days ended above $1,000, by the same few trades', heed: true });
     // The control: the same with enough trades.
     expect(headOf(strange).tone).toBe('up');
     expect(row(strange)).toEqual({ says: '$1,014.03 to $1,067.26', tone: 'up' });
@@ -373,9 +373,9 @@ describe('a result nobody can be sure of', () => {
     for (const known of [strange, { ...strange, few: true, unsure: ['few_trades'] as const }]) {
       expect([startRests(known, sure), startRests(known, lost)]).toEqual(['', '']);
       expect(slowerWords(known)).toBe('If you were slower, at worst');
-      expect(startsWords({ ...known, starts: [sure, lost] })).toEqual(['1 of 2', 'days surely ended above $1,000.']);
+      expect(startsWords({ ...known, starts: [sure, lost] })).toEqual(['1 of 2', 'days ended above $1,000.']);
     }
-    expect(startsWords({ ...strange, starts: [lost] })).toEqual(['None of 1', 'days surely ended above $1,000.']);
+    expect(startsWords({ ...strange, starts: [lost] })).toEqual(['None of 1', 'days ended above $1,000.']);
   });
 });
 
@@ -473,7 +473,7 @@ describe('every sentence says what the figure beside it says', () => {
 it('Bitcoin, other beginnings, the deepest fall and luck stand beside every answer', () => {
   expect(factsOf(scalper)).toEqual([
     { name: 'In Bitcoin return', value: '$1,287.19', more: 'buy and hold', heed: true },
-    { name: 'Other start dates', value: '0 of 12', more: 'days surely ended above $1,000', heed: true },
+    { name: 'Other start dates', value: '0 of 12', more: 'days ended above $1,000', heed: true },
     { name: 'Max drawdown', value: '−17.6%', more: 'from your highest point' },
     expect.objectContaining({ name: 'Closed trades', heed: false }),
   ]);

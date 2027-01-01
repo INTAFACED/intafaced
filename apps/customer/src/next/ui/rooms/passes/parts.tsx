@@ -305,7 +305,7 @@ export function One({ engine, id, back }: { engine: PassesPart; id: string; back
             {STATE[one.state]}
           </p>
           <p className="rk-note">{saysOf('pass', one.state, one.shop)}</p>
-          {asked.lost !== null && !isOver(one.state) ? <p className="rk-note">No answer right now. Don’t buy this again.</p> : null}
+          {asked.lost !== null && !isOver(one.state) ? <p className="rk-note">No response right now. Don’t buy this again.</p> : null}
         </>
       )}
       <ReceiptNo of={id} />

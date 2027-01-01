@@ -480,7 +480,7 @@ export function startsWords(a: Pick<FollowAnswer, 'starts' | 'money'>): readonly
     of = `of ${a.starts.length}`;
   return known > sure
     ? [`${known} ${of}`, `days ended above ${dollars(a.money)} ${BY_KNOWN}, ${sure ? `only ${sure}` : 'none'} of them surely.`]
-    : [`${sure || 'None'} ${of}`, `days surely ended above ${dollars(a.money)}.`];
+    : [`${sure || 'None'} ${of}`, `days ended above ${dollars(a.money)}.`];
 }
 export function factsOf(a: FollowAnswer): readonly Fact[] {
   if (!a.between) return [];
@@ -498,7 +498,7 @@ export function factsOf(a: FollowAnswer): readonly Fact[] {
       ? {
           name: 'Other start dates',
           value: `${known} of ${a.starts.length}`,
-          more: `days ${known > sure ? '' : 'surely '}ended above ${dollars(a.money)}${known > sure ? ` ${BY_KNOWN}, ${sure ? `only ${sure}` : 'none'} surely` : ''}${a.few && known === sure && sure > 0 ? ', by the same few trades' : ''}`,
+          more: `days ended above ${dollars(a.money)}${known > sure ? ` ${BY_KNOWN}, ${sure ? `only ${sure}` : 'none'} surely` : ''}${a.few && known === sure && sure > 0 ? ', by the same few trades' : ''}`,
           heed: a.few || sure * 2 < a.starts.length,
         }
       : { name: 'Other start dates', value: 'Unknown', more: 'too few days to compare' },
