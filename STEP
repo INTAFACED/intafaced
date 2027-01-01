@@ -1,21 +1,7 @@
-await kit.go(a.page, '/trade/futures');
-print('first, before: asks ' + await askOf(a).isVisible());
-print('first trades: ' + await a.long('BTC', 500));
-await kit.wait(1500);
-const d = await device('fourth');
-globalThis.fourth = d;
-await d.page.getByText(/Every place for a device is taken/).first().waitFor({ timeout: 20000 }).catch(() => print('no sentence about the place'));
-await kit.wait(1500);
-print('fourth asks: ' + (await kit.squash(ticketOf(d))).slice(0, 420));
-await d.snap('asks');
-await askOf(d).click();
-await askOf(d).waitFor({ state: 'hidden', timeout: 30000 });
+const p = await kit.sameAt('phone', a, a.who, { shotName: (x) => `fifth-phone-${x}.webp` });
+globalThis.p = p;
+await kit.go(p.page, '/trade/futures');
 await kit.wait(6000);
-for (const [name, one] of [['first', a], ['second', second], ['third', third], ['fourth', d]]) {
-  await one.page.bringToFront().catch(() => {});
-  await kit.wait(5000);
-  print(`${name}: asks to allow trading again: ${await askOf(one).isVisible()}`);
-}
-print('first trades again: ' + await a.long('ETH', 300));
-await a.snap('after');
-await second.snap('after');
+await p.snap('desk');
+print(await kit.squash(p.page.locator('body')).then((s) => s.slice(0, 500)));
+print(await kit.pressable(p.page));
