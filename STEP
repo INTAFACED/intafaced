@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","4","Sells 0.3092 ETH, if it rises to 1,647.6 it buys back for about 10.20 loss. Clear. The chart label still says 1,615.3 while the top says 1,617.0, odd but whatever."]);
+await globalThis.nc.do(print, ["press","Review"]);
