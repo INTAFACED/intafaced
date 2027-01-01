@@ -1,9 +1,8 @@
-await t.go('/money'); await t.out(1000);
-await kit.clock('2027-01-02T23:55:00Z'); await page.waitForTimeout(5000); await page.reload(); await page.waitForTimeout(12000); await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Pay somebody'}).click(); await page.waitForTimeout(4000);
-await page.getByLabel(/They get/).first().fill('700'); await page.getByLabel(/^To$/).first().fill('0x1111111111111111111111111111111111111111'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/^Review/}).first().click(); await page.waitForTimeout(3000);
-const f=page.getByPlaceholder(/last four/i); if(await f.count()) await f.first().fill('1111'); await page.waitForTimeout(1500);
+const back=page.getByRole('textbox').filter({hasNot:page.locator('xx')}); 
+const boxes=page.locator('textarea, input').filter({visible:true});
+const n=await boxes.count(); for(let i=0;i<n;i++){ const ph=await boxes.nth(i).getAttribute('placeholder'); const al=await boxes.nth(i).getAttribute('aria-label'); if(/four/i.test((ph||'')+(al||''))) { await boxes.nth(i).fill('1111'); print('filled'); } }
+await page.waitForTimeout(1500);
+if(await page.getByRole('button',{name:'Hold to send $700.00'}).getAttribute('aria-disabled')==='true'){ await page.getByRole('textbox').last().fill('1111'); await page.waitForTimeout(1500); }
 await page.getByRole('button',{name:'Hold to send $700.00'}).click({delay:2500}); await page.waitForTimeout(25000);
 await t.go('/money'); await page.waitForTimeout(4000); await t.snap('limit-far-laptop');
 let x=await page.locator('body').innerText(); print(await page.evaluate(()=>new Date().toString())); print(x.slice(x.indexOf('You can spend'), x.indexOf('Everything you have')));
