@@ -1,6 +1,8 @@
 /** A year for whoever does somebody's taxes: every coin sold with the purchases it came from, every futures trade, and how both come to the app's figures. */
 import type { DayRates } from '@intafaced/contracts/trade-day-rates-procedures';
-import { add, dec, roundScaled, str, sub, sumOf, times, toFixedString, ZERO, type Scaled } from '../../../data/decimal';
+import { add, dec, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
+import { deviceTimeZone } from '../../../shared/time';
+import { centsNear } from '../../base/cents.ts';
 import { METHODS, missingCost, NO_TAX_SUM } from '../../base/tax-words.ts';
 import type { Holding, Time } from '../../plug';
 import type { Year } from '../../plug/money';
@@ -87,8 +89,7 @@ const said = (value: Scaled | null): string => (value === null ? UNKNOWN : str(v
 const plus = (...values: readonly (Scaled | null)[]): Scaled | null =>
   values.reduce<Scaled | null>((sum, value) => (sum === null || value === null ? null : add(sum, value)), ZERO);
 const minus = (value: Scaled | null): Scaled | null => (value === null ? null : -value);
-const cents = (value: Scaled | null): Scaled | null => (value === null ? null : roundScaled(value, 2));
-const inCents = (value: Scaled | null): string => (value === null ? UNKNOWN : toFixedString(value, 2));
+const cents = (value: Scaled | null): Scaled | null => (value === null ? null : centsNear(value));
 /** What a sale brought or cost, over the purchases it took from. Rounded one way, and the last part takes the rest, so that together they are the whole. */
 function spread(whole: Scaled | null, parts: readonly Scaled[], up: boolean): (Scaled | null)[] {
   if (whole === null) return parts.map(() => null);
@@ -131,12 +132,12 @@ function table<T>(name: string, columns: readonly Column<T>[], lines: readonly T
     [name],
     columns.map(([head]) => head),
     ...lines.map((one) => columns.map(([, cell]) => cell(one))),
-    columns.map(([, , sum, words = said], i) =>
-      i === 0 ? (whole ? 'Total' : 'Total of the known amounts') : sum ? words(sumOf(lines.flatMap((one) => sum(one) ?? []))) : '',
+    columns.map(([, , sum], i) =>
+      i === 0 ? (whole ? 'Total' : 'Total of the known amounts') : sum ? str(sumOf(lines.flatMap((one) => sum(one) ?? []))) : '',
     ),
   ];
 }
-const column = <T>(name: string, of: (one: T) => Scaled | null, words = said): Column<T> => [name, (one) => words(of(one)), of, words];
+const column = <T>(name: string, of: (one: T) => Scaled | null): Column<T> => [name, (one) => said(of(one)), of];
 
 /** One purchase in one sale. */
 interface Part {
@@ -227,10 +228,10 @@ export function yearFile({ year, method, rates, moved, aside, ended, unshared = 
             : ([[`When bought: ${each}`, () => 'each purchase at its own day’s rate']] satisfies Column<Part>[])),
           [`When sold: ${each}`, ({ sale }) => rated(sale.at)] satisfies Column<Part>,
           ['Rate of', ({ sale }) => ratedOn(sale.at)] satisfies Column<Part>,
-          column<Part>(`Proceeds, ${currency}`, (one) => one.own.proceeds, inCents),
-          column<Part>(`Cost, ${currency}`, (one) => one.own.cost, inCents),
-          column<Part>(`Fees paid, ${currency}`, (one) => one.own.fees, inCents),
-          column<Part>(`Gain after fees, ${currency}`, (one) => one.own.net, inCents),
+          column<Part>(`Proceeds, ${currency}`, (one) => one.own.proceeds),
+          column<Part>(`Cost, ${currency}`, (one) => one.own.cost),
+          column<Part>(`Fees paid, ${currency}`, (one) => one.own.fees),
+          column<Part>(`Gain after fees, ${currency}`, (one) => one.own.net),
         ]
       : []),
     [
@@ -255,10 +256,10 @@ export function yearFile({ year, method, rates, moved, aside, ended, unshared = 
       ? [
           [`When closed: ${each}`, ({ trade }) => rated(trade.closedAt)] satisfies Column<Closed>,
           ['Rate of', ({ trade }) => ratedOn(trade.closedAt)] satisfies Column<Closed>,
-          column<Closed>(`Result before funding and fees, ${currency}`, (one) => one.own.closed, inCents),
-          column<Closed>(`Funding, ${currency}`, (one) => one.own.funding, inCents),
-          column<Closed>(`Fees paid, ${currency}`, (one) => one.own.fees, inCents),
-          column<Closed>(`Net result, ${currency}`, (one) => one.own.net, inCents),
+          column<Closed>(`Result before funding and fees, ${currency}`, (one) => one.own.closed),
+          column<Closed>(`Funding, ${currency}`, (one) => one.own.funding),
+          column<Closed>(`Fees paid, ${currency}`, (one) => one.own.fees),
+          column<Closed>(`Net result, ${currency}`, (one) => one.own.net),
         ]
       : []),
   ];
@@ -298,7 +299,7 @@ export function yearFile({ year, method, rates, moved, aside, ended, unshared = 
   return sheet([
     [`Tax report ${year.id}${year.running ? ', so far' : ''}`],
     ['Cost of coins', `${METHODS[method]}, for each coin and each place by itself`],
-    ['Times and days', Intl.DateTimeFormat().resolvedOptions().timeZone],
+    ['Times and days', deviceTimeZone()],
     ['Currency', currency],
     ...(source
       ? [

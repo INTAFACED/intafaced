@@ -236,9 +236,9 @@ describe('the tax report', () => {
       'When sold: EUR for 1 USD': '0.84997875',
       'Rate of 2': '2026-03-06',
       'Proceeds, EUR': '339.99',
-      'Cost, EUR': '160.00',
+      'Cost, EUR': '160',
       // 0.2 at 0.8 and 0.4 at 0.84997875
-      'Fees paid, EUR': '0.50',
+      'Fees paid, EUR': '0.5',
       'Gain after fees, EUR': '179.49',
     });
     expect(report('fifo', RATES)).toContain('https://bank.example/');

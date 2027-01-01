@@ -41,7 +41,7 @@ const unavailable = (words: string): FactsError => new FactsError(words, DAY_RAT
 function tableOf(text: string): Map<string, Map<string, string>> {
   const [head = '', ...lines] = text.trim().split(/\r?\n/);
   const names = head.split(',');
-  const [currency, day, value] = ['CURRENCY', 'TIME_PERIOD', 'OBS_VALUE'].map((name) => names.indexOf(name)) as [number, number, number];
+  const [currency, day, value] = [names.indexOf('CURRENCY'), names.indexOf('TIME_PERIOD'), names.indexOf('OBS_VALUE')];
   if (currency < 0 || day < 0 || value < 0) throw unavailable('The European Central Bank answered no table of rates');
   const out = new Map<string, Map<string, string>>();
   for (const line of lines) {
