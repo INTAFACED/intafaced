@@ -1,2 +1,2 @@
-const out=[]; page.on('response', async r=>{ if(/trpc|venue|exchange|terms/.test(r.url())&&r.request().method()!=='OPTIONS') { let b=''; try{b=await r.text()}catch{} if(/withdraw|held|chainId/i.test(b)&&!/\.js/.test(r.url())) out.push(r.url().replace(/.*invalid/,'').slice(0,80)+' => '+b.replace(/^.*?(?=("withdraw|"held|"balances))/s,'').slice(0,500)); }});
-await page.goto('/money'); await page.waitForTimeout(5000); print(out.join('\n\n'));
+const out=[]; page.on('response', async r=>{ if(/\/api\/bank\//.test(r.url())&&r.request().method()!=='OPTIONS') { let b=''; try{b=await r.text()}catch(e){b='ERR'} out.push(r.status()+' '+r.url().replace(/.*trpc/,'').slice(0,90)+' => '+b.slice(0,260)); }});
+await page.goto('/money'); await page.waitForTimeout(5000); print(out.filter(x=>!/summary/.test(x)).join('\n'));
