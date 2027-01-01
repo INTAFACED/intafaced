@@ -281,7 +281,7 @@ function read(s: Seen, names: Shelf, q: Question): Row {
       const safe = p.safeMoney?.status;
       const worst = current(p.lines?.worstDay);
       never =
-        [p.positions, p.orders, p.dangers, p.lines?.now, p.holds, p.rest?.rules, safe].some(first) ||
+        [p.positions, p.orders, p.dangers, p.markets, p.lines?.now, p.holds, p.rest?.rules, safe].some(first) ||
         // What a trade on shared money can cost at most stands in the account.
         (facts.positions?.some((one) => one.marginMode !== 'isolated') === true && first(p.account)) ||
         current(safe)?.coming === true ||
