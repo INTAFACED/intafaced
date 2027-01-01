@@ -1,4 +1,3 @@
-t = await home('phone'); const p = t.page ?? page;
-await p.getByRole('button',{name:'Close this page'}).click(); await p.waitForTimeout(700);
-await p.goto(new URL('/coin/SOL', p.url()).href); await p.waitForTimeout(4000); await t.snap('ph3');
+t = await home('phone'); const p = t.page ?? page; print(p.url());
+await p.evaluate(()=>{history.pushState({},'','/coin/SOL');dispatchEvent(new PopStateEvent('popstate',{state:history.state}))}); await p.waitForTimeout(3000); await t.snap('ph3');
 print(p.url()); for (const b of await p.getByRole('button').all()) print('b '+(await b.innerText().catch(()=>'' )).replace(/\n/g,' | ').slice(0,60)+' / '+await b.getAttribute('aria-label'));
