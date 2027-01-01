@@ -1,4 +1,6 @@
-await b.page.getByRole('button', { name: /^Foxy/ }).click(); await kit.wait(1800);
-print('CONN', (await words(b.page)).slice(60, 700)); print('BTN', (await b.page.getByRole('button').allInnerTexts()).join(' | '));
-await holdIt(b.page, /Hold to pay|Approve|Pay \$|Send/); await kit.wait(5000);
-print('AFTER', (await words(b.page)).slice(0, 700)); print('BTN', (await b.page.getByRole('button').allInnerTexts()).join(' | ')); await b.snap('2-after');
+await page.getByRole('button', { name: /← Get paid/ }).first().click().catch(() => {}); await kit.wait(1500);
+print('HOME', (await words(page)).slice(60, 900));
+const bal = (w) => page.evaluate(async (w) => { const r = await fetch('/api/get-paid/v1/open/practice/dollars', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ wallet: w, amount: '1' }) }); return r.text(); }, w);
+print('SELLER +1 (and fee coins)', F, await bal(F));
+print('BTN', (await page.getByRole('button').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).filter(Boolean).join(' | ').slice(0, 1200));
+await t.snap('own-8-home');
