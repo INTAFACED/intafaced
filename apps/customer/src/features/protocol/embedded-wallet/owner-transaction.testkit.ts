@@ -95,7 +95,12 @@ export function network(id: number = CHAIN, wallet?: string) {
     }
     if (method === 'eth_getTransactionCount') {
       if (params[1] === 'pending') return hex(next(now) + at.tooMany);
-      const then = params[1] === 'latest' ? now.latest : now.blocks[params[1] === 'finalized' ? final : Number(params[1])]?.used;
+      const asked = params[1];
+      const isHash = typeof asked === 'object' && asked !== null && 'blockHash' in asked;
+      const one = isHash
+        ? now.blocks.find(({ hash }) => hash === asked.blockHash)
+        : now.blocks[asked === 'finalized' ? final : Number(asked)];
+      const then = asked === 'latest' ? now.latest : one?.used;
       return then === undefined ? undefined : hex(then);
     }
     if (method === 'eth_getTransactionReceipt' || method === 'eth_getTransactionByHash') {

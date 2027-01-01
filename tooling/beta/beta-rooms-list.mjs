@@ -328,6 +328,8 @@ const EVERY_ROOM = [
     reaches: [],
     settings: {
       GET_PAID_PRACTICE: 'on',
+      // Whoever pays a link once without an account sends it from their own wallet.
+      GET_PAID_SENDS: 'buyer',
       GET_PAID_COIN: 'USDC',
       GET_PAID_MONEY_URL: here(4062),
       GET_PAID_PERSONAL_PAY_URL: here(4038),

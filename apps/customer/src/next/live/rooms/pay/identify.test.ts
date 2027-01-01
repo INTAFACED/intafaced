@@ -1,3 +1,4 @@
+import { scannedWith } from '../../../get-paid/whose.ts';
 import { it, expect } from 'vitest';
 import { identify } from './identify.ts';
 const origin = 'https://example.test';
@@ -51,9 +52,14 @@ it('reads the same checkout on either phone without following a link', () => {
   const code = 'QF4X-dM8_k53Z5';
   const link = origin + '/pay/' + code;
   expect(identify(link, origin)).toEqual({ kind: 'checkout', value: code });
+  expect(scannedWith(code)).toBe('');
+  const to = `#to=0x${'ab'.repeat(20)}`;
+  expect(identify(link + to, origin)).toEqual({ kind: 'checkout', value: code });
+  expect(scannedWith(code)).toBe(to);
   for (const invalid of [
     link + '?total=45',
     link + '#someone',
+    link + '#to=0x12',
     link + '/',
     link.replace(origin, 'https://elsewhere.test'),
     link.replace(code, 'short'),

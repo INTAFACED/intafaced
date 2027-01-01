@@ -83,6 +83,8 @@ export const offerSchema = z.object({
   dueAt: instantSchema.nullable(),
   /** Of what is paid only once: whether it is. */
   paid: z.boolean(),
+  /** Where its payments go. */
+  wallet: addressSchema.optional(),
   /** Their wallet has signed it. */
   signed: z.boolean().optional(),
   /** People who are in now, or who paid once. */

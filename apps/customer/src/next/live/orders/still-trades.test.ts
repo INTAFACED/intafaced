@@ -219,7 +219,10 @@ it('shows the same unfilled spread beside a long in previews and reviews, and st
     if (draft === all || (draft.do === 'close' && draft.kind === 'market' && draft.share === '1')) {
       expect(words).toContain('also stops your spread');
       expect(words).not.toContain('open a new long');
-    } else expect(words).toContain('can add to your long');
+    } else {
+      expect(words).toContain('can add to your long');
+      expect(words).toContain('Your position and spread fills were read separately.');
+    }
     if (draft === stop) expect(words).toContain('stop loss is for the 0.4 BTC open now');
   }
   const guarding: Draft = { do: 'protect all', stops: [{ market: BTC, stop: '48000' }] };

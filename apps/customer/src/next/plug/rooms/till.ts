@@ -10,6 +10,8 @@ export interface TillCards {
  send(id:string,code:string,amount:string,action:'pay'|'back'):Promise<'taken'|'declined'|'unanswered'>;
 }
 export interface TillPart {
- readonly owner: { read(): string | null; watch(onChange: () => void): () => void };
- readonly sales: Pick<GetPaidPart, 'sale' | 'morning' | 'page' | 'urlOf' | 'make' | 'buy' | 'giveBack' | 'doing'> & {cards?:TillCards};
+  readonly owner: { read(): string | null; watch(onChange: () => void): () => void };
+  readonly sales: Pick<GetPaidPart, 'sale' | 'receipt' | 'wallet' | 'morning' | 'page' | 'urlOf' | 'make' | 'buy' | 'giveBack' | 'doing'> & {
+    cards?: TillCards;
+  };
 }

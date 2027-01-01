@@ -424,6 +424,7 @@ export async function offerViews(app: App, offers: readonly OfferRow[], known?: 
       shop: o.shop,
       dueAt: o.due_at?.toISOString() ?? null,
       paid: isOnlyOnce(o) && came.length > 0,
+      wallet: o.to_wallet,
       signed: o.signed !== null,
       members: o.kind === 'member' ? mine.filter((w) => isMember(app, w)).length : mine.filter((w) => w.payments.some(isSold)).length,
       got: toAmount(sumOf(came.map(cameUnits)) - sumOf(back.map(cameUnits))),
