@@ -1,5 +1,5 @@
-const S = kit.wait, g = X.g;
-await X.hold(g.page, /^Hold to pay/); await S(7000); print('PAID ' + g.page.url() + ' ' + (await X.text(g.page, 1200)).slice(-600)); await g.snap('b3-paid');
-print('SHOP ' + page.url() + ' ' + (await X.text(page, 1500))); await t.snap('a3-paid');
-await page.goto(kit.PUBLIC + '/my/till'); await S(3000); print('TILL ' + (await X.text(page, 1500))); await t.snap('a4-till');
-await page.getByRole('button', { name: /Your dollars and suppliers/ }).click(); await S(2500); print('DOLLARS ' + page.url() + ' ' + (await X.text(page, 1500))); await t.snap('a5-dollars');
+const S = kit.wait, s = X.s;
+await page.getByRole('button', { name: 'Pay a supplier', exact: true }).click(); await S(2500); print('FORM ' + page.url() + ' ' + (await X.text(page, 1500)).slice(60));
+print(JSON.stringify(await page.locator('input:visible').evaluateAll((a) => a.map((x) => [x.placeholder, x.getAttribute('aria-label'), x.id])))); await t.snap('a6-form'); print(await X.btn(page));
+const h = (await X.text(s.page, 20000)).match(/@[\w-]{4,}/); print('supplier name on page ' + h); 
+await s.page.goto(kit.PUBLIC + '/uc/account'); await S(2500); const a = (await X.text(s.page, 20000)).match(/@[\w-]{4,}/); X.name = a && a[0]; print('name ' + X.name);
