@@ -237,7 +237,5 @@ export interface AlonePart {
   bringBack(
     id: string,
     closes?: boolean,
-  ): Promise<
-    { readonly ok: true; readonly amount: Dec | null; readonly permission?: PermissionNow } | { readonly ok: false; readonly words: string }
-  >;
+  ): Promise<{ readonly ok: true; readonly amount: Dec | null; readonly permission?: PermissionNow } | { readonly ok: false; readonly words: string }>;
 }

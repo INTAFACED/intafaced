@@ -12,8 +12,8 @@ export default {
   does: ['person:end key', 'person:end all keys'],
   on: { desktop: 'apps/customer/src/next/ui/you/parts.tsx#Keys', phone: 'apps/customer/src/next/ui/you/parts.tsx#Keys' },
   code: [
-    'apps/customer/src/next/plug/rest.ts',
-    'apps/customer/src/next/live/rest/index.ts',
+    'apps/customer/src/next/plug/person.ts',
+    'apps/customer/src/next/live/you/orders.ts',
     'services/svc-identity/src/auth/developer-keys.ts',
     'services/svc-edge/src/agent-key-hold.ts',
   ],
