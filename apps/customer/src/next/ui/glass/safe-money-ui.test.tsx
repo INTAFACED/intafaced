@@ -369,7 +369,7 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
       some.plug.account = emptyTrading.plug.account;
       await render(some.plug, some.open, <BillsPane />);
       const drawn = /— (\S+) short/.exec(box.textContent!)?.[1];
-      expect(safeShortWords({ shortfall, inTransitToSafe: '0' }, false)).toBe(`Your safe money is ${drawn} short`);
+      expect(safeShortWords({ ...emptyTradingStatus, shortfall }, false)).toBe(`Your safe money is ${drawn} short`);
     }
 
     // Covered -> "All of it is outside trading." + win sentence without repeating the button

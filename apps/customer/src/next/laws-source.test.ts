@@ -1101,7 +1101,7 @@ live/lines/safe/adapter.ts
 live/lines/safe/engine.ts
   .amount → moneyPreview.amount | amount
   .billsTotal → billsTotal
-  .explicitTarget → explicitTarget | safeMoney
+  .explicitTarget → explicitTarget ×2 | safeMoney
   .extraCushion → extraCushion
   .from → from
   .inTradingValue → inTrading | equity
