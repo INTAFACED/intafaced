@@ -543,7 +543,19 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       ) : null}
       {trades.length || fresh || (expected && !visits) ? (
         <Pane className="trades" label="Open positions" style={{ '--ln': `${wideOf(plug, last?.all ?? trades)}px` } as CSSProperties}>
-          <Title more={last ? <span className="dim">{last.from}</span> : <Sum />}>Open positions</Title>
+          <Title
+            more={
+              last ? (
+                <span className="dim">{last.from}</span>
+              ) : (
+                <>
+                  <span className="dim">before fees</span> <Sum />
+                </>
+              )
+            }
+          >
+            Open positions
+          </Title>
           {fresh?.fresh ? <Fresh t={fresh} fresh={fresh.fresh} /> : null}
           {trades.length ? (
             !visits && !first.previewing && !oneLineMode ? (
