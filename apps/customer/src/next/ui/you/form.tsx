@@ -67,6 +67,8 @@ export function AccountForm({ act: asked, phone, back, go }: FormProps): JSX.Ele
 }
 
 function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: Deed; phone: boolean }): JSX.Element {
+  // What a freeze says it stops is there once these are read.
+  useKnown(usePlug().protected?.accounts);
   const [ask, setAsk] = useState<Ask | null>(null),
     [done, setDone] = useState<{ words: string; once: readonly Secret[]; sure: boolean } | null>(null),
     [busy, setBusy] = useState(false),
@@ -198,7 +200,9 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
           ))}
         </ul>
       ) : null}
-      {order.do === 'freeze' || order.do === 'someone got in' ? <CantStop /> : null}
+      {order.do === 'freeze' || order.do === 'someone got in' ? (
+        <CantStop all={!(order.do === 'freeze' && order.why === 'a break')} />
+      ) : null}
       {order.do === 'unfreeze' && phone ? <BeforeOpening /> : null}
       {before.refused ? <p className="y-wrong">{before.refused}</p> : null}
       {ask ? (

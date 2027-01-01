@@ -199,6 +199,22 @@ describe('the door', () => {
     expect(one.at().at).toBe('in');
   });
 
+  // Catches: a Spanish mail for somebody whose page is in English, or the other way round.
+  it('asks for the mail in the language the page speaks, whatever the browser prefers', async () => {
+    vi.stubGlobal('navigator', { languages: ['es-AR', 'en'] });
+    for (const [lang, asks] of [
+      ['en', {}],
+      ['es', { lang: 'es' }],
+    ] as const) {
+      vi.stubGlobal('document', { documentElement: { lang } });
+      const one = door({ loginCodeRequest: CODE_SENT });
+      await one.enter({ do: 'open' });
+      await one.enter({ do: 'send a code', to: 'me@example.com' });
+      expect(one.sent.find(({ path }) => path === 'loginCodeRequest')?.input).toEqual({ identifier: 'me@example.com', ...asks });
+    }
+    vi.unstubAllGlobals();
+  });
+
   // Catches: two codes in the mail after a double press, of which the first no longer works.
   it('sends one code for two presses', async () => {
     const one = door({ loginCodeRequest: CODE_SENT });

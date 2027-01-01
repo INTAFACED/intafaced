@@ -21,7 +21,15 @@ import type { JSX } from 'react';
 import type { AccountPicture } from '../../base/command/account-picture.ts';
 import type { Row } from '../../base/command/index.ts';
 import { asksHow, asksTradeCost, inOurWords, asksRealMoney, asksRealPrices } from '../../base/command/our-words.ts';
-import { asksLeverage, asksNoPast, asksPastWithdrawal, asksTaxes, asksToLeave, asksWhatLeaves } from '../../base/command/question-words.ts';
+import {
+  asksLeverage,
+  asksNoPast,
+  asksPastWithdrawal,
+  asksTaxes,
+  asksToLeave,
+  asksWhatLeaves,
+  questionOf,
+} from '../../base/command/question-words.ts';
 import { WHAT_IF } from '../../base/command/typed.ts';
 import { movedBy } from '../../base/command/moved-by.ts';
 import { cmp, mul, neg, toPixel } from '../../base/dec.ts';
@@ -496,6 +504,8 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
   if (missing) return unpaid(missing);
   const late = !says && /\s/.test(t) ? comes(plug) : null;
   if (late) return late;
+  // The page that answers it for any address stands in the list. "I can’t answer that yet" would cover it.
+  if (!says && questionOf(text)?.intent === 'sleep') return null;
   return says
     ? { ...x, foot: x.ended?.counts ?? x.before ?? OWN }
     : ((own ? paidFees(plug, t) : null) ?? (/\s/.test(t) ? notKnown(plug, t) : null));

@@ -57,13 +57,13 @@ export type Deed =
 export type Happened =
   | (Deed & { readonly at: Time; readonly tx: string })
   | {
-      readonly what: 'made' | 'stopped' | 'heir waits' | 'taken' | 'begun anew' | 'new key named' | 'asked' | 'everyday';
+      readonly what: 'made' | 'stopped' | 'stopped all' | 'heir waits' | 'taken' | 'begun anew' | 'new key named' | 'asked' | 'everyday';
       /** `new key named`: whether the guardians did, and whether so many of them that the main key alone can't stop it. */
       readonly by?: 'guardians' | 'main key';
       readonly overrules?: boolean;
       /** `stopped`: so long the account still rests. */
       readonly until?: Time | null;
-      /** `everyday`: the wallet, null for none. */
+      /** `everyday`: the wallet, null for none. `stopped all`: the key that did it. */
       readonly who?: string | null;
       readonly asked?: Deed;
       readonly at: Time;
@@ -237,6 +237,8 @@ export type ProtectedOrder =
   | ({ do: 'finish'; id: string } & Of)
   /** Voids everything that waits, and ends a claim. One that overrules the main key only with the guardians who signed what `ask` made. */
   | ({ do: 'stop' } & Of)
+  /** The one stop, on the network itself: the everyday wallet and every allowance end, and all that waits is void. Either key can do it. A claim that the main key alone can't stop goes on. */
+  | ({ do: 'stop all' } & Of)
   | ({ do: 'alive' } & Of)
   /** The whole account, at its address, to a wallet of any kind. Nothing protects it after that. */
   | ({ do: 'leave'; to: string } & Of)
@@ -307,6 +309,8 @@ export interface Protected {
   review(order: ProtectedOrder): Promise<ProtectedReviewed | Refused>;
   /** The same review twice is one press. */
   send(reviewed: ProtectedReviewed, step?: (words: string) => void): Promise<ProtectedOutcome>;
+  /** True as soon as the network has what this review sends, before it is in a block: from then on the page may go. False: nobody can say that it does. */
+  out(reviewed: ProtectedReviewed): Promise<boolean>;
   /** Fills the wallet that is open here up to `walletFill` of the offer. Pressed twice it gives once. */
   fill(): Promise<true | Refused>;
   /** Read anew right before dollars are sent in: true, or why they would end with somebody else, or that nobody can say. */

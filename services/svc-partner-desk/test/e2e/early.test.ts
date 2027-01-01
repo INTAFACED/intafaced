@@ -1,7 +1,10 @@
 /** The leaders the owner named get a larger part of the app fee for a time. It ends by itself, and nobody stands still. */
 import { afterEach, describe, expect, it } from 'vitest';
+import { until } from '@intafaced/feature-test-kit';
 import { addressOf, newWallet } from '../support/client.js';
 import { World } from '../support/world.js';
+import { PARTNER_DESK_TERMS_OF_ACCOUNT } from '@intafaced/partner-desk-contract';
+import { SECRET, asService } from '../support/elsewhere.js';
 
 let world: World;
 afterEach(() => world?.close());
@@ -60,5 +63,41 @@ describe('the end of the time', () => {
     await world.set({ clockOffsetMs: Date.parse(desk.leaderPart!.until!) - Date.now() + 1_000 });
     await expect(member.prepare('k')).rejects.toEqual(refusedWith('split.not_accepted'));
     expect(await member.get('/v1/me')).toMatchObject({ termsToAccept: { version: 3, terms: { recipients: [{ share: 80_000 }] } } });
+  });
+
+  // Catches: the larger part that goes on for good in INTAFACED's own app, which asks for the terms a member accepted and not for the newest.
+  it.each([
+    ['gives out less', 60_000, 60_000],
+    ['gives out as much as before', 90_000, 80_000],
+  ])('it ends for a member on older terms too, when the newest split %s', async (_, newest, newestAfter) => {
+    const [leader] = await named(1, { INTERNAL_SERVICE_SECRET: SECRET });
+    const at = (share: number) => [{ address: leader!.address, share }];
+    const desk = await leader!.createDesk('Early desk', at(90_000));
+    const older = await world.member(desk);
+    await leader!.newSplit(desk.id, at(newest));
+    const newer = await world.member(desk);
+    const inTheApp = async (who: typeof older) =>
+      (
+        await asService<{ terms: { version: number; recipients: unknown[] } }>(world, PARTNER_DESK_TERMS_OF_ACCOUNT.path, {
+          account: who.address,
+        })
+      ).terms;
+    expect(await inTheApp(older)).toMatchObject({ version: 1, recipients: at(90_000) });
+
+    await world.set({ clockOffsetMs: Date.parse(desk.leaderPart!.until!) - Date.now() + 1_000 });
+    await until(
+      'the smaller part',
+      () => inTheApp(older),
+      (terms) => terms.version !== 1,
+    );
+    expect(await inTheApp(older)).toMatchObject({ recipients: at(80_000) });
+    expect(await inTheApp(newer)).toMatchObject({ recipients: at(newestAfter) });
+    // The newest split stays the newest: who took it is asked nothing, and who did not still has it to accept.
+    expect(await newer.get('/v1/me')).toMatchObject({ termsToAccept: null, memberOf: { terms: { recipients: at(newestAfter) } } });
+    expect(await older.get('/v1/me')).toMatchObject({
+      termsToAccept: { terms: { recipients: at(newestAfter) } },
+      memberOf: { terms: { recipients: at(80_000) } },
+    });
+    await newer.prepare('after-the-end');
   });
 });

@@ -106,10 +106,25 @@ export function makeSettings({ as, owner, compose }) {
   const kept = (value) => (secrets.push(value), value);
   const secret = () => kept(randomBytes(32).toString('hex'));
   const der = (key) => kept(key.export({ format: 'der', type: 'pkcs8' }).toString('base64url'));
-  const { SITE: site, PUSH, BACKUP_ENDPOINT, BACKUP_REGION, BACKUP_BUCKET, BACKUP_KEY_ID, BACKUP_KEY_SECRET, ...decided } = owner.env;
+  const {
+    SITE: site,
+    PUSH,
+    GET_PAID,
+    BACKUP_ENDPOINT,
+    BACKUP_REGION,
+    BACKUP_BUCKET,
+    BACKUP_KEY_ID,
+    BACKUP_KEY_SECRET,
+    ...decided
+  } = owner.env;
   if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(site)) throw new Error('SITE is a name alone, such as app.example.com');
   // No message leaves the real-money application for anybody's phone unless the owner says so. The copy rings the founders for it then.
   const push = as === 'production' ? (PUSH === 'on' ? 'on' : 'off') : 'on';
+  // Payment links stand still too until the owner switches them on and says on which network. The service itself refuses every real one.
+  const getPaid = GET_PAID === 'on';
+  const unsaid = ['GET_PAID_CHAIN_ID', 'GET_PAID_RPC_URL', 'GET_PAID_TOKEN'].filter((name) => !owner.own['svc-get-paid']?.[name]);
+  if (getPaid && unsaid.length) throw new Error(`GET_PAID is on, and under [svc-get-paid] these are blank: ${unsaid.join(', ')}`);
+  const profiles = [push === 'on' && 'push', getPaid && 'get-paid'].filter(Boolean);
   const edge = generateKeyPairSync('ed25519');
   const pair = { edge: secret(), ws: secret(), pay: secret(), trade: secret() };
   const invites = generateInvites();
@@ -149,9 +164,9 @@ export function makeSettings({ as, owner, compose }) {
     SUPPORT_GUEST_ADDRESS_KEY: secret(),
     NOTIFY_SUPPORT_SERVICE_SECRET: secret(),
     WATCH_PUSHES: push,
-    ...(push === 'on'
-      ? { COMPOSE_PROFILES: 'push', NOTIFY_PUSH_GATEWAY_URL: 'http://push:6295/push', NOTIFY_PUSH_GATEWAY_TOKEN: sender.token }
-      : {}),
+    ...(profiles.length ? { COMPOSE_PROFILES: profiles.join(',') } : {}),
+    ...(push === 'on' ? { NOTIFY_PUSH_GATEWAY_URL: 'http://push:6295/push', NOTIFY_PUSH_GATEWAY_TOKEN: sender.token } : {}),
+    ...(getPaid ? { GET_PAID_URL: 'http://svc-get-paid:4064' } : {}),
     IDENTITY_MAIL_TRANSPORT: 'http-gateway',
     IDENTITY_MAIL_LINK_BASE: `https://${site}/`,
     WEBAUTHN_RP_ID: site,
@@ -178,6 +193,8 @@ export function makeSettings({ as, owner, compose }) {
     },
     'svc-protocol': { PROTOCOL_WALLET_SESSION_SECRET: secret(), PROTOCOL_WALLET_SESSION_ORIGINS: `https://${site}` },
     'svc-notify': push === 'on' ? { NOTIFY_PUSH_PUBLIC_KEY: sender.publicKey } : {},
+    // Whoever buys by a link sends it from their own wallet, so no key of ours has to lie here for that.
+    ...(getPaid ? { 'svc-get-paid': { GET_PAID_SENDS: 'buyer' } } : {}),
   };
   // Every service checks who calls it against the public halves, and no shared secret opens anything any more.
   for (const name of names) (own[name] ??= {}).S2S_KEYRING = keys.keyring;
