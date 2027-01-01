@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","1272","197"]);
+await globalThis.nc.do(print, ["say","20","Now the tab says Move, and it goes to Spending. So Withdraw just means moving between boxes inside the app. There's no 'to an outside address' here. Maybe I first have to get it into Your wallet and then send it out from there. I'll move a small amount to the wallet."]);
