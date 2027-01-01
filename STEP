@@ -1,3 +1,3 @@
-const say = async () => print((await page.locator('main').last().innerText()).slice(0,1800), await kit.pressable(page));
-await page.getByRole('button',{name:/^Get paid/}).first().click(); await t.draws(30);
-await t.snap('gp-laptop'); print(page.url()); await say();
+const say = async (n=1800) => print((await page.locator('main').last().innerText()).slice(0,n), await kit.pressable(page));
+await page.getByRole('textbox',{name:'Product and price'}).fill('One hour with me 12');
+await t.draws(30); await say(900);
