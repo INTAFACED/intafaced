@@ -1,16 +1,16 @@
 const p = await home('phone'), pg = p.page; await pg.reload(); await pg.waitForTimeout(9000);
 await p.go('/money'); await pg.waitForTimeout(1500);
 await pg.getByRole('button',{name:'Pay',exact:true}).locator('visible=true').first().click().catch(()=>{}); await pg.waitForTimeout(1500);
-const to = pg.getByRole('textbox',{name:'Pay to'}).locator('visible=true').first(); await to.fill('0x6666666666666666666666666666666666666666'); await to.press('Enter'); await pg.waitForTimeout(2500); await pg.getByRole('textbox',{name:'Amount'}).locator('visible=true').first().fill('20'); await pg.waitForTimeout(1500);
+const to = pg.getByRole('textbox',{name:'Pay to'}).locator('visible=true').first(); await to.fill('0x7777777777777777777777777777777777777777'); await to.press('Enter'); await pg.waitForTimeout(2500); await pg.getByRole('textbox',{name:'Amount'}).locator('visible=true').first().fill('20'); await pg.waitForTimeout(1500);
 await pg.getByRole('button',{name:/^Review/}).locator('visible=true').first().click(); await pg.waitForTimeout(5000);
 for (const box of await pg.getByRole('textbox').locator('visible=true').all()) {
   const n = await box.evaluate(e => (e.closest('label')?.innerText || e.getAttribute('aria-label') || '') );
-  if (/last four/i.test(n)) await box.fill('6666');
+  if (/last four/i.test(n)) await box.fill('7777');
 }
 for (const c of await pg.getByRole('checkbox').locator('visible=true').all()) await c.check().catch(()=>{});
 for (const re of [/This address is a contract/, /I am not located/]) { const b = pg.getByRole('checkbox',{name:re}); if (await b.count()) await b.first().check().catch(()=>{}); }
 const posts=[];
-await pg.route('**/*', r => { if (r.request().method()==='POST' && !/representation/.test(r.request().url())) { posts.push(new URL(r.request().url()).pathname); return r.abort(); } return r.fallback(); });
+await pg.route('**/*', r => { if (/embeddedWallet.ticket/.test(r.request().url())) { posts.push(new URL(r.request().url()).pathname); return r.abort(); } return r.fallback(); });
 const btn = pg.getByRole('button',{name:/^Hold to send/}).locator('visible=true').first();
 await btn.scrollIntoViewIfNeeded(); await p.snap('pay-review');
 const off = await btn.isDisabled();
