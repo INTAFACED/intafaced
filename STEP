@@ -1,1 +1,1 @@
-const p = page; await hold({ page: p }, 'Stop everything', 1800); await kit.wait(8000); print('AFTER', await sq(p, 1500)); print(await kit.pressable(p)); await at2(p, '/lab', 3000); print('RELOAD', (await sq(p, 2600)).slice(900)); await at2(p, '/home', 4000); print('HOME', /(What you own.{0,160})/.exec(await sq(p, 3500))?.[1]);
+const p = page; await at2(p, '/lab', 2000); await p.getByText('Over since').first().click(); await kit.wait(3000); print((await sq(p, 1200)).slice(60)); print(await kit.pressable(p));
