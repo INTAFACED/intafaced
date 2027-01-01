@@ -1,8 +1,8 @@
 const s=kit.here.shop
-await t.go('/my/till/pay/'+kit.here.saleOne)
-await page.getByRole('radio',{name:/Card ••/}).click({timeout:6600})
-await page.getByRole('button',{name:/Hold to pay/}).click({delay:1250,timeout:5300})
-await page.getByText('Paid',{exact:true}).first().waitFor({timeout:20000})
-await s.page.getByText('Paid',{exact:true}).first().waitFor({timeout:20000})
-await t.snap('paid');await s.snap('paid')
-return Promise.all([t,s].map(async a=>[(await a.page.locator('body').innerText()).match(/Receipt …\w+/)?.[0],await a.page.getByRole('button',{name:/Hold to refund/}).count()]))
+const receipt=await Promise.all([t,s].map(async a=>(await a.page.locator('body').innerText()).match(/Receipt …\w+|Received|Paid|Refunded/g)))
+await s.go('/my/limits')
+await s.page.getByText('Another',{exact:true}).click({timeout:6500})
+await s.page.getByLabel('Another limit in dollars').fill('1')
+await s.page.getByRole('button',{name:/^\$1(\.00)? a day$/}).click({timeout:4500})
+await kit.wait(1300);await s.snap('one')
+return [receipt,(await s.page.locator('body').innerText()).match(/\$1\b.{0,22}/g)]
