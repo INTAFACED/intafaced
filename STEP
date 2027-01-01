@@ -1,4 +1,4 @@
-await page.getByRole('button', { name: /^Password/ }).click();
-await t.draws(40);
-await t.snap('pw-change');
-return (await page.locator('body').innerText()).split('If something is wrong')[0].slice(-200) + '\n---\n' + (await page.locator('body').innerText()).slice(-1200) + '\n' + JSON.stringify(await page.locator('input:visible').evaluateAll(a=>a.map(i=>i.getAttribute('aria-label')||i.placeholder||i.type)));
+await page.getByRole('button', { name: 'Sign out', exact: true }).last().click();
+await t.draws(40); await page.waitForTimeout(3000);
+await t.snap('signedout');
+return (await page.locator('body').innerText()).slice(0,800) + '\n' + JSON.stringify(await page.getByRole('button').allInnerTexts()) + JSON.stringify(await page.getByRole('link').allInnerTexts());
