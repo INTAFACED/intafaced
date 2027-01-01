@@ -1,2 +1,3 @@
-print('now', seen.slice(-4).join('\n')); print('who', typeof user, Object.keys(t).join(), typeof t.who);
-await page.goto(ats('/my/pay/shop')); await till(page, /Show all/); await page.waitForTimeout(500); await page.getByRole('button', { name: /Show all/ }).click(); await page.getByRole('button', { name: /Ran Song/ }).first().click(); print('bill', await till(page, /Hold to pay/, 15000)); print((await txt(page, 99999)).match(/Ran Song.{0,260}/)?.[0]);
+globalThis.N = await kit.openTester({ size: 'laptop', shotName: (x) => 'n-' + x + '.webp' }); N.who = kit.freshTester(); await kit.signUp(N, N.who); const w = await kit.getFunded(N); print('funded');
+Object.assign(N, await kit.readySteps(N, () => w.address.toLowerCase())); print('out', await N.out(300));
+globalThis.M = await kit.sameAt('phone', N, N.who, { shotName: (x) => 'm-' + x + '.webp' }); print('phone', M.page.url());
