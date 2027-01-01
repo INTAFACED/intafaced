@@ -13,6 +13,7 @@ import {
   type UserVenueAccount,
   type VenueIntent,
 } from '@intafaced/venue-contracts';
+import { partial } from '@intafaced/service-kit/testing';
 import { startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
 import { parseAgentAccountValues } from '../../venue/agent-account.js';
 import { HttpUserVenue } from '../../venue/http-user-venue.js';
@@ -25,7 +26,7 @@ import { LiveRunError, LiveRuns, parseLiveRunValues, type LiveRunView } from './
 import { MemoryFreezeRead, type StrategySource } from './ports.js';
 import type { HaltView } from './halts.js';
 import { turnAway } from './run-ends.js';
-import { InMemoryLiveRunStore, liveFundKey, liveLiquidateKey, liveOrderKey } from './store.js';
+import { InMemoryLiveRunStore, liveFundKey, liveLiquidateKey, liveOrderKey, type LiveRunRecord, type LiveRunStore } from './store.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
@@ -920,4 +921,31 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
       expect((out as UserVenueDoorError).code).toBe('trade.venue_agent_account_only');
     });
   });
+});
+
+// Catches: one account whose exchange never answers, and because of it nobody looks at the limits of anybody else.
+it('goes on looking at everybody else while one person gets no answer', async () => {
+  const run = (userId: string) => partial<LiveRunRecord>({ userId, runId: `run of ${userId}`, state: 'running' });
+  const asked: string[] = [];
+  const runs = new LiveRuns(
+    partial<ConstructorParameters<typeof LiveRuns>[0]>({
+      store: partial<LiveRunStore>({
+        listActive: async () => [run('silent'), run('silent'), run('other')],
+        find: async (userId) => run(userId),
+        log: async () => undefined,
+      }),
+      freeze: partial<MemoryFreezeRead>({
+        frozen: async (userId) => {
+          asked.push(userId);
+          return userId === 'silent' ? new Promise<never>(() => undefined) : Promise.reject(new Error('TEST'));
+        },
+      }),
+      now: () => new Date(),
+    }),
+  );
+  for (let look = 0; look < 3; look += 1) {
+    void runs.tick();
+    await vi.waitFor(() => expect(asked.filter((one) => one === 'other')).toHaveLength(look + 1));
+  }
+  expect(asked.filter((one) => one === 'silent')).toHaveLength(1);
 });
