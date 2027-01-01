@@ -1,5 +1,4 @@
 const lap=await open('laptop'); t=lap; const q=lap.page;
-await q.goto('https://app.local-test.invalid/money'); await q.waitForTimeout(8000);
-await q.getByRole('button',{name:/^Ethereum 0\.0/}).first().click(); await q.waitForTimeout(6000);
-await lap.snap('g-eth');
-return [(await q.locator('body').innerText()).slice(0,1800), q.url().replace(/#.*/,''), JSON.stringify(await kit.pressable(q)).slice(0,700)];
+await q.getByRole('button',{name:'Buy',exact:true}).first().click(); await q.waitForTimeout(6000);
+await lap.snap('g-buy');
+return [(await q.locator('body').innerText()).slice(-1500), await q.evaluate(()=>[...document.querySelectorAll('button,[role=tab],input')].filter(b=>b.offsetParent).map(b=>(b.innerText||b.getAttribute('aria-label')||b.placeholder||'').replace(/\n/g,' ')).filter(s=>s&&s.length<50).slice(-30).join(' | '))];
