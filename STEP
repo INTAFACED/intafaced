@@ -1,5 +1,4 @@
-const now = await page.evaluate(()=>new Date().toISOString());
-globalThis.n2 = kit.phone().length;
-await kit.price('ETH', 2400); await kit.price('BTC', 57000);
-await page.waitForTimeout(8000);
-return { now, early: kit.phone().slice(n2).map(m=>[m.kind, m.title, m.body.replace(/^TEST[^.]*\. /,'').slice(0,140)]) }
+await kit.clock('2027-01-01T11:01:00Z');
+await page.waitForTimeout(90000);
+await t.snap('m-after-hour');
+return { msgs: kit.phone().slice(n2).map(m=>[m.kind, m.title, m.body.replace(/^TEST[^.]*\. /,''), m.href]), }
