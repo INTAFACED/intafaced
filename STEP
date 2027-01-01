@@ -1,25 +1,4 @@
-const pick = async (label) => {
-  for (let i = 0; i < 25; i++) {
-    const one = t.native.find(label).at(-1);
-    if (one) { t.native.shell('input', 'tap', one.x, one.y); return i; }
-    t.native.shell('input', 'swipe', 540, 1800, 540, 700, 250);
-    await kit.wait(700);
-  }
-  throw new Error('no ' + label);
-};
-print('swipes', await pick('Germany'));
-await kit.wait(800);
-print(t.snap('09-picked'));
-await t.tap('Country of residence', { box: true });
-await kit.wait(1000);
-print('swipes', await pick('Germany'));
-await kit.wait(800);
-await t.tap('No');
-print(t.snap('10-before-password'));
-print(await t.type('Choose a password', t.who.password) === t.who.password);
-print(t.snap('11-password'));
-print(JSON.stringify(await t.see('Create account')));
-await t.tap('Create account');
-for (let i = 0; i < 12; i++) { await kit.wait(2500); print((await t.state()).path, (await t.text()).slice(0, 120)); if (/join/.test((await t.state()).path)) break; }
-await kit.wait(2000);
-print(t.snap('12-in'), await t.names());
+await t.tap(/^Join /);
+await t.says("You’re in", 30000);
+await kit.wait(1500);
+print(t.snap('13-joined'), await t.names(), (await t.text()).slice(0, 500));
