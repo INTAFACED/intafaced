@@ -8,7 +8,7 @@ export const HOST = location.host,
   DAY = 86_400_000,
   HOUR = 3_600_000;
 /** `desk`: the group that is led here. `group`: the one whose member is looked at. */
-export const state = { room: 'beside', desk: null, group: null, part: 60_000, day: null, lit: null, invite: null, post: null };
+export const state = { room: 'beside', desk: null, group: null, part: 0, day: null, lit: null, invite: null, post: null };
 export const cents = (v) => Number(D.say(typeof v === 'bigint' ? v : D.of(v)));
 export const today = () => utc(now()).slice(0, 10),
   after = (d) => utc(Date.parse(d) + DAY).slice(0, 10);

@@ -385,7 +385,8 @@ const SAME_BOOKS_MS = 30_000;
  * The app's own practice exchange, for a room that stands on it, told like a network of its own. The room keeps its figures in a database named after
  * those books. When they are others one day, `gone` tells, and the room begins again beside the new ones. An exchange that is silent for a moment changes nothing.
  */
-export function exchangeOfTheApp({ url = `http://${LOOPBACK}:${slotPorts(BETA_SLOT).stack['test-venue']}`, everyMs = SAME_BOOKS_MS, ask } = {}) {
+export function exchangeOfTheApp(room, { everyMs = SAME_BOOKS_MS, ask } = {}) {
+  const url = room.practice.settings.HL_API_URL;
   const asks =
     ask ??
     (async () => {
@@ -417,7 +418,7 @@ export function exchangeOfTheApp({ url = `http://${LOOPBACK}:${slotPorts(BETA_SL
       if (child.signalCode === null) {
         again = setInterval(() => void books().then((now) => now === epoch || child.kill('SIGTERM'), () => undefined), everyMs);
       }
-      return { epoch: String(parseInt(epoch, 16)).padStart(10, '0'), HL_API_URL: url };
+      return { epoch: String(parseInt(epoch, 16)).padStart(10, '0') };
     },
     (err) => {
       child.kill('SIGTERM');
@@ -439,7 +440,7 @@ export function keep(
     repo = REPO,
     dbPort = slotPorts(BETA_SLOT).stack.postgres,
     say = (line) => console.log(`${room.name}: ${line}`),
-    practise = () => (room.practice.withTheApp ? exchangeOfTheApp() : practiceOf(room, { paths, repo })),
+    practise = () => (room.practice.withTheApp ? exchangeOfTheApp(room) : practiceOf(room, { paths, repo })),
     prepare = async (env, practice) => {
       await build(room, repo);
       await practice?.();

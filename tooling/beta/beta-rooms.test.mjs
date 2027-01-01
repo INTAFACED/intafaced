@@ -626,10 +626,10 @@ test('a room that practises stands on a network of our own, on a database of its
 // Catches: a room that keeps last month's figures beside an exchange that began anew, or that falls over whenever the exchange is silent for a moment.
 test("a room on the app's own exchange begins anew with its books, and waits while nobody answers", async () => {
   const desks = ROOMS.find((one) => one.name === 'desks');
-  assert.deepEqual([desks.practice.withTheApp, desks.practice.tells], [true, ['HL_API_URL']]);
+  assert.equal(desks.practice.withTheApp, true);
+  assert.match(desks.practice.settings.HL_API_URL, /^http:\/\/127\.0\.0\.1:\d+$/);
   const says = ['0000002a', new Error('away'), '0000002a', '0000002b'];
-  const stands = exchangeOfTheApp({
-    url: 'http://127.0.0.1:1',
+  const stands = exchangeOfTheApp(desks, {
     everyMs: 1,
     ask: async () => {
       const next = says.length > 1 ? says.shift() : says[0];
@@ -638,12 +638,12 @@ test("a room on the app's own exchange begins anew with its books, and waits whi
     },
   });
   const told = await stands.tells;
-  assert.deepEqual(told, { epoch: '0000000042', HL_API_URL: 'http://127.0.0.1:1' });
+  assert.deepEqual(told, { epoch: '0000000042' });
   assert.match(practiceUrl(desks, { epoch: told.epoch, url: 'postgres://a:b@127.0.0.1:1/x' }), /\/practice_partner_desk_0000000042$/);
   await stands.gone;
   assert.deepEqual(says, ['0000002b'], 'it looked on after the silence');
-  await assert.rejects(exchangeOfTheApp({ ask: async () => undefined }).tells, /isn't there yet: it does not say which books/);
-  await assert.rejects(exchangeOfTheApp({ ask: async () => "1'; DROP" }).tells, /which books/);
+  await assert.rejects(exchangeOfTheApp(desks, { ask: async () => undefined }).tells, /isn't there yet: it does not say which books/);
+  await assert.rejects(exchangeOfTheApp(desks, { ask: async () => "1'; DROP" }).tells, /which books/);
 });
 
 test("partner desks ask the exchange only while the beta's own desk trades elsewhere", async () => {

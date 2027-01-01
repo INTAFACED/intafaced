@@ -188,10 +188,10 @@ const EVERY_ROOM = [
       setting: 'PARTNER_DESK_PRACTICE',
       // The exchange of the app itself: only there a leader reads what their members' trades in the app paid.
       withTheApp: true,
-      tells: ['HL_API_URL'],
       settings: {
         // Only with this word it knows that it is the beta, and practises nowhere else.
         INTAFACED_BETA_POSTURE: 'test-networks',
+        HL_API_URL: practiceExchange,
         // Nobody counts requests there.
         VENUE_WEIGHT_PER_MINUTE: '100000',
       },
