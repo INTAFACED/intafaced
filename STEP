@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["type","09021965"]);
+await globalThis.nc.do(print, ["say","4","Oh, my name didn't go in. The box is still empty. I'll tap it again."]);
