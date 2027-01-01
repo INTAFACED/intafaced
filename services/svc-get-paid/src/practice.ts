@@ -10,6 +10,16 @@ const MOST_AN_HOUR = 600;
 const MOST_PEOPLE = 5;
 /** So often one offer can be tried with made-up people in an hour. */
 const MOST_TIMES = 12;
+/** What a wallet asks with, as it came. */
+const listOf = (asked: string): readonly unknown[] => {
+  try {
+    const list: unknown = JSON.parse(asked);
+    if (Array.isArray(list)) return list;
+  } catch {
+    /* it is no list either */
+  }
+  throw new Refusal('get_paid.input_invalid', 'That isn’t a question to the network.');
+};
 const HOUR_MS = 3_600_000;
 
 interface Asked {
@@ -52,7 +62,8 @@ export class Practice {
   }
 
   /** A wallet of theirs asks the network through here. It hands in payments of these dollars, and nothing else. */
-  async asks(method: string, params: readonly unknown[]): Promise<unknown> {
+  async asks(method: string, asked: string): Promise<string> {
+    const params = listOf(asked);
     if (method === 'eth_sendRawTransaction') {
       const [raw] = params;
       const { to, data } = typeof raw === 'string' && /^0x[0-9a-f]+$/i.test(raw) ? parseTransaction(hexOf(raw)) : {};
@@ -63,9 +74,10 @@ export class Practice {
         throw new Refusal('get_paid.too_many', 'A lot of people are trying this right now. Come back in an hour.');
       this.sent.push(Date.now());
     }
-    return this.network.raw(method, params).catch((err: unknown) => {
+    const said = await this.network.raw(method, params).catch((err: unknown) => {
       throw new Refusal('get_paid.network_unseen', messageOf(err).split('\n')[0]?.slice(0, 200) ?? '');
     });
+    return JSON.stringify(said ?? null);
   }
 
   private async ask(path: string, body: object): Promise<{ status: number; json: unknown }> {
