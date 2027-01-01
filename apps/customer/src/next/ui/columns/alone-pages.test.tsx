@@ -4,6 +4,8 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Known, Plug } from '../../plug.ts';
+import type { FollowPart } from '../../plug/follow.ts';
+import type { FollowCopies } from '../../plug/follow-copy.ts';
 import { AlonePages } from './alone-pages.tsx';
 
 const box = document.createElement('div');
@@ -11,13 +13,18 @@ let root = createRoot(box);
 beforeEach(() => void (root = createRoot(box)));
 afterEach(() => act(() => root.unmount()));
 
+const partial = <T,>(some: Partial<T>): T => some as T;
 const live = <T,>(now: Known<T>) => ({ read: () => now, watch: () => () => {} });
 const is = <T,>(value: T) => live({ is: 'known', value, at: 0 } as Known<T>);
 const idea = (worth: string | null, unread = false) => ({ id: 'i', worth, unread });
 const copy = (id: string, state: 'running' | 'over', left: string | null) => ({ id, state, left });
 function pages(runs: unknown, all: unknown) {
   const leave = vi.fn();
-  const plug = { nextDoor: is([{ name: 'follow' }]), alone: { runs }, follow: { copies: { all } } } as unknown as Plug;
+  const plug = partial<Plug>({
+    nextDoor: is([{ name: 'follow' }]) as Plug['nextDoor'],
+    alone: partial<NonNullable<Plug['alone']>>({ runs: runs as NonNullable<Plug['alone']>['runs'] }),
+    follow: partial<FollowPart>({ copies: partial<FollowCopies>({ all: all as FollowCopies['all'] }) }),
+  });
   act(() =>
     root.render(
       <AlonePages
