@@ -397,3 +397,16 @@ it('returning a verified wallet card purchase does not spend a shop’s daily al
     proof.mockRestore();
   }
 });
+
+// Catches: whoever holds somebody's card signing their own dollars away under that payment's number, past their own limit for a day.
+it('a payment promised out of the card owner’s wallet covers only that payment, and nothing else that its holder signs under the number', async () => {
+  const [owner, holder] = [rich(), rich()];
+  const sale = payment('40', { to: payOnceAddress(USD).toLowerCase(), by: holder.wallet });
+  expect((await owner.pay(sale)).ok).toBe(true);
+  expect((await holder.signs(sale)).no).toBeNull();
+  expect([await owner.used(), await holder.used()]).toEqual(['40', '0']);
+  for (const other of [{ to: ATTACKER }, { amount: '900' }]) expect((await holder.signs({ ...sale, ...other })).no).toBeNull();
+  expect([await owner.used(), await holder.used()]).toEqual(['40', '900']);
+  expect((await holder.asks.open()).signed.map(({ to, amount }) => [to, amount])).toContainEqual([ATTACKER, '40']);
+  expect((await holder.signs({ ...sale, to: ATTACKER, amount: '1500' })).no).toBe('over_day');
+});
