@@ -1,11 +1,7 @@
-const S = kit.wait; page.setDefaultTimeout(6000); const v = Q.page; 
-await v.getByRole('button', { name: 'Let payments go again', exact: true }).click(); await S(1500);
-X.open = async (usd) => { await page.goto('https://app.local-test.invalid/money'); await S(2500); await page.getByRole('button', { name: /^Your wallet/ }).first().click(); await S(900); await page.getByRole('button', { name: 'Send money' }).last().click(); await S(1200);
-  await page.getByRole('button', { name: /Friend 1/ }).last().click(); await S(500); await page.locator('input[placeholder="0"]:visible').first().fill(usd); await S(2500);
-  await page.getByRole('button', { name: /^(Review|Look at it|Send \$|Next)/ }).last().click(); await S(2000);
-  const four = page.getByPlaceholder(/last four/); const f = (await four.count()) ? four : page.getByLabel(/last four/); if (await f.count()) { await f.last().fill('1111'); await S(600); } };
-X.side = async () => { const x = (await X.text(page, 9000)); const i = x.lastIndexOf('Save it as a file'); return x.slice(i + 18, i + 600); };
-await X.open('5'); await X.hold(page, /^Hold/); await S(9000); await t.snap('goes2'); print('FREE ' + await X.side());
-await X.open('7'); await v.getByRole('button', { name: 'Stop now', exact: true }).click(); await S(1500);
-await X.hold(page, /^Hold/); await S(6000); await t.snap('held2'); print('STOPPED ' + await X.side());
-await page.goto('https://app.local-test.invalid/money'); await S(3000); print('AFTER ' + (await X.btn(page)).match(/Dollars \$1\d\d\.\d\d/g) + ' ' + (await X.btn(page)).split('What moved lately')[1]?.slice(0, 160));
+const S = kit.wait; const b = await kit.another('laptop', 'second'); globalThis.B2 = { b, who: b.who }; print('in, password known ' + !!b.who?.password);
+print(JSON.stringify(await b.out(300)));
+const q = await kit.sameAt('phone', b, b.who); B2.q = q; const v = q.page; v.setDefaultTimeout(8000); await kit.home(q, b.who).catch((e) => print('home ' + e.message.slice(0, 100)));
+await X.prf(q); await v.goto('https://app.local-test.invalid/uc/account'); await S(2500);
+await v.getByRole('button', { name: /Protect your money/ }).last().click(); await S(1200); await v.getByRole('button', { name: 'Make my main key' }).click(); await S(6000);
+for (const a of ['1', '2', '3']) { await v.getByLabel(/^A friend/).first().fill('0x' + a.repeat(40)); await S(500); await v.getByLabel('What you call them').first().fill('Friend ' + a); await v.locator('.k-set').getByRole('button', { name: 'Add', exact: true }).first().click(); await S(1200); }
+await v.getByRole('button', { name: 'Look at it once more' }).last().click(); await S(3000); await X.hold(v, /Hold to protect/); await S(11000); await q.snap('s-made'); print('made ' + await v.getByRole('button', { name: /^A day out of it/ }).count());
