@@ -1,9 +1,15 @@
-const row = await t.see(/^BTC ?1×/); print(JSON.stringify(row.at));
-const y = row.at.y / row.view.h;
+// Put away and opened again, then everything closed, then Money only looked at.
+await t.tap('Close this page'); await kit.wait(1000);
+await t.away(); await kit.wait(15000); print(t.snap('20-away'));
+await t.back(); await kit.wait(2500);
+print(t.snap('21-back'), (await t.heard()).filter((x) => /visib|page/.test(x)).join(' / '), (await t.text()).slice(0, 300));
+const row = await t.see(/^BTC ?1×/); const y = row.at.y / row.view.h;
 await t.swipe([0.75, y], [0.25, y], 300); await kit.wait(800);
-print(t.snap('18-swiped'), JSON.stringify((await t.see('Half')).at));
-await t.tap('Half'); await kit.wait(1800);
-print(t.snap('18-half'), await t.names()); print((await t.text()).slice(-500));
+await t.tap('Close'); await kit.wait(2500);
+print(t.snap('22-close'), await t.names());
 const j = await t.journey(print);
-print(await j.holds('19-half-held'));
+print(await j.holds('23-closed'));
 print((await t.text()).slice(-500), await t.names());
+await t.tap('Close this page').catch(() => {}); await kit.wait(1200);
+await t.tap('Money'); await kit.wait(3500);
+print(t.snap('24-money'), (await t.text()).slice(0, 700)); print(await t.names());
