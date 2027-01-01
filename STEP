@@ -1,6 +1,5 @@
 const active = () => page.evaluate(()=>{const a=document.activeElement; return a ? a.tagName+':'+(a.getAttribute('aria-label')||a.closest('label')?.innerText||'')+':'+(a.value||'') : 'none'})
 await page.keyboard.press('Enter'); await page.waitForTimeout(3000)
 await t.snap('l8-moved'); const after = await active()
-await page.keyboard.press('Alt+z'); await page.waitForTimeout(2500)
-await t.snap('l9-altz'); const back = await active()
-return { after, back }
+const open = await page.getByRole('textbox',{name:'Search, trade or do anything'}).count() + await page.getByRole('combobox',{name:'Search, trade or do anything'}).count()
+return { after, open }
