@@ -399,10 +399,122 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
       ['auction', 'out', 'HYPE', '500', ''],
       ['auction', 'out', 'HYPE', '0.1', ''],
     ]);
+    // what of it is interest, which no balance had told before
+    expect(moves.flatMap((one) => (one.interest === undefined ? [] : [formatAmount(one.interest)]))).toEqual([
+      '0',
+      '0.73831119',
+      '0',
+      '1.28183898',
+    ]);
     expect((await venue.arrivals(RECORDED_ORDER_ACCOUNT)).value).toEqual([]);
     expect((await venue.departures(RECORDED_ORDER_ACCOUNT)).value).toEqual([]);
     const odd = answering([{ time: NOW, hash: `0x${'1'.repeat(64)}`, delta: { ...lends, operation: 'swapped', amount: '1.0' } }]);
     await expect(odd.ownMoves(RECORDED_ORDER_ACCOUNT)).rejects.toThrow('does not say what it did');
+  });
+
+  /** An account at the exchange whose loans can change after any answer about it. Figures as the test network told them of public accounts on 1 January 2027. */
+  const lender = (answers: { ledger?: string[]; loans: unknown[]; spot?: unknown; cash?: readonly string[] }) => {
+    const asked: string[] = [];
+    const moved = (answers.ledger ?? ['deposit', 'borrowLend']).map((type, n) => ({
+      time: RECORDED_ORDER_NOW_MS + n,
+      hash: `0x${String(n).repeat(64)}`,
+      delta: { type, token: 'USDC', amount: '1.0', operation: 'borrow' },
+    }));
+    const tokens = Object.entries({ 0: 'USDC', 1105: 'HYPE', 1204: 'USDH' }).map(([index, name]) => ({
+      name,
+      index: Number(index),
+      szDecimals: 2,
+      weiDecimals: 8,
+      tokenId: `0x${index.padStart(32, '0')}`,
+      isCanonical: true,
+    }));
+    const next = <T>(list: readonly T[], type: string): T => list[Math.min(asked.filter((one) => one === type).length, list.length) - 1]!;
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      clock: () => new Date(RECORDED_ORDER_NOW_MS + 60_000),
+      fetch: async (_url, init) => {
+        const { type } = JSON.parse(String(init?.body)) as { type: string };
+        asked.push(type);
+        const says = (): unknown => {
+          if (type === 'userNonFundingLedgerUpdates') return moved;
+          if (type === 'borrowLendUserState') return { tokenToState: next(answers.loans, type), health: 'healthy', healthFactor: null };
+          if (type === 'spotClearinghouseState')
+            return (
+              answers.spot ?? {
+                balances: [{ coin: 'USDC', token: 0, total: next(answers.cash ?? [], type), hold: '0.0', entryNtl: '0.0' }],
+              }
+            );
+          return { meta: { universe: [], marginTables: [] }, spotMeta: { tokens, universe: [] }, perpDexs: [null] }[type] ?? [];
+        };
+        return { ok: true, status: 200, text: async () => JSON.stringify(says()) };
+      },
+    });
+    const read = async () => {
+      const [status, body] = await post(venue, '/lending', { account: RECORDED_ORDER_ACCOUNT });
+      expect(status).toBe(200);
+      const { value } = body as { value: { asset: string; total: string; lentOut: string; owed: string; interest: string }[] | null };
+      return value?.map((one) => [one.asset, one.total, one.lentOut, one.owed, one.interest]) ?? null;
+    };
+    return { venue, read, asked };
+  };
+  const lies = (basis: string, value = basis) => ({ basis, value });
+  const owes = (basis: string, value = basis) => [[0, { borrow: lies(basis, value), supply: lies('0.0') }]];
+
+  // Catches: borrowed dollars counted as their own and lent ones as gone (#19586), and a question more for everybody who never lent or borrowed.
+  it('the lending read says of one moment what lies in the account, what is lent out and what is owed', async () => {
+    const loans = [
+      [0, { borrow: lies('10.0', '10.11797787'), supply: lies('50.0', '50.05592224') }],
+      [1105, { borrow: lies('0.0'), supply: lies('1.0') }],
+      [1204, { borrow: lies('0.0'), supply: lies('5000.0', '5001.49689201') }],
+    ];
+    const balances = [
+      { coin: 'USDC', token: 0, total: '302.056534', hold: '0.0', entryNtl: '0.0' },
+      { coin: 'HYPE', token: 1105, total: '2.223603', hold: '0.0', entryNtl: '73.67181927' },
+    ];
+    const one = lender({ loans: [loans], spot: { balances } });
+    const told = [
+      ['HYPE', '2.223603', '1', '0', '0'],
+      ['USDC', '302.056534', '50.05592224', '10.11797787', '-0.06205563'],
+      ['USDH', '0', '5001.49689201', '0', '1.49689201'],
+    ];
+    expect(await one.read()).toEqual(told);
+    const first = one.asked.filter((type) => /State$/.test(type));
+    expect(first).toEqual(['borrowLendUserState', 'spotClearinghouseState', 'borrowLendUserState']);
+    // the last answer about the loans is the first of the next reading
+    expect(await one.read()).toEqual(told);
+    expect(one.asked.filter((type) => /State$/.test(type)).slice(first.length)).toEqual(['spotClearinghouseState', 'borrowLendUserState']);
+
+    const never = lender({ ledger: ['deposit', 'withdraw'], loans: [loans], spot: { balances } });
+    expect(await never.read()).toBeNull();
+    expect(never.asked).toEqual(['userNonFundingLedgerUpdates']);
+
+    // with portfolio margin the balance is what is theirs already
+    const portfolio = { portfolioMarginEnabled: true, balances: [{ ...balances[0], total: '661.25443027', borrowed: '834.96466374' }] };
+    expect(await lender({ loans: [owes('834.9')], spot: portfolio }).read()).toBeNull();
+  });
+
+  // Catches: $1,500 or $500 for $1,000 of their own, where somebody borrows or pays back between two answers (#19586).
+  it('the lending read never puts the loans of one moment beside the balance of another', async () => {
+    const own = (rows: string[][] | null) => (rows ?? []).map(([, total, , owed]) => Number(total) - Number(owed));
+    // borrowed after the first answer: the balance has it, and the loans before it don't
+    const borrows = lender({ loans: [[], owes('500.0')], cash: ['1500.0'] });
+    expect(own(await borrows.read())).toEqual([1000]);
+    expect(borrows.asked.filter((type) => type === 'spotClearinghouseState')).toHaveLength(2);
+    // borrowed after the balance
+    expect(own(await lender({ loans: [[], owes('500.0')], cash: ['1000.0', '1500.0'] }).read())).toEqual([1000]);
+    // paid back with its interest, before the balance and after it
+    expect(own(await lender({ loans: [owes('500.0', '500.02'), owes('0.0')], cash: ['999.98'] }).read())).toEqual([999.98]);
+    expect(own(await lender({ loans: [owes('500.0', '500.02'), owes('0.0')], cash: ['1500.0', '999.98'] }).read())).toEqual([999.98]);
+    // interest alone is no loan, and asks for nothing again
+    const waits = lender({ loans: [owes('500.0', '500.01'), owes('500.0', '500.02')], cash: ['1500.0'] });
+    expect(own(await waits.read())).toEqual([999.98]);
+    expect(waits.asked.filter((type) => type === 'borrowLendUserState')).toHaveLength(2);
+
+    // where the two can't be brought together, or one of them doesn't come, it is refused and never told without it
+    const restless = lender({ loans: ['100.0', '200.0', '300.0', '400.0', '500.0'].map((basis) => owes(basis)), cash: ['1500.0'] });
+    await expect(restless.venue.lentAndOwed(RECORDED_ORDER_ACCOUNT)).rejects.toThrow('the loans changed each time');
+    for (const bad of [undefined, [[999, { borrow: lies('5.0'), supply: lies('0.0') }]], [[0, { borrow: lies('5.0') }]]])
+      await expect(lender({ loans: [bad], cash: ['1500.0'] }).venue.lentAndOwed(RECORDED_ORDER_ACCOUNT)).rejects.toThrow();
   });
 
   // Catches: "not known" for good after a move to a sub-account or a vault (#17004), the leader's part of a vault counted as money that

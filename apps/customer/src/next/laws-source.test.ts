@@ -1559,8 +1559,8 @@ live/money/have.ts
   .value → amount
   =apart → asset | amount
   =aside → forCoins
-  =coins → asset | coins.value
-  =dollars → sub#0:asset | sub#1:apart | add#1:owed
+  =coins → value
+  =dollars → sub#0:asset | add#0:apart | add#1:lent | add#1:owed
   =held → amount
   =incomplete → asset
   =keeper → exchange
@@ -1937,7 +1937,7 @@ live/money/then.ts
   =early → made.size | made
   =empty → value
   =ends → value
-  =equity → add#0:gross | add#1:owes
+  =equity → add#0:gross | add#1:value
   =explained → value.moved | value ×4
   =fees → value
   =first → value ×2
@@ -2010,7 +2010,7 @@ live/money/unlisted.ts
   .next-withdrawals → withdrawals
   .worth → value
   =amount → amount
-  =dollars → amount
+  =dollars → sub#0:amount | sub#1:value.interest | sub#1:value
   =each → value | amount
   =here → value
   =inOpen → value | unrealisedPnl
@@ -7475,7 +7475,7 @@ ui/desk/parts/portfolio-risk-sums.ts
   .uncounted → profit
   .value → value
   .worst → worst
-  =ahead → add#0:ahead | add#1:ahead
+  =ahead → add#0:ahead | noBetter#0:ahead
   =at → trigger | price
   =away → div·half-up | sub#0:at | sub#1:mark | div#1:mark
   =bare → add#0:bare | add#1:bare
@@ -11510,11 +11510,11 @@ ui/rooms/get-paid/buying.tsx
   …one-time , to → amount
   …one-time . Includes # on #.# the group → amount
 ui/rooms/get-paid/kit.tsx
-  # · refunded## · # refunded## · sent without a purchase# → amount
   .run → done
   =gone → left
   of=<Letter → from
   …# · refunded## · # refunded## · sent without a purchase# → from
+  …confirming → amount
 ui/rooms/get-paid/offer.tsx
   # Nobody is charged meanwh → says
   Change() useState#0 → amount
@@ -11607,6 +11607,7 @@ ui/rooms/pay/phone.tsx
   Receive money → sum
 ui/rooms/pay/shop-pay.tsx
   # is on its way from Tradi → arrives
+  .warned → usual
   =here → elsewhere
   =ready → lost
   From Spending → sub#0:costs | sub#1:missing
@@ -11616,6 +11617,7 @@ ui/rooms/pay/shop-pay.tsx
   Only # more can leave Spending → nowLeft
   Spending is # short. → lacks
   You pay → costs
+  is known here by the number ending in → usual
   onChange=Amount in rupiah → target.value | target
   onClick=<button → leaves
   …Hide code Show code to scan → about
@@ -11698,15 +11700,13 @@ ui/rooms/savings/words.ts
   earned() cash#0 → neg#0:of | noBetter#0:of
   nextSays() cash#0 → amount
   nextSays() parse#0 → from
-ui/rooms/shop/shop.tsx
-  # given back → refunded
-  =asked → closed
-  =sure → lost
-  Back to the bill · → sub#0:minor | sub#1:paid
-  Newest today Today , by you → sub#0:came | sub#1:back
-  onChange=<input → target.value ×3 | target ×3
-  onChange=Amount in rupiah → target.value | target
-  received# given back# cancelled not paid yet → by
+ui/rooms/shop/book.tsx
+  =diff → ours | theirs
+  =refund → ours | theirs
+  Day · , → net
+  Fee → fee
+  Since you last closed Not closed yet → net
+  …Fee → gross
 ui/rooms/till/counter.tsx
   =amount → typed
   Show code for# → amount
@@ -11728,7 +11728,6 @@ ui/rooms/till/sale.tsx
   =asking → lost
   =came → amount
   =cents → plain#0:amount
-  =gone → value
   =lies → amount
   =off → short
   =offered → amount ×2
@@ -11745,23 +11744,9 @@ ui/rooms/till/sale.tsx
   Seller() → value
   Spending has Your wallet has → noBetter#0:amount
   amount=<Ticket → amount ×2
-  …: not paid. → amount
   …back in Spending back in your wallet returned → back
   …going back → backComing
   …more is coming in for this sale. → amount
-ui/rooms/till/today.tsx
-   be missing here. more came that isn’t a sale. Give it back. → amount
-  # given back → back
-  .kept → sub#0:took | sub#1:returned
-  =day → value
-  =owed → add#1:left
-  =returned → add#0:back | add#1:backComing
-  =took → amount
-  Newest today Today → kept
-  not paid, the network took it back → amount
-  taken, # given back → returned
-  · # taken, → took
-  …more came that isn’t a sale. Give it back. → owed
 ui/safe/picture.tsx
   .insetInlineStart → from
   .price → market | price
@@ -12030,11 +12015,15 @@ ui/you/qr.ts
   squareCode() put#1 → min·4
   squareCode() set#2 → abs#0:x | abs#0:y
 ui/you/telling.tsx
+  =kinds → about
   =pushHere → here
   Nothing comes #. → off
-  On this device Confirming… Confirm this device → about ×2
+  On # you hear of → here
+  On this device Confirming… Confirm this device → about
   onChange=6-digit verification code → target.value | target
   tands in What happened, and reaches you # too. → on
+  you hear of #, also with the app close → told
+  …On this device Confirming… Confirm this device → about
 ui/you/words.ts
   =here → here
   =midway → done
@@ -12533,11 +12522,9 @@ ui/rooms/savings/laptop.tsx → 1 | 1
 ui/rooms/savings/parts.tsx → 3 | 6
 ui/rooms/savings/phone.tsx → 1 | 1
 ui/rooms/savings/words.ts → 0 | 4
-ui/rooms/shop/shop.tsx → 0 | 5
-ui/rooms/till/counter.tsx → 0 | 1
+ui/rooms/shop/book.tsx → 0 | 2
 ui/rooms/till/dollars.tsx → 0 | 2
 ui/rooms/till/sale.tsx → 21 | 15
-ui/rooms/till/today.tsx → 1 | 1
 ui/safe/picture.tsx → 1 | 7
 ui/sheet/engine.ts → 21 | 7
 ui/sheet/figures.ts → 0 | 1
