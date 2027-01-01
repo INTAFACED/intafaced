@@ -1,4 +1,48 @@
-const l = await open('laptop'), p = l.page; await p.getByRole('button', { name: /review missed payment/ }).click({ timeout: 5000 }).catch(() => p.getByText('review missed payment').first().click({ timeout: 3000 })); await kit.wait(1000); await p.getByRole('button', { name: 'Take it back', exact: true }).click({ timeout: 5000 }); await p.getByRole('button', { name: 'Confirm', exact: true }).click({ timeout: 5000 });
-let was = ''; const t0 = Date.now(); while (Date.now() - t0 < 7000) { const b = await book2(); if (b !== was) { print('+' + Math.round((Date.now() - t0) / 1000) + 's ' + b); was = b; } await kit.wait(700); } print('said: ' + (await p.locator('[role=dialog],dialog').last().innerText().catch(() => '')).replace(/\n+/g, ' | ').slice(200, 700));
-for (let i = 0; i < 2; i++) { print('home ' + await goHome()); await kit.wait(1500); print(await book2()); }
-await p.goto(new URL('/money', p.url()).href); await kit.wait(4000); const s = (await p.locator('body').innerText()).replace(/\n+/g, ' | '); print([/You can spend.{0,160}/, /Everything you have \| [^|]*/, /.{0,60}Power.{0,120}/g].flatMap((r) => s.match(r) ?? []).join(' ¦ ').slice(0, 900)); print(await l.snap('bill-taken-back'));
+// Get paid on main: does every pair of buttons stay inside its box and the screen, on the phone and the laptop, in Spanish and English?
+await t.go('/my/get-paid');
+await page.getByLabel('Product and price').fill('Trading group 50 a month');
+await page.getByRole('button', { name: 'Create link', exact: true }).click();
+await page.getByRole('button', { name: 'End link', exact: true }).waitFor();
+const link = page.url();
+await t.go('/my/get-paid');
+await page.getByRole('button', { name: /^Online shop/ }).click();
+await page.getByLabel('Shop name', { exact: true }).fill('Corner');
+await page.getByLabel('Shop address', { exact: true }).fill('http://127.0.0.1:8099');
+await page.getByRole('button', { name: 'Connect', exact: true }).click();
+await page.locator('.gr-keys code').nth(2).waitFor();
+await page.getByRole('button', { name: 'Done', exact: true }).click();
+const web = page.url().split('?')[0] === link.split('?')[0] && page.url() === link ? null : page.url();
+for (const size of ['phone', 'laptop']) {
+  const one = size === 'laptop' ? t : await home('phone'), p = one.page;
+  for (const tongue of ['es', 'en']) {
+    await p.evaluate((v) => localStorage.setItem('if.speech', v), tongue);
+    const see = async (name, pair) => {
+      await pair.waitFor();
+      await new Promise((go) => setTimeout(go, 1500));
+      await pair.scrollIntoViewIfNeeded();
+      const seen = await pair.evaluate((does) => {
+        const r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right), Math.round(b.top), Math.round(b.height)]; };
+        const box = r(does.closest('.gr-in').parentElement), all = [...does.children].map((e) => ({ says: e.innerText, at: r(e), cut: e.scrollWidth > e.clientWidth }));
+        return { ok: box[0] >= 0 && box[1] <= innerWidth && document.documentElement.scrollWidth <= innerWidth && all.every((b) => b.at[0] >= box[0] && b.at[1] <= box[1] && !b.cut), box: box.slice(0, 2), all };
+      });
+      print(size, tongue, name, JSON.stringify(seen));
+      await one.snap(`${name}-${tongue}`);
+    };
+    const fresh = async (where) => { await p.goto(where); await one.settle(); };
+    await fresh(web);
+    await see('accountant', p.locator('.gr-web .gr-does').first());
+    await p.locator('.gr-in:has(.gr-facts) > button.press').last().click();
+    await see('disconnect', p.locator('.gr-in:has(.gr-facts) .gr-does'));
+    await fresh(link);
+    await p.locator('.gr-few > .m-copy').last().click();
+    await see('end', p.locator('.gr-in > .gr-does').last());
+    await fresh(link);
+    await p.locator('.gr-few > .m-copy').first().click();
+    await see('price', p.locator('form:has(input[inputmode=decimal]) .gr-does'));
+    await fresh(link);
+    try {
+      await p.getByRole('button', { name: /^(Import members|Importar miembros)$/ }).click({ timeout: 8000 });
+      await see('import', p.locator('form.gr-in .gr-does'));
+    } catch (e) { print(size, tongue, 'import NOT SEEN', String(e.message).slice(0, 200)); }
+  }
+}
