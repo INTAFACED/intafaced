@@ -43,7 +43,10 @@ const refusal = async (tab: Orders, draft: Draft): Promise<string> => {
 const waits = (x: Exchange) =>
   x
     .resting(BTC)
-    .map((o) => `${o.side} ${o.remaining} ${o.reduceOnly ? 'closes' : 'opens'} at ${o.trigger?.price ?? o.price}${o.type === 'limit' ? ` limit ${o.price}` : ''}`);
+    .map(
+      (o) =>
+        `${o.side} ${o.remaining} ${o.reduceOnly ? 'closes' : 'opens'} at ${o.trigger?.price ?? o.price}${o.type === 'limit' ? ` limit ${o.price}` : ''}`,
+    );
 
 describe('an entry that waits for a breakout', () => {
   // Catches: an order that is bought at once, or that stands there and never gets its stop.
@@ -56,7 +59,9 @@ describe('an entry that waits for a breakout', () => {
     expect(made.words).toContain('We set the auto-sell the moment it fills.');
     const out = await sent(tab, made);
     expect(out).toMatchObject({ result: 'accepted', filled: '0', protected: false });
-    expect(out.result === 'accepted' && out.parts?.map((one) => one.words).join(' ')).toContain('The auto-sell at 51,000 is set the moment it fills.');
+    expect(out.result === 'accepted' && out.parts?.map((one) => one.words).join(' ')).toContain(
+      'The auto-sell at 51,000 is set the moment it fills.',
+    );
     expect([x.held(BTC), waits(x)]).toEqual(['0', ['buy 0.1 opens at 52000']]);
     x.priceTo(BTC, '52010');
     expect([x.held(BTC), waits(x)]).toEqual(['0.1', ['sell 0.1 closes at 51000']]);
@@ -196,9 +201,7 @@ describe('an entry that waits for a breakout', () => {
     await press(tab, buyAbove());
     const id = x.resting(BTC)[0]!.venueClientOrderId!;
     const made = await reviewed(tab, { do: 'cancel', market: BTC, orders: [id] });
-    expect(made.words).toBe(
-      'Cancel your order: buy 0.1 BTC once the price rises to 52,000. Its auto-sell at 51,000 goes with it.',
-    );
+    expect(made.words).toBe('Cancel your order: buy 0.1 BTC once the price rises to 52,000. Its auto-sell at 51,000 goes with it.');
     await sent(tab, made);
     x.priceTo(BTC, '53000');
     expect([x.held(BTC), waits(x), x.state.owed]).toEqual(['0', [], []]);

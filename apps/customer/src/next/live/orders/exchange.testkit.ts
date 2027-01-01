@@ -356,7 +356,7 @@ export function exchange() {
         reduceOnly: true,
         amount: entry.filled,
         price: one.triggerPrice,
-        clientOrderKey: `exit:${OWNER}:${one.id.replaceAll(":", "-")}`,
+        clientOrderKey: `exit:${OWNER}:${one.id.replaceAll(':', '-')}`,
         trigger: { price: one.triggerPrice, source: 'mark', role: one.kind },
       });
   }

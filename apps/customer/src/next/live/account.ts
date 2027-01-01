@@ -641,7 +641,9 @@ const onceIn = own<readonly OwedExit[]>(
   },
 );
 /** The same order with the stop and the target that our service sets once it fills. */
-const withExits = perObject((one: Order) => perKey((exits): Order => ({ ...one, ...(JSON.parse(exits) as Pick<Order, 'stop' | 'target'>) })));
+const withExits = perObject((one: Order) =>
+  perKey((exits): Order => ({ ...one, ...(JSON.parse(exits) as Pick<Order, 'stop' | 'target'>) })),
+);
 const exitsNamed = (one: Order, owed: readonly OwedExit[]): Order => {
   const own = exitsOnceIn(owed, one.id);
   const at = (kind: OwedExit['kind']) => own.find((exit) => exit.kind === kind)?.triggerPrice ?? null;

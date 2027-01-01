@@ -470,12 +470,19 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
         if (draft.size.in === 'risk' && draft.size.atReach !== undefined) {
           const reach = stop ? reachOf(order.side === 'buy' ? 'sell' : 'buy', stop, now) : null;
           if (!reach) return CHANGED;
-          const { sized } = riskAt(when === null ? now : shifted(now, when), order.side, order.lossEntry ?? order.price, draft.size.atReach ? reach : stop!, draft.size.amount);
+          const { sized } = riskAt(
+            when === null ? now : shifted(now, when),
+            order.side,
+            order.lossEntry ?? order.price,
+            draft.size.atReach ? reach : stop!,
+            draft.size.amount,
+          );
           if (!sized?.ok || dec(sized.size)! < dec(order.size)!) return CHANGED;
         }
         const set = settingMoved(f, now, wanted.changes);
         if (set) return set;
-        if (when === null && order.type === 'market' && (!f.best || !now.best || pastHalf(order.side, order.price, f.best, now.best))) return MOVED;
+        if (when === null && order.type === 'market' && (!f.best || !now.best || pastHalf(order.side, order.price, f.best, now.best)))
+          return MOVED;
         return first(judgeOpen(fixed, now).problems);
       },
     },
@@ -488,7 +495,11 @@ export const waitsThere = (when: string, exits: readonly ExitLeg[]): Pick<OrderI
   ...(exits.length > 0 ? { exitsOnFill: exits.map(([role, price]) => ({ role, price: canonical(price), source: 'mark' })) } : {}),
 });
 /** The order as the exchange holds it until the price gets there. */
-const whenWords = ({ side, type, size, price }: Pick<OpenOrder, 'side' | 'type' | 'size' | 'price'>, when: string, coin: string): string => {
+const whenWords = (
+  { side, type, size, price }: Pick<OpenOrder, 'side' | 'type' | 'size' | 'price'>,
+  when: string,
+  coin: string,
+): string => {
   const buys = side === 'buy';
   const how = type === 'market' ? `at market, at no ${buys ? 'more' : 'less'} than ${shown(price)}` : `at ${shown(price)} or better`;
   return `Once the price ${buys ? 'rises' : 'falls'} to ${shown(when)}: ${buys ? 'buy' : 'sell'} ${shown(size)} ${coin} ${how}. The exchange holds it and it goes by itself, also with this page closed.`;

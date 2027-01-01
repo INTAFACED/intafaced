@@ -1979,3 +1979,27 @@ describe('several targets', () => {
     expect([...document.querySelectorAll('button')].some((one) => one.textContent === '+ Another target')).toBe(false);
   });
 });
+
+// Catches: an entry that should wait at the exchange and is bought at once, one that waits on the wrong side after a turn, and a limit that isn't there.
+test('a stop entry waits past the price of now, turns with the side, and can have a limit', async () => {
+  await showTicket();
+  await press('stop entry');
+  const trigger = () => document.querySelector<HTMLInputElement>('[data-label="Trigger price"] input')!;
+  expect(trigger().value).toBe('101');
+  expect(document.querySelector('.whenNote')!.textContent).toContain(
+    'Buys by itself once the price rises there, also with this page closed.',
+  );
+  await act(async () => box().focus());
+  await typeIntoFocus('1000');
+  expect(asked.at(-1)).toMatchObject({ do: 'open', side: 'long', kind: 'market', when: '101' });
+  await press('+ Limit');
+  expect(asked.at(-1)).toMatchObject({ kind: 'limit', price: '101', when: '101' });
+  await press('− Limit');
+  await press('Sell / Short');
+  expect(trigger().value).toBe('99');
+  expect(asked.at(-1)).toMatchObject({ side: 'short', kind: 'market', when: '99' });
+  // Back at the market nothing waits any more.
+  await press('market');
+  expect(trigger()).toBeNull();
+  expect(asked.at(-1)).not.toHaveProperty('when');
+});

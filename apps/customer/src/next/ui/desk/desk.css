@@ -1861,6 +1861,11 @@
   & .method > button.active {
     color: var(--accent);
   }
+  & .whenNote {
+    display: block;
+    color: var(--soft);
+    line-height: 1.4;
+  }
   & .keptDraft .minor {
     margin: 0;
     padding: 3px 8px;

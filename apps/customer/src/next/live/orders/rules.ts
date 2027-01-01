@@ -715,7 +715,10 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   }
   /** It goes later: at its own price, or once the market gets to the one it waits for. */
   const later = rests || draft.when !== undefined;
-  const passed = draft.when === undefined && draft.kind === 'limit' && draft.lasts !== 'maker only' && price && meets ? passedWords(draft.side, price, meets) : null;
+  const passed =
+    draft.when === undefined && draft.kind === 'limit' && draft.lasts !== 'maker only' && price && meets
+      ? passedWords(draft.side, price, meets)
+      : null;
   if (passed) problems.push({ field: 'price', code: PASSED, words: passed, weight: 'warns' });
   // One that waits for a breakout gets in anywhere between that price and its limit, so a target lies past both.
   const reaching = draft.when !== undefined && draft.kind === 'limit' && price !== null && mark !== null && further(side, price, mark);
@@ -974,7 +977,17 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     const at = leg[0] === 'take_profit' && several ? aimed.findIndex((one) => canonical(one.at) === leg[1]) : -1;
     return at < 0 || aimed[at]!.size === canonical(size!) ? leg : [leg[0], leg[1], undefined, aimed[at]!.size];
   });
-  const order: OpenOrder = { side, type: draft.kind, size, price, exits: legs, rests: later, atStop, ending, ...(lossEntry ? { lossEntry } : {}) };
+  const order: OpenOrder = {
+    side,
+    type: draft.kind,
+    size,
+    price,
+    exits: legs,
+    rests: later,
+    atStop,
+    ending,
+    ...(lossEntry ? { lossEntry } : {}),
+  };
   const found = known.problems as readonly Found[];
   return { problems: found, order: found.some((one) => one.weight === 'stops') ? null : order, preview: known };
 }

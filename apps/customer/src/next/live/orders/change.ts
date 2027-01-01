@@ -206,7 +206,8 @@ export function planChange(draft: Change, f: Facts): Planned {
 function moveEntry(draft: Change, order: VenueOrder, f: Facts): Planned {
   const coin = coinOf(f.market.symbol);
   const id = order.venueClientOrderId!;
-  if (!waitsToEnter(order)) return no('next.not_here', 'Its price has come, so this order can no longer be moved. Cancel what is left of it.');
+  if (!waitsToEnter(order))
+    return no('next.not_here', 'Its price has come, so this order can no longer be moved. Cancel what is left of it.');
   if (f.owed === null)
     return no('next.stop_not_together', "What is to protect this order once it fills can't be read right now, so nothing is changed.");
   const was = order.trigger!.price;
