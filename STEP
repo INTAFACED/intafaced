@@ -1,16 +1,11 @@
-t = await home('laptop');
+t = await home('phone');
 const p = t.page ?? page;
-await p.evaluate(() => localStorage.setItem('if.speech', 'es'));
-await p.goto(new URL('/home', p.url()).href); await p.waitForTimeout(5000);
-const c = await p.locator('[data-row="line"]').boundingBox();
-for (const f of [0.84, 0.86]) { await p.mouse.move(c.x + c.width * f, c.y + c.height * 0.4); await p.waitForTimeout(600); }
-print('ES ' + (await p.locator('.line-told').innerText().catch(() => 'none')).replace(/\s+/g, ' '));
-await t.snap('hero-es');
-await p.evaluate(() => localStorage.setItem('if.speech', 'en'));
-await p.goto(new URL('/trade/futures?symbol=BTC-PERP', p.url()).href); await p.waitForTimeout(6000);
-const rows = p.locator('.level[data-price], [data-price="62000"], [data-price="57000"]').filter({ visible: true });
-print('rows', await rows.count());
-for (const v of ['62000', '57000']) {
-  const one = p.locator(`[data-price="${v}"]`).filter({ visible: true }).first();
-  if (await one.count()) { await one.hover(); await p.waitForTimeout(500); print(v, (await p.locator('.priceStudy').innerText().catch(() => 'none')).replace(/\s+/g, ' ')); await t.snap('study-' + v); }
+await p.goto(new URL('/coin/BTC', p.url()).href); await p.waitForTimeout(5000);
+const cv = p.locator('canvas.candles').filter({ visible: true }).first();
+const r = await cv.boundingBox();
+for (const f of [0.05, 0.9, 0.95]) {
+  await p.touchscreen.tap(r.x + r.width * 0.5, r.y + r.height * f); await p.waitForTimeout(1200);
+  const s = (await p.locator('.c-there').innerText().catch(() => 'no card')).replace(/\s+/g, ' ');
+  print(f, s);
+  if (/closes it/.test(s)) { await p.locator('.c-there').scrollIntoViewIfNeeded(); await t.snap('phone-there'); }
 }
