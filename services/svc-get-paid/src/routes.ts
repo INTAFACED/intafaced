@@ -85,7 +85,7 @@ export function registerRoutes(
   serve(call.OFFER_SIGN, ({ req, params, input }) => offers.signOffer(app, who(req.headers), { id: idOf(params), ...input }));
   serve(call.SALE_READ, ({ req, params }) => offers.readSale(app, who(req.headers), codeOf(params)));
   serve(call.BOOK_READ, ({ req, params }) => bookOf(app, who(req.headers).id, params));
-  serve(call.MOVED_READ, ({ req }) => movedOf(app, who(req.headers).id));
+  serve(call.MOVED_READ, ({ req }) => movedOf(app, who(req.headers)));
   serve(call.MEMBERS_READ, ({ req, params }) => offers.membersOf(app, who(req.headers), idOf(params)));
   serve(call.MEMBERS_BRING, ({ req, params, input }) => offers.bring(app, who(req.headers), { id: idOf(params), people: input.people }));
   serve(call.MEMBER_INVITE, ({ req, params }) => offers.inviteAgain(app, who(req.headers), idOf(params)));
