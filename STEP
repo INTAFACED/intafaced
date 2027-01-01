@@ -1,7 +1,9 @@
 t = await open('phone'); const p = t.page;
-const nav = async name => { await p.getByRole('button', { name, exact: true }).last().click(); await p.waitForTimeout(10000); };
-await nav('Activity'); await t.snap('p-un-activity');
-const act = await p.locator('body').innerText();
-await nav('Money'); await p.waitForTimeout(20000); await t.snap('p-un-money');
-const money = await p.locator('body').innerText();
-return [act.slice(0,500), money.replace(/0x[0-9a-fA-F….]{6,}/g,'0x…').slice(0,900)];
+const s = await p.locator('body').innerText();
+const i = s.search(/Month|month/);
+const out = [s.replace(/0x[0-9a-fA-F….]{6,}/g,'0x…').slice(-700)];
+const h = p.getByText(/Month by month|Reading your months|Your months/).last();
+if (await h.count()) { await h.scrollIntoViewIfNeeded(); await p.waitForTimeout(3000); }
+else { await p.mouse.wheel(0, 4000); await p.waitForTimeout(3000); }
+await t.snap('p-un-months');
+return out;
