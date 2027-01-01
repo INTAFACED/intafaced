@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","5","It's open, and 'Stop loss covers all 2.3451 ETH, at 1,581.3'. Good. The upcoming row says -$78.35 now, yet another number, but fine. I'm done."]);
+await globalThis.nc.do(print, ["report"]);
