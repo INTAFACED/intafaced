@@ -192,6 +192,21 @@ it('a wallet that has less by now is told so before it sends', async () => {
   expect(await w.no(seller, call.BACK_SEND, { params: { id } })).toBe('409 get_paid.not_enough');
 });
 
+// Catches: a seller who presses again and again at “can't see the network”, while their own money or limit stands in the way.
+it('says what stands in the way while the money isn’t free, and hands nothing out', async () => {
+  const { seller, came: pay } = await paid('cobbler');
+  const { id } = await signed(seller, pay.id, '20', '20');
+  const row = w.app.sql`given = ${id}`;
+  await w.app.sql`UPDATE payments SET asks = true WHERE ${row}`;
+  expect(await w.no(seller, call.BACK_SEND, { params: { id } })).toBe('503 get_paid.network_unseen');
+  await w.app.sql`UPDATE payments SET problem = 'money', no_code = 'money.not_enough' WHERE ${row}`;
+  expect(await w.no(seller, call.BACK_SEND, { params: { id } })).toBe('409 get_paid.not_enough');
+  await w.app.sql`UPDATE payments SET problem = 'paused', no_code = 'money.over_day' WHERE ${row}`;
+  expect(await w.no(seller, call.BACK_SEND, { params: { id } })).toBe('409 get_paid.over_day');
+  await w.app.sql`UPDATE payments SET asks = false, problem = NULL, no_code = NULL WHERE ${row}`;
+  expect((await look(seller, id)).send).not.toBeNull();
+});
+
 // Catches: real dollars given back before both founders have opened it.
 it('on every real network the lock refuses a refund before there is anything to sign, and before it is sent', async () => {
   const { seller, came: pay } = await paid('mason');

@@ -51,7 +51,7 @@ import type { ZodType } from 'zod';
 import { walletTypedData } from '../../../../features/trade/venue-api';
 import type { ApiResult } from '../../../../shared/api';
 import { beginsAt, isKeptBack, toGoOn, wrongToBuy, wrongToGiveBack, wrongToSend, wrongToStop, type Read } from '../../../get-paid/may-sign';
-import { asksSix, isSwapped, isTheirs, linkWith, scannedWith } from '../../../get-paid/whose';
+import { asksSix, isLarge, isSwapped, isTheirs, linkWith, scannedWith } from '../../../get-paid/whose';
 import { freeUsed, INVITE_USED, isAhead, isBought } from '../../../get-paid/words';
 import type { Live, Refused } from '../../../plug';
 import type { Done, GetPaidPart } from '../../../plug/rooms/get-paid';
@@ -257,7 +257,7 @@ export function createGetPaid(
             'next.swapped',
             'This page names another address than the seller gave. Nothing was signed. Ask the seller for a new code.',
           );
-        if (asksSix(page) && !isTheirs(page.leader.wallet, six))
+        if (asksSix(page, scannedWith(page.code)) && !isTheirs(page.leader.wallet, six))
           return no(
             'next.six',
             'Those aren’t the last 6 characters of the address this pays. Don’t pay before the seller has read them to you.',
@@ -372,7 +372,7 @@ export function createGetPaid(
     });
   /** At a till the buyer stands in front of the code, so a small sale asks the seller for nothing. Months go by another way, and nobody signs those. */
   const wantsSigning = ({ kind, amount }: Offer): boolean =>
-    kind !== 'member' && (kind !== 'sale' || asksSix({ kind, amount, sends: 'buyer' }));
+    kind !== 'member' && (kind !== 'sale' || isLarge({ kind, amount, sends: 'buyer' }));
   /** Their wallet says where the money goes, how much and for what. Without it the link works all the same, so a no changes nothing. */
   const signOffer = async (user: string, offer: Offer): Promise<Offer> => {
     const wallet = deps.address.read();
