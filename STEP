@@ -1,9 +1,6 @@
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
-await page.goto(new URL('/my/pay', page.url()).href); await nap(7000);
-await t.snap('pay-before');
-print(page.url(), (await page.locator('body').innerText()).slice(0, 900));
-await page.getByRole('button', { name: /limit/i }).first().click({ timeout: 5000 }).catch((e) => print('no limit button'));
-await nap(2500);
+await page.goto(new URL('/more/limits', page.url()).href); await nap(6000);
 await t.snap('limits');
-print('LIMITS', page.url(), (await page.locator('body').innerText()).slice(0, 1500));
+print('LIMITS', page.url(), (await page.locator('body').innerText()).slice(0, 1300));
+print((await page.locator('input').evaluateAll((a) => a.map((x) => `${x.getAttribute('aria-label')}/${x.placeholder}/${x.type}`))).join(' | '));
 print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(0, 900));
