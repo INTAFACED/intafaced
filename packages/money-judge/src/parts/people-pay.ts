@@ -7,7 +7,7 @@ import { claimTypedData } from '@intafaced/personal-pay-vault';
 import { lower, secondOf, type Block } from '@intafaced/pretend-chain';
 import type { Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { unitsOf, usd, type Book, type Deal } from '../book.js';
+import { unitsOf, usd, type Book, type Deal, type Ending, type Press } from '../book.js';
 import { Front, type Heard } from '../front.js';
 import type { Act, Part, PartKind, Town } from '../part.js';
 import { betweenServices, pretendKey, type Human } from '../people.js';
@@ -48,6 +48,7 @@ interface LinkOrder extends Order {
 const RUNNING = new Set<call.PaymentState>(['to_sign', 'asked', 'planned', 'sending', 'arrived', 'stopping', 'unclear']);
 
 export const PEOPLE_PAY: PartKind = {
+  name: PART,
   service: 'svc-personal-pay',
   asks: ['svc-money'],
   settings: ({ seed, people, usdc, folder, services }, node) => {
@@ -110,6 +111,67 @@ export class PeoplePay implements Part {
       },
     });
     this.acts = this.does();
+    people.onFreeze.push((who, is) => this.freezes(who, is));
+  }
+  /**
+   * What is due while they have frozen everything never goes by itself any more, only with a new yes: whoever got in may have signed it. What had been
+   * handed to the network before can't be called back.
+   */
+  private freezes(who: Human, is: boolean): void {
+    const { book } = this;
+    const now = BigInt(book.world.seconds);
+    for (const d of book.deals) {
+      if (d.part !== PART || d.who !== who) continue;
+      const isDue = d.validAfter + 60n < now;
+      // It writes down that it hands one in before it does. If it loses its power right then, nobody can know any more whether it did.
+      const mayBeOut = this.handed.has(d) || (d.signed && d.validAfter <= now + 60n);
+      if (mayBeOut) this.wentBefore.add(d);
+      // It had arrived. Only when its block is replaced is it out again, and then it had left before.
+      if (book.everUsed(d)) continue;
+      if (!is && mayBeOut && this.handed.has(d) && d.kind !== 'link' && !d.stopping) this.leftAlone.add(d);
+      if (!d.yes) continue;
+      if (!is && isDue && d.handing === 0 && !this.handed.has(d) && !d.stopping) this.mustWait.add(d);
+      // One whose time comes only after the freeze goes as it was to.
+      if (d.held !== 'surely') d.held = is || d.validAfter <= now + 60n ? 'maybe' : null;
+    }
+  }
+  private readonly handed = new Set<Deal>();
+  private readonly mustWait = new Set<Deal>();
+  /** Of these the page itself said that they had left before the freeze. */
+  private readonly saidLeft = new Set<Deal>();
+  /** Handed in before a freeze or while one began, as far as anybody can know. It can still arrive until its time is over, and nobody has to hand it in again. */
+  private readonly wentBefore = new Set<Deal>();
+  /** Those of them that we don't send again by ourselves, once they are back. */
+  private readonly leftAlone = new Set<Deal>();
+  handsIn(deal: Deal): void {
+    if (deal.part !== PART) return;
+    this.book.must(
+      '5 off',
+      !this.mustWait.has(deal) || deal.stopping,
+      () => `${deal.name} was due while everything of ${deal.who.key} was frozen, and went without a new yes`,
+    );
+    this.book.must(
+      '5 off',
+      !this.leftAlone.has(deal) || deal.stopping,
+      () => `${deal.name} had left before ${deal.who.key} froze everything, and was sent once more after it`,
+    );
+    this.handed.add(deal);
+    if (deal.who.frozen.now) this.wentBefore.add(deal);
+    this.book.asked(deal);
+  }
+  /** When the last answer to a signature for it came. What was asked before that can say how it was before. */
+  private readonly answered = new Map<Deal, number>();
+  private heldBack(deal: Deal, { name, began }: { name: string; began: number }): void {
+    const { book } = this;
+    if (deal.handing > 0 || (this.answered.get(deal) ?? 0) >= began || deal.held === 'surely') return;
+    book.must(
+      '4 receipts',
+      deal.who.frozen.between(deal.pressed?.from ?? began, Date.now()).includes(true),
+      () => `${name}: held back, and nothing was frozen`,
+    );
+    [deal.held, deal.yes, deal.no] = ['surely', false, 'held back'];
+    this.mustWait.delete(deal);
+    book.say(`${deal.name} is held back`);
   }
   private does(): Act[] {
     const { dice, people } = this.parts;
@@ -134,6 +196,13 @@ export class PeoplePay implements Part {
         weight: 12,
         does: some(
           () => this.pays.filter((p) => p.asked !== null),
+          (p) => this.goesOn(p),
+        ),
+      },
+      {
+        weight: 6,
+        does: some(
+          () => this.pays.filter((p) => p.deal.held === 'surely'),
           (p) => this.goesOn(p),
         ),
       },
@@ -189,7 +258,7 @@ export class PeoplePay implements Part {
       const body = () => ({ id, to, amount: usd(units), note: marker, ...(saw === undefined ? {} : { sawChange: saw }) });
       const heard = await this.front.ask(who, call.SENDS_CREATE, { body: body() });
       if (heard.is !== 'no' || heard.code !== 'personal_pay.name_changed' || dice.chance(0.3)) return heard;
-      saw = await this.sees(who, to);
+      saw = await this.sees(who, to, deal.payees);
       return this.front.ask(who, call.SENDS_CREATE, { body: body() });
     };
     const pay: Pay = { id, who, marker, deal, make, payId: id, made: false, asked: null };
@@ -197,16 +266,20 @@ export class PeoplePay implements Part {
     this.book.say(`${who.key} sends ${usd(units)} to ${to}, ${marker}`);
     return this.goesOn(pay);
   }
-  /** They look at a name that means somebody else now, and go on with it. */
-  private async sees(who: Human, typed: string): Promise<string | undefined> {
+  /** They look at a name that means somebody else now, and go on with it. So whoever had that name and is shown under another one is meant too. */
+  private async sees(who: Human, typed: string, payees: Human[]): Promise<string | undefined> {
     const heard = await this.front.ask(who, call.PEOPLE_LOOKUP, { at: { handle: typed } });
     const found = heard.is === 'yes' ? call.PEOPLE_LOOKUP.output.parse(heard.json) : null;
-    return found?.found === true ? found.changed?.sawChange : undefined;
+    if (found?.found !== true || found.changed === null) return undefined;
+    const now = this.parts.people.named(found.person.handle ?? '');
+    if (found.changed.what === 'renamed' && now?.names.has(typed) === true && !payees.includes(now)) payees.push(now);
+    return found.changed.sawChange;
   }
   /** The person goes on with it, from wherever it is: they get its words, look at them and sign. */
   async goesOn(pay: Pay): Promise<void> {
     const { dice, people } = this.parts;
     let words: Heard;
+    const began = Date.now();
     if (pay.asked === null) words = await pay.make();
     else {
       if (pay.payId === null) await this.overview(pay.who);
@@ -221,7 +294,7 @@ export class PeoplePay implements Part {
     if (words.is !== 'yes') return;
     pay.made = true;
     const { payment, paidTo, toSign } = call.SENDS_CREATE.output.parse(words.json);
-    this.heard(pay.who, payment, pay.deal);
+    this.heard(pay.who, payment, { deal: pay.deal, began });
     const to = people.withWallet(paidTo);
     const name = `${pay.who.key}'s ${pay.deal.name}`;
     this.book.must(
@@ -238,7 +311,10 @@ export class PeoplePay implements Part {
     // Between two presses a person can also think it over.
     if (toSign.length === 0 || dice.chance(0.08)) return;
     const signed = await this.signsPayments(pay.who, toSign, () => ({ deal: pay.deal, to: paidTo }));
-    await this.hands(pay.who, [pay.deal], { record: call.PAYMENT_SIGN, at: { id: payment.id }, body: { signatures: signed } });
+    // The same signature fits still. That they want it now has to be said beside it.
+    const payNow = payment.heldBack === true && dice.chance(0.6);
+    const body = { signatures: signed, ...(payNow ? { payNow } : {}) };
+    await this.hands(pay.who, [pay.deal], { record: call.PAYMENT_SIGN, at: { id: payment.id }, body });
   }
 
   /** Signs what it is given as the app does, after it has looked at every field of it. */
@@ -285,30 +361,44 @@ export class PeoplePay implements Part {
     {
       record,
       ...what
-    }: { record: typeof call.PAYMENT_SIGN | typeof call.REPEAT_SIGN | typeof call.LINK_SIGN; at: Record<string, string>; body: unknown },
+    }: { record: typeof call.PAYMENT_SIGN | typeof call.REPEAT_SIGN | typeof call.LINK_SIGN; at: Record<string, string>; body: object },
   ) {
     const { dice } = this.parts;
     const once = () => {
       const asked = this.book.world.newest;
-      for (const d of deals) [d.signed, d.no, d.handing] = [true, null, d.handing + 1];
+      const fresh = this.book.presses(deals);
+      const isNew = 'payNow' in what.body;
+      if (isNew) for (const d of deals) [d.held, d.agreed] = [null, null];
+      let press: Press | undefined;
       const done = (heard: Heard) => {
         // It is written down, and whoever keeps the promises hasn't said yes yet: that can still become a no.
         const text = heard.is === 'yes' ? JSON.stringify(heard.json) : '';
-        const waits = text.includes('"waitsFor":"service"') || text.includes('"state":"unclear"');
+        // Or it has become one since: then it stands there to be signed again, and nothing was agreed to.
+        const isUnsigned = text.includes('"state":"to_sign"');
+        const waits = isUnsigned || text.includes('"waitsFor":"service"') || text.includes('"state":"unclear"');
         for (const d of deals) {
           d.handing--;
+          this.answered.set(d, Date.now());
+          this.book.must(
+            '5 off',
+            heard.is !== 'yes' || waits || isNew || d.held !== 'surely',
+            () => `${d.name} was held back in a freeze, and got a yes from somebody who hadn't said that they want it now`,
+          );
           if (heard.is === 'yes' && !waits) d.yes = true;
           // It was true when it was said, unless something else for it was on its way at that moment.
           if (heard.is === 'no' && !d.yes && d.handing === 0) d.no = heard.code;
         }
-        if (heard.is === 'yes' && !waits) this.book.taken(who, asked, { what: deals[0]?.name ?? 'nothing', deals });
+        if (heard.is === 'yes' && !waits) {
+          this.book.taken(who, asked, { what: deals[0]?.name ?? 'nothing', deals });
+          this.book.agrees(fresh, press);
+        }
         // What became of each, as the answer says it.
         const states = heard.is === 'yes' ? [...JSON.stringify(heard.json).matchAll(/"state":"(\w+)"/g)].map(([, state]) => state) : [];
         this.book.say(
-          `${who.key} signed ${deals[0]?.name}: ${heard.is === 'no' ? heard.code : waits ? 'written down' : heard.is} ${states.join(' ')}`.trimEnd(),
+          `${who.key} signed ${deals[0]?.name}: ${heard.is === 'no' ? heard.code : isUnsigned ? 'to sign again' : waits ? 'written down' : heard.is} ${states.join(' ')}`.trimEnd(),
         );
       };
-      return this.front.ask(who, record, { ...what, done });
+      return this.front.ask(who, record, { ...what, goes: () => void (press = this.book.goes(deals)), done });
     };
     const answers = await Promise.all(dice.chance(0.12) ? [once(), once()] : [once()]);
     // Nobody answered: now and then they press again at once.
@@ -523,7 +613,7 @@ export class PeoplePay implements Part {
         ? await this.front.ask(by, call.PAYMENT_DECLINE, { at: { id: pay.payId }, body: { forGood: false } })
         : await this.front.ask(by, call.PAYMENT_WITHDRAW, { at: { id: pay.payId } });
     this.book.say(`${by.key} ends ${pay.deal.name}: ${heard.is === 'no' ? heard.code : heard.is}`);
-    if (heard.is === 'yes') this.heard(by, call.PAYMENT_READ.output.parse(heard.json), pay.deal);
+    if (heard.is === 'yes') this.heard(by, call.PAYMENT_READ.output.parse(heard.json), { deal: pay.deal, began: Date.now() });
   }
   /** Somebody who has nothing to do with it tries its id everywhere, with a signature of their own. */
   async snoop(): Promise<void> {
@@ -551,8 +641,8 @@ export class PeoplePay implements Part {
     const heard = await this.front.ask(who, record, { at: { id }, body });
     if (record === call.OUTCOME_READ) {
       const what = heard.is === 'yes' ? call.OUTCOME_READ.output.parse(heard.json).what : null;
-      this.book.must('7 private', what === null, () => `${who.key} learned that ${pay.deal.name} is a ${what}`);
-    } else this.book.must('7 private', heard.is !== 'yes', () => `${who.key} could ${record.name} ${pay.deal.name}, which isn't theirs`);
+      this.book.must('6 private', what === null, () => `${who.key} learned that ${pay.deal.name} is a ${what}`);
+    } else this.book.must('6 private', heard.is !== 'yes', () => `${who.key} could ${record.name} ${pay.deal.name}, which isn't theirs`);
   }
   /** The very same id with other terms has to be refused, and must never pay. */
   async otherTerms(pay: Pay): Promise<void> {
@@ -569,12 +659,13 @@ export class PeoplePay implements Part {
     const { book } = this;
     // Only what was promised before they asked has to be in it, and what came meanwhile may be.
     const before = [...book.deals].filter((d) => d.yes);
+    const began = Date.now();
     const heard = await this.front.ask(who, call.OVERVIEW_READ);
     if (heard.is !== 'yes') return;
     const seen = call.OVERVIEW_READ.output.parse(heard.json);
-    for (const p of [...seen.toAnswer, ...seen.sent, ...seen.received, ...seen.asked]) this.heard(who, p);
+    for (const p of [...seen.toAnswer, ...seen.sent, ...seen.received, ...seen.asked]) this.heard(who, p, { began });
     for (const b of seen.bills) {
-      for (const p of b.shares) this.heard(who, p);
+      for (const p of b.shares) this.heard(who, p, { began });
       const got = (states: readonly string[]) =>
         usd(b.shares.filter((p) => states.includes(p.state)).reduce((sum, p) => sum + unitsOf(p.amount), 0n));
       book.must(
@@ -583,8 +674,8 @@ export class PeoplePay implements Part {
         () => `the bill ${b.title} says ${b.collectedFinal} is there for good, and its shares ${got(['paid'])}`,
       );
     }
-    for (const r of seen.repeats) for (const { payment } of r.payments) this.heard(who, payment);
-    for (const l of seen.links) this.linkHeard(who, l);
+    for (const r of seen.repeats) for (const { payment } of r.payments) this.heard(who, payment, { began });
+    for (const l of seen.links) this.linkHeard(who, l, began);
     if (seen.free === null || seen.free === undefined || seen.standing.asOf === null) return;
     const [second, free] = [Date.parse(seen.standing.asOf) / 1000, unitsOf(seen.free)];
     if (second <= book.replaced) return;
@@ -607,7 +698,7 @@ export class PeoplePay implements Part {
   }
 
   /** One payment as this person reads it. */
-  heard(who: Human, p: call.Payment, known?: Deal): void {
+  heard(who: Human, p: call.Payment, { deal: known, began }: { deal?: Deal; began: number }): void {
     const { book } = this;
     const pay = this.pays.find(
       (x) => (x.who === who || x.asked?.by === who) && (x.payId === p.id || (x.asked?.by === who && x.id === p.id && p.kind === 'ask')),
@@ -616,10 +707,25 @@ export class PeoplePay implements Part {
       (x) => x.asked !== null && x.payId === null && x.who === who && p.from.me && (p.note === x.marker || p.bill?.title === x.marker),
     );
     if (asked !== undefined && (p.kind === 'ask' || p.kind === 'share')) asked.payId = p.id;
-    const deal = known ?? pay?.deal ?? asked?.deal ?? this.repeats.find((r) => r.who === who)?.deals.get(p.id);
+    const repeat = this.repeats.find((r) => r.who === who && r.deals.has(p.id));
+    const deal = known ?? pay?.deal ?? asked?.deal ?? repeat?.deals.get(p.id);
     const name = `${p.kind} ${p.note || p.bill?.title} as ${who.key} reads it`;
     if (deal !== undefined)
       book.must('4 receipts', unitsOf(p.amount) === deal.units, () => `${name}: ${p.amount}, and it is ${usd(deal.units)}`);
+    if (p.heldBack === true && deal?.who === who) {
+      this.heldBack(deal, { name, began });
+      // One time of a repeat that was held back is paid by itself.
+      if (repeat !== undefined && !this.pays.some((x) => x.deal === deal)) {
+        const make = () => this.front.ask(who, call.PAYMENT_WORDS, { at: { id: p.id }, body: {} });
+        this.pays.push({ id: p.id, who, marker: repeat.marker, deal, make, payId: p.id, made: false, asked: null });
+      }
+    }
+    if (p.waitsFor === 'left_before_freeze' && deal !== undefined)
+      book.must(
+        '4 receipts',
+        deal.who.frozen.between(deal.pressed?.from ?? 0, Date.now()).includes(true),
+        () => `${name}: said to have left before a freeze, and nothing was frozen`,
+      );
     if (p.state === 'arrived' || p.state === 'paid') this.arrived(p, { name, deal });
     const never = p.state === 'missed' || p.state === 'stopped' || p.state === 'declined' || p.state === 'withdrawn';
     if (never && p.final && deal !== undefined) deal.over ??= p.state;
@@ -641,12 +747,13 @@ export class PeoplePay implements Part {
       () => `${name}: paid for good, and the network ${where === null ? 'has no such payment' : 'can still take it back'}`,
     );
   }
-  private linkHeard(who: Human, l: call.Link): void {
+  private linkHeard(who: Human, l: call.Link, began: number): void {
     const { book } = this;
     const mine = this.links.find((x) => x.code === l.code);
     if (mine === undefined) return;
     const real = book.link(mine.deal.numbers[0], book.world.final);
     const name = `the link ${mine.marker} as ${who.key} reads it`;
+    if (l.heldBack === true && mine.who === who) this.heldBack(mine.deal, { name, began });
     book.must('4 receipts', unitsOf(l.amount) === mine.deal.units, () => `${name}: ${l.amount}, and it is ${usd(mine.deal.units)}`);
     if (l.state === 'collected') book.must('4 receipts', real?.state === 2, () => `${name}: collected for good, and it isn't`);
     // Never in, or out again: either way nobody can collect it.
@@ -670,11 +777,32 @@ export class PeoplePay implements Part {
         book.must('4 receipts', this.book.everPaid(pay.deal), () => `${pay.deal.name} is said to be paid, and no block ever held it`);
       if (answer === 'not_paid' && final) pay.deal.over ??= 'not paid';
       if (answer === 'not_paid' && !final)
-        book.must('9 a no is a no', !taken, () => `${pay.deal.name} was taken, and is said not to be paid, without a doubt`);
+        book.must('8 a no is a no', !taken, () => `${pay.deal.name} was taken, and is said not to be paid, without a doubt`);
     }
   }
 
   // ------------------------------------------------------------------ the end of the day
+
+  /**
+   * Who sends it writes that down first. If its power went right then, no node has it, and the page may still say that it left: too careful, and the money
+   * stays theirs.
+   */
+  endedBy(deal: Deal): Ending | undefined {
+    return this.wentBefore.has(deal) && (this.handed.has(deal) || this.saidLeft.has(deal))
+      ? { by: 'freeze', why: 'it had left before a freeze, and nobody sends it again' }
+      : undefined;
+  }
+  /** It had left before a freeze, so only its time ends it. */
+  private isLeft(one: call.Payment | call.Link): boolean {
+    if (one.state !== 'sending' || one.waitsFor !== 'left_before_freeze') return false;
+    const deal =
+      'code' in one
+        ? this.links.find((x) => x.code === one.code)?.deal
+        : (this.pays.find((x) => x.payId === one.id)?.deal ?? this.repeats.find((r) => r.deals.has(one.id))?.deals.get(one.id));
+    if (deal === undefined || !this.wentBefore.has(deal)) return false;
+    this.saidLeft.add(deal);
+    return true;
+  }
 
   /** What isn't settled although nothing goes wrong any more. */
   async unsettled(): Promise<string[]> {
@@ -686,10 +814,13 @@ export class PeoplePay implements Part {
       const running = [...seen.sent, ...seen.received, ...seen.repeats.flatMap((r) => r.payments.map((x) => x.payment))];
       for (const p of running)
         if (!p.final && p.state !== 'to_sign')
-          left.push(`${who.key}: ${p.kind} ${p.note || p.bill?.title} is ${p.state}, waits for ${p.waitsFor}`);
+          left.push(`${who.key}: ${p.kind} ${p.note || p.bill?.title} is ${this.isLeft(p) ? 'planned' : p.state}, waits for ${p.waitsFor}`);
       for (const l of seen.links)
-        if (!l.final && l.state !== 'to_sign' && l.state !== 'open') left.push(`${who.key}: link ${l.note} is ${l.state}`);
+        // What a freeze held back was never sent, so nothing is under way there. `linkHeard` has written down that it never may move.
+        if (!l.final && l.state !== 'to_sign' && l.state !== 'open' && l.heldBack !== true)
+          left.push(`${who.key}: link ${l.note} is ${this.isLeft(l) ? 'planned' : l.state}`);
     }
+    if (left.length === 0) await this.reading(this.parts.people.all);
     return left;
   }
   /** All is over: what they are told is all of what happened, and what was promised was kept. */

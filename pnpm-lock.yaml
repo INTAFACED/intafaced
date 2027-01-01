@@ -792,6 +792,9 @@ importers:
       '@intafaced/feature-test-kit':
         specifier: workspace:*
         version: link:../feature-test-kit
+      '@intafaced/get-paid-contract':
+        specifier: workspace:*
+        version: link:../get-paid-contract
       '@intafaced/money-contract':
         specifier: workspace:*
         version: link:../money-contract

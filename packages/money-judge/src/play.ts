@@ -1,10 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { startPostgres } from '@intafaced/feature-test-kit';
 import postgres from 'postgres';
+import { change, copyOf } from './changed.js';
+import { DayClock, turnDatabase, turnHere } from './clock.js';
 import { playDay, type Day } from './day.js';
 import { PARTS } from './parts/index.js';
 
@@ -34,21 +36,32 @@ if (network === undefined) throw new Error(`no network is called ${v.network}`);
 const [from, days, steps] = [Number(v.from), Number(v.days), Number(v.steps)];
 if (![from, days, steps].every(Number.isSafeInteger) || days < 1) throw new Error('--from, --days and --steps are whole numbers');
 
+turnHere();
 const server = await startPostgres('money-judge');
+const copies: string[] = [];
 const own = v.part.split(',').map((name, i) => {
   const kind = PARTS[name];
   if (kind === undefined) throw new Error(`no part is called ${name}: ${Object.keys(PARTS).join(', ')}`);
   const home = join(ROOT, 'services', kind.service);
+  const isOther = v.service !== undefined && (v.planted === undefined ? i === 0 : v.planted === name);
+  const built = isOther && v.service !== undefined ? resolve(v.service) : home;
+  const folder = kind.opens === undefined ? built : copyOf(built);
+  if (kind.opens !== undefined) {
+    copies.push(folder);
+    change(folder, kind.opens.name, kind.opens);
+  }
   return {
     kind,
     home,
-    folder: v.service !== undefined && (v.planted === undefined ? i === 0 : v.planted === name) ? resolve(v.service) : home,
+    folder,
     template: `template_${i}`,
   };
 });
 let some = '';
 for (const { home, template } of own) {
   some = await server.database(template);
+  const sql = postgres(some, { max: 1, onnotice: () => undefined });
+  await turnDatabase(sql).finally(() => sql.end());
   const made = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts'], {
     cwd: home,
     encoding: 'utf8',
@@ -59,30 +72,63 @@ for (const { home, template } of own) {
 const at = (name: string) => Object.assign(new URL(some), { pathname: `/${name}` }).href;
 const admin = postgres(at('postgres'), { max: 1, onnotice: () => undefined });
 
+/** What the service itself had written down about each payment: after a red day that says sooner than anything else why one never left. */
+const BOOKS = ['payments', 'promises', 'sends', 'refunds', 'elsewhere', 'payers'];
+const written = async (database: string): Promise<string[]> => {
+  const sql = postgres(database, { max: 1, onnotice: () => undefined });
+  try {
+    const tables = await sql<{ of: string; name: string }[]>`
+      SELECT table_schema AS of, table_name AS name FROM information_schema.tables WHERE table_name IN ${sql(BOOKS)}`;
+    const all = await Promise.all(
+      tables.map(async ({ of, name }) => {
+        const rows = await sql<{ row: Record<string, unknown> }[]>`SELECT to_jsonb(p) AS row FROM ${sql(of)}.${sql(name)} p`;
+        return rows.map(({ row }) => {
+          const some = Object.entries(row).filter(([, one]) => one !== null && !(typeof one === 'string' && one.length > 70));
+          return `written in ${of}.${name}: ${some.map(([key, one]) => `${key}=${typeof one === 'object' ? JSON.stringify(one) : String(one)}`).join(' ')}`;
+        });
+      }),
+    );
+    return all.flat();
+  } finally {
+    await sql.end();
+  }
+};
 const live = (line: string) => void process.stderr.write(`${(performance.now() / 1000).toFixed(1)} ${line}\n`);
 if (v.out !== undefined) mkdirSync(v.out, { recursive: true });
 const seeds = Array.from({ length: days }, (_, i) => from + i);
 const wrong: Day[] = [];
 const sum = { days: 0, deals: 0, moved: 0, calls: 0, starts: 0, ms: 0 };
+const went = new Map<string, [meant: number, paid: number]>();
 const began = Date.now();
 const worker = async (): Promise<void> => {
   for (let seed = seeds.shift(); seed !== undefined; seed = seeds.shift()) {
     if (v.first && wrong.length > 0) return;
     const parts = own.map(({ kind, folder, template }, i) => ({ kind, folder, template, name: `day_${seed}_${i}` }));
-    for (const { name, template } of parts) await admin.unsafe(`CREATE DATABASE ${name} TEMPLATE ${template}`);
+    const clock = new DayClock();
+    for (const { name, template } of parts) {
+      await admin.unsafe(`CREATE DATABASE ${name} TEMPLATE ${template}`);
+      await admin.unsafe(`ALTER DATABASE ${name} SET judge.clock = '${clock.file}'`);
+    }
     const day = await playDay({
       seed,
       steps,
+      clock,
       network,
       parts: parts.map(({ kind, folder, name }) => ({ kind, folder, database: at(name) })),
       ...(v.live ? { live } : {}),
     });
+    clock.end();
+    const kept = day.complaints.length === 0 ? [] : await Promise.all(parts.map(({ name }) => written(at(name))));
     for (const { name } of parts) await admin.unsafe(`DROP DATABASE ${name} WITH (FORCE)`);
     sum.days++;
     for (const key of ['deals', 'moved', 'calls', 'starts', 'ms'] as const) sum[key] += day[key];
+    for (const [part, [meant, paid]] of Object.entries(day.went)) {
+      const of = went.get(part) ?? [0, 0];
+      went.set(part, [of[0] + meant, of[1] + paid]);
+    }
     if (day.complaints.length > 0) wrong.push(day);
     if (day.complaints.length > 0 || v.log) {
-      const text = `${day.log.join('\n')}\n\n${day.told}\n`;
+      const text = [...day.log, '', day.told, ...kept.flat(), ''].join('\n');
       if (v.out !== undefined) writeFileSync(join(v.out, `day-${seed}.txt`), text);
       else process.stdout.write(text);
       for (const c of day.complaints) process.stdout.write(`day ${seed}, step ${c.step}, ${c.rule}: ${c.text}\n`);
@@ -95,9 +141,14 @@ try {
 } finally {
   await admin.end();
   await server.stop();
+  for (const copy of copies) rmSync(copy, { recursive: true, force: true });
 }
 process.stdout.write(
   `${sum.days} days, ${wrong.length} wrong${wrong.length > 0 ? ` (${wrong.map((d) => d.seed).join(', ')})` : ''}: ${sum.deals} payments meant, ${sum.moved} moved, ` +
     `${sum.calls} calls, ${sum.starts} starts, ${Math.round((Date.now() - began) / 1000)} s\n`,
 );
-process.exitCode = wrong.length > 0 ? 1 : 0;
+// Where nothing goes, nothing can go wrong: a stand-in that no longer answers what a service asks looks like many good days.
+const still = [...went].filter(([, [meant, paid]]) => (meant >= 100 && paid * 8 < meant) || (sum.days >= 30 && paid === 0));
+for (const [part, [meant, paid]] of still)
+  process.stdout.write(`This says nothing about ${part}: of ${meant} payments only ${paid} went.\n`);
+process.exitCode = wrong.length > 0 || still.length > 0 ? 1 : 0;
