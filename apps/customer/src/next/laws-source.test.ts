@@ -6051,11 +6051,11 @@ ui/desk/Commands.tsx
   .net → result
   .open → open
   .price → of
-  .title → short
   .visit → room ×2 | part ×2
   =a → state.ask
   =next → value ×2
   =payOut → out
+  =places → short ×2
   =whole → value
   Add .go → add#0:kind
   At the #, #about# stop loss from now → makes
@@ -6069,7 +6069,6 @@ ui/desk/Commands.tsx
   Size → size
   Whole position → whole
   className=<span → makes | other.makes | other | reach.makes | reach | whole
-  indicator chart study# → short
   name=<Pair → other ×2 | other.price | reach ×2 | reach.price
   name=At the #, #about# stop loss from now → at ×2
   …Back Esc Continue → ask.title | ask ×6 | x | wrong.words
@@ -6721,7 +6720,7 @@ ui/desk/chart/Chart.tsx
   VA → low | high
   aria-label=, not placed yet . Arrows move it, Enter reviews. → says | value
   className=<small → result
-  face=<Drop → value ×4 | toFixed·0 | round#0:value
+  face=<Drop → value ×4
   onChange=<input → target.value | target
   onChange=Words on the chart → target.value | target
   onChange=Your own interval → target.value | target
@@ -6746,12 +6745,17 @@ ui/desk/chart/Menus.tsx
   at → p
   onChange=Find an indicator or a market → target.value | target
   onClick=<button → add#0:s
+ui/desk/chart/OwnLine.tsx
+  onChange=Formula → target.value | target
+  onChange=Name of the indicator → target.value | target
 ui/desk/chart/PointActions.tsx
   =action → value
   =at → value.mark | value
   Est. after fees → all.makes
   Your waiting buys sells add → half.makes
   add → more
+ui/desk/chart/Sets.tsx
+  onChange=Name for the indicators on this chart → target.value | target
 ui/desk/chart/drawings.ts
   .by → by
   .list → told
@@ -6906,16 +6910,15 @@ ui/desk/chart/stage.ts
   () roundRect#0 → left
   () settle#0 → mark
   () settle#1 → to ×2
-  () short#0 → toFixed·0
   () show#0 → from
   () show#1 → to
   () stack#1 → min#0:GAP | min#1:max·1
   () thin#0 → last ×4
-  () toFixed#0 → max·1 | max#0:places | max·0 | max#1:min·10
+  () toFixed#0 → max·0 | max#1:min·10
   () toPixel#0 → price ×2
   () value#0 → min#1:y
   () zoom#1 → min#0:x | min#1:X
-  () → anchor ×8 | pickedStop | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | min·300 | money· | was | left ×3 | fall | picked ×6 | moved | free ×2 | drag.moved | drag.to | plug.waits ×2
+  () → anchor ×8 | pickedStop | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | min·300 | was | left ×3 | fall | picked ×6 | moved | free ×2 | drag.moved | drag.to | plug.waits ×2
   .as → quote.mark
   .at → min#0:bottom | max#0:top | max#1:y | max·6 | v
   .cash → v
@@ -6952,7 +6955,7 @@ ui/desk/chart/stage.ts
   =e → position.entry
   =end → min#0:until | min#1:to
   =ends → position.liquidation
-  =far → max#0:most | min#0:MOST | max·0
+  =far → max#0:most ×2 | min#0:MOST ×2 | min#1:own | max·0
   =figures → value ×2
   =fillStyle → last ×5 | fall ×6 | up | down
   =finest → hi ×2
@@ -6977,19 +6980,18 @@ ui/desk/chart/stage.ts
   =now → stands ×2 | quote.mark | drag.to | pencil.from | v
   =off → abs#0:value
   =other → to
+  =own → needs
   =ox → left
   =p → price
   =passed → max·1 ×2 | max#1:min·64 | min#1:last
   =pinch → abs#0:dy
   =place → max·0 ×2 | min#1:i
-  =places → min·8
   =price → price
   =put → max#0:most | max#1:finer.at
   =right → anchor ×2
   =room → min·34
   =seen → feed.whole | price ×2
   =share → size
-  =size → abs#0:v
   =stands → stands
   =step → p
   =strokeStyle → last ×2 | up | down
@@ -7024,16 +7026,11 @@ ui/desk/chart/steps.ts
   =h → max#0:h | max#1:h
   =l → min#0:l | min#1:l
 ui/desk/chart/studies.ts
-  = → max·0 ×3 | max#1:up ×2 | max#1:down
-  =down → max·0
-  =half → max·1
-  =inside → min#0:max | max#0:min | max#1:v
-  =k → min#0:most
-  =nameOf → short
-  =s → min#0:s | max#0:s
-  =up → max·0 | max#0:v
-  fit() → round#0:inside
-  hma() wma#1 → max·1
+  =figure → toFixed·0 | round#0:v
+  =places → min·8
+  =size → abs#0:v
+  loosely() toFixed#0 → max·1 | max#0:places
+  loosely() → money·
 ui/desk/chart/use-drawn.ts
   =drawings → value
 ui/desk/core.tsx
@@ -11492,6 +11489,7 @@ ui/phone/study-said.ts
   =key → plain#0:word
 ui/phone/study-stage.ts
   () drawImage#1 → max·0
+  () figure#1 → value
   () loose#0 → value
   () near#1 → left ×2
   () → picked | pointed | anchor
@@ -13436,12 +13434,14 @@ ui/desk/chart/Lines.tsx → 0 | 1
 ui/desk/chart/Menus.tsx → 0 | 2
 ui/desk/chart/PointActions.tsx → 1 | 0
 ui/desk/chart/chart-sets.feature.ts → 0 | 1
+ui/desk/chart/chart-sets.ts → 2 | 0
 ui/desk/chart/drawings.ts → 5 | 0
 ui/desk/chart/feed.ts → 3 | 2
 ui/desk/chart/marks.ts → 9 | 1
 ui/desk/chart/point.ts → 2 | 0
 ui/desk/chart/profile.ts → 2 | 0
-ui/desk/chart/stage.ts → 23 | 6
+ui/desk/chart/stage.ts → 23 | 5
+ui/desk/chart/studies.ts → 0 | 1
 ui/desk/core.tsx → 21 | 16
 ui/desk/drafts.ts → 11 | 0
 ui/desk/index.tsx → 14 | 6
