@@ -7,7 +7,7 @@ export default {
   never: [
     'Above the limit nothing is paid without the owner’s yes to that one payment. No answer is a no.',
     'Its holder learns nothing of the owner but the name.',
-    'A refund goes to the owner.',
+    'A refund goes to the owner, and only the owner and the shop read of it.',
     'Stop everything ends every shared card, also in a frozen account.',
   ],
   note: 'The owner’s word that ends it is signed when it is made, and kept.',
@@ -24,6 +24,7 @@ export default {
     'apps/customer/src/next/ui/rooms/card/asks.tsx',
     'services/svc-personal-pay/src/held-cards.ts',
     'services/svc-get-paid/src/wallet-card.ts',
+    'services/svc-get-paid/src/views.ts#movedOf',
     'services/svc-money/src/promises.ts',
     'packages/personal-pay-vault/contracts/MoreCards.sol',
   ],
