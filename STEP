@@ -27,10 +27,10 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
-// a stop our own server holds, made through the door the app's own key opens
 let auth = null; L.page.on('request', (r) => { const h = r.headers().authorization; if (h) auth = h; });
-await L.page.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await L.settle(); await kit.wait(1500);
-await sent(F.closeAll(L.page, 'SOL-PERP'));
-print('has key ' + Boolean(auth));
+await L.page.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await L.settle(); await sent(F.closeAll(L.page, 'ETH-PERP')).catch((e) => print(kit.why(e)));
+print(await L.long('XRP', 1000, { stop: false })); print(await held('XRP')); await kit.wait(1000);
+await everywhere('XRP', 'c14-bare');
 const call = (path, method, b) => L.page.evaluate(async ([p, m, a, d]) => { const r = await fetch(p, { method: m, headers: { authorization: a, 'content-type': 'application/json' }, ...(d && { body: JSON.stringify(d) }) }); return r.status + ' ' + (await r.text()).slice(0, 900); }, [path, method, auth, b]);
-print('LIST ' + await call('/api/v1/venue/protections?owner=' + (typeof user === 'function' ? user() : user), 'GET'));
+const p = (await rec('/positions')).find((x) => x.symbol === 'XRP-PERP');
+print('SET ' + await call('/api/v1/venue/protections', 'POST', { owner: (typeof user === 'function' ? user() : user), symbol: 'XRP-PERP', side: 'sell', kind: 'stop_market', quantity: p.size, amount: p.size, triggerPrice: '2', triggerSource: 'index', clientOrderId: 'walk6014a' }));
