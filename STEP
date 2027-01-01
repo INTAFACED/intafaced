@@ -1,6 +1,5 @@
 const m = await open('phone');
-print(JSON.stringify(await kit.venueMoney(m.user)).slice(0, 900));
-const b = await kit.venueBook(m.user);
-print(JSON.stringify(b.orders.filter((o) => o.symbol === 'SOL-PERP')).slice(0, 900));
-await page.getByRole('button', { name: 'SOL sold 1 Jan' }).click().catch(()=>{}); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).split('Which trade needs attention?').pop().match(/[\s\S]{0,100}(147\.\d+|Fee)[\s\S]{0,600}/)?.[0]);
+await m.page.goto('https://app.local-test.invalid/home'); await m.page.waitForTimeout(8000);
+const x = await m.page.locator('body').innerText();
+const i = x.indexOf('Since you left'); print(i >= 0 ? x.slice(i, i + 200) : 'NO SINCE CARD ' + x.slice(0, 600));
+await m.snap('since-left');
