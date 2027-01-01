@@ -1,5 +1,5 @@
-const main = async () => (await page.locator('body').innerText()).split('Volver a la caja').pop();
-await page.getByRole('textbox', { name: /En el enlace/ }).fill('1.200'); await page.getByRole('textbox', { name: /Por/ }).fill('Factura 12'); await page.waitForTimeout(3000);
-print('FORM', (await main()).slice(0, 800));
+const main = async () => (await page.locator('body').innerText()).split('Actividad').pop();
+await page.getByRole('button', { name: /Primero traé/ }).click(); await page.waitForTimeout(5000);
+print(page.url(), (await main()).slice(0, 1000));
 print(JSON.stringify(await kit.pressable(page)).slice(300, 900));
-await t.snap('es-short');
+await t.snap('es-bring');
