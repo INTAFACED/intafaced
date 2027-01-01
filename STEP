@@ -1,17 +1,5 @@
-const { own, friend, asks, more, till, hold, sale } = globalThis.all;
-await asks('30', 'Pan'); print('waits', (await till()).slice(50, 200));
-// A till left open on the card, before everything is stopped.
-const late = await kit.squash(friend.page.locator('main'));
-await own.page.goto('/uc/account'); await kit.wait(4000);
-await own.page.getByRole('button', { name: /^Somebody got in/ }).click(); await kit.wait(1500);
-const r = own.page.getByRole('region', { name: 'Unauthorized account access' });
-await r.getByLabel(/^Your password/).fill(own.who.password); await kit.wait(500);
-await hold(own, /^Hold to freeze account/);
-for (let i = 0; i < 15; i++) { await kit.wait(1500); if (!/Hold to freeze/.test(await kit.squash(own.page.locator('body')))) break; }
-print('owner', own.page.url(), (await kit.squash(own.page.locator('body'))).slice(0, 1400)); print(await own.snap('stopped'));
-await kit.wait(6000);
-print('friend till', await till()); print(await friend.snap('till-after-stop'));
-await friend.page.goto('/my/card'); await kit.wait(4000);
-print('friend card', await kit.squash(more(friend)));
-const code = await sale('2', 'Salt'); await friend.page.goto('/my/till/pay/' + code); await kit.wait(5000);
-print('friend new sale', await till());
+const { friend, more, till } = globalThis.all;
+await friend.page.getByRole('button', { name: 'Español' }).first().click(); await kit.wait(2500);
+print('sale', await till());
+await friend.page.goto('/my/card'); await kit.wait(4500);
+print('card', await kit.squash(friend.page.locator('main')));
