@@ -1,9 +1,7 @@
-t = await home('phone'); const p = t.page || page; const out = {};
-for (const [k,u] of [['borrow','/my/borrow'], ['savings','/my/savings'], ['pay','/my/pay'], ['card','/my/card'], ['getpaid','/my/get-paid'], ['ai','/my/ai'], ['payday','/my/payday'], ['tax','/money']]) {
-  await p.goto('https://app.local-test.invalid' + u); await p.waitForTimeout(3000);
-  await p.getByRole('button',{name:'Close this page'}).click({timeout:1500}).catch(()=>{});
-  if (await p.locator('.veil').count()) await p.keyboard.press('Escape'); await p.waitForTimeout(600);
-  await t.snap('ph-' + k);
-  out[k] = (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700);
-}
-return out;
+t = await home('laptop');
+const T = async () => (await page.locator('body').innerText()).replace(/^[\s\S]*?\nDesk\n/, '').replace(/\n+/g,' | ').slice(0,1500);
+await page.goto('https://app.local-test.invalid/my/savings'); await page.waitForTimeout(3500); if (await page.locator('.veil').count()) await page.keyboard.press('Escape');
+const before = await T();
+await page.getByRole('button', { name: 'Turn on savings' }).click(); await page.waitForTimeout(6000); await t.snap('sv1');
+const after = await T();
+return { before, after, press: (await kit.pressable(page)).slice(-500) };
