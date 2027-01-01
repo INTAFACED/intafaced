@@ -426,8 +426,8 @@ describe('cancelling the rest of an order that filled in part', () => {
     x.state.forced = '48500';
     owes(x, '0.4');
     const made = await reviewed(tab, cancel(id));
-    const near = 'the exchange would close this trade near 48,500';
-    expect(made.words).toContain(`are put back on the 0.4. T${near.slice(1)}, before your stop can fill.`);
+    const near = 'this trade would be liquidated near 48,500';
+    expect(made.words).toContain(`are put back on the 0.4. T${near.slice(1)}, before your stop loss can fill.`);
     const late = `refused: The stop loss at 48,000 stands on the 0.4 you keep, but ${near}, before it is reached.`;
     const answer = await sent(tab, made);
     expect(answer).toMatchObject({ result: 'accepted', protected: false });

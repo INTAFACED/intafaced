@@ -119,8 +119,7 @@ function tradeOf(p: Position): { readonly name: string; readonly more: string; r
         const { at, bare } = cover as { at: Dec; bare: Dec };
         return `It stays open. Its ${guard} at ${exactly(at)} closes only a part, and ${exactly(bare)} ${coin} has none. You can close it.`;
       },
-      late: () =>
-        `It stays open. It would be liquidated before its ${guard} at ${exactly((cover as { at: Dec }).at)}. You can close it.`,
+      late: () => `It stays open. It would be liquidated before its ${guard} at ${exactly((cover as { at: Dec }).at)}. You can close it.`,
       unsure: () =>
         `It stays open. Its ${guard} at ${exactly((cover as { at: Dec }).at)} lies at the exchange, but ${unsureSays(cover as Extract<Cover, { is: 'unsure' }>, guard)}. You can close it.`,
       fired: () => `Its ${guard} was reached, and the exchange is closing it.`,

@@ -285,8 +285,7 @@ export function verdictWords(a: FollowAnswer): string {
 /** What ended it before its time. Where the better end lies above what such an end leaves, it isn't sure that it came to that. */
 export function endedWords({ forcedAt, stoppedAt, mostLoss, money, between }: FollowAnswer): string {
   const likely = (leaves: Dec): string => (between !== null && cmp(between.most, leaves) > 0 ? ' most likely' : '');
-  if (forcedAt !== null)
-    return `Everything would${likely('0')} have been liquidated on ${shortDay(forcedAt)}: not enough margin left.`;
+  if (forcedAt !== null) return `Everything would${likely('0')} have been liquidated on ${shortDay(forcedAt)}: not enough margin left.`;
   return stoppedAt === null
     ? ''
     : `Your loss limit of ${percent(mostLoss)}${likely(sub(money, mul(money, mostLoss, 'floor')))} ended it on ${shortDay(stoppedAt)}.`;

@@ -1411,19 +1411,18 @@ export default {
     'Las ideas y las copias tienen su propio margen y también se pueden liquidar.',
   'Your {baseOf} {side} would be liquidated before its {stopNoun}': 'Tu {side} de {baseOf} se liquidaría antes de su {stopNoun}',
   'would be liquidated before its {stopNoun}': 'se liquidaría antes de su {stopNoun}',
-  Liquidation: 'Liquidación',
   'Without a {guard} only liquidation closes this trade. The possible loss is unknown right now.':
     'Sin un {guard}, solo la liquidación cierra esta operación. Ahora no se sabe cuánto puedes perder.',
   'the possible loss is unknown right now': 'ahora no se sabe cuánto puedes perder',
   'The exchange accepts prices between {shown} and {shown2} right now.': 'El exchange acepta ahora precios entre {shown} y {shown2}.',
   'The {named} stand on the {shown} you keep, but this trade would be liquidated near {shown2}, before they are all reached.':
-    'Las órdenes {named} quedan sobre los {shown} que mantienes, pero esta operación se liquidaría cerca de {shown2}, antes de alcanzarlas todas.',
+    'Los {named} están puestos sobre los {shown} con los que te quedas, pero esta operación se liquidaría cerca de {shown2}, antes de que se alcancen todos.',
   'The {named} stands on the {shown} you keep, but this trade would be liquidated near {shown2}, before they are all reached.':
-    'La orden {named} queda sobre los {shown} que mantienes, pero esta operación se liquidaría cerca de {shown2}, antes de alcanzarlas todas.',
+    'El {named} está puesto sobre los {shown} con los que te quedas, pero esta operación se liquidaría cerca de {shown2}, antes de que se alcancen todos.',
   'The {named} stands on the {shown} you keep, but this trade would be liquidated near {shown2}, before it is reached.':
-    'La orden {named} queda sobre los {shown} que mantienes, pero esta operación se liquidaría cerca de {shown2}, antes de alcanzarla.',
+    'El {named} está puesto sobre los {shown} con los que te quedas, pero esta operación se liquidaría cerca de {shown2}, antes de que se alcance.',
   'Once only {some} filled, the trade would be liquidated near {shown}, before your stop loss can fill.':
-    'Con solo {some} ejecutadas, la operación se liquidaría cerca de {shown}, antes de que tu stop loss se pueda ejecutar.',
+    'Cuando solo {some} se haya ejecutado, la operación se liquidaría cerca de {shown}, antes de que tu stop loss se pueda ejecutar.',
   'This trade would then be liquidated near {shown}, before your stop loss at {shown2} can fill.':
     'Esta operación se liquidaría entonces cerca de {shown}, antes de que tu stop loss a {shown2} se pueda ejecutar.',
   'This trade would be liquidated near {shown}, before your stop loss can fill.':

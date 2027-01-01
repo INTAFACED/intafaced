@@ -240,9 +240,7 @@ describe('what stands open', () => {
       ).find((one) => one.id === 'if everything moves');
     expect(all({})?.words).toBe('If everything falls 10%, you’d lose about $900.');
     expect(asked).toContainEqual(['SOL-PERP', 'BTC-PERP', 'ETH-PERP']);
-    expect(all({ unsure: true })?.words).toBe(
-      'If everything falls 10%, you’d lose about $900. Liquidation on the way can’t be ruled out.',
-    );
+    expect(all({ unsure: true })?.words).toBe('If everything falls 10%, you’d lose about $900. Liquidation on the way can’t be ruled out.');
     // Catches: a sum that is silent about an order nobody can count.
     expect(all({ opened: [{ market: 'SOL-PERP', profit: null, met: [], ends: null }] })).toBeUndefined();
     const gone = all({ worst: '-1000', positions: two.map(({ market }) => ({ market, profit: '-450', ends: 'liquidation' })) });
