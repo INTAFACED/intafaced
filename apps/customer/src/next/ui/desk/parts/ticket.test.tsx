@@ -1383,10 +1383,14 @@ test('the distances count from the limit, and from the trigger where there is on
   await press('−5%');
   expect(priceField('Auto-sell price').value).toBe('76');
   await press('stop entry');
-  // A trigger that isn't filled in is no price to count from.
+  // It starts a little past the price of now. One that was emptied is no price to count from.
+  const trigger = document.querySelector<HTMLInputElement>('[data-label="Trigger price"] input')!;
+  expect(trigger.value).toBe('101');
+  await act(async () => trigger.focus());
+  await typeIntoFocus('');
   await act(async () => priceField('Auto-sell price').focus());
   expect(distances()).toEqual([]);
-  await act(async () => document.querySelector<HTMLInputElement>('[data-label="Trigger price"] input')!.focus());
+  await act(async () => trigger.focus());
   await typeIntoFocus('200');
   await act(async () => priceField('Auto-sell price').focus());
   await press('−5%');
