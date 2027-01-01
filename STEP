@@ -1,3 +1,6 @@
-const p = t.page; await p.getByRole('button', { name: /^Show all/ }).click({ timeout: 8000 }); await p.waitForTimeout(600); const open = p.getByRole('button', { name: /Enter|type|any amount|sticker|no amount/i }); print('ALL', (await p.getByRole('button').allInnerTexts()).filter((x) => /·/.test(x) || /amount/i.test(x)).map((x) => x.replace(/\n/g, ' ')).join(' ; '));
-const at = globalThis.shopAt = async (name) => { await p.getByRole('button', { name }).first().click({ timeout: 8000 }); await p.waitForTimeout(2500); return (await bodyOf(p)).split('| Desk |').pop().slice(0, 700); };
-if (await open.count()) print('OPEN', await shopAt(/Enter|type|any amount|sticker|no amount/i));
+const p = t.page, page1 = async () => (await bodyOf(p)).split('| Desk |').pop().split('| Payment options')[0].slice(0, 800);
+await p.getByLabel(/Amount in SGD/).fill('160'); for (let i = 0; i < 20 && !/From savings|short|limit/.test(await page1()); i++) await p.waitForTimeout(500); await p.waitForTimeout(800);
+print('READ', await page1()); await t.snap('refill-read');
+const b = p.getByRole('button', { name: /^Hold to pay/ }).last(); print('CAN HOLD', await b.isEnabled());
+if (await b.isEnabled()) { await b.scrollIntoViewIfNeeded(); const x = await b.boundingBox(); await p.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(9000); print('PAID', await page1());
+await p.goto(B + '/my/savings'); let was = ''; for (let i = 0; i < 20; i++) { const s = (await bodyOf(p)).split('| Desk |').pop().slice(0, 170); if (s !== was) { print(i * 1.5 + 's', s); was = s; } await p.waitForTimeout(1500); } await t.snap('refill-after'); }
