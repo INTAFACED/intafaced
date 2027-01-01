@@ -95,7 +95,7 @@ const dollars = z.string().regex(/^\d+(?:\.\d+)?$/);
 /** What a shop shows at its till. It is sent as it was scanned: who is paid and how much is read from it by the partner that pays. */
 const shopCode = z.string().regex(/^[\x20-\x7e]{20,512}$/);
 const sampleCode =
-  '00020101021151440014ID.CO.QRIS.WWW0215ID00000000000020303UMI5204581453033605802ID5920Simulated Warung Dua6004UBUD63047A7E';
+  '00020101021151440014ID.CO.QRIS.WWW0215ID00000000000020303UMI5204581453033605802ID5920Simulated Warung Dua6004Ubud63042934';
 export const BANK_PAY_SHOP = defineProcedure({
   ...write,
   name: 'bank.bankPay.shop',
@@ -107,6 +107,7 @@ export const BANK_PAY_SHOP = defineProcedure({
       .object({
         payee: id,
         name: z.string(),
+        city: z.string(),
         tail: z.string().length(4),
         minor: unit.nullable(),
         // One bill, which can be paid once. `taken`: somebody has. `paid`: this person's own payment of it.

@@ -121,19 +121,17 @@ export function readShop(text: string): ScannedShop | null {
     (top.get('01') === '12' && !(scheme[0] === 'QRIS' && top.has('54')))
   )
     return null;
-  // A QRIS sticker can pair a national identifier with one domestic acquirer.
-  const second = accounts.find((a) => a !== primary);
+  // A QRIS sticker names the shop once for the whole country, in 51, and next to it every firm that may collect for it. All of them are kept.
+  const others = accounts.filter((a) => a !== primary);
   if (
-    second &&
-    (accounts.length !== 2 ||
-      primary.tag !== '51' ||
+    others.length &&
+    (primary.tag !== '51' ||
       scheme[0] !== 'QRIS' ||
-      !/^ID\.[A-Z0-9.]+$/.test(second.gui) ||
-      schemes[0][4].test(second.gui))
+      others.some((a) => a.tag > '45' || !/^ID\.[A-Z0-9.]+$/.test(a.gui) || schemes[0][4].test(a.gui)))
   )
     return null;
-  const recipient = second
-    ? [primary, second].map((a) => a.gui + ' ' + a.identifiers.join(' / ')).join(' · ')
+  const recipient = others.length
+    ? [primary, ...others].map((a) => a.gui + ' ' + a.identifiers.join(' / ')).join(' · ')
     : primary.identifiers.join(' / ');
   return shop({ scheme: scheme[0], currency: scheme[3], recipient }, [top.get('59'), top.get('54')]);
 }

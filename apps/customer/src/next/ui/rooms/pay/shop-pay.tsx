@@ -50,10 +50,13 @@ export function ShopPay({ engine, id, to, hold }: Props): JSX.Element {
   );
 }
 
-const Top = ({ title, press, words }: { title: string; press(): void; words: string }): JSX.Element => (
+const Top = ({ title, city, press, words }: { title: string; city?: string; press(): void; words: string }): JSX.Element => (
   <header>
     <Letter of={title.replace(/^Simulated /, '')} />
-    <h2>{title}</h2>
+    <h2>
+      {title}
+      {city ? <span>{city}</span> : null}
+    </h2>
     <button type="button" className="m-copy" onClick={press}>
       {words}
     </button>
@@ -187,7 +190,7 @@ function Ask({ bank, shop, code, to, hold, back }: Omit<BillProps, 'engine'> & {
     });
   return (
     <>
-      <Top title={shop.name} press={back} words="Cancel" />
+      <Top title={shop.name} city={shop.city} press={back} words="Cancel" />
       {shop.minor ? (
         <Sum>{rupiah(shop.minor)}</Sum>
       ) : (
@@ -277,7 +280,7 @@ function says(order: BankOrder): { readonly state: string; readonly means: strin
     case 'review':
       return { state: 'Not clear yet', means: 'We can’t tell whether the shop was paid. Don’t pay again. We’re checking this payment.' };
     default:
-      return { state: 'Checking', means: 'No answer from the shop’s side yet. Don’t pay again. The result shows here by itself.' };
+      return { state: 'Paying the shop', means: 'This can take a minute. Don’t pay again. The result shows here by itself.' };
   }
 }
 function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX.Element {

@@ -8,16 +8,16 @@ const shops = [
     id: 'ID0000000000001',
     token: 'shop_one',
     name: 'Simulated Kopi Satu',
-    city: 'JAKARTA',
+    city: 'Jakarta',
     about: 'A café bill. It can be paid once.',
     bill: '45000',
   },
-  { id: 'ID0000000000002', token: 'shop_two', name: 'Simulated Warung Dua', city: 'UBUD', about: 'A sticker. You type the amount.' },
+  { id: 'ID0000000000002', token: 'shop_two', name: 'Simulated Warung Dua', city: 'Ubud', about: 'A sticker. You type the amount.' },
   {
     id: 'ID0000000000003',
     token: 'shop_silent',
     name: 'Simulated Toko Tiga',
-    city: 'DENPASAR',
+    city: 'Denpasar',
     about: 'The answer gets lost on the way.',
     bill: '30000',
   },
@@ -25,7 +25,7 @@ const shops = [
     id: 'ID0000000000004',
     token: 'shop_closed',
     name: 'Simulated Toko Empat',
-    city: 'BANDUNG',
+    city: 'Bandung',
     about: 'This shop can’t be paid. Your dollars come back.',
     bill: '25000',
   },
@@ -89,7 +89,7 @@ export function readShopCode(code) {
   const bill = fields(all.get('62') ?? '')?.get('01');
   // A code for one payment names its amount and its bill. Without them nobody could tell two payments apart.
   if (minor === undefined || (!once && all.get('01') !== '11') || (once && (minor === null || !bill))) return null;
-  return { token: shop.token, name: shop.name, tail: shop.id.slice(-4), country: 'ID', currency: 'IDR', minor, once };
+  return { token: shop.token, name: shop.name, city: shop.city, tail: shop.id.slice(-4), country: 'ID', currency: 'IDR', minor, once };
 }
 const field = (tag, text) => tag + String(text.length).padStart(2, '0') + text;
 function write({ id, name, city }, bill, minor) {

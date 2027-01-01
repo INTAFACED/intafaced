@@ -12,6 +12,7 @@ const PAID: &str =
 struct Shop {
     token: String,
     name: String,
+    city: String,
     tail: String,
     /// Whole rupiah. Nothing: the customer types it.
     minor: Option<String>,
@@ -44,6 +45,7 @@ impl Bank {
         Ok(Some(Shop {
             token: field(&said, "token")?.to_owned(),
             name: field(&said, "name")?.to_owned(),
+            city: field(&said, "city")?.to_owned(),
             tail: field(&said, "tail")?.to_owned(),
             minor,
             once: yes("once"),
@@ -80,6 +82,7 @@ impl Bank {
             Json::obj([
                 ("payee", Json::str(payee)),
                 ("name", Json::str(shop.name)),
+                ("city", Json::str(shop.city)),
                 ("tail", Json::str(shop.tail)),
                 ("minor", or_null(shop.minor)),
                 ("once", Json::Bool(shop.once)),

@@ -1,4 +1,19 @@
 .rm .py-till {
+  /* Who gets the money is read before the hold, so it is never cut off. */
+  & > header h2 {
+    font-size: 21px;
+    line-height: 1.25;
+    font-weight: 570;
+    letter-spacing: -0.025em;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    & span {
+      display: block;
+      font-size: 15px;
+      letter-spacing: 0;
+      color: var(--w2);
+    }
+  }
   & > .rk-sum {
     font-variant-numeric: tabular-nums;
   }

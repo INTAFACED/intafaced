@@ -55,6 +55,14 @@ it('reads a QRIS code whose till asks for a tip or adds service, and refuses one
     expect(readShop(sign(id + bad))).toBeNull();
   expect(readShop(sign(field('26', account('br.gov.bcb.pix')) + '53039865802BR' + asks))).toBeNull();
 });
+it('keeps every firm that may collect for a shop, and the number the shop has in the whole country', () => {
+  const [one, two] = [field('26', account('ID.CO.ONE.WWW')), field('27', account('COM.TWO.WWW'))];
+  expect(readShop(sign(one + field('27', account('ID.CO.TWO.WWW')) + id))?.recipient).toBe(
+    'ID.CO.QRIS.WWW shop · ID.CO.ONE.WWW shop · ID.CO.TWO.WWW shop',
+  );
+  for (const bad of [one + two + id, one + field('46', account('ID.CO.TWO.WWW')) + id, one + field('27', account('ID.CO.QRIS')) + id])
+    expect(readShop(sign(bad))).toBeNull();
+});
 it('refuses corrupt, conflicting and ambiguous quotes', () => {
   expect(readShop(sign(id).replace('360', '361'))).toBeNull();
   for (const bad of [

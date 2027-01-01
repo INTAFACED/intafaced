@@ -12,7 +12,16 @@ import { ShopPay, scan } from './shop-pay.tsx';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T;
 const MARK = 'SIMULATED MONEY NOT A REAL PAYMENT';
-const shop: TillShop = { payee: 'p', name: 'Simulated Kopi Satu', tail: '0001', minor: '45000', once: true, taken: false, paid: null };
+const shop: TillShop = {
+  payee: 'p',
+  name: 'Simulated Kopi Satu',
+  city: 'Jakarta',
+  tail: '0001',
+  minor: '45000',
+  once: true,
+  taken: false,
+  paid: null,
+};
 const order = (stage: BankOrder['stage']): BankOrder => ({
   ...{ id: 'o', plan: 'sent', payee: 'p', shop: shop.name, minor: '45000', currency: 'IDR', debit: '282', fee: '0' },
   ...{ cadence: 'once', times: '1', number: '1', dueMs: '1798776000000', stage },

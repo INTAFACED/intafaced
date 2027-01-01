@@ -78,6 +78,7 @@ export interface BankHome {
 export interface TillShop {
  payee:string;
  name:string;
+ city:string;
  tail:string;
  /** Whole rupiah. Null: whoever pays types it. */
  minor:string|null;
