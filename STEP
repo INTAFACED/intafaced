@@ -1,6 +1,1 @@
-const tx = async (p = page) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
-globalThis.B2 = await kit.openTester({ size: 'laptop' }); const q = B2.page ?? B2; print(Object.keys(B2).join(','));
-await q.waitForTimeout(3000); await B2.go?.('/money'); await q.waitForTimeout(2500);
-await q.getByRole('button', { name: 'People' }).first().click({ timeout: 4000 }).catch((e) => print('people ' + e.message.slice(0, 100))); await q.waitForTimeout(2000);
-await q.getByRole('button', { name: 'Let others find me' }).first().click({ timeout: 4000 }).catch((e) => print('find ' + e.message.slice(0, 200))); await q.waitForTimeout(2500);
-const a = await tx(q); print((a.match(/@[a-z_0-9]+/g) ?? []).join(',')); print(a.slice(a.indexOf('Between you'), a.indexOf('Between you') + 300));
+globalThis.S2 = await kit.another('laptop', 'second'); print('second ' + S2.user);
