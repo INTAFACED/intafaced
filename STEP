@@ -1,3 +1,3 @@
 const p = await home('phone'); await open('phone'); const pg = p.page ?? page
-await pg.getByRole('option',{name:/Pay people, wallets and merchants/}).click(); await pg.waitForTimeout(5000); await p.snap('pay-room')
+await pg.getByRole('button',{name:'Pay',exact:true}).first().click(); await pg.waitForTimeout(5000); await p.snap('pay-room')
 return (await pg.locator('body').innerText()).slice(0,600)
