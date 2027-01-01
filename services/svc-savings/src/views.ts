@@ -91,6 +91,8 @@ const percent = (millionths: bigint): string => {
   return part === '' ? `${whole}` : `${whole}.${part}`;
 };
 
+const UNSAID = { spokenFor: null, spokenBy: null } as const;
+
 export async function overviewOf(app: App, person: PersonRow | null): Promise<Overview> {
   const { settings, network, sql } = app;
   const base = {
@@ -113,7 +115,7 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
       free: null,
       freeAt: null,
       coming: null,
-      spokenFor: null,
+      ...UNSAID,
       savings: null,
       rate: null,
       next: null,
@@ -145,7 +147,7 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
       .map((row) => moveView(app, row, counted)),
   };
   if (picture === null)
-    return { ...shown, asOf: null, state: stateUnseen(plan), canSignStop: false, spokenFor: null, savings: null, rate: null, next: null };
+    return { ...shown, asOf: null, state: stateUnseen(plan), canSignStop: false, ...UNSAID, savings: null, rate: null, next: null };
   const { head, pool } = picture;
   const state = stateOf(app, picture);
   const isOn = state === 'on' || state === 'starting';
@@ -166,7 +168,7 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
     asOf: { block: head.newest.number.toString(), at: toInstant(head.newest.time) },
     state,
     canSignStop: plan !== undefined && plan.off_at !== null && plan.stop_signature === null && plan.number >= picture.lowest,
-    spokenFor: spoken,
+    ...(spoken ?? UNSAID),
     savings: holdingOf(app, picture),
     rate:
       pool === null

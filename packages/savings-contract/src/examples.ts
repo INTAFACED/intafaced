@@ -49,6 +49,7 @@ const on: Overview = {
   freeAt: T0,
   coming: '0',
   spokenFor: '0',
+  spokenBy: [],
   savings: holding(),
   rate: { percent: '3.3', paidBy: 'practice', poolHas: '100802.18', poolLent: '66529.43' },
   next: null,
@@ -91,7 +92,7 @@ export const overviews = {
     moves: [move(1, 'sending', { way: 'out', because: 'off', amount: '802.181243' }), move(60, 'done')],
   },
   /** The network can't be seen. No sum is said, and none is nothing. */
-  unseen: { ...on, asOf: null, free: null, freeAt: null, coming: null, spokenFor: null, savings: null, rate: null },
+  unseen: { ...on, asOf: null, free: null, freeAt: null, coming: null, spokenFor: null, spokenBy: null, savings: null, rate: null },
   /** Their wallet is one of another app, and savings only belong to one of ours. */
   noWallet: {
     ...on,
@@ -103,6 +104,7 @@ export const overviews = {
     freeAt: null,
     coming: null,
     spokenFor: null,
+    spokenBy: null,
     savings: null,
     rate: null,
     moves: [],
