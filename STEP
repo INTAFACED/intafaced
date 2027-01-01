@@ -1,4 +1,7 @@
-await page.getByRole('dialog',{name:'Buy BTC'}).getByRole('button',{name:'Close'}).first().click().catch(()=>page.keyboard.press('Escape')); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/^Ethereum 0\.001|^Ethereum\s/}).last().click(); await page.waitForTimeout(5000);
-const d = page.getByRole('dialog').last(); print((await d.innerText()).replace(/\n+/g,' · ').slice(0,1200)); print(await d.locator('button,input').evaluateAll(a=>a.map(b=>(b.innerText||b.placeholder||b.ariaLabel||'').replace(/\n/g,' ')+(b.disabled?' (off)':'')).join(' | ')));
-await t.snap('eth');
+let d = page.getByRole('dialog').last();
+await d.getByRole('button',{name:'Buy',exact:true}).first().click().catch(()=>d.getByText('Buy',{exact:true}).first().click()); await page.waitForTimeout(3000);
+d = page.getByRole('dialog').last();
+const w = d.getByText('From my wallet'); print('wallet choice: '+await w.count());
+if (await w.count()) { await w.first().click(); await page.waitForTimeout(3000); }
+print((await d.innerText()).replace(/\n+/g,' · ').slice(0,1300));
+await t.snap('eth-wallet');
