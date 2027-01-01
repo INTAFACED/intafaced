@@ -1,4 +1,7 @@
-const p = globalThis.mm2.t.page;
-await p.getByRole('button',{name:'Sign in'}).click(); await p.waitForTimeout(4000);
-await globalThis.mm2.t.snap('q4-signin');
-return [new URL(p.url()).pathname, (await p.locator('[role=dialog]').last().innerText().catch(()=>'-')).replace(/\n+/g,' | ').slice(0,500), await kit.pressable(p).then(x=>JSON.stringify(x).slice(0,900))];
+const m = globalThis.mm2; const p = m.t.page;
+await p.getByRole('button',{name:'Wallet',exact:true}).click(); await p.waitForTimeout(4000);
+const asked=[];
+for(let i=0;i<5;i++){ const a=await m.asks(); if(!a){ await p.waitForTimeout(2500); const again=await m.asks(); if(!again) break; } asked.push(String(await m.yes()).slice(0,120).replace(/0x[0-9a-fA-F]{6,}/g,'0x…')); await p.waitForTimeout(3000); }
+await p.waitForTimeout(5000);
+await m.t.snap('q5-wallet-in');
+return [asked, new URL(p.url()).pathname, (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,500), await kit.pressable(p).then(x=>JSON.stringify(x).slice(0,600))];
