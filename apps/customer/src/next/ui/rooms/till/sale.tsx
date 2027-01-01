@@ -428,7 +428,7 @@ function Pay({
               <Sign of="card" />
             </i>
             <span>
-              <b>{one.name ? <bdi>{one.name}</bdi> : say('Card •• {tail}', { tail: one.tail })}</b>
+              <b>{one.name ? <bdi translate="no">{one.name}</bdi> : say('Card •• {tail}', { tail: one.tail })}</b>
               <small>
                 {one.frozen
                   ? say('Wallet card frozen')
