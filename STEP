@@ -1,9 +1,13 @@
 const q=ph.page; const out=[];
+for(let i=0;i<4;i++){ await q.getByRole('button',{name:'Close this page'}).last().click({timeout:2000}).catch(()=>{}); await ph.draws(8); }
+await q.getByRole('button',{name:'Done'}).first().click({timeout:1000}).catch(()=>{});
+await q.getByRole('button',{name:'Markets',exact:true}).click().catch(()=>{}); await ph.draws(10);
+await q.getByRole('button',{name:/^XRP/}).first().click(); await ph.draws(12);
+await q.getByRole('button',{name:/^Long/}).first().click(); await ph.draws(15);
+await q.getByLabel('Size',{exact:true}).fill('300'); await ph.draws(5);
+const tr=q.getByLabel('Trailing stop'); if(!(await tr.isChecked().catch(()=>false))) await q.getByText('Trailing stop').first().click(); await ph.draws(8);
 await q.getByLabel('Stop loss distance').fill('2'); await ph.draws(10);
-await ph.snap('g8-trail');
-await q.getByRole('button',{name:'Review'}).click(); await ph.draws(15);
-const b=await q.locator('body').innerText(); const i=b.lastIndexOf('Review order'); out.push(b.slice(i,i+600));
-const k=q.getByRole('button',{name:'Hold to long SOL'}); await k.scrollIntoViewIfNeeded(); await k.hover(); await q.mouse.down(); for(let j=0;j<22;j++){await ph.draws(5); await new Promise(r=>setTimeout(r,120));} await q.mouse.up(); await ph.draws(30); await new Promise(r=>setTimeout(r,5000)); await ph.draws(20);
-const bk=await kit.venueBook(ph.user); out.push(JSON.stringify(bk.orders.filter(o=>o.symbol.startsWith('SOL')))+' '+JSON.stringify(bk.positions.map(p=>[p.symbol,p.size??p.amount])));
-await ph.snap('g9-sent');
+await q.getByRole('button',{name:'Review'}).click(); await ph.draws(15); await new Promise(r=>setTimeout(r,4000)); await ph.draws(30);
+await ph.snap('g10-trailreview');
+const b=await q.locator('body').innerText(); const i=b.lastIndexOf('Review order'); out.push(b.slice(i,i+500));
 return out.join('\n');
