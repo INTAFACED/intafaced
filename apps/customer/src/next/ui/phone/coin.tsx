@@ -184,7 +184,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     ends: Act[] = owned
       ? [
           [
-            `${held ? 'Move' : 'Set'} ${market ? `auto-sell of your ${a.symbol}` : 'auto-sell'}`,
+            `${held ? 'Move' : 'Set'} ${market ? `stop loss of your ${a.symbol}` : 'stop loss'}`,
             { k: 'exit', id: a.id, market: owned, what: 'stop' },
             held || read !== 'known' || market ? '' : 'main',
           ],
@@ -488,7 +488,7 @@ function Tools({
   return (
     <>
       <div className="c-tools">
-        <button type="button" aria-label="Tell me at a price" onClick={tell}>
+        <button type="button" aria-label="Set price alert" onClick={tell}>
           <Sign of="bell" />
         </button>
         <button

@@ -374,13 +374,13 @@ const andStop = (state: ReturnType<typeof coverOf>['is'], side: Side): string =>
   const guard = stopNoun(side);
   switch (state) {
     case 'part':
-      return `, with an ${guard} for only a part of it`;
+      return `, with a ${guard} for only a part of it`;
     case 'late':
-      return `, with an ${guard} that comes after its liquidation`;
+      return `, with a ${guard} that comes after its liquidation`;
     case 'fired':
       return `, its ${guard} fired`;
     case 'none':
-      return `, without an ${guard}`;
+      return `, without a ${guard}`;
     default:
       return '';
   }

@@ -8,6 +8,7 @@
 import type { Live, MarketId, Plug } from '../../plug.ts';
 import type { Alert } from '../../plug/markets.ts';
 import type { MoneyDraft, MoneyReviewed, Move } from '../../plug/money.ts';
+import { PUSH_NEEDS_CODE } from '../../plug/person.ts';
 import type { Answer, Ask as Proving, PersonOrder, Proof } from '../../plug/person.ts';
 import type { Rest, RestOrder } from '../../plug/rest.ts';
 import type { Room } from '../house.ts';
@@ -136,7 +137,7 @@ function after(s: Seen, a: Answer, at?: string): Do {
     case 'asks':
       return prove(s, a.ask);
     case 'refused':
-      if (a.code === 'push_needs_code' && s.plug.person) {
+      if (a.code === PUSH_NEEDS_CODE && s.plug.person) {
         const p = s.plug.person;
         return {
           to: 'ask',
@@ -988,7 +989,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           t.id === 'app'
             ? 'Take this device’s permission to trade back'
             : t.id === 'stops'
-              ? 'Take back the permission for auto-sell and targets'
+              ? 'Take back the permission for stop loss and targets'
               : `Take the permission to trade back from ${(p.devices && val(p.devices.read()))?.list.find((d) => d.id === t.device)?.name ?? 'another device'}`,
           'revoke end remove away agent session stop trading from for me lost phone device',
           { do: 'stop trading for me', id: t.id },
@@ -1007,8 +1008,8 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     if (p.telling)
       one(
         'telling',
-        'What we tell you',
-        'notifications notify messages mail push telegram text alerts tell me',
+        'Notifications',
+        'notifications notify messages mail push telegram text alerts tell me what we tell you',
         room(s, 'account', 'telling'),
       );
     const by2 = { app: 'in the app', email: 'by mail', push: 'on this device', sms: 'by text message', telegram: 'on Telegram' } as const;
@@ -1020,7 +1021,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           here ? 'Turn off alerts on this device' : 'Allow alerts on this device',
           'notifications push alerts tell me device warnings',
           person(s, { do: 'tell me by', way: 'push', to: here ? null : 'this-device' }, 'Alerts on this device'),
-          'A trade in danger, orders that fill, your alerts',
+          'Position risk, fills and price alerts',
         );
       }
     for (const a of tell?.about ?? [])

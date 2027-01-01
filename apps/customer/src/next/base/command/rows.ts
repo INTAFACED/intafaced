@@ -1656,7 +1656,7 @@ const ALSO: Readonly<Record<string, string>> = {
   'cancel market': 'remove delete all orders',
   add: 'more double increase',
   half: 'half off reduce',
-  stop: 'stop loss sl auto-sell auto-close protect change',
+  stop: 'stop loss sl auto-sell auto-close auto sell auto close protect change',
   target: 'take profit tp change',
   'drop stop': 'remove delete cancel no sl',
   'drop target': 'remove delete cancel no tp',
@@ -2094,9 +2094,9 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       }
       act(
         'alert',
-        'Tell me at a price…',
+        'Set price alert…',
         say(t.market, (n) => `alert ${n} `),
-        { also: 'alert notify notification' },
+        { also: 'alert notify notification tell me at a price' },
       );
       act('what if', 'What if it moves…', { to: 'line', text: `what if ${typable(t.market, names.by)} -10` });
       const watchingNow = val(plug.watchlist.read());
@@ -2156,9 +2156,9 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       );
       act(
         'alert',
-        'Tell me at a price…',
+        'Set price alert…',
         say(m, (n) => `alert ${n} `),
-        { also: 'alert notify notification' },
+        { also: 'alert notify notification tell me at a price' },
       );
       act('what if', 'What if it moves…', { to: 'line', text: `what if ${m ? typable(m, names.by) : id} -10` });
       act(

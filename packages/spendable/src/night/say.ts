@@ -5,9 +5,8 @@ import type { Repair, Row, ShrinkOffer, TightenedStop } from './rows.js';
 import { ONE, must, shortName, type Amount, type MarketId, min, sum } from './sums.js';
 import { names, num, pct, some } from './words.js';
 
-export const guardWord = (dir: 1 | -1): 'auto-sell' | 'auto-close' => (dir === 1 ? 'auto-sell' : 'auto-close');
-export const groupGuard = (rows: readonly { pos: { dir: 1 | -1 } }[]): 'auto-sell' | 'auto-close' =>
-  rows.length > 0 && rows.every((r) => r.pos.dir === 1) ? 'auto-sell' : 'auto-close';
+export const guardWord = (_dir: 1 | -1): string => 'stop loss';
+export const groupGuard = (_rows: readonly { pos: { dir: 1 | -1 } }[]): string => 'stop loss';
 
 export const WORDS = {
   answer: {
@@ -17,8 +16,7 @@ export const WORDS = {
     'cant tell': 'I can’t tell.',
   } satisfies Record<Answer['is'], string>,
   nothing: 'Nothing is open.',
-  market:
-    'An auto-sell or auto-close fills at the market, at most 10% past its price. When a price leaps further than that at once, it may not fill.',
+  market: 'A stop loss fills at the market, at most 10% past its price. When a price leaps further than that at once, it may not fill.',
   works: { todo: 'Stop it, or wait until it is done.' },
 };
 
@@ -33,7 +31,7 @@ function whatIsWrong(r: Row): string {
   const guard = guardWord(r.pos.dir);
   switch (r.what) {
     case 'small stop':
-      return `The ${name} ${r.outs.length === 1 ? `${guard} covers` : `${guard}s cover`} only ${num(min(r.open.size, sum(r.outs.map(({ size }) => size))))} of ${num(r.open.size)}.`;
+      return `The ${name} ${r.outs.length === 1 ? `${guard} covers` : `${guard}es cover`} only ${num(min(r.open.size, sum(r.outs.map(({ size }) => size))))} of ${num(r.open.size)}.`;
     case 'late stop':
       if (r.upTo === null && beforeForcedNow(r))
         return `The ${name} ${guard} is only just ahead of the forced close, and a day of fees can put the forced close first.`;
@@ -82,7 +80,7 @@ function called(id: MarketId, among: readonly MarketId[]): string {
 const about = (a: Amount, { market }: Row): string => `${num((a / ONE + 1n) * ONE, 0)} ${market.money}`;
 function cantSay(r: Row, which: string, block: Block | null): string {
   const guard = guardWord(r.pos.dir);
-  const can = `I can’t say at which price an ${guard} on ${which}`;
+  const can = `I can’t say at which price a ${guard} on ${which}`;
   if (block === null) return `${can} holds. Check it at the exchange.`;
   const all = names(block.who);
   if (block.why === 'margin') return `${can} holds, because I can’t judge its margin. Check it at the exchange.`;
@@ -104,9 +102,9 @@ function whatToDo(r: Row, { among, repair, short, block, fit, alone, crowded, pa
     const name = shortName(r.open.market);
     const each = parts === null ? '' : `${split} of ${num(parts.each)} ${name}`;
     const cancel = `${crowded ? 'cancel some of the 1,000 waiting orders, and ' : ''}`;
-    return `First make ${which} smaller, to ${num(fit)} ${name} at the most, because the market takes no more at once. Then ${cancel}set an ${guard} (stop loss) for all of it at ${num(repair.price)}${each}${repair.instead ? `, and cancel ${old}` : ''}.${holds ? '' : ` Also add ${more}.`} For more than that I can’t say at which price an ${guard} fills.`;
+    return `First make ${which} smaller, to ${num(fit)} ${name} at the most, because the market takes no more at once. Then ${cancel}set a ${guard} for all of it at ${num(repair.price)}${each}${repair.instead ? `, and cancel ${old}` : ''}.${holds ? '' : ` Also add ${more}.`} For more than that I can’t say at which price a ${guard} fills.`;
   }
-  const set = `${which}, set an ${guard} (stop loss) for the whole position at ${num(repair.price)}${split}${repair.instead ? `, and cancel ${old}` : ''}.`;
+  const set = `${which}, set a ${guard} for the whole position at ${num(repair.price)}${split}${repair.instead ? `, and cancel ${old}` : ''}.`;
   if (holds) return `${first} ${set}`;
   // Without the money the exchange would close it before this stop.
   if (r.forced !== null && BigInt(r.pos.dir) * (repair.price - r.forced) <= 0n)
@@ -122,9 +120,9 @@ export function paidWords(orders: readonly PublicOrder[]): { words: string; todo
 export const missingWords = (r: Row, how: About): Pick<Reason, 'words' | 'todo'> => ({ words: whatIsWrong(r), todo: whatToDo(r, how) });
 const namesOf = (rows: readonly Row[]): string => names(rows.map((r) => r.open.market));
 export const togetherWords = (rows: readonly Row[]): string =>
-  `If ${namesOf(rows)} leap against you together, the exchange can close you before the ${groupGuard(rows)}s do.`;
+  `If ${namesOf(rows)} leap against you together, the exchange can close you before the ${groupGuard(rows)}es do.`;
 export const togetherTodo = (short: Amount | null, r: Row, rows: readonly Row[] = [r]): string => {
-  const g = `${groupGuard(rows)}s`;
+  const g = `${groupGuard(rows)}es`;
   return short === null
     ? `Move the ${g} nearer, or make a position smaller.`
     : `Move the ${g} nearer, make a position smaller, or add about ${about(short, r)}.`;
@@ -140,7 +138,7 @@ export function togetherTightenTodo(stops: readonly TightenedStop[], loss: Amoun
   const lossNote = `new loss about ${about(loss, r)}`;
   const more = short === null ? '' : `, or add about ${about(short, r)}`;
   const g = groupGuard(rows);
-  return `Move ${stops.length === 1 ? g : `${g}s`} closer (${list}; ${lossNote})${more}.`;
+  return `Move ${stops.length === 1 ? g : `${g}es`} closer (${list}; ${lossNote})${more}.`;
 }
 export function togetherShrinkTodo(shrink: ShrinkOffer, { rows, short }: Together): string {
   const r = must(rows[0]);
@@ -151,7 +149,7 @@ export function togetherShrinkTodo(shrink: ShrinkOffer, { rows, short }: Togethe
       ? `Close ${which}`
       : `Make ${which} smaller by ${pct(shrink.share)} (${num(shrink.close)} ${shortName(shrink.market)})`;
   const more = short === null ? '' : `, or add about ${about(short, r)}`;
-  return `Moving the ${groupGuard(rows)}s closer isn’t enough. ${action}${more}.`;
+  return `Moving the ${groupGuard(rows)}es closer isn’t enough. ${action}${more}.`;
 }
 export function opensWords(orders: readonly PublicOrder[]): string {
   const all = names(orders.map(({ coin }) => coin));
@@ -190,8 +188,8 @@ export function lineOf({ is, why, doubts, open, waits, rows = [], bare }: Line):
       return missingLine(why, bare);
     case 'go':
       return open === 1
-        ? `Your position has an ${g} in time, even if it fills at the worst price the exchange allows.`
-        : `All ${open} positions have an ${g} in time, even if each fills at the worst price the exchange allows.`;
+        ? `Your position has a ${g} in time, even if it fills at the worst price the exchange allows.`
+        : `All ${open} positions have a ${g} in time, even if each fills at the worst price the exchange allows.`;
     default:
       return emptyLine(waits);
   }

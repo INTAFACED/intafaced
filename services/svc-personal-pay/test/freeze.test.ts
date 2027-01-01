@@ -31,6 +31,25 @@ const after = (nth: number, who: Human, then: () => unknown) => {
   let asked = 0;
   w.freezeAsked = (id) => void (id === who.id && ++asked === nth && then());
 };
+/**
+ * They sign, and nobody answers us until that is done. So from there on only whoever sends it asks: once before it is made ready, and a second time as the
+ * last thing before it goes. `act` runs after that answer was given and before it is heard.
+ */
+const askedToSend = async (who: Human, sign: () => Promise<unknown>, { nth, act }: { nth: 1 | 2; act: () => unknown }) => {
+  w.freezeAsked = (id) => void (id === who.id && (w.freezeSilent = true));
+  await sign();
+  let asked = 0;
+  const heard = new Promise<void>((done) => {
+    w.freezeAsked = async (id) => {
+      if (id !== who.id || ++asked !== nth) return;
+      w.freezeAsked = null;
+      await act();
+      done();
+    };
+  });
+  w.freezeSilent = false;
+  await heard;
+};
 const words = async (from: Human, to: string, amount: string) => {
   const id = randomUUID();
   const { toSign } = await w.ok(from, call.SENDS_CREATE, { body: { id, to, amount, note: '' } });
@@ -247,10 +266,8 @@ it('what went out a moment before says that it can’t be called back', async ()
   const [gil, hal] = [await w.person('gil', { dollars: 20 }), await w.person('hal')];
   const pay = await words(gil, 'hal', '5');
   await w.chain.automine(false);
-  // The first question is for signing, the second before it is made ready. The third is the last before it goes, and they freeze it after that answer.
-  after(3, gil, () => w.frozen.add(gil.id));
-  await w.ok(gil, call.PAYMENT_SIGN, pay);
-  const said = await until('it to say so', () => w.payment(gil, pay.id), { good: (p) => p.waitsFor !== null });
+  await askedToSend(gil, () => w.ok(gil, call.PAYMENT_SIGN, pay), { nth: 2, act: () => w.frozen.add(gil.id) });
+  const said = await w.payment(gil, pay.id);
   expect(said).toMatchObject({ state: 'sending', waitsFor: 'left_before_freeze', can: ['stop'] });
   await both();
   expect((await w.payment(gil, pay.id)).waitsFor).toBe('left_before_freeze');
@@ -259,6 +276,96 @@ it('what went out a moment before says that it can’t be called back', async ()
   await until('it to arrive', () => got(gil, hal), { good: (all) => all.length === 1 });
   await both();
   expect(await got(gil, hal)).toHaveLength(1);
+});
+
+// Catches: "on its way, usually under a minute" about a payment that stays because its account is frozen, or "nothing of it has gone out" about one that did.
+it.each(['stays', 'has gone'])('the moment somebody freezes it, what was on its way says that it %s', async (how) => {
+  const one = how === 'stays' ? 'a' : 'b';
+  const [lea, tom] = [await w.person(`lea_${one}`, { dollars: 60 }), await w.person(`tom_${one}`)];
+  const first = await newLink(lea, '1');
+  await w.ok(lea, call.LINK_SIGN, first);
+  await w.until('the first link to be open', () => w.link(lea, first.code), 'open');
+  const [pay, link] = [await words(lea, `tom_${one}`, '5'), await newLink(lea, '7')];
+  const claim = await claimOf(tom, first);
+  await w.chain.automine(false);
+  await w.ok(lea, call.PAYMENT_SIGN, pay);
+  await w.ok(lea, call.LINK_SIGN, link);
+  await w.ok(tom, call.LINK_COLLECT, claim);
+  const { sql } = w.app;
+  const codes = [link.code, first.code];
+  const out = () =>
+    sql<{ tx: Hex | null; problem: string | null }[]>`
+      SELECT sent_tx AS tx, problem FROM payments WHERE given = ${pay.id} UNION ALL SELECT sent_tx, problem FROM links WHERE code IN ${sql(codes)}`;
+  await until('all three to be out', out, { good: (all) => all.every(({ tx, problem }) => tx !== null && problem === null) });
+  // No round of ours touches them now, and nothing troubles them.
+  const left = how === 'has gone';
+  const at = new Date(Date.now() + 3_600_000);
+  const rest = async () => {
+    await sql`UPDATE payments SET sent_at = ${at}, problem = NULL, sent_tx = CASE WHEN ${left} THEN sent_tx END WHERE given = ${pay.id}`;
+    await sql`UPDATE links SET sent_at = ${at}, problem = NULL, sent_tx = CASE WHEN ${left} THEN sent_tx END WHERE code IN ${sql(codes)}`;
+  };
+  // Once more after whatever was still at it.
+  await rest();
+  await both();
+  await rest();
+  const reads = async () => {
+    const all = await w.ok(lea, call.OVERVIEW_READ);
+    const ofLinks = codes.map((code) => all.links.find((l) => l.code === code));
+    const alone = [await w.payment(lea, pay.id), await w.link(lea, link.code), await w.link(lea, first.code)];
+    return [all.sent.find((p) => p.id === pay.id), ...ofLinks, ...alone].map((it) => `${it?.state} ${it?.waitsFor}`);
+  };
+  const say = (why: string | null) => ['sending', 'sending', 'leaving', 'sending', 'sending', 'leaving'].map((state) => `${state} ${why}`);
+  expect(await reads()).toEqual(say(null));
+  w.frozen.add(lea.id);
+  expect(await reads()).toEqual(say(left ? 'left_before_freeze' : 'frozen'));
+  // Whoever collects it hears nothing of somebody else's freeze.
+  expect((await w.link(tom, first.code)).waitsFor).toBe(null);
+});
+
+// Catches: "nothing of it has gone out", read in the very moment before it goes: whoever believes that pays once more.
+it.each([
+  [1, 'frozen'],
+  [2, 'left_before_freeze'],
+] as const)('frozen right after question %i of whoever sends it, it says "%s", and that is what happens', async (nth, says) => {
+  const [ola, rex] = [await w.person(`ola_${nth}`, { dollars: 20 }), await w.person(`rex_${nth}`)];
+  const pay = await words(ola, `rex_${nth}`, '5');
+  let said: unknown;
+  const act = async () => {
+    w.frozen.add(ola.id);
+    // Read before our service hears that answer, and acts on it.
+    said = (await w.payment(ola, pay.id)).waitsFor;
+  };
+  await askedToSend(ola, () => w.ok(ola, call.PAYMENT_SIGN, pay), { nth, act });
+  expect(said).toBe(says);
+  await both();
+  // What stayed can be paid with a new yes, because it is certain that it never went out.
+  if (says === 'frozen') expect(await w.payment(ola, pay.id)).toMatchObject({ state: 'to_sign', heldBack: true, waitsFor: null });
+  w.frozen.clear();
+  await both();
+  expect(await got(ola, rex)).toEqual(says === 'frozen' ? [] : [usd(5)]);
+});
+
+// Catches: a payment that goes after its stop was taken, because the last question about a freeze was still out.
+it('stopped while it is asked for the last time, it isn’t sent', async () => {
+  const [zoe, kai] = [await w.person('zoe', { dollars: 20 }), await w.person('kai')];
+  const [pay, link] = [await words(zoe, 'kai', '5'), await newLink(zoe, '7')];
+  const stop = async () => {
+    const { toSign } = await w.ok(zoe, call.PAYMENT_STOP_WORDS, { at: pay.at });
+    await w.ok(zoe, call.PAYMENT_STOP, { at: pay.at, body: await w.sign(zoe, toSign) });
+  };
+  const takeBack = async () => {
+    const { toSign } = await w.ok(zoe, call.LINK_BACK_WORDS, { at: link.at });
+    await w.ok(zoe, call.LINK_TAKE_BACK, { at: link.at, body: await w.sign(zoe, toSign) });
+  };
+  await askedToSend(zoe, () => w.ok(zoe, call.PAYMENT_SIGN, pay), { nth: 2, act: stop });
+  await until('it to be stopped', () => w.payment(zoe, pay.id), { good: (p) => p.transaction !== null });
+  expect(await got(zoe, kai)).toEqual([]);
+  await askedToSend(zoe, () => w.ok(zoe, call.LINK_SIGN, link), { nth: 2, act: takeBack });
+  await both();
+  expect(await w.chain.transfers(zoe.wallet.address, w.app.network.vault)).toEqual([]);
+  await w.chain.finish();
+  await w.until('it to be stopped for good', () => w.payment(zoe, pay.id), 'stopped');
+  expect([await got(zoe, kai), await w.balance(zoe)]).toEqual([[], usd(20)]);
 });
 
 // Catches: "nothing was sent" because one node no longer knows a payment that another one still has, and a payment that we send again by ourselves.
@@ -292,7 +399,11 @@ it.each(['arrives', 'is left alone'])('what was handed in and forgotten by a nod
   await w.ok(ria, call.PAYMENT_SIGN, pay);
   await w.ok(ria, call.LINK_SIGN, link);
   const handedIn = await until('both to be handed in', outOf, { good: (all) => all.every(({ tx }) => tx !== null) });
-  const calls = await Promise.all(handedIn.map(({ tx }) => w.chain.read.getTransaction({ hash: tx ?? '0x' })));
+  // It is written down a moment before the network gets it.
+  const onNetwork = () => Promise.all(handedIn.map(({ tx }) => w.chain.read.getTransaction({ hash: tx ?? '0x' }).catch(() => null)));
+  const calls = (await until('the network to have both', onNetwork, { good: (all) => all.every((one) => one !== null) })).flatMap(
+    (one) => one ?? [],
+  );
   w.frozen.add(ria.id);
   // Whatever was on its way out when they froze it is out by the second turn.
   await turn();

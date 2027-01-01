@@ -14,10 +14,11 @@ import { abs, add, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { did } from '../../base/command/did.ts';
 import { STOP_SAYS, atStop, winsAt, endLabel, onLine, sinceAt } from '../../base/exits.ts';
-import { stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
+import { stopCap, stopNoun } from '../../base/stop-words.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { LOSS_LEVERAGE } from '../../base/loss.ts';
 import { startsAt, stopFor } from '../../base/their-stop.ts';
+import { useWhileOpen } from '../../base/tell-here.ts';
 import { marginStore, readMargin, ticketOptions, ticketTerms } from '../../base/ticket-terms.ts';
 import { useLive } from '../../base/use-live.ts';
 import { beginReview } from '../../base/warm-review.ts';
@@ -66,7 +67,7 @@ import { costs, gets, makes } from '../columns/cents.ts';
 import { plainly } from '../columns/number.ts';
 import { useMarginForm, type End as Ending, type Way } from '../columns/margin.ts';
 import { baseOf, known } from '../columns/trail.ts';
-import { Condition, KINDS } from '../alerts/later.ts';
+import { Condition, KINDS, TellInside } from '../alerts/later.ts';
 import { Lens } from './parts.tsx';
 import { others, useShown } from './stage-lines.ts';
 import { Could, TradeCard, Usual } from './stage-own.tsx';
@@ -1247,9 +1248,9 @@ function One({
         }
       >
         <Lens<'stop' | 'target'>
-          label="Which end"
+          label="Edit exit"
           of={[
-            ['stop', stopFormLabel(p.coin ? 'coin' : p.side)],
+            ['stop', 'Edit stop loss'],
             ['target', 'Target'],
           ]}
           on={what}
@@ -1349,7 +1350,7 @@ function One({
           {p.fired
             ? `Its ${stopNoun(p.coin ? 'coin' : p.side)} fired, and ${stillGoes({ side: p.side, fired: p.fired }, a?.symbol ?? id, (x) => many(x, 8))}. A new ${stopNoun(p.coin ? 'coin' : p.side)} is for what is left by then.`
             : isWithout({ stop: p.stop, fired: p.fired, guardsRead: p.read })
-              ? `${withoutStop(dangers, { market, value: p.value, coin: p.coin, side: p.side })} ${p.coin ? 'We watch the price for you' : `An ${stopNoun(p.side)} stays at the exchange`}, even with this page closed.`
+              ? `${withoutStop(dangers, { market, value: p.value, coin: p.coin, side: p.side })} ${p.coin ? 'We watch the price for you' : `A ${stopNoun(p.side)} stays at the exchange`}, even with this page closed.`
               : `Its ${stopNoun(p.coin ? 'coin' : p.side)} can’t be read right now, so it may have one already.`}
         </Say>
       ) : null}
@@ -1523,7 +1524,12 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
     mark = known(useLive(plug.quote(market)))?.mark,
     [text, set] = useState<string | null>(at ?? null),
     [note, write] = useState(''),
-    [said, tell] = useState<{ words: string; good: boolean } | null>(null),
+    [said, tell] = useState<{
+      words: string;
+      good: boolean;
+      /** An alert stands: how it reaches them is said behind it. */ alert?: true;
+    } | null>(null),
+    opened = useWhileOpen(plug),
     [took, gone] = useState(false),
     [saves, save] = useState(false),
     [kind, choose] = useState('price'),
@@ -1581,8 +1587,9 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
       'refused' in r
         ? { words: r.words, good: false }
         : {
-            words: `Set. You hear from us when ${a?.name ?? id} ${r.way === 'up' ? 'rises' : 'falls'} to ${priced(m, r.price)}.`,
+            words: `Set. You hear from us when ${a?.name ?? id} ${r.way === 'up' ? 'rises' : 'falls'} to ${priced(m, r.price)}`,
             good: true,
+            alert: true,
           },
     );
   };
@@ -1645,7 +1652,9 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
           <div role="status" className="alert-said">
             <Say warn={!said.good} lead={said.good}>
               {said.words}
+              {said.alert ? `${opened}.` : null}
             </Say>
+            {said.alert ? <TellInside plug={plug} market={market} /> : null}
           </div>
           <Press press={() => tell(null)}>Set another</Press>
         </>
@@ -1660,7 +1669,11 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
           }}
           done={(x) => {
             gone(false);
-            tell({ words: `Set. You hear from us: ${a?.name ?? id}, ${x.on?.says ?? `at ${priced(m, x.price)}`}.`, good: true });
+            tell({
+              words: `Set. You hear from us: ${a?.name ?? id}, ${x.on?.says ?? `at ${priced(m, x.price)}`}`,
+              good: true,
+              alert: true,
+            });
           }}
         />
       ) : null}
@@ -1698,9 +1711,13 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
               {saves ? (
                 <Say>Being saved. It doesn’t watch yet.</Say>
               ) : said ? (
-                <Say warn={!said.good} lead={said.good}>
-                  {said.words}
-                </Say>
+                <>
+                  <Say warn={!said.good} lead={said.good}>
+                    {said.words}
+                    {said.alert ? `${opened}.` : null}
+                  </Say>
+                  {said.alert ? <TellInside plug={plug} market={market} /> : null}
+                </>
               ) : null}
             </div>
           )}

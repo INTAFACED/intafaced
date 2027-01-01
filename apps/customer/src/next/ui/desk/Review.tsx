@@ -206,7 +206,7 @@ const Liquidation = ({ v }: { v: Preview }) => (
   </Pair>
 );
 const SetAside = ({ v, sums }: { v: Preview; sums: ShownOpenSums }) => (
-  <Pair name="Set aside">
+  <Pair name="Reserved">
     {cash(shownShort(v.before).marginUsed)} → {cash(sums.marginUsedAfter)}
   </Pair>
 );
@@ -559,9 +559,9 @@ function Confirm({
     );
   };
   const reviewSide = draftExitSide(d, current?.side, m?.kind === 'spot');
-  const reviewGuard = reviewSide ? stopNoun(reviewSide) : 'auto-exit';
-  const reviewGuardCap = reviewSide ? stopCap(reviewSide) : 'Auto-exit';
-  const reviewNoStop = reviewSide ? noStopStatus(reviewSide) : 'No auto-exit';
+  const reviewGuard = reviewSide ? stopNoun(reviewSide) : 'stop loss';
+  const reviewGuardCap = reviewSide ? stopCap(reviewSide) : 'Stop loss';
+  const reviewNoStop = reviewSide ? noStopStatus(reviewSide) : 'No stop loss';
   return (
     <>
       {sealed.changed?.map((change, i) => (
@@ -576,7 +576,7 @@ function Confirm({
         <button type="button" className="offer" disabled={turning} onClick={swap}>
           <span>
             {cover!.taken
-              ? `Leave the added ${units(cover!.adds)} without an ${reviewGuard}`
+              ? `Leave the added ${units(cover!.adds)} without a ${reviewGuard}`
               : 'Cover the added ' + units(cover!.adds) + ' too'}
           </span>
           {letters && (
@@ -616,7 +616,7 @@ function Confirm({
             {stays && (
               <Pair
                 name={
-                  (several ? `${reviewGuardCap}s` : `${reviewGuardCap} ${price(stays)}`) +
+                  (several ? `${reviewGuardCap}es` : `${reviewGuardCap} ${price(stays)}`) +
                   (part ? ' · what it covers' : told('stop', ' · est.'))
                 }
               >
@@ -656,7 +656,7 @@ function Confirm({
               </Pair>
             )}
             {adds && !part && atStop(v) != null && (
-              <Pair name={several || !stands || cmp(stands, at!) !== 0 ? `Whole position at its ${reviewGuard}s` : 'Whole position'}>
+              <Pair name={several || !stands || cmp(stands, at!) !== 0 ? `Whole position at its ${reviewGuard}es` : 'Whole position'}>
                 <span className={tone(atStop(v))}>{makes(atStop(v))}</span>
               </Pair>
             )}
@@ -700,7 +700,7 @@ function Confirm({
               name={
                 left.stop
                   ? several && d.do === 'close'
-                    ? `${reviewGuardCap}s` + told('stop', ' · est.')
+                    ? `${reviewGuardCap}es` + told('stop', ' · est.')
                     : `${reviewGuardCap} ${price(left.stop)}` + told('stop', ' · est.')
                   : reviewGuardCap
               }
@@ -1166,15 +1166,17 @@ function Receipt({
   const title = failed
     ? 'Check each result'
     : partial
-      ? 'Partly filled'
+      ? 'Partially filled'
       : d.do === 'open'
         ? filled
-          ? 'Trade filled'
+          ? 'Order filled'
           : rest
             ? d.when
-              ? 'Waiting for price'
-              : 'Limit order placed'
-            : 'No fill confirmed'
+              ? 'Order placed · Waiting for trigger'
+              : 'Order placed · Waiting to fill'
+            : early
+              ? 'Checking fill…'
+              : 'Can’t confirm the fill yet. Check open orders.'
         : d.do === 'close'
           ? filled
             ? became === 'closed'
@@ -1300,6 +1302,8 @@ function Receipt({
                 'Not requested'
               ) : waitingStop ? (
                 'Awaiting fill'
+              ) : early && !rest ? (
+                'Checking…'
               ) : (
                 'Unconfirmed'
               )
@@ -1355,7 +1359,7 @@ function Receipt({
       ) : d.do === 'open' && filled && !failed && out.parts ? (
         // All of it went, and what it came to stands above. Said once more it would only read like a second question.
         <details>
-          <summary>What was sent</summary>
+          <summary>Order details</summary>
           <div className="facts">
             {out.parts.map((r, i) => (
               <p key={i}>{dollars(r.words)}</p>
@@ -1425,7 +1429,7 @@ function Rest({
   return (
     <div className="facts">
       {records && (made.reads || (made.record && closes(made.record))) ? (
-        <Pair name={'It made, ' + countsWords(made)}>
+        <Pair name={countsWords(made)}>
           {made.amount ? <span className={tone(made.amount)}>{cash(made.amount, true)}</span> : made.reads ? 'Checking' : 'Not known'}
         </Pair>
       ) : null}
@@ -2339,7 +2343,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
       pulled: initialStop,
     }),
     { trail } = follows;
-  /** None stands, and the field above already holds a price for one: "No auto-sell" under it would deny what the field shows. */
+  /** None stands, and the field above already holds a price for one: "No stop loss" under it would deny what the field shows. */
   const shownStop = trail ? (follows.at ?? '') : stop,
     proposed = !!active.none && valid(shownStop);
   const stopChanged = follows.changed || (!trail && stop !== (active.trigger ?? '')),

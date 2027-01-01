@@ -13,6 +13,10 @@ import { Engine, Shell } from './core';
 import { HUNDRED } from './hundred.testkit.ts';
 import { partial, plug } from './hundred-person.testkit.ts';
 
+/** Noon, late in a month: stopping for today means until the morning when it is night, and on the first of a month nothing is closed in it yet. Their trades
+ * count back from this moment, so it stands before they are made. */
+vi.hoisted(() => void vi.setSystemTime(new Date(2026, 11, 31, 12)));
+
 vi.mock('./parts/index', async () => {
   const { KINDS } = await import('./boxes/kinds.ts');
   return {
@@ -108,6 +112,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await act(async () => root.unmount());
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 /** The first thing somebody reads: the heading, the row under Enter, or the answer. */
 async function first(text: string): Promise<string> {

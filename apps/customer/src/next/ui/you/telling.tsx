@@ -3,6 +3,7 @@
  * sentence at the top, so that nobody counts on a mail that never comes.
  */
 import { useState, type FormEvent, type JSX } from 'react';
+import { PUSH_NEEDS_CODE } from '../../plug/person.ts';
 import type { Telling as Told } from '../../plug/person.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
 import { Why } from '../columns/state.tsx';
@@ -74,7 +75,7 @@ export function Telling(): JSX.Element {
     [pushNote, setPushNote] = useState<string | null>(null),
     [pushNeedsCode, setPushNeedsCode] = useState(false),
     [pushCode, setPushCode] = useState('');
-  if (!t) return <Why what="What we tell you" of={[p?.telling]} />;
+  if (!t) return <Why what="Notifications" of={[p?.telling]} />;
   const pushWay = t.ways.find((w) => w.way === 'push');
   const canPush = Boolean(p?.can('tell me by') && pushWay && pushWay.state !== 'off');
   // Show ON only when this very browser holds the verified subscription; another device's registration offers to switch here instead of deleting it.
@@ -120,7 +121,7 @@ export function Telling(): JSX.Element {
           setPushNeedsCode(false);
           setPushCode('');
           setPushNote(answer.words);
-        } else if (answer.result === 'refused' && answer.code === 'push_needs_code') {
+        } else if (answer.result === 'refused' && answer.code === PUSH_NEEDS_CODE) {
           setPushNeedsCode(true);
           setPushNote(answer.words);
         } else if ('words' in answer) {

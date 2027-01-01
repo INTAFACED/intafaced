@@ -4,7 +4,7 @@ import { SpreadField, spreadBudget } from '../columns/spread';
  * what it can cost and bring right under it; and the button to the review always at the bottom, above the keyboard. Underneath they ask the
  * engine exactly what the desktop's forms ask, and nothing goes out without the review.
  */
-import { Condition, KINDS } from '../alerts/later.ts';
+import { Condition, KINDS, TellInside } from '../alerts/later.ts';
 import { alertSubtext, hasPlace, isOpen, followsName } from '../../base/alerts.ts';
 import { TRAIL_WAYS, trailBehind, trailLabel, TRAILS } from '../../base/trail.ts';
 import { useTrail } from '../../base/use-trail.ts';
@@ -50,6 +50,7 @@ import { aheadAt, atStop, winsAt, endLabel, onLine, sinceAt, STOP_SAYS } from '.
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { NOT_YET } from '../../base/known.ts';
+import { useWhileOpen } from '../../base/tell-here.ts';
 import { useLive } from '../../base/use-live.ts';
 import { beginReview } from '../../base/warm-review.ts';
 import type { Bill, Dec, Draft, Live, Market, MarketId, Preview, Problem, Quote, Size } from '../../plug.ts';
@@ -567,9 +568,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
   function changeStop() {
     expand(true);
     requestAnimationFrame(() => {
-      const input = body.current?.querySelector<HTMLInputElement>(
-        '[aria-label="Auto-sell, a price"], [aria-label="Auto-close, a price"], [aria-label="Stop, a price"]',
-      );
+      const input = body.current?.querySelector<HTMLInputElement>('[aria-label="Stop loss, a price"], [aria-label="Stop, a price"]');
       input?.focus();
       input?.select();
     });
@@ -1064,8 +1063,8 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
                   stopAt !== 'none'
                     ? `If the ${stopNoun(side)} fires, ${far(stopAt, from)}`
                     : end
-                      ? `Without an ${stopNoun(side)}, at its liquidation`
-                      : `Without an ${stopNoun(side)}`
+                      ? `Without a ${stopNoun(side)}, at its liquidation`
+                      : `Without a ${stopNoun(side)}`
                 }
                 warn={stopAt === 'none'}
               >
@@ -1162,9 +1161,9 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
             <>
               {stopAt === 'none' ? (
                 end ? (
-                  `Without an ${stopNoun(side)} ${makes(end)} or more at its liquidation`
+                  `Without a ${stopNoun(side)} ${makes(end)} or more at its liquidation`
                 ) : all ? (
-                  `Without an ${stopNoun(side)} all of ${cash(all)} can go`
+                  `Without a ${stopNoun(side)} all of ${cash(all)} can go`
                 ) : null
               ) : s ? (
                 <>
@@ -1903,6 +1902,7 @@ export function MarginForm({
 
 // ---------------------------------------------------------------- an alert
 /** It trades nothing, so it is set with one press. What was set takes the place of the form: putting it away leads back to where the person began. */
+const ALERT_SET = 'Your alert is set';
 export function AlertForm({ id, market, first, at }: { id: string; market: MarketId; first?: Dec; at: number }): JSX.Element {
   const plug = usePlug(),
     a = useAsset(id),
@@ -1943,7 +1943,8 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
       [all, price],
     ),
     mine = (k?.list ?? []).filter((x) => a?.markets.includes(x.market) && hasPlace(x)),
-    only = k?.watched === 'while open' ? 'It rings while this page is open.' : null;
+    only = k?.watched === 'while open' ? 'It rings while this page is open.' : null,
+    opened = useWhileOpen(plug);
   const go = (): void => {
     if (!ready || busy.current) return;
     busy.current = true;
@@ -2001,7 +2002,9 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
           {top(stood.title)}
           <p className="lead" role="status">
             {stood.words}
+            {stood.title === ALERT_SET ? `${opened}.` : null}
           </p>
+          {stood.title === ALERT_SET ? <TellInside plug={plug} market={market} /> : null}
           <div className="sh-end" />
         </div>
         <GoBar off={false} press={() => open(null, at - 1)}>
@@ -2017,7 +2020,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
         <Condition
           plug={plug}
           market={m}
-          done={(x) => told({ title: 'Your alert is set', words: `We tell you: ${name}, ${x.on?.says ?? `at ${priced(m, x.price)}`}.` })}
+          done={(x) => told({ title: ALERT_SET, words: `We tell you: ${name}, ${x.on?.says ?? `at ${priced(m, x.price)}`}` })}
           waits={(words) => told({ title: 'Your order waits', words })}
         />
         <div className="sh-end" />
@@ -2027,13 +2030,14 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
     return (
       <>
         <div className="sh-body">
-          {top(stands.id === null ? 'Saving your alert' : 'Your alert is set')}
+          {top(stands.id === null ? 'Saving your alert' : ALERT_SET)}
           <p className="lead" role="status">
             {stands.id === null
               ? `At ${priced(m, stands.price)}. It is being saved and doesn’t watch yet.`
-              : `We tell you when ${name} ${stands.way === 'up' ? 'rises' : 'falls'} to ${priced(m, stands.price)}.`}
+              : `We tell you when ${name} ${stands.way === 'up' ? 'rises' : 'falls'} to ${priced(m, stands.price)}${opened}.`}
           </p>
           {only ? <p className="f-say">{only}</p> : null}
+          {stands.id === null ? null : <TellInside plug={plug} market={market} />}
           <button
             type="button"
             className="f-link"
@@ -2056,7 +2060,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
   return (
     <>
       <div className="sh-body">
-        {top('Tell me at a price')}
+        {top('Set price alert')}
         {m && bells && !door ? <Chips of={KINDS} on={kind} set={choose} /> : null}
         <label className={`f-amount${bad ? ' wrong' : ''}`}>
           <span>When it reaches</span>
@@ -2206,7 +2210,7 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
           <Fact name="It brings, fees included">
             {v?.earns ? <span className={tone(v.earns.amount)}>{makes(v.earns.amount)}</span> : '–'}
           </Fact>
-          <Fact name="Price you get">{v?.price ? priced(m, v.price) : '–'}</Fact>
+          <Fact name="Est. fill">{v?.price ? priced(m, v.price) : '–'}</Fact>
           <Fact name="Worth">{v?.value ? cash(v.value) : '–'}</Fact>
           {v?.exits?.stop ? (
             <Fact name={`What is left, at its stop ${priced(m, v.exits.stop)}${aheadAt(v, 'stop') ? ', from now' : ''}`}>
@@ -2377,6 +2381,7 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
         <BecauseOf of={kept} few={2} />
         <MoneyFacts v={v} usd asset="USDC" from={from} to={to} />
         <Say of={bad ?? (way?.off ? { words: way.off.words, weight: 'stops' } : undefined)} />
+        <Say of={v?.keeps ? { words: v.keeps, weight: 'calm' } : undefined} />
         {isDip ? (
           <div className="ph-safe-dip" role="status">
             <p>{safeDip!.line!.words}</p>
@@ -2524,6 +2529,7 @@ export function SendForm({
         </label>
         <MoneyFacts v={v} usd={usd} asset={asset} from={from} to={null} />
         <Say of={bad} />
+        <Say of={v?.keeps ? { words: v.keeps, weight: 'calm' } : undefined} />
         {/* each danger comes as a warning too, and the first of them stands above */}
         {way?.dangers
           .filter((d) => d !== bad?.words)

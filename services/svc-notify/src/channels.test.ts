@@ -12,6 +12,7 @@ import { ChannelDeliveryError, type NotificationChannel, type OutboundMessage, t
 import { TargetRateLimiter } from './target-rate-limit.js';
 import { openStatusMailer } from './status-page/mailer.js';
 import { EmailChannel, SmsChannel } from './channels/adapters.js';
+import { renderVerification } from './channels/render.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 
@@ -464,5 +465,18 @@ describe('what the adapter does when the gateway misbehaves', () => {
     expect(smsErr.message.toLowerCase()).not.toContain('%2b');
     expect(smsErr.message).toContain('[address redacted]');
     expect(smsErr.message).toContain('is not valid');
+  });
+});
+
+describe('the first message on a phone', () => {
+  // Catches: a first message that reads like a form, or whose digits the page that waits for them can't pick out (`extractVerifyCode`).
+  it('shows how we tell them and carries the code as its only number; a mail still asks for the address', () => {
+    const push = renderVerification('en', { code: '123456', minutes: 15, push: true });
+    expect(push.title).toBe('This is how we tell you');
+    expect(push.body.match(/\d+/g)).toEqual(['123456']);
+    expect(renderVerification('en', { code: '123456', minutes: 15 })).toMatchObject({
+      title: 'Confirm this address',
+      body: 'Your confirmation code is 123456. It expires in 15 minutes.',
+    });
   });
 });

@@ -34,7 +34,7 @@ export const HUNDRED: Readonly<Record<Part, readonly (readonly [typed: string, f
     ['how is the market', /^2 of 3 coins rose in 24 hours/],
     ['eth funding rate', /^Answer: ETH funding/],
     ['what is sol trading at', /^Answer: 100\.00 · SOL/],
-    ['what is a stop loss', /^Answer: Auto-sell .*It ends your trade by itself/],
+    ['what is a stop loss', /^Answer: Stop loss .*An order to exit when the trigger price is reached/],
   ],
   study: [
     ['add ema 200', /^Your desk: Add EMA 200 · BTC-PERP/],

@@ -129,8 +129,8 @@ export function Own({ id }: { id: string }): JSX.Element | null {
         <button
           type="button"
           className="bell"
-          aria-label="Tell me at a price"
-          title="Tell me at a price"
+          aria-label="Set price alert"
+          title="Set price alert"
           {...leadsAtOnce(() => go({ k: 'alert', id, market }))}
         >
           <Sign of="bell" />
@@ -305,7 +305,7 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
         </div>
       ) : null}
       {coin?.failed ? (
-        <Say warn>{`Your auto-sell at ${priced(m, coin.failed.stop)} was reached and it didn’t sell. ${plain(coin.failed.words)}`}</Say>
+        <Say warn>{`Your stop loss at ${priced(m, coin.failed.stop)} was reached and it didn’t sell. ${plain(coin.failed.words)}`}</Say>
       ) : null}
     </Group>
   );
@@ -507,7 +507,7 @@ function Waits({ a }: { a: Asset }): JSX.Element | null {
           key={x.id}
           to={{ k: 'alert', id: a.id, market: x.market }}
           face={<Sign of="bell" />}
-          name={x.on ? followsName(x.on) : (x.note ?? 'Tells you')}
+          name={x.on ? followsName(x.on) : (x.note ?? 'Price alert')}
           {...(isOpen(x) ? { more: alertStateLabel(x) } : {})}
           a={x.on ? '' : priced(m, x.price)}
           b={x.on ? '' : <Away id={x.market} to={x.price} />}

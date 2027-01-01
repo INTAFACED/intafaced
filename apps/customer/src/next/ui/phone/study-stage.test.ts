@@ -120,15 +120,15 @@ it('shows what is theirs under the phone’s own words, and finds the line under
   stage = make();
   const own: Mark[] = [
     { price: '1001', kind: 'entry', word: 'Entry' },
-    { price: '900', kind: 'stop', word: 'Auto-sell' },
+    { price: '900', kind: 'stop', word: 'Stop loss' },
   ];
   stage.hear(own, '1008');
   stage.frame(16);
   stage.frame(32);
   expect(words(1).some((w) => w.startsWith('Entry'))).toBe(true);
-  expect(words(1)).toContain('Auto-sell');
+  expect(words(1)).toContain('Stop loss');
   expect(words(1)).not.toContain('Stop');
-  const name = said[1]!.find((x) => x.word === 'Auto-sell')!;
+  const name = said[1]!.find((x) => x.word === 'Stop loss')!;
   expect(stage.tapped(name.x + 5, name.y)?.kind).toBe('stop');
   expect(stage.tapped(180, name.y - 70)).toBeNull();
   // What the finger points at stands at its own height, and can be taken there.
