@@ -1,5 +1,4 @@
-const s=(n)=>new Promise(r=>setTimeout(r,n)); const q = globalThis.friend; const base = new URL(page.url()).origin;
-await q.bringToFront(); await q.goto(base+'/money'); await s(12000); print('FRIEND', (await q.locator('body').innerText()).match(/Everything you have\n[^\n]+|Got[^\n]*\n?[^\n]*\+\$[0-9.]+|\+\$[0-9.]+/g));
-await page.bringToFront(); await page.keyboard.press('Escape'); await t.go('/home'); await t.draws(60); await s(3000);
-const box = page.getByRole('combobox',{name:'Search or say what to do'}); await box.click(); await box.fill('freeze my account'); await t.draws(60); await s(2000); await page.keyboard.press('Enter'); await t.draws(60); await s(3000); await t.draws(30);
-print((await page.locator('body').innerText()).slice(-800)); print((await kit.pressable(page)).slice(-400));
+const s=(n)=>new Promise(r=>setTimeout(r,n)); print(Object.keys(user||{}));
+await page.keyboard.press('Escape'); const base = new URL(page.url()).origin;
+await page.goto(base+'/uc/safe'); await t.draws(90); await s(6000); await t.draws(30);
+print((await page.locator('main').last().innerText()).slice(0,900)); print((await kit.pressable(page)).slice(-900));
