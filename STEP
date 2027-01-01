@@ -1,1 +1,7 @@
-print((await kit.pressable(page)).slice(2400,5500));
+const add = page.getByRole('button',{name:/Add reminder/});
+print('reminder buttons', await add.count());
+if (await add.count()) { await add.first().scrollIntoViewIfNeeded(); await add.first().click(); await page.waitForTimeout(1500);
+ const d = page.locator('[role=dialog]:visible').last();
+ print(await d.count() ? (await kit.squash(d)).slice(0,600) : 'no dialog');
+ print((await page.locator('input:visible').evaluateAll(l=>l.map(i=>i.getAttribute('aria-label')||i.placeholder||i.name||i.id))).join(' | '));
+}
