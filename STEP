@@ -1,6 +1,8 @@
-await t.go('/money'); await page.waitForTimeout(1500);
-await page.getByText('Pay yourself',{exact:true}).last().click(); await page.waitForTimeout(3000);
-await page.getByText('Choose my Friday',{exact:true}).click(); await page.waitForTimeout(3000);
-await t.snap('l-friday-form');
 const dlg = page.getByRole('dialog').last();
-return (await dlg.innerText())+'\nBUTTONS '+(await dlg.getByRole('button').allInnerTexts()).join(' | ')+'\nINPUTS '+JSON.stringify(await dlg.locator('input:visible').evaluateAll(els=>els.map(e=>[e.type,e.getAttribute('aria-label'),e.closest('label')?.innerText])));
+await dlg.getByLabel('Percent of new wins').fill('50');
+await dlg.getByRole('button',{name:'Set my Friday'}).click(); await page.waitForTimeout(3000);
+let a = (await dlg.innerText()).split('Choose my Friday')[1].slice(0,700);
+const c = dlg.getByRole('button',{name:/Confirm|Yes/}).first();
+if (await c.count()) { await c.click(); await page.waitForTimeout(6000); }
+await t.snap('l-friday-set');
+return a+'\n== AFTER\n'+(await dlg.innerText()).slice(0,900);
