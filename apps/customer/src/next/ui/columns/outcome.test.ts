@@ -243,3 +243,18 @@ test('what somebody is sent is received at once, and paid once nothing can undo 
   expect(names(move({ inBlock: true }))).toBe('Received');
   expect([outcomeOf(move(FLIES)).lead, names(move(FLIES))]).toEqual(['Mara should receive', 'Arrives']);
 });
+
+// Catches: "$199.669957 arrived in your wallet" on the phone's Money page (#22797). Its own page keeps every digit.
+test('a savings move stands in a list in cents, and on its page to the last digit', () => {
+  const back = move({
+    kind: 'move',
+    from: { where: 'savings' },
+    to: { where: 'wallet' },
+    amount: '199.669957',
+    arrives: '199.669957',
+    fee: '0',
+    state: 'arrived',
+  });
+  expect(outcomeOf(back)).toMatchObject({ line: '$199.66 arrived in your wallet', figure: '$199.669957' });
+  expect(outcomeOf({ ...back, from: { where: 'trading' } }).line).toBe('$199.669957 arrived in your wallet');
+});

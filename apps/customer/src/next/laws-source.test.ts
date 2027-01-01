@@ -6222,12 +6222,14 @@ ui/columns/outcome.ts
   , after the # fee → fee
   , including a fee of at most # → fee
   , including the # fee → fee
+  =byBank → from | to
   =deliveryOf → arrives
   =endWords → address
   =feeOf → fee | also.amount
   =from → from
   =left → amount
   =link → to ×2
+  =listLeft → amount
   =network → worth
   =out → to ×2
   =ownFee → from
