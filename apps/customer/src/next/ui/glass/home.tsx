@@ -1377,7 +1377,7 @@ export function Offers({
         </Item>
       ))}
       {list.length ? null : (
-        <Why what="The coins" of={[plug.daily?.assets]} none={`There is no ${has.length ? 'other ' : ''}coin to buy here right now.`} />
+        <Why what="The coins" of={[plug.daily?.assets]} none={`No ${has.length ? 'other ' : ''}coin to buy here right now.`} />
       )}
     </div>
   );

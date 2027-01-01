@@ -366,7 +366,7 @@ export interface Listed {
   readonly ideas?: string;
 }
 /** Six lists of the exchange said each for itself that it couldn't be read, and that we keep asking (#21397). It is one thing, and only the person can change it. */
-const NOT_CONNECTED = 'This wallet isn’t connected for trading, so nothing that its trading account did is listed';
+const NOT_CONNECTED = 'This wallet isn’t connected for trading. Its trading account history isn’t listed';
 const NONE: readonly never[] = [];
 /** Two ask: with only what answers now, and with what was said before (`listedWith`). Most of the time it is the same, and is made once. */
 const SIDES = 2;
@@ -436,19 +436,19 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
   const came = take(account.arrivals(get), 'trading', `Your deposits ${trading}`, { came: true });
   const coming = take(account.deposits(get), 'trading', `Deposits on their way ${trading}`, { came: true });
   const went = take(account.withdrawals(get), 'trading', `Your withdrawals ${trading}`);
-  const sent = take(departed(get), 'trading', `What you sent ${trading}`);
-  const beside = take(apart(get), 'trading', `Rewards, and what you moved to and from sub-accounts and vaults ${trading}`);
+  const sent = take(departed(get), 'trading', `Your transfers to others ${trading}`);
+  const beside = take(apart(get), 'trading', `Rewards, and transfers with sub-accounts and vaults ${trading}`);
   const wallets = passages(get);
   const passed = wallets.flatMap(
-    ({ name, chainId, now }) => take(now, 'wallet', `What moved in your wallet on ${name} couldn’t be read`, { chainId }) ?? [],
+    ({ name, chainId, now }) => take(now, 'wallet', `Your wallet transfers on ${name} couldn’t be read`, { chainId }) ?? [],
   );
   const bank = spending(get) !== null;
   // without it a payment into Spending would read as money sent to a stranger
-  const into = bank ? take(intoSpending(get), 'spending', 'Where Spending takes money in couldn’t be read') : null;
+  const into = bank ? take(intoSpending(get), 'spending', 'The deposit address of Spending couldn’t be read') : null;
   const filled = bank ? credits(get) : null;
-  const own = !bank ? NONE : take(ownMoves(get), 'spending', 'What moved between Spending and your wallet couldn’t be read');
-  const spent = bank ? take(paidFrom(get), 'spending', 'What you paid by card and by bank couldn’t be read') : null;
-  if (spent?.more) gaps.push({ of: 'spending', words: `Only your last ${spent.rows.length} payments by card and by bank are here` });
+  const own = !bank ? NONE : take(ownMoves(get), 'spending', 'Transfers between Spending and your wallet couldn’t be read');
+  const spent = bank ? take(paidFrom(get), 'spending', 'Your card and bank payments couldn’t be read') : null;
+  if (spent?.more) gaps.push({ of: 'spending', words: `Only your last ${spent.rows.length} card and bank payments are listed` });
   // where the wallet's own list has that network, its trades stand there already
   const asked = ordersTraded(get, (chainId) =>
     wallets.some((one) => one.chainId === chainId && !(has(one.now) && one.now.value.from === null)),
@@ -497,7 +497,7 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
     ? {}
     : has(ordered)
       ? { orders: { unread: ordered.value.unread, note: ordered.value.note } }
-      : { orders: { unread: 'What orders from your wallet traded couldn’t be read', note: '' } };
+      : { orders: { unread: 'Fills of your wallet orders couldn’t be read', note: '' } };
   const unread = ideasUnlisted(get);
   return {
     value: {

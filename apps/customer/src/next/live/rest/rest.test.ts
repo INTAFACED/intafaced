@@ -317,7 +317,7 @@ describe('questions about the own account', () => {
       at: when,
       for: kind,
       fee: paid,
-      why: paid === null ? 'What XYZ was worth on 23 Dec isn’t known.' : null,
+      why: paid === null ? 'The price of XYZ on 23 Dec isn’t known.' : null,
     });
     const three = [fee('0.1'), fee('0.2'), fee('50', 'trading', NOW - 9 * DAY)];
     reads.paid.set(known(three));
@@ -355,7 +355,7 @@ describe('questions about the own account', () => {
     });
     reads.paid.set(known([...three, fee(null, 'the network')]));
     expect(told('what did I pay in fees?')).toBeNull();
-    expect(uncounted('what did I pay in fees?')).toBe('What XYZ was worth on 23 Dec isn’t known.');
+    expect(uncounted('what did I pay in fees?')).toBe('The price of XYZ on 23 Dec isn’t known.');
     // it is in no sum of today, so that one is known, and a time that wasn't read has another reason
     expect(told('what did I pay in fees today?')?.title).toBe('No fees today');
     expect([uncounted('what did I pay in fees today?'), uncounted('what did I pay in fees last week?')]).toEqual([null, null]);
