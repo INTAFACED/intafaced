@@ -7,7 +7,7 @@ import { coinAtStops } from '../../base/if-moved.ts';
 import { atStops } from '../../base/at-stops.ts';
 import { coverOf, forAll, several, shareCovered } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
-import { ownTwaps, twapSize, UNREAD_OVER_TIME } from '../../base/spread.ts';
+import { ownTwaps, twapsIn, twapWords } from '../../base/spread.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { kindOf } from '../../base/also.ts';
 import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/alerts.ts';
@@ -189,7 +189,6 @@ export const byTime = (x: Soon): boolean =>
   x.id === 'funding' ||
   (x.id.startsWith('overtime:') && !x.at) ||
   (x.page.k === 'fromwallet' && !x.at);
-export const twapName = (plug: Plug, o: OverTime): string => `${o.side === 'buy' ? 'Buy' : 'Sell'} ${baseOf(plug, o.market)} TWAP`;
 /** Everything that will happen without anybody touching it: first what has a time, then the prices, the nearest first. */
 export function soon(plug: Plug): Soon[] {
   const out: Soon[] = [],
@@ -277,28 +276,29 @@ export function soon(plug: Plug): Soon[] {
           brings: null,
         });
     }
-  const timed = ownTwaps(plug)?.read();
+  const { rows, prefix, unread, at: readAt } = twapsIn(ownTwaps(plug)?.read());
   // Where the other orders weren't read either, the list says that of all of them.
-  if (timed?.is === 'unknown' && known(plug.orders.read()))
+  if (unread && known(plug.orders.read()))
     out.push({
       id: 'overtime:unread',
       near: -3e12,
       market: null,
       face: <Sign of="warn" />,
-      name: UNREAD_OVER_TIME,
+      name: unread,
       page: { k: 'next' },
       brings: null,
     });
-  for (const o of someRead(timed)) {
+  for (const o of rows) {
+    const { besidePrice } = twapWords(o, baseOf(plug, o.market));
     const at = o.startsAt?.price;
     out.push({
       id: `overtime:${o.id}`,
       near: at ? far(o.market, at) : -1e12 + (o.ends ?? 0) / 1e3,
       market: o.market,
       face: face(o.market),
-      name: `${twapName(plug, o)} · ${o.filled === null ? '' : `${twapSize(o.filled)} of `}${twapSize(o.size)}`,
+      name: `${prefix}${besidePrice}`,
       page: coinOf(plug, o.market),
-      ...(at ? { at } : o.ends ? { until: o.ends } : {}),
+      ...(at ? { at } : readAt !== null && o.ends ? { until: o.ends } : {}),
       brings: null,
     });
   }

@@ -3,7 +3,7 @@
  * ("will it rise?") gets told so, with what is known beside it. Null: it is none of these, and somebody else may answer.
  */
 import { ownedOf } from '../../base/owned-of.ts';
-import { ownTwaps, twapLeft, twapSize, UNREAD_OVER_TIME, workingTwap } from '../../base/spread.ts';
+import { ownTwaps, TWAP_ORDERS, twapsIn, twapWords } from '../../base/spread.ts';
 import { someRead } from '../../base/known.ts';
 import { centsOf, drawn, nearest, noBetter } from '../../base/cents.ts';
 import { farTold } from '../../base/distance.ts';
@@ -20,7 +20,7 @@ import { alsoNow, alsoWords, sortsOf, tradesItself, walkBeside } from '../../bas
 import { coinAt, countOf, doubtsOf, endedNow, holdersOf, holdsNone, ideasMost, liesIn, yoursOf } from '../../base/also-said.ts';
 import { ideasMoved } from '../../base/ideas-moved.ts';
 import { abs, add, cmp, div, isDec, mul, neg, places, round, sign, sub } from '../../base/dec.ts';
-import { money as grouped, price as triggerPrice } from '../../base/format.ts';
+import { money as grouped } from '../../base/format.ts';
 import { accountAmount, countedIn, inCents, madeInCents, mayHold, placeOf } from '../../base/total.ts';
 import { allAtStops, atStops, type AtStops } from '../../base/at-stops.ts';
 import { coinAtStops, forced, ifMoved } from '../../base/if-moved.ts';
@@ -67,7 +67,7 @@ import { EVERY, fullDay, withOf } from '../pay/words.ts';
 import { SOME, hadWords, leftOut, whyNow } from '../columns/state.tsx';
 import { NO_TAX_SUM } from '../../base/tax-words.ts';
 import { NO_YEAR, yearLacks, yearLines } from '../columns/taxes.tsx';
-import { broughtWords, guardsUnread, sharesOf, shareText, soon, twapName, waitingFor, type Soon } from '../columns/home.tsx';
+import { broughtWords, guardsUnread, sharesOf, shareText, soon, waitingFor, type Soon } from '../columns/home.tsx';
 import { keptFrom, leavesOf } from '../columns/leaves.ts';
 import { outcomeOf } from '../columns/outcome.ts';
 import { leftFor } from '../columns/left.ts';
@@ -1193,18 +1193,9 @@ function noOpen(
 function ordersIn(plug: Plug) {
   const missing = notRead('orders', plug.orders) ?? notSure('orders', plug.orders);
   const orders = missing ? [] : [...someRead(plug.orders.read())].filter((o) => o.role !== 'stop' && o.role !== 'target');
-  const read = ownTwaps(plug)?.read();
-  const timed = read?.is === 'known' ? read.value.filter(workingTwap) : [];
-  const doubt =
-    read?.is === 'unknown'
-      ? `${UNREAD_OVER_TIME}.`
-      : read?.is === 'old'
-        ? 'TWAP orders are being checked.'
-        : read?.is === 'loading'
-          ? 'TWAP orders are still being read.'
-          : missing
-            ? `${missing.title}.`
-            : undefined;
+  const { current: timed, doubt: checking } = twapsIn(ownTwaps(plug)?.read());
+  const missingList = checking ?? missing?.title;
+  const doubt = missingList ? `${missingList}.` : undefined;
   const by = marketsBy(plug);
   const lines = (ordinary: number, schedules: number) => [
     ...upTo(
@@ -1217,16 +1208,10 @@ function ordersIn(plug: Plug) {
       schedules,
       timed,
       (o) => {
-        const trigger = o.startsAt
-          ? ` · Starts ${o.startsAt.above ? 'above' : 'below'} ${triggerPrice(o.startsAt.price, o.startsAt.price)}`
-          : '';
-        const progress =
-          o.filled === null
-            ? `${twapSize(o.size)} · filled unknown`
-            : `${twapSize(o.filled)} of ${twapSize(o.size)} filled · ${twapSize(twapLeft(o))} left`;
-        return says(`${twapName(plug, o)}${o.closesOnly ? ' · Reduce only' : ''}${trigger}`, progress);
+        const { title, progress } = twapWords(o, baseOf(plug, o.market));
+        return says(title, progress);
       },
-      (more) => says(`${more} TWAP orders`, ''),
+      (more) => says(`${more} ${TWAP_ORDERS}`, ''),
     ),
   ];
   return { orders, timed, lines, doubt, missing };
