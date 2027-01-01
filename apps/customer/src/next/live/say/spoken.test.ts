@@ -153,7 +153,7 @@ it('a part of what isn’t known is no size, and it says so', () => {
   const said = say(unknown, look, listed, line, null, {});
   expect(said.draft).toBeNull();
   expect(said.problems).toMatchObject([
-    { field: 'size', words: 'What you can use isn’t known right now, so a part of it can’t be worked out.', weight: 'stops' },
+    { field: 'size', words: 'Available balance unknown right now, so a part of it can’t be worked out.', weight: 'stops' },
   ]);
   // The size of the loss is a part of what the account is worth, and that is known.
   expect(say(unknown, look, listed, 'long btc risk 1% stop 44000', null, {}).draft).toMatchObject({ size: { in: 'risk' } });

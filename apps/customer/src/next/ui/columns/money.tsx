@@ -340,7 +340,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
         {where === 'savings' && leave ? (
           <Row id="savings" press={() => leave({ room: 'more', part: 'savings' })} face={<Sign of="go" />} name="Open your savings" />
         ) : null}
-        <Part name="What lies here" a="amount" b="worth" c="24h" />
+        <Part name="Balance" a="amount" b="worth" c="24h" />
         {mine
           .sort((a, b) => Number(b.value ?? 0) - Number(a.value ?? 0))
           .map((h) => (

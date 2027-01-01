@@ -271,7 +271,7 @@ function Doors(): JSX.Element {
   const open = useOpen(),
     plug = usePlug(),
     all: readonly (readonly [string, string, string, Page])[] = [
-      ['in', 'Add money', 'To trade with, or to keep.', { k: 'add' }],
+      ['in', 'Add money', 'Deposit from outside.', { k: 'add' }],
       ['person', 'Send', 'To any address.', { k: 'people' }],
       ['out', 'Withdraw', 'From trading to your wallet.', { k: 'shift', from: 'trading', to: 'wallet' }],
     ];
@@ -507,7 +507,7 @@ function Total(): JSX.Element {
                       : `${cash(may.amount)} of it can leave now`
                   : `${may.label}: ${cash(may.amount)}`
                 : a && !a.everything
-                  ? 'The sum can’t be shown here yet.'
+                  ? 'Total unavailable here yet.'
                   : ' ')}
         </p>
         {may?.kept && !spend && !had && !why ? <p className="m-kept">{may.kept.words}</p> : null}

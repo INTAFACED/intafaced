@@ -415,7 +415,7 @@ describe('one confirmation takes money out once', () => {
     await tab.send(next);
     expect(w.kept().find((one) => one.id === next.id)).toMatchObject({
       is: 'sign',
-      why: 'Still reading the exchange. Try again in a moment.',
+      why: 'Loading the exchange. Try again in a moment.',
     });
     expect([w.state.prompts, w.chain.sent.length]).toEqual([0, 0]);
     w.state.deposits = true;
@@ -624,7 +624,7 @@ describe('one confirmation puts money in once', () => {
         late: false,
         now: { words: 'It is in trading.' },
       });
-    // Catches: "Money arrives +$50.00" for two seconds at every opening of Home, for a deposit that landed days ago (seen on the beta).
+    // Catches: "Deposit arrives +$50.00" for two seconds at every opening of Home, for a deposit that landed days ago (seen on the beta).
     for (const nobody of [unread, LOADING])
       expect(told(nobody, nobody)).toMatchObject({ state: 'moving', late: false, expected: null, unread: true });
     const fresh = rowOf(

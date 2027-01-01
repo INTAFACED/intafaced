@@ -82,7 +82,7 @@ export function Lately(): JSX.Element {
     places = lines.length + (before > 0 ? 1 : 0),
     rows = Math.max(3, h > 340 ? Math.ceil(places / cols) : Math.min(fit, Math.max(5, Math.ceil(places / cols))));
   return (
-    <Pane className="lately" label="What moved lately">
+    <Pane className="lately" label="Recent transfers">
       <Title
         press={() => open('', { k: 'activity' })}
         more={
@@ -98,7 +98,7 @@ export function Lately(): JSX.Element {
           ) : null
         }
       >
-        What moved lately
+        Recent transfers
       </Title>
       <div className="l-list" ref={box} style={{ gridTemplateRows: `repeat(${rows},minmax(0,${h > 340 ? '46px' : '1fr'}))` }}>
         {lines.map((l) => {
@@ -237,7 +237,7 @@ function Month({ s, low, taxes }: { s: Statement; low?: boolean; taxes?: boolean
     <>
       <div className="mo-lines">
         <div className="mo-line last">
-          <span className="name">It began with</span>
+          <span className="name">Opening balance</span>
           <i>{everywhere(s.from)}</i>
           <span className="n">{cash(s.start)}</span>
         </div>

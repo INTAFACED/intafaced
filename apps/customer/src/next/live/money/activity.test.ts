@@ -55,8 +55,8 @@ describe('the list of what happened', () => {
     expect(first.lines).toHaveLength(1);
     expect(first.sums.blind).toEqual(['SOL', 'ETH']);
     expect(first.gaps).toEqual([
-      'What one line did to your total isn’t known, so the sums leave it out',
-      'What you made on the SOL, ETH you sold isn’t known: some of it wasn’t bought here. Only the fees are counted',
+      'The effect of one line on your total is unknown. The sums leave it out',
+      'Your PnL on the SOL, ETH you sold is unknown: some of it wasn’t bought here. Only the fees are counted',
     ]);
     expect(next.sums).toBe(first.sums);
     expect(next.gaps).toEqual(['Older lines', ...first.gaps]);
@@ -380,7 +380,7 @@ describe('the list of what happened', () => {
     expect(lines.find((one) => one.asset === 'SOL')).toMatchObject({ effect: null, fee: null, amount: null, coin: '3' });
     expect(ask({ text: 'sol 3' }, all).lines).toHaveLength(1);
     expect(sums.in).toBe('5');
-    expect(gaps).toEqual(['What one line did to your total isn’t known, so the sums leave it out']);
+    expect(gaps).toEqual(['The effect of one line on your total is unknown. The sums leave it out']);
     expect(activityFile({ lines, sums, gaps, more: false })).toContain(',SOL,3,not known,not known,');
   });
 
@@ -505,7 +505,7 @@ describe('what a coin made when it was sold', () => {
       {},
       rowsOf(movedOf({ ...none, arrivals }), () => null),
     );
-    expect(lines).toMatchObject([{ words: 'USDC added', more: 'From us. It isn’t real money', amount: '5000' }]);
+    expect(lines).toMatchObject([{ words: 'USDC added', more: 'From us. Not real money', amount: '5000' }]);
     expect(sums!.earned).toBe('0');
   });
 
@@ -523,7 +523,7 @@ describe('what a coin made when it was sold', () => {
     const first = ask({ what: 'trades', to: ago(7.5) }, all);
     expect(first.lines).toMatchObject([{ effect: null, fee: '1' }]);
     expect(first.sums).toMatchObject({ earned: '-1', blind: ['ETH'] });
-    expect(first.gaps).toEqual(['What you made on the ETH you sold isn’t known: some of it wasn’t bought here. Only the fees are counted']);
+    expect(first.gaps).toEqual(['Your PnL on the ETH you sold is unknown: some of it wasn’t bought here. Only the fees are counted']);
     // once all of it was gone, what is bought next has a price again
     expect(ask({ what: 'trades', from: ago(7.5) }, all)).toMatchObject({ gaps: [], sums: { earned: '98', sold: '100' } });
     expect(coinsSold(all)).toEqual({ 'ETH-USDC': null });
@@ -537,7 +537,7 @@ describe('what was earned', () => {
       rowsOf(movedOf({ ...none, fills: [{ ...fill(symbol, 'buy', '2', '200', 3, null, '0.01'), feeAsset: 'SOL' }] }), () => null);
     expect(uncounted(bought('SOL-USDC'))).toBeNull();
     expect(yearsOf(bought('SOL-USDC'), [], NOW)).toMatchObject([{ fees: '-4', booked: '-4' }]);
-    expect(uncounted(bought('SOL-ETH'))).toMatch(/^What SOL was worth on .+ isn’t known, so the fees can’t be added up\.$/);
+    expect(uncounted(bought('SOL-ETH'))).toMatch(/^The price of SOL on .+ isn’t known, so the fees can’t be added up\.$/);
   });
   // Catches: a withdrawal told as free, and a year added up, before the exchange says what it cost.
   it('says that a withdrawal’s cost isn’t known until it is told', () => {
@@ -545,8 +545,8 @@ describe('what was earned', () => {
     const unknown = { networkFee: { known: false } } as const;
     const flying = sent({ status: 'pending', ...unknown });
     expect(flying).toMatchObject([{ effect: null, fee: null }]);
-    expect(uncounted(flying)).toMatch(/^What it cost to move USDC on .+ isn’t known/);
-    expect(ask({}, flying).gaps).toEqual(['What one line did to your total isn’t known, so the sums leave it out']);
+    expect(uncounted(flying)).toMatch(/^The cost of moving USDC on .+ isn’t known/);
+    expect(ask({}, flying).gaps).toEqual(['The effect of one line on your total is unknown. The sums leave it out']);
     // the exchange has booked nothing of one that it never answered, and one that failed cost nothing
     const lost = sent({ status: 'pending', unanswered: true, ...unknown });
     expect([lost[0]!.effect, uncounted(lost)]).toEqual([null, null]);

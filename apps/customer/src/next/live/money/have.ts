@@ -405,7 +405,7 @@ export function haveOf(seen: Seen, now: number): Have {
     if (own.stays) hold('other', 'Not real money. Can’t be withdrawn', left);
     else if (leaves === null) {
       hold('check', UNSAID, left);
-      gap('leaves-trading', 'trading', 'Your withdrawable trading balance is unavailable');
+      gap('leaves-trading', 'trading', 'Your withdrawable trading balance couldn’t be read');
     } else {
       const sum = (of: readonly Kept[]) => sumOf(of.map((one) => dec(one.amount) ?? ZERO));
       if (left > ZERO) {
@@ -416,7 +416,7 @@ export function haveOf(seen: Seen, now: number): Have {
       }
       hold('other', left < ZERO ? 'Owed to the exchange' : 'Held back by the exchange', left);
     }
-    if (own.apart === null) gap('vaults', 'trading', 'Your vault balance is unavailable');
+    if (own.apart === null) gap('vaults', 'trading', 'Your vault balance couldn’t be read');
     for (const { asset, amount } of own.apart ?? [])
       gap(`vault-${asset}`, 'trading', `${amount} ${asset} in vaults at the exchange isn’t counted`, asset, amount);
     place(
@@ -509,7 +509,7 @@ export function haveOf(seen: Seen, now: number): Have {
       const { value: own, at, late } = seen.spending;
       const value = total(lies('spending', own.coins));
       const leaves = own.leaves && least(value, sumOf(own.leaves.map((coin) => worth('spending', coin).value ?? ZERO)));
-      if (leaves === null && !own.stays) gap('leaves-spending', 'spending', 'Your withdrawable Spending balance is unavailable');
+      if (leaves === null && !own.stays) gap('leaves-spending', 'spending', 'Your withdrawable Spending balance couldn’t be read');
       const stuck: Stuck = own.stays
         ? { why: 'other', words: 'In Spending. It can’t be moved from here', amount: str(value), until: null }
         : leaves === null
@@ -557,7 +557,7 @@ export function haveOf(seen: Seen, now: number): Have {
     if (has(seen.protected)) {
       const { value: own, at, late } = seen.protected;
       const value = total(lies('protected', own.coins));
-      for (const coin of own.unread) gap(`protected-${coin}`, 'protected', `Your protected ${coin} balance is unavailable`, coin);
+      for (const coin of own.unread) gap(`protected-${coin}`, 'protected', `Your protected ${coin} balance couldn’t be read`, coin);
       if (own.unproven.length > 0)
         gap('unproven', 'protected', 'The protected account you named isn’t counted until one of your keys opens it');
       const stuck: Stuck = { why: 'other', words: 'Withdraw it on its own page', amount: str(value), until: null };
@@ -584,7 +584,7 @@ export function haveOf(seen: Seen, now: number): Have {
       if (value !== ZERO) place('ideas', keeper, null, value, [stuck], late ? 'old' : 'known', at);
     } else {
       if (seen.ideas.missing === 'unread')
-        gap('ideas', 'ideas', 'The balance of your ideas and copies is unavailable', 'USDC', null, undefined, noneBefore(seen.ideas.why));
+        gap('ideas', 'ideas', 'The balance of your ideas and copies couldn’t be read', 'USDC', null, undefined, noneBefore(seen.ideas.why));
       place('ideas', keeper, null, ZERO, [], 'unknown', now);
     }
   }
@@ -594,7 +594,8 @@ export function haveOf(seen: Seen, now: number): Have {
     if (has(seen.orders)) {
       const { value: own, at, late } = seen.orders;
       const value = total(lies('orders', own.coins));
-      for (const coin of own.unread) gap(`orders-${coin}`, 'orders', `The ${coin} balance of your wallet for orders is unavailable`, coin);
+      for (const coin of own.unread)
+        gap(`orders-${coin}`, 'orders', `The ${coin} balance of your wallet for orders couldn’t be read`, coin);
       const stuck: Stuck = { why: 'other', words: `On ${own.on}, for orders from your wallet`, amount: str(value), until: null };
       place('orders', 'Only you', own.address, value, [stuck], late ? 'old' : 'known', at, [own.on]);
     } else {
@@ -612,9 +613,9 @@ export function haveOf(seen: Seen, now: number): Have {
         seen.between.value.filter((one) => one.to === to).map(({ asset, amount }) => ({ asset, amount, sure: true })),
         true,
       );
-  else if (seen.between.missing === 'unread') gap('between', null, 'Pending transfers between your accounts are unavailable');
+  else if (seen.between.missing === 'unread') gap('between', null, 'Pending transfers between your accounts couldn’t be read');
   for (const { asset, amount } of seen.between.unknown ?? [])
-    gap('between', null, `The arrival of ${amount} ${asset} in your wallet is unconfirmed`, asset, amount);
+    gap('between', null, `The arrival of ${amount} ${asset} in your wallet couldn’t be read`, asset, amount);
 
   const [counted, from] = [holdings.filter((one) => !one.aside), places.filter((one) => !one.aside)];
   const sum = sumOf(counted.flatMap((one) => dec(one.value) ?? []));

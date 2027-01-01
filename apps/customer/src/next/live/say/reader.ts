@@ -2041,7 +2041,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     return no('size', 'Your account can’t be read right now, so a part of it can’t be worked out.');
   const may = size?.unit === '%' && !risk ? (free?.free(m, lev, side === 'long' ? 'long' : 'short') ?? null) : null;
   if (size?.unit === '%' && !risk && may === null)
-    return no('size', 'What you can use isn’t known right now, so a part of it can’t be worked out.');
+    return no('size', 'Your available balance is unknown right now, so a percentage of it can’t be calculated.');
   const part = risk ?? size;
   if (!spot && part?.unit === '%') {
     if (part.n > 100n * ONE) return no('size', 'Choose up to 100%.');

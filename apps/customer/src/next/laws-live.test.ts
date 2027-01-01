@@ -107,7 +107,7 @@ describe('live/money/past invariants (#17645)', () => {
       known: [],
       price: () => null,
       only: ['trading', 'wallet'],
-      notes: ['Spending isn’t in here: what you move there counts as gone out.'],
+      notes: ['Spending isn’t included. Money you move there counts as an outflow.'],
     });
 
     expect('why' in past).toBe(false);
@@ -120,7 +120,7 @@ describe('live/money/past invariants (#17645)', () => {
       deposits: '0',
       trading: '0',
       coins: '0',
-      note: 'Spending isn’t in here: what you move there counts as gone out.',
+      note: 'Spending isn’t included. Money you move there counts as an outflow.',
     });
   });
 
@@ -140,7 +140,7 @@ describe('live/money/past invariants (#17645)', () => {
       ],
       moved: [],
       drift: ZERO,
-      known: [{ from: tCut, words: 'What moved in your wallet on Arbitrum before then isn’t listed.' }],
+      known: [{ from: tCut, words: 'Earlier wallet transfers on Arbitrum aren’t listed.' }],
       price: () => null,
       only: ['trading'],
     });

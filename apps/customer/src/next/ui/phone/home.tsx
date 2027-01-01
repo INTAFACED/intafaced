@@ -593,7 +593,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           <p className="words">
             {unconnected
               ? 'Positions unavailable. Connect this wallet for trading.'
-              : 'They can’t be read right now. They may still be open.'}
+              : 'Positions unavailable right now. They may still be open.'}
           </p>
         </Pane>
       ) : null}
@@ -708,7 +708,7 @@ function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
                 : open(
                     {
                       k: 'told',
-                      words: 'You are looking around, and nothing you do here is real. Signing in opens in the app itself.',
+                      words: 'You’re browsing. Nothing here is real. Sign in from the app itself.',
                       good: true,
                     },
                     -1,
@@ -998,7 +998,7 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
         <Title>Your account</Title>
         <p className="words">
           {why}
-          {why.endsWith('right now.') ? ' Until it can, nobody knows whether something needs you.' : ''}
+          {why.endsWith('right now.') ? ' Until then, we can’t say whether something needs you.' : ''}
         </p>
         {signIn}
       </Pane>

@@ -1338,7 +1338,7 @@ it('answers about a person from completed payments and opens an unanswered one t
   const both = history(paid, waiting, { ...paid, nonce: '9', status: 'failed' });
   const answer = ask(both);
   expect(answer?.title).toBe('You sent Mara money once');
-  expect(answer?.lines[0]).toMatchObject({ words: 'We are finding out', text: '$24.00' });
+  expect(answer?.lines[0]).toMatchObject({ words: 'Unconfirmed', text: '$24.00' });
   expect(answer?.lines.map((line) => line.text)).toEqual(['$24.00', '$99.005']);
   expect(answer?.page?.[1]).toEqual({ k: 'move', id: 'withdrawal:8' });
   expect(ask(history(waiting))?.title).toContain('No confirmed payments');

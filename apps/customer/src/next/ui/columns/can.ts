@@ -128,7 +128,7 @@ export function unreadHere(plug: Plug, asset?: string): readonly Gap[] {
           {
             id: 'own-wallet',
             where: 'wallet',
-            words: 'Your own wallet balance is unavailable',
+            words: 'Your own wallet balance couldn’t be read',
             asset,
             amount: null,
             since: Date.now(),

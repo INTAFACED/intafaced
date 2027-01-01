@@ -2468,7 +2468,7 @@ Arrives @ phone shift → $100.00 | $179.29 | $1,634.80 | $717.17 | $6,542.21 | 
 Ask @ desk a → 3,127.5
 Ask · Limit at # → 151.31 | 151.32 | 151.33 | 151.34 | 3127.5 | 3127.6 | 3127.7 | 3127.8
 Asks → 43%
-Asks you: close half of BTC → 46,500 | 7.5%
+Asks for your OK: close half of BTC → 46,500 | 7.5%
 At @ column wide → −5% | −2% | −1% | +1% | +2% | +5%
 At @ phone order → −5% | −2% | −1% | +1% | +2% | +5%
 At @ phone there → 52,000 | +3.48% | 46,900 | −6.67% | 160.00 | +5.75% | 2,900.0 | −7.27% | 130.00 | −14.08%
@@ -3142,7 +3142,7 @@ Entry price @ glass markets → 149.20
 Entry price @ glass stories → 149.20 | 48,700 | 3,127.7
 Entry price @ glass trade → 48,700 | 149.20
 Entry price @ phone line → 3,127.7 | 46,450
-In coins. Only dollars can leave the trading account → $945.00
+In coins. Only dollars can be withdrawn → $945.00
 In the last ~ → +$73.49
 In this trade @ glass margin → $513.72 | $563.72 | $503.72 | $497.13
 In this trade @ glass sure → $513.72 | $563.72
@@ -3294,7 +3294,7 @@ Monday ~ @ phone activity → −$64.53
 Monday ~ @ phone home → −$64.53
 Monday ~, #, # of # won @ glass activity → −$64.53 0 1
 Monday ~, #, # of # won @ glass home → −$64.53 0 1
-Money arrives → +$60.50
+Deposit arrives → +$60.50
 Month @ glass alert → +3.8%
 Month @ glass coin → +3.8%
 Month @ glass done → +3.8%
@@ -3601,7 +3601,7 @@ Alert · ETH → 3,400.0 | 8.7%
 That is # away. → 10.9%
 That is worth less than the smallest order, #. Close all of it at the  → $10
 The exchange closes it by force at → 167.86
-The exchange keeps it back → $3,628.54
+Held back by the exchange → $3,628.54
 The exchange then closes it by force at → 169.98 | 167.43 | 167.15
 The exchange wants kept @ glass margin → $497.13
 The exchange wants kept @ phone margin → $497.13 | $16.59
@@ -3737,7 +3737,7 @@ What happened, newest first @ column room → +$10.33 | +$11.85 | −$1.00 | −
 What happened, newest first @ column wide → +$11.85 | −$1.00 | −$0.52
 What is left, at its stop # from now → 47,100, | −$269.96 | −$404.93
 What it changed in all you have → −$1.00 | +$2,814.40
-What you had at the first hour of December isn’t known, so it begins w → 1.2
+Your balance at the first hour of December is unknown, so it begins w → 1.2
 When BTC closes the hour below # close half of BTC → 46,500,
 When Bitcoin reaches → −10% | −5% | −2% | +2% | +5% | +10%
 When it reaches → −10% | −5% | −2% | +2% | +5% | +10%
@@ -5151,7 +5151,7 @@ Entry price @ glass markets → 140.25
 Entry price @ glass stories → 140.25 | 149.20 | 3,301.5
 Entry price @ glass trade → 3,301.5 | 140.25
 Entry price @ phone line → 3,127.7
-In coins. Only dollars can leave the trading account → $1,202.34
+In coins. Only dollars can be withdrawn → $1,202.34
 In this trade @ glass margin → $513.72 | $497.13
 In this trade @ phone margin → $513.72 | $512.52
 In trading @ asked how → $11,801.00
@@ -5222,7 +5222,7 @@ Monday ~ @ glass activity → −$64.53 | $0.00
 Monday ~ @ phone activity → −$64.53 | −$71.20 | +$116.80
 Monday ~, #, # of # won @ glass activity → −$64.53 0 1 | +$59.30 1 1 | +$116.80 1 1 | −$71.20 0 1
 Monday ~, #, no trade ended → $0.00
-Money lands → +$73.40
+Transfer arrives → +$73.40
 Month @ phone markets → 8
 No take profit @ glass home → −$330.79 | −42.2% | +$331.50 | +39.4%
 No take profit @ glass if → −$330.79 | −42.2% | +$331.50 | +39.4%
@@ -5373,7 +5373,7 @@ Take profit → +$587.97
 Take profit @ phone trade → 3% | 5% | 8% | 12% | −4.5%
 The stop loss on SOL covers # of #. # lower · Liquidation: → 12 30 21.7% | −$677.40
 The stop loss on SOL covers # of #. # lower · Liquidation: about −⁠# b → 12 30 21.7% $677.40 $828.78 7%
-The exchange keeps it back → $2,818.39
+Held back by the exchange → $2,818.39
 The exchange then closes it by force at → 167.15
 The exchange wants kept @ phone margin → $497.13
 The exchange would then close this trade near #, before your stop at # @ glass margin → 167.15 144.2
@@ -6054,7 +6054,7 @@ Entry price @ glass deal → 49,800 | 149.00 | 3,050.0
 Entry price @ glass exit → 49,800
 Entry price @ glass stories → 49,800
 Entry price @ glass trade → 49,800
-In coins. Only dollars can leave the trading account → $136.08
+In coins. Only dollars can be withdrawn → $136.08
 In trading @ asked how → $5,261.40
 In trading @ phone coin → 0.9 | $136.08 | −2.95%
 In your account at Hyperliquid. Only you can take it out @ phone place → $5,397.48
@@ -6296,7 +6296,7 @@ You have # SOL free to sell. → 0.9
 You have # in dollars → $5,512.15
 You lost # today. Your own limit is #. → $31.45 $25
 You lost # today. Your own limit is #. New trades open again tomorrow  → $544.67 $500
-You need ETH on Base Sepolia for the network’s fee → $250.75
+Needs ETH on Base Sepolia for the network fee → $250.75
 You own # SOL, worth # → 0.9 $136.08
 You own @ asked will → $136.08
 You sell: # → 1.2

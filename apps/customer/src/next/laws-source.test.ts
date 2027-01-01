@@ -1855,7 +1855,7 @@ live/money/months.ts
   =savings → sub#0:savings | sub#1:savings
   =since → sub#0:now
   =start → value
-  What happened since # can’t be told right now. → to
+  Activity since # is unavailable right now. → to
   edgesSince() → add#0:begins
 live/money/moved.ts
   # at → amount
@@ -5711,7 +5711,7 @@ ui/columns/home.tsx
   Funding on ## 1 trade# trades# .until → min#0:carry
   Made() listed#0 → what
   Made() listed#1 → amount
-  Money arrives Money lands .brings → arrives
+  Deposit arrives Transfer arrives .brings → arrives
   Pays ## .brings → neg#0:amount
   Your #’s # ## .at → stop
   Your #’s # ## .brings → neg#0:stop.loss | neg#0:stop
@@ -5897,7 +5897,7 @@ ui/columns/money.tsx
   You can send up to # from your trading accoun → most
   You have now → now.all
   Your coins → ahead ×4 | ahead.change | ahead.byIdeas
-  Your trades, ideas and copies, exits inside Your trades, exi → ahead ×3 | ahead.byIdeas
+  Your trades, ideas and copies, incl. exits Your trades, exi → ahead ×3 | ahead.byIdeas
   a=Dollars → amount
   b=<Fact → end | amount
   b=<Part → amount
@@ -5914,7 +5914,7 @@ ui/columns/money.tsx
   name=<Fact → from
   sure .draft → free
   title=<Fact → to
-  …What lies here can’t be read right now. Nothing lies here ye → needs | from | to | value ×2
+  …Balance unavailable right now. Nothing lies here ye → needs | from | to | value ×2
 ui/columns/nearest.ts
   =ids → value
   =near → mark
@@ -9481,7 +9481,7 @@ ui/glass/money-form.tsx
   Send to ## this addressMove to ## → plain#0:words | changed | to
   Takes about → takes
   Transfer() useKnown#0 → safeMoney
-  You have it already? Move it from your wallet to trading → most
+  Already hold dollars?? Move it from your wallet to trading → most
   isEmpty() isZero#0 → value
   most=<Amount → most ×2
   move .id → move
@@ -9520,7 +9520,7 @@ ui/glass/money-lately.tsx
   From $# → next.volume
   Funding → funding
   Futures, from # → next.volume
-  It began with → from | start | v
+  Opening balance → from | start | v
   Not counted here → apart
   Not listed yet → unlisted
   Rounding → rounding
@@ -9528,7 +9528,7 @@ ui/glass/money-lately.tsx
   Tax reports, ## → v
   Traded in 14 days → volume | next.waits
   Went out → out
-  What moved lately → many·5 | size | plain#0:more
+  Recent transfers → many·5 | size | plain#0:more
   You have now It ended with → to | end
   Your savings → savings
   Your trades → trading
@@ -9578,7 +9578,7 @@ ui/glass/money-picture.tsx
   aside=<Vessel → amount ×2
   size=<Coin → size ×2
   title=<p → needs
-  …What lies here can’t be read right now. It is still yours: o → needs
+  …Balance unavailable right now. It is still yours: o → needs
   …in 24h → made
   …nothing yet once# times# , ## → address
   …on → address

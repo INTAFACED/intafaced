@@ -955,7 +955,7 @@ function AddForm({ set }: { set: Set }): JSX.Element {
       <button type="button" className="m-also" onClick={() => set({ mode: 'move', from: 'wallet', to: 'trading', text: '' })}>
         <Sign of="between" />
         <span>
-          <b>You have it already?</b>
+          <b>Already hold dollars?</b>
           <small>Move it from your wallet to trading</small>
         </span>
         <em>{own?.most ? gets(own.most) : ''}</em>

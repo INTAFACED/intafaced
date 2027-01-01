@@ -461,9 +461,9 @@ describe('the ways money can go', () => {
       most: '120',
       least: '5',
       takes: 60,
-      feeWords: 'The network’s fee is paid in ETH',
+      feeWords: 'Network fee paid in ETH',
     });
-    expect(way(all, 'wallet-trading-USDC')!.dangers).toEqual(['Less than 5 USDC is never credited and doesn’t come back.']);
+    expect(way(all, 'wallet-trading-USDC')!.dangers).toEqual(['Less than 5 USDC is never credited and can’t be recovered.']);
     // it credits whoever sent it, so money from outside would be somebody else's there
     expect(way(all, 'in-trading')).toBeUndefined();
   });
@@ -485,7 +485,7 @@ describe('the ways money can go', () => {
   // Catches: a fee nobody could read shown as no fee.
   it('gives no figure for a fee that couldn’t be read', () => {
     const all = ways({ terms: { missing: 'unread', why: 'No answer.' } });
-    expect(way(all, 'trading-wallet-USDC')).toMatchObject({ fee: null, least: null, feeWords: 'What it costs isn’t known right now' });
+    expect(way(all, 'trading-wallet-USDC')).toMatchObject({ fee: null, least: null, feeWords: 'Fee unavailable right now' });
   });
 
   it('knows the way into Spending, with both fees', () => {

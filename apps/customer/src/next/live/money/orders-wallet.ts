@@ -147,7 +147,7 @@ const givenLines = perObject((given: Given): readonly Moved[] => {
     grant: true,
     name: 'INTAFACED',
     words: `${asset} added`,
-    more: 'From us. It isn’t real money',
+    more: 'From us. Not real money',
     market: null,
     asset,
     amount: str(amount),

@@ -160,7 +160,7 @@ test('the wallet list keeps coin units and names a pending deposit only once', (
 
 const HERE = 'Sent from this browser',
   row = (id: string, more: Partial<Row>): Row => ({ move: move(id, HERE), listed: null, tx: null, ...more });
-// Catches: a line under "What moved lately" that opens "This move, Reading…" for good, because the page looked for the name the exchange gives a
+// Catches: a line under "Recent transfers" that opens "This move, Reading…" for good, because the page looked for the name the exchange gives a
 // move among those this browser gave it (#18345).
 test.each<[string, string, Row | null]>([
   ['a withdrawal from trading', 'withdrawal:104', row('withdraw:1', { listed: 'withdrawal:104' })],
@@ -294,9 +294,9 @@ test('both receipts drop an unspent quote and keep a network fee that was paid',
 
 // Catches: "No money has moved yet" on a page that couldn't read what moved, or hasn't read all of it yet (the beta with slowed reads, 25 Dec 2026).
 test.each<[readonly string[] | undefined, string]>([
-  [undefined, 'No money has moved yet.'],
-  [['Your deposits at the exchange couldn’t be read'], 'What moved can’t be read right now.'],
-  [['Older trades are still being read'], 'Still reading what moved…'],
+  [undefined, 'No transfers yet.'],
+  [['Your deposits at the exchange couldn’t be read'], 'Transfers unavailable right now.'],
+  [['Older trades are still being read'], 'Loading transfers…'],
 ])('says that nothing moved only once every list was read (%s)', (coming, words) => {
   const plug = plugOf({ is: 'known', value: [], at: 1 }, [], [], undefined, coming);
   for (const page of [<Lately key="mac" />, <Moves key="below" />]) expect(draw(plug, page)).toContain(words);
@@ -306,6 +306,6 @@ test.each<[readonly string[] | undefined, string]>([
 test('money that went to an account beside theirs is never told as none that moved', () => {
   const line = partial<Line>({ id: 'apart', what: 'transfer', words: 'TEST moved to a sub-account', amount: '-500', at: NOW });
   const words = draw(plugOf({ is: 'known', value: [], at: 1 }, [], [line]), <Moves />);
-  expect(words).toContain('Activity shows what moved.');
+  expect(words).toContain('See Activity for your transfers.');
   expect(words).not.toContain('No money has moved yet');
 });

@@ -151,7 +151,7 @@ describe('what changed everything a person has', () => {
     expect(readable({ moved: all, dark: JSON.stringify([['Base', null]]) }).every((one, i) => one === all[i])).toBe(true);
   });
 
-  // Catches: "It began with −$99": a withdrawal to a wallet that can't be read, counted as money that lies there.
+  // Catches: "Opening balance −$99": a withdrawal to a wallet that can't be read, counted as money that lies there.
   it('counts nothing for what arrived where nobody can look', () => {
     const own = { ...month.left[0]!, status: 'done' as const };
     const wallet = (list: Parameters<typeof movedOf>[0]['passed'], dark: [string, string[] | null][]) =>
@@ -286,7 +286,7 @@ describe('every move once', () => {
   });
 });
 
-// Catches: 8 to 9 cents a send that the network took and no sum of the month told, taken off "It began with" instead (intafaced#18148).
+// Catches: 8 to 9 cents a send that the network took and no sum of the month told, taken off "Opening balance" instead (intafaced#18148).
 describe('what the network took', () => {
   const ether = passed('in', 'ETH', '0.05', 19, hash('f'));
   const costs = [cost(hash('d'), '0.00005183', 2), cost(hash('b'), '0.0001', 18)];
@@ -318,7 +318,7 @@ describe('what the network took', () => {
   it('stops when an unconfirmed network fee enters the wallet history', () => {
     const all = movedOf({ ...lists, costs: [cost(hash('b'), '0', 18, { amount: null })] });
     expect(feesBefore({ ...input, paid: input.price, moved: all }, '1M')).toBeNull();
-    expect(past({ moved: all }).stopped).toBe('The network fee isn’t known.');
+    expect(past({ moved: all }).stopped).toBe('The network fee is unknown.');
   });
 
   it('stands once, with what its transaction moved, or on a line of its own', () => {
