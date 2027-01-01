@@ -28,4 +28,4 @@ jobs:
           sed -i 's/toBlock: last < head.newest.number ? last : head.newest.number/toBlock: last/' services/svc-savings/src/spent.ts
           grep -n 'toBlock: last }' services/svc-savings/src/spent.ts
       - working-directory: services/svc-savings
-        run: ../../node_modules/.bin/vitest run test/living.test.ts
+        run: ../../node_modules/.bin/vitest run test/on-its-way.test.ts

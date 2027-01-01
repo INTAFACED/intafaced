@@ -10,15 +10,6 @@ beforeAll(async () => {
 });
 afterAll(() => w?.stop());
 
-// Catches: the lowest amount offered to everybody, because the network was asked about blocks that aren't there yet and said no.
-it('offers to keep as cash what they spent in two weeks, in whole tens', async () => {
-  const [spends, quiet] = [await w.person({ dollars: 1_000 }), await w.person({ dollars: 1_000 })];
-  expect(await w.pay(spends, '200')).toBe(true);
-  expect(await w.pay(spends, '133.5')).toBe(true);
-  expect((await w.see(spends)).offers.keep).toBe('340');
-  expect((await w.see(quiet)).offers.keep).toBe('100');
-});
-
 // Catches: a cent that is lost, made up or counted twice anywhere between the wallet, the pool and what the page says.
 it('switched on, earned a month, paid from it, switched off: the cents add up', async () => {
   const ada = await w.person({ dollars: 1_000 });
