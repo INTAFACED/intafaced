@@ -47,6 +47,7 @@ import {
   type UserVenueDoor,
   UserVenueDoorError,
   type VenueOrderByKey,
+  goesBy,
 } from './user-venue-door.js';
 import type { StoredVenueAction } from './prepared-action-store.js';
 import { agentSignerOf, orderSigner } from './request-signer.js';
@@ -746,8 +747,7 @@ export class VenueProtections implements AgentUse {
               (o) => o.symbol === symbol && o.reduceOnly && o.side === side && exitProtectsNow(o) && o.trigger?.role === role,
             );
       const replacesClose = replaces.map((id) => {
-        const found = resting.find((o) => o.venueClientOrderId?.toLowerCase() === id.toLowerCase())?.venueClientOrderId;
-        if (found) return found;
+        if (resting.some((o) => goesBy(o, id))) return id;
         throw new ProtectionError(
           'trade.trigger_not_resting',
           `no ${role.replace('_', ' ')} ${id} waits on ${symbol} on ${venue.venue.displayName}: nothing was prepared`,
