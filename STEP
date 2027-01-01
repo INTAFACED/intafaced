@@ -1,9 +1,8 @@
-await page.getByRole('button',{name:'← Activity'}).click(); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'Home', exact:true}).or(page.getByRole('link',{name:'Home', exact:true})).filter({visible:true}).first().click(); await page.waitForTimeout(5000);
+await page.getByRole('tab',{name:'Home'}).filter({visible:true}).first().click(); await page.waitForTimeout(5000);
 const txt = await page.locator('body').innerText();
 await page.getByRole('combobox',{name:'Search or say what to do'}).first().click(); await page.waitForTimeout(1200);
 await t.snap('za-morning-list');
 const list = (await page.getByRole('option').allInnerTexts()).filter(x=>x.trim());
 await page.getByRole('option',{name:/Set up my morning/}).first().click(); await page.waitForTimeout(4000);
 await t.snap('zb-morning-page');
-return { since: txt.match(/Since you left[^\n]*(\n[^\n]*){0,8}/)?.[0], list, page: (await page.locator('body').innerText()).slice(0,900) };
+return { since: txt.match(/Since you left[^\n]*(\n[^\n]*){0,8}/)?.[0], list, page: (await page.locator('body').innerText()).slice(0,900), can: String(await kit.pressable(page)).slice(-700) };
