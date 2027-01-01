@@ -125,7 +125,7 @@ export const GOES = { read: null, sending: 'Being sent, no second press needed',
 /** On the button. It is on its way once the service has it, and not before. */
 export const GOING = { sending: 'Being sent', sent: 'On its way' } as const;
 /** What a press says when it ended without any answer. Nobody knows then whether it got out, so the words don't say that it didn't. */
-export const noWord = (words: string) => (): PayOutcome => ({ result: 'refused', code: 'next.no_answer', words });
+export const noWord = (words: string) => (): PayOutcome => ({ result: 'unanswered', item: null, words });
 export const ASKED_ONCE = 'No answer yet. Press again: nobody is asked twice.';
 /** The press of the review, for the phone and the Mac. */
 export function useSurePay(draft: PayDraft, done: (item: string) => void, open: (page: Page) => void) {
@@ -168,14 +168,15 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
       .catch(noWord('No answer yet. It may be on its way, so look at your payments before you send it again.'))
       .then((o) => {
         // Also without an answer it goes on there: the page of it says that nobody is certain, and nothing here can be pressed a second time.
-        if (o.result !== 'refused') {
+        const item = o.result === 'refused' ? null : o.item;
+        if (item !== null) {
           put('sent');
-          done(o.item);
-          return;
+          done(item);
         }
+        if (item !== null || o.result === 'accepted') return;
         once.current = false;
         put('read');
-        wonder(o.code === 'next.no_answer');
+        wonder(o.result === 'unanswered');
         fail(o.words);
       });
   };
@@ -234,15 +235,15 @@ export function useAct(): {
       once.current = true;
       wait(`${item} ${what}`);
       fail(null);
-      const o: { ok: true } | Refused = await (
+      const words = await (
         what === 'again'
-          ? pay.again(item).then((x) => (x.result === 'refused' ? { refused: x.code, words: x.words } : { ok: true as const }))
-          : pay.act(item, what)
-      ).catch(() => ({ refused: 'next.no_answer', words: 'No answer yet. Look here again in a moment.' }));
+          ? pay.again(item).then((o) => (o.result === 'accepted' ? null : o.words))
+          : pay.act(item, what).then((o) => ('refused' in o ? o.words : null))
+      ).catch(() => 'No answer yet. Look here again in a moment.');
       once.current = false;
       wait(null);
-      if ('refused' in o) fail(o.words);
-      return !('refused' in o);
+      fail(words);
+      return words === null;
     },
   };
 }

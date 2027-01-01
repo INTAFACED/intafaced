@@ -26,6 +26,7 @@ import { draftExitSide, stopCap, type ExitSide } from '../../base/stop-words.ts'
 import type { Dec, Draft, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { AGAIN, useAgainAfter } from '../columns/again.ts';
+import { EndNote } from '../columns/note.tsx';
 import { becameOf, closed, useMade, useTurned, worthOf, type Made } from '../columns/made.ts';
 import { costs, exact, gets, makes, afterwards } from '../columns/cents.ts';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
@@ -865,6 +866,7 @@ export function Receipt({ draft, out, words, since, heard }: Omit<Extract<Page, 
           <Press press={() => after({ k: 'sure', draft: waiting.cancel }, null)}>{waiting.name}</Press>
         </>
       ) : null}
+      <EndNote market={market} closedAt={r?.did === 'closed' ? r.at : null} />
       <div className="from-here">
         {again ? <Line press={again} face={<Sign of="clock" />} name={AGAIN} /> : null}
         {plug.deal && deal ? <Line to={deal} face={<Sign of="chart" />} name="View trade history" /> : null}

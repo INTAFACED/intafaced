@@ -2,7 +2,7 @@
  * What the one line (`palette.tsx`) found. It stands under the line, and beside it what the chosen one is or would do, before anything is pressed. Enter
  * goes there; whatever moves money goes to its review first. This comes in a file of its own, a moment after the page stands.
  */
-import { add } from '../../base/dec.ts';
+import { ownedOf } from '../../base/owned-of.ts';
 import { borrowedNow } from '../../base/borrowed.ts';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode, type RefObject } from 'react';
 import { manual } from '../../base/manual.ts';
@@ -18,7 +18,7 @@ import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
 import { draftExitSide, stopAction } from '../../base/stop-words.ts';
 import { NOT_YET, someRead } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
+import type { Draft, MarketId, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { costs, makes } from '../columns/cents.ts';
 import {
@@ -43,6 +43,7 @@ import {
   waitingOrder,
   when,
   whole,
+  useSomeRead,
 } from '../columns/kit.tsx';
 import { sentTo } from '../columns/called.tsx';
 import {
@@ -77,7 +78,7 @@ import { createRoomCommand } from '../room-command.ts';
 import { useKept, useOnLayout } from '../columns/kept.ts';
 import { freeMoments } from '../../base/free.ts';
 import { ENTER, keys } from '../../base/keys.ts';
-import { inCents, madeInCents } from '../../base/total.ts';
+import { madeInCents } from '../../base/total.ts';
 
 /** The list by its name, so that a screen reader says which line the arrows are on while the cursor stays in the field. */
 const LIST = 'found-list';
@@ -1099,7 +1100,7 @@ function CoinLook({
     path = useKnown(plug.daily?.paths?.('1D'))?.[id],
     f = useKnown(plug.daily?.board)?.rows[id],
     p = someRead(useLive(plug.positions)).find((x) => a?.markets.includes(x.market)),
-    has = (known(useLive(plug.holdings)) ?? []).filter((h) => h.asset === a?.symbol);
+    has = ownedOf(useSomeRead(plug.holdings), a?.symbol);
   useLive<unknown>(plug.money?.gaps ?? NOT_YET);
   if (!a) return null;
   const market = (buys ? a.own : p?.market) ?? a.main;
@@ -1125,15 +1126,10 @@ function CoinLook({
         </Pair>
         <Pair name="Median daily move">{f?.usual ? `±${pct(f.usual, 1, false)}` : '–'}</Pair>
       </dl>
-      {has.length ? (
+      {has.all.length ? (
         <dl className="mine">
-          <Pair
-            name={`${unreadHere(plug, a.symbol).length ? `${SOME}:` : 'You own'} ${many(
-              has.reduce<Dec>((n, h) => add(n, h.amount), '0'),
-              4,
-            )}`}
-          >
-            {has.every((h) => h.value) ? cash(has.reduce<Dec>((n, h) => add(n, inCents(h)!), '0')) : 'Not known'}
+          <Pair name={`${unreadHere(plug, a.symbol).length ? `${SOME}:` : 'You own'} ${many(has.amount, 5)}`}>
+            {has.worth === null ? 'Not known' : cash(has.worth)}
           </Pair>
         </dl>
       ) : null}

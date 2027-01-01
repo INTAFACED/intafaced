@@ -1,9 +1,9 @@
 /** A question from the command line has one answer across the whole of Home. A chart scrub keeps its own pointer. */
 import { createContext, useContext, type ReactNode, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { add, isZero, mul, sub } from '../../base/dec.ts';
-import { nearest } from '../../base/cents.ts';
+import { centsOf, centsTo, nearest } from '../../base/cents.ts';
 import { stopCap, type ExitSide } from '../../base/stop-words.ts';
-import { centsOf, splitCents } from './parts.ts';
+import { splitCents } from './parts.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Dec, Plug, Time } from '../../plug.ts';
 import { usePart } from '../../base/use-live.ts';
@@ -102,7 +102,7 @@ function forecast(plug: Plug, { move, only }: Ask) {
   // Never assign a fee or a liquidation penalty to a trade unless the venue did.
   const shares = centsOf(
     moved.map((i) => deltas[i]!),
-    add(...deltas) === answer.trades ? cents.trades : undefined,
+    add(...deltas) === answer.trades ? () => cents.trades : nearest,
   );
   const changes = deltas.map((_, i) => shares[moved.indexOf(i)] ?? '0');
   const rounded = only ? changes.map((c, i) => add(stood[i]!, c)) : centsOf(profits);
@@ -126,7 +126,7 @@ function forecast(plug: Plug, { move, only }: Ask) {
     });
   }
   const coinRows = [...coins.values()];
-  const roundedCoins = centsOf(
+  const roundedCoins = centsTo(
     coinRows.map((c) => c.change),
     cents.coins,
   );
