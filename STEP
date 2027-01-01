@@ -1,7 +1,7 @@
-await page.getByRole('button',{name:'Done'}).first().click().catch(()=>{});
-await page.getByText(/^Open orders/).first().click();
-await page.waitForTimeout(1500);
-await t.snap('08-open-orders');
-const a=(await page.locator('body').innerText()); const i=a.indexOf('Open orders');
+await kit.price('BTC', 62000);
+await page.waitForTimeout(12000);
+await t.snap('09-trail-moved');
 const b = await t.book().catch(e=>String(e.message));
-return a.slice(i,i+1200) + '\nBOOK ' + JSON.stringify(b).slice(0,1500);
+const a=(await page.locator('body').innerText()); const i=a.indexOf('Open orders');
+const j=a.indexOf('Positions');
+return JSON.stringify(b) + '\n' + a.slice(j,j+700);
