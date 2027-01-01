@@ -1,16 +1,14 @@
-const fs = process.getBuiltinModule('node:fs'); const at = process.cwd() + '/.walk/tooling/walk/metamask.mjs';
-fs.writeFileSync(at, fs.readFileSync(at, 'utf8').replace("  await own.getByTestId('onboarding-complete-done').waitFor();\n", "  await press('onboarding-complete-done');\n  await kit.wait(2500);\n"));
-const mm = (globalThis.mm = await (await import('file://' + at + '?' + Date.now())).metamask()); const p = mm.t.page; const a = mm.t;
-await mm.lock(); print('MetaMask is locked');
-await kit.signUp(a, kit.freshTester()); await kit.wait(3500);
-mm.text = async () => (await p.locator('body').innerText()).replace(/\s+/g, ' ');
-print('1 somebody new:', (await mm.text()).match(/(Your money|Everything you have).{0,60}/)?.[0]); await a.snap('1-first-money');
-await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1500);
-const card = (mm.card = p.getByRole('dialog', { name: 'Your wallet' }));
-mm.open = async () => { if (!(await kit.vis(card))) { await p.getByRole('button', { name: /^Your wallet/ }).last().click(); await card.waitFor(); await kit.wait(600); } };
-mm.pick = () => card.getByRole('button', { name: /^MetaMask/ }).click();
-await mm.open(); await mm.pick(); await kit.wait(1200); await card.getByRole('button', { name: 'Close' }).click(); await kit.wait(400); await mm.open(); await mm.pick(); await kit.wait(1500);
-print('2 pressed twice:', (await card.innerText()).replace(/\s+/g, ' ').slice(-190)); await a.snap('2-pressed-twice');
-print('MetaMask:', await mm.asks()); await mm.unlock(); print('3 MetaMask asks:', (await mm.yes())?.slice(0, 200)); await kit.wait(2500);
-print('4 card:', (await kit.vis(card)) ? (await card.innerText()).replace(/\s+/g, ' ') : 'closed by itself'); await a.snap('4-connected');
-await a.go('/home'); await kit.wait(2500); print('5 home:', (await mm.text()).match(/(What could be read|Everything you have).{0,120}/)?.[0]); await a.snap('5-home');
+const p = mm.t.page, a = mm.t, card = mm.card;
+print('3 MetaMask asks:', (await mm.yes())?.slice(0, 200)); await kit.wait(2500);
+print('4 card:', (await kit.vis(card)) ? (await card.innerText()).replace(/\s+/g, ' ').slice(0, 300) : 'closed by itself');
+await a.go('/home'); await kit.wait(3000); print('5 home:', (await mm.text()).match(/(What could be read|Everything you have).{0,120}/)?.[0]); await a.snap('5-home');
+// The network: first no, then yes.
+await a.go('/trade/futures'); await kit.wait(2500);
+const form = p.getByRole('form', { name: /^Order for / }); mm.allow = form.getByRole('button', { name: /^(Allow|Agree)/ });
+mm.says = async () => { const x = (await form.innerText()).replace(/\s+/g, ' '); return x.match(/(mark )(.{0,230})/)?.[2]; };
+await mm.allow.click(); await kit.wait(1500); print('6 asks:', (await mm.no())?.slice(0, 160)); await kit.wait(1500);
+print('6 after no:', await mm.says()); await a.snap('6-no-network');
+const x = p.getByRole('dialog').getByRole('button', { name: 'Close' }); if (await kit.vis(x)) await x.click();
+await mm.allow.click(); await kit.wait(1500);
+for (let i = 7; i < 11; i++) { const said = await mm.yes(); print(i + ' asks:', said?.slice(0, 260)); print('   page:', (await mm.says())?.slice(0, 160)); if (!said) break; }
+await a.snap('7-after-yes');
