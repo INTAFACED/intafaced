@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","1223","779"]);
+await globalThis.nc.do(print, ["say","5","Numbers shift a bit each time: stop -$3.10 here, -$3.08 on the chart. Price moving, I suppose. Hold to long BTC."]);
