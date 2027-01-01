@@ -437,8 +437,10 @@ export class WalletPromises implements Part {
         limit,
       );
     if (limit === null || !all.some(today)) return;
-    // What hasn't left can still leave today, however long ago it was agreed to. Only what is gone for good counts on its own day.
-    const wentBefore = (o: Order): boolean => this.book.wentBefore(o.deal, this.now - 86_400n);
+    // What hasn't left can still leave today, however long ago it was agreed to. Only what left for good, or ran out, before
+    // that counts on its own day.
+    const yesterday = this.now - 86_400n;
+    const wentBefore = (o: Order): boolean => o.deal.validBefore <= yesterday || this.book.wentBefore(o.deal, yesterday);
     const used = this.orders
       .filter((o) => o.deal.who === who && today(o) && !wentBefore(o) && o.deal.yes && o.deal.over === null && this.book.canStill(o.deal))
       // What has moved counts as what moved, and else the most that was signed can still go.
