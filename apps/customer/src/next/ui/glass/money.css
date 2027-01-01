@@ -22,6 +22,8 @@
   flex-direction: column;
   gap: 11px;
   min-height: 0;
+  /* A page of the manual stands beside this column and never over it (manual.css). */
+  anchor-name: --works;
 }
 
 /* ---- the picture: the sum over the whole width, the trading account under it with the most room, and beside it the wallet and where it leads */
@@ -3174,6 +3176,8 @@
     display: none;
   }
   .money .hand {
+    /* It lies under the picture here, with the form at its left. */
+    anchor-name: none;
     display: grid;
     grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
     & .m-waits {
