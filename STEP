@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["type","19091993"]);
+await globalThis.nc.do(print, ["choose","565","986","Japan"]);
