@@ -1,4 +1,4 @@
-await page.getByRole('switch', { name: /Alerts on this device/ }).click(); await page.waitForTimeout(6000);
+await page.getByRole('button', { name: /^Alerts on this device/ }).click(); await page.waitForTimeout(8000);
 await t.snap('l-on');
 const s = await page.locator('body').innerText();
 return { s: s.slice(s.indexOf('What happened')), phone: await kit.phone() };
