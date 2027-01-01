@@ -1,8 +1,7 @@
-await t.page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await t.settle(); await t.page.waitForTimeout(1200);
-if (await F.getByRole('button', { name: 'Start again' }).count()) await F.getByRole('button', { name: 'Start again' }).click();
-await F.getByRole('button', { name: 'market', exact: true }).click(); await unit('loss').catch((e) => print('u', String(e).slice(0, 80))); await F.getByRole('textbox').first().fill('50'); await t.page.waitForTimeout(400);
-await F.getByRole('button', { name: 'Details', exact: true }).click(); await t.page.waitForTimeout(400);
-const pick = F.getByRole('button', { name: /on chart/i }); print('chart button', await pick.allInnerTexts());
-const b = await t.page.locator('canvas').first().boundingBox();
-for (const fy of [0.66, 0.78]) { if (!/✓/.test(await pick.first().innerText())) await pick.first().click(); await t.page.waitForTimeout(300); await t.page.mouse.click(b.x + b.width * 0.5, b.y + b.height * fy); await t.page.waitForTimeout(900); print('click', fy, await vals(), flat(await F.innerText()).slice(0, 560)); }
+await F.getByRole('textbox').first().fill('50'); await t.page.waitForTimeout(400);
+const b = await t.page.locator('canvas').first().boundingBox(); const pick = F.getByRole('button', { name: /on chart/i }).first();
+for (const fy of [0.66, 0.78]) { await pick.click(); await t.page.waitForTimeout(300); print('pressed', await pick.innerText()); await t.page.mouse.click(b.x + b.width * 0.5, b.y + b.height * fy); await t.page.waitForTimeout(900); print('click', fy, await vals(), flat(await F.innerText()).match(/0\.\d+ BTC \$[\d,.]+ Added risk · after fees −\$[\d.]+/)?.[0], (await F.innerText()).match(/Buys.*/)?.[0]); }
 await t.snap('risk-click');
+const row = t.page.locator('tr,[role=row]').filter({ hasText: 'BTC' }).filter({ hasText: /Half/ }).first();
+print('row buttons', (await row.getByRole('button').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label') || e.innerText))).join(' / '));
+await row.click({ button: 'right' }); await t.page.waitForTimeout(500); print('row menu', flat((await t.page.locator(':popover-open,[role=menu]').allInnerTexts()).join(' // '))); await t.snap('row-menu');
