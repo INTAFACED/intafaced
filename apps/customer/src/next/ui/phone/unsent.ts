@@ -14,6 +14,10 @@ export interface PhoneTyped {
   /** A share of what is free, in the place of an amount. */
   readonly share: Dec | null;
   readonly by: 'worth' | 'risk' | 'loss' | null;
+  /** The amount counts coins instead of dollars. */
+  readonly coins?: boolean;
+  /** Post only. */
+  readonly post?: boolean;
   readonly kind: 'now' | 'at' | 'stop entry';
   /** The price it waits for. Null: the one that was proposed stood there. */
   readonly wanted: string | null;
@@ -39,6 +43,7 @@ export function readPhone(is: unknown): PhoneTyped | null {
     (one.by !== null || !(one.text || one.share)) &&
     (one.by === null || one.by === 'worth' || one.by === 'risk' || one.by === 'loss') &&
     (one.kind === 'now' || one.kind === 'at' || one.kind === 'stop entry') &&
+    [one.coins, one.post].every((x) => x === undefined || typeof x === 'boolean') &&
     readTargets(one.targets) !== null &&
     (one.spread === null || (typeof one.spread?.minutes === 'number' && typeof one.spread.vary === 'boolean'))
     ? one

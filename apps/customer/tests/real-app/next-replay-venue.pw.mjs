@@ -28,6 +28,8 @@ function net(fills) {
 test('J-charts-desk-20 #4 close two trades, replay the first and leave the same two results in Activity', async ({ page }) => {
   test.setTimeout(310000);
   page.setDefaultTimeout(30000);
+  // Room for the chart's menu of past trades. What a narrow chart does instead comes at the end.
+  await page.setViewportSize({ width: 1720, height: 1080 });
   const market = 'ETH-PERP';
   const { owner, privateKey } = await wallet(market);
   await openToTrade(page, run.read().listed, privateKey);
@@ -83,7 +85,7 @@ test('J-charts-desk-20 #4 close two trades, replay the first and leave the same 
   await page.keyboard.press('Escape');
   // A chart too narrow for the menu still plays the trade that is pressed in the list.
   const size = page.viewportSize();
-  await page.setViewportSize({ width: 1100, height: 760 });
+  await page.setViewportSize({ width: 1310, height: 905 });
   await expect(menu).toHaveCount(0);
   await page.getByRole('tab', { name: 'History', exact: true }).click();
   await button(page, 'Closed trades').click();

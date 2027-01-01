@@ -2467,6 +2467,7 @@ At or above, a price: # → 154.22 | 152.71
 At or below @ glass order → 6.9%
 At or below @ phone swap → −2.0% | −1% | −2% | −3% | −5% | −1.0%
 At or below @ phone trade → −2.0%
+At or below, a price: # @ phone close → 149.79 | 148.27
 At or below, a price: # @ phone swap → 148.18 | 149.69
 At or below, a price: # @ phone trade → 3064.9
 At take profit → +$1,829.34 | +$293.55
@@ -3126,7 +3127,7 @@ Index @ desk whole → 50,250
 Isolated · # → 7×
 It brings @ glass if → +$129.31 | −$12.62 | +$384.65
 It brings @ phone sure → +$129.31 | +$202.39
-It brings, fees included @ phone close → +$129.31 | −$52.06 | +$64.65 | −$12.62 | +$254.45 | −$2.64
+It brings, fees included @ phone close → +$129.31 | −$52.06 | +$64.65 | −$12.62 | +$254.45 | −$2.64 | +$427.99 | +$18.92 | +$342.67 | −$16.05 | −$0.76
 It brings, fees included @ phone trade → +$64.65 | +$254.45 | +$427.99 | +$2.97 | +$0.05
 It brought → +$258.51
 It cost so far @ glass coin → −$1.61 | −$4.18
@@ -3717,7 +3718,7 @@ Worth @ glass if → $4,271.17 | $870.03 | $8,670.00 | $696.49 | $1,280.00 | $1,
 Worth @ glass line → $4,466.70 | $875.00 | $5,171.10
 Worth @ glass stories → $4,466.70
 Worth @ glass sure → $4,271.17 | $12,022.46
-Worth @ phone close → $4,271.17 | $3,480.13 | $2,135.58 | $870.03 | $8,542.33 | $181.57
+Worth @ phone close → $4,271.17 | $3,480.13 | $2,135.58 | $870.03 | $8,542.33 | $181.57 | $8,713.35 | $3,410.21 | $8,628.01 | $3,445.17 | $179.75
 Worth @ phone line → $4,466.70 | $5,171.10
 Order value @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86 | $1,280.00
 Worth: # → 1.2
@@ -4707,6 +4708,7 @@ At market, at least # → 49,998
 At or above @ phone swap → +1.0% | +1% | +2% | +3% | +5%
 At or above @ phone trade → +1.1%
 At or above, a price: # → 152.71
+At or above, a price: # @ phone close → 149.79 | 152.71
 At or below @ phone swap → −1.0% | −1% | −2% | −3% | −5%
 At or below, a price: # @ phone swap → 149.69
 At take profit, # → −4.5% | +$39.31
@@ -5008,6 +5010,7 @@ Funding, past ~ @ desk market → $0.00
 Furthest in ~ → $3,127.4
 Highest ever @ glass coin → 211.82 | 4,378.4
 Highest ever @ glass home → 211.82
+How much of the trade · # @ phone close → 4%
 Hyperliquid @ column worth → $13,003.34
 Hyperliquid @ glass worth → $13,003.34
 Hyperliquid @ phone home → $13,003.34
@@ -5942,7 +5945,7 @@ In your wallet, coins and dollars @ phone worth → $250.75
 In ~ @ asked how → −$0.39 | +2.53% | −3.07% | +2.00%
 Isolated · # → 1×
 It brings @ glass if → +$4.21 | +$23.29
-It brings, fees included @ phone close → +$7.97
+It brings, fees included @ phone close → +$7.97 | +$18.35
 It cost so far @ glass exit → −$0.45
 It cost so far @ glass trade → −$0.45
 It cost you # each. → 140.77
@@ -6142,7 +6145,7 @@ Worst price @ desk a → 3,111.7
 Worst price @ desk ticket → 150.54
 Worst price · Est. fee → 49,747 | $0.28 | 3,143.1 | $0.39 | 50,502 | $0.83
 Worth @ glass if → $502.49 | $1,020.00 | $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86
-Worth @ phone close → $1,004.98
+Worth @ phone close → $1,004.98 | $1,015.06
 XRP @ glass home → +2.67%
 Year @ glass place → $5,397.48
 Year @ glass worth → $5,648.23
@@ -6900,7 +6903,7 @@ phone worth: at the end → $0.00
 `;
 const UNREAD_SIGNS = `
 glass stories of trades → 0 0 0 1 3 3 3 1 0 0 0 0 0 3 0 1 0 0 0
-glass if close half → 15 15 6 4 2 4 6 1 6 5 5 7 6 9 9 5 7 5 7
+glass if close half → 15 15 6 4 2 4 6 1 6 4 5 7 6 9 9 5 7 5 7
 glass if close, stop to entry → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 1 1 1
 glass if close at a price → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 1 1 1
 glass if protect → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 1 1 1
@@ -6944,10 +6947,10 @@ phone close BTC → 1 1 1 1 0 0 0 0 1 1 1 1 1 1 0 0 1 1 1
 phone close SOL → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 0 1 1
 desk last → 0 0 0 0 0 0 0 0 0 3 0 0 0 5 0 5 0 0 0
 desk whole → 1 6 9 5 12 12 6 1 3 2 3 2 3 2 7 3 6 2 2
-glass home → 25 25 17 17 20 17 19 15 6 4 5 6 5 60 9 4 7 4 6
+glass home → 25 25 17 17 20 17 19 15 5 4 5 6 5 60 9 4 7 4 6
 phone home → 5 6 8 5 8 2 2 1 3 4 2 5 4 7 7 3 4 4 4
-glass own home → 14 14 5 3 2 5 6 2 5 4 4 6 5 9 8 4 6 4 6
-phone own home → 2 3 3 0 2 6 7 1 3 4 3 5 4 6 7 3 4 4 4
+glass own home → 14 14 5 3 2 5 6 2 5 3 4 6 5 9 8 4 6 4 6
+phone own home → 2 3 2 0 2 6 7 1 3 4 2 5 4 6 7 3 4 4 4
 phone there BTC 52000 → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0
 phone there BTC 46900 → 0 0 0 0 1 1 1 0 0 0 0 0 0 0 0 1 1 0 0
 phone there SOL 160 → 0 0 0 0 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
@@ -6980,9 +6983,9 @@ phone order o-lim → 1 1 1 0 0 0 0 0 1 1 1 1 1 1 1 0 1 0 1
 glass order c-part → 1 1 1 0 1 1 0 0 1 0 1 1 1 1 1 0 1 0 1
 glass line f3 → 1 1 1 0 0 0 0 0 1 1 1 1 1 0 0 0 1 1 1
 phone line f3 → 1 1 1 0 0 0 0 0 1 1 1 1 1 0 0 0 1 1 1
-glass swap SOL sell 2 → 2 2 2 2 0 0 2 1 2 2 2 2 1 2 2 0 2 0 0
-phone swap SOL sell 2 → 1 1 2 2 0 1 2 1 2 2 2 2 1 3 2 1 2 1 1
-glass swap SOL buy 100 → 1 1 1 1 1 0 2 1 2 2 2 2 1 2 2 0 2 0 0
+glass swap SOL sell 2 → 2 2 2 2 0 0 2 1 1 2 2 2 1 2 2 0 2 0 0
+phone swap SOL sell 2 → 1 1 2 2 0 1 2 1 1 2 2 2 1 3 2 1 2 1 1
+glass swap SOL buy 100 → 1 1 1 1 1 0 2 1 1 2 2 2 1 2 2 0 2 0 0
 phone swap SOL buy 100 → 0 0 1 1 1 0 1 0 1 1 1 1 1 1 1 1 1 1 1
 glass trade ETH ETH-PERP long 500 → 1 1 1 2 1 1 1 0 1 1 1 1 1 0 0 1 0 0 0
 phone trade ETH ETH-PERP long 500 → 0 0 1 1 1 1 1 0 1 1 1 1 1 1 1 1 1 1 1
@@ -7003,10 +7006,10 @@ glass trade BTC BTC-PERP short 900 5 51200 48000 → 2 2 1 0 0 0 0 0 0 0 0 0 0 0
 phone trade BTC BTC-PERP short 900 5 51200 48000 → 1 1 1 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0
 glass trade SOL SOL-PERP short 40 153 157 → 1 1 0 0 0 1 1 0 1 1 1 0 0 0 0 0 0 0 0
 phone trade SOL SOL-PERP short 40 153 157 → 1 1 1 1 1 1 1 0 1 1 1 1 1 1 0 0 0 0 0
-glass swap ETH sell 0.01 → 2 2 2 1 0 0 1 1 1 1 1 1 0 1 1 0 1 0 0
-phone swap ETH sell 0.01 → 1 1 2 1 0 0 1 1 1 1 1 1 0 1 1 0 1 0 0
-glass swap SOL sell 3 160 → 2 2 2 2 1 1 2 1 2 2 2 2 1 3 2 1 2 1 1
-phone swap SOL sell 3 160 → 1 1 2 2 1 1 2 1 2 2 2 2 1 3 2 1 2 1 1
+glass swap ETH sell 0.01 → 2 2 2 1 0 0 1 1 0 1 1 1 0 1 1 0 1 0 0
+phone swap ETH sell 0.01 → 1 1 2 1 0 0 1 1 0 1 1 1 0 1 1 0 1 0 0
+glass swap SOL sell 3 160 → 2 2 2 2 1 1 2 1 1 2 2 2 1 3 2 1 2 1 1
+phone swap SOL sell 3 160 → 1 1 2 2 1 1 2 1 1 2 2 2 1 3 2 1 2 1 1
 glass exit BTC BTC-PERP stop 49500 → 2 2 1 1 1 1 1 0 1 1 1 1 1 1 0 0 3 1 1
 phone exit BTC BTC-PERP stop 49500 → 1 1 1 1 1 1 1 0 1 1 1 1 1 1 0 0 2 1 1
 glass exit SOL SOL-USDC stop 140 → 2 2 1 1 0 2 1 0 1 1 1 1 1 1 1 0 1 1 1
@@ -7231,7 +7234,7 @@ const UNREAD =
 const ANYWAY =
   /^Not (moved|sent|credited): |\?$|^Stop # not placed yet\. |^The time, or a move of every price|^Only dollars can be sent from here\. |^(I can’t answer that yet|Nothing is sent yet\.|Only your own money|Open your wallet first: it signs\..*|The account changed\. Nothing was sent\.|Nobody can tell you that|We give no advice .*|(Bitcoin|Ethereum|Solana) never (rose|fell) # or more from the daily open in the last ~\.|It waits until the price is there\. Nothing is traded before that\.|We watch until .* Then we ask you: nothing is sent without your yes\.|(If the stop loss only fills at|.*# if it only fills at) #|The exchange doesn’t say how much may leave, .*|Waiting for the day’s price range\. You can set a stop yourself\.|Digital money that no company .*|There will never be more than # million of them\.|If everything goes to zero, you lose #|SOL has no stop loss at the exchange\. .*)$/;
 /** A heading beside its figure, or the choice of a form. */
-const HEADING = /^(Can leave now|Spending, can leave now|# can leave your trading account)$/;
+const HEADING = /^(Can leave now|Spending, can leave now|# can leave your trading account|Post only)$/;
 /** Real faults of the app that these laws found, and lines that are true, each only in the states where it stands. Whoever repairs a fault takes its line out. */
 const KNOWN: readonly (readonly [view: RegExp, line: RegExp, only: RegExp])[] = [
   // True: a day on which no trade ended.

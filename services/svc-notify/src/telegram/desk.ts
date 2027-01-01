@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { TradeDeskSnapshot, TradeDeskSnapshotPort } from '@intafaced/contracts/trade-desk-snapshot';
 import { NOTIFY_TELEGRAM_LINK_CODE_MINUTES, type NotifyTelegramStatus } from '@intafaced/contracts/notify-telegram-procedures';
 import { compareDecimalStrings, parseDecimalString } from '../alerts/decimal.js';
-import type { TelegramStore } from './store.js';
+import type { TelegramLink, TelegramStore } from './store.js';
 
 export const TELEGRAM_OFF_TOKEN_UNSET = 'notify.telegram_token_unset' as const;
 const TELEGRAM_OFF_OUT_OF_APP = 'notify.out_of_app_off' as const;
@@ -70,6 +70,8 @@ export interface TelegramDeskDeps {
   readonly transport: TelegramTransport | null;
   readonly outOfAppEnabled?: boolean;
   readonly reader: TradeDeskSnapshotPort;
+  /** The alerts of this person that rang since then, in the words of the inbox. */
+  readonly rang?: (userId: string, since: Date) => Promise<readonly { readonly id: string; readonly text: string }[]>;
   readonly now?: () => Date;
   readonly bot?: string | null;
   readonly testBot?: boolean;
@@ -99,6 +101,9 @@ const handleOf = (chat: { username?: string | undefined; first_name?: string | u
   chat.username ? `@${chat.username}` : chat.first_name?.trim() ? chat.first_name.trim() : null;
 
 const OUTBOX_BATCH = 100;
+
+/** An alert is news for so long. After a longer rest it stands in the app and no more in the chat. */
+const RANG_NEWS_MS = 3_600_000;
 
 export const TELEGRAM_SWEEP_INTERVAL_MS = 15_000;
 
@@ -194,7 +199,7 @@ export class TelegramDesk {
       return out.reason === 'chat_taken'
         ? 'This chat is already linked to another account. Unlink it there first.'
         : 'That code is not valid: it is wrong, used or expired. Nothing was linked. Get a new one in Settings, Notifications.';
-    return `Linked. ${READ_ONLY_REPLY} Alerts: your fills, margin use at 80% and 90%, and your weekly profit target.`;
+    return `Linked. ${READ_ONLY_REPLY} Alerts: your price alerts, your fills, margin use at 80% and 90%, and your weekly profit target.`;
   }
 
   async sweep(): Promise<TelegramSweepReport> {
@@ -203,6 +208,7 @@ export class TelegramDesk {
     let raised = 0;
     let unread = 0;
     for (const link of links) {
+      raised += await this.raiseRang(link);
       const read = await this.deps.reader.read({ userId: link.userId, since: link.linkedAt.toISOString() });
       if (read.state !== 'read') {
         unread += 1;
@@ -211,6 +217,17 @@ export class TelegramDesk {
       raised += await this.raise(link.userId, read);
     }
     return { linked: links.length, unread, raised, sent: await this.flush() };
+  }
+
+  /** Before the exchange is asked, so that an alert arrives also while that can't be read. Once each: its notice gives the key. */
+  private async raiseRang({ userId, linkedAt }: TelegramLink): Promise<number> {
+    if (!this.deps.rang) return 0;
+    const at = this.now();
+    const since = new Date(Math.max(linkedAt.getTime(), at.getTime() - RANG_NEWS_MS));
+    let raised = 0;
+    for (const { id, text } of await this.deps.rang(userId, since))
+      if (await this.deps.store.claimAlert({ userId, alertKey: `rang:${id}`, text, at })) raised += 1;
+    return raised;
   }
 
   private async raise(userId: string, desk: TradeDeskSnapshot): Promise<number> {
