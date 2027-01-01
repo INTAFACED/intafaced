@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Money"]);
+await globalThis.nc.do(print, ["say","8","Hm, Money just asks me to sign in. I wanted to see how withdrawals work before giving anything. I don't have an account, so Create an account."]);
