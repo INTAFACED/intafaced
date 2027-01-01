@@ -1,0 +1,4 @@
+t = await home('phone'); page = t.page; page.setDefaultTimeout(12000);
+const body=async(a=0,b=1000)=>(await kit.squash(page.locator('body'))).slice(a,b);
+await t.go('/money'); await kit.wait(2500); print('MONEY', await body(0,900)); await t.snap('p-money');
+await page.getByRole('button',{name:/Protected money/}).first().click(); await kit.wait(3000); print('PROTECTED', page.url(), await body(0,1800)); print('PRESS', String(await kit.pressable(page)).slice(0,1500)); await t.snap('p-protected');
