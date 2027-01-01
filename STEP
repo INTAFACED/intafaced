@@ -1,7 +1,8 @@
-const b = page.getByRole('button', { name: 'Hold to freeze with my passkey' });
-await b.scrollIntoViewIfNeeded();
-const bb = await b.boundingBox();
-await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(7000);
-await t.snap('frozen');
-return (await page.locator('body').innerText()).slice(0,900) + '\n' + (await kit.pressable(page)).toString().slice(0,600);
+await page.getByRole('button', { name: 'Sign in again' }).click();
+await page.waitForTimeout(1500);
+await page.getByRole('dialog').last().getByRole('button', { name: /^Passkey/ }).click();
+await page.waitForTimeout(8000);
+await t.go('/');
+await t.draws(40);
+await t.snap('home-frozen');
+return (await page.locator('body').innerText()).slice(0,1500) + '\n' + (await kit.pressable(page)).toString().slice(0,600);
