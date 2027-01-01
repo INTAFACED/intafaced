@@ -21,7 +21,7 @@ import { coinAt, countOf, doubtsOf, endedNow, holdersOf, holdsNone, ideasMost, l
 import { ideasMoved } from '../../base/ideas-moved.ts';
 import { abs, add, cmp, div, isDec, mul, neg, places, round, sign, sub } from '../../base/dec.ts';
 import { money as grouped } from '../../base/format.ts';
-import { accountAmount, countedIn, inCents, madeInCents, mayHold, placeOf } from '../../base/total.ts';
+import { accountAmount, countedIn, inCents, liesThere, madeInCents, mayHold, placeOf } from '../../base/total.ts';
 import { allAtStops, atStops, type AtStops } from '../../base/at-stops.ts';
 import { coinAtStops, forced, ifMoved } from '../../base/if-moved.ts';
 import { boughtGain, madeBy, madeSince, sinceWords } from '../../base/made.ts';
@@ -454,7 +454,13 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         : cents.length
           ? `${SOME}: ${sum} in dollars`
           : 'How much you have in dollars isn’t known now',
-      usdc.map((h) => says(`${h.onItsWay ? 'On its way' : WHERE[h.where]}${h.aside ? NOT_COUNTED : ''}`, usd(h.amount, false))),
+      usdc.flatMap((h) => [
+        says(
+          `${h.onItsWay ? 'On its way' : WHERE[h.where]}${h.aside ? NOT_COUNTED : ''}`,
+          usd((h.borrowed && liesThere(h)) || h.amount, false),
+        ),
+        ...(h.borrowed ? [says('Borrowed', usd(neg(h.borrowed.cents), false))] : []),
+      ]),
       ['Open Money', { k: 'money' }],
       notAll(unread),
     );

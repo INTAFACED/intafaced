@@ -499,6 +499,11 @@ export interface Holding {
    * them out: a value without a price, and somebody else's account.
    */
   cents?: Dec;
+  /**
+   * Dollars in trading only: what of those that lie there is borrowed. `amount` and `value` are less it, so that no sum takes a loan for money of theirs;
+   * with it added they are what lies there (`liesThere` in `base/total.ts`). `cents`: as the place writes the loan. Absent: nothing is borrowed.
+   */
+  borrowed?: { amount: Dec; cents: Dec };
   change24h: Dec | null;
   /** `ideas`: with the ideas that trade by themselves. `orders`: in their wallet, on the network of its own where orders from it trade. */
   where: 'wallet' | 'trading' | 'spending' | 'savings' | 'protected' | 'ideas' | 'orders';

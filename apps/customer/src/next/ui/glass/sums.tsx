@@ -49,7 +49,7 @@ export function lies(plug: Plug, asset: string, where: Where, by: Dec): { name: 
   if (!read || isUnread(plug, where, asset)) return null;
   const all = read.filter((h) => h.asset === asset && h.where === where && !h.onItsWay);
   if (!all.length && by.startsWith('-')) return null;
-  const before = all.reduce<Dec>((n, h) => add(n, h.amount), '0'),
+  const before = all.reduce<Dec>((n, h) => add(n, h.amount, h.borrowed?.amount ?? '0'), '0'),
     after = by.startsWith('-') ? sub(before, neg(by)) : add(before, by);
   return { name: `${asset === 'USDC' ? 'Dollars' : asset} ${AT[where]}`, before, after: after.startsWith('-') ? '0' : after };
 }

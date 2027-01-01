@@ -18,6 +18,7 @@ import { inOurWords } from '../../base/command/our-words.ts';
 import { ownMoney } from '../../base/command/own-money.ts';
 import { marketsOf } from '../../base/command/rows.ts';
 import { PAYS_SELF } from '../../base/command/room-names.ts';
+import { LADDER } from '../../base/command/several-orders.ts';
 import { amountOf, describe } from '../../base/command/words.ts';
 import { alsoNow } from '../../base/also.ts';
 import { coinAt, doubtsOf, heldWords, holdsNone } from '../../base/also-said.ts';
@@ -395,6 +396,8 @@ function formsIn(plug: Plug, words: string): readonly Opens[] {
   const line = plug.say?.(numbersIn(typed), null, { owns: true }),
     meant = line?.meant;
   if (meant === null || line?.problems.some((p) => asksWhichDollars(p.words))) return [];
+  // Several orders over a range of prices: a form holds one, and would leave the others and both prices out.
+  if (LADDER.test((meant ?? typed).trim())) return [];
   // As it was typed: its capitals are what tells a typing mistake.
   const text = meant ?? typed,
     shelf = marketsOf(plug),

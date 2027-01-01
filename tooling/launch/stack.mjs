@@ -1,71 +1,11 @@
-// Starts, watches and stops the containers of a rehearsal. Everything goes through docker compose, as on a real host.
-import { spawnSync } from 'node:child_process';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+// What a rehearsal asks of a host, and the one call to the stand-in exchange.
+import { compose, run } from '../host/stack.mjs';
 
-export const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
-/** The throwaway chains of a developer's machine: they never belong on a host. */
-const NEVER = new Set(['evm', 'evm-reorg', 'seed']);
-const files = ['-f', 'docker-compose.apps.yml'];
-export const alsoUse = (file) => files.push('-f', file);
+export * from '../host/stack.mjs';
 
-export const pause = (ms) => new Promise((done) => setTimeout(done, ms));
-export function run(command, args, { input, quiet = false, allow = false } = {}) {
-  const out = spawnSync(command, args, {
-    cwd: ROOT,
-    input,
-    encoding: 'utf8',
-    maxBuffer: 256 << 20,
-    stdio: quiet || input ? 'pipe' : ['ignore', 'inherit', 'inherit'],
-  });
-  if (out.status !== 0 && !allow)
-    throw new Error(`${command} ${args.slice(0, 6).join(' ')} ended with ${out.status}: ${(out.stderr ?? '').slice(-4000)}`);
-  return { ok: out.status === 0, text: `${out.stdout ?? ''}${out.stderr ?? ''}`, stdout: out.stdout ?? '' };
-}
-export const compose = (args, options) => run('docker', ['compose', ...files, ...args], options);
-export const read = (...args) => compose(args, { quiet: true }).stdout;
-export const services = () =>
-  read('config', '--services')
-    .split('\n')
-    .filter((name) => name && !NEVER.has(name));
+/** What somebody on the host would type (tooling/host/host.mjs); it says itself what it does and why it can't. */
+export const onHost = (...words) => run('node', ['tooling/host/host.mjs', ...words], { allow: true });
 
-/** One line per container: `{ name, state, health, exit, restarts }`. */
-export function containers() {
-  const ids = read('ps', '-aq').split('\n').filter(Boolean);
-  if (ids.length === 0) return [];
-  return JSON.parse(run('docker', ['inspect', ...ids], { quiet: true }).stdout).map((one) => ({
-    name: one.Config.Labels['com.docker.compose.service'],
-    state: one.State.Status,
-    health: one.State.Health?.Status ?? null,
-    exit: one.State.ExitCode,
-    restarts: one.RestartCount,
-  }));
-}
-const fine = (one) =>
-  (one.state === 'running' && (one.health === null || one.health === 'healthy')) || (one.state === 'exited' && one.exit === 0);
-const bad = (one) => one.restarts >= 3 || one.health === 'unhealthy' || one.state === 'dead' || (one.state === 'exited' && one.exit !== 0);
-
-/** Its last log lines, with anything that could be a key or a password struck out. */
-export const said = (name, lines = 30) =>
-  compose(['logs', '--no-color', '--no-log-prefix', '--tail', String(lines), name], { quiet: true, allow: true })
-    .text.replace(/[0-9a-fA-F]{24,}/g, '<hex>')
-    .replace(/:\/\/[^/@ ]*@/g, '://<login>@');
-
-/**
- * Waits until every one of `names` runs healthy or, for a job, ended well. Returns those that did not. One that stops again
- * and again has failed at a first start; after a crash (`patient`) it may, until what it needs is back.
- */
-export async function healthy(names, seconds = 300, { patient = false } = {}) {
-  const until = Date.now() + seconds * 1000;
-  for (;;) {
-    const all = containers().filter((one) => names.includes(one.name));
-    const missing = names.filter((name) => !all.some((one) => one.name === name)).map((name) => ({ name, state: 'never started' }));
-    const broken = patient && Date.now() < until ? [] : all.filter(bad);
-    if (missing.length === 0 && all.every(fine)) return [];
-    if (broken.length > 0 || Date.now() > until) return [...missing, ...all.filter((one) => !fine(one) || broken.includes(one))];
-    await pause(1000);
-  }
-}
 /** One call to the stand-in exchange, from inside its own container: it answers nobody else. */
 export async function exchange(path, body) {
   const ask = `const [path, body] = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
@@ -77,10 +17,17 @@ export async function exchange(path, body) {
   if (status !== 200) throw new Error(`the stand-in exchange answered ${path} with ${status}: ${JSON.stringify(answer).slice(0, 300)}`);
   return answer;
 }
-/** Starts them; compose may give up early on one that refuses, and the health says which. */
-export async function start(names, seconds) {
-  const up = compose(['up', '-d', '--no-build', ...names], { quiet: true, allow: true });
-  const broken = await healthy(names, seconds);
-  if (broken.length > 0 && !up.ok) console.log(up.text.slice(-3000));
-  return broken;
+
+/** What everything together holds in memory right now, and who holds most of it. */
+export function weight() {
+  const unit = { KiB: 2 ** -10, MiB: 1, GiB: 2 ** 10 };
+  const all = run('docker', ['stats', '--no-stream', '--format', '{{.Name}} {{.MemUsage}}'], { quiet: true })
+    .stdout.trim()
+    .split('\n')
+    .map((line) => /^(\S+) ([\d.]+)(\w+)/.exec(line))
+    .filter(Boolean)
+    .map(([, name, many, of]) => ({ name: name.replace('intafaced-', ''), mb: Math.round(Number(many) * (unit[of] ?? 0)) }))
+    .sort((a, b) => b.mb - a.mb);
+  const first = all.slice(0, 5).map(({ name, mb }) => `${name} ${mb}`);
+  return `${(all.reduce((sum, { mb }) => sum + mb, 0) / 1024).toFixed(1)} GB of memory in all (most of it, in MB: ${first.join(', ')})`;
 }

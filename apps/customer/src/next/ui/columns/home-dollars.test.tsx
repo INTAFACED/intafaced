@@ -63,3 +63,33 @@ it('only free Spending can be spent, even when the owned total never changes', (
     act(() => root.unmount());
   }
 });
+
+// Catches: a loan taken off "Dollars in trading" on Home without a word, while Money shows both (#21737).
+it('gives a loan a line of its own, and takes it away once it is paid back', () => {
+  const dollars = (borrowed?: string): Holding[] =>
+    [
+      { asset: 'USDC', where: 'trading', value: '200', cents: '200', ...(borrowed && { borrowed: { amount: borrowed, cents: borrowed } }) },
+    ] as Holding[];
+  const held = cell<readonly Holding[]>({ is: 'known', value: dollars('100.25'), at: 1 });
+  const plug = { holdings: held } as Partial<Plug> as Plug;
+  let shown: ReturnType<typeof useHomeDollars> = [];
+  function Probe() {
+    shown = useHomeDollars(plug, dollars(), true);
+    return null;
+  }
+  const root = createRoot(document.createElement('div'));
+  act(() =>
+    root.render(
+      <HouseIs.Provider value={{ plug } as House}>
+        <Probe />
+      </HouseIs.Provider>,
+    ),
+  );
+  try {
+    expect(shown).toEqual([{ where: 'trading' }, { where: 'trading', name: 'Borrowed', value: '-100.25' }]);
+    act(() => held.set({ is: 'known', value: dollars(), at: 2 }));
+    expect(shown).toEqual([{ where: 'trading' }]);
+  } finally {
+    act(() => root.unmount());
+  }
+});

@@ -45,11 +45,11 @@ const PEOPLE_PAY: readonly Plant[] = [
   },
   {
     name: 'what nobody could read counts as nothing',
-    file: 'views.js',
-    from: 'network.balance(wallet, head.block).catch(() => null)',
-    by: 'network.balance(wallet, head.block).catch(() => 0n)',
+    file: 'held.js',
+    from: 'await network.balance(wallet, hash)',
+    by: 'await network.balance(wallet, hash).catch(() => 0n)',
   },
-  { name: 'free forgets what is promised', file: 'views.js', from: 'has < going ? 0n : has - going', by: 'has' },
+  { name: 'free forgets what is promised', file: 'views.js', from: 'at.has < going ? 0n : at.has - going', by: 'at.has' },
   {
     name: 'now and then to another wallet',
     file: 'network.js',
@@ -674,4 +674,4 @@ for (const [i, plant] of plants.entries()) {
   if (caught.length === 0) missed++;
   process.stdout.write(`${caught.length > 0 ? 'caught' : 'MISSED'}  ${plant.name}: ${caught[0] ?? said.trim().split('\n').at(-1)}\n`);
 }
-process.exitCode = missed > 0 ? 1 : 0;
+if (missed > 0) process.exitCode = 1;

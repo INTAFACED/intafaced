@@ -17,7 +17,7 @@ The rule: the edge fails closed, and nobody's funds are ever trapped. What to do
 
 ## New orders stop, in one step, on the host
 
-`docker compose -f docker-compose.apps.yml exec -T svc-trade node services/svc-trade/dist/new-orders.js stop "<why>"`; `allow` takes it back, `show` says what stands. It writes into svc-trade's own table, so it works without the edge, sign-in or the console, and outlives a restart. The next order is refused with `trade.new_orders_stopped`. A stop set here and one set at the edge are two: each is taken back where it was set.
+`node tooling/host/host.mjs stop-orders "<why>"`; `allow-orders` takes it back, `look` says what stands. (Without the host command: `docker compose -f docker-compose.apps.yml exec -T svc-trade node services/svc-trade/dist/new-orders.js stop "<why>"`.) It writes into svc-trade's own table, so it works without the edge, sign-in or the console, and outlives a restart. The next order is refused with `trade.new_orders_stopped`. A stop set here and one set at the edge are two: each is taken back where it was set.
 
 ## Use
 
