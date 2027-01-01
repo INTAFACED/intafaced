@@ -10,6 +10,7 @@ import { have } from './index';
 import { listed } from './lists';
 import { keep, keptMonths } from './months-kept';
 import { keptAlone, monthsOf } from './months';
+import { savingsIn } from './months-savings';
 import { spendingThen, withSpendingOf } from './months-spending';
 import { type Past } from './past';
 import { spending } from './reads';
@@ -68,7 +69,11 @@ const paper = live(account.whose, (get): Answer<readonly Statement[]> => {
     return past.missing === 'loading' || !own?.months?.months.length
       ? past
       : { value: keptAlone(own.months, past.why).statements, at: Date.now() };
-  const { statements: told, next, corrected } = monthsNow({ past: past.value, months: own?.months ?? null });
+  const began = Date.parse(own?.months?.opening?.at ?? '') || (past.value.moments[0]?.t ?? Date.now());
+  const last = own?.months?.months.at(-1);
+  const counted = savingsIn(get, past.value, { opening: began, from: last ? Date.parse(last.to) : began });
+  if (!has(counted)) return LOADING;
+  const { statements: told, next, corrected } = monthsNow({ past: counted.value, months: own?.months ?? null });
   const value = standingNow(`${whichOne(get)} ${own?.months?.months.at(-1)?.id ?? ''}`, corrected, told);
   const lies = past.value.lies ?? past.value.moments.at(-1)?.worth;
   if (value !== told) return { ...past, value: endsOn(value, lies), late: true };
@@ -82,7 +87,7 @@ const paper = live(account.whose, (get): Answer<readonly Statement[]> => {
   // nor whoever has money and no month yet: the exchange's record of a new account begins half a minute later
   if (told.length === 0 && (past.value.moments.at(-1)?.worth ?? ZERO) > ZERO)
     return { missing: 'unread', why: past.value.stopped ?? 'Your first month has only just begun.', ...overBy(past.value.stopped ?? '') };
-  if (own?.months && next && !past.late && !past.value.partial) keep(own.whose, next);
+  if (own?.months && next && !past.late && !counted.value.partial) keep(own.whose, next);
   return { ...past, value: endsOn(value, lies) };
 });
 const whole = kept(withSpendingOf);

@@ -101,7 +101,7 @@ function ownIn(moved: readonly Moved[], from: Time, to: Time): Moves {
   return { into, out, cameIn, wentOut, fees };
 }
 
-const LINES = ['in', 'out', 'apart', 'trading', 'coins', 'funding', 'fees', 'rounding', 'corrected', 'unlisted'] as const;
+const LINES = ['in', 'out', 'apart', 'trading', 'coins', 'savings', 'funding', 'fees', 'rounding', 'corrected', 'unlisted'] as const;
 const more = (sum: Scaled): Scaled => (sum > ZERO ? sum : ZERO);
 /**
  * The same months with Spending in them. `now`: what lies there now, with what is on its way there, as "Everything you have" counts it.
