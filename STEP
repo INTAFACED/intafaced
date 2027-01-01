@@ -1,17 +1,13 @@
 const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
-await t.go('/trade/futures?symbol=BTC-PERP');
-await front.fillTicket(page,{market:'BTC-PERP',side:'long',size:'0.05',stop:'56000',minutes:5});
-const act=front.theTrade(page);
-const review=await front.review(act);
-print(review);
-if(review.sends){
- await front.send(act);
- const result=await front.answer(act);
- print(result);
- await front.windowsAway(page);
- if(result.result==='accepted'){
- const line=await front.spreadShown(page,'BTC-PERP');
- await line.getByRole('button',{name:'Pause',exact:true}).waitFor({timeout:25000});
- print(await line.innerText());
- }
-}
+const line = await front.spreadShown(page,'BTC-PERP');
+print(await line.innerText());
+await line.getByRole('button',{name:'Pause',exact:true}).click();
+await line.getByRole('button',{name:'Resume',exact:true}).waitFor({timeout:15000});
+print(await line.innerText());
+const cancel = front.cancel(page,'56000');
+print(await front.review(cancel));
+print(await page.locator('dialog.review').innerText());
+await front.windowsAway(page);
+const change = await front.anotherStop(page,'BTC-PERP','57000');
+print(await front.review(change));
+print(await page.locator('dialog.review').innerText());
