@@ -1,6 +1,3 @@
 t = await open('phone'); page = t.page ?? page;
-await t.go('/money'); await page.waitForTimeout(2500);
-const b = page.getByRole('button',{name:/Protected money|Protect your money/}).first();
-await b.click({timeout:8000}); await page.waitForTimeout(3500);
-const say = async()=>print((await page.locator('dialog, [role=dialog], body').last().innerText()).slice(0,1600));
-await say(); print((await kit.pressable(page)).toString().slice(0,1500)); await t.snap('protect-2');
+await page.getByRole('button',{name:'Create main key'}).first().click({timeout:8000}); await page.waitForTimeout(5000);
+print((await page.locator('dialog, [role=dialog], body').last().innerText()).slice(0,1800)); print((await kit.pressable(page)).toString().slice(0,1500)); await t.snap('protect-3');
