@@ -1,3 +1,2 @@
-const ph = browser?.contexts?.().flatMap(c=>c.pages()).filter(p=>p.viewportSize()?.width===390) ?? [];
-print(ph.length); const q = ph.at(-1);
-if (q) { print((await q.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,700)); print(await q.getByRole('button').allInnerTexts()); }
+const ph = await open('phone'); print(await ph.long('ETH', 500, { send:false })); print(await ph.snap('review'));
+print((await ph.page.locator('body').innerText()).replace(/\n+/g,' · ').slice(-900));
