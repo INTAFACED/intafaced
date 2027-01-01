@@ -1,0 +1,21 @@
+// Home, Search and an order, on the laptop and on the phone.
+await t.long('BTC', 1000, { limit: 40000, stop: 38000 });
+for (const size of ['laptop', 'phone']) {
+  const one = size === t.size ? t : await open(size);
+  await one.go('/home');
+  await one.snap('home');
+  print(size, 'search says', await one.ask('BTC'));
+  await one.snap('search');
+  await one.page.keyboard.press('Escape');
+  await one.go('/home');
+  print(size, 'orders:', (await one.ask('open orders')).slice(0, 300));
+  await one.snap('order-in-search');
+  await one.page.keyboard.press('Escape');
+  await one.go(size === 'phone' ? '/coin/BTC' : '/trade/futures?symbol=BTC-PERP');
+  if (size === 'laptop') await one.page.getByText(/^Open orders/).filter({ visible: true }).first().click();
+  await new Promise((r) => setTimeout(r, 2500));
+  const text = (await one.page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ');
+  const at = text.search(/40,000/);
+  print(size, 'the order on its screen:', at < 0 ? 'NOT FOUND' : text.slice(Math.max(0, at - 120), at + 160));
+  await one.snap('order');
+}
