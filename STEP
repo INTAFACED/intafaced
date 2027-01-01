@@ -1,3 +1,4 @@
-await page.getByRole('button', { name: 'Keys and your AI' }).click(); await page.waitForTimeout(6000); await t.snap('f2-ai');
-print((await page.locator('body').innerText()).split('\n').filter(Boolean).slice(-40).join(' | ').slice(-1200));
+await page.keyboard.press('Escape'); await t.go('/money'); await page.waitForTimeout(3000);
+await t.ask('backtest an idea'); await page.waitForTimeout(3000); await page.keyboard.press('Enter'); await page.waitForTimeout(7000); await t.snap('g1-idea');
+print((await page.locator('body').innerText()).split('\n').filter(Boolean).slice(-30).join(' | ').slice(-700));
 print((await kit.pressable(page)).split('tab "Activity", ')[1]?.slice(0,900));
