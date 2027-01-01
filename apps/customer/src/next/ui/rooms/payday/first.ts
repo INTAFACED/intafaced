@@ -70,6 +70,9 @@ export function inSpending(spending: Known<SpendNow | null>): Dec | null | undef
   if (spending.is !== 'known' || spending.value === null) return null;
   return spending.value.parts.find((p) => p.pocket === 'spending')?.amount;
 }
+/** Their dollars lie in their own wallet and nothing of theirs is in Spending, so no bill can be set aside there. An older reading still says it. */
+export const walletAlone = (plan: PaydayPlan, spending: Known<SpendNow | null>): boolean =>
+  plan.dollarsIn === 'wallet' && 'value' in spending && !!spending.value && !spending.value.parts.some((p) => p.pocket === 'spending');
 /** All that they can pay with. A part that can't be read leaves the whole unknown, for it could pay for the bill that seems to lack. */
 const canSpend = (spending: Known<SpendNow | null>): Dec | null =>
   spending.is !== 'known' || spending.value === null || spending.value.parts.some((p) => p.amount === null) ? null : spending.value.now;
