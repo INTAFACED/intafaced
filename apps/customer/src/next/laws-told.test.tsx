@@ -2282,7 +2282,7 @@ const TRUE_NOW = `
 # away @ asked how → 10.9% | 61.5%
 # away @ asked when → 10.9% | 61.5%
 # away @ asked where → 61.5%
-# away @ glass trade → 3.0% | −$17.96 | 2.6% | 6.3% | 10.4% | −$18.06 | −$3.61 | 98.1% | +$97.79 | 60.3% | 100.0% | +$99.66 | 99.2%
+# away @ glass trade → 3.0% | −$15.47 | 2.6% | 6.3% | 10.4% | −$15.57 | −$3.11 | 98.1% | +$97.79 | 60.3% | 100.0% | +$99.66 | 99.2%
 # below now @ glass coin → 11.6% | 6.3%
 # below now @ glass home → 6.3%
 # below now @ glass markets → 11.6%
@@ -3101,7 +3101,7 @@ If it fires, your SOL makes @ glass exit → −$1.09 | −$40.44 | +$50.01
 If it fires, your SOL makes @ phone exit → −$1.09 | +$50.01
 Est. PnL at take profit → +$186.63 | +$116.40
 If it gets there, your SOL makes → +$186.63
-If the stop loss fires, # → +2.6% | −2.0% | −$12.98 | −2.2% | −$74.90 | −$60.93 | −$59.23 | −$1.18
+If the stop loss fires, # → +2.6% | −2.0% | −$10.50 | −2.2% | −$61.72 | −$60.93 | −$59.23 | −$1.18
 If the stop loss only fills at # → 159.58 | −$192.46 | 2,979.9 | −$37.10 | 46,629 | −$116.62 | 2,772.0 | −$61.74
 Est. PnL at stop loss # → 3,025.0 | −$123.45
 If you get in at # → 3,127.5 | −$26.92 | 50,251 | −$95.18
@@ -4080,7 +4080,7 @@ const TRUE_IF = `
 # SOL at # @ phone home → 23 149.2 | 6.25 140
 # SOL · # → 9.59 $1,467.27
 # at # @ glass activity → 23 149.2 | 0.17 48,700 | 1.4 3,190.5 | +$83.94 | 1.4 3,127.7 | 0.11 47,010 | −$66.22 | 0.11 46,450
-# away @ glass trade → 3.0% | −$17.96 | 2.6%
+# away @ glass trade → 3.0% | −$15.47 | 2.6%
 # below now @ glass coin → 11.6%
 # below the mark price now → 1.5%
 # below the price now → 7.4%
@@ -4200,7 +4200,7 @@ If every price rises # → 14%
 If it fires, your SOL makes @ glass exit → −$1.09
 If it fires, your SOL makes @ phone exit → −$1.09
 Est. PnL at take profit → +$186.63
-If the stop loss fires, # → +2.6% | −2.0% | −$12.98
+If the stop loss fires, # → +2.6% | −2.0% | −$10.50
 In a day @ glass trade → −$17.22 | +$14.11
 In a week @ glass trade → +$1.61 | +$32.60
 Entry price # @ glass coin → 149.20
@@ -4374,7 +4374,7 @@ const TRUE_THEN = `
 # SOL at # @ phone home → 23 149.2 | 6.25 140
 # SOL · # → 9.59 $1,467.27
 # at # @ glass activity → 23 149.2 | 0.17 48,700 | 1.4 3,190.5 | +$83.94 | 1.4 3,127.7 | 0.11 47,010 | −$66.22 | 0.11 46,450
-# away @ glass trade → 3.0% | −$17.96 | 2.6%
+# away @ glass trade → 3.0% | −$15.47 | 2.6%
 # below now @ glass coin → 11.6%
 # below the mark price now → 1.5%
 # below the price now → 7.4%
@@ -4483,7 +4483,7 @@ Highest ever @ glass home → 70,350
 If it fires, your SOL makes @ glass exit → −$1.09
 If it fires, your SOL makes @ phone exit → −$1.09
 Est. PnL at take profit → +$186.63
-If the stop loss fires, # → +2.6% | −2.0% | −$12.98
+If the stop loss fires, # → +2.6% | −2.0% | −$10.50
 In a day @ glass trade → −$17.22 | +$14.11
 In a week @ glass trade → +$1.61 | +$32.60
 Entry price # @ glass coin → 149.20
@@ -6038,7 +6038,7 @@ If everything goes to zero, you lose # → $2,122.08
 If it fires, your SOL makes @ glass exit → +$6.59
 If it fires, your SOL makes @ phone exit → +$6.59
 Est. PnL at take profit → +$16.15
-If the stop loss fires, # → −2.0% | −$12.98 | +2.6% | −$39.56
+If the stop loss fires, # → −2.0% | −$10.50 | +2.6% | −$39.56
 If the stop loss only fills at # → 2,979.9 | −$37.10 | 2,772.0 | −$61.74
 If you get in at # → 3,127.5 | −$26.92
 If you’re wrong there, → 1%

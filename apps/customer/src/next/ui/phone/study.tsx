@@ -5,7 +5,7 @@ import { cmp, div, fromPixel, sub, toPixel } from '../../base/dec.ts';
 import { keptOnce } from '../../base/kept.ts';
 import { still } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
-import { atStop, winsAt } from '../../base/exits.ts';
+import { losesAt, winsAt } from '../../base/exits.ts';
 import type { Dec, Known, Live, Market, Plug } from '../../plug.ts';
 import type { Mark } from '../columns/chart.tsx';
 import { cash, pct, plain, priced, tone, usePlug } from '../columns/kit.tsx';
@@ -308,7 +308,7 @@ function Pulled({ stage, m }: { stage: PhoneStage; m: Market }): JSX.Element | n
     no = v?.problems.find((x) => x.weight === 'stops'),
     result =
       now.as === 'stop'
-        ? atStop(v)
+        ? losesAt(now.draft, v)
         : now.as === 'target'
           ? v?.targets
             ? (v.targets.find((x) => cmp(x.at, now.price) === 0)?.makes ?? null)

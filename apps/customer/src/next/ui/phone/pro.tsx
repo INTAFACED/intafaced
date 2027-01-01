@@ -7,7 +7,7 @@ import { slipSaid } from '../../base/slippage.ts';
 import { noBetter } from '../../base/cents.ts';
 import { div, sub, toPixel } from '../../base/dec.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
-import { atStop, winsAt } from '../../base/exits.ts';
+import { losesAt, winsAt } from '../../base/exits.ts';
 import { when as at_ } from '../../base/locale.ts';
 import { LOSS_SHARES } from '../../base/loss.ts';
 import { oneLineOn } from '../../base/one-line.ts';
@@ -251,7 +251,7 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
   const sums = shownOpenSums(v),
     slips = useSlips(t.canSpread && !t.spread ? v : null),
     danger = useDanger(plug, t.draft ?? IDLE, m, false),
-    s = atStop(v),
+    s = losesAt(t.draft, v),
     wins = winsAt(v),
     /** How far the thumb stands along the slider for an amount that was typed: only its place, no figure that is said. */
     used = sums.margin && t.free && valid(t.free) ? (toPixel(sums.margin) / toPixel(t.free)) * 100 : 0,
