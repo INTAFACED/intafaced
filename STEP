@@ -1,5 +1,10 @@
-await t.snap('a-savings');
-await page.getByRole('button', { name: 'Turn on savings' }).click(); await page.waitForTimeout(3000);
-await t.snap('a-savings-on');
+await page.waitForTimeout(45000);
+await t.snap('a-savings-dep');
 const a = await page.locator('body').innerText();
-return { s: a.slice(a.lastIndexOf('Savings')-100, a.lastIndexOf('Savings')+900), inputs: await page.locator('input:visible').evaluateAll(x => x.map(e => e.placeholder)), btns: (await page.getByRole('button').allInnerTexts()).filter(x => /sav|review|put|turn|move|hold|keep|save/i.test(x)).slice(0,30) };
+await page.getByRole('button', { name: 'Turn off and withdraw all' }).click(); await page.waitForTimeout(3000);
+await t.snap('a-savings-off');
+const hs = await page.getByRole('button', { name: /^Hold|Withdraw/ }).allInnerTexts();
+await page.waitForTimeout(45000);
+await t.snap('a-savings-back');
+const b = await page.locator('body').innerText();
+return { dep: a.slice(a.indexOf('Savings balance')), hs, back: b.slice(b.indexOf('Savings balance')) };
