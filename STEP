@@ -1,2 +1,1 @@
-const fs2 = process.getBuiltinModule('fs'), cp2 = process.getBuiltinModule('child_process'), st = '/home/runner/work/_temp/stack-state';
-print(cp2.execFileSync('bash', ['-c', `ls ${st}/logs | tr '\\n' ' '; tail -c 1500 ${st}/logs/test-transfer-bank*; grep -i "partner\\|bankPay" ${st}/logs/bank*.log | tail -5 | cut -c1-600; ss -ltnp | grep -E "175(09|27)"`], { encoding: 'utf8' }));
+await page.goto(new URL('/money', page.url()).href); await kit.wait(3500); print((await words(page)).slice(0, 1200)); print(await kit.pressable(page)); await t.snap('m-money');
