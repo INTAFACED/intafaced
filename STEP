@@ -1,5 +1,3 @@
-t = await home('phone');
-await t.snap('p-home');
-await page.getByRole('button', { name: /^BTC Long|^BTC/ }).first().click(); await t.draws(20);
-await t.snap('p-pos');
-return [page.url(), (await kit.pressable(page)).slice(0,1500)];
+await page.getByRole('button', { name: 'Close' }).last().click().catch(()=>{});
+t = await open('phone');
+return [Object.keys(t), typeof t.page, t.page?.url?.(), page.viewportSize()];
