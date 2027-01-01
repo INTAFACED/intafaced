@@ -118,12 +118,14 @@ const open = (b: DueBill): boolean => b.stage === 'waiting' || b.stage === 'rese
 const total = (all: readonly DueBill[]): Dec => add('0', ...all.map((b) => b.amount));
 const named = (all: readonly DueBill[]): string => (all.length === 1 ? all[0]!.name : `${all.length} bills`);
 
-export function promised(bills: readonly DueBill[] | undefined): Told {
+/** `reminders`: how many they noted that nothing is set aside for. They stand in the list below, so nobody says that no bill waits. */
+export function promised(bills: readonly DueBill[] | undefined, reminders = 0): Told {
   if (!bills) return { sum: null, words: 'Can’t be read', under: ['Your bills aren’t there right now'] };
   const all = bills.filter(open),
     waits = all.filter((b) => b.stage === 'waiting'),
     asked = all.filter((b) => b.stage === 'checking');
-  if (!all.length) return { sum: '0', words: '', under: ['No bill is waiting to be paid'] };
+  if (!all.length)
+    return { sum: '0', words: '', under: [reminders ? 'Nothing set aside. Reminders aren’t counted' : 'No bill is waiting to be paid'] };
   return {
     sum: total(all),
     words: '',
