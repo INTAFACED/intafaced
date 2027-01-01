@@ -1,9 +1,10 @@
 const p = t.page;
-await t.snap('k-eth-desk');
+await p.keyboard.press('Escape'); await p.waitForTimeout(500);
+await t.go('/'); await p.waitForTimeout(3000);
+await t.snap('k-eth-home');
+const h = await p.locator('body').innerText();
+await p.getByRole('button',{name:/^ETH stop loss/}).first().click(); await p.waitForTimeout(8000);
+await t.snap('k-eth-stoppage');
 const b = await p.locator('body').innerText();
-const i = b.indexOf('Positions');
-await t.ask('am I safe'); await p.waitForTimeout(3000);
-await t.snap('k-eth-safe');
-const s = await p.locator('body').innerText();
-const j = s.indexOf('If your stop');
-return b.slice(i, i+500).replace(/\n+/g,' | ') + '\nSAFE ' + s.slice(Math.max(0,s.search(/If your|If the|Your stop/)), s.search(/If your|If the|Your stop/)+700).replace(/\n+/g,' | ');
+const i = b.indexOf('At a price');
+return 'HOME ' + h.slice(h.indexOf('Everything you have'), h.indexOf('Moving most')).replace(/\n+/g,' | ') + ' | POS ' + h.slice(h.indexOf('Open positions'), h.indexOf('Open positions')+200).replace(/\n+/g,' | ') + '\nPAGE ' + b.slice(i, i+700).replace(/\n+/g,' | ');
