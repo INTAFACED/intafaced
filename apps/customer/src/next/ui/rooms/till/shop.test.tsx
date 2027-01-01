@@ -210,7 +210,7 @@ it('keeps what was sold before the shop was opened where the owner finds it, and
 it('says what the network says of a code', async () => {
   for (const [more, says, not] of [
     [{}, 'Waiting for payment', 'received'],
-    [{ onWay: 'busy' }, 'Confirming payment…', 'Cancel this code'],
+    [{ onWay: 'busy' }, 'Not paid yetSomebody is paying this right now.', 'Cancel this code'],
     [{ onWay: 'received' }, '$4.50 receivedFor a few more minutes the network could still undo it.', 'Give money back'],
     [paid, 'Give money back', 'could still undo'],
     [{ closed: true }, 'Nobody can pay this code any more.', 'Waiting'],

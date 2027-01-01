@@ -5351,18 +5351,19 @@ live/spend/index.ts
   =lacks → lacks
   =leftSince → from
   =may → mayLeave
-  =most → most
+  =most → most ×2
   =moves → amount
   =noFee → noFee
+  =ours → most
   =paid → today.left | today
   =pays → value
+  =pockets → value ×2
   =promised → promised
   =read → goes
   =room → day.left
   =there → value
-  =value → value ×2
   =valueOf → value
-  =way → to | off.closed
+  =way → brought.amount | from | to ×2 | off.closed
   =wentAt → max#0:startedAt
   at # → stop ×2
   fromSavings() dec#0 → saved
@@ -5524,7 +5525,11 @@ live/wallet-first.ts
 live/wallet-shut.ts
   =isShut → value
 live/wallet.ts
+  =first → first.wallet
+  =one → wallet ×2
   =said → data.value
+  signByFirst() runSignRequest#1 → wallet
+  useOurs() told#0 → wallet
 live/you/acts.ts
   .standing → value
   =said → value
@@ -14109,6 +14114,7 @@ ui/rooms/shop/shop.tsx
   .amount → sub#0:minor | sub#1:paid
   =asked → closed
   =backOf → add#1:cash
+  =came → sub#1:back | sub#1:going
   =inCash → cash ×2
   =paid → cash
   =sound → lost
@@ -14116,7 +14122,7 @@ ui/rooms/shop/shop.tsx
   =unread → lost
   Today() many#0 → paid ×2 | inCash
   Today() map#0 → by
-  Today() show#0 → sub#1:back ×2 | sub#1:cashBack
+  Today() show#0 → sub#1:cashBack
   disabled=<button → most
   onChange=<input → target.value ×3 | target ×3
   pick=<Chips → amount
@@ -14442,6 +14448,12 @@ ui/sheet/rows.ts
   =markOf → mark
   =sumKnown → add#0:a | add#1:b
   projector() at#0 → toFixed·12
+ui/spend/glass.tsx
+  Transfer from Trading → free
+  onClick=<button → free
+ui/spend/phone.tsx
+  Transfer from Trading → free
+  onClick=<button → free
 ui/spend/said.ts
   # bills → many
   # in your wallet is anothe → elsewhere
@@ -15084,7 +15096,7 @@ live/services.ts → 21 | 8
 live/setup/parts.ts → 1 | 0
 live/shared-link.ts → 0 | 2
 live/shared.ts → 28 | 12
-live/spend/index.ts → 31 | 18
+live/spend/index.ts → 32 | 18
 live/spend/plug.ts → 1 | 0
 live/spend/you-can-spend.feature.ts → 0 | 1
 live/standing.ts → 1 | 0
@@ -15453,7 +15465,7 @@ ui/rooms/pay/abroad.tsx → 2 | 9
 ui/rooms/pay/bring.tsx → 2 | 3
 ui/rooms/pay/invoice.tsx → 0 | 7
 ui/rooms/pay/laptop.tsx → 0 | 1
-ui/rooms/pay/parts.tsx → 32 | 18
+ui/rooms/pay/parts.tsx → 34 | 19
 ui/rooms/pay/pay-from.tsx → 1 | 3
 ui/rooms/pay/phone.tsx → 2 | 3
 ui/rooms/pay/received-invoice.ts → 1 | 2
@@ -15482,7 +15494,7 @@ ui/rooms/shop/cash.tsx → 1 | 1
 ui/rooms/shop/guests.tsx → 0 | 2
 ui/rooms/shop/money.tsx → 1 | 0
 ui/rooms/shop/shop.feature.ts → 0 | 1
-ui/rooms/shop/shop.tsx → 2 | 7
+ui/rooms/shop/shop.tsx → 2 | 8
 ui/rooms/till-sound.tsx → 1 | 0
 ui/rooms/till/again.tsx → 1 | 0
 ui/rooms/till/counter.tsx → 3 | 1
@@ -15503,7 +15515,7 @@ ui/sheet/figures.ts → 0 | 1
 ui/sheet/histories.ts → 7 | 2
 ui/sheet/moment.ts → 8 | 0
 ui/sheet/rows.ts → 7 | 10
-ui/spend/said.ts → 7 | 10
+ui/spend/said.ts → 8 | 10
 ui/wallet/index.tsx → 2 | 1
 ui/wallet/need.ts → 3 | 0
 ui/wallet/ways.tsx → 0 | 1

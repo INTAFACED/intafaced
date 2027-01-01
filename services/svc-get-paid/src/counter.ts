@@ -2,7 +2,7 @@ import { Refusal } from '@intafaced/feature-kit';
 import type { CounterSale } from '@intafaced/get-paid-contract';
 import type { Address } from 'viem';
 import type { App } from './app.js';
-import { takenBy } from './buys.js';
+import { takenBy, type Taken } from './buys.js';
 import { transact, type Db } from './db.js';
 import { hashOf, newCode, ownId } from './ids.js';
 import { sumOf, toAmount } from './money.js';
@@ -60,7 +60,8 @@ export async function end(app: App, { owner, id }: Asked): Promise<CounterSale> 
     await oneAtATime(tx, `offer:${offer}`);
     const [now] = await tx<OfferRow[]>`SELECT * FROM offers WHERE id = ${offer} AND kind = 'sale'`;
     if (!now) throw notFound();
-    if ((await takenBy(tx, now)) === null) await tx`UPDATE offers SET state = 'ended' WHERE id = ${offer}`;
+    const taken = await takenBy(tx, now);
+    if (taken === null || taken === 'declined') await tx`UPDATE offers SET state = 'ended' WHERE id = ${offer}`;
   });
   return one(app, { owner, id });
 }
@@ -89,7 +90,7 @@ export async function read(app: App, { owner, ids, backSince }: Which): Promise<
   const sales = await Promise.all(offers.map(async (offer) => standing(offer, all, await takenBy(app.sql, offer))));
   return { sales };
 }
-function standing(offer: OfferRow, all: readonly Whole[], taken: 'paid' | 'busy' | null): CounterSale {
+function standing(offer: OfferRow, all: readonly Whole[], taken: Taken): CounterSale {
   const mine = all.filter((w) => w.offer.id === offer.id);
   // What came without anybody's yes paid for nothing, and is the seller's to give back.
   const pay = mine.flatMap((w) => w.payments).find(isSold);
@@ -99,7 +100,7 @@ function standing(offer: OfferRow, all: readonly Whole[], taken: 'paid' | 'busy'
     id: offer.given,
     code: offer.code,
     amount: toAmount(BigInt(offer.units)),
-    state: pay ? (pay.outcome === 'paid' ? 'paid' : 'received') : taken !== null ? 'busy' : isOver ? 'over' : 'open',
+    state: pay ? (pay.outcome === 'paid' ? 'paid' : 'received') : taken === 'paid' || taken === 'busy' ? 'busy' : isOver ? 'over' : 'open',
     payment: pay?.id ?? null,
     how: pay?.how ?? null,
     at: pay?.seen_at == null ? null : iso(pay.seen_at),

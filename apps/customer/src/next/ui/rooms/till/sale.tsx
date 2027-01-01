@@ -387,7 +387,8 @@ function Going({
       const now = await cards.heardOwner!(code, id).catch(() => null);
       if (gone) return;
       if (now) hear(now);
-      if (!now || now.is === 'waits') next = setTimeout(() => void look(), 2500);
+      // Nobody is asked before it is signed, and this can be on the page before that. So only a no is the last word.
+      if (now?.is !== 'declined') next = setTimeout(() => void look(), 2500);
     };
     void look();
     return () => {

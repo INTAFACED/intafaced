@@ -566,7 +566,8 @@ function Sale({
           <Sum>{show(minor)}</Sum>
           {what ? <bdi>{what}</bdi> : null}
         </section>
-        <h2 role="status">{say('Confirming payment…')}</h2>
+        <h2 role="status">{say('Not paid yet')}</h2>
+        <p>{say('Somebody is paying this right now.')}</p>
         {handBack}
       </>
     );
