@@ -1,2 +1,2 @@
-const s=(n)=>new Promise(r=>setTimeout(r,n)); 
-t = await home('phone'); const p = t.page; await p.goto(new URL(p.url()).origin+'/uc/account'); await t.draws(90); await s(10000); await t.draws(30); await t.snap('left-open-phone'); const x = await p.locator('body').innerText(); print(p.url(), x.slice(0,500)); print((await kit.pressable(p)).slice(0,300));
+const s=(n)=>new Promise(r=>setTimeout(r,n)); t = await open('phone'); const p = t.page;
+await p.getByRole('button',{name:/^\$3 to @trader_3fabc860e1c5 Not paid/}).first().click(); await t.draws(90); await s(8000); await t.draws(30); await t.snap('left-pay-phone'); print(p.url()); print((await p.locator('body').innerText()).slice(-800)); print((await kit.pressable(p)).slice(-400));
