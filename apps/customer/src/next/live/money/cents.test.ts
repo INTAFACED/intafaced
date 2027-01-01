@@ -472,3 +472,39 @@ describe('the open profit of each trade', () => {
     }
   });
 });
+
+describe('what lies in savings', () => {
+  const dollars = (worth: Dec, wallet: Dec) => {
+    const at = 1_000;
+    const seen: Seen = {
+      ...seenOf(0),
+      copied: false,
+      trading: { missing: 'loading' },
+      spending: null,
+      between: { value: [], at },
+    };
+    return written(
+      haveOf(
+        {
+          ...seen,
+          wallet: [{ chainId: 1, name: 'One', coins: { value: [coin('USDC', wallet)], at }, unread: [], gas: 'ETH' }],
+          savings: { value: { worth }, at },
+        },
+        at,
+      ),
+    );
+  };
+  const at = (one: ReturnType<typeof written>, where: Where) => one.places.find((place) => place.where === where)?.value;
+  // Catches: "$330.41 in savings" above "Savings $330.42", and a cent in the wallet that isn't there.
+  it('is written to the cent below, and its cent never goes to an exact amount', () => {
+    const one = dollars('330.419999', '100');
+    expect([at(one, 'savings'), at(one, 'wallet')]).toEqual(['330.41', '100']);
+    expect(at(dollars('331.325665', '100'), 'savings')).toBe('331.32');
+    expect(at(dollars('330.42', '100'), 'savings')).toBe('330.42');
+    expect(dollars('331.325665', '100').holdings.find((h) => h.where === 'savings')?.cents).toBe('331.32');
+  });
+  it('leaves its cent to a place that has a part of one', () => {
+    const one = dollars('331.327', '100.004');
+    expect([at(one, 'savings'), at(one, 'wallet')]).toEqual(['331.32', '100.01']);
+  });
+});

@@ -5,7 +5,7 @@
  * The figures themselves stay exact in `have`, and so does `Holding.value`. No amount of money is made here, and none is sent by it.
  */
 import { add, dec, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
-import { centsDown, centsNear, sharedCents, type Part } from '../../base/cents.ts';
+import { centsDown, centsNear, centsUp, sharedCents, type Part } from '../../base/cents.ts';
 import type { Dec, Holding } from '../../plug';
 import type { Place, Stuck } from '../../plug/money';
 import type { Have, Kept } from './have';
@@ -43,13 +43,19 @@ function writtenOf({ holdings, places }: Written): Written {
   }));
   const go: Part[] = ways.map((one) => ({ of: exact(one.value), last: 0 }));
   const total = centsNear(sumOf([...lie, ...go].map((one) => one.of)));
-  const top = sharedCents(lie, sub(total, sumOf(go.map((one) => centsNear(one.of)))));
+  // Of savings nobody can take out more than the whole cents, so that is what stands here, on their own page and in "You can spend". Another place takes the
+  // cent they leave only where it has a part of one itself. Otherwise it is in the sum alone: $100.00 in the wallet never reads as $100.01.
+  const savings = counted.map(({ where, value }) => (where === 'savings' ? centsDown(exact(value)) : null));
+  const others = lie.map((one, i) => (savings[i] === null ? one : { ...one, of: ZERO }));
+  const room = sumOf(others.map(({ of }) => centsUp(of)));
+  const rest = sub(sub(total, sumOf(go.map((one) => centsNear(one.of)))), sumOf(savings.map((one) => one ?? ZERO)));
+  const top = sharedCents(others, savings.some((one) => one !== null) && rest > room ? room : rest).map((one, i) => savings[i] ?? one);
   const under = sharedCents(go, sub(total, sumOf(top)));
   ways.forEach((one, i) => void says.set(one, under[i]!));
 
   const written = places.map((place): Place => {
     const at = counted.indexOf(place);
-    const whole = at < 0 ? centsNear(exact(place.value)) : top[at]!;
+    const whole = at >= 0 ? top[at]! : place.where === 'savings' ? centsDown(exact(place.value)) : centsNear(exact(place.value));
     const rows = lying(place.where);
     const trading = place.where === 'trading';
     const inCoins = trading ? place.stuck.find((one) => one.why === 'coins') : undefined;

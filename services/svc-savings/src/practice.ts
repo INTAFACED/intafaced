@@ -23,6 +23,9 @@ const ONE = 100_000_000n;
 const PRICE_SAID_EVERY_S = 12n * 3_600n;
 /** Unknown to the network for so long, it isn't on its way any more. */
 const FORGOTTEN_MS = 2_000;
+/** A pool keeps up to a millionth of a dollar of what goes in, and a cent seems to be missing until interest makes up for it. A real one earns every second,
+ *  so ours is paid this soon after money went in. By then the borrower owes enough to pay. */
+const SOON_MS = 12_000;
 
 const pool = (functionName: 'borrow' | 'repay' | 'payAhead' | 'loseLoan' | 'setBorrowRate', amount: bigint): Hex =>
   encodeFunctionData({ abi: PRACTICE_POOL_ABI, functionName, args: [amount] });
@@ -58,12 +61,15 @@ export class Practice {
     await this.sayPrice().catch((err: unknown) =>
       this.app.log.warn({ err: messageOf(err) }, 'what a dollar trades at could not be said on the practice network'),
     );
-    const people = await this.app.sql<(PersonRow & { seen_at: Date; uses: boolean })[]>`
-      SELECT p.*, EXISTS (SELECT 1 FROM plans WHERE user_id = p.user_id AND signature IS NOT NULL) AS uses FROM people p ORDER BY seen_at DESC`;
+    const people = await this.app.sql<(PersonRow & { seen_at: Date; uses: boolean; went_in: Date | null })[]>`
+      SELECT p.*, EXISTS (SELECT 1 FROM plans WHERE user_id = p.user_id AND signature IS NOT NULL) AS uses,
+        (SELECT max(sent_at) FROM moves WHERE user_id = p.user_id AND way = 'in') AS went_in FROM people p ORDER BY seen_at DESC`;
     for (const person of people) {
       const isLooking = Date.now() - person.seen_at.getTime() < LOOKED_AT_MS;
       const every = isLooking ? 60_000 : person.uses ? 60 * 60_000 : Infinity;
-      const isDue = Date.now() - (this.paidAt.get(person.pool) ?? 0) >= every;
+      const paidAt = this.paidAt.get(person.pool) ?? 0;
+      const soon = (person.went_in?.getTime() ?? Infinity) + SOON_MS;
+      const isDue = Date.now() - paidAt >= every || (isLooking && paidAt < soon && Date.now() >= soon);
       if (person.made && person.to_do === null && !isLooking && !isDue) continue;
       try {
         await this.look(person, isDue);
