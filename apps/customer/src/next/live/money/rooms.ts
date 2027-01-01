@@ -52,7 +52,7 @@ import {
 } from './activity';
 import { COPY_UNREAD, copyStands } from './copied';
 import { unexplained } from './coins';
-import { becauseOf, flying, gaps, holdings, mayLeave, places } from './index';
+import { becauseOf, flying, gaps, holdings, landed, mayLeave, places } from './index';
 import { listed, passing, type Listed } from './lists';
 import { recalled } from './recalled';
 import { isFlying, movesOf, peopleOf } from './moves';
@@ -431,7 +431,9 @@ const years = part((get): Answer<readonly Year[]> => {
 
 export const payPlan = part(paydaySummary);
 export const payFills = part((get) => map(get(listed), ({ fills }) => account.fillsOf(fills)));
-const moves = part((get): Answer<readonly Move[]> => map(get(listed), ({ moved }) => movesOf(moved, Date.now(), flies(get))));
+const moves = part((get): Answer<readonly Move[]> =>
+  map(get(listed), ({ moved }) => movesOf(moved, Date.now(), flies(get), [...someRead(get(landed))])),
+);
 /** Without the trades, which can take a while: those of the exchange's lists that say what came into trading and what left it, or nothing. */
 const crossed = part((get): Answer<readonly Move[]> =>
   map(get(passing), (rows) => movesOf(rows, Date.now()).filter((one) => one.from.where === 'trading' || one.to.where === 'trading')),

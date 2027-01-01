@@ -1,6 +1,8 @@
 /** What the review of a payment says and does, and what can be done about one that is under way: once, for the phone and for the Mac. */
 import { noBetter, noLess } from '../../base/cents.ts';
-import { useRef, useState } from 'react';
+import { NOT_YET } from '../../base/known.ts';
+import { useLive } from '../../base/use-live.ts';
+import { useEffect, useRef, useState } from 'react';
 import { add, cmp, sub } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { Move } from '../../plug/money.ts';
@@ -38,13 +40,37 @@ export const SOURCES = [
   ['trading', 'trading'],
 ] as const;
 const nameOfSource = (m: Move): string => (m.from.where === 'spending' ? 'Spending' : 'trading');
-/** Dollars that left one of them for the wallet. The wallet can show them some seconds after they arrived, so until then they are still coming. */
+/** It never takes longer than this to read the wallet again. Nobody hears after that that money comes which is there. */
+const READS_MS = 15_000;
+const landedAt = (m: Move): number | null => (m.state === 'arrived' ? (m.endedAt ?? 0) : null);
+/**
+ * Dollars that left one of them for the wallet and aren't in it yet, as Money counts them: what the wallet shows isn't on its way, whatever its list says. What
+ * can be paid with is another reading. It is asked for at once when they land, and until it has come they count as coming, so nobody brings them twice.
+ */
 export function useComing(): Move | undefined {
-  const arrives = (m: Move): boolean =>
-    m.state === 'moving' || m.state === 'asking' || (m.state === 'arrived' && Date.now() - (m.endedAt ?? 0) < 30_000);
-  return useKnown(usePlug().money?.moves)?.find(
-    (m) => m.asset === 'USDC' && SOURCES.some(([from]) => m.from.where === from) && m.to.where === 'wallet' && arrives(m),
-  );
+  const { money, pay } = usePlug(),
+    now = useLive(pay?.now ?? NOT_YET),
+    moves = useKnown(money?.moves),
+    [last, follow] = useState<{ readonly id: string; readonly goneAt: number | null } | null>(null),
+    readAt = 'value' in now ? now.at : 0,
+    isOut = (m: Move): boolean => m.state === 'asking' || (m.state === 'moving' && !m.landed),
+    theirs = moves?.filter((m) => m.asset === 'USDC' && SOURCES.some(([from]) => m.from.where === from) && m.to.where === 'wallet'),
+    coming = theirs?.find(isOut),
+    /** Its own list says when it arrived; where that is behind, or this page saw it, it is the moment it was gone. */
+    isAhead = (m: Move): boolean => {
+      const at = last?.id === m.id ? (last.goneAt ?? Date.now()) : landedAt(m);
+      return at !== null && (m.landed || m.state === 'arrived') && readAt < at && Date.now() - at < READS_MS;
+    },
+    id = coming?.id,
+    isRead = !!moves;
+  useEffect(() => {
+    if (id) follow((was) => (was?.id === id && was.goneAt === null ? was : { id, goneAt: null }));
+    else if (isRead && last?.goneAt === null) {
+      follow({ ...last, goneAt: Date.now() });
+      pay?.reread();
+    }
+  }, [id, isRead, last, pay]);
+  return coming ?? theirs?.find(isAhead);
 }
 export const comes = (m: Move, { say, money }: Speech = ENGLISH): string => {
   const place = nameOfSource(m);

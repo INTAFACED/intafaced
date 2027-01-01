@@ -21,6 +21,8 @@ export interface Seen {
   readonly unread?: boolean;
   /** Its list may say that it is there, and the place it went to doesn't show it yet. */
   readonly flying?: boolean;
+  /** Its list is behind: one of its two places shows it already. */
+  readonly landed?: boolean;
   /** The address it goes to is their own protected money: it changes its place, and nobody is paid. */
   readonly behind?: boolean;
 }
@@ -332,6 +334,7 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
       endedAt: over ? (credit ?? arrived ?? since) : null,
       state,
       late,
+      ...(state === 'moving' && seen.landed ? { landed: true as const } : {}),
       ...(unread ? { unread } : {}),
       ...(one.key.startsWith('pay-yourself:rule:') ? { payday: one.key } : {}),
       now: told[state],

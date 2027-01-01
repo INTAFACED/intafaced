@@ -1441,6 +1441,7 @@ export function createPay(deps: PayDeps): Pay {
         .finally(() => (collecting = null))),
     forget: forgetLink,
     shown: letLinkGo,
+    reread: again,
   };
 }
 /** Nothing is left to do with it for whoever opened it: it is their own, they have its money, or nobody can collect it any more. */

@@ -671,6 +671,9 @@ export const places: Live<readonly Place[]> = part((now) => written(now).places)
 export const gaps: Live<readonly Gap[]> = part((now) => now.gaps);
 /** The moves that the picture above still counts as on their way, by the number or the transaction of each: none of them is told as arrived. */
 export const flying: Live<Have['flying']> = part((now) => now.flying);
+const NONE_LANDED: readonly string[] = [];
+/** The moves that it counts where they lie, although their list still says that they are on their way. */
+export const landed: Live<readonly string[]> = part((now) => now.landed ?? NONE_LANDED);
 
 const UNSAID = 'The withdrawable amount is unknown right now.';
 /** All that may leave now of the total above it: beside a borrowed account the person's own wallet is in neither. Where one place didn't say, nobody knows the sum. */

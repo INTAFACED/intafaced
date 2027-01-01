@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../../base/still.ts';
 import type { Plug } from '../../../plug.ts';
+import type { Move } from '../../../plug/money.ts';
 import type { Pay, PayNow } from '../../../plug/pay.ts';
 import type { Pass, PassesPart, PassShop } from '../../../plug/rooms/passes.ts';
 import { HouseIs } from '../../columns/kit.tsx';
@@ -30,6 +31,7 @@ async function draw(
   engine: Partial<PassesPart>,
   inside: (engine: PassesPart, to: (at: string) => void) => JSX.Element,
   now: Partial<PayNow> = {},
+  more: Partial<Plug> = {},
 ) {
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host),
@@ -40,6 +42,7 @@ async function draw(
       positions: still({ is: 'loading' }),
       person: partial<NonNullable<Plug['person']>>({ standing: still({ is: 'unknown', why: '' }) }),
       pay: partial<Pay>({ now: still({ is: 'known', value: partial<PayNow>({ most: '100', off: null, links: false, ...now }), at: 0 }) }),
+      ...more,
     });
   await act(async () =>
     root.render(
@@ -166,4 +169,49 @@ it('says what a shop sells, and puts the nearest pass first', () => {
     ['10.00'],
     ['100.00'],
   ]);
+});
+// Catches: "$89.00 is on its way from trading" beside a wallet that has it, and an offer to bring it again while the form still reads the wallet of before.
+it('says that money comes only until it lands, asks what there is then, and never offers to bring it twice', async () => {
+  const told = <T,>(first: T) => {
+      let now = first;
+      const hear = new Set<() => void>();
+      return {
+        read: () => now,
+        watch: (f: () => void) => (hear.add(f), () => void hear.delete(f)),
+        say: (next: T) => act(async () => ((now = next), hear.forEach((f) => f()))),
+      };
+    },
+    has = (most: string, at = Date.now()) => ({ is: 'known' as const, value: partial<PayNow>({ most, off: null, links: false }), at }),
+    move = (more: Partial<Move>) => ({
+      is: 'known' as const,
+      value: [partial<Move>({ id: 'm', asset: 'USDC', state: 'moving', arrives: '89', endedAt: null, ...more })].map(
+        (m) => ({ ...m, from: { where: 'trading' }, to: { where: 'wallet' } }) as Move,
+      ),
+      at: 0,
+    }),
+    now = told(has('0', Date.now() - 5_000)),
+    moves = told(move({})),
+    reread = vi.fn<() => void>(),
+    page = await draw(
+      {},
+      form('grocer-one'),
+      {},
+      {
+        pay: partial<Pay>({ now, reread }),
+        money: partial<NonNullable<Plug['money']>>({ moves, ways: still({ is: 'loading' }) }),
+      },
+    );
+  await page.price('25');
+  expect(page.text()).toContain('$89.00 is on its way from trading.');
+  expect(reread).not.toHaveBeenCalled();
+  await moves.say(move({ landed: true }));
+  expect(reread).toHaveBeenCalledOnce();
+  // What there is was read before it landed: until that is known, it isn't offered a second time.
+  expect(page.text()).toContain('is on its way');
+  await now.say(has('10', Date.now() + 1));
+  expect(page.text()).not.toContain('is on its way');
+  expect(page.text()).toContain('Your wallet is $15.00 short.');
+  await now.say(has('89', Date.now() + 2));
+  expect(page.text()).toContain('$89.00 now, $64.00 after');
+  await page.end();
 });
