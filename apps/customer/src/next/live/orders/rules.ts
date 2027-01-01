@@ -1870,14 +1870,15 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
   if (problems.length === 0 && changes.length === 0)
     problems.push({ field: 'stop', code: 'next.no_change', words: 'That is where it already is.', weight: 'stops' });
   const refused = problems.length > 0;
-  if (!refused && draft.stop !== 'keep' && draft.stop !== 'none') {
-    const liquidation = endOf(position);
-    if (comesClose({ side: position.side, liquidation }, stopAt)) problems.push(closeToEnd(liquidation!));
-    problems.push(...besideStop(f.overTime, market.symbol, position, f.spreads));
-  }
-  if (!refused && draft.stop === 'none') {
-    const gone = changes.flatMap((one) => (one.kind === 'drop' && one.role === 'stop_loss' ? [one.order] : []));
-    problems.push(...withoutStops(f.spreads, market.symbol, { gone, stay: f.orders.filter((one) => !gone.includes(one)) }));
+  if (!refused && draft.stop !== 'keep') {
+    const gone = changes.flatMap((one) => (one.kind !== 'place' && one.role === 'stop_loss' ? [one.order] : []));
+    const changed = { gone, stay: f.orders.filter((one) => !gone.includes(one)) };
+    if (draft.stop === 'none') problems.push(...withoutStops(f.spreads, market.symbol, changed));
+    else {
+      const liquidation = endOf(position);
+      if (comesClose({ side: position.side, liquidation }, stopAt)) problems.push(closeToEnd(liquidation!));
+      problems.push(...besideStop(f.overTime, market.symbol, position, f.spreads, changed));
+    }
   }
   const bps = wayOutBps(f);
   const sum = stillOf(f.soFar, position);

@@ -361,6 +361,7 @@ class Story {
     const accounts = {
       places,
       use,
+      stays: async () => false,
       get warnings() {
         return now();
       },

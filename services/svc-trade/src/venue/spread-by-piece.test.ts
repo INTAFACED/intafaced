@@ -197,6 +197,35 @@ const says = (key: string, instead: (order: UserVenueOrder | null) => UserVenueO
 };
 const keysOf = (piece: number) => pieceKeys({ owner: kit.owner, clientKey: 'by-piece' }, piece);
 
+// Catches: reporting an older stop at the same price after a restart or while the newest fill is missing.
+it('names the stop that controls the next piece, only while the fill proves which one it is', async () => {
+  const id = await start();
+  const read = async () => (await engine().spreads(kit.principal, kit.owner)).orders[0]?.monitoredStopId;
+  const named = (index: number) => venueClientOrderId(kit.sim.venue.id, keysOf(index).stop);
+  await later(0);
+  expect(await read()).toBe(named(0));
+  await later();
+  expect(await stops()).toEqual([PIECE, PIECE]);
+  expect(await read()).toBe(named(1));
+  const venue = await door.venue();
+  const fills = await venue.fills(kit.account, new Date(0));
+  const earlier = fills.value.filter((fill) => fill.venueClientOrderId === venueClientOrderId(kit.sim.venue.id, keysOf(0).entry));
+  expect(earlier).toHaveLength(1);
+  vi.spyOn(door, 'venue').mockResolvedValue(venue);
+  const next = { ...earlier[0]!, venueClientOrderId: venueClientOrderId(kit.sim.venue.id, keysOf(2).entry) };
+  vi.spyOn(venue, 'fills')
+    .mockResolvedValueOnce({ ...fills, value: earlier })
+    .mockResolvedValueOnce({ ...fills, value: [...fills.value, next] });
+  expect(await read()).toBeUndefined();
+  expect(await read()).toBeUndefined();
+  kit.stands({ kind: 'cancel_order', symbol: ETH, clientOrderKey: keysOf(1).stop });
+  expect(await read()).toBe(named(1));
+  await later();
+  expect((await row(id))?.failure).toBe('stop-ended');
+  expect(await read()).toBeNull();
+  expect(await stops()).toEqual([PIECE]);
+});
+
 // Catches: a piece that filled, whose stop the exchange refused, and that is left open with nothing behind it, also when the exchange can't say yet how
 // much of it filled or can't be reached for the close; or closed twice.
 it.each(['at once', 'after its fill is known', 'after a close that could not leave'] as const)(

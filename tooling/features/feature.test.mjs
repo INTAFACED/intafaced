@@ -282,6 +282,16 @@ test('a whole name in a question outranks an incidental word, without matching p
   assert.equal(nearest(world, 'riverbank payments').find((x) => x.f.name === 'Adding money from a bank')?.named ?? false, false);
 });
 
+test('an embedded feature name can qualify a different decision, with proof from one matching test title', () => {
+  const result = none(world, 'spread: remove stop loss and cancel the rest');
+  const first = result.split('    full record:')[0];
+  assert.match(first, /\n  Spread orders .*\n    start: .*venue-algo\.ts#lastStop\n    proof: .*still-trades\.test\.ts\n/);
+  assert.match(first, /decision: .*#withoutStops/);
+  assert.match(first, /also test: .*\/venue\/spread\.test\.ts/);
+  assert.equal(nearest(world, 'available money with open orders')[0].f.name, 'You can spend');
+  assert.equal(nearest(world, 'move a stop loss')[0].f.name, 'Stop and target');
+});
+
 test('a detail missing from the records can lead to its app code, without guessing from one word or a partial match', () => {
   const source = {
     [`${NEXT}/receipt.ts`]: 'function downloadReceipt() {}',

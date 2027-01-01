@@ -331,7 +331,6 @@ export class Command {
     for (const l of [
       ...(d ? [d.alerts, d.lists, d.inbox] : []),
       ...(p ? [p.standing, p.devices, p.security, ...(p.settings ? [p.settings] : []), ...(p.telling ? [p.telling] : [])] : []),
-      ...(r?.agents ? [r.agents] : []),
       ...(r?.rules ? [r.rules] : []),
       ...(m ? [m.moves] : []),
       ...(m?.mayLeave ? [m.mayLeave] : []),
@@ -463,8 +462,11 @@ export class Command {
   }
   /** The manual's pages are here. Whoever already opened the actions or chose another row keeps what is under their hand. */
   private paged(): void {
-    const { open, step, text, rows, at, menu } = this.s;
-    if (!open || step !== 'list' || menu || (rows.length && at !== 0) || !(pageHow(text) || manualSays(text))) return;
+    const { open, step, text, hint, menu, rows, at } = this.s;
+    if (!open || step !== 'list' || !(pageHow(text) || manualSays(text))) return;
+    // A late page must not erase a refusal or take the place of a saved scan under Enter.
+    const selected = rows[at]?.thing;
+    if (hint || menu || at > 0 || (selected?.is === 'place' && selected.place.kind === 'scan')) return this.refresh();
     this.list(text, null);
     // Enter may already be on its way to the row that stood here.
     this.s.rows.forEach((r, i) => rows[i]?.id === r.id || this.changed.set(r.id, this.now()));

@@ -7,7 +7,7 @@ export default {
     'Keep the pending order’s size and identity across restarts. A late answer cannot bring the next buy forward.',
     'Ending the plan leaves what guards a position.',
   ],
-  note: 'Regular buys skip missed dates after settling. Ideas from the Lab run elsewhere.',
+  note: 'Nobody can reach it: no screen makes an agent. Regular buys skip missed dates after settling. Ideas from the Lab run elsewhere.',
   reads: ['position', 'balance', 'permission'],
   changes: ['order', 'rule'],
   on: { desktop: 'not on the desktop', phone: 'not on the phone' },

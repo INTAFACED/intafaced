@@ -50,7 +50,19 @@ it('answers anew when the pages come after the words', async () => {
   chosen.type('settings');
   chosen.choose(1);
   const second = chosen.read().rows[1]!.id;
+  // A manual keyword can also be the name of a saved scan removed in another tab.
+  const { c: search } = box(false);
+  const scans = [{ id: 'scan-1', title: 'Morning', kind: 'scan' as const, go: vi.fn() }];
+  search.around({ here: () => null, open: vi.fn(), places: () => scans });
+  search.open('morning');
+  const selected = search.read().rows[0]!;
+  expect(selected.id).toBe('place:scan-1');
+  scans.pop();
+  search.run(selected);
+  expect(search.read().hint).toBe('It isn’t there any more.');
   await bringManual();
+  expect(search.read().hint).toBe('It isn’t there any more.');
+  expect(search.read().rows[0]).toMatchObject({ id: selected.id, gone: true });
   await vi.waitFor(() => expect(c.read().rows[0]!.note).toContain('A trailing stop does the same'));
   await vi.waitFor(() => expect(named.read().rows[0]!.id).toBe('place:manual-money'));
   expect(acting.read().menu?.acts).toEqual(acts);
