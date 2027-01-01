@@ -1,1 +1,1 @@
-print(Object.keys(t.user ?? {}).join(' '), Object.keys(t.keep ?? {}).join(' ').slice(0,100));
+print(typeof t.user, typeof t.keep, t.user ? Object.keys(Object(t.user)).join(',') : 'none', String(typeof t.user === 'string' ? 'string-len ' + t.user.length : ''));
