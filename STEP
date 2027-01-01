@@ -1,6 +1,26 @@
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(8000);
-await page.getByRole('button', { name: /Pay somebody/ }).first().evaluate(e => e.click());
-await page.waitForTimeout(5000);
+globalThis.hold = async (p, name) => {
+  const b = p.getByRole('button', { name }).first();
+  await b.evaluate(e => e.scrollIntoView({ block: 'center' }));
+  await p.waitForTimeout(600);
+  const r = await b.boundingBox();
+  await p.mouse.move(r.x + r.width/2, r.y + r.height/2);
+  await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up();
+};
+const list = async () => { await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(7000); await page.getByRole('button', { name: /Pay somebody/ }).first().evaluate(e => e.click()); await page.waitForTimeout(4000); };
+const open = async (amt) => { await list(); await page.getByRole('button', { name: new RegExp('^Your link.*' + amt.replace('.', '\\.')) }).first().evaluate(e => e.click()); await page.waitForTimeout(3000); };
+const copy = async () => {
+  await page.evaluate(() => { window.__c = null; navigator.clipboard.writeText = (s) => { window.__c = s; return Promise.resolve(); }; });
+  await page.getByRole('button', { name: /Copy the link/ }).first().evaluate(e => e.click()); await page.waitForTimeout(1500);
+  return page.evaluate(() => window.__c);
+};
+await open('12.34'); globalThis.gift = await copy();
+await open('13.13'); globalThis.waits = await copy();
+await open('11.11'); globalThis.nobody = await copy();
+await page.getByRole('button', { name: 'Take back', exact: true }).first().evaluate(e => e.click()); await page.waitForTimeout(5000);
+await t.snap('take-back-ask');
+const h = (await page.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(x=>/hold|take|back/i.test(x));
+if (h.some(x=>/hold to/i.test(x))) await hold(page, /Hold to/);
+await page.waitForTimeout(25000);
+await t.snap('taken-back');
 const txt = await page.locator('body').innerText();
-await t.snap('pay-list');
-return { pay: txt.slice(txt.indexOf('Between you and others'), txt.indexOf('Between you and others')+700), rows: (await page.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(x=>/11\.11|12\.34|13\.13|club|rent|link|week/i.test(x)) };
+return { got: [globalThis.gift?.slice(0,45), !!globalThis.waits, !!globalThis.nobody], h, top: txt.slice(0,220), panel: txt.slice(txt.indexOf('Back\n'), txt.indexOf('Back\n')+500) };
