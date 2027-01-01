@@ -1,1 +1,7 @@
-await mm.t.snap('now'); print('MetaMask:', String(await mm.asks()).match(/Kind.{0,30}|null/)?.[0]); print((await mm.t.page.getByRole('dialog').last().innerText().catch(() => 'no dialog')).replace(/\s+/g, ' ').slice(0, 500));
+const p = mm.t.page, a = mm.t;
+const until = async (ask) => { for (let i = 0; i < 6; i++) { const s = await ask(); if (s) return s; await kit.wait(700); } return null; };
+mm.page = async () => { const d = p.getByRole('dialog').last(); return ((await d.count()) ? await d.innerText() : await p.locator('main').first().innerText().catch(() => mm.text())).replace(/\s+/g, ' ').slice(0, 420); };
+print('open question, no:', (await until(mm.no))?.match(/"amount".{0,20}/)?.[0]); await kit.wait(2000);
+print('page after the no:', await mm.page()); await a.snap('withdraw-no-2');
+print('MetaMask now:', await mm.asks());
+const all = (await mm.text()); print(all.match(/.{0,100}(said no|eclined|Nothing left|Nothing was|didn’t sign).{0,120}/g)?.slice(0, 3));
