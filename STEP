@@ -1,6 +1,0 @@
-globalThis.losing=false; await globalThis.loser; await rpc(['evm_setAutomine',[true]],['evm_mine']);
-const b = page.getByRole('button',{name:/Hold to go on/}); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(4500); await page.mouse.up();
-const from=Date.now(); let was='';
-while(Date.now()-from<60000){ const s=(await page.getByRole('dialog').last().innerText()).replace(/\n+/g,' · ').split('Ethereum · ').at(-1).slice(0,420); if(s!==was){ print(Math.round((Date.now()-from)/1000)+' s: '+s); was=s; } await page.waitForTimeout(1000); }
-await t.snap('went-on');
-await page.goto(`${kit.PUBLIC}/activity`); await page.waitForTimeout(6000); print((await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(60,900));
