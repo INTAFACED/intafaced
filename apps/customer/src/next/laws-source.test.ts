@@ -363,6 +363,7 @@ live/access.ts
   =answered → add#0:go
   =feeAgreed → has.fee
   =feeMost → most
+  =mayCancelAway → value
   =most → data.value
   =now → has.trading
   =over → elsewhere
@@ -860,7 +861,6 @@ live/index.ts
   .visits → value
   .waits → waits ×2
   .wallets → value
-  .watched → value
   .who → value
   .whole → whole
   =all → have ×2
@@ -3527,14 +3527,17 @@ live/rest/reads.ts
   =valueOf → value
 live/rest/rules.ts
   .limit → most
-  .lost → today.lost | today | loss
-  .most → dayLoss.most | most
+  .lost → today.lost ×2 | today ×2 | loss
+  .most → dayLoss.most ×2 | most
   .perHour → hour
   .reached → today.lost | today
   .tomorrow → dayLoss.from
-  .until → today
+  .until → today ×2
   .was → done | most
+  =at → value.today | value
+  =ideas → value
   =more → filled ×3
+  =now → loss
   =rules → loss
   =same → limit | most
   =valueOf → value
@@ -11766,7 +11769,7 @@ ui/you/words.ts
 `;
 /** How often each file asks whether something is read, and how often it says that it isn't. */
 const READING = `
-live/access.ts → 12 | 11
+live/access.ts → 14 | 11
 live/account.ts → 27 | 8
 live/act.ts → 5 | 2
 live/alert-refresh.ts → 2 | 0
@@ -11901,7 +11904,7 @@ live/replay.ts → 1 | 7
 live/rest/help.ts → 1 | 1
 live/rest/kept-rules.ts → 8 | 4
 live/rest/reads.ts → 3 | 0
-live/rest/rules.ts → 0 | 4
+live/rest/rules.ts → 3 | 6
 live/rest/told.ts → 8 | 17
 live/rest/when.ts → 0 | 3
 live/rewind-belief.ts → 5 | 1

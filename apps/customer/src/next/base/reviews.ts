@@ -144,8 +144,8 @@ export interface DoneNow extends Seen {
   until: Time;
   /** Until when somebody is done already. */
   was: Time | null;
-  /** Nobody may cancel for this person once they have left. */
-  alone?: boolean;
+  /** Nobody may cancel for this person once they have left. Null: nobody can say whether somebody may. */
+  alone: boolean | null;
   ideas?: Trading | undefined;
 }
 /** Why it can't be done, or what it does: the first line is the sentence, the others are what goes with it. */
@@ -161,9 +161,11 @@ export function doneSays(x: DoneNow): { refused: string } | { lines: string[] } 
       `No new trades until ${moment(until, now)}, ${lasting(until - now)} from now.`,
       cancels === null
         ? `Your waiting orders can’t be read right now. ${
-            x.alone
-              ? 'Cancel those that open something yourself: INTAFACED may not do it for you yet.'
-              : 'Those placed here that open something are cancelled as soon as they can be.'
+            x.alone === null
+              ? 'Cancel those that open something yourself: whether INTAFACED may do it for you can’t be read either.'
+              : x.alone
+                ? 'Cancel those that open something yourself: INTAFACED may not do it for you yet.'
+                : 'Those placed here that open something are cancelled as soon as they can be.'
           }`
         : cancels.length > 0 && `Cancels ${some(cancels.length, 'waiting order')}: ${goes(cancels, names)}.`,
       positions === null
@@ -294,8 +296,8 @@ export interface LimitNow extends Seen {
   tomorrow?: boolean;
   /** When it was reached today. Null: it wasn't, or nobody can say when. */
   reachedAt?: Time | null;
-  /** Nobody may cancel for this person once they have left. */
-  alone?: boolean;
+  /** Nobody may cancel for this person once they have left. Null: nobody can say whether somebody may. */
+  alone: boolean | null;
   ideas?: Trading | undefined;
 }
 export function limitSays(x: LimitNow): string[] {
@@ -344,9 +346,11 @@ export function limitSays(x: LimitNow): string[] {
   return [
     `When today’s loss reaches ${usdc(most)}, new trades wait until ${end}. The same every day.`,
     left(),
-    x.alone
-      ? 'Orders that wait to open something stay until you cancel them: INTAFACED may not do it for you yet.'
-      : 'Orders placed here that wait to open something are cancelled then.',
+    x.alone === null
+      ? 'Orders that wait to open something may stay: whether INTAFACED may cancel them for you can’t be read right now.'
+      : x.alone
+        ? 'Orders that wait to open something stay until you cancel them: INTAFACED may not do it for you yet.'
+        : 'Orders placed here that wait to open something are cancelled then.',
     ...endsSay(x.ideas, 'then', end),
     ...always,
   ];

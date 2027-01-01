@@ -20,6 +20,7 @@ export default {
     'Our service refuses what breaks one, so no tab or waiting order gets past it.',
     'It never keeps anybody from closing or protecting.',
     'A looser hard limit starts tomorrow.',
+    'It promises to cancel waiting orders with the desk closed only where the exchange said that INTAFACED may.',
   ],
   reads: ['result', 'order', 'position'],
   changes: ['rule', 'order'],
