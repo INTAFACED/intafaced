@@ -54,6 +54,10 @@ globalThis.measure = async function (print, { path: at, runs = 3, lit = false, l
     await ctx.close();
   }
 };
-
+const { spawn } = await import('node:child_process');
+const hogs = Array.from({ length: 10 }, () => spawn('node', ['-e', 'const e=Date.now()+150000;while(Date.now()<e){Math.sqrt(Math.random())}']));
+await kit.wait(1500);
+print(Object.keys(globalThis).includes('measure'), (await import('node:os')).loadavg().join(' '), (await import('node:os')).cpus().length);
 await measure(print, { path: '/home', runs: 3, list: true });
 await measure(print, { path: '/trade/futures', runs: 3, list: true });
+hogs.forEach((h) => h.kill('SIGKILL'));
