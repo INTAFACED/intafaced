@@ -1,2 +1,0 @@
-const w=globalThis.walk,{m,words}=w;print(await m.evaluate(async()=>{try {const lock=await navigator.wakeLock.request('screen');const state=[lock.type,lock.released];await lock.release();return state}catch(e){return [e.name,e.message]}}));
-print([await words(m,'.till'),await m.evaluate(()=>window.replay)]);
