@@ -18,6 +18,13 @@
       "licence": "project-published",
       "kind": "crypto"
     },
+    ":PERP": {
+      "file": "share-perplexity.svg",
+      "source": "lobehub/lobe-icons:packages/static-svg/icons/perplexity-color.svg",
+      "commit": "c71762f85b4eb965f369de91a1063cd5cebbd623",
+      "licence": "MIT",
+      "kind": "equity"
+    },
     ":STX": {
       "file": "share-stx.svg",
       "source": "simple-icons/simple-icons:icons/seagate.svg",
@@ -486,6 +493,13 @@
       "licence": "INTAFACED-original",
       "kind": "commodity"
     },
+    "COGNITION": {
+      "file": "share-cognition.svg",
+      "source": "https://cognition.com/icon.svg",
+      "retrieved": "2027-01-01",
+      "licence": "project-published",
+      "kind": "equity"
+    },
     "COHR": {
       "file": "share-cohr.svg",
       "source": "https://www.coherent.com/static/version1797348027/frontend/Coherent/theme/en_US/images/logo.svg",
@@ -538,6 +552,13 @@
       "source": "0xa3k5/web3icons:raw-svgs/tokens/branded/CREAM.svg",
       "licence": "MIT",
       "kind": "crypto"
+    },
+    "CRUSOE": {
+      "file": "share-crusoe.svg",
+      "source": "lobehub/lobe-icons:packages/static-svg/icons/crusoe-color.svg",
+      "commit": "c71762f85b4eb965f369de91a1063cd5cebbd623",
+      "licence": "MIT",
+      "kind": "equity"
     },
     "CRV": {
       "file": "crv.svg",
@@ -1380,6 +1401,14 @@
       "licence": "CC0-1.0",
       "kind": "equity"
     },
+    "MSTR": {
+      "file": "share-mstr.svg",
+      "source": "https://commons.wikimedia.org/wiki/File:Strategy_logo_(2025).svg",
+      "sourcePath": "the sign behind the name",
+      "retrieved": "2027-01-01",
+      "licence": "public-domain",
+      "kind": "equity"
+    },
     "MU": {
       "file": "share-mu.svg",
       "source": "gilbarbara/logos:logos/micron-icon.svg",
@@ -1755,6 +1784,13 @@
       "licence": "project-published",
       "kind": "crypto"
     },
+    "REVOLUT": {
+      "file": "share-revolut.svg",
+      "source": "simple-icons/simple-icons:icons/revolut.svg",
+      "commit": "8bfa5320cbdd23ae5160ec5bb74e8464d1f48480",
+      "licence": "CC0-1.0",
+      "kind": "equity"
+    },
     "REZ": {
       "file": "rez.webp",
       "source": "trustwallet/assets:blockchains/ethereum/assets/0x3B50805453023a91a8bf641e279401a0b23FA6F9/logo.png",
@@ -2017,6 +2053,14 @@
       "licence": "project-published",
       "kind": "crypto"
     },
+    "STRC": {
+      "file": "share-mstr.svg",
+      "source": "https://commons.wikimedia.org/wiki/File:Strategy_logo_(2025).svg",
+      "sourcePath": "the sign behind the name",
+      "retrieved": "2027-01-01",
+      "licence": "public-domain",
+      "kind": "equity"
+    },
     "STRIPE": {
       "file": "share-stripe.svg",
       "source": "simple-icons/simple-icons:icons/stripe.svg",
@@ -2194,6 +2238,13 @@
       "source": "0xa3k5/web3icons:raw-svgs/tokens/branded/UMA.svg",
       "licence": "MIT",
       "kind": "crypto"
+    },
+    "UMC": {
+      "file": "share-umc.svg",
+      "source": "https://commons.wikimedia.org/wiki/File:UMC-Logo.svg",
+      "retrieved": "2027-01-01",
+      "licence": "public-domain",
+      "kind": "equity"
     },
     "UNI": {
       "file": "uni.svg",

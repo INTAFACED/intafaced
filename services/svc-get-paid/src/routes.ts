@@ -12,6 +12,7 @@ import { bookOf } from './book.js';
 import * as address from './address.js';
 import * as buys from './buys.js';
 import * as cards from './cards.js';
+import * as counter from './counter.js';
 import { walletCardSale } from './wallet-card.js';
 import * as offers from './offers.js';
 import { buyerOf, strangerOf, type Buyer } from './people.js';
@@ -166,12 +167,15 @@ export function registerRoutes(
       legacySecret: settings.INTERNAL_SERVICE_SECRET,
       bodyBindMode: 'require',
     });
-    if (service !== 'svc-bank') throw new Refusal('get_paid.service_only', 'Only whoever keeps the cards can ask this.');
+    if (service !== 'svc-bank') throw new Refusal('get_paid.service_only', 'Only whoever keeps the cards and the tills can ask this.');
   };
   // These wait for nobody by name: each takes the turn of its sale in the database.
   written(call.CARD_HOLD, async ({ req, input }) => (bank(req), cards.hold(app, input)));
   written(call.CARD_SETTLE, async ({ req, input }) => (bank(req), cards.settle(app, input)));
   written(call.CARD_BACK, async ({ req, input }) => (bank(req), cards.back(app, input)));
+  written(call.COUNTER_SELL, async ({ req, input }) => (bank(req), counter.sell(app, input)));
+  written(call.COUNTER_END, async ({ req, input }) => (bank(req), counter.end(app, input)));
+  written(call.COUNTER_READ, async ({ req, input }) => (bank(req), counter.read(app, input)));
 
   serve(call.PRACTICE_DOLLARS, ({ input }) => practice().dollars(lowerHex(input.wallet), input.amount));
   serve(call.PRACTICE_NETWORK, async ({ input }) => ({ result: await practice().asks(input.method, input.params) }));

@@ -93,7 +93,7 @@ export function Laddered({ out, sealed, close }: { out: Accepted; sealed: Review
                 ? noStopStatus(d.side)
                 : bare
                   ? 'Not with every order · Check open orders'
-                  : `A ${stopNoun(d.side)} or a target is missing · Check open orders`}
+                  : `A ${stopNoun(d.side)} or a take profit is missing · Check open orders`}
             </span>
           )}
         </Pair>

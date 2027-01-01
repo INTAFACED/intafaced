@@ -32,7 +32,7 @@ it('says about what the stop loses, what it loses at the price that is shown, an
   expect(-Number(reach.makes)).toBeCloseTo((Number(worst) - 44_550) * Number(size) + (Number(worst) + 44_550) * Number(size) * 0.00055, 4);
   expect(stopOf(made.preview)).toEqual({ at: '49500', makes: ifStop, near: filled?.ifStop, reach, whole: null });
   expect(made.words).toMatch(
-    /you lose about 49\.\d\d USDC, fees included, or about 3\d\.\d\d USDC if the order gets in at 50,001\. If the price leaps past it, it may fill down to 44,550, for a loss of about \d+\.\d\d USDC\./,
+    /est\. loss 49\.\d\d USDC, fees included, or 3\d\.\d\d USDC if the order fills at 50,001\. In a price gap it may fill down to 44,550: est\. loss \d+\.\d\d USDC\./,
   );
   expect(made.words).not.toMatch(/at most|maximum/);
   const market = marketReview(made);
@@ -96,7 +96,7 @@ it('leads with the loss at the price that is shown, and says what the other one 
     expect(rows.makes).toBe(filled?.ifStop);
     expect(rows.other).toMatchObject({ price: worst, makes: ifStop });
   }
-  const [, first, then] = /you lose about ([\d.]+) USDC, fees included, or about ([\d.]+) USDC if the order gets in at/.exec(made.words)!;
+  const [, first, then] = /est\. loss ([\d.]+) USDC, fees included, or ([\d.]+) USDC if the order fills at/.exec(made.words)!;
   // The sentence rounds a loss up to the cent.
   expect(Number(first)).toBeCloseTo(-Number(filled?.ifStop), 1);
   expect(Number(then)).toBeCloseTo(-Number(ifStop), 1);

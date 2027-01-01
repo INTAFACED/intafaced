@@ -1014,7 +1014,14 @@ export class VenueSpotConditionals implements AgentUse {
       if (now().getTime() - row.firedAt.getTime() < TELL_AFTER_MS) return;
       const left = await this.leftWithout(row);
       if (left === null || left <= ZERO) return;
-      await notices.uncovered({ key: `coin-stop:${id}:open`, userId, symbol: row.symbol, triggerPrice: row.triggerPrice, amount: left });
+      await notices.uncovered({
+        key: `coin-stop:${id}:open`,
+        userId,
+        symbol: row.symbol,
+        triggerPrice: row.triggerPrice,
+        amount: left,
+        goesOn: true,
+      });
       this.toldOpen.add(id);
     } catch (err) {
       this.untold(id, err);
@@ -1028,7 +1035,7 @@ export class VenueSpotConditionals implements AgentUse {
       try {
         const { id, userId, symbol, triggerPrice, unprotected } = row;
         if (triggerPrice !== null && unprotected)
-          await notices.uncovered({ key: `coin-stop:${id}:ended`, userId, symbol, triggerPrice, amount: unprotected });
+          await notices.uncovered({ key: `coin-stop:${id}:ended`, userId, symbol, triggerPrice, amount: unprotected, goesOn: false });
         await store.markTold(id, now());
         this.toldOpen.delete(id);
       } catch (err) {

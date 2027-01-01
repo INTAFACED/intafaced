@@ -41,6 +41,8 @@ export const spendSchema = z.object({
   refunded: amountSchema,
   refunds: z.array(spendRefundSchema),
   transaction: z.object({ hash: z.string(), url: z.string().nullable() }).nullable(),
+  /** The transactions in which its dollars left the wallet and came back, so that a list of what moved there can say what it was. Left out: the service doesn't say it yet. */
+  moved: z.array(z.object({ hash: z.string(), way: z.enum(['out', 'back']) })).optional(),
   createdAt: instantSchema,
 });
 export type Spend = z.infer<typeof spendSchema>;
@@ -163,6 +165,21 @@ export const SPEND_SEEN = defineProcedure({
   samples: [
     { verdict: 'accept', input: { id: ID } },
     { verdict: 'accept', input: { id: ID, not: 'sending' } },
+    { verdict: 'refuse', input: {} },
+  ],
+});
+/** From here on nobody can sign it any more, and it ends as `missed`. One that is signed already goes on, and the answer says so. */
+export const SPEND_OFF = defineProcedure({
+  ...base,
+  name: 'personal_pay.spends.off',
+  method: 'POST',
+  path: '/s2s/v1/spends/off',
+  access: serviceOnly,
+  refusals: { ...SERVICE, ...NOT_FOUND },
+  input: z.object({ id: idSchema }).strict(),
+  output: offeredSchema,
+  samples: [
+    { verdict: 'accept', input: { id: ID } },
     { verdict: 'refuse', input: {} },
   ],
 });

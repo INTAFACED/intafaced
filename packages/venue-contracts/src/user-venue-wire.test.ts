@@ -90,6 +90,7 @@ describe('user-venue wire', () => {
         { dex: 'xyz', free: parseAmount('12') },
         { dex: 'io', free: null },
       ],
+      ordersHold: parseAmount('247949.24'),
       heldAt: [
         { symbol: 'BTC-PERP', heldMore: parseAmount('-73.06') },
         { symbol: 'xyz:TSLA-PERP', heldMore: null },

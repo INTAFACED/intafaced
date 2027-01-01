@@ -1090,16 +1090,21 @@ body {
   flex: 1 1 0;
 }
 .home .coming.short {
-  flex: none;
+  flex: 0 1 auto;
+}
+/* Keep the next rows measurable when the window grows, out of sight and out of the tab order. */
+.home .coming .list {
+  flex: 1 1 auto;
+  overflow: clip;
+  mask: none;
+}
+.home .coming .soon.beyond {
+  visibility: hidden;
 }
 /* All its lines with what moves most under them. Where the cards above take more than usual it gives way, down to what it can show whole. */
 @media (min-width: 1021px) {
-  .home .coming.many {
-    flex: 0 1 calc(52px + 30px * var(--rows));
-    min-height: 0;
-    & ~ .movers {
-      min-height: 142px;
-    }
+  .home .coming.many ~ .movers {
+    min-height: 142px;
   }
 }
 .home .while {
@@ -1486,7 +1491,7 @@ body {
 @container mid (max-height: 440px) {
   .home .trades:has(.trade:nth-child(3)) ~ .watch {
     flex: 1 0 92px;
-    & > :nth-child(n + 5) {
+    & > .tile:nth-child(n + 5) {
       display: none;
     }
   }
@@ -1494,7 +1499,7 @@ body {
 @container mid (max-height: 395px) {
   .home .trades:has(.trade:nth-child(2)) ~ .watch {
     flex: 1 0 92px;
-    & > :nth-child(n + 5) {
+    & > .tile:nth-child(n + 5) {
       display: none;
     }
   }
@@ -1502,19 +1507,19 @@ body {
 @container mid (max-height: 345px) {
   .home .trades ~ .watch {
     flex: 1 0 92px;
-    & > :nth-child(n + 5) {
+    & > .tile:nth-child(n + 5) {
       display: none;
     }
   }
 }
 @media (max-width: 1560px) {
   @container mid (max-height: 440px) {
-    .home .trades:has(.trade:nth-child(3)) ~ .watch > :nth-child(n + 3) {
+    .home .trades:has(.trade:nth-child(3)) ~ .watch > .tile:nth-child(n + 3) {
       display: none;
     }
   }
   @container mid (max-height: 395px) {
-    .home .trades:has(.trade:nth-child(2)) ~ .watch > :nth-child(n + 3) {
+    .home .trades:has(.trade:nth-child(2)) ~ .watch > .tile:nth-child(n + 3) {
       display: none;
     }
   }

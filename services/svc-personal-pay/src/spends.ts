@@ -64,6 +64,8 @@ export interface SpendRow {
   readonly said_signature: Hex | null;
   readonly seen: 'held' | 'paid' | 'returned' | null;
   readonly seen_tx: Hex | null;
+  /** In which its dollars left the wallet. */
+  readonly left_tx: Hex | null;
   readonly seen_block: bigint | null;
   readonly seen_block_hash: Hex | null;
   readonly outcome: 'paid' | 'returned' | 'missed' | null;
@@ -185,6 +187,11 @@ function spendOf(app: App, s: SpendRow, refunds: readonly RefundRow[]): Spend {
     refunded: toAmount(back),
     refunds: refunds.map(refundSeen),
     transaction: linkTo(app, s.seen_tx),
+    moved: [
+      ...(s.left_tx === null ? [] : [{ hash: s.left_tx, way: 'out' as const }]),
+      ...(s.left_tx !== null && s.seen === 'returned' && s.seen_tx !== null ? [{ hash: s.seen_tx, way: 'back' as const }] : []),
+      ...refunds.flatMap((r) => (refundState(r) === 'arrived' && r.seen_tx !== null ? [{ hash: r.seen_tx, way: 'back' as const }] : [])),
+    ],
     createdAt: s.created_at.toISOString(),
   };
 }
@@ -236,6 +243,12 @@ export async function seen(app: App, { id, not }: { id: string; not?: State | un
     if (not === undefined || now.spend.state !== not || Date.now() >= end) return now;
     await app.nextRound(end - Date.now());
   }
+}
+
+/** Whoever should have signed it said no, or it took too long. Signing it, which writes the same row, then finds it over. */
+export async function callOff(app: App, id: string): Promise<Offered> {
+  await app.sql`UPDATE spends SET held_at = now() WHERE id = ${id} AND NOT is_signed AND seen IS NULL AND outcome IS NULL AND held_at IS NULL`;
+  return seenBy(app, id);
 }
 
 /**
@@ -318,7 +331,7 @@ export async function refundSigned(app: App, { refund: id, signature }: { refund
 export async function mySpends(app: App, who: Who): Promise<{ spends: Spend[] }> {
   const { sql } = app;
   const rows = await sql<SpendRow[]>`
-    SELECT * FROM spends WHERE owner = ${who.id} AND (is_signed OR seen IS NOT NULL OR held_at IS NOT NULL OR said_no IS NOT NULL)
+    SELECT * FROM spends WHERE owner = ${who.id} AND (is_signed OR seen IS NOT NULL OR said_no IS NOT NULL OR (held_at IS NOT NULL AND promised_at IS NOT NULL))
     ORDER BY created_at DESC LIMIT 200`;
   const refunds =
     rows.length === 0

@@ -737,6 +737,7 @@ say('moves', /^next-passage:/, {
   network: 'Base Sepolia',
   chainId: 84532,
   from: Date.parse(ago(300 * DAY)),
+  whole: 1_000,
   coins: null,
   rows: [],
   costs: [],
@@ -2218,7 +2219,7 @@ const TRUE_NOW = `
 # ETH at # · fee # → 1.4 3,127.7 $1.97 | 1.4 3,190.5 $2.01 | +$85.91
 # ETH · # @ phone home → 1.0161 $3,177.85
 # ETH · # @ phone taken → 1.0161 $3,177.85
-# ETH · # @ phone trade → 0.159 $497.27 | 0.8443 $2,640.55 | 0.8628 $2,644.40 | 0.8387 $2,570.53 | 0.0167 $51.18
+# ETH · # @ phone trade → 0.159 $497.27 | 0.6957 $2,175.80 | 0.8628 $2,644.40 | 0.8387 $2,570.53 | 0.0167 $51.18
 # ETH, # → 0.5009 −$123.45
 # SOL @ asked how → 6.25
 # SOL @ desk ticket → 3.3 | 3.28 | 312.19 | 279.91 | $42,347.58 | 187.32 | $28,339.64 | 3.74 | $565.82
@@ -2751,7 +2752,7 @@ Buy # ETH at market, at no more than #. Stop loss at #: if it fires th → 0.222
 Buy back if the mark price rises to → 0.5% | 1% | 2% | 3% | 5%
 Buy limit @ desk a → 2,911.6
 Buying a coin → 0.045% | 0.015%
-Buys → 0.8443 | 0.8628 | 0.8387 | 0.0167
+Buys → 0.6957 | 0.8628 | 0.8387 | 0.0167
 By its price @ glass deal → +$87.92 | −$61.60
 C → 50,250 | +0.00
 Came in → +$2,814.40
@@ -3932,7 +3933,9 @@ at the end → $14,168.73 | $10,802.64
 at worst, if it rises # @ glass done → 10.9% | $465.42
 at worst, if it rises # @ phone done → 10.9% | −$465.42
 long @ phone pro → 0.17
-stop loss → 61.5%
+stop loss @ phone coin → 61.5%
+stop loss @ phone home → 61.5%
+stop loss @ phone trade → 157.00 | 3,057.8 | 2,996.7
 behind your trades → $3,628.54
 bought at → 140.00 | +$69.40
 by its price, at worst → −$465.42

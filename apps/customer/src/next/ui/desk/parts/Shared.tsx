@@ -359,7 +359,7 @@ function Take({ t, m }: { t: NonNullable<ReturnType<typeof unpack>>; m: Market }
           : !m.open
             ? 'Market closed'
             : target && !valid(target)
-              ? 'Check target price'
+              ? 'Check take profit price'
               : [stop, target].some((v) => v && cmp(toStep(v, step(v), 'floor'), v) !== 0)
                 ? 'Check the price step'
                 : null;

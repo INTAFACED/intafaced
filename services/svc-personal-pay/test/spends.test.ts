@@ -95,6 +95,10 @@ it('a shop is paid: held first, then the partner’s word, then each has what is
   await bank.said({ id: one.id, said: 'made', signature: await word(payment, 'made') });
   await is(one.id, 'paid');
   expect([await at(partner.address), await at(w.app.network.pay)]).toEqual([before + usd(2.43), usd(0.04)]);
+  // What took it out of the wallet is still known after the next step, which is another transaction.
+  const later = (await w.ok(ada, call.SPEND_READ, one.press)) ?? null;
+  expect(later.moved).toEqual([{ hash: now.spend.transaction?.hash, way: 'out' }]);
+  expect(later.transaction?.hash).not.toBe(now.spend.transaction?.hash);
   // Their later "no" changes nothing.
   await expect(bank.said({ id: one.id, said: 'not_made', signature: await word(payment, 'not_made') })).rejects.toThrow('not_waiting');
 
@@ -162,6 +166,28 @@ it('where the service names the wallet, its number and its end stand at once, an
   await w.chain.finish();
   await Promise.all([input, other, short].map(({ id }) => is(id, 'missed')));
   expect([await w.balance(fay), await w.balance(gus)]).toEqual([usd(50), usd(50)]);
+});
+
+// Catches: a bill that stays taken because nobody ever signs for it, and one that was called off and is signed in the same moment.
+it('called off it can’t be signed any more, whether its person had looked at it or not, and a signed one goes on', async () => {
+  const kim = await w.person('kim', { dollars: 20 });
+  const unseen = offer(kim);
+  await bank.offer(unseen);
+  const seen = await pays(kim, { amount: '3' });
+  for (const { id } of [unseen, seen, unseen]) expect((await bank.off({ id })).spend.state).toBe('missed');
+  expect((await w.ok(kim, call.SPEND_WORDS, { at: { id: unseen.id } })).toSign).toEqual([]);
+  expect(await w.no(kim, call.SPEND_SIGN, seen.press)).toBe('409 personal_pay.over');
+  const gone = await held(kim, { amount: '4' });
+  expect((await bank.off({ id: gone.id })).spend.state).toBe('held');
+  const both = await pays(kim, { amount: '5' });
+  const [off] = await Promise.all([bank.off({ id: both.id }), w.ok(kim, call.SPEND_SIGN, both.press).catch(() => null)]);
+  await is(both.id, off.spend.state === 'missed' ? 'missed' : 'held');
+  await w.rounds(3);
+  expect(await w.balance(kim)).toBe(usd(off.spend.state === 'missed' ? 16 : 11));
+  const listed = (await w.ok(kim, call.SPENDS_LIST)).spends.map((s) => s.id);
+  expect(listed).toContain(gone.id);
+  expect(listed).not.toContain(unseen.id);
+  await expect(bank.off({ id: randomUUID() })).rejects.toThrow('not_found');
 });
 
 // Catches: dollars that stay away from their owner because nobody says anything, and a late "paid" that takes them after they went back.

@@ -18,7 +18,7 @@ import { borrowedNow } from '../../base/borrowed.ts';
 import type { Command, Row as Found } from '../../base/command/index.ts';
 import { leadsThere } from '../../base/command/rows.ts';
 import { rehearse } from '../../base/command/rehearse.ts';
-import { STOP_ENTRY } from '../../base/command/typed.ts';
+import { ANY_ACCOUNT, STOP_ENTRY } from '../../base/command/typed.ts';
 import { asksHeld, CHOICES } from '../../base/command/which.ts';
 import { Nearest } from '../../base/command/nearest.tsx';
 import { isZero } from '../../base/dec.ts';
@@ -279,7 +279,10 @@ export function Finds({
         : one
           ? typed.rows
               // A move in one market also offers the line for the orders that it leaves in the other.
-              .filter((r, i) => i !== at && !r.off && (r.thing.is === 'line' || (on?.id === 'moves' && r.thing.is === 'more')))
+              .filter(
+                (r, i) =>
+                  i !== at && !r.off && (r.thing.is === 'line' || r.id === ANY_ACCOUNT || (on?.id === 'moves' && r.thing.is === 'more')),
+              )
               .slice(0, 2)
           : onePage(
               typed.rows.filter((r) => !endsHere(r)),

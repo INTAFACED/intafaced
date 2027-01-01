@@ -58,6 +58,7 @@ export function betaPaths(home = os.homedir()) {
     ...invitedPaths(root),
     unit: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta.service'),
     roomsUnit: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta-rooms.service'),
+    dataUnit: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta-data.service'),
     frontUnit: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta-front.service'),
     tunnelUnit: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta-tunnel.service'),
     tunnelDropIn: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta-tunnel.service.d', '50-beta-priority.conf'),
@@ -2423,6 +2424,11 @@ async function serve(paths) {
       log(paths, `priority: ${err.message}`);
     }
     try {
+      syncData(paths);
+    } catch (err) {
+      log(paths, `data: ${err.message}`);
+    }
+    try {
       syncRooms(paths);
     } catch (err) {
       log(paths, `rooms: ${err.message}`);
@@ -2672,6 +2678,58 @@ export function syncRooms(
   }
   log(paths, failed ? `rooms: systemctl ${failed.join(' ')} failed; the next round tries again` : 'rooms: told to start');
   return failed ? 'failed' : 'started';
+}
+
+const DATA_SERVICE = 'intafaced-beta-data.service';
+
+/**
+ * Does nothing until the user's session ends, with the machine or without it, and then stops the ledger and Postgres in order. The beta's own
+ * service leaves both running when it restarts, so an update costs no outage, and that is why the stop can't be in it. `Before` turns round when
+ * things stop: the beta's service is gone first and can't start again what is stopped here. Nobody can stop it by hand, and it is never restarted,
+ * because that would be a stop.
+ */
+function dataUnitText(paths, { node = process.execPath, env = process.env } = {}) {
+  const pgBin = env.LOCAL_STACK_PG_BIN ? ` LOCAL_STACK_PG_BIN=${env.LOCAL_STACK_PG_BIN}` : '';
+  return `[Unit]
+Description=INTAFACED beta: its ledger and database stop in order when the session ends (intafaced tooling/beta/beta-host.mjs, #21044)
+Before=${BETA_SERVICE}
+RefuseManualStop=yes
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=LOCAL_STACK_SLOT=${BETA_SLOT} LOCAL_STACK_STATE=${paths.state} LOCAL_STACK_PG_DURABLE=1${pgBin}
+ExecStart=/bin/true
+ExecStop=${node} ${path.join(paths.checkout, 'tooling', 'scripts', 'local-test-stack.mjs')} park
+TimeoutStopSec=30
+${PRIORITY_LINES}
+[Install]
+WantedBy=default.target
+`;
+}
+
+/** A changed text is only read again: systemd takes the new stop from it, and the databases go on. */
+export function syncData(
+  paths,
+  systemctl = (...args) => spawnSync('systemctl', ['--user', ...args], { encoding: 'utf8', timeout: 10_000 }),
+) {
+  const read = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null);
+  if (read(paths.unit) === null) return 'none';
+  const before = read(paths.dataUnit);
+  const wanted = dataUnitText(paths);
+  if (before === wanted) return 'keep';
+  fs.writeFileSync(paths.dataUnit, wanted);
+  const failed = [['daemon-reload'], ['enable', DATA_SERVICE], ['start', DATA_SERVICE]].find((step) => systemctl(...step).status !== 0);
+  if (failed) {
+    // The next round tries again.
+    if (before === null) fs.rmSync(paths.dataUnit, { force: true });
+    else fs.writeFileSync(paths.dataUnit, before);
+  }
+  log(
+    paths,
+    failed ? `data: systemctl ${failed.join(' ')} failed; the next round tries again` : 'data: stops in order when the session ends',
+  );
+  return failed ? 'failed' : 'set';
 }
 
 function frontAction({ unitOnDisk, unitWanted, startedOn, fileHash: now }) {
