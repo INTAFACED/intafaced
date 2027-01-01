@@ -859,8 +859,7 @@ export function createOrders(deps: OrdersDeps) {
   }
   /** These are live while the preview is open. Never wait on an extra request to get out. */
   function localSpreads(owner: string | null, draft: Draft): Schedules['spreads'] {
-    if (draft.do !== 'protect' && draft.do !== 'close' && draft.do !== 'flip' && draft.do !== 'close all' && draft.do !== 'protect all')
-      return undefined;
+    if (!['protect', 'close', 'flip', 'close all', 'protect all', 'cancel'].includes(draft.do)) return undefined;
     if (!owner || !deps.spreads || !status()?.spreads) return undefined;
     const { current, doubt } = spreadsIn(deps.spreads.read());
     return { rows: current.filter((one) => one.spread.owner === owner), doubt };
@@ -1032,7 +1031,7 @@ export function createOrders(deps: OrdersDeps) {
     const read = await readFor(draft.do === 'close', market, reads);
     if (!read.ok) return no(read.refusal);
     const { from } = read;
-    if (shared || pieces || draft.do === 'flip')
+    if (shared || pieces || draft.do === 'flip' || draft.do === 'cancel')
       read.facts = {
         ...read.facts,
         overTime: shared ? shared.overTime : await pieces,

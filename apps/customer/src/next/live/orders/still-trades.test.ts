@@ -3,7 +3,8 @@ import type { Draft, OverTime, Reviewed, Spread } from '../../plug';
 import { reviewLine } from '../../base/exits';
 import { cell, type Cell } from '../cell';
 import { exchange, OWNER } from './exchange.testkit';
-import { afterClosing, besideStop, type Pieces } from './still-trades';
+import { inPieces } from '../../base/spread';
+import { afterClosing, besideStop, withoutStops, type Pieces } from './still-trades';
 
 beforeEach(() => {
   vi.stubGlobal('window', { addEventListener: () => undefined, removeEventListener: () => undefined });
@@ -258,4 +259,44 @@ it('combines possible reversals, but only the exchange order can reopen a fully 
   const missing = await beside(null, running(spread));
   expect(await missing.about(all)).toContain('stops your spread');
   expect(await missing.about(all)).toContain('TWAP orders couldn’t be read');
+});
+
+// Catches: a stop taken away as if nothing else changed, while the spread that was set with it ends with most of it unfilled (#22851).
+it('says before a stop is removed that its spread ends, with how much is left, and keeps quiet about one that goes on', async () => {
+  const own = { ...spread, stop: '48000' };
+  const local = running(own);
+  const { x, tab, said, about } = await beside([], local);
+  const left = 'This also stops your spread with 0.317499999999999999 BTC left to buy. A piece already on its way may still fill.';
+  const remove: Draft = { do: 'protect', market: BTC, stop: 'none', target: 'keep' };
+  await tab.send(await said({ ...stop, target: 'keep' }));
+  const held = [...x.orders.values()].find((one) => one.trigger?.role === 'stop_loss' && one.status === 'open')!;
+  const cancel: Draft = { do: 'cancel', market: BTC, orders: [held.venueClientOrderId!] };
+  for (const draft of [remove, cancel]) {
+    expect(await about(draft)).toBe(left);
+    for (const value of [
+      { ...own, stop: undefined },
+      { ...own, stop: '47000' },
+      { ...own, symbol: 'ETH-PERP' },
+      { ...own, owner: 'another' },
+    ]) {
+      local.set({ is: 'known', at: 2, value: [value as Spread] });
+      expect(await about(draft)).toBe('');
+    }
+    local.set({ is: 'known', at: 3, value: [{ ...own, status: 'cancelling' }] });
+    expect(await about(draft)).toContain('spread is stopping with 0.317499999999999999 BTC unfilled');
+    local.set({ is: 'unknown', why: 'TEST' });
+    expect(await about(draft)).toContain('Spread orders couldn’t be read');
+    local.set({ is: 'known', at: 4, value: [own] });
+  }
+  expect(tab.preview(remove).problems).toContainEqual(expect.objectContaining({ weight: 'warns', words: left }));
+  expect(await tab.send(await said(remove))).toMatchObject({ result: 'accepted' });
+});
+
+// Catches: one of several stops at the spread's price taken away, read as the sure end of it or as no change.
+it('doesn’t claim to know which of several stops the spread hangs on', () => {
+  const one = { symbol: BTC, side: 'sell', trigger: { role: 'stop_loss', price: '48000.0' } } as never;
+  const rows = [{ ...inPieces({ ...spread, stop: '48000' }) }];
+  const words = (stay: never[]) => withoutStops({ rows, doubt: undefined }, BTC, { gone: [one], stay }).map((x) => x.words);
+  expect(words([one])).toEqual(['This can also stop your spread with 0.317499999999999999 BTC left to buy.']);
+  expect(words([])[0]).toContain('This also stops your spread');
 });

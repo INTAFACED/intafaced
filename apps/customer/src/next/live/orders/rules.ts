@@ -51,7 +51,7 @@ import { guardsOf, metFirst, type Closing } from './guards';
 import { aimsOf, allOf, entriesOf, entryTooSmall, inParts, partsOf, sharesWrong, standingShares, tooSmallFor, type Aimed } from './targets';
 import { beginTrail, legWith, sameTrail, trailOf } from './trail';
 import { carriedBy, evenAt, leaves, ourWayOut, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
-import { afterClosing, besideStop } from './still-trades';
+import { afterClosing, besideStop, withoutStops } from './still-trades';
 import { paidIn } from './names';
 import { cents, coinOf, feeFirst, feeWords, passedWords, shown, waitsForPrices } from './words';
 
@@ -1834,6 +1834,10 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
     const liquidation = endOf(position);
     if (comesClose({ side: position.side, liquidation }, stopAt)) problems.push(closeToEnd(liquidation!));
     problems.push(...besideStop(f.overTime, market.symbol, position, f.spreads));
+  }
+  if (!refused && draft.stop === 'none') {
+    const gone = changes.flatMap((one) => (one.kind === 'drop' && one.role === 'stop_loss' ? [one.order] : []));
+    problems.push(...withoutStops(f.spreads, market.symbol, { gone, stay: f.orders.filter((one) => !gone.includes(one)) }));
   }
   const bps = wayOutBps(f);
   const sum = stillOf(f.soFar, position);
