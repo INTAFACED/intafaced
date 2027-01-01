@@ -1,8 +1,13 @@
-const r={};
-r.sol = (await t.long('SOL', 29000, { stop:false }).catch(e=>'ERR '+e.message.slice(0,300))).slice(-200);
-await t.go('/'); await page.waitForTimeout(12000); await t.snap('needs-you6');
-const a=(await page.locator('body').innerText()).replace(/\n+/g,' · ');
-r.later = await page.getByRole('button',{name:'Later'}).count();
-const i=a.indexOf('Needs you'); if (i>=0) r.card=a.slice(i,i+250);
-r.pos = a.slice(a.indexOf('Open positions'), a.indexOf('Open positions')+330);
+const read = async ()=>{const a=(await page.locator('body').innerText()).replace(/\n+/g,' · '); const i=a.indexOf('Needs you'); return i<0?'(no Needs you)':a.slice(i,i+160);};
+const r={pressed:[]};
+for (let k=0;k<4;k++){ const b=page.getByRole('button',{name:'Later'}); if(!(await b.count())) break; r.pressed.push(await read()); await b.first().click(); await page.waitForTimeout(3000); }
+r.afterLater=await read(); await t.snap('later-pressed');
+r.btc=(await t.long('BTC',100,{stop:false}).catch(e=>'ERR '+e.message.slice(0,200))).slice(-80);
+await t.go('/'); const seen=[]; for(let s=0;s<8;s++){ await page.waitForTimeout(2000); seen.push((await read()).slice(0,70)); }
+r.afterOrder=[...new Set(seen)]; await t.snap('after-order');
+const h = await t.holdBack('orders/open',{fail:503});
+r.btc2=(await t.long('BTC',100,{stop:false}).catch(e=>'ERR '+e.message.slice(0,300))).slice(-200);
+await t.go('/'); const s2=[]; for(let s=0;s<5;s++){ await page.waitForTimeout(2000); s2.push((await read()).slice(0,90)); }
+await h.letGo(); for(let s=0;s<6;s++){ await page.waitForTimeout(2000); s2.push((await read()).slice(0,90)); }
+r.unreadable=[...new Set(s2)]; await t.snap('after-order2');
 return r;
