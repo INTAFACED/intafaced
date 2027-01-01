@@ -1,0 +1,1 @@
+for (const w of ['laptop','phone']) { const t = await open(w); await t.page.goto(new URL('/my/card', t.page.url()).href); await kit.wait(4000); print(w + ' ' + (await kit.squash(t.page.locator('body'))).slice(0, 420)); await t.snap('card-new-' + w); }
