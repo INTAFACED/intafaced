@@ -3,6 +3,7 @@
 import { randomInt } from 'node:crypto';
 
 export const RUPIAH_PER_DOLLAR = 18522n;
+const field = (tag, text) => tag + String(text.length).padStart(2, '0') + text;
 const shops = [
   {
     id: 'ID0000000000001',
@@ -36,6 +37,24 @@ const shops = [
     city: 'Jakarta',
     about: 'A sticker somebody put over the café’s own. Pay the café first, then scan this.',
   },
+  {
+    id: 'ID0000000000006',
+    token: 'shop_service',
+    name: 'Restoran Enam',
+    city: 'Jakarta',
+    about: 'The shop adds 10% for service.',
+    bill: '200000',
+    adds: field('55', '03') + field('57', '10'),
+  },
+  {
+    id: 'ID0000000000007',
+    token: 'shop_tip',
+    name: 'Kedai Tujuh',
+    city: 'Ubud',
+    about: 'You can add a tip.',
+    bill: '50000',
+    adds: field('55', '01'),
+  },
 ];
 /** What a code calls its shop, so that no cashier and no other app takes it for a real one. Whoever asks us hears the shop's own name. */
 export const inCode = (name) => 'Simulated ' + name;
@@ -68,6 +87,20 @@ function fields(text) {
   }
   return out;
 }
+/** What the till adds to a bill: so many rupiah (02, in 56) or so many percent (03, in 57), up to a whole rupiah. Null: the code can't be
+ * read in one way only. A charge needs its bill in the code, or nobody could say before the yes what it comes to. */
+function addedBy(all, bill) {
+  const [way, fixed, percent] = [all.get('55'), all.get('56'), all.get('57')];
+  if (way === undefined || way === '01') return fixed === undefined && percent === undefined ? 0n : null;
+  if (!bill) return null;
+  if (way === '02' && percent === undefined && /^[1-9]\d{0,10}(?:\.00?)?$/.test(fixed ?? '')) return BigInt(fixed.split('.')[0]);
+  const part = way === '03' && fixed === undefined && /^(\d{1,2})(?:\.(\d{1,2}))?$/.exec(percent ?? '');
+  const hundredths = part ? BigInt(part[1]) * 100n + BigInt((part[2] ?? '').padEnd(2, '0')) : 0n;
+  return hundredths ? (BigInt(bill) * hundredths + 9999n) / 10000n : null;
+}
+/** Whether a payment of so much fits this code: the whole bill with what the till adds, and more only where it asks for a tip. */
+export const fits = (shop, minor) =>
+  shop.minor === null || shop.minor === minor || (shop.asksTip === true && BigInt(minor) > BigInt(shop.minor));
 /** What the code of one of these shops says. Null: it isn't theirs, or something in it was changed. */
 export function readShopCode(code) {
   if (
@@ -79,13 +112,11 @@ export function readShopCode(code) {
   const all = fields(code);
   const account = all && fields(all.get('51') ?? '');
   const shop = shops.find((one) => one.id === account?.get('02'));
-  const known = ['00', '01', '51', '52', '53', '54', '55', '58', '59', '60', '62', '63'];
+  const known = ['00', '01', '51', '52', '53', '54', '55', '56', '57', '58', '59', '60', '62', '63'];
   if (
     !shop ||
     [...all.keys()].some((tag) => !known.includes(tag)) ||
     account.get('00') !== 'ID.CO.QRIS.WWW' ||
-    // A tip is the customer's choice, and they pay the bill. A charge that comes on top would make the amount below too small.
-    !['01', undefined].includes(all.get('55')) ||
     all.get('53') !== '360' ||
     all.get('58') !== 'ID' ||
     all.get('59') !== inCode(shop.name) ||
@@ -94,10 +125,19 @@ export function readShopCode(code) {
     return null;
   const once = all.get('01') === '12';
   const price = all.get('54');
-  const minor = price === undefined ? null : (/^([1-9]\d{0,11})(?:\.00?)?$/.exec(price)?.[1] ?? undefined);
+  const asked = price === undefined ? null : (/^([1-9]\d{0,11})(?:\.00?)?$/.exec(price)?.[1] ?? undefined);
+  const added = addedBy(all, asked);
+  const minor = asked && added ? String(BigInt(asked) + added) : asked;
   const bill = fields(all.get('62') ?? '')?.get('01');
   // A code for one payment names its amount and its bill. Without them nobody could tell two payments apart.
-  if (minor === undefined || (!once && all.get('01') !== '11') || (once && (minor === null || !bill))) return null;
+  if (
+    minor === undefined ||
+    minor?.length > 12 ||
+    added === null ||
+    (!once && all.get('01') !== '11') ||
+    (once && (minor === null || !bill))
+  )
+    return null;
   return {
     token: shop.token,
     number: shop.id,
@@ -106,12 +146,14 @@ export function readShopCode(code) {
     tail: shop.id.slice(-4),
     country: 'ID',
     currency: 'IDR',
+    // With what the till adds, which `charge` names.
     minor,
+    charge: added ? String(added) : null,
+    asksTip: all.get('55') === '01',
     once,
   };
 }
-const field = (tag, text) => tag + String(text.length).padStart(2, '0') + text;
-export function writeShopCode({ id, name, city }, bill, minor) {
+export function writeShopCode({ id, name, city, adds = '' }, bill, minor) {
   const text =
     field('00', '01') +
     field('01', bill ? '12' : '11') +
@@ -119,6 +161,7 @@ export function writeShopCode({ id, name, city }, bill, minor) {
     field('52', '5814') +
     field('53', '360') +
     (minor ? field('54', minor) : '') +
+    adds +
     field('58', 'ID') +
     field('59', name) +
     field('60', city) +
