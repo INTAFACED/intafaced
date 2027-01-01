@@ -50,7 +50,7 @@
   "devDependencies": {
     "@intafaced/venue-sim": "workspace:*",
     "@types/node": "^22.20.8",
-    "rimraf": "^6.1.5",
+    "rimraf": "^6.1.6",
     "tsx": "^4.23.16",
     "vitest": "^4.1.12"
   }
