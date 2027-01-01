@@ -1,6 +1,3 @@
-const r = page.locator('tr',{hasText:'61,740'}).first();
-await r.getByText('61,740').click(); await t.draws(60);
+await page.mouse.click(512, 806); await t.draws(60);
 await t.snap('d9-edit-order');
-const before = await page.getByRole('dialog').last().innerText().catch(()=>null);
-const sel = await page.locator('select').evaluateAll(b=>b.map(x=>x.getAttribute('aria-label')+'='+x.value+' ['+[...x.options].map(o=>o.value)+']'));
-return [before, sel]
+return [await page.getByRole('dialog').last().innerText().catch(()=>null), await page.locator('select').evaluateAll(b=>b.map(x=>x.getAttribute('aria-label')+'='+x.value+' ['+[...x.options].map(o=>o.value)+']'))]
