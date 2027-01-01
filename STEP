@@ -1,0 +1,17 @@
+// A limit order that waits, then the account in Spanish, on both sizes.
+print(await t.long('BTC', 1000, { limit: 30000, stop: false }));
+for (const size of ['laptop', 'phone']) {
+  const one = await open(size);
+  await one.page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+  await one.page.goto(`${kit.PUBLIC}/uc/account`);
+  await one.page.locator('.y-rows .y-row').first().waitFor({ timeout: 30000 });
+  await one.page.waitForTimeout(3000);
+  const ends = await one.page.locator('button.y-row').evaluateAll((all) => all.map((x) => `${x.querySelector('.name')?.textContent} → ${x.querySelector('.end')?.textContent}`));
+  print(size, ends.join(' | '));
+  const row = one.page.locator('button.y-row').filter({ has: one.page.locator('.end', { hasText: /^(Abrir|Abierta)$/ }) });
+  for (const [i, x] of (await row.all()).entries()) { await x.scrollIntoViewIfNeeded(); if (i === 0 || i === (await row.count()) - 1) print(await one.snap(`account-${size}-${i}`)); }
+  await one.page.goto(`${kit.PUBLIC}/trade/futures?symbol=BTC-PERP`);
+  await one.page.waitForTimeout(8000);
+  print(size, 'Abierta on the trading page:', await one.page.getByText('Abierta', { exact: true }).count());
+  print(await one.snap(`trade-${size}`));
+}
