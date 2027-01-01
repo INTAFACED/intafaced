@@ -27,11 +27,9 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
-const store = (pg) => pg.evaluate(() => ({ ls: Object.keys(localStorage), once: Object.entries(localStorage).filter(([k, v]) => /once|click/i.test(k + v)).map(([k, v]) => k + '=' + String(v).slice(0, 120)) }));
-print('BEFORE ' + JSON.stringify(await store(L.page)));
-const W = await L.page.context().newPage(); await W.goto(kit.PUBLIC + '/trade/futures?symbol=SOL-PERP'); await kit.wait(6000);
-const keys = async () => flat(await W.getByRole('form', { name: 'Order for SOL-PERP', exact: true }).innerText().catch(() => 'no ticket')).slice(0, 300) + ' …1-click: ' + (await W.getByText('1-click').count());
-print('SECOND WINDOW ' + await keys());
-await L.page.bringToFront(); await L.page.goto(kit.PUBLIC + '/home'); await L.settle(); await L.page.keyboard.press('Control+k'); await kit.wait(700); await L.page.keyboard.type('sign out', { delay: 30 }); await kit.wait(1500); await L.page.keyboard.press('Enter'); await kit.wait(3000); print('OUT ' + L.page.url() + ' ' + (await body(L)).slice(0, 500)); await L.snap('e9-out'); print((await kit.pressable(L.page)).slice(0, 400));
-await W.bringToFront(); await kit.wait(4000); print('SECOND WINDOW AFTER ' + W.url() + ' ' + await keys());
-print('AFTER ' + JSON.stringify(await store(L.page)));
+const W = L.page.context().pages().at(-1); await L.page.bringToFront();
+const out = L.page.getByRole('button', { name: /^Sign out/ }); print('sign-out buttons ' + (await out.allInnerTexts()).map(flat).join(' | '));
+await out.first().click(); await kit.wait(2500); print('THEN ' + L.page.url() + ' ' + (await body(L)).slice(0, 300)); await L.snap('e10-out');
+const sure = L.page.getByRole('dialog').getByRole('button', { name: /^Sign out/ }); if (await kit.vis(sure.first())) { await sure.first().click(); await kit.wait(2500); print('SURE ' + L.page.url()); }
+await W.bringToFront(); await kit.wait(4000); const f = W.getByRole('form', { name: 'Order for SOL-PERP', exact: true }); print('SECOND WINDOW ' + W.url() + ' ' + flat(await f.innerText().catch(() => 'no ticket')).slice(0, 500) + ' …1-click ' + await W.getByText('1-click').count());
+print('LEFT ' + JSON.stringify(await W.evaluate(() => Object.keys(localStorage).filter((k) => /one-click|trading-key|unsent/.test(k)))));
