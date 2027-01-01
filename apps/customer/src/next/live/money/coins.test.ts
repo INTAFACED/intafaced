@@ -21,6 +21,13 @@ const fill = (side: 'buy' | 'sell', amount: string, price: string, days: number,
 const after = (...fills: ReturnType<typeof fill>[]) => movedOf({ ...none, fills });
 
 describe('what a coin did', () => {
+  // Catches: one side of a prediction held since ever and its purchase owed beside it, because its trades and its balance go by two names.
+  it('knows what was bought of a prediction as what is held of it', () => {
+    const all = after({ ...fill('buy', '50', '0.22', 2), symbol: '#797341' }, { ...fill('buy', '20', '0.23', 1), symbol: '#797341' });
+    const held = { ...eth, asset: '+797341', amount: '70', price: '0.25', value: '17.5' };
+    expect(boughtOf(held, all)).toMatchObject({ cost: '15.6', gain: '1.9' });
+  });
+
   // Catches: a new quote showing the previous gain, or another history keeping the old purchase price.
   it('uses the current value, quantity and history when the same coin changes', () => {
     const first = after(fill('buy', '0.1', '3000', 2));

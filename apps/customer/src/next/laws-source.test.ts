@@ -965,6 +965,9 @@ live/lasts.ts
   =answer → crossAvailable
   =stop → stop ×2
   count() → done | stop
+live/left-behind.ts
+  =later → min#1:NEEDED_MS
+  =next → min#0:next | min#1:since
 live/lines/day.ts
   # with no daily limit. → today
   , past the # limit you set. Closing s → most
@@ -1676,6 +1679,7 @@ live/money/moved.ts
   .gross → amount | add#0:lands | add#1:inside
   .lands → sub#0:amount | sub#1:networkFee.value
   =amount → amount ×3
+  =behind → to
   =both → left | amount
   =by → proof.value
   =diff → sub#0:lands | sub#1:amount
@@ -1683,6 +1687,8 @@ live/money/moved.ts
   =eligible → to ×2
   =elsewhere → elsewhere
   =i → amount
+  =ideaOf → net | fee
+  =interest → interest
   =isLinks → other ×3
   =kept → sub#0:amount | sub#1:amount
   =known → value
@@ -1698,15 +1704,18 @@ live/money/moved.ts
   =signed → left
   =spent → to
   =swap → size
-  To # → to
+  =toWallet → to
+  To # → to ×2
   at # → price
   fee .amount → amount
   funding .amount → amount
   funding .funding → amount
-  movedOf() of#0 → amount ×5
+  movedOf() isProtected#0 → to
+  movedOf() of#0 → amount ×6
   movedOf() set#0 → value
   movedOf() → add#0:hash | add#0:id ×3 | add#0:line.id | apart
   trade .amount → realisedPnl ×2 | add#0:net | add#1:cost
+  trade .closed → add#0:net | add#1:cost
   transfer .amount → sub#0:amount | sub#1:paid
   transfer .more → place
   transfer deposit .amount → amount ×2
@@ -1714,7 +1723,7 @@ live/money/moved.ts
   transfer deposit withdrawal .more → with
   transfer deposit withdrawal .words → amount
   transfer withdrawal .amount → cost
-  transfer withdrawal .other → to
+  transfer withdrawal .other → to ×2
   transfer withdrawal .words → gross
 live/money/moves.ts
   .address → other ×4
@@ -1786,24 +1795,26 @@ live/money/past.ts
   =both → value
   =by → add#0:coins | add#1:made
   =byPrice → add#0:SMALL
-  =cents → made
   =coins → sub#0:worth | sub#1:worth | sub#1:rest
   =dollars → amount ×2
   =each → asset ×2 | at ×2 | each.price | each
   =end → value
   =fee → fee
-  =feeOf → fee.amount | fee ×2
   =fees → sub#0:fees | sub#1:cost
+  =firstKept → min#0:Infinity
   =from → max#1:from
   =futures → sub#0:futures | sub#1:fees | add#0:futures | add#1:amount
   =gone → worth
   =halves → proof.value
+  =inTrading → amount
   =inWallet → amount
+  =isPlain → amount | beside
   =isSame → moved ×2 | price ×2 | told ×2 | amount ×2 | from ×2
   =last → value
   =lay → add#0:then | add#1:by
   =left → sub#0:dollars | sub#1:worth | sub#1:made
   =made → sub#0:worth | sub#1:worth
+  =more → add#0:inTrading | add#1:trading | add#0:until | add#1:drift | sub#1:wrote
   =names → each ×2
   =others → sub#0:sum | sub#1:coins | add#1:fees
   =put → add#0:put | add#1:value
@@ -1818,10 +1829,13 @@ live/money/past.ts
   =unsaid → add#0:inWallet | add#1:wallet
   =value → value
   =waits → amount
+  =whole → cents
+  =worth → value
   =worthIn → each.price | each | asset | at
-  coinsOf() compare#0 → made | cents
-  coinsOf() compare#1 → made | cents
-  coinsOf() → cents ×2
+  coinsOf() forEach#0 → cents
+  coinsOf() str#0 → made
+  feeOf() #0 → fee
+  feeOf() → fee.amount | fee
   feesBefore() → moved
   madeOf() set#1 → sub#0:end
   pastOf() heldBy#1 → last
@@ -1925,7 +1939,7 @@ live/money/stands.ts
   createStands() → value
 live/money/then.ts
   .asset → value
-  .at → min#0:at | min#1:at | min#2:at | min#3:at
+  .at → value | min#0:at | min#1:at | min#2:at | min#3:at
   .day → made
   .dayExact → exact
   .end → value ×2 | pnl.value
@@ -1941,6 +1955,7 @@ live/money/then.ts
   .mark → markPrice
   .moved → value.moved | value | moved ×4
   .one → value.whole | value
+  .open → value
   .passages → value
   .past → value
   .size → size
@@ -1995,7 +2010,8 @@ live/money/then.ts
   =missed → value
   =moved → value ×2 | in.moved
   =older → moved
-  =open → add#0:size | add#0:markPrice | add#1:traded | value
+  =open → add#1:traded | value
+  =openIn → size | markPrice
   =paid → moved ×2
   =passed → moved
   =pastFor → value | moved
@@ -2005,6 +2021,7 @@ live/money/then.ts
   =recorded → value
   =records → value
   =rows → value ×2
+  =said → value
   =sameAgos → size ×2
   =seenPrice → one
   =shared → moved
@@ -2747,7 +2764,7 @@ live/orders/in-dollars.ts
   .restIfStop → restIfStop
   .restIfTarget → restIfTarget
   .shares → shares
-  .slippage → slippage
+  .slippage → slippage ×2
   .spread → spread
   .stop → stop
   .target → target
@@ -5432,6 +5449,8 @@ ui/columns/sell.tsx
   figure=# sold# → gets
   …at → many·8 | amount
 ui/columns/spread.tsx
+  =current → mul·floor | mul#0:slippage
+  Est. slippage → noLess#0:slips | value
   Spread over time → value
   checked=<input → value
   rows=<Rows → value
@@ -11911,6 +11930,9 @@ ui/rooms/savings/words.ts
   earned() cash#0 → neg#0:of | noBetter#0:of
   nextSays() cash#0 → amount
   nextSays() parse#0 → from
+ui/rooms/shop/arrivals.ts
+  () → here ×2 | add#0:id | last ×2 | add#0:receipt
+  =live → last ×3
 ui/rooms/shop/book.tsx
   =diff → ours | theirs
   =refund → ours | theirs
@@ -11921,16 +11943,27 @@ ui/rooms/shop/book.tsx
 ui/rooms/shop/shop.tsx
   # given back → refunded
   =asked → closed
+  =sound → lost
   =sure → lost
   Back to the bill · → sub#0:minor | sub#1:paid
   Newest today Today , by you → sub#0:came | sub#1:back
   onChange=<input → target.value ×3 | target ×3
   onChange=Amount in rupiah → target.value | target
   received# given back# cancelled not paid yet → by
+  sell=<Form → sell
+  sell=<SplitBill → sell
+ui/rooms/shop/split.tsx
+  .left → sub#0:minor
+  =parts → closed
+  onChange=This part in rupiah → target.value | target
+  paid · # open → sub#0:minor | sub#1:paid
 ui/rooms/things.ts
   =goes → more.goes
   useThings() useLive#0 → protected.here
   useThings() → add#0:under | add#1:name | add#2:title ×2 | add#3:sign | add#1:id | add#5:go | add#2:FOLLOW_TITLE | add#2:REPLAY_TITLE | add#2:RECORDED_TITLE
+ui/rooms/till-sound.tsx
+  ring() → frequency.value | gain ×3
+  useTillSound() useState#0 → value
 ui/rooms/till/counter.tsx
   =amount → typed
   Show code for# → amount
@@ -12154,7 +12187,7 @@ ui/you/form.tsx
   Never → range.from | range.to
   Prove() useOn#1 → value
   press=<Press → next.to | to
-  …Change password Try again One moment… One moment… One mo → takes
+  …Change password Try again One moment… One moment… One moment → takes
 ui/you/kept/hand-over.tsx
   , the one your new phone shows now. It counts after → waits
   =asked → to
@@ -12352,6 +12385,8 @@ ui/you/qr.ts
   =d → abs#0:x | abs#0:y
   squareCode() put#1 → min·4
   squareCode() set#2 → abs#0:x | abs#0:y
+ui/you/room.tsx
+  =kept → protected.here
 ui/you/telling.tsx
   =kinds → about
   =pushHere → here
@@ -12406,6 +12441,7 @@ live/lab/shape.ts → 0 | 2
 live/last-picture.ts → 8 | 0
 live/lasts.ts → 5 | 0
 live/later.ts → 0 | 1
+live/left-behind.ts → 5 | 3
 live/lines/day.ts → 6 | 3
 live/lines/leave.ts → 29 | 11
 live/lines/live.ts → 13 | 2
@@ -12446,7 +12482,7 @@ live/money/named.ts → 3 | 2
 live/money/names.ts → 2 | 3
 live/money/once.ts → 11 | 0
 live/money/orders-wallet.ts → 23 | 7
-live/money/past.ts → 5 | 4
+live/money/past.ts → 6 | 5
 live/money/reads.ts → 34 | 15
 live/money/recalled.ts → 1 | 0
 live/money/rooms.ts → 60 | 18
@@ -12868,8 +12904,11 @@ ui/rooms/savings/laptop.tsx → 1 | 1
 ui/rooms/savings/parts.tsx → 3 | 6
 ui/rooms/savings/phone.tsx → 1 | 1
 ui/rooms/savings/words.ts → 0 | 3
+ui/rooms/shop/arrivals.ts → 1 | 0
 ui/rooms/shop/book.tsx → 0 | 2
+ui/rooms/shop/shop.feature.ts → 0 | 1
 ui/rooms/shop/shop.tsx → 0 | 5
+ui/rooms/till-sound.tsx → 1 | 0
 ui/rooms/till/counter.tsx → 0 | 1
 ui/rooms/till/dollars.tsx → 0 | 2
 ui/rooms/till/sale.tsx → 21 | 15
@@ -12898,6 +12937,7 @@ ui/you/letters.tsx → 4 | 2
 ui/you/new-mark.tsx → 1 | 0
 ui/you/news.tsx → 9 | 3
 ui/you/parts.tsx → 11 | 9
+ui/you/room.tsx → 1 | 0
 ui/you/telling.tsx → 0 | 3
 ui/you/words.ts → 6 | 1
 `;

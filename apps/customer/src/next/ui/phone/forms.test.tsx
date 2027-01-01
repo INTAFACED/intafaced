@@ -1186,6 +1186,49 @@ test('Worth keeps the first input even when the previous controlled value is res
   }
 });
 
+// Catches: the phone saying nothing of what a large order pays to the book, while the desk does.
+test('a large order on the phone says what it slips at market beside the spread', () => {
+  const partial = <T,>(some: Partial<T>): T => some as T,
+    live = <T,>(value: T): Live<T> => {
+      const now = { is: 'known', value, at: 1 } as const;
+      return { read: () => now, watch: () => () => undefined };
+    },
+    none = live([]),
+    plug = partial<Plug>({
+      mode: 'practice',
+      who: live(partial<Who>({ as: 'person', blocked: null })),
+      spreads: partial<NonNullable<Plug['spreads']>>({ orders: none }),
+      positions: none,
+      orders: none,
+      holdings: none,
+      fills: none,
+      markets: live([partial<Market>({ id: 'BTC-PERP', base: 'BTC', quote: 'USDC', kind: 'perp', maxLeverage: 40, priceStep: () => '1' })]),
+      quote: () => live(partial<Quote>({ mark: '100000', change24h: '0' })),
+      book: () => live({ bids: [], asks: [] }),
+      candles: () => Object.assign(live([]), { older: async () => false }),
+      preview: () => partial<Preview>({ problems: [], slippage: '38.191', fee: '20', liquidation: { before: null, after: null } }),
+      daily: partial<NonNullable<Plug['daily']>>({
+        asset: () => live(partial<Asset>({ id: 'BTC', symbol: 'BTC', name: 'Bitcoin', main: 'BTC-PERP', markets: ['BTC-PERP'] })),
+        assets: none,
+      }),
+    }),
+    box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box);
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <TradeForm page={{ k: 'trade', id: 'BTC', market: 'BTC-PERP', side: 'long', amount: '50000' }} at={0} />
+        </HouseIs.Provider>,
+      ),
+    );
+    expect(box.querySelector('.spreadField')?.textContent).toBe('Spread over timeEst. slippage $38.20');
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+  }
+});
+
 // Catches: Spread over time flush with the sheet's edges, its words against the box until it is ticked (#21406).
 test('Spread over time keeps the distance of the sheet from its edges, and has its style before the tick', () => {
   const read = (file: string) => readFileSync(`src/next/${file}`, 'utf8').replace(/\s+/g, ' ');

@@ -397,6 +397,8 @@ describe('what a review says about a trade that was closed in part', () => {
     expect(wholeAhead(both, now)).toBe('-20.11');
     // the same in a list that counts in another coin, once its review is in dollars: 20.11 × 1.005 and × 0.995, and no figure at no rate
     expect(['1.005', '0.995', null].map((rate) => wholeAhead(previewInDollars(both, rate), now))).toEqual(['-20.21055', '-20.00945', null]);
+    // What it slips stands beside its fee, so both are dollars.
+    expect(['1.005', null].map((rate) => previewInDollars({ ...both, slippage: '20' }, rate).slippage)).toEqual(['20.1', null]);
     expect([wholeAhead(both, null), wholeAhead({ ...both, effect: 'opens' }, null)]).toEqual([null, atStop(both)]);
     const partly = judgeOpen({ ...add, stop: '105', target: 'none' }, { ...f, orders: [{ ...stop, remaining: '0.4' }] as never }).preview;
     expect([partly.ifStop, partly.ownIfStop, partly.stops]).toEqual([null, '-5.08525', { covers: '1.4', of: '2' }]);

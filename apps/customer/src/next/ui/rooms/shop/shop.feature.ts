@@ -37,6 +37,9 @@ export default {
   code: [
     'apps/customer/src/next/ui/rooms/shop/shop.tsx',
     'apps/customer/src/next/ui/rooms/shop/split.tsx',
+    'apps/customer/src/next/ui/rooms/shop/arrivals.ts',
+    'apps/customer/src/next/ui/rooms/shop/rupiah-words.ts',
+    'apps/customer/src/next/ui/rooms/till-sound.tsx',
     'apps/customer/src/next/ui/rooms/shop/back.tsx',
     'apps/customer/src/next/ui/rooms/shop/book.tsx',
     'apps/customer/src/next/live/rooms/shop/file.ts',
@@ -49,6 +52,7 @@ export default {
   ],
   proof: [
     'apps/customer/src/next/ui/rooms/shop/shop.test.tsx',
+    'apps/customer/src/next/ui/rooms/shop/arrivals.test.tsx',
     'crates/svc-bank/tests/till_db.rs',
     'crates/svc-bank/tests/till_days_db.rs',
     'packages/pretend-rails/src/tills.test.mjs',

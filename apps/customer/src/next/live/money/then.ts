@@ -24,6 +24,7 @@ import type { Leg, Moved } from './moved';
 import {
   cameIn,
   changeOf,
+  byPrice,
   driftOf,
   feesBefore,
   HOLE,
@@ -34,6 +35,7 @@ import {
   madeOf,
   pastOf,
   readable,
+  saidIn,
   touches,
   unread,
   within,
@@ -41,6 +43,7 @@ import {
   type Moment,
   type Past,
   type PastIn,
+  type Said,
   type WayKept,
 } from './past';
 import { spending, wallet } from './reads';
@@ -379,7 +382,7 @@ interface Ground {
   readonly partial: boolean;
   /** What it counts: while a copy stands, everything is what lies in the trading account. */
   readonly of: Of;
-  readonly in: Pick<PastIn, 'now' | 'has' | 'unpriced' | 'worth' | 'drift' | 'moved' | 'only' | 'notes'>;
+  readonly in: Pick<PastIn, 'now' | 'has' | 'unpriced' | 'worth' | 'drift' | 'said' | 'moved' | 'only' | 'notes'>;
   /** What lies there now, while the rest is what was known before something moved. */
   readonly lies?: Scaled;
 }
@@ -451,6 +454,8 @@ const behind = derive((get): boolean | Time => {
     new Map(wallet(get).flatMap(({ name, coins }): [string, Time][] => (has(coins) ? [[name, coins.at]] : []))),
   );
 });
+const openIn = (held: readonly VenuePosition[]): Scaled =>
+  sumOf(held.map((one) => positive(times(dec(one.size) ?? ZERO, dec(one.markPrice) ?? ZERO))));
 /**
  * Everything the lists tell has to explain the dollars that lie in the trading account now: what nothing explains of them, and null when a move is missing.
  * `traded`: what was bought and sold since the exchange's record, for the result of that isn't in it yet.
@@ -468,7 +473,7 @@ function driftNow(
   // no list tells of interest before it is paid, so it is explained and still belongs to what lately came
   const unpaid = dec(interest) ?? ZERO;
   const told = sub(dollars, unpaid);
-  const open = add(sumOf(held.map((one) => positive(times(dec(one.size) ?? ZERO, dec(one.markPrice) ?? ZERO)))), traded);
+  const open = add(openIn(held), traded);
   const pnl = pnlOf(all);
   const [first, last] = [dec(pnl[0]?.value) ?? ZERO, dec(pnl.at(-1)?.value) ?? ZERO];
   const began = all.accountValue.known ? all.accountValue.value[0] : undefined;
@@ -503,6 +508,14 @@ function groundNow(key: string, firstOnly: boolean) {
   const recorded = kept(({ whole, moved, one, ...rest }: Records & { [of: number]: VenueAccountHistory }) => {
     const all = Object.values<VenueAccountHistory>(rest).filter(({ pnl }) => pnl.known);
     return madeOf(all.map(pnlOf), pnlOf(whole), (i) => (one ? aheadOf(all[i]!, whole, moved) : ZERO));
+  });
+  const wrote = kept(({ open, ...rest }: { open: Scaled } & { [of: number]: VenueAccountHistory }): Said => {
+    const all = Object.values<VenueAccountHistory>(rest);
+    return {
+      at: new Map(all.flatMap(({ whole }) => (whole?.known ? [...saidIn(whole.value)] : []))),
+      of: new Set(all.flatMap((one) => pnlOf(one).map(({ at }) => Date.parse(at)))),
+      within: open,
+    };
   });
   const seenOnly = kept(readable);
   const dollarsOf = perObject((moved: readonly Moved[]) =>
@@ -543,6 +556,11 @@ function groundNow(key: string, firstOnly: boolean) {
     const there = cameIn(moved);
     const here = holdings.filter((one) => one.where === 'trading' && !one.onItsWay);
     const drift = driftNow(there, holdings, held.value, all.value, { interest: seen.value.interest });
+    // On paper the lists alone say what a month that is over was worth, as on the day it was told.
+    const said =
+      of === 'recorded'
+        ? undefined
+        : wrote({ open: byPrice(openIn(held.value)), ...[all, ...written].flatMap((one) => (has(one) ? [one.value] : [])) });
 
     const time = Date.now();
     const silent = !atExchange(of) && spent(get, holdings);
@@ -606,6 +624,7 @@ function groundNow(key: string, firstOnly: boolean) {
           worth: of === 'trading' ? equity : of === 'place' ? sumOf(counts.map((one) => one.value ?? ZERO)) : sub(dec(everything)!, aside),
           moved: counted,
           drift,
+          ...(said ? { said } : {}),
           // a place that nobody can read isn't in the total, and so not in its change either
           notes: [
             ...(atExchange(of) ? [] : [...unread, ...empty.map((one) => `${one.words}, so it isn’t counted here.`)]),

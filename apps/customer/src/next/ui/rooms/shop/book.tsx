@@ -10,8 +10,13 @@ import { NewGuests } from './guests.tsx';
 const signed = (whole: string): string => (whole.startsWith('-') ? '−' + rupiah(whole.slice(1)) : rupiah(whole));
 const sales = (n: string): string => (n === '1' ? '1 sale' : `${n} sales`);
 /** Where the shop's rupiah lie. Nothing pays them out, so nothing here says when that would be. */
-export const Held = ({ all }: { all: string | null | undefined }): JSX.Element | null =>
-  all && all !== '0' ? <p>{rupiah(all)} of yours is at the payment partner. Nothing has been paid out to a bank account.</p> : null;
+export const Held = ({ all, checked }: { all: string | null | undefined; checked: boolean }): JSX.Element | null =>
+  all && all !== '0' ? (
+    <p>
+      {checked ? `${rupiah(all)} of yours is at the payment partner.` : `Your book shows ${rupiah(all)} in sales after refunds.`} Nothing
+      has been paid out to a bank account.
+    </p>
+  ) : null;
 function Lines({ day }: { day: BookDay }): JSX.Element {
   return (
     <dl className="till-sums">
@@ -71,10 +76,12 @@ function Open({ engine, book, again }: { engine: ShopPart; book: Book; again(): 
       </header>
       <Lines day={open} />
       {gaps === null ? (
-        <p role="status">The payment partner doesn’t answer right now, so nobody can check this. It stays open.</p>
+        <p role="status">
+          The payment partner doesn’t answer right now, so nobody can check this. Keep the book open to retry automatically.
+        </p>
       ) : gaps.length ? (
         <div role="alert">
-          <p>Not every rupiah is explained yet, so this day stays open.</p>
+          <p>The day stays open. This page checks again automatically.</p>
           <ul className="till-gaps">
             {gaps.map((gap) => (
               <Unexplained key={gap.receipt} gap={gap} />
@@ -131,7 +138,7 @@ export function BookPage({ engine, shop, back }: { engine: ShopPart; shop: strin
   return (
     <>
       <Open engine={engine} book={book} again={asked.again} />
-      <Held all={book.held} />
+      {book.gaps?.length === 0 && asked.lost === null ? <Held all={book.held} checked /> : null}
       <NewGuests guests={lately} />
       {book.days.length ? (
         <section aria-label="Closed days">
