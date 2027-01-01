@@ -695,6 +695,7 @@ describe('what else opens something for a person, after a stop', () => {
         cancelReason: null,
         firedAt: null,
         createdAt: w.now(),
+        termsAt: w.now(),
         ...over,
       });
       return { entries, id, status: async () => (await store.get(w.userId, id))?.status };

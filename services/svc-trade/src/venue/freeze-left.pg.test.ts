@@ -135,6 +135,7 @@ describe('what a freeze leaves standing, on Postgres', () => {
           status: 'armed',
           firedAt: null,
           createdAt: later(-60),
+          termsAt: later(-60),
           ...over,
         };
         await coins.createOnce(row);

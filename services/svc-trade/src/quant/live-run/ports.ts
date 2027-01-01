@@ -20,6 +20,8 @@ const FETCH_MS = 3_000;
 
 export interface AccountFreezeRead {
   frozen(userId: string): Promise<boolean>;
+  /** Since when it is frozen by its owner. Null: it isn't. */
+  since(userId: string): Promise<Date | null>;
 }
 
 export class AccountFreezeUnavailable extends Error {}
@@ -32,34 +34,45 @@ export function createIdentityFreezeRead(
 ): AccountFreezeRead {
   const base = baseUrl.replace(/\/+$/, '');
   const sign = serviceCallSigner({ service: 'svc-trade', audience: 'svc-identity', legacySecret: internalSecret, s2s });
+  async function read(userId: string): Promise<{ readonly frozen: boolean; readonly since: string | null }> {
+    const target = `${base}/internal/self-freeze/${encodeURIComponent(userId)}`;
+    let response: Response;
+    try {
+      response = await fetchFn(target, {
+        method: 'GET',
+        headers: sign('', { method: 'GET', url: new URL(target), contentType: '' }),
+        signal: AbortSignal.timeout(FETCH_MS),
+      });
+    } catch {
+      throw new AccountFreezeUnavailable('identity did not answer the freeze read');
+    }
+    if (!response.ok) throw new AccountFreezeUnavailable(`identity refused the freeze read (${response.status})`);
+    const parsed = selfFreezeStateSchema.safeParse(await response.json().catch(() => null));
+    if (!parsed.success || parsed.data.userId.toLowerCase() !== userId.toLowerCase()) {
+      throw new AccountFreezeUnavailable('identity answered the freeze read outside its contract');
+    }
+    return parsed.data;
+  }
   return {
-    async frozen(userId) {
-      const target = `${base}/internal/self-freeze/${encodeURIComponent(userId)}`;
-      let response: Response;
-      try {
-        response = await fetchFn(target, {
-          method: 'GET',
-          headers: sign('', { method: 'GET', url: new URL(target), contentType: '' }),
-          signal: AbortSignal.timeout(FETCH_MS),
-        });
-      } catch {
-        throw new AccountFreezeUnavailable('identity did not answer the freeze read');
-      }
-      if (!response.ok) throw new AccountFreezeUnavailable(`identity refused the freeze read (${response.status})`);
-      const parsed = selfFreezeStateSchema.safeParse(await response.json().catch(() => null));
-      if (!parsed.success || parsed.data.userId.toLowerCase() !== userId.toLowerCase()) {
-        throw new AccountFreezeUnavailable('identity answered the freeze read outside its contract');
-      }
-      return parsed.data.frozen;
+    frozen: async (userId) => (await read(userId)).frozen,
+    async since(userId) {
+      const { frozen, since } = await read(userId);
+      if (frozen && since === null) throw new AccountFreezeUnavailable('identity named no moment for the freeze');
+      return frozen && since !== null ? new Date(since) : null;
     },
   };
 }
 
 export class MemoryFreezeRead implements AccountFreezeRead {
   readonly frozenUsers = new Set<string>();
+  /** Since when, where a test names it. */
+  readonly moments = new Map<string, Date>();
   down = false;
   async frozen(userId: string) {
     if (this.down) throw new AccountFreezeUnavailable('TEST: identity down');
     return this.frozenUsers.has(userId);
+  }
+  async since(userId: string) {
+    return (await this.frozen(userId)) ? (this.moments.get(userId) ?? new Date()) : null;
   }
 }

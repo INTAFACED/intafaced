@@ -33,6 +33,8 @@ export interface SpotConditional {
   readonly cancelReason: string | null;
   readonly firedAt: Date | null;
   readonly createdAt: Date;
+  /** When its prices were last set. */
+  readonly termsAt: Date;
 }
 
 export interface MoveExtra {
@@ -90,10 +92,11 @@ export class InMemorySpotConditionalStore implements SpotConditionalStore {
     });
     return true;
   }
-  async reprice(id: string, status: SpotConditionalStatus, trigger: Amount, limit: Amount | null) {
+  async reprice(id: string, status: SpotConditionalStatus, trigger: Amount, limit: Amount | null, at: Date) {
     const r = this.rows.get(id);
     if (!r || r.status !== status) return false;
-    this.rows.set(id, { ...r, triggerPrice: trigger, limitPrice: limit });
+    const termsAt = r.triggerPrice === trigger && r.limitPrice === limit ? r.termsAt : at;
+    this.rows.set(id, { ...r, triggerPrice: trigger, limitPrice: limit, termsAt });
     return true;
   }
 }
@@ -124,6 +127,8 @@ const SpotRow = z.object({
   cancel_reason: z.string().nullable(),
   fired_at: when.nullable(),
   created_at: when,
+  updated_at: when,
+  terms_at: when.nullable(),
 });
 type Row = z.infer<typeof SpotRow>;
 
@@ -156,6 +161,7 @@ function fromRow(r: Row): SpotConditional {
     cancelReason: r.cancel_reason,
     firedAt: r.fired_at,
     createdAt: r.created_at,
+    termsAt: r.terms_at ?? r.updated_at,
   };
 }
 
