@@ -30,8 +30,7 @@ describe('the box venue weight budget', () => {
   // Catches: people who get in on a busy minute and leave no room for somebody who wants out: the close, the cancel and the stop waited with them.
   it('keeps room for an exit that no other order can use, and an exit may use what is left of theirs', async () => {
     const b = new WeightBudget({ ...BOX_WEIGHT_BUDGET, waitMs: 0 }, () => new Date(NOW));
-    for (const lane of ['person', 'order'] as const)
-      for (let i = 0; i < 200; i += 1) await b.admit(lane, `0x${lane}${i}`, { weight: 10 });
+    for (const lane of ['person', 'order'] as const) for (let i = 0; i < 200; i += 1) await b.admit(lane, `0x${lane}${i}`, { weight: 10 });
     expect(await b.admit('order', '0xa', { weight: 1 })).toMatchObject({ ok: false, refusal: { reason: 'box_limit' } });
     const closes = [];
     for (const who of ['0xa', '0xb', '0xc', '0xd']) {

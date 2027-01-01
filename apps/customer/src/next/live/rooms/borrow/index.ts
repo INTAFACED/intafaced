@@ -94,7 +94,8 @@ export function createBorrow(
     if (result.kind === 'rejected') return settle(owner, open, no('next.wallet_rejected', `You declined in your wallet. ${NOTHING}`));
     if (result.kind === 'waiting') return no('next.wallet_waiting', `Another request is still open in your wallet. ${NOTHING}`);
     // Only the book of our service proves that something signed never went out. Asking also takes it back for good.
-    return settle(owner, open, no(('code' in result && result.code) || 'next.refused', said(result.message, NOTHING)));
+    const code = ('code' in result && result.code) || 'next.refused';
+    return settle(owner, open, code === DIFFERS.refused ? DIFFERS : no(code, said(result.message, NOTHING)));
   }
 
   /** `changes`: of the loan that stood there when they pressed. */

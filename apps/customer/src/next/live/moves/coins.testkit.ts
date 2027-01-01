@@ -250,7 +250,7 @@ export function world() {
           signer: state.accept === 'other signer' ? { role: 'owner', address: '0x00000000000000000000000000000000000000ff' } : signer,
           nonce: '1',
           venueClientOrderId: state.accept === 'other order' ? '0xother' : venueClientOrderId('sim', key),
-          typedData: { domain: {}, types: {}, primaryType: 'Agent', message: {} },
+          typedData: { domain: { name: 'INTAFACED Practice' }, types: {}, primaryType: 'Agent', message: {} },
           digest: `0x${'1'.repeat(64)}`,
         },
         reused: false,

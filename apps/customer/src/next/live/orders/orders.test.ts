@@ -266,7 +266,7 @@ function world() {
           digest: `0x${key}`,
           nonce: '1',
           venueClientOrderId: id,
-          typedData: { domain: {}, types: {}, primaryType: 'x', message: {} },
+          typedData: { domain: { name: 'INTAFACED Practice' }, types: {}, primaryType: 'x', message: {} },
           signer: { role: 'owner', address: OWNER },
         },
       });
