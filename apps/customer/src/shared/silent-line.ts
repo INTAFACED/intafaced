@@ -12,7 +12,7 @@ const TICK_MS = 1_000;
 const QUIET_MS = 8_000;
 /** And when that doesn't come either within this long, it is the line. */
 const DOUBT_MS = 4_000;
-/** With five of them this far apart, one try falls within 15 s of the line's return, however long it was gone. */
+/** With five of them this far apart their tries fall close together, and the line's return is seen within seconds, at worst within half a minute. */
 const KNOCK_EVERY_MS = 15_000;
 const KNOCKS_MOST = 5;
 /** A service that comes back never answers what it was asked before it went, so the oldest makes room for a new one. */
