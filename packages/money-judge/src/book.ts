@@ -54,6 +54,8 @@ export interface Deal {
   over: string | null;
   /** It gives back what came. That is no spending, so no day counts it. */
   isBack: boolean;
+  /** Somebody only tries it: whatever happens, it has to be refused. By what they did, and never by what a service said. So it isn't counted as meant. */
+  isTry: boolean;
   /** What the service said of it last. Only for a complaint: nothing is held against it. */
   said: string | null;
   /** When somebody can have agreed to it, at the earliest and at the latest. Null: nobody has, or it was before the story. */
@@ -220,6 +222,7 @@ export class Book {
       held: null,
       over: null,
       isBack: false,
+      isTry: false,
       said: null,
       agreed: null,
       pressed: null,
