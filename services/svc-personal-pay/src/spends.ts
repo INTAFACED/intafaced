@@ -25,7 +25,7 @@ import { toAmount, toUnits } from './money.js';
 import { signedBy } from './network.js';
 import { wrongSignature } from './payments.js';
 import { walletOf, type Who } from './people.js';
-import { saidNo } from './promises.js';
+import { saidNo, unseen } from './promises.js';
 import { seenNow, withMoney } from './purse.js';
 
 /** How long the partner's signature for a refund is good. Nobody waits for a person here. */
@@ -274,9 +274,31 @@ export async function said(app: App, input: z.output<(typeof SPEND_SAID)['input'
   return seenBy(app, row.id);
 }
 
+/**
+ * What our contract says has come back of a payment, asked before anything is locked. Somebody can have handed it a refund without us. The watch writes that
+ * down; where it has looked through all those blocks and doesn't have it, the network had shown it too little, and it looks through them again.
+ */
+async function cameBack(app: App, { id, refund: number }: { id: string; refund: string }): Promise<bigint> {
+  const row = await spendById(app.sql, id);
+  const all = await refundsOf(app.sql, id);
+  if (!isFixed(row) || all.some((r) => r.id === number || r.outcome === null)) return 0n;
+  const { finalBlock } = seenNow(app);
+  // Before the payment was there, nothing of it can have come back.
+  const isOld = row.seen_block !== null && row.seen_block <= finalBlock;
+  const [now, final] = await Promise.all([
+    app.network.refundedOf(row.spend_id),
+    isOld ? app.network.refundedOf(row.spend_id, finalBlock) : 0n,
+  ]).catch(() => {
+    throw unseen();
+  });
+  const sum = all.filter((r) => r.outcome === 'arrived').reduce((of, r) => of + BigInt(r.units), 0n);
+  if (isOld && final > sum) await app.sql`UPDATE refunds_read SET block = ${row.seen_block - 1n} WHERE block >= ${finalBlock}`;
+  return now;
+}
 /** Made once under its id. Another one of the same payment waits until this one has arrived, or its time ran out: each number follows from the one before. */
 export async function refund(app: App, input: z.output<(typeof SPEND_REFUND)['input']>) {
   const units = toUnits(input.amount);
+  const there = await cameBack(app, input);
   const made = await transact(app.sql, async (tx) => {
     const [row] = await tx<SpendRow[]>`SELECT * FROM spends WHERE id = ${input.id} FOR UPDATE`;
     if (!row) throw notFound();
@@ -293,6 +315,7 @@ export async function refund(app: App, input: z.output<(typeof SPEND_REFUND)['in
     // One that arrived in a block that isn't final counts already. Should the network take that block back, its number comes back with it, and so does ours.
     if (all.some((r) => r.outcome === null)) throw cannot('The refund before this one isn’t settled yet.');
     const before = all.filter((r) => r.outcome === 'arrived').reduce((sum, r) => sum + BigInt(r.units), 0n);
+    if (before !== there) throw cannot('Something else of it came back a moment ago, and that isn’t settled yet.');
     if (units <= 0n || before + units > BigInt(row.units)) throw wrongAmount('Nothing, or more than is left of it.');
     const number = refundId({ id: row.spend_id, before, back: units });
     const [its] = await tx<RefundRow[]>`
