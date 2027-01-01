@@ -160,12 +160,12 @@ function Buy(how: { page: Page; before: Purchase | undefined; invite: string | u
               </div>
             ) : null}
             {before ? (
-              <p className="rk-note">
-                <b>{boughtBefore(before)}</b>{' '}
+              <>
+                <p className="gr-first">{boughtBefore(before)}</p>
                 <button type="button" className="press quiet" onClick={() => to(`mine-${before.id}`)}>
                   See purchase
                 </button>
-              </p>
+              </>
             ) : null}
             <p className="rk-note">
               <b>{most(page, months)}</b>
