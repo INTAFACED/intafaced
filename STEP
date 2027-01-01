@@ -1,11 +1,10 @@
+const {readFile}=await import('node:fs/promises');
 const shop=globalThis.__w, one=__one, two=__two, three=__three; const T=async(n=500)=>(await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,n);
 const S=async(id)=>{const o=await shop.order(id); return JSON.stringify([id,o.status,o.total,o.refunds,o.paymentComplete])};
-print(await S(one.id),await S(two.id),await S(three.id));
-await t.go('/my/get-paid/web'); await page.waitForTimeout(2000); print('LIST',await T(900)); await t.snap('201-web-orders');
-await page.locator('.gr-row',{hasText:`Order ${one.id}`}).click(); await page.waitForTimeout(1000); print('ROW',await T(600));
-await page.getByRole('button',{name:'Refund',exact:true}).click(); const a=page.getByRole('textbox',{name:'Refund amount'});
-await a.fill('19.91'); await page.waitForTimeout(400); print('a cent over:',(await T(900)).match(/Refund amount.{0,200}|At most.{0,80}|only.{0,80}/i)?.[0], await page.getByRole('button',{name:/^Hold to refund/}).isEnabled().catch(()=>'no button'));
-await a.fill('0'); await page.waitForTimeout(300); print('zero on:',await page.getByRole('button',{name:/^Hold to refund/}).isEnabled().catch(()=>'no button'));
-await a.fill('7.25'); const h=page.getByRole('button',{name:/^Hold to refund/});
-for(let i=0;i<2;i++){const b=await h.boundingBox().catch(()=>null); if(!b){print('second hold: button gone');break;} await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(i?1500:1600); await page.mouse.up(); await page.waitForTimeout(150);}
-await page.waitForTimeout(12000); print('BACK',await T(700)); await t.snap('202-web-refund');
+print(await S(one.id));
+await page.getByRole('button',{name:'Refund',exact:true}).click(); const a=page.getByRole('textbox',{name:'Refund amount'}); print('prefilled',await a.inputValue());
+await a.fill('12.66'); await page.waitForTimeout(300); print('12.66 on:',await page.getByRole('button',{name:/^Hold to refund/}).isEnabled().catch(()=>'no button'), (await T(900)).slice(-200));
+await a.fill('12.65'); const h=page.getByRole('button',{name:/^Hold to refund/}); const b=await h.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(1500); await page.goto('about:blank'); await page.mouse.up();
+await page.waitForTimeout(9000); await t.go('/my/get-paid/web'); await page.waitForTimeout(2500); print('LIST',await T(330)); await page.locator('.gr-row',{hasText:`Order ${one.id}`}).click(); await page.waitForTimeout(1500); print('ROW',await T(500));
+await page.waitForTimeout(25000); print(await S(one.id),await S(two.id));
+await t.go('/my/get-paid/web'); await page.waitForTimeout(1500); const c=page.waitForEvent('download'); await page.getByRole('button',{name:'Save this month',exact:true}).click(); const d=await c; const p='/tmp/month.csv'; await d.saveAs(p); print((await readFile(p,'utf8')).replace(/0x[0-9a-f]{40,}/g,'0x…')); await page.waitForTimeout(800); print('LIST',await T(700));
