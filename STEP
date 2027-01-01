@@ -1,7 +1,10 @@
 const q=ph.page; const out=[];
-const n=async()=>(await kit.venueBook(ph.user)).orders.filter(o=>o.symbol.startsWith('ETH')&&o.price==='2900').map(o=>o.side+' '+o.type+' '+o.price+' '+o.amount);
-out.push('before '+JSON.stringify(await n()));
-const b=q.getByRole('button',{name:/^Hold to buy/}).last(); await b.scrollIntoViewIfNeeded(); await b.hover(); await q.mouse.down(); for(let j=0;j<40;j++){await ph.draws(5); await new Promise(r=>setTimeout(r,140));} await ph.snap('g31-stillheld'); await q.mouse.up(); await ph.draws(20); await new Promise(r=>setTimeout(r,5000)); await ph.draws(20);
-out.push('after one long hold '+JSON.stringify(await n()));
-await ph.snap('g32-eth-sent');
+await q.getByRole('button',{name:'Done'}).first().click({timeout:1500}).catch(()=>{});
+const size=q.viewportSize(); out.push(JSON.stringify(size));
+if(!(await q.getByRole('button',{name:'Ladder',exact:true}).filter({visible:true}).count())){ out.push('reopen'); await q.getByRole('button',{name:'More',exact:true}).last().click({timeout:3000}).catch(()=>{}); await ph.draws(8); await q.getByRole('button',{name:'Long',exact:true}).last().click({timeout:3000}).catch(()=>{}); await ph.draws(12); }
+for(const w of [360,430]){ await q.setViewportSize({width:w,height:size.height}); await ph.draws(15);
+  const over=await q.locator('[role=dialog]').last().evaluate(d=>[...d.querySelectorAll('button,span,b,label,output,small')].filter(e=>e.offsetParent&&e.clientWidth>0&&e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).overflow!=='visible').map(e=>e.innerText.slice(0,30)).slice(0,8));
+  out.push(w+' cut: '+JSON.stringify(over)+' pageScroll '+await q.evaluate(()=>document.documentElement.scrollWidth));
+  await ph.snap('g33-'+w); }
+await q.setViewportSize(size); await ph.draws(8);
 return out.join('\n');
