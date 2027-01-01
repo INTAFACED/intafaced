@@ -82,6 +82,30 @@ test('the beta keeps its database through a box restart: durable writes and no t
   assert.match(pgServerFlags({}), /fsync=off/);
 });
 
+test('Friday payday and monthly bills reach the beta test bank independently and stay off on an ordinary stack', async (t) => {
+  const { localTestServiceEnvs } = await import('../scripts/local-test-stack.mjs');
+  const beta = stackEnv(betaPaths('/home/x'), {});
+  const settings = () => {
+    const bank = localTestServiceEnvs().find((d) => d.name === 'bank').env;
+    return [bank.BANK_TEST_PARTNER, bank.BANK_WEEKLY_PAYDAY, bank.BANK_MONTHLY_BILLS];
+  };
+  for (const key of ['LOCAL_STACK_WEEKLY_PAYDAY', 'LOCAL_STACK_MONTHLY_BILLS']) {
+    const before = process.env[key];
+    t.after(() => {
+      if (before === undefined) delete process.env[key];
+      else process.env[key] = before;
+    });
+    delete process.env[key];
+  }
+  assert.deepEqual(settings(), ['test', undefined, undefined]);
+  process.env.LOCAL_STACK_WEEKLY_PAYDAY = beta.LOCAL_STACK_WEEKLY_PAYDAY;
+  assert.deepEqual(settings(), ['test', 'on', undefined]);
+  process.env.LOCAL_STACK_MONTHLY_BILLS = beta.LOCAL_STACK_MONTHLY_BILLS;
+  assert.deepEqual(settings(), ['test', 'on', 'on']);
+  delete process.env.LOCAL_STACK_WEEKLY_PAYDAY;
+  assert.deepEqual(settings(), ['test', undefined, 'on']);
+});
+
 test('outsideAddresses: loopback passes, any other host is named by key and host, never by value', () => {
   const found = outsideAddresses(
     environEntries(
