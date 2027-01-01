@@ -1,2 +1,8 @@
-await page.getByRole('textbox',{name:'List name'}).fill('Day one'); await page.getByRole('button',{name:'New list'}).click(); await kit.wait(1500); print('LISTS', await kit.pressable(page)); await t.snap('lists2');
-await page.keyboard.press('Escape'); await page.getByRole('button',{name:'Desks',exact:true}).click(); await page.getByRole('textbox',{name:'Name for this desk'}).fill('Day one'); await page.getByRole('button',{name:/^Save/}).last().click(); await kit.wait(1000); await t.snap('desk-saved'); print('NOW', await kit.pressable(page));
+const txt=(p)=>p.evaluate(()=>document.body.innerText).then(x=>x.replace(/\s+/g,' '));
+const T=Date.now(); const s=(x)=>print(Math.round((Date.now()-T)/1000)+'s '+x);
+await page.getByRole('button',{name:'Manage watchlists'}).click(); await kit.wait(500);
+await t.snap('lists3'); const d=page.getByRole('dialog').last(); print('dlg', (await d.innerText().catch(()=>'')).replace(/\s+/g,' ').slice(0,500)); print(await page.getByRole('combobox').count());
+await page.getByRole('button',{name:/^Add BTC/}).click(); await kit.wait(1200); print((await kit.pressable(page)).slice(0,500)); await page.keyboard.press('Escape');
+await page.keyboard.press('Escape'); await kit.wait(3000);
+// another computer
+const who = null; 
