@@ -417,7 +417,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
     // Its account went to a newer one, so only its own trades still say what it made.
     made = run.inAll ?? (isOver && !run.unread ? (result?.net ?? null) : null),
     // Nobody can count what it made, and still its money is there.
-    lies = run.made === null && run.worth !== null ? `${exact(noBetter(run.worth), false)} lies in its account right now. ` : '',
+    lies = run.made === null && run.worth !== null ? `Strategy balance ${exact(noBetter(run.worth), false)}. ` : '',
     may = run.permission,
     // While it still closes something, no number of it is the last one.
     done = isDone(run),

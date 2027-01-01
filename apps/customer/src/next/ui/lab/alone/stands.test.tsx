@@ -272,7 +272,7 @@ it('says when its permission ends, and lets it go on from two weeks before that'
 // Catches: money that seems gone, because what it made today can't be counted.
 it('says what lies in its account while nobody can count what it made', async () => {
   await show(<RunHead run={{ ...RUN, state: 'running', made: null, inAll: null }} result={null} />);
-  expect(box.textContent).toMatch(/can’t be read right now.*\$512\.50 lies in its account/);
+  expect(box.textContent).toMatch(/PnL unavailable\..*Strategy balance \$512\.50\./);
 });
 
 // Catches: "It has made $12.50." as if that were sure, while nobody can say how many trades stand behind it.
