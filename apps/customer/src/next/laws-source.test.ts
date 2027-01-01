@@ -9736,24 +9736,28 @@ ui/night/verdict.tsx
   Uncovered → bare
   hits → hit
 ui/pay/acts.ts
+  # in your wallet, → saved.cash | saved
   # is on its way from → arrives
   .who → to ×3
   =all → add#0:lack | add#1:fee
   =before → open
   =elsewhere → pay.elsewhere
   =most → most ×2
+  =there → noBetter#0:of
   =wants → amount ×3
   =who → from
   A link with # → amount
   All # together# → total
   Bring # from → all
+  Comes out of savings → saved.out | saved
   In the link → amount
-  In your wallet, after the first In your wallet → have.before | have ×2 | have.after | sub#0:most | sub#1:amount
+  In your wallet## , after the first → have.before | have ×2 | have.after | sub#0:most | sub#1:amount
   It costs you → fee
   Pay # → to ×2
   Take # → amount
   You allow one payment of # to → amount
   You put # aside for whoever opens → amount
+  in your wallet, # earning → saved.earning | saved
   payments of # to → amount
   titleOf() short#0 → amount ×3
   useComing() find#0 → to
@@ -9778,7 +9782,6 @@ ui/pay/between.tsx
 ui/pay/form.ts
   # each → same
 ui/pay/glass.tsx
-  # in your wallet → now.most
   #ch → max·1 | max#1:value
   =lack → short
   =leaves → amount
@@ -9786,7 +9789,6 @@ ui/pay/glass.tsx
   For → says
   Pay → amount
   Remind Let it go → amount
-  Take # → x.amount
   You , not in it → shares
   Your part → each
   of=<Before → before
@@ -9794,6 +9796,7 @@ ui/pay/glass.tsx
   onChange=<input → target.value ×2 | target ×4
   onClick=<button → add#0:p ×2
   paid .id → before
+  pay . → filled
   value=<Share → shares.each | shares
   value=<input → value
   was @# → was
@@ -9803,18 +9806,16 @@ ui/pay/glass.tsx
 ui/pay/lines.tsx
   .flexGrow → amount
 ui/pay/phone.tsx
-  # in your wallet → now.most
+  =done → done | max·0
   =lack → short
   =share → shares.each | shares
   =shares → share
+  =stands → needs
   =t → target.value | target
   By link → x.amount | says
-  =done → done | max·0
   Not sent Look at this one first Look once, then hold to send → waits | most
   Pay → amount
   Remind Let it go → amount
-  =stands → needs
-  Take # → x.amount
   Was @# → was
   You , not in it → shares
   of # is in# They ask for this → each
@@ -11846,7 +11847,7 @@ live/orders/plans.ts → 0 | 3
 live/orders/record.ts → 1 | 0
 live/orders/rules.ts → 4 | 11
 live/orders/words.ts → 0 | 4
-live/pay/index.ts → 28 | 13
+live/pay/index.ts → 28 | 14
 live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
 live/pay/may-sign.ts → 1 | 4
@@ -12133,7 +12134,7 @@ ui/night/missing.tsx → 0 | 4
 ui/night/picture.tsx → 0 | 2
 ui/night/rows.tsx → 0 | 6
 ui/night/verdict.tsx → 2 | 3
-ui/pay/acts.ts → 0 | 9
+ui/pay/acts.ts → 0 | 10
 ui/pay/all-between.ts → 1 | 0
 ui/pay/between.tsx → 1 | 2
 ui/pay/form.ts → 3 | 2

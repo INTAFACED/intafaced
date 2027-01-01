@@ -238,7 +238,7 @@ test.each([
   ['the phone', PhoneSurePay],
   ['the Mac', GlassSurePay],
 ] as const)('a payment whose press ends without an answer says that it may be on its way, on %s', async (_face, Sure) => {
-  const draft = { do: 'pay', to: ana, amount: '20', note: null, opened: 1 } as const,
+  const draft = { do: 'pay', to: ana, amount: '20', note: 'Taxi', opened: 1 } as const,
     review = partial<PayReviewed>({
       id: 'p1',
       draft,
