@@ -1,17 +1,3 @@
-await page.evaluate(async () => {
-  const b = (u) => btoa(String.fromCharCode(...new Uint8Array(u))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-  const k = await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'}, true, ['deriveBits']);
-  const p256dh = b(await crypto.subtle.exportKey('raw', k.publicKey)), auth = b(crypto.getRandomValues(new Uint8Array(16)));
-  const endpoint = 'https://fcm.googleapis.com/fcm/send/standin-' + b(crypto.getRandomValues(new Uint8Array(12)));
-  let sub = null;
-  const make = () => ({ endpoint, expirationTime: null, options: {}, toJSON: () => ({ endpoint, keys: { p256dh, auth } }), unsubscribe: async () => { sub = null; return true; }, getKey: () => null });
-  Object.defineProperty(Notification, 'permission', { get: () => 'granted', configurable: true });
-  Notification.requestPermission = async () => 'granted';
-  PushManager.prototype.subscribe = async () => (sub = make());
-  PushManager.prototype.getSubscription = async () => sub;
-});
-await t.go('/money'); await page.getByRole('button',{name:/Your account/}).first().click(); await page.waitForTimeout(1500);
-await page.getByText('Notifications', { exact: true }).first().click().catch(()=>{});
-await page.waitForTimeout(3000);
-const s = await page.locator('body').innerText();
-return s.slice(s.indexOf('What happened'));
+const a = await page.evaluate(async () => ({ p: Notification.permission, pm: 'PushManager' in window, url: location.pathname, sub: String(PushManager.prototype.subscribe).slice(0,60) }));
+await page.getByRole('button', { name: /Turn on|Alerts on this device/ }).first().count();
+return { a, switches: await page.getByRole('switch').evaluateAll(es => es.map(e => [e.getAttribute('aria-label'), e.getAttribute('aria-checked'), e.disabled])) };
