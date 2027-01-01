@@ -63,6 +63,27 @@ export const venueStatusSchema = z.union([
       })
       .nullable()
       .optional(),
+    /** Money that goes in over Circle. Never a plain transfer: what is sent to `address` that way is lost. What arrives is the amount less the fee. */
+    circleDeposit: z
+      .object({
+        chainId: z.number().int().positive(),
+        network: z.string().nullable(),
+        token: address,
+        tokenDecimals: z.number().int().min(0).max(18),
+        address,
+        asset: z.string().min(1),
+        minimum: decimalSchema,
+        arrivalSeconds: z.number().int().positive().nullable(),
+        circle: z.object({
+          fee: decimalSchema,
+          domain: z.number().int().min(0),
+          forwarder: address,
+          tokenName: z.string().min(1),
+          tokenVersion: z.string().min(1),
+        }),
+      })
+      .nullable()
+      .optional(),
     builder: z.object({ address, feeBps: decimalSchema }).nullable(),
     walletReads: z
       .object({

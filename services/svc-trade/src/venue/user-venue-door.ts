@@ -80,6 +80,7 @@ import {
   type UserVenueDescriptor,
   type UserVenueOrder,
   type UserVenueOrderRecord,
+  type UserVenueCircleRoute,
   type UserVenueDepositRoute,
   type UserVenueWithdrawalTerms,
   type WithdrawalRouteChosen,
@@ -881,6 +882,7 @@ export function parseBuilderAddress(address: string | undefined): string | null 
 export type ConnectedUserVenue = UserVenue & {
   readonly chainId?: number;
   readonly depositRoute?: UserVenueDepositRoute | null;
+  readonly circleDeposit?: () => Promise<UserVenueCircleRoute | null>;
   readonly walletReads?: VenueWalletReads | null;
 };
 
@@ -1605,6 +1607,7 @@ export class UserVenueDoor {
       ...(test ? { label: 'TEST' } : {}),
       chainId: venue.chainId ?? null,
       deposit: venue.depositRoute ?? null,
+      circleDeposit: venue.circleDeposit ? await venue.circleDeposit() : null,
       walletReads: venue.walletReads ?? null,
       builder: this.deps.builder ? { address: this.deps.builder.address, feeBps: formatAmount(this.deps.builder.feeBps) } : null,
       builderAddress: this.publishedBuilderAddress(),
