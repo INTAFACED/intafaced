@@ -42,7 +42,7 @@ export default {
       has: [
         {
           steps: [
-            'In Money, choose **Withdraw** and type an amount. Only dollars can leave: sell a [coin](buy-a-coin) first.',
+            'In Money, choose **Withdraw**, then **Your wallet** or **An address**, and type an amount. Only dollars can leave: sell a [coin](buy-a-coin) first.',
             'Press **Review**. It shows the fee, what arrives, on which network and about when.',
             'Hold the button. Your wallet signs.',
           ],
@@ -55,7 +55,7 @@ export default {
       has: [
         {
           steps: [
-            'On a laptop, open Money and choose **People**, then **To an address**. On the phone, type `send 20 to` and the address in Search.',
+            'In Money, choose **Withdraw**, then **An address**, and paste it. That money leaves Trading. To send from your wallet, press **To an address** beside or under **People**.',
             'Check the amount and press **Review**.',
             'Compare the whole address. For one you never sent to before, type its last four characters.',
             'Hold the button.',
