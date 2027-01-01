@@ -1,0 +1,16 @@
+await page.setViewportSize({width:1710,height:980});
+await t.go('/desk').catch(async()=>{ });
+await page.waitForTimeout(6000);
+const out={url:page.url()};
+await t.snap('desk');
+const b=page.getByRole('button',{name:'Indicators and comparisons'}).first();
+await b.click(); await page.waitForTimeout(400);
+await page.getByLabel('Find an indicator or a market').fill('volume');
+await page.waitForTimeout(300);
+await t.snap('menu');
+await page.keyboard.press('Enter');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(6000);
+out.legend=await page.locator('.legend').allInnerTexts();
+await t.snap('screen');
+console.log(JSON.stringify(out));
