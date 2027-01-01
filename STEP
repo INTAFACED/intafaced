@@ -1,8 +1,17 @@
-await t.go('/trade/futures').catch(()=>{}); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/^BTC 6/}).first().click(); await page.waitForTimeout(800);
-await page.locator('.tabs button:visible',{hasText:/^market$/i}).click(); await page.waitForTimeout(500);
-await t.snap('sp-unchecked');
-await page.getByRole('checkbox',{name:'Spread over time'}).check(); await page.waitForTimeout(2000);
-await t.snap('sp-form');
-const ins=await page.locator('input:visible, select:visible').evaluateAll(e=>e.map((x,i)=>[i,x.tagName,x.type,x.value,(x.closest('label')?.innerText||x.parentElement.innerText).replace(/\n/g,' ').slice(0,40)].join('|')));
-return ins.join('\n')+'\n'+(await page.locator('body').innerText()).split('Spread over time').pop().slice(0,700);
+const size=page.locator('input:visible:not([type=checkbox])').first();
+await size.fill('900'); await page.locator('input[type=number]:visible').first().fill('5'); await page.waitForTimeout(1500);
+await t.snap('sp-filled');
+await page.locator('button:visible',{hasText:/^Review/}).click(); await page.waitForTimeout(2000);
+await t.snap('sp-review');
+const a=await page.locator('body').innerText();
+const al=page.getByRole('button',{name:/Allow (trading|stops)/}); if(await al.count()){ await al.first().click(); await page.waitForTimeout(3000); }
+const cdp=await page.context().newCDPSession(page); const log=[];
+try{
+ await cdp.send('Fetch.enable',{patterns:[{urlPattern:'*spread*',requestStage:'Response'}]});
+ let n=0; cdp.on('Fetch.requestPaused', async e=>{ const post=e.request.method==='POST'; log.push(e.request.method+' '+new URL(e.request.url).pathname+' '+e.responseStatusCode+(post&&n===0?' DROPPED':'')); if(post&&n++===0) await cdp.send('Fetch.failRequest',{requestId:e.requestId,errorReason:'ConnectionReset'}).catch(()=>{}); else await cdp.send('Fetch.continueRequest',{requestId:e.requestId}).catch(()=>{}); });
+ await page.locator('button:visible',{hasText:/confirm/i}).first().dblclick();
+ await page.waitForTimeout(12000);
+ await t.snap('sp-lost');
+} finally { await cdp.send('Fetch.disable').catch(()=>{}); await cdp.detach().catch(()=>{}); }
+const b=await page.locator('body').innerText();
+return a.slice(a.indexOf('Review ·'),a.indexOf('Review ·')+800)+'\nLOG '+log.join('; ')+'\n'+b.split('\n').filter(l=>/spread|piece|sent|answer|started|running|reach/i.test(l)).slice(-14).join(' / ');
