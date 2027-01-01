@@ -1,10 +1,12 @@
-const post = async (b) => { const r = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }); return r.ok ? r.json() : null; };
-const res = [];
-for (const { u, v } of globalThis.found) {
-  const f = await post({ type: 'userFills', user: u }); if (!f?.length) continue;
-  const now = Date.now(), span = (now - f.at(-1).time) / 3.6e6, by = new Map();
-  for (const x of f) if (now - x.time < 6 * 3.6e6) { const o = by.get(x.oid) ?? { usd: 0, dir: x.dir, coin: x.coin, t: x.time }; o.usd += x.px * x.sz; by.set(x.oid, o); }
-  const opens = [...by.values()].filter((o) => o.dir.startsWith('Open') && o.usd / v > 0.03);
-  res.push({ u, v, opens6h: opens.length, last30m: opens.filter((o) => now - o.t < 1.8e6).length, orders: by.size, coins: [...new Set(opens.map((o) => o.coin))].slice(0, 5).join(), fills: f.length, hours: Math.round(span) });
+globalThis.urls = globalThis.urls ?? {};
+for (const a of ['0x7c80d61f16a216b62cce8719a8355543055456b7', '0x2cb562384765bea1612ceb60007e315f904fbe86', '0xd99f1d43781a0354755f5b635014bcd6b31401df']) {
+  await page.goto(new URL('/follow', page.url()).href); await page.waitForTimeout(2500);
+  const box = page.getByRole('textbox').nth(0);
+  const addr = page.getByPlaceholder(/public address|0x/).or(page.getByLabel(/public address/)).first();
+  await addr.fill(a);
+  for (const n of ['30 days', 'At once', 'Stop loss 10% away']) { const b = page.getByRole('button', { name: n, exact: true }).first(); if ((await b.getAttribute('aria-pressed')) !== 'true') await b.click().catch((e) => print(n, String(e).slice(0, 80))); }
+  await page.getByRole('button', { name: 'View results', exact: true }).first().click();
+  await page.waitForTimeout(4000);
+  globalThis.urls[a] = page.url(); print(a.slice(0, 6), page.url(), (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(60, 420));
 }
-for (const r of res.sort((a, b) => b.last30m - a.last30m || b.opens6h - a.opens6h).slice(0, 14)) print(JSON.stringify(r));
+await t.snap('asked');
