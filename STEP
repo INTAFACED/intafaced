@@ -1,3 +1,21 @@
-await page.goto('/notifications'); await kit.wait(3500);
-await page.locator('.y-news').getByText('Money', { exact: true }).first().click(); await kit.wait(1000);
-print('under Money:', await kit.squash(page.locator('.y-news'))); print(await t.snap('v3-notice-money'));
+t = await home('phone');
+const p = t.page;
+await t.go('/money');
+await p.getByRole('button',{name:'Pay',exact:true}).first().click({timeout:8000});
+await p.waitForSelector('.py-line input');
+await new Promise(r=>setTimeout(r,2500));
+const wait=()=>new Promise(r=>setTimeout(r,500));
+const m = () => p.evaluate(() => {
+  const i=document.querySelector('.py-line input'), s=getComputedStyle(i), q=getComputedStyle(i,'::placeholder'), c=document.createElement('canvas').getContext('2d');
+  const w=(x)=>{c.font=`${s.fontWeight} ${q.fontSize} ${s.fontFamily}`;c.letterSpacing=q.letterSpacing;return Math.round(c.measureText(x).width*10)/10};
+  const b=document.querySelector('.py-scan').getBoundingClientRect();
+  return {vw:innerWidth,room:i.clientWidth,typed:s.fontSize,hint:q.fontSize,shown:i.placeholder,is:w(i.placeholder),without:w('Name, address or link'),es:w('Nombre, tienda o dirección'),esWithout:w('Nombre, dirección o enlace'),scan:[b.width,b.height]};});
+for (const width of [430,390,375,360,320,276]) { await p.setViewportSize({width,height:844}); await wait(); print(JSON.stringify(await m())); if([390,360,320,276].includes(width)) await t.snap('pay-'+width); }
+await p.setViewportSize({width:390,height:844});
+await p.fill('.py-line input','dewi'); await wait(); print(await p.evaluate(()=>document.querySelector('.py-line input').value)); await t.snap('typed');
+const l = await home('laptop');
+await l.go('/money');
+await l.page.getByRole('button',{name:/^Pay somebody/}).first().click({timeout:8000});
+await l.page.waitForSelector('.py-line input'); await new Promise(r=>setTimeout(r,2000));
+print('laptop', await l.page.evaluate(()=>{const i=document.querySelector('.py-line input');return i.placeholder+' '+i.clientWidth+' '+getComputedStyle(i,'::placeholder').fontSize}));
+await l.snap('laptop');
