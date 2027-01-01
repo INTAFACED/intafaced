@@ -281,6 +281,7 @@ export const SENTENCES = {
     'Sent without a purchase': 'Enviado sin una compra',
     'Awaiting funds': 'Esperando fondos',
     'Not paid: the account was frozen': 'No pagado: la cuenta estaba congelada',
+    'Waiting for the wallet to send it': 'Falta que la billetera lo envíe',
     'Check in progress. Nothing is charged before it’s done': 'Revisión en curso. No se cobra nada hasta que termine',
     'Charged automatically': 'Se cobra automáticamente',
     'Not authorized': 'Sin autorizar',
