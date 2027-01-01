@@ -1,6 +1,7 @@
 const p = await open('phone');
 const hold = async (name) => { const b = p.page.getByRole('button', { name }).first(); const r = await b.boundingBox(); await p.page.mouse.move(r.x + r.width/2, r.y + r.height/2); await p.page.mouse.down(); await p.page.waitForTimeout(2300); await p.page.mouse.up(); };
-await p.page.getByRole('button', { name: /^BTC stop loss/ }).first().click();
+await p.page.getByRole('button', { name: 'Close this page' }).first().click(); await p.page.waitForTimeout(1500);
+await p.page.getByRole('button', { name: /^BTC stop loss/ }).first().click().catch(async()=>{ await p.page.getByText(/BTC stop loss/).first().click(); });
 await p.page.waitForTimeout(2000);
 await p.page.getByRole('button', { name: 'Fixed price', exact: true }).click();
 await p.page.waitForTimeout(800);
