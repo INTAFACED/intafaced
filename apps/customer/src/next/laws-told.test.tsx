@@ -2417,7 +2417,7 @@ At a price → 3,127.4 | 50,250 | 151.30
 At auto-close @ desk a → −$13.06 | −$10.41
 At auto-close @ desk ticket → −$13.07 | −$10.41 | −$1,235.55 | −$1,107.80 | −$741.36 | −$14.81
 At auto-close from now · est. after fees → −$71.65
-At auto-sell → −$12.70
+At auto-sell → −$10.27
 At auto-sell from entry → −$314.80
 At auto-sell from now · est. after fees → −$259.22
 At auto-sell · after fees → −$123.00
