@@ -1,4 +1,2 @@
-globalThis.ph = await home('phone'); const q = ph.page; print((await kit.pressable(q)).slice(0, 900));
-const box = q.getByRole('textbox').filter({ visible: true }).last(); print('boxes', await q.getByRole('textbox').count(), await q.getByRole('combobox').count());
-globalThis.phoneSay = async (w) => { await q.keyboard.press('Escape'); await at2(q, '/uc/home', 1500); const b = q.locator('input:visible, textarea:visible, [role=combobox]:visible').last(); await b.tap(); await kit.wait(600); const c = q.locator('input:visible, textarea:visible, [role=combobox]:visible').last(); await c.fill(w); await kit.wait(1500); return await sq(q, 500); };
-for (const w of [`long sol $1500 stop entry ${up} stop ${lo}`, `long sol $1500 at ${up} stop ${lo}`, `compra sol $1500 si rompe ${up} stop 2%`]) print(w, '\n  =>', await phoneSay(w).catch((e) => kit.why(e))); await ph.snap('phone-at');
+const p = t.page; for (const w of ['can i walk away?', 'can i leave?', 'going to bed', 'going out']) print(w, '\n   =>', await typeIt(t, w));
+const q = ph.page; await at2(q, '/uc/home', 1500); print(await q.evaluate(() => [...document.querySelectorAll('input,textarea,[role=combobox],[contenteditable]')].map((e) => [e.tagName, e.getAttribute('aria-label'), e.placeholder, e.getBoundingClientRect().top | 0, e.getBoundingClientRect().height | 0].join('|')).join('\n')));
