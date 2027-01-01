@@ -1,3 +1,0 @@
-const p = await home('phone');
-await p.go('/home');
-for (const q of ['long btc 1000 and sell half at 110000','buy sol $600 in 3 steps','buy sol $600 in 3 steps from 59 to 57','buy sol $600 in 3 steps from 59 to 57 stop 55','can i afford long btc 5000 stop 2%','which trade has no stop','move 500 to savings']) { const x=await p.ask(q); print('#P '+q+' => '+String(typeof x==='string'?x:JSON.stringify(x)).replace(/\s*\n\s*/g,' / ').slice(0,600)); if(/^can i|^long btc/.test(q)) await p.snap(q.slice(0,12).replace(/ /g,'-')); }
