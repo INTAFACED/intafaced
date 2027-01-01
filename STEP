@@ -1,3 +1,1 @@
-await tap(k(np).getByRole('button',{name:'Hand it in'})); await np.waitForTimeout(6000); await hold(np, /Hold to hand it in/); await np.waitForTimeout(12000); print('NEW', await say(np, 400));
-for (const [n, X] of [['ada', A], ['eva', E]]) { await X.page.waitForTimeout(3000); print(n, await say(X.page, 500)); } await A.page.screenshot({ path: kit.here.out + '/friend-handed-in.png' });
-print('OLD', (await say(op, 500))); print(Object.keys(kit).join());
+await np.waitForTimeout(3000); const s = await say(np, 2600); print('TAKE', s, JSON.stringify(await k(np).locator('button').allInnerTexts())); print('TICK', await k(np).locator('input[type=checkbox]').isChecked()); await k(np).locator('input[type=checkbox]').scrollIntoViewIfNeeded(); await np.screenshot({ path: kit.here.out + '/take.png' });
