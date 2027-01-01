@@ -1,7 +1,4 @@
-const m = await page.locator('body').innerText();
-const i = m.indexOf('Month by month');
-const ph = await home('phone');
-await ph.waitForTimeout?.(100);
-globalThis.ph = t;
-await t.go('/money'); await page.waitForTimeout(100);
-return JSON.stringify({ month: m.slice(i, i+500), recent: m.slice(m.indexOf('Recent transfers'), i) });
+t = await home('phone'); await page.waitForTimeout(100);
+await t.go('/money'); await new Promise(r=>setTimeout(r,8000)); await t.snap('money-link-phone');
+const pages = page.context().pages().length;
+return String(pages);
