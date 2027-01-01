@@ -1,3 +1,10 @@
-await A.page.goto('https://app.local-test.invalid/money');
-await A.page.waitForTimeout(3000);
-return { who: A.who, user: typeof A.user, wallet: typeof A.wallet, txt: (await A.page.locator('body').innerText()).slice(0, 600) };
+globalThis.B = await kit.another('phone', 'ben');
+globalThis.C = await kit.another('phone', 'cleo');
+for (const x of [B, C]) { await x.page.goto('https://app.local-test.invalid/money'); await x.page.waitForTimeout(2000); }
+for (const x of [A, B, C]) { try { await x.madeWallet(); } catch (e) {} }
+const w = {};
+for (const [k, x] of Object.entries({ A, B, C })) { try { const v = await x.wallet(); w[k] = typeof v === 'string' ? 'string' : Object.keys(v || {}).join(','); } catch (e) { w[k] = 'err ' + e.message.slice(0, 200); } }
+await P.page.getByText('Set up', { exact: true }).first().click();
+await P.page.waitForTimeout(3000);
+await P.snap('set-up-phone');
+return { w, url: P.page.url(), txt: (await P.page.locator('body').innerText()).slice(0, 2500) };
