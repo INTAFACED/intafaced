@@ -776,6 +776,14 @@ export const REFUSED = {
     'We don’t send messages to this address. Your shop can still ask us itself.',
     'No mandamos mensajes a esa dirección. La tienda puede consultarnos igual.',
   ],
+  'get_paid.real_money_shut': [
+    'Payments with real money aren’t open here. Nothing was signed and nothing was sent.',
+    'Acá todavía no se puede pagar con dinero real. No se firmó ni se envió nada.',
+  ],
+  'get_paid.wallet_cannot': [
+    'These dollars don’t take payments from this kind of wallet. Pay from another one. Nothing was sent.',
+    'Estos dólares no aceptan pagos desde este tipo de billetera. Pagá desde otra. No se envió nada.',
+  ],
   'get_paid.shop_key_wrong': [
     'This key opens no shop here. Make a new one in Get paid.',
     'Esta clave no abre ninguna tienda. Creá una nueva en Cobrar.',
