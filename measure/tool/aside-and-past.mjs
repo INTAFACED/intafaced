@@ -65,7 +65,13 @@ export function asideBeside({ raw, spot, orders, mode, metaRaw, summary, vhOrder
   const pairs = new Map(metaRaw.spotMeta.universe.map((one) => [one.name, one]));
   const buys = sum(
     orders
-      .filter((o) => isCoinMarket(o.coin) && o.side === 'B' && !o.isTrigger && pairs.get(o.coin)?.tokens[1] === 0)
+      // External: a buy of a prediction ("#965531") keeps what it costs too (48.48795 of 1,648.4557 held beside futures, 1 January 2027).
+      .filter(
+        (o) =>
+          o.side === 'B' &&
+          !o.isTrigger &&
+          (String(o.coin).startsWith('#') || (isCoinMarket(o.coin) && pairs.get(o.coin)?.tokens[1] === 0)),
+      )
       .map((o) => (dec(o.limitPx) * dec(o.sz)) / UNIT),
   );
   const own = spot.balances.find((b) => b.coin === 'USDC');

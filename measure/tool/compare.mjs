@@ -1542,7 +1542,39 @@ function freeBeside(raw, live, coin, summary) {
   const least = dec(a.markPx) / BigInt(a.leverage.value) / 10n ** BigInt(market.szDecimals),
     slack = UNIT / 50n + (worth * moved) / UNIT,
     off = app - said;
-  return { app, said, fits: off <= least + slack && -off <= slack };
+  return {
+    app,
+    said,
+    fits:
+      (off <= least + slack && -off <= slack) ||
+      inTwoSteps(raw, list, dec(a.markPx), BigInt(a.leverage.value) * 10n ** BigInt(market.szDecimals), app, said, slack),
+  };
+}
+/**
+ * External: with own orders waiting in the same list, the exchange counts in whole smallest orders twice. It adds what those orders hold to what is free
+ * and cuts that down, then takes off what they hold, cut down by itself. So its figure can stand up to one smallest order above what is free to the
+ * cent: 416.888 free beside 159.325 held is 635 - 175 = 460 thousandths of SP500, where 416.888 alone is 459. Held to 33 markets of accounts with
+ * orders, both read at one moment, 1 January 2027: all 33 to the unit, 15 of them above what one cut gives. Only that very number of units fits.
+ */
+function inTwoSteps(raw, list, mark, perUnit, app, said, slack) {
+  const dec = (v) => parseDec(v),
+    state = raw.clearinghouseStates.find(([name]) => name === list)?.[1];
+  // Where a list lets nothing go, its figures don't tell what the orders hold.
+  if (!state || dec(state.withdrawable) <= 0n) return false;
+  const cross = state.assetPositions.map((x) => x.position).filter((p) => p.leverage.type === 'cross');
+  const kept = list
+    ? dec(state.crossMarginSummary.totalMarginUsed)
+    : cross.reduce((n, p) => {
+        const [used, tenth] = [dec(p.marginUsed), dec(p.positionValue) / 10n];
+        return n + (used > tenth ? used : tenth);
+      }, 0n);
+  const held = dec(state.crossMarginSummary.accountValue) - kept - dec(state.withdrawable);
+  if (held <= 0n) return false;
+  const units = (v) => ((v < 0n ? 0n : v) * perUnit) / mark,
+    worth = (n) => (n * mark) / perUnit,
+    cent = UNIT / 100n;
+  const [low, high] = [app - slack, app + slack].map((free) => worth(units(free + held) - units(held)));
+  return said >= low - cent && said <= high + cent;
 }
 
 const earliest = (rows) => rows.reduce((n, f) => Math.min(n, (f.fill ?? f).time), Infinity);
@@ -2206,12 +2238,15 @@ function exact({
         if (f.time > from && f.time <= to) sum += f.usdc;
         continue;
       }
-      if (f.usdc === 0n || f.time > to || f.time + DAY <= from || dec(String(f.szi)) > 0n !== (side === 'long')) continue;
+      if (f.usdc === 0n || f.time > to || f.time + DAY <= from) continue;
       const all = hoursOf(f),
         its = (m) => m > from && m <= to;
       let own = 0;
       for (let h = 0; h < 24; h++) if (its(f.time + h * HOUR)) own++;
       if (!own) continue;
+      // External: a market has one row a day for its longs and shorts together, its size their mean, so the side it reads says nothing (1,473 days of 87
+      // accounts, none with two rows, 1 January 2027). One that reads the other way holds another trade's funding too.
+      if (dec(String(f.szi)) > 0n !== (side === 'long')) return null;
       // Every hour it was open is in the row. So a row of exactly as many hours is this trade's alone, and what was held says the same.
       if (all === null) inc(counts, 'dailyRowNoSecondSource');
       if (own !== f.nSamples || (all !== null && (all.length !== own || !all.every(its)))) return null;
