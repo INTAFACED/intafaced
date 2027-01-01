@@ -1,8 +1,4 @@
 const q=ph.page; const out=[];
-await q.getByRole('button',{name:'Close this page'}).last().click().catch(()=>{}); await ph.draws(10);
-await q.getByRole('button',{name:'Close this page'}).last().click({timeout:2000}).catch(()=>{}); await ph.draws(10);
-await q.getByRole('button',{name:'Markets',exact:true}).click().catch(()=>{}); await ph.draws(10);
-await q.getByRole('button',{name:/^Ethereum\s*ETH,/}).first().click(); await ph.draws(12);
 await q.getByRole('button',{name:'More',exact:true}).last().click(); await ph.draws(12);
 await q.getByRole('button',{name:'Short',exact:true}).last().click(); await ph.draws(20);
 await ph.snap('g5-short');
