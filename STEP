@@ -1,11 +1,7 @@
 const ph = await open('phone');
-await ph.page.getByRole('button', { name: 'Close this page' }).first().click().catch(()=>{});
-await ph.page.getByRole('tab', { name: 'Home' }).click().catch(async()=>{ await ph.page.getByRole('button', { name: /Home/ }).first().click(); });
-await ph.page.waitForTimeout(1500);
-await ph.page.getByRole('button', { name: /^Everything you can do/ }).first().click();
-await ph.page.waitForTimeout(1500);
-await ph.page.getByRole('button', { name: /^What can leave/ }).first().click();
-await ph.page.waitForTimeout(3000);
-await ph.snap('48-phone-limits-stopped');
-const txt = await ph.page.locator('body').innerText();
-return txt.slice(0,600) + '...' + txt.slice(txt.indexOf('Can still go'));
+await ph.page.getByRole('button', { name: /^Let payments go again/ }).click();
+await ph.page.waitForTimeout(2500);
+const mid = await ph.page.locator('body').innerText();
+await ph.snap('49-phone-let-go');
+const b = await ph.page.getByRole('button').evaluateAll(e=>e.map(x=>x.innerText.trim().replace(/\n/g,' ')+(x.disabled?' (off)':'')).filter(Boolean));
+return JSON.stringify(b) + '\n' + mid.slice(0,400) + '...' + mid.slice(mid.indexOf('Can still go'));
