@@ -1,4 +1,0 @@
-await page.getByRole('button', { name: 'Stop it and close' }).click(); await new Promise(r => setTimeout(r, 2500)); await t.snap('stop-asks')
-for (let i = 0; i < 15; i++) { await new Promise(r => setTimeout(r, 3000)); if (!/It holds 0\./.test(await page.locator('body').innerText())) break }
-print((await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(-8).join(' | '))
-await t.snap('stopped'); const w = await page.locator('body').innerText(); const i = w.search(/Automated trading|Stopped|stopped|You stopped/); print(w.slice(Math.max(0, i), i + 600)); const j = w.indexOf('Every trade'); print(w.slice(j, j + 300))
