@@ -130,7 +130,7 @@ export function useFreeIn(
     set = useLive<Setting>(asked ?? NEVER);
   if (!account || !market || (asked && set.is === 'loading') || (!open && orders.is === 'loading')) return undefined;
   const now = known(set),
-    free = freeIn(account, market.id, sure ?? now?.marginMode ?? null);
+    free = freeIn(account, market.id, sure ?? now?.marginMode ?? null, side);
   if (open || (!waits && known(orders))) return free;
   return freeAt(free, market.id, {
     orders: known(orders),

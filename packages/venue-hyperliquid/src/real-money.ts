@@ -1,6 +1,6 @@
 import { max, mul, type Amount } from '@intafaced/ledger-client/money';
 import type { RealMoneyMove } from '@intafaced/real-money-lock';
-import type { HlMarket } from './core.js';
+import { parseJson, type HlMarket } from './core.js';
 import type { MsgpackValue } from './msgpack.js';
 import { amt, arr, obj, str, type Json } from './wire-json.js';
 
@@ -39,24 +39,25 @@ export interface MarketFacts {
   readonly priceNow: (market: HlMarket) => Promise<Amount | null>;
 }
 
-export async function realMoneyMoves({ action, owner, nonce }: WhatIsSigned, facts: MarketFacts): Promise<readonly RealMoneyMove[]> {
+export async function realMoneyMoves(signed: WhatIsSigned, facts: MarketFacts): Promise<readonly RealMoneyMove[]> {
+  const { owner, nonce } = signed;
+  // As it goes over the line.
+  const action = obj(parseJson(JSON.stringify(signed.action)), 'action');
   const type = String(action.type);
   const account = owner.toLowerCase();
   if (NEVER_ASKS.has(type)) return [];
   if (type === 'order') {
-    const legs = await Promise.all(arr(action.orders as Json, 'orders').map((order) => orderMove(order, { account, facts })));
+    const legs = await Promise.all(arr(action.orders, 'orders').map((order) => orderMove(order, { account, facts })));
     return legs.filter((leg) => leg !== null);
   }
   if (type === 'modify') {
-    const leg = await orderMove(action.order as Json, { account, facts });
+    const leg = await orderMove(action.order, { account, facts });
     // A changed order keeps its id, and is counted beside what it was: the smaller one may have traded already.
     return leg === null ? [] : [String(action.oid) === leg.key ? { ...leg, key: `${leg.key}:${nonce}` } : leg];
   }
   const to = typeof action.destination === 'string' ? action.destination.toLowerCase() : null;
   if (type === 'sendAsset' && to === account) return [];
-  return [
-    { purpose: 'send', key: `${type}:${account}:${nonce}`, account, usd: type === 'usdSend' ? amt(action.amount as Json, 'amount') : null },
-  ];
+  return [{ purpose: 'send', key: `${type}:${account}:${nonce}`, account, usd: type === 'usdSend' ? amt(action.amount, 'amount') : null }];
 }
 
 async function orderMove(

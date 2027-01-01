@@ -1162,7 +1162,11 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       }),
     );
     return Promise.all(
-      found.flat().map(async ([coin, heldMore]) => ({ symbol: (await this.marketOfCoin(coin))?.symbol ?? coin, heldMore })),
+      found.flat().map(async ([coin, heldMore, side]) => ({
+        symbol: (await this.marketOfCoin(coin))?.symbol ?? coin,
+        heldMore,
+        ...(side ? { side } : {}),
+      })),
     );
   }
 

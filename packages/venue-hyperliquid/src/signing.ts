@@ -227,8 +227,9 @@ export type HlTypedData = L1TypedData | UserSignedTypedData;
 
 /** The last look before something is signed or sent: what was built is for the one network this adapter was started on. */
 export function assertSignedFor(network: HlSigning, typed: HlTypedData): void {
-  if (typed.primaryType !== 'Agent') return assertChainOf(network, String((typed as UserSignedTypedData).message.hyperliquidChain));
-  const { source } = (typed as L1TypedData).message;
+  const { message } = typed;
+  if (typed.primaryType !== 'Agent') return assertChainOf(network, 'hyperliquidChain' in message ? String(message.hyperliquidChain) : '');
+  const source = 'source' in message ? String(message.source) : '';
   if (source !== network.source)
     throw new HyperliquidNetworkRefusedError(`phantom agent source "${source}" is not "${network.source}"`, network.name);
 }

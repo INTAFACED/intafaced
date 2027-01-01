@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Outcome, Reviewed } from '../../plug';
-import type { VenuePosition } from '../../../features/trade/venue-api';
-import { dec } from './amounts';
-import { bareMargin, belowZero, setAside, type Held } from './aside';
+import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
+import { dec, str } from './amounts';
+import { asideShown, bareMargin, belowZero, freed, setAside, type Held } from './aside';
 import type { Orders } from './engine';
 import { exchange, type Exchange } from './exchange.testkit';
 
@@ -325,6 +325,44 @@ describe('beside a trade with its own margin, free and set aside come to what th
     // Nothing is free: how much more is needed than there is stands in the trades alone.
     expect(setAside(held('0', true))).toBe('69.8');
     expect(setAside(held('900', false))).toBe('100');
+  });
+});
+
+// Catches: "Set aside $974,003" where the exchange holds $960,670 for an order from before the market's highest leverage was lowered, and $5,000 of an
+// account that is worth $100 because its orders ask for that much (59 of 1,064 accounts, 1 January 2027).
+describe('what orders ask for is never more than the exchange holds', () => {
+  const rests = (id: string, amount: string) =>
+    ({
+      venueOrderId: id,
+      symbol: BTC,
+      side: 'buy',
+      amount,
+      remaining: amount,
+      price: '100',
+      locked: str(dec(amount)! * 20n),
+      lockedAsset: 'USDC',
+      reduceOnly: false,
+      trigger: null,
+    }) as VenueOrder;
+  const held = (equity: string, free: string, orders: readonly VenueOrder[], usedMargin = '0'): Held => ({
+    summary: { asset: 'USDC', equity, free, usedMargin } as Held['summary'],
+    orders,
+    positions: [],
+    status: { venue: {} },
+  });
+  const [small, large] = [rests('1', '50'), rests('2', '200')];
+  it('with nothing free it is all there is', () => {
+    const all = held('100', '0', [small, large]);
+    expect(setAside(all)).toBe('100');
+    // the margin of open trades can be more than there is, and is said
+    expect(setAside(held('100', '0', [small], '150'))).toBe('150');
+    expect(str(freed([large], all)!)).toBe('4000');
+  });
+  it('with something free the account shows the rest', () => {
+    const all = held('3000', '1400', [small, rests('3', '40')]);
+    expect([asideShown(all), setAside(all)]).toEqual(['1600', '1800']);
+    expect(asideShown(held('3000', '1200', [small, rests('3', '40')]))).toBe('1800');
+    expect(asideShown(held('3000', '0', [], '3500'))).toBe('3500');
   });
 });
 
