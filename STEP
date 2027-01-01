@@ -27,6 +27,8 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
-// phone Pro and its one-click
+// one-click on the phone: on, a limit with a stop, one hold, then another look
 const P2 = P.page; const s = P2.getByRole('dialog').last();
-await s.getByRole('switch', { name: /^Pro/ }).tap(); await kit.wait(1500); await P.snap('a13-pro'); print(flat(await P2.getByRole('dialog').last().innerText())); print(await kit.pressable(P2));
+await s.getByRole('switch', { name: 'One-click trading' }).tap(); await kit.wait(1200); await P.snap('a14-ask'); print('ASKS ' + flat(await P2.getByRole('dialog').last().innerText())); print(await kit.pressable(P2));
+const on = P2.getByRole('button', { name: /^Turn it on/ }).last(); if (await kit.vis(on)) { await P2.getByRole('textbox', { name: /Largest order/ }).fill('1000').catch(() => {}); await on.tap(); await kit.wait(1200); }
+await s.getByRole('button', { name: 'Limit', exact: true }).tap(); await kit.wait(500); await P.snap('a14-limit'); print(await kit.pressable(P2));
