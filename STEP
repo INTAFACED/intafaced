@@ -1,5 +1,5 @@
-t = await home('phone'); page = t.page ?? page;
-await page.goto(new URL('/uc/account', page.url()).href); await page.waitForTimeout(5000);
-print(page.url(), (await page.locator('body').innerText()).slice(0,2500));
+t = await open('phone'); page = t.page ?? page;
+await page.getByRole('button',{name:/^Protect your money/}).first().click(); await page.waitForTimeout(3500);
+print((await page.locator('body').innerText()).slice(0,2200));
 print((await kit.pressable(page)).toString().slice(0,1800));
-await t.snap('protected-phone');
+await t.snap('protect-1');
