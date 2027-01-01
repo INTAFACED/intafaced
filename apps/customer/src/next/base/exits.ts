@@ -15,6 +15,10 @@ export function reviewLine({ words, preview }: Pick<Reviewed, 'words' | 'preview
   return summary?.full ? words.replace(summary.full, () => summary.brief) : words;
 }
 
+export function orderSummary({ words, preview }: Pick<Reviewed, 'words' | 'preview'>) {
+  const summary = preview.orderSummary;
+  return summary && words === summary.terms ? summary : null;
+}
 export function marketReview({ words, preview }: Pick<Reviewed, 'words' | 'preview'>) {
   const market = preview.riskSummary?.market;
   return market && words === market.terms ? market : null;

@@ -157,10 +157,15 @@ const named = (target) =>
     .join(' > ') ||
   'the page';
 /** The last things somebody did, in one line each, from their recording. What they typed into a field that isn't a trade's was never recorded. */
-export function stepsOf(events, until) {
+export const stepsOf = (events, until) =>
+  didIn(events, until - LOOKS_BACK_MS, until + 1_000)
+    .slice(-STEPS_MOST)
+    .map((l) => `${Math.max(0, Math.round((until - l.ts) / 1000))} s before: ${l.said}`);
+/** What somebody did between two moments, each with its time. */
+export function didIn(events, from, until) {
   const lines = [];
   for (const e of events) {
-    if (!Number.isFinite(e.ts) || e.ts > until + 1_000 || e.ts < until - LOOKS_BACK_MS) continue;
+    if (!Number.isFinite(e.ts) || e.ts > until || e.ts < from) continue;
     const said =
       e.kind === 'ui.press'
         ? `pressed ${named(e.target)}`
@@ -186,9 +191,7 @@ export function stepsOf(events, until) {
     if (last?.said === said) Object.assign(last, { ts: e.ts, times: last.times + 1 });
     else lines.push({ ts: e.ts, said, times: 1 });
   }
-  return lines
-    .slice(-STEPS_MOST)
-    .map((l) => `${Math.max(0, Math.round((until - l.ts) / 1000))} s before: ${cleaned(l.said)}${l.times > 1 ? ` ×${l.times}` : ''}`);
+  return lines.map((l) => ({ ts: l.ts, said: `${cleaned(l.said)}${l.times > 1 ? ` ×${l.times}` : ''}` }));
 }
 
 const readJson = (file, fallback) => {

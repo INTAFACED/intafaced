@@ -15,6 +15,7 @@ export const isShortSide = (side: ExitSide | null | undefined): boolean => side 
 // The direction still matters when describing a fill. The order has one name.
 export const stopNoun = (_side?: ExitSide | null): string => 'stop loss';
 export const stopNouns = (sides: readonly Side[]): string => (sides.length ? stopNoun() : '');
+export const marginAtStops = (stop: string): string => `Est. remaining margin covers each position to its ${stop}`;
 export const stopCap = (_side?: ExitSide | null): string => 'Stop loss';
 export const stopFormLabel = stopCap;
 export const stopAction = (hasStop: boolean, side?: ExitSide | null): string => `${hasStop ? 'Move' : 'Set'} ${stopNoun(side)}`;

@@ -589,6 +589,12 @@ it('lets go what gives back no more than was paid, above any limit, and once', a
   expect((await s.door('get-paid').take({ userId: shop.me, wallet: shop.wallet, takes: [most] })).ok).toBe(true);
   expect(await givesBack(shop, buyer, { ...rest, amount: '100.01' })).toEqual({ ok: false, code: 'money.refund_too_much' });
   expect(await givesBack(shop, buyer, rest)).toEqual({ ok: true });
+  // Nobody asked for the last one yet, so the newest stands in its place and the other is a payment, until it is said again. What was asked for stays.
+  expect(await givesBack(shop, buyer, over)).toEqual({ ok: true });
+  expect((await signs(shop.me, shop.wallet, rest)).no).toBe('over_day');
+  expect(await givesBack(shop, buyer, rest)).toEqual({ ok: true });
+  expect((await signs(shop.me, shop.wallet, over)).no).toBe('over_day');
+  expect((await signs(shop.me, shop.wallet, rest)).no).toBeNull();
   expect(await givesBack(shop, buyer, over)).toEqual({ ok: false, code: 'money.refund_too_much' });
   expect(await used(shop.asks)).toBe('1000');
   await goes(shop.wallet, most);
@@ -742,8 +748,8 @@ it.each(Array.from({ length: 24 }, (_, i) => i + 1))(
       // Mostly the shop says it first, and what it says holds for this number and nothing beside it.
       const heard = buyer !== null && isBack && roll(4) > 0 ? await givesBack(shop, buyer, terms) : null;
       const no = isPromise ? await shop.pay(terms).then((it) => (it.ok ? null : it.code)) : (await signs(shop.me, shop.wallet, terms)).no;
-      if (!isPromise && no === null)
-        signed.set(nonce, [...(signed.get(nonce) ?? []), { to: terms.to, amount: Number(terms.amount), isLater }]);
+      // Whoever takes a promise has a signature for it as well.
+      if (no === null) signed.set(nonce, [...(signed.get(nonce) ?? []), { to: terms.to, amount: Number(terms.amount), isLater }]);
       const to = buyer ? `buyer ${buyers.indexOf(buyer) + 1}` : 'a stranger';
       said.push(
         `${isPromise ? 'promised' : 'signed'} number ${numbers.indexOf(nonce)}, ${terms.amount} to ${to}${heard === null ? '' : heard.ok ? ', said to go back' : `, not going back: ${heard.code}`}${isLater ? ', next month' : ''}: ${no ?? 'yes'}`,

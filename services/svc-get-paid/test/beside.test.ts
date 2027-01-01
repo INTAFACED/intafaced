@@ -423,7 +423,7 @@ it('what somebody said about their wallet holds for a purchase as well, and the 
 });
 
 // Catches: a seller who began to give all of it back, thought better of it, and can't give back some of it for a day.
-it('one to give back that nobody signed keeps its room, and another beside it goes as far as the day allows', async () => {
+it('one to give back that nobody signed holds no room, and another amount goes in its place beside the day', async () => {
   const [maya, sam] = [await w.person('maya'), await w.stranger(30)];
   const offer = await w.offer(maya, { amount: '30' });
   const payment = (await w.until('it to arrive', sam, await w.buy(sam, offer.code), (p) => p.state === 'on')).payments[0]?.id ?? '';
@@ -434,11 +434,9 @@ it('one to give back that nobody signed keeps its room, and another beside it go
     return { id, ...(await w.ok(maya, call.BACKS_CREATE, { params: { id: payment }, body: { id, amount, left: '30' } })) };
   };
   await opens('30');
-  const [some, less] = [await opens('10'), await opens('4')];
-  expect(await w.no(maya, call.BACK_SIGN, await signs(maya, some))).toBe('409 get_paid.over_day');
-  await w.ok(maya, call.BACK_SIGN, await signs(maya, less));
-  await until('the smaller one to be back', () => w.balance(sam), { good: (has) => has === usd(4) });
-  expect([await friend(maya, '1.000001'), (await friend(maya, '1')).ok]).toEqual([{ ok: false, code: 'money.over_day' }, true]);
+  await w.ok(maya, call.BACK_SIGN, await signs(maya, await opens('10')));
+  await until('the smaller one to be back', () => w.balance(sam), { good: (has) => has === usd(10) });
+  expect([await friend(maya, '5.000001'), (await friend(maya, '5')).ok]).toEqual([{ ok: false, code: 'money.over_day' }, true]);
 });
 
 // Catches: a refund that was signed before its seller stopped payments, and that goes by itself once they pay again.
