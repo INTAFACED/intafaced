@@ -1,0 +1,35 @@
+// #22851: removing the stop loss a running spread was set with. The review has to say that the spread ends, with how much is left.
+const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
+await page.goto((await import(process.cwd() + '/tooling/walk/kit.mjs')).PUBLIC + '/trade/futures?symbol=BTC-PERP');
+await front.fillTicket(page, { market: 'BTC-PERP', side: 'long', size: '0.03', stop: '45000', minutes: 30 });
+const buy = front.theTrade(page);
+print('spread review', JSON.stringify(await front.review(buy)));
+await front.send(buy);
+print('spread', JSON.stringify(await front.answer(buy)));
+await front.windowsAway(page);
+for (let i = 0; i < 60; i++) { const b = await t.book(); if (/BTC/.test(b)) { print(b); break; } await page.waitForTimeout(2000); }
+await page.waitForTimeout(4000);
+const seen = async (one, name) => {
+  await one.ask('remove my btc stop loss');
+  await one.page.keyboard.press('Enter');
+  await one.page.waitForTimeout(5000);
+  print(name, (await one.page.getByRole('dialog').last().innerText().catch((e) => String(e))).replace(/\s+/g, ' '));
+  await one.snap(name);
+};
+await seen(t, 'laptop-review');
+const ph = await home('phone');
+await ph.page.waitForTimeout(4000);
+await seen(ph, 'phone-review');
+const hold = ph.page.getByRole('button', { name: /^Hold to / }).last();
+const np = await import(process.cwd() + '/apps/customer/tests/real-app/next-phone.mjs');
+await np.allow(ph.page.getByRole('dialog').last(), hold, new Set());
+await ph.snap('phone-ready');
+await hold.click({ delay: 1500 });
+await ph.page.waitForTimeout(4000);
+await ph.snap('phone-receipt');
+await ph.page.waitForTimeout(35000);
+print('after', await ph.book());
+await ph.page.goto(new URL('/home', ph.page.url()).href);
+await ph.page.waitForTimeout(4000);
+print('home', (await ph.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
+await ph.snap('phone-after');
