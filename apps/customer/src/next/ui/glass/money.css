@@ -2346,6 +2346,33 @@
     }
   }
 }
+/* Lines that don't fit one under the other: two columns, read down and then across, and no bars. A row gives up height only as far as it can still be read. */
+.money .mo-lines.two {
+  flex: 0 1 auto;
+  min-height: calc(var(--rows) * 13px);
+  margin-block: auto;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(var(--rows), minmax(13px, 16px));
+  grid-auto-columns: minmax(0, 1fr);
+  column-gap: 10px;
+  & .mo-line {
+    gap: 4px;
+    min-height: 0;
+    & > i {
+      display: none;
+    }
+    & .n {
+      width: auto;
+    }
+    & .name {
+      flex: 1 1 0;
+      min-width: 0;
+      overflow: clip visible;
+      text-overflow: ellipsis;
+    }
+  }
+}
 /* Under the last line, so the button never lies over a figure. */
 .money .mo-foot {
   flex: none;
@@ -2379,6 +2406,20 @@
     --bh: 24px;
     --bp: 10px;
     --bf: 11px;
+  }
+}
+/* Beside the buttons a narrow card leaves its note a strip of few words and many lines. There it stands over them too. */
+@container months (max-width: 400px) {
+  .money .mo-foot:not(.low) {
+    flex-wrap: wrap;
+    justify-content: end;
+    row-gap: 4px;
+    & .words {
+      flex: 1 0 100%;
+      &:empty {
+        display: none;
+      }
+    }
   }
 }
 /* What is left under the form. The box itself is as tall as its lines. */
@@ -2821,7 +2862,7 @@
 /* A low window, such as a laptop's at 125 or 150 %: the picture keeps the height its roads need, and the lower row takes what is left. */
 @media (max-height: 750px) {
   .money {
-    grid-template-rows: minmax(456px, 1fr) minmax(0, 212px);
+    grid-template-rows: minmax(448px, 1fr) minmax(0, 212px);
   }
   /* Five lines and the file button fit together at 641px. Longer statements scroll above the button. */
   .money .months .mo-in {
@@ -2832,76 +2873,19 @@
   }
 }
 /* Here the months need more width than what moved lately: in two columns with their names whole, and the note and the buttons under them. */
-@media (min-width: 1161px) and (max-width: 1660px) and (max-height: 800px) {
+@media (min-width: 1161px) and (max-width: 1660px) and (max-height: 800px), (min-width: 1161px) and (max-width: 1400px) {
   .money {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.14fr) 372px;
   }
 }
-/* Nine lines or more, with a note under them, don't fit one below the other in a window somewhat higher either. */
+/* The heading gives its height to the lines. */
 @media (max-height: 800px) {
   .money > :is(.lately, .months) > .title {
     height: 32px;
     padding-top: 0;
   }
-  .money .months:has(.mo-line:nth-child(9)) {
-    & .mo-lines {
-      display: block;
-      flex: none;
-      margin-block: auto;
-      columns: 2;
-      column-gap: 18px;
-    }
-    & .mo-line {
-      gap: 8px;
-      height: 15px;
-      break-inside: avoid;
-      & > i {
-        display: none;
-      }
-      & .n {
-        width: auto;
-      }
-      & .name {
-        flex: 1 1 0;
-        min-width: 0;
-        overflow: clip visible;
-        text-overflow: ellipsis;
-      }
-    }
-  }
-}
-@media (max-height: 750px) {
-  .money .months:has(.mo-line:nth-child(9)) .mo-line {
-    height: 14px;
-  }
 }
 @media (max-height: 710px) {
-  /* Every line of the month at once, in two columns, where one below the other would leave the last ones out of sight. */
-  .money .months .mo-lines {
-    display: block;
-    /* As tall as its lines: a limit would put the last ones into a third column, out of sight. */
-    flex: none;
-    margin-block: auto;
-    columns: 2;
-    column-gap: 18px;
-  }
-  .money .months .mo-line {
-    gap: 8px;
-    height: 16px;
-    break-inside: avoid;
-    & > i {
-      display: none;
-    }
-    & .n {
-      width: auto;
-    }
-    & .name {
-      flex: 1 1 0;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-  }
   .money .m-rest {
     display: none;
   }
