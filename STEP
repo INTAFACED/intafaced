@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Create","account"]);
+await globalThis.nc.do(print, ["say","10","I'm in, it seems. But the 'Your wallet' step it promised never came. Now 'Join Night Shift' wants 'one signature'. Sign with what? My MetaMask is locked. I'll press it and see what it asks."]);
