@@ -1,0 +1,14 @@
+const txt = async (n=900) => (await page.locator('main, body').first().innerText()).replace(/\s+/g,' ').slice(0,n);
+const at = async (from, n) => { const s=(await page.locator('body').innerText()).replace(/\s+/g,' '); const i=s.indexOf(from); return i<0 ? 'no '+from : s.slice(i, i+n); };
+await t.out(160);
+await page.goto(new URL('/my/savings', page.url()).href); await page.waitForTimeout(2500);
+await page.getByRole('button', { name: 'Turn on savings', exact: true }).click();
+for (let i=0;i<14;i++){ await page.waitForTimeout(3000); if(!/Saving…/.test(await txt(1500)) && i>6) break; }
+await page.goto(new URL('/my/pay/shop', page.url()).href); await page.waitForTimeout(3500);
+await page.getByRole('button', { name: /Kedai Satu/ }).first().click(); await page.waitForTimeout(2500);
+await page.getByLabel('Tip in MYR').fill('475.10'); await page.waitForTimeout(3500);
+print(await at('You pay', 260)); await t.snap('final-two-parts');
+const b = await page.getByRole('button', { name: /Hold to pay/ }).boundingBox();
+await page.mouse.move(b.x+b.width/2, b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(9000); print(await at('Kedai Satu', 230)); await t.snap('final-receipt');
+await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(7000); print(await at('You can spend', 60)); print(await at('Recent transfers', 420));
