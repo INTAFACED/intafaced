@@ -20,11 +20,15 @@ const partial = <T,>(some: Partial<T>): T => some as T,
   none = live([] as never);
 type Trade = Extract<Page, { k: 'trade' }>;
 const LONG: Trade = { k: 'trade', id: 'BTC', market: 'BTC-PERP', side: 'long' };
-let orders: Readonly<Record<string, Unsent>>, root: Root, box: HTMLElement, asked: Draft[];
+let orders: Readonly<Record<string, Unsent>>, root: Root, box: HTMLElement, asked: Draft[], unit: 'quote' | 'loss';
 beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
   orders = {};
+  unit = 'quote';
+  counts(false);
 });
+/** Whether amounts can count losses here at all. */
+const counts = (losses: boolean) => localStorage.setItem('intafaced:switch:one-line', losses ? '1' : '0');
 const keep: UnsentPart['keep'] = (place, one) => {
   const { [place]: _, ...rest } = orders;
   orders = one ? { ...rest, [place]: { ...one, at: Date.now() } } : rest;
@@ -65,7 +69,7 @@ async function opened(
     quote: () => live(partial<Quote>({ mark, bid: mark, ask: mark, high24h: mark, low24h: mark, change24h: '0' })),
     book: () => live({ bids: [], asks: [] }),
     candles: () => Object.assign(none, { older: async () => false }),
-    kept: <T,>(name: string, first: T) => ({ ...live(name === 'phone:order-unit' ? ('quote' as T) : first), set: () => undefined }),
+    kept: <T,>(name: string, first: T) => ({ ...live(name === 'phone:order-unit' ? (unit as T) : first), set: () => undefined }),
     preview: (draft) => (asked.push(draft), partial<Preview>({ problems: [], liquidation: { before: null, after: null } })),
     daily: partial<NonNullable<Plug['daily']>>({
       asset: () => live(partial<Asset>({ id: 'BTC', symbol: 'BTC', name: 'Bitcoin', markets: ['BTC-PERP'], future: 'BTC-PERP' })),
@@ -121,6 +125,22 @@ it('has what they typed again, and proposes its other prices anew', async () => 
     },
     { mark: '50000' },
   );
+});
+// Catches: half of their free money that comes back as half of their account to lose, because amounts count losses by now.
+it('counts a share and an amount as it did when they left, whatever amounts count by now', async () => {
+  const size = () => asked.at(-1)!;
+  for (const [begin, is] of [
+    [() => press('50%'), { in: 'free', amount: '0.5' }],
+    [() => write('Worth', '77'), { in: 'quote', amount: '77' }],
+  ] as const) {
+    orders = {};
+    unit = 'quote';
+    counts(false);
+    await opened(begin);
+    unit = 'loss';
+    counts(true);
+    await opened(() => expect(size()).toMatchObject({ size: is }));
+  }
 });
 it('is the form they left for that side alone, and a page that says what the order is stays that order', async () => {
   await opened(begun);

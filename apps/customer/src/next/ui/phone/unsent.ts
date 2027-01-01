@@ -35,6 +35,8 @@ export function readPhone(is: unknown): PhoneTyped | null {
   return typeof one.text === 'string' &&
     typeof one.lever === 'string' &&
     [one.share, one.wanted, one.stop, one.target].every(text) &&
+    // An amount of which nobody knows what it counts is none.
+    (one.by !== null || !(one.text || one.share)) &&
     (one.by === null || one.by === 'worth' || one.by === 'risk' || one.by === 'loss') &&
     (one.kind === 'now' || one.kind === 'at' || one.kind === 'stop entry') &&
     readTargets(one.targets) !== null &&

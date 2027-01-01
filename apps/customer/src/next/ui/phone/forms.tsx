@@ -694,7 +694,8 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
   const typedNow: PhoneTyped = {
       text,
       share,
-      by: chosen,
+      // What an amount counts can change by itself, so the one that stands here keeps what it meant.
+      by: text || share ? by : chosen,
       kind: chosenKind,
       wanted: wanted === '' || wanted === proposedAt ? null : wanted,
       lever: pulled,

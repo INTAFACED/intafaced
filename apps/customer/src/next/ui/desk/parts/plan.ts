@@ -686,7 +686,8 @@ export function usePlan(m: Market, seat: Seat = '') {
     sided,
     kind,
     size,
-    unit: pickedUnit,
+    // What a size counts can change by itself, so the one that stands here keeps what it meant.
+    unit: size ? unit : pickedUnit,
     limit,
     stop,
     ...(trail0 !== undefined && { trail: trail0 }),
