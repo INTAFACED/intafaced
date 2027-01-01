@@ -1,1 +1,1 @@
-print(1)
+await at2(Q.page,'/my/fees',3500); print('FEES', await sq(Q.page,3500)); await Q.snap('fees'); await Q.page.reload(); await kit.wait(3000); print('AGAIN',(await sq(Q.page,500)).slice(100));
