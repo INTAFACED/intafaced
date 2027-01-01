@@ -4753,6 +4753,10 @@ body {
     --notch: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
     --side: max(10px, var(--notch));
   }
+  /* What runs to the edge of the glass standing stops beside the notch. */
+  .ph .page :is(.total, .td, .bars, .groups) {
+    margin-inline: -10px;
+  }
   .ph[data-small] .dock:not(.typing) {
     left: max(26px, var(--notch));
     right: max(26px, var(--notch));
