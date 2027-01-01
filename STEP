@@ -1,5 +1,8 @@
-await page.getByRole('button', { name: /^Follow a trader/ }).click();
-await page.waitForTimeout(4000);
-await t.snap('03-follow');
-const a = (await page.locator('body').innerText()).slice(0,2500);
+await page.getByRole('button', { name: /0x5fc0/ }).first().click();
+await page.waitForTimeout(6000);
+await t.snap('05-follow-pressed');
+const a = (await page.locator('body').innerText()).slice(0,1200);
+const ph = await home('phone');
+await ph.go('/money').catch(()=>{});
+await ph.page?.waitForTimeout?.(500);
 return a;
