@@ -285,6 +285,35 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     expect(open).toHaveBeenCalledWith('home', 0, 'go', { k: 'suremoney', draft: moveDraft }, true);
   });
 
+  // Catches: where Pay yourself keeps the bills, a rent can only be reserved from Spending, and whoever has all their money in trading can't note one.
+  it('lets a bill be noted where Pay yourself keeps them', async () => {
+    localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
+    const { plug, open } = makePlug({});
+    const set = vi.fn();
+    const managed = partial<Plug>({
+      ...plug,
+      mode: 'practice',
+      editPayday: vi.fn(),
+      readPayHistory: vi.fn(),
+      payPlan: live({ weekly: true, moves: [], rule: null, bills: [] }),
+      bills: { ...live<readonly Bill[]>([]), set },
+    });
+    await render(managed, open, <BillsPane />);
+    expect(box.textContent).toContain('Review bills and reminders in Pay yourself.');
+    const press = (name: string) => [...box.querySelectorAll('button')].find((one) => one.textContent === name)!;
+    await act(async () => press('+ Add reminder').click());
+    const write = async (at: string, value: string) =>
+      act(async () => {
+        const input = box.querySelector<HTMLInputElement>(at)!;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    await write('input[placeholder="Rent on the 1st"]', 'Rent');
+    await write('input[placeholder="2500"]', '4800');
+    await act(async () => press('Save reminder').click());
+    expect(set).toHaveBeenCalledWith([expect.objectContaining({ name: 'Rent', amount: '4800', dueDays: 7 })]);
+  });
+
   it('shows WORDS start copy with dimmed Keep separate when unset, honest unread when offline, shortfall when all in trading, and "All of it" when covered', async () => {
     localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
     const unset = makePlug({});
@@ -369,7 +398,7 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
       some.plug.account = emptyTrading.plug.account;
       await render(some.plug, some.open, <BillsPane />);
       const drawn = /— (\S+) short/.exec(box.textContent!)?.[1];
-      expect(safeShortWords({ shortfall, inTransitToSafe: '0' }, false)).toBe(`Your safe money is ${drawn} short`);
+      expect(safeShortWords({ ...emptyTradingStatus, shortfall }, false)).toBe(`Your safe money is ${drawn} short`);
     }
 
     // Covered -> "All of it is outside trading." + win sentence without repeating the button

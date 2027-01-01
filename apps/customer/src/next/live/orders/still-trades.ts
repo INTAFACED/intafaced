@@ -4,8 +4,10 @@ import { stopNoun } from '../../base/stop-words';
 import { add, cmp, min } from '../../base/dec';
 import { clock, coinOf, shown } from './words';
 
-/** What the exchange works off over time in every market. Null: it couldn't be read. Absent: nobody has asked yet. */
-export type Pieces = readonly OverTime[] | null | undefined;
+/** Separate when the exchange reports these fills independently of the position. */
+type Piece = OverTime & { readonly separate?: true };
+/** Null: it couldn't be read. Absent: nobody has asked yet. */
+export type Pieces = readonly Piece[] | null | undefined;
 type Side = 'long' | 'short';
 type Said = { readonly field: 'market' | 'stop'; readonly code: string; readonly words: string; readonly weight: 'warns' };
 const warns = (field: Said['field'], words: string): Said => ({ field, code: OVER_TIME, words, weight: 'warns' });
@@ -23,7 +25,7 @@ type Position = { readonly side: Side; readonly size: string };
 const covers = (rest: Position, market: string) => `This ${stopNoun(rest.side)} is for the ${shown(rest.size)} ${coinOf(market)} open now.`;
 
 /** Orders that add can fill later, so never net them against the opposite side. Reduce-only orders can fill first, but only to flat. */
-function effects(pieces: readonly OverTime[], market: string, rest: Position | null, field: Said['field']): Said[] {
+function effects(pieces: readonly Piece[], market: string, rest: Position | null, field: Said['field']): Said[] {
   const here = pieces.filter((one) => one.market === market && workingTwap(one));
   return (['buy', 'sell'] as const).flatMap((side) => {
     const rows = here.filter((one) => one.side === side && (!one.closesOnly || (rest && opens(one) !== rest.side)));
@@ -37,19 +39,26 @@ function effects(pieces: readonly OverTime[], market: string, rest: Position | n
       else other = add(other, twapLeft(one));
     }
     const total = add(min(reduces, rest?.size ?? '0'), other);
-    const what =
-      rows.length === 1 ? `${does(first)},` : `${rows.length} TWAPs can ${side} up to ${shown(total)} ${coinOf(market)} together`;
+    const what = rows.length === 1 ? does(first) : `${rows.length} TWAPs can ${side} up to ${shown(total)} ${coinOf(market)} together`;
     const when =
       rows.length === 1
         ? ''
         : rows
             .flatMap(({ startsAt }) => (startsAt ? [` One starts ${startsAt.above ? 'above' : 'below'} ${shown(startsAt.price)}.`] : []))
             .join('');
-    const say = (effect: string) => [warns(field, `${what} and ${effect}${when}`)];
+    const say = (effect: string, before = '') => [warns(field, `${before}${what}${rows.length === 1 ? ',' : ''} and ${effect}${when}`)];
     if (!rest) return say(`can open a new ${way} after this close.`);
     if (way === rest.side) return say(`can add to your ${way}.${field === 'stop' ? ' ' + covers(rest, market) : ''}`);
-    if (cmp(total, rest.size) > 0)
-      return say(`can turn your ${rest.side} into a ${way}.${field === 'stop' ? ' That one has no stop.' : ''}`);
+    // Neither read proves which fills the position includes. Never add a fill back or subtract it a second time.
+    const apart = first.separate && cmp(other, '0') > 0 ? 'Your position and TWAP fills were read separately. ' : '';
+    if (cmp(total, rest.size) > 0) {
+      const ifCurrent = apart ? ' if both figures still hold' : '';
+      return say(`can turn your ${rest.side} into a ${way}${ifCurrent}.${field === 'stop' ? ' That one has no stop.' : ''}`, apart);
+    }
+    if (apart) {
+      const unknown = `We can’t tell whether a fill could leave you ${way}.${field === 'stop' ? ' This stop wouldn’t cover it.' : ''}`;
+      return [warns(field, `${what}.${when} ${apart}${unknown}`)];
+    }
     if (field === 'stop') return [];
     return say(`${rows.length === 1 ? 'makes' : 'can make'} your ${rest.side} smaller.`);
   });
