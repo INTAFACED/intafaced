@@ -1,0 +1,48 @@
+// TEST only: the machine's exchange can't start a TWAP, so this page's own GET answers are given made-up schedules. Nothing is sent.
+globalThis.tw = globalThis.tw || { rows: [], fail: false, reads: 0, writes: 0 };
+const S = globalThis.tw;
+const install = async (pg) => {
+  await pg.route('**/api/v1/venue/**', (route) => {
+    if (route.request().method() !== 'GET') S.writes++;
+    return route.fallback();
+  });
+  await pg.exposeFunction('testRows', () => { S.reads++; return { fail: S.fail, rows: S.rows }; });
+  await pg.addInitScript(() => {
+    const read = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const response = await read(input, init);
+      if ((init?.method ?? input.method ?? 'GET') !== 'GET') return response;
+      const url = new URL(response.url);
+      if (url.origin !== location.origin) return response;
+      const batch = url.pathname === '/api/v1/together';
+      const paths = batch ? url.searchParams.getAll('ask').map((x) => x.split('?')[0]) : [url.pathname];
+      if (!paths.some((x) => /^\/api\/v1\/venue\/(status|orders\/over-time)$/.test(x))) return response;
+      const json = await response.clone().json();
+      for (const [i, path] of paths.entries()) {
+        const body = batch ? json.answers[i]?.body : json;
+        if (path === '/api/v1/venue/status' && body?.venue?.proofLevel === 'simulator' && body.test) body.venue.practice = undefined;
+        if (path === '/api/v1/venue/orders/over-time' && Array.isArray(body?.value)) {
+          const now = await window.testRows();
+          if (now.fail) {
+            if (!batch) return new Response('{}', { status: 503 });
+            json.answers[i] = { status: 503, body: {} };
+          } else body.value = now.rows;
+        }
+      }
+      return Response.json(json, { status: response.status, headers: response.headers });
+    };
+  });
+};
+const row = (id, side, amount, filled, more = {}) => ({
+  venueOrderId: id, symbol: 'BTC-PERP', side, amount, filled, reduceOnly: false,
+  startedAt: new Date().toISOString(), endsAt: new Date(Date.now() + 1800000).toISOString(), startsAt: null, ...more,
+});
+await install(page);
+S.rows = [row('7', 'sell', '0.015', '0.005000000000000001'), row('8', 'sell', '0.012', null, { reduceOnly: true }),
+  row('9', 'buy', '0.003', '0', { startsAt: { above: false, price: '45000.5' } }), row('10', 'sell', '0.5', '0.5')];
+await t.go('/home');
+await page.waitForTimeout(4000);
+await page.reload();
+await page.waitForTimeout(6000);
+await t.snap('home');
+return { reads: S.reads, writes: S.writes };

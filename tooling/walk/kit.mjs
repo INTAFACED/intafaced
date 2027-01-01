@@ -10,7 +10,7 @@ import { everyday } from './steps.mjs';
 export const ZONE = 'local-test.invalid';
 export const HOST = `app.${ZONE}`;
 /** The name a page beside the app has here. */
-export const nameHere = (text) => text.replaceAll('.intafaced.com', `.${ZONE}`);
+export const nameHere = (text) => text.replaceAll('beta.intafaced.com', HOST).replaceAll('.intafaced.com', `.${ZONE}`);
 export const PUBLIC = `https://${HOST}`;
 export const LONG = 60_000;
 export const SIZES = {
@@ -121,6 +121,8 @@ export const teller = (wallets = new Set()) => {
     },
   };
 };
+/** One part of the trader's day (day.mjs), for somebody who walks it by hand. */
+export const day = async (...asked) => (await import('./day.mjs')).day(...asked);
 export const why = (e) =>
   unspoken(e?.message ?? e)
     .split('\n')[0]
@@ -470,9 +472,6 @@ export async function openTester({ size = 'laptop', state = null, credentials = 
   const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
     options: {
       protocol: 'ctap2',
-      // For this walk alone: a main key needs a passkey that also keeps a secret.
-      ctap2Version: 'ctap2_1',
-      hasPrf: true,
       transport: 'internal',
       hasResidentKey: true,
       hasUserVerification: true,
@@ -557,14 +556,14 @@ export async function signUp(t, who) {
   const fill = (name, value) => field(p, name).fill(value);
   await p.goto(`${PUBLIC}/register`);
   await fill('Email', who.email);
-  await btn(p, 'Send me a code').click();
-  await fill('The 6 digits', await t.mailedCode(who.email, 'signup-code'));
-  await fill('Full name, as on your papers', 'TEST Walk Person');
-  await fill('Born: day month year', '01051990');
-  for (const list of ['Nationality', 'Country you live in']) await field(p, list).selectOption('DE');
+  await btn(p, 'Send code').click();
+  await fill('6-digit code', await t.mailedCode(who.email, 'signup-code'));
+  await fill('Full legal name', 'TEST Walk Person');
+  await fill('Birth date · DDMMYYYY', '01051990');
+  for (const list of ['Nationality', 'Country of residence']) await field(p, list).selectOption('DE');
   await p.getByRole('radio', { name: 'No', exact: true }).check();
   await fill('Choose a password', who.password);
-  await btn(p, 'Open my account').click();
+  await btn(p, 'Create account').click();
   await letIn(p, 'after "About you"');
 }
 export async function signIn(t, who) {
@@ -575,9 +574,9 @@ export async function signIn(t, who) {
   await field(p, 'Email, phone or handle').fill(who.email);
   await field(p, 'Password').fill(who.password);
   await btn(p, 'Sign in').click();
-  const asks = p.getByRole('heading', { name: 'New on this browser', exact: true });
+  const asks = p.getByRole('heading', { name: 'Verify this browser', exact: true });
   await Promise.race([asks.waitFor(), p.waitForURL((u) => !u.pathname.startsWith('/login'))]).catch(noop);
-  if (await asks.isVisible()) await field(p, 'The 6 digits').fill(await t.mailedCode(who.email, 'new-device-code', before));
+  if (await asks.isVisible()) await field(p, '6-digit code').fill(await t.mailedCode(who.email, 'new-device-code', before));
   await letIn(p, 'after the password');
   await t.settle();
 }
@@ -658,15 +657,6 @@ export async function clock(to) {
     ['date', '-u', '-s', at.toISOString()],
   ])
     execFileSync('sudo', ['-n', ...args]);
-}
-/** Somebody whose wallet opens with a passkey, as everybody's on the beta who isn't a walker. */
-export async function owner(size = 'phone', name = 'owner', ready = async () => {}) {
-  const who = freshTester();
-  who.email = `own${who.email.slice(4)}`;
-  const t = await openTester({ size, shotName: (x) => `${name}-${x}.webp` });
-  await ready(t);
-  await signUp(t, who);
-  return Object.assign(t, { who });
 }
 /** Somebody else with an account, a wallet and play money of their own, for a walk that needs two people. */
 export async function another(size = 'laptop', name = 'second') {
