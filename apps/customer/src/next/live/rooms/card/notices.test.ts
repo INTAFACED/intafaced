@@ -27,8 +27,8 @@ it('keeps the full requested amount and remedy in the last row for this purchase
   expect(explainNotices([{ ...request, reason: 'bank.card_not_active' }], true)[0]?.repair).toBe('unfreeze');
   expect(explainNotices([{ ...request, reason: 'insufficient' }], false)[0]?.repair).toBe('fund');
   const full = { ...request, reason: 'bank.personal_transfer_daily_limit_exceeded' };
-  expect(explainNotices([full], false)[0]?.description).toContain('24 hours');
-  expect(why('leaving')).toContain('24 hours');
+  expect(explainNotices([full], false)[0]?.description).toContain('24-hour');
+  expect(why('leaving')).toContain('24-hour');
 });
 it('a lost trial response and a reload use the same bill only on this account and card', () => {
   const trial = cafeBill('one', 'card');
@@ -39,6 +39,6 @@ it('a lost trial response and a reload use the same bill only on this account an
 });
 it('does not promise money back when a shop removed only the extra amount', () => {
   const corrected = { ...request, kind: 'refund', minor: '0', approved: null, reason: null };
-  expect(explainNotices([corrected], false)[0]?.description).toContain('No money needed');
-  expect(explainNotices([{ ...corrected, minor: '200' }], false)[0]?.description).toContain('went back');
+  expect(explainNotices([corrected], false)[0]?.description).toContain('No refund was needed');
+  expect(explainNotices([{ ...corrected, minor: '200' }], false)[0]?.description).toContain('Refunded to Spending');
 });

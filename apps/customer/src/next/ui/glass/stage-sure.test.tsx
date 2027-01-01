@@ -836,12 +836,12 @@ test('a trade that isn’t in the list yet is not known yet, and never closed', 
   // The stop that went out with it hasn't been read, and that isn't "none".
   expect(box.textContent).toContain('SL coversUnknown');
   expect(seen(opens, { left: { side: 'long', size: '2.46' } })).toBe('SOL long is open');
-  expect(seen({ ...opens, side: 'short' } as Draft, { left: { side: 'long', size: '1' } })).toBe('SOL is smaller now');
+  expect(seen({ ...opens, side: 'short' } as Draft, { left: { side: 'long', size: '1' } })).toBe('SOL position reduced');
   expect(seen({ ...opens, side: 'short' } as Draft, { left: null })).toBe('SOL is closed');
   // A close says what is left, also while the page still shows the trade as it was.
   expect(seen(half, {}, [long])).toBe('Your order filled');
   expect(seen(half, {})).toBe('Your order filled');
-  expect(seen(half, { left: { side: 'long', size: '2.46' } })).toBe('SOL is smaller now');
+  expect(seen(half, { left: { side: 'long', size: '2.46' } })).toBe('SOL position reduced');
   expect(seen(half, { left: null }, [long])).toBe('SOL is closed');
   expect(box.textContent).not.toContain('SL covers');
 });
