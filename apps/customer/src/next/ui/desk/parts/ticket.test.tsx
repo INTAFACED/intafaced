@@ -183,6 +183,7 @@ async function showTicket(
     ...(previewChanges ? { previewChanges } : {}),
     ...(ownRules ? { rest: partial<NonNullable<Plug['rest']>>({ rules: ownRules }) } : {}),
     ...(now ? { setting: () => now } : {}),
+    stopEntries: live(true),
     ...left,
     kept: keeps as NonNullable<Plug['kept']>,
     send: sendToExchange,
@@ -1982,7 +1983,14 @@ describe('several targets', () => {
 
 // Catches: an entry that should wait at the exchange and is bought at once, one that waits on the wrong side after a turn, and a limit that isn't there.
 test('a stop entry waits past the price of now, turns with the side, and can have a limit', async () => {
+  // The exchange's rules can arrive after the ticket stands: then it is offered from there on.
+  let offers = live(false).read();
+  const heard = new Set<() => void>();
+  left = { stopEntries: { read: () => offers, watch: (f) => (heard.add(f), () => heard.delete(f)) } };
   await showTicket();
+  expect([...document.querySelectorAll('button')].some((one) => one.textContent === 'stop entry')).toBe(false);
+  offers = live(true).read();
+  await act(async () => heard.forEach((f) => f()));
   await press('stop entry');
   const trigger = () => document.querySelector<HTMLInputElement>('[data-label="Trigger price"] input')!;
   expect(trigger().value).toBe('101');

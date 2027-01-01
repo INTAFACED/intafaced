@@ -731,7 +731,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           ))}
         </div>
         <div className="method">
-          {!selected && (t.ways?.when || t.when != null) ? (
+          {!selected && (t.breaks || t.when != null) ? (
             <Tabs
               items={['limit', 'market', 'stop entry'] as const}
               value={t.when != null ? 'stop entry' : t.kind}

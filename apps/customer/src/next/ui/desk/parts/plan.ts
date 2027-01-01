@@ -61,8 +61,9 @@ interface Ways {
   market: string;
   once: boolean;
   time: boolean;
-  when: boolean;
 }
+/** Where the exchange says nothing of them, no ticket offers one. */
+const NO_STOP_ENTRIES = ONE_TARGET;
 const cachedWays = new WeakMap<Plug, Map<string, Ways>>();
 function readWays(p: Plug, id: string): Ways | null {
   return cachedWays.get(p)?.get(id) ?? null;
@@ -103,7 +104,6 @@ function useWays(p: Plug, m: Market, mark: Dec | undefined, ready: boolean): Way
       market: m.id,
       once: takes({ ...order, lasts: 'now or never' }),
       time: takes({ ...order, lasts: { until: Date.now() + 86400000 } }),
-      when: takes({ ...small, kind: 'market', when: at }),
     };
     saveWays(p, found);
     know(found);
@@ -132,6 +132,8 @@ export function usePlan(m: Market, seat: Seat = '') {
     who = useFeed(p.who),
     trails = val(useFeed(p.trails ?? NO_TRAILS)) === true,
     severalTargets = val(useFeed(p.manyTargets ?? ONE_TARGET)) === true,
+    /** The exchange holds an entry until the price breaks through. */ breaks =
+      val(useFeed(p.stopEntries ?? NO_STOP_ENTRIES)) === true && m.kind === 'perp',
     holds = useFeed(p.holds),
     frozen = useFrozen(p);
   const quote = val(q),
@@ -876,6 +878,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     },
     pullTarget,
     ways,
+    breaks,
     when,
     waitFor,
     wayTo,
