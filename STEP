@@ -1,3 +1,7 @@
 page.setDefaultTimeout(8000);
 const txt = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
-await page.bringToFront(); print((await txt(page)).slice(0, 1500)); print('BTN ' + (await page.getByRole('button', { name: /Hold|Review|Pay|Change/ }).allInnerTexts()).join(' / ').replace(/\n/g, ' ')); await t.snap('after-off');
+const until = async (p, re, s) => { for (let i = 0; i < s * 4; i++) { const x = await txt(p); if (re.test(x)) return x; await p.waitForTimeout(250); } return 'NOT SEEN ' + (await txt(p)).slice(0, 900); };
+await page.bringToFront(); await page.getByRole('button', { name: /^Hold to pay/ }).first().click({ delay: 1700 });
+print('PAID ' + (await until(page, /\$10\.00 (sent|received|arrived)|received \| \$10|Received|arrived/, 25)).slice(0, 900)); await t.snap('friend-paid-after-stop');
+await page.waitForTimeout(3000); await page.goto(kit.PUBLIC + '/money'); print('AFTER ' + (/You can spend now.{0,140}/.exec(await until(page, /You can spend now \| \$[1-9]/, 15))?.[0])); await t.snap('money-after-stop');
+const f = globalThis.__friend?.page; if (f) { await f.bringToFront(); await f.goto(kit.PUBLIC + '/activity'); await f.waitForTimeout(4000); print('FRIEND ' + (await txt(f)).slice(0, 700)); }
