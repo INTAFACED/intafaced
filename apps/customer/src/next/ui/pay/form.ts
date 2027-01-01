@@ -4,12 +4,12 @@ import { cmp, isDec, neg } from '../../base/dec.ts';
 import { useFrozen } from '../../base/frozen.ts';
 import { STOPPED } from '../../base/stopped.ts';
 import type { Dec, Refused, Time } from '../../plug.ts';
-import type { AskDraft, Every, Payee, PayDraft, PayProblem } from '../../plug/pay.ts';
+import type { AskDraft, Every, Payee, PayDraft, PayItem, PayProblem } from '../../plug/pay.ts';
 import { useOn } from '../columns/kept.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
 import type { PayWay } from '../../base/pay-said.ts';
 import { inWholeCents, sameFor, sharesOf, type Shares } from './shares.ts';
-import { FROZEN, at, keyOf, short, sum } from './words.ts';
+import { FROZEN, at, dayOf, keyOf, nothingMoved, openSays, short, sum } from './words.ts';
 
 export interface PayAsked {
   way?: PayWay;
@@ -22,6 +22,8 @@ export interface PayAsked {
   link?: boolean;
   me?: boolean;
   times?: number;
+  /** The till pays a supplier: the form asks for the invoice, and says when it was paid before. `simulated`: with money that isn't real. */
+  supplier?: 'simulated' | 'real';
   /** When its form was opened first. One form is one payment, so a form that comes back filled in stays that one, and nothing goes out twice. */
   opened?: Time;
 }
@@ -58,13 +60,28 @@ const RESTS_MS = 650;
 export const MOST_TIMES = 12;
 const FIRST_TIMES: Record<Every, number> = { day: 7, week: 4, month: 12 };
 
+const invoiceOf = (note: string | null): string =>
+  (note ?? '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+/** What went to this supplier for the same invoice, the newest first, however its number was written. What never left isn't among it. */
+export const paidFor = (items: readonly PayItem[], to: Payee, invoice: string): PayItem | null => {
+  const wanted = invoiceOf(invoice);
+  if (!wanted) return null;
+  const same = (x: PayItem): boolean =>
+    x.kind === 'payment' && x.way === 'out' && !!x.who && !x.who.other && keyOf(x.who) === keyOf(to) && invoiceOf(x.note) === wanted;
+  return items.find((x) => same(x) && !nothingMoved(x) && x.state !== 'not paid') ?? null;
+};
+
 export function usePayForm(asked: PayAsked) {
   const plug = usePlug(),
     pay = plug.pay!,
     isFrozen = useFrozen(plug),
     now = useKnown(pay.now),
     listed = useKnown(pay.people),
-    people = listed ?? [];
+    people = listed ?? [],
+    items = useKnown(pay.items);
   const [way, go] = useState<PayWay>(asked.way ?? 'pay'),
     [text, type] = useState(asked.amount ?? ''),
     [who, choose] = useState<readonly Payee[]>(asked.who ?? []),
@@ -202,6 +219,7 @@ export function usePayForm(asked: PayAsked) {
   }, [way, amount, who, me, own]);
   const said = note.trim() ? { note: note.trim() } : {},
     to = who[0];
+  const supplier = way === 'pay' && !link ? asked.supplier : undefined;
   const draft: PayDraft | null =
     way !== 'pay' || !amount
       ? null
@@ -211,7 +229,7 @@ export function usePayForm(asked: PayAsked) {
           ? null
           : every
             ? { do: 'repeat', to, amount, every, times, opened, ...said }
-            : { do: 'pay', to, amount, opened, ...said };
+            : { do: 'pay', to, amount, opened, ...said, ...(supplier ? { supplier: true } : {}) };
   const request: AskDraft | null =
     way === 'pay' || !amount || !shares || hunted.length
       ? null
@@ -235,6 +253,7 @@ export function usePayForm(asked: PayAsked) {
               : way === 'pay' && !link && to?.noWallet
                 ? stops('to', `${at(to)} has no wallet yet, so nothing can arrive.`)
                 : (problems.find((p) => p.weight === 'stops') ?? problems[0]);
+  const paidBefore = supplier && to && said.note && items ? paidFor(items, to, said.note) : null;
   /** What is still to be filled in, as the button says it. Null: all of it is. */
   const missing =
     hunted.length > 0
@@ -244,8 +263,12 @@ export function usePayForm(asked: PayAsked) {
       : !typed
         ? 'Say how much'
         : !(link && way === 'pay') && !who.length
-          ? 'Say who'
-          : null;
+          ? supplier
+            ? 'Say which supplier'
+            : 'Say who'
+          : supplier && !said.note
+            ? 'Say which invoice'
+            : null;
   const same = shares && sameFor(shares),
     // None while the amount can't be asked for: then the button names nobody's figure.
     asks = shares && to && shares.each.get(keyOf(to));
@@ -318,8 +341,9 @@ export function usePayForm(asked: PayAsked) {
       ...(typed ? { amount: typed } : {}),
       ...(note ? { note } : {}),
       ...(every ? { every, times } : {}),
+      ...(asked.supplier ? { supplier: asked.supplier } : {}),
     } satisfies PayAsked,
-    draft: draft && bad?.weight !== 'stops' && !hunted.length ? draft : null,
+    draft: draft && !missing && bad?.weight !== 'stops' && !hunted.length ? draft : null,
     request: request && bad?.weight !== 'stops' ? request : null,
     bad,
     /** Nothing goes out now, so nothing says how much could. */
@@ -329,11 +353,20 @@ export function usePayForm(asked: PayAsked) {
     /** What it would take from the wallet, where nothing but the amount can be in its way. */
     short: draft && !stopped && !problems.some((p) => p.field !== 'amount' && p.weight === 'stops') && !to?.noWallet ? amount : null,
     missing,
+    supplier,
+    /** Said under the invoice before it is paid a second time. Null: nobody knows of a first time. */
+    paidBefore: paidBefore
+      ? paidBefore.state === 'arrived'
+        ? `You already paid ${at(to!)} ${sum(paidBefore.amount)} for this invoice, ${dayOf(paidBefore.at)}.`
+        : openSays(paidBefore)
+      : null,
     /** What a press on the button does, in words. */
     does:
       missing ??
       (way === 'pay'
-        ? 'Review'
+        ? paidBefore
+          ? 'Review a second payment'
+          : 'Review'
         : who.length === 1
           ? `Ask ${at(to!)}${asks ? ` for ${short(asks)}` : ''}`
           : `Ask ${who.length} people for ${same ? `${short(same)} each` : 'their share'}`),

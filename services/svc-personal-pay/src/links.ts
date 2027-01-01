@@ -146,7 +146,7 @@ export async function collect(app: App, who: Who, { code, signature }: { code: s
     // Until it is collected it is its sender's, and theirs is what they froze.
     await linkAwake(app, row.owner);
     const [first] = await app.sql`
-      UPDATE links SET collect_to = ${me.wallet}, collect_signature = ${given}, collect_at = now(), sent_at = NULL, sent_tx = NULL
+      UPDATE links SET collect_to = ${me.wallet}, collect_signature = ${given}, collect_at = now(), sent_at = NULL, sent_tx = NULL, before_tx = NULL
       WHERE id = ${row.id} AND collect_signature IS NULL AND back_signature IS NULL AND seen = 'open' AND outcome IS NULL RETURNING id`;
     // Their own first press, in another service of ours, is nobody else.
     if (!first && (await byCode(app, code)).collect_to !== me.wallet) throw notOpen('Somebody else was first with this link.');

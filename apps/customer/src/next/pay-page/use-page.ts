@@ -40,8 +40,12 @@ export const playSum = ({ amount, months }: Pick<Page, 'amount' | 'months'>): st
   const [whole = '0', rest = ''] = amount.split('.');
   return String(Math.max(500, (Number(whole) + (/[1-9]/.test(rest) ? 1 : 0)) * months));
 };
-/** The same link in our own app. A place that waits for them is kept in this browser and doesn't stand in the address. */
-export const inOurApp = (code: string): string => `/my/get-paid/buy-${code}`;
+/**
+ * The same link in our own app. A place that waits for them is kept in this browser and doesn't stand in the address. What a shop sells at its till
+ * is paid where a scan in Pay leads too.
+ */
+export const inOurApp = ({ code, kind }: Pick<Page, 'code' | 'kind'>): string =>
+  kind === 'sale' ? `/my/till/pay/${code}` : `/my/get-paid/buy-${code}`;
 /** Nobody has free days a second time, and whoever has a place kept for them gets in when nobody new does. */
 const forThem = (page: Page, { invited, hadFree }: Pick<Now, 'invited' | 'hadFree'>): Page =>
   page.kind !== 'member' || !(invited || hadFree)
