@@ -6,7 +6,7 @@ import { SpreadField, spreadBudget } from '../columns/spread';
  * engine exactly what the desktop's forms ask, and nothing goes out without the review.
  */
 import { Condition, KINDS, TellInside } from '../alerts/later.ts';
-import { alertSubtext, hasPlace, isOpen, followsName } from '../../base/alerts.ts';
+import { alertSubtext, hasPlace, isOpen, followsName, goesSays } from '../../base/alerts.ts';
 import { TRAIL_WAYS, trailBehind, trailLabel, TRAILS } from '../../base/trail.ts';
 import { ManualMark } from '../../base/manual-mark.tsx';
 import { useTrail } from '../../base/use-trail.ts';
@@ -2086,7 +2086,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
         <Condition
           plug={plug}
           market={m}
-          done={(x) => told({ title: ALERT_SET, words: `${name} · ${x.on?.says ?? `at ${priced(m, x.price)}`}` })}
+          done={(x) => told({ title: ALERT_SET, words: `${name} · ${x.on ? goesSays(x.on, true) : `at ${priced(m, x.price)}`}` })}
           waits={(words) => told({ title: 'Your order waits', words })}
         />
         <div className="sh-end" />
