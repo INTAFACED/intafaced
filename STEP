@@ -1,4 +1,7 @@
-await page.keyboard.press('Escape');
+await page.getByText('Loss', {exact:true}).last().click();
 await page.waitForTimeout(500);
-await t.snap('f-form');
-return await page.evaluate(()=>[...document.querySelectorAll('input,select')].filter(e=>e.offsetParent).map(e=>({tag:e.tagName,type:e.type,label:e.getAttribute('aria-label')||e.labels?.[0]?.innerText, v:e.value, id:e.id})));
+await page.getByText('USDC', {exact:true}).last().click();
+await page.waitForTimeout(500);
+const size = page.locator('input').filter({visible:true}).and(page.locator('[aria-label="Size"], [aria-label="Amount"], [aria-label="Risk"]')).first();
+const read = async (n) => { await size.fill(n); await page.waitForTimeout(2500); await t.snap('g-size-'+n); const txt = await page.locator('body').innerText(); const a = txt.indexOf('Buy / Long'); return txt.slice(a, txt.indexOf('Slippage\nEst', a)); };
+return { label: await size.getAttribute('aria-label'), small: await read('400'), big: await read('40000') };
