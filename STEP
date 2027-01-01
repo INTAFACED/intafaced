@@ -1,4 +1,4 @@
-await page.getByText('Everything you can do').click();
-await t.draws(30);
-await t.snap('everything');
+await page.getByText('Backtest an idea', { exact: true }).click();
+await t.draws(60);
+await t.snap('lab');
 return (await page.locator('body').innerText()).slice(0,4500);
