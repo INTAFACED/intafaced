@@ -203,3 +203,15 @@ export function createTranslator(
     },
   };
 }
+
+export function pluralCategoriesFor(localeCode: string): readonly PluralCategory[] {
+  const rules = pluralRules(intlTagFor(localeCode));
+  const resolved = rules.resolvedOptions() as { pluralCategories?: string[] };
+  if (resolved.pluralCategories) return resolved.pluralCategories as PluralCategory[];
+
+  const found = new Set<PluralCategory>();
+  for (const n of [0, 1, 2, 3, 5, 11, 21, 100, 101, 1000000]) {
+    found.add(rules.select(n) as PluralCategory);
+  }
+  return [...found];
+}

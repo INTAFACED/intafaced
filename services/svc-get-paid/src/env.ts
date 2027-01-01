@@ -45,6 +45,8 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     GET_PAID_DISCORD_BACK: url,
     /** Practice only: the program that plays the chats and the made-up people. */
     GET_PAID_TOWN_URL: url,
+    /** The web shops that may be sent messages: their addresses like `https://shop.example`, with commas between them. Blank: none is, and each asks for itself. */
+    GET_PAID_HOOK_ORIGINS: blankable(z.string().optional()),
     /** Who somebody is, and which wallet the app gave them. Both are asked in the name of whoever is signed in. */
     IDENTITY_URL: url,
     PROTOCOL_URL: url,

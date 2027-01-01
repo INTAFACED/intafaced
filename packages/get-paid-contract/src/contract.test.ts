@@ -2,8 +2,9 @@ import { expect, it } from 'vitest';
 import { procedureSchemaFiles } from '@intafaced/contracts/procedure';
 import { GET_PAID_PROCEDURES } from './procedure-registry.js';
 import * as procedures from './procedures.js';
+import * as shopDoor from './shop-door.js';
 
-const calls = Object.values(procedures).filter((one) => 'transport' in one);
+const calls = Object.values({ ...procedures, ...shopDoor }).filter((one) => typeof one === 'object' && 'transport' in one);
 
 it('every call is on the list and can be written down for another language', () => {
   expect(GET_PAID_PROCEDURES).toHaveLength(calls.length);

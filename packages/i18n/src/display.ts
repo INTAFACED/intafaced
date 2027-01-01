@@ -23,6 +23,7 @@ function tags(locales: Locales | undefined): string | string[] {
 
 const numbers = new Map<string, Intl.NumberFormat>();
 const dates = new Map<string, Intl.DateTimeFormat>();
+const relatives = new Map<string, Intl.RelativeTimeFormat>();
 
 function cached<T>(cache: Map<string, T>, key: string, make: () => T): T {
   const hit = cache.get(key);
@@ -40,6 +41,11 @@ export function numberFormatter(options: Intl.NumberFormatOptions = {}, locales?
 export function dateTimeFormatter(options: Intl.DateTimeFormatOptions = {}, locales?: Locales): Intl.DateTimeFormat {
   const tag = tags(locales);
   return cached(dates, `${String(tag)}|${JSON.stringify(options)}`, () => new Intl.DateTimeFormat(tag, options));
+}
+
+export function relativeTimeFormatter(options: Intl.RelativeTimeFormatOptions = {}, locales?: Locales): Intl.RelativeTimeFormat {
+  const tag = tags(locales);
+  return cached(relatives, `${String(tag)}|${JSON.stringify(options)}`, () => new Intl.RelativeTimeFormat(tag, options));
 }
 
 export function localeNumber(value: number | bigint, options?: Intl.NumberFormatOptions, locales?: Locales): string {

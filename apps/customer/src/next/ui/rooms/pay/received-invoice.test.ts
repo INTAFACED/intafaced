@@ -7,6 +7,7 @@ import {
   datesOf,
   dueDay,
   inspect,
+  invoiceIn,
   priceOf,
   readInvoice,
   receiptLine,
@@ -32,6 +33,23 @@ it('reads the labelled original locally, preserving leading zeroes and rejecting
   expect(priceOf('Rp 125,000')).toEqual({ currency: 'IDR', minor: '125000' });
   for (const text of ['USD 1.231', 'EUR -1', 'IDR 10.50', 'USD 1e3', '1,01', '1.12', '£1 USD', 'USD 0.00', 'EUR 10000000000'])
     expect(priceOf(text)).toBeNull();
+});
+it('takes an invoice from the line where people pay, as pasted lines or as the code on a European one', () => {
+  const at = 'https://here.test';
+  expect(invoiceIn(original, at)).toBe(original);
+  expect(invoiceIn('Coffee with Maya\nTotal: USD 4', at)).toBeNull();
+  const code = (amount: string, reference = '') =>
+    ['BCD', '002', '1', 'SCT', '', 'Test House', 'DE09000000000000000001', amount, '', '', reference].join('\n');
+  expect(readInvoice(invoiceIn(code('EUR45.5', 'RE-17'), at) ?? '')).toEqual({
+    name: 'Test House',
+    account: 'DE09000000000000000001',
+    bank: '',
+    amount: 'EUR 45.5',
+    due: '',
+    reference: 'RE-17',
+  });
+  expect(readInvoice(invoiceIn(code('EUR1,000'), at) ?? '').amount).toBe('');
+  expect(invoiceIn(code('EUR45.5').replace('SCT', 'INST'), at)).toBeNull();
 });
 it('hands a seller link back to checkout without relying on pasted terms', () => {
   const link = '/pay/abcdef1234567890';
