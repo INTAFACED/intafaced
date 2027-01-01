@@ -1,3 +1,5 @@
 const s=(n)=>new Promise(r=>setTimeout(r,n)); const q = globalThis.friend; await q.bringToFront();
-await q.getByRole('button',{name:'Refund a part'}).click({force:true}); await s(3000); print((await kit.pressable(q)).slice(-500));
-const box = q.getByRole('textbox').last(); await box.fill('2'); await s(2000); print((await kit.pressable(q)).slice(-500));
+const b = q.getByRole('button',{name:'Hold to refund $2.00'}); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); await q.mouse.move(box.x+box.width/2, box.y+box.height/2); await q.mouse.down(); await s(4000); await q.mouse.up(); await s(20000);
+const a = await q.locator('body').innerText(); const i = a.indexOf('$7.00'); print('SELLER', a.slice(Math.max(0,i-100), i+600));
+t = await open('laptop'); const pg = t.page; await pg.bringToFront(); await pg.goto(globalThis.sale); await t.draws(90); await s(10000); await t.draws(30); const x = await pg.locator('body').innerText(); print('BUYER', x.slice(-500)); print((await kit.pressable(pg)).slice(-300));
+const open_ = pg.getByRole('button',{name:'Open it in your INTAFACED account'}); if (await open_.count()) { await open_.click(); await t.draws(90); await s(10000); await t.draws(30); await t.snap('card-receipt-refunded'); print('OPENED', (await pg.locator('body').innerText()).slice(-600)); }
