@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","6","Open positions: BTC long, 48,539 on the left, that's my stop. Then a box pops up that my browser blocks messages, I never asked for messages. The chart up top says -76 at the bottom, the order said -81 or -100. Whatever, the trade is on with the stop. Done."]);
+await globalThis.nc.do(print, ["report"]);
