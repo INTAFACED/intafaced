@@ -176,7 +176,7 @@ export async function iphone({ say }) {
     if (performance.now() > end) fail('the hand did not come up in 90 s');
   }
   session = (await ask('POST', '/session', { capabilities: { alwaysMatch: {} } })).sessionId;
-  await hand('POST', '/appium/settings', { settings: { waitForIdleTimeout: 0, animationCoolOffTimeout: 0, snapshotMaxDepth: 60 } });
+  await hand('POST', '/appium/settings', { settings: { waitForIdleTimeout: 0, animationCoolOffTimeout: 0, snapshotMaxDepth: 200 } });
   say('the hand is there');
   // A phone that was started for the first time still sorts itself out for some minutes and lets a link wait too long.
   const open = (url) => {
@@ -228,17 +228,17 @@ export async function iphone({ say }) {
             { type: 'pause', duration: 60 },
             { type: 'pointerUp' },
           ]);
+        // It is told longer than it is drawn: what lies below the screen can't be touched.
         const [list] = await hand('POST', '/elements', { using: 'class name', value: 'XCUIElementTypeCollectionView' });
-        const box = list
-          ? await hand('GET', `/element/${Object.values(list)[0]}/rect`)
-          : { x: 0, y: height * 0.3, width, height: height * 0.5 };
+        if (!list) {
+          if (i > 5) fail('iOS shows no list to choose from');
+          await wait(500);
+          continue;
+        }
+        const box = await hand('GET', `/element/${Object.values(list)[0]}/rect`);
         const x = box.x + box.width / 2;
-        await touch([
-          move(x, box.y + box.height * 0.8),
-          { type: 'pointerDown' },
-          move(x, box.y + box.height * 0.25, 250),
-          { type: 'pointerUp' },
-        ]);
+        const foot = Math.min(box.y + box.height, height) - 90;
+        await touch([move(x, foot), { type: 'pointerDown' }, move(x, box.y + 40, 250), { type: 'pointerUp' }]);
         await wait(500);
       }
       return fail(`the list has no "${label}"`);

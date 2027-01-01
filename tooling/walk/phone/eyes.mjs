@@ -98,6 +98,7 @@ export function pane() {
   window.__landed = null;
   return true;
 }
+export const unpane = () => document.getElementById('walk-pane')?.remove();
 export function landed() {
   const l = window.__landed;
   if (l) document.getElementById('walk-pane')?.remove();

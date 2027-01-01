@@ -27,6 +27,7 @@ export async function phoneOf(kind, { say }) {
         await wait(150);
       }
     }
+    await js(eyes.unpane);
     return fail('a touch on the glass never reached the page');
   }
   const onGlass = async ({ x, y }, view) => {
@@ -159,7 +160,9 @@ export async function phoneOf(kind, { say }) {
       }
       device.end?.();
       const { who } = t;
-      return Object.assign(t, await (await import(path.join(to, 'index.mjs'))).phoneOf(kind, { say: print }), { who });
+      const fresh = await (await import(path.join(to, 'index.mjs'))).phoneOf(kind, { say: print });
+      fresh.who = who;
+      return Object.assign(t, fresh);
     },
     who: freshTester(),
     mailedCode,
