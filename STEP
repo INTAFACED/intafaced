@@ -1,5 +1,5 @@
-const p = await home('phone'); await p.draws(30); await p.page.waitForTimeout(8000); await p.draws(30);
+const p = await home('phone'); await p.draws(30); await p.page.waitForTimeout(6000); await p.draws(30);
 await p.page.getByRole('button', { name: 'Pay', exact: true }).click(); await p.page.waitForTimeout(6000); await p.draws(30);
-await p.page.getByRole('button', { name: 'T trader_bb5212355ba5 20:04' }).click(); await p.page.waitForTimeout(5000); await p.draws(30);
+await p.page.locator('button', { hasText: '20:04' }).first().click(); await p.page.waitForTimeout(5000); await p.draws(30);
 await p.snap('o-pay-to');
-return { body: (await p.page.locator('body').innerText()).slice(-500), c: (await kit.pressable(p.page)).slice(0,900) };
+return { body: (await p.page.locator('body').innerText()).slice(-400), c: (await kit.pressable(p.page)).slice(0,900) };
