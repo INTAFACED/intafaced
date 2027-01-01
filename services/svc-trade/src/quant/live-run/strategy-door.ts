@@ -676,9 +676,11 @@ export class StrategyDoor {
     const widest = market ? widestStopAlone(market, parseAmount(orderValue)) : null;
     if (widest === null || compare(parseAmount(stopPercent), widest) <= 0) return;
     const name = symbol.replace(/-PERP$/, '');
-    const wide = `In ${name} only the money set aside for a trade stands behind it, so the exchange can close it by force before a stop at ${stopPercent}% is met`;
+    const wide = `${name} trades on isolated margin, so liquidation can come before a stop loss at ${stopPercent}%`;
     const way =
-      widest === ZERO ? 'No stop is sure to hold there, so choose another market' : `There a stop holds up to ${formatAmount(widest)}%`;
+      widest === ZERO
+        ? 'No stop loss is certain to trigger before liquidation. Choose another market'
+        : `A stop loss works there up to ${formatAmount(widest)}% away`;
     refuse('quant.stop_too_wide', `${wide}. ${way}. Nothing was started`, 409);
   }
 

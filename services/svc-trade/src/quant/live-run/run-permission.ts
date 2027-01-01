@@ -115,7 +115,7 @@ export class RunPermissions {
         permissionNo: noOf(businessKey),
         permissionUntil: intent.validUntil,
       });
-      if (moved) await store.log(r.userId, r.runId, now(), PERMISSION_RENEWED, 'You gave it a new permission to trade, and it goes on.');
+      if (moved) await store.log(r.userId, r.runId, now(), PERMISSION_RENEWED, 'You renewed its trading permission. It continues.');
       return run;
     }
     return r;
