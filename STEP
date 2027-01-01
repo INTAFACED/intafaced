@@ -1,10 +1,12 @@
-print(await t.out(989.69));
-await t.go('/money'); await page.waitForTimeout(6000);
-const top = async (p) => (await p.locator('.m-total').first().innerText({timeout:4000}).catch((e)=>'none: '+e.message.slice(0,60))).replace(/\n+/g,' | ').slice(0,240);
-print('before: '+await top(page));
-const asked = new Map(); 
-page.on('request', r => { const u=new URL(r.url()); if(!u.pathname.startsWith('/api/')) return; const ps=u.pathname.endsWith('/together')?u.searchParams.getAll('ask'):[u.pathname]; for(const p of ps) asked.set(p.split('?')[0],(asked.get(p.split('?')[0])??0)+1); });
-await page.reload(); await page.waitForTimeout(12000);
-print([...asked].map(([a,n])=>a+' '+n).sort().join('\n'));
-await t.go('/'); await page.waitForTimeout(3000);
-print('home: '+(await page.locator('main').first().innerText()).replace(/\n+/g,' | ').slice(0,900));
+const NAMES=['all','pay'];
+const CASES = { all: /.*/, wallet: /embeddedWallet|protectedAccount|onchain|indexer/, pay: /people-pay/, 'wallet+pay': /embeddedWallet|protectedAccount|onchain|indexer|people-pay/ };
+const room = async (path) => { await t.go(path).catch((e)=>print('go '+e.message.slice(0,80))); await page.waitForTimeout(900); };
+const words = async () => { const s=(await page.locator('body').innerText({timeout:4000})).replace(/\n+/g,' | '); const i=s.search(/You (can|could) spend/); return i<0 ? 'no spend line: '+s.slice(0,160) : s.slice(i,i+230); };
+const down = async (re) => { await page.route('**/api/**', async (r) => { const u=new URL(r.request().url()); const no={status:503,json:{code:'unavailable',message:'TEST down'}};
+  if(!u.pathname.endsWith('/together')) return re.test(u.pathname)?r.fulfill(no).catch(()=>{}):r.fallback().catch(()=>{});
+  if(re.source==='.*') return r.fulfill(no).catch(()=>{});
+  const res=await r.fetch().catch(()=>null); if(!res) return r.fulfill(no).catch(()=>{}); const j=await res.json(); u.searchParams.getAll('ask').forEach((a,i)=>{ if(re.test(a)) j.answers[i]={status:503,body:no.json}; }); return r.fulfill({response:res,json:j}).catch(()=>{}); }); };
+await room('/money'); print('up: '+await words());
+for (const name of NAMES) { await down(CASES[name]); let was=''; const from=Date.now();
+  while(Date.now()-from<22000){ const w=await words(); if(w!==was){ print(name+' open +'+Math.round((Date.now()-from)/1000)+'s: '+w); was=w; } await page.waitForTimeout(700); }
+  await page.unroute('**/api/**'); await page.waitForTimeout(3500); }
