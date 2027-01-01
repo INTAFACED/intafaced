@@ -1,5 +1,5 @@
-page.setDefaultTimeout(10000);
-globalThis.txt = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
-globalThis.til = async (p, re, s) => { for (let i = 0; i < s * 4; i++) { const x = await txt(p); if (re.test(x)) return x; await p.waitForTimeout(250); } return 'NOT SEEN ' + (await txt(p)).slice(0, 900); };
-await t.out(500); globalThis.F = await kit.another('phone', 'may'); print('friend @' + F.who.handle);
-await page.bringToFront(); await page.goto(kit.PUBLIC + '/my/card'); const x = await til(page, /[Ss]hare/, 15); print(x.slice(0, 900)); print('BTN ' + (await page.getByRole('button', { name: /share|card/i }).allInnerTexts()).join(' / ').replace(/\n/g, ' '));
+await page.bringToFront(); await page.getByRole('button', { name: 'Share a card' }).click();
+await page.getByLabel('Who pays with it').fill('@' + F.who.handle); await page.getByLabel('Card name').fill('Groceries'); await page.getByLabel('Per day').last().fill('10');
+await page.getByRole('button', { name: 'Continue' }).click(); await page.getByRole('button', { name: 'Share card', exact: true }).click({ timeout: 12000 }).catch(async () => print('no share: ' + (await txt(page)).slice(-600)));
+print('OWNER ' + (/More cards.{0,400}/.exec(await til(page, /Cards you share.{0,80}(Ready|left today|Left today|\$10)/, 30))?.[0] ?? (await txt(page)).slice(-500))); await page.waitForTimeout(4000); print('THEN ' + (/More cards.{0,300}/.exec(await txt(page))?.[0])); await t.snap('shared-card-made');
+const f = F.page; await f.bringToFront(); await f.goto(kit.PUBLIC + '/my/card'); print('FRIEND ' + (/Cards shared with you.{0,250}/.exec(await til(f, /Cards shared with you/, 15))?.[0] ?? (await txt(f)).slice(0, 500)));
