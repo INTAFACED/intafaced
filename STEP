@@ -1,4 +1,10 @@
 const p = await open('phone'), pg = p.page;
-await p.snap('x-how-ph-list');
-await pg.getByRole('button',{name:/^How am I trading\?/}).click(); await pg.waitForTimeout(3000); await p.snap('x-how-ph');
-return (await pg.locator('body').innerText()).slice(-450);
+for (let i=0;i<2;i++){ const c = pg.getByRole('button',{name:'Close this page'}).last(); if (await c.count() && await c.isVisible()) { await c.click(); await pg.waitForTimeout(700);} }
+await page.keyboard.press('Escape');
+const a = await t.long('SOL', 2000, { stop: 152 }).catch(e=>e.message.slice(0,250));
+await page.getByText('Home', {exact:true}).first().click(); await page.waitForTimeout(80000);
+await page.goto('about:blank'); await pg.goto('about:blank');
+await kit.price('SOL', 151.9);
+await new Promise(r=>setTimeout(r,5000));
+await kit.clock('2027-01-02T07:00:00Z');
+return a;
