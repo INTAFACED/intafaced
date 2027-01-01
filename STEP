@@ -1,9 +1,9 @@
-const { a } = mm; const p = a.page; const [, [acc]] = await mm.raw('eth_accounts', []);
-mm.addr = () => acc.toLowerCase();
-const steps = await import('file://' + process.cwd() + '/.walk/tooling/walk/steps.mjs');
-Object.assign(a, steps.everyday(a, () => acc.toLowerCase()));
-print('TRADE', await a.long('ETH', 800)); await a.snap('b8-13-trade');
-await p.reload(); await a.settle(); await kit.wait(3000);
-await a.go('/home'); await kit.wait(3000);
-print('AFTER RELOAD', (await mm.text()).slice(0, 330)); await a.snap('b8-14-reload');
-await mm.card(); print('CARD', await mm.says()); await a.snap('b8-15-card');
+const { a, h } = mm; const p = a.page;
+const x = p.getByRole('dialog').getByRole('button', { name: 'Close' }); if (await kit.vis(x)) await x.click();
+// They lock MetaMask and come back: a new page of the same browser.
+await h.goto(mm.home); await kit.wait(2500); await h.getByTestId('account-options-menu-button').click(); await kit.wait(800); await h.getByTestId('global-menu-lock').click(); await kit.wait(1500);
+await p.goto(kit.PUBLIC + '/home'); await a.settle(); await kit.wait(6000);
+print('BACK, LOCKED:', (await mm.text()).slice(0, 420)); await a.snap('b8-16-back-locked');
+print('accounts while locked', await mm.raw('eth_accounts', []));
+await a.go('/trade/futures'); await kit.wait(2500); print('DESK:', (await mm.text()).slice(0, 260)); await a.snap('b8-17-desk-locked');
+print('CLOSE HALF:', await a.close('ETH', { half: true }).catch((e) => 'FAILED ' + kit.why(e)));
