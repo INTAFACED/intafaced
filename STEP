@@ -13,6 +13,13 @@ const toReview = async (p, coin = 'ETH') => { const pg = p.page, top = () => pg.
 // At once, without waiting for anything as Playwright's click would.
 const raw = async (pg, ms) => { const b = await pg.evaluate(() => { const r = document.querySelector('button.hold').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }); await pg.mouse.move(b.x, b.y); await pg.mouse.down(); await new Promise((r) => setTimeout(r, ms)); await pg.mouse.up(); };
 const dump = async (pg) => (await pg.evaluate(() => window.__log.splice(0))).join('\n');
-// The phone is put away with the review open: the whole browser stands still, and the thumb lands the moment it wakes.
 const p = await open('phone'); const pg = p.page;
-print(Object.keys(kit).filter(k=>/sto|still|sleep|awake|wake|pause|away|freez/i.test(k)).join(' '));
+for (const after of [0, 300]) {
+  await toReview(p); await rec(pg);
+  await pg.evaluate((after) => { Element.prototype.setPointerCapture = () => {}; const b = () => document.querySelector('button.hold'); let was = performance.now();
+    const fire = (type) => { const el = b(); if (!el) return window.__log.push('no button'); const r = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, isPrimary: true, buttons: 1, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 })); };
+    const t = setInterval(() => { const now = performance.now(); if (now - was > 5000) { clearInterval(t); window.__log.push(`WOKE after ${Math.round(now - was)}`); setTimeout(() => { fire('pointerdown'); setTimeout(() => fire('pointerup'), 1500); }, after); } was = now; }, 10); }, after);
+  await kit.rest(); await new Promise((r) => setTimeout(r, 40000)); await kit.wake(); await pg.waitForTimeout(7000);
+  print(`--- thumb ${after} ms after it woke`); print(await dump(pg)); print(kit.bookLine(await kit.venueBook(user))); print(await p.snap('sleep-' + after));
+  const before = kit.bookLine(await kit.venueBook(user)); const h = pg.locator('button.hold').last(); if (await h.count()) { await h.click({ delay: 1200 }); await pg.waitForTimeout(4000); print('SECOND HOLD:', before, '=>', kit.bookLine(await kit.venueBook(user))); }
+}
