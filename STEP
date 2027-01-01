@@ -3,10 +3,8 @@ const eth=async(side)=>{await closeAll(); await t.go('/money'); await page.waitF
 const sent=[]; const on=(r)=>{const m=r.url().match(/embeddedWallet\.(send|open|close|again)/g); if(m) sent.push(...m);}; page.on('request',on);
 const hold=async()=>{const b=page.getByRole('button',{name:/^Hold/}); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); await page.waitForTimeout(22000);};
 const tail=async()=>{const x=await page.locator('body').innerText(); const a=x.indexOf('It lands in'); return x.slice(a, x.indexOf('How it moves', a))};
-const dol=page.locator('button:visible').filter({hasText:/^Dollars$/}).last();
-print(await dol.evaluate(b=>{const p=b.parentElement; return [...p.children].map(c=>c.tagName+' '+(c.getAttribute('aria-label')||c.innerText)).join(' | ')}));
-await dol.evaluate(b=>b.previousElementSibling.click()); await page.waitForTimeout(3000);
-await page.getByRole('textbox',{name:/Amount/}).last().fill('0.000123'); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:/^Review/}).last().click(); await page.waitForTimeout(6000);
-await t.snap('l-eth-review'); let x=await page.locator('body').innerText(); let a=x.indexOf('Send to this address'); print(x.slice(a,a+800));
-print((await page.getByRole('button').allInnerTexts()).filter(s=>/Hold/i.test(s)).join('|'), await page.getByRole('checkbox').count());
+const inp=page.getByPlaceholder(/last four/i); if(await inp.count()) await inp.fill('dEaD'); else await page.getByRole('textbox',{name:/last four|never sent/i}).fill('dEaD');
+await page.waitForTimeout(3000);
+const b=page.getByRole('button',{name:/^Hold to send/}); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2300); await page.mouse.up(); await page.waitForTimeout(30000);
+await t.snap('l-eth-sent'); let x=await page.locator('body').innerText(); const m=x.indexOf('What moved lately'); print(x.slice(m,m+350)); let a=x.indexOf('Your wallet\n'); print(x.slice(a,a+300)); print('sent', sent.join(' '));
+const k=x.indexOf('Your wallet sent it'); print(x.slice(Math.max(0,k-500),k+600));
