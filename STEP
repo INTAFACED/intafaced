@@ -1,35 +1,3 @@
-const p = await home('phone'); const pg=p.page;
-const log=[];
-pg.on('response', async r=>{ const q=r.request(); if(q.method()!=='GET'){ let b=''; try{ b=(await r.text()).slice(0,160) }catch{}; const pd=(q.postData()||'').slice(0,160); log.push(q.method()+' '+new URL(r.url()).pathname+' '+r.status()+' IN '+pd+' OUT '+b); } });
-pg.on('requestfailed', r=>{ if(/venue/.test(r.url())) log.push('FAILED '+r.url().split('/').pop()+' '+r.failure()?.errorText); });
-await pg.getByRole('button',{name:/Ethereum /}).first().click();
-await pg.waitForTimeout(1500);
-await pg.getByRole('button',{name:'Long',exact:true}).click();
-await pg.waitForTimeout(1200);
-await pg.getByRole('button',{name:'Stop entry',exact:true}).click();
-await pg.waitForTimeout(800);
-await pg.locator('input[placeholder="0"]').first().fill('900');
-await pg.waitForTimeout(800);
-await pg.getByRole('button',{name:'Review',exact:true}).click();
-await pg.waitForTimeout(2000);
-const ra0=pg.getByRole('button',{name:'Review again'}); if(await ra0.count()){ await ra0.click(); await pg.waitForTimeout(2500); log.push('--review again on place'); }
-const al=pg.getByRole('button',{name:'Allow trading'}); if(await al.count()){ await al.click(); await pg.waitForTimeout(3000);}
-await pg.getByRole('button',{name:/hold/i}).last().click({delay:2500});
-await pg.waitForTimeout(6000);
-await p.snap('m-placed');
-log.push('--placed');
-await pg.getByRole('button',{name:'Close this page'}).last().click({timeout:4000}).catch(()=>{});
-await pg.waitForTimeout(1000);
-await pg.getByRole('button',{name:/Buy 0\.2955/}).first().click();
-await pg.waitForTimeout(1200);
-await pg.getByRole('button',{name:'+2%'}).click();
-await pg.waitForTimeout(600);
-await pg.getByRole('button',{name:/Review the new price/}).click();
-await pg.waitForTimeout(2500);
-const ra=pg.getByRole('button',{name:'Review again'}); if(await ra.count()){ log.push('--review again on move: '+(await pg.locator('[role=dialog]').last().innerText()).slice(0,300)); await ra.click(); await pg.waitForTimeout(2500); }
-const al2=pg.getByRole('button',{name:'Allow trading'}); if(await al2.count()){ await al2.click(); await pg.waitForTimeout(3000); }
-await pg.getByRole('button',{name:/hold/i}).last().click({delay:2500});
-await pg.waitForTimeout(12000);
-await p.snap('m-moved');
-const book=await kit.venueBook(user);
-return log.join('\n')+'\n'+JSON.stringify(book.orders.filter(o=>o.symbol==='ETH-PERP').slice(-4).map(o=>[o.side,o.amount,o.trigger?.price,o.status,o.cancelReason]));
+const p0 = await home('phone'); await p0.page.close().catch(()=>{});
+const p = await home('phone'); 
+return String(p.page.isClosed())+' '+(p.page===p0.page);
