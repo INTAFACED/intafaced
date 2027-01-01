@@ -1,9 +1,10 @@
 /** The main key itself: where it is, and how it gets to a new phone while the old one still works. Then no friend has to do anything. */
 import { useState, type JSX } from 'react';
+import { someRead } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Known, Refused } from '../../../plug.ts';
 import type { Account, MainKey as Key, Request } from '../../../plug/protected.ts';
-import { NEVER, useKnown, usePlug } from '../../columns/kit.tsx';
+import { NEVER, useKnown, usePlug, useSomeRead } from '../../columns/kit.tsx';
 import type { Act } from '../../columns/trail.ts';
 import { Press } from '../bits.tsx';
 import { linkHandOver } from './ends.ts';
@@ -62,12 +63,11 @@ function notThis(key: string, { owner, next }: Account): string | null {
   const coming = next ? `, and ${short(next.key)} asks to take it over` : '';
   return `That is another main key, ${short(key)}. This account listens to ${short(owner)}${coming}. If your device offers more than one, take ${next ? 'one of these' : 'the other'}.`;
 }
-const listOf = <T,>(now: Known<readonly T[]>): readonly T[] => ('value' in now ? now.value : []);
 /** That nothing belongs to a key is only said when both were read whole just now. Whoever came back with it would put it away for good. */
 function foundWords(key: string, all: Known<readonly Account[]>, asked: Known<readonly Request[]>): string {
-  const one = listOf(all).find(({ owner, next }) => same(owner, key) || same(next?.key, key));
+  const one = someRead(all).find(({ owner, next }) => same(owner, key) || same(next?.key, key));
   if (one) return `It is the key of ${one.name ?? 'your account'}, ${short(one.address)}.`;
-  if (listOf(asked).some(({ newKey }) => same(newKey, key)))
+  if (someRead(asked).some(({ newKey }) => same(newKey, key)))
     return `With the main key ${short(key)} you asked your friends to bring you back. Go on under “I lost my main key”.`;
   return all.is !== 'known' || asked.is !== 'known'
     ? `The main key ${short(key)} is here. What it belongs to can’t be read yet. Keep it, and look again in a moment.`
@@ -111,7 +111,7 @@ export function MainKey({ account, phone }: { account: Account; phone: boolean }
   const part = usePlug().protected,
     key = useKnown(part?.key) ?? null,
     onlySigns = useKnown(part?.offer)?.onlySigns === true,
-    more = (useKnown(part?.accounts) ?? []).some((one) => one.key === 'main' && one.address !== account.address),
+    more = useSomeRead(part?.accounts).some((one) => one.key === 'main' && one.address !== account.address),
     [busy, setBusy] = useState(false),
     [said, say] = useState<Refused | null>(null);
   if (account.key === 'wallet, closed')

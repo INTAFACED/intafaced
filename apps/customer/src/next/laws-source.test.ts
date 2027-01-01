@@ -11938,6 +11938,35 @@ ui/you/form.tsx
   Prove() useOn#1 → value
   press=<Press → next.to | to
   …Change password Try again One moment… One moment… One mo → takes
+ui/you/kept/hand-over.tsx
+  , the one your new phone shows now. It counts after → waits
+  =asked → to
+  The account goes to the main key → to
+  …Now open “Protected money” on your new phone and take it ove → address
+ui/you/kept/helping.tsx
+  From # it can take the account → next.from
+  Their account → account
+  You can ask for the account from → from
+  onChange=What you call them → target.value | target
+  …you help, and you are the heir you are the heir you help on  → address
+ui/you/kept/index.tsx
+  .need → need
+  =here → here
+  =why → here
+  waits=<Ends → waits
+  waits=<NotCovered → waits
+ui/you/kept/main-key.tsx
+  , and # asks to take it over → key
+  . The account opens for your new one, #. If your device offers m → key
+  . This account listens to # → owner
+  That is another main key, #. This account listens to → key
+  The main key # is here, and no protecte → key
+  The main key # is here. What it belongs → key
+  With the main key # you asked your friends t → key
+  Your new main key → address
+  foundWords() short#0 → address
+  main key, #. The account opens for y → key
+  quiet=<Press → from
 ui/you/kept/money.tsx
   # can take it over until → key
   # is to have it → key
@@ -11966,6 +11995,62 @@ ui/you/kept/money.tsx
   onChange=Which coin → target.value | target
   waits=<NotCovered → waits
   …Not everything about this account could be read, so a coin o → inside
+ui/you/kept/order.tsx
+  =send → result | waits
+  Account → at
+  It counts after #. Until then you can stop → waits
+  The network takes at most → fee.amount | fee ×2
+  You can take it after #. One press of theirs unt → waits
+  Your new key can take the account after #. → waits
+  gives your main key up to # → gift.amount
+ui/you/kept/rescue.tsx
+  # a day can leave → byMainKey.aDay
+  # a day is the most, and w → byMainKey.aDay
+  # more → needed ×2
+  # of your → needed ×2
+  # of → needed
+  , theirs from → against.from | against
+  , unless # friends have signed befo → needed
+  , unless # friends sign for your ne → needed
+  .length → needed ×2 | round#0:waits
+  .opens → from
+  .waits → waits
+  =days → max·1 | round#0:waits
+  =first → from
+  =needed → need
+  =pastOf → max·0 | max#1:waits
+  =sum → of
+  Circle() short#0 → address
+  First # friends sign, → needed
+  Friends of yours named the key #, and it isn’t one we kno → against.key | against
+  From # it can take the account → against.from | against
+  Hand it in now. From then on nothing leaves for → waits
+  It still pays, up to # a day, until your friend → byMainKey.aDay
+  It takes # of → needed
+  Once # of them have signed, the → needed
+  Other friends or a higher limit wait # too, and end when yours → waits
+  Until # of → needed
+  Whoever has your key can take # a day, and everything → byMainKey.aDay
+  Yours with a new key → inside
+  before. From then on nothing leaves for #, and that key can’t stop → waits
+  can leave today, and → byMainKey.aDay
+  have. Then nothing leaves for #. Then it is yours. → waits
+  in # → waits
+  of → needed ×2
+  onChange=The address of your protected account → target.value | target
+  stays as it is. Then nothing leaves for #, so that there is time t → waits
+  the most, and whatever is bigger waits #. → waits
+  …, by any key → waits
+  …can leave today, and every day after until your friends have → byMainKey.today
+  …is all the time you have. After that everything can leave, # → waits
+  …nothing leaves → waits
+  …signed not yet → address
+  …yours → inside
+ui/you/kept/which.tsx
+  =comesHere → next.by
+  =friendsBring → next.by
+  Which account → inside
+  something waits can come to this device → address
 ui/you/left.ts
   # at → amount
   # for → amount
@@ -12560,7 +12645,14 @@ ui/wallet/index.tsx → 2 | 1
 ui/you/begin.tsx → 0 | 2
 ui/you/closing.tsx → 0 | 2
 ui/you/form.tsx → 1 | 3
-ui/you/kept/money.tsx → 1 | 9
+ui/you/kept/hand-over.tsx → 2 | 0
+ui/you/kept/helping.tsx → 0 | 1
+ui/you/kept/index.tsx → 3 | 1
+ui/you/kept/main-key.tsx → 2 | 1
+ui/you/kept/money.tsx → 5 | 8
+ui/you/kept/order.tsx → 2 | 0
+ui/you/kept/rescue.tsx → 8 | 4
+ui/you/kept/which.tsx → 4 | 0
 ui/you/left.ts → 25 | 10
 ui/you/letters.tsx → 4 | 2
 ui/you/new-mark.tsx → 1 | 0
