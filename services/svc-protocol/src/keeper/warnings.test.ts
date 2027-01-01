@@ -296,6 +296,36 @@ describe('who is told', () => {
       ['daily_changed', true],
     ]);
   });
+  // Catches: "Everyday wallet changed" after a recovery that named the same one again, and a second alarm for what the new main key did (1 Jan 2027).
+  it('tells of another everyday wallet only when it is another one', async () => {
+    const { world, warnings, happens } = setup();
+    const w = warnings();
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE });
+    const taken = (block: bigint, daily: Address) =>
+      (['OwnerChanged', 'DailySet'] as const).forEach((name, i) =>
+        world.logs.push({ name, args: { safe: MINE, daily }, block, key: `0xtake${block}:${i}` }),
+      );
+    // The account has at(8) all the while, as far as this chain tells.
+    taken(110n, at(8));
+    taken(120n, zeroAddress);
+    world.block = 130n;
+    await w.tick();
+    expect(world.said.map((one) => one.warning)).toEqual(['owner_changed', 'owner_changed']);
+    // Another one is told, also when it goes back within one block, and so is none at all outside a recovery.
+    happens('DailySet', { safe: MINE, daily: at(66) }, 140n);
+    world.logs.push({ name: 'DailySet', args: { safe: MINE, daily: at(8) }, block: 140n, key: '0xback:0' });
+    happens('DailySet', { safe: MINE, daily: zeroAddress }, 150n);
+    taken(160n, at(67));
+    world.block = 170n;
+    await w.tick();
+    expect(world.said.slice(2).map((one) => one.warning)).toEqual([
+      'daily_changed',
+      'daily_changed',
+      'daily_changed',
+      'owner_changed',
+      'daily_changed',
+    ]);
+  });
   it('says nothing about what happened before somebody began to follow', async () => {
     const { world, store, warnings, happens } = setup();
     happens('DailySet', { safe: MINE }, 100n);

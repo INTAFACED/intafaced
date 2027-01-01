@@ -1790,7 +1790,9 @@ live/money/lots.ts
 live/money/months-kept.ts
   .months → value
 live/money/months-savings.ts
+  =from → to
   =point → value
+  madeWithout() dec#0 → savings
 live/money/months-spending.ts
   .fees → sub#0:fees | sub#1:fees | fees
   .in → add#0:net | add#1:gone
@@ -2113,14 +2115,13 @@ live/money/stands.ts
   =trading → trading ×2
   createStands() → value
 live/money/statements.ts
-  .from → to
   .holdings → value
   .months → value
-  .moved → value.moved | value
+  .moved → value.moved ×2 | value ×2
+  .opening → value
   .past → value
   .said → value
   .why → value ×3
-  =began → value
   =counted → value
   =lies → value ×2 | worth
   =paper → value ×2
@@ -6299,6 +6300,7 @@ ui/desk/Review.tsx
   =asked → stop | cover.stop | exits.stop ×2
   =at → to | stop ×2
   =bare → value | bare
+  =between → result
   =canEdit → percent
   =changedPosition → size ×2
   =checking → trigger ×2
@@ -13058,6 +13060,11 @@ ui/you/form.tsx
   Prove() useOn#1 → value
   press=<Press → next.to | to
   …Change password Try again One moment… One moment… → takes
+ui/you/kept/friend.tsx
+  =isPast → result
+  From # the new key can take the → from
+  The account → account ×2
+  of → need
 ui/you/kept/hand-over.tsx
   , the one your new phone shows now. You confirm it in → waits
   =asked → to
@@ -13128,19 +13135,24 @@ ui/you/kept/protect.tsx
   .dollarsADay → aDay
   .need → need
   .silence → waits
+  =others → here
   =typing → dollarsADay
   A stolen everyday wallet gets → cash·0 | dollarsADay
   It was → heir.address
+  Let withdraw up to a day → cash·0 | dollarsADay
+  Let → named
   No name → address
   Setting() useState#0 → aDay | dollarsADay
   Their wallet is → who.address
   can ask for it once your main key was silent for → waits
   on=Daily limit → dollarsADay
   onChange=#: #the address of their wallet# Your heir A friend their @n → target.value | target
+  onChange=<input → target
   onChange=What you call your heir What you call them → target.value | target
   say=Daily limit → cash·0 ×2 | x ×2
   waits=<Ends → waits ×2
   waits=<NotCovered → waits ×3
+  withdraw up to → cash·0 | dollarsADay
 ui/you/kept/rescue.tsx
   # a day can leave → byMainKey.aDay
   # a day is the most, and w → byMainKey.aDay
@@ -13167,6 +13179,7 @@ ui/you/kept/rescue.tsx
   It takes # of → needed
   Once # of them have signed, the → needed
   Other friends or a higher limit wait # too, and end when yours → waits
+  This account has another main key now, → owner
   Until # of → needed
   Whoever has your key can take # a day, and everything → byMainKey.aDay
   Yours with a new key → inside
@@ -13185,6 +13198,7 @@ ui/you/kept/rescue.tsx
   …signed not yet → address
   …yours → inside
 ui/you/kept/said.ts
+  # is your everyday wallet → everyday
   . To one address: # → many·18 | perPayee
   .amount → amount
   .to → to ×3
@@ -13406,7 +13420,7 @@ live/money/savings.ts → 16 | 3
 live/money/settled.ts → 4 | 1
 live/money/spent.ts → 1 | 3
 live/money/stands.ts → 12 | 2
-live/money/statements.ts → 15 | 7
+live/money/statements.ts → 16 | 7
 live/money/tax-file.ts → 1 | 5
 live/money/tax-report.feature.ts → 0 | 1
 live/money/then.ts → 130 | 36
@@ -13616,7 +13630,7 @@ ui/desk/FirstTrade.tsx → 4 | 3
 ui/desk/Guards.tsx → 0 | 1
 ui/desk/LeftToday.tsx → 2 | 2
 ui/desk/Moved.tsx → 2 | 2
-ui/desk/Review.tsx → 38 | 39
+ui/desk/Review.tsx → 40 | 39
 ui/desk/after/Away.tsx → 4 | 1
 ui/desk/after/Holding.tsx → 1 | 0
 ui/desk/after/Line.tsx → 2 | 2
@@ -13882,13 +13896,14 @@ ui/wallet/ways.tsx → 0 | 1
 ui/you/begin.tsx → 0 | 2
 ui/you/closing.tsx → 0 | 2
 ui/you/form.tsx → 1 | 4
+ui/you/kept/friend.tsx → 0 | 3
 ui/you/kept/hand-over.tsx → 2 | 0
 ui/you/kept/helping.tsx → 0 | 1
 ui/you/kept/index.tsx → 3 | 1
 ui/you/kept/main-key.tsx → 2 | 1
 ui/you/kept/money.tsx → 5 | 8
 ui/you/kept/order.tsx → 2 | 0
-ui/you/kept/protect.tsx → 0 | 2
+ui/you/kept/protect.tsx → 0 | 3
 ui/you/kept/reach.tsx → 2 | 2
 ui/you/kept/rescue.tsx → 8 | 4
 ui/you/kept/said.ts → 0 | 2
