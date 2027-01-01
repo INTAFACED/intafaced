@@ -1,6 +1,4 @@
-await t.go('/money');
-await page.getByRole('button', { name: 'Buy' }).first().click();
-await t.draws?.(5);
+await page.getByRole('textbox', { name: /You pay/ }).fill('3000');
 await page.waitForTimeout(1500);
-await t.snap('02-buy');
+await t.snap('03-buy-filled');
 return (await kit.pressable(page));
