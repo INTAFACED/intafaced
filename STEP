@@ -1,9 +1,8 @@
-await page.getByRole('button',{name:'Turn on savings'}).click(); await page.waitForTimeout(5000);
-const c = page.getByRole('button',{name:/^(Confirm|Hold)/}).first(); if (await c.count()) { const b=await c.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2600); await page.mouse.up(); }
-await page.waitForTimeout(25000);
-await t.snap('l2-savings-on');
-const a = (await page.locator('body').innerText()).split('Activity\nDesk').pop().slice(0,900);
-await t.go('/money'); await page.waitForTimeout(10000);
-await t.snap('l2-money-savings');
-const b = await page.locator('body').innerText();
-return a+'\n=== MONEY\n'+b.split('Activity\nDesk').pop().slice(0,700)+'\n'+JSON.stringify(b.match(/[^\n]*(Savings|Your wallet|in all|You have now)[^\n]*(\n\$[\d,.]+)?/gi));
+const b0 = await page.locator('body').innerText();
+const tot = (b0.match(/Everything you have\n\$[\d,.]+/)||[])[0];
+const ph = await home('phone');
+await ph.go('/money').catch(()=>{}); await ph.page.waitForTimeout(3000);
+await ph.page.getByRole('button',{name:'Pay',exact:true}).first().click(); await ph.page.waitForTimeout(7000);
+await ph.snap('phone2-pay-before');
+const line = async()=> ((await ph.page.locator('body').innerText()).match(/[^\n]*\$[\d,.]+ (in your wallet|you can spend|in savings|can be spent|to spend)[^\n]*|You can spend[^\n]*\n\$[\d,.]+/gi)||[]).slice(0,4);
+return tot+' | '+JSON.stringify(await line())+'\n'+(await ph.page.locator('body').innerText()).slice(-700);
