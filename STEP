@@ -1,6 +1,5 @@
-t = await open('phone'); const p=t.page; await p.waitForTimeout(1000);
-await t.ask('buy sol $600 in 3 steps from 59 to 57 stop 55.86'); await p.waitForTimeout(2000);
-await p.keyboard.press('Enter'); await p.waitForTimeout(4000); await t.snap('ladder-review2');
+t = await open('phone'); const p=t.page; 
+await p.getByRole('button',{name:'Allow trading'}).click(); await p.waitForTimeout(9000); await t.snap('ladder-allowed');
 const a=(await p.locator('body').innerText()).replace(/\n+/g,' · ');
-const btns=(await p.locator('button:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').trim()+(e.getAttribute('aria-disabled')==='true'||e.disabled?' (off)':'')).filter(Boolean))).slice(-5).join(' | ');
+const btns=(await p.locator('button:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').trim()+(e.getAttribute('aria-disabled')==='true'||e.disabled?' (off)':'')).filter(Boolean))).slice(-6).join(' | ');
 return {a: a.slice(a.indexOf('Long SOL with'), a.indexOf('Long SOL with')+900), btns};
