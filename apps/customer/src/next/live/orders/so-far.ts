@@ -132,7 +132,7 @@ function walkSymbol(symbol: string, fills: readonly VenueFill[], payments: reado
   // Pass 1 (fills only): find when the open trade began and the latest fill of any prior trade on this market.
   let openedAt: number | null = null;
   let heldCheck: Amount | null = null;
-  // The latest fill of any other trade, by its side: only one of the same side can share a day's funding with the open one.
+  // The latest fill of any other trade, by its side: one of the same side could have paid a day's sum with as many hours instead of the open one.
   const lastPrior = { long: Number.NEGATIVE_INFINITY, short: Number.NEGATIVE_INFINITY };
   const prior = (time: number, before: Amount) => {
     if (before >= ZERO) lastPrior.long = time;

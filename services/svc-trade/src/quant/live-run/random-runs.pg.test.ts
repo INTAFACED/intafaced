@@ -76,7 +76,7 @@ const ABOUT = [
  * Told each time. Two for each of: "off" while one trades, a strategy that was never asked, a day that is over and begins again, and a trade that is
  * closed by force before its stop. The last one waited for ever for a process that it held up itself.
  */
-const FAILED = [45, 93, 142, 190, 455, 479, 80_160_008, 80_160_060, 70_960_219];
+const FAILED = [45, 93, 142, 190, 455, 479, 80_160_008, 80_160_060, 70_960_219, 42_020_330_007];
 /** Three times as many: a few stories can by chance hold too little of one thing. A number says what happens only until the stories change. */
 const SEEDS = storySeeds({ count: 3 * RUNS, from: process.env.SEED, failed: FAILED, about: ABOUT });
 const STEPS = Number(process.env.STEPS ?? 35);

@@ -32,7 +32,8 @@ export function LeftToday() {
       ) : cmp(left, '0') <= 0 ? (
         'Day limit reached'
       ) : (
-        'Day limit · ' + cash(left) + ' left'
+        // The day of a limit ends at midnight UTC, which is another hour on the person's own clock.
+        'Day limit · ' + cash(left) + ' left until ' + moment(today.until, now)
       )}
     </button>
   );

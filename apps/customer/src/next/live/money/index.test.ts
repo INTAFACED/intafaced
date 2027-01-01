@@ -891,12 +891,13 @@ describe('whose money it is', () => {
       value: { coins: place('USDC', amount), leaves: '1000', stays: false, apart: [], positions: [], orders: [] },
       at,
     });
-    let exchange: string | null = 'INTAFACED';
+    let exchange: string | null = 'Hyperliquid';
     const seen = (spending: unknown, between: unknown = { value: [], at }, trading: unknown = lies('1000')) =>
       ({
         value: {
           address: '0xann',
           exchange,
+          yours: exchange !== null,
           trading,
           wallet: [],
           spending,
@@ -917,10 +918,12 @@ describe('whose money it is', () => {
     expect('late' in stands).toBe(false);
     // who keeps the money is one name: never a stand-in first, and never gone again while the exchange doesn't say it (the beta, 25 Dec 2026)
     const keeper = (one: ReturnType<typeof say>) => 'value' in one && one.value.places.find((p) => p.where === 'trading')!.keptBy;
+    const yours = (one: ReturnType<typeof say>) => 'value' in one && one.value.places.find((p) => p.where === 'trading')!.yours;
     exchange = null;
-    expect(keeper(say('ann', seen(silent)))).toBe('INTAFACED');
+    expect(keeper(say('ann', seen(silent)))).toBe('Hyperliquid');
+    expect(yours(say('ann', seen(silent)))).toBe(true);
     expect(keeper(createStands()('ann', seen(silent)))).toBe('');
-    exchange = 'INTAFACED';
+    exchange = 'Hyperliquid';
 
     // 500 on its way: while nobody says whether it arrived it isn't in the rows, and the total doesn't fall by it. Nor does it stand there twice
     // when it did arrive and trading goes silent as well
@@ -3150,6 +3153,24 @@ describe('whose money it is', () => {
     expect(change('1W', 'trading').read()).toMatchObject({ value: { deposits: '1000', trading: '20.5', to: '1020.5' } });
     // it left nothing of theirs: with it on its way there everything is as much as before
     expect(change('1W', 'everything').read()).toMatchObject({ value: { deposits: '1500', trading: '20.5', to: '1520.5' } });
+  });
+  // Catches: "Kept by INTAFACED" over money that only its owner can take out, and "Only you can take it out" where nothing can leave at all.
+  it('says that only they can take money out of trading, where it can leave', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    beside('0xann');
+    const { moneyWith } = await load('./rooms');
+    const trading = () => {
+      const places = moneyWith().places.read();
+      return places.is === 'known' ? places.value.find((p) => p.where === 'trading') : places;
+    };
+    expect(trading()).toMatchObject({ keptBy: '', yours: true });
+    const { up } = w.venueStatus.read() as { up: object };
+    w.venueStatus.set({ up: { ...up, deposit: null }, closed: null });
+    expect(trading()).toMatchObject({ keptBy: '' });
+    expect(trading()).not.toHaveProperty('yours');
+    w.venueStatus.set({ up: { ...up, venue: { id: 'v', displayName: 'Hyperliquid' } }, closed: null });
+    expect(trading()).toMatchObject({ keptBy: 'Hyperliquid', yours: true });
   });
   // Catches: $100 on its way to their own wallet missing from the total, and a month that began $100 lower, until the exchange's list told of it.
   it('counts what this browser just withdrew before any list tells of it, and once when it does', async () => {
