@@ -55,8 +55,12 @@ export interface More {
 const ROUND = '50';
 /** Only a bill that fits into it twice: otherwise it wouldn't last for the next one. */
 const SMALL = '25';
+/** A coin that is withdrawn to the wallet is a move from there too, and no dollars for a bill. */
 const isOut = (m: Move, into: From): boolean =>
-  m.from.where === 'trading' && m.to.where === into && (m.state === 'moving' || m.state === 'asking' || m.state === 'needs you');
+  m.asset === 'USDC' &&
+  m.from.where === 'trading' &&
+  m.to.where === into &&
+  (m.state === 'moving' || m.state === 'asking' || m.state === 'needs you');
 /** What their safe money still lacks outside Trading. Null: nobody can say. */
 function useSafeLacks({ safeMoney }: Plug): Dec | null {
   const now = known(useLive(safeMoney?.status ?? NOT_YET));

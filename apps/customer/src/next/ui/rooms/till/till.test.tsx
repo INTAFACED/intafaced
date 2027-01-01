@@ -356,7 +356,9 @@ it('fills the wallet from Trading for a sale, and offers no card that draws on a
       moves = { is: 'known', value: value as Move[], at: 2 };
       for (const f of told) f();
     });
-  await turn([{ id: 'm', from: { where: 'trading' }, to: { where: 'wallet' }, state: 'moving', arrives: '3.5' } as Partial<Move>]);
+  await turn([
+    { id: 'm', asset: 'USDC', from: { where: 'trading' }, to: { where: 'wallet' }, state: 'moving', arrives: '3.5' } as Partial<Move>,
+  ]);
   expect(host.textContent).toContain('on its way from Trading');
   expect(button('Move $4.50 from Trading')).toBeUndefined();
   // It landed, and the wallet stands there as it was read before.

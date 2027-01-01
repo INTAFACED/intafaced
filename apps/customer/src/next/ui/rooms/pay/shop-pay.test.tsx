@@ -150,7 +150,9 @@ it('shows somebody without money in Spending the whole bill, and brings just wha
   expect(page.bring).toHaveBeenLastCalledWith({ k: 'shift', from: 'trading', to: 'spending', amount: '3.43' });
   expect(preview).toHaveBeenLastCalledWith(expect.objectContaining({ amount: '3.43', to: 'spending' }));
   // On its way: nobody is asked to bring it again.
-  await turn([{ id: 'm', from: { where: 'trading' }, to: { where: 'spending' }, state: 'moving', arrives: '2.43' } as Partial<Move>]);
+  await turn([
+    { id: 'm', asset: 'USDC', from: { where: 'trading' }, to: { where: 'spending' }, state: 'moving', arrives: '2.43' } as Partial<Move>,
+  ]);
   expect(page.text()).toContain('$2.43 is on its way from Trading');
   expect(page.text()).not.toContain('Move $3.43');
   // It came: back to the same bill, ready to be paid.
@@ -196,14 +198,16 @@ it('offers $50 in the same move, and nothing more once either of the two was sen
     expect(page.text()).not.toContain('Move $3.43');
   };
   for (const state of ['needs you', 'moving', 'asking'] as const) {
-    await turn([{ id: 'm', from: { where: 'trading' }, to: { where: 'spending' }, state, arrives: '50' } as Partial<Move>]);
+    await turn([{ id: 'm', asset: 'USDC', from: { where: 'trading' }, to: { where: 'spending' }, state, arrives: '50' } as Partial<Move>]);
     gone();
     expect(page.text()).toContain('View transfer');
   }
   // It landed, and the bill still stands there as it was read before: what it lacked then is offered to nobody again.
   let tell: (price: Awaited<ReturnType<BankPart['quote']>>) => void = () => undefined;
   answer = () => new Promise((done) => (tell = done));
-  await turn([{ id: 'm', from: { where: 'trading' }, to: { where: 'spending' }, state: 'arrived', arrives: '50' } as Partial<Move>]);
+  await turn([
+    { id: 'm', asset: 'USDC', from: { where: 'trading' }, to: { where: 'spending' }, state: 'arrived', arrives: '50' } as Partial<Move>,
+  ]);
   gone();
   expect(page.text()).toContain('Checking the bill…');
   expect(page.text()).not.toContain('short');
@@ -596,7 +600,15 @@ it('brings what the wallet lacks from Trading, to the wallet, once', async () =>
   expect(page.bring).toHaveBeenLastCalledWith({ k: 'shift', from: 'trading', to: 'wallet', amount: '51' });
   await act(async () => page.press('Move $2.43 from Trading'));
   expect(page.bring).toHaveBeenLastCalledWith({ k: 'shift', from: 'trading', to: 'wallet', amount: '2.43' });
-  await turn([{ id: 'm', from: { where: 'trading' }, to: { where: 'wallet' }, state: 'moving', arrives: '1.43' } as Partial<Move>]);
+  // A coin on its way there is no money for the bill.
+  await turn([
+    { id: 'c', asset: 'BTC', from: { where: 'trading' }, to: { where: 'wallet' }, state: 'moving', arrives: '0.5' } as Partial<Move>,
+  ]);
+  expect(page.text()).toContain('Move $2.43 from Trading');
+  expect(page.text()).not.toContain('on its way');
+  await turn([
+    { id: 'm', asset: 'USDC', from: { where: 'trading' }, to: { where: 'wallet' }, state: 'moving', arrives: '1.43' } as Partial<Move>,
+  ]);
   expect(page.text()).toContain('$1.43 is on its way from Trading');
   expect(page.text()).not.toContain('Move $2.43');
   // It landed, and the wallet stands there as it was read before.
