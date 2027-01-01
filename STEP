@@ -1,6 +1,16 @@
 const ph = await home('phone'), p = ph.page; const s=(ms)=>p.waitForTimeout(ms);
-const hb=p.getByRole('button',{name:/^Hold to|Hold/}).last(); const b=await hb.boundingBox(); print(JSON.stringify(b), await hb.innerText());
 const cdp = await p.context().newCDPSession(p); const T=(type,pts)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:pts.map(([x,y],id)=>({x,y,id}))});
-await T('touchStart',[[b.x+b.width/2,b.y+b.height/2]]); await s(2500); await T('touchEnd',[]); await s(4000); await ph.snap('q5-sent');
+await p.goto('/coin/BTC'); await p.locator('.finger.study').waitFor(); await s(2500);
+const b=await p.locator('.finger.study').boundingBox(), x=b.x+150, y=b.y+150;
+await p.evaluate(()=>{window.E=[];const el=document.querySelector('.finger.study');for(const k of ['touchstart','touchmove','touchend','touchcancel'])el.addEventListener(k,e=>E.push(k.slice(5)+Math.round(e.timeStamp)+'/'+Math.round(performance.now())+(e.defaultPrevented?'p':'')+(el.dataset.on!==undefined?'R':'')+Math.round((e.touches[0]??e.changedTouches[0]).clientX)))});
+const sw=async([x,y],[X,Y],ms,n=20)=>{await T('touchStart',[[x,y]]);for(let i=1;i<=n;i++){await T('touchMove',[[x+(X-x)*i/n,y+(Y-y)*i/n]]);await s(ms/n)}await T('touchEnd',[])};
+await sw([x-60,y],[x+150,y],250); await s(1200); print('away', await p.locator('.st-now').count(), await p.evaluate(()=>E.join(' ')));
+if(await p.locator('.st-now').count()) {await p.locator('.st-now').tap(); await s(900);}
+await T('touchStart',[[x,y]]); await s(420); for(let i=1;i<=12;i++){await T('touchMove',[[x,y+i*6]]);await s(20)} await T('touchEnd',[]); await s(900);
+await p.locator('.c-acts .act').first().tap(); await s(1500);
+await p.getByRole('button',{name:'Allow trading'}).tap(); await s(5000); await ph.snap('q4');
+print(await p.locator('.sh button:visible').allInnerTexts().then(a=>a.slice(-4)));
+const hb=p.locator('.sh button:visible',{hasText:/Hold/}).last(); const h=await hb.boundingBox();
+await T('touchStart',[[h.x+h.width/2,h.y+h.height/2]]); await s(2500); await T('touchEnd',[]); await s(4000); await ph.snap('q5');
 print(await p.evaluate(()=>[...document.querySelectorAll('.sh')].at(-1)?.innerText.replace(/\s+/g,' ').slice(0,300))); print('after', kit.bookLine(await kit.venueBook(user)));
-await p.goto('/coin/BTC'); await p.locator('.finger.study').waitFor(); await s(2500); await ph.snap('q6-chart');
+await p.goto('/coin/BTC'); await p.locator('.finger.study').waitFor(); await s(2500); await ph.snap('q6');
