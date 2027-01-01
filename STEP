@@ -1,11 +1,8 @@
-await t.page.keyboard.press('Escape'); await t.page.keyboard.press('Escape');
-// chart counts
-const layout = t.page.getByRole('button', { name: /chart/i }).filter({ visible: true });
-print('chart buttons', (await layout.evaluateAll((l) => l.map((e) => e.getAttribute('aria-label') || e.innerText))).join(' / ').slice(0, 600));
-const cv = await t.page.locator('canvas').evaluateAll((l) => l.map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(','); }));
-print('canvases', cv.slice(0, 6).join(' | '));
-const box = await t.page.locator('canvas').first().boundingBox();
-await t.page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.25); await t.page.waitForTimeout(700); await t.snap('chart-point-above');
-print('above', (await t.page.locator('.pointActions').first().innerText().catch(() => 'none')).replace(/\n/g, ' | '));
-await t.page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.25, { button: 'right' }); await t.page.waitForTimeout(600); await t.snap('chart-menu');
-print('menu', (await t.page.locator('.pointActions').first().innerText().catch(() => 'none')).replace(/\n/g, ' | '), '||', (await t.page.locator('[popover]:popover-open, [role=menu]').last().innerText().catch(() => 'none')).replace(/\n/g, ' | ').slice(0, 500));
+await t.page.keyboard.press('Escape');
+const b = await t.page.locator('canvas').first().boundingBox();
+const point = async (fy, name) => { await t.page.mouse.move(b.x + b.width * 0.35, b.y + b.height * 0.5); await t.page.mouse.move(b.x + b.width * 0.55, b.y + b.height * fy, { steps: 12 }); await t.page.waitForTimeout(1500); await t.snap(name); print(name, (await t.page.locator('.atPointer').first().innerText().catch(() => 'none')).replace(/\n/g, ' | ')); };
+await point(0.25, 'point-above'); await point(0.72, 'point-below');
+await t.page.getByRole('button', { name: /^How many charts/ }).click(); await t.page.waitForTimeout(400);
+print('counts', (await t.page.locator(':popover-open').last().innerText().catch(() => 'none')).replace(/\n/g, ' ')); await t.snap('charts-menu');
+await t.page.locator(':popover-open').last().getByText('5', { exact: true }).first().click().catch((e) => print(String(e).slice(0, 200))); await t.page.waitForTimeout(1500); await t.snap('five-charts');
+print('charts now', (await t.page.getByRole('button', { name: /^How many charts/ }).getAttribute('aria-label')));
