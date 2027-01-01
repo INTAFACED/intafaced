@@ -1,4 +1,10 @@
-const c = await page.locator('canvas[aria-label^="BTC chart"]').first().boundingBox(); await page.mouse.click(c.x + 200, c.y + 180); await page.keyboard.press('Escape');
-await page.mouse.move(1150, 219, { steps: 3 }); await page.waitForTimeout(300); print(await page.evaluate(() => { let e = document.elementFromPoint(1150, 219); return [e.tagName, getComputedStyle(e).cursor, e.className].join(); }));
-await page.mouse.move(1205, 222, { steps: 3 }); await page.waitForTimeout(200); await page.mouse.down(); await page.mouse.move(1205, 232, { steps: 6 }); await page.waitForTimeout(400); print(await t.snap('dragging')); await page.mouse.up(); await page.waitForTimeout(1500); print(await t.snap('review'));
-print((await page.evaluate(() => [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],aside')].map(d => d.innerText.replace(/\n+/g, ' ; ').slice(0, 400)).filter(Boolean).join('##'))));
+const words = () => page.evaluate(() => [...document.querySelectorAll('dialog[open],[role=dialog]')].map(d => d.innerText.replace(/\n+/g, ' ; ').slice(0, 130)).filter(Boolean).join('##'));
+const shut = async () => { for (let i = 0; i < 3; i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(200); } };
+const label = async () => { const b = page.getByRole('button', { name: /^Stop .*Arrows move it/ }).first(); return b.getAttribute('aria-label'); };
+const find = async () => { const c = await page.locator('canvas[aria-label^="BTC chart"]').first().boundingBox(); return c; };
+const drag = async (name, y, by) => { const c = await find(); const x = c.x + c.width - 50; await page.mouse.move(x, y, { steps: 3 }); await page.mouse.down(); await page.mouse.move(x, y + by, { steps: 6 }); await page.waitForTimeout(300); await t.snap('drag-' + name); await page.mouse.up(); await page.waitForTimeout(1200); print(name, 'from', y, 'by', by, '=>', await words()); await shut(); };
+await shut(); print(await label()); 
+await drag('with-compare-up', 222, -8);
+await drag('with-compare-down', 222, 4);
+await page.getByRole('button', { name: /remove ETH|ETH against BTC/i }).filter({ visible: true }).first().click().catch((e) => print('no x', e.message.slice(0, 80)));
+await page.waitForTimeout(900); print(await t.snap('no-compare'));
