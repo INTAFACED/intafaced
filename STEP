@@ -1,0 +1,31 @@
+print(await t.out(1000));
+for (const size of ['laptop', 'phone']) {
+  if (size === 'phone') t = await home('phone');
+  const p = t.page;
+  const say = async (what) => print(size, what, (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(-2600));
+  await t.go('/money');
+  await p.waitForTimeout(4000);
+  const open = p.getByRole('button', { name: /^Pay yourself/ }).filter({ visible: true }).first();
+  if (await open.count()) await open.click(); else { await say('no Pay yourself button'); continue; }
+  await p.waitForTimeout(6000);
+  const box = p.locator('summary', { hasText: 'Set aside a bill' }).filter({ visible: true }).first();
+  const plan = p.locator('.pd-plan').last();
+  await plan.scrollIntoViewIfNeeded().catch(() => {});
+  if (!(await box.count())) {
+    print(size, 'NO FORM:', (await plan.innerText()).replace(/\s+/g, ' '));
+    await p.locator('.pd-list').last().scrollIntoViewIfNeeded();
+    await t.snap(size + '-no-form');
+    continue;
+  }
+  await box.click();
+  const f = p.locator('.pd-grid.bill').last();
+  const ins = f.locator('input');
+  await ins.nth(0).fill('Rent');
+  await ins.nth(1).fill('300');
+  await ins.nth(2).fill(new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10));
+  await f.getByRole('button', { name: 'Review bill' }).click();
+  await p.waitForTimeout(4000);
+  print(size, 'FORM:', (await plan.innerText()).replace(/\s+/g, ' '));
+  print(size, 'Confirm off:', await plan.getByRole('button', { name: 'Confirm' }).isDisabled());
+  await t.snap(size + '-review');
+}
