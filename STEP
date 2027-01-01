@@ -1,7 +1,7 @@
-const st=async()=>{const b=await kit.venueBook(user); return JSON.stringify([b.positions.filter(p=>p.symbol==='BNB-PERP').map(p=>p.size), b.orders.filter(o=>o.status==='open'&&o.symbol==='BNB-PERP').map(o=>[o.amount,o.trigger?.price,o.trigger?.role])]);};
-await kit.price('BNB',625); await page.waitForTimeout(9000);
-const a=await st();
-await t.go('/trade/futures').catch(()=>{}); await page.waitForTimeout(3000);
-await page.getByRole('tab',{name:/Open orders/}).click(); await page.waitForTimeout(800);
-await t.snap('tg-group-fired');
-return a;
+for(let i=0;i<2;i++){ await page.keyboard.press('Escape'); await page.waitForTimeout(300); }
+await page.getByRole('button',{name:/^SOL 1/}).first().click(); await page.waitForTimeout(1200);
+await page.locator('.tabs button:visible',{hasText:/^market$/i}).click(); await page.waitForTimeout(500);
+const sel=await page.locator('select:visible').evaluateAll(e=>e.map(x=>[x.getAttribute('aria-label'),[...x.options].map(o=>o.text).join('/')].join(':')));
+const btn=(await page.locator('button:visible').allInnerTexts()).filter(x=>/USDC|Loss|SOL$/.test(x)).join('|');
+await t.snap('loss-form');
+return sel.join(';')+'\n'+btn;
