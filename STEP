@@ -1,0 +1,7 @@
+print(await t.long('BTC', 1000, { stop: 50000 }));
+print(await t.snap('laptop-long'));
+print(await t.ask('what needs me'));
+await t.snap('laptop-search');
+await page.keyboard.press('Escape');
+print(await t.close('BTC'));
+print(await t.snap('laptop-closed'));
