@@ -1,1 +1,4 @@
-print(Object.keys(user||{}));
+await page.keyboard.press('Escape'); await page.reload(); await page.waitForTimeout(12000);
+await t.ask('stop what trades'); await page.waitForTimeout(3000); await page.getByRole('option',{name:/^Stop what trades by itself/}).click(); await page.waitForTimeout(8000);
+await t.snap('stop-holding-before'); let x=await page.locator('body').innerText(); print(x.slice(x.indexOf('What trades without you')).slice(0,900));
+const b=page.getByRole('button',{name:'Stop everything'}); if(await b.count()) { await b.click(); await page.waitForTimeout(20000); await t.snap('stop-holding-after'); x=await page.locator('body').innerText(); print('--- after', x.slice(x.indexOf('What trades without you')).slice(0,900)); }
