@@ -1,4 +1,1 @@
-const p = mp; globalThis.row = (p, name) => k(p).locator('button.y-row',{hasText:name}).first(); globalThis.box = (p) => p.locator('.k-in').last(); globalThis.inp = (p) => p.locator('.k-in input:not([type=checkbox])').first();
-globalThis.hold = async (p, scope, name) => { const b = scope.getByRole('button',{name}).last(); await b.focus(); await p.keyboard.down('Enter'); await p.waitForTimeout(3500); await p.keyboard.up('Enter'); };
-await row(p,'Send in').click(); await p.waitForTimeout(3000); await box(p).getByRole('button',{name:/Fill my wallet/}).click(); await p.waitForTimeout(9000);
-await inp(p).fill('2000'); await box(p).getByRole('button',{name:/Look at it/}).click(); await p.waitForTimeout(8000); for (const c of await box(p).locator('label.k-check').all()) await c.click(); await hold(p, box(p), /Hold/); await p.waitForTimeout(18000); print('IN', await say(p, 200));
+const all = await kit.day('next', { home, elsewhere, user: () => user, print }); for (const one of all) print(one.row, one.seconds, one.pictures.join(' '))
