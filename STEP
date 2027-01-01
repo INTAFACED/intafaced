@@ -1,14 +1,7 @@
-for (const list of ['Nationality', 'Country of residence']) {
-  await t.tap(list, { box: true }); await kit.wait(1200);
-  await t.native.pick('Germany'); await kit.wait(900);
-}
-await t.tap('No');
-await t.type('Choose a password', t.who.password);
-await kit.wait(1500);
-print(t.snap('05-about'), JSON.stringify(await t.state()), (await t.native.says(4000)).slice(-500));
-await t.tap('Create account');
-await t.there(/^Join /, { most: 60000 });
-const j = await t.journey(print);
-print(await j.still('06-account'));
-await j.join(); await j.order();
-print(await t.names());
+const q = (u, v) => t.native.hand('POST', '/elements', { using: u, value: v });
+const rect = async (e) => JSON.stringify(await t.native.hand('GET', `/element/${Object.values(e)[0]}/rect`));
+print(t.snap('p0'));
+let c = await q('xpath', '//XCUIElementTypeCollectionView/..');
+print(c.length, c[0] && await rect(c[0]));
+if (!c.length) { await t.tap('Nationality', { box: true }); await kit.wait(1500); c = await q('xpath', '//XCUIElementTypeCollectionView/..'); print('opened', c.length, c[0] && await rect(c[0])); print(t.snap('p1')); }
+const s = await t.native.source(); const at = s.search(/CollectionView/); print(s.slice(at - 900, at + 900).replace(/ (enabled|visible|accessible|index|traits|type)="[^"]*"/g, ''));
