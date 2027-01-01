@@ -53,7 +53,7 @@ interface Month {
   /** When they signed it last, in the network's seconds. And when they pressed for it first: of a press without an answer nobody knows whether it got there. */
   signedAt: bigint;
   pressedAt: bigint | null;
-  /** It cost less than they had signed for, they asked what there is to sign, and this one wasn't there. */
+  /** It cost less than they had signed for, they asked what there is to sign, and the last time this one wasn't there. */
   isUnshown: boolean;
 }
 /** One thing that somebody buys: a payment, or a row of months. */
@@ -647,21 +647,21 @@ export class GetPaid implements Part {
   /** They get what there is to sign, look at it and sign all of it or the first months. */
   private async goesOn(b: Buy, { isNew = false, all = false, leaves = false } = {}): Promise<void> {
     const { dice, world } = this.town;
-    const [first, from] = [world.newest, Date.now()];
+    const [first, from, asked] = [world.newest, Date.now(), world.seconds];
     const words =
       isNew || b.parts.size === 0
         ? await b.make()
         : await this.front.ask(b, this.either(b, call.BUY_WORDS, call.OPEN_BUY_WORDS), { at: { id: b.id }, body: {} });
     if (words.is !== 'yes') {
       if (words.is === 'no') this.noToWords(b, words.code, { first, from });
-      if (words.is === 'no') this.shows(b, []);
+      if (words.is === 'no') this.shows(b, { toSign: [], asked });
       this.book.say(`${b.who.key} gets no words for ${b.offer.marker} (${b.id.slice(0, 4)}): ${words.is === 'no' ? words.code : words.is}`);
       return;
     }
     b.readAt ??= world.seconds;
     const { purchase, toSign } = call.purchaseToSignSchema.parse(words.json);
     this.purchase(b, purchase);
-    this.shows(b, toSign);
+    this.shows(b, { toSign, asked });
     if (toSign.length === 0 || (!all && dice.chance(b.offer.freeDays > 0 && isNew ? 0.25 : 0.08)) || leaves) return;
     const some = all ? toSign : toSign.slice(0, dice.chance(0.15) ? toSign.length : dice.whole(1, 3));
     const { parts, offer, who } = b;
@@ -723,12 +723,15 @@ export class GetPaid implements Part {
       payNow,
     });
   }
-  /** What they have to sign now. Whatever costs less than they had signed for has to be there: nobody can sign a lower price that they aren't shown. */
-  private shows(b: Buy, toSign: readonly call.ToSign[]): void {
+  /**
+   * What they have to sign, since they asked. Whatever surely cost less all that while than they had signed for has to be there: nobody can sign a lower
+   * price that they aren't shown.
+   */
+  private shows(b: Buy, { toSign, asked }: { toSign: readonly call.ToSign[]; asked: number }): void {
     const now = this.town.world.seconds;
     for (const [id, part] of b.parts) {
-      const isDear = b.offer.costs.between(now, now).every((units) => units < least(part.deal.amounts));
-      if (isDear && part.deal.signed && !toSign.some((one) => one.id === id)) part.isUnshown = true;
+      const isDear = b.offer.costs.between(asked, now).every((units) => units < least(part.deal.amounts));
+      if (isDear && part.deal.signed) part.isUnshown = !toSign.some((one) => one.id === id);
     }
   }
   /** Each time is theirs once, of all that they have signed for. */
@@ -1454,7 +1457,8 @@ export class GetPaid implements Part {
     }
     await signAnew(all);
     // Of whoever is away the time of the first payment goes by, and nobody has signed anything of it since.
-    for (const [{ deal }] of [...this.away].map((b) => [...b.parts.values()] as [Month])) {
+    for (const { n, deal } of [...this.away].flatMap((b) => [...b.parts.values()])) {
+      if (n !== 1) continue;
       await this.beforeThen(deal.validBefore);
       if (deal.validBefore >= BigInt(world.seconds)) await world.jump(Number(deal.validBefore) + 5 - world.seconds);
     }
