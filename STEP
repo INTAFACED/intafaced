@@ -1,5 +1,10 @@
 const p = ph, pg = p.page;
-await pg.getByRole('button',{name:'Close this page'}).click(); await pg.waitForTimeout(2000);
-await pg.getByRole('button',{name:/^Your wallet Only you/}).click(); await pg.waitForTimeout(4000);
-await p.snap('p-wallet-open');
-return (await kit.pressable(pg)).slice(-700);
+await pg.getByRole('button',{name:'Move to spending'}).click(); await pg.waitForTimeout(4000);
+const box = pg.getByRole('textbox',{name:/Amount|\$/}).last(); await box.fill('10').catch(()=>{}); await pg.waitForTimeout(1000);
+await pg.getByRole('button',{name:/^Review/}).last().click({timeout:5000}).catch(()=>{}); await pg.waitForTimeout(5000);
+await p.snap('p-spending-stopped');
+const a = await pg.locator('body').innerText();
+await pg.goto('https://app.local-test.invalid/my/limits'); await pg.waitForTimeout(8000);
+await pg.getByRole('button',{name:'Let payments go again'}).click(); await pg.waitForTimeout(8000);
+await p.snap('p-goes-again');
+return [a.replace(/\n+/g,' | ').match(/[^|]*(stopped|Nothing was sent)[^|]*/g)?.slice(-3), (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,200)];
