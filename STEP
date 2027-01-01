@@ -14,6 +14,4 @@ globalThis.btns = async (n=40)=> 'BTNS '+(await page.getByRole('button').filter(
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0].slice(0,160)); } };
 globalThis.run = async (...fs)=>{ for(const f of fs) await go1(f); };
 globalThis.askP = async (P,q)=>{ await P.goto('https://app.local-test.invalid/home'); await P.waitForTimeout(3000); const f=P.getByRole('combobox',{name:/Search or say/}).first(); await f.tap(); await f.fill(q); await P.waitForTimeout(1800); return 'P '+q+': '+(await P.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,420); };
-await run(()=>ask('daily limit $100'),async()=>{await page.keyboard.press('Enter'); return 'ENTER '+await diff(2500)},()=>btns(8)); await t.snap('limit1');
-await run(async()=>{await page.keyboard.press('Enter'); await page.waitForTimeout(2500); return 'ENTER2 '+await diff(2500)}); await t.snap('limit2');
-await run(async()=>{await page.keyboard.press('Escape'); return ask('done 1h')},async()=>{await page.keyboard.press('Enter'); return 'ENTER '+await diff(2500)},()=>btns(6)); await t.snap('done1');
+await run(()=>at('/home',900),()=>press(/^SOL long/)); 
