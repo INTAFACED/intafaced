@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","35","Oh, I have ,000 here? Where did that come from? Nobody told me. And 'Allow trading in this browser... It can trade for you' - who is 'it'? The group? That nightshift person? That frightens me a little. And 'If the stop loss only fills at 43,430, minus .85' - so my stop loss might not hold at 48,255? I thought I lose only . I'll go ahead but I'm not comfortable."]);
+await globalThis.nc.do(print, ["press","Allow","trading"]);
