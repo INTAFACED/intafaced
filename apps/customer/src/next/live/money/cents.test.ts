@@ -217,6 +217,47 @@ describe('what a person has, as it is written', () => {
   });
 });
 
+describe('a transfer between two own places', () => {
+  const of = (dollars: Dec, ...moves: readonly Dec[]) => {
+    const between = moves.map((amount, i) => ({ id: `${i}`, to: (['spending', 'wallet'] as const)[i]!, asset: 'USDC', amount }));
+    const own = { coins: [coin('USDC', dollars)], leaves: dollars, stays: false, apart: [], positions: [], orders: [] };
+    const have = haveOf(
+      {
+        ...seenOf(1),
+        copied: false,
+        wallet: [],
+        spending: null,
+        trading: { value: own, at: 1_000 },
+        between: { value: between, at: 1_000 },
+      },
+      1_000,
+    );
+    const says = written(have);
+    const ways = says.holdings.filter((one) => one.onItsWay).map((one) => one.cents!);
+    const places = says.places.map((one) => one.value);
+    return { ways, places, sum: str(sum([...ways, ...places])), total: str(cents(dec(have.everything)!)) };
+  };
+  // Catches: "On its way $146.96" on Money beside the payday's own $146.95 (#22181), because the transfer took the cent that the sum misses.
+  it('reads as it does in its own line, and the parts still come to the total', () => {
+    expect(of('10931.054', '146.951638')).toMatchObject({ ways: ['146.95'], sum: '11078.01', total: '11078.01' });
+    expect(of('10931', '146.954', '20.004')).toMatchObject({ ways: ['20', '146.95'], sum: '11097.96', total: '11097.96' });
+  });
+  it('takes the cent only where no place has anything', () => {
+    expect(of('0', '146.954', '20.004')).toMatchObject({ sum: '166.96', total: '166.96' });
+  });
+  it('is never moved by a cent in any account where something lies in a place', () => {
+    let all = 0;
+    for (const { seed, have, says } of accounts) {
+      if (!have.places.some((one) => !one.aside && dec(one.value)! > dec('1')!)) continue;
+      for (const one of says.holdings.filter((h) => h.onItsWay && !h.aside)) {
+        same(dec(one.cents), cents(dec(one.value)!), `account ${seed}`);
+        all++;
+      }
+    }
+    expect(all).toBeGreaterThan(400);
+  });
+});
+
 describe('what the exchange or a partner keeps back', () => {
   const placeOf = (where: 'trading' | 'spending', value: Dec, leaves: Dec, behind: Dec = '0', words?: string): Place =>
     written(
