@@ -1,1 +1,5 @@
-return (await page.locator('body').innerText()).slice(100,1000);
+const r = [];
+await page.keyboard.press('Escape');
+r.push((await t.long('BTC', 300, { stop: 45000, target: 55000 }).catch(e=>e.message)).slice(0,300));
+r.push((await t.long('SOL', 100, { limit: 55, stop: false }).catch(e=>e.message)).slice(0,300));
+return r;
