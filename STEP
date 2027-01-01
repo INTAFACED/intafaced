@@ -1,6 +1,13 @@
 const text = async (x) => (await x.innerText()).replace(/\s+/g, ' ');
 const box = page.getByRole('region', { name: 'Move, send, add', exact: true });
-print(await t.back(100));
+await t.go('/money'); await page.waitForTimeout(1000);
+const hl = await import(process.cwd() + '/apps/customer/tests/real-app/next-hl-money.mjs');
+await hl.chooseWay(page, 'Your wallet', 'Spending');
+await box.getByRole('textbox', { name: /^Amount/ }).fill('50'); await page.waitForTimeout(800);
+await box.getByRole('button', { name: /^Review\b/ }).click();
+const hold = box.getByRole('button', { name: /^Hold to/ }); await hold.waitFor({ timeout: 20000 });
+for (const risk of await box.getByRole('checkbox').all()) await risk.check();
+await hold.click({ delay: 1300 });
 let last = '';
-for (let i = 0; i < 80; i++) { const now = await text(box); if (now !== last) print('TRADING ' + i + 's', (last = now).slice(0, 520)); if (/Fee 0\.0/.test(now)) break; await page.waitForTimeout(1000); }
-await t.snap('to-trading');
+for (let i = 0; i < 90; i++) { const now = await text(box); if (now !== last) print('SPENDING ' + i + 's', (last = now).slice(0, 520)); if (/Fee 0\.0/.test(now)) break; await page.waitForTimeout(1000); }
+await t.snap('to-spending');
