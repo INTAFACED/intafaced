@@ -13,8 +13,8 @@ const ENGLISH_WORD = /(?:^|[\s(“"‘/])[a-z]{2,}/;
 const PRONOUN =
   /(?:^|\s)(?:It|They|This|That|These|Those|You|We|One|Both|Each|None|Nothing|Nobody|The|Your|Its|Their|Our)$|^(?:The|Your|Its|Their|Our|This|That|No)\s/;
 const GAP = /\{(\w+)\}/g;
-/** "0x1111…1111" and "@test_ana": what stands in them is no word. */
-const ADDRESS = /\b0x\w*…?\w*|@\w+/g;
+/** "0x1111…1111", "@test_ana" and "an•••@mail.com": what stands in them is no word. */
+const ADDRESS = /\b0x\w*…?\w*|[\w.+•-]*@\w[\w.-]*/g;
 /** Words as they stand, without the marks around them. */
 const WORDS = /[\p{L}’']+/gu;
 /** A mark that only says where a long word may break is no letter. */
