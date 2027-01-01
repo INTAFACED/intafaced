@@ -10,7 +10,7 @@ await page.evaluate(async () => {
   PushManager.prototype.subscribe = async () => (sub = make());
   PushManager.prototype.getSubscription = async () => sub;
 });
-await t.go('/money'); await t.go('/notifications').catch(()=>{});
+await t.go('/money'); await page.getByRole('button',{name:/Your account/}).first().click(); await page.waitForTimeout(1500);
 await page.getByText('Notifications', { exact: true }).first().click().catch(()=>{});
 await page.waitForTimeout(3000);
 const s = await page.locator('body').innerText();
