@@ -6,7 +6,7 @@ const form = async () => { await p.getByRole('tab',{name:'Money'}).first().click
 await form();
 await p.getByRole('button',{name:'To an address'}).first().click({timeout:5000}); await p.waitForTimeout(700);
 print('FEE-EMPTY', await txt('.m-form'));
-await p.locator('.m-form input[placeholder="0x…"]').first().fill('@test_zoe',{timeout:5000}).catch(async e=>{ await p.getByRole('button',{name:/New/}).first().click({timeout:4000}); await p.locator('input[placeholder="0x…"]').first().fill('@test_zoe'); });
+await p.locator('.m-people button').last().click({timeout:5000}); await p.waitForTimeout(500); await p.locator('input[placeholder="0x…"]').first().fill('@test_zoe',{timeout:5000});
 print('NAME-IN-ADDRESS', await txt('.m-form')); await p.keyboard.press('Enter'); await p.waitForTimeout(2500);
 print('BYNAME', await txt('.m-form')); await t.snap('l5-name');
 for (const [n, x] of [['iban','DE89 3704 0044 0532 0130 00'],['link','https://elsewhere.test/pay/1'],['invoice','Invoice: INV-7\nPay to: Muster GmbH\nIBAN: DE89370400440532013000\nTotal: EUR 120.00\nDue: 2027-01-20'],['own', new URL('/my/pay/to/test_zoe', p.url()).href]]) {
