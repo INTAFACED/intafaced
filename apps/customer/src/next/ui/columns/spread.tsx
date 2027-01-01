@@ -49,10 +49,13 @@ export function useOverTime(plug: Plug): Known<readonly OverTime[]> {
 const Timed = later<ComponentProps<typeof import('../../base/OverTime').OverTimeRows>>(() =>
   import('../../base/OverTime').then((m) => m.OverTimeRows),
 );
+function TimedRows({ plug, markets }: { plug: Plug; markets?: readonly string[] | undefined }) {
+  const now = useOverTime(plug);
+  return ('value' in now ? now.value.length > 0 : now.is === 'unknown' && !markets) ? <Timed now={now} markets={markets} /> : null;
+}
 /** Every order that is worked off over time, ours and the exchange's. `markets`: only of these, and then a list that wasn't read isn't spoken of. */
 export function SpreadRows({ plug, markets, history = false }: { plug: Plug; markets?: readonly string[]; history?: boolean }) {
-  const now = useSpreads(plug),
-    timed = useOverTime(plug);
+  const now = useSpreads(plug);
   return (
     <>
       {'value' in now ? (
@@ -62,9 +65,7 @@ export function SpreadRows({ plug, markets, history = false }: { plug: Plug; mar
       ) : now.is === 'unknown' && history ? (
         <p>Spread orders unavailable.</p>
       ) : null}
-      {!history && ('value' in timed ? timed.value.length > 0 : timed.is === 'unknown' && !markets) ? (
-        <Timed now={timed} markets={markets} />
-      ) : null}
+      {!history && <TimedRows plug={plug} markets={markets} />}
     </>
   );
 }
