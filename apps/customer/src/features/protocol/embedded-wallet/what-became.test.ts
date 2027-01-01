@@ -301,18 +301,16 @@ describe('what became of a number, in a wallet that they brought', () => {
       expect(await fateOf(brought(net), callOf(one), { nonce: 0, hash: null }), `${others}`).toMatchObject({ is: 'done', hash: real.hash });
     }
   });
-  // Catches: the same, on a network that only keeps its last blocks. There what its contract wrote down says it, and only once nothing can change that any more.
-  it('goes by what its contract wrote down where nobody can look so far back', async () => {
-    const net = network({ keeps: 90 });
+  // Catches: the same, on a network that only keeps its last blocks. There how it stands says it, and only once nothing can change that any more.
+  it('goes by how the network stands where nobody can look so far back, and by no list', async () => {
+    const net = network({ keeps: 8 });
     const one = sent(0);
-    const asks = (is: boolean | null, written?: true) =>
-      fateOf(brought(net), callOf(one), { nonce: 0, hash: null, there: async () => is, ...(written && { written }) });
+    const asks = (is: boolean | null, stands?: true) =>
+      fateOf(brought(net), callOf(one), { nonce: 0, hash: null, there: async () => is, ...(stands && { stands }) });
     for (let n = 0; n < 300; n += 1) net.mine(sent(n));
-    net.rests(59);
     expect(await asks(false, true)).toMatchObject({ is: 'waits' });
-    net.rests(1);
+    net.rests(3);
     expect(await asks(false, true)).toEqual({ is: 'replaced' });
-    // That nobody sees what it does is not the same as a contract that says so.
     expect(await asks(false)).toMatchObject({ is: 'waits' });
     expect(await asks(true, true)).toMatchObject({ is: 'done' });
     expect(await asks(null, true)).toMatchObject({ is: 'waits' });
@@ -320,21 +318,20 @@ describe('what became of a number, in a wallet that they brought', () => {
     net.queues(next);
     expect(await asks(false, true)).toMatchObject({ is: 'waits' });
     net.mine(next);
-    net.rests(59);
     expect(await asks(false, true)).toMatchObject({ is: 'waits' });
-    net.rests(1);
+    net.rests(3);
     expect(await asks(false, true)).toEqual({ is: 'replaced' });
   });
   // Catches: "it isn't there" from somebody who sees less than the network, and the same thing goes out a second time.
   it('believes the later number, whoever doesn’t see what it did', async () => {
-    for (const written of [undefined, true] as const) {
+    for (const stands of [undefined, true] as const) {
       const net = network();
       const one = sent(0);
       const real = sent(1, { ...one, nonce: 1 });
       net.mine(sent(0));
       net.mine(real);
       net.rests(100);
-      const asked = { nonce: 0, hash: null, there: async () => false, ...(written && { written }) };
+      const asked = { nonce: 0, hash: null, there: async () => false, ...(stands && { stands }) };
       expect(await fateOf(brought(net), callOf(one), asked)).toEqual({ is: 'done', hash: real.hash, block: 7 });
     }
   });

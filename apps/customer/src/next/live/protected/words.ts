@@ -147,7 +147,7 @@ export const stillSends = (isOurs: boolean): Refused =>
 /** Of a wallet that they brought: something else has the number of an earlier request, and nobody could say yet that it can't come any more. */
 export const NOT_FOUND_OUT = no(
   'protected.not_found_out',
-  'We couldn’t find out yet whether an earlier request from this wallet went through. Nothing more was sent. Check your wallet’s activity, then try again here in a few minutes.',
+  'We couldn’t find out whether an earlier request from this wallet went through, so nothing more was sent. Your wallet’s activity shows what became of it. Here you can go on as soon as we can tell.',
 );
 export const CLAIMED = no(
   'protected.claimed',

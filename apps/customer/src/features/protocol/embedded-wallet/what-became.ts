@@ -61,8 +61,11 @@ export interface Asked {
   readonly hash?: string | null;
   /** Whether what it does is there to see. Null: the network didn't say. */
   readonly there?: () => Promise<boolean | null>;
-  /** `there` reads what a contract wrote down about it for good. So "it isn't there" counts where nobody can read the wallet's own numbers any more. */
-  readonly written?: true;
+  /**
+   * `there` reads how the network itself stands at its newest block. So "it isn't there" counts where nobody can read the wallet's own numbers any more. A list
+   * that somebody keeps doesn't: whoever keeps it can be behind without knowing it.
+   */
+  readonly stands?: true;
   /** Only by its hash, as in the first moments after it left, when a network may not know it yet. */
   readonly soon?: boolean;
   /** What it does would count twice under another number. So it is over only once the network itself calls the block final that has its number. */
@@ -198,18 +201,6 @@ async function laterOnes(ask: Asks, address: string, first: Found, is: (call: Fo
   return !last || (await isUnder(ask, last.height, last.blockHash)) ? [] : null;
 }
 
-/** About two minutes on Base. A node that tells what a contract wrote down can be so far behind the one that counts, and then it only shows less. */
-const BEHIND = 60n;
-/** Whether the last one of this wallet went out longer ago than that, in a block that nothing takes back. */
-async function restsSince(ask: Asks, address: string, used: bigint): Promise<boolean> {
-  const top = await blockAt(ask, 'latest');
-  const [settled, then] = [
-    await settledOf(ask, address),
-    top && top.height > BEHIND ? await countOf(ask, address, heightOf(top.height - BEHIND)) : null,
-  ];
-  return settled !== null && settled >= used && then !== null && then >= used;
-}
-
 export interface Wallet {
   readonly ask: Asks;
   readonly address: string;
@@ -233,7 +224,7 @@ export async function fateOf(wallet: Wallet, call: Called, asked: Asked): Promis
 async function soFar(
   { ask, address, ours }: Wallet,
   call: Called,
-  { nonce, hash = null, there, written, soon }: Asked,
+  { nonce, hash = null, there, stands, soon }: Asked,
   has: (nonce: number) => void = () => undefined,
 ): Promise<Fate> {
   if (hash !== null) {
@@ -280,9 +271,11 @@ async function soFar(
     return counts.fate;
   }
   // What is still on its way can be this very one, and no network says what that does.
-  const rests = sent <= used;
-  // Where nobody can look through them all, what its contract wrote down says it, once the last one went out long enough ago.
-  if (rests && (later || (written && does === false && (await restsSince(ask, address, used))))) return { is: 'replaced' };
+  if (sent <= used) {
+    if (later) return { is: 'replaced' };
+    const settled = stands && does === false ? await settledOf(ask, address) : null;
+    if (settled !== null && settled >= used) return { is: 'replaced' };
+  }
   return it ? waits(hash) : waits(hash, TAKEN);
 }
 

@@ -2229,8 +2229,8 @@ export default {
     'Entonces puedes tomar la cuenta. Antes, su dueño puede terminar la reclamación pulsando una vez.',
   'You confirm it then. Until then you can stop it.': 'Lo confirmas entonces. Hasta entonces puedes detenerlo.',
   'New protected account': 'Nueva cuenta protegida',
-  'We couldn’t find out yet whether an earlier request from this wallet went through. Nothing more was sent. Check your wallet’s activity, then try again here in a few minutes.':
-    'Aún no pudimos saber si pasó una solicitud anterior de esta billetera. No se envió nada más. Revisa la actividad de tu billetera y vuelve a intentarlo aquí en unos minutos.',
+  'We couldn’t find out whether an earlier request from this wallet went through, so nothing more was sent. Your wallet’s activity shows what became of it. Here you can go on as soon as we can tell.':
+    'No pudimos saber si pasó una solicitud anterior de esta billetera, así que no se envió nada más. La actividad de tu billetera muestra qué fue de ella. Aquí puedes seguir en cuanto podamos saberlo.',
   'An earlier request may still be open in your wallet. Reject it there first, or both can go through.':
     'Puede que una solicitud anterior siga abierta en tu billetera. Recházala allí primero o podrían pasar las dos.',
   'Your previous confirmation hasn’t gone through yet. This replaces it.': 'Tu confirmación anterior aún no ha pasado. Esta la sustituye.',
