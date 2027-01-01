@@ -14,7 +14,17 @@ export function WalletChoice({ open }: { open?: (() => void) | undefined }) {
 }
 
 type PaneOf = ComponentType<{ className: string; label: string; children: ReactNode }>;
-export function WalletRoom({ engine, back, Pane, phone }: { engine: CardPart; back(): void; Pane: PaneOf; phone?: boolean }) {
+export function WalletRoom({
+  engine,
+  back,
+  Pane,
+  phone,
+}: {
+  engine: CardPart;
+  back: (() => void) | undefined;
+  Pane: PaneOf;
+  phone?: boolean;
+}) {
   const wallet = engine.walletCard!;
   const [view, show] = useState<WalletCardView | null>(null);
   const [error, say] = useState('');
@@ -105,9 +115,11 @@ export function WalletRoom({ engine, back, Pane, phone }: { engine: CardPart; ba
             {busy ? 'Waiting for your wallet' : view?.pending ? 'Waiting for confirmation' : 'Reading your card'}
           </p>
         ) : null}
-        <button type="button" className="m-copy" onClick={back}>
-          Spending cards
-        </button>
+        {back ? (
+          <button type="button" className="m-copy" onClick={back}>
+            Spending cards
+          </button>
+        ) : null}
       </Pane>
     </div>
   );

@@ -43,6 +43,8 @@ export function createCard(deps: CheckoutDeps & Partial<Pick<RoomDeps, 'read' | 
     ...trial({ api, userId, moved }),
     ...(sign && {
       walletCard: {
+        // One switch for both screens. Existing cards open by their own number either way.
+        first: true,
         read: async () => (await import('./wallet.ts')).readWalletCard(deps),
         change: async (view, settings) => (await import('./wallet.ts')).changeWalletCard({ ...deps, sign }, view, settings),
       },
