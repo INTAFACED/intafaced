@@ -49,7 +49,7 @@ export function AccountForm({ act: asked, phone, back, go }: FormProps): JSX.Ele
     // An end of keys names them first, so it waits until they are read.
     named = !p?.keys || !!keys || (act.do !== 'end key' && act.do !== 'end all keys'),
     ready = !!p && named && (!needsActs || actsHere === true) && (!!safe || !!deedOf(act, null, null, null)?.always);
-  if (ready && !deed.current) deed.current = deedOf(act, safe, devices, me?.handle ?? null);
+  if (ready && !deed.current) deed.current = deedOf(act, safe, devices, me ?? null);
   if (!p || !ready) return <p className="y-say">{why ?? 'This can’t be done here.'}</p>;
   if (!deed.current) return <p className="y-say">This can’t be done here.</p>;
   return <Doing p={p} deed={deed.current} act={act} phone={phone ?? false} back={back} go={go} />;

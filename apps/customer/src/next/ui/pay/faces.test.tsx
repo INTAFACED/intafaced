@@ -1056,7 +1056,7 @@ test('says their own name where people pay each other, and offers to choose one 
     await show(of('trader_0700d21fb8ba'), face);
     expect(box.textContent).toContain('You are @trader_0700d21fb8ba');
     await press('Choose a name');
-    expect(opened.at(-1)).toEqual({ k: 'account', act: { do: 'change handle' } });
+    expect(opened.at(-1)).toEqual({ k: 'account', act: { do: 'change handle', id: 'first' } });
     await show(of('test_mia'), face);
     expect(box.textContent).toContain('You are @test_mia');
     expect(box.textContent).not.toContain('Choose a name');

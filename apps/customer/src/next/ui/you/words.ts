@@ -140,7 +140,14 @@ export interface Deed {
 }
 const one = (title: string, go: string, order: Deed['order'], more: Partial<Deed> = {}): Deed => ({ title, go, order, ...more });
 
-export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: string | null): Deed | null {
+/** How often the name can still change once this one is taken. Nothing while nobody knows. */
+const changesAfter = (left: number | null): string =>
+  left === null || left < 1
+    ? ''
+    : left === 1
+      ? ' You can’t change it later.'
+      : ` You can change it ${left === 2 ? 'once' : `${left - 1} times`} later.`;
+export function deedOf(act: Act, s: Security | null, d: Devices | null, me: Pick<Me, 'handle' | 'handleChanges'> | null): Deed | null {
   const id = act.id ?? '',
     way = s?.ways.find((w) => w.id === id),
     device = d?.list.find((x) => x.id === id),
@@ -279,10 +286,16 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
         lead: 'Include the amount, time and destination if you know them.',
         fields: [{ id: 'reason', label: 'What happened', kind: 'long' }],
       });
-    case 'change handle':
-      return one('Take another name', 'Take it', (v) => ({ do: 'change handle', handle: v['handle'] ?? '' }), {
-        fields: [{ id: 'handle', label: 'Others see', first: handle ?? '' }],
-      });
+    case 'change handle': {
+      const order: Deed['order'] = (v) => ({ do: 'change handle', handle: v['handle'] ?? '' });
+      // Whoever never chose one has nothing to take another one for, and nothing of ours to delete first.
+      if (id === 'shop' || id === 'first')
+        return one(id === 'shop' ? 'What is your shop called?' : 'Choose a name', 'Take it', order, {
+          lead: `3 to 32 letters, numbers or underscores, without spaces.${changesAfter(me?.handleChanges ?? null)}`,
+          fields: [{ id: 'handle', label: id === 'shop' ? 'Customers see' : 'Others see' }],
+        });
+      return one('Take another name', 'Take it', order, { fields: [{ id: 'handle', label: 'Others see', first: me?.handle ?? '' }] });
+    }
     case 'close account':
       return one('Close your account', 'Hold to close it', () => ({ do: 'close account' }), { asks: true, grave: true });
     case 'keep account':

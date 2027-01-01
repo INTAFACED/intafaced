@@ -6,7 +6,9 @@ import type { Page } from '../columns/trail.ts';
 
 /** A name nobody chose: everybody begins with one. */
 const GIVEN = /^trader_[0-9a-f]{6,}$/;
-export const CHOOSE = { k: 'account', act: { do: 'change handle' } } as const satisfies Page;
+export const CHOOSE = { k: 'account', act: { do: 'change handle', id: 'first' } } as const satisfies Page;
+/** The same for somebody who opens a till: it asks for the shop's name. */
+export const CHOOSE_SHOP = { k: 'account', act: { do: 'change handle', id: 'shop' } } as const satisfies Page;
 /** Nobody can say it to anybody, and they may still choose their own. */
 export const isGiven = (me: Pick<Me, 'handle' | 'handleChanges'>): boolean => me.handleChanges !== 0 && GIVEN.test(me.handle);
 /** Nothing while it isn't read. */
