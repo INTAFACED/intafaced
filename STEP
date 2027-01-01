@@ -1,5 +1,9 @@
-await page.getByRole('button', { name: /^How many charts/ }).click(); await t.draws(10);
-await page.getByRole('button', { name: /^3\b/ }).first().click().catch(async()=>{ await page.getByRole('menuitem', { name: /3/ }).first().click().catch(()=>{}); });
-await t.draws(30);
-await t.snap('l-desk-3again');
-return (await kit.pressable(page)).slice(0,500);
+await page.mouse.move(400, 380); await t.draws(5);
+await page.mouse.click(560, 379); await t.draws(15);
+const close = page.getByRole('button', { name: 'Close Alt W' });
+if (!(await close.count())) { await t.snap('l-desk-menu2'); return 'no menu'; }
+await close.click(); await t.draws(30);
+await t.snap('l-desk-closed-first');
+await page.keyboard.press('Alt+z'); await t.draws(30);
+await t.snap('l-desk-undone');
+return 'ok';
