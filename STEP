@@ -3,6 +3,12 @@ const eth=async(side)=>{await closeAll(); await t.go('/money'); await page.waitF
 const sent=[]; const on=(r)=>{const m=r.url().match(/embeddedWallet\.(send|open|close|again)/g); if(m) sent.push(...m);}; page.on('request',on);
 const hold=async()=>{const b=page.getByRole('button',{name:/^Hold/}); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); await page.waitForTimeout(22000);};
 const tail=async()=>{const x=await page.locator('body').innerText(); const a=x.indexOf('It lands in'); return x.slice(a, x.indexOf('How it moves', a))};
-await eth('Sell');
-print((await page.getByRole('dialog').getByRole('tab').allInnerTexts()).join('|'));
-print(await tail());
+await page.getByRole('tab',{name:'If it falls'}).click(); await page.waitForTimeout(3000);
+const d=page.getByRole('dialog'); print((await d.getByRole('textbox').evaluateAll(n=>n.map(e=>(e.labels?.[0]?.innerText||e.getAttribute('aria-label'))))).join('|'));
+print((await d.innerText()).slice(-900));
+const b=d.getByRole('textbox'); await b.nth(0).fill('0.0123'); await b.nth(1).fill('1200'); await page.waitForTimeout(5000);
+await t.snap('l-stop'); print((await d.innerText()).slice(-900));
+await d.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(6000); await t.snap('l-stop-review'); print((await d.innerText()).slice(-1300));
+await hold(); await t.snap('l-stop-after'); print((await d.innerText()).slice(-900));
+print('stop sent', sent.join(' '));
+page.off('request',on);
