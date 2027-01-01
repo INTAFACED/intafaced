@@ -2,7 +2,17 @@ import type { Feature } from '../../feature';
 
 export default {
   name: 'The one review',
-  called: ['order review', 'fees before sending', 'slippage', 'review', 'confirm', 'sure'],
+  called: [
+    'order review',
+    'fees before sending',
+    'slippage',
+    'review',
+    'confirm',
+    'sure',
+    'order retry',
+    'venue timeout',
+    'unanswered order',
+  ],
   for: 'Shows exactly what will be sent and what it costs, and sends that once, from every way in.',
   never: [
     'Nothing is sent that wasn’t shown. A changed price, account or size asks again.',
@@ -12,13 +22,22 @@ export default {
   reads: ['ticket', 'price', 'permission', 'account', 'rule'],
   changes: ['order', 'position'],
   on: { desktop: 'apps/customer/src/next/ui/desk/Review.tsx', phone: 'apps/customer/src/next/ui/phone/sure.tsx' },
+  decides: ['refusedOrder', 'retryOrderSlot', 'settleUnanswered'],
   code: [
+    'services/svc-trade/src/venue/user-venue-door.ts#refusedOrder',
+    'services/svc-trade/src/venue/user-venue-door.ts#retryOrderSlot',
+    'services/svc-trade/src/venue/user-venue-door.ts#settleUnanswered',
+    'apps/customer/src/next/live/orders/engine.ts#askAll',
+    'packages/venue-contracts/src/user-venue.ts#VenueSubmitOutcome',
     'apps/customer/src/next/ui/desk/Review.tsx',
     'apps/customer/src/next/ui/phone/sure.tsx',
     'apps/customer/src/next/ui/glass/stage-sure.tsx',
     'apps/customer/src/next/live/orders/pressed.ts',
   ],
   proof: [
+    'services/svc-trade/src/venue/user-venue-door.retry-refused.test.ts',
+    'services/svc-trade/src/venue/user-venue-door.send-once.test.ts',
+    'apps/customer/src/next/live/orders/late.test.ts',
     'apps/customer/src/next/live/orders/two-reviews.test.ts',
     'apps/customer/src/next/one-verdict.test.tsx',
     'apps/customer/src/next/ui/glass/stage-sure.test.tsx',
