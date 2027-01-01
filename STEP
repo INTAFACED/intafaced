@@ -1,10 +1,9 @@
-const p = await home('phone').catch(() => open('phone'));
-await p.t?.out?.(600).catch((e) => print('out: ' + e.message));
-print(await kit.venueMoney(user));
+const p = await open('phone');
+print(await p.out(600));
 await p.go('/money');
 await p.snap('after-out');
-const cdp = await p.page.context().newCDPSession(p.page);
-await cdp.send('WebAuthn.enable');
-await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true } }).catch((e) => print('key: ' + e.message));
-print(await kit.squash(p.page.locator('body')).catch((e) => e.message));
-print(JSON.stringify(await kit.pressable(p.page)));
+const b = p.page.getByRole('button', { name: /^(Protected money|Protect your money)/ }).first();
+await b.tap();
+await kit.wait?.(2500);
+print(await kit.squash(p.page.getByRole('dialog').last()));
+await p.snap('protect');
