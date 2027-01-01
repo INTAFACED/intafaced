@@ -2684,8 +2684,8 @@ async function again() {
   const done = { settled: 0, leavesOut: 0, finer: 0, notKnown: 0, gone: 0, still: 0 },
     still = [];
   const hip3 = (metaRaw.perpDexs || []).map((d) => d?.name).filter((x) => typeof x === 'string');
-  // Who trades without a pause changes something between two messages: three looks in all, and only what fits in none of them is left.
-  for (let look = 1, left = rows; look <= 3 && left.length > 0; look++, left = look <= 3 ? still.splice(0) : [])
+  // Who trades without a pause changes something between two messages: six looks in all, and only what fits in none of them is left.
+  for (let look = 1, left = rows; look <= 6 && left.length > 0; look++, left = look <= 6 ? still.splice(0) : [])
     for (const row of left) {
       const saved = JSON.parse(fs.readFileSync(path.join(dir, row.file), 'utf8')),
         user = saved.address;
@@ -2780,12 +2780,12 @@ async function again() {
       }
       for (const subscription of subs) line.send(JSON.stringify({ method: 'unsubscribe', subscription }));
       hear = () => {};
-      if (is === 'still' && look === 3 && finer) {
+      if (is === 'still' && look === 6 && finer) {
         is = 'finer';
         last = finer;
       }
       const over = is === 'settled' || is === 'leavesOut';
-      if (over || look === 3) done[is]++;
+      if (over || look === 6) done[is]++;
       if (!over) still.push({ ...row, is, ...(last ? { app: last.app === null ? null : fmtDec(last.app), said: fmtDec(last.said) } : {}) });
       await pause(150);
     }
