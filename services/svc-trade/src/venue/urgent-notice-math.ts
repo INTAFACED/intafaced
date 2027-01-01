@@ -322,10 +322,16 @@ export interface LoanSale {
   readonly sold: readonly { readonly coin: string; readonly amount: string }[];
   /** What is owed less for it. The coins can have been worth less than that: what they don't cover is dropped. */
   readonly paid: Amount;
+  /** What was owed right before it, and right after. */
+  readonly before: Amount;
+  readonly after: Amount;
 }
 
-/** Every forced sale for a loan after `since`, the oldest first, from the list that Activity shows too. */
-export function loanSales(moves: readonly UserVenueOwnMove[], since: Date): readonly LoanSale[] {
+/**
+ * Every forced sale for a loan after `since`, the oldest first, from the list that Activity shows too. `owed` is what is owed now: back from there, past
+ * whatever was sold, borrowed or paid back since, stands what was owed at each.
+ */
+export function loanSales(moves: readonly UserVenueOwnMove[], since: Date, owed: Amount): readonly LoanSale[] {
   const by = new Map<number, UserVenueOwnMove[]>();
   for (const one of moves) {
     // A dollar that goes out for a loan was paid back by the person.
@@ -338,11 +344,17 @@ export function loanSales(moves: readonly UserVenueOwnMove[], since: Date): read
       const [id = ''] = all.map((one) => one.moveId).sort();
       const coins = new Map<string, Amount>();
       for (const one of all) coins.set(one.asset, add(coins.get(one.asset) ?? ZERO, one.amount));
+      const paid = all.reduce((sum, one) => add(sum, neg(one.debt ?? ZERO)), ZERO),
+        later = moves.reduce((sum, one) => (one.with === 'loan' && one.movedAt.getTime() > at ? add(sum, one.debt ?? ZERO) : sum), ZERO),
+        left = sub(owed, later),
+        after = left > ZERO ? left : ZERO;
       return {
         id,
         at: new Date(at),
         sold: [...coins].map(([coin, amount]) => ({ coin, amount: formatAmount(amount) })),
-        paid: all.reduce((sum, one) => add(sum, neg(one.debt ?? ZERO)), ZERO),
+        paid,
+        before: add(after, paid),
+        after,
       };
     });
 }

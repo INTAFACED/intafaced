@@ -327,16 +327,24 @@ it('tells the owner of a loan alone what was sold, once for each sale, and in th
     userId: ALICE,
     sold: [{ coin: 'BTC', amount: '0.00898701' }],
     paid: '119.32',
+    before: '596.58',
     owed: '477.27',
     soldAt: '2027-01-01T00:00:00.000Z',
   };
   await bus.publish('venueLoanSold', sold);
   await bus.publish('venueLoanSold', sold);
-  const all = { ...sold, noticeKey: 'loan-sold:a:2', sold: [...sold.sold, { coin: 'HYPE', amount: '2' }], paid: '477.27', owed: '0.00' };
+  const all = {
+    ...sold,
+    noticeKey: 'loan-sold:a:2',
+    sold: [...sold.sold, { coin: 'HYPE', amount: '2' }],
+    paid: '477.26',
+    before: '477.27',
+    owed: '0.00',
+  };
   await bus.publish('venueLoanSold', { ...all, soldAt: '2027-01-01T00:01:00.000Z' });
   const words = [
-    'The exchange sold 0.00898701 BTC after the price fell too far. That took $119.32 off your loan. You still owe $477.27.',
-    'The exchange sold 0.00898701 BTC and 2 HYPE after the price fell too far. That took $477.27 off your loan. You owe nothing more.',
+    'The exchange sold 0.00898701 BTC after the price fell too far. Your loan went from $596.58 to $477.27.',
+    'The exchange sold 0.00898701 BTC and 2 HYPE after the price fell too far. That took the last $477.27 off your loan. You owe nothing more.',
   ];
   expect(push.sent.map((m) => [m.address, m.href, m.title, m.body])).toEqual(
     words.map((body) => ['https://push.example.invalid/alice', '/my/borrow', 'Collateral sold to repay your loan', body]),

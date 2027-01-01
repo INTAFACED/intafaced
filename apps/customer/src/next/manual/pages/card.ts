@@ -19,9 +19,6 @@ export default {
     'one-time card',
     'disposable card',
     'lost my card',
-    'share a card',
-    'shared card',
-    'family card',
   ],
   about: ['Card', 'Metal card collection'],
   opens: 'The card pays straight from your wallet, up to limits that you set. Freezing it takes one press.',
@@ -53,16 +50,7 @@ export default {
     },
     {
       title: 'A card for somebody else',
-      has: [
-        {
-          steps: [
-            'Press **Share a card**, and type who pays with it, a name for the card and the most for one day.',
-            'Press **Continue**, and check who it is.',
-            'Press **Share card**. It pays from your wallet.',
-          ],
-        },
-        'Above the limit you’re asked each time, and no answer is a no. **Stop** and their name, on the open card, takes it from them.',
-      ],
+      has: ['**Share a card** lets one person pay out of your wallet, up to a limit for a day. [How to share and end one](share-a-card).'],
     },
     {
       title: 'Something is wrong',
@@ -87,5 +75,5 @@ export default {
     },
   ],
   act: { words: 'Open Card', desktop: { room: 'more', part: 'card' }, phone: { room: 'more', part: 'card' } },
-  next: ['money', 'pay-a-shop', 'what-can-leave'],
+  next: ['share-a-card', 'pay-a-shop', 'what-can-leave'],
 } satisfies Page;

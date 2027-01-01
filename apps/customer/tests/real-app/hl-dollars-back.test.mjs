@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { decodeFunctionData, keccak256, numberToHex, parseAbi, parseTransaction } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { REFILLS, testDollarsBackAlone } from './hl-test-purse.mjs';
+import { REFILLS, spareEtherSold, testDollarsBackAlone } from './hl-test-purse.mjs';
 
-// The way back of the daily run's test dollars, alone (hl-venue-daily.yml, only_return), on a made-up chain and exchange: nothing here reaches a network.
+// The daily run's money steps by hand (hl-venue-daily.yml, only_return and only_gather), on a made-up chain and exchange: nothing here reaches a network.
 const NODE = 'http://test-chain.invalid';
 const owner = privateKeyToAccount(`0x${'7'.repeat(64)}`);
 const abi = parseAbi([
   'function approve(address, uint256) returns (bool)',
+  'function exactInputSingle((address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96)) payable returns (uint256)',
   'function depositForBurnWithHook(uint256 amount, uint32 destinationDomain, bytes32 mintRecipient, address burnToken, bytes32 destinationCaller, uint256 maxFee, uint32 minFinalityThreshold, bytes hookData)',
 ]);
 const usd = (dollars) => BigInt(Math.round(dollars * 1e6));
@@ -24,9 +25,11 @@ async function withNetwork(over, work) {
     code: '0x',
     fee: 200_000,
     status: '0x1',
+    price: 4_800n,
     ...over,
   };
   const burns = [];
+  const swaps = [];
   const signed = [];
   // One of the same amount is there from before.
   const credits = [usd(17.27)];
@@ -36,7 +39,11 @@ async function withNetwork(over, work) {
     eth_getTransactionCount: ([, tag]) => numberToHex(at.nonce + (tag === 'pending' ? at.waiting : 0)),
     eth_getBalance: () => numberToHex(at.ether),
     eth_getCode: () => at.code,
-    eth_call: () => numberToHex(at.dollars, { size: 32 }),
+    // The quoter answers four words, the coin one: what somebody holds.
+    eth_call: ([{ data }]) =>
+      data.startsWith('0xc6a5026a')
+        ? `${numberToHex((BigInt(`0x${data.slice(138, 202)}`) * at.price) / 10n ** 12n, { size: 32 })}${'0'.repeat(192)}`
+        : numberToHex(at.dollars, { size: 32 }),
     eth_estimateGas: () => numberToHex(200_000),
     eth_gasPrice: () => numberToHex(10n ** 8n),
     eth_maxPriorityFeePerGas: () => '0x0',
@@ -44,7 +51,7 @@ async function withNetwork(over, work) {
     eth_getBlockByNumber: () => ({ number: '0x10', baseFeePerGas: numberToHex(10n ** 8n), timestamp: '0x1', transactions: [] }),
     eth_sendRawTransaction: ([raw]) => {
       const hash = keccak256(raw);
-      const { data, to } = parseTransaction(raw);
+      const { data, to, value } = parseTransaction(raw);
       const { functionName, args } = decodeFunctionData({ abi, data });
       signed.push(functionName);
       at.nonce += 1;
@@ -53,6 +60,12 @@ async function withNetwork(over, work) {
         if (at.lost) return Promise.reject(new Error('TEST the answer got lost'));
         at.dollars -= args[0];
         for (let n = 0; n < (at.credited ?? 1); n += 1) credits.push(args[0] - args[5]);
+      }
+      if (functionName === 'exactInputSingle') {
+        swaps.push({ to, value, ...args[0] });
+        if (at.lost) return Promise.reject(new Error('TEST the answer got lost'));
+        at.ether -= value;
+        at.dollars += at.brings ?? (value * at.price) / 10n ** 12n;
       }
       mined.set(hash, functionName);
       return hash;
@@ -100,9 +113,10 @@ async function withNetwork(over, work) {
     }
   };
   const said = [];
+  const sell = () => spareEtherSold(owner, { node: NODE, say: (text) => said.push(text) });
   const back = () => testDollarsBackAlone(owner, { node: NODE, say: (text) => said.push(text), looks: 1, every: 1 });
   try {
-    return await work({ at, back, burns, credits, said, signed });
+    return await work({ at, back, burns, credits, said, sell, signed, swaps });
   } finally {
     globalThis.fetch = real;
   }
@@ -155,5 +169,33 @@ test('without an answer, with a failed transaction or without the credit it ends
     await withNetwork(over, async ({ back, burns }) => {
       await assert.rejects(back(), why);
       assert.equal(burns.length, 1, String(why));
+    });
+}, 60_000);
+
+// Catches: the test ETH that pays the next fees sold along, a swap to somebody else or at any price, and one that is done twice.
+test('test ETH beyond the fees is sold once, to the same wallet, for nearly what was quoted', () =>
+  withNetwork({}, async ({ at, sell, signed, swaps }) => {
+    assert.equal(await sell(), usd(22.56));
+    assert.equal(at.ether, 3n * 10n ** 14n);
+    const [{ value, amountIn, recipient, amountOutMinimum }] = swaps;
+    assert.equal(value, amountIn);
+    assert.equal(recipient, owner.address);
+    assert.equal(amountOutMinimum, usd(21.432));
+    assert.equal(await sell(), 0n);
+    assert.deepEqual(signed, ['exactInputSingle']);
+  }));
+
+// Catches: a second swap because the first one's answer is missing, and a green run although too little came or something was unsure.
+test('a swap that is unsure, lost, failed or too small ends with an error, after one at most', async () => {
+  for (const [over, why, times] of [
+    [{ waiting: 1 }, /still under way/, 0],
+    [{ chainId: 42_161 }, /another network/, 0],
+    [{ lost: true }, /answer got lost/, 1],
+    [{ status: '0x0' }, /failed/, 1],
+    [{ brings: usd(20) }, /less than the 21\.432/, 1],
+  ])
+    await withNetwork(over, async ({ sell, swaps }) => {
+      await assert.rejects(sell(), why);
+      assert.equal(swaps.length, times, String(why));
     });
 }, 60_000);
