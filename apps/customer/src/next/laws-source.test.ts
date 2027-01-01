@@ -6156,7 +6156,7 @@ ui/desk/index.tsx
   =watch → target ×2
   Available → free
   Margin used → marginUsed
-  Open P&L → openProfit
+  Unrealized PnL → openProfit
   SearchModal() useLayoutEffect#0 → value
   Trading account → all
   Withdrawable → withdrawable
@@ -6491,7 +6491,7 @@ ui/desk/parts/Ledger.tsx
   None at size Unknown → room ×2 | pct·1
   None at size Unknown ⚠ → margin
   Not checked Liquidation comes before this stopEdit exits · # → trigger
-  Open P&amp;L Close all → waits
+  Unrealized PnL Close all → waits
   Unknown → size
   aria-label=Select → trigger | price
   marketsComing() → add#0:id
@@ -6571,7 +6571,7 @@ ui/desk/parts/Markets.tsx
   Liq. → pct·1 | room
   Margin used → pct·1 | div·half-up | div#0:marginUsed | div#1:equity | marginUsed
   Mark → mark
-  Open P&L → openProfit
+  Unrealized PnL → openProfit
   Open interest → openInterest
   Position → size | leverage | room
   Wallet() cash#0 → made
@@ -6654,7 +6654,7 @@ ui/desk/parts/PriceStudy.tsx
   =y → min#1:max·8
   Available → free
   Equity → equity
-  Open P&L → openProfit
+  Unrealized PnL → openProfit
   at least → pct·1 | distance
   at least# → pct·2 | distance
   at → price
@@ -6676,7 +6676,7 @@ ui/desk/parts/RecordedTrade.tsx
   Entry → entryPrice
   Liq. .value → liq
   Liquidation → liq | pct·1 | room
-  Open P&amp;L → openProfit
+  Unrealized PnL → openProfit
   Price → markPrice
   className=<dd → openProfit
   height=<rect → max·1 ×2
@@ -6694,7 +6694,7 @@ ui/desk/parts/Results.tsx
   Average trade → average ×2
   Average win → averageWin ×2
   Best → best ×2
-  Deepest fall → drawdown ×2
+  Max drawdown → drawdown ×2
   Result → total ×2
   Results by ## → pct·1 | winRate | averageWin | averageLoss | average | averageR | total
   Win rate → pct·1 | winRate
@@ -6773,7 +6773,7 @@ ui/desk/parts/Shared.tsx
   Now · trade since entry → now ×2 | change ×2
   Order size → size ×2
   Since → since.added ×2
-  Stop / target → stop.price | stop ×2
+  SL / TP → stop.price | stop ×2
   Take() useState#0 → stop | target
   TakeTheirs() dollars#0 → words
   TakeTheirs() → stop.part | stop ×2
@@ -7185,7 +7185,7 @@ ui/first/before.tsx
   =valueOf → abs#0:value
   =wide → dollars·0 | everything
   Free margin .value → free
-  Position size · Open P&L Trading account → value ×2 | result
+  Position size · Unrealized PnL Trading account → value ×2 | result
   Row() cash#0 → result
   Total → marginUsed | openProfit
   Trading equity .value → equity
@@ -9320,7 +9320,7 @@ ui/night/asset.tsx
   Funding until you’re back → hold
   Long Short × → mark | change24h
   Long Short → leverage
-  Open P&amp;L → gain
+  Unrealized PnL → gain
   Open value → value
   Size → size
   Suggested → repair
@@ -10220,7 +10220,7 @@ ui/phone/ten/ask.tsx
   =top → max#0:v | max#1:highPrice
   Entry → entryPrice
   Liquidation → pct·1 | room
-  Open P&amp;L → profit
+  Unrealized PnL → profit
   Then # ## short long → fee
   Then # → size
   Where does the stop stand? → ifStop
@@ -10260,7 +10260,7 @@ ui/phone/ten/hour.tsx
   y=<text → price
 ui/phone/ten/offer.tsx
   =hour → value
-  Open P&amp;L → hour.openProfit | hour
+  Unrealized PnL → hour.openProfit | hour
   className=<b → hour.openProfit | hour
   of=<Hour → hour
   onClick=<button → hour
@@ -10430,7 +10430,7 @@ ui/replay/index.tsx
   =walletUsed → value
   Entry / Mark → entryPrice | markPrice
   Long Short → size | leverage
-  Open P&amp;L → unrealisedPnl
+  Unrealized PnL → unrealisedPnl
   Open positions → unrealisedPnl
   ReplayRoom() rememberReplay#0 → value
   ReplayRoom() rememberReplay#1 → value ×2
