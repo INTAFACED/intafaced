@@ -18,7 +18,7 @@ async function node(version: string, coins: Record<string, bigint>) {
   const server = createServer(async (req, res) => {
     let body = '';
     for await (const part of req) body += String(part);
-    const { id, method, params } = JSON.parse(body) as { id: number; method: string; params: unknown[] };
+    const { id, method, params = [] } = JSON.parse(body) as { id: number; method: string; params?: unknown[] };
     const who = typeof params[0] === 'string' ? params[0] : '';
     if (method === 'anvil_setBalance' && who.toLowerCase() !== GIVER) written.push(who);
     if (method === 'eth_sendTransaction') {
