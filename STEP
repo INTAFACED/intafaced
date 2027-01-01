@@ -1,2 +1,1 @@
-const b = await page.locator('body').innerText(); const i = b.lastIndexOf('What happened\nAll');
-return b.slice(Math.max(0,i)-0, i+0) || (()=>{ const j=b.indexOf('Sold 1.99001 BTC'); return b.slice(b.lastIndexOf('Money\nAccount', j), j) })()
+const b = await page.locator('body').innerText(); const j=b.indexOf('Sold 1.99001 BTC'); return b.slice(Math.max(0,j-2000), j)
