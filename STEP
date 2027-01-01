@@ -1,23 +1,10 @@
 const f = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
-for (const size of ['phone']) {
-  const tester = await open(size);
-  const p = tester.page;
-  const phone = size === 'phone';
-  const button = (name) => p.getByRole('button',{ name, exact:true }).filter({visible:true}).last();
-  const { origin } = new URL(p.url());
-  for (const action of ['stop','half','close']) {
-    await p.goto(origin + (phone ? '/coin/BTC' : '/trade/futures?symbol=BTC-PERP'));
-    if (!phone) {
-      const act=action==='stop'?await f.anotherStop(p,'BTC-PERP','51000'):action==='half'?f.closeHalf(p,'BTC-PERP'):f.closeAll(p,'BTC-PERP');
-      await f.review(act);
-    } else if (action === 'stop') {
-      await button('Set stop loss').click();
-      await button('3%').click();
-      await button('Review').click();
-    } else await button(action === 'close' ? 'Close' : 'Close half').click();
-    const dialog = p.getByRole('dialog').last();
-    await dialog.getByText(/spread/i).first().waitFor({timeout:12000});
-    print([size, action,await dialog.innerText()]);
-    print(await tester.snap(action));
-  }
-}
+await page.goto(kit.PUBLIC+'/trade/futures?symbol=BTC-PERP');
+await page.locator('.spreadLine').first().waitFor();
+await kit.wait(1000);
+print(await t.close('BTC',{half:true}));
+await home();
+const row=page.getByText(/Buy BTC spread.*left/).filter({visible:true}).first();
+await row.waitFor();
+print(await row.innerText());
+print(await t.snap('after-half'));
