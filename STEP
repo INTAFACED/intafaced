@@ -1,2 +1,10 @@
-await t.snap('l-wallet-sheet');
-return (await page.locator('body').ariaSnapshot()).slice(-1600).replace(/0x[0-9a-fA-F]{40}/g,'0x…');
+const pg = ph.page; await pg.bringToFront();
+await pg.reload(); await pg.waitForTimeout(10000);
+await pg.getByRole('button',{name:'Deposit'}).first().click(); await pg.waitForTimeout(3000);
+await pg.getByRole('textbox',{name:'Amount to deposit'}).fill('10'); await pg.waitForTimeout(1500);
+await pg.getByRole('button',{name:'Review',exact:true}).click(); await pg.waitForTimeout(4000);
+await ph.snap('p-deposit-stopped');
+const a = (await pg.locator('body').innerText()).split('Protected money').pop().replace(/\n+/g,' | ').slice(0,600);
+await pg.getByRole('button',{name:/^Daily limit/}).first().click(); await pg.waitForTimeout(3000);
+await ph.snap('p-limit-open');
+return [a, (await pg.locator('body').ariaSnapshot()).split('Daily limit').slice(1).join('Daily limit').slice(0,900), await kit.pressable(pg)];
