@@ -1,5 +1,0 @@
-await t.settle();
-const r = await page.evaluate(async()=>{ const out=[]; for (const e of performance.getEntriesByType('resource')) if(/lately|candle|lines|rsi/i.test(e.name)) out.push(e.name.slice(0,260)); return [...new Set(out)]; });
-print(r.join('\n'));
-print(await t.ask('btc leaders charts and notify'));
-await t.snap('ask');
