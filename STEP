@@ -1,21 +1,19 @@
-await t.native.tap('Not Now'); await kit.wait(1500);
-const variants = {
-  asis: 'type=email name=username autocomplete=username readonly tabindex=-1 aria-hidden=true style="position:absolute;width:1px;height:1px;padding:0;border:0;opacity:0;pointer-events:none"',
-  writable: 'type=email name=username autocomplete=username tabindex=-1 aria-hidden=true style="position:absolute;width:1px;height:1px;padding:0;border:0;opacity:0;pointer-events:none"',
-  plain: 'type=email name=username autocomplete=username style="display:block;height:40px;width:300px;font-size:16px"',
-  plainreadonly: 'type=email name=username autocomplete=username readonly style="display:block;height:40px;width:300px;font-size:16px"',
-  offscreen: 'type=text name=username autocomplete=username tabindex=-1 style="position:absolute;left:0;height:20px;width:200px;opacity:.01;font-size:16px;pointer-events:none"',
-};
-for (const [name, attrs] of Object.entries(variants)) {
+const U = (x) => `<input type=email name=username autocomplete=username readonly tabindex=-1 aria-hidden=true style="position:absolute;width:1px;height:1px;padding:0;border:0;opacity:0;pointer-events:none" value="someone@example.com">`;
+const N = '<input name="legal name" autocomplete=name value="Some One"><input name=born autocomplete=bday inputmode=numeric value="01 05 1990">';
+const S = '<select name=nationality><option>Germany</select><select name=country autocomplete=country><option>Germany</select>';
+const R = '<label><input type=radio name=us checked>No</label>';
+const forms = { nameborn: N + U(), all: N + S + R + U(), first: U() + N + S + R, noborn: '<input name="legal name" autocomplete=name value="Some One">' + U(), bornonly: '<input name=born autocomplete=bday inputmode=numeric value="01 05 1990">' + U() };
+for (const [name, inside] of Object.entries(forms)) {
   await t.js(() => location.assign('/push-sw.js') ?? 1); await kit.wait(2500);
-  await t.js((attrs) => {
+  await t.js((inside) => {
     document.head.innerHTML = '<meta name=viewport content="width=device-width, initial-scale=1">';
-    document.body.innerHTML = `<form style="padding:80px 20px"><input ${attrs} value="someone@example.com"><input aria-label="Choose a password" type=password autocomplete=new-password style="display:block;height:44px;width:300px;font-size:16px;margin:10px 0"><button style="height:48px;width:200px">Go on</button></form>`;
+    document.body.innerHTML = `<form novalidate style="padding:80px 20px">${inside}<input aria-label="Choose a password" type=password autocomplete=new-password style="display:block;height:44px;width:300px;font-size:16px;margin:10px 0"><button style="height:48px;width:200px">Go on</button></form>`;
     document.forms[0].onsubmit = (e) => { e.preventDefault(); setTimeout(() => { document.body.innerHTML = '<h1>In</h1>'; history.pushState({}, '', '/push-sw.js?in'); }, 800); };
-  }, attrs);
+  }, inside);
   await t.type('Choose a password', `TEST-${name}-secret-99`); await kit.wait(600);
   await t.tap('Go on'); await kit.wait(3500);
-  print(name, t.snap('v-' + name), (await t.native.says(5000)).match(/Save Password[^]{0,160}|In"[^]{0,80}/)?.[0]);
+  const s = await t.native.says(5000);
+  print(name, t.snap('w-' + name), /Enter the user name/.test(s) ? 'ASKS' : /Save Password/.test(s) ? 'knows' : 'nothing');
   if ((await t.native.find('Not Now')).length) await t.native.tap('Not Now');
   await kit.wait(800);
 }
