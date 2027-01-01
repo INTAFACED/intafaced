@@ -1,4 +1,6 @@
 const txt = async (n=900) => (await page.locator('main, body').first().innerText()).replace(/\s+/g,' ').slice(0,n);
-await page.goto(new URL('/pay/shop', page.url()).href); await page.waitForTimeout(5000);
+await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(3000);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
+await page.keyboard.type('pay a shop'); await page.waitForTimeout(1500);
+await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
 print(page.url(), await txt(1500));
-await t.snap('shop-scan');
