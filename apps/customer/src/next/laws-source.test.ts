@@ -3061,6 +3061,9 @@ live/orders/turn.ts
   =stop → stop ×2
   =target → target ×2
   of # into a → size
+live/orders/unsent.ts
+  .watch → add#0:run
+  =value → value
 live/pay/index.ts
   , who was called @#. → was
   .amount → amount ×16
@@ -6290,8 +6293,12 @@ ui/desk/core.tsx
   number() money#0 → v
   number() → money·
 ui/desk/drafts.ts
+  .has → size
   .watch → add#0:run
   =copied → made ×2
+  =whole → size | limit | stop | target | from | to | trail.by | trail.away | spread ×3
+  DraftKeeper() load#0 → value
+  DraftKeeper() load#1 → value
 ui/desk/index.tsx
   .--one → max·1 | round#0:sharp
   .before → before
@@ -9889,7 +9896,6 @@ ui/phone/finger.tsx
   translate(#px, → max·0
   translate3d(#px, → max·10
 ui/phone/forms.tsx
-  # USDC available in → most
   # USDC → most ×2
   # away → pct·1 | far
   # fired# → many·8 | x
@@ -9904,12 +9910,14 @@ ui/phone/forms.tsx
   .availableAfter → freeAfter ×2
   .equity → equity ×2
   .exactAfterFree → after.free ×2 | after ×2
+  .from → entry
   .room → room
   .shares → pct·1 | x
   .sizeStep → sizeStep ×2
   .sized → size ×2
   .stop → stop ×2
   .value → add#0:value | add#1:adds | value ×2
+  .words → on.says | keeps ×2
   =Say → plain#0:words
   =adds → mul·floor | mul#0:mul·floor | mul#0:free | mul#1:share | mul#1:lever
   =all → value
@@ -9918,6 +9926,7 @@ ui/phone/forms.tsx
   =automatic → value
   =away → toStep·half-up | toStep#0:mul·half-up | mul#0:mark
   =bills → value ×2
+  =changed → changed ×3
   =far → pct·1 | sub#0:div·half-up | div#0:price | div#1:mark
   =froms → from
   =give → noBetter#0:mul·floor | mul#0:base ×2 | mul#1:share ×2 | mul·floor
@@ -9930,12 +9939,14 @@ ui/phone/forms.tsx
   =nextVal → safeQuote | safeBase
   =part → min#0:div·ceil | div#0:typed | div#1:size
   =picked → value
+  =price → target
   =safeDip → safeMoney
   =safeOn → safeMoney ×3
   =safeOrBillsUnread → safeMoney ×2
   =safeSetting → value ×2
   =safeSettingFeed → safeMoney ×2
   =sizingPx → worst | price ×2
+  =standing → size
   =stop → stop
   =stopAt → stop.trigger | stop
   =stuck → plain#0:words ×2
@@ -9948,34 +9959,38 @@ ui/phone/forms.tsx
   =then → after
   =usual → equity
   =value → away | trigger
+  =was → was
   =way → from ×2 | to
   =ways → to | most
   All it costs, fees included → cost
   Arrives → arrives ×2
-  At #. It is being saved and d → price
-  At take profit, ## Take profit → t
+  At all take profitsAt take profit, ## Take profit → t
   Dollars in your wallet → dollars.before | dollars ×2 | dollars.after
+  Est. fill → price
   Fee → fee
   Free to use after → after.free | after
   Free to use → before.free | before | after.free | after
-  If it fires, # makes# Est. PnL at take profit → brings
-  If the # fires, ##Without an #, at its liquidation#Without a → s
+  If it fires, # makes# → brings
+  If the # fires, ##Without a #, at its liquidation#Without a  → s
   In this trade → before.margin | before | after.margin | after
+  It begins at → price
   It brings, fees included → earns.amount ×2
+  It follows → x
+  It stands at → now
   Liquidation of all of it Liquidation → liquidation.after | liquidation
   Liquidation then Liquidation → now.at
-  On a day of # → pct·0 | on.level
   Price of one Price of one, on average → price
   Price of one → price ×2
-  Price you get → price
   ShiftForm() useKnown#0 → safeMoney
   Size → size | value
   The exchange wants kept → keeps
-  TradeForm() String#0 → lever
-  TradeForm() useState#0 → stop | target
-  TradeForm() useTradeAmount#2 → amount
-  TradeForm() useTradeAmount#4 → sizeStep
-  TradeForm() useTradeAmount#5 → risk
+  TradeFields() String#0 → lever
+  TradeFields() useState#0 → lever | by | spread | stop ×2 | target ×2
+  TradeFields() useTradeAmount#2 → amount
+  TradeFields() useTradeAmount#4 → sizeStep
+  TradeFields() useTradeAmount#5 → risk
+  TradeFields() useTradeAmount#6 → share
+  Unsent order from → was
   What is left, at its stop # → exits.stop
   Worth → value
   You get You get about → gets
@@ -9983,14 +9998,16 @@ ui/phone/forms.tsx
   You get about, after fees → arrives.amount | arrives
   You keep → many·8 ×2 | left | have
   You pay at most You get at least → worst ×2
-  Your # until now# Your target until now → now
+  Your # until now# Your first target until now Your target un → now
   all # → many·8 | size
   all of # can go → all ×2
   answer=<GoBar → earns.amount ×2 | s | t | plain#0:words ×5 | gets ×2 | plain#0:problem | brings | after | arrives ×3 | many·8
+  at # → price
   at=<LossLine → stopAt
   className=<i → earns.amount ×2
   className=<span → earns.amount ×2
   cost=<LossLine → abs#0:loss
+  fills=Put into this trade Take out of this trade → picked
   have=Amount → most
   have=Close → size
   have=You sell → have
@@ -10009,19 +10026,20 @@ ui/phone/forms.tsx
   open, #× → leverage
   says=<Finger → many·5 | size | s | t | brings
   size=<LossLine → many·8 | size
-  sub=#: # fired### has no ## Your # of ## Move take profit Set a t → many·6 | size | leverage
+  size=<SpreadField → size
+  sub=#: # fired### has no ## Your # of ## Edit take profits Move  → many·6 | size | leverage
   sub=Close # ## → size
-  to #. → price
   to=<Away → price
   value=<input → value ×4
   worth → worth
   wrong=Amount → plain#0:words ×2
   wrong=Close → plain#0:words
   wrong=Loss at the ## Worth → plain#0:words
-  wrong=Put into this trade Take out of this trade → plain#0:words
   wrong=You pay You sell → plain#0:words
   wrong=You sell → plain#0:problem
   …# seconds## minutes# → neg#0:amount | arrives | before | after
+  …Details → was
+  …Take it away → price ×2
   …can’t be read, it may have one → past
 ui/phone/home.tsx
   .b → worth
@@ -10563,6 +10581,9 @@ ui/phone/there.tsx
   trade .stop → stop
 ui/phone/touch.ts
   =b → target
+ui/phone/unsent.ts
+  .was → was
+  =isBegun → share | stop | target | spread
 ui/phone/unusual.ts
   #× a usual day → toFixed·1
   =dayMove → move
@@ -11757,7 +11778,7 @@ ui/desk/chart/marks.ts → 9 | 1
 ui/desk/chart/point.ts → 2 | 0
 ui/desk/chart/stage.ts → 22 | 6
 ui/desk/core.tsx → 21 | 16
-ui/desk/drafts.ts → 2 | 0
+ui/desk/drafts.ts → 11 | 0
 ui/desk/index.tsx → 14 | 6
 ui/desk/last-picture.ts → 0 | 1
 ui/desk/look-up.ts → 0 | 1
@@ -11914,6 +11935,7 @@ ui/phone/ten/ask.tsx → 2 | 0
 ui/phone/ten/offer.tsx → 1 | 2
 ui/phone/ten/room.tsx → 1 | 4
 ui/phone/there.tsx → 6 | 4
+ui/phone/unsent.ts → 1 | 0
 ui/replay/estimated.tsx → 0 | 1
 ui/replay/index.tsx → 2 | 11
 ui/replay/mobile-ticket.tsx → 0 | 2

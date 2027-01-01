@@ -92,6 +92,7 @@ export const PARTS_HOLD: Readonly<Record<keyof Plug, Holds>> = {
   warmLasts: null,
   usualStop: null,
   usualSize: null,
+  unsent: null,
   fits: null,
   lived: null,
   say: null,

@@ -39,6 +39,7 @@ import { runsLater } from './copy/runs-later';
 import { asks, later, UNSENT } from './later';
 import { followLater } from './follow-later';
 import type { AloneAsk, AlonePart } from '../plug/alone';
+import type { Unsent } from '../plug/unsent';
 import { aloneLater } from './alone/later';
 import type { LabGoing } from './lab';
 import { createAlso, ownIdeas, withAlso } from './also';
@@ -87,6 +88,7 @@ import { alone } from './moves/sending/alone';
 import { depositUnanswered, pendingElsewhere } from './moves/sending/own';
 import { stays } from './moves/sending/ways';
 import { createOrders } from './orders/engine';
+import { createUnsent } from './orders/unsent';
 import { bothFirst, coinOf, feeShare, roomWords } from './orders/words';
 import type { MadeHere, Waiting } from './pay';
 import { payLater } from './pay/later';
@@ -956,6 +958,7 @@ const riskScope = accountScope({
   },
 });
 const lastRisk = keeper(riskScope, { visitor: false })<string | null>('last-risk', null);
+const unsent = createUnsent(riskScope, keeper(riskScope, { visitor: false })<Readonly<Record<string, Unsent>>>('unsent-orders', {}));
 const safeMoneyUser = derive((get): string | null => {
   const id = get(userId);
   if (id === null) return null;
@@ -1384,6 +1387,7 @@ const plug: Plug = {
   warmLasts: lasting.shown,
   usualStop,
   usualSize,
+  unsent,
   reading: lazyLive(() =>
     import('./reading').then(({ createReading }) => createReading(() => (access.status()?.venue.practice ? ownCopy.now : undefined))),
   ),
@@ -1433,28 +1437,29 @@ const plug: Plug = {
       if (coins.isMine(draft)) return coins.review(draft);
       return along === 'lasts' ? lasting.beside(draft, waiting.review(draft)) : waiting.review(draft);
     },
-    send(reviewed, underway) {
-      const [coinStop, coin] = [coinStops.made(reviewed), coins.made(reviewed)];
-      // One press without a review is for perpetuals alone (`REVIEW_FIRST` in `base/at-once.ts`, which the start file doesn't carry).
-      if (underway?.atOnce && (coinStop || coin))
-        return Promise.resolve({ result: 'refused', code: 'next.review_first', words: 'Nothing was sent.' });
-      if (coinStop) return lastPicture.sends(() => coinStops.send(reviewed, underway));
-      // A coin's own way out can't be stopped from here.
-      if (coin) underway?.left();
-      const sentFor = riskScope.read();
-      return (coin ? lastPicture.sends(() => coins.send(reviewed)) : waiting.send(reviewed, underway)).then((answer) => {
-        const { draft } = reviewed;
-        if (
-          answer.result === 'accepted' &&
-          draft.do === 'open' &&
-          draft.size.in === 'risk' &&
-          sentFor !== null &&
-          riskScope.read() === sentFor
-        )
-          lastRisk.set(draft.size.amount);
-        return answer;
-      });
-    },
+    send: (reviewed, underway) =>
+      unsent.sends(reviewed.draft, () => {
+        const [coinStop, coin] = [coinStops.made(reviewed), coins.made(reviewed)];
+        // One press without a review is for perpetuals alone (`REVIEW_FIRST` in `base/at-once.ts`, which the start file doesn't carry).
+        if (underway?.atOnce && (coinStop || coin))
+          return Promise.resolve({ result: 'refused', code: 'next.review_first', words: 'Nothing was sent.' });
+        if (coinStop) return lastPicture.sends(() => coinStops.send(reviewed, underway));
+        // A coin's own way out can't be stopped from here.
+        if (coin) underway?.left();
+        const sentFor = riskScope.read();
+        return (coin ? lastPicture.sends(() => coins.send(reviewed)) : waiting.send(reviewed, underway)).then((answer) => {
+          const { draft } = reviewed;
+          if (
+            answer.result === 'accepted' &&
+            draft.do === 'open' &&
+            draft.size.in === 'risk' &&
+            sentFor !== null &&
+            riskScope.read() === sentFor
+          )
+            lastRisk.set(draft.size.amount);
+          return answer;
+        });
+      }),
   }),
 };
 

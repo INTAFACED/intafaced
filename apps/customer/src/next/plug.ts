@@ -1487,6 +1487,8 @@ export interface Plug {
    */
   toWatch?: Live<readonly Example[]>;
 
+  /** The orders they began to write and haven't sent, in this browser alone: `plug/unsent.ts`. Absent where nothing is kept. */
+  unsent?: import('./plug/unsent.ts').UnsentPart;
   /** What a person set up (layouts, keys, sizes, drawings). It belongs to their account and follows them to the next machine. */
   kept?<T>(name: string, first: T): Live<T> & { set(next: T): void };
   /**
