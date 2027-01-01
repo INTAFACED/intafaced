@@ -1,9 +1,4 @@
-await t.go('/money');
-await page.waitForTimeout(12000);
-const txt = await page.locator('body').innerText();
-print(txt.slice(0,900));
-await page.getByRole('button', { name: /Pay somebody/ }).click();
-await page.waitForTimeout(2000);
-await t.snap('paysomebody');
-print((await page.locator('body').innerText()).slice(-1800));
-print(await kit.pressable(page));
+await page.getByRole('tab', { name: 'To an address' }).click().catch(async e => { print('notab'); await page.getByText('To an address', {exact:true}).click(); });
+await page.waitForTimeout(1500);
+print(await kit.pressable(page).then(s=>String(s).slice(-1500)));
+await t.snap('toaddress-empty');
