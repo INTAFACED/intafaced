@@ -72,6 +72,8 @@ export class World {
   private readonly secrets: string[] = [];
   /** When they last came back. */
   readonly thawed = new Map<string, Date>();
+  /** What svc-ledger says of payments for everybody. Null: it says nothing. */
+  halted: boolean | null = false;
   /** It doesn't say whether an account is frozen. */
   freezeSilent = false;
   /** Runs once it has made up its mind and before anybody hears it. Nobody hears it before that is done. */
@@ -128,6 +130,7 @@ export class World {
       PERSONAL_PAY_POLL_MS: '40',
       PERSONAL_PAY_RETRY_SECONDS: '1',
       IDENTITY_URL: at,
+      LEDGER_URL: at,
       INTERNAL_SERVICE_SECRET: word,
       INTERNAL_SERVICE_BODY_BIND: 'require',
       PROTOCOL_URL: at,
@@ -171,6 +174,7 @@ export class World {
     this.people.on('request', (req, res) => {
       const say = (status: number, body: unknown) =>
         res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      if (req.url === '/health') return void (this.halted === null ? res.destroy() : say(200, { ok: true, postingEnabled: !this.halted }));
       const [, asks, about] = /^\/internal\/(self-freeze|account-pause)\/([^/]+)$/.exec(req.url ?? '') ?? [];
       if (about !== undefined) {
         const signed = { rawBody: { retained: true, bytes: Buffer.alloc(0) }, mode: 'require' } as const;

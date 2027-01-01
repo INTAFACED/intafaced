@@ -8,6 +8,7 @@ import type { BankHome, BankOrder, BankPlan } from '../../../plug/rooms/bank.ts'
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { Hold } from '../../glass/hold.tsx';
 import { useBring } from '../../pay/acts.ts';
+import { HALTED } from '../../../base/stopped.ts';
 import { FROZEN } from '../../pay/words.ts';
 import type { Page } from '../../columns/trail.ts';
 import { Chips, Letter, Sum, afterSays, canUse, fromMinor, useAsked, useOne } from '../family.tsx';
@@ -265,7 +266,8 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
         (!!partner &&
           (chosen ?? ((ownNo === null && !split) || !spending || checked.preview.missing ? 'wallet' : 'spending')) === 'wallet')),
     both = isOwn ? split : null,
-    ownStops = isOwn ? (partner ? ownNo : (ownNo ?? 'This bill can’t be paid from your wallet right now.')) : null,
+    // Paused for everybody: Spending can't pay it either, nor set it aside.
+    stops = own.halted ? HALTED : isOwn ? (partner ? ownNo : (ownNo ?? 'This bill can’t be paid from your wallet right now.')) : null,
     lacks = isOwn && partner && !frozen && costs ? own.lacks(costs) : null,
     step = useBring(own.brings(lacks), (page) => {
       hand(source, me);
@@ -356,7 +358,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
       }
     });
   const payOwn = async (): Promise<void> => {
-    if (!checked || !partner || ownStops) return;
+    if (!checked || !partner || stops) return;
     const { name, country, account } = checked.destination,
       plan = { ...checked.terms, ...(similar ? { previousPayment: similar.id } : {}), firstMs: 'now' };
     try {
@@ -629,9 +631,9 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
                   ]}
                 />
               ) : null}
-              {warning || action.busy === 'check' ? null : ownStops ? (
+              {warning || action.busy === 'check' ? null : stops ? (
                 <p className="rk-warn" role="status">
-                  {ownStops}
+                  {stops}
                 </p>
               ) : isOwn ? (
                 <strong>Leaves now</strong>
@@ -665,8 +667,8 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
                     busy ||
                     needsRepeat ||
                     Boolean(changed && !confirmed) ||
-                    (isOwn
-                      ? ownStops !== null
+                    (isOwn || stops
+                      ? stops !== null
                       : (when === 'now' && !!checked.preview.missing) ||
                         cmp(fromMinor(checked.terms.debit), roomFor(checked, when).left) > 0)
                   }
