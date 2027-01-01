@@ -828,7 +828,7 @@ it('starts with all of its settings or with none', async () => {
   expect(set).toMatchObject({ dollars, own: { savings } });
   // The words of svc-savings itself: its plan and both of its rights, for the pool that it makes for this person.
   const pool = practicePoolPlace(DOLLARS, privateKeyToAddress(practiceKey('borrower', secret)), ME).address;
-  const words = whatLeaves({ ...set, door: { ask, neverSent } });
+  const words = whatLeaves({ ...set, door: { ask } });
   const plan = { person: MINE, runner: practiceRunner(secret), pool, keep: 1n, most: 2n, number: 1n, endsAt: 3n };
   const rights = { owner: MINE, savings: savings.at, nonce: 0n, deadline: 3n };
   const token = { name: 'Dollars', version: '1', chainId: dollars.chainId };
