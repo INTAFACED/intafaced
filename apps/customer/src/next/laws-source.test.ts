@@ -4035,6 +4035,16 @@ live/rooms/savings/reading.ts
   spare() → sub#0:coming | sub#1:others
 live/say/coming.ts
   .watch → add#0:own ×3
+live/say/ladder-line.ts
+  =LADDER → raw
+  =N → raw
+  =ORDERS → raw
+  =band → raw ×2
+  =many → raw
+  =near → mul#0:mark
+  =size → raw
+  =stop → raw
+  ladderLine() dollarsOrCoins#3 → mul#1:mark
 live/say/numbers-spoken.ts
   .value → value
   =p → max#0:length | max#1:length
@@ -11765,6 +11775,7 @@ live/rooms/savings/may-sign.ts → 0 | 1
 live/rooms/savings/reading.ts → 4 | 5
 live/say/coming.ts → 3 | 6
 live/say/index.ts → 0 | 1
+live/say/ladder-line.ts → 0 | 2
 live/say/numbers-spoken.ts → 2 | 0
 live/say/own-sale.ts → 9 | 4
 live/say/portfolio.ts → 12 | 7
