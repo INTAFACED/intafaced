@@ -1,4 +1,11 @@
-const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true }).first();
-await form.getByRole('button', { name: '0.5%', exact: true }).click(); await page.waitForTimeout(1500);
 await t.snap('b3-slip-card');
-print((await page.locator('body').ariaSnapshot()).split('\n').filter(l => /slippage|Market orders|Closes|0\.\d+%|dialog|spinbutton|textbox|radio|stop loss keeps/i.test(l)).slice(0, 30).join('\n'));
+const d = page.getByRole('dialog', { name: 'Max slippage' });
+await d.getByRole('textbox', { name: 'Market orders' }).fill('0.1'); await d.getByRole('textbox', { name: 'Market orders' }).press('Enter');
+await d.getByRole('textbox', { name: 'Market closes' }).fill('1').catch(()=>{}); await d.getByRole('textbox', { name: 'Market closes' }).press('Enter').catch(()=>{});
+await page.waitForTimeout(1500); await t.snap('b4-slip-set');
+print((await d.innerText().catch(()=>'(card closed)')));
+await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true }).first();
+print((await form.innerText()).slice(-500));
+print(await t.long('BTC', 5000, { send: false }));
+await t.snap('b5-review-slip');
