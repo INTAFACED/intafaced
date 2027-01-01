@@ -13,8 +13,8 @@ describe('stop-words (protective exits)', () => {
     }
     expect(askNoStopReason('BTC', 'long', false)).toBe('Your BTC trade has no stop loss on drops. Want one?');
     expect(askNoStopButton('long', false)).toBe('Set stop loss');
-    expect(askNoStopReason('BTC', 'long', true)).toBe('Dein BTC-Kauf hat keinen Auto-Verkauf bei Kursfall. Möchtest du einen?');
-    expect(askNoStopButton('long', true)).toBe('Auto-Verkauf setzen');
+    expect(askNoStopReason('BTC', 'long', true)).toBe('Dein BTC-Kauf hat keinen Stop-Loss bei Kursfall. Möchtest du einen?');
+    expect(askNoStopButton('long', true)).toBe('Stop-Loss setzen');
   });
 
   it('never says auto-sell or Auto-Verkauf for a short trade', () => {
@@ -36,6 +36,8 @@ describe('stop-words (protective exits)', () => {
       expect(text.toLowerCase()).not.toContain('auto-sell');
       expect(text.toLowerCase()).not.toContain('auto-verkauf');
     }
+    expect(askNoStopButton('short', true)).toBe('Stop-Loss setzen');
+    expect(askNoStopButton('short', true, true)).toBe('Stop-Loss ändern');
     expect(stopFormLabel('short')).toBe('Stop loss');
     expect(stopAction(false, 'short')).toBe('Set stop loss');
     expect(stopAction(true, 'short')).toBe('Move stop loss');
