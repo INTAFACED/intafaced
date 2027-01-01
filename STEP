@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Create","account"]);
+await globalThis.nc.do(print, ["say","5","Account made. Join or not, costs the same. Whatever, join, then find the trade screen."]);
