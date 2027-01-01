@@ -1,0 +1,6 @@
+await page.goto('https://app.local-test.invalid/coin/eth').catch(()=>{});
+print(page.url());
+await page.waitForTimeout(4000);
+print((await page.locator('body').innerText()).slice(0,1500));
+print(await page.getByRole('button').filter({visible:true}).allInnerTexts());
+await t.snap('coin');
