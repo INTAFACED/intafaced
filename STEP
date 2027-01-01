@@ -1,0 +1,6 @@
+const body = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+await t.go('/money'); await page.waitForTimeout(2500); await t.snap('money');
+print('MONEY', (await body()).slice(0,1800));
+const py = page.getByText('Pay yourself',{exact:true}).first(); if (await py.count()) { await py.click(); await page.waitForTimeout(2000); await t.snap('payday'); print('PAYDAY', (await body()).slice(0,1600)); print('BILL BUTTON', await page.getByText('Set aside a bill').count()); } else print('no Pay yourself');
+await page.goto(new URL('/trade/futures', page.url()).href); await page.waitForTimeout(5000); await t.snap('desk');
+print('DESK', (await body()).slice(0,2500));
