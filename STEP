@@ -1,0 +1,1 @@
+const w=await kit.webShop(); globalThis.__w=w; print(Object.keys(w).join(), typeof w.walk); await t.go('/my/get-paid/web'); await page.waitForTimeout(2500); print((await kit.squash(page.locator('body'))).slice(-900)); await t.snap('web-empty');
