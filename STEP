@@ -1,4 +1,6 @@
-await page.getByRole('textbox',{name:'RSI 14 · 1h, points'}).or(page.getByRole('spinbutton',{name:'RSI 14 · 1h, points'})).first().fill('100'); await page.keyboard.press('Tab'); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'Indicators and comparisons'}).click(); await page.waitForTimeout(1500);
+const r = page.getByRole('button',{name:/^RSI|Relative strength/}).first();
+if (await r.count()) await r.click(); await page.waitForTimeout(1500);
 await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
-await t.snap('m-scan-result');
-return { msgs: kit.phone().slice(n1).map(m=>[m.title, m.body.replace(/^TEST[^.]*\. /,'').slice(0,90)]) }
+await t.snap('m-chart-rsi');
+return String(await kit.pressable(page)).match(/[^"]*RSI[^"]*/g)
