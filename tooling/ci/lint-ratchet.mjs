@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isEntry } from '../scripts/is-entry.mjs';
+import { building } from './phase.mjs';
 
 const ROOT = process.cwd();
 export const LINTABLE = /\.(?:[cm]?[jt]sx?)$/u;
@@ -25,6 +26,16 @@ export const PLUGIN_DIR = 'tooling/lint';
 export const STARTS = 'tooling/lint/ratchet.json';
 const COMMIT_SHA = /^[0-9a-f]{40,64}$/iu;
 const READY_VERSION = 1;
+/**
+ * Code style: until the launch (phase.mjs; project-state decision PR #6094) these are counted and told, and stop nobody. Each says why it can't hide a fault. Every other rule stops as before,
+ * also the ones on types (`any`, a cast, `!`) and a variable or a parameter that nobody uses: that can be an order nobody waited for, or a fee left out.
+ */
+export const STYLE = {
+  'eslint/max-params': 'it counts parameters and reads none of them; their types and the tests of what they do stay',
+  'eslint/no-unused-vars[import]': 'an import or a type that nobody uses does nothing when the code runs',
+  'unicorn/no-useless-spread': 'the copy it finds holds the same values as what it copies',
+  'unicorn/prefer-string-starts-ends-with': 'both ways of asking give the same answer',
+};
 /** What `run` ends with: a finding too many, or no verdict at all. Both are red in CI. */
 export const RED = 1;
 export const NO_VERDICT = 2;
@@ -164,6 +175,8 @@ export const ruleOf = (d) => {
   if (!d.code) return /^Unused .*directive/u.test(d.message ?? '') ? 'unused-suppression' : 'unknown';
   const m = /^([\w-]+)\((.+)\)$/u.exec(d.code);
   const rule = m ? `${m[1]}/${m[2]}` : d.code;
+  if (rule === 'eslint/no-unused-vars' && /^(?:Identifier|Type) '[^']*' is imported but never used/u.test(d.message ?? ''))
+    return `${rule}[import]`;
   const kind = /^\[([\w-]+)\] /u.exec(d.message ?? '');
   return kind ? `${rule}[${kind[1]}]` : rule;
 };
@@ -557,7 +570,7 @@ export function excuseUnused(counts, files, fresh) {
 
 const sum = (byFile) => Object.values(byFile ?? {}).reduce((a, b) => a + b, 0);
 
-export function compare(base, head, starts, added = new Set(), excused = new Set()) {
+export function compare(base, head, starts, added = new Set(), excused = new Set(), told = building ? STYLE : {}) {
   const rows = [];
   for (const rule of [...new Set([...Object.keys(base), ...Object.keys(head)])].sort()) {
     const was = sum(base[rule]);
@@ -568,9 +581,10 @@ export function compare(base, head, starts, added = new Set(), excused = new Set
         .filter((f) => (head[rule][f] ?? 0) > 0 && keep(f))
         .sort();
     const newFiles = (starts.failInAddedFiles ?? []).includes(rule) ? inFiles((f) => added.has(f)) : [];
-    const fails = !excused.has(rule) && (rose || newFiles.length > 0);
-    const files = fails ? inFiles((f) => newFiles.includes(f) || (head[rule][f] ?? 0) > (base[rule]?.[f] ?? 0)) : [];
-    rows.push({ rule, was, now, fails, newFiles: fails ? newFiles : [], files, excused: excused.has(rule) });
+    const onlyTold = Object.hasOwn(told, rule);
+    const fails = !excused.has(rule) && !onlyTold && (rose || newFiles.length > 0);
+    const files = fails || (onlyTold && rose) ? inFiles((f) => newFiles.includes(f) || (head[rule][f] ?? 0) > (base[rule]?.[f] ?? 0)) : [];
+    rows.push({ rule, was, now, fails, newFiles: fails ? newFiles : [], files, excused: excused.has(rule), onlyTold });
   }
   return { rows, failing: rows.filter((r) => r.fails) };
 }
@@ -586,13 +600,15 @@ export function table({ rows }, nFiles) {
     const status =
       r.excused && r.now > r.was
         ? `rose ${r.now - r.was}: suppressions of a rule this change turns on`
-        : r.newFiles?.length
-          ? `**FAILS: in file(s) this change adds**: ${r.newFiles.join(', ')}`
-          : r.now > r.was
-            ? `**FAILS: +${r.now - r.was}** in ${r.files.join(', ')}`
-            : r.now < r.was
-              ? `fell ${r.now - r.was}`
-              : 'held';
+        : r.onlyTold && r.now > r.was
+          ? `rose ${r.now - r.was} in ${r.files.join(', ')}: code style, stops nobody until the launch`
+          : r.newFiles?.length
+            ? `**FAILS: in file(s) this change adds**: ${r.newFiles.join(', ')}`
+            : r.now > r.was
+              ? `**FAILS: +${r.now - r.was}** in ${r.files.join(', ')}`
+              : r.now < r.was
+                ? `fell ${r.now - r.was}`
+                : 'held';
     lines.push(`| ${r.rule} | ${r.was} | ${r.now} | ${status} |`);
   }
   if (!rows.length) lines.push('| (no findings at the head) | 0 | 0 | held |');
