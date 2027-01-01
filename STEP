@@ -1,3 +1,6 @@
-await page.getByRole('button', { name: 'Not now' }).click(); await page.waitForTimeout(3000);
-await t.snap('till3');
-return JSON.stringify({ text: (await page.locator('body').innerText()).slice(0, 1500), press: (await kit.pressable(page)).slice(-1500), inputs: await page.locator('input:visible').evaluateAll(a=>a.map(x=>x.getAttribute('aria-label')||x.placeholder||x.name||x.inputMode)) }, null, 1);
+await page.getByRole('textbox', { name: 'Amount in dollars' }).fill('12.50');
+await page.getByRole('textbox', { name: 'What for?' }).fill('Coffee');
+await page.getByRole('button', { name: 'Show code' }).click(); await page.waitForTimeout(5000);
+await t.snap('till-code');
+const links = await page.evaluate(() => [...document.querySelectorAll('a[href], input[readonly]')].map(a => a.href || a.value).filter(h => /pay|till|sale|bill/i.test(h||'')));
+return JSON.stringify({ text: (await page.locator('body').innerText()).slice(0, 1500), press: (await kit.pressable(page)).slice(-1200), links }, null, 1);
