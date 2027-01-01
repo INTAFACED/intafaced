@@ -41,7 +41,7 @@ export default {
     {
       title: 'Somebody who isn’t here yet',
       has: [
-        'Choose **Send by link** and send them the link. Whoever opens it can collect the money, so send it only to that person. You can take it back until somebody has collected it, and after a week it comes back by itself.',
+        'Choose **Send by link** and send them the link. Whoever opens it can collect the money, so send it only to that person. You can take it back until somebody has collected it, and after a week it comes back.',
       ],
     },
     {
@@ -54,7 +54,7 @@ export default {
             'Hold the button. The dollars leave Spending and the shop gets rupiah.',
           ],
         },
-        'Only simulated shops can be paid so far. If a shop you know suddenly has another number, you’re warned first. If the shop can’t be paid, your dollars come back. If no answer comes, the app looks it up and never pays twice. After 20 seconds you can press **I paid another way**, and you get it back.',
+        'Only simulated shops can be paid. If a shop you know suddenly has another number, you’re warned first. If it can’t be paid, your dollars come back. If no answer comes, the app looks it up and never pays twice. After 20 seconds you can press **I paid another way**, and you get it back.',
       ],
     },
     {
