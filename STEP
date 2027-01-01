@@ -1,0 +1,9 @@
+print(await t.long('ETH', 1000, { stop: false, leverage: 1 }));
+print('laptop: ' + (await t.ask('eth to liq')).slice(0, 200));
+await t.snap('eth-to-liq');
+const ph = await open('phone');
+await ph.go('/home');
+for (const words of ['liquidation price eth', 'eth to liq', 'am I safe']) {
+  print('phone: ' + (await ph.ask(words)).slice(0, 300));
+  await ph.snap(words.replaceAll(' ', '-'));
+}
