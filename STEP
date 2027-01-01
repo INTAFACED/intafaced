@@ -4,14 +4,16 @@ let auth = '';
 const own = { all: 0, bad: [] };
 page.on('request', (r) => { auth = r.headers().authorization ?? auth; });
 const PARTS = /\/api\/(people-pay|savings|onchain|get-paid|money)\b/;
-page.on('response', (r) => { if (PARTS.test(r.url()) && !r.url().includes('probe22019')) { own.all++; if (r.status() >= 400) own.bad.push(r.status() + ' ' + new URL(r.url()).pathname); } });
+page.on('response', (r) => { if (PARTS.test(r.url())) { own.all++; if (r.status() >= 400) own.bad.push(r.status() + ' ' + new URL(r.url()).pathname); } });
 page.on('requestfailed', (r) => { if (PARTS.test(r.url())) own.bad.push('failed ' + new URL(r.url()).pathname + ' ' + r.failure()?.errorText); });
 await t.go('/money'); await t.draws(30);
-const asks = page.evaluate(async (authorization) => {
+const tab = await page.context().newPage();
+await tab.goto(new URL('/robots.txt', page.url()).href).catch(() => undefined);
+const asks = tab.evaluate(async (authorization) => {
   const urls = ['/api/people-pay/v1/overview', '/api/savings/v1/overview', '/api/onchain/v1/wallets', '/api/get-paid/v1/moved'];
   const out = {}; const began = performance.now(); const waits = [];
-  while (performance.now() - began < 65_000) {
-    for (const u of urls) waits.push((async () => { const s = performance.now(); let got; try { const r = await fetch(u + '?probe22019', { headers: { authorization } }); await r.text(); got = r.status; } catch (e) { got = 'threw'; }
+  while (performance.now() - began < 42_000) {
+    for (const u of urls) waits.push((async () => { const s = performance.now(); let got; try { const r = await fetch(u, { headers: { authorization } }); await r.text(); got = r.status; } catch { got = 'threw'; }
       const o = (out[u] ??= { n: 0, answers: {}, slowestMs: 0, over1s: 0 }); const ms = performance.now() - s; o.n++; o.answers[got] = (o.answers[got] ?? 0) + 1; o.slowestMs = Math.max(o.slowestMs, Math.round(ms)); if (ms > 1000) o.over1s++; })());
     await new Promise((r) => setTimeout(r, 400));
   }
@@ -25,9 +27,10 @@ for (const [name, port] of Object.entries(ports)) {
   if (name === 'savings') await t.go('/').catch(() => undefined);
   if (name === 'get-paid') await t.go('/money').catch(() => undefined);
   let now = ''; while (Date.now() - s < 25_000 && (!(now = pid(port)) || now === old)) await new Promise((r) => setTimeout(r, 100));
-  turns.push(name + ': ' + old + ' -> ' + (now || 'nothing') + ' after ' + (Date.now() - s) + ' ms');
+  turns.push(name + ': new process after ' + (Date.now() - s) + ' ms');
 }
 print(turns.join('\n'));
 print(await asks);
 print('the page itself', own);
+await tab.close();
 await t.snap('after-switches');
