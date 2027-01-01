@@ -1,21 +1,15 @@
-const openN = async (p) => {
-  await p.page.getByRole('button', { name: 'Your account' }).click(); await p.page.waitForTimeout(1500);
-  await p.page.getByRole('button', { name: /^Notifications/ }).last().click(); await p.page.waitForTimeout(2000);
-};
 const p = await home('phone');
-await openN(p);
-await p.page.getByRole('button', { name: /Alerts on this device/ }).click(); await p.page.waitForTimeout(5000);
-print((await p.page.locator('body').innerText()).match(/Alerts are off[^\n]*/)?.[0]);
-await p.page.context().addInitScript(`(() => {
-  const ua = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
-  Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => ua, configurable: true });
-  Object.defineProperty(Navigator.prototype, 'standalone', { get: () => localStorage.getItem('stub-standalone') === '1', configurable: true });
-  const mm = window.matchMedia.bind(window);
-  window.matchMedia = (q) => /display-mode:\\s*standalone/.test(q) && localStorage.getItem('stub-standalone') === '1' ? { matches: true, media: q, addEventListener(){}, removeEventListener(){}, addListener(){}, removeListener(){}, onchange: null, dispatchEvent(){return false} } : mm(q);
-})()`);
-await p.page.evaluate(()=>{ for (const k of Object.keys(localStorage)) if (/tell-asks/.test(k)) localStorage.setItem(k,'0'); });
 await p.page.goto(new URL('/coin/ETH', p.page.url()).href); await p.page.waitForTimeout(7000);
-await p.page.getByRole('button', { name: 'Set price alert' }).click().catch(async e=>{ print('no bell', e.message.slice(0,60)); });
-await p.page.waitForTimeout(2000);
-await p.snap('iphone-alert-form');
-print((await p.page.locator('button:visible').evaluateAll(a=>a.map(b=>b.getAttribute('aria-label')||b.textContent))).slice(-14));
+await p.page.getByRole('button', { name: 'Set price alert' }).click(); await p.page.waitForTimeout(1500);
+await p.page.getByRole('button', { name: '+10%' }).last().click(); await p.page.waitForTimeout(500);
+await p.page.getByRole('button', { name: /^Set it/ }).last().click(); await p.page.waitForTimeout(3500);
+const st = async l => print(l, await p.page.locator('.tellme:visible').allInnerTexts());
+await st('after set:'); await p.snap('iphone-ask');
+await p.page.locator('.tellme:visible').getByRole('button', { name: /Yes, tell me|Tell me on this/ }).click(); await p.page.waitForTimeout(3000);
+await st('steps:'); await p.snap('iphone-steps');
+print('kept', await p.page.evaluate(()=>Object.entries(localStorage).filter(([k])=>/tell-/.test(k)).map(([k,v])=>k.split('.').pop()+'='+v)));
+await p.page.evaluate(()=>localStorage.setItem('stub-standalone','1'));
+await p.page.goto(new URL('/home', p.page.url()).href); await p.page.waitForTimeout(8000);
+await st('home screen:'); await p.snap('iphone-homescreen');
+const b = p.page.locator('.tellme-bar').getByRole('button', { name: 'Not now' });
+if (await b.count()) { await b.click(); await p.page.waitForTimeout(3000); print('went to', p.page.url()); }
