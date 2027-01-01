@@ -1,14 +1,21 @@
-const { w } = mm;
-for (const box of await w.locator('input[type=checkbox]').all()) if (await box.isChecked()) await box.click({ force: true });
-print('boxes', await Promise.all((await w.locator('input[type=checkbox]').all()).map((b) => b.isChecked())));
-await w.getByTestId('metametrics-i-agree').click();
-await kit.wait(3000);
-print(await mm.ids(w));
-const done = w.locator('[data-testid="onboarding-complete-done"], [data-testid="manage-default-settings"]').first();
-if (await kit.vis(w.getByTestId('onboarding-complete-done'))) { await w.getByTestId('onboarding-complete-done').click(); await kit.wait(4000); }
-print(mm.ctx.pages().map((p) => p.url().slice(0, 100)));
-if (!w.isClosed()) { print(await mm.ids(w)); }
-const h = await mm.ctx.newPage(); await h.goto(mm.home); await kit.wait(5000);
-print(await mm.ids(h)); print((await h.locator('#app-content').innerText()).replace(/\s+/g, ' ').slice(0, 600));
-await h.screenshot({ path: kit.here.out + '/mm-home.png' });
-mm.h = h; h.setDefaultTimeout(15000);
+const { h } = mm;
+await h.getByTestId('account-options-menu-button').click(); await kit.wait(800);
+await h.getByTestId('global-menu-lock').click(); await kit.wait(2000);
+print('MetaMask now:', await mm.ids(h));
+await h.screenshot({ path: kit.here.out + '/b7-0-metamask-locked.png' });
+const page2 = await mm.ctx.newPage(); page2.setDefaultTimeout(20000);
+const a = (mm.a = { page: page2, mailedCode: t.mailedCode, settle: () => kit.settlePage(page2, 5000), go: (to) => kit.go(page2, to) });
+a.snap = async (n) => page2.screenshot({ type: 'webp', quality: 75, path: kit.here.out + '/' + n + '.webp' }).catch((e) => print(kit.why(e)));
+mm.who = kit.freshTester();
+const began = Date.now();
+await kit.signUp(a, mm.who);
+print('in after', Date.now() - began, 'at', new URL(page2.url()).pathname);
+let last = '';
+for (const end = Date.now() + 25000; Date.now() < end; await kit.wait(500)) {
+  const said = (await page2.locator('body').innerText()).replace(/\s+/g, ' ');
+  const m = [...said.matchAll(/Everything you have[^A-Z]*|MetaMask[^.]*\.|simulated[^.]*\.?|\$10,000(\.\d\d)?/gi)].map((x) => x[0]).slice(0, 6).join(' | ');
+  if (m !== last) { print(((Date.now() - began) / 1000).toFixed(1) + 's', m); last = m; }
+}
+await a.snap('b7-1-home');
+print((await page2.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 700));
+print('windows', mm.ctx.pages().map((p) => p.url().slice(0, 80)));
