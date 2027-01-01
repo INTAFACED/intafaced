@@ -1,1 +1,3 @@
-print(ph.page.url()); await ph.snap('now'); print(await kit.pressable(ph.page));
+await kit.go(ph.page, '/home'); await kit.wait(2500);
+await ph.ask('buy stop btc 62000 $500 stop 2%'); await kit.wait(2000); await ph.snap('search');
+print(await kit.pressable(ph.page));
