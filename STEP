@@ -1,6 +1,7 @@
-const pnl = (s) => [/You own.{0,160}/.exec(s)?.[0], /Realized PnL.{0,60}/.exec(s)?.[0]];
-print(await globalThis.trade('Buy', '100')); print(pnl(await globalThis.read('after-buy-2')));
-print(await globalThis.trade('Buy', '60')); print(pnl(await globalThis.read('after-buy-3')));
+for (const q of ['how much did i make on btc', 'what did i make on btc today']) { const r = await t.ask(q); await page.waitForTimeout(1500); await t.snap(q.replace(/ /g,'-')); print(r, (await page.getByRole('dialog').last().innerText().catch(() => '')).replace(/\s+/g,' ').slice(0,600)); await page.keyboard.press('Escape'); }
 const origin = new URL(page.url()).origin;
-await page.goto(`${origin}/activity`); await page.waitForTimeout(6000); await t.snap('activity');
-const a = (await page.locator('body').innerText()).replace(/\s+/g, ' '); const i = a.search(/Closed and sold/); print(a.slice(Math.max(0, i - 400), i + 900)); print('MADE BY', /Made by.{0,300}/.exec(a)?.[0]);
+const ph = await home('phone'); const p = ph.page;
+await p.goto(`${origin}/coin/BTC`); await p.waitForTimeout(6000);
+await p.getByText('Spot PnL after fees').scrollIntoViewIfNeeded(); await ph.snap('coin');
+const b = (await p.locator('body').innerText()).replace(/\s+/g,' '); print(/You own.{0,200}/.exec(b)?.[0], /Realized PnL.{0,80}/.exec(b)?.[0]);
+await p.goto(`${origin}/activity`); await p.waitForTimeout(6000); await ph.snap('activity'); print((await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
