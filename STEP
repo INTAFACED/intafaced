@@ -1,4 +1,4 @@
-await page.getByRole('button', { name: 'Run backtest' }).click(); await page.waitForTimeout(20000);
-await t.snap('lab-result');
-const b = await page.locator('body').innerText(); const i = b.indexOf('Backtest'); print(b.slice(i, i+1800).replace(/\n+/g,' | '));
-print(String(await kit.pressable(page)).slice(-700));
+await page.getByRole('button', { name: 'Let it trade by itself' }).click(); await page.waitForTimeout(6000);
+await t.snap('lab-go');
+const b = await page.locator('body').innerText(); const i = b.search(/Let it trade|limit|stops/i); print(b.slice(-1200).replace(/\n+/g,' | '));
+print(String(await kit.pressable(page)).slice(-600));
