@@ -1,4 +1,2 @@
-await page.getByText('I am not located in').click(); await page.waitForTimeout(1000);
-await page.getByRole('button', { name: /^Hold to move/ }).hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(30000); await t.snap('a13-moved');
-print((await page.locator('body').innerText()).split('\n').filter(l=>/Arriv|spend|\$/i.test(l)).slice(-16).join(' | '));
+await page.waitForTimeout(60000); await t.go('/money'); await page.waitForTimeout(8000); await t.snap('a14-spending-arrived');
+const s=(await page.locator('body').innerText()); print(s.split('\n').filter(l=>/Arriv|spend|\$/i.test(l)).slice(0,60).join(' | '));
