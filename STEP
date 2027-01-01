@@ -39,4 +39,4 @@ globalThis.turns = async function (print, { builds, paths = ['/home'], rounds = 
   const mid = (a) => { const s = a.filter((x) => x !== undefined).sort((x, y) => x - y); return s[s.length >> 1]; };
   for (const [k, v] of Object.entries(all)) print('SUM', size, busy ? 'busy' : 'calm', latency ? latency + 'ms' : '', k, 'stands/total/all median', [0, 1, 2].map((i) => mid(v.map((x) => x[i]))).join(' / '), ' all runs', v.map((x) => x.join('/')).join('  '));
 };
-await turns(print,{builds:['main','money'],rounds:3}); await turns(print,{builds:['main','money'],rounds:3,latency:100}); 
+await turns(print,{builds:['main','money'],rounds:3,busy:10,rest:14000}); 
