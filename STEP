@@ -1,10 +1,14 @@
-const ph = await home('phone'), pg = ph.page;
+const ph = await open('phone'), pg = ph.page;
 const body = async () => (await pg.locator('body').innerText()).replace(/\s+/g,' ');
 const at = async (from, n) => { const s=await body(); const i=s.indexOf(from); return i<0 ? 'no '+from+': '+s.slice(0,800) : s.slice(i, i+n); };
-await pg.goto(new URL('/my/borrow', page.url()).href); await pg.waitForTimeout(5000); print('SETTING', await at('Loan at checkout', 260));
-await pg.goto(new URL('/my/pay/shop', page.url()).href); await pg.waitForTimeout(4000);
-await pg.getByRole('button', { name: /Kedai Satu/ }).first().click(); await pg.waitForTimeout(2500);
-await pg.getByLabel('Tip in MYR').fill('975.10'); await pg.waitForTimeout(8000);
-print('OFFER', await at('You pay', 700)); await ph.snap('loan-offer');
-print((await pg.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,400));
-const b = pg.getByRole('button', { name: /^Borrow \$/ }).first(); if (await b.count()) { const x = await b.boundingBox(); print('BORROW HEIGHT', x?.height, 'WIDTH', x?.width, 'PAGE', await pg.evaluate(()=>[innerWidth, document.documentElement.scrollWidth].join('/'))); }
+const hold = async (name) => { const el = pg.getByRole('button', { name }).last(); await el.scrollIntoViewIfNeeded({ timeout: 6000 }); const b = await el.boundingBox(); await pg.mouse.move(b.x+b.width/2, b.y+b.height/2); await pg.mouse.down(); await pg.waitForTimeout(2500); await pg.mouse.up(); };
+await pg.getByRole('button', { name: /^Borrow \$/ }).tap().catch(() => pg.getByRole('button', { name: /^Borrow \$/ }).click());
+const seen = new Set(); for (let i=0;i<60;i++){ const s=(await at('short.',110)); if(!seen.has(s)){seen.add(s);print(i,s);} await pg.waitForTimeout(150); }
+await ph.snap('loan-borrowed');
+await pg.getByRole('button', { name: /^Review .* transfer/ }).click({ timeout: 6000 }); await pg.waitForTimeout(2500); print('MOVE', (await body()).slice(0,500)); await ph.snap('loan-move');
+await hold(/^Hold to withdraw/);
+for (let i=0;i<20;i++){ await pg.waitForTimeout(3000); if (/Hold to pay \$/.test(await body())) break; }
+print('READY', await at('You pay', 330)); await ph.snap('loan-ready');
+await hold(/^Hold to pay/); for (let i=0;i<25;i++){ await pg.waitForTimeout(2000); if (/left your wallet/.test(await body())) break; } print('PAID', await at('Kedai Satu', 230)); await ph.snap('loan-paid');
+await pg.goto(new URL('/my/borrow', page.url()).href); await pg.waitForTimeout(4000); print(await at('ount owed', 120));
+await pg.goto(new URL('/money', page.url()).href); await pg.waitForTimeout(6000); print((await body()).slice(0,900));
