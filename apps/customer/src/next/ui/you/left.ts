@@ -19,6 +19,7 @@ import type { Account } from '../../plug/protected.ts';
 import type { Room } from '../../base/house.ts';
 import type { Page } from '../columns/trail.ts';
 import { kindsOf, namedOf } from '../lab/alone/words.ts';
+import { stopsWith, toStop } from '../../base/protected-said.ts';
 import { alarmed, isEmpty } from './kept/which.tsx';
 import { EVERY, fullDay, short, sum, withOf } from '../pay/words.ts';
 import { savedCents } from '../rooms/savings/words.ts';
@@ -43,7 +44,8 @@ export interface LeftLine {
   readonly face: 'out' | 'clock' | 'alarm' | 'lock';
   /** Not there: it can't be stopped from here. */ readonly stop?: Stop;
   /** Only once the account is open. */ readonly missed?: Missed;
-  /** The protected account whose everyday wallet is switched off right here: this device has the key for it. */ readonly off?: string;
+  /** The protected account that is stopped on the network right here: this device holds a key that can. */ readonly off?: string;
+  /** The press that freezes ends this one too. */ readonly ends?: true;
   /** Where somebody sees it or acts on it. */ readonly at: { readonly room: Room; readonly part?: string };
   /** Exactly this one, over the account: it says what can still be done. Without it the room of `at` opens. */ readonly page?: Page;
 }
@@ -160,7 +162,8 @@ function keptOf(
   one: Account,
   { frozen, many, held }: { frozen: boolean; many: boolean; held: boolean },
 ): { readonly line: LeftLine; readonly asks: boolean }[] {
-  const at = { room: 'account', part: `kept:kept money:${one.address}` } as const,
+  const here = toStop(one) && stopsWith(one, false) !== null,
+    at = { room: 'account', part: `kept:kept money:${one.address}` } as const,
     called = `Your protected money${many ? `, ${one.name ?? `${one.address.slice(0, 6)}…${one.address.slice(-4)}`}` : ''}`,
     ours = frozen ? 'Our app takes nothing out of it now.' : 'Our app takes nothing out of it then.',
     out: { line: LeftLine; asks: boolean }[] = [];
@@ -173,6 +176,9 @@ function keptOf(
         name: 'Something waits for your protected money',
         more: 'A freeze doesn’t stop it, because it waits on the network. Look at what it is, and stop it there if it wasn’t you.',
         at,
+        // What friends or the heir asked for can go on beside a stop, so it stands there before the press too.
+        ...(!frozen && here && one.next?.by !== 'guardians' && !one.heir?.opens && { ends: true as const }),
+        ...(frozen && here && one.everyday === null && one.restsUntil === null && { off: one.address }),
       },
     });
   // From a claim until it is settled nothing leaves by any key.
@@ -204,10 +210,10 @@ function keptOf(
             face: 'alarm',
             name: called,
             more: held
-              ? `${ours} The wallet we made for you gives nothing away either. But if you brought your everyday wallet, or took its key out, whoever has that key can take ${today} without us. If somebody may have it, switch it off as well.`
-              : `${ours} But whoever has the passkey or the key of your everyday wallet can take ${today} without us. If somebody may have it, switch it off as well.`,
+              ? `${ours} The wallet we made for you gives nothing away either. But if you brought your everyday wallet, or took its key out, whoever has that key can take ${today} without us. Stop it on the network too.`
+              : `${ours} But whoever has the passkey or the key of your everyday wallet can take ${today} without us. Stop it on the network too.`,
             at,
-            ...(frozen && (one.key === 'main' || one.key === 'wallet') && { off: one.address }),
+            ...(here && (frozen ? { off: one.address } : { ends: true as const })),
           },
         },
   );

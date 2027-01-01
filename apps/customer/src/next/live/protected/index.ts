@@ -222,6 +222,14 @@ interface Sealed {
   going: Promise<ProtectedOutcome> | null;
   /** The transaction that carries it out. */
   tx: string | null;
+  /** Whether the network has it. */
+  readonly out: { readonly is: Promise<boolean>; done(is: boolean): void };
+}
+/** Something that is waited for by whoever wants to, and happens once. */
+function signal(): Sealed['out'] {
+  let done: Sealed['out']['done'] = () => undefined;
+  const is = new Promise<boolean>((resolve) => void (done = resolve));
+  return { is, done: (went) => done(went) };
 }
 /** What the account may wait with, so that the same thing has to be confirmed a second time. */
 const TWICE: ReadonlySet<ProtectedOrder['do']> = new Set(['pay', 'finish', 'limit', 'cap', 'guardians', 'heir', 'move key', 'leave']);
@@ -674,7 +682,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     /** What to say while something else is in the way. */
     readonly still?: Refused;
   }
-  const isUrgent = ({ order }: Pick<Sealed, 'order'>): boolean => order.do === 'stop' || order.do === 'alive';
+  const isUrgent = ({ order }: Pick<Sealed, 'order'>): boolean => order.do === 'stop' || order.do === 'stop all' || order.do === 'alive';
   /** One thing at a time for one wallet or key. Only a stop waits for nobody: it goes ahead of what another tab is at. */
   const inTurn = async <T>(from: string, urgent: boolean, work: () => Promise<T>): Promise<{ done: T } | null> =>
     urgent ? { done: await work() } : deps.alone(from, work);
@@ -782,7 +790,10 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       return refuse(no(paid.refused, paid.words.replace('Nothing left.', 'Nothing was sent.')));
     }
     fly({ ...flight, hash: paid.hash });
-    if (of) goesOut(of, paid.hash);
+    if (of) {
+      goesOut(of, paid.hash);
+      of.out.done(true);
+    }
     return settled(flight, await landing(chainId, paid.hash, null, gone));
   }
   /** Null: the network didn't say, and then nobody is told that it is too little. */
@@ -896,7 +907,12 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     }
     const { signed, hash } = out.data,
       flight: Flight = { from: s.from, chainId, nonce: good.nonce, hash, data: s.data },
-      handIn = () => api().send(chainId, signed);
+      // Without an answer nobody knows whether the network has it, also where it may well have.
+      handIn = async () => {
+        const said = await api().send(chainId, signed);
+        if (said.ok) s.out.done(true);
+        return said;
+      };
     // One tab at a time, and only for this moment.
     const turn = await inTurn(s.from, urgent, async (): Promise<ProtectedOutcome | null> => {
       const now = await asNow(s);
@@ -1000,7 +1016,11 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       return account.key === 'main' || account.key === 'wallet' ? NOT_EVERYDAY : NOT_HERE;
     if (order.do === 'pay' && !order.slowly && account.everydayHere)
       return paid('pay', order, mineOf.view, safe, { by: 'everyday wallet', waits: null }, reads(get, at.chainId));
+    // A stolen everyday wallet is ended from the phone that has it too, so the main key needn't be at hand.
+    if (order.do === 'stop all' && account.key !== 'main' && account.key !== 'wallet')
+      return account.everydayHere ? { call: { do: 'stop all', safe }, by: 'everyday wallet', waits: null } : NOT_HERE;
     if (account.key !== 'main' && account.key !== 'wallet') return NOT_HERE;
+    if (order.do === 'stop all') return { call: { do: 'stop all', safe }, by, waits: null };
     if (order.do === 'alive') return { call: { do: 'alive', safe }, by, waits: null };
     if (order.do === 'stop') {
       if (!account.next?.overrules) return { call: { do: 'stop', safe, deadline: 0, signatures: [] }, by, waits: null };
@@ -1103,7 +1123,8 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
   /** The account can't be read right now, and a stop waits for that no more than for anything else. The contract itself says whose it is. */
   async function blind(order: ProtectedOrder & { account: string }, at: Ready, key: MainKeyHere | null): Promise<Told | Refused> {
     const safe = order.account,
-      call: KeeperCall = order.do === 'alive' ? { do: 'alive', safe } : { do: 'stop', safe, deadline: 0, signatures: [] },
+      call: KeeperCall =
+        order.do === 'alive' || order.do === 'stop all' ? { do: order.do, safe } : { do: 'stop', safe, deadline: 0, signatures: [] },
       open = wallet.read();
     if (!key) return open === null ? UNREAD : { call, by: 'everyday wallet', waits: null };
     const data = (await chain()).callData(call),
@@ -1251,6 +1272,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       pays: paysOf(order),
       going: null,
       tx: null,
+      out: signal(),
     });
     return reviewed;
   }
@@ -1297,6 +1319,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     everyday: 'The everyday wallet is changed.',
     finish: 'It is done.',
     stop: 'Stopped. Everything that was pending is cancelled.',
+    'stop all': 'Stopped on the network. The everyday wallet and everything pending are off.',
     'move key': 'The other key can take it now, on its own device.',
     accept: 'This device holds the main key now. Name your everyday wallet again.',
     alive: 'Noted. Everybody who waits for your silence starts again.',
@@ -1627,10 +1650,12 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
           return out;
         })
         .finally(() => {
+          s.out.done(false);
           if (isNew && valueOf(newest.read())?.account === null) newest.set({ is: 'known', value: null, at: 0 });
         });
       return s.going;
     },
+    out: (reviewed) => sealed.get(reviewed)?.out.is ?? Promise.resolve(false),
     async fill() {
       const [at, user, to] = [place.read(), userId.read(), wallet.read()];
       if (user === null) return OTHER;

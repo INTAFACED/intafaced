@@ -1042,7 +1042,7 @@ services:
       <<: [*service-env, *edge-verify]
       SERVICE_NAME: svc-strategy-lab
       HTTP_PORT: '4037'
-      DATABASE_URL: postgres://svc_strategy_lab:${SVC_STRATEGY_LAB_DB_PASSWORD:-svc_strategy_lab}@postgres:5432/intafaced${DATABASE_LINE:-}
+      DATABASE_URL: postgres://svc_strategy_lab:${SVC_STRATEGY_LAB_DB_PASSWORD:-}@postgres:5432/intafaced${DATABASE_LINE:-}
     expose: ['4037']
     healthcheck: *healthcheck
     depends_on:

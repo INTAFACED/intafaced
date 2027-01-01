@@ -9,7 +9,7 @@ export async function reviewedAndSent(page, one, figures, { wider = false } = {}
   const sent = [];
   const watch = (request) => new URL(request.url()).pathname === '/api/v1/venue/submit' && sent.push(request.url());
   page.on('request', watch);
-  const { sends, words } = await review(one);
+  const { sends, words } = await review({ ...one, patient: true });
   page.off('request', watch);
   expect(sends, `reviewed: ${words}`).toBe(true);
   const named = numbersIn(words);
