@@ -94,7 +94,7 @@ export default {
       const form = lt.page.getByRole('form', { name: /^Order for / });
       await lt.long('LINK', 400, { stop: 19, target: 22, send: false }).catch(() => {});
       await lt.page.keyboard.press('Escape');
-      await form.getByRole('button', { name: '+ Another target', exact: true }).click();
+      await form.getByRole('button', { name: '+ Add take profit', exact: true }).click();
       await form.getByRole('textbox', { name: 'Take profit 2', exact: true }).fill('24');
       await form.locator('button[type="submit"]').click();
       await lt.page
