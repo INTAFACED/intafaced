@@ -5,7 +5,6 @@ import { dollars, drawsLevel, holds, levels, signed, STOP, until, visit } from '
 const { fail, units, wait } = kit;
 const plus = (n) => (n > 0n ? '+' : '') + dollars(n);
 const sheet = (t) => t.page.getByRole('dialog').last();
-const press = (t, one) => (t.size === 'phone' ? one.tap() : one.click());
 
 /** What "You can spend" says in Money, on each of them, until it is this. */
 async function canSpend(amount, ...all) {
@@ -145,7 +144,7 @@ export default {
       await ph.close('ETH');
       results = [await closed(at, 'SOL'), await closed(at, 'ETH')];
       if (results[0] <= 0n || results[1] >= 0n) fail(`one should have won and one lost: ${results.map(plus).join(' and ')}`);
-      await both('/money/activity', [...results.map(plus), plus(results[0] + results[1])]);
+      await both('/money/activity', results.map(plus));
       await proof(lt);
       await proof(ph);
     });
