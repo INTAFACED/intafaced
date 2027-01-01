@@ -1,3 +1,0 @@
-print(await t.long('ETH', 50000, { leverage: 20, stop: false }));
-for (let i = 0; i < 14; i++) { await page.waitForTimeout(8000); if (kit.phone().some((x) => !/verify|fill/.test(x.kind))) break; }
-print(JSON.stringify(kit.phone().filter((x) => !/verify|fill/.test(x.kind)), null, 1));
