@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Create","account"]);
+await globalThis.nc.do(print, ["say","20","Now it asks me to join Night Shift. App fee 0.025%... and it says without the group I pay the same. So it doesn't matter? My friend sent me the link, so I join. But where do I trade?"]);
