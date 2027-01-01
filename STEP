@@ -1,4 +1,0 @@
-const ph = await home('phone'); await ph.page.goto('https://app.local-test.invalid/trade/futures?symbol=OP-PERP'); await ph.page.waitForTimeout(6000);
-await ph.page.locator('button:visible',{hasText:/^Long$/}).last().click(); await ph.page.waitForTimeout(3000);
-const f = ph.page.getByRole('textbox',{name:'Risk',exact:true}).first();
-for (const v of ['100','900','1500']) { await f.fill(v); await ph.page.waitForTimeout(3000); print(v, (await ph.page.locator('.spreadField:visible').allInnerTexts()).join('|') || 'nothing', (await ph.page.locator('body').innerText()).slice(-330).replace(/\s+/g,' ')); await ph.snap('l6-phone-'+v); }
