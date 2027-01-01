@@ -1,4 +1,4 @@
-const pg = p.page;
-print('laptop push=' + await page.evaluate(() => sessionStorage.getItem('walk-push')) + ' phone push=' + await pg.evaluate(() => sessionStorage.getItem('walk-push')) + ' phone at ' + pg.url());
-print((await pg.evaluate(() => [...document.querySelectorAll('button,a')].filter((b) => /sign ?out/i.test(b.innerText + (b.getAttribute('aria-label') ?? ''))).map((b) => b.tagName + ' "' + b.innerText.replace(/\n/g, ' ') + '" aria=' + b.getAttribute('aria-label') + ' vis=' + !!b.offsetParent + ' in: ' + b.closest('li,section,form,div')?.innerText.replace(/\n/g, ' ').slice(0, 120)))).join('\n') || 'no sign-out button');
-await p.snap('w1-phone');
+const pg = p.page; const words = async () => (await pg.evaluate(() => document.body.innerText)).replace(/\n+/g, ' | ');
+await pg.locator('button').filter({ hasText: /^Sign out$/ }).last().click({ timeout: 5000 }); await pg.waitForTimeout(3000);
+print('after press: ' + (await words()).slice(-500)); print('dialog: ' + await pg.evaluate(() => [...document.querySelectorAll('dialog,[role=dialog],[role=alertdialog]')].map((d) => d.innerText.replace(/\n/g, ' ').slice(0, 300)).join(' || ')));
+print('at ' + pg.url() + ' push=' + await pg.evaluate(() => sessionStorage.getItem('walk-push'))); await p.snap('w2-phone');
