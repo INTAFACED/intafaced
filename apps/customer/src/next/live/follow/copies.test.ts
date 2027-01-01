@@ -418,7 +418,7 @@ it('says what is left on the account of one that is over', () => {
 
 it('ends one that was written down and never came to stand', async () => {
   const one = open({ asks: [{ id: ID, look: LOOK }] });
-  one.say.stop = { ok: false, words: 'It isn’t there any more.' };
+  one.say.stop = { ok: false, words: 'It no longer exists.' };
   expect(await one.copies.stop(ID)).toEqual({ ok: true });
   expect(one.copies.begun(LOOK)).toBeNull();
   // Of one that isn't known here nobody says that it ended.

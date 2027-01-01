@@ -100,7 +100,7 @@ export function lookOf(l: Look): FollowLook {
       l.state === 'ready' && l.answer
         ? { is: 'ready', answer: answerOf(l.answer, l.terms), anyway: l.soFar && soFarOf(l.soFar) }
         : l.state === 'failed'
-          ? { is: 'failed', why: l.why ?? 'Their past could not be read just now. Try again in some minutes.' }
+          ? { is: 'failed', why: l.why ?? 'Their trading history couldn’t be read. Try again in a few minutes.' }
           : {
               is: 'reading',
               at: atOf(l.progress?.percent ?? 0),
