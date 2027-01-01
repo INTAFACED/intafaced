@@ -42,7 +42,9 @@ export async function phoneOf(kind, { say }) {
       if (now.there && (off || !now.off) && last && Math.abs(last.at.y - now.at.y) < 1 && Math.abs(last.at.x - now.at.x) < 1) return now;
       last = now.there ? now : null;
       if (performance.now() > end)
-        return fail(`"${want}" is ${now.there ? (now.off ? 'there and off' : 'there and moves') : 'not there'}. There are: ${await js(eyes.names)}`);
+        return fail(
+          `"${want}" is ${now.there ? (now.off ? 'there and off' : 'there and moves') : 'not there'}. There are: ${await js(eyes.names)}`,
+        );
     }
   }
   /** Brings it into the free part of the screen with a finger, as a person scrolls. */
@@ -67,7 +69,8 @@ export async function phoneOf(kind, { say }) {
       }
       one = next;
     }
-    if (!one.free) fail(`"${want}" can't be brought onto the free part of the screen: ${JSON.stringify(one.at)} in ${JSON.stringify(one.view)}`);
+    if (!one.free)
+      fail(`"${want}" can't be brought onto the free part of the screen: ${JSON.stringify(one.at)} in ${JSON.stringify(one.view)}`);
     if (one.under) fail(`"${want}" is on the screen and ${one.under} lies on top of it`);
     return one;
   }
@@ -117,7 +120,9 @@ export async function phoneOf(kind, { say }) {
       device.open(where.startsWith('http') ? where : PUBLIC + where);
       await wait(1500);
       for (const end = performance.now() + 60_000; ; await wait(300)) {
-        const ready = await js(() => document.readyState === 'complete' && location.protocol === 'https:' && document.body.innerText.trim().length > 20).catch(() => false);
+        const ready = await js(
+          () => document.readyState === 'complete' && location.protocol === 'https:' && document.body.innerText.trim().length > 20,
+        ).catch(() => false);
         if (ready) break;
         if (performance.now() > end) fail(`${where} did not open. The phone shows: ${await t.native.says(800)}`);
       }
@@ -152,12 +157,18 @@ export async function phoneOf(kind, { say }) {
 export async function leader(name = `Night desk ${Date.now().toString(36)}`) {
   const { createRequire } = await import('node:module');
   const { room } = await import('../kit.mjs');
-  const { generatePrivateKey, privateKeyToAccount } = createRequire(path.join(process.cwd(), 'services/svc-partner-desk/package.json'))('viem/accounts');
+  const { generatePrivateKey, privateKeyToAccount } = createRequire(path.join(process.cwd(), 'services/svc-partner-desk/package.json'))(
+    'viem/accounts',
+  );
   const base = `http://127.0.0.1:${await room(`desks.${ZONE}`)}`;
   const wallet = privateKeyToAccount(generatePrivateKey());
   let token = null;
   const ask = async (method, at, body) => {
-    const headers = { host: `desks.${ZONE}`, ...(body && { 'content-type': 'application/json' }), ...(token && { authorization: `Bearer ${token}` }) };
+    const headers = {
+      host: `desks.${ZONE}`,
+      ...(body && { 'content-type': 'application/json' }),
+      ...(token && { authorization: `Bearer ${token}` }),
+    };
     const r = await fetch(base + at, { method, headers, ...(body && { body: JSON.stringify(body) }) });
     const said = await r.json();
     return r.ok ? said : fail(`the partner desks: ${r.status} ${JSON.stringify(said).slice(0, 300)}`);

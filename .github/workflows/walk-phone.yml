@@ -154,6 +154,8 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           cat > "$RUNNER_TEMP/phone.sh" <<SH
           yes | "$tools/sdkmanager" --install emulator "$IMAGE" > /dev/null
           echo no | "$tools/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_7

@@ -10,7 +10,8 @@ const PORT = 9333;
 const fail = (why) => {
   throw new Error(why);
 };
-const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 1 << 27, timeout: 90_000, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const adb = (...args) =>
+  execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 1 << 27, timeout: 90_000, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const shell = (...args) => adb('shell', ...args);
 const quoted = (x) => `'${String(x).replaceAll("'", `'\\''`)}'`;
 
@@ -69,10 +70,16 @@ function inspector() {
 }
 
 export async function android({ say, zone, door, spki }) {
-  adb('wait-for-device');
-  for (const end = performance.now() + 300_000; ; await wait(1000)) {
-    if (shell('getprop', 'sys.boot_completed') === '1') break;
-    if (performance.now() > end) fail(`the phone did not start in 5 minutes: ${readFileSync(path.join(process.env.RUNNER_TEMP, 'boot.log'), 'utf8').slice(-600)}`);
+  const up = () => {
+    try {
+      return shell('getprop', 'sys.boot_completed') === '1';
+    } catch {
+      return false;
+    }
+  };
+  for (const end = performance.now() + 300_000; !up(); await wait(1000)) {
+    if (performance.now() > end)
+      fail(`the phone did not start in 5 minutes: ${readFileSync(path.join(process.env.RUNNER_TEMP, 'boot.log'), 'utf8').slice(-600)}`);
   }
   const release = shell('getprop', 'ro.build.version.release');
   const version = /versionName=(\S+)/.exec(shell('dumpsys', 'package', CHROME))?.[1] ?? fail('there is no Chrome on this phone');
@@ -94,7 +101,8 @@ export async function android({ say, zone, door, spki }) {
   shell('am', 'force-stop', CHROME);
   shell('settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1');
   adb('forward', `tcp:${PORT}`, 'localabstract:chrome_devtools_remote');
-  const open = (url) => shell('am', 'start', '-n', `${CHROME}/com.google.android.apps.chrome.Main`, '-a', 'android.intent.action.VIEW', '-d', quoted(url));
+  const open = (url) =>
+    shell('am', 'start', '-n', `${CHROME}/com.google.android.apps.chrome.Main`, '-a', 'android.intent.action.VIEW', '-d', quoted(url));
   const [width, height] = /(\d+)x(\d+)/.exec(shell('wm', 'size')).slice(1).map(Number);
   const tree = () => {
     shell('uiautomator', 'dump', '/sdcard/ui.xml');
@@ -104,7 +112,17 @@ export async function android({ say, zone, door, spki }) {
     [...tree().matchAll(/<node [^>]*>/g)].map(([n]) => {
       const of = (name) => new RegExp(`\\b${name}="([^"]*)"`).exec(n)?.[1] ?? '';
       const [l, t, r, b] = of('bounds').match(/\d+/g).map(Number);
-      return { text: of('text') || of('content-desc'), id: of('resource-id'), kind: of('class').split('.').at(-1), x: (l + r) / 2, y: (t + b) / 2, l, t, r, b };
+      return {
+        text: of('text') || of('content-desc'),
+        id: of('resource-id'),
+        kind: of('class').split('.').at(-1),
+        x: (l + r) / 2,
+        y: (t + b) / 2,
+        l,
+        t,
+        r,
+        b,
+      };
     });
   const native = {
     find: (label) => all().filter((n) => n.text === label || n.id.endsWith(`/${label}`)),
@@ -139,7 +157,10 @@ export async function android({ say, zone, door, spki }) {
     /** Dots of the glass for one pixel of the page. */
     per: (view) => view.dpr,
     middle: async () => (sideways ? { x: height / 2, y: width * 0.45 } : { x: width / 2, y: height * 0.4 }),
-    touch: (x, y, ms) => (ms > 150 ? shell('input', 'swipe', Math.round(x), Math.round(y), Math.round(x), Math.round(y), ms) : shell('input', 'tap', Math.round(x), Math.round(y))),
+    touch: (x, y, ms) =>
+      ms > 150
+        ? shell('input', 'swipe', Math.round(x), Math.round(y), Math.round(x), Math.round(y), ms)
+        : shell('input', 'tap', Math.round(x), Math.round(y)),
     drag: (from, to, ms) => shell('input', 'swipe', ...[from.x, from.y, to.x, to.y, ms].map(Math.round)),
     type: (text) => shell('input', 'text', quoted(text.replaceAll(' ', '%s'))),
     hideKeys: () => shell('input', 'keyevent', 'KEYCODE_BACK'),

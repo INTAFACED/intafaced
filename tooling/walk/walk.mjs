@@ -260,14 +260,18 @@ async function start({ out, branch, commit: wanted, untouched, ownPrices, on = n
     for (let i = 0; !run; i++) {
       if (i > 60) throw new Error('GitHub did not start a machine within a minute');
       await wait(1000);
-      run = (await patient(() => api(`/actions/runs?head_sha=${sha}&event=push&per_page=5`))).workflow_runs?.find((r) => /^Walk\b/.test(r.name));
+      run = (await patient(() => api(`/actions/runs?head_sha=${sha}&event=push&per_page=5`))).workflow_runs?.find((r) =>
+        /^Walk\b/.test(r.name),
+      );
     }
     const tester = { n, run: run.id, link: run.html_url, branch: mine, tip: sha, app, tool, flow, files, out };
     fs.writeFileSync(at(n, 'tester.json'), JSON.stringify(tester, null, 2));
     const got = await answer(run.id, 'ready', out, until);
     if (!got.ok) throw new Error(`${got.said}${got.files.join(' ')}\n${run.html_url}`);
     if (on) {
-      say(`READY: tester ${n} on a GitHub machine, ${branch ?? 'commit'} ${app.slice(0, 7)}.\n${got.said}Pictures: ${out}. ${run.html_url}`);
+      say(
+        `READY: tester ${n} on a GitHub machine, ${branch ?? 'commit'} ${app.slice(0, 7)}.\n${got.said}Pictures: ${out}. ${run.html_url}`,
+      );
       return tester;
     }
     const said = got.said.trim().split('\n');
