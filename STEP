@@ -1,6 +1,4 @@
-await t.go('/money'); await page.waitForTimeout(2000); await page.getByRole('button',{name:/^Get paid/}).first().click(); await page.waitForTimeout(5000); await t.snap('l-frozen-gp');
-let s=await page.locator('body').innerText(); print(s.slice(s.indexOf('Activity')+8, s.indexOf('Activity')+700).replace(/0x[0-9a-fA-F]{40}/g,'[a]').replace(/\n+/g,' / '));
-await page.getByRole('button',{name:/^Frozen/}).first().click().catch(()=>{}); await page.waitForTimeout(3000);
-const u = page.locator('button:visible',{hasText:/^Unfreeze account/}).first(); await u.click(); await page.waitForTimeout(3000);
-s=await page.locator('body').innerText(); print('UNF', (s.match(/Unfreeze[^]{0,500}/g)||[]).pop().replace(/\n+/g,' / ').slice(0,500));
-print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.innerText.trim().replace(/\n/g,' ').slice(0,50)).filter(x=>/unfreeze|hold|passkey/i.test(x)).join(' | ')));
+await page.locator('button:visible',{hasText:'4 members'}).first().click(); await page.waitForTimeout(3000); await t.snap('l-frozen-group');
+let s=await page.locator('body').innerText(); print((s.match(/Members\n[^]{0,500}?Payments since/)||[''])[0].replace(/\n+/g,' / '));
+await page.getByRole('button',{name:/^Your account/}).first().click(); await page.waitForTimeout(4000); await t.snap('l-unfreeze-open');
+print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.innerText.trim().replace(/\n/g,' ').slice(0,50)).filter(x=>/unfreeze|hold|passkey|go on/i.test(x)).join(' | ')));
