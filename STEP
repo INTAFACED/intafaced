@@ -1,11 +1,6 @@
-const p = globalThis.p2;
-await p.bringToFront();
-const f = p.getByPlaceholder(/Amount/);
-await f.fill('1500');
-await p.waitForTimeout(1500);
-await p.getByRole('button', { name: 'Review' }).evaluate(b => b.click());
-await p.waitForTimeout(5000);
-const txt = (await p.locator('body').innerText());
-await f.evaluate(e => e.scrollIntoView({ block: 'center' }));
-await p.screenshot({ path: '/tmp/w5859/gh/phone-deposit-refused.png', scale: 'css', timeout: 20000 }).catch(e=>e.message);
-return { tail: txt.slice(txt.lastIndexOf('Protected money')).slice(0,600) };
+await page.goto('https://app.local-test.invalid/money');
+await page.waitForTimeout(7000);
+await page.getByRole('button', { name: /Protected money/ }).first().evaluate(b => b.click());
+await page.waitForTimeout(5000);
+const txt = (await page.locator('body').innerText());
+return { url: page.url(), tail: txt.slice(txt.lastIndexOf('Protected money')).slice(0,600), names: (await page.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(Boolean).slice(-20) };
