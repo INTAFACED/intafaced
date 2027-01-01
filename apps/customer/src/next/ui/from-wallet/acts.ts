@@ -20,6 +20,7 @@ export function useSureWallet(ask: WalletAsk, done: (item: string) => void) {
     [state, put] = useState<'read' | 'sending' | 'sent'>('read'),
     [asks, tell] = useState<string | null>(null),
     [bad, fail] = useState<string | null>(null),
+    /** The press ended without an answer, so nobody may say that nothing went out. */ [unsure, wonder] = useState(false),
     [anyway, goOn] = useState(false),
     once = useRef(false),
     look = useReview<WalletAsk, WalletReviewed>(ask, (a) => it.review(a), state !== 'read', 0),
@@ -51,6 +52,7 @@ export function useSureWallet(ask: WalletAsk, done: (item: string) => void) {
         once.current = false;
         put('read');
         tell(null);
+        wonder(o.code === 'next.no_answer');
         fail(o.words);
       });
   };
@@ -61,6 +63,7 @@ export function useSureWallet(ask: WalletAsk, done: (item: string) => void) {
     waits,
     step: look.retired ? look.step : bad !== null ? look.afresh : no ? (step ?? look.afresh) : undefined,
     state,
+    unsure: bad !== null && unsure,
     asks,
     ready,
     before: bad === null ? before : [],

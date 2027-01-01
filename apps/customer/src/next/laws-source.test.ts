@@ -7743,6 +7743,7 @@ ui/from-wallet/phone.tsx
   surewallet .ask → ask
   text=Sells if it falls to At or below At or above → price
   value=Sells if it falls to At or below At or above → price
+  – Asking – – → elsewhere
 ui/from-wallet/words.ts
   # each → least
   # of → times.done ×2
