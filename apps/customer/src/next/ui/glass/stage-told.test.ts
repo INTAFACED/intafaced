@@ -1614,7 +1614,7 @@ it('answers a question about a word with the word, and leads to its page', async
 
 // Catches: "No order waits" with "The same for everybody" under it, where it was read from the person's own account.
 it('says that an empty list of theirs is from their own account', () => {
-  const plug: Plug = { ...plugWith(null, {}), daily: partial<MarketsPart>({ alerts: live({ list: [] } as never) }) },
+  const plug: Plug = { ...plugWith(null, {}), daily: partial<MarketsPart>({ alerts: live({ list: [] }) as never }) },
     foot = (line: string) => footOf(asked(plug, line, false)!);
   expect(title(plug, 'my orders')).toBe('No order waits');
   expect(title(plug, 'my alerts')).toBe('No alert waits');
