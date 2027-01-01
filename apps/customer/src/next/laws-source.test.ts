@@ -12810,23 +12810,49 @@ ui/rooms/shop/arrivals.ts
   () → here ×2 | add#0:id | add#0:receipt
 ui/rooms/shop/book.tsx
   =diff → ours | theirs
+  =empty → cash
   =refund → ours | theirs
   Day #, closed# Since you last closed Not closed yet → net
   Day · , → net
   Fee → fee
-  …Fee → gross
+  QRIS · ## → gross
+  disabled=<button → cash
+  drawer=<CashOf → cash
+  drawer=<CountToClose → cash
+  drawer=<DrawerLines → cash
+  …Cash → sub#0:cash.gross | sub#0:cash | sub#1:cash.back | sub#1:cash
+  …QRIS → net
+ui/rooms/shop/cash.tsx
+  1 cash sale# cash sales# → gross
+  =change → sub#0:given ×2 | sub#1:minor ×2
+  =off → sub#0:amount | sub#1:has
+  =whoHad → minor
+  Cash → sub#0:gross | sub#1:back
+  Counted differently → off
+  EndShift() useState#0 → last
+  Left in the drawer Should be in the drawer → has
+  onChange=# in rupiah# → target.value | target
+  set=Counted in the drawer → last
+  set=In the drawer now → last
+  …counted → by
+  …is still missing. → sub#0:minor | sub#1:given
 ui/rooms/shop/shop.tsx
-  # given back → refunded
   =asked → closed
+  =backOf → add#1:cash
+  =inCash → cash ×2
+  =paid → cash
   =sound → lost
   =sure → lost
   Back to the bill · → sub#0:minor | sub#1:paid
-  Newest today Today , by you → sub#0:came | sub#1:back
+  Newest today Today , by you → sub#1:back
+  Part of ## Sale → by
   onChange=<input → target.value ×3 | target ×3
   onChange=Amount in rupiah → target.value | target
-  received# given back# cancelled not paid yet → by
   sell=<Form → sell
   sell=<SplitBill → sell
+  waiting=<Form → cash.waits | cash ×2
+  …Cash · → sub#1:cashBack
+  …QRIS · → sub#1:back
 ui/rooms/shop/split.tsx
   .back → add#1:refunded
   .left → sub#0:minor
@@ -13920,6 +13946,7 @@ ui/rooms/savings/phone.tsx → 1 | 1
 ui/rooms/savings/words.ts → 0 | 3
 ui/rooms/shop/arrivals.ts → 1 | 0
 ui/rooms/shop/book.tsx → 0 | 2
+ui/rooms/shop/cash.tsx → 1 | 1
 ui/rooms/shop/shop.feature.ts → 0 | 1
 ui/rooms/shop/shop.tsx → 0 | 5
 ui/rooms/till-sound.tsx → 1 | 0

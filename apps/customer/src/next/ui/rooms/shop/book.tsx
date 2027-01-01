@@ -1,13 +1,14 @@
 /** The shop's book: what came and went since the last close, whether every rupiah of it is explained, and the days that are closed. */
 import { useCallback, useState, type JSX } from 'react';
 import { clockTime, dayDate } from '../../../../shared/time.ts';
+import { sub } from '../../../base/dec.ts';
 import { rupiah } from '../../../base/rupiah.ts';
 import type { Book, BookDay, Gap, ShopPart } from '../../../plug/rooms/shop.ts';
 import { keep } from '../../columns/paper.tsx';
 import { Sum, useAsked, useOne } from '../family.tsx';
+import { CashOf, CountToClose, countOf, DrawerLines, signed } from './cash.tsx';
 import { NewGuests } from './guests.tsx';
 
-const signed = (whole: string): string => (whole.startsWith('-') ? '−' + rupiah(whole.slice(1)) : rupiah(whole));
 const sales = (n: string): string => (n === '1' ? '1 sale' : `${n} sales`);
 /** Where the shop's rupiah lie. Nothing pays them out, so nothing here says when that would be. */
 export const Held = ({ all, checked }: { all: string | null | undefined; checked: boolean }): JSX.Element | null =>
@@ -21,7 +22,7 @@ function Lines({ day }: { day: BookDay }): JSX.Element {
   return (
     <dl className="till-sums">
       <div>
-        <dt>{sales(day.sales)}</dt>
+        <dt>{day.cash ? `QRIS · ${sales(day.sales)}` : sales(day.sales)}</dt>
         <dd>{rupiah(day.gross)}</dd>
       </div>
       <div>
@@ -64,10 +65,13 @@ function Unexplained({ gap }: { gap: Gap }): JSX.Element {
 }
 function Open({ engine, book, again }: { engine: ShopPart; book: Book; again(): Promise<unknown> }): JSX.Element {
   const { open, gaps } = book,
-    { busy, bad, run } = useOne(),
+    { busy, bad, run, hush } = useOne(),
     // One number until the day is closed, so a second press after a lost answer closes the same one.
     [id, next] = useState(() => crypto.randomUUID()),
-    empty = open.sales === '0' && open.back === '0' && (open.guests ?? '0') === '0',
+    [typed, type] = useState(''),
+    [from, begin] = useState(''),
+    count = countOf(typed, from),
+    empty = !open.cash && open.sales === '0' && open.back === '0' && (open.guests ?? '0') === '0',
     // Right after closing, a big "Rp 0" reads like a loss. So the day that was just closed stays until something new comes in.
     closed = empty && gaps?.length === 0 ? book.days[0] : undefined,
     day = closed ?? open;
@@ -75,9 +79,36 @@ function Open({ engine, book, again }: { engine: ShopPart; book: Book; again(): 
     <>
       <header>
         <h2>{closed ? `Day ${closed.no}, closed` : book.days.length ? 'Since you last closed' : 'Not closed yet'}</h2>
-        <Sum>{signed(day.net)}</Sum>
+        {day.cash ? (
+          <div className="till-two">
+            <div>
+              <Sum>{signed(day.net)}</Sum>
+              <p>QRIS</p>
+            </div>
+            <div>
+              <Sum>{signed(sub(day.cash.gross, day.cash.back))}</Sum>
+              <p>Cash</p>
+            </div>
+          </div>
+        ) : (
+          <Sum>{signed(day.net)}</Sum>
+        )}
       </header>
       <Lines day={day} />
+      {day.cash ? <DrawerLines drawer={day.cash} closed={!!closed} /> : null}
+      {open.cash ? (
+        <CountToClose
+          drawer={open.cash}
+          busy={!!busy}
+          typed={typed}
+          set={(to, last) => {
+            hush();
+            // A sale from here on is no part of what they are counting.
+            if (typed === '') begin(last);
+            type(to);
+          }}
+        />
+      ) : null}
       {gaps === null ? (
         <p role="status">
           The payment partner doesn’t answer right now, so nobody can check this. Keep the book open to retry automatically.
@@ -100,12 +131,16 @@ function Open({ engine, book, again }: { engine: ShopPart; book: Book; again(): 
       <button
         type="button"
         className="press"
-        disabled={empty || !gaps || gaps.length > 0 || !!busy}
+        disabled={empty || !gaps || gaps.length > 0 || (!!open.cash && !count) || !!busy}
         onClick={() =>
           void run('close', async () => {
-            await engine.closeDay(id);
-            next(crypto.randomUUID());
-            await again();
+            try {
+              await engine.closeDay(id, count ?? undefined);
+              next(crypto.randomUUID());
+            } finally {
+              type('');
+              await again();
+            }
           })
         }
       >
@@ -154,6 +189,7 @@ export function BookPage({ engine, shop, back }: { engine: ShopPart; shop: strin
                   </b>
                   <span>
                     {signed(day.net)} · {sales(day.sales)}
+                    {day.cash ? <CashOf drawer={day.cash} /> : null}
                   </span>
                 </button>
               </li>
