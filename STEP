@@ -1,4 +1,5 @@
-await page.getByRole('button', { name: /^Desk/ }).last().click();
-await page.waitForTimeout(4000);
-await t.snap('03-desk');
-return { url: page.url(), ticket: await page.locator('section.ticket').first().innerText().catch(e => String(e)), bar: await page.locator('header').first().innerText().catch(e=>String(e)), nav: await page.locator('nav').allInnerTexts(), goesMarkets: await page.locator('[data-goes="markets"]').count() };
+await page.getByRole('button', { name: 'Close' }).first().click();
+await page.getByText('Desk', { exact: true }).last().click();
+await page.waitForTimeout(5000);
+await t.snap('04-desk');
+return { url: page.url(), ticket: await page.locator('section.ticket').first().innerText().catch(e => String(e)), nav: await page.locator('nav').allInnerTexts(), navButtons: await page.locator('nav button').evaluateAll(b=>b.map(x=>x.getAttribute('aria-label')||x.title||x.innerText)), goesMarkets: await page.locator('[data-goes="markets"]').count() };
