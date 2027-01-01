@@ -1,2 +1,2 @@
-const top = Number(await rpc('eth_blockNumber', [])); const seen = []; for (let n = top; n > top - 40 && n > 0; n--) { const b = await rpc('eth_getBlockByNumber', ['0x' + n.toString(16), true]); for (const x of b.transactions) seen.push([n, x.from.slice(0, 8), x.nonce, (x.input ?? '').slice(0, 10)]); } print('top ' + top + ' ' + JSON.stringify(seen.slice(0, 12))); globalThis.seen = seen;
-const w = W.page; await w.goto(lnk); await w.waitForTimeout(3500); print('NOW ' + (await txt(w)).slice(-420)); await W.snap('after-freeze-ended');
+const top = Number(await rpc('eth_blockNumber', [])); print('back ' + (top - 305) + ' ' + JSON.stringify(await rpc('anvil_rollback', [top - 305]))); print('now ' + Number(await rpc('eth_blockNumber', [])));
+await look('0.25'); print('TAKER ' + (await part())); print('LOG ' + way.log.length); await W.snap('draw-after-freeze');
