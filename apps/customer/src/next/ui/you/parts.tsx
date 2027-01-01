@@ -18,7 +18,7 @@ import { turn } from '../glass/tuner-state.ts';
 import { Mark, Press, type MarkOf } from './bits.tsx';
 import { KeptTrouble } from './kept/index.tsx';
 import { choose } from '../../speech/chosen.ts';
-import { NAMES, useAppLanguage } from '../../speech/app/pick.tsx';
+import { NAMES, appLanguage } from '../../speech/app/pick.tsx';
 import { useHidden } from './eye.tsx';
 import { midway, nameOf, safeOf, secondOf, stepOf } from './words.ts';
 
@@ -691,7 +691,7 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
   const look = useLook(),
     hidden = useHidden(),
     acting = useActing(),
-    language = useAppLanguage(),
+    language = appLanguage(),
     p = plug.person,
     telling = useKnown(p?.telling);
   return (

@@ -24,6 +24,11 @@ export function choose(next: Lang): void {
   }
   hears.forEach((hear) => hear());
 }
+/** Tells of a choice made on this page. */
+export function onChoiceHere(hear: () => void): () => void {
+  hears.add(hear);
+  return () => void hears.delete(hear);
+}
 /** Tells of a choice made here or in another tab of this device. */
 export function onChoice(hear: () => void): () => void {
   const elsewhere = (e: StorageEvent): void => {

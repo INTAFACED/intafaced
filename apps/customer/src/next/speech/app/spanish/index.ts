@@ -1,55 +1,46 @@
 /** The whole app in Spanish. Only whoever chose it loads this file, before the first page is drawn. */
+import { readInk } from '../../../base/ink.ts';
 import { Fragment, speakThrough } from '../jsx.ts';
 import { propsSaid, saidBy, type Said } from '../says.ts';
 import { ALL } from './all.ts';
 
 const said: Said = saidBy(ALL);
 
-/** Words that are painted on a canvas or written into the page without React go through a few calls of the browser's own (`base/veil.ts` covers them there too). */
-let plain: (() => void) | null = null;
-function byHand(): () => void {
-  const undo: (() => void)[] = [],
-    put = (of: object, name: string, by: PropertyDescriptor): void => {
-      const was = Object.getOwnPropertyDescriptor(of, name)!;
-      Object.defineProperty(of, name, { ...was, ...by });
-      undo.push(() => Object.defineProperty(of, name, was));
-    },
-    written = (of: object, name: string): void => {
-      const { set } = Object.getOwnPropertyDescriptor(of, name) ?? {};
-      if (!set) return;
-      put(of, name, {
-        set(this: unknown, text: unknown) {
-          set.call(this, typeof text === 'string' ? said.late(text) : text);
-        },
-      });
-    };
-  written(Node.prototype, 'textContent');
-  written(Document.prototype, 'title');
-  if (typeof CanvasRenderingContext2D !== 'undefined') {
-    const pen = CanvasRenderingContext2D.prototype;
-    for (const call of ['fillText', 'strokeText', 'measureText'] as const) {
-      const was = pen[call] as (this: CanvasRenderingContext2D, text: string, ...at: number[]) => unknown;
-      put(pen, call, {
-        value(this: CanvasRenderingContext2D, text: string, ...at: number[]) {
-          return was.call(this, said.late(String(text)), ...at);
-        },
-      });
-    }
+/** Words that are written into the page without React go through two setters. They are laid once, and in English they hand on what they get. */
+let speaking = false,
+  laid = false;
+function byHand(): void {
+  if (laid) return;
+  laid = true;
+  for (const [of, name] of [
+    [Node.prototype, 'textContent'],
+    [Document.prototype, 'title'],
+  ] as const) {
+    const was = Object.getOwnPropertyDescriptor(of, name);
+    if (!was?.set) continue;
+    const { set } = was;
+    Object.defineProperty(of, name, {
+      ...was,
+      set(this: unknown, text: unknown) {
+        set.call(this, speaking && typeof text === 'string' ? said.late(text) : text);
+      },
+    });
   }
-  return () => undo.reverse().forEach((back) => back());
 }
 
 export function speakSpanish(): void {
   speakThrough((type, props) => propsSaid(type, props, said, Fragment));
-  plain ??= byHand();
+  speaking = true;
+  byHand();
+  readInk('says', (_, words) => said.late(words));
   document.documentElement.lang = 'es';
   // A walk reads here what is still English (`tooling/walk`).
   Object.assign(globalThis, { stillEnglish: said.missed });
 }
 export function speakEnglish(): void {
   speakThrough(null);
-  plain?.();
-  plain = null;
+  speaking = false;
+  readInk('says', null);
   document.documentElement.lang = 'en';
 }
 /** For Search: what somebody typed in Spanish is looked for in what stands there in Spanish. */

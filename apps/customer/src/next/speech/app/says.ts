@@ -276,6 +276,9 @@ export function propsSaid(type: unknown, props: Record<string, unknown>, said: S
   if (type !== fragment) for (const name of HEARD) if (typeof props[name] === 'string') put(name, said(props[name]));
   const { children } = props;
   if (children === undefined || children === null || (typeof type === 'string' && OWN.has(type))) return next;
+  // A choice without a value has its text as its value: what the app is told stays what it was.
+  if (type === 'option' && props.value === undefined && (typeof children === 'string' || Array.isArray(children)))
+    put('value', Array.isArray(children) ? children.filter((it) => it !== null && typeof it !== 'boolean').join('') : children);
   if (typeof children === 'string') put('children', said(children));
   else if (Array.isArray(children)) {
     // Words that were handed on by a component stand among the others as a list of their own.
