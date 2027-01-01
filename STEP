@@ -1,8 +1,24 @@
-await page.waitForTimeout(8000);
 const box = page.getByRole('region', { name: 'Move, send, add', exact: true });
-print(await box.getByRole('radiogroup', { name: 'What you send' }).innerText().catch(() => 'no coins'));
-const other = await here2();
-async function here2(){ return null }
-const eth = box.getByRole('radio', { name: 'ETH' });
-print('eth', await eth.count());
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0, 1800));
+const friend = '0x' + 'b7'.repeat(18) + 'c1d2';
+await box.getByRole('radio', { name: 'ETH' }).click();
+if (!(await box.getByRole('textbox', { name: 'To', exact: true }).count())) await box.getByRole('button', { name: /^New/ }).click();
+await box.getByRole('textbox', { name: 'To', exact: true }).fill(friend);
+await page.waitForTimeout(500);
+await box.getByRole('textbox', { name: /^Amount/ }).fill('0.0002');
+await page.waitForTimeout(800);
+await box.getByRole('button', { name: /^Review\b/ }).click();
+const four = page.getByRole('textbox', { name: /last four|last 4/i });
+await four.waitFor({ timeout: 20000 });
+await four.fill('c1d2');
+for (const risk of await box.getByRole('checkbox').all()) await risk.check();
+await t.snap('review');
+print('REVIEW', (await box.innerText()).replace(/\s+/g, ' '));
+await box.getByRole('button', { name: /^Hold to send/ }).click({ delay: 1300 });
+let last = '';
+for (let i = 0; i < 90; i++) {
+  const now = (await box.innerText()).replace(/\s+/g, ' ');
+  if (now !== last) { print(i + 's', now.slice(0, 700)); if (/at most/.test(now) && !/Hold/.test(now)) await t.snap('ceiling'); last = now; }
+  if (/received/.test(now) && /and a 0\.0/.test(now)) break;
+  await page.waitForTimeout(1000);
+}
+await t.snap('receipt');
