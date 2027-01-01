@@ -16,7 +16,6 @@ const exs = async (w = t) => { const b = await kit.venueBook(w.user ?? user); re
 const key = async (k, ms = 1200) => { await off(); await P.keyboard.press(k); await P.waitForTimeout(ms); };
 const esc = async (n = 4) => { for (let i = 0; i < n; i++) { await P.keyboard.press('Escape'); await P.waitForTimeout(120); } };
 await off();
-const lab = async () => (await sq(P.locator('.chartCard:visible, .pointer:visible, [role=tooltip]:visible').last()));
-// slow drag like a hand
-await err('slow drag', async () => { await P.mouse.move(1330, 178); await P.mouse.down(); for (let y = 180; y <= 200; y += 2) { await P.mouse.move(1330, y); await P.waitForTimeout(80); } await t.snap('slow1'); await P.mouse.move(1330, 201); await P.waitForTimeout(300); await P.mouse.move(1330, 200); await P.waitForTimeout(300); await P.screenshot({ path: '/tmp/x.webp' }).catch(()=>{}); await t.snap('slow2'); await P.mouse.up(); await P.waitForTimeout(1500); await t.snap('slow3'); return top(); });
-print(await exs()); await off();
+const tip = async () => (await P.evaluate(() => [...document.querySelectorAll('*')].filter(x => x.children.length === 0 && /puts it back/.test(x.textContent||'')).map(x => x.closest('div')?.parentElement?.innerText || x.parentElement.innerText).join('|'))).replace(/\s+/g, ' ');
+await err('fit', async () => { const out = []; await P.mouse.move(1330, 178); await P.mouse.down(); for (const y of [183, 186, 190, 195, 200, 205, 215, 230, 250, 150, 170, 178]) { await P.mouse.move(1330, y); await P.waitForTimeout(700); out.push(y + ': ' + (await tip()).slice(0, 60)); } await P.keyboard.press('Escape'); await P.mouse.up(); return out.join('\n'); });
+await err('reset level', async () => { await F.windowsAway(P); const f = form('ETH'); await f.getByRole('button', { name: 'limit', exact: true }).click(); return sq(f); });
