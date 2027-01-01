@@ -1,25 +1,3 @@
-const t2 = await kit.another(); globalThis.t2 = t2; const p = t2.page;
-await t2.long('XRP', 800, { stop: false });
-await p.getByRole('button',{name:'Done'}).first().click({timeout:3000}).catch(()=>{});
-await t2.ask('long $900 sol stop 135 over 30 minutes'); await p.waitForTimeout(3000);
-await p.keyboard.press('Enter'); await p.waitForTimeout(3000);
-await p.getByRole('dialog').last().getByRole('button',{name:'Allow stops'}).click(); await p.waitForTimeout(6000);
-await p.getByRole('button',{name:/Confirm buy SOL futures/}).click(); await p.waitForTimeout(5000);
-await p.getByRole('button',{name:/^(Done|Back to desk)/}).first().click({timeout:4000}).catch(()=>{});
-const req = await p.waitForRequest(r=>/positions(\?|%3F)owner/.test(r.url()) && r.headers().authorization, {timeout:30000});
-const auth = req.headers().authorization;
-const owner = decodeURIComponent(req.url()).match(/owner=(0x[0-9a-fA-F]{40})/)[1];
-const out = await p.evaluate(async ([auth, owner]) => {
-  const r = await fetch('/api/v1/venue/protections', {method:'POST', headers:{authorization:auth,'content-type':'application/json'}, body: JSON.stringify({owner, symbol:'XRP-PERP', kind:'stop_market', side:'sell', quantity:'379', triggerPrice:'2', triggerSource:'index', clientOrderId:'walk-xrp-server-stop-3'})});
-  const j = await r.json(); return [r.status, j.restsOn];
-}, [auth, owner]);
-await p.waitForTimeout(5000);
-await t2.ask('freeze my account'); await p.waitForTimeout(3000); await p.keyboard.press('Enter'); await p.waitForTimeout(5000);
-await t2.snap('k2-freeze-before');
-const b = await p.locator('body').innerText();
-await p.getByRole('textbox',{name:/password/i}).or(p.getByLabel(/Your password/)).first().fill(t2.who.password);
-const hold = p.getByRole('button',{name:'Hold to freeze'});
-await hold.hover(); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up(); await p.waitForTimeout(12000);
-await t2.snap('k2-freeze-after');
-const a = await p.locator('body').innerText();
-return JSON.stringify(out) + '\nBEFORE ' + b.slice(b.indexOf('Still active'), b.indexOf('Hold to freeze')).replace(/\n+/g,' | ').replace(/Your password.*/,'') + '\nAFTER ' + a.replace(/\n+/g,' | ').slice(0,2500).replace(/\S+@local-test\.invalid/g,'[mail]').replace(/0x[0-9a-fA-F]{6,}/g,'[addr]');
+const p = t2.page;
+await t2.snap('k2-now');
+return (await p.locator('body').innerText()).slice(0,300).replace(/\S+@local-test\.invalid/g,'[mail]').replace(/\n+/g,' | ');
