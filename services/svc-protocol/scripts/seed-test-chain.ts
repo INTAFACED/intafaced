@@ -28,7 +28,7 @@ import {
   type Hex,
 } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
-import { renewKeeper } from './keeper-in-place.js';
+import { renewKeeper } from '../src/chain/keeper-in-place.js';
 import { ensureSignedPayments } from '../src/chain/test-dollars.js';
 
 const PUBLIC_ANVIL_DEV_MNEMONIC = 'test test test test test test test test test test test junk';
@@ -464,7 +464,7 @@ async function ensureAccountKeeper({ publicClient, walletClient }: Clients, out:
   for (const part of parts) await publicClient.request({ method: 'anvil_setCode', params: [part.address, part.code] } as never);
   const args = [...parts.map((part) => part.address), TEST_KEEPER_WAITS];
   const { accountKeeper: made, accountKeeperCode: madeWith } = record;
-  if (made && madeWith && (await renewKeeper({ publicClient, walletClient }, { abi, bytecode }, { address: made, madeWith, args }))) {
+  if (made && madeWith && (await renewKeeper(publicClient, { abi, bytecode }, { address: made, madeWith, args }))) {
     writeFileSync(out, `${JSON.stringify({ ...record, accountKeeperCode: code }, null, 2)}\n`);
     return made;
   }
