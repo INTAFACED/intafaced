@@ -1,1 +1,2 @@
-return [String(kit.another).slice(0,300), String(kit.freshTester).slice(0,200), String(kit.signIn).slice(0,200), String(kit.nameHere).slice(0,200)];
+globalThis.o = await kit.another();
+return [Object.keys(o), o.who ? Object.keys(o.who) : null, o.handle || o.who?.handle || null];
