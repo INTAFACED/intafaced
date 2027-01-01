@@ -3,41 +3,60 @@
 import { RUPIAH_PER_DOLLAR, writeShopCode } from './shops.mjs';
 
 const MOST = 100;
-/** Nobody asks a seller where they stand, so their code names no town. */
+/** Of a bill from before shops named their town. */
 const CITY = 'Indonesia';
+/** What a shop code can carry of a name. */
+const fits = (text, most) => typeof text === 'string' && text.length <= most && /^[\x21-\x7e](?:[\x20-\x7e]*[\x21-\x7e])?$/.test(text);
+const isOwner = (text) => typeof text === 'string' && /^[a-f0-9-]{36}$/.test(text);
 const isBill = (text) => typeof text === 'string' && /^[A-Z0-9]{12,25}$/.test(text);
 const idOf = (n) => 'ID9' + String(n).padStart(12, '0');
 export function tillBook(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS till_shops(n INTEGER PRIMARY KEY,owner TEXT NOT NULL UNIQUE);
  CREATE TABLE IF NOT EXISTS till_bills(bill TEXT PRIMARY KEY,shop INTEGER NOT NULL,name TEXT NOT NULL,minor TEXT NOT NULL,code TEXT NOT NULL UNIQUE);`);
-  const shopOf = db.prepare('SELECT n FROM till_shops WHERE owner=?');
+  const add = (table, column) => {
+    const has = db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name=?`).get(column);
+    if (!has) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
+  };
+  add('till_shops', 'name');
+  add('till_shops', 'city');
+  add('till_bills', 'city');
+  const shopOf = db.prepare('SELECT n,name,city FROM till_shops WHERE owner=?');
   const billOf = db.prepare('SELECT b.code,b.minor,s.owner FROM till_bills b JOIN till_shops s ON s.n=b.shop WHERE b.bill=?');
-  const byCode = db.prepare('SELECT shop,name,minor FROM till_bills WHERE code=?');
+  const byCode = db.prepare('SELECT shop,name,city,minor FROM till_bills WHERE code=?');
   return {
+    /** A shop has one national number for good, whatever it is called later. */
+    claim({ owner, name, city }) {
+      if (!isOwner(owner) || !fits(name, 25) || !fits(city, 15)) return null;
+      db.prepare(
+        'INSERT INTO till_shops(owner,name,city) VALUES(?,?,?) ON CONFLICT(owner) DO UPDATE SET name=excluded.name,city=excluded.city',
+      ).run(owner, name, city);
+      return { number: idOf(shopOf.get(owner).n) };
+    },
     /** Asked again for the same bill, it gives the same code. With another price or for another shop: nothing. */
-    write({ owner, name, bill, minor }) {
-      if (typeof owner !== 'string' || !/^[a-f0-9-]{36}$/.test(owner) || !isBill(bill)) return null;
-      if (
-        typeof name !== 'string' ||
-        !/^[\x21-\x7e][\x20-\x7e]{0,39}$/.test(name) ||
-        typeof minor !== 'string' ||
-        !/^[1-9]\d{0,11}$/.test(minor)
-      )
-        return null;
+    write({ owner, bill, minor }) {
+      if (!isOwner(owner) || !isBill(bill) || typeof minor !== 'string' || !/^[1-9]\d{0,11}$/.test(minor)) return null;
       const was = billOf.get(bill);
       if (was) return was.owner === owner && was.minor === minor ? { code: was.code } : null;
-      db.prepare('INSERT OR IGNORE INTO till_shops(owner) VALUES(?)').run(owner);
-      const { n } = shopOf.get(owner);
-      const said = 'Simulated ' + name;
-      const code = writeShopCode({ id: idOf(n), name: said, city: CITY }, bill, minor);
-      db.prepare('INSERT INTO till_bills VALUES(?,?,?,?,?)').run(bill, n, said, minor, code);
+      const shop = shopOf.get(owner);
+      // A shop that hasn't joined takes nothing.
+      if (!shop?.name) return null;
+      const said = 'Simulated ' + shop.name;
+      const code = writeShopCode({ id: idOf(shop.n), name: said, city: shop.city }, bill, minor);
+      db.prepare('INSERT INTO till_bills(bill,shop,name,city,minor,code) VALUES(?,?,?,?,?,?)').run(
+        bill,
+        shop.n,
+        said,
+        shop.city,
+        minor,
+        code,
+      );
       return { code };
     },
     /** The whole code has to be the one that was written: a changed name, price or number is nobody's. */
     read(code) {
       const row = typeof code === 'string' ? byCode.get(code) : undefined;
       if (!row) return null;
-      const shop = { name: row.name, city: CITY, tail: idOf(row.shop).slice(-4), country: 'ID', currency: 'IDR' };
+      const shop = { name: row.name, city: row.city ?? CITY, tail: idOf(row.shop).slice(-4), country: 'ID', currency: 'IDR' };
       return { token: 'till_' + row.shop, ...shop, minor: row.minor, once: true };
     },
     of(token) {

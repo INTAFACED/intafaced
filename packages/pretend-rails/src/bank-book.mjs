@@ -112,6 +112,7 @@ export function bankBook(db, clock) {
         rupiah.release(q.ref);
         return rupiah.status();
       });
+    if (q?.op === 'claim') return atomic(() => tills.claim(q));
     if (q?.op === 'bill') return atomic(() => tills.write(q));
     if (q?.op === 'received')
       return atomic(() =>

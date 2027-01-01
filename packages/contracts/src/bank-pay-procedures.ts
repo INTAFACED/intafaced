@@ -139,6 +139,11 @@ const tillSale = z.object({
   arrivedMs: z.string().nullable(),
   receipt: z.string().nullable(),
 });
+/** What customers read before they pay, as a shop code can carry it. `number`: the national one, which the partner gives. */
+const tillShop = z.object({
+  name: z.string().regex(/^[!-~](?:[ -~]{0,23}[!-~])?$/),
+  city: z.string().regex(/^[!-~](?:[ -~]{0,13}[!-~])?$/),
+});
 export const BANK_PAY_TILL = defineProcedure({
   ...write,
   name: 'bank.bankPay.till',
@@ -155,7 +160,20 @@ export const BANK_PAY_TILL_SALES = defineProcedure({
   name: 'bank.bankPay.tillSales',
   path: 'bankPay.tillSales',
   // `checked` false: nobody could say what came in, so a sale that looks open may have been paid.
-  output: z.object({ checked: z.boolean(), sales: z.array(tillSale) }),
+  // `shop` null: they haven't named it yet, and sell nothing before that.
+  output: z.object({ checked: z.boolean(), shop: tillShop.extend({ number: z.string() }).nullable(), sales: z.array(tillSale) }),
+});
+/** Opens the shop, or changes what its customers read. Asked again, it stays the same shop. */
+export const BANK_PAY_TILL_SHOP = defineProcedure({
+  ...write,
+  name: 'bank.bankPay.tillShop',
+  path: 'bankPay.tillShop',
+  input: tillShop,
+  output: tillShop.extend({ number: z.string() }),
+  samples: [
+    { verdict: 'accept', input: { name: 'Kopi Satu', city: 'Ubud' } },
+    { verdict: 'refuse', input: 42 },
+  ],
 });
 export const BANK_PAY_QUOTE = defineProcedure({
   ...read,

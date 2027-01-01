@@ -151,9 +151,14 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
             </div>
           ) : null}
           <Sell first={!sells} text={line} type={type} asks={asks} chosen={reading} choose={read} />
-          {sells && way.till ? <div className="gr-ways">{way.till}</div> : null}
+          {sells && (way.till || way.shop) ? (
+            <div className="gr-ways">
+              {way.till}
+              {way.shop}
+            </div>
+          ) : null}
         </Box>
-        {sells ? null : [way.till, way.example].map((one, i) => (one ? <Box key={i}>{one}</Box> : null))}
+        {sells ? null : [way.till, way.shop, way.example].map((one, i) => (one ? <Box key={i}>{one}</Box> : null))}
       </div>
       {sells && !still ? (
         <div className="gr-col">
@@ -232,7 +237,7 @@ const WAYS: Record<MyTrading['state'], string> = {
 /** Under so many links there is room for ideas. */
 const FEW = 3;
 /** The other ways in: whoever stands in front of them, and a look at how it goes. */
-function useWays({ offers, practice, trading }: Morning): Record<'till' | 'example' | 'trading', JSX.Element | null> {
+function useWays({ offers, practice, trading }: Morning): Record<'till' | 'shop' | 'example' | 'trading', JSX.Element | null> {
   const { has, go, to } = useHere();
   return {
     trading: trading ? (
@@ -255,6 +260,18 @@ function useWays({ offers, practice, trading }: Morning): Record<'till' | 'examp
         <span>
           <b>Take a payment</b>
           <small>In person: enter the amount and let them scan the code.</small>
+        </span>
+        <Sign of="go" />
+      </button>
+    ) : null,
+    shop: has('shop') ? (
+      <button type="button" className="gr-row gr-way" onClick={() => go('shop')}>
+        <i className="rk-dot" aria-hidden>
+          <Sign of="wallet" />
+        </i>
+        <span>
+          <b>Your shop in Indonesia</b>
+          <small>Customers scan a QRIS code. You get rupiah.</small>
         </span>
         <Sign of="go" />
       </button>
