@@ -129,7 +129,7 @@ async function ready() {
 const remote = (branch) => `refs/remotes/origin/${branch}`;
 const isCommit = (name) => /^[0-9a-f]{40}$/.test(name);
 const has = (ref) => git(['rev-parse', '-q', '--verify', ref]).catch(() => null);
-/** The newest commit of each branch, or a commit by its id. Two starts at once share the file that says how deep this copy goes, so one waits for the other. */
+/** Each branch's newest commit, or a commit by its id. Two starts at once share the file that says how deep this copy goes, so one waits. */
 async function fetchRefs(branches) {
   const refs = [...new Set(branches)].map((branch) => (isCommit(branch) ? branch : `+refs/heads/${branch}:${remote(branch)}`));
   for (let go = 1; ; go++) {
