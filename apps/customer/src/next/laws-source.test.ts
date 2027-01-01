@@ -5569,6 +5569,11 @@ ui/columns/taken.ts
   =waits → toStep#0:entry | toStep#1:entry
   takenIn() known#0 → shared
   useTakenIn() useLive#0 → shared
+ui/columns/target-list.tsx
+  =left → left
+  =made → makes
+  onChange=<input → target.value ×2 | target ×2
+  …from now → made
 ui/columns/times.tsx
   () Number#0 → profit | entry
   () cash#0 → where
@@ -9127,7 +9132,7 @@ ui/glass/stage-forms.tsx
   =safeSettingFeed → safeMoney ×2
   =share → sub#0:div·half-up | div#0:price | div#1:mark
   =sizingPx → worst | price ×2
-  =standing → size
+  =standing → size ×2
   =start → mul·half-up | mul#0:mark
   =stepped → toStep·half-up | toStep#0:p
   =stopAt → stop.trigger | stop
@@ -10527,7 +10532,7 @@ ui/phone/forms.tsx
   =safeSetting → value ×2
   =safeSettingFeed → safeMoney ×2
   =sizingPx → worst | price ×2
-  =standing → size
+  =standing → size ×2
   =stop → stop
   =stopAt → stop.trigger | stop
   =stuck → plain#0:words ×2
@@ -12710,6 +12715,7 @@ ui/columns/stands.ts → 3 | 1
 ui/columns/state.tsx → 17 | 28
 ui/columns/sure.tsx → 0 | 9
 ui/columns/taken.ts → 6 | 8
+ui/columns/target-list.tsx → 0 | 1
 ui/columns/times.tsx → 32 | 3
 ui/columns/to-entry.tsx → 0 | 1
 ui/columns/trade-amount.ts → 1 | 2
