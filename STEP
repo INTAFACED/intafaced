@@ -1,4 +1,6 @@
-await page.keyboard.press('Escape'); await page.goto('about:blank'); await page.goto(kit.PUBLIC + '/trade/spot?symbol=ETH-USDC'); await page.waitForTimeout(3500);
-await t.snap('eth');
-print(page.url(), 'FORMS', await page.getByRole('form').evaluateAll((l) => l.map((f) => f.getAttribute('aria-label'))));
-print((await page.getByRole('button').filter({ visible: true }).evaluateAll((l) => l.map((b) => (b.getAttribute('aria-label') ?? b.innerText).replace(/\s+/g, ' ').slice(0, 40)))).slice(0,120).join(' | '));
+await page.getByRole('button', { name: 'Buy', exact: true }).filter({ visible: true }).first().click(); await page.waitForTimeout(2000);
+await t.snap('coin-buy');
+const d = page.getByRole('dialog').last();
+print('DIALOG', (await d.innerText().catch(()=>'none')).replace(/\s+/g, ' ').slice(0, 900));
+print(await page.getByRole('textbox').filter({ visible: true }).evaluateAll((l) => l.map((f) => f.getAttribute('aria-label') ?? f.placeholder)));
+print((await page.getByRole('button').filter({ visible: true }).evaluateAll((l) => l.map((b) => (b.getAttribute('aria-label') ?? b.innerText).replace(/\s+/g, ' ').slice(0, 40)))).slice(-25).join(' | '));
