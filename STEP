@@ -1,4 +1,5 @@
-await t.out(3000); await page.waitForTimeout(12000); await t.go('/money');
-await page.getByRole('button',{name:/Get paid/}).first().click(); await page.waitForTimeout(4000);
-await t.snap('g-getpaid-empty');
-return (await page.locator('body').innerText()).slice(0,2500) + '\n----\n' + JSON.stringify(await kit.pressable(page)).slice(0,2500);
+const box=page.getByRole('textbox',{name:'Product and price'});
+const out=[];
+for (const part of ['Signals room','Signals room 2','Signals room 25','Signals room 25 a month','Logo design']) { await box.fill(part); await page.waitForTimeout(500); const txt=await page.locator('body').innerText(); out.push(part+' => '+txt.slice(txt.indexOf('What customers see'), txt.indexOf('What customers see')+140).replace(/\n/g,' | ')); if(part==='Logo design') await t.snap('g-gp-noprice'); }
+await box.fill('Signals room 25 a month'); await page.waitForTimeout(700); await t.snap('g-gp-typed');
+return out.join('\n');
