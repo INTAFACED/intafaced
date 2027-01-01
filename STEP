@@ -1,6 +1,6 @@
 const { spawn } = await import('node:child_process');
 const run = (env, ...args) => new Promise((done, no) => { const c = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } }); let s = ''; for (const x of [c.stdout, c.stderr]) x.on('data', (d) => (s += d)); c.on('close', (code) => { print(args.slice(0, 3).join(' '), code, s.slice(-900)); code === 0 ? done() : no(Error('failed ' + args[1])); }); });
-const fs = await import('node:fs'); const f = 'tooling/beta/active-account-money.mjs'; fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('[73.4, 15_000]', '[73.4, 17_000]'));
+const fs = await import('node:fs'); const f = 'tooling/beta/active-account-money.mjs'; fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('[73.4, 17_000]', '[73.4, 15_000]').replace('Math.ceil(need / 500) * 500)', 'Math.ceil(need / 500) * 500 + 6000)'));
 let id = null;
 const hear = async (r) => { if (id || !/auth\.refresh/.test(r.url())) return; const x = await r.text().catch(() => ''); id = /"userId":"([0-9a-f-]{36})"/.exec(x)?.[1] ?? /"id":"([0-9a-f-]{36})"/.exec(x)?.[1] ?? null; };
 page.on('response', hear);
