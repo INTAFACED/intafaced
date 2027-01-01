@@ -5568,7 +5568,7 @@ live/you/index.ts
   .proved → value
   .shown → value
   .trading → trading
-  =open → value
+  =open → value ×2
 live/you/later.ts
   .reach → reach
 live/you/letters.ts
@@ -15118,7 +15118,7 @@ live/you/can.ts → 2 | 0
 live/you/closing.ts → 0 | 2
 live/you/facts.ts → 2 | 4
 live/you/inbox.ts → 16 | 1
-live/you/index.ts → 2 | 0
+live/you/index.ts → 3 | 0
 live/you/later.ts → 0 | 2
 live/you/letters.ts → 0 | 5
 live/you/lock.ts → 2 | 4
