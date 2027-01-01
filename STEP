@@ -1,6 +1,5 @@
-await t.go('/'); await page.waitForTimeout(3000);
-const r = await t.long('ETH', 2000, { stop: false }).catch(e=>'LONG ERR '+e.message.slice(0,300));
-await page.waitForTimeout(3000);
-await kit.price('ETH', 3960); await page.waitForTimeout(3000);
-const c = await t.close('ETH').catch(e=>'CLOSE ERR '+e.message.slice(0,300));
-return JSON.stringify({r, c}).slice(0,900);
+await t.go('/money'); await page.waitForTimeout(8000);
+await page.getByText('Pay yourself',{exact:true}).last().click(); await page.waitForTimeout(8000);
+await t.snap('l-payday-second');
+const d = page.getByRole('dialog').last();
+return (await d.innerText())+'\nBUTTONS '+(await d.getByRole('button').allInnerTexts()).join(' | ');
