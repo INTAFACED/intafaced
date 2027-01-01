@@ -1,21 +1,24 @@
-const at = (f) => import(process.cwd() + '/apps/customer/tests/real-app/' + f);
-const stack = await at('stack.mjs');
-const venue = await at('venue.mjs');
-const settings = { LOCAL_STACK_USER_VENUE: 'on', LOCAL_STACK_CLOSE_WHILE_FROZEN: 'on', LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS: '3600' };
-await stack.startService('test-venue', settings);
-const like = { tradesSignedBy: 'session_key', exitsWithEntry: true, cancelsPerAction: 20, mergesSameId: false, targetsByPart: true, trailsStopsUnnamed: true };
-const sw = await venue.testVenue('/test/switches', like);
-print('exchange mode', sw.status, sw.body);
-for (const symbol of ['BTC-PERP', 'ETH-PERP']) {
-  print(symbol, (await venue.testVenue('/test/market-triggers', { symbol, sources: ['mark'] })).status, (await venue.testVenue('/test/market-minimum', { symbol, minOrderNotional: '10' })).status);
+const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
+const statuses = [];
+page.on('response', async (r) => { if (/\/venue\/(status|together)/.test(r.url())) { const s = await r.text().catch(() => ''); for (const m of s.matchAll(/"(tradesSignedBy|ownerSignsCloses|serviceSignsCloses)":("?\w+"?)/g)) statuses.push(m[1] + '=' + m[2]); } });
+await page.reload(); await t.settle();
+const form = page.getByRole('form', { name: 'Order for ETH-PERP', exact: true });
+const asked = [];
+for (let i = 0; i < 25; i++) {
+  const ask = form.getByRole('button', { name: /^(Allow|Agree to the fee|Open your wallet)/ }).first();
+  if (await ask.isVisible().catch(() => false)) { const w = await ask.innerText().catch(() => ''); if (asked.at(-1) !== w) asked.push(w); await ask.click({ timeout: 2000 }).catch(() => {}); }
+  await kit.wait(400);
 }
-await stack.restartService(['trade', 'protocol'], settings);
-print('services restarted', await venue.venueInfo());
-const ref = '31337:0x' + Date.now().toString(16).padStart(64, '0') + ':0';
-print('test dollars', await venue.testDeposit(user, 'USDC', '1000', ref));
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP');
-await t.settle();
-const status = await page.evaluate(() => fetch('/api/v1/venue/status').then(async (r) => [r.status, (await r.text()).slice(0, 900)]));
-print('page status', status);
-print(await kit.pressable(page));
-print(await t.snap('1-desk-before'));
+print('asked once:', asked);
+print('the app says:', [...new Set(statuses)].join(' '));
+await front.fillTicket(page, { market: 'ETH-PERP', side: 'long', size: '0.15', stop: '2700' });
+const act = front.theTrade(page);
+const r = await front.review(act);
+print('review', r.sends, r.words);
+await t.snap('2-open-review');
+await front.send(act);
+const a = await front.answer(act);
+print('answer', a.result, a.words);
+await front.windowsAway(page);
+print(await t.book());
+await t.snap('3-open');
