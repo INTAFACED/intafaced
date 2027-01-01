@@ -250,17 +250,9 @@ async function creditsOf(user) {
     .map(({ hash, delta }) => ({ id: `${hash}:${delta.nonce}`, amount: delta.amount }));
 }
 
-/**
- * The same way back alone, by hand (hl-venue-daily.yml, only_return): no walk, no trade, and no swap for test ETH either. It signs nothing while a
- * transaction of this address is still under way, or without test ETH for the fee. Everything goes once. Without an answer it ends with an error
- * and sends nothing again, and it is done only when the exchange lists one new credit. The answer: how much went.
- */
-export async function testDollarsBackAlone(
-  owner,
-  { say = console.log, node = HL_TESTNET_WALLET_NODE.url, looks = 60, every = 10_000 } = {},
-) {
+/** Throws before anything is signed: another network, a transaction of this address still under way, no plain wallet, or too little test ETH for a fee. */
+async function nothingUnsure({ address }, node) {
   const client = createPublicClient({ chain: CHAIN, transport: http(node), cacheTime: 0 });
-  const { address } = owner;
   if ((await client.getChainId()) !== CHAIN.id) throw new Error('the node answers for another network, so nothing is signed');
   const [done, all, ether, code] = await Promise.all([
     client.getTransactionCount({ address, blockTag: 'latest' }),
@@ -271,7 +263,19 @@ export async function testDollarsBackAlone(
   if (all !== done) throw new Error(`a transaction of ${address} is still under way, so nothing is signed`);
   if (code) throw new Error(`${address} isn't a plain wallet now, so nothing is signed`);
   if (ether < ENOUGH) throw new Error(`${address} holds ${formatEther(ether)} test ETH, too little for the fee, so nothing is signed`);
+  return { client, ether };
+}
 
+/**
+ * The same way back alone, by hand (hl-venue-daily.yml, only_return): no walk, no trade, and no swap for test ETH either. It signs nothing while a
+ * transaction of this address is still under way, or without test ETH for the fee. Everything goes once. Without an answer it ends with an error
+ * and sends nothing again, and it is done only when the exchange lists one new credit. The answer: how much went.
+ */
+export async function testDollarsBackAlone(
+  owner,
+  { say = console.log, node = HL_TESTNET_WALLET_NODE.url, looks = 60, every = 10_000 } = {},
+) {
+  await nothingUnsure(owner, node);
   // What the exchange lists already is no answer to this payment. Unread, nothing is signed.
   const known = new Set((await creditsOf(REFILLS)).map(({ id }) => id));
   const sent = await testDollarsBack(owner, { say, node });
@@ -295,4 +299,57 @@ export async function testDollarsBackAlone(
   });
   say(`the exchange credited ${amount} of ${formatUnits(sent, 6)} test USDC to ${REFILLS}, its entry ${id}`);
   return sent;
+}
+
+/** TEST: this much test ETH stays for the fees of some hundred deposits and ways back. */
+const ETHER_STAYS = parseUnits('0.0003', 18);
+/** TEST: less than this isn't worth a transaction. */
+const WORTH_SWAPPING = parseUnits('0.0005', 18);
+
+/**
+ * By hand (hl-venue-daily.yml, only_gather): test ETH that no fee will need becomes test USDC, on the same Uniswap of the test network that `swapped`
+ * uses the other way round. Once, with the guards of `testDollarsBackAlone`. The answer: how much USDC came, by what the wallet holds afterwards.
+ */
+export async function spareEtherSold(owner, { say = console.log, node = HL_TESTNET_WALLET_NODE.url } = {}) {
+  const { client, ether } = await nothingUnsure(owner, node);
+  const amountIn = ether - ETHER_STAYS;
+  if (amountIn < WORTH_SWAPPING) {
+    say(`test ETH: ${formatEther(ether)}, nothing to spare`);
+    return 0n;
+  }
+  const holds = () => client.readContract({ address: USDC, abi, functionName: 'balanceOf', args: [owner.address] });
+  const before = await holds();
+  const { result } = await client.simulateContract({
+    address: QUOTER,
+    abi,
+    functionName: 'quoteExactInputSingle',
+    args: [{ tokenIn: WETH, tokenOut: USDC, amountIn, fee: POOL_FEE, sqrtPriceLimitX96: 0n }],
+  });
+  const least = (result[0] * 95n) / 100n;
+  const wallet = createWalletClient({ account: owner, chain: CHAIN, transport: http(node) });
+  const hash = await wallet.writeContract({
+    address: ROUTER,
+    abi,
+    functionName: 'exactInputSingle',
+    // The router turns the ETH that comes along into WETH itself.
+    value: amountIn,
+    args: [
+      {
+        tokenIn: WETH,
+        tokenOut: USDC,
+        fee: POOL_FEE,
+        recipient: owner.address,
+        amountIn,
+        amountOutMinimum: least,
+        sqrtPriceLimitX96: 0n,
+      },
+    ],
+  });
+  const { status, blockNumber } = await client.waitForTransactionReceipt({ hash, timeout: 120_000 });
+  if (status !== 'success') throw new Error(`test ETH: the swap ${hash} failed`);
+  const came = (await client.readContract({ address: USDC, abi, functionName: 'balanceOf', args: [owner.address], blockNumber })) - before;
+  if (came < least)
+    throw new Error(`test ETH: ${hash} brought ${formatUnits(came, 6)} test USDC, less than the ${formatUnits(least, 6)} it had to`);
+  say(`test ETH: ${formatEther(amountIn)} brought ${formatUnits(came, 6)} test USDC in ${hash}`);
+  return came;
 }

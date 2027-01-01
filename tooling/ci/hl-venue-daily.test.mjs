@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { chosenFiles, filesWithWallet, optIn, optedInFiles, WALLETS } from './hl-venue-daily.mjs';
-import { enoughFor, leastFor, tradable } from '../../apps/customer/tests/real-app/hl-daily-needs.mjs';
+import { enoughFor, leastFor, shares, tradable } from '../../apps/customer/tests/real-app/hl-daily-needs.mjs';
 import { hlLiveKey } from '../../apps/customer/tests/real-app/hl-file-run.mjs';
 import { installTestWallet } from '../../apps/customer/tests/real-app/test-wallet.mjs';
 import { HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
@@ -83,7 +83,7 @@ test('a run of only some files, of the first trade, of the wallets or of the way
   const issue = daily.slice(daily.indexOf('\n  issue:'));
   assert.match(
     issue,
-    /if: \$\{\{ !cancelled\(\) && github\.ref == 'refs\/heads\/main' && !inputs\.files && !inputs\.only_first_trade && !inputs\.only_wallets && !inputs\.only_return \}\}/,
+    /if: \$\{\{ !cancelled\(\) && github\.ref == 'refs\/heads\/main' && !inputs\.files && !inputs\.only_first_trade && !inputs\.only_wallets && !inputs\.only_return && !inputs\.only_gather \}\}/,
   );
 });
 
@@ -186,7 +186,7 @@ test('each job that trades looks at its wallet before it builds or starts anythi
 });
 
 // Catches: a walk, a trade or the red-run issue started along with it, or the key used anywhere but on main.
-test('the way back by hand does nothing else, on main alone and never beside another run', () => {
+test('the two money steps by hand do nothing else, on main alone and never beside another run', () => {
   const daily = fs.readFileSync('.github/workflows/hl-venue-daily.yml', 'utf8');
   assert.match(daily, /\nconcurrency:\n {2}group: hl-venue-daily\n {2}cancel-in-progress: false\n/);
   const jobs = daily
@@ -194,7 +194,19 @@ test('the way back by hand does nothing else, on main alone and never beside ano
     .split(/\n(?= {2}[a-z-]+:\n)/)
     .slice(1);
   const conditions = Object.fromEntries(jobs.map((job) => [job.trim().split(':')[0], /\n {4}if: (.*)/.exec(job)[1]]));
-  assert.deepEqual(Object.keys(conditions).sort(), ['first-trade', 'issue', 'live', 'way-back']);
+  assert.deepEqual(Object.keys(conditions).sort(), ['first-trade', 'gather', 'issue', 'live', 'way-back']);
   assert.equal(conditions['way-back'], "github.ref == 'refs/heads/main' && inputs.only_return");
-  for (const other of ['first-trade', 'issue', 'live']) assert.match(conditions[other], /&& !inputs\.only_return\b/);
+  assert.equal(conditions.gather, "github.ref == 'refs/heads/main' && inputs.only_gather");
+  for (const other of ['first-trade', 'issue', 'live'])
+    assert.match(conditions[other], /&& !inputs\.only_return && !inputs\.only_gather\b/);
+});
+
+// Catches: the second wallet giving away what its own walks need, or the same dollars going to both others.
+test('the second wallet gives only what it can spare, first to the third and the rest to the first', () => {
+  const given = (second, third) => shares({ second: usd(second), third: usd(third) });
+  assert.deepEqual(given(48.710853, 36.339871), { toThird: usd(1.66), toFirst: usd(9.05) });
+  assert.deepEqual(given(48.710853, 39), { toThird: 0n, toFirst: usd(10.71) });
+  assert.deepEqual(given(39.5, 30), { toThird: usd(1.5), toFirst: 0n });
+  assert.deepEqual(given(38.999999, 30), { toThird: 0n, toFirst: 0n });
+  assert.deepEqual(given(20, 30), { toThird: 0n, toFirst: 0n });
 });
