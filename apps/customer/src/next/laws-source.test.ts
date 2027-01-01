@@ -1943,25 +1943,35 @@ live/money/months-unseen.ts
   =same → amount
   =worth → worth | add#0:worth | sub#0:now | sub#1:value
 live/money/months.ts
+  .amount → many
   .apart → apart
   .at → to
   .coins → sub#1:savings | add#0:coins | add#1:rounding
+  .deposits → add#0:deposits
   .fees → fees
   .funding → funding
   .out → out
+  .prices → costs
   .savings → savings
   .trading → trading
   .value → worth
-  .worth → sub#0:worth | sub#1:since
+  .worth → sub#0:worth ×2 | sub#1:since | sub#1:told
   = → add#1:over
-  =corrected → sub#0:worth | sub#1:start
+  =before → amount
+  =corrected → sub#0:worth ×2 | sub#1:start ×2 | sub#1:told
+  =countedWith → unlisted
   =end → worth
+  =fresh → unlisted
   =madeAt → made
+  =many → sub#0:many | sub#1:before
   =over → sub#0:end | sub#1:corrected
-  =price → asset | t
+  =price → costs | asset | t
   =savings → sub#0:savings | sub#1:savings
   =since → sub#0:now
   =start → value
+  =then → asset | at
+  =told → price
+  =worth → one
   Activity since # is unknown right now. → to
   edgesSince() → add#0:begins
 live/money/moved.ts
@@ -2360,6 +2370,7 @@ live/money/then.ts
   =empty → value
   =ends → value
   =equity → add#0:gross | add#1:value.beside | add#1:value
+  =estimated → moved
   =explained → value.moved | value ×4
   =fees → value
   =first → value ×2
@@ -2391,7 +2402,7 @@ live/money/then.ts
   =missed → value
   =moved → value ×2 | in.moved
   =older → moved
-  =open → add#1:traded | value
+  =open → each | add#1:traded | value
   =openIn → size | markPrice
   =paid → moved ×2
   =passed → moved
@@ -2421,11 +2432,11 @@ live/money/then.ts
   aheadOf() dec#0 → value ×2
   aheadOf() → accountValue.value ×2 | sub#0:is | sub#1:was
   changeUntil() changeOf#2 → value
+  closesBy() set#1 → value
   driftNow() dec#0 → value ×2
   driftNow() → add#0:drift | add#1:unpaid
   groundNow() derive#0 → value ×2
   missedOf() set#1 → add#0:was | add#1:size
-  pricesAt() set#1 → value
   seenBy() seenAt#0 → value
   sharedCloses() → value ×2
   steadyPrice() → price
@@ -14805,7 +14816,7 @@ live/money/months-kept.ts → 1 | 4
 live/money/months-savings.ts → 4 | 2
 live/money/months-shared.ts → 1 | 0
 live/money/months-spending.ts → 1 | 0
-live/money/months.ts → 0 | 4
+live/money/months.ts → 0 | 5
 live/money/moved.ts → 15 | 0
 live/money/moves.ts → 7 | 8
 live/money/named.ts → 3 | 2
@@ -14825,7 +14836,7 @@ live/money/stands.ts → 12 | 2
 live/money/statements.ts → 16 | 7
 live/money/tax-file.ts → 1 | 5
 live/money/tax-report.feature.ts → 0 | 1
-live/money/then.ts → 132 | 38
+live/money/then.ts → 133 | 40
 live/money/unlisted.ts → 13 | 1
 live/money/ways.ts → 9 | 9
 live/moves/coin-ask.ts → 3 | 4
