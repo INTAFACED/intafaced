@@ -1,6 +1,7 @@
-const x = F.H, pg = x.page;
-await pg.getByRole('button', { name: 'Sign in again' }).or(pg.getByRole('link', { name: 'Sign in again' })).last().click(); await pg.waitForTimeout(4000);
-try { await kit.comeIn(x, x.who); } catch (e) { return { err: e.message.slice(0, 300).replace(x.who.password, '') }; }
-await pg.goto(APP + '/uc/account?kept=protect'); await pg.waitForTimeout(10000);
-await x.snap('laptop-after-freeze');
-return { s: (await text(x)).split('Your account\n').slice(-1)[0].slice(0, 900) };
+const x = F.H;
+await x.page.goto(APP + '/money'); await x.page.waitForTimeout(8000);
+await x.snap('money-heir-laptop');
+await P.page.goto(APP + '/money'); await P.page.waitForTimeout(8000);
+await P.snap('money-former-owner');
+const row = async (y) => ((await y.page.locator('body').innerText()).match(/Protected money[^\n]*\n?[^\n]*\n?[^\n]*/g) || []).map((s) => red(s));
+return { heir: await row(x), former: await row(P), warnH: ((await x.page.locator('body').innerText()).match(/Warnings[^\n]*/g)) };
