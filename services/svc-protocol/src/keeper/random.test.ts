@@ -88,7 +88,8 @@ const SEEDS = storySeeds({
   // Each found something: a word to somebody who was out by then, a payment that went twice, and an heir who was back and heard no more.
   // The third: the main key and the everyday wallet each sent the same payment, once an answer had got lost.
   // The fourth: our service knew an account by an older main key only, and the page said nothing.
-  failed: [18, 23, 2_900_200, 3_300_148, 62_230_290_059],
+  // The last: a request that was settled, and its time was over too.
+  failed: [18, 23, 2_900_200, 3_300_148, 62_230_290_059, 232_797_793],
   about: [
     'services/svc-protocol/src/keeper',
     'services/svc-protocol/contracts/keeper',
@@ -2190,7 +2191,13 @@ class Story {
       const { now } = await net.head();
       const state = await net.state(getAddress(request.account));
       const over = now >= request.until;
-      expect(seen.over === 'too late', 'whether a request is over').toBe(over);
+      // What they ask for was handed in, or that key has the account and no claim of friends stands. That stays so after its time as well.
+      const claimed = state.byGuardians && state.next !== nobody && now < state.nextFrom + 14 * DAY;
+      const settled = same(state.owner, request.newKey)
+        ? !claimed
+        : claimed && same(state.next, request.newKey) && (state.overrules || !request.overrules);
+      expect(seen.over === 'settled', 'whether what a request asks for is done').toBe(settled);
+      expect(seen.over === 'too late', 'whether a request is over').toBe(over && !settled);
       if (!over && seen.over === null) {
         expect([seen.owner, seen.claim]).toEqual([state.owner, String(state.claims)]);
         expect(seen.for).toBe(same(state.owner, request.newKey) ? 'stand with' : 'bring back');

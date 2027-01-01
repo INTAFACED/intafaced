@@ -50,11 +50,15 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.COUNTER_SELL,
   m_procedures.COUNTER_END,
   m_procedures.COUNTER_READ,
+  m_procedures.BUY_RECEIPT,
+  m_procedures.OPEN_BUY_RECEIPT,
+  m_procedures.CAME_RECEIPT,
   m_procedures.OPEN_BUY_SEND,
   m_procedures.PRACTICE_DOLLARS,
   m_procedures.PRACTICE_NETWORK,
   m_procedures.PRACTICE_PEOPLE,
   m_procedures.PRACTICE_CHAT,
+  m_procedures.WALLET_CARD_BUY,
 ];
 
 const part_shop_door: readonly ProcedureRecord[] = [

@@ -13,9 +13,11 @@ import * as address from './address.js';
 import * as buys from './buys.js';
 import * as cards from './cards.js';
 import * as counter from './counter.js';
+import { walletCardSale } from './wallet-card.js';
 import * as offers from './offers.js';
 import { buyerOf, strangerOf, type Buyer } from './people.js';
 import { toSend } from './own-send.js';
+import { myReceipt, theirReceipt } from './receipt.js';
 import type { Practice } from './practice.js';
 import { NOBODY, type GroupRow, type OfferRow } from './rows.js';
 import * as door from './shop-door.js';
@@ -115,6 +117,7 @@ export function registerRoutes(
   serve(call.SHOP_ORDER_READ, async ({ req, params }) => door.readOrder(app, await door.shopBy(app, req.headers), params.order ?? ''));
   serve(call.SHOP_ORDER_END, async ({ req, params }) => door.endOrder(app, await door.shopBy(app, req.headers), params.order ?? ''));
 
+  serve(call.WALLET_CARD_BUY, ({ req, params, input }) => walletCardSale(app, who(req.headers), codeOf(params), input));
   serve(call.BUYS_CREATE, ({ req, params, input }) => {
     const me = who(req.headers);
     return buys.buySignedIn(app, { who: me, buyer: buyerOf(me) }, { ...input, code: codeOf(params) });
@@ -136,6 +139,9 @@ export function registerRoutes(
   serve(call.OPEN_BUY_REKEY, ({ req, params, input }) => buys.rekey(app, theirs(req), { id: idOf(params), ...input }));
   serve(call.BUY_READ, ({ req, params }) => read(mine(req), idOf(params)));
   serve(call.OPEN_BUY_READ, ({ req, params }) => read(theirs(req), idOf(params)));
+  serve(call.BUY_RECEIPT, ({ req, params }) => theirReceipt(app, mine(req), idOf(params)));
+  serve(call.OPEN_BUY_RECEIPT, ({ req, params }) => theirReceipt(app, theirs(req), idOf(params)));
+  serve(call.CAME_RECEIPT, ({ req, params }) => myReceipt(app, who(req.headers), idOf(params)));
   serve(call.BUY_SIGN, ({ req, params, input }) => buys.sign(app, mine(req), { id: idOf(params), ...input }));
   serve(call.OPEN_BUY_SIGN, ({ req, params, input }) => buys.sign(app, theirs(req), { id: idOf(params), ...input }));
   serve(call.OPEN_BUY_SEND, ({ req, params }) => toSend(app, theirs(req), idOf(params)));

@@ -1,5 +1,6 @@
 /** A shop's till, in rupiah or in dollars: one price, one code that is paid once, cash beside it, and what came in. It reads of no other money anywhere. */
 import { useCallback, useMemo, useState, useSyncExternalStore, type ComponentType, type JSX, type ReactNode } from 'react';
+import { takenIn } from '@intafaced/money-contract/ways';
 import { clockTime, dayIn } from '../../../../shared/time.ts';
 import { add, sub } from '../../../base/dec.ts';
 import { MAY_BE_UNDONE } from '../../../get-paid/words.ts';
@@ -414,7 +415,7 @@ function Form({ sell, shop, sales, me, to, leave, cash, waiting }: Till): JSX.El
         </button>
         {minor ? (
           <div className="till-files">
-            {cash ? (
+            {takenIn(usd ? 'USD' : 'IDR').includes('cash') && cash ? (
               <button type="button" className="till-back" disabled={!!busy} onClick={() => go('cash')}>
                 {say('Paid in cash')}
               </button>

@@ -396,7 +396,7 @@ console.log('local-test-stack: 6 refusal checks passed');
       }
       if (venue === 'practice') assert.equal(trade.TRADE_VENUE_DAY_LINES_PACE_MS, '1000', 'practice paces day lines');
       if (venue === 'on') {
-        assert.equal(trade.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, undefined, 'simulator keeps fast balance watch');
+        assert.equal(trade.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, '1000', 'simulator keeps fast balance watch');
       }
     }
   } finally {

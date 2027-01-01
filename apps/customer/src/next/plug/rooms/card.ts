@@ -76,7 +76,13 @@ export interface TestPhoneBill {
   state:'waiting'|'accepted'|'declined';
   left:string;
 }
+export type WalletCardView = import('@intafaced/personal-pay-contract').WalletCardView;
+export interface WalletCard {
+  read(): Promise<WalletCardView>;
+  change(view: WalletCardView, settings: {perPayment: string; perDay: string; frozen: boolean}): Promise<WalletCardView>;
+}
 export interface CardPart {
+  walletCard?: WalletCard;
   readonly approved: import('../../plug').Live<readonly { id: string; to: string; amount: string; since: string }[]>;
   passPrice?():string;
   shopPass?(cardId:string,action:'open'|'pay'|'back'|'read'):Promise<import('./pay.ts').TillBill>;

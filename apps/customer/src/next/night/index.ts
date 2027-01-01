@@ -5,6 +5,7 @@
 import type { PublicAccount, PublicCandle, PublicOrder } from '@intafaced/account-reader';
 import type { Answer, Doubt, Nights, Reason } from './answer';
 import { RUN_BY_OTHERS, SUB_ACCOUNTS, factsOf, type Facts, type Sight } from './facts';
+import { badNightOf, bareTradesLine } from '../base/bare-trades';
 import { judge, nextAt, type Judged } from './judge';
 import { biggest, eachNight } from './nights';
 import type { WorstDay } from './rows';
@@ -114,6 +115,9 @@ export interface Night {
   close(): void;
 }
 
+/** The past year of every trade is asked for up to here. With more of them open the exchange's limit would keep somebody waiting for a minute. */
+export const YEARS_AT_MOST = 8;
+
 const BEAT = 1_000;
 /** News comes in bursts, and one look is enough for each. */
 const BURST = 100;
@@ -172,6 +176,8 @@ export function openNight(source: Source, clock: () => Time = Date.now): Night {
   let slice: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
   let previousHours: readonly PublicCandle[] | null = null;
+  /** What the amount of a bad night was worked out from when these trades were first shown. Another basis later would change it under somebody's eyes. */
+  let basis: { of: string; years: boolean } | null = null;
 
   const until = (): Shown['until'] => ({ clock: backAt, at: nextAt(backAt, clock())! });
   let shown: Shown = {
@@ -205,10 +211,26 @@ export function openNight(source: Source, clock: () => Time = Date.now): Night {
     const worstDay = worst.length > 0 ? Object.fromEntries(worst) : null;
     return { worstDay, first: judge({ ...f, until: f.now + DAY }, { worstDay }).repairs };
   }
+  /** The worst day of each open trade, or null where 10% counts for all of them. */
+  function yearsOf({ positions }: Facts): Record<MarketId, WorstDay | null> | null {
+    const of = positions
+      .map(({ market, dir }) => `${market} ${dir}`)
+      .sort()
+      .join();
+    if (positions.length > YEARS_AT_MOST || (basis?.of === of && !basis.years)) return null;
+    const years = positions.map(({ market }) => [market, source.worstDay?.(market) ?? null] as const);
+    basis = { of, years: years.every(([, days]) => days !== null) };
+    return basis.years ? Object.fromEntries(years) : null;
+  }
   function judged(f: Facts): Judged {
-    const j = judge(f);
-    // A trade without a stop is told with its worst day, also where no price for the stop can be named.
-    return j.answer.why.some(({ price, what }) => price != null || what === 'no stop') ? judge(f, stopsFor(f, j)) : j;
+    const years = yearsOf(f);
+    // The amount stands beside the sentence, for all trades together. So the sentence itself only names those without a stop.
+    const how: Parameters<typeof judge>[1] = {
+      bare: (trades) => bareTradesLine(trades, 'own', true)?.words ?? null,
+      badNight: (trades) => badNightOf(trades, years),
+    };
+    const j = judge(f, how);
+    return j.answer.why.some(({ price }) => price != null) ? judge(f, { ...how, ...stopsFor(f, j) }) : j;
   }
   function see(): { f: Facts; j: Judged; account: PublicAccount } | NoReading {
     try {

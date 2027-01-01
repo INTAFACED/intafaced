@@ -47,7 +47,14 @@ export interface PromiseRow {
   readonly other_at: bigint | null;
   readonly ended: Kept['end'];
   readonly let_go_at: Date | null;
+  /** Of `withBack`. */
+  readonly back?:
+    readonly { readonly tx: Hex; readonly log: number; readonly units: string; readonly at: number; readonly sure: boolean }[] | null;
 }
+/** And what came back of each, as a column of its own beside the others. */
+export const withBack = (db: Db) => db`(
+  SELECT json_agg(json_build_object('tx', b.tx, 'log', b.log, 'units', b.units::text, 'at', b.at, 'sure', b.sure) ORDER BY b.at, b.log)
+  FROM came_back b WHERE b.room = promises.room AND b.key = promises.key) AS back`;
 
 export const paymentOf = (row: PromiseRow): Payment => ({
   room: row.room,
@@ -86,6 +93,14 @@ export function keptOf(row: PromiseRow, chainId: number): Kept {
         ? { to: row.other_to, units: BigInt(row.other_units), at: row.other_at }
         : null,
     takenAt: row.taken_at.toISOString(),
+    ...(row.back && {
+      back: row.back.map((one) => ({
+        id: `${chainId}:${one.tx}:${one.log}`,
+        at: BigInt(one.at),
+        units: BigInt(one.units),
+        sure: one.sure,
+      })),
+    }),
   };
 }
 

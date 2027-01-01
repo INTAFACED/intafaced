@@ -3,6 +3,7 @@ import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 import { person, Refusal, signedInReader, writtenCalls } from '@intafaced/feature-kit';
 import {
+  MONEY_CAME_BACK,
   MONEY_CARRY,
   MONEY_DAY,
   MONEY_DAY_BACK,
@@ -41,6 +42,10 @@ export function registerRoutes(server: FastifyInstance, app: App, { env, trust }
   serve(MONEY_GIVES_BACK, ({ req, input }) => {
     if (room(req) !== 'get-paid') throw new Refusal('money.service_only', 'Only a shop can say that money goes back.');
     return refunds.givesBack(app, input);
+  });
+  serve(MONEY_CAME_BACK, ({ req, input }) => {
+    if (room(req) !== 'people-pay') throw new Refusal('money.service_only', 'Only whoever keeps those payments can say this.');
+    return refunds.cameBack(app, 'people-pay', input);
   });
   serve(MONEY_PURSE, ({ req, input }) => {
     room(req);

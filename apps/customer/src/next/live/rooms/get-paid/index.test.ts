@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest';
-import type { Came, Morning, Page, Purchase, ToSign } from '@intafaced/get-paid-contract';
+import type { Came, Morning, Offer, Page, Purchase, ToSign } from '@intafaced/get-paid-contract';
 import type { SignRequest, SignResult } from '../../../../features/protocol/plain';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
 import type { Reading } from '../../services';
 import type { Store } from '../../store';
+import { rememberLink } from '../../../get-paid/whose.ts';
 import { createGetPaid } from './index.ts';
 
 const ME = `0x${'1'.repeat(40)}`,
@@ -363,8 +364,56 @@ it('one link for each form, and the link says whom a leader brought', async () =
   const ids = asked.map((a) => (a.body as { id: string }).id);
   expect([ids[0] === ids[1], ids[0] === ids[2]]).toEqual([true, false]);
   expect(asked[0]?.body).not.toHaveProperty('opened');
-  expect(part.urlOf(CODE)).toBe(`https://here.test/pay/${CODE}`);
-  expect(part.urlOf(CODE, 'abc')).toBe(`https://here.test/pay/${CODE}?for=abc`);
+  expect(part.urlOf({ code: CODE })).toBe(`https://here.test/pay/${CODE}`);
+  expect(part.urlOf({ code: CODE }, 'abc')).toBe(`https://here.test/pay/${CODE}?for=abc`);
+});
+
+// Catches: a link that our server could point at another wallet without the seller's app or the buyer's page noticing, and a till that asks the seller
+// for a signature at every coffee.
+it('their wallet signs what they ask for, except a small sale at the till, and a no still leaves them the link', async () => {
+  const made = (more: Partial<Offer>) => ({
+    id: 'o',
+    code: CODE,
+    kind: 'once',
+    title: 'Logo',
+    amount: '40',
+    wallet: ME,
+    signed: false,
+    ...more,
+  });
+  const { page } = await sale();
+  const answers = (offer: unknown) => (path: string) =>
+    ok(path === '/v1/offers' ? offer : path.startsWith('/v1/open/') ? page : { ...(offer as object), signed: true });
+  const ask = async (more: Partial<Offer>, signs?: SignResult) => {
+    const { part, asked, signed } = room(answers(made(more)), signs ? { signs } : {}),
+      done = await part.make({ opened: 7, kind: 'once', title: 'Logo', amount: '40' });
+    return { done, signed, told: asked.filter((a) => a.path === '/v1/offers/o/signed').map((a) => a.body) };
+  };
+  const good = await ask({});
+  expect(good.told).toEqual([{ signature: '0x11' }]);
+  expect(good.signed[0]).toMatchObject({
+    typedData: { primaryType: 'AskForMoney', message: { wallet: ME, link: CODE, title: 'Logo', amount: '40' } },
+  });
+  expect(good.done).toMatchObject({ done: { signed: true } });
+  expect(await ask({}, { status: 'rejected' })).toMatchObject({ done: { done: { code: CODE, signed: false } }, told: [] });
+  for (const more of [{ kind: 'sale' }, { kind: 'member' }, { wallet: OTHER }] as const) expect((await ask(more)).signed).toEqual([]);
+  expect((await ask({ kind: 'sale', amount: '1000.01' })).told).toHaveLength(1);
+});
+it('the link carries the wallet that is open here, and none where it pays another one', () => {
+  const { part } = room(() => ok({}));
+  expect(part.urlOf({ code: CODE, wallet: ME })).toBe(`https://here.test/pay/${CODE}#to=${ME}`);
+  expect(part.urlOf({ code: CODE, wallet: OTHER })).toBe(`https://here.test/pay/${CODE}`);
+});
+it('a large sum, and a code that named another address, sign nothing in the app either', async () => {
+  const { page } = await sale(),
+    large = { ...page, kind: 'sale', every: null, amount: '1000.01', sends: 'buyer' } as const,
+    { part, asked, signed } = room(() => ok({}));
+  for (const six of [undefined, '', '33333', '333333'])
+    expect(await part.buy(large, { months: 1, opened: 1, ...(six === undefined ? {} : { six }) })).toMatchObject({ refused: 'next.six' });
+  rememberLink(CODE, `#to=${OTHER}`);
+  expect(await part.buy(page, { months: 1, opened: 1 })).toMatchObject({ refused: 'next.swapped' });
+  rememberLink(CODE, '');
+  expect([asked, signed]).toEqual([[], []]);
 });
 
 // Catches: a leader's yes told to the door that anybody may knock at, or a member sent to the one that asks who the leader is.

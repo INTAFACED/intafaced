@@ -174,6 +174,12 @@ const TEST_SAYS: Readonly<Record<Exclude<TestStands['is'], 'may_run'>, readonly 
   unread: ['quant.test_unread', 'the lab did not answer, so that test can’t be looked at. Nothing was started. Try again in a moment', 503],
 };
 
+/** No answer says nothing about the job: it may stand exactly as it was reviewed. */
+const REVIEW_UNREAD = [
+  'quant.test_unread',
+  'nobody can say right now whether that job still stands as you reviewed it. Nothing was started. Try again in a moment',
+  503,
+] as const;
 const MOVE_NOT_ANSWERED = [
   'quant.live_plan_unavailable',
   'the exchange has not said yet whether the last move went through. Ask again in a moment',
@@ -385,7 +391,8 @@ export class StrategyDoor {
     let checks: AssistantReview['checks'];
     let checkedWarning: { verdict: string; says: string } | undefined;
     if (input.source !== 'trader' && job) {
-      const review = await this.deps.review?.(principal.userId, job).catch(() => null);
+      const review = await this.deps.review?.(principal.userId, job).catch(() => 'unread' as const);
+      if (review === 'unread') return refuse(...REVIEW_UNREAD);
       if (review === 'over') {
         // Nobody can go on with it any more, so what it moved is free to come home. The same as "Take it back".
         const waits = await this.deps.runs.find(principal.userId, input.runId.toLowerCase());

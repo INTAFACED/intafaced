@@ -12,7 +12,7 @@ import {
   type SpendRefund,
   type SpendTerms,
 } from '@intafaced/personal-pay-vault';
-import type { Offered, SPEND_OFFER, SPEND_REFUND, SPEND_SAID, Spend, ToSign } from '@intafaced/personal-pay-contract';
+import type { Offered, SPEND_OFFER, SPEND_REFUND, SPEND_SAID, Spend, SpendTermsSaid, ToSign } from '@intafaced/personal-pay-contract';
 import type { TakeNo } from '@intafaced/money-contract';
 import type { Address, Hex } from 'viem';
 import type { z } from 'zod';
@@ -363,17 +363,25 @@ async function fix(app: App, row: SpendRow, wallet: Address): Promise<void> {
  * Its number is fixed the first time they look at it, by the network's clock and with the wallet they have then. Nobody has signed anything before that, so
  * where they have another wallet by now, or only looked and came back too late, it is fixed anew.
  */
-export async function spendWords(app: App, who: Who, id: string): Promise<{ spend: Spend; toSign: ToSign[] }> {
+export async function spendWords(
+  app: App,
+  who: Who,
+  id: string,
+): Promise<{ spend: Spend; toSign: ToSign[]; terms: SpendTermsSaid | null }> {
   const row = await ownSpend(app, who, id);
   if (row.is_signed || row.seen !== null || row.outcome !== null || row.held_at !== null)
-    return { spend: await readSpend(app, who, id), toSign: [] };
+    return { spend: await readSpend(app, who, id), toSign: [], terms: null };
   const { wallet } = await walletOf(app, who);
   // Made for the wallet they had then. It runs out by itself, and the service offers another.
   if (row.only_wallet !== null && row.only_wallet !== wallet) throw tooLate();
   if (row.from_wallet !== wallet) await fix(app, row, wallet);
   const now = await ownSpend(app, who, id);
   const open = isFixed(now) && !now.is_signed && now.outcome === null && now.put_in_before > seenNow(app).time;
-  return { spend: await readSpend(app, who, id), toSign: open && isFixed(now) ? [words(app, now)] : [] };
+  const spend = await readSpend(app, who, id);
+  if (!open || !isFixed(now)) return { spend, toSign: [], terms: null };
+  const { chainId, token } = app.network.at;
+  const { partner, guard, ours, until } = spendTermsOf(now);
+  return { spend, toSign: [words(app, now)], terms: { chainId, token, partner, guard, ours: toAmount(ours), until: String(until) } };
 }
 
 /** The question that svc-money hasn't answered yet. */

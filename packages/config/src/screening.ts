@@ -209,10 +209,6 @@ export class ScreeningMoneyPostureError extends Error {
   }
 }
 
-export function ownerListSatisfiesBoot(list: ScreeningList): boolean {
-  return list.declaration !== 'unset';
-}
-
 export function ownerListSatisfiesMoneyPosture(list: ScreeningList): boolean {
   return screeningMoneyGrade(list) === 'counsel';
 }

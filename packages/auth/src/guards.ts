@@ -49,12 +49,6 @@ export function requireTradeTier(principal: Principal, tier: Principal['tier']):
   }
 }
 
-export function requireOwnership(principal: Principal, ownerUserId: string): void {
-  if (principal.userId !== ownerUserId) {
-    throw new AuthError('This resource belongs to another account', 'ownership.denied');
-  }
-}
-
 export function bearerToken(header: string | undefined | null): string | null {
   if (!header) return null;
   const match = /^Bearer\s+(.+)$/i.exec(header.trim());

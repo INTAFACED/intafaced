@@ -13,9 +13,9 @@ export interface Sold {
   /** As somebody would type it: whole cents. */
   readonly amount: string;
 }
-/** What came without a yes was no sale. */
+/** What came without a yes was no sale, and an order of a web shop is nothing to sell at a till. */
 export const soldBefore = (came: readonly Came[]): readonly Sold[] =>
-  onceEach(came.filter((one) => one.kind === 'sale' && !one.stray).map((one) => ({ what: one.for, amount: one.amount })));
+  onceEach(came.filter((one) => one.kind === 'sale' && !one.stray && !one.web).map((one) => ({ what: one.for, amount: one.amount })));
 /** The newest first, each thing at each price once. */
 export function onceEach(lately: readonly Sold[]): readonly Sold[] {
   const seen = new Map<string, Sold>();
