@@ -8,7 +8,7 @@ import { expectFront, STEP_WEIGHT } from './next-front.mjs';
 import { onPriceRule, upToLot } from './signing-walk.mjs';
 import { wallet } from './next-venue.mjs';
 import { testVenue, testVenueMinuteHasRoom, venueMinutePassed, venuePace, venueRecord } from './venue.mjs';
-import { signedOnVenue, venueNow } from './venue-door.mjs';
+import { saidOnVenue, signedOnVenue, venueNow } from './venue-door.mjs';
 
 // What every walk of the new front on Hyperliquid's own test network starts from, and what it leaves: one person whose account has the new
 // front, and the funded TEST wallet with nothing open, nothing resting and no permission left of an earlier file.
@@ -136,8 +136,20 @@ export function nextOnHyperliquid(name, open) {
   async function endPermissions(key) {
     const at = await venueNow();
     for (const agentAddress of await exchange.permissions(key.address.toLowerCase())) {
-      await signedOnVenue(at, key, { kind: 'revoke_agent', agentAddress });
-      // It takes some seconds to end one, and refuses every other until then. Nothing it answers says when that is over.
+      // It takes some seconds to end one, and refuses every other until then. Nothing it answers says when that is over, so the next one is
+      // asked for again: a refused one changed nothing, and nothing is signed for an answer that is unknown.
+      let said = null;
+      await expect
+        .poll(
+          async () => {
+            said = await saidOnVenue(at, key, { kind: 'revoke_agent', agentAddress });
+            return said.definite && !said.accepted && said.refusal.code === 'agent_removal_pending';
+          },
+          { timeout: 90_000, intervals: [3_000, 5_000, 10_000], message: 'the exchange has ended the permission before this one' },
+        )
+        .toBe(false);
+      expect(said, JSON.stringify(said).slice(0, 300)).toMatchObject({ definite: true, accepted: true });
+      // The next one to let a key act is the person of a file, and the exchange would refuse them too.
       const ended = Date.now();
       await expect
         .poll(() => Date.now() - ended, { timeout: 20_000, message: 'the exchange has ended that permission' })

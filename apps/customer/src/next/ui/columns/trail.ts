@@ -69,7 +69,8 @@ export type Page =
   /** `asked`: the comparison it was chosen from, and what lay open before that. Going back from the coin leads there again. */
   | { k: 'coin'; id: string; asked?: Compared }
   | { k: 'order'; id: string }
-  | { k: 'move'; id: string; pays?: Paying }
+  /** `shop`: it belongs to the till, and stands in the language of the till. */
+  | { k: 'move'; id: string; pays?: Paying; shop?: true }
   | { k: 'line'; id: string }
   | {
       k: 'swap';
@@ -132,7 +133,7 @@ export type Page =
   | { k: 'shift'; from: Where; to: Where; amount?: string; pays?: Paying }
   /** `said`: what was typed for it, where it came from a typed line. `beside`: the smaller size it was offered beside, after money left trading. */
   | { k: 'sure'; draft: Draft; said?: string; beside?: Dec }
-  | { k: 'suremoney'; draft: MoneyDraft; pays?: Paying }
+  | { k: 'suremoney'; draft: MoneyDraft; pays?: Paying; shop?: true }
   | { k: 'suresell'; ask: SaleAsk }
   | { k: 'sold'; asset: string; amount: Dec; price: Dec; gets: Dec; fee: Dec; left: Dec; dollars: Dec; at: number }
   /** `since`: when it was sent. What became of it later is told from then on. `heard`: when its answer came. Only what was read after that can know of it. */

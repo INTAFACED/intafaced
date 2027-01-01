@@ -46,6 +46,7 @@ function home({
   line.span = 'month';
   line.moment = at;
   const plug = partial<Plug>({
+    who: live({ as: 'person', name: null, blocked: null }),
     account: live(partial<Account>({ everything: '9997.44' })),
     holdings: live([]),
     positions: live([]),

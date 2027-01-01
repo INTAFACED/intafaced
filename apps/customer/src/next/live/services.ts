@@ -17,6 +17,7 @@ import { chosenOf } from './chosen';
 import { keeper } from './kept';
 import { EXCHANGE_AWAY } from './orders/words';
 import { derive, has, LOADING, perKey, type Answer, type Get, type Store } from './store';
+import { isShut, shutWallet, walletName } from './wallet-shut';
 
 // ---------------------------------------------------------------- who
 
@@ -524,16 +525,32 @@ export const probably = derive((get): string | null => {
  * The address this person trades from: the connected wallet, or else the one made for them. `unknown` while that is
  * still being read, so that nobody is told they have no positions before we know whose to read.
  */
-export const owner = derive((get): { address: string | null; unknown: boolean } => {
+/**
+ * `shut`: the wallet they chose, by name, which isn't open and won't open by itself. `unread`: nobody could say which wallet is theirs. Both end
+ * the waiting: what hangs on the address says why it isn't there.
+ */
+export interface Owner {
+  readonly address: string | null;
+  readonly unknown: boolean;
+  readonly shut?: string;
+  readonly unread?: true;
+}
+export const owner = derive((get): Owner => {
   const user = get(userId);
   if (user === null) return { address: null, unknown: get(asking) };
   // Whatever network it is on: it is the one an order goes out from, and signing asks it to change its network.
   const { status, address, wallets } = get(walletNow);
   if (status === 'connected' && address) return { address: address.toLowerCase(), unknown: false };
   // Theirs isn't open yet: the money of the one we made isn't what they asked to see.
-  if (chosenOf(wallets, get(choice))) return { address: null, unknown: true };
-  const { data } = get(madeWallet(user));
+  const theirs = chosenOf(wallets, get(choice));
+  if (theirs) {
+    get(shutWallet);
+    const shut = (status === 'connecting' || status === 'disconnected') && isShut(theirs.info.rdns);
+    return { address: null, unknown: true, ...(shut ? { shut: walletName(theirs.info.name) } : {}) };
+  }
+  const { data, failure } = get(madeWallet(user));
   const own = data?.value.wallet?.address;
   if (own) return { address: own.toLowerCase(), unknown: false };
-  return { address: null, unknown: !data || status === 'restoring' };
+  const unread = !data && !!failure && heldReadSeconds(failure) === null;
+  return { address: null, unknown: !data || status === 'restoring', ...(unread ? { unread } : {}) };
 });

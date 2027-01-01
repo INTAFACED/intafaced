@@ -9,6 +9,7 @@ pub(crate) mod orders;
 mod ours;
 mod rail;
 mod refund;
+mod share;
 mod shop;
 mod staff;
 mod till;
@@ -676,7 +677,8 @@ impl Bank {
         let both = outgoing
             .and(incoming::run(self, d))
             .and(self.firsts(d))
-            .and(self.refunds(d));
+            .and(self.refunds(d))
+            .and(share::book(d));
         // A partner that doesn't say what it has holds up no payment. The next round asks again.
         match self.watch(d).and_then(|()| self.days(d)) {
             Err(ours @ Refusal::Other(_)) => both.and(Err(ours)),

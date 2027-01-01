@@ -792,11 +792,13 @@ impl Order {
                 .ok_or_else(unavailable)?
                 .lock()
                 .sure()?;
+            // Whoever had paid another way has their dollars back already.
+            let has_back = held.move_by_key(&format!("dated-bill:{}:refund:elsewhere", self.id));
             if let Some(prior) = held.move_by_key(&back.key) {
                 if prior.amount != back.amount || prior.from != back.from || prior.to != back.to {
                     return Err(invalid());
                 }
-            } else {
+            } else if has_back.is_none() {
                 held.move_(&back, d.now())?;
             }
         }

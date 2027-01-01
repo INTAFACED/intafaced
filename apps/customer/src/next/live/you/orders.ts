@@ -502,7 +502,8 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       const answer = await api().call(IDENTITY_HANDLE_CHANGE, { handle: handle.trim(), fromHandle: was.handle });
       again('handle');
       changed();
-      return told(answer, ({ handle: is }) => `Others see you as ${is} now.`, 'handle');
+      const said = told(answer, ({ handle: is }) => `Others see you as ${is} now.`, 'handle');
+      return answer.ok && said.result === 'done' ? { ...said, named: answer.data.handle } : said;
     },
     'be findable': async ({ on }) => {
       const answer = await api().call(IDENTITY_HANDLE_SET_DISCOVERABLE, { discoverable: on });

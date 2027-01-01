@@ -5,8 +5,10 @@ import type { Dec } from '../../plug.ts';
 import type { Every, Payee, PayDraft } from '../../plug/pay.ts';
 import { HouseIs, Sign, useOpen, usePlug, useStep, type Step } from '../columns/kit.tsx';
 import { useSpokenField } from '../../speech/field.ts';
+import { InShop } from '../../speech/in-shop.tsx';
 import { Meant } from '../../speech/meant.tsx';
 import { useSpeech } from '../../speech/speech.ts';
+import { SpeechSwitch } from '../../speech/switch.tsx';
 import { useOn } from '../columns/kept.ts';
 import { pressedEnter, useMeant } from '../columns/meant.ts';
 import { plainly, useNumber } from '../columns/number.ts';
@@ -57,6 +59,7 @@ import {
   stateOf,
   runsSay,
   short,
+  spokenThere,
   sum,
   whoSees,
   withOf,
@@ -518,16 +521,27 @@ function Sure({ draft }: { draft: PayDraft }): JSX.Element {
 }
 
 // ---------------------------------------------------------------- a link that came
-export function GlassCollect(): JSX.Element {
-  const open = useOpen(),
+export const GlassCollect = (): JSX.Element => (
+  <InShop is>
+    <Collect />
+  </InShop>
+);
+function Collect(): JSX.Element {
+  const { say, money } = useSpeech(),
+    open = useOpen(),
     c = useCollect((id) => open('done', { k: 'paid', id }, true));
   return (
     <div className="m-form review pay-mac">
+      <SpeechSwitch />
       <h3>{c.title}</h3>
-      {c.x ? <strong className="m-sum">{sum(c.x.amount)}</strong> : null}
-      {c.x?.note ? <p className="m-lead">For {c.x.note}</p> : null}
+      {c.x ? <strong className="m-sum">{money(sum(c.x.amount))}</strong> : null}
+      {c.x?.note ? (
+        <p className="m-lead">
+          {say('For')} {c.x.note}
+        </p>
+      ) : null}
       <p className={c.says ? 'm-warn' : 'm-note'} role="status">
-        {c.says ?? COLLECTS}
+        {c.says ?? say(COLLECTS)}
       </p>
       {c.press ? (
         <Main off={c.busy} press={c.go} step={c.step}>
@@ -540,6 +554,14 @@ export function GlassCollect(): JSX.Element {
 
 // ---------------------------------------------------------------- one thing between people
 export function GlassPaid({ id }: { id: string }): JSX.Element {
+  const x = usePayItem(id);
+  return (
+    <InShop is={spokenThere(x)}>
+      <Paid id={id} />
+    </InShop>
+  );
+}
+function Paid({ id }: { id: string }): JSX.Element {
   const x = usePayItem(id),
     open = useOpen(),
     a = useAct(),
