@@ -7,7 +7,13 @@ import { BANK_PAY_YOURSELF_SUMMARY } from '@intafaced/contracts/bank-pay-yoursel
 import { BANK_SPACES_LIST, type BankSpace } from '@intafaced/contracts/bank-spaces-list';
 import type { VenueStatus } from '@intafaced/contracts/protocol-venue-account';
 import { partnerReadOf } from '../../../features/money/screen/partner-read';
-import { readWallet, walletTokens, type WalletRead, type WalletToken } from '../../../features/money/screen/where-it-sits';
+import {
+  readWallet,
+  walletTokens,
+  type NodeReadAll,
+  type WalletRead,
+  type WalletToken,
+} from '../../../features/money/screen/where-it-sits';
 import {
   APP_CHAIN_ID,
   createEmbeddedWalletApi,
@@ -85,13 +91,18 @@ type Node = (method: 'eth_getBlockByNumber' | 'eth_getBalance' | 'eth_call', par
  * Who can read this wallet on this network: the one we made for the person, or else the connected one while it is there itself. Ours is read by the same
  * line whether it is connected already or not, so that a page that opens doesn't begin again when it connects.
  */
-function nodeOf(get: Get, address: string, chainId: number): { via: string; node: Node } | 'loading' | null {
+function nodeOf(get: Get, address: string, chainId: number): { via: string; node: Node; all?: NodeReadAll } | 'loading' | null {
   const user = get(userId);
   const { data, failure } = user === null ? { data: null, failure: null } : get(madeWallet(user));
   const { wallet, provider } = data?.value ?? {};
   if (wallet && wallet.address.toLowerCase() === address && provider?.id === wallet.provider) {
     const client = embeddedWalletClient(provider, wallet, (...asked) => createEmbeddedWalletApi(api.read()).read(...asked));
-    if (client) return { via: 'made', node: (method, params) => client.read(method, params, chainId) };
+    if (client)
+      return {
+        via: 'made',
+        node: (method, params) => client.read(method, params, chainId),
+        all: (asks) => createEmbeddedWalletApi(api.read()).readAll(asks, chainId),
+      };
   }
   const now = get(walletNow);
   if (now.connected && now.address?.toLowerCase() === address && now.chainId === chainId) {
@@ -167,7 +178,7 @@ function balancesOn(user: string, address: string, chainId: number, via: string,
       const now =
         by === null || by === 'loading'
           ? { ok: false as const }
-          : await readWallet(withHead(lineOf(user, address, chainId, by.via), by.node), chainId, address, tokens);
+          : await readWallet(withHead(lineOf(user, address, chainId, by.via), by.node), chainId, address, tokens, by.all);
       // a newer one answered first
       if (now.ok && !signal.aborted) {
         const next = withLast(now, last, tokens);

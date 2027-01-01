@@ -1,5 +1,6 @@
 // Written by `procedures:write` (scripts/procedure-registry.mjs) from every `defineProcedure` in src/. Do not edit by hand.
 import * as m_procedures from './procedures.js';
+import * as m_shop_door from './shop-door.js';
 
 import type { ProcedureRecord } from '@intafaced/contracts/procedure';
 
@@ -9,6 +10,7 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.OFFERS_CREATE,
   m_procedures.OFFER_CHANGE,
   m_procedures.SALE_READ,
+  m_procedures.BOOK_READ,
   m_procedures.MOVED_READ,
   m_procedures.MEMBERS_READ,
   m_procedures.MEMBERS_BRING,
@@ -49,5 +51,15 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.PRACTICE_CHAT,
 ];
 
+const part_shop_door: readonly ProcedureRecord[] = [
+  m_shop_door.SHOPS_CREATE,
+  m_shop_door.SHOPS_READ,
+  m_shop_door.SHOP_END,
+  m_shop_door.SHOP_ORDERS_READ,
+  m_shop_door.SHOP_ORDER_CREATE,
+  m_shop_door.SHOP_ORDER_READ,
+  m_shop_door.SHOP_ORDER_END,
+];
+
 /** Every call recorded in this package. */
-export const GET_PAID_PROCEDURES: readonly ProcedureRecord[] = [...part_procedures];
+export const GET_PAID_PROCEDURES: readonly ProcedureRecord[] = [...part_procedures, ...part_shop_door];

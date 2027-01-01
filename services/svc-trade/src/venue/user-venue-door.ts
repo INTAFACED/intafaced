@@ -712,6 +712,8 @@ const SIGNED_CANCELS_READ = 1_000;
 const SEND_CLAIM_MS = 30_000;
 const ORDER_KEYS_PAGE = 500;
 const EXITS_SETTLE_MS = 60_000;
+/** An open tab, or a schedule of ours, can ask for an order again this long after the machine came back without the record of it. */
+const AFTER_COMEBACK_MS = 30 * 24 * 60 * 60_000;
 const NONCE_WINDOW_MARGIN_MS = 10 * 60 * 1000;
 const LANDS_WITHIN_MS: Readonly<Record<VenueSigner['role'], number>> = { agent: 60_000, owner: 5 * 60_000 };
 /**
@@ -973,6 +975,8 @@ export interface UserVenueDoorDeps {
   readonly pqAccounts?: Pick<VenueWalletConnectionGate, 'ownPqAccount'>;
   /** `TRADE_STRATEGY_RUNS`. Only then a person has practice accounts beside their own. */
   readonly strategyRuns?: boolean;
+  /** `TRADE_CAME_BACK_AT`: when this database was brought back from its backup, which knows nothing of the last orders before the loss. */
+  readonly cameBackAt?: Date | null;
   readonly guards?: ActionGuards;
   /** What a leader's desk has of our fee. Absent: the switch is off (`TRADE_PARTNER_DESK_URL`), and every fee is ours alone. */
   readonly leaderParts?: Pick<LeaderParts, 'of'>;
@@ -1870,15 +1874,15 @@ export class UserVenueDoor {
   }
 
   /**
-   * What one press sends without a review: one limit order that rests on no trigger, worth at most the largest instant order. Its own stop and target may
-   * come signed with it (`assertTogetherIntent` holds them to that entry), because they can only close it.
+   * What one press sends without a review: one order that waits for no trigger, worth at most the largest instant order. One at the market is worth what it
+   * makes at the worst price it carries, as a limit order is at its limit. Its own stop and target may come signed with it (`assertTogetherIntent` holds them to that entry), because they can only close it.
    */
   private async assertInstantOrder(asked: PlaceUserOrderIntent | PlaceUserOrdersIntent, traderMaxQuote?: string | null): Promise<void> {
     const group = asked.kind === 'place_orders' ? entryWithExitsOf(asked.orders) : null;
     const intent = asked.kind === 'place_order' ? asked : group && !entryWithExitsProblem(group) ? group.entry : null;
-    if (!intent || intent.type !== 'limit' || intent.trigger) {
+    if (!intent || intent.trigger) {
       throw new UserVenueDoorError(
-        'only one limit order at a time, with its own stop and target, is sent without its review; review this one to place it. Nothing was prepared',
+        'only one order at a time, with its own stop and target, is sent without its review; review this one to place it. Nothing was prepared',
         'trade.instant_limit_only',
         422,
       );
@@ -3509,13 +3513,19 @@ export class UserVenueDoor {
 
   /**
    * New orders are switched off for everybody. What only closes goes on, and so does the sale of a coin somebody holds: on spot an order has no
-   * "only closes", and the exchange sells nobody more than they have.
+   * "only closes", and the exchange sells nobody more than they have. A loan, money into a vault and an entry brought closer to the price open
+   * something too, and no order says so.
    */
-  private async assertNewOrdersAllowed(intent: VenueIntent): Promise<void> {
-    if (!this.deps.newOrders || !addsExposure(intent)) return;
+  private async assertNewOrdersAllowed(intent: VenueIntent, account?: UserVenueAccount): Promise<void> {
+    const puts = intent.kind === 'borrow' || (intent.kind === 'vault_transfer' && intent.direction === 'deposit');
+    if (!this.deps.newOrders || !(addsExposure(intent) || puts || intent.kind === 'move_trigger')) return;
     if (!(await this.deps.newOrders.stands())) return;
+    if (intent.kind === 'move_trigger' && account) {
+      const moved = (await (await this.venue()).orderByClientId(account, intent.venueClientOrderId)).value;
+      if (!moved || !waitsToEnter(moved)) return;
+    }
     const opening = ordersIn(intent).filter((order) => !order.reduceOnly);
-    const venue = opening.every((order) => order.side === 'sell') ? await this.venue() : null;
+    const venue = opening.length > 0 && opening.every((order) => order.side === 'sell') ? await this.venue() : null;
     const kinds = venue ? await Promise.all(opening.map((order) => this.marketKind(venue, order.symbol))) : [];
     if (venue && kinds.every((kind) => kind === 'spot')) return;
     throw new UserVenueDoorError(
@@ -3530,7 +3540,7 @@ export class UserVenueDoor {
     { intent, account }: { readonly intent: VenueIntent; readonly account?: UserVenueAccount },
     caller?: DoorCaller,
   ): Promise<IdentityOrderGates | null> {
-    await this.assertNewOrdersAllowed(intent);
+    await this.assertNewOrdersAllowed(intent, account);
     const read = this.deps.tradingRestriction;
     const kycGates = this.deps.kycGates;
     const isOrder = addsExposure(intent);
@@ -5142,6 +5152,17 @@ export class UserVenueDoor {
       if (stopped) return { actionKey: key, outcome: stopped, readBack: readBackOf(signed.prepared, stopped) };
     }
     const p = signed.prepared;
+    const earlier = await this.sentBeforeComeback(signed);
+    if (earlier === 'venue_down' || earlier === 'exits_settling') {
+      const reason = earlier === 'venue_down' ? 'connection_lost' : 'already_submitted';
+      const outcome: VenueSubmitOutcome = row.lastOutcome ?? { definite: false, reason };
+      return { actionKey: key, outcome, readBack: readBackOf(p, outcome) };
+    }
+    if (earlier) {
+      const recorded = await this.deps.store.recordOutcome(principal.userId, key, earlier, this.deps.now(), claim.until);
+      if (recorded.claimCleared === true) claim.cleared = true;
+      return { actionKey: key, outcome: recorded.outcome, readBack: readBackOf(p, recorded.outcome) };
+    }
     if (row.signature && p.intent.kind === 'place_order' && p.venueClientOrderId) {
       const read = await this.orderState(principal.userId, signed);
       if (read.state === 'accepted') {
@@ -5261,6 +5282,49 @@ export class UserVenueDoor {
     const recorded = await this.deps.store.recordOutcome(principal.userId, key, answered, this.deps.now(), claim.until);
     if (recorded.claimCleared === true) claim.cleared = true;
     return { actionKey: key, outcome: recorded.outcome, readBack: readBackOf(p, recorded.outcome) };
+  }
+
+  /**
+   * A database that came back from its backup has forgotten the last orders before the loss, and an order it doesn't know would go out as a
+   * new one. So for a while the exchange is asked for its name first. Null: it isn't there, or this database never came back.
+   */
+  private async sentBeforeComeback(row: StoredVenueAction): Promise<VenueSubmitOutcome | 'venue_down' | 'exits_settling' | null> {
+    const { intent, venueId, account } = row.prepared;
+    const back = this.deps.cameBackAt;
+    if (!back || this.deps.now().getTime() - back.getTime() > AFTER_COMEBACK_MS) return null;
+    if (intent.kind === 'replace_order') return this.replacementOnVenue(venueId, account, intent);
+    if (intent.kind !== 'place_order' && intent.kind !== 'place_orders') return null;
+    const orders = intent.kind === 'place_order' ? [intent] : intent.orders;
+    const entry = intent.kind === 'place_orders' ? entryWithExitsOf(intent.orders) : null;
+    let reads: AsOf<UserVenueOrder | null>[];
+    try {
+      const venue = await this.venue();
+      reads = await Promise.all(
+        (entry ? [entry.entry] : orders).map((one) => venue.orderByClientId(account, venueClientOrderId(venueId, one.clientOrderKey))),
+      );
+    } catch (err) {
+      if (err instanceof VenueRefusalError && err.refusal.code === 'venue_down') return 'venue_down';
+      throw err;
+    }
+    if (reads.every((read) => read.value === null)) return null;
+    if (entry) return (await this.entryAndExitsOnVenue(row, entry)) ?? 'venue_down';
+    const legs = reads.map(({ value, asOf }) =>
+      value
+        ? ({ definite: true, accepted: true, venueRef: value.venueOrderId, order: value, asOf } as const)
+        : ({
+            definite: true,
+            accepted: false,
+            refusal: {
+              venueId,
+              code: 'never_sent',
+              detail: 'others of these orders are at the exchange already, so this one was not sent',
+            },
+            asOf,
+          } as const),
+    );
+    const [first] = legs;
+    if (!first || intent.kind === 'place_order') return first ?? null;
+    return { definite: true, accepted: true, venueRef: null, order: null, legs, asOf: first.asOf };
   }
 
   private async replacementOnVenue(

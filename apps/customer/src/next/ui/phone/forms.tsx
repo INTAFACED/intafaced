@@ -52,7 +52,7 @@ import { did } from '../../base/command/did.ts';
 import { atItsEnd } from '../../base/at-price.ts';
 import { abs, add, cmp, div, isDec, plain as decimalText, min, mul, neg, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
-import { aheadAt, atStop, winsAt, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
+import { aheadAt, atStop, losesAt, winsAt, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { NOT_YET } from '../../base/known.ts';
@@ -393,6 +393,7 @@ export function GoBar({
   beside,
   step,
   mode,
+  hold,
 }: {
   off: boolean;
   press(): void;
@@ -400,6 +401,7 @@ export function GoBar({
   children: ReactNode;
   step?: Step | undefined;
   /** A switch for the whole page, in the line over the button. */ mode?: ReactNode;
+  /** Held instead of pressed: it stands where the button would. */ hold?: ReactNode;
   note?: ReactNode;
   /** What the amount means, right over the button while the keyboard hides the rest. */ answer?: ReactNode;
   /** What this order puts in danger, and the size that is safe: it never scrolls away under this bar (#18811). */ beside?: ReactNode;
@@ -421,19 +423,21 @@ export function GoBar({
         </div>
       ) : null}
       {/* A press can already have picked its target before pointerdown (#17918). Retire that button when its job changes. */}
-      <button
-        key={step?.words ?? ''}
-        type="button"
-        className="go"
-        {...go}
-        onPointerDown={(e) => {
-          e.preventDefault();
-          go.onPointerDown();
-          if (begins && !step && !go['aria-disabled'] && e.isPrimary) begins();
-        }}
-      >
-        {step ? step.words : children}
-      </button>
+      {(!step && hold) || (
+        <button
+          key={step?.words ?? ''}
+          type="button"
+          className="go"
+          {...go}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            go.onPointerDown();
+            if (begins && !step && !go['aria-disabled'] && e.isPrimary) begins();
+          }}
+        >
+          {step ? step.words : children}
+        </button>
+      )}
     </div>
   );
 }
@@ -926,7 +930,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
     ],
     [marks, stopAt, targetAt, targets.fields, edit, waitsFor, breaks, up, side],
   );
-  const s = atStop(v),
+  const s = losesAt(proposed, v),
     t = winsAt(v),
     /** Without a stop: the least it costs where the exchange closes it. Where no price does that, a long can still fall to nothing. */
     end = stopAt === 'none' ? atItsEnd(v, side) : null,

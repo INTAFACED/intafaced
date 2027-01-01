@@ -336,6 +336,45 @@ describe('#15498 embeddedWallet.read: a made wallet reads its own chain through 
     ).not.toBe('answered');
   });
 
+  // Catches: one silent coin that takes the whole wallet with it, and a shared question that lets through what a single one refuses.
+  it('answers several reads in one question, each by itself, and refuses there what it refuses alone', async () => {
+    const silent = '0x3333333333333333333333333333333333333333';
+    const reads = [
+      { method: 'eth_getBalance' as const, params: [ADDRESS, '0x10'] },
+      { method: 'eth_call' as const, params: [{ to: silent, data: '0x' }, '0x10'] },
+      { method: 'eth_call' as const, params: [{ to: ADDRESS, data: '0x' }, '0x10'] },
+    ];
+    const good = node({ eth_chainId: { result: '0x66eee' }, eth_getBalance: { result: '0x1' } });
+    const nodePost = async (url: string, body: string) => {
+      if (body.includes(silent)) throw new Error('connection refused');
+      return body.includes('eth_call') ? { error: { code: -32000, message: 'execution reverted' } } : good.nodePost(url, body);
+    };
+    const wallet = await made(deps({ kind: 'ready', adapter: fakeProvider().adapter }));
+    const readAll = (d: EmbeddedWalletRouterDeps, asked: unknown, chainId = 421614) =>
+      caller(d).embeddedWallet.readAll({ chainId, reads: asked as typeof reads });
+    expect(await readAll({ ...wallet, nodes, nodePost }, reads)).toEqual({
+      chainId: 421614,
+      answers: [{ result: '0x1', error: null }, null, { result: null, error: { code: -32000, message: 'execution reverted' } }],
+    });
+
+    good.asked.length = 0;
+    const sends = [reads[0], { method: 'eth_sendRawTransaction', params: ['0x00'] }];
+    await expect(readAll({ ...wallet, nodes, nodePost }, sends)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    await expect(readAll({ ...wallet, nodes, nodePost }, Array(17).fill(reads[0]))).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    await expect(readAll({ ...wallet, nodes, nodePost }, reads, 1)).rejects.toMatchObject({ cause: { code: 'wallet.node_unset' } });
+    const none = deps({ kind: 'ready', adapter: fakeProvider().adapter });
+    await expect(readAll({ ...none, nodes, nodePost }, reads)).rejects.toMatchObject({ cause: { code: 'wallet.node_no_wallet' } });
+    await expect(
+      protocolRouter({ ...wallet, nodes, nodePost })
+        .createCaller(edge({ headers: {}, id: 'req-nobody' }))
+        .embeddedWallet.readAll({
+          chainId: 421614,
+          reads,
+        }),
+    ).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    expect(good.asked).toEqual([]);
+  });
+
   const deferred = <T>() => {
     let resolve: (value: T) => void = () => undefined;
     let reject: (err: unknown) => void = () => undefined;

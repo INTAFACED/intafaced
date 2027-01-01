@@ -3,7 +3,7 @@
  * ("will it rise?") gets told so, with what is known beside it. Null: it is none of these, and somebody else may answer.
  */
 import { ownedOf } from '../../base/owned-of.ts';
-import { ownTwaps, TWAP_ORDERS, twapsIn, twapWords } from '../../base/spread.ts';
+import { ownSpreads, ownTwaps, spreadsIn, spreadWords, TWAP_ORDERS, twapsIn, twapWords } from '../../base/spread.ts';
 import { someRead } from '../../base/known.ts';
 import { centsOf, drawn, nearest, noBetter } from '../../base/cents.ts';
 import { farTold } from '../../base/distance.ts';
@@ -21,7 +21,7 @@ import { coinAt, countOf, doubtsOf, endedNow, holdersOf, holdsNone, ideasMost, l
 import { ideasMoved } from '../../base/ideas-moved.ts';
 import { abs, add, cmp, div, isDec, mul, neg, places, round, sign, sub } from '../../base/dec.ts';
 import { money as grouped } from '../../base/format.ts';
-import { accountAmount, countedIn, inCents, madeInCents, mayHold, placeOf } from '../../base/total.ts';
+import { accountAmount, countedIn, inCents, liesThere, madeInCents, mayHold, placeOf } from '../../base/total.ts';
 import { allAtStops, atStops, type AtStops } from '../../base/at-stops.ts';
 import { coinAtStops, forced, ifMoved } from '../../base/if-moved.ts';
 import { boughtGain, madeBy, madeSince, sinceWords } from '../../base/made.ts';
@@ -454,7 +454,13 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         : cents.length
           ? `${SOME}: ${sum} in dollars`
           : 'How much you have in dollars isn’t known now',
-      usdc.map((h) => says(`${h.onItsWay ? 'On its way' : WHERE[h.where]}${h.aside ? NOT_COUNTED : ''}`, usd(h.amount, false))),
+      usdc.flatMap((h) => [
+        says(
+          `${h.onItsWay ? 'On its way' : WHERE[h.where]}${h.aside ? NOT_COUNTED : ''}`,
+          usd((h.borrowed && liesThere(h)) || h.amount, false),
+        ),
+        ...(h.borrowed ? [says('Borrowed', usd(neg(h.borrowed.cents), false))] : []),
+      ]),
       ['Open Money', { k: 'money' }],
       notAll(unread),
     );
@@ -842,19 +848,19 @@ function lists(plug: Plug, t: string): Asked | null {
     );
   }
   if (/\borders?\b/.test(t) && !/\b(refus\w*|fail\w*|reject\w*|cancel\w*|why|not)\b/.test(t)) {
-    const { orders, timed, doubt, lines, missing } = ordersIn(plug);
-    if (missing && !timed.length) return missing;
-    const count = orders.length + timed.length;
+    const { orders, timed, local, doubt, lines, missing } = ordersIn(plug);
+    if (missing && !timed.length && !local.length) return missing;
+    const count = orders.length + timed.length + local.length;
     const title =
-      timed.length || doubt
+      timed.length || local.length || doubt
         ? count
           ? `${some(count, 'order')} open`
           : 'Your open orders aren’t all known now'
         : count
           ? `${some(count, 'order')} ${count === 1 ? 'waits' : 'wait'} for a price`
           : 'No order waits';
-    const room = roomFor(MOST, [orders.length, timed.length]);
-    return say(title, lines(room[0]!, room[1]!), ['Upcoming', { k: 'next' }], doubt);
+    const room = roomFor(MOST, [orders.length, timed.length, local.length]);
+    return say(title, lines(room[0]!, room[1]!, room[2]!), ['Upcoming', { k: 'next' }], doubt);
   }
   if (/\balerts?\b/.test(t)) {
     const no = notRead('alerts', plug.daily?.alerts) ?? (plug.daily?.alerts && notSure('alerts', plug.daily.alerts));
@@ -1187,17 +1193,21 @@ function noOpen(
   };
 }
 /**
- * The exchange's two lists answer separately. Keep a place for both, even if one fills the answer on its own.
+ * Orders, TWAPs and spreads answer separately. Keep a place for each, even if one fills the answer on its own.
  * An old reading can't establish today's count.
  */
 function ordersIn(plug: Plug) {
   const missing = notRead('orders', plug.orders) ?? notSure('orders', plug.orders);
   const orders = missing ? [] : [...someRead(plug.orders.read())].filter((o) => o.role !== 'stop' && o.role !== 'target');
   const { current: timed, doubt: checking } = twapsIn(ownTwaps(plug)?.read());
-  const missingList = checking ?? missing?.title;
-  const doubt = missingList ? `${missingList}.` : undefined;
+  const { current: local, doubt: unchecked } = spreadsIn(ownSpreads(plug)?.read());
+  const doubt =
+    [checking, unchecked, missing?.title]
+      .filter(Boolean)
+      .map((words) => `${words}.`)
+      .join(' ') || undefined;
   const by = marketsBy(plug);
-  const lines = (ordinary: number, schedules: number) => [
+  const lines = (ordinary: number, schedules: number, spreads: number) => [
     ...upTo(
       ordinary,
       orders,
@@ -1213,8 +1223,17 @@ function ordersIn(plug: Plug) {
       },
       (more) => says(`${more} ${TWAP_ORDERS}`, ''),
     ),
+    ...upTo(
+      spreads,
+      local,
+      (row) => {
+        const { title, progress } = spreadWords(row, baseOf(plug, row.symbol));
+        return says(title, progress);
+      },
+      (more) => says(`${more} spread orders`, ''),
+    ),
   ];
-  return { orders, timed, lines, doubt, missing };
+  return { orders, timed, local, lines, doubt, missing };
 }
 /** Whether they ask for everything that is open, and not for the trades, the orders or the alerts alone. */
 export const asksOpen = (t: string): boolean =>
@@ -1225,22 +1244,22 @@ export const asksOpen = (t: string): boolean =>
 /** "What do I have open": every trade, order, idea and payment of theirs that isn't over, wherever it lies. */
 function whatOpen(plug: Plug, t: string): Asked | null {
   if (!asksOpen(t)) return null;
-  const { orders, timed, lines, doubt, missing } = ordersIn(plug);
+  const { orders, timed, local, lines, doubt, missing } = ordersIn(plug);
   const no = noTrades(plug) ?? notNow(plug, plug.positions);
-  if (no) return no;
-  if (missing && !timed.length) return notNow(plug, plug.orders) ?? missing;
-  const trades = [...someRead(plug.positions.read())].sort((x, y) => cmp(y.value, x.value)),
+  if (no && !local.length && !timed.length) return no;
+  if (missing && !timed.length && !local.length) return notNow(plug, plug.orders) ?? missing;
+  const trades = no ? [] : [...someRead(plug.positions.read())].sort((x, y) => cmp(y.value, x.value)),
     also = alsoIn(plug),
     { ideas, orders: wallet, pays } = also,
-    orderCount = orders.length + timed.length + wallet.length,
+    orderCount = orders.length + timed.length + local.length + wallet.length,
     count = [
       trades.length && some(trades.length, 'trade'),
       ideas.length && countOf(ideas.map(({ run }) => run)),
       orderCount && some(orderCount, 'order'),
       pays.length && some(pays.length, 'repeated payment'),
     ].filter((one): one is string => !!one),
-    dark = [...doubtsOf(also), ...(doubt ? [doubt] : [])],
-    room = roomFor(MOST, [trades.length, ideas.length, orders.length, wallet.length, pays.length, timed.length]);
+    dark = [...doubtsOf(also), ...(doubt ? [doubt] : []), ...(no ? [`${no.title}.`] : [])],
+    room = roomFor(MOST, [trades.length, ideas.length, orders.length, wallet.length, pays.length, timed.length, local.length]);
   return say(
     count.length
       ? `You have ${count.length > 1 ? `${count.slice(0, -1).join(', ')} and ${count.at(-1)!}` : count[0]!} open`
@@ -1264,7 +1283,7 @@ function whatOpen(plug: Plug, t: string): Asked | null {
             rest.every(({ run }) => tradesItself(run)) ? 'trade by themselves' : 'not all of them trade',
           ),
       ),
-      ...lines(room[2]!, room[5]!),
+      ...lines(room[2]!, room[5]!, room[6]!),
       ...upTo(
         room[3]!,
         wallet,

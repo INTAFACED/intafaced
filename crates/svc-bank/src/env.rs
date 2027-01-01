@@ -364,6 +364,7 @@ mod tests {
                 "a-non-placeholder-prod-internal-service-secret-0123456789",
             ),
             ("INTERNAL_SERVICE_BODY_BIND", "require"),
+            ("S2S_AUTH_MODE", "keypair"),
             (
                 "DATABASE_URL",
                 "postgres://svc_bank:u9K2mP7xQ4vL8nR1zW6cJ3fB5hT0yD@db.internal:5432/intafaced",

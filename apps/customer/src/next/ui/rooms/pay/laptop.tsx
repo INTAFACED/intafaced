@@ -16,7 +16,7 @@ import { GoesOut, useDue } from './next.tsx';
 import { Lately, OpenOnes, useOpenOnes } from './open.tsx';
 import { usePrepared } from './prepared.ts';
 import { AtShop, Bill, Examples, Line, People, useHasCard, Ways, type Begins } from './parts.tsx';
-import { Invoice } from './invoice.tsx';
+import { Invoice, hand } from './invoice.tsx';
 import { ShopPay, scan } from './shop-pay.tsx';
 import './pay.css';
 
@@ -55,6 +55,11 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         end();
         scan(code);
         to('shop');
+      },
+      invoice(text) {
+        end();
+        hand(text);
+        to('invoice/new');
       },
       bring(page) {
         if (page.k !== 'suremoney' && page.k !== 'move') return;

@@ -45,7 +45,6 @@ const LOOSENED = Object.freeze({
     NOTIFY_ALERT_BURST_MAX_TRIGGERS: '100',
   },
   support: {
-    SUPPORT_FEEDBACK_RATE_LIMIT: '1000',
     SUPPORT_GUEST_RATE_LIMIT: '1000',
   },
 });

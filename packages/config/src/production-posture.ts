@@ -240,15 +240,21 @@ export const S2S_BODY_BIND_REFUSE_CODE = 'config.s2s_body_bind_not_required' as 
 export function productionPostureS2sIssues(env: Env = process.env): string[] {
   if (!isProductionPosture(env)) return [];
   const mode = env.S2S_AUTH_MODE;
-  const modeIssues =
-    mode === undefined || mode === 'off' || mode === 'keypair'
-      ? []
-      : [
-          `S2S_AUTH_MODE must be exactly "off" or "keypair" here: "${mode === 'dual' ? 'dual' : 'that value'}" is the migration setting ` +
-            '(dual accepts the shared secret as well as the key) or is not a known mode, and neither may run on a real server',
-        ];
   const secret = env.INTERNAL_SERVICE_SECRET;
-  if (typeof secret !== 'string' || secret.trim() === '') return modeIssues;
+  const calls = typeof secret === 'string' && secret.trim() !== '';
+  // A staging host may still run on the shared secret while its keys are handed out; production never does.
+  const mayBeOff = !calls || env.APP_ENV === 'staging';
+  const known = mode === 'keypair' || ((mode === undefined || mode === 'off') && mayBeOff);
+  const modeIssues = known
+    ? []
+    : [
+        mode === undefined || mode === 'off'
+          ? 'S2S_AUTH_MODE must be exactly "keypair" here: without it this service answers to one secret that every other service knows too, ' +
+            'so whoever holds one of them speaks for all. Fix: give every service a key of its own, as tooling/host/settings.mjs does'
+          : `S2S_AUTH_MODE must be exactly "keypair" here: "${mode === 'dual' ? 'dual' : 'that value'}" is the migration setting ` +
+            '(dual accepts the shared secret as well as the key) or is not a known mode, and neither may run on a real server',
+      ];
+  if (!calls) return modeIssues;
   if (env.INTERNAL_SERVICE_BODY_BIND === 'require') return modeIssues;
   return [
     ...modeIssues,

@@ -8,7 +8,7 @@ import type { Page } from '../../columns/trail.ts';
 import { MoveCard, Review } from '../../glass/money-form.tsx';
 import type { PayAsked } from '../../pay/form.ts';
 import { GlassPaid, GlassPay, GlassSurePay } from '../../pay/glass.tsx';
-import { CanSend } from './parts.tsx';
+import { CanSend, sendsNow } from './parts.tsx';
 import '../../glass/money.css';
 import './pay.css';
 
@@ -37,7 +37,8 @@ export function Flowing({
 }): JSX.Element {
   const house = useContext(HouseIs),
     { say, money } = useSpeech(),
-    most = useKnown(usePlug().pay?.now)?.most ?? null,
+    now = useKnown(usePlug().pay?.now),
+    most = now ? sendsNow(now) : null,
     { over } = flow,
     here = useMemo<House>(
       () => ({

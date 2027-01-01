@@ -61,7 +61,7 @@ Selling and buying by a link (`src/parts/get-paid.ts`) also has to hold: a bill 
 
 ## Whether it would notice
 
-A green day says something only if something happened in it. Where hardly any payment of a part ever went, `play.ts` ends with "This says nothing about …" and counts as red: a stand-in that no longer answers what a service asks looks like many good days. The same goes for money that goes back: a round of thirty days in which none did is red. And it says something only if the judge would have seen a fault. `src/plants.ts` changes one line of a built service at a time, like a lock that is missing or a number that is new on every try, and the days have to turn red:
+A green day says something only if something happened in it. Where hardly any payment of a part ever went, `play.ts` ends with "This says nothing about …" and counts as red: a stand-in that no longer answers what a service asks looks like many good days. The same goes for money that goes back. What somebody only tries, like giving back more than came or what never came to them, has to be refused, so it isn't counted there: by what they did, and never by what the service said. And it says something only if the judge would have seen a fault. `src/plants.ts` changes one line of a built service at a time, like a lock that is missing or a number that is new on every try, and the days have to turn red:
 
 ```sh
 node dist/plants.js --of wallet-promises

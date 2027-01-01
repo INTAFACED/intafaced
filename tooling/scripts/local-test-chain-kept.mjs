@@ -66,3 +66,17 @@ export async function putChainBack({ ask, file, say }) {
     return null;
   }
 }
+
+/** Anvil calls a block final once this many lie on it. */
+const FINAL_AFTER = 64;
+
+/**
+ * A chain that was put back knows its older blocks, but not what stood in them, and its final block is one of those: whoever asks there is refused until
+ * as many new ones have come, at their usual pace about five minutes (#22193). So they are made at once. They all say the time it is now: with any time
+ * between them the chain's clock would run ahead, and a signed payment would end too early.
+ */
+export async function runFromNow({ ask, now = Date.now }) {
+  // The copy brings the time it was made with it, so what a person sends now would say it was sent then.
+  await ask('evm_setTime', [Math.floor(now() / 1000)]);
+  await ask('anvil_mine', [`0x${FINAL_AFTER.toString(16)}`, '0x0']);
+}

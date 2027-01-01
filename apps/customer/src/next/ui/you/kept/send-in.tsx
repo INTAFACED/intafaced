@@ -179,7 +179,8 @@ export function SendIn({ account, offer, phone }: { account: Account; offer: Off
               <>
                 <dt>Network fee</dt>
                 <dd>
-                  About {atMost(review.preview.gas.amount)} {review.preview.gas.asset}
+                  {review.preview.gas.most ? 'At most' : 'About'} {atMost((review.preview.gas.most ?? review.preview.gas).amount)}{' '}
+                  {review.preview.gas.asset}
                 </dd>
               </>
             ) : null}

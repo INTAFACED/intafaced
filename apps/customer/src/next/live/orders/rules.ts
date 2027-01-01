@@ -39,6 +39,7 @@ import {
   type VenuePosition,
 } from '../../../features/trade/plain';
 import { restingExits } from '../../../features/trade/screen/futures/exit-figures';
+import { capOf, slipOf } from '../../base/slippage';
 import type { Draft, Preview, Problem, Short, Trail } from '../../plug';
 import type { Offered } from '../access';
 import { oursOn, wayOf, type OurWay } from '../our-fee';
@@ -228,15 +229,6 @@ function notYet(draft: Open): string | null {
   if (draft.lasts !== undefined && draft.lasts !== 'rests' && draft.lasts !== 'maker only')
     return 'An order rests here until it fills or you cancel it. Nothing else is possible here.';
   return null;
-}
-
-/** The tighter of the person's own limit and the one our service publishes, in hundredths of a percent. */
-function capOf(slip: string | undefined, capBps: string | null): string | null {
-  if (capBps === null || slip === undefined) return capBps;
-  const own = dec(slip);
-  if (own === null || own <= ZERO) return null;
-  const bps = times(own, dec('10000')!);
-  return compare(bps, dec(capBps) ?? ZERO) < 0 ? str(bps) : capBps;
 }
 
 /** Whether a price is worse than another for whoever trades on this side. */
@@ -625,10 +617,13 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
 
   // The price: a limit's own, or the worst one a market order may reach.
   let price: string | null = null;
+  /** The worst price by the slippage alone. */
+  let atUsual: string | null = null;
   if (draft.kind === 'market') {
-    const cap = capOf(draft.slip, f.capBps);
+    const cap = capOf(draft.slip ?? f.slips?.open, f.capBps);
     const usual = best && cap !== null ? slippageLimit(side, best, cap, market.tickSize) : null;
     const now = side === 'buy' ? best?.ask : best?.bid;
+    atUsual = usual;
     if (usual === null || !now) stops('market', 'next.no_price', `There is no price to trade ${coin} at right now.`);
     else if (draft.price === undefined) price = usual;
     else if (!above(draft.price)) stops('price', 'next.price_missing', 'Set a price above zero.');
@@ -967,6 +962,9 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     ...(draft.kind === 'market' ? { filled: ifThere } : {}),
     slippage: filled?.slippage ?? null,
     worst: draft.kind === 'market' && !draft.spread ? price : null,
+    ...(draft.kind === 'market' && !draft.spread && price === atUsual
+      ? slipOf(capOf(draft.slip ?? f.slips?.open, f.capBps), f.capBps)
+      : {}),
     fee,
     ...(feeParts?.venueFee ? { feeParts: { venue: feeParts.venueFee.amount, platform: feeParts.builderFee?.amount ?? '0' } } : {}),
     inAndOut: inAndOut(depth, size, taker === null ? null : sumDecimals([taker, builderBps ?? '0'])),
@@ -1155,7 +1153,8 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
   const side = closingSide(position.side);
 
   // The price: a limit's own, or the worst one that closing at the market may reach.
-  const cap = capOf(draft.slip, status.closeSlippageBps == null ? null : String(status.closeSlippageBps));
+  const mostBps = status.closeSlippageBps == null ? null : String(status.closeSlippageBps);
+  const cap = capOf(draft.slip ?? f.slips?.close, mostBps);
   if (draft.slip !== undefined && !above(draft.slip)) stops('price', 'next.slip', 'Say how far the price may move, above zero.');
   const slipBps = cap === null ? (status.closeSlippageBps ?? null) : Math.floor(Number(cap));
   const worst = closeMarketPrice(position, market.tickSize, best && { value: best }, slipBps);
@@ -1188,7 +1187,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
     });
 
   const open = rests ? position.size : whole ? null : str(sub(dec(position.size)!, dec(size)!));
-  problems.push(...afterClosing(f.overTime, market.symbol, open === null ? null : { side: position.side, size: open }));
+  problems.push(...afterClosing(f.overTime, market.symbol, open === null ? null : { side: position.side, size: open }, f.spreads, limit));
 
   const at = rests ? price : ((side === 'sell' ? best?.bid : best?.ask) ?? position.markPrice);
   const moved = position.side === 'long' ? sub(dec(at)!, dec(position.entryPrice)!) : sub(dec(position.entryPrice)!, dec(at)!);
@@ -1271,6 +1270,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
       value: valueOf(size, at),
       price: at,
       worst: limit ? null : price,
+      ...(limit ? {} : slipOf(cap === null ? null : String(slipBps), mostBps)),
       fee,
       after,
       liquidation: {
@@ -1854,7 +1854,7 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
   if (!refused && draft.stop !== 'keep' && draft.stop !== 'none') {
     const liquidation = endOf(position);
     if (comesClose({ side: position.side, liquidation }, stopAt)) problems.push(closeToEnd(liquidation!));
-    problems.push(...besideStop(f.overTime, market.symbol, position));
+    problems.push(...besideStop(f.overTime, market.symbol, position, f.spreads));
   }
   const bps = wayOutBps(f);
   const sum = stillOf(f.soFar, position);

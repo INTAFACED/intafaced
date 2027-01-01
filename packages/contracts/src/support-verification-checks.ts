@@ -66,7 +66,6 @@ export type SupportVerificationCheck = z.infer<typeof supportVerificationCheckSc
 export const supportTicketOnlyInputSchema = z.object({ ticketId }).strict();
 
 export const supportDisclosureReadInputSchema = z.object({ ticketId, kind: z.enum(SUPPORT_DISCLOSURE_KINDS) }).strict();
-export type SupportDisclosureReadInput = z.infer<typeof supportDisclosureReadInputSchema>;
 
 export const supportVerificationChecksSchema = z
   .object({

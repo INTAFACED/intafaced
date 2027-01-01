@@ -32,6 +32,17 @@ export async function mineBlocks(n) {
   }
 }
 
+/** Does `work` while the TEST chain puts nothing into a block, as a crowded network does, and lets it go on as the stack started it (`chainBlockSeconds`). */
+export async function whileNothingIsMined(work) {
+  await chainRpc('evm_setIntervalMining', [0]);
+  try {
+    await work();
+  } finally {
+    await chainRpc('evm_setIntervalMining', [Number(process.env.LOCAL_STACK_CHAIN_BLOCK_SECONDS ?? 5)]);
+    await mineBlocks(4);
+  }
+}
+
 /** TEST USD (base units) `address` holds on the TEST chain, read from the node itself. */
 export async function chainUsd(address) {
   const res = await fetch(GATE_URL, {

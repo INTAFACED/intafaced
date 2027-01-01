@@ -37,7 +37,7 @@ import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import { opensAt } from '../../base/reviews.ts';
 import type { Line as OneLine } from '../../plug/lines.ts';
 import { pendingNote, pageForLine, useHomeOneLine, putOff, useLineRoom, useRoomCard, type SetStop } from '../columns/one-line.ts';
-import { countedIn, inCents, madeInCents } from '../../base/total.ts';
+import { countedIn, inCents, liesThere, madeInCents } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
 import { usePricesOf, useUnsure } from '../../base/prices.ts';
 import { still as stillLive, someRead } from '../../base/known.ts';
@@ -1062,7 +1062,7 @@ const Have = memo(function Have({ asset, where, name }: { asset: string; where: 
       useSaid(seenOf(plug).holdings, (l) =>
         l
           .filter(lies)
-          .map((x) => [x.where, x.amount, cash(inCents(x)), cash(x.day), pct(x.change24h)].join('|'))
+          .map((x) => [x.where, x.amount, cash(liesThere(x)), cash(x.day), pct(x.change24h)].join('|'))
           .join(),
       ) ?? []
     ).filter(lies),
@@ -1072,7 +1072,7 @@ const Have = memo(function Have({ asset, where, name }: { asset: string; where: 
     market = useMarket(it?.own ?? it?.main),
     id = it?.id ?? asset,
     path = useKnown(plug.daily?.paths?.('1D'))?.[id];
-  const worth = all.length && all.every((x) => x.value) ? all.map((x) => inCents(x)!).reduce((a, b) => add(a, b)) : null,
+  const worth = all.length && all.every((x) => x.value) ? all.map((x) => liesThere(x)!).reduce((a, b) => add(a, b)) : null,
     day = all.length && all.every((x) => x.day) ? all.map((x) => x.day!).reduce((a, b) => add(a, b)) : null;
   const scenario = useScenario(),
     projected = scenario?.result?.coins.get(asset);
@@ -1115,7 +1115,7 @@ const Have = memo(function Have({ asset, where, name }: { asset: string; where: 
       b={
         scenario ? (
           usd ? (
-            cashThere(scenario, where!, worth)
+            cashThere(scenario, where!, worth, h?.borrowed?.cents)
           ) : (
             cash(projected?.value)
           )

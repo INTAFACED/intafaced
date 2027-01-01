@@ -49,7 +49,7 @@ export function lies(plug: Plug, asset: string, where: Where, by: Dec): { name: 
   if (!read || isUnread(plug, where, asset)) return null;
   const all = read.filter((h) => h.asset === asset && h.where === where && !h.onItsWay);
   if (!all.length && by.startsWith('-')) return null;
-  const before = all.reduce<Dec>((n, h) => add(n, h.amount), '0'),
+  const before = all.reduce<Dec>((n, h) => add(n, h.amount, h.borrowed?.amount ?? '0'), '0'),
     after = by.startsWith('-') ? sub(before, neg(by)) : add(before, by);
   return { name: `${asset === 'USDC' ? 'Dollars' : asset} ${AT[where]}`, before, after: after.startsWith('-') ? '0' : after };
 }
@@ -124,7 +124,11 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
         {waitsFor ? <Pair name="Trigger price">{priced(m, waitsFor)}</Pair> : null}
         {waitsFor && own && 'price' in draft && draft.price ? <Pair name="Limit price">{priced(m, draft.price)}</Pair> : null}
         {v.price && what !== 'protect' && !waitsFor ? (
-          <Pair name={own ? 'Your price' : 'Price now'} dated={own ? undefined : about}>
+          <Pair
+            /* Several limit orders: their average once all have filled, named as in the review. It is no price of now. */
+            name={own ? 'Your price' : what === 'ladder' ? 'Est. fill' : 'Price now'}
+            dated={own || what === 'ladder' ? undefined : about}
+          >
             {priced(m, v.price)}
           </Pair>
         ) : null}

@@ -1317,7 +1317,7 @@ export function useCameFor(page: Page | undefined, goOn: () => void): void {
 /** One move, from its first second to its last. */
 export function MoveCard({ id }: { id: string }): JSX.Element {
   const { move: m, why } = useMove(id),
-    { bad, reply } = useReply(m?.id ?? id),
+    { busy, bad, reply } = useReply(m?.id ?? id),
     speech = useBroughtIn(m),
     { say, heard } = speech;
   if (!m)
@@ -1369,6 +1369,14 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
         <button type="button" className="m-quiet" onClick={() => void reply('stop')}>
           {say('Call it back, nothing has left yet')}
         </button>
+      ) : null}
+      {m.raise && !m.endedAt ? (
+        <p className="m-note">
+          <button type="button" className="m-act" aria-disabled={busy || undefined} onClick={() => void reply({ raise: m.raise!.most })}>
+            {say('Raise the fee to at most {amount}', { amount: speech.money(sumIn(m.raise.asset, m.raise.most)) })}
+          </button>{' '}
+          {say('The network hasn’t taken it yet. It stays one payment and goes through once.')}
+        </p>
       ) : null}
       {m.proof ? <p className="m-note">{proofSays(m.proof.words, speech)}</p> : null}
     </div>

@@ -286,6 +286,8 @@ export interface ConvertAsk {
   readonly to: string;
   readonly amount: Amount;
   readonly quoteKey: string;
+  /** How far from the best price this person lets it go, in hundredths of a percent. It only ever tightens our own cap. */
+  readonly slippageBps?: number;
 }
 
 export type ConvertSigner = { readonly role: 'owner' | 'agent'; readonly address: string };
@@ -453,6 +455,9 @@ export class VenueConverts {
     if (typeof ask.quoteKey !== 'string' || !KEY_RE.test(ask.quoteKey))
       bad('quoteKey must be 8 to 80 letters, digits, "_" or "-", made once per ask and reused on a retry');
     if (typeof ask.amount !== 'bigint' || ask.amount <= 0n) bad('amount must be a positive decimal string');
+    const own = ask.slippageBps;
+    if (own !== undefined && (!Number.isInteger(own) || own < 1 || own >= 10_000))
+      bad('slippageBps must be a whole number of hundredths of a percent, from 1 to 9999');
     const owner = (await door.account(ask.owner)).owner;
     const had = await this.deps.store.get(principal.userId, ask.quoteKey);
     if (had) return same(had, owner, ask);
@@ -465,7 +470,8 @@ export class VenueConverts {
         'trade.convert_cash_not_enough',
         422,
       );
-    const cap = requireMarketSlippageCapBps(this.deps.slippageCapBps);
+    const ours = requireMarketSlippageCapBps(this.deps.slippageCapBps);
+    const cap = own === undefined ? ours : Math.min(own, ours);
     const venue = await door.venue();
     const best = venue.bestPrices ? await venue.bestPrices(market.symbol) : null;
     const reference = best ? (side === 'buy' ? best.value.ask : best.value.bid) : null;
@@ -867,7 +873,13 @@ function orderOf({
 }
 
 function same(q: ConvertQuote, owner: string, ask: ConvertAsk): ConvertQuote {
-  if (q.owner !== owner || q.from !== ask.from || q.to !== ask.to || q.spend !== ask.amount)
+  if (
+    q.owner !== owner ||
+    q.from !== ask.from ||
+    q.to !== ask.to ||
+    q.spend !== ask.amount ||
+    q.slippageBps > (ask.slippageBps ?? q.slippageBps)
+  )
     refuse('this quoteKey already priced a different conversion: make a new key for a new ask', 'trade.convert_quote_key_reused', 409);
   return q;
 }

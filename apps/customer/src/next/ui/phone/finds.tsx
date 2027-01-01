@@ -414,7 +414,8 @@ export function Finds({
           {page.k === 'sure' ? (
             <>
               <After />
-              {on.id === 'moves' && on.note ? <p className="words">{plain(on.note)}</p> : null}
+              {/* The prices it is spread over stand only here. */}
+              {(on.id === 'moves' || page.draft.do === 'ladder') && on.note ? <p className="a-words">{plain(on.note)}</p> : null}
               <DraftSum draft={page.draft} />
             </>
           ) : (

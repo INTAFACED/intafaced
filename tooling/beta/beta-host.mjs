@@ -136,7 +136,6 @@ const betaStackSettings = (ceiling) =>
     LOCAL_STACK_TEST_MARKETS: 'off',
     LOCAL_STACK_HOSTS: 'off',
     LOCAL_STACK_SUPPORT_OFFICIAL_CHANNELS: 'off',
-    LOCAL_STACK_SUPPORT_MULE_POLICY: 'off',
     LOCAL_STACK_VALUATION_PRICES: 'test',
     LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: walletProviderFor(ceiling),
     LOCAL_STACK_EMBEDDED_WALLET_WALKERS: AGENTS_INVITE_PREFIX,
@@ -147,7 +146,6 @@ const betaStackSettings = (ceiling) =>
     LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS: BETA_WS_SOCKETS,
     LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS: BETA_VENUE_CONNECTION_TTL_SECONDS,
     LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS: BETA_REFRESH_RECOVERY_SECONDS,
-    LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS: 'test',
     BETA_PUSH_GATEWAY: 'on',
     LOCAL_STACK_ROOMS: 'on',
   });
@@ -1676,6 +1674,8 @@ export async function round(paths = betaPaths(), io = {}) {
   const settle = async () => {
     if (settled) return false;
     settled = true;
+    // The front reads the status once a second.
+    await sleep(1000);
     await stopStack(paths, run, reapAnvil);
     return true;
   };
@@ -1716,7 +1716,11 @@ export async function round(paths = betaPaths(), io = {}) {
       front(paths);
       fs.rmSync(paths.pause, { force: true });
       // Any other answer than 0 (a version from before `switch` has none): the launch below stops and starts, with the beta closed.
-      if ((await run(paths, 'node', [stackCli, 'switch', '--pause', paths.pause], { cwd: paths.checkout, env: buildEnv })) === 0) {
+      // On new settings it is never asked: `settle` stops the stack whole, and that behind an open door was a 502 for whoever was on.
+      if (
+        settled &&
+        (await run(paths, 'node', [stackCli, 'switch', '--pause', paths.pause], { cwd: paths.checkout, env: buildEnv })) === 0
+      ) {
         switched = true;
         // The switch writes that file when it shuts the door, and leaves it alone when nothing restarts.
         doorShut = fs.existsSync(paths.pause);

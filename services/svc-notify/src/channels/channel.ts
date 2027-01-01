@@ -61,6 +61,8 @@ export interface OutboundMessage {
   readonly tag?: string;
   /** When it happened. A phone that was off shows it once it's back, and then says since when it stands. */
   readonly at?: Date;
+  /** A moment that the body names as `text`. A device puts its own local time there (`push-sw.js`). */
+  readonly moment?: { readonly text: string; readonly at: number };
   readonly href: string | null;
   readonly locale: string;
   readonly address: string;

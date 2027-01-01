@@ -499,6 +499,11 @@ export interface Holding {
    * them out: a value without a price, and somebody else's account.
    */
   cents?: Dec;
+  /**
+   * Dollars in trading only: what of those that lie there is borrowed. `amount` and `value` are less it, so that no sum takes a loan for money of theirs;
+   * with it added they are what lies there (`liesThere` in `base/total.ts`). `cents`: as the place writes the loan. Absent: nothing is borrowed.
+   */
+  borrowed?: { amount: Dec; cents: Dec };
   change24h: Dec | null;
   /** `ideas`: with the ideas that trade by themselves. `orders`: in their wallet, on the network of its own where orders from it trade. */
   where: 'wallet' | 'trading' | 'spending' | 'savings' | 'protected' | 'ideas' | 'orders';
@@ -914,6 +919,8 @@ export interface Preview {
   slippage: Dec | null;
   /** No market order may cross this price. */
   worst: Dec | null;
+  /** How far from the best price `worst` lies, as a share, and whether that is the person's own limit (`Plug.slippage`). Absent where another price holds it. */
+  slip?: { at: Dec; own: boolean };
   fee: Dec | null;
   /**
    * In and out: what it costs to open exactly this size and close it again, here and now, both at the market. Null when the order book
@@ -1200,6 +1207,16 @@ export type Outcome =
    */
   | { result: 'unanswered'; words: string; presses?: readonly string[]; atOnce?: string };
 
+/**
+ * How far from the best price an order may go, as shares. `open`: an order at the market. `close`: a close at the market. Null: as far as `most`, the largest
+ * that is taken at all. Where that isn't read yet it is null too.
+ */
+export interface Slippage {
+  open: Dec | null;
+  close: Dec | null;
+  most: { open: Dec | null; close: Dec | null };
+}
+
 /** Between the press and the answer. An engine that takes it always says `left`: until then a screen says that nothing is sent. */
 export interface Underway {
   /** The person gives it up. Before `left` nothing goes out any more, and the answer says so (`next.stopped`). After it this changes nothing. */
@@ -1207,10 +1224,15 @@ export interface Underway {
   /** It is leaving now. It can't be taken back, and only its answer ends it. */
   left(): void;
   /**
-   * Nobody read its review: one press with one-click trading on (`base/at-once.ts`). The engine and our service then take one limit order with its own
-   * stop and target, worth $10,000 at most, and answer anything else with a code of `REVIEWED_INSTEAD`. Nothing was sent then.
+   * Nobody read its review: one press with one-click trading on (`base/at-once.ts`), and what the person said yes to. The engine and our service then take one
+   * order with its own stop and target, worth that much at most, and answer anything else with a code of `REVIEWED_INSTEAD`. Nothing was sent then.
    */
-  atOnce?: true;
+  atOnce?: AtOnce;
+}
+/** What one press may send without a review. `market`: an order at the market too. `most`: the largest, in the market's own dollars. */
+export interface AtOnce {
+  readonly market: boolean;
+  readonly most: Dec;
 }
 
 /**
@@ -1534,8 +1556,10 @@ export interface Plug {
 
   /** The orders they began to write and haven't sent, in this browser alone: `plug/unsent.ts`. Absent where nothing is kept. */
   unsent?: import('./plug/unsent.ts').UnsentPart;
+  /** Their own largest slippage. Absent where nothing is kept, or nothing can be sent. */
+  slippage?: Live<Slippage> & { set(next: Pick<Slippage, 'open' | 'close'>): void };
   /** What a person set up (layouts, keys, sizes, drawings). It belongs to their account and follows them to the next machine. */
-  kept?<T>(name: string, first: T): Live<T> & { set(next: T): void };
+  kept?<T>(name: string, first: T): Live<T> & { /** May say whether it was kept, so an effect never hands its answer on. */ set(next: T): unknown };
   /**
    * Keeps how the desk (`last`) or Home looks for the first moment of this person's next visit (`live/last-picture.ts`). `draw` gives it, for whoever this is,
    * and is asked while nobody needs the page. What it returns ends that. Absent for an account that is only looked at.

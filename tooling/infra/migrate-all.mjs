@@ -36,7 +36,7 @@ const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/
 
 async function migrate(service, schema, script = 'scripts/migrate.ts') {
   const password = process.env[`SVC_${schema.toUpperCase()}_DB_PASSWORD`] || `svc_${schema}`;
-  const url = `postgres://svc_${schema}:${encodeURIComponent(password)}@${host}:${port}/${database}`;
+  const url = `postgres://svc_${schema}:${encodeURIComponent(password)}@${host}:${port}/${database}${process.env.DATABASE_LINE ?? ''}`;
   console.log(`\n── ${service} (schema "${schema}", role "svc_${schema}")`);
 
   const cwd = new URL(`../../services/${service}/`, import.meta.url);

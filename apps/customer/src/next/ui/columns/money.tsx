@@ -50,7 +50,7 @@ import {
   useSomeRead,
 } from './kit.tsx';
 import { gets } from './cents.ts';
-import { dueWords, moveAmounts, outcomeOf } from './outcome.ts';
+import { dueWords, moveAmounts, outcomeOf, sumIn } from './outcome.ts';
 import { moveSays, proofSays, stepSays, useBroughtIn } from '../pay/brought.ts';
 import { baseOf, coinOf, known, placePage } from './trail.ts';
 import { sign } from '../glass/signs.ts';
@@ -546,6 +546,15 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
             <Words>{heard(need.words)}</Words>
             <Go off={busy} press={() => void reply('go on')}>
               {say('Go on')}
+            </Go>
+          </>
+        ) : null}
+        {bad && !need ? <Words warn>{heard(bad)}</Words> : null}
+        {m.raise && !m.endedAt ? (
+          <>
+            <Words>{say('The network hasn’t taken it yet. It stays one payment and goes through once.')}</Words>
+            <Go off={busy} press={() => void reply({ raise: m.raise!.most })}>
+              {say('Raise the fee to at most {amount}', { amount: speech.money(sumIn(m.raise.asset, m.raise.most)) })}
             </Go>
           </>
         ) : null}

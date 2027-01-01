@@ -82,7 +82,13 @@ export function questionsOf(method, address, body) {
     const given = parsed(method === 'GET' ? (url.searchParams.get('input') ?? 'null') : body || 'null');
     const parts = trpc[2].split(',').map((name, i) => {
       const asked = batch ? given?.[i] : given;
-      const input = name === 'embeddedWallet.read' && asked?.params ? { ...asked, params: asked.params.filter(notABlock) } : asked;
+      const blockless = (one) => (one?.params ? { ...one, params: one.params.filter(notABlock) } : one);
+      const input =
+        name === 'embeddedWallet.read'
+          ? blockless(asked)
+          : name === 'embeddedWallet.readAll' && Array.isArray(asked?.reads)
+            ? { ...asked, reads: asked.reads.map(blockless) }
+            : asked;
       return `${method} ${trpc[1]}${name} ${input == null ? '' : timeless(JSON.stringify(stable(input)))}`.trim();
     });
     return { how: batch ? 'batch' : 'one', parts };

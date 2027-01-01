@@ -19,6 +19,7 @@ import { Beside } from '../columns/beside.tsx';
 import { HouseIs, Sign, cash, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { plainly } from '../columns/number.ts';
 import { KEPT_ROW, useKeptCount, useKeptSilent } from '../columns/doors.tsx';
+import { useBillNoted } from '../columns/bill-noted.ts';
 import { BecauseOf } from '../columns/because.tsx';
 import {
   EARNS_HERE,
@@ -125,10 +126,20 @@ function PhoneBills(): JSX.Element | null {
   const [editingSafe, setEditingSafe] = useState(false);
   const [safeInput, setSafeInput] = useState('');
   const [safeErr, setSafeErr] = useState<string | null>(null);
-  if (!plug.bills || plug.mode === 'watching' || (managed && !safeEnabled)) return null;
-  const list = bills ?? [];
+  const shown = Boolean(plug.bills) && plug.mode !== 'watching' && !(managed && !safeEnabled);
   const isUnread = Boolean(billsState.is === 'unknown' || (safeEnabled && safeStatusState.is === 'unknown'));
   const isLoading = Boolean(!isUnread && (billsState.is === 'loading' || (safeEnabled && safeStatusState.is === 'loading')));
+  const stands = shown && !isUnread && !isLoading;
+  const form = useBillNoted(stands, (bill) => {
+    setAdding(true);
+    setError(null);
+    // What they wrote there already stays, unless Search was told something else.
+    if (bill.name !== undefined) setName(bill.name);
+    if (bill.amount !== undefined) setAmount(bill.amount);
+    if (bill.days !== undefined) setDays(bill.days);
+  });
+  if (!shown) return null;
+  const list = bills ?? [];
   const unreadWords =
     (safeEnabled && safeStatusState.is === 'unknown' ? safeStatusState.why : undefined) ??
     (billsState.is === 'unknown' ? billsState.why : undefined) ??
@@ -221,6 +232,7 @@ function PhoneBills(): JSX.Element | null {
 
   const billsBlock = adding ? (
     <form
+      ref={form}
       className="ph-b-form"
       onSubmit={(e) => {
         e.preventDefault();

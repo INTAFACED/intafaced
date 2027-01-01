@@ -632,6 +632,31 @@ describe('what reaches somebody', () => {
   });
 });
 
+describe('a warning about protected money', () => {
+  const words = '1 January 2027 at 11:24 UTC';
+  const told = (params: Notification['params']) =>
+    messageOf(
+      partial<Notification>({
+        id: 'n',
+        kind: 'protocol.protected_account.own.payment_asked',
+        title: 'A payment is waiting',
+        body: `It can go out from ${words}. Stop it before then.`,
+        severity: 'critical',
+        readAt: null,
+        createdAt: '2027-01-01T11:23:00Z',
+        params,
+      }),
+    ).words;
+  // Catches: a time in UTC that somebody elsewhere reads as their own, and so as hours away.
+  it('names the time where the person is, with the day when it isn’t today', () => {
+    const today = new Date(new Date().setHours(12, 4, 0, 0));
+    expect(told({ from: words, fromAt: today.toISOString() })).toBe('It can go out from 12:04. Stop it before then.');
+    expect(told({ from: words, fromAt: new Date(2026, 11, 24, 9, 5).toISOString() })).toContain('from 24 Dec, 09:05.');
+    // One that was written before it carried the moment.
+    expect(told({ from: words })).toContain(words);
+  });
+});
+
 describe('an answer about a trader', () => {
   const told = (params: Notification['params']) =>
     messageOf(
