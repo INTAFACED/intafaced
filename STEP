@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","25","Three different losses: stop loss at 1,643.8 is -100, then 'Loss at the stop loss if filled at 1,615.0' -79.54 - filled at 1,615 is my entry, not the stop? - and 'if the stop only fills at 1,808.1' -520. That last one scares me, 1,808 is 12% away. And the stop changed again, 1,643.8 now. I don't fully get it, but the stop is listed. And first I have to 'allow this browser'. Fine, it says it can never withdraw."]);
+await globalThis.nc.do(print, ["press","Allow","trading"]);
