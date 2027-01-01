@@ -391,8 +391,9 @@ export function outsideAddresses(entries, allow = NO_HOSTS) {
   for (const [key, value] of entries) {
     // A proxy can be just host:port, with or without credentials. Never
     // echo any part of the setting. NO_PROXY only excludes destinations.
-    // The stack's two inbound trust settings name its local peer.
-    const localPeer = (key === 'EDGE_TRUST_PROXY' || key === 'WS_TRUST_PROXY') && value === '127.0.0.1';
+    // The stack's two inbound trust settings name its local peer; the services'
+    // host carries them under its own prefix (encodeHostSpawnEnv).
+    const localPeer = /^(?:INTAFACED_HOST_ENV__(?:EDGE|WS)__)?(?:EDGE|WS)_TRUST_PROXY$/.test(key) && value === '127.0.0.1';
     if (!localPeer && /^(?:.*_)?proxy$/i.test(key) && !/^no_proxy$/i.test(key) && String(value).trim()) {
       out.push({ key, scheme: 'proxy', host: 'configured' });
       continue;
