@@ -1,6 +1,5 @@
-await page.getByRole('button', { name: /^Refund$/ }).click(); await kit.wait(800);
-print('R1', (await words(page)).slice(60, 900)); 
-print('BTN', (await page.getByRole('button').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).filter(Boolean).join(' | ').slice(0, 900));
-const f = page.locator('.gr input').last(); await f.fill('20').catch((e) => print('NOFILL', String(e).slice(0, 200))); await kit.wait(300);
-await holdIt(page, /Hold to refund|Refund \$|Hold/); await kit.wait(5000);
-print('R2', (await words(page)).slice(60, 1100)); await t.snap('own-10-refund');
+await page.goto(site + '/my/get-paid/into'); await until(page, /Use my INTAFACED wallet/, 40);
+await page.getByRole('button', { name: /Use my INTAFACED wallet/ }).click(); await kit.wait(400); print('ASK', (await words(page)).slice(60, 600));
+await page.getByRole('button', { name: /Use my INTAFACED wallet/ }).click(); await kit.wait(2500); print('BACK', (await words(page)).slice(60, 400));
+globalThis.c = await guest('late'); await c.page.goto(link); await kit.wait(2500); print('OLD LINK', (await words(c.page)).slice(0, 500)); await c.snap('3-old');
+await page.goto(site + '/my/get-paid'); await until(page, /Payment links/, 40); print('HOME', (await words(page)).slice(60, 1300)); await t.snap('own-11-home');
