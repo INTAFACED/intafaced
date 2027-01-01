@@ -14,6 +14,13 @@ import { amt, arr, int, obj, type Json } from './wire-json.js';
 type State = { readonly [key: string]: Json };
 /** The venue's own list. Every other one has the name of its DEX. */
 export const MAIN_LIST = '';
+/**
+ * External: on Hyperliquid, spot pair coins start with `@` or contain `/` (`@107`, `PURR/USDC`), prediction markets start with `#`
+ * or `+` (`#14881`), and spot fills carry `dir` `'Buy'`, `'Sell'`, or `'Spot Dust Conversion'`. Perpetual coins (main DEX like
+ * `BTC`, or HIP-3 like `xyz:TSLA`) carry none of those markers and use position directions (`'Open Long'`, `'Close Long'`,
+ * `'Long > Short'`, `'Liquidated ...'`, `'Auto-Deleveraging'`, `'Settlement'`).
+ */
+export const NON_PERP_COIN = /^[@#+]|\//;
 const TENTH = parseAmount('10');
 const HUNDRED = parseAmount('100');
 const HELD_FOR_ORDERS = parseAmount('1.01');
@@ -30,7 +37,7 @@ export interface OneBalance {
 export interface Resting {
   readonly futures: boolean;
   readonly any: boolean;
-  /** A coin's own market. */
+  /** A coin's own market, or a prediction. */
   readonly coins: boolean;
 }
 
@@ -177,8 +184,8 @@ export function heldApart(
   orders: readonly State[] | null,
 ): (readonly [coin: string, more: Amount | null, side?: 'buy' | 'sell'])[] {
   if (!Array.isArray(state.assetPositions)) return [];
-  // External: a coin's market reads "@107", or "PURR/USDC". An order that waits for its trigger holds nothing.
-  const waiting = orders?.filter((one) => one.isTrigger !== true && !/^@|\//.test(String(one.coin)));
+  // An order that waits for its trigger holds nothing.
+  const waiting = orders?.filter((one) => one.isTrigger !== true && !NON_PERP_COIN.test(String(one.coin)));
   const resting = waiting?.filter((one) => one.reduceOnly !== true);
   const left = (one: State): Amount => amt(one.sz, 'order size');
   const sent = (one: State): Amount => (one.origSz === undefined ? left(one) : amt(one.origSz, 'order size as sent'));

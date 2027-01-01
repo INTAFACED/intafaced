@@ -111,7 +111,16 @@ import {
 import { OPENING_FEE, owesOpeningFee, USDC_SYSTEM_ADDRESS, type FastWithdrawalArrival, type FastWithdrawals } from './fast-withdrawal.js';
 import { accountFeeRates, REFERRAL_TERMS } from './fee-rates.js';
 import { homeTermsAt } from './home-hours.js';
-import { freeOfSeparate, freeOfUnified, heldApart, MAIN_LIST, oneBalanceOf, type OneBalance, type Resting } from './free-margin.js';
+import {
+  freeOfSeparate,
+  freeOfUnified,
+  heldApart,
+  MAIN_LIST,
+  NON_PERP_COIN,
+  oneBalanceOf,
+  type OneBalance,
+  type Resting,
+} from './free-margin.js';
 import { heldPosition, liquidationAfterFill } from './margin.js';
 import type { HlNetwork } from './network.js';
 import { ordersMayLack } from './wire-json.js';
@@ -259,8 +268,7 @@ type OrdersIn = (list: string) => Promise<readonly { [key: string]: Json }[] | n
 function restingOf(orders: Awaited<ReturnType<OrdersIn>>): Resting {
   if (!orders) return { futures: true, any: true, coins: true };
   const opens = orders.filter((one) => one.reduceOnly !== true);
-  // External: a coin's market reads "@107", or "PURR/USDC".
-  const coins = opens.filter((one) => /^@|\//.test(String(one.coin))).length;
+  const coins = opens.filter((one) => NON_PERP_COIN.test(String(one.coin))).length;
   return { futures: opens.length > coins, any: opens.length > 0, coins: coins > 0 };
 }
 
@@ -1308,6 +1316,9 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     const live = resolved === 'open' || resolved === 'partially_filled';
     let locked = ZERO;
     let lockedAsset = m?.quote ?? PERP_QUOTE;
+    // External: a prediction ("#965531") is no market of ours, and a buy of one keeps what it costs like a buy of a coin: 48.48795 for 27 of them beside
+    // 1,599.96772 for a coin, 1,648.4557 held in all, 1 January 2027.
+    if (!m && live && side === 'buy' && coin.startsWith('#')) locked = mul(price, remaining, 'ceil');
     if (m && live) {
       if (m.kind === 'spot') {
         if (side === 'buy') locked = mul(price, remaining, 'ceil');
@@ -2949,13 +2960,6 @@ function fillIdOf(f: { readonly [key: string]: Json }): string {
   return `${int(f.time, 'fill time')}:${str(f.coin, 'fill coin')}:${int(f.tid, 'tid')}`;
 }
 
-/**
- * External: on Hyperliquid, spot pair coins start with `@` or contain `/` (`@107`, `PURR/USDC`), prediction markets start with `#`
- * or `+` (`#14881`), and spot fills carry `dir` `'Buy'`, `'Sell'`, or `'Spot Dust Conversion'`. Perpetual coins (main DEX like
- * `BTC`, or HIP-3 like `xyz:TSLA`) carry none of those markers and use position directions (`'Open Long'`, `'Close Long'`,
- * `'Long > Short'`, `'Liquidated ...'`, `'Auto-Deleveraging'`, `'Settlement'`).
- */
-const NON_PERP_COIN = /^[@#+]|\//;
 const SPOT_FILL_DIRS: ReadonlySet<string> = new Set(['Buy', 'Sell', 'Spot Dust Conversion']);
 
 function isPerpCoin(coin: string): boolean {
