@@ -1,12 +1,5 @@
-const out=[];
-const rv = async () => { const r = await t.long('ETH', 10000, { stop:false, send:false }).then(x=>x, e=>String(e.message).slice(0,400)); await page.keyboard.press('Escape'); return (JSON.stringify(r).match(/Est\. fee[^A-Z]*\$[\d.]+|Worst price[^\n]{0,80}/g)||[JSON.stringify(r).slice(0,500)]).join(); };
-out.push('before: '+await rv());
-await t.go('/money'); await t.draws(15);
-await page.getByRole('button',{name:'Yes, use it'}).first().click(); await t.draws(15);
-await new Promise(r=>setTimeout(r,3000)); await t.draws(15);
-await t.snap('d1-yes');
-let m=await page.locator('body').innerText();
-out.push('after yes: '+((m.match(/[^\n]*(referr|Referr|signature|Sign|4%)[^\n]*/g)||['(no card)']).join(' | ')).slice(0,600));
-out.push('after: '+await rv());
-await p.go('/money'); await p.draws(20); await p.snap('d2-phone-money');
-return out.join('\n');
+const h=page.getByText('Trading fees',{exact:true}).first(); await h.scrollIntoViewIfNeeded();
+await page.getByText('All fees').first().click().catch(()=>{}); await t.draws(10);
+await t.snap('e1-fees');
+const b=await page.locator('body').innerText();
+const i=b.indexOf('Trading fees'); return b.slice(i,i+1500);
