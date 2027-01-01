@@ -1,8 +1,8 @@
 for (const [name, one] of Object.entries({ laptop: t, phone: await home('phone') })) {
-  await one.page.goto(new URL('/my/pay', one.page.url()).href);
-  const note = one.page.getByText('is there in all').filter({ visible: true }).first();
-  await note.waitFor({ timeout: 25000 }).catch(() => print('no sentence'));
+  await one.go('/money');
+  const pane = one.page.getByText('has left the exchange').filter({ visible: true }).first();
+  await pane.waitFor({ timeout: 20000 });
+  await pane.scrollIntoViewIfNeeded();
   await one.page.waitForTimeout(1500);
-  print(name, one.page.url(), (await note.innerText().catch(() => '')).replace(/\s+/g, ' '));
-  await one.snap(`${name}-pay-room`);
+  await one.snap(`${name}-safe`);
 }
