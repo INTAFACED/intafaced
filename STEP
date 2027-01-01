@@ -1,3 +1,5 @@
-const info = await P.page.evaluate(() => ({ tz: Intl.DateTimeFormat().resolvedOptions().timeZone, loc: Intl.DateTimeFormat().resolvedOptions().locale, str: new Date().toString(), fmt: new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date()) }));
-const info2 = await A.page.evaluate(() => ({ tz: Intl.DateTimeFormat().resolvedOptions().timeZone, str: new Date().toString() }));
-return { info, info2, ZONE: kit.ZONE, node: new Date().toString() };
+await P.page.goto('https://app.local-test.invalid/uc/account?kept=protect');
+await P.page.waitForTimeout(9000);
+await P.snap('pending-bali');
+const b = await P.page.locator('body').innerText();
+return { s: b.split('Protected money\n').slice(-1)[0].slice(0, 500).replace(/0x[0-9a-fA-F]{4,}/g, '0x…'), tz: await P.page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone), now: new Date().toISOString() };
