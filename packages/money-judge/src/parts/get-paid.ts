@@ -54,6 +54,8 @@ interface Buy extends Asker {
   readonly parts: Map<string, Month>;
   /** They have said stop. */
   isStopped: boolean;
+  /** They heard that it is stopped. Who didn't presses it once more, sooner or later. */
+  isStopHeard: boolean;
   /** They pay from an exchange. Their page made a wallet for this one purchase, and the money comes to it later. When it did, once it has. */
   readonly byExchange: boolean;
   funded: bigint | null;
@@ -426,7 +428,7 @@ export class GetPaid implements Part {
           });
     this.book.secret(id, `the id of what ${who.key} buys`, (h) => h === who);
     if (key !== null) this.book.secret(key, `the key of what ${who.key} buys`, (h) => h === who);
-    const buy: Buy = { ...by, id, offer: o, make, parts: new Map(), isStopped: false, byExchange: later, funded: null };
+    const buy: Buy = { ...by, id, offer: o, make, parts: new Map(), isStopped: false, isStopHeard: false, byExchange: later, funded: null };
     this.buys.push(buy);
     this.book.say(`${who.key} opens ${o.marker}${key === null ? '' : ' without signing in'}${later ? ' and pays from an exchange' : ''}`);
     await this.goesOn(buy, { isNew: true });
@@ -833,6 +835,7 @@ export class GetPaid implements Part {
     const heard = await this.front.ask(b, this.either(b, call.BUY_STOP, call.OPEN_BUY_STOP), { at: { id: b.id }, body: {} });
     this.book.say(`${b.who.key} stops ${b.offer.marker} (${b.id.slice(0, 4)}): ${heard.is === 'no' ? heard.code : heard.is}`);
     if (heard.is !== 'yes') return;
+    b.isStopHeard = true;
     for (const deal of this.ahead(b)) if (deal.handing === 0) this.never.add(deal);
     const { toSign } = call.wordsSchema.parse(heard.json);
     for (const { id, typedData: d } of toSign) {
@@ -1173,36 +1176,43 @@ export class GetPaid implements Part {
    * it costs, and whoever still wants it signs that. Then it has to go like everything else.
    */
   async catchesUp(): Promise<void> {
-    this.calmAt = BigInt(this.town.world.seconds) + 60n;
+    const { dice, world, rounds } = this.town;
+    this.calmAt = BigInt(world.seconds) + 60n;
     // Also what waits without a yes: whoever keeps the promises may only have been away when they signed it.
     const mayGo = (d: Deal): boolean => d.signed && d.no === null && this.book.moved(d).length === 0;
-    for (const o of this.offers) {
-      const isDear = (b: Buy): boolean =>
-        [...b.parts.values()].some(({ deal, agreed }) => mayGo(deal) && (agreed ?? deal.units) > least(o.prices));
-      const all = (): Buy[] => this.buys.filter((b) => b.offer === o && !b.isStopped && isDear(b));
-      if (o.isEnded || o.code === null || all().length === 0) continue;
-      await this.price(o, least(o.prices));
-      // The day of the next one comes first, now and then: it costs less by now, so it may not go for what they had signed.
-      const { dice, world, rounds } = this.town;
-      const [next] = all()
-        .flatMap((b) => this.ahead(b))
-        .sort((x, y) => Number(x.validAfter - y.validAfter));
-      if (next !== undefined && dice.chance(0.5)) {
-        // Whatever else is due has its turn first: a day that goes by all at once would leave it no time.
-        await this.beforeThen(next.validAfter + 5n);
-        if (next.validAfter + 5n > BigInt(world.seconds)) await world.jump(Number(next.validAfter) + 5 - world.seconds);
-        await world.blocks(1);
-        await rounds();
-        await rounds();
-        await world.blocks(1);
-        this.holds();
-      }
-      // Right after a start it hasn't seen the network yet and says so, and then they press again.
-      for (let i = 0; i < 6 && all().length > 0; i++) {
-        await this.town.rounds();
-        for (const b of all()) await this.goesOn(b, { all: true });
-      }
+    const dear = (b: Buy): Deal[] =>
+      [...b.parts.values()].flatMap(({ deal, agreed }) => (mayGo(deal) && (agreed ?? deal.units) > least(b.offer.prices) ? [deal] : []));
+    const all = (): Buy[] => this.buys.filter((b) => !b.offer.isEnded && b.offer.code !== null && !b.isStopped && dear(b).length > 0);
+    const unheard = (): Buy[] => this.buys.filter((b) => b.isStopped && !b.isStopHeard && b.parts.size > 0);
+    for (let i = 0; i < 6 && unheard().length > 0; i++) {
+      for (const b of unheard()) await this.stop(b, false);
+      await rounds();
     }
+    for (const o of new Set(all().map((b) => b.offer))) await this.price(o, least(o.prices));
+    // Right after a start it hasn't seen the network yet and says so, and then they press again.
+    const signAnew = async (who: () => Buy[]): Promise<void> => {
+      for (let i = 0; i < 6 && who().length > 0; i++) {
+        await rounds();
+        for (const b of who()) await this.goesOn(b, { all: true });
+      }
+    };
+    // Some of it can go already and has only an hour or a day left, so nobody lets a month go by before that.
+    await signAnew(() => all().filter((b) => dear(b).some((d) => d.validAfter <= BigInt(world.seconds))));
+    // The day of the next one comes first, now and then: it costs less by now, so it may not go for what they had signed.
+    const [next] = all()
+      .flatMap((b) => this.ahead(b))
+      .sort((x, y) => Number(x.validAfter - y.validAfter));
+    if (next !== undefined && dice.chance(0.5)) {
+      // Whatever else is due has its turn first: a day that goes by all at once would leave it no time.
+      await this.beforeThen(next.validAfter + 5n);
+      if (next.validAfter + 5n > BigInt(world.seconds)) await world.jump(Number(next.validAfter) + 5 - world.seconds);
+      await world.blocks(1);
+      await rounds();
+      await rounds();
+      await world.blocks(1);
+      this.holds();
+    }
+    await signAnew(all);
   }
   /** By what people did and what the network has, and never by what the service says. */
   endedBy(deal: Deal): string | undefined {
@@ -1257,7 +1267,7 @@ export class GetPaid implements Part {
       for (const p of seen.payments) {
         if (p.final || p.state === 'to_sign') continue;
         // These wait for a day, or for their own time to be over.
-        const waits = p.state === 'planned' || p.state === 'stopping';
+        const waits = ['planned', 'stopping', 'stopped', 'missed'].includes(p.state);
         left.push(`${b.offer.marker} ${p.n} of ${b.who.key} ${waits ? 'is planned' : `is ${p.state}, ${p.why}`}`);
       }
     }
@@ -1269,7 +1279,7 @@ export class GetPaid implements Part {
       this.backHeard(b, back);
       if (back.final || back.state === 'to_sign') continue;
       // Whoever has turned everything off gives nothing back either, until its time is over.
-      const waits = back.state === 'stopping' || (back.why === 'paused' && this.book.wardOf(b.by).off.now);
+      const waits = ['stopping', 'stopped', 'missed'].includes(back.state) || (back.why === 'paused' && this.book.wardOf(b.by).off.now);
       left.push(`${b.deal.name} ${waits ? 'is planned' : `is ${back.state}, ${back.why}`}`);
     }
     return left;

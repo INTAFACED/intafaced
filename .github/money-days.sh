@@ -22,9 +22,12 @@ JNYDwEN6Jl83
 -----END CERTIFICATE-----
 PEM
 cd packages/money-judge
+pl() { timeout 1500 node dist/plants.js --of $1 --only $2 --days $3 --at-once 4 --out "$O/p$1$2" >> "$O/plants.txt" 2>&1; }
 case $MACHINE in
-1|2|3) timeout 1800 node dist/plants.js --of people-pay --only 13 --days 300 --from $((MACHINE * 1000)) --at-once 4 --out "$O/p" > "$O/plants.txt" 2>&1;;
-4|5|6) timeout 2500 node dist/plants.js --of get-paid --part $((MACHINE - 3))/3 --days 60 --at-once 4 --out "$O/p" > "$O/plants.txt" 2>&1;;
+1) pl people-pay 22 120; pl people-pay 23 120;;
+2) pl get-paid 1 120; pl get-paid 2 80; pl get-paid 31 60;;
+3) pl wallet-promises 24 200;;
+4|5|6) timeout 2500 node dist/plants.js --of people-pay --part $((MACHINE - 3))/3 --days 100 --at-once 4 --out "$O/p" > "$O/plants.txt" 2>&1;;
 esac
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"
