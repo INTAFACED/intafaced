@@ -267,12 +267,12 @@ export const BANK_PAY_TILL_CASH = defineProcedure({
     { verdict: 'refuse', input: 42 },
   ],
 });
-/** Counts the drawer while the till stays open. Only whether it fits is said here. By how much it doesn't is the owner's to read. */
+/** Counts the drawer while the till stays open. Says only whether it fits. What doesn't is written down once `sure`, and by how much is the owner's to read. */
 export const BANK_PAY_TILL_COUNT = defineProcedure({
   ...write,
   name: 'bank.bankPay.tillCount',
   path: 'bankPay.tillCount',
-  input: z.object({ id, counted, last: id, ...hand }),
+  input: z.object({ id, counted, last: id, sure: z.boolean().optional(), ...hand }),
   output: z.object({ fits: z.boolean() }),
   samples: [
     { verdict: 'accept', input: { id: testId, counted: '275000', last: testId } },

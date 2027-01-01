@@ -521,7 +521,8 @@ impl Bank {
         })
     }
 
-    /// Somebody counts while the till stays open, mostly at the end of their shift. They hear whether it fits. By how much it doesn't is the owner's to read.
+    /// Somebody counts while the till stays open, mostly at the end of their shift. They hear whether it fits, and what doesn't is
+    /// written down once they are sure. By how much is the owner's to read.
     pub(super) fn till_count(d: &Deps<'_>, at: &At, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
         same_hand(at, ctx)?;
         let counted = counted(text(&ctx.input, "counted"))?;
@@ -543,6 +544,10 @@ impl Bank {
                 return Err(moved());
             }
             line.delta = counted - drawer.has;
+            // A miscount is counted again before it stands in the book, or the right count after it would look wrong.
+            if line.delta != 0 && !matches!(ctx.input.get("sure"), Value::Bool(true)) {
+                return Ok(line.delta);
+            }
             write(
                 tx,
                 &at.shop,

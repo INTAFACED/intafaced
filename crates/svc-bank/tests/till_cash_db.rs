@@ -126,17 +126,30 @@ fn a_whole_day_with_cash_adds_up_to_the_rupiah() {
     // Wayan goes home and counts, while Made sells on. A sale in between: count again.
     let old = last(&k, wayan);
     cash(&k, made, &uuid(), "20000", "20000").ok();
-    let count = |id: &str, counted: &str, last: &str| {
-        let fields = [("id", id), ("counted", counted), ("last", last)];
-        ask(&k, wayan, "tillCount", &fields)
+    let count = |id: &str, counted: &str, last: &str, sure: bool| {
+        let input = Json::obj([
+            ("id", Json::str(id)),
+            ("counted", Json::str(counted)),
+            ("last", Json::str(last)),
+            ("sure", Json::Bool(sure)),
+            ("staff", Json::str(wayan.2)),
+        ]);
+        let who = principal_in(wayan.0, CUSTOMER, wayan.1);
+        call_as(&k, who, "bankPay.tillCount", &input)
     };
     assert_eq!(
-        count(&uuid(), "295000", &old).code(),
+        count(&uuid(), "295000", &old, true).code(),
         "bank.till_cash_moved"
     );
+    // What doesn't fit is counted again before it stands in the book.
     let (id, newest) = (uuid(), last(&k, wayan));
-    for _ in 0..2 {
-        let said = count(&id, "290000", &newest).ok();
+    for (counted, sure) in [
+        ("29000", false),
+        ("290000", false),
+        ("290000", true),
+        ("290000", true),
+    ] {
+        let said = count(&id, counted, &newest, sure).ok();
         assert_eq!(said.get("fits"), Some(&Json::Bool(false)));
     }
     ask(&k, wayan, "tillLeave", &[]).ok();
