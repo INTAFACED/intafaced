@@ -1,7 +1,7 @@
 const q = o2.page, who = o.who;
 const body = async (n = 450) => `${q.url().replace(kit.PUBLIC, '')} :: ${await sq(q, n)}`;
 // lost authenticator
-await q.context().clearCookies(); await at2(q, '/login'); await press(q, 'Can’t get in?'); await kit.wait(500); print('HELP', await body()); await press(q, /^My authenticator/, false); await kit.wait(700); print('LOST', await body(900)); await o2.snap('lost-auth');
+await press(q, 'Back to sign in'); await kit.wait(500); await press(q, 'Can’t get in?'); await kit.wait(500); print('HELP', await body()); await press(q, /^My authenticator/, false); await kit.wait(700); print('LOST', await body(900)); await o2.snap('lost-auth');
 await q.getByLabel('Email or handle', { exact: true }).fill(who.email); await q.getByLabel('Password', { exact: true }).fill('wrong-one-123456'); await press(q, 'Send code'); await kit.wait(2000); print('LOST WRONG PW', await body(900));
 await q.getByLabel('Password', { exact: true }).fill(who.password); await press(q, 'Send code'); await kit.wait(2500); print('LOST CODE', await body());
 const c = await o2.mailedCode(who.email, 'mfa-reset-code').catch((e) => print(kit.why(e))); if (c) { await q.getByLabel('6-digit code', { exact: true }).fill(c); await press(q, 'Start waiting period'); await kit.wait(2500); print('WAITS', await body(600)); await o2.snap('reset-waits'); }
