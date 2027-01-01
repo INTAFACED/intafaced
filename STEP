@@ -1,2 +1,3 @@
-await t.snap('j2');
-return { keys: Object.keys(t), vp: t.page?.viewportSize?.(), text: t.page ? (await t.page.locator('body').innerText()).slice(0,900) : null };
+const p = await open('phone');
+await p.snap('k-phone');
+return { keys: Object.keys(p), vp: p.page.viewportSize(), url: p.page.url(), text: (await p.page.locator('body').innerText()).slice(0,900) };
