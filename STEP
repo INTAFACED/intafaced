@@ -27,9 +27,6 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
-// partly filled target
-await kit.depth('ETH', 20);
-await kit.price('ETH', 3200); await kit.wait(1500);
-print(await held('ETH'));
-await everywhere('ETH', 'b4-second');
-print('FILLS ' + JSON.stringify((await rec('/fills', { since: new Date(0).toISOString() })).map((f) => [f.symbol, f.side, f.size, f.price, f.realisedPnl])));
+// the last target fills only in part
+await kit.depth('ETH', 1); await kit.price('ETH', 3300); await kit.wait(1500);
+print(await held('ETH')); await everywhere('ETH', 'b5-part');
