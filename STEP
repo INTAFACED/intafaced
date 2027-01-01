@@ -1,1 +1,5 @@
-return { size: page.viewportSize(), url: page.url().replace(/\?.*/,''), text: (await page.locator('body').innerText()).slice(0,1200) };
+await page.setViewportSize({ width: 1366, height: 768 });
+await page.reload(); await page.waitForTimeout(6000);
+await t.go('/desk'); await page.waitForTimeout(12000);
+await t.snap('desk-1366');
+return await page.evaluate(() => { let min=99, ex=''; for (const e of document.querySelectorAll('body *')) { if (![...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())) continue; const r=e.getBoundingClientRect(); if(!r.width||!r.height) continue; let z=1, p=e; while(p){ z*=parseFloat(getComputedStyle(p).zoom)||1; p=p.parentElement;} const s=parseFloat(getComputedStyle(e).fontSize)*z; if(s<min){min=s;ex=e.textContent.trim().slice(0,30);} } return {screen:[screen.width,screen.height], w:innerWidth, min, ex, body:document.body.innerText.slice(0,900)}; });
