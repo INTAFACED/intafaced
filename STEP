@@ -1,4 +1,9 @@
-const p = await home('phone'); p.page.on('pageerror',e=>print('page error', String(e.message).slice(0,200)));
-await p.page.waitForTimeout(5000); await p.snap('fresh-home-phone');
-await p.page.getByRole('button',{name:/^Bitcoin/}).first().click(); await p.page.waitForTimeout(5000);
-await p.snap('fresh-coin-phone'); let x=await p.page.locator('body').innerText(); print('reading prices still:', /Reading prices/.test(x)); print(x.slice(-600));
+await page.bringToFront(); await t.go('/money'); await page.waitForTimeout(4000);
+await page.getByRole('button', {name:/^Pay yourself/}).click(); await page.waitForTimeout(5000);
+const d=page.getByRole('dialog').last(); await d.getByText('Choose my Friday').click(); await page.waitForTimeout(3000);
+await d.getByRole('textbox',{name:'Percent of new wins'}).fill('50'); await d.getByRole('button',{name:'Set my Friday'}).click(); await page.waitForTimeout(3000);
+await d.getByRole('button',{name:'Confirm'}).click(); await page.waitForTimeout(8000);
+print((await d.innerText()).slice(0,500));
+await kit.clock('2027-01-08T00:10:00Z'); await page.waitForTimeout(25000); await page.reload(); await page.waitForTimeout(15000); await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button', {name:/^Pay yourself/}).click(); await page.waitForTimeout(20000);
+await t.snap('new-trader-quiet-week'); print('--- after Friday', await page.getByRole('dialog').last().innerText());
