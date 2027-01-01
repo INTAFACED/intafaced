@@ -21,7 +21,7 @@ export default {
   'Most traded': 'Más operados',
   Unusual: 'Inusual',
   'Your list': 'Tu lista',
-  All: 'Todos',
+  All: 'Todo',
   Coins: 'Monedas',
   Shares: 'Acciones',
   Indexes: 'Índices',
