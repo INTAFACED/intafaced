@@ -1,0 +1,10 @@
+const t2 = await home('phone');
+const line = 'buy sol $600 in 3 steps from 140 to 137';
+print('offered', await t2.ask(line));
+print(await t2.snap('1-offered'));
+const p = t2.page;
+const one = p.getByRole('button', { name: /stop 1\d\d(\.\d+)?/ }).or(p.getByRole('option', { name: /stop 1\d\d(\.\d+)?/ })).filter({ visible: true }).first();
+await one.tap({ timeout: 8000 });
+await p.waitForTimeout(3000);
+print('taken', (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(-1500));
+print(await t2.snap('2-taken'));
