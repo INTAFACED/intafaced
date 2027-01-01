@@ -10986,11 +10986,16 @@ ui/lab/chart.tsx
 ui/lab/index.tsx
   =b → state.result
   =o → other
-  =r → state.result ×2
+  =r → state.result ×3
+  =result → result
+  =t → part ×2
   Try # → other
   Try ## .result → state.result | other
+  each=<Against → each
   from=<LabChart → from
+  key=<Room → part
   now with → apart
+  of # made money → lost
   ours=<Failed → state.ours
   wait=<Longer → waits
 ui/lab/parts.tsx
@@ -14542,7 +14547,7 @@ ui/glass/stage-money.tsx → 3 | 0
 ui/glass/stage-own.tsx → 21 | 10
 ui/glass/stage-sure.tsx → 0 | 22
 ui/glass/stage-taken.tsx → 1 | 6
-ui/glass/stage-told.ts → 76 | 109
+ui/glass/stage-told.ts → 76 | 110
 ui/glass/stage.tsx → 1 | 4
 ui/glass/sums.tsx → 6 | 5
 ui/glass/tiles.tsx → 12 | 9
@@ -14551,7 +14556,7 @@ ui/glass/would.ts → 4 | 0
 ui/lab/alone/parts.tsx → 18 | 27
 ui/lab/alone/state.ts → 19 | 3
 ui/lab/alone/words.ts → 15 | 11
-ui/lab/index.tsx → 6 | 2
+ui/lab/index.tsx → 12 | 2
 ui/lab/parts.tsx → 6 | 14
 ui/lab/phone.tsx → 6 | 2
 ui/lab/state.ts → 3 | 7
