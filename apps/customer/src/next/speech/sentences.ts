@@ -130,6 +130,7 @@ export const SENTENCES = {
     'Couldn’t check just now. A new sale can be missing here.': 'No pudimos revisar recién. Puede faltar una venta nueva.',
     '{amount} more came that isn’t a sale. Give it back.': 'Llegaron {amount} que no son de una venta. Devolvelos.',
     'just paid': 'recién pagado',
+    'not confirmed yet': 'todavía sin confirmar',
     'going back': 'en camino de vuelta',
     'didn’t pay for a sale, give it back': 'no pagó una venta, devolvelo',
     'from a wallet': 'desde una billetera',

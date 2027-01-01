@@ -227,6 +227,19 @@ it('says what the network says of a code', async () => {
     await page.close();
   }
 });
+// Catches: "just paid" on a sale whose card owner is still being asked, and the Book counting it as money that came.
+it('calls nothing paid that nobody has paid yet', async () => {
+  const day2 = async () => ({ ...day, sales: [sale(2, '450', { onWay: 'busy' })] }),
+    till = await draw('', { day: day2 });
+  expect(till.text()).toContain('not confirmed yet');
+  expect(till.text()).not.toContain('just paid');
+  await till.close();
+  const open = { no: null, closedMs: null, sales: '0', gross: '0', fee: '0', back: '0', net: '0' },
+    book = await draw('book', { day: day2, book: async () => ({ open, gaps: [], going: '0', days: [] }) });
+  expect(book.text()).toContain('Nothing has come in since.');
+  expect(book.text()).not.toContain('just paid');
+  await book.close();
+});
 // Catches: a shop's code that names no wallet, so that each buyer is stopped, and a cashier's that names their own.
 it('names the owner’s wallet in a cashier’s codes too, from the link that the owner gave them', async () => {
   const copied = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined),
