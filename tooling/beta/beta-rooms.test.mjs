@@ -653,6 +653,7 @@ test('a part inside a service that waits is shut on the beta, and open on a mach
       ['copies-alone', 'svc-trade', false],
       ['payday', 'svc-bank', false],
       ['payday-wallet', 'svc-bank', false],
+      ['dollars-at-home', 'svc-bank', false],
       ['monthly-bills', 'svc-bank', false],
       ['borrowing', 'test-venue', false],
     ],
@@ -663,6 +664,7 @@ test('a part inside a service that waits is shut on the beta, and open on a mach
     LOCAL_STACK_FOLLOW_RUNS: 'on',
     LOCAL_STACK_WEEKLY_PAYDAY: 'on',
     LOCAL_STACK_PAYDAY_TO_WALLET: 'on',
+    LOCAL_STACK_DOLLARS_AT_HOME: 'on',
     LOCAL_STACK_MONTHLY_BILLS: 'on',
     PRACTICE_VENUE_LENDS: 'on',
   };

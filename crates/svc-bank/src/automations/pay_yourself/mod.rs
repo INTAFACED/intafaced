@@ -387,6 +387,14 @@ pub fn summary(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
                 "spending"
             }),
         ),
+        (
+            "dollarsIn",
+            Json::str(if d.w.own_moves.at_home {
+                "wallet"
+            } else {
+                "spending"
+            }),
+        ),
         ("rule", rule.as_ref().map_or(Json::Null, Rule::json)),
     ]))
 }

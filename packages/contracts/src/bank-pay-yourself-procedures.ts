@@ -93,6 +93,8 @@ export const payYourselfSummaryView = z.object({
   weekly: z.boolean().optional(),
   /** Where a payday goes: with one press into the own wallet, or to Spending. Left out by an older service: to Spending. */
   paydayTo: z.enum(['wallet', 'spending']).optional(),
+  /** Where a person's dollars lie. In the wallet: Spending takes nothing in, and is there only as long as something lies in it. Left out: in Spending. */
+  dollarsIn: z.enum(['wallet', 'spending']).optional(),
   paydayUnread: z.boolean().optional(),
   paydayWallets: z.array(z.string()).optional(),
   bills: z.array(datedBill).optional(),

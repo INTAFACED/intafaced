@@ -30,6 +30,8 @@ export interface WaysIn {
   readonly terms: Answer<VenueWithdrawalTerms>;
   /** What may leave Spending, coin by coin, and who keeps it. Null: there is none. */
   readonly spending: { readonly label: string; readonly leaves: readonly Coin[] | null } | null;
+  /** Dollars lie in the own wallet here: from Spending there is a way out and none in. */
+  readonly staysHome?: boolean;
   /** Where Spending takes money in, and what the partner keeps of it. Null: it takes none now. */
   readonly into: ({ readonly chainId: number; readonly token?: string; readonly fee: Dec | null; readonly asset: string } & Soon) | null;
 }
@@ -151,7 +153,7 @@ export function waysOf(all: WaysIn): Way[] {
         ...(inByUs ? HANDED_IN : {}),
       });
     }
-    if (all.spending && all.into?.chainId === net.chainId) {
+    if (all.spending && !all.staysHome && all.into?.chainId === net.chainId) {
       const { asset, fee, takes, chainId, token = null } = all.into;
       const byUs = all.movedByUs?.({ chainId, token }) === true;
       const most = sumOf(coins.filter((one) => one.asset === asset).map((one) => of(one.amount)));
@@ -233,7 +235,7 @@ export function waysOf(all: WaysIn): Way[] {
   }
 
   // the same way out, to the address where Spending takes it in
-  const there = all.spending && all.into ? (ways.find((one) => one.chainId === all.into?.chainId) ?? null) : null;
+  const there = all.spending && all.into && !all.staysHome ? (ways.find((one) => one.chainId === all.into?.chainId) ?? null) : null;
   if (all.spending && there) {
     const [cost, kept] = [costOf(there), dec(all.into?.fee)];
     const fee = cost === null || kept === null ? null : add(cost, kept);

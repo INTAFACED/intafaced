@@ -250,3 +250,23 @@ it('asks for none of the network’s coin where our service brings a wallet’s 
   ]);
   for (const one of out(false)) expect([one.off?.words, one.weSend]).toEqual([expect.stringContaining('You need ETH'), undefined]);
 });
+
+// Catches: dollars offered a way into Spending where they lie in the own wallet, and what still lies in Spending without a way out.
+it('leads out of Spending and never into it where dollars lie in the own wallet', () => {
+  const coins = [{ asset: 'USDC', token: '0xours', amount: '150', sure: true }];
+  const ways = waysOf({
+    address: '0xme',
+    exchange: 'INTAFACED',
+    route: { value: null, at: 1 },
+    networks: [{ chainId: 1, name: 'Test', coins: { value: coins, at: 1 }, unread: [], gas: 'ETH' }],
+    leaves: '10',
+    stays: false,
+    dollar: 'USDC',
+    terms: { missing: 'loading' },
+    spending: { label: 'Bank', leaves: [{ asset: 'USDC', amount: '7', sure: true }] },
+    staysHome: true,
+    into: { chainId: 1, asset: 'USDC', token: '0xours', fee: '0', takes: 60, mined: 5 },
+  });
+  expect(ways.filter(({ to }) => to === 'spending')).toEqual([]);
+  expect(ways.find(({ from, to }) => from === 'spending' && to === 'wallet')).toMatchObject({ most: '7', off: null });
+});
