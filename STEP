@@ -1,3 +1,4 @@
-const a = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-const l = await page.locator('a,button').filter({hasText:/can leave|Stop|Protected money/i}).allInnerTexts();
-return [a.slice(1500,3500), l];
+await page.getByRole('button',{name:/^Protect your money/}).or(page.getByRole('link',{name:/^Protect your money/})).first().click();
+await page.waitForTimeout(3500);
+await t.snap('l-limits');
+return [page.url(), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,2600), await kit.pressable(page)];
