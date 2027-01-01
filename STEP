@@ -1,6 +1,2 @@
-globalThis.b = await kit.openTester({ size: 'phone', shotName: (x) => `customer-${x}.webp` });
-print('LANG', await spanish(b)); await b.page.goto(link); print(await until(b.page, /Pagar con|Cómo querés/)); await kit.wait(800);
-print(await b.page.evaluate(() => document.documentElement.lang), (await words(b.page)).slice(0, 1200)); await b.snap('es-1-page');
-await b.page.getByRole('button', { name: /^Usar una billetera nueva/ }).click(); await until(b.page, /Cambiar/); await kit.wait(600); print((await words(b.page)).slice(0, 900)); await b.snap('es-2-wallet');
-await b.page.getByRole('button', { name: /^Pagar US/ }).last().click(); print('PAID', await until(b.page, /Pagado/)); await kit.wait(800); print((await words(b.page)).slice(0, 1200)); await b.snap('es-3-paid');
-print('SHOP', await until(page, /Pagado/)); await kit.wait(500); print((await words(page)).slice(0, 700)); await t.snap('es-5-paid');
+// The refund waits until the network can't undo the payment any more.
+print('FINAL', await until(page, /Mantené apretado para devolver/, 140)); print((await words(page)).slice(200, 900));
