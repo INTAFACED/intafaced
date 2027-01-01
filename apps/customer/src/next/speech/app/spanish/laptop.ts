@@ -152,6 +152,7 @@ export default {
   '{words} have no {bareWord}': '{words} no tienen {bareWord}',
   '{words} has no {bareWord}': '{words} no tiene {bareWord}',
   'Keep holding until it is full': 'Mantén pulsado hasta que se llene',
+  'Not sent.': 'No se envió.',
   'Your savings': 'Tus ahorros',
   'Your Hyperliquid account': 'Tu cuenta de Hyperliquid',
   'The market today': 'El mercado hoy',

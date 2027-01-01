@@ -11799,6 +11799,7 @@ ui/pay/glass.tsx
   Sure() → waits
   You , not in it → shares
   Your part → each
+  amount=<LimitNear → amount
   of=<Before → before
   off=<Hold → ready
   onChange=<input → target.value ×2 | target ×4
@@ -11831,6 +11832,7 @@ ui/pay/phone.tsx
   Sure() mustSays#1 → to
   Sure() → waits
   You , not in it → shares
+  amount=<LimitNear → amount
   of # is in# They ask for this → each
   of=<Before → before
   off=<Hold → ready
@@ -15439,8 +15441,8 @@ ui/follow/phone.tsx → 6 | 5
 ui/follow/words.ts → 0 | 24
 ui/from-wallet/acts.ts → 0 | 5
 ui/from-wallet/form.ts → 0 | 1
-ui/from-wallet/glass.tsx → 0 | 6
-ui/from-wallet/phone.tsx → 0 | 9
+ui/from-wallet/glass.tsx → 0 | 7
+ui/from-wallet/phone.tsx → 0 | 10
 ui/from-wallet/words.ts → 7 | 10
 ui/glass/activity-best.tsx → 0 | 8
 ui/glass/activity-clock.ts → 1 | 0
@@ -15464,7 +15466,7 @@ ui/glass/index.tsx → 8 | 0
 ui/glass/liquid.ts → 2 | 0
 ui/glass/markets.tsx → 10 | 14
 ui/glass/money-bills.tsx → 12 | 13
-ui/glass/money-form.tsx → 4 | 20
+ui/glass/money-form.tsx → 4 | 21
 ui/glass/money-lately.tsx → 0 | 4
 ui/glass/money-picture.tsx → 0 | 11
 ui/glass/money-routes.tsx → 4 | 4
@@ -15480,7 +15482,7 @@ ui/glass/stage-forms.tsx → 18 | 13
 ui/glass/stage-lists.tsx → 3 | 18
 ui/glass/stage-money.tsx → 3 | 0
 ui/glass/stage-own.tsx → 21 | 10
-ui/glass/stage-sure.tsx → 0 | 22
+ui/glass/stage-sure.tsx → 0 | 24
 ui/glass/stage-taken.tsx → 1 | 6
 ui/glass/stage-told.ts → 78 | 114
 ui/glass/stage.tsx → 1 | 4
@@ -15509,8 +15511,8 @@ ui/pay/all-between.ts → 1 | 0
 ui/pay/between.tsx → 1 | 2
 ui/pay/brought.ts → 1 | 4
 ui/pay/form.ts → 7 | 4
-ui/pay/glass.tsx → 2 | 6
-ui/pay/phone.tsx → 5 | 8
+ui/pay/glass.tsx → 2 | 7
+ui/pay/phone.tsx → 5 | 9
 ui/pay/shares.ts → 1 | 0
 ui/pay/words.ts → 0 | 3
 ui/phone-around/arrives.ts → 1 | 0
@@ -15541,7 +15543,7 @@ ui/phone/sheet.tsx → 2 | 0
 ui/phone/study-stage.ts → 0 | 1
 ui/phone/study-thumb.ts → 0 | 5
 ui/phone/study.tsx → 4 | 3
-ui/phone/sure.tsx → 1 | 30
+ui/phone/sure.tsx → 1 | 33
 ui/phone/taken.tsx → 3 | 7
 ui/phone/ten/ask.tsx → 2 | 0
 ui/phone/ten/offer.tsx → 1 | 2
