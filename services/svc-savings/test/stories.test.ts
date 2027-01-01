@@ -188,10 +188,7 @@ class Story {
     if ('no' in signed) this.bad(who, [`the stop they signed was refused: ${signed.no}`]);
   }
 
-  /**
-   * Whoever was promised a payment fetches it. Money that was promised is there. What came out of savings for it stays theirs, whatever the pool loses after
-   * that, unless the network took blocks back since: then it can have been inside again when the pool lost it.
-   */
+  /** Whoever was promised a payment fetches it. Money that was promised is there. */
   private async collects(told: Told, nonce: Hex): Promise<void> {
     const { who, paid } = told;
     const terms = paid.get(nonce);
@@ -207,14 +204,14 @@ class Story {
         return false;
       }
     };
-    const isLost = async () => this.replaced > terms.replaced && (await judge.isLost(told, await this.sees(who)));
     await until('the payment to be fetched', () => this.alone(once), { good: (is) => is, seconds: 30 }).catch(async () => {
-      if (await this.alone(isLost)) return this.say(`${who.key} can't pay ${terms.amount} any more: their pool lost it`);
       this.bad(who, [`$${terms.amount} was promised to somebody, and the wallet couldn't pay it: ${last}`]);
+      const is = await this.alone(async () => judge.missing(told, await this.sees(who))).catch(() => null);
+      const sums = is === null ? 'nobody can say how much' : `${is.misses} units of it, and their pool lost ${is.lost} of theirs`;
+      this.say(`${who.key} misses of all that was promised, in the wallet and inside: ${sums}`);
     });
   }
-  /** `replaced`: how often the network had taken blocks back when they asked for the money for it. */
-  private async pays(told: Told, amount: string, order?: Order, replaced = this.replaced): Promise<boolean> {
+  private async pays(told: Told, amount: string, order?: Order): Promise<boolean> {
     const { who, paid } = told;
     if (units(amount) === 0n) return true;
     const terms = order ?? (await w.order());
@@ -226,7 +223,7 @@ class Story {
     );
     this.say(`${who.key} pays ${amount}: ${no ?? 'promised'}`);
     if (no !== null) return false;
-    paid.set(terms.nonce, { amount, diesAt: terms.diesAt, replaced });
+    paid.set(terms.nonce, { amount, diesAt: terms.diesAt });
     // Some are fetched a while later.
     if (this.chance(0.75)) await this.collects(told, terms.nonce);
     return true;
@@ -278,12 +275,12 @@ class Story {
     const need = units(free) + this.someOf(savings.canLeaveNow);
     if (need === 0n) return;
     const same = await this.stays(told);
-    const [order, replaced] = [await w.order(), this.replaced];
+    const order = await w.order();
     const said = await this.brings(told, need, { alone: true, pays: order });
     this.say(`${who.key} needs ${toAmount(need)}, has ${free} and ${savings.canLeaveNow} inside: ${said}`);
     if (said !== 'there' && said !== 'enough') return;
     // "It said that the money is there, so I can pay with it."
-    if (!(await this.pays(told, toAmount(need), order, replaced)) && (await same()))
+    if (!(await this.pays(told, toAmount(need), order)) && (await same()))
       this.bad(who, [`$${toAmount(need)} was said to be ${said}, and the payment was refused`]);
   }
   /** Two windows, each with a payment of its own, and together no more than they have. */
@@ -299,10 +296,9 @@ class Story {
     const same = await this.stays(told);
     // Each window pays the moment it reads that its money is there, whatever the other one still waits for.
     const window = async ({ need, order }: (typeof needs)[number]) => {
-      const replaced = this.replaced;
       const its = await this.brings(told, need, { alone: false, pays: order });
       if (its !== 'there' && its !== 'enough') return { its, isRefused: false };
-      return { its, isRefused: !(await this.pays(told, toAmount(need), order, replaced)) && (await same()) };
+      return { its, isRefused: !(await this.pays(told, toAmount(need), order)) && (await same()) };
     };
     const both = await Promise.all(needs.map(window));
     const said = both.map(({ its }) => its);

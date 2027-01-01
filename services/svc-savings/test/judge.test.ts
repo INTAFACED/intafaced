@@ -109,20 +109,30 @@ it('what went out by itself before they asked says so, also when it lands late',
   ]);
 });
 
-// Catches: a judge that blames us for what a pool lost after the network had taken back the block in which it came out, and one that takes every loss for an
-// excuse: whoever still has enough, or misses more than their pool lost, was let down by us.
-it('promised, its block is taken back, and the pool loses some of it: that is the pool’s, and no cent more', async () => {
+// Catches: promised money that stays inside after the network took back the block in which it came out, and a red story of which nobody can say whether the
+// pool lost the money or we left it there.
+it('promised, and its block is taken back: it comes out again and is paid, and after a loss exactly that loss is missing', async () => {
   const [gus, pia] = [await w.saver(1_000), await w.saver(1_000)];
   const fills = async (who: Human) => {
     const order = await w.order();
     expect(await w.fill(who, '999.99', { pays: order })).toMatchObject({ state: 'there' });
     expect(await w.takes(who, '999.99', order)).toBeNull();
     const told = toldOf(who);
-    told.paid.set(order.nonce, { amount: '999.99', diesAt: order.diesAt, replaced: 0 });
-    return { told, fetch: () => w.collect(who, '999.99', order) };
+    told.paid.set(order.nonce, { amount: '999.99', diesAt: order.diesAt });
+    const missing = async () => {
+      const is = await judge.missing(told, await w.see(who));
+      if (is === null) throw new Error('nobody can say what is missing');
+      return is;
+    };
+    return { told, missing, fetch: () => w.collect(who, '999.99', order) };
   };
   const [his, hers] = [await fills(gus), await fills(pia)];
-  expect(await judge.isLost(his.told, await w.see(gus))).toBe(false);
+  const isAbout = (units: bigint, is: bigint) => {
+    expect(units).toBeGreaterThanOrEqual(is - 10n);
+    expect(units).toBeLessThanOrEqual(is + 10n);
+  };
+  const cent = usd(0.01);
+  isAbout((await his.missing()).misses, -cent);
   await w.roundsByHand(async (round) => {
     const first = (await judge.went(his.told)).find(({ way }) => way === 'out')?.block ?? 0n;
     await w.chain.replace(Number((await w.chain.read.getBlock()).number - first) + 1);
@@ -133,18 +143,17 @@ it('promised, its block is taken back, and the pool loses some of it: that is th
     await w.ok(gus, call.SAVINGS_TRY, { body: { what: 'loss' } });
     await round();
   });
-  const seen = await w.look(gus, 'the loss', ({ savings }) => savings !== null && savings.lostAt !== null);
+  await w.look(gus, 'the loss', ({ savings }) => savings !== null && savings.lostAt !== null);
+  // As in the story of 31 December.
   await expect(his.fetch()).rejects.toThrow('balance');
-  expect(await judge.isLost(his.told, seen)).toBe(true);
-  // More is missing than the pool lost.
-  const more = { ...his.told, paid: new Map(his.told.paid).set(`0x${'1'.repeat(64)}`, { amount: '100', diesAt: 0n, replaced: 0 }) };
-  expect(await judge.isLost(more, seen)).toBe(false);
-  // Her pool lost nothing. Hers comes out again, and is paid.
-  expect(await judge.isLost(hers.told, await w.see(pia))).toBe(false);
+  const { misses, lost } = await his.missing();
+  // A twentieth of two thirds of 800.
+  isAbout(lost / 1_000_000n, 26n);
+  isAbout(misses, lost - cent);
+  // Her pool lost nothing.
+  isAbout((await hers.missing()).misses, -cent);
   await w.sendsAgainIn(pia, -60);
   await until('hers to be there again', () => w.has(pia), { good: (has) => has >= usd(999.99) });
   await hers.fetch();
-  // He has enough again, so nothing excuses us.
-  await w.chain.mint(gus.wallet.address, usd(40));
-  expect(await judge.isLost(his.told, await w.see(gus))).toBe(false);
+  expect(await hers.missing()).toMatchObject({ lost: 0n });
 });
