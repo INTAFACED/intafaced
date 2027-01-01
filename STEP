@@ -1,4 +1,9 @@
 const s0 = Date.now(); globalThis.at = () => ((Date.now() - s0) / 1000).toFixed(1);
-globalThis.step = async (name, f) => { try { const r = await f(); print(name, r ?? '', at()); return true; } catch (e) { print('NO ' + name, e.message.slice(0, 200), at()); return false; } };
-await step('open', () => P.press('Nationality')); await nap(1500); await S('9-menu');
-const l = (await P.screen()).split('\n'); print(l.length, l.filter((x) => /German|Afghan|Alban|Fran|Search/.test(x)).join(' ; ').slice(0, 600)); print(l.slice(-25).join(' ; ').slice(0, 900));
+const pick = async (label) => { const y = (await P.screen()).split('\n').find((x) => x.startsWith('9|Argentina|')).split('|').at(-1).split(',').map(Number); await P.wish('touch', { x: y[0], y: y[1], seconds: 0.05 }); await nap(900); };
+await step('nationality', pick);
+await step('country', async () => { await P.press('Country of residence'); await nap(1300); await pick(); });
+await step('no', () => P.press('No'));
+await step('password', async () => { await P.press('Choose a password'); await nap(500); await P.type(guest.password); });
+await S('10-filled'); await step('hide keys', () => P.press('Done', { seconds: 2 })); await nap(700);
+await step('create', () => P.press('Create account')); await nap(5000);
+await S('11-after'); print((await labels()).slice(0, 1500)); print('springboard', (await labels('com.apple.springboard')).slice(0, 500));
