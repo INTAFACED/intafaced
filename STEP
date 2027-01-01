@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","3","SOL long is open, stop loss covers all 1.64 SOL at 58.700. Good, back to the chat."]);
+await globalThis.nc.do(print, ["report"]);
