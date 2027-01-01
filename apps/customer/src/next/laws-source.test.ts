@@ -2803,7 +2803,7 @@ live/orders/plans.ts
   .value → preview.value
   .was → stop
   : only # of → filled
-  =at → price | trigger.price | trigger
+  =at → trigger.price | trigger | price
   =atStops → makes
   =closedAll → filled
   =earned → earns.amount
@@ -3404,8 +3404,8 @@ live/rest/rules.ts
   =same → limit | most
   =valueOf → value
 live/rest/told.ts
-  # #, ## open when last read still open .amount → profit
-  # #, open# .amount → profit
+  # #, ## open when last read still open .amount → nearest#0:profit
+  # #, open# .amount → nearest#0:profit
   # away → room
   # can be paid by name now → left | amount
   # can leave your trading a → may
@@ -3415,7 +3415,7 @@ live/rest/told.ts
   #, at $## .bad → room
   #, at $## .part → min·1 | min#1:max·0 | max#1:room
   , at $# → liquidation
-  .amount → mayLeave | amount | result ×2
+  .amount → mayLeave | amount | result | nearest#0:result
   .before → needs
   =byName → payable
   =from → from
@@ -5008,7 +5008,7 @@ ui/columns/record.tsx
   =quantity → money· | size
   =size → size ×2 | many·8 | x
   =stopSent → stop ×2
-  =worth → round·2·half-up | round#0:mul·half-up | mul#0:p | mul#1:size | size | price
+  =worth → nearest#0:mul·half-up | mul#0:p | mul#1:size | size | price
   Close PnL after fee → alone
   Closing fee Fee → fee.amount ×2 | fee ×3
   Entry → entry
@@ -5412,7 +5412,7 @@ ui/desk/Review.tsx
   =key → out
   =late → result
   =live → value.mark | value
-  =maxText → round·2·floor | round#0:most
+  =maxText → noBetter#0:most
   =mine → value
   =missing → preview.effect
   =naked → stop | effect ×2
@@ -5421,7 +5421,7 @@ ui/desk/Review.tsx
   =part → pct·2 ×2 | share ×2
   =partial → filled
   =pos → value ×2
-  =quick → round·2·floor | min#0:most | min#1:value
+  =quick → min#0:most | min#1:value
   =reached → mark
   =reads → result
   =remaining → max·1
@@ -6173,12 +6173,12 @@ ui/desk/chart/studies.ts
   fit() → round#0:inside
   hma() wma#1 → max·1
 ui/desk/core.tsx
-  .cents → sub#0:round·2·half-up | round#0:sum | sub#1:before
+  .cents → nearest#0:sum | sub#1:before
   .value → value
   .watch → add#0:f | add#0:run
   =Cash → of | says
   =all → equity | inTrading
-  =before → round·2·half-up | round#0:sum
+  =before → nearest#0:sum
   =c → value
   =cash → v
   =compact → v ×2
@@ -6901,14 +6901,14 @@ ui/desk/parts/Ticket.tsx
   =linkKey → size | price | worst | ifStop | ifTarget | ownIfStop | ownIfTarget | aheadIfStop | aheadIfTarget | liquidation | effect | average
   =loss → filled.ifStop | filled | ifStop | ownIfStop
   =none → stop
-  =of → round·2·floor | round#0:mul·floor | mul#0:equity | mul#1:share
+  =of → noBetter#0:mul·floor | mul#0:equity | mul#1:share
   =own → ownIfStop
   =safeOn → p.safeMoney
   =safeOrBillsUnread → p.safeMoney
   =safeSetting → p.safeMoney
   =safeTargetVal → target
   =sizingPx → draft.price | worst | price ×2 | mark ×2
-  =smaller → size | value | round·2·half-up ×2 | round#0:size.amount | round#0:size | round#0:value
+  =smaller → size | value | nearest#0:size.amount | nearest#0:size | nearest#0:value
   =step → mark
   =studyLeverage → leverage
   =ticketLineRank → forced
@@ -6944,16 +6944,16 @@ ui/desk/parts/Ticket.tsx
   Waiting orders at# → leverage
   Worst price → worst
   anchor=<StopHistory → price
-  at → price ×2 | trigger
+  at → trigger | price ×2
   at=<LossLine → stopValue
   change=Take profit price → targetTo
   className=<span → ownIfStop
-  cost=<LossLine → round·2·ceil | abs#0:loss
+  cost=<LossLine → abs#0:loss
   disabled=Maximum order with leverage, after fees % of available as or → free
   eview. Enter a size to review. # waits for a fill#With an ## → fits
   name=<Pair → size
   of=<Cash → fee
-  onChange=<input → target.value | target ×3
+  onChange=<input → target.value | target ×4
   onChange=<select → target.value | target
   onClick=<button → safeBase | fits
   onClick=Maximum order with leverage, after fees % of available as or → div·half-up
@@ -7066,7 +7066,7 @@ ui/desk/parts/plan.ts
   =ref → near | price
   =reference → far
   =sentWith → mul·floor | mul#0:size.amount | mul#0:size | mul#1:mark
-  =setPct → round·2·floor | round#0:most
+  =setPct → noBetter#0:most
   =setting → value
   =shifted → toStep·half-up | toStep#0:v
   =sizeStep → sizeStep
@@ -7080,10 +7080,10 @@ ui/desk/parts/plan.ts
   =usual → equity
   =waits0 → buy | price ×2
   Size · Use steps of# → sizeStep
-  orderValue() sizeTo#0 → round·2·half-up | round#0:mul·half-up | mul#0:free | mul#1:share
-  suggested() → min#0:round·2·floor | max#0:least | min#1:round·0·floor
+  orderValue() sizeTo#0 → noBetter#0:mul·floor | mul#0:free | mul#1:share
+  suggested() → max#0:least | min#1:round·0·floor
   typeSize() orderValue#0 → div·floor | div#0:pct
-  typeSize() sizeTo#0 → round·2·floor | round#0:mul·floor | mul#0:equity | mul#1:div·floor
+  typeSize() sizeTo#0 → noBetter#0:mul·floor | mul#0:equity | mul#1:div·floor
   usePlan() ticketTerms#3 → leverage
   usePlan() useFeed#0 → rest
   usePlan() useLayoutEffect#1 → limit
@@ -8606,11 +8606,11 @@ ui/glass/stage-forms.tsx
   .room → room
   .sizeStep → sizeStep ×2
   .sized → size ×2
-  .stop → stop
+  .stop → stop ×2
   .value → add#0:value | add#1:amount | value ×2
   .word → brings ×2
   =aside → sub#0:after.marginUsed | sub#0:after | sub#1:before.marginUsed | sub#1:before
-  =at → toStep·half-up | toStep#0:mul·half-up | mul#0:from | price | trigger
+  =at → toStep·half-up | toStep#0:mul·half-up | mul#0:from | trigger | price
   =bills → value ×2
   =by → toStep·half-up ×3 | toStep#0:mul·half-up ×3 | mul#0:mark ×3
   =from → trigger
@@ -8636,7 +8636,7 @@ ui/glass/stage-forms.tsx
   =stopAt → stop.trigger | stop
   =sum → amount ×2 | many·8
   =swapSizingPx → worst | price ×2 | mark ×2
-  =targetAt → target.trigger | target | draft.target
+  =targetAt → draft.target | target.trigger | target
   =then → after
   =toCent → toStep#0:x | toStep#2:way
   =usual → usual
@@ -8645,7 +8645,7 @@ ui/glass/stage-forms.tsx
   Exchange() → plain#0:words
   Fee → fee
   Free to use → free | after | before
-  From now: → mul·half-up | mul#1:size
+  From now: → nearest#0:mul·half-up | mul#1:size
   If it fires, # makes#If it gets there, # makes# – → entry | past
   In this trade → margin | after | before
   It cost you # each. → entry
@@ -8673,7 +8673,7 @@ ui/glass/stage-forms.tsx
   of=How much → mul·floor ×2 | mul#0:here | mul#1:k ×2 | mul#0:have
   onClick=<button → safeQuote ×2 | safeBase ×2
   picks=Stop → x
-  placeholder=At or below At or above → mark ×2
+  placeholder=At or below At or above → mark
   taking # away# .still → price ×2
   to #. → price
   to=<Away → price
@@ -8681,7 +8681,7 @@ ui/glass/stage-forms.tsx
   under=Put into this trade Take out of this trade → most
   under=Worth → size
   under=You sell → gets
-  value=Worth → value
+  value=Worth → nearest#0:value
   was=Free to use → before.free | before
   was=In this trade → before.margin | before
   worth → worth
@@ -8953,7 +8953,7 @@ ui/glass/stage-told.ts
   .change → sub#0:open | sub#1:profit | mul·half-up | sub#0:trigger | sub#1:mark | mul#1:size | neg#0:size
   .fee → fee
   .lines → plug | a | week | month
-  .most → most
+  .most → nearest#0:most
   =all → amount | value ×3 | max#0:from | max#1:from | to ×3 | result ×2 | add#0:change | add#0:trade | add#1:coins | add#1:change
   =at → mul·half-up | mul#0:mark | add#1:move
   =away → daily.away
@@ -8985,7 +8985,7 @@ ui/glass/stage-told.ts
   =linesOf → funding | fees
   =loose → most
   =lose → change ×2
-  =loseInAll → change
+  =loseInAll → nearest#0:change
   =loseInCents → round·2·half-up | round#0:v
   =lying → value | amount
   =made → v | digits | abs#0:v
@@ -9026,7 +9026,7 @@ ui/glass/stage-told.ts
   =trades → value ×2
   =u → usual
   =unheard → waits
-  =usd → toFixed·2 | plus
+  =usd → plus
   =v → add#0:fees | add#1:funded | value | cents | c.amount | move
   =w → round·12·half-up | round#0:move
   =waiting → figure
@@ -9372,7 +9372,7 @@ ui/lab/words.ts
   =before → nearest#0:gross
   =cents → adds
   =costsOf → nearest#0:gross | nearest#0:net
-  =dollars → money· | of
+  =dollars → usd· | of
   =exact → of
   =h → max·1
   =inCents → round·2·half-up | round#0:of
@@ -9788,7 +9788,7 @@ ui/phone/finger.tsx
   translate3d(#px, → max·10
 ui/phone/forms.tsx
   # USDC available in → most
-  # USDC → most
+  # USDC → most ×2
   # away → pct·1 | far
   # fired# → many·8 | x
   # liquidation moves to# → risk.before | risk ×2 | risk.after
@@ -9806,19 +9806,19 @@ ui/phone/forms.tsx
   .shares → pct·1 | x
   .sizeStep → sizeStep ×2
   .sized → size ×2
-  .stop → stop
+  .stop → stop ×2
   .value → add#0:value | add#1:adds | value ×2
   =Say → plain#0:words
   =adds → mul·floor | mul#0:mul·floor | mul#0:free | mul#1:share | mul#1:lever
   =all → value
-  =amount → cut#0:mul·floor | mul#0:have | mul#1:share ×2 | round·2·floor | round#0:mul·floor | mul#0:most
-  =amountIs → round·2·floor | round#0:mul·floor | mul#0:most ×2 | mul#1:share ×2 | mul·floor
+  =amount → cut#0:mul·floor | mul#0:have | mul#1:share ×2 | noBetter#0:mul·floor | mul#0:most
+  =amountIs → noBetter#0:mul·floor | mul#0:most ×2 | mul#1:share ×2 | mul·floor
   =automatic → value
   =away → toStep·half-up | toStep#0:mul·half-up | mul#0:mark
   =bills → value ×2
   =far → pct·1 | sub#0:div·half-up | div#0:price | div#1:mark
   =froms → from
-  =give → round·2·floor | round#0:mul·floor | mul#0:base ×2 | mul#1:share ×2 | mul·floor
+  =give → noBetter#0:mul·floor | mul#0:base ×2 | mul#1:share ×2 | mul·floor
   =hasSafeTarget → target ×4
   =lever → leverage
   =loss → filled.ifStop | filled | ifStop | ownIfStop
@@ -9836,12 +9836,12 @@ ui/phone/forms.tsx
   =sizingPx → worst | price ×2
   =stop → stop
   =stopAt → stop.trigger | stop
-  =stuck → plain#0:words
+  =stuck → plain#0:words ×2
   =sub → leverage
   =sum → amount ×2 | many·8 ×2 | x ×2
   =swapSizingPx → worst | price ×2
   =t → target.value | target
-  =targetAt → target.trigger | target | draft.target
+  =targetAt → draft.target | target.trigger | target
   =terms → value.leverage | value ×2
   =then → after
   =usual → equity
@@ -9884,11 +9884,11 @@ ui/phone/forms.tsx
   Your # until now# Your target until now → now
   all # → many·8 | size
   all of # can go → all ×2
-  answer=<GoBar → earns.amount ×2 | s | t | plain#0:words ×6 | gets ×2 | plain#0:problem | brings | after | arrives ×3 | many·8
+  answer=<GoBar → earns.amount ×2 | s | t | plain#0:words ×5 | gets ×2 | plain#0:problem | brings | after | arrives ×3 | many·8
   at=<LossLine → stopAt
   className=<i → earns.amount ×2
   className=<span → earns.amount ×2
-  cost=<LossLine → round·2·ceil | abs#0:loss
+  cost=<LossLine → abs#0:loss
   have=Amount → most
   have=Close → size
   have=You sell → have
@@ -11018,7 +11018,7 @@ ui/sheet/figures.ts
   =s → plain#0:n | plain#1:places | mul·half-up | mul#0:a
   brief() fixed#2 → div·floor | div#0:x
   dollars() money#0 → n
-  dollars() → money·
+  dollars() → usd·
   fixed() String#0 → abs#0:n
   fixed() → round·half-up | round#1:places
   fromNumber() String#0 → abs#0:n
