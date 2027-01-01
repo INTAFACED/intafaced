@@ -110,6 +110,9 @@ it('says what the limit lets go before a supplier bill meets it, and leads to th
   // 120 of 151 is well within it, and 120 of 150 isn't.
   expect(draw([], form('INV-204'), at('151'))).not.toContain('limit');
   expect(draw([], form('INV-204'), at('150'))).toContain(words);
+  // The wallet has more than that, so the way to the limit stands over the form already.
+  expect(box.querySelector('.pay-limit button')).toBeNull();
+  draw([], form('INV-204'), { ...at('150'), most: '150' });
   act(() => box.querySelector<HTMLButtonElement>('.pay-limit button')!.click());
   expect(leave).toHaveBeenCalledWith({ room: 'more', part: 'limits' });
   // Nobody has said that there is one.
