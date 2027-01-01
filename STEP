@@ -1,4 +1,0 @@
-await page.getByRole('button',{name:'The whole trade',exact:true}).filter({visible:true}).first().click();
-await kit.wait(2500);
-await t.snap('mac-deal');
-print(await page.getByText('Your note').filter({visible:true}).count());
