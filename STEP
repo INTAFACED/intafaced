@@ -1,4 +1,8 @@
-const show = (n) => JSON.stringify(kit.phone().slice(n).map((x) => [x.title, x.quiet?.body]));
-const before = kit.phone().length; const wait = async (n, s) => { for (let i = 0; i < s; i++) { if (kit.phone().length >= n) return; await new Promise((r) => setTimeout(r, 1000)); } };
-await kit.price('BTC', 56700); await wait(before + 1, 75); print('at 56700: ' + show(before));
-await t.snap('n5');
+const show = (n) => JSON.stringify(kit.phone().slice(n).map((x) => [x.kind, x.title, x.body, x.href]));
+const { execFileSync } = await import('node:child_process');
+const pid = Number(/pid=(\d+)/.exec(execFileSync('bash', ['-c', 'ss -ltnp | grep ":' + kit.here.exchange.split(':').pop() + ' "']).toString())[1]);
+globalThis.exchangePid = pid; const before = kit.phone().length; globalThis.beforeBlind = before;
+process.kill(pid, 'SIGSTOP');
+await kit.clock(new Date(Date.now() + 16 * 60000).toISOString());
+for (let i = 0; i < 80 && kit.phone().length === before; i++) await new Promise((r) => setTimeout(r, 1000));
+print('silent exchange: ' + show(before) + ' pid ' + pid);
