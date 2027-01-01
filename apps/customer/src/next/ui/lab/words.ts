@@ -176,7 +176,7 @@ export function whyWords(r: Pick<LabResult, 'net' | 'gross' | 'trades'>): string
 /** Nobody begins on the first day of a test. So this says what the same idea did for whoever came later, and how often it helped or hurt them. */
 export function startWords(r: Pick<LabResult, 'starts' | 'start' | 'end' | 'skipped'>, test: Pick<LabTest, 'from' | 'until'>): string {
   const s = r.starts;
-  if (s === 'old') return 'This test was made before the lab looked at that. Test it again to see.';
+  if (s === 'old') return 'This backtest predates the check. Run a new backtest.';
   if (!s) {
     const days = Math.floor((test.until - test.from) / 86_400_000);
     if (days < 60) return `Nobody can tell from only ${countOf(days, 'day')}.`;

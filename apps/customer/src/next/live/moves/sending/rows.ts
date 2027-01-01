@@ -298,6 +298,7 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
       amount: one.amount,
       fee: one.fee,
       arrives,
+      ...(one.by === null ? {} : { weSend: true as const }),
       from: { where: start },
       to: to === null ? { where: there } : { where: 'somebody', address: to, name: called },
       startedAt: one.at,

@@ -83,7 +83,7 @@ export async function signBack(app: App, who: Who, { id, signatures }: { id: str
       throw over('This took too long. Start again.');
     await notFrozen(app, [who.id]);
     const { promises } = app;
-    if (promises?.told === false) throw unseen();
+    if (promises && !(await promises.hears())) throw unseen();
     let no: bigint | null = null;
     const good = await fitting([back], signatures, (p) => app.network.payData(termsOf(p)));
     await withMoney(app, termsOf(back).from, async (tx, enough) => {
