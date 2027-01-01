@@ -5170,6 +5170,11 @@ ui/columns/leaves.ts
   .gaps → value
   .places → value
   =all → money.mayLeave
+  =here → here
+  =isWayIn → value
+  =keeps → value.keeps | value
+  =kept → add#0:amount | add#1:amount
+  =over → sub#0:rest | sub#1:mayLeave
   =rest → sub#0:value | add#1:amount
   =silent → amount
   Can leave now .amount → mayLeave
@@ -8747,12 +8752,15 @@ ui/glass/money-picture.tsx
   Held() cash#0 → amount ×2
   Held() map#0 → many·5
   Move $# from your wallet to spending# → x
+  On ## → value
   One coin# coins# . Only dollars can leave → amount
   Send to # → address
   Vessel() cash#0 → value
+  You can pay it by name, free → amount ×2
   amount=<Held → amount
   aside=<Vessel → amount ×2
   size=<Coin → size ×2
+  title=<p → needs
   …What lies here can’t be read right now. It is still yours: o → needs
   …in 24h → made
   …nothing yet once# times# , ## → address
@@ -9980,6 +9988,9 @@ ui/pay/glass.tsx
   …For → x.amount
   …Your wallet asks times, once for each payment. → waits | most
   …of # is in# They ask for this → got | amount
+ui/pay/here.ts
+  useAsksMe() filter#0 → cut
+  useAsksMe() useKnown#0 → elsewhere
 ui/pay/lines.tsx
   .flexGrow → amount
 ui/pay/phone.tsx
@@ -11567,6 +11578,8 @@ ui/rooms/pay/bring.tsx
   onBlur=Amount to receive in your wallet → left
   value=Amount to receive in your wallet → value
   …available → most
+ui/rooms/pay/camera.tsx
+  =ratio → min·1 | max#0:videoWidth | max#1:videoHeight
 ui/rooms/pay/flowing.tsx
   # left after this. → sub#0:most | sub#1:leaves
   .amount → amount
@@ -11607,6 +11620,8 @@ ui/rooms/pay/phone.tsx
   Receive money → sum
 ui/rooms/pay/shop-pay.tsx
   # is on its way from Tradi → arrives
+  .warned → usual
+  =code → target.value | target
   =here → elsewhere
   =ready → lost
   From Spending → sub#0:costs | sub#1:missing
@@ -11616,6 +11631,8 @@ ui/rooms/pay/shop-pay.tsx
   Only # more can leave Spending → nowLeft
   Spending is # short. → lacks
   You pay → costs
+  is known here by the number ending in → usual
+  onChange=<input → target.value | target
   onChange=Amount in rupiah → target.value | target
   onClick=<button → leaves
   …Hide code Show code to scan → about
@@ -11698,6 +11715,17 @@ ui/rooms/savings/words.ts
   earned() cash#0 → neg#0:of | noBetter#0:of
   nextSays() cash#0 → amount
   nextSays() parse#0 → from
+ui/rooms/shop/shop.tsx
+  # given back → refunded
+  =asked → closed
+  =sure → lost
+  Back to the bill · → sub#0:minor | sub#1:paid
+  Newest today Today , by you → sub#0:came | sub#1:back
+  onChange=<input → target.value ×3 | target ×3
+  onChange=Amount in rupiah → target.value | target
+  received# given back# cancelled not paid yet → by
+ui/rooms/shop/staff.tsx
+  onChange=<input → target.value ×2 | target ×2
 ui/rooms/till/counter.tsx
   =amount → typed
   Show code for# → amount
@@ -11738,6 +11766,9 @@ ui/rooms/till/sale.tsx
   …back in Spending back in your wallet returned → back
   …going back → backComing
   …more is coming in for this sale. → amount
+ui/rooms/till/ticket.tsx
+  Ticket() cash#0 → amount
+  onFocus=Payment link → target
 ui/safe/picture.tsx
   .insetInlineStart → from
   .price → market | price
@@ -12259,7 +12290,7 @@ ui/columns/kit.tsx → 13 | 20
 ui/columns/landed.ts → 2 | 0
 ui/columns/last-home.ts → 0 | 1
 ui/columns/last-trades.ts → 1 | 2
-ui/columns/leaves.ts → 1 | 4
+ui/columns/leaves.ts → 1 | 5
 ui/columns/left.ts → 1 | 0
 ui/columns/lists.tsx → 0 | 8
 ui/columns/made.ts → 2 | 0
@@ -12402,7 +12433,7 @@ ui/glass/markets.tsx → 10 | 14
 ui/glass/money-bills.tsx → 12 | 12
 ui/glass/money-form.tsx → 2 | 18
 ui/glass/money-lately.tsx → 0 | 4
-ui/glass/money-picture.tsx → 0 | 9
+ui/glass/money-picture.tsx → 0 | 11
 ui/glass/money-routes.tsx → 4 | 1
 ui/glass/money.tsx → 15 | 5
 ui/glass/palette.tsx → 0 | 8
@@ -12503,7 +12534,7 @@ ui/rooms/get-paid/says.ts → 0 | 2
 ui/rooms/get-paid/trading.tsx → 0 | 5
 ui/rooms/pay/bring.tsx → 1 | 1
 ui/rooms/pay/laptop.tsx → 0 | 1
-ui/rooms/pay/parts.tsx → 18 | 11
+ui/rooms/pay/parts.tsx → 19 | 11
 ui/rooms/pay/phone.tsx → 2 | 2
 ui/rooms/pay/shop-pay.tsx → 0 | 14
 ui/rooms/pay/state.ts → 8 | 11
@@ -12513,6 +12544,7 @@ ui/rooms/savings/laptop.tsx → 1 | 1
 ui/rooms/savings/parts.tsx → 3 | 6
 ui/rooms/savings/phone.tsx → 1 | 1
 ui/rooms/savings/words.ts → 0 | 4
+ui/rooms/shop/shop.tsx → 0 | 5
 ui/rooms/till/dollars.tsx → 0 | 2
 ui/rooms/till/sale.tsx → 21 | 15
 ui/safe/picture.tsx → 1 | 7
