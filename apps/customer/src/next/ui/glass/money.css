@@ -2035,8 +2035,13 @@
   .money .hand:has([data-to='address']) > .m-hand ~ * {
     display: none;
   }
-  .money .hand:has([data-to='address']) > .m-hand {
-    flex: 1;
+  .money .hand:has([data-to='address']) > .m-hand.m-hand {
+    flex: 1 1 0;
+  }
+}
+@media (max-height: 800px) {
+  .money [data-to='address'] .m-chips {
+    display: none;
   }
 }
 .money .m-whom {
@@ -2044,10 +2049,12 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+  margin-top: 10px;
   & button {
-    font: inherit;
+    flex: none;
     font-size: 11.5px;
     font-weight: 560;
+    white-space: nowrap;
     color: var(--w1);
   }
 }
