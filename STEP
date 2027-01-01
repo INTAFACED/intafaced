@@ -1,11 +1,7 @@
-await page.getByRole('button', { name: /^Pay \$4\.20/ }).click(); await page.waitForTimeout(2500);
-await t.snap('a-pay-request');
-await globalThis.hold(page); await page.waitForTimeout(8000);
-await t.snap('a-paid-request');
-const a = await page.locator('body').innerText();
-await page.getByRole('button', { name: 'Back', exact: true }).click().catch(()=>{}); await page.waitForTimeout(1000);
-// split
-await page.getByRole('button', { name: /^Split a bill/ }).first().click(); await page.waitForTimeout(1500);
-await t.snap('a-split');
+await page.getByPlaceholder('0', { exact: true }).fill('10.01');
+await page.getByText('trader_28e5f965ad7c', { exact: true }).first().click();
+await page.getByPlaceholder('Dinner').fill('dinner');
+await page.waitForTimeout(1500);
+await t.snap('a-split-filled');
 const s = await page.locator('body').innerText();
-return { paid: a.slice(a.lastIndexOf('Back')).slice(0,300), split: s.split('To an address')[1]?.slice(0,400) ?? s.split('Add money')[1]?.slice(0,400), ph: await page.locator('input:visible').evaluateAll(x => x.map(e => e.placeholder)) };
+return { split: s.split('The whole bill')[1]?.slice(0,400) };
