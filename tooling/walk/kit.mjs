@@ -12,8 +12,6 @@ export const HOST = `app.${ZONE}`;
 /** The name a page beside the app has here. */
 /** Where the pretend web shop stands. */
 export const WEB_SHOP = 'http://127.0.0.1:8099';
-/** The pretend Telegram (telegram.mjs). `/practice_bot` there is this person's chat with our bot. */
-export const TELEGRAM = 'http://127.0.0.1:8098';
 export const nameHere = (text) => text.replaceAll('beta.intafaced.com', HOST).replaceAll('.intafaced.com', `.${ZONE}`);
 export const PUBLIC = `https://${HOST}`;
 export const LONG = 60_000;

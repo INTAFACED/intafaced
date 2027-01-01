@@ -10,7 +10,6 @@ import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as kit from './kit.mjs';
-import { pretendTelegram } from './telegram.mjs';
 
 const IDLE_MIN = 15;
 const STEP_MIN = 9;
@@ -41,8 +40,6 @@ async function settings() {
     LOCAL_STACK_PARTNER_DESK_URL: `http://127.0.0.1:${ROOMS.find((room) => room.service === 'svc-partner-desk').port}`,
     // No message leaves this machine: what a phone would get is written down, and `kit.phone()` reads it.
     NOTIFY_PUSH_TEST_OUTBOX: path.join(process.env.LOCAL_STACK_STATE, 'push-outbox.log'),
-    // And what a Telegram chat would get is on the pretend Telegram's own page (`kit.TELEGRAM`).
-    LOCAL_STACK_TELEGRAM_API: kit.TELEGRAM,
     NOTIFY_PUSH_PUBLIC_KEY: createECDH('prime256v1').generateKeys('base64url'),
   };
   delete env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS;
@@ -224,7 +221,6 @@ async function stand() {
   Object.assign(kit.here, { sha: start.app, state: env.LOCAL_STACK_STATE, exchange: `http://127.0.0.1:${STACK_PORTS['test-venue']}` });
   kit.here.rooms = await rooms(env.LOCAL_STACK_STATE, start.app).catch((e) => (console.log(kit.why(e)), {}));
   Object.assign(kit.here, await door(STACK_PORTS, kit.here.rooms));
-  await pretendTelegram(Number(new URL(kit.TELEGRAM).port));
   const wallets = new Set();
   const answer = async (name, work) => {
     const dir = path.join(root, name);
