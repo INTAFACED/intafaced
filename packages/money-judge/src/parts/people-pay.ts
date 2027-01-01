@@ -368,7 +368,13 @@ export class PeoplePay implements Part {
       const asked = this.book.world.newest;
       const fresh = this.book.presses(deals);
       const isNew = 'payNow' in what.body;
-      if (isNew) for (const d of deals) [d.held, d.agreed] = [null, null];
+      if (isNew)
+        for (const d of deals) {
+          // What a freeze kept back was agreed to before, and its money stays kept for it. So it is no new promise that a lower limit since then could stop,
+          // unless they turned everything off in between: that ends what was kept.
+          const isKept = d.agreed !== null && !this.book.wardOf(who).off.between(d.agreed.from, Date.now()).includes(true);
+          [d.held, d.agreed] = [null, isKept ? d.agreed : null];
+        }
       let press: Press | undefined;
       const done = (heard: Heard) => {
         // It is written down, and whoever keeps the promises hasn't said yes yet: that can still become a no.
