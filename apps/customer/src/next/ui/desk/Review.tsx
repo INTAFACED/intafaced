@@ -278,6 +278,7 @@ function Details({ sealed, sums }: { sealed: Reviewed; sums: ShownOpenSums }) {
           {v.value && <Pair name="Order value">{cash(v.value)}</Pair>}
         </>
       )}
+      {d.do === 'close' && d.lasts === 'maker only' && <Pair name="Fill">Post only</Pair>}
       {d.do === 'ladder' && (
         <>
           <Pair name="Limit orders">

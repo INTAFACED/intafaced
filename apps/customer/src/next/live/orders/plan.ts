@@ -395,7 +395,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
     (when !== null ? whenWords(order, when, coin) : null) ??
     (order.type === 'market'
       ? `${buys} ${shown(order.size)} ${coin} at market, ${order.side === 'buy' ? 'at no more' : 'at no less'} than ${shown(order.price)}.`
-      : `${buys} ${shown(order.size)} ${coin} at ${shown(order.price)} or better${intent.timeInForce === 'ALO' ? ', post only: the exchange turns it down if it would trade at once' : ''}.`);
+      : `${buys} ${shown(order.size)} ${coin} at ${shown(order.price)} or better${intent.timeInForce === 'ALO' ? POST_WORDS : ''}.`);
   const sooner = goesFirst(draft, f);
   if ('refused' in sooner) return { ok: false, refusal: sooner };
   const { steps, wanted, keeps } = sooner;
@@ -579,6 +579,7 @@ export const waitsThere = (when: string, exits: readonly ExitLeg[]): Pick<OrderI
   trigger: { price: when, source: 'mark', role: 'stop_loss' },
   ...(exits.length > 0 ? { exitsOnFill: exits.map(([role, price]) => ({ role, price: canonical(price), source: 'mark' })) } : {}),
 });
+const POST_WORDS = ', post only: the exchange turns it down if it would trade at once';
 /** The order as the exchange holds it until the price gets there. */
 const whenWords = (
   { side, type, size, price }: Pick<OpenOrder, 'side' | 'type' | 'size' | 'price'>,
@@ -630,7 +631,7 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
   };
   const limit = draft.kind === 'limit';
   const how = limit
-    ? `at ${shown(order.price)} or better`
+    ? `at ${shown(order.price)} or better${order.lasts === 'ALO' ? POST_WORDS : ''}`
     : `at market, ${order.side === 'sell' ? 'at no less' : 'at no more'} than ${shown(order.price)}`;
   const close = order.whole
     ? `Close all of your ${coin} ${position.side}, ${shown(order.size)} ${coin}, ${how}.`
