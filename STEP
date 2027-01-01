@@ -1,7 +1,6 @@
 t = await open('phone'); page = t.page;
-await page.keyboard.press('Escape'); await t.go('/money'); await page.waitForTimeout(2000);
-await page.getByText('set aside ›', {exact:false}).last().click(); await page.waitForTimeout(4000);
-await t.snap('p-payday3');
-const d = page.getByRole('dialog');
-if (await d.count()) print((await d.first().innerText()).slice(0,900).replace(/\n+/g,' | ')); else print((await page.locator('body').innerText()).slice(-900));
-print(String(await kit.pressable(page)).slice(0,600));
+await page.getByRole('button', { name: 'Cancel bill' }).click(); await page.waitForTimeout(3000);
+await t.snap('p-cancel-review');
+const yes = page.getByRole('button', { name: /^(Confirm|Yes|Cancel it|Cancel bill)/ }).last(); if (await yes.isVisible()) { await yes.click(); await page.waitForTimeout(5000); }
+await t.snap('p-cancel-done');
+const b = await page.locator('body').innerText(); const i = b.indexOf('Comes in'); print(b.slice(0,400).replace(/\n+/g,' | ')); print(b.slice(i, i+500).replace(/\n+/g,' | '));
