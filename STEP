@@ -1,8 +1,7 @@
 const dlg = page.getByRole('dialog').last();
-await dlg.getByLabel('Bill name').fill('Rent');
-await dlg.getByLabel('Bill in dollars').fill('300');
-await dlg.getByLabel('Due date (UTC)').fill('2027-01-12');
-await dlg.getByRole('button',{name:'Review bill'}).click(); await page.waitForTimeout(3000);
-await t.snap('l-bill-review');
-const txt = await dlg.innerText();
-return txt.slice(0,1800) + '\n--\n' + (await dlg.getByRole('button').allInnerTexts()).join(' | ');
+await dlg.getByRole('button',{name:'Back'}).click(); await page.waitForTimeout(1500);
+const seen=[]; const on = async r => { if (/bill|bank|preview|quote/i.test(r.url())) { let b=''; try{b=(await r.text()).slice(0,400)}catch{} seen.push(r.status()+' '+r.url().split('/').slice(3).join('/').slice(0,120)+' '+b) } };
+page.on('response', on);
+await dlg.getByRole('button',{name:'Review bill'}).click(); await page.waitForTimeout(6000);
+page.off('response', on);
+return (await dlg.innerText()).split('Review bill').pop().slice(0,600) + '\nNET\n' + seen.join('\n');
