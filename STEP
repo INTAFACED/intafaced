@@ -1,4 +1,2 @@
-await page.goto('/money'); await page.waitForTimeout(6000);
-print((await page.evaluate(()=>(document.body.innerText.match(/Spending[^]{0,200}/)||[''])[0].replace(/\n/g,' '))));
-const o=await page.evaluate(()=>[...document.querySelectorAll('button')].filter(x=>/pay yourself|payday|friday|rent|bill/i.test(x.innerText)).map(x=>x.className+'|'+x.innerText.replace(/\n/g,' ').slice(0,80)));
-print(JSON.stringify(o)); await t.snap('money');
+const o=[]; page.on('response', async r=>{ if(/payday|automation|schedule|orders/i.test(r.url())) { let b; try{b=await r.text()}catch(e){b=''} o.push(r.status()+' '+r.url().slice(-90)+' '+b.slice(0,300)) }});
+await page.goto('/money'); await page.waitForTimeout(7000); print(o.join('\n'));
