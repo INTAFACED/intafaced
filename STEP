@@ -1,0 +1,14 @@
+const P = page; 
+const F = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
+const sq = (l) => kit.squash(l);
+const ex = async (w = t) => { const b = await kit.venueBook(w.user ?? user); const s=(o)=>JSON.stringify(o,(k,v)=>['venueId','owner','subAccount','account'].includes(k)?undefined:v);
+  return 'POS ' + b.positions.map((p) => s(p)).join('\n    ') + '\nORD ' + b.orders.map((o) => s(o)).join('\n    ') + '\nFREE ' + (await kit.venueMoney(w.user ?? user)); };
+const form = (c) => P.getByRole('form', { name: `Order for ${c}-PERP`, exact: true });
+const dlg = () => P.getByRole('dialog').last();
+const err = async (what, f) => { try { const r = await f(); print('OK ' + what + ': ' + (r ?? '')); return r; } catch (e) { print('ERR ' + what + ': ' + String(e.message).slice(0, 700)); await t.snap('err-' + what.replace(/\W+/g, '-').slice(0, 40)).catch(() => {}); } };
+const size = (w = 1710, h = 980) => P.setViewportSize({ width: w, height: h });
+await size(); await t.go('/trade/futures'); await t.settle();
+await err('limit', () => t.long('ETH', 600, { limit: 2900, stop: 2800, target: 3300, leverage: 3 }));
+print(await ex());
+await err('ladderkey', async () => { await F.windowsAway(P); await P.keyboard.press('Shift+L'); await P.waitForTimeout(800); return sq(dlg()); });
+await t.snap('ladder');
