@@ -1,0 +1,5 @@
+print(await t.out('3677.506294'));
+await page.goto(new URL('/more/limits', page.url()).href);
+await page.waitForTimeout(4000);
+print(page.url(), (await page.locator('body').innerText()).slice(0, 900));
+await t.snap('limits');
