@@ -1,7 +1,6 @@
 const txt = async (w, sel='body') => print('## ' + w + ': ' + (await page.locator(sel).last().innerText()).replace(/\n+/g,' | ').slice(0,2600));
 await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-print(JSON.stringify(await t.long('BTC', 20000, { stop: 30000, leverage: 20, send: false }).catch(e => 'ERR '+e.message.slice(0,700))));
+for (const q of ['add 500 margin to btc', 'what if btc falls 10%', 'btc liquidation price', 'am i safe']) { await page.keyboard.press('Escape'); await t.ask(q).catch(e=>print(e.message)); await txt(q,'[role=dialog]').catch(()=>{}); }
 await page.keyboard.press('Escape');
-print(JSON.stringify(await t.long('BTC', 20000, { stop: 48000, leverage: 20 }).catch(e => 'ERR '+e.message.slice(0,700))));
-await t.ask('what if btc falls 10%'); await txt('whatif','[role=dialog]');
-await t.snap('whatif');
+await t.go('/you').catch(e=>print(e.message.slice(0,200))); await txt('you','main');
+await t.both('/you');
