@@ -1,8 +1,8 @@
-await page.getByRole('button', { name: 'Hold to sell all of your BTC' }).click({ delay: 1400 }); await page.waitForTimeout(4000);
-print('SOLD', (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-500)); await t.snap('sold');
-const got = [];
-page.on('response', async (r) => { if (/together|fills/.test(r.url())) { try { for (const m of (await r.text()).matchAll(/\{"fillId"[^{}]*\}/g)) got.push(m[0]); } catch {} } });
-await page.goto('about:blank'); await page.goto(kit.PUBLIC + '/activity'); await page.waitForTimeout(5000);
-for (const g of [...new Set(got)]) { const f = JSON.parse(g); print(f.symbol, f.side, f.price, f.amount, f.role, 'venue', f.venueFee, 'ours', f.builderFee, f.feeAsset); }
-await t.snap('activity');
-print('ACT', (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1600));
+await page.goto('about:blank'); await page.goto(kit.PUBLIC + '/money'); await page.waitForTimeout(3500);
+for (const name of ['Save it as a file', 'Tax reports']) {
+  const dl = page.waitForEvent('download', { timeout: 9000 }).catch(() => null);
+  await page.getByRole('button', { name }).first().click().catch((e) => print(name, e.message.slice(0, 80)));
+  const d = await dl;
+  if (d) { const fs = await import('node:fs'); const txt = fs.readFileSync(await d.path(), 'utf8'); print(name, d.suggestedFilename(), '\n' + txt.slice(0, 2500)); }
+  else { await t.snap(name.replace(/ /g, '-')); print(name, 'opened:', (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-900)); await page.keyboard.press('Escape'); await page.waitForTimeout(600); }
+}
