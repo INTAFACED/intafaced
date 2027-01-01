@@ -196,7 +196,7 @@ it('keeps what was sold before the shop was opened where the owner finds it, and
   // A cashier reads nothing of it, and a service that doesn't say where a sale was made isn't guessed for.
   for (const [is, all] of [
     [{ ...full, me: 'Made' }, came],
-    [full, came.map(({ till: _, ...rest }) => rest)],
+    [full, came.map((each) => ({ ...each, till: undefined }))],
   ] as const) {
     const page = await draw('', { day: async () => is }, '', all);
     expect(page.text()).not.toContain('Before you opened');
