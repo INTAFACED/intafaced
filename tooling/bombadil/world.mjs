@@ -89,9 +89,9 @@ export async function world({ kit, owner, cookies, kept, plant = null, keys = pa
    * The cookies of the one sign-in all runs share, as a browser would hold them by now: the key that trades belongs to this sign-in, and each answer may
    * bring a newer cookie. Signing in again would end every run at "Allow trading".
    */
-  const jar = new Map(cookies.map((c) => [c.name, `${c.name}=${c.value}; Path=${c.path}; Secure; SameSite=${c.sameSite ?? 'Lax'}${c.httpOnly ? '; HttpOnly' : ''}`]));
+  const jar = new Map(cookies.map((c) => [`${c.name} ${c.path}`, `${c.name}=${c.value}; Path=${c.path}; Secure; SameSite=${c.sameSite ?? 'Lax'}${c.httpOnly ? '; HttpOnly' : ''}`]));
   const keep = (set) => {
-    for (const one of [].concat(set ?? [])) jar.set(one.slice(0, one.indexOf('=')), one);
+    for (const one of [].concat(set ?? [])) jar.set(`${one.slice(0, one.indexOf('='))} ${/;\s*path=([^;]+)/i.exec(one)?.[1] ?? '/'}`, one);
   };
 
   const calm = () => now.sky === null && !now.lose && !now.never && Date.now() > now.until;
