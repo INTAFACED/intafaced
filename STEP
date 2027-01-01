@@ -1,5 +1,4 @@
-await page.waitForTimeout(60000);
-await t.ask('borrow');
-await page.waitForTimeout(1500);
-await t.snap('07-ask-borrow');
-return (await kit.pressable(page)).slice(0,900);
+await page.keyboard.press('Enter');
+await page.waitForTimeout(4000);
+await t.snap('08-borrow');
+return [(await page.locator('body').innerText()).slice(-2500), await kit.pressable(page)];
