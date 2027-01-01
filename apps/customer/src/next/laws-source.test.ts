@@ -7661,6 +7661,7 @@ ui/desk/parts/Ticket.tsx
   =booked → heard.limit
   =carryOut → amount | stop | div·half-up
   =does → words
+  =equity → a.equity
   =fresh → after
   =ifStop → ownIfStop
   =ifTarget → makes ×2
@@ -7669,6 +7670,7 @@ ui/desk/parts/Ticket.tsx
   =none → stop
   =of → noBetter#0:mul·floor | mul#0:equity | mul#1:share
   =own → ownIfStop
+  =part → stops
   =safeOn → p.safeMoney
   =safeOrBillsUnread → p.safeMoney
   =safeSetting → p.safeMoney
@@ -7699,6 +7701,7 @@ ui/desk/parts/Ticket.tsx
   Mark → mark ×2
   None at size → room | trigger
   Now → before.free | before
+  OrderTicket() useEffect#0 → stops ×2
   Spread# → inAndOut.spread
   Take profit .set → targetTo
   Take profit → trigger
@@ -7720,6 +7723,7 @@ ui/desk/parts/Ticket.tsx
   disabled=Maximum order with leverage, after fees % of available as or → free
   mark=<SpreadField → quote.mark
   name=<Pair → size
+  of equity → of
   of=<Cash → fee
   onChange=<input → target.value | target ×4
   onChange=<select → target.value | target
@@ -10843,6 +10847,7 @@ ui/phone/forms.tsx
   =inDollars → mul·floor | mul#0:amount
   =lever → leverage
   =loss → filled.ifStop | filled | ifStop | ownIfStop
+  =lossIs → sum
   =m → risk
   =mark → mark ×5
   =mine → amount
