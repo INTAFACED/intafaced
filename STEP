@@ -1,0 +1,13 @@
+const say = (x, n = 1100) => (x || 'NONE').replace(/\s*\n+\s*/g, ' | ').slice(0, n);
+const go = async (name, f) => { try { await f(); } catch (e) { print('FAIL', name, String(e).slice(0, 260)); } };
+page.setDefaultTimeout(6000);
+const form = () => page.evaluate(() => [...document.querySelectorAll('.ticket')].filter((e) => e.offsetParent).map((f) => f.innerText).join(' ## '));
+const pops = () => page.evaluate(() => [...document.querySelectorAll('dialog[open], [role=dialog], [popover]:popover-open, [role=menu], [role=listbox]')].filter((e) => e.innerText.trim() && e.offsetParent !== null || e.matches?.(':popover-open')).map((e) => e.innerText).filter((x) => x.trim()).join(' ### '));
+await page.goto('/trade/futures'); await page.waitForTimeout(7000);
+print('NEW TICKET', say(await form()));
+await go('details', async () => { await page.getByText('Details', { exact: true }).click(); await page.waitForTimeout(500); print('DETAILS', say(await form())); });
+await go('limit', async () => { await page.getByText('Limit', { exact: true }).first().click(); await page.waitForTimeout(500); print('LIMIT', say(await form())); await t.snap('n-limit'); });
+await go('order kinds', async () => { print('TICKET BUTTONS', say(await page.evaluate(() => [...document.querySelectorAll('.ticket button, .ticket [role=tab], .ticket select')].map((b) => (b.ariaLabel || b.innerText || b.title)).join(' ; ')), 1500)); });
+await go('take profit', async () => { await page.getByText(/^\+ Take profit$/).first().click(); await page.waitForTimeout(600); print('TP', say(await form())); });
+await go('ladder', async () => { await page.getByText(/\+ Ladder/).first().click(); await page.waitForTimeout(600); print('LADDER', say(await form())); await t.snap('n-ladder'); });
+for (const w of ['stop entry', 'long btc 1000 if it breaks 61000', 'buy btc above 61000', 'take profit in parts btc', 'spread', 'ladder']) await go(w, async () => { await page.keyboard.press('Escape'); await page.keyboard.press('ControlOrMeta+k'); await page.waitForTimeout(400); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type(w); await page.waitForTimeout(1600); print('ASK', w, '=>', say(await page.evaluate(() => { let e = document.activeElement; while (e.parentElement && e.innerText?.length < 60) e = e.parentElement; return e.innerText; }), 500)); });
