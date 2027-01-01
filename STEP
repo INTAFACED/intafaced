@@ -1,6 +1,6 @@
 const text = async (n=1500) => (await page.locator('body').innerText()).slice(0,n);
 const buttons = async () => (await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,1500);
-await page.getByRole('button', { name: /^Scan a shop/ }).click();
-await page.waitForTimeout(6000);
-await t.snap('l-scan');
-return page.url() + '\n' + (await text(1800)).slice(100) + '\n---\n' + await buttons();
+await page.getByRole('button', { name: /^Show all/ }).click();
+await page.waitForTimeout(1500);
+const s = await text(4000);
+return s.slice(s.indexOf('Cancel'), s.indexOf('Payment options'));
