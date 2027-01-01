@@ -1,5 +1,7 @@
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+print(await t.out(300).catch((e) => 'OUT ' + e.message));
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(6000);
 await page.setViewportSize({ width: 1710, height: 980 });
-await t.snap('02b-desk');
-await t.go('/'); await page.waitForTimeout(3000); await t.snap('03-home-tight');
-await t.go('/money'); await page.waitForTimeout(3000); await t.snap('04-money-tight');
-print(await t.ask('can i walk away')); await t.snap('05-walk-tight');
+await page.waitForTimeout(1500);
+await t.snap('06-desk-late');
+print(await page.locator('table.openPositions').innerText());
