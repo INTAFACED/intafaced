@@ -1,12 +1,8 @@
-await t.safe(8000);
-const sizes = { laptop: t, phone: await home('phone') };
-for (const [name, one] of Object.entries(sizes)) {
-  for (const room of ['/home', '/money', '/pay']) {
-    await one.go(room);
-    await one.page.waitForTimeout(3500);
-    const text = (await one.page.locator('body').innerText()).replace(/\s+/g, ' ');
-    const hits = [...text.matchAll(/(Dollars in your wallet \S+|You can spend( now)? \S+|[^.]{0,20}is there in all\.[^.]*\.\d\d[^.]*|\S+ (has left the exchange|is outside trading)[^.]*\.\d\d[^.]*short|Your safe money is \S+ short|[^ ]* of (it|your safe money) is still in trading|\S+ arrives|Move \S+ out|Dollars in trading \S+|All (of it is )?in your wallet)/g)].map((m) => m[0]);
-    print(name, room, JSON.stringify([...new Set(hits)]));
-    await one.snap(`${name}-${room.slice(1)}`);
-  }
+for (const [name, one] of Object.entries({ laptop: t, phone: await home('phone') })) {
+  await one.page.goto(new URL('/my/pay', one.page.url()).href);
+  const note = one.page.getByText('is there in all').filter({ visible: true }).first();
+  await note.waitFor({ timeout: 25000 }).catch(() => print('no sentence'));
+  await one.page.waitForTimeout(1500);
+  print(name, one.page.url(), (await note.innerText().catch(() => '')).replace(/\s+/g, ' '));
+  await one.snap(`${name}-pay-room`);
 }
