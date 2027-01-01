@@ -1,5 +1,4 @@
-await page.getByRole('button',{name:/^Move \$8,50/}).first().click();
-await t.draws?.(5);
-await t.snap('n-rent-review');
-const x=await page.evaluate(()=>[...document.querySelectorAll('dialog[open],[role=dialog]')].filter(e=>e.offsetParent!==null&&e.innerText.trim()).map(e=>e.innerText.replace(/\n+/g,' | ').slice(0,700)));
-return JSON.stringify(x);
+await page.keyboard.press('Enter');
+await t.draws?.(8);
+await t.snap('n-rent-review2');
+return (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900);
