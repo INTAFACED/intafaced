@@ -1245,7 +1245,17 @@ export function handsOff(paths, now = Date.now()) {
     } catch {
       continue; // nobody was on in that hour
     }
-    for (const [, ms] of rows.matchAll(/"endMs":(\d+)/g)) if (Number(ms) <= now) last = Math.max(last, Number(ms));
+    for (const line of rows.split('\n')) {
+      let row;
+      try {
+        row = JSON.parse(line);
+      } catch {
+        continue; // an empty line, or one still being written
+      }
+      // `handMs` is null where a page only reported by itself. A row from before it existed counts whole.
+      const ms = row.handMs === undefined ? row.endMs : row.handMs;
+      if (ms && ms <= now) last = Math.max(last, ms);
+    }
   }
   return last + HANDS_OFF_MS > now ? last + HANDS_OFF_MS : null;
 }

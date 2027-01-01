@@ -15,9 +15,11 @@ CREATE TABLE bank.shop_lines (
   day date NOT NULL REFERENCES bank.shop_days(day),
   minor bigint NOT NULL,
   at_ms bigint NOT NULL,
-  PRIMARY KEY (ref, kind)
+  seq bigint NOT NULL,
+  PRIMARY KEY (day, seq)
 );
-CREATE INDEX shop_lines_of_day ON bank.shop_lines(day);
+CREATE INDEX shop_lines_by_number ON bank.shop_lines(ref, kind, seq);
 COMMENT ON COLUMN bank.shop_days.day IS 'a day in Jakarta, as the partner counts it';
 COMMENT ON COLUMN bank.shop_days.closed_ms IS 'null while a single rupiah is unexplained';
+COMMENT ON COLUMN bank.shop_lines.seq IS 'its place in the partner''s book: one number can stand there twice, and that has to be seen';
 COMMENT ON COLUMN bank.shop_lines.minor IS 'whole rupiah, below zero when they left the partner';

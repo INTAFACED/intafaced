@@ -44,16 +44,20 @@ describe('a wallet that is read more often than the list of what moved in it', (
     expect(behind('ann', lies('118'), came)).toBe(true);
     expect(behind('ann', lies('118'), sent)).toBe(false);
   });
-  it('believes after a minute what a list tells and the wallet never shows', () => {
+  // One of the two is wrong then, and nobody can say which, so what lay there before isn't known.
+  it('knows nothing of the time before a payment that a list tells and the wallet never shows', () => {
     const behind = createBehind(dec('1')!);
     behind('ann', lies('123'), came);
     later(6);
     const older = [...came, of('USDC', '40', Date.now() - 2_000)];
+    const began = Date.now();
     expect(behind('ann', lies('123'), older)).toBe(true);
     later(61);
-    expect(behind('ann', lies('123'), older)).toBe(false);
+    expect(behind('ann', lies('123'), older)).toBe(began);
     later(1);
-    expect(behind('ann', lies('123'), older)).toBe(false);
+    expect(behind('ann', lies('123'), older)).toBe(began);
+    // it does show it after all
+    expect(behind('ann', lies('163'), older)).toBe(false);
   });
   // Catches: "It began with $6,865.30" for $6,864.24 as long as the wallet couldn't be read after a payment (the beta, 29 Dec 2026, #20050).
   it('waits for a wallet that can’t be read as long as that takes, and still believes news of the past', () => {
@@ -109,10 +113,61 @@ describe('a wallet that is read more often than the list of what moved in it', (
     expect(behind('ben', lies('7'), [])).toBe(false);
     behind('ann', lies('123'), came);
     expect(behind('ann', lies('118'), came)).toBe(true);
+    const began = Date.now();
     later(61);
-    expect(behind('ann', lies('118'), came)).toBe(false);
+    expect(behind('ann', lies('118'), came)).toBe(began);
     later(10);
-    expect(behind('ann', lies('118'), came)).toBe(false);
+    expect(behind('ann', lies('118'), came)).toBe(began);
+    expect(behind('ben', lies('7'), [])).toBe(false);
+  });
+  // Catches: $8 that came at night and that the list lacked, counted as if it had always lain there (#19776): the day began with $1,156.50 for $1,148.50.
+  it('puts nothing down to an earlier moment than the last one that no list explains, and knows all of it once the list is whole', () => {
+    const behind = createBehind(dec('1')!);
+    behind('ann', lies('123'), came);
+    later(1_800);
+    const five = of('USDC', '5', Date.now());
+    expect(behind('ann', lies('128'), came)).toBe(true);
+    later(7_200);
+    const [second, eight] = [Date.now(), of('USDC', '8', Date.now())];
+    expect(behind('ann', lies('136'), came)).toBe(second);
+    later(61);
+    expect(behind('ann', lies('136'), came)).toBe(second);
+    later(61);
+    expect(behind('ann', lies('136'), [...came, five])).toBe(second);
+    // one more network answers, and nobody can compare any more: it isn't known again
+    expect(behind('ann\nmore', lies('136'), [...came, five])).toBe(second);
+    expect(behind('ben', lies('136'), [...came, five])).toBe(false);
+
+    const whole = createBehind(dec('1')!);
+    whole('ann', lies('123'), came);
+    later(10);
+    const began = Date.now();
+    whole('ann', lies('136'), came);
+    later(61);
+    expect(whole('ann', lies('136'), [...came, five])).toBe(began);
+    later(61);
+    expect(whole('ann', lies('136'), [...came, five, eight])).toBe(false);
+  });
+  it('doesn’t take two moves that no list shows for a list that is whole again, and says nothing of a coin without a price', () => {
+    const behind = createBehind(dec('1')!);
+    behind('ann', lies('123'), came);
+    later(10);
+    const began = Date.now();
+    behind('ann', lies('131'), came);
+    later(61);
+    expect(behind('ann', lies('131'), came)).toBe(began);
+    const back = Date.now();
+    expect(behind('ann', lies('123'), came)).toBe(true);
+    later(61);
+    expect(behind('ann', lies('123'), came)).toBe(back);
+
+    const other = createBehind(dec('1')!);
+    other('ann', lies('123'), came);
+    later(10);
+    const gift = [...came, of('SPAM', '1000', Date.now())];
+    expect(other('ann', lies('123'), gift)).toBe(true);
+    later(61);
+    expect(other('ann', lies('123'), gift)).toBe(false);
   });
   // Catches: "loading", or $5 too much, for a minute after the wallet and its list agreed, because the first look was at a list that knew of a payment
   // before the wallet did (an outside reader, 28 Dec 2026).
