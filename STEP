@@ -1,7 +1,0 @@
-const l = await home('laptop'); const P = l.page;
-await P.goto('/money'); await l.settle(); await l.go('/money'); await l.settle(); await P.getByRole('button', { name: /^Savings/ }).or(P.getByRole('link', { name: /^Savings/ })).first().click();
-await P.getByRole('button', { name: 'Turn off and withdraw all' }).click(); await P.waitForTimeout(2500); await l.snap('off1');
-print((await P.locator('button:visible').allInnerTexts()).slice(-8).join(' | '));
-const yes = P.getByRole('button', { name: /^(Turn off|Withdraw all|Yes|Turn off and withdraw all)/ }).last(); if (await yes.isVisible().catch(() => false)) await yes.click();
-await P.waitForTimeout(25000); await l.snap('off2');
-print((await P.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 600));
