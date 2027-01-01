@@ -1,3 +1,8 @@
 const ph = await open('phone'); const p = ph.page; const out = [];
-out.push({ url: p.url().replace(/^https?:\/\/[^/]+/, ''), text: (await p.locator('body').innerText()).slice(0, 700), buttons: (await p.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(0,30), size: p.viewportSize() });
+await p.getByRole('button', { name: /^Bitcoin BTC/ }).first().click(); await p.waitForTimeout(2000);
+out.push({ coin: (await p.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(x=>/Buy|Sell|Long|Short|Trade/i.test(x)) });
+await ph.snap('24-coin');
+await p.getByRole('button', { name: /^(Long|Trade|Buy)/ }).last().click(); await p.waitForTimeout(2000);
+await ph.snap('25-sheet');
+out.push({ sheet: (await p.getByRole('dialog').last().innerText().catch(()=>'(none)')).slice(0,700), buttons: (await p.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(-20) });
 return out;
