@@ -1,3 +1,4 @@
-const b = page.getByRole('button', { name: /Hold to buy SOL/ }); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(5000);
-await t.snap('sol-bought-l');
-return (await page.locator('body').innerText()).split('SOL, coin').pop().slice(0,1500) + '\nBTN: ' + (await page.getByRole('button').allInnerTexts()).filter(x=>x.length<60&&x).slice(-16).join(' | ');
+await page.getByRole('button', { name: /^Solana/ }).last().click(); await page.waitForTimeout(3000);
+await t.snap('sol-holding-l');
+const s = await page.locator('body').innerText();
+return (s.match(/.{0,300}[Ss]top loss.{0,300}/s)?.[0] ?? s.slice(-1200)) + '\nBTN: ' + (await page.getByRole('button').allInnerTexts()).filter(x=>x.length<60&&x).slice(-14).join(' | ');
