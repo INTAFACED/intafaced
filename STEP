@@ -1,5 +1,9 @@
-await page.getByRole('textbox',{name:'To'}).fill('@test_a')
-await page.getByRole('textbox',{name:/They get/}).fill('7')
-await t.draws(30)
+await t.draws(200)
+await page.getByRole('textbox',{name:'To'}).fill('')
+await page.getByRole('textbox',{name:'To'}).fill('@test_ana')
+await t.draws(60)
 const out = (await page.locator('body').innerText())
-return out.slice(out.indexOf('People'), out.indexOf('Pay yourself'))
+await page.getByRole('button',{name:'Let others find me'}).click().catch(e=>0)
+await t.draws(20)
+const o2 = (await page.locator('body').innerText())
+return {a:out.slice(out.indexOf('They get'), out.indexOf('Pay yourself')), b:o2.slice(o2.indexOf('They get'), o2.indexOf('Pay yourself'))}
