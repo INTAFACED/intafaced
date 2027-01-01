@@ -85,7 +85,10 @@ export function judgeMargin(draft: Margin, f: Facts): Judged<MarginOrder> {
   }
   const adds = draft.change === 'add';
   const most = adds ? now.free : now.removable;
-  const amount = dec(draft.amount);
+  const asked = dec(draft.amount);
+  const room = centsDown(dec(most) ?? ZERO);
+  // Whoever asked for the most gets what still comes out. It never grows: what they read is the highest it can be.
+  const amount = draft.most && !adds && asked !== null && room > ZERO && asked > (dec(most) ?? ZERO) ? room : asked;
   const asks = amount !== null && amount > ZERO;
   const fits = asks && compare(amount, dec(most) ?? ZERO) <= 0;
   if (onlyCancels(f)) stops('market', ...onlyCancelsWhy(f, `${coin} only lets you cancel orders right now.`));
@@ -156,7 +159,7 @@ export function judgeMargin(draft: Margin, f: Facts): Judged<MarginOrder> {
 }
 
 const wordsOf = (
-  { change }: Margin,
+  { change, most }: Pick<Margin, 'change' | 'most'>,
   { amount, position }: MarginOrder,
   { liquidation, noLiquidationAfter, ownMargin }: Preview,
 ): string => {
@@ -164,7 +167,11 @@ const wordsOf = (
   const name = `your ${coinOf(position.symbol)} ${position.side}`;
   const { before, after: then } = liquidation;
   return [
-    change === 'add' ? `Add ${shown(amount)} ${asset} of margin to ${name}.` : `Take ${shown(amount)} ${asset} of margin out of ${name}.`,
+    change === 'add'
+      ? `Add ${shown(amount)} ${asset} of margin to ${name}.`
+      : most
+        ? `Take the most margin out of ${name}, up to ${shown(amount)} ${asset}.`
+        : `Take ${shown(amount)} ${asset} of margin out of ${name}.`,
     ...(noLiquidationAfter
       ? ['Then no price can make the exchange close it by force.']
       : then === null
@@ -178,43 +185,54 @@ const wordsOf = (
 };
 
 export function planMargin(draft: Margin, f: Facts): Planned {
-  const { problems, order, preview } = judgeMargin(draft, f);
+  const judged = judgeMargin(draft, f);
+  const { problems, order, preview } = judged;
   if (!order) {
     const why = first(problems)!;
     return no(why.refused, why.words);
   }
   const { symbol } = f.market;
   const direction = draft.change === 'add' ? 'add' : 'remove';
-  const words = [wordsOf(draft, order, preview), ...problems.map((one) => one.words)].join(' ');
   const { amount, position } = order;
-  const what = `${shown(amount)} ${preview.ownMargin!.asset} of margin`;
+  /** What was read and confirmed. Judged again it can only become less, and only where the most was asked for. */
+  const reviewed: Margin = { ...draft, amount };
   const name = `${coinOf(symbol)} ${position.side}`;
-  const step: Step = {
-    do: 'act',
-    intent: {
-      kind: 'update_isolated_margin',
-      symbol,
-      direction,
-      amount,
-      // One name for this one review: however often it goes out, it is one change.
-      changeKey: keys.isolatedMargin(f.owner, symbol, direction, newDraft()),
-    },
-    key: '',
-    gone: [],
-    removesStop: false,
-    words: draft.change === 'add' ? `${what} went into your ${name}` : `${what} came out of your ${name}`,
+  // One name for this one review: however often it goes out, it is one change.
+  const changeKey = keys.isolatedMargin(f.owner, symbol, direction, newDraft());
+  const said = (change: Pick<Margin, 'change' | 'most'>, its: MarginOrder, { preview: figures, problems: found }: Judged<MarginOrder>) =>
+    [wordsOf(change, its, figures), ...found.map((one) => one.words)].join(' ');
+  const stepOf = (goes: string): Step => {
+    const what = `${shown(goes)} ${preview.ownMargin!.asset} of margin`;
+    return {
+      do: 'act',
+      intent: { kind: 'update_isolated_margin', symbol, direction, amount: goes, changeKey },
+      key: changeKey,
+      gone: [],
+      removesStop: false,
+      words: draft.change === 'add' ? `${what} went into your ${name}` : `${what} came out of your ${name}`,
+    };
   };
-  const intent = step.intent as Extract<typeof step.intent, { kind: 'update_isolated_margin' }>;
   return {
     ok: true,
     plan: {
       market: symbol,
       preview,
-      words,
-      steps: [{ ...step, key: intent.changeKey }],
+      words: said(draft, order, judged),
+      steps: [stepOf(amount)],
       spends: true,
       closes: false,
-      again: (now): Refusal | null => (same(position, positionIn(now)) ? first(judgeMargin(draft, now).problems) : CHANGED),
+      again: (now): Refusal | null => (same(position, positionIn(now)) ? first(judgeMargin(reviewed, now).problems) : CHANGED),
+      ...(draft.most && draft.change === 'take'
+        ? {
+            goesNow: (now: Facts) => {
+              const then = judgeMargin(reviewed, now);
+              // Said as it goes, so that a lost answer is told with the amount that was sent.
+              return then.order
+                ? { steps: [stepOf(then.order.amount)], words: said({ change: 'take' }, then.order, then) }
+                : first(then.problems)!;
+            },
+          }
+        : {}),
     },
   };
 }

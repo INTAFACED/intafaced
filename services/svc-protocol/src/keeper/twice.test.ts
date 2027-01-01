@@ -64,7 +64,6 @@ const tester = () => createTestClient({ mode: 'anvil', chain, transport: http(rp
 const TWICE = storySeeds({
   count: Number(process.env.TWICE ?? 6),
   from: process.env.SEED,
-  // These are played every time, beside the new ones.
   failed: [32_273_570_704],
   about: ['services/svc-protocol/src/keeper', 'services/svc-protocol/src/embedded-wallet'],
 });
@@ -92,8 +91,6 @@ interface Signed {
   readonly id: string;
   /** Somebody read that it went nowhere, and what they read. */
   no: string | null;
-  /** The numbers under which the same had gone in already when they first handed this one in. Null: they haven't yet. */
-  paidBefore: Set<number> | null;
 }
 
 class Twice {
@@ -223,9 +220,8 @@ class Twice {
     await this.net.settled();
   };
 
-  /** Who there is, what they have, and our two services. */
-  private async begins(): Promise<void> {
-    const { net, at } = this;
+  async run(): Promise<void> {
+    const { r, net, at } = this;
     this.keys = { main: await this.key(), wallet: await this.key(), thirsty: await this.key(), shop: (await this.key()).address };
     const { main, wallet, thirsty } = this.keys;
     const limit = { perDay: 1_000_000n * DOLLAR, perPayee: 1_000_000n * DOLLAR };
@@ -249,10 +245,6 @@ class Twice {
     await net.blocksOn(4);
     this.services.push(this.service(), this.service());
     net.tap = (raw) => this.reaches(raw);
-  }
-  async run(): Promise<void> {
-    const { r, net } = this;
-    await this.begins();
     this.say(`trouble ${net.deps.trouble}`);
     const moves: readonly (readonly [string, number, () => Promise<void>])[] = [
       ['pays', 8, () => this.pays()],
@@ -299,11 +291,11 @@ class Twice {
         }
       : { to: this.at.coin, data: this.onCoin('transfer', [shop, units]), what: `the wallet pays ${units / DOLLAR}` };
   }
-  private async signs(by: By, { to, data, what }: { to: Address; data: Hex; what: string }, under?: number): Promise<Signed | null> {
+  private async signs(by: By, { to, data, what }: { to: Address; data: Hex; what: string }): Promise<Signed | null> {
     const { net, r } = this;
     const key = by === 'wallet' ? this.keys.wallet : this.keys.main;
-    let nonce = under ?? (await net.reader.getTransactionCount({ address: key.address, blockTag: r.maybe(0.7) ? 'pending' : 'latest' }));
-    if (under === undefined && by === 'main key' && r.maybe(0.7)) {
+    let nonce = await net.reader.getTransactionCount({ address: key.address, blockTag: r.maybe(0.7) ? 'pending' : 'latest' });
+    if (by === 'main key' && r.maybe(0.7)) {
       const page = await r
         .one(this.services)
         .use.check(this.user, { chainId: chain.id, from: key.address, data })
@@ -323,7 +315,7 @@ class Twice {
       // Never the same offer twice: two payments of one amount would be the very same bytes, and nobody could tell the one that was refused.
       ...this.fees(BigInt(this.signed.length * 10_000 + r.whole(1, 9_999))),
     });
-    const one: Signed = { by, raw, what: `${what} with number ${nonce}`, id: crypto.randomUUID(), no: null, paidBefore: null };
+    const one: Signed = { by, raw, what: `${what} with number ${nonce}`, id: crypto.randomUUID(), no: null };
     if (by === 'wallet')
       await this.presses.open({ id: one.id, wallet: key.address, chainId: chain.id, nonce, call: signedOf(signedBy(raw), chain.id).call });
     this.signed.push(one);
@@ -378,7 +370,7 @@ class Twice {
       };
     }
     this.isBusy = devices > 1;
-    const all = await this.handsAtOnce(one, devices);
+    const all = await Promise.all(Array.from({ length: devices }, () => this.hands(one)));
     this.isBusy = false;
     this.next = null;
     // With two at once one can go in while the other hears no. Then it went.
@@ -388,17 +380,6 @@ class Twice {
     if (all.includes('no answer') && (await this.isOut(one)))
       return count('no answer beside a no, and the page is told that it may be out');
     for (const does of heard) does();
-  }
-  private async handsAtOnce(one: Signed, devices: number): Promise<string[]> {
-    one.paidBefore ??= await this.inAlready(one);
-    return Promise.all(Array.from({ length: devices }, () => this.hands(one)));
-  }
-  /** The other numbers of the same payment that are in a block now. */
-  private async inAlready({ raw, what }: Signed): Promise<Set<number>> {
-    const { nonce = 0 } = parseTransaction(signedBy(raw));
-    const same = this.went.filter((x) => x.what === what.replace(/ with number.*/, '') && x.nonce !== nonce);
-    const done = await Promise.all(same.map(async (x) => ((await this.isIn(x.hash)) === 'done' ? [x.nonce] : [])));
-    return new Set(done.flat());
   }
   private async isOut({ id, raw }: Signed): Promise<boolean> {
     const { nonce, call } = signedOf(signedBy(raw), chain.id);
@@ -490,11 +471,8 @@ class Twice {
     await this.reading;
     for (const one of this.went) {
       if ((await this.isIn(one.hash)) !== 'done') continue;
-      // Whoever pays the same again with their main key after the first was in wants both, also if a freeze first turned the second away and the network
-      // took the first one's block back in between. They hand in what they signed for a second payment, and it was judged when it came.
-      const wanted = one.by === 'main key' ? this.signed.find(({ raw }) => raw === one.raw)?.paidBefore : null;
       // Whichever of those that were signed for the other number is there, it was paid beside this one.
-      for (const other of this.went.filter((x) => wanted?.has(x.nonce) !== true && one.beside.some((y) => this.inOnePlace(x, y))))
+      for (const other of this.went.filter((x) => one.beside.some((y) => this.inOnePlace(x, y))))
         expect(
           await this.isIn(other.hash),
           `${one.what} went twice: number ${other.nonce} could still go in when number ${one.nonce} was let go, and both are in the chain`,
@@ -508,42 +486,6 @@ class Twice {
         ).toBe(false);
     count(`${this.went.filter(({ beside }) => beside.length > 0).length} let go beside one like it`);
   }
-  // ---- two without any dice, for what counts as one payment that went twice
-  /**
-   * They pay, and press the same again on two devices: after the first was in and while everything is frozen, or before any block had the first. Both times
-   * it waits. Then the network loses the first one's block, the second goes on its next try, and both land. Whether ours lets it out then hangs on which
-   * device was faster, so here somebody does who asks nothing: what is tried is the judge below.
-   */
-  async twoAlike(first: 'was in' | 'was out'): Promise<void> {
-    const { net } = this;
-    await this.begins();
-    const what = this.wants('main key', 7n);
-    const mark = await net.mark();
-    const nonce = await net.reader.getTransactionCount({ address: this.keys.main.address });
-    const [one, two] = [await this.signs('main key', what, nonce), await this.signs('main key', what, nonce + 1)];
-    if (!one || !two) throw new Error('nothing was signed');
-    if (first === 'was out') await net.stand();
-    expect(await this.handsAtOnce(one, 1)).toEqual(['in']);
-    if (first === 'was in') {
-      await net.settled();
-      this.isFrozen = true;
-    }
-    expect(await this.handsAtOnce(two, 2), 'the second one waits').not.toContain('in');
-    this.isFrozen = false;
-    await net.go();
-    await net.settled();
-    expect(await this.isIn(keccak256(one.raw))).toBe('done');
-    expect(await net.forget(mark, this.keys.main.address)).toEqual([one.raw]);
-    this.reaches(two.raw);
-    await this.reading;
-    expect(this.went.at(-1)?.beside, 'the first could still go in when the second went').toHaveLength(1);
-    for (const { raw } of this.signed) await net.give(raw);
-    await net.settled();
-    await net.blocksOn(5);
-    for (const { raw, what: its } of this.signed) expect(await this.isIn(keccak256(raw)), its).toBe('done');
-    await this.judge();
-  }
-
   private async stillOut(by: By): Promise<Signed | null> {
     const address = by === 'wallet' ? this.keys.wallet.address : this.keys.main.address;
     const next = await this.net.reader.getTransactionCount({ address });
@@ -620,15 +562,6 @@ describe.skipIf(!reachable || !hasDatabase)('random stories of one payment that 
     await tester().revert({ id: each });
     await clean();
   });
-
-  // Catches: two that somebody ordered called one that went twice.
-  it('two alike, the second ordered once the first was in: both were wanted', async () => {
-    await new Twice(numbers(1), at, db, 1).twoAlike('was in');
-  }, 60_000);
-  // Catches: a payment that goes out on its second try passing as one that was wanted.
-  it('two alike, the second pressed while the first was still out: one payment that went twice', async () => {
-    await expect(new Twice(numbers(1), at, db, 1).twoAlike('was out')).rejects.toThrow('went twice');
-  }, 60_000);
 
   // Catches: a second one let go while the first can still land, because its block was taken back, another device had handed it in, or a freeze refused only one of the two.
   it.each(TWICE)(

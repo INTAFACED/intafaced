@@ -1,12 +1,17 @@
 //! The till of somebody who sells here. A bill is in whole rupiah and has a shop code of its own, which can be paid once. The partner that
 //! gives the shop its rupiah says when they came. What the customer paid with is never read here.
-use super::{Bank, Deps, Json, Refusal, field, invalid, pg, positive, text, with};
+use super::{
+    Bank, Deps, Json, Refusal, field, invalid, pg, positive,
+    staff::{self, At},
+    text, with,
+};
 use crate::{door::Ctx, spaces::space::in_tx};
 use std::fmt::Write;
 
 const SALES: &str =
-    "SELECT id::text,minor,what,code,made_ms,arrived_ms,receipt FROM bank.till_sales
-    WHERE user_id=$1 AND code IS NOT NULL";
+    "SELECT t.id::text,t.minor,t.what,t.code,t.made_ms,t.arrived_ms,t.receipt,w.name FROM bank.till_sales t
+    LEFT JOIN bank.till_staff w ON w.id=t.staff WHERE t.user_id=$1 AND t.code IS NOT NULL
+    AND ($2::text IS NULL OR t.staff=$2::text::uuid)";
 
 fn sale(row: &postgres::Row) -> Json {
     let or_null = |text: Option<String>| text.map_or(Json::Null, Json::str);
@@ -21,30 +26,82 @@ fn sale(row: &postgres::Row) -> Json {
             or_null(row.get::<_, Option<i64>>(5).map(|ms| ms.to_string())),
         ),
         ("receipt", or_null(row.get(6))),
+        ("by", or_null(row.get(7))),
     ])
 }
-/// What customers read when they scan: the seller's name here, never one that the phone sends.
-fn name_of(d: &Deps<'_>, user: &str) -> Result<String, Refusal> {
-    let handle = match &d.t.w.handles {
-        Some(port) => port.handle_of(user).map_err(|_| super::unavailable())?,
-        None => None,
-    };
-    let plain: String = handle
-        .unwrap_or_default()
-        .chars()
-        .filter(char::is_ascii_graphic)
-        .take(30)
-        .collect();
-    Ok(if plain.is_empty() {
-        "shop".to_owned()
-    } else {
-        plain
+/// A name as a shop code can carry it: plain letters, digits and signs, and so many of them at most.
+fn plain(text: &str, most: usize) -> Result<&str, Refusal> {
+    let text = text.trim();
+    let fits =
+        (1..=most).contains(&text.len()) && text.bytes().all(|b| b == b' ' || b.is_ascii_graphic());
+    if fits { Ok(text) } else { Err(invalid()) }
+}
+/// The shop of this person, once it has a name.
+fn shop_of(d: &Deps<'_>, user: &str) -> Result<Option<postgres::Row>, Refusal> {
+    with(d.store(), |c| {
+        c.query_opt(
+            "SELECT name,city,number,owner::text FROM bank.till_shops WHERE user_id=$1 AND name IS NOT NULL",
+            &[&user],
+        )
+        .map_err(|e| pg(&e))
     })
+}
+fn shop(row: &postgres::Row) -> Json {
+    Json::obj([
+        ("name", Json::str(row.get::<_, String>(0))),
+        ("city", Json::str(row.get::<_, String>(1))),
+        ("number", Json::str(row.get::<_, String>(2))),
+    ])
 }
 
 impl Bank {
+    /// Opens the shop, or changes what its customers read from now on. Asked again after a lost answer, it is the same shop with the same number.
+    pub(super) fn till_shop(
+        &self,
+        d: &Deps<'_>,
+        user: &str,
+        ctx: &Ctx<'_>,
+    ) -> Result<Json, Refusal> {
+        let name = plain(text(&ctx.input, "name"), 25)?;
+        let city = plain(text(&ctx.input, "city"), 15)?;
+        let owner = service_kit::approvals::random_uuid().map_err(|_| super::unavailable())?;
+        let owner = with(d.store(), |c| {
+            c.execute(
+                "INSERT INTO bank.till_shops(user_id,owner) VALUES($1,$2::text::uuid) ON CONFLICT(user_id) DO NOTHING",
+                &[&user, &owner],
+            )
+            .map_err(|e| pg(&e))?;
+            let row = c
+                .query_one(
+                    "SELECT owner::text FROM bank.till_shops WHERE user_id=$1",
+                    &[&user],
+                )
+                .map_err(|e| pg(&e))?;
+            Ok(row.get::<_, String>(0))
+        })?;
+        let said = self.ask(Json::obj([
+            ("op", Json::str("claim")),
+            ("owner", Json::str(owner)),
+            ("name", Json::str(name)),
+            ("city", Json::str(city)),
+        ]))?;
+        let number = field(&said, "number")?;
+        with(d.store(), |c| {
+            c.execute(
+                "UPDATE bank.till_shops SET name=$2,city=$3,number=$4 WHERE user_id=$1",
+                &[&user, &name, &city, &number],
+            )
+            .map_err(|e| pg(&e))
+        })?;
+        shop_of(d, user)?
+            .as_ref()
+            .map(shop)
+            .ok_or_else(super::unavailable)
+    }
+
     /// The same sale asked for again has the same code, also after a lost answer.
-    pub(super) fn till(&self, d: &Deps<'_>, user: &str, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
+    pub(super) fn till(&self, d: &Deps<'_>, at: &At, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
+        let (user, staff) = (&at.shop, &at.staff);
         let v = |k| text(&ctx.input, k);
         let id = v("id");
         let what = v("what").trim();
@@ -52,44 +109,36 @@ impl Bank {
         if what.chars().count() > 60 || what.chars().any(char::is_control) {
             return Err(invalid());
         }
-        let name = name_of(d, user)?;
-        let random = || service_kit::approvals::random_uuid().map_err(|_| super::unavailable());
-        let (owner, number) = (random()?, random()?);
+        // A shop has a name before it takes anything.
+        let named = shop_of(d, user)?.ok_or_else(invalid)?;
+        let name: String = named.get(0);
+        let owner: String = named.get(3);
+        let number = service_kit::approvals::random_uuid().map_err(|_| super::unavailable())?;
         let mut bill = String::from("B");
         for c in number.chars().filter(|c| *c != '-').take(20) {
             write!(bill, "{}", c.to_ascii_uppercase()).map_err(|_| super::unavailable())?;
         }
         let now = d.now().0;
-        let (owner, bill, name) = in_tx(d.store(), |tx| {
+        let bill = in_tx(d.store(), |tx| {
             tx.execute(
-                "INSERT INTO bank.till_shops(user_id,owner) VALUES($1,$2::text::uuid) ON CONFLICT(user_id) DO NOTHING",
-                &[&user, &owner],
-            )
-            .map_err(|e| pg(&e))?;
-            tx.execute(
-                "INSERT INTO bank.till_sales(id,user_id,bill,minor,what,name,made_ms) VALUES($1::text::uuid,$2,$3,$4,$5,$6,$7)
+                "INSERT INTO bank.till_sales(id,user_id,bill,minor,what,name,made_ms,staff) VALUES($1::text::uuid,$2,$3,$4,$5,$6,$7,$8::text::uuid)
                  ON CONFLICT(user_id,id) DO NOTHING",
-                &[&id, &user, &bill, &minor, &what, &name, &now],
+                &[&id, &user, &bill, &minor, &what, &name, &now, &staff],
             )
             .map_err(|e| pg(&e))?;
             let row = tx
                 .query_opt(
-                    "SELECT s.owner::text,t.bill,t.name FROM bank.till_sales t JOIN bank.till_shops s USING(user_id)
-                     WHERE t.user_id=$1 AND t.id=$2::text::uuid AND t.minor=$3 AND t.what=$4",
-                    &[&user, &id, &minor, &what],
+                    "SELECT bill FROM bank.till_sales WHERE user_id=$1 AND id=$2::text::uuid AND minor=$3 AND what=$4
+                     AND staff IS NOT DISTINCT FROM $5::text::uuid",
+                    &[&user, &id, &minor, &what, &staff],
                 )
                 .map_err(|e| pg(&e))?
                 .ok_or_else(invalid)?;
-            Ok((
-                row.get::<_, String>(0),
-                row.get::<_, String>(1),
-                row.get::<_, String>(2),
-            ))
+            Ok(row.get::<_, String>(0))
         })?;
         let said = self.ask(Json::obj([
             ("op", Json::str("bill")),
             ("owner", Json::str(owner)),
-            ("name", Json::str(name)),
             ("bill", Json::str(bill)),
             ("minor", Json::str(minor.to_string())),
         ]))?;
@@ -101,8 +150,8 @@ impl Bank {
             )
             .map_err(|e| pg(&e))?;
             c.query_opt(
-                &format!("{SALES} AND id=$2::text::uuid AND code=$3"),
-                &[&user, &id, &code],
+                &format!("{SALES} AND t.id=$3::text::uuid AND t.code=$4"),
+                &[&user, &staff, &id, &code],
             )
             .map_err(|e| pg(&e))
         })?
@@ -154,18 +203,26 @@ impl Bank {
         Ok(())
     }
 
-    /// `checked` false: the partner didn't answer, so a bill that looks open may have been paid.
-    pub(super) fn till_sales(&self, d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
+    /// `checked` false: the partner didn't answer, so a bill that looks open may have been paid. A cashier reads what they sold, and the owner all of it.
+    pub(super) fn till_sales(&self, d: &Deps<'_>, at: &At) -> Result<Json, Refusal> {
+        let user = &at.shop;
         let checked = self.collect(d, user).is_ok();
         let rows = with(d.store(), |c| {
             c.query(
-                &format!("{SALES} ORDER BY made_ms DESC,id LIMIT 100"),
-                &[&user],
+                &format!("{SALES} ORDER BY t.made_ms DESC,t.id LIMIT 100"),
+                &[&user, &at.staff],
             )
             .map_err(|e| pg(&e))
         })?;
+        let staff = match at.staff {
+            None => staff::all(d, user)?,
+            Some(_) => Json::Array(Vec::new()),
+        };
         Ok(Json::obj([
             ("checked", Json::Bool(checked)),
+            ("me", at.name.as_ref().map_or(Json::Null, Json::str)),
+            ("staff", staff),
+            ("shop", shop_of(d, user)?.as_ref().map_or(Json::Null, shop)),
             ("sales", Json::Array(rows.iter().map(sale).collect())),
         ]))
     }

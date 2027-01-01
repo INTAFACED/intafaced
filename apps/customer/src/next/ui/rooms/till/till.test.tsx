@@ -139,7 +139,7 @@ it('shows a receipt and a return to the seller and the buyer alone, even after t
 it('shows what each way leaves, starts with the one that can pay, and pays with the one that is chosen', async () => {
   const host = document.createElement('div'),
     root = createRoot(host),
-    send = vi.fn(async () => {}),
+    send = vi.fn(async () => 'taken' as const),
     buy = vi.fn(async () => ({ done: partial<Purchase>({}) }));
   const draw = async (spending: string | null, wallet: string) => {
     const plug = partial<Plug>({
@@ -185,6 +185,51 @@ it('shows what each way leaves, starts with the one that can pay, and pays with 
   expect(send).not.toHaveBeenCalled();
   expect(buy).not.toHaveBeenCalled();
   act(() => root.unmount());
+});
+// Catches: a page that only says "Checking" after a press nobody answered, and a wallet that pays what the card may have paid.
+it('says that nobody answered a card, for a payment and a refund, and lets the same press go again', async () => {
+  const host = document.createElement('div'),
+    root = createRoot(host),
+    send = vi.fn<NonNullable<TillPart['sales']['cards']>['send']>().mockResolvedValue('unanswered'),
+    came = partial<Came>({ ...paid, at, left: amount, how: 'card', ref: 'k1' } as Partial<Came>),
+    sales = partial<TillPart['sales']>({
+      morning: live(partial<Morning>({ buys: [] })),
+      page: () => live(page),
+      sale: () => live({ offer: { ...offer, paid: true }, came: [came] }),
+      doing: live(null),
+      urlOf: (c) => c,
+      cards: { offer: async () => ({ id: 'k1', tail: '4821' }), send },
+    }),
+    engine: TillPart = { owner: { read: () => 'alex', watch: () => () => {} }, sales },
+    way = (name: string) => [...host.querySelectorAll<HTMLButtonElement>('[role=radio]')].find((b) => b.textContent?.includes(name))!,
+    hold = async (words: string) => {
+      const on = [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith(words))!;
+      on.setPointerCapture = () => undefined;
+      const before = send.mock.calls.length;
+      await act(async () => void on.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true, pointerId: 1 })));
+      await vi.waitFor(() => expect(send.mock.calls.length).toBe(before + 1), { timeout: 4000 });
+      await act(async () => undefined);
+    },
+    draw = (at_: string) =>
+      act(async () => root.render(<Counter key={at_} plug={partial<Plug>({})} at={at_} engine={engine} to={vi.fn()} door={vi.fn()} />));
+  document.body.append(host);
+  await draw('pay/' + code);
+  await act(async () => way('4821').click());
+  await hold('Hold to pay');
+  expect(host.textContent).toContain('No answer yet. Don’t pay another way.');
+  expect(way('Your wallet').disabled).toBe(true);
+  send.mockResolvedValueOnce('declined');
+  await hold('Hold to pay');
+  expect(host.textContent).toContain('The card was declined.');
+  expect(way('Your wallet').disabled).toBe(false);
+  await draw('sale/' + code);
+  await hold('Hold to refund');
+  expect(host.textContent).toContain('No answer yet. Hold again to check');
+  send.mockResolvedValueOnce('taken');
+  await hold('Hold to refund');
+  expect(host.textContent).toContain('Checking the refund…');
+  act(() => root.unmount());
+  host.remove();
 });
 it('adds up only what is there for good today, less what goes back, and never calls a part of the day all of it', () => {
   const now = Date.now(),
