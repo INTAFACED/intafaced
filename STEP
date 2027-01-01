@@ -1,16 +1,9 @@
-await page.goto(new URL('/home', page.url()).href);
-await page.waitForTimeout(4000);
-await page.keyboard.press('Escape');
-await page.setViewportSize({ width: 1440, height: 900 });
-await page.getByRole('tab', { name: 'Activity' }).first().click();
-await page.waitForTimeout(5000);
-await page.getByRole('tab', { name: 'Setup' }).or(page.getByRole('button', { name: 'Setup' })).first().click();
-await page.waitForTimeout(1000);
-await t.snap('mac');
-await page.setViewportSize({ width: 1440, height: 800 }); await page.waitForTimeout(1500); await t.snap('mac-low');
-await page.setViewportSize({ width: 1100, height: 900 }); await page.waitForTimeout(1500); await t.snap('mac-narrow');
-await page.setViewportSize({ width: 1710, height: 980 }); await page.waitForTimeout(1500); await t.snap('mac-wide');
-t = await home('phone');
-await t.page.getByRole('button', { name: 'Activity' }).first().click();
-await t.page.waitForTimeout(6000);
-await t.snap('phone-results');
+const inList = () => page.locator('.found').last().innerText().catch((e) => String(e).slice(0, 80));
+for (const c of ['BTC', 'ETH', 'SOL', 'DOGE', 'HYPE']) await t.long(c, 200, { stop: false });
+for (const words of ['sell my position', 'close my long', 'sell my long', 'sell my position']) {
+  await page.goto(new URL('/', page.url()).href);
+  await t.ask(words);
+  for (const ms of [0, 1500, 4000]) { await page.waitForTimeout(ms); print({ words, ms, list: (await inList()).replace(/\s+/g, ' ') }); }
+  await t.ask('sell my position');
+  print({ then: 'sell my position', list: (await inList()).replace(/\s+/g, ' ') });
+}
