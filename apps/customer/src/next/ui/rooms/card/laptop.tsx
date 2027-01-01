@@ -18,6 +18,7 @@ import {
   Make,
   May,
   NoneYet,
+  Others,
   Pile,
   Places,
   Purchases,
@@ -40,8 +41,15 @@ export function Card(props: ScreenProps<CardPart>): JSX.Element {
 }
 /** The card from their own wallet. The way to their other cards is there only for somebody who has one. */
 function OwnWallet({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
-  const { card } = useCards(engine, at, to);
-  return <WalletRoom engine={engine} Pane={Pane} back={card || !engine.walletCard?.first ? () => to(card?.id ?? '') : undefined} />;
+  const now = useCards(engine, at, to);
+  return (
+    <WalletRoom
+      engine={engine}
+      Pane={Pane}
+      others={now.card ? <Others now={now} engine={engine} to={to} /> : undefined}
+      back={engine.walletCard?.first ? undefined : () => to('')}
+    />
+  );
 }
 function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
   const now = useCards(engine, at, to),
@@ -53,7 +61,8 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
     shops = [...new Set(bought.filter(counts).map((x) => x.shop))];
   const onWallet = opensOnWallet(engine, at, now);
   if (!now.all || onWallet === null) return <Waits engine={engine} lost={now.lost} />;
-  if (onWallet) return <WalletRoom engine={engine} Pane={Pane} back={now.card ? () => to(now.card!.id) : undefined} />;
+  if (onWallet)
+    return <WalletRoom engine={engine} Pane={Pane} others={now.card ? <Others now={now} engine={engine} to={to} /> : undefined} />;
   if (!now.card)
     return (
       <First
