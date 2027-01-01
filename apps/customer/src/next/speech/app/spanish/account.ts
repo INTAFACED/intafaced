@@ -349,7 +349,7 @@ export default {
     'Tu clave principal las da y las termina. “Detener todo”, abajo, las termina todas también desde tu billetera diaria.',
   Allowances: 'Asignaciones',
   'Hold to set this end': 'Mantén pulsado para fijar este final',
-  'Hold to stop everything': 'Mantén pulsado para parar todo',
+  'Hold to stop everything': 'Mantén pulsado para detener todo',
   'Hold to use it without an end': 'Mantén pulsado para usarla sin final',
   'How long it withdraws': 'Hasta cuándo retira',
   'It withdraws until you switch it off.': 'Retira hasta que la desactives.',
