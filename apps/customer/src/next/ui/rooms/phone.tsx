@@ -21,6 +21,7 @@ const SCREENS: Screens = {
   borrow: screen(() => import('./borrow/phone.tsx').then((m) => m.BorrowPhone)),
   group: screen(() => import('./group/phone.tsx').then((m) => m.GroupPhone)),
   limits: screen(() => import('./limits/phone.tsx').then((m) => m.LimitsPhone)),
+  fees: screen(() => import('./fees/phone.tsx').then((m) => m.FeesPhone)),
 };
 
 /** The till speaks Spanish too, and so does the line above it. It comes with the till, so that no other room loads that. */

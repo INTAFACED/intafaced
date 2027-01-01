@@ -26,6 +26,8 @@ export interface RealPosition {
   readonly size: Amount;
   readonly value: Amount;
   readonly profit: Amount;
+  /** External: the average price it got in at, as the exchange prints it. Worked out from `value` and `profit` it can lie one step beside that. */
+  readonly entry?: Amount;
   /** The money behind it with its profit: its own when `isolated`, else its part of what all positions share. */
   readonly margin: Amount;
   readonly isolated: boolean;

@@ -65,7 +65,7 @@ export interface Ask {
 
 export type Answer =
   /** `once` holds what is shown one time. The person has to say that they kept it before you let it go. */
-  | { result: 'done'; words: string; once?: readonly Secret[]; /** The name that others see from now on. */ named?: string }
+  | { result: 'done'; words: string; once?: readonly Secret[]; /** The name that others see from now on. */ named?: string; /** An address outside the app that they open next, by their own press. */ opens?: string }
   | { result: 'asks'; ask: Ask }
   /** Nothing changed. `field` is where to say it, `until` is when it may be tried again. */
   | { result: 'refused'; code: string; words: string; field?: Field; until?: Time }
@@ -315,6 +315,11 @@ export interface WayIn {
   /** What it is good for. `second step` also confirms changes and money out. */
   for: readonly ('sign in' | 'second step')[];
 }
+/**
+ * Whether every change to signing in is refused. `by`: whose lock it is, `us` for Support and null where nobody could say. `until`: when it ends by itself,
+ * once its owner asked for that. `unread` is never the same as `open`.
+ */
+export type SignInLock = { is: 'open' | 'loading' | 'unread' } | { is: 'locked'; by: 'you' | 'us' | null; until: Time | null };
 export interface Security {
   ways: readonly WayIn[];
   /** Null: no authenticator, so there are none. */
@@ -325,8 +330,7 @@ export interface Security {
   asksForPasskey: boolean;
   /** On: a device that was never here has to answer a mailed code first. Not every place has it on, so never say it without reading it. */
   knowsDevices: boolean;
-  /** On: nothing about sign-in can change. Ends at `until` once an unlock was asked for. */
-  lock: { on: boolean; until: Time | null };
+  lock: SignInLock;
   /** Signed out after this many seconds without use. `range` is what may be chosen. */
   idle: { seconds: number | null; range: { from: number; to: number } };
   /** A second step is being reset. If it wasn't you, stop it. */
@@ -457,6 +461,7 @@ export interface Telling {
    * `off`: we can't send this way now, and `words` says so.
    * For `push`: `here` is true only when this browser holds the active subscription; `step` is the one next step when this browser
    * cannot allow alerts yet (for example iPhone Safari before Add to Home Screen); `note` is a device caveat (for example Brave restart).
+   * For `telegram`: a `step` says that their chat is linked and no longer takes our messages.
    */
   ways: readonly {
     way: Way;
@@ -561,7 +566,7 @@ export type PersonOrder =
   | { do: 'end all keys' }
   | { do: 'stop trading for me'; id: Trader['id'] }
   // being told, and settings
-  /** Push: `this-device` and null are this one, `others-off` ends every other one, and six digits confirm this one. */
+  /** Push: `this-device` and null are this one, `others-off` ends every other one, and six digits confirm this one. Telegram: `chat` asks for the address that links it, null ends it. */
   | { do: 'tell me by'; way: Exclude<Way, 'app'>; to: string | null }
   | { do: 'tell me about'; id: string; way: Way; on: boolean }
   | {

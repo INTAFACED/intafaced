@@ -29,6 +29,7 @@ import {
   IDENTITY_SELF_FREEZE_MANAGE_ASK,
   IDENTITY_SELF_FREEZE_MANAGE_LIFT,
 } from '@intafaced/contracts/identity-self-freeze-manage-procedures';
+import { IDENTITY_SECURITY_LOCK_REQUEST_UNLOCK } from '@intafaced/contracts/identity-security-lock-procedures';
 import { IDENTITY_SET_IDLE_SIGNOUT } from '@intafaced/contracts/identity-set-idle-signout-procedures';
 import { IDENTITY_SET_PASSKEY_SECOND_STEP } from '@intafaced/contracts/identity-set-passkey-second-step-procedures';
 import {
@@ -59,16 +60,25 @@ import { requestOwnerPasskey } from '../../../features/session/plain';
 import { callAs, type ApiClient, type ApiResult } from '../../../shared/api';
 import { passwordIssue } from '../../../shared/password';
 import { dayIn, monthLong, weekdayLong } from '../../base/shared';
+import { lockEnds, lockWay, lockWords } from '../../base/sign-in-lock';
 import { PUSH_NEEDS_CODE } from '../../plug/person';
 import type { Answer, Ask, Before, Person, PersonOrder, Proof, Settings, Standing } from '../../plug/person';
 import { has, type Answer as Reading } from '../store';
-import { endedAt, hiddenMail, secondStep, type Facts } from './facts';
+import { endedAt, hiddenMail, lockOf, secondStep, type Facts } from './facts';
 import { CAN } from './can';
 import { addPasskey, alone, needsProof, settle, startAuthenticator, type Approved, type OrProof } from './lock';
 import { approval, badCode, done, failed, mayHaveHappened, notYet, SIGN_IN_COPY, refused, secret, UNANSWERED, wordsOf } from './parts';
 import type { Reads } from './reads';
 import { leave } from './leave';
-import { disableOtherDevices, disablePushDevice, enablePushDevice, tellAbout, verifyPushCode } from './telling-sends';
+import {
+  disableOtherDevices,
+  disablePushDevice,
+  enablePushDevice,
+  linkTelegram,
+  tellAbout,
+  unlinkTelegram,
+  verifyPushCode,
+} from './telling-sends';
 
 type Of<K extends PersonOrder['do']> = Extract<PersonOrder, { do: K }>;
 type Given = { with: Proof; code?: string; also?: string };
@@ -465,6 +475,38 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     return done(wait > 0 ? `We told everyone on your account. You can open it in ${waits(wait)}.` : 'You can open it now.');
   }
 
+  /** Why it can't be asked for now. Null: it is their own lock, they can prove themselves, and no wait runs yet. */
+  function noUnlock(): string | null {
+    const lock = lockOf(reads.lock.now.read()),
+      way = lockWay(lock, now('factors') ? factors().length > 0 : null, now('freeze')?.frozen ?? null);
+    if (way === 'unlock') return null;
+    if (way) return lockWords(way, lock.is === 'locked' ? lock.until : null);
+    return lock.is === 'open' ? 'Sign-in changes aren’t locked.' : 'Whether sign-in changes are locked can’t be read right now.';
+  }
+  function unlock(): Answer {
+    const no = noUnlock();
+    if (no) return refused('no_unlock', no);
+    const clientRequestId = id();
+    return confirmed(
+      'Unlock sign-in changes',
+      {
+        scope: 'identity.step_up.security_lock_unlock',
+        purpose: 'account.securityLock.unlock',
+        target: clientRequestId,
+        fields: { clientRequestId },
+      },
+      async (stepUpApprovalId) => {
+        const answer = await api().call(IDENTITY_SECURITY_LOCK_REQUEST_UNLOCK, { clientRequestId, stepUpApprovalId });
+        again('lock');
+        if (!answer.ok) return failed(answer);
+        const { locked, unlocksAt } = answer.data;
+        if (!locked) return done('Sign-in changes are unlocked.');
+        // Only the service says when it ends. A lock that holds without an end is none that was asked for.
+        return unlocksAt ? done(`The wait has begun. The lock ends ${lockEnds(Date.parse(unlocksAt))}.`) : UNANSWERED;
+      },
+    );
+  }
+
   let waitDays: number | null = null;
   /** Both ask the same proof, each for itself: a proof for closing never keeps an account, and the other way round. */
   const closeStepUp = (intent: 'request' | 'cancel', clientRequestId: string): StepUpBegin => ({
@@ -516,6 +558,21 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       return told(answer, on ? 'Others can find you by your name.' : 'Nobody finds you by your name now.');
     },
     'tell me by': async ({ way, to }) => {
+      if (way === 'telegram') {
+        const who = owner(),
+          was = now('told')?.telegram;
+        const answer = await (to === null
+          ? unlinkTelegram(api())
+          : linkTelegram(api(), () => {
+              if (owner() !== who) return false;
+              const is = now('told')?.telegram;
+              if (is?.state === 'linked' && !(was?.state === 'linked' && was.linkedAt === is.linkedAt)) return false;
+              reads.told.telegram();
+              return true;
+            }));
+        reads.told.telegram();
+        return answer;
+      }
       if (way !== 'push') return refused('not_here', 'This page can’t set that up yet.');
       if (to === null) {
         const answer = await disablePushDevice(api());
@@ -722,6 +779,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
           `Your account is frozen. Every device is signed out, this one too. ${also ? `${also} ` : ''}Sign in again to see what was already on its way.`,
         );
       }),
+    'ask to unlock': unlock,
     'ask to unfreeze': askToOpen,
     unfreeze,
     'someone got in': () =>
@@ -781,6 +839,11 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
   let note: { body: string; id: string } | null = null;
   const noteId = (body: string): string => (note?.body === body ? note : (note = { body, id: id() })).id;
 
+  /** A change that the lock refused says that it holds: whose it is, is read again at once. */
+  const heard = (answer: Answer): Answer => {
+    if (answer.result === 'refused' && answer.code.startsWith('identity.security_lock')) reads.lock.again();
+    return answer;
+  };
   const one = async (order: PersonOrder): Promise<Answer> => {
     // On this device only, so it needs neither a sign-in nor an answer.
     if (order.do === 'set') return settings(order.settings);
@@ -788,7 +851,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     if (!userId()) return refused('visitor', 'Sign in first.');
     if (!work || !CAN.has(order.do)) return refused('not_here', 'This page can’t do that.');
     try {
-      return await work(order);
+      return heard(await work(order));
     } catch {
       return UNANSWERED;
     }
@@ -858,6 +921,9 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
         case 'keep account':
           if (!factors().length) no = 'This needs a passkey or an authenticator, and your account has none. Support can help.';
           break;
+        case 'ask to unlock':
+          no = noUnlock();
+          break;
         case 'unfreeze':
           if (standing()?.is !== 'frozen') no = 'Your account isn’t frozen.';
           else if (!factors().length) no = 'Opening it needs a passkey or an authenticator, and your account has none. Support can help.';
@@ -884,7 +950,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       if (wrong) return refused('code', wrong, { field: 'code' });
       let answer: Answer;
       try {
-        answer = await mine.go(proof);
+        answer = heard(await mine.go(proof));
       } catch {
         answer = UNANSWERED;
       }

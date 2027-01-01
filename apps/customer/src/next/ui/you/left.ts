@@ -2,7 +2,7 @@
 import { nearest } from '../../base/cents.ts';
 import type { Dec, Known, Position } from '../../plug.ts';
 import { clockTime } from '../../../shared/time.ts';
-import { billGoes, missedBill, sameMiss, type BillLike } from '../../base/bill-goes.ts';
+import { billGoes, billTime, missedBill, sameMiss, type BillLike } from '../../base/bill-goes.ts';
 import { coverOf, unsureSays, type Cover } from '../../base/cover.ts';
 import { price } from '../../base/format.ts';
 import { stopNoun, stopNouns } from '../../base/stop-words.ts';
@@ -12,6 +12,7 @@ import type { Move, Place } from '../../plug/money.ts';
 import type { PayAct, PayItem } from '../../plug/pay.ts';
 import type { PaydayEdit, PaydayPlan } from '../../plug/payday.ts';
 import type { BankHome } from '../../plug/rooms/bank.ts';
+import type { UnderWay } from '../../plug/rooms/pay.ts';
 import type { SavingsNow } from '../../plug/rooms/savings.ts';
 import type { LeftStanding, Wallets } from '../../plug/person.ts';
 import type { Account } from '../../plug/protected.ts';
@@ -60,6 +61,8 @@ export interface Left {
 export interface LeftFrom {
   readonly card?: Known<readonly { id: string; to: string; amount: Dec; since: string }[]> | undefined;
   readonly paid?: Known<readonly PayItem[]> | undefined;
+  /** From their own wallet to a partner: a shop, a bill, a pass. */
+  readonly underWay?: Known<readonly UnderWay[]> | undefined;
   readonly moves?: Known<readonly Move[]> | undefined;
   readonly bills?: Known<PaydayPlan> | undefined;
   readonly bank?: Known<Pick<BankHome, 'orders' | 'payees' | 'unavailable'>> | undefined;
@@ -76,6 +79,7 @@ export interface LeftFrom {
 const NAMES: Readonly<Record<keyof LeftFrom, string>> = {
   card: 'your card purchases',
   paid: 'your payments to people',
+  underWay: 'your payments from your wallet',
   moves: 'your moves of money',
   bills: 'your bills',
   bank: 'your bank payments',
@@ -150,6 +154,18 @@ function leftSays(x: Pick<PayItem, 'state' | 'ends' | 'settles'>, frozen: boolea
     default:
       return null;
   }
+}
+
+/** What can still become of a payment that a partner of ours makes. One that was signed and hasn't left is dropped while the account is frozen. */
+function underWaySays({ state, until }: UnderWay, frozen: boolean): string {
+  if (state === 'unclear') return 'We can’t see right now whether it has left or is paid.';
+  if (state === 'held')
+    return until === null
+      ? 'It has left your wallet and is being paid. If that fails, it comes back to your wallet by itself.'
+      : `It has left your wallet and is being paid. If that fails, it comes back to your wallet by itself, from ${billTime(until)}.`;
+  return frozen
+    ? 'You signed it, and it may have left already. If it hasn’t, it only goes with a new yes from you.'
+    : 'You signed it, and it may have left already.';
 }
 
 /**
@@ -293,6 +309,12 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
           });
       }
   }
+  // The bank lists some of them as well, under the same number. What the wallet signed says more, so it stands here alone.
+  const walletPays = new Set<string>();
+  for (const x of of(from.underWay) ?? []) {
+    walletPays.add(x.id);
+    runs.push({ id: `spend ${x.id}`, face: 'out', name: `${short(x.amount)} to ${x.payee}`, more: underWaySays(x, frozen), at: PAY });
+  }
   const bank = of(from.bank),
     named = (payee: string | undefined): string | null => {
       const one = bank?.payees.find((p) => p.id === payee);
@@ -328,6 +350,7 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
   };
   for (const b of of(from.bills)?.bills ?? []) {
     ofBills.add(b.id);
+    if (walletPays.has(b.id)) continue;
     const order = bank?.orders.find((o) => o.id === b.id),
       to = named(order?.payee),
       { id, name, amount, dueAt } = b,
@@ -353,7 +376,7 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
   }
   // A bill that goes through the bank stands in both lists, under the same name.
   for (const o of bank?.orders ?? []) {
-    if (ofBills.has(o.id)) continue;
+    if (ofBills.has(o.id) || walletPays.has(o.id)) continue;
     const often = o.cadence === 'once' ? '' : o.cadence === 'weekly' ? ', every week' : ', every month';
     dated({
       id: `bank ${o.id}`,
@@ -365,7 +388,7 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
   }
   // A purchase, a bill and a bank transfer stand among the moves as well. A bill or a transfer that its own list has told is left out here by its id.
   // The bank numbers an approved purchase otherwise than a move of Spending, so where the card's own list is read, it has told all of them.
-  const told = new Set([...ofBills, ...(bank?.orders.map((o) => o.id) ?? [])].map((id) => `spent:bill:${id}`)),
+  const told = new Set([...ofBills, ...walletPays, ...(bank?.orders.map((o) => o.id) ?? [])].map((id) => `spent:bill:${id}`)),
     byCard = of(from.card) !== null;
   for (const m of of(from.moves) ?? [])
     if (

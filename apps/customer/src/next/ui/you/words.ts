@@ -288,6 +288,10 @@ export function deedOf(
       return one('Unfreeze account', 'Unfreeze account', () => ({ do: 'unfreeze' }), {
         lead: 'Trading, transfers and account changes resume. Revoked keys stay revoked.',
       });
+    case 'ask to unlock':
+      return one('Unlock sign-in changes', 'Go on', () => ({ do: 'ask to unlock' }), {
+        lead: 'Confirm that it’s you, and the wait begins. You see when the lock ends. Until then no sign-in change goes through.',
+      });
     case 'looked over':
       return one(id === 'addresses' ? 'I looked over my addresses' : 'I looked over my devices', 'Yes, all of them are mine', () => ({
         do: 'looked over',
