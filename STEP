@@ -1,9 +1,7 @@
-const c = await kit.another(); globalThis.C = c;
-await c.out(300);
-await c.page.setViewportSize({ width: 390, height: 844 });
-await c.page.goto('https://app.local-test.invalid/money'); await c.page.waitForTimeout(12000);
-const f = c.page.getByRole('button', { name: 'Let others find me' }).first();
-if (await f.count()) { await f.evaluate(e => e.click()); await c.page.waitForTimeout(5000); }
-const txt = await c.page.locator('body').innerText();
-await c.snap('c-phone-money');
-return { name: (txt.match(/trader_[0-9a-f]+/)||[])[0], head: txt.slice(0,300) };
+t = await open('phone'); const p = t.page;
+await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(9000);
+await p.getByRole('button', { name: 'Pay', exact: true }).first().evaluate(e => e.click()); await p.waitForTimeout(4000);
+const inputs = await p.locator('input:visible').evaluateAll(a=>a.map(i=>(i.labels?.[0]?.innerText||i.getAttribute('aria-label')||i.placeholder||'')+':'+i.type));
+await t.snap('p-pay-form');
+const txt = await p.locator('body').innerText();
+return { inputs, tail: txt.slice(-600), names: (await p.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(Boolean).slice(-10) };
