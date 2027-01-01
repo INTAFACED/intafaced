@@ -1464,7 +1464,7 @@ export default {
     'No pudimos comprobar si detuviste los pagos. No cambió nada. Inténtalo de nuevo en un momento.',
   'That passkey doesn’t open your wallet. Nothing changed.': 'Esa llave de acceso no abre tu billetera. No cambió nada.',
   'This device opens your wallet already. Use another device, or a security key. Nothing changed.':
-    'Este dispositivo ya abre tu billetera. Usa otro dispositivo, o una llave de seguridad. No cambió nada.',
+    'Este dispositivo ya abre tu billetera. Usa otro dispositivo, o una clave de seguridad. No cambió nada.',
   'Nobody is asking for a new passkey any more. Nothing changed.': 'Ya nadie pide una llave de acceso nueva. No cambió nada.',
   'Email can’t let you back into a wallet here yet.': 'El correo todavía no puede devolverte el acceso a una billetera aquí.',
   'Your account has no wallet with a passkey.': 'Tu cuenta no tiene ninguna billetera con llave de acceso.',
@@ -1855,7 +1855,7 @@ export default {
   'Best day, to its high': 'Mejor día, hasta su máximo',
   'Worst day, to its low': 'Peor día, hasta su mínimo',
   'Trades here since': 'Se negocia aquí desde',
-  '24h volume': 'Volumen 24h',
+  '24h volume': 'Vol. 24h',
   '24h change': 'Cambio 24h',
   '× usual': '× habitual',
   'What {cash} could do': 'Lo que podrían hacer {cash}',
@@ -2058,7 +2058,7 @@ export default {
   'You trade for yourself, from your own wallet. {name} earns {cash} each time you buy or sell for $1,000.':
     'Operas por tu cuenta, desde tu propia billetera. {name} gana {cash} cada vez que compras o vendes por $1,000.',
   'See what made you money and what lost it. The public address is enough: no key, no signature, and nothing can be traded from here. Our server reads what is public there and keeps it with the address for a quarter of an hour, for you alone. This browser remembers the address until you press “Forget it” or sign out.':
-    'Mira qué te hizo ganar y qué te hizo perder. Basta la dirección pública: sin llave, sin firma, y desde aquí no se puede operar nada. Nuestro servidor lee lo que es público ahí y lo guarda con la dirección un cuarto de hora, solo para ti. Este navegador recuerda la dirección hasta que pulses «Olvidarla» o cierres sesión.',
+    'Mira qué te hizo ganar y qué te hizo perder. Basta la dirección pública: sin clave, sin firma, y desde aquí no se puede operar nada. Nuestro servidor lee lo que es público ahí y lo guarda con la dirección un cuarto de hora, solo para ti. Este navegador recuerda la dirección hasta que pulses «Olvidarla» o cierres sesión.',
   'INTAFACED takes {share}% of each order, {post}% if it is post only and {sell}% when you sell a coin, on top of the exchange’s own fee. Buying a coin has none. We can’t take more unless you agree again.':
     'INTAFACED cobra {share}% de cada orden, {post}% si es solo maker y {sell}% cuando vendes una moneda, además de la comisión del exchange. Comprar una moneda no tiene. No podemos cobrar más si no lo aceptas otra vez.',
   'INTAFACED takes {share}% of each order and {sell}% when you sell a coin, on top of the exchange’s own fee. Buying a coin has none. We can’t take more unless you agree again.':
@@ -2189,7 +2189,7 @@ export default {
     'Mercados ordena monedas, acciones, oro y petróleo por el tamaño del movimiento de hoy frente a un día típico. En el gráfico del gas natural, arrastrar una línea pone una alerta de precio. Aparece en Alertas.',
   'View Hyperliquid trades': 'Ver operaciones de Hyperliquid',
   'Read-only example. Paste a public address. No key required.':
-    'Ejemplo de solo lectura. Pega una dirección pública. No hace falta ninguna llave.',
+    'Ejemplo de solo lectura. Pega una dirección pública. No hace falta ninguna clave.',
   'Paste your address': 'Pega tu dirección',
   'Your trades appear on the charts.': 'Tus operaciones aparecen en los gráficos.',
   'SOL has no stop loss. A 10% rise could cost $531.': 'SOL no tiene stop loss. Una subida del 10% podría costar $531.',
@@ -2426,4 +2426,28 @@ export default {
   '{signs} Leave whenever you like.': '{signs} Sal cuando quieras.',
   'stop loss · {coin} {side}': 'stop loss · {coin} {side}',
   'Dollars held for cards': 'Dólares reservados para tarjetas',
+  'Buy {size} {coin} at market, at no more than {price}. Estimates include fees. A stop loss can fill at a worse price or fail to fill. Your leverage in {coin2} becomes {n}×, cross margin.':
+    'Comprar {size} {coin} a mercado, a no más de {price}. Las estimaciones incluyen comisiones. Un stop loss puede ejecutarse a peor precio o no ejecutarse. Tu apalancamiento en {coin2} pasa a {n}×, margen cruzado.',
+  'Set the stop': 'Poner el stop',
+  'Stop loss, not set yet': 'Stop loss, aún sin poner',
+  'From your entry, {price}: {cash}.': 'Desde tu entrada, {price}: {cash}.',
+  'Your stop stands': 'Tu stop está puesto',
+  'Closed before fees': 'Cerrado, sin comisiones',
+  'no trade ended': 'no terminó ninguna operación',
+  'at once': 'al instante',
+  'Bringing money in is free': 'Traer dinero es gratis',
+  'Buying a coin{a}': 'Comprar una moneda{a}',
+  'Selling a coin{a}': 'Vender una moneda{a}',
+  'Futures{a}': 'Futuros{a}',
+  'Futures, from {cash}': 'Futuros, desde {cash}',
+  'Nothing is here': 'Aquí no hay nada',
+  'There is no page at this address.': 'No hay ninguna página en esta dirección.',
+  'Buy a coin to see how price moves affect you.': 'Compra una moneda para ver cómo te afectan los precios.',
+  'as now': 'como ahora',
+  'until now': 'hasta ahora',
+  'New stop loss, not set yet: {cash} from now': 'Nuevo stop loss, aún sin poner: {cash} desde ahora',
+  'New take profit, not set yet: {cash} from now': 'Nuevo take profit, aún sin poner: {cash} desde ahora',
+  'Your {a}': 'Tu {a}',
+  Your: 'Tu',
+  Liquidation: 'Liquidación',
 };

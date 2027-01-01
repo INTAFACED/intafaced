@@ -62,8 +62,8 @@ it('no text that moves money says the opposite, and none is called like a coin',
         return ([/\bbids?\b/i, /\basks?\b/i] as const).some(
           (side, i) => side.test(whole) !== [/\bcompras?\b/i, /\bventas?\b/i][i]!.test(said),
         );
-      // What is filled in says itself.
-      const [en, es] = [whole, said].map((text) => text.replace(/\{\w+\}/g, '')) as [string, string];
+      // What is filled in says itself, and what somebody may type into Search is typed in English.
+      const [en, es] = [whole, said].map((text) => text.replace(/\{\w+\}|“[^”]*”/g, '')) as [string, string];
       return (
         sides.some(([here, there]) => here.test(en) !== there.test(es)) ||
         moves.some(([here, there]) => here.test(en) && !there.test(es)) ||
@@ -124,6 +124,11 @@ it('nothing that is filled in is a word of the sentence, and two words are no se
   ]);
   const ours = ['Review order', 'Open it here', 'Last week', 'Last day', 'Meta'];
   expect(ours.map(strict)).toEqual(ours);
+});
+// Catches: "Stop loss, from now, at 47,037" read as an hour of the day.
+it('a price is never said as a time', () => {
+  const at = saidBy({ 'Read at {clock}': 'Leído a las {clock}', 'Read at {price}': 'Leído a {price}' });
+  expect(['Read at 14:05', 'Read at 47,037', 'Read at 1×'].map(at)).toEqual(['Leído a las 14:05', 'Leído a 47,037', 'Leído a 1×']);
 });
 it('a day keeps its figures', () => {
   expect(['2 Jan', 'Fri 2 Jan, 14:05', '1 Dec, 00:00 UTC', '2 January 2027', 'Mon', 'March'].map(some)).toEqual([

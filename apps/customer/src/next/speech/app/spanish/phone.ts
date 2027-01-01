@@ -310,7 +310,7 @@ export default {
   'Trailing stop': 'Trailing stop',
   '{trailBehind}. The exchange moves it.': '{trailBehind}. El exchange lo mueve.',
   'none, all of it can go': 'ninguno, se puede perder todo',
-  'None at this size': 'Ninguno con este tamaño',
+  'None at this size': 'Sin liquidación con este tamaño',
   'You are {side} {many} {base}. This order makes that smaller first. To close it, take Reduce only.':
     'Estás {side} {many} {base}. Esta orden primero lo reduce. Para cerrarlo, usa Solo reducir.',
   'Use {cash}': 'Usar {cash}',

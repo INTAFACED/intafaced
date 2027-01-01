@@ -9,7 +9,7 @@ export default {
   'Sold {many} {asset}{a}': 'Vendiste {many} {asset}{a}',
   'for {more}': 'por {more}',
   'Everything with {baseOf}': 'Todo con {baseOf}',
-  'What fits': 'Lo que coincide',
+  'What fits': 'Lo que cabe',
   'Everything that happened': 'Todo lo que pasó',
   'Money in, out and between': 'Dinero que entra, sale y se mueve',
   'Funding, hour by hour': 'Funding, hora por hora',
