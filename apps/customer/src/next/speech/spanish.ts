@@ -30,5 +30,5 @@ export const SPANISH: Speech = {
   // What nobody has translated yet says nothing that could be untrue, and names its code for whoever is asked for help.
   no: (code, _) =>
     (code && WHY[code]?.[1]) || filled(ALL['We can’t confirm that. Check here before you try again. ({code})'], { code: code ?? '–' }),
-  doing: (words) => (isSentence(words) ? ALL[words] : ALL['One moment…']),
+  heard: (words, otherwise) => (isSentence(words) ? ALL[words] : otherwise ? ALL[otherwise] : words),
 };

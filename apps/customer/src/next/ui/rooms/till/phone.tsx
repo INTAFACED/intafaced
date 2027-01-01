@@ -1,5 +1,7 @@
 import { useEffect, useEffectEvent, type JSX } from 'react';
 import type { TillPart } from '../../../plug/rooms/till.ts';
+import { Speaks } from '../../../speech/speaks.tsx';
+import { useSpeech } from '../../../speech/speech.ts';
 import { usePay } from '../../pay/here.ts';
 import { useOpens } from '../../phone/opens.ts';
 import { Pane } from '../../phone/pool.tsx';
@@ -8,8 +10,14 @@ import { Counter } from './counter.tsx';
 import { Dollars, useSimulated } from './dollars.tsx';
 import { anyIn, Today, useToday } from './today.tsx';
 
-export function Till(props: ScreenProps<TillPart>): JSX.Element {
+export const Till = (props: ScreenProps<TillPart>): JSX.Element => (
+  <Speaks>
+    <Room {...props} />
+  </Speaks>
+);
+function Room(props: ScreenProps<TillPart>): JSX.Element {
   const { at, engine, to } = props,
+    { say } = useSpeech(),
     pays = at.startsWith('pay/'),
     day = useToday(engine),
     open = useOpens(),
@@ -34,7 +42,7 @@ export function Till(props: ScreenProps<TillPart>): JSX.Element {
     );
   return (
     <>
-      <Pane className="till-box" label={pays ? 'Pay a shop' : 'Take a payment'}>
+      <Pane className="till-box" label={say(pays ? 'Pay a shop' : 'Take a payment')}>
         <Counter {...props} />
       </Pane>
       {day && anyIn(day) && !pays ? (

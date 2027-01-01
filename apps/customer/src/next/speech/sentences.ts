@@ -41,7 +41,7 @@ export const SENTENCES = {
     'It may have been paid since: don’t take it a second time.': 'Puede que ya esté pagada: no la cobres otra vez.',
     'This isn’t a till sale.': 'Esta venta no es de la caja.',
     'Scan in Pay': 'Escanear con Pay',
-    'Scan in Pay or open the link.': 'Escaneá con Pay o abrí el enlace.',
+    'Press Scan in Pay, or open the link.': 'Tocá Escanear en Pay, o abrí el enlace.',
     'Open the link to pay.': 'Abrí el enlace para pagar.',
     'Copy link': 'Copiar enlace',
     Copied: 'Copiado',
@@ -190,7 +190,12 @@ export const SENTENCES = {
     'Opens this page on any device.': 'Abre esta página en cualquier dispositivo.',
     'Anyone with the link can do the same, but not pay with it. A new link replaces the old one.':
       'Quien tenga el enlace puede hacer lo mismo, pero no pagar con él. Un enlace nuevo reemplaza al anterior.',
-    'What happens next': 'Qué pasa después',
+    'How it works': 'Cómo funciona',
+    'Approved.': 'Aprobado.',
+    'At most {amount}, and nothing else. No charge yet.': 'Como máximo {amount} y nada más. Todavía no se cobra nada.',
+    '{amount} to {name}': '{amount} para {name}',
+    'You both see it within seconds.': 'Los dos lo ven en segundos.',
+    '{amount} refunded': '{amount} devueltos',
   },
   /** Where a payment of that page stands. */
   standing: {
@@ -205,6 +210,18 @@ export const SENTENCES = {
     'Ask the sender for a new one.': 'Pedile uno nuevo a quien te lo mandó.',
     'Payments are paused right now': 'Los pagos están en pausa ahora',
     'Nothing is charged. This page resumes automatically.': 'No se cobra nada. Esta página sigue sola.',
+    'Closed to new members': 'Cerrado a nuevos miembros',
+    'Current members keep their access. Ask the seller when it reopens.':
+      'Quienes ya son miembros mantienen su acceso. Preguntale al vendedor cuándo vuelve a abrir.',
+    'The group can’t accept members right now': 'El grupo no puede recibir miembros ahora',
+    'Nobody is charged, and the seller knows. This page reopens automatically.':
+      'No se le cobra a nadie, y el vendedor lo sabe. Esta página se vuelve a abrir sola.',
+    'Nothing after it is charged.': 'Después de eso no se cobra nada.',
+    'Charged on joining': 'Se cobra al entrar',
+    'On hold: the group’s bot isn’t working': 'En espera: el bot del grupo no funciona',
+    'On hold: you left the group': 'En espera: saliste del grupo',
+    'On hold: the price dropped': 'En espera: el precio bajó',
+    'Charged once you authorize the lower price': 'Se cobra cuando autorices el precio más bajo',
     'Insufficient funds': 'Fondos insuficientes',
     'Not paid yet': 'Todavía no está pagado',
     'Sending payment': 'Enviando el pago',
@@ -235,8 +252,6 @@ export const SENTENCES = {
     'The network took this payment back, so it isn’t paid. It’s being sent again: don’t pay twice.':
       'La red deshizo este pago, así que no está pagado. Se está enviando de nuevo: no pagues dos veces.',
     'The network took this payment back, so it isn’t paid.': 'La red deshizo este pago, así que no está pagado.',
-    'Your payment of {amount} for this is still open.': 'Tu pago de {amount} por esto sigue abierto.',
-    'You already paid for this: {amount}, {day}.': 'Ya pagaste esto: {amount}, {day}.',
     'Sent once the payment is confirmed': 'Sale cuando se confirme el pago',
     'On hold until payments resume': 'En espera hasta que vuelvan los pagos',
     'On hold until the account can be checked': 'En espera hasta que podamos revisar la cuenta',
@@ -299,6 +314,14 @@ export const SENTENCES = {
   /** Paying a supplier: the form. */
   supplier: {
     'You can send now': 'Podés enviar ahora',
+    '{amount} more is in Spending.': 'Hay {amount} más en Spending.',
+    'From your wallet.': 'Desde tu billetera.',
+    'Loading wallet balance': 'Cargando el saldo de tu billetera',
+    'Wallet balance unavailable. We’ll keep checking.': 'Saldo de la billetera no disponible. Seguimos revisando.',
+    'Daily limit': 'Límite diario',
+    'Open your wallet': 'Abrir tu billetera',
+    'Create a wallet': 'Crear una billetera',
+    'Choose your wallet': 'Elegir tu billetera',
     '{amount} left after this.': 'Después de esto te quedan {amount}.',
     Edit: 'Editar',
     Done: 'Listo',
@@ -406,11 +429,48 @@ export const SENTENCES = {
     '{amount} to {name} may still go out, until {day}.': '{amount} para {name} todavía pueden salir, hasta {day}.',
     '{amount} to {name} didn’t get through. You can try that one again.':
       '{amount} para {name} no llegaron a salir. Podés probar ese de nuevo.',
-    '{name} already gets {amount} from you by itself. This one goes on top of that.':
-      '{name} ya recibe {amount} de vos automáticamente. Este pago se suma a ese.',
+    'again and again': 'una y otra vez',
+    'every day': 'todos los días',
+    'every week': 'todas las semanas',
+    'every month': 'todos los meses',
+    'It is what you pay them {often}.': 'Es lo que le pagás {often}.',
+    'It was part of what you paid them {often}.': 'Era parte de lo que le pagabas {often}.',
+    'This is the payment of {day} that wasn’t made.': 'Este es el pago de {day} que no se hizo.',
+    'The next one goes by itself on {day}.': 'El próximo sale solo: {day}.',
+    'No other one follows.': 'Después no sigue ningún otro.',
+    'You pay {name} {amount} {often} already.': 'Ya le pagás {amount} a {name} {often}.',
+    'You pay {name} {amount} {often} already, next on {day}.': 'Ya le pagás {amount} a {name} {often}; el próximo sale: {day}.',
+    'This one goes on top of that.': 'Este pago se suma a ese.',
   },
   /** One payment to a supplier, from the first second to the last. */
   payment: {
+    'No answer yet': 'Todavía sin respuesta',
+    'Said no': 'Dijo que no',
+    'Goes on': 'Sigue',
+    'Not sent: your account was frozen': 'No enviado: tu cuenta estaba congelada',
+    'until {day}': 'hasta {day}',
+    'Nothing was sent, and nobody can collect it. Make a new link if you still want one.':
+      'No se envió nada y nadie puede cobrarlo. Si todavía lo querés, creá un enlace nuevo.',
+    '{name} belongs to somebody else now. This stays with the person who had the name before, and nobody else sees it.':
+      '{name} ahora es de otra persona. Esto queda con quien tenía ese nombre antes, y nadie más lo ve.',
+    'Nothing was sent, and it never goes by itself. Once your account is open you can pay it now, until {day}, or leave it.':
+      'No se envió nada, y nunca sale solo. Cuando tu cuenta esté abierta podés pagarlo, hasta {day}, o dejarlo.',
+    'It may still go out, until {day}.': 'Todavía puede salir, hasta {day}.',
+    'If you confirmed it, it may still go out.': 'Si lo confirmaste, todavía puede salir.',
+    'If you confirmed it, it may still go out, until {day}.': 'Si lo confirmaste, todavía puede salir, hasta {day}.',
+    'The connection broke.': 'Se cortó la conexión.',
+    'It never got through.': 'Nunca llegó a salir.',
+    'If you try it again, it is the very same one, so it can never go twice.':
+      'Si probás de nuevo es el mismo pago, así que nunca sale dos veces.',
+    'It was opened in another tab, on another device, or here before you signed out.':
+      'Se abrió en otra pestaña, en otro dispositivo, o acá antes de que cerraras la sesión.',
+    'Finish this one instead of a new one: it can never go twice.': 'Terminá este en vez de hacer uno nuevo: nunca sale dos veces.',
+    'After that nothing leaves for it.': 'Después de eso ya no sale nada por este pago.',
+    'It didn’t go, and nothing was sent.': 'No salió, y no se envió nada.',
+    'Usually settled within a minute.': 'Suele quedar resuelto en un minuto.',
+    'Usually settled within {n} minutes.': 'Suele quedar resuelto en {n} minutos.',
+    'Say no': 'Decir que no',
+    Remind: 'Recordar',
     'This isn’t here any more.': 'Esto ya no está acá.',
     'To {name}': 'Para {name}',
     Somebody: 'Alguien',
@@ -430,12 +490,6 @@ export const SENTENCES = {
     'Back with you': 'De vuelta con vos',
     Over: 'Terminado',
     'Nothing was sent': 'No se envió nada',
-    'It may still go out. If you try it again, it is the very same one, so it can never go twice.':
-      'Todavía puede salir. Si lo probás de nuevo es el mismo pago, así que nunca sale dos veces.',
-    'If you confirmed it, it may still go out. Finish this one instead of a new one: it can never go twice.':
-      'Si lo confirmaste, todavía puede salir. Terminá este en vez de hacer uno nuevo: nunca sale dos veces.',
-    'If you confirmed it, it may still go out. Don’t pay it a second time yet.':
-      'Si lo confirmaste, todavía puede salir. Por ahora no lo pagues otra vez.',
     'There isn’t enough in the wallet it comes from. It goes by itself once there is, or not at all.':
       'No hay suficiente en la billetera de donde sale. Sale solo cuando haya, o no sale.',
     'Nothing was sent, and it never goes by itself. Once your account is open you can pay it now, or leave it.':
@@ -470,6 +524,8 @@ export const SENTENCES = {
     'The link itself is only in the browser it was made in. You can still take the money back from here.':
       'El enlace solo está en el navegador donde se creó. Desde acá todavía podés recuperar el dinero.',
     'Copy the link': 'Copiar el enlace',
+    Copy: 'Copiar',
+    'Send it': 'Enviarlo',
     'Raise the fee': 'Subir el costo',
     'Take back': 'Recuperar',
     Stop: 'Frenar',

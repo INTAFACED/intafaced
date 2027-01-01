@@ -1,6 +1,8 @@
 import { useCallback, useState, type JSX } from 'react';
 import type { Dec } from '../../../plug.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
+import { Speaks } from '../../../speech/speaks.tsx';
+import { useSpeech } from '../../../speech/speech.ts';
 import { Pane } from '../../glass/pool.tsx';
 import { usePay } from '../../pay/here.ts';
 import { Flowing, type Flow } from '../pay/flowing.tsx';
@@ -11,8 +13,14 @@ import { Dollars, useSimulated } from './dollars.tsx';
 import { TheyRead } from './they-read.tsx';
 import { anyIn, Today, useToday } from './today.tsx';
 
-export function Till(props: ScreenProps<TillPart>): JSX.Element {
+export const Till = (props: ScreenProps<TillPart>): JSX.Element => (
+  <Speaks>
+    <Room {...props} />
+  </Speaks>
+);
+function Room(props: ScreenProps<TillPart>): JSX.Element {
   const { at, to, engine } = props,
+    { say } = useSpeech(),
     user = engine.owner.read(),
     pays = at.startsWith('pay/'),
     day = useToday(engine),
@@ -25,7 +33,7 @@ export function Till(props: ScreenProps<TillPart>): JSX.Element {
           <Dollars pays={() => to('supplier')} opens={(id) => to(`paid/${id}`)} back={() => to('')} />
         </Pane>
         {at === 'dollars' ? null : (
-          <Pane className="till-box" label="Pay a supplier">
+          <Pane className="till-box" label={say('Pay a supplier')}>
             <Supplier key={`${user} ${at}`} {...props} />
           </Pane>
         )}
@@ -33,7 +41,7 @@ export function Till(props: ScreenProps<TillPart>): JSX.Element {
     );
   return (
     <>
-      <Pane className="till-box" label={pays ? 'Pay a shop' : 'Take a payment'}>
+      <Pane className="till-box" label={say(pays ? 'Pay a shop' : 'Take a payment')}>
         <Counter {...props} typing={typing} />
       </Pane>
       {/* An empty day beside a code that waits says nothing the code doesn't. */}

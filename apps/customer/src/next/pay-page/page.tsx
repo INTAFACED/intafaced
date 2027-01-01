@@ -26,6 +26,8 @@ import {
   who,
 } from '../get-paid/words';
 import { Trades } from '../get-paid/trades';
+import { SpeechSwitch } from '../speech/speaks';
+import { SpeechIs, useSpeech, type Speech } from '../speech/speech';
 import { Pane, Pool } from '../ui/glass/pool';
 import { ask } from './calls';
 import { Fund, isEnough, Left, TopUp } from './from-exchange';
@@ -33,8 +35,10 @@ import { codeOf, inOurApp, playSum, usePayPage, type PayPage } from './use-page'
 import { hasMade, MAY_MAKE } from './wallets';
 
 /** The build says which money it is for (`moneyMode` in deployment/test-banner.mjs), so this stands there before anything is read. */
-const Money = (): JSX.Element | null =>
-  import.meta.env['VITE_MONEY'] === 'real' ? null : <p className="gp-money">Simulated funds. No real dollars move.</p>;
+function Money(): JSX.Element | null {
+  const { say } = useSpeech();
+  return import.meta.env['VITE_MONEY'] === 'real' ? null : <p className="gp-money">{say('Simulated funds. No real dollars move.')}</p>;
+}
 /** So many are signed at once unless somebody picks more. */
 const AT_FIRST = 3;
 
@@ -91,6 +95,8 @@ function FromDiscord(): JSX.Element {
 function ByLink(): JSX.Element {
   const p = usePayPage(codeOf(location.pathname)),
     { page: its, nothing, unread, bought } = p.now,
+    { speech } = p,
+    { say } = speech,
     // What somebody bought says itself how much of it is free.
     page =
       its !== null && bought !== null && !['over', 'to_sign'].includes(bought.state) ? { ...its, freeDays: bought.freeDays ?? 0 } : its,
@@ -117,50 +123,54 @@ function ByLink(): JSX.Element {
     waited.current = waits;
   }, [waits]);
   useEffect(() => {
-    if (its) document.title = `${its.title}, ${sum(its.amount)}${its.every ? ` ${PER[its.every]}` : ''}`;
-  }, [its]);
+    if (its) document.title = `${its.title}, ${speech.money(sum(its.amount))}${its.every ? ` ${PER[its.every]}` : ''}`;
+  }, [its, speech]);
+  useEffect(() => void (document.documentElement.lang = speech.lang), [speech]);
   return (
-    <Pool calm={0.8}>
-      <div ref={top} className="glass surfaceControls gp-page" data-rolls="">
-        <header>
-          <img src="/brand/lockup-topbar.svg" alt="INTAFACED" height="20" />
-          <a href="/my/get-paid">Create your own payment link</a>
-        </header>
-        {nothing ? (
-          <Alone title="Link not found">Ask the sender for a new one. Nothing was charged.</Alone>
-        ) : page === null ? (
-          <Alone title={unread === null ? 'Loading' : 'This page can’t be loaded right now'}>{unread ?? ' '}</Alone>
-        ) : (
-          <main data-bought={member || undefined}>
-            <What page={page} bought={member ? bought : null} />
-            <Pane className="gp-act" r={12}>
-              {chat !== null ? (
-                <ChatWindow call={p.chat(chat)} moved={() => void p.look()} close={() => open(null)} />
-              ) : bought?.state === 'to_fund' && bought.address ? (
-                <Fund p={p} page={page} bought={bought} address={bought.address} />
-              ) : member ? (
-                <Mine p={p} page={page} bought={bought} open={open} />
-              ) : (
-                <>
-                  {bought?.address ? <Left p={p} page={page} bought={bought} address={bought.address} /> : null}
-                  <Buy p={p} page={page} was={bought} months={months} pick={pick} />
-                </>
+    <SpeechIs.Provider value={speech}>
+      <Pool calm={0.8}>
+        <div ref={top} className="glass surfaceControls gp-page" data-rolls="">
+          <header>
+            <img src="/brand/lockup-topbar.svg" alt="INTAFACED" height="20" />
+            <a href="/my/get-paid">{say('Create your own payment link')}</a>
+            {page === null ? nothing ? <SpeechSwitch /> : null : page.kind === 'sale' ? <SpeechSwitch /> : null}
+          </header>
+          {nothing ? (
+            <Alone title={say('Link not found')}>{say('Ask the sender for a new one. Nothing was charged.')}</Alone>
+          ) : page === null ? (
+            <Alone title={say(unread === null ? 'Loading' : 'This page can’t be loaded right now')}>{unread ?? ' '}</Alone>
+          ) : (
+            <main data-bought={member || undefined}>
+              <What page={page} bought={member ? bought : null} />
+              <Pane className="gp-act" r={12}>
+                {chat !== null ? (
+                  <ChatWindow call={p.chat(chat)} moved={() => void p.look()} close={() => open(null)} />
+                ) : bought?.state === 'to_fund' && bought.address ? (
+                  <Fund p={p} page={page} bought={bought} address={bought.address} />
+                ) : member ? (
+                  <Mine p={p} page={page} bought={bought} open={open} />
+                ) : (
+                  <>
+                    {bought?.address ? <Left p={p} page={page} bought={bought} address={bought.address} /> : null}
+                    <Buy p={p} page={page} was={bought} months={months} pick={pick} />
+                  </>
+                )}
+              </Pane>
+              {page.shut !== null && bought === null ? null : (
+                <Steps
+                  page={page}
+                  bought={member ? bought : null}
+                  months={months}
+                  place={p.now.place?.purchase ?? null}
+                  invited={p.now.invited}
+                  sends={member && bought.address ? true : p.now.payer?.made !== undefined}
+                />
               )}
-            </Pane>
-            {page.shut !== null && bought === null ? null : (
-              <Steps
-                page={page}
-                bought={member ? bought : null}
-                months={months}
-                place={p.now.place?.purchase ?? null}
-                invited={p.now.invited}
-                sends={member && bought.address ? true : p.now.payer?.made !== undefined}
-              />
-            )}
-          </main>
-        )}
-      </div>
-    </Pool>
+            </main>
+          )}
+        </div>
+      </Pool>
+    </SpeechIs.Provider>
   );
 }
 const Alone = ({ title, children }: { title: string; children: ReactNode }): JSX.Element => (
@@ -175,7 +185,10 @@ const Alone = ({ title, children }: { title: string; children: ReactNode }): JSX
 
 function What({ page, bought }: { page: Sold; bought: Purchase | null }): JSX.Element {
   const { leader, group, invoice } = page,
-    name = who(leader.handle);
+    speech = useSpeech(),
+    { say, money } = speech,
+    name = who(leader.handle, speech),
+    since = speech.date(dayOf(leader.since), leader.since);
   return (
     <Pane className="gp-what" r={12}>
       <div className="gp-who">
@@ -184,13 +197,13 @@ function What({ page, bought }: { page: Sold; bought: Purchase | null }): JSX.El
           <b>{page.shop ?? name}</b>
           <small>
             {/* A shop is called whatever its owner writes. Who that is stands beside it. */}
-            {page.shop === null ? 'Seller' : `${name}, seller`} since {dayOf(leader.since)}
+            {page.shop === null ? say('Seller since {day}', { day: since }) : say('{name}, seller since {day}', { name, day: since })}
           </small>
         </div>
       </div>
       <h1>{page.title}</h1>
       <p className="gp-price">
-        <strong>{sum(bought?.amount ?? page.amount)}</strong>
+        <strong>{money(sum(bought?.amount ?? page.amount))}</strong>
         {page.every ? (
           <span>
             {PER[page.every]}
@@ -217,12 +230,12 @@ function What({ page, bought }: { page: Sold; bought: Purchase | null }): JSX.El
       ) : null}
       <dl>
         {page.kind === 'sale' && page.dueAt !== null && bought === null && page.shut === null ? (
-          <Fact name="Pay by">{when(page.dueAt)}</Fact>
+          <Fact name={say('Pay by')}>{speech.date(when(page.dueAt), page.dueAt)}</Fact>
         ) : null}
         {group ? <Fact name="Includes">{`${group.title ?? 'The group'}, on ${CHAT[group.chat]}`}</Fact> : null}
         {page.freeDays > 0 ? <Fact name="Free trial">{`${page.freeDays} ${page.freeDays === 1 ? 'day' : 'days'}`}</Fact> : null}
-        <Fact name="Currency">{`${page.network.coin}, on ${page.network.name}`}</Fact>
-        <Fact name="Network fee">Free. INTAFACED pays it</Fact>
+        <Fact name={say('Currency')}>{say('{coin}, on {network}', { coin: page.network.coin, network: page.network.name })}</Fact>
+        <Fact name={say('Network fee')}>{say('Free. INTAFACED pays it')}</Fact>
       </dl>
     </Pane>
   );
@@ -252,26 +265,28 @@ function Buy({
 }): JSX.Element {
   const { payer, doing, no, wallets, invited, place, used } = p.now,
     [name, call] = useState(''),
+    speech = useSpeech(),
+    { say, money } = speech,
     member = page.kind === 'member';
   if (page.shut !== null) {
     const [title, why] = SHUT[page.shut];
     return (
       <>
-        <h2>{title}</h2>
-        <p>{why}</p>
+        <h2>{say(title)}</h2>
+        <p>{say(why)}</p>
       </>
     );
   }
   if (payer === null)
     return (
       <>
-        <h2>{invited ? 'You’re invited' : was !== null ? 'Your earlier purchase' : 'Payment method'}</h2>
+        <h2>{invited ? 'You’re invited' : say(was !== null ? 'Your earlier purchase' : 'Payment method')}</h2>
         <p>
           {invited
             ? `${who(page.leader.handle)} invited you. Open your wallet to see your first payment date before you authorize anything.`
             : was !== null
-              ? standing(was)
-              : 'No account needed. Nothing is charged before you approve it.'}
+              ? standing(was, speech)
+              : say('No account needed. Nothing is charged before you approve it.')}
         </p>
         <div className="gp-wallets">
           {wallets.map((w) => (
@@ -287,7 +302,7 @@ function Buy({
               disabled={doing !== null}
               onClick={() => void p.choose(null)}
             >
-              {doing ?? `Use a new wallet with ${sum(playSum(page))}`}
+              {doing ?? say('Use a new wallet with {amount}', { amount: money(sum(playSum(page))) })}
             </button>
           ) : null}
           {page.practice && MAY_MAKE && !invited && page.kind !== 'sale' ? (
@@ -296,22 +311,25 @@ function Buy({
             </button>
           ) : null}
           <button type="button" className="press quiet" onClick={() => location.assign(inOurApp(page))}>
-            Pay with your INTAFACED account
+            {say('Pay with your INTAFACED account')}
           </button>
         </div>
         {wallets.length === 0 ? (
-          <p className="note">On a phone, open this page in your wallet’s browser. On a computer, installed wallets appear here.</p>
+          <p className="note">
+            {say('On a phone, open this page in your wallet’s browser. On a computer, installed wallets appear here.')}
+          </p>
         ) : null}
-        <p className="note">Bought this on another device? Connect the wallet you paid with.</p>
+        <p className="note">{say('Bought this on another device? Connect the wallet you paid with.')}</p>
         <No words={no} />
       </>
     );
   const from = (
     <button type="button" className="gp-payer" disabled={doing !== null} onClick={p.leave}>
       <span>
-        {payer.made ? 'From an exchange' : payer.name} {payer.made ? null : <small>{short(payer.address)}</small>}
+        {payer.made ? 'From an exchange' : payer.name === 'New wallet' ? say('New wallet') : payer.name}{' '}
+        {payer.made ? null : <small>{short(payer.address)}</small>}
       </span>
-      <u>Change</u>
+      <u>{say('Change')}</u>
     </button>
   );
   if (invited && place === null)
@@ -334,7 +352,7 @@ function Buy({
     );
   return (
     <>
-      <h2>{member ? `Join ${page.group?.title ?? page.title}` : `Pay ${sum(page.amount)}`}</h2>
+      <h2>{member ? `Join ${page.group?.title ?? page.title}` : say('Pay {amount}', { amount: money(sum(page.amount)) })}</h2>
       {from}
       {place ? <p className="gp-first">{firstOf(place.purchase)}</p> : null}
       {page.kind === 'sale' || place ? null : (
@@ -364,7 +382,7 @@ function Buy({
         </>
       ) : null}
       <p className="gp-most">
-        <b>{most(page, months)}</b>
+        <b>{most(page, months, speech)}</b>
         {page.every === null
           ? null
           : months === 1
@@ -379,7 +397,7 @@ function Buy({
               : 'Show address'
             : member
               ? 'Authorize and join'
-              : `Pay ${sum(page.amount)}`)}
+              : say('Pay {amount}', { amount: money(sum(page.amount)) }))}
       </button>
       {payer.made ? (
         <p className="note">
@@ -387,7 +405,7 @@ function Buy({
         </p>
       ) : (
         <button type="button" className="gp-was" disabled={doing !== null} onClick={() => void p.find()}>
-          Already bought this?
+          {say('Already bought this?')}
         </button>
       )}
       <No words={no} />
@@ -409,6 +427,8 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
   const { signer, doing, no, wallets } = p.now,
     payer = bought.address ? signer : p.now.payer,
     { seat, asks, can } = bought,
+    speech = useSpeech(),
+    { say, money } = speech,
     [sure, ask] = useState(false),
     taken = bought.payments.filter(isBack),
     loose = taken.some((x) => x.state === 'stopping'),
@@ -420,36 +440,39 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
       ? seat === null || seat.state === 'in'
         ? bought.kind === 'member'
           ? 'Membership active'
-          : 'Paid'
+          : say('Paid')
         : seatSays[seat.state]
       : bought.state === 'door'
         ? 'Join the group'
         : bought.state === 'short'
           ? asks === 'cheaper'
             ? 'Price dropped'
-            : 'Past due'
+            : say('Past due')
           : bought.state === 'ends'
-            ? 'Canceled'
+            ? say('Canceled')
             : bought.state === 'paused'
               ? isChecking(bought)
-                ? 'Check in progress'
-                : 'Paused'
+                ? say('Check in progress')
+                : say('Paused')
               : bought.state === 'going'
                 ? lacks
-                  ? 'Insufficient funds'
+                  ? say('Insufficient funds')
                   : first?.undone
-                    ? 'Not paid yet'
-                    : 'Sending payment'
-                : 'Status can’t be read right now';
+                    ? say('Not paid yet')
+                    : say('Sending payment')
+                : say('Status can’t be read right now');
   return (
     <>
       <h2>{title}</h2>
-      <p>{standing(bought)}</p>
+      <p>{standing(bought, speech)}</p>
       {bought.address ? (
         <TopUp p={p} page={page} bought={bought} address={bought.address} />
       ) : bought.state === 'short' && lacks ? (
         <p className="note">
-          Add {sum(bought.amount)} to {payer ? short(payer.address) : 'the wallet you paid with'}, and it’s charged automatically.
+          {say('Add {amount} to {wallet}, and it’s charged automatically.', {
+            amount: money(sum(bought.amount)),
+            wallet: payer ? short(payer.address) : say('the wallet you paid with'),
+          })}
         </p>
       ) : null}
       {seat !== null && entry ? (
@@ -499,7 +522,7 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
         <div className="gp-wallets">
           {wallets.map((w) => (
             <button key={w.info.uuid} type="button" className="press quiet" disabled={doing !== null} onClick={() => void p.choose(w)}>
-              Open {w.info.name}
+              {say('Open {wallet}', { wallet: w.info.name })}
             </button>
           ))}
         </div>
@@ -513,22 +536,22 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
           ))}
         {taken.length > 0 ? (
           <li>
-            <span>{taken.length === 1 ? '1 more payment' : `${taken.length} more payments`}</span>
-            <small>{taken.every((x) => x.state === 'stopped') ? 'Canceled, never charged' : 'Canceling'}</small>
-            <b>{sum(total(taken.map((x) => x.amount)))}</b>
+            <span>{taken.length === 1 ? say('1 more payment') : say('{n} more payments', { n: taken.length })}</span>
+            <small>{say(taken.every((x) => x.state === 'stopped') ? 'Canceled, never charged' : 'Canceling')}</small>
+            <b>{money(sum(total(taken.map((x) => x.amount))))}</b>
           </li>
         ) : null}
         {bought.next ? (
           <li>
-            <span>{when(bought.next.at, bought.every)}</span>
-            <small>{nextSays(bought)}</small>
-            <b>{sum(bought.next.amount)}</b>
+            <span>{speech.date(when(bought.next.at, bought.every), bought.next.at)}</span>
+            <small>{nextSays(bought, speech)}</small>
+            <b>{money(sum(bought.next.amount))}</b>
           </li>
         ) : null}
       </ul>
       {bought.kind !== 'member' && bought.state === 'on' && first?.final ? (
         <p className="note">
-          Payment ID <code>{first.id}</code>
+          {say('Payment ID')} <code>{first.id}</code>
         </p>
       ) : null}
       {can.includes('stop') && bought.kind === 'member' ? (
@@ -562,32 +585,34 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
 /** This browser alone knows the purchase, so its owner takes the way to it along. They are asked for that once, and find it here afterwards. */
 function Elsewhere({ p, stops, group }: { p: PayPage; stops: boolean; group: boolean }): JSX.Element | null {
   const own = p.own(),
-    [said, say] = useState<string | null>(null);
+    { say } = useSpeech(),
+    [said, copied] = useState<'yes' | 'no' | null>(null);
   if (own === null) return null;
   const pays = p.now.signer !== null;
   const copy = () =>
       navigator.clipboard.writeText(own.link).then(
-        () => (say('Copied'), p.keptIt()),
-        () => say(own.link),
+        () => (copied('yes'), p.keptIt()),
+        () => copied('no'),
       ),
     button = (loud: boolean) => (
       <button type="button" className={loud ? 'press' : 'press quiet'} onClick={() => void copy()}>
-        {said === 'Copied' ? 'Copied' : 'Copy private link'}
+        {say(said === 'yes' ? 'Copied' : 'Copy private link')}
       </button>
     ),
-    shown = said !== null && said !== 'Copied' ? <code>{said}</code> : null;
+    shown = said === 'no' ? <code>{own.link}</code> : null;
   if (!own.kept)
     return (
       <div className="gp-ask">
         <p>
-          <b>{stops ? 'Save this link to manage or cancel your membership.' : 'Save this link to see your purchase again.'}</b> You have no
-          account, so without the link only this browser can open it.{group ? ' Leaving the group also cancels the payments.' : ''}
+          <b>{stops ? 'Save this link to manage or cancel your membership.' : say('Save this link to see your purchase again.')}</b>{' '}
+          {say('You have no account, so without the link only this browser can open it.')}
+          {group ? ' Leaving the group also cancels the payments.' : ''}
           {pays ? ' It also gives access to the money at your address, so keep it secret.' : null}
         </p>
         {button(true)}
         {shown}
         <button type="button" className="press quiet" onClick={p.keptIt}>
-          Not now
+          {say('Not now')}
         </button>
       </div>
     );
@@ -596,17 +621,22 @@ function Elsewhere({ p, stops, group }: { p: PayPage; stops: boolean; group: boo
       <div>
         {button(false)}
         {pays ? null : (
-          <button type="button" className="press quiet" disabled={p.now.doing !== null} onClick={() => void p.anew().then(() => say(null))}>
-            Create new link
+          <button
+            type="button"
+            className="press quiet"
+            disabled={p.now.doing !== null}
+            onClick={() => void p.anew().then(() => copied(null))}
+          >
+            {say('Create new link')}
           </button>
         )}
       </div>
       {shown}
       <p className="note">
-        Opens this page on any device{stops ? ', to view or cancel' : ''}.{' '}
+        {stops ? 'Opens this page on any device, to view or cancel.' : say('Opens this page on any device.')}{' '}
         {pays
           ? 'Anyone with the link can also send away the money at your address, so keep it secret.'
-          : 'Anyone with the link can do the same, but not pay with it. A new link replaces the old one.'}
+          : say('Anyone with the link can do the same, but not pay with it. A new link replaces the old one.')}
         {stops && group ? ' Leaving the group also cancels the payments.' : ''}
       </p>
     </div>
@@ -620,21 +650,26 @@ const Ask = ({ words, does, off, press }: { words: string; does: string; off: bo
     </button>
   </div>
 );
-const Line = ({ pay, every }: { pay: Payment; every: Purchase['every'] }): JSX.Element => (
-  <li>
-    <span>{when(pay.startsAt, every)}</span>
-    <small>{pay.back !== '0' ? `${sum(pay.back)} refunded` : paymentSays(pay)}</small>
-    <b>
-      {pay.transaction?.url ? (
-        <a href={pay.transaction.url} rel="noreferrer">
-          {sum(pay.amount)}
-        </a>
-      ) : (
-        sum(pay.amount)
-      )}
-    </b>
-  </li>
-);
+function Line({ pay, every }: { pay: Payment; every: Purchase['every'] }): JSX.Element {
+  const speech = useSpeech(),
+    { say, money } = speech,
+    amount = money(sum(pay.amount));
+  return (
+    <li>
+      <span>{speech.date(when(pay.startsAt, every), pay.startsAt)}</span>
+      <small>{pay.back !== '0' ? say('{amount} refunded', { amount: money(sum(pay.back)) }) : paymentSays(pay, speech)}</small>
+      <b>
+        {pay.transaction?.url ? (
+          <a href={pay.transaction.url} rel="noreferrer">
+            {amount}
+          </a>
+        ) : (
+          amount
+        )}
+      </b>
+    </li>
+  );
+}
 
 interface Step {
   readonly name: string;
@@ -643,9 +678,10 @@ interface Step {
   readonly is: 'done' | 'soon' | 'now' | 'later';
 }
 /** The same few steps before and after: first what will happen, then how far it is. */
-function stepsOf(page: Sold, { bought, months, place, invited, sends }: StepsProps): readonly Step[] {
-  const name = who(page.leader.handle),
-    price = sum(bought?.amount ?? page.amount),
+function stepsOf(page: Sold, { bought, months, place, invited, sends }: StepsProps, speech: Speech): readonly Step[] {
+  const { say, money } = speech,
+    name = who(page.leader.handle, speech),
+    price = money(sum(bought?.amount ?? page.amount)),
     first = bought?.payments[0],
     day = (bought ?? place)?.payments[0]?.startsAt,
     onDay = day !== undefined && Date.parse(day) > Date.now(),
@@ -666,15 +702,20 @@ function stepsOf(page: Sold, { bought, months, place, invited, sends }: StepsPro
           is: sent ? 'done' : 'now',
         }
       : {
-          name: 'Approve in your wallet',
-          says: bought === null ? `${most(page, months).replace(/, once\.$/, '')}, and nothing else. No charge yet.` : 'Approved.',
+          name: say('Approve in your wallet'),
+          says:
+            bought !== null
+              ? say('Approved.')
+              : months === 1
+                ? say('At most {amount}, and nothing else. No charge yet.', { amount: money(sum(page.amount)) })
+                : `${most(page, months)}, and nothing else. No charge yet.`,
           is: bought === null ? 'now' : 'done',
         },
     paid: Step = {
-      name: `${price} to ${name}`,
+      name: say('{amount} to {name}', { amount: price, name }),
       says:
         arrived && first
-          ? `${paymentSays(first)}, ${when(first.startsAt, page.every)}.`
+          ? `${paymentSays(first, speech)}, ${speech.date(when(first.startsAt, page.every), first.startsAt)}.`
           : onDay
             ? `On ${when(day, page.every)}, automatically.`
             : invited && day === undefined
@@ -683,7 +724,7 @@ function stepsOf(page: Sold, { bought, months, place, invited, sends }: StepsPro
                 ? 'Charged when you’ve joined, never before.'
                 : free
                   ? 'Automatically, after the free trial.'
-                  : 'You both see it within seconds.',
+                  : say('You both see it within seconds.'),
       is: arrived && first?.state !== 'paid' ? 'soon' : at(arrived, !onDay && (page.group === null || isIn)),
     };
   if (page.kind !== 'member' || page.every === null) return [signed, paid];
@@ -734,16 +775,19 @@ interface StepsProps {
   /** From an exchange. */
   readonly sends: boolean;
 }
-const Steps = ({ page, ...how }: StepsProps & { page: Sold }): JSX.Element => (
-  <Pane className="gp-steps" r={12}>
-    <h2>How it works</h2>
-    <ol>
-      {stepsOf(page, how).map((s) => (
-        <li key={s.name} data-is={s.is}>
-          <b>{s.name}</b>
-          <small>{s.says}</small>
-        </li>
-      ))}
-    </ol>
-  </Pane>
-);
+function Steps({ page, ...how }: StepsProps & { page: Sold }): JSX.Element {
+  const speech = useSpeech();
+  return (
+    <Pane className="gp-steps" r={12}>
+      <h2>{speech.say('How it works')}</h2>
+      <ol>
+        {stepsOf(page, how, speech).map((s) => (
+          <li key={s.name} data-is={s.is}>
+            <b>{s.name}</b>
+            <small>{s.says}</small>
+          </li>
+        ))}
+      </ol>
+    </Pane>
+  );
+}
