@@ -10,28 +10,27 @@ globalThis.load = async (t, name, ms = 6000) => {
   const lang = await p.evaluate(() => document.documentElement.lang + ' ' + location.pathname + ' ' + innerWidth);
   return `${name} [${lang}] busy ${(100 * d('TaskDuration') / (ms / 1000)).toFixed(0)}% script ${(100 * d('ScriptDuration') / (ms / 1000)).toFixed(0)}% layouts ${d('LayoutCount')} styles ${d('RecalcStyleCount')} longest gap ${gap} ms nodes ${b.Nodes}`;
 };
-const es = L === 'es';
-const t0 = Date.now(), lap = () => `${((Date.now() - t0) / 1000).toFixed(0)}s`;
-const ph = globalThis.ph ??= await home('phone'); const p = ph.page;
-const U = 'https://app.local-test.invalid';
-await p.evaluate((l) => localStorage.setItem('if.speech', l), L);
-await p.goto(U + '/coin/BTC'); await ph.settle();
-await p.getByRole('button', { name: 'Long', exact: true }).filter({ visible: true }).last().tap();
-const sh = p.getByRole('dialog').last();
-await sh.getByRole('button', { name: es ? 'Valor' : 'Worth', exact: true }).tap();
-await sh.getByRole('textbox', { name: es ? 'Valor' : 'Worth' }).fill('300');
-await sh.getByRole('textbox', { name: /^Stop loss,/ }).fill('47500');
-for (let i = 0; i < 6; i++) {
-  const ask = sh.getByRole('button', { name: /^(Allow|Agree|Permitir|Aceptar)/ }).first();
-  if (await ask.isVisible().catch(() => false)) await ask.tap().catch(() => {});
-  const r = sh.getByRole('button', { name: es ? 'Revisar' : 'Review', exact: true });
-  if (await r.isEnabled().catch(() => false)) { await r.tap(); break; }
-  await new Promise((r) => setTimeout(r, 1000));
-}
-await new Promise((r) => setTimeout(r, 1200));
-const hold = p.getByRole('button', { name: es ? /^Mant/ : /^Hold to/ }).last();
-for (let i = 0; i < 8 && !(await hold.isVisible().catch(() => false)); i++) { const ask = p.getByRole('dialog').last().getByRole('button', { name: /^(Allow|Agree|Permitir|Aceptar)/ }).first(); if (await ask.isVisible().catch(() => false)) await ask.tap().catch(() => {}); await new Promise((r) => setTimeout(r, 700)); }
-if (!(await hold.isVisible())) { print(await p.getByRole('dialog').last().innerText()); }
-await hold.click({ delay: 1300 });
-await new Promise((r) => setTimeout(r, 5000));
-await ph.snap(L + '-receipt'); print(lap(), (await p.getByRole('dialog').last().innerText().catch(() => 'no dialog')).replace(/\s+/g, ' ').slice(0, 400));
+const p = ph.page, U = 'https://app.local-test.invalid', es = L === 'es';
+const sec = (x) => new Promise((r) => setTimeout(r, x * 1000));
+const shut = p.getByRole('button', { name: es ? 'Cerrar esta página' : /^Close this page/ }).filter({ visible: true }).last();
+for (let i = 0; i < 2 && (await shut.isVisible().catch(() => false)); i++) { await shut.tap().catch(() => {}); await sec(0.7); }
+const t0 = Date.now();
+await p.getByRole('button', { name: es ? 'Inicio' : 'Home', exact: true }).filter({ visible: true }).last().tap().catch((e) => print('no home button ' + e.message.slice(0, 120)));
+print('home after', Date.now() - t0);
+print(await load(ph, L + ' phone home by button', 5000));
+await ph.snap(L + '-1-phone');
+await p.setViewportSize({ width: 1710, height: 980 });
+print(await load(ph, L + ' widened', 5000));
+await ph.snap(L + '-2-wide');
+await p.reload(); await ph.settle();
+print(await load(ph, L + ' wide reloaded', 5000));
+await ph.snap(L + '-3-reload');
+await p.setViewportSize({ width: 390, height: 844 });
+print(await load(ph, L + ' narrowed', 5000));
+await p.setViewportSize({ width: 1710, height: 980 });
+print(await load(ph, L + ' widened again', 5000));
+const q = await ph.ctx.newPage(); await q.setViewportSize({ width: 1710, height: 980 });
+await q.goto(U + '/home'); await sec(3);
+print(await load({ page: q }, L + ' fresh tab', 5000));
+await q.screenshot({ path: '/tmp/x.png' }).catch(() => {});
+await q.close();
