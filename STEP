@@ -1,5 +1,0 @@
-const o = new URL(page.url()).origin;
-await page.goto(o + '/my/till'); await page.waitForTimeout(5000); await t.snap('till-final');
-const l = await kit.squash(page.locator('body'));
-const ph = (await open('phone')).page; await ph.goto(o + '/my/till'); await ph.waitForTimeout(5000); await (await open('phone')).snap('till-final-ph');
-return { now: new Date().toISOString(), l: l.slice(-400), p: (await kit.squash(ph.locator('body'))).slice(-300) };
