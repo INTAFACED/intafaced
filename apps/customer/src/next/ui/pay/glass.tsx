@@ -221,7 +221,7 @@ export function GlassPay({
           {onItsWay ?? f.bad.words}
         </p>
       ) : null}
-      {f.supplier && !f.stopped ? <LimitNear amount={f.amount} said={f.bad?.words} note="m-note" /> : null}
+      {f.supplier && !f.stopped ? <LimitNear amount={f.amount} said={f.bad?.words} note="m-note" under /> : null}
       {refused ? (
         <p className="m-warn" role="alert">
           {refused}
