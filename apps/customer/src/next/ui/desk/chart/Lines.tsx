@@ -1,25 +1,28 @@
 // The small lines of watchlist and account, and what measures a box.
-import { useCallback, useId, useInsertionEffect, useLayoutEffect, useMemo, useState, type RefObject } from 'react';
+import { useId, useInsertionEffect, useLayoutEffect, useMemo, useState, type RefObject } from 'react';
 import type { Candle, Live, MarketId, Point, Step } from '../../../plug';
 import { opensAhead } from '../../../../data/page-away';
 import { whenLaidOut } from '../../../base/rest';
 import { nextFrame } from '../../../base/windows';
 import { useFeed, usePlug, val } from '../core';
 
+/** How large something was the last time, kept by whoever stays: what stands in its place next begins with it. */
+export type Stood = RefObject<{ w: number; h: number } | null>;
 /**
- * `mark` goes on the element whose size it is, where a desk behind Home should know it before somebody comes: it has no refs yet. `look` measures it now, for
- * whoever began with `initial` and 'laid out': once the page was laid out anyway, it costs nothing.
+ * `mark` goes on the element whose size it is, where a desk behind Home should know it before somebody comes: it has no refs yet. `stood`: another
+ * one stood here a moment ago, so it begins at that size. Asked at once, the browser lays out the whole desk in the middle of a change of market, and all of
+ * it is drawn twice. The observer corrects it with the first picture where it did change.
  */
 export function useBox<T extends Element>(
   ref: RefObject<T | null>,
   initial: { w: number; h: number } = { w: 0, h: 0 },
   first: 'immediate' | 'laid out' = 'immediate',
+  stood?: Stood,
 ) {
-  const [box, set] = useState(initial),
+  const [before] = useState(() => stood?.current ?? null),
+    [box, set] = useState(before ?? initial),
     id = useId(),
-    mark = useMemo(() => ({ 'data-size-of': id }), [id]),
-    put = useCallback((w: number, h: number) => set((prev) => (prev.w === w && prev.h === h ? prev : { w, h })), []),
-    look = useCallback(() => void (ref.current && put(ref.current.clientWidth, ref.current.clientHeight)), [ref, put]);
+    mark = useMemo(() => ({ 'data-size-of': id }), [id]);
   useInsertionEffect(
     () =>
       whenLaidOut((room) => () => {
@@ -31,8 +34,9 @@ export function useBox<T extends Element>(
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    const put = (w: number, h: number) => set((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
     // A child can mount before its enclosing boxes have their final size.
-    if (first === 'immediate') put(el.clientWidth, el.clientHeight);
+    if (first === 'immediate' && !before) put(el.clientWidth, el.clientHeight);
     const observer = new ResizeObserver((entries) => {
       const r = entries[0]!.contentRect;
       put(Math.round(r.width), Math.round(r.height));
@@ -44,8 +48,11 @@ export function useBox<T extends Element>(
       ahead?.();
       observer.disconnect();
     };
-  }, [ref, first, put]);
-  return { ...box, mark, look };
+  }, [ref, first, before]);
+  useLayoutEffect(() => {
+    if (stood && box.w && box.h) stood.current = box;
+  }, [stood, box]);
+  return { ...box, mark };
 }
 
 export function useBars(id: MarketId, step: Step) {

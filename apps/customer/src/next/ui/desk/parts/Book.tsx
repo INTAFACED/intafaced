@@ -34,7 +34,7 @@ import { PriceStudy, usePricePoint } from './PriceStudy';
 import { Head } from '../look';
 import { fit, useFinish, whole } from '../look/finish';
 import { useFrame } from '../parts';
-import { Spark, useBox, useBars } from '../chart';
+import { Spark, useBox, type Stood, useBars } from '../chart';
 import { useRecorded } from '../recorded/now';
 
 /** Every size of a market with the same number of decimals: the points stand under each other. */
@@ -241,7 +241,10 @@ export function Book({ m }: { m: Market }) {
   const ref = useRef<HTMLDivElement>(null),
     { w, h } = useBox(ref, undefined, 'laid out'),
     narrow = w > 0 && w < NARROW,
-    tight = narrow && q && isLong(price(q.mark, m)) ? w : 0;
+    tight = narrow && q && isLong(price(q.mark, m)) ? w : 0,
+    /** While the next market's book is read its trades fill the box, each time anew. */ tape = useRef<{ w: number; h: number } | null>(
+      null,
+    );
   const study = usePricePoint();
   const opening = useOpening();
   const source = useDisplay(frozen ?? book),
@@ -368,7 +371,7 @@ export function Book({ m }: { m: Market }) {
           <>
             <div className="mid">{available ? 'No orders' : <State of={book} />}</div>
             {height > 222 && <SessionRange m={m} />}
-            <Tape m={m} large={false} />
+            <Tape m={m} large={false} stood={tape} />
           </>
         )}
       </div>
@@ -431,7 +434,17 @@ const Trade = memo(function Trade({
     </button>
   );
 });
-export function Tape({ m, large, from = '' }: { m: Market; large: boolean; /** Only trades worth so many dollars. */ from?: Dec }) {
+export function Tape({
+  m,
+  large,
+  from = '',
+  stood,
+}: {
+  m: Market;
+  large: boolean;
+  /** Only trades worth so many dollars. */ from?: Dec;
+  stood?: Stood;
+}) {
   const p = usePlug(),
     source = useMemo(() => p.prints(m.id), [p, m.id]);
   const study = usePricePoint();
@@ -458,7 +471,7 @@ export function Tape({ m, large, from = '' }: { m: Market; large: boolean; /** O
   const sizes = useMemo(() => prints?.map((t) => toPixel(t.size)).sort((a, b) => b - a), [prints]);
   const cut = sizes?.[Math.floor(sizes.length / 4)] ?? 0;
   const ref = useRef<HTMLDivElement>(null),
-    { w, h } = useBox(ref);
+    { w, h } = useBox(ref, undefined, undefined, stood);
   /** In a narrow box a long price needs the room of the two beside it, so its rows are laid out by what stands in them. */
   const width = w > 0 && w < NARROW ? w : 0,
     tight = width > 0 && !!prints?.[0] && isLong(price(prints[0].price, m));
@@ -475,10 +488,12 @@ export function Tape({ m, large, from = '' }: { m: Market; large: boolean; /** O
     return large ? some?.filter((t) => toPixel(t.size) >= cut) : some;
   }, [prints, bigger, large, cut]);
   const cap = Math.max(limit, rows + 16);
-  // Other rows, another height: the newest stays whole at the top. Whoever has scrolled down to read stays where they are.
+  // Other rows, another height: the newest stays whole at the top. Whoever has scrolled down to read stays where they are. A new list begins at its top.
+  const begun = useRef(false);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (el && el.scrollTop < L * 3) el.scrollTop = 0;
+    if (!begun.current) begun.current = true;
+    else if (el && el.scrollTop < L * 3) el.scrollTop = 0;
   }, [h, L, rows]);
   return (
     <>

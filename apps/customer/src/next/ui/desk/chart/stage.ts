@@ -156,6 +156,9 @@ export interface Ghost {
   trade: { from: Time; to: Time; entry: number; long: boolean };
 }
 
+/** A chart has drawn with the page's own letters. */
+let lettersCame = false;
+
 /**
  * So many candles before the first one in sight an indicator needs to say its real number there: a day's average price needs the whole day, and an average
  * of 200 that began just now still carries where it began. Without them two screens say two numbers for one candle.
@@ -286,16 +289,19 @@ export class Stage implements Drawn {
     this.ears = ears;
     this.fine = new FineCandles(plug, market.id, () => this.lay('back'));
     this.attach();
-    void document.fonts?.ready.then(() => {
-      if (!this.attached) {
-        this.fontsDirty = true;
-        return;
-      }
-      wordWidth.clear();
-      this.gutterKey = '';
-      this.needMeasure = true;
-      this.redraw();
-    });
+    // Asked for this the browser lays out the whole page first. Once the letters were there, only one that is still loading others has to ask.
+    if (!lettersCame || document.fonts?.status === 'loading')
+      void document.fonts?.ready.then(() => {
+        lettersCame = true;
+        if (!this.attached) {
+          this.fontsDirty = true;
+          return;
+        }
+        wordWidth.clear();
+        this.gutterKey = '';
+        this.needMeasure = true;
+        this.redraw();
+      });
   }
   private attach(): void {
     if (this.attached) return;

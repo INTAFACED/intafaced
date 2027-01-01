@@ -17,7 +17,6 @@ import {
   useSyncExternalStore,
   type ComponentProps,
   type ReactNode,
-  type RefObject,
 } from 'react';
 import { toPixel } from '../../../base/dec';
 import { veil } from '../../../base/veil';
@@ -61,7 +60,7 @@ import type { Kind } from './scale';
 import { DEPENDS_ON_START, figure, fit, INKS, nameOf, ownId, ownOf, studyOf, type Used } from './studies';
 import { later } from '../../columns/later';
 import type { AskedAlert } from './AskAlert';
-import { useBox } from './Lines';
+import { useBox, type Stood } from './Lines';
 import { walk } from '../look/walk';
 import { boxOf, roomOf } from '../../../base/size';
 import type { AtPriceProps, ListProps } from './Menus';
@@ -177,7 +176,7 @@ function Boxed({ market, chosen, choose }: BoxProps<ChartChoice>) {
     markets = useFeed(usePlug().markets);
   const shell = useShell(),
     { move } = useStopMove(),
-    /** How large the plot of this box is, whichever market stands in it. */ plot = useRef<{ w: number; h: number } | null>(null);
+    plot = useRef<{ w: number; h: number } | null>(null);
   const other = market === shell.market && move && market !== move.row.market ? val(markets)?.find((x) => x.id === move.row.market) : null;
   return m ? (
     <>
@@ -226,7 +225,7 @@ function View({
   chosen: ChartChoice;
   choose: (c: ChartChoice) => void;
   whole?: boolean;
-  plot?: RefObject<{ w: number; h: number } | null>;
+  plot?: Stood;
 }) {
   const chosen = { ...FIRST, ...raw };
   const plug = usePlug(),
@@ -236,9 +235,7 @@ function View({
     { settings, workspace } = shell;
   const host = useRef<HTMLDivElement>(null),
     sheets = [useRef<HTMLCanvasElement>(null), useRef<HTMLCanvasElement>(null), useRef<HTMLCanvasElement>(null)],
-    // The next market stands in the same place, so its controls are drawn once and for the right size. It is measured with its first picture (below).
-    [stood] = useState(() => plot?.current ?? undefined),
-    { w, h, mark: ofPlot, look: measured } = useBox(host, stood, stood ? 'laid out' : 'immediate');
+    { w, mark: ofPlot } = useBox(host, undefined, undefined, plot);
   const [stage, ready] = useState<Stage | null>(null);
   const [tool, hold] = useState<Shape | null>(null);
   const [writing, write] = useState<Drawing | null>(null);
@@ -362,11 +359,7 @@ function View({
   }, [stage, events.asking, events.accepted]);
   useLayoutEffect(() => {
     stage?.showReady();
-    if (stage && stood) measured();
-  }, [stage, iv, stood, measured]);
-  useLayoutEffect(() => {
-    if (plot && w) plot.current = { w, h };
-  }, [plot, w, h]);
+  }, [stage, iv]);
   const set = (part: Partial<ChartChoice>) => choose({ ...chosen, ...part });
   const ma = chosen.studies.find((u) => u.key === 'ma20');
   // Said here and not asked of the page by `:has()`: a rule for "every child of what has tabs" is worked out anew for the whole desk at every price.
