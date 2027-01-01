@@ -1,2 +1,24 @@
 const p = await home('phone');
-return {keys: Object.keys(p), type: typeof p.page, samePage: p.page === page, pages: page.context().pages().length, ctxs: page.context().browser()?.contexts().length};
+const src = () => {
+  if (window.__e3) return; window.__e3 = true;
+  const walk = (o) => {
+    if (Array.isArray(o)) return o.forEach(walk);
+    if (!o || typeof o !== 'object') return;
+    if (o.symbol === 'BTC-PERP' && 'liquidationPrice' in o) o.liquidationPrice = { known: false };
+    if (o.symbol === 'ETH-PERP' && o.trigger?.role === 'stop_loss' && o.type) { o.type = 'stop_limit'; o.price = '1490'; }
+    Object.values(o).forEach(walk);
+  };
+  const real = window.fetch.bind(window);
+  window.fetch = async (...a) => {
+    const res = await real(...a);
+    const url = String(a[0]?.url ?? a[0]);
+    if (!url.includes('/api/v1/') || !res.ok) return res;
+    try { const j = await res.clone().json(); walk(j); return new Response(JSON.stringify(j), { status: res.status, headers: res.headers }); } catch { return res; }
+  };
+};
+await p.page.addInitScript(src);
+await p.page.reload();
+await p.page.waitForTimeout(12000);
+await p.snap('limit-home');
+let a = await p.page.locator('body').innerText();
+return a.slice(0, 1200);
