@@ -1,5 +1,33 @@
-const seen = new Map();
-page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname.startsWith('/api')) seen.set(r.method() + ' ' + u.pathname, Object.keys(r.headers()).filter((h) => /auth|cookie|sess|x-/.test(h)).join(',')); });
-for (const at of ['/money', '/account', '/']) { await t.go(at).catch((e) => print(at, String(e).slice(0, 100))); await t.draws(60); }
-print([...seen].map(([k, v]) => k + '  [' + v + ']').join('\n'));
-await t.snap('money');
+const { execSync } = await import('node:child_process');
+const sh = (c) => { try { return execSync(c, { encoding: 'utf8' }); } catch (e) { return String(e.stdout || e.message); } };
+let auth = '';
+const own = { all: 0, bad: [] };
+page.on('request', (r) => { auth = r.headers().authorization ?? auth; });
+const PARTS = /\/api\/(people-pay|savings|onchain|get-paid|money)\b/;
+page.on('response', (r) => { if (PARTS.test(r.url()) && !r.url().includes('probe22019')) { own.all++; if (r.status() >= 400) own.bad.push(r.status() + ' ' + new URL(r.url()).pathname); } });
+page.on('requestfailed', (r) => { if (PARTS.test(r.url())) own.bad.push('failed ' + new URL(r.url()).pathname + ' ' + r.failure()?.errorText); });
+await t.go('/money'); await t.draws(30);
+const asks = page.evaluate(async (authorization) => {
+  const urls = ['/api/people-pay/v1/overview', '/api/savings/v1/overview', '/api/onchain/v1/wallets', '/api/get-paid/v1/moved'];
+  const out = {}; const began = performance.now(); const waits = [];
+  while (performance.now() - began < 65_000) {
+    for (const u of urls) waits.push((async () => { const s = performance.now(); let got; try { const r = await fetch(u + '?probe22019', { headers: { authorization } }); await r.text(); got = r.status; } catch (e) { got = 'threw'; }
+      const o = (out[u] ??= { n: 0, answers: {}, slowestMs: 0, over1s: 0 }); const ms = performance.now() - s; o.n++; o.answers[got] = (o.answers[got] ?? 0) + 1; o.slowestMs = Math.max(o.slowestMs, Math.round(ms)); if (ms > 1000) o.over1s++; })());
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  await Promise.all(waits); return out;
+}, auth);
+const ports = { money: 4062, 'people-pay': 4038, savings: 4067, 'get-paid': 4064, onchain: 4039 };
+const pid = (p) => sh(`ss -ltnpH 'sport = :${p}' | grep -oE 'pid=[0-9]+' | cut -d= -f2`).trim();
+const turns = [];
+for (const [name, port] of Object.entries(ports)) {
+  const old = pid(port); const s = Date.now(); process.kill(Number(old), 'SIGTERM');
+  if (name === 'savings') await t.go('/').catch(() => undefined);
+  if (name === 'get-paid') await t.go('/money').catch(() => undefined);
+  let now = ''; while (Date.now() - s < 25_000 && (!(now = pid(port)) || now === old)) await new Promise((r) => setTimeout(r, 100));
+  turns.push(name + ': ' + old + ' -> ' + (now || 'nothing') + ' after ' + (Date.now() - s) + ' ms');
+}
+print(turns.join('\n'));
+print(await asks);
+print('the page itself', own);
+await t.snap('after-switches');
