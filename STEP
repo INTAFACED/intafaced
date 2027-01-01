@@ -1,3 +1,0 @@
-try{
-t.checkChange=async target=>await t.own(target).evaluate(async el=>{const h=[];const start=performance.now();let last='';const read=()=>{const text=el.innerText.replaceAll('\n',' ');if(last!==text){last=text;h.push([Math.round(performance.now()-start),text.slice(-95)])}};read();const o=new MutationObserver(read);o.observe(el,{subtree:true,childList:true,characterData:true});await new Promise(done=>setTimeout(done,20500));o.disconnect();return h.slice(0,10)});print('availability changes',await Promise.all([t.checkChange(t),t.checkChange(t.mobile)]))
-}catch(e){print('STOP',String(e.message).split('\n')[0].replace(/0x[0-9a-f]+/gi,'address').slice(0,110))}
