@@ -47,7 +47,7 @@ class Refused extends Error {
 export class Directory {
   private readonly sign;
   constructor(private readonly at: { readonly identityUrl: string; readonly protocolUrl: string; readonly word: string }) {
-    this.sign = serviceCallSigner({ service: 'svc-personal-pay', audience: 'svc-identity', legacySecret: at.word });
+    this.sign = serviceCallSigner({ service: 'svc-personal-pay', audience: 'svc-identity', legacySecret: at.word, s2s: undefined });
   }
 
   private async ask<T>(
