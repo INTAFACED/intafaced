@@ -1,8 +1,10 @@
-print((await page.locator('body').innerText()).slice(0, 120));
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 await t.ask('import my hyperliquid account');
-await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /^Open/ }).filter({ visible: true }).first().click(); await page.waitForTimeout(2500);
+const book = page.locator('.ft-alt button').filter({ visible: true }).first();
+await book.waitFor({ timeout: 25000 }).catch(() => print('no book'));
 await t.snap('import');
-print(await page.getByRole('button').filter({ visible: true }).allInnerTexts());
-const book = page.locator('.ft-alt button');
-await book.waitFor({ timeout: 20000 }).catch(() => print('no book'));
-if (await book.count()) { await book.click(); await page.waitForTimeout(6000); await t.snap('read'); print(await page.getByRole('button').filter({ visible: true }).allInnerTexts()); }
+if (await book.count()) { await book.click(); await page.waitForTimeout(5000); await t.snap('read');
+const copy = page.getByRole('button', { name: 'Copy it here', exact: true });
+if (await copy.count()) { await copy.click(); await page.waitForTimeout(8000); }
+await t.snap('copied'); print((await page.locator('body').innerText()).slice(0, 700)); }
