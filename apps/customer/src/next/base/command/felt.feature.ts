@@ -13,6 +13,7 @@ export default {
   note: 'Where no page around the app takes it, it is a letter to Support.',
   reads: ['account'],
   changes: ['message'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/Commands.tsx', phone: 'apps/customer/src/next/ui/phone/finds.tsx' },
   code: [
     'apps/customer/src/next/base/felt.ts#send',
     'apps/customer/src/next/base/felt-here.ts',

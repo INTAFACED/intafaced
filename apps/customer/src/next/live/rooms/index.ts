@@ -3,6 +3,7 @@
  * open Search or signed-in Home, so it imports nothing that weighs. What a room needs of the app stands in `RoomDeps`.
  */
 import type { ApiClient } from '../../../shared/api';
+import { ROOM_NAMES } from '../../base/room-names';
 import type { Live } from '../../plug';
 import type { More, MoreRoom } from '../../plug/more';
 import type { NextDoor } from '../../plug/next-door';
@@ -54,6 +55,8 @@ export interface RoomOf<E = unknown> extends MoreRoom {
   readonly needs: readonly string[];
   /** What else has to be so. Read with every open Search, so it is one that is known there already. */
   when?(deps: RoomDeps): Store<boolean>;
+  /** Whether nothing is in it for this person yet, so that no list offers it. Asked with every open Search. */
+  emptyFor?(deps: RoomDeps): Live<boolean>;
   /** Its engine: `(deps) => import('./card').then((m) => m.createCard(deps))`. */
   engine(deps: RoomDeps): Promise<E>;
   /** What goes on there now, for Home: "$42.10 left today." Null: nothing. A room that says it brings its engine to every signed-in Home, so keep that file small. */
@@ -66,7 +69,7 @@ export const roomOf = <E>(room: RoomOf<E>): RoomOf => room;
 export const ROOMS: readonly RoomOf[] = [
   roomOf<TillPart>({
     name: 'till',
-    title: 'Take a payment',
+    title: ROOM_NAMES.till,
     called: ['take a payment', 'till', 'counter'],
     also: 'sell shop checkout QR receipt refund',
     tells: 'Show one price on your phone and see when it’s paid.',
@@ -80,7 +83,7 @@ export const ROOMS: readonly RoomOf[] = [
   }),
   roomOf<PayPart>({
     name: 'pay',
-    title: 'Pay',
+    title: ROOM_NAMES.pay,
     called: ['pay', 'scan', 'pay somebody'],
     also: 'send person name address link code qr bill split ask shop',
     tells: 'A person, an address or a shop’s bill, all from one line.',
@@ -91,7 +94,7 @@ export const ROOMS: readonly RoomOf[] = [
   }),
   roomOf<GetPaidPart>({
     name: 'get-paid',
-    title: 'Get paid',
+    title: ROOM_NAMES['get-paid'],
     called: ['get paid', 'sell', 'sell something', 'my sales', 'members'],
     also: 'invoice bill link group membership subscription telegram discord earn checkout customers refund',
     tells: 'One link for what you sell. Members, invoices and what came in.',
@@ -102,18 +105,19 @@ export const ROOMS: readonly RoomOf[] = [
   }),
   roomOf<CardPart>({
     name: 'card',
-    title: 'Card',
+    title: ROOM_NAMES.card,
     called: ['card', 'my card', 'cards'],
     also: 'freeze shop limit lost purchase spend refused',
     tells: 'What it can spend, what it bought, and what it may do.',
     sign: 'card',
     under: 'pay',
     needs: ['bank'],
+    emptyFor: (deps) => lazyLive(() => import('./card/closed.ts').then((m) => m.cardsClosed(deps))),
     engine: (deps) => import('./card').then((m) => m.createCard(deps)),
   }),
   roomOf<Connector>({
     name: 'ai',
-    title: 'Your AI',
+    title: ROOM_NAMES.ai,
     called: ['your ai', 'my ai', 'assistant', 'connect my ai'],
     also: 'agent bot program mcp idea test pair',
     tells: 'It finds the idea, you see it tested, and your yes lets it trade.',
@@ -124,7 +128,7 @@ export const ROOMS: readonly RoomOf[] = [
   }),
   roomOf<SavingsPart>({
     name: 'savings',
-    title: 'Savings',
+    title: ROOM_NAMES.savings,
     called: ['savings', 'my savings', 'earn'],
     also: 'earn interest grow wait yield save pool',
     tells: 'Dollars that wait earn interest, and come back when you pay.',
@@ -135,7 +139,7 @@ export const ROOMS: readonly RoomOf[] = [
   }),
   roomOf<BorrowPart>({
     name: 'borrow',
-    title: 'Borrow',
+    title: ROOM_NAMES.borrow,
     called: ['borrow', 'loan', 'my loan', 'pay back'],
     also: 'borrow dollars on bitcoin coins credit interest owe repay keep',
     tells: 'Dollars on the BTC or HYPE you keep, without selling any.',
@@ -147,7 +151,7 @@ export const ROOMS: readonly RoomOf[] = [
   }),
   roomOf<LimitsPart>({
     name: 'limits',
-    title: 'What can leave',
+    title: ROOM_NAMES.limits,
     called: ['limits', 'limit', 'daily limit', 'what can leave', 'stop payments'],
     also: 'most in a day off pause wallet still go signed later',
     tells: 'The most you pay in a day, what can still go to people, and one press that stops new payments.',
@@ -164,6 +168,10 @@ const WAITS_MS = 4_000;
 export function createRooms(deps: RoomDeps, list: readonly RoomOf[] = ROOMS): More {
   const engines = new Map<string, Later<unknown>>(list.map((room) => [room.name, later(() => room.engine(deps))])),
     part = (name: string): Promise<unknown> => engines.get(name)?.get() ?? Promise.reject(new Error(`No room is called ${name}`)),
+    /** Those that can be empty, and what they are in the list then. */
+    empty = new Map(
+      list.flatMap((room) => (room.emptyFor ? [[room.name, { now: room.emptyFor(deps), shut: { ...room, closed: true } as const }]] : [])),
+    ),
     open = (get: Get): Answer<readonly RoomOf[]> => {
       const now = get(deps.running);
       if (now.is === 'loading') return LOADING;
@@ -181,7 +189,18 @@ export function createRooms(deps: RoomDeps, list: readonly RoomOf[] = ROOMS): Mo
     ),
     late = reached(Date.now() + WAITS_MS);
   return {
-    rooms: live<readonly MoreRoom[]>(() => 'everybody', open),
+    rooms: live<readonly MoreRoom[]>(
+      (get) => get(deps.userId) ?? '',
+      (get) =>
+        map(open(get), (now) =>
+          now.map((room) => {
+            const one = empty.get(room.name),
+              said = one && get(one.now);
+            // Until it is known it isn't offered, so that no line goes away again under somebody's finger.
+            return said && (said.is === 'loading' || ('value' in said && said.value)) ? one.shut : room;
+          }),
+        ),
+    ),
     goes: live(
       (get) => get(deps.userId) ?? '',
       (get) => {

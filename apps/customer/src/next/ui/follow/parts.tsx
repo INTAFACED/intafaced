@@ -32,6 +32,7 @@ import {
   count,
   dollars,
   DRAWN,
+  ELSEWHERE,
   drawnWords,
   elsewhereWords,
   endedWords,
@@ -212,24 +213,35 @@ const SHORT: Readonly<Record<FollowExample, string>> = {
   scalper: 'Only they gain',
   machine: 'Can’t be followed',
 };
-/** Somebody who knows no trader yet: where an address stands, and on the phone three made-up ones to play with. It names and recommends nobody. */
+/** So many of them stand right under the field of a phone. */
+const AT_ONCE = 3;
+/**
+ * Somebody who knows no trader yet: on the phone the first real ones of the lot and three made-up ones to play with, elsewhere where an address stands. It
+ * recommends nobody.
+ */
 export function NoAddress({
   follow: f,
   picks = false,
-  toDrawn,
+  drawn = null,
+  toAll,
 }: {
   follow: Follow;
   picks?: boolean;
-  toDrawn?: () => void;
+  drawn?: FollowDrawn | null;
+  toAll?: () => void;
 }): JSX.Element | null {
   if (!f.example) return null;
   return (
     <div className="fo-where">
-      <p>{WHERE}</p>
-      {toDrawn ? (
-        <button type="button" className="press quiet" onClick={toDrawn}>
-          {DRAWN}
-        </button>
+      <p>{drawn ? WHERE : `${WHERE} ${ELSEWHERE}`}</p>
+      {drawn ? (
+        <>
+          <p>{DRAWN}:</p>
+          <DrawnRows follow={f} of={drawn} most={AT_ONCE} />
+          <button type="button" className="press quiet" onClick={toAll}>
+            All {drawn.of}, and how they were drawn
+          </button>
+        </>
       ) : null}
       {picks ? (
         <>
@@ -726,11 +738,40 @@ export function Looks({ follow: f, copies }: { follow: Follow; copies: FollowCop
 }
 /** So many lines stand there at first, and one press shows the rest. */
 const FIRST_DRAWN = 12;
-/** Real traders that nobody picked. A press opens the answer about one, and nothing is followed from here. */
+/** A press opens the answer about one, or reads it for them where there is none yet. */
+function DrawnRows({ follow: f, of, most }: { follow: Follow; of: FollowDrawn; most?: number }): JSX.Element {
+  const read = new Map(of.rows.map((one) => [one.address, one]));
+  return (
+    <ul className="fo-looks">
+      {of.lot.slice(0, most).map((address) => {
+        const one = read.get(address),
+          { says, more, tone } = drawnWords(one);
+        return (
+          <li key={address}>
+            <button
+              type="button"
+              className="item"
+              aria-current={one && one.id === f.at ? 'true' : undefined}
+              disabled={!one && (f.busy !== null || f.away)}
+              onClick={() => (one ? f.open(one.id) : f.goOn(address))}
+            >
+              <b className="n">{shortOf(address)}</b>
+              <span className={`fo-both ${tone}`}>
+                <span className="n">{says}</span>
+                <span>{more}</span>
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+/** Real traders that nobody picked. Nothing is followed from here. */
 export function Drawn({ follow: f, of }: { follow: Follow; of: FollowDrawn }): JSX.Element {
   const [all, show] = useState(false),
     days = of.rows.map(({ readAt }) => readAt),
-    [first, last] = [shortDay(Math.min(...days)), shortDay(Math.max(...days))];
+    [first, last] = days.length ? [Math.min(...days), Math.max(...days)].map(shortDay) : [];
   return (
     <>
       {allDrawnWords(of).map((one) => (
@@ -738,35 +779,20 @@ export function Drawn({ follow: f, of }: { follow: Follow; of: FollowDrawn }): J
           {one}
         </p>
       ))}
-      <h3>$1,000 at their exact prices, which nobody gets. Read {first === last ? first : `${first} to ${last}`}</h3>
-      <ul className="fo-looks">
-        {of.rows.slice(0, all ? undefined : FIRST_DRAWN).map((one) => {
-          const { says, more, tone } = drawnWords(one);
-          return (
-            <li key={one.id}>
-              <button type="button" className="item" aria-current={one.id === f.at ? 'true' : undefined} onClick={() => f.open(one.id)}>
-                <b className="n">{shortOf(one.address)}</b>
-                <span className={`fo-both ${tone}`}>
-                  <span className="n">{says}</span>
-                  <span>{more}</span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {!all && of.rows.length > FIRST_DRAWN ? (
+      {first ? <h3>$1,000 at their exact prices, which nobody gets. Read {first === last ? first : `${first} to ${last}`}</h3> : null}
+      <DrawnRows follow={f} of={of} most={all ? undefined : FIRST_DRAWN} />
+      {!all && of.lot.length > FIRST_DRAWN ? (
         <button type="button" className="press quiet" onClick={() => show(true)}>
-          Show all {of.rows.length}
+          Show all {of.lot.length}
         </button>
       ) : null}
     </>
   );
 }
-/** Those that are read. Null: there are none, or nobody knows yet, and then nothing speaks of them. */
+/** Null: this app doesn't know them, and then nothing speaks of them. */
 export function useDrawn(part: FollowPart): FollowDrawn | null {
   const drawn = known(useLive(part.drawn ?? NOT_YET));
-  return drawn?.rows.length ? drawn : null;
+  return drawn?.lot.length ? drawn : null;
 }
 export const Quiet = ({ follows }: { follows: boolean }): JSX.Element => <p className="fo-quiet">{follows ? QUIET_FOLLOWS : QUIET}</p>;
 /** A list that scrolls begins at its first line when another trader opens. */

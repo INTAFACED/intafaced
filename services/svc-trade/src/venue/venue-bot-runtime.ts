@@ -30,7 +30,7 @@ import {
   type ServerAgentKeyStore,
   type ServerAgentVenueStatus,
 } from './server-agent-keys.js';
-import { isInteractive, UserVenueDoorError, type PreparedAnswer, type UserVenueDoor } from './user-venue-door.js';
+import { assertInteractive, isInteractive, UserVenueDoorError, type PreparedAnswer, type UserVenueDoor } from './user-venue-door.js';
 
 export const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 export const REQUEST_KEY = /^[A-Za-z0-9:._-]{8,120}$/;
@@ -451,6 +451,8 @@ export class VenueBotRuntime {
     beforeStop?: (account: UserVenueAccount) => Promise<void>;
     afterStop?: (account: UserVenueAccount) => Promise<void>;
   }): Promise<{ readonly revoked: true; readonly agentAddress: string | null; readonly revoke: PreparedAnswer | null }> {
+    // Before anything ends: whoever may not take it back must not leave the person without what it was protecting.
+    assertInteractive(spec.principal, 'revoke_agent');
     this.requireSeed();
     const { venue, account } = await this.venueOf(spec.owner);
     // Asked while the key still signs, because what goes on with another one isn't ended, and first, so that nothing has ended when it fails.

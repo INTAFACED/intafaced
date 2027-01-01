@@ -27,6 +27,7 @@ import { MemoryWalletConnectionGate } from './wallet-connection.testkit.js';
 const a = parseAmount;
 const START = Date.parse('2026-12-31T12:00:00.000Z');
 const ETH = 'ETH-PERP';
+const COIN = 'BTC-USDC';
 const USER = '11111111-1111-4111-8111-1111111c105e';
 const principal = {
   sub: USER,
@@ -103,6 +104,7 @@ beforeEach(async () => {
     store,
     markets: [
       { coin: 'ETH', dex: null, szDecimals: 4, maxLeverage: 25, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 25 }] },
+      { coin: 'BTC', dex: null, szDecimals: 5, maxLeverage: 40, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 40 }] },
     ],
     start: a('100000'),
     lends: true,
@@ -139,21 +141,22 @@ beforeEach(async () => {
     },
   });
   const listings = new MemoryVenueListingStore();
-  await listings.appendListing({
-    venueId: 'practice',
-    symbol: ETH,
-    version: 1,
-    change: 'listing',
-    opensAt: new Date('2026-01-01T00:00:00.000Z'),
-    delistsAt: null,
-    routing: 'show',
-    approvalId: `test-stack-listing:practice:${ETH}`,
-    proposerId: 'TEST fixture',
-    approverId: 'TEST fixture approval',
-    executorId: 'TEST fixture',
-    reason: 'TEST fixture listing',
-    recordedAt: new Date('2026-01-01T00:00:00.000Z'),
-  });
+  for (const symbol of [ETH, COIN])
+    await listings.appendListing({
+      venueId: 'practice',
+      symbol,
+      version: 1,
+      change: 'listing',
+      opensAt: new Date('2026-01-01T00:00:00.000Z'),
+      delistsAt: null,
+      routing: 'show',
+      approvalId: `test-stack-listing:practice:${symbol}`,
+      proposerId: 'TEST fixture',
+      approverId: 'TEST fixture approval',
+      executorId: 'TEST fixture',
+      reason: 'TEST fixture listing',
+      recordedAt: new Date('2026-01-01T00:00:00.000Z'),
+    });
   restriction = new MemoryTradingRestrictionRead();
   wallets = new MemoryWalletConnectionGate();
   wallets.connect(USER, owner);
@@ -405,13 +408,76 @@ describe('taking an order back in a frozen account', () => {
     await allowKey();
     await press(stops());
     const ids = await named('stop_loss');
+    await press(waits());
     restriction.down = true;
-    expect((await back(ids, { removesStop: true, signer: byKey })).prepared.signer.role).toBe('agent');
+    expect((await (await back(await named(null), { signer: byKey })).send()).outcome).toMatchObject({ accepted: true });
+    expect(await named(null)).toEqual([]);
+    expect(await named('stop_loss')).toEqual(ids);
     restriction.down = false;
     restriction.selfFrozenUsers.add(USER);
     await press(close('2'));
     if ((await rests()).length > 0) await (await back(await named('stop_loss'))).send();
     expect([await rests(), await held()]).toEqual([[], []]);
+  });
+
+  // Catches: a stop or a target that a key takes off, or a yes from before that is sent once more, while nobody can say whether it is frozen.
+  it.each(EXITS)('the %s stays while nobody can say whether it is frozen, whoever signs', async (_, role, exit) => {
+    await allowKey();
+    await press(exit());
+    const ids = await named(role);
+    const first = await back(ids, { removesStop: true, signer: byKey });
+    const maybe = await back(ids, { removesStop: true, signer: byKey });
+    lose = true;
+    expect((await maybe.send()).outcome.definite).toBe(false);
+    lose = false;
+    restriction.down = true;
+    sent = [];
+    clock += 40_000;
+    await expect(first.send()).rejects.toMatchObject(STAYS);
+    expect((await maybe.send()).outcome).toMatchObject({ definite: false });
+    for (const signer of [byWallet, byKey]) await expect(back(ids, { removesStop: true, signer })).rejects.toMatchObject(STAYS);
+    expect([sent, await named(role)]).toEqual([[], ids]);
+  });
+
+  // Catches: an order that opens something, or a yes to a new key, whose first answer was lost and that is sent once more after the freeze.
+  it('what may have gone before the freeze isn’t sent again, and what was only made ready is refused', async () => {
+    const more = order({ amount: a('5') });
+    const asked = { owner, signer: byWallet, intent: more } as const;
+    const opens = await door.prepare(principal, asked);
+    const gives = {
+      owner,
+      signer: byWallet,
+      actionKey: `allow:${owner}:while-frozen`,
+      intent: { kind: 'approve_agent', agentAddress: byKey.address, agentName: 'intafaced', validUntil: new Date(START + 3_600_000) },
+    } as const;
+    const key = await door.prepare(principal, gives);
+    const off = [() => void restriction.selfFrozenUsers.add(USER), () => void (restriction.down = true)];
+    const open = () => {
+      restriction.down = false;
+      restriction.selfFrozenUsers.clear();
+    };
+    for (const freeze of off) {
+      freeze();
+      const no = restriction.down ? { code: 'trade.account_restriction_unavailable' } : FROZEN;
+      for (const ready of [asked, gives]) await expect(door.prepare(principal, ready)).rejects.toMatchObject(no);
+    }
+    open();
+    lose = true;
+    for (const one of [opens, key])
+      expect((await door.submit(principal, one.actionKey, await signed(one.prepared))).outcome.definite).toBe(false);
+    lose = false;
+    for (const freeze of off) {
+      freeze();
+      clock += 40_000;
+      for (const one of [opens, key])
+        expect((await door.submit(principal, one.actionKey, await signed(one.prepared))).outcome).toMatchObject({ definite: false });
+    }
+    expect([sent, await held()]).toEqual([[], ['long 2']]);
+    // Open again, the same bytes go, once.
+    open();
+    clock += 40_000;
+    expect((await door.submit(principal, opens.actionKey, await signed(opens.prepared))).outcome).toMatchObject({ accepted: true });
+    expect(await held()).toEqual(['long 7']);
   });
 
   // Catches: a stop pulled far away, or every order taken back by a clock, in an account that is frozen or where nobody can say.
@@ -453,6 +519,51 @@ describe('a proof of the wallet that has run out', () => {
   it('doesn’t stop a close that the wallet signs itself', async () => {
     expect((await press(close('2'))).outcome).toMatchObject({ accepted: true });
     expect(await held()).toEqual([]);
+  });
+  // Catches: somebody in a frozen account who sees what they owe and can't pay it back, while it costs more every hour.
+  it('doesn’t stop a loan from being paid back, made ready or sent, and gives no new one', async () => {
+    wallets.connect(USER, owner);
+    restriction.selfFrozenUsers.clear();
+    const none = { dayOpen: null, funding: null, openInterest: null, dayBaseVolume: null, dayVolume: null };
+    practice.onBook({ coin: 'BTC', timeMs: clock, bids: [{ px: '60000', sz: '100' }], asks: [{ px: '60010', sz: '100' }] });
+    practice.onPrices({ coin: 'BTC', mark: '60000', oracle: '60000', ...none });
+    practice.onLoanRate('0.05');
+    const coins = order({ symbol: COIN, amount: a('0.05'), price: a('60020'), type: 'limit', timeInForce: 'GTC' });
+    expect((await press(coins)).outcome).toMatchObject({ accepted: true });
+    const act = async (intent: VenueIntent, signer: typeof byWallet | typeof byKey = byWallet, between = () => {}) => {
+      const { actionKey, prepared } = await door.prepare(principal, { owner, signer, intent });
+      between();
+      return (await door.submit(principal, actionKey, await signed(prepared))).outcome;
+    };
+    const loan = (amount: string) =>
+      ({
+        kind: 'borrow',
+        asset: 'USDC',
+        amount: a(amount),
+        behind: { asset: 'BTC', amount: a('0.03') },
+        moveKey: `loan:${(made += 1)}`,
+      }) as const;
+    const pays = (amount: string) => ({ kind: 'repay', asset: 'USDC', amount: a(amount), moveKey: `repay:${(made += 1)}` }) as const;
+    const owed = async () => (await practice.balances(account)).value.find(({ asset }) => asset === 'USDC')?.owed;
+    expect(await act(loan('300'))).toMatchObject({ accepted: true });
+    const runsOut = () => void wallets.expired.add(`${USER}:${owner}`);
+    expect(await act(pays('100'), byWallet, runsOut)).toMatchObject({ accepted: true });
+    restriction.selfFrozenUsers.add(USER);
+    expect(await act(pays('50'))).toMatchObject({ accepted: true });
+    expect(await owed()).toBe(a('150'));
+
+    const no = (code: string) => ({ code });
+    await expect(act(loan('10'))).rejects.toMatchObject(no('trade.wallet_connection_expired'));
+    await expect(act(pays('10'), byKey)).rejects.toMatchObject({ refusal: no('agent_not_permitted') });
+    wallets.disconnect(USER, owner);
+    await expect(act(pays('10'))).rejects.toMatchObject(no('trade.wallet_connection_none'));
+    wallets.connect(USER, owner);
+    wallets.sanctioned.add(owner);
+    await expect(act(pays('10'))).rejects.toMatchObject(no('trade.wallet_sanctioned'));
+    wallets.sanctioned.clear();
+    wallets.down = true;
+    await expect(act(pays('10'))).rejects.toMatchObject(no('trade.wallet_connection_unavailable'));
+    expect(await owed()).toBe(a('150'));
   });
   // Catches: the same way open for any other order, for a key, or for a wallet that this person never proved.
   it('stops everything else as before', async () => {

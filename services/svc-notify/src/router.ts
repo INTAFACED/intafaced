@@ -1119,6 +1119,7 @@ export function createNotifyRouter(
       setAlertActive: mountRecord(
         NOTIFY_SET_ALERT_ACTIVE,
         async ({ ctx, input }) => {
+          onlyThePersonLoosens(ctx.principal, !input.active);
           if (!alerts) throw new TRPCError({ code: 'NOT_FOUND', message: 'alert.not_found' });
           try {
             const before = await alerts.get(ctx.principal.userId, input.id);

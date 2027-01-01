@@ -8,6 +8,7 @@ export default {
   note: 'Every line is what Search reads when that part is typed alone.',
   reads: ['price', 'position', 'order', 'protection', 'account'],
   changes: ['setup', 'alert', 'rule'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/Morning.tsx', phone: 'apps/customer/src/next/ui/columns/morning-is.tsx' },
   code: [
     'apps/customer/src/next/base/command/morning-said.ts#morningRow',
     'apps/customer/src/next/base/command/morning.ts#morningOf',

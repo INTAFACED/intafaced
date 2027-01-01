@@ -24,6 +24,7 @@ import type { Dec, Known, Live, MarketId, Plug, Problem, Range, Refused, Setting
 import type { Way as NoticeWay } from '../plug/markets';
 import { toldAtTheDoor } from '../base/ended-by-freeze';
 import { oneLineOn } from '../base/one-line';
+import { defaults, usualTerms, type OPTIONS, type PICKED, type Picks } from '../base/ticket-terms';
 import { askedNext, createAccess, partsOf, type Allow, type Offered } from './access';
 import { earlierAlerts } from './alert-refresh';
 import type { AlertsDeps } from './alerts';
@@ -99,6 +100,7 @@ import { asksProtected } from './money/protected';
 import { watchPayLinks } from './pay/link';
 import { createRest } from './rest';
 import { startCandlesKept } from './candles-kept';
+import { frozenNow } from './frozen-now';
 import { createLastPicture, liesOf, ofNow, tradesOf } from './last-picture';
 import { startListsKept } from './lists-kept';
 import { createRemembered } from './remembered';
@@ -196,6 +198,22 @@ const orders = createOrders({
     return 'value' in now ? (now.value.get(one) ?? null) : null;
   },
   atMost: (draft, then) => risk.atMost(draft, then),
+  usual({ symbol, marginModes, maxLeverageBps }, set) {
+    // The ticket writes them through a reader of its own, so what the browser has by now is what counts.
+    ticketPicks.look();
+    ticketUsual.look();
+    const [picks, options] = [ticketPicks.read(), ticketUsual.read()];
+    return usualTerms(
+      {
+        id: symbol,
+        isolatedOnly: marginModes.length === 1 && marginModes[0] === 'isolated',
+        maxLeverage: maxLeverageBps && maxLeverageBps / 10_000,
+      },
+      'value' in picks ? picks.value : undefined,
+      'value' in options ? options.value.leverage : undefined,
+      set && { leverage: String(set.leverageBps / 10_000), marginMode: set.marginMode },
+    );
+  },
 });
 
 // ---------------------------------------------------------------- who, and the one step that comes next
@@ -330,7 +348,7 @@ const who: Live<Who> = derive((get): Known<Who> => {
         },
       };
     }
-    if (one === 'unread') return { ...now, value: { ...now.value, blocked: 'Still looking for your wallet.' } };
+    if (one === 'unread') return { ...now, value: { ...now.value, blocked: 'Still looking for your wallet.', noWalletYet: true } };
     return {
       ...now,
       value: {
@@ -365,7 +383,11 @@ const opensFirst = <T extends { readonly problems: readonly Problem[] }>(said: T
 
 /** What they arranged, on every computer they sign in on. */
 const setup = setupSoon({ api: () => api.read(), userId }),
-  kept = keeper(userId, { follow: setup.follow });
+  kept = keeper(userId, { follow: setup.follow }),
+  /** What the ticket is set to, and what was picked in each market. */
+  // Written out, so that `left-behind` sees which names stay. They are the ticket's own.
+  ticketUsual = kept('desk:order-preferences' satisfies typeof OPTIONS, defaults),
+  ticketPicks = kept<Picks>('order-margins' satisfies typeof PICKED, {});
 if (typeof window !== 'undefined') setup.start();
 /** One of a person's own reads as it is now. `why` is said when nobody could read it. */
 function told<T>(one: Reading<T>, why: string): Answer<T> {
@@ -396,6 +418,16 @@ const typed: SayDeps = {
   watchlist,
   trades,
   setting: (id) => orders.leverage(id),
+  usual: (id) =>
+    orders.terms(id, {
+      do: 'open',
+      market: id,
+      side: 'long',
+      size: { in: 'quote', amount: '1' },
+      kind: 'market',
+      stop: 'none',
+      target: 'none',
+    }),
   practice: () => practice(),
   lastRisk: () => {
     const now = lastRisk.read();
@@ -792,7 +824,7 @@ const waiting = createWaits({
     make: (ask) => theDay.alerts.make(ask),
     remove: (id) => theDay.alerts.remove(id),
   },
-  from: [orders.looks],
+  from: [orders.looks, ticketPicks, ticketUsual],
 });
 const ownRules = createRules({
   whose: account.whose,
@@ -1097,27 +1129,20 @@ const acts = later(async () => {
   });
 });
 const you = personLater(person, acts, { api: () => api.read(), userId, own, settings });
-const FROZEN_WITHIN_MS = 3_000;
-/** Whether their account is frozen, as the signs at the name read it. `ask`: waits for that answer, or asks our service itself. Null: nobody could say. */
-function isFrozen(ask: boolean | 'anew'): Promise<boolean | null> {
-  if (ask === 'anew')
-    return import('@intafaced/contracts/identity-auth-procedures')
-      .then((it) => api.read().call(it.IDENTITY_AUTH_SELF_FREEZE_STATUS, undefined, { signal: AbortSignal.timeout(FROZEN_WITHIN_MS) }))
-      .then((now) => (now.ok ? now.data.frozen : null))
-      .catch(() => null);
-  const said = (): boolean | null => {
+const isFrozen = frozenNow({
+  userId: () => userId.read(),
+  said: () => {
     const now = you.standing.read();
     return 'value' in now ? now.value.is === 'frozen' : null;
-  };
-  if (!ask || said() !== null) return Promise.resolve(said());
-  let stop = () => {};
-  return new Promise<boolean | null>((resolve) => {
-    const hear = () => said() !== null && resolve(said());
-    setTimeout(() => resolve(said()), FROZEN_WITHIN_MS);
-    stop = you.standing.watch(hear);
-    hear();
-  }).finally(() => stop());
-}
+  },
+  watch: (hear) => you.standing.watch(hear),
+  ask: async (signal) => {
+    const it = await import('@intafaced/contracts/identity-auth-procedures');
+    const now = await api.read().call(it.IDENTITY_AUTH_SELF_FREEZE_STATUS, undefined, { signal });
+    return now.ok ? now.data.frozen : null;
+  },
+  again: () => person.here()?.behind.reads.freeze.again(),
+});
 /** How the desk looked last, for the first moment of the next visit. */
 const lastPicture = createLastPicture({
   userId,

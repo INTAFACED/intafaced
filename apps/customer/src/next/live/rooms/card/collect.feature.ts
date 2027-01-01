@@ -7,6 +7,7 @@ export default {
   note: 'The test maker has no address. Activation permits a metal purchase on the existing card.',
   reads: ['account', 'spendable'],
   changes: ['rule', 'transfer'],
+  on: { desktop: 'apps/customer/src/next/ui/rooms/card/collect.tsx', phone: 'apps/customer/src/next/ui/rooms/card/collect.tsx' },
   code: [
     'apps/customer/src/next/ui/rooms/card/collect.tsx',
     'apps/customer/src/next/live/rooms/card/index.ts',

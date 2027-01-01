@@ -24,6 +24,8 @@ export interface Feature {
   readonly keys?: readonly string[];
   /** The actions of the plug: `plug:protect`, `money:send`, `person:freeze` is the file, and its `do`. */
   readonly does?: readonly string[];
+  /** The one place to open for each: a path or `path#name`, else exactly 'not on the desktop' or 'not on the phone'. */
+  readonly on: { readonly desktop: string; readonly phone: string };
   /** Where to start reading: a path from the root of the repository, or `path#name` for something inside it. */
   readonly code: readonly string[];
   /** Exact names in the code that belong to it alone. The command looks up where they stand at that moment. */

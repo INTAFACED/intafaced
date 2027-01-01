@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { RECURRING_FREQUENCIES } from '@intafaced/contracts/trade-recurring-procedures';
-import { privateRead, privateWrite } from '../route-inventory.js';
+import { letsKeys, privateRead, privateWrite } from '../route-inventory.js';
 import { createBotRestHelper, type BotRestAuthDeps } from './bot-rest.js';
 import { RecurringError, type RecurringBuys, type RecurringView } from './recurring-buys.js';
 import { recurringTrpcError } from './router.js';
@@ -80,7 +80,7 @@ export function attachRecurringRestRoutes(app: FastifyInstance, recurring: Recur
     );
   });
 
-  app.patch<{ Params: { id: string } }>('/api/v1/recurring/:id', privateWrite, async (req, reply) => {
+  app.patch<{ Params: { id: string } }>('/api/v1/recurring/:id', letsKeys('only_tighter', privateWrite), async (req, reply) => {
     const principal = admit(req, reply, 'trade:write');
     if (!principal) return;
     const body = amendBody.safeParse(req.body);
@@ -96,7 +96,7 @@ export function attachRecurringRestRoutes(app: FastifyInstance, recurring: Recur
     return answer(reply, async (r) => presentRecurringRule(await r.topUp(principal, { ruleId: req.params.id, ...body.data })));
   });
 
-  app.post<{ Params: { id: string } }>('/api/v1/recurring/:id/stop', privateWrite, async (req, reply) => {
+  app.post<{ Params: { id: string } }>('/api/v1/recurring/:id/stop', letsKeys('stops', privateWrite), async (req, reply) => {
     const principal = admit(req, reply, 'trade:write');
     if (principal) return answer(reply, async (r) => presentRecurringRule(await r.terminate(principal, req.params.id)));
   });

@@ -302,7 +302,7 @@ export class NotifyService {
         verifyExpiresAt: expiresAt,
       });
 
-      const copy = renderVerification(locale, code, ttlMinutes);
+      const copy = renderVerification(locale, { code, minutes: ttlMinutes, push: input.channel === 'push' });
       const adapter = this.deps.channels.get(input.channel);
 
       try {

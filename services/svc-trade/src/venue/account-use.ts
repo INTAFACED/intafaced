@@ -235,23 +235,45 @@ export const IDEA_HAS_IT =
 const UNTIL_IT_TRADES: ReadonlySet<VenueIntentKind> = new Set(['sub_account_transfer', 'cancel_order', 'cancel_orders']);
 export const START_HAS_IT =
   'an idea is being started with this account just now, so nothing was sent. Take that start back, or ask again in a moment';
+const keepsOut = ({ is, stage }: AccountUse, { kind, isByHand }: { kind: VenueIntentKind; isByHand: boolean }): boolean =>
+  !isByHand || stage === 'trades' || (!UNTIL_IT_TRADES.has(kind) && (is === 'start' || stage === 'starts'));
 async function assertNothingTradesOn(
   tx: TransactionSql,
   account: AccountBeside,
   { kind, at }: { kind: VenueIntentKind; at: Date },
 ): Promise<void> {
-  const uses = await usesOf(tx, { ...account, only: ['run', 'start'] }, at);
-  const holds = ({ is, stage }: AccountUse) => stage === 'trades' || (!UNTIL_IT_TRADES.has(kind) && (is === 'start' || stage === 'starts'));
-  const one = uses.find(holds);
+  const one = (await usesOf(tx, { ...account, only: ['run', 'start'] }, at)).find((use) => keepsOut(use, { kind, isByHand: true }));
   if (one) throw new AccountInUse(one, one.is === 'start' ? START_HAS_IT : IDEA_HAS_IT);
 }
 
-/** An order can be on its way for this long after somebody signed for it. Later nobody sends it any more. */
-const ORDER_ARRIVES_WITHIN_MS = 2 * 60_000;
+/**
+ * Whether what was signed before may go out once more: an answer can be lost, and by then something else can have the account. What belongs to a run,
+ * and money, had the account from its signature on, so nothing else has it now. For everything else the same rule counts as before it was signed.
+ * Whoever sends has said so before this is asked (`sending_until`), and a start asks for that after it took the account (`isTradedByHand`). So one of
+ * the two always sees the other.
+ */
+export async function mayGoAgain(
+  tx: TransactionSql,
+  { businessKey, prepared: { intent, venueId, account: from } }: Pick<Signing, 'businessKey' | 'prepared'>,
+  { at, isByHand }: { readonly at: Date; readonly isByHand: boolean },
+): Promise<boolean> {
+  const subAccount = 'subAccount' in intent ? intent.subAccount : from.subAccount;
+  const { kind } = intent;
+  if (subAccount === null || kind === 'sub_account_transfer' || !LEFT_TO_WHAT_TRADES.has(kind)) return true;
+  if (Object.keys(OF_A_RUN).some((prefix) => businessKey.startsWith(prefix))) return true;
+  const account = { venueId, subAccount };
+  await aloneWith(tx, account);
+  return !(await usesOf(tx, { ...account, only: ['run', 'start'] }, at)).some((use) => keepsOut(use, { kind, isByHand }));
+}
+
+/** Bytes that were handed to the exchange are there or lost after this long. Its own clock and ours can lie as far apart. */
+const ARRIVES_WITHIN_MS = 2 * 60_000;
+const CLOCKS_APART_MS = 60_000;
 
 /**
- * Whether somebody signed for something on an account that can still open or lay an order there, and nobody knows yet what became of it. From the
- * moment a start stands nothing like that is signed any more, so whoever asks after that and then looks at the exchange sees all there is.
+ * Whether somebody signed for something on an account that can still open or lay an order there, and nobody knows yet what became of it: until the time
+ * after which the exchange refuses it, and where it names none, for a while after it was last sent. From the moment a start stands nothing like that is
+ * signed or sent again (`mayGoAgain`), so whoever asks after that and then looks at the exchange sees all there is.
  */
 export async function isTradedByHand(
   db: Db,
@@ -260,7 +282,9 @@ export async function isTradedByHand(
 ): Promise<boolean> {
   const rows = await db`
     SELECT 1 FROM trade.user_venue_actions
-    WHERE user_id = ${userId} AND signature IS NOT NULL AND signed_at > ${new Date(at.getTime() - ORDER_ARRIVES_WITHIN_MS)}
+    WHERE user_id = ${userId} AND signature IS NOT NULL
+      AND ((prepared ->> 'signedExpiryMs')::numeric > ${at.getTime() - CLOCKS_APART_MS}
+        OR GREATEST(signed_at, submitted_at, sending_until) > ${new Date(at.getTime() - ARRIVES_WITHIN_MS)})
       AND kind IN ('place_order', 'place_orders', 'amend_order', 'replace_order', 'move_trigger', 'move_position') AND venue_id = ${venueId}
       AND lower(coalesce(prepared #>> '{intent,subAccount}', prepared #>> '{account,subAccount}')) = ${subAccount.toLowerCase()}
       AND (last_outcome ->> 'definite') IS DISTINCT FROM 'true' LIMIT 1`;

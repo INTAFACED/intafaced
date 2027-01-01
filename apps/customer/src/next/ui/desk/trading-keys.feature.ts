@@ -9,6 +9,7 @@ export default {
   reads: ['selection', 'ticket', 'position'],
   changes: ['setup', 'ticket'],
   keys: ['Settings', 'Shortcuts'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/DeskKeys.tsx', phone: 'not on the phone' },
   code: [
     'apps/customer/src/next/ui/desk/shortcuts.ts#defaults',
     'apps/customer/src/next/ui/desk/DeskKeys.tsx',

@@ -39,6 +39,7 @@ export default {
     'protected:accept',
     'protected:inherit',
   ],
+  on: { desktop: 'apps/customer/src/next/ui/you/kept/index.tsx', phone: 'apps/customer/src/next/ui/you/kept/index.tsx' },
   code: [
     'apps/customer/src/next/live/protected/index.ts',
     'apps/customer/src/next/live/protected/check.ts',

@@ -205,3 +205,46 @@ fn review_uses_the_last_of_the_set_aside_shared_day_and_new_recipient_waits() {
     assert_eq!(field(&large, "leavesAt"), Json::str(noon.iso()));
     assert_eq!(db.count("SELECT count(*) FROM bank.dated_bills"), 1);
 }
+
+#[test]
+fn room_to_reserve_in_ten_hours_is_enough_when_the_card_day_opens_in_twelve_and_rent_is_due_in_twenty()
+ {
+    let Some(db) = db() else { return };
+    set_now("2026-11-18T14:00:00Z");
+    let b = bill_bank(&db);
+    bill_funds(&b, "8000");
+    let earlier = RENT.replace("\"50\"", "\"4500\"").replace("11-20", "11-25");
+    call(&b, ADA, "payYourself.bill", &earlier).ok();
+    set_now("2026-11-18T16:00:00Z");
+    b.door
+        .partner()
+        .partner
+        .as_ref()
+        .unwrap()
+        .lock()
+        .move_raw(
+            &svc_bank::partner::MoveRequest {
+                key: "dinner".into(),
+                from: AccountRef::main(ADA, "USDC"),
+                to: AccountRef::main(BOB, "USDC"),
+                amount: amt("300"),
+                payees: None,
+            },
+            clock(),
+        )
+        .unwrap();
+    set_now("2026-11-19T04:00:00Z");
+    let ask = RENT
+        .replace("Rent", "School")
+        .replace("11000000", "12000000")
+        .replace("\"50\"", "\"800\"");
+    for request in [ask.replace("reserve", "preview"), ask] {
+        let view = call(&b, ADA, "payYourself.bill", &request).ok();
+        let wait = field(&view, "wait");
+        assert_eq!(field(&wait, "limit"), Json::str("5000"));
+        assert_eq!(
+            field(&wait, "fromMs"),
+            Json::str(at("2026-11-19T14:00:00Z").0.to_string())
+        );
+    }
+}

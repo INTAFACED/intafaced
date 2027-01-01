@@ -9,6 +9,7 @@ export default {
   ],
   note: 'What lies at the exchange or on a chain isn’t in it.',
   changes: ['balance', 'transfer'],
+  on: { desktop: 'not on the desktop', phone: 'not on the phone' },
   code: ['crates/svc-ledger/src', 'packages/ledger-client/src/gate'],
   proof: ['crates/svc-ledger/tests/invariants.rs', 'crates/svc-ledger/tests/posting_pg.rs', 'crates/svc-ledger/tests/reconcile_pg.rs'],
 };

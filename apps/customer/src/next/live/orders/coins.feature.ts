@@ -11,6 +11,7 @@ export default {
   ],
   reads: ['price', 'balance', 'permission'],
   changes: ['balance', 'order', 'result'],
+  on: { desktop: 'apps/customer/src/next/ui/glass/stage-forms.tsx#SwapForm', phone: 'apps/customer/src/next/ui/phone/forms.tsx#SwapForm' },
   code: [
     'apps/customer/src/next/live/moves/coins.ts',
     'apps/customer/src/next/live/orders/coin.ts',

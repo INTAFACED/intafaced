@@ -11,6 +11,7 @@ export default {
   ],
   reads: ['balance', 'position', 'protection', 'order', 'price'],
   changes: ['spendable'],
+  on: { desktop: 'apps/customer/src/next/ui/spend/glass.tsx', phone: 'apps/customer/src/next/ui/spend/phone.tsx' },
   code: [
     'packages/spendable/src',
     'apps/customer/src/next/live/spend/index.ts',

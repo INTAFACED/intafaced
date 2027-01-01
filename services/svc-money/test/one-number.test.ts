@@ -101,6 +101,30 @@ it('names everybody who can still hand in a number, each with what they can take
   expect(await named(other)).toHaveLength(2);
 });
 
+// Catches: "not seen on the network yet" and "can still go" about money that arrived a quarter of an hour ago.
+it('names nothing as still going that the newest block shows, counts it all the same, and names it again if that block is taken back', async () => {
+  const mine = rich();
+  const one = payment('300');
+  expect((await mine.signs(one)).no).toBeNull();
+  expect((await mine.sends(0, '200')).no).toBeNull();
+  const named = async () => {
+    const { signed, sending } = await mine.asks.open();
+    return [signed.length, sending.length];
+  };
+  await s.look();
+  expect(await named()).toEqual([1, 1]);
+  await s.pay(mine.wallet, one);
+  s.transfer(mine.wallet, BOB, '200');
+  await s.network.blocks(1);
+  await s.look();
+  expect(await named()).toEqual([0, 0]);
+  expect(await mine.used()).toBe('500');
+  await s.takeBack(2);
+  await s.look();
+  expect(await named()).toEqual([1, 1]);
+  expect(await mine.used()).toBe('500');
+});
+
 // Catches: a day that is used up for good, with "free again tomorrow" said anew every day, because no node ever took what was signed.
 it('what no node ever got is free again, and what nobody has seen names no day on which it will be', async () => {
   const mine = rich();
