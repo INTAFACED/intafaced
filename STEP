@@ -1,23 +1,17 @@
 const ph = await home('phone');
-const line = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\n+/g, ' ').match(/You (can|could) spend.{0,150}/)?.[0];
-await page.goto(new URL('/my/pay', page.url()).href);
-await page.waitForTimeout(9000);
-print('START laptop', await line(page), '|| phone', await line(ph.page));
-await page.context().setOffline(true);
-await ph.page.context().setOffline(true);
-let was = '';
+const p = ph.page;
+const line = async () => (await p.evaluate(() => document.body.innerText)).replace(/\n+/g, ' ').match(/You (can|could) spend.{0,170}/)?.[0];
+await p.goto(new URL('/my/pay', page.url()).href);
+await p.waitForTimeout(10000);
+let was = await line();
+print('START', p.url(), was);
+await p.context().setOffline(true);
 const t0 = Date.now();
-while (Date.now() - t0 < 95000) {
-  for (const [n, p] of [['laptop', page], ['phone', ph.page]]) {
-    const now = `${n} ${await line(p)}`;
-    if (!was.includes(now)) print(Math.round((Date.now() - t0) / 1000), now);
-    was = n === 'laptop' ? now : was + now;
-    if (n === 'phone') was = was;
-  }
-  const keep = was;
-  await page.waitForTimeout(2500);
-  was = keep;
+while (Date.now() - t0 < 80000) {
+  const now = await line();
+  if (now !== was) print(Math.round((Date.now() - t0) / 1000), now);
+  was = now;
+  await p.waitForTimeout(700);
 }
 await ph.snap('pay-offline');
-await page.context().setOffline(false);
-await ph.page.context().setOffline(false);
+await p.context().setOffline(false);
