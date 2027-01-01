@@ -1,4 +1,4 @@
-const s=(n)=>new Promise(r=>setTimeout(r,n));
-await kit.clock('2027-02-02T10:00:00Z'); await s(60000);
-t = await open('laptop'); const pg = t.page; await pg.goto(new URL(pg.url()).origin+'/uc/account'); await t.draws(90); await s(10000); await t.draws(30);
-print(pg.url()); print((await pg.locator('body').innerText()).slice(0,900)); print((await kit.pressable(pg)).slice(0,500));
+const s=(n)=>new Promise(r=>setTimeout(r,n)); t = await open('laptop'); const pg = t.page;
+await t.snap('frozen-left');
+await pg.getByRole('button',{name:'Unfreeze account'}).click(); await t.draws(90); await s(4000); await t.draws(30);
+print((await kit.pressable(pg)).slice(-300)); const txt = await pg.locator('body').innerText(); print(txt.slice(-700));
