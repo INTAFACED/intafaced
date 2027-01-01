@@ -1,3 +1,6 @@
-await t.go('/money'); await t.snap('money-start');
-console.log((await page.locator('main').innerText()).slice(0,3000));
-console.log('PRESS', JSON.stringify(await kit.pressable(page)).slice(0,3000));
+await t.long('BTC', 1000, { stop: false });
+await t.close('BTC');
+await t.out(500);
+await t.go('/activity'); await t.snap('activity-1');
+console.log((await page.locator('body').innerText()).slice(0,2500));
+console.log('PRESS', JSON.stringify(await kit.pressable(page)).slice(0,2000));
