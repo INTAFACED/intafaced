@@ -12,5 +12,4 @@ const draw = async () => {
   await page.waitForTimeout(500); await page.mouse.click((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); await page.waitForTimeout(500);
 };
 const ask = async (name) => { await page.getByRole('button', { name: /alert/i }).filter({ visible: true }).filter({ hasNotText: /alerts/i }).first().click().catch((e) => print(e.message.slice(0, 120))); await page.waitForTimeout(700); print(name, await fits()); print(await t.snap(name)); };
-await draw();
-print(await page.evaluate(() => [...document.querySelectorAll('button')].filter(b => b.offsetParent && /alert/i.test((b.getAttribute('aria-label') || '') + b.innerText)).map(b => b.getAttribute('aria-label') || b.innerText).join(' | ')));
+await ask('alert-1710');
