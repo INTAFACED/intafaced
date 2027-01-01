@@ -1,6 +1,2 @@
-t = await open('phone');
-const ph = page;
-const o = new URL(ph.url()).origin;
-await ph.goto(o + '/trade/futures', { waitUntil: 'load' }); await ph.waitForTimeout(9000);
-await t.snap('phone-desk');
-return ph.url() + ' ' + JSON.stringify(ph.viewportSize()) + ' ' + (await ph.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,300);
+const ph = await open('phone');
+return Object.keys(ph).join(',') + ' | ' + typeof ph.page + ' ' + (ph.page ? ph.page.url() : '');
