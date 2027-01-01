@@ -1,7 +1,9 @@
 const r = [];
 const ph = t.page;
-await t.ask('pay yourself'); await ph.waitForTimeout(2000);
-await ph.keyboard.press('Enter'); await ph.waitForTimeout(6000);
-r.push((await ph.locator('body').innerText()).slice(100,1500));
-await t.snap('payday1');
+await ph.keyboard.press('Escape'); await ph.keyboard.press('Escape'); await ph.waitForTimeout(500);
+await ph.getByText('Pay yourself', { exact: true }).first().click(); await ph.waitForTimeout(5000);
+const x = await ph.locator('body').innerText();
+r.push(x.slice(-1800));
+r.push((await kit.pressable(ph)).slice(0,900));
+await t.snap('payday2');
 return r;
