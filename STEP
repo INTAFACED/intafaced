@@ -1,3 +1,10 @@
 const { friend, rio } = globalThis.all;
-await friend.page.goto('/my/pay'); await kit.wait(4000);
-print(await kit.squash(friend.page.locator('main'))); print(await kit.pressable(friend.page));
+await friend.page.getByRole('button', { name: 'Let others find me' }).click(); await kit.wait(2500);
+const more = page.getByRole('region', { name: 'More cards', exact: true });
+await more.getByRole('button', { name: 'Continue' }).click(); await kit.wait(2500);
+print(await kit.squash(more)); print(await t.snap('share-who'));
+await more.getByRole('button', { name: 'Share card' }).click();
+for (let i = 0; i < 30; i++) { await kit.wait(1500); const now = await kit.squash(more); if (/left today/.test(now)) break; if (i % 6 === 5) print(now); }
+print(await kit.squash(more)); print(await t.snap('shared'));
+await friend.page.goto('/my/card'); await kit.wait(4000);
+print('friend', await kit.squash(friend.page.getByRole('region', { name: 'More cards', exact: true }))); print(await friend.snap('lent'));
