@@ -1139,4 +1139,44 @@ mod tests {
         day.keep("send", new);
         assert_eq!(day.told("send").unwrap().back, amt("400"));
     }
+    #[test]
+    fn a_waiting_charge_rechecks_the_book_without_holding_it() {
+        use std::sync::mpsc;
+        let count = Arc::new(Count::default());
+        let p = with(&count);
+        let day = p.day.as_ref().unwrap();
+        let claim = day.claim(vec!["same".to_owned()]).unwrap();
+        let (entered, ready) = mpsc::channel();
+        let reads = AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            let waiting = scope.spawn(|| {
+                p.within_the_shared_day(
+                    "ada",
+                    T,
+                    |_| {
+                        if reads.fetch_add(1, Ordering::SeqCst) == 0 {
+                            entered.send(()).unwrap();
+                            return Ok(vec![Went::new(
+                                "same",
+                                Way::Away,
+                                amt("800"),
+                                Amount::ZERO,
+                            )?]);
+                        }
+                        Ok(Vec::new())
+                    },
+                    |_| Ok(()),
+                )
+            });
+            ready
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap();
+            // Acquiring the book proves the other planner released it before waiting.
+            drop(p.lock());
+            drop(claim);
+            waiting.join().unwrap().unwrap();
+        });
+        assert_eq!(reads.load(Ordering::SeqCst), 2);
+        assert_eq!(count.takes.load(Ordering::SeqCst), 0);
+    }
 }
