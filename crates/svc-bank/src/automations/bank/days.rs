@@ -33,6 +33,7 @@ struct Found {
 }
 
 /// One payment or refund of a shop that the partner's statement has otherwise. None: that side doesn't have it. What went back is below zero.
+#[allow(dead_code, reason = "read by a shop that closes its day")]
 pub(super) struct Gap {
     pub receipt: String,
     pub ours: Option<i64>,

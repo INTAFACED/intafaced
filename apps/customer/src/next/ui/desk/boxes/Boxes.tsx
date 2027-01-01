@@ -1,4 +1,4 @@
-import { useSpreads } from '../../columns/spread';
+import { useOverTime, useSpreads } from '../../columns/spread';
 import { workingSpread } from '../../../base/spread';
 import { later } from '../../columns/later';
 import { recordedOffered } from '../../../base/recorded';
@@ -247,9 +247,10 @@ function Count({ kind }: { kind: string }) {
   const p = usePlug(),
     s = useFeed<readonly unknown[]>(kind === 'positions' ? p.positions : p.orders),
     waits = useWaits(),
-    spreads = val(useSpreads(p))?.filter(workingSpread).length ?? 0;
-  return s.is === 'known' && (kind === 'positions' || kind === 'orders') ? (
-    <small>{s.value.length + (kind === 'orders' ? waits.length + spreads : 0)}</small>
+    spreads = val(useSpreads(p))?.filter(workingSpread).length ?? 0,
+    timed = useOverTime(p);
+  return s.is === 'known' && (kind === 'positions' || (kind === 'orders' && timed.is === 'known')) ? (
+    <small>{s.value.length + (kind === 'orders' ? waits.length + spreads + (val(timed)?.length ?? 0) : 0)}</small>
   ) : null;
 }
 export function useName(id: Id) {

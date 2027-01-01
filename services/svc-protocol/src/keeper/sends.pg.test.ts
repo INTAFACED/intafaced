@@ -89,6 +89,15 @@ describe.each([
     expect(await notes.from(mine, 0)).toHaveLength(1);
     expect(await notes.note(mine, one(2, 1, 500), none)).toBe('twin');
   });
+  // Catches: one that a freeze turned away on both devices, let out later as if it had been judged, beside one like it whose block was taken back since.
+  it('forgets one of which every try was turned away, and judges it anew', async () => {
+    const notes = make();
+    await notes.note(mine, one(1, 0, 500), none);
+    await Promise.all([notes.note(mine, one(2, 1, 500), () => true), notes.note(mine, one(2, 1, 500), () => true)]);
+    await Promise.all([notes.forget(mine, word(2)), notes.forget(mine, word(2))]);
+    expect(await notes.from(mine, 1)).toEqual([]);
+    expect(await notes.note(mine, one(2, 1, 500), none)).toBe('twin');
+  });
 });
 
 // Catches: two devices at the same moment, each of which is told that nothing like it is out.
