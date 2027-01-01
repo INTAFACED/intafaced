@@ -1,4 +1,5 @@
-import { add, cmp, isZero, min, neg, round, sub } from './dec.ts';
+import { nearest } from './cents.ts';
+import { add, cmp, isZero, min, neg, sub } from './dec.ts';
 import type { CashDay } from '../plug/cash-day.ts';
 import type { SpendNow } from '../plug/spend.ts';
 import type { PayNow } from '../plug/pay.ts';
@@ -27,7 +28,7 @@ export function checkCash(day: CashDay, spend: SpendNow, pay: PayNow, frozen: bo
   if (bank === null || cmp(bank, day.spendingCash) !== 0) return { why: 'Waiting for Spending and its statement to agree.' };
   if (savings === null || cmp(savings, day.savingsCash) !== 0)
     return { why: 'Waiting for available savings and their statement to agree.' };
-  const promised = round(spend.promised ?? '0', 2, 'half-up');
+  const promised = nearest(spend.promised ?? '0');
   if (wallet === null || cmp(add(wallet, promised), day.walletCash) !== 0)
     return { why: 'Waiting for the wallet and its statement to agree.' };
   if (pay.most === null || pay.saved === null) return { why: 'The amount available to pay from the wallet is unknown.' };
