@@ -31,7 +31,12 @@ export class FeeLine {
         const all = z.array(asked).parse([JSON.parse(text)].flat());
         const hands = all.some((one) => one.method === 'eth_sendRawTransaction');
         if (hands && line.loses === 'question') return void res.destroy();
-        const answer = await fetch(there, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(all) });
+        const answer = await fetch(there, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(all),
+          signal: AbortSignal.timeout(10_000),
+        });
         const answers = z.array(said).parse(await answer.json());
         const out = answers.map((one, i) => {
           const question = all[i];
