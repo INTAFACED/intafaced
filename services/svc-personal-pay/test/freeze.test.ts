@@ -31,6 +31,25 @@ const after = (nth: number, who: Human, then: () => unknown) => {
   let asked = 0;
   w.freezeAsked = (id) => void (id === who.id && ++asked === nth && then());
 };
+/**
+ * They sign, and nobody answers us until that is done. So from there on only whoever sends it asks: once before it is made ready, and a second time as the
+ * last thing before it goes. `then` runs after that answer was given and before it is heard.
+ */
+const askedToSend = async (who: Human, sign: () => Promise<unknown>, { nth, then }: { nth: 1 | 2; then: () => unknown }) => {
+  w.freezeAsked = (id) => void (id === who.id && (w.freezeSilent = true));
+  await sign();
+  let asked = 0;
+  const heard = new Promise<void>((done) => {
+    w.freezeAsked = async (id) => {
+      if (id !== who.id || ++asked !== nth) return;
+      w.freezeAsked = null;
+      await then();
+      done();
+    };
+  });
+  w.freezeSilent = false;
+  await heard;
+};
 const words = async (from: Human, to: string, amount: string) => {
   const id = randomUUID();
   const { toSign } = await w.ok(from, call.SENDS_CREATE, { body: { id, to, amount, note: '' } });
@@ -247,10 +266,8 @@ it('what went out a moment before says that it can’t be called back', async ()
   const [gil, hal] = [await w.person('gil', { dollars: 20 }), await w.person('hal')];
   const pay = await words(gil, 'hal', '5');
   await w.chain.automine(false);
-  // The first question is for signing, the second before it is made ready. The third is the last before it goes, and they freeze it after that answer.
-  after(3, gil, () => w.frozen.add(gil.id));
-  await w.ok(gil, call.PAYMENT_SIGN, pay);
-  const said = await until('it to say so', () => w.payment(gil, pay.id), { good: (p) => p.waitsFor !== null });
+  await askedToSend(gil, () => w.ok(gil, call.PAYMENT_SIGN, pay), { nth: 2, then: () => w.frozen.add(gil.id) });
+  const said = await w.payment(gil, pay.id);
   expect(said).toMatchObject({ state: 'sending', waitsFor: 'left_before_freeze', can: ['stop'] });
   await both();
   expect((await w.payment(gil, pay.id)).waitsFor).toBe('left_before_freeze');
@@ -306,55 +323,42 @@ it.each(['stays', 'has gone'])('the moment somebody freezes it, what was on its 
 });
 
 // Catches: "nothing of it has gone out", read in the very moment before it goes: whoever believes that pays once more.
-it.each([1, 2, 3])('frozen right after answer %i, what says that nothing of it has gone out never goes', async (nth) => {
+it.each([
+  [1, 'frozen'],
+  [2, 'left_before_freeze'],
+] as const)('frozen right after question %i of whoever sends it, it says "%s", and that is what happens', async (nth, says) => {
   const [ola, rex] = [await w.person(`ola_${nth}`, { dollars: 20 }), await w.person(`rex_${nth}`)];
   const pay = await words(ola, `rex_${nth}`, '5');
-  const said: unknown[] = [];
-  let asked = 0;
-  w.freezeAsked = async (id) => {
-    if (id !== ola.id || ++asked !== nth) return;
-    w.freezeAsked = null;
+  let said: unknown;
+  const then = async () => {
     w.frozen.add(ola.id);
     // Read before our service hears that answer, and acts on it.
-    said.push((await w.payment(ola, pay.id)).waitsFor);
+    said = (await w.payment(ola, pay.id)).waitsFor;
   };
-  await w.ask(ola, call.PAYMENT_SIGN, pay);
+  await askedToSend(ola, () => w.ok(ola, call.PAYMENT_SIGN, pay), { nth, then });
+  expect(said).toBe(says);
   await both();
   w.frozen.clear();
   await both();
-  const gone = await got(ola, rex);
-  expect(said).toHaveLength(1);
-  // The third is the last before it goes, and by then it is written down.
-  expect([said[0] === 'frozen' ? 'says that it stays' : said[0], gone]).toEqual(
-    nth === 3 ? ['left_before_freeze', [usd(5)]] : [nth === 1 ? null : 'says that it stays', []],
-  );
+  expect(await got(ola, rex)).toEqual(says === 'frozen' ? [] : [usd(5)]);
 });
 
 // Catches: a payment that goes after its stop was taken, because the last question about a freeze was still out.
 it('stopped while it is asked for the last time, it isn’t sent', async () => {
   const [zoe, kai] = [await w.person('zoe', { dollars: 20 }), await w.person('kai')];
   const [pay, link] = [await words(zoe, 'kai', '5'), await newLink(zoe, '7')];
-  const atLast = (then: () => Promise<unknown>) => {
-    let asked = 0;
-    w.freezeAsked = async (id) => {
-      if (id !== zoe.id || ++asked !== 3) return;
-      w.freezeAsked = null;
-      await then();
-    };
-  };
-  atLast(async () => {
+  const stop = async () => {
     const { toSign } = await w.ok(zoe, call.PAYMENT_STOP_WORDS, { at: pay.at });
     await w.ok(zoe, call.PAYMENT_STOP, { at: pay.at, body: await w.sign(zoe, toSign) });
-  });
-  await w.ok(zoe, call.PAYMENT_SIGN, pay);
-  await until('it to be stopped', () => w.payment(zoe, pay.id), { good: (p) => p.transaction !== null });
-  expect(await got(zoe, kai)).toEqual([]);
-  atLast(async () => {
+  };
+  const takeBack = async () => {
     const { toSign } = await w.ok(zoe, call.LINK_BACK_WORDS, { at: link.at });
     await w.ok(zoe, call.LINK_TAKE_BACK, { at: link.at, body: await w.sign(zoe, toSign) });
-  });
-  await w.ok(zoe, call.LINK_SIGN, link);
-  await until('it to be asked three times', () => w.freezeAsked, { good: (is) => is === null, everyMs: 5 });
+  };
+  await askedToSend(zoe, () => w.ok(zoe, call.PAYMENT_SIGN, pay), { nth: 2, then: stop });
+  await until('it to be stopped', () => w.payment(zoe, pay.id), { good: (p) => p.transaction !== null });
+  expect(await got(zoe, kai)).toEqual([]);
+  await askedToSend(zoe, () => w.ok(zoe, call.LINK_SIGN, link), { nth: 2, then: takeBack });
   await both();
   expect(await w.chain.transfers(zoe.wallet.address, w.app.network.vault)).toEqual([]);
   await w.chain.finish();
