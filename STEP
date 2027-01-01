@@ -1,10 +1,7 @@
-const o={};
-const body = async()=> (await page.locator('body').innerText()).split('Earn interest').pop().slice(0,600);
-await page.getByRole('button',{name:'Turn off and withdraw all'}).click(); await page.waitForTimeout(3000);
-await t.snap('d-savings-off');
-o.asked = (await page.locator('body').innerText()).split('\n').filter(l=>/\$|Withdraw|Confirm|Hold|wallet|network/i.test(l)).slice(-25);
-await page.waitForTimeout(12000);
+await page.waitForTimeout(3000);
 await t.snap('d-savings-off-later');
-o.later = await body();
-o.money = JSON.stringify(await kit.venueMoney(t.user), (k,v)=>typeof v==='bigint'?String(v):v).slice(0,80);
-return o;
+const savings = (await page.locator('body').innerText()).split('Earn interest').pop().slice(0,700);
+await page.getByRole('tab',{name:'Money'}).click(); await page.waitForTimeout(3000);
+await t.snap('d-money-after');
+const money = (await page.locator('body').innerText()).split('\n').filter(l=>/\$/.test(l)).slice(0,30).join(' / ');
+return {savings, money};
