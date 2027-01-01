@@ -366,16 +366,30 @@ describe('a loan on their own coins', () => {
 });
 
 describe('protected money', () => {
-  const stop = goes({ to: KEEPER.toLowerCase(), data: '0x1234' });
-  it('goes by its own rule, also when nobody can say whether the account is paused', async () => {
-    for (const now of [{ now: true, changedAt: BEGAN }, 'nobody can say'] as const) {
+  const other = goes({ to: KEEPER.toLowerCase(), data: '0x1234' });
+  const stop = goes({ to: KEEPER.toLowerCase(), data: '0x57' });
+  // Catches: an account left to somebody whose wallet is frozen, taken over with that wallet by whoever has it open.
+  it('gets only what tightens it from a wallet that is paused, or of which nobody can say it', async () => {
+    for (const [now, why] of [
+      [{ now: true, changedAt: BEGAN }, 'frozen'],
+      ['nobody can say', 'unanswered'],
+    ] as const) {
       pause = now;
-      keptBack.mockResolvedValueOnce(null);
+      keptBack.mockClear();
+      expect(await asks(other, null)).toBe(why);
+      expect(await asks(other)).toBe(why);
+      tightens.mockRejectedValueOnce(new Error('no answer'));
+      expect(await asks(stop, null)).toBe(why);
+      expect([keptBack, pays].map((one) => one.mock.calls.length)).toEqual([0, 0]);
       expect(await asks(stop, null)).toBeNull();
+      expect(keptBack).toHaveBeenLastCalledWith(ME, stop);
       keptBack.mockResolvedValueOnce('frozen');
       expect(await asks(stop, null)).toBe('frozen');
+      pays.mockClear();
     }
-    expect(keptBack).toHaveBeenLastCalledWith(ME, stop);
+    pause = { now: false, changedAt: BEGAN };
+    expect(await asks(other, null)).toBeNull();
+    expect(keptBack).toHaveBeenLastCalledWith(ME, other);
   });
   // Catches: protected money that somebody takes out with a ticket from before a freeze, or after its person signed out, because nobody could say so just then.
   it('goes with a ticket only while somebody can say that it still holds, and a stop goes all the same', async () => {
@@ -386,11 +400,12 @@ describe('protected money', () => {
         { userId: ME, isOpen: true, since: BEGAN.toISOString() },
       ];
       none();
-      expect(await asks(stop)).toBe('unanswered');
-      expect(await asks(goes({ to: KEEPER, data: '0x57' }))).toBeNull();
+      expect(await asks(other)).toBe('unanswered');
+      expect(await asks(stop)).toBeNull();
       tightens.mockRejectedValueOnce(new Error('no answer'));
-      expect(await asks(goes({ to: KEEPER, data: '0x57' }))).toBe('unanswered');
-      // With the passkey itself there is no ticket to ask about.
+      expect(await asks(stop)).toBe('unanswered');
+      // With the passkey itself there is no ticket to ask about, only whether the account is paused.
+      expect(await asks(other, null)).toBe(none === away[0] ? 'unanswered' : null);
       expect(await asks(stop, null)).toBeNull();
     }
   });
@@ -398,11 +413,11 @@ describe('protected money', () => {
   it('is asked about payments as well, after its own rule and only when that lets it go', async () => {
     keptBack.mockResolvedValueOnce(null);
     pays.mockResolvedValueOnce('off');
-    expect(await asks(stop)).toBe('off');
-    expect(pays).toHaveBeenLastCalledWith(ME, stop);
+    expect(await asks(other)).toBe('off');
+    expect(pays).toHaveBeenLastCalledWith(ME, other);
     pays.mockClear();
     keptBack.mockResolvedValueOnce('frozen');
-    expect(await asks(stop)).toBe('frozen');
+    expect(await asks(other)).toBe('frozen');
     expect(pays).not.toHaveBeenCalled();
   });
   it('never lets coins along, nor the same address on another network', async () => {

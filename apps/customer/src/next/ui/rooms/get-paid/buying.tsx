@@ -260,9 +260,7 @@ export function Mine({ purchase: p }: { purchase: Purchase }): JSX.Element {
             button(`Pay ${sum(p.amount)} now`, () => void run(() => engine.renew(p, 1)))
           ) : asks === 'cheaper' ? (
             <>
-              <p className="rk-note">
-                It costs less now. Sign the lower price for what you signed before, and the higher one is never taken.
-              </p>
+              <p className="rk-note">What you signed at the higher price is never taken.</p>
               {button('Sign the lower price', () => void run(() => engine.renew(p, AT_FIRST)))}
             </>
           ) : asks === 'again' ? (

@@ -17,6 +17,7 @@ import { callWords, embeddedWalletKey } from '@intafaced/contracts/protocol-embe
 import { NETWORK } from '@intafaced/onchain-desk-contract';
 import { approve } from '@intafaced/onchain-desk-contract/signed';
 import { loadArtifact } from '../chain/artifacts.js';
+import { whileFrozen } from '../keeper/while-frozen.js';
 import { createProtocolRouter } from '../router.js';
 import { ProtocolChain } from '../chain/client.js';
 import { SessionRelay } from '../session/relay.js';
@@ -56,6 +57,9 @@ const blockOf = (height: bigint) => {
   const hashOf = (n: bigint) => `0x${(n + 1n).toString(16).padStart(64, '0')}`;
   return { number: `0x${height.toString(16)}`, hash: hashOf(height), parentHash: hashOf(height - 1n), transactions: [] };
 };
+const never = () => Promise.reject(new Error('nobody is asked here'));
+/** The service's own rule for what a frozen account may still do for protected money. */
+const { protects } = whileFrozen({ freeze: { frozen: never }, peopleOf: never });
 /** As the practice network gives it: Anvil writes one time of it as a plain number. */
 const RECEIPT = { status: '0x1', blockNumber: '0x76', blockTimestamp: 1_798_647_040, logs: [{ data: '0x05f5e100', removed: false }] };
 
@@ -152,7 +156,7 @@ async function stand(does: 'takes' | 'takes and dies' | 'dies' | { error: string
         },
         signIns: { signInOf: async () => ({ userId: ALICE, since: new Date(0).toISOString(), isOpen: frozen.isSignedIn }) },
         keeperOn: () => KEEPER,
-        tightens: async () => false,
+        tightens: ({ data }) => protects({ client: { readContract: never } as never, keeper: KEEPER }, data as Hex),
         keptBack: async () => null,
         pays: async (_, act) => {
           limit.asked.push(act);
@@ -517,12 +521,37 @@ describe('our service hands on what a made wallet signed', () => {
       s.node.isDown = true;
       expect(await handIn(s, urgent(0))).toHaveProperty('hash');
       expect(await handIn(s, urgent(1)), 'and once more under the next number').toHaveProperty('hash');
+      const other = await urgent(2, { data: '0xa9059cbb' });
+      expect(await said(s.as(ALICE).send({ chainId: CHAIN, signed: other })), 'anything else there').toBe('wallet.send_frozen');
       s.frozen.is = false;
       s.node.has.clear();
       expect(await said(s.as(ALICE).send({ chainId: CHAIN, signed: payment })), 'what it pushed out').toBe('wallet.send_closed');
       expect(await said(s.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction({ ...FIELDS, value: 1n }) }))).toBe(
         'wallet.send_closed',
       );
+    });
+
+    // Catches: a stop that the network lost and that can't go in again, or a payment that takes its number, because somebody pressed for that one meanwhile.
+    it('a payment that it turned away is over, so the stop goes in again and that payment never does', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const s = await stand();
+        const own = s.as(ALICE);
+        const stopped = await handIn(s, urgent(0));
+        const press = { id: randomUUID(), chainId: CHAIN };
+        const { to, value, data } = FIELDS;
+        await own.open({ ...press, wallet: alice.address, nonce: 0, call: callOf({ chainId: CHAIN, to, value, data }), from: 0 });
+        const signed = await alice.signTransaction(FIELDS);
+        expect(await said(own.handIn({ ...press, signed }))).toBe('wallet.send_closed');
+        s.node.has.clear();
+        expect(await own.again({ chainId: CHAIN, wallet: alice.address })).toEqual({ wentIn: 1 });
+        expect(stopped).toEqual({ hash: [...s.node.has][0] });
+        vi.setSystemTime(Date.now() + 5 * 60_000 + 1_000);
+        expect(await said(own.handIn({ ...press, signed }))).toBe('wallet.send_closed');
+        expect(s.node.has.size).toBe(1);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('and what the person’s own main key needs for one goes the same way, to nobody else and no more than that', async () => {

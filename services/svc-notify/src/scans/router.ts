@@ -8,7 +8,7 @@ import {
   SCAN_LIMIT,
   type WatchedScan,
 } from '@intafaced/contracts/notify-scan-procedures';
-import { router, TRPCError } from '@intafaced/contracts/trpc';
+import { onlyThePersonLoosens, router, TRPCError } from '@intafaced/contracts/trpc';
 import { notifyRefusal } from '../record-refusal.js';
 import type { ScanWatch } from './service.js';
 import type { KeptScan } from './store.js';
@@ -50,6 +50,7 @@ export const scansRouter = (scans: ScanWatch | undefined) => {
     setActive: mountRecord(
       NOTIFY_SET_SCAN_ACTIVE,
       async ({ ctx, input }) => {
+        onlyThePersonLoosens(ctx.principal, !input.active);
         const scan = await watching().setActive(ctx.principal.userId, input.id, input.active);
         if (!scan) throw new TRPCError({ code: 'NOT_FOUND', message: SCAN_GONE });
         return { scan: shown(scan) };

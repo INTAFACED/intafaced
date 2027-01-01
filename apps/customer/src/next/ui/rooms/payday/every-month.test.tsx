@@ -266,15 +266,27 @@ it('shows the shortfall before confirming a monthly bill', async () => {
   expect(f.el.textContent).not.toContain('is set aside now');
 });
 
-it('leaves one stop button on January without promising the cancelled February payment', async () => {
-  const paid = { ...january, stage: 'arrived' as const };
-  const skipped = { ...january, id: 'feb', number: '2', dueMs: january.monthly!.nextMs!, stage: 'cancelled' as const };
-  const orders = [paid, skipped];
-  const first = await line(paid, {}, { orders });
-  expect(first.el.textContent).not.toContain('the one after');
-  expect(first.button('Stop monthly bill')).toBeDefined();
+it.each(['arrived', 'cancelled'] as const)('keeps one stop button on skipped February after January was %s', async (stage) => {
+  const first = { ...january, stage };
+  const skipped = {
+    ...january,
+    id: 'feb',
+    number: '2',
+    dueMs: january.monthly!.nextMs!,
+    monthly: { ...january.monthly!, nextMs: at('2027-03-31T09:00:00Z') },
+    stage: 'cancelled' as const,
+  };
+  const orders = [skipped, first];
+  const jan = await line(first, {}, { orders });
+  expect(jan.el.textContent).not.toContain('the one after');
+  expect(jan.button('Stop monthly bill')).toBeUndefined();
   act(() => root.unmount());
-  const second = await line(skipped, {}, { orders });
-  expect(second.button('Stop monthly bill')).toBeUndefined();
-  expect(second.el.textContent).not.toContain('the one after');
+  const cancel = vi.fn(async () => []);
+  const feb = await line(skipped, { cancel, skipMonth: vi.fn() }, { orders });
+  expect(feb.el.textContent).not.toContain('the one after');
+  expect(feb.el.textContent).toMatch(/This month was skipped\. The next one is for .*31.*Mar/);
+  expect(feb.button('Skip this month')).toBeUndefined();
+  await feb.press('Stop monthly bill');
+  await feb.press('Stop it');
+  expect(cancel).toHaveBeenCalledExactlyOnceWith('rent');
 });

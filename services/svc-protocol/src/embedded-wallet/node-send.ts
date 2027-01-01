@@ -192,7 +192,9 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
     const over = one.urgent ? null : await whatIsOver({ ask: read, sends }, of, one).catch(() => null);
     const isOver = over ?? (() => false);
     const press = { ...of, id };
+    let said: Verdict | null = null;
     const goesOn = (verdict: Verdict): void => {
+      said = verdict;
       if (verdict === 'twin' && !over)
         throw new EmbeddedWalletRefusedError(WALLET_NODE_DOWN, `What waits on chain ${chainId} can’t be read. Nothing more was sent.`);
       if (verdict === 'twin')
@@ -219,7 +221,8 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
       goesOn(await sends.handIn(press, one, isOver));
     } catch (err) {
       // Whoever hears no is asked anew for the next one. Left open, this one could go in later without them, and would keep its number from everything else.
-      if (err instanceof EmbeddedWalletRefusedError && err.code !== WALLET_SEND_CLOSED)
+      // The same where something urgent has its number: that one couldn't go in again while this one is open.
+      if (err instanceof EmbeddedWalletRefusedError && (err.code !== WALLET_SEND_CLOSED || said === 'gave way'))
         await sends.close({ ...press, nonce, call: null }).catch(() => undefined);
       throw err;
     }
@@ -227,9 +230,9 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
     const answer = await ask('eth_sendRawTransaction', [signed]).catch(() => null);
     if (typeof answer?.result === 'string' && answer.result.toLowerCase() === hash) return { hash };
     if (await known()) return { hash };
-    const said = answer?.error?.message;
-    const little = said !== undefined && OFFERS_TOO_LITTLE.some((words) => words.test(said));
-    if (little || (said !== undefined && NEVER_WENT.some(({ nodeMessage }) => nodeMessage.test(said)))) {
+    const why = answer?.error?.message;
+    const little = why !== undefined && OFFERS_TOO_LITTLE.some((words) => words.test(why));
+    if (little || (why !== undefined && NEVER_WENT.some(({ nodeMessage }) => nodeMessage.test(why)))) {
       await sends.neverWent(of, hash);
       if (little) throw new EmbeddedWalletRefusedError(WALLET_SEND_FEE, 'The network takes more for it by now.');
       throw new EmbeddedWalletRefusedError(WALLET_SEND_REFUSED, 'The network turned it down.');

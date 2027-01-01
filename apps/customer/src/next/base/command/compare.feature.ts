@@ -7,6 +7,7 @@ export default {
   never: ['Both are measured between the same moments.', 'Back restores the question and the market before it.'],
   reads: ['price'],
   changes: ['selection'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/ChartPreview.tsx', phone: 'apps/customer/src/next/ui/phone/compared.ts' },
   code: [
     'apps/customer/src/next/base/command/several.ts',
     'apps/customer/src/next/ui/desk/ChartPreview.tsx',

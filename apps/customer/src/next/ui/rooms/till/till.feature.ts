@@ -12,6 +12,7 @@ export default {
   ],
   reads: ['account', 'transfer', 'spendable'],
   changes: ['transfer'],
+  on: { desktop: 'apps/customer/src/next/ui/rooms/till/laptop.tsx', phone: 'apps/customer/src/next/ui/rooms/till/phone.tsx' },
   code: [
     'crates/svc-bank/src/cards/network/sale.rs',
     'apps/customer/src/next/live/rooms/card/sale.ts',

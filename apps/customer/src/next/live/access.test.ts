@@ -573,7 +573,8 @@ describe('a close goes with the wallet’s own signature', () => {
   it('once a trading key was refused for the freeze, whatever was read about it before, until our service says it is open, and not for the next person', async () => {
     let anew: boolean | null = true;
     const frozen = (ask: boolean | 'anew') => (ask === 'anew' ? anew : false);
-    const one = stand({}, [], undefined, undefined, 0, { frozen, startSays: 'trade.account_frozen_self' });
+    const freeze = { frozen, startSays: 'trade.account_frozen_self' };
+    const one = stand({}, [], undefined, undefined, 0, freeze);
     const look = one.access.look();
     await vi.waitFor(() => expect(one.waiting).toHaveLength(1), QUICK);
     one.waiting[0]!.answer(false);
@@ -584,6 +585,11 @@ describe('a close goes with the wallet’s own signature', () => {
       anew = says;
       expect([await one.access.closesByWallet(true), await one.access.frozenNow()]).toEqual([true, true]);
     }
+    // An unrelated no in between says nothing about the freeze.
+    freeze.startSays = 'TEST.busy';
+    expect(await inTime(one.access.allow('trading'))).toMatchObject({ refused: 'TEST.busy' });
+    expect([await one.access.closesByWallet(true), await one.access.frozenNow()]).toEqual([true, true]);
+    freeze.startSays = 'trade.account_frozen_self';
     // Opened again, on whichever device: a new trade is asked for as ever, without the page being loaded anew.
     anew = false;
     expect([await one.access.closesByWallet(true), await one.access.frozenNow()]).toEqual([false, false]);

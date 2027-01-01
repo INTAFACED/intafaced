@@ -114,6 +114,20 @@ describe('every press that sends from a made wallet (Postgres, and the same in m
     expect(await handIn(store, again, again.id, signed(1))).toBe('handed in');
   });
 
+  // Catches: a press that stays open although it got its answer, and that keeps what the network lost from going in again.
+  both('the very same one from a second press goes in, and that press is over', async (store) => {
+    const [first, second] = [press(), press()];
+    await store.open(first);
+    expect(await handIn(store, first, first.id, signed(1))).toBe('handed in');
+    await store.open(second);
+    expect(await store.kept(first, 0), 'somebody is at a press for its number').toEqual([]);
+    expect(await handIn(store, second, second.id, signed(1))).toBe('handed in');
+    expect((await store.kept(first, 0)).map(({ hash }) => hash)).toEqual([signed(1).hash]);
+    expect(await store.open(second)).toBe('closed');
+    expect(await handIn(store, second, second.id, signed(2))).toBe('closed');
+    expect(await hashes(store)).toEqual([signed(1).hash]);
+  });
+
   // Catches: another transaction than the one that was pressed, or one of another wallet or network.
   both('takes nothing but what was pressed', async (store) => {
     const mine = press();

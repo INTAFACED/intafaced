@@ -75,8 +75,8 @@ export class Watch {
     }
     await this.held(head.final);
     missed += await this.refunds(head.final);
-    missed += await this.signatures(head.final);
-    missed += await this.sends(head.final);
+    missed += await this.signatures(head);
+    missed += await this.sends(head);
     [app.head, app.sawAt] = [head, asked];
     return missed;
   }
@@ -147,8 +147,11 @@ export class Watch {
       WHERE id = ${row.id} AND ended IS NULL`;
   }
 
-  /** What became of a wallet's own transactions: once its number is gone for good, exactly what left under it counts, from when it left. */
-  private async sends(final: Block): Promise<number> {
+  /**
+   * What became of a wallet's own transactions: once its number is gone for good, exactly what left under it counts, from when it left. Until then it is only
+   * kept whether the newest block shows it.
+   */
+  private async sends({ newest, final }: Head): Promise<number> {
     const { sql, network, log } = this.app;
     const open = await sql<{ wallet: Address; number: bigint; after_block: bigint; pay_to: (string | null)[] }[]>`
       SELECT wallet, number, min(after_block) AS after_block, array_agg(DISTINCT pay_to) AS pay_to FROM sends WHERE went IS NULL
@@ -163,6 +166,10 @@ export class Watch {
             const went = await network.wentUnder({ wallet, number, to: to.length === pay_to.length ? to : null }, after_block, final);
             if (went !== null)
               await sql`UPDATE sends SET went = ${went.units.toString()}, went_at = ${went.at} WHERE wallet = ${wallet} AND number = ${number} AND went IS NULL`;
+            else {
+              const seen = await network.hasSent({ wallet, number }, newest);
+              await sql`UPDATE sends SET seen = ${seen} WHERE wallet = ${wallet} AND number = ${number} AND went IS NULL AND seen <> ${seen}`;
+            }
           } catch (err) {
             missed++;
             log.warn({ err }, 'what a wallet sent could not be read');
@@ -173,18 +180,20 @@ export class Watch {
   }
 
   /** What a wallet signed for others to hand in: what really left under its number and when, or that nobody handed it in while it was good. */
-  private async signatures(final: Block): Promise<number> {
+  private async signatures({ newest, final }: Head): Promise<number> {
     const { sql, network, log } = this.app;
     const open = await sql<{ wallet: Address; nonce: Hex; dies_at: bigint }[]>`
       SELECT wallet, nonce, min(dies_at) AS dies_at FROM signatures WHERE over_at IS NULL AND went IS NULL GROUP BY wallet, nonce ORDER BY 3`;
     let missed = 0;
     for (let i = 0; i < open.length; i += AT_ONCE) {
       const some = open.slice(i, i + AT_ONCE).map((one) => ({ ...one, room: 'people-pay' as const }));
-      const taken = await network.taken(some, final);
+      const [taken, now] = await Promise.all([network.taken(some, final), network.taken(some, newest)]);
       await Promise.all(
         some.map(async (one) => {
           const it = sql`wallet = ${one.wallet} AND nonce = ${one.nonce} AND over_at IS NULL AND went IS NULL`;
           if (!taken.has(nameOf(one))) {
+            const seen = now.has(nameOf(one));
+            await sql`UPDATE signatures SET seen = ${seen} WHERE ${it} AND seen <> ${seen}`;
             if (one.dies_at <= final.time) await sql`UPDATE signatures SET over_at = now() WHERE ${it} AND dies_at <= ${final.time}`;
             return;
           }

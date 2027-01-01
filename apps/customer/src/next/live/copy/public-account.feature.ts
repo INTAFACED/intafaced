@@ -10,6 +10,7 @@ export default {
   ],
   reads: ['position', 'order', 'result', 'price'],
   changes: ['account', 'position'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/LookOnly.tsx', phone: 'apps/customer/src/next/ui/first/reading.tsx#FirstHome' },
   code: [
     'apps/customer/src/next/live/copy/index.ts',
     'apps/customer/src/next/live/copy/while-looking.ts',

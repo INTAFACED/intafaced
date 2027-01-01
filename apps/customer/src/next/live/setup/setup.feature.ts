@@ -12,6 +12,7 @@ export default {
   note: 'A new setting stays local until FOLLOWS and STAYS name it.',
   changes: ['setup'],
   reads: ['setup'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/boxes/store.ts', phone: 'apps/customer/src/next/ui/phone/finds.tsx' },
   code: [
     'apps/customer/src/next/live/setup/index.ts#createSetup',
     'apps/customer/src/next/live/setup/parts.ts#FOLLOWS',

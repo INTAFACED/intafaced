@@ -2,7 +2,25 @@ import type { Feature } from '../../feature';
 
 export default {
   name: 'Stop and target',
-  called: ['oco', 'protection', 'one cancels the other', 'stop loss', 'take profit', 'stop', 'target', 'exits', 'bracket', 'tp', 'sl'],
+  called: [
+    'oco',
+    'protection',
+    'one cancels the other',
+    'stop loss',
+    'take profit',
+    'stop',
+    'target',
+    'exits',
+    'bracket',
+    'tp',
+    'sl',
+    'auto-sell',
+    'auto-close',
+    'set auto-sell',
+    'move auto-sell',
+    'change a stop',
+    'move a stop',
+  ],
   for: 'Closes a trade by itself at a loss or a gain the person chose.',
   never: [
     'One that waits for its entry, was only asked for or failed never counts as protection.',
@@ -14,6 +32,7 @@ export default {
   changes: ['protection'],
   keys: ['Move stop'],
   does: ['plug:protect'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/Ledger.tsx', phone: 'apps/customer/src/next/ui/phone/forms.tsx#ExitForm' },
   code: [
     'apps/customer/src/next/live/orders/guards.ts',
     'apps/customer/src/next/live/orders/rules.ts#judgeProtect',

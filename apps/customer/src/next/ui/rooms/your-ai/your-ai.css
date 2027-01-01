@@ -110,6 +110,7 @@
   padding: 0;
 }
 .glass .ai-main .press,
+.glass .ai-example .press,
 .glass .ai-main .hold {
   width: auto;
   padding-inline: 20px;
