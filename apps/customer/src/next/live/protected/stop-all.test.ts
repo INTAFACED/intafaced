@@ -142,13 +142,17 @@ describe('what a freeze stops on the network', () => {
 
   // Catches: a stop that is "on its way" for good, because the network's yes and its refusal came at the same moment. It was never sent again.
   it('sends it again when it was refused at the very moment the network said it had it', async () => {
-    const later = <T>(value: T): Promise<T> => new Promise((resolve) => void setTimeout(() => resolve(value), 5)),
+    // Its yes is heard a few turns after the refusal, without a clock.
+    const out = async (): Promise<true> => {
+        for (let turn = 0; turn < 9; turn++) await Promise.resolve();
+        return true;
+      },
       send = vi
         .fn<(of: ProtectedReviewed) => Promise<ProtectedOutcome>>()
-        .mockImplementationOnce(() => later({ result: 'refused', code: 'x', words: '' }))
+        .mockResolvedValueOnce({ result: 'refused', code: 'x', words: '' })
         .mockResolvedValue({ result: 'done', words: '' }),
       { review } = stand([account()]),
-      part = { here: live(true), offer: live(partial<Offer>({})), accounts: live([account()]), review, send, out: () => later(true) },
+      part = { here: live(true), offer: live(partial<Offer>({})), accounts: live([account()]), review, send, out },
       one = stopsToo(part, 300);
     expect(await one.run()).toContain('isn’t surely stopped');
     expect(await one.run()).toBe('Your protected money is stopped on the network too.');
