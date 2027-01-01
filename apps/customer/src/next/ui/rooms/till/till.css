@@ -225,6 +225,34 @@
     text-decoration: line-through;
   }
 }
+/* Paying out stands behind taking money in. */
+.till .till-today > .press {
+  width: calc(100% - 16px);
+  margin-inline: 8px;
+  justify-content: center;
+}
+.till-today > h2 {
+  padding: 8px 8px 0;
+}
+.till-today > p {
+  padding: 0 8px;
+  font-size: var(--rk-small);
+  color: var(--w2);
+}
+.till-done {
+  min-height: 44px;
+  padding-inline: 8px;
+  color: var(--w2);
+  &:hover {
+    color: var(--w1);
+  }
+}
+.till-supplier {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+}
 /* One word in a line that leads to what it is about. Its touch reaches past the line. */
 .rm .till .till-edit {
   position: relative;

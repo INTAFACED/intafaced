@@ -295,7 +295,7 @@ function Buy({
               Pay from an exchange
             </button>
           ) : null}
-          <button type="button" className="press quiet" onClick={() => location.assign(inOurApp(page.code))}>
+          <button type="button" className="press quiet" onClick={() => location.assign(inOurApp(page))}>
             Pay with your INTAFACED account
           </button>
         </div>

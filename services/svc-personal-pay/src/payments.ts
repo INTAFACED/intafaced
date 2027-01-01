@@ -10,7 +10,7 @@ import { sumOf, toUnits } from './money.js';
 import { signedBy } from './network.js';
 import { askee, nameChanged, otherPerson, payee, remember, walletOf, type Row, type Who } from './people.js';
 import { onePersonAtATime, seenNow, withMoney } from './purse.js';
-import { isHeld, isStill, paymentId, paymentsWhere, termsOf, type PaymentRow, type PaymentView } from './rows.js';
+import { FEE, isHeld, isStill, paymentId, paymentsWhere, termsOf, type PaymentRow, type PaymentView } from './rows.js';
 import { billOf, DAY_MS, MOST_REMINDERS, nextReminder, paymentOf, readBy, type BillRow } from './views.js';
 
 export type Wallet = Row & { readonly wallet: Address };
@@ -60,6 +60,7 @@ interface Making {
   readonly creator: string;
   readonly units: bigint;
   readonly note: string;
+  readonly supplier?: boolean;
   readonly validAfter: bigint;
   readonly validBefore: bigint;
   readonly hash: string;
@@ -72,10 +73,10 @@ export async function addPayment(tx: Db, m: Making): Promise<void> {
   // Two accounts with one wallet would pay themselves.
   if (m.from.wallet === m.to.wallet) throw new Refusal('personal_pay.yourself', 'This is your own wallet.');
   await tx`
-    INSERT INTO payments (id, given, kind, creator, from_user, to_user, from_wallet, to_wallet, from_handle, to_handle, units, note, bill_id, repeat_id, place,
+    INSERT INTO payments (id, given, kind, creator, from_user, to_user, from_wallet, to_wallet, from_handle, to_handle, units, note, supplier, bill_id, repeat_id, place,
       valid_after, valid_before, nonce, request_hash)
     VALUES (${m.id}, ${m.given ?? null}, ${m.kind}, ${m.creator}, ${m.from.user_id}, ${m.to.user_id}, ${m.from.wallet}, ${m.to.wallet}, ${m.from.handle}, ${m.to.handle},
-      ${m.units.toString()}, ${m.note}, ${m.bill ?? null}, ${m.repeat ?? null}, ${m.place ?? null}, ${m.validAfter}, ${m.validBefore},
+      ${m.units.toString()}, ${m.note}, ${m.supplier ?? false}, ${m.bill ?? null}, ${m.repeat ?? null}, ${m.place ?? null}, ${m.validAfter}, ${m.validBefore},
       ${nonceOf(m.id)}, ${m.hash})`;
 }
 
@@ -136,10 +137,21 @@ type Words = { payment: Payment; paidTo: Address; toSign: ToSign[] };
 export async function createSend(
   app: App,
   who: Who,
-  input: { id: string; to: string; amount: string; note: string; sawChange?: string | undefined; savingsFirst?: boolean | undefined },
+  input: {
+    id: string;
+    to: string;
+    amount: string;
+    note: string;
+    supplier?: true | undefined;
+    sawChange?: string | undefined;
+    savingsFirst?: boolean | undefined;
+  },
 ): Promise<Words> {
   const me = await walletOf(app, who);
-  const [units, hash] = [positive(input.amount), hashOf(['send', input.to, input.amount, input.note])];
+  const [units, hash] = [
+    positive(input.amount),
+    hashOf(['send', input.to, input.amount, input.note, ...(input.supplier ? ['supplier'] : [])]),
+  ];
   const known = async (db: Db) => {
     const [row] = await db<PaymentRow[]>`SELECT * FROM payments WHERE given = ${input.id} AND creator = ${who.id}`;
     return madeBefore(row, hash);
@@ -163,6 +175,7 @@ export async function createSend(
         to,
         units,
         note: input.note,
+        supplier: input.supplier ?? false,
         hash,
       });
     });
@@ -312,8 +325,16 @@ export async function takeStops(tx: Db, rows: readonly PaymentRow[], good: Reado
   for (const { id } of rows)
     await tx`
       UPDATE payments SET stop_signature = coalesce(stop_signature, ${good.get(id) ?? null}), stop_asked_at = coalesce(stop_asked_at, now()), sent_at = NULL,
-        problem = nullif(problem, ${FROZEN})
+        hurried_at = NULL, problem = nullif(problem, ${FROZEN})
       WHERE id = ${id} AND outcome IS NULL`;
+}
+/** It only says that they asked. Whoever sends (`watch.ts`) does it, in the place of the one that waits. Pressed twice, it is asked once. */
+export async function hurry(app: App, who: Who, id: string): Promise<Payment> {
+  const { id: row } = await mine(app, who, id);
+  await app.sql`
+    UPDATE payments SET hurried_at = now() WHERE id = ${row} AND from_user = ${who.id} AND hurried_at IS NULL AND problem = ${FEE}
+      AND sent_tx IS NOT NULL AND stop_asked_at IS NULL AND seen IS NULL AND outcome IS NULL`;
+  return answer(app, who, id);
 }
 export async function stopPayment(app: App, who: Who, { id, signatures }: { id: string; signatures: readonly Signed[] }): Promise<Payment> {
   const rows = stoppable([await iPay(app, who, id)]);

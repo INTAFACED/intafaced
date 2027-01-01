@@ -178,6 +178,10 @@ export function meansOf(x: PayItem): string | null {
       : 'The page closed before you signed it, so nothing was sent. Start a new one if you still want it.';
   switch (x.state) {
     case 'on its way':
+      if (x.slow === 'offered')
+        return 'The network fee rose after it was sent, so it waits. Raise the fee and the same payment goes in its place: only one can arrive. We pay the fee.';
+      if (x.slow === 'asked')
+        return 'The network fee rose, and we are raising ours. It is the same payment in the same place: only one can arrive.';
       return 'Usually under a minute. It isn’t there yet.';
     case 'arrived':
       return x.final ? null : 'It is there. For a few more minutes the network could still undo it.';
