@@ -1,3 +1,3 @@
-// newcomer: friend said "try going short / long". From the phone. Then money.
-const p=await open('phone'), P=p.page; await P.keyboard.press('Escape'); await P.goto(new URL('/money',page.url()).href); await kit.wait(2500); print(await p.snap('n12-phone-money')); print((await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
-await P.goto(new URL('/coin/ETH',page.url()).href); await kit.wait(2000); await P.getByRole('button',{name:'Long',exact:true}).last().click(); await kit.wait(1500); print(await p.snap('n13-phone-long')); print((await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900)); print(String(await kit.pressable(P)).slice(-700));
+const p=await open('phone'), P=p.page;
+await P.getByRole('textbox',{name:'Worth'}).first().fill('500'); await kit.wait(1200); print(await p.snap('n14-phone-long-500')); print((await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(-600)); 
+await P.getByRole('button',{name:/^Review/}).last().click({timeout:5000}).catch(e=>print('review?',String(e).slice(0,90))); await kit.wait(1500); print(await p.snap('n15-phone-review')); print((await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(-800)); print(String(await kit.pressable(P)).slice(-300));
