@@ -17,3 +17,17 @@ export async function exchange(path, body) {
   if (status !== 200) throw new Error(`the stand-in exchange answered ${path} with ${status}: ${JSON.stringify(answer).slice(0, 300)}`);
   return answer;
 }
+
+/** What everything together holds in memory right now, and who holds most of it. */
+export function weight() {
+  const unit = { KiB: 2 ** -10, MiB: 1, GiB: 2 ** 10 };
+  const all = run('docker', ['stats', '--no-stream', '--format', '{{.Name}} {{.MemUsage}}'], { quiet: true })
+    .stdout.trim()
+    .split('\n')
+    .map((line) => /^(\S+) ([\d.]+)(\w+)/.exec(line))
+    .filter(Boolean)
+    .map(([, name, many, of]) => ({ name: name.replace('intafaced-', ''), mb: Math.round(Number(many) * (unit[of] ?? 0)) }))
+    .sort((a, b) => b.mb - a.mb);
+  const first = all.slice(0, 5).map(({ name, mb }) => `${name} ${mb}`);
+  return `${(all.reduce((sum, { mb }) => sum + mb, 0) / 1024).toFixed(1)} GB of memory in all (most of it, in MB: ${first.join(', ')})`;
+}

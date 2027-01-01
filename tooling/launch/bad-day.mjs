@@ -6,7 +6,7 @@ import { copyFileSync, rmSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import { MARKET, Person, onRecord } from './person.mjs';
 import { OUTSIDE as KEPT } from './settings.mjs';
-import { ROOT, compose, exchange, files, healthy, onHost, pause, run, said, services } from './stack.mjs';
+import { ROOT, compose, exchange, files, healthy, onHost, pause, run, said, services, weight } from './stack.mjs';
 
 const OUTSIDE = ['outside', 'mail'];
 const units = (text) => {
@@ -157,6 +157,7 @@ export async function badDay({ note, fail, ca }) {
   await scene('the old version comes back, one service at a time', () =>
     put('before') ? null : fail('the old version did not come back'),
   );
+  note(`while they trade the machine holds ${weight()}`);
   await offSwitch({ note, fail, told });
 
   work.postMessage('stop');

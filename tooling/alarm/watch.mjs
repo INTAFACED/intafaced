@@ -8,6 +8,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { parsePushSubscription, sendEncryptedWebPush } from '../beta/beta-push-gateway.mjs';
 import { answer, tick, unheard } from './bell.mjs';
 import { appDown, backupOld, diskFull, exchangeAway, moneyOff, orders } from './facts.mjs';
@@ -115,8 +116,9 @@ async function keepBook(where, wrong) {
     if (!(await ring(where, one)) && one.kind !== 'over') books[where].set(unheard(books[where].get(), one.id, before[one.id]));
 }
 
+const driver = createRequire(new URL('../../services/svc-trade/package.json', import.meta.url));
 const sql = env.DATABASE_URL
-  ? createRequire(new URL('../../services/svc-trade/package.json', import.meta.url))('postgres')(env.DATABASE_URL, {
+  ? (await import(pathToFileURL(driver.resolve('postgres')).href)).default(env.DATABASE_URL, {
       max: 1,
       connect_timeout: 4,
       onnotice: () => {},

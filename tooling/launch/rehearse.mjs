@@ -4,7 +4,7 @@
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { setDefaultCACertificates, getCACertificates } from 'node:tls';
 import { OUTSIDE, outsideCa, ownerFile, worldOutside } from './settings.mjs';
-import { ROOT, compose, containers, onHost, pause, run, said } from './stack.mjs';
+import { ROOT, compose, containers, onHost, pause, run, said, weight } from './stack.mjs';
 
 const part = process.argv[2];
 const began = Date.now();
@@ -41,7 +41,7 @@ async function make(posture, change) {
   );
   if (!made.ok) throw new Error('the one command did not make the machine');
   note(
-    `one command made the whole platform out of an empty machine in ${Math.round((Date.now() - from) / 1000)} s, its first backup included`,
+    `one command made the whole platform out of an empty machine in ${Math.round((Date.now() - from) / 1000)} s, its first backup included; it holds ${weight()}`,
   );
   return undecided;
 }

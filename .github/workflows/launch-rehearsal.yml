@@ -11,18 +11,21 @@ on:
       parts:
         description: 'Which parts, as a JSON list'
         default: '["prod","stranger","bad-day","alarms","load"]'
+      machine:
+        description: 'On which machine; ubuntu-24.04-arm has an ARM processor (without the browser of `stranger`)'
+        default: ubuntu-24.04
 
 permissions:
   contents: read
 
 concurrency:
-  group: launch-rehearsal-${{ github.ref }}
+  group: launch-rehearsal-${{ github.ref }}-${{ inputs.machine }}
   cancel-in-progress: true
 
 jobs:
   rehearse:
     name: ${{ matrix.part }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.machine || 'ubuntu-24.04' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -32,6 +35,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: An empty machine gets what it needs
+        if: matrix.part == 'prod'
+        run: |
+          sudo systemctl stop docker docker.socket containerd
+          sudo apt-get purge -yq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+          sudo rm -rf /var/lib/docker /var/lib/containerd /etc/docker /usr/libexec/docker /usr/local/lib/docker /usr/lib/docker ~/.docker /usr/local/bin/node
+          ! command -v docker
+          sudo env WHERE="$PWD" sh tooling/host/begin.sh .node-version tools
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
