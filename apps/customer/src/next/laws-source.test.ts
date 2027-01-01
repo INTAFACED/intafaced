@@ -2119,6 +2119,7 @@ live/money/rooms.ts
   .leaves → value ×2 | value.leaves
   .movedByUs → value
   .openedAt → from
+  .ownFee → value
   .profit → unrealisedPnl
   .sentByUs → value
   .since → value
@@ -2619,6 +2620,7 @@ live/moves/sending/index.ts
   .frozen → value
   .has → amount ×2
   .may → sub#0:may
+  .ownFee → value
   .places → value
   .price → mark
   .value → value
@@ -2646,6 +2648,8 @@ live/moves/sending/index.ts
   =whole → from
   passedOn() one#0 → to ×2
   passedOn() one#2 → amount ×2
+live/moves/sending/own-fee.ts
+  .value → amount
 live/moves/sending/pace.ts
   =one → value
 live/moves/sending/pay.ts
@@ -9853,7 +9857,6 @@ ui/glass/money-form.tsx
   From To → value
   From → from
   Half → most
-  Hold to send # → amount
   Lands() line#0 → from | to
   Move # from trading first → amount
   Move to # → to
@@ -12321,7 +12324,6 @@ ui/phone/sure.tsx
   Available → free | freeAfter
   BeforeAfter() cash#0 → a
   Hold to sell # → many·8 | amount
-  Hold to send # → amount
   If SL fills at # → reach.price | reach
   Move from trading first → amount
   Move → amount
@@ -13303,8 +13305,7 @@ ui/rooms/pay/open.tsx
   =done → done
   =gone → each
   =next → each
-  Arrived → amount
-  No payments yet. → says | amount
+  No payments yet. → says | amount ×2
   Pay → amount
   Pending payments → amount | each
   Remind · # → amount
@@ -14414,7 +14415,7 @@ live/money/past.ts → 6 | 5
 live/money/protected.ts → 15 | 5
 live/money/reads.ts → 35 | 17
 live/money/recalled.ts → 1 | 0
-live/money/rooms.ts → 63 | 20
+live/money/rooms.ts → 64 | 20
 live/money/savings.ts → 17 | 3
 live/money/settled.ts → 4 | 1
 live/money/spent.ts → 1 | 3
@@ -14437,7 +14438,7 @@ live/moves/rule-engine.ts → 1 | 0
 live/moves/sending/book.ts → 5 | 2
 live/moves/sending/by-us.ts → 9 | 1
 live/moves/sending/hands-in.ts → 7 | 4
-live/moves/sending/index.ts → 30 | 5
+live/moves/sending/index.ts → 31 | 6
 live/moves/sending/own.ts → 2 | 0
 live/moves/sending/pace.ts → 1 | 0
 live/moves/sending/pay.ts → 0 | 2
@@ -14783,7 +14784,7 @@ ui/glass/index.tsx → 8 | 0
 ui/glass/liquid.ts → 2 | 0
 ui/glass/markets.tsx → 10 | 14
 ui/glass/money-bills.tsx → 12 | 13
-ui/glass/money-form.tsx → 2 | 19
+ui/glass/money-form.tsx → 4 | 19
 ui/glass/money-lately.tsx → 0 | 5
 ui/glass/money-picture.tsx → 0 | 11
 ui/glass/money-routes.tsx → 4 | 4
@@ -14901,7 +14902,8 @@ ui/rooms/pay/abroad.tsx → 1 | 9
 ui/rooms/pay/bring.tsx → 2 | 3
 ui/rooms/pay/invoice.tsx → 0 | 7
 ui/rooms/pay/laptop.tsx → 0 | 1
-ui/rooms/pay/parts.tsx → 29 | 18
+ui/rooms/pay/open.tsx → 1 | 2
+ui/rooms/pay/parts.tsx → 31 | 19
 ui/rooms/pay/pay-from.tsx → 0 | 2
 ui/rooms/pay/phone.tsx → 2 | 2
 ui/rooms/pay/received-invoice.ts → 1 | 2
