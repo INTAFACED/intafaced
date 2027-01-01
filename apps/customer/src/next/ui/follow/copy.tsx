@@ -100,9 +100,11 @@ export function Begin({ copying: c }: { copying: Copying }): JSX.Element | null 
             </span>
           </>
         ) : (
-          <p className="lead">It would have been a gain after every cost, from {spanWords(answer)}. The next days can be others.</p>
+          <p className="lead">
+            Copying these trades would have earned a net gain after costs ({spanWords(answer)}). Future results may differ.
+          </p>
         )}
-        <p>Your yes counts for these numbers alone: this trader, this money, these limits and this delay.</p>
+        <p>You approve only this trader, amount, limits and delay.</p>
       </section>
       <section>
         <h3>What the copy does</h3>

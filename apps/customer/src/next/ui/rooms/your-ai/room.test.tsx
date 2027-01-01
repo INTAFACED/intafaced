@@ -19,7 +19,7 @@ import { Example, exampleOf } from './first.tsx';
 import { Idea, useTests } from './idea.tsx';
 import { YourAI } from './laptop.tsx';
 import { YourAIPhone } from './phone.tsx';
-import { Accounts, Others, othersOf, Runs, Stops, useRoom, whatOf } from './room.tsx';
+import { Accounts, Others, othersOf, Runs, Stops, useRoom, whatOf, Why } from './room.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(fields: Partial<T>): T => fields as T;
@@ -699,6 +699,15 @@ it('keeps a job that traded in the list after it was disconnected, and nothing o
   expect(of({ ...over, stopped })).toBe(1);
   expect(of({ ...over, ownerSawStart: true })).toBe(1);
   expect(of(over)).toBe(0);
+});
+
+it('distinguishes drafts from trading permission and a payment from a draft', async () => {
+  const page = device(() => <Why />);
+  await page.draw();
+  expect(page.says()).toContain('A draft can’t trade.');
+  expect(page.says()).toContain('Confirm the amount, limits and end time.');
+  expect(page.says()).toContain('Start a strategy, change it or increase its allocation without your approval');
+  expect(page.says()).toContain('Send payments, sign transactions or access other account data');
 });
 
 // Catches: a run that goes on after "Disconnect only" and shows the later date of the exchange as its end (#21576).

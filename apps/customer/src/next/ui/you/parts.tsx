@@ -403,11 +403,11 @@ function YourAI({ now }: { now: number }): JSX.Element | null {
         more={
           on === null
             ? all.is === 'loading'
-              ? 'Reading its connections'
-              : 'Its connections can’t be read right now'
+              ? 'Loading connections…'
+              : 'Connections unavailable'
             : on
-              ? `${on === 1 ? 'One is' : `${on} are`} connected. It writes ideas and payments down, and nothing starts or is paid without your yes`
-              : 'None is connected. It may write down an idea or a payment, and nothing starts or is paid without your yes'
+              ? `${on} connected. You approve strategies and payments.`
+              : 'No connections. Your AI can draft strategies and payments for your approval.'
         }
         end="Open"
         press={() => leave({ room: 'more', part: 'ai' })}

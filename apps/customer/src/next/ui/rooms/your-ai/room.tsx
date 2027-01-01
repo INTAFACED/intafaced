@@ -177,8 +177,8 @@ export function Stops({ alone, entry }: { alone: Alone; entry: Room['entry'] }):
 /** The two things no connection can do, in one place: they are read before it is connected and after. */
 const Never = (): JSX.Element => (
   <>
-    <li className="not">Start, change or enlarge a run without your yes</li>
-    <li className="not">Pay, sign, or see anything else of your account</li>
+    <li className="not">Start a strategy, change it or increase its allocation without your approval</li>
+    <li className="not">Send payments, sign transactions or access other account data</li>
   </>
 );
 /** What a connection may do and what it can't, for how long, and the one press that ends it. */
@@ -190,8 +190,8 @@ export function May({ inbox, job, room }: { inbox: AssistantInbox; job: Assistan
   return (
     <div className="ai-may">
       <ul>
-        <li>Write down one idea, one run and one payment for you</li>
-        <li>Read the figures you show it</li>
+        <li>Draft one strategy, one trading plan and one payment</li>
+        <li>Read the figures you share</li>
         <Never />
       </ul>
       <p className="rk-note">
@@ -220,7 +220,7 @@ export function May({ inbox, job, room }: { inbox: AssistantInbox; job: Assistan
               Cancel
             </button>
           ) : null}
-          {trades ? <span className="rk-note">Disconnecting doesn’t stop what trades. “Stop it” does.</span> : null}
+          {trades ? <span className="rk-note">Disconnecting leaves the strategy running. Use “Stop it” to stop trading.</span> : null}
         </div>
       ) : null}
       <Bad words={one.bad} />
@@ -281,11 +281,11 @@ export const Tell = ({ paying, on, runs }: { paying: boolean; on: boolean; runs:
         ))}
       </ul>
       <p className="rk-note" role="status">
-        What it writes down appears here by itself. Nothing trades and nothing is paid before your yes.
+        Drafts appear here automatically. Trading and payments require your approval.
       </p>
     </div>
   ) : runs ? null : (
-    <p className="rk-note">This connection is over, and nothing it wrote down is kept.</p>
+    <p className="rk-note">Disconnected. Drafts removed.</p>
   );
 /** What it is, for whoever hasn't used it. */
 export function Why(): JSX.Element {
@@ -293,20 +293,20 @@ export function Why(): JSX.Element {
     <>
       <ol className="ai-why">
         <li>
-          <b>It writes an idea down</b>
-          <span>When to buy, when to sell, how much. Nothing trades by that.</span>
+          <b>Your AI drafts a strategy</b>
+          <span>Review entry, exit and order size. A draft can’t trade.</span>
         </li>
         <li>
-          <b>You see it on real prices</b>
-          <span>Tested after every cost. The last days stay closed until you open them.</span>
+          <b>Review the backtest</b>
+          <span>Results include costs. The most recent days stay hidden until you reveal them.</span>
         </li>
         <li>
-          <b>Your yes lets it trade</b>
-          <span>With an amount, limits and an end you agreed to. One press stops it.</span>
+          <b>You approve trading</b>
+          <span>Confirm the amount, limits and end time. You can stop the strategy early.</span>
         </li>
       </ol>
       <div className="ai-may ai-never">
-        <h3>What it can never do</h3>
+        <h3>What your AI can’t do</h3>
         <ul>
           <Never />
         </ul>
