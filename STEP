@@ -1,0 +1,54 @@
+await t.go('/my/get-paid');
+await page.getByLabel('Product and price').fill('One hour with me 120');
+await page.getByRole('button', { name: 'Create link', exact: true }).click();
+await page.waitForFunction(() => /\/pay\/[\w-]{8,}/.test(document.body.innerText + [...document.querySelectorAll('a,input,code')].map((e) => e.href ?? e.value ?? '').join(' ')));
+const code = await page.evaluate(() => /\/pay\/([\w-]{8,})/.exec(document.body.innerText + [...document.querySelectorAll('a,input,code')].map((e) => e.href ?? e.value ?? '').join(' '))[1]);
+const b = await kit.openTester({ size: 'laptop', shotName: (x) => `buyer-${x}.webp` });
+await b.page.goto(`${kit.PUBLIC}/pay/${code}`);
+await b.page.getByRole('button', { name: /^Use a new wallet/ }).click();
+await b.page.getByLabel('Last 6 characters').fill(user.slice(-6));
+await b.page.getByRole('button', { name: /^Pay \$/ }).click({ timeout: 20000 });
+await b.page.getByText(/^(Paid|Received)$/).first().waitFor({ timeout: 60000 });
+await t.go('/my/get-paid');
+const row = page.locator('.gr-list .gr-row', { hasText: '120' }).first();
+await row.waitFor({ timeout: 60000 });
+const seen = page.waitForResponse((r) => r.url().includes('/v1/sales/') && r.ok());
+await page.getByRole('button', { name: /From|One hour/ }).filter({ hasText: '120' }).first().click();
+const sale = await (await seen).json();
+await page.waitForURL(/\/paid-/);
+const at = new URL(page.url()).pathname;
+print('as it came:', { final: JSON.stringify(sale).match(/"final":(true|false)/)?.[1], ownBack: /"ownBack":true/.test(JSON.stringify(sale)) });
+const phone = await home('phone');
+// The real payment, its answer held at "not final" or said to be by card, so that both boxes can be looked at.
+const change = (o, how) => {
+  if (Array.isArray(o)) return o.forEach((x) => change(x, how));
+  if (o && typeof o === 'object') {
+    if ('ownBack' in o || ('final' in o && 'wallet' in o)) Object.assign(o, how);
+    Object.values(o).forEach((x) => change(x, how));
+  }
+};
+for (const [name, how, words] of [
+  ['as-it-is', null, null],
+  ['waiting', { final: false, ownBack: true }, 'You can refund this in a few minutes'],
+  ['card', { wallet: null, how: 'card' }, 'Paid by card, so the refund'],
+])
+  for (const one of [t, phone]) {
+    await one.page.unroute(/\/v1\/sales\//);
+    if (how)
+      await one.page.route(/\/v1\/sales\//, async (r) => {
+        const from = await kit.askedFor(r.request());
+        const body = JSON.parse(from.body.toString());
+        change(body, how);
+        await r.fulfill({ status: from.status, headers: from.headers, body: JSON.stringify(body) });
+      });
+    await one.page.goto(kit.PUBLIC + at);
+    await one.settle();
+    const p = words ? one.page.getByText(words) : one.page.getByText(/^Refund all or part|^You can refund this/);
+    await p.first().waitFor();
+    await p.first().scrollIntoViewIfNeeded();
+    print(one.size, name, await p.first().evaluate((e) => {
+      const box = (e.closest('.gr-in') ?? e).parentElement, a = e.getBoundingClientRect(), c = box.getBoundingClientRect();
+      return { says: e.textContent, left: Math.round(a.left - c.left), right: Math.round(c.right - a.right), below: Math.round(c.bottom - a.bottom) };
+    }));
+    await one.snap(name);
+  }
