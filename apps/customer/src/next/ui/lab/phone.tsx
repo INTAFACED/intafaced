@@ -153,7 +153,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: LabPart; back: () 
           <Pane className="lab-hero">
             <Everything alone={alone} plug={plug} />
           </Pane>
-          {alone.list?.length ? (
+          {alone.list?.length || alone.unread !== null ? (
             <Part name="Your ideas at work">
               <AloneList alone={alone} most={8} stops={false} />
             </Part>
