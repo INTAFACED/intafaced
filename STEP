@@ -1,16 +1,5 @@
-await page.addInitScript(() => {
-  if (!sessionStorage.getItem('away')) return;
-  sessionStorage.removeItem('away');
-  for (const k of Object.keys(localStorage)) {
-    if (k.endsWith('desk:here')) localStorage.setItem(k, String(Date.now() - 20 * 60000));
-    if (k.endsWith('desk:gap-read')) localStorage.removeItem(k);
-  }
-});
-globalThis.h1 = await t.holdBack('fills', { fail: 503 });
-globalThis.h2 = await t.holdBack('journal.closedTrades', { fail: 503 });
-await page.evaluate(() => sessionStorage.setItem('away', '1'));
-await page.reload(); await page.waitForTimeout(25000);
-await t.snap('l-away-unread');
-const s = await page.locator('body').innerText();
-const i = s.indexOf(' away');
-return { fills: h1.times(), trades: h2.times(), away: i < 0 ? 'no away line' : s.slice(Math.max(0, i - 40), i + 400) };
+await t.ask('what happened while I was away');
+await page.waitForTimeout(5000);
+await t.snap('l-search-unread');
+await page.keyboard.press('Escape');
+return { fills: h1.times(), trades: h2.times() };
