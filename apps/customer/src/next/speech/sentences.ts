@@ -565,6 +565,10 @@ export const REFUSED = {
     'Something in the form can’t be read. Look at it again.',
     'Hay algo en el formulario que no se puede leer. Revisalo.',
   ],
+  'get_paid.internal': [
+    'Something went wrong. Check the status before you try again.',
+    'Algo salió mal. Revisá cómo quedó antes de probar de nuevo.',
+  ],
   'get_paid.key_missing': [
     'This purchase opens only in the browser it was made in.',
     'Esta compra solo se abre en el navegador donde se hizo.',
@@ -644,6 +648,10 @@ export const REFUSED = {
   ],
   'personal_pay.id_used': ['This form was used already. Open it again.', 'Este formulario ya se usó. Abrilo de nuevo.'],
   'personal_pay.input_invalid': ['This can’t be read. Look at it again.', 'Hay algo que no se puede leer. Revisalo.'],
+  'personal_pay.internal': [
+    'Something went wrong. Check the status before you try again.',
+    'Algo salió mal. Revisá cómo quedó antes de probar de nuevo.',
+  ],
   'personal_pay.link_not_open': [
     'It can’t be taken any more: somebody collected it, or it went back.',
     'Ya no se puede cobrar: alguien lo cobró, o volvió.',
@@ -753,6 +761,10 @@ export const REFUSED = {
     'What has to be signed isn’t what you reviewed. Nothing was signed.',
     'Lo que hay que firmar no es lo que revisaste. No se firmó nada.',
   ],
+  'next.pay_short': [
+    'There is less to pay with than a moment ago. Nothing was sent. Look at the amount again.',
+    'Ahora tenés menos para pagar que hace un momento. No se envió nada. Revisá el importe.',
+  ],
   'next.price_changed': [
     'The price just changed. Review it again. Nothing was signed.',
     'El precio acaba de cambiar. Revisalo de nuevo. No se firmó nada.',
@@ -762,6 +774,14 @@ export const REFUSED = {
     'Esta revisión es muy vieja. No se envió nada. Revisalo de nuevo.',
   ],
   'next.review_unknown': ['Review it again. Nothing was sent.', 'Revisalo de nuevo. No se envió nada.'],
+  'next.savings_short': [
+    'Your savings can’t give enough for this right now. Nothing was sent.',
+    'Ahora tus ahorros no alcanzan para esto. No se envió nada.',
+  ],
+  'next.savings_slow': [
+    'The money didn’t come out of your savings in time. Nothing was sent.',
+    'El dinero no salió a tiempo de tus ahorros. No se envió nada.',
+  ],
   'next.savings_unread': [
     'Your savings can’t be read right now. Nothing was sent. Try again in a moment.',
     'No podemos leer tus ahorros ahora. No se envió nada. Probá de nuevo en un momento.',

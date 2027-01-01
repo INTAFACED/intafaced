@@ -80,6 +80,10 @@
   & .till-amount > span {
     flex: none;
   }
+  & .till-part {
+    display: grid;
+    gap: 10px;
+  }
   & .till-amount input {
     font-size: inherit;
     background: none;
