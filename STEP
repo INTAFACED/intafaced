@@ -1,4 +1,7 @@
-for (let n=0;n<24;n++){ await page.waitForTimeout(5000); const a = await page.locator('body').innerText(); if (/Fri 1 Jan\n(Arrived|Paid)/.test(a)) break }
-const a = await page.locator('body').innerText()
-const i = a.indexOf('Save it as a file')
-return {s:a.slice(i, i+600)}
+await page.getByRole('button',{name:'Stop',exact:true}).click()
+await t.draws(20)
+await t.snap('09-stop-ask')
+const s = async () => { const a = await page.locator('body').innerText(); const i = a.indexOf('Save it as a file'); return a.slice(i, i+800) }
+const ask = await s()
+const p = (await kit.pressable(page)).slice(-300)
+return {ask,p}
