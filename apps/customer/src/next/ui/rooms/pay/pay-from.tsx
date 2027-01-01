@@ -14,8 +14,8 @@ export interface OwnWallet {
   readonly has: Dec | null | undefined;
   /** Why this much can't go from it, in one sentence. Null: it can. */
   readonly no: (costs: Dec) => string | null;
-  /** What is missing for it, where nothing else stands in its way. Null: nothing is, or more dollars wouldn't help. */
-  readonly lacks: (costs: Dec) => Dec | null;
+  /** What is missing for it, where nothing else stands in its way. `most`: of one payment, if that isn't a shop's abroad. Null: nothing is, or more dollars wouldn't help. */
+  readonly lacks: (costs: Dec, most?: Dec | null) => Dec | null;
   /** When it was last read. */
   readonly at: number | null;
 }
@@ -26,8 +26,13 @@ export function useOwnWallet(): OwnWallet {
   return {
     has,
     at: read.is === 'known' ? read.at : null,
-    lacks: (costs) =>
-      now && !now.stopped && has && cmp(costs, WAYS.shop.most) <= 0 && cmp(costs, has) > 0 && !(now.today && cmp(costs, now.today.left) > 0)
+    lacks: (costs, most = WAYS.shop.most) =>
+      now &&
+      !now.stopped &&
+      has &&
+      (most === null || cmp(costs, most) <= 0) &&
+      cmp(costs, has) > 0 &&
+      !(now.today && cmp(costs, now.today.left) > 0)
         ? sub(costs, has)
         : null,
     no: (costs) => {

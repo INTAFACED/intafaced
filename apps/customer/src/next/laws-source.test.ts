@@ -13221,9 +13221,9 @@ ui/rooms/pay/bring.tsx
 ui/rooms/pay/camera.tsx
   =ratio → min·1 | max#0:videoWidth | max#1:videoHeight
 ui/rooms/pay/flowing.tsx
-  .amount → amount | sub#0:most | sub#1:leaves
-  .from → from
-  .to → to
+  .amount → amount ×2 | sub#0:most | sub#1:leaves
+  .from → from ×2
+  .to → to ×2
   hidden=<div → bare
 ui/rooms/pay/invoice.tsx
   .firstMs → due
@@ -13239,9 +13239,6 @@ ui/rooms/pay/invoice.tsx
   onChange=<input → target ×3 | target.value
   onChange=Original invoice → target.value | target
 ui/rooms/pay/laptop.tsx
-  .amount → amount
-  .from → from
-  .to → to
   =due → open
   =fresh → open | all.done
   more=<Title → sum
@@ -13268,7 +13265,7 @@ ui/rooms/pay/parts.tsx
   to # → to
 ui/rooms/pay/pay-from.tsx
   # more is in Savings. → saved
-  .lacks → sub#0:costs | sub#1:has
+  .lacks → shop.most | sub#0:costs | sub#1:has
   =has → sub#0:most | sub#1:saved
   =left → today.left | today
   Your wallet is # short. → sub#0:costs | sub#1:has
@@ -13284,9 +13281,10 @@ ui/rooms/pay/received-invoice.ts
   readInvoice() → add#0:key
 ui/rooms/pay/shop-pay.tsx
   # is on its way from Tradi → arrives
-  # leaves Trading and → leaves
+  # leaves Trading and → leaves ×2
   # of it, at most 2% → ours
-  # stays in → left
+  # stays in Spending after → left
+  # stays in your wallet aft → left
   , # of it for us. → ours
   .back → cents
   .ours → ours
@@ -13296,13 +13294,14 @@ ui/rooms/pay/shop-pay.tsx
   =onlyOwn → spend
   =read → is.price
   =ready → lost
-  Bring → arrives
+  Bring # to Spending → arrives
+  Bring # to your wallet → arrives
   From your wallet From Spending → sub#0:costs | sub#1:missing
   Hold to pay # → costs
   Move # from Trading → leaves
   Only # more can leave Spending → nowLeft
   Spending is # short. → lacks
-  With #, → arrives
+  With #, → arrives ×2
   You pay → costs
   disabled=<button → lost ×2
   fee=<MoveCosts → fee
@@ -13594,6 +13593,10 @@ ui/rooms/till/dollars.tsx
   =useSimulated → value
   USDC##. ## → amount
   …USDC##. ## → most
+ui/rooms/till/fill.tsx
+  .amount → leaves
+  .fee → fee
+  onClick=<button → leaves
 ui/rooms/till/sale.tsx
   .amount → amount ×7 | back | backComing | left | sub#0:left | sub#1:part | noBetter#0:amount
   .wallet → amount
@@ -13625,6 +13628,7 @@ ui/rooms/till/sale.tsx
   Pay() say#0 → limit
   Return() useEffect#1 → left
   Seller() → value
+  amount=<Fill → amount
   amount=<Ticket → amount ×2
   go=<Hold → left ×2
   onChange=<input → target.value | target
@@ -14842,6 +14846,7 @@ ui/rooms/till-sound.tsx → 1 | 0
 ui/rooms/till/again.tsx → 1 | 0
 ui/rooms/till/counter.tsx → 3 | 1
 ui/rooms/till/dollars.tsx → 0 | 2
+ui/rooms/till/fill.tsx → 0 | 2
 ui/rooms/till/sale.tsx → 22 | 15
 ui/rooms/till/tap.tsx → 0 | 2
 ui/rooms/till/they-read.tsx → 0 | 2

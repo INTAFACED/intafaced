@@ -214,16 +214,18 @@ const comingSays = ({ state, arrives }: Move): string =>
     ? 'Your transfer from Trading waits for you.'
     : `${arrives === null ? 'Your money' : cash(arrives)} is on its way from Trading. You can pay as soon as it’s here.`;
 /** One move either way, so one fee. What the larger one leaves for the next bill is said before anything is pressed. */
-function MoveCosts({ fee, more, into }: { fee: Dec; more: More | null; into: string }): JSX.Element | null {
+function MoveCosts({ fee, more, isOwn }: { fee: Dec; more: More | null; isOwn: boolean }): JSX.Element | null {
   const isFree = isZero(fee),
     each = isFree
       ? ''
       : more
         ? `Each includes the same ${sumIn('USDC', fee)} fee.`
         : `Includes a ${sumIn('USDC', fee)} fee, the same for any amount.`,
-    then = more
-      ? `With ${brief(more.arrives)}, ${isFree ? '' : `${cash(more.leaves)} leaves Trading and `}${cash(more.left)} stays in ${into} after this bill.`
-      : '';
+    then = !more
+      ? ''
+      : isOwn
+        ? `With ${brief(more.arrives)}, ${isFree ? '' : `${cash(more.leaves)} leaves Trading and `}${cash(more.left)} stays in your wallet after this bill.`
+        : `With ${brief(more.arrives)}, ${isFree ? '' : `${cash(more.leaves)} leaves Trading and `}${cash(more.left)} stays in Spending after this bill.`;
   return each || then ? <p className="rk-note">{[each, then].filter(Boolean).join(' ')}</p> : null;
 }
 interface BillProps {
@@ -313,7 +315,6 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
     still = !!preview && !short && !!costs && !!has && cmp(has, costs) < 0,
     // Nobody moves money for a bill that can't be paid afterwards either.
     lacks = notNow || frozen ? null : isOwn ? (costs ? own.lacks(costs) : null) : over ? null : missing,
-    pot = isOwn ? 'your wallet' : 'Spending',
     began = useRef(false),
     {
       coming,
@@ -531,10 +532,10 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
               disabled={asked.lost !== null}
               onClick={() => goBring(topUpPage(fifty.leaves, from))}
             >
-              Bring {brief(fifty.arrives)} to {pot}
+              {isOwn ? `Bring ${brief(fifty.arrives)} to your wallet` : `Bring ${brief(fifty.arrives)} to Spending`}
             </button>
           ) : null}
-          {brings ? <MoveCosts fee={brings.fee} more={fifty} into={pot} /> : null}
+          {brings ? <MoveCosts fee={brings.fee} more={fifty} isOwn={isOwn} /> : null}
         </>
       ) : (
         hold({ off: !ready, go: pay, words: busy ? 'Paying…' : costs ? `Hold to pay ${cash(costs)}` : 'Hold to pay' })
