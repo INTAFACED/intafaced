@@ -4081,6 +4081,9 @@ live/rooms/card/index.ts
   .limit → limit
 live/rooms/card/notices.ts
   $# for bills isn’t set asid → waiting
+live/rooms/card/sale.ts
+  =decimal → plain#0:amount
+  =open → value
 live/rooms/get-paid/index.ts
   .amount → amount ×2
   .done → done ×6
@@ -11483,6 +11486,32 @@ ui/rooms/savings/words.ts
   earned() cash#0 → neg#0:of | noBetter#0:of
   nextSays() cash#0 → amount
   nextSays() parse#0 → from
+ui/rooms/till/sale.tsx
+  # more came → amount
+  .card → amount
+  .wallet → amount
+  =asking → lost
+  =came → amount
+  =cents → plain#0:amount
+  =lies → amount
+  =off → short
+  =offered → amount ×2
+  =page → value
+  =paid → value.buys | value
+  =practice → value
+  =result → left
+  =returned → amount
+  =spend → value
+  =unread → min#0:at
+  Hold to pay# → amount
+  Hold to refund# → left
+  Not paid yet. Your wallet hasn’t got → amount
+  Seller() → value
+  Spending has Your wallet has → noBetter#0:amount
+  amount=<Ticket → amount ×2
+  …back in Spending back in your wallet returned → back
+  …going back → backComing
+  …more is coming in for this sale. → amount
 ui/safe/picture.tsx
   .insetInlineStart → from
   .price → market | price
@@ -11888,6 +11917,7 @@ live/risk/worst-days.ts → 2 | 1
 live/rooms/borrow/index.ts → 5 | 6
 live/rooms/card/index.ts → 7 | 8
 live/rooms/card/notices.ts → 0 | 5
+live/rooms/card/sale.ts → 1 | 3
 live/rooms/card/try.ts → 0 | 2
 live/rooms/get-paid/index.ts → 11 | 11
 live/rooms/index.ts → 10 | 5
@@ -12216,6 +12246,7 @@ ui/rooms/savings/laptop.tsx → 1 | 1
 ui/rooms/savings/parts.tsx → 3 | 6
 ui/rooms/savings/phone.tsx → 1 | 1
 ui/rooms/savings/words.ts → 0 | 4
+ui/rooms/till/sale.tsx → 21 | 15
 ui/safe/picture.tsx → 1 | 7
 ui/sheet/engine.ts → 21 | 7
 ui/sheet/figures.ts → 0 | 1
