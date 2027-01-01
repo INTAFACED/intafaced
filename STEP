@@ -1,6 +1,4 @@
-const p=t.page; await p.getByRole('button',{name:/^Hold to freeze/}).last().click({delay:2000}); await p.waitForTimeout(5000); print(p.url());
-const h=await home('laptop'); const q=h.page; print(q.url());
-await q.goto('/my/limits'); await q.waitForTimeout(6000); print('FROZEN', (await q.locator('main').last().innerText()).slice(0,2600)); await h.snap('limits-frozen');
-await q.goto('/money'); await q.waitForTimeout(4000); await q.getByText('People',{exact:true}).first().click(); await q.waitForTimeout(2500);
-const b=await q.locator('body').innerText(); print('LINE', b.match(/Between you and others[\s\S]{0,300}/)?.[0]); await h.snap('people-frozen');
-await q.getByRole('button',{name:/^Your link/}).last().click(); await q.waitForTimeout(2500); print('LINK', (await q.locator('body').innerText()).match(/Your link\n[\s\S]{0,350}/g)?.at(-1)); await h.snap('link-frozen');
+const p=t.page; await p.goto('/uc/account'); await p.waitForTimeout(3000); await p.getByRole('button',{name:/^Freeze everything/}).first().click(); await p.waitForTimeout(2000);
+print(await p.evaluate(()=>[...document.querySelectorAll('input')].map(i=>[i.type,i.getAttribute('aria-label'),i.closest('label')?.textContent].join('/')).join(' | ')), (await p.locator('body').innerText()).match(/Freeze[\s\S]{0,500}Hold to freeze/)?.[0].slice(-900));
+const r=p.waitForResponse(x=>/freez|lock/i.test(x.url()),{timeout:12000}).catch(()=>null);
+const h=p.getByRole('button',{name:/^Hold to freeze/}).last(); await h.scrollIntoViewIfNeeded(); await h.hover(); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); const x=await r; print(x&&x.url()+' '+x.status()); await p.waitForTimeout(3000); print(p.url(), (await p.locator('body').innerText()).slice(0,500)); await t.snap('freeze2');
