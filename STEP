@@ -1,6 +1,7 @@
-t = await home('phone'); await page.waitForTimeout(2000);
-await t.go('/'); await page.waitForTimeout(3000); await t.snap('home-loan');
-const h=(await page.locator('body').innerText()).replace(/\n+/g,' · ');
-await t.go('/money'); await page.waitForTimeout(3000); await t.snap('money-loan');
-const m=(await page.locator('body').innerText()).replace(/\n+/g,' · ');
-return {home: h.slice(0,200)+' ... '+h.slice(h.indexOf('What you own'), h.indexOf('What you own')+400), money: m.slice(0,1500)};
+const p = t.page; if (!p) return {keys: Object.keys(t)};
+await t.go('/'); await p.waitForTimeout(2000);
+await p.getByText('Borrowed',{exact:true}).first().scrollIntoViewIfNeeded(); await p.waitForTimeout(800); await t.snap('home-borrowed-line');
+const h=(await p.locator('body').innerText()).replace(/\n+/g,' · ');
+await t.ask('how much cash do i have'); await t.snap('ask-cash');
+const a=(await p.locator('body').innerText()).replace(/\n+/g,' · ');
+return {home: h.slice(0,120)+' ... '+h.slice(h.indexOf('What you own'), h.indexOf('What you own')+300), ask: a.slice(0,900), keys:Object.keys(t).join(',')};
