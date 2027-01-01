@@ -441,16 +441,14 @@ export class UrgentNoticeWatch {
     const readAt = this.deps.now();
     const nowMs = readAt.getTime();
 
-    let lost: { readonly err: unknown } | null = null;
-    const [posRead, loan] = await Promise.all([
+    const [posRead, { loan, failed }] = await Promise.all([
       venue.positions(account),
-      this.loanOf(venue, account).catch((err: unknown) => {
-        lost = { err };
-        return null;
-      }),
+      this.loanOf(venue, account).then(
+        (loan) => ({ loan, failed: null }),
+        (err: unknown) => ({ loan: null, failed: { err } }),
+      ),
     ]);
     const openPositions = posRead.value.filter((p) => p.size > ZERO);
-    const failed = lost as { readonly err: unknown } | null;
     // A loan that can't be read leaves the trades beside it watched. Without one the whole look failed.
     if (failed && (openPositions.length === 0 || refusedForNow(failed.err))) throw failed.err;
     const knownLoan = /^loan:\d+/.exec(last?.fingerprint ?? '')?.[0];
