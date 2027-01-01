@@ -107,7 +107,7 @@ export function protectedAccountUse({
   feeWhenStopped,
   mayHandIn = handInLimit(),
 }: UseDeps) {
-  const look = protectedAccountLook({ open, since });
+  const { look, paidBy } = protectedAccountLook({ open, since });
   const guardians = vouching(vouches);
 
   /** Only where the contract is the one this build knows. A node that fails says nothing about the account, and this says so. */
@@ -159,6 +159,16 @@ export function protectedAccountUse({
   return {
     look: ({ chainId, account, tokens }: On & { account: string; tokens: string[] }) =>
       on(chainId, ({ keeper }) => look({ chainId, keeper, account: getAddress(account), known: addresses.parse(tokens) })),
+
+    paid: ({ chainId, account, by, token, to, amount }: On & Readonly<Record<'account' | 'by' | 'token' | 'to' | 'amount', string>>) =>
+      on(chainId, ({ keeper }) =>
+        paidBy({
+          chainId,
+          keeper,
+          account: getAddress(account),
+          of: { by: getAddress(by), token: getAddress(token), to: getAddress(to), amount: String(BigInt(amount)) },
+        }),
+      ),
 
     held: ({ chainId, owner }: On & { owner: string }) =>
       on(chainId, async ({ client, keeper }) => {

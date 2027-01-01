@@ -3592,6 +3592,7 @@ live/orders/rules.ts
   .carriedByRest → carriedByRest ×2 | size | add#1:fee
   .closes → sub#0:of | sub#1:bare
   .equity → summary.equity | equity ×3
+  .fee → size | price
   .free → free ×3 | add#0:behind
   .fromEntry → sub#0:brings | sub#0:only
   .ifStop → makes
@@ -3606,14 +3607,14 @@ live/orders/rules.ts
   .mark → mark.value | mark
   .markPrice → markPrice
   .minNotional → minOrderNotional
-  .part → sub#0:alone | add#1:fee
+  .part → sub#0:got | sub#1:cost | add#0:got | add#1:cost | sub#1:fees
   .platform → builderFee.amount
   .position → leverage
   .price → price
-  .remaining → size ×3 | order.remaining
+  .remaining → size ×4 | order.remaining
   .restIfStop → rest | makes
   .restIfTarget → rest | makes
-  .size → size.amount | size ×4 | sub#0:size | remaining
+  .size → size.amount | size ×4 | sub#0:size | sub#0:inside | sub#1:closed | remaining
   .slippage → slippage
   .stop → stop | trigger.price | trigger
   .target → target
@@ -3637,7 +3638,7 @@ live/orders/rules.ts
   =behindThen → sub#0:behind | sub#1:gone
   =cap → slip ×2 | slips.open | slips ×2
   =change → sub#0:brings
-  =closed → add#0:closed | add#1:closes
+  =closed → add#0:closed | add#1:size
   =closes → sub#0:of | sub#1:bare
   =comesBack → add#0:gone | add#1:change
   =cost → margin
@@ -3646,7 +3647,7 @@ live/orders/rules.ts
   =crossAvailable → crossAvailable.value | crossAvailable
   =endOf → value
   =entry → toStep#0:entryPrice | toStep#2:long
-  =fee → fee | sub#1:brings | size | price
+  =fee → fee ×2 | sub#1:brings
   =fill → ask | bid
   =fillAt → ask | bid
   =fits → margin | fee | preview.price
@@ -3654,6 +3655,7 @@ live/orders/rules.ts
   =frees → add#0:comesBack | add#1:back
   =gone → sub#0:margin | sub#1:stays
   =got → size
+  =had → size
   =inside → add#0:size
   =judged → price
   =lacks → size | trigger.price | trigger
@@ -3677,7 +3679,7 @@ live/orders/rules.ts
   =now → f ×3 | mode | leverage | mark.value | mark | ask | bid | marginMode ×2
   =of → size | add#0:had | add#1:size
   =only → makes ×2
-  =open → size | sub#0:size
+  =open → size | sub#0:size | add#0:open | sub#0:open | sub#1:closes
   =order → size
   =own → stop | price | add#1:brings
   =part → size ×2
@@ -3716,8 +3718,6 @@ live/orders/rules.ts
   afterOpen() less#0 → equity
   already to close # → remaining
   and # right now. → priceBand.value
-  byThen() dec#0 → remaining
-  byThen() map#0 → sub#0:inside | sub#1:closed
   feesPerUnit() dec#0 → add#0:entry | add#1:stop
   fromNow() dec#0 → markPrice | entryPrice | sub#1:size
   fromNow() str#0 → sub#0:makes
@@ -3734,6 +3734,7 @@ live/orders/rules.ts
   onceAdded() stillOf#0 → soFar
   stop → stop
   target → targetTo
+  wentIn() dec#0 → entryPrice | size
   whenWrong() → mark.value | mark
   wholeAtStops() dec#0 → add#0:net
   wholeAtStops() → add#1:left
@@ -5568,7 +5569,7 @@ live/you/index.ts
   .proved → value
   .shown → value
   .trading → trading
-  =open → value
+  =open → value ×2
 live/you/later.ts
   .reach → reach
 live/you/letters.ts
@@ -15118,7 +15119,7 @@ live/you/can.ts → 2 | 0
 live/you/closing.ts → 0 | 2
 live/you/facts.ts → 2 | 4
 live/you/inbox.ts → 16 | 1
-live/you/index.ts → 2 | 0
+live/you/index.ts → 3 | 0
 live/you/later.ts → 0 | 2
 live/you/letters.ts → 0 | 5
 live/you/lock.ts → 2 | 4

@@ -279,6 +279,31 @@ export const PROTOCOL_PROTECTED_ACCOUNT_SEND = defineProcedure({
   ],
 });
 
+/**
+ * Every payment of exactly this kind that one key took out of an account, as the contract itself wrote it down, however long ago. Whoever has no hash of
+ * what they asked for finds out by it whether it went through.
+ */
+export const PROTOCOL_PROTECTED_ACCOUNT_PAID = defineProcedure({
+  ...base,
+  name: 'protocol.protectedAccount.paid',
+  kind: 'query',
+  path: 'protectedAccount.paid',
+  refusals: AWAY,
+  input: z.object({ chainId, account: address, by: address, token: address, to: address, amount: units }),
+  output: z.object({
+    /** Everything up to and with this block was read. */
+    block: z.number().int().nonnegative(),
+    /** False: some of what the account ever did is missing, so what isn't here can still have happened. */
+    whole: z.boolean(),
+    /** The newest first, and no more than the newest fifty. */
+    txs: z.array(hash).max(50),
+  }),
+  samples: [
+    { verdict: 'accept', input: { chainId: CHAIN, account: ACCOUNT, by: KEY, token: KEY, to: KEY, amount: '1' } },
+    { verdict: 'refuse', input: { chainId: CHAIN, account: ACCOUNT, by: SHORT, token: KEY, to: KEY, amount: '1' } },
+  ],
+});
+
 export const PROTOCOL_PROTECTED_ACCOUNT_LANDED = defineProcedure({
   ...base,
   name: 'protocol.protectedAccount.landed',

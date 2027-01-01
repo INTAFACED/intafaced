@@ -1305,6 +1305,8 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         hash,
         soon,
         there: () => isThere(node, one),
+        // A step that is always right to do says nothing about whether it was done.
+        ...((one.placed || one.step.onlyIf) && { stands: true }),
         // Under another number the same order could count twice.
         final: one.placed !== undefined,
       })
