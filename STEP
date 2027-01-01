@@ -1,4 +1,10 @@
-await page.getByRole('combobox').fill('day limit 2'); await page.waitForTimeout(1500);
-await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
-await t.snap('daylimit-review');
-return (await page.locator('body').innerText()).split('\n').filter(x=>/limit|day|stop|left|until|close/i.test(x)).slice(0,30).join(' | ')+' ## '+(await kit.pressable(page)).toString().slice(0,600);
+await page.getByRole('button',{name:/^Set it/}).click(); await page.waitForTimeout(5000);
+await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
+const eth = await t.close('ETH');
+await page.getByRole('button',{name:/^Done/}).first().click().catch(()=>{});
+await page.waitForTimeout(45000);
+await t.go('/home'); await page.waitForTimeout(4000);
+await t.snap('after-limit');
+let buy; try { buy = await t.long('SOL', 100, { stop:false }); } catch (e) { buy = 'REFUSED/failed: '+e.message.slice(0,400); }
+await t.snap('after-limit-buy');
+return { eth: eth.slice(0,400), buy: buy.slice(0,600), t: (await page.locator('body').innerText()).split('\n').filter(x=>/limit|stopped|tomorrow|lost today/i.test(x)).slice(0,20).join(' | ') };
