@@ -1,1 +1,0 @@
-const ph=PH; await kit.price('ETH','3085'); await kit.wait(10000); print(JSON.stringify(await ph.book())); await at2(ph.page,'/home',3000); print((await sq(ph.page,700)).slice(30));
