@@ -1,5 +1,9 @@
 const o={};
 const b=async()=>(await page.innerText('body'));
-const cut=async()=>(await b()).split('Activity\nDesk\n')[1];
-await page.getByRole('button',{name:'Run backtest'}).click(); await page.waitForTimeout(20000); await t.snap('lab-result'); o.a=(await cut())?.slice(0,1500); o.ab=(await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(2,40);
+const cut=async()=>(await b()).split('Activity\nDesk\n')[1]?.slice(0,600);
+const held=[]; page.__held=held; page.__mode='hold';
+await page.route(/protectedAccount\./, (route)=>{ if(page.__mode==='hold') held.push(route); else if(page.__mode==='fail') route.fulfill({status:503, body:'down'}); else route.continue(); });
+await t.go('/money'); await page.reload({timeout:30000}); await page.waitForTimeout(7000);
+let H=await b(); o.money=(H.match(/[^\n]*protect[^\n]*(\n[^\n]*){0,2}/gi)||[]); await t.snap('pm-money-held');
+await page.keyboard.press('Control+k'); await page.keyboard.type('protected money'); await page.waitForTimeout(2000); o.search=(await b()).split('Your account')[0].slice(0,400); await t.snap('pm-search-held');
 return JSON.stringify(o,null,1)
