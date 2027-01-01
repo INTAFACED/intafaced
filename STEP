@@ -1,7 +1,26 @@
-print(await page.evaluate(() => ({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio, zoom: getComputedStyle(document.documentElement).zoom })));
-print(await t.long('ETH', 300, { stop: 2850 }));
-print(await t.close('ETH'));
-print(await t.long('ETH', 400, { stop: 2850 }));
-await t.snap('desk-1440');
-const has = async (l) => l.count();
-print({ url: page.url(), playback: await has(page.getByRole('button', { name: 'Play back a trade', exact: true })), intervals: await has(page.getByRole('button', { name: 'All intervals' })), more: await page.locator('[data-rest]:visible').allInnerTexts(), heads: await page.locator('.openPositions th:visible').allInnerTexts() });
+const b = (w, name) => w.getByRole('button', { name, exact: true });
+const step = async (name, f) => { try { print(name, await f()); } catch (e) { print(name, 'FAILED', String(e).slice(0, 300)); } };
+page.setDefaultTimeout(8000);
+await step('interval', async () => {
+  const g = page.getByRole('group', { name: 'Candle interval' }).first();
+  const before = await g.innerText();
+  await b(g, 'All intervals').click();
+  await b(page, '1W').click();
+  return [before, await g.innerText()];
+});
+await step('trades', async () => {
+  await page.locator('[data-rest]:visible').first().locator('button').first().click();
+  await page.getByRole('button', { name: /^Trades/ }).last().click();
+  await b(page, 'Large').first().waitFor();
+  return 'Large filter there';
+});
+await t.snap('trades-1440');
+await step('replay', async () => {
+  await page.getByRole('tab', { name: 'History', exact: true }).first().click();
+  await b(page, 'Closed trades').click();
+  await b(page, 'Play back ETH long').first().click();
+  const r = page.getByRole('group', { name: 'Trade played back' });
+  await r.waitFor();
+  return (await r.innerText()).slice(0, 120);
+});
+await t.snap('replay-1440');
