@@ -56,7 +56,7 @@ import {
   timeLabel,
 } from './scale.ts';
 import { DAY, type Interval, closes, heikin, isHole, lasts, placeOf, timeAt } from './steps.ts';
-import { type Columns, type Line, type Used, columns, studyOf } from './studies.ts';
+import { type Columns, type Line, type Used, columns, figure, loosely, studyOf } from './studies.ts';
 
 export type Style = 'candles' | 'hollow' | 'bars' | 'line' | 'area' | 'heikin';
 export interface Setup {
@@ -166,7 +166,9 @@ export function reachOf({ studies, iv }: Pick<Setup, 'studies' | 'iv'>): number 
   if (was?.iv === iv) return was.far;
   const far = studies.reduce((most, u) => {
     if (u.hidden) return most;
-    const n = Math.max(0, ...u.p.filter(Number.isFinite));
+    const n = Math.max(0, ...u.p.filter(Number.isFinite)),
+      own = studyOf(u.id)?.needs;
+    if (own !== undefined) return Math.max(most, Math.min(MOST, own));
     return Math.max(most, Math.min(MOST, u.id === 'vwap' ? Math.ceil((n * DAY) / lasts(iv)) : n > 40 ? n * 3 : 0));
   }, 0);
   reached.set(studies, { iv, far });
@@ -605,6 +607,8 @@ export class Stage implements Drawn {
         this.workLate = 0;
         this.worked.clear();
         this.lay('back');
+        // The phone writes what each one says over the candles, and a price that stands still asks for no other drawing.
+        this.lay('over');
       }, 250);
   }
   private compare(anew = false): void {
@@ -1589,7 +1593,7 @@ export class Stage implements Drawn {
       if (!s.marks)
         for (const m of [hi, lo]) {
           c.fillStyle = thin(ink.dim, 0.8);
-          c.fillText(s.big ? short(Math.round(m).toFixed(0)) : this.loose(m), this.w - 15, y(m) + 0.5);
+          c.fillText(figure(s, m), this.w - 15, y(m) + 0.5);
         }
       this.clip(c, lane.top + 5, lane.bottom, () => this.traces(c, w, from, to, y));
     }
@@ -1598,10 +1602,7 @@ export class Stage implements Drawn {
   }
   /** Three or four figures that count. */
   loose(v: number): string {
-    if (!Number.isFinite(v)) return '–';
-    const size = Math.abs(v),
-      places = size >= 1000 ? 0 : size >= 100 ? 1 : size >= 1 ? 2 : size ? Math.min(8, 2 - Math.floor(Math.log10(size))) : 0;
-    return money(v.toFixed(Math.max(places, 1)), { places });
+    return loosely(v);
   }
 
   private times(c: CanvasRenderingContext2D, from: number): void {
