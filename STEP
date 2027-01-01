@@ -12,6 +12,5 @@ globalThis.fill = async (name,v)=>{ const x=page.getByRole('textbox',{name}).fil
 globalThis.btns = async (n=40)=> 'BTNS '+(await page.getByRole('button').filter({visible:true}).evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ').slice(0,50)))).slice(-n).join(' ¦ ');
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0].slice(0,160)); } };
 globalThis.run = async (...fs)=>{ for(const f of fs) await go1(f); };
-await run(()=>press('Let it trade by itself')); await t.snap('alone1');
-await run(()=>btns(20));
-await run(()=>at('/my'),()=>press(/^Stop what trades by itself/)); await t.snap('stopall'); await run(()=>btns(8));
+await run(()=>at('/home'),()=>at('/coin/BTC'),()=>press('Buy'),()=>fill(/You pay/,'1000'),()=>press('Review'),()=>hold(/^Hold to/),()=>at('/my/borrow')); await t.snap('borrow1');
+await run(()=>btns(12));
