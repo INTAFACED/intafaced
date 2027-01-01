@@ -17,105 +17,128 @@ const id = process.env.PHONE_ID;
 const sim = (...args) =>
   execFileSync('xcrun', ['simctl', ...args], { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 90_000, stdio: ['ignore', 'pipe', 'pipe'] });
 
-/** One open line to Safari, and the page that lies in front. */
+/** One line to Safari and one to each of its tabs, kept as long as the tab is there. What is asked goes to the tab in sight. */
 async function inspector(say) {
   const sockets = execFileSync('sh', ['-c', 'lsof -aUc launchd_sim 2>/dev/null || true'], { encoding: 'utf8' });
   const at = /\/\S*webinspectord_sim\.socket/.exec(sockets)?.[0] ?? fail('the simulator has no Web Inspector');
   const bridge = spawn('python3', ['-I', path.join(import.meta.dirname, 'inspector.py'), at], { stdio: ['pipe', 'pipe', 'inherit'] });
   const me = randomUUID().toUpperCase();
   const apps = new Map();
-  const pages = new Map();
+  /** By app and page: what it is, who asks it here, and which target of it answers. */
+  const tabs = new Map();
   const waits = new Map();
-  let now = null;
+  let front = null;
   let count = 0;
   const send = (selector, more = {}) =>
     bridge.stdin.write(`${JSON.stringify({ __selector: selector, __argument: { WIRConnectionIdentifierKey: me, ...more } })}\n`);
-  const list = (app) => send('_rpc_forwardGetListing:', { WIRApplicationIdentifierKey: app });
   const isOurs = (a) =>
     a?.WIRApplicationBundleIdentifierKey === SAFARI ||
     apps.get(a?.WIRHostApplicationIdentifierKey)?.WIRApplicationBundleIdentifierKey === SAFARI;
+  const list = () => {
+    for (const [key, one] of apps) if (isOurs(one)) send('_rpc_forwardGetListing:', { WIRApplicationIdentifierKey: key });
+  };
+  const listed = (app, pages) => {
+    const now = new Set();
+    for (const { WIRPageIdentifierKey: page, WIRURLKey: url, WIRTypeKey: type } of pages) {
+      if (type && !/WebPage|^WIRTypeWeb$/.test(type)) continue;
+      const key = `${app} ${page}`;
+      now.add(key);
+      const known = tabs.get(key);
+      if (known) known.url = url;
+      else {
+        const tab = { app, page, url, sender: randomUUID().toUpperCase(), target: null };
+        tabs.set(key, tab);
+        // A tab takes one asker. A second one is left without an answer.
+        send('_rpc_forwardSocketSetup:', { WIRApplicationIdentifierKey: app, WIRPageIdentifierKey: page, WIRSenderKey: tab.sender });
+      }
+    }
+    for (const [key, tab] of tabs) if (tab.app === app && !now.has(key)) tabs.delete(key);
+  };
+  const hears = (tab, said) => {
+    const { method, params } = said;
+    if (method === 'Target.targetCreated' && params.targetInfo.type === 'page' && !params.targetInfo.isProvisional)
+      tab.target = params.targetInfo.targetId;
+    if (method === 'Target.didCommitProvisionalTarget' && tab.target === params.oldTargetId) tab.target = params.newTargetId;
+    if (method === 'Target.targetDestroyed' && tab.target === params.targetId) tab.target = null;
+    const inner = method === 'Target.dispatchMessageFromTarget' ? JSON.parse(params.message) : said;
+    const one = waits.get(inner.id);
+    // The outer message only says that it was passed on, or that it wasn't.
+    if (!one || (inner === said && !said.error)) return;
+    waits.delete(inner.id);
+    if (inner.error) one.no(Error(inner.error.message ?? String(inner.error)));
+    else one.ok(inner.result);
+  };
   createInterface({ input: bridge.stdout }).on('line', (line) => {
     const { __selector: selector, __argument: a } = JSON.parse(line);
     if (selector === '_rpc_reportConnectedApplicationList:') {
       for (const [key, one] of Object.entries(a.WIRApplicationDictionaryKey)) apps.set(key, one);
-      for (const [key, one] of apps) if (isOurs(one)) list(key);
+      list();
     } else if (selector === '_rpc_applicationConnected:' || selector === '_rpc_applicationUpdated:') {
       apps.set(a.WIRApplicationIdentifierKey, a);
-      if (isOurs(a)) list(a.WIRApplicationIdentifierKey);
+      if (isOurs(a)) list();
     } else if (selector === '_rpc_applicationDisconnected:') {
       apps.delete(a.WIRApplicationIdentifierKey);
-      pages.delete(a.WIRApplicationIdentifierKey);
-      if (now?.app === a.WIRApplicationIdentifierKey) now = null;
-    } else if (selector === '_rpc_applicationSentListing:') {
-      pages.set(a.WIRApplicationIdentifierKey, Object.values(a.WIRListingKey ?? {}));
-    } else if (selector === '_rpc_applicationSentData:') {
-      const said = JSON.parse(a.WIRMessageDataKey);
-      if (said.method === 'Target.targetCreated' && !said.params.targetInfo.isProvisional && now)
-        now.target = said.params.targetInfo.targetId;
-      if (said.method === 'Target.didCommitProvisionalTarget' && now) now.target = said.params.newTargetId;
-      if (said.method === 'Target.targetDestroyed' && now?.target === said.params.targetId) now.target = null;
-      const inner = said.method === 'Target.dispatchMessageFromTarget' ? JSON.parse(said.params.message) : said;
-      // An error on the outer message belongs to the one it carried.
-      const one = waits.get(inner.id);
-      if (one && (inner !== said || said.error)) {
-        waits.delete(inner.id);
-        if (inner.error) one.no(Error(inner.error.message ?? String(inner.error)));
-        else one.ok(inner.result);
-      }
+      listed(a.WIRApplicationIdentifierKey, []);
+    } else if (selector === '_rpc_applicationSentListing:') listed(a.WIRApplicationIdentifierKey, Object.values(a.WIRListingKey ?? {}));
+    else if (selector === '_rpc_applicationSentData:') {
+      const tab = [...tabs.values()].find((one) => one.sender === a.WIRDestinationKey);
+      if (tab) hears(tab, JSON.parse(a.WIRMessageDataKey));
     }
   });
   send('_rpc_reportIdentifier:');
-  const front = async () => {
-    for (const end = performance.now() + 20_000; performance.now() < end; await wait(200)) {
-      if (now?.target) return now;
-      for (const [key, one] of apps) if (isOurs(one)) list(key);
-      await wait(200);
-      const all = [...pages].flatMap(([app, some]) =>
-        some.map((p) => ({ app, page: p.WIRPageIdentifierKey, url: p.WIRURLKey, type: p.WIRTypeKey })),
-      );
-      const one = all.filter((p) => /Web/.test(p.type ?? 'Web') && /^https?:/.test(p.url ?? '')).at(-1);
-      if (!one || (now?.app === one.app && now.page === one.page && performance.now() - now.since < 4000)) continue;
-      now = { ...one, sender: randomUUID().toUpperCase(), target: null, since: performance.now() };
-      send('_rpc_forwardSocketSetup:', { WIRApplicationIdentifierKey: now.app, WIRPageIdentifierKey: now.page, WIRSenderKey: now.sender });
-    }
-    return fail(
-      `Safari shows no page to read. Apps: ${[...apps.values()].map((a) => a.WIRApplicationBundleIdentifierKey).join(', ')}; pages: ${JSON.stringify([...pages.values()].flat().map((p) => p.WIRURLKey))}`,
-    );
+  const call = async (tab, method, params, most = 8000) => {
+    const no = ++count;
+    let late;
+    const answer = new Promise((ok, no2) => {
+      waits.set(no, { ok, no: no2 });
+      late = setTimeout(() => no2(Error(`Safari did not answer in ${most / 1000} s`)), most);
+    });
+    const message = JSON.stringify({ id: no, method, params });
+    send('_rpc_forwardSocketData:', {
+      WIRApplicationIdentifierKey: tab.app,
+      WIRPageIdentifierKey: tab.page,
+      WIRSenderKey: tab.sender,
+      WIRSocketDataKey: JSON.stringify({ id: no, method: 'Target.sendMessageToTarget', params: { targetId: tab.target, message } }),
+    });
+    return answer.finally(() => (clearTimeout(late), waits.delete(no)));
   };
-  const call = async (method, params) => {
-    for (let go = 1; ; go++) {
-      const { app, page, sender, target } = await front();
-      const no = ++count;
-      const answer = new Promise((ok, no2) => waits.set(no, { ok, no: no2 }));
-      const message = JSON.stringify({ id: no, method, params });
-      const data = JSON.stringify({ id: no, method: 'Target.sendMessageToTarget', params: { targetId: target, message } });
-      send('_rpc_forwardSocketData:', {
-        WIRApplicationIdentifierKey: app,
-        WIRPageIdentifierKey: page,
-        WIRSenderKey: sender,
-        WIRSocketDataKey: data,
-      });
-      const late = wait(8000).then(() => fail('Safari did not answer in 8 s'));
-      try {
-        return await Promise.race([answer, late]);
-      } catch (e) {
-        late.catch(() => {});
-        waits.delete(no);
-        // The page was changed for another one meanwhile.
-        if (go === 3) throw e;
-        say(`inspector: ${e.message}, once more`);
-        now = null;
-      }
+  const evaluate = async (tab, expression, most) => {
+    const { result, wasThrown } = await call(tab, 'Runtime.evaluate', { expression, returnByValue: true, objectGroup: 'walk' }, most);
+    if (wasThrown) fail(`in the page: ${result.description ?? result.value}`);
+    return result.value;
+  };
+  const inSight = async () => {
+    for (const end = performance.now() + 20_000; performance.now() < end; await wait(300)) {
+      if (front?.target && tabs.get(`${front.app} ${front.page}`) === front) return front;
+      list();
+      await wait(200);
+      for (const tab of [...tabs.values()].reverse())
+        if (
+          tab.target &&
+          /^https?:/.test(tab.url ?? '') &&
+          (await evaluate(tab, 'document.visibilityState', 1500).catch(() => null)) === 'visible'
+        )
+          return (front = tab);
     }
+    return fail(`Safari shows no page to read: ${JSON.stringify([...tabs.values()].map((t) => [t.url, t.target]))}`);
   };
   return {
     async run(expression) {
-      const { result, wasThrown } = await call('Runtime.evaluate', { expression, returnByValue: true, objectGroup: 'walk' });
-      if (wasThrown) fail(`in the page: ${result.description ?? result.value}`);
-      return result.value;
+      for (let go = 1; ; go++) {
+        const tab = await inSight();
+        try {
+          return await evaluate(tab, expression);
+        } catch (e) {
+          // The page was changed for another one meanwhile.
+          if (go === 3 || /^in the page/.test(e.message)) throw e;
+          say(`inspector: ${e.message}, once more`);
+          front = null;
+        }
+      }
     },
-    pages: () => [...pages.values()].flat().map((p) => p.WIRURLKey),
-    again: () => (now = null),
+    pages: () => [...tabs.values()].map((t) => t.url),
+    again: () => (front = null),
+    end: () => bridge.kill(),
   };
 }
 
@@ -192,6 +215,34 @@ export async function iphone({ say }) {
         .join(', ')
         .slice(0, max);
     },
+    /** Chooses from the list a field opened, which iOS draws itself. */
+    async pick(label) {
+      const { width, height } = await hand('GET', '/window/size');
+      for (let i = 0; i < 40; i++) {
+        const one = (await native.find(label)).at(-1);
+        const at = one && (await hand('GET', `/element/${Object.values(one)[0]}/rect`));
+        if (at && at.y > 70 && at.y + at.height < height - 50)
+          return touch([
+            move(at.x + at.width / 2, at.y + at.height / 2),
+            { type: 'pointerDown' },
+            { type: 'pause', duration: 60 },
+            { type: 'pointerUp' },
+          ]);
+        const [list] = await hand('POST', '/elements', { using: 'class name', value: 'XCUIElementTypeCollectionView' });
+        const box = list
+          ? await hand('GET', `/element/${Object.values(list)[0]}/rect`)
+          : { x: 0, y: height * 0.3, width, height: height * 0.5 };
+        const x = box.x + box.width / 2;
+        await touch([
+          move(x, box.y + box.height * 0.8),
+          { type: 'pointerDown' },
+          move(x, box.y + box.height * 0.25, 250),
+          { type: 'pointerUp' },
+        ]);
+        await wait(500);
+      }
+      return fail(`the list has no "${label}"`);
+    },
     source: () => hand('GET', '/source'),
     hand,
     ask,
@@ -206,6 +257,7 @@ export async function iphone({ say }) {
     run: reads.run,
     pages: reads.pages,
     again: reads.again,
+    end: reads.end,
     /** Points on the glass for one pixel of the page. */
     per: () => 1,
     middle: async () => {

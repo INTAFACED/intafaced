@@ -15,7 +15,14 @@ export function journey(t, print) {
     say,
     still,
     async invited() {
-      const { desk, name } = await leader();
+      let led = null;
+      // On a busy machine the partner desks come up last.
+      for (let i = 0; !led; i++)
+        led = await leader().catch((e) => {
+          if (i === 12) throw e;
+          return wait(5000);
+        });
+      const { desk, name } = led;
       await t.go(`/join/${desk.inviteCode}`);
       await t.there('Create an account to join');
       say('the link opens:', name, await still('01-invite'));
