@@ -1,6 +1,6 @@
 const p = await open('phone'); const pg = p.page;
-await pg.getByRole('button',{name:'Your account',exact:true}).first().click(); await pg.waitForTimeout(3000);
-const nb = pg.getByRole('button',{name:/^Notifications/}); const n = await nb.count(); if (n) { await nb.first().click(); await pg.waitForTimeout(3000); }
+await pg.getByText('Your account',{exact:true}).filter({visible:true}).first().click(); await pg.waitForTimeout(3000);
+const nb = pg.getByRole('button',{name:/^Notifications/}); const n = await nb.count(); if (n) { await nb.first().scrollIntoViewIfNeeded(); await nb.first().click(); await pg.waitForTimeout(3000); }
 await p.snap('m-pp-notifs');
 const t1 = (await pg.locator('body').innerText()); const i = t1.indexOf('On this device');
-return { n, t: t1.slice(i-300, i+600) }
+return { n, t: t1.slice(Math.max(0,i-400), i+600) }
