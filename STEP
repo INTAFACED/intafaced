@@ -1,7 +1,5 @@
-const r = await t.long('BTC', 1000, { stop: false });
-console.log(JSON.stringify(r).slice(0,900));
-await t.both('/');
-const s = await t.long('ETH', 500, { stop: true });
-console.log(JSON.stringify(s).slice(0,900));
-console.log((await page.locator('body').innerText()).slice(0,2500));
-await t.snap('desk-two');
+const s = await t.long('ETH', 500, { stop: 1500 });
+console.log(JSON.stringify(s).slice(0,600));
+const p = await t.long('PUMP', 200, { stop: false });
+console.log(JSON.stringify(p).slice(0,600));
+await t.snap('desk-three');
