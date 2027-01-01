@@ -11,11 +11,13 @@ import type {
   Live,
   Market,
   Order,
+  OverTime,
   Plug,
   Position,
   Quote,
   Reviewed,
   Said,
+  Spread,
   Trade,
 } from '../../plug.ts';
 import type { CopyNow, Found } from '../../plug/copy.ts';
@@ -807,6 +809,41 @@ it('keeps the answer, its button and its Enter while the walk is still on its wa
   box.run(box.read().rows[0]);
   expect(prepareStop.mock.calls[0]?.[0]).toMatchObject({ market: ETH.id, press: fix(ETH.id, '1528.8') });
   box.close();
+});
+
+// Catches: "You have 0 open orders" and "no open trades or orders" while our service or the exchange still buys a large order piece by piece.
+it('counts an order that is worked off in pieces among the open ones, and claims no number while one of those lists can’t be read', () => {
+  type Pieces = NonNullable<Plug['spreads']>['orders'];
+  const spread = partial<Spread>({ id: 's', symbol: ETH.id, side: 'buy', totalQty: '20', filled: '4', status: 'active', paused: false });
+  const twap = partial<OverTime>({ id: 't', market: ETH.id, side: 'buy', size: '2', filled: null, closesOnly: false });
+  const waits = partial<Order>({ id: 'o', market: ETH.id, side: 'buy', kind: 'limit', role: 'entry', size: '1', filled: '0' });
+  const says = (question: string, orders: Pieces, more: Partial<Plug> = {}) => {
+    const plug = basePlug({
+      positions: live([]),
+      orders: live([waits]),
+      dangers: live([]),
+      holds: live([]),
+      lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+      spreads: { orders, change: async () => false },
+      ...more,
+    });
+    const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop: vi.fn() });
+    box.open(question);
+    const { title } = box.read().rows[0]!;
+    box.close();
+    return title;
+  };
+  const open = 'what am I waiting for';
+  const end = 'excluding stop losses and take profits.';
+  expect(says(open, live([spread]))).toBe(`You have 2 open orders ${end}`);
+  expect(says(open, live([spread]), { overTime: live([twap]) })).toBe(`You have 3 open orders ${end}`);
+  expect(says(open, live([{ ...spread, status: 'completed', filled: '20' }]))).toBe(`You have 1 open order ${end}`);
+  expect(says('how many limit orders are waiting', live([spread]))).toBe(`You have 1 open limit order ${end}`);
+  const unread: Pieces = { ...live([]), read: () => ({ is: 'unknown', why: '' }) };
+  expect(says(open, unread)).not.toMatch(/\d/);
+  expect(says('am I safe', live([]), { orders: live([]) })).toMatch(/no open trades or orders|Nothing is invested/);
+  for (const list of [live([spread]), live([{ ...spread, paused: true }]), unread])
+    expect(says('am I safe', list, { orders: live([]) })).not.toMatch(/no open|Nothing is invested/);
 });
 
 // Catches: "I can’t tell from the current account data" for the seconds in which the account is still being read, as if that were the answer.
