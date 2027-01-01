@@ -4791,6 +4791,8 @@ live/rooms/index.ts
   =all → value | goes
   =says → goes
   =value → needs | value
+  group .goes → waits
+  savings .title → savings
 live/rooms/pay/abroad.ts
   .amount → amount
   .dollars → amount
@@ -4818,6 +4820,20 @@ live/rooms/savings/reading.ts
   canCome() → free
   spare() dec#0 → free
   spare() → sub#0:coming | sub#1:others
+live/rooms/shop/file.ts
+  =cash → sub#1:minor
+  =net → sub#0:gross | add#0:fee | add#1:back | add#2:guest
+  DateTime (#)# Number What Note CashierGross, ##Fee, ##Given  → by
+  Owner → fee
+  Total → gross | one.fee | one | net | cash
+  at() two#0 → month | hour
+live/rooms/shop/index.ts
+  .count → data.fits
+  .fromMs → from
+  .paid → data.closed
+  .toMs → to
+  =month → month
+  =now → value
 live/say/coming.ts
   .watch → add#0:own ×3
 live/say/ladder-line.ts
@@ -13186,35 +13202,34 @@ ui/rooms/savings/words.ts
   nextSays() parse#0 → from
   trades at $#. No deposits until it is → price
 ui/rooms/shop/arrivals.ts
-  () → here ×2 | add#0:id | add#0:receipt
+  () → here ×2 | add#0:id | add#0:number
 ui/rooms/shop/back.tsx
   =leftOf → sub#0:minor
 ui/rooms/shop/book.tsx
+  .amount → ours
   =diff → ours | theirs
   =empty → cash
   =refund → ours | theirs
-  Day #, closed# Since you last closed Not closed yet → net
-  Day · , → net
-  Fee → fee
-  QRIS · ## → gross
+  BookPage() signed#0 → net
+  Open() signed#0 → net ×2 | sub#0:cash.gross | sub#0:cash | sub#1:cash.back | sub#1:cash
   disabled=<button → cash
   drawer=<CashOf → cash
   drawer=<CountToClose → cash
   drawer=<DrawerLines → cash
-  …Cash → sub#0:cash.gross | sub#0:cash | sub#1:cash.back | sub#1:cash
-  …QRIS → net
+  …New guests → gross | fee
 ui/rooms/shop/cash.tsx
-  1 cash sale# cash sales# → gross
+  .amount → sub#0:minor | sub#1:given
+  .who → by
   =change → sub#0:given ×2 | sub#1:minor ×2
   =off → sub#0:amount | sub#1:has
-  Cash → sub#0:gross | sub#1:back
-  Counted differently → off
+  =write → last
+  CashOf() signed#0 → sub#0:gross | sub#1:back
+  DrawerLines() show#0 → gross
+  DrawerLines() signed#0 → off | has
   EndShift() useState#0 → last
-  Left in the drawer Should be in the drawer → has
+  TakeCash() notesFor#1 → usd
+  set=<Typed → last
   set=Counted in the drawer → last
-  set=In the drawer now → last
-  …counted → by
-  …is still missing. → sub#0:minor | sub#1:given
 ui/rooms/shop/guests.tsx
   =isAllDay → from | to
   =isSame → most | from ×2 | to ×2
@@ -13224,32 +13239,35 @@ ui/rooms/shop/guests.tsx
   key=<Offer → offer.most | offer.from | offer.to
   of → most
   onChange=<input → target.value | target
+ui/rooms/shop/money.tsx
+  =read → amount
+  onChange=<input → target.value | target
 ui/rooms/shop/rupiah-in.tsx
   =current → value ×2
   =next → value
 ui/rooms/shop/shop.tsx
+  .amount → sub#0:minor | sub#1:paid
   =asked → closed
   =backOf → add#1:cash
   =inCash → cash ×2
   =paid → cash
   =sound → lost
   =sure → lost
-  Back to the bill · → sub#0:minor | sub#1:paid
-  Cash · → inCash
-  Newest today Today , by you → sub#1:back | paid
-  Part of ## Sale → by
-  QRIS · → paid
+  Today() many#0 → paid ×2 | inCash
+  Today() map#0 → by
+  Today() show#0 → sub#1:back ×2 | sub#1:cashBack
+  disabled=<button → most
   onChange=<input → target.value ×3 | target ×3
+  pick=<Chips → amount
   sell=<Form → sell
   sell=<SplitBill → sell
   waiting=<Form → cash.waits | cash ×2
-  …Cash · → sub#1:cashBack
-  …QRIS · → sub#1:back
 ui/rooms/shop/split.tsx
   .back → add#1:refunded
   .left → sub#0:minor
+  .open → sub#0:minor | sub#1:paid
   =parts → closed
-  paid · # open → sub#0:minor | sub#1:paid
+  disabled=<button → most
 ui/rooms/shop/staff.tsx
   onChange=<input → target.value ×2 | target ×2
 ui/rooms/things.ts
@@ -13260,11 +13278,12 @@ ui/rooms/till-sound.tsx
   ring() → frequency.value | gain ×3
   useTillSound() useState#0 → value
 ui/rooms/till/again.tsx
+  .amount → amount
   =came → value
-  SellAgain() cash#0 → amount
+  Chips() cash#0 → amount
   aria-pressed=<button → amount ×3
   key=<button → amount
-  soldBefore() → plain#0:amount
+  onceEach() → plain#0:amount
 ui/rooms/till/counter.tsx
   .amount → amount
   =amount → amount
@@ -13312,6 +13331,9 @@ ui/rooms/till/sale.tsx
   amount=<Ticket → amount ×2
   go=<Hold → left ×2
   onChange=<input → target.value | target
+ui/rooms/till/shop.tsx
+  .amount → add#1:left
+  =theirs → left
 ui/rooms/till/they-read.tsx
   .amount → amount
 ui/rooms/till/ticket.tsx
@@ -14030,6 +14052,7 @@ live/rooms/pay/abroad.ts → 0 | 5
 live/rooms/pay/identify.ts → 0 | 5
 live/rooms/savings/may-sign.ts → 0 | 1
 live/rooms/savings/reading.ts → 4 | 5
+live/rooms/shop/index.ts → 1 | 12
 live/say/coming.ts → 3 | 6
 live/say/index.ts → 0 | 1
 live/say/ladder-line.ts → 0 | 3
@@ -14413,11 +14436,12 @@ ui/rooms/savings/parts.tsx → 3 | 6
 ui/rooms/savings/phone.tsx → 1 | 1
 ui/rooms/savings/words.ts → 0 | 4
 ui/rooms/shop/arrivals.ts → 1 | 0
-ui/rooms/shop/book.tsx → 0 | 2
+ui/rooms/shop/book.tsx → 0 | 3
 ui/rooms/shop/cash.tsx → 1 | 1
 ui/rooms/shop/guests.tsx → 0 | 2
+ui/rooms/shop/money.tsx → 1 | 0
 ui/rooms/shop/shop.feature.ts → 0 | 1
-ui/rooms/shop/shop.tsx → 0 | 5
+ui/rooms/shop/shop.tsx → 0 | 7
 ui/rooms/till-sound.tsx → 1 | 0
 ui/rooms/till/again.tsx → 1 | 0
 ui/rooms/till/counter.tsx → 2 | 1

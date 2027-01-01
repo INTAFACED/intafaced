@@ -1,4 +1,5 @@
 import type { GetPaidPart, Page } from './get-paid';
+import type { ShopPart } from './shop';
 
 /** The till has no separate record of a payment. Both phones watch the same sale. */
 export interface TillChoice {id:string;tail:string;wallet?:boolean;version?:string;frozen?:boolean;limit?:'This costs more than your limit per purchase.'|'This would take you over your daily card limit.'|null;confirm?:boolean}
@@ -11,6 +12,8 @@ export interface TillCards {
 }
 export interface TillPart {
   readonly owner: { read(): string | null; watch(onChange: () => void): () => void };
+  /** The same till with cashiers, a drawer and days, for whoever opens one. Missing: its service doesn't run. */
+  readonly shop?: ShopPart | undefined;
   readonly sales: Pick<GetPaidPart, 'sale' | 'receipt' | 'wallet' | 'morning' | 'page' | 'urlOf' | 'make' | 'buy' | 'giveBack' | 'doing'> & {
     cards?: TillCards;
   };

@@ -1,10 +1,9 @@
 /** One bill that several people pay. Each part is a sale with a code of its own, and together they are the bill, to the rupiah. */
 import { useEffect, useState, type JSX } from 'react';
 import { add, sub } from '../../../base/dec.ts';
-import { rupiah, wholeRupiah } from '../../../base/rupiah.ts';
 import type { ShopPart, ShopSale, Split } from '../../../plug/rooms/shop.ts';
 import { Sum, useOne } from '../family.tsx';
-import { RupiahIn } from './rupiah-in.tsx';
+import { isTooMuch, MoneyIn, TooMuch, Typed, useShopMoney } from './money.tsx';
 import { TakeCash, type CashTill } from './cash.tsx';
 
 /** Its address says the whole, so the bill stands before its first part and after the page was loaded anew. */
@@ -44,7 +43,9 @@ export function SplitBill({
 }): JSX.Element {
   const { parts, paid, left, back } = partsOf(split, sales),
     [typed, type] = useState(''),
-    minor = wholeRupiah(typed),
+    m = useShopMoney(),
+    { say, heard, show } = m,
+    minor = m.read(typed),
     over = !!minor && BigInt(minor) > BigInt(left),
     { busy, bad, run, hush } = useOne(),
     // One number for one part until its answer is here. What is left is no part of it: that falls as soon as the first press is written down.
@@ -56,6 +57,10 @@ export function SplitBill({
   useEffect(() => {
     if (here && !busy) to(here);
   }, [here, busy, to]);
+  const write = (to: string): void => {
+    hush();
+    type(to);
+  };
   const ask = (amount: string): void =>
     void run('open', async () => {
       const id = asked.get(amount) ?? crypto.randomUUID();
@@ -68,20 +73,22 @@ export function SplitBill({
   return (
     <>
       <section className="till-ticket">
-        <Sum>{rupiah(split.minor)}</Sum>
+        <Sum>{show(split.minor)}</Sum>
         <p>
-          {(paid === split.minor ? 'Paid in full' : `${rupiah(paid)} paid · ${rupiah(sub(split.minor, paid))} open`) +
-            (back === '0' ? '' : ` · ${rupiah(back)} given back`)}
+          {(paid === split.minor
+            ? say('Paid in full')
+            : say('{paid} paid · {open} open', { paid: show(paid), open: show(sub(split.minor, paid)) })) +
+            (back === '0' ? '' : ` · ${say('{amount} given back', { amount: show(back) })}`)}
         </p>
-        {sure ? null : <p role="status">Can’t check right now. A new payment can be missing here.</p>}
+        {sure ? null : <p role="status">{say('Can’t check right now. A new payment can be missing here.')}</p>}
       </section>
       {parts.length ? (
         <ul className="till-staff">
           {parts.map((one) => (
             <li key={one.id}>
               <button type="button" onClick={() => to(one.id)}>
-                <b>{rupiah(one.minor)}</b>
-                <span>{one.cash ? 'cash' : one.arrivedMs ? 'received' : 'waiting'}</span>
+                <b>{show(one.minor)}</b>
+                <span>{say(one.cash ? 'cash' : one.arrivedMs ? 'received' : 'waiting')}</span>
               </button>
             </li>
           ))}
@@ -89,74 +96,50 @@ export function SplitBill({
       ) : null}
       {left === '0' ? (
         waits ? (
-          <p role="status">Every part has a code. Press one to show it again.</p>
+          <p role="status">{say('Every part has a code. Press one to show it again.')}</p>
         ) : null
       ) : (
         <form
           className="till-form"
           onSubmit={(e) => {
             e.preventDefault();
-            if (minor && !over) ask(minor);
+            if (minor && !over && !isTooMuch(minor, m.most)) ask(minor);
           }}
         >
           <div className="till-again">
-            <span>{parts.length ? 'Next part' : 'First part'}</span>
+            <span>{say(parts.length ? 'Next part' : 'First part')}</span>
             {[2, 3, 4, 5]
               .map((people) => ({ people, share: shareOf(left, people) }))
               .filter(({ share }) => share !== '0')
               .map(({ people, share }) => (
-                <button
-                  key={people}
-                  type="button"
-                  aria-pressed={minor === share}
-                  disabled={!!busy}
-                  onClick={() => {
-                    hush();
-                    type(share);
-                  }}
-                >
-                  <b>1/{people}</b> {rupiah(share)}
+                <button key={people} type="button" aria-pressed={minor === share} disabled={!!busy} onClick={() => write(m.typed(share))}>
+                  <b>1/{people}</b> {show(share)}
                 </button>
               ))}
-            <button
-              type="button"
-              aria-pressed={minor === left}
-              disabled={!!busy}
-              onClick={() => {
-                hush();
-                type(left);
-              }}
-            >
-              <b>{parts.length ? 'The rest' : 'All'}</b> {rupiah(left)}
+            <button type="button" aria-pressed={minor === left} disabled={!!busy} onClick={() => write(m.typed(left))}>
+              <b>{say(parts.length ? 'The rest' : 'All')}</b> {show(left)}
             </button>
           </div>
           <label>
-            Amount
-            <RupiahIn
-              label="This part in rupiah"
-              value={typed}
-              busy={!!busy}
-              set={(to) => {
-                hush();
-                type(to);
-              }}
-            />
+            {say('Amount')}
+            <MoneyIn label={'This part'} value={typed} busy={!!busy} set={write} />
           </label>
-          {typed && !minor ? <p role="alert">Use whole rupiah, without cents.</p> : null}
-          {over ? <p role="alert">Only {rupiah(left)} of this bill has no code yet.</p> : null}
-          {bad ? <p role="alert">{bad}</p> : null}
-          <button className="press" disabled={!minor || over || !!busy}>
-            {busy ? 'Making code…' : minor && !over ? 'Show code for ' + rupiah(minor) : 'Show code'}
+          <Typed value={typed} set={write} busy={!!busy} />
+          {over ? <p role="alert">{say('Only {amount} of this bill has no code yet.', { amount: show(left) })}</p> : null}
+          {bad ? <p role="alert">{heard(bad)}</p> : null}
+          {over ? null : <TooMuch minor={minor} />}
+          <button className="press" disabled={!minor || over || isTooMuch(minor, m.most) || !!busy}>
+            {busy ? say('Making code…') : minor && !over ? say('Show code for {amount}', { amount: show(minor) }) : say('Show code')}
           </button>
           {cash && minor && !over ? (
             <button type="button" className="till-back" disabled={!!busy} onClick={() => take(true)}>
-              Paid in cash
+              {say('Paid in cash')}
             </button>
           ) : null}
         </form>
       )}
       <button type="button" className={left === '0' && !waits ? 'press' : 'till-back'} onClick={() => to('')}>
-        {left === '0' && !waits ? 'Take another payment' : 'New sale'}
+        {say(left === '0' && !waits ? 'Take another payment' : 'New sale')}
       </button>
     </>
   );
