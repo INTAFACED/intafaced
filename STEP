@@ -1,5 +1,3 @@
-const test=page.getByRole('button',{name:/^(Test|Backtest|Run).*first/i}).first();
-print('press',await test.textContent({timeout:15000}));await test.click();
-await page.getByRole('button',{name:'Review trading limits'}).waitFor({timeout:60000}).catch(()=>print('no review yet'));
-print('buttons',await page.locator('.ai button').allTextContents());
-await t.snap('03-tested');
+print((await ph.long('BTC',8000,{stop:false,send:false}))?.toString().slice(0,300));
+print('phone',(await ph.page.locator('button:visible').allTextContents()).slice(-8));
+await ph.snap('04-phone-review');
