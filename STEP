@@ -1,6 +1,14 @@
 const B = globalThis.b, bp = B.page;
-await bp.bringToFront();
-await bp.goto(globalThis.link); await bp.waitForTimeout(7000);
-await B.snap('b-link-open');
+await bp.getByRole('button', { name: /^Take \$3\.33/ }).click(); await bp.waitForTimeout(3000);
+const hs = await bp.getByRole('button', { name: /^Hold/ }).allInnerTexts(); if (hs.length) await globalThis.hold(bp);
+await bp.waitForTimeout(25000);
+await B.snap('b-link-taken');
 const s = await bp.locator('body').innerText();
-return { view: s.slice(s.lastIndexOf('Back')).slice(0,500), btns: (await bp.getByRole('button').allInnerTexts()).filter(x => /collect|take|hold|get/i.test(x)) };
+await page.bringToFront(); await page.reload(); await page.waitForTimeout(7000);
+await t.snap('a-after-link');
+const a = await page.locator('body').innerText();
+// open the same link again as the second person
+await bp.bringToFront(); await bp.goto(globalThis.link); await bp.waitForTimeout(7000);
+await B.snap('b-link-again');
+const s2 = await bp.locator('body').innerText();
+return { hs, b: s.slice(s.lastIndexOf('$3.33')-100, s.lastIndexOf('$3.33')+200), a: a.split('Between you and others')[1]?.slice(0,500), moved: a.split('What moved lately')[1]?.slice(0,200), again: s2.slice(s2.lastIndexOf('$3.33')-150, s2.lastIndexOf('$3.33')+200) };
