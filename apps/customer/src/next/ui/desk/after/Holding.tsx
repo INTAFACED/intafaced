@@ -86,7 +86,8 @@ function Behind({ face, children }: { face: ReactNode; children: ReactNode }) {
   );
 }
 export function HoldingCost({ r }: { r: Position }) {
-  const week = useWeek(r.market);
+  const sums = useWeek(r.market),
+    week = sums?.funding;
   return (
     <>
       {r.carry && (
@@ -105,10 +106,10 @@ export function HoldingCost({ r }: { r: Position }) {
           </Pair>
         </>
       )}
-      {week && (
+      {week != null && (
         <Pair name="Funding, past 7 days">
-          {week.pending && isZero(week.funding) ? null : <span className={tone(week.funding)}>{cash(week.funding, true)}</span>}
-          {week.pending ? <small className="muted"> {PENDING}</small> : null}
+          {sums?.pending && isZero(week) ? null : <span className={tone(week)}>{cash(week, true)}</span>}
+          {sums?.pending ? <small className="muted"> {PENDING}</small> : null}
         </Pair>
       )}
     </>
