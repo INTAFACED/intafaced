@@ -1,3 +1,0 @@
-const p = t.page; const d = p.getByText(/Change my Friday/).first(); await d.click(); await p.waitForTimeout(400);
-await p.getByRole('button', { name: 'Share of wins' }).click(); await p.getByLabel('Percent of new wins').fill('25'); await p.getByRole('button', { name: 'Set my Friday' }).click(); await p.getByRole('button', { name: 'Confirm' }).click(); await p.waitForTimeout(6000);
-print('SET UP AGAIN', await p.getByRole('button', { name: /for this week now/ }).count(), (await sheetOf()).slice(0, 300));
