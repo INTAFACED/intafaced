@@ -1,0 +1,48 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { bankBook } from './bank-book.mjs';
+
+const AT = 1_800_000_000_000;
+const open = () => bankBook(new DatabaseSync(':memory:'), () => AT);
+const owner = '11111111-1111-4111-8111-111111111111';
+const other = '22222222-2222-4222-8222-222222222222';
+const bill = { op: 'bill', owner, name: 'kopi_ubud', bill: 'B00000000000001', minor: '45000' };
+function pay(book, code, ref) {
+  const shop = book.request({ op: 'shop', code });
+  const price = book.request({ op: 'quote', token: shop.token, minor: shop.minor });
+  return book.request({ ...price, op: 'submit', ref, code });
+}
+const received = (book, who = owner) => book.request({ op: 'received', owner: who, bills: [bill.bill] }).bills;
+
+test('a bill has one code for one payment, and its shop is told of rupiah alone', () => {
+  const book = open();
+  const { code } = book.request(bill);
+  assert.match(code, /^000201010212/);
+  assert.match(code, /540545000/);
+  // The answer got lost and the till asks again.
+  assert.equal(book.request(bill).code, code);
+  assert.equal(book.request({ ...bill, minor: '46000' }), null);
+  assert.equal(book.request({ ...bill, owner: other }), null);
+  const shop = book.request({ op: 'shop', code });
+  assert.deepEqual([shop.name, shop.minor, shop.once, shop.taken], ['Simulated kopi_ubud', '45000', true, false]);
+  assert.deepEqual(received(book), []);
+  assert.equal(pay(book, code, 'first').state, 'arrived');
+  assert.equal(pay(book, code, 'second').state, 'stopped');
+  assert.deepEqual(received(book), [{ bill: bill.bill, minor: '45000', receipt: 'first', atMs: String(AT) }]);
+  // What one shop got is nobody else's to read.
+  assert.deepEqual(received(book, other), []);
+});
+test('a code that was changed or never written here is no till’s', () => {
+  const book = open();
+  const { code } = book.request(bill);
+  for (const wrong of [code.replace('45000', '95000'), code.replace('kopi', 'kopa'), code + ' ', '', null, 7])
+    assert.equal(book.request({ op: 'shop', code: wrong }).match, 'unknown');
+  for (const wrong of [{ minor: '0' }, { minor: '45000.5' }, { bill: 'x' }, { owner: 'me' }, { name: '' }, { name: 'café' }])
+    assert.equal(book.request({ ...bill, bill: 'B00000000000002', ...wrong }), null);
+  // A till's price can't be paid to another till, nor without its code.
+  const price = { ...book.request({ op: 'quote', token: 'till_1', minor: '45000' }), op: 'submit', ref: 'x' };
+  assert.equal(book.request(price), null);
+  assert.equal(book.request({ ...price, token: 'till_2', code }), null);
+  assert.equal(book.request({ op: 'lookup', ref: 'x' }).state, 'missing');
+});
