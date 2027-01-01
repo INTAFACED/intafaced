@@ -1,1 +1,4 @@
-return (await page.locator("body").innerText()).slice(0,2000)
+await page.getByRole('button', { name: 'Desk' }).first().click();
+await page.waitForTimeout(4000);
+await t.snap('l02-desk');
+return (await page.locator("body").innerText()).slice(0,3000)
