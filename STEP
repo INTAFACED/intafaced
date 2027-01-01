@@ -1,0 +1,7 @@
+const txt = async (n=900) => (await page.locator('main, body').first().innerText()).replace(/\s+/g,' ').slice(0,n);
+const held = async () => { const r = page.waitForResponse((r) => /savings\/v1\/overview/.test(r.url()), { timeout: 15000 }).catch(()=>null); await page.goto(new URL('/my/savings', page.url()).href); const x = await r; await page.waitForTimeout(1500); return x ? ((await x.text()).match(/"held":[^,]*/)||['?'])[0] : 'none'; };
+print('start', await held());
+await t.out(160); print('after out', await held());
+await page.getByRole('button', { name: 'Turn on savings', exact: true }).click();
+for (let i=0;i<15;i++){ await page.waitForTimeout(3000); if(!/Saving…/.test(await txt(1500)) && i>6) break; }
+print('after on', await held(), new Date().toISOString());
