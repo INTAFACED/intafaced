@@ -1,6 +1,5 @@
 const ph = await open('phone'); t = ph; const p=ph.page;
-const cdp=await p.context().newCDPSession(p); await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.disable'); await cdp.send('WebAuthn.enable');
-await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true,hasPrf:true}}); globalThis.cdp=cdp;
-await p.getByRole('button',{name:'Create main key'}).click(); await p.waitForTimeout(12000);
-await ph.snap('g-ph-prot3');
-return [(await p.locator('body').innerText()).slice(-700), JSON.stringify(await kit.pressable(p)).slice(0,900), await p.evaluate(()=>[...document.querySelectorAll('input')].map(e=>(e.getAttribute('aria-label')||'')+'|'+e.placeholder).join('; '))];
+for (const f of ['0x2222222222222222222222222222222222222222','0x3333333333333333333333333333333333333333','0x4444444444444444444444444444444444444444']) { await p.getByRole('textbox',{name:/^A friend/}).fill(f); await p.getByRole('button',{name:'Add',exact:true}).first().click(); await p.waitForTimeout(1500); }
+await p.getByRole('button',{name:'Review'}).click(); await p.waitForTimeout(5000);
+await ph.snap('g-ph-prot-review');
+return [(await p.locator('body').innerText()).slice(-1500), await p.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.innerText.replace(/\n/g,' ')+(b.disabled?' (off)':'')).filter(s=>s.length<60).slice(-6).join(' | '))];
