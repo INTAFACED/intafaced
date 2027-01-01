@@ -1,0 +1,11 @@
+print(await t.out(500));
+await page.goto('https://app.local-test.invalid/my/savings');
+await page.getByLabel('Keep in wallet').fill('100'); await page.waitForTimeout(2500);
+await page.getByRole('button',{name:'Turn on savings'}).click();
+await page.getByText('Savings balance').waitFor({timeout:30000}); await page.waitForTimeout(6000);
+await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(2500);
+await page.locator('.money button').filter({hasText:/Bitcoin.*BTC[\s\S]*Buy/}).first().click({timeout:8000});
+const typed = page.getByRole('textbox', { name: /^You pay/ }); await typed.fill('500'); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /^Review\b/, disabled: false }).click({timeout:8000});
+await page.getByRole('button', { name: /^Hold to buy/i }).click({ delay: 1500, timeout: 8000 }); await page.waitForTimeout(3000);
+print(await t.long('ETH', 1000));
