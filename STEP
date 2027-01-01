@@ -1,6 +1,5 @@
-await page.getByRole('textbox',{name:/Keep in wallet/}).fill('175.50'); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Turn on savings'}).click(); await page.waitForTimeout(3000);
-const btns=async()=>(await page.locator('button:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').trim()+(e.getAttribute('aria-disabled')==='true'||e.disabled?' (off)':'')).filter(Boolean))).slice(8);
+for (let s=0;s<20;s++){ await page.waitForTimeout(4000); const a=(await page.locator('body').innerText()); if (/Savings balance\n\$323/.test(a)) break; }
 const a=(await page.locator('body').innerText()).replace(/\n+/g,' · ');
-await t.snap('savings-on');
-return {a:a.slice(-900), btns: await btns()};
+await t.go('/money'); await page.waitForTimeout(4000); await t.snap('month-before');
+const m=(await page.locator('body').innerText()).replace(/\n+/g,' · ');
+return {sav:a.slice(a.indexOf('Savings balance'), a.indexOf('Savings balance')+200), month: m.slice(m.indexOf('Month by month'), m.indexOf('Tax reports'))};
