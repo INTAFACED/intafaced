@@ -1,8 +1,7 @@
-await page.getByRole('button', { name: /^Freeze everything/ }).click();
-await page.waitForTimeout(800);
+print(page.url());
 const b = page.getByRole('button', { name: /^Hold to freeze/ });
-print('hold button', await b.count());
-await b.click({ delay: 2500 });
-await page.waitForURL(/\/login/, { timeout: 20000 }).catch(()=>print('no login', page.url()));
-print(page.url(), (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,500));
-await t.snap('after-freeze');
+print('hold', await b.count(), await page.getByLabel(/password/i).count());
+await t.snap('now');
+if (await b.count()) { const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(4000); await page.mouse.up(); await page.waitForTimeout(5000); }
+print(page.url(), (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,300));
+await t.snap('after-freeze2');
