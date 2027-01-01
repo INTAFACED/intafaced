@@ -1,4 +1,9 @@
-await page.getByRole('textbox', { name: /You pay/ }).fill('3000');
+await page.getByRole('button', { name: /Review/ }).click();
 await page.waitForTimeout(1500);
-await t.snap('03-buy-filled');
-return (await kit.pressable(page));
+await t.snap('04-buy-review');
+const names = await kit.pressable(page);
+const hold = page.getByRole('button', { name: /Hold/ }).last();
+if (await hold.count()) { const b = await hold.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(1800); await page.mouse.up(); }
+await page.waitForTimeout(6000);
+await t.snap('05-bought');
+return names;
