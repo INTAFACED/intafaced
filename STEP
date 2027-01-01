@@ -1,17 +1,22 @@
 const b = globalThis.buyer, s = await kit.webShop();
 const pic = (n) => b.screenshot({ path: kit.here.out + `/${n}.png` });
-await b.getByLabel('Email address').fill('guest@example.com');
-await b.getByLabel('Country/Region').selectOption({ label: 'Indonesia' });
-await b.waitForTimeout(1500);
-for (const [l, v] of [['First name', 'Sample'], ['Last name', 'Guest'], ['Address', 'Example Street 1'], ['City', 'Ubud'], ['Postcode', '80571'], ['ZIP Code', '80571'], ['Postal code', '80571']]) {
-  const f = b.getByLabel(l, { exact: true }); if (await f.count()) await f.first().fill(v);
+await b.getByRole('button', { name: /^Use a new wallet/ }).click();
+const go = b.locator('button.m-go').first();
+await go.waitFor({ timeout: 30000 });
+await b.waitForTimeout(800);
+await pic('14-ready-to-pay');
+print('buttons', await kit.pressable(b));
+await go.dblclick();
+const began = Date.now(); let last = '';
+while (Date.now() - began < 60000) {
+  const o = await s.order(16);
+  const now = JSON.stringify([o.status, o.total, o.record && (o.record.state ?? o.record)]).slice(0, 300);
+  if (now !== last) { print(Math.round((Date.now() - began) / 1000) + ' s', now); last = now; }
+  if (o.status === 'processing') { print(JSON.stringify({ paidTimes: o.paymentComplete, notes: o.notes, tx: o.transactionId })); break; }
+  if (Date.now() - began > 2000 && !globalThis.p15) { globalThis.p15 = 1; await pic('15-paying'); }
+  await b.waitForTimeout(1000);
 }
-const prov = b.getByLabel(/^(Province|State)/); if (await prov.count()) await prov.first().selectOption({ label: 'Bali' }).catch((e) => print('prov ' + e.message.slice(0, 80)));
-await b.waitForTimeout(2500);
-await b.getByRole('button', { name: 'Place Order' }).scrollIntoViewIfNeeded();
-await pic('12-checkout-filled');
-await b.getByRole('button', { name: 'Place Order' }).click();
-await b.waitForURL(/\/pay\//, { timeout: 25000 }).catch(async () => print('stays at', b.url(), (await b.locator('.wc-block-components-notice-banner, .wc-block-components-validation-error').allInnerTexts()).join(' | ')));
-await b.waitForTimeout(3000);
-await pic('13-pay-page');
+await pic('16-paid-page');
 print(b.url().replace(/#.*/, '#…'), (await b.locator('body').innerText()).slice(0, 900));
+await t.snap('17-office-after');
+print((await page.locator('.gr').innerText()).slice(0, 500));
