@@ -37,9 +37,10 @@ function block(said: Said, at: unknown): NodeJson | undefined {
   if (said.includes(null)) return null;
   if (agreeIn(said, ['number', 'hash', 'parentHash']) && agreeIn(said, ['transactions'])) return said[0];
   if (!isNamed(at)) return undefined;
-  const numbers = said.map((one) => (isRecord(one) ? (one.number as NodeJson) : null));
-  const lowest = least(numbers);
-  return lowest === undefined || isSame(numbers) ? undefined : said[numbers.indexOf(lowest)];
+  const heights = said.flatMap((one) => (isRecord(one) ? (quantityOf(one.number) ?? []) : []));
+  const lowest = heights.reduce<bigint | undefined>((low, one) => (low === undefined || one < low ? one : low), undefined);
+  if (lowest === undefined || heights.length !== said.length || heights.every((one) => one === lowest)) return undefined;
+  return said[heights.indexOf(lowest)];
 }
 
 export function agreed(method: string, params: readonly unknown[], said: Said): NodeJson | undefined {

@@ -124,7 +124,8 @@ export async function heldByLock(
   }
 }
 /** The page holds the same. Nobody else's word for a fee counts here either. */
-export function holdsFee(raw: TransactionSerialized & Hex, chainId: number): void {
+export function holdsFee(raw: string, chainId: number): void {
+  if (!isTypeTwo(raw)) throw no('Only a transaction of type 2 is taken.');
   const { gas = 0n, maxFeePerGas = 0n } = parseTransaction(raw);
   if (gas * maxFeePerGas > mostFeeOn(chainId)) throw no('Its fee could be more than any transaction here may cost.');
 }

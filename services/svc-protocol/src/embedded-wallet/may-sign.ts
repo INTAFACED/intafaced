@@ -76,7 +76,7 @@ export function signatureCounter({
     const starts = transactionKey(chainId, unsigned);
     const keeper = keeperOn(chainId);
     if (!isSigned) {
-      holdsFee(unsigned as Hex & `0x02${string}`, chainId);
+      holdsFee(unsigned, chainId);
       await heldByLock(lock, 'check', { chainId, wallet: address, keeper, ...call });
       await leaves(staysHere, userId, {
         is: 'transaction',

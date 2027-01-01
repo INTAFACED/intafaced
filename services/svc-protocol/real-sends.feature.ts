@@ -3,8 +3,8 @@ export default {
   called: ['send on mainnet', 'real network', 'wallet on ethereum'],
   for: 'Lets a wallet we made send real dollars, as far as a release signed by both founders goes.',
   never: [
-    'Nothing leaves it on a real network without the lock on real money, which counts a payment before it goes and also when its answer got lost.',
-    'What a real network says counts only when two independent nodes say it, and is final only when the network calls it that.',
+    'Nothing leaves it there without the lock on real money, which counts a payment before it goes.',
+    'Two independent nodes have to agree, and only the network calls something final.',
     'What only takes something away never asks the lock.',
   ],
   note: 'For now only Circle’s dollar to one address: of anything else nobody knows the worth.',
