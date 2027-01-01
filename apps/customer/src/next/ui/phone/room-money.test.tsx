@@ -114,6 +114,25 @@ test('the phone says what is held behind the trades, in the figures of the lapto
   for (const x of says) expect(cover(x)).not.toMatch(/\d/);
 });
 
+// Catches: "$3,000.00 in protected money" under "Can leave now $7,009.74", which reads as money that can leave (#20554).
+test('a place of which nothing can leave says that its money is held, beside the ones that can', () => {
+  const sums = { protected: '3000', savings: '40', ideas: '30', orders: '20' } as const,
+    shut = (Object.keys(sums) as (keyof typeof sums)[]).map((where) => place(where, sums[where], '0', [held('other', sums[where])]));
+  const plug = plugOf({
+    places: [place('trading', '6500', '6500'), place('wallet', '509.74', '509.74'), ...shut],
+    mayLeave: '7009.74',
+    everything: '10099.74',
+  });
+  expect(phone(plug)).toEqual([
+    '$6,500.00 in trading',
+    '$509.74 in wallet',
+    '$3,000.00 held in protected money',
+    '$40.00 held in savings',
+    '$30.00 held with your ideas',
+    '$20.00 held for orders from your wallet',
+  ]);
+});
+
 test('waiting orders are named as on the laptop, and also where nothing at all can leave', () => {
   const orders = plugOf({
     places: [place('trading', '1000', '700', [held('positions', '200.5'), held('orders', '99.5')])],
