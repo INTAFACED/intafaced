@@ -1,9 +1,5 @@
-// entries 2 and 3: a resting limit and a breakout, both by typed sentence and by the button
-for (const s of ['short eth $2000 at 1600 stop 1625 target 1500','buy sol $1500 if it breaks 60.5 stop 2%']){
- await page.keyboard.press('Escape'); await page.keyboard.press('Control+k'); await kit.wait(350); await page.keyboard.type(s,{delay:12}); await kit.wait(1100);
- print(s,'->',(await page.locator('[role=dialog]').last().innerText().catch(()=>'-')).replace(/\n+/g,' | ').slice(0,500)); print(await t.snap('11-'+s.slice(0,6).trim().replace(' ','-')));
- await page.keyboard.press('Enter'); await kit.wait(1800);
- const c=page.getByRole('button',{name:/^Confirm/}); if(await c.count()){print((await c.last().innerText()));const t0=Date.now();await c.last().click();await page.getByText(/Order (placed|filled)|Waiting|resting|Receipt/i).first().waitFor({timeout:8000}).catch(()=>print('no receipt'));print('ms',Date.now()-t0);}
- else print('no confirm', await t.snap('11-noconfirm'));
- await kit.wait(700); }
-print(kit.bookLine(await kit.venueBook(user))); print(await t.snap('12-after-entries'));
+await page.keyboard.press('Escape'); await page.keyboard.press('Control+k'); await kit.wait(350); await page.keyboard.type('short eth $2000 at 1600 stop 1625 target 1500',{delay:10}); await kit.wait(1000);
+await page.keyboard.press('Enter'); await kit.wait(1500); print(await t.snap('13-eth-enter')); print(String(await kit.pressable(page)).slice(0,500));
+const a=page.getByRole('button',{name:/Allow/}).first(); print('allow?', await a.count()); if(await a.count()){const t0=Date.now();await a.click();await kit.wait(2500);print(await t.snap('14-eth-allowed'));print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700));}
+const c=page.getByRole('button',{name:/^Confirm/}); if(await c.count()){await c.last().click();await kit.wait(2500);print(await t.snap('15-eth-sent'));}
+print(kit.bookLine(await kit.venueBook(user)));
