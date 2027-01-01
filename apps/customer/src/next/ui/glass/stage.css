@@ -1543,7 +1543,7 @@
   }
 }
 /* Beside Home the panel is as tall as the window. There the foot stays near its words. */
-.glass .stage.dock .s-page:has(.r-foot) > * {
+.glass .stage.dock .s-page:has(.r-foot) > :is(div, section, form, header, footer, nav, ul, p, h2, button) {
   flex: 0 0 auto;
   min-height: min(100%, 720px);
 }

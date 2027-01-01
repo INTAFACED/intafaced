@@ -107,8 +107,12 @@ function Card({ person }: { person: Mine }): JSX.Element {
     const dialog = box.current!;
     here.current = true;
     dialog.showModal();
+    // The page behind it blurs on the phone (`phone.css`).
+    const { dataset } = document.documentElement;
+    dataset['card'] = '';
     return () => {
       here.current = false;
+      delete dataset['card'];
       dialog.close();
     };
   }, []);
