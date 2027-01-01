@@ -1,15 +1,14 @@
 t = await open('phone'); const pg=t.page; const o={};
-await pg.getByRole('button',{name:'Open market · Ethereum'}).click(); await pg.waitForTimeout(2000);
+await pg.getByRole('button',{name:'Close this page'}).click(); await pg.waitForTimeout(1200);
+await t.go('/markets'); await pg.waitForTimeout(1500);
+await pg.getByText('Solana').first().click(); await pg.waitForTimeout(2500);
 await pg.getByRole('button',{name:'Long',exact:true}).click(); await pg.waitForTimeout(2000);
 const w = pg.getByRole('textbox',{name:'Worth'});
-o.afterSent = await w.inputValue();
-o.unsent = (await pg.locator('body').innerText()).includes('Unsent order');
-await t.snap('p-after-sent-sheet');
 const use = async()=> (await pg.locator('body').innerText()).match(/You can use \$[\d,.]+/)?.[0];
+o.sol = [await w.inputValue(), (await pg.locator('body').innerText()).includes('Unsent order')];
 o.max=[];
-for (const n of ['25%, worth','50%, worth','Max, worth']) { await pg.getByRole('button',{name:n}).click(); await pg.waitForTimeout(700); o.max.push([n, await w.inputValue(), await use(), JSON.stringify(await kit.venueMoney(t.user)).slice(0,400)]); }
+for (const n of ['25%, worth','50%, worth','75%, worth','Max, worth']) { await pg.getByRole('button',{name:n}).click(); await pg.waitForTimeout(800); o.max.push([n, await w.inputValue(), await use()]); }
 await t.snap('p-max');
-await pg.getByText('Start again').click().catch(()=>{});
-await w.fill('');
+o.money = JSON.stringify(await kit.venueMoney(t.user)).slice(0,600);
 await pg.getByRole('button',{name:'Close this page'}).last().click();
 return o;
