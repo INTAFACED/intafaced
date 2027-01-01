@@ -1,6 +1,6 @@
 /** What the one line of the Pay room understands, and what the room knows of a bill. */
 import { useCallback, useRef, useState } from 'react';
-import { cmp, isZero } from '../../../base/dec.ts';
+import { cmp, isZero, plain } from '../../../base/dec.ts';
 import { readPay, type PayWay } from '../../../base/pay-said.ts';
 import type { CardReport, PocketCard } from '../../../plug/rooms/card.ts';
 import type { PayPart, ShopCode, TillBill } from '../../../plug/rooms/pay.ts';
@@ -16,7 +16,7 @@ export type Meant =
   | { readonly is: 'people'; readonly asked: PayAsked; readonly way: PayWay }
   /** The beginning of a name, or a whole one. */
   | { readonly is: 'name'; readonly name: string }
-  | { readonly is: 'address'; readonly to: string }
+  | { readonly is: 'address'; readonly to: string; readonly amount?: string }
   | { readonly is: 'bill'; readonly id: string }
   /** A shop's code. Who it pays isn't said here: its name is only what the code calls itself. */
   | { readonly is: 'shop'; readonly code: ShopCode | null }
@@ -31,6 +31,12 @@ const SUM = String.raw`\$?\d[\d,]*(?:\.\d{1,2})?\$?`,
   NAME = String.raw`@?[A-Za-z_][A-Za-z0-9_]{0,31}`,
   /** "maya 40 dinner" and "40 maya": what somebody types who is in a hurry. */
   QUICK = new RegExp(`^(?<who>${NAME})\\s+(?<sum>${SUM})(?:\\s+(?:for\\s+)?(?<note>.{1,60}))?$`, 'iu'),
+  /** The same two with a wallet address. Anything behind the sum but dollars isn't read. */
+  ADDRESS = String.raw`(?<to>0x[a-f0-9]+)`,
+  WORTH = String.raw`\$?(?<sum>(?:[1-9]\d{0,2}(?:,\d{3})+|0|[1-9]\d*)(?:\.\d{1,2})?)\$?(?:\s?(?:dollars?|usdc?))?`,
+  SENDS = [String.raw`${ADDRESS}\s+${WORTH}`, String.raw`${WORTH}\s+(?:to\s+)?${ADDRESS}`].map(
+    (x) => new RegExp(String.raw`^(?:(?:pay|send)\s+)?${x}$`, 'i'),
+  ),
   TURNED = new RegExp(`^(?<sum>${SUM})\\s+(?:to\\s+)?(?<who>${NAME})(?:\\s+(?:for\\s+)?(?<note>.{1,60}))?$`, 'iu');
 
 /** An account at a bank while it is typed, or a part of one: a country and a long number. */
@@ -59,6 +65,14 @@ export function meantBy(text: string, engine: Pick<PayPart, 'identify'>): Meant 
   // Somebody's own code or link: it says who they are, and pays nothing.
   const own = nameIn(line, typeof location === 'undefined' ? '' : location.origin);
   if (own) return { is: 'name', name: own };
+  const sends = (SENDS[0]!.exec(line) ?? SENDS[1]!.exec(line))?.groups;
+  if (sends) {
+    const to = engine.identify(sends['to']!),
+      amount = plain(sends['sum']!.replaceAll(',', ''));
+    return to.kind === 'address' && !isZero(amount)
+      ? { is: 'address', to: to.value, amount }
+      : { is: 'unknown', why: (to.kind !== 'address' && to.why) || NOT_READ };
+  }
   // Before anything is read as a name and a sum: "ID 014 1234567890" is an account, and not a payment to @id.
   const it = engine.identify(line);
   if (it.kind === 'bank') return { is: 'bank' };
