@@ -171,6 +171,12 @@ const lacks = (one: Allow): boolean => {
   const now = access.now.read();
   return 'value' in now && now.value.wallet === connected() && now.value.missing.some(({ what }) => what === one);
 };
+/** Their own largest slippage as it is this moment: another tab may have changed it. */
+function slipsNow(): OwnSlips {
+  ownSlips.look();
+  const now = ownSlips.read();
+  return slipsIn('value' in now ? now.value : null);
+}
 const orders = createOrders({
   spreads: spreads.orders,
   api: () => api.read(),
@@ -217,12 +223,7 @@ const orders = createOrders({
   },
   overTime: { shown: () => forReview(overTime.read()), now: piecesNow },
   atMost: (draft, then) => risk.atMost(draft, then),
-  slips() {
-    // Another tab may have changed it a moment ago.
-    ownSlips.look();
-    const now = ownSlips.read();
-    return slipsIn('value' in now ? now.value : null);
-  },
+  slips: slipsNow,
   usual({ symbol, marginModes, maxLeverageBps }, set) {
     // The ticket writes them through a reader of its own, so what the browser has by now is what counts.
     ticketPicks.look();
@@ -335,6 +336,7 @@ const {
   owned,
   sending,
 } = createMoves({
+  slips: slipsNow,
   payday: {
     allowed(key, owner, amount) {
       return paydayAllowed(plug, payPlan.read(), {

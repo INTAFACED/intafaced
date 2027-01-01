@@ -677,6 +677,30 @@ describe('what isn’t known, or isn’t allowed, stops it with a reason', () =>
   });
 });
 
+// Catches: a person's own largest slippage that holds for futures and is silently ignored for a coin, which then goes out at our service's far wider one.
+describe('their own largest slippage', () => {
+  it('holds a purchase and a sale of a coin, before the press and in what is sent', async () => {
+    const tab = w.tab();
+    const wide = await reviewed(tab, buying('0.002'));
+    w.state.slips = { open: '0.001', close: '0.002' };
+    const before = tab.coins.preview(buying('0.002'));
+    expect(before).toMatchObject({ worst: '50050', slip: { at: '0.001', own: true } });
+    const buys = await reviewed(tab, buying('0.002'));
+    expect(buys.preview).toMatchObject({ worst: '50050', slip: { at: '0.001', own: true } });
+    expect(Number(wide.preview.worst)).toBeGreaterThan(50_050);
+    expect(await tab.coins.send(buys)).toMatchObject({ result: 'accepted' });
+    expect(w.went.at(-1)).toMatchObject({ side: 'buy', limit: '50050' });
+    const sells = await reviewed(tab, selling('0.1'));
+    expect(sells.preview).toMatchObject({ slip: { at: '0.002', own: true } });
+    expect(Number(sells.preview.worst)).toBeGreaterThanOrEqual(Number(w.state.bid) * 0.998);
+  });
+  it('sends nothing where our service answers with a wider one', async () => {
+    w.state.slips = { open: '0.001', close: null };
+    w.state.old = true;
+    expect(await refusedBy(w.tab(), buying('0.002'))).toBe('next.bound_too_near');
+  });
+});
+
 describe('what a person types', () => {
   const swap = (ask: SwapAsk) => w.tab().coins.swap(ask);
 

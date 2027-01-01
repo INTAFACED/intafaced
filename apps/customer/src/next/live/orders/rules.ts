@@ -39,6 +39,7 @@ import {
   type VenuePosition,
 } from '../../../features/trade/plain';
 import { restingExits } from '../../../features/trade/screen/futures/exit-figures';
+import { capOf, slipOf } from '../../base/slippage';
 import type { Draft, Preview, Problem, Short, Trail } from '../../plug';
 import type { Offered } from '../access';
 import { oursOn, wayOf, type OurWay } from '../our-fee';
@@ -229,19 +230,6 @@ function notYet(draft: Open): string | null {
     return 'An order rests here until it fills or you cancel it. Nothing else is possible here.';
   return null;
 }
-
-/** The tighter of the person's own limit and the one our service publishes, in hundredths of a percent. */
-export function capOf(slip: string | null | undefined, capBps: string | null): string | null {
-  if (capBps === null || slip == null) return capBps;
-  const own = dec(slip);
-  if (own === null || own <= ZERO) return null;
-  const bps = times(own, dec('10000')!);
-  return compare(bps, dec(capBps) ?? ZERO) < 0 ? str(bps) : capBps;
-}
-
-/** How far that is, for whoever reads the order. */
-const slipOf = (cap: string | null, most: string | null): Pick<Preview, 'slip'> =>
-  cap === null || most === null ? {} : { slip: { at: mul(cap, '0.0001', 'floor'), own: compare(dec(cap)!, dec(most)!) < 0 } };
 
 /** Whether a price is worse than another for whoever trades on this side. */
 const further = (side: 'buy' | 'sell', price: string, than: string): boolean => {

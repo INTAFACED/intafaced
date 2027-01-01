@@ -262,7 +262,7 @@ function WorstPrice({ v, m }: { v: Preview; m: Market }) {
       <span className="worstPrice">
         {price(v.worst, m)}
         {far &&
-          (slippage && m.kind === 'perp' ? (
+          (slippage ? (
             <button type="button" title="Max slippage" onClick={() => popup('slippage')}>
               {far}
             </button>

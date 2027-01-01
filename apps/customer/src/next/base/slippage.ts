@@ -1,6 +1,6 @@
 /**
  * How far from the best price a market order and a close at the market may go: the person's own limit, inside the largest that is taken at all. A stop keeps
- * its own, because a stop that doesn't fill protects nothing. The engine puts it on every such order that names none (`capOf` in `live/orders/rules.ts`).
+ * its own, because a stop that doesn't fill protects nothing. The engine puts it on every such order that names none (`capOf`).
  */
 import type { Dec, Preview, Slippage } from '../plug.ts';
 import { cmp, isDec, mul } from './dec.ts';
@@ -18,6 +18,17 @@ export function slipsIn(kept: unknown): OwnSlips {
   const { open, close } = (kept && typeof kept === 'object' ? kept : {}) as Partial<Record<keyof OwnSlips, unknown>>;
   return { open: share(open), close: share(close) };
 }
+
+/** The tighter of the person's own limit and the one our service publishes, in hundredths of a percent. Null: nobody can say, and then nothing goes at the market. */
+export function capOf(slip: string | null | undefined, capBps: string | null): string | null {
+  if (capBps === null || slip == null) return capBps;
+  if (!isDec(slip) || cmp(slip, '0') <= 0) return null;
+  const bps = mul(slip, '10000', 'floor');
+  return cmp(bps, isDec(capBps) ? capBps : '0') < 0 ? bps : capBps;
+}
+/** How far that is, for whoever reads the order. */
+export const slipOf = (cap: string | null, most: string | null): Pick<Preview, 'slip'> =>
+  cap === null || most === null ? {} : { slip: { at: mul(cap, '0.0001', 'floor'), own: cmp(cap, most) < 0 } };
 
 /** What somebody typed in percent. `no`: why it isn't one. Empty: the largest holds again. */
 export function slipTyped(typed: string, most: Dec): { slip: Dec | null } | { no: string } {
