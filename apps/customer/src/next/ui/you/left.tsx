@@ -46,7 +46,7 @@ const readOf = <T,>(at: { is: T | null | undefined; lost: number | null }): Know
       ? { is: 'loading' }
       : { is: 'unknown', why: '' };
 /** `when`: before the press, while it is frozen, or once it is open again. Then only what still waits for a decision is asked for, and nothing else is loaded. */
-function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } {
+function useLeft(when: 'before' | 'frozen' | 'after'): Left & { bankAway: boolean; again(): void } {
   const plug = usePlug(),
     frozen = when === 'frozen',
     all = when !== 'after',
@@ -106,7 +106,7 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } 
     },
     frozen,
   );
-  return { ...left, again: () => void bank.again() };
+  return { ...left, bankAway: bank.is?.unavailable === true, again: () => void bank.again() };
 }
 /** Stops one that waits, asked once more first. What came of it stands in its place, and never more than the answer said. */
 function StopOne({ how, again }: { how: Stop; again: () => void }): JSX.Element {
@@ -209,7 +209,7 @@ function PayOrNot({
           <button type="button" className="press quiet small" disabled={!!one.busy} onClick={() => ask(null)}>
             No
           </button>
-          <button type="button" className="press quiet small" disabled={!!one.busy} onClick={() => go(sure)}>
+          <button type="button" className="press quiet small" disabled={!!one.busy || (sure === 'resume' && !to)} onClick={() => go(sure)}>
             {one.busy ? 'One moment' : 'Yes'}
           </button>
         </>
@@ -309,6 +309,7 @@ export function WhatIsLeft({ frozen, phone = false }: { frozen: boolean; phone?:
   if (!frozen)
     return asks || decided.length ? (
       <div className="y-left-over" role="status">
+        {left.bankAway ? <p className="y-say">The bank is unavailable. You can still return money to Spending.</p> : null}
         <Lines
           title={asks === 1 ? 'You decide this' : 'You decide these'}
           of={left.decide}
@@ -332,7 +333,9 @@ export function WhatIsLeft({ frozen, phone = false }: { frozen: boolean; phone?:
       <Lines title={asks === 1 ? 'You decide this' : 'You decide these'} of={left.decide} stops={left.again} phone={phone} />
       <Waits of={left} />
       <Unread of={left.unread} />
-      {left.loading ? (
+      {left.bankAway ? (
+        <p className="y-say">The bank is unavailable. Bank payments show their last known status.</p>
+      ) : left.loading ? (
         <p className="y-say">Checking what else may still be on its way.</p>
       ) : !left.runs.length && !asks && !left.unread.length ? (
         <p className="y-say">Nothing else is on its way.</p>

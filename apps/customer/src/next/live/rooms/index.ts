@@ -120,7 +120,7 @@ export const ROOMS: readonly RoomOf[] = [
     title: ROOM_NAMES.ai,
     called: ['your ai', 'my ai', 'assistant', 'connect my ai'],
     also: 'agent bot program mcp idea test pair',
-    tells: 'It finds the idea, you see it tested, and your yes lets it trade.',
+    tells: 'Review backtest results before you approve automated trading.',
     sign: 'link',
     under: 'keep',
     needs: [],

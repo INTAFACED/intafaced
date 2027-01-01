@@ -12,7 +12,6 @@ import {
   MONEY_FOR,
   MONEY_GIVES_BACK,
   MONEY_LET_GO,
-  MONEY_NEVER_SENT,
   MONEY_OFF,
   MONEY_ON,
   MONEY_OPEN,
@@ -58,7 +57,6 @@ export function registerRoutes(server: FastifyInstance, app: App, { env, trust }
     if (asking(req) !== 'svc-protocol') throw new Refusal('money.service_only', 'Only whoever keeps the wallets we made can ask this.');
   };
   serve(MONEY_LEAVES, ({ req, input }) => (wallets(req), payers.leaves(app, input)));
-  serve(MONEY_NEVER_SENT, ({ req, input }) => (wallets(req), payers.neverSent(app, input)));
 
   const signedIn = signedInReader(trust, env.SERVICE_NAME);
   const me = (req: FastifyRequest): string => person(signedIn, 'money', req.headers).id;

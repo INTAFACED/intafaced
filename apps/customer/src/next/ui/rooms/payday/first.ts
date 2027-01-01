@@ -55,7 +55,7 @@ export interface Money {
   /** The account is frozen: nothing leaves trading, whatever they say yes to. */
   readonly halted?: boolean;
 }
-const yes = (halted: boolean | undefined): string => (halted ? 'once your account is open and you say yes' : 'once you say yes');
+const yes = (halted: boolean | undefined): string => (halted ? 'once your account is unfrozen and you confirm' : 'once you confirm');
 export function moneyOf(plan: PaydayPlan, spending: Known<SpendNow | null>, trading: Known<FromTrading | null>, halted = false): Money {
   const pocket = spending.is === 'known' ? spending.value?.parts.find((p) => p.pocket === 'spending') : null,
     { move, may } = readyOf(plan),
@@ -76,7 +76,7 @@ export function comesIn(plan: PaydayPlan, { fromPayday: arriving, halted }: Part
   if (move && may)
     return arriving
       ? { sum: arriving, words: '', under: [`${yes(halted)}, after the fee`] }
-      : { sum: move.amount, words: '', under: [halted ? `${yes(halted)}, its fee included` : 'waiting for your yes, its fee included'] };
+      : { sum: move.amount, words: '', under: [halted ? `${yes(halted)}, fee included` : 'awaiting confirmation, fee included'] };
   if (move && rule?.earnings !== 'paused')
     return { sum: null, words: 'On hold', under: ['An older payday that wasn’t checked against your losses'] };
   if (!rule) return { sum: null, words: 'Nothing yet', under: ['You haven’t chosen a Friday'] };

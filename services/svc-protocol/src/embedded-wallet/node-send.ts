@@ -120,6 +120,8 @@ async function signerOf(raw: TransactionSerialized & Hex, chainId: number): Prom
   }
 }
 
+const notKnown = () => new Error('whether the transaction went out is not known');
+
 /** What stands under the signature: the count goes by that. */
 function unsignedOf(signed: TransactionSerialized & Hex): Hex {
   const { chainId = 0, nonce, to, value, data, gas, maxFeePerGas, maxPriorityFeePerGas } = parseTransaction(signed);
@@ -192,6 +194,15 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
     const over = one.urgent ? null : await whatIsOver({ ask: read, sends }, of, one).catch(() => null);
     const isOver = over ?? (() => false);
     const press = { ...of, id };
+    /**
+     * A no speaks for this try alone. When another try of the very same transaction went in, nobody can say that nothing was sent, so it is no answer then. Unread
+     * counts as that too.
+     */
+    const isOut = () =>
+      sends.handedIn(of, nonce).then(
+        (all) => all.some((it) => it.hash === hash),
+        () => true,
+      );
     let said: Verdict | null = null;
     const goesOn = (verdict: Verdict): void => {
       said = verdict;
@@ -224,6 +235,7 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
       // The same where something urgent has its number: that one couldn't go in again while this one is open.
       if (err instanceof EmbeddedWalletRefusedError && (err.code !== WALLET_SEND_CLOSED || said === 'gave way'))
         await sends.close({ ...press, nonce, call: null }).catch(() => undefined);
+      if (err instanceof EmbeddedWalletRefusedError && (said === null || said === 'handed in') && (await isOut())) throw notKnown();
       throw err;
     }
     if (isThere || (await known())) return { hash };
@@ -237,7 +249,7 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
       if (little) throw new EmbeddedWalletRefusedError(WALLET_SEND_FEE, 'The network takes more for it by now.');
       throw new EmbeddedWalletRefusedError(WALLET_SEND_REFUSED, 'The network turned it down.');
     }
-    throw new Error('whether the transaction went out is not known');
+    throw notKnown();
   };
 }
 

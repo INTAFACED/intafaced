@@ -63,6 +63,7 @@ export interface Receiving {
 }
 export interface BankHome {
  monthlyBills?:boolean|undefined;
+ unavailable?:boolean|undefined;
  receiving:Receiving|null;
  directory:(Destination&Pick<BankPayee,'name'|'currency'>)[];
  payees:BankPayee[];

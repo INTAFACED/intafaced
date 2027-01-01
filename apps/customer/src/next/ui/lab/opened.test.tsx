@@ -152,7 +152,7 @@ for (const size of ['laptop', 'phone'] as const) {
     const first = size === 'phone' ? 'H2 Backtest an idea' : 'TEXTAREA ';
     expect(stands()).toBe(first);
     await press('at work');
-    expect(stands()).toBe('H2 What it made can’t be read right now.');
+    expect(stands()).toBe('H2 PnL unavailable.');
     await press('Back');
     expect(stands()).toBe(first);
     await press('at work');

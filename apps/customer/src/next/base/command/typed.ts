@@ -1008,7 +1008,7 @@ export function alertLine(s: Seen, names: Shelf, text: string): Row | null {
               ? { to: 'told', words: r.words, good: false }
               : {
                   to: 'told',
-                  words: `You will hear when ${label(m, names.by)} reaches ${at(m, r.price)}${whileOpen(s.plug)}.`,
+                  words: `Alert set · ${label(m, names.by)} reaches ${at(m, r.price)}${whileOpen(s.plug)}.`,
                   good: true,
                   undo: {
                     words: `the ${label(m, names.by)} alert`,
@@ -1288,7 +1288,7 @@ function waitLine(s: Seen, names: Shelf, text: string): Row | null {
           mode === 'send'
             ? `Waits, and sends it by itself: ${w.act}.`
             : tell
-              ? `You will hear when it happens${whileOpen(s.plug)}.`
+              ? `Alert set${whileOpen(s.plug)}.`
               : 'It waits. You will be asked when it happens.',
         good: true,
         undo: {

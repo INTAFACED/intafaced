@@ -1398,7 +1398,7 @@ live/money/activity.ts
   =won → result
   =year → min#0:a | min#1:b
   Closed futures trades → sub#0:closed | sub#1:sold
-  Coins you sold, against what they cost on average → sold
+  Coins you sold, minus their average cost → sold
   Correction of the time before → corrected
   Fees → fees ×2
   From (UTC) → from
@@ -1410,7 +1410,7 @@ live/money/activity.ts
   Time (UTC) What Detail Market Asset Amount Fee, USD Changed  → amount | fee
   To (UTC) → to
   To and from sub-accounts, vaults, staking and loans, not cou → apart
-  Together → booked
+  Net result → booked
   Total → fee | total
   Trading → trading
   coinsSold() flatMap#0 → closed | cost
@@ -4892,22 +4892,22 @@ ui/columns/left.ts
   glass:left:# → value
 ui/columns/lists.tsx
   # of → filled
-  =at → price | trigger
+  =at → trigger | price
   =away → daily.away
   =by → toStep·half-up | toStep#0:mul·half-up | mul#0:mark
   =funded → carry | abs#0:carry ×2
   =mark → mark
   =shown → max·40
   AwayIs() → moved | told
-  PnL after fees and funding → result
-  Fee Fee inside it → fee
   Entry price → entry
-  Planned PnL at ## → said.amount
+  Exit price → exit
+  Fee Fee inside it → fee
   LineIs() many#0 → n
   LineIs() → plain#0:more
   Long Short → size
   Not known · # left → filled.remaining | filled
-  Exit price → exit
+  Planned PnL at ## → said.amount
+  PnL after fees and funding → result
   Price → price | did.price | did
   Size → did.size | did
   Told() → plain#0:words ×2
@@ -5013,11 +5013,9 @@ ui/columns/number.ts
   =el → target
   =v → el.value | value
 ui/columns/one-line.ts
-  =alreadyOffered → value
   =comes → value
   =current → value
-  =pushHere → here
-  =pushWay → value
+  =several → bare
   =soon → value
   pageForLine() → open
   useHomeOneLine() → value
@@ -5632,9 +5630,7 @@ ui/desk/Settings.tsx
   =same → leverage ×2
   value=Default leverage → leverage
 ui/desk/Workspace.tsx
-  .stop → breakEven
   =row → chord
-  editing() → target ×2
 ui/desk/after/Away.tsx
   .funding → sums.funding
   =away → daily.away
@@ -5809,6 +5805,7 @@ ui/desk/boxes/hand.ts
   =x → left
 ui/desk/boxes/keys.ts
   =down → target
+  =id → target
   =run → add#0:kind | add#2:undefined | add#3:id
 ui/desk/boxes/layout.ts
   .on → max·0
@@ -6277,9 +6274,9 @@ ui/desk/index.tsx
   =windows → closed
   Available → free
   Margin used → marginUsed
-  Unrealized PnL → openProfit
   SearchModal() useLayoutEffect#0 → value
   Trading account → all
+  Unrealized PnL → openProfit
   Withdrawable → withdrawable
   ahead=<Times → ahead
   for# → price
@@ -7282,6 +7279,7 @@ ui/desk/wishes.ts
   =TIME → raw
   =title → short
   panel() to#0 → add#0:kind
+  rules() Number#0 → than
 ui/door/about.tsx
   =was → about
   About() useEffect#0 → about
@@ -7819,15 +7817,17 @@ ui/glass/apart.ts
   =freeSpot → from ×2 | to ×2
 ui/glass/asked.tsx
   #:# You own → many·5 | add#0:n ×2 | add#1:amount
+  .enough → neg#0:v | mul·floor | mul#0:than
   .exact → exact
   .far → pct·1 | v
   .foot → before ×2
   .left → min#0:part
   .price → v
   .text → about | v | pct·2
-  .title → made
+  .title → made | than
   =all → amount
   =before → everything
+  =cut → money.cut
   =days → amount ×2
   =easy → plain#0:w
   =endsHere → to
@@ -7841,8 +7841,10 @@ ui/glass/asked.tsx
   =paidFor → rest
   =pays → rest
   =pool → abs#0:v ×2
+  =right → enough
   =safe → safeMoney
   =v → amount
+  =waiting → waits
   =waits → rest
   =when → closed
   =x → rest
@@ -8073,7 +8075,6 @@ ui/glass/hold.tsx
   =holdMs → max#0:HOLD | round#0:duration
 ui/glass/home.tsx
   .flexGrow → max·0.0001
-  .on → open
   =Have → many·5 ×3 | amount ×3 | price ×2 | day | v | change24h ×2 | change | value ×2
   =Trade → leverage | value | pct·1 | share ×2
   =a → openProfit
@@ -8081,6 +8082,7 @@ ui/glass/home.tsx
   =at → result
   =fit → max·3
   =gone → size
+  =happened → plain#0:words
   =has → value
   =lengthOf → leverage | value
   =lines → amount
@@ -8099,7 +8101,8 @@ ui/glass/home.tsx
   Long Short ×, → pct·1 | share
   Long Short → leverage | value
   Offers() slice#1 → max·3
-  Since you left, # ago# In the last 24 hours → each | made | pct·1 | share | rest | plain#0:words
+  Open positions Loading positions… Open positions → value
+  Since you left, # ago# In the last 24 hours → each | made | pct·1 | share | rest
   Sum() cash#0 → result.profit | result | amount | made
   Traded most Moving most → volume | toFixed·1
   className=<span → result.profit | result | profit | share | brings | change
@@ -8108,7 +8111,7 @@ ui/glass/home.tsx
   lever=<Then → leverage
   more=<Title → from | made
   of=<At → where
-  onChange=6-digit verification code → target.value | target
+  of=<Sign → sign
   projected=<Track → price
   shareAt() → toFixed·1 | sum
   was=<Then → value
@@ -8117,9 +8120,10 @@ ui/glass/home.tsx
 ui/glass/if-asked.ts
   useAskedMove() → current.ask
 ui/glass/index.tsx
-  .leave → part | room
+  .leave → part ×2 | room
   =gated → value ×2
   =who → value
+  Glass() set#0 → part
   leave=<ReplayRoom → room
 ui/glass/lean.ts
   =e → min·1
@@ -8365,9 +8369,9 @@ ui/glass/money-lately.tsx
   Futures, from # → next.volume
   It began with → from | start | v
   Not counted here → apart
-  So far Together → booked
+  Net result so far Net result → booked
   Traded in 14 days → volume | next.waits
-  Trades → sub#0:closed | sub#1:sold
+  Closed futures trades → sub#0:closed | sub#1:sold
   Went out → out
   What moved lately → many·5 | size | plain#0:more
   You have now It ended with → to | end
@@ -8962,30 +8966,30 @@ ui/glass/stage-taken.tsx
   =off → pct·1 | entry
   At take profit → makes
   Closed ## → pct·1 | result
-  If the # at # fires#If the # fires# → makes
+  Est. PnL at # ##Est. PnL at ## → makes
   Share your in → stop
-  So your size is # → size
+  Shared entry → entry
   Take profit # → makes
   Take profit → target
   Their #, ##Their ## → stop.price | stop
-  Their target, # → target
-  Their target, ## Their target → target
-  They got in at → entry
-  They would be liquidated before that . → plain#0:trouble | plain#0:note
+  Their liquidation price comes before their . → plain#0:trouble | plain#0:note
+  Their take profit, # → target
+  Their take profit, ## Their take profit → target
   Wait for # → own.waits
-  You got in at → entry
-  at # fires → at
+  Your entry → entry
+  Your size # → size
   className=<span → result | makes ×2
-  is for → part.covers | stop.part | stop
+  covers → part.covers | stop.part | stop
+  name=Est. PnL at # ##Est. PnL at ## → at
   name=Their #, ##Their ## → stop.price | stop
-  of their → part.of | stop.part | stop
+  of → part.of | stop.part | stop
   off=<Press → size
-  on=How much of what you trade with → share
+  on=Risk percentage → share
   onFocus=<input → target
   set=<Small → put
-  under=Loss at the ## → value
+  under=Risk amount → value
   value=<Small → stop
-  value=Loss at the ## → risk
+  value=Risk amount → risk
   …since → pct·1 | moved
 ui/glass/stage-told.ts
   # and → pct·1 | low
@@ -10374,29 +10378,29 @@ ui/phone/taken.tsx
   =way → share
   At take profit → makes
   Closed ## → pct·1 | result
-  If the # at # fires#If the # fires# → makes
-  So your size is → size | value
+  Est. PnL at # ##Est. PnL at ## → makes
+  Share your # → stop
+  Shared entry → entry
   Take profit → target
   Their #, ##Their ## → stop.price | stop
-  Their target, # → target
-  Their target, ## Their target → target
-  They got in at → entry
-  They would be liquidated before that . → plain#0:trouble | plain#0:note
+  Their liquidation price comes before their . → plain#0:trouble | plain#0:note
+  Their take profit, # → target
+  Their take profit, ## Their take profit → target
   Wait for # → own.waits
-  You got in at → entry
+  Your entry → entry
+  Your size → size | value
   answer=<GoBar → plain#0:trouble | size | value
-  at # fires → at
   className=<span → result | makes ×2
-  is for → part.covers | stop.part | stop
+  covers → part.covers | stop.part | stop
   mark=<End → mark
-  means=Loss at the ## → risk
+  means=Risk amount → risk
+  name=Est. PnL at # ##Est. PnL at ## → at
   name=Their #, ##Their ## → stop.price | stop
-  of their → part.of | stop.part | stop
+  of → part.of | stop.part | stop
   off=<GoBar → size
-  share=Loss at the ## → share
+  share=Risk amount → share
   text=<End → stop
   value=<End → stop
-  …Not how much, not what it made, and not who you are. Whoever → stop
   …since → pct·1 | moved
 ui/phone/ten/ask.tsx
   # at ## the market → earns.amount
@@ -11659,7 +11663,7 @@ ui/columns/last-home.ts → 0 | 1
 ui/columns/last-trades.ts → 1 | 2
 ui/columns/leaves.ts → 1 | 4
 ui/columns/left.ts → 1 | 0
-ui/columns/lists.tsx → 0 | 6
+ui/columns/lists.tsx → 0 | 7
 ui/columns/made.ts → 2 | 0
 ui/columns/margin.ts → 0 | 1
 ui/columns/mine.tsx → 3 | 1
@@ -11667,7 +11671,7 @@ ui/columns/money-asked.ts → 0 | 2
 ui/columns/money.tsx → 5 | 11
 ui/columns/nearest.ts → 1 | 0
 ui/columns/no-stop.ts → 0 | 2
-ui/columns/one-line.ts → 4 | 3
+ui/columns/one-line.ts → 6 | 2
 ui/columns/outcome.ts → 1 | 8
 ui/columns/paper.tsx → 0 | 1
 ui/columns/record.tsx → 6 | 8
@@ -11782,7 +11786,7 @@ ui/glass/activity-list.tsx → 1 | 3
 ui/glass/activity-look.ts → 0 | 1
 ui/glass/activity-story.tsx → 0 | 3
 ui/glass/activity.tsx → 1 | 1
-ui/glass/asked.tsx → 9 | 13
+ui/glass/asked.tsx → 13 | 13
 ui/glass/candles.tsx → 3 | 1
 ui/glass/cost-rows.ts → 3 | 0
 ui/glass/deal-chart.tsx → 1 | 3
@@ -11792,7 +11796,7 @@ ui/glass/hero-ink.ts → 2 | 0
 ui/glass/hero.tsx → 14 | 6
 ui/glass/home-detail.tsx → 0 | 1
 ui/glass/home.tsx → 8 | 19
-ui/glass/index.tsx → 4 | 0
+ui/glass/index.tsx → 8 | 0
 ui/glass/liquid.ts → 2 | 0
 ui/glass/markets.tsx → 10 | 14
 ui/glass/money-bills.tsx → 12 | 12

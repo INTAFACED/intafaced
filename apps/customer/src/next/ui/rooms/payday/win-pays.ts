@@ -77,7 +77,7 @@ export function winPays(
     else words = isZero(rest) ? `Covers ${name}` : `Covers ${name}, and leaves you ${down(rest)}`;
   }
   const friday = readyOf(plan.value).may
-    ? 'This week’s payday still waits for your yes as well.'
+    ? 'You still need to confirm this week’s payday.'
     : rule?.earnings === 'share'
       ? `Your Friday stays as it is: ${rule.cap}% of new wins.`
       : rule?.earnings === 'fixed'

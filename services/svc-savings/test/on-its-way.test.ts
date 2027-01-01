@@ -33,6 +33,15 @@ const lands = async (who: Human, round: () => Promise<void>): Promise<void> => {
   expect(await w.has(who)).toBe(usd(250));
 };
 
+// Catches: the lowest amount offered to everybody, because the network was asked about blocks that aren't there yet and said no.
+it('offers to keep as cash what they spent in two weeks, in whole tens', async () => {
+  const [spends, quiet] = [await w.person({ dollars: 1_000 }), await w.person({ dollars: 1_000 })];
+  expect([await w.pay(spends, '200'), await w.pay(spends, '133.5')]).toEqual([true, true]);
+  const paid = await w.chain.read.getBlockNumber();
+  const seen = await w.look(quiet, 'the payments to be seen', ({ asOf }) => asOf !== null && BigInt(asOf.block) >= paid);
+  expect([seen.offers.keep, (await w.see(spends)).offers.keep]).toEqual(['100', '340']);
+});
+
 // Catches: $250 told twice, once in the wallet and once as still to come, because the wallet is read at a newer block than our books.
 it('is on its way until it lies in the wallet, and never both', async () => {
   const ada = await w.saver(500, '0');

@@ -1003,7 +1003,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
         (p) => (p.provider.faults.before = () => ({ status: 429, body: { message: 'this organization is over its allotted quota' } })),
       ),
     ).toBe('spent');
-    expect(await why((p) => (p.provider.faults.before = () => ({ status: 401, body: {} })))).toBe('refused');
+    expect(await why((p) => (p.provider.faults.before = () => ({ status: 401, body: {} })))).toBe('other_passkey');
   });
 
   // Catches: "nothing was sent" after a new sign-in, about something that went out before it.

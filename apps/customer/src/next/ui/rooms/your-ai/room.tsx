@@ -80,26 +80,26 @@ export function Runs({ room, job, lab, phone }: { room: Room; job: AssistantJob;
         <RunHead run={entry} result={result} />
         {run === 'never' && job.refused ? (
           <p className="rk-warn">
-            It didn’t start, {whenOf(job.refused.at)}. {job.refused.words}
+            Strategy didn’t start · {whenOf(job.refused.at)}. {job.refused.words}
           </p>
         ) : null}
         {'at' in alone.runs && isOld(alone.runs, room.now) ? (
           <p className="rk-warn" role="status">
-            This is from {whenOf(new Date(alone.runs.at).toISOString())}. What it does right now can’t be read
-            {entry.state === 'over' ? '' : ', and you can stop it all the same'}.
+            Last update {whenOf(new Date(alone.runs.at).toISOString())}. Trading status unknown
+            {entry.state === 'over' ? '' : '. You can still stop the strategy'}.
           </p>
         ) : null}
         <RunSaid alone={alone} run={entry} />
         {entry.began ? <Against result={result} test={r} each={entry.each} isOver={isDone(entry)} phone={phone} /> : null}
       </>
     );
-  if (!job.stopped) return run === 'unknown' ? <p className="rk-warn">Whether it trades can’t be read right now. We keep asking.</p> : null;
+  if (!job.stopped) return run === 'unknown' ? <p className="rk-warn">Trading status unknown. Checking again…</p> : null;
   const { at, reason, exposure } = job.stopped;
   return (
     <div className="ai-answer">
-      <h2>It stopped {whenOf(at)}</h2>
+      <h2>Strategy stopped {whenOf(at)}</h2>
       <p className="rk-note">
-        Because {STOPPED[reason]}. {EXPOSED[exposure?.state ?? 'unknown']}
+        Stopped because {STOPPED[reason]}. {EXPOSED[exposure?.state ?? 'unknown']}
         {exposure ? ` Last looked at ${whenOf(exposure.at)}.` : ''}
       </p>
     </div>
@@ -134,15 +134,19 @@ export function Accounts({ room }: { room: Room }): JSX.Element | null {
           <div className="ai-answer" key={run.id}>
             <strong>{run.name}</strong>
             <p>
-              {run.state === 'waiting' ? 'It waits for your wallet.' : run.state === 'running' ? 'It trades by itself.' : 'It stopped.'}
+              {run.state === 'waiting'
+                ? 'Waiting for your wallet.'
+                : run.state === 'running'
+                  ? 'Automated trading active.'
+                  : 'Strategy stopped.'}
               {run.state !== 'waiting'
                 ? run.worth === null
-                  ? ' Its balance can’t be read.'
+                  ? ' Balance unknown.'
                   : ' ' + liesWords(run.worth) + ' in its account.'
                 : null}
             </p>
             {isOld(room.alone.runs, room.now) ? (
-              <p className="rk-warn">The latest balance can’t be read. These figures are from the last check.</p>
+              <p className="rk-warn">Current balance unavailable. Showing the last known balance.</p>
             ) : null}
             <Stops alone={room.alone} entry={run} />
             <RunSaid alone={room.alone} run={run} />
@@ -164,9 +168,7 @@ export function Stops({ alone, entry }: { alone: Alone; entry: Room['entry'] }):
   }
   return entry ? (
     <div className="ai-presses">
-      {entry.state === 'waiting' ? (
-        <p>{entry.worth === null ? 'Its balance can’t be read.' : liesWords(entry.worth) + ' in its account'}</p>
-      ) : null}
+      {entry.state === 'waiting' ? <p>{entry.worth === null ? 'Balance unknown.' : liesWords(entry.worth) + ' in its account'}</p> : null}
       <StopIt alone={alone} run={entry} />
     </div>
   ) : null;
@@ -175,8 +177,8 @@ export function Stops({ alone, entry }: { alone: Alone; entry: Room['entry'] }):
 /** The two things no connection can do, in one place: they are read before it is connected and after. */
 const Never = (): JSX.Element => (
   <>
-    <li className="not">Start, change or enlarge a run without your yes</li>
-    <li className="not">Pay, sign, or see anything else of your account</li>
+    <li className="not">Start a strategy, change it or increase its allocation without your approval</li>
+    <li className="not">Send payments, sign transactions or access other account data</li>
   </>
 );
 /** What a connection may do and what it can't, for how long, and the one press that ends it. */
@@ -188,8 +190,8 @@ export function May({ inbox, job, room }: { inbox: AssistantInbox; job: Assistan
   return (
     <div className="ai-may">
       <ul>
-        <li>Write down one idea, one run and one payment for you</li>
-        <li>Read the figures you show it</li>
+        <li>Draft one strategy, one trading plan and one payment</li>
+        <li>Read the figures you share</li>
         <Never />
       </ul>
       <p className="rk-note">
@@ -218,7 +220,7 @@ export function May({ inbox, job, room }: { inbox: AssistantInbox; job: Assistan
               Cancel
             </button>
           ) : null}
-          {trades ? <span className="rk-note">Disconnecting doesn’t stop what trades. “Stop it” does.</span> : null}
+          {trades ? <span className="rk-note">Disconnecting leaves the strategy running. Use “Stop it” to stop trading.</span> : null}
         </div>
       ) : null}
       <Bad words={one.bad} />
@@ -279,11 +281,11 @@ export const Tell = ({ paying, on, runs }: { paying: boolean; on: boolean; runs:
         ))}
       </ul>
       <p className="rk-note" role="status">
-        What it writes down appears here by itself. Nothing trades and nothing is paid before your yes.
+        Drafts appear here automatically. Trading and payments require your approval.
       </p>
     </div>
   ) : runs ? null : (
-    <p className="rk-note">This connection is over, and nothing it wrote down is kept.</p>
+    <p className="rk-note">Disconnected. Drafts removed.</p>
   );
 /** What it is, for whoever hasn't used it. */
 export function Why(): JSX.Element {
@@ -291,20 +293,20 @@ export function Why(): JSX.Element {
     <>
       <ol className="ai-why">
         <li>
-          <b>It writes an idea down</b>
-          <span>When to buy, when to sell, how much. Nothing trades by that.</span>
+          <b>Your AI drafts a strategy</b>
+          <span>Review entry, exit and order size. A draft can’t trade.</span>
         </li>
         <li>
-          <b>You see it on real prices</b>
-          <span>Tested after every cost. The last days stay closed until you open them.</span>
+          <b>Review the backtest</b>
+          <span>Results include costs. The most recent days stay hidden until you reveal them.</span>
         </li>
         <li>
-          <b>Your yes lets it trade</b>
-          <span>With an amount, limits and an end you agreed to. One press stops it.</span>
+          <b>You approve trading</b>
+          <span>Confirm the amount, limits and end time. You can stop the strategy early.</span>
         </li>
       </ol>
       <div className="ai-may ai-never">
-        <h3>What it can never do</h3>
+        <h3>What your AI can’t do</h3>
         <ul>
           <Never />
         </ul>
@@ -327,11 +329,11 @@ export function Outside({ door, phone = false, children }: { door(): void; phone
 }
 export const said = (room: Room): string | null =>
   room.is === 'loading'
-    ? 'Reading your connections'
+    ? 'Loading connections…'
     : room.is === 'away'
-      ? 'Your connections can’t be read right now. What trades goes on inside its limits, and stands in the Lab. We keep asking.'
+      ? 'Connections unavailable. Active strategies can still trade within their limits. Check Lab for current activity.'
       : room.is === 'shut'
-        ? 'Connecting an assistant isn’t open here yet. The room fills by itself as soon as it is.'
+        ? 'Assistant connections are unavailable here.'
         : null;
 export const useSignedIn = (plug: Plug): boolean | null => {
   const who = useKnown(plug.who);

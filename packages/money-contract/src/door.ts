@@ -1,4 +1,4 @@
-import type { Carry, GivesBack, Leaves, Left, MoneyPromise, NeverSent, Purse, Take } from './schemas.js';
+import type { Carry, GivesBack, Leaves, Left, MoneyPromise, Purse, Take } from './schemas.js';
 
 /** A clear no: nothing was taken, and nothing may be sent. */
 export const TAKE_NOS = [
@@ -124,9 +124,4 @@ export interface DayDoor {
 export interface LeavesDoor {
   /** `no` null: it may be signed, and it counts. Without an answer nothing is signed. */
   ask(what: Leaves): Promise<{ readonly no: 'off' | 'over_day' | null; readonly left: string | null; readonly again: string | null }>;
-  /**
-   * What was let go by `ask` with a `try`, and what no node ever got: it was never signed, or every one of them refused it. Then it counts nothing any more.
-   * Never said of one that may have arrived somewhere. It can come before the question itself, and that try is dead then too.
-   */
-  neverSent(what: NeverSent): Promise<void>;
 }

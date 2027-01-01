@@ -2907,7 +2907,7 @@ const STANDS: [RegExp, [RegExp, RegExp]][] = [
   [/from your wallet to spending$/, [/wallet/i, /spending/i]],
 ];
 /** A held button says so itself, “Last” puts in the last price, which can stand there already, and a button that tells what was done has done it. */
-const QUIET = /^(Copied|Paste$|Hold |It is set|Press a key|Last$)/;
+const QUIET = /^(Copied|Paste$|Hold |Alert set( Enter)?$|Press a key|Last$)/;
 /** What the chart draws can’t be seen here: its zoom, its lines, and the colours and studies they are drawn with. A box's own menu changes how the boxes stand, and its market is not the desk's. On the
  * whole desk what is in a box is left out: each box is a screen of its own. */
 const DRAWN = '.swatches,.studies,.plot,[aria-label^="Zoom"],[aria-label$=" charts"],.boxMenu,.addGrid,.pick,.summit .boxHost';
@@ -4153,7 +4153,7 @@ const WAITS =
   /^View positions$|^(Reset defaults|Type how much|Review( exits| leverage| margin)?( Enter)?$|(It|Your stop loss) stands here|U Dollars|Rename$|New list$|Later weeks|Go on Enter|Choose who gets it|Review · (long|short) \w+ Enter$|Confirm( the code Enter)?$|Reset$|Hold to |–$)/;
 /** What says itself why it waits, what would send something, and the picture that nobody can draw here. */
 const NEVER =
-  /stands here|\|Saved\||U Dollars|\|UDollars|\|(Undo|Redo)Alt|\|Review leverage\||Type how much|Choose who|It is set|\|–\||Hold to |active\|Review Enter|\|Confirm (cancel|close|sell|buy)\b|\|Copy\|/;
+  /stands here|\|Saved\||U Dollars|\|UDollars|\|(Undo|Redo)Alt|\|Review leverage\||Type how much|Choose who|\|Alert setEnter\||\|–\||Hold to |active\|Review Enter|\|Confirm (cancel|close|sell|buy)\b|\|Copy\|/;
 /** How often each law had something to look at: one that never has holds nothing. */
 const met = {
   screens: 0,
@@ -5484,7 +5484,7 @@ it('the phone: a trade can be copied as a link where it can be shared', async ()
   const copied = vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(async (x) => void calls.push(`copy ${x}`));
   await show(mac(sheet({ k: 'share', market: 'ETH-PERP' }), plugOf()));
   calls.length = 0;
-  await press(button('Copy the link'));
+  await press(button('Copy link'));
   await settle();
   expect([calls.join(), wordsOf(box)]).toEqual([
     expect.stringContaining('https://trade.example/ETH-PERP'),
@@ -5499,7 +5499,7 @@ it('the Mac: on a wide screen each year gives its own file', async () => {
   happy.setViewport({ width: 5120, height: 1440 });
   try {
     await show(mac(<MoneyRoom trail={[]} {...way0} />, plugOf()));
-    const files = (): HTMLElement[] => here('button').filter((b) => /^(Every trade as a file|No file here)$/.test(wordsOf(b)));
+    const files = (): HTMLElement[] => here('button').filter((b) => /^(Download tax report|No file here)$/.test(wordsOf(b)));
     opened.length = 0;
     for (const n of files().keys()) await press(files()[n]!);
     await settle();
