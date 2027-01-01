@@ -1,0 +1,16 @@
+const z = (ms) => new Promise((r) => setTimeout(r, ms));
+const flat = (s) => s.replace(/\s+/g, ' ');
+const lines = async () => { const s = flat(await page.locator('body').innerText()); return (s.match(/[^.]*(?:no stop loss|on our server|Before you leave|our server)[^.]*\.?[^.]*\.?/gi) ?? []).map((x) => x.slice(0, 330)); };
+page.on('request', (r) => { const a = r.headers()['authorization']; if (a && r.url().includes('/venue/')) (globalThis.w ??= {}).auth = a; });
+await t.long('BTC', 1000, { stop: false });
+const pos = (await kit.venueBook(user)).positions[0];
+const m = Number(pos.markPrice), at = (x) => Math.round(m * x / 100) * 100;
+await t.long('BTC', 100, { limit: at(0.89), stop: at(0.85) });
+await z(1500);
+await t.go('/home'); await z(5000); print('HOME none', JSON.stringify(await lines())); 
+await t.go('/money'); await z(4000); print('MONEY none', JSON.stringify(await lines()));
+print('MADE', await page.evaluate(async ([auth, body]) => { const r = await fetch('/api/v1/venue/protections', { method: 'POST', headers: { authorization: auth, 'content-type': 'application/json' }, body: JSON.stringify(body) }); return r.status + ' ' + (await r.text()).slice(0, 80); },
+  [globalThis.w.auth, { owner: user, symbol: 'BTC-PERP', kind: 'stop_market', side: 'sell', quantity: pos.size, triggerPrice: String(at(0.95)), triggerSource: 'index', clientOrderId: 'walk22910' + Date.now() }]));
+await z(7000);
+print('MONEY ours', JSON.stringify(await lines())); await t.snap('money-ours');
+await t.go('/home'); await z(5000); print('HOME ours', JSON.stringify(await lines())); await t.snap('home-ours');
