@@ -278,11 +278,13 @@ it('the till says that somebody is paying until the owner says no, and nobody el
   states.set(held.id, 'to_sign');
   await w.rounds();
   expect(await read()).toBe('busy');
+  expect((await w.ok(other, call.PAGE_READ, { params: { code } })).freeAt).toBeNull();
   states.set(held.id, 'missed');
   await until('the till to hear the no', read, { good: (state) => state === 'open' });
   // Its number can still be used, so the code is kept for it. The shop can call it off.
   const theirs = await shared(other, other, 40_000_000n);
   expect(await w.no(...buy(other, { card: theirs }))).toBe('409 get_paid.shut');
-  expect((await w.ok(other, call.PAGE_READ, { params: { code } })).shut).toBe('busy');
+  const page = await w.ok(other, call.PAGE_READ, { params: { code } });
+  expect([page.shut, page.freeAt]).toEqual(['busy', asked.get(held.id)?.signBefore]);
   expect((await says(call.COUNTER_END, mine)).state).toBe('over');
 });

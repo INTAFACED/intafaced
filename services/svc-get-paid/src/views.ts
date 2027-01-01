@@ -229,6 +229,13 @@ async function keptUntil({ sql }: App, { id }: OfferRow): Promise<string | null>
     WHERE offer_id = ${id} AND kind = 'pay' AND own_send AND signature IS NOT NULL AND dead_at IS NULL AND outcome IS NULL AND seen IS NULL`;
   return row?.until == null ? null : new Date(Number(row.until) * 1000).toISOString();
 }
+/** The same of a payment with a card that won't be made any more. Null: somebody may still be paying. */
+async function refusedUntil({ sql }: App, { id }: OfferRow): Promise<string | null> {
+  const [row] = await sql<{ until: bigint | null }[]>`
+    SELECT max(valid_before) AS until FROM payments
+    WHERE offer_id = ${id} AND kind = 'pay' AND declined_at IS NOT NULL AND dead_at IS NULL AND outcome IS NULL AND seen IS NULL`;
+  return row?.until == null ? null : iso(row.until);
+}
 export async function pageOf(
   app: App,
   offer: OfferRow,
@@ -251,6 +258,7 @@ export async function pageOf(
     backTo,
     shut,
     busyUntil: shut === 'busy' ? await keptUntil(app, offer) : null,
+    freeAt: shut === 'busy' ? await refusedUntil(app, offer) : null,
     sends: theySend(app, offer) ? 'buyer' : 'us',
     signed: offer.signed,
     network: networkOf(app),

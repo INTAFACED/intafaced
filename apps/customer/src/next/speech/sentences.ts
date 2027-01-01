@@ -197,6 +197,7 @@ export const SENTENCES = {
     'Not paid. Nothing leaves your wallet while your account is frozen or can’t be checked.':
       'No pagado. No sale nada de tu billetera mientras tu cuenta esté congelada o no se pueda revisar.',
     'This sale has been paid.': 'Esta venta ya está pagada.',
+    'Nobody paid this. You can pay it here from {time}.': 'Nadie pagó esto. Podés pagarlo acá desde {time}.',
     'Somebody is paying this right now.': 'Alguien está pagando esto en este momento.',
     'This payment isn’t available.': 'Este pago no está disponible.',
     Details: 'Detalles',
