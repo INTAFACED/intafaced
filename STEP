@@ -1,2 +1,2 @@
-await page.getByRole('button', { name: /Trading group 50 a month/ }).click(); await kit.wait(3000); await t.snap('gp-1');
-print(await kit.pressable(page));
+await page.getByRole('button', { name: 'Create link' }).click(); await kit.wait(6000); await t.snap('gp-2');
+print(page.url()); print(await kit.pressable(page));
