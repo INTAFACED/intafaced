@@ -1,5 +1,12 @@
-await page.getByRole('button',{name:/^Review · stop entry buy/}).click();
-await t.draws(60);
-await t.snap('stopentry-review');
-const d = page.getByRole('dialog').last();
-return await d.innerText({timeout:5000}).catch(async()=>(await page.locator('body').innerText()).slice(-2500));
+const c = page.getByRole('button',{name:/^Confirm buy BTC futures stop entry/});
+if (!(await c.isVisible().catch(()=>false)) || await c.isDisabled()) { await page.keyboard.press('Escape'); await page.getByRole('button',{name:/^Review · stop entry buy/}).click(); await t.draws(30); }
+await page.getByRole('button',{name:/^Confirm buy BTC futures stop entry/}).click();
+await page.waitForTimeout(5000);
+await t.snap('stopentry-sent');
+const o=[(await page.getByRole('dialog').last().innerText({timeout:3000}).catch(()=>'no dialog'))];
+await page.getByRole('button',{name:'Done'}).first().click({timeout:3000}).catch(()=>{});
+await page.getByText(/^Open orders/).first().click();
+await t.draws(30);
+await t.snap('open-orders');
+o.push((await page.locator('body').innerText()).split('Open orders').pop().slice(0,900));
+return o.join('\n---\n');
