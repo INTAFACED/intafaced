@@ -1,0 +1,27 @@
+const look = () => page.evaluate(() => ({
+  rows: [...document.querySelectorAll('.cmdPanel [role=listbox] [role=option]')].filter((e) => !e.closest('.inkmenu')).slice(0, 4).map((e) => (e.textContent ?? '').slice(0, 45) + (e.getAttribute('aria-selected') === 'true' ? ' <<' : '')),
+  menu: [...document.querySelectorAll('.inkmenu .k-act')].map((e) => e.textContent),
+}));
+for (const [word, move] of [['autopilot', 'Control+k'], ['settings', 'ArrowDown']]) {
+  const held = []; let letGo; const gate = new Promise((ok) => (letGo = ok));
+  const hold = async (r) => {
+    const res = await r.fetch().catch(() => null);
+    if (!res) return r.continue().catch(() => {});
+    const body = await res.text();
+    if (body.includes('what trades by itself') && body.includes('dark mode')) { held.push(new URL(r.request().url()).pathname); await gate; }
+    await r.fulfill({ response: res, body }).catch(() => {});
+  };
+  await page.route('**/assets/*.js', hold);
+  await page.goto('/trade/futures?symbol=ETH-PERP');
+  await page.waitForTimeout(6000);
+  await page.keyboard.press('Control+k'); await page.waitForTimeout(700);
+  await page.keyboard.type(word); await page.waitForTimeout(500);
+  await page.keyboard.press(move); await page.waitForTimeout(400);
+  print(word + ' | held ' + held.length + ' ' + held.join() + ' | before ' + JSON.stringify(await look()));
+  letGo(); await page.waitForTimeout(2000);
+  print(word + ' | after ' + JSON.stringify(await look()));
+  await t.snap('kept-' + word);
+  await page.unroute('**/assets/*.js', hold);
+}
+await page.keyboard.press('Control+a'); await page.keyboard.type('What is your money doing?'); await page.waitForTimeout(700);
+print('page by name ' + JSON.stringify(await look()));
