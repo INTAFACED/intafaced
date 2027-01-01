@@ -14,7 +14,7 @@ import { stopNoun } from '../../base/stop-words.ts';
 import { kindOf } from '../../base/also.ts';
 import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/alerts.ts';
 import type { Alerts } from '../../plug/markets.ts';
-import type { Gap, Move } from '../../plug/money.ts';
+import type { Gap, Line, Move } from '../../plug/money.ts';
 import { arrived, listedLine, makes } from './cents.ts';
 import { memo, type JSX } from 'react';
 import { add, apportion, cmp, isZero, mul, neg, toPixel } from '../../base/dec.ts';
