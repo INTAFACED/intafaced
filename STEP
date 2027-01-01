@@ -1,4 +1,13 @@
 t = await open('phone'); const p = t.page;
-await p.getByRole('textbox',{name:'Amount'}).fill('20'); await t.draws(30); await new Promise(r=>setTimeout(r,2000));
+await p.getByRole('button',{name:'Close this page'}).last().click(); await t.draws(60);
+await t.go('/money'); await t.draws(60); await new Promise(r=>setTimeout(r,3000));
+await p.getByRole('button',{name:'To an address'}).click(); await t.draws(60); await new Promise(r=>setTimeout(r,3000)); await t.draws(30);
+await p.getByRole('button',{name:/^0x111111…111111sent/}).click(); await t.draws(60);
+await p.getByRole('textbox',{name:'Amount'}).fill('5'); await t.draws(30); await new Promise(r=>setTimeout(r,2000));
 await p.getByRole('button',{name:'Review',exact:true}).click(); await t.draws(90); await new Promise(r=>setTimeout(r,5000)); await t.draws(30);
-await t.snap('send-phone-refused'); print((await p.locator('body').innerText()).slice(-500)); print((await kit.pressable(p)).slice(-300));
+const other = await p.context().newPage();
+await other.goto(p.url().replace(/\/money.*$/,'/my/limits')); await new Promise(r=>setTimeout(r,8000));
+await other.getByRole('button',{name:'Stop now'}).dispatchEvent('click'); await new Promise(r=>setTimeout(r,4000));
+print('STOPPED', /New payments are stopped/.test(await other.locator('body').innerText())); await other.close();
+await p.bringToFront(); await t.draws(30);
+print('BEFORE', (await p.locator('body').innerText()).slice(-300), (await kit.pressable(p)).slice(-400));
