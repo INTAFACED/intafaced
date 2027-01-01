@@ -160,8 +160,9 @@ jobs:
           yes | "$tools/sdkmanager" --install emulator "$IMAGE" > /dev/null
           echo no | "$tools/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_7
           # Without Vulkan: its drawing in software ended the whole phone twice within ten minutes. Should it end anyway, it starts again as it was.
+          curl -fsSL -o "$RUNNER_TEMP/em.zip" https://dl.google.com/android/repository/emulator-linux_x64-13610412.zip && mv "$ANDROID_HOME/emulator" "$RUNNER_TEMP/newer" && unzip -q "$RUNNER_TEMP/em.zip" -d "$ANDROID_HOME"
           while :; do
-            "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -no-metrics -memory 3072 -cores 2
+            "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -memory 3072 -cores 2
             sleep 2
           done
           SH
