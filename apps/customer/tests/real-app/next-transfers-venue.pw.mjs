@@ -186,6 +186,30 @@ test('send dollars to the checked address once and reconcile both wallets on the
       );
     });
   await expect.poll(over, wait).toBe(0);
+  // PROOF ONLY, never merged: what the old measurement and the new one say in every frame after the press.
+  for (let n = 0; n < 8; n++) {
+    await page.getByRole('tab', { name: 'Send', exact: true }).click();
+    await expect.poll(over, wait).not.toBe('still rising');
+    await page.getByRole('tab', { name: /^(Move|Withdraw)$/ }).click({ noWaitAfter: true });
+    const seen = await receipt.evaluate(async (card) => {
+      const out = {};
+      for (const end = performance.now() + 1500; performance.now() < end;) {
+        const all = [...card.parentElement.children].slice([...card.parentElement.children].indexOf(card) + 1);
+        const rising = all.some((p) => p.getAnimations({ subtree: true }).some((a) => a.animationName === 'rise'));
+        const b = all.map((p) => p.getBoundingClientRect()).filter((x) => x.height);
+        const raw = b.slice(1).filter((x, i) => x.top < b[i].bottom).length + all.filter((p) => p.scrollHeight > p.clientHeight + 1).length;
+        const key = `${rising ? 'rising' : 'at rest'}, old count ${raw}`;
+        out[key] = (out[key] ?? 0) + 1;
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+      return out;
+    });
+    console.log('PROOF frames', JSON.stringify(seen));
+  }
+  await page.addStyleTag({ content: '.money .hand > :last-child { margin-top: -30px !important; }' });
+  await expect.poll(over, wait).not.toBe('still rising');
+  console.log('PROOF planted overlap, new count', await over());
+  await expect.poll(over, { timeout: 5_000 }).not.toBe(0);
 
   // Catches: Month by month drawn over Savings and Get paid (#22221). They share one line, and this stack runs neither room, so the front door names
   // one here. The sum above is taller than any we saw, because nobody has Spending in this stack and that leaves more room.
