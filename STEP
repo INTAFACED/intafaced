@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","6","Email first, huh. I wanted to connect MetaMask straight away, but it says 'Your wallet: connect your own' comes later. Fine."]);
+await globalThis.nc.do(print, ["press","767","262"]);
