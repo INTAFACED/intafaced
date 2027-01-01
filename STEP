@@ -1,4 +1,0 @@
-const p = t.page;
-const all = await p.evaluate(() => [...document.querySelectorAll('.link-make button')].map((x) => [x.className, x.textContent, x.offsetParent !== null]));
-print(all);
-await p.locator('.link-make').screenshot({ path: '/tmp/make.png' });
