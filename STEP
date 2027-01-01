@@ -1,2 +1,1 @@
-const s = S, p = s.page; await go2('Join Walk Traders'); await kit.wait(6000); print('JOINED', p.url().replace(kit.PUBLIC, ''), await sq(p, 1100)); print(await kit.pressable(p)); await s.snap('joined');
-await at2(p, '/trade/futures?symbol=SOL-PERP', 4000); print('DESK', await sq(p, 900)); print(await kit.pressable(p)); await s.snap('desk');
+const s = S, p = s.page; await go2('Long', true); await kit.wait(1500); print('TICKET', await sq(p, 1100)); print(await kit.pressable(p)); await s.snap('ticket');
