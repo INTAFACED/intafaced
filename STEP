@@ -4,9 +4,8 @@ const ask = async (q) => { await page.keyboard.press('Escape'); await page.keybo
     while(e.parentElement && e.parentElement!==document.body && h(e)<90) e=e.parentElement;
     return (e.innerText||'').replace(/\n+/g,' | ').slice(0,600); }); };
 const run = async (list, tag) => { const out=[]; let n=0; for (const q of list) { const a = await ask(q); n++; await t.snap(`n-${tag}-${n}`); out.push(`${n}. ${q} => ${a}`); } return out.join('\n'); };
-const a = await run(['buy sol $600 in 3 steps from 59 to 57 stop 55','buy sol $600 at 58 stop 55','long sol $600 stop 55'],'d');
-await ask('buy sol $600 in 3 steps from 59 to 57 stop 55');
+const a = await run(['long sol $600 at 58 stop 55','long btc 5000 stop 2%'],'e');
 await page.getByRole('button',{name:/^Review/}).first().click(); await t.draws?.(10);
-await t.snap('n-d-review');
+await t.snap('n-e-review');
 const b=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-return a+'\nREVIEW: '+b.slice(-1500);
+return a+'\nREVIEW: '+b.slice(-1300);
