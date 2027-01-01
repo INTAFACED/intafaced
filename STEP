@@ -1,0 +1,3 @@
+await t.snap('home');
+await t.go('/money'); await t.snap('money');
+console.log((await page.locator('body').innerText()).slice(0,3500));
