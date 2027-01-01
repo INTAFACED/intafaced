@@ -1,7 +1,5 @@
 const body=async(p)=>(await p.locator('body').innerText()).replace(/\n+/g,' | ');
-const card=pp.getByText('Card •• 67F7').first(); await card.click(); await pp.waitForTimeout(1200);
-print('CHOSEN', (await body(pp)).slice(0,500)); await pp.screenshot({path: kit.here.out+'/card-chosen.png'});
-const b=pp.getByRole('button',{name:/Hold to pay/}).first(); await b.scrollIntoViewIfNeeded(); const r=await b.boundingBox();
-const t0=Date.now(); await pp.mouse.move(r.x+r.width/2,r.y+r.height/2); await pp.mouse.down(); await pp.waitForTimeout(2300); await pp.mouse.up();
-let last=''; for(let i=0;i<40;i++){ const s=(await body(pp)).slice(0,420); if(s!==last){print(((Date.now()-t0)/1000).toFixed(1)+'s', s); last=s;} if(/Paid|declin|refus|Not paid/i.test(s)) break; await pp.waitForTimeout(700);}
-await pp.screenshot({path: kit.here.out+'/card-paid.png'}); print('SHOP', (await body(sp)).slice(0,600)); await sp.screenshot({path: kit.here.out+'/card-shop.png'});
+const ctl=async(p)=>(await p.getByRole('button').or(p.getByRole('link')).or(p.getByRole('textbox')).or(p.getByRole('switch')).evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.getAttribute('placeholder')||'').replace(/\n/g,' ').slice(0,60)))).join(' ; ');
+await pp.goto(new URL('/my/card/wallet', page.url()).href); await pp.waitForTimeout(5000);
+print('CARD', (await body(pp)).slice(0,900)); print(await ctl(pp)); await pp.screenshot({path: kit.here.out+'/card-room.png', fullPage:true});
+print('SHOP', (await body(sp)).slice(300,1100)); print(await ctl(sp)); await sp.screenshot({path: kit.here.out+'/card-shop.png'});
