@@ -1,5 +1,6 @@
 const m=mm.t; const out=[];
-const sw=m.page.getByRole('switch',{name:/Others can find me/}); out.push('found-by-name switch: '+await sw.getAttribute('aria-checked').catch(()=>'?')+' / '+await sw.isChecked().catch(()=>'?'));
-await m.page.getByRole('button',{name:/^Your wallet 0x/}).click(); await new Promise(r=>setTimeout(r,4000));
-await m.snap('k11-yourwallet'); out.push(JSON.stringify(await kit.pressable(m.page)).slice(-900));
+await m.page.getByRole('button',{name:'MetaMask Connect'}).click(); await new Promise(r=>setTimeout(r,6000));
+for(let i=0;i<5;i++){ const a=await mm.asks().catch(()=>null); if(!a) break; out.push('ask: '+String(a).slice(0,120)); await mm.yes().catch(e=>out.push(String(e.message).slice(0,80))); await new Promise(r=>setTimeout(r,5000)); }
+await m.snap('k12-connected'); out.push(JSON.stringify(await kit.pressable(m.page)).slice(-600));
+out.push(((await m.page.locator('body').innerText()).match(/[^\n]*MetaMask[^\n]*/g)||[]).join(' | '));
 return out.join('\n');
