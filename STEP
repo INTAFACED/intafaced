@@ -1,5 +1,6 @@
 const p = await open('phone');
-await p.page.getByRole('button', { name: 'Allow trading' }).click();
-await p.page.waitForTimeout(5000);
-await p.snap('p10-after-allow');
-return [(await p.page.locator('dialog, [role=dialog]').last().innerText().catch(()=>'')).slice(0,300), await kit.pressable(p.page).then(x=>String(x).slice(-300))]
+const hold = async (name) => { const b = p.page.getByRole('button', { name }).first(); const r = await b.boundingBox(); await p.page.mouse.move(r.x + r.width/2, r.y + r.height/2); await p.page.mouse.down(); await p.page.waitForTimeout(2300); await p.page.mouse.up(); };
+await hold('Hold to long BTC');
+await p.page.waitForTimeout(8000);
+await p.snap('p11-filled');
+return [(await p.page.locator('dialog, [role=dialog]').last().innerText().catch(()=>'')).slice(0,600), await kit.pressable(p.page).then(x=>String(x).slice(-400))]
