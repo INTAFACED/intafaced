@@ -1,6 +1,8 @@
 const pg = P.page;
-await pg.getByRole('button', { name: 'Somebody else has my main key' }).last().click(); await pg.waitForTimeout(6000);
+const keys = await pg.evaluate(() => Object.keys(localStorage).map((k) => k.replace(/0x[0-9a-fA-F]{4,}/g, '0x…').replace(/[0-9a-f-]{20,}/g, '…')).filter((k) => /key|draft|setup|recover|claim|lost|stolen/i.test(k)));
+const creds = (await P.cdp.send('WebAuthn.getCredentials', { authenticatorId: P.authId })).credentials.length;
+await pg.getByRole('button', { name: 'Connect main key' }).last().click(); await pg.waitForTimeout(7000);
+await P.snap('stolen-connected');
 const a = (await sheet(P, 'Somebody else has my main key\n')).slice(0, 900);
 const btns = (await pg.getByRole('button').filter({ visible: true }).allInnerTexts()).slice(-5);
-await P.snap('stolen-takeover');
-return { a, btns };
+return { keys, creds, a, btns };
