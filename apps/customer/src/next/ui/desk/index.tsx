@@ -454,19 +454,7 @@ function Top() {
         <img src={mark} alt="" />
         {says ? 'Home' : <span role="tooltip">Home</span>}
       </button>
-      <nav>
-        {recorded ? (
-          <recorded.Bar now={recorded} />
-        ) : (
-          <>
-            <DeskBar />
-            <button data-goes="markets" onClick={() => go('markets')}>
-              <Icon name="markets" size={13} />
-              Markets
-            </button>
-          </>
-        )}
-      </nav>
+      <nav>{recorded ? <recorded.Bar now={recorded} /> : <DeskBar />}</nav>
       <button
         className="search"
         aria-label="Search"
