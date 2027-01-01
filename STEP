@@ -1,3 +1,4 @@
-// firm signs in and pays a list
-const p = page; await p.getByRole('textbox', { name: /^Name of the firm/ }).fill('Walk Firm'); await press(p, 'Sign in with this wallet'); await kit.wait(2500); print('1', await sq(p, 900)); const d = p.locator('[role=dialog], dialog[open]').filter({ visible: true }); if (await d.count()) { print(await d.last().locator('button').allInnerTexts()); await d.last().locator('button').last().click(); await kit.wait(3000); }
-await kit.wait(2000); print('2', p.url(), await sq(p, 2500)); print(await kit.pressable(p)); await t.snap('firm');
+const p = page; const A1 = '0x52908400098527886E0F7030069857D2E4169EE7', A2 = '0x8617E340B3D01FA5F11F6F4090FD50E238070D31', bad = '0x8617E340B3D01FA5F11F6F4090FD50E238070d31';
+await p.getByRole('textbox', { name: 'Title' }).fill('Jan wages');
+await p.getByRole('textbox', { name: 'The list' }).fill(`name,address,reference,amount\nAda,${A1},jan-1,1.250\nBram,${bad},jan-2,61.80\nCleo,${A1},jan-1,10.00\nDan,0x123,jan-4,5\nEve,${A2},jan-5,600.00`);
+await press(p, 'Check the list'); await kit.wait(2500); print('BAD LIST', await sq(p, 3000)); print(await kit.pressable(p)); await t.snap('badlist');
