@@ -1,6 +1,5 @@
-globalThis.B='https://app.local-test.invalid';
-globalThis.two = await kit.another('laptop','second'); print(Object.keys(two).join(',').slice(0,200));
-print('out', JSON.stringify(await t.out(500)));
-await two.page.goto(B+'/home'); await two.page.waitForTimeout(3000);
-await two.page.goto(B+'/my/card'); await two.page.waitForTimeout(4000); print('TWO '+(await two.page.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,900));
-await page.goto(B+'/my/card'); await page.waitForTimeout(5000); print('ONE '+(await page.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,1500));
+globalThis.txt=async(P,n=900)=>(await P.evaluate(()=>{const v=[...document.querySelectorAll('input')].filter(e=>e.offsetParent).map(e=>'['+(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.name)+'='+e.value+']').join(' ');return document.body.innerText+' '+v})).replace(/\n+/g,' | ').slice(0,n);
+globalThis.C=(P)=>P.getByRole('region',{name:'More cards'}).or(P.locator('.cd-more')).first();
+await two.page.goto(B+'/home'); await two.page.waitForTimeout(1500); await two.page.getByRole('button',{name:/Your account/}).first().click(); await two.page.waitForTimeout(2500); print('ACC '+await txt(two.page,2500));
+await btnc(page,'Share a card'); async function btnc(P,n){await P.getByRole('button',{name:n,exact:true}).first().click({timeout:8000}); await P.waitForTimeout(1200);}
+print('FORM '+(await C(page).innerText()).replace(/\n+/g,' | ')); await t.snap('share-form');
