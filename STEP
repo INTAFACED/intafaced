@@ -1,4 +1,6 @@
 const p = t.page;
-await t.snap('k-oc-now');
-const b = await p.locator('body').innerText();
-return b.slice(b.indexOf('Buy / Long')-200, b.indexOf('Buy / Long')+500).replace(/\n+/g,' | ');
+await p.getByText('Limit',{exact:true}).first().click(); await p.waitForTimeout(700);
+const names = await p.locator('input:visible').evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||'').replace(/\s+/g,' ')+'='+e.value));
+const inp = p.locator('input:visible[type=text], input:visible:not([type])');
+const n = await inp.count();
+return JSON.stringify(names) + ' n=' + n;
