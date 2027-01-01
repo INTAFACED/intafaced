@@ -286,12 +286,14 @@ async function live({ n, kind, plan, at, cash }) {
   if (kind === 'out' && n % 2 === 0) await person.takeOut(cash);
   if (kind !== 'busy') return;
   // In and out again all day, with a stop each time, also while things break.
+  // Whoever gets no answer stays, and presses again the next time.
+  const or = (before) => (err) => (tell({ trouble: err.message, owner: person.owner }), before);
   for (let held = open; going;) {
     await pause(15_000);
     if (!going) break;
-    if (held) await person.close(held);
+    if (held) held = await person.close(held).then(({ outcome }) => (outcome?.accepted ? null : held), or(held));
     await pause(5_000);
-    if (going) held = await person.enter(plan).catch((err) => (tell({ trouble: err.message, owner: person.owner }), null));
+    if (going && !held) held = await person.enter(plan).catch(or(null));
   }
 }
 

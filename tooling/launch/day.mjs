@@ -610,7 +610,10 @@ async function ourFee({ got, head, note, fail }) {
     fail(`the ledger is off by ${off} ${asset}`);
   const from = new Date(Date.now()).toISOString().slice(0, 10);
   let closed = await there(`/desk/v1/desks/${head.id}/close-today`, {}, { key: head.key });
-  for (let tries = 0; closed.state !== 'closed' && tries < 180; tries += 1) {
+  // An order that got no answer when the machine was lost is waited for, and the desk says until when: a quarter of an hour.
+  const pressed = Date.now();
+  if (closed.state !== 'closed') note(`the leader closes their day, and it waits: "${closed.words}"`);
+  while (closed.state !== 'closed' && Date.now() - pressed < 25 * 60_000) {
     await pause(5_000);
     closed = await there(
       `/desk/v1/desks/${head.id}/statement?from=${from}&to=${new Date(Date.parse(from) + 86_400_000).toISOString().slice(0, 10)}`,
@@ -618,12 +621,27 @@ async function ourFee({ got, head, note, fail }) {
       { key: head.key },
     );
   }
-  if (closed.state !== 'closed') return fail(`the leader's day does not close: ${closed.words}`);
+  if (closed.state !== 'closed') {
+    for (const text of [
+      `SELECT state, settled, size_unsure, placed_elsewhere, signed_body IS NULL, count(*) FROM partner_desk.order_intents GROUP BY 1, 2, 3, 4, 5`,
+      `SELECT min(agreed_to_ms), max(agreed_to_ms), count(*) FROM partner_desk.accounts`,
+      `SELECT period, state, by_hand FROM partner_desk.statements`,
+    ])
+      console.log(
+        sql(text)
+          .map((one) => one.join(' '))
+          .join('\n'),
+      );
+    console.log(compose(['logs', '--no-log-prefix', '--tail', '40', 'svc-partner-desk']).stdout);
+    return fail(`the leader's day does not close: ${closed.words}`);
+  }
   if (units(closed.earned) !== theirs)
-    fail(`the exchange gave the leader ${dollars(theirs)}, and their statement says ${closed.earned}: ${closed.words}`);
+    fail(
+      `the exchange gave the leader ${dollars(theirs)}, and their statement says ${closed.earned} earned and ${closed.recipients[0]?.credited} credited (${closed.result}): ${closed.words}`,
+    );
   else
     note(
-      `the leader's statement says ${dollars(theirs)}, exactly what the exchange gave them (${closed.result}); ours and theirs together are the whole fee of ${dollars(whole)}`,
+      `the leader's statement says ${dollars(theirs)}, exactly what the exchange gave them (${closed.result}), ${s(Date.now() - pressed)} after they closed their day; ours and theirs together are the whole fee of ${dollars(whole)}`,
     );
 }
 
