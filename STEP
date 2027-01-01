@@ -1,3 +1,3 @@
 t = await open('phone'); page = t.page;
-const f = page.getByRole('textbox', { name: 'Pay to' }); await f.fill('0x1111111111111111111111111111111111111111'); await f.press('Enter'); await page.waitForTimeout(3500); await t.snap('g5-to');
-print((await page.locator('body').ariaSnapshot()).split('\n').filter(l => /textbox|radio|tab |button "/i.test(l)).slice(-16).join('\n'));
+await page.getByRole('button', { name: 'ETH', exact: true }).click(); await page.getByRole('textbox', { name: 'Amount' }).fill('0.0003'); await page.waitForTimeout(8000); await t.snap('g6-amount');
+await page.getByRole('button', { name: 'Review', exact: true }).last().click(); await page.waitForTimeout(8000); await t.snap('g7-review');
