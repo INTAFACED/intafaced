@@ -1,0 +1,8 @@
+globalThis.fing = async (pg, pts, { rest = 0, step = 16, up = true } = {}) => { const c = await pg.context().newCDPSession(pg); const P=(x,y)=>[{x,y}]; await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:P(...pts[0])}); if (rest) await kit.wait(rest); for (let i=1;i<pts.length;i++){ const [a,b]=[pts[i-1],pts[i]]; for(let k=1;k<=8;k++){ await c.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:P(a[0]+(b[0]-a[0])*k/8,a[1]+(b[1]-a[1])*k/8)}); await kit.wait(step);} } if (up) await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}); return c; };
+t = await home('laptop'); print(await t.long('BTC', 3000, { stop: 58500, target: 61500 })); print(await t.book());
+t = await home('phone'); const pg = t.page; await pg.goto('/coin/BTC'); await t.settle(); await kit.wait(1500);
+await pg.setViewportSize({width:844,height:390}); await kit.wait(2500); await t.snap('a-1-lies');
+await pg.getByRole('button',{name:'Draw',exact:true}).tap(); await kit.wait(1500); await t.snap('a-2-row');
+await pg.getByRole('button',{name:'Line',exact:true}).tap(); await kit.wait(300);
+const r = await pg.locator('.study').boundingBox(); print(JSON.stringify(r));
+const c = await fing(pg, [[r.x+120,r.y+220],[r.x+380,r.y+110]], {up:false}); await kit.wait(300); await t.snap('a-3-pull'); await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}); await kit.wait(500); await t.snap('a-4-drawn');
