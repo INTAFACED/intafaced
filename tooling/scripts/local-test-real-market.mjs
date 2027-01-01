@@ -80,6 +80,10 @@ const STOCKS = [
 ];
 const DEXS = { '': OWN, xyz: STOCKS };
 
+/** LOOK ONLY, never for main: everything falls by the hour, these less than BTC. ADA's volume rises only in the hour this exchange began. */
+const FALLS = { BTC: 0.006, ETH: 0.005, SOL: 0.004, LINK: 0.003, ADA: 0.0055 };
+const RISING = ['ETH', 'SOL', 'LINK'];
+
 const stepOf = (price) => 10 ** (Math.floor(Math.log10(price)) - 4);
 /** External: a price has at most five leading figures. */
 const text = (price) => String(Number(price.toPrecision(5)));
@@ -111,6 +115,7 @@ export function testRealMarket({ now = Date.now } = {}) {
     const from = moved[0]?.before ?? price;
     const age = Math.max(0, now() - at) / DAY;
     if (age === 0) return from;
+    if (FALLS[coin]) return from * (1 + FALLS[coin] * Math.min(age * 24, 400));
     if (isStock) {
       const s = rank - OWN.length;
       const phase = 0.7 + s * 1.1;
@@ -165,6 +170,11 @@ export function testRealMarket({ now = Date.now } = {}) {
     const side = (way) => Array.from({ length: 20 }, (_, i) => ({ px: text(price + way * (i + 1) * step), sz: size, n: 1 }));
     return { coin, time: now(), levels: [side(-1), side(1)] };
   };
+  const busy = (coin, t) => {
+    const hour = Math.floor(t / HOUR);
+    if (RISING.includes(coin)) return Math.max(1, 200 + hour - Math.floor(born / HOUR));
+    return coin === 'ADA' && hour >= Math.floor(born / HOUR) ? 3 : 1;
+  };
   const candles = ({ coin, interval, startTime, endTime }) => {
     const length = LENGTHS[interval];
     if (!length || !coins.has(coin)) return [];
@@ -175,7 +185,7 @@ export function testRealMarket({ now = Date.now } = {}) {
       const [open, close] = [priceAt(coin, t), priceAt(coin, Math.min(now(), t + length - 1))];
       const [high, low] = [Math.max(open, close) * 1.002, Math.min(open, close) * 0.998];
       const [o, h, l, c] = [open, high, low, close].map(text);
-      bars.push({ t, T: t + length - 1, s: coin, i: interval, o, h, l, c, v: String(length / MINUTE), n: 3 });
+      bars.push({ t, T: t + length - 1, s: coin, i: interval, o, h, l, c, v: String((length / MINUTE) * busy(coin, t)), n: 3 });
     }
     return bars.slice(-MOST_BARS);
   };
