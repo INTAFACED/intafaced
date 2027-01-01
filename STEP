@@ -1,10 +1,6 @@
-const a = globalThis.all, { friend, shop, text, hold, owner, rio, shopName } = a;
-const act = async (s) => { await s.page.getByRole('button', { name: 'Activity', exact: true }).first().click(); await kit.wait(5000); return (await text(s)).slice(0, 1200); };
-print('BEFORE owner', s1(await act(t))); print('BEFORE friend', s1(await act(friend)));
-function s1(x) { return x.replace(/^.*?Desk /, ''); }
-await hold(shop, /Hold to refund \$7\.25/); await kit.wait(15000);
-print('SHOP', s1(await text(shop)).slice(0, 500));
-for (const s of [t, friend]) { await s.page.reload(); await kit.wait(5000); }
-const [o, f] = [s1(await act(t)), s1(await act(friend))];
-print('AFTER owner', o); print('AFTER friend', f);
-print(await t.snap('owner-activity'), await friend.snap('activity'), 'url', page.url(), friend.page.url());
+const a = globalThis.all, { friend, shop, text } = a;
+print(page.url(), (await text(t)).slice(0, 200));
+for (const s of [t, friend]) { await s.page.goto('/home'); await kit.wait(4000);
+  const l = s.page.getByRole('link', { name: /^Activity/ }).or(s.page.getByRole('button', { name: /^Activity/ })); print(await l.count());
+  await l.first().click(); await kit.wait(5000); print(s === t ? 'OWNER' : 'FRIEND', s.page.url(), (await text(s)).slice(0, 1300)); }
+print('SHOP', (await text(shop)).slice(0, 260));
