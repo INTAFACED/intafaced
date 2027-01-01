@@ -6,6 +6,7 @@ import { Icon, usePlug, useShell } from '../core';
 import { useWatchedScans, watchOf } from './scan-watch';
 import {
   alike,
+  SCAN_ALERT,
   amountOf,
   called,
   conditionWords,
@@ -235,8 +236,8 @@ function Choices({ set, scan, tally, take, close }: Props & { close: () => void 
                   type="button"
                   className="tool"
                   aria-pressed={!!watchOf(watched, one)}
-                  aria-label={`Tell me when a market newly matches ${one.name}`}
-                  title={watchOf(watched, one) ? 'Stop telling me of new matches' : 'Tell me of new matches, also with the app closed'}
+                  aria-label={`New match alerts for ${one.name}`}
+                  title={watchOf(watched, one) ? 'Turn off match alerts' : SCAN_ALERT}
                   onClick={() => {
                     if (current(one)) void bell(one, !watchOf(watched, one));
                   }}

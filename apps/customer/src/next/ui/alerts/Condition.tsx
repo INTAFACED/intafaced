@@ -259,7 +259,7 @@ export function Condition({ plug, market, first, edits, done, waits, close }: Co
       }}
     >
       <div className="cond-row">
-        <Select label="What it follows" value={keyOf(d.what)} change={(key) => put(follow(d, key))}>
+        <Select label="Alert metric" value={keyOf(d.what)} change={(key) => put(follow(d, key))}>
           {FOLLOWS.map((group) => (
             <optgroup key={group.name} label={group.name}>
               {group.of.map(([key, name]) => (
