@@ -1,6 +1,4 @@
 t = await open('phone');
-const ask = async (q) => { await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(400); await t.ask(q); await t.draws?.(6);
-  return await t.page.evaluate(()=>{ const i=[...document.querySelectorAll('input,textarea')].find(i=>i.offsetParent!==null&&i.value); let e=i; if(!e) return '(no field)';
-    while(e.parentElement && e.parentElement!==document.body && (e.innerText||'').trim().length<25) e=e.parentElement; return (e.innerText||'').replace(/\n+/g,' | ').slice(0,550); }); };
-const run = async (list, tag) => { const out=[]; let n=0; for (const q of list) { const a = await ask(q); n++; await t.snap(`n-${tag}-${n}`); out.push(`${n}. ${q} => ${a}`); } return out.join('\n'); };
-return await run(['my trades today','which trade has no stop','unprotected trades','what happened overnight','should i buy btc','is now a good time to buy btc','can i still pay my rent if all my stops hit','what bills are due','when is my rent due','bills','how much funding do i pay on eth','eth on the 1h','move 500 to savings','support level btc','sell everything','long btc 1000 and sell half at 70000','can i afford my rent'],'pb');
+await t.page.keyboard.press('Escape'); await t.draws?.(10);
+await t.snap('n-ph-home');
+return await t.page.evaluate(()=>[...document.querySelectorAll('*')].filter(e=>e.children.length===0||/^Long/.test(e.innerText||'')).filter(e=>/\$\d/.test(e.textContent||'')&&e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).textOverflow==='ellipsis').map(e=>e.textContent+' '+e.clientWidth+'/'+e.scrollWidth).join('; '));
