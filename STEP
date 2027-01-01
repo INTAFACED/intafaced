@@ -1,5 +1,7 @@
 const P = globalThis.ph.page, T = globalThis.ph;
-const see = async (name, k = 900) => { await P.waitForTimeout(1500); await T.snap(name); print(`--- ${name} ${P.url()}`); print(await kit.pressable(P).then((x) => String(x).slice(0, k))); };
-await P.getByRole('textbox', { name: 'Risk' }).filter({ visible: true }).first().fill('50'); await see('11-risk');
-await P.getByRole('button', { name: 'Review' }).filter({ visible: true }).last().tap(); await see('12-review', 1500);
-print((await kit.squash(P.getByRole('dialog').last())).slice(0, 1500));
+const see = async (name, k = 500) => { await P.waitForTimeout(1200); await T.snap(name); print(`--- ${name} ${P.url()}`); print(await kit.pressable(P).then((x) => String(x).slice(0, k))); };
+const b = Date.now(); await P.getByRole('button', { name: /^Allow trading/ }).filter({ visible: true }).last().tap(); await see('13-allowed');
+const go = P.getByRole('button', { name: /hold|long|confirm/i }).filter({ visible: true }).last(); print(await go.innerText(), Date.now() - b);
+const r = await go.boundingBox(); const c = await T.ctx.newCDPSession(P); const pt = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pt] }); await P.waitForTimeout(2200); await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+await P.waitForTimeout(3000); await see('14-sent'); print((await kit.squash(P.getByRole('dialog').last())).slice(0, 700));
