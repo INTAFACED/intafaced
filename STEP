@@ -1,8 +1,7 @@
-await page.bringToFront();
-const b = page.getByRole('button',{name:/Hold to try it again/}); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(4000); await page.mouse.up();
-await page.waitForTimeout(20000);
-await nina.page.reload(); await nina.page.waitForTimeout(6000);
-for (const [n,p] of [['one',page],['two',two],['nina',nina.page]]) print(n+': '+(await p.locator('body').innerText()).replace(/\n+/g,' · ').slice(80,560));
-await two.bringToFront();
-await two.getByRole('button',{name:/Look at it again/}).click(); await two.waitForTimeout(3000);
-print('two again: '+(await two.locator('body').innerText()).replace(/\n+/g,' · ').slice(80,800));
+const { execSync } = await import('node:child_process');
+print(execSync("ps -eo args | grep -iE 'anvil|onchain-desk' | grep -v grep | cut -c1-220 | head -8").toString());
+await two.close();
+await page.goto(`${kit.PUBLIC}/money`); await page.waitForTimeout(5000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,1800));
+print(await page.locator('a[href]').evaluateAll(a=>[...new Set(a.map(x=>x.getAttribute('href')))].join(' ')));
+await t.snap('money');
