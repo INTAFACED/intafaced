@@ -1,0 +1,18 @@
+const line = async (p) => (await p.locator('body').innerText()).match(/.*(would close your trade|from liquidation|be confirmed|right now).*/gi)?.join(' | ') ?? 'quiet';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const t0 = Date.now(); const s = () => Math.round((Date.now() - t0) / 1000);
+const putOff = async (one, name) => { const later = one.page.getByRole('button', { name: 'Later', exact: true }).filter({ visible: true }); await sleep(3000); for (let i = 0; i < 5 && (await later.count()); i++) { print(`+${s()}s ${name} Later on: ${await line(one.page)}`); if (one.size === 'phone') await later.first().tap(); else await later.first().click(); await sleep(1200); } print(`+${s()}s ${name}: ${await line(one.page)}`); };
+const watch = (one, name) => { let on = true; const w = (async () => { let was = null; while (on) { const now = (await line(one.page)).replace(/, costing.*/, ''); if (now !== was) print(`+${s()}s ${name}: ${now}`); was = now; await sleep(200); } })(); return async () => { on = false; await w; }; };
+await t.long('SOL', 38000, { stop: false, leverage: 10 }); await t.long('ETH', 46000, { stop: false, leverage: 10 });
+await t.go('/home');
+const ph = await home('phone');
+const [one, other] = 'phone' === 'phone' ? [ph, t] : [t, ph];
+await one.go('/home'); await putOff(one, 'phone');
+const end = watch(one, 'phone');
+await other.long('BTC', 100, { stop: false }); print('+' + s() + 's BTC bought on the other page');
+await sleep(12000);
+const h = await one.holdBack('orders/open', { fail: 503 });
+await other.long('BTC', 100, { stop: false }); print('+' + s() + 's BTC bought again, and the open orders can not be read for a moment');
+await sleep(6000); await h.letGo(); print('+' + s() + 's open orders answer again');
+await sleep(12000); await end();
+print(await one.snap('held'));
