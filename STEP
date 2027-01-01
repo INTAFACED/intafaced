@@ -1,10 +1,12 @@
-await page.getByRole('button', { name: /^Allow stops/ }).click({ timeout: 10000 });
-const rev = page.getByRole('button', { name: /^Review\b/, disabled: false });
-for (let i = 0; i < 40 && !(await rev.isVisible()); i++) { const a = page.getByRole('button', { name: /^(Allow|Agree)/ }).first(); if (await a.isVisible()) await a.click().catch(() => {}); await page.waitForTimeout(500); }
-await rev.click({ timeout: 10000 });
-const hold = page.getByRole('button', { name: /^Hold to set the stop/i });
-await hold.click({ delay: 1300, timeout: 20000 });
-await page.waitForTimeout(3000);
+const list = async () => page.evaluate(async () => { const r = await fetch('/api/v1/venue/spot-orders?owner=' + (window.__o ?? ''), { credentials: 'include' }); return r.status; }).catch((e) => String(e));
+print('user is', typeof user, typeof user === 'string' ? user.length : Object.keys(user ?? {}));
 await t.snap('4-stop-stands');
-const acct = { venueId: 'practice', owner: user().wallet ?? user().address ?? '', subAccount: null };
-print(Object.keys(user()));
+const at = (type, more) => fetch(kit.here?.exchange ? kit.here.exchange + type : '', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(more) });
+print(typeof kit.here, typeof kit.venueMoney);
+await kit.depth('SOL', 50);
+await kit.price('SOL', 139);
+await page.waitForTimeout(3000);
+await page.goto('/coin/SOL').catch(() => {});
+await page.waitForTimeout(3000);
+await t.snap('5-part-sold');
+print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1500));
