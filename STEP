@@ -1,9 +1,8 @@
-await page.getByRole('link',{name:'Desk'}).or(page.getByRole('button',{name:'Desk'})).first().click(); await page.waitForTimeout(6000);
-await t.snap('z-desk-morning');
+await page.getByText('Home', {exact:true}).first().click(); await page.waitForTimeout(5000);
 const txt = await page.locator('body').innerText();
-const strip = txt.match(/[^\n]*away[^\n]*(\n[^\n]*){0,8}/)?.[0];
-const ph = await page.getByRole('combobox').first().getAttribute('placeholder').catch(()=>null);
-const row = page.getByRole('button',{name:/What if I.d done it differently/}).filter({visible:true});
-const n = await row.count();
-if (n) { await row.first().click(); await page.waitForTimeout(6000); await t.snap('z-desk-replay'); }
-return { strip, ph, searchText: txt.match(/Set up my morning|Same morning as last time|Am I safe\?/g), n, url: page.url(), after: (await page.locator('body').innerText()).slice(0,600) };
+await page.getByRole('combobox',{name:'Search or say what to do'}).first().click(); await page.waitForTimeout(1200);
+await t.snap('za-morning-list');
+const list = (await page.getByRole('option').allInnerTexts()).filter(x=>x.trim());
+await page.getByRole('option',{name:/Set up my morning/}).first().click(); await page.waitForTimeout(4000);
+await t.snap('zb-morning-page');
+return { since: txt.match(/Since you left[^\n]*(\n[^\n]*){0,8}/)?.[0], list, page: (await page.locator('body').innerText()).slice(0,900) };
