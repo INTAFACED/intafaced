@@ -1,5 +1,5 @@
 import { incomingBook } from './incoming.mjs';
-import { RUPIAH_PER_DOLLAR, isClosed, readShopCode, sampleCodes, shopOf } from './shops.mjs';
+import { RUPIAH_PER_DOLLAR, fits, isClosed, readShopCode, sampleCodes, shopOf } from './shops.mjs';
 import { refundBook } from './refunds.mjs';
 import { dateOf, dayOf, rupiahBook } from './rupiah.mjs';
 import { tillBook } from './tills.mjs';
@@ -109,8 +109,7 @@ export function bankBook(db, clock) {
     // Asked before the customer's dollars move. What is short here is never sent.
     if (q?.op === 'hold') {
       const shop = valid(q.ref) ? readCode(q.code) : null;
-      if (!shop || typeof q.minor !== 'string' || !/^[1-9]\d{0,11}$/.test(q.minor) || (shop.minor !== null && shop.minor !== q.minor))
-        return null;
+      if (!shop || typeof q.minor !== 'string' || !/^[1-9]\d{0,11}$/.test(q.minor) || !fits(shop, q.minor)) return null;
       return atomic(() => rupiah.hold(q.ref, q.minor));
     }
     if (q?.op === 'release' && valid(q.ref))
@@ -150,7 +149,8 @@ export function bankBook(db, clock) {
       const price = quote(target, q);
       if (!price || !target) return null;
       const said = { ...price, perDollar: String(target.perDollar) };
-      return atTill(q.token) ? atomic(() => ({ ...said, enough: rupiah.enough(q.minor) })) : said;
+      // `margin`: whether this partner lets us keep a part of what a guest pays. One that says nothing doesn't.
+      return atTill(q.token) ? atomic(() => ({ ...said, enough: rupiah.enough(q.minor), margin: 'allowed' })) : said;
     }
     if (q?.op === 'lookup')
       return atomic(() => {
@@ -185,7 +185,7 @@ export function bankBook(db, clock) {
     const shop = terms && atTill(terms.token) ? readCode(q.code) : null;
     if (shop || (terms && atTill(terms.token))) {
       // The code says who is paid and how much. Nobody who passes it on can change either.
-      if (shop?.token !== terms.token || (shop.minor !== null && shop.minor !== terms.minor)) return null;
+      if (shop?.token !== terms.token || !fits(shop, terms.minor)) return null;
       terms.code = q.code;
     } else if (q.code !== undefined) return null;
     if (!terms || terms.currency !== q.currency || terms.debit !== q.debit || terms.fee !== q.fee) return null;

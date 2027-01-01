@@ -1,7 +1,7 @@
 /** Get paid on the phone: the same room, one pane under the other, and what a thumb holds. */
 import { useContext, type JSX } from 'react';
 import type { GetPaidPart } from '../../../plug/rooms/get-paid.ts';
-import { HouseIs, useKnown } from '../../columns/kit.tsx';
+import { HouseIs, useKnown, useSomeRead } from '../../columns/kit.tsx';
 import { Hold as Held } from '../../glass/hold.tsx';
 import { useOpens } from '../../phone/opens.ts';
 import { Pane } from '../../phone/pool.tsx';
@@ -28,7 +28,7 @@ const Hold: Here['Hold'] = ({ off, go, children }) => (
 export function GetPaidPhone({ plug, engine, at, to, door }: ScreenProps<GetPaidPart>): JSX.Element {
   const open = useOpens(),
     { leave } = useContext(HouseIs),
-    rooms = useKnown(plug.more?.rooms) ?? [];
+    rooms = useSomeRead(plug.more?.rooms);
   return (
     <Room
       engine={engine}

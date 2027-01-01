@@ -11,7 +11,7 @@ use crate::{
 use service_kit::money::Amount;
 
 /// So long the person gets exactly the dollars they paid, whatever the rate does.
-const DAYS: i64 = 7;
+pub(super) const DAYS: i64 = 7;
 pub(super) const REFUNDS: &str = "SELECT user_id,id::text,sale::text,minor,refused_ms IS NOT NULL,gave_ms,ref::text,paid::text,cents FROM bank.shop_refunds";
 const OPEN: &str = "refused_ms IS NULL AND back_ms IS NULL";
 
@@ -86,12 +86,16 @@ impl Bank {
             }
             let sums = tx
                 .query_one(
-                    "SELECT COALESCE(sum(minor),0)::int8,COALESCE(sum(cents),0)::int8 FROM bank.shop_refunds
+                    "SELECT COALESCE(sum(minor),0)::int8,COALESCE(sum(cents),0)::int8,COALESCE(bool_or(new_guest),false) FROM bank.shop_refunds
                      WHERE user_id=$1 AND sale=$2::text::uuid AND refused_ms IS NULL",
                     &[&user, &sale],
                 )
                 .map_err(|e| pg(&e))?;
             let (before, returned): (i64, i64) = (sums.get(0), sums.get(1));
+            // Taken after those seven days, so only a clock that went back could ask this.
+            if sums.get(2) {
+                return Err(invalid());
+            }
             if minor > whole - before {
                 return Err(no(format!(
                     "Only {} of this sale can still go back.",

@@ -294,9 +294,11 @@ export class HyperliquidMarketStream {
   }
 
   untilLive(body: Record<string, Json>): Promise<void> | null {
-    if (this.account !== null) return null;
-    const of = subscriptionOf(body);
-    const sub = of === null ? undefined : this.subs.get(of.key);
+    const asked = this.account?.asked(body) ?? null;
+    // Everything else of an account can be asked for at once.
+    if (this.account !== null && asked?.own.type !== 'twapStates') return null;
+    const key = asked === null ? subscriptionOf(body)?.key : accountKey(asked.own);
+    const sub = key === undefined ? undefined : this.subs.get(key);
     const type = sub?.subscription.type;
     if (!sub) return null;
     const now = this.now();
@@ -304,6 +306,8 @@ export class HyperliquidMarketStream {
       if (sub.book === null || !this.socketHealthy(now)) return null;
       this.renew(sub, now);
       if (this.subs.get(sub.key) !== sub) return null;
+    } else if (asked !== null) {
+      if (this.account?.answer(asked, now) !== undefined) return null;
     } else if (type === 'candle' ? sub.liveSinceMs !== null : type !== 'trades' || sub.trades !== null) return null;
     if (now - sub.subscribedMs >= LIVE_WAIT_MS) return null;
     return new Promise((resolve) => {
@@ -821,6 +825,8 @@ export class HyperliquidMarketStream {
       }
       default:
         this.account?.hear(message.channel, payload, now);
+        if (message.channel === 'twapStates')
+          this.release(accountSubscriptionKey(isObj(payload) ? { ...payload, type: 'twapStates' } : null) ?? '');
     }
   }
 

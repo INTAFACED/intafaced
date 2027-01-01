@@ -12,7 +12,7 @@ import { letAllGo, nowBy, stopIns } from './moves.js';
 import { pictureOf } from './holding.js';
 import { signedBy } from './network.js';
 import type { Who } from './people.js';
-import { overviewOf } from './views.js';
+import { overviewFor, overviewOf } from './views.js';
 
 const DAY = 86_400n;
 /** Whoever has the words needs this long at most to sign them. */
@@ -139,9 +139,13 @@ const stopWords = (app: App, row: PlanRow): ToSign[] =>
   row.stop_signature === null ? [{ part: 'stop', typedData: stopTypedData(app.network.here, row.wallet, row.number) }] : [];
 const notOn = () => new Refusal('savings.not_on', 'Your savings aren’t on.');
 
-/** Off at once. What is inside comes back by itself, and what they sign afterwards holds even without us. */
+/**
+ * Off at once. What is inside comes back by itself, and what they sign afterwards holds even without us. Both are for the wallet their savings lie at, also
+ * when they have another one since.
+ */
 export async function off(app: App, who: Who): Promise<{ toSign: ToSign[]; overview: Overview }> {
-  const person = await app.people.me(who);
+  const holder = await app.people.mine(who);
+  const { person } = holder;
   const { row, stopped } = await transact(app.sql, async (tx) => {
     await onePersonAtATime(tx, person.user_id);
     const now = await planNow(tx, person.user_id);
@@ -151,15 +155,16 @@ export async function off(app: App, who: Who): Promise<{ toSign: ToSign[]; overv
   });
   await letAllGo(app, stopped);
   app.hurry();
-  return { toSign: stopWords(app, row), overview: await overviewOf(app, person) };
+  return { toSign: stopWords(app, row), overview: await overviewFor(app, holder) };
 }
 export async function signOff(app: App, who: Who, given: string): Promise<Overview> {
-  const person = await app.people.me(who);
+  const holder = await app.people.mine(who);
+  const { person } = holder;
   const row = await planNow(app.sql, person.user_id);
   if (row === undefined || row.off_at === null) throw notOn();
   const signature = lowerHex(given);
   if (!(await signedBy(row.wallet, stopTypedData(app.network.here, row.wallet, row.number), signature))) throw wrong();
   await app.sql`UPDATE plans SET stop_signature = ${signature} WHERE id = ${row.id} AND stop_signature IS NULL`;
   app.hurry();
-  return overviewOf(app, person);
+  return overviewFor(app, holder);
 }

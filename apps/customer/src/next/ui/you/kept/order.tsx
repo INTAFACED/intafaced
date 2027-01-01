@@ -2,11 +2,12 @@
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { Refused } from '../../../plug.ts';
 import type { Account, ProtectedOrder, ProtectedOutcome, ProtectedReviewed } from '../../../plug/protected.ts';
-import { useKnown, usePlug } from '../../columns/kit.tsx';
+import { useKnown, usePlug, useSomeRead } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
 import { Press } from '../bits.tsx';
 import { atMost, long } from './ends.ts';
 import { calledOf, orderWords, same, short } from './said.ts';
+import { useUnread } from './which.tsx';
 
 export type Said = Refused | ProtectedOutcome;
 export const Heard = ({ of }: { of: Said }): JSX.Element => (
@@ -18,18 +19,21 @@ export const Heard = ({ of }: { of: Said }): JSX.Element => (
 function What({ of }: { of: ProtectedOrder }): JSX.Element {
   const part = usePlug().protected,
     all: readonly Account[] = [
-      ...(useKnown(part?.accounts) ?? []),
-      ...(useKnown(part?.looked) ?? []),
-      ...(useKnown(part?.helps) ?? []).map((one) => one.account),
+      ...useSomeRead(part?.accounts),
+      ...useSomeRead(part?.looked),
+      ...useSomeRead(part?.helps).map((one) => one.account),
     ],
     key = useKnown(part?.key)?.address ?? null,
     noHeirs = useKnown(part?.offer)?.heirLater !== undefined,
+    unread = useUnread(),
     at = of.do === 'protect' ? null : of.account,
     account = all.find((one) => same(one.address, at)) ?? null;
   return (
     <dl className="k-what">
       <dt>Account</dt>
-      <dd>{at === null ? 'A new one of yours' : `${account ? calledOf(account) : 'Not in your list'}, ${short(at)}`}</dd>
+      <dd>
+        {at === null ? 'A new one of yours' : `${account ? `${calledOf(account)}, ` : unread ? '' : 'Not in your list, '}${short(at)}`}
+      </dd>
       <dt>What happens</dt>
       <dd>{orderWords(of, account, key, noHeirs)}</dd>
     </dl>
@@ -37,7 +41,7 @@ function What({ of }: { of: ProtectedOrder }): JSX.Element {
 }
 /** How much waits at the account this is for. */
 function useWaiting(of: ProtectedOrder): number {
-  const all = useKnown(usePlug().protected?.accounts) ?? [];
+  const all = useSomeRead(usePlug().protected?.accounts);
   return of.do === 'protect' ? 0 : (all.find((one) => same(one.address, of.account))?.waiting.length ?? 0);
 }
 export function Order({

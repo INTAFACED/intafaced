@@ -539,7 +539,7 @@ export const venueOrderOverTimeSchema = z.object({
   symbol: z.string(),
   side: z.enum(['buy', 'sell']),
   amount: decimalSchema,
-  filled: decimalSchema,
+  filled: decimalSchema.nullable(),
   reduceOnly: z.boolean(),
   startedAt: isoTime.nullable(),
   endsAt: isoTime.nullable(),
@@ -765,6 +765,7 @@ export const venueAccountHistorySchema = z.object({
   asset: z.string(),
   accountValue: maybeKnown(z.array(venueHistoryPointSchema)),
   pnl: maybeKnown(z.array(venueHistoryPointSchema)),
+  whole: maybeKnown(z.array(venueHistoryPointSchema)).optional(),
 });
 export type VenueAccountHistory = z.infer<typeof venueAccountHistorySchema>;
 

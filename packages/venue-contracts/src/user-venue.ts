@@ -766,8 +766,8 @@ export interface UserVenueOrderOverTime {
   readonly side: 'buy' | 'sell';
   /** What it was sent for. More than `filled` may never trade: the venue doesn't make up every piece it missed. */
   readonly amount: Amount;
-  /** What its pieces have traded. */
-  readonly filled: Amount;
+  /** What its pieces have traded. Null: the venue no longer has them all, and nothing else says it. Never a part of it as if it were all. */
+  readonly filled: Amount | null;
   readonly reduceOnly: boolean;
   /** Null for both: it waits for `startsAt`, and its time hasn't begun. */
   readonly startedAt: Date | null;
@@ -828,6 +828,8 @@ export interface UserVenueAccountHistory {
   readonly asset: string;
   readonly accountValue: MaybeKnown<readonly UserVenueHistoryPoint[]>;
   readonly pnl: MaybeKnown<readonly UserVenueHistoryPoint[]>;
+  /** What all of the account was worth, coins and vaults too, where the venue records that beside the futures. Left out: it doesn't. */
+  readonly whole?: MaybeKnown<readonly UserVenueHistoryPoint[]>;
 }
 
 export interface UserVenueAccountSummary {

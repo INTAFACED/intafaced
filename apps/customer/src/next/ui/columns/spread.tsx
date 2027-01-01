@@ -1,6 +1,7 @@
-import type { ComponentProps } from 'react';
-import type { Known, OverTime, Plug, Preview, Side } from '../../plug';
-import { mul } from '../../base/dec';
+import { useRef, type ComponentProps } from 'react';
+import type { Dec, Known, OverTime, Plug, Preview, Side } from '../../plug';
+import { noLess, usd } from '../../base/cents';
+import { cmp, mul } from '../../base/dec';
 import { NOT_YET, still } from '../../base/known';
 import { useLive, usePart } from '../../base/use-live';
 import { FIRST_SPREAD } from '../../base/spread';
@@ -18,13 +19,26 @@ export function spreadBudget(side: Side, v: Preview | null | undefined) {
 type View = typeof import('../../base/SpreadOrder');
 const screen = () => import('../../base/SpreadOrder');
 const Settings = later<ComponentProps<View['SpreadField']>>(() => screen().then((m) => m.SpreadField));
-export function SpreadField(props: ComponentProps<View['SpreadField']>) {
+/**
+ * The moment for it: this order at the market pays more beyond the best price than it pays in fees, and a dollar at least. Once it was said of an order it
+ * stays until that falls to half the fee, so nothing in the form comes and goes with every change of the book. Null: it doesn't, or the book doesn't say.
+ */
+export function useSlips(v: Pick<Preview, 'slippage' | 'fee'> | null | undefined): Dec | null {
+  const said = useRef(false),
+    { slippage = null, fee = null } = v ?? {};
+  said.current =
+    slippage !== null && fee !== null && cmp(slippage, '1') >= 0 && cmp(said.current ? mul(slippage, '2', 'floor') : slippage, fee) > 0;
+  return said.current ? slippage : null;
+}
+/** `slips`: what the whole order at once would pay beyond the best price, where that is what this is for (`useSlips`). */
+export function SpreadField({ slips = null, ...props }: ComponentProps<View['SpreadField']> & { slips?: Dec | null }) {
   return (
     <div className="spreadField">
       <label>
         <input type="checkbox" checked={!!props.value} onChange={(e) => props.change(e.target.checked ? FIRST_SPREAD : null)} />
         Spread over time
       </label>
+      {!props.value && slips !== null && <span data-own>Est. slippage {usd(noLess(slips))}</span>}
       {props.value && <Settings {...props} />}
     </div>
   );

@@ -13,13 +13,15 @@ import { ShopPay, scan } from './shop-pay.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T;
-const MARK = 'SIMULATED MONEY NOT A REAL PAYMENT';
+const MARK = 'Simulated money. Not a real payment.';
 const shop: TillShop = {
   payee: 'p',
   name: 'Kopi Satu',
   city: 'Jakarta',
   tail: '0001',
   minor: '45000',
+  charge: null,
+  asksTip: false,
   once: true,
   usual: null,
   taken: false,
@@ -61,6 +63,11 @@ async function draw(bank: Partial<BankPart>, id?: string, more: Partial<Plug> = 
   return {
     text: () => host.textContent ?? '',
     press: (words: string) => [...host.querySelectorAll('button')].find((one) => one.textContent === words)?.click(),
+    write: (label: string, text: string) => {
+      const input = host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    },
     holds: () => host.querySelector<HTMLButtonElement>('.holds'),
     to,
     bring,
@@ -76,7 +83,7 @@ it('says the price, the rate and the rounding before the hold, and looks a lost 
   scan('the code');
   const schedule = vi.fn<BankPart['schedule']>().mockRejectedValue(new Error('No answer.')),
     page = await draw({ shop: async () => shop, quote, schedule });
-  for (const words of [MARK, 'Rp 45,000', 'You pay$2.43', '$1 = Rp 18,522', 'Up to the next cent', 'FeeNone', 'Hold to pay $2.43'])
+  for (const words of [MARK, 'Rp 45,000', 'You pay$2.43', '$1 = Rp 18,522', 'Up to the next cent', 'Our partNone', 'Hold to pay $2.43'])
     expect(page.text()).toContain(words);
   await act(async () => page.holds()!.click());
   expect(schedule).toHaveBeenCalledTimes(1);
@@ -254,9 +261,83 @@ it('lets somebody without an answer pay another way, and never shows that paymen
   expect(page.text()).not.toContain('received');
   page.end();
 });
+it('says what the shop adds before the hold, and pays a tip only as the person typed it', async () => {
+  scan('a bill with service');
+  const withService = await draw({ shop: async () => ({ ...shop, minor: '49500', charge: '4500' }), quote });
+  for (const words of ['Rp 49,500', 'Rp 45,000, and the shop adds Rp 4,500.']) expect(withService.text()).toContain(words);
+  expect(withService.text()).not.toContain('Tip');
+  withService.end();
+
+  scan('a bill that asks for a tip');
+  const schedule = vi.fn<BankPart['schedule']>().mockResolvedValue(order('arrived')),
+    page = await draw({ shop: async () => ({ ...shop, asksTip: true }), quote, schedule });
+  expect(page.holds()!.disabled).toBe(false);
+  await act(async () => page.write('Tip in rupiah', '5x'));
+  expect(page.text()).toContain('Enter whole rupiah.');
+  expect(page.holds()!.disabled).toBe(true);
+  await act(async () => page.write('Tip in rupiah', '5.000'));
+  await act(async () => undefined);
+  expect(page.text()).toContain('The shop getsRp 50,000');
+  await act(async () => page.holds()!.click());
+  expect(schedule.mock.calls[0]![0]).toMatchObject({ minor: '50000', shopCode: 'a bill that asks for a tip' });
+  page.end();
+});
 it('says what the shop gave back', async () => {
   const page = await draw({ orders: async () => [{ ...order('arrived'), backCents: '81' }] }, 'sent');
   expect(page.text()).toContain('The shop gave back $0.81');
+  page.end();
+});
+
+it('says our part of the price before the hold, and why it is so', async () => {
+  const at =
+    (ours: string, free?: string): BankPart['quote'] =>
+    async (payee, minor) => ({
+      ...{ payee, minor, currency: 'IDR', debit: String(243 + Number(ours)), fee: '0' },
+      preview: { atMs: '1', perDollar: '18522', dayLeft: '5000', nowLeft: '1000', ours, ...(free ? { free } : {}) },
+    });
+  for (const [ours, free, words] of [
+    ['4', undefined, ['You pay$2.47', 'Our part$0.04 of it, at most 2%', 'If you trade here, your first $300 a month in shops has none']],
+    ['0', '29757', ['You pay$2.43', 'Our partNone', 'You trade here', '$297.57 of it is left']],
+    ['4', '0', ['You pay$2.47', 'You have paid shops $300 this month without our part']],
+  ] as const) {
+    scan('the code');
+    const page = await draw({ shop: async () => shop, quote: at(ours, free) });
+    for (const one of words) expect(page.text()).toContain(one);
+    await page.end();
+  }
+});
+
+it('says what comes back for a first bill before the hold and after it, and pays only for what was read', async () => {
+  scan('the code');
+  const at = String(Date.parse('2027-01-08T04:00:00Z')),
+    schedule = vi.fn<BankPart['schedule']>(async () => order('arrived')),
+    asked = vi.fn<BankPart['quote']>(async (payee, minor) => {
+      const price = await quote(payee, minor);
+      return { ...price, preview: { ...price.preview!, back: { cents: '12', atMs: at } } };
+    }),
+    page = await draw({ shop: async () => shop, quote: asked, schedule });
+  expect(asked).toHaveBeenCalledWith('p', '45000', 'the code');
+  expect(page.text()).toMatch(/Back to you\$0\.12 on 8 Jan/);
+  await act(async () => page.holds()!.click());
+  expect(schedule.mock.calls[0]![0]).toMatchObject({ back: '12' });
+  page.end();
+  for (const [state, words] of [
+    ['waiting', '$0.12 comes back to your Spending on 8 Jan'],
+    ['came', '$0.12 came back to your Spending on 8 Jan'],
+    ['none', 'Nothing comes back for your first bill'],
+    ['owed', 'the shop still owes you $0.12'],
+  ] as const) {
+    const paid = await draw({ orders: async () => [{ ...order('arrived'), newGuest: { cents: '12', state, atMs: at } }] }, 'sent');
+    expect(paid.text()).toContain(words);
+    paid.end();
+  }
+});
+it('lists the shops that give something for a first bill, with their hours', async () => {
+  scan(null);
+  const page = await draw({
+    shopOffers: async () => [{ name: 'Kopi Satu', city: 'Ubud', from: '14:00', to: '17:00', zone: '480', now: true, upTo: '5000000' }],
+  });
+  expect(page.text()).toContain('Kopi Satu, UbudNow · 14:00 to 17:00, Bali time · bills up to Rp 5,000,000');
   page.end();
 });
 

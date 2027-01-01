@@ -36,6 +36,8 @@ mod guard_grid;
 mod input_parity;
 #[path = "many_people_db.rs"]
 mod many_people_db;
+#[path = "new_guests_db.rs"]
+mod new_guests_db;
 #[path = "ops_approval_golden.rs"]
 mod ops_approval_golden;
 #[path = "ops_desk_db.rs"]
@@ -66,6 +68,8 @@ mod shop_days_db;
 mod shop_number_db;
 #[path = "shop_payments_db.rs"]
 mod shop_payments_db;
+#[path = "shop_price_db.rs"]
+mod shop_price_db;
 #[path = "shop_refunds_db.rs"]
 mod shop_refunds_db;
 #[path = "shop_sure_ends_db.rs"]

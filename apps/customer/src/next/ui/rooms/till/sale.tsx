@@ -9,6 +9,7 @@ import type { TillPart } from '../../../plug/rooms/till.ts';
 import type { Plug } from '../../../plug.ts';
 import { Sign, cash, useKnown } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
+import { isAgain, MAY_BE_UNDONE, undoneSays } from '../../../get-paid/words.ts';
 import { TestMoney } from '../test-money.tsx';
 import { Letter, ReceiptNo, afterSays, useOne, useAsked } from '../family.tsx';
 import { Code, Ticket } from './ticket.tsx';
@@ -26,7 +27,7 @@ function Unread({ at, children }: { at: number; children?: ReactNode }): JSX.Ele
     </p>
   );
 }
-type Line = Pick<Payment, 'id' | 'amount' | 'back' | 'backComing' | 'backAt'>;
+type Line = Pick<Payment, 'id' | 'amount' | 'back' | 'backComing' | 'backAt' | 'final'>;
 function Receipt({
   line,
   at,
@@ -51,6 +52,7 @@ function Receipt({
       {(at && !returned && !going) || byCard ? (
         <p>{[at && !returned && !going ? clock(at) : null, byCard ? 'by card' : null].filter(Boolean).join(' · ')}</p>
       ) : null}
+      {line.final ? null : <p>{MAY_BE_UNDONE}</p>}
       {children}
       {extra && !returned && !going ? <p>It didn’t pay for this sale. Give it back.</p> : null}
       {line.backAt && cmp(line.back, '0') > 0 ? (
@@ -108,16 +110,43 @@ function Return({
     </>
   );
 }
+const goneSays = (again: boolean): string =>
+  again
+    ? 'The network took this payment back. It’s being sent again: wait until this says Paid.'
+    : 'The network took this payment back, and it won’t come any more. Don’t count it.';
+const HEARD_MS = 3_600_000;
+/** Whoever has gone on to the next customer hears it too, wherever in the till they are. `but`: the sale that says so itself. */
+export function TakenBack({ sales, but }: { sales: TillPart['sales']; but?: string | undefined }): JSX.Element {
+  const morning = useLive(sales.morning),
+    now = useNow(),
+    gone = ('value' in morning ? (morning.value.undone ?? []) : []).filter(
+      (one) => one.kind === 'sale' && one.code !== but && now - Date.parse(one.at) < HEARD_MS,
+    );
+  return (
+    <>
+      {gone.map((one) => (
+        <p key={one.id} role="alert">
+          <b>
+            {one.for}, {cash(one.amount)}: not paid.
+          </b>{' '}
+          {goneSays(one.again)}
+        </p>
+      ))}
+    </>
+  );
+}
 export function Seller({ sales, code, to }: SaleProps & { to(where: string): void }): JSX.Element {
   const status = useLive(sales.sale(code)),
     morning = useLive(sales.morning),
     now = useNow();
   // What was read last stays on the page when a read fails, and says that it is old. What may have changed since isn't said as if it were so now.
   if (!('value' in status)) return <Checking loading={status.is === 'loading'} />;
-  const { offer, came } = status.value,
+  const { offer, came, undone } = status.value,
     // The one that paid for it stands first. Whatever else came for the same sale stands under it, and can go back as well.
     line = came.find((c) => !c.stray),
     others = came.filter((c) => c !== line),
+    // They were told that it is paid. Until it is again, or never will be, no code stands here that somebody could pay a second time.
+    gone = line || offer.paid ? undefined : undone?.[0],
     unread = status.is === 'old',
     practice = !('value' in morning) || morning.value.practice !== false;
   if (offer.kind !== 'sale' || offer.code !== code || !offer.dueAt || !cents(offer.amount)) return <p>This isn’t a till sale.</p>;
@@ -126,24 +155,33 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
     <>
       {practice ? <TestMoney /> : null}
       <Ticket title={offer.title} amount={offer.amount} />
-      {line?.final ? (
+      {line ? (
         <>
           <Receipt line={line} at={line.at} />
           <button className="press" onClick={() => to('')}>
             Take another payment
           </button>
-          {'value' in morning ? (
+          {/* What the network could still take back isn't given back either. */}
+          {!line.final ? null : 'value' in morning ? (
             <Return sales={sales} line={line} code={code} asking={morning.is !== 'known' || status.is !== 'known'} />
           ) : (
             <Checking loading={morning.is === 'loading'} />
           )}
+        </>
+      ) : gone ? (
+        <>
+          <h2 role="status">Not paid</h2>
+          <p role="alert">{goneSays(gone.again)}</p>
+          <button className="press" onClick={() => to('')}>
+            Take another payment
+          </button>
         </>
       ) : unread ? (
         <>
           <Unread at={status.at}> It may have been paid since: don’t take it a second time.</Unread>
           {!line && !offer.paid && !expired && offer.state === 'open' ? <Code url={sales.urlOf(code)} /> : null}
         </>
-      ) : line || offer.paid ? (
+      ) : offer.paid ? (
         <p role="status">Confirming payment…</p>
       ) : expired || offer.state !== 'open' ? (
         <h2 role="status">{expired ? 'Expired' : 'Closed'}</h2>
@@ -154,12 +192,12 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
           <Code url={sales.urlOf(code)} />
         </>
       )}
-      {!unread && !line && !offer.paid && (expired || offer.state !== 'open') ? (
+      {!unread && !gone && !line && !offer.paid && (expired || offer.state !== 'open') ? (
         <button className="press" onClick={() => to('')}>
           Take another payment
         </button>
       ) : null}
-      {unread && line?.final ? <Unread at={status.at} /> : null}
+      {unread && (line || gone) ? <Unread at={status.at} /> : null}
       {others.map((c) => (
         <div key={c.id}>
           {c.final ? <Receipt line={c} at={c.at} extra /> : <p role="status">{cash(c.amount)} more is coming in for this sale.</p>}
@@ -291,7 +329,8 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
   const shop = page.shop ?? (page.leader.handle ? '@' + page.leader.handle : 'Shop'),
     until = Date.parse(page.dueAt),
     paid = 'value' in mine ? mine.value.buys.filter((b) => b.code === code).flatMap((b) => b.payments) : [],
-    line = paid.find((p) => p.final && p.state === 'paid' && p.why !== 'stray'),
+    line = paid.find((p) => ((p.final && p.state === 'paid') || p.state === 'arrived') && p.why !== 'stray'),
+    gone = paid.find((p) => p.undone),
     short = paid.find((p) => p.why === 'money'),
     held = paid.some((p) => p.why === 'paused'),
     going = paid.some((p) => !p.final && p.state !== 'to_sign'),
@@ -312,7 +351,7 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
         <Checking loading={mine.is === 'loading'} />
       ) : line ? (
         <Receipt line={line} at={line.paidAt} buyer>
-          <Left plug={plug} byCard={'how' in line && line.how === 'card'} />
+          {line.final ? <Left plug={plug} byCard={'how' in line && line.how === 'card'} /> : null}
         </Receipt>
       ) : unread !== null && !payable ? null : short ? (
         <p role="status">
@@ -321,6 +360,8 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
         </p>
       ) : held ? (
         <p role="status">Not paid. Nothing leaves your wallet while your account is frozen or can’t be checked.</p>
+      ) : gone && (going || !payable) ? (
+        <p role="alert">{undoneSays(isAgain(gone))}</p>
       ) : going ? (
         <p role="status">Checking payment… Don’t pay again.</p>
       ) : page.shut === 'paid' ? (

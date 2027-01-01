@@ -106,6 +106,18 @@ const DATA_FIX =
 const FAILED_FIX =
   'a read that failed is not a read that answered "none": let the error go up, or return null and let the caller say what not knowing means';
 
+const NEXT = /(?:^|\/)apps\/customer\/src\/next\//u;
+const FLATTENS = new Set(['known', 'useKnown', 'valueOf']);
+/** `known(x) ?? []`, also through fields: `known(x)?.list ?? []`. */
+function flattened(node) {
+  let n = bare(node);
+  while (n?.type === 'MemberExpression') n = bare(n.object);
+  return n?.type === 'CallExpression' && n.callee.type === 'Identifier' && FLATTENS.has(n.callee.name) ? n.callee.name : null;
+}
+const LIST_FIX =
+  "makes a list that isn't read look empty. To go through what was read take `someRead(x)`, in a component `useSomeRead(live)`: it has no length, " +
+  'so nobody can say "none" of it. To say "none" or how many, look at the reading itself: `x.is === \'known\'`';
+
 const EMPTY_ANSWERS = new Set(['Map', 'Set']);
 function isEmptyAnswer(node) {
   const n = bare(node);
@@ -181,6 +193,8 @@ const unreadIsNotEmpty = {
       ...rules,
       LogicalExpression(node) {
         if (node.operator !== '??') return;
+        const by = NEXT.test(file) && bare(node.right)?.type === 'ArrayExpression' && isEmpty(node.right) ? flattened(node.left) : null;
+        if (by) return context.report({ node, message: `\`${by}(…) ?? []\` ${LIST_FIX}` });
         const path = readUnder(node.left);
         if (path === null) return;
         const empty = isEmpty(node.right);

@@ -13,7 +13,8 @@ export function overWire({ url, key }) {
     const body = JSON.stringify(question);
     const stamp = Math.floor(Date.now() / 1000);
     const auth = `${stamp}.${sign(`${stamp}.${body}`).toString('hex')}`;
-    const headers = { 'content-type': 'application/json', 'bank-signature': auth };
+    // A connection of its own for every question: a resting one can close just as it is used again, and that reads like a partner's silence.
+    const headers = { 'content-type': 'application/json', 'bank-signature': auth, connection: 'close' };
     try {
       const reply = await fetch(url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(WAITS_MS), headers, body });
       if (!reply.ok) throw new Error(`refused with ${reply.status}`);

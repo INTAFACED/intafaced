@@ -297,6 +297,22 @@ it('tells the same figures when they are known', () => {
   expect(title(lit, 'is btc up today')).toBe('Bitcoin is up 1.23% in 24 hours');
 });
 
+// Catches: three days of $0.01 each under "made $0.01", where each line was rounded by itself.
+it('writes the days of a coin in cents that come to the sum above them', () => {
+  const now = new Date(),
+    days = [11, 12, 13].map((n) =>
+      partial<Day>({
+        at: new Date(now.getFullYear(), now.getMonth() - 1, n).getTime(),
+        booked: '0.005',
+        markets: [{ market: 'BTC-PERP', booked: '0.005' }],
+      }),
+    ),
+    plug: Plug = { ...plugWith('5000', {}), money: partial<Money>({ people: live([]), places: live([]), days: () => live(days) }) },
+    said = asked(plug, 'how much did i make on btc last month', false)!,
+    cents = said.lines.slice(0, 3).map((x) => Number(/\d+\.\d\d/.exec(x.text ?? '')![0]) * 100);
+  expect(said.title).toBe('Your BTC trades made $0.02 last month, costs inside');
+  expect(cents.reduce((a, b) => a + b)).toBe(2);
+});
 // Catches: "You never traded Bitcoin" and "you made $0 in all" to somebody whose trades ended more than seven days ago: the list of single trades holds only
 // the last seven, and the first version of these answers took it for all there is.
 it('answers for a longer time from everything that was booked, never from the seven days of single trades', () => {
@@ -327,6 +343,36 @@ it('answers for a longer time from everything that was booked, never from the se
   expect(title(plugWith('5000', {}), 'how much did i make on btc')).toBe('Your past trades can’t be read right now');
 });
 
+// Catches: "No trade of yours ended yet" and "Nothing was booked" from a list of before, while the trade that ended just now isn't on it yet.
+it('says none of their past trades only of what was read just now', () => {
+  const day = {
+      at: Date.now() - 30 * 86_400_000,
+      booked: '0',
+      cents: '0',
+      closed: '0',
+      fees: '0',
+      funding: '0',
+      won: 0,
+      lost: 0,
+      markets: [],
+    },
+    plug = (is: <T>(value: T) => Live<T>): Plug => {
+      const base = plugWith('5000', {});
+      return { ...base, money: partial({ ...base.money, people: is([]), trades: is([]), days: () => is([day]) }) as never };
+    };
+  for (const [ask, none] of [
+    ['my last trade', 'No trade of yours ended yet'],
+    ['worst trade', 'No trade of yours ended'],
+    ['win rate', 'No trade of yours ended'],
+    ['win rate today', 'No trade of yours ended today'],
+    ['which coin made me most', 'No coin made you money'],
+    ['how much did i make last week', 'Nothing was booked last week'],
+    ['how much did i make on btc today', 'Nothing was booked on BTC today'],
+  ] as const) {
+    expect(title(plug(live), ask)).toBe(none);
+    expect(title(plug(staleRows), ask)).toMatch(/^Your (past|ended) trades are being checked$/);
+  }
+});
 // Catches: "No trade ended −$132,357.47" for a half that was closed, and a coin that was sold told as nothing or as its fees alone.
 it('keeps what a closed part and a sold coin brought apart from the count of trades', () => {
   const day = partial<Day>({

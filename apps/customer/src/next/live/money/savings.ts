@@ -157,7 +157,8 @@ const steady = (at: readonly string[]): readonly string[] => (last.join() === at
 /** What goes into savings or comes back, from the moment our service decides it until both places surely show it. */
 export const waysOfSavings = (get: Get): readonly Way[] => {
   const now = get(reading);
-  if (!now || !('value' in now)) return [];
+  // At the wallet they had before, none of it leaves the one they have now or comes to it.
+  if (!now || !('value' in now) || now.value.elsewhere) return [];
   const read = readAt(now.value);
   return now.value.moves.flatMap((one): Way[] => {
     const { id, way, state, amount, transaction } = one;

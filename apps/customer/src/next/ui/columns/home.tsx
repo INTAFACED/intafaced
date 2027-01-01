@@ -16,7 +16,7 @@ import { arrived, listed, makes } from './cents.ts';
 import { memo, type JSX } from 'react';
 import { add, apportion, cmp, isZero, mul, neg, toPixel } from '../../base/dec.ts';
 import { countedIn, inCents, placesRead, pricesRead, tenthsText } from '../../base/total.ts';
-import { still } from '../../base/known.ts';
+import { still, someRead } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import { orderMarket, waitLines } from '../../base/wait-lines.ts';
 import type { Danger, Dec, Holding, Known, Live, MarketId, OverTime, Owned, Plug, Position } from '../../plug.ts';
@@ -198,7 +198,7 @@ export function soon(plug: Plug): Soon[] {
     dangers = plug.dangers?.read(),
     orders = known(plug.orders.read()) ?? [];
   const face = (m: MarketId): JSX.Element => <Face of={baseOf(plug, m)} share={by.get(m)?.group === 'stock'} />;
-  for (const m of known(plug.money?.moves.read()) ?? [])
+  for (const m of someRead(plug.money?.moves.read()))
     // Only an amount coming to this account belongs here. Money and Activity still show the transfer in full.
     if (m.state === 'moving' && !m.unread && m.to.where !== 'somebody' && m.to.where !== 'outside' && m.arrives !== null)
       out.push({
@@ -247,7 +247,7 @@ export function soon(plug: Plug): Soon[] {
         });
   }
   // The target of a coin is a sale that waits, and stands with the orders.
-  for (const x of known(coins) ?? [])
+  for (const x of someRead(coins))
     if (x.stop)
       out.push({
         id: `stop:${x.market}`,
@@ -286,14 +286,14 @@ export function soon(plug: Plug): Soon[] {
       page: { k: 'next' },
       brings: null,
     });
-  for (const o of known(timed) ?? []) {
+  for (const o of someRead(timed)) {
     const at = o.startsAt?.price;
     out.push({
       id: `overtime:${o.id}`,
       near: at ? far(o.market, at) : -1e12 + (o.ends ?? 0) / 1e3,
       market: o.market,
       face: face(o.market),
-      name: `${o.side === 'buy' ? 'Buy' : 'Sell'} ${baseOf(plug, o.market)} TWAP · ${many(o.filled)} of ${many(o.size)}`,
+      name: `${o.side === 'buy' ? 'Buy' : 'Sell'} ${baseOf(plug, o.market)} TWAP · ${o.filled === null ? '' : `${many(o.filled)} of `}${many(o.size)}`,
       page: coinOf(plug, o.market),
       ...(at ? { at } : o.ends ? { until: o.ends } : {}),
       brings: null,
@@ -315,7 +315,7 @@ export function soon(plug: Plug): Soon[] {
         brings: null,
       });
   // An order that waits for the market asks when it happens. One that is ready stands among what needs them.
-  for (const w of known(plug.waits?.read()) ?? [])
+  for (const w of someRead(plug.waits?.read()))
     if (w.state === 'waiting' && w.draft) {
       const level = w.when.is === 'watch' ? null : w.when.price;
       out.push({
@@ -333,7 +333,7 @@ export function soon(plug: Plug): Soon[] {
     }
   // What the person's own wallet waits with stands among the others: by its price, or by the time of its next one.
   const assets = known(plug.daily?.assets.read());
-  for (const x of known(plug.fromWallet?.items.read()) ?? []) {
+  for (const x of someRead(plug.fromWallet?.items.read())) {
     // One that can't trade won't come by itself: it stands among what needs them.
     if (!waitsWell(x)) continue;
     const next = x.times?.next ?? null,

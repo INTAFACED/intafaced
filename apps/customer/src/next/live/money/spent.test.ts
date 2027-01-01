@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { dec, str } from '../../../data/decimal';
 import { dayDate } from '../../../shared/time';
 import { moveAmounts, outcomeOf } from '../../ui/columns/outcome';
+import { rowsOf } from './activity';
 import { movedOf, type Lists } from './moved';
 import { moveOf, movesOf } from './moves';
 import { NOTHING, partsOf } from './past';
@@ -61,6 +62,29 @@ describe('what was paid from Spending', () => {
     ]);
     expect(outcomeOf(line({ ...bank, stage: 'on_way' }).move).line).toBe(`${received} to Cottage`);
     expect(outcomeOf(line({ ...bank, stage: 'returned', gone: '0' }).move).line).toBe('$2.50 back from Cottage');
+  });
+
+  it('says what of a shop’s payment is ours, and takes the same share of it back with a refund', () => {
+    const shop = { kind: 'bank', name: 'Kopi Satu', cents: '247', gone: '247', currency: 'IDR', minor: '45000', ours: '4' } as const;
+    expect(outcomeOf(line(shop).move).under).toBe('You paid $2.47, including the $0.04 fee');
+    expect(moveAmounts(line(shop).move)).toContainEqual(['Fee', '$0.04']);
+    for (const [more, fee] of [
+      [{ stage: 'on_way', gone: '0', waits: '247' }, '0.04'],
+      [{ stage: 'partly_returned', gone: '124' }, '0.03'],
+      [{ stage: 'returned', gone: '0' }, '0'],
+      [{ stage: 'released', gone: '0' }, '0'],
+      // What they get for a first bill takes nothing of ours along.
+      [{ stage: 'partly_returned', cents: '16521', gone: '15712', firstBack: '809', ours: '324' }, '3.24'],
+      [{ stage: 'partly_returned', gone: '118', firstBack: '6' }, '0.03'],
+      [{ ours: null }, '0'],
+    ] as const)
+      expect(line({ ...shop, ...more }).move.fee).toBe(fee);
+    // Its line in Activity names the same fee, and what it did to all they have stays the whole price.
+    const { one } = line(shop);
+    expect(one.amount).toBe('-2.47');
+    expect(rowsOf([one], () => null, [])[0]).toMatchObject({ fee: '0.04', effect: '-2.47', paidFor: 'shops' });
+    expect(line({ ...shop, stage: 'returned', gone: '0' }).one.fee).toBeNull();
+    expect(line({ ...shop, stage: 'set_aside', gone: '0', waits: '247' }).one.fee).toBeNull();
   });
 
   it('does not describe the dollar debit as the delivery when the bank supplied no currency', () => {

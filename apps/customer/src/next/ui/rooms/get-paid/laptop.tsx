@@ -1,7 +1,7 @@
 /** Get paid on the laptop: the same room in panes of glass, side by side. */
 import { useContext, type JSX } from 'react';
 import type { GetPaidPart } from '../../../plug/rooms/get-paid.ts';
-import { HouseIs, useKnown } from '../../columns/kit.tsx';
+import { HouseIs, useKnown, useSomeRead } from '../../columns/kit.tsx';
 import { Hold as Held } from '../../glass/hold.tsx';
 import { Title } from '../../glass/parts.tsx';
 import { Pane } from '../../glass/pool.tsx';
@@ -22,7 +22,7 @@ const Hold: Here['Hold'] = ({ off, go, children }) => (
 );
 export function GetPaid({ plug, engine, at, to, door }: ScreenProps<GetPaidPart>): JSX.Element {
   const { open, leave } = useContext(HouseIs),
-    rooms = useKnown(plug.more?.rooms) ?? [];
+    rooms = useSomeRead(plug.more?.rooms);
   return (
     <Room
       engine={engine}

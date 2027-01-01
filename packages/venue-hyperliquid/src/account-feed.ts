@@ -5,7 +5,7 @@ export type Fields = { readonly [key: string]: Json };
 export const isObj = (v: unknown): v is { [key: string]: Json } => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 export interface AccountSubscription {
-  readonly type: 'clearinghouseState' | 'openOrders' | 'spotState' | 'userFills' | 'orderUpdates' | 'activeAssetData';
+  readonly type: 'clearinghouseState' | 'openOrders' | 'spotState' | 'userFills' | 'orderUpdates' | 'activeAssetData' | 'twapStates';
   readonly user: string;
   readonly dex?: string;
   readonly coin?: string;
@@ -53,7 +53,10 @@ const CHANNEL_OF: Readonly<Record<string, AccountSubscription['type']>> = {
   spotClearinghouseState: 'spotState',
   userFillsByTime: 'userFills',
   activeAssetData: 'activeAssetData',
+  twapStates: 'twapStates',
 };
+/** External: names the orders over time of every list of markets and of coins in one push. Without it only the main list comes. */
+const ALL_DEXS = 'ALL_DEXS';
 /** External: how the last status of an order ends in Hyperliquid's list, as filled, reduceOnlyCanceled, scheduledCancel and tickRejected. */
 const ENDED = /(filled|canceled|scheduledCancel|rejected)$/i;
 
@@ -93,6 +96,10 @@ export class AccountFeed {
     if (type === 'activeAssetData') {
       if (typeof body.coin !== 'string') return null;
       const own: AccountSubscription = { type, user, coin: body.coin };
+      return { own, needs: [own], startTime: null };
+    }
+    if (type === 'twapStates') {
+      const own: AccountSubscription = { type, user, dex: ALL_DEXS };
       return { own, needs: [own], startTime: null };
     }
     const perDex = type === 'clearinghouseState' || type === 'openOrders';
@@ -150,6 +157,9 @@ export class AccountFeed {
     } else if (channel === 'activeAssetData' && typeof payload.coin === 'string') {
       const key = accountKey({ type: channel, user, coin: payload.coin });
       this.held.set(key, { text: JSON.stringify(payload), figures: '', fields: [], atMs: now, timeMs: 0, orders: [] });
+    } else if (channel === 'twapStates' && dex === ALL_DEXS && Array.isArray(payload.states)) {
+      const key = accountKey({ type: channel, user, dex });
+      this.held.set(key, { text: JSON.stringify(payload.states), figures: '', fields: [], atMs: now, timeMs: 0, orders: [] });
     }
   }
 

@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState, type JSX } from 'react';
 import type { Refused } from '../../../plug.ts';
 import type { Helped } from '../../../plug/protected.ts';
-import { useKnown, usePlug } from '../../columns/kit.tsx';
+import { useKnown, usePlug, useSomeRead } from '../../columns/kit.tsx';
 import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';
 import { ONLY_OPEN_FRIEND } from '../../../base/protected-said.ts';
@@ -62,7 +62,7 @@ export function helpedNow({ who, account, guardian, heir }: Helped): {
 export function Helping({ id, phone, go }: { id: string | undefined; phone: boolean; go(act: Act): void }): JSX.Element {
   const part = usePlug().protected,
     all = useKnown(part?.helps),
-    own = (useKnown(part?.accounts) ?? []).map((one) => one.address.toLowerCase()),
+    own = useSomeRead(part?.accounts).map((one) => one.address.toLowerCase()),
     asked = addressIn(id),
     /** Whose heir they were a moment ago. */ heirOf = useRef<readonly string[]>([]);
   // It has just become theirs: from here on they see it, and not a list that it has left.

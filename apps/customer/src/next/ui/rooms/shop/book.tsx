@@ -5,12 +5,18 @@ import { rupiah } from '../../../base/rupiah.ts';
 import type { Book, BookDay, Gap, ShopPart } from '../../../plug/rooms/shop.ts';
 import { keep } from '../../columns/paper.tsx';
 import { Sum, useAsked, useOne } from '../family.tsx';
+import { NewGuests } from './guests.tsx';
 
 const signed = (whole: string): string => (whole.startsWith('-') ? '−' + rupiah(whole.slice(1)) : rupiah(whole));
 const sales = (n: string): string => (n === '1' ? '1 sale' : `${n} sales`);
 /** Where the shop's rupiah lie. Nothing pays them out, so nothing here says when that would be. */
-export const Held = ({ all }: { all: string | null | undefined }): JSX.Element | null =>
-  all && all !== '0' ? <p>{rupiah(all)} of yours is at the payment partner. Nothing has been paid out to a bank account.</p> : null;
+export const Held = ({ all, checked }: { all: string | null | undefined; checked: boolean }): JSX.Element | null =>
+  all && all !== '0' ? (
+    <p>
+      {checked ? `${rupiah(all)} of yours is at the payment partner.` : `Your book shows ${rupiah(all)} in sales after refunds.`} Nothing
+      has been paid out to a bank account.
+    </p>
+  ) : null;
 function Lines({ day }: { day: BookDay }): JSX.Element {
   return (
     <dl className="till-sums">
@@ -26,6 +32,12 @@ function Lines({ day }: { day: BookDay }): JSX.Element {
         <dt>Given back</dt>
         <dd>{rupiah(day.back)}</dd>
       </div>
+      {day.guests && day.guests !== '0' ? (
+        <div>
+          <dt>New guests</dt>
+          <dd>{rupiah(day.guests)}</dd>
+        </div>
+      ) : null}
     </dl>
   );
 }
@@ -55,7 +67,7 @@ function Open({ engine, book, again }: { engine: ShopPart; book: Book; again(): 
     { busy, bad, run } = useOne(),
     // One number until the day is closed, so a second press after a lost answer closes the same one.
     [id, next] = useState(() => crypto.randomUUID()),
-    empty = open.sales === '0' && open.back === '0';
+    empty = open.sales === '0' && open.back === '0' && (open.guests ?? '0') === '0';
   return (
     <>
       <header>
@@ -64,10 +76,12 @@ function Open({ engine, book, again }: { engine: ShopPart; book: Book; again(): 
       </header>
       <Lines day={open} />
       {gaps === null ? (
-        <p role="status">The payment partner doesn’t answer right now, so nobody can check this. It stays open.</p>
+        <p role="status">
+          The payment partner doesn’t answer right now, so nobody can check this. Keep the book open to retry automatically.
+        </p>
       ) : gaps.length ? (
         <div role="alert">
-          <p>Not every rupiah is explained yet, so this day stays open.</p>
+          <p>The day stays open. This page checks again automatically.</p>
           <ul className="till-gaps">
             {gaps.map((gap) => (
               <Unexplained key={gap.receipt} gap={gap} />
@@ -97,11 +111,18 @@ function Open({ engine, book, again }: { engine: ShopPart; book: Book; again(): 
     </>
   );
 }
+const WEEK_MS = 7 * 86_400_000;
 export function BookPage({ engine, shop, back }: { engine: ShopPart; shop: string; back(): void }): JSX.Element {
   const asked = useAsked(
       useCallback(() => engine.book(), [engine]),
       10_000,
     ),
+    came = useAsked(
+      useCallback(() => engine.guests(), [engine]),
+      10_000,
+    ),
+    // What is older is on the page of its own.
+    lately = (came.is?.guests ?? []).filter((one) => Number(one.atMs) > Date.now() - WEEK_MS),
     [said, tell] = useState(''),
     book = asked.is,
     save = (of: Parameters<ShopPart['file']>[0]): void => void keep(engine.file(of, shop), tell);
@@ -117,7 +138,8 @@ export function BookPage({ engine, shop, back }: { engine: ShopPart; shop: strin
   return (
     <>
       <Open engine={engine} book={book} again={asked.again} />
-      <Held all={book.held} />
+      {book.gaps?.length === 0 && asked.lost === null ? <Held all={book.held} checked /> : null}
+      <NewGuests guests={lately} />
       {book.days.length ? (
         <section aria-label="Closed days">
           <ul className="till-staff">

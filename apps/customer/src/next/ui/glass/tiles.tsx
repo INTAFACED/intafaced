@@ -1,3 +1,4 @@
+import { someRead } from '../../base/known.ts';
 import { useReading } from '../first/reading.tsx';
 /**
  * The markets on Home that aren't this person's own already. Each says why it stands there: something of theirs waits in it, they follow it, it moves
@@ -76,7 +77,7 @@ export function choose(plug: Plug, n: number, mine: ReadonlySet<string>, begins:
     };
   const own = Math.max(2, n - 3);
   const followed = () => {
-    for (const m of known(plug.watchlist.read()) ?? []) put(idOf(plug, m), { is: 'follows' }, own);
+    for (const m of someRead(plug.watchlist.read())) put(idOf(plug, m), { is: 'follows' }, own);
   };
   if (begins) {
     // Skipping the welcome or closing the last position must not replace the person's choices with examples.
@@ -92,7 +93,7 @@ export function choose(plug: Plug, n: number, mine: ReadonlySet<string>, begins:
       ...(known(plug.daily?.alerts.read())?.list ?? [])
         .filter((x) => hasPlace(x) && !x.on)
         .map((x) => ({ is: 'alert' as const, market: x.market, at: x.price })),
-      ...(known(plug.orders.read()) ?? []).flatMap((x) => {
+      ...someRead(plug.orders.read()).flatMap((x) => {
         const at = x.trigger ?? x.price;
         return at ? [{ is: 'order' as const, market: x.market, at }] : [];
       }),
@@ -112,7 +113,7 @@ export function choose(plug: Plug, n: number, mine: ReadonlySet<string>, begins:
   }
   for (const [id, words] of WORLD) put(id, { is: 'world', words }, n);
   if (out.size < n)
-    for (const a of [...(known(plug.daily?.assets.read()) ?? [])]
+    for (const a of [...someRead(plug.daily?.assets.read())]
       .filter((x) => !/ - /.test(x.name ?? '') && toPixel(board[x.id]?.volume ?? '0') > 0)
       .sort((x, y) => toPixel(board[y.id]!.volume!) - toPixel(board[x.id]!.volume!)))
       put(a.id, { is: 'world', words: 'Much traded' }, n);

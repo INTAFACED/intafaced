@@ -1,5 +1,5 @@
 import { noBetter, noLess } from '../../base/cents.ts';
-import { SpreadField, spreadBudget } from '../columns/spread';
+import { SpreadField, spreadBudget, useSlips } from '../columns/spread';
 /**
  * The phone's own forms. One amount, typed or picked (25, 50, 75 %, the most); a stop or a target dragged on a small chart or picked by distance;
  * what it can cost and bring right under it; and the button to the review always at the bottom, above the keyboard. Underneath they ask the
@@ -93,6 +93,7 @@ import {
   useStep,
   type Step,
   useFreeIn,
+  useSomeRead,
 } from '../columns/kit.tsx';
 import { Called, nameAt } from '../columns/called.tsx';
 import { plainly } from '../columns/number.ts';
@@ -796,6 +797,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
   const preview = proposed ? plug.preview(proposed) : null,
     draft = waiting || access ? null : proposed,
     v: Preview | null = waiting && !access ? null : preview,
+    slips = useSlips(canSpread && !spread ? v : null),
     sums = shownOpenSums(v),
     hidden = useSyncExternalStore(veil.watch, veil.on),
     trouble = useTrouble(v?.problems, !less),
@@ -950,12 +952,13 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
             Details
           </button>
         )}
-        {canSpread && m && (!byLoss || details) && (
+        {canSpread && m && (!byLoss || details || slips !== null) && (
           <SpreadField
             market={m}
             mark={mark ?? null}
             size={v?.size ?? null}
             value={spread}
+            slips={slips}
             change={(terms) => {
               if (terms && byRisk) {
                 keepLossTerms();
@@ -2370,7 +2373,7 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
     money = plug.money!,
     open = useOpens(),
     frozen = useFrozen(plug),
-    ways = useKnown(money.ways) ?? [],
+    ways = useSomeRead(money.ways),
     places = useKnown(money.places),
     [[from, to], put] = useState<readonly [Where, Where]>([a, z]),
     ends = placesOf(plug),
