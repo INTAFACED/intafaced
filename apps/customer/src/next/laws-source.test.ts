@@ -6910,6 +6910,8 @@ ui/desk/chart/studies.ts
   =up → max·0 | max#0:v
   fit() → round#0:inside
   hma() wma#1 → max·1
+ui/desk/chart/use-drawn.ts
+  =drawings → value
 ui/desk/core.tsx
   .cents → nearest#0:sum | sub#1:before
   .value → value
@@ -10715,7 +10717,7 @@ ui/phone/coin.tsx
   #, not checked → trigger
   #× usual → toFixed·1
   , follows by # → x
-  .step → last ×2
+  .step → last ×4
   24h volume → volume
   3 months → pct·1 | quarter ×2
   =HIGH → round#0:max·232 | max#1:min·310 | max#0:innerHeight | max#1:innerWidth
@@ -11366,18 +11368,28 @@ ui/phone/study-said.ts
 ui/phone/study-stage.ts
   () drawImage#1 → max·0
   () loose#0 → value
-  () → pointed | anchor
+  () near#1 → left ×2
+  () → picked | pointed | anchor
+  .from → p | value
+  .go → moved | to
   .left → left
+  .price → p
+  .to → value
   .value → price | pointed
-  .y → max#0:top | pointed
+  .x → max·0 ×2 | min#1:x
+  .y → max·0 | min#1:y | max#0:top | pointed
   =all → toFixed·2 | abs#0:by | toFixed·4
   =barTo → max·1 | max#1:min·42
+  =d → picked
   =it → left
   =left → left
+  =now → v
   =place → max·0 | min#0:x
   =said → value
+  =strokeStyle → last
   =there → price
   =throwing → max#1:min·4 | min#1:speed
+  =to → from
   =two → round#0:v
   =way → up | down
   =word → left
@@ -11399,10 +11411,28 @@ ui/phone/study.tsx
   .volume → volume
   .whole → current.whole
   =away → away ×2
+  =far → div·half-up | sub#0:price | sub#1:from | div#1:from
+  =had → picked
   =line → price
+  =name → mark
+  =picked → picked ×2
   =pull → toFixed·8
+  =result → makes | price
+  =run → price
+  =within → max·4 | min#1:to
+  Aimed() pct#0 → far
+  Aimed() priced#1 → price
+  Aimed() → pct·2
+  Pulled() cash#0 → value
+  Pulled() makes#0 → result
+  Pulled() priced#1 → price
+  Pulled() → plain#0:words
   Study() priced#1 → at
+  Study() useLayoutEffect#0 → picked
+  Study() → plain#0:refused
   aria-pressed=<button → volume
+  onChange=Words on the chart → target.value | target
+  onClick=<button → picked
   px,#px,0) → max·14
   translate3d(#px, → max·10
 ui/phone/sure.tsx
@@ -13427,7 +13457,7 @@ ui/phone/scrub.tsx → 33 | 8
 ui/phone/sheet.tsx → 2 | 0
 ui/phone/study-stage.ts → 0 | 1
 ui/phone/study-thumb.ts → 0 | 5
-ui/phone/study.tsx → 3 | 3
+ui/phone/study.tsx → 4 | 3
 ui/phone/sure.tsx → 1 | 30
 ui/phone/taken.tsx → 3 | 7
 ui/phone/ten/ask.tsx → 2 | 0

@@ -8,7 +8,7 @@ import { lateSays, several, shareCovered } from '../../base/cover.ts';
 import { NY_CLOSE, dayIn } from '../../base/day.ts';
 import { currentStop, positionsWithExits } from '../../base/held.ts';
 import { cmp, neg, toPixel } from '../../base/dec.ts';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { atExit } from '../../base/exits.ts';
 import { makes } from '../columns/cents.ts';
 import { stopAction, stopCap } from '../../base/stop-words.ts';
@@ -137,7 +137,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   }, [large]);
   // Who turns the phone wants the chart they work on, with their lines to pull and what they drew: candles, and the range comes back with the phone upright.
   const ranged = useRef(false);
-  useEffect(() => {
+  const turned = useEffectEvent((): void => {
     if (lies && !choice.step) {
       ranged.current = true;
       setChoice(plug, { step: choice.last });
@@ -145,8 +145,9 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
       ranged.current = false;
       setChoice(plug, { step: null });
     }
-    // Only turning the phone does it: a range that is chosen while it lies there stays.
-  }, [lies]);
+  });
+  // Only turning the phone does it: a range that is chosen while it lies there stays.
+  useEffect(() => turned(), [lies]);
   // A touch anywhere else puts the further presses away.
   useEffect(() => {
     if (!more) return;

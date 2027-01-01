@@ -267,7 +267,10 @@ function clearOf(el: HTMLElement | null, x: number, y: number): void {
     h = el.offsetHeight,
     over = y - h - 46 > 0,
     left = over ? x - w / 2 : x > box.offsetWidth / 2 ? x - w - 62 : x + 62;
-  el.style.transform = `translate3d(${Math.max(4, Math.min(box.offsetWidth - w - 4, left))}px,${over ? y - h - 46 : Math.max(4, Math.min(box.offsetHeight - h - 4, y - h / 2))}px,0)`;
+  const within = (to: number, size: number, room: number): number => Math.max(4, Math.min(room - size - 4, to));
+  el.style.translate = [within(left, w, box.offsetWidth), within(over ? y - h - 46 : y - h / 2, h, box.offsetHeight)]
+    .map((n) => `${n}px`)
+    .join(' ');
 }
 /** The point of a shape while the finger lies over it: a piece of the chart, its price, and how far it is from the point before. */
 function Aimed({ stage, m }: { stage: PhoneStage; m: Market }): JSX.Element | null {
