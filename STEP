@@ -1,4 +1,4 @@
 const lap=await open('laptop'); t=lap; const q=lap.page;
-await q.goto('https://app.local-test.invalid/money'); await q.waitForTimeout(12000);
-await lap.snap('g37-money');
-return [await q.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.innerText.replace(/\n/g,' ')).filter(s=>/yourself|wins|bill/i.test(s)).join(' | ')), (await q.locator('body').innerText()).match(/Pay yourself[\s\S]{0,200}/)?.[0]];
+await q.getByRole('button',{name:'Back'}).first().click(); await q.waitForTimeout(4000);
+await lap.snap('g37-money2');
+return [await q.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.innerText.replace(/\n/g,' ')+(b.offsetParent?'':' (hidden)')).filter(s=>/yourself|wins|bill/i.test(s)).join(' | ')), await q.evaluate(()=>[...document.querySelectorAll('*')].filter(e=>e.childElementCount===0&&/Pay yourself/.test(e.textContent)).length)];
