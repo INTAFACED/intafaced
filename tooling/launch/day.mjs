@@ -37,9 +37,10 @@ export function daySettings({ env, own }) {
     PARTNER_DESK_EARLY_SHARE: '70000',
     PARTNER_DESK_EARLY_DAYS: '365',
     PARTNER_DESK_EARLY_MOST: '8',
-    // Our exchange outside is one process on the same clock. The real one has many, and its figures stay as they are.
+    // As on the beta, whose exchange is one program too: no answer there is older than its moment, and nobody counts requests.
     VENUE_LAG_MS: '5000',
     DEEP_READ_MS: '15000',
+    VENUE_WEIGHT_PER_MINUTE: '100000',
   });
   // The day's hours are minutes here, so our fee is read at a faster pace than the real exchange lets one address ask: three accounts a minute.
   Object.assign((own['svc-trade'] ??= {}), {
