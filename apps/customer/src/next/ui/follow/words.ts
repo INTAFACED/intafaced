@@ -615,7 +615,7 @@ export function aheadOf(terms: FollowTerms): readonly { readonly step: FollowSte
         (terms.size === 'theirs'
           ? 'Your trades are as large beside your money as theirs are beside theirs, up to the most the exchange lets you hold. Your loss limit stays.'
           : `At most ${dollars(terms.money)} in each market, so one bad trade of theirs can’t take everything.`) +
-        (terms.stop === null ? '' : ` And a stop on every order, ${percent(terms.stop)} from its price.`),
+        (terms.stop === null ? '' : ` And a stop loss on every order, ${percent(terms.stop)} from its price.`),
       later:
         terms.delaySeconds === 0
           ? 'You buy at their own price. Nobody is that fast, so this is the best there can be.'
@@ -726,7 +726,7 @@ export function wrongWords(text: string): string | null {
 }
 export const termsWords = (t: FollowTerms): string =>
   // Also said while somebody types the amount: "" and "2500." are none yet, and stand as they were typed.
-  `${isDec(t.money) ? dollars(t.money) : t.money ? `$${t.money}` : 'no amount yet'}, ${many(t.days, 'day')}, ${lateWords(t.delaySeconds).toLowerCase()}${t.atStart === 'join' ? ', their open trades joined' : ''}${t.size === 'theirs' ? ', as large as theirs' : ''}${t.stop === null ? '' : `, a stop ${percent(t.stop)} away`}`;
+  `${isDec(t.money) ? dollars(t.money) : t.money ? `$${t.money}` : 'no amount yet'}, ${many(t.days, 'day')}, ${lateWords(t.delaySeconds).toLowerCase()}${t.atStart === 'join' ? ', open positions included' : ''}${t.size === 'theirs' ? ', relative size matched' : ''}${t.stop === null ? '' : `, a stop loss ${percent(t.stop)} away`}`;
 /** The same in a narrow row, where two looks at one trader have to differ at a glance. */
 export const rowTerms = ({ money, days, delaySeconds: s, atStart, size: large, stop }: FollowTerms): string =>
   [

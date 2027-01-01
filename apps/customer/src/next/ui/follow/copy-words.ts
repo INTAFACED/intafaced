@@ -30,7 +30,7 @@ export function notYet(look: FollowLook, now: Time): { readonly words: string; r
   if (look.terms.stop === null)
     return {
       words: 'Choose a stop loss for every copied order. Review the estimated result before you start.',
-      tries: ['0.1', '0.25'].map((stop) => ({ says: `Stop ${percent(stop)} away`, set: { stop } })),
+      tries: ['0.1', '0.25'].map((stop) => ({ says: `Stop loss ${percent(stop)} away`, set: { stop } })),
     };
   if (now - readAt > OLD_MS)
     return {
@@ -65,9 +65,9 @@ export function doesWords(t: FollowTerms, mostLoss: Dec): readonly string[] {
       ? 'Position sizes *match the trader’s as a share of account value*.'
       : `At most *${dollars(t.money)} in one market* and ${dollars(mul(t.money, '3', 'floor'))} in all, at any time.`,
     ...(t.stop === null ? [] : [`Every order has a stop loss *${percent(t.stop)} away*.`]),
-    `Once *${dollars(mul(t.money, mostLoss, 'floor'))}* is lost it closes everything and ends for good.`,
-    `If a price jumps past a stop it can lose more than that, but never more than the *${dollars(t.money)}* it got.`,
-    'A possible missed exit triggers a close of the copied position.',
+    `At a loss of *${dollars(mul(t.money, mostLoss, 'floor'))}*, copying stops permanently and all copied positions close.`,
+    `A gap past a stop loss can increase losses up to the full *${dollars(t.money)}* allocation.`,
+    'If the trader may have exited, the copied position closes.',
   ];
 }
 

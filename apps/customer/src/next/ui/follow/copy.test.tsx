@@ -157,7 +157,7 @@ describe.each([
       { ask, start, button } = open(phone, [{ ...look, terms: { ...look.terms, stop: null } }]);
     expect(button('Copy trader')).toBeUndefined();
     await act(async () =>
-      [...document.querySelectorAll<HTMLElement>('.fo-offer button')].find((b) => b.textContent === 'Stop 10% away')!.click(),
+      [...document.querySelectorAll<HTMLElement>('.fo-offer button')].find((b) => b.textContent === 'Stop loss 10% away')!.click(),
     );
     expect(ask.mock.calls[0]).toEqual([WHOM, expect.objectContaining({ stop: '0.1' }), false]);
     expect(start).not.toHaveBeenCalled();

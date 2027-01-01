@@ -255,8 +255,8 @@ describe.each([
           looks: [own('a', { ...holder, terms: { ...holder.terms, stop } })],
           rows: [listed(EXAMPLES.holder, 'a')],
         });
-        if (stop) expect(one.says()).toContain('a stop 10% away');
-        await one.press('Stop 10% away');
+        if (stop) expect(one.says()).toContain('a stop loss 10% away');
+        await one.press('Stop loss 10% away');
         act(() => root?.unmount());
         document.body.replaceChildren();
         return one.ask.mock.calls;
@@ -270,7 +270,7 @@ describe.each([
     const mine = own('a', lookOf(EXAMPLES.holder)),
       { at, ask, press, says } = open(phone, { looks: [mine], rows: [listed(EXAMPLES.holder, 'a')] }),
       field = at.querySelector<HTMLInputElement>('.fo-money input')!,
-      look = [...at.querySelectorAll('button')].find((b) => b.textContent === 'Look')!;
+      look = [...at.querySelectorAll('button')].find((b) => b.textContent === 'View results')!;
     expect(look.disabled).toBe(true);
     for (const [typed, line] of [
       ['', 'With no amount yet, 90 days'],
@@ -287,7 +287,7 @@ describe.each([
       if (phone) expect(says(), typed).toContain(line);
     }
     expect(look.disabled).toBe(false);
-    await press('Look');
+    await press('View results');
     expect(ask.mock.calls).toEqual([[WHOM, expect.objectContaining({ money: '2500.5' }), false]]);
   });
 

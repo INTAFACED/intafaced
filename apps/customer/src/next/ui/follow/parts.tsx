@@ -162,7 +162,7 @@ export function Ask({ follow: f, phone = false }: { follow: Follow; phone?: bool
         <span className="picks" role="group" aria-label="Stop loss per order">
           {STOPS.map((one) => (
             <button key={one} type="button" aria-pressed={t.stop === one} onClick={() => f.set({ stop: t.stop === one ? null : one })}>
-              Stop {percent(one)} away
+              Stop loss {percent(one)} away
             </button>
           ))}
         </span>
@@ -381,7 +381,7 @@ export function Answer({ follow: f, look, answer: a }: { follow: Follow; look: F
         ? []
         : [
             ...(look.terms.atStart === 'leave' && why.all.some((one) => one.step === 'start')
-              ? [{ says: 'See it with their open trades joined', set: { atStart: 'join' } as const }]
+              ? [{ says: 'See it with open positions included', set: { atStart: 'join' } as const }]
               : []),
             ...(look.terms.size === 'careful' && why.all.some((one) => one.step === 'limits')
               ? [{ says: 'See it without these limits', set: { size: 'theirs' } as const }]
