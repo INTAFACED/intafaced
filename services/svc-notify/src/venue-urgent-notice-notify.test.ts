@@ -9,7 +9,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import { en } from '@intafaced/i18n';
 import { partial } from '@intafaced/service-kit/testing';
-import { MemoryDeliveryStore, MemoryTargetStore } from './channel-store.js';
+import { deviceOf, MemoryDeliveryStore, MemoryTargetStore } from './channel-store.js';
 import { ChannelDeliveryError, ChannelRefusal, type NotificationChannel, type OutboundMessage } from './channels/channel.js';
 import { InAppChannel } from './channels/gateway.js';
 import { ChannelRegistry, channelsFromEnv } from './channels/registry.js';
@@ -98,6 +98,107 @@ function makeUrgent(over: Partial<PayloadOf<'venueUrgentNotice'>> = {}): Payload
     ...over,
   };
 }
+
+describe('every device that said yes', () => {
+  const PHONE = JSON.stringify({ endpoint: 'https://web.push.apple.com/phone', keys: { p256dh: 'p', auth: 'a' } });
+  const LAPTOP = JSON.stringify({ endpoint: 'https://fcm.googleapis.com/fcm/send/laptop', keys: { p256dh: 'q', auth: 'b' } });
+  const both = async () => {
+    const all = await setup();
+    await verifyTarget(all.targets, { userId: ALICE, channel: 'push', address: PHONE });
+    await verifyTarget(all.targets, { userId: ALICE, channel: 'push', address: LAPTOP });
+    return all;
+  };
+  const heard = (push: SpyChannel) =>
+    push.sent.map((m) => (m.address === PHONE ? 'phone' : m.address === LAPTOP ? 'laptop' : 'else')).sort();
+
+  // Catches: the phone that goes silent without a word as soon as the laptop says yes.
+  it('hears one danger once, under a key of its own, and a new device that is only asked silences none', async () => {
+    const { push, targets, bus } = await both();
+    await targets.upsert({
+      userId: ALICE,
+      channel: 'push',
+      address: 'https://push.example.invalid/third',
+      locale: 'en',
+      verifyTokenHash: 'x',
+      verifyExpiresAt: new Date(Date.now() + 60_000),
+    });
+    expect(await targets.unverifiedChannels(ALICE)).toEqual([]);
+    await bus.publish('venueUrgentNotice', makeUrgent());
+    await bus.publish('venueUrgentNotice', makeUrgent());
+    expect(new Set(push.sent.map((m) => m.idempotencyKey)).size).toBe(2);
+    expect([...new Set(heard(push))]).toEqual(['laptop', 'phone']);
+    expect(push.sent.every((m) => m.at instanceof Date)).toBe(true);
+  });
+
+  it('ends one device alone: switched off there, or gone at its push service', async () => {
+    const { push, targets, notify, bus } = await both();
+    expect(await notify.listTargets(ALICE)).toMatchObject([{ devices: [deviceOf(LAPTOP), deviceOf(PHONE)] }]);
+    expect(await notify.removeTarget(BOB, 'push', deviceOf(PHONE))).toBe(false);
+    expect(await notify.removeTarget(ALICE, 'push', deviceOf(LAPTOP))).toBe(true);
+    expect(await notify.listTargets(ALICE)).toMatchObject([{ address: PHONE, devices: [deviceOf(PHONE)] }]);
+    await bus.publish('venueUrgentNotice', makeUrgent());
+    expect(heard(push)).toEqual(['phone']);
+
+    await verifyTarget(targets, { userId: ALICE, channel: 'push', address: LAPTOP });
+    push.sent.length = 0;
+    push.nextStatus = 410;
+    await bus.publish('venueUrgentNotice', makeUrgent({ alertKey: 'urgent:2' }));
+    expect(heard(push)).toEqual(['laptop', 'phone']);
+    expect(await notify.listTargets(ALICE)).toMatchObject([{ devices: [deviceOf(PHONE)] }]);
+  });
+
+  // Catches: one person's messages on a device that somebody else signed in on.
+  it('belongs to whoever confirmed it last', async () => {
+    const { push, targets, bus } = await both();
+    await verifyTarget(targets, { userId: BOB, channel: 'push', address: PHONE.replace('"p"', '"new"') });
+    await bus.publish('venueUrgentNotice', makeUrgent());
+    expect(heard(push)).toEqual(['laptop']);
+    expect((await targets.verified(ALICE)).map((t) => t.address)).toEqual([LAPTOP]);
+  });
+
+  it('asks a device again that gave no answer, with the same key as before', async () => {
+    const { push, email, sms, targets, deliveries } = await both();
+    const channels = new ChannelRegistry([new InAppChannel(), email, push, sms]);
+    const dispatcher = new NotificationDispatcher(channels, targets, deliveries, { maxAttempts: 3, outOfAppEnabled: true });
+    const note = {
+      id: 'n-1',
+      userId: ALICE,
+      kind: 'trade.fill',
+      titleKey: 'notify.trade.fill.title',
+      bodyKey: 'notify.trade.fill.body',
+      params: {},
+      href: null,
+      severity: 'info',
+      readAt: null,
+      sourceSubject: 's',
+      sourceIdempotencyKey: 'k',
+      createdAt: new Date(),
+    } as Notification;
+    const deliver = push.deliver.bind(push);
+    let down = true;
+    push.deliver = async (message) => {
+      const answer = await deliver(message);
+      if (message.address === PHONE && down) throw new ChannelDeliveryError('push', 'no answer', { retryable: true });
+      return answer;
+    };
+    expect((await dispatcher.dispatch(note)).retry).toBe(true);
+    down = false;
+    expect((await dispatcher.dispatch(note)).retry).toBe(false);
+    const keys = push.sent.filter((m) => m.address === PHONE).map((m) => m.idempotencyKey);
+    expect(keys).toHaveLength(2);
+    expect(new Set(keys).size).toBe(1);
+
+    // Catches: the newest device is gone for good in the very round in which the other one gave no answer, and that one is never asked again.
+    down = true;
+    push.sent.length = 0;
+    push.nextStatus = 410;
+    expect((await dispatcher.dispatch({ ...note, id: 'n-2' })).retry).toBe(true);
+    expect((await targets.verified(ALICE)).map((t) => t.address)).toEqual([PHONE]);
+    down = false;
+    expect((await dispatcher.dispatch({ ...note, id: 'n-2' })).retry).toBe(false);
+    expect(heard(push)).toEqual(['laptop', 'phone', 'phone']);
+  });
+});
 
 describe('closed-app urgent notices (venueUrgentNotice)', () => {
   it('delivers the exact screen sentence via push only, dedupes on alertKey, and never leaks across users', async () => {
