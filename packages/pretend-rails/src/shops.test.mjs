@@ -51,6 +51,7 @@ test('a till’s own charge is in the amount, a tip may come on top, and neither
   assert.deepEqual(reads('550203' + '570210'), ['49500', '4500', false]);
   // 5.55% of 45,000 is 2,497.5, and there is no half a rupiah.
   assert.deepEqual(reads('550203' + '57045.55'), ['47498', '2498', false]);
+  assert.deepEqual(reads('550203' + '57035.5'), ['47475', '2475', false]);
   // Two ways to read it, an empty one, or one nobody knows: nobody is paid.
   for (const bad of ['550202', '550203' + '57010', '550203' + '56042000', '550201' + '56042000', '56042000', '550204'])
     assert.equal(readShopCode(signed(bad)), null);

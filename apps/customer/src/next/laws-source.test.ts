@@ -1890,6 +1890,14 @@ live/money/settled.ts
   .watch → add#0:onChange
   =more → from ×2
   =onPage → from
+live/money/spent.ts
+  .back → cents | waits
+  .sum → cents
+  .taken → add#1:waits
+  .waits → waits
+  =amount → cents
+  =left → sub#0:ZERO
+  deposit withdrawal .amount → sub#0:ZERO | sub#1:taken
 live/money/stands.ts
   .everything → everything ×2
   .exchange → seen.exchange
@@ -11580,6 +11588,19 @@ ui/rooms/pay/phone.tsx
   =shown → done | max·0
   =stands → needs
   Receive money → sum
+ui/rooms/pay/shop-pay.tsx
+  # of it, at most 2% → ours
+  , # of it for us → ours
+  .warned → usual
+  =here → elsewhere
+  =ready → lost
+  Hold to pay # → costs
+  Only # more can leave Spending → nowLeft
+  You pay → costs
+  is known here by the number ending in → usual
+  onChange=Amount in rupiah → target.value | target
+  onChange=Tip in rupiah → target.value | target
+  …Hide code Show code to scan → about
 ui/rooms/pay/state.ts
   # bills → many
   # in Savings, withdrawn au → amount
@@ -12061,6 +12082,7 @@ live/money/reads.ts → 34 | 15
 live/money/recalled.ts → 1 | 0
 live/money/rooms.ts → 60 | 18
 live/money/settled.ts → 4 | 1
+live/money/spent.ts → 1 | 1
 live/money/stands.ts → 10 | 1
 live/money/then.ts → 126 | 36
 live/money/unlisted.ts → 13 | 1
@@ -12461,6 +12483,7 @@ ui/rooms/get-paid/trading.tsx → 0 | 5
 ui/rooms/pay/laptop.tsx → 0 | 1
 ui/rooms/pay/parts.tsx → 18 | 11
 ui/rooms/pay/phone.tsx → 2 | 2
+ui/rooms/pay/shop-pay.tsx → 0 | 13
 ui/rooms/pay/state.ts → 8 | 11
 ui/rooms/payday/plan.tsx → 13 | 25
 ui/rooms/payday/win-row.tsx → 1 | 0

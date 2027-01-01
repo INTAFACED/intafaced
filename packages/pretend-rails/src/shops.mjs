@@ -95,7 +95,7 @@ function addedBy(all, bill) {
   if (!bill) return null;
   if (way === '02' && percent === undefined && /^[1-9]\d{0,10}(?:\.00?)?$/.test(fixed ?? '')) return BigInt(fixed.split('.')[0]);
   const part = way === '03' && fixed === undefined && /^(\d{1,2})(?:\.(\d{1,2}))?$/.exec(percent ?? '');
-  const hundredths = part ? BigInt(part[1]) * 100n + BigInt((part[2] ?? '').padEnd(2, '0')) : 0n;
+  const hundredths = part ? BigInt(part[1]) * 100n + BigInt(part[2] ?? '0') * (part[2]?.length === 1 ? 10n : 1n) : 0n;
   return hundredths ? (BigInt(bill) * hundredths + 9999n) / 10000n : null;
 }
 /** Whether a payment of so much fits this code: the whole bill with what the till adds, and more only where it asks for a tip. */
