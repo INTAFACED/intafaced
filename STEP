@@ -1,12 +1,10 @@
 const post = async (b) => { const r = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }); return r.ok ? r.json() : null; };
-globalThis.su ??= new Map(); globalThis.jd ??= new Map(); const end = Date.now() + 62000; let no = 0;
-for (const coin of ['BTC','ETH','SOL','HYPE','XRP','DOGE','ZEC','SUI','FARTCOIN','PUMP','LINK','AVAX','ENA','AAVE','WIF','kPEPE','BNB','TAO']) { for (const x of (await post({ type: 'recentTrades', coin })) ?? []) for (const u of x.users ?? []) su.set(u, (su.get(u) ?? 0) + 1); }
-for (const [u, n] of su) {
-  if (Date.now() > end) break; if (n > 3 || jd.has(u)) continue;
-  const f = await post({ type: 'userFills', user: u }); if (!f) { no++; await new Promise(r => setTimeout(r, 2500)); continue; }
-  const now = Date.now(), days = f.length ? (now - f.at(-1).time) / 8.64e7 : 0, day = f.filter(x => now - x.time < 8.64e7).length;
-  const opens = [...new Map(f.filter(x => x.dir?.startsWith('Open') && Number(x.startPosition) === 0).map(x => [x.oid, x])).values()];
-  const r = { u, h1: opens.filter(x => now - x.time < 3.6e6).length, h6: opens.filter(x => now - x.time < 2.16e7).length, h24: opens.filter(x => now - x.time < 8.64e7).length, day, n: f.length, days: +days.toFixed(1), usd: Math.round(opens.slice(0,5).reduce((a, x) => a + x.px * x.sz, 0) / Math.max(1, Math.min(5, opens.length))) };
-  if (r.h24 >= 5 && day < 400 && (f.length < 2000 || days > 10)) { const c = await post({ type: 'clearinghouseState', user: u }); r.v = Math.round(Number(c?.marginSummary?.accountValue ?? 0)); } jd.set(u, r);
-}
-print('no', no, 'judged', jd.size, 'of', su.size); for (const r of [...jd.values()].filter(r => r.v > 500).sort((a, b) => b.h6 - a.h6).slice(0, 12)) print(JSON.stringify(r));
+if (!globalThis.lb) { const j = await fetch('https://stats-data.hyperliquid.xyz/Mainnet/leaderboard').then(r=>r.json()).catch(e=>({e:String(e)})); if (!j.leaderboardRows) { print('no board', JSON.stringify(j).slice(0,200)); return; }
+  globalThis.lb = j.leaderboardRows.map(r=>{ const d=Object.fromEntries(r.windowPerformances)['day']; return { u:r.ethAddress, v:+r.accountValue, turn:+d.vlm/(+r.accountValue||1) }; }).filter(r=>r.v>1500 && r.v<300000 && r.turn>6 && r.turn<60).sort(()=>Math.random()-0.5); print('day traders', lb.length); globalThis.at=0; globalThis.good=[]; }
+const end=Date.now()+66000; let asked=0,no=0; const main=/^[A-Za-z0-9]+$/;
+while (Date.now()<end && at<lb.length) { const r=lb[at++]; const f=await post({type:'userFills',user:r.u}); asked++; if(!f){no++; at--; await new Promise(s=>setTimeout(s,4000)); continue;}
+  const now=Date.now(), days=f.length?(now-f.at(-1).time)/8.64e7:0, day=f.filter(x=>now-x.time<8.64e7).length;
+  const o=[...new Map(f.filter(x=>main.test(x.coin)&&x.dir?.startsWith('Open')&&Number(x.startPosition)===0).map(x=>[x.oid,x])).values()];
+  const h=(ms)=>o.filter(x=>now-x.time<ms).length; const g={u:r.u,v:Math.round(r.v),turn:Math.round(r.turn),m30:h(1.8e6),h1:h(3.6e6),h3:h(1.08e7),h24:h(8.64e7),day,n:f.length,days:+days.toFixed(1),c:[...new Set(o.slice(0,20).map(x=>x.coin))].slice(0,5).join()};
+  if (g.h3>=3 && (g.n<2000||g.days>1.5)) good.push(g); }
+print('asked',asked,'no',no,'at',at,'of',lb.length); for (const g of [...good].sort((a,b)=>b.h3-a.h3).slice(0,14)) print(JSON.stringify(g));
