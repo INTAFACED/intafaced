@@ -7184,7 +7184,7 @@ ui/desk/chart/stage.ts
   () toPixel#0 → price ×2
   () value#0 → min#1:y
   () zoom#1 → min#0:x | min#1:X
-  () → anchor ×8 | pickedStop | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | min·300 | was | left ×3 | fall | picked ×6 | moved | free ×2 | drag.moved | drag.to | plug.waits ×2
+  () → fonts.ready | anchor ×8 | pickedStop | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | min·300 | was | left ×3 | fall | picked ×6 | moved | free ×2 | drag.moved | drag.to | plug.waits ×2
   .as → quote.mark
   .at → min#0:bottom | max#0:top | max#1:y | max·6 | v
   .cash → v
@@ -7228,7 +7228,7 @@ ui/desk/chart/stage.ts
   =first → max·0 ×2
   =from → max·0 ×2 | price ×2 | max#0:PAD | to | value
   =gutter → max·131 | max#1:min·172
-  =hi → max#0:hi ×4 | max#1:p ×2 | max·0 | quote.high24h
+  =hi → max#0:hi ×5 | max#1:p ×2 | max·0 | quote.high24h
   =hot → drag.mark
   =i → round#0:place
   =jump → abs#0:far
@@ -7236,7 +7236,7 @@ ui/desk/chart/stage.ts
   =key → feed.whole ×2
   =kind → drag.to
   =last → stands ×2
-  =lo → min#0:lo ×4 | min#1:p ×2 | min·0 | quote.low24h
+  =lo → min#0:lo ×5 | min#1:p ×2 | min·0 | quote.low24h
   =loose → drag.mark
   =m → drag.mark | mark
   =manual → max#1:min·120 | min#1:dy
