@@ -1,9 +1,4 @@
 const { execSync } = await import('node:child_process');
-const sh = (c, n=3500) => { try { return execSync(c, { encoding: 'utf8', stdio: ['ignore','pipe','pipe'] }).slice(0,n); } catch (e) { return 'x '+String(e.stderr||e.message).slice(0,400); } };
-print(sh(`docker ps --format '{{.Names}}' | tr '\\n' ' '`));
-const pg = sh(`docker ps --format '{{.Names}}' | grep -i postgres | head -1`).trim();
-print(pg);
-const env = sh(`docker exec ${pg} sh -c 'echo $POSTGRES_USER $POSTGRES_DB'`).trim().split(' ');
-const q = (s) => sh(`docker exec ${pg} psql -U ${env[0]} -d ${env[1]} -At -c "${s}"`);
-print(q(`select datname from pg_database`));
-for (const s of [`select user_id, reason, state, since from identity.account_self_freezes order by since desc limit 5`, `select user_id,set_by,state,locked_at,unlocks_at from identity.account_security_locks limit 5`, `select id,status,status_pauses,created_at from identity.users order by created_at desc limit 5`]) print(s.slice(0,60), '=>', q(s));
+const sh = (c, n=3500) => { try { return execSync(c, { encoding: 'utf8', stdio: ['ignore','pipe','pipe'] }).slice(0,n); } catch (e) { return 'x '+String(e.stderr||e.message).slice(0,300); } };
+print(sh(`ps axo args | grep -i "[p]ostgres" | cut -c1-120 | sort -u | head -12; which psql; ss -ltn | awk '{print $4}' | sort -u | tr '\\n' ' '`));
+print(sh(`ls -d /tmp/*/ ~/work/_temp/* 2>/dev/null | head -40; find ~/work -name "svc-identity*.log" -not -path "*/node_modules/*" 2>/dev/null | head; find / -name "*.log" -newermt "-60 min" -size +1k 2>/dev/null | grep -v "^/proc\\|^/sys" | head -20`));
