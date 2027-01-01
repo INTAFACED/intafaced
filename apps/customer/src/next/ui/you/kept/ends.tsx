@@ -15,7 +15,7 @@ export function Ends({ of, waits }: { of: Choice; waits: Offer['waits'] }): JSX.
         <span>
           <h2>If this happens</h2>
           <span className="y-key" aria-hidden>
-            <i className="got" /> withdrawals possible <i className="rests" /> withdrawals blocked <i className="held" /> yours again
+            <i className="got" /> at risk <i className="rests" /> blocked <i className="held" /> yours again
           </span>
         </span>
         <span className="k-axis" aria-hidden>
@@ -46,7 +46,7 @@ export function Ends({ of, waits }: { of: Choice; waits: Offer['waits'] }): JSX.
             {one.leaks && of.dollarsADay !== null ? (
               <small className="k-much">
                 {cash(of.dollarsADay, false, 0)} a day
-                {one.all === null ? null : <b>everything after {long(one.all)}</b>}
+                {one.all === null ? null : <b>all after {long(one.all)}</b>}
               </small>
             ) : null}
             {one.rests === null ? (
