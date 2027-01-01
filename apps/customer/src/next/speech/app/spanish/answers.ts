@@ -808,6 +808,9 @@ export default {
   'Sign in to pay people.': 'Inicia sesión para pagar a la gente.',
   'Payments between people are stopped right now. Asking still works.':
     'Los pagos entre personas están detenidos ahora. Pedir sigue funcionando.',
+  'Payments are paused for everybody right now. Nothing was sent.': 'Los pagos están en pausa para todos ahora. No se envió nada.',
+  'Payments are paused for everybody right now. Nothing was sent. You can still send it to your own wallet.':
+    'Los pagos están en pausa para todos ahora. No se envió nada. Igual puedes enviarlo a tu propia billetera.',
   'Payments are paused for everybody right now. You can still ask for money, and send to an address.':
     'Los pagos están en pausa para todos ahora. Igual puedes pedir dinero y enviar a una dirección.',
   'The network can’t be seen right now, so nothing can be paid. Asking still works.':

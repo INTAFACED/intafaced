@@ -2,9 +2,11 @@ import {
   freezeReader,
   FreezeUnanswered,
   signInReader,
+  stopReader,
   type FreezeReader,
   type PauseReader,
   type SignInReader,
+  type StopReader,
 } from '@intafaced/feature-kit';
 import { decodeFunctionData, getAddress, zeroAddress, type Address, type Hex } from 'viem';
 import { z } from 'zod';
@@ -13,8 +15,8 @@ import type { Keeper } from './look.js';
 
 const { abi } = loadArtifact('AccountKeeper');
 
-/** Why a call stays here: its person froze their account, or nobody could say whether they did. */
-export type Held = 'frozen' | 'unanswered';
+/** Why a call stays here: its person froze their account, nobody could say whether they did, or payments are stopped for everybody. */
+export type Held = 'frozen' | 'unanswered' | 'stopped';
 /** Who may have frozen something that this call is about. */
 export interface About {
   readonly chainId: number;
@@ -25,6 +27,8 @@ export interface About {
 }
 export interface FreezeDeps {
   readonly freeze: FreezeReader;
+  /** Whether payments are stopped for everybody. Asked in the same moment, for whatever pays somebody. */
+  readonly stop: StopReader;
   /** Everybody the signer is a known wallet of, and those who follow the account and showed the key that owns it now. */
   readonly peopleOf: (about: About) => Promise<readonly string[]>;
 }
@@ -57,6 +61,16 @@ export function freezeFromSetting({
   return { frozen: nobody, paused: nobody, signInOf: nobody };
 }
 
+/** `needed`: protected accounts are on. Then the service doesn't start unless it can ask, or nobody could be paid and nobody knew why. */
+export function stopFromSetting({ needed, url }: { readonly needed: boolean; readonly url: string | undefined }): StopReader {
+  if (url) return stopReader({ url });
+  if (needed)
+    throw new Error(
+      'protocol.stop_unset: with PROTOCOL_ACCOUNT_KEEPERS set LEDGER_URL too, which says whether payments are stopped for everybody',
+    );
+  return { stopped: async () => true };
+}
+
 /** They take nothing out and loosen nothing, whatever stands in them. */
 const TIGHTENS: ReadonlySet<string> = new Set(['alive', 'stop', 'stopAll']);
 /**
@@ -76,6 +90,10 @@ const allowance = z.tuple([address, address, z.object({ perDay: z.bigint() })]);
 const perDayAndPayee = z.tuple([z.bigint(), z.bigint()]);
 const perDayOfCap = z.tuple([z.bigint(), z.boolean()]);
 const ownerOf = z.object({ owner: address });
+/** What takes money out: `pay` within the limits and allowances, `paySlowly` after a wait. */
+const PAYS: ReadonlySet<string> = new Set(['pay', 'paySlowly']);
+const payment = z.tuple([address, address, address, z.bigint()]);
+const ownKeys = z.object({ owner: address, daily: address });
 
 const read = (data: Hex): { readonly name: string; readonly args: unknown } | null => {
   try {
@@ -103,7 +121,7 @@ const goesAtOnce = (what: Named): boolean => TAKES_OVER.has(what.name) || tighte
  * before a call goes to the network, and the answer is never kept. What tightens it goes at once and asks nobody, and so does the way back. The
  * contract knows nothing of a freeze: whoever has a key and reaches the network without us is held by the contract's own rules alone.
  */
-export function whileFrozen({ freeze, peopleOf }: FreezeDeps) {
+export function whileFrozen({ freeze, stop, peopleOf }: FreezeDeps) {
   const ask = ({ client, keeper }: Keeper, functionName: string, args: readonly unknown[]) =>
     client.readContract({ address: keeper, abi, functionName, args });
 
@@ -146,6 +164,21 @@ export function whileFrozen({ freeze, peopleOf }: FreezeDeps) {
     return said.find((one) => one === 'frozen') ?? said.find((one) => one !== null) ?? null;
   }
 
+  /**
+   * It pays somebody: also themselves with an allowance, which takes it from another person. Back to a key that the account has now, its main key or its
+   * everyday wallet, it pays nobody. Where that can't be read it counts as a payment.
+   */
+  async function paysSomebody(at: Keeper, what: Named | null): Promise<boolean> {
+    if (!what || !PAYS.has(what.name)) return false;
+    try {
+      const [safe, , to] = payment.parse(what.args);
+      const { owner, daily: everyday } = ownKeys.parse(await ask(at, 'accountOf', [safe]));
+      return to === zeroAddress || (to !== owner && to !== everyday);
+    } catch {
+      return true;
+    }
+  }
+
   async function everybody(at: Keeper & { readonly chainId: number }, { by, from }: Call, args: unknown): Promise<readonly string[]> {
     const safe = onSafe.safeParse(args).data?.[0];
     const owner = safe && ownerOf.parse(await ask(at, 'accountOf', [safe])).owner;
@@ -168,7 +201,8 @@ export function whileFrozen({ freeze, peopleOf }: FreezeDeps) {
       } catch {
         held = 'unanswered';
       }
-      return held && what && (await tightens(at, what)) ? null : held;
+      if (held) return what && (await tightens(at, what)) ? null : held;
+      return (await paysSomebody(at, what)) && (await stop.stopped()) ? 'stopped' : null;
     },
   };
 }

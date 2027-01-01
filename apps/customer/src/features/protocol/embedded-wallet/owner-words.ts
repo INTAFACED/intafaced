@@ -38,6 +38,7 @@ export const twiceWords = (waits: WaitsFor | undefined): string =>
 const FROZEN = 'Your account is frozen. Nothing leaves your wallet.';
 const FREEZE_UNREAD = 'We couldn’t check whether your account is frozen, so nothing left your wallet. Try again in a moment.';
 const CHANGED = 'Something changed since you pressed, so nothing left your wallet. Press again.';
+const STOPPED = 'Payments are paused for everybody right now. Nothing was sent.';
 const OFF = 'You stopped payments from your wallet, so nothing left it. “What can leave” turns them on again.';
 const OVER_DAY = 'That is more than your limit for a day lets go now. Nothing left. “What can leave” shows how much still can.';
 /** As the browser names it, by `createWalletPasskey`. */
@@ -65,6 +66,7 @@ const TO_WHO_ASKED: Readonly<Record<ClientFailure, (failed: Failed) => string>> 
   frozen: () => FROZEN,
   freeze_unread: () => FREEZE_UNREAD,
   changed: () => CHANGED,
+  stopped: () => STOPPED,
   off: () => 'You stopped payments from your wallet. Nothing left it.',
   over_day: () => 'That is more than your limit for a day lets go now. Nothing left your wallet.',
   limit_unread: () => LIMIT_UNREAD,
@@ -100,6 +102,7 @@ const WHO_PAYS: Readonly<Record<ClientFailure, (waits?: WaitsFor) => string>> = 
   frozen: () => FROZEN,
   freeze_unread: () => FREEZE_UNREAD,
   changed: () => CHANGED,
+  stopped: () => STOPPED,
   off: () => OFF,
   over_day: () => OVER_DAY,
   limit_unread: () => LIMIT_UNREAD,

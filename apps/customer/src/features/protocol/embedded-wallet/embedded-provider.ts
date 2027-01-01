@@ -33,6 +33,7 @@ const CODES: Partial<Record<ClientFailure, number>> = {
   freeze_unread: DISCONNECTED,
   changed: UNAUTHORIZED,
   off: UNAUTHORIZED,
+  stopped: UNAUTHORIZED,
   over_day: UNAUTHORIZED,
   limit_unread: DISCONNECTED,
   spent: LIMIT_EXCEEDED,

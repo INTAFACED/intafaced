@@ -115,7 +115,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       since: (chainId, account) => store.since(chainId, account),
       vouches: memoryVouches(),
       mayHandIn: (who) => (counted.push(who), true),
-      whileFrozen: whileFrozen({ freeze: { frozen: async () => frozen }, peopleOf: async () => [] }),
+      whileFrozen: whileFrozen({ freeze: { frozen: async () => frozen }, stop: { stopped: async () => false }, peopleOf: async () => [] }),
       paysNobody: async () => false,
       whichWallet: whichWallet({ made: async () => [daily.address, ...more], all: async () => [daily.address, ...more] }),
       sends,
