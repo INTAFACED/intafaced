@@ -1,4 +1,5 @@
 const tx = async (p = page) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
-await kit.clock('2027-01-15T00:10:00Z'); await page.waitForTimeout(3000); await page.reload(); await page.waitForTimeout(4000); await t.go('/money');
-for (let i = 0; i < 9; i++) { await page.waitForTimeout(5000); const a = await tx(); const m = a.match(/[^|]*(is ready|for this week|Move \$)[^|]*/g); if (m) { print(i + ' ' + m.join(' || ')); break; } if (i === 8) print(a.slice(0, 900)); }
-await t.snap('ready');
+const a = await tx(); const i = a.indexOf('is ready'); print(a.slice(Math.max(0, i - 60), i + 420));
+await page.getByRole('button', { name: /^Move \$[\d.,]+ to wallet/ }).first().click({ timeout: 4000 }); await page.waitForTimeout(3000);
+const d = page.locator('dialog[open], [role=dialog]').last(); if (await d.count()) { print('ASK ' + (await d.innerText()).replace(/\s*\n\s*/g, ' | ').slice(0, 500)); print((await d.locator('button:visible').evaluateAll((x) => x.map((y) => y.innerText.slice(0, 40)))).join(' ; ')); }
+await page.waitForTimeout(15000); const b = await tx(); print((b.match(/You can spend \| [^|]+/) ?? [''])[0] + ' // ' + (b.match(/[^|]*(On its way|In your wallet now|Being checked|arrived)[^|]*(\|[^|]*){0,3}/g) ?? ['none']).slice(0, 4).join(' || ')); await t.snap('moved');
