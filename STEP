@@ -1,6 +1,4 @@
 const p=await home('phone');
-const {twapFixture}=await import(process.cwd()+'/apps/customer/tests/real-app/twap-fixture.mjs');
-const state=await twapFixture(p.page);
 await p.page.goto(new URL('/home',p.page.url()).href);
 const line=p.page.getByText(/Sell BTC TWAP/).first();
 await line.waitFor();
