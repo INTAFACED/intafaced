@@ -1,4 +1,7 @@
 t = await home('phone'); const pg = t.page;
-await pg.getByRole('button', {name:'Long', exact:true}).last().tap(); await kit.wait(1500); await t.snap('long');
-print(await pg.evaluate(() => { const s=[...document.querySelectorAll('.sh')].at(-1); return s.outerHTML.slice(0,3000)+JSON.stringify(s.getBoundingClientRect())}));
-await pg.evaluate(() => { const s=[...document.querySelectorAll('.sh')].at(-1).querySelector('.sh-body'); s.scrollTop=9999;}); await t.snap('long2');
+await pg.goto('/coin/BTC'); await t.settle(); await kit.wait(1500); await t.snap('coin');
+print(await pg.evaluate(() => [...document.querySelectorAll('.c-bar button')].map(b => b.innerText + ':' + Math.round(b.getBoundingClientRect().width) + 'x' + Math.round(b.getBoundingClientRect().height)).join(' | ')));
+await pg.getByRole('button', {name:'Long', exact:true}).last().tap(); await kit.wait(2000); await t.snap('long');
+print(await pg.evaluate(() => { const s=[...document.querySelectorAll('.sh')].at(-1); return s.outerHTML.slice(0,1500)+JSON.stringify(s.getBoundingClientRect())}));
+await pg.getByRole('button', {name:'Worth', exact:true}).last().tap(); await kit.wait(800); await t.snap('long-worth');
+await pg.evaluate(() => { const s=[...document.querySelectorAll('.sh')].at(-1).querySelector('.sh-body'); s.scrollTop=9999;}); await t.snap('long-worth2');
