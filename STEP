@@ -1,3 +1,5 @@
+await page.getByRole('button',{name:'Profitable trader, profitable copy'}).click(); await page.waitForTimeout(25000); await t.snap('follow-trader');
 const btns=(await page.locator('button:visible, input:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.placeholder||e.innerText||'').replace(/\s+/g,' ').trim()).filter(Boolean))).map(x=>x.replace(/0x[0-9a-fA-F]{4,}[^ ]*/g,'[acct]'));
 const a=(await page.locator('body').innerText()).replace(/\n+/g,' · ').replace(/0x[0-9a-fA-F]{6,}[^ ·]*/g,'[acct]');
-return {n:btns.length, tail: btns.slice(40), a: a.slice(-1500)};
+const i=a.search(/practice money|Start copying|copy it/i);
+return {btns: btns.filter(x=>/copy|follow|practice|start/i.test(x)), near:a.slice(i-300,i+500), head:a.slice(0,500)};
