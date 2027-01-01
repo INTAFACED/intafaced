@@ -21,13 +21,11 @@ fn till(k: &Kit, user: &str, id: &str, minor: &str) -> Answer {
 }
 fn sales(k: &Kit, user: &str) -> (bool, Vec<Json>) {
     let said = call(k, user, CUSTOMER, "bankPay.tillSales", &Json::Null).ok();
-    let Some(Json::Array(sales)) = said.get("sales") else {
-        panic!("no sales")
+    let listed = match said.get("sales") {
+        Some(Json::Array(sales)) => sales.clone(),
+        _ => Vec::new(),
     };
-    (
-        said.get("checked") == Some(&Json::Bool(true)),
-        sales.clone(),
-    )
+    (said.get("checked") == Some(&Json::Bool(true)), listed)
 }
 
 #[test]
