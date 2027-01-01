@@ -1,32 +1,12 @@
-const b = (globalThis.b = await kit.another('laptop', 'owner'));
 const p = b.page;
-globalThis.tail = async (n = 300, of = p) => (await of.locator('body').innerText()).replace(/\s+/g, ' ').slice(-n);
-globalThis.market = async (coin) => {
-  await p.goto(kit.PUBLIC + '/trade');
-  await kit.settlePage(p);
-  await p.getByRole('tab', { name: 'Markets', exact: true }).click({ timeout: 15000 });
-  await p.getByRole('listbox', { name: 'Markets' }).getByRole('option', { name: new RegExp('\\b' + coin + '\\b') }).click({ timeout: 15000 });
-  await p.waitForTimeout(1200);
-};
-globalThis.buyWithStop = async (coin, at) => {
-  await market(coin);
-  await p.getByRole('button', { name: 'Buy', exact: true }).first().click({ timeout: 15000 });
-  await p.getByRole('button', { name: '$500', exact: true }).click({ timeout: 15000 });
-  await p.waitForTimeout(800);
-  await p.getByRole('button', { name: /^Review\b/ }).click({ timeout: 15000 });
-  await p.waitForTimeout(1200);
-  await p.getByRole('button', { name: /^Hold to buy/ }).click({ delay: 1500, timeout: 15000 });
-  await p.waitForTimeout(3000);
-  await market(coin);
-  await p.getByRole('button', { name: /^Stop loss/ }).first().click({ timeout: 15000 });
-  await p.getByRole('textbox', { name: /^Sell if it falls to/ }).fill(at);
-  await p.waitForTimeout(3000);
-  const allow = p.getByRole('button', { name: /^Allow/ });
-  if (await allow.count()) { await allow.last().click(); await p.waitForTimeout(4000); }
-  await p.getByRole('button', { name: /^Review\b/ }).click({ timeout: 15000 });
-  await p.waitForTimeout(1200);
-  await p.getByRole('button', { name: /^Hold to set/i }).click({ delay: 1500, timeout: 15000 });
-  await p.waitForTimeout(3000);
-  return tail(330);
-};
-print(await buyWithStop('SOL', '140'));
+await kit.clock(new Date(Date.now() + 25 * 3600_000).toISOString());
+await kit.price('SOL', 150); await kit.price('ETH', 3000);
+print(new Date().toISOString(), (await buyWithStop('ETH', '2800')).slice(0, 120));
+await p.goto(kit.PUBLIC + '/uc/account');
+await kit.settlePage(p);
+await p.getByRole('button', { name: /^Freeze everything/ }).click({ timeout: 15000 });
+await p.getByLabel(/^Your password/).fill(b.who.password);
+await p.getByRole('button', { name: /^Hold to freeze/ }).click({ delay: 1800, timeout: 15000 });
+await p.waitForTimeout(6000);
+await b.snap('frozen');
+print(p.url(), (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 300));
