@@ -1,0 +1,5 @@
+await t.go('/money/ai');
+await wait2(1500);
+print(page.url()); print(await kit.pressable(page)); print((await kit.squash(page.locator('body'))).slice(0,800));
+await t.snap('room');
+function wait2(ms){return kit.wait(ms)}
