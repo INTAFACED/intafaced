@@ -129,17 +129,14 @@ async function door(ports, beside, phone) {
     };
   };
   // People reach the beta over HTTP/2, and after a cut of the line a browser behaves otherwise over that than over HTTP/1.1. Sockets still come over 1.1.
-  const server = http2.createSecureServer({ key: readFileSync(key), cert: readFileSync(cert), allowHTTP1: true }, async (req, res) => {
-    for (const name of Object.keys(req.headers)) {
-      if (!name.startsWith(':')) continue;
-      if (name === ':authority') req.headers.host ??= req.headers[name];
-      delete req.headers[name];
-    }
+  const server = http2.createSecureServer({ key: readFileSync(key), cert: readFileSync(cert), allowHTTP1: true }, async (asked, res) => {
+    const plain = Object.fromEntries(Object.entries(asked.headers).filter(([name]) => !name.startsWith(':')));
+    const req = { headers: { host: asked.headers[':authority'], ...plain }, socket: asked.socket };
     const page = req.headers.host !== kit.HOST && (beside[req.headers.host] ?? (() => ({ why: 'Nothing stands under this name here.' })));
     const { port, why } = page ? await page() : { port: ports.customer };
     if (why) return void res.writeHead(502, { 'content-type': 'text/plain' }).end(why);
     const up = http.request(
-      { host: '127.0.0.1', port, method: req.method, path: req.url, headers: page ? besideHeaders(req) : headers(req, false) },
+      { host: '127.0.0.1', port, method: asked.method, path: asked.url, headers: page ? besideHeaders(req) : headers(req, false) },
       (from) => {
         res.writeHead(from.statusCode, Object.fromEntries(Object.entries(from.headers).filter(([name]) => !OF_ONE_LINE.has(name))));
         from.pipe(res);
@@ -147,7 +144,7 @@ async function door(ports, beside, phone) {
     );
     up.on('error', () => (res.headersSent ? (res.stream ?? res).destroy() : res.writeHead(502).end('the app does not answer')));
     res.on('close', () => up.destroy());
-    req.pipe(up);
+    asked.pipe(up);
   });
   server.on('upgrade', (req, socket, head) => {
     const up = net.connect(ports.customer, '127.0.0.1', () => {
