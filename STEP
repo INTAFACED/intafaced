@@ -1,9 +1,7 @@
-await page.getByRole('button',{name:'Pause'}).first().click();
-await page.waitForTimeout(6000);
-await t.snap('45-spread-paused');
-const b1=JSON.stringify(await t.book().catch(e=>String(e.message)));
 t = await home('phone');
-await t.page.waitForTimeout(5000);
-await t.snap('46-phone-spread');
+await t.page.waitForTimeout(3000);
+await t.page.getByRole('button',{name:'Stop spread'}).first().click();
+await t.page.waitForTimeout(8000);
+await t.snap('47-phone-spread-stopped');
 const s=await t.page.locator('body').innerText();
-return b1+'\n'+s.slice(0,1800);
+return JSON.stringify(await t.book().catch(e=>String(e.message)))+'\n'+s.slice(0,700);
