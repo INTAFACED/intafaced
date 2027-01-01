@@ -769,7 +769,12 @@ export function createSending(deps: SendingDeps) {
     const limit = to === null && !till ? null : await deps.limit(till ? 'to spending' : 'trading', signed);
     if (limit !== null) return no('next.limit', limit);
     const payday = draft.do === 'move' ? draft.payday : undefined;
-    if (payday && (!till || !payday.startsWith('pay-yourself:rule:') || !deps.payday?.allowed(payday, owner, view.amount!)))
+    if (
+      payday &&
+      (to !== null ||
+        !payday.startsWith('pay-yourself:rule:') ||
+        !deps.payday?.allowed(payday, owner, view.amount!, till ? 'spending' : 'wallet'))
+    )
       return no('next.payday', 'Check this payday and what can leave trading now.');
     const entry: Entry = {
       ...blank('withdraw', owner, view, to),
@@ -1233,7 +1238,9 @@ export function createSending(deps: SendingDeps) {
   }
 
   async function withdraw(kept: Book, one: Entry): Promise<Refusal | null> {
-    const safe = () => !one.key.startsWith('pay-yourself:rule:') || deps.payday?.allowed(one.key, one.owner, one.amount) === true;
+    const safe = () =>
+      !one.key.startsWith('pay-yourself:rule:') ||
+      (one.to === null && deps.payday?.allowed(one.key, one.owner, one.amount, one.into === null ? 'wallet' : 'spending') === true);
     if (!safe()) return ends(kept, one.id, no('next.payday', 'Check this payday and what can leave trading now.'));
     const told = await outNow(one.owner);
     if (isRefusal(told)) return waits(kept, one.id, told);

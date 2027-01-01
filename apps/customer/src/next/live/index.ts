@@ -338,11 +338,12 @@ const {
 } = createMoves({
   slips: slipsNow,
   payday: {
-    allowed(key, owner, amount) {
+    allowed(key, owner, amount, into) {
       return paydayAllowed(plug, payPlan.read(), {
         key,
         owner,
         amount,
+        into,
         practice: access.status()?.venue.practice === true,
         signedIn: !!safeMoneyUser.read(),
       });

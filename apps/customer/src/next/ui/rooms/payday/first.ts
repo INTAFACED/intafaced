@@ -2,7 +2,7 @@
 import { dayDate, weekdayShort } from '../../../../shared/time.ts';
 import { add, cmp, isZero, sub } from '../../../base/dec.ts';
 import { noBetter, noLess } from '../../../base/cents.ts';
-import { payable } from '../../../base/payday-bills.ts';
+import { payable, paydayTo } from '../../../base/payday-bills.ts';
 import type { Dec, Known } from '../../../plug.ts';
 import type { DueBill, PaydayPlan } from '../../../plug/payday.ts';
 import type { FromTrading, SpendNow } from '../../../plug/spend.ts';
@@ -45,8 +45,12 @@ export interface UnderWay {
   readonly sum: Dec;
   readonly words: string;
 }
-/** What lies free in Spending, and what this week's payday brings there. Null: it can't be read. Undefined: there is none. */
+/**
+ * What they can pay with, and what this week's payday brings. Where a payday goes to Spending, that is what lies free there; where it goes into the wallet,
+ * all that they can spend. Null: it can't be read. Undefined: there is none.
+ */
 export interface Money {
+  readonly to?: 'wallet' | 'spending';
   readonly inHand: Dec | null | undefined;
   /** After the exchange's fee, and no more than may leave trading now. */
   readonly fromPayday: Dec | null | undefined;
@@ -56,13 +60,29 @@ export interface Money {
   readonly halted?: boolean;
 }
 const yes = (halted: boolean | undefined): string => (halted ? 'once your account is unfrozen and you confirm' : 'once you confirm');
-export function moneyOf(plan: PaydayPlan, spending: Known<SpendNow | null>, trading: Known<FromTrading | null>, halted = false): Money {
-  const pocket = spending.is === 'known' ? spending.value?.parts.find((p) => p.pocket === 'spending') : null,
+export function moneyOf(
+  plan: PaydayPlan,
+  spending: Known<SpendNow | null>,
+  trading: Known<FromTrading | null>,
+  halted = false,
+  /** What the way into the wallet costs. Null: nobody says. */
+  walletFee: Dec | null = null,
+): Money {
+  const to = paydayTo(plan),
+    // A part that can't be read leaves the whole unknown, for it could pay for the bill that seems to lack.
+    allOf = (now: SpendNow) => ({ amount: now.parts.some((p) => p.amount === null) ? null : now.now }),
+    pocket =
+      spending.is !== 'known'
+        ? null
+        : to === 'wallet'
+          ? spending.value && allOf(spending.value)
+          : spending.value?.parts.find((p) => p.pocket === 'spending'),
     { move, may } = readyOf(plan),
-    out = move && may ? payable(move.amount, trading) : undefined,
-    fee = trading.is === 'known' ? (trading.value?.fee ?? null) : null,
+    out = move && may ? payable(move.amount, trading, to) : undefined,
+    fee = to === 'wallet' ? walletFee : trading.is === 'known' ? (trading.value?.fee ?? null) : null,
     net = out && fee !== null ? sub(out, fee) : null;
   return {
+    to,
     inHand: pocket ? pocket.amount : pocket,
     fromPayday: out === undefined ? undefined : net !== null && cmp(net, '0') > 0 ? net : null,
     enRoute: spending.is === 'known' ? (spending.value?.stillComing ?? '0') : '0',
@@ -111,12 +131,20 @@ export function promised(bills: readonly DueBill[] | undefined): Told {
  * Free Spending is without what is set aside already. What still waits to be set aside comes off it here, so nobody spends it twice.
  * Where that isn't enough, this week's payday counts too, as much of it as arrives. The words say that it still needs a yes.
  */
-export function leftOver({ inHand, fromPayday, enRoute, halted }: Money, bills: readonly DueBill[] | undefined): Told {
-  if (inHand === null) return { sum: null, words: 'Can’t be read', under: ['Free Spending isn’t there right now'] };
+export function leftOver({ to, inHand, fromPayday, enRoute, halted }: Money, bills: readonly DueBill[] | undefined): Told {
+  const all = to === 'wallet',
+    there = all ? '' : 'in Spending, ';
+  if (inHand === null)
+    return {
+      sum: null,
+      words: 'Can’t be read',
+      under: [all ? 'What you can spend isn’t there right now' : 'Free Spending isn’t there right now'],
+    };
   if (inHand === undefined && !bills?.some((b) => b.stage === 'waiting'))
     return { sum: null, words: 'Nothing yet', under: ['Your Spending is still empty'] };
   const free = inHand ?? '0';
-  if (!bills) return { sum: free, words: '', under: ['Free in Spending, without knowing your bills'] };
+  if (!bills)
+    return { sum: free, words: '', under: [all ? 'to spend, without knowing your bills' : 'Free in Spending, without knowing your bills'] };
   const waits = bills.filter((b) => b.stage === 'waiting'),
     asked = bills.filter((b) => b.stage === 'checking'),
     need = total(waits),
@@ -133,27 +161,35 @@ export function leftOver({ inHand, fromPayday, enRoute, halted }: Money, bills: 
     return {
       ...lacks,
       sum: gap,
-      under: isZero(enRoute) ? [`in Spending, for ${who}`] : [`in Spending, for ${who}. `, { of: enRoute }, ' is on its way'],
+      under: isZero(enRoute) ? [`${there}for ${who}`] : [`${there}for ${who}. `, { of: enRoute }, ' is on its way'],
     };
   }
   if (asked.length)
-    return { sum: after, words: '', under: [`in Spending, while ${named(asked)} ${asked.length === 1 ? 'is' : 'are'} being checked`] };
+    return { sum: after, words: '', under: [`${there}while ${named(asked)} ${asked.length === 1 ? 'is' : 'are'} being checked`] };
   // "To spend" is what nobody can do with it during a freeze.
   if (halted)
     return {
       sum: after,
       words: '',
-      under: [`in Spending${isZero(need) ? '' : `, without ${named(waits)}`}. Frozen until you open your account`],
+      under: [
+        all
+          ? `${isZero(need) ? '' : `after ${named(waits)}. `}Frozen until you unfreeze your account`
+          : `in Spending${isZero(need) ? '' : `, without ${named(waits)}`}. Frozen until you open your account`,
+      ],
     };
   return {
     sum: after,
     words: '',
     under: [
       !isZero(need)
-        ? `to spend, once ${named(waits)} ${waits.length === 1 ? 'is' : 'are'} set aside`
+        ? all
+          ? `to spend, after ${named(waits)}`
+          : `to spend, once ${named(waits)} ${waits.length === 1 ? 'is' : 'are'} set aside`
         : bills.some((b) => b.stage === 'reserved')
           ? 'to spend, your bills are already out of it'
-          : 'free in Spending',
+          : all
+            ? 'to spend'
+            : 'free in Spending',
     ],
   };
 }

@@ -526,6 +526,8 @@ export const PARTS = Object.freeze([
   },
   // The test bank prepares Friday paydays and dated bills. Monthly orders also need the test transfer bank (project-state decision PR #6078).
   { name: 'payday', is: 'Friday payday and dated bills', service: 'svc-bank', switch: 'LOCAL_STACK_WEEKLY_PAYDAY' },
+  // One press brings the payday into the person's own wallet. Switched off, it goes to Spending as before (project-state#6140).
+  { name: 'payday-wallet', is: 'Payday into the own wallet', service: 'svc-bank', switch: 'LOCAL_STACK_PAYDAY_TO_WALLET' },
   { name: 'monthly-bills', is: 'Monthly bills', service: 'svc-bank', switch: 'LOCAL_STACK_MONTHLY_BILLS' },
   {
     name: 'borrowing',

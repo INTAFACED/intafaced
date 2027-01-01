@@ -6,12 +6,13 @@ import { useLive } from '../../../base/use-live.ts';
 import { useCovered } from '../../../base/veil.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import type { MoneyReviewed } from '../../../plug/money.ts';
-import { paydayLimit, payable } from '../../../base/payday-bills.ts';
+import { paydayLimit, paydayTo, payable } from '../../../base/payday-bills.ts';
 import type { BillEstimate, DueBill, PaydayEdit, PaydayPlan } from '../../../plug/payday.ts';
 import { Sign, useKnown, usePlug } from '../../columns/kit.tsx';
 import { BankLine, BillAccount, useBankDesk, type BillForm } from './bill-account.tsx';
 import { ReceiptNo } from '../family.tsx';
-import { OnItsWay, underWay, useFollowed } from './on-its-way.tsx';
+import { OnItsWay, underWay, useFollowed, useWalletFee } from './on-its-way.tsx';
+import { ReadyNow } from './ready.tsx';
 import { comesIn, dayOf, leftOver, moneyOf, promised, readyOf } from './first.ts';
 import { MissedPayment, SkipWeek } from './missed.tsx';
 import { Opens, Row, Spread, Three } from './row.tsx';
@@ -99,7 +100,8 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
   const { move: pending, may: ready } = readyOf(plan);
   const spending = useLive(plug.spend?.now ?? NOT_YET);
   const trading = useLive(plug.spend?.trading ?? NOT_YET);
-  const money = moneyOf(plan, spending, trading, halted);
+  const isWallet = paydayTo(plan) === 'wallet';
+  const money = moneyOf(plan, spending, trading, halted, useWalletFee());
   const source = pending?.owner ?? rule?.earningOwner;
   const spend = paydayLimit(plug);
   const followed = useFollowed();
@@ -359,7 +361,9 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
         ]}
       />
       <Spread of={money} bills={plan.bills} />
-      {spend && plug.money ? (
+      {isWallet ? (
+        <ReadyNow plan={plan}>{pending && rule ? <SkipWeek week={pending} rule={rule} /> : null}</ReadyNow>
+      ) : spend && plug.money ? (
         <>
           <OnItsWay of={followed} />
           {pending && rule && halted && !going ? (
@@ -391,11 +395,21 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
             box={friday}
             mark={<Sign of="clock" />}
             name={rule ? 'Change my Friday' : 'Choose my Friday'}
-            under={rule ? <Friday rule={rule} /> : 'Each Friday, confirm the transfer from your gains to Spending.'}
+            under={
+              rule ? (
+                <Friday rule={rule} />
+              ) : isWallet ? (
+                'Each Friday, one press brings your share into your wallet.'
+              ) : (
+                'Each Friday, confirm the transfer from your gains to Spending.'
+              )
+            }
           >
             <p>
-              Only net wins above the last high count. A loss has to be earned back first. You review each move to Spending, including the
-              fee.
+              Only net wins above the last high count. A loss has to be earned back first.{' '}
+              {isWallet
+                ? 'Nothing moves until you press, and what you don’t press stays ready.'
+                : 'You review each move to Spending, including the fee.'}
               {rule?.rewardedHigh !== undefined && rule.earnings !== 'paused' ? (
                 <>
                   {' '}

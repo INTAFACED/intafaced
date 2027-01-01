@@ -2637,7 +2637,7 @@ live/moves/sending/send.ts
   =payday → payday
   =price → asset
   =purse → amount ×2
-  =safe → payday | amount
+  =safe → to | payday | amount
   =sameWay → amount ×2
   =shares → size
   =signed → sub#0:amount | sub#1:beside
@@ -4946,6 +4946,11 @@ live/shared.ts
   =seen → elsewhere
   =takingOf → best
   their entry, #. → entry
+live/spend/plug.ts
+  .trading → trading
+  paydayAllowed() matchesPayday#0 → value
+  paydayAllowed() payable#1 → trading
+  paydayAllowed() paydayTo#0 → value
 live/standing.ts
   .watch → add#0:own
   =newest → value
@@ -12699,15 +12704,40 @@ ui/rooms/pay/state.ts
   =unread → amount
   Amount → amount ×2
   Shop adds → charge.percent
+ui/rooms/payday/first.ts
+  .enRoute → value.stillComing | value
+  .inHand → amount
+  .sum → sum | amount | sub#0:gap | sub#1:fromPayday
+  .words → cap
+  =after → sub#0:free | sub#1:need
+  =fee → value.fee | value
+  =gap → sub#0:need | sub#1:free
+  =net → sub#0:out | sub#1:fee
+  =out → amount
+  =pocket → value ×3
+  =then → sub#0:fromPayday | sub#1:gap
+  =total → add#1:amount
+  Comes in, at most .sum → cap
 ui/rooms/payday/index.tsx
-  =left → value ×2
-  =line → move | value
-  =trading → spend.trading
+  # ready → noBetter#0:ready
+  =left → value
+  =line → move | value | fromPayday
+  =money → value
+  =spending → spend
+  =trading → spend.trading | spend
   Covers# → covers
   onToggle=<details → currentTarget.open
   paydayLine() cash#0 → amount
   paydayLine() → value
   · leaves from# → from
+ui/rooms/payday/on-its-way.tsx
+  .sum → arrives | amount
+  =m → payday
+  amount=<Row → arrives | amount
+  useFollowed() filter#0 → payday
+  useFollowed() → value
+  useWalletFee() find#0 → from | to
+  useWalletFee() → fee
 ui/rooms/payday/plan.tsx
   .amount → amount
   .cap → cap ×2
@@ -12715,7 +12745,8 @@ ui/rooms/payday/plan.tsx
   .plan → value
   =reminderError → safeMoney
   =selected → preview.amount
-  =trading → spend.trading | trading
+  =spending → spend
+  =trading → spend.trading | spend | trading
   Fee included · To Spending → value
   Friday() → cap
   Plan() setAmount#0 → rent
@@ -12731,12 +12762,57 @@ ui/rooms/payday/plan.tsx
   onChange=<input → target.value ×4 | target ×4
   onClick=<button → value
   question() → cap
+ui/rooms/payday/ready.tsx
+  # left after → noBetter#0:rest
+  # short for → sub#0:needs | sub#1:arrives
+  # stays in trading behind → noLess#0:stays
+  , #, due → all
+  =all → add#1:amount | sub#0:amount | sub#1:fee
+  =arrives → sub#1:fee
+  =bills → value
+  =can → spend
+  =most → value.most | value
+  =needs → sub#0:all | sub#1:spend
+  =rest → sub#0:arrives | sub#1:needs
+  =stays → sub#0:amount | sub#1:out
+  =trading → trading
+  From your net wins, after the → fee
+  Your is ready → value
+  amount=<Press → amount
+  bills, # → all
+  of=<Said → noBetter#0:arrives
+  press() done#0 → move
+ui/rooms/payday/win-pays.ts
+  # made. → net
+  # of it can leave now. → out
+  =arrives → sub#0:out | sub#1:fee
+  =down → noBetter#0:of
+  =fee → fee
+  =free → amount
+  =may → value
+  =needs → sub#0:amount | sub#1:free
+  =net → noBetter#0:net
+  =out → sub#0:net | sub#1:value | min#1:most
+  =paidSince → add#1:from | add#1:to | add#1:amount
+  =pocket → value
+  =rest → sub#0:arrives | sub#1:needs
+  =to → value
+  =up → noLess#0:of
+  Into Spending, after the # fee → fee
+  The fee is # → fee
+  Your Friday stays as it is: #% of new wins. → cap
+  Your Friday stays as it is: up to # from new wins. → cap
+  winPays() → value
 ui/rooms/payday/win-row.tsx
   .amount → out
+  .fee → fee
   .least → least
   .net → result
+  .to → to
   =arrives → noBetter#0:arrives
-  =trading → spend.trading
+  =into → value
+  =spending → spend
+  =trading → spend.trading | spend
   =way → from | to
 ui/rooms/savings/parts.tsx
   .most → offers.most
@@ -13521,6 +13597,7 @@ live/services.ts → 18 | 6
 live/setup/parts.ts → 1 | 0
 live/shared-link.ts → 0 | 2
 live/shared.ts → 28 | 12
+live/spend/plug.ts → 1 | 0
 live/spend/you-can-spend.feature.ts → 0 | 1
 live/standing.ts → 1 | 0
 live/store.ts → 13 | 9
@@ -13860,9 +13937,13 @@ ui/rooms/pay/phone.tsx → 2 | 2
 ui/rooms/pay/received-invoice.ts → 1 | 2
 ui/rooms/pay/shop-pay.tsx → 0 | 15
 ui/rooms/pay/state.ts → 8 | 13
-ui/rooms/payday/index.tsx → 15 | 4
+ui/rooms/payday/first.ts → 3 | 7
+ui/rooms/payday/index.tsx → 16 | 4
+ui/rooms/payday/on-its-way.tsx → 2 | 1
 ui/rooms/payday/plan.tsx → 13 | 25
-ui/rooms/payday/win-row.tsx → 1 | 0
+ui/rooms/payday/ready.tsx → 3 | 2
+ui/rooms/payday/win-pays.ts → 5 | 0
+ui/rooms/payday/win-row.tsx → 2 | 0
 ui/rooms/savings/laptop.tsx → 1 | 1
 ui/rooms/savings/parts.tsx → 3 | 6
 ui/rooms/savings/phone.tsx → 1 | 1
