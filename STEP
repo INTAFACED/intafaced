@@ -1,10 +1,16 @@
 const room = async (name) => { await page.getByRole('tab', { name: 'Home' }).click(); await page.waitForTimeout(500);
   const e = page.getByRole('button', { name: /Everything you can do/ }); if (await e.count()) { await e.first().click(); await page.waitForTimeout(500); }
-  await page.getByRole('button', { name }).first().click(); await page.waitForTimeout(3500); };
+  await page.getByRole('button', { name }).first().click(); await page.waitForTimeout(3000); };
 const out = {};
-for (const [k, r] of [['pay', /^Pay Pay people/], ['card', /^Card Balance/], ['getpaid', /^Get paid Payment/]]) {
-  await room(r); await t.snap(k);
-  out[k] = (await page.locator('body').innerText()).slice(0, 3500);
-  out[k+'P'] = (await kit.pressable(page)).slice(0, 1500);
-}
+await t.go('/money');
+out.out = await t.out(1000);
+await page.waitForTimeout(12000);
+await room(/^Card Balance/);
+await page.getByRole('textbox', { name: 'Per purchase' }).fill('200');
+await page.getByRole('textbox', { name: 'Per day' }).fill('300');
+await page.getByRole('button', { name: 'Create wallet card' }).click();
+await page.waitForTimeout(6000);
+await t.snap('card-create');
+out.card = (await page.locator('body').innerText()).slice(0, 3000);
+out.cardP = (await kit.pressable(page)).slice(0, 2000);
 return JSON.stringify(out, null, 1);
