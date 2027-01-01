@@ -1,0 +1,9 @@
+globalThis.auth = async (x) => { const cdp = await x.ctx.newCDPSession(x.page); await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.disable'); await cdp.send('WebAuthn.enable'); const r = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true } }); x.cdp = cdp; x.authId = r.authenticatorId; };
+globalThis.hold = async (x, name) => { const b = x.page.getByRole('button', { name }).last(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await x.page.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await x.page.mouse.down(); await x.page.waitForTimeout(2200); await x.page.mouse.up(); };
+globalThis.red = (s) => s.replace(/0x[0-9a-fA-F]{4,}/g, '0x…');
+globalThis.APP = 'https://app.local-test.invalid';
+globalThis.text = async (x) => red(await x.page.locator('body').innerText());
+globalThis.sheet = async (x, after = 'Protected money\n') => (await text(x)).split(after).slice(-1)[0];
+globalThis.addr = {}; globalThis.F = {};
+for (const [k, n] of [['A', 'ana'], ['B', 'ben'], ['C', 'cleo'], ['D', 'dan'], ['H', 'eve']]) { const x = await kit.another('laptop', n); await x.page.goto(APP + '/money'); await x.page.waitForTimeout(2500); try { await x.madeWallet(); } catch {} F[k] = x; addr[k] = (await x.wallet()).address; }
+return Object.keys(addr);
