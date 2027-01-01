@@ -1,3 +1,12 @@
-await page.getByRole('button',{name:/is protected/}).first().click(); await page.waitForTimeout(6000);
-await t.snap('l-protected-laptop');
-return [(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-2200).replace(/0x[0-9a-fA-F]{40}/g,'0x…'), await kit.pressable(page)];
+await page.getByRole('button',{name:'Take it off my list'}).click(); await page.waitForTimeout(3000);
+await t.snap('l-takeoff-ask');
+const ask = (await page.locator('body').innerText()).split("Isn’t this account yours?").pop().replace(/\n+/g,' | ').slice(0,500);
+const p = await kit.pressable(page);
+await page.goto('https://app.local-test.invalid/my/limits'); await page.waitForTimeout(8000);
+await page.getByRole('button',{name:'Let payments go again'}).click(); await page.waitForTimeout(40000);
+await t.snap('l-goes-again');
+const lim = (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(80,330);
+await t.go('/money'); await page.waitForTimeout(6000);
+const m = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+await t.snap('l-money-again');
+return [ask, p.slice(-200), lim, m.match(/Your wallet \| Only you[^A-Z]*\$[\d.,]+/)?.[0], m.match(/What moved lately.{0,300}/)?.[0]];
