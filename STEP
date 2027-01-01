@@ -1,13 +1,10 @@
 const ph = await open('phone'); const p = ph.page
 await p.waitForTimeout(1500)
-// research from Search on the phone
-await p.getByRole('combobox',{name:'Search or say what to do'}).click()
-await p.waitForTimeout(800)
-await p.keyboard.type('green net'); await p.waitForTimeout(2000)
-await ph.snap('p3-search-scan')
-await p.keyboard.press('Control+a'); await p.keyboard.type('btc leaders charts'); await p.waitForTimeout(2000)
-await ph.snap('p4-search-leaders')
-await p.keyboard.press('Control+a'); await p.keyboard.type('eth'); await p.waitForTimeout(1500)
-await p.keyboard.press('Enter'); await p.waitForTimeout(4000)
-await ph.snap('p5-eth')
-return { url: p.url(), text: (await p.locator('body').innerText()).slice(0,600) }
+const search = async (words) => { await p.getByRole('combobox',{name:'Search or say what to do'}).click(); await p.waitForTimeout(500); await p.keyboard.press('Control+a'); await p.keyboard.type(words); await p.waitForTimeout(2000) }
+await search('alert eth 1800')
+await ph.snap('p6-alert')
+await search('eth'); await p.keyboard.press('Enter'); await p.waitForTimeout(3000)
+await p.getByRole('button',{name:'Long',exact:true}).click(); await p.waitForTimeout(2500)
+await ph.snap('p7-long')
+const boxes = await p.getByRole('textbox').evaluateAll(a=>a.map(x=>(x.getAttribute('aria-label')||x.closest('label')?.innerText||x.placeholder||'').replace(/\n/g,' ')+'='+x.value))
+return boxes
