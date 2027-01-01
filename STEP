@@ -1,8 +1,8 @@
-await page.getByRole('button', { name: /^Review/ }).click();
-await t.draws(60);
-await page.waitForTimeout(3000);
-await page.getByRole('button', { name: /^(Confirm|Buy)\b.*/ }).last().click();
-await page.waitForTimeout(8000);
+const b = page.getByRole('button', { name: 'Hold to buy BTC' });
+const bb = await b.boundingBox();
+await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(9000);
 await t.draws(30);
 await t.snap('bought');
-return (await page.locator('body').innerText()).slice(0,300) + '\n...' + (await page.locator('body').innerText()).split('Buy BTC').pop().slice(0,600);
+const s = await page.locator('body').innerText();
+return s.split('Median daily move').pop().slice(0,900);
