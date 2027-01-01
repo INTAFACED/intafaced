@@ -2938,11 +2938,9 @@ live/orders/engine.ts
   =takesExit → trigger
   =tellHolds → add#0:review
   =those → trigger
-  =unfilledQuantity → sub#1:filled
   =v → data.value
   =value → owed
   =waits → waits
-  =whole → share
   =words → to
   About # → sub#0:after | sub#1:before
   Only # of → filled
@@ -2954,7 +2952,6 @@ live/orders/engine.ts
   prepare() → before.free | preview.before | after.free | preview.after
   review() seal#2 → made
   reviewWide() seal#2 → made
-  seal() → value
   sendInTurn() → add#0:terms
   sendOrder() sendSpread#0 → spread
   stillBeside() find#0 → trigger
@@ -3321,6 +3318,7 @@ live/orders/plans.ts
   The waiting close for # → remaining
   Your # on open positions stay.# → keeps
   at # → stop | price
+  onesOf() → stops
 live/orders/record.ts
   .amount → amount | sub#0:came | sub#1:fee
   .price → price
@@ -3533,9 +3531,12 @@ live/orders/spread-terms.ts
   market orders of about # → each
   pieces the minimum is # → smallest
 live/orders/still-trades.ts
+  =local → spread
   =other → add#0:other
   =reduces → add#0:reduces
+  =row → spread ×2
   =total → min#0:reduces | min#1:size | add#1:other
+  The spread was set with its own stop at #. Changing or removing it → stop
   is for the # → size
 live/orders/targets.ts
   .at → trigger.price | trigger
@@ -5585,9 +5586,9 @@ ui/columns/home.tsx
   Made() listed#1 → amount
   Money arrives Money lands .brings → arrives
   Pays ## .brings → neg#0:amount
-  Your idea’s # ## .at → stop
-  Your idea’s # ## .brings → neg#0:stop.loss | neg#0:stop
-  Your idea’s # ## .near → stop
+  Your #’s # ## .at → stop
+  Your #’s # ## .brings → neg#0:stop.loss | neg#0:stop
+  Your #’s # ## .near → stop
   shareText() tenthsText#2 → whole
   soon() someRead#0 → waits
   soon() sort#0 → near ×2
@@ -13415,6 +13416,7 @@ live/orders/plan.ts → 3 | 3
 live/orders/plans.ts → 0 | 4
 live/orders/record.ts → 1 | 0
 live/orders/rules.ts → 4 | 11
+live/orders/spread.feature.ts → 0 | 1
 live/orders/still-trades.ts → 0 | 2
 live/orders/trailing-stop.feature.ts → 0 | 2
 live/orders/words.ts → 0 | 4

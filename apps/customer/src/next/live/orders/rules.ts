@@ -1187,7 +1187,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
     });
 
   const open = rests ? position.size : whole ? null : str(sub(dec(position.size)!, dec(size)!));
-  problems.push(...afterClosing(f.overTime, market.symbol, open === null ? null : { side: position.side, size: open }));
+  problems.push(...afterClosing(f.overTime, market.symbol, open === null ? null : { side: position.side, size: open }, f.spreads, limit));
 
   const at = rests ? price : ((side === 'sell' ? best?.bid : best?.ask) ?? position.markPrice);
   const moved = position.side === 'long' ? sub(dec(at)!, dec(position.entryPrice)!) : sub(dec(position.entryPrice)!, dec(at)!);
@@ -1854,7 +1854,7 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
   if (!refused && draft.stop !== 'keep' && draft.stop !== 'none') {
     const liquidation = endOf(position);
     if (comesClose({ side: position.side, liquidation }, stopAt)) problems.push(closeToEnd(liquidation!));
-    problems.push(...besideStop(f.overTime, market.symbol, position));
+    problems.push(...besideStop(f.overTime, market.symbol, position, f.spreads));
   }
   const bps = wayOutBps(f);
   const sum = stillOf(f.soFar, position);

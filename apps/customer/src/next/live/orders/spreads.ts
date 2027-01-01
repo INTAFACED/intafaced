@@ -10,7 +10,9 @@ const read = own<readonly Spread[]>(
   async (_venue, one, signal) => {
     const { TRADE_SPREAD_LIST } = await import('@intafaced/contracts/trade-spread-procedures');
     const result = await api.read().call(TRADE_SPREAD_LIST, { owner: one }, { signal });
-    return result.ok ? { ok: true, data: { value: result.data.orders, asOf: result.data.asOf } } : result;
+    return result.ok
+      ? { ok: true, data: { value: result.data.orders.filter((row) => row.owner === one), asOf: result.data.asOf } }
+      : result;
   },
   5000,
   15000,
