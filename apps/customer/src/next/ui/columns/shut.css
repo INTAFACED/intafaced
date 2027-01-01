@@ -39,6 +39,14 @@
 .m-total .wallet-shut {
   padding-block: 2px;
 }
+/* In Money the line has its buttons in one row beside or under it: stacked, they would push the last cards out of the room. */
+.money .flow .m-total .m-all:has(.wallet-shut) {
+  flex: 0 1 auto;
+  max-width: 330px;
+}
+.money .flow .m-total:not(:has(.m-lies)) .m-all:has(.wallet-shut) {
+  max-width: 620px;
+}
 .ph .m-shut {
   padding: 4px 10px 2px;
   font-size: 13px;
