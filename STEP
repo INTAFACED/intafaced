@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","40","Lots of numbers. 'BTC perpetual'? I just want Bitcoin. 'Long' and 'Short' - no idea, but next to it it says 'You earn when it rises', and Long is already lit, so that's buying I guess. There's already a Stop loss at 3% - that's what my friend said! 'Worth /bin/zsh' - I think that's how much I put in. A little: . The numbers 2, 3, 5, 10, 40 scare me, I leave it at 1x, 'Only your own money' sounds right."]);
+await globalThis.nc.do(print, ["press","1016","286"]);
