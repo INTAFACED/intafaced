@@ -10209,10 +10209,10 @@ ui/pay/brought.ts
   .amount → amount
   .figure → figure
   .place → draft.from
-  =fee → one
   =figure → arrives | amount
   =place → from
   =said → value
+  =told → one
 ui/pay/form.ts
   # each → same
   # of the bill is nobody’s → left
