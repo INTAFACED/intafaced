@@ -1,19 +1,16 @@
-t = await open('laptop'); const p = t.page;
-const fx = await import(process.cwd()+'/apps/customer/tests/real-app/twap-fixture.mjs');
-const origin = new URL(p.url()).origin;
-const state = await fx.twapFixture(p); state.mixed = true;
-const btn = (n,exact)=>p.getByRole('button',{name:n,exact}).filter({visible:true}).last();
-await p.goto(origin+'/home'); await p.waitForTimeout(4000);
-await t.snap('mix-home');
-await p.keyboard.press('Control+k');
-await p.getByRole('combobox').filter({visible:true}).last().fill('my orders'); await p.waitForTimeout(3000); await t.snap('mix-my-orders');
-await p.goto(origin+'/trade/futures?symbol=BTC-PERP'); await btn(/^Edit .* exits$/).click();
-await p.getByRole('textbox',{name:'Stop loss',exact:true}).fill('44000'); await btn('Review exits').click(); await p.waitForTimeout(3000);
-await t.snap('mix-stop');
-await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
-await btn(/^Close half of /).click(); await p.waitForTimeout(3000); await t.snap('mix-half');
-await p.keyboard.press('Escape');
-state.extra = 2; await p.goto(origin+'/home'); await p.waitForTimeout(5000);
-print('rows visible', await fx.checkUpcoming(p, 6).catch(e=>e.message), await p.locator('.home .coming:visible').innerText());
-await t.snap('mix-six');
-print('writes', state.writes);
+t = await open('phone'); const pg = t.page; const origin = new URL(pg.url()).origin;
+const btn = (n,exact)=>pg.getByRole('button',{name:n,exact}).filter({visible:true}).last();
+const coin = async ()=>{ await pg.goto(origin+'/home'); await pg.waitForTimeout(2000); await pg.goto(origin+'/coin/BTC'); await pg.waitForTimeout(3000); };
+const text = async ()=> (await pg.getByRole('dialog').last().innerText()).split('24h volume').pop();
+const hold = async (name)=>{ const b = btn(name); const box = await b.boundingBox(); await pg.mouse.move(box.x+box.width/2, box.y+box.height/2); await pg.mouse.down(); await pg.waitForTimeout(2500); await pg.mouse.up(); };
+await coin(); await btn(/^Close half/).click(); await pg.waitForTimeout(2500);
+if (await btn('Allow trading',true).count()) { await btn('Allow trading',true).click(); await pg.waitForTimeout(6000); }
+print('HALF', await text()); await t.snap('confirm-half');
+await hold(/^Hold to close half/); await pg.waitForTimeout(12000); await t.snap('after-half'); print('AFTER', (await text().catch(()=>'no dialog')).slice(0,600));
+await pg.goto(origin+'/home'); await pg.waitForTimeout(3000);
+await t.ask('what do i have open'); await pg.waitForTimeout(3000); print(await pg.locator('.found, .inkbody').filter({visible:true}).last().innerText()); await t.snap('after-half-search');
+await coin(); await btn('Close',true).click(); await pg.waitForTimeout(3000); print('CLOSE', await text()); await t.snap('confirm-close');
+await hold(/^Hold to close BTC/); await pg.waitForTimeout(12000); await t.snap('after-close'); print('AFTER', (await text().catch(()=>'no dialog')).slice(0,600));
+await pg.goto(origin+'/home'); await pg.waitForTimeout(40000);
+for (const q of ['what do i have open','my orders']) { await t.ask(q); await pg.waitForTimeout(3000); print(q, await pg.locator('.found, .inkbody').filter({visible:true}).last().innerText()); await t.snap('end-'+q.replace(/ /g,'-')); await pg.goto(origin+'/home'); await pg.waitForTimeout(2000); }
+await t.snap('end-home');
