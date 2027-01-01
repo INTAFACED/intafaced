@@ -1,3 +1,7 @@
-await page.getByText('Closed trades', {exact:true}).click(); await page.waitForTimeout(2000);
-await t.snap('f-closed');
-return await page.locator('button.noteIcon, button.noteWord').evaluateAll(es=>es.map(e=>e.getAttribute('aria-label')));
+await page.getByText('Positions', {exact:true}).first().click();
+const offers = async () => (await page.locator('body').innerText()).match(/[^\n]*[Ss]top loss to entry[^\n]*\n?[^\n]*/g);
+await kit.price('ETH', 3050); await page.waitForTimeout(6000); const at3050 = await offers();
+await kit.price('ETH', 3070); await page.waitForTimeout(7000); const at3070 = await offers();
+await t.snap('g-offer-desk');
+await kit.price('ETH', 3055); await page.waitForTimeout(6000); const back = await offers();
+return { at3050, at3070, back };
