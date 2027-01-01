@@ -1,0 +1,9 @@
+t = await home('phone'); const pg = t.page;
+await pg.goto('/coin/BTC'); await t.settle(); await pg.getByRole('button',{name:'Long',exact:true}).last().tap(); await kit.wait(1200); await t.snap('calm');
+await pg.getByRole('switch',{name:/^Pro/}).tap(); await kit.wait(3500); await t.snap('pro-market');
+await pg.getByRole('button',{name:'Limit',exact:true}).last().tap(); await kit.wait(1200);
+const bid = pg.locator('.p-rows .bid').nth(3); print(await bid.getAttribute('data-price')); await bid.tap(); await kit.wait(500);
+await pg.getByRole('textbox',{name:'Size',exact:true}).fill('500'); await pg.keyboard.press('Enter'); await kit.wait(900); await t.snap('pro-limit');
+await pg.locator('.pro').evaluate(e=>e.scrollTo(0,9999)); await kit.wait(400); await t.snap('pro-limit-end');
+await pg.locator('.pro').evaluate(e=>e.scrollTo(0,0)); await pg.getByRole('button',{name:'Ladder',exact:true}).tap(); await kit.wait(1200); await t.snap('pro-ladder');
+await pg.getByRole('button',{name:'Stop',exact:true}).tap(); await kit.wait(1200); await t.snap('pro-stop');
