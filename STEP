@@ -1,8 +1,9 @@
 const p = t.page;
-await p.getByRole('button',{name:'Buy 0.01016 BTC now'}).dblclick(); await p.waitForTimeout(12000);
-await t.snap('k-oc-sent');
+await p.keyboard.press('Escape'); await p.waitForTimeout(3000);
+const btn = p.getByRole('button',{name:'Buy 0.01016 BTC now'});
+if (!(await btn.count())) return 'no key: ' + (await p.locator('body').innerText()).match(/1-click[\s\S]{0,200}/)?.[0].replace(/\n+/g,' | ');
+await btn.click(); await p.waitForTimeout(12000);
+await t.snap('k-oc-single');
 const b = await p.locator('body').innerText();
-await p.getByText(/^Open orders/).first().click().catch(()=>{}); await p.mouse.click(107,657); await p.waitForTimeout(1500);
-await t.snap('k-oc-orders');
-const c = await p.locator('body').innerText();
-return b.slice(b.indexOf('Positions'), b.indexOf('Positions')+300).replace(/\n+/g,' | ') + '\nORDERS ' + c.slice(c.indexOf('Positions'), c.indexOf('Positions')+600).replace(/\n+/g,' | ');
+const i = b.indexOf('1-click');
+return b.slice(b.indexOf('Positions'), b.indexOf('Positions')+120).replace(/\n+/g,' | ') + ' || ' + b.slice(b.lastIndexOf('1-click'), b.lastIndexOf('1-click')+250).replace(/\n+/g,' | ');
