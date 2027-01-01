@@ -1,0 +1,5 @@
+globalThis.txt = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
+globalThis.mm = await kit.metamask(); globalThis.who = kit.freshTester(); await kit.signUp(mm.t, who); const q = (globalThis.q = mm.t.page);
+globalThis.yesAll = async (n = 4) => { for (let i = 0; i < n; i++) { const a = await mm.yes(); if (!a && i) break; await q.waitForTimeout(1200); } await q.bringToFront(); };
+await q.goto(kit.PUBLIC + '/account'); await q.waitForTimeout(3000); await q.getByRole('button', { name: /^Your wallet 0x/ }).click(); await q.waitForTimeout(2500); await q.getByRole('button', { name: /^Switch wallets/ }).first().click().catch(() => print('no switch')); await q.waitForTimeout(1500);
+await q.getByRole('button', { name: /MetaMask/ }).last().click(); await q.waitForTimeout(2500); await yesAll(); await q.waitForTimeout(2500); print((await txt(q)).slice(-300));
