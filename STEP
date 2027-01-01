@@ -1,5 +1,2 @@
-await page.keyboard.press('Escape'); await t.go('/'); await page.waitForTimeout(3000);
-const lab = page.getByText('+10%', { exact: true }).first(); const bx = await lab.boundingBox(); print(bx);
-await page.mouse.move(bx.x + bx.width / 2, bx.y - 50); await page.waitForTimeout(2500);
-await t.snap('a6-chart');
-const body = await page.locator('body').innerText(); print(body.slice(0, 900)); const i = body.indexOf('Upcoming'); print(body.slice(i, i + 250));
+await page.mouse.move(700, 600); await page.mouse.move(896, 235); await page.waitForTimeout(1500); await page.mouse.move(900, 235); await page.waitForTimeout(2500);
+await t.snap('a7-chart-point');
