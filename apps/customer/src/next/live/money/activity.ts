@@ -2,7 +2,7 @@
 import { add, compare, dec, ratio, roundScaled, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import { begins, type By as Starts } from '../../base/begins.ts';
 import { centsNear } from '../../base/cents.ts';
-import { byForce, coinFill, cut, dayResult, lastOf, madeBy, onlyFee, partOf } from '../../base/activity-amounts';
+import { byForce, coinFill, cut, dayResult, lastOf, madeBy, onlyFee, partOf, savingsMoved } from '../../base/activity-amounts';
 import { rowsOf as gathered } from '../../base/happened';
 import { isDec } from '../../base/dec';
 import { plainly } from '../../base/command/numbers';
@@ -176,6 +176,7 @@ export function rowsOf(
     if (!parts && one.networkFeeUnknown) row.missingFee = true;
     if (coin !== null && !stayed) row.coin = coin;
     if (one.arrives) row.arrives = { amount: str(one.arrives.amount), asset: one.arrives.asset };
+    if (one.kind === 'own' && (one.to === 'savings' || one.where === 'savings')) row.savings = true;
     if (aside) row.aside = aside;
     if (one.liquidation) row.liquidation = true;
     if (group === 'money' && one.kind !== 'swap' && one.kind !== 'apart' && one.kind !== 'gas') row.move = one.id;
@@ -478,7 +479,7 @@ const amountsOnScreen = perObject((rows: readonly Row[]) =>
         }
         const match = PART.exec(l.more ?? '');
         if (match && isDec(match[1]!) && isDec(match[2]!)) values.push(match[1]!, str(roundScaled(dec(match[2])!, 6)));
-      }
+      } else if (l.savings && l.amount !== null && isDec(l.amount)) values.push(savingsMoved(l.amount));
       if (values.length) for (const one of of) index.set(one.id, values);
     }
     return index;

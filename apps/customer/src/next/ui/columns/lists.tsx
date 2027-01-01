@@ -118,7 +118,7 @@ export function Activity(): JSX.Element {
                   ) : l.pending ? (
                     <span className="dim">{PENDING}</span>
                   ) : (
-                    <Made what={l.what} words={l.words} amount={brought(l)} coin={inCoin(l)} />
+                    <Made what={l.what} words={l.words} amount={brought(l)} coin={inCoin(l)} savings={l.savings} />
                   )
                 }
                 c={<span className="old">{hour(l.at)}</span>}

@@ -1520,7 +1520,7 @@ live/money/activity.ts
   .total → trading | funding | fees
   = → add#0:ever | add#0:soFar
   =amount → usd
-  =amountsOnScreen → cents | cut·2 | cut#0:fee
+  =amountsOnScreen → cents | cut·2 | cut#0:fee | amount
   =apart → apart ×2
   =booked → closed | cost
   =bookedOf → cost
@@ -1561,7 +1561,7 @@ live/money/activity.ts
   matchesWord() → other | proof.value
   resultsBaseOf() → closed | funding | fees
   resultsFromBase() → open
-  rowsOf() map#0 → arrives | liquidation | move
+  rowsOf() map#0 → arrives | savings | liquidation | move
   tally() → add#0:blind
   whole() total#0 → arrives.amount | arrives
   whole() → arrives
@@ -5753,6 +5753,7 @@ ui/columns/cents.ts
   =gets → noBetter#0:of
   =left → sub#0:whole
   =listed → x ×2 | plus ×2
+  =listedLine → what | plus
   =makes → noBetter#0:of
   =rest → sub#0:whole
   =rounded → nearest#0:x
@@ -5975,12 +5976,11 @@ ui/columns/home.tsx
   Deposit arrives Transfer arrives .brings → arrives
   Dollars .value → value
   Funding on ## 1 trade# trades# .until → min#0:carry
-  Made() listed#0 → what
-  Made() listed#1 → amount
   Pays ## .brings → neg#0:amount
   Your #’s # ## .at → stop
   Your #’s # ## .brings → neg#0:stop.loss | neg#0:stop
   Your #’s # ## .near → stop
+  face=<Row → face
   shareText() tenthsText#2 → whole
   soon() someRead#0 → waits
   soon() sort#0 → near ×2
@@ -6074,6 +6074,7 @@ ui/columns/lists.tsx
   =away → daily.away
   =by → toStep·half-up | toStep#0:mul·half-up | mul#0:mark
   =funded → carry | abs#0:carry ×2
+  =leaving → leaving
   =mark → mark
   =shown → max·40
   =sum → v
@@ -6105,6 +6106,7 @@ ui/columns/lists.tsx
   name=<Head → plain#0:words
   of # → size
   of=<Did → effect
+  savings=<Made → savings
   to=<Row → to
 ui/columns/made.ts
   . Final close # after closing fees → alone
@@ -6235,12 +6237,14 @@ ui/columns/outcome.ts
   , after the # fee → fee
   , including a fee of at most # → fee
   , including the # fee → fee
+  =byBank → from | to
   =deliveryOf → arrives
   =endWords → address
   =feeOf → fee | also.amount
   =from → from
   =left → amount
   =link → to ×2
+  =listLeft → amount
   =network → worth
   =out → to ×2
   =ownFee → from
@@ -9403,7 +9407,7 @@ ui/glass/activity-list.tsx
   .to → span.to
   =a → value
   =daysOf → cents
-  =dollars → usd | what | sum ×2
+  =dollars → usd | sum
   =down → max#0:opens
   =from → max·0 | max#0:first | max#1:from
   =headed → sum ×2 | comesTo ×2 | what
@@ -10058,7 +10062,7 @@ ui/glass/money-lately.tsx
   =rate → pct·3 | add#0:exchange | add#1:ours
   =rows → max·3 | min#0:fit | min#1:max·5
   =whose → trading
-  Bought Sold at on its way → usd | what | amount
+  Bought Sold at on its way → usd | amount
   From $# → next.volume
   Futures, from # → next.volume
   Opening balance → from | start | v
@@ -12260,6 +12264,7 @@ ui/phone/room-activity.tsx
   before fees → closed
   figure=Known subtotal · ### since ###, until ## → figure ×2
   more=<Title → sum
+  savings=<Made → savings
   · Funding → funding
   · Known fees → fees
 ui/phone/room-markets.tsx
