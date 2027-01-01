@@ -1,1 +1,4 @@
-const p = page; await press(p, 'Let it trade by itself'); await kit.wait(2000); print((await sq(p, 9000)).slice(60, 2600)); print(await kit.pressable(p));
+const p = page, F = (n, v) => p.getByRole('textbox', { name: n, exact: true }).fill(v); await press(p, 'I know that is too little to go by'); await kit.wait(500);
+const say = async (t) => { await kit.wait(900); const s = await sq(p, 9000); const i = s.indexOf('How much may it use?'); print(t, s.slice(i, s.indexOf('Where the money went', i))); print('button', await p.getByRole('button', { name: 'Let it trade', exact: true }).isEnabled()); };
+await F('It gets', '20000'); await F('One trade is worth', '5'); await F('Stop after losing in a day', '300'); await F('Stop after losing in all', '100'); await say('HURRIED'); await F('It gets', '200'); await F('One trade is worth', '100'); await F('Stop after losing in a day', '20'); await F('Stop after losing in all', '40'); await say('RIGHT');
+await press(p, 'Let it trade'); for (let i = 0; i < 20; i++) { await kit.wait(1500); } print((await sq(p, 9000)).slice(60, 2400)); print(await kit.pressable(p));
