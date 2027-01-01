@@ -1,0 +1,11 @@
+var p = page; var at = async (path) => { if (!p.url().endsWith(path)) await p.goto(new URL(path, p.url()).href, {waitUntil:"domcontentloaded"}); await ready(); };
+var all = async () => (await p.locator("body").innerText()).replace(/\n+/g," | ").replace(/^.*?Desk \| /,"");
+var ready = async () => { await p.getByText('Opening…').first().waitFor({state:'detached',timeout:25000}).catch(()=>{}); await p.waitForTimeout(1200); };
+var show = async (n, len=900) => { await ready(); print(n, p.url().replace(/.*\/my/,'/my'), (await all()).slice(0,len)); };
+var tap = async (re) => { await p.getByRole('button',{name:re}).filter({visible:true}).first().click({timeout:8000}); await p.waitForTimeout(1500); };
+var ui = async () => { print('BTN', JSON.stringify(await p.locator('button:visible').evaluateAll(a=>a.slice(9).map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\n/g,' / ').slice(0,50)+(x.disabled?' (off)':''))))); print('IN', JSON.stringify(await p.locator('input:visible').evaluateAll(a=>a.slice(1).map(x=>(x.getAttribute('aria-label')||x.placeholder||x.closest('label')?.innerText)+'='+x.value)))); };
+t = await home(); p = t.page; await at('/my/pay'); await p.waitForTimeout(1500); print('PAY', (await all()).slice(0,500));
+await p.getByRole('button',{name:/Send by link/}).first().click({timeout:6000}); await p.waitForTimeout(1500);
+var amt=p.getByLabel(/In the link|They get/).filter({visible:true}).first(); if(!await amt.count()) amt=p.locator('input[placeholder="0"]:visible').first(); await amt.fill('1.15'); await p.waitForTimeout(900); print('FORM', (await all()).slice(0,420));
+await p.getByRole('button',{name:/^Review/}).filter({visible:true}).last().click({timeout:6000}); await p.waitForTimeout(3000); print('REVIEW', (await all()).slice(0,520));
+var b=p.getByRole('button',{name:/^Hold to/}).filter({visible:true}).last(); await b.waitFor({timeout:6000}); var r=await b.boundingBox(); await p.mouse.move(r.x+r.width/2,r.y+r.height/2); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up(); await p.waitForTimeout(8000); print('AFTER', (await all()).slice(0,600)); await t.snap('link-made');
