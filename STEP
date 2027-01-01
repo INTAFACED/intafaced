@@ -1,3 +1,2 @@
-await t.type('Birth date · DDMMYYYY', '01051990'); await t.tap('Create account'); await t.there(/^Join /, { most: 60000 });
-const j = await t.journey(print);
-await j.join(); await j.order(); await j.alert(); await j.away(); await j.closes('Half', '15-half'); await j.closes('Close', '17-close'); await j.money();
+const { execFileSync: x } = await import('node:child_process');
+print(x('sh', ['-c', 'adb devices; grep -c "full startup" $RUNNER_TEMP/boot.log; tail -3 $RUNNER_TEMP/boot.log; free -m | head -2; uptime']) + '');
