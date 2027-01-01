@@ -238,6 +238,22 @@ export async function stranger({ note, fail, stay = false }) {
       throw new Error('the exchange record does not match the reviewed withdrawal');
     note(`the exchange recorded the withdrawal to the connected wallet (${w.status}) with both fees and the exact debit`);
   });
+  // The one mail our own sign-in service doesn't send.
+  await step(
+    'writes to us without an account, and opens the letter by the link in the mail',
+    async () => {
+      const lockedOut = new Person('locked-out');
+      const support = (what, input) => lockedOut.must('POST', `/api/support/trpc/${what}`, input);
+      const subject = 'I can not sign in';
+      const letter = { email: lockedOut.email, category: 'account', subject, body: 'My phone is gone.', clientRequestId: 'rehearsal:1' };
+      await support('guestCreate', letter);
+      const { code: token } = await post(lockedOut.email, 0, /#token=([\w.-]+)/);
+      const { access } = await support('guestVerify', { token });
+      const { ticket } = await support('guestThread', { access, limit: 10 });
+      if (ticket.subject !== subject) throw new Error(`the link opened another letter: ${ticket.subject}`);
+    },
+    { alone: true },
+  );
   await browser.close();
   return { reached, person };
 }

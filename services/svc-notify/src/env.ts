@@ -39,6 +39,9 @@ const schema = serviceEnvSchema
 
       NOTIFY_EMAIL_GATEWAY_URL: blankAsAbsent(z.string().url().optional()),
       NOTIFY_EMAIL_GATEWAY_TOKEN: blankAsAbsent(z.string().min(16).optional()),
+      /** Whom a mail is from. Set: the gateway is the mail company itself, and gets what svc-identity sends it (from, to, subject, text). Blank:
+       * it is a relay of ours that names the sender itself (`gateway/relay.ts`). */
+      NOTIFY_EMAIL_FROM: blankAsAbsent(z.string().email().optional()),
 
       NOTIFY_PUSH_GATEWAY_URL: blankAsAbsent(z.string().url().optional()),
       NOTIFY_PUSH_GATEWAY_TOKEN: blankAsAbsent(z.string().min(16).optional()),

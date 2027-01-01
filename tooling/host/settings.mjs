@@ -289,6 +289,10 @@ export function makeSettings({ as, owner, compose }) {
       : {}),
     ...(getPaid ? { GET_PAID_URL: 'http://svc-get-paid:4064' } : {}),
     IDENTITY_MAIL_TRANSPORT: 'http-gateway',
+    // One mail company for both: svc-notify writes to whoever can't sign in, and follows the status page or an alert by mail.
+    NOTIFY_EMAIL_GATEWAY_URL: decided.IDENTITY_MAIL_GATEWAY_URL,
+    NOTIFY_EMAIL_GATEWAY_TOKEN: decided.IDENTITY_MAIL_GATEWAY_KEY,
+    NOTIFY_EMAIL_FROM: decided.IDENTITY_MAIL_FROM,
     IDENTITY_MAIL_LINK_BASE: `https://${site}/`,
     WEBAUTHN_RP_ID: site,
     WEBAUTHN_ORIGIN: `https://${site}`,

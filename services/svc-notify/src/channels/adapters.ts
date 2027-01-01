@@ -15,9 +15,21 @@ const E164_RE = /^\+[1-9]\d{6,14}$/;
 
 const PUSH_TOKEN_RE = /^[\x21-\x7e]{8,4096}$/;
 
+export interface EmailConfig extends GatewayConfig {
+  /** Set: the mail company itself is at the other end, and takes these four fields and no other. */
+  readonly from?: string | undefined;
+  /** Where the app is. A message names a page in it by its path alone. */
+  readonly site?: string | undefined;
+}
+
 export class EmailChannel extends GatewayChannel {
-  constructor(config: GatewayConfig, fetchImpl?: typeof fetch) {
+  private readonly from: string | undefined;
+  private readonly site: string | undefined;
+
+  constructor(config: EmailConfig, fetchImpl?: typeof fetch) {
     super('email', config, fetchImpl);
+    this.from = config.from;
+    this.site = config.site;
   }
 
   protected routeAddress(address: string): string | null {
@@ -27,6 +39,10 @@ export class EmailChannel extends GatewayChannel {
   }
 
   protected payload(message: OutboundMessage, to: string): Record<string, unknown> {
+    if (this.from) {
+      const link = message.href && this.site ? `\n\n${new URL(message.href, this.site).href}` : '';
+      return { from: this.from, to, subject: message.title, text: `${message.body}${link}` };
+    }
     return {
       channel: 'email',
       notificationId: message.notificationId,
