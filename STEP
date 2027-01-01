@@ -1,1 +1,6 @@
-await t.snap('03-payee'); return 1
+const o = await kit.another('laptop','second')
+await o.t.go('/money')
+await o.page.getByRole('button',{name:'Let others find me'}).click()
+await o.t.draws(60)
+const b = await o.page.locator('body').innerText()
+return {keys:Object.keys(o), s:b.slice(b.indexOf('Between you and others'), b.indexOf('Between you and others')+700)}
