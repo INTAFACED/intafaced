@@ -1,7 +1,5 @@
-const S = kit.wait, g = X.g, s = X.s; page.setDefaultTimeout(9000); g.page.setDefaultTimeout(9000); s.page.setDefaultTimeout(9000);
-await page.getByPlaceholder('0').first().fill('12.40').catch(async () => { await page.getByLabel(/Amount/).first().fill('12.40'); });
-await page.getByLabel(/What for/).first().fill('Two dinners').catch((e) => print('what for ' + e.message.slice(0, 80)));
-await page.getByRole('button', { name: 'Show code' }).click(); await S(4000); print('CODE ' + page.url() + ' ' + (await X.text(page, 1500))); await t.snap('a2-code');
-const link = await page.evaluate(() => (document.body.innerHTML.match(/https?:\/\/[^"'<> ]*\/pay\/[\w-]+/) || document.body.innerHTML.match(/\/pay\/[\w-]{5,}/) || [])[0]); X.link = link; print('LINK ' + link);
-await Promise.all([kit.home(g, g.who), s.page.goto(kit.PUBLIC + '/money')]); await S(3000);
-print('GUEST ' + (await X.text(g.page, 400))); print('SUPPLIER ' + (await X.btn(s.page)).slice(0, 700)); print('handle ' + JSON.stringify(s.who.handle ?? null) + ' ' + Object.keys(s.who));
+const S = kit.wait, g = X.g;
+await page.evaluate(() => { window.__c = []; navigator.clipboard.writeText = async (x) => { window.__c.push(x); }; });
+await page.getByRole('button', { name: 'Copy link' }).click(); await S(500); X.link = (await page.evaluate(() => window.__c))[0]; print('LINK ' + X.link);
+print('OUT ' + JSON.stringify(await g.out(100)).slice(0, 300));
+await g.page.goto(kit.PUBLIC + new URL(X.link).pathname); await S(5000); print('BUYER ' + g.page.url() + ' ' + (await X.text(g.page, 1500)) + ' || ' + (await X.btn(g.page))); await g.snap('b1-pay');
