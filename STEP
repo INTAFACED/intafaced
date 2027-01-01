@@ -1,4 +1,2 @@
-const { friend } = globalThis.all;
-print('friend', await kit.squash(friend.page.locator('main')));
-await page.goto('/my/card'); await kit.wait(3500);
-print(await kit.squash(page.getByRole('region', { name: 'More cards', exact: true })));
+await page.goto('/my/you/safe'); await kit.wait(3500);
+print(page.url(), (await kit.squash(page.locator('main'))).slice(0, 900)); print((await kit.pressable(page)).slice(0, 2500));
