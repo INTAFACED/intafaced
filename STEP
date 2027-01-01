@@ -1,15 +1,12 @@
 const { page } = t;
-print(await t.out(600));
-await page.goto(new URL('/my/pay', page.url()).href); await page.waitForTimeout(8000);
-const way = page.getByText('Pay an invoice').first();
-print(page.url(), 'invoice ways', await way.count());
-if (await way.count()) {
-  await way.click(); await page.waitForTimeout(3000); print(page.url());
-  const due = new Date(Date.now() + 12 * 864e5).toISOString().slice(0, 10);
-  await page.getByLabel('Original invoice').fill(`From: Test Cottage\nAccount: 00000001\nTotal: GBP 100.00\nDue: ${due}\nReference: INV-7`);
+const b = page.getByRole('button', { name: /Hold to pay/ }).last();
+const box = await b.boundingBox();
+await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();
+await page.waitForTimeout(2500); await page.mouse.up();
+const from = Date.now(); let was = '';
+for (let i = 0; i < 45; i++) {
+  const s = (await page.locator('.py-invoice').innerText().catch(() => '')).replace(/\n+/g, ' | ');
+  if (s !== was) { print(Math.round((Date.now() - from) / 1000) + 's', s.slice(0, 420)); was = s; if (i === 0 || /Arrived/.test(s)) await t.snap(/Arrived/.test(s) ? 'bill-arrived' : 'bill-going'); }
+  if (/Arrived in/.test(s)) break;
   await page.waitForTimeout(1000);
-  await page.getByRole('button', { name: 'Check account with bank' }).click();
-  await page.waitForTimeout(4000);
-  print(await page.locator('.py-invoice').innerText());
-} else print(await page.locator('.py-ways').innerText().catch(() => 'none'));
-await t.snap('bill-review');
+}
