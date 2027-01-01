@@ -674,6 +674,12 @@ pub static CODES: [Row; 274] = [
         suffix: false,
     },
     Row {
+        code: "bank.till_wallet",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
         code: "bank.till_drawer",
         trpc: "CONFLICT",
         copy: None,

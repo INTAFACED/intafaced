@@ -37,7 +37,8 @@ export async function sell(
 ): Promise<CounterSale> {
   const units = positive(asked.amount);
   const hash = hashOf(['counter', units.toString(), asked.title]);
-  const known = async (db: Db) => madeBefore((await db<OfferRow[]>`SELECT * FROM offers WHERE given = ${id} AND owner = ${owner}`)[0], hash);
+  const known = async (db: Db) =>
+    madeBefore((await db<OfferRow[]>`SELECT * FROM offers WHERE given = ${id} AND owner = ${owner}`)[0], hash);
   if (!(await known(app.sql))) {
     const wallet = await walletOfSeller(app, owner);
     await transact(app.sql, async (tx) => {

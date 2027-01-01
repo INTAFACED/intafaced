@@ -704,7 +704,9 @@ export const COUNTER_SELL = defineProcedure({
     'get_paid.no_wallet': 'PRECONDITION_FAILED',
     'get_paid.account_unseen': 'SERVICE_UNAVAILABLE',
   },
-  input: z.object({ owner: idSchema, id: idSchema, title: titleSchema, amount: centsSchema, shop: z.string().trim().min(1).max(64) }).strict(),
+  input: z
+    .object({ owner: idSchema, id: idSchema, title: titleSchema, amount: centsSchema, shop: z.string().trim().min(1).max(64) })
+    .strict(),
   output: counterSaleSchema,
   samples: [
     { verdict: 'accept', input: { owner: ID, id: ID, title: 'Flat white', amount: '4.50', shop: 'Corner Café' } },
