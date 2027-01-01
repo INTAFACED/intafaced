@@ -272,6 +272,9 @@ const emptyOf = (get: Get, lists: Listed) =>
     return !!net && has(net.coins) && net.unread.length === 0 && !holdsOn(get, net.chainId);
   });
 
+/** What isn't in the total, because it couldn't be read. What may leave a place is another question than what lies there. */
+const hiddenIn = ({ gaps, stands }: Pick<Have, 'gaps' | 'stands'>) =>
+  gaps.filter((one) => one.where !== null && one.amount === null && !one.id.startsWith('leaves-') && !stands?.without.includes(one.id));
 /** Networks of the wallet that aren't in the total, each with its coins that can't be read. `null`: all of it. */
 const darkOf = (get: Get, out: ReadonlySet<string>): string =>
   JSON.stringify(
@@ -386,12 +389,13 @@ interface Records {
   readonly one: boolean;
 }
 const inWallet = perObject((moved: readonly Moved[]) => {
-  const lines: (Leg & { at: Time })[] = [];
-  for (const { at, legs } of moved) {
-    for (const leg of legs) if (leg.where === 'wallet') lines.push({ ...leg, at });
+  const lines: (Leg & { at: Time; on: string | undefined })[] = [];
+  for (const { at, on, legs } of moved) {
+    for (const leg of legs) if (leg.where === 'wallet') lines.push({ ...leg, at, on });
   }
   return lines;
 });
+const lit = kept(readable);
 const isBehind = createBehind(ONE);
 let turn = { whose: '', count: 0 };
 /** Another person stands here, also one whose past nobody can read: what was remembered of the wallet goes, even when the one before comes back. */
@@ -407,11 +411,9 @@ const isOld = (one: Pick<Have, 'places'>): boolean => walletIn(one)?.read === 'o
 const behind = derive((get): boolean => {
   const [lists, seen] = [get(listed), answer(get(have))];
   if (!has(lists) || !has(seen) || seen.value.copied) return false;
-  // a part of the wallet that isn't in the total can't be compared. One that had answered still stands there with what it said (`stands.ts`)
-  const { gaps, stands } = seen.value;
-  const isLeftOut = ({ id, where, amount }: (typeof gaps)[number]) =>
-    where === 'wallet' && amount === null && !id.startsWith('leaves-') && !stands?.without.includes(id);
-  if (gaps.some(isLeftOut)) return false;
+  // A network that isn't in the total is left out on both sides, as in the past itself, and the others are compared all the same. One that had answered
+  // still stands there with what it said (`stands.ts`).
+  const dark = darkOf(get, new Set(hiddenIn(seen.value).map((one) => one.id)));
   const lies = seen.value.holdings.flatMap(({ where, asset, amount, value }) => {
     const [much, worth] = [dec(amount) ?? ZERO, dec(value)];
     if (where !== 'wallet' || worth === null) return [];
@@ -420,12 +422,14 @@ const behind = derive((get): boolean => {
   // a list that answers for the first time brings its whole past along, and that is no move
   const silent = lists.value.gaps.map((one) => one.words);
   return isBehind(
-    [get(turns), ...silent].join('\n'),
+    [get(turns), dark, ...silent].join('\n'),
     lies,
-    inWallet(lists.value.moved),
+    inWallet(lit({ moved: lists.value.moved, dark })),
     undefined,
     walletIn(seen.value)?.at,
     isOld(seen.value),
+    // each network that answers now is as new as its own answer, however long ago another one last said something
+    new Map(wallet(get).flatMap(({ name, coins }): [string, Time][] => (has(coins) ? [[name, coins.at]] : []))),
   );
 });
 /**
@@ -497,11 +501,8 @@ function groundNow(key: string, firstOnly: boolean) {
     if (gap) return { missing: 'unread', why: `${gap.words}.` };
     if (get(unlisted)) return LOADING;
     if (!all.value.pnl.known) return { missing: 'unread', why: 'The exchange doesn’t say what trading made.' };
-    const { everything, holdings, stands } = seen.value;
-    // what may leave a place is another question than what lies there
-    const hidden = seen.value.gaps.filter(
-      (one) => one.where !== null && one.amount === null && !one.id.startsWith('leaves-') && !stands?.without.includes(one.id),
-    );
+    const { everything, holdings } = seen.value;
+    const hidden = hiddenIn(seen.value);
     const unread = hidden.map((one) => `${one.words}, so it isn’t counted here.`);
     // The exchange counts borrowed dollars into its worth, for they stand behind trades. Theirs is what is left without them.
     const [gross, owes] = [dec(account.worthNow(now.value)), owedIn(seen.value.places)];
