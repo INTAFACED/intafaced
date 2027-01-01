@@ -1,7 +1,5 @@
-const vals = await page.locator('input:visible').evaluateAll(e=>e.map(i=>(i.getAttribute('aria-label')||i.labels?.[0]?.innerText||i.placeholder||'')+'='+i.value));
-await page.getByRole('button',{name:'Save reminder'}).click();
-await t.draws?.(5);
-await t.snap('n-billsaved');
-const x=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-const i=x.indexOf('Safe money');
-return JSON.stringify(vals)+'\n'+x.slice(0,500)+' ... '+x.slice(i,i+700);
+await t.go('/');
+await t.ask('can i pay my rent');
+await t.snap('n-rent-q');
+const d = await page.evaluate(()=>[...document.querySelectorAll('[role=dialog],dialog,[role=listbox],[aria-modal=true]')].map(e=>e.getAttribute('role')+':'+e.getAttribute('aria-label')+' = '+e.innerText.replace(/\n+/g,' | ').slice(0,900)));
+return JSON.stringify(d,null,1);
