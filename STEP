@@ -1,1 +1,1 @@
-const q = c1.page; await q.getByRole('button', { name: 'OPEN', exact: true }).last().click(); await kit.wait(4000); print('TICKET', q.url(), (await sq(q, 3000)).replace(/^.*?Sign out/, '')); print((await kit.pressable(q)).slice(300, 1800)); await c1.snap('ticket');
+const q = c1.page; await q.locator('button', { hasText: /^open$/i }).last().click(); await kit.wait(5000); print('TICKET', q.url(), (await sq(q, 3000)).replace(/^.*?Sign out/i, '')); print((await kit.pressable(q)).slice(300, 1800)); await c1.snap('ticket');
