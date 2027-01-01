@@ -1,0 +1,8 @@
+const out=[];
+for (const q of ['buy $3000 eth over 30 minutes','spread long $3000 ETH over 30 min']) {
+  await page.keyboard.press('Escape');
+  await t.ask(q); await t.draws(40);
+  out.push(q+' => '+(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,350));
+}
+await t.snap('s1-search-spread');
+return out
