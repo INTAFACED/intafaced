@@ -7,7 +7,8 @@ export class Whole extends Component<{ children: ReactNode }, { broken: boolean 
   static getDerivedStateFromError(): { broken: boolean } {
     return { broken: true };
   }
-  override componentDidCatch(error: unknown): void {
+  override componentDidCatch(error: unknown, info: { componentStack?: string | null }): void {
+    reportError(new Error(`TEMP 22212 drawn in ${info.componentStack?.slice(0, 900)}`));
     void stopped(error);
   }
   override render(): ReactNode {
