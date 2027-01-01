@@ -1,9 +1,9 @@
-const cp = await import('node:child_process'), fs = await import('node:fs'), crypto = await import('node:crypto'); const sh = (c) => { try { return cp.execSync(c, { encoding: 'utf8', timeout: 15000 }).trim().slice(0, 1500); } catch (e) { return 'ERR ' + String(e.message).slice(0, 300); } };
-const { L } = globalThis, e = L.env; print(['APP_ENV', 'NODE_ENV', 'HTTP_HOST', 'HTTP_PORT', 'LOCAL_STACK_STATE', 'LOCAL_STACK_PUBLIC_ORIGIN', 'BANK_TEST_PARTNER', 'BANK_TEST_PARTNER_WRITES'].map((k) => k + '=' + (e[k] ?? '(none)')).join('\n'));
-if (e.LOCAL_STACK_PUBLIC_ORIGIN) { print('hosted: stop here'); return; }
-const data = (e.LOCAL_STACK_STATE ?? process.env.LOCAL_STACK_STATE) + '/data', key = data + '/test-transfer-bank.signing'; if (!fs.existsSync(key)) fs.writeFileSync(key, crypto.randomBytes(32), { flag: 'wx', mode: 0o600 });
-const rail = { RAIL_BANK: 'stand-in', RAIL_BANK_URL: 'http://127.0.0.1:17527', RAIL_BANK_SECRET_FILE: key }; L.book = data + '/test-transfer-bank.sqlite';
-sh('pkill -f pretend-rails/src/bank.mjs'); await kit.wait(500);
-L.run(process.execPath, [process.cwd() + '/packages/pretend-rails/src/bank.mjs'], { PATH: process.env.PATH, APP_ENV: 'test', BANK_TEST_PARTNER: 'test', TEST_BANK_FILE: L.book, ...rail }, process.cwd()); await kit.wait(1500);
-L.env = { ...L.env, LOCAL_STACK_STATE: e.LOCAL_STACK_STATE ?? process.env.LOCAL_STACK_STATE, ...rail }; L.run(L.exe, [], L.env, L.cwd); await kit.wait(4000); print('log ' + sh(`tail -c 400 ${L.dir}/log`).slice(-400));
-const r = await globalThis.api('bankPay.home', {}); print(r.status + ' ' + r.text.slice(0, 500));
+const l = await open('laptop'); const { s, wallets } = globalThis.W, [user, wallet] = [...wallets][0], api = globalThis.api; globalThis.me = { user, wallet };
+print('out ' + JSON.stringify(await l.out(500)).slice(0, 200)); const { spendingOf } = await import(process.cwd() + '/tooling/beta/active-account-kept.mjs');
+const { rpcUrl, tokens } = JSON.parse((await import('node:fs')).readFileSync(globalThis.L.env.LOCAL_STACK_STATE + '/test-chain.json', 'utf8')); const token = tokens.USD.address;
+globalThis.rpc = async (method, params = []) => { const r = await (await fetch(rpcUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json(); if (r.error) throw new Error(method + ' ' + r.error.message); return r.result; };
+const word = (h) => h.replace(/^0x/, '').toLowerCase().padStart(64, '0'); globalThis.usd = async (w) => Number(BigInt(await rpc('eth_call', [{ to: token, data: '0x70a08231' + word(w) }, 'latest']))) / 1e6;
+for (let i = 0; i < 12 && (await usd(wallet)) < 499; i++) await kit.wait(1000); print('wallet ' + await usd(wallet));
+await rpc('anvil_impersonateAccount', [wallet]); const eth = await rpc('eth_getBalance', [wallet, 'latest']); await rpc('anvil_setBalance', [wallet, '0xde0b6b3a7640000']);
+const tx = await rpc('eth_sendTransaction', [{ from: wallet, to: token, data: '0xa9059cbb' + word(spendingOf(user)) + word((494_500_000n).toString(16)) }]); await kit.wait(1500); await rpc('anvil_mine', ['0xd']); await rpc('anvil_setBalance', [wallet, eth]); await rpc('anvil_stopImpersonatingAccount', [wallet]);
+for (let i = 0; i < 12; i++) { const r = await api('spaces.list', { limit: 200 }); const held = r.text.match(/"balance":"[^"]*"/g); if (/494/.test(String(held))) { print('Spending ' + held); break; } await kit.wait(1000); } print('wallet ' + await usd(wallet));
