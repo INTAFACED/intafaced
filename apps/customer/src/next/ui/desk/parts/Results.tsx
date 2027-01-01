@@ -188,7 +188,9 @@ export function Results({
                 more={[since, note]}
               />
               {sums.count && by === 'Setup' && !setups.length ? (
-                <p className="resultsNotes muted">{noted ? 'Use “Note” on a closed trade to add a setup.' : 'Notes unavailable.'}</p>
+                <p className="resultsNotes muted">
+                  {noted ? 'Use “Note” on a closed trade to add a setup.' : 'Notes can’t be read right now.'}
+                </p>
               ) : sums.count ? (
                 <Groups
                   of={groups}
