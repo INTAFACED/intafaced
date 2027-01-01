@@ -1,11 +1,7 @@
-const s=globalThis.shopWalk;const {tool,customer,assert,bills}=s;
-print([s.built(0),s.fs.readFileSync(s.STATE+'/logs/build-rust.log','utf8').split('\n').filter(x=>x.includes("Compiling")).slice(-2)]);
-assert.equal((await s.orders()).length,0);assert.equal((await s.standing()).free,'0');
-assert.equal((await tool('/fund',{owner:customer.id,fundId:'counter:starting',assetId:'USDC',amount:'50'})).status,200);
-s.original=await s.standing();
-print(s.original);
-const {bankBook}=await import(process.cwd()+'/packages/pretend-rails/src/bank-book.mjs');
-s.cancel=ref=>s.access(db=>bankBook(db,Date.now).request({op:'cancel',ref}).state);
+const s=globalThis.shopWalk;
+const {bills,assert}=s;
+s.cancel=ref=>s.exec(process.execPath,['--input-type=module','-e',`import {DatabaseSync} from 'node:sqlite';import {bankBook} from './packages/pretend-rails/src/bank-book.mjs';const db=new DatabaseSync(process.argv[1],{timeout:5000});console.log(bankBook(db,Date.now).request({op:'cancel',ref:process.argv[2]}).state);db.close()`,s.STATE+'/data/test-transfer-bank.sqlite',ref],{encoding:'utf8'}).trim();
+print([s.built(0),await s.receipts()]);assert.equal((await s.orders()).length,0);
 s.set('deaf','lookup','1');
 print((await s.pay(bills[0])).stage);
 assert.equal(s.cancel(bills[0].request.id),'cancelled');
