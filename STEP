@@ -1,3 +1,1 @@
-// Somebody with an account pays the same sale on their phone in the app, by opening the link there.
-globalThis.b = await kit.another('phone', 'buyer'); print('BUYER IN'); await b.page.goto(linkA); await until(b.page, /Pay with your INTAFACED account|Payment method/, 60); await kit.wait(500); await b.page.getByRole(/link|button/, {}).count().catch(() => 0);
-const on = b.page.getByText('Pay with your INTAFACED account').first(); await on.click(); await kit.wait(6000); print(b.page.url().replace(/[0-9a-zA-Z_-]{16,}/g, 'CODE'), (await words(b.page)).slice(0, 900)); await b.snap('1-app');
+const shop = await kit.webShop(); print(shop.url); await shop.walk({ t, page, home, print });
