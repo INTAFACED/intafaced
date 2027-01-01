@@ -12979,14 +12979,16 @@ ui/rooms/pay/shop-pay.tsx
   # leaves Trading and → leaves
   # of it, at most 2% → ours
   # stays in Spending after → left
+  , # of it for us. → ours
   .back → cents
+  .ours → ours
   .warned → usual
   =code → target.value | target
   =here → elsewhere
   =read → is.price
   =ready → lost
   Bring → arrives
-  From Spending → sub#0:costs | sub#1:missing
+  From your wallet From Spending → sub#0:costs | sub#1:missing
   Hold to pay # → costs
   Move # from Trading → leaves
   Only # more can leave Spending → nowLeft
@@ -12996,7 +12998,6 @@ ui/rooms/pay/shop-pay.tsx
   disabled=<button → lost ×2
   fee=<MoveCosts → fee
   is known here by the number ending in → usual
-  left Spending, # of it for us. → ours
   onChange=<input → target.value | target
   onChange=Amount in rupiah → target.value | target
   onChange=Tip in rupiah → target.value | target
