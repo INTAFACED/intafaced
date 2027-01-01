@@ -377,6 +377,8 @@ const andStop = (state: ReturnType<typeof coverOf>['is'], side: Side): string =>
       return `, with a ${guard} for only a part of it`;
     case 'late':
       return `, with a ${guard} that comes after its liquidation`;
+    case 'unsure':
+      return `, with a ${guard} that may not hold`;
     case 'fired':
       return `, its ${guard} fired`;
     case 'none':

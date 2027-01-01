@@ -6,7 +6,7 @@
 import { byNameIn } from '../../base/by-name';
 import { carried } from '../../base/carried';
 import { asksNoPast, asksPastWithdrawal } from '../../base/command/question-words';
-import { coverOf, openPart } from '../../base/cover';
+import { coverOf, isWeak, openPart, unsureSays } from '../../base/cover';
 import { stillGoes } from '../../base/fired';
 import { madeBy, madeSince, missedIn, missedWords, sinceWords } from '../../base/made';
 import { isOld, oldSince, readAt } from '../../base/old';
@@ -21,7 +21,7 @@ import type { Told, Topic } from '../../plug/rest';
 import { cents, coinOf, shown } from '../orders/words';
 import { inCents } from './fees';
 import { find } from './help';
-import { isAbove, isBare, isUnderWay, isWeak, valueOf, type ToldReads } from './reads';
+import { isAbove, isBare, isUnderWay, valueOf, type ToldReads } from './reads';
 import { spanOf, type Span } from './when';
 
 type Line = Told['lines'][number];
@@ -217,8 +217,8 @@ function liquidation(open: readonly Position[], topic: Topic | null): Told {
 
 function stops(open: readonly Position[], topic: Topic | null): Told {
   const [bare, weak] = [open.filter(isBare), open.filter(isWeak)];
-  const fired = open.filter((one) => !one.stop && one.fired);
-  const unsure = open.some((one) => !one.stop && !one.fired && !bare.includes(one));
+  const fired = open.filter((one) => coverOf(one).is === 'fired');
+  const unsure = open.some((one) => coverOf(one).is === 'unread');
   const lines = open.map((one): Line => {
     const words = `${coinOf(one.market)} ${one.side}`;
     const guard = stopNoun(one.side);
@@ -235,6 +235,7 @@ function stops(open: readonly Position[], topic: Topic | null): Told {
     if (cover.is === 'part')
       return { words: at, text: `${openPart(cover, one.size, coinOf(one.market), shown)} has no ${guard}`, bad: true };
     if (cover.is === 'late') return { words: at, text: 'Liquidation comes first', bad: true };
+    if (cover.is === 'unsure') return { words: at, text: unsureSays(cover, guard), bad: true };
     return { words: at, ...(result ? { amount: result } : { text: 'set' }) };
   });
   const names = (of: readonly Position[]) => of.map((one) => coinOf(one.market)).join(', ');

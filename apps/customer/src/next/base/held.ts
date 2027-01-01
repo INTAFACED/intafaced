@@ -1,6 +1,6 @@
 /** What a stop or a target can end, in one shape for every form and list: an open trade, or a coin somebody owns. */
 import type { Danger, Dec, Draft, Exit, Fired, Guard, Known, MarketId, Owned, Position, Preview, Side } from '../plug.ts';
-import { coverOf, type Cover } from './cover.ts';
+import { coverOf, unsureSays, type Cover } from './cover.ts';
 import { add, cmp, mul, neg, sub } from './dec.ts';
 import { aheadAt, atStop, atTarget } from './exits.ts';
 import { stopCap, stopNoun } from './stop-words.ts';
@@ -110,6 +110,10 @@ export function stopRisk(p: Position, risks: Known<readonly Danger[]> | undefine
     return { is: 'unsafe', why: d.title ?? d.words } as const;
   if (p.unread?.includes('liquidation')) return { is: 'unsafe', why: 'Its liquidation price isn’t known' } as const;
   if (d?.cost == null && conditional) return { is: 'unsafe', why: 'A stop may not fill' } as const;
+  if (c.is === 'unsure') {
+    const why = unsureSays(c, stopNoun(p.side));
+    return { is: 'unsafe', why: why.charAt(0).toUpperCase() + why.slice(1) } as const;
+  }
   if (c.is === 'part') return c;
   const ahead = d?.cost != null ? neg(d.cost) : p.stop?.ahead;
   return { ...c, ahead };

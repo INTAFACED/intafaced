@@ -1,9 +1,10 @@
 import type { VenueCandle } from '@intafaced/contracts/trade-venue-door';
 import { add, compare, dec, ratio, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../data/decimal';
-import { restingExits } from '../../features/trade/screen/futures/exit-figures';
+import { endOf, restingExits } from '../../features/trade/screen/futures/exit-figures';
 import { isOwnExit, openedOnTheWay, wholeOnTheWay, type PathResult } from '../../features/trade/screen/futures/pointed-path';
 import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
 import { metFirst } from './orders/guards';
+import { coverOfStops } from '@intafaced/venue-contracts';
 import { sameTrail, trailOf } from './orders/trail';
 import { leaves, type SoFar } from './orders/so-far';
 import type { Book, Dec, Exit, Level, MarketId, Position, Time, WhatIf } from '../plug';
@@ -223,6 +224,18 @@ export interface Trade {
   readonly bps: Scaled | null;
 }
 
+/** Why not all of a trade is protected although its stops would close all of it. Null: every part is. */
+function unsureOf(position: VenuePosition, size: Scaled, stops: readonly VenueOrder[]): Exit['unsure'] | null {
+  const standing = stops.map((one) => ({
+    trigger: dec(one.trigger?.price) ?? ZERO,
+    size: dec(one.remaining) ?? ZERO,
+    limit: /limit/i.test(one.type),
+  }));
+  const { kind, weak } = coverOfStops({ side: position.side, size, end: endOf(position) }, standing);
+  if (kind === 'whole') return null;
+  return weak.some(({ worth }) => worth === 'limit') ? 'limit' : 'end';
+}
+
 /**
  * The stop or the target a position shows: the one the price meets first, with what all of them make, each for what it closes and none
  * after a liquidation. The whole trade has a figure only when they close all of it.
@@ -244,6 +257,7 @@ export function exitTold(
   const follows = trailOf(first.order);
   const trail = follows && parts.every((one) => sameTrail(trailOf(one.order), follows)) ? follows : null;
   const size = dec(position.size) ?? ZERO;
+  const unsure = role === 'stop_loss' && bare <= ZERO ? unsureOf(position, size, all) : null;
   const entry = dec(position.entryPrice) ?? ZERO;
   const makes = bare > ZERO || bps === null ? null : sumOf(parts.map((one) => leaves(position, one.size, one.at, bps)));
   const mark = dec(position.markPrice);
@@ -258,6 +272,7 @@ export function exitTold(
     open: str(position.side === 'long' ? moved : -moved),
     ...(makes !== null && sum?.parted ? { rest: str(makes) } : {}),
     ...(makes !== null && made !== null ? { ahead: str(sub(makes, made)) } : {}),
+    ...(unsure ? { unsure } : {}),
     // rounded down: never said to cover more than it does
     ...(bare > ZERO ? { covers: str((sub(size, bare) * SCALE) / size), bare: str(bare) } : {}),
   };

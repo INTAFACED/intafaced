@@ -73,6 +73,8 @@ const stopWord = (p: Position, line = false): string => {
   switch (c.is) {
     case 'late':
       return `${stopCap(p.side)} after liquidation`;
+    case 'unsure':
+      return `${stopCap(p.side)}, may not hold`;
     case 'part':
       return line ? `${stopCap(p.side)}, ${shareCovered(c, p.size)} of it` : `${stopCap(p.side)} for a part`;
     case 'fired':

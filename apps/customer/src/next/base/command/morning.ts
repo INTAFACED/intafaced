@@ -6,6 +6,7 @@
 import type { Dec, Draft, Live, Market, MarketId } from '../../plug.ts';
 import { alsoNow } from '../also.ts';
 import { doubtsOf, heldWords, holdsNone } from '../also-said.ts';
+import { coverOf } from '../cover.ts';
 import { cmp, fromPixel, sign } from '../dec.ts';
 import { percent, price } from '../format.ts';
 import { clockAt, doneLine, limitLine } from './limits.ts';
@@ -330,7 +331,7 @@ function before(s: Seen): MorningLine | null {
   const names = marketsOf(s.plug),
     also = alsoNow(s.plug.also?.read()),
     waits = list(s.plug.orders).filter((o) => !o.trigger).length,
-    bare = open.filter((p) => !p.stop && !p.fired && p.guardsRead === 'known'),
+    bare = open.filter((p) => coverOf(p).is === 'none'),
     stops = list(s.plug.dangers).filter((d) => d.kind === 'stop' && d.cost && sign(d.cost) > 0),
     name = (id: MarketId): string => names.by.get(id)?.base ?? id;
   return {

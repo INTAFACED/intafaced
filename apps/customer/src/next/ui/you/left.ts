@@ -2,7 +2,7 @@
 import type { Dec, Known, Position } from '../../plug.ts';
 import { clockTime } from '../../../shared/time.ts';
 import { billGoes, missedBill, sameMiss, type BillLike } from '../../base/bill-goes.ts';
-import { coverOf } from '../../base/cover.ts';
+import { coverOf, unsureSays, type Cover } from '../../base/cover.ts';
 import { price } from '../../base/format.ts';
 import { stopNoun, stopNouns } from '../../base/stop-words.ts';
 import type { AloneNow } from '../../plug/alone.ts';
@@ -112,6 +112,8 @@ function tradeOf(p: Position): { readonly name: string; readonly more: string; r
       },
       late: () =>
         `It stays open. The exchange would close it by force before its ${guard} at ${exactly((cover as { at: Dec }).at)}. You can close it.`,
+      unsure: () =>
+        `It stays open. Its ${guard} at ${exactly((cover as { at: Dec }).at)} lies at the exchange, but ${unsureSays(cover as Extract<Cover, { is: 'unsure' }>, guard)}. You can close it.`,
       fired: () => `Its ${guard} was reached, and the exchange is closing it.`,
       none: () => `It stays open and has no ${guard}, so nothing closes it when the price ${way}. You can close it.`,
       unread: () => `It stays open. Whether its ${guard} still stands can’t be read right now. You can close it.`,

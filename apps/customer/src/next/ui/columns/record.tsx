@@ -162,6 +162,7 @@ export function GuardedNow({
       if (what === 'stop' ? stop.is === 'late' : exit.covers !== undefined && isZero(exit.covers))
         return <span className="warn">None · Liquidation comes first</span>;
       const at = `${several(p, what) ? 'first at' : 'at'} ${priced(m, exit.trigger)}`;
+      if (what === 'stop' && stop.is === 'unsure') return <span className="warn">{`Not certain, ${at}`}</span>;
       if (exit.covers === undefined || cmp(exit.covers, '1') >= 0)
         return what === 'stop' ? `all ${size(p.size)}, ${at}` : `all of it, ${at}`;
       const much = `${many(sub(p.size, bareOf(exit, p.size)), 8)} of ${many(p.size, 8)} ${b}, ${at}`;

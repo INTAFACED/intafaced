@@ -3,6 +3,7 @@
  * and nothing of the past, so it is there at once. What a price does is `base/if-moved.ts`, the same sum that answers in the search line.
  */
 import { add, dec, ratio, SCALE, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
+import { coverOf } from '../../base/cover';
 import { currentStop } from '../../base/held';
 import { isWithout } from '../../base/fired';
 import { ifMoved, type Coin } from '../../base/if-moved';
@@ -59,7 +60,7 @@ const NEAR = SCALE / 10n;
 /** A price goes back and forth over any line. Who was told that it is near is still told so a little further away, and only what is clearly near interrupts. */
 const LEEWAY = SCALE / 40n;
 /** A stop that closes all of it comes first, so there is no liquidation to speak of. */
-const stopped = (one: Position) => one.stop !== null && one.stop.covers === undefined;
+const stopped = (one: Position) => coverOf(one).is === 'whole';
 /** Beside a trade twenty times its size, one with a margin of its own can cost hardly anything: that margin is all it takes. A shared one takes everything. */
 const small = (one: Position, trades: readonly Position[]) =>
   one.marginMode === 'isolated' && trades.some((x) => (dec(x.value) ?? ZERO) >= 20n * (dec(one.value) ?? ZERO) && x !== one);

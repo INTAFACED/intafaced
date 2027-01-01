@@ -2,7 +2,7 @@ import { useHomeDollars } from '../columns/home-dollars.ts';
 import { SpreadRows } from '../columns/spread';
 import { useTradeNeeds, TradeRisks, type RiskInTrade } from '../first/trade-risks.tsx';
 import { calls } from '../../base/calls.ts';
-import { isPart } from '../../base/cover.ts';
+import { isWeak } from '../../base/cover.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastTrades } from '../columns/last-trades.ts';
 import { isWithout } from '../../base/fired.ts';
@@ -1415,7 +1415,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
         [
           p.stop ? stopCap(p.side) : stopAction(false, p.side),
           { k: 'exit', id: idOf(plug, id), market: id, what: 'stop' },
-          isWithout(p) || isPart(p) ? 'warn' : '',
+          isWithout(p) || isWeak(p) ? 'warn' : '',
         ],
         ['Half', { k: 'sure', draft: { do: 'close', market: id, share: '0.5', kind: 'market' } }],
         ['Close', { k: 'sure', draft: { do: 'close', market: id, share: '1', kind: 'market' } }, 'red'],

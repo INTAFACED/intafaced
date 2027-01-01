@@ -86,9 +86,11 @@ function reasons(p: Position, dangers: readonly Danger[], track = false) {
           ? `${cap} set`
           : cover.is === 'late'
             ? `${cap} after liquidation`
-            : cover.is === 'fired'
-              ? `${cap} still filling`
-              : `${cap} unknown`,
+            : cover.is === 'unsure'
+              ? `${cap} may not hold`
+              : cover.is === 'fired'
+                ? `${cap} still filling`
+                : `${cap} unknown`,
   ];
   if (p.room !== null && cmp(p.room, '0.1') <= 0) parts.push('Liquidation ' + pct(p.room, 1, false) + ' away');
   for (const d of dangers) {
