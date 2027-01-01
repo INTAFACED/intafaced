@@ -1,8 +1,5 @@
-globalThis.say = async (q, name) => {
-  await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-  const box = page.getByRole('combobox', { name: 'Search or say what to do' }).first();
-  await box.click(); await box.fill(q); await page.waitForTimeout(2500);
-  await t.snap(name);
-  return { text: (await page.locator('body').innerText()).slice(0, 900), press: String(await kit.pressable(page)).slice(0, 900) };
-};
-return await say('If btc rsi goes below 30 on 1h, buy eth $500 stop 2%', 'm-wait-typed');
+await page.waitForTimeout(6000);
+const b = await page.locator('body').innerText();
+const open = page.getByRole('button',{name:'Open',exact:true}).first();
+await t.snap('m-wait-ready');
+return { head: b.slice(0,600), enabled: await open.isEnabled().catch(e=>e.message.slice(0,80)), press: String(await kit.pressable(page)).slice(0,300) }
