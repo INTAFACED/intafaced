@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Short"]);
+await globalThis.nc.do(print, ["say","15","Short Ethereum, good. But it asks Risk, Worth or Loss? Loss is picked. On OKX I type a size and then a stop price. Here I see the loss at the stop loss, but where do I put the stop price itself? I'll pick 100 dollars and see what happens."]);
