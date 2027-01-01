@@ -1,6 +1,5 @@
-const offers = async () => (await page.locator('body').innerText()).match(/[^\n]*[Ss]top loss to entry[^\n]*\n?[^\n]*/g);
-await kit.price('ETH', 3050); await page.waitForTimeout(6000); const at3050 = await offers();
-await kit.price('ETH', 3070); await page.waitForTimeout(7000); const at3070 = await offers();
+const offers = async () => (await page.locator('body').innerText()).match(/[^\n]*[Ss]top loss to entry[^\n]*(\n[^\n]*){0,3}/g);
+await page.getByRole('button',{name:/^Positions/}).or(page.getByRole('tab',{name:/^Positions/})).or(page.getByText('Positions',{exact:true})).filter({visible:true}).first().click({timeout:5000});
+await kit.price('ETH', 3070); await page.waitForTimeout(6000);
 await t.snap('g-offer-desk');
-await kit.price('ETH', 3055); await page.waitForTimeout(6000); const back = await offers();
-return { at3050, at3070, back };
+return await offers();
