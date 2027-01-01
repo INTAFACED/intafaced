@@ -1,15 +1,23 @@
-const { spawn } = await import('node:child_process');
-const run = (env, ...args) => new Promise((done, no) => { const c = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } }); let s = ''; for (const x of [c.stdout, c.stderr]) x.on('data', (d) => (s += d)); c.on('close', (code) => { print(args.slice(0, 3).join(' '), code, s.slice(-900).split('\n').find((l) => /Error|filled/.test(l))); code === 0 ? done() : no(Error('failed ' + args[1])); }); });
-const fs = await import('node:fs'); const f = 'tooling/beta/active-account-money.mjs'; fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('[73.4, 17_000]', '[73.4, 15_000]').replace('Math.ceil(need / 500) * 500)', 'Math.ceil(need / 500) * 500 + 6000)'));
-const g = 'tooling/beta/active-account.mjs'; fs.writeFileSync(g, fs.readFileSync(g, 'utf8').replace("{ coin: 'xyz:NVDA', side: 'buy', leverage: 7, mode: 'isolated', size: 31", "{ coin: 'NEAR', side: 'buy', leverage: 7, mode: 'isolated', size: 3000"));
-let id = null;
-const hear = async (r) => { if (id || !/auth\.refresh/.test(r.url())) return; const x = await r.text().catch(() => ''); id = /"userId":"([0-9a-f-]{36})"/.exec(x)?.[1] ?? /"id":"([0-9a-f-]{36})"/.exec(x)?.[1] ?? null; };
-page.on('response', hear);
-await page.goto(kit.PUBLIC + '/home'); await kit.wait(4000); page.off('response', hear);
-print('user id', id ? 'known' : 'not seen');
-for (let seed = 1; ; seed++) { try { await run({ ACTIVE_ACCOUNT_OWNERS: `${user}:${id}` }, 'tooling/beta/active-account.mjs', 'fill', '--state', kit.here.state, '--cache', '/tmp/active-account', '--seed', String(seed)); break; } catch (e) { if (seed > 14) throw e; } }
-await run({}, 'tooling/scripts/local-test-stack.mjs', 'revive', 'test-venue');
-await kit.wait(12000);
-await page.goto(kit.PUBLIC + '/home'); await kit.wait(10000); await page.screenshot({ path: kit.here.out + '/full-home.png' });
-await page.goto(kit.PUBLIC + '/trade/futures'); await kit.wait(10000); await page.screenshot({ path: kit.here.out + '/full-desk.png' });
-print((await page.evaluate(() => document.body.innerText)).slice(0, 2500));
+const { record, told } = await import(process.cwd() + '/apps/customer/speed/record.mjs');
+const fs = await import('node:fs');
+const first = await home('phone');
+print('phone stands');
+const state = await first.ctx.storageState();
+await first.page.goto('about:blank');
+const laptop = await kit.openTester({ size: 'laptop', state });
+await laptop.page.goto(kit.PUBLIC + '/home'); await kit.wait(6000);
+print((await laptop.page.evaluate(() => document.body.innerText)).slice(0, 300));
+const visitors = { laptop: (await kit.openTester({ size: 'laptop', shotName: (x) => 'v-' + x })).page, phone: (await kit.openTester({ size: 'phone', shotName: (x) => 'vp-' + x })).page };
+const one = await record({ pages: { laptop: laptop.page }, visitor: visitors, origin: kit.PUBLIC, wait: kit.wait, print });
+fs.writeFileSync('/tmp/one.json', JSON.stringify(one));
+const now = await laptop.ctx.storageState();
+await laptop.page.goto('about:blank');
+const phone = await kit.openTester({ size: 'phone', state: now });
+await phone.page.goto(kit.PUBLIC + '/home'); await kit.wait(6000);
+print((await phone.page.evaluate(() => document.body.innerText)).slice(0, 300));
+const two = await record({ pages: { phone: phone.page }, visitor: {}, origin: kit.PUBLIC, wait: kit.wait, print });
+const all = { ...one, at: two.at, answers: { ...one.answers, ...two.answers }, live: { ...two.live, ...one.live } };
+fs.writeFileSync('/tmp/all.json', JSON.stringify(all));
+let text; try { text = told(all); } catch (e) { print(String(e).slice(0, 200)); throw e; }
+fs.writeFileSync(kit.here.out + '/recording.txt', text);
+print(Object.keys(all.answers).length, 'answers', Math.round(text.length / 1000), 'kB');
