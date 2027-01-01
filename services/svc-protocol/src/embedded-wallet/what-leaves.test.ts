@@ -410,6 +410,9 @@ const KINDS: Readonly<Record<VenueIntent['kind'], 'within' | 'waits' | 'counts'>
   staking_delegate: 'within',
   borrow: 'within',
   repay: 'within',
+  // No trade waits for it, so it asks like anything new.
+  claim_rewards: 'waits',
+  set_referrer: 'waits',
   // Somebody else trades with it.
   vault_transfer: 'waits',
   withdraw: 'counts',

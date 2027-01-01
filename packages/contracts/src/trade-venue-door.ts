@@ -63,6 +63,27 @@ export const venueStatusSchema = z.union([
       })
       .nullable()
       .optional(),
+    /** Money that goes in over Circle. Never a plain transfer: what is sent to `address` that way is lost. What arrives is the amount less the fee. */
+    circleDeposit: z
+      .object({
+        chainId: z.number().int().positive(),
+        network: z.string().nullable(),
+        token: address,
+        tokenDecimals: z.number().int().min(0).max(18),
+        address,
+        asset: z.string().min(1),
+        minimum: decimalSchema,
+        arrivalSeconds: z.number().int().positive().nullable(),
+        circle: z.object({
+          fee: decimalSchema,
+          domain: z.number().int().min(0),
+          forwarder: address,
+          tokenName: z.string().min(1),
+          tokenVersion: z.string().min(1),
+        }),
+      })
+      .nullable()
+      .optional(),
     /**
      * Our fee, in hundredths of a percent: on a trade, on a coin that is sold (null: not set, so none is sold), on an order that can only wait,
      * and the most of them, which somebody agrees to once.
@@ -84,6 +105,8 @@ export const venueStatusSchema = z.union([
       .nullable()
       .optional(),
     builderAddress: address.nullable().optional(),
+    /** Our referral at the exchange. Absent or null: nobody is asked whether we brought them. */
+    referralCode: z.string().nullable().optional(),
     ordersPerAction: z.number().int().positive().optional(),
     reversesTogether: z.boolean().optional(),
     amendsInPlace: z.boolean().optional(),
@@ -1105,6 +1128,12 @@ export const venueOtherFeeSchema = z.object({
   rule: z.string(),
 });
 export type VenueOtherFee = z.infer<typeof venueOtherFeeSchema>;
+/** Who brought an account to the exchange, and, in shares of the exchange's own fees, what naming somebody takes off them and pays that one. */
+export const venueReferralSchema = z.object({
+  referredBy: z.object({ address, code: z.string() }).nullable(),
+  takesOff: decimalSchema,
+  pays: decimalSchema,
+});
 export const venueFeeTierSchema = asOf(
   z.object({
     schedule: feeTiersSchema,

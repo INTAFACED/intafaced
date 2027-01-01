@@ -45,6 +45,7 @@ import {
   venueLeverageSchema,
   venueOpeningRoomSchema,
   venueFeeTierSchema,
+  venueReferralSchema,
   venuePreviewSchema,
   type VenueOutcome,
   type VenueWithdrawalAsset,
@@ -146,6 +147,7 @@ export type VenueIntent =
   | { kind: 'schedule_cancel'; timeoutSec: number; time: null }
   | { kind: 'update_leverage'; symbol: string; leverageBps: number; marginMode: VenueMarginMode }
   | { kind: 'approve_builder_fee'; builder: string; maxFeeBps: string }
+  | { kind: 'set_referrer'; code: string }
   | {
       kind: 'withdraw';
       asset: VenueWithdrawalAsset;
@@ -199,6 +201,7 @@ export const keys = {
     venueId
       ? `builder-approval:${part(owner)}:${part(venueId)}:${part(builder)}:${maxFeeBps}:${draft}`
       : `builder-approval:${part(owner)}:${part(builder)}:${maxFeeBps}:${draft}`,
+  referrer: (owner: string, draft: string) => `referrer:${part(owner)}:${draft}`,
   withdraw: (owner: string, draft: string) => `withdraw:${part(owner)}:${draft}`,
   replacement: (owner: string, symbol: string, draft: string) => `order:${part(owner)}:${part(symbol)}:replace-${draft}`,
   cancelBatch: (owner: string, draft: string) => `cancel-batch:${part(owner)}:${draft}`,
@@ -629,6 +632,7 @@ export function venueApi(api: ApiClient) {
     },
     builderFeeApproval: (owner: string, signal?: AbortSignal, venueId?: string) =>
       read('/builder-fee-approval', asOf(decimalSchema), { owner, venueId }, signal),
+    referral: (owner: string, signal?: AbortSignal) => ownRead('referral', '/referral', asOf(venueReferralSchema), { owner }, signal),
     feeTier: (owner: string, signal?: AbortSignal, venueId?: string) =>
       ownRead('feeTier', '/fee-tier', venueFeeTierSchema, { owner, venueId }, signal),
     ordersByClientIdOn: (venueId: string, owner: string, clientOrderId: string, signal?: AbortSignal) =>

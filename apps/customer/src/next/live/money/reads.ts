@@ -17,7 +17,8 @@ import {
   embeddedWalletClient,
   nativeCurrency,
   networkLabel,
-  type VenueDepositRoute,
+  doorIn,
+  type DoorIn,
 } from '../../../features/protocol/plain';
 import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import type { ApiClient, ApiResult } from '../../../shared/api';
@@ -59,10 +60,10 @@ const OTHER_NETWORK_MS = 20_000;
 
 /** The exchange with the terms of a deposit: the smallest one, how long it takes and what to look out for. */
 const terms = mine<VenueStatus>('money-venue', (signal) => createVenueAccountApi(api.read()).status(signal), SLOW_MS);
-export function depositRoute(get: Get): Answer<VenueDepositRoute | null> {
+export function depositRoute(get: Get): Answer<DoorIn | null> {
   const now = terms(get);
   if (!has(now)) return now;
-  return { ...now, value: now.value.enabled && now.value.available ? (now.value.deposit ?? null) : null };
+  return { ...now, value: now.value.enabled && now.value.available ? doorIn(now.value) : null };
 }
 
 // ---------------------------------------------------------------- the wallet
@@ -193,7 +194,7 @@ export const askWallet = (): void => {
 const same = (a: string | null, b: string | null | undefined) => a !== null && a.toLowerCase() === b?.toLowerCase();
 
 /** The coin that the exchange takes in, by the exchange's own name for it. */
-export const takenName = (route: VenueDepositRoute | null | undefined): string => (route ? depositCoin(route) : 'USDC');
+export const takenName = (route: Pick<DoorIn, 'asset'> | null | undefined): string => (route ? depositCoin(route) : 'USDC');
 export type WalletChainState =
   | {
       readonly chainId: number;
@@ -215,7 +216,7 @@ export function walletReads(
   }
   const up = has(says) && says.value ? withPlace(get, says.value) : null;
   const here = up?.chainId ?? APP_CHAIN_ID;
-  const route = up?.deposit ?? null;
+  const route = doorIn(up);
   // Asked for beside what the exchange says of itself, and not after it: neither needs the other.
   const onOurs = pools(get);
   const chains = [...new Set([here, APP_CHAIN_ID])].map((chainId): WalletChainState => {

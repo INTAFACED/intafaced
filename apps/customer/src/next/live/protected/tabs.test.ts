@@ -318,7 +318,7 @@ it('says what the network did with it, whatever the review expected', async () =
   const limit = { do: 'limit', account: SAFE, asset: 'ETH', aDay: '2', perPayee: '2' } satisfies ProtectedOrder,
     set = { what: 'limit', token: `0x${'0'.repeat(40)}`, perDay: '2', perPayee: '2' } as const,
     a = tab();
-  expect(await a.send(await looked(a, limit))).toMatchObject({ words: expect.stringMatching(/^Asked for\./) as string });
+  expect(await a.send(await looked(a, limit))).toMatchObject({ words: expect.stringMatching(/^Requested\./) as string });
   net.did = set;
   expect(await a.send(await looked(a, limit))).toMatchObject({ words: expect.stringMatching(/^The limit is set\./) as string });
 });

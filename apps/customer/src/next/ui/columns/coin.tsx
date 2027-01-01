@@ -76,7 +76,7 @@ const stopWord = (p: Position, line = false): string => {
     case 'late':
       return lateSays(p);
     case 'unsure':
-      return `${stopCap(p.side)}, may not hold`;
+      return `${stopCap(p.side)}, ${c.why === 'server' ? 'on our server' : 'may not hold'}`;
     case 'part':
       return line ? `${stopCap(p.side)}, ${shareCovered(c, p.size)} of it` : `${stopCap(p.side)} for a part`;
     case 'fired':

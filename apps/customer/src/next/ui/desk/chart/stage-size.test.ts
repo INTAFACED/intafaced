@@ -157,3 +157,22 @@ it('zooms only the focused chart and returns the keys to the page on blur', () =
     host.remove();
   }
 });
+
+// Catches: an old trade is played back, the chart holds no candle that far back yet, and nothing at all is drawn until it does.
+it('draws on while the candles of an old trade are still coming', () => {
+  const host = document.createElement('div');
+  Object.defineProperties(host, { clientWidth: { value: 750 }, clientHeight: { value: 500 } });
+  host.getBoundingClientRect = () => new DOMRect(0, 0, 750, 500);
+  const { stage } = stands(host);
+  try {
+    stage.frame(16);
+    for (const profile of ['screen', 'days', undefined] as const) {
+      stage.change({ iv: '1h', style: 'candles', scale: 'linear', volume: true, mine: true, studies: [], vs: [], profile });
+      stage.show(-4_000 * 3_600_000, -3_990 * 3_600_000);
+      stage.frame(200);
+      expect(stage.profiled.read()).toBe(null);
+    }
+  } finally {
+    stage.end();
+  }
+});

@@ -29,6 +29,7 @@ export const STAYS: readonly string[] = [
   'desk:alert-sound', // On or off, and how loud, on this device.
   'desk:tape-from',
   'phone:order-unit',
+  'phone:pro',
   'order-margins',
   'had-trades',
   'height-*',
@@ -36,6 +37,7 @@ export const STAYS: readonly string[] = [
   'first-look-dismissed',
   // What they were told or have read already, as marks and times: without them it is said a second time.
   'tell-asks',
+  'referral-no',
   'one-line-noticed',
   'answers-read',
   'ideas-settled',

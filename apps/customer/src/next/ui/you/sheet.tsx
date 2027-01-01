@@ -1,6 +1,8 @@
 /** The account on the phone: one tall sheet from the name, with a sheet above it for every change. */
 import type { JSX } from 'react';
 import { chosenName } from '../../base/named.ts';
+import { InShop } from '../../speech/in-shop.tsx';
+import { useSpeech } from '../../speech/speech.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
 import type { Act } from '../columns/trail.ts';
 import { useOpens } from '../phone/opens.ts';
@@ -14,10 +16,19 @@ import { WhatIsLeft } from './left.tsx';
 import { News } from './news.tsx';
 import { In, Keys, Log, Others, Outside, Safe, Stranger, Trouble, useOutside, Way, Ways, You } from './parts.tsx';
 import { Telling } from './telling.tsx';
-import { midway, titleOfAct } from './words.ts';
+import { fromTill, midway, titleOfAct } from './words.ts';
 import './mark.css';
 import './you.css';
 
+/** What the shop is called, in the language of its till. */
+function NameShop({ act, go, back }: { act: Act; go(act: Act): void; back(): void }): JSX.Element {
+  return (
+    <>
+      <h2 className="y-head">{titleOfAct(act, null, useSpeech())}</h2>
+      <AccountForm act={act} phone back={back} go={go} />
+    </>
+  );
+}
 export function AccountSheet({ act, at }: { act: Act | undefined; at: number }): JSX.Element {
   const open = useOpens(),
     person = usePlug().person,
@@ -33,6 +44,15 @@ export function AccountSheet({ act, at }: { act: Act | undefined; at: number }):
     /** One change after another: the next takes the place of the one that is done. */ on = (to: Act): void =>
       open({ k: 'account', act: to }, at - 1);
   // What a change ended with stays, also when it signed this device out: that is where they read it.
+  if (act && fromTill(act) && (left || !outside))
+    return (
+      <div className="sh-body you phone">
+        <InShop is>
+          <NameShop act={act} go={on} back={back} />
+        </InShop>
+        <div className="sh-end" />
+      </div>
+    );
   if (act && (left || !outside))
     return (
       <div className="sh-body you phone">

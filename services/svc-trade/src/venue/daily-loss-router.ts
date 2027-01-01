@@ -8,6 +8,7 @@ import {
 } from '@intafaced/contracts/trade-daily-loss-procedures';
 import { VenueRefusalError } from '@intafaced/venue-contracts';
 import { DailyLossError, type VenueDailyLossLimits } from './daily-loss-limit.js';
+import { isVenueAwayError } from './venue-capabilities.js';
 import { venueChecks } from './venue-trade-clear.js';
 
 const STATUS: Record<DailyLossError['code'], TRPCError['code']> = {
@@ -18,7 +19,11 @@ const STATUS: Record<DailyLossError['code'], TRPCError['code']> = {
 
 function asDailyLossError(err: unknown): DailyLossError | undefined {
   if (err instanceof DailyLossError) return err;
-  if (err instanceof VenueRefusalError) return new DailyLossError(err.refusal.detail, 'trade.daily_loss_request_invalid');
+  if (err instanceof VenueRefusalError)
+    return new DailyLossError(
+      err.refusal.detail,
+      isVenueAwayError(err) ? 'trade.daily_loss_unavailable' : 'trade.daily_loss_request_invalid',
+    );
   return undefined;
 }
 

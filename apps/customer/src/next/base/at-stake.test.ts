@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { Danger } from '../plug';
+import type { Danger, Exit, Position } from '../plug';
 import { atStake, plainly } from './at-stake';
-import { answerQuestion, questionOf } from './command/questions';
+import { allAtStops } from './at-stops';
+import { answerQuestion, questionOf, stopsOf } from './command/questions';
 
+const partial = <T>(one: Partial<T>): T => one as T;
 const stop = (cost: string | null, more: Partial<Danger> = {}): Danger => ({
   kind: 'stop',
   market: 'ETH-PERP',
@@ -13,43 +15,50 @@ const stop = (cost: string | null, more: Partial<Danger> = {}): Danger => ({
   ...more,
 });
 
-// Catches: a loss said smaller than it is, or a sum that leaves out a trade.
+const open = partial<Position>({
+  market: 'ETH-PERP',
+  side: 'long',
+  size: '1',
+  mark: '100',
+  profit: '0',
+  guardsRead: 'known',
+  stop: partial<Exit>({ orderId: 'TEST', trigger: '95', result: null, open: null }),
+});
+
+// Catches: a loss said smaller than it is, or one for all of the trades while nobody knows that of one.
 describe('what is at stake', () => {
-  it('adds up every stop, rounded up, in English and German', () => {
-    expect(atStake([stop('4.201')], 1)).toBe('If your stop loss is hit, your account drops by about $4.21 from here');
-    expect(atStake([stop('151.919'), stop('60.0001')], 2)).toBe('If both stop losses are hit, your account drops by about $212 from here');
-    expect(atStake([stop('1000'), stop('1000'), stop('34.1')], 3, true)).toBe(
-      'Wenn alle 3 Stop-Loss-Orders greifen, sinkt dein Kontowert von jetzt an um etwa 2.035 USD',
+  it('says the sum of all stops to the cent, in English and German', () => {
+    expect(atStake('-4.21', 1)).toBe('If your stop loss is hit, your account drops by about $4.21 from here');
+    expect(atStake('-211.93', 2)).toBe('If both stop losses are hit, your account drops by about $211.93 from here');
+    expect(atStake('-2034.1', 3, true)).toBe(
+      'Wenn alle 3 Stop-Loss-Orders greifen, sinkt dein Kontowert von jetzt an um etwa 2.034,10 USD',
     );
-    expect(atStake([stop('50', { move: '0.05' })], 1)).toBe('If your stop loss is hit, your account drops by about $50.00 from here');
-    expect(atStake([stop('50', { move: '0.05' })], 1, true)).toBe(
-      'Wenn dein Stop-Loss greift, sinkt dein Kontowert von jetzt an um etwa 50,00 USD',
-    );
+    expect(atStake('-50', 1, true)).toBe('Wenn dein Stop-Loss greift, sinkt dein Kontowert von jetzt an um etwa 50,00 USD');
   });
   // Catches: "your account drops by" for somebody whose coin gains what the short loses.
   it('speaks of the trades alone where they own the coin too, or nobody knows whether they do', () => {
-    const two = [stop('151.919'), stop('60.0001')];
-    expect(atStake(two, 2, false, null, ['BTC', 'ETH'])).toBe(
-      'If both stop losses are hit, your trades lose about $212 from here, not counting the BTC and ETH you own',
+    expect(atStake('-211.93', 2, false, ['BTC', 'ETH'])).toBe(
+      'If both stop losses are hit, your trades lose about $211.93 from here, not counting the BTC and ETH you own',
     );
-    expect(atStake(two, 2, false, null, null)).toBe('If both stop losses are hit, your trades lose about $212 from here');
-    expect(atStake(two, 2, true, null, ['BTC'])).toBe(
-      'Wenn beide Stop-Loss-Orders greifen, verlieren deine Trades von jetzt an etwa 212 USD, deine eigenen BTC nicht mitgezählt',
+    expect(atStake('-211.93', 2, false, null)).toBe('If both stop losses are hit, your trades lose about $211.93 from here');
+    expect(atStake('-211.93', 2, true, ['BTC'])).toBe(
+      'Wenn beide Stop-Loss-Orders greifen, verlieren deine Trades von jetzt an etwa 211,93 USD, deine eigenen BTC nicht mitgezählt',
     );
   });
-  it('says nothing where one trade has no figure, or isn’t in the list', () => {
-    expect(atStake([stop('10'), stop(null)], 2)).toBeNull();
-    expect(atStake([stop('10')], 2)).toBeNull();
-    expect(atStake([stop('10')], null)).toBeNull();
-    expect(atStake(null, 0)).toBeNull();
+  it('says nothing where a trade has no figure, or none is open', () => {
+    expect(atStake(null, 2)).toBeNull();
+    expect(atStake('0', 0)).toBeNull();
+    const two = ['ETH-PERP', 'BTC-PERP'].map((market) => ({ ...open, market }));
+    expect(allAtStops(stopsOf({ positions: two, dangers: [stop('10')] }))).toBeNull();
+    expect(allAtStops(stopsOf({ positions: two, dangers: [stop('10'), stop('20', { market: 'BTC-PERP' })] }))).toBe('-30');
   });
   it('leads the search’s good answer, and only where a stop covers all of every trade', () => {
     const ask = (text: string, covered?: boolean) => {
       const walk = { is: 'go', words: 'You can go', line: 'TEST', fix: null, ...(covered === undefined ? {} : { covered }) } as const;
-      const { words, why, is } = answerQuestion(questionOf(text)!, { now: 0, walk, dangers: [stop('212')], positions: [{} as never] });
+      const { words, why, is } = answerQuestion(questionOf(text)!, { now: 0, walk, dangers: [stop('212')], positions: [open] });
       return [is, words, why];
     };
-    const stake = 'If your stop loss is hit, your account drops by about $212 from here';
+    const stake = 'If your stop loss is hit, your account drops by about $212.00 from here';
     expect(ask('am i safe', true)).toEqual(['yes', stake, 'a sudden jump can cost more']);
     for (const unsure of [ask('am i safe', false), ask('am i safe')]) {
       expect(unsure[1]).toBe('Check passed');

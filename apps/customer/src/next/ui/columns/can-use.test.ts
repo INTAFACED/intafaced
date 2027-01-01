@@ -1,9 +1,9 @@
 import { expect, test } from 'vitest';
 import type { Account, Holding, Live, Plug } from '../../plug.ts';
 import type { WalletNow } from '../../plug/from-wallet.ts';
-import type { Place } from '../../plug/money.ts';
+import type { Place, Way } from '../../plug/money.ts';
 import { buysWith } from '../../base/free-in.ts';
-import { staysInWallet, youCanUse } from './can.ts';
+import { payers, staysInWallet, youCanUse } from './can.ts';
 
 const account = (free: string | null) => ({ equity: '100', free }) as Account;
 
@@ -45,4 +45,14 @@ test('says which part of a coin can’t be sold, and where the same coin can', (
   expect(staysInWallet(plug('2'), eth, lies('wallet'))).toBeNull();
   expect(staysInWallet(plug('2'), eth, lies('orders', 'trading'))).toBeNull();
   expect(staysInWallet(plug(null), { symbol: 'ETH', own: null }, lies('wallet'))).toBe('Your ETH on Base Sepolia can’t be sold from here.');
+});
+
+// Catches: "From: Trading, Trading" on a form that sends dollars to somebody: the exchange has a quick and a slow way out, and it is one place.
+test('a place that has two ways to somebody is offered once', () => {
+  const ways = ['trading', 'trading', 'wallet'].map((from) => ({ from, to: 'somebody', asset: 'USDC', most: '5' }) as Way);
+  const money = { ways: { read: () => ({ is: 'known', value: ways, at: 0 }), watch: () => () => undefined } } as Partial<
+    NonNullable<Plug['money']>
+  >;
+  const plug = { money } as Plug;
+  expect(payers(plug, 'USDC')).toEqual(['wallet', 'trading']);
 });
