@@ -180,9 +180,9 @@ function signsWith(account: PrivateKeyAccount, name: string): Payer {
     send: async ({ chainId, to, data }) => {
       const { createWalletClient, custom, defineChain } = await import('viem');
       const request = async ({ method, params = [] }: { method: string; params?: unknown }): Promise<unknown> => {
-        const said = await ask(PRACTICE_NETWORK, { body: { method, params } });
+        const said = await ask(PRACTICE_NETWORK, { body: { method, params: JSON.stringify(params) } });
         if (!said.ok) throw new Error(said.words);
-        return said.value.result;
+        return JSON.parse(said.value.result);
       };
       const chain = defineChain({
         id: chainId,
