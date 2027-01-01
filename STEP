@@ -1,5 +1,7 @@
 t = await open('phone'); const p=t.page; 
-await p.getByRole('button',{name:'Allow stops'}).click(); await p.waitForTimeout(9000); await t.snap('ladder-stops');
-const btns=(await p.locator('button:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').trim()+(e.getAttribute('aria-disabled')==='true'||e.disabled?' (off)':'')).filter(Boolean))).slice(-4).join(' | ');
+await p.getByRole('button',{name:'Hold to long SOL with 3 orders'}).click({delay:2500}); await p.waitForTimeout(12000); await t.snap('ladder-sent');
 const a=(await p.locator('body').innerText()).replace(/\n+/g,' · ');
-return {a: a.slice(a.indexOf('Long SOL with'), a.indexOf('Long SOL with')+400), btns};
+await p.getByRole('button',{name:'Close this page'}).click().catch(()=>{});
+await t.go('/activity'); await p.waitForTimeout(4000); await t.snap('ladder-activity');
+const c=(await p.locator('body').innerText()).replace(/\n+/g,' · ');
+return {sent: a.slice(a.indexOf('with 3 orders')-200, a.indexOf('with 3 orders')+600), activity: c.slice(0,1400)};
