@@ -504,7 +504,7 @@ export function factsOf(a: FollowAnswer): readonly Fact[] {
     ...(a.fall
       ? [
           {
-            name: 'Deepest fall on the way',
+            name: 'Max drawdown on the way',
             value: percent(neg(a.fall.deepest), { up: true }),
             more:
               percent(a.fall.deepest, { up: true }) === percent(a.fall.atMost, { up: true })

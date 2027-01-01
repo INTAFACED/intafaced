@@ -12,7 +12,8 @@ const live = <T>(value: T): Live<T> => {
   const now: Known<T> = { is: 'known', value, at: 0 };
   return { read: () => now, watch: () => () => {} };
 };
-const UNREAD = { read: () => ({ is: 'unknown', why: '' }) as const, watch: () => () => {} };
+const unread = { is: 'unknown', why: '' } as const,
+  UNREAD = { read: () => unread, watch: () => () => {} };
 const COINS = { BTC: 'Bitcoin', ETH: 'Ethereum', SOL: 'Solana', LINK: 'Chainlink', HYPE: 'Hyperliquid' } as const;
 const markets = live(
   Object.entries(COINS).map(([coin, name]) =>

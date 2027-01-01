@@ -77,8 +77,9 @@ export interface MoneyDoor {
   purse(whose: Whose & { readonly numbers?: readonly string[] }): Promise<Purse>;
   /**
    * For shops alone, and before the wallet signs that money goes back. With a yes, one payment under this number to this wallet, of no more than this and for
-   * no longer, counts for no limit. The same words again are the same announcement, and it ends with its number. It is a yes already while the network
-   * could still take back what came. `take` waits for that.
+   * no longer, counts for no limit. The same words again are the same announcement, and it ends with its number. Where together they are more than what came,
+   * those that nobody has asked for yet end too, until they are said again. It is a yes already while the network could still take back what came. `take`
+   * waits for that.
    */
   givesBack(what: GivesBack): Promise<{ readonly ok: true } | { readonly ok: false; readonly code: GivesBackNo }>;
 }

@@ -59,7 +59,7 @@ export function Rungs({ m }: { m: Market }) {
       <Head name="At each price" />
       <div className="level labels">
         Price<span>From now</span>
-        <span>Open P&amp;L</span>
+        <span>Unrealized PnL</span>
       </div>
       <div className="ladder" ref={ref} style={{ '--level': `${whole(Math.max(L - 1, room / Math.max(1, lines)))}px` } as CSSProperties}>
         {r && all ? (

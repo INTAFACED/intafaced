@@ -302,17 +302,18 @@ export interface Announced {
 }
 /**
  * Whether it is money that goes back: only to the wallet that paid, only from the one that was paid, and all of it together never more than what came.
- * `before` stands under this number already, and `others` is what else gives back the same payment: what went, or can still go.
+ * `before` was said under this number already, and `others` is what else gives back the same payment: what went, or can still go. One that nobody has
+ * asked for yet is no more than a draft: where the room it holds is needed, the newest one stands `instead`, and the same words again bring it back.
  */
 export function goesBack(
   asked: Announced & { readonly wallet: string },
   known: {
-    readonly before: Announced | null;
+    readonly before: (Announced & { readonly isAway: boolean }) | null;
     /** What that number really brought, to whom. Null: nothing came with it. */
     readonly came: { readonly to: string; readonly units: bigint } | null;
-    readonly others: readonly bigint[];
+    readonly others: readonly { readonly units: bigint; readonly isAsked: boolean }[];
   },
-): 'same' | 'fresh' | { readonly no: 'money.refund_unknown' | 'money.refund_too_much' } {
+): 'same' | 'fresh' | 'instead' | { readonly no: 'money.refund_unknown' | 'money.refund_too_much' } {
   const { wallet, to, units, diesAt, came } = asked;
   const { before } = known;
   if (before !== null) {
@@ -322,10 +323,14 @@ export function goesBack(
       before.diesAt === diesAt &&
       before.came.from === came.from &&
       before.came.nonce === came.nonce;
-    return isSame ? 'same' : { no: 'money.refund_unknown' };
+    if (!isSame) return { no: 'money.refund_unknown' };
+    if (!before.isAway) return 'same';
   }
   if (known.came === null || known.came.to !== wallet || to !== came.from || to === wallet) return { no: 'money.refund_unknown' };
-  return sum(known.others) + units > known.came.units ? { no: 'money.refund_too_much' } : 'fresh';
+  const rest = known.came.units - units;
+  const of = (all: typeof known.others): bigint => sum(all.map((one) => one.units));
+  if (of(known.others) <= rest) return 'fresh';
+  return of(known.others.filter(({ isAsked }) => isAsked)) <= rest ? 'instead' : { no: 'money.refund_too_much' };
 }
 
 /** What this part of the app was told for this key before. */
@@ -357,13 +362,14 @@ export interface Asked {
   readonly seen: Seen;
   /** What was said to go back under these numbers. `sure`: what it gives back came in for good. */
   readonly announced: ReadonlyMap<string, GoesBack & { readonly sure: boolean }>;
-  /** What the payer allows at all, and what of theirs counts at `now`. */
+  /** What the payer allows at all, and what of theirs counts at `now`. `under`: what stands already under the numbers that are asked about, and `counted`: all the rest. */
   readonly ward: {
     readonly off: boolean;
     /** When they last let payments go again. */
     readonly onSince: number | null;
     readonly day: bigint | null;
     readonly counted: readonly Counted[];
+    readonly under: ReadonlyMap<string, Numbered>;
     readonly now: number;
   };
 }
@@ -426,9 +432,19 @@ export function decide(asked: Asked): { readonly fresh: readonly Asks[]; readonl
   const paying = room === 'save' ? [] : fresh.filter((terms) => !onlyBack(announced.get(terms.nonce) ?? null, wayOf(terms)));
   if (ward.day !== null) {
     const { day, counted } = ward;
-    const more = paying.map(wayOf);
-    const all = [...counted, ...more];
-    if (more.some(({ at, last }) => usedAround(all, at, last) > day)) return { no: 'money.over_day' };
+    // A number counts for the dearest that can go under it, and somebody can hold a signature for more than is asked for here.
+    const under = new Map(ward.under);
+    for (const terms of paying) {
+      const before = under.get(terms.nonce) ?? NO_WAY;
+      under.set(terms.nonce, { ...before, ways: [...before.ways, wayOf(terms)] });
+    }
+    const more = new Map([...under].map(([nonce, one]) => [nonce, countOf(one)] as const));
+    const all = [...counted, ...[...more.values()].flatMap((one) => one ?? [])];
+    const isOver = ({ nonce }: Asks): boolean => {
+      const one = more.get(nonce);
+      return !!one && usedAround(all, one.at, one.last) > day;
+    };
+    if (paying.some(isOver)) return { no: 'money.over_day' };
   }
   const now = sum(fresh.filter((terms) => counts(terms, seen.now)).map((terms) => toUnits(terms.amount)));
   // What only goes on a later day is agreed to whatever the wallet has today.

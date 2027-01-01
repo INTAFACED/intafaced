@@ -221,17 +221,19 @@ export class Watch {
           const it = sql`wallet = ${row.wallet} AND nonce = ${row.nonce} AND over_at IS NULL`;
           const own = { room: 'get-paid', wallet: row.wallet, nonce: row.nonce } as const;
           try {
-            if (!row.sure) {
-              const came = await network.brought({ from: row.came_from, nonce: row.came_nonce }, final);
-              if (came?.to === row.wallet && came.units === BigInt(row.came_units)) await sql`UPDATE refunds SET sure = true WHERE ${it}`;
-            }
-            if (row.went !== null) return;
-            if ((await network.taken([own], final)).has(nameOf(own))) {
+            const came = row.sure ? null : await network.brought({ from: row.came_from, nonce: row.came_nonce }, final);
+            const isSure = row.sure || (came?.to === row.wallet && came.units === BigInt(row.came_units));
+            if (!row.sure && isSure) await sql`UPDATE refunds SET sure = true WHERE ${it}`;
+            // It went for good, and what it would give back hasn't come. So it gives nothing back, and counts as the payment it is.
+            const over = () => sql`UPDATE refunds SET over_at = now() WHERE ${it}`;
+            if (row.went !== null) {
+              if (!isSure) await over();
+            } else if ((await network.taken([own], final)).has(nameOf(own))) {
               const { units, to, at } = await network.wentWith(own, final);
-              if (to === row.pay_to && units <= BigInt(row.units))
+              if (isSure && to === row.pay_to && units <= BigInt(row.units))
                 await sql`UPDATE refunds SET went = ${units.toString()}, went_at = ${at} WHERE ${it}`;
-              else await sql`UPDATE refunds SET over_at = now() WHERE ${it}`;
-            } else if (row.dies_at <= final.time) await sql`UPDATE refunds SET over_at = now() WHERE ${it}`;
+              else await over();
+            } else if (row.dies_at <= final.time) await over();
           } catch (err) {
             missed++;
             log.warn({ err }, 'what goes back could not be read');
