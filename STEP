@@ -1,6 +1,5 @@
-await page.getByRole('textbox',{name:'To'}).first().fill('0x1111111111111111111111111111111111111111');
-await page.getByRole('textbox',{name:'Amount $'}).fill('15');
-await page.getByRole('textbox',{name:'For'}).first().fill('Books');
-await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Review/}).click();
+await page.waitForTimeout(4000);
+await t.snap('l-addr-review');
 const s = await page.locator('body').ariaSnapshot();
-return s.split('region "Move, send, add"')[1]?.split('region "Lower')[0].slice(500);
+return s.split('region "Move, send, add"')[1]?.split('region "Lower')[0].slice(0,1200);
