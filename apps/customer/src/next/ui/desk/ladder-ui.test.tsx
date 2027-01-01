@@ -750,7 +750,7 @@ describe('the review and its receipt', () => {
     ],
     [
       'the first stands without its target',
-      { 'Target price': '52000' },
+      { 'Take profit price': '52000' },
       [null, 'stops', null],
       '1 of 3 orders placed',
       [
@@ -762,9 +762,9 @@ describe('the review and its receipt', () => {
   ])('says what became of each when %s', async (_, fields, plan, title, each) => {
     await laddered();
     await margin('7', 'Isolated');
-    if ('Target price' in fields) {
+    if ('Take profit price' in fields) {
       await press('Stop', document.querySelector('.toggles input')!);
-      await press('+ Target');
+      await press('+ Take profit');
     }
     for (const [name, value] of Object.entries({ Size: '3000', ...fields })) await type(name, value);
     faulty(...plan);

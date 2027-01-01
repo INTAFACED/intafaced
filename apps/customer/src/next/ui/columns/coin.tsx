@@ -137,11 +137,11 @@ export function useMarks(a: Asset | null): readonly Mark[] {
     if (p) {
       out.push({ price: p.entry, word: 'Entry', kind: 'entry' });
       if (p.stop) out.push({ price: p.stop.trigger, word: stopWord(p, true), kind: 'stop', of: p.market });
-      if (p.target) out.push({ price: p.target.trigger, word: 'Target', kind: 'target', of: p.market });
+      if (p.target) out.push({ price: p.target.trigger, word: 'Take profit', kind: 'target', of: p.market });
       // Each of several stands at its own price.
       for (const g of p.guards ?? [])
         if (p.target && g.kind === 'target' && g.state === 'armed' && g.trigger !== p.target.trigger)
-          out.push({ price: g.trigger, word: 'Target', kind: 'target', of: p.market });
+          out.push({ price: g.trigger, word: 'Take profit', kind: 'target', of: p.market });
     }
     // Its target is a sale that waits, and that is drawn with the orders.
     const coin = owned?.find((x) => a.markets.includes(x.market));
@@ -261,7 +261,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
                 const unread = what === 'stop' && coin.stopsRead !== 'known',
                   e = unread ? null : coin[what],
                   brings = atExit(e) ?? e?.open ?? null,
-                  word = what === 'stop' ? 'Stop' : 'Target';
+                  word = what === 'stop' ? 'Stop' : 'Take profit';
                 return (
                   <Row
                     key={what}
@@ -349,7 +349,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           <Row
             id="do:target"
             to={{ k: 'exit', id: a.id, market: p.market, what: 'target' }}
-            name={p.target ? `Target${countedFrom(p.target)}` : p.guardsRead === 'known' ? 'No target' : 'Target not read'}
+            name={p.target ? `Take profit${countedFrom(p.target)}` : p.guardsRead === 'known' ? 'No take profit' : 'Take profit not read'}
             a={p.target ? priced(m, p.target.trigger) : ''}
             b={
               p.target ? (

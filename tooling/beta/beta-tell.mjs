@@ -802,6 +802,22 @@ export async function work({ root, hears = hear, tell = tellChat, rewindDir = pa
           }).catch((e) => (log(`recording: ${e.message}`), null));
           if (!save({ recording: { ...(got ?? workOf(folder).recording), final: Date.now() - m.at > SETTLED_MS } })) continue;
         }
+        const alarm = async (words, last) => {
+          const about = alarmsIn(words);
+          let told = last && !about.length;
+          if (about.length)
+            try {
+              told = await tell({
+                root,
+                words: `A tester's message on the beta may be about ${about.join(' and ')}. Nothing else was started. Read it: node ${TOOL}/beta-tell.mjs show ${m.code}`,
+              });
+            } catch (e) {
+              log(`alarm: ${e.message}`);
+            }
+          if (told) save({ alarm: { at: Date.now(), about } });
+        };
+        // What they typed doesn't wait for what they said: a voice may take minutes.
+        if (todo.alarm && m.typed) await alarm(m.typed, !todo.voices.length);
         if (todo.voices.length) {
           const tried = (workOf(folder).tries ?? 0) + 1;
           let rows;
@@ -816,20 +832,7 @@ export async function work({ root, hears = hear, tell = tellChat, rewindDir = pa
           if (!save({ voices: { ...workOf(folder).voices, ...Object.fromEntries(todo.voices.map((p, i) => [p.name, heardAs(rows[i])])) } }))
             continue;
         }
-        if (todo.alarm) {
-          const about = alarmsIn(wordsOf(folder, m));
-          let told = !about.length;
-          if (about.length)
-            try {
-              told = await tell({
-                root,
-                words: `A tester's message on the beta may be about ${about.join(' and ')}. Nothing else was started. Read it: node ${TOOL}/beta-tell.mjs show ${m.code}`,
-              });
-            } catch (e) {
-              log(`alarm: ${e.message}`);
-            }
-          if (told) save({ alarm: { at: Date.now(), about } });
-        }
+        if (todo.alarm && !workOf(folder).alarm) await alarm(wordsOf(folder, m), true);
       }
       tidy(root);
     } finally {

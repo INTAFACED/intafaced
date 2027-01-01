@@ -570,12 +570,12 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
               </Fact>
             ))}
             {v?.targets && target.makes !== null ? (
-              <Fact name={near ? 'At all targets, estimated from now' : 'At all targets'}>
+              <Fact name={near ? 'At all take profits, estimated from now' : 'At all take profits'}>
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>
               </Fact>
             ) : null}
             {target.at && !v?.targets ? (
-              <Fact name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target at ${priced(m, target.at)}`}>
+              <Fact name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Take profit at ${priced(m, target.at)}`}>
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>
               </Fact>
             ) : null}
@@ -928,10 +928,8 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
         {market && buys
           ? next('alert', 'bell', 'Set price alert', { k: 'alert', id: (coinOf(plug, market) as { id: string }).id, market })
           : null}
-        {next('next', 'clock', 'What comes next', { k: 'next' })}
-        {!need && now.stands && waiting.none && safe.clear && (market ? clear : every) ? (
-          <Words>Nothing else needs you. You can leave it alone.</Words>
-        ) : null}
+        {next('next', 'clock', 'Upcoming', { k: 'next' })}
+        {!need && now.stands && waiting.none && safe.clear && (market ? clear : every) ? <Words>No action pending.</Words> : null}
         <Soonest most={rows - 14} ended={became === 'closed' ? market : null} />
       </div>
     </>

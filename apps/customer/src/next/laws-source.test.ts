@@ -86,7 +86,7 @@ const WRITES = new Map([
 ]);
 const WRITERS = new Set([...WRITES.keys(), 'money', 'exact', 'exactly', 'listed', 'signed', 'short', 'compact', 'dollars', 'num']);
 /** What reckons with figures and gives one back of the same kind. */
-const RECKONS = new Set(['neg', 'abs', 'round', 'add', 'sub', 'min', 'max', 'cut', 'plain', 'toStep', 'noBetter', 'noLess', 'mul', 'div']);
+const RECKONS = new Set('neg abs round add sub min max cut plain toStep mul div noBetter noLess nearest hundredths percentOf'.split(' '));
 /** What a figure is by its name. A name that stands for several kinds isn't here. */
 const KIND = new Map(
   Object.entries({
@@ -352,9 +352,10 @@ function read(code: string, file: string, figures: ReadonlySet<string>): Read {
  * Under the words or the name on the left, each file tells the figures on the right: "Fee" → fee. `=net` is a name in the code, `.net` a field, `net()` a
  * function; `neg#0:` before a figure says that it goes in there turned round, `pct·1` that it is written with one digit, `×2` that it stands there twice.
  *
- * Whoever tells another figure under the same words is told of it here. Is the new one right? Then write both lists again with
+ * `pnpm check` renews the lines of the files you changed by itself: new words, words that went, a figure more under a name of the code's own. It never writes
+ * down what breaks a law below, so another figure under the same words stays red. Is that one right? Then write both lists again with
  * `TOLD=write node_modules/.bin/vitest run src/next/laws-source.test.ts`, and read each line that changed: a wrong figure is written down as gladly as a
- * right one. That run still judges by the old lists; the next one by the new. New words, new files and words that go need nothing.
+ * right one. That run still judges by the old lists; the next one by the new.
  */
 const TOLD = `
 live/access.ts
@@ -411,9 +412,11 @@ live/account.ts
   =ownListing → value
   =positions → value
   =profit → unrealisedPnl
+  =reachedAt → trigger ×2 | trigger.price
   =role → trigger
   =size → size
   =soFars → value
+  =status → up
   =told → value
   =value → data.value
   =worthNow → value
@@ -4060,7 +4063,7 @@ live/say/reader.ts
   Dollars or coins? $#, or → many
   Limit # or → price ×2
   Stop # or → stop ×2
-  Target # or → target ×2
+  Take profit # or → target ×2
   You hold # → have
   You hold no #, so nothing is closed. → t.low
   at # → limit
@@ -4545,14 +4548,14 @@ ui/columns/cents.ts
   =costs → noLess#0:of
   =digits → add#0:closed | add#1:funding | add#2:fees
   =digitsOf → cut#0:x | cut#1:n ×3 | cut#0:whole
-  =each → round·2·half-up | round#0:x
+  =each → nearest#0:x
   =exact → x | plus
   =gets → noBetter#0:of
   =left → sub#0:whole
   =listed → x ×2 | plus ×2
   =makes → noBetter#0:of
   =rest → sub#0:whole
-  =rounded → round·2·half-up | round#0:x
+  =rounded → nearest#0:x
   =small → abs#0:x
   =sums → sum
   =target → add#0:left
@@ -4609,13 +4612,13 @@ ui/columns/coin.tsx
   Moves() one#1 → week | month | quarter
   Moves() slice#1 → max·12 | max#1:min·20
   Size · Value → size
-  Target# → target
+  Take profit# → target
   Yours() slice#1 → max·0
   a=# ## Buy Sell → price | trigger
   a=<Row → trigger | stop.trigger | stop | many·8 | x
   a=In ## → amount
   a=No ## → coinIs ×2 | trigger | stop.trigger | stop
-  a=Target## No target Target not read → target.trigger | target
+  a=Take profit## No take profit Take profit not read → target.trigger | target
   at=Entry → entry
   at=Liquidation Liquidation, in all Liquidation, from entry → liquidation
   b=# a day# → neg#0:carry
@@ -4629,7 +4632,7 @@ ui/columns/coin.tsx
   b=Next funding → carry.amount | carry
   b=No ## → brings
   b=Size · Value → value
-  b=Target## No target Target not read → target
+  b=Take profit## No take profit Take profit not read → target
   b=24h volume → volume
   b=Spot PnL after fees → sold
   c=<Fact → v
@@ -4702,7 +4705,7 @@ ui/columns/deal.tsx
   =signed → v
   =sum → profit
   Leverage .value → leverage
-  Target .value → target
+  Take profit .value → target
 ui/columns/guard.tsx
   () → last
 ui/columns/half.ts
@@ -4993,7 +4996,7 @@ ui/columns/record.tsx
   Fee → fee.amount ×2 | fee ×3
   SL covers → stop
   Remaining → remaining
-  Target → target
+  Take profit → target
   Remaining # → sub#0:all | sub#1:size
   Final close PnL → alone
   Value → worth
@@ -5068,8 +5071,8 @@ ui/columns/sure.tsx
   Order() priced#1 → price
   Reserved → marginUsed | marginUsedAfter
   Size → many·8 | size
-  Target at # → at
-  Target at ## → makes
+  Take profit at # → at
+  Take profit at ## → makes
   The whole trade at its ###es# stop losses → whole
   Worth → value
   You get → arrives
@@ -5078,7 +5081,7 @@ ui/columns/sure.tsx
   className=<span → makes ×2 | stop | other.makes | other | reach.makes | reach | whole | limit.makes | limit | target | result
   name=<Fact → at ×2 | other ×2 | other.price | reach ×2 | reach.price | limit.price | limit | plain#0:words
   name=<Row → left
-  name=Target at ## → at
+  name=Take profit at ## → at
   rows=<BeforeAfter → equity | equityAfter
   sold .amount → amount
   sold .dollars → dollars.after | dollars
@@ -5087,7 +5090,7 @@ ui/columns/sure.tsx
   sold .left → left
   sold .price → price
   sure .draft → left
-  …Nothing else needs you. You can leave it alone. → plain#0:words ×3 | result | left
+  …No action pending. → plain#0:words ×3 | result | left
   …none → plain#0:no | plain#0:words ×2 | changed
 ui/columns/taken.ts
   .leverage → min#1:FIRST_LEVER
@@ -5460,11 +5463,11 @@ ui/desk/Review.tsx
   Sold Bought back of at → stop
   Sold Bought back → filled
   Still Still open → size
-  Stop Target · Active Waiting Sent Missing → covers
+  Stop Take profit · Active Waiting Sent Missing → covers
   Stop on remainder → stopTo
-  Target Target → makes
-  Target on remainder → targetTo
-  Target# → target ×2
+  Take profit Take profit → makes
+  Take profit on remainder → targetTo
+  Take profit# → target ×2
   The rest is still open. Remainder unconfirmed. → preview.effect
   This exit waits for an entry fill. → stop | target | size
   This position will have no . → less
@@ -5668,7 +5671,7 @@ ui/desk/boxes/desks.ts
   =as → made
   =before → before
   =clamp → min#0:high | max#0:low | max#1:x
-  =other → before
+  =other → nearest#0:width | nearest#1:before
   =rail → min·292 | min#1:rail
   =small → min#0:min·1 ×2
   =touched → made
@@ -5854,6 +5857,9 @@ ui/desk/chart/Chart.tsx
   onChange=Your own interval → target.value | target
   onClick=<button → style.left
   onKeyDown=<input → toFixed·3 ×2
+ui/desk/chart/Lines.tsx
+  =observer → round#0:width | round#0:height
+  =path → toFixed·3 | max·1 | toFixed·2
 ui/desk/chart/Menus.tsx
   .do → add#0:s
   =at → min#0:lit
@@ -5870,9 +5876,6 @@ ui/desk/chart/Menus.tsx
   at → p
   onChange=Find an indicator or a market → target.value | target
   onClick=<button → add#0:s
-ui/desk/chart/Lines.tsx
-  =observer → round#0:width | round#0:height
-  =path → toFixed·3 | max·1 | toFixed·2
 ui/desk/chart/PointActions.tsx
   =action → value
   =at → value.mark | value
@@ -5914,8 +5917,8 @@ ui/desk/chart/marks.ts
   Liq. .value → liquidation
   Saving Going Not sure .value → price
   Stop .value → draft.stop
-  Stop Target ? .value → trigger
-  Target .value → draft.target
+  Stop Take profit ? .value → trigger
+  Take profit .value → draft.target
   marksOf() cmp#0 → value
   marksOf() cmp#1 → value
   marksOf() → add#0:orderId | waits
@@ -6143,17 +6146,22 @@ ui/desk/drafts.ts
 ui/desk/index.tsx
   .--one → max·1 | round#0:sharp
   .before → before
+  .from → from
   .r → margin
   .row → share
   .stop → stop
+  .take → pressed.price
   .text → value
+  =box → target
   =focused → target
+  =one → target
   =positions → value
   =prefix → value
   =recompare → before
   =stop → stop
   =told → whole
   =watch → target ×2
+  =windows → closed
   Available → free
   Margin used → marginUsed
   Unrealized PnL → openProfit
@@ -6161,11 +6169,11 @@ ui/desk/index.tsx
   Trading account → all
   Withdrawable → withdrawable
   ahead=<Times → ahead
-  from=<PriceFrom → from
-  hold=<ReviewModal → hold
+  for# → price
   onChange=Public address → target.value | target
   onChange=Search, trade or do anything → target.value | target
-  take=<PriceFrom → pressed.price
+  onFocus=Desk keys → near
+  onPointerEnter=Desk keys → near
   title=<span → words
   …Sign in from the app. You can keep looking around here. Back → words
 ui/desk/last-picture.ts
@@ -6867,10 +6875,10 @@ ui/desk/parts/Ticket.tsx
   Mark → mark ×2
   None at size → room | trigger
   Now → before.free | before
-  Reduce only − Target + Target Post only − Ladder + Ladder → value
+  Reduce only − Take profit + Take profit Post only − Ladder + Ladder → value
   Spread# → inAndOut.spread
-  Target .set → targetTo
-  Target → trigger
+  Take profit .set → targetTo
+  Take profit → trigger
   Trades in steps of# → sizeStep
   Use → fits
   Waiting orders at × → waits
@@ -6879,7 +6887,7 @@ ui/desk/parts/Ticket.tsx
   anchor=<StopHistory → price
   at → price ×2 | trigger
   at=<LossLine → stopValue
-  change=Target price → targetTo
+  change=Take profit price → targetTo
   className=<span → ownIfStop
   cost=<LossLine → round·2·ceil | abs#0:loss
   disabled=Maximum order with leverage, after fees % of available as or → free
@@ -7137,7 +7145,7 @@ ui/desk/waits/index.tsx
   =unread → does.effect
   =waitSide → ask
   At # ## → exits.stop
-  At target# → exits.target
+  At take profit# → exits.target
   Change its price → when.price
   Closes Size → size
   Does() → size | value | fee
@@ -7271,7 +7279,7 @@ ui/first/history.tsx
   …Peak → dollars·0 ×3 | hi | lo
 ui/first/parts.ts
   .remainder → sub#0:v
-  =change → round·2·half-up | add#0:trades | add#1:coins | add#2:byIdeas
+  =change → add#0:trades | add#1:coins | add#2:byIdeas
   =extra → sub#0:sum | sub#0:extra
   =parts → round·2·floor | round#0:v
   centsOf() → round·2·half-up
@@ -7358,7 +7366,7 @@ ui/first/trade-risks.tsx
   Change from now If falls rises % · → change
   Liquidation# → pct·1 | room
   Unknown − + % → change
-  Updating risk… things need you One thing needs you Open risk → parts.trades
+  Updating risk… items to review 1 item to review Open risk → parts.trades
   covers # → size
   order that waits Not counted Fills → change
   percent=<Comparison → percent
@@ -7828,7 +7836,7 @@ ui/glass/found.tsx
   Month → month
   Price now → price
   Size → many·6 | size
-  Target at # → at
+  Take profit at # → at
   The whole trade at its stop losses → whole
   Median daily move → pct·1 | usual
   Week → week
@@ -7839,7 +7847,7 @@ ui/glass/found.tsx
   found() → add#0:id
   name=# ###:# You own → many·4 | add#0:n | add#1:amount
   name=<Pair → at ×2 | price | reach ×2 | reach.price | limit.price | limit
-  name=Target at ## → at
+  name=Take profit at ## → at
   of=<Makes → makes ×2
   of=<Sign → sign
   sign=<Plain → sign
@@ -7847,7 +7855,7 @@ ui/glass/found.tsx
   t=<Pair → makes | bare.stop | bare | near | reach.makes | reach | limit.makes | limit
   t=It brings → earns.amount
   t=Month → month
-  t=Target at ## → makes | bare.target | bare
+  t=Take profit at ## → makes | bare.target | bare
   t=The whole trade at its stop losses → whole
   t=Week → week
   title=<DraftLook → plain#0:title
@@ -8580,7 +8588,7 @@ ui/glass/stage-forms.tsx
   Liquidation then # → after
   Now # has no → size
   One() → plain#0:words
-  Target # → wins
+  Take profit # → wins
   The exchange wants kept → keeps
   The first is from your entry, #. → entry
   This # can’t be read as a price.# → plain#0:words
@@ -8719,7 +8727,7 @@ ui/glass/stage-own.tsx
   In # days# → lo | hi
   Its past → neg#0:carry
   Own() usePart#1 → size
-  Target → trigger ×2 | brings
+  Take profit → trigger ×2 | brings
   What # could do → toStep·half-up | toStep#0:worth
   What it is → about ×2
   Worst day, to its low → pct·1 | worst.change | worst
@@ -8801,7 +8809,7 @@ ui/glass/stage-sure.tsx
   Reserved → marginUsed | marginUsedAfter
   Size → many·8 | size
   Stop → makes
-  Target → makes
+  Take profit → makes
   The whole trade → whole
   Worth → value ×2
   You get about You get → arrives
@@ -8833,13 +8841,13 @@ ui/glass/stage-taken.tsx
   =SHARES → pct·1 | x
   =free → needs
   =off → pct·1 | entry
-  At the target → makes
+  At take profit → makes
   Closed ## → pct·1 | result
   If the # at # fires#If the # fires# → makes
   Share your in → stop
   So your size is # → size
-  Target # → makes
-  Target → target
+  Take profit # → makes
+  Take profit → target
   Their #, ##Their ## → stop.price | stop
   Their target, # → target
   Their target, ## Their target → target
@@ -9063,7 +9071,7 @@ ui/glass/sums.tsx
   Price now → many·6 | price
   Size → many·5 | size
   Takes about → takes
-  Target # → at
+  Take profit # → at
   Whole trade, stopped → whole
   Worth → value
   You get → arrives | gets
@@ -9074,11 +9082,11 @@ ui/glass/sums.tsx
   bare=<Makes → bare.stop | bare ×2 | bare.target
   moveOf() → abs#0:n
   name=<Pair → at ×2 | price | reach ×2 | reach.price | limit.price | limit
-  name=Target ## → at
+  name=Take profit ## → at
   of=<Makes → makes ×2
   t=<Pair → makes | bare.stop | bare | near | reach.makes | reach | limit.makes | limit
   t=It brings → earns.amount
-  t=Target ## → makes | bare.target | bare
+  t=Take profit ## → makes | bare.target | bare
   t=Whole trade, stopped → whole
 ui/glass/tiles.tsx
   .at → price
@@ -9279,16 +9287,16 @@ ui/lab/words.ts
   , # to → from
   =apartWords → apart
   =at → add#0:at | add#1:adds
-  =before → round·2·half-up | round#0:gross
+  =before → nearest#0:gross
   =cents → adds
-  =costsOf → sub#0:gross | sub#1:net
+  =costsOf → nearest#0:gross | nearest#0:net
   =dollars → money· | of
   =exact → of
   =h → max·1
   =inCents → round·2·half-up | round#0:of
   =pct → money· | of
   =rows → adds
-  =s → round·2·half-up ×3 | round#0:of | round#0:net | round#0:held
+  =s → nearest#0:of | nearest#0:net | nearest#0:held
   =small → abs#0:x
   =whole → round·0·half-up | round#0:of
   =withUnit → value ×3
@@ -9423,11 +9431,6 @@ ui/pay/acts.ts
   useComing() find#0 → to
   useComing() some#0 → from
   useLack() → sub#0:amount | sub#1:most
-ui/pay/between.tsx
-  .flexGrow → amount
-  was @# → was
-ui/pay/form.ts
-  # each → same
 ui/pay/all-between.ts
   =elsewhere → elsewhere
   # of the bill is nobody’s → left
@@ -9441,6 +9444,11 @@ ui/pay/all-between.ts
   for # → asks
   usePayForm() useOn#1 → add#0:name
   usePayForm() useState#0 → amount
+ui/pay/between.tsx
+  .flexGrow → amount
+  was @# → was
+ui/pay/form.ts
+  # each → same
 ui/pay/glass.tsx
   # in your wallet → now.most
   #ch → max·1 | max#1:value
@@ -9760,12 +9768,12 @@ ui/phone/forms.tsx
   All it costs, fees included → cost
   Arrives → arrives ×2
   At #. It is being saved and d → price
-  At the target, ## Target → t
+  At take profit, ## Take profit → t
   Dollars in your wallet → dollars.before | dollars ×2 | dollars.after
   Fee → fee
   Free to use after → after.free | after
   Free to use → before.free | before | after.free | after
-  If it fires, # makes# If it gets there, you make → brings
+  If it fires, # makes# Est. PnL at take profit → brings
   If the # fires, ##Without an #, at its liquidation#Without a → s
   In this trade → before.margin | before | after.margin | after
   It brings, fees included → earns.amount ×2
@@ -9816,7 +9824,7 @@ ui/phone/forms.tsx
   open, #× → leverage
   says=<Finger → many·5 | size | s | t | brings
   size=<LossLine → many·8 | size
-  sub=#: # fired### has no ## Your # of ## Move the target Set a t → many·6 | size | leverage
+  sub=#: # fired### has no ## Your # of ## Move take profit Set a t → many·6 | size | leverage
   sub=Close # ## → size
   to #. → price
   to=<Away → price
@@ -10156,7 +10164,7 @@ ui/phone/sure.tsx
   Move → amount
   Reading the price… → changed
   Reserved → marginUsed | marginUsedAfter
-  Target at # → at
+  Take profit at # → at
   Transfer() useKnown#0 → safeMoney
   What happens then → plain#0:x
   Your wallet now after → dollars.before | dollars ×2 | dollars.after | many·8 ×2 | have | left
@@ -10174,11 +10182,11 @@ ui/phone/taken.tsx
   =off → pct·1 | entry
   =often → mark
   =way → share
-  At the target → makes
+  At take profit → makes
   Closed ## → pct·1 | result
   If the # at # fires#If the # fires# → makes
   So your size is → size | value
-  Target → target
+  Take profit → target
   Their #, ##Their ## → stop.price | stop
   Their target, # → target
   Their target, ## Their target → target
@@ -10778,8 +10786,8 @@ ui/replay/replay-plug.ts
   Only # is free to add at this m → free
   Stop must sit above # for a short. → markPrice
   Stop must sit below # for a long. → markPrice
-  Target must sit above # for a long. → markPrice
-  Target must sit below # for a short. → markPrice
+  Take profit must sit above # for a long. → markPrice
+  Take profit must sit below # for a short. → markPrice
   free margin; # is free at this minute. → free
   maxNotionalForFree() → div·floor | div#0:budget | div#1:rate
   resolveSize() → toStep·floor ×4 | toStep#0:size.amount | toStep#0:size | toStep#1:lot ×4 | toStep#0:div·floor ×3 | div#0:size.amount ×2 | div#0:size ×2 | div#1:refPrice ×2 | div#0:notional | div#1:dist
@@ -11045,7 +11053,7 @@ ui/you/words.ts
 /** How often each file asks whether something is read, and how often it says that it isn't. */
 const READING = `
 live/access.ts → 9 | 9
-live/account.ts → 26 | 7
+live/account.ts → 26 | 8
 live/act.ts → 5 | 2
 live/alert-refresh.ts → 2 | 0
 live/alerts.ts → 9 | 21
@@ -11307,8 +11315,8 @@ ui/desk/boxes/layout.ts → 1 | 0
 ui/desk/boxes/say.ts → 8 | 0
 ui/desk/chart/Cards.tsx → 11 | 3
 ui/desk/chart/Chart.tsx → 8 | 6
-ui/desk/chart/Menus.tsx → 0 | 1
 ui/desk/chart/Lines.tsx → 0 | 1
+ui/desk/chart/Menus.tsx → 0 | 1
 ui/desk/chart/PointActions.tsx → 1 | 0
 ui/desk/chart/feed.ts → 3 | 2
 ui/desk/chart/marks.ts → 7 | 1
@@ -11316,7 +11324,7 @@ ui/desk/chart/point.ts → 2 | 0
 ui/desk/chart/stage.ts → 21 | 6
 ui/desk/core.tsx → 21 | 16
 ui/desk/drafts.ts → 2 | 0
-ui/desk/index.tsx → 13 | 6
+ui/desk/index.tsx → 14 | 6
 ui/desk/last-picture.ts → 0 | 1
 ui/desk/look-up.ts → 0 | 1
 ui/desk/look/Field.tsx → 0 | 1
@@ -11434,12 +11442,12 @@ ui/night/picture.tsx → 0 | 2
 ui/night/rows.tsx → 0 | 6
 ui/night/verdict.tsx → 2 | 3
 ui/pay/acts.ts → 0 | 9
+ui/pay/all-between.ts → 1 | 0
 ui/pay/between.tsx → 1 | 2
 ui/pay/form.ts → 3 | 2
 ui/pay/glass.tsx → 2 | 6
 ui/pay/phone.tsx → 4 | 9
 ui/pay/shares.ts → 1 | 0
-ui/pay/all-between.ts → 1 | 0
 ui/pay/words.ts → 0 | 2
 ui/phone-around/arrives.ts → 1 | 0
 ui/phone-around/guide.ts → 1 | 0
@@ -11564,32 +11572,87 @@ const cellsOf = (line: string): [words: string, figures: string[]] => [
   line.slice(0, line.lastIndexOf(' → ')),
   line.slice(line.lastIndexOf(' → ') + 3).split(' | '),
 ];
-/** What stands in the code now, put into the lists above. */
-function writeAgain(): void {
-  const lists = {
-    TOLD: [...all].flatMap(([file, { told }]) =>
-      told.size
-        ? [
+/** Only these files, when `pnpm check` asks for the ones somebody changed. */
+const ONLY = process.env.TOLD_FILES?.split(' ').filter(Boolean);
+/** A name of the code's own, which nobody reads: a variable, a field, a function, a tag. */
+const OWN_NAME = /^([\w-]+=)?(\.\w*|<\w*|=\w*|\w*\(\).*)$/;
+
+/** Each place that tells another figure than it told. */
+function otherFigures(): { readonly file: string; readonly words: string; readonly line: string }[] {
+  const other: { file: string; words: string; line: string }[] = [];
+  for (const [file, was] of listed(TOLD))
+    for (const [words, right] of was.map(cellsOf)) {
+      const here = all.get(file)?.told.get(words);
+      if (!here) continue;
+      const before = new Map(right.map((cell) => [cell.replace(/ ×\d+$/, ''), Number(/ ×(\d+)$/.exec(cell)?.[1] ?? 1)]));
+      // One that stands there once more is free, unless another left in the same go: then it took the other's place.
+      const left = [...before].some(([figure, times]) => (here.get(figure)?.times ?? 0) < times);
+      // Under a name of the code's own a new one beside all the others is free too, as it is under a new name. Under words that a person reads it never is.
+      if (!left && OWN_NAME.test(words)) continue;
+      for (const [figure, { start, times }] of here)
+        if (!before.has(figure) || (left && times > before.get(figure)!))
+          other.push({
             file,
-            ...[...told]
-              .map(
-                ([words, figures]) =>
-                  `  ${words} → ${[...figures].map(([figure, { times }]) => figure + (times > 1 ? ` ×${times}` : '')).join(' | ')}`,
-              )
-              .sort(),
-          ]
-        : [],
-    ),
-    READING: [...all].flatMap(([file, { asks, says }]) => (asks || says ? [`${file} → ${asks} | ${says}`] : [])),
+            words,
+            line: `${file}:${lineAt(texts.get(file)!, start)} “${words}” tells ${figure}; it told ${right.join(' | ')}`,
+          });
+    }
+  return other;
+}
+/** Each file that asks less often than before whether something is read, or says less often that it isn't. */
+function fellSilent(): { readonly file: string; readonly line: string }[] {
+  const silent: { file: string; line: string }[] = [],
+    list = listed(TOLD);
+  for (const [row] of listed(READING)) {
+    const [file, [asked, said]] = cellsOf(row) as [string, [string, string]];
+    const now = all.get(file);
+    // Where there are fewer words than before, a part of the page went, and its questions with it.
+    if (!now || now.told.size < (list.get(file)?.length ?? 0)) continue;
+    if (now.asks < Number(asked))
+      silent.push({ file, line: `${file} asks ${now.asks} times whether something is read; it asked ${asked} times` });
+    if (now.says < Number(said))
+      silent.push({ file, line: `${file} says ${now.says} times that something isn’t read; it said so ${said} times` });
+  }
+  return silent;
+}
+/** What stands in the code now, put into the lists above. Without `gladly`, what breaks a law keeps its old line. */
+function writeAgain(gladly: boolean): void {
+  const told = listed(TOLD),
+    reading = new Map([...listed(READING).keys()].map((row) => [cellsOf(row)[0], row]));
+  const kept = new Set(gladly ? [] : otherFigures().map(({ file, words }) => `${file} ${words}`)),
+    silent = new Set(gladly ? [] : fellSilent().map(({ file }) => file));
+  for (const file of ONLY ?? [...told.keys(), ...reading.keys()])
+    if (!all.has(file)) {
+      told.delete(file);
+      reading.delete(file);
+    }
+  for (const [file, now] of all) {
+    const old = new Map((told.get(file) ?? []).map((row) => [cellsOf(row)[0], row]));
+    const rows = [...now.told].map(([words, figures]) =>
+      kept.has(`${file} ${words}`)
+        ? old.get(words)!
+        : `${words} → ${[...figures].map(([figure, { times }]) => figure + (times > 1 ? ` ×${times}` : '')).join(' | ')}`,
+    );
+    if (rows.length) told.set(file, rows.sort());
+    else told.delete(file);
+    if (silent.has(file)) continue;
+    if (now.asks || now.says) reading.set(file, `${file} → ${now.asks} | ${now.says}`);
+    else reading.delete(file);
+  }
+  const sorted = <T>(list: ReadonlyMap<string, T>): [string, T][] => [...list].sort(([a], [b]) => (a < b ? -1 : 1));
+  const lists = {
+    TOLD: sorted(told).flatMap(([file, rows]) => [file, ...rows.map((row) => `  ${row}`)]),
+    READING: sorted(reading).map(([, row]) => row),
   };
-  const file = join(NEXT, 'laws-source.test.ts');
-  let text = readFileSync(file, 'utf8');
+  const file = join(NEXT, 'laws-source.test.ts'),
+    was = readFileSync(file, 'utf8');
+  let text = was;
   for (const [name, lines] of Object.entries(lists)) {
     const start = text.indexOf(`const ${name} = \``) + `const ${name} = \``.length;
     const safe = lines.join('\n').replaceAll('\\', '\\\\').replaceAll('`', '\\`').replaceAll('${', '\\${');
     text = `${text.slice(0, start)}\n${safe}\n${text.slice(text.indexOf('`;', start))}`;
   }
-  writeFileSync(file, text);
+  if (text !== was) writeFileSync(file, text);
 }
 beforeAll(() => {
   for (const it of (readdirSync(NEXT, { recursive: true }) as string[]).map((path) => path.split(sep).join('/')).sort())
@@ -11598,8 +11661,8 @@ beforeAll(() => {
   const figures = new Set<string>();
   for (const code of texts.values())
     for (const [, name] of code.matchAll(/\b(\w\w+)\??: (?:null \| )?Dec\b/g)) if (!ELSE.has(name!)) figures.add(name!);
-  for (const [file, code] of texts) if (SCREENS.test(file)) all.set(file, read(code, file, figures));
-  if (process.env.TOLD === 'write') writeAgain();
+  for (const [file, code] of texts) if (SCREENS.test(file) && (!ONLY || ONLY.includes(file))) all.set(file, read(code, file, figures));
+  if (process.env.TOLD) writeAgain(process.env.TOLD === 'write');
 }, 60_000);
 
 /** Everything of one kind that breaks a law, without what is known to be right. A place is known by its file and its text, so that it may move. */
@@ -11629,40 +11692,20 @@ it('says of what isn’t read that it isn’t, and never that there is none', ()
 // Catches: another figure than before beside the same words, its sign turned, what stood before instead of after, a digit less; also on lines that no page
 // of `laws-told.test.tsx` draws, and in seconds.
 it('tells under the same words the figure it told there', () => {
-  const list = listed(TOLD),
-    other: string[] = [];
-  let gone = 0,
-    lines = 0;
-  for (const [file, was] of list)
-    for (const [words, right] of was.map(cellsOf)) {
-      const here = all.get(file)?.told.get(words);
-      lines += 1;
-      if (!here) gone += 1;
-      if (!here) continue;
-      const before = new Map(right.map((cell) => [cell.replace(/ ×\d+$/, ''), Number(/ ×(\d+)$/.exec(cell)?.[1] ?? 1)]));
-      // One that stands there once more is free, unless another left in the same go: then it took the other's place.
-      const left = [...before].some(([figure, times]) => (here.get(figure)?.times ?? 0) < times);
-      for (const [figure, { start, times }] of here)
-        if (!before.has(figure) || (left && times > before.get(figure)!))
-          other.push(`${file}:${lineAt(texts.get(file)!, start)} “${words}” tells ${figure}; it told ${right.join(' | ')}`);
-    }
-  expect(other, HOW).toEqual([]);
+  expect(
+    otherFigures().map(({ line }) => line),
+    HOW,
+  ).toEqual([]);
   // Whoever renames a file or its words needs no new line. But a law that finds hardly any of them has gone blind.
-  expect(gone, HOW).toBeLessThan(lines / 4);
+  const places = [...listed(TOLD)].flatMap(([file, was]) => was.map((row) => all.get(file)?.told.has(cellsOf(row)[0])));
+  if (!ONLY) expect(places.filter((here) => !here).length, HOW).toBeLessThan(places.length / 4);
 });
 
 // Catches: a question "is it read?" that is gone, or its answer: what isn't read then reads as none, as nothing, or as now; it still draws, and every type
 // still fits.
 it('goes on asking whether something is read, and saying that it isn’t', () => {
-  const silent: string[] = [],
-    list = listed(TOLD);
-  for (const [file] of listed(READING)) {
-    const [name, [asked, said]] = cellsOf(file) as [string, [string, string]];
-    const now = all.get(name);
-    // Where there are fewer words than before, a part of the page went, and its questions with it.
-    if (!now || now.told.size < (list.get(name)?.length ?? 0)) continue;
-    if (now.asks < Number(asked)) silent.push(`${name} asks ${now.asks} times whether something is read; it asked ${asked} times`);
-    if (now.says < Number(said)) silent.push(`${name} says ${now.says} times that something isn’t read; it said so ${said} times`);
-  }
-  expect(silent, HOW).toEqual([]);
+  expect(
+    fellSilent().map(({ line }) => line),
+    HOW,
+  ).toEqual([]);
 });

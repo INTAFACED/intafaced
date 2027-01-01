@@ -125,11 +125,11 @@ it('says in the kept place that it is being read, then that nothing needs them, 
   });
   act(() => root.unmount());
   expect(said).toEqual([
-    'What needs you: Reading your account…',
-    'What needs you: Your account can’t be read right now.',
-    'What needs you: Reading your account…',
-    'Nothing needs you now: Your BTC trade stays open.',
-    'What needs you: Your BTC trade stays open.',
+    'Account status: Reading your account…',
+    'Account status: Your account can’t be read right now.',
+    'Account status: Reading your account…',
+    'No pending tasks: Your BTC trade stays open.',
+    'Account status: Your BTC trade stays open.',
   ]);
 });
 
@@ -193,12 +193,12 @@ it('says nothing calm on the phone under an order without an answer', async () =
       ),
     );
     expect(box.textContent).toContain('ETH: no answer yet');
-    expect(box.textContent).toContain('What needs youReading your account…');
+    expect(box.textContent).toContain('Account statusReading your account…');
     await act(async () => follows.set({ is: 'known', value: 'no', at: 1 }));
     expect(box.textContent).toContain('ETH: no answer yet');
     expect(box.textContent).not.toContain('Nothing of yours waits.');
     await act(async () => holds.set({ is: 'known', value: [], at: 2 }));
-    expect(box.textContent).toContain('Nothing needs you nowNothing of yours waits.');
+    expect(box.textContent).toContain('No pending tasksNothing of yours waits.');
   } finally {
     await act(async () => root.unmount());
     box.remove();
