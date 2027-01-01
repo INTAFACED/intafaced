@@ -14,11 +14,22 @@ async function canSpend(amount, ...all) {
       `${t.size}: they can spend ${dollars(amount)}`,
       async () => {
         const said = /You can spend(?: now)?\s+(\$[\d,.]+)/.exec(await t.page.evaluate(() => document.body.innerText))?.[1];
-        return said === dollars(amount) || `it says ${said}`;
+        // What they paid themselves lands in Spending a minute or two later. Until then, and from then on, the figure is exact.
+        return said === dollars(amount) || (t !== friend && coming > 0n && said === dollars(amount + coming)) || `it says ${said}`;
       },
-      60_000,
+      150_000,
     );
   }
+}
+/** What the open review says will arrive. */
+async function arriving(t) {
+  let arrives;
+  await until('the review says what arrives', async () => {
+    const text = await sheet(t).innerText();
+    arrives = units(/\$([\d,.]+) arrives/.exec(text)?.[1].replaceAll(',', '') ?? '');
+    return Boolean(arrives) || text;
+  });
+  return arrives;
 }
 /** Opens the form to pay somebody or to ask them, with the amount in it and the person chosen. */
 async function between(t, way, amount, name) {
@@ -40,7 +51,10 @@ async function between(t, way, amount, name) {
 // What the rows hand on to each other.
 let friend;
 let spendable = 0n;
+/** What "Pay myself" sent to Spending, until it was seen there. */
+let coming = 0n;
 let costs = 0n;
+let moved = 0n;
 const closed = async (at, coin) =>
   (await at.fills())
     .filter((f) => f.symbol === `${coin}-PERP`)
@@ -63,12 +77,7 @@ export default {
       const amount = units((await move.innerText()).replace(/[^\d.]/g, ''));
       if (amount > (await closed(at, 'SOL'))) fail(`it offers ${dollars(amount)}, and the trade made ${dollars(await closed(at, 'SOL'))}`);
       await move.tap();
-      let arrives;
-      await until('the review says what arrives', async () => {
-        const text = await sheet(ph).innerText();
-        arrives = units(/\$([\d,.]+) arrives/.exec(text)?.[1].replaceAll(',', '') ?? '');
-        return Boolean(arrives) || text;
-      });
+      const arrives = await arriving(ph);
       await holds(ph);
       await until(`${dollars(amount)} left trading`, async () => {
         const gone = before - (await at.equity());
@@ -76,6 +85,7 @@ export default {
       });
       costs = amount - arrives;
       spendable = arrives;
+      moved = amount;
       await canSpend(arrives, ph, lt);
       const now = await at.position('BTC');
       if (now?.size !== open.size || (await at.exits('BTC', STOP)).length !== 1) fail('the open trade is not as it was');
@@ -94,8 +104,17 @@ export default {
       if (!there) return 'this account has no Spending yet';
       const before = await at.equity();
       await pays.tap();
+      const arrives = await arriving(ph);
       await holds(ph);
-      await until('the win left trading', async () => (await at.equity()) < before || 'nothing left');
+      // The win pays once: what "Move" already took of it is not offered again.
+      const won = await closed(at, 'SOL');
+      const rest = won - (won % 10n ** 16n) - moved;
+      await until(`the rest of the win, ${dollars(rest)}, left trading`, async () => {
+        const gone = before - (await at.equity());
+        return gone === rest || `${dollars(gone)} left`;
+      });
+      costs += rest - arrives;
+      coming = arrives;
       return null;
     });
   },
@@ -128,6 +147,13 @@ export default {
       spendable += units('4.15');
       await canSpend(spendable, ph, lt);
       await proof(lt);
+    });
+    await part('What they paid themselves is there to spend, to the cent', async () => {
+      if (!coming) return 'this account has no Spending yet';
+      spendable += coming;
+      coming = 0n;
+      await canSpend(spendable, ph, lt);
+      return null;
     });
     await part('A card for shops', async () => {
       await visit(ph, '/my/card');
