@@ -1,5 +1,5 @@
 /** What Search was told of a bill, put into the form in Money. The laptop and the phone each draw that form. */
-import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { billAsked, type BillAsked } from '../../base/bill-asked.ts';
 
 /** Somebody comes with one. */
@@ -10,12 +10,14 @@ export function useBillNoted(stands: boolean, open: (bill: BillAsked) => void): 
   const form = useRef<HTMLFormElement>(null),
     comes = useBillComes(),
     [opened, count] = useState(0);
-  useEffect(() => {
-    if (!comes || !stands) return;
+  const take = useEffectEvent((): void => {
     const bill = billAsked.take();
     if (!bill) return;
     open(bill);
     count((n) => n + 1);
+  });
+  useEffect(() => {
+    if (comes && stands) take();
   }, [comes, stands]);
   useEffect(() => {
     if (!opened) return;
