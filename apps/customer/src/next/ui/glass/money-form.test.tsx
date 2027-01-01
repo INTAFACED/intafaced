@@ -8,13 +8,14 @@ import { add, cmp, isDec } from '../../base/dec.ts';
 import { activityOf, rowsOf } from '../../live/money/activity.ts';
 import { hash, none, passed, price } from '../../live/money/month.testkit.ts';
 import { movedOf, namedIn } from '../../live/money/moved.ts';
-import type { Known, Live, Plug, Who } from '../../plug.ts';
+import type { Holding, Known, Live, Plug, Who } from '../../plug.ts';
 import type { Activity, Gap, Line, Money, MoneyDraft, MoneyPreview, MoneyReviewed, Move, Place, Statement, Way } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { SEEN } from '../columns/meant.ts';
 import { MoveIs } from '../columns/money.tsx';
 import { Form, MoveCard, Review, part, planOf, sliderAmount, type Till } from './money-form.tsx';
 import { Opens } from '../phone/opens.ts';
+import { SendForm } from '../phone/forms.tsx';
 import { PhoneSureMoney } from '../phone/sure.tsx';
 import { sign } from './signs.ts';
 import { Lately, Months } from './money-lately.tsx';
@@ -608,6 +609,72 @@ test('a send from an empty wallet offers the move that is missing, and only wher
     expect(there.go).toBeUndefined();
   }
   vi.useRealTimers();
+});
+
+// Catches: "Dollars in your wallet $100.00 → −$30.00" before savings put in the rest (the beta, 1 Jan 2027, #22741), and "→ $0.00" there on the phone.
+test('a payment of more than the wallet holds never says that less than nothing, or nothing, is left', async () => {
+  const to = '0x52908400098527886E0F7030069857D2E4169EE7',
+    way = partial<Way>({ asset: 'USDC', network: 'Base', chainId: 8453, off: null, needs: [], dangers: [], feeWords: 'TEST', takes: 10 }),
+    pays: Way = { ...way, id: 'pays', from: 'wallet', to: 'somebody', most: '100', fee: '0' },
+    out: Way = { ...way, id: 'out', from: 'trading', to: 'wallet', most: '0', fee: '1', dry: null },
+    plug = partial<Plug>({
+      money: partial<Money>({
+        ways: live([pays, out]),
+        people: live([]),
+        gaps: live([]),
+        moves: live([]),
+        activity: () =>
+          Object.assign(live(partial<Activity>({ lines: [], sums: partial<Activity['sums']>({ in: '0', out: '0', fees: '0' }) })), {
+            older: async () => false,
+          }),
+        preview: (d) =>
+          partial<MoneyPreview>({
+            amount: d.amount,
+            arrives: d.amount,
+            fee: '0',
+            way: pays,
+            problems: cmp(d.amount, '100') > 0 ? [{ field: 'amount', words: 'Only $100.00 can go.', weight: 'stops' }] : [],
+          }),
+      }),
+      spend: partial<NonNullable<Plug['spend']>>({
+        now: live({ now: '500', bills: null, atShop: null, stillComing: '0', parts: [{ pocket: 'savings', amount: '400' }] }),
+        savesOn: () => 8453,
+      }),
+      more: partial<NonNullable<Plug['more']>>({}),
+      who: live(partial<Who>({ as: 'person' })),
+      markets: live([]),
+      holdings: live([partial<Holding>({ asset: 'USDC', where: 'wallet', amount: '100' })]),
+      positions: live([]),
+      account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
+    });
+  const shows = async (page: JSX.Element): Promise<string> => {
+    const box = document.body.appendChild(document.createElement('div')),
+      root = createRoot(box);
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug, open: vi.fn() })}>
+          <Opens.Provider value={vi.fn()}>{page}</Opens.Provider>
+        </HouseIs.Provider>,
+      ),
+    );
+    const words = box.textContent;
+    act(() => root.unmount());
+    box.remove();
+    return words;
+  };
+  const mac = (amount: string) => shows(<MoneyIn trail={[{ k: 'send', to, name: null, amount }]} />),
+    phone = (amount: string) => shows(<SendForm to={to} name={null} amount={amount} at={2} />);
+  for (const amount of ['130', '150', '100.000001']) {
+    const there = await mac(amount);
+    expect(there).toMatch(/Dollars in your wallet\$100\.00(?! ?[-−$→])/);
+    expect(there).toContain('Your savings have the rest.');
+    expect(there).not.toMatch(/[-−]\$/);
+    expect(await phone(amount)).toMatch(/Dollars in your wallet\$100\.00(?! ?[-−$→])/);
+  }
+  // what the wallet can pay alone keeps both figures, down to the last cent
+  expect(await mac('60')).toContain('Dollars in your wallet$100.00 $40.00');
+  expect(await mac('100')).toContain('Dollars in your wallet$100.00 $0.00');
+  expect(await phone('60')).toContain('Dollars in your wallet$100.00 → $40.00');
 });
 
 // Catches: preparing a hidden room downloading statements for everyone who only looks at a chart.
