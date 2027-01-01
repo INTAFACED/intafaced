@@ -1,7 +1,9 @@
-const m=mm.t; const out=[];
-await m.page.getByRole('button',{name:'Skip'}).click().catch(()=>{}); await new Promise(r=>setTimeout(r,4000));
-await m.snap('k15-before-lock'); out.push(((await m.page.locator('body').innerText()).match(/[^\n]*(MetaMask|\$10,000|closed)[^\n]*/g)||[]).slice(0,6).join(' | '));
-await mm.lock(); await m.page.goto(new URL('/home',m.page.url()).href); await new Promise(r=>setTimeout(r,9000));
-await m.snap('k16-locked'); out.push('LOCKED: '+((await m.page.locator('body').innerText()).match(/[^\n]*(MetaMask|closed|can’t be read|loading)[^\n]*/gi)||[]).slice(0,6).join(' | '));
-await m.page.goto(new URL('/money',m.page.url()).href); await new Promise(r=>setTimeout(r,9000)); await m.snap('k17-money-locked'); out.push('MONEY: '+((await m.page.locator('body').innerText()).match(/[^\n]*(MetaMask|closed|can’t be read)[^\n]*/gi)||[]).slice(0,6).join(' | '));
+const out=[];
+await t.go('/'); await t.draws(5);
+await page.getByRole('tab',{name:'Markets'}).click().catch(async()=>{await page.getByRole('button',{name:'Markets',exact:true}).click();}); await t.draws(30);
+await t.snap('l1-markets'); out.push(((await page.locator('body').innerText()).match(/[^\n]*(sell|Sell)[^\n]*/g)||[]).slice(0,6).join(' | '));
+await t.go('/trade/futures?symbol=BTC-PERP').catch(()=>{}); await t.draws(20);
+await page.getByRole('button',{name:'1h'}).first().click(); await t.draws(8); await page.getByRole('option',{name:/^1 ?d(ay)?$/i}).first().click({timeout:3000}).catch(async()=>{ await page.getByText(/^1d$|^1 day$|^D$/).first().click({timeout:3000}).catch(()=>out.push('no 1d')); }); await t.draws(30); await t.snap('l2-day');
+await page.getByRole('button',{name:/^(1d|1D|D)$/}).first().click({timeout:3000}).catch(()=>out.push('no day button')); await t.draws(8);
+await page.getByRole('option',{name:/^5 ?m/i}).first().click({timeout:3000}).catch(async()=>{ await page.getByText(/^5m$|^5 min$/).first().click({timeout:3000}).catch(()=>out.push('no 5m')); }); await t.draws(40); await new Promise(r=>setTimeout(r,3000)); await t.draws(20); await t.snap('l3-5m');
 return out.join('\n');
