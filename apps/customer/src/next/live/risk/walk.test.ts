@@ -526,7 +526,7 @@ describe('can I walk away', () => {
   ] as const)('never calls a market unknown that is listed: %s is unread', (part, line) => {
     const own = ownOf(long([stop(95)]));
     const markets = own.markets.map((one) => ({ ...one, [part]: { known: false } as const }));
-    expect(walkOf({ ...own, markets })).toMatchObject({ is: 'cant tell', line });
+    expect(walkOf({ ...own, markets })).toMatchObject({ is: 'cant tell', line, soon: true });
   });
 
   it('knows the programs INTAFACED holds for this person', () => {

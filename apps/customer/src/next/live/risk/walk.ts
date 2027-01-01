@@ -667,7 +667,9 @@ export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>>
   }
   if (answer.is !== 'go' && answer.is !== 'empty') {
     const [doubt] = answer.doubts;
-    return say('cant tell', unreadOf(own, doubt) ?? doubt?.words ?? 'I can’t see the account now.');
+    const unread = unreadOf(own, doubt);
+    if (unread) return { ...say('cant tell', unread), soon: true };
+    return say('cant tell', doubt?.words ?? 'I can’t see the account now.');
   }
   const waiting = [...coins.keys(), ...own.positions.map((one) => one.symbol)].find((market) => own.silent(market));
   if (waiting !== undefined) return say('cant tell', `Your last ${coinOf(waiting)} order isn’t confirmed yet.`);
