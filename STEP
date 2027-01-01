@@ -1,1 +1,9 @@
-print(t.snap('18-where'), JSON.stringify(await t.see('Half')));
+const row = await t.see(/^BTC/); print(JSON.stringify(row.at));
+const y = row.at.y / row.view.h;
+await t.swipe([0.75, y], [0.25, y], 300); await kit.wait(800);
+print(t.snap('18-swiped'), JSON.stringify((await t.see('Half')).at));
+await t.tap('Half'); await kit.wait(1800);
+print(t.snap('18-half'), await t.names()); print((await t.text()).slice(-500));
+const j = await t.journey(print);
+print(await j.holds('19-half-held'));
+print((await t.text()).slice(-500), await t.names());
