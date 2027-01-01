@@ -185,6 +185,7 @@ const FOLLOWS: Readonly<Record<string, Way>> = {
   'phone:pro': whole(SETUP_SETTINGS_NAMESPACE),
   // Where they were when an iPhone sent them to its home screen: the app there is another browser to it (`ui/alerts`).
   'tell-place': whole(SETUP_SETTINGS_NAMESPACE),
+  'referral-no': whole(SETUP_SETTINGS_NAMESPACE),
   command: words,
 };
 const OPEN = Object.entries(FOLLOWS).flatMap(([name, way]) => (name.endsWith('*') ? [[name.slice(0, -1), way] as const] : []));

@@ -24,6 +24,7 @@ const DESK_PATHS = Object.freeze([
   '/api/v1/venue/session/start',
   '/api/v1/venue/leverage',
   '/api/v1/venue/builder-fee-approval',
+  '/api/v1/venue/referral',
   '/api/v1/venue/preview',
   '/api/v1/venue/prepare',
   '/api/v1/venue/orders/open',

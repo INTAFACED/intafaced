@@ -5962,6 +5962,7 @@ ui/desk/FirstTrade.tsx
   .loss → ifStop
   .v → mark
   .width → abs#0:loss
+  =FitRow → mark
   =amount → noBetter#0:div·floor | div#0:mul·floor | mul#0:money
   =byMove → abs#0:by ×2
   =distance → div·half-up | sub#0:price | sub#1:mark | div#1:mark
@@ -5976,12 +5977,11 @@ ui/desk/FirstTrade.tsx
   =problem → why
   =quantity → size
   =room → room | div·half-up | sub#0:mark | sub#1:liq | sub#0:liq | sub#1:mark | div#1:mark
+  =rules → rest
   =scale → max·1e-8 | abs#0:loss
   =stop → price | sub#1:distance | add#1:distance | mark
   =waits → size
-  BuyingPower() useFeed#0 → rest
   Distance → fits
-  FitRow() price#0 → mark
   Follows the side of the visible # opening ticket. Without on → amount
   Max# → leverage
   Median daily move, before fees → usualDay.amount | pct·1 | usualDay.share
@@ -6022,6 +6022,11 @@ ui/desk/Laddered.tsx
   …· With each order Not with every order · Check open ordersAn → words
 ui/desk/LateNews.tsx
   LateNews() dollars#0 → words
+ui/desk/LeftToday.tsx
+  =left → sub#0:most | sub#1:lost
+  =rules → rest
+  Day limit # from → to.most | to
+  Day limit ·# → left
 ui/desk/Link.tsx
   .showTicket → add#0:choice
   .watch → add#0:f
@@ -13240,6 +13245,7 @@ ui/desk/CommandRow.tsx → 12 | 0
 ui/desk/Commands.tsx → 8 | 10
 ui/desk/FirstTrade.tsx → 4 | 3
 ui/desk/Guards.tsx → 0 | 1
+ui/desk/LeftToday.tsx → 2 | 2
 ui/desk/Moved.tsx → 2 | 2
 ui/desk/Review.tsx → 38 | 39
 ui/desk/after/Away.tsx → 4 | 1

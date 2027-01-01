@@ -30,7 +30,7 @@ const box = <T>(first: T): Store<T> & { put(next: T): void } => {
   };
 };
 const ok = <T>(data: T): ApiResult<T> => ({ ok: true, data });
-const unproven: ApiResult<never> = { ok: false, reason: 'refused', code: 'trade.wallet_connection_none', message: 'Connect it.' };
+const unproven: ApiResult<never> = { ok: false, reason: 'error', code: 'trade.wallet_connection_none', message: 'Connect it.' };
 const silent: ApiResult<never> = { ok: false, reason: 'uncertain', message: 'No answer.' };
 
 beforeEach(() => localStorage.clear());

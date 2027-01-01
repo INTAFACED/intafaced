@@ -992,6 +992,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         });
       return (await d.venue()).builderFeeApproval(a, builder);
     },
+    '/api/v1/venue/referral': async (d, _q, { account: a }) => d.referral(a),
   };
   for (const path of [
     '/api/v1/venue/balances',
@@ -1028,6 +1029,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     '/api/v1/venue/funding-payments',
     '/api/v1/venue/scheduled-cancel',
     '/api/v1/venue/builder-fee-approval',
+    '/api/v1/venue/referral',
     '/api/v1/venue/fee-tier',
   ]) {
     const read = accountReads[path]!;

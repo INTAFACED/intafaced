@@ -72,6 +72,7 @@ import {
   type UserVenueDepositRoute,
   type UserVenueDescriptor,
   type UserVenueFill,
+  type UserVenueReferral,
   type UserVenueFundingPayment,
   type UserVenueHistoryPoint,
   type UserVenueHistoryRange,
@@ -182,7 +183,7 @@ import {
   type RealPrices,
   type RealTrade,
 } from './engine.js';
-import { feeOn, PRACTICE_FEE_SCHEDULE, tierAt, volumeOf } from './fees.js';
+import { feeOn, PRACTICE_FEE_SCHEDULE, REFERRAL_TERMS, tierAt, tierOf, volumeOf } from './fees.js';
 import { BPS_PER_X, feeTermsOf, PRICE_SIGNIFICANT_FIGURES, symbolOf } from './market.js';
 import { CANDLE_REACH_MS } from './replay/from-address.js';
 import { MOST_INTEREST_HOURS, type InterestNow, type KeptInterest } from './interest-file.js';
@@ -224,6 +225,7 @@ const DAY_MS = 86_400_000;
 const SETS_ONLY: ReadonlySet<VenueIntent['kind']> = new Set([
   'approve_agent',
   'approve_builder_fee',
+  'set_referrer',
   'revoke_agent',
   'schedule_cancel',
   'update_leverage',
@@ -687,8 +689,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   /** Everybody's pages ask for this list, and it is long: for a moment they all get the same one per fee tier, which says when it was made. */
   async markets(account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>> {
     const now = this.clock();
-    const tier = account === null ? null : tierAt(volumeOf(this.of(account).volume, now));
-    const key = tier === null ? '' : tier.name;
+    const tier = account === null ? null : tierOf(this.of(account), now);
+    const key = ratesKey(tier);
     const kept = this.listings?.get(key);
     const age = kept ? now.getTime() - kept.asOf.getTime() : -1;
     if (kept && age >= 0 && age < LISTING_KEPT_MS) return kept;
@@ -704,7 +706,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     before: readonly UserVenueMarket[] | undefined,
   ): AsOf<readonly UserVenueMarket[]> {
     const home = this.homeAt(now);
-    const key = tier?.name ?? '';
+    const key = ratesKey(tier);
     const nextFundingAt = hourOf(now.getTime()) + HOUR_MS;
     const list: UserVenueMarket[] = [];
     const coins: UserVenueMarket[] = [];
@@ -1389,7 +1391,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const takes = intent.timeInForce === 'ALO' ? [] : this.reach(m, { side, limit: price, size: amount, far });
     const sumBy = (of: (t: Level) => Amount, over: readonly Level[] = takes) => over.reduce((sum, t) => add(sum, of(t)), ZERO);
     const filled = sumBy((t) => t.size);
-    const { coinTaker, coinMaker } = tierAt(volumeOf(state.volume, this.clock()));
+    const { coinTaker, coinMaker } = tierOf(state, this.clock());
     // What waits is counted as filled at its own price, with the fee of one that waited.
     const later = intent.timeInForce === 'IOC' || filled === amount ? [] : [{ price, size: sub(amount, filled) }];
     const feeAt = (bps: Amount) => (t: Level) => (side === 'buy' ? feeOn(t.size, bps, COIN_UNIT) : feeOn(mul(t.price, t.size), bps));
@@ -1588,6 +1590,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           this.refuse('builder_fee_above_cap', `a builder fee is at most ${formatAmount(BUILDER_FEE_CAP_BPS)} bps`);
         return;
       }
+      case 'set_referrer':
+        if (state.referredBy) this.refuse('venue_rejected', 'this account has named who brought it here, and that stands for good');
+        return;
       case 'approve_agent':
         this.checkAgent(state, intent);
         return;
@@ -2037,6 +2042,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       }
       case 'approve_builder_fee':
         tx.state.builderApprovals.set(intent.builder.toLowerCase(), intent.maxFeeBps);
+        tx.dirty = true;
+        return this.accepted(null);
+      case 'set_referrer':
+        tx.state.referredBy = { address: keccak256(toHex(`${this.venue.id}\u0000${intent.code}`)).slice(0, 42), code: intent.code };
         tx.dirty = true;
         return this.accepted(null);
       case 'approve_agent': {
@@ -2499,7 +2508,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   /** The account's own rates, before a market's terms. */
   private ratesOf(s: AccountState): VenueFeeRates {
-    return futuresRates(tierAt(volumeOf(s.volume, this.clock())));
+    return futuresRates(tierOf(s, this.clock()));
   }
 
   async feeStatus(account: UserVenueAccount | null): Promise<AsOf<VenueFeeStatus>> {
@@ -2512,13 +2521,18 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         ? {
             tierName: tierAt(volume).name,
             volume: { known: true, value: volume },
-            spot: coinRates(tierAt(volume)),
+            spot: coinRates(tierOf(s, this.clock())),
             perpetual: this.ratesOf(s),
             tierUpdatedAt: null,
           }
         : null,
     };
     return s ? this.about(s, status) : this.asOf(status);
+  }
+
+  async referral(account: UserVenueAccount): Promise<AsOf<UserVenueReferral>> {
+    const s = this.of(account);
+    return this.about(s, { ...REFERRAL_TERMS, referredBy: s.referredBy ?? null });
   }
 
   async builderFeeApproval(account: UserVenueAccount, builder: string): Promise<AsOf<Amount>> {
@@ -2588,7 +2602,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     try {
       const risk = this.riskNow(state);
       const now = this.clock();
-      const rates = futuresRates(tierAt(volumeOf(state.volume, now)));
+      const rates = futuresRates(tierOf(state, now));
       const subAccountsInUse = this.store.subAccounts(state.no).filter(({ no }) => {
         const sub = this.loaded(no);
         return sub.booked !== ZERO || sub.positions.size || sub.orders.size || sub.coins.size;
@@ -3142,6 +3156,9 @@ function neverPriced(outcome: VenueSubmitOutcome): boolean {
   if (!outcome.accepted) return outcome.refusal.code === 'feed_stale';
   return outcome.legs !== undefined && outcome.legs.length > 0 && outcome.legs.every(neverPriced);
 }
+
+/** The listing one fee tier sees, with or without a referral's share off it. */
+const ratesKey = (tier: ReturnType<typeof tierAt> | null): string => (tier ? `${tier.name}/${tier.taker}` : '');
 
 const futuresRates = ({ maker, taker }: Pick<ReturnType<typeof tierAt>, 'maker' | 'taker'>): VenueFeeRates => ({
   makerFeeBps: { known: true, value: maker },

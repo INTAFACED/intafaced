@@ -50,6 +50,7 @@ function cloneAccountState(s: AccountState): AccountState {
     orders,
     settings,
     builderApprovals: new Map(s.builderApprovals),
+    referredBy: s.referredBy,
     agents: new Map(s.agents),
     retiredAgents: new Set(s.retiredAgents),
     owed: s.owed.slice(),

@@ -1,5 +1,6 @@
 /** What happened to a person's money, line by line, and the sums of exactly those lines: by day, by market, by year and on paper. */
 import { add, compare, dec, ratio, roundScaled, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
+import { begins, type By as Starts } from '../../base/begins.ts';
 import { centsNear } from '../../base/cents.ts';
 import { byForce, coinFill, cut, dayResult, lastOf, madeBy, onlyFee, partOf } from '../../base/activity-amounts';
 import { rowsOf as gathered } from '../../base/happened';
@@ -620,14 +621,7 @@ export function activityOf(
 
 // ---------------------------------------------------------------- by day, by market, by year
 
-type By = 'day' | 'week' | 'month';
-/** Where a day, a week from Monday or a month begins on the person's own clock. */
-export function begins(at: Time, by: By): Time {
-  const day = new Date(at);
-  if (by === 'month') day.setDate(1);
-  if (by === 'week') day.setDate(day.getDate() - ((day.getDay() + 6) % 7));
-  return day.setHours(0, 0, 0, 0);
-}
+type By = Exclude<Starts, 'year'>;
 /** The same for many moments of one reading. Lines that lie side by side are mostly of one day, so its beginning and its end are asked for once. */
 function beginning(by: By): (at: Time) => Time {
   let [from, to]: [Time, Time] = [0, 0];
