@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Review"]);
+await globalThis.nc.do(print, ["say","10","I typed 5000, review says 4,974.91 - why less? Size 0.10041 vs 0.10043 before. Then this 'If the stop loss only fills at 43,244: -664.13' - what, 10% slippage on a stop? Weird. And I have to 'Allow trading' first. Fine, press it."]);
