@@ -1,6 +1,9 @@
 t = await home('phone');
-print(await t.ask('reverse btc'));
-await page.keyboard.press('Enter'); await page.waitForTimeout(3500);
-const d = page.locator('.sure').filter({visible:true}).last();
+const q = t.page;
+await t.ask('reverse btc');
+await q.getByRole('button', { name: 'Review', exact: true }).filter({visible:true}).last().click({timeout:8000});
+await q.waitForTimeout(3000);
+const d = q.locator('.sure').filter({visible:true}).last();
 print(await d.innerText({timeout:5000}));
 await t.snap('reverse-phone');
+await d.getByText('Estimates include').last().scrollIntoViewIfNeeded(); await t.snap('reverse-phone-foot');
