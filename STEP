@@ -1,12 +1,6 @@
-const txt = async (n=900) => (await page.locator('main, body').first().innerText()).replace(/\s+/g,' ').slice(0,n);
-await t.go('/money'); await page.waitForTimeout(3000);
-print('MONEY', await txt(1300)); await t.snap('money-after');
-await page.getByText('Savings', { exact: true }).first().click(); await page.waitForTimeout(3000);
-print('SAVINGS', await txt(700)); await t.snap('savings-after');
-await t.go('/activity'); await page.waitForTimeout(3000);
-print('ACTIVITY', await txt(900)); await t.snap('activity-after');
-await page.goto(new URL('/my/pay/shop', page.url()).href); await page.waitForTimeout(3000);
-await page.getByRole('button', { name: /Kedai Satu/ }).last().click(); await page.waitForTimeout(2000);
-print('RECEIPT', await txt(500)); await t.snap('receipt-again');
-await page.setViewportSize({ width: 390, height: 844 }); await page.reload(); await page.waitForTimeout(5000);
-print('PHONE', page.url(), await txt(500)); await t.snap('phone-shop');
+await page.setViewportSize({ width: 1440, height: 900 });
+const seen = [];
+page.on('response', async (r) => { const u = r.url(); if (/money|people-pay|savings|personal|protect|frozen/.test(u)) { const b=(await r.text().catch(()=>'')); if (/frozen|freeze|notOurs|alarm/i.test(b)) { const i=b.search(/frozen|freeze|notOurs|alarm/i); seen.push(r.request().method()+' '+u.replace(/^https?:\/\/[^/]+/,'').slice(0,90)+' …'+b.slice(Math.max(0,i-200),i+300)); } } });
+await page.goto(new URL('/my/savings', page.url()).href); await page.waitForTimeout(5000);
+await page.goto(new URL('/my/pay/shop', page.url()).href); await page.waitForTimeout(4000);
+print(seen.join('\n\n').slice(0,5000));
