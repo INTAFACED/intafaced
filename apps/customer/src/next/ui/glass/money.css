@@ -568,7 +568,8 @@
   }
   & .v-bit {
     display: inline-block;
-    white-space: pre;
+    max-width: 100%;
+    white-space: pre-wrap;
   }
   & strong {
     font-size: 20px;
