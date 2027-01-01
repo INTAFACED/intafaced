@@ -51,7 +51,7 @@ export async function realMoneyMoves(signed: WhatIsSigned, facts: MarketFacts): 
     return legs.filter((leg) => leg !== null);
   }
   if (type === 'modify') {
-    const leg = await orderMove(action.order, { account, facts });
+    const leg = await orderMove(obj(action.order, 'order'), { account, facts });
     // A changed order keeps its id, and is counted beside what it was: the smaller one may have traded already.
     return leg === null ? [] : [String(action.oid) === leg.key ? { ...leg, key: `${leg.key}:${nonce}` } : leg];
   }
