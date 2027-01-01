@@ -1,3 +1,4 @@
 const s=(n)=>new Promise(r=>setTimeout(r,n));
-await page.getByRole('button',{name:'Sign in again'}).click(); await t.draws(90); await s(5000); await t.draws(30);
-print(page.url()); print((await page.locator('body').innerText()).slice(-500)); print((await kit.pressable(page)).slice(-500));
+await page.getByRole('button',{name:'Passkey',exact:true}).click(); await t.draws(90); await s(6000); await t.draws(30);
+const g = page.getByRole('button',{name:/^(Use|Sign in with).*passkey/i}); if (await g.count()) { await g.first().click(); await t.draws(90); await s(5000); }
+print(page.url()); print((await page.locator('body').innerText()).slice(-700)); print((await kit.pressable(page)).slice(-500));
