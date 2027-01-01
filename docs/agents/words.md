@@ -1,4 +1,4 @@
-# Words on the trading desk
+# Words on the trading desk and in the money rooms
 
 Use the same terms on desktop, phone, in Search, alerts and messages. Keep old names as Search aliases. Spell out abbreviations for screen readers.
 
@@ -11,6 +11,12 @@ Use the same terms on desktop, phone, in Search, alerts and messages. Keep old n
 | Results  | Average fill price, Unrealized PnL, Realized PnL, Funding, Fees                              | Avg. fill, Open PnL, Realized PnL |
 | Alerts   | Price alerts, Triggered, Notifications                                                       | Alerts                            |
 | Money    | Balance, Available, On hold, Send, Receive, Pay, Save, Withdraw                              | Available                         |
+| Pay      | Request, Recipient, Pending, Scheduled, Paid, Unpaid, Refund                                 | Fee, You receive                  |
+| Card     | Limit per purchase, Merchant, Freeze, Close card                                             | On hold, Declined                 |
+| Get paid | Payment link, Members, Next payment, Past due                                                | Free trial, Renew                 |
+| Savings  | Deposit, Withdrawal, Interest earned, Keep in wallet                                         | Annual rate                       |
+| Borrow   | Amount owed, Collateral, Repay, Liquidation price                                            | Liq. price                        |
+| Tax      | Tax reports, Realized gains, Net result                                                      | Gains                             |
 
 1. Name the field in one to three words. “How much loss is okay?” → “Risk per trade”.
 2. Start actions with a verb. “This trade, from its first order on” → “View trade history”.

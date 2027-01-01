@@ -29,8 +29,7 @@ export function sourceOf(ways: readonly Way[] | null): Source | null {
 export const leavesFor = (arrives: Dec, { fee }: Pick<Source, 'fee'>): Dec => add(arrives, fee);
 export const lands = ({ most, fee }: Source): Dec => sub(most, fee);
 const FEW = ['50', '100', '500'] as const;
-const inTime = (seconds: number | null): string =>
-  seconds === null ? '' : seconds < 90 ? ` in about ${seconds} seconds` : ` in about ${Math.round(seconds / 60)} minutes`;
+const inTime = (seconds: number): string => (seconds < 90 ? `in about ${seconds} seconds` : `in about ${Math.round(seconds / 60)} minutes`);
 
 export const useSource = (plug: Plug): Source | null => sourceOf(useKnown(plug.money?.ways));
 export function Bring({ goes }: { goes(page: Page): void }): JSX.Element | null {
@@ -42,7 +41,7 @@ export function Bring({ goes }: { goes(page: Page): void }): JSX.Element | null 
       <div className="py-bring">
         <p role="status">{comes(coming)}</p>
         <button type="button" className="press quiet" onClick={() => goes({ k: 'move', id: coming.id })}>
-          See it on its way
+          View transfer
         </button>
       </div>
     );
@@ -72,7 +71,7 @@ function Much({
   return (
     <div className="py-bring">
       <h3>
-        You have {cash(source.most)} in {source.name}
+        {source.name} · {cash(source.most)} available
       </h3>
       <div className="py-sum">
         <label>
@@ -80,14 +79,14 @@ function Much({
           <input
             inputMode="decimal"
             autoComplete="off"
-            aria-label="How much arrives in your wallet"
+            aria-label="Amount to receive in your wallet"
             placeholder="0"
             value={field.value}
             onChange={field.onChange}
             onBlur={field.left}
           />
         </label>
-        <div className="chips" role="group" aria-label="Amounts to choose from">
+        <div className="chips" role="group" aria-label="Quick amounts">
           {few.map((one) => (
             <button key={one} type="button" aria-pressed={text === one} onClick={() => type(one)}>
               {short(one)}
@@ -101,14 +100,12 @@ function Much({
       {draft && seen ? (
         <p className={stops ? 'rk-warn' : 'rk-note'} aria-live="polite">
           {stops ??
-            `${cash(arrives)} arrives in your wallet${inTime(seen.takes)}. ${
-              isFree
-                ? 'Nothing is taken for it.'
-                : `${cash(draft.amount)} leaves ${source.name}, ${sumIn('USDC', source.fee)} of it is the fee.`
-            }${seen.risk?.after ? ' Your open trades get less room, and you see how much before you agree.' : ''}`}
+            `You receive ${cash(arrives)}${seen.takes === null ? '' : ` ${inTime(seen.takes)}`}. ${
+              isFree ? 'No fee.' : `${cash(draft.amount)} leaves ${source.name}, including a ${sumIn('USDC', source.fee)} fee.`
+            }${seen.risk?.after ? ' Less margin for open positions. Review the change before confirming.' : ''}`}
         </p>
       ) : (
-        <p className="rk-note">Type how much you want to have here.</p>
+        <p className="rk-note">Enter the amount to receive.</p>
       )}
       <button
         type="button"
@@ -118,7 +115,7 @@ function Much({
           if (draft) goes({ k: 'suremoney', draft });
         }}
       >
-        {arrives ? `Bring ${short(arrives)} here` : 'Bring it here'}
+        {arrives ? `Review ${short(arrives)} transfer` : 'Review transfer'}
       </button>
     </div>
   );
