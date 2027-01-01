@@ -1,10 +1,13 @@
-await page.mouse.click(1244,195);
-await page.keyboard.type('500');
+await page.getByRole('dialog').last().getByRole('button').first().click().catch(()=>{});
+await page.waitForTimeout(800);
+await page.mouse.click(1250,104);
+await page.waitForTimeout(800);
+await page.getByRole('checkbox',{name:/Spread over time/}).check();
+await page.waitForTimeout(1000);
+await page.mouse.click(1244,133);
+await page.keyboard.press('Control+a');
+await page.keyboard.type('1000');
 await page.waitForTimeout(2000);
-await t.snap('35-ticket-stop-entry-filled');
-await page.mouse.click(1292,382).catch(()=>{});
-const r = page.getByRole('button',{name:/Review/});
-for (let i=0;i<await r.count();i++) if (await r.nth(i).isVisible() && !(await page.getByRole('dialog').count())) { await r.nth(i).click().catch(()=>{}); break; }
-await page.waitForTimeout(3000);
-await t.snap('36-ticket-stop-entry-review');
-return (await page.getByRole('dialog').last().innerText().catch(()=>'')).slice(0,900);
+await t.snap('37-spread-ticket');
+const inputs = await page.locator('input').evaluateAll(els=>els.filter(e=>e.offsetParent).map(e=>[e.getAttribute('aria-label')||e.closest('label')?.textContent,e.type,e.value,e.checked]));
+return JSON.stringify(inputs);
