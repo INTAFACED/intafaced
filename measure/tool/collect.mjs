@@ -511,9 +511,13 @@ async function twapSnapshot(pool, addr) {
   let got = null;
   for (let turn = 0; turn < 3; turn++) {
     const before = await liveTwaps(pool, addr);
+    // The list of pieces comes a moment behind the live line.
+    if (before?.length > 0) await sleep(2_000);
     const history = await restInfo({ type: 'twapHistory', user: addr });
     if (!before || !Array.isArray(history)) return { before, history, pieces: [], after: null, whole: false };
-    const over = new Set(history.filter((one) => /^(?:finished|terminated|error)$/.test(one.status?.status)).map((one) => one.twapId));
+    const over = new Set(
+      history.filter((one) => /^(?:finished|terminated|error|stopped)$/.test(one.status?.status)).map((one) => one.twapId),
+    );
     const begun = [
       ...before.map(([, one]) => one.timestamp),
       ...history.filter((one) => one.status?.status === 'activated' && !over.has(one.twapId)).map((one) => one.state.timestamp),
@@ -809,6 +813,10 @@ async function main() {
 
       // 3. What the account was worth on every day the exchange recorded (weight 20): each past day in the app is held to it.
       rest.portfolio = await restInfo({ type: 'portfolio', user: item.addr });
+
+      // What lies beside the balances and counts in that record all the same: staked coins, and parts of vaults.
+      rest.delegatorSummary = await restInfo({ type: 'delegatorSummary', user: item.addr });
+      rest.userVaultEquities = await restInfo({ type: 'userVaultEquities', user: item.addr });
 
       if (resolvedMode === 'portfolioMargin' || info.tags.includes('neg_spot_loan') || info.tags.includes('move:borrowLend')) {
         rest.borrowLendUserState = await restInfo({ type: 'borrowLendUserState', user: item.addr });

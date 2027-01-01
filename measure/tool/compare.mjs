@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import { HyperliquidTestnetUserVenue } from '@intafaced/venue-hyperliquid';
+import { HyperliquidWalletReads } from '@intafaced/venue-hyperliquid/wallet-reads';
 import * as accountReaderAnswers from '@intafaced/account-reader/answers';
 import * as addressReaderAnswers from '@intafaced/address-reader/answers';
 import { writeCopy, DOLLAR } from '@intafaced/venue-practice/copy';
@@ -178,6 +179,8 @@ function makeMockFetch(record, metaRaw) {
         return ok(spotState);
       case 'userAbstraction':
         return ok(abstraction);
+      // The plain list names the same orders. The app asks for it where the detailed one may lack some.
+      case 'openOrders':
       case 'frontendOpenOrders':
         return ok(ordersByDex.get(dex) ?? []);
       case 'historicalOrders':
@@ -1208,11 +1211,31 @@ export async function auditAccount(record, metaRaw, metaIndex, practiceCtx, nigh
 
   // 5D. haveOf() (Money Home everything / places / non-USDC stablecoins!)
   if (vhBalances.length > 0) {
-    const coinsInput = vhBalances.map((b) => ({
-      asset: b.asset === 'USDC-PERP' ? 'USDC' : b.asset,
-      amount: formatAmount(b.total),
-      sure: true,
-    }));
+    // Who lends or owes: every coin of one reading, as `liesIn` in live/money/index.ts takes it. `undefined`: that reading failed, and then the app
+    // has no total. A version from before it asks for `loans` instead.
+    const newer = venue.lentAndOwed;
+    const lends = newer
+      ? await newer.call(venue, acct).then(
+          ({ value }) =>
+            (value ?? []).map((one) =>
+              Object.fromEntries(Object.entries(one).map(([k, v]) => [k, typeof v === 'bigint' ? formatAmount(v) : v])),
+            ),
+          () => undefined,
+        )
+      : [];
+    const isOneSided = vhSummary?.asset !== 'USDC-PERP';
+    const inTrading = vhBalances.map((b) => ({ asset: b.asset, total: formatAmount(b.total) }));
+    const lies = !lends?.length ? inTrading : [...(isOneSided ? [] : inTrading.filter((b) => b.asset === 'USDC-PERP')), ...lends];
+    const coinsInput = lies.map((b) => ({ asset: coinName(b.asset), amount: b.total, sure: true }));
+    const besideOf = (of) =>
+      (lends ?? []).flatMap((one) => ((parseDec(one[of]) ?? 0n) > 0n ? [{ asset: coinName(one.asset), amount: one[of], sure: true }] : []));
+    const owedThere = besideOf('owed'),
+      lentThere = besideOf('lentOut');
+    const owesThere = owedThere.filter((one) => one.asset !== 'USDC'),
+      owedDollars = owedThere.find((one) => one.asset === 'USDC')?.amount;
+    const interest = (lends ?? [])
+      .filter((one) => coinName(one.asset) === 'USDC')
+      .reduce((sum, one) => sum + (parseDec(one.interest) ?? 0n), 0n);
     const priceFn = (asset) => {
       if (asset === 'USDC') return '1';
       // Realistic app priceFn: app does NOT price Hyperliquid prediction outcome tokens (+N), so haveOf() MUST emit a gap for each!
@@ -1225,12 +1248,16 @@ export async function auditAccount(record, metaRaw, metaIndex, practiceCtx, nigh
     };
     // What is lent out and owed, from a version of the app that asks for it. One from before takes the balances for all of it.
     const asks = venue.loans;
-    const loans = !asks
-      ? undefined
-      : await asks.call(venue, acct).then(
-          ({ value }) => value.map((one) => ({ asset: one.asset, lent: formatAmount(one.lent), owed: formatAmount(one.owed) })),
-          () => null,
-        );
+    const loans = newer
+      ? lends === undefined
+        ? null
+        : undefined
+      : !asks
+        ? undefined
+        : await asks.call(venue, acct).then(
+            ({ value }) => value.map((one) => ({ asset: one.asset, lent: formatAmount(one.lent), owed: formatAmount(one.owed) })),
+            () => null,
+          );
     const have = haveOf(
       {
         address: record.address,
@@ -1252,6 +1279,10 @@ export async function auditAccount(record, metaRaw, metaIndex, practiceCtx, nigh
             positions: [],
             orders: [],
             ...(loans === undefined ? {} : { loans }),
+            ...(owedDollars ? { owed: owedDollars } : {}),
+            ...(owesThere.length > 0 ? { owes: owesThere } : {}),
+            ...(lentThere.length > 0 ? { lent: lentThere } : {}),
+            ...(interest === 0n ? {} : { interest: fmtDec(interest) }),
           },
           at: record.wsFinishedAtMs || Date.now(),
           late: false,
@@ -1266,7 +1297,7 @@ export async function auditAccount(record, metaRaw, metaIndex, practiceCtx, nigh
       record.wsFinishedAtMs || Date.now(),
     );
     // Without the saved answer nobody can hold the total to anything.
-    if (oracle.loansUsd === null || (loans === null && have.everything === null)) inc(counts, 'unknownLoans');
+    if (oracle.loansUsd === null || (loans === null && (newer || have.everything === null))) inc(counts, 'unknownLoans');
     else if (have.everything !== null && !oracle.hasUnpricedSpot) {
       // Account for unpriced coins ONLY if haveOf() honestly listed each one in have.gaps!
       let explainedGapValueUsd = 0n;
@@ -1538,8 +1569,11 @@ async function pastDays({ record, metaRaw, oracle: o, venue, acct, moved, vhBala
   });
   if (one.not) {
     inc(counts, one.not);
+    if (one.why) inc(counts, 'pastNotKnown_' + one.why);
     return;
   }
+  inc(counts, 'pastListsAlone', one.alone.same);
+  inc(counts, 'pastListsAloneOff', one.alone.off);
   inc(counts, 'pastAccounts');
   inc(counts, 'pastNoSecondSource', one.noSecondSource);
   if (one.stops) inc(counts, 'pastStopsEarlier');
@@ -1571,12 +1605,31 @@ async function ordersInPieces(record, metaRaw, perpDexs) {
     return;
   }
   const own = { ...record, rest: { ...record.rest, userTwapSliceFills: t.pieces } };
-  const venue = new HyperliquidTestnetUserVenue({
-    appEnv: 'test',
+  // As in the browser: the lists over requests, and the live line beside them, here with what it said at the first look.
+  const line = () => {
+    const socket = {
+      send: (text) => {
+        const { method, subscription: one } = JSON.parse(text);
+        if (method !== 'subscribe') return;
+        const say = (channel, data) => queueMicrotask(() => socket.onmessage?.({ data: JSON.stringify({ channel, data }) }));
+        say('subscriptionResponse', { method, subscription: one });
+        if (one.type === 'twapStates') say('twapStates', { user: one.user, dex: one.dex, states: t.before });
+      },
+      close: () => {},
+      onopen: null,
+      onmessage: null,
+      onclose: null,
+      onerror: null,
+    };
+    queueMicrotask(() => socket.onopen?.());
+    return socket;
+  };
+  const venue = new HyperliquidWalletReads({
     fetch: makeMockFetch(own, metaRaw),
     clock: () => new Date(),
     perpDexs,
     warn: () => {},
+    accountStream: { onMoved: () => {}, over: { connect: line, every: () => () => {} } },
   });
   if (!venue.ordersOverTime) {
     if (t.before.length) inc(counts, 'gapOrdersInPieces');
@@ -1594,6 +1647,7 @@ async function ordersInPieces(record, metaRaw, perpDexs) {
     );
     return;
   }
+  venue.closeMarketStream();
   inc(counts, 'twapAccounts');
   const [before, after] = [t.before, t.after].map((all) => new Map(all.map(([id, one]) => [String(id), one])));
   const named = (coin) => {
@@ -1624,6 +1678,10 @@ async function ordersInPieces(record, metaRaw, perpDexs) {
     check('twapClosesOnly', one.reduceOnly, was.reduceOnly === true, x);
     check('twapStarted', one.startedAt?.getTime(), was.timestamp, x);
     check('twapEnds', one.endsAt?.getTime(), was.timestamp + was.minutes * 60000, x);
+    if (one.filled === null) {
+      inc(counts, 'twapDoneNotKnown');
+      continue;
+    }
     const [least, most] = [parseDec(was.executedSz), parseDec(now.executedSz)];
     if (least === most) {
       inc(counts, 'twapDone');
@@ -1853,7 +1911,11 @@ function exact({
       if (one.app === null) inc(counts, 'unknownAside');
       else if (one.said === null) inc(counts, 'asideNoSecondSource');
       // Shown and wrong: "Set aside" without the margin of the trades in a list with money of its own.
-      else if (one.leavesOut) {
+      // The exchange holds the whole balance and names no more than that, so what is set aside is at least all of it.
+      else if (one.atLeast) {
+        inc(counts, 'comparisons');
+        inc(counts, one.fits ? 'asideAtLeastAsExchange' : 'asideReadLater');
+      } else if (one.leavesOut) {
         inc(counts, 'comparisons');
         problem('asideWithoutOtherLists');
       } else {

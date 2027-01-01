@@ -3,9 +3,10 @@
 import { coinName } from '@intafaced/contracts/coin-name';
 import { encodeVenueWire } from '@intafaced/venue-contracts';
 import * as theirs from '@APP@/apps/customer/src/next/live/orders/aside.ts';
-import { cameIn, driftOf, isDollar, madeOf, pastOf } from '@APP@/apps/customer/src/next/live/money/past.ts';
+import * as past from '@APP@/apps/customer/src/next/live/money/past.ts';
 import { absB, fmtDec, parseDec, UNIT } from './independent-oracle.mjs';
 
+const { cameIn, driftOf, isDollar, madeOf, pastOf } = past;
 const dec = (v) => parseDec(v) ?? 0n;
 const larger = (a, b) => (a > b ? a : b);
 const sum = (all) => all.reduce((a, b) => a + b, 0n);
@@ -66,7 +67,8 @@ export function asideBeside({ raw, spot, orders, mode, metaRaw, summary, vhOrder
       .filter((o) => isCoinMarket(o.coin) && o.side === 'B' && !o.isTrigger && pairs.get(o.coin)?.tokens[1] === 0)
       .map((o) => (dec(o.limitPx) * dec(o.sz)) / UNIT),
   );
-  const hold = dec(spot.balances.find((b) => b.coin === 'USDC')?.hold ?? '0');
+  const own = spot.balances.find((b) => b.coin === 'USDC');
+  const hold = dec(own?.hold ?? '0');
   const [used, extra] = [sum(lists.map((one) => one.used)), sum(lists.map((one) => one.extra))];
   // The exchange rounds each order to a millionth.
   const slack = UNIT / 200n + (BigInt(orders.length) * UNIT) / 1_000_000n + ((used + extra) * moved) / UNIT;
@@ -83,6 +85,12 @@ export function asideBeside({ raw, spot, orders, mode, metaRaw, summary, vhOrder
   else {
     const waits = lists.map((one) => one.inOrders);
     said = waits.includes(null) ? null : used + sum(waits) + hold;
+  }
+  // External: `hold` is never more than `total`. In each of 59 accounts whose orders need more than lies there the two were the same to the last digit
+  // (1 January 2027).
+  if (mode === 'unifiedAccount' && hold > 0n && hold === dec(own?.total)) {
+    const least = said;
+    return { app, said, fits: app !== null && app >= least - slack, leavesOut: false, atLeast: true };
   }
   const fits = (one) => close(one, said);
   const apart = mode === 'unifiedAccount' ? 0n : sum(lists.filter((one) => one.dex).map((one) => one.used));
@@ -131,7 +139,8 @@ function besideAt(moves, at) {
   const left = new Map();
   for (const { time, delta: d } of moves) {
     if (time > at) continue;
-    if (/^vault(?:Create|Deposit|Withdraw|Distribution)$/.test(d.type)) return true;
+    // External: only who leads a vault earns its commission, and a leader always holds a part of it.
+    if (/^vault(?:Create|Deposit|Withdraw|Distribution|LeaderCommission)$/.test(d.type)) return true;
     const [kind, out] =
       d.type === 'cStakingTransfer'
         ? ['stake', d.isDeposit]
@@ -174,11 +183,24 @@ export function pastBeside({ record, moved, vhBalances, vhPositions, summary, hi
   const drift =
     driftOf(dollars, { at: -Infinity, worth: 0n, made: last }, there, open) ??
     (began ? driftOf(dollars, { at: began.at.getTime(), worth: began.value, made: last - first }, there, open) : null);
-  if (drift === null) return { ...none, not: 'pastNotKnown' };
+  if (drift === null) {
+    // How far the lists are from what lies there.
+    const legs = there.flatMap((one) => one.legs.filter((leg) => leg.where === 'trading'));
+    const gap = absB(dollars - last - sum(legs.filter((leg) => isDollar(leg.asset)).map((leg) => leg.amount)));
+    const kind = there.some((one) => one.beside !== undefined) ? 'beside' : legs.some((leg) => !isDollar(leg.asset)) ? 'coins' : 'dollars';
+    const size = gap <= 10n * UNIT ? 'upTo10' : gap <= 1000n * UNIT ? 'upTo1000' : 'more';
+    return { ...none, not: 'pastNotKnown', why: `${Number.isFinite(since) ? 'tradesCut' : 'whole'}_${kind}_${size}` };
+  }
   const assets = [...new Set([...has, ...moved.flatMap((one) => one.legs)].map((one) => one.asset))].filter((one) => !isDollar(one));
   const weight = new Map(assets.map((asset, i) => [asset, BigInt(i + 1) * UNIT]));
-  const back = (price) =>
+  // From the version on that reads it: what the exchange wrote down for the whole account, as `wrote` in live/money/then.ts hands it on.
+  const wrote =
+    history.whole?.known && past.saidIn
+      ? { at: past.saidIn(line(history.whole)), of: new Set(pnl.map((one) => Date.parse(one.at))), within: past.byPrice(open) }
+      : undefined;
+  const back = (price, said = wrote) =>
     pastOf({
+      ...(said ? { said } : {}),
       now: record.wsFinishedAtMs,
       has: has.filter((one) => one.amount !== 0n),
       worth: 0n,
@@ -191,8 +213,9 @@ export function pastBeside({ record, moved, vhBalances, vhPositions, summary, hi
       only: ['trading'],
     });
   // Priced at nothing, a past is its dollars. Priced at a number of its own for each coin, the rest says how many of which lay there.
-  const [bare, counted] = [back(() => 0n), back((asset) => weight.get(asset) ?? 0n)];
-  if ('why' in bare || 'why' in counted) return { ...none, not: 'pastNotKnown' };
+  const [bare, counted, alone] = [back(() => 0n), back((asset) => weight.get(asset) ?? 0n, null), back(() => 0n, null)];
+  if ('why' in bare || 'why' in counted || 'why' in alone) return { ...none, not: 'pastNotKnown', why: 'stops' };
+  const byLists = new Map(alone.moments.map((one) => [one.t, one.worth]));
   const inCoins = new Map(counted.moments.slice(0, -1).map((one) => [one.t, one.worth]));
 
   // ---- as the exchange lists it
@@ -200,22 +223,31 @@ export function pastBeside({ record, moved, vhBalances, vhPositions, summary, hi
   const lay = new Map();
   for (const one of has) if (!isDollar(one.asset)) lay.set(one.asset, (lay.get(one.asset) ?? 0n) + one.amount);
   let next = 0;
-  const out = { coins: { same: 0, off: 0 }, worth: { same: 0, off: [] }, noSecondSource: 0 };
+  // Staked coins and a part of a vault count in the exchange's record of the whole account, and no list of moves tells all of them: a coin can be staked
+  // at the start of its network, and a leader's part grows by itself.
+  const staked = record.rest?.delegatorSummary ?? {};
+  const besideNow =
+    ['delegated', 'undelegated', 'totalPendingWithdrawal'].some((key) => dec(staked[key]) > 0n) ||
+    (Array.isArray(record.rest?.userVaultEquities) && record.rest.userVaultEquities.some((one) => dec(one.equity) > 0n));
+  const out = { alone: { same: 0, off: 0 }, coins: { same: 0, off: 0 }, worth: { same: 0, off: [] }, noSecondSource: 0 };
   for (const { t, worth } of bare.moments.slice(0, -1).reverse()) {
     for (; next < rows.length && rows[next].at > t; next++) lay.set(rows[next].coin, (lay.get(rows[next].coin) ?? 0n) - rows[next].amount);
     const app = inCoins.get(t);
     if (app === undefined) continue;
     const said = sum([...lay].map(([coin, amount]) => (amount * (weight.get(coin) ?? UNIT)) / UNIT));
     const slack = DUST * BigInt(assets.length * (assets.length + 1) + 1);
-    if (absB(app - worth - said) <= slack) out.coins.same++;
+    if (absB(app - byLists.get(t) - said) <= slack) out.coins.same++;
     else out.coins.off++;
     const whole = worthThen.get(t);
-    if (whole === undefined || [...lay.values()].some((one) => absB(one) > DUST) || besideAt(moves, t)) {
+    if (whole === undefined || besideNow || [...lay.values()].some((one) => absB(one) > DUST) || besideAt(moves, t)) {
       out.noSecondSource++;
       continue;
     }
     // Two figures of the exchange, each rounded, and every trade's fee among them.
-    if (absB(worth - whole) <= UNIT / 10n + absB(whole) / 100_000n) out.worth.same++;
+    const near = (one) => absB(one - whole) <= UNIT / 10n + absB(whole) / 100_000n;
+    if (near(byLists.get(t))) out.alone.same++;
+    else out.alone.off++;
+    if (near(worth)) out.worth.same++;
     else out.worth.off.push({ at: t, app: worth, said: whole });
   }
   return { ...out, stops: counted.stopped !== null };
