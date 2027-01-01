@@ -1,7 +1,14 @@
-for(let i=0;i<2;i++){ await page.keyboard.press('Escape'); await page.waitForTimeout(300); }
-await page.getByRole('button',{name:/^SOL 1/}).first().click(); await page.waitForTimeout(1200);
-await page.locator('.tabs button:visible',{hasText:/^market$/i}).click(); await page.waitForTimeout(500);
-const sel=await page.locator('select:visible').evaluateAll(e=>e.map(x=>[x.getAttribute('aria-label'),[...x.options].map(o=>o.text).join('/')].join(':')));
-const btn=(await page.locator('button:visible').allInnerTexts()).filter(x=>/USDC|Loss|SOL$/.test(x)).join('|');
-await t.snap('loss-form');
-return sel.join(';')+'\n'+btn;
+await page.locator('button:visible',{hasText:/^USDC$/}).last().click(); await page.waitForTimeout(800);
+await t.snap('loss-menu');
+const it=page.getByRole('option',{name:/loss/i}).or(page.getByRole('menuitem',{name:/loss/i})).or(page.getByRole('menuitemradio',{name:/loss/i})).or(page.locator('button:visible',{hasText:/^\$? ?Loss$/}));
+await it.first().click(); await page.waitForTimeout(600);
+await page.locator('input:visible:not([type=checkbox])').first().fill('20');
+const tr=page.getByRole('checkbox',{name:'Trailing'}); if(!(await tr.isChecked())) await tr.check();
+await page.waitForTimeout(1000);
+await page.locator('button:visible',{hasText:/^Review/}).click(); await page.waitForTimeout(1500);
+await t.snap('loss-review');
+const a=await page.locator('body').innerText();
+await page.locator('button:visible',{hasText:/confirm/i}).first().click(); await page.waitForTimeout(5000);
+await t.snap('loss-receipt');
+const b=await page.locator('body').innerText();
+return a.slice(a.indexOf('Review ·'),a.indexOf('Review ·')+600)+'\nRECEIPT '+b.slice(b.indexOf('Receipt'),b.indexOf('Receipt')+500);
