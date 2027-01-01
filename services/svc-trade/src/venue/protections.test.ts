@@ -221,6 +221,13 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       freeze,
       now,
       handOverMs,
+      notices: {
+        uncovered: async ({ key, symbol, triggerPrice, amount }) => {
+          if (busDown) throw new Error('TEST: the bus is down');
+          const said = `${key.split(':').at(-1)}: ${formatAmount(amount)} of ${symbol} without its stop at ${formatAmount(triggerPrice)}`;
+          if (!told.includes(said)) told.push(said);
+        },
+      },
     });
   }
 
@@ -1692,23 +1699,115 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       expect(sent).toHaveLength(3);
     });
 
-    it('a stored order refused while the mark is still within its worst price is not sent again: the stop fails in the venue’s words', async () => {
-      plan = ['lose'];
-      const stop = await crossedStop();
-      const refuse = vi.spyOn(HttpUserVenue.prototype, 'submit').mockResolvedValueOnce({
-        definite: true,
-        accepted: false,
-        refusal: { venueId: 'test', code: 'venue_rejected', detail: 'TEST: the venue refused the close' },
-        asOf: new Date(testNowMs),
+    describe('when the exchange says no while the mark is still within the worst price', () => {
+      let no: 'venue_rejected' | 'market_delisted' | null = null;
+      let after: number | undefined;
+      let spy: { mockRestore: () => void } | null = null;
+      beforeEach(() => {
+        no = 'venue_rejected';
+        after = undefined;
+        const submit = HttpUserVenue.prototype.submit;
+        spy = vi.spyOn(HttpUserVenue.prototype, 'submit').mockImplementation(async function (this: HttpUserVenue, ...args) {
+          if (no === null || !isClose(args[0])) return submit.apply(this, args);
+          const refusal = { venueId: 'test', code: no, detail: 'TEST: no', ...(after ? { retryAfterSeconds: after } : {}) };
+          return { definite: true, accepted: false, refusal, asOf: new Date(testNowMs) };
+        });
       });
-      sim.setMark(ETH, a('2750'));
-      await p.tick();
-      refuse.mockRestore();
-      expect(sent).toHaveLength(2);
-      expect(await store.get(USER, stop.id)).toMatchObject({ status: 'failed', failure: 'TEST: the venue refused the close' });
-      expect(await position()).toMatchObject({ size: a('1') });
-      await p.tick();
-      expect(sent).toHaveLength(2);
+      afterEach(() => spy?.mockRestore());
+      const look = async (ms = 1_000) => {
+        tickClock(ms);
+        await p.tick();
+      };
+      const names = () => new Set(sent.map((x) => x.venueClientOrderId)).size;
+      const row = (stop: { id: string }) => store.get(USER, stop.id);
+
+      // Catches: one busy moment at the exchange that leaves the trade open without its stop for good.
+      it('sends again a moment later under a name of its own, also after a restart, and closes once', async () => {
+        const stop = await crossedStop();
+        expect(sent).toHaveLength(1);
+        expect(await row(stop)).toMatchObject({ status: 'firing', failure: expect.stringContaining('TEST: no') });
+        await p.tick();
+        expect(sent).toHaveLength(1);
+        no = null;
+        p = new VenueProtections(Reflect.get(p, 'deps') as ConstructorParameters<typeof VenueProtections>[0]);
+        await look();
+        await look();
+        expect([sent.length, names()]).toEqual([2, 2]);
+        expect(await row(stop)).toMatchObject({ status: 'fired', failure: null });
+        expect(await position()).toBeUndefined();
+        expect(await ourFills()).toHaveLength(1);
+        expect(told).toEqual([]);
+      });
+
+      it('asks ever less often, says once what stands without the stop, and ends with the reason after two hours', async () => {
+        const stop = await crossedStop();
+        busDown = true;
+        for (let i = 0; i < 6; i += 1) await look();
+        busDown = false;
+        for (let i = 0; i < 60; i += 1) await look();
+        expect(told).toEqual(['open: 1 of ETH-PERP without its stop at 2900']);
+        expect(sent.length).toBeLessThanOrEqual(8);
+        for (let i = 0; i < 130; i += 1) await look(60_000);
+        expect(sent.length).toBeLessThan(40);
+        expect(names()).toBe(sent.length);
+        expect(await row(stop)).toMatchObject({ status: 'failed', failure: 'TEST: no', unprotected: a('1') });
+        expect(told).toEqual(['open: 1 of ETH-PERP without its stop at 2900', 'ended: 1 of ETH-PERP without its stop at 2900']);
+        const all = sent.length;
+        no = null;
+        await look();
+        expect(sent).toHaveLength(all);
+      });
+
+      it('waits as long as the exchange asks for', async () => {
+        after = 30;
+        await crossedStop();
+        for (let i = 0; i < 29; i += 1) await look();
+        expect(sent).toHaveLength(1);
+        await look();
+        expect(sent).toHaveLength(2);
+      });
+
+      it('a lasting no ends it at once, and the person is told', async () => {
+        no = 'market_delisted';
+        const stop = await crossedStop();
+        expect(await row(stop)).toMatchObject({ status: 'failed', failure: 'TEST: no' });
+        expect(told).toEqual(['ended: 1 of ETH-PERP without its stop at 2900']);
+        no = null;
+        await look();
+        expect(sent).toHaveLength(1);
+      });
+
+      it('sends nothing more once the person called it back, or closed the trade themselves', async () => {
+        const stop = await crossedStop();
+        expect(await p.cancel(person, stop.id)).toMatchObject({ status: 'cancelled' });
+        no = null;
+        await look(60_000);
+        expect(sent).toHaveLength(1);
+        expect(await position()).toMatchObject({ size: a('1') });
+
+        no = 'venue_rejected';
+        sim.setMark(ETH, a('3000'));
+        sim.setIndex(ETH, a('3000'));
+        const next = await crossedStop();
+        const before = sent.length;
+        await flat();
+        no = null;
+        await look(60_000);
+        expect(sent).toHaveLength(before);
+        expect(await row(next)).toMatchObject({ status: 'cancelled', cancelReason: 'position_closed' });
+      });
+
+      it('can’t be called back in a frozen account, nor while an order of it may still close the trade', async () => {
+        const stop = await crossedStop();
+        freeze.frozenUsers.add(USER);
+        expect((await refused(p.cancel(person, stop.id))).code).toBe('trade.account_frozen_self');
+        freeze.frozenUsers.clear();
+        plan = ['lose'];
+        await look();
+        expect(sent).toHaveLength(2);
+        expect((await refused(p.cancel(person, stop.id))).code).toBe('trade.protection_final');
+        expect(await row(stop)).toMatchObject({ status: 'firing' });
+      });
     });
 
     it('a first order that did land after all is read back, never sent again, and the stop is fired', async () => {
