@@ -45,7 +45,7 @@ it('every gap and every figure of a sentence is in its Spanish', () => {
 it('no text that moves money says the opposite, and none is called like a coin', () => {
   /** Each word in English, and the one that has to stand in its Spanish, and only there. */
   const sides: readonly (readonly [RegExp, RegExp])[] = [
-      [/\b(buy|buys|buying|bought|buyer|purchases?)\b/i, /\b(re)?compr(?!ob|ueb|end)/i],
+      [/\b(buy|buys|buying|bought|buyer|purchases?)\b/i, /\b(re)?compr(?!ob|ueb|end|omet)/i],
       [/\b(sells?|selling|sold|sellers?|sales?)\b/i, /\b(v(e|i)nd(?!r)|ventas?\b)/i],
     ],
     moves: readonly (readonly [RegExp, RegExp])[] = [
@@ -53,7 +53,8 @@ it('no text that moves money says the opposite, and none is called like a coin',
       [/\bdeposit/i, /\bdep[oó]sit/i],
       [/\bliquidat/i, /\bliquid/i],
     ],
-    time = /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b|\bthem short\b|^— /i,
+    time =
+      /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b|\bthem short\b|^— |\b(is|are)\s+short( together|\.| —)/i,
     wrong = rows.filter(({ en: whole, es: said }) => {
       // What is filled in says itself.
       const [en, es] = [whole, said].map((text) => text.replace(/\{\w+\}/g, '')) as [string, string];
@@ -160,7 +161,7 @@ it('what the veil covers in English it covers in Spanish too', () => {
           ? 'HYPE'
           : /^(quote|asset|paidIn)$/.test(name)
             ? 'USDC'
-            : /^(clock|hour|time|at_time)$/.test(name)
+            : /^(clock|hour|time|when)$/.test(name)
               ? '14:05'
               : /^(kind|roleOf|guard|stopNoun|what|cancelOf)$/.test(name)
                 ? 'stop loss'

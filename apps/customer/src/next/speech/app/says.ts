@@ -113,7 +113,8 @@ export function saidBy(list: Readonly<Record<string, string>>): Said {
     const name = as.replace(/\d+$/, '');
     // Somebody's own name, or "the leader" where there is none.
     if (name === 'name') return /^the /i.test(text) ? (whole(text) ?? text) : text;
-    if (name === 'coin') return /^\S+(?: \S+)?$/.test(text) ? text : null;
+    if (name === 'coin') return /^\S+(?: \S+){0,3}$/.test(text) && !ENGLISH_WORD.test(text) ? text : null;
+    if (name === 'booked' && !/[\d•]/.test(text)) return null;
     if (!LETTERS.test(text)) return text;
     return whole(text) ?? (name === 'words' || ENGLISH_WORD.test(text) ? null : text);
   };

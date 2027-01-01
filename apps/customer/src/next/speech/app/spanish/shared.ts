@@ -525,7 +525,7 @@ export default {
   ', after a fee of at most {sumIn}': ', después de una comisión de {sumIn} como máximo',
   ', after the {sumIn} fee': ', después de la comisión de {sumIn}',
   'The network’s own': 'La propia de la red',
-  None: 'Ninguna',
+  None: 'Ninguno',
   '{inside} at most': '{inside} como máximo',
   '{sumIn} at most': '{sumIn} como máximo',
   'the network’s own': 'la propia de la red',
