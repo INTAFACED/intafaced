@@ -3,6 +3,7 @@ import { round } from '../../../base/dec.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { useCovered } from '../../../base/veil.ts';
+import type { Plug } from '../../../plug.ts';
 import type { Deal } from '../../../plug/deal.ts';
 import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Page } from '../../columns/trail.ts';
@@ -15,12 +16,19 @@ type Draw = (
   button: ReactNode,
   to: Extract<Page, { k: 'suremoney' }> & { draft: { do: 'move'; to: 'spending' } },
 ) => JSX.Element;
+interface Row {
+  of: Pick<Deal, 'is' | 'net' | 'closedAt'>;
+  draw: Draw;
+}
 const Said = ({ of }: { of: string }): JSX.Element => <>{useCovered(of)}</>;
 
 /** "Pay myself" beside a win that is closed: what it covers, and the review filled in. Each screen draws it with its own button. */
-export default function PayMyself({ of: d, draw }: { of: Pick<Deal, 'is' | 'net' | 'closedAt'>; draw: Draw }): JSX.Element | null {
-  const plug = usePlug(),
-    trading = useLive(plug.spend?.trading ?? NOT_YET),
+export default function PayMyself(row: Row): JSX.Element | null {
+  return <PayRow plug={usePlug()} {...row} />;
+}
+/** The same on the desk, which has no house around it. */
+export function PayRow({ plug, of: d, draw }: Row & { plug: Plug }): JSX.Element | null {
+  const trading = useLive(plug.spend?.trading ?? NOT_YET),
     spending = useLive(plug.spend?.now ?? NOT_YET),
     plan = useLive(plug.payPlan ?? NOT_YET),
     moves = useLive(plug.money?.moves ?? NOT_YET),
