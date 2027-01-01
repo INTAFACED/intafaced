@@ -29,7 +29,11 @@ pub fn identity(k: &Kit, frozen: bool) -> Wiring {
     }
 }
 pub fn open(bank: &PretendBank) -> Option<Kit> {
-    let mut k = with_settings(Opts::default(), bank.settings())?;
+    let opts = Opts {
+        lasts: true,
+        ..Opts::default()
+    };
+    let mut k = with_settings(opts, bank.settings())?;
     let wired = identity(&k, false);
     k.door = k.door.with_transfers(wired);
     for user in [HOLDER, OTHER] {
