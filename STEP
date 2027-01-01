@@ -1,3 +1,3 @@
-await page.getByRole('button', { name: /Find @trader_/ }).click(); await page.waitForTimeout(6000);
-const x = await page.locator('body').innerText(); print(x.split('Recent payments')[0].split('Activity\n').pop().slice(0, 300), '---', x.slice(x.indexOf('You can send'), x.indexOf('You can send') + 700));
-print(await page.getByRole('textbox').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') || e.closest('label')?.innerText || e.placeholder)));
+await page.getByRole('textbox', { name: /They get/ }).fill('24'); await page.getByRole('button', { name: 'Every week' }).or(page.getByRole('tab', { name: 'Every week' })).or(page.getByRole('radio', { name: 'Every week' })).first().click(); await page.waitForTimeout(3000);
+const x = await page.locator('body').innerText(); print(x.slice(x.indexOf('To an address'), x.indexOf('Pending payments')));
+print(JSON.stringify((await page.getByRole('button').allInnerTexts()).map((s) => s.replace(/\s+/g, ' ').slice(0, 40)).filter(Boolean)).slice(0, 400));
