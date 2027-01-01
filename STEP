@@ -1,13 +1,6 @@
-const f = page.getByRole('button', { name: 'Let others find me' });
-const n = await f.count();
-if (n) { await f.first().evaluate(e => e.click()); await page.waitForTimeout(5000); }
-let txt = await page.locator('body').innerText();
-const who = txt.slice(txt.indexOf('Between you and others'), txt.indexOf('Between you and others')+200);
-const amt = page.getByLabel(/They get/).first();
-await amt.fill('25.37');
-await page.getByLabel('To', { exact: true }).first().fill('@trader_1d308b4fae8f');
-await page.getByLabel('For', { exact: true }).first().fill('lunch');
-await page.waitForTimeout(4000);
-txt = await page.locator('body').innerText();
-const i = txt.indexOf('They get');
-return { n, who, panel: txt.slice(i-60, i+500) };
+await page.getByRole('button', { name: /^Review/ }).first().evaluate(e => e.click());
+await page.waitForTimeout(6000);
+await t.snap('pay-review');
+const txt = await page.locator('body').innerText();
+const i = txt.indexOf('To an address');
+return { panel: txt.slice(i-60, i+700), names: (await page.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(x=>/hold|confirm|pay|send|back|edit/i.test(x)) };
