@@ -1904,6 +1904,15 @@ live/money/settled.ts
   .watch → add#0:onChange
   =more → from ×2
   =onPage → from
+live/money/spent.ts
+  .back → cents | waits
+  .fee → waits
+  .sum → cents
+  .taken → add#1:waits
+  .waits → waits
+  =amount → cents
+  =left → sub#0:ZERO
+  deposit withdrawal .amount → sub#0:ZERO | sub#1:taken
 live/money/stands.ts
   .everything → everything ×2
   .exchange → seen.exchange
@@ -3619,8 +3628,6 @@ live/rest/fees.ts
   .amount → amount
   .fee → cost
   =exact → fee
-  =fees → exact
-  =over → sub#0:fees | sub#1:cents
   feeOfFill() dec#0 → price
   feeOfFill() → add#0:venue | add#1:ours
 live/rest/index.ts
@@ -11622,6 +11629,7 @@ ui/rooms/pay/phone.tsx
   Receive money → sum
 ui/rooms/pay/shop-pay.tsx
   # is on its way from Tradi → arrives
+  # of it, at most 2% → ours
   .warned → usual
   =here → elsewhere
   =ready → lost
@@ -11633,6 +11641,7 @@ ui/rooms/pay/shop-pay.tsx
   Spending is # short. → lacks
   You pay → costs
   is known here by the number ending in → usual
+  left Spending, # of it for us. → ours
   onChange=Amount in rupiah → target.value | target
   onClick=<button → leaves
   …Hide code Show code to scan → about
@@ -12125,6 +12134,7 @@ live/money/recalled.ts → 1 | 0
 live/money/rooms.ts → 60 | 18
 live/money/savings.ts → 16 | 3
 live/money/settled.ts → 4 | 1
+live/money/spent.ts → 1 | 1
 live/money/stands.ts → 10 | 1
 live/money/then.ts → 126 | 36
 live/money/unlisted.ts → 13 | 1

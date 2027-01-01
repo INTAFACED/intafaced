@@ -21,6 +21,10 @@ const comesIn = ({ kind }: SpendingRow): boolean => kind === 'arrival' || kind =
 const isAskedBack = ({ kind, stage, gone }: SpendingRow): boolean =>
   (kind === 'arrival' && stage === 'review' && gone !== '0') || (kind === 'sale' && stage === 'held');
 
+/** Our part of so much of a payment to a shop, up to a cent. What the shop gives back takes the same share of it along. */
+const oursIn = ({ ours, cents }: SpendingRow, of: bigint): Scaled =>
+  ours && of > 0n ? inUnits(String((BigInt(ours) * of + BigInt(cents) - 1n) / BigInt(cents))) : ZERO;
+
 interface Told {
   readonly row: SpendingRow;
   readonly who: string;
@@ -95,6 +99,7 @@ export const spentOf = perObject((row: SpendingRow): Moved => {
 function lineOf(row: SpendingRow): Moved {
   const told = toldOf(row);
   const left = sub(ZERO, inUnits(row.gone));
+  const ours = oursIn(row, BigInt(row.gone));
   const legs: Leg[] = left === ZERO ? [] : [{ where: 'spending', asset: told.asset, amount: left }];
   const isIn = comesIn(row);
   return {
@@ -115,7 +120,7 @@ function lineOf(row: SpendingRow): Moved {
     amount: told.taken === ZERO ? null : str(sub(ZERO, told.taken)),
     where: 'spending',
     legs,
-    fee: null,
+    fee: ours === ZERO ? null : { where: 'spending', asset: told.asset, amount: ours },
     closed: ZERO,
     funding: ZERO,
     to: null,
@@ -176,7 +181,7 @@ function spentMove(one: Moved, row: SpendingRow): Move {
     words: one.words,
     asset: one.asset,
     amount,
-    fee: '0',
+    fee: str(oursIn(row, BigInt(row.gone) + BigInt(row.waits))),
     arrives: row.kind === 'bank' && row.currency !== 'USD' ? null : amount,
     ...(row.kind === 'bank' && row.currency && row.minor ? { bankDelivery: { currency: row.currency, minor: row.minor } } : {}),
     from: isIn ? { where: 'outside', address: null, name: isSale ? 'somebody’s card' : 'a bank transfer' } : { where: 'spending' },
