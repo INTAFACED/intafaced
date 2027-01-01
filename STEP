@@ -1,6 +1,15 @@
-await t.go('/money').catch(async()=>{ await page.getByRole('button',{name:'Home'}).first().click(); await t.go('/money'); });
-const r = await t.safe(8000);
-await t.draws(20);
-await t.snap('l-safe-set');
-const txt = await page.locator('body').innerText();
-return [String(JSON.stringify(r)).slice(0,400), txt.split('\n').filter(l=>/safe/i.test(l)).slice(0,15)];
+await page.getByRole('button',{name:'Home'}).first().click().catch(()=>{}); await t.draws(20);
+await t.go('/trade/futures').catch(async()=>{ await page.getByRole('button',{name:/Desk/}).first().click(); }); await t.draws(60);
+const seen = [];
+const match = r => decodeURIComponent(r.url()).includes('preferences.get') && decodeURIComponent(r.url()+(r.postData()||'')).includes('safe');
+const handler = async route => { if (match(route.request())) { seen.push(Date.now()); return route.fulfill({ status: 503, body: 'away' }); } return route.fallback(); };
+await page.route('**/*', handler);
+const t0 = Date.now(); let shown = null;
+for (let i=0;i<60;i++) { await page.waitForTimeout(1000); await t.draws(2); const tx = await page.locator('body').innerText(); if (/safe money can’t be checked/i.test(tx)) { shown = Date.now()-t0; break; } }
+await t.snap('l-safe-away');
+await page.waitForTimeout(20000); await t.draws(5);
+await page.unroute('**/*', handler);
+const t1 = Date.now(); let gone = null;
+for (let i=0;i<80;i++) { await page.waitForTimeout(500); await t.draws(2); const tx = await page.locator('body').innerText(); if (!/safe money can’t be checked/i.test(tx)) { gone = Date.now()-t1; break; } }
+await t.snap('l-safe-back');
+return [page.url(), 'asks while away ' + seen.length, seen.map(x=>Math.round((x-t0)/1000)), 'shown after ms ' + shown, 'gone after ms ' + gone];
