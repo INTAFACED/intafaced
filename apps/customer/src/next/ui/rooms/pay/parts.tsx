@@ -7,6 +7,7 @@ import { letThemGo, STOPPED } from '../../../base/stopped.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Payee, PayNow } from '../../../plug/pay.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
+import { ENGLISH, useSpeech, type Speech } from '../../../speech/speech.ts';
 import { HouseIs, Sign, cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import { useComing, useLack } from '../../pay/acts.ts';
 import { FROZEN, at as nameOf, dayOf, keyOf, lastOf, short } from '../../pay/words.ts';
@@ -54,6 +55,8 @@ export function CanSend({ after }: { after?: ReactNode }): JSX.Element {
     now = useKnown(plug.pay?.now),
     frozen = useFreeze(plug),
     besides = useKnown(plug.spend?.now)?.parts.find((one) => one.pocket === 'spending')?.amount ?? null,
+    speech = useSpeech(),
+    { say, money } = speech,
     { leave } = useContext(HouseIs),
     isOff = frozen === false && now?.stopped === true,
     again = isOff ? letThemGo(leave) : undefined,
@@ -61,17 +64,19 @@ export function CanSend({ after }: { after?: ReactNode }): JSX.Element {
     today = frozen === false && !isOff && now?.today && now.most !== null && cmp(now.today.left, now.most) < 0 ? now.today : null;
   return (
     <div className="py-can" aria-live="polite">
-      <h2>You can send now</h2>
-      <Sum>{!now ? '…' : frozen === null ? NOTHING_YET : canUse(frozen || isOff ? '0' : today ? today.left : now.most)}</Sum>
-      <p className="rk-note">{frozen === null ? NOTHING_YET : frozen ? FROZEN : isOff ? STOPPED : (after ?? canSay(now, besides))}</p>
+      <h2>{say('You can send now')}</h2>
+      <Sum>{!now ? '…' : frozen === null ? NOTHING_YET : money(canUse(frozen || isOff ? '0' : today ? today.left : now.most))}</Sum>
+      <p className="rk-note">
+        {frozen === null ? NOTHING_YET : frozen ? say(FROZEN) : isOff ? say(STOPPED) : (after ?? canSay(now, besides, speech))}
+      </p>
       {again ? (
         <button type="button" className="m-copy py-add" onClick={() => void again.start()}>
-          {again.words}
+          {speech.heard(again.words)}
         </button>
       ) : null}
       {today ? (
         <button type="button" className="m-copy py-add" onClick={() => leave?.({ room: 'more', part: 'limits' })}>
-          Daily limit
+          {say('Daily limit')}
         </button>
       ) : null}
     </div>
@@ -98,21 +103,24 @@ function Empty({ sent, begins }: { sent: boolean; begins: Begins }): JSX.Element
     </button>
   );
 }
-const canSay = (now: PayNow | null, besides: Dec | null): string =>
+const canSay = (now: PayNow | null, besides: Dec | null, { lang, say, money, heard }: Speech = ENGLISH): string =>
   now === null
-    ? 'Loading wallet balance'
-    : (now.off ??
+    ? say('Loading wallet balance')
+    : ((now.off ? heard(now.off, 'Payments can’t go out right now.') : null) ??
       (now.most === null
-        ? 'Wallet balance unavailable. We’ll keep checking.'
-        : now.saved !== undefined
-          ? splitSays({
-              bills: null,
-              parts: [
-                { pocket: 'wallet', amount: sub(now.most, now.saved ?? '0') },
-                { pocket: 'savings', amount: now.saved },
-              ],
-            })
-          : `From your wallet.${besides && !isZero(besides) ? ` ${cash(besides)} more is in Spending.` : ''}`));
+        ? say('Wallet balance unavailable. We’ll keep checking.')
+        : now.saved && lang !== 'en'
+          ? say('{amount} of it is earning in savings.', { amount: money(cash(now.saved)) })
+          : now.saved !== undefined
+            ? splitSays({
+                bills: null,
+                parts: [
+                  { pocket: 'wallet', amount: sub(now.most, now.saved ?? '0') },
+                  { pocket: 'savings', amount: now.saved },
+                ],
+              })
+            : say('From your wallet.') +
+              (besides && !isZero(besides) ? ` ${say('{amount} more is in Spending.', { amount: money(cash(besides)) })}` : '')));
 
 const Go = ({ press, face, title, children }: { press(): void; face: ReactNode; title: ReactNode; children?: ReactNode }): JSX.Element => (
   <button type="button" className="py-hit" onClick={press}>

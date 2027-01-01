@@ -4,7 +4,9 @@ import { clockTime, dayIn } from '../../../../shared/time.ts';
 import { useLive, useNow } from '../../../base/use-live.ts';
 import type { PayItem } from '../../../plug/pay.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
+import { useSpeech } from '../../../speech/speech.ts';
 import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
+import { SpeechSwitch } from '../../../speech/speaks.tsx';
 import { usePay } from '../../pay/here.ts';
 import { dayOf, nothingMoved, stateOf, withOf } from '../../pay/words.ts';
 import { canUse, Sum } from '../family.tsx';
@@ -25,21 +27,28 @@ export function Dollars({ pays, opens, back }: { pays(): void; opens(id: string)
     items = useKnown(plug.pay?.items),
     has = useKnown(plug.pay?.now),
     now = useNow(),
-    when = (at: number): string => (dayIn(at) === dayIn(now) ? clockTime(at) : dayOf(at)),
+    speech = useSpeech(),
+    { say, money } = speech,
+    when = (at: number): string => (dayIn(at) === dayIn(now) ? clockTime(at) : speech.date(dayOf(at), at)),
     paid = items ? suppliersPaid(items).slice(0, FEW) : [];
   return (
-    <section className="till-today" aria-label="Your dollars">
+    <section className="till-today" aria-label={say('Your dollars')}>
+      <SpeechSwitch />
       <header>
-        <h2>In your wallet</h2>
-        <Sum>{canUse(has?.most)}</Sum>
-        <p>{pay ? `USDC${has?.saved ? `. ${cash(has.saved)} of it is earning in savings.` : ''}` : 'Suppliers can’t be paid right now.'}</p>
+        <h2>{say('In your wallet')}</h2>
+        <Sum>{money(canUse(has?.most))}</Sum>
+        <p>
+          {pay
+            ? `USDC${has?.saved ? `. ${say('{amount} of it is earning in savings.', { amount: money(cash(has.saved)) })}` : ''}`
+            : say('Suppliers can’t be paid right now.')}
+        </p>
       </header>
       {pay ? (
         <button type="button" className="press" onClick={pays}>
-          Pay a supplier
+          {say('Pay a supplier')}
         </button>
       ) : null}
-      <h2>Suppliers paid</h2>
+      <h2>{say('Suppliers paid')}</h2>
       {paid.length ? (
         <ul>
           {paid.map((x) => (
@@ -47,19 +56,21 @@ export function Dollars({ pays, opens, back }: { pays(): void; opens(id: string)
               <button type="button" onClick={() => opens(x.id)}>
                 <time>{when(x.at)}</time>
                 <span>
-                  <b>{withOf(x)}</b>
-                  <small>{[x.note, x.state === 'arrived' ? null : stateOf(x)[0]].filter(Boolean).join(' · ') || 'Arrived'}</small>
+                  <b>{withOf(x, speech)}</b>
+                  <small>
+                    {[x.note, x.state === 'arrived' ? null : stateOf(x, speech)[0]].filter(Boolean).join(' · ') || say('Arrived')}
+                  </small>
                 </span>
-                <strong className={nothingMoved(x) ? 'dim' : undefined}>{cash(x.amount)}</strong>
+                <strong className={nothingMoved(x) ? 'dim' : undefined}>{money(cash(x.amount))}</strong>
               </button>
             </li>
           ))}
         </ul>
       ) : (
-        <p>{items ? 'None yet.' : 'Loading payments'}</p>
+        <p>{say(items ? 'None yet.' : 'Loading payments')}</p>
       )}
       <button type="button" className="till-done" onClick={back}>
-        Back to the till
+        {say('Back to the till')}
       </button>
     </section>
   );

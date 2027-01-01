@@ -52,11 +52,23 @@ const DOES = new Set([
   'words',
 ]);
 
+const FIELD = /^[a-z][a-z0-9_.-]{0,40}$/i;
+/** Behind the question mark: what was asked about, without what somebody put there. */
+function withoutValues(url: string): string {
+  const [path = '', ...query] = url.split('?');
+  if (query.length === 0) return path;
+  const fields = query
+    .join('?')
+    .split('&')
+    .map((one) => one.split('=', 1)[0] ?? '');
+  return `${path}?${fields.map((name) => (FIELD.test(name) ? `${name}=…` : '…')).join('&')}`;
+}
+
 /** An address as our own logs may show it. */
 export function loggedPath(url: string): string {
   const path = resolvedPathname(url);
-  if (path === null) return /people-?pay/i.test(decoded(url)) ? BETWEEN_PEOPLE : url;
-  if (!path.startsWith(BETWEEN_PEOPLE)) return url;
+  if (path === null) return /people-?pay/i.test(decoded(url)) ? BETWEEN_PEOPLE : withoutValues(url);
+  if (!path.startsWith(BETWEEN_PEOPLE)) return withoutValues(url);
   const [version = '', what = '', whose, does, ...more] = path.slice(BETWEEN_PEOPLE.length).split('/');
   const known = [version === 'v1' ? version : '…', ...(what === '' ? [] : [WHAT.has(what) ? what : '…'])];
   return `${BETWEEN_PEOPLE}${[...known, ...(whose === undefined ? [] : ['…']), ...(does === undefined ? [] : [DOES.has(does) ? does : '…']), ...more.map(() => '…')].join('/')}`;

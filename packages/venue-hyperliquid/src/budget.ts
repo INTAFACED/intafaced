@@ -36,6 +36,8 @@ export const BOX_HISTORY_KEEP_MS: Readonly<Record<string, number>> = {
 };
 
 const WINDOW_MS = 60_000;
+/** How soon a list that waits for others looks again. */
+const LIST_GAP_MS = 50;
 
 interface Spent {
   readonly atMs: number;
@@ -54,6 +56,8 @@ const ownJob = (lane: VenueLane): boolean => lane === 'background' || lane === '
 export class WeightBudget {
   private readonly spent: Spent[] = [];
   private readonly waiting = new Map<string, number>();
+  /** Lists that are being read: what each may still add once its length is known. */
+  private readonly lists = new Set<{ readonly lane: VenueLane; readonly mayAdd: number }>();
 
   constructor(
     readonly budget: VenueWeightBudget,
@@ -124,6 +128,47 @@ export class WeightBudget {
         else this.waiting.delete(who);
       }
     }
+  }
+
+  /**
+   * Room for a list, which costs by its length (`most` with the longest answer). Many at once could together cost more than the minute has, so
+   * one waits until enough of the others are answered. Only a list waits for a list: no order, no balance, not the margin watch, and nobody's
+   * share gets smaller for it (#19626). `done` is called once it is answered, or never will be.
+   */
+  async admitList(
+    lane: VenueLane,
+    user: string | null,
+    { weight, most, wanted = () => true }: { readonly weight: number; readonly most: number; readonly wanted?: () => boolean },
+  ): Promise<{ readonly admitted: Awaited<ReturnType<WeightBudget['admit']>>; readonly done: () => void }> {
+    const startMs = this.clock().getTime();
+    const nothing = () => {};
+    while (lane !== 'order' && this.listsFill(lane, most)) {
+      if (!wanted()) return { admitted: { ok: false, refusal: { reason: 'nobody_waits', retryInMs: 0 } }, done: nothing };
+      if (this.clock().getTime() - startMs >= this.budget.waitMs) {
+        const reason = ownJob(lane) ? 'background_share_spent' : 'box_limit';
+        const retryInMs = this.check(lane, null, most)?.retryInMs ?? LIST_GAP_MS;
+        return { admitted: { ok: false, refusal: { reason, retryInMs } }, done: nothing };
+      }
+      await this.sleep(LIST_GAP_MS);
+    }
+    const list = { lane, mayAdd: Math.max(0, most - weight) };
+    this.lists.add(list);
+    const done = () => void this.lists.delete(list);
+    const admitted = await this.admit(lane, user, { weight, wanted });
+    if (!admitted.ok) done();
+    return { admitted, done };
+  }
+
+  /**
+   * With the others that are being read, this one could cost more than the minute has left. Our own jobs also wait for one another, and the
+   * last of theirs may go over their share by its length: most are short, and the minute itself still has room for it.
+   */
+  private listsFill(lane: VenueLane, most: number): boolean {
+    const mayAdd = (of: readonly VenueLane[]) => [...this.lists].reduce((sum, one) => sum + (of.includes(one.lane) ? one.mayAdd : 0), 0);
+    const own = lane === 'background' ? mayAdd(['background']) : 0;
+    if (own > 0 && this.used({ lane }) + own + most > this.budget.background) return true;
+    const all = mayAdd(['order', 'person', 'watch', 'background']);
+    return this.used() + all + most > this.roomFor(lane);
   }
 
   share(user: string, lane: 'order' | 'person' = 'person'): number {

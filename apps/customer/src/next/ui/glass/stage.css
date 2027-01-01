@@ -1364,7 +1364,7 @@
     align-items: center;
     gap: 6px;
     min-width: 0;
-    height: 40px;
+    min-height: 40px;
     padding: 0 12px;
     border-radius: var(--r);
     background: rgba(var(--t3), 0.04);
