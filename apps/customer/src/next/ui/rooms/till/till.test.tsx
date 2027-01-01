@@ -7,7 +7,7 @@ import { still } from '../../../base/known.ts';
 import type { Known, Live, Plug } from '../../../plug.ts';
 import type { Came, Morning, Offer, Page, Payment, Purchase, Sale } from '../../../plug/rooms/get-paid.ts';
 import type { Me } from '../../../plug/person.ts';
-import type { TillPart } from '../../../plug/rooms/till.ts';
+import type { TillChoice, TillPart } from '../../../plug/rooms/till.ts';
 import type { SpendNow } from '../../../plug/spend.ts';
 import { dayOf } from './today.tsx';
 import { rememberLink } from '../../../get-paid/whose.ts';
@@ -313,7 +313,7 @@ it('shows what each way leaves, starts with the one that can pay, and pays with 
     root = createRoot(host),
     send = vi.fn(async () => 'taken' as const),
     buy = vi.fn(async () => ({ done: partial<Purchase>({}) }));
-  const draw = async (spending: string | null, wallet: string) => {
+  const draw = async (spending: string | null, wallet: string, card: Partial<TillChoice> = {}) => {
     const plug = partial<Plug>({
         spend: {
           now: live(
@@ -342,7 +342,7 @@ it('shows what each way leaves, starts with the one that can pay, and pays with 
           giveBack: vi.fn(),
           sendBack: vi.fn(),
           buy,
-          cards: { offer: async () => ({ id: 'k1', tail: '4821' }), send },
+          cards: { offer: async () => ({ id: 'k1', tail: '4821', ...card }), send },
         },
       };
     await act(async () => root.render(<Counter key={wallet} plug={plug} at={'pay/' + code} engine={engine} to={vi.fn()} door={vi.fn()} />));
@@ -357,6 +357,14 @@ it('shows what each way leaves, starts with the one that can pay, and pays with 
   await act(async () => (way('Your wallet') as HTMLButtonElement).click());
   expect(way('Your wallet').getAttribute('aria-checked')).toBe('true');
   expect(way('Your wallet').textContent).toContain('$25.50 after');
+  // Seen on the beta: a card over its limit was chosen, and its dead button stood over a wallet that could pay.
+  for (const [wallet, card] of [
+    ['31', { limit: 'This costs more than your limit per purchase.' }],
+    ['32', { frozen: true }],
+  ] as const) {
+    await draw('146.5', wallet, card);
+    expect(way('Your wallet').getAttribute('aria-checked')).toBe('true');
+  }
   expect(send).not.toHaveBeenCalled();
   expect(buy).not.toHaveBeenCalled();
   act(() => root.unmount());
