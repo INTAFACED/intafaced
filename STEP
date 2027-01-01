@@ -1,3 +1,5 @@
 const T = async (pg) => (await pg.locator('body').innerText()).replace(/^[\s\S]*?\nDesk\n/, '').replace(/\n+/g,' | ');
-await page.getByRole('button', { name: 'Add made-up people' }).click(); await page.waitForTimeout(15000); await t.snap('ex2');
-return { a: (await T(page)).slice(0,2200), press: (await kit.pressable(page)).slice(-900) };
+await page.getByRole('button', { name: /@maya_40 Example group/ }).click(); await page.waitForTimeout(2500); await t.snap('ex3'); const a = (await T(page)).slice(0,900);
+await page.getByRole('button', { name: '← Get paid' }).click().catch(()=>{}); await page.waitForTimeout(1500);
+const m = page.getByRole('button', { name: /^M @maya_40 Paid/ }); let b = null; if (await m.count()) { await m.first().click(); await page.waitForTimeout(2000); await t.snap('ex4'); b = (await T(page)).slice(0,900); }
+return { a, b, press: (await kit.pressable(page)).slice(-900) };
