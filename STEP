@@ -1,8 +1,10 @@
-await t.go('/'); await t.draws(5);
-await page.evaluate(()=>{window.__tones=0; for (const C of [window.OscillatorNode, window.AudioBufferSourceNode]) { const s=C.prototype.start; C.prototype.start=function(...a){window.__tones++; return s.apply(this,a);}; }});
-await t.go('/trade/futures?symbol=BTC-PERP').catch(()=>{}); await t.draws(15);
-const out=[JSON.stringify(await kit.pressable(page)).match(/[^,]*(lert)[^,]*/g)?.join(' ')];
-await t.ask('alert me when SOL is above 152'); await t.draws(15); await t.snap('h1-ask');
-out.push((await page.locator('body').innerText()).match(/[^\n]*(lert|152)[^\n]*/g)?.slice(0,8).join(' | '));
-out.push(JSON.stringify(await kit.pressable(page)).slice(0,600));
+const out=[];
+await page.getByRole('button',{name:/Set the alert/}).click(); await t.draws(30);
+await page.keyboard.press('Escape'); await t.draws(10);
+await page.mouse.click(700,300); await t.draws(5);
+out.push('tones before '+await page.evaluate(()=>window.__tones));
+await kit.price('SOL', 152.5); await new Promise(r=>setTimeout(r,8000)); await t.draws(60); await new Promise(r=>setTimeout(r,4000)); await t.draws(30);
+out.push('tones in front '+await page.evaluate(()=>window.__tones));
+await t.snap('h2-rang');
+out.push((await page.locator('body').innerText()).match(/[^\n]*(SOL[^\n]*152|rose|alert)[^\n]*/gi)?.slice(0,8).join(' | '));
 return out.join('\n');
