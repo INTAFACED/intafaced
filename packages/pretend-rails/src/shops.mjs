@@ -2,7 +2,7 @@
  * here, and is refused before anybody is asked for money. Whole rupiah, and the same rate as the rest of this pretend bank. */
 import { randomInt } from 'node:crypto';
 
-const RUPIAH_PER_DOLLAR = 16000n;
+export const RUPIAH_PER_DOLLAR = 16000n;
 const shops = [
   {
     id: 'ID0000000000001',
@@ -92,7 +92,7 @@ export function readShopCode(code) {
   return { token: shop.token, name: shop.name, city: shop.city, tail: shop.id.slice(-4), country: 'ID', currency: 'IDR', minor, once };
 }
 const field = (tag, text) => tag + String(text.length).padStart(2, '0') + text;
-function write({ id, name, city }, bill, minor) {
+export function writeShopCode({ id, name, city }, bill, minor) {
   const text =
     field('00', '01') +
     field('01', bill ? '12' : '11') +
@@ -113,5 +113,5 @@ export const sampleCodes = () =>
     name: shop.name,
     about: shop.about,
     minor: shop.bill ?? null,
-    code: write(shop, shop.bill ? 'T' + String(randomInt(1e9)).padStart(9, '0') : '', shop.bill),
+    code: writeShopCode(shop, shop.bill ? 'T' + String(randomInt(1e9)).padStart(9, '0') : '', shop.bill),
   }));

@@ -1,5 +1,6 @@
 import { incomingBook } from './incoming.mjs';
 import { isClosed, readShopCode, sampleCodes, shopOf } from './shops.mjs';
+import { tillBook } from './tills.mjs';
 // Synthetic directory. Only these non-routable fixtures can acquire a beneficiary
 // token. No submitted name, routing code or account number is written to the book.
 const directory = [
@@ -23,9 +24,7 @@ function verify(q) {
   if (normal(q.name) !== normal(row.name)) return { match: 'different' };
   return { match: 'exact', token: row.token, name: row.name, country: row.country, tail: row.account.slice(-4), currency: row.currency };
 }
-const targetOf = (token) => directory.find((x) => x.token === token) ?? shopOf(token);
-function quote({ token, minor }) {
-  const target = targetOf(token);
+function quote(target, { token, minor }) {
   if (!target || typeof minor !== 'string' || !/^[1-9][0-9]{0,11}$/.test(minor)) return null;
   // TEST units per USD. Always round the cost up to a whole cent, once.
   const cents = (BigInt(minor) * 100n + target.perDollar - 1n) / target.perDollar;
@@ -40,6 +39,10 @@ export function bankBook(db, clock) {
  CREATE TABLE IF NOT EXISTS orders(ref TEXT PRIMARY KEY,terms TEXT NOT NULL,started INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS journal(seq INTEGER PRIMARY KEY,ref TEXT NOT NULL,at INTEGER NOT NULL,state TEXT NOT NULL,UNIQUE(ref,state));`);
   const incoming = incomingBook(db);
+  const tills = tillBook(db);
+  const atTill = (token) => shopOf(token) ?? tills.of(token);
+  const targetOf = (token) => directory.find((x) => x.token === token) ?? atTill(token);
+  const readCode = (code) => readShopCode(code) ?? tills.read(code);
   const read = db.prepare('SELECT terms,started FROM orders WHERE ref=?');
   const cancelled = db.prepare('SELECT 1 FROM cancelled WHERE ref=?');
   const payerOf = db.prepare('SELECT ref FROM codes WHERE code=?');
@@ -65,7 +68,7 @@ export function bankBook(db, clock) {
     const due = (delay, state) => {
       if (now >= row.started + delay) append.run(ref, row.started + delay, state);
     };
-    if (shopOf(terms.token)) {
+    if (atTill(terms.token)) {
       // A shop has its money while the customer stands there. A bill that somebody else has paid isn't paid again.
       const payer = payerOf.get(terms.code)?.ref ?? ref;
       if (isClosed(terms.token) || payer !== ref) due(0, 'stopped');
@@ -91,12 +94,21 @@ export function bankBook(db, clock) {
     if (q?.op === 'verify') return verify(q);
     if (q?.op === 'shops') return { codes: sampleCodes() };
     if (q?.op === 'shop') {
-      const shop = readShopCode(q.code);
+      const shop = readCode(q.code);
       return shop ? { match: 'exact', ...shop, taken: Boolean(payerOf.get(q.code)) } : { match: 'unknown' };
     }
+    if (q?.op === 'bill') return atomic(() => tills.write(q));
+    if (q?.op === 'received')
+      return atomic(() =>
+        tills.received(q, (code) => {
+          const ref = payerOf.get(code)?.ref;
+          const at = ref && lookup(ref).events?.find((one) => one.state === 'arrived')?.at;
+          return at ? { ref, at } : null;
+        }),
+      );
     if (q?.op === 'quote') {
-      const price = quote(q);
       const target = targetOf(q.token);
+      const price = quote(target, q);
       return price && target ? { ...price, perDollar: String(target.perDollar) } : null;
     }
     if (q?.op === 'lookup')
@@ -119,13 +131,13 @@ export function bankBook(db, clock) {
           .map((x) => lookup(x.ref)),
       }));
     if (q?.op !== 'submit' || !valid(q.ref)) return null;
-    const terms = quote(q);
+    const terms = quote(targetOf(q.token), q);
     if (terms && q.reference !== undefined) {
       if (typeof q.reference !== 'string' || !/^[A-Z0-9][A-Z0-9_./-]{0,47}$/.test(q.reference)) return null;
       terms.reference = q.reference;
     }
-    const shop = terms && shopOf(terms.token) ? readShopCode(q.code) : null;
-    if (terms && shopOf(terms.token)) {
+    const shop = terms && atTill(terms.token) ? readCode(q.code) : null;
+    if (shop || (terms && atTill(terms.token))) {
       // The code says who is paid and how much. Nobody who passes it on can change either.
       if (shop?.token !== terms.token || (shop.minor !== null && shop.minor !== terms.minor)) return null;
       terms.code = q.code;
