@@ -1,9 +1,1 @@
-const urls = [];
-const onReq = (r) => { if (r.url().includes('/api/')) urls.push(new URL(r.url()).pathname + decodeURIComponent(new URL(r.url()).search).replace(/owner=[^&]*/g,'owner=x')); };
-page.on('request', onReq);
-const bodies = [];
-page.on('response', async (r) => { if (!/venue(\/|%2F)status/.test(r.url())) return; try { const j = await r.json(); const u = new URL(r.url()); const a = u.pathname.endsWith('together') ? j.answers[u.searchParams.getAll('ask').findIndex((x)=>x.startsWith('/api/v1/venue/status'))].body : j; bodies.push({ test: a.test, proof: a.venue?.proofLevel, practice: a.venue?.practice, walletReads: !!a.walletReads }); } catch (e) { bodies.push(String(e)); } });
-await page.reload();
-await page.waitForTimeout(9000);
-page.off('request', onReq);
-return { bodies, venue: [...new Set(urls)].filter((u) => /venue|together/.test(u)).map((u) => u.slice(0, 260)).slice(0, 10), tw: globalThis.tw?.reads ?? 'gone' };
+return await page.evaluate(() => ({ fetch: window.fetch.toString().slice(0, 200), has: typeof window.testRows, sw: !!navigator.serviceWorker?.controller, origin: location.origin, frames: window.frames.length }));
