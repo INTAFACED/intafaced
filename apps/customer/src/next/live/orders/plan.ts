@@ -583,11 +583,31 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
   const { stopTo: _stop, targetTo: _target, ...plain } = draft;
   const fixed = { ...plain, ...(stopTo ? { stopTo } : {}), ...(targetTo ? { targetTo } : {}) };
   const alone = order.moves.length === 0;
+  const summary: Preview['orderSummary'] =
+    alone && !shares && preview.earns && !resting && !problems.length && preview.price
+      ? {
+          terms: words,
+          title: `Close ${order.whole ? shown(order.size) : `${shown(order.size)} of ${shown(position.size)}`} ${coin} ${position.side} · ${limit ? 'Limit' : 'Market'}`,
+          rows: [],
+          notes: [
+            ...(rests
+              ? [
+                  preview.exits?.stop
+                    ? 'The limit must fill to close the position. Your stop loss is unchanged.'
+                    : 'The limit must fill to close the position.',
+                ]
+              : []),
+            ...(preview.removes?.length
+              ? [`Closing cancels the ${preview.removes.map((r) => (r === 'stop' ? 'stop loss' : 'take profit')).join(' and ')}.`]
+              : []),
+          ],
+        }
+      : undefined;
   return {
     ok: true,
     plan: {
       market: market.symbol,
-      preview,
+      preview: summary ? { ...preview, orderSummary: summary } : preview,
       frees: order.frees,
       words,
       ...(shares ? { keeps: [sayShares(shares, coin)] } : {}),
@@ -639,18 +659,20 @@ const stuck = (one: ExitChange) =>
 const notOurs = (coin: string) =>
   no('next.exit_not_ours', `One of the stops on ${coin} wasn't set here, so it can't be moved here. Take it off and set a new one.`);
 
-const nameOf = (role: ExitLeg[0], side?: Side) => (role === 'stop_loss' ? stopNoun(side) : 'target');
+const nameOf = (role: ExitLeg[0], side?: Side) => (role === 'stop_loss' ? stopNoun(side) : 'take profit');
 /** An old one that goes because another stands in its place: that is one change, not two. */
 const replaced = (one: ExitChange, all: readonly ExitChange[]) =>
   one.kind === 'drop' && all.some((other) => other.kind !== 'drop' && other.role === one.role);
 function sayExit(one: ExitChange, position: VenuePosition): string {
   const coin = coinOf(position.symbol);
   const what = `the ${nameOf(one.role, position.side)} of your ${coin} ${position.side}`;
+  if (one.kind === 'move' && one.role === 'take_profit')
+    return `Move take profit for ${coin} ${position.side} from ${shown(one.order.trigger!.price)} to ${shown(one.at)}.`;
   if (one.kind === 'move') return `Move ${what} from ${shown(one.order.trigger!.price)} to ${shown(one.at)}.`;
   if (one.kind === 'place' && one.trail)
     return `Set ${what} to follow the price, for ${one.size === undefined ? 'all' : shown(one.size)} of it. It begins at ${shown(one.at)}. ${trailWords(one.trail, position.side, coin)}`;
   if (one.kind === 'place' && one.size !== undefined)
-    return `Set a ${nameOf(one.role, position.side)} on ${shown(one.size)} of your ${shown(position.size)} ${coin} ${position.side} at a mark price of ${shown(one.at)}.`;
+    return `Set ${one.role === 'stop_loss' ? `a ${stopNoun(position.side)}` : 'take profit'} on ${shown(one.size)} of your ${shown(position.size)} ${coin} ${position.side} at a mark price of ${shown(one.at)}.`;
   if (one.kind === 'place') return `Set ${what} at a mark price of ${shown(one.at)}, for all of it.`;
   return `Take the ${nameOf(one.role, position.side)} at ${shown(one.order.trigger!.price)} off your ${coin} ${position.side}.`;
 }
@@ -701,7 +723,7 @@ function shareSteps({ aims, parts, old, of }: KeptShares, position: VenuePositio
       at,
       after: position.size,
       share: { at: i, of: aims, lot: f.market.lotSize },
-      words: `Set a target on ${shown(parts[i]!)} of your ${shown(of)} ${coin} ${position.side} at a mark price of ${shown(at)}.`,
+      words: `Set take profit on ${shown(parts[i]!)} of your ${shown(of)} ${coin} ${position.side} at a mark price of ${shown(at)}.`,
     })),
     ...goes,
   ];
@@ -740,17 +762,36 @@ function planProtect(draft: Extract<Draft, { do: 'protect' }>, f: Facts): Planne
   const even = draft.stop === 'entry' ? preview.exits?.stop : null;
   /** The price that was reviewed: it doesn't move with a funding payment on the way out. */
   const fixed = even ? { ...draft, stop: even } : draft;
+  const words = [
+    ...changes.filter((one) => !replaced(one, changes)).map((one) => sayExit(one, position)),
+    ...sayGone(changes, position.side),
+    ...(even ? ['If it fills there, the whole trade loses nothing: its fees and the funding so far are paid.'] : []),
+    ...(bare ? [`Your position then has no ${stopNoun(position.side)}.`] : []),
+  ].join(' ');
+  const change = changes.length === 1 ? changes[0] : null;
+  const summary: Preview['orderSummary'] =
+    change && !even && !(change.kind === 'place' && change.trail) && !(change.kind !== 'place' && change.order.remaining !== position.size)
+      ? {
+          terms: words,
+          title: `${change.kind === 'place' ? 'Set' : change.kind === 'move' ? 'Move' : 'Remove'} ${change.role === 'stop_loss' ? 'stop loss' : 'take profit'} · ${coin} ${position.side}`,
+          rows: [
+            ['Size', `${change.kind === 'place' && change.size ? `${shown(change.size)} of ` : ''}${shown(position.size)} ${coin}`],
+            [
+              'Mark trigger',
+              change.kind === 'move'
+                ? `${shown(change.order.trigger!.price)} → ${shown(change.at)}`
+                : shown(change.kind === 'drop' ? change.order.trigger!.price : change.at),
+            ],
+          ],
+          notes: bare ? ['This position will have no stop loss.'] : [],
+        }
+      : undefined;
   return {
     ok: true,
     plan: {
       market: market.symbol,
-      preview,
-      words: [
-        ...changes.filter((one) => !replaced(one, changes)).map((one) => sayExit(one, position)),
-        ...sayGone(changes, position.side),
-        ...(even ? ['If it fills there, the whole trade loses nothing: its fees and the funding so far are paid.'] : []),
-        ...(bare ? [`Your position then has no ${stopNoun(position.side)}.`] : []),
-      ].join(' '),
+      preview: summary ? { ...preview, orderSummary: summary } : preview,
+      words,
       steps: changes.map((one) => exitStep(one, position, f)),
       spends: false,
       closes: false,

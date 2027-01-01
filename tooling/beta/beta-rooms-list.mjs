@@ -249,8 +249,8 @@ const EVERY_ROOM = [
   },
   {
     // The rooms named in MONEY_ROOMS ask it before they agree to a payment, and through the front door people ask what of theirs can still go.
+    // On the beta with test money, ahead of the rooms that can't be without it (project-state decision PR #6078).
     name: 'money',
-    // On the beta together with Get paid: one limit for everything that somebody promises, or none.
     is: 'What is promised out of a wallet',
     edge: 'MONEY_URL',
     port: 4062,
@@ -310,7 +310,7 @@ const EVERY_ROOM = [
   {
     name: 'get-paid',
     is: 'Get paid',
-    // On the beta with test money since its answers to a check by somebody else (project-state decision PR #5925).
+    // On the beta with test money, and only beside `money` (project-state decision PR #6078).
     edge: 'GET_PAID_URL',
     port: 4064,
     service: 'svc-get-paid',

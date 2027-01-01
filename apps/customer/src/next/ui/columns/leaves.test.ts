@@ -36,12 +36,12 @@ test('the parts of all the money come to the total, and what may leave is still 
   expect(freePart({ ...wallet, read: 'unknown' })).toBe('480.28');
   expect(freePart({ ...wallet, value: '500' })).toBe('480.28');
   expect(freePart({ ...wallet, value: '0.01', mayLeave: '0' })).toBe('0');
-  // Three places share out the cents of the total, and the one with a coin in it can stand two above what may leave of it.
+  // Three places share out the cents of the total. None takes one that would put it a whole cent beside what it is: $20.208 never reads $20.22.
   const three = written({
     holdings: [{ asset: 'ETH', where: 'wallet', value: '20.208', price: '1577' } as Holding],
     places: [place('trading', '100.004'), { ...place('wallet', '7.004'), where: 'spending' }, place('wallet', '20.208')],
   }).places;
-  expect(three.map((p) => add(p.value, `-${p.mayLeave}`))).toContain('0.02');
+  expect(three.map((p) => p.value)).toEqual(['100', '7.01', '20.21']);
   expect(three.map(freePart)).toEqual(three.map((p) => p.value));
   expect(freePart({ ...wallet, value: '480.32' })).toBe('480.28');
 });

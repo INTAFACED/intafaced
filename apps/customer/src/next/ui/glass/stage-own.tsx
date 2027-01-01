@@ -326,7 +326,7 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
   return (
     <button type="button" className={`t-end${none ? ' none' : ''}`} onClick={() => go({ k: 'exit', id: a.id, market: h.market, what })}>
       <span>
-        {what === 'stop' ? stopCap(h.coin ? 'coin' : h.side) : 'Target'}
+        {what === 'stop' ? stopCap(h.coin ? 'coin' : h.side) : 'Take profit'}
         {e && !bare ? (
           <>
             {' '}
@@ -353,7 +353,7 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
           what === 'stop' ? (
             stopAction(false, h.coin ? 'coin' : h.side)
           ) : (
-            'Set a target'
+            'Set take profit'
           )
         ) : (
           'Not known'

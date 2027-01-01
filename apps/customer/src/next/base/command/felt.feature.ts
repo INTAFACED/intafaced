@@ -20,8 +20,9 @@ export default {
     'apps/customer/src/next/base/command/felt.ts#feltRow',
     'apps/customer/src/next/ui/said.ts',
     'tooling/beta/beta-felt.mjs',
+    'tooling/beta/beta-tell.mjs',
     'tooling/beta/beta-front.mjs',
   ],
   marks: ['feltRow'],
-  proof: ['apps/customer/src/next/base/command/felt.test.ts', 'tooling/beta/beta-felt.test.mjs'],
+  proof: ['apps/customer/src/next/base/command/felt.test.ts', 'tooling/beta/beta-felt.test.mjs', 'tooling/beta/beta-tell.test.mjs'],
 } satisfies Feature;

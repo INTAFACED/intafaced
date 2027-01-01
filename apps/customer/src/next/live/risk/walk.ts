@@ -5,7 +5,7 @@
  */
 import type { PublicAccount, PublicBook, PublicOrder, PublicPlace, PublicPosition, PublicTerms } from '@intafaced/account-reader';
 import { dec, SCALE, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
-import { guardsNow } from '../../../features/trade/screen/futures/exit-figures';
+import { exitProtectsNow } from '@intafaced/venue-contracts';
 import type { VenueAccountMode, VenueMarket, VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
 import { factsOf, type Sight } from '../../night/facts';
 import { judge, type Judged } from '../../night/judge';
@@ -160,7 +160,7 @@ const positionOf = (one: VenuePosition, coin: string): PublicPosition => {
 
 function orderOf(one: VenueOrder, coin: string, placedAtMs: Time): PublicOrder {
   const { trigger } = one;
-  const role = trigger && one.reduceOnly && guardsNow(one) ? trigger.role : null;
+  const role = trigger && exitProtectsNow(one) ? trigger.role : null;
   const kind = trigger ? (role === 'stop_loss' ? 'stop' : role === 'take_profit' ? 'target' : 'unknown') : 'limit';
   return {
     id: idOf(one),

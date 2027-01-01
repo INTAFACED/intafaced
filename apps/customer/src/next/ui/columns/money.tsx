@@ -180,7 +180,7 @@ export function Everything(): JSX.Element {
           </Words>
         ))}
       <Row id="add" to={{ k: 'add' }} face={<Sign of="in" />} name="Add money" />
-      <Row id="send" to={{ k: 'people' }} face={<Sign of="person" />} name="Send to somebody" />
+      <Row id="send" to={{ k: 'people' }} face={<Sign of="person" />} name="Send money" />
     </>
   );
   const months = papers?.length ? (
@@ -325,7 +325,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
           ))}
         {byName ? <Row id="pay" to={{ k: 'pay' }} face={<Sign of="person" />} name="Pay somebody by name" /> : null}
         {ways.some((w) => w.from === where && w.to === 'somebody') ? (
-          <Row id="send" to={{ k: 'people' }} face={<Sign of="person" />} name={byName ? 'Send to an address' : 'Send to somebody'} />
+          <Row id="send" to={{ k: 'people' }} face={<Sign of="person" />} name={byName ? 'Send to an address' : 'Send money'} />
         ) : null}
         {where === 'ideas' && leave ? (
           <Row id="ideas" press={() => toIdeaPage(leave)} face={<Sign of="find" />} name="Open your ideas" />

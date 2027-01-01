@@ -2441,6 +2441,27 @@
   }
 }
 .summit {
+  & .guestAccount {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding: 2px 12px 6px;
+  }
+  & .guestAccount > span {
+    color: var(--fg);
+    font-weight: 540;
+  }
+  & .guestAccount > small {
+    margin-top: 3px;
+  }
+  & .guestAccount > button {
+    flex: none;
+    width: calc(100% + 12px);
+    height: 28px;
+    margin-inline: -6px;
+    padding: 0 6px;
+  }
   & .offlineWallet {
     padding: 0 12px;
     display: flex;

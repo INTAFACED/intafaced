@@ -1,9 +1,9 @@
 /** What the room says. Bad news is said in the same words, and stands in the same size, as good news. */
+import { centsTo, nearest } from '../../base/cents.ts';
 import { abs, add, cmp, isZero, neg, round, sign, sub } from '../../base/dec.ts';
 import { asNamed } from '../../base/as-named.ts';
 import { money } from '../../base/format.ts';
 import { dayIn, monthShort, numberFormatter, yearOf } from '../../base/shared.ts';
-import { centsTo } from '../../base/total.ts';
 import type { Dec, Time } from '../../plug.ts';
 import type {
   LabCheck,
@@ -20,7 +20,6 @@ import type {
   LabVerdict,
 } from '../../plug/lab.ts';
 
-const inCents = (of: Dec): Dec => round(of, 2, 'half-up');
 const withDollar = (said: string): string => (/^[+−-]/.test(said) ? `${said[0]}$${said.slice(1)}` : `$${said}`);
 /** Whole dollars from ten on, cents below: "$214", "$3.20". */
 export const dollars = (of: Dec, plus = false): string =>
@@ -30,7 +29,7 @@ export const exact = (of: Dec, plus = true): string => withDollar(money(of, { pl
 export const pct = (of: Dec, places = 1, plus = true): string => `${money(of, { places, plus })}%`;
 /** The colour of an amount goes with the figure that is written: what reads "$0.00" has none. */
 export const toneOf = (of: Dec): '' | 'up' | 'down' => {
-  const s = sign(round(of, 2, 'half-up'));
+  const s = sign(nearest(of));
   return s > 0 ? 'up' : s < 0 ? 'down' : '';
 };
 /** The lab counts whole days as they are in UTC, so they have one name for everybody, wherever they are. */
@@ -50,11 +49,11 @@ export const dayAmong = (first: Time, last: Time): ((at: Time) => string) =>
  * somebody who adds them up, otherwise all three in the cents of the cost table, which always do.
  */
 function amountsIn(r: Pick<LabResult, 'net' | 'gross'>): (of: Dec) => string {
-  const [made, left, took] = [inCents(r.gross), inCents(r.net), costsOf(r)] as const,
+  const [made, left, took] = [nearest(r.gross), nearest(r.net), costsOf(r)] as const,
     whole = (of: Dec): Dec => round(of, 0, 'half-up'),
     small = [made, left, took].some((x) => !isZero(x) && cmp(abs(x), '10') < 0),
     places = !small && cmp(sub(whole(made), whole(left)), whole(took)) === 0 ? 0 : 2;
-  return (of) => withDollar(money(abs(inCents(of)), { places }));
+  return (of) => withDollar(money(abs(nearest(of)), { places }));
 }
 /** What the lab holds against a gain, in the words its headline begins with: whoever reads only the first words has read the doubt. */
 const DOUBT: Readonly<Record<Exclude<LabVerdict, 'nothing_against_it'>, string>> = {
@@ -72,7 +71,7 @@ const DOUBT: Readonly<Record<Exclude<LabVerdict, 'nothing_against_it'>, string>>
  */
 export function answerOf(r: Pick<LabResult, 'net' | 'gross' | 'start' | 'trades' | 'trust'>): readonly [string, string, string] {
   if (r.trades === 0) return ['This idea', 'never traded', 'on any of these days.'];
-  const s = sign(round(r.net, 2, 'half-up')),
+  const s = sign(nearest(r.net)),
     costs = !isReal(r) ? 'without real costs' : checkOf(r, 'funding') ? 'after the costs we know' : 'after costs',
     made = `${s < 0 ? 'lost' : 'made'} ${s === 0 ? 'nothing' : amountsIn(r)(r.net)}`,
     of = `${s < 0 ? 'of' : 'on'} ${asNamed(r.start)}`,
@@ -154,18 +153,18 @@ export function missedWords({ skipped, trades, list }: Pick<LabResult, 'skipped'
   return why ? `${more}: ${why}.` : `${more}.`;
 }
 /** All costs together, in the cents between "Before any cost" and "What is left" as those two are written. */
-export const costsOf = (r: Pick<LabResult, 'net' | 'gross'>): Dec => sub(inCents(r.gross), inCents(r.net));
+export const costsOf = (r: Pick<LabResult, 'net' | 'gross'>): Dec => sub(nearest(r.gross), nearest(r.net));
 /** An idea keeps its words on another coin, so where they don't name the coin it was tested on, that stands beside them: "Buy BTC …" on ETH. */
 export const onCoin = (words: string, coin: string): string => (coinIn(words, [coin]) === coin ? '' : ` on ${coin}`);
 /** What doing nothing would have done: every answer is measured against it. */
 export function heldWords(held: Dec, name: string, /** The question before it says "holding" already. */ asked = false): string {
-  const s = sign(round(held, 2, 'half-up'));
+  const s = sign(nearest(held));
   return `${asked ? `${name} alone` : `Just holding ${name}`} would have ${s === 0 ? 'made nothing' : `${s < 0 ? 'lost' : 'made'} ${dollars(abs(held))}`}.`;
 }
 /** Where the result came from: the idea, or its costs. */
 export function whyWords(r: Pick<LabResult, 'net' | 'gross' | 'trades'>): string | null {
   if (r.trades === 0) return null;
-  const before = sign(round(r.gross, 2, 'half-up')),
+  const before = sign(nearest(r.gross)),
     took = costsOf(r),
     said = amountsIn(r),
     cost = said(took);
@@ -195,7 +194,7 @@ export function startWords(r: Pick<LabResult, 'starts' | 'start' | 'end' | 'skip
       none ? `${figure(none)} had done neither` : null,
     ],
     worst = s.worst ? ` The worst, ${day(s.worst.day)}, had lost ${pct(abs(s.worst.percent), 1, false)}.` : '',
-    [later, ended] = [dollars(inCents(s.endLater)), dollars(inCents(r.end))],
+    [later, ended] = [dollars(nearest(s.endLater)), dollars(nearest(r.end))],
     // Two results that are written the same are never set against each other.
     ends = later === ended ? `would also have ended at ${ended}` : `would have ended at ${later}, not ${ended}`;
   return `Begun ${s.days} days later, the same ${asNamed(r.start)} ${ends}. Of ${figure(s.all)} days to begin on, ${after.filter(Boolean).join(', ')}.${worst}${overlap}`;

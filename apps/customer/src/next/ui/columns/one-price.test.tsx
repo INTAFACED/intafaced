@@ -102,10 +102,10 @@ async function drawn<T>(page: JSX.Element, read: (box: HTMLElement) => T): Promi
 test.each<[string, JSX.Element]>([
   ['laptop', <GlassHome under={false} dock={null} />],
   ['phone', <PhoneHome under={false} />],
-])('%s: "Comes next" writes the stop and the target of a trade as "Open trades" does', async (_, home) => {
+])('%s: "Upcoming" writes the stop and the target of a trade as "Open positions" does', async (_, home) => {
   const [open, next] = await drawn(home, (box) => [
-    [...box.querySelectorAll('[aria-label="Open trades"] .track small')].map((x) => x.textContent),
-    [...box.querySelectorAll('[aria-label="Comes next"] .soon .name small, [aria-label="Comes next"] .thin em')].map((x) => x.textContent),
+    [...box.querySelectorAll('[aria-label="Open positions"] .track small')].map((x) => x.textContent),
+    [...box.querySelectorAll('[aria-label="Upcoming"] .soon .name small, [aria-label="Upcoming"] .thin em')].map((x) => x.textContent),
   ]);
   expect(open).toEqual(['59.090', '61.500']);
   expect(next).toEqual([...open!, '58.00012']);
@@ -115,7 +115,7 @@ test.each<[string, JSX.Element]>([
 test.each<[string, JSX.Element]>([
   ['computer', <NextIs />],
   ['column', <Next />],
-])('%s: the page "What comes next" writes them the same way', async (_, page) => {
+])('%s: the page "Upcoming" writes them the same way', async (_, page) => {
   const text = await drawn(page, (box) => box.textContent);
   for (const price of ['59.090', '61.500', '58.00012']) expect(text).toContain(price);
 });

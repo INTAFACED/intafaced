@@ -155,7 +155,7 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
       await onePerson(tx, userId);
       await oneAtATime(tx, wallet);
       const [ward, whose, latest, refused] = await Promise.all([
-        allowed(tx, app, { userId, but: { wallet, nonces } }),
+        allowed(tx, app, { userId, wallet, nonces }),
         owned(tx, wallet),
         proven(tx),
         tx<Refused[]>`SELECT key, code FROM refused WHERE room = ${room} AND key IN ${tx(keys)}`,
@@ -235,7 +235,8 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
       await sleep(CATCHES_UP_MS);
       continue;
     }
-    if ('no' in said) throw no(said.no, said.no === 'money.over_day' ? ` ${leftOf(said.ward)} dollars are left of it.` : '');
+    if ('no' in said)
+      throw no(said.no, said.no === 'money.over_day' ? ` ${leftOf({ ...said.ward, counted: said.ward.all })} dollars are left of it.` : '');
     const promises = kept(said.rows).map((one) => promiseOf(one, seen.now));
     return { promises: keys.flatMap((key) => promises.find((one) => one.key === key) ?? []) };
   }

@@ -112,7 +112,7 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
               >
                 {units(pos.size)} {m.base}
               </Pair>
-              <Pair name="Open P&L">
+              <Pair name="Unrealized PnL">
                 <b className={tone(madeInCents(pos))}>{cash(madeInCents(pos), true)}</b>
               </Pair>
               <Pair name="Entry">{price(pos.entry, m)}</Pair>
@@ -123,7 +123,7 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
               </Pair>
               {pos.room != null && <Pair name="Distance">{pct(pos.room, 1, false)}</Pair>}
               <Pair name={stopCap(pos.side)}>{stop?.full ? price(stop.trigger, m) : stop?.status}</Pair>
-              <Pair name="Target">{target?.full ? price(target.trigger, m) : target?.status}</Pair>
+              <Pair name="Take profit">{target?.full ? price(target.trigger, m) : target?.status}</Pair>
             </div>
           ) : (
             <small>No open {m.base} position</small>
@@ -307,7 +307,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
   const exitLabel = (what: 'stop' | 'target') => {
     const fromNow = !own && aheadAt(v, what) !== null;
     const basis = fromNow ? ' from now' : !part && v?.effect === 'adds' ? ' from entry' : '';
-    const word = what === 'stop' ? stopNoun(guarded) : 'target';
+    const word = what === 'stop' ? stopNoun(guarded) : 'take profit';
     return <span aria-label={`Estimated profit or loss${basis} if filled at the ${word}`}>{`At ${word}${basis}`}</span>;
   };
   const smaller =
@@ -428,7 +428,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
       ),
     });
   t.targets.fields.forEach((_, i) => {
-    const name = `Target ${i + 1}`;
+    const name = `Take profit ${i + 1}`;
     if (!selected)
       exits.push({
         kind: name,
@@ -441,10 +441,10 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
   if (!t.spread && !selected && t.targetEnabled && t.targets.fields.length === 0)
     exits.push({
       kind: 'target',
-      name: 'Target',
+      name: 'Take profit',
       up: side === 'long',
       set: t.targetTo,
-      field: <Field label="Target price" step={step(t.targetValue)} value={t.targetValue} change={t.targetTo} {...watches(m)} />,
+      field: <Field label="Take profit price" step={step(t.targetValue)} value={t.targetValue} change={t.targetTo} {...watches(m)} />,
     });
   // Without a stop their own usual one is offered, where there is none on the position either: that one goes along in the review.
   const { limit, instruction } = useDeskEvents(seat ?? ''),
@@ -937,13 +937,13 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
                   // Its distances stand there at once, without a press on the field. Another ticket may be open: only this one's field is meant.
                   const ticket = e.currentTarget.closest('.ticket');
                   requestAnimationFrame(() => {
-                    const input = ticket?.querySelector<HTMLInputElement>('[data-label="Target price"] input');
+                    const input = ticket?.querySelector<HTMLInputElement>('[data-label="Take profit price"] input');
                     input?.focus();
                     input?.select();
                   });
                 }}
               >
-                {t.targetEnabled ? '− Target' : '+ Target'}
+                {t.targetEnabled ? '− Take profit' : '+ Take profit'}
               </button>
             )}
             {!selected && t.targets.offered && !t.targets.full && (
@@ -1142,7 +1142,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           <div className="estimate sizing">
             <Pair name="Available">{gets(t.free)}</Pair>
             {pos && (
-              <Pair name="Open P&L">
+              <Pair name="Unrealized PnL">
                 <span className={tone(madeInCents(pos))}>{cash(madeInCents(pos), true)}</span>
               </Pair>
             )}
