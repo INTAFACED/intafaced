@@ -3,6 +3,8 @@
  * rounding goes against the person: what they pay goes up, what reaches them goes down.
  */
 import { div, mul } from '@intafaced/money-math';
+import { centsDown, centsUp } from '../../base/cents.ts';
+import { money } from '../../base/format.ts';
 import { marketFeeRate } from '@intafaced/venue-contracts';
 import { add, compare, dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
 import type { ConvertPair, ConvertQuote } from '../../../features/trade/venue-convert-api';
@@ -143,12 +145,8 @@ export const upTo = (value: Scaled, step: string): Scaled => {
 };
 
 /** Money in cents: what is paid is never shown smaller than it is, and what arrives never larger. */
-const inCents = (value: Scaled): string => {
-  const [whole = '0', fraction = ''] = shown(str(value)).split('.');
-  return `${whole}.${fraction.padEnd(2, '0')}`;
-};
-export const paysCents = (value: Scaled): string => inCents(upTo(value, '0.01'));
-export const getsCents = (value: Scaled): string => inCents(downTo(value, '0.01'));
+export const paysCents = (value: Scaled): string => money(str(centsUp(value)));
+export const getsCents = (value: Scaled): string => money(str(centsDown(value)));
 
 /** What it would do now. Null: too little is known to say. */
 export function estimate(side: CoinSide, size: Scaled, around: Around): Figures | null {

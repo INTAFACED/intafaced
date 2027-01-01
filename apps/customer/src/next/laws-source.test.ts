@@ -897,10 +897,10 @@ live/lab/shape.ts
   .stop → loss ×2 | atStop.usd
   .stopPercent → stop
   .takeProfitPercent → target
-  .to → test.to | heldBack.to
+  .to → heldBack.to
   .underMs → loss
   .until → to ×2 | test.to | heldBack.to
-  .usd → usd | oneIn20.usd | loss
+  .usd → usd ×2 | oneIn20.usd | loss
   .venueFeeBps → fee
   =row → loss
 live/last-picture.ts
@@ -920,7 +920,7 @@ live/lines/day.ts
   , past the # limit you set. Closing s → most
   , past the # limit you set. No new tr → most
   =billsSum → add#0:billsSum | add#1:amount
-  =cents → round·2·half-up | abs#0:lost
+  =cents → abs#0:lost
   =had → add#0:worth | add#1:lostToday
   =lost → today.lost | today
   =lostToday → today.lost | today
@@ -1534,7 +1534,7 @@ live/money/have.ts
   together() filter#0 → amount
 live/money/index.ts
   .all → total
-  .amount → total | sub#0:amount | sub#1:fee | worth | amount ×4
+  .amount → total | sub#0:amount | sub#1:fee | amount ×5 | worth ×2
   .apart → value | amount
   .buysCoins → free | value ×2
   .change → change24h
@@ -1549,7 +1549,7 @@ live/money/index.ts
   .price → mark
   .separateDollars → amount
   .stays → value
-  .takes → amount ×3 | add#0:asked | add#1:fee.value | add#1:fee
+  .takes → amount ×4 | add#0:asked | add#1:fee.value | add#1:fee
   .value → value ×3
   .words → symbol ×2 | remaining
   .worth → value
@@ -1743,7 +1743,7 @@ live/money/past.ts
   =isSame → moved ×2 | price ×2 | told ×2 | amount ×2 | from ×2
   =last → value
   =lay → add#0:then | add#1:by
-  =left → cents | sub#0:dollars | sub#1:worth | sub#1:made
+  =left → sub#0:dollars | sub#1:worth | sub#1:made
   =made → sub#0:worth | sub#1:worth
   =names → each ×2
   =others → sub#0:sum | sub#1:coins | add#1:fees
@@ -3369,7 +3369,7 @@ live/replay.ts
   =wait → min#1:POLL_MS
   takeOver() → add#0:onProgress
 live/rest/fees.ts
-  .amount → add#0:cents | add#1:over | cents | amount
+  .amount → amount
   .fee → cost
   =exact → fee
   =fees → exact
@@ -3930,7 +3930,7 @@ live/rooms/borrow/index.ts
   .now → mayLeave | data.value
   .price → price
   .room → room
-  =amount → add#0:owed | amount
+  =amount → add#0:owed | add#1:CENT
   =intent → data.value
   =openNow → value.open | value
   =owed → owed

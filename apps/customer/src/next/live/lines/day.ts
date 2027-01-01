@@ -9,8 +9,9 @@
  */
 import { wholeOf } from '../../base/aside.ts';
 import { suggestDayLimit } from '../../base/day-limit.ts';
-import { abs, add, cmp, div, isDec, round, sign } from '../../base/dec.ts';
-import { clock, money } from '../../base/format.ts';
+import { abs, add, cmp, div, isDec, sign } from '../../base/dec.ts';
+import { nearest, noLess, usd as inDollars } from '../../base/cents.ts';
+import { clock } from '../../base/format.ts';
 import { opensAt } from '../../base/reviews.ts';
 import type { Dec, Draft, Known, Time } from '../../plug.ts';
 import type { Facts, Line } from '../../plug/lines.ts';
@@ -38,14 +39,10 @@ function dayKeyOf(now: Time): string {
 }
 
 /** Format a positive dollar figure cleanly: "$300" for whole dollars, "$12.50" when cents matter. */
-function usd(amount: Dec): string {
-  const up = cmp(amount, '0') > 0 && cmp(amount, '0.01') < 0 ? '0.01' : round(abs(amount), 2, 'ceil');
-  const whole = round(up, 0, 'floor') === round(up, 0, 'ceil');
-  return `$${money(up, { places: whole ? 0 : 2 })}`;
-}
+const usd = (amount: Dec): string => inDollars(noLess(abs(amount)), { bare: true });
 
-/** What was lost has happened, so it is rounded the ordinary way (`base/dollars.ts`), as "in 24h" beside it is. Only a limit is rounded up. */
-const cents = (lost: Dec): Dec => round(abs(lost), 2, 'half-up');
+/** What was lost has happened, so it is rounded the ordinary way (`base/cents.ts`), as "in 24h" beside it is. Only a limit is rounded up. */
+const cents = (lost: Dec): Dec => nearest(abs(lost));
 
 /** Closing, protecting, or cancelling always works and is never slowed or scolded by a daily limit line. */
 const isWayOut = (draft: Draft | null | undefined): boolean =>

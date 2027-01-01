@@ -9,8 +9,8 @@ import { behindEach, worthBehind } from '../../base/aside.ts';
 import { shrinkButton, tightenButton } from '../../base/command/shared-words.ts';
 import { coverAll, coverOf, shareCovered, type Cover } from '../../base/cover.ts';
 import { abs, cmp, isDec, mul, round, sign, sub } from '../../base/dec.ts';
+import { noLess, usd as inDollars } from '../../base/cents.ts';
 import { waitingSize } from '../../base/distance.ts';
-import { money } from '../../base/format.ts';
 import { stopAway } from '../../base/offer.ts';
 import { stopAction, stopNoun } from '../../base/stop-words.ts';
 import { usualStop } from '../../base/usual-stop.ts';
@@ -27,11 +27,7 @@ const coinOf = (market: MarketId, markets: readonly Market[] | null): string =>
   markets?.find((m) => m.id === market)?.base ?? market.split(':').pop()!.split('-')[0]!;
 
 /** Format a positive dollar figure cleanly: "$1,140" for whole dollars, "$99.56" when cents matter. */
-function usd(amount: Dec): string {
-  const up = cmp(amount, '0') > 0 && cmp(amount, '0.01') < 0 ? '0.01' : round(abs(amount), 2, 'ceil');
-  const whole = round(up, 0, 'floor') === round(up, 0, 'ceil');
-  return `$${money(up, { places: whole ? 0 : 2 })}`;
-}
+const usd = (amount: Dec): string => inDollars(noLess(abs(amount)), { bare: true });
 
 /** Whether a candidate stop price lies on the losing side of mark and before liquidation (when known). */
 function stopIsSafe(pos: Position, stop: Dec): boolean {

@@ -2,6 +2,7 @@
 import { expect, it } from 'vitest';
 import {
   CENT,
+  eachAt,
   centsDown,
   centsNear,
   centsTo,
@@ -78,6 +79,8 @@ it('writes an amount with its sign before the dollar, and never cuts a cent that
     '$100.10',
     '$0.10',
   ]);
+  // one coin under a dollar keeps its digits: to the cent it would cost nothing
+  expect(['64250.129', '1', '0.004321', '0.00000001234'].map(eachAt)).toEqual(['64250.13', '1', '0.004321', '0.00000001']);
   expect(usd('1299.6', { places: 0 })).toBe('$1,300');
   expect([hundredths('2.345', 'floor'), percentOf('0.02345', 'ceil'), percentOf('0.02345', 'floor')]).toEqual(['2.34', '2.35', '2.34']);
 });

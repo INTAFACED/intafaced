@@ -1,5 +1,6 @@
 /** What a person types to buy or sell a coin, turned into the one draft that our service can carry out, or into why it can't. */
 import { div, mul } from '@intafaced/money-math';
+import { centsDown } from '../../base/cents.ts';
 import { add, compare, dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
 import type { ConvertPair, ConvertPairs } from '../../../features/trade/venue-convert-api';
 import type { Problem } from '../../plug';
@@ -194,7 +195,7 @@ function buy(typed: Typed, facts: AskFacts): Swap {
   if (dollars <= ZERO) {
     // Said above.
   } else if (amount !== null && give && amount > dollars) {
-    const fits = { fits: str(downTo(dollars, '0.01')) };
+    const fits = { fits: str(centsDown(dollars)) };
     problems.push(apart('size', amount, fits) ?? stop('size', free, fits));
   } else if (size > most) {
     const costs = mul(size, limit, 'ceil');

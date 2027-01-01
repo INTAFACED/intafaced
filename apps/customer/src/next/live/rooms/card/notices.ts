@@ -1,5 +1,5 @@
 import { cmp, isDec } from '../../../base/dec.ts';
-import { money } from '../../../base/format.ts';
+import { usd } from '../../../base/cents.ts';
 import type { CardNotice } from '../../../plug/rooms/card.ts';
 
 type Detail = Pick<CardNotice, 'state' | 'repair' | 'description'>;
@@ -98,7 +98,7 @@ export function explainNotices(rows: readonly Event[], frozen: boolean): CardNot
 }
 export function why(reason?: string, waiting?: string): string {
   const unpaid = waiting !== undefined && isDec(waiting) && cmp(waiting, '0') > 0;
-  return words(reason) + (unpaid ? ` $${money(waiting)} for bills isn’t set aside yet, so a purchase can still use it.` : '');
+  return words(reason) + (unpaid ? ` ${usd(waiting)} for bills isn’t set aside yet, so a purchase can still use it.` : '');
 }
 function words(reason?: string): string {
   switch (reason) {
