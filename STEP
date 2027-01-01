@@ -1,8 +1,5 @@
-const o = await kit.another('laptop', 'second');
-globalThis.__second = o;
-print('second: ' + Object.keys(o).join(' ') + ' ' + Object.keys(o.who).join(' ') + ' handle ' + (o.who.handle ?? o.who.name));
+const { execFileSync } = await import('node:child_process');
+print(execFileSync('bash',['-c','tail -3 /tmp/rust-build.log']).toString());
 await page.bringToFront();
-await page.getByRole('button', { name: 'Pay', exact: true }).first().click();
-await page.waitForTimeout(1500);
-await t.snap('pay');
-print((await page.locator('[role=dialog]').last().innerText().catch(() => page.locator('body').innerText())).slice(0, 1800));
+await t.snap('home2');
+print((await page.locator('main.desk').innerText()).slice(0,1500));
