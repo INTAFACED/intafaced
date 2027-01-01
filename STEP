@@ -1,9 +1,8 @@
-const h = page.getByRole('button', { name: 'Hold to buy' });
-const bb = await h.boundingBox(); await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(12000); await t.snap('wbought');
-const r = (await kit.squash(page.locator('[role=dialog]').last())).slice(-600);
+const ph = (await open('phone')).page;
 const o = new URL(page.url()).origin;
-await page.goto(o + '/money'); await page.waitForTimeout(5000); await t.snap('money-after');
-const s = await kit.squash(page.locator('body'));
-const i = s.search(/Month by month/i);
-return { r, m: s.slice(i-700, i+700), c: /Correction/i.test(s) };
+await ph.goto(o + '/money'); await ph.waitForTimeout(6000); await (await open('phone')).snap('ph-money');
+let s = await kit.squash(ph.locator('body'));
+const r = ph.getByRole('button', { name: /Recent transfers|Transfers/ });
+let tr = '';
+if (await r.count()) { await r.first().click(); await ph.waitForTimeout(3000); await (await open('phone')).snap('ph-transfers'); tr = await kit.squash(ph.locator('body')); }
+return { s: s.slice(-1200), tr: tr.slice(-1200), c: /Correction/i.test(s + tr), p: (await kit.pressable(ph)).slice(0,900) };
