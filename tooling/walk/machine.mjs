@@ -5,7 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { X509Certificate, createECDH, createHash } from 'node:crypto';
 import { cpSync, globSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
-import https from 'node:https';
+import http2 from 'node:http2';
 import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -96,6 +96,8 @@ async function rooms(state, sha) {
 
 /** An iPhone trusts a server only with this word in its paper. */
 const PHONE_CERT = ['-addext', 'extendedKeyUsage=serverAuth'];
+/** What a server says of its own connection only. HTTP/2 refuses an answer that carries one. */
+const OF_ONE_LINE = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade']);
 /** Stands where the beta's front stands: TLS under the public names, on this machine only. */
 async function door(ports, beside, phone) {
   const dir = path.join(process.env.RUNNER_TEMP, 'door');
@@ -126,18 +128,24 @@ async function door(ports, beside, phone) {
       'x-forwarded-proto': 'https',
     };
   };
-  const server = https.createServer({ key: readFileSync(key), cert: readFileSync(cert) }, async (req, res) => {
+  // People reach the beta over HTTP/2, and after a cut of the line a browser behaves otherwise over that than over HTTP/1.1. Sockets still come over 1.1.
+  const server = http2.createSecureServer({ key: readFileSync(key), cert: readFileSync(cert), allowHTTP1: true }, async (req, res) => {
+    for (const name of Object.keys(req.headers)) {
+      if (!name.startsWith(':')) continue;
+      if (name === ':authority') req.headers.host ??= req.headers[name];
+      delete req.headers[name];
+    }
     const page = req.headers.host !== kit.HOST && (beside[req.headers.host] ?? (() => ({ why: 'Nothing stands under this name here.' })));
     const { port, why } = page ? await page() : { port: ports.customer };
     if (why) return void res.writeHead(502, { 'content-type': 'text/plain' }).end(why);
     const up = http.request(
       { host: '127.0.0.1', port, method: req.method, path: req.url, headers: page ? besideHeaders(req) : headers(req, false) },
       (from) => {
-        res.writeHead(from.statusCode, from.headers);
+        res.writeHead(from.statusCode, Object.fromEntries(Object.entries(from.headers).filter(([name]) => !OF_ONE_LINE.has(name))));
         from.pipe(res);
       },
     );
-    up.on('error', () => (res.headersSent ? res.destroy() : res.writeHead(502).end('the app does not answer')));
+    up.on('error', () => (res.headersSent ? (res.stream ?? res).destroy() : res.writeHead(502).end('the app does not answer')));
     res.on('close', () => up.destroy());
     req.pipe(up);
   });
