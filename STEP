@@ -1,4 +1,14 @@
 t = await open('phone'); const ph = t.page;
-const read = p => p.evaluate(() => ({ e: JSON.parse(localStorage.getItem('standin') || '{}').endpoint, o: localStorage.getItem('intafaced:push-device-owner') }));
-const a = await read(page), b = await read(ph);
-return { sameAddress: a.e === b.e, sameOwnerRecord: a.o === b.o, laptopHas: !!a.e };
+await ph.evaluate(() => localStorage.removeItem('standin'));
+await ph.reload(); await ph.waitForTimeout(9000);
+const cut = async () => { const s = await ph.locator('body').innerText(); const i = s.indexOf('On this device'); return s.slice(i, s.indexOf('In the app', i)); };
+const before = await cut();
+const had = (await kit.phone()).length;
+await ph.getByRole('button', { name: /^Alerts on this device/ }).click();
+await ph.waitForTimeout(16000);
+if (await ph.getByRole('textbox', { name: /verification code/ }).count()) {
+  const code = (await kit.phone()).filter(m => m.kind === 'notify.channel.verify').at(-1).body.match(/\b\d{6}\b/)[0];
+  const box = ph.getByRole('textbox', { name: /verification code/ }); await box.fill(code); await box.press('Enter'); await ph.waitForTimeout(6000);
+}
+await t.snap('p-both');
+return { before, after: await cut(), newMessages: (await kit.phone()).length - had };
