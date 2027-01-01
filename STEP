@@ -1,0 +1,7 @@
+await t.out(500);
+await page.goto('https://app.local-test.invalid/money');
+await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Pay', exact: true }).first().click();
+await page.waitForTimeout(2000);
+print((await page.evaluate(() => document.body.innerText)).slice(-2500));
+await t.snap('pay-room');
