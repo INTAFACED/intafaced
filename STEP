@@ -1,6 +1,0 @@
-await page.getByRole('option',{name:'Same morning as last time'}).click(); await page.waitForTimeout(1500);
-await page.keyboard.press('Enter'); await page.waitForTimeout(6000);
-await t.snap('zq-same-morning');
-const a = (await page.locator('body').innerText()).split('Your morning').pop().slice(0,700);
-const p = await open('phone'), pg = p.page; await pg.reload(); await pg.waitForTimeout(8000);
-return { a, phonePh: await pg.getByRole('combobox',{name:'Search or say what to do'}).first().getAttribute('placeholder') };

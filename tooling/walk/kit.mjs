@@ -10,7 +10,9 @@ import { everyday } from './steps.mjs';
 export const ZONE = 'local-test.invalid';
 export const HOST = `app.${ZONE}`;
 /** The name a page beside the app has here. */
-export const nameHere = (text) => text.replaceAll('.intafaced.com', `.${ZONE}`);
+/** Where the pretend web shop stands. */
+export const WEB_SHOP = 'http://127.0.0.1:8099';
+export const nameHere = (text) => text.replaceAll('beta.intafaced.com', HOST).replaceAll('.intafaced.com', `.${ZONE}`);
 export const PUBLIC = `https://${HOST}`;
 export const LONG = 60_000;
 export const SIZES = {
@@ -36,6 +38,37 @@ export const room = async (name) => {
   const stands = await page();
   return stands.port ?? fail(stands.why);
 };
+
+let shopping = null;
+/**
+ * A real WordPress with WooCommerce and our plugin beside the app, with three things to buy for dollars. Its owner signs in at `/wp-admin` with
+ * `owner` and `password`. The plugin still has to be connected, as a seller does it. Takes about half a minute, and ends with the machine.
+ * `browser` is for the shop and whoever buys there: the walk's own draws only the pages it opened itself.
+ */
+export const webShop = () =>
+  (shopping ??= (async () => {
+    // Ubuntu lets its MySQL write only into the machine's own folder.
+    execFileSync('sudo', ['sh', '-c', 'apparmor_parser -R /etc/apparmor.d/usr.sbin.mysqld || true'], { stdio: 'ignore' });
+    const shop = await import(path.resolve('services/svc-get-paid/woocommerce/test/shop.mjs'));
+    const stands = await shop.startShop({ port: Number(new URL(WEB_SHOP).port), app: { host: HOST, door: here.door } });
+    for (const [name, price] of [
+      ['Coffee beans, 250 g', '19.90'],
+      ['Ceramic cup', '24.00'],
+      ['Gift card', '50.00'],
+    ])
+      await shop.addProduct(stands, { name, price });
+    const { chromium } = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test');
+    const browser = await chromium.launch({
+      args: [
+        `--host-resolver-rules=MAP *.${ZONE}:443 ${here.door}`,
+        `--ignore-certificate-errors-spki-list=${here.spki}`,
+        '--font-render-hinting=none',
+      ],
+    });
+    const { walk } = await import(path.resolve('services/svc-get-paid/woocommerce/test/walk.mjs'));
+    const stand = { url: stands.url, browser, password: 'test-only-password', order: (id) => shop.readOrder(stands, id), log: stands.log };
+    return { ...stand, walk: (person) => walk({ ...person, shop: stand, out: here.out }) };
+  })());
 
 const LEFT_OUT = '(left out)';
 const HEADERS = String.raw`(?:proxy-)?authorization|(?:set-)?cookie|x-[\w-]*(?:key|token|secret|auth|session)[\w-]*`;
