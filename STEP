@@ -1,6 +1,1 @@
-const txt=async(q,s='body')=>(await q.locator(s).first().innerText()).replace(/\s+/g,' ');
-await page.setViewportSize({width:1440,height:900});await page.goto('/money');await page.waitForTimeout(8000);print((await txt(page)).slice(0,500));
-const cut=()=>page.evaluate(()=>[...document.querySelectorAll('.m-pair b, .m-keys span, .m-keys button')].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+1).map(e=>e.textContent+' '+e.scrollWidth+'>'+e.clientWidth));
-print('CUT at 1440x900',await cut());print(await t.snap('1440'));
-for(const [w,h] of [[1710,980],[1366,900]]){await page.setViewportSize({width:w,height:h});await page.waitForTimeout(1500);print('CUT at',w,h,await cut());}
-await page.setViewportSize({width:1440,height:900});await page.evaluate(()=>{const b=document.querySelector('.m-pair .savings .v-head strong');if(b)b.textContent='$12,345.67';});await page.waitForTimeout(500);print('CUT with $12,345.67',await cut());print(await t.snap('1440-much'));
+print(await page.evaluate(()=>[...document.querySelectorAll('.m-pair .aparts')].map(a=>{const w=(s)=>{const e=a.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect(),c=getComputedStyle(e);return [s,Math.round(r.x),Math.round(r.width),'pad',c.paddingInline,'gap',c.gap,'mi',c.marginInline];};return [w('.pane')??Math.round(a.getBoundingClientRect().width),w('.v-head'),w('.v-head > button'),w('.v-head > button > :first-child'),w('.v-head b'),w('.v-head strong')];})));
