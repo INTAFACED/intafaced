@@ -1,5 +1,7 @@
 const p = t.page;
-await p.goto('https://desks.local-test.invalid/');
-await p.waitForTimeout(3000);
-await t.snap('desk-1');
-print((await p.locator('body').innerText()).slice(0, 1500));
+print(await p.evaluate(() => fetch('/v1/config').then((r) => r.json())));
+await p.getByText('Group', { exact: true }).first().click();
+await p.waitForTimeout(1500);
+await t.snap('desk-2');
+print((await p.locator('body').innerText()).slice(0, 900));
+print(await p.evaluate(() => [...document.querySelectorAll('button,input,a')].map((x) => `${x.tagName} ${x.textContent || x.getAttribute('aria-label') || x.placeholder}`.slice(0, 70))));
