@@ -192,6 +192,8 @@ export interface PayNow {
   keeps?: { left: Dec; words: string };
   /** The network its dollars lie on. Those on another one can't be paid by name. */
   chainId?: number;
+  /** An address is paid the same way, without the network's coin. Left out: only who has a name here. */
+  addresses?: true;
   /** Why nothing can go now. Null: it can. */
   off: string | null;
   /** Its links aren't switched on, so the screen doesn't offer one. */

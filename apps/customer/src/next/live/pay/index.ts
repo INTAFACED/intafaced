@@ -500,6 +500,8 @@ export function createPay(deps: PayDeps): Pay {
       ...asSaved(joins(get)),
       ...((dec(held) ?? ZERO) > ZERO ? { promised: held } : {}),
       chainId: s.chainId,
+      // A wallet that somebody brought pays an address by itself (`moves/sending`).
+      ...(s.addresses && !deps.asksThem() ? { addresses: true as const } : {}),
       off: !get(deps.runs)
         ? AWAY
         : s.service === 'off'

@@ -41,7 +41,9 @@ const STAYS = 4000;
 /** Beside a time there is room for a sum and no more: then only the whole sentence names the network. */
 const costs = (w: Road, byName: boolean): string =>
   byName
-    ? 'free by name'
+    ? w.weSend
+      ? 'free'
+      : 'free by name'
     : w.fee === null
       ? 'cost ?'
       : !isZero(w.fee)
@@ -56,7 +58,8 @@ const shut = (w: Road): boolean => !!w.off && w.most !== null && cmp(w.most, '0'
 function sentence(w: Road, byName: boolean): [string, string] {
   if (w.off) return ['', w.off.words];
   // Whoever is paid by their name gets all of it, and we pay the network. Only an address outside costs what the network takes.
-  if (byName) return ['Paying somebody by name', 'is free. To an address it costs only the network’s own fee'];
+  if (byName)
+    return ['Paying somebody by name', `is free.${w.weSend ? ' So is an address' : ' To an address it costs only the network’s own fee'}`];
   const what =
       w.from === 'outside'
         ? 'Bringing money in'
