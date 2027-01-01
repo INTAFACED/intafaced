@@ -1,6 +1,14 @@
-const p = await home('phone');
-await p.ask('what can hurt me');
-await p.page.waitForTimeout(2500);
-await p.snap('limit-ask-phone');
-const a = await p.page.locator('body').innerText();
-return a.split('\n').filter((l) => /stop loss|Unsure|can’t|jump|liquidation/i.test(l)).slice(0,12);
+// fresh laptop page without the in-page edits: Money and Activity
+const n = await page.context().newPage();
+await n.goto(page.url());
+await n.waitForTimeout(6000);
+await n.getByRole('button', { name: 'Trading account', exact: true }).click().catch(()=>{});
+await n.waitForTimeout(800);
+const menu = (await n.locator('body').innerText()).slice(0, 600);
+await n.keyboard.press('Escape');
+await t.go('/money');
+await page.waitForTimeout(4000);
+await t.snap('money');
+const money = (await page.locator('body').innerText()).slice(0, 2500);
+await n.close();
+return {menu, money};
