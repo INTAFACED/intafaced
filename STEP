@@ -1,5 +1,5 @@
-const p = t.page;
+globalThis.ph = await open('phone'); const p = globalThis.ph.page; await p.waitForTimeout(4000);
 await p.getByRole('button', { name: 'Pay', exact: true }).click(); await p.waitForTimeout(3000);
-await t.snap('ph-pay-open');
+await globalThis.ph.snap('ph-pay-open');
 const a = await p.locator('body').innerText();
-return { s: a.slice(-700), inputs: await p.locator('input:visible').evaluateAll(x => x.map(e => e.placeholder)), btns: (await p.getByRole('button').allInnerTexts()).slice(-20) };
+return { s: a.slice(-500), inputs: await p.locator('input:visible').evaluateAll(x => x.map(e => e.placeholder)), btns: (await p.getByRole('button').allInnerTexts()).slice(-20) };
