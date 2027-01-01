@@ -1,0 +1,25 @@
+const a = await kit.another('laptop', 'walked');
+const say = async (x, label) => {
+  const text = await kit.squash(x.page.locator('main, [role=main]').first());
+  print(label + ': ' + (text || (await kit.squash(x.page.locator('body')))).slice(-1500));
+};
+await kit.go(a.page, '/my/limits');
+await a.page.getByText(/Your card goes on with/).waitFor({ timeout: 30000 });
+await say(a, 'open, laptop');
+await kit.go(a.page, '/uc/account');
+await a.page.getByRole('button', { name: /^Freeze everything/ }).click({ timeout: 30000 });
+await a.page.getByRole('textbox', { name: /^Your password/ }).fill(a.who.password, { timeout: 30000 });
+await a.page.getByRole('button', { name: /^Hold to freeze/ }).click({ delay: 1500, timeout: 15000 });
+await a.page.getByText(/Your account is frozen/).first().waitFor({ timeout: 30000 });
+await kit.signIn(a, a.who);
+for (const size of ['laptop', 'phone']) {
+  const x = size === 'laptop' ? a : await kit.sameAt('phone', a, a.who, { shotName: (n) => `walked-phone-${n}.webp` });
+  await kit.go(x.page, '/my/limits');
+  await x.page.getByText(/Your account is frozen/).first().waitFor({ timeout: 30000 });
+  await kit.wait(1500);
+  await say(x, 'frozen, ' + size);
+  const note = x.page.getByText(/brought yourself can still/);
+  await note.scrollIntoViewIfNeeded();
+  await kit.wait(500);
+  print(await x.snap('limits-frozen'));
+}
