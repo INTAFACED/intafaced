@@ -1,6 +1,6 @@
 /** "Can I afford this?": every figure is TEST money. */
 import { expect, it } from 'vitest';
-import type { Bill, Danger, Draft, DraftImpact, Position, Preview } from '../plug.ts';
+import type { Bill, Danger, Draft, DraftImpact, Exit, Position, Preview } from '../plug.ts';
 import { afford, type AffordFacts } from './afford.ts';
 
 const partial = <T>(some: Partial<T>): T => some as T,
@@ -8,7 +8,16 @@ const partial = <T>(some: Partial<T>): T => some as T,
   day = (n: number): number => Date.UTC(2026, 11, 31 + n),
   long = partial<Draft>({ do: 'open', market: 'BTC-PERP', side: 'long' }),
   opens = partial<Preview>({ effect: 'opens', ifStop: '-99.2', ownAt: { stop: '98', target: null } }),
-  trade = (market: string): Position => partial<Position>({ market, side: 'long' }),
+  trade = (market: string): Position =>
+    partial<Position>({
+      market,
+      side: 'long',
+      size: '1',
+      mark: '100',
+      profit: '0',
+      guardsRead: 'known',
+      stop: partial<Exit>({ orderId: market, trigger: '90', result: null, open: null }),
+    }),
   costs = (market: string, cost: string | null, kind: Danger['kind'] = 'stop'): Danger =>
     partial<Danger>({ kind, market, cost, words: '' }),
   bill = (name: string, amount: string, days: number, locked = false): Bill => ({

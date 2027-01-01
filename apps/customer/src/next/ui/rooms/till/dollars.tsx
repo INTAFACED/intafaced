@@ -6,7 +6,7 @@ import type { PayItem } from '../../../plug/pay.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import { useSpeech } from '../../../speech/speech.ts';
 import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
-import { SpeechSwitch } from '../../../speech/speaks.tsx';
+import { SpeechSwitch } from '../../../speech/switch.tsx';
 import { usePay } from '../../pay/here.ts';
 import { dayOf, nothingMoved, stateOf, withOf } from '../../pay/words.ts';
 import { canUse, Sum } from '../family.tsx';

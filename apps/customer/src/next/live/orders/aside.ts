@@ -49,7 +49,7 @@ export function behindMarket(now: VenueAccountSummary, symbol: string): Money {
 
 /** The account's own figures, with what is open and what waits in it. */
 export interface Held {
-  readonly summary: Pick<Money, 'asset' | 'equity' | 'free' | 'usedMargin' | 'heldAt' | 'whole' | 'part'> | null;
+  readonly summary: Pick<Money, 'asset' | 'equity' | 'free' | 'withdrawable' | 'usedMargin' | 'heldAt' | 'whole' | 'part'> | null;
   readonly orders: readonly VenueOrder[];
   readonly positions: readonly VenuePosition[];
   readonly status: { readonly venue: Pick<VenueUp['venue'], 'practice'> };
@@ -133,13 +133,35 @@ function sideIn(symbol: string, side: Side, held: Held): Span | null {
   const trade = held.positions.find((one) => one.symbol === symbol);
   return trade && own.every((o) => opposes(o, trade.side)) ? [ZERO, sumOf(own.map((o) => inFull(o, trade.leverageBps, held)))] : null;
 }
+/**
+ * External: an order that only closes needs no margin, but Hyperliquid reckons it with all it was sent with. Once that is more than twice what is still
+ * open it holds margin: what a new order on its side would then need, less what the exchange says it holds too little (`heldAt`, and `heldApart` in
+ * `venue-hyperliquid`). Zero: none of them is that large. Null: it isn't known.
+ */
+function exitsHold(symbol: string, held: Held, beside: Scaled): Scaled | null {
+  const trade = held.positions.find((one) => one.symbol === symbol);
+  if (!trade) return ZERO;
+  const here = held.orders.filter((o) => o.symbol === symbol && !o.trigger && (o.side === 'buy') === (trade.side === 'short'));
+  const exits = here.filter((o) => o.reduceOnly).map((o) => ({ sent: dec(o.sentAmount ?? o.amount)!, price: dec(o.price)! }));
+  const [size, mark, margin] = [dec(trade.size)!, dec(trade.markPrice), dec(trade.margin)];
+  if (sumOf(exits.map(({ sent }) => sent)) <= 2n * size) return ZERO;
+  const own = trade.marginMode === 'isolated' ? dec(trade.unrealisedPnl) : ZERO;
+  const apart = held.summary?.heldAt?.find((one) => one.symbol === symbol && one.side !== undefined);
+  const more = apart ? dec(apart.heldMore) : ZERO;
+  if (here.length > exits.length || mark === null || margin === null || own === null || more === null) return null;
+  const by = (worth: Scaled): Scaled => (worth * 10_000n) / BigInt(trade.leverageBps);
+  const needs = by(sumOf(exits.map(({ sent, price }) => times(sent, price)))) - by(times(size, mark)) - add(margin, own);
+  return larger(sub(larger(needs, beside), more), ZERO);
+}
 /** What the orders in one market keep together. */
 function keptIn(symbol: string, held: Held): Scaled | null {
   if (addsUp(held, symbol)) return total(held.orders.filter((o) => o.symbol === symbol).map((o) => keptBy(o, held)));
   const [buys, sells] = [sideIn(symbol, 'buy', held), sideIn(symbol, 'sell', held)];
   if (!buys || !sells) return null;
-  const [least, most] = [larger(buys[0], sells[0]), larger(buys[1], sells[1])];
-  // One that only closes needs no margin. What an exchange lists for it all the same, as for the fee of a stop, stands beside both sides.
+  const exits = exitsHold(symbol, held, larger(buys[0], sells[0]));
+  if (exits === null) return null;
+  const [least, most] = [larger(larger(buys[0], sells[0]), exits), larger(larger(buys[1], sells[1]), exits)];
+  // What an exchange lists for one that only closes, as for the fee of a stop, stands beside both sides.
   const closing = total(held.orders.filter((o) => o.symbol === symbol && !opens(o)).map((o) => keptBy(o, held)));
   return least === most && closing !== null ? add(least, closing) : null;
 }
@@ -260,7 +282,11 @@ export function setAside(held: Held): string | null {
  * orders need, for it goes on holding what an order was placed with after the market's highest leverage was lowered.
  */
 export function asideShown(held: Held): string | null {
-  const [all, most] = [dec(setAside(held)), held.summary && mostAside(held.summary, dec(held.summary.usedMargin), held)];
+  const { summary } = held;
+  if (!summary) return setAside(held);
+  // Where it doesn't say what an order may use, it still says what may leave, of its own list. All the rest is held.
+  const free = summary.free ?? (summary.part ? null : summary.withdrawable);
+  const [all, most] = [dec(setAside(held)), mostAside({ equity: summary.equity, free }, dec(summary.usedMargin), held)];
   return all === null ? null : str(most !== null && all > most ? most : all);
 }
 
