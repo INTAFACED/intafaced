@@ -10,8 +10,9 @@ export type Extra = { k: 'close'; id: string; market: MarketId; share?: string }
 export type Any = Page | Extra;
 /** `asked`: the words of the comparison the page was chosen from. */
 export type Open = (page: Any | null, at?: number, fromId?: number, asked?: string) => void;
-/** Whether the phone's form for a coin can hold what a sentence said of it. It counts dollars to pay and coins to sell: anything else would be left out in silence. */
-export const fills = (p: Page): boolean => p.k === 'pay' || (p.k === 'swap' && !!(p.amount || p.at) && (!p.amount || isDec(p.amount)));
+/** Reuse the parsed alert price for review, never to set an alert. Payments count dollars and sales count coins. */
+export const fills = (p: Page): boolean =>
+  p.k === 'pay' || (p.k === 'alert' && !!p.at && isDec(p.at)) || (p.k === 'swap' && !!(p.amount || p.at) && (!p.amount || isDec(p.amount)));
 /** "Buy me some bitcoin": the coin is named and no number is, so its form opens and asks how much. A number it couldn't read would be left out in silence.
  * `asks`: it was other money than dollars, and the form says so. */
 export const asksMuch = (f: { deed: string; page: Page; asks?: true }, text: string): boolean =>
