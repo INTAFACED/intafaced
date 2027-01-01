@@ -1,10 +1,10 @@
-await P.page.goto('https://app.local-test.invalid/uc/account?kept=protect');
-await P.page.waitForTimeout(8000);
-await P.page.getByRole('button', { name: /^Everyday wallet/ }).last().click();
-await P.page.waitForTimeout(3000);
-await P.snap('rename-open');
-const pick = async () => (await P.page.locator('body').innerText()).split('Protected money\n').slice(-1)[0].replace(/0x[0-9a-fA-F]{4,}/g, '0x…');
-const s = (await pick()).split('Everyday wallet\n').slice(-1)[0].slice(0, 600);
-const inputs = await P.page.locator('input:visible').evaluateAll((e) => e.map((i) => (i.getAttribute('aria-label') || i.placeholder) + '=' + (i.value ? 'filled' : '')));
-const btns = await P.page.getByRole('button').filter({ visible: true }).allInnerTexts();
-return { s, inputs, btns: btns.slice(-12).map((x) => x.replace(/\n/g, ' ').slice(0, 50)) };
+await P.page.getByRole('button', { name: /^Use / }).last().click();
+await P.page.waitForTimeout(2000);
+const rv = P.page.getByRole('button', { name: 'Review', exact: true }); if (await rv.count()) { await rv.last().click(); await P.page.waitForTimeout(3000); }
+const h = P.page.getByRole('button', { name: /^Hold/ }).last(); const label = await h.innerText();
+const b1 = (await P.page.locator('body').innerText()).split('Action\n').slice(-1)[0].slice(0, 300).replace(/0x[0-9a-fA-F]{4,}/g, '0x…');
+await hold(P, /^Hold/);
+await P.page.waitForTimeout(22000);
+await P.snap('renamed');
+const b2 = (await P.page.locator('body').innerText()).split('Protected money\n').slice(-1)[0].replace(/0x[0-9a-fA-F]{4,}/g, '0x…');
+return { label, b1, after: b2.slice(0, 700) };
