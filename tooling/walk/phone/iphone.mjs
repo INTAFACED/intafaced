@@ -230,8 +230,8 @@ export async function iphone({ say }) {
             { type: 'pause', duration: 60 },
             { type: 'pointerUp' },
           ]);
-        // It is told longer than it is drawn: what lies below the screen can't be touched.
-        const [list] = await hand('POST', '/elements', { using: 'class name', value: 'XCUIElementTypeCollectionView' });
+        // The list says how long it is; what stands around it says how much of it is drawn. It opens over the field or under it.
+        const [list] = await hand('POST', '/elements', { using: 'xpath', value: '//XCUIElementTypeCollectionView/..' });
         if (!list) {
           if (i > 5) fail('iOS shows no list to choose from');
           await wait(500);
@@ -239,8 +239,8 @@ export async function iphone({ say }) {
         }
         const box = await hand('GET', `/element/${Object.values(list)[0]}/rect`);
         const x = box.x + box.width / 2;
-        // Further down lies Safari's bar: a finger that starts there opens its tabs.
-        const foot = Math.min(box.y + box.height, height - 110) - 80;
+        // A finger beside the list would close it, and one on Safari's bar opens the tabs.
+        const foot = Math.min(box.y + box.height - 30, height - 130);
         await touch([move(x, foot), { type: 'pointerDown' }, move(x, box.y + 40, 250), { type: 'pointerUp' }]);
         await wait(500);
       }
