@@ -37,6 +37,7 @@ async function open(has: string, bank: Partial<BankPart> = {}, home: Partial<Ban
         },
         ...{ orders, ...home },
       }),
+      savedPart: async () => null,
       save: async () => ({ match: 'exact', id: 'flat' }),
       quote: async (payee, minor) => ({
         ...{ payee, minor, fee: '0', debit: minor, currency: 'USD' },
@@ -135,6 +136,57 @@ it('pays an invoice without a due day now, and offers no later day for it', asyn
   expect(fromWallet.mock.calls[0]![0]).toMatchObject({ reference: 'WATER-9', firstMs: 'now' });
   expect(fromWallet.mock.calls[0]![0]).not.toHaveProperty('invoiceDueDay');
   page.end();
+});
+
+// Catches: a receipt that says the wallet paid a bill of which a part came out of savings, or says so before anybody could look.
+it('names on the receipt what came out of savings, and only the sum while that can’t be read', async () => {
+  const before = { orders: [{ ...order('one', 'arrived'), dueMs: String(Date.now() - 60_000) }] };
+  for (const [savedPart, says, never] of [
+    [async () => '10.55', ['From your wallet · $149.45', 'From savings · $10.55'], /· \$160\.00/],
+    [async () => null, ['From your wallet · $160.00'], /From savings/],
+    [async () => Promise.reject(new Error('unread')), ['Total · $160.00'], /From (your wallet|savings)/],
+  ] as const) {
+    const page = await open('200', { savedPart }, before, {}, ''),
+      receipt = page.host.querySelector('.inv-block[role=status]')!.textContent;
+    for (const words of says) expect(receipt).toContain(words);
+    expect(receipt).not.toMatch(never);
+    page.end();
+  }
+});
+
+// Catches: savings that are empty after a bill which took $10.55 out of them, with no word of it before the yes.
+it('says before the hold what savings move to the wallet right after it, and nothing where they move nothing', async () => {
+  const bill = BILL.replace('160.00', '110.55'),
+    quote: BankPart['quote'] = async (payee, minor) => ({
+      ...{ payee, minor, fee: '0', debit: minor, currency: 'USD' },
+      preview: { atMs: String(Date.now()), perDollar: '100', nowLeft: '1000', dayLeft: '5000', missing: '11055', wallet: PARTNER },
+    }),
+    keeps = { to: '100', least: '10' };
+  for (const [most, saved, refills, moves] of [
+    // All that is left in savings, because it is less than they keep in the wallet.
+    ['152.24', '52.24', keeps, '$41.69'],
+    // The whole of what they keep, and the rest goes on earning.
+    ['600', '500', keeps, '$100.00'],
+    // Less than savings ever move by themselves.
+    ['112', '12', keeps, null],
+    // They keep nothing there.
+    ['152.24', '52.24', { to: '0', least: '10' }, null],
+    // Nobody has said that they do.
+    ['152.24', '52.24', undefined, null],
+  ] as const) {
+    const page = await open(
+        most,
+        { quote },
+        { onlyWallet: true },
+        { saved, beside: true, savings: 'on', ...(refills ? { refills } : {}) },
+        bill,
+      ),
+      text = page.host.textContent;
+    expect(text).toContain('From savings$10.55');
+    if (moves === null) expect(text).not.toContain('Savings then move');
+    else expect(text).toContain(`Savings then move ${moves} to your wallet, because you keep $100.00 there.`);
+    page.end();
+  }
 });
 
 // Catches: an empty form after a reload, on which somebody pays the invoice a second time that their wallet has just paid.

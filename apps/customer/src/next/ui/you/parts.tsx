@@ -121,7 +121,7 @@ export function Stranger(): JSX.Element | null {
     <div className="y-far">
       <header>
         <span>
-          <h2>If someone else gets in</h2>
+          <h2>If someone else has</h2>
           <span className="y-key" aria-hidden>
             <i className="got" /> Yes <i /> No <i className="held" /> Blocked here
           </span>

@@ -197,7 +197,8 @@ export function nextOnHyperliquid(name, open) {
     await clear(key);
     return { privateKey: venue.key, owner: key.address.toLowerCase() };
   }
-  const anyone = `0x${'0'.repeat(39)}1`;
+  // The one address the venue's budget counts for nobody. Any other is a second person there, and halves the trader's share.
+  const anyone = `0x${'0'.repeat(40)}`;
   const listed = async (symbol) => (await venueRecord(anyone, '/markets')).value.find((one) => one.symbol === symbol);
   const best = async (symbol) => (await venueRecord(anyone, '/best-prices', { symbol })).value;
 

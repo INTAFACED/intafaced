@@ -13,12 +13,29 @@ export default {
   'You stopped payments from your wallet, so nothing goes out of it.':
     'Detuviste los pagos desde tu billetera, así que no sale nada de ella.',
   '{cash} in Spending, {cash2} in your wallet': '{cash} en Spending, {cash2} en tu billetera',
-  'Your limit for {n} hours is used up.': 'Ya usaste tu límite de {n} horas.',
   'All of it is in your wallet': 'Todo está en tu billetera',
-  'Your limit for {n} hours keeps the rest for now.': 'Tu límite de {n} horas retiene el resto por ahora.',
-  'Your limit for {n} hours keeps the rest.': 'Tu límite de {n} horas retiene el resto.',
-  'Your limit for {n} hours keeps the rest until {clock}.': 'Tu límite de {n} horas retiene el resto hasta las {clock}.',
-  '{cash} more can go from {clock}.': 'Pueden salir {cash} más desde las {clock}.',
+  'Your limit for {n} hours holds back {cash} for now.': 'Tu límite de {n} horas retiene {cash} por ahora.',
+  'Your limit for {n} hours holds back {cash}.': 'Tu límite de {n} horas retiene {cash}.',
+  'Your limit for {n} hours holds back {cash} until {clock}.': 'Tu límite de {n} horas retiene {cash} hasta las {clock}.',
+  'Your limit for {n} hours holds back {cash} until tomorrow {clock}.': 'Tu límite de {n} horas retiene {cash} hasta mañana a las {clock}.',
+  'Your limit for {n} hours holds back {cash} until {day}, {clock}.': 'Tu límite de {n} horas retiene {cash} hasta el {day}, {clock}.',
+  '{cash} of it can go from {clock}.': 'De ahí pueden salir {cash} desde las {clock}.',
+  '{cash} of it can go from tomorrow {clock}.': 'De ahí pueden salir {cash} desde mañana a las {clock}.',
+  '{cash} of it can go from {day}, {clock}.': 'De ahí pueden salir {cash} desde el {day}, {clock}.',
+  'By {clock} it is {cash}.': 'Para las {clock} son {cash}.',
+  'By tomorrow {clock} it is {cash}.': 'Para mañana a las {clock} son {cash}.',
+  'By {day}, {clock} it is {cash}.': 'Para el {day}, {clock} son {cash}.',
+  'Your limit is {cash} in {n} hours, so {cash2} has to wait.': 'Tu límite es de {cash} en {n} horas, así que {cash2} tienen que esperar.',
+  'A signed payment counts until its signature runs out, and {n} hours more.':
+    'Un pago firmado cuenta hasta que vence su firma, y {n} horas más.',
+  'Your limit lets {cash} go now, and {cash2} more from {clock}.': 'Tu límite deja salir {cash} ahora, y {cash2} más desde las {clock}.',
+  'Your limit lets {cash} go now, and {cash2} more from tomorrow {clock}.':
+    'Tu límite deja salir {cash} ahora, y {cash2} más desde mañana a las {clock}.',
+  'Your limit lets {cash} go now, and {cash2} more from {day}, {clock}.':
+    'Tu límite deja salir {cash} ahora, y {cash2} más desde el {day}, {clock}.',
+  'It lets {cash} from {clock}.': 'Deja salir {cash} desde las {clock}.',
+  'It lets {cash} from tomorrow {clock}.': 'Deja salir {cash} desde mañana a las {clock}.',
+  'It lets {cash} from {day}, {clock}.': 'Deja salir {cash} desde el {day}, {clock}.',
   'Payments are down.': 'Los pagos no funcionan ahora.',
   '{cash} for the next month': '{cash} para el próximo mes',
   '{cash} and 1 {coin}, and {n} {coin2} to pay the network in it': '{cash} y 1 {coin}, y {n} {coin2} para pagar la red ahí',
@@ -505,8 +522,8 @@ export default {
   'Existing members {a}': 'Miembros existentes {a}',
   'Fee included {a}{b}': 'Comisión incluida {a}{b}',
   'Fell at most': 'Cayó como máximo',
-  'Find one simple idea for {coin}, test it with {cash} and {cash2} a trade, and prepare a run for one week that stops after losing {cash3}.':
-    'Busca una idea simple para {coin}, pruébala con {cash} y {cash2} por operación, y prepara una ejecución de una semana que se detenga tras perder {cash3}.',
+  'Find one simple idea for {coin}, test it with {cash} and {cash2} a trade, and prepare a run until this connection ends that stops after losing {cash3}.':
+    'Busca una idea simple para {coin}, pruébala con {cash} y {cash2} por operación, y prepara una ejecución hasta que termine esta conexión, que se detenga tras perder {cash3}.',
   'Finding your invite': 'Buscando tu invitación',
   'Finish the open review below first.': 'Termina primero la revisión abierta aquí abajo.',
   'First {n} friends sign, {n2} have. Then nothing leaves for {n3} days. Then it is yours.':
@@ -659,8 +676,6 @@ export default {
   'It isn’t stopped yet. Try again in a moment.': 'Todavía no se ha detenido. Inténtalo de nuevo en un momento.',
   'It isn’t switched on here yet.': 'Aquí todavía no está activado.',
   'It made {cash} after costs.': 'Ganó {cash} después de costos.',
-  'It may have been paid already. The bank is checking. Don’t pay it a second time.':
-    'Puede que ya se haya pagado. El banco lo está comprobando. No lo pagues otra vez.',
   'It may have gone out.': 'Puede que haya salido.',
   'It never traded.': 'Nunca operó.',
   'It trades on': 'Opera en',

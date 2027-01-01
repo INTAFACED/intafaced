@@ -116,6 +116,7 @@ import { Rungs } from './parts/Ladder';
 import { Card, Window } from './card';
 import { begun, NO_TRAILS, sameTrail, trailShown, validTrail } from '../../base/trail.ts';
 import { useTrail } from '../../base/use-trail.ts';
+import { useResized } from '../../base/use-resized.ts';
 import { Affords } from '../columns/afford.tsx';
 import { TargetResults, TargetRow, TargetsLeft } from './parts/Targets';
 import { TrailField, TrailPicks } from './parts/TrailField';
@@ -323,6 +324,7 @@ const opening = (d: Draft): d is Opens => d.do === 'open' || d.do === 'ladder';
 type Exits = Partial<Pick<Opens, 'stop' | 'cover' | 'size'>>;
 function Confirm({
   sealed,
+  resized,
   send,
   busy,
   says,
@@ -337,6 +339,7 @@ function Confirm({
   /** Where it is, while it is on its way. */
   says: (now: number) => string;
   sealed: Reviewed;
+  /** Its size went with the price since it was read first. Only said: nothing waits for it. */ resized: string | null;
   send: (onStart: () => void) => void;
   busy: boolean;
   /** Asks for the same order with another stop or a smaller size. */ instead: (change: Exits) => void;
@@ -589,6 +592,7 @@ function Confirm({
           {dollars(change)}
         </p>
       ))}
+      {resized && <p>{resized}</p>}
       <p className="statement" ref={said} tabIndex={-1}>
         {details?.title ?? summary?.title ?? dollars(reviewLine(sealed))}
       </p>
@@ -1910,10 +1914,16 @@ export function Review({
     return () => window.removeEventListener('keydown', on);
   }, []);
   const [revision, revise] = useState(0),
-    /** Counts the orders that were asked for in the place of this one: each is a page of its own. */ [other, others] = useState(0);
+    /** Counts the orders that were asked for in the place of this one: each is a page of its own. */ [other, others] = useState(0),
+    /** Counts what was asked for anew after an answer: nothing of before is compared with it. */ [turn, anew] = useState(0);
   /** How long the last review took, and the one that stood here before it was read again. */
   const lasted = useRef(0),
     was = useRef<{ is: Reviewed; until: number } | null>(null);
+  const sizeMoved = useResized(
+    sealed && !('refused' in sealed) ? sealed : null,
+    'market' in draft && draft.market ? base(draft.market) : '',
+    turn,
+  );
   const activeDraft = sealed && !('refused' in sealed) ? sealed.draft : draft;
   const quoteMarket = 'market' in activeDraft ? activeDraft.market : null;
   const quoteSource = useMemo<Live<Quote>>(() => (quoteMarket ? p.quote(quoteMarket) : NOT_YET), [p, quoteMarket]);
@@ -2055,6 +2065,7 @@ export function Review({
   function again() {
     lock.current = false;
     result(null);
+    anew((i) => i + 1);
     refresh();
   }
   async function send(onStart: () => void) {
@@ -2222,6 +2233,7 @@ export function Review({
           turning={turning}
           no={no}
           sealed={sealed}
+          resized={sizeMoved}
           send={send}
           busy={busy}
           says={says}

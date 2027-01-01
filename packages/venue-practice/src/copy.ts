@@ -138,7 +138,7 @@ export function writeCopy(
     else if (OWNABLE.has(token) && amount > ZERO) own.set(token, amount);
     else left.push({ what: 'coin', name: names.get(token) ?? String(token), side: null, size: amount, worth, why: 'not_here' });
   }
-  if (real.money === 'with loans') {
+  if (real.money === 'with loans' || dollars < ZERO) {
     // There the coins stand behind the loan and the positions. Here only dollars do, so as many coins are sold as both need.
     const byWorth = [...own].sort(([a, x], [b, y]) => compare(worthOf(b, y) ?? ZERO, worthOf(a, x) ?? ZERO));
     for (const [token, amount] of byWorth) {

@@ -134,7 +134,7 @@ function StopOne({ how, again }: { how: Stop; again: () => void }): JSX.Element 
         if (!answer || !('ok' in answer)) throw new Error(answer?.words ?? 'It isn’t stopped yet. Try again in a moment.');
       } else if (how.of === 'bill') {
         const answer = await plug.editPayday?.(how.edit);
-        if (answer && typeof answer === 'object') return tell('It was paid before this.');
+        if (answer && typeof answer === 'object') return tell('It was already paid.');
         if (answer !== true && answer !== 'releasing' && answer !== 'frozen')
           throw new Error('It isn’t stopped yet. Try again in a moment.');
       } else {
@@ -200,8 +200,8 @@ function PayOrNot({
         );
       if (answer === 'day') throw new Error('That is more than today’s limit leaves. Try again tomorrow, or take the money back.');
       if (answer !== true) throw new Error('No sure answer came. Look at this bill again before you pay it another way.');
-      const back = home ? 'Going back to your wallet' : 'Going back to Spending',
-        words = action === 'release' ? back : later ? 'It goes out after its waiting day' : 'Being paid';
+      const back = home ? 'Returning to your wallet' : 'Returning to Spending',
+        words = action === 'release' ? back : later ? 'Sent after the one-day wait' : 'Being paid';
       tell(words);
       answered?.(words);
       again();
@@ -217,7 +217,7 @@ function PayOrNot({
       {one.bad ? <small role="alert">{one.bad}</small> : null}
       {sure ? (
         <>
-          <small>{sure === 'resume' ? `Pay ${short(bill.amount)} for ${bill.name}?` : 'Not pay it at all?'}</small>
+          <small>{sure === 'resume' ? `Pay ${short(bill.amount)} for ${bill.name}?` : 'Cancel this payment?'}</small>
           <button type="button" className="press quiet small" disabled={!!one.busy} onClick={() => ask(null)}>
             No
           </button>
@@ -231,7 +231,7 @@ function PayOrNot({
             Take it back
           </button>
           <button type="button" className="press quiet small" disabled={!to} onClick={() => ask('resume')}>
-            {to ? 'Pay now' : 'Reading who gets it'}
+            {to ? 'Pay now' : 'Reading the recipient'}
           </button>
         </>
       )}
@@ -293,14 +293,14 @@ const Lines = ({
 };
 const Waits = ({ of }: { of: Left & { again(): void } }): JSX.Element | null => (
   <Lines
-    title="Waits for its day"
+    title="Scheduled"
     of={of.waits}
     again={of.again}
-    {...(of.waits.some((x) => x.stop) && { under: 'Not yours, or not wanted any more? Stop it before you open your account.' })}
+    {...(of.waits.some((x) => x.stop) && { under: 'Not yours, or no longer wanted? Stop it before you unfreeze.' })}
   />
 );
 const Unread = ({ of }: { of: readonly string[] }): JSX.Element | null =>
-  of.length ? <p className="y-say y-unread">We couldn’t check {listed(of)}, so something may be missing here. We keep asking.</p> : null;
+  of.length ? <p className="y-say y-unread">We couldn’t check {listed(of)}, so this list may be incomplete. We keep checking.</p> : null;
 
 /** Before the press: only what it can't stop. They read it while they still wonder whether to press. `all`: it also stops protected money on the network. */
 export function CantStop({ all }: { all: boolean }): JSX.Element | null {
@@ -308,7 +308,7 @@ export function CantStop({ all }: { all: boolean }): JSX.Element | null {
     runs = every.filter((one) => !(all && one.ends));
   return runs.length || unread.length ? (
     <div className="y-left-over" role="status">
-      <Lines title="This goes on, also after a freeze" of={runs} />
+      <Lines title="Still active after a freeze" of={runs} />
       <Unread of={unread} />
     </div>
   ) : null;
@@ -342,7 +342,7 @@ export function WhatIsLeft({
           </p>
         ) : null}
         <Lines
-          title={asks === 1 ? 'You decide this' : 'You decide these'}
+          title={asks === 1 ? 'Your decision' : 'Your decisions'}
           of={left.decide}
           again={left.again}
           answered={({ id, face, name, at }, more) => keep((all) => [...all.filter((x) => x.id !== id), { id, face, name, at, more }])}
@@ -357,19 +357,19 @@ export function WhatIsLeft({
         <h3>Stopped</h3>
         <p className="y-say">
           {words[0]!.toUpperCase()}
-          {words.slice(1)}. Nobody can start one, you neither.
+          {words.slice(1)}. None can be started, not even by you.
         </p>
       </section>
-      <Lines title="Still going on" of={left.runs} />
-      <Lines title={asks === 1 ? 'You decide this' : 'You decide these'} of={left.decide} stops={left.again} phone={phone} />
+      <Lines title="Still active" of={left.runs} />
+      <Lines title={asks === 1 ? 'Your decision' : 'Your decisions'} of={left.decide} stops={left.again} phone={phone} />
       <Waits of={left} />
       <Unread of={left.unread} />
       {left.bankAway ? (
         <p className="y-say">The bank is unavailable. Bank payments show their last known status.</p>
       ) : left.loading ? (
-        <p className="y-say">Checking what else may still be on its way.</p>
+        <p className="y-say">Checking for other pending items.</p>
       ) : !left.runs.length && !asks && !left.unread.length ? (
-        <p className="y-say">Nothing else is on its way.</p>
+        <p className="y-say">Nothing else pending.</p>
       ) : null}
     </div>
   );
@@ -379,7 +379,7 @@ export function BeforeOpening(): JSX.Element | null {
   const left = useLeft('frozen');
   return left.waits.length || left.decide.length || left.unread.length ? (
     <div className="y-left-over">
-      <Lines title={left.decide.length === 1 ? 'You decide this' : 'You decide these'} of={left.decide} stops={left.again} />
+      <Lines title={left.decide.length === 1 ? 'Your decision' : 'Your decisions'} of={left.decide} stops={left.again} />
       <Waits of={left} />
       <Unread of={left.unread} />
     </div>

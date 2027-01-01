@@ -456,7 +456,7 @@ it.each([false, true])(
   },
 );
 
-it.each([false, true])('shares Lab and Stop what trades by itself under availability and watching restrictions (phone: %s)', (phone) => {
+it.each([false, true])('shares Lab and Stop automated trading under availability and watching restrictions (phone: %s)', (phone) => {
   let rooms: ReturnType<NonNullable<Plug['nextDoor']>['read']> = { is: 'known', value: [{ name: 'lab' }], at: 0 };
   const lab = {} as NonNullable<Plug['lab']>,
     alone = {} as NonNullable<Plug['alone']>,
@@ -481,7 +481,7 @@ it.each([false, true])('shares Lab and Stop what trades by itself under availabi
   expect(c.read().rows.some((r) => r.id === 'place:lab')).toBe(false);
   c.type('stop everything');
   const aloneRow = c.read().rows[0];
-  expect(aloneRow).toMatchObject({ id: 'place:alone', title: 'Stop what trades by itself' });
+  expect(aloneRow).toMatchObject({ id: 'place:alone', title: 'Stop automated trading' });
   expect(lead(aloneRow)).toBeNull();
   expect(aloneAsked.read()).toBe(before);
   c.run(aloneRow!);

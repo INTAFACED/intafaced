@@ -161,7 +161,7 @@ receive():Promise<Receiving>;
  schedule(plan:BankPlan):Promise<BankOrder>;
  /** A shop or a bill, paid straight from their own wallet: it signs once, and the dollars wait in our contract until the other side has its money. Done as soon as it is signed. */
  fromWallet(plan:BankPlan,read:WalletRead):Promise<void>;
- /** What of such a payment came out of savings. Null: nothing did, or nobody can say right now. */
+ /** What of such a payment came out of savings. Null: nothing did. It throws while nobody can say. */
  savedPart(planId:string):Promise<string|null>;
  cancel(planId:string):Promise<BankOrder[]>;
  skipMonth?(planId:string,orderId:string):Promise<BankOrder[]>;
