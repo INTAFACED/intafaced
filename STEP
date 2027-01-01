@@ -1,3 +1,7 @@
-t = await home('phone'); page = t.page ?? page; await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/^Withdraw/}).first().click().catch((e)=>print(e.message.slice(0,200))); await page.waitForTimeout(1200);
-print((await page.locator('.sh-body').last().innerText()).replace(/\n+/g,' | ').slice(0,500)); await t.snap('p1-withdraw');
+await t.go('/money'); await page.waitForTimeout(2000); await t.snap('p0-money');
+const w = page.getByRole('button',{name:/Withdraw/}); print('withdraw presses '+await w.count()); await w.first().click({timeout:5000}).catch((e)=>print(e.message.slice(0,100))); await page.waitForTimeout(1200);
+const say = async (n) => print(n+' '+(await page.locator('.sh-body, .sheet').last().innerText({timeout:4000})).replace(/\n+/g,' | ').slice(0,420));
+await say('1'); await t.snap('p1-withdraw');
+await page.getByRole('button',{name:'An address',exact:true}).click({timeout:5000}); await page.waitForTimeout(1000); await say('2'); await t.snap('p2-address');
+await page.locator('input[placeholder="0x…"]').last().fill('0x52908400098527886E0F7030069857D2E4169EE7'); await page.getByRole('button',{name:'Go on'}).click({timeout:5000}); await page.waitForTimeout(1000);
+await page.getByLabel('Amount').last().fill('75').catch((e)=>print(e.message.slice(0,200))); await page.waitForTimeout(900); await say('3'); await t.snap('p3-send');
