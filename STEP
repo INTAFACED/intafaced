@@ -1,0 +1,40 @@
+await t.go('/money');
+const pane = page.getByRole('region', { name: 'Move, send, add', exact: true });
+await page.getByRole('tab', { name: /^(Move|Withdraw)$/ }).click();
+await page.getByRole('radiogroup', { name: 'From', exact: true }).getByRole('radio', { name: 'Trading', exact: true }).click();
+await page.getByRole('radiogroup', { name: 'To', exact: true }).getByRole('radio', { name: 'Spending', exact: true }).click();
+await pane.getByRole('textbox', { name: /^Amount/ }).fill('92.48');
+await pane.getByRole('button', { name: /^Review\b/ }).click();
+const hold = page.getByRole('button', { name: /^Hold to move/ }).last();
+await hold.waitFor(); await hold.click({ delay: 1800 });
+await page.waitForTimeout(25000);
+await t.snap('funded');
+print((await page.locator('body').innerText()).slice(0, 400));
+await page.waitForFunction(() => /Spending\s+Money you pay with\s+\$91\.48/.test(document.body.innerText), null, { timeout: 120000 }).catch(() => print('not seen arriving'));
+
+await page.getByRole('button', { name: 'Your account', exact: true }).filter({ visible: true }).last().click(); await page.waitForTimeout(1500);
+const look = page.getByRole('button', { name: /First look/ }).filter({ visible: true }).first();
+if (!(await look.count())) { await t.snap('you'); print(await page.getByRole('button').filter({ visible: true }).allInnerTexts()); }
+else {
+await look.click(); await page.waitForTimeout(2000);
+const book = page.locator('.ft-alt button').filter({ visible: true }).first();
+await book.waitFor({ timeout: 20000 }).catch(() => print('no book'));
+await t.snap('import');
+if (await book.count()) { await book.click();
+const copy = page.getByRole('button', { name: 'Copy it here', exact: true });
+await copy.waitFor({ timeout: 12000 }).catch(() => print('no question'));
+if (await copy.count()) await copy.click();
+await page.waitForTimeout(6000);
+await t.snap('copied'); print((await page.locator('body').innerText()).slice(0, 500)); } }
+for (const size of ['laptop', 'phone']) {
+  const one = size === 'laptop' ? t : await home('phone');
+  const pg = one.page ?? page;
+  await one.go('/money'); await pg.waitForTimeout(2500); await one.snap('money');
+  const pay = pg.getByRole('button', { name: /^Pay yourself/ }).filter({ visible: true }).first();
+  const summary = pg.locator('summary.pd-start').filter({ visible: true }).first();
+  print(size, 'Spending:', (await pg.locator('body').innerText()).match(/Spending[\s\S]{0,70}/g)?.slice(0, 4).join(' | '));
+  const way = (await pay.count()) ? pay : summary;
+  await way.scrollIntoViewIfNeeded(); await way.click();
+  const three = pg.locator('.pd-three').first(); await three.waitFor({ timeout: 15000 }); await pg.waitForTimeout(2500);
+  print(size, (await three.innerText()).replace(/\s+/g, ' ')); await one.snap('pay-yourself');
+}
