@@ -1,5 +1,11 @@
-await page.goto(page.url()); await page.waitForTimeout(5000);
-for (let i=0;i<3;i++) { try { print((await t.long('SOL', 200, {stop:false})) ?? 'ok'); print(await t.close('SOL')); } catch(e) { print(String(e).slice(0,300)); } }
-try { print(await t.long('ETH', 1000, {stop:false})); } catch(e) { print(String(e).slice(0,300)); }
-try { print(await t.long('BTC', 500, {limit:47000, stop:false})); } catch(e) { print(String(e).slice(0,300)); }
-print(kit.bookLine(await kit.venueBook(user)));
+await page.goto(page.url()); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(9000);
+await t.snap('z-desk');
+await page.keyboard.press('Control+k'); await page.waitForTimeout(1000);
+await page.keyboard.type('what moved most today', {delay:15}); await page.waitForTimeout(1500);
+print(page.url().replace(/0x\w+/g,''));
+const dlg = page.locator('[role=dialog]:visible, [role=listbox]:visible');
+print(await dlg.count());
+print((await page.locator('[role=dialog]:visible').last().innerText()).slice(0,600));
+const opts = page.locator('[role=option]:visible'); print('options', await opts.count()); if (await opts.count()) print(await opts.first().innerText());
+await t.snap('z-desk-search1');
