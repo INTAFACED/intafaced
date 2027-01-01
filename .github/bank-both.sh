@@ -32,8 +32,8 @@ year() { local n=$1 c=/tmp/clock-$1 T=$END; [ -n "${2:-}" ] && T=$(( $(date +%s)
   env LD_PRELOAD=$F FAKETIME_TIMESTAMP_FILE=$c FAKETIME_NO_CACHE=1 FAKETIME_DONT_FAKE_MONOTONIC=1 DONT_FAKE_MONOTONIC=1 node dist/bank/play.js --program $NEW/svc-bank --root $NEW --nats /tmp/nats-server --at-once 1 --scenes 'a year of rent' --from $n --out $O/y$n > $O/y$n/said.txt 2>&1; echo "$n exit $?: $(grep -a 'rent:\|^day\|wrong' $O/y$n/said.txt | head -3 | tr '\n' '|')" >> $O/said.txt; n=$((n+10)); done; }
 sudo apt-get install -y -q faketime > $O/apt.txt 2>&1 || { sudo apt-get update -q >> $O/apt.txt 2>&1; sudo apt-get install -y -q faketime >> $O/apt.txt 2>&1; }
 case $MACHINE in
-1|2) for k in 1501 1512 6532; do year $k once & done; wait;;
+1) for k in 1501 1512 6532; do year $k once & done; wait; for k in 1602 2611 4611; do year $k once & done; wait; for k in 4641 6612 6631; do year $k once & done; wait;;
 esac
-for k in 1 2 3; do year $((MACHINE * 1000 + 600 + k)) & done; wait
+for k in 1 2 3; do year $((MACHINE * 1000 + 700 + k)) & done; wait
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"
