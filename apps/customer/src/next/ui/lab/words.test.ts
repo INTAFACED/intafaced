@@ -67,11 +67,11 @@ it('writes amounts in one answer that come to each other', () => {
     },
     cents = (words: string): bigint[] =>
       [...words.matchAll(/\$([\d,]+)(?:\.(\d\d))?/g)].map(([, whole, part = '00']) => BigInt(whole!.replaceAll(',', '') + part));
-  expect(said('-238.72', '-267.22')).toBe('lost $267.22. It lost $238.72 before any cost, and costs took another $28.50.');
-  expect(said('40.47', '-174.27')).toBe('lost $174.27. The idea itself made $40.47. Costs took $214.74.');
+  expect(said('-238.72', '-267.22')).toBe('lost $267.22. Before costs it lost $238.72. Costs took another $28.50.');
+  expect(said('40.47', '-174.27')).toBe('lost $174.27. Before costs it made $40.47. Costs took $214.74.');
   expect(said('104.4', '10.6')).toBe('made $10.60. Costs took $93.80 of the $104.40 it made.');
   // Whole dollars stay wherever they are right, and a small amount is never lost in them.
-  expect(said('-238.2', '-267.3')).toBe('lost $267. It lost $238 before any cost, and costs took another $29.');
+  expect(said('-238.2', '-267.3')).toBe('lost $267. Before costs it lost $238. Costs took another $29.');
   expect(said('5207.1', '5203.9')).toBe('made $5,203.90. Costs took $3.20 of the $5,207.10 it made.');
   expect(said('15.3', '0.001')).toBe('made nothing. Costs took $15 of the $15 it made.');
   // Every distance to the next dollar and to the next cent, on both sides of nothing and of the ten dollars where cents begin.
@@ -83,7 +83,7 @@ it('writes amounts in one answer that come to each other', () => {
         words = said(at(g), at(g - cost)),
         [left = 0n, ...rest] = cents(words.replace('nothing', '$0')),
         [made, took] = words.includes(' of the $') ? [rest[1]!, rest[0]!] : [rest[0]!, rest[1]!];
-      expect((words.includes('It lost') ? -made : made) - took, `${at(g)} − ${at(cost)}: ${words}`).toBe(
+      expect((words.includes('it lost') ? -made : made) - took, `${at(g)} − ${at(cost)}: ${words}`).toBe(
         words.startsWith('lost') ? -left : left,
       );
       seen++;
@@ -111,13 +111,13 @@ it('begins with the doubt wherever the lab isn’t sure of a gain, and only a su
 
   const few = of('too_little', [known], 14);
   expect(headline(few)).toBe('Too few trades to tell: it would have made $90 on $1,000 after costs.');
-  expect([resultTone(few), openWords(few)]).toEqual(['', 'Only 14 trades: too few to tell skill from luck.']);
+  expect([resultTone(few), openWords(few)]).toEqual(['', 'Only 14 trades: too few to rule out luck.']);
   for (const [verdict, begins] of [
-    ['maybe_luck', 'It may be plain luck: it would have made'],
-    ['fragile', 'It falls apart easily: it would have made'],
+    ['maybe_luck', 'It may be luck: it would have made'],
+    ['fragile', 'Fragile: it would have made'],
     ['failed_held_back', 'It failed its final check: it would have made'],
     ['not_known', 'Nobody can say yet: it would have made'],
-    ['broken', 'This can’t be trusted: it would have made'],
+    ['broken', 'Not reliable: it would have made'],
   ] as const) {
     const one = of(verdict, [known]);
     expect([resultTone(one), headline(one).startsWith(begins)], verdict).toEqual(['', true]);
@@ -245,23 +245,21 @@ it('answers what somebody asks who trusts no test', () => {
     asked = Object.fromEntries(askedOf(test, r, 'Bitcoin', kept, null));
   expect(Object.keys(asked)).toEqual(['Only luck?', 'Just holding?', 'Another start?', 'The worst day?', 'On new days?']);
   expect(asked['Another start?']).toBe(
-    'Begun 30 days later, the same $1,000 would have ended at $970, not $1,300. Of 111 days to begin on, 60 had made money 30 days after, 41 had lost, 10 had done neither. The worst, 3 Jan 2026, had lost 8.3%. They overlap: together they are only 4 separate months.',
+    'Started 30 days later, the same $1,000 would have ended at $970, not $1,300. Of 111 start dates, 60 had made money 30 days after, 41 had lost, 10 had done neither. The worst, 3 Jan 2026, had lost 8.3%. They overlap: together they are only 4 separate months.',
   );
-  expect(asked['The worst day?']).toBe(
-    'On 7 Jan 2026 it was down $31, or 3.1%, in one day. From its highest point it fell 6.0%. The longest way back took 13 days.',
-  );
-  expect(asked['On new days?']).toContain('Nobody knows yet.');
+  expect(asked['The worst day?']).toBe('On 7 Jan 2026 it was down $31, or 3.1%, in one day. Max drawdown 6.0%. Longest recovery 13 days.');
+  expect(asked['On new days?']).toContain('Unknown so far.');
   // Two ends that read the same are never set against each other: "$1,025, not $1,025" (#21282). A dollar apart they are.
   const ends = (endLater: string, end: string): string =>
     startWords({ ...r, end, starts: { days: 30, endLater, all: 111, up: 60, down: 41, worst: null } }, test).split('. Of ')[0]!;
-  expect(ends('1025', '1025')).toBe('Begun 30 days later, the same $1,000 would also have ended at $1,025');
-  expect(ends('1025.31', '1024.72')).toBe('Begun 30 days later, the same $1,000 would also have ended at $1,025');
-  expect(ends('9.999', '10')).toBe('Begun 30 days later, the same $1,000 would also have ended at $10');
-  expect(ends('1024.49', '1025')).toBe('Begun 30 days later, the same $1,000 would have ended at $1,024, not $1,025');
+  expect(ends('1025', '1025')).toBe('Started 30 days later, the same $1,000 would also have ended at $1,025');
+  expect(ends('1025.31', '1024.72')).toBe('Started 30 days later, the same $1,000 would also have ended at $1,025');
+  expect(ends('9.999', '10')).toBe('Started 30 days later, the same $1,000 would also have ended at $10');
+  expect(ends('1024.49', '1025')).toBe('Started 30 days later, the same $1,000 would have ended at $1,024, not $1,025');
   // A test of forty days shows no other start, and one from before the lab looked at days names none.
-  expect(startWords({ ...r, starts: null }, { from, until: from + 41 * DAY })).toBe('Nobody can tell from only 41 days.');
+  expect(startWords({ ...r, starts: null }, { from, until: from + 41 * DAY })).toBe('Not enough data: only 41 days.');
   expect(startWords({ ...r, starts: 'old' }, test)).toBe('This backtest predates the check. Run a new backtest.');
-  expect(worstWords({ ...r, hurts: { ...r.hurts!, day: null } })).toMatch(/^From its highest point/);
+  expect(worstWords({ ...r, hurts: { ...r.hurts!, day: null } })).toMatch(/^Max drawdown/);
   // Used, and it lost there.
   expect(newDaysWords(r, { ...kept, state: 'opened' }, { netPercent: '-2.4' })).toContain('it lost 2.4%');
 });

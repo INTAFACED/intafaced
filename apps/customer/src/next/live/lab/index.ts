@@ -120,7 +120,7 @@ const MOST_LOST = 5;
 /** An idea whose test never began is offered again for this long. */
 const UNFINISHED_MS = 24 * 3_600_000;
 const SIGN_IN = { missing: 'unread', why: DOOR } as const;
-const STOPPED: LabNo = { ok: false, words: 'You stopped it, and nothing was tested.' };
+const STOPPED: LabNo = { ok: false, words: 'Stopped. Nothing was tested.' };
 
 interface Kept {
   readonly user: string;
@@ -390,7 +390,7 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
     return { ok: true, value: kept };
   }
   const cannot = ({ rates, days }: Kept): string | null =>
-    rates ? (unsetIn(rates) ?? (days ? null : 'This coin has no past prices for that length of candle.')) : null;
+    rates ? (unsetIn(rates) ?? (days ? null : 'No price history for this coin on that timeframe.')) : null;
 
   /** What a new test changes in what is already on the page. */
   function began(user: string, t: TestReply, coin: string): LabAnswer<LabStarted> {
@@ -702,7 +702,7 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
           no: (made) => losing(made, kept.mine),
         }),
       );
-      return out ?? { ok: false, words: 'This test is on its way already. It comes into your ideas by itself.' };
+      return out ?? { ok: false, words: 'This backtest is already running. The result appears in your ideas.' };
     },
     async again(id, numbers) {
       const user = userId.read();

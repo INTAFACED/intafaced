@@ -261,7 +261,7 @@ export function useAlone(plug: Plug) {
         /** What of its money lies in its account, and what goes in. */ goes: means && goes(means),
         /** What would be signed now. */ ready,
         missing: asksMore
-          ? 'One of this idea stands already. Say that you want another one.'
+          ? 'This idea is already running. Confirm that you want another one.'
           : form
             ? missingIn(form, test, know, of, asksSize)
             : null,
@@ -308,7 +308,7 @@ export function useAlone(plug: Plug) {
                   },
                 }));
                 return {
-                  words: `${isKnown ? 'These trades are far larger than those of its test.' : 'The lab says more about this test than this page did.'} Say yes to that first. Nothing more was signed.`,
+                  words: `${isKnown ? 'These trades are far larger than in its backtest.' : 'There is a new warning about this backtest.'} Accept that first. Nothing more was signed.`,
                   good: false,
                 };
               }
@@ -369,10 +369,7 @@ export function useAlone(plug: Plug) {
         void press(
           'wallet',
           () => part.endWallet(elsewhere),
-          (a) =>
-            a.ok
-              ? { words: 'You signed it. The network is writing it down, and this page says so as soon as it did.', good: true }
-              : { words: a.words, good: false },
+          (a) => (a.ok ? { words: 'Signed. Waiting for network confirmation.', good: true } : { words: a.words, good: false }),
         );
     },
     /** `isOver`: its permission had ended already, so it begins again. */
@@ -384,7 +381,7 @@ export function useAlone(plug: Plug) {
           (a) =>
             a.ok
               ? {
-                  words: isOver ? 'It trades again, with the same amounts as before.' : 'It goes on, with the same amounts as before.',
+                  words: isOver ? 'Trading again, with the same amounts as before.' : 'Continues with the same amounts as before.',
                   good: true,
                 }
               : { words: a.words, good: false },

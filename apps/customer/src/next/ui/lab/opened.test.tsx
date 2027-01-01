@@ -138,15 +138,15 @@ for (const size of ['laptop', 'phone'] as const) {
       root.render(size === 'phone' ? <LabPhone plug={all} back={nothing} door={nothing} /> : <LabRoom plug={all} door={nothing} />),
     );
     await press('idea one');
-    expect(stands()).toBe('H2 Going through every day…');
+    expect(stands()).toBe('H2 Running through every day…');
     await comes('test one');
-    expect(stands()).toBe('H2 There is no answer.');
+    expect(stands()).toBe('H2 No result.');
     // The list stands beside an answer too, and the line that was pressed stays in it.
     await press('idea two');
     await comes('test two');
-    expect(stands()).toBe('H2 There is no answer.');
+    expect(stands()).toBe('H2 No result.');
     await press('idea one');
-    expect(stands()).toBe('H2 There is no answer.');
+    expect(stands()).toBe('H2 No result.');
 
     await press('New idea');
     const first = size === 'phone' ? 'H2 Backtest an idea' : 'TEXTAREA ';
@@ -157,7 +157,7 @@ for (const size of ['laptop', 'phone'] as const) {
     expect(stands()).toBe(first);
     await press('at work');
     await press('View backtest');
-    expect(stands()).toBe('H2 There is no answer.');
+    expect(stands()).toBe('H2 No result.');
   });
 }
 

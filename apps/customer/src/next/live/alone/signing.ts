@@ -68,9 +68,7 @@ export async function inOneTab(what: string, work: () => Promise<AloneStarted>):
   const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
   if (!locks) return work();
   return locks.request(what, { ifAvailable: true }, (held) =>
-    held
-      ? work()
-      : no('It is being started in another tab right now, so nothing was started here. Go on there, or close that tab first.', true),
+    held ? work() : no('Another tab is starting it right now. Nothing was started here. Continue there, or close that tab first.', true),
   );
 }
 
@@ -153,7 +151,7 @@ export function createSigning({ userId, address, venue: venueNow, sign: signs, w
       if (asks) return { is: 'asks', ...asks, begun: begun && !onlyOpened };
       if (run?.state === 'over') {
         one.drop();
-        return no(run.ended ? `It is over already. ${run.ended.words}` : `It is over already. ${one.again}`);
+        return no(run.ended ? `Already ended. ${run.ended.words}` : `Already ended. ${one.again}`);
       }
       if (!sign) {
         if (run?.state === 'running') {

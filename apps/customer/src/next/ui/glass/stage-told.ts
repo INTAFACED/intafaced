@@ -1055,7 +1055,7 @@ function endedIn(plug: Plug): string | null {
   if (!gone[0]) return null;
   const { name, coin, ...one } = gone[0],
     lies = liesIn(one);
-  return `“${name}” on ${coin} ended by itself. ${lies === null ? 'What waits in its account can’t be read right now.' : `${cash(lies)} waits in its account.`}`;
+  return `“${name}” on ${coin} ended. ${lies === null ? 'Its balance can’t be read right now.' : `${cash(lies)} is still in its account.`}`;
 }
 /** What of all that trades by itself keeps anybody from saying that nothing needs them. Null: nothing does. */
 function besideIn(plug: Plug): { readonly needs: boolean; readonly words: string } | null {
@@ -1414,7 +1414,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     together = ideasLose !== null && held.length === all.length && !unsafe.length && !doubts.length ? add(abs(v), ideasLose) : null,
     theirIdeas = yoursOf(ideas.map(({ run }) => run)),
     /** An amount for the trades alone says so where something else can lose as well. */
-    alone = ideas.length || doubts.length ? `, without ${ideas.length ? theirIdeas : 'what goes on by itself'}` : '',
+    alone = ideas.length || doubts.length ? `, without ${ideas.length ? theirIdeas : 'automated trading'}` : '',
     title =
       together !== null
         ? `From now, ${all.length ? `${all.length === 1 ? 'your trade' : 'your trades'} and ` : ''}${theirIdeas} can lose about ${usd(together, false)} today`

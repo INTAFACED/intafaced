@@ -381,7 +381,7 @@ it('shows their copies and none of their ideas, and nothing once they are gone',
   one.userId.set(null);
   expect(one.copies.all.read()).toMatchObject({ is: 'unknown' });
 });
-it('where nothing trades by itself nobody follows, and that is no fault', async () => {
+it('where nothing trades automatically nobody follows, and that is no fault', async () => {
   const one = open();
   one.say.runsAre = refused('quant.signal_runs_off');
   one.say.other = (path) => (path === 'strategyRuns.now' ? refused('quant.signal_runs_off') : undefined);

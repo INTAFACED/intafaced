@@ -267,7 +267,7 @@ it('says what lies in an account in cents, as its button does, and names none th
   await page.draw();
   expect(page.says()).toContain('Automated trading active. $500.16 in its account.');
   expect(page.says()).toContain('Strategy stopped. $499.62 in its account.');
-  expect(page.names()).toContain('Bring its $499.62 back');
+  expect(page.names()).toContain('Withdraw its $499.62');
   expect(page.says()).not.toContain('Emptied');
   await act(async () => runs.now([ran({ id: id(1), state: 'waiting', worth: '199.999999', began: null })]));
   expect(page.says()).toContain('$199.99 in its account');
