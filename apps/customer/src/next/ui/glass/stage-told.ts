@@ -69,7 +69,7 @@ import { SOME, hadWords, leftOut, whyNow } from '../columns/state.tsx';
 import { NO_TAX_SUM } from '../../base/tax-words.ts';
 import { NO_YEAR, yearLacks, yearLines } from '../columns/taxes.tsx';
 import { broughtWords, guardsUnread, sharesOf, shareText, soon, waitingFor, type Soon } from '../columns/home.tsx';
-import { keptFrom, leavesOf } from '../columns/leaves.ts';
+import { keptFrom, leavesOf, LIMIT } from '../columns/leaves.ts';
 import { outcomeOf } from '../columns/outcome.ts';
 import { leftFor } from '../columns/left.ts';
 import { baseOf, isStanding, known, leadsTo, needs, placePage, type Need, type Page } from '../columns/trail.ts';
@@ -414,7 +414,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       free === null ? 'What you can use in trading isn’t known right now' : `You can use ${gets(free)} in trading`,
       places.map((p) => {
         const may = leavesOf(p, known(plug.money?.gaps.read()) ?? []);
-        if (may.now && !p.aside && keptFrom(plug.pay?.now.read(), may.amount)) may.label = 'Can move now';
+        if (may.now && may.label !== LIMIT && !p.aside && keptFrom(plug.pay?.now.read(), may.amount)) may.label = 'Can move now';
         return says(
           `${p.name}, ${may.label[0]!.toLowerCase()}${may.label.slice(1)}`,
           may.amount === null ? NOT_READ : usd(may.amount, false),

@@ -10,6 +10,7 @@ import type { Have, Network } from '../money/have';
 import type { Around } from '../risk/dangers';
 import { ownOf } from '../risk/own.testkit';
 import type { Own } from '../risk/walk';
+import type { Store } from '../store';
 
 vi.stubGlobal('window', new EventTarget());
 let own: Own | null = null;
@@ -349,9 +350,25 @@ const part = (more: Partial<Parameters<typeof createSpend>[0]> = {}) =>
     withdrawable: () => '500',
     around: () => partial<Around>({}),
     worstDay: still<never>({ is: 'loading' }),
-    pace: undefined as never,
+    pace: { everyMs: 2_000, but: still(known([])) },
     ...more,
   });
+/** A value that changes while somebody watches it. */
+function source<T>(first: T): Store<T> & { set(next: T): void } {
+  let now = first;
+  const watchers = new Set<() => void>();
+  return {
+    read: () => now,
+    watch(onChange) {
+      watchers.add(onChange);
+      return () => void watchers.delete(onChange);
+    },
+    set(next) {
+      now = next;
+      for (const watcher of watchers) watcher();
+    },
+  };
+}
 const said = (one: ReturnType<typeof part>) => {
   const now = one.trading.read();
   return 'value' in now ? now.value : null;
@@ -385,6 +402,28 @@ describe('what trading could add', () => {
     // A clock that is wrong by a lot keeps the figure away for a minute at most.
     own = { ...own, at: now - 120_000 };
     expect(left({ startedAt: now - 90_000 })).toBe('known');
+  });
+  // Catches: "From Trading $5,483.32" beside "Can move now $5,483.41" in the same moment, while somebody watches both (#22837).
+  it('follows what the exchange lets go in the same moment, and judges the prices at its own pace', () => {
+    own = long(200, [stop]);
+    const [free, price] = [source('50.32'), source(100)];
+    let judged = 0;
+    const one = part({
+      withdrawable: (get) => get(free),
+      around: (get) => {
+        get(price);
+        judged += 1;
+        return partial<Around>({});
+      },
+    });
+    const end = one.trading.watch(() => {});
+    expect(said(one)).toMatchObject({ most: '50.32', arrives: '49.32', held: 'free' });
+    free.set('50.41');
+    expect(said(one)).toMatchObject({ most: '50.41', arrives: '49.41', held: 'free' });
+    judged = 0;
+    for (let i = 1; i <= 20; i += 1) price.set(100 + i);
+    expect(judged).toBe(0);
+    end();
   });
   it('is less than the exchange lets go, and one cent more is refused before it is sent', () => {
     own = long(200, [stop]);

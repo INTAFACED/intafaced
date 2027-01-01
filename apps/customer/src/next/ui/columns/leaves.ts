@@ -25,16 +25,19 @@ export const heldAt = (p: Pick<Place, 'where' | 'keptBy' | 'yours'>): string =>
     : [p.keptBy && `In your account at ${p.keptBy}`, p.yours && 'Only you can take it out'].filter(Boolean).join('. ');
 /** The same on a narrow line. */
 export const heldShort = (p: Pick<Place, 'where' | 'keptBy' | 'yours'>): string => p.keptBy || heldAt(p);
+/** What the exchange lets go, where nobody can tell what the open trades can spare. */
+export const LIMIT = 'Exchange limit';
 /** `amount` null: nobody says it. `now`: it can leave this moment. */
 export function leavesOf(
-  p: Pick<Place, 'where' | 'read' | 'at' | 'stuck' | 'mayLeave'>,
+  p: Pick<Place, 'where' | 'read' | 'at' | 'stuck' | 'mayLeave' | 'limit'>,
   gaps: readonly Pick<Gap, 'id' | 'where' | 'amount'>[],
 ): { label: string; amount: Dec | null; now: boolean } {
-  if (p.read === 'unknown' || p.stuck.some((s) => s.why === 'check')) return { label: 'Can leave now', amount: null, now: false };
+  if (p.read === 'unknown' || p.limit === 'checking' || p.stuck.some((s) => s.why === 'check'))
+    return { label: 'Can leave now', amount: null, now: false };
   const silent = gaps.some((g) => g.where === p.where && g.amount === null && /^(trading|spending)$|^wallet-/.test(g.id));
   return p.read === 'old' && (silent || Date.now() - p.at >= LATE_MS)
     ? { label: hadWords(p.at, 'Could leave'), amount: p.mayLeave, now: false }
-    : { label: 'Can leave now', amount: p.mayLeave, now: true };
+    : { label: p.limit === 'exchange' ? LIMIT : 'Can leave now', amount: p.mayLeave, now: true };
 }
 /**
  * The free part of a place beside its other parts, so that together they come to the sum above. What may leave is rounded down, because nobody is promised a
@@ -102,7 +105,7 @@ export function useLeaves(p: Place | undefined): ReturnType<typeof leavesOf> | n
   const may = leavesOf(p, gaps);
   // Their own freeze holds all of it, however fresh the figure is.
   if (frozen && may.now) return { ...may, label: 'Could leave', now: false };
-  return may.now && !p.aside && keptFrom(pay, may.amount) ? { ...may, label: 'Can move now' } : may;
+  return may.now && may.label !== LIMIT && !p.aside && keptFrom(pay, may.amount) ? { ...may, label: 'Can move now' } : may;
 }
 
 /** A cached row can still be read even when the whole is uncertain. */

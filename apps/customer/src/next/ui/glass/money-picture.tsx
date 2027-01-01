@@ -385,7 +385,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
             {held.map((s) => (
               <Held
                 key={s.why + s.words}
-                name={HELD[s.why] ?? s.words.replace(/^Held back by the exchange$/, 'Kept back')}
+                name={HELD[s.why] ?? s.words.replace(/^Held back (by the exchange|for positions and orders)$/, 'Kept back')}
                 words={s.words}
                 amount={s.amount}
                 parts={s.parts}
