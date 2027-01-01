@@ -1,0 +1,3 @@
+await t.go('/trade').catch(e=>console.log(e.message.slice(0,300)));
+await t.snap('start');
+console.log((await kit.pressable(page)).toString().slice(0,3000));
