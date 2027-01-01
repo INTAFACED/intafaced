@@ -1,5 +1,5 @@
-const p = await home('phone');
-print('unpatched phone:', await p.close('BTC', { half: true, send: false }).catch((e) => 'x ' + e.message));
-// which part of the venue's own status matters on the desk
-const got = await page.evaluate(async () => { const r = await fetch('/api/v1/venue/status'); return r.json(); });
-print(JSON.stringify(got).slice(0, 1400));
+await page.evaluate(() => { const was = window.fetch; window.__log = []; window.fetch = async (i, o) => { const u = decodeURIComponent(typeof i === 'string' ? i : i.url ?? String(i)); let r; try { r = await was(i, o); } catch (e) { window.__log.push('THROW ' + u.slice(-130) + ' ' + e); throw e; } const b = await r.clone().json().catch(() => null); const asks = new URL(u, location.href).searchParams.getAll('ask'); window.__log.push(r.status + ' ' + u.replace(/^https?:..[^/]+/, '').slice(0, 90) + (b?.answers ? ' ' + b.answers.map((a, n) => (a?.status ?? 'null') + ':' + (new URL(u, location.href).searchParams.getAll('ask')[n] ?? '').replace('/api/v1/venue/', '').slice(0, 30)).join(' ') : ' ' + JSON.stringify(b).slice(0, 120))); return r; }; });
+await page.waitForTimeout(3000);
+await page.evaluate(() => { window.__log = []; });
+await page.getByText('Try again now').first().click(); await page.waitForTimeout(5000);
+print((await page.evaluate(() => window.__log)).slice(0, 30).join('\n'));
