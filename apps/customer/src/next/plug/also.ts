@@ -10,7 +10,26 @@ import type { WalletOrder } from './from-wallet.ts';
 import type { PayItem } from './pay.ts';
 
 /** An idea, or with `what` a trader they copy. That one trades in many markets, so it has no coin of its own. */
-export type AlsoRun = Pick<AloneRun, 'id' | 'name' | 'state' | 'closing' | 'leaving' | 'holds' | 'limits' | 'made' | 'inAll' | 'began' | 'ended' | 'why' | 'worth' | 'unread' | 'byItself' | 'permission' | 'needsThem'> &
+export type AlsoRun = Pick<
+  AloneRun,
+  | 'id'
+  | 'name'
+  | 'state'
+  | 'closing'
+  | 'leaving'
+  | 'holds'
+  | 'limits'
+  | 'made'
+  | 'inAll'
+  | 'began'
+  | 'ended'
+  | 'why'
+  | 'worth'
+  | 'unread'
+  | 'byItself'
+  | 'permission'
+  | 'needsThem'
+> &
   ({ readonly coin: string; readonly what?: undefined } | { readonly coin: null; readonly what: 'copy' });
 export interface AlsoIdea {
   readonly run: AlsoRun;

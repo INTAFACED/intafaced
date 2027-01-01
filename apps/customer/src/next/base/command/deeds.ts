@@ -1,5 +1,5 @@
 /**
- * Everything the contract can do that isn't an order for the market: alerts, lists, messages, money, the account, agents, help.
+ * Everything the contract can do that isn't an order for the market: alerts, lists, messages, money, the account, help.
  * `practice/account/test/contract.ts` names every single one with the words that lead to it, and the test tries them all.
  *
  * What a person must see before it counts (what it takes away, a money move, a proof) comes as one sheet of questions, so every product
@@ -999,12 +999,10 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         about: ['close account', 'delete account', 'leave account', 'remove account'],
       });
     // Keys
-    by('make key', 'key', 'Make an API key', 'program bot keys', 'keys');
     for (const k of keys?.list ?? [])
       if (!k.over)
         row(`key:${k.id}`, k.name, 'api key program agent', `starts with ${k.starts}`, [
           act('open', 'Open it', room(s, 'account', 'keys')),
-          ...(can('replace key') ? [act('replace', 'Replace it…', room(s, 'account', 'keys'))] : []),
           act('end', 'End it now', person(s, { do: 'end key', id: k.id }, `End ${k.name}`, true), { danger: true }),
         ]);
     if (keys?.list.some((k) => !k.over))
@@ -1131,8 +1129,6 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
   function others(): void {
     const r = plug.rest;
     if (!r) return;
-    const o = (id: string, title: string, also: string, order: RestOrder, note = '', grave = false, more: More = {}): void =>
-      one(id, title, also, rest(s, order, title, undefined, grave), note, more);
     // Help can be there before the rest is: what can't be done isn't offered.
     const can: Partial<Rest> = r.before && r.do ? r : {};
     const rules = can.rules && val(can.rules.read()),
@@ -1205,64 +1201,6 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         { to: 'line', text: 'done' },
         rules.done ? `until ${moment(rules.done, s.now())}` : 'done, or done 1h',
       );
-    if (!visitor && can.agents) one('agent', 'Make an agent', 'bot grid automatic regular buy assistant ai', room(s, 'agents', 'new'));
-    const agents = list(can.agents);
-    if (agents.some((a) => a.state === 'runs'))
-      o(
-        'stop agents',
-        'Stop all agents',
-        'bot emergency off',
-        { do: 'stop agent', agent: 'all', positions: 'keep' },
-        'their positions keep their stops',
-        true,
-        { about: ['agent', 'bot', 'emergency'] },
-      );
-    for (const a of agents) {
-      row(`agent:${a.id}`, a.name, 'agent bot automatic', `${a.state}, ${cash(a.result, true)} USDC`, [
-        act('open', 'Open it', room(s, 'agents', a.id)),
-        ...(a.state === 'runs'
-          ? [
-              act('stop', 'Stop it, keep its positions', rest(s, { do: 'stop agent', agent: a.id, positions: 'keep' }, `Stop ${a.name}`)),
-              act(
-                'stop close',
-                'Stop it and close its positions',
-                rest(s, { do: 'stop agent', agent: a.id, positions: 'close' }, `Stop ${a.name} and close`, undefined, true),
-                { danger: true },
-              ),
-            ]
-          : []),
-        ...(a.state === 'stopped'
-          ? [act('start', 'Start it again', rest(s, { do: 'start agent', agent: a.id }, `Start ${a.name}`, undefined, true))]
-          : []),
-        act(
-          'limits',
-          'Change what it may lose in a day…',
-          ask(`What ${a.name} may lose`, [field('n', 'The most it may lose in a day', a.limits.lossADay)], (v) => {
-            const n = number(v['n']!, 'n');
-            return 'n' in n ? rest(s, { do: 'change limits', agent: a.id, limits: { lossADay: n.n } }, 'Change its limit') : n;
-          }),
-        ),
-        ...(a.state === 'ended'
-          ? []
-          : [
-              act('end', 'End it and bring the money back', rest(s, { do: 'end agent', agent: a.id }, `End ${a.name}`, undefined, true), {
-                danger: true,
-              }),
-            ]),
-      ]);
-      for (const w of a.wishes)
-        row(
-          `wish:${a.id}:${w.id}`,
-          `${a.name} asks: ${w.words}`,
-          'agent wish answer allow',
-          w.why,
-          [
-            act('yes', 'Say yes', rest(s, { do: 'answer agent', agent: a.id, wish: w.id, yes: true }, w.words, undefined, true)),
-            act('no', 'Say no', rest(s, { do: 'answer agent', agent: a.id, wish: w.id, yes: false }, w.words)),
-          ],
-          { first: true },
-        );
-    }
     if (can.talks)
       one(
         'person',
@@ -1310,6 +1248,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
   function promise(): void {
     const p = plug.promise,
       now = p && val(p.now.read());
+    console.log('DEED', !!p, now);
     if (!p || !now) return;
     const say = (trade: string | null, times?: number): Do =>
       work(async () => {
@@ -1408,7 +1347,7 @@ export function topics(s: Seen, text: string): Row[] {
                 title: t.go.words,
                 do: room(
                   s,
-                  t.go.to === 'journal' || t.go.to === 'agents' || t.go.to === 'money' || t.go.to === 'desk'
+                  t.go.to === 'journal' || t.go.to === 'money' || t.go.to === 'desk'
                     ? t.go.to
                     : t.go.to === 'a person'
                       ? 'help'

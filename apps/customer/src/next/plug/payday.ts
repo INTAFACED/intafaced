@@ -32,14 +32,24 @@ export interface DueBill {
   leavesAt?: string | undefined;
 }
 export type BillEstimate = Pick<DueBill, 'id' | 'dueAt' | 'wait'> & { refused?: 'controls' | 'day' | 'locked' | 'frozen' | 'date' };
-export type PaydayReply = boolean | 'day' | 'frozen' | 'locked' | 'unread' | 'duplicate' | 'releasing' | 'controls' | { paid: string } | { retryAt: string };
+export type PaydayReply =
+  boolean | 'day' | 'frozen' | 'locked' | 'unread' | 'duplicate' | 'releasing' | 'controls' | { paid: string } | { retryAt: string };
 export type PaydayEdit =
   | { kind: 'wallet'; owner: string; weekday: string; cap: Dec; earnings: string }
   | { kind: 'rule'; weekday: 'friday'; earnings: 'fixed' | 'share' | 'paused'; cap: Dec }
   /** This week's payday before its day. The rest is the rule as it is, and stays so. No money moves. */
   | { kind: 'early'; weekday: string; cap: Dec; earnings: string }
-  | {kind:'skip';weekday:string;cap:Dec;skip:string}
-  | { kind: 'bill'; action: 'reserve' | 'cancel' | 'release' | 'resume'; pause?:string | undefined; account?:string | undefined; id: string; name: string; amount: Dec; dueAt: string };
+  | { kind: 'skip'; weekday: string; cap: Dec; skip: string }
+  | {
+      kind: 'bill';
+      action: 'reserve' | 'cancel' | 'release' | 'resume';
+      pause?: string | undefined;
+      account?: string | undefined;
+      id: string;
+      name: string;
+      amount: Dec;
+      dueAt: string;
+    };
 export interface PaydayPlan {
   readonly weekly?: boolean | undefined;
   /** Where a payday goes: with one press into their own wallet, or to Spending. Left out by an older bank: to Spending. */

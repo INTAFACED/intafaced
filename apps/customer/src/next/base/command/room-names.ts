@@ -91,7 +91,7 @@ const NAMED: readonly (readonly [words: RegExp, ids: readonly string[]])[] = [
     ['place:next-door-record', 'place:activity'],
   ],
   [/\b(?:walk away|away|brb|gone for)\b/, ['place:walk', 'place:next', 'do:done']],
-  [/\b(?:kill switch|panic(?: button)?|flatten)\b/, ['place:risk', 'do:stop agents', 'place:desk']],
+  [/\b(?:kill switch|panic(?: button)?|flatten)\b/, ['place:risk', 'place:desk']],
   [/\b(?:margin call|dangers?|account health|health factor|maintenance margin)\b/, ['place:risk', 'place:trading']],
   [
     /\b(?:menu|features?|feature flags|mobile app|phone app|widgets?|tips|tutorial|welcome|get(?:ting)? started)\b/,
