@@ -1,9 +1,9 @@
 const { a } = mm; const p = a.page;
-// Writes down each question to MetaMask and its answer: the method, the code and the first words. No signature.
-mm.tap = () => p.evaluate(() => new Promise((r) => { window.__log = []; addEventListener('eip6963:announceProvider', (e) => { if (e.detail.info.rdns !== 'io.metamask') return; const pr = e.detail.provider; if (pr.__tapped) return r('already'); const real = pr.request; try { pr.request = async (q) => { const t0 = Date.now(); try { const x = await real.call(pr, q); window.__log.push([q.method, 'ok', Date.now() - t0]); return x; } catch (err) { window.__log.push([q.method, err?.code, String(err?.message).slice(0, 220), Date.now() - t0]); throw err; } }; pr.__tapped = true; r(pr.request !== real); } catch (x) { r('no ' + x.message); } }); dispatchEvent(new Event('eip6963:requestProvider')); setTimeout(r, 3000, 'none'); }));
-mm.log = async () => JSON.stringify(await p.evaluate(() => window.__log.splice(0)));
-print('tapped', await mm.tap());
-const allow = p.getByRole('form', { name: /^Order for / }).getByRole('button', { name: /^(Allow|Agree)/ });
-await allow.click(); await kit.wait(4000);
-print('form:', (await mm.form()).slice(0, 260)); print(await mm.log());
-await mm.yes(4, 'sign'); print(await mm.log());
+mm.raw = (method, params) => p.evaluate(([method, params]) => new Promise((r) => { addEventListener('eip6963:announceProvider', (e) => e.detail.info.rdns === 'io.metamask' && e.detail.provider.request({ method, params }).then((x) => r(['ok', typeof x === 'string' && x.length > 100 ? 'a signature' : x]), (x) => r([x.code, x.message, JSON.stringify(x.data ?? null).slice(0, 300)]))); dispatchEvent(new Event('eip6963:requestProvider')); setTimeout(r, 5000, 'waits for an answer'); }), [method, params]);
+const [, acc] = await mm.raw('eth_accounts', []);
+print('accounts', acc.length, 'unlocked', await p.evaluate(() => window.ethereum?._metamask?.isUnlocked?.()));
+print('permissions', JSON.stringify(await mm.raw('wallet_getPermissions', [])).slice(0, 900));
+print('sign hello', await mm.raw('personal_sign', ['0x68656c6c6f', acc[0]]));
+const n = await mm.ask(); print('MM:', await mm.ids(n), (await mm.words(n)).slice(0, 200));
+const c = n.locator('[data-testid="confirm-footer-cancel-button"]').first(); if (await kit.vis(c)) await c.click();
+await kit.wait(1000);
