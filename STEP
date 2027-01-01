@@ -1,1 +1,1 @@
-const m=mm.t; await new Promise(r=>setTimeout(r,4000)); await m.snap('k5-after'); return (await m.page.locator('body').innerText()).slice(0,900);
+const m=mm.t; await m.snap('k6'); return m.page.url()+' '+JSON.stringify(await kit.pressable(m.page)).slice(0,700)+' user='+Object.keys(ph.user||{}).join(',');
