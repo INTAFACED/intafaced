@@ -1,4 +1,4 @@
 t = await open('phone'); page = t.page;
-await page.getByRole('switch', { name: /^Pro: the order book/ }).click(); await page.waitForTimeout(3000); await t.snap('c5-pro');
-const sw = page.locator('body'); await page.mouse.wheel(0, 2000); await page.waitForTimeout(1200); await t.snap('c6-pro-foot');
-print((await sw.ariaSnapshot()).split('\n').filter(l => /button|switch|textbox|click|hold/i.test(l)).slice(-30).join('\n'));
+await page.getByRole('button', { name: 'Limit', exact: true }).last().click(); await page.waitForTimeout(600);
+await page.getByRole('switch', { name: 'One-click trading' }).click(); await page.waitForTimeout(1500); await t.snap('c7-ask');
+print((await page.locator('body').ariaSnapshot()).split('\n').slice(-16).join('\n'));
