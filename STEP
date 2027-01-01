@@ -1,7 +1,12 @@
 const dlg = page.getByRole('dialog').last();
+const got = [];
+const on = async (r) => { const u = r.url(); if (/bill|bank|pay/i.test(u)) { let b=''; try { b = (await r.text()).slice(0,400) } catch {} got.push(r.status()+' '+u.replace(/https?:\/\/[^/]+/,'').slice(0,90)+' '+(r.status()>=400?b:'')); } };
+page.on('response', on);
 await dlg.getByRole('button', { name: 'Back', exact: true }).click();
 await page.waitForTimeout(1500);
+const i = dlg.locator('input:visible');
+await i.nth(2).fill('2027-01-20');
 await dlg.getByRole('button', { name: /Review bill/ }).click();
-await page.waitForTimeout(6000);
-await t.snap('28-bill-review-again');
-return (await dlg.innerText()).slice(300,900);
+await page.waitForTimeout(7000);
+page.off('response', on);
+return got.slice(-12).join('\n') + '\n---\n' + (await dlg.innerText()).slice(330,800);
