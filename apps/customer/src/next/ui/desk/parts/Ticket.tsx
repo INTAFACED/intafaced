@@ -1,3 +1,4 @@
+import { nearest, noBetter, noLess } from '../../../base/cents.ts';
 import { SpreadField, spreadBudget } from '../../columns/spread';
 import { visibleTickets } from '../ticket-target';
 import { madeInCents } from '../../../base/total.ts';
@@ -32,7 +33,7 @@ import { DESK_URGENCY_RANK, TicketOneLine, useDeskOneLine, useDeskTicketGate } f
 import { urgencyOf } from '../../../base/one-line';
 import type { Bill, Live, Market } from '../../../plug';
 import type { SafeMoneySetting } from '../../../plug/safe-money.ts';
-import { abs, cmp, div, mul, round, toPixel } from '../../../base/dec';
+import { abs, cmp, div, mul, toPixel } from '../../../base/dec';
 import { waitingSize } from '../../../base/distance';
 import { dollars, shownOpenSums } from '../../../base/dollars';
 import {
@@ -310,8 +311,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
     const word = what === 'stop' ? stopNoun(guarded) : 'take profit';
     return <span aria-label={`Estimated profit or loss${basis} if filled at the ${word}`}>{`At ${word}${basis}`}</span>;
   };
-  const smaller =
-    opens?.size.in === 'quote' && v?.value != null && cmp(round(opens.size.amount, 2, 'half-up'), round(v.value, 2, 'half-up')) > 0;
+  const smaller = opens?.size.in === 'quote' && v?.value != null && cmp(nearest(opens.size.amount), nearest(v.value)) > 0;
   const depth = v?.problems.find((issue) => issue.field === 'size' && issue.weight === 'warns');
   // A coin at the price of now is sized at the worst price the order may get, so that it never costs more than was typed.
   const roomy = m.kind === 'spot' && t.draft?.do === 'open' && t.draft.kind === 'market';
@@ -637,14 +637,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
   const does = refused ? (
     dollars(refused.words)
   ) : byLoss && v?.size && loss ? (
-    <LossLine
-      side={side}
-      coin={m.base}
-      size={units(v.size)}
-      at={price(t.stopValue, m)}
-      cost={cash(round(abs(loss), 2, 'ceil'))}
-      edit={changeStop}
-    />
+    <LossLine side={side} coin={m.base} size={units(v.size)} at={price(t.stopValue, m)} cost={cash(noLess(abs(loss)))} edit={changeStop} />
   ) : null;
   const showTicketLine = useDeskTicketGate(ticketLineRank);
   const line = showTicketLine ? candidateLine : null;
@@ -869,7 +862,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
                 onClick={() => {
                   t.unitTo(t.unit);
                   const { equity } = t.a!;
-                  const of = byLoss ? riskOf(t.a!, share) : equity && round(mul(equity, share, 'floor'), 2, 'floor');
+                  const of = byLoss ? riskOf(t.a!, share) : equity && noBetter(mul(equity, share, 'floor'));
                   t.sizeTo(of ?? '');
                 }}
               >

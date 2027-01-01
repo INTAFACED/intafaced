@@ -8,6 +8,7 @@ import {
   VenueRefusalError,
   type CancelUserOrdersIntent,
   type PlaceUserOrderIntent,
+  type PreparedVenueAction,
   type UserVenueAccount,
   type UserVenueMarket,
   type UserVenueOrder,
@@ -22,10 +23,13 @@ import { freezePrincipal } from './self-freeze.js';
 import type { ServerAgentKeyStore } from './server-agent-keys.js';
 import { VenueBotRuntime, type AgentUse } from './venue-bot-runtime.js';
 import { inOrderLane } from './venue-lane.js';
+import { spotKeys } from './spot-keys.js';
+import { isItsSale, staysInFreeze } from './stop-in-a-freeze.js';
 import type { SpotConditional, SpotConditionalKind, SpotConditionalStatus, SpotConditionalStore } from './spot-conditional-store.js';
 import {
   assertTradingLevel,
   UserVenueDoorError,
+  type DoorCaller,
   type PreparedAnswer,
   type UserVenueDoor,
   type VenueOrderByKey,
@@ -54,7 +58,8 @@ export type SpotConditionalErrorCode =
   | 'trade.spot_conditional_unknown'
   | 'trade.spot_conditional_final'
   | 'trade.gtd_expiry_missing'
-  | 'trade.gtd_expiry_past';
+  | 'trade.gtd_expiry_past'
+  | 'trade.account_frozen_self';
 
 export class SpotConditionalError extends Error {
   constructor(
@@ -230,14 +235,6 @@ export function spotStopRestsOn(market: Pick<UserVenueMarket, 'kind' | 'triggerS
   return market.kind === 'spot' && (market.triggerSources ?? []).includes('last') ? 'venue' : 'engine';
 }
 
-export const spotKeys = {
-  leg: (row: Pick<SpotConditional, 'owner' | 'clientKey'>, leg: 'tp' | 'close' | 'entry') =>
-    `spot-cond:${row.owner}:${row.clientKey}:${leg}`,
-  fire: (row: Pick<SpotConditional, 'owner' | 'clientKey'>) => `spot-cond:fire:${row.owner}:${row.clientKey}`,
-  /** One of the person's own sales, taken down so that their stop can sell what it held. */
-  frees: (row: Pick<SpotConditional, 'owner' | 'clientKey'>, venueClientOrderId: string) =>
-    `spot-cond:frees:${row.owner}:${row.clientKey}:${venueClientOrderId.toLowerCase()}`,
-};
 const exitSideOf = (row: Pick<SpotConditional, 'kind' | 'side'>): 'buy' | 'sell' =>
   row.kind === 'bracket' || row.kind === 'oto' ? other(row.side) : row.side;
 
@@ -412,6 +409,8 @@ interface LastLook {
   readonly tighterBps?: number;
   readonly beforeSign?: () => Promise<boolean>;
   readonly decide?: () => Promise<Decision | null>;
+  /** The stop that sells, where it is one: it may go on in a frozen account. */
+  readonly stop?: SpotConditional;
 }
 
 export class VenueSpotConditionals implements AgentUse {
@@ -519,7 +518,8 @@ export class VenueSpotConditionals implements AgentUse {
       await this.keys.freezeUser({ door: this.deps.door, principal: freezePrincipal(userId, 'none'), userId, kind, extraOwners });
   }
 
-  async applySelfFreeze(userId: string): Promise<void> {
+  /** `since`: when they froze it themselves. Null where somebody else did: then no stop stays. */
+  async applySelfFreeze(userId: string, since: Date | null): Promise<void> {
     const rows = await this.deps.store.listForUser(userId);
     if (this.deps.keySeed.trim() !== '') {
       const seen = new Set<string>();
@@ -530,7 +530,8 @@ export class VenueSpotConditionals implements AgentUse {
         for (const kind of AGENTS) await this.keys.stopKey({ userId, venueId: r.venueId, owner: r.owner, kind }, 'account_frozen');
       }
     }
-    const pending = await this.cancelRowsForStop(rows, 'account_frozen');
+    const ends = rows.filter((row) => since === null || !staysInFreeze(row, since));
+    const pending = await this.cancelRowsForStop(ends, 'account_frozen');
     await this.freezeOwners(
       userId,
       rows.map((r) => ({ venueId: r.venueId, owner: r.owner })),
@@ -703,6 +704,7 @@ export class VenueSpotConditionals implements AgentUse {
       cancelReason: null,
       firedAt: null,
       createdAt: now,
+      termsAt: now,
     });
     const reused = stored.createdAt.getTime() !== now.getTime() || existing !== undefined;
     let entry: PreparedAnswer | null = null;
@@ -908,6 +910,13 @@ export class VenueSpotConditionals implements AgentUse {
     if (row.kind === 'gtd') bad('a good-till-date order has no stop to modify; cancel it instead');
     if (!['armed', 'open', 'entry', 'placing'].includes(row.status) || (row.status === 'placing' && row.cancelReason !== null))
       throw new SpotConditionalError('trade.spot_conditional_final', `that order is already ${row.status}`, 409);
+    // Moved now, it would count as a new one and end. Without an answer it may be moved, and what sells later asks by itself.
+    if (this.deps.freeze && (await this.deps.freeze.frozen(principal.userId).catch(() => false)))
+      throw new SpotConditionalError(
+        'trade.account_frozen_self',
+        'your account is frozen, so this stop stays as it is. You can take it back. Nothing was changed',
+        423,
+      );
     const request: SpotConditionalRequest = {
       kind: row.kind,
       side: row.side,
@@ -1102,7 +1111,7 @@ export class VenueSpotConditionals implements AgentUse {
 
   /** What buys can be turned off until it is signed. What sells gets a person out, and only looks whether it is still wanted. */
   private lastLook(row: SpotConditional, isOn: () => Promise<boolean>): LastLook {
-    if (exitSideOf(row) !== 'buy') return { beforeSign: isOn };
+    if (exitSideOf(row) !== 'buy') return { beforeSign: isOn, stop: row };
     return { decide: () => this.deps.door.byItself.decide(row.userId, { sender: 'armed_entry', id: row.id }, isOn) };
   }
 
@@ -1275,7 +1284,7 @@ export class VenueSpotConditionals implements AgentUse {
       .sort((x, y) => compare(y.price, x.price))
       .flatMap(({ venueClientOrderId: id }) => (id === null || pairs.has(id.toLowerCase()) ? [] : [id]));
     if (resting.length > 0) {
-      const barred = await this.mayPlace(row);
+      const barred = await this.mayPlace(row, row);
       const why = 'detail' in barred ? barred.detail : await this.ownFinalRefusal(row, 'sell', wanted);
       if (why !== null) return { is: 'no', why: `${why}; your sales that wait were left as they are` };
     }
@@ -1343,11 +1352,13 @@ export class VenueSpotConditionals implements AgentUse {
   /** Whether our engine may send an order for this person now, and with which level. */
   private async mayPlace(
     row: Pick<SpotConditional, 'userId' | 'region'>,
+    stop?: SpotConditional,
   ): Promise<{ readonly tier: Principal['tier'] } | { readonly detail: string }> {
     if (!this.deps.liveTier) throw new Error('the verification level cannot be read here, so our engine sends no order');
     if (!this.deps.freeze) throw new Error('the account freeze cannot be read here, so our engine sends no order');
     const tier = await this.deps.liveTier(row.userId);
-    if (await this.deps.freeze.frozen(row.userId)) return { detail: 'your account is frozen, so our engine sent no order' };
+    const since = await this.deps.freeze.since(row.userId);
+    if (since !== null && !(stop && staysInFreeze(stop, since))) return { detail: 'your account is frozen, so our engine sent no order' };
     try {
       assertPlaceEligible({ tier, region: row.region });
     } catch (err) {
@@ -1357,6 +1368,12 @@ export class VenueSpotConditionals implements AgentUse {
       throw err;
     }
     return { tier };
+  }
+
+  /** Asked by the door at each step, of the stop as it is stored then: a yes from before counts for nothing. */
+  private async sellsInFreeze(stop: SpotConditional, action: Pick<PreparedVenueAction, 'account' | 'intent'>): Promise<boolean> {
+    const [row, since] = await Promise.all([this.deps.store.get(stop.userId, stop.id), this.deps.freeze?.since(stop.userId)]);
+    return !!row && !!since && isItsSale(row, action) && staysInFreeze(row, since);
   }
 
   async sendAsAgent(
@@ -1369,17 +1386,19 @@ export class VenueSpotConditionals implements AgentUse {
   ): Promise<AgentSend> {
     let tier: Principal['tier'] = 'none';
     if (intent.kind === 'place_order') {
-      const may = await this.mayPlace(row);
+      const may = await this.mayPlace(row, opts.stop);
       if ('detail' in may) return { kind: 'refused', detail: may.detail };
       tier = may.tier;
     }
+    const { stop } = opts;
+    const caller: DoorCaller = stop ? { inFreeze: (action) => this.sellsInFreeze(stop, action) } : {};
     const actor = engineActor(row.userId, tier);
     this.requireSeed();
     const venue = await this.deps.door.venue();
     const { kind } = await this.agentOf(row.userId, row.owner);
     const signing = await this.keys.signingKeyFor(
       { userId: row.userId, venueId: venue.venue.id, owner: row.owner, kind },
-      { venue, allowStoppedForCancel: intent.kind !== 'place_order' },
+      { venue, allowStoppedForCancel: intent.kind !== 'place_order', ...(stop ? { afterFreeze: (at) => staysInFreeze(stop, at) } : {}) },
     );
     if (!signing) {
       return {
@@ -1423,18 +1442,22 @@ export class VenueSpotConditionals implements AgentUse {
             signed: reusable.signature !== null,
             lastOutcome: reusable.lastOutcome,
           }
-        : await this.deps.door.prepare(actor, {
-            owner: row.owner,
-            signer: { role: 'agent', address: activeKey.agentAddress },
-            ...(intent.kind === 'cancel_orders'
-              ? { intent: { kind: intent.kind, orders: intent.orders }, actionKey: key }
-              : {
-                  intent:
-                    intent.kind === 'place_order' && intent.type === 'market' && intent.price === ZERO
-                      ? { ...intent, price: await this.deps.door.marketWorstPrice(intent.symbol, intent.side, opts.tighterBps) }
-                      : intent,
-                }),
-          });
+        : await this.deps.door.prepare(
+            actor,
+            {
+              owner: row.owner,
+              signer: { role: 'agent', address: activeKey.agentAddress },
+              ...(intent.kind === 'cancel_orders'
+                ? { intent: { kind: intent.kind, orders: intent.orders }, actionKey: key }
+                : {
+                    intent:
+                      intent.kind === 'place_order' && intent.type === 'market' && intent.price === ZERO
+                        ? { ...intent, price: await this.deps.door.marketWorstPrice(intent.symbol, intent.side, opts.tighterBps) }
+                        : intent,
+                  }),
+            },
+            caller,
+          );
     } catch (err) {
       if (err instanceof AuthError)
         return { kind: 'refused', detail: `your verification level no longer allows an order (${err.message})` };
@@ -1455,7 +1478,7 @@ export class VenueSpotConditionals implements AgentUse {
           actor,
           answer.actionKey,
           { digest: answer.prepared.digest, signature, signedBy: activeKey.agentAddress },
-          sentBy ? { sentBy } : {},
+          { ...caller, ...(sentBy ? { sentBy } : {}) },
         )
       ).outcome;
     } catch (err) {

@@ -49,7 +49,7 @@ function daysIn(found: RegExpExecArray): number | null {
   const times = many === undefined ? ((first ?? firstToo) ? 1 : 0) : numberOf(many);
   return times > 0 ? times * each : null;
 }
-const HOW_LONG = 'How long is it free? Write it at the end, like “7 days free”.';
+const HOW_LONG = 'How long is the free trial? Add it at the end, like “7 days free”.';
 /** `read` says what the rest of the line sells, and for how much. */
 export function freeSaid(line: string, read: (rest: string) => Said): FreeSaid {
   const found = FREE.exec(line),
@@ -66,8 +66,8 @@ export function freeSaid(line: string, read: (rest: string) => Said): FreeSaid {
     said = read(rest);
   // Which price is meant comes first. Until then nothing about it is wrong.
   if (said.amount === null) return { ...said, freeDays: 0 };
-  if (said.every === null) return { ...said, freeDays: 0, no: said.no ?? 'Free days need a price by the month or by the week.' };
+  if (said.every === null) return { ...said, freeDays: 0, no: said.no ?? 'A free trial needs a monthly or weekly price.' };
   // Said a second time, and nobody knows which of the two is meant.
   if (UNCLEAR.test(said.title)) return { ...said, freeDays: 0, no: said.no ?? HOW_LONG };
-  return days > MOST ? { ...said, freeDays: 0, no: said.no ?? `At most ${MOST} days can be free.` } : { ...said, freeDays: days };
+  return days > MOST ? { ...said, freeDays: 0, no: said.no ?? `A free trial can last up to ${MOST} days.` } : { ...said, freeDays: days };
 }

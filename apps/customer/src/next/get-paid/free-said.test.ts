@@ -37,9 +37,9 @@ it.each([
 ])('%s', (line, title, days) => expect(read(line)).toEqual([title, '50', days, null]));
 
 it('what can’t be kept isn’t offered: too long, unclear, or on something that is paid once', () => {
-  expect(read('Calls 50 a month, 120 days free')[3]).toBe('At most 90 days can be free.');
-  expect(read('Calls 50 a month, free trial')[3]).toContain('How long is it free?');
-  expect(read('Course 100, 7 days free')[3]).toBe('Free days need a price by the month or by the week.');
+  expect(read('Calls 50 a month, 120 days free')[3]).toBe('A free trial can last up to 90 days.');
+  expect(read('Calls 50 a month, free trial')[3]).toContain('How long is the free trial?');
+  expect(read('Course 100, 7 days free')[3]).toBe('A free trial needs a monthly or weekly price.');
   expect(freeSaid('Calls 50 a month, 0 days free', sellSaid).no).not.toBeNull();
   // Two of them, a range, or something behind it: nobody knows what is promised.
   for (const more of [
@@ -50,7 +50,7 @@ it('what can’t be kept isn’t offered: too long, unclear, or on something tha
     'one free month',
     'trial',
   ])
-    expect([more, read(`Calls 50 a month, ${more}`).slice(2)]).toEqual([more, [0, expect.stringContaining('How long is it free?')]]);
+    expect([more, read(`Calls 50 a month, ${more}`).slice(2)]).toEqual([more, [0, expect.stringContaining('How long is the free trial?')]]);
   // What only sounds like it stays a name.
   expect(read('10 days free diving camp $500').slice(2)).toEqual([0, sellSaid('10 days free diving camp $500').no]);
 });

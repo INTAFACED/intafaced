@@ -288,7 +288,6 @@ const EVERY_ROOM = [
     connections: 3,
     heapMb: 384,
     reaches: [],
-    waitsOnBeta: 'it moves money, and has to pass on a test machine first',
     settings: {
       // As people-pay: the only one that may stand on a chain of this machine.
       APP_ENV: 'dev',

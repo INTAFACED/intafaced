@@ -524,7 +524,7 @@ const stepWords = (ms: number): string => {
   const step = (Object.keys(STEP_MS) as (keyof typeof STEP_MS)[]).find((one) => STEP_MS[one] === ms);
   return step ? everyOf(step) : long(ms);
 };
-/** Beside its test, from the first day. */
+/** Backtest comparison, from the first day. */
 export function Against({
   result,
   test,
@@ -555,7 +555,7 @@ export function Against({
           <Track run={madeWith(result)} test={its} each={each} phone={phone} />
           <p className="lab-key" aria-hidden>
             <span className="k-idea">
-              <b>What it did</b>
+              <b>Activity</b>
             </span>
             {its.length && !none ? (
               <>

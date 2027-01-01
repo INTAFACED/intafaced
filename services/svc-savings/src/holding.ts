@@ -181,8 +181,13 @@ export async function countedOnce(app: App, picture: Picture, first: Purse | nul
   let purse = first;
   if (purse === null) return { purse, coming: null };
   try {
-    // Older than what the savings say: what came out in between would be in neither.
-    if (outs.length === 0) return { purse: purse.at < picture.head.newest.time ? await purseOf(app, picture.person) : purse, coming: 0n };
+    // The wallet read starts alongside pictureOf. If the books advanced during that read,
+    // the withdrawal can already be off the list. Two blocks can share the same second.
+    if (outs.length === 0) {
+      const at = picture.head.newest.time;
+      const stale = purse.at < at || (purse.at === at && purse.has !== picture.has);
+      return { purse: stale ? await purseOf(app, picture.person) : purse, coming: 0n };
+    }
     let came = await cameOf(app, outs);
     for (let left = 2; ; left--) {
       purse = await purseOf(app, picture.person);

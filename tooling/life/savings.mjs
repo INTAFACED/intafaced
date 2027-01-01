@@ -41,7 +41,7 @@ export const SAVINGS = [
     async run(w) {
       await w.kit.room('savings');
       const page = await room(w);
-      const level = page.getByLabel('Stays ready in your wallet');
+      const level = page.getByLabel('Keep in wallet');
       await level.waitFor({ timeout: 40_000 }).catch(async () => {
         throw new Gap(`the savings page doesn't open: ${(await text(page.locator('main').first())).slice(0, 200)}`);
       });
@@ -50,11 +50,11 @@ export const SAVINGS = [
         'the switch can be pressed',
         async () => {
           await level.fill('100');
-          return page.getByRole('button', { name: 'Switch on', exact: true }).isEnabled();
+          return page.getByRole('button', { name: 'Turn on savings', exact: true }).isEnabled();
         },
         { seconds: 60, every: 1000 },
       );
-      await page.getByRole('button', { name: 'Switch on', exact: true }).click();
+      await page.getByRole('button', { name: 'Turn on savings', exact: true }).click();
     },
     after: (s) => s.parts.wallet === dollars(100) && near(s.parts.savings, dollars(1400)),
   },
@@ -104,7 +104,7 @@ export const SAVINGS = [
       // The borrower pays 5 percent a year on what is lent, so no month brings more than half a percent.
       w.life.earns = { most: cents(savings.worth) / 200n };
       w.had = cents(savings.earned ?? '0');
-      await press(w, /^A month goes by/);
+      await press(w, /^One month later/);
     },
     after: async (s, w) => s.came_in.earned > w.had + 100_000n && same(w, s),
   },
@@ -113,7 +113,7 @@ export const SAVINGS = [
     seconds: 60,
     async run(w) {
       const { me, handle } = w;
-      await press(w, /^Everything is lent out/);
+      await press(w, /^Everything lent out/);
       await until('nothing can come back', async () => (await now(w)).savings.canLeaveNow === '0', { seconds: 40, every: 1000 });
       const before = (await now(w)).savings.worth;
       w.words = await failsQuietly('a payment without money', async () => {
@@ -122,7 +122,7 @@ export const SAVINGS = [
         const o = await now(w);
         if (quiet(o) && o.savings.worth >= before) throw new Error(`refused after: ${words}`);
       });
-      await press(w, /^Borrowers pay back/);
+      await press(w, /^Borrowers repay/);
     },
     after: (s, w) => s.parts['on its way'] === 0n && same(w, s),
   },
@@ -131,7 +131,7 @@ export const SAVINGS = [
     seconds: 150,
     async run(w) {
       await w.me.wallet('/off', {});
-      await press(w, /^Switch off, and bring all of it back/);
+      await press(w, /^Turn off and withdraw all/);
     },
     after: async (s, w) => s.parts.savings === 0n && quiet(await now(w)),
   },

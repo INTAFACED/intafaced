@@ -19,11 +19,11 @@ describe('what is at stake', () => {
     expect(atStake([stop('4.201')], 1)).toBe('If your stop loss is hit, your account drops by about $4.21 from here');
     expect(atStake([stop('151.919'), stop('60.0001')], 2)).toBe('If both stop losses are hit, your account drops by about $212 from here');
     expect(atStake([stop('1000'), stop('1000'), stop('34.1')], 3, true)).toBe(
-      'Wenn alle 3 Auto-Verkäufe greifen, sinkt dein Kontowert von jetzt an um etwa 2.035 USD',
+      'Wenn alle 3 Stop-Loss-Orders greifen, sinkt dein Kontowert von jetzt an um etwa 2.035 USD',
     );
     expect(atStake([stop('50', { move: '0.05' })], 1)).toBe('If your stop loss is hit, your account drops by about $50.00 from here');
     expect(atStake([stop('50', { move: '0.05' })], 1, true)).toBe(
-      'Wenn dein Auto-Ausstieg greift, sinkt dein Kontowert von jetzt an um etwa 50,00 USD',
+      'Wenn dein Stop-Loss greift, sinkt dein Kontowert von jetzt an um etwa 50,00 USD',
     );
   });
   // Catches: "your account drops by" for somebody whose coin gains what the short loses.
@@ -34,7 +34,7 @@ describe('what is at stake', () => {
     );
     expect(atStake(two, 2, false, null, null)).toBe('If both stop losses are hit, your trades lose about $212 from here');
     expect(atStake(two, 2, true, null, ['BTC'])).toBe(
-      'Wenn beide Auto-Verkäufe greifen, verlieren deine Trades von jetzt an etwa 212 USD, deine eigenen BTC nicht mitgezählt',
+      'Wenn beide Stop-Loss-Orders greifen, verlieren deine Trades von jetzt an etwa 212 USD, deine eigenen BTC nicht mitgezählt',
     );
   });
   it('says nothing where one trade has no figure, or isn’t in the list', () => {

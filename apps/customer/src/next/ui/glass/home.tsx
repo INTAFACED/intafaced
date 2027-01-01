@@ -599,13 +599,23 @@ function Received(): JSX.Element | null {
 }
 /** The place of the one sentence, as high as it, until it is there. */
 function LineRoom(of: { trades: boolean; calm: boolean }): JSX.Element {
-  const { title, words } = useRoomCard(usePlug(), of);
+  const { title, words, press } = useRoomCard(usePlug(), of),
+    open = useOpen();
   return (
     <Pane className="needs calm one-line-pane" label="Account status">
       <Title>{title}</Title>
-      <div className="list">
-        <p className="words">{words}</p>
-      </div>
+      {press ? (
+        <div className="one-line-body">
+          <p className="one-line-copy">{words}</p>
+          <button type="button" className="press one-line-cta" onClick={() => open('', press.page)}>
+            {press.act}
+          </button>
+        </div>
+      ) : (
+        <div className="list">
+          <p className="words">{words}</p>
+        </div>
+      )}
     </Pane>
   );
 }
