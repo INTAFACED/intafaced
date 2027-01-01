@@ -1,0 +1,3 @@
+await t.go('/money'); await t.draws?.(5); await t.snap('l-money');
+print((await page.locator('main').innerText()).slice(0,3000));
+print(await page.evaluate(()=>[...document.querySelectorAll('button,a')].map(b=>b.innerText.trim().replace(/\n/g,' ')).filter(Boolean).join(' | ')));
