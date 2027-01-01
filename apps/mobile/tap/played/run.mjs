@@ -21,6 +21,16 @@ const tester = /tester (g\d+)/.exec(await walk(['start', out, '--branch', branch
 const step = async (code) => {
   const said = await walk(['do', tester], code);
   process.stdout.write(said);
+  if (/^ERROR /m.test(said)) {
+    const adb = `(await import('node:child_process')).execFileSync(process.env.ANDROID_HOME + '/platform-tools/adb', ['devices'], { encoding: 'utf8' })`;
+    process.stdout.write(
+      await walk(
+        ['do', tester],
+        `print(${adb}); for (const one of [W.till, W.pay]) await one.snap(kit.here.out + '/stopped-' + one.name + '.png'); print(await W.counter.text());`,
+      ),
+    );
+    throw new Error('a step stopped, see above');
+  }
   return said;
 };
 try {

@@ -23,8 +23,14 @@ const heldBy = (link) => `am start -a android.nfc.action.NDEF_DISCOVERED -d '${l
 const offline = (phone, is) => phone.shell(`cmd connectivity airplane-mode ${is ? 'enable' : 'disable'}`);
 /** Between $0.01 and $9.97, never the same twice. */
 export const priceOf = (i) => ((1 + i * 199) % 997) / 100;
-const tabs = async ({ browser }, link) =>
-  (await (await fetch(`http://127.0.0.1:${browser}/json`)).json()).filter((one) => one.type === 'page' && isBill(one.url, link));
+/** The bills of this sale that lie open. Android ends a browser without pages when it likes, and then there are none. */
+const tabs = async ({ browser }, link) => {
+  const all = await fetch(`http://127.0.0.1:${browser}/json`).then(
+    (r) => r.json(),
+    () => [],
+  );
+  return all.filter((one) => one.type === 'page' && isBill(one.url, link));
+};
 
 export async function payment(W, i, snap = async () => {}) {
   const kind = i % KINDS.length;

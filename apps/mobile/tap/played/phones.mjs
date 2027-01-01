@@ -63,7 +63,11 @@ export async function door(upstream) {
     req.on('data', (part) => body.push(part));
     it.again = () =>
       new Promise((yes, no) => {
-        const twin = http.request(ask, (from) => from.resume().on('end', () => yes(from.statusCode)));
+        const twin = http.request(ask, async (from) => {
+          const said = [];
+          for await (const part of from) said.push(part);
+          yes(`${from.statusCode} ${/"code":"([^"]+)"/.exec(Buffer.concat(said))?.[1] ?? ''}`.trim());
+        });
         twin.on('error', no).end(Buffer.concat(body));
       });
     if (cut === 'twice') req.on('end', () => it.again().catch(() => {}));
