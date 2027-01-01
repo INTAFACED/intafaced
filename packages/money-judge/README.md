@@ -69,6 +69,15 @@ node dist/plants.js --of wallet-promises
 
 `src/bank/scenes.ts` plays what once went wrong at the bank, without any dice. They were red on the bank that had those faults.
 
+**A year of rent** (`src/bank/year.ts`) is one named bill for every month until its owner stops it. They begin on the last days of a month, in zones whose clocks change, and go through fourteen months: some paid, one skipped, some held in a freeze, one that finds too little, and the last one stopped while the other bank is away. The bank loses its power at any point, and is sometimes off for hours or days around the day itself. Held against the calendar on the wall: one order for each month, due at that minute and no other, paid once or never, with the reason that was there, and nothing more after the stop. Every process reads the time from one file, so a month takes a moment. That needs libfaketime, so `--scenes all` leaves it out:
+
+```sh
+echo +0 > /tmp/clock
+LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1 FAKETIME_TIMESTAMP_FILE=/tmp/clock FAKETIME_NO_CACHE=1 \
+  FAKETIME_DONT_FAKE_MONOTONIC=1 DONT_FAKE_MONOTONIC=1 \
+  node dist/bank/play.js --program ../../target/debug/svc-bank --at-once 1 --scenes 'a year of rent' --from 1
+```
+
 The bank is a program that is built for a while, so its changed lines are built by hand. These turned red: card purchases left out of the day, the same transfer accepted twice, a first big payment to somebody new that doesn't wait, an account that sends while it is paused, money that comes back under a new key each time, and a bill that is paid under a new key each time. The last two are so rare in random days that they have a scene each. A day in which nobody can get a card is red too, since it would say nothing about cards.
 
 Each service is played as it is built, but for one line: `svc-get-paid` lets nobody pay from an exchange outside of our own practice network, and here that is open (`opens` in `src/parts/get-paid.ts`).
