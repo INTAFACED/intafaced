@@ -1,8 +1,11 @@
 const text = async (n=1500) => (await page.locator('body').innerText()).slice(0,n);
 const buttons = async () => (await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,1500);
-const page_lines = async () => (await text(20000)).split('\n').filter(l=>/TWAP (still|orders)|still (buys|sells)|can (add|make|turn|open)|Spread orders|can't be reached|Close [0-9.]/i.test(l)).join(' / ');
-const out = {};
-await page.getByRole('button', { name: /^Dismiss|^Close$/ }).first().click().catch(()=>{});
-await page.waitForTimeout(6000);
-out.now = await page_lines(); await t.snap('l-twap-close-retry');
-return JSON.stringify(out) + '\n' + (await buttons()).slice(-300);
+const page_lines = async () => (await text(20000)).split('\n').filter(l=>/TWAP|Spread orders|can't be reached/i.test(l)).join(' / ');
+await page.reload(); await page.waitForTimeout(15000);
+await page.getByText(/^Positions/).first().click(); await page.waitForTimeout(800);
+const errs = [];
+page.on('response', r => { if (r.status()>=400 && /api/.test(r.url())) errs.push(r.status()+' '+r.url().split('/api/')[1].slice(0,120)); });
+await page.getByRole('button', { name: 'Close', exact: true }).first().click();
+await page.waitForTimeout(3500);
+await t.snap('l-twap-close');
+return (await page_lines()) + '\n' + errs.join('\n');
