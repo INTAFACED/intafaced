@@ -1,7 +1,8 @@
-await t.go('/money').catch(()=>{}); await page.getByRole('tab',{name:/^Home/}).click(); await page.waitForTimeout(1000);
-const fill = await t.long('BTC', 120000, { stop: false, leverage: 20 });
-const done = page.getByRole('button',{name:/^Done/}); if (await done.count()) await done.first().click();
-await page.waitForTimeout(45000);
-const h = await page.locator('body').innerText(); const i = h.indexOf('Entry price');
-await t.snap('m-btc-big');
-return { fill: String(JSON.stringify(fill)).slice(0,300), liq: h.slice(i, i+200), m: kit.phone().slice(4).map(m=>[m.kind,m.title,m.body.replace(/^TEST[^.]*\. /,''), m.quiet?.body]) }
+globalThis.urg = () => kit.phone().filter(m=>/urgent/.test(m.kind)).map(m=>[m.kind,m.title,m.body.replace(/^TEST[^.]*\. /,'')]);
+await kit.price('BTC', 58400); await page.waitForTimeout(60000);
+const a = urg();
+await page.waitForTimeout(40000);
+const a2 = urg().length;
+await kit.price('BTC', 56700); await page.waitForTimeout(70000);
+await t.snap('m-btc-near');
+return { a, a2, b: urg() }
