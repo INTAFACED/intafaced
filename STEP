@@ -1,5 +1,9 @@
-// on the first computer: a new box, a favourite interval, hide the amounts, a watchlist star, 2 charts, a level, an unsent order
-const a = sa, p = a.page; 
-await press(p, 'How many charts, now 3'); await kit.wait(600); print('CHARTS', await sq(p, 300)); await p.getByText('1 chart', { exact: false }).first().click({ timeout: 3000 }).catch((e) => print('c', kit.why(e))); await kit.wait(600); await p.keyboard.press('Escape');
-await press(p, 'Chart type').catch(() => {}); await kit.wait(500); print('TYPE', await sq(p, 300)); await p.keyboard.press('Escape');
-await press(p, 'Desk settings'); await kit.wait(800); print('SET', await sq(p, 1200)); await a.snap('su2');
+const a = sa, p = a.page; await p.getByRole('button', { name: '100%' }).first().click({ timeout: 1500 }).catch(() => {});
+const d = p.locator('[role=dialog]').filter({ visible: true }).last(); const plus = d.getByRole('button', { name: /bigger|larger|\+/i }).first(); print('PLUS', await plus.getAttribute('aria-label').catch(() => null)); await plus.click().catch((e) => print(kit.why(e))); await kit.wait(300);
+await d.getByRole('button', { name: 'Limit', exact: true }).first().click({ timeout: 3000 }).catch((e) => print(kit.why(e))); await kit.wait(200); print('SET', (await sq(p, 260)));
+print('STATES', await d.evaluate((n) => [...n.querySelectorAll('[aria-pressed=true],[aria-checked=true],:checked')].map((x) => x.getAttribute('aria-label') || x.innerText || x.value).join(' | '))); await a.snap('su3'); await p.keyboard.press('Escape');
+await press(p, 'How many charts, now 3'); await kit.wait(500); await p.locator('[role=dialog]').filter({ visible: true }).last().getByText('4', { exact: true }).click().catch((e) => print(kit.why(e))); await kit.wait(1500); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Hide my amounts' }).click(); 
+const f = p.getByRole('form', { name: /^Order for/ }); await f.getByRole('textbox', { name: 'Size' }).fill('333'); await kit.wait(6000);
+print('SETUP', await p.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.endsWith('.setup')); return localStorage[k].slice(0, 1500); })); await a.snap('su3-after');
+// second computer and a phone
+globalThis.sb = await kit.sameAt('laptop', a, a.who); const q = sb.page; await at2(q, '/trade/futures?symbol=ETH-PERP', 5000); print('SECOND', await q.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => (b.getAttribute('aria-label') || '')).filter((x) => /how many|amounts/i.test(x)).join(' | '))); print('SIZE THERE', await q.getByRole('form', { name: /^Order for/ }).getByRole('textbox', { name: 'Size' }).inputValue().catch(() => '?')); await sb.snap('second');
