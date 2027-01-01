@@ -1,5 +1,5 @@
 import { add, compare, ZERO } from '@intafaced/ledger-client/money';
-import type { PlaceUserOrderIntent, UserVenueDescriptor, UserVenueOrder, VenueTrigger } from './user-venue.js';
+import type { PlaceUserOrderIntent, UserVenueDescriptor, VenueTrigger } from './user-venue.js';
 
 export interface EntryWithExits {
   readonly entry: PlaceUserOrderIntent;
@@ -63,6 +63,14 @@ export function exitKeyBesideEntry(entryKey: string, role: VenueTrigger['role'])
   return actionKey === null ? null : `${actionKey}:${role}`;
 }
 
-export function exitProtectsNow(order: Pick<UserVenueOrder, 'trigger' | 'waitsForEntry' | 'reduceOnly'>): boolean {
+/**
+ * Whether an exit stands now, whichever trade it closes. One that waits for its entry, one that fired and one that failed don't: they were asked for, and
+ * protect nothing. The service passes its own order, the app the one it read as text.
+ */
+export function exitProtectsNow(order: {
+  readonly reduceOnly: boolean;
+  readonly waitsForEntry?: boolean | undefined;
+  readonly trigger?: { readonly state: string } | null | undefined;
+}): boolean {
   return order.trigger?.state === 'waiting' && order.reduceOnly && order.waitsForEntry !== true;
 }

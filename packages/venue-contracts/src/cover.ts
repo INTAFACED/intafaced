@@ -1,4 +1,5 @@
 import { add, compare, min, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { exitProtectsNow } from './entry-exits.js';
 
 type PositionSide = 'long' | 'short';
 
@@ -100,10 +101,7 @@ interface AnyOrder {
   readonly trigger?: { readonly role: string; readonly state: string } | null | undefined;
 }
 
-/**
- * Whether an order is an exit of this trade that stands now. One that waits for its entry, one that fired and one that failed don't: they were asked
- * for, and protect nothing.
- */
+/** Whether an order is an exit of this trade that stands now (`exitProtectsNow`). */
 export function standsAsExit(
   trade: { readonly symbol: string; readonly side: PositionSide },
   order: AnyOrder,
@@ -112,9 +110,7 @@ export function standsAsExit(
   return (
     order.symbol === trade.symbol &&
     order.side === (trade.side === 'long' ? 'sell' : 'buy') &&
-    order.reduceOnly &&
-    order.waitsForEntry !== true &&
-    order.trigger?.state === 'waiting' &&
-    order.trigger.role === role
+    exitProtectsNow(order) &&
+    order.trigger?.role === role
   );
 }

@@ -1,7 +1,15 @@
-import { liquidationPriceOf, maintenanceMarginOf, type DeductedMarginTier } from '@intafaced/venue-contracts';
-import { SCALE, ZERO, add, dec, ratio, str, sub, times, type Scaled } from '../../../data/decimal';
+import {
+  coverOfStops,
+  exitProtectsNow,
+  liquidationPriceOf,
+  maintenanceMarginOf,
+  type DeductedMarginTier,
+  type StandingExit,
+  type StopWorth,
+} from '@intafaced/venue-contracts';
+import { SCALE, ZERO, add, compare, dec, ratio, str, sub, times, type Scaled } from '../../../data/decimal';
 import type { ProtectionView, VenueAccountMode, VenueFill, VenueMarket, VenueOrder, VenuePosition } from '../venue-api';
-import { guardsNow, samePrice, stopWorth, type StopWorth } from '../screen/futures/exit-figures';
+import { endOf, samePrice, stopWorth } from '../screen/futures/exit-figures';
 import { liquidationDistance } from '../screen/futures/position-urgency';
 import { lostStop } from '../screen/futures/lost-stop';
 
@@ -298,7 +306,7 @@ function restingOrdersFor(orders: readonly VenueOrder[], symbol: string, side: '
   if (!by) {
     const map = new Map<string, IndexedOrders>();
     for (const o of orders) {
-      if (!o.reduceOnly || !guardsNow(o)) continue;
+      if (!exitProtectsNow(o)) continue;
       const role = o.trigger?.role;
       if (role !== 'stop_loss' && role !== 'take_profit') continue;
       const key = `${o.symbol}\0${o.side}`;
@@ -391,6 +399,15 @@ export function exitsOf(position: VenuePosition, account: Pick<HurtAccount, 'ord
   return [...cachedExitsOf(position, account)];
 }
 
+/** An exit as `venue-contracts/cover.ts` takes it. */
+export const standingOf = ({ price, size, worth }: Exit): StandingExit & { readonly price: string } => ({
+  price,
+  trigger: dec(price) ?? ZERO,
+  size: dec(size) ?? ZERO,
+  limit: worth === 'limit',
+  ours: worth === 'server',
+});
+
 export interface Cover {
   /** How much of the position a stop that counts would close. `unread`: the stops themselves didn't load. */
   readonly kind: 'whole' | 'part' | 'none' | 'lost' | 'unread';
@@ -406,33 +423,30 @@ export function coverOf(
   account: Pick<HurtAccount, 'orders' | 'protections'>,
   fills: readonly VenueFill[] | null = null,
 ): Cover {
-  const far = (exit: Exit) => abs(sub(dec(exit.price) ?? ZERO, dec(position.markPrice) ?? ZERO));
   const stops = cachedExitsOf(position, account)
     .filter((exit) => exit.by === 'stop')
-    .sort((a, b) => (far(a) < far(b) ? -1 : far(a) > far(b) ? 1 : 0));
-  const counted = stops.filter((exit) => exit.worth === 'counts');
-  const size = dec(position.size) ?? ZERO;
-  const covers = smaller(
-    size,
-    counted.reduce((sum, exit) => add(sum, dec(exit.size) ?? ZERO), ZERO),
+    .map((exit) => standingOf(exit));
+  const { kind, covered, parts, weak } = coverOfStops(
+    { side: position.side, size: dec(position.size) ?? ZERO, end: endOf(position) },
+    stops,
   );
-  const other = stops.find((exit) => exit.worth !== 'counts');
+  const mark = dec(position.markPrice) ?? ZERO;
+  const far = ({ exit }: (typeof weak)[number]) => abs(sub(exit.trigger, mark));
+  const [other] = [...weak].sort((a, b) => compare(far(a), far(b)));
   const { orders, protections } = account;
   const unread = orders === null || protections === null;
   return {
     kind:
-      covers >= size
-        ? 'whole'
+      kind === 'whole'
+        ? kind
         : unread
           ? 'unread'
-          : covers > ZERO
-            ? 'part'
-            : !stops.length && lostStop(position, protections, fills, orders)
-              ? 'lost'
-              : 'none',
-    covers: str(covers),
-    price: counted[0]?.price ?? null,
-    not: other && other.worth !== 'counts' ? { price: other.price, worth: other.worth } : null,
+          : kind === 'none' && !stops.length && lostStop(position, protections, fills, orders)
+            ? 'lost'
+            : kind,
+    covers: str(covered),
+    price: parts[0]?.exit.price ?? null,
+    not: other ? { price: other.exit.price, worth: other.worth } : null,
   };
 }
 
