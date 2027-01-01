@@ -1,8 +1,0 @@
-const N = globalThis.nc, p = N.t.page;
-print('after a pause:', await kit.squash(p.locator('.ft-query')));
-await p.locator('.ft-query').click(); await kit.wait(1200); await N.t.settle();
-await p.screenshot({ path: kit.here.out + '/l4.webp', type: 'webp' });
-print((await kit.squash(p.locator('body'))).match(/Positions? after this order|Open positions/g), await p.locator('input').evaluateAll((a) => a.map((x) => x.value)));
-await kit.btn(p, 'Review').first().click(); await kit.wait(1500); await N.t.settle();
-const a = p.getByRole('button', { name: /^(Allow|Agree)/ }).first(); print(await kit.squash(p.locator('.sheet, [role=dialog]').last())); await a.click(); await kit.wait(2500); await N.t.settle();
-await p.screenshot({ path: kit.here.out + '/l5.webp', type: 'webp' });
