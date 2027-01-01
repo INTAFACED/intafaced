@@ -1,4 +1,9 @@
 const o = globalThis.froz;
-await o.page.getByRole('link', { name: 'Your security' }).click(); await o.page.waitForTimeout(9000);
-await o.snap('frozen-security-l');
-return (await o.page.locator('body').innerText()).slice(0,2000) + '\nURL ' + new URL(o.page.url()).pathname;
+await o.snap('frozen-security-seen-l');
+await kit.price('SOL', 138); await kit.price('ETH', 2700); await o.page.waitForTimeout(45000);
+await o.go('/money'); await o.page.waitForTimeout(8000); await o.snap('frozen-money-after-l');
+const m = (await o.page.locator('body').innerText()).slice(0,1200);
+await o.go('/activity'); await o.page.waitForTimeout(6000); await o.snap('frozen-activity-l');
+const a = (await o.page.locator('body').innerText()).slice(0,900);
+await o.page.getByRole('button', { name: /Your account/ }).first().click(); await o.page.waitForTimeout(6000); await o.snap('frozen-account-after-l');
+return m + '\n=== ' + a + '\n=== ' + (await o.page.locator('body').innerText()).split('Your account is frozen').pop().slice(0,700);
