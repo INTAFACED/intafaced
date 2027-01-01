@@ -1,1 +1,3 @@
-return { url: page.url(), body: (await page.locator('body').innerText()).slice(0,1500), press: String(await kit.pressable(page)).slice(0,2000) }
+await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(1500);
+const a = String(await kit.pressable(page)); const p = kit.phone(); 
+return { a: a.slice(0,800), text: (await page.locator('body').innerText()).slice(-900), phone: JSON.stringify(p).slice(0,600), keys: Object.keys(kit) }
