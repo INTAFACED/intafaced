@@ -1,0 +1,11 @@
+Object.assign(kit.SIZES, { w5120: { viewport: { width: 5120, height: 1440 } } });
+for (const name of ['skip', 'market', 'skip']) {
+  const o = await kit.openTester({ size: 'w5120' }), p = o.page, seen = [], t0 = Date.now();
+  p.on('requestfinished', async (r) => { if (/andle/i.test(r.url() + (r.postData() ?? ''))) { const s = await r.response().catch(() => null); seen.push(`${Date.now() - t0} ${s?.status()} ${r.url().slice(-160)} ${(r.postData() ?? '').slice(0, 160)} ${s?.status() >= 400 ? (await s.text().catch(() => '')).slice(0, 200) : ''}`); } });
+  p.on('requestfailed', (r) => { if (/andle/i.test(r.url())) seen.push(`${Date.now() - t0} FAILED ${r.failure()?.errorText} ${r.url().slice(-120)}`); });
+  if (name === 'skip') { await p.goto(kit.PUBLIC + '/trade/futures'); await p.getByRole('button', { name: 'Skip', exact: true }).first().click({ timeout: 60000 }); } else await p.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP');
+  for (let i = 0; i < 8; i++) { await p.waitForTimeout(5000); await p.evaluate(() => 1); }
+  const late = await p.evaluate(() => [...document.querySelectorAll('.summit .box')].filter((b) => b.textContent.includes('candles are late')).map((b) => b.textContent.slice(0, 20)));
+  print(name, 'late', JSON.stringify(late), 'requests', seen.length); for (const l of seen.slice(0, 40)) print('  ' + l);
+  await o.ctx.close().catch(() => {});
+}
