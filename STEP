@@ -4,8 +4,6 @@ const allow = async () => { for (let i=0;i<3;i++){ const a = pg.getByRole('butto
 await pg.goto('/coin/BTC'); await t.settle(); await btn('Long').tap(); await kit.wait(2000);
 const fill = async (size, nth) => { const again = btn('Start again'); if (await kit.vis(again)) await again.tap(); await pg.getByRole('combobox',{name:'Size in'}).selectOption('base'); await btn('Limit').tap(); await pg.locator('.p-rows .bid').nth(nth).tap(); await pg.getByRole('textbox',{name:'Size',exact:true}).fill(size); await pg.keyboard.press('Enter'); await allow(); await kit.wait(700); };
 const H = () => pg.locator('.f-go .hold').last();
-await fill('0.02', 4); await bar('ready'); await t.snap('e-ready');
-await H().click(); await kit.wait(1500); await bar('touch'); print('after a touch', await t.book());
-await H().click({delay:350}); await kit.wait(300); await bar('short hold'); await kit.wait(2000); print('after a short hold', await t.book());
-await H().click({delay:1300}); await kit.wait(1500); await t.snap('f-sent'); await bar('sent'); await kit.wait(2000); print('after the hold', await t.book());
-await btn('Take it back').tap(); await kit.wait(3000); await bar('taken back'); await t.snap('g-back'); print(await t.book());
+const posts = []; pg.on('request', (r) => { if (r.method()==='POST') posts.push(new URL(r.url()).pathname); });
+await fill('0.02', 5); await bar('ready'); posts.length = 0;
+await H().click({delay:1300}); await kit.wait(3000); print('posts', [...new Set(posts)].join(' | ')); await bar('sent'); print(await t.book());
