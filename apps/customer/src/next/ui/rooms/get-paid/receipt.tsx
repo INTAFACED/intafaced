@@ -140,7 +140,8 @@ function GiveBack({ came }: { came: Came }): JSX.Element {
       </Box>
     );
   }
-  if (left === '0') return <></>;
+  // While one is on its way from their own wallet, the next waits until our service has seen it.
+  if (left === '0' || (came.ownBack && came.backComing !== '0')) return <></>;
   if (came.ownBack && !came.final)
     return (
       <Box title="Refund">

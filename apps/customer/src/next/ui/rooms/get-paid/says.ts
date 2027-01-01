@@ -46,8 +46,9 @@ export function leavesSays({ left, final }: Pick<Came, 'left' | 'final'>, amount
   return `${keeps}The refund leaves your wallet ${final ? 'right away.' : 'once this payment is confirmed. Keep the money there until then.'}`;
 }
 /** They have given it back, and it hasn't left yet: whoever spends it meanwhile keeps the other one waiting. */
-export function keepSays({ backComing, final, wallet }: Pick<Came, 'backComing' | 'final' | 'wallet'>): string | null {
-  if (wallet === null || backComing === '0') return null;
+export function keepSays({ backComing, final, wallet, ownBack }: Pick<Came, 'backComing' | 'final' | 'wallet' | 'ownBack'>): string | null {
+  // What their own wallet sends has left it already.
+  if (wallet === null || backComing === '0' || ownBack) return null;
   return `${final ? 'The refund is about to leave' : 'The refund leaves once this payment is confirmed, in a few minutes'}. Keep ${sum(backComing)} in your wallet until then.`;
 }
 /**
