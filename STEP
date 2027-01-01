@@ -1,2 +1,1 @@
-const { execFileSync: x } = await import('node:child_process');
-print(x('sh', ['-c', 'adb devices; grep -c "full startup" $RUNNER_TEMP/boot.log; tail -3 $RUNNER_TEMP/boot.log; free -m | head -2; uptime']) + '');
+print(t.snap('now'), JSON.stringify(t.who), await t.names().catch((e) => e.message));
