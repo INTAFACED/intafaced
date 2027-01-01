@@ -721,7 +721,7 @@ export function useLost(
     words: all ? atOnce : pending,
     told,
     name: all ? 'There is an answer now' : told.length && !market ? 'Not every answer is here yet' : 'No answer yet',
-    sub: all ? timeWords(Math.max(...told.map((x) => x.at)), { hour: '2-digit', minute: '2-digit' }) : 'We are finding out',
+    sub: all ? timeWords(Math.max(...told.map((x) => x.at)), { hour: '2-digit', minute: '2-digit' }) : 'Unconfirmed',
   };
 }
 /**

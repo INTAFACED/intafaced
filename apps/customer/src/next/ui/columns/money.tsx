@@ -150,7 +150,7 @@ export function Everything(): JSX.Element {
         (t) => money(t.ahead && t.ahead.change - t.ahead.trades - t.ahead.byIdeas, true),
       ])}
       {line('Your trades', (x) => x.trading, false, [
-        hasIdeas ? 'Your trades, ideas and copies, exits inside' : 'Your trades, exits inside',
+        hasIdeas ? 'Your trades, ideas and copies, incl. exits' : 'Your trades, incl. exits',
         (t) => money(t.ahead && t.ahead.trades + t.ahead.byIdeas, true),
       ])}
       {line('Funding', (x) => x.funding, false, ['Stop losses reached', (t) => ended(t, 'stop')])}
@@ -340,7 +340,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
         {where === 'savings' && leave ? (
           <Row id="savings" press={() => leave({ room: 'more', part: 'savings' })} face={<Sign of="go" />} name="Open your savings" />
         ) : null}
-        <Part name="What lies here" a="amount" b="worth" c="24h" />
+        <Part name="Balance" a="amount" b="worth" c="24h" />
         {mine
           .sort((a, b) => Number(b.value ?? 0) - Number(a.value ?? 0))
           .map((h) => (
@@ -355,9 +355,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
               c={h.asset === 'USDC' ? '' : <span className={tone(h.change24h, 4)}>{pct(h.change24h)}</span>}
             />
           ))}
-        {!mine.length ? (
-          <p className="empty">{p.read === 'unknown' ? 'What lies here can’t be read right now.' : 'Nothing lies here yet.'}</p>
-        ) : null}
+        {!mine.length ? <p className="empty">{p.read === 'unknown' ? 'Balance unknown right now.' : 'No balance yet.'}</p> : null}
         {p.address ? (
           <>
             <Part name="Its address" />
@@ -395,7 +393,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
   );
 }
 
-export const NO_WAY_IN = 'No way to add money from outside is open for you right now.';
+export const NO_WAY_IN = 'No deposit method is available to you right now.';
 /** Why there is nothing to send. A wallet that couldn’t be read is never called empty. */
 function NothingToSend(): JSX.Element {
   const money = usePlug().money,
@@ -403,9 +401,9 @@ function NothingToSend(): JSX.Element {
     trading = useKnown(money?.ways)?.find((w) => w.from === 'trading' && w.to === 'somebody');
   if (trading) return <Words>{trading.off?.words ?? `You can send up to ${gets(trading.most)} from your trading account.`}</Words>;
   return unread ? (
-    <Words warn>{`${unread.words}. What lies there can’t be sent until it answers.`}</Words>
+    <Words warn>{`${unread.words}. Funds there can’t be sent until it can be.`}</Words>
   ) : (
-    <Why what="What you can send" of={[money?.ways, money?.gaps]} none="There is nothing in your wallet to send yet." />
+    <Why what="What you can send" of={[money?.ways, money?.gaps]} none="Nothing to send in your wallet." />
   );
 }
 export function People({ asset, amount }: { asset?: string; amount?: string }): JSX.Element {
@@ -421,7 +419,7 @@ export function People({ asset, amount }: { asset?: string; amount?: string }): 
     frozen = useFrozen(plug);
   return (
     <>
-      <Head face={<Sign of="person" />} name={asset ? `Send ${asset}` : 'Send money'} sub="To somebody you know, or to an address" />
+      <Head face={<Sign of="person" />} name={asset ? `Send ${asset}` : 'Send money'} sub="To a saved name or an address" />
       <div className="body">
         {people.length ? <Part name="People" c="last" /> : null}
         {people.map((p) => (

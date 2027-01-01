@@ -68,13 +68,13 @@ const paidFor = (one: Moved): Row['paidFor'] =>
       : one.row && 'spent' in one.row
         ? 'shops'
         : 'withdrawals';
-const CANT = 'isn’t known, so the fees can’t be added up.';
+const CANT = 'is unknown, so the fees have no total.';
 function uncountedOf(one: Moved, parts: unknown): string | null {
   if (!parts && one.networkFeeUnknown) return `The network fee on ${dayDate(one.at)} ${CANT}`;
-  if (one.unsaid === 'cost') return `What it cost to move ${one.asset} on ${dayDate(one.at)} ${CANT}`;
+  if (one.unsaid === 'cost') return `The cost of moving ${one.asset} on ${dayDate(one.at)} ${CANT}`;
   if (parts || !one.fee) return null;
   const coin = [one.fee, ...one.legs].find((leg) => !isDollar(leg.asset))?.asset ?? one.asset;
-  return `What ${coin} was worth on ${dayDate(one.at)} ${CANT}`;
+  return `The price of ${coin} on ${dayDate(one.at)} ${CANT}`;
 }
 /** Every move with what it did to the total, in dollars. `only`: the places the total is made of, where that isn't every one of them. */
 export function rowsOf(
@@ -608,11 +608,11 @@ export function activityOf(
       ...hits.flatMap((one) => (one.pending ? [`The amount of ${one.words.replace('F', 'f')} is pending, so the sums leave it out`] : [])),
       ...(unread > 0
         ? [
-            `What ${unread === 1 ? 'one line' : `${unread} lines`} did to your total isn’t known, so the sums leave ${unread === 1 ? 'it' : 'them'} out`,
+            `The effect of ${unread === 1 ? 'one line' : `${unread} lines`} on your total is unknown. The sums leave ${unread === 1 ? 'it' : 'them'} out`,
           ]
         : []),
       ...(blind.length > 0
-        ? [`What you made on the ${blind.join(', ')} you sold isn’t known: some of it wasn’t bought here. Only the fees are counted`]
+        ? [`Your PnL on the ${blind.join(', ')} you sold is unknown: some of it wasn’t bought here. Only the fees are counted`]
         : []),
     ],
     more: hits.length > page.length,

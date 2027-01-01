@@ -387,7 +387,7 @@ test('a lost answer stands until the engine knows, and then its own sentence sta
     { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' } as Draft,
     { result: 'unanswered', words: 'No answer came back.', presses: ['mine'] } as Outcome,
   );
-  expect(box.textContent).toContain('We are finding out');
+  expect(box.textContent).toContain('Unconfirmed');
   // what was said before this press is about another order
   act(() => told.set([{ market: 'ETH-PERP', at: SENT - 1, words: 'An older one went through.', reached: true }]));
   expect(box.textContent).not.toContain('An older one');
@@ -397,12 +397,12 @@ test('a lost answer stands until the engine knows, and then its own sentence sta
     holds.set([]);
     told.set([other]);
   });
-  expect(box.textContent).toContain('We are finding out');
+  expect(box.textContent).toContain('Unconfirmed');
   expect(box.textContent).not.toContain('Another one');
   act(() => told.set([{ ...other, review: 'mine', words: 'It never arrived. Nothing was sold.', reached: false }, other]));
   expect(box.textContent).toContain('There is an answer now');
   expect(box.textContent).toContain('It never arrived. Nothing was sold.');
-  expect(box.textContent).not.toMatch(/We are finding out|Another one/);
+  expect(box.textContent).not.toMatch(/Unconfirmed|Another one/);
 });
 
 // Catches: a second close of everything, offered because another press in that market never arrived, while this one may be closing it.
@@ -435,7 +435,7 @@ test('close everything offers what is left only after its own answers', () => {
 test('the page behind that line on Home never says that an order without an answer failed', () => {
   holds.set([{ market: 'ETH-PERP', since: SENT } as Hold]);
   draw(<LostIs market="ETH-PERP" since={SENT} words="Something sent in ETH has no answer yet." />, filtered());
-  expect(box.textContent).toContain('No answer yetWe are finding outSomething sent in ETH has no answer yet.');
+  expect(box.textContent).toContain('No answer yetUnconfirmedSomething sent in ETH has no answer yet.');
   expect(box.textContent).not.toContain('It didn’t happen');
   act(() => {
     holds.set([]);
@@ -1060,7 +1060,7 @@ test('a price move only projects the balance in the account where it was tried',
   expect(box.querySelector('[role=slider]')).toBeNull();
 });
 
-// Catches: two anonymous "Money lands, late" rows, or an incoming coin described as dollars.
+// Catches: two anonymous "Transfer arrives, late" rows, or an incoming coin described as dollars.
 test('Home lists only known amounts coming to this account, in their own unit', () => {
   const moving = partial<Move>({
     id: 'incoming',

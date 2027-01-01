@@ -687,7 +687,7 @@ export const SENTENCES = {
     'Reading the rules…': 'Leyendo las condiciones…',
     'This takes longer than usual. Nothing is sent yet.': 'Está tardando más que de costumbre. Todavía no se envió nada.',
     'Try again': 'Probar de nuevo',
-    'An amount changed since you looked. Look again.': 'Cambió un importe desde que miraste. Revisalo de nuevo.',
+    'An amount changed since your review. Review it again.': 'Cambió un importe desde que lo revisaste. Revisalo de nuevo.',
     'You brought over the same amount a short while ago. Bring it once more?': 'Hace poco trajiste el mismo importe. ¿Lo traés otra vez?',
     'This can’t be brought over right now. Nothing left. Try again in a moment.':
       'Ahora no se puede traer. No salió nada. Probá de nuevo en un momento.',
@@ -777,6 +777,10 @@ export const REFUSED = {
   ],
   'get_paid.address_wrong': ['Nobody would get it there. Look at the address again.', 'Ahí no lo recibiría nadie. Revisá la dirección.'],
   'get_paid.amount_zero': ['How much?', '¿Cuánto?'],
+  'get_paid.back_cents': [
+    'A sale goes back in whole cents. Nothing was sent.',
+    'Una venta se devuelve en centavos enteros. No se envió nada.',
+  ],
   'get_paid.chat_unseen': [
     'The chat doesn’t answer right now. Try again in a moment.',
     'El chat no responde ahora. Probá de nuevo en un momento.',

@@ -133,7 +133,7 @@ export function outcomeOf(m: Move): Outcome {
     gone = m.kind === 'receive' ? `From ${from}` : `${paid ? `You paid ${upTo}` : `${big(upTo)} left ${from}`}${feeWords(m)}`,
     should =
       got === null
-        ? 'How much arrives isn’t known yet'
+        ? 'Received amount not known yet'
         : `${paid ? `${big(to)} should receive ${got}` : `${got} should arrive`}${afterFee(m)}`,
     /** Before it leaves: what will, and what of it is the fee. Halfway through two steps it left its first place already. */
     goes =
@@ -146,7 +146,7 @@ export function outcomeOf(m: Move): Outcome {
     case 'arrived':
       // It is there, but nobody told how much of it: then the figure is what left, and says so.
       if (got === null)
-        return { lead: sentFrom, figure: left, under: `It arrived. How much of it isn’t known`, line: `${left} to ${to}, arrived` };
+        return { lead: sentFrom, figure: left, under: `Arrived. Received amount unknown`, line: `${left} to ${to}, arrived` };
       return paid
         ? { lead: `${big(to)} received`, figure: got, under: gone, line: `${big(to)} received ${got}` }
         : { lead: `Arrived ${there}`, figure: got, under: gone, line: whose ? `${got} from ${from}` : `${got} arrived ${there}` };
@@ -160,7 +160,7 @@ export function outcomeOf(m: Move): Outcome {
         line: `${got} to ${to}`,
       };
     case 'asking':
-      return { lead: 'We are finding out', figure: sum, under: `If it went through: ${should}`, line: `${sum} to ${to}, no answer yet` };
+      return { lead: 'Unconfirmed', figure: sum, under: `If it went through: ${should}`, line: `${sum} to ${to}, no answer yet` };
     case 'needs you':
       return { lead: 'Waits for you', figure: sum, under: goes, line: `${sum} to ${to}` };
     case 'came back':
@@ -194,12 +194,12 @@ export function whenEnded(m: Move): string {
 
 /** The one time that counts for a move that is on its way: when it should be there, as a clock says it. */
 export function dueWords(m: Move, now = Date.now()): string {
-  if (m.late) return 'Takes longer than usual. Don’t send it again';
-  if (m.state === 'asking') return 'No answer yet. Don’t send it again';
+  if (m.late) return 'Delayed. Don’t send it again';
+  if (m.state === 'asking') return 'Unconfirmed. Don’t send it again';
   if (!hasLeft(m)) return plain(m.now.words);
-  if (m.unread) return 'Reading whether it has arrived…';
+  if (m.unread) return 'Checking arrival…';
   if (m.inBlock) return 'In a block, not final yet';
-  if (m.expected === null) return 'When it arrives isn’t known';
+  if (m.expected === null) return 'Arrival time unknown';
   const same = new Date(m.expected).toDateString() === new Date(now).toDateString();
   return m.expected <= now ? 'Should be there any moment' : `Should arrive ${same ? 'at' : `on ${day(m.expected)},`} ${hour(m.expected)}`;
 }

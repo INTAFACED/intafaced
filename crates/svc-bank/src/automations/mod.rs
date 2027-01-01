@@ -33,6 +33,8 @@ pub struct Deps<'a> {
     pub t: &'a crate::transfers::Deps<'a>,
     pub w: &'a Wiring,
     pub transfer_bank: Option<&'a bank::Bank>,
+    /// Whoever takes dollars for a shop's own wallet. None: there is no till in dollars here.
+    pub(crate) counter: Option<&'a crate::cards::network::SalesLine>,
 }
 
 impl Deps<'_> {

@@ -56,7 +56,7 @@ function endsOn(months: readonly Statement[], lies: Scaled | undefined): readonl
   return unlisted === ZERO ? months : [{ ...newest, unlisted: str(unlisted), end: str(end) }, ...over];
 }
 const UNREAD: KeptMonths = { opening: null, months: [] };
-const COUNTED_ANEW = 'The months that are kept for you can’t be read right now, so these figures were counted anew.';
+const COUNTED_ANEW = 'Your saved months can’t be read right now, so these figures were recalculated.';
 const monthsNow = kept(({ past, months }: { past: Past; months: KeptMonths | null }) =>
   months ? monthsOf(past, months) : monthsOf({ ...past, note: past.note === null ? COUNTED_ANEW : `${COUNTED_ANEW} ${past.note}` }, UNREAD),
 );
