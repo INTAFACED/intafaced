@@ -1,6 +1,5 @@
-await page.goto('https://app.local-test.invalid/');
-await page.waitForTimeout(2500);
-await page.getByRole('button', { name: /Alert · BTC funding/ }).first().click({ timeout: 8000 });
-await page.waitForTimeout(1500);
-print('laptop', page.url(), (await page.locator('body').innerText()).split('\n').filter((l) => /alert|goes|funding/i.test(l)).slice(0, 20).join(' | '));
-await t.snap('laptop-form');
+const p = await home('phone'), ph = p.page;
+await ph.getByRole('button', { name: 'Alert', exact: true }).last().tap({ timeout: 6000 }).catch(() => {});
+const q = ph.getByRole('dialog').last();
+print('phone buttons', JSON.stringify(await ph.getByRole('button').evaluateAll((b) => b.filter((x) => x.offsetParent && /alert|more|condition|long|buy/i.test(x.innerText + x.ariaLabel)).map((x) => (x.ariaLabel || x.innerText.trim()).slice(0, 40)))));
+print('laptop buttons', JSON.stringify(await page.getByRole('button').evaluateAll((b) => b.filter((x) => x.offsetParent && /alert|more|condition|long|buy/i.test(x.innerText + x.ariaLabel)).map((x) => (x.ariaLabel || x.innerText.trim()).slice(0, 40)))));
