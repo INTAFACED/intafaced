@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["open"]);
+await globalThis.nc.do(print, ["say","6","Night Shift invite. 'From your own wallet' - which wallet? I just want to trade. OK, create an account."]);
