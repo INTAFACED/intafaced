@@ -31,6 +31,19 @@ export function outOf(one: Wire | Dated): readonly boolean[] {
       return [true, false];
   }
 }
+/** What of a bill at a shop is theirs again, once the shop has given back so many of its rupiah: always as if it had been one refund, rounded down once. */
+export const backOf = ({ cents, minor }: Wire, given: bigint): bigint => (cents * given) / minor;
+/** What a transfer or a bill at a shop can have cost by now, in cents. */
+export function costs(one: Wire): readonly bigint[] {
+  const backs = one.stage === 'arrived' ? (one.sale?.backs ?? []) : [];
+  let given = new Set([0n]);
+  // The shop can have given it while the dollars are still on their way back.
+  for (const { took, minor } of backs) if (took !== false) given = new Set([...given].flatMap((sum) => [sum, sum + minor]));
+  const all = backs.reduce((sum, { took, minor }) => (took === true ? sum + minor : sum), 0n);
+  const isSettled = backs.every(({ took }) => took !== null) && one.sale?.isBack === true;
+  const ways = isSettled ? [all] : [...given];
+  return outOf(one).flatMap((is) => (is ? ways.map((some) => one.cents - backOf(one, some)) : [0n]));
+}
 type Ways = Set<bigint>;
 const adds = (ways: Ways, all: readonly bigint[]): Ways => new Set([...ways].flatMap((sum) => all.map((one) => sum + one)));
 
@@ -55,12 +68,17 @@ export function leftToday(story: Story, who: Somebody, but?: object): Ways {
   for (const one of [...who.spends, ...who.sends, ...who.pays])
     if (one !== but) ways = adds(ways, counted(one.cents, sure(one.took), lately(story, one.asked, one.known)));
   for (const one of who.wires)
-    if (one !== but && one.isNow) ways = adds(ways, counted(one.cents, outOf(one), lately(story, one.asked, one.wasOut)));
+    if (one !== but && one.isNow) {
+      const when = lately(story, one.asked, one.wasOut);
+      // Whether what a shop gave back counts for the day it was paid on, nobody has promised.
+      const left = one.sale === undefined || !outOf(one).includes(true) ? [] : costs(one).filter((cents) => cents > 0n);
+      ways = adds(ways, [...new Set([...counted(one.cents, outOf(one), when), ...(when.includes(true) ? left : [])])]);
+    }
   // Something kept for later that went to somebody new within its first day counts twice: when it was set aside, and with what leaves.
   for (const one of [...who.bills, ...who.wires.filter(({ isNow }) => !isNow)])
     if (one !== but && mayBeGone(one) && lately(story, one.asked, one.wasOut).includes(true)) ways = adds(ways, [0n, one.cents]);
-  for (const purchase of story.purchases.values()) {
-    if (purchase === but || story.cardOf(purchase.card)?.owner !== who) continue;
+  for (const purchase of story.boughtBy(who)) {
+    if (purchase === but) continue;
     const ask = purchase.heard.find(({ notice }) => notice.is === 'ask');
     // What the shop put through by itself later is in there too: it went into the same purchase.
     const when = ask === undefined ? [true, false] : lately(story, ask.first, ask.took === null ? null : ask.last);
@@ -76,11 +94,10 @@ export function askedToday(story: Story, who: Somebody): bigint {
   const isToday = (asked: number, known: number | null): boolean => lately(story, asked, known).every(Boolean);
   let sum = 0n;
   for (const one of [...who.spends, ...who.sends, ...who.pays]) if (one.took === true && isToday(one.asked, one.known)) sum += one.cents;
-  for (const one of who.wires) if (one.isNow && outOf(one).every(Boolean) && isToday(one.asked, one.wasOut)) sum += one.cents;
-  for (const purchase of story.purchases.values()) {
+  for (const one of who.wires) if (one.isNow && outOf(one).every(Boolean) && isToday(one.asked, one.wasOut)) sum += fewest(costs(one));
+  for (const purchase of story.boughtBy(who)) {
     const ask = purchase.heard.find(({ notice }) => notice.is === 'ask');
-    if (story.cardOf(purchase.card)?.owner !== who || ask?.approved !== true || ask.took !== true || !isToday(ask.first, ask.last))
-      continue;
+    if (ask?.approved !== true || ask.took !== true || !isToday(ask.first, ask.last)) continue;
     const all = [BigInt(ask.notice.minor), ...purchase.stands().map(({ held, paid }) => held + paid)];
     sum += fewest(all);
   }

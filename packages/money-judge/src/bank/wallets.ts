@@ -129,6 +129,10 @@ export class Wallets {
   async grows(blocks = 1): Promise<void> {
     await this.network.world.blocks(blocks);
   }
+  /** So much later on the network too. Only where everybody reads one clock. */
+  async passesBy(ms: number): Promise<void> {
+    await this.network.world.jump(Math.floor(ms / 1000));
+  }
   /** Whatever it counted was a day earlier. It is off while that happens. */
   static async night(book: postgres.Sql): Promise<void> {
     await book.begin(async (tx) => {

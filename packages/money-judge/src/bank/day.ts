@@ -448,6 +448,8 @@ async function outside(
   const ENDS: Readonly<Record<Wire['payee']['token'], string>> = { us: 'arrived', returned: 'returned', stopped: 'stopped' };
   for (const who of story.people)
     for (const wire of who.wires) {
+      // A bill at a shop is paid or not while they stand there.
+      if (wire.sale !== undefined) continue;
       if (wire.wantsOff && !GONE.includes(wire.stage) && wire.stage !== 'refused') await story.stopsWire(wire);
       if (wire.stage === null) await story.listsWires(who);
       const isAhead = wire.firstMs > Date.now();
@@ -490,7 +492,7 @@ async function outside(
     const wire = all.find((one) => one.id === row['ref']);
     if (wire === undefined)
       story.wrong('2 once', `the other bank has a transfer that nobody asked for: ${JSON.stringify(row).slice(0, 200)}`);
-    else if (String(row['minor']) !== wire.minor.toString() || String(row['debit']) !== wire.cents.toString())
+    else if (String(row['minor']) !== wire.minor.toString() || String(row['debit']) !== (wire.cents - (wire.ours ?? 0n)).toString())
       story.wrong('1 every cent', `${wire.name} is ${JSON.stringify(row).slice(0, 200)} at the other bank`, wire.id);
     else if (['cancelled', 'refused'].includes(wire.stage ?? ''))
       story.wrong('4 as it is', `${wire.name} is called off, and the other bank has it`, `rail ${wire.id}`);
@@ -501,7 +503,7 @@ async function outside(
 }
 
 /** Everybody hears an answer, the shops finish, eight days go by for what no shop ever took, and then all of it has to be right to the cent. */
-async function settles(
+export async function settles(
   story: Story,
   { look, night }: { look: Look; night: () => Promise<void> },
   why: (notice: string) => Promise<string>,

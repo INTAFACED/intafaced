@@ -103,6 +103,7 @@ export class Exchange {
       until: new Date(to).toISOString(),
       asOf,
       realised: signed(mine.net(from, to)),
+      trades: mine.gains.filter((one) => one.at >= from && one.at < to).length,
       accounts: mine.wallets.map((owner) => ({ owner, realised: signed(mine.net(from, to, owner)), asOf })),
     });
   }
