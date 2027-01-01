@@ -73,6 +73,7 @@ import {
   noWord,
 } from './acts.ts';
 import { Before } from './before.tsx';
+import { LimitNear } from './limit-near.tsx';
 import { pastedInto } from './elsewhere.ts';
 import { usePayRoom, useTellsRoom } from './here.ts';
 import { MyCode } from './my-code.tsx';
@@ -185,6 +186,7 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
           />
         )}
         {f.bad?.field === 'amount' ? <p className={`f-say${stops && !onItsWay ? ' warn' : ''}`}>{onItsWay ?? f.bad.words}</p> : null}
+        {f.supplier && !f.stopped ? <LimitNear amount={f.amount} said={f.bad?.words} note="f-say" /> : null}
         <Who f={f} />
         {f.way === 'split' && f.who.length ? <SharesOf f={f} /> : null}
         <label className="f-amount note">
