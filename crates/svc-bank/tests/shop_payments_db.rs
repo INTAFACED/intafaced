@@ -29,7 +29,11 @@ pub fn identity(k: &Kit, frozen: bool) -> Wiring {
     }
 }
 pub fn open(bank: &PretendBank) -> Option<Kit> {
-    let mut k = with_settings(Opts::default(), bank.settings())?;
+    let opts = Opts {
+        lasts: true,
+        ..Opts::default()
+    };
+    let mut k = with_settings(opts, bank.settings())?;
     let wired = identity(&k, false);
     k.door = k.door.with_transfers(wired);
     for user in [HOLDER, OTHER] {
@@ -89,7 +93,7 @@ pub fn pay(k: &Kit, user: &str, shop: &Json, p: &Pay<'_>) -> Answer {
         ]),
     )
 }
-fn tick(k: &Kit) {
+pub fn tick(k: &Kit) {
     k.db.client()
         .execute("UPDATE bank.bank_orders SET retry_ms=0", &[])
         .unwrap();
@@ -300,7 +304,7 @@ fn when_rupiah_run_low_one_of_two_is_paid_and_the_other_is_told_before_any_dolla
     assert!(alarms(&k).is_empty());
 
     // The alarm comes before anybody is refused, and once.
-    bank.leave("200000");
+    bank.rehearse(&["leave", "200000"]);
     for _ in 0..2 {
         tick(&k);
         let raised = alarms(&k);
@@ -364,7 +368,7 @@ fn when_rupiah_run_low_one_of_two_is_paid_and_the_other_is_told_before_any_dolla
             .count(),
         2
     );
-    bank.leave("50000000");
+    bank.rehearse(&["leave", "50000000"]);
     tick(&k);
     assert!(
         alarms(&k)

@@ -15,7 +15,7 @@ fn whole(said: &Json, name: &str) -> Result<i64, Refusal> {
         .filter(|n: &i64| *n >= 0)
         .ok_or_else(invalid)
 }
-fn rupiah(minor: i64) -> String {
+pub(super) fn rupiah(minor: i64) -> String {
     let digits = minor.to_string();
     let mut out = String::from("Rp ");
     for (n, c) in digits.chars().enumerate() {
