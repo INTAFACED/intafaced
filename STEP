@@ -1,7 +1,4 @@
-const { execSync } = await import('node:child_process');
-print(execSync("ps -eo args | grep -iE 'anvil|onchain-desk' | grep -v grep | cut -c1-220 | head -8").toString());
-await two.close();
-await page.goto(`${kit.PUBLIC}/money`); await page.waitForTimeout(5000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,1800));
-print(await page.locator('a[href]').evaluateAll(a=>[...new Set(a.map(x=>x.getAttribute('href')))].join(' ')));
-await t.snap('money');
+await page.getByRole('button',{name:/Buy/}).first().click(); await page.waitForTimeout(4000);
+print(page.url(), (await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,1500));
+print(await page.locator('button,input').evaluateAll(a=>a.filter(b=>b.offsetParent).map(b=>(b.innerText||b.placeholder||b.ariaLabel||'').replace(/\n/g,' ')+(b.disabled?' (off)':'')).filter(Boolean).join(' | ').slice(0,1500)));
+await t.snap('buy');
