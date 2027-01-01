@@ -37,7 +37,7 @@ import { Moves } from '../columns/coin.tsx';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { ANY_COINS } from '../../base/total.ts';
 import { countedOf, uncountedWords } from '../sheet/rows.ts';
-import { asked } from './asked.tsx';
+import { asked, footOf } from './asked.tsx';
 import { bringManual } from '../../base/manual.ts';
 import { formsOf } from './stage-ask.ts';
 
@@ -1610,6 +1610,16 @@ it('answers a question about a word with the word, and leads to its page', async
   expect(asked(plug, 'what is a trailing stop', false)).toMatchObject({ manual: 'stop-loss', title: 'Stop loss and trailing stop' });
   expect(asked(plug, 'what is leverage?', false)).toMatchObject({ manual: 'leverage' });
   expect(asked(plug, 'what is my leverage', false)?.manual).toBeUndefined();
+});
+
+// Catches: "No order waits" with "The same for everybody" under it, where it was read from the person's own account.
+it('says that an empty list of theirs is from their own account', () => {
+  const plug: Plug = { ...plugWith(null, {}), daily: partial<MarketsPart>({ alerts: live({ list: [] }) as never }) },
+    foot = (line: string) => footOf(asked(plug, line, false)!);
+  expect(title(plug, 'my orders')).toBe('No order waits');
+  expect(title(plug, 'my alerts')).toBe('No alert waits');
+  for (const line of ['my orders', 'my alerts']) expect(foot(line), line).toBe('From your own account, as it is now.');
+  expect(foot('what is leverage?')).toBe('The same for everybody.');
 });
 
 // Catches: Search denying orders shown on Home, or treating an unread schedule or missing progress as zero.
