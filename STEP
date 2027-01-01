@@ -1,5 +1,7 @@
-await t.out(1000); 
-await t.go('/money'); await page.waitForTimeout(2000);
-await page.getByRole('tab',{name:'Activity'}).click(); await page.waitForTimeout(5000);
-await t.snap('activity-day-nospending');
-const x = await page.locator('body').innerText(); print(x.slice(x.indexOf('Activity'),x.indexOf('Activity')+2500));
+await page.getByRole('button',{name:/Why did my cash change today/}).click(); await page.waitForTimeout(6000);
+await t.snap('why-cash-laptop');
+let x = await page.locator('body').innerText(); print(x.slice(x.indexOf('Why did my cash'),x.indexOf('Why did my cash')+2000));
+const p = await home('phone'); await p.page.getByRole('tab',{name:'Activity'}).click().catch(async()=>{await p.go('/money')}); await p.page.waitForTimeout(3000);
+await p.page.getByRole('button',{name:/Why did my cash change today/}).click(); await p.page.waitForTimeout(6000);
+await p.snap('why-cash-phone');
+x = await p.page.locator('body').innerText(); print('--phone', x.slice(x.indexOf('Why did my cash'),x.indexOf('Why did my cash')+1500));
