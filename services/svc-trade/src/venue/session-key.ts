@@ -3,7 +3,7 @@ import { TRADING_SESSION_HOURS } from '@intafaced/contracts/protocol-trading-ses
 import { SESSION_KEY_NAME, SESSION_KEY_NAMES } from '@intafaced/contracts/trade-venue-door';
 import type { AsOf, UserVenueAgent, UserVenueDescriptor, VenueRefusal, VenueSubmitOutcome } from '@intafaced/venue-contracts';
 import type { PreparedActionStore, StoredVenueAction } from './prepared-action-store.js';
-import type { LiveSignInsRead } from './live-sign-ins.js';
+import type { LiveSignIns, LiveSignInsRead } from './live-sign-ins.js';
 import {
   SESSION_KEY_END_PREFIX,
   SESSION_KEY_PREFIX,
@@ -42,6 +42,8 @@ export interface SessionKeyView {
 export interface SessionReplaced {
   readonly sessionId: string;
   readonly startedAt: Date;
+  /** Its last order or last visit, whichever came later. */
+  readonly lastUsedAt: Date;
   readonly validUntil: Date | null;
   readonly startedIn: 'this_sign_in' | 'another_sign_in';
 }
@@ -77,7 +79,7 @@ export interface SessionStatus {
 
 export interface SessionKeysDeps {
   readonly door: UserVenueDoor;
-  readonly store: Pick<PreparedActionStore, 'listByPrefix' | 'recordOutcome'>;
+  readonly store: Pick<PreparedActionStore, 'listByPrefix' | 'recordOutcome' | 'lastOrdersSignedBy'>;
   readonly now: () => Date;
   readonly liveSignIns: LiveSignInsRead;
   /** How long a new trading key lives where the browser is remembered (the beta, `betaShortcuts`). Null: SESSION_KEY_TTL_MS. */
@@ -85,9 +87,10 @@ export interface SessionKeysDeps {
 }
 
 interface SlotFacts {
+  readonly userId: string;
   readonly agents: AsOf<readonly UserVenueAgent[]>;
   readonly limit: number | null;
-  readonly live: ReadonlySet<string> | 'unknown';
+  readonly live: LiveSignIns | 'unknown';
 }
 
 interface Parsed {
@@ -242,7 +245,7 @@ export class SessionKeys {
     return { ...base, state: 'ended' };
   }
 
-  private slot(sid: string, all: readonly Parsed[], on: SlotFacts) {
+  private async slot(sid: string, all: readonly Parsed[], on: SlotFacts) {
     const { agents, limit } = on;
     const signedOut = (p: Parsed) => on.live !== 'unknown' && on.live.has(sid) && !on.live.has(p.sid);
     const asOf = agents.asOf.getTime();
@@ -267,18 +270,32 @@ export class SessionKeys {
     if (free && (limit === null || named < limit)) return { name: free, replaces: null };
     const notOurs = held.find((h) => h.session === null);
     if (notOurs) return { name: notOurs.name, replaces: null };
-    const oldest = held
+    const others = held
       .flatMap((h) => (h.session ? [{ name: h.name, holder: h.holder, session: h.session }] : []))
-      .sort((a, b) => all.indexOf(a.session) - all.indexOf(b.session))[0];
-    if (!oldest) return { name: free ?? SESSION_KEY_NAME, replaces: null };
-    const p = oldest.session;
+      .sort((a, b) => all.indexOf(a.session) - all.indexOf(b.session));
+    const first = others[0];
+    if (!first) return { name: free ?? SESSION_KEY_NAME, replaces: null };
+    // Only read where a device has to go: nobody waits for it otherwise.
+    const ordered = await this.deps.store.lastOrdersSignedBy(on.userId, {
+      signers: others.map((h) => h.session.agentAddress),
+      since: first.session.row.prepared.preparedAt,
+    });
+    const usedAt = ({ session: p }: (typeof others)[number]) =>
+      Math.max(
+        p.row.prepared.preparedAt.getTime(),
+        ordered.get(p.agentAddress)?.getTime() ?? 0,
+        (on.live === 'unknown' ? null : on.live.get(p.sid))?.getTime() ?? 0,
+      );
+    const unused = others.reduce((least, h) => (usedAt(h) < usedAt(least) ? h : least), first);
+    const p = unused.session;
     const replaces: SessionReplaced = {
       sessionId: `${p.sid}.${p.n}`,
       startedAt: p.row.prepared.preparedAt,
-      validUntil: oldest.holder.validUntil ?? p.validUntil,
+      lastUsedAt: new Date(usedAt(unused)),
+      validUntil: unused.holder.validUntil ?? p.validUntil,
       startedIn: p.sid === sid ? 'this_sign_in' : 'another_sign_in',
     };
-    return { name: oldest.name, replaces };
+    return { name: unused.name, replaces };
   }
 
   private async read(principal: Principal, ask: { readonly owner: string; readonly sid: string; readonly includeLive: boolean }) {
@@ -286,7 +303,7 @@ export class SessionKeys {
     const account = await this.deps.door.account(ask.owner);
     const approvePrefix = this.prefix(principal, venue.venue.id);
     const endPrefix = this.prefix(principal, venue.venue.id, true);
-    let livePromise: Promise<ReadonlySet<string> | 'unknown'> | null = null;
+    let livePromise: Promise<LiveSignIns | 'unknown'> | null = null;
     const rowsPromise = this.deps.store.listByPrefix(principal.userId, SESSION_KEY_COMMON_PREFIX).then((rows) => {
       const parsed = parseSessionRows(rows, { approvePrefix, endPrefix, owner: account.owner });
       if (ask.includeLive && parsed.all.some((p) => p.sid !== ask.sid)) {
@@ -299,7 +316,7 @@ export class SessionKeys {
     const listed = new Map(agents.value.map((a) => [a.address.toLowerCase(), a]));
     const needsLive = ask.includeLive && all.some((p) => p.sid !== ask.sid && listed.has(p.agentAddress));
     const pendingLanded = all.filter((p) => p.row.signature && !p.row.lastOutcome?.definite && listed.has(p.agentAddress));
-    const unknownLive: ReadonlySet<string> | 'unknown' = 'unknown';
+    const unknownLive: LiveSignIns | 'unknown' = 'unknown';
     const [live] = await Promise.all([
       needsLive ? (livePromise ?? this.deps.liveSignIns(principal.userId)) : Promise.resolve(unknownLive),
       Promise.all(
@@ -344,7 +361,7 @@ export class SessionKeys {
           agentAddress: p.agentAddress,
           signedIn: live === 'unknown' ? null : live.has(p.sid),
         })),
-      next: { replaces: this.slot(sid, all, { agents, limit: places.limit, live }).replaces },
+      next: { replaces: (await this.slot(sid, all, { userId: principal.userId, agents, limit: places.limit, live })).replaces },
       places,
       lastsSeconds: this.ttlMs / 1000,
       keptInBrowser: this.remembered !== null,
@@ -427,7 +444,7 @@ export class SessionKeys {
         intent: {
           kind: 'approve_agent',
           agentAddress: address,
-          agentName: this.slot(sid, all, { agents, limit: places.limit, live }).name,
+          agentName: (await this.slot(sid, all, { userId: principal.userId, agents, limit: places.limit, live })).name,
           validUntil,
         },
         actionKey: key,

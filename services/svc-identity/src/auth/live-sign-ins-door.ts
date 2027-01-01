@@ -6,21 +6,29 @@ import type { ServiceBodyBindMode } from '@intafaced/contracts';
 import { serviceOfRequest, type IdentityS2s } from '../s2s-door.js';
 
 const UserRow = z.object({ id: z.string() });
-const SignInRow = z.object({ family_id: z.string() });
+const SignInRow = z.object({ family_id: z.string(), used_at: z.date() });
 
-async function readLiveSignIns(sql: Sql, userId: string): Promise<{ userId: string; signIns: string[] } | null> {
+async function readLiveSignIns(
+  sql: Sql,
+  userId: string,
+): Promise<{ userId: string; signIns: string[]; usedAt: Record<string, string> } | null> {
   const asked = IDENTITY_LIVE_SIGN_INS.params.safeParse({ userId });
   if (!asked.success) return null;
   const [user] = UserRow.array().parse(await sql`SELECT id FROM users WHERE id = ${asked.data.userId}`);
   if (!user) return null;
   const rows = SignInRow.array().parse(
     await sql`
-      SELECT DISTINCT family_id FROM sessions
+      SELECT family_id, max(coalesce(active_at, created_at)) AS used_at FROM sessions
       WHERE user_id = ${user.id} AND revoked = false AND expires_at > now()
+      GROUP BY family_id
       ORDER BY family_id
     `,
   );
-  return { userId: user.id, signIns: rows.map((row) => row.family_id) };
+  return {
+    userId: user.id,
+    signIns: rows.map((row) => row.family_id),
+    usedAt: Object.fromEntries(rows.map((row) => [row.family_id, row.used_at.toISOString()])),
+  };
 }
 
 export function registerLiveSignInsRoute(
