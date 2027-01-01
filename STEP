@@ -13,6 +13,6 @@ globalThis.fill = async (name,v)=>{ const x=page.getByRole('textbox',{name}).fil
 globalThis.btns = async (n=40)=> 'BTNS '+(await page.getByRole('button').filter({visible:true}).evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ').slice(0,50)))).slice(-n).join(' ¦ ');
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0].slice(0,160)); } };
 globalThis.run = async (...fs)=>{ for(const f of fs) await go1(f); };
-await run(()=>at('/money/move?do=deposit')); await t.snap('add1'); await run(()=>btns(16));
-await run(()=>at('/money/move?do=withdraw'),()=>fill(/^Amount/,'500'),()=>press('Review'),()=>btns(6)); await t.snap('wd1');
-await run(()=>hold(/^Hold to/)); await page.waitForTimeout(14000); await run(()=>diff()); await t.snap('wd2');
+globalThis.page1=page; await run(()=>at('/money'),()=>press('People'),()=>btns(22)); await t.snap('people');
+await run(()=>press(/address/i),()=>btns(12),()=>press('Add money'),()=>btns(14)); await t.snap('add2');
+const p2=ph.page; for (const [p,names] of [['/money',['Add']],['/money',['Withdraw']],['/money',['Pay','To an address']]]) { await p2.goto('https://app.local-test.invalid'+p); await p2.waitForTimeout(3500); for (const n of names) { await p2.getByRole('button',{name:new RegExp('^'+n)}).filter({visible:true}).last().tap({timeout:4000}).catch(e=>print('no '+n)); await p2.waitForTimeout(1500);} print('PHONE '+names+': '+(await p2.evaluate(()=>(document.querySelector('[role=dialog]:last-of-type')||document.body).innerText)).replace(/\n+/g,' | ').slice(0,1200)); await ph.snap('pm'+names[0]); }
