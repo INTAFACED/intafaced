@@ -48,7 +48,7 @@ import { newWithTargets, readTargets, severalTargets } from './several-targets.t
 import { term } from './terms.ts';
 import { manualFits, manualPlaces, pageAsked } from '../manual.ts';
 import { addsTo, changesOrder } from './what-is-there.ts';
-import { ordinary } from './ordinary.ts';
+import { asksAfford, ordinary } from './ordinary.ts';
 import { morningRow } from './morning-said.ts';
 import { lacking, overTime, readOverTime, spreads } from './over-time.ts';
 import { ownSale, ownThing, plainSale } from './own-sale.ts';
@@ -856,6 +856,8 @@ function lineRow(s: Seen, typed: string, names: Shelf): Row | null {
     !said.next.length &&
     !(spoken && said.problems.length) &&
     !asksMuch &&
+    // "Can I afford this?" has no form that asks which trade.
+    !(ownWords?.ask && asksAfford(text)) &&
     !said.problems.some((p) => p.words.startsWith('You have no '))
   )
     return null;

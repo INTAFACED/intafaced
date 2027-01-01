@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest';
 import { closedPart, selectionOf, selectionAt } from '../base/closed-summary.ts';
 import { notYet } from '../base/command/not-yet.ts';
 import { onDesk } from '../base/command/desk-things.ts';
-import type { Row } from '../base/command/index.ts';
+import { Command, type Row } from '../base/command/index.ts';
 import type { Known, Live, Plug, Preview, Trade } from '../plug.ts';
 import type { Noted, Notes, TradeNote } from '../plug/notes.ts';
 import { deps, partial, plug } from './desk/hundred-person.testkit.ts';
@@ -83,6 +83,23 @@ it.each([
   ['take some profit on eth', /How much of it\?/],
 ])('“%s” is the trade it says, or one question about it', (typed, is) => {
   for (const phone of [false, true]) expect(first(phone, typed)).toMatch(is);
+});
+// Catches: "I can't answer that yet" to whoever asks whether they can afford a trade: the questions about the account answered first (#22184).
+it.each([
+  ['can i afford this?', /^Trade: .*Which trade\? Type it with its stop, and it says what you could lose/],
+  ['can i afford this trade', /^Trade: .*Which trade\?/],
+  ['can i afford long btc 5000 stop 2%', /^Trade: Long BTC, 5,000 USDC · at market · stop 98/],
+  ['can i afford a 5000 btc long', /^Trade: .*Where is the stop\?/],
+  ['can i afford 500 of sol stop 3%', /^Trade: Long SOL, 500 USDC · at market · stop 97/],
+  ['can i afford eth', /^Trade: .*How much\?/],
+])('“%s” leads to that trade', (typed, is) => {
+  for (const phone of [false, true]) expect(first(phone, typed)).toMatch(is);
+  const desk = new Command(plug, { here: () => 'BTC-PERP' as never, open: () => undefined });
+  desk.open();
+  desk.type(typed);
+  const [row] = desk.read().rows;
+  expect(`Trade: ${row!.title} · ${row!.off ?? row!.note}`).toMatch(is);
+  desk.close();
 });
 // Catches: a hundred coins bought by whoever put a hundred dollars into one (review of #21183).
 it('never makes coins of a sum that is put into a coin', () => {

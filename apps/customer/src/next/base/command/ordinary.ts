@@ -58,6 +58,12 @@ const BACKED = form(PUT, ' ', SUM, String.raw`(?: (?:on|in|into|behind|that))*\s
     String.raw`^(?:(?:can|could) i (?:still )?afford|do i have (?:enough )?(?:money )?for|is there room for) (?:to (?:buy|put|add) )?${SUM} (?:more )?(?:(on|in|into|of) )?${COIN}(?: (long|short))?[\s?.!]*$`,
     'i',
   ),
+  /** What stands behind it is a trade of its own: "can I afford long btc 5000 stop 2%", "… a 5000 btc long". */ ROOM =
+    /^(?:(?:can|could) i (?:still )?afford|do i have (?:enough )?(?:money )?for|is there room for) (?:to )?(?:(?:go|open|take|make) )?(?:(a|an|another|the) )?(.+?)[\s?.!]*$/i,
+  /** With a side, or with where it ends. */ SIDED = new RegExp(
+    String.raw`^(?:${SUM} (?:(of|in|on|into) )?)?${COIN}(?: (long|short)(?= |$)|(?= (?:with (?:a )?)?(?:stop|sl|target|tp|at|@|\d+x)\b))(.*)$`,
+    'i',
+  ),
   TWO = /^((?:close|exit|flatten|sell)\b[^,;]*?)[\s,;]+(?:and|then)\s+(?:then\s+)?(?:go\s+)?((?:long|short|buy)\s.*\d.*)$/i;
 
 const dollars = (sum: string, said: string | undefined): string => {
@@ -190,6 +196,8 @@ function staked(side: Side, coin: string, sum: string, tail: Tail): Ordinary | n
   ]);
 }
 
+/** "Can I afford …": a trade that isn't made yet, and no question about the account. */
+export const asksAfford = (text: string): boolean => ROOM.test(text.trim().replace(/\s+/g, ' '));
 /** Null: nothing of this kind. `isCoin`: whether something is traded under that name. */
 export function ordinary(typed: string, isCoin: (word: string) => boolean): Ordinary | null {
   const text = typed.trim().replace(/\s+/g, ' ');
@@ -197,7 +205,11 @@ export function ordinary(typed: string, isCoin: (word: string) => boolean): Ordi
   // "It" and "me" are coins too, and here they are only words.
   const known = (w: string | undefined): string | null =>
     w && isCoin(w.toLowerCase()) && (!everyday(w.toLowerCase()) || (/^[A-Z]{2,}$/.test(w) && /[a-z]/.test(text))) ? w.toLowerCase() : null;
-  if (/^(?:can|could) i (?:still )?afford (?:this|it|that|a trade|another (?:trade|one)|more)[\s?.!]*$/i.test(text))
+  if (
+    /^(?:can|could) i (?:still )?afford (?:(?:this|that)(?: (?:trade|one|position))?|it|a trade|another (?:trade|one)|more)[\s?.!]*$/i.test(
+      text,
+    )
+  )
     return ask('size', 'Which trade? Type it with its stop, and it says what you could lose and what that leaves.', []);
   let hit = AFFORD.exec(text);
   if (hit) {
@@ -214,6 +226,21 @@ export function ordinary(typed: string, isCoin: (word: string) => boolean): Ordi
           `${side} ${what} no stop`,
         ])
       : null;
+  }
+  const [, one, room] = ROOM.exec(text) ?? [];
+  if (room) {
+    // It goes on as that trade: its line asks what is missing, and its card says what it could lose and what that leaves.
+    if ((hit = SIDED.exec(room))) {
+      const coin = known(hit[4]),
+        said = hit[2] ?? hit[3],
+        sum = hit[1] && dollars(hit[1], said),
+        // "2 btc" are coins. "A 5000 btc long" is what the trade is worth, and where it can be both the line asks.
+        what = !sum ? coin : said || one ? `${coin} ${sum}` : counted(coin ?? '', sum);
+      return coin ? line(`${hit[5]?.toLowerCase() ?? 'long'} ${what}${hit[6]}`) : null;
+    }
+    const whole = known(room.replace(/^\$/, ''));
+    if (whole) return line(`long ${whole}`);
+    return /^(?:long|short|buy) /i.test(room) && room.split(/[\s,]+/).some((w) => known(w.replace(/^\$/, ''))) ? line(room) : null;
   }
   if (/\?\s*$/.test(text)) return null;
   // "The stop to where I got in" is the stop to entry.
