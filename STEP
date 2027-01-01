@@ -14,5 +14,5 @@ const left = async (p, name) => {
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
 const nu = sololaptop, p = nu.page;
-await p.getByRole('button', { name: /^Permitir trading/ }).last().click(); await p.waitForTimeout(6000); await nu.snap('short-limit-ready'); print((await esnames(p)).slice(-4));
-await eshold(p, p.getByRole('button', { name: /^Mantén pulsado/ }).last()); await p.waitForTimeout(3500); await nu.snap('short-limit-sent'); await left(p, 'short waits'); print((await p.evaluate(() => document.body.innerText)).slice(-500)); print((await esnames(p)).slice(-6));
+await p.goto('https://app.local-test.invalid/home'); await nu.settle(); await p.waitForTimeout(1500); await nu.snap('home-waiting'); await left(p, 'home with a waiting order');
+await p.goto('https://app.local-test.invalid/coin/ETH'); await nu.settle(); await p.waitForTimeout(1500); await nu.snap('coin-waiting'); await left(p, 'coin with a waiting order'); print((await esnames(p)).slice(-8));
