@@ -55,7 +55,7 @@ const WAYS: Record<string, () => Promise<() => void>> = {
   'the door on Home': async () => {
     const [{ useDoors }, { HouseIs }] = await Promise.all([import('../../columns/doors.tsx'), import('../../columns/kit.tsx')]);
     let go = nothing;
-    const Doors = (): null => ((go = useDoors(plug, nothing).find((one) => one.name === 'Test an idea')!.go), null),
+    const Doors = (): null => ((go = useDoors(plug, nothing).find((one) => one.name === 'Backtest an idea')!.go), null),
       house = partial<NonNullable<ComponentProps<typeof HouseIs.Provider>['value']>>({ plug, leave: nothing }),
       beside = createRoot(document.createElement('div'));
     await act(async () =>

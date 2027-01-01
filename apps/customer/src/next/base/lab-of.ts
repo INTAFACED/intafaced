@@ -6,7 +6,7 @@ import type { Visit } from './house.ts';
 import { keptPlace } from './kept-of.ts';
 import { morePlaces } from './more-of.ts';
 
-export const LAB_TITLE = 'Test an idea';
+export const LAB_TITLE = 'Backtest an idea';
 export const LAB_CALLED = [
   'strategy',
   'strategies',
@@ -15,6 +15,7 @@ export const LAB_CALLED = [
   'ideas',
   'my ideas',
   'test an idea',
+  'backtest an idea',
   'test my idea',
   'test a strategy',
   'let an idea trade',
@@ -74,7 +75,7 @@ export function labPlaces(
       called: LAB_CALLED,
       whole: LAB_WHOLE,
       also: LAB_ALSO,
-      now: () => 'Say it in your own words, and see what it would have made after every cost.',
+      now: () => 'Check historical performance after costs.',
       kind: 'room',
       go: () => toIdeaPage(visit, here()),
     });
