@@ -13,4 +13,6 @@ const toReview = async (p, coin = 'ETH') => { const pg = p.page, top = () => pg.
 // At once, without waiting for anything as Playwright's click would.
 const raw = async (pg, ms) => { const b = await pg.evaluate(() => { const r = document.querySelector('button.hold').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }); await pg.mouse.move(b.x, b.y); await pg.mouse.down(); await new Promise((r) => setTimeout(r, ms)); await pg.mouse.up(); };
 const dump = async (pg) => (await pg.evaluate(() => window.__log.splice(0))).join('\n');
-const p = await home('phone'); await toReview(p); await rec(p.page); print('recording');
+// The phone is put away with the review open: the whole browser stands still, and the thumb lands the moment it wakes.
+const p = await open('phone'); const pg = p.page;
+print(Object.keys(kit).filter(k=>/sto|still|sleep|awake|wake|pause|away|freez/i.test(k)).join(' '));
