@@ -1,4 +1,21 @@
-const w=globalThis.walk,{p,m,words,btn,waitText,sql,set,guest,shop,assert}=w;
-const {randomUUID}=await import('node:crypto');
-const extra=await shop.write('bankPay.tillRefund',{id:randomUUID(),sale:w.b4.id,minor:'1'}).then(r=>r.state,e=>[e.status,e.message.slice(0,115)]);
-print(['extra rupiah',extra,'refund book',sql("select count(*) n,cast(sum(minor) as text) total from refunds where at is not null"),'left',await w.free()]);
+// Types a size, reloads many times, and says how often the ticket came back empty while the browser still held it.
+await t.long('BTC', 500);
+await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP');
+await kit.settlePage(page);
+const form = () => page.getByRole('form', { name: /^Order for / }).first();
+const size = () => form().getByRole('textbox', { name: 'Size', exact: true });
+await size().fill('777');
+await new Promise((r) => setTimeout(r, 500));
+const held = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.endsWith('.unsent-orders')).map((k) => localStorage.getItem(k).includes('777')));
+print('held before', JSON.stringify(await held()));
+let lost = 0, n = 0;
+const end = Date.now() + 60_000;
+while (Date.now() < end && n < 60) {
+  n++;
+  await page.reload();
+  let ok = false;
+  for (const stop = Date.now() + 7000; Date.now() < stop && !ok; await new Promise((r) => setTimeout(r, 100)))
+    ok = (await size().inputValue({ timeout: 500 }).catch(() => '')) === '777';
+  if (!ok) { lost++; print('reload', n, 'empty; browser holds it:', JSON.stringify(await held())); }
+}
+print('reloads', n, 'came back empty', lost);
