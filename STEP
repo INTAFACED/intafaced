@@ -1,4 +1,4 @@
-const j = await t.journey(print);
-globalThis.J = j;
-await j.invited(); await j.signUp(); await j.join(); await j.order();
-print(await t.names());
+const { execFileSync } = await import('node:child_process');
+const sh = (c) => execFileSync('sh', ['-c', c + ' 2>&1 || true'], { encoding: 'utf8' });
+print(sh('grep -v "UNSUPPORTED\\|VkInstance" $RUNNER_TEMP/boot.log | tail -c 6000'));
+print(sh('sudo dmesg | grep -i "segf\\|trap\\|emul\\|oom" | tail; adb devices; ps aux | grep -i emulator | head -5 | cut -c1-300; nproc; lscpu | grep -i model'));
