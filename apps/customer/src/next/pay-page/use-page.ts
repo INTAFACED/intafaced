@@ -62,7 +62,7 @@ export const playSum = ({ amount, months }: Pick<Page, 'amount' | 'months'>): st
  * is paid where a scan in Pay leads too, and the seller's address that their app wrote into the link goes along.
  */
 export const inOurApp = ({ code, kind }: Pick<Page, 'code' | 'kind'>): string =>
-  kind === 'sale' ? `/my/till/pay/${code}${linkSays(location.hash) === undefined ? '' : location.hash}` : `/my/get-paid/buy-${code}`;
+  `${kind === 'sale' ? '/my/till/pay/' : '/my/get-paid/buy-'}${code}${linkSays(location.hash) === undefined ? '' : location.hash}`;
 /** Nobody has free days a second time, and whoever has a place kept for them gets in when nobody new does. */
 const forThem = (page: Page, { invited, hadFree }: Pick<Now, 'invited' | 'hadFree'>): Page =>
   page.kind !== 'member' || !(invited || hadFree)
