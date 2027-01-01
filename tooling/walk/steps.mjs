@@ -153,8 +153,8 @@ export function everyday(t, user) {
     await box('Worth').fill(String(worth));
     // "None" first: for an order that waits the sheet asks for the permission for stops, and "None" stands there no more.
     if (stop === false || stop === null) await press(button(sheet, 'None'));
-    await press(button(sheet, limit === undefined ? 'Now' : 'At a price'));
-    if (limit !== undefined) await box(/^At or (below|above), a price$/).fill(String(limit));
+    await press(button(sheet, limit === undefined ? 'Market' : 'Limit'));
+    if (limit !== undefined) await box(/^Limit price, a price$/).fill(String(limit));
     if (leverage) await press(button(sheet, `${leverage}×`));
     if (stop) await box(/^Stop loss, a price$/).fill(String(stop));
     if (target) await box('Take profit, a price').fill(String(target));
