@@ -172,6 +172,8 @@ export function wayOut({ coin, exchange, may, because, way, first, hidden }: Out
         : [],
   };
 }
+/** What our service sends for somebody: it pays the network, and it is there after two blocks. Every form and review reads it here. */
+export const BY_US = { feeWords: 'We pay the network’s fee', takes: 10, weSend: true } as const;
 export function wayTo({ coin, network, chainId, first, may, decimals, keeps, gas, byUs = false }: PayFacts): Way {
   return {
     id: `wallet-somebody-${coin}${first ? '' : `-${chainId}`}`,
@@ -181,13 +183,12 @@ export function wayTo({ coin, network, chainId, first, may, decimals, keeps, gas
     most: str(cut(may, decimals)),
     least: null,
     fee: str(keeps ?? ZERO),
-    feeWords: byUs
-      ? 'We pay the network’s fee'
-      : keeps === null
+    feeWords:
+      keeps === null
         ? `The network’s own fee is paid in ${gas.coin}, from your wallet`
         : `Kept back for the network’s fee. What it doesn’t take stays in your wallet`,
-    ...(byUs ? { weSend: true as const } : {}),
-    takes: byUs ? 10 : null,
+    takes: null,
+    ...(byUs ? BY_US : {}),
     needs: ['signature'],
     legs: 1,
     off:

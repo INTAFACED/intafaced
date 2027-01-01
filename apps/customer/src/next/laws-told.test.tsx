@@ -7175,18 +7175,18 @@ glass margin SOL SOL-PERP take 10 → 2 2 1 1 0 0 0 0 1 1 1 1 1 1 1 1 0 1 1
 phone margin SOL SOL-PERP take 10 → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 0 1 1
 glass line f1 → 1 1 1 0 1 1 1 0 1 1 1 1 1 0 0 0 1 1 1
 glass line f7 → 1 1 1 0 0 0 0 0 1 1 1 1 1 0 0 0 1 1 1
-glass send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo ETH 0.01 → 1 1 2 1 1 0 4 2 1 1 1 1 3 0 1 1 1 3 3
+glass send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo ETH 0.01 → 1 1 2 1 1 0 4 1 1 1 1 1 3 0 1 1 1 3 3
 phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo ETH 0.01 → 1 1 2 0 2 0 0 2 1 2 0 2 2 2 0 2 1 2 2
-glass shift wallet trading 100 → 1 1 1 1 2 0 4 2 1 1 1 1 3 0 1 1 1 3 3
+glass shift wallet trading 100 → 1 1 1 1 2 0 4 1 1 1 1 1 3 0 1 1 1 3 3
 phone shift wallet trading 100 → 2 2 2 0 2 0 0 2 2 2 0 2 2 0 0 2 1 2 2
 glass deal SOL-PERP  → 2 2 2 0 1 1 1 0 2 2 2 2 2 1 2 0 2 0 2
 phone deal SOL-PERP  → 1 1 1 0 1 1 1 0 1 1 1 1 1 1 1 0 1 0 1
 glass deal BTC-PERP BTC-PERP:f6 → 2 2 2 0 0 0 0 0 2 2 2 2 2 0 2 0 2 2 2
 glass deal ETH-PERP c-cut → 2 2 2 0 2 2 2 0 2 2 2 2 2 0 2 0 2 0 2
 phone account → 6 6 6 5 5 5 5 5 6 6 5 6 6 5 6 5 5 5 5
-glass add → 1 1 1 0 0 0 4 2 1 1 1 1 3 0 1 1 1 3 3
+glass add → 1 1 1 0 0 0 4 1 1 1 1 1 3 0 1 1 1 3 3
 phone add → 2 2 2 0 0 0 0 0 2 2 2 2 2 0 1 0 1 1 1
-glass people → 0 0 0 1 0 0 4 2 1 1 1 1 3 0 1 1 1 3 3
+glass people → 0 0 0 1 0 0 4 1 1 1 1 1 3 0 1 1 1 3 3
 phone people → 1 1 1 0 0 0 0 0 1 1 1 1 1 0 1 0 1 0 0
 column worth → 1 1 1 0 2 0 4 3 1 1 1 1 8 1 1 2 1 6 6
 desk book SOL-PERP → 1 1 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -7222,10 +7222,10 @@ phone done buy a coin → 0 0 0 0 0 2 2 2 0 0 0 0 0 0 0 0 0 0 0
 glass done margin → 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0
 glass coin BTC → 0 0 0 0 0 3 3 0 0 0 0 0 0 0 0 0 0 0 0
 phone coin BTC → 0 0 0 0 0 5 5 0 0 0 0 0 0 0 0 0 0 0 0
-glass send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo 100 → 0 0 0 0 0 0 4 2 0 0 0 0 0 0 0 0 0 0 0
+glass send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo 100 → 0 0 0 0 0 0 4 1 0 0 0 0 0 0 0 0 0 0 0
 phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo 100 → 0 0 0 0 0 0 0 2 0 0 0 0 0 0 0 0 0 0 0
 glass deal SOL-PERP c-stop → 0 0 0 0 0 2 2 0 0 0 0 0 0 0 0 0 0 0 0
-glass shift trading wallet 100 → 0 0 0 0 0 0 4 2 0 0 0 0 0 0 0 0 0 0 0
+glass shift trading wallet 100 → 0 0 0 0 0 0 4 1 0 0 0 0 0 0 0 0 0 0 0
 phone shift trading wallet 100 → 0 0 0 0 0 0 2 0 0 0 0 0 0 0 0 0 0 0 0
 asked how much do i have → 0 0 0 2 0 0 2 0 0 0 0 0 0 0 0 0 0 0 0
 asked how much sol do i have → 0 0 2 2 2 0 0 2 0 0 2 0 0 0 0 0 0 0 0
