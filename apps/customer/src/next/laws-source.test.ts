@@ -2903,10 +2903,11 @@ live/orders/rules.ts
   .fromEntry → sub#0:brings | sub#0:only
   .ifStop → makes
   .ifTarget → whole | makes
+  .least → market.minOrderNotional | minOrderNotional
   .leverage → leverage
   .liquidation → liquidation
   .lot → lotSize
-  .makes → size
+  .makes → size ×2
   .margin → margin ×2
   .marginUsed → marginUsed ×4 | sub#0:behind | sub#1:paid
   .mark → mark.value | mark
@@ -2916,30 +2917,34 @@ live/orders/rules.ts
   .platform → builderFee.amount
   .position → leverage
   .price → price
+  .remaining → size ×3 | order.remaining
   .restIfStop → rest | makes
   .restIfTarget → rest | makes
-  .size → size.amount | size ×3 | sub#0:size | remaining
+  .size → size.amount | size ×4 | sub#0:size | remaining
   .slippage → slippage
   .stop → stop | trigger.price | trigger
   .target → target
   .tick → tickSize
+  .trigger → trigger
   .value → size.amount | size ×2
   .venue → venueFee.amount
   .was → was
   .whole → add#0:alone | add#1:net | sub#1:fee
   =above → sub#0:at | sub#1:mark | sub#0:mark | sub#1:at
   =adds → preview.size
+  =aims → size
   =all → remaining | size
   =alone → sub#0:got | sub#1:paid | add#0:got | add#1:paid
   =also → trigger
-  =asked → makes ×2
-  =at → size.amount | size | sub#1:least | add#1:least | add#1:step | bid | ask | markPrice
+  =asMuch → remaining
+  =at → size.amount | size | sub#1:least | add#1:least | add#1:step | bid | ask | markPrice | trigger.price | trigger
   =atReach → size
   =band → priceBand.value ×2 | tickSize
   =behind → sub#0:at | sub#1:now | sub#0:now | sub#1:at
   =buffered → size
   =cap → slip ×2
   =change → sub#0:brings
+  =closed → add#0:closed | add#1:closes
   =closes → sub#0:of | sub#1:bare
   =comesBack → add#0:gone | add#1:change
   =cost → margin
@@ -2956,8 +2961,11 @@ live/orders/rules.ts
   =frees → add#0:comesBack | add#1:back
   =gone → sub#0:margin | sub#1:stays
   =got → size
+  =inside → add#0:size
   =judged → price
+  =lacks → size | trigger.price | trigger
   =last → size
+  =legs → size
   =leverageBps → leverage
   =likely → average
   =limit → size.amount | size
@@ -2969,7 +2977,7 @@ live/orders/rules.ts
   =maker → makerFeeBps.value | makerFeeBps
   =makes → whole | part | size
   =marginMode → leverage
-  =mark → mark.value ×5 | mark ×4 | market.mark
+  =mark → mark.value ×6 | market.mark ×2 | mark ×4
   =meets → ask ×2 | bid ×2
   =minNotional → minOrderNotional
   =moved → sub#1:entryPrice | sub#0:entryPrice
@@ -2977,26 +2985,33 @@ live/orders/rules.ts
   =none → preview.size
   =now → f ×3 | mode | leverage | mark.value | mark | ask | bid | marginMode ×2
   =of → size | add#0:had | add#1:size
+  =only → makes ×2
+  =order → size
   =own → stop | price | add#1:brings
   =part → size ×2
+  =parts → market.lotSize | size | lotSize
   =plain → margin
   =price → price ×2
   =pricesAway → feed.value
   =reached → liquidation
+  =reason → preview.size
   =rests → ask | bid
   =share → size.amount | size | share
+  =shares → size
   =size → size.amount | size ×4 | lotSize
   =sizedAt → bid
-  =stop → stop ×2 | ownAt.stop
+  =stop → ownAt.stop | stop ×2
   =stopAt → stop
   =sum → soFar ×4
   =taken → was
   =taker → takerFeeBps.value ×2 | takerFeeBps ×2
-  =target → target ×3
+  =target → target
   =then → before
+  =there → trigger.price | trigger
   =usual → tickSize
   =waitsMore → leverage
-  =whole → size | trigger.price | trigger | add#0:net | add#1:makes
+  =wantedTarget → target
+  =whole → size | add#0:net | add#1:makes
   =wholeTrade → net
   =worst → preview.worst | price | tickSize
   =worth → size | price
@@ -3007,14 +3022,15 @@ live/orders/rules.ts
   afterOpen() less#0 → equity
   already to close # → remaining
   and # right now. → priceBand.value
-  exitsOn() filter#0 → trigger
-  exitsOn() test#0 → trigger
+  byThen() dec#0 → remaining
+  byThen() map#0 → sub#0:inside | sub#1:closed
   feesPerUnit() dec#0 → add#0:entry | add#1:stop
   fromNow() dec#0 → markPrice | entryPrice | sub#1:size
   fromNow() str#0 → sub#0:makes
   fromNow() times#0 → sub#0:here | sub#1:entry | sub#0:entry | sub#1:here
   guardedAt() leaves#1 → size
   is worth less than the smallest order, # → least
+  judgeOpen() dec#0 → price
   judgeSized() at#0 → price
   judgeSized() shown#0 → price
   mostThatFits() dec#0 → lotSize
@@ -3023,7 +3039,8 @@ live/orders/rules.ts
   onceAdded() dec#0 → size | entryPrice
   onceAdded() stillOf#0 → soFar
   stop → stop
-  target → targetTo | target
+  target → targetTo
+  whenWrong() → mark.value | mark
   wholeAtStops() dec#0 → add#0:net
   wholeAtStops() → add#1:left
   withOldStop() judge#0 → stop
@@ -11751,7 +11768,7 @@ live/orders/moved.ts → 2 | 0
 live/orders/plan.ts → 3 | 3
 live/orders/plans.ts → 0 | 3
 live/orders/record.ts → 1 | 0
-live/orders/rules.ts → 4 | 9
+live/orders/rules.ts → 4 | 11
 live/orders/words.ts → 0 | 4
 live/pay/index.ts → 11 | 8
 live/pay/items.ts → 3 | 0
