@@ -215,6 +215,7 @@ it('the network takes back its newest blocks: it goes in again, once', async () 
   const ivy = await w.person('ivy', { dollars: 10 });
   const one = await held(ivy, { amount: '4' });
   await w.chain.replace(1);
+  await w.rounds(3);
   await is(one.id, 'held');
   await bank.said({ id: one.id, said: 'made', signature: await word(one.payment, 'made') });
   await is(one.id, 'paid');

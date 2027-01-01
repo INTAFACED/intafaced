@@ -44,7 +44,10 @@ const SAYS: WayToPay['says'] = {
 const MINUTE = 60;
 const DAY = 86_400;
 
-export const WAYS = {
+/** A new way is its name here and its entry below. */
+export const WAY_IDS = ['shop', 'card', 'bill'] as const;
+export type WayId = (typeof WAY_IDS)[number];
+export const WAYS: Readonly<Record<WayId, WayToPay>> = {
   shop: {
     name: 'Pay a shop',
     also: ['QRIS', 'scan', 'QR code', 'rupiah'],
@@ -72,11 +75,8 @@ export const WAYS = {
     waits: 5 * DAY,
     says: SAYS,
   },
-} as const satisfies Readonly<Record<string, WayToPay>>;
-export type WayId = keyof typeof WAYS;
-export const isWay = (name: string): name is WayId => Object.hasOwn(WAYS, name);
-export const WAY_IDS = Object.keys(WAYS).filter(isWay);
-export const wayOfSpend = (id: WayId): WayToPay => WAYS[id];
+};
+export const isWay = (name: string): name is WayId => WAY_IDS.some((one) => one === name);
 
 /** What to say of a payment in this state. */
 export const saysOf = (id: WayId, state: SpendState, payee: string): string => WAYS[id].says[state].replaceAll('{payee}', payee);

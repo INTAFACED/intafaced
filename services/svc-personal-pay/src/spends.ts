@@ -1,5 +1,5 @@
 import { hexOf, lowerHex, Refusal } from '@intafaced/feature-kit';
-import { isWay, wayOfSpend, type WayId } from '@intafaced/money-contract/ways';
+import { isWay, WAYS, type WayId } from '@intafaced/money-contract/ways';
 import {
   NO_GUARD,
   notPaidTypedData,
@@ -104,7 +104,7 @@ export const spendTermsOf = (s: Fixed): SpendTerms => ({
   guard: s.guard,
   amount: BigInt(s.units),
   ours: BigInt(s.ours),
-  purpose: purposeOf(s.agreed),
+  purpose: purposeOf(s.id, s.agreed),
   until: s.until,
 });
 export const spendRefundOf = (s: Fixed, r: Pick<RefundRow, 'before' | 'units'>): SpendRefund => ({
@@ -202,7 +202,7 @@ async function seenBy(app: App, id: string): Promise<Offered> {
 /* What our own services ask. */
 
 export async function offer(app: App, input: z.output<(typeof SPEND_OFFER)['input']>): Promise<Offered> {
-  const way = wayOfSpend(input.way);
+  const way = WAYS[input.way];
   const [units, ours] = [toUnits(input.amount), toUnits(input.ours)];
   if (units <= 0n || ours >= units) throw wrongAmount('It has to be more than nothing, and more than our part of it.');
   if (units > toUnits(way.most)) throw wrongAmount(`At most $${way.most} at a time this way.`);
@@ -352,7 +352,7 @@ export async function spendWords(app: App, who: Who, id: string): Promise<{ spen
     const ends = time + BigInt(row.sign_within);
     const before = until !== 0n && until < ends ? until : ends;
     const terms = { payer: wallet, partner: row.partner, guard: row.guard, amount: BigInt(row.units), ours: BigInt(row.ours) };
-    const number = spendId(place(app), { ...terms, purpose: purposeOf(row.agreed), until });
+    const number = spendId(place(app), { ...terms, purpose: purposeOf(row.id, row.agreed), until });
     await app.sql`
       UPDATE spends SET from_wallet = ${wallet}, spend_id = ${number}, put_in_before = ${before}, until = ${until}
       WHERE id = ${row.id} AND from_wallet IS NOT DISTINCT FROM ${row.from_wallet} AND NOT is_signed AND seen IS NULL AND outcome IS NULL`;

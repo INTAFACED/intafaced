@@ -11,7 +11,7 @@ import { addressSchema, amountSchema, idSchema, instantSchema, noteSchema, signa
 const numberSchema = z.string().regex(/^0x[0-9a-f]{64}$/, 'not a payment number in small letters');
 const proofSchema = z.string().regex(/^0x([0-9a-fA-F]{2}){0,4096}$/, 'not bytes');
 const userSchema = idSchema;
-const waySchema = z.enum(WAY_IDS as [(typeof WAY_IDS)[number], ...(typeof WAY_IDS)[number][]]);
+const waySchema = z.enum(WAY_IDS);
 const serviceOnly = { caller: 'service', callers: ['svc-bank', 'svc-get-paid', 'svc-pay', 'svc-savings'] } as const;
 
 export const spendRefundSchema = z.object({

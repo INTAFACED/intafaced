@@ -11,7 +11,7 @@ export function serviceReader(env: Settings['env']): ServiceOnly {
   const { serviceVerifier: verifier, s2sMode: mode } = s2sFromEnv(env, 'svc-personal-pay');
   return (req, access) => {
     const { service } = verifyServiceRequest(req, { verifier, mode, legacySecret: env.INTERNAL_SERVICE_SECRET, bodyBindMode: 'require' });
-    if (access.caller !== 'service' || service === null || !(access.callers as readonly string[]).includes(service))
+    if (access.caller !== 'service' || !access.callers.some((one) => one === service))
       throw new Refusal('personal_pay.service_only', 'Only a part of the app that pays can ask this.');
   };
 }
