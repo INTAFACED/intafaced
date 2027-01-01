@@ -1,6 +1,4 @@
-const p = t.page; const main = () => p.locator('body').innerText();
-await p.getByRole('button', { name: /^ETH/ }).first().click(); await p.waitForTimeout(2000);
-print(JSON.stringify(await kit.pressable(p)).slice(0, 900));
-await p.getByRole('button', { name: /^Stop loss/ }).first().click(); await p.waitForTimeout(3000);
-print('PAGE', (await main()).split('Trailing').pop().slice(0, 500));
+const p = t.page;
+print(p.url());
+print((await p.getByRole('dialog').first().innerText()).slice(0, 900));
 await t.snap('trail-unchanged');
