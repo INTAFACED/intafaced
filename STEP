@@ -1,1 +1,1 @@
-const f = page.getByRole('form', { name: /^Order for/ }).first(), b = f.getByRole('textbox', { name: 'Size' }); print('half-written', await b.inputValue().catch((e) => e.message.slice(0, 80)), (await f.innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 260));
+print('checks', W.n.checks, W.n.ok, 'wrong', W.wrong.length, 'hours', Math.round((Date.now() - W.began) / 36000) / 100);
