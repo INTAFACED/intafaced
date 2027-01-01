@@ -172,7 +172,7 @@ export function makeSettings({ as, owner, compose }) {
       IDENTITY_FOUNDER_SESSION_SCOPES: 'admin:read,admin:write',
       IDENTITY_ACTION_APPROVAL_TTL_SECONDS: '3600',
     },
-    'svc-protocol': { PROTOCOL_WALLET_SESSION_SECRET: secret() },
+    'svc-protocol': { PROTOCOL_WALLET_SESSION_SECRET: secret(), PROTOCOL_WALLET_SESSION_ORIGINS: `https://${site}` },
     'svc-notify': { NOTIFY_PUSH_PUBLIC_KEY: sender.publicKey },
   };
   // Every service checks who calls it against the public halves, and no shared secret opens anything any more.
