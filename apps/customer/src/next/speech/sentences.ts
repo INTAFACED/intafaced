@@ -119,6 +119,9 @@ export const SENTENCES = {
   today: {
     Today: 'Hoy',
     'Newest today': 'Lo último de hoy',
+    'Before you opened the shop': 'Antes de abrir el negocio',
+    'Newest before you opened the shop': 'Lo último antes de abrir el negocio',
+    'It’s in your wallet, and in no day of the shop’s book.': 'Está en tu billetera, y en ningún día del libro del negocio.',
     'Nothing sold yet. Each sale stands here once it’s paid.': 'Todavía no vendiste nada. Cada venta aparece acá cuando está pagada.',
     '1 sale': '1 venta',
     '{n} sales': '{n} ventas',

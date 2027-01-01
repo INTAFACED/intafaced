@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { TradeDeskSnapshot, TradeDeskSnapshotResult } from '@intafaced/contracts/trade-desk-snapshot';
 import { MemoryTelegramStore } from './store.js';
-import { nearestLiquidation, TelegramDesk } from './desk.js';
+import { hearTelegram, telegramApi, telegramBot, TelegramBusy, TelegramGone } from './bot.js';
+import { TelegramDesk, type TelegramNews } from './desk.js';
+import { toldOnTelegram } from './told.js';
 import { webhookSecretMatches } from './wire.js';
 
 const T0 = new Date('2026-11-25T10:00:00Z');
@@ -51,7 +53,8 @@ function rig(opts: { token?: boolean } = {}) {
   const sent: { chatId: string; text: string }[] = [];
   const reads: { userId: string; since: string }[] = [];
   const store = new MemoryTelegramStore();
-  const rang: { id: string; text: string; at: Date }[] = [];
+  const news: TelegramNews[] = [];
+  const fails = new Map<string, Error>();
   const codes = ['code-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'code-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'code-cccccccccccccccccccccccccccccccc'];
   const service = new TelegramDesk({
     store,
@@ -60,8 +63,11 @@ function rig(opts: { token?: boolean } = {}) {
         ? null
         : {
             send: async (chatId, text) => {
+              const wrong = fails.get(chatId);
+              if (wrong) throw wrong;
               sent.push({ chatId, text });
             },
+            door: async (code) => `https://t.me/our_bot?start=${code}`,
           },
     reader: {
       read: async (input) => {
@@ -69,7 +75,7 @@ function rig(opts: { token?: boolean } = {}) {
         return desk;
       },
     },
-    rang: async (userId, since) => (userId === USER ? rang.filter((one) => one.at >= since) : []),
+    news: async (_, since) => news.filter((one) => one.at >= since),
     now: () => now,
     bot: '@intafaced_test_bot',
     testBot: true,
@@ -79,7 +85,8 @@ function rig(opts: { token?: boolean } = {}) {
     service,
     store,
     sent,
-    rang,
+    news,
+    fails,
     reads,
     at: (d: Date) => {
       now = d;
@@ -146,55 +153,179 @@ describe('linking needs a one-time code from the account settings', () => {
     expect(await r.service.status(USER)).toMatchObject({ state: 'unlinked' });
     await r.message('/positions');
     expect(r.sent.at(-1)?.text).toContain('not linked');
-    r.desk(snapshot({ fills: [fill('f1')] }));
+    r.news.push(fill('f1'));
     expect((await r.service.sweep()).raised).toBe(0);
   });
 });
 
-function fill(fillId: string, over: Partial<TradeDeskSnapshot['fills'][number]> = {}): TradeDeskSnapshot['fills'][number] {
-  return {
-    fillId,
-    symbol: 'BTC-PERP',
-    side: 'buy',
-    price: '91000',
-    amount: '0.01',
-    realisedPnl: null,
-    fee: '0.4',
-    feeAsset: 'USDC',
-    filledAt: new Date(T0.getTime() + 1000).toISOString(),
-    ...over,
-  };
-}
+const fill = (key: string, after = 1000): TelegramNews => ({
+  key,
+  text: `Order filled ${key}`,
+  at: new Date(T0.getTime() + after),
+});
+const later = (ms: number) => new Date(T0.getTime() + ms);
 
-describe('an alert that rang', () => {
+describe('what happened to somebody', () => {
   // Catches: an alert that stays unsaid because the exchange can't be read, one that is said at every look, or one from before the chat was theirs.
   it('reaches the chat once, also while the exchange can’t be read', async () => {
     const r = await linked();
+    await r.service.setProfitTarget(USER, '100');
     r.desk({ state: 'unavailable', code: 'trade.desk_snapshot_unavailable' });
-    r.rang.push({ id: 'old', text: 'Before the link', at: new Date(T0.getTime() - 1) });
-    r.rang.push({ id: 'n1', text: 'BTC-PERP crossed 65,000', at: new Date(T0.getTime() + 1000) });
+    r.news.push({ key: 'old', text: 'Before the link', at: later(-1) }, { key: 'n1', text: 'BTC-PERP crossed 65,000', at: later(1000) });
     expect(await r.service.sweep()).toMatchObject({ unread: 1, raised: 1, sent: 1 });
     await r.service.sweep();
     expect(r.sent).toEqual([{ chatId: CHAT, text: 'BTC-PERP crossed 65,000' }]);
   });
+
+  it('asks the exchange only for somebody with a profit target', async () => {
+    const r = await linked();
+    await r.service.sweep();
+    expect(r.reads).toEqual([]);
+    await r.service.setProfitTarget(USER, '100');
+    r.desk(snapshot({ week: { asset: 'USDC', realisedPnl: '120', fees: '5', profit: '115' } }));
+    await r.service.sweep();
+    await r.service.sweep();
+    expect(r.sent.map(({ text }) => text)).toEqual([expect.stringContaining('115 USDC')]);
+  });
+
+  it('a chat that blocked us holds up nobody, is said to them, and hears again once it lets us in', async () => {
+    const r = await linked();
+    const { code } = await r.service.issueLinkCode('user-2');
+    await r.message(`/start ${code}`, '700200');
+    r.sent.length = 0;
+    r.fails.set(CHAT, new TelegramGone('blocked'));
+    r.news.push(fill('f1'), fill('f2'));
+    expect(await r.service.sweep()).toMatchObject({ raised: 4, sent: 2 });
+    expect(r.sent.map(({ chatId }) => chatId)).toEqual(['700200', '700200']);
+    expect(await r.service.status(USER)).toMatchObject({ state: 'linked', lost: true });
+    r.fails.clear();
+    expect(await r.service.sweep()).toMatchObject({ raised: 0, sent: 0 });
+    await r.service.handleUpdate({
+      my_chat_member: { chat: { id: Number(CHAT), type: 'private' }, new_chat_member: { status: 'member' } },
+    });
+    expect(await r.service.status(USER)).not.toHaveProperty('lost');
+    r.at(later(600_000));
+    expect((await r.service.sweep()).sent).toBe(2);
+    // What comes late says when it was, so that nobody takes it for now.
+    expect(r.sent.at(-1)).toEqual({ chatId: CHAT, text: 'Order filled f2\nAt 10:00 UTC.' });
+  });
+
+  it('nothing goes out while Telegram asks us to wait, and then each goes out once', async () => {
+    const r = await linked();
+    r.fails.set(CHAT, new TelegramBusy(30_000));
+    r.news.push(fill('f1'), fill('f2'));
+    await r.service.sweep();
+    r.fails.clear();
+    r.at(later(20_000));
+    expect((await r.service.sweep()).sent).toBe(0);
+    r.at(later(31_000));
+    expect((await r.service.sweep()).sent).toBe(2);
+    expect((await r.service.sweep()).sent).toBe(0);
+  });
+
+  it('older than an hour it isn’t news any more', async () => {
+    const r = await linked();
+    r.fails.set(CHAT, new Error('down'));
+    r.news.push(fill('f1'));
+    await r.service.sweep();
+    r.fails.clear();
+    r.at(later(3_700_000));
+    expect((await r.service.sweep()).sent).toBe(0);
+  });
+
+  it('is what a phone hears: no code of ours, and of an order over time the first piece and the end', () => {
+    const notice = (id: string, kind: string, params = {}) => ({
+      ...{
+        id,
+        userId: USER,
+        kind,
+        titleKey: 'notify.trade.spread_fill.title',
+        bodyKey: 'notify.trade.spread_fill.body',
+        params,
+        href: null,
+      },
+      ...{ severity: 'info' as const, readAt: null, sourceSubject: 's', sourceIdempotencyKey: id, createdAt: T0 },
+    });
+    expect(toldOnTelegram(notice('1', 'notify.channel.verify', { code: '123456' }))).toBeNull();
+    expect(toldOnTelegram(notice('1', 'identity.session.new'))).toBeNull();
+    const piece = { order: 'o1', ofTotal: '5', symbol: 'BTC-PERP' };
+    const [first, second, end] = [
+      notice('1', 'trade.fill', piece),
+      notice('2', 'trade.fill', piece),
+      notice('3', 'trade.fill', { ...piece, done: true }),
+    ];
+    expect(toldOnTelegram(first)?.key).toBe(toldOnTelegram(second)?.key);
+    expect(toldOnTelegram(end)?.key).toBe('3');
+    expect(toldOnTelegram(notice('4', 'trade.fill', { order: 'o2' }))?.key).toBe('4');
+  });
 });
 
-describe('the position nearest liquidation', () => {
-  const p = (symbol: string, mark: string, liq: string | null) => ({
-    symbol,
-    side: 'long' as const,
-    size: '1',
-    entryPrice: mark,
-    markPrice: mark,
-    unrealisedPnl: '0',
-    margin: '1',
-    liquidationPrice: liq,
+describe('our bot', () => {
+  const answers = (status: number, body: unknown) => {
+    const asked: string[] = [];
+    const fetcher = async (url: string | URL | Request) => {
+      asked.push(String(url));
+      return new Response(JSON.stringify(body), { status });
+    };
+    return { asked, bot: telegramBot('1:key', { fetcher })! };
+  };
+
+  it('gives its key to no address but Telegram’s, outside a test stack', () => {
+    expect(telegramApi(undefined, 'production')).toBe('https://api.telegram.org');
+    for (const env of ['production', 'staging', undefined]) expect(() => telegramApi('http://127.0.0.1:8098', env)).toThrow('dev or test');
+    expect(telegramApi('http://127.0.0.1:8098/', 'test')).toBe('http://127.0.0.1:8098');
   });
-  it('is the one whose mark is nearest its liquidation price as a share of the mark; one with none reported is left out', () => {
-    expect(nearestLiquidation([p('BTC-PERP', '60000', '54000'), p('ETH-PERP', '3000', '2850'), p('SOL-PERP', '100', null)])?.symbol).toBe(
-      'ETH-PERP',
+
+  it('never says its key in an error', async () => {
+    const bot = telegramBot('1:key', {
+      fetcher: async (url) => {
+        throw new TypeError(`Failed to parse URL from ${String(url)}`);
+      },
+    })!;
+    const err = await bot.send(CHAT, 'x').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(`${String(err)} ${JSON.stringify(err)} ${String((err as Error).cause)}`).not.toContain('1:key');
+  });
+
+  it('tells a chat that is gone from a moment of too much, and from its own trouble', async () => {
+    await expect(answers(403, { ok: false, error_code: 403 }).bot.send(CHAT, 'x')).rejects.toBeInstanceOf(TelegramGone);
+    await expect(answers(429, { ok: false, parameters: { retry_after: 7 } }).bot.send(CHAT, 'x')).rejects.toMatchObject({ waitMs: 7000 });
+    for (const status of [401, 500])
+      await expect(answers(status, { ok: false }).bot.send(CHAT, 'x')).rejects.not.toBeInstanceOf(TelegramGone);
+  });
+
+  it('opens with the code in hand, and asks for its own name once', async () => {
+    const { bot, asked } = answers(200, { ok: true, result: { username: 'our_bot' } });
+    expect(await bot.door!('abc')).toBe('https://t.me/our_bot?start=abc');
+    await bot.door!('def');
+    expect(asked).toHaveLength(1);
+  });
+
+  it('hears each message once, goes on after one that fails, and after Telegram was away', async () => {
+    const ends = new AbortController();
+    const after: (number | null)[] = [];
+    const took: unknown[] = [];
+    const failed: unknown[] = [];
+    const turns = [[{ update_id: 1 }, { update_id: 2 }], new Error('away'), [{ update_id: 3 }]];
+    await hearTelegram(
+      {
+        hear: async (since) => {
+          after.push(since);
+          const turn = turns.shift();
+          if (turn instanceof Error) throw turn;
+          if (!turn) ends.abort();
+          return turn ?? [];
+        },
+      },
+      async (update) => {
+        took.push(update);
+        if (took.length === 1) throw new Error('this one');
+      },
+      { signal: ends.signal, failed: (err) => failed.push(err), rest: 0 },
     );
-    expect(nearestLiquidation([p('SOL-PERP', '100', null)])).toBeNull();
+    expect(took).toEqual([{ update_id: 1 }, { update_id: 2 }, { update_id: 3 }]);
+    expect(after).toEqual([null, 2, 2, 3]);
+    expect(failed).toHaveLength(2);
   });
 });
 

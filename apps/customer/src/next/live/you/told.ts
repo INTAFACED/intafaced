@@ -14,7 +14,7 @@ const WHY = 'Notification settings can’t be read right now.';
 export const notificationChannels = (own: MakeOwn, api: () => ApiClient, why: string) =>
   own('alert-ways', (signal) => readNotifyChannels(api(), signal), SLOW_MS, why);
 
-export function createTold(own: MakeOwn, api: () => ApiClient): Own<Told> {
+export function createTold(own: MakeOwn, api: () => ApiClient): Own<Told> & { telegram(): void } {
   const channels = notificationChannels(own, api, WHY);
   const telegram = own('telegram', (signal) => api().call(NOTIFY_TELEGRAM_STATUS, undefined, { signal }), SLOW_MS, WHY);
   return {
@@ -23,6 +23,7 @@ export function createTold(own: MakeOwn, api: () => ApiClient): Own<Told> {
       channels.again();
       telegram.again();
     },
+    telegram: () => telegram.again(),
   };
 }
 
