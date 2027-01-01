@@ -1544,7 +1544,7 @@ function Cleared({
       {earned != null && (
         <>
           <h2 className={'earned ' + tone(earned)}>{cash(earned, true)}</h2>
-          <small>Whole trade P&L · After fees and funding</small>
+          <small>Net PnL · After fees and funding</small>
         </>
       )}
       <p className={open.length ? 'warn' : ''}>

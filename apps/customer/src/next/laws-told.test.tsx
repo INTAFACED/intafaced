@@ -2582,12 +2582,12 @@ BTC · Margin @ desk a → $99.99
 BTC · Margin @ desk whole → $1,708.50
 BTC · Mark → 50,250
 BTC · Market → 5
-BTC · Open P&L / ROE → +$263.50 | +15.9%
+BTC · Unrealized PnL / ROE → +$263.50 | +15.9%
 BTC · Price @ desk history → 48,700 | 47,010 | 46,450
 BTC · Price @ desk last → 47,100 | 55,500
 BTC · Price @ desk orders → 47,100 | 55,500
 BTC · Profit factor → 0.00
-BTC · Realised → −$61.60
+BTC · Realized PnL → −$61.60
 BTC · Result → −$66.22
 BTC · Size @ desk a → 0.0099
 BTC · Size @ desk history → 0.17 | 0.11
@@ -2595,12 +2595,12 @@ BTC · Size @ desk last → 0.17
 BTC · Size @ desk orders → 0.17
 BTC · Size @ desk whole → 0.17
 BTC · Stop → 49,245
-BTC · Stop / target → 47,100 | 55,500
+BTC · SL / TP → 47,100 | 55,500
 BTC · Trades → 1
 BTC · Value @ desk a → $497.48
 BTC · Value @ desk last → $8,542.50
 BTC · Value @ desk whole → $8,542.50
-BTC · Was → −$66.22
+BTC · PnL → −$66.22
 BTC · Win rate → 0.0%
 BTC, # a usual day → 0.9× | 50,250 | +3.81%
 BTC, # traded @ phone home → $913M | 50,250 | +2.53%
@@ -2822,7 +2822,7 @@ ETH · Mark → 3,127.4
 ETH · Price @ desk history → 3,190.5 | 3,127.7
 ETH · Price @ desk last → 2,911.6
 ETH · Price @ desk orders → 2,911.6
-ETH · Realised → +$87.92
+ETH · Realized PnL → +$87.92
 ETH · Result → +$83.94
 ETH · Size @ desk a → 0.159
 ETH · Size @ desk history → 1.4
@@ -2833,7 +2833,7 @@ ETH · Stop → 3,064.9
 ETH · Trades → 1
 ETH · Value @ desk a → $497.27
 ETH · Value @ desk whole → $497.27
-ETH · Was → +$83.94
+ETH · PnL → +$83.94
 ETH · Win rate → 100.0%
 ETH, # a usual day → 0.7× | 3,127.4 | +3.81%
 ETH, # traded @ phone home → $455M | 3,127.4 | +2.00%
@@ -2854,7 +2854,7 @@ Est. fee → $6.62 | $0.32 | $0.23
 Est. round trip @ desk a → $0.57 | $0.58
 Est. round trip @ desk ticket → $0.62 | $61.98 | $39.69 | $0.70
 Est. round trip @ desk whole → $0.57
-Estimated P&L → −$144.66
+Est. PnL → −$144.66
 Estimated from now, including the exit fee. Not counted. # USDC in vau → 404.04
 Estimated gain from now, including the exit fee @ glass exit → +$972.26
 Estimated gain from now, including the exit fee @ phone exit → +$972.26 | +$422.27
@@ -3264,9 +3264,9 @@ Only you → $817.56
 Only you have the key @ glass home → $817.56 | $60.00 | $1.20
 Only you have the key @ glass money → $817.56 | $249.00
 Only you hold it → $817.56
-Open P&L @ desk market → −$184.30
-Open P&L @ desk ticket → −$48.30
-Open P&L @ desk whole → +$215.20
+Unrealized PnL @ desk market → −$184.30
+Unrealized PnL @ desk ticket → −$48.30
+Unrealized PnL @ desk whole → +$215.20
 Open interest @ desk market → $754M | $46.9M
 Open interest @ desk whole → $754M
 Open on the desk @ glass alert → 48,620 50,990
@@ -3366,7 +3366,7 @@ SOL · Margin @ desk a → $0.00
 SOL · Margin @ desk whole → $513.72
 SOL · Mark → 151.30
 SOL · Market → 7
-SOL · Open P&L / ROE → −$48.30 | −9.9%
+SOL · Unrealized PnL / ROE → −$48.30 | −9.9%
 SOL · Price → 149.20 | 140.00 | 162.50
 SOL · Size @ desk a → 3.28
 SOL · Size @ desk history → 23 | 6.25 | 11
@@ -3471,7 +3471,7 @@ Still open, counts on the day it ends @ glass activity → +$215.20
 Still open, counts on the day it ends @ glass home → +$215.20 | 2 | +$12.62
 Stop → 47,100
 Stop #. Arrows move it, Enter reviews. → 47,100
-Stop / target → 3,025.0 | 3,420.0
+SL / TP → 3,025.0 | 3,420.0
 Stop here → −$314.57 | −$252.04
 Stop · Active → 0.17
 Sunday ~ @ asked what → −$2.29
@@ -4496,7 +4496,7 @@ const TRUE_LATER = `
  @ phone there → −$45.00 | $13,849.30 | +$316.00 | $14,210.30 | −$470.14 | $13,424.16 | −$605.47 | $13,288.83
  · High @ desk whole → 50,250 | 50,602 | 48,592 | 46,079
  · Low @ desk whole → 50,250 | 49,044 | 48,190 | 47,687 | 46,682 | 44,170 | 41,657 | 42,160
- · Stop / target → 18 | 144.20
+ · SL / TP → 18 | 144.20
 # # won @ asked how → 1, 0 | 4, 1 | 26, 15
 # # won @ asked my → 26, 15 | 1, 1 | 4, 1 | 21, 14
 # # won @ asked what → 4, 1 | 1, 1 | 26, 15
@@ -4885,7 +4885,7 @@ ETH · Liquidation → 2,790.6 | 10.8%
 ETH · Margin @ desk a → $62.47
 ETH · Margin @ desk whole → $742.76
 ETH · Market → 8
-ETH · Open P&L / ROE → −$330.79 | −42.2%
+ETH · Unrealized PnL / ROE → −$330.79 | −42.2%
 ETH · Price @ desk last → 2,951.3 | 3,310.0
 ETH · Price @ desk orders → 2,951.3 | 3,310.0
 ETH · Size @ desk last → 1.9 | 0.6
@@ -4906,7 +4906,7 @@ Equity # @ desk ticket → $11,800.70
 Equity @ desk market → $11,577.94
 Equity @ desk sure → $11,801.00 | $11,800.30 | $11,794.75
 Est. fee → $5.77
-Estimated P&L → −$559.82
+Est. PnL → −$559.82
 Ethereum @ asked what → $100.39
 Ethereum @ glass home → +2.00% | 0.7× | 0.0321 | 3,127.4 | +$1.97 | $100.39
 Ethereum @ glass if → +2.00% | 0.7× | 0.0321 | 3,127.4 | +$1.97 | $100.39
@@ -5101,9 +5101,9 @@ On its way @ glass money → $73.40 | 0.5%
 Only # of your # SOL long have a stop loss, at #. → 12 30 144.2
 Only you have the key @ glass home → $817.56
 Only you have the key @ glass money → $1.20 | $817.56 | $249.00
-Open P&L @ desk account → +$0.71
-Open P&L @ desk market → −$222.35
-Open P&L @ desk whole → +$0.71
+Unrealized PnL @ desk account → +$0.71
+Unrealized PnL @ desk market → −$222.35
+Unrealized PnL @ desk whole → +$0.71
 Open on the desk @ glass coin → 149.90 158.40 | 3,021.9 3,161.2
 Open on the desk @ glass done → 48,620 50,990
 Open on the desk @ glass home → 149.90 158.40
@@ -5160,7 +5160,7 @@ SOL · Liquidation @ desk whole → 118.40 | 21.7%
 SOL · Margin @ desk a → $99.75
 SOL · Margin @ desk whole → $907.80
 SOL · Market → 5
-SOL · Open P&L / ROE → +$331.50 | +39.4%
+SOL · Unrealized PnL / ROE → +$331.50 | +39.4%
 SOL · Price → 144.20 | 141.70
 SOL · Size @ desk last → 30 | 12 | 2.35
 SOL · Size @ desk orders → 12 | 2.35
@@ -5672,7 +5672,7 @@ BTC · Interval → 1
 BTC · Margin @ desk a → $499.97
 BTC · Margin @ desk whole → $1,005.00
 BTC · Market → 1
-BTC · Open P&L / ROE → +$9.00 | +0.9%
+BTC · Unrealized PnL / ROE → +$9.00 | +0.9%
 BTC · Price @ desk last → 49,050
 BTC · Price @ desk orders → 49,050
 BTC · Rate → +0.0017%
@@ -5789,7 +5789,7 @@ Equity @ desk sure → $5,261.40 | $5,261.11 | $5,260.83 | $5,260.99 | $5,260.55
 Est. fee → $0.26 | $0.56 | $0.32 | $0.23
 Est. round trip @ desk a → $4.93
 Est. round trip @ desk ticket → $0.06
-Estimated P&L → −$62.75
+Est. PnL → −$62.75
 Estimated gain from now, including the exit fee @ phone exit → +$49.67
 Estimated loss from now, including the exit fee @ glass exit → −$10.59
 Estimated loss from now, including the exit fee @ phone exit → −$10.59
@@ -5940,9 +5940,9 @@ Only you → $250.75 | 4%
 Only you have the key @ glass home → $250.75
 Only you have the key @ glass money → $250.75
 Only you hold it → $250.75
-Open P&L @ desk account → +$9.00
-Open P&L @ desk market → −$61.00
-Open P&L @ desk whole → +$9.00
+Unrealized PnL @ desk account → +$9.00
+Unrealized PnL @ desk market → −$61.00
+Unrealized PnL @ desk whole → +$9.00
 Open on the desk @ glass coin → 149.90 158.40 | 3,021.9 3,161.2
 Open on the desk @ glass done → 48,620 50,990
 Open on the desk @ glass home → 149.90 158.40
@@ -6421,8 +6421,8 @@ Only you → $0.00 | 0%
 Only you have the key @ glass home → $0.00
 Only you have the key @ glass money → $0.00
 Only you hold it → $0.00
-Open P&L @ desk account → $0.00
-Open P&L @ desk whole → $0.00
+Unrealized PnL @ desk account → $0.00
+Unrealized PnL @ desk whole → $0.00
 Open on the desk @ glass coin → 149.90 158.40 | 3,021.9 3,161.2
 Open on the desk @ glass done → 48,620 50,990
 Open on the desk @ glass home → 48,620 50,990
@@ -6667,8 +6667,8 @@ Only you → 3 | $717.17
 Only you have the key @ glass money → $1.20 | $717.17
 Only you hold it → $717.17
 Open → −$854.25
-Open P&L @ desk ticket → +$331.50
-Open P&L @ desk whole → +$263.50
+Unrealized PnL @ desk ticket → +$331.50
+Unrealized PnL @ desk whole → +$263.50
 Open on the desk @ glass markets → 48,620 50,990
 Open orders → 3
 Open trades @ glass if → −$291.06

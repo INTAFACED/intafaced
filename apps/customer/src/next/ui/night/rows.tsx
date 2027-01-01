@@ -59,7 +59,7 @@ export function Rows({ answer: { rows, hold, line }, orders, chosen, choose, nig
           {rows.length > 0 && (
             <div className="row header" aria-hidden="true">
               <span>Position</span>
-              <span>Value / Open P&amp;L</span>
+              <span>Value / Unrealized PnL</span>
               <span className="wide">Entry</span>
               <span className="history">{old ? '' : 'Hourly closes'}</span>
               <span>{old ? 'Last mark' : 'Mark'} / 24h</span>

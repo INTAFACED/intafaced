@@ -112,7 +112,7 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
               >
                 {units(pos.size)} {m.base}
               </Pair>
-              <Pair name="Open P&L">
+              <Pair name="Unrealized PnL">
                 <b className={tone(madeInCents(pos))}>{cash(madeInCents(pos), true)}</b>
               </Pair>
               <Pair name="Entry">{price(pos.entry, m)}</Pair>
@@ -1142,7 +1142,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           <div className="estimate sizing">
             <Pair name="Available">{gets(t.free)}</Pair>
             {pos && (
-              <Pair name="Open P&L">
+              <Pair name="Unrealized PnL">
                 <span className={tone(madeInCents(pos))}>{cash(madeInCents(pos), true)}</span>
               </Pair>
             )}
