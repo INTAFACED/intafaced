@@ -80,7 +80,7 @@ export function Runs({ room, job, lab, phone }: { room: Room; job: AssistantJob;
         <RunHead run={entry} result={result} />
         {run === 'never' && job.refused ? (
           <p className="rk-warn">
-            It didn’t start, {whenOf(job.refused.at)}. {job.refused.words}
+            Strategy didn’t start · {whenOf(job.refused.at)}. {job.refused.words}
           </p>
         ) : null}
         {'at' in alone.runs && isOld(alone.runs, room.now) ? (
@@ -93,13 +93,13 @@ export function Runs({ room, job, lab, phone }: { room: Room; job: AssistantJob;
         {entry.began ? <Against result={result} test={r} each={entry.each} isOver={isDone(entry)} phone={phone} /> : null}
       </>
     );
-  if (!job.stopped) return run === 'unknown' ? <p className="rk-warn">Whether it trades can’t be read right now. We keep asking.</p> : null;
+  if (!job.stopped) return run === 'unknown' ? <p className="rk-warn">Trading status unknown right now. We keep asking.</p> : null;
   const { at, reason, exposure } = job.stopped;
   return (
     <div className="ai-answer">
       <h2>It stopped {whenOf(at)}</h2>
       <p className="rk-note">
-        Because {STOPPED[reason]}. {EXPOSED[exposure?.state ?? 'unknown']}
+        Stopped because {STOPPED[reason]}. {EXPOSED[exposure?.state ?? 'unknown']}
         {exposure ? ` Last looked at ${whenOf(exposure.at)}.` : ''}
       </p>
     </div>
@@ -134,15 +134,19 @@ export function Accounts({ room }: { room: Room }): JSX.Element | null {
           <div className="ai-answer" key={run.id}>
             <strong>{run.name}</strong>
             <p>
-              {run.state === 'waiting' ? 'It waits for your wallet.' : run.state === 'running' ? 'It trades by itself.' : 'It stopped.'}
+              {run.state === 'waiting'
+                ? 'Waiting for your wallet.'
+                : run.state === 'running'
+                  ? 'Automated trading active.'
+                  : 'Strategy stopped.'}
               {run.state !== 'waiting'
                 ? run.worth === null
-                  ? ' Its balance can’t be read.'
+                  ? ' Balance unknown.'
                   : ' ' + liesWords(run.worth) + ' in its account.'
                 : null}
             </p>
             {isOld(room.alone.runs, room.now) ? (
-              <p className="rk-warn">The latest balance can’t be read. These figures are from the last check.</p>
+              <p className="rk-warn">Current balance unavailable. Showing the last known balance.</p>
             ) : null}
             <Stops alone={room.alone} entry={run} />
             <RunSaid alone={room.alone} run={run} />
@@ -164,9 +168,7 @@ export function Stops({ alone, entry }: { alone: Alone; entry: Room['entry'] }):
   }
   return entry ? (
     <div className="ai-presses">
-      {entry.state === 'waiting' ? (
-        <p>{entry.worth === null ? 'Its balance can’t be read.' : liesWords(entry.worth) + ' in its account'}</p>
-      ) : null}
+      {entry.state === 'waiting' ? <p>{entry.worth === null ? 'Balance unknown.' : liesWords(entry.worth) + ' in its account'}</p> : null}
       <StopIt alone={alone} run={entry} />
     </div>
   ) : null;
