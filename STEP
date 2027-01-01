@@ -1,3 +1,1 @@
-await sp.goto(new URL('/my/till', page.url()).href); await sp.waitForTimeout(4000);
-globalThis.pl = (x) => x.evaluate(() => [...document.querySelectorAll('button,input')].filter(b=>b.offsetParent).map(b=>(b.tagName==='INPUT'?'['+(b.ariaLabel||b.labels?.[0]?.innerText||b.placeholder)+'='+b.value+']':b.innerText||b.ariaLabel)).slice(-16).join(' | '));
-print(sp.url(), await pl(sp)); print((await sp.locator('body').innerText()).slice(60,700)); await sp.screenshot({path: kit.here.out+'/till1.png'});
+await sp.getByRole('button',{name:'Not now'}).click(); await sp.waitForTimeout(1200); print(await pl(sp)); print((await sp.locator('body').innerText()).slice(60,500)); await sp.screenshot({path: kit.here.out+'/till2.png'});
