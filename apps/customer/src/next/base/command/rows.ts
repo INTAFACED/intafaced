@@ -2090,9 +2090,9 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       }
       act(
         'alert',
-        'Tell me at a price…',
+        'Set price alert…',
         say(t.market, (n) => `alert ${n} `),
-        { also: 'alert notify notification' },
+        { also: 'alert notify notification tell me at a price' },
       );
       act('what if', 'What if it moves…', { to: 'line', text: `what if ${typable(t.market, names.by)} -10` });
       const watchingNow = val(plug.watchlist.read());
@@ -2152,9 +2152,9 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       );
       act(
         'alert',
-        'Tell me at a price…',
+        'Set price alert…',
         say(m, (n) => `alert ${n} `),
-        { also: 'alert notify notification' },
+        { also: 'alert notify notification tell me at a price' },
       );
       act('what if', 'What if it moves…', { to: 'line', text: `what if ${m ? typable(m, names.by) : id} -10` });
       act(

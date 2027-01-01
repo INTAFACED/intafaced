@@ -408,7 +408,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
       <CoinIdeas a={a} />
       {alerts.length ? (
         <>
-          <Part name="Tells you" a="at" b="" c="away" />
+          <Part name="Alerts" a="at" b="" c="away" />
           {alerts.map((x) => (
             <Row
               key={x.id}

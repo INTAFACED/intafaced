@@ -69,7 +69,7 @@ test('J-identity-06 #7 one notice in the account and one mail for each new devic
     await account();
     await once();
   }).toPass({ timeout: 45_000 });
-  await page.getByRole('button', { name: /What we tell you/ }).click(wait);
+  await page.getByRole('button', { name: /Notifications/ }).click(wait);
   await expect(page.getByText(/Nothing comes [^.]*by text message|we can’t send mail, text messages/)).toBeVisible(wait);
   // Read the inbox again after the visible notices are marked read, then reopen it from the server.
   await page.reload();

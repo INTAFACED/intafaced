@@ -4741,8 +4741,8 @@ ui/columns/home.tsx
   =value → add#0:value | add#1:value
   =waits → price
   =whole → add#1:value
-  Alert #: ##Tells you: ## .at → price
-  Alert #: ##Tells you: ## .near → price
+  Alert #: ##Alert · ## .at → price
+  Alert #: ##Alert · ## .near → price
   Dollars .value → value
   Funding on ## 1 trade# trades# .until → min#0:carry
   Made() listed#0 → what

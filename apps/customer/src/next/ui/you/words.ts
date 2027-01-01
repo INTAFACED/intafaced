@@ -322,7 +322,7 @@ export function titleOfAct(act: Act | undefined, security: Security | null): str
   if (act.do === 'news') return 'What happened';
   if (act.do === 'way') return 'How you get in';
   if (act.do === 'keys') return 'Who may act for you';
-  if (act.do === 'telling') return 'What we tell you';
+  if (act.do === 'telling') return 'Notifications';
   if (act.do === 'letters') return 'Write to us';
   if (act.do === 'letter') return 'Your letter';
   if (act.do === 'dollars') return 'The money here';
