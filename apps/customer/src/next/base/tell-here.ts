@@ -35,6 +35,8 @@ const toldNow = (live: Live<Telling> | undefined): Telling | null => {
   return now && 'value' in now ? now.value : null;
 };
 export const PRICE_ALERT = 'Set price alert';
+export const SAVE_ALERT = 'Save alert';
+export const ALERT_SET = 'Alert set';
 export const ALERT_SAVING = 'Saving alert. Not active yet.';
 export const alertCondition = (name: string, way: 'up' | 'down', price: string): string =>
   `${name} ${way === 'up' ? 'rises' : 'falls'} to ${price}`;

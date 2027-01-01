@@ -91,7 +91,7 @@ it('renders every AlertState honestly, flags blind alerts with warn, and shows r
   expect(rows[5]?.b).not.toBe('');
 });
 
-// Catches: a visitor presses "Set price alert", reads "Sign in", and from then on the button stays lit and does nothing.
+// Catches: a visitor presses "Save alert", reads "Sign in", and from then on the button stays lit and does nothing.
 it('leads a visitor to the sign-in instead of a press that can set nothing', async () => {
   const quoteLive = still({ is: 'known' as const, value: partial<Quote>({ mark: '90000' }), at: 0 }),
     assetLive = still({ is: 'known' as const, value: asset, at: 0 }),

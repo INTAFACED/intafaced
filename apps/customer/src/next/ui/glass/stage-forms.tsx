@@ -20,7 +20,7 @@ import { stopCap, stopNoun } from '../../base/stop-words.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { LOSS_LEVERAGE } from '../../base/loss.ts';
 import { startsAt, stopFor } from '../../base/their-stop.ts';
-import { ALERT_SAVING, PRICE_ALERT, alertCondition, useWhileOpen } from '../../base/tell-here.ts';
+import { ALERT_SAVING, ALERT_SET, PRICE_ALERT, SAVE_ALERT, alertCondition, useWhileOpen } from '../../base/tell-here.ts';
 import { marginStore, readMargin, ticketOptions, ticketTerms } from '../../base/ticket-terms.ts';
 import { useLive } from '../../base/use-live.ts';
 import { beginReview } from '../../base/warm-review.ts';
@@ -1601,7 +1601,7 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
       'refused' in r
         ? { words: r.words, good: false }
         : {
-            words: `Alert set · ${alertCondition(a?.name ?? id, r.way, priced(m, r.price))}`,
+            words: `${ALERT_SET} · ${alertCondition(a?.name ?? id, r.way, priced(m, r.price))}`,
             good: true,
             alert: true,
           },
@@ -1684,7 +1684,7 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
           done={(x) => {
             gone(false);
             tell({
-              words: `Alert set · ${a?.name ?? id}, ${x.on?.says ?? `at ${priced(m, x.price)}`}`,
+              words: `${ALERT_SET} · ${a?.name ?? id}, ${x.on?.says ?? `at ${priced(m, x.price)}`}`,
               good: true,
               alert: true,
             });
@@ -1736,7 +1736,7 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
             </div>
           )}
           <Press press={() => void go()} off={!price || !!look?.problem || stands || saves} step={door}>
-            {saves ? 'Saving…' : stands ? 'Alert set' : PRICE_ALERT}
+            {saves ? 'Saving…' : stands ? ALERT_SET : SAVE_ALERT}
           </Press>
         </>
       ) : null}

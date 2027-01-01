@@ -52,7 +52,7 @@ import { aheadAt, atStop, winsAt, endLabel, onLine, sinceAt, STOP_SAYS } from '.
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { NOT_YET } from '../../base/known.ts';
-import { ALERT_SAVING, PRICE_ALERT, alertCondition, useWhileOpen } from '../../base/tell-here.ts';
+import { ALERT_SAVING, ALERT_SET, PRICE_ALERT, SAVE_ALERT, alertCondition, useWhileOpen } from '../../base/tell-here.ts';
 import { useLive } from '../../base/use-live.ts';
 import { beginReview } from '../../base/warm-review.ts';
 import type { Bill, Dec, Draft, Live, Market, MarketId, Preview, Problem, Quote, Size } from '../../plug.ts';
@@ -1909,7 +1909,6 @@ export function MarginForm({
 
 // ---------------------------------------------------------------- an alert
 /** It trades nothing, so it is set with one press. What was set takes the place of the form: putting it away leads back to where the person began. */
-const ALERT_SET = 'Alert set';
 export function AlertForm({ id, market, first, at }: { id: string; market: MarketId; first?: Dec; at: number }): JSX.Element {
   const plug = usePlug(),
     a = useAsset(id),
@@ -1929,7 +1928,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
     [stood, told] = useState<{ title: string; words: string } | null>(null),
     [stands, stand] = useState<{ /** Null: it is still being saved. */ id: string | null; price: Dec; way: 'up' | 'down' } | null>(null),
     [no, refuse] = useState<string | null>(null),
-    // Why an alert could not be taken away. It says nothing against the price in the form, so it never holds "Set price alert" back.
+    // Why an alert could not be taken away. It says nothing against the price in the form, so it never holds "Save alert" back.
     [stays, keep] = useState<string | null>(null),
     busy = useRef(false);
   const value = text ?? first ?? offer.current,
@@ -2149,7 +2148,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
         <div className="sh-end" />
       </div>
       <GoBar off={!ready} press={go} step={door} note={door ? 'Sign in first. An alert is kept with your account.' : only}>
-        {PRICE_ALERT}
+        {SAVE_ALERT}
       </GoBar>
     </>
   );
