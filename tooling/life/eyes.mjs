@@ -31,7 +31,7 @@ export async function moneySays(p) {
     canSpend: amount(body, 'You can spend'),
     // The month that runs, under "Month by month", ends on what they have now.
     month: amount(body, 'You have now'),
-    monthly: /It began with[^]*?You have now \$[\d,.]+/.exec(body)?.[0] ?? 'no month on the page',
+    monthly: /Opening balance[^]*?You have now \$[\d,.]+/.exec(body)?.[0] ?? 'no month on the page',
   };
 }
 
