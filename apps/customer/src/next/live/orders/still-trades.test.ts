@@ -263,19 +263,31 @@ it('combines possible reversals, but only the exchange order can reopen a fully 
 
 // Catches: a stop taken away as if nothing else changed, while the spread that was set with it ends with most of it unfilled (#22851).
 it('says before a stop is removed that its spread ends, with how much is left, and keeps quiet about one that goes on', async () => {
-  const own = { ...spread, stop: '48000' };
-  const local = running(own);
+  const local = running();
   const { x, tab, said, about } = await beside([], local);
   const left = 'This also stops your spread with 0.317499999999999999 BTC left to buy. A piece already on its way may still fill.';
   const remove: Draft = { do: 'protect', market: BTC, stop: 'none', target: 'keep' };
   await tab.send(await said({ ...stop, target: 'keep' }));
   const held = [...x.orders.values()].find((one) => one.trigger?.role === 'stop_loss' && one.status === 'open')!;
+  const own = { ...spread, stop: '48000', monitoredStopId: held.venueClientOrderId };
+  local.set({ is: 'known', at: 1, value: [own] });
   const cancel: Draft = { do: 'cancel', market: BTC, orders: [held.venueClientOrderId!] };
+  const move: Draft = { do: 'change order', orderId: held.venueClientOrderId!, price: '47000' };
+  expect(await about(move)).toBe(left);
+  expect(await about({ ...stop, stop: '47000' })).toBe(left);
+  local.set({ is: 'known', at: 1, value: [{ ...own, monitoredStopId: 'replaced' }] });
+  expect(await about(move)).not.toContain('also stops your spread');
+  expect(await about(move)).toContain('can add to your long');
+  local.set({ is: 'known', at: 1, value: [own] });
   for (const draft of [remove, cancel]) {
     expect(await about(draft)).toBe(left);
     for (const value of [
       { ...own, stop: undefined },
       { ...own, stop: '47000' },
+      { ...own, monitoredStopId: 'different' },
+      { ...own, monitoredStopId: null },
+      { ...own, status: 'cancelled' },
+      { ...own, status: 'completed' },
       { ...own, symbol: 'ETH-PERP' },
       { ...own, owner: 'another' },
     ]) {
@@ -284,6 +296,9 @@ it('says before a stop is removed that its spread ends, with how much is left, a
     }
     local.set({ is: 'known', at: 3, value: [{ ...own, status: 'cancelling' }] });
     expect(await about(draft)).toContain('spread is stopping with 0.317499999999999999 BTC unfilled');
+    local.set({ is: 'old', at: 3, value: [own] });
+    expect(await about(draft)).toContain('Spread orders are being checked');
+    expect(await about(draft)).not.toContain('0.317499999999999999');
     local.set({ is: 'unknown', why: 'TEST' });
     expect(await about(draft)).toContain('Spread orders couldn’t be read');
     local.set({ is: 'known', at: 4, value: [own] });
@@ -294,9 +309,35 @@ it('says before a stop is removed that its spread ends, with how much is left, a
 
 // Catches: one of several stops at the spread's price taken away, read as the sure end of it or as no change.
 it('doesn’t claim to know which of several stops the spread hangs on', () => {
-  const one = { symbol: BTC, side: 'sell', trigger: { role: 'stop_loss', price: '48000.0' } } as never;
-  const rows = [{ ...inPieces({ ...spread, stop: '48000' }) }];
-  const words = (stay: never[]) => withoutStops({ rows, doubt: undefined }, BTC, { gone: [one], stay }).map((x) => x.words);
-  expect(words([one])).toEqual(['This can also stop your spread with 0.317499999999999999 BTC left to buy.']);
-  expect(words([])[0]).toContain('This also stops your spread');
+  const one = {
+    symbol: BTC,
+    side: 'sell',
+    status: 'open',
+    venueClientOrderId: 'first',
+    trigger: { role: 'stop_loss', price: '48000.0', state: 'waiting', source: 'mark', triggeredAt: null, failure: null },
+  } as const;
+  const next = { ...one, venueClientOrderId: 'second' };
+  type Stop = Parameters<typeof withoutStops>[2]['gone'][number];
+  const words = (gone: Stop[], stay: Stop[], monitoredStopId?: string) =>
+    withoutStops({ rows: [inPieces({ ...spread, stop: '48000', monitoredStopId })], doubt: undefined }, BTC, { gone, stay }).map(
+      (x) => x.words,
+    );
+  const possible = ['This can also stop your spread with 0.317499999999999999 BTC left to buy.'];
+  expect(words([one], [next])).toEqual(possible);
+  expect(words([one], [])).toEqual(possible);
+  expect(words([one], [], 'first')[0]).toContain('This also stops your spread');
+  expect(words([one], [next], 'first')).toEqual(words([one], [], 'first'));
+  expect(words([one], [next], 'second')).toEqual([]);
+  expect(words([one], [], 'second')).toEqual([]);
+  expect(words([one, next], [], 'second')).toEqual(words([one], [], 'first'));
+  expect(words([{ ...one, venueClientOrderId: null }], [], 'first')).toEqual(possible);
+  for (const other of [
+    { ...one, waitsForEntry: true },
+    { ...one, status: 'cancelled' },
+    { ...one, trigger: { ...one.trigger, state: 'triggered' } },
+    { ...one, trigger: { ...one.trigger, role: 'take_profit' } },
+    { ...one, side: 'buy' },
+    { ...one, symbol: 'ETH-PERP' },
+  ] as const)
+    expect(words([other], [], 'first')).toEqual([]);
 });

@@ -44,6 +44,34 @@ export const pieceKeys = (row: Pick<VenueAlgoOrder, 'owner' | 'clientKey'>, slic
 export const pieceFillKey = (row: Pick<VenueAlgoOrder, 'owner' | 'clientKey'> & ItsStop, slice: number): string =>
   bringsItsStop(row) ? pieceKeys(row, slice).entry : venueAlgoKey(row, slice);
 
+export const sharedStopId = (row: VenueAlgoOrder) => venueClientOrderId(row.venueId, spreadStopKey(row));
+
+/** Newest first. Only the engine's positive evidence of an empty piece lets us pass over it. */
+export function* pieceStops(row: VenueAlgoOrder, empty: ReadonlySet<string>) {
+  for (let slice = row.nextSlice - 1; slice >= 0; slice -= 1) {
+    const keys = pieceKeys(row, slice);
+    const id = venueClientOrderId(row.venueId, keys.entry);
+    if (!empty.has(id)) yield { slice, id, stopId: venueClientOrderId(row.venueId, keys.stop) };
+  }
+}
+
+/** Reuse the account fill read. An absent fill can be a late report, never evidence for choosing an older stop. */
+function monitoredStopId(
+  row: VenueAlgoOrder,
+  fills: ReadonlyMap<string, UserVenueFill[]>,
+  empty: ReadonlySet<string>,
+  nextId: string | undefined,
+) {
+  if (!row.stop || (row.status !== 'active' && row.status !== 'sending')) return null;
+  if (!bringsItsStop(row) && row.nextSlice > 0) return sharedStopId(row);
+  // The fill read can already include a piece the stored schedule hasn't acknowledged.
+  if (row.status === 'sending' || (nextId && fills.has(nextId))) return undefined;
+  const newest = pieceStops(row, empty).next().value;
+  if (!newest) return null;
+  const filled = fills.get(newest.id)?.some((fill) => fill.amount > 0n && fill.symbol === row.symbol && fill.side === row.side);
+  return filled ? newest.stopId : undefined;
+}
+
 /** Divide whole lots. Vary neighbouring pieces in pairs, without changing their total or crossing the minimum. Persist this plan once. */
 export function spreadPlan(market: UserVenueMarket, total: Amount, { minutes, vary }: { minutes: number; vary: boolean }) {
   const lot = market.lotSize;
@@ -72,7 +100,12 @@ export function spreadPlan(market: UserVenueMarket, total: Amount, { minutes, va
 }
 
 /** Attribute only actual venue fills. One read covers the whole account, including a piece still awaiting its acknowledgement. */
-export function spreadProgress(row: VenueAlgoOrder, fills: ReadonlyMap<string, UserVenueFill[]>, pausedByPlatform: boolean): SpreadOrder {
+export function spreadProgress(
+  row: VenueAlgoOrder,
+  fills: ReadonlyMap<string, UserVenueFill[]>,
+  pausedByPlatform: boolean,
+  empty: ReadonlySet<string>,
+): SpreadOrder {
   if (row.spreadBps === undefined) throw new TradeError('Not a spread order.', 'trade.algo_bad_state');
   const childIds = Array.from({ length: Math.min(row.nextSlice + 1, row.plan.length) }, (_, i) =>
     venueClientOrderId(row.venueId, pieceFillKey(row, i)),
@@ -99,7 +132,9 @@ export function spreadProgress(row: VenueAlgoOrder, fills: ReadonlyMap<string, U
     symbol: row.symbol,
     side: row.side,
     totalQty: formatAmount(row.totalQty),
-    ...(row.stop ? { stop: formatAmount(row.stop.trigger) } : {}),
+    ...(row.stop
+      ? { stop: formatAmount(row.stop.trigger), monitoredStopId: monitoredStopId(row, fills, empty, childIds[row.nextSlice]) }
+      : {}),
     ...(row.failure === 'stop-ended' ? { stopEnded: true } : {}),
     ...(!active && row.status !== 'cancelling' ? { endedAt: row.updatedAt.toISOString() } : {}),
     minutes: row.durationMs / 60_000,
