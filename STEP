@@ -1,1 +1,0 @@
-const ph=globalThis.ph,p=ph.page; print(await ph.snap('phone-answer2')); print((await p.locator('main').innerText()).replace(/\s+/g,' ').slice(0,700));
