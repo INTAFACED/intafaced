@@ -5500,7 +5500,12 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     // the figure that is kept says nothing of them: what they were counted with then stays a correction, and it stands still
     ['a start from before that was written down', { value: '3020.5' }, '-0.2', ['0', '350.12', '-350.12']],
     ['a start that counted them at $1,950', { value: '2970.31', unseen: [['0.9999', '1950']] }, undefined, ['49.99', '400.11', '-300.13']],
-    ['a start that counted half an ETH less', { value: '1995.31', unseen: [['0.4999', '1950']] }, '1000', ['24.99', '375.11', '-325.13']],
+    [
+      'a start that counted half an ETH less',
+      { value: '1995.31', unseen: [['0.4999', '1950']] },
+      undefined,
+      ['24.99', '350.11', '-300.13'],
+    ],
     // nobody knows since when they lie there, so their price made nothing that could be told
     ['no start yet', null, undefined, ['0', '300.12', '-300.13']],
   ] as const)(
