@@ -1,2 +1,3 @@
-const ph = await open('phone'); const lap = await open('laptop');
-return [ph.page.url().replace(/#.*/,''), lap.page.url().replace(/#.*/,''), String(globalThis.payurl).replace(/#.*/,''), ph===lap];
+const lap = await open('laptop'); t = lap;
+await lap.page.goto(kit.APP ?? kit.BASE ?? 'about:blank').catch(()=>{});
+return [Object.keys(kit).join(',')];
