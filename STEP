@@ -1,9 +1,10 @@
 const page = n.page
-const out=[]
-for (let i=0;i<2;i++){
-  await page.goto('https://app.local-test.invalid/my/ai'); await page.waitForTimeout(20000)
-  await n.snap('102-never-laptop-list-'+i)
-  const a = await page.locator('body').innerText()
-  out.push({rows: await page.getByRole('button',{name:/Buy BTC on the 1 minute/}).allInnerTexts(), hits:a.match(/[^\n]*(Over|never|Trading status|Before|without trades|Strategy stopped)[^\n]*/g)})
-}
-return out
+await page.getByRole('button',{name:'Bring its $100.00 back'}).first().click(); await page.waitForTimeout(5000)
+const h = page.getByRole('button',{name:/^Hold/}); if (await h.count()) await hold(page,/^Hold/)
+await page.waitForTimeout(25000)
+await page.goto('https://app.local-test.invalid/my/ai'); await page.waitForTimeout(20000)
+await n.snap('103-money-home')
+const a = await page.locator('body').innerText()
+await nph.page.goto('https://app.local-test.invalid/my/ai'); await nph.page.waitForTimeout(20000)
+await nph.snap('104-money-home-phone')
+return {rows: await page.getByRole('button',{name:/Buy BTC on the 1 minute/}).allInnerTexts(), hits:a.match(/[^\n]*(Over|never|Trading status|Before|without trades|Strategy stopped|Bring)[^\n]*/g), phone:(await nph.page.locator('body').innerText()).match(/[^\n]*(never|Trading status|Before|without trades|Bring)[^\n]*/g)}
