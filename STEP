@@ -1,15 +1,2 @@
-await t.native.hand("POST", "/actions", { actions: [{ type: "pointer", id: "f", parameters: { pointerType: "touch" }, actions: [{ type: "pointerMove", duration: 0, x: 60, y: 250 }, { type: "pointerDown" }, { type: "pause", duration: 60 }, { type: "pointerUp" }] }] }); await kit.wait(1200);
-for (const list of ['Nationality', 'Country of residence']) {
-  await t.tap(list, { box: true }); await kit.wait(1200);
-  await t.native.pick('Germany'); await kit.wait(900);
-}
-await t.tap('No');
-await t.type('Choose a password', t.who.password);
-await kit.wait(1500);
-print(t.snap('05-about'), JSON.stringify(await t.state()), (await t.native.says(4000)).slice(-500));
-await t.tap('Create account');
-await t.there(/^Join /, { most: 60000 });
-const j = await t.journey(print);
-print(await j.still('06-account'));
-await j.join(); await j.order();
-print(await t.names());
+print((await t.native.says(1800)));
+for (const b of ['Not Now', 'Never for This Website', 'Close']) { const f = await t.native.find(b); print(b, f.length); }
