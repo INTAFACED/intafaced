@@ -104,6 +104,22 @@ it('offers the page to whoever asks how to do a thing, under the thing itself', 
   }
 });
 
+// Catches: "borrow" that opens the page while the pages are there, and a public account while they still load: two answers to one word.
+it('never puts a page above something that the same words can do', async () => {
+  await bringManual();
+  const wrong: string[] = [];
+  for (const phone of [false, true]) {
+    const { c } = box(phone);
+    for (const asked of manual.heads().flatMap(({ title, asked }) => [title, ...asked])) {
+      c.open();
+      c.type(asked);
+      const pages = c.read().rows.map((one) => one.id.startsWith('place:manual-'));
+      if (pages.includes(true) && pages.lastIndexOf(false) > pages.indexOf(true)) wrong.push(asked);
+    }
+  }
+  expect(wrong).toEqual([]);
+});
+
 it('knows its own addresses, and no question in a bare word', async () => {
   await bringManual();
   expect([manualAt('/manual'), manualAt('/manual/'), manualAt('/manual/leverage'), manualAt('/manuals'), manualAt('/manual/a/b')]).toEqual([
