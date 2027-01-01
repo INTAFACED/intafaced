@@ -1,4 +1,5 @@
 /** What a move of money comes to, written once: who got how much, and what it cost them. Its page, the lists and the way there all read these words. */
+import { bankAmount } from '../../base/bank-amount.ts';
 import { carried } from '../../base/carried.ts';
 import { cmp, isZero } from '../../base/dec.ts';
 import { A_LINK, YOUR_LINK } from '../../base/pay-link-names.ts';
@@ -78,6 +79,9 @@ const liesIn = (m: Move): string | null => (m.now.where in AT ? AT[m.now.where a
 export const hasLeft = (m: Move): boolean =>
   m.state === 'arrived' || m.state === 'not credited' || (m.state === 'moving' && liesIn(m) === null);
 
+const deliveryOf = (m: Move) =>
+  m.bankDelivery ? bankAmount(m.bankDelivery.currency, m.bankDelivery.minor) : m.arrives === null ? null : sumIn(m.asset, m.arrives);
+
 /** The exchange keeps its quote even on a failed withdrawal. A wallet can still have paid the network separately. */
 type MoveAmount = readonly [name: string, value: string | null, arrival?: true];
 export function moveAmounts(m: Move): MoveAmount[] {
@@ -91,7 +95,7 @@ export function moveAmounts(m: Move): MoveAmount[] {
   }
   if (m.from.where !== 'outside') facts.push([hasLeft(m) ? 'Left' : 'Leaves', sumIn(m.asset, m.amount)], ['Fee', feeOf(m)]);
   const name = m.state === 'arrived' ? 'Arrived' : m.state === 'not credited' ? 'Credited' : 'Arrives';
-  facts.push([name, m.arrives === null ? null : sumIn(m.asset, m.arrives), true]);
+  facts.push([name, deliveryOf(m), true]);
   return facts;
 }
 
@@ -102,7 +106,7 @@ export function outcomeOf(m: Move): Outcome {
     there = `${out && !link ? 'at' : 'in'} ${to}`,
     from = endWords(m.from),
     left = sumIn(m.asset, m.amount),
-    got = m.arrives === null ? null : sumIn(m.asset, m.arrives),
+    got = deliveryOf(m),
     sum = sumIn(m.asset, carried(m)),
     sentFrom = m.from.where === 'outside' ? 'Sent to you' : `Left ${from}`,
     /** Somebody else is paid. Between two places of their own it only leaves one of them. */

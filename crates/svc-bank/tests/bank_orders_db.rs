@@ -197,6 +197,8 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
             panic!("no rows")
         };
         assert_eq!(rows.len(), 1);
+        assert_eq!(text(&rows[0], "currency"), "GBP");
+        assert_eq!(text(&rows[0], "minor"), "1001");
         ["id", "kind", "cents", "gone", "waits", "stage"].map(|key| text(&rows[0], key))
     };
     let line = format!("bill:{id}");
