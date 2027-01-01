@@ -31,7 +31,7 @@ export const within = (ms, doing, what) => {
   return Promise.race([doing, late]).finally(() => clearTimeout(timer));
 };
 /** Filled by machine.mjs before the first step. */
-export const here = { open: null, sha: null, state: null, exchange: null, door: null, spki: null, out: null, rooms: {} };
+export const here = { open: null, sha: null, state: null, exchange: null, door: null, spki: null, out: null, rooms: {}, awake: false };
 /** Waits until a room that only the app's front door asks (`beta-rooms-list.mjs`) answers, and stops with its own log when it doesn't. */
 export const room = async (name) => {
   const page = here.rooms[name] ?? fail(`no room is called ${name} here; there are ${Object.keys(here.rooms).join(', ')}`);
@@ -466,7 +466,8 @@ async function processOf(cdp, renderers) {
 }
 /** Between two steps nobody looks: the browser stands still and costs nothing. */
 export async function rest() {
-  if (!root || stopped.length) return;
+  // `kit.here.awake`: the browser goes on between two steps, for a page that is watched for hours.
+  if (!root || stopped.length || here.awake) return;
   const mine = ++rests;
   await turn.catch(noop);
   const all = (await root.send('SystemInfo.getProcessInfo')).processInfo;
