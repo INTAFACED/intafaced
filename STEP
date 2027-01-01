@@ -1,4 +1,3 @@
-await kit.clock('2027-01-08T20:06:00Z'); await t.draws(60); await page.waitForTimeout(30000); await t.draws(60);
-await page.getByRole('button', { name: 'Sign in again' }).click(); await page.waitForTimeout(4000); await t.draws(30);
-await t.snap('l-signin');
-return { body: (await page.locator('body').innerText()).slice(-900), c: (await kit.pressable(page)), signIn: String(kit.signIn).slice(0,200), again: String(t.newestCode).slice(0,100) };
+await page.getByRole('button', { name: 'Passkey', exact: true }).click(); await page.waitForTimeout(6000); await t.draws(40);
+await t.snap('l-signed');
+return { url: page.url().replace(/^https?:\/\/[^/]+/,''), body: (await page.locator('body').innerText()).slice(0,1200), c: (await kit.pressable(page)).slice(0,700) };
