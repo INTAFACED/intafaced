@@ -26,6 +26,7 @@ import {
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { Done } from '../columns/sure.tsx';
 import { Opens } from '../phone/opens.ts';
+import { PhoneBills } from '../phone/room-money.tsx';
 import { PhoneSureMoney } from '../phone/sure.tsx';
 import { BillsPane } from './money-bills.tsx';
 import { Form, Review, type Till } from './money-form.tsx';
@@ -416,6 +417,24 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
       const drawn = /— (\S+) short/.exec(box.textContent!)?.[1];
       expect(safeShortWords({ ...emptyTradingStatus, shortfall }, false)).toBe(`Your safe money is ${drawn} short`);
     }
+    // Catches: "$4,323.49 short" here, "$4,323.50 short" on Home and "$4,323.50 arrives" in the move under it (#22952).
+    const move = {
+      amount: '4324.5',
+      fee: '1',
+      arrives: '4323.5',
+      draft: partial<MoneyDraft & { do: 'move' }>({ do: 'move' }),
+      coversAll: true,
+    };
+    const fraction = { ...emptyTradingStatus, target: '8000', explicitTarget: '8000', shortfall: '4323.493706', moveOffer: move };
+    const wallet = { outsideSafe: '3676.506294', outsideCents: '3676.51' };
+    const cent = makePlug({ status: { ...fraction, ...wallet } });
+    for (const phone of [false, true]) {
+      await render(cent.plug, cent.open, phone ? <PhoneBills /> : <BillsPane />);
+      expect(box.textContent, phone ? 'phone' : 'laptop').toMatch(
+        /\$3,676\.51 is outside trading — \$4,323\.50 short\..*\$4,323\.50 arrives/,
+      );
+    }
+    expect(safeShortWords(fraction, false)).toBe('Your safe money is $4,323.50 short');
 
     // Covered -> "All of it is outside trading." + win sentence without repeating the button
     const covered = makePlug({

@@ -53,8 +53,8 @@ export function canSpend(plug: Plug, shown: (amount: Dec) => string, at = Date.n
   const { sum, held } = now,
     kept = now.says(shown);
   if (held === 'frozen') return { title: `You can spend ${shown(sum)}`, words: kept!, sum };
-  const there = now.of.parts.filter(({ amount }) => amount !== null && cmp(amount, '0') > 0),
-    unread = now.of.parts.filter(({ amount }) => amount === null),
+  const there = now.parts.filter(({ amount }) => amount !== null && cmp(amount, '0') > 0),
+    unread = now.parts.filter(({ amount }) => amount === null),
     name = now.of.brought?.name,
     beside = broughtSays(now.of.brought, shown);
   return {

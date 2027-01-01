@@ -78,7 +78,7 @@ function nowSaid(now: CanSpendNow): Omit<Said, 'trading' | 'openOurs'> {
     label: now.is === 'late' ? hadWords(now.at, 'You could spend') : limit && now.held !== 'frozen' ? `${LABEL} now` : LABEL,
     figure: cash(now.sum),
     limit,
-    parts: partsOf(now.of, limit !== null),
+    parts: partsOf({ ...now.of, parts: now.parts }, limit !== null),
     move: now.is === 'now' ? moveOf(now.of.brought) : null,
   };
 }

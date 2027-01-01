@@ -6,6 +6,9 @@ import type { Known } from '../../plug';
 import type { Move, Place, Way } from '../../plug/money';
 import type { PayNow } from '../../plug/pay';
 import type { DueBill, PaydayPlan } from '../../plug/payday';
+import { goesNow } from '../../base/spend-now';
+import { usd } from '../../base/cents';
+import { written } from '../money/cents';
 import type { Have, Network } from '../money/have';
 import type { Around } from '../risk/dangers';
 import { ownOf } from '../risk/own.testkit';
@@ -608,4 +611,41 @@ it('keeps what an old reading was before its places went silent, for that person
   const next = now.read();
   expect('value' in next && next.value?.earlier).toBeUndefined();
   end();
+});
+
+// Catches: "$3,676.50 is there in all" in Money and Pay beside "Dollars in your wallet $3,676.51" on Home (#22952).
+it('says what there is in the cents that Home writes, and never lets a cent more go', () => {
+  const at = (wallet: string, trading: string, most = wallet, left = '100') => {
+    const lies = (where: 'wallet' | 'trading', amount: string) => coin('USDC', amount, { where, value: amount, price: '1' });
+    const have = partial<Have>({
+      places: [place('trading', trading), place('wallet', wallet)],
+      holdings: [lies('trading', trading), lies('wallet', wallet)],
+      copied: false,
+    });
+    const pay: PayNow = {
+      most,
+      saved: '0',
+      chainId: 1,
+      off: null,
+      links: false,
+      today: { left, more: { from: Date.now(), amount: '5000' } },
+    };
+    const now = part({ have: still(known(have)), pay: still(known(pay)), signs: still(known(true)) }).now.read();
+    const of = 'value' in now ? now.value! : null!;
+    return { of, goes: goesNow(of, pay, false), home: written(have).holdings.find(({ where }) => where === 'wallet')!.cents! };
+  };
+  const { of, goes, home } = at('3676.506294', '1000');
+  expect([home, of.now, goes.sum]).toEqual(['3676.51', '3676.5', '100']);
+  expect(goes.says(usd)).toMatch(/^\$3,676\.51 is there in all\. Your limit for 24 hours holds back \$3,576\.51 until /);
+  expect(goes.parts).toContainEqual({ pocket: 'wallet', amount: home });
+  // The cent that the total needs can go to an amount below half a cent, and then it is said here too.
+  const shared = at('3676.504', '1000.004');
+  expect(shared.home).toBe('3676.51');
+  expect(shared.goes.says(usd)).toContain('$3,676.51 is there in all.');
+  // Nothing holds it back: then the words name what can go, and no cent that isn't there.
+  const free = at('3676.506294', '1000', '3676.506294', '9000').goes;
+  expect([free.sum, free.says(usd)]).toEqual(['3676.5', null]);
+  expect(free.parts).toContainEqual({ pocket: 'wallet', amount: '3676.5' });
+  // A part of it is signed away: that is another amount than the one on Home.
+  expect(at('3676.506294', '1000', '3600.006').goes.says(usd)).toContain('$3,600.00 is there in all.');
 });
