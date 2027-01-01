@@ -1,6 +1,8 @@
-const fill = await t.long('DOGE', 500, { stop: false, leverage: 10 });
-await t.snap('m-doge-long');
-globalThis.n0 = kit.phone().length;
-await page.waitForTimeout(45000);
-const b = await kit.venueBook(page).catch(e=>e.message);
-return { fill: String(JSON.stringify(fill)).slice(0,300), book: JSON.stringify(b).slice(0,500), msgs: kit.phone().slice(1).map(m=>[m.kind,m.title,m.body.replace(/^TEST[^.]*\. /,''), m.quiet&&m.quiet.body]) }
+await page.keyboard.press('Escape');
+const b = await page.locator('body').innerText();
+const done = page.getByRole('button',{name:/^Done/}); if (await done.count()) await done.first().click();
+await t.go('/money').catch(()=>{}); await page.waitForTimeout(1500);
+await page.getByRole('tab',{name:/^Home/}).click(); await page.waitForTimeout(3000);
+await t.snap('m-home-pos');
+const h = await page.locator('body').innerText();
+return { h: h.slice(0,1200), m: kit.phone().length }
