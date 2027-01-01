@@ -39,6 +39,8 @@ struct Shop {
     /// The code is one bill.
     once: bool,
     taken: bool,
+    /// The shop called this code off.
+    closed: bool,
 }
 
 /// A payment at a till. `once`: its code is one bill. `known`: it is written down already, and this is the same press again.
@@ -95,6 +97,7 @@ impl Bank {
             minor,
             once: yes("once"),
             taken: yes("taken"),
+            closed: yes("closed"),
         }))
     }
 
@@ -143,6 +146,7 @@ impl Bank {
                 ("minor", or_null(shop.minor)),
                 ("once", Json::Bool(shop.once)),
                 ("taken", Json::Bool(shop.taken)),
+                ("closed", Json::Bool(shop.closed)),
                 ("paid", or_null(paid)),
             ]),
         )]))
@@ -205,6 +209,12 @@ impl Bank {
         }
         // Asked again for a payment that is written down already, it gets the answer to that one.
         if !known {
+            if shop.closed {
+                return Err(refuse(
+                    "bank.partner_move_conflict",
+                    "The shop cancelled this code. Nothing was sent. Ask for a new one.",
+                ));
+            }
             if shop.taken {
                 return Err(refuse(
                     "bank.partner_move_conflict",

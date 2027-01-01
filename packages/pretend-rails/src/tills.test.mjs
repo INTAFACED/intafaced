@@ -77,3 +77,23 @@ test('a code that was changed or never written here is no till’s', () => {
   assert.equal(book.request({ ...price, token: 'till_2', code }), null);
   assert.equal(book.request({ op: 'lookup', ref: 'x' }).state, 'missing');
 });
+test('a code that the shop called off takes no payment, not even one that was on its way', () => {
+  const book = open();
+  const { code } = book.request(bill);
+  const close = { op: 'close', owner, bill: bill.bill };
+  const shop = book.request({ op: 'shop', code });
+  const price = book.request({ op: 'quote', token: shop.token, minor: shop.minor });
+  assert.equal(book.request({ ...close, owner: other }), null);
+  assert.deepEqual([book.request(close), book.request(close)], [{ state: 'closed' }, { state: 'closed' }]);
+  assert.deepEqual([book.request({ op: 'shop', code }).closed, book.request({ op: 'shop', code }).taken], [true, false]);
+  const late = { ...price, op: 'submit', ref: 'late', code };
+  assert.equal(book.request(late).state, 'stopped');
+  // Sent again after a lost answer, it is the same payment.
+  assert.equal(book.request(late).state, 'stopped');
+  assert.deepEqual(received(book), []);
+  // Paid first: then it can't be called off.
+  const next = { ...bill, bill: 'B00000000000002' };
+  assert.equal(pay(book, book.request(next).code, 'first').state, 'arrived');
+  assert.deepEqual(book.request({ ...close, bill: next.bill }), { state: 'paid' });
+  assert.equal(book.request({ op: 'lookup', ref: 'first' }).state, 'arrived');
+});

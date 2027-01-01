@@ -1,0 +1,210 @@
+//! The shop's own book, in rupiah and nothing else: what came, what went back, and the days its owner has closed. A day closes only when the partner's
+//! statement explains every rupiah of it.
+use super::{Bank, Deps, Json, Refusal, invalid, pg, refuse, text, with};
+use crate::{door::Ctx, spaces::space::in_tx};
+
+/// Being paid is free for a shop. The owner of INTAFACED decided it.
+const FEE: i64 = 0;
+const DAYS_SHOWN: i64 = 60;
+const MOST_LINES: i64 = 20_000;
+
+fn number(n: i64) -> Json {
+    Json::str(n.to_string())
+}
+fn or_null<T: ToString>(one: Option<T>) -> Json {
+    one.map_or(Json::Null, |v| Json::str(v.to_string()))
+}
+/// `no` and `closed` are null for what came since the last close.
+fn summary(no: Option<i32>, closed: Option<i64>, sales: i64, gross: i64, back: i64) -> Json {
+    let fee = FEE * sales;
+    Json::obj([
+        ("no", or_null(no)),
+        ("closedMs", or_null(closed)),
+        ("sales", number(sales)),
+        ("gross", number(gross)),
+        ("fee", number(fee)),
+        ("back", number(back)),
+        ("net", number(gross - fee - back)),
+    ])
+}
+const OPEN: &str = "
+SELECT (SELECT count(*) FROM bank.till_sales WHERE user_id=$1 AND arrived_ms IS NOT NULL AND day IS NULL)::int8,
+  (SELECT COALESCE(sum(minor),0) FROM bank.till_sales WHERE user_id=$1 AND arrived_ms IS NOT NULL AND day IS NULL)::int8,
+  (SELECT COALESCE(sum(minor),0) FROM bank.shop_refunds WHERE user_id=$1 AND gave_ms IS NOT NULL AND day IS NULL)::int8";
+const LINES: &str = "
+SELECT 'sale',t.made_ms,t.arrived_ms,t.receipt,NULL::text,t.minor,t.what,w.name,t.day FROM bank.till_sales t
+  LEFT JOIN bank.till_staff w ON w.id=t.staff WHERE t.user_id=$1 AND t.arrived_ms IS NOT NULL
+  AND CASE WHEN $2::int4 IS NULL THEN t.arrived_ms>=$3 AND t.arrived_ms<$4 ELSE t.day=$2 END
+UNION ALL
+SELECT 'back',f.made_ms,f.gave_ms,f.ref::text,t.receipt,f.minor,t.what,NULL,f.day FROM bank.shop_refunds f
+  JOIN bank.till_sales t ON t.user_id=f.user_id AND t.id=f.sale WHERE f.user_id=$1 AND f.gave_ms IS NOT NULL
+  AND CASE WHEN $2::int4 IS NULL THEN f.gave_ms>=$3 AND f.gave_ms<$4 ELSE f.day=$2 END
+ORDER BY 3,4 LIMIT $5";
+
+impl Bank {
+    /// What came since the last close, what is unexplained of it, and the days that are closed. `gaps` null: the partner doesn't say, so nobody knows.
+    pub(super) fn till_days(&self, d: &Deps<'_>, owner: &str) -> Result<Json, Refusal> {
+        let gaps = self
+            .collect(d, owner)
+            .and_then(|()| self.unexplained(d, owner))
+            .ok();
+        let (open, closed) = with(d.store(), |c| {
+            let open = c.query_one(OPEN, &[&owner]).map_err(|e| pg(&e))?;
+            let closed = c
+                .query(
+                    "SELECT no,closed_ms,sales::int8,gross,back FROM bank.till_days WHERE user_id=$1 ORDER BY no DESC LIMIT $2",
+                    &[&owner, &DAYS_SHOWN],
+                )
+                .map_err(|e| pg(&e))?;
+            Ok((open, closed))
+        })?;
+        let day = |r: &postgres::Row| {
+            summary(Some(r.get(0)), Some(r.get(1)), r.get(2), r.get(3), r.get(4))
+        };
+        let gap = |g: &super::days::Gap| {
+            Json::obj([
+                ("receipt", Json::str(&g.receipt)),
+                ("ours", or_null(g.ours)),
+                ("theirs", or_null(g.theirs)),
+            ])
+        };
+        Ok(Json::obj([
+            (
+                "open",
+                summary(None, None, open.get(0), open.get(1), open.get(2)),
+            ),
+            (
+                "gaps",
+                gaps.map_or(Json::Null, |all| Json::Array(all.iter().map(gap).collect())),
+            ),
+            ("days", Json::Array(closed.iter().map(day).collect())),
+        ]))
+    }
+
+    /// Closes what has come and gone since the last close. Asked again under the same number, it is the same day. One rupiah without an explanation, or
+    /// a partner that doesn't answer, keeps it open.
+    pub(super) fn till_close(
+        &self,
+        d: &Deps<'_>,
+        owner: &str,
+        ctx: &Ctx<'_>,
+    ) -> Result<Json, Refusal> {
+        let id = text(&ctx.input, "id");
+        let was = with(d.store(), |c| {
+            c.query_opt(
+                "SELECT 1 FROM bank.till_days WHERE user_id=$1 AND id=$2::text::uuid",
+                &[&owner, &id],
+            )
+            .map_err(|e| pg(&e))
+        })?;
+        if was.is_some() {
+            return self.till_days(d, owner);
+        }
+        self.collect(d, owner)?;
+        // What is looked through and what is closed are the same lines. Whatever comes in meanwhile is on the next day.
+        let ids = |sql: &str| {
+            with(d.store(), |c| {
+                c.query(sql, &[&owner])
+                    .map(|rows| rows.iter().map(|r| r.get(0)).collect::<Vec<String>>())
+                    .map_err(|e| pg(&e))
+            })
+        };
+        let sold = ids(
+            "SELECT id::text FROM bank.till_sales WHERE user_id=$1 AND arrived_ms IS NOT NULL AND day IS NULL",
+        )?;
+        let gave = ids(
+            "SELECT id::text FROM bank.shop_refunds WHERE user_id=$1 AND gave_ms IS NOT NULL AND day IS NULL",
+        )?;
+        if sold.is_empty() && gave.is_empty() {
+            return Err(refuse(
+                "bank.till_day_open",
+                "Nothing has come in since you last closed.",
+            ));
+        }
+        if !self.unexplained(d, owner)?.is_empty() {
+            return Err(refuse(
+                "bank.till_day_open",
+                "Not every rupiah is explained yet, so this day stays open.",
+            ));
+        }
+        let now = d.now().0;
+        in_tx(d.store(), |tx| {
+            tx.execute(
+                "SELECT 1 FROM bank.till_shops WHERE user_id=$1 FOR UPDATE",
+                &[&owner],
+            )
+            .map_err(|e| pg(&e))?;
+            // Two presses at once: the second one finds everything closed already.
+            let sums = tx
+                .query_one(
+                    "SELECT (SELECT count(*) FROM bank.till_sales WHERE user_id=$1 AND id=ANY($2::text[]::uuid[]) AND day IS NULL)::int8,
+                       (SELECT COALESCE(sum(minor),0) FROM bank.till_sales WHERE user_id=$1 AND id=ANY($2::text[]::uuid[]) AND day IS NULL)::int8,
+                       (SELECT count(*) FROM bank.shop_refunds WHERE user_id=$1 AND id=ANY($3::text[]::uuid[]) AND day IS NULL)::int8,
+                       (SELECT COALESCE(sum(minor),0) FROM bank.shop_refunds WHERE user_id=$1 AND id=ANY($3::text[]::uuid[]) AND day IS NULL)::int8",
+                    &[&owner, &sold, &gave],
+                )
+                .map_err(|e| pg(&e))?;
+            let (sales, gross, backs, back): (i64, i64, i64, i64) =
+                (sums.get(0), sums.get(1), sums.get(2), sums.get(3));
+            if sales == 0 && backs == 0 {
+                return Ok(());
+            }
+            let no: i32 = tx
+                .query_one(
+                    "INSERT INTO bank.till_days(user_id,no,id,closed_ms,sales,gross,fee,back)
+                     SELECT $1,COALESCE(max(no),0)+1,$2::text::uuid,$3,$4::int8::int4,$5,$6,$7 FROM bank.till_days WHERE user_id=$1 RETURNING no",
+                    &[&owner, &id, &now, &sales, &gross, &(FEE * sales), &back],
+                )
+                .map_err(|e| pg(&e))?
+                .get(0);
+            for (table, ids) in [("till_sales", &sold), ("shop_refunds", &gave)] {
+                tx.execute(
+                    &format!("UPDATE bank.{table} SET day=$3 WHERE user_id=$1 AND id=ANY($2::text[]::uuid[]) AND day IS NULL"),
+                    &[&owner, ids, &no],
+                )
+                .map_err(|e| pg(&e))?;
+            }
+            Ok(())
+        })?;
+        self.till_days(d, owner)
+    }
+
+    /// Every line of one closed day, or of a time: what the shop's own file is made of.
+    pub(super) fn till_book(d: &Deps<'_>, owner: &str, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
+        let v = |k| text(&ctx.input, k);
+        let whole = |k| v(k).parse::<i64>().map_err(|_| invalid());
+        let (day, from, to) = if v("day").is_empty() {
+            (None, whole("fromMs")?, whole("toMs")?)
+        } else {
+            let day = v("day").parse::<i32>().map_err(|_| invalid())?;
+            (Some(day), 0, 0)
+        };
+        let rows = with(d.store(), |c| {
+            c.query(LINES, &[&owner, &day, &from, &to, &(MOST_LINES + 1)])
+                .map_err(|e| pg(&e))
+        })?;
+        if i64::try_from(rows.len()).map_err(|_| invalid())? > MOST_LINES {
+            return Err(refuse(
+                "bank.till_book_long",
+                "One file has at most 20,000 lines. Take single days.",
+            ));
+        }
+        let line = |r: &postgres::Row| {
+            let (kind, minor): (&str, i64) = (r.get(0), r.get(5));
+            let back = kind == "back";
+            Json::obj([
+                ("back", Json::Bool(back)),
+                ("madeMs", number(r.get(1))),
+                ("bankMs", number(r.get(2))),
+                ("receipt", Json::str(r.get::<_, String>(3))),
+                ("of", or_null(r.get::<_, Option<String>>(4))),
+                ("minor", number(minor)),
+                ("fee", number(if back { 0 } else { FEE })),
+                ("what", Json::str(r.get::<_, String>(6))),
+                ("by", or_null(r.get::<_, Option<String>>(7))),
+                ("day", or_null(r.get::<_, Option<i32>>(8))),
+            ])
+        };
+        Ok(Json::Array(rows.iter().map(line).collect()))
+    }
+}
