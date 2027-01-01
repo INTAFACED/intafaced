@@ -1,4 +1,7 @@
-const addBtns = await page.getByRole('button').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.textContent||'').trim()).filter(x=>/target|profit|trail|add|split/i.test(x)));
-const inputs = await page.locator('input').evaluateAll(els=>els.filter(e=>e.offsetParent).map(e=>[e.getAttribute('aria-label'),e.type,e.value,e.placeholder]));
-await t.snap('04-trail-target');
-return JSON.stringify({addBtns,inputs});
+await page.getByRole('button',{name:'+ Another target'}).click();
+await page.waitForTimeout(500);
+await page.getByRole('button',{name:'+ Another target'}).click();
+await page.waitForTimeout(1200);
+await t.snap('05-three-targets');
+const txt = await page.locator('body').innerText();
+return txt.split('Order\n')[1]?.slice(0,2000) || txt.slice(-3000);
