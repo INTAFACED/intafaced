@@ -1,4 +1,5 @@
 const p = await home('phone'); await open('phone'); const pg = p.page ?? page
+await pg.getByRole('button',{name:/^Backtest an idea/}).first().click(); await pg.waitForTimeout(6000)
 await p.snap('lab-list')
 await pg.getByRole('button',{name:/^Buy BTC when it falls 5% in a day, sell/}).first().click(); await pg.waitForTimeout(5000); await p.snap('lab-run')
 return (await pg.locator('body').innerText()).slice(0,700)
