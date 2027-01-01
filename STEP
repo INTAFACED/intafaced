@@ -1,7 +1,4 @@
-const post = async (b) => { const r = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }); return r.ok ? r.json() : 'no ' + r.status; };
-const u = '0x9c4b0e0669aba9212e1764f07ad82120ef669383', d = (t) => new Date(t).toISOString().slice(0, 16);
-const days = (f) => { const m = {}; for (const x of f) { const k = d(x.time).slice(0, 10); m[k] = (m[k] ?? 0) + 1; } return JSON.stringify(m); };
-const a = await post({ type: 'userFills', user: u }); print('userFills', a.length, d(a[0].time), d(a.at(-1).time), days(a).slice(0, 700));
-let from = Date.parse('2026-12-02'), n = 0;
-for (let i = 0; i < 6; i++) { const b = await post({ type: 'userFillsByTime', user: u, startTime: from }); if (!Array.isArray(b) || !b.length) { print(String(b)); break; } n += b.length; print('byTime', b.length, d(b[0].time), d(b.at(-1).time), b.length > 1500 ? '' : days(b).slice(0, 500)); if (b.length < 500) break; from = b.at(-1).time + 1; }
-const c = await post({ type: 'userTwapSliceFills', user: u }); print('twap', c.length, c.length ? d(c[0].fill.time) + ' ' + d(c.at(-1).fill.time) : '');
+await page.getByRole('button', { name: /^0xec31/ }).first().click(); await page.waitForTimeout(1500);
+const bs = (await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>!/^0x/.test(x)); print(bs.join(' | '));
+const go = page.getByRole('button', { name: /start copying|copy trader|follow them|copy/i }).last(); print('button', await go.innerText(), await go.isEnabled());
+await go.scrollIntoViewIfNeeded(); await t.snap('ec31-start');
