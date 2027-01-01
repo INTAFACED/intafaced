@@ -224,15 +224,6 @@ export async function funding(coin, rate) {
   if (!r.ok) fail(`the funding of ${coin} can't be ${rate}: only a walk with --own-prices has a market of its own`);
   await wait(3000);
 }
-/** The full hour comes now: who holds this coin pays or gets its funding. Only in a walk with --own-prices. */
-export async function hour(coin) {
-  const r = await fetch(`${here.exchange}/test/settle-funding`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ symbol: `${coin}-PERP` }),
-  });
-  if (!r.ok) fail(`the hour of ${coin} can't be called: only a walk with --own-prices has a market of its own`);
-}
 /** What the phones of this walk's people got, the oldest first. No message leaves the machine (services/svc-notify/src/channels/test-outbox.ts). */
 export function phone() {
   const file = path.join(here.state, 'push-outbox.log');
