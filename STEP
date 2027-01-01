@@ -1,3 +1,5 @@
-await page.getByRole('button',{name:/Pay with/}).first().click(); await page.waitForTimeout(3000); print('PAY WITH', page.url()); await t.snap('pay-with');
-const pane = page.getByRole('region',{name:'Move, send, add',exact:true}); print('PANE', (await pane.innerText().catch(()=>'-')).replace(/\n+/g,' / ').slice(0,900)); 
-print('DIALOG', (await page.locator('dialog[open]').allInnerTexts()).join(' || ').replace(/\n+/g,' / ').slice(0,900));
+const pane = page.getByRole('region',{name:'Move, send, add',exact:true}); const h = pane.getByRole('button',{name:/^Hold to withdraw/}); await h.click({delay:1400}); const t0=Date.now();
+for(let i=0;i<30;i++){ await page.waitForTimeout(700); const s=(await pane.innerText()).replace(/\n+/g,' / '); if(/arrived|Arrived|In your wallet/.test(s)) break; } print(((Date.now()-t0)/1000).toFixed(0)+'s', (await pane.innerText()).replace(/\n+/g,' / ').slice(0,500)); await t.snap('paid');
+await page.goto(new URL(page.url()).origin + "/money"); await page.waitForTimeout(3000); print("MONEY", (await say(page,9000)).match(/You can spend.{0,200}/)?.[0]);
+await page.getByRole('button',{name:/^Pay yourself/}).first().click(); await page.waitForTimeout(1200); await S.getByText('Choose my Friday').click(); await page.waitForTimeout(500);
+await S.getByLabel('Percent of new wins').fill('25'); await page.waitForTimeout(500); await S.getByRole('button',{name:'Set my Friday'}).click(); await S.getByRole('button',{name:'Confirm'}).click(); await page.waitForTimeout(3000); print('SET', await sh(700)); await t.snap('set'); await S.getByRole('button',{name:'Close'}).click();
