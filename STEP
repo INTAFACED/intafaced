@@ -1,9 +1,2 @@
-const end = Date.now() + 480000; let last = '';
-while (Date.now() < end) {
-  const b = (await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).find(x=>/^0x7c80/.test(x)) ?? '';
-  if (b !== last) { print(Math.round((end-Date.now())/1000), b); last = b; }
-  if (b && !/Waiting|%$/.test(b)) break;
-  await page.waitForTimeout(5000);
-}
-print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(280, 1200));
-await t.snap('answer3');
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/^0x/.test(x)).join(' | '));
+print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
