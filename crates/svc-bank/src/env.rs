@@ -269,7 +269,7 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
     o.url("BANK_MONEY_URL", None);
     // Who keeps the payments out of people's own wallets. Left out: a shop is paid from Spending only.
     o.url("BANK_WALLET_URL", None);
-    // What those two share alone, where they don't speak by the word of every service.
+    // What the bank shares with those two alone, where they don't speak by the word of every service.
     o.opt_string("BANK_MONEY_SIGNING");
     o.choice("BANK_TAX_EFFECTS", &OFF_TEST, "off");
     o.choice("BANK_ONRAMP_RATES", &ONRAMP_RATES, "none");
