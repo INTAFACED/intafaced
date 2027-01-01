@@ -15,6 +15,7 @@ import { gets } from '../../columns/cents.ts';
 import { HouseIs } from '../../columns/kit.tsx';
 import { useSimulated } from '../../columns/simulated.tsx';
 import { known, type Page } from '../../columns/trail.ts';
+import { percentOf } from '../family.tsx';
 import type { ScreenProps } from '../screen.ts';
 import './group.css';
 
@@ -22,10 +23,6 @@ const NO_LINK: Live<Group | null> = still<Group | null>({ is: 'known', value: nu
 
 /** Every digit an amount has, and never fewer than two after the point. */
 export const exactly = (a: Dec): string => usd(a, { places: Math.max(2, places(a)) });
-export const percentOf = (share: Dec): string => {
-  const a = mul(share, '100', 'half-up');
-  return `${money(a, { places: places(a) })}%`;
-};
 export interface Costs {
   readonly exchange: Dec;
   readonly leader: Dec;

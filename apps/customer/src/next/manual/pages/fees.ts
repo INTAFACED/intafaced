@@ -50,7 +50,7 @@ export default {
               'An order that waits costs less.',
               'A [limit order](order-types) that waits for its price has a lower rate than one that fills at once.',
             ],
-            ['It holds two parts:', 'the exchange’s fee and ours. The app shows them as one figure.'],
+            ['It holds two parts:', 'the exchange’s fee and ours. A review shows them as one figure, the page Fees shows each.'],
             [
               'A referral lowers the exchange’s part.',
               'Once you have money to trade with, Money asks whether we may be named as yours. Your wallet signs the yes, and it can’t be changed later.',
@@ -81,7 +81,7 @@ export default {
               'Your rates',
               'On a laptop, open Money and look at **What trading costs you**: one column for orders that fill at once, one for orders that wait.',
             ],
-            ['In general', 'Type `fees` in Search on Home.'],
+            ['Every fee', 'Type `fees` in Search: trading, your own wallet, trading groups and moving money, on one page.'],
             ['So far', 'Type `what did i pay in fees`. On the Desk, **History** has the fee of every fill, and **Funding** every payment.'],
           ],
         },
