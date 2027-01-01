@@ -154,7 +154,7 @@ export interface Who {
   /**
    * The one step that gets them going again: start the session, change the network, connect the wallet. `wallet`: until it is done, nothing of theirs can be
    * read or sent. `allows`: it lets this browser trade, which our service refuses while the account is frozen. `shut`: the wallet they chose is
-   * closed or hasn't answered. Its words stand where the balance would, with this step and the other way on beside them.
+   * closed, hasn't answered or was never connected for trading. Its words stand where the balance would, with this step and the other way on beside them.
    */
   next?: { words: string; wallet?: true; allows?: true; waits?: string; start(): Promise<void>; shut?: WalletShut };
 }
