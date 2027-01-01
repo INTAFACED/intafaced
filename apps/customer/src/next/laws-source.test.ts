@@ -9412,6 +9412,8 @@ ui/glass/stage-sure.tsx
   =parts → result
   =partsMake → makes
   =red → stop
+  =s → sale
+  =sale → money.sale
   =set → exits.stop | exits.target | stop | target
   =waiting → left
   =was → before
@@ -9713,7 +9715,7 @@ ui/glass/sums.tsx
   =sum → x ×2 | many·5 | cash·0 | v
   =trades → round·0·half-up | round#0:trades
   =unread → change
-  =x → ask
+  =x → money.sale | ask
   Arrives → arrives
   At worst → worst
   DraftSum() makes#0 → other.makes | other | reach.makes | reach | limit.makes | limit
