@@ -3,7 +3,7 @@
  * ("will it rise?") gets told so, with what is known beside it. Null: it is none of these, and somebody else may answer.
  */
 import { someRead } from '../../base/known.ts';
-import { drawn, nearest, noBetter } from '../../base/cents.ts';
+import { centsOf, drawn, nearest, noBetter } from '../../base/cents.ts';
 import { farTold } from '../../base/distance.ts';
 import { alertStateLabel, goesSays, isOpen } from '../../base/alerts.ts';
 import { wholeOf } from '../../base/aside.ts';
@@ -555,10 +555,12 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     own = x.day === null ? [] : [gain(`${yours(x, a)}, in 24 hours`, x.day)];
   if (s === 'lost')
     return say(`I can’t tell you that time for ${nameOf(a)}`, own, coin(a), 'Ask for today, this week, last week, a month or all of it.');
-  const its = (of: Booked) =>
-      of.flatMap((d) =>
-        (d.markets ?? []).filter((m) => a.markets.includes(m.market)).map((m) => ({ at: d.at, booked: m.booked, bought: m.bought })),
-      ),
+  /** In the cents of the lines, which come to the sum above them. */
+  const its = (of: Booked) => {
+      const all = of.flatMap((d) => (d.markets ?? []).filter((m) => a.markets.includes(m.market)).map((m) => ({ at: d.at, ...m }))),
+        cents = centsOf(all.map((m) => m.booked));
+      return all.map(({ at, bought }, i) => ({ at, bought, booked: cents[i]! }));
+    },
     /** A fee of buying the coins that are held since then was booked in these days. */
     feeSince = (of: ReturnType<typeof its>, from: Time): boolean => of.some((y) => y.bought !== undefined && y.bought >= from),
     /** The same of the coins that are there now, whenever they were bought. */

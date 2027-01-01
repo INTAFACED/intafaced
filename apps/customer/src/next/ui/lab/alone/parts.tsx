@@ -1,5 +1,5 @@
 /** The pieces of an idea that trades by itself, shared by the desktop and the phone: the offer, the form, how it does, and what stops it. */
-import { noBetter } from '../../../base/cents.ts';
+import { centsOf, noBetter } from '../../../base/cents.ts';
 import { Fragment, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, div, isZero, max, min, mul, round, sign } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
@@ -59,7 +59,6 @@ import {
   STEP_MS,
   testedOf,
   testedWon,
-  tradesInCents,
   type Field,
   typedAs,
   unexplainedWords,
@@ -732,7 +731,10 @@ export function RunTrades({ result, isOver }: { result: AloneResult | null; isOv
   if (!result?.trades.length)
     return <p className="words">{!result ? 'This can’t be read right now.' : isOver ? 'It made no trade.' : 'No trade yet.'}</p>;
   const rows = [...result.trades].reverse(),
-    cents = tradesInCents(rows.map(({ net }) => net ?? '0'));
+    cents = centsOf(
+      rows.map(({ net }) => net ?? '0'),
+      noBetter,
+    );
   return (
     <table className="lab-trades">
       <thead>
