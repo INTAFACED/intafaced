@@ -1,10 +1,1 @@
-{
-  "builds": {
-    "before": "e6283c63ded2ee98cf28acbd7920c9ea6fc753d8",
-    "first": "de22fbd84c2d7b284949dcbcc57a959345a86359",
-    "now": "b437f1b5daad14f14352fbbebfb8fde2760fadcf"
-  },
-  "rounds": 4,
-  "machines": [1, 2, 3, 4],
-  "what": ["live", "presses"]
-}
+{ "builds": { "now": "b437f1b5daad14f14352fbbebfb8fde2760fadcf" }, "rounds": 4, "machines": [1, 2], "what": ["trace"] }
