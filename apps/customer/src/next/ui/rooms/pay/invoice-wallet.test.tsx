@@ -46,6 +46,11 @@ async function open(has: string, bank: Partial<BankPart> = {}, home: Partial<Ban
     }),
     plug = partial<House['plug']>({
       ...{ account: still({ is: 'loading' }), positions: still({ is: 'loading' }) },
+      // Every other place has enough, so whether it is offered is only the bill's own question.
+      money: partial<NonNullable<House['plug']['money']>>({
+        moves: still({ is: 'known', at: 0, value: [] }),
+        preview: () => ({ ...partial<ReturnType<NonNullable<House['plug']['money']>['preview']>>({ fee: '0' }), problems: [] }),
+      }),
       pay: partial<NonNullable<House['plug']['pay']>>({
         now: still({ is: 'known', at: 0, value: partial<PayNow>({ most: has, off: null, ...now }) }),
       }),
@@ -121,6 +126,21 @@ it('says what keeps a bill from leaving the wallet', async () => {
     const page = await open(has, {}, {}, now);
     expect(page.host.textContent).toContain(why);
     expect(page.hold().disabled).toBe(true);
+    page.end();
+  }
+});
+
+// Catches: "Bring $60.00 from Spending first" under a limit that would stop the bill all the same.
+it('offers to bring what is missing only where the bill can be paid after it', async () => {
+  for (const [now, offers] of [
+    [{}, true],
+    [{ today: { left: '90', more: null } }, false],
+    [{ today: { left: '160', more: null } }, true],
+    [{ stopped: true }, false],
+    [{ saved: '70', most: '170', beside: true }, false],
+  ] as const) {
+    const page = await open('100', {}, { onlyWallet: true }, now);
+    expect(!!page.button('Bring $60.00 from Spending first'), JSON.stringify(now)).toBe(offers);
     page.end();
   }
 });
