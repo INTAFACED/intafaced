@@ -1,3 +1,9 @@
-await page.getByText('btc close my long',{exact:true}).click(); await page.waitForTimeout(2500);
+t = await open('phone'); await page.waitForTimeout(500);
+const pg = t.page ?? page;
+await t.snap('p-still');
+const l = pg.getByText('btc close my long',{exact:true});
+const n = await l.count();
+if (!n) { await t.ask('close my long'); await pg.waitForTimeout(1500); }
+await pg.getByText('btc close my long',{exact:true}).click(); await pg.waitForTimeout(2500);
 await t.snap('p-fifth');
-return (await page.locator('body').innerText()).slice(0,200);
+return {n, keys:Object.keys(t)};
