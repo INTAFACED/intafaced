@@ -1,4 +1,35 @@
-const { execSync } = await import('node:child_process'); const fs = await import('node:fs');
-const sh = (c) => { try { return execSync(c, { encoding: 'utf8', maxBuffer: 1e8, env: { ...process.env, VITE_CONFIG_NATIVE_IGNORE_WARNING: 'true' } }); } catch (e) { return 'ERR ' + String(e.stdout).slice(-1500) + String(e.stderr).slice(-1500); } };
-fs.writeFileSync('/tmp/p.patch', Buffer.from(``, 'base64'));
-print(sh('cd /home/runner/work/intafaced/intafaced && git fetch -q --depth=1 origin 59e66e42ecb28a5553331a16a6341bb9f7088272 && git checkout -q 59e66e42ecb28a5553331a16a6341bb9f7088272 -- apps/customer/src packages && (test ! -s /tmp/p.patch || git apply --whitespace=nowarn /tmp/p.patch) && echo applied; cd apps/customer && rm -rf /home/runner/dist-mainu && node node_modules/vite/bin/vite.js build --outDir=/home/runner/dist-mainu --emptyOutDir --minify=false 2>&1 | tail -3; cd ../.. && git checkout -q HEAD -- apps/customer/src packages; ls /home/runner/dist-mainu | head -5'));
+globalThis.fresh = async () => { const { createRequire } = await import('node:module'); const { chromium } = createRequire('/home/runner/work/intafaced/intafaced/package.json')('@playwright/test'); const fs = await import('node:fs');
+  const args = [...new Set((await import('node:child_process')).execSync("ps -eo args | grep '[c]hrome-headless-shell' | grep -v -- '--type=' | head -1", { encoding: 'utf8' }).split(/ (?=--)/).map((x) => x.trim()).filter((x) => /host-resolver|ignore-certificate|font-render/.test(x)))];
+  return chromium.launch({ args }); };
+const { execFileSync } = await import('node:child_process');
+const serve = (...a) => execFileSync(process.execPath, ['tooling/scripts/local-test-stack.mjs', 'customer-dist', ...a], { cwd: '/home/runner/work/intafaced/intafaced', encoding: 'utf8' });
+const t = await open('laptop'); const FB = await fresh(); serve('/home/runner/dist-mainu');
+try {
+  for (let run = 0; run < 3; run++) {
+    const ctx = await FB.newContext({ storageState: { cookies: await t.page.context().cookies(), origins: [{ origin: kit.PUBLIC, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] }, viewport: { width: 1710, height: 980 }, ignoreHTTPSErrors: true });
+    const p = await ctx.newPage(); const cdp = await ctx.newCDPSession(p);
+    await p.addInitScript(() => { for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {};
+      setInterval(() => { if (!window.__total && /Everything you have\s+\$[\d,]+/.test(document.body?.innerText ?? '')) window.__total = performance.now(); }, 30); });
+    await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 300 }); await cdp.send('Profiler.start');
+    await p.goto(kit.PUBLIC + '/home', { waitUntil: 'commit' }); const c0 = performance.now(); const now0 = await p.evaluate(() => performance.now());
+    await kit.wait(2600);
+    const total = await p.evaluate(() => window.__total);
+    const { profile } = await cdp.send('Profiler.stop');
+    await t.page.context().addCookies(await ctx.cookies()); await ctx.close();
+    if (run < 2) { print('total', total); continue; }
+    const nodes = new Map(profile.nodes.map((x) => [x.id, x])), parent = new Map(); for (const x of profile.nodes) for (const c of x.children ?? []) parent.set(c, x.id);
+    const name = (x) => { const f = nodes.get(x).callFrame; return `${f.functionName || '(anon)'}:${(f.url ?? '').split('/').pop().replace(/-[\w-]{8}\.js/, '').slice(0, 9)}:${f.lineNumber + 1}`; };
+    // segments: same top frame with idle/program between closing them
+    let at = 0; const segs = []; let seg = null;
+    profile.samples.forEach((s, i) => { at += profile.timeDeltas[i]; const chain = []; for (let x = s; x; x = parent.get(x)) chain.push(x); const top = chain[chain.length - 2] ?? s, nm = nodes.get(top).callFrame.functionName; const idle = nm === '(idle)' || nm === '(program)';
+      if (idle) { if (seg) seg.gap = (seg.gap ?? 0) + profile.timeDeltas[i]; if (seg && seg.gap > 800) { segs.push(seg); seg = null; } return; }
+      if (!seg || (nm !== '(garbage collector)' && seg.top !== top && seg.gap > 200)) { if (seg) segs.push(seg); seg = { top, from: at, dur: 0, by: new Map() }; }
+      seg.gap = 0; seg.dur += profile.timeDeltas[i]; seg.to = at; const seen = new Set(); for (const x of chain) { const k = name(x); if (!seen.has(k)) { seen.add(k); seg.by.set(k, (seg.by.get(k) ?? 0) + profile.timeDeltas[i]); } } });
+    if (seg) segs.push(seg);
+    { const self=new Map(), inc=new Map(); let a=0; const from=(total+ (0))*1000; profile.samples.forEach((s,i)=>{ a+=profile.timeDeltas[i]; if (a<from) return; const nm=name(s); self.set(nm,(self.get(nm)??0)+profile.timeDeltas[i]); const seen=new Set(); for (let x=s;x;x=parent.get(x)) { const k=name(x); if(!seen.has(k)){seen.add(k); inc.set(k,(inc.get(k)??0)+profile.timeDeltas[i]);} } });
+      const top=(m,n)=>[...m].sort((x,y)=>y[1]-x[1]).slice(0,n).map(([k,d])=>k+' '+(d/1000).toFixed(0)).join(' | '); print('SELF after total', top(self,45)); print('INCL after total', top(inc,110)); }
+    const skip = /:vendor:|\(root\)|\(anon\):start:19|^(own|tell|newer|publish|take\$1|settle|changed|read|link|watch|derive):start:/;
+    print('total', total, 'segments (ms since the profiler began; the page began a little later)');
+    for (const g of segs.filter((x) => x.dur > 5000)) print(`${Math.round(g.from / 1000)}-${Math.round(g.to / 1000)} ${(g.dur / 1000).toFixed(0)}ms ${name(g.top)} | ` + [...g.by].filter(([k, d]) => d > g.dur * 0.12 && !skip.test(k)).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, d]) => `${k} ${(d / 1000).toFixed(0)}`).join(', '));
+  }
+} finally { serve('--clear'); await FB.close(); }
