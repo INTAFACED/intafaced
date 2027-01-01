@@ -1,4 +1,0 @@
-const p = v.page; await press(p, 'Watch the tour'); await kit.wait(1500); const seen = [];
-for (let i = 0; i < 9; i++) { seen.push(i + ' ' + (await sq(p, 300))); await v.snap('tour' + i); const c = p.getByRole('button', { name: /^(Continue|Next|Start|Open|Go|Finish|Done)/ }).filter({ visible: true }).last(); if (!(await kit.vis(c))) { print('no continue', await kit.pressable(p)); break; } await c.click({ timeout: 5000 }).catch((e) => print(kit.why(e))); await kit.wait(1200); if (!(await p.locator('[role=dialog], dialog[open]').filter({ visible: true }).count())) break; }
-print(seen.join('\n')); print('END', p.url().replace(kit.PUBLIC, ''), await sq(p, 900)); await v.snap('after-tour');
-await p.reload(); await v.settle(); await kit.wait(1500); print('RELOAD', p.url().replace(kit.PUBLIC, ''), await sq(p, 300));
