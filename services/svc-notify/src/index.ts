@@ -4,6 +4,7 @@ import postgres from 'postgres';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { edgeTrustFromEnv } from '@intafaced/config';
 import { MOST_WATCHED_SCANS } from '@intafaced/contracts/notify-scan-procedures';
+import { createIdentityLiveSignInsRead } from '@intafaced/contracts/identity-live-sign-ins-client';
 import { createIdentityWatchlistsClient } from '@intafaced/contracts/identity-watchlists-client';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
@@ -173,6 +174,15 @@ await sql`SELECT source FROM notify.alert_fires LIMIT 1`.catch((cause) => {
   );
 });
 
+await sql`SELECT sign_in FROM notify.push_devices LIMIT 1`.catch((cause) => {
+  throw new Error(
+    'notify.push_devices has no sign_in column — run migration 20270101120000_notify_device_sign_in before starting svc-notify',
+    {
+      cause,
+    },
+  );
+});
+
 const bus = await JetStreamEventBus.connect({
   servers: env.NATS_URL,
   producer: env.SERVICE_NAME,
@@ -258,6 +268,12 @@ const maxAttempts = publishedMaxDeliveryAttempts(env.NOTIFY_MAX_DELIVERY_ATTEMPT
 const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
   maxAttempts,
   outOfAppEnabled: env.NOTIFY_OUT_OF_APP_ENABLED,
+  liveSignIns: createIdentityLiveSignInsRead({
+    service: 'svc-notify',
+    baseUrl: process.env.IDENTITY_URL?.trim() ?? '',
+    internalSecret: process.env.INTERNAL_SERVICE_SECRET ?? '',
+    s2s: s2sKey,
+  }),
   disabledChannels: () => channelSettings.disabled(),
   mutePrefsOf: (userId) => muteStore.get(userId),
   planOutOfApp: planOutOfApp(categories),

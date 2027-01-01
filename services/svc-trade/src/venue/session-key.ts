@@ -3,7 +3,7 @@ import { TRADING_SESSION_HOURS } from '@intafaced/contracts/protocol-trading-ses
 import { SESSION_KEY_NAME, SESSION_KEY_NAMES } from '@intafaced/contracts/trade-venue-door';
 import type { AsOf, UserVenueAgent, UserVenueDescriptor, VenueRefusal, VenueSubmitOutcome } from '@intafaced/venue-contracts';
 import type { PreparedActionStore, StoredVenueAction } from './prepared-action-store.js';
-import type { LiveSignIns, LiveSignInsRead } from './live-sign-ins.js';
+import type { LiveSignIns, LiveSignInsRead } from '@intafaced/contracts/identity-live-sign-ins-client';
 import {
   SESSION_KEY_END_PREFIX,
   SESSION_KEY_PREFIX,

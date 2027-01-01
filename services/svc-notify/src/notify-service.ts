@@ -268,10 +268,21 @@ export class NotifyService {
   }
 
   listTargets(userId: string): Promise<ChannelTarget[]> {
-    return withNotifySpan('notify.listTargets', { op: 'listTargets' }, async () => (this.deps ? this.deps.targets.list(userId) : []));
+    return withNotifySpan('notify.listTargets', { op: 'listTargets' }, async () => {
+      if (!this.deps) return [];
+      await this.deps.dispatcher.endSilentDevices(userId);
+      return this.deps.targets.list(userId);
+    });
   }
 
-  async registerTarget(input: { userId: string; channel: OutOfAppChannel; address: string; locale: string }): Promise<RegisterOutcome> {
+  /** `signIn`: of a push device, the sign-in it will hear for. */
+  async registerTarget(input: {
+    userId: string;
+    channel: OutOfAppChannel;
+    address: string;
+    locale: string;
+    signIn?: string | null;
+  }): Promise<RegisterOutcome> {
     return withNotifySpan('notify.registerTarget', { op: 'registerTarget' }, async (span) => {
       span.setAttribute('intafaced.notify.channel', input.channel);
       if (!this.deps) throw new Error('svc-notify was constructed without channel dependencies');
@@ -300,6 +311,7 @@ export class NotifyService {
         locale,
         verifyTokenHash: hashCode(code, pepper),
         verifyExpiresAt: expiresAt,
+        signIn: input.channel === 'push' ? (input.signIn ?? null) : null,
       });
 
       const copy = renderVerification(locale, { code, minutes: ttlMinutes, push: input.channel === 'push' });
@@ -360,6 +372,12 @@ export class NotifyService {
   removeTarget(userId: string, channel: OutOfAppChannel, device?: string): Promise<boolean> {
     return withNotifySpan('notify.removeTarget', { op: 'removeTarget' }, async () =>
       this.deps ? this.deps.targets.remove(userId, channel, device) : false,
+    );
+  }
+
+  keepDevice(userId: string, device: string, signIn: string): Promise<boolean> {
+    return withNotifySpan('notify.keepDevice', { op: 'keepDevice' }, async () =>
+      this.deps ? this.deps.targets.keepDevice(userId, device, signIn) : false,
     );
   }
 

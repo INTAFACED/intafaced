@@ -8,6 +8,7 @@ import { buildChannels, type ChannelView } from '../../../features/notifications
 import {
   categoryPrefs,
   channelStatus,
+  keepDevice,
   mutePrefs,
   removeTarget,
   targets,
@@ -135,6 +136,16 @@ export async function disconnectPushForSignOut(api: ApiClient, host: PushHost = 
   setLocalPushEndpoint(null);
 }
 
+/** Who has told the service this already, since the page opened. A failed call is made again with the next news. */
+let kept: string | null = null;
+async function keepHearing(api: ApiClient, user: string, endpoint: string): Promise<void> {
+  const name = `${user} ${endpoint}`;
+  if (kept === name) return;
+  kept = name;
+  const answer = await keepDevice(api, endpoint).catch(() => null);
+  if (!answer?.ok && kept === name) kept = null;
+}
+
 /**
  * Keeps browser push ownership isolated across sign-out and account switches:
  * - Signed out (`userId === null`): unsubscribes any browser push subscription owned by a prior user.
@@ -151,10 +162,12 @@ export async function reconcilePushOwner(
     readonly devices?: readonly string[];
   } | null,
   host: PushHost = browserHost(),
+  api: ApiClient | null = null,
 ): Promise<void> {
   const owner = readPushOwner();
   const localEndpoint = await refreshLocalPushEndpoint(host);
   if (currentUserId === null) {
+    kept = null;
     if (owner !== null || localEndpoint !== null) {
       await unsubscribeDevice(host);
       clearPushOwner();
@@ -177,6 +190,8 @@ export async function reconcilePushOwner(
   // One of theirs, whether it is active (`on`), muted (`not set up`, and the service still has it) or still waits for its code: keep it.
   if (endpointFromAddress(serverPush.to) === localEndpoint || serverPush.devices?.includes(localEndpoint)) {
     writePushOwner(currentUserId);
+    // The service ends a device with its sign-in, so this one says which one it is in.
+    if (api) await keepHearing(api, currentUserId, localEndpoint);
     return;
   }
   // This browser holds a leftover PushSubscription that does not match the signed-in user's server push target.

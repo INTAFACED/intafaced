@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  NOTIFY_KEEP_DEVICE,
   NOTIFY_PUSH_KEY,
   NOTIFY_REGISTER_TARGET,
   NOTIFY_REMOVE_TARGET,
@@ -331,6 +332,21 @@ describe('device push setup and cross-user isolation', () => {
     await reconcilePushOwner('user-b', { ...phone, devices: [PHONE, ENDPOINT] }, host);
     expect(unsub).toHaveBeenCalledTimes(3);
     expect(readPushOwner()).toBe('user-b');
+    // It says once which sign-in it is in, and again only if nobody heard it.
+    const told: unknown[] = [];
+    let reached = false;
+    const hearing = fakeApi({
+      [NOTIFY_KEEP_DEVICE.name]: (input) => {
+        told.push(input);
+        return reached ? { ok: true, data: { kept: true } } : { ok: false, code: 'unavailable', message: '' };
+      },
+    });
+    const open = () => reconcilePushOwner('user-b', { ...phone, devices: [PHONE, ENDPOINT] }, host, hearing);
+    await open();
+    reached = true;
+    await open();
+    await open();
+    expect(told).toEqual([{ device: ENDPOINT }, { device: ENDPOINT }]);
     removed.length = 0;
     await disableOtherDevices(api, host);
     expect(removed).toEqual([{ channel: 'push', device: PHONE }]);

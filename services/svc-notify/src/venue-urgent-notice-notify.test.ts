@@ -13,6 +13,7 @@ import { deviceOf, MemoryDeliveryStore, MemoryTargetStore } from './channel-stor
 import { ChannelDeliveryError, ChannelRefusal, type NotificationChannel, type OutboundMessage } from './channels/channel.js';
 import { InAppChannel } from './channels/gateway.js';
 import { ChannelRegistry, channelsFromEnv } from './channels/registry.js';
+import type { LiveSignIns } from './device-hearing.js';
 import { NotificationDispatcher, tagOf } from './dispatch.js';
 import { subscribeNotificationEvents } from './events.js';
 import { NotifyService, type CreateResult } from './notify-service.js';
@@ -26,6 +27,8 @@ import { MemoryNotifyStore, type Notification } from './store.js';
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
+/** The sign-in a device hears for in these tests. */
+const HERE = '55555555-5555-4555-8555-555555555555';
 const WALLET_A = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
 class SpyChannel implements NotificationChannel {
@@ -49,7 +52,7 @@ class SpyChannel implements NotificationChannel {
   }
 }
 
-async function setup(muteByUser: Record<string, ChannelMutePrefs> = {}) {
+async function setup(muteByUser: Record<string, ChannelMutePrefs> = {}, liveSignIns: LiveSignIns = async () => new Set([HERE])) {
   const push = new SpyChannel('push');
   const email = new SpyChannel('email');
   const sms = new SpyChannel('sms');
@@ -60,17 +63,22 @@ async function setup(muteByUser: Record<string, ChannelMutePrefs> = {}) {
   const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
     maxAttempts: 3,
     outOfAppEnabled: true,
+    liveSignIns,
     mutePrefsOf: (userId) => muteByUser[userId] ?? EMPTY_MUTE_PREFS,
   });
   const notify = new NotifyService(store, { fanoutEnabled: true }, { targets, deliveries, channels, dispatcher });
   const bus = new MemoryEventBus('svc-trade');
   await subscribeNotificationEvents(bus, notify);
-  return { push, email, sms, store, targets, deliveries, notify, bus };
+  return { push, email, sms, store, targets, deliveries, dispatcher, notify, bus };
 }
 
-async function verifyTarget(targets: MemoryTargetStore, input: { userId: string; channel: 'push' | 'email' | 'sms'; address: string }) {
+async function verifyTarget(
+  targets: MemoryTargetStore,
+  input: { userId: string; channel: 'push' | 'email' | 'sms'; address: string; signIn?: string | null },
+) {
   const now = new Date();
   await targets.upsert({
+    signIn: HERE,
     ...input,
     locale: 'en',
     verifyTokenHash: 'hash',
@@ -98,6 +106,21 @@ function makeUrgent(over: Partial<PayloadOf<'venueUrgentNotice'>> = {}): Payload
     ...over,
   };
 }
+
+const makeNote = (id: string): Notification => ({
+  id,
+  userId: ALICE,
+  kind: 'trade.fill',
+  titleKey: 'notify.trade.fill.title',
+  bodyKey: 'notify.trade.fill.body',
+  params: {},
+  href: null,
+  severity: 'info',
+  readAt: null,
+  sourceSubject: 's',
+  sourceIdempotencyKey: 'k',
+  createdAt: new Date(),
+});
 
 describe('every device that said yes', () => {
   const PHONE = JSON.stringify({ endpoint: 'https://web.push.apple.com/phone', keys: { p256dh: 'p', auth: 'a' } });
@@ -156,24 +179,62 @@ describe('every device that said yes', () => {
     expect((await targets.verified(ALICE)).map((t) => t.address)).toEqual([LAPTOP]);
   });
 
+  // Catches: a device that goes on being told after its sign-in ended, and the one the person is on going silent with it.
+  it('hears for the sign-in it is in, ends with it, and is named to nobody as one that hears', async () => {
+    const live = new Set([HERE, 'phone-sign-in']);
+    let silent = 0;
+    const { push, targets, deliveries, dispatcher, notify, bus } = await setup({}, async () => (silent-- > 0 ? 'unknown' : live));
+    await verifyTarget(targets, { userId: ALICE, channel: 'push', address: PHONE, signIn: 'phone-sign-in' });
+    await verifyTarget(targets, { userId: ALICE, channel: 'push', address: LAPTOP });
+    const ring = async (n: number) => {
+      push.sent.length = 0;
+      await bus.publish('venueUrgentNotice', makeUrgent({ alertKey: `urgent:follows:${n}` })).catch(() => undefined);
+      return [...new Set(heard(push))];
+    };
+    expect(await ring(1)).toEqual(['laptop', 'phone']);
+
+    // Nobody can say who is still signed in: none is told for now, none is thrown out, and the same message is asked for again.
+    silent = 2;
+    const note = makeNote('follows');
+    push.sent.length = 0;
+    expect((await dispatcher.dispatch(note)).retry).toBe(true);
+    expect(heard(push)).toEqual([]);
+    expect((await dispatcher.dispatch(note)).retry).toBe(false);
+    expect(heard(push)).toEqual(['laptop', 'phone']);
+    expect((await deliveries.listForNotification(note.id)).find((d) => d.channel === 'push')).toMatchObject({ status: 'accepted' });
+
+    live.delete('phone-sign-in');
+    expect(await ring(2)).toEqual(['laptop']);
+    expect((await notify.listTargets(ALICE)).map((t) => t.devices)).toEqual([[deviceOf(LAPTOP)]]);
+
+    // Ended before anything was sent: the list alone already leaves it out.
+    live.delete(HERE);
+    expect(await notify.listTargets(ALICE)).toEqual([]);
+    expect(await ring(3)).toEqual([]);
+  });
+
+  // Catches: a device from before this was known that goes on being told, or that stays silent after the app was opened on it.
+  it('tells a device that names no sign-in nothing, until it says which one it is in', async () => {
+    const { push, targets, notify, bus } = await setup();
+    await verifyTarget(targets, { userId: ALICE, channel: 'push', address: PHONE, signIn: null });
+    await bus.publish('venueUrgentNotice', makeUrgent({ alertKey: 'urgent:unnamed:1' }));
+    expect(heard(push)).toEqual([]);
+    expect((await notify.listTargets(ALICE)).map((t) => t.devices)).toEqual([[deviceOf(PHONE)]]);
+    expect(await notify.keepDevice(BOB, deviceOf(PHONE), HERE)).toBe(false);
+    expect(await notify.keepDevice(ALICE, deviceOf(PHONE), HERE)).toBe(true);
+    await bus.publish('venueUrgentNotice', makeUrgent({ alertKey: 'urgent:unnamed:2' }));
+    expect(heard(push)).toEqual(['phone']);
+  });
+
   it('asks a device again that gave no answer, with the same key as before', async () => {
     const { push, email, sms, targets, deliveries } = await both();
     const channels = new ChannelRegistry([new InAppChannel(), email, push, sms]);
-    const dispatcher = new NotificationDispatcher(channels, targets, deliveries, { maxAttempts: 3, outOfAppEnabled: true });
-    const note = {
-      id: 'n-1',
-      userId: ALICE,
-      kind: 'trade.fill',
-      titleKey: 'notify.trade.fill.title',
-      bodyKey: 'notify.trade.fill.body',
-      params: {},
-      href: null,
-      severity: 'info',
-      readAt: null,
-      sourceSubject: 's',
-      sourceIdempotencyKey: 'k',
-      createdAt: new Date(),
-    } as Notification;
+    const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
+      maxAttempts: 3,
+      outOfAppEnabled: true,
+      liveSignIns: async () => new Set([HERE]),
+    });
+    const note = makeNote('n-1');
     const deliver = push.deliver.bind(push);
     let down = true;
     push.deliver = async (message) => {
@@ -470,7 +531,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
           new ChannelRegistry([new InAppChannel(), email, push, new SpyChannel('sms')]),
           targets,
           deliveries,
-          { maxAttempts: 3, outOfAppEnabled: true },
+          { maxAttempts: 3, outOfAppEnabled: true, liveSignIns: async () => new Set([HERE]) },
         ),
       },
     );
@@ -530,7 +591,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     push.sent.length = 0;
 
     // Verification code (`notify.channel.verify`) and urgent trade warnings (`trade.urgent.*`) still send over push.
-    const reg = await notifyWithVerify.registerTarget({ userId: ALICE, channel: 'push', address: sub, locale: 'en' });
+    const reg = await notifyWithVerify.registerTarget({ userId: ALICE, channel: 'push', address: sub, locale: 'en', signIn: HERE });
     expect(reg.status).toBe('sent');
     expect(push.sent).toHaveLength(1);
     expect(push.sent[0]?.kind).toBe('notify.channel.verify');
@@ -695,7 +756,11 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     const store = new MemoryNotifyStore();
     const targets = new MemoryTargetStore();
     const deliveries = new MemoryDeliveryStore();
-    const dispatcher = new NotificationDispatcher(channels, targets, deliveries, { maxAttempts: 3, outOfAppEnabled: true });
+    const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
+      maxAttempts: 3,
+      outOfAppEnabled: true,
+      liveSignIns: async () => new Set([HERE]),
+    });
     const notify = new NotifyService(
       store,
       {
@@ -713,7 +778,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
       endpoint: 'https://fcm.googleapis.com/fcm/send/beta-walk-device-1',
       keys: { p256dh: 'P'.repeat(40), auth: 'A'.repeat(22) },
     });
-    const reg = await notify.registerTarget({ userId: ALICE, channel: 'push', address: sub, locale: 'en' });
+    const reg = await notify.registerTarget({ userId: ALICE, channel: 'push', address: sub, locale: 'en', signIn: HERE });
     expect(reg.status).toBe('sent');
     expect(delivered).toHaveLength(1);
     expect(delivered[0]?.body['kind']).toBe('notify.channel.verify');

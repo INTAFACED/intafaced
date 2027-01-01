@@ -12,6 +12,7 @@ import {
 } from './channels/channel.js';
 import { normaliseLocale, renderNotification, renderQuiet } from './channels/render.js';
 import { deviceOf, type ChannelTarget, type DeliveryRecord, type DeliveryStore, type TargetStore } from './channel-store.js';
+import { devicesThatHear, type LiveSignIns } from './device-hearing.js';
 import type { Notification } from './store.js';
 import { withNotifySpan } from './tracing.js';
 import { EMPTY_MUTE_PREFS, isChannelMuted, type ChannelMutePrefs, type MuteableChannel, type NotifySeverity } from './preferences/mute.js';
@@ -21,6 +22,7 @@ const MAILED_KINDS: ReadonlySet<string> = new Set(['support.rate_request']);
 export interface DispatchOptions {
   readonly maxAttempts: number;
   readonly outOfAppEnabled: boolean;
+  readonly liveSignIns: LiveSignIns;
   readonly disabledChannels?: () => Promise<ReadonlySet<ChannelId>>;
   readonly mutePrefsOf?: (userId: string) => Promise<ChannelMutePrefs> | ChannelMutePrefs;
   readonly planOutOfApp?: (input: {
@@ -87,7 +89,7 @@ export class NotificationDispatcher {
         const outOfApp = opts.outOfApp !== false;
         const asked = new Set<ChannelId>(opts.asked ?? []);
         const verified = await this.targets.verified(notification.userId);
-        const devices = verified.filter((t) => t.channel === 'push');
+        let devices: readonly ChannelTarget[] = verified.filter((t) => t.channel === 'push');
         const outcomes: ChannelOutcome[] = [];
         const ownerDisabled = outOfApp && this.options.disabledChannels ? await this.options.disabledChannels() : new Set<ChannelId>();
 
@@ -134,6 +136,16 @@ export class NotificationDispatcher {
               outcomes.push(await this.refuse(notification, channel, 'channel.disabled', `a phone is not told of ${notification.kind}`));
             }
             continue;
+          }
+
+          let unsure = false;
+          if (channel === 'push' && target) {
+            const hear = await this.hearing(notification.userId, devices);
+            if (hear === 'unknown') unsure = true;
+            else {
+              devices = hear;
+              target = hear[0];
+            }
           }
 
           const noSender = this.channels.get(channel).unavailableReason === 'channel.not_configured';
@@ -205,6 +217,11 @@ export class NotificationDispatcher {
 
           if (owed) {
             outcomes.push(await this.waitUnsent(notification, channel, null));
+            continue;
+          }
+
+          if (unsure) {
+            outcomes.push({ channel, status: 'failed', code: null, detail: 'nobody could say which sign-ins are live', retryable: true });
             continue;
           }
 
@@ -351,7 +368,21 @@ export class NotificationDispatcher {
     devices: readonly ChannelTarget[],
   ): Promise<readonly ChannelTarget[]> {
     if (first.status !== 'abandoned') return devices.filter((one) => one !== target);
-    return (await this.targets.verified(target.userId)).filter((one) => one.channel === 'push');
+    const left = (await this.targets.verified(target.userId)).filter((one) => one.channel === 'push');
+    const hear = await this.hearing(target.userId, left);
+    return hear === 'unknown' ? [] : hear;
+  }
+
+  private hearing(userId: string, devices: readonly ChannelTarget[]): Promise<readonly ChannelTarget[] | 'unknown'> {
+    return devicesThatHear(this.targets, this.options.liveSignIns, userId, devices);
+  }
+
+  /** Ends the devices whose sign-in has ended, so that a list of them names only who hears. */
+  async endSilentDevices(userId: string): Promise<void> {
+    await this.hearing(
+      userId,
+      (await this.targets.verified(userId)).filter((one) => one.channel === 'push'),
+    );
   }
 
   /** One more device of theirs. The gateway sends nothing twice under one key, so another round reaches only whoever heard nothing. True: ask it again. */

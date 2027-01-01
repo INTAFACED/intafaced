@@ -859,6 +859,7 @@ const part_notify_procedures: readonly ProcedureRecord[] = [
   m_notify_procedures.NOTIFY_REGISTER_TARGET,
   m_notify_procedures.NOTIFY_VERIFY_TARGET,
   m_notify_procedures.NOTIFY_REMOVE_TARGET,
+  m_notify_procedures.NOTIFY_KEEP_DEVICE,
   m_notify_procedures.NOTIFY_DELIVERIES,
 ];
 
