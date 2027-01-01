@@ -87,6 +87,8 @@ export interface WebPart {
   >;
   /** Its key opens nothing from here on. What was ordered before can still be paid. */
   end(shop: string): Promise<Done<Shop>>;
+  /** What a WooCommerce shop installs, as the zip that its own upload page takes. */
+  plugin(): Promise<{ readonly name: string; readonly type: string; readonly text: Blob }>;
   /** Everything that came in and went back in a month, from links, the till and web shops, and what it comes to. */
   file(month: 'this' | 'last'): Promise<
     Done<{

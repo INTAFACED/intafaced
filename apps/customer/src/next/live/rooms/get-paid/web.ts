@@ -65,6 +65,10 @@ export function webOf({ theirs, sure, act, idOf, look, no, origin, morning }: Wa
         look('web-shops');
         return done;
       }),
+    async plugin() {
+      const [{ pluginFiles }, { zip }] = await Promise.all([import('./plugin-files'), import('./zip')]);
+      return { name: 'intafaced-for-woocommerce.zip', type: 'application/zip', text: zip(pluginFiles) };
+    },
     async file(which) {
       const { bookFile } = await import('./book-file'),
         { from, to, name } = monthOf(which),

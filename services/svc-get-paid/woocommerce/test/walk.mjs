@@ -44,6 +44,14 @@ export async function walk({ t, page, home, print, shop, out }) {
   await office.fill('#user_pass', shop.password);
   await office.click('#wp-submit');
   await office.waitForURL(/wp-admin/);
+  // It is there already. The one that a seller downloads takes its place.
+  const [zip] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download the plugin' }).click()]);
+  await zip.saveAs(`${out}/${zip.suggestedFilename()}`);
+  await office.goto(`${shop.url}/wp-admin/plugin-install.php?tab=upload`);
+  await office.setInputFiles('#pluginzip', `${out}/${zip.suggestedFilename()}`);
+  await office.click('#install-plugin-submit');
+  await office.getByRole('link', { name: /^Replace installed with uploaded/ }).click();
+  await office.getByText('Plugin updated successfully.').waitFor();
   await office.goto(`${shop.url}/wp-admin/admin.php?page=wc-settings&tab=checkout&section=intafaced`);
   const field = (name) => office.locator(`[name="woocommerce_intafaced_${name}"]`);
   await field('address').fill(address);

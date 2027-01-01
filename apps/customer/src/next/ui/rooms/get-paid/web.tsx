@@ -157,9 +157,11 @@ function Connect({ first }: { first: boolean }): JSX.Element {
     ready = name.trim() !== '' && site.trim() !== '';
   if (made)
     return (
-      <Box title="Copy these into your shop">
+      <Box title="Set up your shop">
         <div className="gr-in">
-          <p className="rk-note">In WooCommerce: Settings, Payments, INTAFACED. The key is shown only now.</p>
+          <p className="rk-note">In WordPress: Plugins, Add Plugin, Upload Plugin. Then WooCommerce: Settings, Payments, INTAFACED.</p>
+          <Plugin />
+          <p className="rk-note">Copy these three there. The key is shown only now.</p>
           <dl className="gr-facts gr-keys">
             <One name="Address" of={made.address} />
             <One name="Your wallet" of={made.shop.wallet} />
@@ -225,6 +227,15 @@ function Connect({ first }: { first: boolean }): JSX.Element {
         <No words={no} />
       </form>
     </Box>
+  );
+}
+function Plugin(): JSX.Element {
+  const { engine } = useHere(),
+    [said, say] = useState('');
+  return (
+    <button type="button" className="press quiet" onClick={() => void keep(engine.web.plugin(), say)}>
+      {said || 'Download the plugin'}
+    </button>
   );
 }
 const One = ({ name, of }: { name: string; of: string }): JSX.Element => (
