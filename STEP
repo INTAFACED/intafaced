@@ -13,9 +13,10 @@ const draw = async () => {
 };
 const ask = async (name) => { await page.getByRole('button', { name: /alert/i }).filter({ visible: true }).filter({ hasNotText: /alerts/i }).first().click().catch((e) => print(e.message.slice(0, 120))); await page.waitForTimeout(700); print(name, await fits()); print(await shot(name)); };
 const shot = async (name) => { const r = await page.locator('.askAlert').boundingBox(); const w = await page.evaluate(() => [innerWidth, innerHeight]); const x = Math.max(0, r.x - 200), y = Math.max(0, r.y - 60); return t.snap(name, { type: 'png', clip: { x, y, width: Math.min(w[0] - x, r.width + 400), height: Math.min(w[1] - y, r.height + 120) } }); };
-page.setDefaultTimeout(4000);
-await page.setViewportSize({ width: 1400, height: 420 }); await page.waitForTimeout(2000); await page.keyboard.press('Escape');
-const c = await page.locator('canvas[aria-label^="BTC chart"]').first().boundingBox(); print('chart', JSON.stringify(c)); print(await t.snap('low-desk'));
-await draw().catch((e) => print('draw', e.message.slice(0, 200))); await ask('alert-low').catch((e) => print('ask', e.message.slice(0, 200)));
-await page.setViewportSize({ width: 1400, height: 419 });
-await page.locator('.askAlert').evaluate((e) => e.scrollTo(0, 60)).catch(() => {}); print('end', await fits(), await shot('alert-low-end').catch((e) => e.message.slice(0, 120)));
+page.setDefaultTimeout(5000);
+await page.setViewportSize({ width: 1280, height: 720 }); await page.waitForTimeout(1500); await page.keyboard.press('Escape');
+await page.getByRole('button', { name: /How many charts/ }).click(); await page.waitForTimeout(300); await page.locator(':popover-open').getByText('8', { exact: true }).first().click(); await page.waitForTimeout(1500); await page.keyboard.press('Escape');
+const c = await page.locator('canvas[aria-label^="BTC chart"]').first().boundingBox(); print('chart', JSON.stringify(c));
+await draw().catch((e) => print('draw', e.message.slice(0, 200))); await ask('alert-small').catch((e) => print('ask', e.message.slice(0, 200)));
+// As a window of its own lower than the form would show it.
+await page.locator('.askAlert').evaluate((e) => { e.style.maxHeight = '220px'; e.scrollTo(0, 70); }); await page.waitForTimeout(300); print('low', await fits(), await shot('alert-low'));
