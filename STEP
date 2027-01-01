@@ -1,2 +1,2 @@
-await kit.clock('2027-01-08T17:02:00Z'); await page.waitForTimeout(45000); await page.reload(); await page.waitForTimeout(12000);
-await t.ask('freeze'); await page.waitForTimeout(3000); print(await page.getByRole('option').filter({visible:true}).allInnerTexts());
+await page.getByRole('option',{name:'Freeze my account'}).click(); await page.waitForTimeout(6000);
+await t.snap('freeze'); let x=await page.locator('body').innerText(); print(x.slice(-1500)); print(JSON.stringify(await kit.pressable(page)).slice(-700));
