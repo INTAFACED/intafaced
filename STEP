@@ -1,13 +1,12 @@
-const { a } = mm; const [, [acc]] = await mm.raw('eth_accounts', []);
-const sign = async (w) => { const r = await mm.raw('personal_sign', ['0x68656c6c6f', acc], 2500); print(w, r); if (/waits/.test(r[0])) { const n = await mm.ask(); print('   MM asks:', (await mm.words(n)).slice(0, 160)); await n.getByTestId('confirm-footer-cancel-button').click(); await kit.wait(1200); return true; } return false; };
-print('A eth_requestAccounts', await mm.raw('eth_requestAccounts', [], 2500)); 
-if (!(await sign('A sign'))) {
-  const typed = { types: { EIP712Domain: [{ name: 'name', type: 'string' }, { name: 'chainId', type: 'uint256' }], T: [{ name: 'a', type: 'string' }] }, primaryType: 'T', domain: { name: 'x', chainId: 84532 }, message: { a: 'hello' } };
-  const r = await mm.raw('eth_signTypedData_v4', [acc, JSON.stringify(typed)], 2500); print('B typed data', r);
-  if (/waits/.test(r[0])) { const n = await mm.ask(); print('   MM asks', (await mm.words(n)).slice(0, 120)); await n.getByTestId('confirm-footer-cancel-button').click(); await kit.wait(1000); }
-  const q = mm.raw('wallet_requestPermissions', [{ eth_accounts: {} }], 20000); await kit.wait(2500);
-  const n = await mm.ask(); print('C asks', await mm.ids(n), '::', (await mm.words(n)).slice(0, 300)); await n.screenshot({ path: kit.here.out + '/mm-permissions.png' });
-  const ok = n.getByTestId('confirm-btn'); if (await kit.vis(ok)) await ok.click();
-  print('C', JSON.stringify(await q).slice(0, 700)); await kit.wait(1000);
-  await sign('C sign');
-}
+const { a } = mm; const p = a.page;
+await a.go('/trade/futures'); await kit.wait(2500);
+mm.allow = () => p.getByRole('form', { name: /^Order for / }).getByRole('button', { name: /^(Allow|Agree)/ });
+mm.yes = async (most, tag) => { let n = 0; for (let i = 1; i <= most; i++) {
+  const w = await mm.ask(); const ok = w.locator('[data-testid="confirm-footer-button"]:visible, [data-testid="confirm-btn"]:visible').first();
+  if (!(await kit.vis(ok))) { await kit.wait(1500); if (await kit.vis(mm.allow())) { print('press again:', await mm.allow().innerText()); await mm.allow().click(); await kit.wait(2000); continue; } break; }
+  n++; print(`MM ${tag} ${n}:`, (await mm.words(w)).slice(0, 520)); await w.screenshot({ path: `${kit.here.out}/b8-${tag}-${n}.png` });
+  await ok.click({ timeout: 8000 }).catch((e) => print('confirm', kit.why(e))); await kit.wait(2200);
+  print('   form:', (await mm.form()).slice(0, 220)); } return n; };
+await mm.allow().click(); await kit.wait(2000);
+print('questions', await mm.yes(7, 'trade'));
+await a.snap('b8-12-may-trade'); print((await mm.text()).slice(0, 500));
