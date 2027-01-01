@@ -1,4 +1,1 @@
-process.kill(globalThis.exchangePid, 'SIGCONT');
-const n = globalThis.beforeBlind ?? kit.phone().length - 1; await kit.price('BTC', 56700).catch((e) => print('price: ' + String(e).slice(0, 120)));
-await new Promise((r) => setTimeout(r, 70000));
-print('after it came back: ' + JSON.stringify(kit.phone().slice(n).map((x) => [x.kind, x.title])) + ' of ' + kit.phone().length);
+const own = typeof user === "function" ? user() : user; const say = async (when) => { const v = (await (await fetch(kit.here.exchange + "/venue")).json()).venue; const a = (await (await fetch(kit.here.exchange + "/funding-payments", {method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({account:{venueId:v.id,owner:own,subAccount:null},since:new Date(0).toISOString()})})).json()).value; print("FUNDING " + when + " " + JSON.stringify(a.map((f)=>[f.symbol,f.amount,f.periodAt]))); }; const out = await kit.day('trade', { home, user: typeof user === "function" ? user : () => user, print }); await say('plain'); return out.length;
