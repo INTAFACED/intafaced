@@ -1,6 +1,8 @@
-await page.setViewportSize({width:1440,height:900});
-await t.go('/money'); await page.waitForTimeout(6000);
-await page.getByText('Pay yourself',{exact:true}).last().click(); await page.waitForTimeout(6000);
-await t.snap('l-frozen-payday');
-const d = page.getByRole('dialog').last();
-return (await d.innerText())+'\nBUTTONS '+(await d.getByRole('button').allInnerTexts()).join(' | ');
+const cdp = await page.context().newCDPSession(page); await cdp.send('WebAuthn.enable').catch(()=>{});
+await page.getByRole('dialog').last().getByRole('button',{name:'Close'}).click().catch(()=>{});
+await page.getByRole('button',{name:'Your account Frozen'}).click().catch(()=>{}); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:'Unfreeze account',exact:true}).first().click(); await page.waitForTimeout(6000);
+await t.snap('l-unfreeze');
+const b = await page.locator('body').innerText();
+const i = b.indexOf('Unfreeze'); 
+return page.url()+'\n'+b.slice(-900)+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).filter(x=>/freeze|Hold|Confirm|passkey/i.test(x)).join(' | ');
