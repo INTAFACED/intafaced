@@ -1,3 +1,4 @@
-const q0 = await mm.asks(); print('ASKS NOW:', q0?.slice(0, 900)); const before = [await bal(acc), await bal(seller)], t2 = Date.now(); await mm.yes();
-while ((await bal(seller)) === before[1] && Date.now() - t2 < 12000) await kit.wait(150); print('ARRIVED', Date.now() - t2, 'ms after this yes', before, [await bal(acc), await bal(seller)]);
-const q1 = await mm.asks(); print('ASKS NEXT:', q1?.slice(0, 900)); print('PAGE', (await words(m)).match(/(Payment method|Received|Not sent|Pay with|Payment in|Paid @|Pay \$10).{0,500}/)?.[0]); await mm.t.snap('five');
+const id = new URL(mm.t.ctx.serviceWorkers()[0].url()).host; globalThis.set = await mm.t.ctx.newPage();
+globalThis.say = async () => (await set.locator('#app-content').innerText()).replace(/\s+/g, ' ').slice(0, 1500);
+for (const at of ['settings', 'settings/security-and-privacy', 'settings/privacy', 'settings/transactions', 'settings/advanced']) { await set.goto(`chrome-extension://${id}/home.html#${at}`); await kit.wait(1800); print(at, '=>', set.url().split('#')[1], await say()); }
+print('TOGGLES', JSON.stringify(await set.locator('[data-testid*="toggle"], [data-testid*="smart"]').evaluateAll((all) => all.map((e) => e.dataset.testid)).catch((e) => e.message.slice(0, 80))));
