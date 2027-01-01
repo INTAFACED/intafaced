@@ -52,18 +52,25 @@ export interface Money {
   readonly fromPayday: Dec | null | undefined;
   /** Dollars that have left and haven't arrived yet. */
   readonly enRoute: Dec;
+  /** A copied account stands in trading. Their own Spending lies beside it, and "You can spend" has no figure for it. */
+  readonly beside?: boolean;
   /** The account is frozen: nothing leaves trading, whatever they say yes to. */
   readonly halted?: boolean;
 }
 const yes = (halted: boolean | undefined): string => (halted ? 'once your account is unfrozen and you confirm' : 'once you confirm');
+/** What lies free in Spending. Null: it can't be read, or nobody says it here. Undefined: they have no Spending. */
+export function inSpending(spending: Known<SpendNow | null>): Dec | null | undefined {
+  if (spending.is !== 'known' || spending.value === null) return null;
+  return spending.value.parts.find((p) => p.pocket === 'spending')?.amount;
+}
 export function moneyOf(plan: PaydayPlan, spending: Known<SpendNow | null>, trading: Known<FromTrading | null>, halted = false): Money {
-  const pocket = spending.is === 'known' ? spending.value?.parts.find((p) => p.pocket === 'spending') : null,
-    { move, may } = readyOf(plan),
+  const { move, may } = readyOf(plan),
     out = move && may ? payable(move.amount, trading) : undefined,
     fee = trading.is === 'known' ? (trading.value?.fee ?? null) : null,
     net = out && fee !== null ? sub(out, fee) : null;
   return {
-    inHand: pocket ? pocket.amount : pocket,
+    inHand: inSpending(spending),
+    beside: spending.is === 'known' && spending.value === null,
     fromPayday: out === undefined ? undefined : net !== null && cmp(net, '0') > 0 ? net : null,
     enRoute: spending.is === 'known' ? (spending.value?.stillComing ?? '0') : '0',
     halted,
@@ -111,7 +118,8 @@ export function promised(bills: readonly DueBill[] | undefined): Told {
  * Free Spending is without what is set aside already. What still waits to be set aside comes off it here, so nobody spends it twice.
  * Where that isn't enough, this week's payday counts too, as much of it as arrives. The words say that it still needs a yes.
  */
-export function leftOver({ inHand, fromPayday, enRoute, halted }: Money, bills: readonly DueBill[] | undefined): Told {
+export function leftOver({ inHand, fromPayday, enRoute, halted, beside }: Money, bills: readonly DueBill[] | undefined): Told {
+  if (beside) return { sum: null, words: 'Not counted', under: ['Spending isn’t part of your copied account. Money shows what is in it'] };
   if (inHand === null) return { sum: null, words: 'Can’t be read', under: ['Free Spending isn’t there right now'] };
   if (inHand === undefined && !bills?.some((b) => b.stage === 'waiting'))
     return { sum: null, words: 'Nothing yet', under: ['Your Spending is still empty'] };
