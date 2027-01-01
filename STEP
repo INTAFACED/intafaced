@@ -1,4 +1,4 @@
-await t.page.getByRole('button',{name:/^Review/}).last().click(); await t.page.waitForTimeout(3000);
-const h=t.page.getByRole('button',{name:/^Hold/}).last(); print(await h.innerText().catch(e=>'none'));
-await h.click({delay:1800}).catch(e=>print(String(e).slice(0,200))); await t.page.waitForTimeout(6000);
-print((await t.page.getByRole('button').allInnerTexts()).slice(-14).join(' | '), (await t.page.locator('body').innerText()).match(/.{0,200}(collect|link).{0,200}/gis)?.slice(0,4)); await t.snap('link3');
+const o = await kit.another(); print(JSON.stringify(Object.keys(o.who)), Object.keys(t).join(','));
+await t.page.getByRole('button',{name:'Every week',exact:true}).first().click().catch(e=>print(String(e).slice(0,150))); await t.page.waitForTimeout(1500);
+print(o.who.handle, await t.page.evaluate(()=>[...document.querySelectorAll('input,textarea')].map(i=>[i.getAttribute('aria-label'),i.placeholder].join('/')).join(' | ')), (await t.page.getByRole('button').allInnerTexts()).slice(-14).join(' | '));
+await t.snap('week');
