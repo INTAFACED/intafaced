@@ -1,3 +1,3 @@
-await t.snap('lab-running')
-await page.getByRole('button',{name:'Stop it',exact:true}).click(); await page.waitForTimeout(3000); await t.snap('lab-stop-ask')
-return await kit.pressable(page)
+await page.getByRole('button',{name:'Bring its $200.00 back'}).click(); await page.waitForTimeout(12000); await t.snap('lab-back')
+const a = (await page.locator('body').innerText()).slice(0,900)
+return a + '\n' + await kit.pressable(page)
