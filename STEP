@@ -1,5 +1,3 @@
 const b = globalThis.__friend; await b.bringToFront();
-const btn = b.getByRole('button', { name: 'Let others find me' }).first();
-if (await btn.count()) { await btn.click({ force: true }); await b.waitForTimeout(3000); }
-const x = await b.locator('body').innerText(); const m = x.match(/@[A-Za-z0-9_]{3,32}/g); print('handles', m);
-globalThis.__fname = m?.find((h) => /trader_/.test(h));
+print(b.url()); print(JSON.stringify((await b.getByRole('button').allInnerTexts()).map((s) => s.replace(/\s+/g, ' ').slice(0, 30)).filter(Boolean)).slice(0, 900));
+print((await b.locator('body').innerText()).slice(0, 500));
