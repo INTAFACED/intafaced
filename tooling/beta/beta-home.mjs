@@ -131,7 +131,12 @@ export async function bringHome({ file, user, wallet, free, ask, paid, now = () 
   // They spent some of it meanwhile. The partner made nothing under this name, whether the bank has written the wish down or not.
   if (said.status === 409 && said.json?.error === 'bank.own_move_above_free') return (note({ dropped: now() }), null);
   if (said.status !== 200 || said.json?.status !== 'sent')
-    throw new Error(`the bank didn't send it home: ${said.status} ${said.json?.error ?? ''}`);
+    throw Object.assign(
+      new Error(`the bank didn't send it home: ${said.status} ${said.json?.error ?? ''} ${said.status >= 500 ? said.json?.message : ''}`),
+      {
+        later: !(said.status < 500),
+      },
+    );
   const sent = note({ sentAt: now(), tx: said.json.deliveryTx });
   await paid(sent);
   return sent;
@@ -384,14 +389,27 @@ const last = (savers, filled, guests) => {
   return (a, b) => rank(a) - rank(b);
 };
 
+/** While the TEST chain writes itself out it answers nobody, for ten seconds or so. The same move under the same name is asked for again after that. */
+async function patient(ask, { tries = 6, pause = 5_000 } = {}) {
+  for (let i = 1; ; i++)
+    try {
+      return await ask();
+    } catch (err) {
+      if (!err.later || i === tries) throw err;
+      await new Promise((done) => setTimeout(done, pause));
+    }
+}
+
 export async function move({ root, checkout, many, only, withFilled, open = stack }) {
   if (!atHome()) throw new Error('LOCAL_STACK_DOLLARS_AT_HOME is not on: here dollars stay in Spending');
   const { chain, read, ask, file, guests, keepNow } = await open(root, checkout);
   const first = read(),
     filled = filledIn(root),
     rows = await planHome({ ...first, holds: chain.holds });
+  const isHalfway = (user) => !!readHome(file).people[user]?.moves.some(isOpen);
   const next = rows
-    .filter((r) => !r.stays && !readHome(file).people[r.user] && (!only || r.user === only) && (withFilled || !filled.has(r.user)))
+    .filter((r) => (!only || r.user === only) && (withFilled || !filled.has(r.user)))
+    .filter((r) => isHalfway(r.user) || (!r.stays && !readHome(file).people[r.user]))
     .sort(last(first.savers, filled, guests()))
     .slice(0, many);
   let [sent, went] = [0n, 0];
@@ -400,15 +418,17 @@ export async function move({ root, checkout, many, only, withFilled, open = stac
     const now = read(),
       { free } = now.book.get(user),
       wallet = now.wallets.get(user);
-    if (staysFor({ free, wallet, monthly: now.monthly.has(user) })) continue;
+    // One that broke off halfway is finished under its own name. Part of it may be on its way, so it has no total to compare.
+    const halfway = isHalfway(user);
+    if (!halfway && staysFor({ free, wallet, monthly: now.monthly.has(user) })) continue;
     const all = async ({ free: lies, aside }) => lies + aside + (await chain.holds(wallet));
     const before = await all(now.book.get(user));
-    const made = await bringHome({ file, user, wallet, free, ask, paid: chain.paid });
+    const made = await patient(() => bringHome({ file, user, wallet, free, ask, paid: chain.paid }));
     if (!made) continue;
     went += 1;
     sent += unitsOf(made.amount);
     const after = await all(read().book.get(user));
-    if (after !== before)
+    if (after !== before && !halfway)
       throw new Error(
         `account ${i + 1} of this round had $${dollars(before)} and has $${dollars(after)}. Stopped: look at it before the next one`,
       );
