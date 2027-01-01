@@ -8,10 +8,22 @@ export const PROTOCOL_EMBEDDED_WALLET_REFUSALS = [
   'wallet.embedded_provider_down',
   'wallet.embedded_wallet_mismatch',
   'wallet.paid_signatures_spent',
+  'wallet.paid_signatures_gone',
   'wallet.paid_signature_ceiling_unset',
   'wallet.node_unset',
   'wallet.node_no_wallet',
   'wallet.node_down',
+  'wallet.send_real_network',
+  'wallet.send_refused',
+  'wallet.send_too_many',
+  'wallet.send_closed',
+  'wallet.send_fee',
+  'wallet.send_twice',
+  'wallet.send_frozen',
+  'wallet.send_freeze_unread',
+  'wallet.send_off',
+  'wallet.send_over_day',
+  'wallet.send_limit_unread',
 ] as const;
 export type ProtocolEmbeddedWalletRefusal = (typeof PROTOCOL_EMBEDDED_WALLET_REFUSALS)[number];
 
@@ -65,6 +77,8 @@ export const protocolEmbeddedWalletStatusOutputSchema = z.object({
   backedUpAt: z.string().optional(),
   /** Only on the beta: their wallet opens with its passkey alone, and one that opens with their sign-in can be made beside it if they ask. */
   second: z.literal('offered').optional(),
+  /** Only where signatures are paid for: how many more this wallet may make this month, how many are kept beside them to end things, and when all are back. */
+  signatures: z.object({ left: z.number().int().min(0), exits: z.number().int().min(0), again: z.string().datetime() }).optional(),
   /** The wallet they had before they asked for a second one. It is still theirs, and still opens only with its passkey. */
   first: z.object({ provider: protocolEmbeddedWalletProviderSchema, wallet: protocolEmbeddedWalletRecordSchema }).optional(),
 });
@@ -82,7 +96,7 @@ export const protocolEmbeddedWalletCreateOutputSchema = z.object({
 
 export const protocolEmbeddedWalletBackedUpOutputSchema = z.object({ backedUpAt: z.string().nullable() });
 
-export const EMBEDDED_WALLET_ACTS = ['sign', 'signtyped', 'sendtx', 'export', 'recovery'] as const;
+export const EMBEDDED_WALLET_ACTS = ['sign', 'signtyped', 'signtx', 'export', 'recovery'] as const;
 export type EmbeddedWalletAct = (typeof EMBEDDED_WALLET_ACTS)[number];
 /** A ticket is for one act alone: `hash` is the SHA-256 of `JSON.stringify([act, payload ?? null])`, exactly as the provider gets it. */
 export const protocolEmbeddedWalletTicketInputSchema = z.object({
@@ -113,10 +127,14 @@ export const protocolEmbeddedWalletOutcomeInputSchema = z.object({
   outcome: z.enum(EMBEDDED_PROVIDER_OUTCOMES),
   status: z.number().int().min(100).max(599).nullable(),
 });
+/** What an exchange or a payment by name has a person sign, as JSON. Room for calling off more orders at once than anybody has open. */
+export const typedDataJson = z.string().min(2).max(200_000);
 export const protocolEmbeddedWalletSpendInputSchema = z.object({
   userId: z.string().uuid(),
   address: z.string().regex(/^0x[0-9a-fA-F]{40}$/),
   actionKey: z.string().min(1).max(300),
+  /** Exactly what will be signed. When a person's share is used up, only what it says can show that this takes something away. */
+  json: typedDataJson.optional(),
 });
 export const protocolEmbeddedWalletSpendOutputSchema = z.object({
   counted: z.boolean(),
@@ -136,6 +154,7 @@ export const EMBEDDED_WALLET_NODE_READ_METHODS = [
   'eth_getBalance',
   'eth_call',
   'eth_getTransactionReceipt',
+  'eth_getTransactionByHash',
   'eth_getTransactionCount',
   'eth_estimateGas',
   'eth_gasPrice',
@@ -161,9 +180,10 @@ export const protocolEmbeddedWalletReadInputSchema = z
     params: z.array(z.union([nodeWord, z.boolean(), nodeCallSchema])).max(3),
   })
   .strict();
-export type NodeJson = string | boolean | null | NodeJson[] | { [key: string]: NodeJson };
+/** Amounts are strings at every node. Some put a plain number beside them, as Anvil does with a receipt's time, and that is no reason to lose the receipt. */
+export type NodeJson = string | number | boolean | null | NodeJson[] | { [key: string]: NodeJson };
 const nodeJsonSchema: z.ZodType<NodeJson> = z.lazy(() =>
-  z.union([z.string(), z.boolean(), z.null(), z.array(nodeJsonSchema), z.record(z.string(), nodeJsonSchema)]),
+  z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(nodeJsonSchema), z.record(z.string(), nodeJsonSchema)]),
 );
 
 export const protocolEmbeddedWalletReadOutputSchema = z.object({
@@ -171,3 +191,7 @@ export const protocolEmbeddedWalletReadOutputSchema = z.object({
   result: nodeJsonSchema,
   error: z.object({ code: z.number().int(), message: z.string().max(500) }).nullable(),
 });
+
+/** The same words for the same thing asked for, whatever number and fee it goes out with. Our service and the page both keep only a hash of them. */
+export const callWords = ({ chainId, to, value, data }: { chainId: number; to: string; value: bigint; data: string }): string =>
+  `${chainId}:${to}:${value}:${data}`.toLowerCase();

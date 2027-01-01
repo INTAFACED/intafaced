@@ -26,7 +26,7 @@ const client = (): EmbeddedWalletClient => ({
   signTypedData: unused,
   exportKey: unused,
   addRecoveryPasskey: unused,
-  sendTransaction: unused,
+  sendTransaction: async () => ({ ok: false, failure: 'down' }),
   read: vi.fn(async () => '0x66eee'),
 });
 
@@ -76,7 +76,7 @@ it('takes a ticket for each thing it signs, and keeps none', async () => {
   );
   let given = 0;
   const ticketFor = vi.fn(async (act: string) => `${act} ${(given += 1)}`);
-  const one = announcedWallet({ ...PROVIDER, noPasskey: true }, WALLET, 'Mine', undefined, undefined, undefined, ticketFor)!;
+  const one = announcedWallet({ ...PROVIDER, noPasskey: true }, WALLET, 'Mine', undefined, undefined, undefined, undefined, ticketFor)!;
   await one.provider.request({ method: 'eth_requestAccounts' });
   const typed = JSON.stringify({
     domain: { chainId: 84532 },
