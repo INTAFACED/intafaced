@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","8","Stop 58.65, -3.0%. Good. Now how much. 'Worth' or 'Loss'... Loss means what I lose if the stop hits?  is the smallest button, that sounds small. Take it."]);
+await globalThis.nc.do(print, ["press","140","406"]);
