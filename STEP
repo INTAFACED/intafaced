@@ -1,17 +1,2 @@
-const { spawn } = await import('node:child_process');
-const fs = await import('node:fs');
-fs.writeFileSync('/tmp/m.sh', `
-export PATH=/usr/lib/postgresql/16/bin:$PATH
-export ANVIL="$LOCAL_STACK_ANVIL_BIN"
-bash tooling/ci/services.sh start intafaced_test redis
-(cd services/svc-personal-pay && npx vitest run test/stop.test.ts > /tmp/r-stop.log 2>&1; echo END >> /tmp/r-stop.log) &
-nice -n 5 cargo test -p svc-bank --locked --test it --no-run > /tmp/rust-build.log 2>&1; echo END >> /tmp/rust-build.log
-wait
-`);
-spawn('bash', ['/tmp/m.sh'], { detached: true, stdio: 'ignore' }).unref();
-const d = await import(process.cwd() + '/tooling/walk/day.mjs');
-const f = await kit.another('phone', 'friend'); globalThis.__friend = f; f.page.setDefaultTimeout(8000);
-await d.visit(f, '/money'); await f.page.getByRole('button', { name: 'Let others find me', exact: true }).tap();
-await d.until('a name', async () => { globalThis.__name = /You are @(\w+)/.exec(await f.page.evaluate(() => document.body.innerText))?.[1]; return !!globalThis.__name; });
-print('NAME ' + globalThis.__name);
-await t.out(600);
+const { execFileSync } = await import('node:child_process');
+print(execFileSync('bash', ['-c', 'sed "s/\\x1b\\[[0-9;]*m//g" /tmp/r-stop.log | grep -E "✓|×|Error|Tests " | head -20 | cut -c1-220; tail -2 /tmp/rust-build.log | cut -c1-200; true']).toString());
