@@ -1,4 +1,1 @@
-const lap = await open('laptop'); globalThis.payurl = lap.page.url(); const ph = await open('phone'); t = ph; const p = ph.page;
-await p.goto(globalThis.payurl.replace(/\/pay\/([^#?]+)/,'/pay/$1')); await p.waitForTimeout(7000);
-await ph.snap('g-ph-pay');
-return (await p.locator('body').innerText()).slice(0,900)+'\n'+JSON.stringify(await kit.pressable(p)).slice(0,900);
+return [t.size, t.page.url().replace(/#.*/,''), page.url().replace(/#.*/,''), (await t.page.locator('body').innerText()).slice(0,700), JSON.stringify(await kit.pressable(t.page)).slice(0,700)].join(' || ');
