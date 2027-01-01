@@ -1,1 +1,0 @@
-return ['another','signIn','comeIn','openTester','freshTester'].map(k => k+': '+String(kit[k]).slice(0,420)).join('\n\n')
