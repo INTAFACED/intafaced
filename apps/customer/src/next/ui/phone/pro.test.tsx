@@ -167,9 +167,9 @@ const check = (words: string) =>
       .click(),
   );
 const row = (price: string) => act(async () => box.querySelector<HTMLElement>(`.p-rows [data-price="${price}"]`)!.click());
-const count = (unit: string) =>
+const count = (unit: string, label = 'Size in') =>
   act(async () => {
-    const list = box.querySelector<HTMLSelectElement>('select[aria-label="Size in"]')!;
+    const list = box.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
     list.value = unit;
     list.dispatchEvent(new Event('change', { bubbles: true }));
   });
@@ -250,6 +250,9 @@ it('closes exactly the coins that were typed before Reduce only', async () => {
   expect(toStep(mul('0.1', share, 'floor'), '0.001', 'floor')).toBe('0.02');
   await write('How much to close', '0.11');
   expect(box.textContent).toContain('Your position is only 0.1 BTC');
+  // Counted in dollars by itself, all of it could read as more than is open, or leave a crumb.
+  await count('quote', 'Close in');
+  expect(field('How much to close').value).toBe('');
 });
 // Catches: somebody who asked Search for one order and finds an older one in its place.
 it('is the order that a sentence said, whatever was left unsent', async () => {

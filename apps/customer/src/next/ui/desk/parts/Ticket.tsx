@@ -7,7 +7,7 @@ import { LossLine } from '../../columns/LossLine.tsx';
 import { SmallerLine } from '../../columns/SmallerLine.tsx';
 import { riskOf } from '../../../base/risk.ts';
 import { LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
-import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf, targetOf } from '../../../base/exits.ts';
+import { aheadAt, atStop, atTarget, reviewStop, STOP_SAYS, stopOf, targetOf } from '../../../base/exits.ts';
 import { slipSaid } from '../../../base/slippage.ts';
 import { noStopStatus, stopCap, stopFormLabel, stopNoun } from '../../../base/stop-words.ts';
 import { FIRST_TRAIL, TRAILS, trailBehind } from '../../../base/trail.ts';
@@ -313,16 +313,9 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
     own = part && v?.ownIfStop != null;
   const ifStop = (selected && !coverage(selected).full) || !stands('stop') ? null : own ? v.ownIfStop : atStop(v);
   const { near, reach } = ifStop != null && !!own === (v?.ownIfStop != null) ? stopOf(v) : { near: null, reach: null };
-  // The first amount uses the expected fill, like the market review. A worse entry is a separate scenario.
+  // The first amount uses the expected fill, like the market review. A worse entry is a separate scenario. A typed risk comes first, as there.
   const estimated =
-    opens?.do === 'open' &&
-    opens.kind === 'market' &&
-    v?.effect === 'opens' &&
-    !(opens.size.in === 'risk' && opens.size.atReach === true) &&
-    v.worst &&
-    near
-      ? near
-      : null;
+    opens?.do === 'open' && opens.kind === 'market' && v?.effect === 'opens' && opens.size.in !== 'risk' && v.worst && near ? near : null;
   const aim = part && !own ? null : v?.effect === 'opens' || own ? targetOf(v) : null;
   const ifTarget =
     (selected && !coverage(selected, 'target').full) || !stands('target')
@@ -411,7 +404,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
   const byLoss = !selected && t.unit === 'loss';
   // What was brought back is never out of sight: the short form shows no stop, no target and no Post only.
   const [details, expand] = useState(t.keptMore);
-  const loss = v?.filled?.ifStop ?? (v?.ownIfStop === undefined ? v?.ifStop : v.ownIfStop);
+  const loss = reviewStop(t.draft, v).makes;
   function changeStop() {
     expand(true);
     requestAnimationFrame(() => {
@@ -570,7 +563,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
         stop entry <span className="direction">{side === 'long' ? 'buy' : 'sell'}</span>
       </>
     ) : selected ? (
-      'close ' + t.sizeValue + '%'
+      `close ${t.closeIn === 'base' ? `${units(t.sizeValue)} ${m.base}` : t.closeIn === 'quote' ? cash(t.sizeValue) : `${t.sizeValue}%`}`
     ) : t.ladder ? (
       <>
         {t.count}-step <span className="direction">{m.kind !== 'spot' ? side : side === 'long' ? 'buy' : 'sell'}</span>

@@ -650,7 +650,7 @@ export function usePlan(m: Market, seat: Seat = '') {
   // It also keeps this market in front: without that nobody reads its day, which the stop is worked out from.
   useFeed(byLoss && !selected ? p.book(m.id) : NOT_YET);
   const requested: Size = byLoss
-    ? { in: 'risk', amount: sizeValue, atReach: false }
+    ? { in: 'risk', amount: sizeValue }
     : unit === 'percent'
       ? { in: 'free', amount: invalid ? '0' : div(sizeValue, '100', 'floor') }
       : { in: unit, amount: sizeValue };

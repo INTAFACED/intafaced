@@ -487,10 +487,9 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
                     ]}
                     shows={t.closeIn === 'base' ? base : t.closeIn === 'percent' ? '%' : m.quote}
                     set={(to) => {
-                      // The same close counted the other way.
-                      const next = to === 'base' ? v?.size : to === 'quote' ? v?.value && noBetter(v.value) : null;
                       t.closeTo(to);
-                      t.sizeTo((t.sizeText !== '' && next) || '');
+                      // The same coins stay. In dollars or percent they would be rounded, and could leave a crumb open.
+                      t.sizeTo((to === 'base' && t.sizeText !== '' && v?.size) || '');
                     }}
                   />
                 ) : (
