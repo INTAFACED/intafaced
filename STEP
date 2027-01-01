@@ -1,9 +1,6 @@
 const pg = P.page;
-await pg.evaluate(() => Object.keys(localStorage).filter((k) => /\.(main-key|main-key-shown|protected-draft|setup)$/.test(k)).forEach((k) => localStorage.removeItem(k)));
-await pg.goto('https://app.local-test.invalid/uc/account?kept=protect'); await pg.waitForTimeout(9000);
-await P.snap('new-phone');
-await pg.getByRole('button', { name: 'I lost my main key' }).last().click(); await pg.waitForTimeout(6000);
-await P.snap('lost-key');
+await pg.getByRole('button', { name: 'Create new main key' }).last().click(); await pg.waitForTimeout(12000);
+await P.snap('new-key');
 const b = (await pg.locator('body').innerText()).replace(/0x[0-9a-fA-F]{4,}/g, '0x…');
 const btns = await pg.getByRole('button').filter({ visible: true }).allInnerTexts();
 return { s: b.split('I lost my main key\n').slice(-1)[0].slice(0, 900), btns: btns.slice(-8).map((x) => x.slice(0, 40)) };
