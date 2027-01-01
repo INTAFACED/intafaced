@@ -5,7 +5,17 @@ import { fromUnits, toUnits } from './stack.mjs';
 import { nextOnHyperliquid } from './next-hl.mjs';
 import { honestAccount, madeAndCost, reviewedAndSent } from './next-hl-trade.mjs';
 import { hyperliquidForThisFile } from './venue.mjs';
-import { allowStops, anotherTrail, closeAll, fillTicket, openToTrade, spreadShown, standingStop, theTrade } from './next-front.mjs';
+import {
+  allowStops,
+  anotherTrail,
+  closeAll,
+  fillTicket,
+  openToTrade,
+  spreadShown,
+  standingStop,
+  theTrade,
+  ticketLeverage,
+} from './next-front.mjs';
 
 // The exits that the exchange itself keeps, so that somebody can sleep while our service is down: a stop that follows the price, several
 // targets with a stop behind each part, and a large order in pieces that each bring their own. After each step the exchange is asked what it holds. Every figure is TEST.
@@ -107,6 +117,8 @@ test('on Hyperliquid’s test network a large order goes in by pieces, each with
 
   await quiet();
   await fillTicket(page, { market: SYMBOL, side: 'long', size, stop, minutes: 5 });
+  // TEST: ten pieces above the exchange's smallest order are worth more than the daily wallet holds at 1×.
+  await ticketLeverage(page, '3');
   await reviewedAndSent(page, theTrade(page), [size, stop]);
   const pieces = async () => {
     const all = (await exchange.fills(owner, began)).filter((one) => one.opens);

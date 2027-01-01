@@ -12716,6 +12716,24 @@ ui/rooms/pay/state.ts
   =unread → amount
   Amount → amount ×2
   Shop adds → charge.percent
+ui/rooms/payday/bill-account.tsx
+  .amount → amount
+  .field → target.value | target
+  =similar → due
+  Invoice → due
+  Only → room.left | room
+  Then First → debit
+  To → amount
+  USD# → amount
+  d with cards and transfers Limit for a day: $5,000 for bills → room.left | room
+  from about #. → leaves
+  off=<Hold → changed
+  onChange=<input → target ×3 | target.value ×2
+  onChange=<textarea → target.value ×2 | target ×2
+  …, until you stop it. You can skip a month. → due
+  …, until you stop it. → due
+  …Another bill → debit
+  …every month → debit
 ui/rooms/payday/index.tsx
   =left → value ×2
   =line → move | value
@@ -13880,6 +13898,7 @@ ui/rooms/pay/phone.tsx → 2 | 2
 ui/rooms/pay/received-invoice.ts → 1 | 2
 ui/rooms/pay/shop-pay.tsx → 0 | 15
 ui/rooms/pay/state.ts → 8 | 13
+ui/rooms/payday/bill-account.tsx → 2 | 3
 ui/rooms/payday/index.tsx → 15 | 4
 ui/rooms/payday/plan.tsx → 13 | 25
 ui/rooms/payday/win-row.tsx → 1 | 0
