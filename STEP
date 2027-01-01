@@ -1,9 +1,4 @@
-await page.getByRole('button', { name: 'I know this may be luck' }).click(); await page.waitForTimeout(1000);
-await page.getByRole('textbox', { name: 'It gets' }).fill('200');
-await page.getByRole('textbox', { name: 'One trade is worth' }).fill('50');
-await page.getByRole('textbox', { name: 'Stop after losing in a day' }).fill('10');
-await page.getByRole('textbox', { name: 'Stop after losing in all' }).fill('30');
-await page.waitForTimeout(2000);
-await t.snap('lab-limits');
-const b = await page.locator('body').innerText(); print(b.slice(-900).replace(/\n+/g,' | '));
-print(String(await kit.pressable(page)).slice(-300));
+await page.getByRole('button', { name: 'I want them that large' }).click(); await page.waitForTimeout(1500);
+await t.snap('lab-approve');
+const snap = await page.locator('body').ariaSnapshot(); const i = snap.indexOf('textbox "It gets'); print(snap.slice(i-300, i+2000));
+const l = page.getByRole('button', { name: 'Let it trade' }); if (await l.getAttribute('aria-disabled') !== 'true' && await l.isEnabled()) { await l.click(); await page.waitForTimeout(8000); await t.snap('lab-running'); print((await page.locator('body').innerText()).slice(-700).replace(/\n+/g,' | ')); }
