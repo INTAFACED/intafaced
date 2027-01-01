@@ -1,7 +1,6 @@
 const r = [];
-await page.getByRole('textbox', { name: /Your idea/ }).fill('Buy SOL on the 5 minute chart when the 14 RSI is below 99, sell when it rises above 99.5, stop at 3%');
-await page.getByRole('button', { name: 'Review strategy' }).click();
-await page.waitForTimeout(4000);
-r.push((await page.locator('body').innerText()).slice(100,1500));
-r.push((await kit.pressable(page)).slice(300,1500));
+await page.getByRole('button', { name: 'Run backtest' }).click();
+for (let i=0;i<30;i++){ await page.waitForTimeout(3000); const x = await page.locator('body').innerText(); if (/practice money|Let it trade|would have/i.test(x)) break; }
+r.push((await page.locator('body').innerText()).slice(100,1800));
+r.push((await kit.pressable(page)).slice(300,2000));
 return r;
