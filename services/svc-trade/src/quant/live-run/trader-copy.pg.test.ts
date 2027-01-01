@@ -199,32 +199,41 @@ describe('a run that follows a trader', () => {
   });
 
   // Catches: a second part that is let through while the first one is on its way. The exchange still shows all of it, so both would be counted from that.
+  // The other process had already seen that nothing is on its way, and looks at the exchange right after the first part was let through.
   it('closes no part while another one is on its way and nothing shows it yet', async () => {
     const { w, trader, looks, run } = await follows();
     trader.holds('BTC', '0.09');
     await looks();
     trader.holds('BTC', '0.05');
-    const [reached, goesOn] = [moment(), moment()];
+    const other = w.process();
+    const [looksThere, goesOn, leaves, arrives] = [moment(), moment(), moment(), moment()];
+    const ordersSeen = other.store.ordersSeen.bind(other.store);
+    vi.spyOn(other.store, 'ordersSeen').mockImplementationOnce(async (of) => {
+      looksThere.now();
+      await goesOn.is;
+      return ordersSeen(of);
+    });
     let closes = 0;
     w.wire.submit = async ({ intent }, forward) => {
       if (intent.kind !== 'place_order') return forward();
       closes += 1;
       if (closes === 1) {
-        reached.now();
-        await goesOn.is;
+        leaves.now();
+        await arrives.is;
       }
       return forward();
     };
     w.wait(3_000);
-    const late = w.first.runs.tick();
-    await reached.is;
+    const late = other.runs.tick();
+    await looksThere.is;
+    const first = w.first.runs.tick();
+    await leaves.is;
     trader.holds('BTC', '0.06');
-    const other = w.process();
-    w.wait(3_000);
-    await other.runs.tick();
-    expect({ closes, held: (await w.look(run.subAccount)).held }).toEqual({ closes: 1, held: { BTC: '0.09' } });
     goesOn.now();
     await late;
+    expect({ closes, held: (await w.look(run.subAccount)).held }).toEqual({ closes: 1, held: { BTC: '0.09' } });
+    arrives.now();
+    await first;
     expect((await w.look(run.subAccount)).held).toEqual({ BTC: '0.05' });
     w.wire.submit = null;
     expect((await looks(2, other)).held).toEqual({ BTC: '0.06' });
@@ -970,6 +979,7 @@ describe('a run that follows a trader', () => {
       subAccount: run.subAccount,
       signer: { role: 'owner', address: w.owner },
       intent: cancel,
+      actionKey: `test:cancel:${randomUUID()}`,
       removesStop: true,
     });
     await actions.insertOnce(w.userId, businessKey, prepared, w.now());
