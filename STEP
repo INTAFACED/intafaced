@@ -1,11 +1,13 @@
 const out=[];
-for (const c of ['BTC','ETH']) { await t.close(c).then(x=>out.push(JSON.stringify(x).slice(0,200)), e=>out.push(String(e.message).slice(0,200))); await page.getByRole('button',{name:'Done'}).first().click({timeout:1500}).catch(()=>{}); }
-let r = await t.long('BTC', 10000, { limit: 59000, send:false }).then(x=>x, e=>({err:String(e.message).slice(0,600)}));
-out.push('PLAIN LIMIT: '+JSON.stringify(r).slice(0,900));
-await page.keyboard.press('Escape'); await t.draws(3);
-await page.getByText('Post only',{exact:true}).first().click();
-await page.getByRole('button',{name:/^Review/}).first().click(); await t.draws(5);
-await t.snap('c1-postonly');
+await page.getByRole('button',{name:/Confirm buy BTC/}).first().click(); await t.draws(30);
+await page.getByRole('button',{name:'Done'}).first().click({timeout:1500}).catch(()=>{});
+await kit.price('BTC', 58900); await t.draws(60); await new Promise(r=>setTimeout(r,6000)); await t.draws(30);
+await page.getByRole('tab',{name:/History/}).first().click().catch(async()=>{ await page.getByText('History',{exact:true}).first().click(); });
+await t.draws(15); await t.snap('c2-history');
 const b=await page.locator('body').innerText();
-out.push('POST ONLY: '+b.slice(b.indexOf('Review · Buy')).slice(0,900));
+out.push(b.slice(b.indexOf('History'), b.indexOf('History')+600));
+out.push(JSON.stringify(await kit.venueMoney?.('me').catch(e=>String(e.message).slice(0,200))||null));
+await t.go('/money'); await t.draws(20); await t.snap('c3-money');
+const m=await page.locator('body').innerText();
+out.push((m.match(/[^\n]*(fee|Fee|referr|0\.0|0\.1)[^\n]*/g)||[]).join(' | ').slice(0,1500));
 return out.join('\n');
