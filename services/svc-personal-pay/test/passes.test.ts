@@ -139,6 +139,7 @@ it('a supplier that stays silent keeps nothing, and its late code changes nothin
       address: supplier.address,
       shops: supplier.shops,
       make: async (order) => (asked.push(order), Promise.reject(new Error('asked again'))),
+      found: async (order) => (asked.push(order), Promise.reject(new Error('asked again'))),
     },
     new Box('x'),
   );
