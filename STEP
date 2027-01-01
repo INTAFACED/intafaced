@@ -1,5 +1,5 @@
 const ask = async (x) => print(await x.page.evaluate(() => [...document.querySelectorAll('input,[data-goes=search]')].map(e => (e.placeholder||e.innerText)).filter(Boolean).slice(0,2).join(' | ')));
-let ph = await home('phone'); await ph.page.waitForTimeout(4000);
-const f = ph.page.locator('input').first(); await f.click().catch(()=>{}); await ph.page.waitForTimeout(1500);
-await ph.snap('s2-phone-open'); print('OPEN', (await ph.page.locator('body').innerText()).slice(0,400));
-await ph.page.keyboard.press('Enter'); await ph.page.waitForTimeout(3000); await ph.snap('s2-phone-told'); print('TOLD', (await ph.page.locator('body').innerText()).slice(0,900));
+await kit.clock('2027-01-02T07:30:00Z');
+t = await home(); await t.page.waitForTimeout(8000); await ask(t); await t.snap('s3-morning-home');
+await t.go('/trade/futures'); await t.page.waitForTimeout(6000); await ask(t); await t.snap('s3-morning-desk');
+const ph = await home('phone'); await ph.page.waitForTimeout(6000); await ask(ph); await ph.snap('s3-morning-phone');
