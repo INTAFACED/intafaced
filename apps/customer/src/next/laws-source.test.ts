@@ -7885,6 +7885,7 @@ ui/desk/parts/History.tsx
   =f → funding
   =feeOf → fees
   =fundingOf → funding
+  =guest → borrowed
   =made → profit
   =reached → against
   =risked → risk
@@ -7906,8 +7907,9 @@ ui/desk/parts/History.tsx
   formatFee() booked#0 → neg#0:value
   formatFunding() booked#0 → value
   formatFunding() cash#0 → value
+  lent=<BorrowedPast → borrowed
   liquidation → trigger | price
-  of=<BorrowedPast → borrowed.before
+  of=<BorrowedPast → borrowed.before | borrowed
   onScroll=<div → min#0:total ×2
   row=<Table → result ×2 | words | shown ×2 | what
   since # → from ×2
@@ -15014,7 +15016,7 @@ ui/desk/parts/DepthCost.tsx → 4 | 2
 ui/desk/parts/Exposure.tsx → 4 | 1
 ui/desk/parts/FlowTools.tsx → 4 | 7
 ui/desk/parts/Glance.tsx → 0 | 1
-ui/desk/parts/History.tsx → 9 | 11
+ui/desk/parts/History.tsx → 9 | 12
 ui/desk/parts/IfItMoves.tsx → 0 | 1
 ui/desk/parts/Keep.tsx → 6 | 6
 ui/desk/parts/LastVisit.tsx → 1 | 3
