@@ -3832,7 +3832,7 @@ Your trades and fees since ~ → +$10.33 | 1
 Your trades and other fees → +$100.27
 Your trades are worth # times what lies in trading → 1.0
 Your trades lost # on Monday, costs inside → $64.53
-Your trades made # in ~, costs inside → $12.62
+Your trades made # in the last ~, costs inside → $12.62
 Your trades made # last month, costs inside → $0.00
 Your trades made # on Friday, costs inside → $0.00
 Your trades made # this month, costs inside → $10.33
@@ -5429,7 +5429,7 @@ Your trades @ asked what → −$1,090.13 | −$3,671.24 | −$1,786.87
 Your trades @ glass if → −$1,090 | +$969
 Your trades and fees since ~ → −$320.85 | 1
 Your trades are worth # times what lies in trading → 0.9
-Your trades lost # in ~, costs inside → $318.56
+Your trades lost # in the last ~, costs inside → $318.56
 Your trades lost # last month, costs inside → $53.20
 Your trades lost # this month, costs inside → $320.85
 Your trades lost # this week, costs inside → $318.56
@@ -6199,7 +6199,7 @@ Your trades lost # on Monday, costs inside → $1.10
 Your trades lost # this month, costs inside → $38.25
 Your trades lost # this year, costs inside → $20.63
 Your trades lost # yesterday, costs inside → $0.28
-Your trades made # in ~, costs inside → $4.17
+Your trades made # in the last ~, costs inside → $4.17
 Your trades made # last month, costs inside → $17.62
 Your trades made # this week, costs inside → $4.17
 Your wallet @ asked how → $250.75
@@ -6572,7 +6572,7 @@ Your price → 3,200.0
 Your trades @ column worth → $0.00
 Your trades @ glass if → $0
 Your trades @ phone worth → $0.00
-Your trades made # in ~, costs inside → $0.00
+Your trades made # in the last ~, costs inside → $0.00
 Your trades made # on Monday, costs inside → $0.00
 Your trades made # this month, costs inside → $0.00
 Your trades made # this week, costs inside → $0.00
