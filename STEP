@@ -1,18 +1,13 @@
 const cp = await import('node:child_process');
 const pid = Number(/pid=(\d+)/.exec(cp.execSync(`ss -ltnp | grep ':${new URL(kit.here.exchange).port} '`).toString())[1]);
 const posts = [];
-page.on('response', async (r) => { if (r.request().method() === 'POST' && /dailyLoss/.test(r.url())) posts.push([r.status(), (await r.text()).slice(0, 260)]); });
-const body = async () => (await page.locator('body').innerText()).replace(/\s+/g, ' ');
-const grab = async (re) => ((await body()).match(re) ?? []).join(' | ');
-print('ask:', await t.ask('daily limit $500'));
-await t.snap('1-review');
+page.on('response', async (r) => { if (r.request().method() === 'POST' && /dailyLoss/.test(r.url())) posts.push([r.status(), (await r.text()).slice(0, 200)]); });
+const limit = async () => ((await page.locator('body').innerText()).replace(/\s+/g, ' ').match(/Day limit[^$]{0,45}(\$[\d,.]+ left)?/g) ?? []).join(' | ');
+await page.waitForTimeout(3000); print('limit after the refused try:', await limit() || 'none');
+print(await t.ask('daily limit $500')); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); await page.keyboard.press('Enter');
+for (let i = 0; i < 10 && !posts.length; i++) await page.waitForTimeout(1000);
+await page.waitForTimeout(3000); print('posts', posts); await page.keyboard.press('Escape'); await page.waitForTimeout(500); await page.keyboard.press('Escape');
+print('set:', await limit());
 process.kill(pid, 'SIGSTOP');
-try {
-  await page.keyboard.press('Enter'); await page.waitForTimeout(1500); await t.snap('2-after-enter');
-  print('dialog:', (await page.locator('[role=dialog]').allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 700));
-  if (!posts.length) await page.keyboard.press('Enter');
-  for (let i = 0; i < 20 && !posts.length; i++) await page.waitForTimeout(1000);
-  await page.waitForTimeout(1500);
-  print('posts:', posts); print('dialog:', (await page.locator('[role=dialog]').allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 700));
-  await t.snap('3-refused');
-} finally { process.kill(pid, 'SIGCONT'); }
+try { await page.waitForTimeout(25000); print('away:', await limit()); await t.snap('5-limit-away'); } finally { process.kill(pid, 'SIGCONT'); }
+await page.waitForTimeout(9000); print('back:', await limit());
