@@ -1,0 +1,6 @@
+await page.getByRole('row').first().isVisible().catch(()=>{});
+const buys = page.getByRole('button', { name: 'Buy', exact: true });
+await buys.nth(5).click();
+await t.draws(60);
+await t.snap('buyform');
+return (await page.locator('body').innerText()).slice(0,2500) + '\n---\n' + (await page.getByRole('button').allInnerTexts()).join(' | ');
