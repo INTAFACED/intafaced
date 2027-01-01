@@ -1,1 +1,1 @@
-print(JSON.stringify(W.pairs.slice(-5)), W.pairs.filter((p) => p[1] !== true).length)
+const all = Object.entries(W.bad4 ?? {}).flatMap(([k, v]) => v.map((m) => [k.slice(0, 3), m])); const g = {}; for (const [k, m] of all) g[k + '@' + m] = (g[k + '@' + m] ?? 0) + 1; print(JSON.stringify(g)); print('422', Object.keys(W.bad4 ?? {}).filter((k) => /^422/.test(k)).join(' '));
