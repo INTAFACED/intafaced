@@ -1,5 +1,8 @@
+await page.setViewportSize({width:1710,height:980});
+await page.getByRole('button',{name:'Close',exact:true}).last().click({timeout:3000}).catch(()=>print('no close'));
 const charts = async () => page.evaluate(() => [...document.querySelectorAll('[data-box^="chart"]')].map(e => e.dataset.box + ':' + (e.innerText.match(/\b(BTC|ETH|SOL|LINK|ADA|XRP|DOGE|BNB|AVAX|SUI|LTC)\b/)||[])[0]).join(' '));
-const size = page.getByRole('form', { name: /^Order for / }).first().getByRole('textbox',{name:'Size'});
-const where = ()=>page.evaluate(()=>document.activeElement.tagName+' '+(document.activeElement.ariaLabel||document.activeElement.labels?.[0]?.innerText||document.activeElement.dataset?.box||''));
-print('focus', await where()); await page.keyboard.press('Alt+z'); await kit.wait(1200);
-print('Alt+Z from Size:', await charts(), 'size', await size.inputValue()); await t.snap('4-altz-from-size');
+const said = () => page.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert],.said,.toast')].filter(e=>e.checkVisibility()).map(e=>e.innerText.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | '));
+let last=''; const end = Date.now()+ 7.5*60e3; 
+while (Date.now()<end) { const s = (await said()); if (s!==last) { print(new Date().toISOString(), s.slice(0,300)); last=s; } if (/New match/i.test(s)) { await t.snap('5-new-match'); break; } await kit.wait(1000); }
+print('charts', await charts(), 'size', await page.getByRole('form', { name: /^Order for / }).first().getByRole('textbox',{name:'Size'}).inputValue(), await t.book());
+print('phone got', JSON.stringify(kit.phone()));
