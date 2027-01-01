@@ -1,5 +1,5 @@
-await t.go('/money/ai');
-await wait2(1500);
-print(page.url()); print(await kit.pressable(page)); print((await kit.squash(page.locator('body'))).slice(0,800));
-await t.snap('room');
-function wait2(ms){return kit.wait(ms)}
+await t.go('/home');
+const skip = page.getByRole('button', { name: 'Skip', exact: true }); if (await kit.vis(skip)) await skip.click();
+await page.keyboard.press('Control+k'); await kit.wait(500); await page.keyboard.type('your ai'); await kit.wait(1200);
+print(await kit.pressable(page)); await page.keyboard.press('Enter'); await kit.wait(2500);
+print(page.url()); print(await kit.pressable(page)); await t.snap('room');
