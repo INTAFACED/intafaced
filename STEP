@@ -1,6 +1,2 @@
-const p = await open('phone');
-const en = await p.page.getByRole('button', { name: /Show code/ }).isEnabled();
-await page.reload(); await page.waitForTimeout(6000);
-await t.go('/money'); await page.getByRole('button', { name: /^Pay yourself/ }).first().click(); await page.waitForTimeout(5000); await t.snap('payday-0');
-let s=(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1200);
-return 'enabled '+en+'\n'+s + '\n' + JSON.stringify(await kit.pressable(page)).slice(0,1500);
+await t.snap('payday-1');
+return (await page.locator('[role=dialog], dialog').last().innerText()).slice(0,1500);
