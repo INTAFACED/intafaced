@@ -350,6 +350,7 @@ const {
   makesRoom: (what) => roomSaid(what).read(),
   offer,
   turnedDown,
+  isFrozen: () => saysFrozen() === true,
   changed: orders.lookAgain,
   waiting: orders.preview,
   holdings: then.holdings,
@@ -1172,12 +1173,14 @@ const acts = later(async () => {
   });
 });
 const you = personLater(person, acts, { api: () => api.read(), userId, own, settings });
+/** What the signs at the name say. Null: nobody has said it yet. */
+const saysFrozen = (): boolean | null => {
+  const now = you.standing.read();
+  return 'value' in now ? now.value.is === 'frozen' : null;
+};
 const isFrozen = frozenNow({
   userId: () => userId.read(),
-  said: () => {
-    const now = you.standing.read();
-    return 'value' in now ? now.value.is === 'frozen' : null;
-  },
+  said: saysFrozen,
   watch: (hear) => you.standing.watch(hear),
   ask: async (signal) => {
     const it = await import('@intafaced/contracts/identity-auth-procedures');
