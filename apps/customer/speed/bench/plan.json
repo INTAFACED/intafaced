@@ -1,10 +1,6 @@
 {
-  "builds": {
-    "main": "c50ff9852375bc796afded8f4429c1349366004f",
-    "look": "acd5602592c30adae33cb106483c36b365cca96b",
-    "practised": "f0338c98176fc6c194d712762c39424069b77ec4"
-  },
+  "builds": { "before": "68856b22575957648a5d742aa839300373016876", "now": "6184f60317b61d87ddeed459ec1e715e9fb78342" },
   "rounds": 4,
   "machines": [1, 2, 3, 4],
-  "what": ["presses", "live"]
+  "what": ["presses", "live", "visit", "open"]
 }
