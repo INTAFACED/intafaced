@@ -31,6 +31,8 @@ export interface Followed {
   readonly keys: readonly Address[];
   /** The key that owns it and that they showed for this very account, so it is theirs. Null: they never said so, or another key owns it by now. */
   readonly own: Address | null;
+  /** The one before it: an account stops being theirs at once, and that it was taken is told only some blocks later. For nothing but the warnings. */
+  readonly ownWas: Address | null;
   /** How often it was theirs and then wasn't any more. */
   readonly ownEnded: number;
 }
@@ -106,8 +108,10 @@ export function isIn(
  * Whether it is their own, by the key that they showed for this very account and by nothing that the account says: its owner can name anybody's wallet as
  * the everyday one, a friend or the next owner. `state` null: an older node can't say any more, and then what they showed counts.
  */
-export const ownedBy = ({ own }: Pick<Followed, 'own'>, state: Pick<AccountState, 'owner'> | null): Pick<Warning, 'own'> =>
-  own !== null && (state === null || state.owner === own) ? { own: true } : {};
+export const ownedBy = (
+  { own, ownWas }: Pick<Followed, 'own' | 'ownWas'>,
+  state: Pick<AccountState, 'owner'> | null,
+): Pick<Warning, 'own'> => ((state === null ? own !== null : state.owner === own || state.owner === ownWas) ? { own: true } : {});
 
 /** What a key signs so that whoever is signed in as this person hears about its accounts. It can do nothing else, and for nobody else. */
 export const keyIsTyped = ({ chainId, keeper, person }: { chainId: number; keeper: Address; person: string }) =>

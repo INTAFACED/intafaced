@@ -440,6 +440,38 @@ describe('who may hear of an account', () => {
       ['daily_changed', false],
     ]);
   });
+
+  // Catches: a phone that stays silent when the account is taken, because a round looked at it between that block and the one in which it is told.
+  it('tells the owner’s own devices that it was taken, also when it stopped being theirs before it was told', async () => {
+    const { world, store, warnings, happens } = setup();
+    const main = privateKeyToAccount(generatePrivateKey());
+    [world.own, world.behind] = [true, 3n];
+    world.state = { ...world.state, owner: main.address };
+    world.block = 110n;
+    const w = warnings();
+    const signature = await main.signTypedData(keyIsTyped({ chainId: CHAIN, keeper: KEEPER, person: ALICE }));
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE, shown: { key: main.address, signature } });
+    await w.follow(BOB, { chainId: CHAIN, account: MINE });
+    await w.tick();
+    world.state = { ...world.state, owner: at(50) };
+    world.block = 111n;
+    happens('OwnerChanged', { safe: MINE }, 111n);
+    [world.block, world.now] = [112n, world.now + 2 * 3_600];
+    await w.tick();
+    // Not told yet, and no longer theirs: money that goes there is a payment from here on.
+    expect(world.said.some((one) => one.warning === 'owner_changed')).toBe(false);
+    expect((await store.of(ALICE))[0]?.own).toBeNull();
+    happens('DailySet', { safe: MINE }, 113n);
+    world.block = 120n;
+    await w.tick();
+    const heard = world.said.filter((one) => one.warning !== 'own_account').map((one) => [one.userId, one.warning, one.own ?? false]);
+    expect(heard).toEqual([
+      [ALICE, 'owner_changed', true],
+      [BOB, 'owner_changed', false],
+      [ALICE, 'daily_changed', false],
+      [BOB, 'daily_changed', false],
+    ]);
+  });
   const code = (done: Promise<void>) =>
     done.then(
       () => 'followed',
