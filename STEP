@@ -27,9 +27,7 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
-// how long after a reload are the trades missing, and does it ever say "none"?
-for (let n = 0; n < 4; n++) {
-  await L.page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); const t0 = Date.now(); const seen = [];
-  while (Date.now() - t0 < 6000) { const s = flat(await L.page.evaluate(() => { const box = [...document.querySelectorAll('[role=tab],button')].find((b) => /^Positions/.test(b.innerText)); const pane = document.querySelector('table.openPositions'); return (box?.innerText ?? 'no tab') + ' · ' + (pane ? [...pane.querySelectorAll('tbody tr')].map((r) => r.innerText).join('/') : 'no table: ' + (document.querySelector('.pending')?.innerText ?? '')); }).catch((e) => 'x')).slice(0, 130); if (seen.at(-1)?.[1] !== s) seen.push([Date.now() - t0, s]); await kit.wait(60); }
-  print(JSON.stringify(seen));
-}
+// one-click on the phone: off there until it is switched on, then a hold, once
+const P2 = P.page; await T.visit(P, '/coin/BTC');
+print((await P2.getByRole('button').allInnerTexts()).map(flat).filter(Boolean).join(' | ').slice(-900));
+await P2.getByRole('button', { name: 'More', exact: true }).tap(); await kit.wait(700); print('MORE ' + flat(await P2.getByRole('dialog').last().innerText())); await P.snap('a11-more');
