@@ -1,2 +1,3 @@
-await t.long('SOL', 500, { stop: 50 }).catch((e) => print(String(e).slice(0,300)));
-await page.goto('/you/notifications').catch(()=>{}); await kit.wait(4000); print(page.url(), (await kit.squash(page.locator('main, body').first())).slice(0, 900)); await t.snap('notif');
+await page.goto('/home').catch(()=>{}); await kit.wait(1500);
+await page.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(2000);
+print(page.url(), (await kit.squash(page.locator('body'))).slice(0, 1500));
