@@ -1,0 +1,11 @@
+globalThis.lap = await kit.another('laptop', 'one');
+await lap.long('BTC', 500);
+const form = (one) => one.page.getByRole('form', { name: /^Order for / });
+globalThis.askOf = (one) => form(one).getByRole('button', { name: /^Allow/ }).first();
+globalThis.two = await kit.sameAt('laptop', lap, lap.who, { shotName: (x) => `two-${x}.webp` });
+await kit.go(two.page, '/trade/futures');
+await askOf(two).click({ timeout: 30000 }); await askOf(two).waitFor({ state: 'hidden', timeout: 30000 });
+globalThis.ph = await kit.sameAt('phone', lap, lap.who, { shotName: (x) => `phone-${x}.webp` });
+await ph.ask('buy stop btc 62000 $500 stop 2%');
+await kit.wait(2000); await ph.snap('search');
+print((await kit.pressable(ph.page)));
