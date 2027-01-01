@@ -1,4 +1,4 @@
-await page.getByRole('button', { name: /^T To @trader_bb5212355ba5 Not paid/ }).click(); await page.waitForTimeout(6000); await t.draws(30);
-await t.snap('l-missed');
+await page.getByRole('button', { name: /^Pay \$20 now/ }).click(); await page.waitForTimeout(6000); await t.draws(30);
+await t.snap('l-paynow');
 const s = await page.locator('body').innerText();
-return { body: s.slice(-900), c: (await kit.pressable(page)).slice(-600) };
+return { body: s.slice(-600), c: (await kit.pressable(page)).slice(-600) };
