@@ -1,8 +1,5 @@
 const p = globalThis.ph.page; await p.bringToFront();
-await p.getByRole('button', { name: 'Close this page' }).click(); await p.waitForTimeout(1500);
-const i = p.getByPlaceholder('Name, address or link'); await i.fill('@trader_28e5f965ad7c'); await p.waitForTimeout(3000);
-await p.getByRole('button', { name: /^T\s*trader_28e5f965ad7c/ }).first().click(); await p.waitForTimeout(2500);
-await p.getByText('Pay', { exact: true }).locator('visible=true').last().click().catch(()=>{});
+await p.getByRole('button', { name: /@trader_28e5f965ad7c paid you/ }).first().click(); await p.waitForTimeout(2500);
 await p.getByPlaceholder('0', { exact: true }).fill('1.02'); await p.getByPlaceholder('Say what it is for').fill('ph weekly');
 await p.getByText('Every week', { exact: true }).click(); await p.waitForTimeout(1200);
 await globalThis.ph.snap('ph-repeat');
