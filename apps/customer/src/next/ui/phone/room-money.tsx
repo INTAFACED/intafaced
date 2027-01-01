@@ -54,14 +54,15 @@ const USABLE: Record<Where, string> = {
   ideas: 'with your ideas',
   orders: 'for orders',
 };
+/** It stands under "Can leave now", so each of them says itself that it can't. */
 const HELD_IN: Record<Where, string> = {
   wallet: 'held in wallet',
   trading: 'held in trading',
   spending: 'held in Spending',
-  savings: 'in savings',
-  protected: 'in protected money',
-  ideas: 'with your ideas',
-  orders: 'for orders from your wallet',
+  savings: 'held in savings',
+  protected: 'held in protected money',
+  ideas: 'held with your ideas',
+  orders: 'held for orders from your wallet',
 };
 const lower = (name: string): string => name.charAt(0).toLowerCase() + name.slice(1);
 const FaceOf = ({ m }: { m: Move }): JSX.Element => (

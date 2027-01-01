@@ -8,6 +8,7 @@ import { ReceiptNo, Sum, useAsked, useOne } from '../family.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { TestMoney } from '../test-money.tsx';
 import { Code } from '../till/ticket.tsx';
+import { Begin, Cashiers, WORK } from './staff.tsx';
 import '../till/till.css';
 
 type Box = ComponentType<{ className?: string; label?: string; children: ReactNode }>;
@@ -22,7 +23,9 @@ export function ShopRoom({ engine, at, to, door, pane }: Props): JSX.Element {
     <Pane className="till-box" label="Your shop">
       <div className="till">
         <h2>Your shop</h2>
-        <p>Customers scan one QRIS code. You get rupiah.</p>
+        <p>
+          {at.startsWith(WORK) ? 'Sign in with your own account, then type your PIN.' : 'Customers scan one QRIS code. You get rupiah.'}
+        </p>
         <button type="button" className="press" onClick={door}>
           Sign in
         </button>
@@ -31,19 +34,26 @@ export function ShopRoom({ engine, at, to, door, pane }: Props): JSX.Element {
   );
 }
 type Inside = Pick<Props, 'engine' | 'at' | 'to'>;
-const EDIT = 'name';
+const EDIT = 'name',
+  STAFF = 'cashiers';
 function Mine({ engine, at, to, pane: Pane }: Inside & Pick<Props, 'pane'>): JSX.Element {
-  const id = at === EDIT ? '' : at,
+  const link = at.startsWith(WORK) ? at.slice(WORK.length) : null,
+    id = at === EDIT || at === STAFF || link !== null ? '' : at,
+    // A shift that ran out leaves somebody at a till that isn't theirs any more, and no form of their own belongs there.
+    [worked, work] = useState(false),
     [waits, wait] = useState(true),
     asked = useAsked(
       useCallback(async () => {
         const day = await engine.day();
+        if (day?.me) work(true);
         wait(!!id && !day?.sales.find((one) => one.id === id)?.arrivedMs);
         return day;
       }, [engine, id]),
       waits && id ? 2_000 : 10_000,
     ),
     day = asked.is,
+    // A cashier who types the owner's address stays at the till.
+    settles = (at === EDIT || at === STAFF) && !day?.me,
     sure = asked.lost === null && !!day?.checked,
     named = async (): Promise<void> => {
       await asked.again();
@@ -57,16 +67,34 @@ function Mine({ engine, at, to, pane: Pane }: Inside & Pick<Props, 'pane'>): JSX
             <p role="status">Rupiah can’t be taken here yet.</p>
           ) : day === undefined ? (
             <p role="status">{asked.lost === null ? 'Opening your shop…' : 'Can’t read your shop right now. Keep this page open.'}</p>
+          ) : link !== null ? (
+            <Begin engine={engine} staff={link} done={named} />
+          ) : worked && !day.me ? (
+            <>
+              <h2>Your shift has ended</h2>
+              <p>Open your link again to go on.</p>
+            </>
           ) : id ? (
             <Sale sale={day.sales.find((one) => one.id === id)} sure={sure} to={to} />
-          ) : !day.shop || at === EDIT ? (
+          ) : !day.shop || (at === EDIT && !day.me) ? (
             <Name key={day.shop?.number} engine={engine} shop={day.shop} done={named} />
+          ) : at === STAFF && !day.me ? (
+            <Cashiers engine={engine} staff={day.staff} again={asked.again} back={() => to('')} />
           ) : (
-            <Form engine={engine} shop={day.shop} to={to} />
+            <Form
+              engine={engine}
+              shop={day.shop}
+              me={day.me}
+              to={to}
+              leave={async () => {
+                await engine.leave();
+                await asked.again();
+              }}
+            />
           )}
         </div>
       </Pane>
-      {day?.sales.some(isToday) && at !== EDIT ? (
+      {day?.sales.some(isToday) && !settles && link === null ? (
         <Pane className="till-box">
           <Today day={day} sure={sure} to={to} />
         </Pane>
@@ -151,12 +179,19 @@ function Name({ engine, shop, done }: { engine: ShopPart; shop: Shop | null; don
         <button type="button" className="till-back" onClick={() => void done()}>
           Back to the till
         </button>
-      ) : null}
+      ) : (
+        <p>Working in somebody’s shop? Open the link they gave you.</p>
+      )}
     </>
   );
 }
 
-function Form({ engine, shop, to }: Pick<Inside, 'engine' | 'to'> & { shop: Shop }): JSX.Element {
+type Till = Pick<Inside, 'engine' | 'to'> & {
+  shop: Shop;
+  /** The cashier who stands here. Null: the owner. */ me: string | null;
+  leave(): Promise<void>;
+};
+function Form({ engine, shop, me, to, leave }: Till): JSX.Element {
   const [typed, type] = useState(''),
     [note, say] = useState(''),
     what = note.trim(),
@@ -178,10 +213,22 @@ function Form({ engine, shop, to }: Pick<Inside, 'engine' | 'to'> & { shop: Shop
       <header>
         <h2>{shop.name}</h2>
         <p>
-          {shop.city} ·{' '}
-          <button type="button" className="till-edit" onClick={() => to(EDIT)}>
-            Change
-          </button>
+          {me ?? shop.city} ·{' '}
+          {me ? (
+            <button type="button" className="till-edit" disabled={!!busy} onClick={() => void run('leave', leave)}>
+              End my shift
+            </button>
+          ) : (
+            <>
+              <button type="button" className="till-edit" onClick={() => to(EDIT)}>
+                Change
+              </button>{' '}
+              ·{' '}
+              <button type="button" className="till-edit" onClick={() => to(STAFF)}>
+                Cashiers
+              </button>
+            </>
+          )}
         </p>
       </header>
       <form
@@ -227,7 +274,7 @@ function Form({ engine, shop, to }: Pick<Inside, 'engine' | 'to'> & { shop: Shop
         </label>
         {bad ? <p role="alert">{bad}</p> : null}
         <button className="press" disabled={!minor || !!busy}>
-          {busy ? 'Making code…' : minor ? 'Show code for ' + rupiah(minor) : 'Show code'}
+          {busy === 'open' ? 'Making code…' : minor ? 'Show code for ' + rupiah(minor) : 'Show code'}
         </button>
       </form>
     </>
@@ -247,7 +294,7 @@ function Sale({ sale, sure, to }: { sale: ShopSale | undefined; sure: boolean; t
         {next}
       </>
     );
-  const { minor, what, code, arrivedMs, receipt } = sale;
+  const { minor, what, code, arrivedMs, receipt, by } = sale;
   return (
     <>
       <TestMoney />
@@ -256,7 +303,7 @@ function Sale({ sale, sure, to }: { sale: ShopSale | undefined; sure: boolean; t
           <section className="till-receipt" role="status">
             <h2 className="till-paid long">{rupiah(minor)} received</h2>
             {what ? <bdi>{what}</bdi> : null}
-            <p>{clockTime(Number(arrivedMs))}</p>
+            <p>{[clockTime(Number(arrivedMs)), by].filter(Boolean).join(' · ')}</p>
             {receipt ? (
               <p>
                 <ReceiptNo of={receipt} />
@@ -295,7 +342,7 @@ function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: strin
   return (
     <section className="till-today" aria-label="Today">
       <header>
-        <h2>{partly ? 'Newest today' : 'Today'}</h2>
+        <h2>{(partly ? 'Newest today' : 'Today') + (day.me ? ', by you' : '')}</h2>
         <Sum>{rupiah(add('0', ...paid.map((one) => one.minor)))}</Sum>
         <p>{paid.length === 1 ? '1 sale' : `${paid.length} sales`}</p>
         {sure ? null : <p role="status">Couldn’t check just now. A new payment can be missing here.</p>}
@@ -307,7 +354,7 @@ function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: strin
               <time>{clockTime(Number(one.arrivedMs ?? one.madeMs))}</time>
               <span>
                 <b>{one.what || 'Sale'}</b>
-                <small>{one.arrivedMs ? 'received' : 'not paid yet'}</small>
+                <small>{[one.arrivedMs ? 'received' : 'not paid yet', day.me ? null : one.by].filter(Boolean).join(' · ')}</small>
               </span>
               <strong className={one.arrivedMs ? undefined : 'open'}>{rupiah(one.minor)}</strong>
             </button>
