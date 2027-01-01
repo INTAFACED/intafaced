@@ -710,14 +710,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
     if (less) count('worth');
   }, [less]);
   const [schedule, scheduleTo] = useState<import('../../plug').SpreadTerms | null>(was?.spread ?? null);
-  const canSpread =
-    !!plug.spreads &&
-    plug.mode === 'practice' &&
-    plug.replayAt === undefined &&
-    m?.kind === 'perp' &&
-    kind === 'now' &&
-    !against &&
-    !plug.borrowed;
+  const canSpread = !!plug.spreads && plug.replayAt === undefined && m?.kind === 'perp' && kind === 'now' && !against && !plug.borrowed;
   const spread = canSpread && !byRisk ? schedule : null;
   const [typed, put] = useState<string | null>(was ? was.stop : (page.stop ?? null)),
     /** The stop that was offered for a loss, and the price of the order it was worked out for. Nobody typed it, so it counts for that price alone. */

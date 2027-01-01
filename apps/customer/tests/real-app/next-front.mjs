@@ -332,9 +332,9 @@ async function fillTargets(place, targets) {
 }
 /**
  * Fills the ticket for a trade of so many coins, with its stop. Nothing is reviewed yet. `trail`: the stop follows the price at so many percent.
- * `targets`: several, each for a part of the trade.
+ * `targets`: several, each for a part of the trade. `minutes`: it is bought or sold in equal pieces over that time.
  */
-export async function fillTicket(page, { market, side, size, price = null, stop, trail, target, targets }) {
+export async function fillTicket(page, { market, side, size, price = null, stop, trail, target, targets, minutes }) {
   await atTheDesk(page);
   await windowsAway(page);
   // The group's own button stands before it, and on a narrower screen its words are hidden.
@@ -361,6 +361,15 @@ export async function fillTicket(page, { market, side, size, price = null, stop,
     await order.getByRole('textbox', { name: 'Take profit price', exact: true }).fill(first);
   }
   if (targets) await fillTargets(order, targets);
+  if (!minutes) return;
+  await order.getByRole('checkbox', { name: 'Spread over time', exact: true }).check();
+  await order.getByRole('spinbutton', { name: 'Minutes', exact: true }).fill(String(minutes));
+  await order.getByRole('checkbox', { name: 'Vary sizes', exact: true }).uncheck();
+}
+/** What the list of open orders says about a large order that is worked off over time. */
+export async function spreadShown(page, market) {
+  await listOf(page, 'Open orders');
+  return page.locator('.spreadLine', { hasText: `${market.split('-')[0]} ·` }).first();
 }
 const marginFace = (page) => page.getByRole('button', { name: 'Margin mode and leverage', exact: true });
 /** The panel under "Cross · 1×" in the head of the ticket, where the margin and the leverage of the next order are chosen. */

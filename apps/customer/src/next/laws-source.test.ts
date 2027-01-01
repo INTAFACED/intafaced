@@ -3443,6 +3443,22 @@ live/orders/so-far.ts
   walkSymbol() → funding ×2 | fees ×2
   wayOutBps() → add#0:taker | add#1:ours
   wholeAt() → add#0:net
+live/orders/spread-terms.ts
+  , about 30 seconds apart. Minimum total # → smallest
+  . Each piece allows up to #% from its own quote. Pri → mul·floor
+  .lot → lotSize ×2
+  .mark → mark.value ×2 | mark ×2
+  .minimum → minOrderNotional ×2
+  .minutes → spread
+  .slipBps → round·0·floor | min#1:mul·floor | mul#0:slip
+  .stop → stop
+  .total → size
+  .totalQty → size
+  .vary → spread
+  =description → size
+  =terms → spread
+  market orders of about # → each
+  pieces the minimum is # → smallest
 live/orders/still-trades.ts
   =other → add#0:other
   =reduces → add#0:reduces

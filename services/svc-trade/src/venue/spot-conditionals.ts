@@ -8,6 +8,7 @@ import {
   VenueRefusalError,
   type CancelUserOrdersIntent,
   type PlaceUserOrderIntent,
+  type PlaceUserOrdersIntent,
   type PreparedVenueAction,
   type UserVenueAccount,
   type UserVenueMarket,
@@ -38,7 +39,8 @@ import { agentSignerOf, orderSigner } from './request-signer.js';
 import { finalOrderRefusal, venueNotAsked } from './door-refusal.js';
 
 type AgentSend =
-  | { readonly kind: 'done'; readonly order: UserVenueOrder | null }
+  /** `bare`: an entry that was taken without the stop that left with it, and why. */
+  | { readonly kind: 'done'; readonly order: UserVenueOrder | null; readonly bare?: string }
   | { readonly kind: 'refused'; readonly detail: string }
   | { readonly kind: 'not_sent'; readonly detail: string }
   | { readonly kind: 'pending' };
@@ -1380,12 +1382,14 @@ export class VenueSpotConditionals implements AgentUse {
     row: Pick<SpotConditional, 'userId' | 'owner' | 'region'>,
     intent:
       | PlaceUserOrderIntent
+      | PlaceUserOrdersIntent
       | { kind: 'cancel_order'; symbol: string; clientOrderKey: string }
       | (CancelUserOrdersIntent & { readonly actionKey: string }),
     opts: LastLook = {},
   ): Promise<AgentSend> {
     let tier: Principal['tier'] = 'none';
-    if (intent.kind === 'place_order') {
+    const places = intent.kind === 'place_order' || intent.kind === 'place_orders';
+    if (places) {
       const may = await this.mayPlace(row, opts.stop);
       if ('detail' in may) return { kind: 'refused', detail: may.detail };
       tier = may.tier;
@@ -1398,20 +1402,19 @@ export class VenueSpotConditionals implements AgentUse {
     const { kind } = await this.agentOf(row.userId, row.owner);
     const signing = await this.keys.signingKeyFor(
       { userId: row.userId, venueId: venue.venue.id, owner: row.owner, kind },
-      { venue, allowStoppedForCancel: intent.kind !== 'place_order', ...(stop ? { afterFreeze: (at) => staysInFreeze(stop, at) } : {}) },
+      { venue, allowStoppedForCancel: !places, ...(stop ? { afterFreeze: (at) => staysInFreeze(stop, at) } : {}) },
     );
     if (!signing) {
       return {
         kind: 'refused',
-        detail:
-          intent.kind !== 'place_order'
-            ? 'no spot-order agent key is available to cancel this order'
-            : 'your spot-order agent permission has been stopped or expired, so our engine sent no order',
+        detail: !places
+          ? 'no spot-order agent key is available to cancel this order'
+          : 'your spot-order agent permission has been stopped or expired, so our engine sent no order',
       };
     }
     const { signer, key: activeKey } = signing;
     const key =
-      intent.kind === 'cancel_orders'
+      intent.kind === 'cancel_orders' || intent.kind === 'place_orders'
         ? intent.actionKey
         : intent.kind === 'cancel_order'
           ? `cancel:${intent.clientOrderKey}`
@@ -1451,9 +1454,11 @@ export class VenueSpotConditionals implements AgentUse {
                 ? { intent: { kind: intent.kind, orders: intent.orders }, actionKey: key }
                 : {
                     intent:
-                      intent.kind === 'place_order' && intent.type === 'market' && intent.price === ZERO
-                        ? { ...intent, price: await this.deps.door.marketWorstPrice(intent.symbol, intent.side, opts.tighterBps) }
-                        : intent,
+                      intent.kind === 'place_order'
+                        ? await this.priced(intent, opts)
+                        : intent.kind === 'place_orders'
+                          ? { ...intent, orders: await Promise.all(intent.orders.map((order) => this.priced(order, opts))) }
+                          : intent,
                   }),
             },
             caller,
@@ -1488,6 +1493,12 @@ export class VenueSpotConditionals implements AgentUse {
       throw err;
     }
     return outcomeOf(outcome);
+  }
+
+  /** An order at the market is sent with the worst price it may take now. */
+  private async priced(order: PlaceUserOrderIntent, { tighterBps }: LastLook): Promise<PlaceUserOrderIntent> {
+    if (order.type !== 'market' || order.price !== ZERO) return order;
+    return { ...order, price: await this.deps.door.marketWorstPrice(order.symbol, order.side, tighterBps) };
   }
 
   private async view(row: SpotConditional, prices: Map<string, Promise<Amount | null>>): Promise<SpotConditionalView> {
@@ -1676,8 +1687,19 @@ async function mapBounded<T, R>(items: readonly T[], concurrency: number, fn: (i
 
 function outcomeOf(
   outcome: VenueSubmitOutcome,
-): { kind: 'done'; order: UserVenueOrder | null } | { kind: 'refused'; detail: string } | { kind: 'pending' } {
+): { kind: 'done'; order: UserVenueOrder | null; bare?: string } | { kind: 'refused'; detail: string } | { kind: 'pending' } {
   if (!outcome.definite) return { kind: 'pending' };
   if (!outcome.accepted) return { kind: 'refused', detail: outcome.refusal.detail };
+  const [entry, ...exits] = outcome.legs ?? [];
+  if (entry) {
+    if (!entry.accepted) return { kind: 'refused', detail: entry.refusal.detail };
+    // After a lost answer the exchange may still list a stop that it refused.
+    const gone = exits.find((one) => !one.accepted || one.order?.status === 'rejected');
+    return {
+      kind: 'done',
+      order: entry.order ?? null,
+      ...(gone ? { bare: gone.accepted ? 'the exchange refused its stop' : gone.refusal.detail } : {}),
+    };
+  }
   return { kind: 'done', order: outcome.order ?? null };
 }
