@@ -1,0 +1,9 @@
+const ph=await home('phone'); t=ph; const p=ph.page;
+await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(9000);
+await p.getByRole('button',{name:/^Get paid/}).first().click(); await p.waitForTimeout(6000);
+await ph.snap('g-ph-gp-first');
+const box=p.getByRole('textbox',{name:'Product and price'});
+const seen=[];
+for (const v of ['Signals room','Signals room 25 a month']) { await box.fill(v); await p.waitForTimeout(900); const x=await p.locator('body').innerText(); const i=x.indexOf('What customers see'); seen.push(i<0?'no preview on screen':x.slice(i,i+200).replace(/\n/g,' | ')); }
+await box.scrollIntoViewIfNeeded(); await ph.snap('g-ph-gp-typed');
+return seen;
