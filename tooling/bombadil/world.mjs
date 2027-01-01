@@ -13,7 +13,6 @@ import { judge } from './judge.mjs';
 
 const OF_ONE_LINE = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade']);
 export const PRICES = { BTC: 60000, ETH: 3000, SOL: 150 };
-const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const body = async (stream) => Buffer.concat(await Array.fromAsync(stream));
 const parsed = (text) => {
   try {
@@ -176,7 +175,7 @@ export async function world({ kit, who, owner, device, kept, plant = null, keys 
       const mine = now;
       const api = at.pathname.startsWith('/api/');
       const sending = req.method === 'GET' || req.method === 'HEAD' ? undefined : await body(req);
-      if (api && mine.sky === 'slow') await wait(1500 + Math.random() * 2500);
+      if (api && mine.sky === 'slow') await kit.wait(1500 + Math.random() * 2500);
       if (api && (mine.sky === 'down' || (mine.sky === 'half' && Math.random() < 0.5)))
         return void res.writeHead(503, { 'content-type': 'application/json' }).end('{"code":"unavailable","message":"TEST weather"}');
       const said = sending?.length ? parsed(sending.toString()) : null;
