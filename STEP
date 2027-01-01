@@ -1,2 +1,2 @@
-await page.getByRole('textbox',{name:/Your idea/}).fill('Buy ETH on the 1 hour chart when it rises above its 20 hour average, sell when it falls below it, stop at 3%'); await page.getByRole('button',{name:'Review strategy'}).click(); await page.waitForTimeout(8000);
-let x=await page.locator('body').innerText(); print(x.slice(x.indexOf('Your idea')-200).slice(0,1500)); print(JSON.stringify(await kit.pressable(page)).slice(-500));
+await page.getByRole('button',{name:'Run backtest'}).click(); await page.waitForTimeout(45000);
+print(JSON.stringify(await kit.pressable(page)).slice(-700)); await t.snap('backtest-result');
