@@ -1,11 +1,11 @@
 t = await open('phone'); const p = t.page;
-await p.getByRole('button',{name:'Stop loss',exact:true}).first().click(); await p.waitForTimeout(8000);
+await p.waitForTimeout(6000);
 await t.snap('k-ph-stoppage-late');
 const b = await p.locator('body').innerText();
 const i = b.indexOf('If it fires');
 const first = b.slice(Math.max(0,i), i+250);
-const price = p.locator('input:visible').last();
-await price.click(); await price.press('Control+a'); await price.press('Backspace'); await price.pressSequentially('142.5'); await p.waitForTimeout(4000);
+const price = p.getByRole('textbox',{name:/stop losses|Sell if/}).first();
+await price.click(); await price.press('Control+a'); await price.press('Backspace'); await price.pressSequentially('142.5'); await p.waitForTimeout(5000);
 await t.snap('k-ph-typed');
 const c = await p.locator('body').innerText();
 const j = c.indexOf('If it fires');
