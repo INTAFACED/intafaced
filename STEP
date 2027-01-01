@@ -1,8 +1,22 @@
-const p = await home('phone'), pg = p.page;
-await p.ask('add margin to ETH'); await pg.waitForTimeout(3000);
-await p.snap('margin-ask');
-const opts = await pg.getByRole('option').locator('visible=true').allInnerTexts();
-if (opts.length) await pg.getByRole('option').locator('visible=true').first().click(); else await pg.keyboard.press('Enter');
-await pg.waitForTimeout(4000);
-await p.snap('margin-open');
-return JSON.stringify(opts.slice(0,5)) + JSON.stringify(await pg.locator('button:visible,input:visible,[role=tab]:visible').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||x.innerText||x.value).replace(/\n/g,' ')))).slice(-600);
+await page.keyboard.press('Escape');
+await t.go('/money'); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'Pay somebody'}).click(); await page.waitForTimeout(2500); const toBox = page.getByRole('textbox',{name:/^To$|^Pay to/}).locator('visible=true').first(); if (!(await toBox.count())) return (await page.locator('input:visible,button:visible').evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')||x.innerText||x.placeholder))).join(';'); await toBox.fill('0x6666666666666666666666666666666666666665');
+await page.getByRole('textbox',{name:/They get \$|Amount/}).locator('visible=true').first().fill('5'); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/^Review/}).locator('visible=true').first().click(); await page.waitForTimeout(5000);
+for (const box of await page.getByRole('textbox').locator('visible=true').all()) { const n = await box.evaluate(e => (e.closest('label')?.innerText || e.getAttribute('aria-label') || '')); if (/last four/i.test(n)) await box.fill('6666'); }
+for (const c of await page.getByRole('checkbox').locator('visible=true').all()) await c.check().catch(()=>{});
+for (const b of await page.getByRole('textbox',{name:/contract|located/}).all()) {}
+const posts=[];
+await page.route('**/embeddedWallet.ticket*', r => { posts.push('ticket aborted'); return r.abort(); });
+const btn = page.getByRole('button',{name:/^Hold to send/}).locator('visible=true').first();
+const off = await btn.isDisabled();
+await btn.scrollIntoViewIfNeeded(); await t.snap('l-pay-review');
+const b = await btn.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(6000);
+await t.snap('l-pay-lost');
+const early = (await page.locator('body').innerText()).slice(-1100);
+await page.waitForTimeout(1000);
+await page.unroute('**/embeddedWallet.ticket*');
+await t.snap('l-pay-later');
+const late = await page.locator('body').innerText();
+return 'off '+off+' '+JSON.stringify(posts)+'\nEARLY '+early+'\nLATE '+late.slice(-900)+'\nrows '+JSON.stringify(late.match(/[^\n]*5555[^\n]*/g));
