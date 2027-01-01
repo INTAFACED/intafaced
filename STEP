@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["type","20"]);
+await globalThis.nc.do(print, ["say","8","$1 fee on $20, that's steep but fine for a test. Review."]);
