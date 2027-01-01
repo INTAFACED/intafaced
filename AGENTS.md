@@ -2,7 +2,11 @@
 
 **The bank of an active trader.** One account where somebody finds a trade, sizes it, protects it and walks away from it, and then lives on what it made: spends it, pays the rent, pays a friend, gets paid. Trading apps end at the profit, and banks don't know what a stop is. We join the two and explain every cent.
 
-**Make it better than anything they have used.** You own the result for the person, across every screen and service it touches. When you see a bolder way to the same goal, take it and say so. Ask before you build only for what can't be taken back. A first version a trader can open beats a perfect corner: finish what they would use every day, then the rare case. Leave what would matter to nobody who trades or pays.
+**Make it better than anything they have used.** You own the result for the person, across every screen and service it touches. When you see a bolder way to the same goal, take it and say so. Ask before you build only for what can't be taken back.
+
+**The first version somebody can open ends your job.** Build what a trader uses every day, whole, and leave the rare case. Say where to open it, then go to the next thing a trader lacks. Polish what a person has opened and remarked on. Until then repair only what blocks them or touches money, privacy or a key.
+
+**One fact, one source.** Protection, spendable money, leverage, results and the cents of an amount are each worked out in one place, and every screen asks it. One repair in four existed because a screen worked out a shared fact itself. If you are about to, stop and share it.
 
 Three more pages come with this one. Read them if they aren't in front of you: [one trader's day](docs/agents/day.md), [look and words](docs/agents/look.md), [how it is built and proven](docs/agents/build.md). `node tooling/features/feature.mjs "<name or file>"` says what exists, what must never change and what else a change reaches. Everything else is reference, for when you need it.
 
@@ -25,7 +29,7 @@ Only the owner changes these eight. Code holds them where it can, and says so wh
 
 1. Work in your own checkout, on a branch from `main`. One pull request may carry a whole journey across app and services if it can be undone.
 2. `pnpm check` once before you push: it judges what you changed. Nothing wider runs on our machines, GitHub runs the rest.
-3. Try it like a person, in a browser: `node tooling/walk/walk.mjs start <folder> --branch <pushed branch>` opens the whole app with your change on GitHub's machine, signed in, with money to trade. Its steps are public.
+3. Try it like a person, in a browser, before it goes in (another repair in four existed because nobody had): `node tooling/walk/walk.mjs start <folder> --branch <pushed branch>` opens the whole app with your change on GitHub's machine, signed in, with money to trade. Its steps are public.
 4. Open the pull request ready, with squash auto-merge on. One automatic review reads it. It lands by itself when that and the checks pass.
 5. Look at it where it runs, then say what you saw and what you didn't.
 

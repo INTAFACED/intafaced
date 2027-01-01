@@ -1,12 +1,11 @@
 # How it is built, and when it is proven
 
-**One engine, three faces.** In `apps/customer/src/next/`, `live/` knows the account and acts, and `plug.ts` is the contract. `ui/desk`, `ui/glass` and `ui/phone` draw it and never reach past it. Shared sums and words lie in `base/`. Behind it stand services that each own their tables, and one ledger: [who owns what](../ARCHITECTURE.md). Most explain themselves in their own `README.md`.
+**One engine, three faces.** In `apps/customer/src/next/`, `live/` knows the account and acts, and `plug.ts` is the contract. `ui/desk`, `ui/glass` and `ui/phone` draw it and never reach past it. Shared sums and words lie in `base/`; look there before you write one. Behind it stand services that each own their tables, and one ledger: [who owns what](../ARCHITECTURE.md). Most explain themselves in their own `README.md`.
 
 - **Between two parts** there is one record: address, input, output, every refusal, who may call it. The route and the client are made from it. Copy `packages/contracts/src/tax-procedures.ts`.
 - **A person's data** is loaded with `own` (`live/account.ts`), so that it belongs to one account and leaves with it. What the browser keeps does too. Every endpoint checks that the caller owns each thing the call names; what isn't theirs is `NOT_FOUND` and says nothing more.
 - **Money code that reads, decides and writes** locks the row first (`claimRow`, `packages/db/src/claim.ts`). A post whose answer got lost is judged only by `packages/ledger-client/src/post-outcome.ts`, an order without an answer by `live/orders/engine.ts`.
 - **Careful the first time** with what is hard to change later: the shape of stored data, contracts between services, who may do what. Quick with everything else.
-- **The same thing worked out twice** is the cause of most of our repairs. Move it to one place, then build on it.
 - **Older code shows older ways.** The one to copy for each kind of thing: [shape.md](shape.md). A list of what the code already knows is made by code.
 
 ## Proven
