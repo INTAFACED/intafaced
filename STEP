@@ -1,4 +1,6 @@
-t = await home('phone'); const P = t.page ?? page; 
-await P.waitForTimeout(2500);
-await P.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP').catch(()=>{}); await P.waitForTimeout(6000); await t.snap('p1');
-print(P.url(), (await P.getByRole('button').allInnerTexts()).slice(0,40));
+const P = t.page ?? page;
+await P.getByRole('button',{name:'Indicators',exact:true}).click(); await P.waitForTimeout(1500);
+const menu = P.getByRole('group',{name:'Indicators'}); print(await menu.innerText());
+await menu.getByText('EMA gap').first().click(); await P.waitForTimeout(700);
+await menu.getByText('ema(close, 20) + 2').first().click(); await P.waitForTimeout(1200);
+await t.snap('p2'); print(await menu.getByRole('button',{pressed:true}).allInnerTexts());
