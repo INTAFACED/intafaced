@@ -97,6 +97,12 @@ export function spendNow(
   }
   // Nothing was found, and not everything answered: that is no zero.
   const silent = of.parts.flatMap(({ pocket, amount }) => (amount === null ? [pocket] : []));
+  // The connection drops and payments can't be reached: what they had a moment ago is told with its time, and isn't gone.
+  if (!frozen && isZero(of.now) && (paying?.off || silent.length)) {
+    if (of.earlier && !isZero(of.earlier.of.now)) return { is: 'late', ...of.earlier, ...goesNow(of.earlier.of, null, false, true) };
+    // Dollars that only a payment by name can take, and nobody can say whether one goes.
+    if (paying?.off && of.noFee) return { is: 'unknown', why: paying.off };
+  }
   if (!frozen && isZero(of.now) && silent.length) return { is: 'unknown', why: silentSays(silent) };
   return { is: 'now', of, ...goesNow(of, paying, frozen) };
 }

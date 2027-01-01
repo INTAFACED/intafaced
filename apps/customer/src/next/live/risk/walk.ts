@@ -12,13 +12,13 @@ import { factsOf, type Sight } from '../../night/facts';
 import { judge, type Judged } from '../../night/judge';
 import type { WorstDay } from '../../night/rows';
 import { div as divScaled, feeOn, text, type Look, type Price, type Rules } from '../../night/sums';
-import type { Dec, Draft, MarketId, Time } from '../../plug';
+import type { Dec, Draft, MarketId, OverTime, Time } from '../../plug';
 import type { Walk } from '../../plug/waits';
 import { bareTradesLine } from '../../base/bare-trades';
 import { firedWay } from '../../base/fired';
 import { stopNoun } from '../../base/stop-words';
 import { firedOf } from '../orders/guards';
-import type { Pieces } from '../orders/still-trades';
+import { twapLeft } from '../../base/spread';
 import { coinOf } from '../orders/words';
 import { num } from './words';
 
@@ -36,6 +36,8 @@ export type MarketRules = Pick<
   | 'mark'
   | 'funding'
 >;
+/** An order that goes on by itself, as its list says it. */
+export type Piece = Pick<OverTime, 'id' | 'market' | 'side' | 'size' | 'filled' | 'closesOnly'>;
 /** Our own reading of the account. Null everywhere: it wasn't read, and that is never "nothing there". */
 export interface Own {
   readonly now: Time;
@@ -68,25 +70,24 @@ export interface Own {
   readonly partTargets: boolean;
   /** Markets that take no new position now. */
   readonly full: readonly MarketId[] | null;
-  /** Orders the exchange works off piece by piece. */
-  readonly sliced: readonly { readonly id: string; readonly market: MarketId; readonly closesOnly: boolean }[] | null;
+  /** Orders that are worked off piece by piece, by the exchange or by our service (`base/spread.ts`), and what is left of each. */
+  readonly sliced: readonly Piece[] | null;
   /** The last order there has no answer yet. */
   readonly silent: (market: MarketId) => boolean;
   /** Why it takes no orders now. Null: it does. */
   readonly closed: (market: MarketId) => string | null;
 }
 /**
- * What our own reading doesn't hold yet. The practice exchange says itself what is `owed` there, backs every market with the same practice money and works
- * no order off piece by piece, and a market there says itself how much of its cap is taken; one without a cap says nothing. On any
- * other exchange loans and caps stay unknown, so with an account that is safe in every other way the answer stays a doubt.
+ * What our own reading doesn't hold yet. The practice exchange says itself what is `owed` there, backs every market with the same practice money, and a
+ * market there says itself how much of its cap is taken; one without a cap says nothing. On any other exchange loans and caps stay unknown, so with an
+ * account that is safe in every other way the answer stays a doubt.
  */
 export function untold(
   practice: boolean,
   markets: readonly Pick<VenueMarket, 'symbol' | 'openInterest'>[] | null,
   owed: string | null,
-  pieces: Pieces = null,
-): Pick<Own, 'loans' | 'onePot' | 'full' | 'sliced'> {
-  if (!practice) return { loans: null, onePot: false, full: null, sliced: pieces ?? null };
+): Pick<Own, 'loans' | 'onePot' | 'full'> {
+  if (!practice) return { loans: null, onePot: false, full: null };
   const full = markets?.filter(({ openInterest: open }) => {
     if (!open?.known) return false;
     const cap = dec(open.value.capSize);
@@ -94,7 +95,7 @@ export function untold(
   });
   // an answer that leaves the field out altogether says nothing about caps
   const told = markets?.every(({ openInterest }) => openInterest !== undefined);
-  return { loans: owed, onePot: true, full: (told && full?.map(({ symbol }) => symbol)) || null, sliced: [] };
+  return { loans: owed, onePot: true, full: (told && full?.map(({ symbol }) => symbol)) || null };
 }
 type Levels = readonly { readonly price: string; readonly size: string }[];
 
@@ -228,7 +229,12 @@ function accountOf(own: Own, coins: ReadonlyMap<MarketId, string>): PublicAccoun
         own.partTargets && one.trigger?.role === 'stop_loss' ? own.now : undated.has(one.symbol) ? 0 : (own.placedAt.get(idOf(one)) ?? 0),
       ),
     ),
-    slicedOrders: (own.sliced ?? []).map(({ id, market, closesOnly }) => ({ id, coin: coin(market), closesOnly })),
+    slicedOrders: (own.sliced ?? []).map((one) => ({
+      id: one.id,
+      coin: coin(one.market),
+      closesOnly: one.closesOnly,
+      rest: { side: one.side, size: of(twapLeft(one)) },
+    })),
     dollarsAtMs: own.dollars?.at ?? null,
     terms,
   };

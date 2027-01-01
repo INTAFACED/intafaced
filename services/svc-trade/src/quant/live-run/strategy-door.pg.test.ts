@@ -176,7 +176,7 @@ describe('the door to strategies that trade by themselves', () => {
     const wide = asked(w, { stopPercent: '5' });
     await expect(caller.start(wide)).rejects.toMatchObject({
       message: expect.stringMatching(
-        /^In BTC only the money set aside .* before a stop at 5% is met\. There a stop holds up to 2\.7%\. Nothing was started$/,
+        /^BTC trades on isolated margin, .* before a stop loss at 5%\. A stop loss works there up to 2\.7% away\. Nothing was started$/,
       ),
     });
     expect(await caller.list({})).toEqual({ runs: [], asOf: w.now().toISOString() });

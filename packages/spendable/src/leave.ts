@@ -211,6 +211,43 @@ function readied(sight: Sight, { answer }: Judged, facts: Facts): Readied {
     });
   }
 
+  // What is worked off in pieces may still cost what a waiting order of that size would. Its pieces go at the market, at most this far from the price now.
+  const works = facts.works.filter(({ rest }) => rest !== undefined);
+  for (const { id, market, rest } of works) {
+    const mark = sight.look.mark(market);
+    const { side, size } = must(rest);
+    const order: PublicOrder = {
+      id,
+      coin: market,
+      side,
+      kind: 'limit',
+      size,
+      price: mark === null ? ZERO : mul(mark, side === 'buy' ? ONE + BEYOND : ONE - BEYOND),
+      trigger: null,
+      triggersLimit: false,
+      closesOnly: false,
+      placedAtMs: account.atMs,
+    };
+    const amount =
+      mark === null
+        ? null
+        : mayCost(
+            sight,
+            order,
+            facts.positions.find((one) => one.market === market),
+          );
+    if (amount === null) return { amount: ZERO, reason: answer.why.find(({ what }) => what === 'works') ?? null, kept: [] };
+    aside += amount;
+    kept.push({
+      what: 'order',
+      market,
+      amount: cents(amount),
+      words: `Your ${shortName(market)} order is still being worked, so up to ${usd(cents(amount))} stays behind it${side === 'buy' ? '' : ' in case the price doubles'}.`,
+    });
+  }
+  const counted = works.length === facts.works.length;
+  if (counted) account = { ...account, slicedOrders: account.slicedOrders.filter(({ closesOnly }) => closesOnly) };
+
   const opens = opening(facts);
   const against = (o: PublicOrder): boolean =>
     account.places.some(({ positions }) => positions.some((p) => p.coin === o.coin && (p.side === 'long') === (o.side === 'sell')));
@@ -247,7 +284,8 @@ function readied(sight: Sight, { answer }: Judged, facts: Facts): Readied {
 
   const doubt = answer.doubts.find(({ id }) => !settled.has(id.replace(/^(?:book|thin|large|full):/, '')));
   const other = answer.why.find(
-    ({ what, market }) => BARE[what] === undefined && what !== 'opens' && !(market !== null && settled.has(market)),
+    ({ what, market }) =>
+      BARE[what] === undefined && what !== 'opens' && !(what === 'works' && counted) && !(market !== null && settled.has(market)),
   );
   if (other !== undefined) return { amount: ZERO, reason: other, kept: [] };
   if (doubt !== undefined) return { amount: null, reason: doubt, kept: [] };
