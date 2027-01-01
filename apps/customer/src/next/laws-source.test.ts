@@ -11962,7 +11962,7 @@ ui/you/form.tsx
   Never → range.from | range.to
   Prove() useOn#1 → value
   press=<Press → next.to | to
-  …Change password Try again One moment… One moment… One mo → takes
+  …Change password Try again One moment… One moment… One moment → takes
 ui/you/kept/money.tsx
   # can take it over until → key
   # is to have it → key
