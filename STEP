@@ -1,20 +1,11 @@
-await page.evaluate(() => {
-  const orig = window.fetch.bind(window); window.__log = []; window.__sent = false;
-  window.fetch = async (input, init) => {
-    const u = String(input?.url ?? input); const m = (init?.method || input?.method || 'GET').toUpperCase();
-    if (/\/api\/savings\//.test(u)) {
-      const path = u.replace(/^https?:\/\/[^/]+/, '').split('?')[0];
-      if (m === 'GET' && window.__sent) { window.__log.push('GET 503 ' + path.slice(-20)); return new Response('{"error":"unavailable"}', { status: 503, headers: { 'content-type': 'application/json' } }); }
-      if (m === 'POST' && /\/sign$/.test(path)) { const r = await orig(input, init); window.__sent = true; window.__log.push('sign reached server ' + r.status + ', answer dropped'); throw new TypeError('Failed to fetch'); }
-    }
-    return orig(input, init);
-  };
-});
-await page.getByRole('button', { name: 'Turn on savings' }).click(); await page.waitForTimeout(3000);
-await page.getByRole('tab', { name: 'Money' }).click();
-const read = async () => { const b = await page.locator('body').innerText(); const i = Math.max(b.indexOf('Everything you have'), b.indexOf('What could be read'), b.indexOf('What you had')); const s = b.indexOf('You can spend'); const k = b.match(/Savings\n([^\n]+)/); const w = b.match(/Dollars in your wallet\n([^\n]+)/); return [b.slice(i, i+60).replace(/\n/g,' '), b.slice(s, s+80).replace(/\n/g,' '), 'row '+(k && k[1]), 'walletdollars '+(w&&w[1])].join(' | '); };
-const seen = []; let last=''; const t0=Date.now();
-while (Date.now()-t0 < 60000) { const now = await read(); if (now!==last) { seen.push(((Date.now()-t0)/1000).toFixed(1)+'s '+now); last=now; } await page.waitForTimeout(300); }
-await t.snap('lost-signed-real');
-const log = await page.evaluate(() => [...new Set(window.__log)]);
-return JSON.stringify({ log, seen }, null, 1);
+await page.getByRole('button', { name: /^Savings/ }).first().click(); await page.waitForTimeout(5000);
+const total0 = '';
+await page.getByRole('button', { name: /Turn off and withdraw all/ }).click(); await page.waitForTimeout(3000);
+const yes = page.getByRole('button', { name: /^(Confirm|Withdraw all|Turn off$|Yes, turn)/ }); if (await yes.count()) await yes.last().click();
+await page.waitForTimeout(40000);
+await page.reload(); await page.waitForTimeout(12000);
+t = await home('laptop'); await t.go('/money'); await page.waitForTimeout(8000);
+const b = await page.locator('body').innerText(); const i = b.indexOf('You can spend');
+await page.getByRole('button', { name: /^Savings/ }).first().click(); await page.waitForTimeout(4000);
+const sv = await page.locator('body').innerText();
+return JSON.stringify({ money: b.slice(i, i+350).replace(/\n/g,' '), sv: sv.slice(0, 700).replace(/\n/g,' ') }, null, 1);
