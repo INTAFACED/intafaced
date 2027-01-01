@@ -1,6 +1,0 @@
-await page.getByLabel('Recibe').last().fill('470'); await page.getByRole('button', { name: 'Enlace', exact: true }).last().click(); await kit.wait(1500);
-const f = page.getByRole('textbox', { name: 'Factura' }).last(); if (await f.count()) await f.fill('INV-1'); await kit.wait(900);
-print(await page.evaluate(() => [...document.querySelectorAll('button')].map((x) => x.textContent.trim()).slice(-6)));
-await page.getByRole('button', { name: /^Primero traé/ }).last().click(); await kit.wait(2500);
-for (const re of [/^Revisar/, /^Traer/]) { const b = page.getByRole('button', { name: re }); if (await b.count() && !/Lo que sale|Venta/.test(await words(page))) { await b.last().click(); await kit.wait(2000); } }
-const w = await words(page); print('ROW', w.match(/.{80}(Lo que sale|Venta).{120}/)?.[0] ?? w.slice(200, 1200)); await t.snap('sale');
