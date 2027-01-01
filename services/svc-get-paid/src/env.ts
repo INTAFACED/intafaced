@@ -50,6 +50,8 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     PROTOCOL_URL: url,
     /** Where every part of the app that pays from the same wallet promises its payments: svc-money. NO DEFAULT get_paid.money_unset */
     GET_PAID_MONEY_URL: url,
+    /** The wallet card uses the shared payment service. Blank keeps this way closed. */
+    GET_PAID_PERSONAL_PAY_URL: url,
     /** Who reads what somebody made on the exchange: svc-trader-record. NO DEFAULT get_paid.trading_unset: blank shows nobody's trading. */
     GET_PAID_RECORD_URL: url,
     /** What svc-identity, svc-bank and svc-money know us by. The one says whether somebody has frozen everything of theirs, the other which sale a card pays. NO DEFAULT get_paid.freeze_unset */

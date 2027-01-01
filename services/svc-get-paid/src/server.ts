@@ -3,6 +3,7 @@ import { overSafeLine } from '@intafaced/db';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { freezeReader, walletOwnersReader } from '@intafaced/feature-kit';
 import type { Chat } from '@intafaced/get-paid-contract';
+import { spendDoor } from '@intafaced/personal-pay-contract/spend-door';
 import { moneyDoor } from '@intafaced/money-contract';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { App } from './app.js';
@@ -72,6 +73,9 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
   const { moneyUrl: url, secret, recordUrl } = settings;
   const parts = {
     sql,
+    spends: env.GET_PAID_PERSONAL_PAY_URL
+      ? spendDoor({ url: env.GET_PAID_PERSONAL_PAY_URL, secret, service: 'svc-get-paid', ...asService(env) })
+      : null,
     promises:
       url === null
         ? null

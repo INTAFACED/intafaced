@@ -21,6 +21,7 @@ import { hexOf } from '@intafaced/feature-kit';
 import type { ToSign } from '@intafaced/get-paid-contract';
 import type { Settings } from './env.js';
 import type { Header } from './line.js';
+import { walletCardReceipt } from './wallet-card-receipt.js';
 import { DECIMALS } from './money.js';
 
 export const TOKEN_ABI = parseAbi([
@@ -51,6 +52,7 @@ export interface TokenDomain {
   readonly verifyingContract: Address;
 }
 export interface Terms {
+  readonly walletCard?: boolean;
   readonly from: Address;
   readonly to: Address;
   readonly units: bigint;
@@ -239,7 +241,9 @@ export class Network {
       !isAddressEqual(moved.args.from, terms.from)
     )
       throw new Error('the token has taken the number, and the transfer that belongs to it isn’t shown');
-    const paid = isAddressEqual(moved.args.to, terms.to) && [terms.units, ...(terms.was ?? [])].includes(moved.args.value);
+    const paid = terms.walletCard
+      ? walletCardReceipt(at.token, terms, logs.slice(used + 1))
+      : isAddressEqual(moved.args.to, terms.to) && [terms.units, ...(terms.was ?? [])].includes(moved.args.value);
     return { is: paid ? 'paid' : 'stopped', units: paid ? moved.args.value : null, time, trace };
   }
 

@@ -80,6 +80,7 @@ export interface PaymentRow {
   readonly back_of: string | null;
   readonly n: number;
   readonly how: How;
+  readonly wallet_card?: boolean;
   /** Of a card: the number that whoever keeps the cards gave it. */
   readonly ref: string | null;
   /** Null: it was paid by card. */
@@ -152,6 +153,7 @@ export function termsOf(p: PaymentRow): Terms {
     validAfter: p.valid_after,
     validBefore: p.valid_before,
     nonce: p.nonce,
+    ...(p.wallet_card ? { walletCard: true } : {}),
   };
 }
 /** Whoever pays has said yes: with their wallet, or at the till with their card. */
