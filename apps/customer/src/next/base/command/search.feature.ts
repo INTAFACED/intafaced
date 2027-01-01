@@ -25,6 +25,7 @@ export default {
     'apps/customer/src/next/base/command/what-is-there.ts',
     'apps/customer/src/next/base/command/terms.ts',
     'apps/customer/src/next/base/command/close-by.ts',
+    'apps/customer/src/next/base/command/bill-said.ts',
     'apps/customer/src/next/base/command/desk-things.ts',
     'apps/customer/src/next/base/command/unanswered.ts',
     'apps/customer/src/next/live/say/index.ts',
@@ -36,6 +37,7 @@ export default {
     'apps/customer/src/next/ui/phone/study-said.ts',
   ],
   proof: [
+    'apps/customer/src/next/base/command/bill-said.test.ts',
     'apps/customer/src/next/ui/desk/hundred.test.tsx',
     'apps/customer/src/next/ui/hundred-rooms.test.ts',
     'apps/customer/src/next/base/command/unanswered.test.ts',

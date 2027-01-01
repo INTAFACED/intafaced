@@ -5255,6 +5255,8 @@ ui/columns/beside.tsx
   =own → amount
   =worth → add#0:a | add#1:b | round·2·floor | round#0:worth
   besideOf() cash#0 → worth
+ui/columns/bill-noted.ts
+  =frame → value
 ui/columns/called.tsx
   onChange=<input → target.value | target
 ui/columns/can.ts
@@ -9107,6 +9109,7 @@ ui/glass/money-bills.tsx
   =allShortfallInTrading → covered | outsideSafe ×2 | shortfall ×2
   =bills → value
   =configured → target ×2
+  =form → amount
   =inTransitPos → inTransitToSafe ×2
   =openSafeEdit → target | suggestedFromBills
   =safeEnabled → safeMoney
@@ -11378,6 +11381,7 @@ ui/phone/room-money.tsx
   =bills → value
   =blank → size | value | amount
   =configured → target ×2
+  =form → amount
   =going → needs
   =held → amount
   =inTransitPos → inTransitToSafe ×2
@@ -12533,6 +12537,15 @@ ui/rooms/pay/state.ts
   =there → amount ×2
   =unread → amount
   Amount → amount ×2
+ui/rooms/payday/index.tsx
+  =left → value ×2
+  =line → move | value
+  =trading → spend.trading
+  Covers# → covers
+  onToggle=<details → currentTarget.open
+  paydayLine() cash#0 → amount
+  paydayLine() → value
+  · leaves from# → from
 ui/rooms/payday/plan.tsx
   .amount → amount
   .cap → cap ×2
@@ -13658,6 +13671,7 @@ ui/rooms/pay/parts.tsx → 26 | 14
 ui/rooms/pay/phone.tsx → 2 | 2
 ui/rooms/pay/shop-pay.tsx → 0 | 15
 ui/rooms/pay/state.ts → 8 | 11
+ui/rooms/payday/index.tsx → 15 | 4
 ui/rooms/payday/plan.tsx → 13 | 25
 ui/rooms/payday/win-row.tsx → 1 | 0
 ui/rooms/savings/laptop.tsx → 1 | 1

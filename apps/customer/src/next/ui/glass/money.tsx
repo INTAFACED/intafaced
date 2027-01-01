@@ -4,7 +4,17 @@ import { Win } from '../rooms/payday/win.tsx';
  * the picture at once. Money that waits for the person stands above the form and is answered there.
  */
 import { leads } from '../columns/can.ts';
-import { useContext, useMemo, useRef, useSyncExternalStore, type CSSProperties, type JSX, type ReactNode } from 'react';
+import {
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type JSX,
+  type ReactNode,
+} from 'react';
 import { add, apportion, cmp, toPixel } from '../../base/dec.ts';
 import { useBeside } from '../columns/beside.tsx';
 import { KEPT_ROW, useKeptCount, useKeptSilent } from '../columns/doors.tsx';
@@ -37,6 +47,7 @@ import {
 } from './money-form.tsx';
 import { Payday } from '../rooms/payday/index.tsx';
 import { AskReferral } from '../rooms/referral.tsx';
+import { useBillComes } from '../columns/bill-noted.ts';
 import { BillsPane } from './money-bills.tsx';
 import { Costs, Lately, Months, Years } from './money-lately.tsx';
 import { takeOff } from './loan-off.ts';
@@ -135,6 +146,9 @@ export function MoneyRoom({ trail, back, shut, ahead }: RoomProps): JSX.Element 
   const form = !side || FILLS.has(side.k),
     pay = usePay(),
     people = form && !!pay && paysPeople(plug, t),
+    /** Search brought a bill while the form for people stands here, which otherwise has the place of the bills. */ [noted, note] =
+      useState(false),
+    comes = useBillComes(),
     /** The form for people stays under its review, so that whoever goes back finds what they typed. */
     under = side?.k === 'surepay' && t.mode === 'send' && !t.outside,
     away = !!house.elsewhere?.({ room: 'money', part: 'move' }),
@@ -146,6 +160,10 @@ export function MoneyRoom({ trail, back, shut, ahead }: RoomProps): JSX.Element 
       shut();
       set({ mode: 'move', from, to, text });
     };
+  if (comes && people && !noted) note(true);
+  useEffect(() => {
+    if (!people) note(false);
+  }, [people]);
   return (
     <HouseIs.Provider value={inner}>
       <KeepUsual plug={plug} />
@@ -209,7 +227,11 @@ export function MoneyRoom({ trail, back, shut, ahead }: RoomProps): JSX.Element 
           {form ? <GlassFromWallet /> : null}
           {form ? <Payday on={Pane} /> : null}
           {form ? <Win /> : null}
-          {people && !vast ? null : (form && t.mode !== 'send') || (form && wide) || side?.k === 'suremoney' || side?.k === 'move' ? (
+          {people && !vast ? (
+            noted ? (
+              <BillsPane />
+            ) : null
+          ) : (form && t.mode !== 'send') || (form && wide) || side?.k === 'suremoney' || side?.k === 'move' ? (
             <Costs under={form ? <BillsPane /> : null} />
           ) : form ? (
             <BillsPane />
