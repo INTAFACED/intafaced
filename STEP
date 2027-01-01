@@ -1,3 +1,3 @@
 const base = new URL(page.url()).origin;
-const main = () => page.evaluate(() => { const m = document.querySelector('main') ?? document.body; return m.innerText.replace(/\n+/g,' | ').slice(0,5200); });
-for (const r of ['/money/activity','/money/pnl','/trade/journal','/notifications','/agents','/lab','/uc/account','/uc/safe','/uc/safe/api-keys','/uc/safe/compromised','/help','/replay','/money/move?do=send','/money/move?do=withdraw','/fees']) { try { await page.goto(base + r); await page.waitForTimeout(2800); print(`\n##### ${r} -> ${page.url()}\n` + await main()); } catch (e) { print(r+' '+e.message.slice(0,200)); } }
+const main = () => page.evaluate(() => document.body.innerText.replace(/\n+/g,' | ').replace(/^.*?\| Desk \| /,'').slice(0,7500));
+for (const r of ['/agents','/agents/new','/lab','/uc/account','/uc/safe','/uc/safe/api-keys','/uc/safe/compromised','/fees']) { try { await page.goto(base + r); await page.waitForTimeout(7000); print(`\n##### ${r} -> ${page.url()}\n` + await main()); } catch (e) { print(r+' '+e.message.slice(0,200)); } }
