@@ -1,5 +1,4 @@
-const cdp = await page.context().newCDPSession(page); await cdp.send('WebAuthn.enable').catch(()=>{});
-await page.getByLabel('Email, phone or handle').fill('trader_9c5714f4fcfa');
-await page.getByRole('button',{name:'Passkey'}).click(); await page.waitForTimeout(12000);
+const b = await page.locator('body').innerText();
+const i = b.indexOf('Unfreeze account'), j = b.indexOf('Sign-in methods');
 await t.snap('l-frozen-account');
-return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,3200)+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,700);
+return b.slice(i, j>i? j : i+3000) + '\n== MATCHES ' + JSON.stringify(b.match(/[^\n]*(wallet we made|send money in|network without us|Weekly calls|card|bill|payday|\$15)[^\n]*/gi));
