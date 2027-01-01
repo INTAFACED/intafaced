@@ -1,7 +1,6 @@
 const pg = P.page;
-await pg.goto(APP + '/home'); await pg.waitForTimeout(5000);
-await pg.getByRole('button', { name: 'Your account' }).first().click(); await pg.waitForTimeout(5000);
-await pg.getByRole('button', { name: 'All of it' }).last().click(); await pg.waitForTimeout(5000);
-await P.snap('news-after-recovery');
-const titles = (await sheet(P, 'What happened\n')).split('\n').filter((l) => /^(Main|Everyday|Withdrawal|Protected|Friends|Heir|Your|Someone|Somebody|New|A |The |Claim|Account|Daily|Signed)/.test(l));
-return { titles };
+await pg.goto(APP + '/uc/account?kept=protect'); await pg.waitForTimeout(8000);
+await pg.getByRole('button', { name: /^Heir / }).last().click(); await pg.waitForTimeout(3000);
+const btns = (await pg.getByRole('button').filter({ visible: true }).allInnerTexts()).slice(-14).map((x) => x.replace(/\n/g, ' ').slice(0, 50));
+const s = (await sheet(P, 'Heir\n')).slice(0, 600);
+return { btns, s };
