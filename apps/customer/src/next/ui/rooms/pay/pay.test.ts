@@ -158,7 +158,8 @@ describe('the line of the Pay room', () => {
   });
   it('knows an account at a bank when it sees one, and pays nobody with it', () => {
     for (const account of ['UK 00-00-00 00000001', 'US 021000021 12345', 'ID 014 1234567890'])
-      expect(meant(account)).toEqual({ is: 'bank' });
+      expect(meant(account)).toMatchObject({ is: 'bank' });
+    expect(meant('UK 00-00-00 00000001')).toMatchObject({ text: 'Account: 00000001\nBank code: 000000' });
     for (const half of ['GB00 0000', 'US 021000021', 'US 121000358', 'ID 014', 'DE89 3704 0044']) expect(meant(half).is).toBe('unknown');
     expect(meant('id 40')).toMatchObject({ is: 'people', asked: { names: ['id'], amount: '40' } });
   });
