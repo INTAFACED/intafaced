@@ -2519,4 +2519,7 @@ export default {
   'Close your {coin} short': 'Cerrar tu short de {coin}',
   '{heading} · Stop entry': '{heading} · Entrada stop',
   '{heading} · Spread order': '{heading} · Orden repartida',
+  'How much {coin} your own wallet holds isn’t known until you show that it’s yours.':
+    'No se sabe cuánto {coin} tiene tu propia billetera hasta que demuestres que es tuya.',
+  'Press Buy, then “From my wallet”.': 'Pulsa Comprar y luego “Desde mi billetera”.',
 };
