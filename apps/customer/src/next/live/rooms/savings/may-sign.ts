@@ -40,7 +40,7 @@ const DAY = 86_400;
 const LONGEST_PLAN = 400 * DAY,
   LONGEST_PERMIT = 2 * 3_600;
 const same = (a: string | undefined, b: string | undefined): boolean => !!a && a.toLowerCase() === b?.toLowerCase();
-const OTHER = 'What has to be signed is something else than you read. Nothing was signed.';
+const OTHER = 'The request doesn’t match what you reviewed. Nothing was signed.';
 
 /** This kind and no other, on the practice network, with its fields and no more. */
 function is(kind: keyof typeof KINDS, { domain, types, primaryType, message }: Words): boolean {
@@ -80,12 +80,12 @@ export async function wrongPlan(all: readonly ToSign[], plan: SavingsPlan, read:
     now = Math.floor(Date.now() / 1000);
   if (!words || all.length !== (dollars && shares ? 3 : 1) || !is('SavingsPlan', words) || !isOurs(words, at)) return OTHER;
   const m = words.message;
-  if (!same(m['person'], read.person)) return 'This is for another wallet than the one that is open here. Open that one, and try it again.';
+  if (!same(m['person'], read.person)) return 'This request is for another wallet. Open that wallet and try again.';
   if (m['keep'] !== String(units(read.keep)) || m['most'] !== String(units(read.most)))
-    return 'What has to be signed has other amounts than you read. Nothing was signed.';
+    return 'The amounts don’t match what you reviewed. Nothing was signed.';
   const ends = Number(m['endsAt']);
   if (ends * 1000 !== Date.parse(plan.until) || ends > now + LONGEST_PLAN)
-    return 'What has to be signed holds for longer than you read. Nothing was signed.';
+    return 'The approval lasts longer than you reviewed. Nothing was signed.';
   if (!dollars || !shares) return null;
   const fits = [dollars, shares].every(
     (one) =>

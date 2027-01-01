@@ -10,7 +10,7 @@ import { add, compare, dec, str, sub, ZERO } from './amounts';
 import { isCoin, judgeCoin } from './coin';
 import { freed } from './aside';
 import { dollarsIn, freeAfter, positionIn, withMoreFree, type Facts } from './facts';
-import { attachedExits, exitsOf, isExit, kindOf, orderFill } from './guards';
+import { attachedExits, exitsOf, exitsOnceIn, isExit, kindOf, orderFill, waitsToEnter } from './guards';
 import { owes } from './keep';
 import { cancelStep, CHANGED, first, newDraft, no, plan, same, sameBehind, unchanged, type Planned, type Step } from './plan';
 import { blank, judgeClose, judgeOpen, type Found, type OpenOrder } from './rules';
@@ -23,6 +23,11 @@ const GONE: Refusal = { refused: 'next.no_such_order', words: 'That order is no 
 
 export const orderIn = (f: Pick<Facts, 'orders'>, id: string): VenueOrder | null =>
   f.orders.find((o) => o.venueClientOrderId === id || o.venueOrderId === id) ?? null;
+
+const UNREAD_EXITS = no(
+  'next.stop_not_together',
+  "What is to protect this order once it fills can't be read right now, so nothing is changed.",
+);
 
 /** The account as if this order had never been placed: the margin the exchange keeps for it is free. */
 export function withoutIt(f: Facts, order: VenueOrder): Facts {
@@ -49,7 +54,10 @@ export function planChange(draft: Change, f: Facts): Planned {
   const id = order.venueClientOrderId;
   if (!id) return no('next.order_not_ours', "This order wasn't placed here, so it can't be changed here. Cancel it and place a new one.");
   if (order.trigger && isExit(order)) return moveExit(draft, order, f);
-  if (order.trigger) return no('next.not_here', 'This order waits for its price. Cancel it and place it again with the price you want.');
+  if (waitsToEnter(order)) return moveEntry(draft, order, f);
+  /** Its price came, and it rests at its limit since. Our service sets its stop and its target, and the exchange holds none of them yet. */
+  const fired = order.trigger !== null && order.trigger !== undefined;
+  if (fired && f.owed === null) return UNREAD_EXITS;
   if (order.type !== 'limit') return no('next.not_here', 'Only a limit order can be changed.');
   const [filled, total] = [dec(order.filled) ?? ZERO, dec(order.amount) ?? ZERO];
   const price = draft.price ?? order.price;
@@ -63,7 +71,14 @@ export function planChange(draft: Change, f: Facts): Planned {
   const samePrice = compare(dec(price) ?? ZERO, dec(order.price)!) === 0;
   if (samePrice && size === total) return no('next.no_change', 'That is how it already is.');
 
-  const exits = attachedExits(f, id);
+  const exits = fired
+    ? exitsOnceIn(f.owed ?? [], id).map(({ kind, triggerPrice }): VenueOrder => ({
+        ...order,
+        reduceOnly: true,
+        waitsForEntry: true,
+        trigger: { ...order.trigger!, role: kind, price: triggerPrice },
+      }))
+    : attachedExits(f, id);
   if (exits.some((o) => !o.waitsForEntry))
     return no(
       'next.stop_not_together',
@@ -128,7 +143,7 @@ export function planChange(draft: Change, f: Facts): Planned {
       replaces: { id, filled: orderFill(order) },
     },
     // Only where a part fills while the old one is on its way out: the exchange drops the stop and the target of that part with it.
-    ...legs
+    ...(fired ? [] : legs)
       .filter(([, , , part]) => part === undefined)
       .map(
         ([role, at]) =>
@@ -194,6 +209,67 @@ export function planChange(draft: Change, f: Facts): Planned {
         if (moved || (order.reduceOnly || isCoin(f) ? !same(was, is) : !unchanged(f, now, true) || !sameBehind(was, is))) return CHANGED;
         const later = planChange(draft, now);
         return later.ok ? null : later.refusal;
+      },
+    },
+  };
+}
+
+/**
+ * An entry that waits at the exchange for its price, at another one or for another size. It is placed anew by all rules of such an entry, with the stop and the
+ * target our service was to set. `draft.price` is the price it waits for; a limit keeps its distance from it.
+ */
+function moveEntry(draft: Change, order: VenueOrder, f: Facts): Planned {
+  const coin = coinOf(f.market.symbol);
+  const id = order.venueClientOrderId!;
+  if (f.owed === null) return UNREAD_EXITS;
+  const was = order.trigger!.price;
+  const [to, size] = [canonical(draft.price ?? was), canonical(draft.size ?? order.amount)];
+  const moved = sub(dec(to) ?? ZERO, dec(was)!);
+  if (moved === ZERO && compare(dec(size) ?? ZERO, dec(order.amount)!) === 0) return no('next.no_change', 'That is how it already is.');
+  const exits = exitsOnceIn(f.owed, id);
+  const at = (kind: 'stop_loss' | 'take_profit') => exits.find((one) => one.kind === kind)?.triggerPrice ?? 'none';
+  const open = {
+    do: 'open',
+    market: f.market.symbol,
+    side: order.side === 'buy' ? 'long' : 'short',
+    size: { in: 'base', amount: size },
+    when: to,
+    kind: order.type === 'limit' ? 'limit' : 'market',
+    ...(order.type === 'limit' ? { price: str(add(dec(order.price)!, moved)) } : {}),
+    stop: at('stop_loss'),
+    target: at('take_profit'),
+  } as const;
+  const fresh = plan(open, withoutIt(f, order));
+  if (!fresh.ok) return fresh;
+  const { ending: _ending, ...made } = fresh.plan;
+  const says = [
+    ...(moved === ZERO ? [] : [`from ${shown(was)} to ${shown(to)}`]),
+    ...(size === canonical(order.amount) ? [] : [`from ${shown(order.amount)} to ${shown(size)} ${coin}`]),
+  ].join(', and ');
+  const words = `Change your ${coin} order that waits for its price: ${says}. ${made.words} The old order is cancelled first, then the new one is placed.`;
+  return {
+    ok: true,
+    plan: {
+      ...made,
+      words,
+      steps: [
+        { ...cancelStep(f, [id], `The old order at ${shown(was)} is cancelled.`, false), mustCancel: true },
+        ...made.steps.map((step): Step =>
+          step.do === 'order'
+            ? {
+                ...step,
+                without: "The new order wasn't placed.",
+                intent: { ...step.intent, clientOrderKey: keys.replacement(f.owner, f.market.symbol, newDraft()) },
+                replaces: { id, filled: orderFill(order) },
+              }
+            : step,
+        ),
+      ],
+      again: (now) => {
+        const there = orderIn(now, id);
+        if (!there) return GONE;
+        if (!waitsToEnter(there) || dec(there.trigger!.price) !== dec(was) || dec(there.amount) !== dec(order.amount)) return CHANGED;
+        return made.again(withoutIt(now, there));
       },
     },
   };

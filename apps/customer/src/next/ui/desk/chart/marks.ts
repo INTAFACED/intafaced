@@ -31,6 +31,8 @@ export interface Mark {
   end?: 'from' | 'to';
   /** Can be taken back with one press: an order, an alert. */
   gone?: 'order' | 'alert' | 'wait';
+  /** The price a thumb points at: it leads as the last one does, and says that it can be pulled. */
+  thumb?: true;
   /** The length of the candle whose close it waits for. */
   closes?: string;
   id?: string;
@@ -155,11 +157,11 @@ export function marksOf(m: Mine): Mark[] {
       id: o.id,
       kind: 'order',
       value,
-      name: (o.side === 'buy' ? 'Buy' : 'Sell') + (waits ? ' if' : ''),
+      name: (o.side === 'buy' ? 'Buy' : 'Sell') + (waits ? (o.side === 'buy' ? ' above' : ' below') : ''),
       extra: m.size(left),
       ink: o.side === 'buy' ? 'up' : 'down',
       firm: !waits,
-      drag: o.kind === 'limit',
+      drag: o.kind === 'limit' || (waits && !o.closesOnly),
       gone: 'order',
     });
     for (const kind of ['stop', 'target'] as const) {
@@ -191,7 +193,7 @@ export function marksOf(m: Mine): Mark[] {
           ...(h.preview.size ? { extra: m.size(h.preview.size) } : {}),
           ink: 'draft',
           firm: false,
-          drag: h.draft.when === undefined,
+          drag: true,
         });
     }
     const stands = (kind: 'stop' | 'target', at: Dec) => p?.[kind] && cmp(p[kind].trigger, at) === 0;

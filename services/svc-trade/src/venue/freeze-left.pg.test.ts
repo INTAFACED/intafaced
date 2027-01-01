@@ -135,12 +135,14 @@ describe('what a freeze leaves standing, on Postgres', () => {
           status: 'armed',
           firedAt: null,
           createdAt: later(-60),
+          termsAt: later(-60),
           ...over,
         };
         await coins.createOnce(row);
         await ends((cancelReason) => coins.move(id, row.status, 'cancelled', FROZEN, { cancelReason }), reason);
         return id;
       },
+      moveStop: (id: string, price: string, at: Date) => coins.reprice(id, 'armed', a(price), null, at),
       async tradeStop(over: Partial<EngineProtection> = {}, reason: string | null = 'account_frozen') {
         const id = randomUUID();
         await trades.createOnce({
@@ -181,9 +183,29 @@ describe('what a freeze leaves standing, on Postgres', () => {
         { id: coin, account, symbol: 'SOL-USDC', holds: 'coin', size: '2', price: '90', entryPrice: null, endedAt },
       ],
       orders: [],
+      keeps: [],
       unread: [],
       asOf: later(5).toISOString(),
     });
+  });
+
+  // Catches: a stop that goes on in a freeze and is kept from its owner, or one said to go on that the freeze ends: too new, moved since, or a pair that still waits.
+  it('names the stops on a coin that go on, and no other', async () => {
+    const w = world({ main: { coins: { SOL: '3' } } });
+    const DAY = 24 * 60;
+    const old = { createdAt: later(-3 * DAY), termsAt: later(-3 * DAY) };
+    const goesOn = await w.coinStop({ ...old, limitPrice: a('80'), kind: 'stop_limit', status: 'open' }, null);
+    const moved = await w.coinStop(old, null);
+    expect(await w.moveStop(moved, '85', later(-60))).toBe(true);
+    await w.coinStop(
+      { ...old, kind: 'bracket', side: 'buy', entryPrice: a('100'), entryTif: 'GTC', takeProfitPrice: a('120'), status: 'entry' },
+      null,
+    );
+    await w.tradeStop({ createdAt: old.createdAt }, null);
+    await w.coinStop(old);
+    const { keeps } = venueFreezeLeftSchema.parse(await w.left());
+    const account = { venueId: VENUE, owner: w.owner, subAccount: null };
+    expect(keeps).toEqual([{ id: goesOn, account, symbol: 'SOL-USDC', size: '2', price: '90' }]);
   });
 
   // Catches: an alarm about a stop that protects nothing any more, or never did.

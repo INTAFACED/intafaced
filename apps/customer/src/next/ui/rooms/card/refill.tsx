@@ -1,6 +1,7 @@
 /** What was missing in Spending at a shop, brought there in one press: from the wallet, which takes nothing for it, or else from trading, and from there only what no open trade needs. */
+import { noLess } from '../../../base/cents.ts';
 import type { JSX } from 'react';
-import { add, cmp, round, sub } from '../../../base/dec.ts';
+import { add, cmp, sub } from '../../../base/dec.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Move } from '../../../plug/money.ts';
 import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
@@ -39,19 +40,19 @@ export function useRefill(price: Dec, has: Dec | null): Refill {
       is: 'coming',
       words:
         coming.state === 'asking'
-          ? 'We are finding out whether your money arrived. Don’t bring it a second time.'
-          : `${coming.arrives === null ? 'Your money' : cash(coming.arrives)} is on its way${from ? ` from ${from}` : ''}. Try again once it is in Spending.`,
+          ? 'Checking whether your transfer arrived. Don’t send it again.'
+          : `${coming.arrives === null ? 'Your transfer' : cash(coming.arrives)} is on its way${from ? ` from ${from}` : ''}. Try again once it is in Spending.`,
       page: { k: 'move', id: coming.id },
     };
   }
   const lack = sub(price, has);
   for (const [from, name] of FROM) {
     const move = (amount: Dec) => ({ do: 'move', asset: 'USDC', amount, from, to: 'spending' }) as const,
-      all = round(add(lack, money.preview(move(lack)).fee ?? '0'), 2, 'ceil');
+      all = noLess(add(lack, money.preview(move(lack)).fee ?? '0'));
     if (money.preview(move(all)).problems.some((one) => one.weight === 'stops')) continue;
     // Trading only gives what leaves every open trade its way to its stop.
     if (from === 'trading' && !spend?.mayLeave(all)) continue;
-    return { is: 'can', words: `Bring ${brief(all)} from ${name}`, page: { k: 'shift', from, to: 'spending', amount: all } };
+    return { is: 'can', words: `Transfer ${brief(all)} from ${name}`, page: { k: 'shift', from, to: 'spending', amount: all } };
   }
   return null;
 }
@@ -60,7 +61,7 @@ export function RefillPress({ refill, goes, add: more }: { refill: Refill; goes(
   if (refill?.is === 'there') return null;
   return (
     <button type="button" className="m-copy" onClick={() => (refill ? goes(refill.page) : more())}>
-      {refill === null ? 'Add money' : refill.is === 'coming' ? 'See it on its way' : refill.words}
+      {refill === null ? 'Add money' : refill.is === 'coming' ? 'View transfer' : refill.words}
     </button>
   );
 }

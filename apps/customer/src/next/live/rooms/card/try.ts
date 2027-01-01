@@ -46,7 +46,7 @@ export function trial({ api, userId, moved }: Pick<CheckoutDeps, 'api' | 'userId
     passPrice: bookPrice,
     async shopPass(cardId: string, action: 'open' | 'pay' | 'back' | 'read') {
       const user = userId.read();
-      const failed = () => new Error('The shop hasn’t confirmed. Check this receipt again.');
+      const failed = () => new Error('The merchant hasn’t confirmed. Check this receipt again.');
       if (!user || !(await tillReady()) || userId.read() !== user) throw failed();
       const terms = bookBill(user);
       const result =

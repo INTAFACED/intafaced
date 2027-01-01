@@ -3,9 +3,10 @@ import { workingSpread } from '../../../base/spread';
 import { trailShown } from '../../../base/trail.ts';
 import { guestTitle } from './guest-title';
 import { madeInCents } from '../../../base/total.ts';
-import { coverAll, coverOf } from '../../../base/cover.ts';
+import { coverAll, coverOf, unsureSays } from '../../../base/cover.ts';
 import { stopNoun } from '../../../base/stop-words.ts';
 import { cmp } from '../../../base/dec';
+import { stopEntry } from '../../../base/distance.ts';
 import { listed } from '../../../base/keys';
 import { usePart } from '../../../base/use-live';
 import { useStopKeys, useStopMove } from './StopKeys';
@@ -155,17 +156,20 @@ const PositionRow = memo(function PositionRow({
         <td>
           <button
             disabled={watching}
-            className={old ? 'past' : !stop.full && !stop.all && p.replayAt === undefined ? 'warn' : ''}
+            className={old ? 'past' : (stop.unsure || (!stop.full && !stop.all)) && p.replayAt === undefined ? 'warn' : ''}
             title={
               old
                 ? 'Not checked'
                 : !stop.full && stop.status === 'After liquidation'
                   ? 'Liquidation comes before this stop'
-                  : `Edit exits · ${listed(stopKeys.key)} to move stop`
+                  : stop.unsure
+                    ? 'This stop may not hold: ' + unsureSays({ is: 'unsure', at: '', why: stop.unsure }, 'stop')
+                    : `Edit exits · ${listed(stopKeys.key)} to move stop`
             }
             aria-label={'Edit ' + base(r.market) + ' exits'}
             onClick={() => popup({ edit: r })}
           >
+            {stop.unsure && 'Unsure '}
             {stop.full
               ? price(stop.trigger, m) + (r.stop?.trail ? ` trails ${trailShown(r.stop.trail, (x) => price(x, m))}` : '')
               : stop.status === 'After liquidation'
@@ -259,7 +263,7 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
       </td>
       <td className={r.side === 'buy' ? 'pos' : 'neg'}>{r.side === 'buy' ? '▲ Buy' : '▼ Sell'}</td>
       <td className="capitalize">
-        {r.role === 'entry' && r.kind === 'stop' ? 'Entry trigger' : r.kind}
+        {stopEntry(r) ? 'Stop entry' : r.kind}
         {r.waitsFor ? ' · Waiting' : ''}
       </td>
       <td>
@@ -280,7 +284,11 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
       {watching && r.undated ? null : <td title={ref || undefined}>{r.undated ? 'Unknown' : doneAt(r.at)}</td>}
       <td>
         {!watching && (
-          <Tool name="close" label={'Cancel ' + base(r.market) + ' ' + r.kind} click={() => review({ do: 'cancel', orders: [r.id] })} />
+          <Tool
+            name="close"
+            label={'Cancel ' + base(r.market) + ' ' + (stopEntry(r) ? 'stop entry' : r.kind)}
+            click={() => review({ do: 'cancel', orders: [r.id] })}
+          />
         )}
       </td>
     </tr>

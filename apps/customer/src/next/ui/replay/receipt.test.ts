@@ -8,7 +8,8 @@ import type {
   ReplayScenarioPublic,
   ReplayStepMarks,
 } from '../../plug/replay';
-import { cents, displayedChange, fillTotals, marketRows, receiptView, stepBreakdown, visibleStepMarkets } from './receipt';
+import { nearest } from '../../base/cents.ts';
+import { displayedChange, fillTotals, marketRows, receiptView, stepBreakdown, visibleStepMarkets } from './receipt';
 
 // A one-cent chart mismatch and a one-cent public rebate mismatch both appeared on the recorded walkthrough.
 it('subtracts the same displayed balances on the chart and labels the cent left by a rebate', () => {
@@ -314,8 +315,8 @@ it('reconciles every race step across visible markets, hidden rollup, fees and r
     for (const s of specs) {
       const row = bd.markets.find((m) => m.symbol === s.symbol)!;
       const mark = add(s.mark0, s.moves[step]!);
-      const expectedA = cents(mul(s.size, s.side === 'long' ? sub(mark, s.mark0) : sub(s.mark0, mark), 'half-up'));
-      const expectedB = cents(mul(s.size, s.side === 'long' ? sub(s.closePx, s.mark0) : sub(s.mark0, s.closePx), 'half-up'));
+      const expectedA = nearest(mul(s.size, s.side === 'long' ? sub(mark, s.mark0) : sub(s.mark0, mark), 'half-up'));
+      const expectedB = nearest(mul(s.size, s.side === 'long' ? sub(s.closePx, s.mark0) : sub(s.mark0, s.closePx), 'half-up'));
       expect(row.a).toBe(expectedA);
       expect(row.b).toBe(expectedB);
       expect(row.diff).toBe(sub(expectedB, expectedA));

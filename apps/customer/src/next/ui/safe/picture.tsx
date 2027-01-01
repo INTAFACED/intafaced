@@ -302,7 +302,7 @@ function Stop({ r, ink, act }: { r: PictureRow; ink: Ink; act: string | null }):
           <small>{ink.far(r.away)}</small>
         )
       ) : (
-        <strong>{r.cover === 'part' ? 'for a part' : 'too late'}</strong>
+        <strong>{r.cover === 'part' ? 'for a part' : r.cover === 'unsure' ? 'may not hold' : 'too late'}</strong>
       )}
     </>
   );

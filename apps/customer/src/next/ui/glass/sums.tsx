@@ -4,6 +4,7 @@ import { isUnread } from '../columns/can.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { add, neg, round, sign, sub } from '../../base/dec.ts';
+import { goesItself } from '../../base/distance.ts';
 import { AHEAD_FOOT, STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
 import { draftExitSide } from '../../base/stop-words.ts';
 import { useAge } from '../../base/prices.ts';
@@ -92,6 +93,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
     b = about ? baseOf(plug, about) : '',
     what = draft.do,
     /** It waits at a price of theirs. */ own = what === 'change order' || ('kind' in draft && draft.kind === 'limit'),
+    waitsFor = draft.do === 'open' ? (draft.when ?? null) : null,
     stop = stopOf(v),
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
@@ -104,6 +106,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
   return (
     <>
       {trouble ? <p className="a-words warn">{plain(trouble.words)}</p> : null}
+      {waitsFor && !trouble ? <p className="a-words">{goesItself(draft.do === 'open' && draft.side === 'long')}</p> : null}
       <dl className="a-sum">
         {v.size && what !== 'protect' ? (
           <Pair name="Size">
@@ -116,7 +119,9 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
           </Pair>
         ) : null}
         {v.value && what !== 'protect' ? <Pair name="Worth">{cash(v.value)}</Pair> : null}
-        {v.price && what !== 'protect' ? (
+        {waitsFor ? <Pair name="Trigger price">{priced(m, waitsFor)}</Pair> : null}
+        {waitsFor && own && 'price' in draft && draft.price ? <Pair name="Limit price">{priced(m, draft.price)}</Pair> : null}
+        {v.price && what !== 'protect' && !waitsFor ? (
           <Pair name={own ? 'Your price' : 'Price now'} dated={own ? undefined : about}>
             {priced(m, v.price)}
           </Pair>

@@ -288,7 +288,6 @@ const EVERY_ROOM = [
     connections: 3,
     heapMb: 384,
     reaches: [],
-    waitsOnBeta: 'it moves money, and has to pass on a test machine first',
     settings: {
       // As people-pay: the only one that may stand on a chain of this machine.
       APP_ENV: 'dev',
@@ -356,7 +355,7 @@ const EVERY_ROOM = [
   {
     name: 'onchain',
     is: 'On-chain orders',
-    // On the beta with test money since its repairs were checked (project-state decision PR #5925).
+    // On the beta with test money since its repairs were checked (project-state decision PRs #5925 and #6078).
     edge: 'ONCHAIN_DESK_URL',
     port: 4039,
     service: 'svc-onchain-desk',
@@ -497,14 +496,15 @@ export const PARTS = Object.freeze([
     // The contract is put on that chain by `ensureAccountKeeper` in services/svc-protocol/scripts/seed-test-chain.ts, with waits of one to three
     // minutes, so that a whole bad day fits into ten. The page says that they are shorter than for real.
     switch: 'LOCAL_STACK_PROTECTED_ACCOUNT',
-    waitsOnBeta: 'it moves money, and has to pass on a test machine first',
+    // On the beta with test money since its repairs were checked (project-state decision PRs #5925 and #6078).
+    // Only a wallet that we made with somebody begins here. Our service refuses one that they brought, and the room says that it comes later.
   },
   {
     name: 'ideas-alone',
     is: 'A tested idea that trades by itself',
     service: 'svc-trade',
     // Read by tooling/scripts/local-stack-services/trade.mjs. It trades on the practice exchange, with practice money. On the beta since its
-    // repairs were checked (project-state decision PR #5925).
+    // repairs were checked (project-state decision PRs #5925 and #6078).
     switch: 'LOCAL_STACK_STRATEGY_RUNS',
   },
 ]);

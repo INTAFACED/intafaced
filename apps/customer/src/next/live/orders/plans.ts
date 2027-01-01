@@ -4,7 +4,7 @@
  */
 import type { VenueOrder, VenuePosition, VenueUp } from '../../../features/trade/plain';
 import type { Draft, Outcome, Preview, Problem } from '../../plug';
-import { roundScaled } from '../../../data/decimal';
+import { percentOf } from '../../base/cents.ts';
 import { add, dec, SCALE, str, times, ZERO, type Scaled } from './amounts';
 import { kept, once, partOf } from './aside';
 import { ofCoin } from './coin-kind';
@@ -153,7 +153,7 @@ const opensOne = (o: VenueOrder): boolean => !o.reduceOnly && !tradesCoins(o.sym
 function leaves(others: readonly VenueOrder[]): readonly string[] {
   const [first] = others;
   if (!first) return [];
-  const at = first.price ?? first.trigger?.price;
+  const at = first.trigger?.price ?? first.price;
   return [
     others.length === 1
       ? `Your order to ${first.side} ${coinOf(first.symbol)}${at ? ` at ${shown(at)}` : ''} stays, and can open a new position.`
@@ -175,7 +175,7 @@ export function together(
   const guarding = draft.do === 'protect all';
   const shareScaled = closing && draft.share !== undefined ? dec(draft.share) : null;
   const partial = shareScaled !== null && shareScaled < SCALE;
-  const partLabel = partial ? (shareScaled === SCALE / 2n ? 'half of ' : `${shown(str(roundScaled(shareScaled * 100n, 2)))}% of `) : '';
+  const partLabel = partial ? (shareScaled === SCALE / 2n ? 'half of ' : `${shown(percentOf(str(shareScaled), 'half-up'))}% of `) : '';
   const first = plans[0];
   if (!first)
     return refusal(turned[0]?.why.refused ?? 'next.failed', turned.map((one) => `${coinOf(one.market)}: ${one.why.words}`).join(' '));

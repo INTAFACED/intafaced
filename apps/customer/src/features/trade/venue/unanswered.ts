@@ -63,7 +63,9 @@ const toldSchema = z.object({
       side: z.enum(['buy', 'sell']),
       amount: z.string(),
       price: z.string(),
-      trigger: z.object({ role: z.string(), price: z.string() }).optional(),
+      trigger: z
+        .object({ role: z.string(), price: z.string(), /** It gets in there, and ends nothing. */ enters: z.literal(true).optional() })
+        .optional(),
       unsent: z.string(),
     })
     .optional(),

@@ -28,6 +28,7 @@ import {
   venueProfitLockReady,
   venueExitFailed,
   venueUrgentNotice,
+  venueUnwatched,
   strategyPermissionEnds,
   strategyRunEnded,
   venueAutoTopUpEnded,
@@ -71,7 +72,7 @@ const VENUE_DEPOSIT_KIND = 'trade.venue.deposit';
 const VENUE_DEPOSIT_AMOUNT = /^(?!0+(?:\.0+)?$)\d+(?:\.\d+)?$/;
 
 function urgentNoticeTitleKey(payload: PayloadOf<'venueUrgentNotice'>): string {
-  if (payload.danger === 'forced_close') return 'notify.trade.urgent.forced_close.title';
+  if (payload.danger === 'forced_close') return `notify.trade.urgent.forced_close.title${payload.worse ? '_nearer' : ''}`;
   return `notify.trade.urgent.${payload.danger}.title_${payload.side}`;
 }
 
@@ -961,6 +962,7 @@ export async function subscribeNotificationEvents(
             marketId: payload.symbol,
             side: payload.side,
             price: payload.price,
+            ...(payload.priceStep ? { priceStep: payload.priceStep } : {}),
             qty: payload.amount,
             ...(exit ? { exit: exit.as } : {}),
             ...(exit?.trigger ? { trigger: exit.trigger } : {}),
@@ -1002,6 +1004,7 @@ export async function subscribeNotificationEvents(
           venueRiskAlerted,
           venueExitFailed,
           venueUrgentNotice,
+          venueUnwatched,
           strategyRunEnded,
           strategyPermissionEnds,
           venueAutoTopUpEnded,
@@ -1161,6 +1164,27 @@ export async function subscribeNotificationEvents(
   );
 
   pendingAttachments.push(
+    attach(bus, 'venueUnwatched', venueUnwatched.subject, 'notify-venue-unwatched', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'trade.urgent.unwatched',
+          titleKey: 'notify.trade.urgent.unwatched.title',
+          bodyKey: 'notify.trade.urgent.unwatched.body',
+          params: { minutes: payload.minutes, since: payload.since },
+          href: '/trade/futures',
+          severity: 'action',
+          sourceSubject: venueUnwatched.subject,
+          sourceIdempotencyKey: payload.noticeKey,
+          outOfApp: true,
+          askedChannels: ['push'],
+          onlyAsked: true,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
     attach(bus, 'venueUrgentNotice', venueUrgentNotice.subject, 'notify-venue-urgent-notice', async (payload) => {
       const titleKey = urgentNoticeTitleKey(payload);
       const bodyKey = urgentNoticeBodyKey(payload);
@@ -1176,6 +1200,7 @@ export async function subscribeNotificationEvents(
             side: payload.side,
             ...(payload.cost !== null ? { cost: payload.cost } : {}),
             ...(payload.distancePct !== null ? { distancePct: payload.distancePct } : {}),
+            ...(payload.worse ? { worse: payload.worse } : {}),
             ...(payload.coveredShare !== null ? { coveredShare: payload.coveredShare } : {}),
           },
           href: `/trade/futures?symbol=${encodeURIComponent(payload.symbol)}&stop=1`,

@@ -1,3 +1,4 @@
+import { noBetter, usd } from '../../base/cents.ts';
 import { orderEditProblem } from '../../base/order-edit.ts';
 import { moveTitle } from '../../base/command/words.ts';
 import { aboutSize } from '../../base/about-size.ts';
@@ -88,10 +89,9 @@ import { toldOf, type Told } from './told';
 import { useHeard } from '../columns/left.ts';
 import { Field, Leverage } from './look';
 import { missingSays, worthName } from '../../base/aside';
-import { add, cmp, min, mul, round, sub, toPixel } from '../../base/dec';
+import { add, cmp, min, mul, sub, toPixel } from '../../base/dec';
 import { whatGoes } from '../../base/reviews';
 import { dollars, noLess, shownOpenSums, shownShort, type ShownOpenSums } from '../../base/dollars';
-import { money } from '../../base/format';
 import { asMeant, stopPrice, valid } from './parts/plan';
 import { goodUntil } from '../../base/good-until.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
@@ -156,7 +156,7 @@ function exitsOf({ market, stop, target, trail, targets }: Extract<Draft, { do: 
 /** Keep the instrument type in both the heading and the last action, even when the ticker is identical. */
 const sortOf = (d: Draft, markets: readonly Market[] | undefined): string => {
   const kind = d.do === 'open' ? markets?.find((m) => m.id === d.market)?.kind : undefined;
-  return kind === 'perp' ? ' futures' : kind === 'spot' ? ' spot' : '';
+  return (kind === 'perp' ? ' futures' : kind === 'spot' ? ' spot' : '') + (d.do === 'open' && d.when ? ' stop entry' : '');
 };
 function headline(d: Draft, markets?: readonly Market[]) {
   if (d.do === 'move orders' && markets) {
@@ -258,7 +258,7 @@ function Details({ sealed, sums }: { sealed: Reviewed; sums: ShownOpenSums }) {
           <Pair name={d.kind === 'limit' ? 'Limit' : 'Market'}>
             {d.price && price(d.price)} {d.leverage && d.leverage + '×'} {d.marginMode}
           </Pair>
-          {d.when && <Pair name="Trigger">{price(d.when)}</Pair>}
+          {d.when && <Pair name="Trigger price">{price(d.when)}</Pair>}
           {d.lasts && (
             <Pair name="Fill">
               {typeof d.lasts === 'object'
@@ -764,7 +764,7 @@ function Confirm({
           <Pair name="Available">{v.before.free === null ? 'Unknown' : 'Known once done'}</Pair>
         ) : (
           cmp(shownShort(v.before).free!, sums.freeAfter!) !== 0 && (
-            <Pair name="Available">
+            <Pair name={d.do === 'open' && d.when ? 'Available once it fills' : 'Available'}>
               {gets(v.before.free)} → <b>{cash(sums.freeAfter)}</b>
             </Pair>
           )
@@ -1209,7 +1209,7 @@ function Receipt({
           ? 'Order filled'
           : rest
             ? d.when
-              ? 'Order placed · Waiting for trigger'
+              ? 'Stop entry placed · Waiting for trigger'
               : 'Order placed · Waiting to fill'
             : early
               ? 'Checking fill…'
@@ -1337,7 +1337,7 @@ function Receipt({
             ) : waiting ? (
               d.stop === 'none' && !sealed.preview.cover?.taken ? (
                 'Not requested'
-              ) : waitingStop ? (
+              ) : waitingStop || (d.do === 'open' && d.when && rest) ? (
                 'Awaiting fill'
               ) : early && !rest ? (
                 'Checking…'
@@ -1438,9 +1438,10 @@ function Receipt({
 }
 /** How much of what is still open one of its exits ends. */
 function ends(pos: Position, kind: 'stop' | 'target'): ReactNode {
-  const { status, full, all, trigger, none } = coverage(pos, kind);
+  const { status, full, all, trigger, none, unsure } = coverage(pos, kind);
   if (UNREAD.test(status)) return 'Checking';
   if (kind === 'stop' ? Boolean(none) : status === 'No take profit') return <span className={kind === 'stop' ? 'warn' : ''}>None</span>;
+  if (unsure) return <span className="warn">{trigger ? price(trigger) + ', ' : ''}may not hold</span>;
   if (full && trigger) return <span className="pos">{price(trigger)}, all of it</span>;
   if (all) return <span className="pos">{status}, all of it</span>;
   const part = /^Partial · (\S+)/.exec(status)?.[1];
@@ -2262,14 +2263,14 @@ export function EditMargin({ r }: { r: Position }) {
     after = valid(amount) && !v.problems.some((problem) => problem.weight === 'stops') ? own?.after : null,
     adding = change === 'add',
     shares = adding ? ['0.25'] : ['0.25', '0.5'],
-    maxText = own && '$' + money(round(own.most, 2, 'floor'));
+    maxText = own && usd(noBetter(own.most));
   if (max && own && valid(own.most) && own.most !== amount) write(own.most);
   const chip = (label: string, pick: string, title = cash(pick)) => (
     <button type="button" key={label} disabled={!valid(pick)} title={title} onClick={() => setAmount(pick, label === 'Max')}>
       {label}
     </button>
   );
-  const quick = (label: string, value: string) => own && chip(label, round(min(own.most, value), 2, 'floor'));
+  const quick = (label: string, value: string) => own && chip(label, noBetter(min(own.most, value)));
   return (
     <Card typed title={title}>
       <form
@@ -2627,7 +2628,7 @@ function EditOrder({ r }: { r: Order }) {
           countIn={(by) => follow(trailIn(by, trail, r.side === 'sell' ? 'long' : 'short', val(quote)?.mark, r.trigger))}
         />
       ) : (
-        <Field label="Price" step={m?.priceStep(valid(value) ? value : (r.price ?? r.trigger ?? '1'))} value={value} change={edit} />
+        <Field label="Price" step={m?.priceStep(valid(value) ? value : (r.trigger ?? r.price ?? '1'))} value={value} change={edit} />
       )}
       {r.kind === 'limit' && <Field step={m?.sizeStep} label="Size" value={size} change={set} />}
       <button

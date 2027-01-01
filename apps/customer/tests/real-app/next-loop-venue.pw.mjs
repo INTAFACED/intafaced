@@ -64,11 +64,14 @@ test('J-derivatives-25 #2 one reviewed move from Spending through the wallet to 
     return initial * 10n ** 12n + (wei * toUnits(eth.mark.value)) / toUnits('1');
   };
   const money = page.getByRole('region', { name: 'Everything you have', exact: true });
+  const spend = page.getByRole('region', { name: 'You can spend', exact: true });
   const parts = async () => {
     const value = await walletValue();
     await expect(money.locator('strong')).toHaveText(cash(free + value), wait);
     await expect(money.getByRole('button', { name: /^Spending/ })).toContainText(cash(toUnits(await partner())), wait);
-    await expect(money.getByRole('button', { name: /^Your wallet/ })).toContainText(cash(wholeCents(value)), wait);
+    // The parts come to the total above them, so this one is its worth to the nearest cent, and never more than that is promised: what can be spent is its dollars alone.
+    await expect(money.getByRole('button', { name: /^Your wallet/ }).getByText(/^\$/)).toHaveText(cash(value), wait);
+    await expect(spend).toContainText(`${cash(toUnits(await partner()))} in Spending, ${cash(initial * 10n ** 12n)} in your wallet`, wait);
   };
   await connect();
   await parts();

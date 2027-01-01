@@ -9,7 +9,9 @@ import { createPortal } from 'react-dom';
 import { UNSEEN } from '../../base/command/command.ts';
 import { Nearest } from '../../base/command/nearest.tsx';
 import { leadsThere } from '../../base/command/rows.ts';
+import { STOP_ENTRY } from '../../base/command/typed.ts';
 import type { Row, SoundAlike, State, VoiceHook } from '../../base/command/index.ts';
+import { goesItself } from '../../base/distance.ts';
 import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
 import { draftExitSide, stopAction } from '../../base/stop-words.ts';
 import { NOT_YET } from '../../base/known.ts';
@@ -259,7 +261,8 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
         (r) => r.thing.is === 'line' && r.off && (cmd.c.isSpoken() || (r.thing.said.parts.length === 0 && r.thing.said.next.length > 0)),
       ),
     told = tradeChoice || (clear && cmd.c.isSpoken()) ? null : asked(plug, text, clear, allRows[0]),
-    there = leadsThere(allRows[0]),
+    // "Buy stop btc 61000" is a new order, and no stop of a trade.
+    there = leadsThere(allRows[0]) || allRows[0]?.id === STOP_ENTRY,
     forms = told || clear || spokenLine || there ? [] : formsOf(plug, text),
     opens = new Set(forms.map((f) => JSON.stringify(f.page))),
     /** What the line itself found wrong with a number that was said. */ why =
@@ -865,7 +868,8 @@ function Answers({
                     {on!.soundAlike.label}
                   </button>
                 ) : null}
-                {move === null || (!home && !on!.sum) ? <small>{on!.note}</small> : null}
+                {/* The figures under a stop entry say all of it. */}
+                {(move === null || (!home && !on!.sum)) && on!.row?.id !== STOP_ENTRY ? <small>{on!.note}</small> : null}
                 {on!.verb === null ? null : (
                   <button type="button" className="main-do" onPointerDown={(e) => e.preventDefault()} onClick={() => take(on)}>
                     {move !== null ? (home ? 'Keep it so' : 'Close') : (on!.verb ?? 'Review')}
@@ -1152,6 +1156,7 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
   const v = plug.preview(draft),
     trouble = v.problems.find((p) => p.weight === 'stops') ?? v.problems[0],
     b = about ? baseOf(plug, about) : '',
+    waitsFor = draft.do === 'open' ? (draft.when ?? null) : null,
     stop = stopOf(v),
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
@@ -1165,6 +1170,7 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
         <h4>{title}</h4>
       </header>
       {trouble ? <p className="warn">{plain(trouble.words)}</p> : null}
+      {waitsFor && !trouble ? <p className="quiet">{goesItself(draft.do === 'open' && draft.side === 'long')}</p> : null}
       <dl className="rows">
         {v.size ? (
           <Pair name="Size">
@@ -1172,7 +1178,8 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
           </Pair>
         ) : null}
         {v.value ? <Pair name="Worth">{cash(v.value)}</Pair> : null}
-        {v.price ? (
+        {waitsFor ? <Pair name="Trigger price">{priced(m, waitsFor)}</Pair> : null}
+        {v.price && !waitsFor ? (
           <Pair name="Price now" dated={market}>
             {priced(m, v.price)}
           </Pair>

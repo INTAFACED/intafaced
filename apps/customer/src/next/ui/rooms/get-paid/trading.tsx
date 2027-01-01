@@ -28,38 +28,32 @@ export function TradingPage({ trading }: { trading: MyTrading }): JSX.Element {
           </button>
         </header>
         <div className="gr-sum">
-          <h2>How you trade</h2>
+          <h2>Trading record</h2>
         </div>
         {state === 'none' ? (
           <>
             <p className="rk-note">
-              What you made or lost with the wallet you trade with, for everybody who opens a link of yours. All of it, the bad months too,
-              and read again every week. You can take it off whenever you like.
+              Shows the profit or loss of your trading wallet to everyone who opens your links. It counts every trade, losing months too,
+              and updates weekly. You can hide it anytime.
             </p>
             {show(`Show ${shortOf(wallet ?? '')}`)}
-            <p className="rk-note">Your wallet signs that it’s yours. That moves nothing. For another wallet, open that one first.</p>
+            <p className="rk-note">Your wallet signs to prove it’s yours. No money moves. To show another wallet, open it first.</p>
           </>
         ) : null}
         {state === 'reading' ? (
           <p className="rk-note">
-            Reading everything that {shortOf(trading.address ?? '')} ever traded.{' '}
+            Reading the full trading history of {shortOf(trading.address ?? '')}.{' '}
             {trading.minutesLeft === null
-              ? 'A short history takes about half an hour, a long one some hours.'
+              ? 'This takes about half an hour, or several hours for a long history.'
               : `About ${trading.minutesLeft === 1 ? 'a minute' : `${trading.minutesLeft} minutes`} left.`}{' '}
             You can leave this page.
           </p>
         ) : null}
         {shown ? <Trades trading={shown} /> : null}
-        {shown && state === 'shown' && !says ? (
-          <p className="rk-note">Whoever opens a link of yours reads this. It is read again every week.</p>
-        ) : null}
+        {shown && state === 'shown' && !says ? <p className="rk-note">Visible to everyone who opens your links. Updated weekly.</p> : null}
         {says && state !== 'none' ? (
           <p className="rk-note">
-            {state === 'reading'
-              ? ''
-              : shown
-                ? 'The newest one couldn’t be checked, so this one stands a little longer. '
-                : 'Nothing of it is shown. '}
+            {state === 'reading' ? '' : shown ? 'The latest update couldn’t be verified, so this record stays for now. ' : 'Not shown. '}
             {says}
           </p>
         ) : null}
@@ -67,7 +61,7 @@ export function TradingPage({ trading }: { trading: MyTrading }): JSX.Element {
         {state === 'none' ? null : sure ? (
           <div className="gr-does">
             <button type="button" className="press quiet" disabled={busy} onClick={() => ask(false)}>
-              Leave it on
+              Keep visible
             </button>
             <button
               type="button"
@@ -75,12 +69,12 @@ export function TradingPage({ trading }: { trading: MyTrading }): JSX.Element {
               disabled={busy}
               onClick={() => void run(() => engine.hideTrading()).then(() => ask(false))}
             >
-              {busy ? 'One moment' : 'Take it off'}
+              {busy ? 'One moment' : 'Hide record'}
             </button>
           </div>
         ) : (
           <button type="button" className="press quiet" disabled={busy} onClick={() => ask(true)}>
-            Take it off my page
+            Hide from my links
           </button>
         )}
         <No words={no} />

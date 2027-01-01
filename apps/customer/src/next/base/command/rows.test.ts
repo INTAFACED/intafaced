@@ -1052,17 +1052,17 @@ it('answers for the account on screen while somebody only looks at it, says whos
   const covered = { stop: ethPos.stop };
   expect(says('Am I safe?', [trade('HYPE-PERP', '3400'), ant])).toEqual(both('This account: no. ANT and HYPE have no stop loss.'));
   expect(says('Am I safe?', [trade('HYPE-PERP', '3400', covered), ant], 'person')).toEqual(both('This account: no. ANT has no stop loss.'));
-  expect(says('Bin ich sicher?', [ant])).toEqual(both('Dieses Konto: nein. ANT hat keinen Auto-Verkauf.'));
+  expect(says('Bin ich sicher?', [ant])).toEqual(both('Dieses Konto: nein. ANT hat keinen Stop-Loss.'));
   const antShort = trade('ANT-PERP', '20000', { side: 'short' });
   expect(says('Am I safe?', [antShort])).toEqual(both('This account: no. ANT has no stop loss.'));
-  expect(says('Bin ich sicher?', [antShort])).toEqual(both('Dieses Konto: nein. ANT hat keinen Auto-Ausstieg.'));
+  expect(says('Bin ich sicher?', [antShort])).toEqual(both('Dieses Konto: nein. ANT hat keinen Stop-Loss.'));
   expect(says('Am I safe?', [ant, trade('A-PERP', '3'), trade('B-PERP', '2'), trade('C-PERP', '1')])).toEqual(
     both('This account: no. ANT, A, B and C have no stop loss.'),
   );
   // Asked the other way round, a "no" would say the opposite of the truth.
   for (const asked of ['Am I in trouble?', 'Am I at risk?', 'Should I worry?', 'Are any trades without a stop?'])
     expect(says(asked, [ant]), asked).toEqual(both('This account: ANT has no stop loss.'));
-  expect(says('Bin ich in Gefahr?', [ant])).toEqual(both('Dieses Konto: ANT hat keinen Auto-Verkauf.'));
+  expect(says('Bin ich in Gefahr?', [ant])).toEqual(both('Dieses Konto: ANT hat keinen Stop-Loss.'));
   expect(says('Am I safe?', [{ ...ant, ...covered }])).toEqual(
     both('This account: every trade has a stop loss for all of it. More can’t be checked from here.'),
   );
@@ -1135,7 +1135,7 @@ describe('"Am I safe?" for somebody who owns the coin that they trade', () => {
     );
     expect(row.picture).toMatchObject({ change: '-801.5', after: '9198.5', says: 'If your stop loss is hit' });
     expect(asks('Bin ich sicher?', btc('short', stopped('55000')), live([own('trading')]), safe('401.5')).title).toMatch(
-      /^Wenn dein Auto-Ausstieg greift, verliert dein Trade von jetzt an etwa 402 USD, deine eigenen BTC nicht mitgezählt\./,
+      /^Wenn dein Stop-Loss greift, verliert dein Trade von jetzt an etwa 402 USD, deine eigenen BTC nicht mitgezählt\./,
     );
   });
   it('says what of it isn’t in the figure, and has no figure while nobody knows', () => {
@@ -1710,7 +1710,7 @@ it('names the trade without a stop that would cost most, whatever the exchange l
   expect(sentence(first)).toBe('No. ETH and BTC have no stop loss; each one’s worst day this year would cost $1,243,320 together.');
   expect([first.market, first.todo]).toEqual(['ETH-PERP', 'Set stop loss for ETH']);
   expect(sentence(answerQuestion(questionOf('Bin ich sicher?')!, facts))).toContain(
-    'Dein ETH-Kauf hat keinen Auto-Verkauf bei Kursfall. Möchtest du einen?',
+    'Dein ETH-Kauf hat keinen Stop-Loss bei Kursfall. Möchtest du einen?',
   );
   // ETH's past is still on its way: the answer names it from the start and doesn't go from BTC to ETH under somebody's Enter.
   const { 'BTC-PERP': btcOnly } = facts.worstDay;
@@ -1778,7 +1778,7 @@ it('still reports a bare trade and its worst-day cost to "Am I safe?" when proac
     dangers: [],
   });
   expect(speakingReply.is).toBe('no');
-  expect(sentence(speakingReply)).toBe('Nein. Dein BTC-Kauf hat keinen Auto-Verkauf bei Kursfall. Möchtest du einen?');
+  expect(sentence(speakingReply)).toBe('Nein. Dein BTC-Kauf hat keinen Stop-Loss bei Kursfall. Möchtest du einen?');
 });
 
 // Catches: command-line "Allow alerts on this device" opening a non-existent person form ("This can’t be done here.") instead of running tell-me-by directly and prompting on push_needs_code.

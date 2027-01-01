@@ -17,6 +17,7 @@ import { createPortal, flushSync } from 'react-dom';
 import { borrowedNow } from '../../base/borrowed.ts';
 import type { Command, Row as Found } from '../../base/command/index.ts';
 import { leadsThere } from '../../base/command/rows.ts';
+import { STOP_ENTRY } from '../../base/command/typed.ts';
 import { Nearest } from '../../base/command/nearest.tsx';
 import { isZero } from '../../base/dec.ts';
 import { afterNextPicture, freeMoments } from '../../base/free.ts';
@@ -40,6 +41,7 @@ import { useWould } from '../glass/would.ts';
 import { toOwnTrades } from '../replay/own-trades.ts';
 import { createRoomCommand } from '../room-command.ts';
 import { Aged } from './aged.tsx';
+import { chartSaid } from './study-said.ts';
 import type { Again } from './compared.ts';
 import { Answer, Ideas } from './dock-first.tsx';
 import type { Line, Search } from './dock-line.ts';
@@ -108,6 +110,7 @@ export function Finds({
         turn(true);
       },
       phone: true,
+      chart: (text) => chartSaid(plug, hereRef.current, text),
       own: () => {
         field.current?.blur();
         clear();
@@ -169,7 +172,13 @@ export function Finds({
     page = lead && (lead.k === 'sure' || lead.k === 'suremoney' || lead.k === 'suresell') ? lead : null;
   /** The margin of a trade, and a coin bought or sold in words the line alone can't make an order of ("sell all my sol at 70"): the form opens with what was said in it. */
   const form = useKept([typed.open, typed.text, typed.rows, told, move, page], () =>
-    typed.open && !told && move === null && !page && !understood(typed.rows) && !leadsThere(typed.rows[0])
+    typed.open &&
+    !told &&
+    move === null &&
+    !page &&
+    !understood(typed.rows) &&
+    !leadsThere(typed.rows[0]) &&
+    typed.rows[0]?.id !== STOP_ENTRY
       ? (formsOf(plug, typed.text).find((f) => !f.which && (f.deed === 'margin' || fills(f.page) || asksMuch(f, typed.text))) ?? null)
       : null,
   );

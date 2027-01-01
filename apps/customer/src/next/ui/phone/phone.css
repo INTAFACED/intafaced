@@ -3138,16 +3138,6 @@ body {
     flex: 1;
     text-align: center;
   }
-  & .c-tell {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 44px;
-    margin-left: 8px;
-    border-radius: var(--r);
-    color: var(--w2);
-    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.2);
-  }
 }
 .ph .cells {
   display: grid;
@@ -3628,6 +3618,16 @@ body {
   & .f-end {
     flex: 1;
     min-width: 0;
+  }
+  /* Three ways leave no room for a whole price beside them: it gets a line of its own. */
+  &:has(.f-tabs button:nth-child(3)) {
+    flex-wrap: wrap;
+    & .f-tabs {
+      flex: 1 0 100%;
+    }
+    & .f-tabs button {
+      flex: 1;
+    }
   }
 }
 .ph .f-ends {

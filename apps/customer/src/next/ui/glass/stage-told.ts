@@ -2,11 +2,12 @@
  * What people ask about their own money and about one coin, each answered with the figure that stands on its own page. A question that nobody can answer
  * ("will it rise?") gets told so, with what is known beside it. Null: it is none of these, and somebody else may answer.
  */
+import { drawn, nearest } from '../../base/cents.ts';
 import { farTold } from '../../base/distance.ts';
 import { alertStateLabel, isOpen } from '../../base/alerts.ts';
 import { wholeOf } from '../../base/aside.ts';
 import { coinsWithStops, currentStop, positionsWithExits, stopRisk } from '../../base/held.ts';
-import { coverAll, openPart, several } from '../../base/cover.ts';
+import { coverAll, forAll, openPart, several } from '../../base/cover.ts';
 import { safeAgainst } from '../../base/safe-short.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
@@ -74,7 +75,7 @@ const DAY = 86_400_000,
   NOTHING = { go: null, topic: null, about: { kind: 'something else', id: null } } as const;
 type Line = Asked['lines'][number] & { good?: boolean };
 const MINE = 'From your own account, as it is now.';
-const usd = (v: number | Dec, plus = true): string => cash(typeof v === 'string' ? v : v.toFixed(2), plus);
+const usd = (v: number | Dec, plus = true): string => cash(typeof v === 'string' ? v : drawn(v), plus);
 /** Gain or loss as it is written. Nothing gained and nothing lost has no colour. */
 const toned = (words: string, text: string): Line => ({ words, text, ...(/[1-9]/.test(text) ? { good: !text.startsWith('−') } : {}) });
 const gain = (words: string, v: number | Dec): Line => toned(words, usd(v));
@@ -850,7 +851,7 @@ function lists(plug: Plug, t: string): Asked | null {
       upTo(
         MOST,
         all,
-        (o) => says(`${waitingOrder(o)} ${b(o.market)}`, `at ${priced(marketsBy(plug).get(o.market) ?? null, o.price ?? o.trigger)}`),
+        (o) => says(`${waitingOrder(o)} ${b(o.market)}`, `at ${priced(marketsBy(plug).get(o.market) ?? null, o.trigger ?? o.price)}`),
         (more) => says(`${more} orders`, ''),
       ),
       ['Upcoming', { k: 'next' }],
@@ -1228,7 +1229,7 @@ function whatOpen(plug: Plug, t: string): Asked | null {
       ...upTo(
         room[2]!,
         orders,
-        (o) => says(`${waitingOrder(o)} ${baseOf(plug, o.market)}`, `at ${priced(by.get(o.market) ?? null, o.price ?? o.trigger)}`),
+        (o) => says(`${waitingOrder(o)} ${baseOf(plug, o.market)}`, `at ${priced(by.get(o.market) ?? null, o.trigger ?? o.price)}`),
         (more) => says(`${more} orders`, 'wait'),
       ),
       ...upTo(
@@ -1290,7 +1291,7 @@ function riskOfCoins(plug: Plug, lying: readonly Holding[]) {
     } else if (!x.stop) {
       if (x.failed) loose.push(says(name, 'its stop loss fired but didn’t sell'));
       else bare.push(h);
-    } else if (x.stop.covers !== undefined && cmp(x.stop.covers, '1') < 0) {
+    } else if (!forAll(x.stop)) {
       loose.push(says(name, 'its stop loss doesn’t sell all of it'));
     } else if (h.value === null || x.value === null || cmp(x.value, h.value) !== 0) {
       loose.push(says(name, 'what its stop loss costs isn’t known'));
@@ -1307,9 +1308,8 @@ export const asksRisk = (text: string): boolean =>
   /\b(how much|what)\b.*\b((can|could|might|would|do) i|(can|could|might|would) my [\w-]+( (trades?|positions?|long|short))?) (still |\w+ly )?(lose|risk)\b(?!.*\bif\b)|\b(my|total|at) risk\b|\bam i risking\b|\bworst case\b|\bif (all |every |my )+stops? (fires?|hits?|get hit)\b|\bmax(imum)? loss\b|\bhow (risky|safe|much risk)\b/i.test(
     text,
   );
-const loseInCents = (v: Dec): Dec => round(v, 2, 'half-up');
 /** What some lines come to, each in the cents it is written in. */
-const loseInAll = (all: readonly { change: Dec }[]): Dec => tot(all.map((x) => loseInCents(x.change)));
+const loseInAll = (all: readonly { change: Dec }[]): Dec => tot(all.map((x) => nearest(x.change)));
 /** "How much can I lose": from now on, to every stop. Each part counts in whole cents, or the sum over the lines would be a cent beside them. */
 function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (!asksRisk(t)) return null;
@@ -1331,7 +1331,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     also = alsoIn(plug),
     doubts = doubtsOf(also),
     // Of one coin only what is held of it counts: what an idea may still buy is no trade in it yet.
-    ideas = (a ? holdersOf(also, coinAt(a)) : also.ideas).map((one) => (one.most === null ? one : { ...one, most: loseInCents(one.most) })),
+    ideas = (a ? holdersOf(also, coinAt(a)) : also.ideas).map((one) => (one.most === null ? one : { ...one, most: nearest(one.most) })),
     ideasLose = ideas.length ? ideasMost({ ideas }) : null,
     unpricedStops: Position[] = [],
     partly: Position[] = [],

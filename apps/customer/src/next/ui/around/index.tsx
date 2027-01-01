@@ -1029,7 +1029,7 @@ export default function Around({ own = false, prices, entry }: { own?: boolean; 
                       opening
                     ) : theirs && one === told ? (
                       <>
-                        <p>Your real desk. It stays for you.</p>
+                        <p>Your active desk.</p>
                         <div className="ar-own">
                           <button
                             type="button"

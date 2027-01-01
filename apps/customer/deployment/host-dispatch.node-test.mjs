@@ -65,6 +65,11 @@ const healthy = {
         : [200, inviteIndex],
 };
 
+// A host that answers gets plenty of time: the first answers of a process that just started can be slow.
+const ANSWERS_MS = 10_000;
+// Only for the run with a host that never answers: short enough to wait out, long enough for the healthy hosts beside it.
+const SILENT_MS = 2_000;
+
 async function withRun(handlers, mutate, assertions) {
   const temp = mkdtempSync(join(tmpdir(), 'intafaced-host-dispatch-'));
   const stub = await stubs(handlers);
@@ -76,7 +81,7 @@ async function withRun(handlers, mutate, assertions) {
       env,
       receiptFile,
       temp,
-      run: (extra = {}) => runHostDispatch({ env, fetchImpl: stub.fetchImpl, receiptFile, timeoutMs: 400, ...extra }),
+      run: (extra = {}) => runHostDispatch({ env, fetchImpl: stub.fetchImpl, receiptFile, timeoutMs: ANSWERS_MS, ...extra }),
     });
   } finally {
     await stub.close();
@@ -225,7 +230,7 @@ test('a host that does not resolve, answers an error, redirects or times out is 
     assert.equal(hosts.find((host) => host.role === 'apex').result, 'host.not_served');
   });
   await withRun({ ...healthy, apex: () => null }, undefined, async ({ run, receiptFile }) => {
-    const { ok, hosts } = await run();
+    const { ok, hosts } = await run({ timeoutMs: SILENT_MS });
     assert.equal(ok, false);
     assert.equal(hosts.find((host) => host.role === 'apex').result, 'host.not_served');
     assert.equal(hosts.find((host) => host.role === 'join').result, 'served', 'one slow host does not hide the others');
@@ -262,7 +267,7 @@ test('a failed run keeps the last good receipt, marked stale with the failing ru
       env: stub.env,
       fetchImpl: stub.fetchImpl,
       receiptFile,
-      timeoutMs: 400,
+      timeoutMs: ANSWERS_MS,
       now: () => new Date('2026-10-20T10:00:00Z'),
     });
     assert.equal(first.ok, true);
@@ -270,7 +275,7 @@ test('a failed run keeps the last good receipt, marked stale with the failing ru
       env: { ...stub.env, INTAFACED_JOIN_HOST: 'https://nowhere.test' },
       fetchImpl: stub.fetchImpl,
       receiptFile,
-      timeoutMs: 400,
+      timeoutMs: ANSWERS_MS,
       now: () => new Date('2026-10-20T11:00:00Z'),
     });
     assert.equal(failing.ok, false);
@@ -284,14 +289,14 @@ test('a failed run keeps the last good receipt, marked stale with the failing ru
       env: { ...stub.env, INTAFACED_JOIN_HOST: 'https://nowhere.test' },
       fetchImpl: stub.fetchImpl,
       receiptFile,
-      timeoutMs: 400,
+      timeoutMs: ANSWERS_MS,
       now: () => new Date('2026-10-20T12:00:00Z'),
     });
     const third = JSON.parse(readFileSync(receiptFile, 'utf8'));
     assert.equal(third.lastGood.checkedAt, '2026-10-20T10:00:00.000Z');
     assert.equal(third.lastGood.staleSince, '2026-10-20T11:00:00.000Z');
     assert.equal(third.lastGood.lastGood, undefined);
-    const recovered = await runHostDispatch({ env: stub.env, fetchImpl: stub.fetchImpl, receiptFile, timeoutMs: 400 });
+    const recovered = await runHostDispatch({ env: stub.env, fetchImpl: stub.fetchImpl, receiptFile, timeoutMs: ANSWERS_MS });
     assert.equal(recovered.ok, true);
     assert.equal(JSON.parse(readFileSync(receiptFile, 'utf8')).lastGood, undefined);
     assert.deepEqual(readdirSync(temp), ['host-dispatch.json']);

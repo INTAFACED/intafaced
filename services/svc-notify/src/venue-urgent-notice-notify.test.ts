@@ -19,7 +19,7 @@ import { NotifyService, type CreateResult } from './notify-service.js';
 import { MemoryCommandLog } from './preferences/account.js';
 import { CategoryPrefs, type CategoryPrefStore } from './preferences/categories.js';
 import { planOutOfApp } from './preferences/gate.js';
-import { renderInboxCopy, renderQuiet } from './channels/render.js';
+import { renderInboxCopy, renderNotification, renderQuiet } from './channels/render.js';
 import { EMPTY_MUTE_PREFS, type ChannelMutePrefs } from './preferences/mute.js';
 import { pushKeyPolicy } from './push-key.js';
 import { MemoryNotifyStore, type Notification } from './store.js';
@@ -197,6 +197,56 @@ describe('every device that said yes', () => {
     down = false;
     expect((await dispatcher.dispatch({ ...note, id: 'n-2' })).retry).toBe(false);
     expect(heard(push)).toEqual(['laptop', 'phone', 'phone']);
+  });
+});
+
+it('says on the phone that nobody can see their trades, and what stands without us', async () => {
+  const { push, targets, bus } = await setup();
+  await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/one' });
+  const at = '2027-01-01T00:00:00.000Z';
+  const blind = { noticeKey: 'urgent:blind:0', userId: ALICE, since: at, minutes: 16, raisedAt: at };
+  await bus.publish('venueUnwatched', blind);
+  await bus.publish('venueUnwatched', blind);
+  expect(push.sent.map((m) => [m.tag, m.title, m.body])).toEqual([
+    [
+      'unwatched:29979360',
+      'We can’t see your open trades',
+      'We haven’t been able to read your account for 16 minutes, so we can’t warn you. Stops that are at the exchange work without us.',
+    ],
+  ]);
+});
+
+// Catches: one of the two on somebody else's phone, where it says that the other person has a trade, and one that tells its reader to trade.
+it('tells a nearer forced close and an account that can’t be read to their owner alone, and suggests no trade', async () => {
+  const { push, targets, store, bus } = await setup();
+  await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/alice' });
+  await verifyTarget(targets, { userId: BOB, channel: 'push', address: 'https://push.example.invalid/bob' });
+  const near = { danger: 'forced_close', basis: 'liquidation', cost: '120', distancePct: '1.6', worse: 3 } as const;
+  await bus.publish('venueUrgentNotice', makeUrgent(near));
+  const at = '2027-01-01T00:00:00.000Z';
+  await bus.publish('venueUnwatched', { noticeKey: 'urgent:blind:0', userId: ALICE, since: at, minutes: 16, raisedAt: at });
+  expect(push.sent.map((m) => m.address)).toEqual(Array(2).fill('https://push.example.invalid/alice'));
+  expect((await store.list({ userId: BOB, limit: 10, unreadOnly: false })).items).toEqual([]);
+  for (const { title, body, href } of push.sent) {
+    expect(`${title} ${body}`).not.toMatch(
+      /\b(buy|sell|open a|close (it|your)|add (money|to)|go (long|short)|reduce|chance|opportunity)\b/i,
+    );
+    expect(href ?? '').not.toMatch(/side=|size=|order=/);
+  }
+});
+
+describe('a forced close that got nearer', () => {
+  // Catches: the second warning that takes the place of the first on the phone without a sound.
+  it('has a name of its own on the phone, and says that it is nearer', async () => {
+    const { push, targets, bus } = await setup();
+    await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/one' });
+    const near = { danger: 'forced_close', basis: 'liquidation', cost: '120', distancePct: '8' } as const;
+    await bus.publish('venueUrgentNotice', makeUrgent(near));
+    await bus.publish('venueUrgentNotice', makeUrgent({ ...near, distancePct: '1.6', worse: 3, alertKey: 'urgent:nearer' }));
+    expect(push.sent.map((m) => [m.tag, m.title])).toEqual([
+      ['forced', 'BTC is near liquidation'],
+      ['forced:3', 'BTC is now even nearer to liquidation'],
+    ]);
   });
 });
 
@@ -837,6 +887,48 @@ describe('one order is one notice', () => {
     // (1 × 3.02 + 3 × 3.05) / 4 = 3.0425
     expect(one!.params).toMatchObject({ qty: '4', price: '3.043', result: '0.3', fee: '0.04', stillOpen: '6' });
     expect(one!.params.fills).toHaveLength(2);
+  });
+
+  // Catches: "at 60001.741212355716805443" on a phone, and the exact price lost where only the words should be shorter.
+  it('says an average price as the app shows it in that market, and keeps the exact one', async () => {
+    const { bus, byOrder } = await inbox();
+    const exact = '60001.741212355716805443';
+    let n = 0;
+    const said = async (price: string, priceStep: string | undefined, order: string) => {
+      await bus.publish('venueOrderFilled', {
+        ...filled(order, [fill(++n, '9'), fill(++n, '8')]),
+        price,
+        ...(priceStep ? { priceStep } : {}),
+      });
+      const row = (await byOrder()).get(order)!;
+      expect(row.params['price']).toBe(price);
+      return / at ([\d.,]+)\. /.exec(renderNotification(row, 'en', 'push').body)?.[1];
+    };
+    expect(await said(exact, '1', 'btc')).toBe('60,002');
+    expect(await said('3000.05', '0.1', 'eth')).toBe('3,000.1');
+    expect(await said('0.123', '0.00001', 'doge')).toBe('0.12300');
+    // told by a service from before this
+    expect(await said('3.02', undefined, 'old')).toBe('3.02');
+  });
+
+  it('says a margin call in figures a person can read, and never too little to add', () => {
+    const row = partial<Notification>({
+      kind: 'trade.risk.margin_call',
+      titleKey: 'notify.trade.risk.margin_call.title',
+      bodyKey: 'notify.trade.risk.margin_call.body',
+      params: {
+        symbol: 'BTC-PERP',
+        asset: 'USDC',
+        level: '80',
+        margin: '150',
+        ratio: '83.339333333333333333',
+        asked: '1206.250000000000000001',
+      },
+    });
+    expect(renderNotification(row, 'en', 'push').body).toBe(
+      'Your BTC-PERP margin ratio reached 83.33%, at or above your level of 80%. Add 1,206.26 USDC of margin to bring it back to 80%.',
+    );
+    expect(renderQuiet(row, 'en')?.body).toContain('Add •••• USDC');
   });
 
   // Catches: a buzz every half minute for three hours, and an order over time that ends without a word.

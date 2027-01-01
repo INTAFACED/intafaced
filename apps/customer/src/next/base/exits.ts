@@ -4,7 +4,8 @@
  * figure, and `sinceAt` says it under its own name. A trade that isn't open yet begins now, so there both are one.
  */
 import type { Dec, Draft, Exit, Preview, Reviewed } from '../plug.ts';
-import { round, sub } from './dec.ts';
+import { sub } from './dec.ts';
+import { noBetter } from './cents.ts';
 import { stopCap, stopNoun, type ExitSide } from './stop-words.ts';
 
 /** Keep the full terms in text-only reviews. Replace only the exact paragraph already shown in the price rows. */
@@ -77,7 +78,7 @@ export function stopOf(v: Preview | null | undefined): {
   return {
     at: (own === null ? exitsOf(v)?.stop : v?.ownAt?.stop) ?? null,
     makes,
-    near: at !== null && round(makes!, 2, 'half-up') !== round(at, 2, 'half-up') ? at : null,
+    near: at !== null && noBetter(makes!) !== noBetter(at) ? at : null,
     reach: v?.stopReach ?? null,
     whole: own === null ? null : atStop(v),
   };
@@ -116,8 +117,7 @@ export function targetOf(v: Preview | null | undefined): {
     at,
     makes: near ?? worst,
     held: at === null && !!v?.exits?.target,
-    limit:
-      near !== null && v?.worst && round(near, 2, 'half-up') !== round(worst!, 2, 'half-up') ? { price: v.worst, makes: worst! } : null,
+    limit: near !== null && v?.worst && noBetter(near) !== noBetter(worst!) ? { price: v.worst, makes: worst! } : null,
   };
 }
 /** The figure at the target for a form, which speaks of the whole trade: also where the order adds to one. */

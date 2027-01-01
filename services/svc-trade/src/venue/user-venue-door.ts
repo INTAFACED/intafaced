@@ -57,6 +57,7 @@ import {
   takesTriggerEntry,
   trailProblem,
   trailsStops,
+  exitsOnFillProblem,
   isTriggerEntry,
   triggerEntryProblem,
   triggerFiresAbove,
@@ -385,6 +386,8 @@ export interface DoorCaller {
   readonly preloadedRow?: StoredVenueAction | null;
   /** Whoever sends what our own key signed says so. What opens something and isn't named here is not sent. */
   readonly sentBy?: SentBy;
+  /** For a stop that goes on in a frozen account: whether this very action is its sale. Asked at every step, and only where a freeze is in the way. */
+  readonly inFreeze?: (action: Pick<PreparedVenueAction, 'account' | 'intent'>) => Promise<boolean>;
   /** Of what a run's person signs about its money: how many moves on its account the figures count that they were shown. */
   readonly movesSeen?: number;
 }
@@ -521,6 +524,8 @@ export type UserVenueDoorCode =
   | 'trade.venue_several_targets_not_offered'
   | 'trade.venue_exits_protect_nothing'
   | 'trade.venue_entry_fires_now'
+  | 'trade.entry_exits_not_allowed'
+  | 'trade.entry_exits_not_kept'
   | 'trade.venue_order_holds_exits'
   | 'trade.protection_wrong_side'
   | 'trade.venue_order_not_resting'
@@ -1139,6 +1144,8 @@ function assertPlaceIntent(intent: PlaceUserOrderIntent): void {
   if (typeof i.clientOrderKey !== 'string') invalid('clientOrderKey must be the business key of this order');
   const follows = trailProblem(intent);
   if (follows) invalid(follows);
+  const brings = exitsOnFillProblem(intent);
+  if (brings) invalid(brings);
   if (i.label !== undefined && i.label !== null) {
     if (typeof i.label !== 'string' || !VENUE_ORDER_LABEL_RE.test(i.label)) {
       throw new UserVenueDoorError('A label is up to 36 letters, digits and . _ : - with no spaces.', 'trade.order_label_invalid', 400);
@@ -1576,6 +1583,7 @@ export class UserVenueDoor {
       exitsWithEntry: takesExitsWithEntry(venue.venue) && this.deps.closeSlippageBps != null,
       severalTargets: takesSeveralTargets(venue.venue) && this.deps.closeSlippageBps != null,
       entersOnTrigger: takesTriggerEntry(venue.venue),
+      exitsOnTriggerEntry: takesTriggerEntry(venue.venue) && this.deps.closeSlippageBps != null,
       tradesSignedBy: tradesSignedByOf(venue.venue),
       ownerSignsCloses: venue.venue.ownerSignsCloses === true,
       withdrawalChainId: withdrawalChainOf(venue.venue),
@@ -2967,6 +2975,11 @@ export class UserVenueDoor {
         'trade.no_reference_price',
       );
     }
+    if (order.exitsOnFill) {
+      requireCloseSlippageBps(this.deps.closeSlippageBps);
+      if (!order.exitsOnFill.every((exit) => (market.triggerSources ?? []).includes(exit.source)))
+        invalid(`${venue.venue.displayName} judges no stop or target of ${order.symbol} on that price`);
+    }
     const mark = market.mark.value;
     if (firesAtOnce(order, mark)) {
       const above = triggerFiresAbove(order.side, role);
@@ -3390,7 +3403,11 @@ export class UserVenueDoor {
     }
   }
 
-  private async assertIdentityAdmits(userId: string, { intent }: { readonly intent: VenueIntent }): Promise<IdentityOrderGates | null> {
+  private async assertIdentityAdmits(
+    userId: string,
+    { intent, account }: { readonly intent: VenueIntent; readonly account?: UserVenueAccount },
+    caller?: DoorCaller,
+  ): Promise<IdentityOrderGates | null> {
     const read = this.deps.tradingRestriction;
     const kycGates = this.deps.kycGates;
     const isOrder = addsExposure(intent);
@@ -3423,7 +3440,7 @@ export class UserVenueDoor {
           403,
         );
       }
-      if (gates.selfFrozen) {
+      if (gates.selfFrozen && !(isOrder && account && (await caller?.inFreeze?.({ account, intent })) === true)) {
         throw new UserVenueDoorError(
           isAgentGrant
             ? 'your account is frozen, so this browser can’t be allowed to trade. You can still close a trade and take back an order that waits. Your money stays in your wallet and your trading account'
@@ -3466,7 +3483,7 @@ export class UserVenueDoor {
   /** Asked right before it is handed in: the freeze can have come while it was checked and signed. Why it waits, or null. */
   private async heldByFreeze(row: StoredVenueAction, caller: DoorCaller): Promise<unknown> {
     const { userId, prepared } = row;
-    const asked = Promise.all([this.assertExitsStay(row, caller), this.assertIdentityAdmits(userId, prepared)]);
+    const asked = Promise.all([this.assertExitsStay(row, caller), this.assertIdentityAdmits(userId, prepared, caller)]);
     return asked.then(
       () => null,
       (error: unknown) => error,
@@ -3648,7 +3665,8 @@ export class UserVenueDoor {
       sessionCheck = req.signer.role === 'agent' ? this.assertSessionKeyOfThisSignIn(principal, req.signer.address) : null;
       walletCheck = this.assertWalletConnectionLive({ userId: principal.userId, owner: ownerAddress, intent, signer: req.signer, caller });
       existingRead = this.deps.store.find(principal.userId, key);
-      identityCheck = addsExposure(intent) ? this.assertIdentityAdmits(principal.userId, { intent }) : null;
+      // Whether a stop goes on in a freeze is only known with its account, so that is asked below.
+      identityCheck = addsExposure(intent) && !caller.inFreeze ? this.assertIdentityAdmits(principal.userId, { intent }) : null;
       sessionCheck?.catch(() => undefined);
       walletCheck.catch(() => undefined);
       existingRead.catch(() => undefined);
@@ -3762,7 +3780,8 @@ export class UserVenueDoor {
       finalIntent = this.scheduleCancelIntent(venue, finalIntent, existing?.prepared.intent ?? null);
     if (!existing?.signature) await this.assertKeyKeepsStops(principal, venue, { account, intent: finalIntent });
     if (existing) {
-      if (existing.signature === null) await (identityCheck ?? this.assertIdentityAdmits(principal.userId, { intent: finalIntent }));
+      if (existing.signature === null)
+        await (identityCheck ?? this.assertIdentityAdmits(principal.userId, { intent: finalIntent, account }, caller));
       finalIntent = await this.storedFees(principal, existing, finalIntent);
       const again = this.reuse(existing, account, signer, finalIntent);
       if (existing.signature !== null) return again;
@@ -3796,7 +3815,7 @@ export class UserVenueDoor {
     let identityGates: Awaited<ReturnType<UserVenueDoor['assertIdentityAdmits']>> = null;
     await checkAll([
       triggerCheck ?? eachOrder(finalIntent, (order) => this.assertTriggerEntry(venue, order, req.slippageBps)),
-      (identityCheck ?? this.assertIdentityAdmits(principal.userId, { intent: finalIntent })).then((gates) => {
+      (identityCheck ?? this.assertIdentityAdmits(principal.userId, { intent: finalIntent, account }, caller)).then((gates) => {
         identityGates = gates;
       }),
       admitPlaceCheck ?? eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order)),
@@ -3843,8 +3862,9 @@ export class UserVenueDoor {
           await this.deps.store.signedSince(principal.userId, reviewedAt),
         );
       }
-      if (signer.role === 'owner') await this.deps.paidSignatures?.spend(principal, signer.address, key);
       prepared = await venue.prepare(account, signer, finalIntent, landBy);
+      // Behind it, because only what will be signed can show that this is a way out. Nothing is kept or shown before it is allowed.
+      if (signer.role === 'owner') await this.deps.paidSignatures?.spend(principal, signer.address, { key, typedData: prepared.typedData });
       stored = await this.deps.store.insertOnce(principal.userId, key, prepared, this.deps.now(), {
         builderFeeBases: feeBases,
         guard,
@@ -4891,7 +4911,7 @@ export class UserVenueDoor {
             signer: row.prepared.signer,
             caller,
           }),
-          this.assertIdentityAdmits(principal.userId, row.prepared),
+          this.assertIdentityAdmits(principal.userId, row.prepared, caller),
           this.assertExitsStay(row, caller ?? {}),
           // Asked again: another stop can have gone, or have been put closer, since this was made ready.
           this.assertKeyKeepsStops(principal, venue, row.prepared),
@@ -4909,6 +4929,13 @@ export class UserVenueDoor {
           prefetched: await riskPrefetch,
         });
         if (row.prepared.intent.kind === 'place_orders') await this.holdMarkets(venue, row, caller ?? {});
+        if (row.prepared.intent.kind === 'place_order' && row.prepared.intent.exitsOnFill && !caller?.beforeFirstSend) {
+          throw new UserVenueDoorError(
+            'nobody here would set the stop of this order once it fills. Nothing was sent',
+            'trade.entry_exits_not_kept',
+            409,
+          );
+        }
         await caller?.beforeFirstSend?.(row.prepared, key);
         const claim = await this.marketClaim(venue, row, caller);
         const sign = (held: MarketClaim | null) =>

@@ -612,7 +612,13 @@ export class ServerAgentKeys {
 
   async signingKeyFor(
     scope: ServerAgentKeyScope,
-    opts: { readonly allowStoppedForCancel?: boolean; readonly agentAddress?: string; readonly venue?: UserVenue } = {},
+    opts: {
+      readonly allowStoppedForCancel?: boolean;
+      readonly agentAddress?: string;
+      readonly venue?: UserVenue;
+      /** For a stop that goes on in a freeze: whether the key that one ended at this moment may still sign it. Nothing else is signed with it. */
+      readonly afterFreeze?: (endedAt: Date) => boolean;
+    } = {},
   ): Promise<{ readonly signer: PrivateKeyAccount; readonly key: ServerAgentKey } | null> {
     const o = scope.owner.toLowerCase();
     const normalized: ServerAgentKeyScope = { ...scope, owner: o };
@@ -664,10 +670,23 @@ export class ServerAgentKeys {
       }
       return null;
     }
-    const active = all.find((r) => r.status === 'active') ?? null;
+    const active = all.find((r) => r.status === 'active') ?? (await this.endedByFreeze(normalized, all, opts));
     if (!active) return null;
     if (active.validUntil.getTime() <= this.deps.now().getTime()) return null;
     return { signer: this.derive({ kind: scope.kind, userId: scope.userId, owner: o, generation: active.generation }), key: active };
+  }
+
+  /** The last key that a freeze ended and the exchange still lists. Once its owner takes the permission back there, there is none. */
+  private async endedByFreeze(
+    { venueId, owner }: ServerAgentKeyScope,
+    all: readonly ServerAgentKey[],
+    { venue, afterFreeze }: { readonly venue?: UserVenue; readonly afterFreeze?: (endedAt: Date) => boolean },
+  ): Promise<ServerAgentKey | null> {
+    if (!venue || !afterFreeze) return null;
+    const ended = all.filter((r) => r.stoppedReason === 'account_frozen' && r.stoppedAt !== null && afterFreeze(r.stoppedAt));
+    if (ended.length === 0) return null;
+    const agents = (await venue.agents({ venueId, owner, subAccount: null })).value;
+    return ended.findLast((r) => isListedLive(agents, r.agentAddress, this.deps.now().getTime()) !== null) ?? null;
   }
 
   async classifyActionKey(

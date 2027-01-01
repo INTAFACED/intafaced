@@ -1,3 +1,4 @@
+import { nearest, noBetter, noLess } from '../../../base/cents.ts';
 import { SpreadField, spreadBudget } from '../../columns/spread';
 import { visibleTickets } from '../ticket-target';
 import { madeInCents } from '../../../base/total.ts';
@@ -32,7 +33,7 @@ import { DESK_URGENCY_RANK, TicketOneLine, useDeskOneLine, useDeskTicketGate } f
 import { urgencyOf } from '../../../base/one-line';
 import type { Bill, Live, Market } from '../../../plug';
 import type { SafeMoneySetting } from '../../../plug/safe-money.ts';
-import { abs, cmp, div, mul, round, toPixel } from '../../../base/dec';
+import { abs, cmp, div, mul, toPixel } from '../../../base/dec';
 import { waitingSize } from '../../../base/distance';
 import { dollars, shownOpenSums } from '../../../base/dollars';
 import {
@@ -136,7 +137,7 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
             {resting?.length ? (
               resting.map((o) => (
                 <Pair key={o.id} name={<span className="capitalize">{o.kind + ' · ' + o.side}</span>}>
-                  {units(waitingSize(o))} at {price(o.price ?? o.trigger, m)}
+                  {units(waitingSize(o))} at {price(o.trigger ?? o.price, m)}
                 </Pair>
               ))
             ) : (
@@ -310,15 +311,15 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
     const word = what === 'stop' ? stopNoun(guarded) : 'take profit';
     return <span aria-label={`Estimated profit or loss${basis} if filled at the ${word}`}>{`At ${word}${basis}`}</span>;
   };
-  const smaller =
-    opens?.size.in === 'quote' && v?.value != null && cmp(round(opens.size.amount, 2, 'half-up'), round(v.value, 2, 'half-up')) > 0;
+  const smaller = opens?.size.in === 'quote' && v?.value != null && cmp(nearest(opens.size.amount), nearest(v.value)) > 0;
   const depth = v?.problems.find((issue) => issue.field === 'size' && issue.weight === 'warns');
   // A coin at the price of now is sized at the worst price the order may get, so that it never costs more than was typed.
   const roomy = m.kind === 'spot' && t.draft?.do === 'open' && t.draft.kind === 'market';
   const reason = depth ? 'Book depth' : !smaller ? null : roomy ? 'Price room' : 'Size step';
   // The ticket is a new object at every draw; only push into `link` when the chart-visible draft/preview fields actually change.
   // A ladder that can't be placed at these prices keeps its lines, so that a hand can pull them back.
-  const { pullStop: moveStop, pullTarget, kindTo, limitTo, fromTo, toTo } = t,
+  const { pullStop: moveStop, pullTarget, kindTo, limitTo, fromTo, toTo, waitFor } = t,
+    breaksOut = t.when != null,
     wrong = t.ladder && t.turnedDown ? null : t.issue;
   // An incomplete amount or a pending permission hides the chart proposal, not the side button.
   // Hidden Activity tabs unregister until they are shown again.
@@ -360,6 +361,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
             move: moveStop,
             moveTarget: pullTarget,
             movePrice: (to) => {
+              if (breaksOut) return waitFor(to);
               kindTo('limit');
               limitTo(to);
             },
@@ -367,7 +369,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           }
         : null,
     );
-  }, [link, linkKey, v, opens, wrong, moveStop, pullTarget, kindTo, limitTo, fromTo, toTo]);
+  }, [link, linkKey, v, opens, wrong, moveStop, pullTarget, kindTo, limitTo, fromTo, toTo, waitFor, breaksOut]);
   useEffect(
     () => () => {
       lastLink.current = null;
@@ -533,7 +535,9 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
   }, [link, m.id, byRisk, picking, pullStop]);
   const label =
     t.when != null && !selected ? (
-      'trigger order'
+      <>
+        stop entry <span className="direction">{side === 'long' ? 'buy' : 'sell'}</span>
+      </>
     ) : selected ? (
       'close ' + t.sizeValue + '%'
     ) : t.ladder ? (
@@ -633,14 +637,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
   const does = refused ? (
     dollars(refused.words)
   ) : byLoss && v?.size && loss ? (
-    <LossLine
-      side={side}
-      coin={m.base}
-      size={units(v.size)}
-      at={price(t.stopValue, m)}
-      cost={cash(round(abs(loss), 2, 'ceil'))}
-      edit={changeStop}
-    />
+    <LossLine side={side} coin={m.base} size={units(v.size)} at={price(t.stopValue, m)} cost={cash(noLess(abs(loss)))} edit={changeStop} />
   ) : null;
   const showTicketLine = useDeskTicketGate(ticketLineRank);
   const line = showTicketLine ? candidateLine : null;
@@ -735,24 +732,30 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           ))}
         </div>
         <div className="method">
-          <Tabs items={['limit', 'market'] as const} value={t.kind} onChange={t.kindTo} kind="under capitalize" />
-          {!selected && (t.ways?.when || t.when != null) && (
-            <button
-              type="button"
-              aria-pressed={t.when != null}
-              className={t.when != null ? 'active' : ''}
-              onClick={() => {
-                t.waitFor(t.when == null ? '' : null);
-                t.lastsFor('rests');
-              }}
-            >
-              <Icon name="clock" size={12} />
-              {t.when == null ? 'Trigger' : 'Remove trigger'}
+          {!selected && (t.breaks || t.when != null) ? (
+            <Tabs
+              items={['limit', 'market', 'stop entry'] as const}
+              value={t.when != null ? 'stop entry' : t.kind}
+              onChange={t.wayTo}
+              kind="under capitalize"
+            />
+          ) : (
+            <Tabs items={['limit', 'market'] as const} value={t.kind} onChange={t.kindTo} kind="under capitalize" />
+          )}
+          {!selected && t.when != null && (
+            <button type="button" aria-pressed={t.kind === 'limit'} onClick={() => t.kindTo(t.kind === 'limit' ? 'market' : 'limit')}>
+              {t.kind === 'limit' ? '− Limit' : '+ Limit'}
             </button>
           )}
         </div>
         {!selected && t.when != null && (
-          <Field label="Trigger price" step={step(t.when)} value={t.when} change={t.waitFor} unit={m.quote} />
+          <>
+            <Field label="Trigger price" step={step(t.when)} value={t.when} change={t.waitFor} unit={m.quote} />
+            <small className="whenNote">
+              {side === 'long' ? 'Buys' : 'Sells'} by itself once the price {side === 'long' ? 'rises' : 'falls'} there, also with this page
+              closed.
+            </small>
+          </>
         )}
         {t.ladder && <Band m={m} t={t} />}
         {t.kind === 'limit' && !t.ladder && (
@@ -859,7 +862,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
                 onClick={() => {
                   t.unitTo(t.unit);
                   const { equity } = t.a!;
-                  const of = byLoss ? riskOf(t.a!, share) : equity && round(mul(equity, share, 'floor'), 2, 'floor');
+                  const of = byLoss ? riskOf(t.a!, share) : equity && noBetter(mul(equity, share, 'floor'));
                   t.sizeTo(of ?? '');
                 }}
               >
