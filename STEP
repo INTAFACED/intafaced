@@ -1,18 +1,11 @@
-for (const d of ['com.apple.keyboard.preferences', 'com.apple.Preferences'])
-  for (const k of ['DidShowContinuousPathIntroduction', 'DidShowGestureKeyboardIntroduction'])
-    t.native.sim('spawn', process.env.PHONE_ID, 'defaults', 'write', d, k, '-bool', 'true');
 await t.tap('Change email');
 await t.there('Email', { box: true });
-await kit.wait(800);
-await t.js(() => { (window.__heard ??= []).length = 0; for (const k of ['focusout','focusin']) addEventListener(k, (e) => window.__heard.push(Math.round(performance.now()) + ' ' + k + ' ' + (e.target.ariaLabel ?? e.target.name ?? e.target.tagName) + ' ro=' + e.target.readOnly + ' conn=' + e.target.isConnected), true); visualViewport.addEventListener('resize', () => window.__heard.push(Math.round(performance.now()) + ' vv ' + Math.round(visualViewport.height))); });
+await kit.wait(20000);
+await t.js(() => { document.addEventListener('mousedown', (e) => { if (e.target.closest('button[type=submit]')) e.preventDefault(); }, true); });
 await t.tap('Email', { box: true });
 await kit.wait(1500);
-await t.native.tap('Continue', 2500).then(() => print('the lesson is gone'), () => print('no lesson'));
-await kit.wait(1000);
-print(t.snap('04-again'), JSON.stringify(await t.js(() => document.activeElement?.name)));
-await kit.wait(21000);
 await t.tap('Send code');
 await t.there('6-digit code', { box: true });
 await kit.wait(1500);
-print(t.snap('05-code'), JSON.stringify(await t.js(() => [document.activeElement?.ariaLabel, innerHeight, visualViewport.height])));
-print((await t.heard()).join('\n'));
+print(t.snap('06-code-kept'), JSON.stringify(await t.js(() => [document.activeElement?.ariaLabel, innerHeight, visualViewport.height])));
+print((await t.heard()).filter((x) => /focus|vv|click/.test(x)).join('\n'));
