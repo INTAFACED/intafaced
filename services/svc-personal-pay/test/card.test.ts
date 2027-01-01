@@ -25,6 +25,9 @@ async function signed(who: Human, view: WalletCardView, frozen: boolean) {
 }
 
 it('the same owner-signed card comes back once, stops in an account freeze and cannot be reopened through it', async () => {
+  const net = w.app.network;
+  expect(net.contracts().some(({ at }) => at === net.card)).toBe(false);
+  expect(net.contracts(true).some(({ at }) => at === net.card)).toBe(true);
   const me = await w.person('June');
   const other = await w.person('May');
   const read = () => w.ok(me, WALLET_CARD_READ, {});

@@ -4,6 +4,7 @@ import {
   LINK_VAULT_ABI,
   linkId,
   PAY_ONCE_ABI,
+  PRACTICE_HOUSE,
   payOnceAddress,
   payOnceDeployment,
   walletCardAddress,
@@ -151,12 +152,16 @@ export class Network {
   }
 
   /** Our contracts, and what makes each. Only the one address that proves how it was made counts. */
-  readonly contracts = (): readonly { readonly at: Address; readonly making: { readonly to: Address; readonly data: Hex } }[] => [
+  readonly contracts = (
+    practice = false,
+  ): readonly { readonly at: Address; readonly making: { readonly to: Address; readonly data: Hex } }[] => [
     { at: this.vault, making: { to: DEPLOYER, data: vaultDeployment(this.at.token, LONGEST_LINK) } },
     ...(this.at.house === null
       ? []
       : [
-          { at: this.card, making: { to: DEPLOYER, data: walletCardDeployment(this.pay) } },
+          ...(practice && this.at.house === PRACTICE_HOUSE
+            ? [{ at: this.card, making: { to: DEPLOYER, data: walletCardDeployment(this.pay) } }]
+            : []),
           { at: this.pay, making: { to: DEPLOYER, data: payOnceDeployment(this.at.token, this.at.house) } },
         ]),
   ];
