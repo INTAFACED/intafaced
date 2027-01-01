@@ -1,2 +1,15 @@
-const p = await open('phone');
-return { keys: Object.keys(p), url: p.page ? p.page.url() : null, hasPage: !!p.page, vp: p.page && p.page.viewportSize() }
+const p = await open('phone'); const pg = p.page;
+const cb = () => pg.getByRole('combobox', { name: 'Search or say what to do' }).filter({visible:true}).first();
+const sayP = async (q, name) => {
+  await pg.keyboard.press('Escape').catch(()=>{}); await pg.waitForTimeout(700);
+  await cb().click(); await cb().fill(q); await pg.waitForTimeout(6000);
+  await p.snap(name+'-typed');
+  const head = (await pg.locator('body').innerText()).slice(0,300);
+  const b = pg.getByRole('button',{name:/^Do it/}).filter({visible:true});
+  let did = false; if (await b.count()) { await b.first().click(); did = true; await pg.waitForTimeout(3500); await p.snap(name+'-set'); }
+  const c = pg.getByRole('button',{name:'Close',exact:true}).filter({visible:true}).first(); if (await c.count()) await c.click().catch(()=>{});
+  return { head, did };
+};
+const a = await sayP('If doge rsi goes above 70 on 1h, buy eth $500 stop 2%', 'm-pp-wait');
+const b = await sayP('tell me when sol funding goes negative', 'm-pp-funding');
+return { a, b }
