@@ -9,7 +9,7 @@ export const NAMES = { en: 'English', es: 'Español' } as const;
 export function PickLanguage(): JSX.Element {
   const other = appLanguage() === 'es' ? 'en' : 'es';
   return (
-    <button type="button" className="app-language" lang={other} translate="no" onClick={() => choose(other)}>
+    <button type="button" className="app-language" lang={other} translate="no" onClick={() => choose(other, true)}>
       {NAMES[other]}
     </button>
   );

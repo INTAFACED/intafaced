@@ -136,7 +136,7 @@ it('a page says it, through a component too, and a field keeps the hand while th
   };
   await act(async () => page.render(<Page />));
   const field = root.querySelector('input')!;
-  expect(root.querySelector('button')!.outerHTML).toBe('<button aria-label="Atrás">Reenviar código en 5 s</button>');
+  expect(root.querySelector('button')!.outerHTML).toBe('<button aria-label="Atrás" data-en="Back">Reenviar código en 5 s</button>');
   field.focus();
   await act(async () => turn());
   expect(root.querySelector('b')!.textContent).toBe('leo@x.test');
@@ -226,4 +226,27 @@ it('what is painted stays covered when the language changes under the veil, and 
 it('a choice without a value still answers in English', () => {
   expect(propsSaid('option', { children: 'Close' }, said, null)).toEqual({ children: 'Cerrar', value: 'Close' });
   expect(propsSaid('option', { children: 'Close', value: 'x' }, said, null)).toEqual({ children: 'Cerrar', value: 'x' });
+});
+
+// Catches: a search that opens the history and then can't find the list it was asked for, because its button reads in Spanish.
+it('a button that is said in Spanish still answers to its English name', () => {
+  expect(propsSaid('button', { children: 'Close' }, said, null)).toEqual({ children: 'Cerrar', 'data-en': 'Close' });
+  expect(propsSaid('button', { children: 'BTC' }, said, null)).toEqual({ children: 'BTC' });
+});
+// Catches: an amount typed at the counter that is gone because the shop was switched to Spanish.
+it('only the switch of the whole app draws its pages anew', async () => {
+  const { choose } = await import('../chosen.ts'),
+    { followChoice } = await import('./follow.ts'),
+    draw = vi.fn(),
+    off = followChoice(draw);
+  choose('es');
+  await vi.waitFor(() => expect(document.documentElement.lang).toBe('es'));
+  choose('en');
+  expect(document.documentElement.lang).toBe('en');
+  expect(draw).not.toHaveBeenCalled();
+  choose('es', true);
+  expect(draw).toHaveBeenCalledTimes(1);
+  off();
+  const { speakEnglish } = await import('./spanish/index.ts');
+  speakEnglish();
 });

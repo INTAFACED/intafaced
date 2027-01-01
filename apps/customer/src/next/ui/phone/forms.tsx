@@ -644,7 +644,9 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
   function changeStop() {
     expand(true);
     requestAnimationFrame(() => {
-      const input = body.current?.querySelector<HTMLInputElement>('[aria-label="Stop loss, a price"], [aria-label="Stop, a price"]');
+      const input = body.current?.querySelector<HTMLInputElement>(
+        ['Stop loss, a price', 'Stop, a price'].map((name) => `[aria-label="${name}"], [data-en="${name}"]`).join(),
+      );
       input?.focus();
       input?.select();
     });

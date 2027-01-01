@@ -722,7 +722,7 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
           press={hidden.turn}
         />
       ) : null}
-      <Row face="tongue" name="Language" end={NAMES[language]} press={() => choose(language === 'es' ? 'en' : 'es')} />
+      <Row face="tongue" name="Language" end={NAMES[language]} press={() => choose(language === 'es' ? 'en' : 'es', true)} />
       {telling ? <Row face="bell" name="Notifications" end={toldOf(telling)} press={() => go({ do: 'telling' })} /> : null}
       {p?.letters ? (
         <Row face="mail" name="Write to us" more="somebody here reads it" end={<Answered />} press={() => go({ do: 'letters' })} />
