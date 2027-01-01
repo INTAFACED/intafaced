@@ -1,2 +1,16 @@
-await page.setViewportSize({width:1440,height:900});
-print(await t.out(60).catch(e=>'out '+String(e).slice(0,200)));
+const o=[]; page.on('response', async r=>{ if(/bank\//.test(r.url())) { let b; try{b=await r.text()}catch(e){b=''} o.push(b) }}); const sum=()=>{const x=o.filter(b=>b.includes('"payIn"')).at(-1); return x&&JSON.parse(x).result.data};
+await page.goto('/money'); await page.waitForTimeout(8000);
+const {payIn:pay,realised} = sum();
+const fs = await import('node:fs'), path = await import('node:path');
+const chain = JSON.parse(fs.readFileSync(path.join(kit.here.state,'test-chain.json'),'utf8'));
+const rpc = async (method, params=[]) => { const r = await (await fetch(chain.rpcUrl,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})).json(); return r.error ? 'ERR '+r.error.message : r.result; };
+const w = (h)=>h.replace(/^0x/,'').toLowerCase().padStart(64,'0');
+const T = chain.tokens.USD.address, bal = async a => String(BigInt(await rpc('eth_call',[{to:T,data:'0x70a08231'+w(a)},'latest'])));
+print('same token '+(T.toLowerCase()===pay.token.toLowerCase())+' dec '+pay.tokenDecimals+' usd keys '+JSON.stringify(Object.keys(chain.tokens)));
+print('wallet '+(await bal(realised.owner))+' spending '+(await bal(pay.address)));
+await rpc('anvil_impersonateAccount',[realised.owner]);
+const h = await rpc('eth_sendTransaction',[{from:realised.owner,to:T,data:'0xa9059cbb'+w(pay.address)+w((50_000_000n).toString(16)),gas:'0x30d40'}]); print('tx '+String(h).slice(0,80));
+await rpc('anvil_mine',['0x10']); const rc = await rpc('eth_getTransactionReceipt',[h]); print('status '+rc?.status);
+print('wallet '+(await bal(realised.owner))+' spending '+(await bal(pay.address)));
+await page.waitForTimeout(12000); await page.reload(); await page.waitForTimeout(4000);
+print((await page.evaluate(()=>(document.body.innerText.match(/Spending[^]{0,160}/)||[''])[0].replace(/\n/g,' '))) + ' credits '+sum().credits.length);
