@@ -1,4 +1,5 @@
-globalThis.F = (await page.evaluate(() => window.foxy)).toLowerCase();
-await page.getByRole('button', { name: /instead/ }).click(); await kit.wait(400); print('ASK', (await words(page)).slice(60, 800)); await t.snap('own-5-sure');
-await page.getByRole('button', { name: /^Use 0x/ }).click(); await kit.wait(3500);
-print('DONE', F, page.url(), (await words(page)).slice(60, 900)); await t.snap('own-6-done');
+await page.getByRole('button', { name: /← Get paid/ }).click(); await kit.wait(800);
+await page.getByRole('button', { name: /One hour with me/ }).click(); await kit.wait(800);
+print('NEW', page.url(), (await words(page)).slice(60, 900));
+print('BTN', (await page.getByRole('button').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).filter(Boolean).join(' | ').slice(0, 900));
+print('IN', JSON.stringify(await page.locator('input,textarea').evaluateAll((l) => l.map((i) => [i.getAttribute('aria-label'), i.placeholder, i.value]))));
