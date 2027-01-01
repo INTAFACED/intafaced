@@ -1,12 +1,5 @@
 const user='cd3e3502-6826-4d72-a38a-6ed3587dec07';
-await t.page.evaluate((u)=>{ localStorage.setItem('intafaced.next.'+u+':walk.upcoming-bills', JSON.stringify([{id:'rent',name:'Rent',amount:'4800',dueAt:Date.now()+3*864e5,dueDays:3}])); localStorage.removeItem('intafaced.next.migrated.money-safe.v1.'+u); }, user);
-t = await home(); await t.page.waitForTimeout(9000);
-print('migrated', await t.page.evaluate((u)=>localStorage.getItem('intafaced.next.migrated.money-safe.v1.'+u), user));
-await t.go('/money'); await t.page.waitForTimeout(5000); await t.snap('b1-money');
-print((await t.page.locator('body').innerText()).replace(/\s+/g,' ').match(/.{120}Rent.{200}/g));
-t = await home(); await t.page.waitForTimeout(4000);
-const c = t.page.getByRole('combobox').first(); print('combo', await t.page.getByRole('combobox').count());
-await c.click(); await c.fill('long SOL $18000 stop 145'); await t.page.waitForTimeout(3000); await t.snap('b2-home-typed');
-print((await t.page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1500));
-await c.press('Enter'); await t.page.waitForTimeout(6000); await t.snap('b3-home-review');
-print('REVIEW', (await t.page.locator('[role=dialog]:visible').allInnerTexts()).join(' // ').replace(/\s+/g,' ').slice(0,1200));
+const seen=[]; t.page.on('response', async r=>{ const q=r.request(); if(/preferences/i.test(decodeURIComponent(q.url()))) seen.push(q.method()+' '+r.status()+' '+decodeURIComponent(q.url()).slice(0,260)+' '+(q.postData()||'').slice(0,500)+' => '+(await r.text().catch(()=>'')).slice(0,400)); });
+await t.go('/money'); await t.page.reload(); await t.page.waitForTimeout(12000);
+print('migrated', await t.page.evaluate((u)=>[localStorage.getItem('intafaced.next.migrated.money-safe.v1.'+u), localStorage.getItem('intafaced.next.'+u+':walk.upcoming-bills')], user));
+print(seen.slice(0,10).join('\n'));
