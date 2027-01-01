@@ -1,4 +1,2 @@
-const s=(n)=>new Promise(r=>setTimeout(r,n)); t = await open('laptop'); const pg = t.page; await pg.bringToFront();
-await pg.getByRole('textbox',{name:'Per purchase'}).fill('20'); await pg.getByRole('textbox',{name:'Per day'}).fill('50'); await t.draws(30);
-await pg.getByRole('button',{name:'Create wallet card'}).click(); await t.draws(90); await s(12000); await t.draws(60);
-await t.snap('card-made'); print((await pg.locator('main').last().innerText()).slice(0,1500)); print((await kit.pressable(pg)).slice(-700));
+const s=(n)=>new Promise(r=>setTimeout(r,n)); const q = globalThis.friend; const base = new URL(page.url()).origin;
+await q.bringToFront(); await q.goto(base+'/my/till'); await s(15000); print(q.url()); const a = await q.locator('body').innerText(); print(a.slice(-900)); print((await kit.pressable(q)).slice(-700));
