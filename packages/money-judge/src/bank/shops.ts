@@ -224,9 +224,8 @@ export class Shops {
     await story.listsWires(who);
     if (isOver() || who.isShut(Date.now(), Date.now())) return;
     for (const one of who.wires) if (one.from === 'wallet' && !ENDS.includes(one.stage)) await this.pays(one, false);
-    // What nobody signed in time is called off two minutes after it was asked for.
-    const most = who.wires.some((one) => one.from === 'wallet') ? 160_000 : 90_000;
-    await story.stays(`a bill at a shop of ${who.name} comes to no end`, async () => (await story.listsWires(who), isOver()), most);
+    // What nobody signed in time, or had no money for, is called off two minutes after it was asked for.
+    await story.stays(`a bill at a shop of ${who.name} comes to no end`, async () => (await story.listsWires(who), isOver()), 200_000);
   }
   /** What the owner reads of every bill, held against who paid it. Then they close the day. */
   async closes(owner: Somebody): Promise<{ readonly gross: bigint; readonly held: bigint } | null> {
@@ -245,6 +244,13 @@ export class Shops {
     const data = heard.sales?.data;
     if (!isRead) return null;
     const rows = rowsOf(at(data, 'sales'));
+    for (const row of rows) {
+      const wire = mine.sales.find((one) => one.id === row['id'])?.payers.find((one) => one.id === row['receipt']);
+      if (wire === undefined || ENDS.includes(wire.stage)) continue;
+      await story.listsWires(wire.owner);
+      // Whoever lost their phone today can't look. The shop has the money all the same, and their own list has to say so when they are back.
+      if (!ENDS.includes(wire.stage) && wire.owner.isShut(Date.now(), Date.now())) story.hearsWire(wire, 'arrived');
+    }
     for (const row of rows) this.reads(owner, row);
     for (const sale of rows.length < SHOWN ? mine.sales : [])
       if (sale.code !== null && !rows.some((row) => row['id'] === sale.id))
