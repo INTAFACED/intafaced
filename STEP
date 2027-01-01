@@ -1,8 +1,7 @@
 const ph = await home('phone'), pg = ph.page, out = [];
 await pg.goto(new URL('/', pg.url()).href); await pg.waitForTimeout(3000);
-out.push(String(await ph.long('BTC', 200)).slice(0,200));
-out.push(String(await ph.close('BTC')).slice(0,200));
-await ph.go('/activity'); await pg.waitForTimeout(4000);
+await pg.getByRole('button', { name: 'Activity', exact: true }).first().click().catch(async () => { await pg.getByText('Activity', { exact: true }).last().click(); });
+await pg.waitForTimeout(4000);
 const marks = () => pg.locator('.manualMark').evaluateAll(a => a.filter(e => e.offsetParent).map(e => e.getAttribute('aria-label')));
 out.push(pg.url() + ' marks ' + (await marks()).join('; '));
 await ph.snap('activity');
