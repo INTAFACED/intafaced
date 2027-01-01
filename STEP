@@ -1,13 +1,5 @@
-await page.getByRole('button',{name:/^done/i}).click({timeout:3000}).catch(()=>{});
-const url=page.url();
-await page.goto('about:blank');
-await kit.price('SOL', 144.9);
-await new Promise(r=>setTimeout(r,20000));
-const book=await kit.venueBook(user);
-const o=JSON.stringify(book.positions.map(p=>[p.symbol,p.side,p.size,p.entryPrice]))+' orders '+JSON.stringify(book.orders.filter(o=>o.status==='open').map(o=>[o.symbol,o.side,o.amount,o.trigger?.price,o.reduceOnly]));
-await page.goto(url);
-await page.waitForTimeout(6000);
-await page.getByRole('tab',{name:/Positions/}).click();
-await page.waitForTimeout(1000);
-await t.snap('se-closed-app');
-return o;
+await t.snap('se-closed-app2');
+t = await home('phone');
+await page.waitForTimeout(2000);
+await t.snap('ph-home');
+return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,1500)+'\n'+(await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,900);
