@@ -414,6 +414,7 @@ live/account.ts
   =markIn → value.mark | value
   =orNull → value
   =orders → value
+  =ours → value
   =own → free
   =ownListing → value
   =positions → value | profit ×2
@@ -5799,6 +5800,7 @@ ui/desk/PriceFrom.tsx
   stop # → stop
   target # → target
 ui/desk/Review.tsx
+   goes to the exchange. The one on our server stays as it is. → trigger ×3
    still waits. The rest is still open. Remainder unconfirmed. → preview.effect
   , that loses about #, before fees. Sign in to → risk
   . Filled:# → filled
@@ -5809,7 +5811,7 @@ ui/desk/Review.tsx
   .price → price
   .result → result
   .size → size
-  .stop → price ×2 | stop ×2
+  .stop → price ×2 | stop ×2 | trigger
   .until → min#0:until
   =accountUnread → value
   =adds → ownIfStop
@@ -5998,8 +6000,8 @@ ui/desk/Review.tsx
   …again → stop
   …close closes to check No open positions or orders position r → earned
   …days → after
-  …may not hold → trigger
   …of → covers
+  …on our server may not hold → trigger
   …uncovered → uncovered
   …· Active → trigger ×2
   …→ → None at size → None at size → pct·0 | share | mul·floor | mul#0:most | mul#1:share | most
@@ -6993,11 +6995,11 @@ ui/desk/parts/Ledger.tsx
   Move stop → pnl
   None at size Unknown → room ×2 | pct·1
   None at size Unknown ⚠ → margin
+  Server Unsure trails ## Late / None → against
+  Server Unsure → trigger
   Stop entry · Waiting → size
   Unknown → size
   Unrealized PnL Close all → waits
-  Unsure trails ## Late / None → against
-  Unsure → trigger
   aria-label=Select → trigger | price
   marketsComing() → add#0:id
   of# → size
@@ -7310,12 +7312,11 @@ ui/desk/parts/Snapshot.tsx
   className=<span → change24h
   vs # NY# → move
 ui/desk/parts/StopKeys.tsx
-  .stop → price
   =at → toStep#0:breakEven | toStep#1:breakEven
   =current → size | row.size
   =el → target
   =from → mark
-  =more → price | ifStop
+  =more → price
   =next → toStep·half-up | toStep#0:raw
   =onSide → mark
   =raw → price ×2
@@ -7624,10 +7625,10 @@ ui/desk/protection.ts
   =covers → add#0:covers
   =lost → mul·half-up | sub#0:stop | sub#1:price | sub#0:price | sub#1:stop
   =near → room ×2
-  =previous → stop.result | stop
   =sum → add#0:sum | add#1:lost
   =trigger → trigger ×2
-  =was → stop.result | stop
+  lessAtStop() besideReview#1 → stop.result | stop
+  lessAtStop() → ifStop
   movable() → trigger | stop.trigger | stop
   of # → size
   sameReduction() cmp#0 → size ×2
@@ -12430,7 +12431,7 @@ ui/you/words.ts
 /** How often each file asks whether something is read, and how often it says that it isn't. */
 const READING = `
 live/access.ts → 14 | 11
-live/account.ts → 27 | 8
+live/account.ts → 35 | 10
 live/act.ts → 5 | 2
 live/alert-refresh.ts → 2 | 0
 live/alerts.ts → 9 | 21
@@ -12467,7 +12468,7 @@ live/lasts.ts → 5 | 0
 live/later.ts → 0 | 1
 live/left-behind.ts → 5 | 3
 live/lines/day.ts → 6 | 3
-live/lines/leave.ts → 29 | 11
+live/lines/leave.ts → 30 | 11
 live/lines/live.ts → 13 | 2
 live/lines/of-now.ts → 3 | 2
 live/lines/safe/adapter.ts → 45 | 26
@@ -12762,7 +12763,7 @@ ui/desk/parts/ScanMenu.tsx → 0 | 4
 ui/desk/parts/Scanner.tsx → 9 | 17
 ui/desk/parts/Shared.tsx → 11 | 14
 ui/desk/parts/Snapshot.tsx → 0 | 2
-ui/desk/parts/StopKeys.tsx → 2 | 3
+ui/desk/parts/StopKeys.tsx → 2 | 4
 ui/desk/parts/Ticket.tsx → 12 | 3
 ui/desk/parts/Views.tsx → 1 | 1
 ui/desk/parts/flow-tools.ts → 2 | 1
