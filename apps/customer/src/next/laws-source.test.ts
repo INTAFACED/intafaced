@@ -13573,6 +13573,7 @@ ui/rooms/till/again.tsx
 ui/rooms/till/counter.tsx
   .amount → amount
   =amount → amount
+  later=<NameFirst → add#0:user
   onChange=<input → target.value ×2 | target ×2
   pick=<SellAgain → amount
   price() → amount
@@ -14828,7 +14829,7 @@ ui/rooms/shop/shop.feature.ts → 0 | 1
 ui/rooms/shop/shop.tsx → 0 | 7
 ui/rooms/till-sound.tsx → 1 | 0
 ui/rooms/till/again.tsx → 1 | 0
-ui/rooms/till/counter.tsx → 2 | 1
+ui/rooms/till/counter.tsx → 3 | 1
 ui/rooms/till/dollars.tsx → 0 | 2
 ui/rooms/till/sale.tsx → 22 | 15
 ui/rooms/till/tap.tsx → 0 | 2
