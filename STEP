@@ -13,7 +13,5 @@ globalThis.fill = async (name,v)=>{ const x=page.getByRole('textbox',{name}).fil
 globalThis.btns = async (n=40)=> 'BTNS '+(await page.getByRole('button').filter({visible:true}).evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ').slice(0,50)))).slice(-n).join(' ¦ ');
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0].slice(0,160)); } };
 globalThis.run = async (...fs)=>{ for(const f of fs) await go1(f); };
-await run(()=>at('/coin/BTC'),()=>press('Buy'),()=>fill(/You pay/,'1000'),()=>press('Review'),()=>hold(/^Hold to/),()=>at('/my/borrow')); await t.snap('borrow1');
-await run(()=>btns(12),()=>fill(/./,'100')); await t.snap('borrow2');
-await run(()=>press(/^Borrow \$/),()=>btns(8)); await t.snap('borrow3');
-await run(()=>press(/^Repay all|^Repay everything|^All/),()=>btns(8));
+await run(()=>at('/coin/ETH'),()=>press('Buy'),()=>press('From my wallet'),()=>press(/^Show that it/),()=>btns(12)); await t.snap('fw3');
+await run(()=>press('At a price'),()=>press('Regularly'),()=>btns(12)); await t.snap('fw4');
