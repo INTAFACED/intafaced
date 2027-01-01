@@ -1,3 +1,2 @@
-await t.native.tap('Not Now'); await kit.wait(1500);
-const j = await t.journey(print);
-await j.join(); await j.order(); await j.alert(); await j.away(); await j.closes('Half', '15-half'); await j.closes('Close', '17-close'); await j.money();
+print((await t.heard()).slice(-14).join(' / '));
+await t.type('Risk', '100'); await kit.wait(1500); print(t.snap('08-again'), (await t.heard()).join(' / '), (await t.see('Risk', { box: true })).value);
