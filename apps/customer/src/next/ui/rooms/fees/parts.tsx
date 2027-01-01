@@ -53,7 +53,9 @@ export function Trading({ head }: FeesNow): JSX.Element {
   const plug = usePlug(),
     fees = useKnown(plug.money?.fees),
     market = useKnown(plug.markets),
-    whose = useMemo(() => whoseRates(fees?.trading ?? [], new Map(market?.map((m) => [m.id, m]))), [fees, market]);
+    // All futures together: their rows share a name, and only the markets beside it tell them apart.
+    rows = useMemo(() => (fees?.trading ?? []).toSorted((a, b) => Number(b.name === 'Futures') - Number(a.name === 'Futures')), [fees]),
+    whose = useMemo(() => whoseRates(rows, new Map(market?.map((m) => [m.id, m]))), [rows, market]);
   return (
     <>
       {head('Trading', <ManualMark page="fees" what="a fee" />)}
@@ -70,7 +72,7 @@ export function Trading({ head }: FeesNow): JSX.Element {
               </th>
             </tr>
           </thead>
-          {fees.trading.map((one, i) => (
+          {rows.map((one, i) => (
             <tbody key={`${one.name} ${one.markets[0] ?? ''}`}>
               <tr className="fe-kind">
                 <th scope="rowgroup" colSpan={5}>
@@ -128,9 +130,10 @@ const Line = ({ name, more, children }: { name: string; more?: string | undefine
 /** An order that trades out of their own wallet. Without its service there is none, and no fee of it. */
 export function FromWallet({ head }: FeesNow): JSX.Element | null {
   const { fromWallet } = usePlug(),
-    here = useKnown(fromWallet?.here),
+    here = useLive(fromWallet?.here ?? NOT_YET),
     now = useKnown(fromWallet?.now);
-  if (!fromWallet || !here) return null;
+  // Only once it is known that it doesn't run here: until then it is being read.
+  if (!fromWallet || ('value' in here && !here.value)) return null;
   return (
     <>
       {head('From your own wallet')}

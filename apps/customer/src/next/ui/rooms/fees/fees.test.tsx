@@ -86,6 +86,13 @@ it('sets the exchange’s part and ours apart, for each kind of order', async ()
   ]);
 });
 
+// Catches: futures of two prices with a coin between them, so that somebody reads the wrong line as theirs.
+it('keeps every kind of futures together', async () => {
+  const gold = { ...FEES.trading[0]!, markets: ['GOLD-PERP'] },
+    { all } = await page({ fees: known({ ...FEES, trading: [...FEES.trading, gold] }) });
+  expect(all.lastIndexOf('Futures')).toBeLessThan(all.indexOf('Selling a coin'));
+});
+
 // Catches: a fee that nobody could read and that stands there as free.
 it('says what can’t be read, and never that it is nothing', async () => {
   const { rows, lines, all } = await page({ fees: UNREAD, swap: UNREAD, part: UNREAD });
