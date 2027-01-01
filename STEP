@@ -1,0 +1,5 @@
+print(await t.out(200));
+await t.go('/my/pay').catch((e) => print('go', e.message.slice(0, 300)));
+await page.waitForTimeout(3000);
+print((await page.locator('main, body').first().innerText()).slice(0, 2500));
+await t.snap('pay-room');
