@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["type","130967"]);
+await globalThis.nc.do(print, ["look"]);
