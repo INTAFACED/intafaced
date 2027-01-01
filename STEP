@@ -1,9 +1,9 @@
 const B = globalThis.b, bp = B.page;
-await bp.getByText('Ask', { exact: true }).last().click();
-await bp.waitForTimeout(1000);
-await bp.getByPlaceholder('0', { exact: true }).fill('4.20');
-const to = bp.getByPlaceholder('Their @handle');
-if (await to.count()) { await to.fill('@trader_dd86e473dee9'); await bp.waitForTimeout(2500); }
-await B.snap('b-ask2');
-const s = await bp.locator('body').innerText();
-return { form: s.split('Add money')[1]?.slice(0,400), html: await bp.evaluate(() => [...document.querySelectorAll('[role=option], [role=listbox] *')].slice(0,6).map(e=>e.outerHTML.slice(0,150))) };
+await B.snap('b-ask-ready');
+await bp.getByRole('button', { name: /^Ask @trader_dd86.*for \$4\.20/ }).click();
+await bp.waitForTimeout(3000);
+await B.snap('b-asked');
+await page.bringToFront(); await page.reload(); await page.waitForTimeout(6000);
+await t.snap('asked-a');
+const a = await page.locator('body').innerText();
+return a.split('Between you and others')[1]?.slice(0,500);
