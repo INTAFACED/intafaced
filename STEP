@@ -1,1 +1,1 @@
-globalThis.mm = await kit.metamask(); print(Object.keys(mm)); 
+const m = mm.t, p = m.page; globalThis.mwho = kit.freshTester(); await kit.signUp(m, mwho); await at2(p, '/uc/account', 2500); await p.getByRole('button', { name: /^Your wallet/ }).first().click(); await kit.wait(2500); print('WALLET', await sq(p, 1200)); print((await kit.pressable(p)).slice(-500)); await m.snap('mm-wallet');
