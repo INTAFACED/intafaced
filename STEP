@@ -1,5 +1,6 @@
-print(await t.long('BTC', 2000, { stop: false, target: 400000, leverage: 5 }));
+await page.getByRole('button', { name: 'Dismiss' }).click().catch(() => {});
+print(await t.long('BTC', 2000, { stop: false, target: 200000, leverage: 5 }));
 await t.snap('l1-trade');
 await t.go('/money');
 await t.snap('l2-money');
-print((await page.locator('body').innerText()).split('\n').filter(l => /set aside|free|funding|worth|available/i.test(l)).slice(0,30).join(' | '));
+print((await page.locator('body').innerText()).split('\n').filter(l => l.trim()).slice(0,80).join(' | '));
