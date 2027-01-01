@@ -1,3 +1,0 @@
-const p = op; await hold(p, /Hold to protect/); const row = p.getByRole('button', { name: /^Allowances/ }).last(); await row.waitFor({ timeout: 45000 }); await row.click();
-const f = p.locator('.k-part > .k-field'); await f.first().waitFor(); await f.first().fill('155.25'); await f.nth(1).evaluate((e) => e.scrollIntoView({ block: 'center' })); await p.waitForTimeout(500);
-print(JSON.stringify(await p.locator('.k-part:has(> .k-field) > *').evaluateAll((a) => a.map((x) => { const r = x.getBoundingClientRect(); return [x.tagName, Math.round(r.top), Math.round(r.bottom), Math.round(r.width)]; })))); await p.screenshot({ path: kit.here.out + '/form-phone.png' });
