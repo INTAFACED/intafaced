@@ -1,23 +1,5 @@
-{
-const body = async (p = page) => (await p.locator('body').innerText()).replace(/\s+/g,' ');
-const address = JSON.stringify({ endpoint: 'https://push.example.invalid/stand-in', keys: { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' } });
-for (let go = 0; go < 3; go++) {
-  let bearer = null; const on = (r) => { if (/\/api\//.test(r.url())) bearer = r.headers().authorization ?? bearer; };
-  page.on('request', on); await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(9000); page.off('request', on);
-  const call = (name, input) => page.evaluate(async ([b, n, i]) => { const r = await fetch('/api/notify/trpc/' + n, { method: 'POST', headers: { 'content-type': 'application/json', ...(b ? { authorization: b } : {}) }, body: JSON.stringify(i) }); return [r.status, (await r.text()).slice(0, 200)]; }, [bearer, name, input]);
-  const r = await call('notify.registerTarget', { channel: 'push', address }); print('REGISTER', r[0], !!bearer);
-  if (r[0] !== 200) continue;
-  await page.waitForTimeout(3000);
-  const code = /\b(\d{6})\b/.exec(kit.phone().map((m) => m.title + ' ' + m.body).join(' '))?.[1];
-  print('VERIFY', (await call('notify.verifyTarget', { channel: 'push', code }))[0], !!code); break;
-}
-}
-const body = async (p = page) => (await p.locator('body').innerText()).replace(/\s+/g,' ');
-const said = async (p = page) => { const s = await body(p); const i = s.indexOf('Needs you'); return i < 0 ? 'no line' : s.slice(i, i + 190); };
 const from = kit.phone().length;
-const until = async (n, ms) => { const end = Date.now() + ms; while (kit.phone().length < from + n && Date.now() < end) await page.waitForTimeout(2000); return JSON.stringify(kit.phone().slice(from).map((m) => m.title + ' / ' + m.body + ' / ' + m.href)); };
-await kit.price('BTC', 16700); print('16700 PHONE', await until(1, 100000)); print('16700 HOME', await said());
-await kit.price('BTC', 16900); await page.waitForTimeout(65000); await kit.price('BTC', 16700); await page.waitForTimeout(65000); print('hover PHONE', await until(2, 1000));
-await kit.price('BTC', 16300); print('16300 PHONE', await until(2, 100000)); print('16300 HOME', await said()); await t.snap('home-2pct');
-const ph = await home('phone'); await ph.page.waitForTimeout(6000); print('ON PHONE', await said(ph.page)); await ph.snap('phone-2pct');
-await ph.page.getByRole('button', { name: 'Repay' }).first().click({ timeout: 6000 }); await ph.page.waitForTimeout(4000); print('REPAY OPENS', ph.page.url()); await ph.snap('phone-borrow');
+const tell = () => JSON.stringify(kit.phone().slice(from).map((m) => m.body));
+await kit.price('BTC', 20000); await page.waitForTimeout(130000); print('20000 PHONE', tell());
+await kit.price('BTC', 17700); const end = Date.now() + 215000; while (kit.phone().length <= from && Date.now() < end) await page.waitForTimeout(2000); print('17700 PHONE', tell());
+await kit.price('BTC', 17900); await page.waitForTimeout(65000); await kit.price('BTC', 17700); await page.waitForTimeout(65000); print('17900 and back PHONE', tell());
