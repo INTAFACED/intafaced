@@ -1,6 +1,6 @@
 /** The tills of people who sell here with this pretend bank. Each bill gets a shop code of its own, and only what stands in this book is paid. The shop
  * is told of rupiah and of nothing else: what its customer paid with is between them and whoever they pay from. */
-import { RUPIAH_PER_DOLLAR, writeShopCode } from './shops.mjs';
+import { RUPIAH_PER_DOLLAR, inCode, writeShopCode } from './shops.mjs';
 
 const MOST = 100;
 /** Of a bill from before shops named their town. */
@@ -41,12 +41,11 @@ export function tillBook(db) {
       const shop = shopOf.get(owner);
       // A shop that hasn't joined takes nothing.
       if (!shop?.name) return null;
-      const said = 'Simulated ' + shop.name;
-      const code = writeShopCode({ id: idOf(shop.n), name: said, city: shop.city }, bill, minor);
+      const code = writeShopCode({ id: idOf(shop.n), name: inCode(shop.name), city: shop.city }, bill, minor);
       db.prepare('INSERT INTO till_bills(bill,shop,name,city,minor,code) VALUES(?,?,?,?,?,?)').run(
         bill,
         shop.n,
-        said,
+        shop.name,
         shop.city,
         minor,
         code,

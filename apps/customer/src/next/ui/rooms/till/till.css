@@ -226,7 +226,7 @@
   }
 }
 /* Paying out stands behind taking money in. */
-.till .till-today > .press {
+.till-today.till-today.till-today > .press {
   width: calc(100% - 16px);
   margin-inline: 8px;
   justify-content: center;
