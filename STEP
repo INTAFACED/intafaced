@@ -1,10 +1,9 @@
 const out = [];
-const phone = t.phone;
-for (const [k, q] of [['sstop','sell stop btc $1000 at 46000 stop 2%'], ['stoplim','buy stop btc $1000 at 52000 limit 52100 stop 2%'], ['lim','buy $500 btc limit at 48000'], ['mlim','buy $500 btc limit at 55000'], ['slim','short $500 btc limit at 51000'], ['spread','buy $5000 btc over 30 minutes']]) {
+for (const [k, q] of [['mlim2','buy $500 btc limit at 50000'], ['slim','short btc $500 limit 51000 stop 2%'], ['spread','long btc $5000 over 30 minutes stop 2%']]) {
   await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(2200); if (await page.locator('.veil').count()) await page.keyboard.press('Escape');
-  await t.ask(q); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(2800); await t.snap('o-' + k);
+  await t.ask(q); await page.waitForTimeout(1500); await t.snap('a-' + k); const asked = (await page.locator('body').innerText()).slice(0,500).replace(/\n+/g,' | '); await page.keyboard.press('Enter'); await page.waitForTimeout(2800); await t.snap('o-' + k);
   const all = await page.locator('body').innerText();
   const i = all.search(/[^\n]* · (Stop entry|Limit order|Spread order)/);
-  out.push([k, q, i < 0 ? 'NO TYPE TITLE: ' + all.slice(-700).replace(/\n+/g,' | ') : all.slice(i, i + 650).replace(/\n+/g,' | ')]);
+  out.push([k, q, asked, i < 0 ? 'NO TYPE TITLE: ' + all.slice(0,900).replace(/\n+/g,' | ') : all.slice(i, i + 650).replace(/\n+/g,' | ')]);
 }
 return out;
