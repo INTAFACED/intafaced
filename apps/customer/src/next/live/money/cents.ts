@@ -57,8 +57,15 @@ function writtenOf({ holdings, places }: Written): Written {
     const coins = rest > ZERO ? rest : ZERO;
     if (trading) {
       const [par, other] = [rows.filter(isPar), rows.filter((one) => !isPar(one))];
-      tell(par, sub(whole, coins), () => 0);
-      tell(other, coins, () => 0);
+      // a coin that is owed is none of the coins that lie there, and stands below zero in a line of its own
+      const owes = other.filter((one) => exact(one.value) < ZERO);
+      for (const one of owes) says.set(one, centsNear(exact(one.value)));
+      tell(par, sub(sub(whole, coins), sumOf(owes.map((one) => says.get(one)!))), () => 0);
+      tell(
+        other.filter((one) => !owes.includes(one)),
+        coins,
+        () => 0,
+      );
     } else tell(rows, whole, (one) => (isPar(one) ? 1 : 0));
 
     // ---- what can leave, rounded down as in the form: a cent that isn't there is never promised. The rest is what is held, and by what

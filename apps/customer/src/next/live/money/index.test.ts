@@ -3856,7 +3856,15 @@ describe('what is lent out and borrowed at the exchange', () => {
     const [there] = 'value' in exactly ? exactly.value.places : [];
     expect(there).toMatchObject({ where: 'trading', value: all });
     expect(sum([there!.mayLeave, ...there!.stuck.map((one) => one.amount)])).toBe(all);
-    expect(money.places.read()).toMatchObject({ value: expect.arrayContaining([expect.objectContaining({ value: nearest(all) })]) });
+    // and as they are written: each to its own cent, also a coin that is owed, which is below zero
+    const [says, rows] = [money.places.read(), money.holdings.read()];
+    const [told] = 'value' in says ? says.value : [];
+    const isNear = (cents: string | null | undefined, exact: string | null) =>
+      cents != null && exact !== null && Math.abs(Number(cents) - Number(exact)) < 0.0101;
+    expect([told!.value, isNear(told!.mayLeave, there!.mayLeave)]).toEqual([nearest(all), true]);
+    const lie = 'value' in rows ? rows.value.filter((one) => one.where === 'trading') : [];
+    expect(lie.filter((one) => !isNear(one.cents, one.value))).toEqual([]);
+    expect(sum(lie.map((one) => one.cents ?? null))).toBe(nearest(all));
   });
 
   it('says beside the dollars that can leave what is lent out and what is borrowed', async () => {
@@ -3897,6 +3905,16 @@ describe('what is lent out and borrowed at the exchange', () => {
     });
     lending(read([line('USDC', '1500', '0', '500')]));
     expect(total()).toBe('1000');
+  });
+
+  // Catches: $1,500 for $1,000 for as long as the balances take, where the account's own worth came first.
+  it('takes the account’s own worth for no total while the loans or the balances aren’t read', async () => {
+    const { lending, total } = await lender('1500', [line('USDC', '1500', '0', '500')]);
+    w.readings.get('b:0xann')!.set({ data: null, failure: null, at: 0 });
+    expect(total()).toBeNull();
+    // who never lent or borrowed has it at once
+    lending(read(null));
+    expect(total()).toBe('1500');
   });
 
   // Catches: a debt without a price left out of the sum without a word: $1,400 for somebody who owes coins worth 400 of it.

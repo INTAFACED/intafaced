@@ -583,9 +583,10 @@ function movingNow(get: Get): Account['moving'] | null {
 /** What lies in the trading account, by the same count as its place in `have`, but without waiting for the wallet and Spending. */
 function inTrading(get: Get): Pick<Account, 'inTrading' | 'forCoins' | 'buysCoins' | 'lends' | 'separateDollars' | 'behind'> {
   const [own, rows, now, held] = [trading(get), account.balances(get), account.summary(get), account.heldPositions(get)];
-  if (!has(rows) || !has(now)) return { inTrading: null };
   const lending = account.lending(get);
-  const lends = !has(lending) || lending.value !== null || rows.value.some((one) => positive(one.owed ?? '0'));
+  const mayLend = !has(lending) || lending.value !== null;
+  if (!has(rows) || !has(now)) return { inTrading: null, ...(mayLend ? { lends: true } : {}) };
+  const lends = mayLend || rows.value.some((one) => positive(one.owed ?? '0'));
   const other = otherSide(now.value, rows.value);
   // what buys a coin doesn't wait for what of it is theirs
   const buys = {

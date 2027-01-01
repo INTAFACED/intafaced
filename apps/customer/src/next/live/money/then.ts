@@ -497,13 +497,6 @@ export const explained = derive((get): boolean | 'loading' => {
   );
 });
 const reached = kept(({ moved, passages }: Pick<Listed, 'moved' | 'passages'>) => cameBefore(moved, passages));
-/** The dollars that are borrowed on their coins, below zero, and with `lent` those that are lent out. */
-const besideIn = (places: Have['places'], lent: boolean): Scaled =>
-  sumOf(
-    places.flatMap((one) =>
-      one.stuck.flatMap(({ why, amount }) => (why === 'loan' || (lent && why === 'lent') ? [dec(amount) ?? ZERO] : [])),
-    ),
-  );
 function groundNow(key: string, firstOnly: boolean) {
   const [range, asked] = key.split(' ') as [Range, Of];
   /** `one`: the account's own worth counts all its dollars. */
@@ -537,7 +530,7 @@ function groundNow(key: string, firstOnly: boolean) {
     // account has two sides, both lie on the other one.
     const isOneSided = coinName(now.value.asset) === now.value.asset;
     const gross = dec(account.worthNow(now.value));
-    const equity = gross === null ? null : isOneSided ? add(gross, besideIn(seen.value.places, true)) : gross;
+    const equity = gross === null ? null : isOneSided ? add(gross, dec(seen.value.beside ?? '0') ?? ZERO) : gross;
     if (
       equity === null ||
       (!atExchange(of) && everything === null) ||

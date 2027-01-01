@@ -8,7 +8,7 @@ import { movedOf, type Apart } from './moved';
 import { changeOf, driftOf, madeOf } from './past';
 
 const NOW = Date.parse('2026-12-24T01:00:00Z');
-const PRICES: Record<string, string> = { USDC: '1', BTC: '90000' };
+const PRICES: Record<string, string> = { USDC: '1', BTC: '90000', HYPE: '40' };
 const seen = (trading: Partial<Trading>): Seen => ({
   address: '0xme',
   exchange: 'Practice',
@@ -56,6 +56,32 @@ describe('what somebody has', () => {
     expect(place.mayLeave).toBe('300');
     expect(shown.holdings.filter(({ asset }) => asset === 'BTC').map(({ cents }) => cents)).toEqual(['9000']);
     expect(totalOf(shown.holdings.map(({ cents }) => cents ?? null))).toBe('9100');
+  });
+
+  // Catches: $1,000.00 written for 1,400 USDC, and $0.00 for the coin of which $400 are owed. Only the total was right.
+  it('writes a coin that is owed as a debt beside dollars and coins that keep their own amounts', () => {
+    const usdc = { asset: 'USDC', amount: '1400', sure: true };
+    const owes = [{ asset: 'HYPE', amount: '10', sure: true }];
+    for (const [lies, all, lines] of [
+      [[usdc], '1000', [['loan', '-400']]],
+      [
+        [usdc, { asset: 'BTC', amount: '0.1', sure: true }],
+        '10000',
+        [
+          ['coins', '9000'],
+          ['loan', '-400'],
+        ],
+      ],
+      // of 15 that lie there 10 are owed, so 5 are theirs
+      [[usdc, { asset: 'HYPE', amount: '15', sure: true }], '1600', [['coins', '200']]],
+    ] as const) {
+      const have = haveOf(seen({ coins: lies, leaves: '1400', owes }), NOW),
+        shown = written(have),
+        place = trades({ ...have, ...shown });
+      expect([have.everything, place.value, place.mayLeave]).toEqual([all, all, '1400']);
+      expect(place.stuck.map(({ why, amount }) => [why, amount])).toEqual(lines);
+      for (const one of shown.holdings) expect([one.asset, one.cents]).toEqual([one.asset, one.value]);
+    }
   });
 
   // Catches: "$0 you borrowed" while interest goes on.

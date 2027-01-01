@@ -134,6 +134,8 @@ export interface Have {
   /** Out of the savings and in the wallet, which was last read before that: it is among what is on its way, and can be paid with. Left out: nothing is. */
   readonly refill?: Dec;
   readonly copied: boolean;
+  /** Of the dollars in trading: those that are lent out, less those that are owed. The exchange's own worth of the account has neither. Left out: none. */
+  readonly beside?: Dec;
   /** Of the dollars in trading: the interest that no list of moves tells yet (`Trading.interest`). Left out: none. */
   readonly interest?: Dec;
   /**
@@ -325,6 +327,7 @@ export function haveOf(seen: Seen, now: number): Have {
   // a stand-in would be another name a moment later, and who keeps somebody's money never changes
   const keeper = seen.exchange ?? '';
   let incomplete = false;
+  let beside = ZERO;
   if (has(seen.trading)) {
     const { value: own, at, late } = seen.trading;
     const separate = own.separate ?? [];
@@ -344,7 +347,11 @@ export function haveOf(seen: Seen, now: number): Have {
     const apart = sumOf(separate.filter((one) => seen.price(one.asset, 'trading') === '1').map((one) => dec(one.amount)!));
     const lent = sumOf((own.lent ?? []).filter((one) => seen.price(one.asset, 'trading') === '1').map((one) => dec(one.amount)!));
     const dollars = add(sub(total(rows.filter((one) => seen.price(one.asset, 'trading') === '1')), add(apart, lent)), owed);
-    const coins = rows.filter((one) => seen.price(one.asset, 'trading') !== '1');
+    beside = sub(lent, owed);
+    const others = rows.filter((one) => seen.price(one.asset, 'trading') !== '1');
+    // A coin of which more is owed than lies there is a debt like the dollars that are owed, and no coin of theirs.
+    const coins = others.filter((one) => one.value >= ZERO);
+    const debt = sub(total(others.filter((one) => one.value < ZERO)), owed);
     const leaves = dec(own.leaves);
     const stuck: Stuck[] = [
       {
@@ -355,7 +362,13 @@ export function haveOf(seen: Seen, now: number): Have {
         parts: coins.map(({ asset, value }) => ({ id: asset, words: asset, market: null, amount: str(value), free: null })),
       },
     ];
-    if (owed !== ZERO) stuck.push({ why: 'loan', words: 'Borrowed on your coins', amount: str(sub(ZERO, owed)), until: null });
+    if (debt !== ZERO)
+      stuck.push({
+        why: 'loan',
+        words: debt === sub(ZERO, owed) ? 'Borrowed on your coins' : 'Borrowed at the exchange',
+        amount: str(debt),
+        until: null,
+      });
     if (lent !== ZERO) stuck.push({ why: 'lent', words: 'Lent out at the exchange', amount: str(lent), until: null });
     if (apart !== ZERO) stuck.push({ why: 'other', words: 'In separate futures accounts', amount: str(apart), until: null });
     const may = leaves === null ? ZERO : least(leaves, dollars);
@@ -595,6 +608,7 @@ export function haveOf(seen: Seen, now: number): Have {
     flying: seen.between.flying ?? [],
     ...(refill > ZERO ? { refill: str(refill) } : {}),
     copied,
+    ...(beside === ZERO ? {} : { beside: str(beside) }),
     ...(has(seen.trading) && seen.trading.value.interest ? { interest: seen.trading.value.interest } : {}),
     everything: incomplete || nobody ? null : str(sum),
   };
