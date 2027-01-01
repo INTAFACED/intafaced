@@ -1554,13 +1554,16 @@ live/money/cents.ts
   =may → sub#0:down | sub#1:over
   =others → sub#0:around | sub#1:down
   =over → add#0:down | sub#1:around
+  =owes → value
   =own → amount ×2
   =rest → sub#0:whole | sub#0:value | sub#1:amount
   =said → amount
   =says → amount
   =takes → amount
+  =top → sub#0:total
+  =under → sub#0:total
   =whole → value | amount
-  =written → sub#0:whole | sub#1:coins
+  =written → value | sub#0:whole | sub#1:coins
   writtenOf() filter#0 → value
 live/money/closes.ts
   .price → open ×2

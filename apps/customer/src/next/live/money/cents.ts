@@ -34,17 +34,18 @@ function writtenOf({ holdings, places }: Written): Written {
     ).forEach((amount, i) => void says.set(rows[i]!, amount));
   const lying = (where: Place['where']) => holdings.filter((one) => one.where === where && !one.onItsWay && one.value !== null);
 
-  // ---- the places and what is on its way between them come to the total. Trading keeps its own rounding: the desk shows it alone
+  // ---- the places and what is on its way between them come to the total. A transfer reads as its own line and its receipt do, so a place takes the cent,
+  // and trading only after the others: the desk shows it alone. Where no place can take it, all of it is under way, and a transfer does
   const [counted, ways] = [places.filter((one) => !one.aside), holdings.filter((one) => one.onItsWay && !one.aside && one.value !== null)];
-  const all: Part[] = [
-    ...counted.map(({ where, value }) => ({
-      of: exact(value),
-      last: where === 'trading' ? 3 : lying(where).some((one) => !isPar(one)) ? 0 : 1,
-    })),
-    ...ways.map((one) => ({ of: exact(one.value), last: 2 })),
-  ];
-  const top = sharedCents(all, centsNear(sumOf(all.map((one) => one.of))));
-  ways.forEach((one, i) => void says.set(one, top[counted.length + i]!));
+  const lie: Part[] = counted.map(({ where, value }) => ({
+    of: exact(value),
+    last: where === 'trading' ? 2 : lying(where).some((one) => !isPar(one)) ? 0 : 1,
+  }));
+  const go: Part[] = ways.map((one) => ({ of: exact(one.value), last: 0 }));
+  const total = centsNear(sumOf([...lie, ...go].map((one) => one.of)));
+  const top = sharedCents(lie, sub(total, sumOf(go.map((one) => centsNear(one.of)))));
+  const under = sharedCents(go, sub(total, sumOf(top)));
+  ways.forEach((one, i) => void says.set(one, under[i]!));
 
   const written = places.map((place): Place => {
     const at = counted.indexOf(place);
