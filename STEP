@@ -1,11 +1,10 @@
 const r = [];
 const ph = (await open('phone')).page;
-await ph.goto(ph.url().replace(/\/home.*/,'/lab')); await ph.waitForTimeout(15000);
-const x = await ph.locator('body').innerText();
-r.push(ph.viewportSize(), ph.url().replace(/[?#].*/,''), x.match(/.*(Trading by itself|Stop everything|couldn.t be read|can.t be checked|traded by itself).*/gi), x.slice(0,300));
-await t.snap('lab-unread4');
-await ph.unrouteAll({ behavior: 'ignoreErrors' });
-await ph.reload(); await ph.waitForTimeout(12000);
-const y = await ph.locator('body').innerText();
-r.push(ph.url().replace(/[?#].*/,''), y.match(/Trading by itself[\s\S]{0,300}/)?.[0]);
+await ph.getByText('Stop everything', { exact: true }).first().click(); await ph.waitForTimeout(3000);
+r.push((await ph.getByRole('button').allInnerTexts()).filter(s=>/stop|keep|everything/i.test(s)));
+await t.snap('stop-all');
+await ph.getByRole('button', { name: /^Stop everything( and close)?$/ }).last().click(); await ph.waitForTimeout(9000);
+r.push((await ph.locator('body').innerText()).slice(0,900));
+r.push((await ph.getByRole('button').allInnerTexts()).filter(s=>/bring|close|back/i.test(s)));
+await t.snap('stopped-all');
 return r;
