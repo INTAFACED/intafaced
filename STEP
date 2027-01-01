@@ -1,6 +1,4 @@
-const { execFileSync } = await import('node:child_process');
-const id = process.env.PHONE_ID;
-const sim = (...a) => execFileSync('xcrun', ['simctl','spawn',id,'notifyutil',...a],{encoding:'utf8',timeout:120000});
-await t.device.touch(201, 347*2.515/1 > 800 ? 741 : 741, 80); await kit.wait(4000); print(t.snap('p3'));
-for (const n of ['pearl','fingerTouch']) sim('-p', `com.apple.BiometricKit_Sim.${n}.match`);
-await kit.wait(7000); print(t.snap('p4'), await t.native.says(500)); print((await t.text()).slice(-700));
+await t.tap('Not now'); await kit.wait(1500);
+await t.tap(/^Sign out/); await kit.wait(1500); print(t.snap('q1'), (await t.text()).slice(-200));
+if ((await t.see(/^Sign out/)).there) { await t.tap(/^Sign out$/).catch(e=>print(e.message.slice(0,200))); } await kit.wait(5000);
+print(t.snap('q2'), await t.names(), await t.js(()=>location.href));
