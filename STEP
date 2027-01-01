@@ -1,8 +1,8 @@
-const { execFileSync: x } = await import('node:child_process');
-const sh = (c) => { try { return x('bash', ['-c', c], { encoding: 'utf8', maxBuffer: 1<<28, stdio: ['ignore','pipe','pipe'] }).trim(); } catch (e) { return 'ERR ' + (e.stderr||e.message).slice(0,500); } };
-print(sh('git fetch -q --depth=1 https://github.com/INTAFACED/intafaced.git chaos/bombadil && D=$RUNNER_TEMP/src-$(date +%s) && mkdir -p $D && git archive FETCH_HEAD tooling/bombadil | tar -x -C $D && ln -sfn $D $RUNNER_TEMP/src && echo $D'));
-const src = sh('readlink $RUNNER_TEMP/src');
-const { play } = await import(src + '/tooling/bombadil/play.mjs');
-const r = await play({ kit, minutes: 1 });
-const fs = await import('node:fs'); const js = fs.readFileSync(r.out + '.jsonl','utf8').split('\n').filter(Boolean); print('STATE', (js[6]||'').slice(0,3500)); const V={}; for (const l of js) { const s = JSON.parse(l); for (const v of (s.metadata?.violations ?? s.violations ?? [])) { V[v.name ?? v.property ?? JSON.stringify(v).slice(0,80)] = (V[v.name ?? v.property ?? JSON.stringify(v).slice(0,80)]||0)+1; } } print('VIOL', JSON.stringify(V)); print('code', r.code, 'states', r.states, JSON.stringify(r.log).slice(0, 2500));
-print(r.said.split("\n").filter((l) => !/picked action|DEBUG/.test(l)).slice(-60).join("\n").slice(-7000));
+const fs = await import('node:fs'); const { execSync } = await import('node:child_process');
+const dir = process.env.RUNNER_TEMP + '/bombadil';
+const f = execSync(`ls -t ${dir}/*.jsonl | head -1`, { encoding: 'utf8' }).trim();
+const js = fs.readFileSync(f,'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+const s = js[200];
+const short = (v, d = 0) => Array.isArray(v) ? `[${v.length}: ${v.length ? short(v[0], d+1) : ''}]` : v && typeof v === 'object' ? (d > 4 ? '{…}' : '{' + Object.entries(v).slice(0,40).map(([k, x]) => k + ':' + short(x, d+1)).join(', ') + '}') : JSON.stringify(v)?.slice(0, 160);
+print('KEYS', Object.keys(s), short(s).slice(0, 6000));
+const acts = {}; for (const x of js) { const a = x.metadata?.action; const n = a && (typeof a === 'string' ? a : Object.keys(a)[0] + ':' + (Object.values(a)[0]?.name ?? '')); acts[n] = (acts[n]||0)+1; } print('ACTS', acts);
