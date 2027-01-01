@@ -1,4 +1,6 @@
-let x=await page.locator('body').innerText(); const read=x.slice(x.indexOf('Borrow against your coins')); print('READ BEFORE PRESS', read.match(/[\d.]+ BTC as collateral/)?.[0], read.match(/below \$[\d,]+/)?.[0]);
-await page.getByRole('button',{name:'Borrow $300'}).click(); await page.waitForTimeout(3000);
-print(JSON.stringify(await kit.pressable(page)).slice(-500)); x=await page.locator('body').innerText(); print(x.slice(x.indexOf('Borrow against your coins')));
+await page.waitForTimeout(5000);
 await t.snap('borrow-after-press');
+let x=await page.locator('body').innerText(); print(x.slice(-1200)); 
+const p = await home('phone');
+await p.page.getByRole('button',{name:'Borrow $300'}).click({timeout:8000}).catch(e=>print('phone press failed', String(e.message).slice(0,200))); await p.page.waitForTimeout(8000);
+await p.snap('borrow-second-device'); x=await p.page.locator('body').innerText(); print('--phone', x.slice(-1100));
