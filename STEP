@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","15","'Buy a coin' pops up. Behind it 'You can spend now' flipped to 0.00 again, 'payments between people can't be reached right now' — a second ago it said 9.00. Hmm. Anyway, Bitcoin, let's see if I can put a stop on it."]);
+await globalThis.nc.do(print, ["press","562","247"]);
