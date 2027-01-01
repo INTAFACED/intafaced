@@ -1,7 +1,9 @@
-await page.waitForTimeout(3000);
-await t.snap('d-savings-off-later');
-const savings = (await page.locator('body').innerText()).split('Earn interest').pop().slice(0,700);
-await page.getByRole('tab',{name:'Money'}).click(); await page.waitForTimeout(3000);
-await t.snap('d-money-after');
-const money = (await page.locator('body').innerText()).split('\n').filter(l=>/\$/.test(l)).slice(0,30).join(' / ');
-return {savings, money};
+const got=[]; const on = async r=>{ const u=r.url(); if(/savings|wallet/i.test(u) && /trpc|api/.test(u)) got.push([u.replace(/^https?:\/\/[^/]+/,'').slice(0,60), (await r.text().catch(()=>'')).replace(/0x[0-9a-fA-F]{8,}/g,'0x…').slice(0,600)]); };
+page.on('response', on);
+await page.reload(); await page.waitForTimeout(8000);
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Savings/}).click(); await page.waitForTimeout(5000);
+page.off('response', on);
+await t.snap('d-savings-reload');
+const avail = (await page.locator('body').innerText()).match(/Available in wallet\n\$[\d,.]+/)?.[0];
+return {avail, got: got.filter(g=>/savings/i.test(g[0])).slice(-3)};
