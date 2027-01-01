@@ -1,9 +1,7 @@
-await P.ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'https://app.local-test.invalid' });
-await P.page.getByRole('button', { name: 'Copy link' }).last().click();
-await P.page.waitForTimeout(1000);
-globalThis.alink = await P.page.evaluate(() => navigator.clipboard.readText());
-await E.page.goto(alink);
-await E.page.waitForTimeout(9000);
-await E.snap('allow-their');
+await E.page.getByPlaceholder('Name them').last().fill('Owner one');
+await E.page.getByRole('button', { name: 'Save', exact: true }).last().click();
+await E.page.waitForTimeout(8000);
+await E.snap('allow-holder');
 const b = await E.page.locator('body').innerText();
-return { path: new URL(alink).pathname + ' ?keys:' + [...new URL(alink).searchParams.keys()], s: b.slice(-1200).replace(/0x[0-9a-fA-F]{4,}/g, '0x…'), push: kit.phone().slice(2).map((m) => m.kind + ' | ' + m.title + ' | ' + m.body.replace(/TEST[^.]*\./, '').slice(0, 200)) };
+const btns = await E.page.getByRole('button').filter({ visible: true }).allInnerTexts();
+return { s: b.split('People you help').slice(-1)[0].slice(0, 1200).replace(/0x[0-9a-fA-F]{4,}/g, '0x…'), btns: btns.slice(-8) };
