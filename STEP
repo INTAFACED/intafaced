@@ -1,2 +1,3 @@
 const s=(n)=>new Promise(r=>setTimeout(r,n)); const q = globalThis.friend;
-await q.getByRole('button',{name:'Not now'}).click({force:true}); await s(4000); const a = await q.locator('body').innerText(); print(a.slice(-600)); print((await kit.pressable(q)).slice(-900));
+await q.getByRole('textbox',{name:'Amount in dollars'}).fill('7'); await s(1000); await q.getByRole('button',{name:'Show code'}).click({force:true}); await s(8000); const a = await q.locator('body').innerText(); const i = a.indexOf('Take a payment'); print(a.slice(i, i+700)); print((await kit.pressable(q)).slice(-500));
+const hrefs = await q.locator('a[href*="/pay/"]').evaluateAll(es=>es.map(e=>e.href)); globalThis.sale = hrefs[0] || (a.match(/app\.local-test\.invalid\/pay\/[^\s]+/)||[])[0]; print('has link', !!globalThis.sale);
