@@ -1,8 +1,8 @@
 import { waitingSize } from '../../base/distance.ts';
 import { useEffect, useRef } from 'react';
 export { aged } from '../../base/held.ts';
-import { bareOf, comesLate, forAll, several } from '../../base/cover.ts';
-import { add, cmp, isZero, sub, mul } from '../../base/dec.ts';
+import { bareOf, comesLate, forAll, heldByUs, several } from '../../base/cover.ts';
+import { add, cmp, isZero, plain, sub, mul } from '../../base/dec.ts';
 import { OVER_TIME } from '../../base/spread.ts';
 import { besideReview } from '../../base/exits.ts';
 import { noStopStatus, stopCap } from '../../base/stop-words.ts';
@@ -29,7 +29,10 @@ export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
   const orders = p.guards?.filter((g) => g.kind === kind);
   const armed = orders?.filter((g) => g.state === 'armed');
   // One behind the liquidation closes nothing, however much it is for.
-  const active = kind === 'stop' ? armed?.filter((g) => !comesLate(p, g.trigger)) : armed;
+  const inTime = kind === 'stop' ? armed?.filter((g) => !comesLate(p, g.trigger)) : armed;
+  // Where those at the exchange close all of it together, they alone are counted on. One that our server holds is named by itself then.
+  const there = inTime?.filter((g) => g.rests !== 'ours');
+  const active = there?.length && cmp(add(...there.map((g) => g.covers)), p.size) >= 0 ? there : inTime;
   const allAt = (of: readonly Guard[] | undefined) =>
     of?.find((g) => cmp(add(...of.filter((x) => cmp(x.trigger, g.trigger) === 0).map((x) => x.covers)), p.size) >= 0);
   // Several resting stops may cover the same units. Only one price for the
@@ -50,9 +53,9 @@ export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
   if (active?.length) {
     // An order that adds to a position brings a stop of its own size, and each closes its own part.
     const covers = add(...active.map((g) => g.covers));
-    const late = armed!.length > active.length && allAt(armed) ? { lateToo: true } : {};
+    const late = armed!.length > inTime!.length && allAt(armed) ? { lateToo: true } : {};
     if (active.length > 1 && cmp(covers, p.size) >= 0)
-      return { status: several(p, kind) + ' ' + kind + 's', full: false, all: true, ...unsure, ...late };
+      return { status: new Set(active.map((g) => plain(g.trigger))).size + ' ' + kind + 's', full: false, all: true, ...unsure, ...late };
     return {
       status: partOf(p, covers),
       uncovered: sub(p.size, covers),
@@ -74,7 +77,7 @@ export { several };
 /** Where a moved stop starts: at the one there is, or at the one the price meets first. Wherever it goes, it stands for the whole position
  * then, and takes the place of every other. Null: none stands, or nobody can say so. */
 export function movable(p: Position): string | null {
-  if (p.guardsRead !== 'known' || p.guards?.some((g) => g.kind === 'stop' && g.state === 'lost')) return null;
+  if (p.guardsRead !== 'known' || heldByUs(p) || p.guards?.some((g) => g.kind === 'stop' && g.state === 'lost')) return null;
   return coverage(p).trigger ?? (resting(p).length ? (p.stop?.trigger ?? null) : null);
 }
 /** Nothing new from the exchange: the exit as it was last read. The age beside it says that nobody could check it since. */

@@ -19,7 +19,8 @@ const run = (some: Partial<AloneRun> = {}): AloneRun =>
     leaving: false,
     holds: [],
     limits: { open: '500', times: '1', day: '10', total: '20' },
-    made: { today: '0', total: '0', worth: '500', at: 1 },
+    made: { today: '0', at: 1 },
+    inAll: '0',
     ...some,
   }) as AloneRun;
 const most = (some: Partial<AloneRun>) => ideasMost(alsoOf({ runs: read([run(some)]) }));
@@ -29,12 +30,12 @@ const GO: Walk = { is: 'go', words: 'You can go', line: 'Your stop loss is hit f
 // Catches: "your trades can lose about $31" while an idea beside them may lose $10 more today (30 Dec 2026).
 it('says what an idea can still lose before it stops itself, and never less than it can', () => {
   expect(most({})).toBe('10');
-  expect(most({ made: { today: '-4', total: '-4', worth: '496', at: 1 } })).toBe('6');
+  expect(most({ made: { today: '-4', at: 1 }, inAll: '-4' })).toBe('6');
   // Catches: "can lose about $10" of one that won $7 today: it stops itself at $10 below where the day began, so $17 from now (31 Dec 2026).
-  expect(most({ made: { today: '7', total: '7', worth: '507', at: 1 } })).toBe('17');
+  expect(most({ made: { today: '7', at: 1 }, inAll: '7' })).toBe('17');
   // The limit for all of it can be the nearer one.
-  expect(most({ made: { today: '0', total: '-17', worth: '483', at: 1 } })).toBe('3');
-  expect(most({ made: { today: '-12', total: '-12', worth: '488', at: 1 } })).toBe('0');
+  expect(most({ made: { today: '0', at: 1 }, inAll: '-17' })).toBe('3');
+  expect(most({ made: { today: '-12', at: 1 }, inAll: '-12' })).toBe('0');
   // Nobody knows what it won, so nobody knows how much of that can go.
   expect(most({ made: null })).toBe(null);
 });

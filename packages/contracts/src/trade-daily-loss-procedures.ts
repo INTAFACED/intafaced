@@ -38,6 +38,7 @@ export const dailyLossViewSchema = z.object({
 const refuse = (map: Record<string, 'BAD_REQUEST' | 'SERVICE_UNAVAILABLE'>): Refusals => Object.freeze(map);
 
 const COMMON = {
+  /** Nobody can say right now. From a call that changes the limit it also means that nothing was changed. */
   'trade.daily_loss_unavailable': 'SERVICE_UNAVAILABLE',
   'trade.daily_loss_request_invalid': 'BAD_REQUEST',
 } as const;

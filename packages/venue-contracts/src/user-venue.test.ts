@@ -111,6 +111,7 @@ describe('assertSignerMaySign', () => {
       'approve_agent',
       'approve_builder_fee',
       'borrow',
+      'claim_rewards',
       'create_sub_account',
       'market_margin_transfer',
       'move_position',

@@ -7,6 +7,7 @@ import { leads } from '../columns/can.ts';
 import { useContext, useMemo, useRef, useSyncExternalStore, type CSSProperties, type JSX } from 'react';
 import { add, apportion, cmp, toPixel } from '../../base/dec.ts';
 import { useBeside } from '../columns/beside.tsx';
+import { KEPT_ROW, useKeptCount } from '../columns/doors.tsx';
 import { useFrozen } from '../../base/frozen.ts';
 import { useLive } from '../../base/use-live.ts';
 import { KeepUsual } from '../../base/use-smaller-next.ts';
@@ -421,6 +422,7 @@ function Total(): JSX.Element {
     had = useHad(),
     gap = useGap(plug.account),
     beside = useBeside(plug),
+    unkept = useKeptCount(plug) === 0,
     slices = useSlices(),
     counted = slices.filter((x) => !x.aside),
     total = counted.reduce<Dec>((n, x) => add(n, x.amount), '0'),
@@ -475,6 +477,15 @@ function Total(): JSX.Element {
         </p>
         {may?.kept && !spend && !had && !why ? <p className="m-kept">{may.kept.words}</p> : null}
         {beside ? <p>{beside}</p> : null}
+        {unkept ? (
+          <button type="button" className="m-kept-row" onClick={() => open('', KEPT_ROW.to)}>
+            <Sign of="shield" />
+            <span>
+              {KEPT_ROW.name}: {KEPT_ROW.does.toLowerCase()}
+            </span>
+            <em>{KEPT_ROW.press}</em>
+          </button>
+        ) : null}
         {unread.length > 1 ? (
           <p>
             <Unread all={unread} />

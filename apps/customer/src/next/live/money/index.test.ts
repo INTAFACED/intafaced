@@ -4918,6 +4918,19 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     expect(now['note'] ?? '').not.toMatch(/sub-account|ideas/);
   });
 
+  // Catches: what its trades came to told as all it made, while what is open now can't be read and its own page says "PnL unavailable".
+  it('lists the trades that ended, and says that what it made in all isn’t known', async () => {
+    account('0xann', 'ann', '1000');
+    history('0xann');
+    const trade = { n: 1, closedAt: iso(day / 4), openedAt: iso(day / 3), net: '-10', fees: '0.5' };
+    await ideas(says(run({ made: null, worth: null })), { data: { net: '-12.5', trades: [trade] }, failure: null, at: 1 });
+    const { activity } = (await load('./rooms')).moneyWith();
+    expect(value<{ coming: string[] }>(activity({})).coming).toContain('What your ideas made couldn’t be read');
+    const { listed } = await load('./lists');
+    const rows = value<{ moved: { id: string }[] }>(listed).moved.filter(({ id }) => id.startsWith('idea:'));
+    expect(rows.map(({ id }) => id)).toEqual(['idea:r1:1']);
+  });
+
   // Catches: the $500 in neither place, or in both, for the seconds between the signature and the next read of each.
   it('counts money once while it goes to an idea', async () => {
     account('0xann', 'ann', '1000');

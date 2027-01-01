@@ -61,6 +61,16 @@ export async function estimateCallFee(
   return known(gas * price, gasToken(chainId).decimals);
 }
 
+/**
+ * What a deposit over Circle takes of a network, before the wallet has signed what the network would need to work it out. External: read on 1 January 2027
+ * from 24 of them on Arbitrum One: 171,000 to 176,000.
+ */
+const CIRCLE_GAS = 200_000n;
+export async function circleCallFee(read: FeeRead, chainId: number): Promise<Read> {
+  const price = word(await read('eth_gasPrice', []).catch(() => null));
+  return price === null ? { known: false } : known(CIRCLE_GAS * price, gasToken(chainId).decimals);
+}
+
 export type DepositStop =
   | { kind: 'amount' }
   | { kind: 'below_minimum'; minimum: string }

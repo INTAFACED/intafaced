@@ -27,8 +27,10 @@ import type { AloneAnswer, AloneAsk, AlonePart, AloneStarted, AloneTell, Permiss
 import type { Reading } from '../services';
 import { has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { movesInto, wrongWith, type Allowed } from './may-sign';
-import { AWAY, isLost, isSaid, OFF_HERE, OTHER, OVER, SILENT, wordsAtStart, wordsOf, type Failure } from './said';
-import { freeOf, moneyOf, nowOf, resultOf, runOf } from './shape';
+import { AWAY, isLost, isSaid, OTHER, OVER, SILENT, wordsAtStart, wordsOf, type Failure } from './said';
+import { asksItsTrades } from '../money/ideas';
+import { madeKey, OVER_MS } from '../money/ideas-reads';
+import { freeOf, nowOf, resultOf, runOf } from './shape';
 
 type Signature = z.input<typeof strategyRunSignedSchema>;
 /** The exchange behind the app, as it says itself. */
@@ -77,8 +79,6 @@ const RETRY_MS = 3_000;
 const RUNS_MS = 4_000;
 /** As often, or the page counts a trade as open whose money it already shows. */
 const RESULT_MS = RUNS_MS;
-/** A line beside a total, on pages that are open all day. A press here asks at once. */
-const MONEY_MS = 60_000;
 /** Between a signature and the next one the exchange has to answer. */
 const AGAIN_MS = [600, 1_500, 3_000] as const;
 /** So long our service gets to settle what an idea sent before it was stopped. */
@@ -132,9 +132,6 @@ export function createAlone(deps: AloneDeps): AlonePart {
       RETRY_MS,
     ),
   );
-  const moneyRead = perKey((user) =>
-    deps.read(key(user, 'money'), (signal) => api().call(STRATEGY_RUNS_LIST, {}, { signal }), MONEY_MS, LOOK_MS),
-  );
   const actingRead = perKey((user) =>
     deps.read(
       key(user, 'wallets'),
@@ -159,6 +156,12 @@ export function createAlone(deps: AloneDeps): AlonePart {
       RESULT_MS,
       RETRY_MS,
     );
+  });
+  /** What an older one made, by its trades. Activity asks for it under this name too, so it is one read and one figure. */
+  const overRead = perKey((of) => {
+    const [user = '', id = ''] = of.split(' ');
+    const name = madeKey(user, { runId: id, state: 'over' });
+    return deps.read(name, (signal) => api().call(STRATEGY_RUNS_RESULT, { runId: id }, { signal }), OVER_MS, RETRY_MS);
   });
   const refresh = (id?: string): void => {
     const user = userId.read();
@@ -639,19 +642,11 @@ export function createAlone(deps: AloneDeps): AlonePart {
     runs: mine((get, user) => {
       get(waitingRead(user));
       return map(kept(get(listRead(user))), ({ runs }) =>
-        runs.map((one) => runOf(one, runs)).sort((a, b) => (b.began ?? Infinity) - (a.began ?? Infinity)),
+        runs
+          .map((one) => runOf(one, runs, asksItsTrades(one, runs) ? get(overRead(`${user} ${one.runId}`)).data : null))
+          .sort((a, b) => (b.began ?? Infinity) - (a.began ?? Infinity)),
       );
     }),
-    money: live(
-      (get) => get(userId) ?? '',
-      (get) => {
-        const user = get(userId),
-          one = user === null ? null : get(moneyRead(user));
-        // Nobody is signed in, or no idea can trade by itself here at all: that is nothing, and not something nobody could read.
-        if (one === null || (!one.data && OFF_HERE.has(one.failure?.code ?? ''))) return { value: null, at: Date.now() };
-        return map(kept(one), ({ runs }) => moneyOf(runs));
-      },
-    ),
     free: mine((get, user) => {
       const runs = fresh(get(listRead(user)));
       // Without one that is over there is no account to take over, whatever the exchange lists.
