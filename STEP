@@ -1,8 +1,4 @@
-const r={};
-r.doge = await t.long('HYPE', 35000, { leverage:10, stop:false }).catch(e=>'ERR '+e.message.slice(0,300));
-await t.go('/'); await page.waitForTimeout(12000); await t.snap('needs-you4');
-const a=(await page.locator('body').innerText()).replace(/\n+/g,' · ');
-r.later = await page.getByRole('button',{name:'Later'}).count();
-for (const w of ['Needs you','Before you leave']) { const i=a.indexOf(w); if (i>=0) r[w]=a.slice(i,i+250); }
-r.pos = a.slice(a.indexOf('Open positions'), a.indexOf('Open positions')+330);
+t = await open('phone'); const p=t.page; await t.go('/'); await p.waitForTimeout(9000); await t.snap('needs-phone');
+const a=(await p.locator('body').innerText()).replace(/\n+/g,' · ');
+const r={later: await p.getByRole('button',{name:'Later'}).count(), laptopLater: await page.getByRole('button',{name:'Later'}).count(), head:a.slice(0,900)};
 return r;
