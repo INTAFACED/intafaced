@@ -1,14 +1,3 @@
-globalThis.part = async () => { const a = await page.locator('body').innerText(); const i = a.indexOf('Save it as a file'); return a.slice(i, i+700) }
-await page.getByRole('button',{name:'Review Enter'}).click(); await t.draws(60)
-const r1 = await part(); await t.snap('23-savings-pay1-review')
-await hold(page,'Hold to pay')
-await t.draws(10)
-const s1 = await part()
-await page.getByRole('button',{name:'Back',exact:true}).first().click(); await t.draws(10)
-const to = page.getByRole('textbox',{name:'To'})
-if (await to.count()) { await to.pressSequentially('trader_e1f1358365a8',{delay:15}); await t.draws(30); await page.getByRole('button',{name:/@trader_e1f1358365a8 /}).first().click() }
-await t.draws(20)
-await page.getByRole('textbox',{name:/They get/}).fill('300'); await t.draws(30)
-await page.getByRole('button',{name:'Review Enter'}).click(); await t.draws(60)
+await t.draws(30)
 const r2 = await part(); await t.snap('24-savings-pay2-review')
-return {r1,s1,r2,p:(await kit.pressable(page)).slice(-150)}
+return {r2,p:(await kit.pressable(page)).slice(-150)}
