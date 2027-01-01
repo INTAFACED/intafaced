@@ -15,10 +15,14 @@ const go2 = async (act, name) => { const r = await F.review(act); if (name) awai
 const exs = async (w = t) => { const b = await kit.venueBook(w.user ?? user); return b.positions.map((p) => `${p.side} ${p.size} ${p.symbol} @${p.entryPrice} ${p.marginMode} ${p.leverageBps / 10000}x upnl ${p.unrealisedPnl}`).join('; ') + ' || ' + b.orders.map((o) => `${o.side} ${o.remaining}/${o.amount} ${o.symbol} ${o.type} ${o.trigger?.role ?? ''}${o.trigger?.price ?? ''} px ${o.price}${o.reduceOnly ? ' RO' : ''}${o.waitsForEntry ? ' waits' : ''}`).join('; ') + ' || free ' + Number(await kit.venueMoney(w.user ?? user)) / 1e18; };
 const key = async (k, ms = 1200) => { await off(); await P.keyboard.press(k); await P.waitForTimeout(ms); };
 const esc = async (n = 4) => { for (let i = 0; i < n; i++) { await P.keyboard.press('Escape'); await P.waitForTimeout(120); } };
-await size(); await t.go('/trade/futures'); await P.waitForTimeout(2000);
-// the answer to one order is lost: the exchange has it, the page never hears
-let lost = 0; await P.route('**/api/v1/venue/submit', async (r) => { if (lost++) return r.continue(); await r.fetch(); await r.abort('connectionreset'); });
-await err('lost long', () => t.long('SOL', 500, { stop: 145, leverage: 2 }));
-await P.waitForTimeout(6000); await t.snap('lost'); print(await exs()); print(await top()); print('submits ' + lost);
-await err('again', async () => { await off(); return sq(form('SOL').locator('.orderAction')); });
-await err('led', () => led());
+await off();
+let log = []; await P.unroute('**/api/v1/venue/submit'); 
+const lose = async (which) => { let n = 0; await P.route('**/api/v1/venue/submit', async (r) => { const b = r.request().postData() || ''; const k = (b.match(/"(?:kind|type|action)":"([^"]+)"/) || [])[1]; n++; if (n !== which) { log.push('pass ' + k); return r.continue(); } try { const a = await r.fetch(); log.push('lost ' + k + ' status ' + a.status() + ' ' + (await a.text()).slice(0, 300)); } catch (e) { log.push('fetch failed ' + e.message.slice(0, 200)); } await r.abort('connectionreset'); }); };
+await lose(1);
+await err('lost leverage', () => t.long('ETH', 500, { stop: 2900, leverage: 3 }));
+print(JSON.stringify(log)); await P.waitForTimeout(8000); print(await top()); print(await exs());
+await P.unroute('**/api/v1/venue/submit'); log = []; await off();
+await err('plain', () => t.long('ETH', 500, { stop: 2900, leverage: 3 })); print(await exs());
+await lose(1); log = [];
+await err('lost order', () => t.long('ETH', 300, { stop: 2900, leverage: 3 }));
+print(JSON.stringify(log)); await P.waitForTimeout(8000); await t.snap('lostorder'); print(await top()); print(await exs()); await P.unroute('**/api/v1/venue/submit');
