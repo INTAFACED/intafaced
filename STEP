@@ -1,9 +1,7 @@
-await page.getByRole('tab', { name: 'Sell' }).click();
-await page.waitForTimeout(1500);
-const inp = page.getByRole('textbox', { name: /You (pay|sell|get)/i }).first();
-await page.getByRole('button', { name: /^(All|Max|100%)$/ }).first().click().catch(async()=>{ await inp.fill('50').catch(()=>{}); });
-await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'All of it' }).click();
+await page.waitForTimeout(4000);
 await t.snap('frozen-sell');
 const s = await page.locator('body').innerText();
-const i = s.lastIndexOf('Buy\nSell');
-return s.slice(i, i+700) + '\n' + (await kit.pressable(page)).toString().slice(-500);
+const i = s.lastIndexOf('You get dollars');
+const laptop = s.slice(i, i+500) + ' | review enabled=' + await page.getByRole('button', { name: 'Review', exact: true }).isEnabled() + ' allowButtons=' + await page.getByRole('button', { name: /Allow trading/ }).count();
+return laptop;
