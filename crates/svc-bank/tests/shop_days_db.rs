@@ -101,18 +101,15 @@ fn what_only_one_side_has_keeps_the_day_open_too() {
         debit: "100",
     };
     pay(&k, HOLDER, &shop, &bill).ok();
-    // Rupiah leave the partner without a payment of ours, and our own book loses its dollars.
+    // Rupiah leave the partner without a payment of ours, and our own list has a cent more than left the customer.
     bank.rehearse(&["leave", "49000000"]);
     k.db.client()
-        .execute(
-            "UPDATE bank.partner_moves SET amount=amount-0.01 WHERE key LIKE 'dated-bill:%:pay'",
-            &[],
-        )
+        .execute("UPDATE bank.bank_plans SET debit=debit+1", &[])
         .unwrap();
     bank.rehearse(&["clock", DAY]);
     let days = looked(&k);
     assert_eq!(text(days.last().unwrap(), "state"), "open");
     let named = differences(&k).join("\n");
     assert!(named.contains("our book doesn’t have it, the partner’s statement says Rp 981,478"));
-    assert!(named.contains(&format!("{id}: its $1.00 aren’t in our book")));
+    assert!(named.contains(&format!("{id}: its $1.01 aren’t in our book")));
 }
