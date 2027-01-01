@@ -1,1 +1,2 @@
-await page.reload(); await kit.wait(4000); print('AGAIN', (await words(page)).slice(0, 1200)); await t.snap('pay-2'); await page.goto(new URL('/money', page.url()).href); await kit.wait(3500); print((await words(page)).match(/Spending.{0,60}/g)?.join(' ## '));
+const got = []; const on = async (r) => { if (/bank/i.test(r.url())) got.push(r.status() + ' ' + r.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 120) + ' ' + (await r.text().catch(() => '')).slice(0, 260)); };
+page.on('response', on); await page.goto(new URL('/my/pay', page.url()).href); await kit.wait(5000); page.off('response', on); print(got.join('\n'));
