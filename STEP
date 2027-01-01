@@ -1,19 +1,4 @@
-const mail = /walk\w+@local-test.invalid/.exec(await t.text())[0]; print(mail); t.who.email = mail;
-
-await t.type('6-digit code', await kit.mailedCode(t.who.email, 'signup-code'));
-await t.type('Full legal name', 'TEST Walk Person');
-await t.type('Birth date · DDMMYYYY', '01051990');
-for (const list of ['Nationality', 'Country of residence']) {
-  await t.tap(list, { box: true }); await kit.wait(1200);
-  await t.native.pick('Germany'); await kit.wait(900);
-}
-await t.tap('No');
-await t.type('Choose a password', t.who.password);
-await kit.wait(1500);
-print(t.snap('05-about'), JSON.stringify(await t.state()), (await t.native.says(4000)).slice(-500));
-await t.tap('Create account');
-await t.there(/^Join /, { most: 60000 });
-const j = await t.journey(print);
-print(await j.still('06-account'));
-await j.join(); await j.order();
-print(await t.names());
+print(t.snap('n1'), JSON.stringify(await t.state()), (await t.heard()).join(' / '));
+await t.tap('Nationality', { box: true });
+for (let i = 0; i < 4; i++) { await kit.wait(700); print(t.snap('n' + (2 + i)), (await t.native.hand('POST', '/elements', { using: 'class name', value: 'XCUIElementTypeCollectionView' })).length); }
+print((await t.heard()).join(' / '));
