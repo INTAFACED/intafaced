@@ -518,28 +518,21 @@ live/alone/shape.ts
   .amount → amount ×2
   .arrives → left.arrives | left
   .ask → quote.ask
-  .at → made
   .bid → quote.bid
   .elsewhere → elsewhere
   .from → from ×2
-  .holds → open ×2
-  .leaving → left
   .lost → lost
-  .made → made
   .net → net
   .off → size
   .percent → net | size | openPrice
   .permission → left
   .settled → settled
-  .size → size
-  .stop → stop
   .to → to ×2
-  .today → made.today | made
   .unexplained → unexplained
   .until → to
   .wants → target
   =count → elsewhere
-  =runOf → left
+  =ideaOf → left
   Your wallet # → wallet
   nowOf() → add#0:ours ×2 | add#0:wallets | elsewhere
 live/around-later.ts
@@ -13702,7 +13695,7 @@ live/alerts.ts → 9 | 21
 live/alone/ideas-alone.feature.ts → 0 | 1
 live/alone/index.ts → 19 | 9
 live/alone/said.ts → 0 | 8
-live/alone/shape.ts → 15 | 1
+live/alone/shape.ts → 14 | 1
 live/around-later.ts → 0 | 2
 live/cell.ts → 0 | 1
 live/copy/before.ts → 0 | 4

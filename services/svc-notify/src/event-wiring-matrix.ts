@@ -87,12 +87,6 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     effect: 'Inbox row bank.deposit.credited for the customer whose crypto deposit the ledger credited, once per deposit',
   },
   {
-    event: 'recurringBuySuspended',
-    durable: 'notify-recurring-buy-suspended',
-    subject: 'intafaced.trade.recurring_buy.paused',
-    effect: 'Inbox row trade.recurring_buy.suspended for the person, once per recurring buy and slot',
-  },
-  {
     event: 'followLookCompleted',
     durable: 'notify-follow-look-completed',
     subject: 'intafaced.follow.look.completed',

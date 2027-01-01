@@ -39,7 +39,6 @@ const ENDS_BY_ITSELF: readonly RestRelease[] = [
   { method: 'POST', pattern: /^\/api\/v1\/quant\/live-runs\/[^/]+\/(stop|liquidate)$/, what: 'stop a strategy, or close what it holds' },
   { method: 'POST', pattern: /^\/api\/v1\/algo\/[^/]+\/cancel$/, what: 'end an order in parts' },
   { method: 'DELETE', pattern: /^\/api\/v1\/algo\/orders\/[^/]+$/, what: 'end an order in parts' },
-  { method: 'POST', pattern: /^\/api\/v1\/recurring\/[^/]+\/stop$/, what: 'end a regular buy' },
 ];
 const listed = (all: readonly RestRelease[], verb: string, path: string): boolean =>
   all.some((one) => one.method === verb && one.pattern.test(path));
