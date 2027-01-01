@@ -1,0 +1,5 @@
+const ask = async (x) => print(await x.page.evaluate(() => [...document.querySelectorAll('input,[data-goes=search]')].map(e => (e.placeholder||e.innerText)).filter(Boolean).slice(0,2).join(' | ')));
+t = await home(); await ask(t);
+for (let i=0;i<5;i++){ await t.long(i%2?'SOL':'ETH', 500, { stop: i%2?140:2900 }); await t.close(i%2?'SOL':'ETH'); await t.page.waitForTimeout(1500); }
+t = await home(); await t.page.waitForTimeout(6000); await ask(t); await t.snap('s1-after-trades-home');
+const ph = await home('phone'); await ph.page.waitForTimeout(6000); await ask(ph); await ph.snap('s1-after-trades-phone');
