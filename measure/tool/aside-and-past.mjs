@@ -176,7 +176,7 @@ function besideAt(moves, at) {
  * What the app says the account was worth at each moment the exchange recorded: how many of each coin lay there, by the exchange's own lists, and where
  * it was dollars alone, the worth to the cent. `since`: from when on every trade is known.
  */
-export function pastBeside({ record, moved, lying, vhPositions, summary, history, metaRaw, fills, moves, since }) {
+export function pastBeside({ record, moved, lying, vhPositions, history, metaRaw, fills, moves, since }) {
   const none = { coins: { same: 0, off: 0 }, worth: { same: 0, off: [] }, noSecondSource: 0, stops: false };
   const saved = Array.isArray(record.rest?.portfolio) ? new Map(record.rest.portfolio) : null;
   if (!saved?.get('allTime') || !history.pnl.known || history.pnl.value.length === 0) return { ...none, not: 'pastNotSaved' };

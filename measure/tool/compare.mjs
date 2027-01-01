@@ -1385,7 +1385,7 @@ export async function auditAccount(record, metaRaw, metaIndex, practiceCtx, nigh
       own: [],
       door: null,
     });
-    await pastDays({ record, metaRaw, oracle, venue, acct, moved, lying, vhPositions, summary: vhSummary });
+    await pastDays({ record, metaRaw, oracle, venue, acct, moved, lying, vhPositions });
     const rows = rowsOf(moved, (asset) => {
       if (asset === 'USDC') return UNIT;
       const idx = metaIndex.tokenByName.get(asset);
@@ -1553,14 +1553,14 @@ function knownSince(record, o) {
   );
 }
 /** What the app says of every moment the exchange recorded, beside what the exchange itself said then. */
-async function pastDays({ record, metaRaw, oracle: o, venue, acct, moved, lying, vhPositions, summary }) {
+async function pastDays({ record, metaRaw, oracle: o, venue, acct, moved, lying, vhPositions }) {
   const since = knownSince(record, o);
   if (since === Infinity || lying === null) {
     inc(counts, 'pastNotSaved');
     return;
   }
   const history = (await venue.accountHistory(acct, 'all')).value;
-  const one = pastBeside({ record, moved, lying, vhPositions, summary, history, metaRaw, fills: o.allFills, moves: o.allMoves, since });
+  const one = pastBeside({ record, moved, lying, vhPositions, history, metaRaw, fills: o.allFills, moves: o.allMoves, since });
   if (one.not) {
     inc(counts, one.not);
     if (one.why) inc(counts, 'pastNotKnown_' + one.why);
