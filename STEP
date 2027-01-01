@@ -1,6 +1,2 @@
-for (const a of ['0x5c3d511ffeb6964a18f3e9dfce7600dda25c02ec','0x10e30be71f810373f6cb549e2d1a1af8161b0208']) {
-  await page.getByPlaceholder(/public address|0x/).or(page.getByLabel(/public address/)).first().fill(a);
-  const inc = page.getByRole('button',{name:'Include open positions',exact:true}).first(); if ((await inc.getAttribute('aria-pressed'))==='true') await inc.click();
-  await page.getByRole('button',{name:'View results',exact:true}).first().click(); await page.waitForTimeout(3000);
-}
 print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/^0x/.test(x)).join(' | '));
+print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
