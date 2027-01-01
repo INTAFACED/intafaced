@@ -1,6 +1,7 @@
 t = await open('phone'); const pg=t.page; const o={};
-for (let k=0;k<3;k++) { const x = pg.getByRole('button',{name:'Close this page'}); if (!(await x.count())) break; await x.last().click(); await pg.waitForTimeout(1200); }
-await pg.getByRole('button',{name:'Pay',exact:true}).first().click(); await pg.waitForTimeout(3000);
-await t.snap('p-pay');
-o.btn = (await kit.pressable(pg)).slice(-1500);
+await pg.getByRole('button',{name:/Scan a shop/}).click(); await pg.waitForTimeout(3000);
+await t.snap('p-scan');
+await pg.getByRole('button',{name:/Rp 45,000/}).first().click(); await pg.waitForTimeout(3000);
+await t.snap('p-coffee');
+o.txt = (await pg.locator('body').innerText()).split('\n').filter(l=>/Rp|\$|shop|Spending|Move|Bring|Hold/i.test(l)).slice(-40);
 return o;
