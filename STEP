@@ -1,1 +1,13 @@
-return kit.day('after', { home, elsewhere, user: () => user, print });
+const P = await import(process.cwd() + '/apps/mobile/tap/played/phones.mjs');
+const { execFileSync } = await import('node:child_process');
+const out = kit.here.out;
+const T = await import(process.cwd() + '/apps/mobile/tap/played/together.mjs'); await T.prepare(out);
+const apk = (n) => `${process.cwd()}/apps/mobile/tap/${n}/build/outputs/apk/release/${n}-release.apk`;
+const one = await P.phone('real', 5554, { lead: 1, spki: 'none' });
+// The real beta from here on: nothing about its name is played.
+await one.shell('rm -f /data/local/tmp/chrome-command-line /data/local/tmp/webview-command-line');
+await one.adb('install', apk('till')); await one.adb('install', apk('pay'));
+await one.shell('am start -n app.intafaced.till/.TillActivity'); await kit.wait(15000); await one.snap(out + '/real-till.png');
+await one.shell('am start -n app.intafaced.pay/.PayActivity'); await kit.wait(4000); await one.snap(out + '/real-pay.png');
+await one.shell('uiautomator dump /sdcard/s.xml'); print((await one.shell('cat /sdcard/s.xml')).match(/text="[^"]+"/g)?.join(' '));
+await one.shell("am start -a android.nfc.action.NDEF_DISCOVERED -d 'https://app.local-test.invalid/pay/sale_number_0001' app.intafaced.pay"); await kit.wait(12000); await one.snap(out + '/real-bill.png');
