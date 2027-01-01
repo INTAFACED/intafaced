@@ -1,6 +1,0 @@
-const ph = await open('phone'); const p=ph.page; await p.reload(); await p.waitForTimeout(9000);
-await ph.go('/money'); await p.waitForTimeout(3000);
-const gp = p.getByRole('button',{name:/^Get paid/}).first(); await gp.scrollIntoViewIfNeeded(); await gp.click(); await p.waitForTimeout(6000); await ph.snap('p-gp');
-const box = p.getByLabel('Product and price'); await box.fill('2 a week coaching 50'); await p.waitForTimeout(2000); await ph.snap('p-gp-which');
-let s=await p.locator('body').innerText(); print((s.match(/Which is the price[^]{0,200}/)||[''])[0].replace(/\n+/g,' / '));
-print('TOP', (s.match(/Net since yesterday[^]{0,120}/)||[''])[0].replace(/\n+/g,' / '));
