@@ -3,7 +3,7 @@
 // Its parts stand in day/<part>.mjs: the rows that go on from each other. A new part also goes in the list `part` of the job "The day"
 // (.github/workflows/real-app-journeys.yml), which walks each on its own machine, on every version that comes to main.
 // A row gets `part(what, work)`, and `work` may answer with why it isn't open yet; `proof(t, room)` takes the picture that shows the row is so.
-// By hand: a file with `return kit.day('trade', { home, elsewhere, user, print })` for `walk.mjs run <file> --own-prices`.
+// By hand: a file with `return kit.day('trade', { home, user: () => user, print })` for `walk.mjs run <file> --own-prices`.
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as kit from './kit.mjs';
@@ -22,7 +22,7 @@ async function record(owner, route, more = {}) {
     return r.ok ? r.json() : fail(`the exchange answered ${r.status} to ${at}`);
   };
   const { venue } = await ask('/venue');
-  return (await ask(route, { account: { venueId: venue.id, owner, subAccount: null }, ...more })).value;
+  return ask(route, { account: { venueId: venue.id, owner, subAccount: null }, ...more });
 }
 export const signed = (x) => (String(x).startsWith('-') ? -units(String(x).slice(1)) : units(x));
 export const near = (a, b, by) => (a > b ? a - b : b - a) <= by;
@@ -42,15 +42,30 @@ export async function until(what, look, ms = 15_000) {
   return fail(`${what}. Instead: ${String(last).slice(0, 300)}`);
 }
 
-/** A trade that is open when the hour strikes pays funding, and the exchange books it minutes later. So no trade begins in an hour's last minute. */
-export async function awayFromTheHour() {
-  const left = 3_600_000 - (Date.now() % 3_600_000);
-  if (left < 60_000) await wait(left + 2000);
+/** Opens a room by its address. Where the app was changing pages itself at that moment the browser drops the first try. */
+export async function visit(t, room) {
+  await t.page.goto(kit.PUBLIC + room).catch((e) => (/ERR_ABORTED/.test(e) ? t.page.goto(kit.PUBLIC + room) : Promise.reject(e)));
+  await settlePage(t.page);
 }
-
+/** The levels they drew on the charts of this coin, as this device keeps them. */
+export const levels = (t, coin) =>
+  t.page.evaluate((of) => {
+    const key = Object.keys(localStorage).find((k) => k.endsWith(`desk:drawings:${of}-PERP`));
+    return JSON.parse(localStorage.getItem(key) ?? '[]').flatMap((one) => (one.shape === 'level' ? one.at.map(({ p }) => p) : []));
+  }, coin);
+/** Draws a level on the chart that stands there, and says at which price. */
+export async function drawsLevel(t, coin) {
+  const box = t.page.locator('[data-box="chart1"]');
+  await box.getByRole('button', { name: 'Draw', exact: true }).click();
+  await box.getByRole('button', { name: 'Level', exact: true }).click();
+  const at = await box.locator('canvas[role="application"]').first().boundingBox();
+  await t.page.mouse.click(at.x + at.width / 2, at.y + at.height / 3);
+  await until('the level is kept', async () => (await levels(t, coin)).length === 1 || JSON.stringify(await levels(t, coin)));
+  return (await levels(t, coin))[0];
+}
 /** Everything a row needs of this one person. */
 function person(user, lt, ph) {
-  const read = (route, more) => record(user(), route, more);
+  const read = async (route, more) => (await record(user(), route, more)).value;
   const at = {
     position: async (coin) => (await read('/positions')).find((p) => p.symbol === `${coin}-PERP`) ?? null,
     exits: async (coin, role) => (await read('/open-orders')).filter((o) => o.symbol === `${coin}-PERP` && o.trigger?.role === role),
@@ -59,12 +74,28 @@ function person(user, lt, ph) {
     entries: async (coin) =>
       (await read('/order-history')).filter(({ order: o }) => o.symbol === `${coin}-PERP` && !o.reduceOnly && !o.trigger).length,
     fills: () => read('/fills', { since: new Date(0).toISOString() }),
+    /**
+     * What holding a trade over the full hour cost them (below zero) or brought them. The exchange counts a struck hour at once and writes it
+     * down when its rate is published. Until then it says that its list reaches only so far, and this waits.
+     */
+    funding: async () => {
+      let paid;
+      await until(
+        'every full hour is paid',
+        async () => {
+          const { value, asOf, reportedAt } = await record(user(), '/funding-payments', { since: new Date(0).toISOString() });
+          paid = value;
+          return reportedAt === asOf || `paid only up to ${reportedAt}`;
+        },
+        90_000,
+      );
+      return paid;
+    },
     equity: async () => signed((await read('/account-summary')).equity),
   };
   /** A page says this, wherever it stands. */
   const shows = async (t, room, words) => {
-    await t.page.goto(kit.PUBLIC + room);
-    await settlePage(t.page);
+    await visit(t, room);
     const said = () => t.page.evaluate(() => document.body.innerText);
     await until(
       `The ${t.size} shows ${words.join(' and ')} on ${room}`,
@@ -93,7 +124,7 @@ export async function bySentence(t, words) {
   await holds(t);
 }
 /** The exchange has the order, and its answer never comes back to the page. */
-export async function losesTheAnswer(t, sent, work, at = '*/api/v1/venue/submit*') {
+export async function losesTheAnswer(t, sent, work) {
   const cdp = await t.ctx.newCDPSession(t.page);
   let lost = 0;
   cdp.on('Fetch.requestPaused', async ({ requestId }) => {
@@ -103,7 +134,7 @@ export async function losesTheAnswer(t, sent, work, at = '*/api/v1/venue/submit*
       .send(drop ? 'Fetch.failRequest' : 'Fetch.continueRequest', { requestId, ...(drop && { errorReason: 'ConnectionReset' }) })
       .catch(() => {});
   });
-  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: at, requestStage: 'Response' }] });
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/venue/submit*', requestStage: 'Response' }] });
   const said = await work().then(() => 'the page took it as answered', why);
   await cdp.detach();
   if (!lost) fail(`no answer was lost: ${said}`);
@@ -143,17 +174,19 @@ export async function day(name, { home, elsewhere, user, print }) {
       }
     };
     const taken = {};
+    // A picture that fails is no fault of the row.
     const proof = async (t, room) => {
-      if (room) {
-        await t.page.goto(kit.PUBLIC + room);
-        await settlePage(t.page);
+      try {
+        if (room) await visit(t, room);
+        taken[t.size] = await picture(t, `day-${row}`);
+      } catch (e) {
+        print(`no picture of ${row} on the ${t.size}: ${why(e)}`);
       }
-      taken[t.size] = await picture(t, `day-${row}`);
     };
     await walk({ lt, ph, part, proof, elsewhere, print, user, ...person(user, lt, ph) }).catch((e) =>
       parts.push({ what: row, state: 'broken', why: why(e) }),
     );
-    for (const t of [lt, ph]) if (!taken[t.size]) await proof(t).catch((e) => print(`no picture: ${why(e)}`));
+    for (const t of [lt, ph]) if (!taken[t.size]) await proof(t);
     const pictures = [taken.laptop, taken.phone].filter(Boolean);
     done.push({ row, parts, pictures, seconds: Math.round((performance.now() - began) / 1000) });
     for (const { what, state, why: said } of parts) print(`${state} | ${row} | ${what}${said ? ` | ${said}` : ''}`);
