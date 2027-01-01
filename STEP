@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","30","The amount changed again, now 0.03728 Bitcoin, before it was 0.03863. And the losses are now minus 40.90, minus 50, minus 229.01. I chose 50, I do not understand why there are three. 'A stop can fill at a worse price or fail to fail'... fail to fill. Hmm. But stop loss 48,051 is written there. The button says Hold to long BTC, so I hold my finger on it."]);
+await globalThis.nc.do(print, ["hold","Hold","to","long","BTC"]);
