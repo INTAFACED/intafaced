@@ -1,7 +1,0 @@
-const post = async (p, more = {}) => (await fetch(kit.here.exchange + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ account: { venueId: 'intafaced-practice', owner: user.toLowerCase(), subAccount: null }, ...more }) })).json();
-print(JSON.stringify((await post('/order-history')).value?.slice(0, 2)).slice(0, 2600));
-print(JSON.stringify((await post('/balances')).value).slice(0, 600));
-const got = [];
-page.on('response', async (r) => { if (/spot-orders|together/.test(r.url())) { const s = await r.text().catch(() => ''); const i = s.indexOf('"stop_market"'); if (i >= 0) got.push(s.slice(Math.max(0, i - 120), i + 1500)); } });
-await page.goto('/coin/SOL').catch(() => {}); await page.waitForTimeout(7000);
-print(got.length, got.at(-1));
