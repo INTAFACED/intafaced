@@ -9,6 +9,7 @@ import type { TaxAs, Year } from '../../plug/money.ts';
 import { Fact, Head, Part, Row, Sign, Words, cash, tone, useKnown, usePlug } from './kit.tsx';
 import { keep } from './paper.tsx';
 import { Why } from './state.tsx';
+import './taxes.css';
 
 export const YEAR_FILE = 'Download tax report';
 export const NO_YEAR = 'No tax reports yet.';
@@ -40,7 +41,7 @@ function MadeWith({ changed }: { changed(): void }): JSX.Element | null {
   };
   return (
     <>
-      <label className="field">
+      <label className="field tax-pick">
         <span>Cost of coins</span>
         <select value={now.method} onChange={(e) => choose({ method: e.target.value as TaxAs['method'] })}>
           {Object.entries(METHODS).map(([k, words]) => (
@@ -50,7 +51,7 @@ function MadeWith({ changed }: { changed(): void }): JSX.Element | null {
           ))}
         </select>
       </label>
-      <label className="field">
+      <label className="field tax-pick">
         <span>Currency</span>
         <select value={now.currency} onChange={(e) => choose({ currency: e.target.value })}>
           {DAY_RATE_CURRENCIES.map((k) => (
