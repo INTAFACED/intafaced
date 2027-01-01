@@ -1,7 +1,9 @@
-await page.goto(page.url()); await page.waitForTimeout(6000);
-for (const line of ['can i afford long btc 5000 stop 2%','can i afford this?','can i afford a 5000 btc long','can i afford 500 of sol', 'remind me to pay rent 9500 on friday', 'note a bill', 'add a bill', 'my bills', 'what are my bills', 'can i pay my rent']) {
- await t.ask(line); await page.waitForTimeout(2200);
- const s = (await kit.squash(page.locator('body')));
- print('>>', line, '=>', s.split(' Live Your account')[0].slice(0,300));
- await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+const ph = await open('phone'), pg = ph.page;
+await pg.goto(pg.url().replace(/\.invalid\/.*$/,'.invalid/home')); await pg.waitForTimeout(8000);
+for (const line of ['can i afford long btc 5000 stop 2%','can i afford this?','can i afford this','remind me to pay rent 9500 on friday','note a bill','long btc 5000 stop 2%','is the market up today','how much can i withdraw','am i safe', 'liquidation price eth']) {
+ await ph.ask(line); await pg.waitForTimeout(2200);
+ const s = (await kit.squash(pg.locator('body')));
+ const i = s.lastIndexOf('Upcoming');
+ print('>>', line, '=>', (await pg.locator('body').innerText()).replace(/\n+/g,' / ').split(/Moving most|Coins you can own/).pop().slice(-420));
+ await ph.snap('z-ph-'+line.replace(/\W+/g,'-').slice(0,24));
 }
