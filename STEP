@@ -1,3 +1,2 @@
-await t.letters('usual'); const j = await t.journey(print); await j.invited();
-try { await j.signUp(); } catch (e) { print('stopped', String(e).slice(0, 80)); await t.type('Birth date · DDMMYYYY', '01051990'); await kit.wait(800); await t.hideKeys(); await kit.wait(800); await t.tap('Create account'); await t.there(/^Join /, { most: 60_000 }); }
-print(await t.js(() => location.href));
+await t.letters('most'); await globalThis.rooms('most');
+await t.go('/money'); await kit.wait(3500); print(await t.js(() => { const e = document.querySelector('.tellme'); if (!e) return 'no tellme ' + location.pathname; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return JSON.stringify([e.outerHTML.slice(0, 300), getComputedStyle(e).fontSize, getComputedStyle(e).textSizeAdjust, r.height]); })); print(await t.snap('c-money-most'));
