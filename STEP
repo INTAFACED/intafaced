@@ -1,1 +1,7 @@
-return 'RETURNED ' + (await kit.pressable(page));
+const o=[];
+o.push(JSON.stringify(await t.long('BTC', 1000, { stop: 45000, target: 52000, send:false })));
+await t.snap('long-review');
+o.push(JSON.stringify(await t.long('BTC', 1000, { stop: 45000, target: 52000 })));
+await t.snap('long-sent');
+o.push((await page.locator('main').innerText()).slice(0,5000));
+return o.join('\n');
