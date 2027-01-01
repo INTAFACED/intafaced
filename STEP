@@ -1,8 +1,0 @@
-await page.goto(new URL('/trade/futures?symbol=ETH-PERP', page.url()).href); await page.waitForTimeout(6000); await t.draws(40);
-const label = page.getByRole('button', { name: /third ETH trade/ }).first();
-const info = await label.evaluate(e => ({ text: e.textContent, sw: e.scrollWidth, cw: e.clientWidth, cls: e.className, style: (s => [s.overflow, s.textOverflow, s.whiteSpace, s.justifyContent, s.maxWidth])(getComputedStyle(e)) }));
-await label.click(); await t.draws(20); await page.waitForTimeout(500);
-await page.getByRole('textbox', { name: 'Setup' }).fill('Range breakout, retest held'); 
-await page.getByRole('button', { name: 'Save' }).click(); await page.waitForTimeout(3000); await t.draws(30);
-await t.snap('l-note-label');
-return info;
