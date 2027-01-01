@@ -125,3 +125,10 @@ it('names only the parts of the app that run', async () => {
   expect(all).toContain('Paying a person');
   expect(all).not.toContain('savings');
 });
+
+// Catches: a visitor who is told only to sign in, and the one fee that is known taken for all there is.
+it('says what leaving the exchange costs while somebody’s own ways can’t be read', async () => {
+  const { lines } = await page({ fees: known({ ...FEES, leaving: '1' }), ways: UNREAD });
+  expect(lines).toMatchObject({ 'Trading to your wallet': '$1.00', 'Every other way': 'Shown in your account' });
+  expect((await page({ fees: known({ ...FEES, leaving: '1' }) })).lines).not.toHaveProperty('Every other way');
+});

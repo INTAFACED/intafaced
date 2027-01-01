@@ -86,6 +86,7 @@ import {
   wayIn,
   wayOut,
   whyLess,
+  READING,
   wayTo,
   type InFacts,
   type OutFacts,
@@ -218,6 +219,8 @@ export interface SendingDeps {
     readonly frozen: () => boolean | null;
     /** Whether our service would hand in this coin of that wallet. Left out: it hands in nothing. */
     readonly byUs?: (owner: string, coin: Coin) => boolean;
+    /** What the network takes now for its own coin out of that wallet. Undefined: still being read. Null: it doesn't say. */
+    readonly ownFee?: (owner: string, chainId: number) => Dec | null | undefined;
     readonly places: () => readonly Place[] | null;
     /** What a coin is worth now. Null: nobody says. */
     readonly price: (coin: string) => Dec | null;
@@ -525,15 +528,17 @@ export function createSending(deps: SendingDeps) {
     if (!purse) return stopped('asset', noPurse(purses, draft.asset));
     const rows = walletRows(acting().owner);
     if (isRefusal(rows)) return stopped('account', rows.words);
-    // what the network keeps is asked at the review, for this very payment
-    const facts = payFacts(purses, purse, rows, ZERO, now());
     const { owner } = acting();
-    return facts
-      ? previewOf(draft, wayTo({ ...facts, byUs: owner !== null && glance.byUs?.(owner, purse) === true }), {
-          places: glance.places(),
-          decimals: facts.decimals,
-        })
-      : stopped('account', WALLET_UNREAD.words);
+    const byUs = owner !== null && glance.byUs?.(owner, purse) === true;
+    // Of the network's own coin the fee comes off the amount, so it is said here already. The review asks again, for this very payment.
+    const takes = owner !== null && !byUs && purse.token === null ? glance.ownFee?.(owner, purse.chainId) : null;
+    if (glance.ownFee && owner !== null && !byUs && purse.token === null && takes == null)
+      return stopped('account', takes === null ? NO_GAS_PRICE.words : READING);
+    const gas = owner !== null && takes ? gasOf(owner, purse.chainId, purse.coin, takes) : null;
+    const facts = payFacts(purses, purse, rows, gas ? keptBack(gas) : ZERO, now());
+    if (!facts) return stopped('account', WALLET_UNREAD.words);
+    const view = previewOf(draft, wayTo({ ...facts, byUs }), { places: glance.places(), decimals: facts.decimals });
+    return gas ? withGas(view, gas) : view;
   }
   function noPurse(purses: readonly Purse[], coin: string): string {
     if (purses.some((one) => one.coin === coin && one.has === null)) return WALLET_UNREAD.words;

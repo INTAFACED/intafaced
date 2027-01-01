@@ -897,7 +897,14 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
         const its = sent.filter((one) => one.press === press && one.page === page && one.at >= run.began);
         // "More" is said of what came after a permission that was in a block, and no order can come of one that the network turned down.
         // The wallet itself can have sent that one once more for a higher fee.
-        const wasIn = (x: Sent): boolean => sent.some((y) => y.nonce === x.nonce && y.data === x.data && beenIn.has(y.hash));
+        // Where it speaks of orders alone, the same permission counts under any number: another device that went on with this press had sent it too.
+        const wasIn = (x: Sent): boolean =>
+          sent.some(
+            (y) =>
+              y.data === x.data &&
+              beenIn.has(y.hash) &&
+              (y.nonce === x.nonce || (x.places === null && y.press === x.press && ORDERS_ONLY.test(said.words))),
+          );
         const one = its.find((x) => canLand(x) && (x.places !== null || !wasIn(x)));
         if (one) wrong('told nothing', `${short(press)} hears “${said.words}”, and this very page sent its transaction ${one.nonce}`);
         const late = its.filter((x) => x.places !== null && !canLand(x) && !chain.mined.has(x.hash));

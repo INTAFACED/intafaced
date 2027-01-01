@@ -4,6 +4,7 @@ import { add, sub } from '../../base/dec.ts';
 import { dateWords, timeWords } from '../../base/locale.ts';
 import type { Dec } from '../../plug.ts';
 import type { Every, Payee, PayItem, PayReviewed, PayState } from '../../plug/pay.ts';
+import { thereSays } from '../../get-paid/words.ts';
 import { ENGLISH, type Plain, type Speech } from '../../speech/speech.ts';
 import { exact } from '../columns/cents.ts';
 
@@ -71,7 +72,7 @@ export type Tone = 'good' | 'wait' | 'doubt' | 'over';
 export const STATE: Record<PayState, readonly [Plain, Tone]> = {
   planned: ['Not due yet', 'wait'],
   'on its way': ['On its way', 'wait'],
-  arrived: ['Arrived', 'good'],
+  arrived: ['Paid', 'good'],
   unsure: ['Not certain yet', 'doubt'],
   stopping: ['Being stopped', 'wait'],
   stopped: ['Stopped, nothing was taken', 'over'],
@@ -84,7 +85,7 @@ export const STATE: Record<PayState, readonly [Plain, Tone]> = {
   waits: ['Not collected yet', 'wait'],
   collecting: ['Being collected', 'wait'],
   'going back': ['On its way back', 'wait'],
-  collected: ['Collected', 'good'],
+  collected: ['Paid', 'good'],
   back: ['Back with you', 'over'],
   runs: ['Goes on', 'wait'],
   ended: ['Over', 'over'],
@@ -119,7 +120,7 @@ function stoppedOf(x: Pick<PayItem, 'amount' | 'each'>): readonly [string, Tone]
 }
 export const stateOf = (
   x: Pick<PayItem, 'state' | 'cut' | 'heldBack'> &
-    (Pick<PayItem, 'kind' | 'waits' | 'amount' | 'each'> | { kind?: never; waits?: 'frozen' }),
+    (Pick<PayItem, 'kind' | 'waits' | 'amount' | 'each'> | { kind?: never; waits?: 'frozen' }) & { final?: boolean },
   { say }: Speech = ENGLISH,
 ): readonly [string, Tone] => {
   if (!x.cut && !isKept(x) && x.waits !== 'frozen' && x.kind === 'repeat' && x.state === 'stopped') return stoppedOf(x);
@@ -134,6 +135,7 @@ export const stateOf = (
         : x.kind === 'repeat' && x.state === 'not there'
           ? NOT_STARTED
           : STATE[x.state];
+  if (words === 'Paid') return [say(thereSays(x.final !== false)), tone];
   return [say(words), tone];
 };
 /** It is over, and no money changed hands: its amount is struck out wherever it stands in a list. */
@@ -248,6 +250,7 @@ export function meansOf(x: PayItem, speech: Speech = ENGLISH): string | null {
         return say('The network fee rose, and we are raising ours. It is the same payment in the same place: only one can arrive.');
       return say('Usually under a minute. It isn’t there yet.');
     case 'arrived':
+    case 'collected':
       return x.final ? null : say('It is there. For a few more minutes the network could still undo it.');
     case 'unsure':
       return say(
@@ -294,14 +297,15 @@ export function meansOf(x: PayItem, speech: Speech = ENGLISH): string | null {
 /** Under their own link, when they open it themselves: that it is theirs, and what became of it. */
 export function ownLinkSays(x: PayItem, speech: Speech = ENGLISH): string {
   const when = x.state === 'collected' && x.collectedAt ? ` ${speech.date(dayOf(x.collectedAt), x.collectedAt)}` : '',
-    means = meansOf(x, speech);
-  return `${speech.say('This is your own link.')} ${stateOf(x, speech)[0]}${when}.${means ? ` ${means}` : ''}`;
+    means = meansOf(x, speech),
+    state = x.state === 'collected' ? speech.say('Collected') : stateOf(x, speech)[0];
+  return `${speech.say('This is your own link.')} ${state}${when}.${means ? ` ${means}` : ''}`;
 }
 /** Of a bill: who paid. A payment that is still on its way hasn't. */
 export const hasPaid = (x: Pick<PayItem, 'state'>): boolean => x.state === 'arrived';
 export const isOpen = (x: Pick<PayItem, 'state'>): boolean => ['asked', 'on its way', 'unsure', 'planned'].includes(x.state);
 /** The state of one part of a bill, or of an ask, from the side of whoever asked. */
-export const answerOf = (x: PayItem): readonly [string, Tone] => (x.state === 'arrived' ? ['Paid', 'good'] : stateOf(x));
+export const answerOf = (x: PayItem): readonly [string, Tone] => stateOf(x);
 
 export interface Said {
   title: string;
