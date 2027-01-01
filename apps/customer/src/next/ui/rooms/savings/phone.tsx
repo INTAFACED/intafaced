@@ -17,7 +17,7 @@ export function SavingsPhone({ engine, door }: ScreenProps<SavingsPart>): JSX.El
     return (
       <Pane className="sv-main" label="Savings">
         {is.user ? (
-          <p className="rk-note">{is.unread ?? 'Reading your savings'}</p>
+          <p className="rk-note">{is.unread ?? 'Loading savings'}</p>
         ) : (
           <Tells>
             <button type="button" className="press" onClick={door}>
@@ -40,13 +40,13 @@ export function SavingsPhone({ engine, door }: ScreenProps<SavingsPart>): JSX.El
           </p>
         ) : null}
       </Pane>
-      <Pane label="What moved">
-        <Head>What moved</Head>
+      <Pane label="Deposits and withdrawals">
+        <Head>Deposits and withdrawals</Head>
         <Moves now={now} />
       </Pane>
       {now.practiceDay === null || never ? null : (
-        <Pane label="Try a bad day">
-          <Head>Try a bad day</Head>
+        <Pane label="Simulate">
+          <Head>Simulate</Head>
           <BadDay is={is} engine={engine} now={now} />
         </Pane>
       )}

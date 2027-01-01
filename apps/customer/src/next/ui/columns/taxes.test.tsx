@@ -101,12 +101,12 @@ it('the lines of a year come to its sum, to the cent', () => {
   }
   // The file says −0.02, −0.005 and −1.386: each line is that one in cents, and what they leave over is named.
   expect(yearLines(YEAR)).toEqual([
-    ['Trades', '-0.02'],
+    ['Closed futures trades', '-0.02'],
     ['Coins you sold', '-0.01'],
     ['Funding', '0'],
     ['Fees', '-1.39'],
     ['Rounding', '0.01'],
-    ['So far', '-1.41'],
+    ['Net result so far', '-1.41'],
   ]);
 });
 
@@ -125,8 +125,8 @@ it.each([true, false])('opens from Money on a laptop, and each year gives its ow
     act(() => buttons('Tax reports')[0]!.click());
     expect(open.mock.calls[0]).toContainEqual({ k: 'taxes' });
     show(<PageOf page={{ k: 'taxes' }} />);
-    expect(box.textContent).toContain('What you made on the HYPE you sold isn’t in it.');
-    for (const b of buttons('Every trade as a file')) await act(async () => b.click());
+    expect(box.textContent).toContain('Gains and losses on HYPE sales are excluded.');
+    for (const b of buttons('Download tax report')) await act(async () => b.click());
     expect(file.mock.calls).toEqual([[{ year: '2026' }], [{ year: '2025' }]]);
     // It says so where the file didn't come.
     expect(buttons('No file here')).toHaveLength(2);
@@ -163,14 +163,14 @@ it.each([
   };
   expect(answer('taxes').first).toEqual({ k: 'taxes' });
   // The desk has no such page: there the same words give the file itself.
-  expect(answer('tax report for 2026').rows).toContain('Tax file of 2026');
+  expect(answer('tax report for 2026').rows).toContain('2026 tax report');
   for (const [text, title] of [
-    ['tax report for 2026', '2026 for your taxes'],
-    ['my taxes 2025', '2025 for your taxes'],
-    ['download my tax file', '2026 for your taxes'],
-    ['export my taxes', '2026 for your taxes'],
-    ['how much tax do i owe', '2026 for your taxes'],
-    ['taxes 2019', 'Nothing was booked in 2019'],
+    ['tax report for 2026', '2026 tax report'],
+    ['my taxes 2025', '2025 tax report'],
+    ['download my tax file', '2026 tax report'],
+    ['export my taxes', '2026 tax report'],
+    ['how much tax do i owe', '2026 tax report'],
+    ['taxes 2019', 'No tax report for 2019'],
   ] as const)
     expect(answer(text), text).toMatchObject({ title, page: { k: 'taxes' } });
   const unread: Known<readonly Year[]> = { is: 'unknown', why: 'The exchange didn’t answer.', since: 0 } as never;
@@ -184,20 +184,19 @@ it.each([
     'Did I pay too much tax last year?',
   ]) {
     const got = answer(text);
-    expect(got.title, text).toMatch(/^20\d\d for your taxes$|^Nothing was booked in 20\d\d$/);
-    if (!/last year/.test(text))
-      expect(got.text, text).toContain('What you owe on it depends on where you live, and isn’t worked out here.');
+    expect(got.title, text).toMatch(/^20\d\d tax report$|^No tax report for 20\d\d$/);
+    if (!/last year/.test(text)) expect(got.text, text).toContain('This report doesn’t calculate tax owed. Tax rules vary by location.');
     // The desk's search has only its rows for it, and none of them is an order.
-    expect(got.rows, text).toContain('Tax file of 2026');
+    expect(got.rows, text).toContain('2026 tax report');
     expect(got.rows.join(), text).not.toMatch(/\b(?:buy|sell|long|short|send|pay)\b/i);
   }
-  expect(answer('what was my tax for 2025?')).toMatchObject({ title: '2025 for your taxes' });
-  expect(answer('what was my tax for 2025?').rows[0]).toBe('Tax file of 2025');
+  expect(answer('what was my tax for 2025?')).toMatchObject({ title: '2025 tax report' });
+  expect(answer('what was my tax for 2025?').rows[0]).toBe('2025 tax report');
   for (const text of [
     'send 50 to the tax office',
     'set aside 500 for taxes',
     'should I sell my btc before the tax year ends?',
     'will I owe tax if I sell btc',
   ])
-    expect(answer(text).title ?? '', text).not.toMatch(/for your taxes/);
+    expect(answer(text).title ?? '', text).not.toMatch(/tax report/);
 });

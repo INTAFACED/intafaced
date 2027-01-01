@@ -265,8 +265,8 @@ it('says what lies in an account in cents, as its button does, and names none th
   ]);
   const page = open();
   await page.draw();
-  expect(page.says()).toContain('It trades by itself. $500.16 in its account.');
-  expect(page.says()).toContain('It stopped. $499.62 in its account.');
+  expect(page.says()).toContain('Automated trading active. $500.16 in its account.');
+  expect(page.says()).toContain('Strategy stopped. $499.62 in its account.');
   expect(page.names()).toContain('Bring its $499.62 back');
   expect(page.says()).not.toContain('Emptied');
   await act(async () => runs.now([ran({ id: id(1), state: 'waiting', worth: '199.999999', began: null })]));
@@ -281,8 +281,8 @@ it('shows both figures anew, and lets a loss trade only after a second press', a
   await laptop.press('Review trading limits');
   expect(decide.mock.calls.map(([input]) => input.action)).toEqual(['check_run']);
   expect(start).not.toHaveBeenCalled();
-  expect(laptop.says()).toContain('It lost money, so we would leave it off.');
-  await laptop.press('Hold to let it trade anyway');
+  expect(laptop.says()).toContain('Net loss in this period.');
+  await laptop.press('Hold to start trading anyway');
   expect(decide).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'review_run', acknowledged: ['last'] }));
   expect(start).toHaveBeenCalledWith(expect.objectContaining({ id: ID, accepts: 'failed_held_back' }), expect.any(Function));
 });
@@ -303,7 +303,7 @@ it('says on every device that a refused start didn’t begin, and why', async ()
   });
   await laptop.draw();
   await laptop.press('Review trading limits');
-  await laptop.press('Hold to let it trade anyway');
+  await laptop.press('Hold to start trading anyway');
   expect(decide).toHaveBeenLastCalledWith({ action: 'start_refused', id: ID, testId: 'first', words });
   const phone = open();
   await phone.draw();
@@ -312,12 +312,12 @@ it('says on every device that a refused start didn’t begin, and why', async ()
     expect(one.says()).not.toContain('can’t be read');
     expect(one.says().split(words)).toHaveLength(2);
   }
-  expect(phone.says()).toContain('It didn’t start');
+  expect(phone.says()).toContain('Strategy didn’t start');
   expect(phone.names()).toContain('Review trading limits');
   // Another device had begun it all the same: its run leads, and the refusal of this one says nothing about it.
   await act(async () => runs.now([ran({ state: 'waiting', worth: '200', began: null })]));
   expect(phone.host.querySelector('output')?.textContent).toBe('waiting');
-  expect(phone.says()).not.toContain('It didn’t start');
+  expect(phone.says()).not.toContain('Strategy didn’t start');
   expect(phone.says()).toContain('$200');
 });
 // Catches: a yes to more money than there is. The exchange turns the move down, and that start is over for good.
@@ -327,7 +327,7 @@ it('asks for no yes while less can go to it than it gets, and says how much ther
     little = trading(account('199.99')),
     laptop = little.open();
   await laptop.draw();
-  expect(laptop.says()).toContain('You have $199.99 free. It gets $200, so it can’t begin');
+  expect(laptop.says()).toContain('You have $199.99 free. Starting requires $200 available.');
   expect(laptop.names()).not.toContain('Review trading limits');
   // Its money lies in its own account already, so what is free elsewhere says nothing.
   await act(async () => {
@@ -364,7 +364,7 @@ it('says nothing of a refusal where something of the start stands, or nobody kno
     start.mockResolvedValue(answer);
     await laptop.draw();
     await laptop.press('Review trading limits');
-    await laptop.press('Hold to let it trade anyway');
+    await laptop.press('Hold to start trading anyway');
     expect(start).toHaveBeenCalledTimes(1);
     expect(decide.mock.calls.map(([input]) => input.action)).not.toContain('start_refused');
   }
@@ -376,14 +376,14 @@ it('says that a run stopped on the device that started it and on every other, an
     laptop = open();
   await laptop.draw();
   await laptop.press('Review trading limits');
-  await laptop.press('Hold to let it trade anyway');
-  expect(laptop.says()).toContain('It begins');
+  await laptop.press('Hold to start trading anyway');
+  expect(laptop.says()).toContain('Strategy starting');
   await act(async () => {
     list.now({ enabled: true, canStart: true, jobs: [{ ...job, reviewedTest: 'first', ownerSawStart: true }] });
     runs.now([ran({})]);
   });
   expect(laptop.host.querySelector('output')?.textContent).toBe('running');
-  expect(laptop.says()).not.toContain('It begins');
+  expect(laptop.says()).not.toContain('Strategy starting');
   const over = {
     ...job,
     reviewedTest: 'first',
@@ -402,27 +402,27 @@ it('says that a run stopped on the device that started it and on every other, an
   await phone.draw();
   for (const one of [laptop, phone]) {
     expect(one.host.querySelector('output')?.textContent).toBe('closed');
-    expect(one.says()).not.toMatch(/It begins|Trades by itself|Running/);
+    expect(one.says()).not.toMatch(/Strategy starting|Automated trading active|Running/);
     expect(one.names().filter((name) => /Review trading limits|Hold to|Review again/.test(name))).toEqual([]);
   }
   // Its list can't show it any more: what the service wrote down about its end stands there, and still nothing to start.
   await act(async () => runs.now([]));
   for (const one of [laptop, phone]) {
-    expect(one.says()).toContain('Because it reached its limit for a day.');
+    expect(one.says()).toContain('Stopped because the strategy reached its daily loss limit.');
     expect(one.names().filter((name) => /Review trading limits|Hold to|Review again/.test(name))).toEqual([]);
   }
 });
-// Catches: "It begins" for as long as the page stands, where nothing ever showed up.
+// Catches: "Strategy starting" for as long as the page stands, where nothing ever showed up.
 it('stops saying that it begins once the list had time to show it', async () => {
   const { list, open } = trading(),
     laptop = open();
   await laptop.draw();
   await laptop.press('Review trading limits');
-  await laptop.press('Hold to let it trade anyway');
-  expect(laptop.says()).toContain('It begins');
+  await laptop.press('Hold to start trading anyway');
+  expect(laptop.says()).toContain('Strategy starting');
   await act(async () => list.now({ enabled: true, canStart: true, jobs: [{ ...job, reviewedTest: 'first' }] }));
   await later(25_000);
-  expect(laptop.says()).not.toContain('It begins');
+  expect(laptop.says()).not.toContain('Strategy starting');
 });
 
 // Catches: "Test the first day" a second time over a test that runs already, or is done, after the page was loaded anew.
@@ -687,7 +687,7 @@ it.each([true, false])('offers the closed days only while they are closed: %s', 
     closed ? ['Idea', 'First test', 'Closed days', 'Trades'] : ['Idea', 'First test', 'Trades'],
   );
   expect(laptop.host.querySelector('.ai-path .now')?.textContent).toBe(closed ? 'Closed days' : 'Trades');
-  expect(laptop.says().includes('Nobody has looked at the last 27 days yet')).toBe(closed);
+  expect(laptop.says().includes('Last 27 days not yet checked')).toBe(closed);
   expect(laptop.says().split(why)).toHaveLength(closed ? 1 : 3);
 });
 
@@ -708,7 +708,7 @@ it.each([
 ])('says when a run ends by itself also after its assistant was disconnected (%s)', async (_, Page) => {
   const { list, runs, plug } = trading(),
     ends = Date.parse(limits.until),
-    agreed = `It ends by itself on ${day(ends)} at ${hour(ends)}.`,
+    agreed = `Scheduled stop on ${day(ends)} at ${hour(ends)}.`,
     until = Date.parse('2027-03-31T06:00:00Z'),
     lab = partial<LabPart>({ test: () => still({ is: 'loading' }) }),
     props = partial<ComponentProps<typeof YourAI>>({ plug: { ...plug, lab }, engine: partial<Connector>({}), at: '', to: vi.fn() });
@@ -721,7 +721,7 @@ it.each([
   await act(async () =>
     list.now({ enabled: true, canStart: true, jobs: [{ ...job, state: 'ended', proposals: [], ownerSawStart: true }] }),
   );
-  expect(page.says()).toContain('It trades by itself');
+  expect(page.says()).toContain('Automated trading active');
   expect(page.says()).toContain(agreed);
   expect(page.says()).not.toContain('The exchange lets it trade until');
 });
@@ -746,9 +746,9 @@ it('says under Before that a start which never traded is over, also when only it
   await laptop.draw();
   expect(laptop.host.querySelector('output')?.textContent).toBe('none');
   expect(laptop.says()).toContain('Average cross');
-  expect(laptop.says()).toContain('Over. It never traded, and $100.00 is still in its account');
+  expect(laptop.says()).toContain('Ended without trades · Balance $100.00');
   await act(async () => runs.now([{ ...never, worth: '0' }]));
-  expect(laptop.says()).toContain('Over. It never traded and holds no money');
+  expect(laptop.says()).toContain('Ended without trades · No funds remaining');
   expect(laptop.says()).not.toContain('can’t be read');
   await laptop.press('A');
   expect(to).toHaveBeenCalledWith(ID);

@@ -92,14 +92,14 @@ test('J-identity-03 #2 a reset locks after three misses and a completed link can
   browser,
 }) => {
   page.setDefaultTimeout(30_000);
-  const input = field(page, 'Code from the mail');
+  const input = field(page, 'Reset code');
   const fresh = person().password;
   async function ask(who) {
     await elsewhere(browser, who);
     await page.goto('/findPwd');
     await expectFront(page, 'next');
     await field(page, 'Email').fill(who.email);
-    await button(page, 'Mail me a link').click();
+    await button(page, 'Send reset link').click();
     await expect(input).toBeVisible(wait);
     await resend(page);
     const code = () => /code=([^\s&]+)/.exec(mailedLines(who.email, 'password-reset').at(-1) ?? '')?.[1];

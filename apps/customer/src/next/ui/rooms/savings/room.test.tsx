@@ -26,7 +26,7 @@ it.each([
     return host.querySelector('button[type=submit]');
   };
   const again = button('must_sign');
-  expect(again?.textContent).toContain('Switch it on again');
+  expect(again?.textContent).toContain('Turn on again');
   expect(again?.disabled).toBe(false);
   expect(button('on_its_way')).toBeNull();
 });
