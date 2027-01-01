@@ -1,6 +1,0 @@
-await kit.clock('2027-02-03T12:00:00Z'); const p = op; await p.goto(U + '/uc/account?kept=protect');
-print('clock in page', await p.evaluate(() => new Date().toISOString()));
-print('there', await till(p, /Allowances|Sign in/, 25000)); await p.waitForTimeout(3000);
-print('row', (await p.locator('body').innerText()).replace(/\n+/g,' / ').replace(/0x\w{6,}/g,'0x…').match(/Everyday wallet.{0,160}/)?.[0]);
-await openRow(p, 'Withdraw'); await k(p).getByLabel('Amount', {exact:true}).fill('20'); await p.waitForTimeout(1200);
-print('BOX', (await k(p).innerText()).replace(/\n+/g,' / ').slice(0,700)); await pic(p, 'withdraw-over2');
