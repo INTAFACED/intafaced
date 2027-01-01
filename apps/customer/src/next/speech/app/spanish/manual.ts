@@ -66,12 +66,9 @@ export default {
   'Pay from your own wallet': 'Pagar desde tu propia billetera',
   'For some coins, such as ETH, the form offers **From my wallet**. The money stays in [your wallet](wallets) until the order trades, and the coin lands there.':
     'Para algunas monedas, como ETH, el formulario ofrece **Desde mi billetera**. El dinero se queda en [tu billetera](wallets) hasta que la orden se ejecuta, y la moneda llega ahí.',
-  'trades right away.': 'se ejecuta al momento.',
   'waits up to three months for your price.': 'espera tu precio hasta tres meses.',
   'buys for the same amount each day, each week or every 30 days, as often as you choose.':
     'compra el mismo importe cada día, cada semana o cada 30 días, como elijas.',
-  'sells once the price has dropped to yours. It sells everything or nothing.':
-    'vende cuando el precio ha bajado al tuyo. Vende todo o nada.',
   'Your wallet signs the order, and a permission for the amount it may take. The permission costs a small network fee. To stop an order, open Money and press it under **From your wallet**.':
     'Tu billetera firma la orden, y un permiso para el importe que puede tomar. El permiso cuesta una pequeña comisión de red. Para detener una orden, abre Dinero y púlsala en **De tu billetera**.',
   'You get slightly less than you typed.': 'Recibes un poco menos de lo que escribiste.',
@@ -85,7 +82,6 @@ export default {
     'Véndela primero y luego [saca los dólares](move-money). Una que compraste desde tu billetera ya está ahí.',
   'An order that waits keeps its dollars aside.': 'Una orden que espera aparta sus dólares.',
   'Cancel it on the coin’s page to have them back.': 'Cancélala en la página de la moneda para recuperarlos.',
-  'Regular buys and “If it falls” need our service.': 'Las compras periódicas y «Si cae» necesitan nuestro servicio.',
   'If it isn’t running at that moment, a buy is left out and nothing is sold. So don’t rely on that sale as your only protection.':
     'Si en ese momento no funciona, se salta una compra y no se vende nada. Así que no uses esa venta como única protección.',
   'How you know it worked': 'Cómo sabes que funcionó',
