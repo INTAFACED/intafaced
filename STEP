@@ -1,1 +1,2 @@
-const x=(await page.locator('main, body').last().innerText()).replace(/\s+/g,' '); print(x.slice(x.search(/Copying/), x.search(/Actual vs/)));
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/^0x/.test(x)).join(' | '));
+print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
