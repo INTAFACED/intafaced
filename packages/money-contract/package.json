@@ -40,6 +40,7 @@
   },
   "dependencies": {
     "@intafaced/contracts": "workspace:*",
+    "@intafaced/money-math": "workspace:*",
     "viem": "^2.58.14",
     "zod": "^4.6.7"
   },

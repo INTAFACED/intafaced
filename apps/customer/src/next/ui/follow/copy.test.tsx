@@ -179,7 +179,7 @@ describe.each([
   // Catches: an offer to follow somebody the service refuses anyway.
   it('says in the service’s own words when nobody can follow them', () => {
     const { button, says } = open(phone, [seen('a', 'machine')]);
-    expect(says()).toContain('a copy would always come too late');
+    expect(says()).toContain('Your orders would always be late');
     expect(button('Copy trader')).toBeUndefined();
   });
 
