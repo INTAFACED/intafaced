@@ -123,6 +123,9 @@ export function hyperliquidFace(venue: PracticeVenue): (question: unknown) => Pr
     const q: Json = typeof question === 'object' && question !== null ? { ...question } : {};
     const account = accountOf(q.user);
     switch (q.type) {
+      // The one question of ours: which books these are. Books begun anew have another name, and whoever keeps figures beside them begins anew too.
+      case 'practiceBooks':
+        return { epoch: venue.epoch };
       case 'exchangeStatus':
         return { time: venue.now().getTime(), specialStatuses: null };
       case 'meta':

@@ -379,6 +379,55 @@ export function practiceOf(room, { paths, repo = REPO, env = process.env, within
   return { child, gone, tells };
 }
 
+/** How often a room looks whether the app's exchange still has the books it began on. */
+const SAME_BOOKS_MS = 30_000;
+/**
+ * The app's own practice exchange, for a room that stands on it, told like a network of its own. The room keeps its figures in a database named after
+ * those books. When they are others one day, `gone` tells, and the room begins again beside the new ones. An exchange that is silent for a moment changes nothing.
+ */
+export function exchangeOfTheApp({ url = `http://${LOOPBACK}:${slotPorts(BETA_SLOT).stack['test-venue']}`, everyMs = SAME_BOOKS_MS, ask } = {}) {
+  const asks =
+    ask ??
+    (async () => {
+      const res = await fetch(`${url}/info`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ type: 'practiceBooks' }),
+        signal: AbortSignal.timeout(5_000),
+      });
+      if (!res.ok) throw new Error(`it answered ${res.status}`);
+      return (await res.json()).epoch;
+    });
+  const books = async () => {
+    const epoch = await asks();
+    if (!/^[0-9a-f]{8}$/.test(epoch ?? '')) throw new Error('it does not say which books it has');
+    return epoch;
+  };
+  const child = { exitCode: null, signalCode: null };
+  let over;
+  const gone = new Promise((resolve) => (over = resolve));
+  let again = null;
+  child.kill = (signal) => {
+    clearInterval(again);
+    child.signalCode ??= signal;
+    over();
+  };
+  const tells = books().then(
+    (epoch) => {
+      if (child.signalCode === null) {
+        again = setInterval(() => void books().then((now) => now === epoch || child.kill('SIGTERM'), () => undefined), everyMs);
+      }
+      return { epoch: String(parseInt(epoch, 16)).padStart(10, '0'), HL_API_URL: url };
+    },
+    (err) => {
+      child.kill('SIGTERM');
+      throw new Error(`the app's exchange isn't there yet: ${err.message}`);
+    },
+  );
+  tells.catch(() => undefined);
+  return { child, gone, tells };
+}
+
 /**
  * One room, for as long as this program runs. Nothing it does reaches the others: every failure ends here, in one line, and is tried again.
  * `prepare` and `start` are given by the test.
@@ -390,7 +439,7 @@ export function keep(
     repo = REPO,
     dbPort = slotPorts(BETA_SLOT).stack.postgres,
     say = (line) => console.log(`${room.name}: ${line}`),
-    practise = () => practiceOf(room, { paths, repo }),
+    practise = () => (room.practice.withTheApp ? exchangeOfTheApp() : practiceOf(room, { paths, repo })),
     prepare = async (env, practice) => {
       await build(room, repo);
       await practice?.();

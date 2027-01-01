@@ -2374,6 +2374,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return this.about(s, this.store.orderLists.list(s.no, [...holds].join(), read));
   }
 
+  /** The name of these books, for whoever keeps figures beside them. */
+  get epoch(): string {
+    return this.store.epoch;
+  }
   /** The orders whole, as they are written down: for whoever follows one to its end in another exchange's words (`hyperliquid-face.ts`). */
   placed(account: UserVenueAccount): {
     readonly byClientId: (cloid: string) => PlacedOrder | null;
