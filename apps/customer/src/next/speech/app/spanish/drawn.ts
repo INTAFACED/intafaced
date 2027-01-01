@@ -222,7 +222,7 @@ export default {
   'Take profit, from entry': 'Take profit, desde la entrada',
   Tech: 'Tecnología',
   'Tell me on this phone': 'Avisarme en este teléfono',
-  'That is on the desk, on a computer. Here:': 'Eso está en la mesa, en un ordenador. Aquí:',
+  'That is on the desk, on a computer. Here:': 'Eso está en la mesa, en una computadora. Aquí:',
   'The exchange buys by itself once the price rises there, also with the app closed.':
     'El exchange compra solo cuando el precio sube hasta ahí, también con la app cerrada.',
   'The exchange didn’t answer.': 'El exchange no respondió.',
@@ -524,7 +524,7 @@ export default {
   'Shall we tell you on this phone, also with the app closed?': '¿Te avisamos en este teléfono, también con la app cerrada?',
   'Shall we tell you on this phone too, also with the app closed?': '¿Te avisamos también en este teléfono, también con la app cerrada?',
   'Shall we tell you on this {name}, also with the app closed?': '¿Te avisamos en este {name}, también con la app cerrada?',
-  'You can stop a request only before it takes effect.': 'Solo puedes detener una petición antes de que tenga efecto.',
+  'You can stop a request only before it takes effect.': 'Solo puedes detener una solicitud antes de que surta efecto.',
   'This alert rings only while the app is open.': 'Esta alerta solo suena mientras la app está abierta.',
   'You are on your home screen now.': 'Ya estás en tu pantalla de inicio.',
   'Since {day}, the oldest trade the exchange lists': 'Desde el {day}, la operación más antigua que muestra el exchange',
