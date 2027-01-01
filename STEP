@@ -1,4 +1,4 @@
-await page.getByRole('button', { name: /Set stop loss/ }).first().click(); await page.waitForTimeout(3000);
-await t.snap('sol-stop-form-l');
+await page.getByRole('button', { name: /^Allow stops/ }).click(); await page.waitForTimeout(6000);
+await t.snap('sol-stop-allow-l');
 const s = await page.locator('body').innerText();
-return s.split('You own').pop().slice(0,900) + '\nINPUTS: ' + (await page.locator('input:visible').evaluateAll(a=>a.map(i=>(i.getAttribute('aria-label')||i.placeholder||i.name)+'='+i.value).join(' | '))) + '\nBTN: ' + (await page.getByRole('button').allInnerTexts()).filter(x=>x.length<60&&x).slice(-10).join(' | ');
+return s.split('You own').pop().slice(-600) + '\nBTN: ' + (await page.getByRole('button').allInnerTexts()).filter(x=>x.length<80&&x).slice(-8).join(' | ') ;
