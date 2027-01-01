@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Outcome, Reviewed } from '../../plug';
 import type { Orders } from './engine';
 import { exchange } from './exchange.testkit';
+import { exitTold } from '../figures';
+import { wayOutBps } from './so-far';
 import { trailBegins, trailTo } from './trail';
 
 const BTC = 'BTC-PERP';
@@ -177,6 +179,29 @@ describe('a stop that follows the price', () => {
     x.priceTo(BTC, '55000');
     await vi.advanceTimersByTimeAsync(5_000);
     expect(await tab.review(follow({ by: 'percent', away: '2.0' }))).toMatchObject({ refused: 'next.no_change' });
+  });
+
+  // Catches: a form that changes nothing and quotes the loss of a stop that would begin again at the price of now (#22040).
+  it('is worth on a form that changes nothing what it is worth in the list of trades', async () => {
+    const { x, tab } = world();
+    await press(tab, buy({ trail: TWO }));
+    x.priceTo(BTC, '55000');
+    x.priceTo(BTC, '54500');
+    await vi.advanceTimersByTimeAsync(5_000);
+    const other = await reviewed(tab, follow({ by: 'percent', away: '3' }));
+    expect(other.preview.exits).toMatchObject({ stop: '52865' });
+    const f = tab.seen(BTC)!;
+    const told = { sum: f.soFar ?? null, bps: wayOutBps(f) };
+    const stop = exitTold(
+      f.positions.find((one) => one.symbol === BTC)!,
+      f.orders,
+      'stop_loss',
+      told,
+    );
+    expect(stop).toMatchObject({ trigger: '53900', trail: TWO });
+    const stands = tab.preview({ do: 'protect', market: BTC, stop: 'keep', target: 'keep' });
+    expect(stands).toMatchObject({ exits: { stop: '53900' }, aheadIfStop: stop!.ahead });
+    expect(stop!.ahead).toMatch(/^-\d/);
   });
 
   it('is dragged to another distance, and keeps following', async () => {

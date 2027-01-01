@@ -53,7 +53,7 @@ import { atItsEnd } from '../../base/at-price.ts';
 import { abs, add, cmp, div, isDec, plain as decimalText, min, mul, neg, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { aheadAt, atStop, winsAt, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
-import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
+import { aheadSays, currentStop, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { ALERT_SAVING, ALERT_SET, PRICE_ALERT, SAVE_ALERT, alertCondition, useWhileOpen } from '../../base/tell-here.ts';
@@ -1578,6 +1578,7 @@ export function ExitForm({
       offered: trails && stops && !!p && !p.coin,
       side: p?.side,
       stop: p?.stop,
+      part: !!p && currentStop(p).is === 'part',
       mark,
       step: (x) => m?.priceStep(x) ?? '1',
       pulled: first,
@@ -1612,7 +1613,7 @@ export function ExitForm({
   const was = exitChange(p, what, price),
     { now, part } = was,
     changed = trail
-      ? follows.changed || !!part
+      ? follows.changed
       : several || standing
         ? JSON.stringify(targets.fields) !== JSON.stringify(standing ?? [])
         : was.changed || (follows.changed && !!price),

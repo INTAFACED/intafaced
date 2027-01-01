@@ -17,7 +17,7 @@ import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { did } from '../../base/command/did.ts';
 import { STOP_SAYS, atStop, winsAt, endLabel, onLine, sinceAt } from '../../base/exits.ts';
 import { stopCap, stopNoun } from '../../base/stop-words.ts';
-import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
+import { aheadSays, currentStop, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { LOSS_LEVERAGE } from '../../base/loss.ts';
 import { startsAt, stopFor } from '../../base/their-stop.ts';
 import { ALERT_SAVING, ALERT_SET, PRICE_ALERT, SAVE_ALERT, alertCondition, useWhileOpen } from '../../base/tell-here.ts';
@@ -1151,6 +1151,7 @@ function One({
       offered: trails && stops && !!p && !p.coin,
       side: p?.side,
       stop: p?.stop,
+      part: !!p && currentStop(p).is === 'part',
       mark,
       step: (x) => m?.priceStep(x) ?? '1',
       pulled: stops ? at : undefined,
@@ -1174,7 +1175,7 @@ function One({
   const was = exitChange(p, what, price),
     { now, part } = was,
     changed = trail
-      ? follows.changed || !!part
+      ? follows.changed
       : several || standing
         ? JSON.stringify(targets.fields) !== JSON.stringify(standing ?? [])
         : was.changed || (follows.changed && !!price),
