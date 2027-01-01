@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","3","BTC long is open, and it says Stop loss covers all, at 48,044. Good, done. Though it's 995.12 now, not the 1,000 I picked."]);
+await globalThis.nc.do(print, ["report"]);
