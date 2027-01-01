@@ -96,7 +96,7 @@ import {
   useSomeRead,
 } from '../columns/kit.tsx';
 import { Called, nameAt } from '../columns/called.tsx';
-import { plainly } from '../columns/number.ts';
+import { plainly, useWhole } from '../columns/number.ts';
 import { useMarginForm, type End as Ending, type Way } from '../columns/margin.ts';
 import { known } from '../columns/trail.ts';
 import { lies } from '../glass/sums.tsx';
@@ -472,7 +472,8 @@ export function End({
   set(t: string | null): void;
   mark: Dec | null | undefined;
 }): JSX.Element {
-  const n = useTyped(text === null || text === 'none' ? value : text, set, nearer(mark));
+  const n = useTyped(text === null || text === 'none' ? value : text, set, nearer(mark)),
+    stays = useWhole(n.value);
   return (
     <label className={`f-end${on ? ' on' : ''}`} onPointerDown={pick}>
       <span>
@@ -490,6 +491,7 @@ export function End({
         onFocus={(e) => {
           pick();
           whole.onFocus(e);
+          stays(e.currentTarget);
         }}
         onChange={n.onChange}
         onBlur={() => {

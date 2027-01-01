@@ -102,21 +102,27 @@ export interface Asked<T> {
   readonly lost: number | null;
   again(): Promise<void>;
 }
+/** After a question nobody answered, so a till says "can't read" no longer than that once its connection is back. */
+const SOON_MS = 3_000;
 /** Asks now, again every so often while the page is seen, and at once when `again` is called. An answer that doesn't come leaves the last one standing, and `lost` says since when. */
 export function useAsked<T>(ask: () => Promise<T>, everyMs: number | null): Asked<T> {
   // Each answer keeps its question, so that the card before this one never answers for it.
   const [got, set] = useState<{ to: unknown; is: T } | null>(null),
     [lost, lose] = useState<{ to: unknown; at: number } | null>(null),
     turn = useRef(0),
+    failed = useRef(false),
     again = useCallback(async (): Promise<void> => {
       const mine = ++turn.current;
       try {
         const next = await ask();
         if (turn.current !== mine) return;
+        failed.current = false;
         set({ to: ask, is: next });
         lose(null);
       } catch {
-        if (turn.current === mine) lose((was) => (was?.to === ask ? was : { to: ask, at: Date.now() }));
+        if (turn.current !== mine) return;
+        failed.current = true;
+        lose((was) => (was?.to === ask ? was : { to: ask, at: Date.now() }));
       }
     }, [ask]);
   useEffect(() => {
@@ -124,7 +130,7 @@ export function useAsked<T>(ask: () => Promise<T>, everyMs: number | null): Aske
       gone = false;
     const next = async (): Promise<void> => {
       if (!document.hidden) await again();
-      if (!gone && everyMs !== null) timer = setTimeout(() => void next(), everyMs);
+      if (!gone && everyMs !== null) timer = setTimeout(() => void next(), failed.current ? Math.min(everyMs, SOON_MS) : everyMs);
     };
     const seen = (): void => {
       if (!document.hidden) void again();

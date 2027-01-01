@@ -7,6 +7,7 @@
     "minWebViewVersion": 111
   },
   "ios": {
-    "path": "ios"
+    "path": "ios",
+    "backgroundColor": "#080909"
   }
 }

@@ -6128,6 +6128,7 @@ ui/columns/money.tsx
   =START → from
   =all → ahead
   =coins → to | from | most
+  =hasIdeas → ideas
   =need → needs
   =s → v
   =tall → min·13 | min#1:max·8
@@ -10565,9 +10566,9 @@ ui/glass/stage-own.tsx
 ui/glass/stage-parts.tsx
   .onChange → target.value | target
   .onFocus → target
-  .value → value ×2
   =at → max·1 | max#1:v
   =end → max·2 | max#1:most
+  =shown → value ×2
   =step → max·1 | min#0:most
   =take → max·1 | min#0:most | round#0:max·0 | max#1:min·1 | min#1:left
 ui/glass/stage-sure.tsx
@@ -11824,6 +11825,7 @@ ui/phone/forms.tsx
   =sale → money.sale
   =sizingPx → worst | price ×2
   =standing → size ×2
+  =stays → value
   =stop → stop
   =stopAt → stop.trigger | stop
   =stuck → plain#0:words ×2
@@ -15106,7 +15108,7 @@ ui/phone/coin.tsx → 20 | 20
 ui/phone/compared.ts → 1 | 0
 ui/phone/dock.tsx → 2 | 4
 ui/phone/finds.tsx → 10 | 1
-ui/phone/forms.tsx → 25 | 42
+ui/phone/forms.tsx → 25 | 43
 ui/phone/home.tsx → 15 | 21
 ui/phone/index.tsx → 4 | 0
 ui/phone/opens.ts → 11 | 0

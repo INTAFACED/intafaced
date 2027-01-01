@@ -302,7 +302,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
         ) : null}
         {(byName?.stuck ?? p.stuck).map((s) => (
           <div key={s.why}>
-            <Part name={s.words} b={cash(s.amount)} />
+            <Part whole name={s.words} b={cash(s.amount)} />
             {s.parts?.map((x) => (
               <Row
                 key={x.id}
