@@ -25,7 +25,7 @@ interface Asked extends PaymentRow {
   /** Who is paid, as whoever pays knows them. */
   readonly payee: string | null;
   /** Of what goes back: the payment that it came with. */
-  readonly pay: Pick<PaymentRow, 'id' | 'promise_no' | 'take_no' | 'outcome' | 'to_wallet' | 'from_wallet' | 'by_user'> | null;
+  readonly pay: PaymentRow | null;
   readonly signed_at: Date;
 }
 type Promised = Asked & { readonly by_user: string; readonly from_wallet: string; readonly to_wallet: string };
