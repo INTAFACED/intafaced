@@ -33,18 +33,6 @@ export function exactUnits(units: bigint, decimals: number): string {
   return `${negative ? '-' : ''}${whole}${fraction ? `.${fraction}` : ''}`;
 }
 
-export function receiptFee(receipt: unknown): bigint | null {
-  if (!receipt || typeof receipt !== 'object') return null;
-  const r = receipt as { gasUsed?: unknown; effectiveGasPrice?: unknown; l1Fee?: unknown };
-  const hex = (value: unknown) => (typeof value === 'string' && /^0x[0-9a-fA-F]+$/.test(value) ? BigInt(value) : null);
-  const used = hex(r.gasUsed);
-  const price = hex(r.effectiveGasPrice);
-  if (used === null || price === null) return null;
-  if (r.l1Fee === undefined || r.l1Fee === null) return used * price;
-  const l1 = hex(r.l1Fee);
-  return l1 === null ? null : used * price + l1;
-}
-
 export function transferCalldata(to: string, units: bigint): string {
   const word = (hex: string) => hex.padStart(64, '0');
   return `0xa9059cbb${word(to.slice(2).toLowerCase())}${word(units.toString(16))}`;

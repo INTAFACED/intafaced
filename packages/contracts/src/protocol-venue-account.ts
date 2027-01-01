@@ -110,7 +110,6 @@ export const venueFastWithdrawalSchema = venueWithdrawalNetworkSchema.extend({
   sendFee: decimal,
   arrivalSeconds,
 });
-export type VenueFastWithdrawal = z.infer<typeof venueFastWithdrawalSchema>;
 export const venueWithdrawalTermsSchema = z.object({
   venueId: z.string(),
   asOf: z.string(),
@@ -129,7 +128,6 @@ export const venueDepositRoutesSchema = z.object({
   asOf: z.string(),
   value: z.array(z.object({ asset: z.string().min(1), network: z.string().min(1).nullable(), how: z.string().min(1).nullable() })),
 });
-export type VenueAssetRoute = z.infer<typeof venueDepositRoutesSchema>['value'][number];
 export const venueWithdrawalReadSchema = z.object({
   venueId: z.string(),
   account: accountRead,
@@ -189,25 +187,8 @@ export const venuePreparedSchema = z.object({
     })
     .passthrough(),
 });
-export type VenuePrepared = z.infer<typeof venuePreparedSchema>;
 
 const refusalSchema = z.object({ code: z.string(), detail: z.string() }).passthrough();
-export const venueArrivalsSchema = z.object({
-  venueId: z.string(),
-  account: accountRead,
-  asOf: z.string(),
-  value: z.array(
-    z.object({
-      arrivalId: z.string(),
-      kind: z.enum(['deposit', 'transfer_in']),
-      asset: z.string(),
-      amount: decimal,
-      arrivedAt: z.string(),
-      accountFee: decimal.optional(),
-    }),
-  ),
-});
-export type VenueArrivals = z.infer<typeof venueArrivalsSchema>;
 
 export const venueDeparturesSchema = z.object({
   venueId: z.string(),
@@ -227,7 +208,6 @@ export const venueDeparturesSchema = z.object({
     }),
   ),
 });
-export type VenueDepartures = z.infer<typeof venueDeparturesSchema>;
 
 /**
  * Between the account and the person's sub-accounts, a vault, their stake or what they lend and borrow, and between the account and the exchange:
@@ -275,7 +255,6 @@ export const venueSubmittedSchema = z.object({
   ]),
   readBack: z.union([z.object({ nonce: z.string() }), z.object({ venueClientOrderId: z.string() }), z.null()]),
 });
-export type VenueSubmitted = z.infer<typeof venueSubmittedSchema>;
 
 export const venueAgentsSchema = z.object({
   venueId: z.string(),
@@ -283,4 +262,3 @@ export const venueAgentsSchema = z.object({
   asOf: z.string(),
   value: z.array(z.object({ address: z.string(), name: z.string(), validUntil: z.string().nullable() })),
 });
-export type VenueAgents = z.infer<typeof venueAgentsSchema>;

@@ -40,7 +40,7 @@ export interface SendNotes {
   tooLow(of: Of, hash: Hex): Promise<void>;
 }
 
-const URGENT: ReadonlySet<string> = new Set(['stop', 'alive']);
+const URGENT: ReadonlySet<string> = new Set(['stop', 'stopAll', 'alive']);
 /** What somebody does while another one may be taking their money. It takes nothing out and loosens nothing. */
 export function isUrgent(data: Hex): boolean {
   try {

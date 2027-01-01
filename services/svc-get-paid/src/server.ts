@@ -3,6 +3,7 @@ import { overSafeLine } from '@intafaced/db';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { freezeReader, walletOwnersReader } from '@intafaced/feature-kit';
 import type { Chat } from '@intafaced/get-paid-contract';
+import { spendDoor } from '@intafaced/personal-pay-contract/spend-door';
 import { moneyDoor } from '@intafaced/money-contract';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { App } from './app.js';
@@ -18,6 +19,7 @@ import { Network } from './network.js';
 import { Directory, People, whoReader } from './people.js';
 import { Practice } from './practice.js';
 import { Promises } from './promises.js';
+import { moneyGate } from './real-money.js';
 import { registerRoutes } from './routes.js';
 import { ShopDoor } from './shop-door.js';
 import { Trading } from './trading.js';
@@ -73,6 +75,9 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
   const { moneyUrl: url, secret, recordUrl } = settings;
   const parts = {
     sql,
+    spends: env.GET_PAID_PERSONAL_PAY_URL
+      ? spendDoor({ url: env.GET_PAID_PERSONAL_PAY_URL, secret, service: 'svc-get-paid', ...asService(env) })
+      : null,
     promises:
       url === null
         ? null
@@ -82,6 +87,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
             settings: env,
             log: server.log,
           }),
+    gate: moneyGate({ sql, log: server.log }, settings.network.chainId),
     trading: recordUrl === null ? null : new Trading({ sql, log: server.log, settings: env }, recordUrl),
     network,
     directory: new Directory(settings),

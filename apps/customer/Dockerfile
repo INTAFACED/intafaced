@@ -9,6 +9,8 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc tsconfig.base.json .
 COPY patches ./patches
 COPY packages ./packages
 COPY apps/customer ./apps/customer
+# The plugin that a seller downloads in Get paid.
+COPY services/svc-get-paid/woocommerce/intafaced-for-woocommerce ./services/svc-get-paid/woocommerce/intafaced-for-woocommerce
 # Every package build calls the repo's one compiler entry; CI=true above makes it run tsc.
 COPY tooling/scripts/tsc.mjs tooling/scripts/ensure-built.mjs ./tooling/scripts/
 # vite.config.ts imports these to start at all.
@@ -49,6 +51,7 @@ RUN mkdir -p /out && node -e " \
 
 FROM nginx:1.30.5-alpine@sha256:0985e772fb9f729e6fa0980da05fca5d9c468e870eed43071545afa9d2e27d94 AS runtime
 COPY apps/customer/nginx.conf /etc/nginx/conf.d/default.conf
+COPY apps/customer/caller-country.conf /etc/nginx/countries/caller-country.conf
 # Security headers. The CSP is rendered at container start (the official image's
 # entrypoint runs envsubst over /etc/nginx/templates) from these optional
 # variables, all empty by default:

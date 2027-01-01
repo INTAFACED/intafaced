@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOX_WEIGHT_BUDGET, WeightBudget, type VenueWeightBudget } from './budget.js';
+import { BOX_WEIGHT_BUDGET, WeightBudget, boxBudgetBeside, type VenueWeightBudget } from './budget.js';
 
 const NOW = Date.parse('2026-12-05T00:00:00.000Z');
 
@@ -39,6 +39,19 @@ describe('the box venue weight budget', () => {
       closes.push(reads.every(Boolean));
     }
     expect(closes).toEqual([true, true, true, false]);
+  });
+
+  // Catches: two of our services at one address that together ask for more than it has, so that the exchange shuts both out.
+  it('leaves others at the same address their room, keeps every floor, and refuses a setting it could not work with', async () => {
+    for (const nobody of [undefined, '', ' ', '0']) expect(boxBudgetBeside(nobody)).toEqual(BOX_WEIGHT_BUDGET);
+    const beside = boxBudgetBeside('500');
+    expect(beside).toEqual({ ...BOX_WEIGHT_BUDGET, limit: 700 });
+    const b = new WeightBudget({ ...beside, waitMs: 0 }, () => new Date(NOW));
+    for (const lane of ['person', 'order', 'watch', 'background', 'exit'] as const)
+      for (let i = 0; i < 200; i += 1) await b.admit(lane, `0x${lane}${i}`, { weight: 10 });
+    expect(b.used()).toBe(700);
+    expect(b.used({ lane: 'exit' })).toBeGreaterThanOrEqual(150);
+    for (const wrong of ['501', '-1', '1.5', 'all']) expect(() => boxBudgetBeside(wrong), wrong).toThrow('HL_OTHERS_WEIGHT_PER_MINUTE');
   });
 
   // Catches: an order refused for what its own account's open screens read, or one account's orders taking everyone's room; both answer a well-typed refusal, and the random test has one account only.

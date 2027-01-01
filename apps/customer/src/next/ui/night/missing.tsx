@@ -5,6 +5,21 @@ import type { Answer, Nights, Reason } from '../../night/answer';
 import { Icon } from './art';
 import { quantity } from './say';
 
+/** So many markets that couldn't be read are named one by one. */
+const NAMED = 3;
+/** Forty markets that aren't read yet are one sentence. */
+function grouped(doubts: Answer['doubts']): Answer['doubts'] {
+  const groups = [
+    ['unlisted:', (k: number) => `I haven’t read the rules of ${k} of your markets yet.`],
+    ['book:', (k: number) => `I haven’t seen the order books of ${k} of your markets yet.`],
+  ] as const;
+  return groups.reduce<Answer['doubts']>((all, [id, words]) => {
+    const mine = all.filter((d) => d.id.startsWith(id));
+    if (mine.length <= NAMED) return all;
+    return [{ ...mine[0]!, id, words: words(mine.length) }, ...all.filter((d) => !mine.includes(d))];
+  }, doubts);
+}
+
 export function Uncertain({ answer, know }: { answer: Answer; know(): void }) {
   const programs = answer.doubts.some((d) => d.what === 'keys');
   const others = answer.doubts.some((d) => d.what === 'other account');
@@ -16,7 +31,7 @@ export function Uncertain({ answer, know }: { answer: Answer; know(): void }) {
         {programs ? 'Who can trade' : 'What I can’t see'}
       </h3>
       <div className="explanation">
-        {answer.doubts
+        {grouped(answer.doubts)
           .filter((d) => d.words !== answer.line || (d.what !== 'keys' && d.todo))
           .map((d) => (
             <p key={d.id}>
@@ -75,7 +90,8 @@ function CopyPrice({ price }: { price: string }) {
 export function Repair({ reason: r, line }: { reason: Reason; line: string }) {
   return (
     <div className="fix">
-      {r.words !== line && (
+      {/* A trade without a stop says so in its own row. */}
+      {r.words !== line && r.what !== 'no stop' && (
         <span>
           <Icon of="info" size={13} />
           {r.words}

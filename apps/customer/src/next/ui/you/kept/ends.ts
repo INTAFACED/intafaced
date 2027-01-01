@@ -37,13 +37,22 @@ export const atLeast = (has: Dec): Dec => round(has, (/^0\.(0*)/.exec(has)?.[1]?
 /** The limit of the coin that is a dollar, whatever was used of it today. Without one, what can still be taken. */
 export const limitOf = (account: Account, { dollar }: Offer): Dec | null =>
   account.coins.find((one) => one.asset === dollar)?.aDay ?? account.canTake;
-/** The fewest friends that can be more than whoever has the key, so that the others are too few to come first. */
-export const leastOver = (friends: number, need: number): number => Math.max(need + 1, friends - need + 1);
 /** What we propose: one friend can be away or on the wrong side. With three it takes all of them. */
 export const proposed = (friends: number): Pick<Choice, 'need' | 'overrule'> => ({
   need: friends > 4 ? 3 : 2,
   overrule: friends < 4 ? friends : friends - 1,
 });
+
+/** The fewest with whom somebody can be away on the worst day: with three, a thief who holds the key stops two of them, so it takes all. */
+export const GOOD = 4;
+/** What this many friends do for somebody who lost their key, and for somebody whose key was stolen: two different numbers, and never said as one. */
+export function friendsWords(friends: number): string {
+  const { need, overrule } = proposed(friends),
+    away = friends - overrule;
+  return `Key lost: ${need} of ${friends} bring you back. Key stolen: it takes ${away ? `${overrule} of ${friends}, so ${away === 1 ? 'one' : away} can be away` : `all ${friends}`}.`;
+}
+/** Said to whoever has three. It keeps nobody from going on. */
+export const ONE_MORE = 'With a fourth, one of them can be away when your key is stolen.';
 
 export function endsOf({ friends, need, overrule, everyday = true }: Choice, waits: Offer['waits']): readonly End[] {
   const stand = friends - overrule + 1;

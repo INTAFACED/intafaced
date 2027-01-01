@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it } from 'vitest';
-import { deskAt, kinds, read, READY, TOLD, WORKSPACES } from '../ui/desk/boxes/desks.ts';
+import { comesTo, deskAt, kinds, read, READY, signOf, TOLD, WORKSPACES } from '../ui/desk/boxes/desks.ts';
 import { groups } from '../ui/desk/boxes/layout.ts';
 import { FIRST_DESK, layDesk } from './around-desk.ts';
 
@@ -37,4 +37,17 @@ it('never takes the place of a desk that is kept already', () => {
   layDesk();
   expect(localStorage.getItem(KEY)).toBe('{"theirs":true}');
   expect(FIRST_DESK.all).toHaveLength(9);
+});
+
+// Catches: this desk in front on an ultrawide where nobody chose it, because it was changed here and `LAID` in `desks.ts` wasn't.
+it('is known again as ours on an ultrawide, in whatever order its fields come back', () => {
+  const turned = JSON.parse(JSON.stringify(FIRST_DESK), (_, x: unknown) =>
+    x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).reverse()) : x,
+  ) as unknown;
+  for (const raw of [FIRST_DESK, turned]) {
+    const { desks } = read(raw, kinds);
+    // The number that belongs into `LAID`, should this fail.
+    expect(comesTo(raw, desks, 5112).on, String(signOf(desks.all.find((one) => one.id === 'first')!.at.ultra!))).toBe('pro');
+    expect(comesTo(raw, desks, 1702).on).toBe('first');
+  }
 });

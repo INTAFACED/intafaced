@@ -9,7 +9,7 @@ import type {
   WalletRecoveryRefusal,
 } from '@intafaced/contracts/identity-embedded-wallet-procedures';
 import { transaction, type Queryable } from '@intafaced/db';
-import type { Sql } from 'postgres';
+import type { Sql, TransactionSql } from 'postgres';
 import { z } from 'zod';
 import { recordFactorChange } from '../auth/factor-changed-notice.js';
 import { securityLockHolds } from '../auth/security-lock.js';
@@ -84,12 +84,20 @@ export function walletWayBack({ sql, provider, waitSeconds, now, afterCommit }: 
   const waits = async (): Promise<number | null> =>
     provider && waitSeconds !== undefined && (await provider.onlyWeSend()) ? waitSeconds : null;
 
+  /**
+   * Each of these begins with the person's own row (`person`), so presses at once go one after the other. What is read after that lock has to be as it is
+   * then: with one picture of the whole transaction a press that waited could only fail and try again, and the fifth time it ended in an error.
+   */
+  const locked = <T>(work: (tx: TransactionSql) => Promise<T>): Promise<T> => transaction(sql, work, { isolation: 'read committed' });
+
   async function person(tx: Queryable, userId: string) {
+    // Locked by itself: the statement that waits for a lock still sees a freeze set in the meantime as not there.
+    await tx`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
     const [user] = userRow.array().parse(
       await tx`
       SELECT u.email::text AS email, u.email_verified_at IS NOT NULL AS proven, u.status::text AS status,
              EXISTS (SELECT 1 FROM account_self_freezes f WHERE f.user_id = u.id AND f.state = 'frozen') AS frozen
-      FROM users u WHERE u.id = ${userId} FOR UPDATE OF u`,
+      FROM users u WHERE u.id = ${userId}`,
     );
     return user;
   }
@@ -153,11 +161,12 @@ export function walletWayBack({ sql, provider, waitSeconds, now, afterCommit }: 
         if (wait === null) throw no('identity.wallet_recovery_unset');
         const wallet = await theirs(userId);
         if (HAS_PUBLIC_CODE.test(wallet.email)) throw no('identity.wallet_recovery_unset');
-        const it = await transaction(sql, async (tx) => {
+        const it = await locked(async (tx) => {
           await notFrozen(tx, userId);
           const running = await open(tx, userId);
           if (running && !running.is_over) return running;
-          if (running) await tx`UPDATE wallet_recoveries SET state = 'expired', over_at = clock_timestamp() WHERE id = ${running.id}`;
+          if (running)
+            await tx`UPDATE wallet_recoveries SET state = 'expired', over_at = clock_timestamp() WHERE id = ${running.id} AND state = 'waiting'`;
           const [today] = await tx<{ n: number }[]>`
             SELECT count(*)::int AS n FROM wallet_recoveries
             WHERE user_id = ${userId} AND created_at > clock_timestamp() - interval '1 day'`;
@@ -187,7 +196,7 @@ export function walletWayBack({ sql, provider, waitSeconds, now, afterCommit }: 
      * passkey may open the wallet already, and nobody is told that none does. Its owner heard of it when it happened.
      */
     async stop(userId: string, sessionId: string): Promise<{ stopped: boolean; opened: boolean }> {
-      const stopped = await transaction(sql, async (tx) => {
+      const stopped = await locked(async (tx) => {
         await person(tx, userId);
         const [was] = await tx<{ opened: boolean }[]>`
           UPDATE wallet_recoveries SET state = 'stopped', over_at = clock_timestamp(), stopped_by_session = ${sessionId}, otp_id = NULL
@@ -211,7 +220,7 @@ export function walletWayBack({ sql, provider, waitSeconds, now, afterCommit }: 
         if (!provider || (await waits()) === null) throw no('identity.wallet_recovery_unset');
         const wallet = await theirs(userId);
         // Counted before it is sent, so that a lost answer sends no more of them than that.
-        const it = await transaction(sql, async (tx) => {
+        const it = await locked(async (tx) => {
           const found = await goesOn(tx, userId);
           if (found.organization_id !== wallet.organizationId) throw no('identity.wallet_recovery_over');
           if (found.codes_sent >= CODES_EACH) throw no('identity.wallet_recovery_too_many');
@@ -227,13 +236,13 @@ export function walletWayBack({ sql, provider, waitSeconds, now, afterCommit }: 
     prove: (userId: string, sealed: string): Promise<string> =>
       asked(async () => {
         if (!provider) throw no('identity.wallet_recovery_unset');
-        const { otp_id: otpId } = await transaction(sql, (tx) => goesOn(tx, userId));
+        const { otp_id: otpId } = await locked((tx) => goesOn(tx, userId));
         if (otpId === null) throw no('identity.wallet_recovery_code');
         const proof = await provider.proofOf({ otpId, sealed });
         if (proof === null) throw no('identity.wallet_recovery_code');
         // With it the page can let a new passkey in at the provider, and we hear of that only if it tells us. So its owner is told before it has it, and not
         // one second later: a page that somebody else wrote says nothing.
-        await transaction(sql, async (tx) => {
+        await locked(async (tx) => {
           const it = await goesOn(tx, userId);
           if (it.otp_id !== otpId) throw no('identity.wallet_recovery_over');
           if (it.told_open) return;

@@ -333,6 +333,9 @@ describe('the door to strategies that trade by themselves', () => {
     const caller = callerOf(w, { lab: ask, review: read });
     await expect(caller.start(start)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
     tests.pop();
+    // Catches: a question nobody answered told to them as a job that ended.
+    const unheard = callerOf(w, { lab: ask, review: async () => Promise.reject(new Error('no answer')) });
+    await expect(unheard.start(start)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
     const { assistantJob: _job, endsAt: _end, ...missing } = start;
     await expect(caller.start(missing)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     await expect(callerOf(w, { lab: ask }).start(start)).rejects.toMatchObject({ code: 'BAD_REQUEST' });

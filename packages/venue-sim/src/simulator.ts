@@ -1000,7 +1000,25 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
 
   async departures(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>> {
     this.up();
-    return this.asOf([...this.account(account).departures]);
+    const state = this.account(account);
+    // As the real one: a withdrawal is listed once it was paid, and without where it went.
+    const paid = [...state.withdrawals.values()].flatMap((one): UserVenueDeparture[] => {
+      if (one.status !== 'done' || one.leftAt !== undefined) return [];
+      const fee = this.withdrawalFeeCharged.get(`${state.key}#${one.nonce}`) ?? ZERO;
+      return [
+        {
+          departureId: `withdrawal:${one.txHash ?? one.nonce}`,
+          kind: 'withdrawal',
+          asset: one.asset,
+          amount: one.amount,
+          destination: null,
+          leftAt: one.requestedAt ?? this.clock(),
+          nonce: one.nonce,
+          ...(fee === ZERO ? {} : { accountFee: fee }),
+        },
+      ];
+    });
+    return this.asOf([...state.departures, ...paid].sort((a, b) => a.leftAt.getTime() - b.leftAt.getTime()));
   }
 
   async ownMoves(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOwnMove[]>> {

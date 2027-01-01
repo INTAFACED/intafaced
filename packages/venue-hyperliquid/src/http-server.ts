@@ -15,7 +15,7 @@ import {
   type UserVenueDepositRoute,
   type VenueSignature,
 } from '@intafaced/venue-contracts';
-import { BOX_HISTORY_KEEP_MS, BOX_WEIGHT_BUDGET, type VenueLane } from './budget.js';
+import { BOX_HISTORY_KEEP_MS, boxBudgetBeside, type VenueLane } from './budget.js';
 import {
   PERP_COLLATERAL_ASSET,
   type FetchLike,
@@ -832,7 +832,7 @@ export async function startHyperliquidVenueServer(
     ...((opts.live ?? !opts.fetch)
       ? {
           shareReads: true,
-          budget: BOX_WEIGHT_BUDGET,
+          budget: boxBudgetBeside(process.env.HL_OTHERS_WEIGHT_PER_MINUTE),
           lane: requestLane,
           caller: requestCaller,
           keepMs: BOX_HISTORY_KEEP_MS,

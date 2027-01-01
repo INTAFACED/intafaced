@@ -72,6 +72,7 @@ beforeEach(async () => {
   reached = 0;
   connecting = null;
   justAfter = null;
+  lookedAhead = 0;
 });
 afterEach(async () => {
   exchange.letGo();
@@ -97,6 +98,29 @@ class Early extends Store {
   override async next(quick: boolean) {
     if (!quick && (await sql`SELECT 1 FROM looks WHERE try_at IS NOT NULL`).length === 0) return null;
     return super.next(quick);
+  }
+}
+/** Both lines take the same look, and whoever looks ahead comes to it only when the slow one has answered it. */
+let lookedAhead = 0;
+class Overtaken extends Store {
+  override async next(quick: boolean) {
+    if (!quick) await until('somebody who looks ahead', () => lookedAhead, { good: Boolean, seconds: 20, everyMs: 5 });
+    return super.next(quick);
+  }
+  override async untold(freshSince: Date) {
+    const one = await super.untold(freshSince);
+    lookedAhead += 1;
+    if (one)
+      await until(
+        'the answer of the slow line',
+        async () => (await sql`SELECT 1 FROM looks WHERE id = ${one.id} AND state = 'ready'`).length,
+        {
+          good: Boolean,
+          seconds: 20,
+          everyMs: 5,
+        },
+      );
+    return one;
   }
 }
 /** Something is over right after nothing more to tell was found. */
@@ -730,6 +754,17 @@ it('refuses a vault in plain words, and says it when the same person has other a
     expect(answer).toMatchObject({ verdict: 'unclear', unsure: ['sub_accounts'], left: EXAMPLES.holder.answer?.left });
     expect(answer?.unknown.find(({ what }) => what === 'sub_accounts')?.words).toContain('other accounts');
   }
+});
+
+// Catches: the exchange asked once more for a trader whose look the other line has answered a moment before.
+it('asks for a trader once, also when one line comes to a look that the other has just answered', async () => {
+  const vault = accountOf(901);
+  const { reading, ...rest } = scalper();
+  pasts.set(vault, { ...rest, reading: { ...reading, role: 'vault' } });
+  const { create, ready } = service({ Kept: Overtaken });
+  expect((await ready('anna', (await create('anna', vault)).id)).answer).toMatchObject({ cannot: 'vault' });
+  await until('the end of that look ahead', () => lookedAhead, { good: (n) => n > 1, seconds: 20, everyMs: 5 });
+  expect(exchange.asked).toEqual([`account ${vault}`]);
 });
 
 // Catches: "nobody can say" and "not sure" about traders of whose payments the exchange dropped some, though it tells everybody what those hours cost.

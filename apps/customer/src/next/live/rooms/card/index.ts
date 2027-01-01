@@ -22,7 +22,8 @@ function controls(c: PocketCard | CardSettings) {
     ...(c.onlyCategory ? { onlyCategory: c.onlyCategory } : {}),
   };
 }
-export function createCard({ userId, api, again, moved, read }: CheckoutDeps & Partial<Pick<RoomDeps, 'read'>>): CardPart {
+export function createCard(deps: CheckoutDeps & Partial<Pick<RoomDeps, 'read' | 'sign'>>): CardPart {
+  const { userId, api, again, moved, read, sign } = deps;
   const signed = () => {
     const id = userId.read();
     if (!id) throw new Error('Sign in to open your cards.');
@@ -40,6 +41,12 @@ export function createCard({ userId, api, again, moved, read }: CheckoutDeps & P
   };
   const engine: CardPart = {
     ...trial({ api, userId, moved }),
+    ...(sign && {
+      walletCard: {
+        read: async () => (await import('./wallet.ts')).readWalletCard(deps),
+        change: async (view, settings) => (await import('./wallet.ts')).changeWalletCard({ ...deps, sign }, view, settings),
+      },
+    }),
     approved: live(
       (get) => get(userId) ?? '',
       (get) => {

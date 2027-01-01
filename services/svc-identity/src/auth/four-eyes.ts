@@ -11,8 +11,6 @@ export type DualControlCmd = {
   readonly confirmActorId?: string | null;
 };
 
-export type FourEyesKind = 'policy' | 'key' | 'high_risk_transfer';
-
 export type AttributionStamp = {
   readonly sessionId: string | null;
   readonly apiKeyId: string | null;

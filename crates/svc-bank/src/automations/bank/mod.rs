@@ -1,6 +1,7 @@
 //! Test transfers use a saved, verified beneficiary. Raw details never go in a
 //! schedule. Amounts are local minor units and USDC cents respectively.
 mod book;
+mod cash;
 mod days;
 mod guests;
 mod incoming;
@@ -364,6 +365,10 @@ impl Bank {
                 }
                 bank()?.till(d, &at, ctx)
             }
+            // Cash is no payment of ours, only a note of what somebody did with their own drawer. So a freeze doesn't stop it.
+            "bankPay.tillDrawer" => Self::till_drawer(d, &staff::at(d, p)?, ctx),
+            "bankPay.tillCash" => Self::till_cash(d, &staff::at(d, p)?, ctx),
+            "bankPay.tillCount" => Self::till_count(d, &staff::at(d, p)?, ctx),
             "bankPay.tillVoid" => bank()?.till_void(d, &staff::at(d, p)?, ctx),
             "bankPay.tillHire" => {
                 may_pay(d, user)?;
@@ -380,6 +385,9 @@ impl Bank {
                 // Only the owner gives back.
                 if staff::at(d, p)?.staff.is_some() {
                     return Err(invalid());
+                }
+                if let Some(back) = Self::cash_back(d, user, ctx)? {
+                    return Ok(back);
                 }
                 may_pay(d, user)?;
                 bank()?.refund(d, user, ctx)
