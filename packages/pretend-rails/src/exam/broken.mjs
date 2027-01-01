@@ -14,6 +14,12 @@ function paysAgain(ask, op) {
   };
 }
 
+/** Its book is right, and the file it hands out isn't. */
+const inItsFile = (ask, write) => async (q) => {
+  const said = await ask(q);
+  return q.op === 'daybook' ? { ...said, lines: write(said.lines) } : said;
+};
+
 /** What is wrong with it, and how it answers then. */
 export const WAYS = {
   midnight: {
@@ -77,12 +83,39 @@ export const WAYS = {
   },
   file: {
     about: 'writes one rupiah too few into the day’s file',
-    breaks: (ask) => async (q) => {
-      const said = await ask(q);
-      if (q.op !== 'daybook') return said;
-      const at = said.lines.findIndex((line) => line.kind === 'paid');
-      return { ...said, lines: said.lines.map((line, n) => (n === at ? { ...line, minor: String(BigInt(line.minor) + 1n) } : line)) };
-    },
+    breaks: (ask) =>
+      inItsFile(ask, (lines) => {
+        const line = lines.find((one) => one.kind === 'paid');
+        return lines.map((one) => (one === line ? { ...one, minor: String(BigInt(one.minor) + 1n) } : one));
+      }),
+  },
+  twice: {
+    about: 'writes one payment into the day’s file twice, and the sums still agree',
+    breaks: (ask) =>
+      inItsFile(ask, (lines) => {
+        const line = lines.findLast((one) => one.kind === 'paid');
+        return lines.flatMap((one) =>
+          one === line
+            ? [
+                { ...one, minor: String(BigInt(one.minor) + 1n) },
+                { ...one, minor: '-1' },
+              ]
+            : [one],
+        );
+      }),
+  },
+  unasked: {
+    about: 'has a payment in the day’s file that nobody asked for, and the sums still agree',
+    breaks: (ask) =>
+      inItsFile(ask, (lines) => {
+        const [line] = lines.slice(-1);
+        if (!line) return lines;
+        return [
+          ...lines,
+          { ...line, ref: randomUUID(), kind: 'paid', minor: '-5000' },
+          { ...line, ref: 'filled-again', kind: 'filled', minor: '5000' },
+        ];
+      }),
   },
 };
 export const name = 'the partner that is broken on purpose';

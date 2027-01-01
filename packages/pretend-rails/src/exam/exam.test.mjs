@@ -31,7 +31,7 @@ describe('the exam for payment partners', { concurrency: 3 }, () => {
 
   // An exam that lets one of these through proves nothing about a partner. Each has to fail at its own question, and for its own reason.
   const fails = {
-    midnight: [[2], /Rp 128,406 have left it for a payment of Rp 64,203/],
+    midnight: [[2, 9], /Rp 128,406 have left it for a payment of Rp 64,203/],
     again: [[1, 2, 5, 9], /Rp 195,002 have left it for a payment of Rp 97,501/],
     silence: [[3], /nobody answers, and it says “stopped”/],
     no: [[4], /after a late cancel it says “stopped”/],
@@ -40,6 +40,8 @@ describe('the exam for payment partners', { concurrency: 3 }, () => {
     empty: [[7, 8], /it has Rp 10,000 and says yes to Rp 10,001/],
     last: [[8], /the same rupiah are set aside for both/],
     file: [[9], /the lines of .* come to/],
+    twice: [[9], /its file has 2 lines for .*, not 1/],
+    unasked: [[9], /-Rp 5,000 under .*, and nobody asked for that/],
   };
   assert.deepEqual(Object.keys(fails), Object.keys(broken.WAYS));
   for (const [how, [questions, why]] of Object.entries(fails))
@@ -61,6 +63,6 @@ describe('the exam for payment partners', { concurrency: 3 }, () => {
     const [good, bad] = [ends('./pretend.mjs'), ends('./broken.mjs')];
     assert.deepEqual([good.status, bad.status], [0, 1], good.stderr + bad.stderr);
     assert.match(good.stdout, /\nPassed: 9 of 9 right/);
-    assert.match(bad.stdout, /\nFailed: 8 of 9 right, 1 wrong/);
+    assert.match(bad.stdout, /\nFailed: 7 of 9 right, 2 wrong/);
   });
 });
