@@ -2827,19 +2827,29 @@
     padding-top: 2px;
   }
 }
+/* Here the months need more width than what moved lately: in two columns with their names whole, and the note and the buttons under them. */
+@media (min-width: 1161px) and (max-width: 1660px) and (max-height: 800px) {
+  .money {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.14fr) 372px;
+  }
+}
 /* Nine lines or more, with a note under them, don't fit one below the other in a window somewhat higher either. */
 @media (max-height: 800px) {
+  .money > :is(.lately, .months) > .title {
+    height: 32px;
+    padding-top: 0;
+  }
   .money .months:has(.mo-line:nth-child(9)) {
     & .mo-lines {
       display: block;
       flex: none;
       margin-block: auto;
       columns: 2;
-      column-gap: 26px;
+      column-gap: 18px;
     }
     & .mo-line {
       gap: 8px;
-      height: 16px;
+      height: 15px;
       break-inside: avoid;
       & > i {
         display: none;
@@ -2854,6 +2864,11 @@
         text-overflow: ellipsis;
       }
     }
+  }
+}
+@media (max-height: 750px) {
+  .money .months:has(.mo-line:nth-child(9)) .mo-line {
+    height: 14px;
   }
 }
 @media (max-height: 710px) {
@@ -2888,10 +2903,6 @@
   }
   .money .m-hand {
     flex: 1;
-  }
-  .money > :is(.lately, .months) > .title {
-    height: 32px;
-    padding-top: 0;
   }
 }
 /* Not even two lines have room under the picture. What moved has its own page, Activity. */
