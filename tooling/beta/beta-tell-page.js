@@ -549,7 +549,9 @@ textarea::placeholder{color:#8b9994;opacity:1}
     return store.put('said', id, { id, me: whose, state, at, typed, parts, answers, page, errors: went });
   };
   const whole = (item) => item.parts.filter((p) => p.size > 0);
-  const seconds = (item) => item.parts.reduce((sum, p) => sum + (p.seconds ?? 0), 0) + (mic?.item === item ? mic.sofar() : 0);
+  /** The one that is running has written down its own length up to the last piece, so it is counted by the clock alone. */
+  const seconds = (item) =>
+    item.parts.reduce((sum, p) => sum + (p === mic?.part ? 0 : (p.seconds ?? 0)), 0) + (mic?.item === item ? mic.sofar() : 0);
   const busy = () => (now ? (host.dataset.busy = '') : delete host.dataset.busy);
 
   // ---- talking
@@ -965,15 +967,12 @@ textarea::placeholder{color:#8b9994;opacity:1}
   }
   let thrown = null;
   async function throwAway() {
-    const item = now,
-      heard = mic?.ears.heard();
+    const item = now;
     if (!item) return shut();
+    // A microphone that heard nothing leaves nothing worth an "Undo".
+    const silent = mic?.item === item && mic.ears.heard() === false ? mic.part : null;
     item.talking = mic?.item === item ? mic.stop('closed') : null;
-    const some =
-      item.typed.trim() ||
-      item.parts.some(
-        (p) => p.name !== 'screen' && (p.size || item.talking) && !(item.talking && heard === false && p === item.parts.at(-1)),
-      );
+    const some = item.typed.trim() || item.parts.some((p) => p.name !== 'screen' && p !== silent && (p.size || item.talking));
     shut();
     if (thrown) void forget();
     thrown = item;
