@@ -1,26 +1,22 @@
-const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
+await t.go('/home');
+const line = page.getByText(/Buy BTC spread/i).filter({visible:true}).first();
+await line.waitFor({timeout:20000});
+print(await line.innerText());
+await t.snap('laptop-filled');
+print((await t.ask('my orders')).slice(0,260));
+await t.snap('laptop-filled-answer');
+const front = await import(process.cwd()+'/apps/customer/tests/real-app/next-front.mjs');
 await t.go('/trade/futures?symbol=BTC-PERP');
-await front.fillTicket(page,{market:'BTC-PERP',side:'long',size:'0.06',stop:'54000',minutes:30});
-const order = front.theTrade(page);
-const review = await front.review(order);
-print(review.words);
-if (!review.sends || !review.words.includes('0.06')) throw Error('Check the spread review');
-await front.send(order);
-const answer = await front.answer(order);
-print(answer.result);
-if (answer.result !== 'accepted') throw Error(answer.words);
+const stop = await front.anotherStop(page,'BTC-PERP','55000');
+const preview = await front.review(stop);
+print(preview.words);
+print((await page.locator('dialog.review').innerText()).split('\n').filter(x=>/spread|separately|left|fill|open now/.test(x)));
+await t.snap('stop-review');
 await front.windowsAway(page);
-for (const size of ['laptop','phone']) {
-  const view = await home(size);
-  const line = view.page.getByText(/Buy BTC spread/i).filter({visible:true}).first();
-  await line.waitFor({timeout:25000});
-  print([size,'Home',await line.innerText()].join(' '));
-  await view.snap(size+'-home');
-  for (const [i, question] of ['my orders','what do i have open'].entries()) {
-    if(i) await view.go('/home');
-    const words = await view.ask(question);
-    print([size,question,words.slice(0,450)].join(' '));
-    if (!/Buy BTC spread/i.test(words) || !/left/.test(words)) throw Error(question+' missed the schedule');
-    await view.snap(size+'-answer-'+i);
-  }
+const view = await open('phone');
+for (const half of [true,false]) {
+  await view.go('/coin/BTC');
+  const message=await view.close('BTC',{half,send:false});
+  print(message);
+  await view.snap(half?'phone-half':'phone-full');
 }
