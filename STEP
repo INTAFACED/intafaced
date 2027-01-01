@@ -1,19 +1,12 @@
-print(await t.long('BTC', 500, { stop: 5, leverage: 5 }).catch((e) => String(e).slice(0, 400)));
-await page.goto(kit.PUBLIC + '/trade/futures'); await kit.wait(6000);
-const say = (w) => page.evaluate((w) => { const a = document.activeElement; const d = [...document.querySelectorAll('dialog[open]')]; return w + ': ' + JSON.stringify({ on: a.tagName + '.' + String(a.className).slice(0, 30) + ' ' + (a.ariaLabel || a.textContent || a.placeholder || '').slice(0, 30), in: !!a.closest('dialog'), open: d.map((x) => [x.ariaLabel, x.matches(':popover-open'), x.matches(':modal')]), shut: document.querySelector('.workArea').hasAttribute('data-shut'), cover: [...document.querySelectorAll('.windowCover')].map((x) => x.matches(':popover-open')) }); }, w);
-print(await page.evaluate(() => ['closedBy' in HTMLDialogElement.prototype, navigator.userAgent]));
-await page.keyboard.press('Meta+k'); await kit.wait(700); print(await say('meta k'));
-if (!(await page.locator('dialog[open]').count())) { await page.keyboard.press('Control+k'); await kit.wait(700); print(await say('ctrl k')); }
-await t.snap('search');
-await page.keyboard.type('eth'); await kit.wait(600); print(await say('typed'));
-for (let i = 0; i < 6; i++) { await page.keyboard.press('Tab'); print(await say('tab' + i)); }
-await page.keyboard.press('Escape'); await kit.wait(300); print(await say('esc1'));
-await page.keyboard.press('Escape'); await kit.wait(300); print(await say('esc2'));
-await page.keyboard.press('Control+k'); await kit.wait(600); print(await say('again'));
-await page.mouse.click(40, 500); await kit.wait(300); print(await say('beside'));
-await page.keyboard.press('Shift+/'); await kit.wait(700); print(await say('keys?')); await t.snap('keys');
-await page.evaluate(() => { window.__f = []; addEventListener('focusin', (e) => window.__f.push(e.target.className), false); });
-for (let i = 0; i < 12; i++) await page.keyboard.press('Tab');
-print(await say('12 tabs')); for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+Tab'); print(await say('5 back'));
-print(await page.evaluate(() => window.__f));
-await page.keyboard.press('Escape'); await kit.wait(300); print(await say('esc'));
+const say = (w) => page.evaluate((w) => { const a = document.activeElement; const d = [...document.querySelectorAll('dialog[open]')]; return w + ': ' + JSON.stringify({ on: a.tagName + '.' + String(a.className).slice(0, 30) + ' ' + (a.ariaLabel || a.textContent || a.placeholder || '').slice(0, 30), in: !!a.closest('dialog'), open: d.map((x) => [x.ariaLabel, x.className, x.matches(':popover-open')]), shut: document.querySelector('.workArea').hasAttribute('data-shut') }); }, w);
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await kit.wait(300);
+const size = page.locator('.ticket form.orderForm input').first(); print(await page.locator('.ticket form.orderForm input').evaluateAll((l) => l.map((x) => x.ariaLabel || x.placeholder || x.closest('label')?.textContent)));
+await size.click(); await page.keyboard.type('300'); await kit.wait(300); print(await say('typed size'));
+await page.keyboard.press('Control+k'); await kit.wait(500); print(await say('search over ticket'));
+await page.keyboard.press('Escape'); await kit.wait(300); print(await say('back in ticket'));
+await page.keyboard.press('Enter'); await kit.wait(900); print(await say('review')); await t.snap('review');
+for (let i = 0; i < 4; i++) { await page.keyboard.press('Tab'); print(await say('tab' + i)); }
+await page.mouse.click(300, 400); await kit.wait(400); print(await say('beside review')); await t.snap('beside-review');
+if (!(await page.locator('dialog[open]').count())) { await size.click(); await page.keyboard.press('Enter'); await kit.wait(900); print(await say('review again')); }
+print(await page.evaluate(() => { const b = document.querySelector('.workArea button'); b.focus(); return document.activeElement === b; }), await say('focus by code behind'));
+await page.keyboard.press('Escape'); await kit.wait(400); print(await say('escape review'));
