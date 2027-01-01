@@ -11,6 +11,9 @@ export const LOW = 10_000_000n;
 const KEEPS = 3 * MINUTE;
 export const dayOf = (at) => Math.floor((at + JAKARTA) / DAY);
 export const dateOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);
+const startOf = (day) => day * DAY - JAKARTA;
+/** So many lines fit into one answer. */
+const PAGE = 200;
 /** 1 January 1970 was a Thursday. */
 const isBankDay = (day) => ![0, 6].includes((day + 4) % 7);
 
@@ -78,6 +81,31 @@ export function rupiahBook(db, clock) {
       const now = clock();
       fill(now);
       return balance() - aside(now) >= BigInt(minor);
+    },
+    /** The days that have lines, as this partner counts them. */
+    days() {
+      const first = db.prepare('SELECT at FROM rupiah_lines ORDER BY seq LIMIT 1').get();
+      const today = dayOf(clock());
+      const from = first ? dayOf(first.at) : today + 1;
+      return { days: Array.from({ length: Math.min(today - from + 1, 40) }, (_, n) => dateOf(today - n)).reverse() };
+    },
+    /** One day's statement: what lay there when it began, every line with the number of its payment, and what lies there at its end. */
+    daybook({ day, after }) {
+      const n = Date.parse(day + 'T00:00:00Z') / DAY;
+      if (!Number.isInteger(n) || !/^\d{1,15}$/.test(after)) return null;
+      const [from, until, now] = [startOf(n), startOf(n + 1), clock()];
+      const upTo = (at) => db.prepare('SELECT CAST(coalesce(sum(minor),0) AS TEXT) AS minor FROM rupiah_lines WHERE at<?').get(at).minor;
+      const found = db
+        .prepare(
+          'SELECT seq,ref,kind,CAST(minor AS TEXT) AS minor,at FROM rupiah_lines WHERE at>=? AND at<? AND seq>? ORDER BY seq LIMIT ?',
+        )
+        .all(from, until, Number(after), PAGE + 1);
+      const first = db.prepare('SELECT at FROM rupiah_lines ORDER BY seq LIMIT 1').get();
+      return {
+        ...{ day, ended: now >= until, nowMs: String(now), untilMs: String(until), sinceMs: String(Math.max(from, first?.at ?? until)) },
+        ...{ opening: upTo(from), closing: upTo(until), more: found.length > PAGE },
+        lines: found.slice(0, PAGE).map(({ seq, ref, kind, minor, at }) => ({ seq: String(seq), ref, kind, minor, atMs: String(at) })),
+      };
     },
     /** For a rehearsal: somebody else has taken what was there, down to this much. */
     leave(minor) {

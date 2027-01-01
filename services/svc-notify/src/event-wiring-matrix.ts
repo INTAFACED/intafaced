@@ -262,6 +262,12 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     effect: 'Urgent notice (push) that an account with an open trade can’t be read, once until it can again',
   },
   {
+    event: 'venueOrderStays',
+    durable: 'notify-venue-order-stays',
+    subject: 'intafaced.trade.venue_order_stays.triggered',
+    effect: 'Urgent notice (push) that a waiting order still stands which a person’s own rule should have cancelled, once a day',
+  },
+  {
     event: 'strategyPermissionEnds',
     durable: 'notify-strategy-permission-ends',
     subject: 'intafaced.trade.strategy_permission.triggered',

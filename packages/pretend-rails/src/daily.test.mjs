@@ -24,6 +24,12 @@ test('the same number on the next day is another payment, and is found on the da
   assert.equal(ask({ op: 'lookup', ref, day: '2027-01-01' }).state, 'arrived');
   assert.equal(ask({ ...price, op: 'submit', ref, code }).state, 'arrived');
   assert.equal(left(), '49900000');
+  // Its statement is asked for by the day, and has both of them under that number.
+  const lines = ['2027-01-01', '2027-01-02'].flatMap((day) => ask({ op: 'daybook', day, after: '0' }).lines);
+  assert.deepEqual(
+    lines.filter((line) => line.ref === ref).map((line) => line.minor),
+    ['-50000', '-50000'],
+  );
   // The other one takes it once, whatever the day.
   assert.equal(book.request({ op: 'lookup', ref }).numbers, 'ever');
 });

@@ -1,8 +1,9 @@
 import type { VenueOrderOverTime } from '@intafaced/contracts/trade-venue-door';
-import type { OverTime } from '../../plug';
+import type { Known, OverTime } from '../../plug';
 import { orNone, own, whose } from '../account';
 import { venueStatus } from '../services';
 import { live, map, perObject } from '../store';
+import type { Pieces } from './still-trades';
 
 /** The exchange sends a piece every half minute. */
 const PIECE_MS = 15_000;
@@ -29,3 +30,32 @@ const made = perObject((rows: readonly VenueOrderOverTime[]) =>
 export const overTime = live<readonly OverTime[]>(whose, (get) =>
   get(venueStatus).up?.venue.practice === true ? NONE : map(read(get), made),
 );
+/**
+ * The same for whoever goes by it. Null: it couldn't be read, and an empty list that stands since before a read failed says as little. Undefined: it is still
+ * on its way.
+ */
+export const piecesIn = (now: Known<readonly OverTime[]>): Pieces =>
+  now.is === 'known' ? now.value : now.is === 'loading' ? undefined : now.is === 'old' && now.value.length > 0 ? now.value : null;
+/** A close never waits longer than this to hear of them. */
+const HEARD_MS = 1_000;
+/** As it is now, for a review: asked for where no screen shows it. */
+export const piecesNow = (): Promise<Pieces> =>
+  new Promise((resolve) => {
+    let done = false;
+    const end = (): void => {
+      if (done) return;
+      done = true;
+      const pieces = piecesIn(overTime.read());
+      clearTimeout(timer);
+      // the watching may still be about to begin
+      queueMicrotask(() => stop());
+      resolve(pieces === undefined ? null : pieces);
+    };
+    const look = (): void => {
+      const { is } = overTime.read();
+      if (is === 'known' || is === 'unknown') end();
+    };
+    const timer = setTimeout(end, HEARD_MS);
+    const stop = overTime.watch(look);
+    look();
+  });
