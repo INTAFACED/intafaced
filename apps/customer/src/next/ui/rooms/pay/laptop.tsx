@@ -78,8 +78,8 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   const fresh = !!pay && !!people && !people.length && !!between.all && !between.open.length && !between.all.done.length;
   const card = useHasCard(),
     ways = (
-      <Pane label="Also between people">
-        <Title>Also between people</Title>
+      <Pane label="Payment options">
+        <Title>Payment options</Title>
         <Ways
           begins={begins}
           bank={engine.bank}
@@ -120,7 +120,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
                 {pay ? (
                   <Known begins={begins} />
                 ) : (
-                  <p className="rk-note">People can’t be paid by name right now. An address or a link still works.</p>
+                  <p className="rk-note">Payments by name are unavailable. You can still use an address or a link.</p>
                 )}
               </Line>
             </>
@@ -147,25 +147,25 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         <Lately all={between.all} />
       ) : (
         <Pane className="py-off">
-          <p className="rk-note">What went between you and others can’t be read right now.</p>
+          <p className="rk-note">Recent payments unavailable.</p>
         </Pane>
       )}
       <div className="py-side">
         {card ? (
-          <Pane className="py-shop-pane" label="At a shop">
+          <Pane className="py-shop-pane" label="Pay by card">
             <AtShop engine={engine} />
           </Pane>
         ) : null}
         {pay && people && !people.length ? (
-          <Pane label="How others pay you">
-            <Title>How others pay you</Title>
-            <MyCode says="Say it to them, or let them scan this." go={(page) => open('me', page)} />
+          <Pane label="Receive money">
+            <Title>Receive money</Title>
+            <MyCode says="Share your name or QR code." go={(page) => open('me', page)} />
           </Pane>
         ) : null}
         {fresh && !card ? ways : null}
         {pay && !fresh ? (
-          <Pane label="Also between people">
-            <Title>Also between people</Title>
+          <Pane label="Payment options">
+            <Title>Payment options</Title>
             <Ways
               begins={begins}
               bank={engine.bank}
@@ -174,7 +174,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
                 to('invoice/' + invoiceId);
               }}
             />
-            <Title>Type it as you’d say it</Title>
+            <Title>Examples</Title>
             <Examples
               press={(text) => {
                 end();
@@ -190,7 +190,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
 }
 function Known({ begins }: { begins: Begins }): JSX.Element {
   const people = useKnown(usePlug().pay?.people);
-  return people?.length ? <People begins={begins} most={12} /> : people ? <Examples /> : <p className="rk-note">Reading whom you know</p>;
+  return people?.length ? <People begins={begins} most={12} /> : people ? <Examples /> : <p className="rk-note">Loading recipients</p>;
 }
 /** The form, its review and its receipt, one after the other in the same place. They are those of the Money room, so a payment is agreed to in one way only. */
 function Flowing({
@@ -236,7 +236,7 @@ function Flowing({
       else if (flow.bare) end();
       else set({ ...flow, over: null });
     }, [flow, set, end]),
-    after = leaves && most && cmp(leaves, most) <= 0 ? `${cash(sub(most, leaves))} stays after this.` : undefined;
+    after = leaves && most && cmp(leaves, most) <= 0 ? `${cash(sub(most, leaves))} left after this.` : undefined;
   // It is here: back to the payment, with everything still filled in.
   useEffect(() => {
     if (moved?.state === 'arrived') goOn();
@@ -253,7 +253,7 @@ function Flowing({
           {isBringing && (flow.goesOn || !flow.bare)
             ? 'Back to the payment'
             : over?.k === 'surepay' && !flow.bare
-              ? 'Change it'
+              ? 'Edit'
               : over?.k === 'paid' || over?.k === 'move'
                 ? 'Done'
                 : 'Cancel'}
@@ -276,7 +276,7 @@ function Outside({ door }: { door(): void }): JSX.Element {
   return (
     <div className="py outside">
       <Pane className="py-main" label="Pay">
-        <h2 className="py-says">Pay a friend, a wallet or a shop, all from one line.</h2>
+        <h2 className="py-says">Pay people, wallets and merchants</h2>
         <Examples />
         <button type="button" className="press" onClick={door}>
           Sign in to pay
