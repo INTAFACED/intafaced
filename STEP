@@ -1,8 +1,9 @@
-await page.getByRole('button', { name: 'Sign in again' }).click();
+await page.getByRole('button', { name: 'Sign in', exact: true }).first().click();
 await page.waitForTimeout(1500);
-await page.getByRole('dialog').last().getByRole('button', { name: /^Passkey/ }).click();
-await page.waitForTimeout(8000);
-await t.go('/');
-await t.draws(40);
-await t.snap('home-frozen');
-return (await page.locator('body').innerText()).slice(0,1500) + '\n' + (await kit.pressable(page)).toString().slice(0,600);
+const dlg = page.getByRole('dialog').last();
+await dlg.getByRole('button', { name: /^Passkey/ }).click();
+await page.waitForTimeout(3000);
+await t.snap('passkey-signin');
+const a = await page.getByRole('dialog').last().innerText().catch(()=>'(no dialog)');
+await page.waitForTimeout(6000);
+return a + '\n----\n' + (await page.locator('body').innerText()).slice(0,500);
