@@ -638,60 +638,17 @@
 .make .see {
   flex: 1 0 auto;
 }
-.see-card {
-  flex: 1;
-  min-height: 0;
-  margin: 0 18px;
-  display: flex;
-  flex-direction: column;
-  padding: 9px 11px 11px;
-  border-radius: 7px;
-  text-align: left;
-  background: rgba(var(--g0), 0.34);
-  box-shadow: 0 0 0 0.7px rgba(var(--t3), 0.17);
-  transition: box-shadow var(--quick);
-}
-.see-card:hover {
-  box-shadow: 0 0 0 0.7px rgba(var(--t1), 0.5);
-}
-.see-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.see-head b {
-  flex: 1;
-  font-weight: 580;
-  color: var(--w1);
-}
-.see-head small {
-  font-size: 11px;
-  color: var(--w3);
-}
-.see-chart,
 .shared-chart {
   position: relative;
   flex: 1;
   min-height: 60px;
   margin: 5px 0 8px;
 }
-.see-chart svg,
 .shared-chart svg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-}
-.see-do {
-  display: grid;
-  place-items: center;
-  height: 26px;
-  border-radius: 5px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--w1);
-  background: var(--plate);
-  box-shadow: inset 0 0 0 0.7px var(--plate-line);
 }
 
 /* ---- who can do what */
@@ -1294,23 +1251,6 @@
   padding: 1px 0 0 10px;
   white-space: normal;
 }
-.bring .card .see-chart {
-  margin: 3px 0 0;
-  min-height: 50px;
-}
-.bring .picks3 {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px;
-  margin-bottom: 8px;
-  flex: none;
-}
-.bring .picks3 > * {
-  --bh: 30px;
-  --bp: 4px;
-  gap: 5px;
-  min-width: 0;
-}
 .who-paid .acts > * {
   --bh: 32px;
 }
@@ -1556,21 +1496,6 @@
   margin: 4px 14px 14px 18px;
   min-height: 230px;
 }
-.costs-of .costs {
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-  margin-bottom: 12px;
-}
-.costs-of .costs .fig {
-  font-size: 28px;
-  line-height: 32px;
-}
-.this-one {
-  margin-top: 9px;
-  padding-top: 6px;
-  border-top: 1px solid var(--hair);
-}
 .more-of {
   flex: none;
 }
@@ -1585,31 +1510,10 @@
 .for-real .body {
   flex: 1;
 }
-.for-real .need-of:last-of-type {
-  margin-bottom: auto;
-}
 .for-real .press {
   margin-top: 12px;
   align-self: stretch;
   --bh: 32px;
-}
-.need-of {
-  display: flex;
-  gap: 11px;
-  padding: 7px 0;
-}
-.need-of b {
-  display: block;
-  color: var(--w1);
-  font-weight: 560;
-  line-height: 17px;
-}
-.need-of small {
-  display: block;
-  font-size: 11.5px;
-  line-height: 16px;
-  color: var(--w3);
-  text-wrap: pretty;
 }
 .steps .way-of {
   display: grid;
@@ -2188,12 +2092,6 @@
     min-height: 0;
     margin-bottom: 12px;
   }
-  .see-chart {
-    min-height: 150px;
-  }
-  .see-do {
-    height: 36px;
-  }
   .shared-chart {
     margin: 4px 8px 12px 14px;
     min-height: 252px;
@@ -2409,15 +2307,8 @@
   .bring .letter {
     max-height: none;
   }
-  .bring .card .see-chart {
-    height: 110px;
-    flex: none;
-  }
   .bring .acts > * {
     --bh: 48px !important;
-  }
-  .bring .picks3 > * {
-    --bh: 38px;
   }
   .h-two > div.none {
     display: none;

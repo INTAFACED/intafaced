@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { protectedProcedure, router, TRPCError } from '@intafaced/contracts/trpc';
+import { factorGateTrpcError } from '../auth/factor-gate.js';
 import { userCopy } from '../user-copy.js';
 import { ContactError, type ContactDeps, type ContactLog } from './contact-common.js';
 import { EmailChange } from './email-change.js';
@@ -29,6 +30,8 @@ function delegated(principal: { kid?: string | null; sub_account?: string | null
 
 function toTrpc(err: unknown): never {
   if (err instanceof TRPCError) throw err;
+  const refused = factorGateTrpcError(err);
+  if (refused) throw refused;
   if (err instanceof ContactError) {
     const code =
       err.code === 'auth.session_invalid'

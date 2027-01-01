@@ -39,7 +39,6 @@ export const strategyRunLimitsSchema = z.strictObject({
   /** `['*']`: every market of the exchange. */
   markets: z.array(market).min(1).max(20),
 });
-export type StrategyRunLimits = z.infer<typeof strategyRunLimitsSchema>;
 
 /** One thing their wallet has to agree to before the run trades. They come one after the other. */
 export const STRATEGY_RUN_STEPS = ['open_account', 'app_fee', 'move_money', 'let_it_trade'] as const;
@@ -181,7 +180,6 @@ export const strategyRunSchema = z.object({
   log: z.array(z.object({ at: time, words: z.string() })),
   test: z.boolean(),
 });
-export type StrategyRun = z.infer<typeof strategyRunSchema>;
 
 /** What the lab says about the test that a run takes over, to show before anybody says yes. */
 const testBehind = z.object({

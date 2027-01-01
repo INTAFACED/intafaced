@@ -1,7 +1,5 @@
 import { z } from 'zod';
 
-export const PROTOCOL_EMBEDDED_WALLET_CONTRACT_VERSION = 1 as const;
-
 export const PROTOCOL_EMBEDDED_WALLET_REFUSALS = [
   'wallet.embedded_provider_unset',
   'wallet.embedded_provider_unwired',

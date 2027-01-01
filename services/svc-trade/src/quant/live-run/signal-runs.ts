@@ -26,6 +26,7 @@ import {
   VENUE_ORDER_FINAL,
   venueClientOrderId,
   type UserVenuePosition,
+  type VenueBook,
   type VenueSignature,
 } from '@intafaced/venue-contracts';
 import { strategySwitch as switchOf } from '../../venue/by-itself.js';
@@ -34,6 +35,7 @@ import { DayCounter, DayStartUnread, DayUnreadError, startOfUtcDay } from '../..
 import { inForce } from '../../venue/daily-loss-limit.js';
 import type { DailyLossLimitStore, DailyLossRecord } from '../../venue/daily-loss-limit-store.js';
 import { UserVenueDoorError, type UserVenueDoor } from '../../venue/user-venue-door.js';
+import { inExitLane, inOrderLane } from '../../venue/venue-lane.js';
 import { venueBoundPrice } from '../../venue/venue-price.js';
 import type { AskLab } from './lab-wants.js';
 import { copyMoney, freeIn, takesOf } from './copy-money.js';
@@ -101,6 +103,8 @@ const [SILENT_CANDLES, SILENT_MS] = [3, 15 * 60_000];
 const UNSEEN_MS = 60_000;
 /** A price older than this decides nothing: the exchange stopped telling it. */
 const PRICE_LASTS_MS = 15_000;
+/** A price from later than now by more than this: the exchange's clock and ours are apart, so nobody knows how old it is. */
+const PRICE_AHEAD_MS = 3_000;
 /** Between two tries to close something that the exchange refuses. */
 const [FIRST_PAUSE_MS, LONGEST_PAUSE_MS] = [1_000, 60_000];
 /** How often the whole of a person is looked at while no order asks for it, and once half of their own limit is lost. */
@@ -305,7 +309,8 @@ export class SignalRuns {
   async step(r: LiveRunRecord, hands: RunHands): Promise<void> {
     const terms = await this.store.terms(r);
     if (!terms) return;
-    if (r.state === 'stopped') return this.finish(r, terms, hands);
+    // Where the exchange has little room left, what closes has some that nothing else can use, and what opens goes before whatever only looks.
+    if (r.state === 'stopped') return terms.wantsFlat ? inExitLane(() => this.finish(r, terms, hands)) : this.finish(r, terms, hands);
     const now = this.deps.now();
     if (terms.source !== 'trader' && terms.endsAt && now >= terms.endsAt) return void (await this.stop(r, 'end_time', true));
     if (now.getTime() - (r.heartbeatAt ?? r.startedAt ?? r.createdAt).getTime() > AWAY_MS)
@@ -912,7 +917,11 @@ export class SignalRuns {
   }
 
   /** The one way in which any run opens anything: judged on fresh figures, reserved in the same step, and sent together with its stop. */
-  private async opens(
+  private opens(...wanted: Parameters<SignalRuns['opensNow']>): Promise<Opened> {
+    return inOrderLane(() => this.opensNow(...wanted));
+  }
+
+  private async opensNow(
     r: LiveRunRecord,
     { terms, wish }: { terms: SignalTerms; wish: Wish },
     { venue, hands }: { venue: UserVenue; hands: RunHands },
@@ -1113,7 +1122,7 @@ export class SignalRuns {
     const { open } = await accountStands(venue, accountOf(r), this.feeBps(venue, accountOf(r)));
     if (!open.some((one) => one.symbol === symbol && !one.covered)) return false;
     await this.stop(r, 'unprotected', true);
-    await this.finish(r, { ...terms, wantsFlat: true }, hands);
+    await inExitLane(() => this.finish(r, { ...terms, wantsFlat: true }, hands));
     return true;
   }
 
@@ -1308,7 +1317,11 @@ export class SignalRuns {
 
   // Closing
 
-  private async close(
+  private close(...wanted: Parameters<SignalRuns['closeNow']>): Promise<boolean> {
+    return inExitLane(() => this.closeNow(...wanted));
+  }
+
+  private async closeNow(
     r: LiveRunRecord,
     position: UserVenuePosition,
     {
@@ -1370,7 +1383,7 @@ export class SignalRuns {
   }
 
   private async wayOut(venue: UserVenue, r: LiveRunRecord, { symbol, side: held }: UserVenuePosition) {
-    const [market, mid] = [await this.marketOf(venue, symbol, accountOf(r)), await this.midOf(venue, symbol)];
+    const [market, mid] = [await this.marketOf(venue, symbol, accountOf(r)), await this.lastMid(venue, symbol)];
     const bound = this.deps.worstPriceBps;
     if (mid === null || bound === null) throw new Unreadable(`${symbol} has no price to close at right now`);
     const side = held === 'long' ? ('sell' as const) : ('buy' as const);
@@ -1389,7 +1402,7 @@ export class SignalRuns {
   async stillCloses(position: UserVenuePosition, { intent }: PreparedVenueAction): Promise<boolean> {
     if (intent.kind !== 'place_order' || intent.symbol !== position.symbol || intent.price === null) return false;
     if (intent.side !== (position.side === 'long' ? 'sell' : 'buy') || compare(intent.amount, position.size) !== 0) return false;
-    const mid = await this.midOf(await this.deps.door.venue(), position.symbol);
+    const mid = await this.lastMid(await this.deps.door.venue(), position.symbol);
     return mid !== null && (intent.side === 'sell' ? compare(intent.price, mid) <= 0 : compare(intent.price, mid) >= 0);
   }
 
@@ -1422,6 +1435,12 @@ export class SignalRuns {
       // Noted in the look that closed the last of it: until then its person could still be asked for a permission that closes nothing.
       const isDone = open.length === 0 || ((await this.openOf(venue, r)).length === 0 && (await this.store.unsettled(r)).length === 0);
       if (!isDone || !isSettled) return;
+      // Somebody can have placed one by hand at the exchange. Until it is gone it can still open something, which is closed then.
+      if ((await venue.openOrders(accountOf(r))).value.some(({ reduceOnly }) => !reduceOnly))
+        return void (await this.toldOnce(
+          r,
+          'An order that it didn’t place still waits on its account. What that one opens gets closed too. Cancel it, and this one is over.',
+        ));
       await this.store.wantFlat(r, false);
       await this.log(r, 'flat', 'Nothing of this run is open any more.');
       this.trouble.delete(r.runId);
@@ -1468,11 +1487,18 @@ export class SignalRuns {
     return market;
   }
 
+  /** The last price there is, however old: a way out never waits for a better one. Its order says itself what it takes at worst. */
+  private async lastMid(venue: UserVenue, symbol: string): Promise<Amount | null> {
+    return middleOf((await venue.book(symbol, 1)).value);
+  }
+
+  /** The price of now, for whoever opens something. Null: nobody knows it. */
   private async midOf(venue: UserVenue, symbol: string, at: Wish['signal'] = null): Promise<Amount | null> {
     const book = await venue.book(symbol, 1);
     const now = this.deps.now(),
       source = book.reportedAt ?? book.asOf;
-    const stale = now.getTime() - source.getTime() > PRICE_LASTS_MS;
+    const age = now.getTime() - source.getTime();
+    const stale = age > PRICE_LASTS_MS || age < -PRICE_AHEAD_MS;
     const { bids, asks } = book.value;
     if (at) {
       // A missing observation never decides the trade. No second price read can replace this one.
@@ -1490,8 +1516,7 @@ export class SignalRuns {
       };
       void note().catch(() => undefined);
     }
-    if (stale) return null;
-    return bids[0] && asks[0] ? div(add(bids[0].price, asks[0].price), TWO, 'half-up') : null;
+    return stale ? null : middleOf(book.value);
   }
 
   /** The fee of the exchange for this account, and ours. A fee nobody knows is not counted as none. */
@@ -1533,6 +1558,9 @@ const closingOrder = (order: Pick<SignalOrder, 'symbol' | 'side' | 'size' | 'pri
   clientOrderKey: order.actionKey,
   builderFee: null,
 });
+
+const middleOf = ({ bids, asks }: VenueBook): Amount | null =>
+  bids[0] && asks[0] ? div(add(bids[0].price, asks[0].price), TWO, 'half-up') : null;
 
 const entryKeyOf = (actionKey: string): string => `${actionKey}:entry`;
 const stopKeyOf = (actionKey: string): string => `${actionKey}:stop_loss`;

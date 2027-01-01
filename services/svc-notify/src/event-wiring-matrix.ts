@@ -315,15 +315,6 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
   },
 ] as const;
 
-export const SKIPPED_NOTIFY_SUBJECTS: readonly { readonly event: string; readonly why: string }[] = [
-  { event: 'p2pDisputeResolved', why: 'no user ids on payload' },
-  { event: 'p2pTradeExpired', why: 'no user ids on payload' },
-] as const;
-
 export function notifyEventConsumerCount(): number {
   return NOTIFY_EVENT_CONSUMERS.length;
-}
-
-export function notifyEventDurableNames(): readonly string[] {
-  return NOTIFY_EVENT_CONSUMERS.map((r) => r.durable);
 }
