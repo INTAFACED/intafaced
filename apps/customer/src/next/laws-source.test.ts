@@ -5096,6 +5096,41 @@ live/shared.ts
   =seen → elsewhere
   =takingOf → best
   their entry, #. → entry
+live/spend/index.ts
+  .amount → amount
+  .fee → way.fee ×2
+  .goes → mayLeave
+  .least → least
+  .mayLeave → out
+  .part → amount | value
+  .reaches → open
+  .stop → price
+  .to → to ×2
+  =all → from
+  =amount → amount
+  =back → refill
+  =beside → goes
+  =byName → amount
+  =fee → fee
+  =goesAnyway → promised
+  =isUnsaid → value
+  =lacks → lacks
+  =leftSince → from
+  =may → mayLeave
+  =most → most
+  =moves → amount
+  =noFee → noFee
+  =paid → today.left | today
+  =promised → promised
+  =read → goes
+  =room → day.left
+  =there → value
+  =value → value ×2
+  =valueOf → value
+  =way → to | off.closed
+  at # → stop ×2
+  fromSavings() dec#0 → saved
+  notPromised() dec#0 → saved
 live/spend/plug.ts
   .trading → trading
   paydayAllowed() matchesPayday#0 → value
@@ -13499,7 +13534,7 @@ ui/spend/said.ts
   .figure → of.now
   .stop → stop
   =from → value
-  =told → spend.trading
+  =told → spend.trading | spend
   From Trading # · Fee → most
   at # → stop
   on # → due
@@ -13952,7 +13987,7 @@ live/money/protected.ts → 15 | 5
 live/money/reads.ts → 34 | 15
 live/money/recalled.ts → 1 | 0
 live/money/rooms.ts → 62 | 20
-live/money/savings.ts → 16 | 3
+live/money/savings.ts → 17 | 3
 live/money/settled.ts → 4 | 1
 live/money/spent.ts → 1 | 3
 live/money/stands.ts → 12 | 2
@@ -14079,6 +14114,7 @@ live/services.ts → 18 | 6
 live/setup/parts.ts → 1 | 0
 live/shared-link.ts → 0 | 2
 live/shared.ts → 28 | 12
+live/spend/index.ts → 27 | 18
 live/spend/plug.ts → 1 | 0
 live/spend/you-can-spend.feature.ts → 0 | 1
 live/standing.ts → 1 | 0
