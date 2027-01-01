@@ -1,11 +1,13 @@
 import { expect, it, vi } from 'vitest';
+import type { SpendDeps } from '../../pay/spend.ts';
 import type { CheckoutDeps } from '../checkout-deps.ts';
-import { bankPay } from './bank.ts';
+import type { BankPlan } from '../../../plug/rooms/bank.ts';
+import { bankPay, isBill } from './bank.ts';
 
 const partial = <T>(fields: Partial<T>): T => fields as T;
 const answering = (answer: object) =>
   bankPay(
-    partial<CheckoutDeps>({
+    partial<CheckoutDeps & SpendDeps>({
       api: () => partial<ReturnType<CheckoutDeps['api']>>({ call: vi.fn().mockResolvedValue(answer) }),
       userId: { read: () => 'u1', watch: () => () => undefined },
     }),
@@ -41,7 +43,7 @@ it('binds a skip to one month and keeps a whole-plan stop distinct', async () =>
   const call = vi.fn().mockResolvedValue({ ok: true, data: [] });
   const moved = vi.fn();
   const bank = bankPay(
-    partial<CheckoutDeps>({
+    partial<CheckoutDeps & SpendDeps>({
       api: () => partial<ReturnType<CheckoutDeps['api']>>({ call }),
       userId: { read: () => 'u1', watch: () => () => undefined },
       moved,
@@ -52,4 +54,33 @@ it('binds a skip to one month and keeps a whole-plan stop distinct', async () =>
   await bank.cancel('rent');
   expect(call.mock.calls.map((args) => args[1])).toEqual([{ monthlyPlan: 'rent', skip: 'february' }, { id: 'rent' }]);
   expect(moved).toHaveBeenCalledTimes(2);
+});
+
+const PLAN: BankPlan = {
+  ...{ payee: 'p', debit: '1652', currency: 'IDR', fee: '0', minor: '300000', id: '6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11' },
+  ...{ source: 'new', cadence: 'once', times: '1', firstMs: 'now', shopCode: 'the code' },
+};
+// Catches: a wallet that signs for another bill, another price or a larger part of ours than the page said.
+it('takes only the bill that was read for the one that gets signed', () => {
+  const said = { code: 'the code', currency: 'IDR', minor: '300000', debit: '1652', ours: '32' },
+    fits = isBill(PLAN, '32');
+  expect(fits(JSON.stringify(said))).toBe(true);
+  for (const lie of [{ code: 'other' }, { currency: 'THB' }, { minor: '300001' }, { debit: '1653' }, { ours: '33' }, { minor: 300000 }])
+    expect(fits(JSON.stringify({ ...said, ...lie }))).toBe(false);
+  for (const text of ['', 'null', '[]', '1652']) expect(fits(text)).toBe(false);
+});
+
+it('asks the wallet for nothing when the payment is already on its way or over', async () => {
+  const call = vi.fn().mockResolvedValue({ ok: true, data: { stage: 'submitting' } }),
+    scopedRest = vi.fn();
+  const bank = bankPay(
+    partial<CheckoutDeps & SpendDeps>({
+      api: () => partial<ReturnType<CheckoutDeps['api']>>({ call, scopedRest }),
+      userId: { read: () => 'u1', watch: () => () => undefined },
+    }),
+  );
+  await bank.fromWallet(PLAN, { shop: 'Kopi Satu', ours: '32', partner: `0x${'33'.repeat(20)}` });
+  expect(call).toHaveBeenCalledTimes(1);
+  expect(call.mock.calls[0]?.[1]).toMatchObject({ id: PLAN.id, from: 'wallet' });
+  expect(scopedRest).not.toHaveBeenCalled();
 });

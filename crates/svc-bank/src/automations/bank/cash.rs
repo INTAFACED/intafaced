@@ -504,13 +504,13 @@ impl Bank {
                 if minor > whole - gone {
                     return Err(no(format!(
                         "Only {} of this sale can still go back.",
-                        super::rail::rupiah(whole - gone)
+                        super::dollars::says(owner, whole - gone)
                     )));
                 }
                 if minor > drawer.has {
                     return Err(no(format!(
                         "By the book only {} lies in the drawer.",
-                        super::rail::rupiah(drawer.has.max(0))
+                        super::dollars::says(owner, drawer.has.max(0))
                     )));
                 }
                 write(tx, owner, None, (drawer.no, drawer.seq + 1), &line, now)?;

@@ -49,6 +49,13 @@ export function pushed(kind: Kind, r: Range, share: number): Range {
     by = (hi - lo) * share;
   return { lo: unbend(kind, lo + by), hi: unbend(kind, hi + by) };
 }
+/** The range, pushed back as far as it takes to keep these candles in the picture: all of them, or a quarter of the height where they need more. */
+export function inSight(kind: Kind, r: Range, candles: Range): Range {
+  const [hi, lo, high, low] = [r.hi, r.lo, candles.hi, candles.lo].map((v) => bend(kind, v)) as [number, number, number, number],
+    keep = Math.min(high - low, (hi - lo) / 4),
+    by = high < lo + keep ? high - keep - lo : low > hi - keep ? low + keep - hi : 0;
+  return by ? { lo: unbend(kind, lo + by), hi: unbend(kind, hi + by) } : r;
+}
 /** With air above and below, so that the highest wick never touches the edge. */
 export function aired(kind: Kind, r: Range, air: number): Range {
   if (r.hi === r.lo) return { lo: r.lo - (Math.abs(r.lo) * 0.005 || 1), hi: r.hi + (Math.abs(r.hi) * 0.005 || 1) };

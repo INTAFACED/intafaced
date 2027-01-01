@@ -298,10 +298,22 @@ function Buy({
     return (
       <>
         <h2>{say(title)}</h2>
-        <p>{say(why)}</p>
-        {page.shut === 'paid' && page.kind === 'sale' ? (
+        <p>
+          {page.busyUntil
+            ? say('Someone approved this and hasn’t sent it yet. If nothing comes, you can pay here from {time}.', {
+                time: speech.date(when(page.busyUntil), page.busyUntil),
+              })
+            : say(why)}
+        </p>
+        {(page.shut === 'paid' && page.kind === 'sale') || page.busyUntil ? (
           <>
-            <p>{say('Did you pay this? Your receipt also says what was given back.')}</p>
+            <p>
+              {say(
+                page.busyUntil
+                  ? 'Was that you? Open the wallet you approved it with, and send it from there.'
+                  : 'Did you pay this? Your receipt also says what was given back.',
+              )}
+            </p>
             <div className="gp-wallets">
               {wallets.map((w) => (
                 <button key={w.info.uuid} type="button" className="press quiet" disabled={doing !== null} onClick={() => void p.reopen(w)}>

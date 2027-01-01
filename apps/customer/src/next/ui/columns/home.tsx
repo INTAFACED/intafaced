@@ -150,7 +150,7 @@ export function guardsUnread(plug: Plug): string | null {
   return (plug.owned && known(plug.money?.gaps?.read())?.some((g) => !g.aside && g.id === 'trading')) ||
     positions?.some((p) => p.guardsRead !== 'known') ||
     known(plug.owned?.read())?.some((c) => c.stopsRead !== 'known')
-    ? `Some stop losses and targets aren’t known right now.`
+    ? `Some stop losses and take profits can’t be read right now.`
     : null;
 }
 /** Every source that can put a row here must have answered before the list can say none. */
@@ -208,7 +208,7 @@ export function soon(plug: Plug): Soon[] {
         near: -2e12 + (m.expected ?? 0) / 1e3,
         market: null,
         face: <Sign of="in" />,
-        name: m.kind === 'deposit' || m.to.where === 'wallet' ? 'Money arrives' : 'Money lands',
+        name: m.kind === 'deposit' || m.to.where === 'wallet' ? 'Deposit arrives' : 'Transfer arrives',
         page: { k: 'move', id: m.id },
         ...(m.late ? { late: true as const } : m.expected ? { until: m.expected } : {}),
         brings: m.arrives,
@@ -242,7 +242,7 @@ export function soon(plug: Plug): Soon[] {
           near: far(p.market, e.trigger),
           market: p.market,
           face: face(p.market),
-          name: `${baseOf(plug, p.market)} ${what === 'stop' ? stopNoun(p.side) : several(p, 'target') ? 'targets from' : what}${what === 'stop' && c.is === 'part' ? `, ${shareCovered(c, p.size)} of it` : ''}`,
+          name: `${baseOf(plug, p.market)} ${what === 'stop' ? stopNoun(p.side) : several(p, 'target') ? 'take profits from' : 'take profit'}${what === 'stop' && c.is === 'part' ? `, ${shareCovered(c, p.size)} of it` : ''}`,
           page: { k: 'exit', id: idOf(plug, p.market), market: p.market, what },
           at: e.trigger,
           brings: read.is === 'known' ? tradeAhead(p, what, dangers) : null,
@@ -343,7 +343,7 @@ export function soon(plug: Plug): Soon[] {
         market: w.market,
         face: face(orderMarket(w)),
         // In a row there is room for what, and its coin's page says how much.
-        name: `Asks you: ${w.act.split(',')[0]}`,
+        name: `Asks for your OK: ${w.act.split(',')[0]}`,
         more: `When ${w.words}`,
         page: coinOf(plug, orderMarket(w)),
         ...(level ? { at: level } : {}),

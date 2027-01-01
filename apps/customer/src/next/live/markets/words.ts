@@ -7,6 +7,13 @@ type Group = Market['group'];
 export const NAMED: Readonly<Record<string, string>> = {
   'xyz:STX': 'Seagate',
   'para:STX': 'Seagate',
+  'xyz:PERP': 'Perplexity',
+  COGNITION: 'Cognition',
+  CRUSOE: 'Crusoe',
+  REVOLUT: 'Revolut',
+  SSI: 'Safe Superintelligence',
+  THINK: 'Thinking Machines',
+  TWST: 'Twist Bioscience',
   GAS: 'Gas',
   KORU: 'South Korea 3x',
   SOXS: 'Semiconductors short 3x',

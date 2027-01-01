@@ -13,7 +13,7 @@ import {
 } from '@intafaced/personal-pay-vault';
 import { getAddress, parseUnits } from 'viem';
 import type { WalletCardView } from '../../../plug/rooms/card.ts';
-import type { TillCards } from '../../../plug/rooms/till.ts';
+import type { TillCards, TillChoice } from '../../../plug/rooms/till.ts';
 import type { CheckoutDeps } from '../checkout-deps.ts';
 import { byOwner, cardSignature, checkCard, readWalletCard, type CardDeps } from './wallet.ts';
 
@@ -21,6 +21,12 @@ const units = (amount: string) => parseUnits(amountSchema.parse(amount), 6);
 const changed = () => new Error('The card or the sale changed. Check both again before paying.');
 const needsOwner = (c: NonNullable<WalletCardView['current']>, amount: bigint) =>
   c.withoutPin >= CARD_CONFIRM_COUNT || units(c.sinceConfirmation) + amount > CARD_CONFIRM_TOTAL;
+
+function overLimit(card: NonNullable<WalletCardView['current']>, amount: bigint): TillChoice['limit'] {
+  if (amount > units(card.perPayment)) return 'This costs more than your limit per purchase.';
+  if (amount + units(card.spent) > units(card.perDay)) return 'This would take you over your daily card limit.';
+  return null;
+}
 
 export async function walletChoice(deps: CheckoutDeps, amount: string) {
   const view = await readWalletCard(deps);
@@ -32,6 +38,7 @@ export async function walletChoice(deps: CheckoutDeps, amount: string) {
     wallet: true as const,
     version: c.version,
     frozen: c.frozen,
+    limit: overLimit(c, units(amount)),
     confirm: needsOwner(c, units(amount)),
   };
 }
@@ -59,8 +66,8 @@ export async function payWithCard(deps: CardDeps, page: Page, choice: WalletChoi
     if (card.frozen) throw new Error('Your wallet card is frozen. Unfreeze it in Card before paying.');
     if (card.version !== choice.version) throw changed();
     const amount = units(page.amount);
-    if (amount > units(card.perPayment)) throw new Error('This costs more than your limit per purchase.');
-    if (amount + units(card.spent) > units(card.perDay)) throw new Error('This would take you over your daily card limit.');
+    const limit = overLimit(card, amount);
+    if (limit) throw new Error(limit);
     if (needsOwner(card, amount) && !confirmed) throw new Error('Confirm this purchase again before paying.');
     const partner = getAddress(page.leader.wallet);
     const sale = await deps

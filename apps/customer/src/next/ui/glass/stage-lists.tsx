@@ -380,7 +380,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
           ))}
         </Group>
       ))}
-      <Group name="What lies here" more={coins ? '24h' : ''}>
+      <Group name="Balance" more={coins ? '24h' : ''}>
         {mine.map((h) => {
           const usd = h.asset === 'USDC';
           return (
@@ -395,7 +395,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
             />
           );
         })}
-        {mine.length ? null : <Say>{p.read === 'unknown' ? 'What lies here can’t be read right now.' : 'Nothing lies here yet.'}</Say>}
+        {mine.length ? null : <Say>{p.read === 'unknown' ? 'Balance unknown right now.' : 'No balance yet.'}</Say>}
       </Group>
       {p.address ? (
         <Group name="Its address" more={<Copy text={p.address} />}>
@@ -410,7 +410,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
               to={plug.deal ? { k: 'deal', market: t.market, id: t.id } : coinOf(plug, t.market)}
               face={<Coin m={t.market} plug={plug} />}
               name={baseOf(plug, t.market)}
-              more={`${t.side}${t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'stop' ? `, by its ${stopNoun(t.side)}` : t.ended === 'target' ? ', at its target' : ', liquidated'}`}
+              more={`${t.side}${t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'stop' ? `, at ${stopNoun(t.side)}` : t.ended === 'target' ? ', at take profit' : ', liquidated'}`}
               a={<span className={tone(t.result)}>{cash(t.result, true)}</span>}
               b={when(t.closedAt)}
             />

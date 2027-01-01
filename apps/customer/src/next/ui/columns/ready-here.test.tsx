@@ -87,6 +87,6 @@ it('says on the coin’s page what happened, and reviews or drops exactly that o
 it('lists one that still waits under what comes next, and it needs nobody', () => {
   const plug = plugWith([orderOf({ state: 'waiting', happened: null })]);
   expect(needs(plug)).toEqual([]);
-  expect(soon(plug).map((x) => [x.name, x.more, x.at])).toEqual([['Asks you: long ETH', 'When BTC rises to 52,000', '52000']]);
+  expect(soon(plug).map((x) => [x.name, x.more, x.at])).toEqual([['Asks for your OK: long ETH', 'When BTC rises to 52,000', '52000']]);
   expect(page(plug, ['ETH-PERP']).textContent).toContain('Waits until BTC rises to 52,000, then asks you.');
 });

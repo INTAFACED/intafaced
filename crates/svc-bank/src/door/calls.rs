@@ -491,7 +491,7 @@ pub static CALLS: [Call; 155] = [
             }),
         }),
         slice: Slice::Automations,
-        has_input: false,
+        has_input: true,
     },
     Call {
         path: "bankPay.tillDrawer",
@@ -644,7 +644,7 @@ pub static CALLS: [Call; 155] = [
             }),
         }),
         slice: Slice::Automations,
-        has_input: false,
+        has_input: true,
     },
     Call {
         path: "bankPay.tillShop",

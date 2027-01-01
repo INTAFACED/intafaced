@@ -100,7 +100,7 @@ const NOTHING: Months = { statements: [], next: null, corrected: '0' };
 export function keptAlone({ months }: KeptMonths, why: string): Months {
   const [newest, ...older] = months.map(told).reverse();
   if (!newest) return NOTHING;
-  const words = `What happened since ${everywhere(newest.to)} can’t be told right now. ${why}`;
+  const words = `Activity since ${everywhere(newest.to)} is unknown right now. ${why}`;
   return { statements: [{ ...newest, note: newest.note ? `${newest.note} ${words}` : words }, ...older], next: null, corrected: '0' };
 }
 
@@ -127,7 +127,7 @@ function unknownEdges(begins: Edge | null, ends: Edge | null): readonly string[]
   const goes = [begins ? `begins with ${everywhere(begins.is)}` : '', ends ? `ends with ${everywhere(ends.is)}` : '']
     .filter(Boolean)
     .join(' and ');
-  return [`What you had at the first hour of ${unknown} isn’t known, so it ${goes}.`];
+  return [`Your balance at the first hour of ${unknown} is unknown, so it ${goes}.`];
 }
 /**
  * What a month says of the network fees in it that nobody can say. They are missing in its lines, so what lay there when it began is counted too low by
@@ -138,10 +138,10 @@ function unsaidFees(at: readonly Time[], from: Time, corrected: Scaled): readonl
   const one = at.length === 1;
   const days = [...new Set([...at].sort((a, b) => a - b).map((time) => dayDate(time, 'UTC')))];
   const when = days.length > 2 ? `between ${days[0]} and ${days.at(-1)}` : `of ${days.join(' and ')}`;
-  const said = one ? `Fees is without the unknown network fee ${when}.` : `Fees is without ${at.length} unknown network fees ${when}.`;
+  const said = one ? `Fees exclude one unknown network fee ${when}.` : `Fees exclude ${at.length} unknown network fees ${when}.`;
   if (corrected === ZERO) return [said];
   return [
-    `${said} The correction has ${one ? 'it' : 'them'} in it, and whatever else of the time before ${everywhere(from)} was found only later.`,
+    `${said} The correction includes ${one ? 'it' : 'them'} and everything else from before ${everywhere(from)} that was found later.`,
   ];
 }
 /** What they had made from the beginning until a moment. */
@@ -219,7 +219,7 @@ export function monthsOf(past: Past, kept: KeptMonths): Months {
       ...unsaidFees(unsaid, a.t, corrected),
       ...(corrected === ZERO || unsaid.length > 0
         ? []
-        : [`The correction is of the time before ${everywhere(a.t)} and was found only later: what is over stays as it was told.`]),
+        : [`The correction is for the time before ${everywhere(a.t)} and was found later. Closed months stay as shown.`]),
       ...(opens && stopped !== null ? [stopped] : []),
       ...unknownEdges(opens || a.t === begins ? null : { of: begins, is: a.t }, running || b.t === ends ? null : { of: ends, is: b.t }),
       ...(note === null ? [] : [note]),

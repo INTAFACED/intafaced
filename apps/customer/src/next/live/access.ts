@@ -141,7 +141,7 @@ const SAY: Readonly<Record<Parameters<Acting['say']>[0], string>> = {
 };
 /** What the page says before it is asked, and what it is told when it asks. */
 export const inUse = (uses: number): string =>
-  `${uses === 1 ? 'One exit still needs it' : `${uses} exits still need it`}. Close that trade or take its stop and target away first.`;
+  `${uses === 1 ? 'One exit still needs it' : `${uses} exits still need it`}. Close that trade or remove its stop loss and take profit first.`;
 const endOf = (iso: string | null): number | null => {
   const at = iso === null ? NaN : Date.parse(iso);
   return Number.isNaN(at) ? null : at;
@@ -597,7 +597,9 @@ export function createAccess(person: Person, wallet: Wallet) {
           saidFrozen = false;
           return ended(null);
         }
-        if (result.kind === 'rejected') return { refused: 'next.wallet_rejected', words: 'You turned it down in your wallet.' };
+        // A no to connecting the wallet for trading comes back without words. Nothing went to the exchange then.
+        if (result.kind === 'rejected' || (result.kind === 'unconnected' && result.detail === null))
+          return { refused: 'next.wallet_rejected', words: 'You turned it down in your wallet.' };
         if ('code' in result && result.code === NOT_WHAT_WAS_ASKED) return { refused: result.code, words: SAY['Not what was asked'] };
         if ('code' in result && result.code === 'trade.account_frozen_self') saidFrozen = true;
         const detail = 'message' in result ? result.message : (result.detail ?? '');

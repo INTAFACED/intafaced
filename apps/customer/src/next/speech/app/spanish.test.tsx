@@ -19,10 +19,9 @@ vi.mock('react/jsx-dev-runtime', async (real) => {
 });
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const files = import.meta.glob<{ default: Readonly<Record<string, string>> }>(
-  ['./spanish/*.ts', '!./spanish/index.ts', '!./spanish/all.ts'],
-  { eager: true },
-);
+const files = import.meta.glob<{ default: Readonly<Record<string, string>> }>(['./spanish/*.ts', '!./spanish/{index,all,said,ahead}.ts'], {
+  eager: true,
+});
 const { ALL } = await import('./spanish/all.ts');
 const said = saidBy(ALL);
 const rows = Object.entries(files).flatMap(([file, { default: list }]) => Object.entries(list).map(([en, es]) => ({ file, en, es })));
@@ -45,7 +44,7 @@ it('every gap and every figure of a sentence is in its Spanish', () => {
 it('no text that moves money says the opposite, and none is called like a coin', () => {
   /** Each word in English, and the one that has to stand in its Spanish, and only there. */
   const sides: readonly (readonly [RegExp, RegExp])[] = [
-      [/\b(buy|buys|buying|bought|buyer|purchases?)\b/i, /\b(re)?compr(?!ob|ueb|uéb|end|omet)/i],
+      [/\b(buy|buys|buying|bought|buyers?|purchases?)\b/i, /\b(re)?compr(?!ob|ueb|uéb|end|omet)/i],
       [/\b(sells?|selling|sold|sellers?|sales?)\b/i, /\b(v(e|i)nd(?!r)|ventas?\b)/i],
     ],
     moves: readonly (readonly [RegExp, RegExp])[] = [
@@ -54,21 +53,23 @@ it('no text that moves money says the opposite, and none is called like a coin',
       [/\bliquidat/i, /\bliquid/i],
     ],
     time =
-      /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b|\bthem short\b|^— |\b(is|are)\s+short( together|\.| —)/i,
+      /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b|\bthem short\b|\bshort pages\b|^— |\b(is|are)\s+short( together|[.,]| —)/i,
     /** In an order book a bid buys and an ask sells. Everywhere else somebody asks for something. */
-    book = /^(Bid|Ask)s?( \{|$)|\bbids?\b.*\basks?\b/i,
+    book = /^(?:[▲▼] |\{n\} )?(Bid|Ask)s?( \{|, average|$)|\bbids?\b.*\basks?\b/i,
     wrong = rows.filter(({ en: whole, es: said }) => {
       if (book.test(whole))
         return ([/\bbids?\b/i, /\basks?\b/i] as const).some(
           (side, i) => side.test(whole) !== [/\bcompras?\b/i, /\bventas?\b/i][i]!.test(said),
         );
-      // What is filled in says itself.
-      const [en, es] = [whole, said].map((text) => text.replace(/\{\w+\}/g, '')) as [string, string];
+      // What is filled in says itself, and what somebody may type into Search is typed in English.
+      const [en, es] = [whole, said].map((text) => text.replace(/\{\w+\}|“[^”]*”/g, '')) as [string, string];
       return (
         sides.some(([here, there]) => here.test(en) !== there.test(es)) ||
         moves.some(([here, there]) => here.test(en) && !there.test(es)) ||
         (!time.test(en) &&
-          ['long', 'short'].some((side) => new RegExp(`\\b${side}s?\\b`, 'i').test(en) !== new RegExp(`\\b${side}s?\\b`, 'i').test(es)))
+          ['long', 'short'].some(
+            (side) => new RegExp(`\\b${side}(s|ing)?\\b`, 'i').test(en) !== new RegExp(`\\b${side}s?\\b`, 'i').test(es),
+          ))
       );
     });
   expect(wrong.map(({ en, es }) => `${en} → ${es}`)).toEqual([]);
@@ -106,6 +107,8 @@ it('nothing that is filled in is a word of the sentence, and two words are no se
   const strict = saidBy(
     {
       '{coin} order': 'orden de {coin}',
+      '{coin} waits.': '{coin} espera.',
+      '{n} bid {a}.': '{n} compra {a}.',
       'Open {name}': 'Abrir {name}',
       'Last {when}': 'Último {when}',
       'Me{badge}': 'Yo{badge}',
@@ -122,8 +125,13 @@ it('nothing that is filled in is a word of the sentence, and two words are no se
     'Último 24h',
     'Yo2',
   ]);
-  const ours = ['Review order', 'Open it here', 'Last week', 'Last day', 'Meta'];
+  const ours = ['It waits.', '1 bid 47,000. They waits.', 'Review order', 'Open it here', 'Last week', 'Last day', 'Meta'];
   expect(ours.map(strict)).toEqual(ours);
+});
+// Catches: "Stop loss, from now, at 47,037" read as an hour of the day.
+it('a price is never said as a time', () => {
+  const at = saidBy({ 'Read at {clock}': 'Leído a las {clock}', 'Read at {price}': 'Leído a {price}' });
+  expect(['Read at 14:05', 'Read at 47,037', 'Read at 1×'].map(at)).toEqual(['Leído a las 14:05', 'Leído a 47,037', 'Leído a 1×']);
 });
 it('a day keeps its figures', () => {
   expect(['2 Jan', 'Fri 2 Jan, 14:05', '1 Dec, 00:00 UTC', '2 January 2027', 'Mon', 'March'].map(some)).toEqual([
@@ -187,27 +195,37 @@ it('what the veil covers in English it covers in Spanish too', () => {
   /** What a sentence names is a name, what it counts is a figure of its own. */
   const numbered = (text: string, in_: string): string =>
       text.replace(/\{(\w+?)(\d*)\}/g, (_, name: string, n: string) =>
-        /^(coin|coinOf|baseOf)$/.test(name)
+        /^(c|coin|coinOf|baseOf)$/.test(name)
           ? 'HYPE'
           : /^(quote|asset|paidIn)$/.test(name)
             ? 'USDC'
-            : /^(clock|hour|time|when)$/.test(name)
+            : /^(clock|hour|time|timeWords|when)$/.test(name)
               ? '14:05'
-              : /^(kind|roleOf|guard|stopNoun|what|cancelOf)$/.test(name)
-                ? 'stop loss'
-                : /^(side|now|old)$/.test(name)
-                  ? 'long'
-                  : `7.${String([...in_.matchAll(/\{(\w+)\}/g)].findIndex(([, one]) => one === name + n) + 11)}`,
+              : name === 'dateWords'
+                ? '9 January'
+                : /^(kind|roleOf|guard|stopNoun|what|cancelOf)$/.test(name)
+                  ? 'stop loss'
+                  : /^(side|now|old)$/.test(name)
+                    ? 'long'
+                    : `${/^usd/i.test(name) ? '$' : ''}7.${String([...in_.matchAll(/\{(\w+)\}/g)].findIndex(([, one]) => one === name + n) + 11)}`,
       ),
     open = (text: string): string[] => (cover(text).match(/7\.\d\d/g) ?? []).sort();
   const seen = rows
-    .filter(({ en }) => en.includes('{') && !/\} A \{|\{length\} \{coin\} orders/.test(en))
+    .filter(
+      ({ en }) => en.includes('{') && !/\} A \{|\{length\} \{coin\} (orders|stops)|\} hour chart when|^\{n\} \{coin\} orders? /.test(en),
+    )
     .map(({ en, es }) => ({ en: numbered(en, en), es: numbered(es, en) }))
     .filter(({ en, es }) => open(es).some((one) => !open(en).includes(one)));
   expect(seen).toEqual([]);
-  expect(['0.5 a 1,560', 'Vender 0.5', 'comisión 0.02', '0.5 de 1.2 BTC', 'Cubre solo 1 de 10'].map(cover)).toEqual([
+  expect(
+    ['0.5 a 1,560', 'Vender 0.5', 'la tuya vendió 0.5', 'la tuya compró 0.5', 'comisión 0.02', '0.5 de 1.2 BTC', 'Cubre solo 1 de 10'].map(
+      cover,
+    ),
+  ).toEqual([
     '•••• a 1,560',
     'Vender ••••',
+    'la tuya vendió ••••',
+    'la tuya compró ••••',
     'comisión ••••',
     '•••• de •••• BTC',
     'Cubre solo •••• de ••••',
@@ -280,4 +298,38 @@ it('only the switch of the whole app draws its pages anew', async () => {
   off();
   const { speakEnglish } = await import('./spanish/index.ts');
   speakEnglish();
+});
+// Catches: "Tu Orden de SOL en 95", a label in the middle of a sentence.
+it('a label that is filled into a sentence starts small', () => {
+  expect(said('Your SOL order at 95 is cancelled.')).toBe('Tu orden de SOL en 95 está cancelada.');
+});
+// Catches: an English welcome before a Spanish app, and the app's own place read a second time.
+it('what stands there before the app does is said too', async () => {
+  const frame = document.createElement('div');
+  frame.attachShadow({ mode: 'open' }).innerHTML = '<button>Sign in</button>';
+  document.body.innerHTML =
+    '<div id="root"><p>Close</p></div><div class="pa" aria-label="A short look around"><h1>Welcome to INTAFACED</h1></div>';
+  document.documentElement.insertBefore(frame, document.body);
+  await import('./spanish/ahead.ts');
+  const read = (): string => document.body.textContent + frame.shadowRoot!.textContent;
+  expect(read()).toBe('CloseTe damos la bienvenida a INTAFACEDIniciar sesión');
+  const late = document.createElement('p');
+  late.innerHTML = '<b>Skip</b>';
+  document.querySelector('.pa')!.append(late);
+  await vi.waitFor(() => expect(read()).toContain('Saltar'));
+  // Back to English: what opens beside the app from now on, and inside what stood there before, stays English.
+  document.documentElement.lang = 'en';
+  const opens = document.createElement('div'),
+    more = document.createElement('p');
+  opens.innerHTML = '<b>Skip</b>';
+  more.textContent = 'Close';
+  // This one listens last, so the others have heard it by then.
+  const all = new Promise<unknown>((go) => new MutationObserver(go).observe(document.querySelector('.pa')!, { childList: true }));
+  document.body.append(opens);
+  document.querySelector('.pa')!.append(more);
+  await all;
+  expect(opens.textContent + more.textContent).toBe('SkipClose');
+  frame.remove();
+  document.body.innerHTML = '';
+  document.documentElement.lang = 'en';
 });

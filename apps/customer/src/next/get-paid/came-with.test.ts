@@ -9,6 +9,7 @@ const ORIGIN = 'https://beta.intafaced.com',
 // Catches: a bill that a till's phone hands over without the address its shop wrote into it, so that a swapped one would be paid.
 it.each([
   ['opened by a phone that was held to the till', ORIGIN + sale],
+  ['from a one-time link, paid with an account', ORIGIN + '/my/get-paid/buy-' + code + to],
   ['after signing in first', ORIGIN + '/login?redirect=' + encodeURIComponent(sale)],
 ])('keeps the seller’s address: %s', (_, href) => {
   rememberLink(code, '');
