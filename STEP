@@ -1,8 +1,8 @@
 const q=ph.page; const out=[];
-await q.getByText('Reduce only').first().click(); await ph.draws(8);
-await q.getByRole('button',{name:'Limit',exact:true}).click(); await ph.draws(8);
-await q.getByRole('textbox',{name:/Limit price/}).fill('3030'); await ph.draws(5);
-const sl=q.getByRole('textbox',{name:'How much of the most you can use'}); await sl.focus(); await q.keyboard.press('Home'); for(let i=0;i<2;i++) await q.keyboard.press('PageUp'); await ph.draws(10);
+const sl=q.getByRole('textbox',{name:'How much of the trade'}); await sl.focus(); await q.keyboard.press('Home'); for(let i=0;i<50;i++) await q.keyboard.press('ArrowRight'); await ph.draws(10);
 await ph.snap('g6-reduce');
-out.push('size '+await q.getByRole('textbox',{name:'Size'}).inputValue());
+out.push('close '+await q.getByRole('textbox',{name:'How much to close'}).inputValue()+' slider '+await sl.inputValue());
+await q.getByRole('button',{name:'Review'}).click(); await ph.draws(15);
+await ph.snap('g7-review');
+const b=await q.locator('body').innerText(); const i=b.lastIndexOf('Review order'); out.push(b.slice(i-100,i+600));
 return out.join('\n');
