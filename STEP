@@ -1,8 +1,7 @@
 const o={};
 const b=async()=>(await page.innerText('body'));
-await page.unroute('**/v1/**'); await page.keyboard.press('Escape');
-await t.go('/money'); await page.waitForTimeout(1500);
-const reqs=[]; page.on('request',r=>{ if(/protect|protocol/i.test(r.url())) reqs.push(r.method()+' '+new URL(r.url()).pathname.replace(/0x[0-9a-f]+/gi,'<a>')) });
-await page.getByText('Set up').first().click(); await page.waitForTimeout(3000); o.url=page.url().replace(/https?:\/\/[^/]+/,''); o.page=(await b()).slice(0,900); await t.snap('protect');
-await page.reload(); await page.waitForTimeout(6000); o.reqs=[...new Set(reqs)];
+const held=[]; page.__held=held; page.__mode='hold';
+await page.route(/protectedAccount\./, (route)=>{ if(page.__mode==='hold') held.push(route); else if(page.__mode==='fail') route.fulfill({status:503, body:'down'}); else route.continue(); });
+await page.reload(); await page.waitForTimeout(7000); await t.snap('protect-loading'); o.room=(await b()).slice(0,500);
+await t.go('/money'); await page.waitForTimeout(2000); let H=await b(); o.money=(H.match(/[^\n]*[Pp]rotect[^\n]*(\n[^\n]*){0,2}/g)||[]);await t.snap('protect-loading-money');
 return JSON.stringify(o,null,1)
