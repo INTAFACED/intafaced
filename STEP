@@ -1,0 +1,25 @@
+const look = async (name) => {
+  const go = t.page.getByRole('button', { name: /^Confirm buy BTC futures stop entry/ }).last();
+  await go.waitFor({ timeout: 15000 }).catch(() => {});
+  await t.snap(name);
+  print(name + ' ' + JSON.stringify(await go.evaluate((b) => {
+    const cut = [], w = document.createTreeWalker(b, 4);
+    for (let n; (n = w.nextNode()); ) for (const m of n.data.matchAll(/\S+/g)) { const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); if (new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size > 1) cut.push(m[0]); }
+    const q = b.getBoundingClientRect(); return { words: b.textContent, width: Math.round(q.width), height: Math.round(q.height), cut, over: b.scrollWidth > b.clientWidth, window: innerWidth };
+  }).catch((e) => String(e).slice(0, 200))));
+};
+await t.long('BTC', 300);
+await kit.go(t.page, '/trade/futures'); await kit.wait(3000);
+await t.ask('buy stop btc 62000 $500 stop 2%'); await kit.wait(1500);
+await t.page.keyboard.press('Enter'); await kit.wait(3000);
+const allow = t.page.getByRole('button', { name: /^Allow stops/ }).last();
+if (await allow.isVisible().catch(() => false)) { await allow.click(); await kit.wait(8000); }
+await look('search');
+await t.page.keyboard.press('Escape'); await kit.wait(800); await t.page.keyboard.press('Escape'); await kit.wait(800);
+const form = t.page.getByRole('form', { name: 'Order for BTC-PERP' });
+await form.getByRole('button', { name: /stop entry/i }).first().click().catch(() => form.getByRole('tab', { name: /stop entry/i }).click());
+await kit.wait(500);
+const size = form.getByRole('textbox', { name: 'Size' }); if (await size.count()) await size.fill('200');
+await kit.wait(800); print((await kit.squash(form)).slice(0, 300));
+await form.getByRole('button', { name: /^Review/ }).last().click({ timeout: 8000 }).catch((e) => print(String(e).slice(0, 200)));
+await look('ticket');
