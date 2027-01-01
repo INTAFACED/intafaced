@@ -6,6 +6,5 @@ const pbuy=async(side,kind)=>{await closeP(); await pp.getByRole('button',{name:
 const dl=()=>pp.getByRole('dialog').last();
 const review=async(name)=>{await dl().getByRole('button',{name:/^Review/}).click(); await pp.waitForTimeout(6000); await t.snap(name+'-review'); print((await top()).slice(0,1300));};
 const phold=async(name)=>{const b=dl().getByRole('button',{name:/^Hold/}); await b.scrollIntoViewIfNeeded(); await b.hover(); await pp.mouse.down(); await pp.waitForTimeout(2300); await pp.mouse.up(); await pp.waitForTimeout(24000); await t.snap(name+'-after'); print((await top()).slice(0,900)); print('sent', sent.splice(0).join(' '));};
-await pp.getByRole('button',{name:'Close this page'}).click(); await pp.waitForTimeout(1500);
-await t.go('/markets'); await pp.waitForTimeout(3000); await pp.getByRole('button',{name:/^Ethereum/}).first().click(); await pp.waitForTimeout(4000);
-await t.snap('p-eth'); print((await pp.getByRole('button').allInnerTexts()).filter(Boolean).join('|').slice(-500));
+await pp.getByRole('button',{name:'Sell',exact:true}).first().click(); await pp.waitForTimeout(4000);
+await t.snap('p-sell'); print((await top()).slice(0,900)); print((await dl().getByRole('button').allInnerTexts()).join('|'));
