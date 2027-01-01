@@ -9,6 +9,8 @@ import { useState, type JSX } from 'react';
 import type { Draft } from '../../plug.ts';
 import type { ActivityAsk } from '../../plug/money.ts';
 import { AGAIN, useAgain } from './again.ts';
+import { aloneBut, staysWords, useAlone } from './alone.ts';
+import { stopToSet } from './one-line.ts';
 import { booked, listed } from './cents.ts';
 import {
   Away as Far,
@@ -281,6 +283,9 @@ export function Next(): JSX.Element {
     timed = all.filter(byTime),
     near = all.filter((x) => !byTime(x)),
     leaving = useKnown(plug.leaving),
+    /** The same verdict as on Home, so that whoever looks at what comes next can repair it there. */
+    walk = useAlone(plug, (known(plug.positions.read()) ?? []).length > 0),
+    press = stopToSet(plug, walk),
     funded = [...(known(plug.positions.read()) ?? [])]
       .filter((p) => p.carry)
       .sort((a, b) => Math.abs(Number(b.carry!.day)) - Math.abs(Number(a.carry!.day)));
@@ -288,7 +293,8 @@ export function Next(): JSX.Element {
     <>
       <Head face={<Sign of="clock" />} name="Upcoming" sub="Scheduled activity and price triggers" />
       <div className="body">
-        {leaving ? <Words>{leaving.words}</Words> : null}
+        {leaving ? <Words>{(staysWords(leaving, walk) + aloneBut(walk)).trim()}</Words> : null}
+        {press ? <Row id="stop" to={press.page} face={<Sign of="shield" />} name={press.act} /> : null}
         {timed.length ? (
           <>
             <Part name="At a time" b="brings" c="in" />
