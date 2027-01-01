@@ -272,6 +272,8 @@ const part_bank_pay_procedures: readonly ProcedureRecord[] = [
   m_bank_pay_procedures.BANK_PAY_HOME,
   m_bank_pay_procedures.BANK_PAY_ORDERS,
   m_bank_pay_procedures.BANK_PAY_SAVE,
+  m_bank_pay_procedures.BANK_PAY_SHOP,
+  m_bank_pay_procedures.BANK_PAY_SHOP_CODES,
   m_bank_pay_procedures.BANK_PAY_QUOTE,
   m_bank_pay_procedures.BANK_PAY_SCHEDULE,
   m_bank_pay_procedures.BANK_PAY_CANCEL,

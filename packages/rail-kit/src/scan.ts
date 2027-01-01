@@ -1,5 +1,6 @@
 /** Read a merchant's sticker locally. Never visit a URL, trust a display name
  * as a verified payee, or infer acceptance from a network's identifier. */
+const QRIS = 'ID.CO.QRIS.WWW';
 const schemes = [
   ['QRIS', 'ID', '360', 'IDR', /^ID\.CO\.QRIS\.WWW$|^ID\.CO\.QRIS$|^ID\.CO\.QRIS\.NSICCS$/],
   ['Pix', 'BR', '986', 'BRL', /^BR\.GOV\.BCB\.PIX$/],
@@ -69,7 +70,8 @@ function upi(text: string) {
 function account(data: string) {
   const template = fields(data);
   const gui = template?.get('00')?.toUpperCase();
-  if (!template || !gui || !template.has('01') || !data.startsWith('00')) return null;
+  // The national QRIS account has its number in 02, and no 01.
+  if (!template || !gui || !data.startsWith('00') || !(template.has('01') || (gui === QRIS && template.has('02')))) return null;
   const identifiers: string[] = [];
   for (const [tag, value] of template) {
     if (tag === '00') continue;
@@ -90,10 +92,10 @@ export function readShop(text: string): ScannedShop | null {
   )
     return null;
   const top = fields(text);
-  if (!top || top.get('63') !== text.slice(-4) || (top.has('01') && top.get('01') !== '11')) return null;
+  if (!top || top.get('63') !== text.slice(-4) || !['11', '12', undefined].includes(top.get('01'))) return null;
   const accounts: { tag: string; gui: string; identifiers: string[] }[] = [];
   for (const [tag, data] of top) {
-    if (['00', '01', '52', '53', '54', '58', '59', '60', '61', '63'].includes(tag)) continue;
+    if (['00', '01', '52', '53', '54', '58', '59', '60', '61', '62', '63'].includes(tag)) continue;
     if (tag < '26' || tag > '51') return null;
     const parsed = account(data);
     if (!parsed) return null;
@@ -103,6 +105,12 @@ export function readShop(text: string): ScannedShop | null {
   if (!primary) return null;
   const scheme = schemes.find(([, country, iso, , match]) => country === top.get('58') && iso === top.get('53') && match.test(primary.gui));
   if (!scheme || (scheme[0] === 'Pix' && primary.identifiers.length !== 1)) return null;
+  // A till writes a new code for every bill, with its number and its price. Of the others only what stands on a sticker is read.
+  if (
+    (top.has('62') && (scheme[0] !== 'QRIS' || !fields(top.get('62') ?? ''))) ||
+    (top.get('01') === '12' && !(scheme[0] === 'QRIS' && top.has('54')))
+  )
+    return null;
   // A QRIS sticker can pair a national identifier with one domestic acquirer.
   const second = accounts.find((a) => a !== primary);
   if (

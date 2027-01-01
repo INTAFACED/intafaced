@@ -3,6 +3,7 @@
 mod incoming;
 mod monthly;
 pub(crate) mod orders;
+mod shop;
 mod wire;
 use crate::{
     automations::{Deps, new_payee},
@@ -122,7 +123,7 @@ impl Bank {
         let directory = d.transfer_bank.and_then(|bank| bank.directory().ok());
         let online = directory.is_some();
         let saved = with(d.store(), |c| {
-            c.query("SELECT id::text,name,country,tail,currency FROM bank.test_payees WHERE user_id=$1 ORDER BY name,id",&[&user]).map_err(|e|pg(&e))
+            c.query("SELECT id::text,name,country,tail,currency FROM bank.test_payees WHERE user_id=$1 AND NOT shop ORDER BY name,id",&[&user]).map_err(|e|pg(&e))
         })?;
         // The last accepted invoice per verified name is independent of due day and the recent-orders window.
         let heads = with(d.store(), |c| {
@@ -253,6 +254,8 @@ impl Bank {
                 may_pay(d, user)?;
                 bank()?.verify(d, user, ctx)
             }
+            "bankPay.shop" => bank()?.scan(d, user, v("code")),
+            "bankPay.shopCodes" => bank()?.samples(),
             "bankPay.schedule" => {
                 may_pay(d, user)?;
                 bank()?.schedule(d, user, ctx)
@@ -354,6 +357,7 @@ impl Bank {
         {
             return Err(invalid());
         }
+        let at_shop = self.at_shop(d, user, ctx, &price)?;
         let now = d.now().0;
         // Only the order gets the actual time, set once by this bank.
         let first = if requested == 0 { now } else { requested };
@@ -393,6 +397,9 @@ impl Bank {
             if (now - 300000..=now + 366 * DAY).contains(&first) && (!named || first > now) {
                 let created=tx.execute("INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,cadence,times,first_ms,source,bill_label) VALUES($1::text::uuid,$2,$3::text::uuid,$4,$5,$6,$7::bigint::smallint,$8,$9,NULLIF($10,'')) ON CONFLICT DO NOTHING",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&requested,&source,&label]).map_err(|e|pg(&e))?;
                 if created == 1 {
+                    if let Some(once) = at_shop {
+                        shop::record(tx, id, user, v("shopCode"), once)?;
+                    }
                     if let Some(next) = next {
                         monthly::start(tx, id, zone, next)?;
                     }
@@ -441,7 +448,11 @@ impl Bank {
                             .map_err(|e| pg(&e))?;
                         // Match the phone's order. A nearby payment still counts
                         // when its confirmed successor falls outside the minute.
-                        let prior=tx.query_opt("WITH RECURSIVE nearby AS (
+                        // One bill's code can't be paid twice, so two of them for the same amount are two bills.
+                        let prior = if at_shop == Some(true) {
+                            None
+                        } else {
+                            tx.query_opt("WITH RECURSIVE nearby AS (
                             SELECT o.id FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan
                             WHERE p.user_id=$1 AND p.payee=$2::text::uuid AND p.minor=$3
                             AND o.due_ms BETWEEN $4::bigint - 60000 AND $4::bigint + 60000
@@ -455,7 +466,8 @@ impl Bank {
                         SELECT c.id::text FROM chain c WHERE NOT EXISTS (
                             SELECT 1 FROM bank.bank_orders r WHERE r.repeated_from=c.id
                             AND r.stage NOT IN ('cancelled','returned','stopped'))", &[&user,&payee,&minor,&due]).map_err(|e|pg(&e))?
-                            .map(|row|row.get::<_,String>(0));
+                            .map(|row|row.get::<_,String>(0))
+                        };
                         let confirmed = if n == 0 { v("previousPayment") } else { "" };
                         if prior.as_deref().unwrap_or_default() != confirmed {
                             return Err(refuse(
@@ -493,7 +505,7 @@ impl Bank {
             AND COALESCE((SELECT reference FROM bank.received_invoices WHERE plan=bank.bank_plans.id),'')=$10
             AND COALESCE((SELECT previous FROM bank.received_invoices WHERE plan=bank.bank_plans.id),'')=$11 AND COALESCE(bill_label,'')=$12
             AND (SELECT invoice_due_day FROM bank.received_invoices WHERE plan=bank.bank_plans.id) IS NOT DISTINCT FROM NULLIF($13::text,'')::date
-            AND COALESCE(monthly_zone,'')=$14 AND bank.monthly_due(monthly_start,monthly_zone,1) IS NOT DISTINCT FROM $15",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&requested,&source,&reference,&previous,&label,&invoice_day,&zone,&next]).map_err(|e|pg(&e))?.is_none(){return Err(invalid())}
+            AND COALESCE(monthly_zone,'')=$14 AND bank.monthly_due(monthly_start,monthly_zone,1) IS NOT DISTINCT FROM $15 AND COALESCE((SELECT code FROM bank.shop_payments WHERE plan=bank.bank_plans.id),'')=$16",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&requested,&source,&reference,&previous,&label,&invoice_day,&zone,&next,&v("shopCode")]).map_err(|e|pg(&e))?.is_none(){return Err(invalid())}
             Ok(())
         })?;
         let order = orders::first(self, d, user, id);

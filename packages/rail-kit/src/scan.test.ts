@@ -25,6 +25,21 @@ it('reads five merchant templates without assuming any can take a payment', () =
   }
   expect(readShop(sign(field('26', account('ID.ACQUIRER.WWW')) + id))).toMatchObject({ scheme: 'QRIS', amount: null });
 });
+it('reads a bill that an Indonesian till made, and refuses one without its price', () => {
+  const shop = field('51', field('00', 'ID.CO.QRIS.WWW') + field('02', 'ID0000000000001') + field('03', 'UMI')) + '53033605802ID5904Cafe';
+  const bill = field('62', field('01', 'T1'));
+  expect(readShop(sign(field('01', '12') + shop + field('54', '45000') + bill))).toMatchObject({
+    scheme: 'QRIS',
+    name: 'Cafe',
+    recipient: 'ID0000000000001 / UMI',
+    amount: '45000',
+  });
+  expect(readShop(sign(field('01', '12') + shop + bill))).toBeNull();
+  expect(readShop(sign(field('01', '13') + shop))).toBeNull();
+  const pix = field('26', account('br.gov.bcb.pix')) + '53039865802BR' + field('54', '5');
+  expect(readShop(sign(pix))).not.toBeNull();
+  for (const extra of [field('01', '12'), bill]) expect(readShop(sign(pix + extra))).toBeNull();
+});
 it('refuses corrupt, conflicting and ambiguous quotes', () => {
   expect(readShop(sign(id).replace('360', '361'))).toBeNull();
   for (const bad of [

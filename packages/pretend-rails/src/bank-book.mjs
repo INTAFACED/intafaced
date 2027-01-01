@@ -1,4 +1,5 @@
 import { incomingBook } from './incoming.mjs';
+import { isClosed, readShopCode, sampleCodes, shopOf } from './shops.mjs';
 // Synthetic directory. Only these non-routable fixtures can acquire a beneficiary
 // token. No submitted name, routing code or account number is written to the book.
 const directory = [
@@ -22,8 +23,9 @@ function verify(q) {
   if (normal(q.name) !== normal(row.name)) return { match: 'different' };
   return { match: 'exact', token: row.token, name: row.name, country: row.country, tail: row.account.slice(-4), currency: row.currency };
 }
+const targetOf = (token) => directory.find((x) => x.token === token) ?? shopOf(token);
 function quote({ token, minor }) {
-  const target = directory.find((x) => x.token === token);
+  const target = targetOf(token);
   if (!target || typeof minor !== 'string' || !/^[1-9][0-9]{0,11}$/.test(minor)) return null;
   // TEST units per USD. Always round the cost up to a whole cent, once.
   const cents = (BigInt(minor) * 100n + target.perDollar - 1n) / target.perDollar;
@@ -34,11 +36,13 @@ const DAY = 86400000;
 export function bankBook(db, clock) {
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
  CREATE TABLE IF NOT EXISTS cancelled(ref TEXT PRIMARY KEY);
+ CREATE TABLE IF NOT EXISTS codes(code TEXT PRIMARY KEY,ref TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS orders(ref TEXT PRIMARY KEY,terms TEXT NOT NULL,started INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS journal(seq INTEGER PRIMARY KEY,ref TEXT NOT NULL,at INTEGER NOT NULL,state TEXT NOT NULL,UNIQUE(ref,state));`);
   const incoming = incomingBook(db);
   const read = db.prepare('SELECT terms,started FROM orders WHERE ref=?');
   const cancelled = db.prepare('SELECT 1 FROM cancelled WHERE ref=?');
+  const payerOf = db.prepare('SELECT ref FROM codes WHERE code=?');
   const append = db.prepare('INSERT OR IGNORE INTO journal(ref,at,state) VALUES(?,?,?)');
   const history = db.prepare('SELECT state,at FROM journal WHERE ref=? ORDER BY seq');
   const atomic = (run) => {
@@ -61,7 +65,15 @@ export function bankBook(db, clock) {
     const due = (delay, state) => {
       if (now >= row.started + delay) append.run(ref, row.started + delay, state);
     };
-    if (terms.token === 'stopped') due(10000, 'stopped');
+    if (shopOf(terms.token)) {
+      // A shop has its money while the customer stands there. A bill that somebody else has paid isn't paid again.
+      const payer = payerOf.get(terms.code)?.ref ?? ref;
+      if (isClosed(terms.token) || payer !== ref) due(0, 'stopped');
+      else {
+        due(0, 'on_way');
+        due(0, 'arrived');
+      }
+    } else if (terms.token === 'stopped') due(10000, 'stopped');
     else {
       due(10000, 'on_way');
       due(30000, 'arrived');
@@ -77,9 +89,14 @@ export function bankBook(db, clock) {
     if (q?.op === 'directory')
       return { accounts: directory.map(({ country, name, account, bank, currency }) => ({ country, name, account, bank, currency })) };
     if (q?.op === 'verify') return verify(q);
+    if (q?.op === 'shops') return { codes: sampleCodes() };
+    if (q?.op === 'shop') {
+      const shop = readShopCode(q.code);
+      return shop ? { match: 'exact', ...shop, taken: Boolean(payerOf.get(q.code)) } : { match: 'unknown' };
+    }
     if (q?.op === 'quote') {
       const price = quote(q);
-      const target = directory.find((row) => row.token === q.token);
+      const target = targetOf(q.token);
       return price && target ? { ...price, perDollar: String(target.perDollar) } : null;
     }
     if (q?.op === 'lookup')
@@ -107,6 +124,12 @@ export function bankBook(db, clock) {
       if (typeof q.reference !== 'string' || !/^[A-Z0-9][A-Z0-9_./-]{0,47}$/.test(q.reference)) return null;
       terms.reference = q.reference;
     }
+    const shop = terms && shopOf(terms.token) ? readShopCode(q.code) : null;
+    if (terms && shopOf(terms.token)) {
+      // The code says who is paid and how much. Nobody who passes it on can change either.
+      if (shop?.token !== terms.token || (shop.minor !== null && shop.minor !== terms.minor)) return null;
+      terms.code = q.code;
+    } else if (q.code !== undefined) return null;
     if (!terms || terms.currency !== q.currency || terms.debit !== q.debit || terms.fee !== q.fee) return null;
     return atomic(() => {
       if (q.bookId !== undefined && q.bookId !== incoming.status().bookId) return null;
@@ -118,6 +141,7 @@ export function bankBook(db, clock) {
         const now = clock();
         db.prepare('INSERT INTO orders VALUES(?,?,?)').run(q.ref, saved, now);
         append.run(q.ref, now, 'accepted');
+        if (shop?.once && !isClosed(shop.token)) db.prepare('INSERT OR IGNORE INTO codes VALUES(?,?)').run(q.code, q.ref);
       }
       return lookup(q.ref);
     });

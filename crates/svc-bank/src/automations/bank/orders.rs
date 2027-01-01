@@ -33,11 +33,14 @@ fn select() -> String {
     format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,{immediate},(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan),p.bill_label,o.left_ms,o.arrived_ms,b.reviewed_ms,o.repeated_from::text,
         (SELECT to_char(i.invoice_due_day,'YYYY-MM-DD') FROM bank.received_invoices i WHERE i.plan=o.plan),
         p.monthly_zone,extract(day from p.monthly_start)::int8,p.monthly_stopped,
-        bank.monthly_due(p.monthly_start,p.monthly_zone,o.occurrence::integer+1),{TURN}
+        bank.monthly_due(p.monthly_start,p.monthly_zone,o.occurrence::integer+1),{TURN},
+        CASE WHEN t.shop THEN t.name END,(SELECT s.code FROM bank.shop_payments s WHERE s.plan=p.id)
      FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id")
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
 pub(super) const RETRY_MS: i64 = 15_000;
+/// A customer stands at the till. What hasn't left Spending by then never does: they have paid another way or gone.
+const SHOP_MS: i64 = 120_000;
 /// Also protect older requests that supplied a timestamp even for Pay now.
 pub(super) fn immediate(due: i64, at: i64) -> bool {
     due <= at.saturating_add(1_000)
@@ -74,6 +77,8 @@ struct Order {
     stopped: bool,
     next: Option<i64>,
     turn: Option<i64>,
+    shop: Option<String>,
+    code: Option<String>,
 }
 fn over_the_day(e: &Refusal) -> bool {
     matches!(e, Refusal::Bank(b) if b.row.code == OVER_THE_DAY)
@@ -110,7 +115,12 @@ impl Order {
             stopped: r.get(26),
             next: r.get(27),
             turn: r.get(28),
+            shop: r.get(29),
+            code: r.get(30),
         }
+    }
+    fn too_late(&self, now: i64) -> bool {
+        self.code.is_some() && now >= self.due.saturating_add(SHOP_MS)
     }
     fn amount(&self) -> Amount {
         Amount::from_scaled(i128::from(self.debit) * CENT)
@@ -173,6 +183,7 @@ impl Order {
             }
             for (key, value) in [
                 ("billLabel", self.label.clone()),
+                ("shop", self.shop.clone()),
                 ("repeatedFrom", self.repeated_from.clone()),
                 ("invoiceDueDay", self.invoice_due_day.clone()),
                 ("leftMs", self.left.map(|t| t.to_string())),
@@ -332,6 +343,8 @@ impl Order {
         }
         let decision = if sent || self.stage == "cancelling" {
             Decision::Ready
+        } else if self.too_late(d.now().0) {
+            Decision::Expired
         } else {
             checks.status(self.set_up.0, self.due, self.reviewed, d.now().0)
         };
@@ -508,6 +521,7 @@ impl Order {
                 // A stopped plan can still have a handoff that never reached
                 // this book. Only its confirmed cancel can release that debit.
                 if decision != Decision::Ready
+                    || self.too_late(d.now().0)
                     || (self.zone.is_some() && (!d.monthly_bills || self.stopped))
                 {
                     self.save(d, "cancelling")?;
@@ -543,6 +557,11 @@ impl Order {
             && let Json::Object(fields) = &mut request
         {
             fields.push(("reference".to_owned(), Json::str(reference)));
+        }
+        if let Some(code) = &self.code
+            && let Json::Object(fields) = &mut request
+        {
+            fields.push(("code".to_owned(), Json::str(code)));
         }
         // A restored book can be missing an already accepted transfer. A
         // counter can grow back to the same height, so claim the reference

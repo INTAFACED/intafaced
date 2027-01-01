@@ -15,6 +15,7 @@ import { GoesOut, useDue } from './next.tsx';
 import { usePrepared } from './prepared.ts';
 import { AtShop, Bill, Examples, Line, People, useHasCard, Ways, type Begins } from './parts.tsx';
 import { Invoice } from './invoice.tsx';
+import { ShopPay, scan } from './shop-pay.tsx';
 import './pay.css';
 
 export function PayPhone(props: ScreenProps<PayPart>): JSX.Element {
@@ -34,6 +35,10 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
       people: (asked) => open({ k: 'pay', ...asked }, -1),
       address: (address, amount) => open({ k: 'send', to: address, name: null, ...(amount ? { asset: 'USDC', amount } : {}) }, -1),
       bill: (one) => to(`bill/${one}`),
+      shop(code) {
+        scan(code);
+        to('shop');
+      },
       bring: (page) => open(page, -1),
     },
     asked = useRef(''),
@@ -52,6 +57,22 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
     return (
       <Pane className="py-main" label="Pay an invoice">
         <Invoice key={id} activity={() => open({ k: 'activity' }, -1)} engine={engine} id={id} back={() => to('')} />
+      </Pane>
+    );
+  if (kind === 'shop')
+    return (
+      <Pane className="py-main" label="Pay a shop">
+        <ShopPay
+          key={at}
+          engine={engine}
+          id={id}
+          to={to}
+          hold={({ off, go, words }) => (
+            <Hold off={off} go={go} thumb>
+              {words}
+            </Hold>
+          )}
+        />
       </Pane>
     );
   if (kind === 'bill' && id)

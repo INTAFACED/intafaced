@@ -21,6 +21,7 @@ import { usePrepared } from './prepared.ts';
 import { AtShop, Bill, CanSend, Examples, Line, People, useHasCard, Ways, type Begins } from './parts.tsx';
 import '../../glass/money.css';
 import { Invoice } from './invoice.tsx';
+import { ShopPay, scan } from './shop-pay.tsx';
 import './pay.css';
 
 export function Pay(props: ScreenProps<PayPart>): JSX.Element {
@@ -47,13 +48,14 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
     [leaves, take] = useState<Dec | null>(null),
     [kind, id] = at.split('/'),
     bill = kind === 'bill' && id ? id : null,
+    /** Something else has the place of the line. */ taken = !!bill || kind === 'invoice' || kind === 'shop',
     end = useCallback(() => {
       set(null);
       take(null);
     }, []),
     begins: Begins = {
       people: (asked) => {
-        if (bill || kind === 'invoice') to('');
+        if (taken) to('');
         set((was) => ({ n: (was?.n ?? 0) + 1, asked, over: null }));
       },
       address: (address, amount) => open('pay', { k: 'send', to: address, name: null, ...(amount ? { asset: 'USDC', amount } : {}) }),
@@ -61,9 +63,14 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         end();
         to(`bill/${one}`);
       },
+      shop(code) {
+        end();
+        scan(code);
+        to('shop');
+      },
       bring(page) {
         if (page.k !== 'suremoney' && page.k !== 'move') return;
-        if (bill || kind === 'invoice') to('');
+        if (taken) to('');
         set((was) => ({ n: (was?.n ?? 0) + 1, asked: {}, bare: true, over: page }));
       },
     };
@@ -96,6 +103,18 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         <Pane className="py-main" label="Pay">
           {kind === 'invoice' && id ? (
             <Invoice key={id} engine={engine} id={id} back={() => to('')} />
+          ) : kind === 'shop' ? (
+            <ShopPay
+              key={at}
+              engine={engine}
+              id={id}
+              to={to}
+              hold={({ off, go, words }) => (
+                <Hold off={off} go={go}>
+                  {words}
+                </Hold>
+              )}
+            />
           ) : bill ? (
             <Bill
               engine={engine}
@@ -130,7 +149,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
           <OpenOnes
             of={between.open}
             answer={(item) => {
-              if (bill || kind === 'invoice') to('');
+              if (taken) to('');
               set((was) => ({ n: (was?.n ?? 0) + 1, asked: {}, bare: true, over: { k: 'surepay', draft: { do: 'answer', item } } }));
             }}
           />
@@ -178,7 +197,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
             <Examples
               press={(text) => {
                 end();
-                if (bill || kind === 'invoice') to('');
+                if (taken) to('');
                 say(({ n }) => ({ n: n + 1, text }));
               }}
             />

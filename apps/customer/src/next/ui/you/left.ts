@@ -330,7 +330,7 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
     const often = o.cadence === 'once' ? '' : o.cadence === 'weekly' ? ', every week' : ', every month';
     dated({
       id: `bank ${o.id}`,
-      name: `${short(div(o.debit, '100', 'half-up'))} to ${named(o.payee) ?? 'somebody we can’t name right now'}${often}${o.reference ? ` · ${o.reference}` : ''}`,
+      name: `${short(div(o.debit, '100', 'half-up'))} to ${o.shop ?? named(o.payee) ?? 'somebody we can’t name right now'}${often}${o.reference ? ` · ${o.reference}` : ''}`,
       due: Number(o.dueMs),
       of: o,
       stop: { of: 'bank', plan: o.plan },
