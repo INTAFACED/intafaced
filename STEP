@@ -1,12 +1,1 @@
-const q=ph.page; const out=[];
-await q.mouse.click(288,101); await ph.draws(12);
-const from=q.getByLabel('From, a price'), to=q.getByLabel('To, a price');
-out.push('short selected: '+await q.getByRole('button',{name:'Short',exact:true}).first().getAttribute('aria-pressed')+' from '+await from.inputValue()+' to '+await to.inputValue());
-const rows=await q.getByRole('button',{name:/^Ask /}).filter({visible:true}).all();
-await from.focus(); await ph.draws(5); await rows[0].click(); await ph.draws(8);
-out.push('after tap1 from '+await from.inputValue()+' to '+await to.inputValue());
-const rows2=await q.getByRole('button',{name:/^Ask /}).filter({visible:true}).all();
-await rows2[2].click(); await ph.draws(8);
-out.push('after tap2 from '+await from.inputValue()+' to '+await to.inputValue());
-await ph.snap('g14-ladder-short'); out.push('orders still '+(await kit.venueBook(ph.user)).orders.length);
-return out.join('\n');
+await ph.snap('g14-now'); return await ph.page.locator('[role=dialog]').count()+' '+(await ph.page.locator('[role=dialog]').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')))).join(' | ');
