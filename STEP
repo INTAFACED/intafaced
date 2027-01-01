@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Review"]);
+await globalThis.nc.do(print, ["say","10","Review. Why .64, I said 1,000. No leverage written here, only Reserved 99.46. Stop 48,400, fine. 'If the stop only fills at 43,560' - what, 10% slippage? Weird. Need to 'Allow trading' first. Ok."]);
