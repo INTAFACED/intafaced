@@ -1,6 +1,12 @@
-const seen = [];
-const h = async (r) => { const u = decodeURIComponent(r.url()); if (!/ask=\/api\/v1\/venue\/status|venue\/status$|over-time/.test(u)) return; try { const j = await r.json(); seen.push({ p: new URL(r.url()).pathname, st: r.status(), keys: Object.keys(j), first: j.answers ? j.answers.map((a) => a.status).join() : null }); } catch (e) { seen.push(String(e).slice(0, 80)); } };
-page.on('response', h);
-await page.reload(); await page.waitForTimeout(6000); page.off('response', h);
-const single = await page.evaluate(async () => { const a = await (await fetch('/api/v1/venue/status')).json(); return { practice: a.venue.practice ?? 'unset', proof: a.venue.proofLevel, test: a.test }; });
-return { single, seen };
+await page.addInitScript(() => {
+  const inner = window.fetch.bind(window);
+  window.__log = [];
+  window.fetch = async (input, init) => {
+    const res = await inner(input, init);
+    const u = decodeURIComponent(res.url || String(input.url ?? input));
+    if (/venue\/status|over-time/.test(u)) { let info; try { const j = await res.clone().json(); info = { keys: Object.keys(j), a: j.answers?.map((x) => x.status + ':' + (x.body?.venue?.practice ?? '-')).slice(0, 3), practice: j.venue?.practice ?? '-' }; } catch (e) { info = String(e).slice(0, 80); } window.__log.push({ status: res.status, url: u.replace(/owner=[^&]*/g, 'o').slice(0, 120), info }); }
+    return res;
+  };
+});
+await page.reload(); await page.waitForTimeout(7000);
+return { log: await page.evaluate(() => window.__log), reads: globalThis.tw?.reads };
