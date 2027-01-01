@@ -477,7 +477,9 @@ export function createPay(deps: PayDeps): Pay {
   };
   let lastSaved: { readonly whose: string; readonly said: SavingsOverview } | null = null;
   // It leaves with the person, also while nobody looks at a figure.
-  userId.watch(() => void (lastSaved = null));
+  userId.watch(() => {
+    if (lastSaved && !lastSaved.whose.startsWith(`${userId.read()}:`)) lastSaved = null;
+  });
   /**
    * The savings service's last answer stays when it falls silent. Money that only it saw come in would be gone otherwise, and the wallet's own older answer
    * would say "$0.00". A newer answer of the wallet counts without it (`cameSince`).
