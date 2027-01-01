@@ -1,8 +1,2 @@
-print(await t.long('SOL', 1000, { stop: 145, leverage: 5 }));
-await kit.price('SOL', 144);
-await page.waitForTimeout(6000);
-await kit.price('SOL', 143);
-await t.go('/home').catch(e=>print('go: '+e.message));
-await page.waitForTimeout(6000);
-print((await page.locator('body').innerText()).slice(0,2500));
-await t.snap('a1-home-after-stop');
+print(page.url());
+print((await page.locator('main, body').first().innerText()).replace(/\n+/g,' | ').slice(0,1200));
