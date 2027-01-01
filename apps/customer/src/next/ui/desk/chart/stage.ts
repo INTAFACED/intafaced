@@ -607,6 +607,8 @@ export class Stage implements Drawn {
         this.workLate = 0;
         this.worked.clear();
         this.lay('back');
+        // The phone writes what each one says over the candles, and a price that stands still asks for no other drawing.
+        this.lay('over');
       }, 250);
   }
   private compare(anew = false): void {
