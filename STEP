@@ -1,5 +1,7 @@
-await page.getByText('Long 10×, $497').click(); await page.waitForTimeout(3000);
-await t.snap('m-doge-pos');
-const h = await page.locator('body').innerText();
-const i = h.search(/liquidat|forced|closed at/i);
-return { h: h.slice(Math.max(0,i-500), i+500), m: kit.phone().slice(4).map(m=>[m.kind,m.title,m.body.replace(/^TEST[^.]*\. /,'')]) }
+await t.go('/money').catch(()=>{}); await page.getByRole('tab',{name:/^Home/}).click(); await page.waitForTimeout(1000);
+const fill = await t.long('BTC', 120000, { stop: false, leverage: 20 });
+const done = page.getByRole('button',{name:/^Done/}); if (await done.count()) await done.first().click();
+await page.waitForTimeout(45000);
+const h = await page.locator('body').innerText(); const i = h.indexOf('Entry price');
+await t.snap('m-btc-big');
+return { fill: String(JSON.stringify(fill)).slice(0,300), liq: h.slice(i, i+200), m: kit.phone().slice(4).map(m=>[m.kind,m.title,m.body.replace(/^TEST[^.]*\. /,''), m.quiet?.body]) }
