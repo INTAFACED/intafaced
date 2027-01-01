@@ -43,6 +43,11 @@ it('says about what the stop loses, what it loses at the price that is shown, an
   expect(rows.makes).toBe(filled?.ifStop);
   expect(rows.other).toMatchObject({ price: worst, makes: ifStop });
   expect(rows.other?.label('50,251')).toBe('Loss at worst entry 50,251');
+  // Keep both loss scenarios when the opening order forms part of a reversal.
+  const reverse = { words: `Close first. Then: ${made.words}`, preview: { ...made.preview, effect: 'turns' as const } };
+  expect(marketReview(reverse)).toBeNull();
+  expect(reviewLine(reverse)).toBe(reverse.words);
+  expect(reviewLine(reverse)).toContain('44,550');
   const compact = reviewLine(made);
   expect(compact).toContain('Estimates include fees. A stop loss can fill at a worse price or fail to fill.');
   expect(compact).not.toContain('you lose about');

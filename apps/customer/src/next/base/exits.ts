@@ -9,6 +9,8 @@ import { stopCap, stopNoun, type ExitSide } from './stop-words.ts';
 
 /** Keep the full terms in text-only reviews. Replace only the exact paragraph already shown in the price rows. */
 export function reviewLine({ words, preview }: Pick<Reviewed, 'words' | 'preview'>): string {
+  // A reversal inherits the opening order's preview, but its review has different rows.
+  if (preview.effect === 'turns') return words;
   const summary = preview.riskSummary;
   return summary?.full ? words.replace(summary.full, () => summary.brief) : words;
 }
