@@ -1,5 +1,3 @@
-await page.route('**/api/savings/**', r=>r.fulfill({status:503, body:'{}', contentType:'application/json'}));
-await page.reload(); await page.waitForTimeout(12000); await t.go('/money'); await page.waitForTimeout(8000); await t.snap('l-money-unread');
-let s=await page.locator('body').innerText(); print('url', page.url().replace(/0x[0-9a-fA-F]{40}/g,'[a]')); print((s.match(/You can spend\n[^\n]*\n[^\n]*\n[^\n]*\n[^\n]*/)||[''])[0].replace(/\n/g,' / '), '||', (s.match(/Everything you have\n[^\n]*\n[^\n]*\n[^\n]*/)||[''])[0].replace(/\n/g,' / '), '||', (s.match(/Savings\n[^\n]*/g)||[]).join(' ; ').replace(/\n/g,' '));
-await page.getByRole('tab',{name:'Home'}).click(); await page.waitForTimeout(2000); await page.getByRole('button',{name:'Pay',exact:true}).click(); await page.waitForTimeout(5000); await t.snap('l-pay-unread');
-s=await page.locator('body').innerText(); print('PAY', (s.match(/Say how much[^]{0,300}/)||[''])[0].replace(/\n/g,' / '));
+await page.keyboard.press('Escape'); await t.go('/money'); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/^Pay somebody/}).click().catch(e=>print('x')); await page.waitForTimeout(5000); await t.snap('l-paysomebody');
+let s=await page.locator('body').innerText(); print('url', page.url().replace(/0x[0-9a-fA-F]{40}/g,'[a]'), (s.match(/[^\n]*savings[^\n]*/gi)||[]).slice(0,8).join(' / '));
