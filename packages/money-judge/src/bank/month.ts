@@ -292,11 +292,12 @@ class Town {
             ] as const,
             ([, n]) => n,
           )[0];
-    const away =
-      ({ 'other bank away': 'rail', 'card firm away': 'issuer', 'our bank away': 'bank', 'wallets away': 'money' } as const)[
-        name as 'other bank away'
-      ] ?? null;
-    return { name, away, cuts: name === 'fair' ? 1 : name === 'storm' ? 12 : 4 };
+    const away = { 'other bank away': 'rail', 'card firm away': 'issuer', 'our bank away': 'bank', 'wallets away': 'money' } as const;
+    return {
+      name,
+      away: name === 'fair' || name === 'rough' || name === 'storm' ? null : away[name],
+      cuts: name === 'fair' ? 1 : name === 'storm' ? 12 : 4,
+    };
   }
   private async holdsUp(away: ReturnType<Town['weather']>['away']): Promise<void> {
     const { at: town } = this.story;
