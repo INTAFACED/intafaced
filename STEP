@@ -1,5 +1,5 @@
-if (t.phone) t = open('laptop');
 await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(2000); if (await page.locator('.veil').count()) await page.keyboard.press('Escape');
-const a = await t.long('BTC', 1000, { stop: 2 });
+const a = await t.long('BTC', 1000, { stop: 48000, target: 53000 });
 const b = await t.short('ETH', 600, { stop: false });
+await t.snap('p1');
 return { a, b };
