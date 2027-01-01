@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","20","Wait, it says 'Long ETH, risk $100' - I picked BTC and the box said 'long BTC risk $100 stop 2%'. Why is it Ethereum now? And up top 'Open positions ETH 1x Long' - did I already buy something? 'Nothing is sent yet' at the bottom, phew. I want Bitcoin, not this."]);
+await globalThis.nc.do(print, ["press","704","1612"]);
