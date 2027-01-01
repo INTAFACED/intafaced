@@ -106,7 +106,7 @@ export default {
   '{price} · Set': '{price} · Puesto',
   '{of} orders placed': '{of} órdenes creadas',
   '{placed} of {of} orders placed': '{placed} de {of} órdenes creadas',
-  'Only what is placed is at the exchange. Nothing else goes out by itself.':
+  'Only placed orders are at the exchange. Nothing else is sent automatically.':
     'Solo lo que se creó está en el exchange. Nada más sale por sí solo.',
   '{price} · With each order': '{price} · Con cada orden',
   'Not with every order · Check open orders': 'No con todas las órdenes · Revisa las órdenes abiertas',
@@ -272,7 +272,7 @@ export default {
   'Exchange answered': 'El exchange respondió',
   Receipt: 'Recibo',
   Declined: 'Rechazada',
-  'This was sent from your other account and has no answer yet. Don’t send it again. Switch back to that account to see what became of it.':
+  'This was sent from your other account and has no response yet. Don’t send it again. Switch back to that account to see what became of it.':
     'Esto se envió desde tu otra cuenta y todavía no tiene respuesta. No lo envíes de nuevo. Vuelve a esa cuenta para ver qué pasó.',
   'Switch back to the account that placed this order to see its receipt.': 'Vuelve a la cuenta que creó esta orden para ver su recibo.',
   'Position · {a}': 'Posición · {a}',
@@ -813,7 +813,7 @@ export default {
   'Not sent: {words}': 'No se envió: {words}',
   'Not sent: {replace}': 'No se envió: {replace}',
   '{what}: no answer yet.': '{what}: aún sin respuesta.',
-  '{what}: no answer yet. Don’t send it again. Check Positions and Open orders.':
+  '{what}: no response yet. Don’t send it again. Check Positions and Open orders.':
     '{what}: aún sin respuesta. No la envíes de nuevo. Mira Posiciones y Órdenes abiertas.',
   'Not sent: something went wrong before {what} left.': 'No se envió: algo falló antes de que saliera {what}.',
   'Nothing was filled{tail}': 'No se ejecutó nada{tail}',
@@ -822,7 +822,7 @@ export default {
   'Not taken back: {words}': 'No se retiró: {words}',
   '{units} {base} filled before and stays open.': '{units} {base} ejecutado antes. Sigue abierto.',
   'Taken back: what still waited of {what}.{stays}': 'Retirado: lo que aún esperaba de {what}.{stays}',
-  '{what} may still be waiting: taking it back had no answer. Check Open orders.':
+  '{what} may still be waiting: no response to the cancel. Check Open orders.':
     '{what} puede seguir en espera: retirarla no tuvo respuesta. Mira Órdenes abiertas.',
   'Needs one step first: {words}': 'Antes hace falta un paso: {words}',
   'Set a size, and one press sends it': 'Pon un tamaño y un clic la envía',

@@ -146,7 +146,20 @@ import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
 import { createWaits } from './waits';
-import { asksThem, connect, connected, neverConnected, ownWallets, pick, picking, shutNow, sign, startWallet, suggested } from './wallet';
+import {
+  asksThem,
+  broughtName,
+  connect,
+  connected,
+  neverConnected,
+  ownWallets,
+  pick,
+  picking,
+  shutNow,
+  sign,
+  startWallet,
+  suggested,
+} from './wallet';
 import { walletFirst } from './wallet-first';
 import { personLater } from './you/later';
 import { createSettings } from './you/settings';
@@ -589,6 +602,7 @@ const pay = payLater(
         address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
         sign,
         asksThem,
+        brought: derive(broughtName),
         read,
         again: reloadVenueReads,
         moved: askWallet,

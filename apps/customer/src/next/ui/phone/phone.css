@@ -1580,8 +1580,16 @@ body {
     color: #fff;
   }
 }
+.ph .places .place {
+  padding-block: 5px;
+}
 .ph .places .place .ln {
   flex: 0 0 124px;
+}
+/* What a balance is for is read whole: it goes on in a second line. */
+.ph .places .place .ln small {
+  white-space: normal;
+  text-wrap: pretty;
 }
 .ph .places .fill {
   flex: 1 1 20px;

@@ -3,7 +3,7 @@ export default {
   'Stop Entry': 'Entrada stop',
   'Spread over time': 'Repartir en el tiempo',
   'Just holding?': '¿Y solo mantener?',
-  'With slightly other numbers': 'Con cifras algo distintas',
+  'With slightly different numbers': 'Con cifras algo distintas',
   'Final check, once': 'Comprobación final, una vez',
   'Alerts on this device': 'Avisos en este dispositivo',
   'Let an email code back in': 'Permitir volver con un código por correo',

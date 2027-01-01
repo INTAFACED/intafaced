@@ -69,7 +69,13 @@ SELECT CASE WHEN c.kind='sale' THEN 'cash' WHEN c.kind='back' THEN 'cash back' W
 ORDER BY 3,4 LIMIT $5";
 
 /// What came since the last close, what is unexplained of it, and the days that are closed. `gaps` none: nobody says what came, so nobody knows.
-pub(super) fn days(d: &Deps<'_>, owner: &str, gaps: Option<Vec<Gap>>) -> Result<Json, Refusal> {
+/// `going`: what is on its way back and in no day yet.
+pub(super) fn days(
+    d: &Deps<'_>,
+    owner: &str,
+    gaps: Option<Vec<Gap>>,
+    going: i64,
+) -> Result<Json, Refusal> {
     let (open, closed) = with(d.store(), |c| {
         let open = c.query_one(OPEN, &[&owner]).map_err(|e| pg(&e))?;
         let closed = c
@@ -113,6 +119,7 @@ pub(super) fn days(d: &Deps<'_>, owner: &str, gaps: Option<Vec<Gap>>) -> Result<
             "gaps",
             gaps.map_or(Json::Null, |all| Json::Array(all.iter().map(gap).collect())),
         ),
+        ("going", number(going)),
         ("days", Json::Array(closed.iter().map(day).collect())),
         ("held", held(d, owner)?),
     ]))
@@ -223,7 +230,7 @@ impl Bank {
         let gaps = self
             .collect(d, owner)
             .and_then(|()| self.unexplained(d, owner));
-        days(d, owner, gaps.ok())
+        days(d, owner, gaps.ok(), 0)
     }
     pub(super) fn till_close(
         &self,

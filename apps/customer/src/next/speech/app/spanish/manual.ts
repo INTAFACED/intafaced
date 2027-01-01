@@ -52,7 +52,6 @@ export default {
     'Abre la moneda desde Mercados o Buscar, y pulsa **Comprar**. Una moneda sin ese botón no se puede tener aquí. Solo puedes operar su precio.',
   'Type an amount in dollars, or press the coin’s name beside the field to type it in coins.':
     'Escribe un importe en dólares, o pulsa el nombre de la moneda junto al campo para escribirlo en monedas.',
-  'Choose **Now**, or **At a price** to wait for a lower one.': 'Elige **Ahora**, o **A un precio** para esperar uno más bajo.',
   'Press **Review**. It shows the expected price, the worst price it accepts, the fee and what you get.':
     'Pulsa **Revisar**. Muestra el precio esperado, el peor precio que acepta, la comisión y lo que recibes.',
   'Hold the button. Until then nothing is sent.': 'Mantén pulsado el botón. Hasta entonces no se envía nada.',
@@ -149,8 +148,8 @@ export default {
   '`stop btc 2%`, or a price in place of the percent.': '`stop btc 2%`, o un precio en lugar del porcentaje.',
   'Nothing changes until you confirm the review.': 'Nada cambia hasta que confirmas la revisión.',
   'Let it trail': 'Deja que siga al precio',
-  'On the Desk, tick **Trailing** beside **⁠Stop loss**. On Home and the phone, choose **⁠Follows the price**, or tick **Trailing stop** in **Pro**.':
-    'En la Mesa, marca **Trailing** junto a **Stop loss**. En Inicio y en el teléfono, elige **Sigue al precio**, o marca **Trailing stop** en **Pro**.',
+  'On the Desk, tick **Trailing** beside **⁠Stop loss**. On Home and the phone, choose **⁠Trailing**, or tick **Trailing stop** in **Pro**.':
+    'En la Mesa, marca **Trailing** junto a **Stop loss**. En Inicio y en el teléfono, elige **Trailing**, o marca **Trailing stop** en **Pro**.',
   'In Search, `trail btc 2%` is for a trade you have, and `long btc 1000 with a 2% trailing stop` for a new one.':
     'En Buscar, `trail btc 2%` es para una operación que ya tienes, y `long btc 1000 with a 2% trailing stop` para una nueva.',
   'Example: long at $100, trailing by 2%': 'Ejemplo: long a $100, trailing del 2%',
@@ -380,8 +379,8 @@ export default {
   'It is one line of numbers, not a whole script. An alert can’t follow it yet.':
     'Es una línea de números, no un script entero. Una alerta todavía no puede seguirlo.',
   'Test an idea, and let it trade': 'Prueba una idea, y déjala operar',
-  'Write a trading idea in your own words and see what it would have made on real past prices, after every cost. If it holds up, you can let it trade by itself.':
-    'Escribe una idea de trading con tus palabras y mira qué habría hecho con precios pasados reales, después de todos los costos. Si se sostiene, puedes dejarla operar por sí sola.',
+  'Write a trading idea in your own words and see what it would have made on real past prices, after every cost. If it holds up, you can automate it.':
+    'Escribe una idea de trading con tus palabras y mira qué habría hecho con precios pasados reales, después de todos los costos. Si se sostiene, puedes automatizarla.',
   'Test an idea': 'Probar una idea',
   'Test it': 'Pruébala',
   'Type `backtest` in Search and open **Backtest an idea**.': 'Escribe `backtest` en Buscar y abre **Probar una idea con datos pasados**.',
@@ -398,7 +397,7 @@ export default {
   'can’t tell skill from luck. 100 are better.': 'no distinguen habilidad de suerte. 100 son mejores.',
   '**Just holding?**': '**¿Y solo mantener?**',
   'compares it with buying the coin and doing nothing.': 'la compara con comprar la moneda y no hacer nada.',
-  '**With slightly other numbers**': '**Con cifras algo distintas**',
+  '**With slightly different numbers**': '**Con cifras algo distintas**',
   'shows whether it works only with exactly your figures. Then it was mostly luck.':
     'muestra si funciona solo con exactamente tus cifras. Entonces fue sobre todo suerte.',
   '**Final check, once**': '**Comprobación final, una vez**',
@@ -406,10 +405,10 @@ export default {
     'la pasa por el último tramo de días, que se había reservado. Sirve una sola vez: después ya los has visto.',
   'The more versions you try, the more likely one looks good by chance. The page counts your tries.':
     'Cuantas más versiones pruebas, más probable es que una parezca buena por azar. La página cuenta tus intentos.',
-  'Under the result, press **Let it trade by itself**.': 'Debajo del resultado, pulsa **Dejarla operar por sí sola**.',
+  'Under the result, press **Automate this idea**.': 'Debajo del resultado, pulsa **Automatizar esta idea**.',
   'Say four amounts: what it gets, what one trade is worth, and the loss at which it stops, in a day and in all. Nothing is filled in for you.':
     'Di cuatro importes: lo que recibe, lo que vale una operación, y la pérdida con la que se detiene, en un día y en total. No se rellena nada por ti.',
-  'Read what your limits would have done to its own test.': 'Lee qué habrían hecho tus límites en su propia prueba.',
+  'Read what your limits would have done in its backtest.': 'Lee qué habrían hecho tus límites en su propia prueba.',
   'Press **Let it trade**. Your wallet signs, and nothing trades before the last signature.':
     'Pulsa **Dejarla operar**. Tu billetera firma, y nada opera antes de la última firma.',
   'Its money lies in an account of its own, and it can use nothing else. It follows exactly the rule you tested, also with the app closed.':
@@ -424,7 +423,7 @@ export default {
   'It looks only when a candle closes,': 'Mira solo cuando cierra una vela,',
   'every hour for example. Between two looks only its stop works.': 'cada hora, por ejemplo. Entre dos miradas solo funciona su stop.',
   'It may trade for 90 days at most.': 'Puede operar 90 días como máximo.',
-  'You can let it go on two weeks before that.': 'Puedes dejarla seguir dos semanas antes de eso.',
+  'You can renew it in the last two weeks.': 'Puedes renovarla en las últimas dos semanas.',
   'See what copying a public trader would have left you after every cost, and then copy them if you still want to. Many traders who gain would still have lost you money.':
     'Mira lo que te habría dejado copiar a un trader público después de todos los costos, y luego cópialo si todavía quieres. Muchos traders que ganan te habrían hecho perder dinero.',
   'Look at somebody': 'Mira a alguien',
@@ -475,8 +474,8 @@ export default {
   'They are too small for your amount, or in a market that isn’t here. The page says which.':
     'Son demasiado pequeñas para tu importe, o de un mercado que no está aquí. La página dice cuáles.',
   'The permission runs out.': 'El permiso vence.',
-  'After that nothing opens or closes until you let it go on. The page names the day.':
-    'Después nada se abre ni se cierra hasta que lo dejes seguir. La página dice el día.',
+  'After that nothing opens or closes until you renew it. The page names the day.':
+    'Después nada se abre ni se cierra hasta que lo renueves. La página dice el día.',
   'Start from a ready-made one': 'Empieza con una ya hecha',
   'The names at the top left switch between desks. The small arrow beside them opens all of them. **Trading** has everything for one market, **Chart focus** one large chart, and **Open risk** your positions first.':
     'Los nombres de arriba a la izquierda cambian de mesa. La flecha pequeña al lado las abre todas. **Trading** tiene todo para un mercado, **Foco del gráfico** un gráfico grande, y **Riesgo abierto** primero tus posiciones.',

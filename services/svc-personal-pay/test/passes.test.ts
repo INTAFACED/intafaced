@@ -228,7 +228,7 @@ it('a freeze after the signature asks no supplier, and the dollars go back once'
 });
 
 // Catches: the supplier has done it, its answer got lost, and a freeze then lets the dollars go back.
-it.each(['frozen now', 'frozen and open again', 'nobody can say', 'past the time for asking'] as const)(
+it.each(['frozen now', 'frozen and open again', 'nobody can say', 'stopped for everybody', 'past the time for asking'] as const)(
   'what the supplier did before its answer got lost stays paid, once: %s',
   async (then) => {
     const may = await w.person('may', { dollars: 30 });
@@ -250,6 +250,7 @@ it.each(['frozen now', 'frozen and open again', 'nobody can say', 'past the time
       const id = await buys(may, chosen('coffee-two', '10'));
       await until('the supplier to have done it', async () => told.length, { good: (n) => n === 1 });
       if (then === 'nobody can say') w.freezeSilent = true;
+      else if (then === 'stopped for everybody') w.halted = true;
       else if (then !== 'past the time for asking') w.frozen.add(may.id);
       if (then === 'frozen and open again') {
         w.frozen.delete(may.id);
@@ -270,6 +271,7 @@ it.each(['frozen now', 'frozen and open again', 'nobody can say', 'past the time
       Object.assign(supplier, { make: tell, found });
       w.frozen.delete(may.id);
       w.freezeSilent = false;
+      w.halted = false;
       w.thawed.delete(may.id);
     }
   },

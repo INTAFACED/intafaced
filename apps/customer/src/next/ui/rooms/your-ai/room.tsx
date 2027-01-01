@@ -208,7 +208,7 @@ export function May({ inbox, job, room }: { inbox: AssistantInbox; job: Assistan
                 ? ask(true)
                 : void one.run('end', async () => {
                     const r = await inbox.decide({ action: 'end', id: job.id });
-                    if (!r.ok) throw new Error('No answer. It may still be connected, so look here again in a moment.');
+                    if (!r.ok) throw new Error('No response. It may still be connected. Check again in a moment.');
                     ask(false);
                   })
             }

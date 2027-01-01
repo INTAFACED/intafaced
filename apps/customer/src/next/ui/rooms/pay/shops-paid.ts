@@ -12,7 +12,7 @@ export interface ShopPaid {
   readonly id: string;
   readonly at: number;
   readonly shop: string;
-  /** What the shop got, or what became of it before that. */
+  /** What the shop got, or what it was for, and what became of it before that. */
   readonly says: string;
   /** In dollars. */
   readonly amount: Dec;
@@ -30,13 +30,18 @@ const ofSpending = (o: BankOrder): ShopPaid => {
     says: o.stage === 'arrived' ? total : `${back ? 'Money back' : 'Paying'} · ${total}`,
   };
 };
+/** Our own till gets the dollars that stand beside it, so what it was for stands here. */
+const saysOfSpend = ({ way, state, shop, total, sharedBy }: AbroadPaid): string =>
+  [state === 'paid' ? '' : STATE[state], way === 'card' && total === shop ? '' : total, sharedBy ? `@${sharedBy}’s card` : '']
+    .filter(Boolean)
+    .join(' · ') || STATE.paid;
 /** What never left is no payment, and one from the wallet stands in both lists under one number. */
 export const shopsPaid = (spends: readonly (AbroadPaid & { readonly id: string })[], orders: readonly BankOrder[]): readonly ShopPaid[] => {
   const own = new Set(spends.map((one) => one.id));
   return [
     ...spends.map((one) => ({
       ...{ id: one.id, at: one.at, shop: one.shop, amount: one.amount, back: one.state === 'returned', where: placeOf(one) },
-      says: one.state === 'paid' ? one.total : `${STATE[one.state]} · ${one.total}`,
+      says: saysOfSpend(one),
     })),
     ...orders.filter((o) => o.shop && !o.fromWallet && !own.has(o.plan) && o.leftMs && o.stage !== 'cancelled').map(ofSpending),
   ].sort((a, b) => b.at - a.at);

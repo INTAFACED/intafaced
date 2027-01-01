@@ -820,6 +820,11 @@ describe('paying somebody', () => {
     expect(away()).toBe(true);
     s.list.set({ ...emptyOverview, standing: { ...standing, service: 'off', seesNetwork: false } });
     expect(known(s.pay.now.read()).off).toMatch(/are stopped/);
+    expect(known(s.pay.now.read()).halted).toBeUndefined();
+    expect(away()).toBeUndefined();
+    // Paused for everybody: said before they fill anything in, and not as if it couldn't be reached.
+    s.list.set({ ...emptyOverview, standing: { ...standing, service: 'on', seesNetwork: true, stopped: true } });
+    expect(known(s.pay.now.read())).toMatchObject({ off: expect.stringMatching(/paused for everybody/), halted: true });
     expect(away()).toBeUndefined();
   });
 
@@ -1787,7 +1792,7 @@ describe('paying somebody', () => {
     expect(await s.pay.ask({ from: [{ who: nina, amount: '20' }], total: '20', opened: 1 })).toEqual({
       result: 'refused',
       code: 'personal_pay.name_changed',
-      words: 'Nobody was asked yet. Look at who has this name now, then press again.',
+      words: 'Nobody was asked yet. Check who has this name now, then press again.',
     });
     expect(await s.pay.ask({ from: [{ who: now, amount: '20' }], total: '20', opened: 1 })).toMatchObject({ result: 'accepted' });
     const asks = s.calls.filter((c) => c.path === '/v1/asks');
@@ -1812,8 +1817,8 @@ describe('paying somebody', () => {
 
   // Catches: a limit that only time lifts, with words that send somebody to wait for something else, or for a day instead of a minute (#20467).
   it.each([
-    ['personal_pay.asked_often', 'You asked the same person too often in one day. You can ask them again tomorrow.'],
-    ['personal_pay.lookups_used_up', 'You looked up many names just now. Try again in a minute.'],
+    ['personal_pay.asked_often', 'Daily limit for requests to this person reached. You can ask again tomorrow.'],
+    ['personal_pay.lookups_used_up', 'Too many name searches. Try again in a minute.'],
   ])('says when it works again after %s', async (code, words) => {
     const s = stand((c) => (c.path === '/v1/asks' ? { ok: false, reason: 'error', message: '', code } : null)),
       nina = { handle: 'nina', was: null, lastPaid: null };
@@ -2001,9 +2006,9 @@ describe('what is said of it', () => {
       ['offered', ['hurry', 'stop']],
       ['asked', ['stop']],
     ]);
-    expect(meansOf(look())).toBe('Usually under a minute. It isn’t there yet.');
+    expect(meansOf(look())).toBe('Usually under a minute. Not arrived yet.');
     expect(meansOf(look('offered'))).toContain('only one can arrive');
-    expect(meansOf(look('asked'))).toContain('we are raising ours');
+    expect(meansOf(look('asked'))).toContain('we are replacing it with a higher fee');
     const s = stand((c) => (c.path.endsWith('/hurry') ? { ok: true, data: stuck('asked') } : null), {
         ...emptyOverview,
         sent: [stuck('offered')],
@@ -2232,7 +2237,7 @@ describe('a link', () => {
         s.came.set({ link: linkForMe, claim });
         expect(await s.pay.collect()).toMatchObject({ result: 'refused', code: 'personal_pay.link_not_open' });
         s.came.set({ link: back, claim: null });
-        expect(known(s.pay.came.read())).toMatchObject({ can: false, words: expect.stringContaining('can’t be collected any more') });
+        expect(known(s.pay.came.read())).toMatchObject({ can: false, words: expect.stringContaining('No longer available') });
         // It stands in no list of the service, and whoever pressed for it still reads what became of it.
         expect(known(s.pay.items.read())).toMatchObject([nobody]);
       }
@@ -2294,7 +2299,10 @@ describe('a link', () => {
         });
         expect(came({ state, arrived: true, ...mine }).words).toBe('You collected it. It is in your wallet.');
       }
-      expect(came({ state: 'collected', arrived: true })).toMatchObject({ words: expect.stringContaining('somebody has it'), over: true });
+      expect(came({ state: 'collected', arrived: true })).toMatchObject({
+        words: expect.stringContaining('it was collected or went back'),
+        over: true,
+      });
       expect(came({ state: 'returned' }).over).toBe(true);
       for (const some of [{ state: 'open', can: ['collect'] }, { state: 'sending' }, { state: 'unclear' }] as const)
         expect(came(some as Partial<Link>).over).toBeUndefined();

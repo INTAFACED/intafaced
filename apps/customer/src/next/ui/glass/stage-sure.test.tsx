@@ -316,7 +316,7 @@ test('a review hands focus to Allow trading and needs a fresh Enter to start it 
   }
 });
 
-// Catches: "Connect the wallet you trade with first." over a dead button, for somebody who came without an account and typed the sentence we suggest.
+// Catches: "Connect your trading wallet first." over a dead button, for somebody who came without an account and typed the sentence we suggest.
 test('a review leads somebody who is not signed in to the sign-in', async () => {
   const left: string[] = [];
   vi.useFakeTimers();
@@ -324,7 +324,7 @@ test('a review leads somebody who is not signed in to the sign-in', async () => 
     <Review draft={{ do: 'close all' }} />,
     {
       who: cell({ as: 'visitor', name: null, blocked: 'Sign in to trade.' }),
-      review: async () => ({ refused: 'next.no_wallet', words: 'Connect the wallet you trade with first.' }),
+      review: async () => ({ refused: 'next.no_wallet', words: 'Connect your trading wallet first.' }),
       preview: () => partial<Preview>({ problems: [] }),
     },
     { leave: (to) => void left.push(to.room) },

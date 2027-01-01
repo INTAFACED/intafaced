@@ -335,6 +335,7 @@ class Story {
     // As `while-frozen.pg.ts` finds them: whose wallet it is, and who follows the account and showed the key that has it now.
     const frozen = whileFrozen({
       freeze: { frozen: async (user) => PLANT !== 'keeper asks nobody' && (await identity.paused(user)).now },
+      stop: { stopped: async () => false },
       peopleOf: async ({ signer, account }) => [
         ...this.people.filter((one) => one.address === signer).map((one) => one.user),
         ...this.store.rows

@@ -87,6 +87,45 @@ it.each(['directory', 'history', 'unavailable'])(
   },
 );
 
+// Catches: a bill that can still be held, from Spending or for its due day, while payments are paused for everybody.
+it.each(['now', 'later'])('holds no bill while payments are paused for everybody: %s', async (when) => {
+  const bank: Partial<BankPart> = {
+    home: async () => ({ directory, payees: [], invoices: [], orders: [], receiving: null }),
+    save: async () => ({ match: 'exact', id: 'apartment' }),
+    quote: async (payee, minor) => ({
+      ...{ payee, minor, fee: '0', debit: minor, currency: 'USD' },
+      preview: { atMs: String(Date.now()), perDollar: '100', nowLeft: '200', dayLeft: '1000' },
+    }),
+    schedule: vi.fn(),
+  };
+  const now = still({ is: 'known' as const, at: 1, value: { most: '500', off: 'Paused.', links: false, halted: true as const } }),
+    plug = { ...bare, pay: partial<NonNullable<House['plug']['pay']>>({ now }) },
+    host = document.body.appendChild(document.createElement('div')),
+    root = createRoot(host),
+    button = (label: string) => [...host.querySelectorAll('button')].find((node) => node.textContent === label)!;
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={{ plug } as House}>
+        <Invoice id="new" engine={{ bank } as PayPart} back={() => undefined} />
+      </HouseIs.Provider>,
+    ),
+  );
+  const box = host.querySelector('textarea')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+      box,
+      'From: Test Apartment\nAccount: 0000000001\nTotal: USD 160.00\nDue: 2099-01-15\nReference: WATER-9',
+    );
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => button('Check account with bank').click());
+  if (when === 'later') await act(async () => button('Set aside until due day').click());
+  expect(host.textContent).toContain('Payments are paused for everybody right now.');
+  expect(button(when === 'now' ? 'Hold to pay' : 'Hold to set aside').disabled).toBe(true);
+  act(() => root.unmount());
+  host.remove();
+});
+
 it.each(['now', 'later'])('keeps the review after a refused invoice for %s without promising a transfer', async (when) => {
   const original = 'From: Test Apartment\nAccount: 0000000001\nTotal: USD 160.00\nDue: 2099-01-15\nReference: WATER-9';
   const words = when === 'now' ? 'You have $151.00 free. Nothing was sent.' : 'This is over the limit. Nothing was sent.';
@@ -256,7 +295,7 @@ it('opens the one month that didn’t go out, and says where its money is and wh
     expect(host.textContent).toContain('Rent');
     expect(host.textContent).toContain('$1200.00');
     expect(host.textContent).toMatch(/Scheduled for .*31.*Jan/);
-    expect(host.textContent).toContain('It didn’t go out in time. What was set aside is back in Spending.');
+    expect(host.textContent).toContain('It didn’t go out in time. What was set aside is free again.');
     expect(host.textContent).toMatch(/The next month stays scheduled, for .*28.*Feb/);
     expect(host.textContent).toContain('Before you pay it now, check that it wasn’t paid another way.');
     // While it may have left, the same address only says that it is being checked.

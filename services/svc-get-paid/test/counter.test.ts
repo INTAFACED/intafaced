@@ -64,12 +64,15 @@ describe('a sale that a cashier makes for the shop', () => {
       params: { id: paid.payment ?? '' },
       body: { id: back, amount: '1.25', left: '4.5' },
     });
-    expect((await one(asked)).backs).toEqual([]);
+    expect(await one(asked)).toMatchObject({ backs: [], backOpen: '0' });
+    // Signed, and no block has it yet: a day that closes now has to hear of it, also where its sale is in an older day.
     await w.ok(maya, call.BACK_SIGN, { params: { id: back }, body: await w.signed(maya.wallet, toSign) });
-    const after = await until('it to be back', () => one(asked), { good: (s) => s.backs.length === 1 });
-    expect(after.backs).toMatchObject([{ amount: '1.25' }]);
-    // Whoever asks what has gone back lately finds it without knowing the sale.
     const lately = { owner: maya.id, ids: [], backSince: new Date(Date.now() - 60_000).toISOString() };
+    const about = call.COUNTER_READ.output.parse((await w.says('svc-bank', call.COUNTER_READ, lately)).json).sales;
+    expect(about.map((s) => [s.id, s.backs[0]?.amount ?? s.backOpen])).toEqual([[asked.id, '1.25']]);
+    const after = await until('it to be back', () => one(asked), { good: (s) => s.backs.length === 1 });
+    expect(after).toMatchObject({ backs: [{ amount: '1.25' }], backOpen: '0' });
+    // Whoever asks what has gone back lately finds it without knowing the sale.
     const found = call.COUNTER_READ.output.parse((await w.says('svc-bank', call.COUNTER_READ, lately)).json).sales;
     expect(found.map((s) => s.id)).toEqual([asked.id]);
   });

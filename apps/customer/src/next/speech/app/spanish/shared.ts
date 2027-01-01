@@ -56,7 +56,7 @@ export default {
   'Waiting for your wallet': 'Esperando a tu billetera',
   'Try again now': 'Intentar de nuevo ahora',
   'Review again': 'Revisar otra vez',
-  'No answer. Try again.': 'Sin respuesta. Inténtalo de nuevo.',
+  'No response. Try again.': 'Sin respuesta. Inténtalo de nuevo.',
   'How am I trading?': '¿Cómo estoy operando?',
   'Why less can leave': 'Por qué se puede retirar menos',
   '{x} more': '{x} más',
@@ -129,7 +129,7 @@ export default {
   'Trading and fees shown separately {a}': 'Trading y comisiones se muestran aparte {a}',
   'Only known fees and gains are shown.': 'Solo se muestran comisiones y ganancias conocidas.',
   'Wallet and savings through {dayDate}, {clockTime}': 'Billetera y ahorros hasta {dayDate}, {clockTime}',
-  'The exchange hasn’t published the rate yet. The amount comes here by itself.':
+  'The exchange hasn’t published the rate yet. The amount appears here once it does.':
     'El exchange todavía no publicó la tasa. El importe llega aquí solo.',
   '1 amount pending': '1 importe pendiente',
   '{n} amounts pending': '{n} importes pendientes',
@@ -276,8 +276,8 @@ export default {
   'Set a buy price and let the order wait.': 'Pon un precio de compra y deja la orden esperando.',
   '{orders} open order.': '{orders} orden abierta.',
   '{orders} open orders.': '{orders} órdenes abiertas.',
-  'Set a daily limit on what can leave.': 'Pon un límite diario a lo que puede salir.',
-  'What may leave today, and who can help.': 'Cuánto puede salir hoy y quién puede ayudar.',
+  'Set a daily withdrawal limit.': 'Pon un límite diario de retiro.',
+  'Today’s withdrawal limit, and who can help.': 'El límite de retiro de hoy y quién puede ayudar.',
   'Every part of the app, and what it does for you.': 'Cada parte de la app y lo que hace por ti.',
   'Your ideas': 'Tus ideas',
   'An idea ended': 'Una idea terminó',
@@ -441,7 +441,7 @@ export default {
   last: 'último',
   To: 'Para',
   'at most': 'como máximo',
-  'No answer. Look again in a moment.': 'Sin respuesta. Mira de nuevo en un momento.',
+  'No response. Check again in a moment.': 'Sin respuesta. Mira de nuevo en un momento.',
   Code: 'Código',
   'Any six digits work here.': 'Aquí sirven seis dígitos cualesquiera.',
   'Confirm the code': 'Confirmar el código',
@@ -703,7 +703,7 @@ export default {
   'Buy {coin} with {n} orders': 'Comprar {coin} con {n} órdenes',
   Sent: 'Enviada',
   'Not ready yet, see above': 'Todavía no está lista, mira arriba',
-  'No answer yet. It may have gone out, so it isn’t sent again. Look at your orders.':
+  'No response yet. It may have gone out, so it isn’t sent again. Check your orders.':
     'Sin respuesta todavía. Puede haber salido, así que no se envía de nuevo. Mira tus órdenes.',
   'Your stops stand': 'Tus stops están puestos',
   Cancelled: 'Cancelada',
@@ -860,14 +860,10 @@ export default {
     '{said} No recibió el stop loss o take profit que pediste. Compruébalo.',
   '{said} One of them didn’t get the stop loss or take profit you asked for. Check it.':
     '{said} Una de ellas no recibió el stop loss o take profit que pediste. Compruébalo.',
-  'Set the stop loss and take profit after the coin is bought. Leave them out of this order.':
-    'Pon el stop loss y el take profit después de comprar la moneda. No los incluyas en esta orden.',
   'Take profit on a coin is a limit sell: “sell {toLowerCase} at …”.':
     'El take profit de una moneda es una venta límite: “sell {toLowerCase} at …”.',
   'Your {base} has a linked stop loss and take profit, set on the desk. Cancel that pair there first, then set a new stop loss.':
     'Tu {base} tiene un stop loss y un take profit vinculados, puestos en el escritorio. Primero cancela ese par allí y luego pon un nuevo stop loss.',
-  'A linked stop loss and take profit was set in {coin} meanwhile. Nothing was sent. Review it again.':
-    'Mientras tanto se pusieron un stop loss y un take profit vinculados en {coin}. No se envió nada. Revísalo de nuevo.',
   'Its {join} stay with it.': 'Sus {join} siguen con ella.',
   'Its {join} stays with it.': 'Su {join} sigue con ella.',
   'stop loss at {shown}': 'stop loss a {shown}',
@@ -1259,7 +1255,7 @@ export default {
   'not sent yet': 'todavía no enviado',
   'In Spending, being returned to the payer': 'En Spending, en devolución a quien pagó',
   'Held in Spending until the shop takes or releases it': 'Retenido en Spending hasta que la tienda lo cobre o lo libere',
-  'Set aside in Spending, not sent yet': 'Apartado en Spending, todavía no enviado',
+  'Set aside, not sent yet': 'Apartado, todavía no enviado',
   'Canceled. It never left Spending': 'Cancelado. Nunca salió de Spending',
   'In Spending. The sending bank has asked for it back': 'En Spending. El banco que lo envió pidió la devolución',
   'Your saved months can’t be read right now, so these figures were recalculated.':
@@ -2233,6 +2229,10 @@ export default {
     'Entonces puedes tomar la cuenta. Antes, su dueño puede terminar la reclamación pulsando una vez.',
   'You confirm it then. Until then you can stop it.': 'Lo confirmas entonces. Hasta entonces puedes detenerlo.',
   'New protected account': 'Nueva cuenta protegida',
+  'We couldn’t find out whether an earlier request from this wallet went through, so nothing more was sent. Your wallet’s activity shows what became of it. Here you can go on as soon as we can tell.':
+    'No pudimos saber si pasó una solicitud anterior de esta billetera, así que no se envió nada más. La actividad de tu billetera muestra qué fue de ella. Aquí puedes seguir en cuanto podamos saberlo.',
+  'An earlier request may still be open in your wallet. Reject it there first, or both can go through.':
+    'Puede que una solicitud anterior siga abierta en tu billetera. Recházala allí primero o podrían pasar las dos.',
   'Your previous confirmation hasn’t gone through yet. This replaces it.': 'Tu confirmación anterior aún no ha pasado. Esta la sustituye.',
   'The wallet open here first sends your main key up to {atMost} {asset} for this fee.':
     'La billetera abierta aquí envía primero a tu clave principal hasta {atMost} {asset} para esta comisión.',
@@ -2545,7 +2545,6 @@ export default {
   'We froze this account. Only Support can tell you why and unfreeze it.':
     'Congelamos esta cuenta. Solo Soporte puede decirte por qué y descongelarla.',
   'This account is closed and can’t be reopened.': 'Esta cuenta está cerrada y no se puede reabrir.',
-  'No response. Try again.': 'Sin respuesta. Inténtalo de nuevo.',
   'Borrow interest': 'Interés del préstamo',
   'Your {coin} position no longer has a {name}.': 'Tu posición en {coin} ya no tiene {name}.',
   'We marked your message as resolved': 'Marcamos tu mensaje como resuelto',
@@ -2577,6 +2576,8 @@ export default {
   'Check your devices': 'Revisa tus dispositivos',
   'End keys you don’t recognize': 'Termina las claves que no reconozcas',
   'Check your saved addresses': 'Revisa tus direcciones guardadas',
+  'Unfreezing needs a passkey or an authenticator. Without one, only Support can unfreeze your account.':
+    'Para descongelarla necesitas una llave de acceso o una app de autenticación. Sin una de ellas, solo Soporte puede descongelar tu cuenta.',
   'You can unfreeze it with your passkey or authenticator.': 'Puedes descongelarla con tu llave de acceso o tu app de autenticación.',
   'your messages to us': 'tus mensajes para nosotros',
   'Liquidated or closed by the exchange': 'Liquidada o cerrada por el exchange',
@@ -3154,7 +3155,6 @@ export default {
   'This order belongs to another wallet. Open that one first.': 'Esta orden es de otra billetera. Abre esa primero.',
   'The request to sign doesn’t cancel this order. Nothing was signed.':
     'La solicitud que hay que firmar no cancela esta orden. No se firmó nada.',
-  'No response yet. Check again in a moment.': 'Aún sin respuesta. Mira otra vez en un momento.',
   'One of them can only be cancelled in the app that created it. Nothing was sent.':
     'Una de ellas solo se puede cancelar en la app que la creó. No se envió nada.',
   'The request to sign does more than verify your wallet. Nothing was signed.':
@@ -3568,7 +3568,6 @@ export default {
   'Est. received if triggered': 'Recibes (est.) si se activa',
   'Sell {coin} for at least {least}': 'Vender {coin} por al menos {least}',
   '{done} of {all} filled': '{done} de {all} ejecutadas',
-  'Rejected in your wallet.': 'Rechazado en tu billetera.',
   'Nothing changed.': 'No cambió nada.',
   'This page ordered nothing more.': 'Esta página no ordenó nada más.',
   'This page sent nothing more.': 'Esta página no envió nada más.',
@@ -3647,4 +3646,840 @@ export default {
   'You stopped payments from your wallet, so this page sent nothing more.':
     'Detuviste los pagos desde tu billetera, así que esta página no envió nada más.',
   '“What can leave” turns them on again.': '«Lo que puede salir» los activa de nuevo.',
+  'Connect your trading wallet first. Nothing was sent.': 'Conecta primero tu billetera de trading. No se envió nada.',
+  'Rejected in your wallet, so {so}.': 'Rechazado en tu billetera, así que {so}.',
+  'Orders for a coin can be market or limit only so far.': 'Por ahora, las órdenes de una moneda solo pueden ser de mercado o límite.',
+  'Your {quote} in trading is used as margin by your positions and orders, so it can’t buy a coin right now.':
+    'Tu {quote} en trading sirve de margen para tus posiciones y órdenes, así que ahora no puede comprar una moneda.',
+  'No {base} available to sell in your trading account. Coins in your own wallet can’t be sold here.':
+    'No hay {base} disponible para vender en tu cuenta de trading. Las monedas de tu propia billetera no se pueden vender aquí.',
+  'Maximum {getsCents} {quote} per order.': 'Máximo {getsCents} {quote} por orden.',
+  'No {quote} available in your trading account.': 'No hay {quote} disponible en tu cuenta de trading.',
+  'This needs up to {paysCents} {quote}, as the price can move before it fills.':
+    'Esto necesita hasta {paysCents} {quote}, porque el precio puede moverse antes de ejecutarse.',
+  'Minimum order about {paysCents} {quote} now.': 'La orden mínima es ahora de unos {paysCents} {quote}.',
+  '{base} trades in increments of {shown}: this is {shown2}.': '{base} se negocia en incrementos de {shown}: esto son {shown2}.',
+  'Your {shown} {base} can’t be sold: {base2} trades in increments of {shown2}.':
+    'Tus {shown} {base} no se pueden vender: {base2} se negocia en incrementos de {shown2}.',
+  'Available to sell: {shown} {base}.': 'Disponible para vender: {shown} {base}.',
+  'Minimum sale {shown} {base} now, about {paysCents} {quote}.': 'Venta mínima de {shown} {base} ahora, unos {paysCents} {quote}.',
+  'Too small: the exchange’s minimum order is {shown} {quote}, and {base} trades in increments of {shown2}. Enter {shown3} {quote2} or more.':
+    'Demasiado poco: la orden mínima del exchange es de {shown} {quote}, y {base} se negocia en incrementos de {shown2}. Ingresa {shown3} {quote2} o más.',
+  'Set a stop loss or take profit after the purchase fills. Leave them out of this order.':
+    'Pon el stop loss o el take profit después de que se ejecute la compra. No los incluyas en esta orden.',
+  'Selling a coin doesn’t cancel its open orders. Cancel those first.':
+    'Vender una moneda no cancela sus órdenes abiertas. Cancela esas primero.',
+  'Enter an amount to sell.': 'Ingresa un importe para vender.',
+  'Below the smallest increment of {shown} {base}.': 'Por debajo del incremento mínimo de {shown} {base}.',
+  'Set a limit price to sell {base} here. To sell at market, open {base2} on Home and press Sell.':
+    'Pon un precio límite para vender {base} aquí. Para vender a mercado, abre {base2} en Inicio y pulsa Vender.',
+  'You can only sell a coin you own. To go short, use its futures market.':
+    'Solo puedes vender una moneda que tienes. Para abrir un short, usa su mercado de futuros.',
+  'Coins are bought without leverage, and there is no position to close.':
+    'Las monedas se compran sin apalancamiento, y no hay ninguna posición que cerrar.',
+  'Enter an amount to buy.': 'Ingresa un importe para comprar.',
+  'Enter an amount in dollars or in the coin. Sizing by risk needs a stop loss, and this order has none.':
+    'Ingresa un importe en dólares o en la moneda. Calcular por riesgo necesita un stop loss, y esta orden no tiene.',
+  '{base} trades in increments of {shown}. Enter {shown2} instead.': '{base} se negocia en incrementos de {shown}. Ingresa {shown2}.',
+  '{shown} {base} can’t be sold: {base2} trades in increments of {shown2}.':
+    '{shown} {base} no se pueden vender: {base2} se negocia en incrementos de {shown2}.',
+  'Available to buy: {getsCents} {quote}. Another {lies} is in your futures balance.':
+    'Disponible para comprar: {getsCents} {quote}. Otros {lies} están en tu saldo de futuros.',
+  'Your {lies} is in your futures balance.': 'Tus {lies} están en tu saldo de futuros.',
+  '{where} One balance uses the same dollars to buy coins and as margin for your trades. Your wallet signs once.':
+    '{where} Con un solo saldo, los mismos dólares compran monedas y sirven de margen para tus operaciones. Tu billetera firma una vez.',
+  'Fee unavailable right now, so nothing can be sent. Try again in a moment.':
+    'La comisión no está disponible ahora, así que no se puede enviar nada. Inténtalo de nuevo en un momento.',
+  'The full cost isn’t known right now, so nothing can be sent.': 'Ahora no se conoce el costo total, así que no se puede enviar nada.',
+  'Only about {shown} of {shown2} {base} would fill near this price. Enter a smaller amount.':
+    'Solo unos {shown} de {shown2} {base} se ejecutarían cerca de este precio. Ingresa un importe menor.',
+  'Fees would exceed the proceeds. Enter a larger amount.': 'Las comisiones superarían lo que recibes. Ingresa un importe mayor.',
+  'Buy {size} {base} at market for about {paysCents} {quote}, at most {paysCents2} {quote2}. You receive {shown} {base2} after a fee of about {fees} {quote3}. Anything above {limit} {quote4} stays unfilled.':
+    'Comprar {size} {base} a mercado por unos {paysCents} {quote}, como máximo {paysCents2} {quote2}. Recibes {shown} {base2} tras una comisión de unos {fees} {quote3}. Lo que supere {limit} {quote4} queda sin ejecutar.',
+  'Sell {size} {base} at market for about {getsCents} {quote} after fees of about {fees} {quote2}, at least {getsCents2} {quote3} if all of it fills. Anything below {limit} {quote4} stays unsold.':
+    'Vender {size} {base} a mercado por unos {getsCents} {quote} tras comisiones de unos {fees} {quote2}, al menos {getsCents2} {quote3} si se ejecuta todo. Lo que esté por debajo de {limit} {quote4} queda sin vender.',
+  'Your stop losses on coins can’t be read right now, so none can be changed. Try again in a moment.':
+    'Tus stop loss de monedas no se pueden leer ahora, así que no se puede cambiar ninguno. Inténtalo de nuevo en un momento.',
+  'No stop loss on your {base}.': 'Tu {base} no tiene stop loss.',
+  'Your entry price for {base} isn’t known here. Enter a stop price.':
+    'Aquí no se conoce tu precio de entrada de {base}. Ingresa un precio de stop.',
+  'Your {base} is below the smallest increment of {shown}.': 'Tu {base} está por debajo del incremento mínimo de {shown}.',
+  '{base} prices move in increments of {shown}.': 'Los precios de {base} se mueven en incrementos de {shown}.',
+  'No {base} price right now, so the stop loss can’t be checked. Try again in a moment.':
+    'Ahora no hay precio de {base}, así que no se puede comprobar el stop loss. Inténtalo de nuevo en un momento.',
+  'The stop price {shown} has to be below the current price, {shown2}. To sell now, use a market order.':
+    'El precio de stop {shown} tiene que estar por debajo del precio actual, {shown2}. Para vender ahora, usa una orden de mercado.',
+  'At {shown} all of it is worth less than {shown2} {quote}, the exchange’s minimum order.':
+    'A {shown} todo vale menos de {shown2} {quote}, la orden mínima del exchange.',
+  'We can’t check right now whether we have permission to sell for you. Try again in a moment.':
+    'Ahora no podemos comprobar si tenemos permiso para vender por ti. Inténtalo de nuevo en un momento.',
+  'Remove the stop loss at {wasWords}. Your {shown} {base} is then unprotected if the price falls.':
+    'Quitar el stop loss en {wasWords}. Entonces tus {shown} {base} quedan sin protección si el precio cae.',
+  'Stop loss moves from {wasWords} to {shown}. Once {base} trades at {shown2} or lower, {shown3} {base2} is sold at market, for about {getsCents} {quote} after fees of about {paysCents} {quote2}.':
+    'El stop loss pasa de {wasWords} a {shown}. Cuando {base} se negocie a {shown2} o menos, se venden {shown3} {base2} a mercado, por unos {getsCents} {quote} tras comisiones de unos {paysCents} {quote2}.',
+  'Stop loss moves from {wasWords} to {shown}. Once {base} trades at {shown2} or lower, {shown3} {base2} is sold at market.':
+    'El stop loss pasa de {wasWords} a {shown}. Cuando {base} se negocie a {shown2} o menos, se venden {shown3} {base2} a mercado.',
+  'Once {base} trades at {shown} or lower, {shown2} {base2} is sold at market, for about {getsCents} {quote} after fees of about {paysCents} {quote2}.':
+    'Cuando {base} se negocie a {shown} o menos, se venden {shown2} {base2} a mercado, por unos {getsCents} {quote} tras comisiones de unos {paysCents} {quote2}.',
+  'Once {base} trades at {shown} or lower, {shown2} {base2} is sold at market.':
+    'Cuando {base} se negocie a {shown} o menos, se venden {shown2} {base2} a mercado.',
+  'The exchange has no stop losses for coins. INTAFACED watches the price, also with this page closed. If an open sell order holds the coin by then, it is cancelled first.':
+    'El exchange no tiene stop loss para monedas. INTAFACED vigila el precio, también con esta página cerrada. Si para entonces una orden de venta abierta retiene la moneda, se cancela primero.',
+  'The {coin} stop loss at {shown}': 'El stop loss de {coin} en {shown}',
+  '{name} had already triggered. Check your {coin}.': '{name} ya se había activado. Revisa tu {coin}.',
+  '{name} may still be active: no response. Check your {coin}.': '{name} puede seguir activo: no hubo respuesta. Revisa tu {coin}.',
+  '{name} may still be active: {words}': '{name} puede seguir activo: {words}',
+  'No response yet about the {coin} stop loss at {shown}. It may already be active. Check your {coin2} before you rely on it.':
+    'Aún no hay respuesta sobre el stop loss de {coin} en {shown}. Puede que ya esté activo. Revisa tu {coin2} antes de contar con él.',
+  '{words} Your stop loss at {shown} is unchanged.': '{words} Tu stop loss en {shown} no cambió.',
+  'Unexpected response from our service. No stop loss is set.': 'Respuesta inesperada de nuestro servicio. No hay ningún stop loss puesto.',
+  'The {coin} stop loss at {shown} is no longer active. Check your {coin2}.':
+    'El stop loss de {coin} en {shown} ya no está activo. Revisa tu {coin2}.',
+  'The {coin} stop loss at {shown} is active.': 'El stop loss de {coin} en {shown} está activo.',
+  'Not available for coins.': 'No disponible para monedas.',
+  'Another {base} order is being sent right now. Nothing was sent from here.':
+    'Ahora se está enviando otra orden de {base}. Desde aquí no se envió nada.',
+  'No response yet about the stop loss on your {coinOf}. Check it before you set it again.':
+    'Aún no hay respuesta sobre el stop loss de tu {coinOf}. Revísalo antes de ponerlo otra vez.',
+  'A linked stop loss and take profit for {coin} was set in the meantime. Nothing was sent. Review it again.':
+    'Mientras tanto se puso un stop loss y take profit vinculado para {coin}. No se envió nada. Revísalo otra vez.',
+  'The {coin} stop loss at {shown} has already triggered. Check your {coin2}.':
+    'El stop loss de {coin} en {shown} ya se activó. Revisa tu {coin2}.',
+  'Your stop losses changed since this review. Nothing was sent. Review them again.':
+    'Tus stop loss cambiaron desde esta revisión. No se envió nada. Revísalos otra vez.',
+  'This browser can’t show earlier orders, so one could go out twice. Nothing was sent.':
+    'Este navegador no puede mostrar las órdenes anteriores, así que una podría salir dos veces. No se envió nada.',
+  'Something went wrong. Nothing was sent.': 'Algo salió mal. No se envió nada.',
+  'Exchange not responding. Nothing was sent.': 'El exchange no responde. No se envió nada.',
+  'The quote doesn’t match your order. Nothing was sent.': 'La cotización no coincide con tu orden. No se envió nada.',
+  'Sign again to confirm this wallet is yours. That moves nothing.':
+    'Firma otra vez para confirmar que esta billetera es tuya. Eso no mueve nada.',
+  'INTAFACED isn’t responding. Nothing was sent. Try again in a moment.':
+    'INTAFACED no responde. No se envió nada. Inténtalo de nuevo en un momento.',
+  'Quote expired. Nothing was sent. Review it again.': 'La cotización caducó. No se envió nada. Revísala otra vez.',
+  'No price for this coin right now. Nothing was sent.': 'Ahora no hay precio para esta moneda. No se envió nada.',
+  'Two quotes were requested at once. Nothing was sent. Try again.':
+    'Se pidieron dos cotizaciones a la vez. No se envió nada. Inténtalo de nuevo.',
+  'Another order in this coin is still unconfirmed. Nothing was sent.': 'Otra orden de esta moneda sigue sin confirmar. No se envió nada.',
+  'Cost unavailable right now.': 'Costo no disponible ahora.',
+  'No live price for this coin right now. Nothing was sent.': 'Ahora no hay precio en vivo para esta moneda. No se envió nada.',
+  'The price is moving too fast to set this amount. Nothing was sent. Try again.':
+    'El precio se mueve demasiado rápido para fijar este importe. No se envió nada. Inténtalo de nuevo.',
+  'Amount changed from {shown} to {shown2} {base}.': 'La cantidad cambió de {shown} a {shown2} {base}.',
+  'Price changed from {shown} to {shown2} {quote}.': 'El precio cambió de {shown} a {shown2} {quote}.',
+  'Fee changed from {paysCents} to {paysCents2} {quote}.': 'La comisión cambió de {paysCents} a {paysCents2} {quote}.',
+  'Available to sell: {shown} {base}. Nothing was sent.': 'Disponible para vender: {shown} {base}. No se envió nada.',
+  'This needs up to {paysCents} {quote}, as the price can move before it fills. Available: {getsCents} {quote2}. Nothing was sent.':
+    'Esto necesita hasta {paysCents} {quote}, porque el precio puede moverse antes de ejecutarse. Disponible: {getsCents} {quote2}. No se envió nada.',
+  'This order could fill as far as {shown} {quote}, beyond your price limit, and a tighter limit isn’t available yet. Nothing was sent.':
+    'Esta orden podría ejecutarse hasta {shown} {quote}, más allá de tu precio límite, y aún no hay un límite más ajustado. No se envió nada.',
+  'This review expired. Nothing was sent. Review it again.': 'Esta revisión caducó. No se envió nada. Revísala otra vez.',
+  'Another {base} order was sent after this review. Nothing was sent now. Review it again.':
+    'Se envió otra orden de {base} después de esta revisión. Ahora no se envió nada. Revísala otra vez.',
+  '{words} Sent at {clock}, no response yet. Don’t send it again: we are checking with the exchange.':
+    '{words} Enviada a las {clock}, aún sin respuesta. No la envíes otra vez: lo estamos comprobando con el exchange.',
+  '{words} The exchange accepted it, and the filled amount isn’t known yet. Don’t send it again: we are checking with the exchange.':
+    '{words} El exchange la aceptó, y aún no se conoce la cantidad ejecutada. No la envíes otra vez: lo estamos comprobando con el exchange.',
+  'Only {shown} of {shown2} {base} was {verb}: the price moved beyond the limit for the rest.':
+    'Solo {shown} de {shown2} {base} se {verb}: el precio se movió más allá del límite para el resto.',
+  '{stops} The same step accepts our fee. {feeWords}': '{stops} El mismo paso acepta nuestra comisión. {feeWords}',
+  'Markets are still loading.': 'Los mercados aún se están cargando.',
+  'Your stop loss on {asset} at {shown} triggered and didn’t sell, so you still hold it. {words}':
+    'Tu stop loss de {asset} en {shown} se activó y no vendió, así que todavía lo tienes. {words}',
+  'It expired before it went out. Nothing was sent.': 'Caducó antes de salir. No se envió nada.',
+  'Rejected in your wallet. Nothing changed.': 'Rechazado en tu billetera. No cambió nada.',
+  'The service that sends it isn’t responding. Nothing was sent. Try again in a moment.':
+    'El servicio que lo envía no responde. No se envió nada. Inténtalo de nuevo en un momento.',
+  'It was never sent. The money is in your wallet.': 'Nunca se envió. El dinero está en tu billetera.',
+  'Your account is frozen. Nothing can be sent from your wallet.': 'Tu cuenta está congelada. No se puede enviar nada desde tu billetera.',
+  'Your account is frozen. Nothing can be sent from Spending.': 'Tu cuenta está congelada. No se puede enviar nada desde Spending.',
+  'This browser can’t show earlier transfers, so nothing can be sent from here.':
+    'Este navegador no puede mostrar las transferencias anteriores, así que desde aquí no se puede enviar nada.',
+  'The exchange isn’t reporting how much you can withdraw, so withdrawals are unavailable right now.':
+    'El exchange no informa cuánto puedes retirar, así que los retiros no están disponibles ahora.',
+  'Spending deposits and withdrawals are unavailable right now.': 'Los depósitos y retiros de Spending no están disponibles ahora.',
+  'Replaced by another transaction from your wallet, so it can’t go through any more. Do it again if you still want it.':
+    'Otra transacción de tu billetera la reemplazó, así que ya no puede completarse. Hazlo otra vez si aún lo quieres.',
+  'Wallet provider not reachable. Nothing was sent. Try again later.':
+    'No se puede conectar con el proveedor de la billetera. No se envió nada. Inténtalo más tarde.',
+  'Paste the recipient’s address.': 'Pega la dirección del destinatario.',
+  'Names can’t be looked up here. Paste the address.': 'Aquí no se pueden buscar nombres. Pega la dirección.',
+  'Not a valid address.': 'No es una dirección válida.',
+  'This address has a typo. Copy it again.': 'Esta dirección tiene un error. Cópiala otra vez.',
+  'Nobody owns this address. Anything sent there is lost.': 'Esta dirección no es de nadie. Lo que se envíe ahí se pierde.',
+  'New address. Type its last four characters.': 'Dirección nueva. Escribe sus últimos cuatro caracteres.',
+  'We couldn’t check whether you have sent to this address before. Check every character, then type the last four.':
+    'No pudimos comprobar si ya enviaste a esta dirección. Revisa cada carácter y luego escribe los últimos cuatro.',
+  'This is not {short}, which you sent to before. It only looks similar. Check every character.':
+    'Esta no es {short}, a la que ya enviaste. Solo se parece. Revisa cada carácter.',
+  'You sent the same a moment ago. Confirm that you want to send it again. Nothing was sent.':
+    'Enviaste lo mismo hace un momento. Confirma que quieres enviarlo otra vez. No se envió nada.',
+  '{words} Confirm this first. Nothing was sent.': '{words} Confirma esto primero. No se envió nada.',
+  'The payment is still pending at its old fee.': 'El pago sigue pendiente con su comisión anterior.',
+  'Your wallet has too little for a higher network fee. {AS_BEFORE}':
+    'Tu billetera tiene muy poco para una comisión de red más alta. {AS_BEFORE}',
+  'The network fee has risen above that. {AS_BEFORE} Try again in a moment.':
+    'La comisión de red subió por encima de eso. {AS_BEFORE} Inténtalo de nuevo en un momento.',
+  'It is already confirmed, or its fee can’t be raised now.': 'Ya está confirmado, o su comisión no se puede subir ahora.',
+  'The fee is now at most {shown} {coin}. Review it again.': 'La comisión es ahora de como máximo {shown} {coin}. Revísala otra vez.',
+  'No response to the higher fee yet. Only one of the two can go through.':
+    'Aún no hay respuesta a la comisión más alta. Solo uno de los dos puede completarse.',
+  'Requested from the exchange.': 'Solicitado al exchange.',
+  'Requested from Spending.': 'Solicitado a Spending.',
+  'Only the later one went out.': 'Solo salió el último.',
+  'Replaced by another payment.': 'Reemplazado por otro pago.',
+  'Not found on the network. If your wallet still shows it as pending, it can still go through.':
+    'No se encuentra en la red. Si tu billetera aún lo muestra pendiente, todavía puede completarse.',
+  'It is in your wallet. Sign again to send it on to trading.': 'Está en tu billetera. Firma otra vez para enviarlo a trading.',
+  'Sign in your wallet. Nothing sent yet.': 'Firma en tu billetera. Aún no se envió nada.',
+  'Confirm it’s you. Nothing sent yet.': 'Confirma que eres tú. Aún no se envió nada.',
+  'Confirm it’s you': 'Confirma que eres tú',
+  'You raised the network fee to at most {many}': 'Subiste la comisión de red a como máximo {many}',
+  'Your wallet signs again': 'Tu billetera firma otra vez',
+  'Then it is final': 'Luego es definitivo',
+  'Final on the network': 'Definitivo en la red',
+  '{stands} Nothing sent yet.': '{stands} Aún no se envió nada.',
+  'Waiting for your wallet to sign.': 'Esperando la firma de tu billetera.',
+  'Its outcome is unknown.': 'Su resultado es desconocido.',
+  'It is at the exchange’s address and can’t be returned.': 'Está en la dirección del exchange y no se puede devolver.',
+  'Orders can’t be sent from here. Nothing was sent.': 'Desde aquí no se pueden enviar órdenes. No se envió nada.',
+  'Open your wallet first to sign. Nothing was sent.': 'Abre primero tu billetera para firmar. No se envió nada.',
+  'This browser can’t save a record of transfers, so one could go out twice. Nothing was sent.':
+    'Este navegador no puede guardar un registro de las transferencias, así que una podría salir dos veces. No se envió nada.',
+  'Already being sent in another tab. Check there first.': 'Ya se está enviando en otra pestaña. Revisa ahí primero.',
+  'This transfer needs nothing from you.': 'Esta transferencia no necesita nada de ti.',
+  'The same transfer is still unconfirmed. It can’t be sent again until its status is known.':
+    'La misma transferencia sigue sin confirmar. No se puede enviar otra vez hasta que se conozca su estado.',
+  'The exchange can’t send to Spending right now. Withdraw to your wallet first, then move it to Spending.':
+    'El exchange no puede enviar a Spending ahora. Retira primero a tu billetera y luego muévelo a Spending.',
+  'Your Spending balance is lower than that now. Nothing was sent. Review it again.':
+    'Tu saldo de Spending es ahora menor. No se envió nada. Revísalo otra vez.',
+  'Until your identity is verified, you can withdraw only to your own wallet.':
+    'Hasta que se verifique tu identidad, solo puedes retirar a tu propia billetera.',
+  'Network fee unavailable right now. Nothing was sent. Try again in a moment.':
+    'La comisión de red no está disponible ahora. No se envió nada. Inténtalo de nuevo en un momento.',
+  'No response yet. We are checking with the exchange and won’t send it again.':
+    'Aún no hay respuesta. Lo estamos comprobando con el exchange y no lo enviaremos otra vez.',
+  'Replaced by another transaction from your wallet, so it can’t go through any more. Send it again if you still want it.':
+    'Otra transacción de tu billetera lo reemplazó, así que ya no puede completarse. Envíalo otra vez si aún lo quieres.',
+  'Failed on the network. The money is in your wallet. Only the network fee was spent.':
+    'Falló en la red. El dinero está en tu billetera. Solo se gastó la comisión de red.',
+  'Not found on the network. If your wallet still shows it as pending, it can still go through. Cancel it there before you send it again.':
+    'No se encuentra en la red. Si tu billetera aún lo muestra pendiente, todavía puede completarse. Cancélalo ahí antes de enviarlo otra vez.',
+  'Its outcome is unknown. Check your wallet’s balance before you send it again.':
+    'Su resultado es desconocido. Revisa el saldo de tu billetera antes de enviarlo otra vez.',
+  'You sent it twice, and only the later one went out.': 'Lo enviaste dos veces, y solo salió el último.',
+  'Not confirmed yet, and it can still go through. Anything else you send from this wallet replaces it: only one of the two can go through.':
+    'Aún sin confirmar, y todavía puede completarse. Cualquier otra cosa que envíes desde esta billetera lo reemplaza: solo uno de los dos puede completarse.',
+  'Not confirmed yet. It waits for an earlier transaction from this wallet and can still go through after it, so don’t send it again.':
+    'Aún sin confirmar. Espera a una transacción anterior de esta billetera y todavía puede completarse después, así que no lo envíes otra vez.',
+  'Nothing was sent. Review it again.': 'No se envió nada. Revísalo otra vez.',
+  'You switched accounts. {LOOK_AGAIN}': 'Cambiaste de cuenta. {LOOK_AGAIN}',
+  'The receiving account couldn’t be read. Nothing was sent. Try again in a moment.':
+    'No se pudo leer la cuenta que recibe. No se envió nada. Inténtalo de nuevo en un momento.',
+  'Rejected by the exchange.': 'Rechazado por el exchange.',
+  'Sending isn’t available in your region. Nothing was sent.': 'Enviar no está disponible en tu región. No se envió nada.',
+  'The terms for sending aren’t published, so nothing can be sent.':
+    'Las condiciones para enviar no están publicadas, así que no se puede enviar nada.',
+  'We couldn’t check whether you accepted the terms for sending. Nothing was sent. Try again in a moment.':
+    'No pudimos comprobar si aceptaste las condiciones para enviar. No se envió nada. Inténtalo de nuevo en un momento.',
+  'Below the exchange’s minimum deposit. Nothing was sent.': 'Por debajo del depósito mínimo del exchange. No se envió nada.',
+  'Not enough in your wallet. Nothing was sent.': 'No hay suficiente en tu billetera. No se envió nada.',
+  'Your wallet has nothing to pay the network fee. Nothing was sent.':
+    'Tu billetera no tiene nada para pagar la comisión de red. No se envió nada.',
+  'Your wallet has too little to pay the network fee. Nothing was sent.':
+    'Tu billetera tiene muy poco para pagar la comisión de red. No se envió nada.',
+  'Your wallet signs. We send it on {network} and pay the network fee':
+    'Tu billetera firma. Nosotros lo enviamos en {network} y pagamos la comisión de red',
+  'Confirm it’s you, if asked': 'Confirma que eres tú, si se te pide',
+  'Your wallet signs for {many}. {exchange} charges {many2} on top': 'Tu billetera firma por {many}. {exchange} cobra {many2} aparte',
+  'Too many decimal places for {coin}.': 'Demasiados decimales para {coin}.',
+  'Move {many} from your wallet to trading. {many2} arrives once the exchange detects it.':
+    'Mover {many} de tu billetera a trading. Llegan {many2} cuando el exchange lo detecte.',
+  'Move {many} from your wallet to trading. It arrives{about}.': 'Mover {many} de tu billetera a trading. Llega{about}.',
+  'Move {many} from your wallet to trading. It arrives once the exchange detects it.':
+    'Mover {many} de tu billetera a trading. Llega cuando el exchange lo detecte.',
+  'Your wallet allows Circle to take {many}, once': 'Tu billetera permite que Circle tome {many}, una vez',
+  'Circle transfers it for a fee of {many}': 'Circle lo transfiere por una comisión de {many}',
+  'Network fee about {roughly} {coin}': 'Comisión de red de unos {roughly} {coin}',
+  'Network fee about {roughly} {coin}, at most {shown}': 'Comisión de red de unos {roughly} {coin}, como máximo {shown}',
+  'This is the coin’s own contract address. Anything sent there is lost.':
+    'Esta es la dirección del contrato de la moneda. Lo que se envíe ahí se pierde.',
+  'Your wallet signs the terms. That moves nothing': 'Tu billetera firma las condiciones. Eso no mueve nada',
+  'It arrives at {short} once the network confirms it': 'Llega a {short} cuando la red lo confirme',
+  'It arrives at {short} once the network confirms it{OR_NEVER}': 'Llega a {short} cuando la red lo confirme{OR_NEVER}',
+  'Move {many} from your wallet to Spending. It can be spent once the network confirms it.':
+    'Mover {many} de tu billetera a Spending. Se puede gastar cuando la red lo confirme.',
+  'Your available Spending balance can’t be read right now. Nothing was sent. Try again in a moment.':
+    'Tu saldo disponible de Spending no se puede leer ahora. No se envió nada. Inténtalo de nuevo en un momento.',
+  'Move {what} from Spending to trading through your wallet. It arrives{about}.':
+    'Mover {what} de Spending a trading a través de tu billetera. Llega{about}.',
+  'Move {what} from Spending to trading through your wallet. It arrives once the exchange detects it.':
+    'Mover {what} de Spending a trading a través de tu billetera. Llega cuando el exchange lo detecte.',
+  'Your wallet signs to receive the money. That moves nothing yet': 'Tu billetera firma para recibir el dinero. Eso aún no mueve nada',
+  'Your wallet signs again and sends it on {network}': 'Tu billetera firma otra vez y lo envía en {network}',
+  'Cancelled. Nothing was sent.': 'Cancelado. No se envió nada.',
+  'These figures are over a minute old. Nothing was sent. Review it again.':
+    'Estas cifras tienen más de un minuto. No se envió nada. Revísalo otra vez.',
+  'You moved money after this review. Nothing was sent. Review it again.':
+    'Moviste dinero después de esta revisión. No se envió nada. Revísalo otra vez.',
+  'Replaced by a newer transfer.': 'Reemplazado por una transferencia más nueva.',
+  'There are terms to accept first. Nothing was sent. Review it again.':
+    'Primero hay condiciones que aceptar. No se envió nada. Revísalo otra vez.',
+  'Withdrawals need a passkey or an authenticator app, and you have neither yet. Add one first.':
+    'Los retiros necesitan una llave de acceso o una app de autenticación, y aún no tienes ninguna. Agrega una primero.',
+  'Wrong code. Enter the newest one.': 'Código incorrecto. Ingresa el más nuevo.',
+  'This withdrawal route has closed. {LOOK_AGAIN}': 'Esta vía de retiro se cerró. {LOOK_AGAIN}',
+  'The exchange didn’t pay it out. The money is in your trading account.':
+    'El exchange no lo pagó. El dinero está en tu cuenta de trading.',
+  'It was never sent. The money is in your trading account.': 'Nunca se envió. El dinero está en tu cuenta de trading.',
+  'It was requested at an exchange we no longer trade on. Its outcome can’t be checked.':
+    'Se solicitó en un exchange donde ya no operamos. Su resultado no se puede comprobar.',
+  'It was never sent. The money is in Spending.': 'Nunca se envió. El dinero está en Spending.',
+  'It arrives on {network} and isn’t real money. Make sure the recipient accepts {coin} there.':
+    'Llega a {network} y no es dinero real. Asegúrate de que el destinatario acepte {coin} ahí.',
+  'It arrives on {network}. Make sure the recipient accepts {coin} there.':
+    'Llega a {network}. Asegúrate de que el destinatario acepte {coin} ahí.',
+  'Spending’s fee isn’t known right now, so transfers are unavailable.':
+    'La comisión de Spending no se conoce ahora, así que las transferencias no están disponibles.',
+  '{exchange}’s fee isn’t known right now': 'La comisión de {exchange} no se conoce ahora',
+  '{exchange}’s fee isn’t known right now, so withdrawals are unavailable.':
+    'La comisión de {exchange} no se conoce ahora, así que los retiros no están disponibles.',
+  'Your wallet app doesn’t show {network}. The money arrives in your wallet, but the app won’t list it.':
+    'Tu app de billetera no muestra {network}. El dinero llega a tu billetera, pero la app no lo mostrará.',
+  'We pay the network fee': 'Nosotros pagamos la comisión de red',
+  'Network fee paid in {coin} from your wallet': 'Comisión de red pagada en {coin} desde tu billetera',
+  'Reserved for the network fee. The unused part stays in your wallet':
+    'Reservado para la comisión de red. Lo que no se use se queda en tu billetera',
+  'Your wallet needs some {coin} on {network} first for the network fee.':
+    'Tu billetera necesita primero algo de {coin} en {network} para la comisión de red.',
+  '{many} to Circle for the transfer. Network fee paid in {coin} from your wallet':
+    '{many} a Circle por la transferencia. Comisión de red pagada en {coin} desde tu billetera',
+  '{exchange} doesn’t credit or return deposits below {many}.': '{exchange} no acredita ni devuelve depósitos por debajo de {many}.',
+  'No Spending fee': 'Sin comisión de Spending',
+  'Still loading.': 'Aún cargando.',
+  'Only {asset} can be sent from {from}.': 'Desde {from} solo se puede enviar {asset}.',
+  'Only {asset} can move between {from} and {to}.': 'Entre {from} y {to} solo se puede mover {asset}.',
+  'The available amount or the fee isn’t known right now.': 'Ahora no se conoce el importe disponible o la comisión.',
+  'Nothing available in {from} right now.': 'Ahora no hay nada disponible en {from}.',
+  'Available in {from} now: {many}. {because}': 'Disponible en {from} ahora: {many}. {because}',
+  'Available in {from} now: {many}.': 'Disponible en {from} ahora: {many}.',
+  'Enter more than the fee of {many}.': 'Ingresa más que la comisión de {many}.',
+  'Minimum {many}. Less is not credited and not returned.': 'Mínimo {many}. Menos que eso no se acredita ni se devuelve.',
+  'This leaves less margin for your open positions, so they can be liquidated sooner.':
+    'Esto deja menos margen para tus posiciones abiertas, así que pueden liquidarse antes.',
+  'Available: {free} {quote}.': 'Disponible: {free} {quote}.',
+  'It arrives in trading. If it hasn’t arrived after ten minutes, it has expired': 'Llega a trading. Si no llegó en diez minutos, caducó',
+  'It arrives in Spending. If it hasn’t arrived after ten minutes, it has expired': 'Llega a Spending. Si no llegó en diez minutos, caducó',
+  'It arrives at {short} once the network confirms it. If it hasn’t arrived after ten minutes, it has expired':
+    'Llega a {short} cuando la red lo confirme. Si no llegó en diez minutos, caducó',
+  'Your wallet can confirm nothing more this month.': 'Tu billetera no puede confirmar nada más este mes.',
+  'It starts again on {day}.': 'Empieza de nuevo el {day}.',
+  'Permissions you set still expire on their end date, and your main key still stops protected money.':
+    'Los permisos que diste caducan en su fecha y tu clave principal aún detiene el dinero protegido.',
+  'Your wallet has confirmed all it can this month.': 'Tu billetera confirmó todo lo que puede este mes.',
+  'Cancelling an order and revoking a permission still work.': 'Aún puedes cancelar una orden y revocar un permiso.',
+  'An earlier transaction from your wallet is still pending.': 'Una transacción anterior de tu billetera sigue pendiente.',
+  'Nothing more was sent.': 'No se envió nada más.',
+  'Your transaction to {to} from {clock} is still pending.': 'Tu transacción a {to} de las {clock} sigue pendiente.',
+  'Press again to replace it with this one: only one of the two can go through.':
+    'Pulsa otra vez para reemplazarla con esta: solo una de las dos puede salir.',
+  'Try again now.': 'Inténtalo de nuevo ahora.',
+  'Your transaction to {to} from {clock} is pending.': 'Tu transacción a {to} de las {clock} está pendiente.',
+  'Nothing more is sent until it confirms, or until {clock}.': 'No se envía nada más hasta que se confirme, o hasta las {clock}.',
+  'We don’t know yet whether it went through: another transaction from your wallet uses its number.':
+    'Aún no sabemos si salió: otra transacción de tu billetera usa su número.',
+  'Check {address} in a block explorer before you send it again.':
+    'Revisa {address} en un explorador de bloques antes de enviarla otra vez.',
+  'You sent exactly this at {clock}, and it can still go through.': 'Enviaste exactamente esto a las {clock}, y aún puede salir.',
+  'Nothing more was sent, or it would go out twice.': 'No se envió nada más, para que no salga dos veces.',
+  'If it stays pending, send something else from this wallet first, then check here again.':
+    'Si sigue pendiente, envía primero otra cosa desde esta billetera y luego vuelve a mirar aquí.',
+  'You already sent exactly this.': 'Ya enviaste exactamente esto.',
+  'It is pending or just went through, so nothing more was sent.': 'Está pendiente o acaba de salir, así que no se envió nada más.',
+  'Check whether it arrived.': 'Comprueba si llegó.',
+  'To send the same again, press again in five minutes.': 'Para enviar lo mismo otra vez, pulsa de nuevo en cinco minutos.',
+  'Something changed since you pressed.': 'Algo cambió desde que pulsaste.',
+  'Press again.': 'Pulsa otra vez.',
+  'Above your daily limit.': 'Supera tu límite diario.',
+  '“What can leave” shows what is left of it.': '«Lo que puede salir» muestra lo que queda.',
+  'That passkey doesn’t open your wallet.': 'Esa llave de acceso no abre tu billetera.',
+  'If your device offers more than one, take the one called “wallet”.':
+    'Si tu dispositivo ofrece más de una, elige la que se llama «wallet».',
+  'We couldn’t check your daily limit, so nothing was sent.': 'No pudimos comprobar tu límite diario, así que no se envió nada.',
+  'Wallet provider not responding.': 'El proveedor de la billetera no responde.',
+  'If it isn’t on this device, press again and point the phone that has it at the code your browser shows.':
+    'Si no está en este dispositivo, pulsa otra vez y apunta el teléfono que la tiene al código que muestra tu navegador.',
+  'That device opens this wallet already.': 'Ese dispositivo ya abre esta billetera.',
+  'Too many requests to your wallet right now.': 'Demasiadas solicitudes a tu billetera ahora.',
+  'Try again in a minute.': 'Inténtalo de nuevo en un minuto.',
+  'Your wallet can’t send this.': 'Tu billetera no puede enviar esto.',
+  'Rejected by the network.': 'La red lo rechazó.',
+  'Another transaction from your wallet replaced this one, so it never went through.':
+    'Otra transacción de tu billetera reemplazó a esta, así que nunca salió.',
+  'Do it again if you still want it.': 'Hazlo otra vez si aún lo quieres.',
+  'Sign in again first.': 'Primero inicia sesión de nuevo.',
+  'The network fee just went up.': 'La comisión de la red acaba de subir.',
+  'This wallet sends test money only for now.': 'Por ahora esta billetera solo envía dinero de prueba.',
+  'Your wallet has too little ETH there for the network fee.': 'Tu billetera tiene muy poco ETH allí para la comisión de la red.',
+  'Add some, then press again.': 'Añade un poco y pulsa otra vez.',
+  'The signed transaction doesn’t match what you confirmed.': 'La transacción firmada no coincide con lo que confirmaste.',
+  'It arrives in about {n} minutes.': 'Llega en unos {n} minutos.',
+  'It arrives in about {n} seconds.': 'Llega en unos {n} segundos.',
+  '{what} is in your wallet.': '{what} en tu billetera.',
+  '{what} is in trading.': '{what} en trading.',
+  'Wallet provider not responding. Nothing was sent. Try again.':
+    'El proveedor de la billetera no responde. No se envió nada. Inténtalo de nuevo.',
+  'Move {amount} from your wallet to trading. It arrives in about {n} minutes.':
+    'Mover {amount} de tu billetera a trading. Llega en unos {n} minutos.',
+  'Move {amount} from your wallet to trading. It arrives in about {n} seconds.':
+    'Mover {amount} de tu billetera a trading. Llega en unos {n} segundos.',
+  'Fixed price': 'Precio fijo',
+  Trailing: 'Trailing',
+  'Distance above the low': 'Distancia sobre el mínimo',
+  'Distance below the high': 'Distancia bajo el máximo',
+  'Choose **Market**, or **Limit** to wait for a lower price.': 'Elige **Mercado**, o **Límite** para esperar un precio más bajo.',
+  'The deposit you signed is still unconfirmed at the exchange and may still arrive.':
+    'El depósito que firmaste sigue sin confirmarse en el exchange y aún puede llegar.',
+  'The permission you signed is still unconfirmed at the exchange and may still take effect.':
+    'El permiso que firmaste sigue sin confirmarse en el exchange y aún puede entrar en vigor.',
+  'Its account is empty.': 'Su cuenta está vacía.',
+  '{sum} is back in your trading account.': '{sum} están de vuelta en tu cuenta de trading.',
+  'The exchange can’t revoke its permission. Nothing here uses it, and it expires on its own.':
+    'El exchange no puede revocar su permiso. Aquí nada lo usa, y caduca solo.',
+  'Something went wrong. Check the status here before you press again.': 'Algo salió mal. Mira el estado aquí antes de pulsar otra vez.',
+  'Its position can’t be read right now': 'Su posición no se puede leer ahora',
+  'Its position can’t be read right now.': 'Su posición no se puede leer ahora.',
+  'Its permission ended, so it opens nothing until you renew it.': 'Su permiso terminó, así que no abre nada hasta que lo renueves.',
+  'Automated.': 'Automática.',
+  'Stopped.': 'Detenida.',
+  'Ended.': 'Terminada.',
+  'Its last order is still unconfirmed': 'Su última orden sigue sin confirmar',
+  'Its last order is still unconfirmed.': 'Su última orden sigue sin confirmar.',
+  'Still closing its position': 'Aún está cerrando su posición',
+  'Still closing its position.': 'Aún está cerrando su posición.',
+  'Its position can’t be read right now, and only your wallet can close that':
+    'Su posición no se puede leer ahora, y solo tu billetera puede cerrarla',
+  'Holds {has}, and only your wallet can close that': 'Tiene {has}, y solo tu billetera puede cerrarlo',
+  'Holds {has}': 'Tiene {has}',
+  'The last order of your idea is still unconfirmed.': 'La última orden de tu idea sigue sin confirmar.',
+  'The last order of your copied trader is still unconfirmed.': 'La última orden de tu trader copiado sigue sin confirmar.',
+  'The last order of “{name}” is still unconfirmed.': 'La última orden de «{name}» sigue sin confirmar.',
+  'The position of your idea can’t be read right now.': 'La posición de tu idea no se puede leer ahora.',
+  'The position of your copied trader can’t be read right now.': 'La posición de tu trader copiado no se puede leer ahora.',
+  'The position of “{name}” can’t be read right now.': 'La posición de «{name}» no se puede leer ahora.',
+  'Automated trading': 'Trading automático',
+  'Automated trading can’t be read right now.': 'El trading automático no se puede leer ahora.',
+  'It only warns about your own trades. Automated trading ends with it.':
+    'Solo avisa de tus propias operaciones. El trading automático termina con él.',
+  'You already started this idea in another tab or on another device.': 'Ya empezaste esta idea en otra pestaña o en otro dispositivo.',
+  'It is trading.': 'Está operando.',
+  'It is waiting for your wallet.': 'Está esperando a tu billetera.',
+  'Nothing more was started.': 'No se empezó nada más.',
+  'Nothing was started.': 'No se empezó nada.',
+  'Limits and end time were set in Your AI.': 'Los límites y la hora final se fijaron en Tu IA.',
+  'If you can’t continue there, choose “Take it back” beside the test in Lab.':
+    'Si no puedes continuar allí, elige «Retirarla» junto a la prueba en el laboratorio.',
+  'We can’t check right now whether this idea is already trading.': 'Ahora no podemos comprobar si esta idea ya está operando.',
+  'Already started in another tab, so nothing more was started.': 'Ya se empezó en otra pestaña, así que no se empezó nada más.',
+  'It shows here with the amounts from there.': 'Aquí aparece con los importes de allí.',
+  'Continue with that one.': 'Continúa con esa.',
+  'Start it again from its backtest.': 'Empiézala otra vez desde su prueba.',
+  'No response, so we can’t confirm that it stopped.': 'Sin respuesta, así que no podemos confirmar que se detuvo.',
+  'Exchange not responding.': 'El exchange no responde.',
+  'Its last order is still being confirmed.': 'Su última orden aún se está confirmando.',
+  'Nothing was signed.': 'No se firmó nada.',
+  'Press again in a moment.': 'Pulsa otra vez en un momento.',
+  'Part of its position is still open.': 'Parte de su posición sigue abierta.',
+  'The exchange rejected that signature.': 'El exchange rechazó esa firma.',
+  'Press again for a new one.': 'Pulsa otra vez para una nueva.',
+  'The signature request doesn’t match what you were shown.': 'La solicitud de firma no coincide con lo que se te mostró.',
+  'This would move real money, and automated trading isn’t available with real money.':
+    'Esto movería dinero real, y el trading automático no está disponible con dinero real.',
+  'This is for a different wallet.': 'Esto es para otra billetera.',
+  'Open that one first.': 'Abre primero esa.',
+  'Automated trading isn’t available here yet.': 'El trading automático aún no está disponible aquí.',
+  'Already started with other numbers.': 'Ya se empezó con otros números.',
+  'One of these numbers isn’t valid.': 'Uno de estos números no es válido.',
+  'Check them again.': 'Revísalos otra vez.',
+  'That trade size is above the maximum here.': 'Ese tamaño de operación supera el máximo de aquí.',
+  'Something is still open, closing or unconfirmed at the exchange.': 'Algo sigue abierto, cerrándose o sin confirmar en el exchange.',
+  'That backtest left out a cost every real trade pays.': 'Esa prueba no contó un costo que toda operación real paga.',
+  'Run it again first.': 'Repítela primero.',
+  'It made no trades in its backtest, so there is no result to go by.':
+    'En su prueba no hizo ninguna operación, así que no hay resultado en que basarse.',
+  'Choose the timeframe and the trade size first.': 'Elige primero la temporalidad y el tamaño de la operación.',
+  'This differs from what was tested.': 'Esto no es lo que se probó.',
+  'Backtest exactly this first.': 'Prueba primero exactamente esto.',
+  'This backtest isn’t reliable, so it can’t start automated trading.':
+    'Esta prueba no es fiable, así que no puede iniciar trading automático.',
+  'That backtest used simulated prices, so it can’t start automated trading.':
+    'Esa prueba usó precios simulados, así que no puede iniciar trading automático.',
+  'Run it on real prices first.': 'Hazla primero con precios reales.',
+  'That backtest has no result yet.': 'Esa prueba aún no tiene resultado.',
+  'The backtest can’t be read right now.': 'La prueba no se puede leer ahora.',
+  'This start has ended without a trade.': 'Este inicio terminó sin ninguna operación.',
+  'Start it again.': 'Empiézala otra vez.',
+  'It has ended or was never recorded here.': 'Terminó o nunca se registró aquí.',
+  'Press again to start a new one.': 'Pulsa otra vez para empezar una nueva.',
+  'What you accepted can’t be read right now.': 'Lo que aceptaste no se puede leer ahora.',
+  'No response.': 'Sin respuesta.',
+  'Press again: it continues where it was, and nothing happens twice.': 'Pulsa otra vez: continúa donde estaba, y nada ocurre dos veces.',
+  'Something may still be trading.': 'Puede que algo siga operando.',
+  'Rejected.': 'Rechazado.',
+  'The reason given: {reason}': 'El motivo indicado: {reason}',
+  'Your account is frozen, so automated trading is off.': 'Tu cuenta está congelada, así que el trading automático está apagado.',
+  'Unfreeze it in your account.': 'Descongélala en tu cuenta.',
+  'Paused by INTAFACED, so it can’t trade.': 'INTAFACED la pausó, así que no puede operar.',
+  'Once that is resolved, continue from here or take it back.': 'Cuando se resuelva, continúa desde aquí o retírala.',
+  'Automated trading at the exchange': 'Trading automático en el exchange',
+  'Orders in your own wallet': 'Órdenes en tu propia billetera',
+  'Another tab is starting it right now.': 'Otra pestaña la está empezando ahora.',
+  'Nothing was started here.': 'Aquí no se empezó nada.',
+  'Continue there, or close that tab first.': 'Continúa allí o cierra primero esa pestaña.',
+  'Already ended.': 'Ya terminó.',
+  'Close open positions and cancel open orders first.': 'Primero cierra las posiciones abiertas y cancela las órdenes abiertas.',
+  'Then you can archive this account.': 'Luego puedes archivar esta cuenta.',
+  'A transfer to or from this account is pending.': 'Hay una transferencia pendiente de o hacia esta cuenta.',
+  'Once it arrives, you can archive it.': 'Cuando llegue, podrás archivarla.',
+  'This account still has a loan.': 'Esta cuenta aún tiene un préstamo.',
+  'Repay it first, then archive the account.': 'Devuélvelo primero y luego archiva la cuenta.',
+  'Automation is still active here: a stop on a coin, a split order, a recurring buy or an agent.':
+    'Aquí sigue activo algo automático: un stop sobre una moneda, una orden dividida, una compra periódica o un agente.',
+  'End it first, then archive this account.': 'Termínalo primero y luego archiva esta cuenta.',
+  'Your last deposit is still unconfirmed by your wallet.': 'Tu billetera aún no confirma tu último depósito.',
+  'Once it is, you can archive this account.': 'Cuando lo haga, podrás archivar esta cuenta.',
+  'Nothing has changed.': 'No cambió nada.',
+  'Nothing was tested.': 'No se probó nada.',
+  'No price history for this coin on that timeframe.': 'No hay historial de precios de esta moneda en esa temporalidad.',
+  'This backtest is already running.': 'Esta prueba ya está en marcha.',
+  'The result appears in your ideas.': 'El resultado aparece en tus ideas.',
+  'Couldn’t read that.': 'No se pudo leer.',
+  'Try other words.': 'Prueba con otras palabras.',
+  'Something is missing.': 'Falta algo.',
+  'Two of these rules conflict.': 'Dos de estas reglas se contradicen.',
+  'That number doesn’t work here.': 'Ese número no sirve aquí.',
+  'Choose another.': 'Elige otro.',
+  'The idea changed in the meantime.': 'La idea cambió mientras tanto.',
+  'Review it again, then test it.': 'Revísala otra vez y luego pruébala.',
+  'Coin not found.': 'Moneda no encontrada.',
+  'The idea and the backtest use different coins.': 'La idea y la prueba usan monedas distintas.',
+  'Choose one.': 'Elige una.',
+  'A position in this coin can be liquidated before this stop is reached.':
+    'Una posición en esta moneda puede liquidarse antes de llegar a este stop.',
+  'Set a closer stop.': 'Pon un stop más cercano.',
+  'This period can’t be tested.': 'Este período no se puede probar.',
+  'Not enough price history for this coin.': 'No hay suficiente historial de precios de esta moneda.',
+  'No price history that far back.': 'No hay historial de precios tan atrás.',
+  'Price data for this period is incomplete, so the result would be wrong.':
+    'Los precios de este período están incompletos, así que el resultado sería falso.',
+  'Price history can’t be read right now.': 'El historial de precios no se puede leer ahora.',
+  'Price history is inconsistent right now.': 'El historial de precios tiene contradicciones ahora.',
+  'The latest prices haven’t arrived yet.': 'Los últimos precios aún no llegaron.',
+  'Try again in a few minutes.': 'Inténtalo de nuevo en unos minutos.',
+  'Loading price history for this coin.': 'Cargando el historial de precios de esta moneda.',
+  'You have already seen results for some of these days, so a final check on them would prove nothing.':
+    'Ya viste resultados de algunos de estos días, así que una prueba final con ellos no demostraría nada.',
+  'Some of these days are reserved for another idea’s final check.':
+    'Algunos de estos días están reservados para la prueba final de otra idea.',
+  'Final check already used. It works only once per idea.': 'La prueba final ya se usó. Solo sirve una vez por idea.',
+  'No final check: no days were reserved for this idea.': 'Sin prueba final: no se reservaron días para esta idea.',
+  'Run the backtest first, then the final check.': 'Haz primero la prueba y luego la prueba final.',
+  'One of the costs isn’t known, and without it the result would look too good.':
+    'No se conoce uno de los costos, y sin él el resultado parecería demasiado bueno.',
+  'INTAFACED’s fee isn’t set yet, and without it the result would look too good.':
+    'La comisión de INTAFACED aún no está fijada, y sin ella el resultado parecería demasiado bueno.',
+  'The code failed while running.': 'El código falló al ejecutarse.',
+  'No result.': 'Sin resultado.',
+  'The code is too long.': 'El código es demasiado largo.',
+  'Shorten it.': 'Acórtalo.',
+  'A number in it is too large.': 'Contiene un número demasiado grande.',
+  'Two backtests are already running.': 'Ya hay dos pruebas en marcha.',
+  'Wait for one to finish, then try again.': 'Espera a que termine una e inténtalo de nuevo.',
+  'Hourly limit reached.': 'Límite por hora alcanzado.',
+  'You can continue at {clock}.': 'Puedes continuar a las {clock}.',
+  'Backtesting isn’t responding.': 'Las pruebas no responden.',
+  'Everything else works.': 'Todo lo demás funciona.',
+  'The result didn’t arrive.': 'El resultado no llegó.',
+  'Press again to get it.': 'Pulsa otra vez para recibirlo.',
+  'That doesn’t count as another try.': 'Eso no cuenta como otro intento.',
+  'If the idea is no longer in your list, it was deleted.': 'Si la idea ya no está en tu lista, se borró.',
+  'Enter the idea again there.': 'Escribe allí la idea otra vez.',
+  'The backtest failed on our side.': 'La prueba falló de nuestro lado.',
+  'It doesn’t count as a try.': 'No cuenta como intento.',
+  'Something went wrong.': 'Algo salió mal.',
+  'Try again.': 'Inténtalo de nuevo.',
+  'Backtesting is unavailable until then.': 'Hasta entonces no se puede probar.',
+  'This coin’s spread isn’t known right now, so the backtest wouldn’t be accurate.':
+    'Ahora no se conoce el spread de esta moneda, así que la prueba no sería exacta.',
+  'Its balance can’t be read right now.': 'Su saldo no se puede leer ahora.',
+  '{cash} is still in its account.': '{cash} siguen en su cuenta.',
+  'Its last order is still unconfirmed and may still open a position.':
+    'Su última orden sigue sin confirmar y aún puede abrir una posición.',
+  'Its position is still being closed.': 'Su posición aún se está cerrando.',
+  'It still holds {has}, and only your wallet can close that.': 'Aún tiene {has}, y solo tu billetera puede cerrarlo.',
+  'It still holds {has}.': 'Aún tiene {has}.',
+  'Close its position and withdraw its balance': 'Cerrar su posición y retirar su saldo',
+  'Withdraw its balance': 'Retirar su saldo',
+  'Withdraw its {cash}': 'Retirar sus {cash}',
+  '“{name}” on {coin} ended.': '«{name}» en {coin} terminó.',
+  '“{name}” ended.': '«{name}» terminó.',
+  'Automate anyway': 'Automatizar de todos modos',
+  'Automate this idea': 'Automatizar esta idea',
+  'Setup isn’t finished.': 'La configuración no está terminada.',
+  'It isn’t trading yet.': 'Aún no opera.',
+  'It lost money in its backtest.': 'Perdió dinero en su prueba.',
+  'It failed its final check.': 'Falló su prueba final.',
+  'You have to accept that first.': 'Primero tienes que aceptarlo.',
+  'You set its balance and its loss limits.': 'Tú fijas su saldo y sus límites de pérdida.',
+  'The final check is still unused and would tell you more first.': 'La prueba final sigue sin usarse y antes te diría más.',
+  'Its final check is lost, so its result on unseen days is unknown.':
+    'Su prueba final se perdió, así que no se conoce su resultado en días no vistos.',
+  'You didn’t set this, so the backtest used its own size.': 'No lo fijaste, así que la prueba usó su propio tamaño.',
+  'At this loss it stops for good, not only for that day.': 'Con esta pérdida se detiene para siempre, no solo ese día.',
+  'At this loss it also stops for good.': 'Con esta pérdida también se detiene para siempre.',
+  'This idea is already trading.': 'Esta idea ya está operando.',
+  'This idea is already trading since {day}.': 'Esta idea ya opera desde el {day}.',
+  'Already started, and waiting for your wallet.': 'Ya empezó, y espera a tu billetera.',
+  'What your wallet signs': 'Lo que firma tu billetera',
+  'Completed signatures aren’t asked for again.': 'Las firmas ya hechas no se piden otra vez.',
+  'The amounts can no longer change.': 'Los importes ya no pueden cambiar.',
+  'Its permission is over, so at these it closes nothing until you renew it.':
+    'Su permiso terminó, así que con estos límites no cierra nada hasta que lo renueves.',
+  'At either limit it closes its position and stops for good.':
+    'Con cualquiera de los dos límites cierra su posición y se detiene para siempre.',
+  'Its permission is over, so at these it closes nothing until you renew it. It has':
+    'Su permiso terminó, así que con estos límites no cierra nada hasta que lo renueves. Ha',
+  'At either limit it closes its position and stops for good. It has':
+    'Con cualquiera de los dos límites cierra su posición y se detiene para siempre. Ha',
+  'None. It took every signal.': 'Ninguna. Tomó todas las señales.',
+  'Revoke its permission': 'Revocar su permiso',
+  'Automated since {day}': 'Automática desde el {day}',
+  'Stopped, still closing': 'Detenida, aún cerrando',
+  'Stopped, last order still unconfirmed': 'Detenida, última orden sin confirmar',
+  'Taken back, signature still unconfirmed': 'Retirada, firma sin confirmar',
+  'taken back, signature still unconfirmed': 'retirada, firma sin confirmar',
+  'Checking everything that can trade for you.': 'Comprobando todo lo que puede operar por ti.',
+  'What remains fills once its price is reached.': 'Lo que queda se ejecuta cuando llegue su precio.',
+  'Cancel it in Money, under “From your wallet”.': 'Cancélalo en Dinero, en «Desde tu billetera».',
+  'No automated trades or payments.': 'Sin operaciones ni pagos automáticos.',
+  'The trading permission has ended, so nobody can close it for you until you sign once.':
+    'El permiso para operar terminó, así que nadie puede cerrarla por ti hasta que firmes una vez.',
+  'A stop loss at the exchange still works.': 'Un stop loss en el exchange sigue funcionando.',
+  'Recurring payments can’t be checked right now.': 'Los pagos periódicos no se pueden comprobar ahora.',
+  'Everything we can stop has stopped.': 'Todo lo que podemos detener está detenido.',
+  'The rest is in your own wallet, and only that wallet can end it.':
+    'Lo demás está en tu propia billetera, y solo esa billetera puede terminarlo.',
+  'Its balance and its permission at the exchange can’t be read right now.':
+    'Su saldo y su permiso en el exchange no se pueden leer ahora.',
+  'Some of it couldn’t be read and may still be trading.': 'Una parte no se pudo leer y puede seguir operando.',
+  'One press stops everything we can stop, for good.': 'Una pulsación detiene para siempre todo lo que podemos detener.',
+  'Nothing restarts on its own.': 'Nada vuelve a empezar solo.',
+  'It opens nothing more.': 'Ya no abre nada más.',
+  'The last position is still closing.': 'La última posición aún se está cerrando.',
+  'Close “{name}” with your wallet and withdraw its balance': 'Cerrar «{name}» con tu billetera y retirar su saldo',
+  'Close it with your wallet and withdraw its balance': 'Cerrarla con tu billetera y retirar su saldo',
+  'It buys automatically at the exchange.': 'Compra automáticamente en el exchange.',
+  'Only this wallet’s signature ends it.': 'Solo la firma de esta billetera la termina.',
+  'It buys automatically, and only that wallet’s signature ends it.':
+    'Compra automáticamente, y solo la firma de esa billetera la termina.',
+  'Open that wallet here, then press again.': 'Abre esa billetera aquí y pulsa otra vez.',
+  'This idea is already running.': 'Esta idea ya está en marcha.',
+  'Confirm that you want another one.': 'Confirma que quieres otra.',
+  'These trades are far larger than in its backtest.': 'Estas operaciones son mucho mayores que en su prueba.',
+  'There is a new warning about this backtest.': 'Hay un aviso nuevo sobre esta prueba.',
+  'Accept that first.': 'Acéptalo primero.',
+  'Nothing more was signed.': 'No se firmó nada más.',
+  'Signed. Waiting for network confirmation.': 'Firmado. Esperando la confirmación de la red.',
+  'Trading again, with the same amounts as before.': 'Opera otra vez, con los mismos importes que antes.',
+  'Continues with the same amounts as before.': 'Continúa con los mismos importes que antes.',
+  'These prices are simulated, so this can’t start automated trading.':
+    'Estos precios son simulados, así que esto no puede iniciar trading automático.',
+  'Its backtest left out real trading costs, so it can’t trade automatically.':
+    'Su prueba no contó costos reales, así que no puede operar automáticamente.',
+  'It made no trades in its backtest, so there is nothing to automate.':
+    'No hizo ninguna operación en su prueba, así que no hay nada que automatizar.',
+  'I understand it lost money': 'Entiendo que perdió dinero',
+  'I understand it failed the final check': 'Entiendo que falló la prueba final',
+  'I understand it is fragile': 'Entiendo que es frágil',
+  'I understand there are too few trades to judge': 'Entiendo que hay muy pocas operaciones para juzgar',
+  'I understand the result is unknown': 'Entiendo que no se conoce el resultado',
+  'I understand this may be luck': 'Entiendo que puede ser suerte',
+  'It failed on days it had never seen.': 'Falló en días que nunca había visto.',
+  'Daily loss limit': 'Límite de pérdida diaria',
+  'Total loss limit': 'Límite de pérdida total',
+  'Accept the backtest’s warnings first.': 'Acepta primero los avisos de la prueba.',
+  'Enter all four amounts.': 'Escribe los cuatro importes.',
+  'Choose how often it checks the price.': 'Elige cada cuánto mira el precio.',
+  'Confirm trades that large.': 'Confirma operaciones tan grandes.',
+  'A separate account, apart from your money': 'Una cuenta separada, aparte de tu dinero',
+  'Our usual fee on its trades': 'Nuestra comisión habitual en sus operaciones',
+  'It can trade there for up to 90 days and can never withdraw': 'Puede operar allí hasta 90 días y nunca puede retirar',
+  'Open trades, here and in the backtest, count only in the last row.':
+    'Las operaciones abiertas, aquí y en la prueba, solo cuentan en la última fila.',
+  'The open trade counts only in the last row.': 'La operación abierta solo cuenta en la última fila.',
+  'The backtest ended with an open trade. It counts only in the last row.':
+    'La prueba terminó con una operación abierta. Solo cuenta en la última fila.',
+  'None of the {n} trades in its backtest lost, so it doesn’t show a losing streak.':
+    'Ninguna de las {n} operaciones de su prueba perdió, así que no muestra una racha de pérdidas.',
+  'One can still come.': 'Aún puede llegar una.',
+  'No trade in the backtest closed by its rule, so there is nothing to compare with.':
+    'Ninguna operación de la prueba cerró por su regla, así que no hay con qué comparar.',
+  'Your account was frozen, so it ended before it started.': 'Tu cuenta estaba congelada, así que terminó antes de empezar.',
+  'Your account was frozen, so it can’t trade any more.': 'Tu cuenta se congeló, así que ya no puede operar.',
+  'Your account was frozen, so it stopped.': 'Tu cuenta se congeló, así que se detuvo.',
+  'Its position stays open.': 'Su posición sigue abierta.',
+  'The exchange rejected its deposit, so it never started.': 'El exchange rechazó su depósito, así que nunca empezó.',
+  'Checking now.': 'Comprobando ahora.',
+  'Closed its trade by rule.': 'Cerró su operación por su regla.',
+  'Checked once.': 'Comprobó una vez.',
+  'No signal.': 'Sin señal.',
+  '{cash} is still in its account': '{cash} siguen en su cuenta',
+  'closing its position': 'cerrando su posición',
+  'closing their positions': 'cerrando sus posiciones',
+  'not yet confirmed whether it stopped': 'aún sin confirmar si se detuvo',
+  'not yet confirmed whether all of them stopped': 'aún sin confirmar si todas se detuvieron',
+  'trades automatically': 'opera automáticamente',
+  'trade automatically': 'operan automáticamente',
+  'stopped, closing {has}': 'detenida, cerrando {has}',
+  'stopped, closing its position': 'detenida, cerrando su posición',
+  'stopped, still holds its trade': 'detenida, aún tiene su operación',
+  'stopped, still holds {has}': 'detenida, aún tiene {has}',
+  'opens nothing until you renew it, and holds nothing': 'no abre nada hasta que lo renueves, y no tiene nada',
+  'opens nothing until you renew it, and holds {has}': 'no abre nada hasta que lo renueves, y tiene {has}',
+  'opens nothing until you renew it': 'no abre nada hasta que lo renueves',
+  'trades automatically, and holds nothing': 'opera automáticamente, y no tiene nada',
+  'trades automatically, and holds {has}': 'opera automáticamente, y tiene {has}',
+  'Automated trading is off, except what stays below.': 'El trading automático está apagado, salvo lo que queda abajo.',
+  'Automated trading is off.': 'El trading automático está apagado.',
+  'One automation still active.': 'Queda una automatización activa.',
+  '{n} automations still active.': 'Quedan {n} automatizaciones activas.',
+  'Something you signed is still unconfirmed.': 'Algo que firmaste sigue sin confirmar.',
+  'One order is still unconfirmed.': 'Una orden sigue sin confirmar.',
+  'You signed it before taking it back, so the deposit may still arrive.':
+    'La firmaste antes de retirarla, así que el depósito aún puede llegar.',
+  'It doesn’t trade, and it stays listed here until that is resolved.': 'No opera, y sigue en esta lista hasta que se resuelva.',
+  'That order was sent before it stopped.': 'Esa orden se envió antes de que se detuviera.',
+  'Whatever it still opens is closed at once.': 'Lo que aún abra se cierra de inmediato.',
+  'That order was sent before it stopped, so it may still open something, and that would stay open.':
+    'Esa orden se envió antes de que se detuviera, así que aún puede abrir algo, y eso quedaría abierto.',
+  'One press closes it too.': 'Una pulsación también lo cierra.',
+  'That order was sent before it stopped, so it may still go through.':
+    'Esa orden se envió antes de que se detuviera, así que aún puede ejecutarse.',
+  'Recurring payments continue, and payments you signed for later still go out.':
+    'Los pagos periódicos continúan, y los pagos que firmaste para después aún salen.',
+  'Payments you signed for later still go out.': 'Los pagos que firmaste para después aún salen.',
+  'A recurring payment continues.': 'Un pago periódico continúa.',
+  'Recurring payments continue.': 'Los pagos periódicos continúan.',
+  'Or pick one of these.': 'O elige una de estas.',
+  'None matches your text exactly.': 'Ninguna coincide exactamente con tu texto.',
+  'You didn’t set this, so the Lab filled it in.': 'No lo fijaste, así que lo completó el laboratorio.',
+  'Is it right?': '¿Es correcto?',
+  'Checks the price every': 'Mira el precio cada',
+  'Longest drawdown': 'Caída más larga',
+  'Longest losing streak': 'Racha de pérdidas más larga',
+  'One trade stopped out': 'Una operación cerrada por el stop',
+  'If price gaps to 5× the stop distance': 'Si el precio salta a 5× la distancia del stop',
+  'Skipped entries': 'Entradas omitidas',
+  'These days are still unseen.': 'Estos días siguen sin verse.',
+  'Save them for a version that makes money.': 'Guárdalos para una versión que gane dinero.',
+  'They show whether it works on new data.': 'Muestran si funciona con datos nuevos.',
+  'Sign in to keep every idea you test here, with its number of tries.':
+    'Inicia sesión para guardar cada idea que pruebes aquí, con su número de intentos.',
+  'An idea that only works on one coin may be overfitted.': 'Una idea que solo funciona en una moneda puede estar sobreajustada.',
+  'Press a coin to test it there.': 'Pulsa una moneda para probarla allí.',
+  'Test on another coin': 'Probar en otra moneda',
+  'Not reliable': 'No es fiable',
+  'It lost money': 'Perdió dinero',
+  'It may be luck': 'Puede ser suerte',
+  'It was tested with lower costs than real ones.': 'Se probó con costos menores que los reales.',
+  'A real account would have done worse.': 'A una cuenta real le habría ido peor.',
+  'No verdict yet.': 'Aún sin veredicto.',
+  'Only {trades}: too few to rule out luck.': 'Solo {trades}: muy pocas para descartar la suerte.',
+  'Only {trades}: too few to rule out bad luck.': 'Solo {trades}: muy pocas para descartar la mala suerte.',
+  'Before costs it lost {cash}.': 'Antes de costos perdió {cash}.',
+  'Before costs it made {cash}.': 'Antes de costos ganó {cash}.',
+  'Before costs it made nothing.': 'Antes de costos no ganó nada.',
+  'Funding paid it more than all its costs.': 'El funding le pagó más que todos sus costos.',
+  'Costs took {cash}.': 'Los costos se llevaron {cash}.',
+  'Costs took another {cash}.': 'Los costos se llevaron otros {cash}.',
+  'Not enough data: only {days}.': 'Faltan datos: solo {days}.',
+  'Unknown, because some of its trades never happened.': 'No se sabe, porque algunas de sus operaciones nunca ocurrieron.',
+  'Unknown, because its balance ran out.': 'No se sabe, porque se quedó sin saldo.',
+  'It had no drawdown.': 'No tuvo caída.',
+  'Max drawdown {pct}.': 'Caída máxima: {pct}.',
+  'Max drawdown {pct}, not recovered for {time}.': 'Caída máxima: {pct}, sin recuperarse en {time}.',
+  'Longest recovery {time}.': 'Recuperación más larga: {time}.',
+  'No day ever fell below its opening balance.': 'Ningún día bajó de su saldo inicial.',
+  'Unknown so far.': 'Aún no se sabe.',
+  'Not checked yet.': 'Aún sin comprobar.',
+  '{days} are reserved for one final check.': '{days} están reservados para una prueba final.',
+  '{days} are reserved.': '{days} están reservados.',
+  'First try on this coin.': 'Primer intento en esta moneda.',
+  'Your try number {n} on this coin.': 'Tu intento número {n} en esta moneda.',
+  'More tries make a lucky result more likely.': 'Más intentos hacen más probable un resultado por suerte.',
+  'Order delay': 'Retraso de la orden',
+  'The same trades at random moments never did as well, in {n} plays.':
+    'Las mismas operaciones en momentos al azar nunca lo hicieron tan bien, en {n} intentos.',
+  'The same trades at random moments did at least as well once out of {n}.':
+    'Las mismas operaciones en momentos al azar lo hicieron al menos igual de bien una vez de {n}.',
+  'The same trades at random moments did at least as well {times} times out of {n}.':
+    'Las mismas operaciones en momentos al azar lo hicieron al menos igual de bien {times} veces de {n}.',
+  'Its entries were no better than random.': 'Sus entradas no fueron mejores que al azar.',
+  'Luck is unlikely, but that is no proof that it works.': 'La suerte es poco probable, pero eso no prueba que funcione.',
+  'Small changes break it.': 'Pequeños cambios la rompen.',
+  'Real trading costs': 'Costos reales de operar',
+  'No look-ahead': 'Sin mirar al futuro',
+  'Same result twice': 'Mismo resultado dos veces',
+  'Adjusted for your tries': 'Ajustado por tus intentos',
+  'Against random entries': 'Frente a entradas al azar',
+  'With slightly different numbers': 'Con cifras algo distintas',
+  'With slightly different prices': 'Con precios algo distintos',
+  'Against buy and hold': 'Frente a comprar y mantener',
+  'Order size against volume': 'Tamaño de la orden frente al volumen',
+  'Margin behind each trade': 'Margen detrás de cada operación',
+  'No past prices in the code': 'Sin precios pasados en el código',
+  'Check on unseen days': 'Comprobación en días no vistos',
+  'Your idea continues.': 'Tu idea continúa.',
+  'Your copied trader continues.': 'Tu trader copiado continúa.',
+  'Your idea is stopped, but its last order is still unconfirmed.': 'Tu idea está detenida, pero su última orden sigue sin confirmar.',
+  'Your copied trader is stopped, but its last order is still unconfirmed.':
+    'Tu trader copiado está detenido, pero su última orden sigue sin confirmar.',
+  'Your idea opens nothing until you renew it.': 'Tu idea no abre nada hasta que la renueves.',
+  'Your copied trader opens nothing until you renew it.': 'Tu trader copiado no abre nada hasta que lo renueves.',
+  'Your idea is stopped and still closing its position.': 'Tu idea está detenida y aún cierra su posición.',
+  'Your copied trader is stopped and still closing its position.': 'Tu trader copiado está detenido y aún cierra su posición.',
+  'On {day} it was down {dollars}, or {pct}, in one day.': 'El {day} perdió {dollars}, o {pct}, en un día.',
+  'On {day} it was down {dollars}, or {pct}, in one day. It had no drawdown.':
+    'El {day} perdió {dollars}, o {pct}, en un día. No tuvo caída.',
+  'On {day} it was down {dollars}, or {pct}, in one day. Max drawdown {pct2}.':
+    'El {day} perdió {dollars}, o {pct}, en un día. Caída máxima: {pct2}.',
+  'On {day} it was down {dollars}, or {pct}, in one day. Max drawdown {pct2}. Longest recovery {time}.':
+    'El {day} perdió {dollars}, o {pct}, en un día. Caída máxima: {pct2}. Recuperación más larga: {time}.',
+  'On {day} it was down {dollars}, or {pct}, in one day. Max drawdown {pct2}, not recovered for {time}.':
+    'El {day} perdió {dollars}, o {pct}, en un día. Caída máxima: {pct2}, sin recuperarse en {time}.',
+  'A second one trades alongside it with its own money.': 'Una segunda opera a su lado con su propio dinero.',
+  'Your idea opens nothing before {clock} either, and continues automatically after that.':
+    'Tu idea tampoco abre nada antes de las {clock}, y después continúa automáticamente.',
+  'From now, your {coin} can lose about {cash} at its stop loss, without automated trading':
+    'Desde ahora, tu {coin} puede perder unos {cash} en su stop loss, sin contar el trading automático',
+  'From now, your {coin} can lose about {cash} at its stop loss, without your idea':
+    'Desde ahora, tu {coin} puede perder unos {cash} en su stop loss, sin contar tu idea',
+  'From now, {n} of your {all} trades can lose about {cash} at their stop losses, without automated trading':
+    'Desde ahora, {n} de tus {all} operaciones pueden perder unos {cash} en sus stop losses, sin contar el trading automático',
+  'From now, your trades can lose about {cash} at their stop losses, without automated trading':
+    'Desde ahora, tus operaciones pueden perder unos {cash} en sus stop losses, sin contar el trading automático',
+  'Automate it': 'Automatizarla',
+  'To end everything at once, open **Stop automated trading** and press **Stop everything**.':
+    'Para terminar todo a la vez, abre **Detener el trading automático** y pulsa **Detener todo**.',
+  'What goes on all the same is listed there.': 'Lo que sigue de todos modos aparece allí.',
+  'It closes what it holds and doesn’t start again.': 'Cierra lo que tiene y no vuelve a empezar.',
+  'Open the idea and press **Stop it**.': 'Abre la idea y pulsa **Detenerlo**.',
+  'Ideas that trade by themselves': 'Ideas que operan solas',
+  'No response yet.': 'Todavía no hay respuesta.',
+  'It may be on its way, so check your payments before you send it again.':
+    'Puede estar en camino, así que mira tus pagos antes de enviarlo otra vez.',
+  'Name search isn’t available right now.': 'La búsqueda por nombre no está disponible ahora mismo.',
+  'Until the network confirms the stop, the remaining payments can still go out.':
+    'Hasta que la red confirme la detención, los pagos restantes todavía se pueden pagar.',
 };

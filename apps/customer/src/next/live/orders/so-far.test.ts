@@ -376,6 +376,64 @@ describe('what a review says about a trade that was closed in part', () => {
     expect(judgeOpen({ ...lower, price: '97', stop: 'none' }, at('long', '2', '95')).preview.stops).toEqual({ covers: '2', of: '2' });
   });
 
+  // Catches: a false gain in the review (met on the beta, #22856): of two stops that are each as large as the position, the second has nothing left to
+  // close once the first fired, and "nothing" was read as the size 0 the exchange writes for a stop on the whole position.
+  it.each([
+    // 0.0004 from 48,950 to 47,000: 0.78, with 0.01 in and 0.01034 out. 0.00044 from 45,000 to 44,000: 0.44, with 0.00495 in and 0.010648 out.
+    { side: 'long', stands: '47000', size: '0.00044', price: '45000', stop: '44000', whole: '-1.255938', held: '-0.80034', of: '0.00084' },
+    { side: 'long', stands: '47000', size: '0.00043', price: '46000', stop: '45000', whole: '-1.2459275', held: '-0.80034', of: '0.00083' },
+    // 0.0004 from 48,950 to 51,000: 0.82, with 0.01 in and 0.01122 out. 0.00044 from 53,000 to 54,000: 0.44, with 0.00583 in and 0.013068 out.
+    { side: 'short', stands: '51000', size: '0.00044', price: '53000', stop: '54000', whole: '-1.300118', held: '-0.84122', of: '0.00084' },
+  ] as const)('two stops larger than the $side guard nothing that fills at $price, after both are met', (one) => {
+    const { side, stands, size, price, of } = one;
+    const long = side === 'long';
+    const position = { ...held(side, '0.0004', '48950'), markPrice: '49000' };
+    const at = (...stops: readonly (readonly [remaining: string, price: string])[]) =>
+      facts({
+        market: {
+          ...facts().market,
+          kind: 'perpetual',
+          marginModes: ['cross'],
+          maxLeverageBps: null,
+          makerFeeBps: known('1.5'),
+          mark: known('49000'),
+          tickSize: '1',
+          lotSize: '0.00001',
+        } as never,
+        best: { symbol: 'X-PERP', bid: '49000', ask: '49001' } as never,
+        positions: [position] as never,
+        orders: stops.map(([remaining, trigger], i) => ({
+          ...stop,
+          side: long ? 'sell' : 'buy',
+          remaining,
+          venueClientOrderId: `0x${i + 1}`,
+          trigger: { ...stop.trigger, price: trigger },
+        })) as never,
+        soFar: soFar(position, [fill(0, long ? 'buy' : 'sell', '0.0004', '48950', '0', '0.01')], []),
+      });
+    const add = { do: 'open', market: 'X-PERP', kind: 'limit', side, price, size: { in: 'base', amount: size }, target: 'none' } as const;
+    const told = (f: Facts, own: string) => {
+      const { ifStop, stops } = judgeOpen({ ...add, stop: own }, f).preview;
+      return { ifStop, stops };
+    };
+    const right = { ifStop: one.whole, stops: { covers: of, of } };
+    const two = at(['0.0004', stands], ['0.0004', stands]);
+    expect(told(at(['0.0004', stands]), one.stop)).toEqual(right);
+    expect(told(two, one.stop)).toEqual(right);
+    // Without a stop of its own they close what is held, at its own entry: the order that still waits is no part of that average.
+    const alone = { ifStop: one.held, stops: { covers: '0.0004', of } };
+    expect(told(at(['0.0004', stands]), 'none')).toEqual(alone);
+    expect(told(two, 'none')).toEqual(alone);
+    // Size 0 is the exchange's stop on the whole position: it closes all there is when it is met, and is gone before the order fills.
+    expect(told(at(['0', stands]), one.stop)).toEqual(right);
+    expect(told(at(['0', stands]), 'none')).toEqual(alone);
+    // One that is met after the order filled does guard it, in part or as a whole.
+    expect(told(at(['0.0004', stands], ['0.0004', one.stop]), 'none').stops).toEqual({ covers: '0.0008', of });
+    expect(told(at(['0.0004', stands], ['0', one.stop]), 'none')).toEqual(right);
+    // Two that share the position still cover all of it.
+    expect(told(at(['0.0002', stands], ['0.0002', stands]), one.stop)).toEqual(right);
+  });
+
   // Catches: an order that adds shown with the figures of the order alone, or the whole position with a part that nothing guards.
   it('an order that adds: that order by itself, and the whole position with it', () => {
     const { market } = facts();

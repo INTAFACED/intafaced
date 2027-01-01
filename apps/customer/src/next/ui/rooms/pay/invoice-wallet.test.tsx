@@ -95,7 +95,7 @@ it('pays a bill from the wallet of somebody who has no Spending, for exactly wha
   expect(plan).toMatchObject({ payee: 'flat', minor: '16000', debit: '16000', reference: 'WATER-9', firstMs: 'now', source: 'new' });
   expect(read).toEqual({ shop: 'Test Apartment', ours: '0', partner: PARTNER, bill: { country: 'US', tail: '0001' } });
   expect(schedule).not.toHaveBeenCalled();
-  expect(page.host.textContent).toContain('Set aside for them. We’re waiting to hear that it arrived.');
+  expect(page.host.textContent).toContain('Set aside for them. Waiting for confirmation that it arrived.');
   expect(page.host.textContent).toContain('From your wallet · $160.00');
   expect(page.host.textContent).not.toMatch(/Arrived|Cancel payment/);
   page.end();
@@ -103,7 +103,7 @@ it('pays a bill from the wallet of somebody who has no Spending, for exactly wha
 
 // Catches: a bill that stays taken because the wallet said no, and a second payment of it while the first one can still go.
 it.each(['called off', 'not reached'])('pays after the wallet declined once, with the first one %s', async (first) => {
-  const no = Object.assign(new Error('Declined in your wallet. Nothing was sent.'), { name: 'BankRefusal' }),
+  const no = Object.assign(new Error('Rejected in your wallet. Nothing was sent.'), { name: 'BankRefusal' }),
     fromWallet = vi.fn<BankPart['fromWallet']>(async ({ id }) => {
       page.orders.splice(0, 1, order(id, first === 'called off' ? 'cancelled' : 'waiting'));
       throw no;
@@ -122,6 +122,7 @@ it('says what keeps a bill from leaving the wallet', async () => {
   for (const [has, now, why] of [
     ['100', {}, 'Your wallet is $60.00 short.'],
     ['200', { stopped: true }, 'You stopped payments from your wallet'],
+    ['200', { brought: 'MetaMask' }, 'Pay only uses your INTAFACED wallet, and MetaMask is open.'],
     ['200', { today: { left: '90', more: null } }, 'Your limit lets $90.00 go now.'],
   ] as const) {
     const page = await open(has, {}, {}, now);
@@ -152,6 +153,8 @@ it('offers to bring what is missing only where the bill can be paid after it', a
     [{ today: { left: '90', more: null } }, false],
     [{ today: { left: '160', more: null } }, true],
     [{ stopped: true }, false],
+    // What leaves trading lands in MetaMask, costs $1, and pays nothing from there.
+    [{ brought: 'MetaMask' }, false],
     [{ saved: '70', most: '170', beside: true }, false],
   ] as const) {
     const page = await open('100', {}, { onlyWallet: true }, now);

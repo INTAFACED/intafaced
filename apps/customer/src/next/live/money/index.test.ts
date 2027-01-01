@@ -5169,7 +5169,7 @@ describe('protected money', () => {
   });
 });
 
-describe('what trades by itself, and the wallet its own orders wait in', () => {
+describe('what trades automatically, and the wallet its own orders wait in', () => {
   const day = 86_400_000;
   const iso = (ago: number): string => new Date(Date.now() - ago).toISOString();
   type Row = Record<string, unknown>;

@@ -752,7 +752,7 @@ test.each<[string, JSX.Element]>([
     };
   await act(async () => root.render(inHouse(page, { ...plug, money })));
   await pass(200);
-  expect(box.textContent).toContain('You never sent to this address before.');
+  expect(box.textContent).toContain('New address.');
   expect(box.textContent).toContain('It waits for the last four characters.');
   expect(box.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
   await hold();
@@ -1028,7 +1028,7 @@ test.each(screens)('%s keeps a late read but never renews an unsent review for a
 });
 
 // Catches: the review of "close everything" on a borrowed account, dead over the new account that was made from it ("The account changed").
-test.each(screens)('%s goes on by itself for whoever signed in from it, and sends nothing before it is confirmed', async (_, page) => {
+test.each(screens)('%s continues for whoever signed in from it, and sends nothing before it is confirmed', async (_, page) => {
   const none = async () => ({ refused: 'next.nothing', words: 'Nothing here yet.' }) as never,
     money = plug.money!,
     empty: Partial<Plug> = { review: none, money: { ...money, review: none, sale: { ...money.sale!, review: none } } };

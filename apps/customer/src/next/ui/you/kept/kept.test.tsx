@@ -1448,6 +1448,30 @@ describe('several accounts', () => {
     expect(document.querySelector('.k-order .k-what')).not.toBeNull();
     expect(document.body.textContent.includes('This replaces it.')).toBe(instead === true);
   });
+  // Catches: somebody who confirms an old request in their wallet beside the new one, and pays twice.
+  it.each([true, undefined])('says that an earlier request can still be open in the wallet they brought: %s', async (open) => {
+    const review = vi.fn(async (order: ProtectedOrder) =>
+        partial<ProtectedReviewed>({
+          order,
+          signs: 'everyday wallet',
+          fee: { asset: 'ETH', amount: '0.1' },
+          gift: null,
+          means: null,
+          waits: null,
+          ...(open ? { open } : {}),
+        }),
+      ),
+      deed = { what: 'pay' as const, asset: 'USDC', amount: '7', to: friends[0]! };
+    await show(
+      { accounts: all({ key: 'main', now: 5, waiting: [{ id: '0x1', deed, from: 9, until: 99 }] }), review },
+      'kept money',
+      vi.fn(),
+      hers,
+    );
+    await act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent === 'Stop it')!.click());
+    expect(document.querySelector('.k-order .k-what')).not.toBeNull();
+    expect(document.body.textContent.includes('Reject it there first, or both can go through.')).toBe(open === true);
+  });
   // Catches: "it counts after the wait" beside a limit that counts by now.
   it('says that something was asked for only while it waits', async () => {
     const id = { id: '0x1', deed: { what: 'unknown' as const }, from: 90, until: 99 },

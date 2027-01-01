@@ -1,6 +1,7 @@
 /** What the review of a payment says and does, and what can be done about one that is under way: once, for the phone and for the Mac. */
 import { noBetter, noLess } from '../../base/cents.ts';
 import { useEffect, useRef, useState } from 'react';
+import { otherOpen } from '../../base/brought.ts';
 import { add, cmp, sub } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { Move } from '../../plug/money.ts';
@@ -29,7 +30,9 @@ const partOf = (items: readonly PayItem[] | null, id: string): PayItem | undefin
   items?.flatMap((x) => [x, ...(x.parts ?? [])]).find((x) => x.id === id);
 /** What is missing in the wallet for it. Null: nothing is, or nobody can say. */
 export function useLack(amount: Dec | null): Dec | null {
-  const most = useKnown(usePlug().pay?.now)?.most ?? null;
+  const now = useKnown(usePlug().pay?.now),
+    // What is brought lands in the wallet that is open, and that one pays for nothing.
+    most = now?.brought ? null : (now?.most ?? null);
   return amount !== null && most !== null && cmp(amount, most) > 0 ? sub(amount, most) : null;
 }
 /** Where the dollars for a payment can come from: Spending first, which takes nothing for it, and else trading. */
@@ -90,7 +93,7 @@ export function useComing(): Move | undefined {
 export const comes = (m: Move, { say, money }: Speech = ENGLISH): string => {
   const place = nameOfSource(m);
   return m.state === 'asking'
-    ? say('We are finding out whether your money left {place}. Don’t bring it a second time.', { place })
+    ? say('Not confirmed yet whether your money left {place}. Don’t move it again.', { place })
     : m.arrives === null
       ? say('Your money is on its way from {place}. You can pay as soon as it is in your wallet.', { place })
       : say('{amount} is on its way from {place}. You can pay as soon as it is in your wallet.', { amount: money(sum(m.arrives)), place });
@@ -123,13 +126,15 @@ export function useBring(lack: Dec | null, open: (page: Page) => void): Step | u
 }
 /** What there is, to the cent below: interest comes in smaller parts than anybody pays with. */
 const there = (of: Dec): string => sum(noBetter(of));
-/** What there is to pay with, in one line. */
-export const holds = ({ most, saved }: PayNow, { say, money }: Speech = ENGLISH): string | null =>
-  most === null
-    ? null
-    : saved
-      ? say('{amount} to pay with, {saved} of it earning in savings', { amount: money(there(most)), saved: money(there(saved)) })
-      : say('{amount} in your wallet', { amount: money(there(most)) });
+/** What there is to pay with, in one line, or that the wallet they brought pays for nothing here. */
+export const holds = ({ most, saved, brought }: PayNow, { say, money, heard }: Speech = ENGLISH): string | null =>
+  brought
+    ? heard(otherOpen(brought))
+    : most === null
+      ? null
+      : saved
+        ? say('{amount} to pay with, {saved} of it earning in savings', { amount: money(there(most)), saved: money(there(saved)) })
+        : say('{amount} in your wallet', { amount: money(there(most)) });
 /** The rows of a review: the same on the phone and on the Mac. `most`: what the wallet has now. */
 export function factsOf(r: PayReviewed, most: Dec | null = null, speech: Speech = ENGLISH): readonly (readonly [string, string])[] {
   const [first, last] = [r.times?.[0], r.times?.at(-1)],
@@ -186,14 +191,14 @@ export function agreesTo(r: PayReviewed, speech: Speech = ENGLISH): string {
 /** All of a repeat isn't there yet. Null: it is, or nobody can say. */
 export const tooLittle = (r: PayReviewed): string | null =>
   r.total && r.have && cmp(r.total, r.have.before) > 0
-    ? 'There isn’t enough in your wallet for all of them yet. One that finds too little doesn’t go.'
+    ? 'Your balance doesn’t cover all of them yet. A payment without enough balance is skipped.'
     : null;
-export const GOES = { read: null, sending: 'Being sent, no second press needed', sent: 'On its way' } as const;
+export const GOES = { read: null, sending: 'Sending. Don’t press again', sent: 'On its way' } as const;
 /** On the button. It is on its way once the service has it, and not before. */
 export const GOING = { sending: 'Being sent', sent: 'On its way' } as const;
 /** What a press says when it ended without any answer. Nobody knows then whether it got out, so the words don't say that it didn't. */
 export const noWord = (words: string) => (): PayOutcome => ({ result: 'unanswered', item: null, words });
-export const ASKED_ONCE = 'No answer yet. Press again: nobody is asked twice.';
+export const ASKED_ONCE = 'No response yet. Press again: nobody is asked twice.';
 /** The press of the review, for the phone and the Mac. */
 export function useSurePay(draft: PayDraft, done: (item: string) => void, open: (page: Page) => void) {
   const plug = usePlug(),
@@ -243,7 +248,7 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
     navigator.vibrate?.(12);
     void pay
       .send(r, given)
-      .catch(noWord('No answer yet. It may be on its way, so look at your payments before you send it again.'))
+      .catch(noWord('No response yet. It may be on its way, so check your payments before you send it again.'))
       .then((o) => {
         // Also without an answer it goes on there: the page of it says that nobody is certain, and nothing here can be pressed a second time.
         const item = o.result === 'refused' ? null : o.item;
@@ -258,7 +263,7 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
         wonder(unsure);
         fail(
           unsure
-            ? speech.heard(o.words, 'No answer yet. It may be on its way, so look at your payments before you send it again.')
+            ? speech.heard(o.words, 'No response yet. It may be on its way, so check your payments before you send it again.')
             : speech.no(o.code, o.words),
         );
       });
@@ -331,7 +336,7 @@ export function useAct(): {
               .again(item)
               .then((o) => (o.result === 'accepted' ? null : ([o.result === 'refused' ? o.code : 'next.no_answer', o.words] as const)))
           : pay.act(item, what).then((o) => ('refused' in o ? ([o.refused, o.words] as const) : null))
-      ).catch(() => ['next.no_answer', 'No answer yet. Look here again in a moment.'] as const);
+      ).catch(() => ['next.no_answer', 'No response yet. Check again in a moment.'] as const);
       once.current = false;
       wait(null);
       fail(no && speech.no(...no));
@@ -372,7 +377,7 @@ export function useCollect(done: (item: string) => void) {
     words =
       speech.lang !== 'en' && came?.words && x?.way === 'in' && x.collectedAt
         ? say('You collected it: {day}. It is in your wallet.', { day: speech.date(dayOf(x.collectedAt), x.collectedAt) })
-        : came?.words && speech.heard(came.words, 'Nobody can say right now whether it can still be collected.');
+        : came?.words && speech.heard(came.words, 'We can’t check right now whether it can still be collected.');
   return {
     title: own ? saysOf(x, speech).title : who ? say('{name} sends you', { name: nameOf(who) }) : say('Money for you'),
     who,
@@ -394,15 +399,13 @@ export function useCollect(done: (item: string) => void) {
       fail(null);
       void pay
         .collect()
-        .catch(noWord('No answer yet. Look here again in a moment.'))
+        .catch(noWord('No response yet. Check again in a moment.'))
         .then((o) => {
           once.current = false;
           wait(false);
           if (o.result === 'accepted') done(o.item);
           else
-            fail(
-              o.result === 'refused' ? speech.no(o.code, o.words) : speech.heard(o.words, 'No answer yet. Look here again in a moment.'),
-            );
+            fail(o.result === 'refused' ? speech.no(o.code, o.words) : speech.heard(o.words, 'No response yet. Check again in a moment.'));
         });
     },
   };

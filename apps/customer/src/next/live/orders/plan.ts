@@ -49,6 +49,7 @@ import { exitsOf as exitsShown } from '../../base/exits';
 import { nearStep } from './so-far';
 import { OVER_TIME } from '../../base/spread';
 import { entriesOf, targetWords, type EntryPart } from './targets';
+import { withoutStops } from './still-trades';
 import { stillWords, trailOf, trailWords } from './trail';
 import { paidIn } from './names';
 import { cents, coinOf, shown, type Refusal } from './words';
@@ -989,6 +990,7 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
   const then = position && stopsOn(position, others);
   const less = position !== null && compare(then!.closes, stopsOn(position, f.orders).closes) < 0;
   const removes = position ? protectionIn(f, position).filter((kind) => !left.includes(kind)) : [];
+  const spreads = withoutStops(f.spreads, market.symbol, { gone: wanted, stay: others });
   const found = restsOf(f, wanted);
   // Only what the exchange leaves there protects the part that filled, when nothing can be set anew.
   const rests = f.setsNone ? found.map((one) => ({ ...one, exits: one.exits.filter(({ back }) => back <= ZERO) })) : found;
@@ -1024,6 +1026,7 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
             `Your ${stopNoun(position?.side)}es then cover ${shown(str(then!.closes))} of ${shown(str(then!.of))} ${coin}. The rest has no ${stopNoun(position?.side)}.`,
           ]
         : []),
+    ...spreads.map((one) => one.words),
   ];
   const words = [
     ids.length > 1
@@ -1054,7 +1057,7 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
     ok: true,
     plan: {
       market: market.symbol,
-      preview: { ...blank(f), ...sums, removes, ...(wantedWaiting.size ? { waitingExits: [...wantedWaiting] } : {}) },
+      preview: { ...blank(f), problems: spreads, ...sums, removes, ...(wantedWaiting.size ? { waitingExits: [...wantedWaiting] } : {}) },
       frees,
       words,
       ...(keeps.length > 0 ? { keeps } : {}),

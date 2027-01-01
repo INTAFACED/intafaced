@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 /** What the phone's Money says of what can leave and what is held, beside the laptop's Money over the same account. TEST figures. */
+import { readFileSync } from 'node:fs';
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { preprocessCSS, resolveConfig } from 'vite';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Account, Holding, Known, Live, Plug, Who } from '../../plug.ts';
 import type { Activity, Gap, Money, Place, Stuck, Way } from '../../plug/money.ts';
@@ -449,4 +451,22 @@ test('says at their protected money that warnings come only while the app is ope
     [0, 'not set up'],
   ] as const)
     expect(words(many, state)).toEqual([false, false]);
+});
+
+// Catches: "Dollars that wait can e…" under Savings, where the line has to say what that balance is for (#22838).
+test('the line under a balance goes on in a second line and is never cut off', async () => {
+  // happy-dom doesn't read a rule inside a rule, so the sheet is written out for a browser that doesn't either.
+  const file = `${import.meta.dirname}/phone.css`,
+    old = { transformer: 'lightningcss', lightningcss: { targets: { chrome: 100 << 16 } } } as const,
+    config = await resolveConfig({ configFile: false, css: old }, 'build'),
+    sheet = document.head.appendChild(document.createElement('style'));
+  try {
+    sheet.textContent = (await preprocessCSS(readFileSync(file, 'utf8'), file, config)).code;
+    phone(plugOf({ places: [TRADING, place('savings', '0', '0')], mayLeave: '9305.64', everything: '10001.64' }));
+    box.className = 'ph';
+    const line = [...box.querySelectorAll('.places .place .ln small')].find((x) => x.textContent === 'Dollars that wait can earn here')!;
+    expect(getComputedStyle(line).whiteSpace).toBe('normal');
+  } finally {
+    sheet.remove();
+  }
 });

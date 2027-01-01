@@ -168,8 +168,8 @@ function End({
 /** To the cent, as every sum of dollars is said here. */
 /** Now, or when the price gets there. */
 const WHEN = [
-  ['now', 'Now'],
-  ['at', 'At a price'],
+  ['now', 'Market'],
+  ['at', 'Limit'],
   ['stop entry', 'Stop entry'],
 ] as const;
 type When = (typeof WHEN)[number][0];
@@ -514,7 +514,7 @@ export function TradeForm({
         <Lens<When> label="When" of={canBreak && !less ? WHEN : WHEN.slice(0, 2)} on={when} set={start} />
         {when !== 'now' ? (
           <Small
-            label={when === 'stop entry' ? 'Trigger price' : up ? 'At or below' : 'At or above'}
+            label={when === 'stop entry' ? 'Trigger price' : 'Limit price'}
             dollars
             value={rest}
             set={lay}
@@ -937,14 +937,7 @@ function Exchange({
       <div className="f-when">
         <Lens<When> label="When" of={WHEN} on={kind} set={start} />
         {kind === 'at' ? (
-          <Small
-            label={buys ? 'At or below' : 'At or above'}
-            dollars
-            value={at}
-            set={wait}
-            go={go}
-            placeholder={m ? priced(m, quote?.mark) : ''}
-          />
+          <Small label="Limit price" dollars value={at} set={wait} go={go} placeholder={m ? priced(m, quote?.mark) : ''} />
         ) : (
           <small>{quote ? `${priced(m, quote.mark)} for one, or press on the chart` : ''}</small>
         )}
@@ -1892,7 +1885,7 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
         <b>{name}</b>
       </Head>
       <Big
-        label={breaks ? 'Trigger price' : o.side === 'buy' ? 'At or below' : 'At or above'}
+        label={breaks ? 'Trigger price' : 'Limit price'}
         dollars
         value={value}
         set={set}

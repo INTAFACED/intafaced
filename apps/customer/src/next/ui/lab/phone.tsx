@@ -148,7 +148,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: LabPart; back: () 
       {view?.is === 'all' ? (
         <>
           <Way back={() => alone.look(null)} name="← Back">
-            What trades without you
+            Automated trading
           </Way>
           <Pane className="lab-hero">
             <Everything alone={alone} plug={plug} />

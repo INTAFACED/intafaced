@@ -116,6 +116,7 @@ export interface Book {
  open:BookDay;
  /** Null: the partner doesn't say. Empty: every rupiah is explained. */
  gaps:Gap[]|null;
+ /** On its way back and in no day yet: the day waits for it. */ going?:string|null|undefined;
  days:BookDay[];
  /** All the rupiah that lie with the partner for this shop. */ held?:string|null|undefined;
 }

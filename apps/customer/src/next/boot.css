@@ -50,6 +50,11 @@ html[data-phone] body {
   overscroll-behavior: none;
   -webkit-text-size-adjust: 100%;
 }
+/* Chrome on Android makes a text of several lines larger by the phone's letter size, also at 100% and at `none`, and everything around it stays as it is. It
+   leaves alone what has a greatest height, and nothing here is ever this high. */
+:where(html[data-phone] body *) {
+  max-height: 1000000px;
+}
 /* A room that nobody sees but that stays in the page (`base/rest.ts`). Its own ground isn't drawn either, and nothing on it takes a press. */
 [data-rests] {
   content-visibility: hidden;

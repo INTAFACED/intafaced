@@ -28,6 +28,7 @@ import type {
   SPEND_WORDS,
   Spend,
   ToSign,
+  SPENDS_LIST,
 } from '@intafaced/personal-pay-contract';
 import type { TakeNo } from '@intafaced/money-contract';
 import type { Address, Hex } from 'viem';
@@ -453,7 +454,7 @@ export async function refundSigned(app: App, { refund: id, signature }: { refund
 
 /* What its person does. */
 
-export async function mySpends(app: App, who: Who): Promise<{ spends: Spend[] }> {
+export async function mySpends(app: App, who: Who): Promise<z.output<(typeof SPENDS_LIST)['output']>> {
   const { sql } = app;
   const rows = await sql<SpendRow[]>`
     SELECT s.*, (SELECT c.owner_handle FROM held_cards c WHERE c.id = s.card AND s.card_owner IS NOT NULL) AS shared_by FROM spends s
@@ -464,7 +465,11 @@ export async function mySpends(app: App, who: Who): Promise<{ spends: Spend[] }>
       ? []
       : await sql<RefundRow[]>`
     SELECT * FROM spend_refunds WHERE spend IN ${sql(rows.map((r) => r.id))} ORDER BY created_at, id`;
+  const lent = await sql<{ hash: string; payee: string; title: string; by: string }[]>`
+    SELECT s.left_tx AS hash, s.payee, s.title, coalesce(c.holder_handle, '') AS by FROM spends s JOIN held_cards c ON c.id = s.card
+    WHERE s.card_owner = ${who.id} AND c.owner = ${who.id} AND s.left_tx IS NOT NULL ORDER BY s.created_at DESC LIMIT 200`;
   return {
+    ...(lent.length > 0 && { lent: lent.map(({ hash, payee, title, by }) => ({ hash, payee, title, by })) }),
     spends: rows.map((row) =>
       spendOf(
         app,

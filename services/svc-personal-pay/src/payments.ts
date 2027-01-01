@@ -4,7 +4,7 @@ import { isAddress, zeroAddress, type Address } from 'viem';
 import type { App } from './app.js';
 import { sees } from './app.js';
 import { transact, type Db } from './db.js';
-import { awake, FROZEN, heldBack } from './freeze.js';
+import { awake, FROZEN, heldBack, paysSomebody } from './freeze.js';
 import { hashOf, idFrom, nonceOf, ownId } from './ids.js';
 import { sumOf, toUnits } from './money.js';
 import { signedBy } from './network.js';
@@ -167,8 +167,9 @@ export async function createSend(
     // Only for a new one: what was made before is told whatever became of that wallet since.
     const me = await payerOf(app, who, input.from);
     const { time } = seenNow(app);
-    await awake(app, who.id);
-    const to = addressee(app, input.to) ?? (await payee(app, who, { typed: input.to, saw: input.sawChange }));
+    const address = addressee(app, input.to);
+    await awake(app, who.id, { pays: address === null });
+    const to = address ?? (await payee(app, who, { typed: input.to, saw: input.sawChange }));
     await withMoney(app, { id: who.id, wallet: me.wallet }, async (tx, enough) => {
       if (await known(tx)) return;
       await room(tx, who.id);
@@ -203,7 +204,7 @@ export async function wordsFor(
   // Made before, and signed or over by now: the answer to the same call again is what became of it.
   if (row.is_signed || (again && row.outcome !== null)) return { payment, paidTo, toSign: [] };
   open(app, row);
-  await awake(app, who.id);
+  await awake(app, who.id, { pays: paysSomebody(row) });
   await lookedAt(app, [row], saw);
   if (!savingsFirst)
     await withMoney(app, { id: who.id, wallet: row.from_wallet }, (_, enough) => enough(BigInt(row.units), keptFor([row])));
@@ -278,7 +279,7 @@ async function writeDown(
   if (!payNow && fresh.some(isHeld)) throw heldBack();
   for (const row of fresh) open(app, row);
   const good = await fitting(who, fresh, { signatures, data: (p) => app.network.payData(termsOf(p)) });
-  await awake(app, who.id);
+  await awake(app, who.id, { pays: fresh.some(paysSomebody) });
   return withMoney(app, { id: who.id, wallet: first.from_wallet }, async (tx, enough) => {
     // All of it is looked at again in here: whoever was a moment faster may have signed the very same, or something else, or taken this back.
     const now = new Map((await paymentsWhere(tx, tx`p.id IN ${tx(fresh.map((p) => p.id))}`)).map((p) => [p.id, p]));

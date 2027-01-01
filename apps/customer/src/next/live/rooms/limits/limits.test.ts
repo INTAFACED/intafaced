@@ -110,6 +110,15 @@ it('says before a payment to an address why it can’t go, and nothing where it 
   expect(wardSays({ ...open, left: '0', frees: [{ from: AT, amount: '500' }] }, '1', at)).toMatch(
     /^Your limit lets nothing more go now\. It lets \$500\.00 from .+\.$/,
   );
+  // Catches: "it is $32.96" after "$967.04 go now", as if the limit became less, where $32.96 more comes free.
+  const two = [
+    { from: AT, amount: '22.75' },
+    { from: new Date(Date.parse(AT) + 3_600_000).toISOString(), amount: '10.208' },
+  ];
+  expect(wardSays({ ...open, left: '967.042', frees: two }, '990', at)).toMatch(
+    /^Your limit lets \$967\.04 go now, and \$22\.75 more from .+\. By .+ it is \$1,000\.00\.$/,
+  );
+  expect(wardSays({ ...open, left: '0', frees: two }, '990', at)).toMatch(/It lets \$22\.75 from .+\. By .+ it is \$32\.95\.$/);
   for (const much of ['250', null]) expect(wardSays(open, much, at)).toBeNull();
   expect(wardSays({ ...open, day: null, left: null, frees: [] }, '9000', at)).toBeNull();
   for (const much of ['1', null]) expect(wardSays({ ...open, offSince: AT }, much, at)).toBe(OFF);
@@ -158,5 +167,5 @@ it('finds the transaction in the name that Activity gives a line of the wallet',
 });
 it('says that it isn’t certain when no answer came to a press', async () => {
   const { engine } = room({ '/v1/off': { ok: false, reason: 'uncertain', message: '' } });
-  expect(await engine.off()).toMatchObject({ words: expect.stringMatching(/isn’t certain/) });
+  expect(await engine.off()).toMatchObject({ words: expect.stringMatching(/isn’t confirmed/) });
 });

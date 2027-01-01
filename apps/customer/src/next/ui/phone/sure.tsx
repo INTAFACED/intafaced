@@ -461,7 +461,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
       },
       () => {
         put('sent');
-        fail('No answer yet. It may have gone out, so it isn’t sent again. Look under Activity.');
+        fail('No response yet. It may have gone out, so it isn’t sent again. Check Activity.');
       },
     );
   };
@@ -563,7 +563,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
             </button>
           </div>
         ) : null}
-        {r && state === 'read' && must.missing ? <p className="s-waits">{heard(must.missing, 'Agree to the line above first.')}</p> : null}
+        {r && state === 'read' && must.missing ? <p className="s-waits">{heard(must.missing, 'Accept the line above first.')}</p> : null}
         {retry && !bad && !(step && !r) ? (
           <button type="button" className="press s-again" onClick={() => void retry.start()}>
             {heard(retry.words)}
@@ -661,7 +661,7 @@ function Sale({ ask, at }: { ask: SaleAsk; at: number }): JSX.Element {
       },
       () => {
         put('sent');
-        fail('No answer yet. It may be sold, so it isn’t sent again. Look under Activity.');
+        fail('No response yet. It may be sold, so it isn’t sent again. Check Activity.');
       },
     );
   };

@@ -334,7 +334,7 @@ export async function overviewOf(app: App, me: string, wallet: Address | null): 
         ? sql`l.owner = ${me} AND ${isMeant(sql, 'l')}`
         : sql`(l.owner = ${me} AND ${isMeant(sql, 'l')}) OR (${collectedHere(sql)} AND l.collect_to = ${wallet})`,
     );
-  const [paid, theirs, bills, repeats, linked, left, frozen] = await Promise.all([
+  const [paid, theirs, bills, repeats, linked, left, frozen, halted] = await Promise.all([
     payments(),
     paymentsWhere(sql, sql`p.to_user = ${me}`),
     sql<BillRow[]>`SELECT * FROM bills WHERE owner = ${me} ORDER BY created_at DESC LIMIT 50`,
@@ -345,6 +345,7 @@ export async function overviewOf(app: App, me: string, wallet: Address | null): 
     theirLinks(),
     leftOf(app, me, wallet),
     pausedNow(app, me).then((paused) => paused === FROZEN),
+    app.stop.stopped(),
   ]);
   // Once it is known that they froze it, what would go by itself is read anew (`Reader`).
   const [mine, links] = frozen ? await Promise.all([payments(), theirLinks()]) : [paid, linked];
@@ -367,6 +368,7 @@ export async function overviewOf(app: App, me: string, wallet: Address | null): 
       service: app.sends ?? 'off',
       links: app.links,
       ...(app.settings.PERSONAL_PAY_ADDRESSES === 'on' ? { addresses: true as const } : {}),
+      ...(halted ? { stopped: true as const } : {}),
       ...(app.together ? { fromSavings: true as const } : {}),
       seesNetwork: sees(app),
       asOf: head === null ? null : iso(head.time),

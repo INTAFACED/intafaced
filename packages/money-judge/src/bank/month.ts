@@ -646,18 +646,25 @@ class Town {
           }
         });
         const came = story.people.flatMap((one) => [...one.funds, ...one.arrivals]);
-        const sure = sumOf(came.filter(({ took }) => took === true).map(({ cents }) => cents));
-        const open = sumOf(came.filter(({ took }) => took === null).map(({ cents }) => cents));
-        sums.came = sure;
+        sums.came = sumOf(came.filter(({ took }) => took === true).map(({ cents }) => cents));
+        // Whoever locked their phone before they heard of a top-up can't ask. The partner has it in its own list, under its name, or it never came.
+        for (const who of story.people) {
+          const unheard = who.funds.filter(({ took }) => took === null);
+          if (unheard.length === 0) continue;
+          const moves = await story.at.partner('/moves', who.id);
+          if (moves === null) isRead = false;
+          for (const one of unheard) if (moves?.some(({ key }) => key === `pay-in:${who.id}|${one.key}`) === true) sums.came += one.cents;
+        }
         // What went home is looked for on the network, and not in what the bank says about it.
         if (wallets !== null && wallets.pay !== null) {
           for (const who of story.people) sums.home += wallets.hasMore(who);
-          sums.paid += wallets.inContract + wallets.withPartners(story.people);
+          sums.paid += wallets.elsewhere(story.people);
         }
-        return isRead && (open === 0n ? all() === sure : all() >= sure && all() <= sure + open);
+        return isRead && all() === sums.came;
       },
       30_000,
     );
+    for (const text of wallets?.strange.splice(0) ?? []) story.wrong('1 every cent', text, text);
     if (all() !== sums.came)
       story.wrong(
         '1 every cent',

@@ -39,6 +39,8 @@ const pay = payOnceAddress(USD);
 const guard = moreCardsAddress(pay);
 type Offered = Parameters<SpendDoor['offer']>[0];
 const asked = new Map<string, Offered>();
+/** What the payments service says of each. */
+const states = new Map<string, 'to_sign' | 'missed'>();
 const termsOf = (r: Offered) => ({
   payer: getAddress(r.payer ?? ''),
   partner: getAddress(r.partner),
@@ -68,6 +70,11 @@ beforeAll(async () => {
           contract: pay,
           spend: { amount: r.amount, signBefore: r.signBefore, agreed: r.agreed },
         };
+      },
+      seen: async ({ id }: { id: string }) => {
+        const state = states.get(id);
+        if (!state) throw new Error('nobody answers');
+        return { spend: { state } };
       },
     },
   });
@@ -215,4 +222,42 @@ it('reserved with one card and paid with another: what goes back follows the car
     await w.finish();
     expect([await w.balance(owner), await w.balance(holder)]).toEqual([100_000_000n, 50_000_000n]);
   }
+});
+
+it('the till says that somebody is paying until the owner says no, and nobody else can pay it before its time is over', async () => {
+  const [seller, owner, holder, other] = [
+    await w.person('coats', 5),
+    await w.person('asked', 600),
+    await w.person('asks', 10),
+    await w.person('next', 50),
+  ];
+  const card = await shared(owner, holder, 5_000_000n);
+  const mine = { owner: seller.id, id: randomUUID() };
+  const says = async (record: typeof call.COUNTER_SELL | typeof call.COUNTER_END, body: object) =>
+    record.output.parse((await w.says('svc-bank', record, body)).json);
+  const read = async () =>
+    call.COUNTER_READ.output.parse((await w.says('svc-bank', call.COUNTER_READ, { owner: seller.id, ids: [mine.id] })).json).sales[0]
+      ?.state;
+  const { code } = await says(call.COUNTER_SELL, { ...mine, title: 'Coat', amount: '33', shop: 'Coats' });
+  expect(await read()).toBe('open');
+  const buy = (who: Human, more: object) =>
+    [
+      who,
+      call.WALLET_CARD_BUY,
+      { params: { code }, body: { amount: '33', partner: seller.wallet.address, version: '1', ...more } },
+    ] as const;
+  const held = await w.ok(...buy(holder, { card, ask: true }));
+  // Nobody can say what became of it, and then the owner is still asked.
+  await w.rounds();
+  expect(await read()).toBe('busy');
+  states.set(held.id, 'to_sign');
+  await w.rounds();
+  expect(await read()).toBe('busy');
+  states.set(held.id, 'missed');
+  await until('the till to hear the no', read, { good: (state) => state === 'open' });
+  // Its number can still be used, so the code is kept for it. The shop can call it off.
+  const theirs = await shared(other, other, 40_000_000n);
+  expect(await w.no(...buy(other, { card: theirs }))).toBe('409 get_paid.shut');
+  expect((await w.ok(other, call.PAGE_READ, { params: { code } })).shut).toBe('busy');
+  expect((await says(call.COUNTER_END, mine)).state).toBe('over');
 });

@@ -101,6 +101,28 @@ describe('the door', () => {
     two.freezes();
     expect(two.at()).toMatchObject({ at: 'name', ended: 'freeze' });
   });
+  // Catches: somebody who froze their account and is sent to a passkey they don't have, with Support not named.
+  it.each([
+    [
+      'neither',
+      () => yes({ passkeys: { count: 0 }, authenticator: { on: false } }),
+      'us',
+      /^You have no passkey.* only Support can unfreeze/,
+    ],
+    ['a passkey', () => yes({ passkeys: { count: 1 }, authenticator: { on: false } }), 'you', /^You can unfreeze it with your passkey/],
+    [
+      'an authenticator',
+      () => yes({ passkeys: { count: 0 }, authenticator: { on: true } }),
+      'you',
+      /^You can unfreeze it with your passkey/,
+    ],
+    ['nobody knows', () => no('no.answer'), 'you', /^Unfreezing needs a passkey or an authenticator\. Without one, only Support/],
+  ] as const)('names the way out of a freeze that they have: %s', async (_, factorStatus, by, words) => {
+    const one = door({ 'auth.selfFreezeStatus': () => yes({ frozen: true, reason: 'temporary', since: null }), factorStatus });
+    one.comesIn();
+    await one.enter({ do: 'open' });
+    expect(one.at()).toMatchObject({ at: 'in', limits: [{ out: { by, words: expect.stringMatching(words) as string } }] });
+  });
   // Catches: somebody who makes their account for a leader's group and reads nothing of it there, or reads it at a door they came to for something else.
   it('says which leader invited them, for as long as they go back to that link', async () => {
     const one = door({});

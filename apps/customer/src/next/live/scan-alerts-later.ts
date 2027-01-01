@@ -24,7 +24,7 @@ function saidBy(answer: Failed): Refused {
   if (JSON.stringify(answer).includes(SCAN_LIMIT))
     return no('many', `You watch ${MOST_WATCHED_SCANS} scans, which is as many as you may. Take one away under Alerts first.`);
   const settled = settleFailure(answer);
-  if (settled.kind === 'unknown') return no('unanswered', 'No answer came. Look under Alerts before you try again.');
+  if (settled.kind === 'unknown') return no('unanswered', 'No response. Check Alerts before you try again.');
   if (settled.refusal === 'signedOut' || settled.refusal === 'accountChanged') return SIGN_IN;
   if (settled.refusal === 'notFound') return no('gone', 'That one is gone.');
   return no('refused', 'Our service didn’t take it, so nothing changed. Try again in a moment.');

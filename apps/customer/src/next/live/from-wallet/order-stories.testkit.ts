@@ -1531,7 +1531,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       fee: chain.at.price * 3n,
     });
     const no = chain.take(raw);
-    if (no) return { status: 'failed', reason: 'refused', message: 'Your wallet didn’t send it. Nothing left.' } as never;
+    if (no) return { status: 'failed', reason: 'refused', message: 'Your wallet didn’t send it. Nothing was sent.' } as never;
     highest = Math.max(highest, nonce);
     const hash = viem.keccak256(raw);
     log(`the wallet sends ${hash.slice(0, 8)} under number ${nonce}`);

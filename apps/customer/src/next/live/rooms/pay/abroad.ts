@@ -48,20 +48,23 @@ const agrees =
       wrongIn(is, Date.now()) === null
     );
   };
-const paidOf = ({ way, state, final, amount, agreed, refunded, payee, title, createdAt, fromSavings }: Spend): AbroadPaid => {
+const paidOf = ({ way, state, final, amount, agreed, refunded, payee, title, createdAt, fromSavings, sharedBy }: Spend): AbroadPaid => {
   const said = readAgreed(agreed);
   return {
     ...{ way, state, final, amount, refunded, shop: payee, total: title, at: Date.parse(createdAt) },
     ours: said && ofUnits(said.price.ours),
     ...(fromSavings !== undefined && { savings: fromSavings }),
+    ...(sharedBy !== undefined && { sharedBy }),
   };
 };
-/** The shops and the invoices a wallet paid last, in Indonesia too. What was never signed or never left isn't one of them. */
+/** The shops and the invoices a wallet or a card paid last, in Indonesia and at our own till too. What was never signed or never left isn't one of them. */
 export const shopsIn = (spends: readonly Spend[]): readonly (AbroadPaid & { readonly id: string })[] =>
   spends
     .filter(
       ({ way, state }) =>
-        (way === 'bill' || way === 'shop' || way === 'pass' || way.startsWith('shop-')) && state !== 'to_sign' && state !== 'missed',
+        (way === 'card' || way === 'bill' || way === 'shop' || way === 'pass' || way.startsWith('shop-')) &&
+        state !== 'to_sign' &&
+        state !== 'missed',
     )
     .map((one) => ({ id: one.id, ...paidOf(one) }));
 /** What somebody signed and that can still leave, be paid or come back. */

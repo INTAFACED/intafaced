@@ -280,8 +280,14 @@ export const SPENDS_LIST = defineProcedure({
   method: 'GET',
   path: '/v1/spends',
   refusals: WHO,
-  /** Everything of theirs that they signed, the newest first. */
-  output: z.object({ spends: z.array(spendSchema) }),
+  /**
+   * Everything of theirs that they signed, the newest first. `lent`: what others paid with a card that this person shared, by the transaction in which
+   * the dollars left this person's wallet, so that a list of what moved there can say what it was. Left out: nobody did.
+   */
+  output: z.object({
+    spends: z.array(spendSchema),
+    lent: z.array(z.object({ hash: z.string(), payee: titleSchema, title: noteSchema, by: z.string() })).optional(),
+  }),
 });
 export const SPEND_READ = defineProcedure({
   ...mine,
@@ -342,6 +348,7 @@ export const SPEND_SIGN = defineProcedure({
     ...SIGNATURE,
     'personal_pay.frozen': 'CONFLICT',
     'personal_pay.freeze_unknown': 'SERVICE_UNAVAILABLE',
+    'personal_pay.stopped': 'SERVICE_UNAVAILABLE',
     'personal_pay.not_enough': 'CONFLICT',
     'personal_pay.over': 'CONFLICT',
     'personal_pay.wallet_off': 'CONFLICT',

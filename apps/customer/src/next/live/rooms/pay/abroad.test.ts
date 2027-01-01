@@ -2,8 +2,8 @@ import type { Spend } from '@intafaced/personal-pay-contract';
 import { expect, it } from 'vitest';
 import { shopsIn, underWayIn } from './abroad.ts';
 
-// Catches: a rupiah shop paid from the wallet missing from the list, so that whoever closed its receipt can't find it and pays again.
-it('lists shops in Indonesia and abroad and what was paid with a pass, and nothing that never left or went to somebody else', () => {
+// Catches: a shop paid from the wallet or with a card missing from the list, so that whoever closed its receipt can't find it and pays again.
+it('lists shops in Indonesia and abroad, and what was paid with a card or a pass, and nothing that never left', () => {
   const one = (id: string, way: Spend['way'], state: Spend['state']): Spend =>
     ({ id, way, state, agreed: '{}', payee: id, title: 'Rp 45,000', createdAt: '2027-01-01T14:19:00Z' }) as Spend;
   const spends = [
@@ -11,10 +11,13 @@ it('lists shops in Indonesia and abroad and what was paid with a pass, and nothi
     one('bath', 'shop-th', 'returned'),
     one('unsigned', 'shop', 'to_sign'),
     one('never', 'shop', 'missed'),
-    one('card', 'card', 'paid'),
+    { ...one('card', 'card', 'paid'), sharedBy: 'ada' },
+    one('asked', 'card', 'to_sign'),
     one('pass', 'pass', 'paid'),
   ];
-  expect(shopsIn(spends).map(({ id }) => id)).toEqual(['rupiah', 'bath', 'pass']);
+  const list = shopsIn(spends);
+  expect(list.map(({ id }) => id)).toEqual(['rupiah', 'bath', 'card', 'pass']);
+  expect(list.map(({ sharedBy }) => sharedBy)).toEqual([undefined, undefined, 'ada', undefined]);
 });
 
 // Catches: a payment that can still leave missing from what a freeze leaves, because it went to a card or a bill and not to a shop.

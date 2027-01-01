@@ -87,7 +87,7 @@ const above = (said: string): boolean => {
 };
 /** An idea is let to trade for 90 days at most. Two more are for a clock here that is wrong. */
 const LONGEST_MS = 92 * 86_400_000;
-const NOT = 'What your wallet would sign isn’t what you were shown. Nothing was signed.';
+const NOT = 'The signature request doesn’t match what you were shown. Nothing was signed.';
 
 /** How much a message moves into an account. Null: it moves nothing there. */
 export function movesInto(typed: TypedData): Dec | null {
@@ -104,7 +104,7 @@ export function wrongWith(typed: TypedData, allowed: Allowed, by: Signer): strin
     { EIP712Domain: _, ...own } = types as Record<string, readonly { name: string; type: string }[]>,
     declared = own['Action'] ?? [];
   if (!isPlayMoneyDomain(domain.name))
-    return 'This would move real money, and ideas don’t trade by themselves with that. Nothing was signed.';
+    return 'This would move real money, and automated trading isn’t available with real money. Nothing was signed.';
   if (
     primaryType !== 'Action' ||
     Object.keys(own).length !== 1 ||
@@ -117,7 +117,7 @@ export function wrongWith(typed: TypedData, allowed: Allowed, by: Signer): strin
   const m = said.data;
   if (m.venue !== by.venue) return NOT;
   if (!same(m.owner, by.owner) || !same(m.signer, by.owner))
-    return 'This is for another wallet than the one that is open here. Open that one first. Nothing was signed.';
+    return 'This is for a different wallet. Open that one first. Nothing was signed.';
   let payload: unknown;
   try {
     payload = JSON.parse(m.payload);

@@ -50,7 +50,7 @@ export function looksFor(address: string, chainId: number): Node | null {
 
 /** It was sent, so nobody says that nothing left, and it is over. */
 const TOOK_ITS_PLACE =
-  'Another transaction of your wallet went in instead of this one, so this one can’t go in any more. Do it again if you still want it.';
+  'Replaced by another transaction from your wallet, so it can’t go through any more. Do it again if you still want it.';
 const no = (refused: string, words: string): Extract<Paid, { is: 'no' }> => ({ is: 'no', refused, words });
 
 const clientOf = (address: string) => {
@@ -114,7 +114,7 @@ export const pay: Pay = async (call, owner, count, how) => {
   const own = clientOf(owner);
   if (own) {
     const { client } = own;
-    if (!client) return no('next.wallet_away', 'The service that keeps this wallet can’t be reached here. Nothing left. Try again later.');
+    if (!client) return no('next.wallet_away', 'Wallet provider not reachable. Nothing was sent. Try again later.');
     const sent = await client.sendTransaction(own.id, {
       ...call,
       nonce: count,
@@ -131,7 +131,7 @@ export const pay: Pay = async (call, owner, count, how) => {
     }
     const at = sent.failure === 'twice' ? sent.waits?.since : undefined;
     return {
-      ...no(`wallet.${sent.failure}`, words?.payWords(sent.failure, sent.waits) ?? 'Your wallet didn’t send it. Nothing left.'),
+      ...no(`wallet.${sent.failure}`, words?.payWords(sent.failure, sent.waits) ?? 'Your wallet didn’t send it. Nothing was sent.'),
       ...(at === undefined ? {} : { at }),
     };
   }
@@ -141,13 +141,13 @@ export const pay: Pay = async (call, owner, count, how) => {
   const offer = node && (await (await later())?.offerAhead(asksOf(node), owner, count, call).catch(() => null));
   const sent = await sign({ kind: 'transaction', ...asked, ...offer, nonce: `0x${count.toString(16)}` }, chainId);
   if (sent.status === 'sent') return { is: 'sent', hash: sent.hash };
-  if (sent.status === 'rejected') return no('next.wallet_rejected', 'You turned it down in your wallet. Nothing left.');
+  if (sent.status === 'rejected') return no('next.wallet_rejected', 'Rejected in your wallet. Nothing was sent.');
   // a wallet that ran out of time or broke off may still have sent it
   if (sent.status === 'failed' && (sent.reason === 'timeout' || sent.reason === 'wallet_error')) return { is: 'lost' };
   return no(
     'next.wallet_failed',
     sent.status === 'failed'
-      ? said(sent.message, 'Your wallet didn’t send it. Nothing left.')
-      : 'Your wallet didn’t send it. Nothing left.',
+      ? said(sent.message, 'Your wallet didn’t send it. Nothing was sent.')
+      : 'Your wallet didn’t send it. Nothing was sent.',
   );
 };

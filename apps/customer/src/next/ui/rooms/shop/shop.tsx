@@ -214,7 +214,7 @@ function Mine({
           ) : !day.shop || (at === EDIT && !day.me) ? (
             <Name key={day.shop?.number} engine={engine} shop={day.shop} done={named} />
           ) : at === BOOK && !day.me ? (
-            <BookPage engine={engine} shop={day.shop.name} back={() => to('')} />
+            <BookPage engine={engine} shop={day.shop.name} sales={day.sales} back={() => to('')} />
           ) : at === GUESTS && !day.me && !usd ? (
             <GuestsPage engine={engine} back={() => to('')} />
           ) : at === STAFF && !day.me ? (
@@ -566,7 +566,8 @@ function Sale({
           <Sum>{show(minor)}</Sum>
           {what ? <bdi>{what}</bdi> : null}
         </section>
-        <h2 role="status">{say('Confirming payment…')}</h2>
+        <h2 role="status">{say('Not paid yet')}</h2>
+        <p>{say('Somebody is paying this right now.')}</p>
         {handBack}
       </>
     );
@@ -628,7 +629,7 @@ function Sale({
           {sure ? (
             <h2 role="status">{say('Waiting for payment')}</h2>
           ) : (
-            <p role="status">{say('Can’t check this sale right now. It may have been paid: don’t take it a second time.')}</p>
+            <p role="status">{say('Can’t check this sale right now. It may have been paid: don’t charge again.')}</p>
           )}
           {link ? (
             <HeldOut url={link(code)} />
@@ -650,13 +651,19 @@ function Sale({
   );
 }
 
-function stateOf({ arrivedMs, refunded, closed, cash, onWay }: ShopSale, { say, show, usd }: ShopMoney): string {
+/** Nobody has said yet whether it arrived. It counts as gone until then. */
+const goingOf = ({ refunds }: ShopSale): string => add('0', ...refunds.filter((r) => r.state === 'checking').map((r) => r.minor));
+function stateOf(sale: ShopSale, { say, show, usd }: ShopMoney): string {
+  const { arrivedMs, refunded, closed, cash, onWay } = sale,
+    going = goingOf(sale);
   if (cash?.why) return say('cash, not in the book');
   if (cash?.waits) return say('cash, kept on this phone');
+  if (going !== '0') return say('{amount} going back', { amount: show(going) });
   if (refunded !== '0')
     return cash ? say('{amount} given back in cash', { amount: show(refunded) }) : say('{amount} given back', { amount: show(refunded) });
   if (cash) return say('cash');
-  if (!arrivedMs && onWay) return say('just paid');
+  // `busy` is also a card whose owner is still being asked, or said no.
+  if (!arrivedMs && onWay) return onWay === 'received' ? say('just paid') : say('not confirmed yet');
   return arrivedMs ? say('received') : closed ? (usd ? say('closed, not paid') : 'cancelled') : say('not paid yet');
 }
 const isToday = (one: ShopSale): boolean => dayIn(Number(one.arrivedMs ?? one.madeMs)) === dayIn(Date.now());
@@ -679,10 +686,15 @@ function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: strin
           ),
       ),
     back = backOf(false),
+    going = add('0', ...day.sales.map(goingOf)),
     cashBack = backOf(true),
     sum = (of: ShopSale[]): string => add('0', ...of.map((one) => one.minor)),
     many = (of: ShopSale[]): string => (of.length === 1 ? say('1 sale') : say('{n} sales', { n: of.length })),
-    gone = (minor: string): string => say('{amount} given back', { amount: show(minor) });
+    came = show(sub(sub(sum(paid), back), going)),
+    gone = (minor: string): string => say('{amount} given back', { amount: show(minor) }),
+    went = [back === '0' ? '' : gone(back), going === '0' ? '' : say('{amount} going back', { amount: show(going) })]
+      .filter(Boolean)
+      .join(' · ');
   return (
     <section className="till-today" aria-label={say('Today')}>
       <header>
@@ -690,11 +702,11 @@ function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: strin
         {inCash.length || cashBack !== '0' ? (
           <div className="till-two">
             <div>
-              <Sum>{show(sub(sum(paid), back))}</Sum>
+              <Sum>{came}</Sum>
               <p>
                 {m.came} · {many(paid)}
               </p>
-              {back === '0' ? null : <p>{gone(back)}</p>}
+              {went ? <p>{went}</p> : null}
             </div>
             <div>
               <Sum>{show(sub(sum(inCash), cashBack))}</Sum>
@@ -706,8 +718,8 @@ function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: strin
           </div>
         ) : (
           <>
-            <Sum>{show(sub(sum(paid), back))}</Sum>
-            <p>{many(paid) + (back === '0' ? '' : ` · ${gone(back)}`)}</p>
+            <Sum>{came}</Sum>
+            <p>{many(paid) + (went ? ` · ${went}` : '')}</p>
           </>
         )}
         {sure ? null : <p role="status">{say('Couldn’t check just now. A new payment can be missing here.')}</p>}

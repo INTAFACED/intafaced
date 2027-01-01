@@ -809,7 +809,7 @@
   overflow: hidden auto;
 }
 /* Somebody waits for an answer, and has five minutes: that comes first. */
-.ph .cdp > .cd-more:has(.cd-asks) {
+:is(.ph .cdp, .glass .cd-side) > .cd-more:has(.cd-asks) {
   order: -1;
 }
 .ph .cd-more {
@@ -949,5 +949,13 @@
   }
   & > .cd-body {
     padding: 6px 18px 14px;
+  }
+}
+/* With their wallet's cards in it the column can be longer than the room: then all of it moves, and nothing in it is squeezed. */
+.glass .cd .cd-side:has(> .cd-more) {
+  overflow: hidden auto;
+  & > :is(*, :last-child) {
+    flex: none;
+    overflow: visible;
   }
 }

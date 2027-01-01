@@ -252,6 +252,8 @@ const EVERY_ROOM = [
       // Dollars to a plain address, signed once and over after ten minutes, with test money (project-state decision PR #6078).
       PERSONAL_PAY_ADDRESSES: 'on',
       IDENTITY_URL: here(stack.identity),
+      // Whether payments are stopped for everybody.
+      LEDGER_URL: here(stack.ledger),
       PROTOCOL_URL: here(stack.protocol),
     },
     // Whether a dollar is promised already by another part of the app. Blank: it counts its own payments, as it did before.
@@ -339,6 +341,8 @@ const EVERY_ROOM = [
       // What a leader made with the wallet they trade with, for whoever looks at their page.
       GET_PAID_RECORD_URL: here(6230),
       IDENTITY_URL: here(stack.identity),
+      // Whether payments are stopped for everybody.
+      LEDGER_URL: here(stack.ledger),
       PROTOCOL_URL: here(stack.protocol),
     },
     // Whether a dollar is promised already by another part of the app. Without it the service doesn't start.

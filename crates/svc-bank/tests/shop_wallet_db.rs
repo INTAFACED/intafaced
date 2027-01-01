@@ -917,6 +917,8 @@ impl SecurityLock for Paused {
     }
 }
 fn with_account(mut k: Kit, is: &str) -> Kit {
+    // Nobody is paid while payments are stopped for everybody, whoever they are.
+    k.posting.freeze(is == "stopped for everybody");
     let now = svc_bank::door::system_now().0;
     let lock = MemoryIdentity::default();
     match is {
@@ -1024,7 +1026,34 @@ fn changes_after_the_signature(way: &str, partner: &str, is: &str) {
         "{case}: nothing is paid back beside it"
     );
 }
-const ACCOUNTS: [&str; 5] = ["open", "paused", "no answer", "frozen", "frozen and opened"];
+const ACCOUNTS: [&str; 6] = [
+    "open",
+    "paused",
+    "no answer",
+    "frozen",
+    "frozen and opened",
+    "stopped for everybody",
+];
+#[test]
+fn nobody_begins_a_payment_while_they_are_stopped_for_everybody() {
+    let bank = PretendBank::start();
+    let Some((k, wallet)) = start(&bank) else {
+        return;
+    };
+    joins(&k, OTHER, "Kopi Satu", "Ubud").ok();
+    let shop = bill(&k, "45000");
+    let rent = invoice(&k, "Test Cottage", "00000001", "10000");
+    k.posting.freeze(true);
+    for refused in [
+        presses(&k, HOLDER, &uuid(), &shop),
+        holds_to(&k, HOLDER, &uuid(), &rent),
+    ] {
+        assert_eq!(refused.code(), "bank.posting_frozen");
+    }
+    assert!(wallet.0.lock().unwrap().all.is_empty());
+    k.posting.freeze(false);
+    presses(&k, HOLDER, &uuid(), &shop).ok();
+}
 
 // Whoever may not pay any more isn't paid for, and while nobody can say it waits. The same for a shop and a bill.
 #[test]
@@ -1054,7 +1083,13 @@ fn a_bill_whose_request_got_lost_is_paid_once_or_not_at_all() {
 #[test]
 fn what_the_partner_has_paid_is_paid_whatever_the_account_does_then() {
     for way in ["shop", "bill"] {
-        for is in ["paused", "no answer", "frozen", "frozen and opened"] {
+        for is in [
+            "paused",
+            "no answer",
+            "frozen",
+            "frozen and opened",
+            "stopped for everybody",
+        ] {
             changes_after_the_signature(way, "has it, and we didn't hear", is);
         }
     }

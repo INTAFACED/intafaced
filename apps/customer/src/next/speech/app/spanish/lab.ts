@@ -209,7 +209,7 @@ export default {
     'No has visto cómo le fue del {day} al {day2}. Así que estos días todavía pueden mostrar si funciona con algo nuevo. Esa es la comprobación final, y sirve una sola vez.',
   'You named no money to begin with, so it is {cash}. For another amount, add “start with” and the amount to your words.':
     'No dijiste con cuánto dinero empezar, así que son {cash}. Para otro importe, añade “start with” y el importe a tus palabras.',
-  'You turned it down in your wallet, so it doesn’t trade.': 'Lo rechazaste en tu billetera, así que no opera.',
+  'Rejected in your wallet, so it doesn’t trade.': 'Lo rechazaste en tu billetera, así que no opera.',
   'You wrote {a}': 'Escribiste {a}',
   'Your idea is clear. Only its stop is missing.': 'Tu idea está clara. Solo falta su stop.',
   'Your stop': 'Tu stop',

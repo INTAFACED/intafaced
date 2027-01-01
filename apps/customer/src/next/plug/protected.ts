@@ -311,6 +311,8 @@ export interface ProtectedReviewed {
   readonly waits: number | null;
   /** Something they confirmed before hasn't gone through yet, and a stop takes its place. */
   readonly instead?: true;
+  /** The same thing was asked of a wallet that they brought, and it gave no answer. Its request can still be open there, beside this one. */
+  readonly open?: true;
   readonly until: Time;
 }
 export type ProtectedOutcome =

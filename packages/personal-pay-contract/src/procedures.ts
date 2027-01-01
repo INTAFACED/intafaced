@@ -56,8 +56,12 @@ const PEOPLE = {
 const CHANGED = { 'personal_pay.name_changed': 'CONFLICT' } as const;
 const ASKING = { 'personal_pay.not_wanted': 'CONFLICT', 'personal_pay.asked_often': 'TOO_MANY_REQUESTS' } as const;
 const SIGNATURE = { 'personal_pay.signature_wrong': 'BAD_REQUEST', 'personal_pay.signatures_missing': 'BAD_REQUEST' } as const;
-/** They froze their account, or nobody can say right now whether they did. Nothing goes out on either. */
-const FREEZE = { 'personal_pay.frozen': 'CONFLICT', 'personal_pay.freeze_unknown': 'SERVICE_UNAVAILABLE' } as const;
+/** They froze their account, nobody can say right now whether they did, or payments are paused for everybody. Nothing goes out on any of them. */
+const FREEZE = {
+  'personal_pay.frozen': 'CONFLICT',
+  'personal_pay.freeze_unknown': 'SERVICE_UNAVAILABLE',
+  'personal_pay.stopped': 'SERVICE_UNAVAILABLE',
+} as const;
 const SEND = {
   ...NETWORK,
   ...FREEZE,
@@ -512,6 +516,7 @@ export const LINK_COLLECT = defineProcedure({
     /** Its sender paused it, or nobody can say right now whether they did. Nothing was collected, and the link stays as it is. */
     'personal_pay.link_paused': 'CONFLICT',
     'personal_pay.freeze_unknown': 'SERVICE_UNAVAILABLE',
+    'personal_pay.stopped': 'SERVICE_UNAVAILABLE',
   },
   input: z.object({ signature: signatureSchema }).strict(),
   output: linkSchema,

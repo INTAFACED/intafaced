@@ -37,6 +37,11 @@ export const asksThem = (): boolean => {
   const held = walletNow.read().connected;
   return !!held && !isOurs(held);
 };
+/** Its name. Null: the open one is ours, or none is open. */
+export const broughtName = (get: Get): string | null => {
+  const held = get(walletNow).connected;
+  return held && !isOurs(held) ? walletName(held.info.name) : null;
+};
 const LISTEN_MS = 5_000;
 /** Whether it lets this page in without a question. */
 async function letsIn(one: DiscoveredWallet): Promise<boolean> {

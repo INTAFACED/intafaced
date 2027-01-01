@@ -131,6 +131,7 @@ async function verdictOn(
       seen_no: string | null;
       sent: string;
       sent_no: string | null;
+      terms_no: string | null;
       here: boolean;
       price: string;
       size: string;
@@ -140,7 +141,7 @@ async function verdictOn(
       amount: string;
     }[]
   >`
-    SELECT o.id AS order_id, f.coin, f.tid, s.filled_ms, f.seen_no, coalesce(o.submitted_ms, o.prepared_ms) AS sent, o.prepared_no AS sent_no, o.desk_id = ${deskId} AS here,
+    SELECT o.id AS order_id, f.coin, f.tid, s.filled_ms, f.seen_no, coalesce(o.submitted_ms, o.prepared_ms) AS sent, o.prepared_no AS sent_no, d.made_no AS terms_no, o.desk_id = ${deskId} AS here,
            f.price, f.size, f.builder_fee, coalesce(o.fee_tenths_bp, d.fee_tenths_bp) AS fee_tenths_bp, s.share, s.amount
     FROM partner_desk.fee_shares s JOIN partner_desk.fills f USING (account, filled_ms, coin, tid)
     JOIN partner_desk.order_intents o ON o.id = f.order_id
@@ -188,6 +189,7 @@ async function verdictOn(
         seenNo: t.seen_no === null ? null : Number(t.seen_no),
         sent: Number(t.sent),
         sentNo: t.sent_no === null ? null : Number(t.sent_no),
+        termsNo: t.terms_no === null ? null : Number(t.terms_no),
         here: t.here,
         shares: roundedShares({
           price: parseAmount(t.price),

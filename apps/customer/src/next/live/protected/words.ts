@@ -26,6 +26,9 @@ export const no = (refused: string, words: string): Refused => ({ refused, words
 /** Nothing that was refused for this goes by itself later: they do it again themselves, once they opened everything. */
 const FROZEN = `${FROZEN_HOLDS} Nothing was sent. ${FROZEN_WORKS}`;
 const FREEZE_UNREAD = 'We couldn’t check whether your account is frozen. Nothing was sent. Try again in a moment.';
+/** For everybody alike, so whoever takes an allowance may read it too: it says nothing about its owner. */
+const STOPPED = 'Payments are paused for everybody right now. Nothing was sent. You can still send it to your own wallet.';
+const STOPPED_FOR_ALL = 'Payments are paused for everybody right now. Nothing was sent.';
 /** What our service says when it holds something back for a freeze. */
 export const HELD_BACK: ReadonlySet<string> = new Set(['protocol.protected_account_frozen', 'protocol.protected_account_freeze_unread']);
 /** What our service says about one that a stop took the place of. */
@@ -53,6 +56,7 @@ const OWN: Readonly<Record<string, string>> = {
     'Another transaction is ahead with a higher network fee, so this wasn’t accepted yet. Press again to send it with a higher fee.',
   'protocol.protected_account_frozen': FROZEN,
   'protocol.protected_account_freeze_unread': FREEZE_UNREAD,
+  'protocol.protected_account_stopped': STOPPED_FOR_ALL,
   'protocol.protected_account_unavailable': 'The network can’t be read right now. Nothing was sent. Try again in a moment.',
   'protocol.protected_account_unknown': 'There is no protected account at this address.',
   'protocol.protected_accounts_full': 'You follow the maximum number of accounts. Unfollow one first.',
@@ -140,6 +144,11 @@ export const stillSends = (isOurs: boolean): Refused =>
     'next.still_sending',
     `A transaction from your everyday wallet is still pending, possibly this one. Nothing more was sent. Check again in a minute. ${getsFree(isOurs)}`,
   );
+/** Of a wallet that they brought: something else has the number of an earlier request, and nobody could say yet that it can't come any more. */
+export const NOT_FOUND_OUT = no(
+  'protected.not_found_out',
+  'We couldn’t find out whether an earlier request from this wallet went through, so nothing more was sent. Your wallet’s activity shows what became of it. Here you can go on as soon as we can tell.',
+);
 export const CLAIMED = no(
   'protected.claimed',
   'Someone else’s claim on this account is active. Only more of your friends can overrule it. Continue under “Somebody else has my main key”.',
@@ -232,6 +241,7 @@ export function whyNot(
           : 'This key no longer controls the account.',
     );
   if (now.why === 'frozen') return toldTo(order, no('protocol.protected_account_frozen', FROZEN));
+  if (now.why === 'stopped') return no('protocol.protected_account_stopped', order.do === 'draw' ? STOPPED_FOR_ALL : STOPPED);
   if (now.why === 'still out') return STILL_OUT;
   if (now.why === 'brought wallet') return BROUGHT;
   if (now.why === 'heir') return NO_HEIR_YET;
