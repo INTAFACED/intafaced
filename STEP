@@ -1,6 +1,0 @@
-t = await home('phone');
-await t.page.goto(new URL('/', t.page.url()).href); await t.page.waitForTimeout(1500);
-print(await t.ask('buy btc $500 stop 58800'));
-await t.snap('search-phone');
-await t.go('/follow');
-print(await t.page.locator('.fo-way').first().innerText());
