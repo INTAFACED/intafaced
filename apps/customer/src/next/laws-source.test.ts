@@ -13446,7 +13446,7 @@ ui/rooms/pay/abroad.tsx
   =both → amount
   =dollars → usd· | of
   =has → sub#0:most | sub#1:saved
-  =lacks → sub#0:amount | sub#1:has
+  =lacks → amount
   =local → money·2 | amount
   =most → most
   =over → amount
@@ -13557,7 +13557,7 @@ ui/rooms/pay/parts.tsx
 ui/rooms/pay/passes-in.ts
   =has → closed
 ui/rooms/pay/pay-from.tsx
-  .lacks → most | sub#0:costs | sub#1:has
+  .lacks → most | costs
   =freeOf → sub#0:most | sub#1:saved
   =lacks → costs
   =left → sub#0:costs | noBetter#0:has | noBetter#0:saved | today.left | today
@@ -13568,7 +13568,7 @@ ui/rooms/pay/pay-from.tsx
   One bill from your wallet can be # at most. → bill.most
   One pass can be # at most. → pass.most
   Your wallet and savings are # short. → noLess#0:short
-  Your wallet is # short. → sub#0:costs | sub#1:has
+  Your wallet is # short. → noLess#0:short ×2
   short. # more is in Savings. → saved
   shortOf() → sub#0:costs | sub#1:has
   yment from your wallet to a shop can be # at most. → shop.most
