@@ -32,7 +32,8 @@ export function asideBeside({ raw, spot, orders, mode, metaRaw, summary, vhOrder
   const { behindMarket, liesApart } = theirs;
   const each = !!behindMarket && liesApart(now);
   const shown = (inList) => {
-    const told = theirs.setAside({
+    // The account's own row, as `standing` in live/act.ts asks for it: from the version on that stops at the exchange's own figures, by another name.
+    const told = (theirs.asideShown ?? theirs.setAside)({
       summary: inList === undefined ? now : behindMarket(now, inList === '' ? 'BTC-PERP' : `${inList}:X-PERP`),
       orders: vhOrders.map(wire),
       positions: vhPositions.map(wire),
@@ -89,9 +90,18 @@ export function asideBeside({ raw, spot, orders, mode, metaRaw, summary, vhOrder
   // External: `hold` is never more than `total`. In each of 59 accounts whose orders need more than lies there the two were the same to the last digit
   // (1 January 2027).
   if (mode === 'unifiedAccount' && hold > 0n && hold === dec(own?.total)) {
-    const least = said;
-    return { app, said, fits: app !== null && app >= least - slack, leavesOut: false, atLeast: true };
+    // So an order can't keep more than that: between the two lies what the main list keeps back above its margin, and that is free to some orders.
+    const [least, most] = [said > hold ? hold : said, larger(hold, used)];
+    return {
+      app,
+      said: app !== null && app > most ? most : least,
+      fits: app !== null && app >= least - slack && app <= most + slack,
+      leavesOut: false,
+      atLeast: true,
+    };
   }
+  // The exchange's own word, to the last digit: all that it holds back (`hold`), which is what may not leave. An app that stops there repeats it.
+  if (mode === 'unifiedAccount' && app !== null && app === hold) return { app, said: hold, fits: true, leavesOut: false };
   const fits = (one) => close(one, said);
   const apart = mode === 'unifiedAccount' ? 0n : sum(lists.filter((one) => one.dex).map((one) => one.used));
   return { app, said, fits: fits(app), leavesOut: app !== null && !fits(app) && fits(app + apart) };
@@ -108,6 +118,8 @@ function coinsSince(record, spotMeta, address, fills, moves) {
     if (coin && amount !== 0n) rows.push({ at, coin: coinName(coin), amount });
   };
   for (const f of fills) {
+    // External: a part of a prediction is traded as `#N`, settled too, and lies among the balances as `+N`.
+    if (f.coin[0] === '#') put(f.time, `+${f.coin.slice(1)}`, f.side === 'B' ? dec(f.sz) : -dec(f.sz));
     const pair = pairs.get(f.coin);
     if (!pair) continue;
     const [size, paid] = [dec(f.sz), (dec(f.px) * dec(f.sz)) / UNIT];

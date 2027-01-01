@@ -124,7 +124,10 @@ export function buildMetaIndex(raw) {
   for (const ctx of spotCtxs) {
     if (ctx && typeof ctx.coin === 'string' && typeof ctx.markPx === 'string') {
       const p = parseDec(ctx.markPx);
-      if (p !== null) spotMarks.set(ctx.coin, p);
+      // External: a prediction market starts at a half, and while nobody ordered or traded there the exchange's record of an account counts a side of
+      // it as nothing: 318.96 for that many dollars and 26,042 such sides (1 January 2027).
+      const untraded = ctx.coin[0] === '#' && ctx.midPx === null && p === UNIT / 2n && !parseDec(ctx.prevDayPx) && !parseDec(ctx.dayNtlVlm);
+      if (p !== null) spotMarks.set(ctx.coin, untraded ? 0n : p);
     }
   }
 
@@ -586,13 +589,14 @@ export function buildOracle(record, meta) {
         szi: parseDec(d?.szi) ?? 0n,
         rate: parseDec(d?.fundingRate) ?? 0n,
         usdc: parseDec(d?.usdc) ?? 0n,
-        nSamples: typeof d?.nSamples === 'number' ? d.nSamples : 1,
+        // External: a day's sum has a number, one hour's too, and stands at 00:00 UTC; an hourly row has none (165 of 165, 0 of 45,893, 1 January 2027).
+        nSamples: typeof d?.nSamples === 'number' ? d.nSamples : 0,
       };
     })
     .filter((x) => x !== null)
     .sort((a, b) => a.time - b.time);
   const nonUsdcFundingCount = allFundings.filter((f) => f.collateral !== 'USDC').length;
-  const dailyAggregatedFundingCount = allFundings.filter((f) => f.nSamples > 1).length;
+  const dailyAggregatedFundingCount = allFundings.filter((f) => f.nSamples > 0).length;
 
   // 8. Moves
   const rawMoves = Array.isArray(record.rest?.userNonFundingLedgerUpdates)
@@ -662,7 +666,7 @@ export function buildOracle(record, meta) {
     const fundingBetween = (fromMs, toMs) => {
       let sum = 0n;
       for (const fn of coinFundings) {
-        if (fn.nSamples <= 1) {
+        if (fn.nSamples === 0) {
           if (fn.time > fromMs && fn.time <= toMs) sum += fn.usdc;
           continue;
         }

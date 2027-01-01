@@ -228,16 +228,18 @@ function makeMockFetch(record, metaRaw) {
         const coin = String(req.coin);
         const aad = record.activeAssetData?.[coin];
         if (aad) return ok(aad);
-        // fallback synthetic activeAssetData from position/meta if not captured
-        const pMeta = metaRaw.metaAndAssetCtxs[coin.includes(':') ? coin.slice(0, coin.indexOf(':')) : ''];
+        // What wasn't saved is known only where a trade is open: the exchange names its leverage there too. In any other market an order that waits
+        // gets a made-up one, so that the rest of it can be compared. What it keeps is never held to anything then (`blind`).
+        const list = coin.includes(':') ? coin.slice(0, coin.indexOf(':')) : '';
+        const state = record.ws?.allDexsClearinghouseState?.clearinghouseStates.find(([dex]) => dex === list)?.[1];
+        const held = state?.assetPositions.find((x) => x.position.coin === coin)?.position;
         return ok({
           user: req.user,
           coin,
-          leverage: { type: 'cross', value: 10 },
+          leverage: held?.leverage ?? { type: 'cross', value: 10 },
           maxTradeSzs: ['0', '0'],
           availableToTrade: ['0', '0'],
           markPx: '1',
-          ...(pMeta ? {} : {}),
         });
       }
       default:
@@ -1493,12 +1495,10 @@ function freeOf(summary, coin, mode) {
         : v && typeof v === 'object' && !(v instanceof Date)
           ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, text(x)]))
           : v;
-  const now = freeIn(
-    text({ free: summary.free, freeIsolated: summary.freeIsolated, freeOn: summary.freeOn, heldAt: summary.heldAt }),
-    coin + '-PERP',
-    mode,
-  );
-  return now === null ? null : parseDec(now);
+  const now = text({ free: summary.free, freeIsolated: summary.freeIsolated, freeOn: summary.freeOn, heldAt: summary.heldAt });
+  // The exchange names a figure for each side, and the smaller of the two is compared: from the version on that knows a side, so is the app's.
+  const each = ['long', 'short'].map((side) => freeIn(now, coin + '-PERP', mode, side));
+  return each.includes(null) ? null : each.map((one) => parseDec(one)).reduce((x, y) => (x < y ? x : y));
 }
 function freeBeside(raw, live, coin, summary) {
   const dec = (v) => parseDec(v),
@@ -1580,7 +1580,10 @@ async function pastDays({ record, metaRaw, oracle: o, venue, acct, moved, vhBala
   inc(counts, 'comparisons', one.coins.same + one.coins.off + one.worth.same + one.worth.off.length);
   inc(counts, 'pastCoinsAsExchange', one.coins.same);
   inc(counts, 'pastWorthAsExchange', one.worth.same);
-  for (let i = 0; i < one.coins.off; i++) problem('pastCoins');
+  for (let i = 0; i < one.coins.off; i++) {
+    problem('pastCoins');
+    fs.appendFileSync(path.join(SCRATCH, snap + '-wrong.jsonl'), JSON.stringify({ file: record.__file, k: 'pastCoins' }) + '\n');
+  }
   for (const off of one.worth.off) {
     problem('pastWorth');
     fs.appendFileSync(
@@ -1748,9 +1751,16 @@ function exact({
   accountReaderAnswers: ar,
   addressReaderAnswers: adr,
 }) {
-  const check = (k, act, exp) => {
+  const noted = (k, x) => {
+    problem(k);
+    fs.appendFileSync(
+      path.join(SCRATCH, snap + '-wrong.jsonl'),
+      JSON.stringify({ file: record.__file, k, ...x }, (_, v) => (typeof v === 'bigint' ? fmtDec(v) : v)) + '\n',
+    );
+  };
+  const check = (k, act, exp, x = {}) => {
     inc(counts, 'comparisons');
-    if (act !== exp) problem(k);
+    if (act !== exp) noted(k, { act, exp, ...x });
   };
   const dec = (v) => parseDec(v);
   const raw = record.ws.allDexsClearinghouseState;
@@ -2009,7 +2019,7 @@ function exact({
         inc(counts, 'openFundingNoSecondSource');
       else if (sf && p.cumFunding?.sinceOpen !== undefined) {
         inc(counts, 'openFunding');
-        check('openFunding', dec(sf.funding), dec(p.cumFunding.sinceOpen));
+        check('openFunding', dec(sf.funding), dec(p.cumFunding.sinceOpen), { coin: p.coin, from: sf.from, oldestFunding });
       }
       if (sf) {
         inc(counts, 'openCostHistory');
@@ -2070,7 +2080,7 @@ function exact({
   const funding = new Map(vhFunding.map((q) => [q.paymentId, q]));
   for (const f of o.allFundings) {
     inc(counts, 'fundings');
-    if (f.nSamples > 1) inc(counts, 'dailyBuckets');
+    if (f.nSamples > 0) inc(counts, 'dailyBuckets');
     const v = funding.get(f.time + ':' + f.coin);
     if (!v) {
       problem('missingFunding');
@@ -2101,7 +2111,8 @@ function exact({
   }
   const w = walked(strFills, strFunding);
   inc(counts, 'truncatedTradeWindows', w.untold.length - w.unshared.length);
-  // What was held just before a moment, from what is held now and every trade since. No rule of the app is in it.
+  // What was held just before a moment: what the exchange says was held before the first trade from then on, else what is held now. No rule of the app is
+  // in it, and no trade that a saved list lacks. Null: that moment had trades whose order isn't plain.
   const byFill = new Map();
   for (const f of o.allFills) {
     const l = byFill.get(f.coin);
@@ -2112,10 +2123,33 @@ function exact({
   const oldest = new Map([...byFill].map(([c, l]) => [c, Math.min(...l.map((f) => f.time))]));
   const HOUR = 3600000,
     DAY = 86400000;
-  const heldBefore = (coin, m) =>
-    m <= oldestFill || m <= (oldest.get(coin) ?? Infinity)
-      ? null
-      : (byFill.get(coin) ?? []).reduce((n, f) => (f.time >= m ? n - (f.side === 'B' ? dec(f.sz) : -dec(f.sz)) : n), now.get(coin) ?? 0n);
+  const startsOf = new Map(
+    [...byFill].map(([c, l]) => {
+      const by = new Map();
+      for (const f of l) {
+        const g = by.get(f.time);
+        if (g) g.push(f);
+        else by.set(f.time, [f]);
+      }
+      return [
+        c,
+        [...by]
+          .sort(([a], [b]) => a - b)
+          .map(([at, g]) => {
+            const legs = g.map((f) => [dec(f.startPosition), dec(f.startPosition) + (f.side === 'B' ? dec(f.sz) : -dec(f.sz))]);
+            const first = [...new Set(legs.map(([a]) => a))].filter(
+              (a) => legs.filter(([x]) => x === a).length > legs.filter(([, x]) => x === a).length,
+            );
+            return { at, before: first.length === 1 ? first[0] : legs.every(([a]) => a === legs[0][0]) ? legs[0][0] : null };
+          }),
+      ];
+    }),
+  );
+  const heldBefore = (coin, m) => {
+    if (m <= oldestFill || m <= (oldest.get(coin) ?? Infinity)) return null;
+    const next = startsOf.get(coin)?.find((one) => one.at >= m);
+    return next ? next.before : (now.get(coin) ?? 0n);
+  };
   const rowsOf = new Map();
   for (const f of o.allFundings) {
     const l = rowsOf.get(f.coin);
@@ -2146,7 +2180,7 @@ function exact({
   const paidBy = (coin, side, from, to) => {
     let sum = 0n;
     for (const f of rowsOf.get(coin) ?? []) {
-      if (!(f.nSamples > 1)) {
+      if (!(f.nSamples > 0)) {
         if (f.time > from && f.time <= to) sum += f.usdc;
         continue;
       }
@@ -2194,7 +2228,7 @@ function exact({
       continue;
     }
     if (funding === null) {
-      problem('guessedFunding');
+      noted('guessedFunding', { trade, funding: e.funding });
       continue;
     }
     check('tradeFunding', e.funding, funding);
@@ -2383,8 +2417,20 @@ async function again() {
     for (const row of left) {
       const saved = JSON.parse(fs.readFileSync(path.join(dir, row.file), 'utf8')),
         user = saved.address;
-      // What is set aside needs the leverage of every market an order waits in. Beyond thirty of them the line would be busy for one account alone.
-      const markets = row.aside ? opensIn(saved.ws.openOrders?.orders ?? []).slice(0, 30) : [row.coin];
+      // What is set aside needs the leverage of every market an order waits in. Where a trade is open the exchange names it with that.
+      const held = new Set(
+        (saved.ws.allDexsClearinghouseState?.clearinghouseStates ?? []).flatMap(([, d]) => d.assetPositions.map((x) => x.position.coin)),
+      );
+      const markets = row.aside
+        ? opensIn(saved.ws.openOrders?.orders ?? [])
+            .filter((coin) => !held.has(coin))
+            .slice(0, 90)
+        : [row.coin];
+      const ask = (coin) => {
+        const one = { type: 'activeAssetData', user, coin };
+        subs.push(one);
+        line.send(JSON.stringify({ method: 'subscribe', subscription: one }));
+      };
       const subs = [
         { type: 'allDexsClearinghouseState', user },
         { type: 'spotState', user },
@@ -2430,7 +2476,12 @@ async function again() {
             raw = now.allDexsClearinghouseState,
             orders = now.openOrders.orders ?? [];
           const open = new Set(raw.clearinghouseStates.flatMap(([, d]) => d.assetPositions.map((x) => x.position.coin)));
-          if (opensIn(orders).some((coin) => !open.has(coin) && !live[coin])) continue; // an order in a market that nobody asked for yet
+          // An order in a market that nobody asked for yet: it came after the account was saved.
+          const blind = opensIn(orders).filter((coin) => !open.has(coin) && !live[coin]);
+          if (blind.length) {
+            for (const coin of blind) if (subs.length < 100 && !subs.some((s) => s.coin === coin)) ask(coin);
+            continue;
+          }
           one = asideBeside({
             raw,
             spot: now.spotState.spotState,
