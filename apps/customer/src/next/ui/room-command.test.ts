@@ -711,7 +711,7 @@ it.each([false, true])(
     const { c } = boxOf('person', phone, {
         person: partial<NonNullable<Plug['person']>>({
           me: live({ name: 'Nia', handle: 'nia', handleChanges: null, email: null, id: 'x' }) as never,
-          security: live({ ways: [], lock: { on: false }, idle: { seconds: 0 }, mailWord: null }) as never,
+          security: live({ ways: [], lock: { is: 'open' }, idle: { seconds: 0 }, mailWord: null }) as never,
           standing: live({ is: 'open', limits: [] }) as never,
           devices: live({ list: [], waiting: [] }) as never,
           keys: live({ list: [] }) as never,

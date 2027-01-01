@@ -274,7 +274,7 @@ function Doors(): JSX.Element {
     all: readonly (readonly [string, string, string, Page])[] = [
       ['in', 'Add money', 'Deposit from outside.', { k: 'add' }],
       ['person', 'Send', 'To any address.', { k: 'people' }],
-      ['out', 'Withdraw', 'From trading to your wallet.', { k: 'shift', from: 'trading', to: 'wallet' }],
+      ['out', 'Withdraw', 'From trading to your wallet or an address.', { k: 'shift', from: 'trading', to: 'wallet' }],
     ];
   useKnown(plug.money?.ways);
   return (

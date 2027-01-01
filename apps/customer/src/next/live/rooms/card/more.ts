@@ -84,5 +84,13 @@ export async function moreChoices(deps: CheckoutDeps, amount: string): Promise<T
   const { cards } = await readCards(deps);
   return cards
     .filter((one) => one.state === 'ready' && cmp(one.limit, amount) >= 0)
-    .map((one) => ({ id: one.id, tail: one.id.slice(-4).toUpperCase(), name: one.name, wallet: true, once: true, version: '1' }));
+    .map((one) => ({
+      id: one.id,
+      tail: one.id.slice(-4).toUpperCase(),
+      name: one.name,
+      wallet: true,
+      once: true,
+      upTo: one.limit,
+      version: '1',
+    }));
 }

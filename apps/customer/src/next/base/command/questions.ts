@@ -613,14 +613,39 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
     case 'stops': {
       if (!ps) return unknown;
       if (!ps.length) return none();
-      const [missing, ...others] = ps.filter((p) => p.guardsRead === 'known' && coverOf(p).is !== 'whole');
-      const names = [...new Set(others.map((p) => coin(p.market)))];
-      /** "Which trades have no stop" is asked of all of them. */
-      const also = names.length
-        ? say(`. Also not fully covered: ${names.join(', ')}`, `. Auch nicht ganz gedeckt: ${names.join(', ')}`)
-        : '';
+      const known = ps.filter((p) => p.guardsRead === 'known');
+      const open = known.filter((p) => coverOf(p).is !== 'whole');
+      const bare = open.filter((p) => coverOf(p).is === 'none');
+      const unread = ps.filter((p) => p.guardsRead !== 'known');
+      /** "Which trades have no stop" is asked of all of them, and one that couldn't be read is never passed over. */
+      const besides = (rest: readonly Position[]) => {
+        const [weak, dark] = [rest, unread].map((some) => [...new Set(some.map((p) => coin(p.market)))].join(', '));
+        return (
+          (weak ? say(`. Also not fully covered: ${weak}`, `. Auch nicht ganz gedeckt: ${weak}`) : '') +
+          (dark ? say(`. Stop loss unknown: ${dark}`, `. ${stopDe} unbekannt: ${dark}`) : '')
+        );
+      };
+      if (bare.length) {
+        // The one that is offered its stop is the one that "Am I safe?" offers it for. A cost isn't asked here, and it would change under the reader.
+        const named = dearest(bare[0]!.market, f);
+        const lead = bare.find((p) => sameMarket(p.market, named)) ?? bare[0]!;
+        const name = coin(lead.market);
+        const words = de
+          ? `Ohne ${stopDe}: ${bare.map((p) => coin(p.market)).join(', ')}`
+          : trimEnd(bareTradesLine(bareTradesOf(bare, f), 'own', true)!.words);
+        const set = askNoStopButton(lead.side, de);
+        return reply(
+          words + besides(open.filter((p) => !bare.includes(p))),
+          'no',
+          '',
+          bare.length > 1 ? (de ? `${set}: ${name}` : `${set} for ${name}`) : set,
+          lead.market,
+        );
+      }
+      const [missing, ...others] = open;
+      const also = besides(others);
       if (!missing)
-        return ps.every((p) => p.guardsRead === 'known')
+        return !unread.length
           ? besideThem(
               reply(
                 say('Every open trade has a stop for the full size', 'Jeder offene Trade hat einen Stopp für die ganze Position'),

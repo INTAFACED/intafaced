@@ -484,6 +484,9 @@
     white-space: normal;
   }
 }
+.you .y-told + .press {
+  margin-block-start: 10px;
+}
 .you.phone .y-told .y-row {
   padding: 5px 0;
   margin-inline: 0;
