@@ -79,6 +79,12 @@ async function page(t, letters = [], { jotted, deaf = false } = {}) {
       return { ok: true, status: 200 };
     },
   });
+  // The clock on the wall goes on while a computer sleeps, the other one stands still.
+  let slept = 0;
+  const RealDate = window.Date;
+  window.Date = class extends RealDate {
+    static now = () => 1_798_000_000_000 + now + slept;
+  };
   Object.defineProperty(window, 'performance', { value: { now: () => now } });
   Object.defineProperty(window.navigator, 'mediaDevices', {
     value: { getUserMedia: deaf ? refused : microphone, getDisplayMedia: screen },
@@ -120,6 +126,7 @@ async function page(t, letters = [], { jotted, deaf = false } = {}) {
     posts,
     sent,
     window,
+    sleep: (seconds) => (slept += seconds * 1000),
     heard,
     fire,
     open: () => fire(window.document.querySelector('[data-tell]'), 'click'),
@@ -399,5 +406,100 @@ test('a recording is its own person’s: it ends when somebody else signs in, an
   assert.deepEqual(
     p.sent.map(({ me, parts }) => [me, parts.some(({ name }) => name === 'video-1')]),
     [['ann', true]],
+  );
+});
+
+const filmed = (p) => p.sent.at(-1).parts.filter(({ name }) => name.startsWith('video-'));
+
+// Catches: a long recording that ends at minute ten, keeps hours of film in the browser, or loses what was said while there was no line.
+test('a recording goes on for two hours, over a lost line, and knows which room they were in', async (t) => {
+  const p = await page(t),
+    pieces = () => p.posts.filter((url) => url.includes('/part?') && url.includes('video-1')).map((url) => Number(/&n=(\d+)/.exec(url)[1]));
+  await p.open();
+  await p.press('[data-do=film]');
+  await p.goBy(100);
+  const before = pieces().length;
+  assert.ok(before > 40);
+  p.door.open = false;
+  await p.goBy(100);
+  p.window.happyDOM.setURL('https://beta.example.test/markets?tab=hot');
+  await p.goBy(20);
+  assert.equal(pieces().length, before);
+  p.door.open = true;
+  await p.goBy(20);
+  const all = pieces();
+  assert.deepEqual(all, [...all.keys()], 'every piece once, in order');
+  await p.goBy(7_100 - 240);
+  assert.equal(p.recorder().state, 'recording');
+  assert.equal(p.$('.film .long').textContent, '118:20');
+  await p.goBy(110);
+  assert.equal(p.recorder().state, 'inactive');
+  assert.match(p.$('.note').textContent, /two hours/);
+  await p.key('Enter');
+  await p.goBy(12);
+  const [video] = filmed(p);
+  assert.ok(Math.abs(video.seconds - 7_200) < 3);
+  assert.deepEqual(video.rooms, [
+    { at: 0, where: '/desk' },
+    { at: 201, where: '/markets?tab=hot' },
+  ]);
+});
+
+// Catches: "this one here" with nobody able to say what the mouse was on, and what they typed or a code they see being kept with it.
+test('a recording knows what the mouse was on and what they pressed, and nothing of what they typed', async (t) => {
+  const p = await page(t),
+    { document: doc } = p.window;
+  doc.body.insertAdjacentHTML(
+    'beforeend',
+    '<form aria-label="Order"><button id="cta"><span><svg><path id="in"></path></svg>Review · long</span></button><input id="size" placeholder="Size" value="1234"></form><div id="key"><code>abandon ability</code></div><p id="last">Last words</p>',
+  );
+  const over = async (id, seconds) => {
+    doc.elementFromPoint = () => doc.getElementById(id);
+    p.window.dispatchEvent(new p.window.MouseEvent('pointermove', { clientX: 5, clientY: 5 }));
+    await p.goBy(seconds);
+  };
+  await p.open();
+  await p.press('[data-do=film]');
+  await over('in', 10);
+  doc.getElementById('in').dispatchEvent(new p.window.MouseEvent('click', { bubbles: true, composed: true }));
+  await over('size', 10);
+  await over('key', 10);
+  await over('last', 10);
+  await p.press('[data-do=cut]');
+  await p.goBy(4);
+  await over('cta', 4);
+  await p.key('Enter');
+  await p.goBy(12);
+  const [{ points }] = filmed(p);
+  assert.deepEqual(
+    points.map(({ words, press }) => (press ? `pressed ${words}` : words)),
+    ['Review · long · Order', 'pressed Review · long · Order', 'Size · Order', '', 'Last words'],
+  );
+  assert.ok(points[2].at >= 10 && points[2].at < 12);
+  assert.doesNotMatch(JSON.stringify(points), /1234|abandon/);
+});
+
+// Catches: every minute after a nap of the laptop being a wrong one.
+test('a computer that slept ends the recording, and the next one goes into the same bubble', async (t) => {
+  const p = await page(t);
+  await p.open();
+  await p.press('[data-do=film]');
+  await p.goBy(60);
+  p.sleep(1_800);
+  await p.goBy(4);
+  assert.match(p.$('.note').textContent, /slept/);
+  assert.equal(p.$('.clip span').textContent, '1:01');
+  await p.press('[data-do=film]');
+  await p.goBy(30);
+  await p.press('[data-do=cut]');
+  await p.goBy(4);
+  await p.key('Enter');
+  await p.goBy(12);
+  assert.deepEqual(
+    filmed(p).map(({ name, seconds }) => [name, Math.round(seconds / 10)]),
+    [
+      ['video-1', 6],
+      ['video-2', 3],
+    ],
   );
 });

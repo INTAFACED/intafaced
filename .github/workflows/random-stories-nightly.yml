@@ -1,6 +1,7 @@
 # Random stories of the wallet orders, of protected accounts, of savings and of ideas that trade by themselves, new ones each night on main: 3,000 of the
 # orders' service, 24,000 rounds of the app, 800 of protected accounts, 216 of savings, thousands of ideas and about a thousand days of people who pay each
-# other and sell by a link (packages/money-judge), for half an hour on each machine. The orders'
+# other and sell by a link (packages/money-judge), for half an hour on each machine, hundreds of whose a protected account is, where it goes and that nothing
+# of it goes twice, and 5,000 of orders as the app shows them. The orders'
 # stories play against a chain in memory, the app's against a stand-in service, network and wallet, those of protected accounts and of savings against a
 # chain of their own that is thrown away, and those of ideas against a practice exchange in memory; nothing here has a key or reaches a network. A change
 # to that code plays new ones of its own in CI, and every other change always the same (tooling/vitest/seeds.mjs), so a rare fault is found here and not in
@@ -32,12 +33,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { of: money, part: 50 }
-          - { of: money, part: 51 }
-          - { of: money, part: 52 }
-          - { of: money, part: 53 }
-          - { of: money, part: 54 }
-          - { of: money, part: 55 }
+          - { of: accounts, part: 56 }
+          - { of: accounts, part: 57 }
+          - { of: accounts, part: 58 }
+          - { of: accounts, part: 59 }
+          - { of: orders, part: 60 }
+          - { of: orders, part: 61 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,7 +47,7 @@ jobs:
       - name: Build what they need
         env:
           PACKAGE: ${{ matrix.of == 'service' && '@intafaced/svc-onchain-desk' || matrix.of == 'ideas' && '@intafaced/svc-trade^...' || matrix.of == 'savings' && '@intafaced/svc-savings^...' || matrix.of == 'money' && '@intafaced/money-judge' || '@intafaced/customer^...' }}
-          BESIDE: ${{ matrix.of == 'protected' && '--filter=@intafaced/svc-protocol^...' || matrix.of == 'savings' && '--filter=@intafaced/svc-money^...' || matrix.of == 'money' && '--filter=@intafaced/svc-money --filter=@intafaced/svc-get-paid --filter=@intafaced/svc-personal-pay' || '' }}
+          BESIDE: ${{ (matrix.of == 'protected' || matrix.of == 'accounts') && '--filter=@intafaced/svc-protocol^...' || matrix.of == 'savings' && '--filter=@intafaced/svc-money^...' || matrix.of == 'money' && '--filter=@intafaced/svc-money --filter=@intafaced/svc-get-paid --filter=@intafaced/svc-personal-pay' || '' }}
         run: |
           read -ra beside <<< "$BESIDE"
           node_modules/.bin/turbo run build "--filter=$PACKAGE" "${beside[@]}"
@@ -60,6 +61,12 @@ jobs:
       - name: The chain that each story of savings starts for itself
         if: matrix.of == 'savings'
         run: docker pull -q ghcr.io/foundry-rs/foundry:v1.5.1
+      - name: A database to throw away, in memory, for accounts
+        if: matrix.of == 'accounts'
+        run: |
+          docker run -d --name accounts -p 127.0.0.1:5432:5432 --tmpfs /var/lib/postgresql/data -e POSTGRES_HOST_AUTH_METHOD=trust \
+            -e POSTGRES_DB=intafaced_test postgres:16-alpine
+          timeout 60 bash -c 'until docker exec accounts psql -U postgres -h 127.0.0.1 -d intafaced_test -c "select 1"; do sleep 0.2; done'
       - name: A database to throw away, in memory
         if: matrix.of == 'ideas'
         run: |
@@ -84,10 +91,45 @@ jobs:
             parts=(get-paid,wallet-promises people-pay,wallet-promises get-paid,wallet-promises,people-pay)
             cd packages/money-judge
             code=0
-            node dist/play.js --part "${parts[PART % 3]}" --from "$SEED" --days 9000 --minutes 6 --at-once 4 --steps 50 --out "$RUNNER_TEMP/days" \
+            node dist/play.js --part "${parts[PART % 3]}" --from "$SEED" --days 9000 --minutes 30 --at-once 4 --steps 50 --out "$RUNNER_TEMP/days" \
               > "$RUNNER_TEMP/all.txt" 2>&1 || code=$?
             { grep -oE '^day [0-9]+' "$RUNNER_TEMP/all.txt" | sort -u | sed "s/^day \([0-9]*\)/seed \1 of ${parts[PART % 3]}/" || true
-              grep -E '^[0-9]+ days, |^This says nothing' "$RUNNER_TEMP/all.txt" || true; } | tee "$RUNNER_TEMP/said.txt"
+              # Without a count it broke before it had played any, and its last words say why.
+              grep -E '^[0-9]+ days, |^This says nothing' "$RUNNER_TEMP/all.txt" || tail -n 12 "$RUNNER_TEMP/all.txt" | grep -v '^day '; } \
+              | tee "$RUNNER_TEMP/said.txt"
+            exit "$code"
+          fi
+          if [ "$OF" = accounts ]; then
+            # The same here. Every 25 stories begin on a new chain, because one that has lived through hundreds of them gets slow.
+            files=(random twice whose random)
+            about=('comes home, and nowhere else' 'seed' 'seed' 'gives nothing away')
+            [ $((PART % 4)) = 3 ] && export STOPPED=1
+            export RUNS=1 BEHIND=1 HOMES=25 FROZEN=25 TWICE=25 LISTS=25 TAKES=25 REQUIRE_EVM_CHAIN=1
+            export PROTOCOL_RPC_URL=http://127.0.0.1:8545 TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/intafaced_test
+            file="${files[PART % 4]}"
+            cd services/svc-protocol
+            code=0
+            for ((n = 0; SECONDS < 240; n++)); do
+              docker rm -f chain > /dev/null 2>&1 || true
+              docker run -d --name chain -p 127.0.0.1:8545:8545 ghcr.io/foundry-rs/foundry:v1.5.1 \
+                "anvil --host 0.0.0.0 --port 8545 --chain-id 31337 --accounts 10 --balance 10000 --block-base-fee-per-gas 0 --silent" > /dev/null
+              timeout 60 bash -c 'until curl -sf -X POST -H "content-type: application/json" --data "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_chainId\"}" http://127.0.0.1:8545 > /dev/null; do sleep 0.2; done'
+              SEED=$((SEED + n * 100)) pnpm exec vitest run "src/keeper/$file.test.ts" -t "${about[PART % 4]}" >> "$RUNNER_TEMP/all.txt" 2>&1 || code=$?
+            done
+            sed -i 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/all.txt"
+            { grep -E '^ *(×|FAIL) ' "$RUNNER_TEMP/all.txt" | grep -oE 'seed [0-9]+' | sort -u | sed "s/$/ of $file/" || true
+              grep -E '^ *Tests  ' "$RUNNER_TEMP/all.txt" | sort | uniq -c || tail -n 12 "$RUNNER_TEMP/all.txt"; } | tee "$RUNNER_TEMP/said.txt"
+            exit "$code"
+          fi
+          if [ "$OF" = orders ]; then
+            # And here, where each wrong story is told whole.
+            export STORIES=300 OUT="$RUNNER_TEMP/stories.jsonl" APP_ENV=test INTAFACED_SCREENING_FAIL_CLOSED=off
+            [ "$PART" = 61 ] && export WALLET=brought
+            cd apps/customer
+            code=0
+            pnpm exec vitest run src/next/live/from-wallet/order-stories.test.ts --testTimeout=1800000 > "$RUNNER_TEMP/all.txt" 2>&1 || code=$?
+            { grep -v '"faults":\[\]' "$OUT" | sed -E 's/^\{"seed":([0-9]+).*/seed \1 of '"${WALLET:-any}"'/' || true
+              wc -l < "$OUT" | sed 's/$/ stories/' || tail -n 12 "$RUNNER_TEMP/all.txt"; } | tee "$RUNNER_TEMP/said.txt"
             exit "$code"
           fi
           if [ "$OF" = app ]; then
@@ -117,7 +159,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/failed"
           # The others say the first number as a heading too. For savings it is a story like the rest.
           heading="seed $SEED"
-          if [ "$OF" = savings ] || [ "$OF" = money ]; then heading='no heading'; fi
+          case "$OF" in savings | money | accounts | orders) heading='no heading' ;; esac
           grep -v '✓' "$RUNNER_TEMP/said.txt" | grep -oE 'seed [0-9]+( of [a-z,-]+)?' | sort -u | grep -vx "$heading" \
             | sed "s/^/- $OF: /" > "$RUNNER_TEMP/failed/$PART.txt" || echo "- $OF: part $PART ended without a number" > "$RUNNER_TEMP/failed/$PART.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -112,16 +112,16 @@ fn a_shop_gets_its_rupiah_once_and_the_bill_is_never_paid_again() {
         id: &id,
         code: &code,
         minor: "45000",
-        debit: "282",
+        debit: "243",
     };
     // What the phone says about the price, the amount or the code decides nothing.
     for wrong in [
         Pay {
-            debit: "281",
+            debit: "242",
             ..bill
         },
         Pay {
-            minor: "16000",
+            minor: "18522",
             debit: "100",
             ..bill
         },
@@ -139,11 +139,11 @@ fn a_shop_gets_its_rupiah_once_and_the_bill_is_never_paid_again() {
     let receipt = pay(&k, HOLDER, &shop, &bill).ok();
     assert_eq!(text(&receipt, "stage"), "arrived");
     assert_eq!(text(&receipt, "shop"), "Simulated Kopi Satu");
-    assert_eq!(has(&k, HOLDER), "37.18");
+    assert_eq!(has(&k, HOLDER), "37.57");
     // The second press, and a worker that looks again.
     assert_eq!(text(&pay(&k, HOLDER, &shop, &bill).ok(), "id"), id);
     tick(&k);
-    assert_eq!(has(&k, HOLDER), "37.18");
+    assert_eq!(has(&k, HOLDER), "37.57");
     // A second scan shows the first payment, and another number for the same bill goes nowhere, for anybody.
     assert_eq!(text(&scan(&k, HOLDER, &code), "paid"), id);
     let second = uuid();
@@ -164,7 +164,7 @@ fn a_shop_gets_its_rupiah_once_and_the_bill_is_never_paid_again() {
     );
     assert_eq!(
         (has(&k, HOLDER), has(&k, OTHER)),
-        ("37.18".into(), "40".into())
+        ("37.57".into(), "40".into())
     );
     assert_eq!(count(&k, "SELECT count(*) FROM bank.shop_payments"), 1);
     // A shop is no payee for a later bill.
@@ -183,7 +183,7 @@ fn a_lost_answer_is_looked_up_and_dollars_for_a_closed_shop_come_back_once() {
         id: &id,
         code: &code,
         minor: "30000",
-        debit: "188",
+        debit: "162",
     };
     assert_eq!(
         text(&pay(&k, HOLDER, &shop, &bill).ok(), "stage"),
@@ -204,7 +204,7 @@ fn a_lost_answer_is_looked_up_and_dollars_for_a_closed_shop_come_back_once() {
         text(&pay(&k, HOLDER, &shop, &bill).ok(), "stage"),
         "arrived"
     );
-    assert_eq!(has(&k, HOLDER), "38.12");
+    assert_eq!(has(&k, HOLDER), "38.38");
 
     let closed = code_of(&k, "Simulated Toko Empat");
     let shop = scan(&k, HOLDER, &closed);
@@ -213,7 +213,7 @@ fn a_lost_answer_is_looked_up_and_dollars_for_a_closed_shop_come_back_once() {
         id: &refused,
         code: &closed,
         minor: "25000",
-        debit: "157",
+        debit: "135",
     };
     for _ in 0..2 {
         assert_eq!(
@@ -221,7 +221,7 @@ fn a_lost_answer_is_looked_up_and_dollars_for_a_closed_shop_come_back_once() {
             "stopped"
         );
         tick(&k);
-        assert_eq!(has(&k, HOLDER), "38.12");
+        assert_eq!(has(&k, HOLDER), "38.38");
     }
     // It went nowhere, so the bill is still theirs to pay.
     assert_eq!(scan(&k, HOLDER, &closed).get("paid"), Some(&Json::Null));
@@ -238,7 +238,7 @@ fn a_frozen_account_pays_no_shop_and_what_waited_never_leaves_later() {
     let bill = Pay {
         id: &id,
         code: &code,
-        minor: "16000",
+        minor: "18522",
         debit: "100",
     };
     let frozen = identity(&k, true);

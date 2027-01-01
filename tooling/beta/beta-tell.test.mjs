@@ -182,7 +182,8 @@ test('what is said in one bubble lies in one folder, in order, and goes on after
   assert.match(readIn(b.dir, folder), /· open[\s\S]*\n3 {2}.*now at \/home\n {2}now it bought twice/);
   await pass();
   await pass();
-  assert.equal(calls.length, 1, 'a line that comes later is looked at too');
+  assert.equal(calls.length, 2, 'the new bubble, and then the line about an order that came later');
+  assert.match(calls[1], /something sent twice/);
   // Somebody else's bubble of the same number is theirs.
   await b.send(line(4, 'bob here'), { as: 'bob@example.com' });
   assert.equal(inboxIn(b.dir).length, 2);
@@ -236,7 +237,7 @@ test('nobody speaks for somebody else, and too much is refused', async (t) => {
   assert.equal((await b.part('voice-1', voice, { id: '../x' })).status, 400);
   assert.equal((await b.part('voice-1', voice, { type: 'text/html' })).status, 400);
   assert.equal((await b.part('photo-1', voice)).status, 400, 'a voice is no picture');
-  assert.equal((await b.send('x'.repeat(200_000))).status, 413);
+  assert.equal((await b.send('x'.repeat(1_100_000))).status, 413);
   assert.equal((await b.send('{"id":1}')).status, 400);
   assert.deepEqual(inboxIn(b.dir), []);
   // Bob's message with the same number is another one.
@@ -337,7 +338,7 @@ const withVoice = async (t) => {
 };
 test('the voice is written down beside the message, sentence by sentence with its time, and a failing model loses nothing', async (t) => {
   const b = await withVoice(t),
-    quiet = { root: b.dir, tell: () => assert.fail('nobody is called') };
+    quiet = { root: b.dir, tell: () => true };
   const broken = () => {
     throw new Error('no model');
   };
@@ -374,7 +375,7 @@ test('the voice is written down beside the message, sentence by sentence with it
   await work({ root: c.dir, hears: () => assert.fail('three times is enough'), tell: () => true });
 });
 
-test('only words about money, a double order or somebody else’s data call somebody, once, and without the words', async (t) => {
+test('words about money, a double order or somebody else’s data call at once, one time, and without the words', async (t) => {
   for (const [words, about] of [
     ['my balance is wrong', 'a wrong amount'],
     ['the money is gone', 'a wrong amount'],
@@ -412,6 +413,43 @@ test('only words about money, a double order or somebody else’s data call some
   const hears = () => (order.push('voice'), [{ seconds: 3, said: [{ at: 0, words: 'The balance is wrong.' }] }]);
   await work({ root: c.dir, hears, tell: () => (order.push('call'), true) });
   assert.deepEqual(order, ['call', 'voice']);
+});
+
+// Catches: feedback nobody hears of, a line for every message, and one that comes before there is anything to read.
+test('each new bubble sends one line once its words are written, and a second only for something else', async (t) => {
+  const b = await beta(t),
+    calls = [];
+  let deaf = true;
+  const pass = () =>
+    work({
+      root: b.dir,
+      tell: ({ words }) => (calls.push(words), true),
+      hears: () => {
+        if (deaf) throw new Error('not yet');
+        return [{ seconds: 3, said: [{ at: 0, words: 'The chart jumps.' }] }];
+      },
+    });
+  const next = (id, typed) => said({ id: id.repeat(16), bubble: ID, parts: [], typed });
+  await b.part('voice-1', voice);
+  await b.send(said({ typed: 'the chart is odd' }));
+  await b.send(next('b', 'and the font is small'));
+  await pass();
+  assert.deepEqual(calls, [], 'the voice is still to be written down');
+  deaf = false;
+  await pass();
+  await pass();
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /^New feedback on the beta\. .*beta-tell\.mjs show [0-9a-f]{8}$/);
+  assert.doesNotMatch(calls[0], /ann|chart|font/);
+  await b.send(next('c', 'one more thing, the colour'));
+  await pass();
+  assert.equal(calls.length, 1, 'the same bubble');
+  await b.send(next('d', 'my balance is wrong'));
+  await pass();
+  await b.send(next('e', 'the balance is still wrong'));
+  await pass();
+  assert.equal(calls.length, 2);
+  assert.match(calls[1], /may be about a wrong amount/);
 });
 
 test('a message keeps its own copy of the recording: the right page of the right person, and it plays when the recorder has forgotten', async () => {
@@ -541,6 +579,8 @@ test('somebody thinks aloud while trading: what they pressed stands between thei
   assert.throws(() => see('2'), /second message/);
 });
 
+// The room on the disk of whoever runs these is not what they are about.
+const roomy = (t) => t.mock.method(fs, 'statfsSync', () => ({ bavail: 100, bsize: 2 ** 30 }));
 const clip = (more = {}) => ({
   name: 'video-1',
   type: 'video/webm;codecs=vp8,opus',
@@ -556,7 +596,9 @@ const inPieces = (b, ...which) =>
   );
 const films = {
   hasSound: () => true,
+  lengthOf: () => 20,
   seekable: () => {},
+  soundOf: () => {},
   stillsOf: (_file, { said: rows }) => ({
     at: [...rows.map((s) => ({ at: s.at + 1, file: `0-0${s.at}.webp`, for: s.at })), { at: 9, file: '0-09.webp' }],
   }),
@@ -572,6 +614,7 @@ const hears = (files) =>
 
 // Catches: a recording put together in the wrong order or with a hole nobody mentions, and one that reads without the pictures it was made for.
 test('a recording of the screen comes in pieces, is whole, and reads with a picture beside each sentence', async (t) => {
+  roomy(t);
   const b = await beta(t);
   await inPieces(b, 2, 0);
   const first = await b.send(said({ parts: [clip()] }));
@@ -581,8 +624,9 @@ test('a recording of the screen comes in pieces, is whole, and reads with a pict
   await inPieces(b, 1);
   assert.equal((await b.send(said({ parts: [clip()] }))).status, 200);
   const [folder] = inboxIn(b.dir);
-  assert.equal(readIn(b.dir, folder, '1-video-1.webm'), '<0><1><2>');
   await work({ root: b.dir, tell: () => true, hears, films });
+  assert.equal(readIn(b.dir, folder, '1-video-1.webm'), '<0><1><2>');
+  assert.equal(fs.existsSync(path.join(b.dir, 'inbox', folder, '1-video-1.pieces')), false);
   assert.match(
     readIn(b.dir, folder),
     /They recorded their screen \(0:20, .*1-video-1\.webm\):\n.*1-video-1\/\n {4}\[0:02\] Look at this\. {2}← 0-02\.webp\n {4}\[0:06\] It is gone\. {2}← 0-06\.webp\n {4}\[0:09\] \(the screen changes\) {2}← 0-09\.webp/,
@@ -599,7 +643,7 @@ test('a recording of the screen comes in pieces, is whole, and reads with a pict
     type: 'video/webm',
   });
   assert.equal(bobs.status, 403, 'a piece of somebody who is no longer signed in');
-  for (const bad of ['', '&n=-1', '&n=400', '&n=1/../2'])
+  for (const bad of ['', '&n=-1', '&n=6000', '&n=1/../2'])
     assert.equal(
       (await b.ask('POST', `${TELL_PATH}/part?id=${ID}&name=video-1${bad}`, { body: Buffer.from('x'), type: 'video/webm' })).status,
       400,
@@ -608,11 +652,18 @@ test('a recording of the screen comes in pieces, is whole, and reads with a pict
 
 // Catches: a recording that is lost with its page, one that is taken in while somebody still records, and what they add afterwards being swallowed.
 test('a recording whose page was closed is kept after half a day, and what they add later still arrives', async (t) => {
+  roomy(t);
   const b = await beta(t),
     begun = said({ typed: 'look', parts: [clip({ pieces: 1, size: 3 })] });
   await inPieces(b, 0);
   assert.equal((await b.ask('POST', `${TELL_PATH}/begun`, { body: JSON.stringify(begun) })).status, 204);
   await inPieces(b, 1, 2);
+  // A picture of the same message that had arrived, and one that had not.
+  const photo = (name) => ({ name, type: 'image/png', size: 5 });
+  await b.part('photo-1', Buffer.from('photo'), { type: 'image/png' });
+  await b.ask('POST', `${TELL_PATH}/begun`, {
+    body: JSON.stringify({ ...begun, parts: [...begun.parts, photo('photo-1'), photo('photo-2')] }),
+  });
   const pass = () => work({ root: b.dir, tell: () => true, hears, films });
   await pass();
   assert.deepEqual(inboxIn(b.dir), []);
@@ -625,17 +676,20 @@ test('a recording whose page was closed is kept after half a day, and what they 
   const [folder] = inboxIn(b.dir);
   assert.equal(readIn(b.dir, folder, '1-video-1.webm'), '<0><1><2>');
   assert.match(readIn(b.dir, folder), /the page went away while they recorded/);
+  assert.equal(readIn(b.dir, folder, '1-photo-1.png'), 'photo');
+  assert.doesNotMatch(readIn(b.dir, folder), /photo-2/);
   // Their browser still has it.
   assert.equal((await b.send(begun)).status, 200);
   assert.doesNotMatch(readIn(b.dir, folder), /2 messages/);
-  // And more of it than had arrived here.
+  // And more of it than had arrived here. They hold only what had not: the rest left their browser as it arrived.
   const more = { ...begun, typed: 'look, the stop is gone', parts: [clip({ pieces: 4, size: 12 })] };
-  assert.equal((await b.send(more)).status, 409);
-  await inPieces(b, 0, 1, 2, 3);
+  assert.deepEqual(JSON.parse((await b.send(more)).text), { missing: ['video-1/3'] });
+  await inPieces(b, 3);
   assert.equal((await b.send(more)).status, 200);
   assert.equal((await b.send(more)).status, 200);
   assert.deepEqual(inboxIn(b.dir), [folder]);
   assert.match(readIn(b.dir, folder), /2 messages in one go[\s\S]*look, the stop is gone/);
+  await pass();
   assert.equal(readIn(b.dir, folder, '2-video-1.webm'), '<0><1><2><3>');
   // One they stopped themselves and did not send is never taken in. What has arrived of it waits for them.
   const own_ = 'f'.repeat(16);
@@ -655,6 +709,119 @@ test('a recording whose page was closed is kept after half a day, and what they 
   await b.ask('POST', `${TELL_PATH}/begun`, { body: JSON.stringify(said({ id: gone, parts: [clip({ pieces: 1 })] })) });
   await b.ask('POST', `${TELL_PATH}/left?id=${gone}&name=video-1`);
   assert.ok(fs.readdirSync(who).every((one) => !fs.existsSync(path.join(who, one, 'begun.json'))));
+});
+
+// Catches: minutes that slip where two portions meet, a long recording that keeps everybody else waiting, one bad portion taking the rest with it, and a
+// fault somebody said out loud that the index doesn't lead to.
+test('a long recording is written down in portions, on its exact minutes, and opens with an index', async (t) => {
+  roomy(t);
+  const b = await beta(t),
+    // The browser said five seconds late that it had begun. The file is 40:00 long and ends now.
+    now = Date.now(),
+    asked = [],
+    order = [],
+    rooms = [
+      { at: 0, where: '/trade?symbol=BTC' },
+      { at: 895, where: '/coin/ETH?x=mine' },
+      { at: 1995, where: '/markets' },
+    ];
+  await inPieces(b, 0, 1, 2);
+  assert.equal((await b.send(said({ parts: [clip({ at: now - 2_395_000, ended: now, seconds: 2394, rooms })] }))).status, 200);
+  const [folder] = inboxIn(b.dir);
+  const short = { id: 'd'.repeat(16), typed: '', parts: [{ name: 'voice-1', type: 'audio/webm', size: 5, at: Date.now(), seconds: 3 }] };
+  let fails = 0;
+  const pass = () =>
+    work({
+      root: b.dir,
+      tell: () => true,
+      films: {
+        ...films,
+        lengthOf: () => 2400,
+        soundOf: (_file, { from, long }) => asked.push([from, long]),
+        stillsOf: (_file, { said: rows, had }) => ({
+          at: [...had, ...rows.map((s) => ({ at: s.at + 1, file: `at-${s.at}.webp`, for: s.at }))],
+        }),
+      },
+      hears: (files) => {
+        if (/voice/.test(files[0])) return (order.push('voice'), [{ seconds: 3, said: [{ at: 0, words: 'Short one.' }] }]);
+        const [from, long] = asked.at(-1);
+        order.push(from);
+        if (from === 1209 && ++fails) throw new Error('the speech model stopped');
+        // It ends where it is quiet, a little after ten minutes. Something is said every ten seconds.
+        const seconds = long > 600 ? 604.5 : long,
+          rows = Array.from({ length: Math.floor(seconds / 10) }, (_, i) => ({
+            at: i * 10 + 5,
+            words: `Calm words ${from + i * 10 + 5}.`,
+          }));
+        if (from === 604.5) rows.push({ at: 400, words: 'The stop loss is missing here.' });
+        return [{ seconds, said: rows }];
+      },
+    });
+  await b.ask('POST', `${TELL_PATH}/part?id=${short.id}&name=voice-1`, { body: Buffer.from('voice'), type: 'audio/webm' });
+  assert.equal((await b.send(said(short))).status, 200);
+  await pass();
+  assert.ok(order.indexOf('voice') < order.indexOf(604.5), 'the short one waits for one portion, not for the hour');
+  assert.match(command(['show', folder.slice(-8)], { root: b.dir }), /Written down until 20:09 of 40:00\. The rest follows\./);
+  await pass();
+  await pass();
+  assert.equal(fails, 3);
+  const text = command(['show', folder.slice(-8)], { root: b.dir });
+  assert.deepEqual(asked.at(-1), [1809, 591]);
+  assert.match(text, /From 20:09 to 30:09 it could not be written down/);
+  assert.match(
+    text,
+    /INDEX of 1-video-1\.webm, 40:00[\s\S]*\n {2}0:00 {2}\/trade\?symbol=BTC\n {6}90 more sentences\n {2}15:00 {2}\/coin\/ETH\n {6}\[16:44\] [\s\S]*The stop loss is missing here\. {2}← at-1004\.5\.webp/,
+  );
+  assert.ok(text.indexOf('INDEX') < text.indexOf('They recorded their screen'));
+  assert.match(readIn(b.dir, folder, '1-video-1.txt'), /\[30:14\] Calm words 1814\./);
+  const near = command(['show', folder.slice(-8), '16:44'], { root: b.dir });
+  assert.match(near, /\[16:19\] Calm words[\s\S]*The stop loss is missing here\.[\s\S]*\/1-video-1\/at-1004\.5\.webp/);
+  assert.doesNotMatch(near, /Calm words 914|Calm words 1100/);
+  assert.equal(owes(b.dir), false);
+});
+
+test('beside a sentence stands what the mouse was on, and a press by the words on the button', async (t) => {
+  roomy(t);
+  const b = await beta(t);
+  await inPieces(b, 0, 1, 2);
+  const points = [
+    { at: 0.5, words: 'Markets' },
+    { at: 2.5, words: 'Review · long' },
+    { at: 4, words: 'Review · long', press: true },
+    { at: 7, words: 'write to ann@example.com' },
+    { at: 15, words: '' },
+  ];
+  assert.equal((await b.send(said({ parts: [clip({ points })] }))).status, 200);
+  await work({ root: b.dir, tell: () => true, hears, films });
+  const text = readIn(b.dir, inboxIn(b.dir)[0]);
+  assert.match(
+    text,
+    /\[0:02\] Look at this\. {2}\(mouse on: Review · long; Markets\) {2}← 0-02\.webp\n {4}\[0:04\] \(pressed Review · long\)/,
+  );
+  assert.match(text, /It is gone\. {2}\(mouse on: write to \(address\); Review · long\)/);
+});
+
+test('a wallet’s words said one by one in a long talk are taken out, and the other minutes stay', () => {
+  const words = 'abandon ability able about above absent absorb abstract absurd abuse access accident'.split(' ');
+  const rows = [
+    ...Array.from({ length: 200 }, (_, i) => ({ at: i, words: `Now I look at chart ${i}.` })),
+    ...words.map((one, i) => ({ at: 200 + i, words: one })),
+    ...Array.from({ length: 200 }, (_, i) => ({ at: 300 + i, words: `Then I look at chart ${i}.` })),
+  ];
+  assert.deepEqual(
+    heardAs({
+      seconds: 9,
+      said: [
+        { at: 1, words: ' ? ' },
+        { at: 2, words: 'Why?' },
+      ],
+    }).said,
+    [{ at: 2, words: 'Why?' }],
+  );
+  const { said: kept } = heardAs({ seconds: 500, said: rows });
+  assert.doesNotMatch(kept.map((r) => r.words).join(' '), /abandon|absurd|accident/);
+  assert.equal(kept.find((r) => r.words === 'Now I look at chart 120.')?.at, 120);
+  assert.equal(kept.find((r) => r.words === 'Then I look at chart 120.')?.at, 420);
 });
 
 test('the screen changed where another page came, not where a price moved', () => {

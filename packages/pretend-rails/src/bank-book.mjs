@@ -1,5 +1,5 @@
 import { incomingBook } from './incoming.mjs';
-import { isClosed, readShopCode, sampleCodes, shopOf } from './shops.mjs';
+import { RUPIAH_PER_DOLLAR, isClosed, readShopCode, sampleCodes, shopOf } from './shops.mjs';
 import { tillBook } from './tills.mjs';
 // Synthetic directory. Only these non-routable fixtures can acquire a beneficiary
 // token. No submitted name, routing code or account number is written to the book.
@@ -8,7 +8,7 @@ const directory = [
   ['gb', 'GB', 'Test Cottage', '000000', '00000001', 'GBP', 80n],
   ['gb_second', 'GB', 'Test Cottage', '000000', '00000003', 'GBP', 80n],
   ['us', 'US', 'Test Apartment', '000000000', '0000000001', 'USD', 100n],
-  ['id', 'ID', 'Test Villa', '000', '0000000001', 'IDR', 16000n],
+  ['id', 'ID', 'Test Villa', '000', '0000000001', 'IDR', RUPIAH_PER_DOLLAR],
   ['returned', 'GB', 'Test Return', '000000', '00000002', 'GBP', 80n],
   ['stopped', 'US', 'Test Stop', '000000000', '0000000002', 'USD', 100n],
 ].map(([token, country, name, bank, account, currency, perDollar]) => ({ token, country, name, bank, account, currency, perDollar }));

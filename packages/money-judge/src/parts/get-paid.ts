@@ -619,7 +619,7 @@ export class GetPaid implements Part {
       parts.set(one.id, part);
       // They were told no, and that signature is gone. What they sign now is a new one, for what it costs now.
       if (deal.no !== null) {
-        [deal.no, deal.units, part.pressedAt] = [null, units, null];
+        [deal.no, deal.units, deal.sure, part.pressedAt] = [null, units, null, null];
         this.most.delete(deal);
         deal.amounts.splice(0, Infinity, units);
       } else if (!deal.amounts.includes(units)) deal.amounts.push(units);
@@ -639,7 +639,11 @@ export class GetPaid implements Part {
     const payNow = isKept && dice.chance(0.8);
     const own = some.flatMap(({ id }) => parts.get(id) ?? []);
     const agreed = () => {
-      for (const part of own) if (part.deal.yes) part.sure = units;
+      for (const part of own) {
+        if (!part.deal.yes) continue;
+        part.sure = units;
+        this.agreedTo(part.deal, units);
+      }
     };
     await this.hands(b, deals, {
       record: this.either(b, call.BUY_SIGN, call.OPEN_BUY_SIGN),
@@ -1025,6 +1029,10 @@ export class GetPaid implements Part {
       () => `${deal.name} left ${Math.round((Date.parse(from) / 1000 - second) / 60)} minutes before the days that it is for`,
     );
   }
+  /** A higher one that got a yes before still counts: whoever has those words can send them. One that was signed and never got a yes promises nothing. */
+  private agreedTo(deal: Deal, units: bigint): void {
+    deal.sure = deal.sure !== null && deal.sure > units ? deal.sure : units;
+  }
   /** One payment, or money that goes back, as anybody reads it. */
   private payment(p: Told): void {
     const { book } = this;
@@ -1034,6 +1042,7 @@ export class GetPaid implements Part {
     deal.said = said;
     if (this.isTaken(p, deal.isBack) && deal.handing === 0 && deal.signed && !deal.yes) {
       deal.yes = true;
+      this.agreedTo(deal, unitsOf(p.amount));
       book.agrees([deal]);
     }
     if (p.why === 'frozen') {
@@ -1344,7 +1353,8 @@ export class GetPaid implements Part {
       !d.stopping &&
       from(d) < second &&
       (d.validBefore <= second || from(d) <= BigInt(world.seconds)) &&
-      !book.everUsed(d) &&
+      // One whose block was replaced has to go once more, and needs its turn for that.
+      !book.isUsed(d) &&
       this.endedBy(d) === undefined;
     const had = new Set<Deal>();
     for (;;) {
