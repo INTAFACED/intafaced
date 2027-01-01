@@ -1,0 +1,4 @@
+globalThis.s = await kit.another('laptop','shop'); const p = s.page ?? s.t?.page; print(Object.keys(s));
+globalThis.sp = p; await p.goto(new URL('/my/shop', page.url()).href); await p.waitForTimeout(5000);
+print(p.url(), (await p.locator('body').innerText()).slice(0,1500)); await p.screenshot({path: kit.here.out+'/shop-room.png'});
+print(await t.out(100));
