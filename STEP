@@ -1,5 +1,12 @@
-await page.getByRole('textbox', { name: 'Distance below the high %' }).fill('2');
-await page.getByRole('button', { name: 'Review Enter' }).click();
-await t.draws(10);
-print((await page.locator('body').innerText()).slice(-1200));
-await t.snap('eth-trail-review');
+const b = page.getByRole('button', { name: 'Hold to set stop loss' });
+const box = await b.boundingBox();
+await page.mouse.move(box.x + box.width/2, box.y + box.height/2);
+await page.mouse.down();
+await page.waitForTimeout(1500);
+await page.mouse.up();
+await page.waitForTimeout(2500);
+print((await page.locator('body').innerText()).split('Buy\nEthereum').pop().slice(0, 900));
+await kit.price('ETH', 3100); await page.waitForTimeout(4000);
+await kit.price('ETH', 3070); await page.waitForTimeout(4000);
+print('AFTER', (await page.locator('body').innerText()).split('Buy\nEthereum').pop().slice(0, 900));
+await t.snap('eth-trail-set');
