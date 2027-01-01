@@ -28,6 +28,8 @@ export interface Word {
 }
 /** One payment as the partner hears of it: everything they need to find out by themselves whether they should make it. */
 export interface Order {
+  /** The payment's own id with us. Together with `agreed` it makes the purpose in its terms. */
+  readonly id: string;
   readonly at: PayPlace;
   readonly terms: SpendTerms;
   readonly agreed: string;

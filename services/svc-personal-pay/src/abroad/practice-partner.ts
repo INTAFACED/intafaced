@@ -4,7 +4,7 @@ import { notPaidTypedData, paidTypedData, purposeOf, spendId } from '@intafaced/
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Hex } from 'viem';
 import { transact, type Sql } from '../db.js';
-import { SHOPS, samples, shopOf } from './practice-shops.js';
+import { samples, shopOf } from './practice-shops.js';
 import type { KnownShop, Order, Partner, RateSource, Sample, Word } from './partner.js';
 
 /** They honour what somebody agreed to for so long after the rate was taken. */
@@ -44,7 +44,7 @@ export class PracticePartner implements Partner {
     return (await sql.unsafe('SELECT 1 FROM practice_partner WHERE code = $1 AND made', [code])).length > 0;
   }
 
-  async pay({ at, terms, agreed }: Order): Promise<Word> {
+  async pay({ id: payment, at, terms, agreed }: Order): Promise<Word> {
     const id = spendId(at, terms);
     const silent = { now: false };
     const made = await transact(this.sql, async (tx) => {
@@ -56,7 +56,7 @@ export class PracticePartner implements Partner {
         return was.made;
       }
       if (!(await this.waits(id))) throw new Error('the dollars of this payment don’t wait here');
-      const known = this.payable({ terms, agreed });
+      const known = this.payable({ id: payment, terms, agreed });
       const pays = known !== null && !known.shop.fails && !(known.once && (await this.isTaken(tx, known.code)));
       silent.now = pays && known.shop.silent === true;
       await tx`
@@ -67,10 +67,10 @@ export class PracticePartner implements Partner {
     return { made, signature: await this.account.signTypedData(typed(made ? paidTypedData(at, id) : notPaidTypedData(at, id))) };
   }
   /** Null: something in it doesn't follow from the code that was scanned. */
-  private payable({ terms, agreed }: Pick<Order, 'terms' | 'agreed'>) {
+  private payable({ id, terms, agreed }: Pick<Order, 'id' | 'terms' | 'agreed'>) {
     const all = readAgreed(agreed);
     const now = this.now();
-    if (all === null || terms.partner.toLowerCase() !== this.address.toLowerCase() || purposeOf(agreed) !== terms.purpose) return null;
+    if (all === null || terms.partner.toLowerCase() !== this.address.toLowerCase() || purposeOf(id, agreed) !== terms.purpose) return null;
     if (terms.amount !== all.price.amount || terms.ours !== all.price.ours || wrongIn(all, now) !== null) return null;
     if (now - all.rate.at > HONOURED_MS) return null;
     const known = shopOf(all.code, now);
@@ -102,4 +102,3 @@ export const practiceRates = (now: () => number = Date.now): readonly RateSource
       });
     },
   }));
-export const PRACTICE_SHOPS = SHOPS.length;
