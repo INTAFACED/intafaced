@@ -71,7 +71,7 @@ export default {
     {
       title: 'Let it trail',
       has: [
-        `On the Desk, tick **Trailing** beside ${named(stopCap())}. On Home and the phone, choose ${named(TRAIL_WAYS[1][1])}, or tick **Trailing stop** while you write an order in **Pro**. Set the distance in percent or in dollars.`,
+        `On the Desk, tick **Trailing** beside ${named(stopCap())}. On Home and the phone, choose ${named(TRAIL_WAYS[1][1])}, or tick **Trailing stop** in **Pro**.`,
         'In Search, `trail btc 2%` is for a trade you have, and `long btc 1000 with a 2% trailing stop` for a new one.',
       ],
     },

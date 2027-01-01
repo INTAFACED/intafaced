@@ -33,18 +33,17 @@ function inPage(): Stored<ProChoice> {
     },
   };
 }
-const store = (plug: Plug): Stored<ProChoice> => keptOnce(plug, 'phone:pro', () => plug.kept?.<ProChoice>('phone:pro', FIRST) ?? inPage());
+/** Before the app is there, a sheet can already stand. */
+const NOWHERE = inPage();
+const store = (plug: Plug | undefined): Stored<ProChoice> =>
+  !plug ? NOWHERE : keptOnce(plug, 'phone:pro', () => plug.kept?.<ProChoice>('phone:pro', FIRST) ?? inPage());
 /** Whoever only looks on writes no order, so there is nothing to switch. */
-const offered = (plug: Plug): boolean => plug.mode !== 'watching';
-export function usePro(plug: Plug): ProChoice & { set(next: Partial<ProChoice>): void } {
+const offered = (plug: Plug | undefined): boolean => !!plug && plug.mode !== 'watching';
+export function usePro(plug: Plug | undefined): ProChoice & { set(next: Partial<ProChoice>): void } {
   const of = store(plug),
     now = choiceOf(known(useLive(of)));
   return { on: now.on && offered(plug), left: now.left, set: (next) => of.set({ ...choiceOf(known(of.read())), ...next }) };
 }
-/** At the press that opens an order page, for who has it on. */
-export const askPro = (plug: Plug): void => {
-  if (choiceOf(known(store(plug).read())).on && offered(plug)) ProForm.near();
-};
 export interface ProProps {
   page: Extract<Page, { k: 'trade' }>;
   at: number;

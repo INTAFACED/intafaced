@@ -4,7 +4,7 @@
  * pushed aside: one step back. A coin rises out of the line that was pressed, and goes back into it.
  */
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type JSX } from 'react';
-import { ColIs, HouseIs, Sign, usePlug, type Col, type House } from '../columns/kit.tsx';
+import { ColIs, HouseIs, Sign, type Col, type House } from '../columns/kit.tsx';
 import { Guard } from '../columns/guard.tsx';
 import { PageOf } from '../columns/pages.tsx';
 import { goBack } from '../columns/later.tsx';
@@ -510,7 +510,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
     return () => box.removeEventListener('scroll', f, true);
   }, []);
   const p = sheet.page,
-    pro = usePro(usePlug()).on && p.k === 'trade',
+    pro = usePro(useContext(HouseIs)?.plug).on && p.k === 'trade',
     upright = pro || tall(p),
     on = !sheet.out;
   /** The second of two quick taps lands beside a sheet that is still on its way up, and isn't meant to shut it (#19764). It counts from where the finger came down. */
