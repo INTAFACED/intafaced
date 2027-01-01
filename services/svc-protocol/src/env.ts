@@ -86,10 +86,6 @@ const schema = serviceEnvSchema
       PROTOCOL_PQ_RELAY_URL: blankIsUnset(z.string().url().optional()),
       /** The post-quantum account relayer's cap on sends in one UTC day, the platform's whole; one person may take a tenth of it (src/pq-account/relay-cap.ts). The owner's setting, NO DEFAULT: blank and the account is not set up (`protocol.pq_account_unset`); past the cap a send refuses `protocol.pq_relay_spent` and the relayer is not asked. */
       PROTOCOL_PQ_RELAY_SENDS_PER_DAY: blankIsUnset(z.string().max(16).optional()),
-      /** The sovereign P2P escrow (RC-p2p-01): the SovereignEscrow contract on PROTOCOL_CHAIN_ID that holds a seller's tokens for one P2P order. NO DEFAULT: zero refuses `protocol.escrow_not_deployed` and the contract escrow is not offered. */
-      PROTOCOL_P2P_ESCROW_ADDRESS: evmAddressDefaultZero,
-      /** The support judge (EscrowJudge) each P2P escrow deal names as arbiter. It rules only when two of its judges sign, so no one person decides. NO DEFAULT: zero, or a contract that does not judge PROTOCOL_P2P_ESCROW_ADDRESS, refuses `protocol.escrow_judge_unset` and the contract escrow is not offered. */
-      PROTOCOL_P2P_ESCROW_JUDGE_ADDRESS: evmAddressDefaultZero,
       /** The reference tokens a USD price is read against, each counted as one US dollar (D-swap-11): comma-separated addresses on PROTOCOL_CHAIN_ID. NO DEFAULT: blank refuses `protocol.price_settings_unset`. */
       PROTOCOL_PRICE_USD_TOKENS: z
         .string()

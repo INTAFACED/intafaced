@@ -15,7 +15,6 @@ import type { RelaySendStore } from './pq-account/relay-cap.js';
 import type { PqAccountSetting } from './pq-account/pq-account.js';
 import { createPortfolioRouter } from './amm/portfolio-router.js';
 import { portfolioChain } from './amm/portfolio.js';
-import { createEscrowRouter } from './escrow/router.js';
 import { tokenLogsChain } from './amm/token-reader.js';
 import { listSessions } from './session/list.js';
 import { protocolHealthHonesty } from './health-honesty.js';
@@ -102,7 +101,6 @@ export interface ProtocolRouterDeps {
   relay: SessionRelay;
   relayEnabled: () => boolean;
   ammFactoryAddress: () => Address;
-  p2pEscrow?: () => { escrow: Address | null; judge: Address | null; mainnet: boolean };
   postRelay?: (url: string, body: unknown) => Promise<{ status: number; body: unknown }>;
   priceSetting?: () => PriceSetting | null;
   now?: () => Date;
@@ -295,12 +293,6 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
           throw toTrpcError(err instanceof z.ZodError ? err : classifyChainError(err, 'sessions.list', chain.config.rpcUrl));
         }
       }),
-    }),
-
-    escrow: createEscrowRouter({
-      chain: () => chain.client,
-      setting: () => ({ chainId: chain.config.chainId, ...(deps.p2pEscrow?.() ?? { escrow: null, judge: null, mainnet: true }) }),
-      toTrpcError,
     }),
 
     portfolio: createPortfolioRouter({
