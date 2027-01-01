@@ -304,11 +304,23 @@ export function CantStop({ all }: { all: boolean }): JSX.Element | null {
   ) : null;
 }
 /** The answer to a freeze. It stands there as long as the account is frozen, and afterwards only for what they still have to decide. */
-export function WhatIsLeft({ frozen, phone = false }: { frozen: boolean; phone?: boolean }): JSX.Element | null {
+export function WhatIsLeft({
+  frozen,
+  phone = false,
+  read,
+}: {
+  frozen: boolean;
+  phone?: boolean;
+  /** Says once that all of it was read, so that what stands under it can come. */ read?: () => void;
+}): JSX.Element | null {
   const left = useLeft(frozen ? 'frozen' : 'after'),
     asks = left.decide.length,
+    { loading } = left,
     [answers, keep] = useState<readonly LeftLine[]>([]),
     decided = answers.filter((x) => !left.decide.some((one) => one.id === x.id));
+  useEffect(() => {
+    if (!loading) read?.();
+  }, [loading, read]);
   if (!frozen)
     return asks || decided.length ? (
       <div className="y-left-over" role="status">
