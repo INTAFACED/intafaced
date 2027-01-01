@@ -175,14 +175,17 @@ test('send dollars to the checked address once and reconcile both wallets on the
   await expect(amount).toBeInViewport({ ratio: 1 });
   const parts = receipt.locator('xpath=following-sibling::*');
   await expect(parts.nth(1)).toBeVisible(wait);
-  const over = await parts.evaluateAll((all) => {
-    const boxes = all.map((part) => part.getBoundingClientRect()).filter((box) => box.height);
-    return (
-      boxes.slice(1).filter((box, i) => box.top < boxes[i].bottom).length +
-      all.filter((part) => part.scrollHeight > part.clientHeight + 1).length
-    );
-  });
-  expect(over).toBe(0);
+  // A part that has just come rises 14 px into its place and lies over its neighbour meanwhile (#22631). Only where they come to rest counts.
+  const over = () =>
+    parts.evaluateAll((all) => {
+      if (all.some((part) => part.getAnimations({ subtree: true }).some((a) => a.animationName === 'rise'))) return 'still rising';
+      const boxes = all.map((part) => part.getBoundingClientRect()).filter((box) => box.height);
+      return (
+        boxes.slice(1).filter((box, i) => box.top < boxes[i].bottom).length +
+        all.filter((part) => part.scrollHeight > part.clientHeight + 1).length
+      );
+    });
+  await expect.poll(over, wait).toBe(0);
 
   // Catches: Month by month drawn over Savings and Get paid (#22221). They share one line, and this stack runs neither room, so the front door names
   // one here. The sum above is taller than any we saw, because nobody has Spending in this stack and that leaves more room.
