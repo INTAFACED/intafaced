@@ -1,7 +1,5 @@
 const lap = await open('laptop'); t = lap; const q=lap.page;
-await q.getByRole('textbox',{name:'They get $'}).fill('15');
-await q.getByPlaceholder('Their @handle').first().fill('mira_trades');
-await q.getByRole('textbox',{name:'For'}).fill('lunch'); await q.waitForTimeout(3000);
-await lap.snap('g-pay-review');
-const x=(await q.locator('body').innerText()); const i=x.indexOf('They get');
-return [x.slice(i-100,i+700), JSON.stringify(await kit.pressable(q)).match(/.{0,40}(Pay \$|Hold|Review|Send).{0,80}/g)];
+await q.getByRole('button',{name:'To an address'}).click(); await q.waitForTimeout(2000);
+await lap.snap('g-toaddr');
+const x=(await q.locator('body').innerText()); const i=x.indexOf('Move\nPeople');
+return [x.slice(i,i+800), await q.evaluate(()=>[...document.querySelectorAll('input,textarea')].map(e=>(e.getAttribute('aria-label')||'')+'|'+e.placeholder).join('; '))];
