@@ -9,6 +9,7 @@ import { still } from '../../base/still.ts';
 import { useCovered } from '../../base/veil.ts';
 import { countedIn, gapLine } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
+import { AskReferral } from '../rooms/referral.tsx';
 import { KeepUsual } from '../../base/use-smaller-next.ts';
 import type { Bill, Dec, Live } from '../../plug.ts';
 import type { Move, Where } from '../../plug/money.ts';
@@ -621,6 +622,7 @@ export function MoneyRoom(): JSX.Element {
       <BecauseOf of={places.find((p) => p.where === 'trading' && !p.aside)?.because} few={2} />
       <KeepUsual plug={plug} />
       <Presses people={!!pay} />
+      <AskReferral plug={plug} on={Pane} />
       {waits.length ? (
         <Pane className="warm" needs label="Needs you">
           <Title>Needs you</Title>

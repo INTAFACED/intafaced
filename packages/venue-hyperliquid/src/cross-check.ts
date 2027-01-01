@@ -7,6 +7,7 @@ import {
   SendAssetTypes,
   SendToEvmWithDataTypes,
   SpotSendTypes,
+  SetReferrerRequest,
   SubAccountTransferRequest,
   UpdateIsolatedMarginRequest,
   UsdClassTransferTypes,
@@ -39,6 +40,7 @@ const LIBRARY_TYPES: Readonly<Record<string, Record<string, readonly { name: str
 
 const L1_ACTION_SCHEMAS: Readonly<Record<string, Parameters<typeof canonicalize>[0]>> = {
   updateIsolatedMargin: UpdateIsolatedMarginRequest.entries.action,
+  setReferrer: SetReferrerRequest.entries.action,
   claimRewards: ClaimRewardsRequest.entries.action,
   createSubAccount: CreateSubAccountRequest.entries.action,
   subAccountTransfer: SubAccountTransferRequest.entries.action,

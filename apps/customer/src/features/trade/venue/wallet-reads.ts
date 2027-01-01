@@ -45,6 +45,7 @@ export type WalletRead =
   | 'isolatedMargin'
   | 'fundingPayments'
   | 'feeTier'
+  | 'referral'
   | 'agents'
   | 'departures'
   | 'ownMoves'
@@ -204,7 +205,8 @@ export function walletReader(
           value = await reads.ownMoves(account);
         } else if (read === 'lending') {
           value = await reads.lentAndOwed(account);
-        } else if (read === 'feeTier') {
+        } else if (read === 'referral') value = await reads.referral(account);
+        else if (read === 'feeTier') {
           value = { ...(await reads.feeStatus(account)), test: isTestVenue(reads.venue) };
         } else value = await reads.positions(account);
       } catch (err) {
