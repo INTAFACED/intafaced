@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Review"]);
+await globalThis.nc.do(print, ["say","15","Same three losses again: -$100, -$81.19, -$471.37. Which one is mine? And 'allow this browser to send your orders'... it can never withdraw, OK. I'll allow it."]);
