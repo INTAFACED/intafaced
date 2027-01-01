@@ -15,7 +15,8 @@ const go2 = async (act, name) => { const r = await F.review(act); if (name) awai
 const exs = async (w = t) => { const b = await kit.venueBook(w.user ?? user); return b.positions.map((p) => `${p.side} ${p.size} ${p.symbol} @${p.entryPrice} ${p.marginMode} ${p.leverageBps / 10000}x upnl ${p.unrealisedPnl}`).join('; ') + ' || ' + b.orders.map((o) => `${o.side} ${o.remaining}/${o.amount} ${o.symbol} ${o.type} ${o.trigger?.role ?? ''}${o.trigger?.price ?? ''} px ${o.price}${o.reduceOnly ? ' RO' : ''}${o.waitsForEntry ? ' waits' : ''}`).join('; ') + ' || free ' + Number(await kit.venueMoney(w.user ?? user)) / 1e18; };
 const key = async (k, ms = 1200) => { await off(); await P.keyboard.press(k); await P.waitForTimeout(ms); };
 const esc = async (n = 4) => { for (let i = 0; i < n; i++) { await P.keyboard.press('Escape'); await P.waitForTimeout(120); } };
-await err('edit', async () => { await P.getByRole('button', { name: 'Edit BTC exits' }).click(); await P.waitForTimeout(1200); await P.getByRole('button', { name: 'Share this trade' }).click(); await P.waitForTimeout(4000); await t.snap('share'); return top(); });
-const url = await P.getByLabel('Trade link').inputValue().catch(() => null); print('URL ' + url);
-await err('look', async () => { await P.getByRole('button', { name: 'Look at it' }).click(); await P.waitForTimeout(4000); await t.snap('sharelook'); return top(); });
-globalThis.shareUrl = url;
+await esc(4); const u = 'https://app.local-test.invalid/trade/futures#take=p0JXlSHLjXAFzkQrYIp9SIA';
+const o = await kit.another('laptop'); const Q = o.page; globalThis.other = o;
+await err('take', async () => { await Q.goto(u); await o.settle(); await Q.waitForTimeout(5000); await o.snap('take'); return sq(Q.locator('dialog:visible').last()); });
+await err('take review', async () => { print(JSON.stringify(await Q.locator('dialog:visible').last().locator('button,input').evaluateAll(a => a.map(x => (x.ariaLabel || x.innerText || x.value).slice(0, 50))))); const b = Q.locator('dialog:visible').last().getByRole('button', { name: /^Review/ }); await b.click(); await Q.waitForTimeout(2500); await o.snap('take2'); return sq(Q.locator('dialog:visible').last()); });
+await err('take send', async () => { await Q.keyboard.press('Enter'); await Q.waitForTimeout(4500); await o.snap('take3'); return sq(Q.locator('dialog:visible').last()); }); print(await exs(o)); print(await exs());
