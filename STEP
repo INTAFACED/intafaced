@@ -1,1 +1,2 @@
-await act(t, 'Have you written down your wallet’s key?'); await kit.wait(1500); print('KEY', await sq(page, 1200)); await t.snap('wallet-key'); print((await kit.pressable(page)).slice(0, 600));
+await act(t, 'Close', true); await at2(page, '/uc/account'); await act(t, /^Add a passkey/); await act(t, 'Make my passkey', true); await kit.wait(2500); print(await side(page));
+await at2(page, '/uc/account'); await act(t, 'Close my account', true); await kit.wait(2500); print('CLOSE', await side(page, 1500)); await t.snap('close-ready'); print(await page.locator('.y-form button').allInnerTexts());
