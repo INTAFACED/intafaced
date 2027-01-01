@@ -376,11 +376,11 @@ export class PeoplePay implements Part {
           [d.held, d.agreed] = [null, isKept ? d.agreed : null];
         }
       let press: Press | undefined;
-      const done = (heard: Heard) => {
+      const settle = (heard: Heard, isRefused: boolean) => {
         // It is written down, and whoever keeps the promises hasn't said yes yet: that can still become a no.
         const text = heard.is === 'yes' ? JSON.stringify(heard.json) : '';
         // Or it has become one since: then it stands there to be signed again, and nothing was agreed to.
-        const isUnsigned = text.includes('"state":"to_sign"');
+        const isUnsigned = isRefused || text.includes('"state":"to_sign"');
         const waits = isUnsigned || text.includes('"waitsFor":"service"') || text.includes('"state":"unclear"');
         for (const d of deals) {
           d.handing--;
@@ -404,11 +404,22 @@ export class PeoplePay implements Part {
           `${who.key} signed ${deals[0]?.name}: ${heard.is === 'no' ? heard.code : isUnsigned ? 'to sign again' : waits ? 'written down' : heard.is} ${states.join(' ')}`.trimEnd(),
         );
       };
+      // What somebody was asked for reads asked again after a no. Alone that proves none: only the no that the service names itself does.
+      const done = async (heard: Heard) => {
+        const isAsked = heard.is === 'yes' && JSON.stringify(heard.json).includes('"state":"asked"');
+        settle(heard, isAsked && (await this.wasRefused(who, what.at)));
+      };
       return this.front.ask(who, record, { ...what, goes: () => void (press = this.book.goes(deals)), done });
     };
     const answers = await Promise.all(dice.chance(0.12) ? [once(), once()] : [once()]);
     // Nobody answered: now and then they press again at once.
     if (answers.every((a) => a.is === 'nothing') && dice.chance(0.5)) await once();
+  }
+
+  /** Nobody there to say: then nothing is known, and nothing is made of it. */
+  private async wasRefused(who: Human, at: Record<string, string>): Promise<boolean> {
+    const heard = await this.front.ask(who, call.OUTCOME_READ, { at });
+    return heard.is !== 'yes' || Boolean(call.OUTCOME_READ.output.parse(heard.json).refused);
   }
 
   ask(who: Human): Promise<unknown> {
