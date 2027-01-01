@@ -181,7 +181,7 @@ export function ownerSigner(deps: OwnerSignerDeps & { readonly loadViem: () => P
           return { ok: true, data: result?.signedTransaction };
         },
       },
-      { address: wallet.address, walletId },
+      { address: wallet.address, walletId, sendsOn: wallet.sendsOn },
       transaction,
     );
   }

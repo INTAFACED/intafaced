@@ -318,6 +318,7 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
       needs: state === 'needs you' ? needsOf(one) : null,
       problem: over || state === 'asking' ? one.why : null,
       canStop: state === 'needs you' && !begun(one),
+      ...(one.raise && one.gas && !over ? { raise: { asset: one.gas.coin, most: one.raise.most } } : {}),
       proof: tx ? { words: one.network ? `On ${one.network}` : 'On the network', value: tx, link: seen.in?.explorerUrl ?? null } : null,
     },
   };
