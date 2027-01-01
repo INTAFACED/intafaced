@@ -938,14 +938,19 @@ test('asking about several versions at once still finds the try that failed, and
   );
 });
 
-// Catches: a beta that restarts its services under whoever is trading there after every merge, one that holds back a change of the
-// screens alone with them, and an ask for a move that waits all the same.
-test('services restart at four hours of the day, a change of the screens alone goes at once, and an ask takes the rest', async () => {
+// Catches: a beta that stands behind main while nobody is on it, one that restarts its services under somebody's hands, one that
+// holds back a change of the screens alone with them, and an ask for a move that waits all the same.
+test('the newest goes at once; a restart waits three minutes after the last move of whoever is on, and an ask does not', async () => {
   const paths = home();
-  const at = Date.parse('2026-11-23T09:00:00Z');
+  const at = Date.parse('2026-11-23T09:59:00Z');
   const minutes = (n) => at + n * 60_000;
+  const moved = (time) => {
+    const dir = path.join(paths.root, 'rewind', new Date(time).toISOString().slice(0, 13).replace('T', '-'));
+    fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(path.join(dir, 'index.ndjson'), `${JSON.stringify({ actor: 'a_1', startMs: time - 5_000, endMs: time })}\n`);
+  };
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD }));
-  fs.writeFileSync(paths.served, JSON.stringify({ good: OLD, restartedAt: new Date(at).toISOString() }));
+  fs.writeFileSync(paths.served, JSON.stringify({ good: OLD }));
   const changed = { [NEW]: ['apps/customer/src/next/a.tsx', 'packages/ui/src/b.tsx', 'services/svc-pay/src/c.test.ts'] };
   const gitWith = (_cwd, ...args) =>
     args[0] === 'merge-base'
@@ -961,6 +966,9 @@ test('services restart at four hours of the day, a change of the screens alone g
     const { sha, waits } = await provenHead(runs, OLD, { early: false, jobsOf: async () => [], fits });
     return [sha, waits];
   };
+  changed[THIRD] = [...changed[NEW], 'services/svc-pay/src/c.ts'];
+  assert.deepEqual(await takes(minutes(0)), [THIRD, null], 'nobody is on');
+  moved(at);
   for (const file of [
     'services/svc-pay/src/c.ts',
     'packages/contracts/src/a.ts',
@@ -968,39 +976,29 @@ test('services restart at four hours of the day, a change of the screens alone g
     'tooling/scripts/a.mjs',
   ]) {
     changed[THIRD] = [...changed[NEW], file];
-    assert.deepEqual(await takes(minutes(299)), [NEW, THIRD], file);
+    assert.deepEqual(await takes(minutes(2)), [NEW, THIRD], `${file}, with somebody on, over the hour`);
   }
-  assert.deepEqual(await takes(minutes(300)), [THIRD, null], 'the next hour of an update');
-  assert.deepEqual(await takes(minutes(1), { asked: true }), [THIRD, null], '`move`');
+  assert.deepEqual(await takes(minutes(3)), [THIRD, null], 'three minutes without a move');
+  moved(minutes(2));
+  assert.deepEqual(await takes(minutes(3)), [NEW, THIRD], 'they went on');
+  assert.deepEqual(await takes(minutes(3), { asked: true }), [THIRD, null], '`move`');
   askMove(paths, { sha: NEW });
   fs.rmSync(paths.moveNow);
-  assert.deepEqual(await takes(minutes(1)), [THIRD, null], 'the first version that holds what was asked for');
+  assert.deepEqual(await takes(minutes(3)), [THIRD, null], 'the first version that holds what was asked for');
   fs.rmSync(paths.wanted);
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'down', sha: OLD }));
-  assert.deepEqual(await takes(minutes(1)), [THIRD, null], 'a beta that is down has nobody to disturb');
+  assert.deepEqual(await takes(minutes(3)), [THIRD, null], 'a beta that is down has nobody to disturb');
 
-  const recorded = async (doorShuts) => {
-    fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD }));
-    fs.writeFileSync(paths.served, JSON.stringify({ good: OLD }));
-    const { io } = fakes(paths, { proven: { sha: NEW, run: 1, why: 'x', waits: THIRD }, doorShuts });
-    const end = await round(paths, io);
-    return { end, served: JSON.parse(fs.readFileSync(paths.served, 'utf8')) };
-  };
-  const shut = await recorded(true);
-  const until = host.nextUpdate(shut.served.restartedAt);
-  assert.deepEqual(shut.end.rests, { sha: THIRD, until: new Date(until).toISOString() });
-  assert.equal(host.nextRoundIn(shut.end, 30, until - 60_000), 60_000, 'the round that takes it starts when the rest ends');
-  assert.equal((await recorded(false)).served.restartedAt, undefined, 'files swapped under the services are no restart');
-  const next = (time) => new Date(host.nextUpdate(time)).toISOString();
-  assert.equal(next('2026-11-23T09:02:00Z'), '2026-11-23T14:00:00.000Z');
-  assert.equal(next('2026-11-23T08:30:00Z'), '2026-11-23T14:00:00.000Z', 'no second restart within the hour after somebody asked');
-  assert.equal(next('2026-11-30T23:05:00Z'), '2026-12-01T04:00:00.000Z', 'over midnight');
-  assert.equal(host.nextUpdate(undefined), null, 'a beta that never restarted takes what is there');
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD }));
+  const { io } = fakes(paths, { proven: { sha: NEW, run: 1, why: 'x', waits: THIRD }, at: new Date(minutes(3)).toISOString() });
+  const end = await round(paths, io);
+  assert.deepEqual(end.rests, { sha: THIRD, until: new Date(minutes(5)).toISOString() });
+  assert.equal(host.nextRoundIn(end, 30, minutes(4)), 60_000, 'the round that takes it starts when their hands are off');
 });
 
-// Catches: the rest of the services taken for main moving on, which ends a hold or a refusal, so the beta goes back to the
-// version that broke testers or never came up, after every rest.
-test('a version testers were taken off, or that never came up, stays away through the rest and after it', async () => {
+// Catches: a restart that waits for somebody taken for main moving on, which ends a hold or a refusal, so the beta goes back to the
+// version that broke testers or never came up, after every visit.
+test('a version testers were taken off, or that never came up, stays away while somebody is on and after they left', async () => {
   for (const broke of ['held', 'refused']) {
     const paths = home();
     const passed = [
@@ -1026,8 +1024,11 @@ test('a version testers were taken off, or that never came up, stays away throug
     const fails = { state: 'refused', ok: false, lines: ['FAIL x'] };
     const away = ['up', OLD, NEW, null];
     assert.deepEqual(await at(0, start, broke === 'held' ? {} : { checkFor: (sha) => (sha === NEW ? fails : PASS) }), away, broke);
-    assert.deepEqual(await at(5, OLD), away, `${broke}, while the services rest`);
-    assert.deepEqual(await at(301, OLD), away, `${broke}, after it`);
+    const hour = path.join(paths.root, 'rewind', '2026-11-23-09');
+    fs.mkdirSync(hour, { recursive: true });
+    fs.writeFileSync(path.join(hour, 'index.ndjson'), `${JSON.stringify({ endMs: Date.parse('2026-11-23T09:04:00Z') })}\n`);
+    assert.deepEqual(await at(5, OLD), away, `${broke}, while somebody is on`);
+    assert.deepEqual(await at(8, OLD), away, `${broke}, after they left`);
     passed.unshift([30, THIRD, 'success']);
     assert.deepEqual(await at(302, OLD), ['up', THIRD, null, null], 'main moved past it');
   }
