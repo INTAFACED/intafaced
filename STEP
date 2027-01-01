@@ -1,9 +1,4 @@
-const S = kit.wait; const v = Q.page; X.log = [];
-await page.getByRole('button', { name: 'Let payments go again', exact: true }).click(); await S(1500);
-await page.goto('https://app.local-test.invalid/uc/account'); await S(2500);
-await page.getByRole('button', { name: /^Freeze everything/ }).first().click(); await S(1000); await page.locator('input[type=password]:visible').last().fill(t.who.password); await S(400);
-await v.getByRole('button', { name: /^A day out of it/ }).last().click().catch(() => print('no limit row')); await S(800);
-await v.getByLabel('How much a day').last().fill('800'); await S(400); await v.getByRole('button', { name: 'Look at it once more' }).last().click(); await S(3000);
-await X.hold(v, /^Hold to set it/); await S(6000); print('waits: ' + await v.getByRole('button', { name: 'Stop it', exact: true }).count());
-await X.hold(page, /Hold to freeze/); await S(4000); print('FROZEN ' + (await X.text(page, 400))); await t.snap('frozen');
-await S(3000); print('PHONE ' + v.url() + ' ' + (await X.text(v, 20000)).slice(0, 500)); await Q.snap('p-frozen');
+const S = kit.wait; const v = Q.page; const pw = t.who?.password ?? globalThis.who?.password; print('password known ' + !!pw + ' ' + Object.keys(t).join(' ').slice(0, 300));
+const b = await X.text(v, 20000); print('PHONE ' + v.url() + ' ' + b.slice(-120));
+// to an address, while payments go, then while stopped
+await t.go('/money'); await S(1200); await page.getByRole('button', { name: /^Dollars \$1/ }).last().click().catch(() => print('no dollars row')); await S(1500); print((await X.btn(page)).slice(-700)); await t.snap('dollars');
