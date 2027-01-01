@@ -1,6 +1,5 @@
 const p = await open('phone'), l = await open('laptop'); p.page.setDefaultTimeout(9000); const d = () => p.page.getByRole('dialog').last();
-await d().getByLabel('Amount to deposit').fill('50'); await d().getByRole('button', { name: 'Review', exact: true }).last().tap(); await kit.wait(2500);
-print('REVIEW ' + (await kit.squash(d())).slice(0, 420)); const h = p.page.getByRole('button', { name: /^Hold to/ }).last();
+await d().getByLabel(/I am not located in/).last().check({ timeout: 5000 }).catch(async () => d().getByText(/I am not located in/).last().tap()); await kit.wait(800); const h = p.page.getByRole('button', { name: /^Hold to/ }).last();
 await h.waitFor({ timeout: 9000 }); await h.click({ delay: 1600 }); const t0 = Date.now(); let was = '';
 const see = async (ms, tag) => { const end = Date.now() + ms; while (Date.now() < end) { const s = await total(); if (s !== was) { print(tag + ' +' + ((Date.now() - t0) / 1000).toFixed(1) + 's ' + s); was = s; } await kit.wait(200); } };
 await see(5000, 'open laptop'); 
