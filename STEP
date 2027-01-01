@@ -1,9 +1,9 @@
+await page.keyboard.press('Escape');
+const sol = await t.close('SOL');
 await page.getByRole('button',{name:/^Done/}).first().click().catch(()=>{});
-await t.go('/home'); await page.waitForTimeout(2000);
-await t.ask('day limit 1'); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:/^Set it/}).click(); await page.waitForTimeout(8000);
-await page.keyboard.press('Escape'); await page.waitForTimeout(40000);
-await t.snap('limit-reached-home');
-let buy; try { buy = await t.long('SOL', 100, { stop:false }); } catch (e) { buy = 'stopped: '+e.message.slice(0,600); }
-await t.snap('limit-buy');
-return { buy: buy.slice(0,800), t: (await page.locator('body').innerText()).split('\n').filter(x=>/limit|stopped|tomorrow|lost today|done for/i.test(x)).slice(0,20).join(' | ') };
+const btc = await t.close('BTC');
+await page.getByRole('button',{name:/^Done/}).first().click().catch(()=>{});
+await page.waitForTimeout(3000);
+await t.go('/activity'); await page.waitForTimeout(8000);
+await t.snap('activity');
+return { sol: sol.slice(0,300), btc: btc.slice(0,300), t:(await page.locator('body').innerText()).slice(0,1200) };
