@@ -9,6 +9,7 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.TRADING_SHOW,
   m_procedures.OFFERS_CREATE,
   m_procedures.OFFER_CHANGE,
+  m_procedures.OFFER_SIGN,
   m_procedures.SALE_READ,
   m_procedures.BOOK_READ,
   m_procedures.MOVED_READ,
@@ -46,7 +47,9 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.CARD_HOLD,
   m_procedures.CARD_SETTLE,
   m_procedures.CARD_BACK,
+  m_procedures.OPEN_BUY_SEND,
   m_procedures.PRACTICE_DOLLARS,
+  m_procedures.PRACTICE_NETWORK,
   m_procedures.PRACTICE_PEOPLE,
   m_procedures.PRACTICE_CHAT,
 ];

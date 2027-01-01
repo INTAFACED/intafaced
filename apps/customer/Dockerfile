@@ -51,6 +51,7 @@ RUN mkdir -p /out && node -e " \
 
 FROM nginx:1.30.5-alpine@sha256:0985e772fb9f729e6fa0980da05fca5d9c468e870eed43071545afa9d2e27d94 AS runtime
 COPY apps/customer/nginx.conf /etc/nginx/conf.d/default.conf
+COPY apps/customer/caller-country.conf /etc/nginx/countries/caller-country.conf
 # Security headers. The CSP is rendered at container start (the official image's
 # entrypoint runs envsubst over /etc/nginx/templates) from these optional
 # variables, all empty by default:

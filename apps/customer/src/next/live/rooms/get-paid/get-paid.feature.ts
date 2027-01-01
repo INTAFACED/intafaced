@@ -59,5 +59,6 @@ export default {
     'services/svc-get-paid/test/shop-door.test.ts',
     'services/svc-get-paid/test/book.test.ts',
     'apps/customer/src/next/live/rooms/get-paid/book-file.test.ts',
+    'services/svc-get-paid/test/buyer-sends.test.ts',
   ],
 } satisfies Feature;

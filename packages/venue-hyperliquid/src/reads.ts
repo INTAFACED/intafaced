@@ -2054,7 +2054,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           amount: kept === null ? paid : add(paid, kept),
           destination: this.withdrawalDestinations.get(nonce) ?? null,
           status: 'done',
-          fee: { known: false },
+          // The entry says all that left the account, so beside what it kept nothing was taken. Without that line nobody can say.
+          fee: kept === null ? { known: false } : { known: true, value: ZERO },
           networkFee: kept === null ? { known: false } : { known: true, value: kept },
           txHash,
           requestedAt: new Date(Number(nonce)),

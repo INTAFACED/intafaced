@@ -56,9 +56,9 @@ fn sale(row: &postgres::Row, refunds: &[postgres::Row]) -> Json {
         ),
     ])
 }
-/// The parts of one bill together are never more than the bill. A part counts from when it has a code until the shop calls it off. Whoever asks
+/// The parts of one bill together are never more than the bill. A part counts from when it has a code, or its cash, until the shop calls it off. Whoever asks
 /// holds the shop's row, so two parts at once are added up one after the other.
-fn part_fits(
+pub(super) fn part_fits(
     tx: &mut postgres::Transaction<'_>,
     user: &str,
     id: &str,
@@ -73,7 +73,7 @@ fn part_fits(
     let row = tx
         .query_one(
             "SELECT COALESCE(sum(minor) FILTER (WHERE closed_ms IS NULL),0)::int8,COALESCE(bool_and(split_minor=$4),true)
-             FROM bank.till_sales WHERE user_id=$1 AND split=$2::text::uuid AND id<>$3::text::uuid AND code IS NOT NULL",
+             FROM bank.till_sales WHERE user_id=$1 AND split=$2::text::uuid AND id<>$3::text::uuid AND (code IS NOT NULL OR given IS NOT NULL)",
             &[&user, &split, &id, &whole],
         )
         .map_err(|e| pg(&e))?;
@@ -359,6 +359,7 @@ impl Bank {
             .map_err(|e| pg(&e))
         })?;
         let sales = rows.iter().map(|row| sale(row, &refunds)).collect();
+        let (drawer, cash) = super::cash::at_till(d, at)?;
         Ok(Json::obj([
             ("checked", Json::Bool(checked)),
             ("nowMs", Json::str(d.now().0.to_string())),
@@ -368,6 +369,8 @@ impl Bank {
             ("held", held),
             ("shop", shop_of(d, user)?.as_ref().map_or(Json::Null, shop)),
             ("sales", Json::Array(sales)),
+            ("drawer", drawer),
+            ("cash", cash),
         ]))
     }
 }

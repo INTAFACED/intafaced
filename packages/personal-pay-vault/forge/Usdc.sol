@@ -60,10 +60,16 @@ abstract contract WithUsdc {
         view
         returns (bytes memory)
     {
+        return depositTo(address(vault), key, amount, validBefore, nonce);
+    }
+
+    function depositTo(address to, uint256 key, uint256 amount, uint256 validBefore, bytes32 nonce)
+        internal
+        view
+        returns (bytes memory)
+    {
         bytes32 message = keccak256(
-            abi.encode(
-                usdc.RECEIVE_WITH_AUTHORIZATION_TYPEHASH(), vm.addr(key), address(vault), amount, 0, validBefore, nonce
-            )
+            abi.encode(usdc.RECEIVE_WITH_AUTHORIZATION_TYPEHASH(), vm.addr(key), to, amount, 0, validBefore, nonce)
         );
         return signed(key, keccak256(abi.encodePacked("\x19\x01", usdc.DOMAIN_SEPARATOR(), message)));
     }
