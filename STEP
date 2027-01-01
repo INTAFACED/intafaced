@@ -1,9 +1,2 @@
-t = await home('phone'); const p = t.page;
-await t.go('/my/borrow'); await p.waitForTimeout(2500);
-await p.getByRole('textbox', { name: /Borrow against BTC/ }).fill('300'); await p.waitForTimeout(1200);
-await p.getByRole('button', { name: /^Borrow \$300/ }).click(); await p.waitForTimeout(4000); await t.snap('55-borrow-on-phone');
-const b = (await p.locator('body').innerText()).slice(0,400);
-await t.go('/money'); await p.waitForTimeout(5000); await t.snap('56-money-after-phone-borrow');
-const m = await p.locator('body').innerText();
 const ph = await kit.phone();
-return [b, m.slice(m.indexOf('Balances'), m.indexOf('Balances')+160), ph.slice(5).map(x=>[x.kind,x.title].join(' | '))];
+return ph.filter(x=>x.kind==='alert.price.crossed').map(x=>JSON.stringify({title:x.title,body:x.body.slice(75),quiet:x.quiet&&x.quiet.body,href:x.href}));
