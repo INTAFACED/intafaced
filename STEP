@@ -1,1 +1,6 @@
-await page.getByRole('button', { name: /^Stop loss Set stop loss/ }).click(); await page.waitForTimeout(4000); await t.snap('k2-stop'); print((await kit.pressable(page)).slice(-500));
+await page.getByRole('textbox', { name: /Sell if it falls to/ }).fill('55000'); await page.getByRole('button', { name: /Allow stops|Set stop|Place/ }).last().click(); await page.waitForTimeout(12000);
+let b = page.getByRole('button', { name: /^(Set stop|Place|Hold|Confirm|Review)/ }).last(); if (await b.count() && await b.isVisible()) { print('then: '+await b.innerText()); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up(); await page.waitForTimeout(10000); }
+await t.snap('k3-stop-set'); print((await page.locator('body').innerText()).split('\n').filter(l=>/stop/i.test(l)).slice(-8).join(' | ').slice(0,400));
+await kit.clock('2027-02-05T09:00:00Z'); await page.waitForTimeout(5000); await page.reload(); await page.waitForTimeout(12000);
+await t.go('/money'); await page.waitForTimeout(3000); await page.getByRole('button', { name: 'Your account' }).first().click(); await page.waitForTimeout(4000);
+await page.getByRole('button', { name: /^Freeze everything/ }).click(); await page.waitForTimeout(5000); await t.snap('k4-freeze'); print((await kit.pressable(page)).slice(-500));
