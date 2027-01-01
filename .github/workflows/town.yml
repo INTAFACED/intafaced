@@ -1,7 +1,8 @@
 # A month in a town: pretend people and shops live many days in a row in our bank and our wallets, and every evening all books are added up to the cent
 # (packages/money-judge, "A month in a town"). Each machine is a quarter of its own, with a clock that turns a night in seconds. All money, partners, chains
 # and people are made up; nothing here has a key or reaches a network.
-# A push that changes the file TOWN on a town/ branch starts it: {"people": 50, "shops": 3, "days": 3, "from": 1, "machines": 1}, for each machine.
+# Each night a small town lives for three days on main, with new people. A red one opens an issue, and the next green one closes it.
+# A push that changes the file TOWN on a town/ branch starts any other: {"people": 50, "shops": 3, "days": 3, "from": 1, "machines": 1}, for each machine.
 # "home" is the day on whose morning half of them bring their dollars from Spending to their own wallet and pay shops from there; 0 is never.
 # "streets" are machines on which as many people sell by links, pay each other and ask for money, out of their own wallets. "older" are machines with the
 # judge's ordinary days of the bank and all that once went wrong there.
@@ -11,6 +12,8 @@ on:
   push:
     branches: ['town/**']
     paths: [TOWN]
+  schedule:
+    - cron: '47 17 * * *'
 
 permissions:
   contents: read
@@ -21,6 +24,7 @@ concurrency:
 
 env:
   TURBO_TELEMETRY_DISABLED: 1
+  ISSUE_TITLE: A day in the pretend town goes wrong on main
 
 jobs:
   plan:
@@ -28,6 +32,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
+      town: ${{ steps.plan.outputs.town }}
       towns: ${{ steps.plan.outputs.towns }}
       streets: ${{ steps.plan.outputs.streets }}
       older: ${{ steps.plan.outputs.older }}
@@ -36,8 +41,14 @@ jobs:
         with:
           persist-credentials: false
       - id: plan
+        env:
+          NIGHT: ${{ github.run_number }}
         run: |
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            echo "{\"people\": 50, \"shops\": 3, \"days\": 3, \"home\": 2, \"from\": $((NIGHT * 10)), \"machines\": 2, \"streets\": 2, \"older\": 2}" > TOWN
+          fi
           {
+            echo "town=$(jq -c . TOWN)"
             echo "towns=$(jq -c '[range(.from; .from + .machines)]' TOWN)"
             echo "streets=$(jq -c '[range(.from; .from + (.streets // 0))]' TOWN)"
             echo "older=$(jq -c '[range(.from; .from + (.older // 0))]' TOWN)"
@@ -86,8 +97,9 @@ jobs:
       - name: Live it
         env:
           NUMBER: ${{ matrix.town }}
+          TOWN: ${{ needs.plan.outputs.town }}
         run: |
-          read -r people shops days busy still home < <(jq -r '"\(.people) \(.shops) \(.days) \(.busy // 10) \(.still // 0) \(.home // 0)"' TOWN)
+          read -r people shops days busy home < <(jq -r '"\(.people) \(.shops) \(.days) \(.busy // 10) \(.home // 0)"' <<< "$TOWN")
           homes=()
           if [ "$home" != 0 ]; then homes=(--pay ../../services/svc-personal-pay --home "$home"); fi
           echo +0 > "$RUNNER_TEMP/clock"
@@ -95,24 +107,21 @@ jobs:
           # Everybody can read this, so only the evenings' numbers are shown. Whoever plays the number again sees what was wrong.
           code=0
           turned=(LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1)
-          if [ "$still" = 1 ]; then turned=(); fi
           env "${turned[@]}" FAKETIME_TIMESTAMP_FILE="$RUNNER_TEMP/clock" FAKETIME_NO_CACHE=1 \
             FAKETIME_DONT_FAKE_MONOTONIC=1 DONT_FAKE_MONOTONIC=1 \
             node dist/bank/play.js --root ../.. --program ../../crates/svc-bank/dist/svc-bank --money ../../services/svc-money \
             --nats "$RUNNER_TEMP/nats-server" --from "$NUMBER" --days 1 --at-once 1 --month "$days" --people "$people" --shops "$shops" --busy "$busy" "${homes[@]}" \
             --out "$RUNNER_TEMP/town" > >(tee "$RUNNER_TEMP/all.txt" | grep --line-buffered -E '^seed [0-9]+, day [0-9]+ \(|^[0-9]+ days, ') 2> "$RUNNER_TEMP/err.txt" || code=$?
           exit "$code"
-      # What was wrong is readable only for whoever started it: their public key lies beside TOWN.
-      - name: Keep the details, sealed
-        if: always() && hashFiles('TOWN.pem') != ''
+      # What was wrong is readable only on the Linux box, or for whoever started it: their public key lies beside TOWN.
+      - name: Keep the evenings' numbers, and the details sealed
+        if: always()
         run: |
           mkdir -p "$RUNNER_TEMP/town" "$RUNNER_TEMP/sealed"
           cp "$RUNNER_TEMP/all.txt" "$RUNNER_TEMP/err.txt" "$RUNNER_TEMP/town/" || true
-          tar -czf "$RUNNER_TEMP/town.tgz" -C "$RUNNER_TEMP" town
-          openssl cms -encrypt -binary -aes-256-cbc -in "$RUNNER_TEMP/town.tgz" -outform DER -out "$RUNNER_TEMP/sealed/town.cms" TOWN.pem
-      - name: The evenings' numbers
-        if: always()
-        run: mkdir -p "$RUNNER_TEMP/sealed" && cp "$RUNNER_TEMP"/town/month-*.jsonl "$RUNNER_TEMP/sealed/" || true
+          if [ -f TOWN.pem ]; then export SEAL_PUB=TOWN.pem; fi
+          tooling/ci/sealed.sh seal "$RUNNER_TEMP/town" "$RUNNER_TEMP/sealed/town.tgz.sealed"
+          cp "$RUNNER_TEMP"/town/month-*.jsonl "$RUNNER_TEMP/sealed/" || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -142,25 +151,24 @@ jobs:
       - name: Live it
         env:
           NUMBER: ${{ matrix.town }}
+          TOWN: ${{ needs.plan.outputs.town }}
         run: |
-          read -r people days < <(jq -r '"\(.people) \(.days)"' TOWN)
+          read -r people days < <(jq -r '"\(.people) \(.days)"' <<< "$TOWN")
           cd packages/money-judge
           code=0
           node dist/play.js --part get-paid,people-pay,wallet-promises --from "$NUMBER" --days 1 --at-once 1 --month "$days" --people "$people" \
             --steps 25 --out "$RUNNER_TEMP/town" \
             > >(tee "$RUNNER_TEMP/all.txt" | grep --line-buffered -E '^seed [0-9]+, day [0-9]+ \(|^[0-9]+ days, ') 2> "$RUNNER_TEMP/err.txt" || code=$?
           exit "$code"
-      # What was wrong is readable only for whoever started it: their public key lies beside TOWN.
-      - name: Keep the details, sealed
-        if: always() && hashFiles('TOWN.pem') != ''
+      # What was wrong is readable only on the Linux box, or for whoever started it: their public key lies beside TOWN.
+      - name: Keep the evenings' numbers, and the details sealed
+        if: always()
         run: |
           mkdir -p "$RUNNER_TEMP/town" "$RUNNER_TEMP/sealed"
           cp "$RUNNER_TEMP/all.txt" "$RUNNER_TEMP/err.txt" "$RUNNER_TEMP/town/" || true
-          tar -czf "$RUNNER_TEMP/town.tgz" -C "$RUNNER_TEMP" town
-          openssl cms -encrypt -binary -aes-256-cbc -in "$RUNNER_TEMP/town.tgz" -outform DER -out "$RUNNER_TEMP/sealed/town.cms" TOWN.pem
-      - name: The evenings' numbers
-        if: always()
-        run: mkdir -p "$RUNNER_TEMP/sealed" && cp "$RUNNER_TEMP"/town/month-*.jsonl "$RUNNER_TEMP/sealed/" || true
+          if [ -f TOWN.pem ]; then export SEAL_PUB=TOWN.pem; fi
+          tooling/ci/sealed.sh seal "$RUNNER_TEMP/town" "$RUNNER_TEMP/sealed/town.tgz.sealed"
+          cp "$RUNNER_TEMP"/town/month-*.jsonl "$RUNNER_TEMP/sealed/" || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -218,20 +226,49 @@ jobs:
               "${words[@]}" --out "$RUNNER_TEMP/town" > >(tee -a "$RUNNER_TEMP/all.txt" | grep --line-buffered -E '^[0-9]+ days, ') 2>> "$RUNNER_TEMP/err.txt" || code=$?
           done
           exit "$code"
-      # What was wrong is readable only for whoever started it: their public key lies beside TOWN.
-      - name: Keep the details, sealed
-        if: always() && hashFiles('TOWN.pem') != ''
+      # What was wrong is readable only on the Linux box, or for whoever started it: their public key lies beside TOWN.
+      - name: Keep the evenings' numbers, and the details sealed
+        if: always()
         run: |
           mkdir -p "$RUNNER_TEMP/town" "$RUNNER_TEMP/sealed"
           cp "$RUNNER_TEMP/all.txt" "$RUNNER_TEMP/err.txt" "$RUNNER_TEMP/town/" || true
-          tar -czf "$RUNNER_TEMP/town.tgz" -C "$RUNNER_TEMP" town
-          openssl cms -encrypt -binary -aes-256-cbc -in "$RUNNER_TEMP/town.tgz" -outform DER -out "$RUNNER_TEMP/sealed/town.cms" TOWN.pem
-      - name: The evenings' numbers
-        if: always()
-        run: mkdir -p "$RUNNER_TEMP/sealed" && cp "$RUNNER_TEMP"/town/month-*.jsonl "$RUNNER_TEMP/sealed/" || true
+          if [ -f TOWN.pem ]; then export SEAL_PUB=TOWN.pem; fi
+          tooling/ci/sealed.sh seal "$RUNNER_TEMP/town" "$RUNNER_TEMP/sealed/town.tgz.sealed"
+          cp "$RUNNER_TEMP"/town/month-*.jsonl "$RUNNER_TEMP/sealed/" || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: older-${{ matrix.town }}
           path: ${{ runner.temp }}/sealed
           retention-days: 7
+
+  issue:
+    name: Keep the issue
+    needs: [quarter, street, older]
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RESULTS: ${{ needs.quarter.result }} ${{ needs.street.result }} ${{ needs.older.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          open=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --label bug --search "in:title \"$ISSUE_TITLE\"" \
+            --json number,title --jq "[.[] | select(.title == env.ISSUE_TITLE) | .number] | first // empty")
+          if [ "$RESULTS" = 'success success success' ]; then
+            if [ -n "$open" ]; then gh issue close "$open" -R "$GITHUB_REPOSITORY" --comment "Green again: $RUN_URL"; fi
+            exit 0
+          fi
+          body="$RUN_URL
+
+          The red machines there name their number, and packages/money-judge/README.md says how to play one again.
+          What was wrong lies in the run's artifacts, which only the Linux box can open: \`tooling/ci/sealed.sh open\`. It stays off this repository until it is repaired."
+          if [ -n "$open" ]; then
+            gh issue comment "$open" -R "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$ISSUE_TITLE" --label bug --body "$body"
+          fi
