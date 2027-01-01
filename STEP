@@ -1,13 +1,25 @@
-const code = await t.mailedCode(t.who.email, 'signup-code');
-print(JSON.stringify(await t.js(() => [document.activeElement?.ariaLabel, innerHeight])));
-await t.keys(code);
-await t.there('Full legal name', { box: true });
-await kit.wait(1500);
-print(t.snap('05-about'), await t.names());
-await t.type('Full legal name', 'TEST Walk Person');
-print(t.snap('06-name-keys'));
-print(await t.type('Birth date · DDMMYYYY', '01051990'));
-print(t.snap('07-born'));
-await t.tap('Nationality', { box: true });
-await kit.wait(1200);
-print(t.snap('08-list'), (await t.native.says(1500)));
+const pick = async (label) => {
+  for (let i = 0; i < 25; i++) {
+    const one = t.native.find(label).at(-1);
+    if (one) { t.native.shell('input', 'tap', one.x, one.y); return i; }
+    t.native.shell('input', 'swipe', 540, 1800, 540, 700, 250);
+    await kit.wait(700);
+  }
+  throw new Error('no ' + label);
+};
+print('swipes', await pick('Germany'));
+await kit.wait(800);
+print(t.snap('09-picked'));
+await t.tap('Country of residence', { box: true });
+await kit.wait(1000);
+print('swipes', await pick('Germany'));
+await kit.wait(800);
+await t.tap('No');
+print(t.snap('10-before-password'));
+print(await t.type('Choose a password', t.who.password) === t.who.password);
+print(t.snap('11-password'));
+print(JSON.stringify(await t.see('Create account')));
+await t.tap('Create account');
+for (let i = 0; i < 12; i++) { await kit.wait(2500); print((await t.state()).path, (await t.text()).slice(0, 120)); if (/join/.test((await t.state()).path)) break; }
+await kit.wait(2000);
+print(t.snap('12-in'), await t.names());
