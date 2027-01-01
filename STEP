@@ -1,7 +1,26 @@
-const seen=[];
-page.on('response', async r=>{ if(/payYourself|partnerHolds|spaces|together/i.test(r.url())) seen.push(r.url().slice(0,400)+' :: '+(await r.text().catch(()=>'')).slice(0,1500)); });
-await page.setViewportSize({width:1280,height:720});
-await page.goto('https://app.local-test.invalid/money'); await t.settle(); await page.waitForTimeout(3000);
-print(seen.filter(s=>/spaces|payY|partnerH/i.test(s)).join('\n\n').slice(0,9000));
-print(await page.evaluate(()=>[...document.querySelectorAll('.money .flow .vessel,.money .outside,.money .people')].map(e=>e.className+' '+JSON.stringify(e.getBoundingClientRect())).join('\n')));
-await t.snap('main-none');
+// TEST answers of the bank: a person with dollars in Spending, which nobody new on a walk has.
+const now = new Date().toISOString(), json = (data) => ({ json: { result: { data } } });
+const ask = async (r) => { const a = await kit.askedFor(r.request()); return JSON.parse(a.body).result.data; };
+await page.route('**/trpc/spaces.list*', (r) => r.fulfill(json([{ id: 'walk', assetId: 'USDC', kind: 'primary', name: 'Spending', goalTarget: null, lockedUntil: null, unlocksAt: null, unlockRequestedAt: null, billsPot: null, balance: '250', ledgerAccount: null,
+  heldAt: { label: 'TEST', asOf: now, figure: { state: 'known', source: 'walk', amount: '250', asOf: now, staleAfterMs: 600000, reason: null } } }])));
+await page.route('**/trpc/partnerHolds*', (r) => r.fulfill(json({ held: true, label: 'TEST', reported: true, asOf: now, balances: [{ assetId: 'USDC', balance: '250', balanceAsOf: now, heldBack: '0', withdrawable: '250' }], holds: [], released: [] })));
+await page.route('**/trpc/payYourself.summary*', async (r) => r.fulfill(json({ ...(await ask(r)), dollarsIn: 'spending' })));
+for (const [width, height] of [[1280, 720], [1366, 768], [1440, 900]]) {
+  await page.setViewportSize({ width, height });
+  await page.goto('https://app.local-test.invalid/money');
+  await t.settle();
+  await page.locator('.money .vessel.spending').waitFor();
+  await page.waitForTimeout(1500);
+  const seen = await page.evaluate(() => {
+    const flow = document.querySelector('.money .flow'), f = flow.getBoundingClientRect(), n = (v) => Math.round(v * 10) / 10;
+    const box = (e) => { const b = e.getBoundingClientRect(); return [b.left - f.x, b.right - f.x, b.top - f.y, b.bottom - f.y].map(n); };
+    const words = [...flow.querySelectorAll('.r-figs > *')].filter((e) => e.textContent).map((e) => ({ id: e.parentElement.dataset.route, text: e.textContent, at: box(e) }));
+    const touch = words.flatMap((a, i) => words.slice(i + 1).filter((b) => a.at[0] < b.at[1] + 2 && b.at[0] < a.at[1] + 2 && a.at[2] < b.at[3] && b.at[2] < a.at[3]).map((b) => `${a.id} "${a.text}" on ${b.id} "${b.text}"`));
+    const cards = Object.fromEntries(['.trading', '.outside', '.wallet', '.people', '.spending'].map((s) => [s, box(flow.querySelector(s))]));
+    return { scale: f.width / flow.offsetWidth, cards, words: words.map((w) => `${w.id} "${w.text}" ${w.at}`), touch };
+  });
+  print(`${width}x${height}`, JSON.stringify(seen, null, 1));
+  await t.snap(`money-${width}`);
+  const f = await page.locator('.money .flow').boundingBox();
+  await t.snap(`gap-${width}`, { clip: { x: f.x + 300, y: f.y, width: Math.min(f.width - 300, 420), height: Math.min(f.height, 420) } });
+}
