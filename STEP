@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Close"]);
+await globalThis.nc.do(print, ["say","10","No positions or open orders list here. Where are they? Maybe Activity on the left."]);
