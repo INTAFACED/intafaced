@@ -103,6 +103,7 @@ const dollars = z.string().regex(/^\d+(?:\.\d+)?$/);
 const shopCode = z.string().regex(/^[\x20-\x7e]{20,512}$/);
 const sampleCode =
   '00020101021151440014ID.CO.QRIS.WWW0215ID00000000000020303UMI5204581453033605802ID5920Simulated Warung Dua6004Ubud63042934';
+const numberEnd = z.string().regex(/^[0-9A-Z]{4}$/);
 export const BANK_PAY_SHOP = defineProcedure({
   ...write,
   name: 'bank.bankPay.shop',
@@ -116,10 +117,14 @@ export const BANK_PAY_SHOP = defineProcedure({
         name: z.string(),
         city: z.string(),
         tail: z.string().length(4),
+        // This name and town are known here by a number that ends so, and the code has another: it may be somebody else's.
+        usual: numberEnd.nullable(),
         minor: unit.nullable(),
         // One bill, which can be paid once. `taken`: somebody has. `paid`: this person's own payment of it.
         once: z.boolean(),
         taken: z.boolean(),
+        // The shop called this code off.
+        closed: z.boolean(),
         paid: id.nullable(),
       })
       .nullable(),
@@ -172,11 +177,15 @@ const tillSale = z.object({
   // Null: not seen yet. The receipt number is the same as the customer's.
   arrivedMs: z.string().nullable(),
   receipt: z.string().nullable(),
+  // The cashier who took it. Null: the owner.
+  by: z.string().nullable(),
+  // A part of one bill: which, and how much the whole of it is.
+  split: z.object({ id, minor: unit }).nullable(),
+  // The shop called its code off, and nobody can pay it any more.
+  closed: z.boolean(),
   // Whole rupiah that have gone back. A refund still under way isn't in it, but counts for what can go back.
   refunded: z.string().regex(/^\d{1,12}$/),
   refunds: z.array(tillRefund),
-  // The cashier who took it. Null: the owner.
-  by: z.string().nullable(),
 });
 /** Somebody who works at the till. Their number is the end of their link. */
 const tillStaff = z.array(z.object({ id, name: z.string() }));
@@ -190,7 +199,8 @@ export const BANK_PAY_TILL = defineProcedure({
   ...write,
   name: 'bank.bankPay.till',
   path: 'bankPay.till',
-  input: z.object({ id, minor: unit, what: z.string().max(60) }),
+  // All parts of one bill together are never more than the bill.
+  input: z.object({ id, minor: unit, what: z.string().max(60), split: z.object({ id, minor: unit }).optional() }),
   output: tillSale,
   samples: [
     { verdict: 'accept', input: { id: testId, minor: '16000', what: 'Coffee' } },
@@ -218,10 +228,103 @@ export const BANK_PAY_TILL_SALES = defineProcedure({
   output: z.object({
     checked: z.boolean(),
     me: z.string().nullable(),
+    // The end of that cashier's own address: opened again during the shift, it leads straight back to the till.
+    link: id.nullish(),
+    // All the rupiah that lie with the partner for this shop. Null: a cashier, who doesn't read it.
+    held: z
+      .string()
+      .regex(/^\d{1,15}$/)
+      .nullish(),
     staff: tillStaff,
     shop: tillShop.extend({ number: z.string() }).nullable(),
     sales: z.array(tillSale),
   }),
+});
+const whole = z.string().regex(/^\d{1,15}$/);
+const signed = z.string().regex(/^-?\d{1,15}$/);
+/** Whole rupiah. `no` and `closedMs` null: what has come since the last close. `net`: what came less the fee and what went back. */
+const tillDay = z.object({
+  no: whole.nullable(),
+  closedMs: whole.nullable(),
+  sales: whole,
+  gross: whole,
+  fee: whole,
+  back: whole,
+  net: signed,
+});
+const tillDays = z.object({
+  open: tillDay,
+  // Payments and refunds that the partner's statement has otherwise. Null: it doesn't say. Either way the day stays open.
+  gaps: z.array(z.object({ receipt: z.string(), ours: signed.nullable(), theirs: signed.nullable() })).nullable(),
+  // The newest first.
+  days: z.array(tillDay),
+  // All the rupiah that lie with the partner for this shop.
+  held: whole.nullish(),
+});
+export const BANK_PAY_TILL_DAYS = defineProcedure({
+  ...read,
+  name: 'bank.bankPay.tillDays',
+  path: 'bankPay.tillDays',
+  output: tillDays,
+});
+/** Closes what came since the last close, if every rupiah is explained. The same `id` is the same day. */
+export const BANK_PAY_TILL_CLOSE = defineProcedure({
+  ...write,
+  name: 'bank.bankPay.tillClose',
+  path: 'bankPay.tillClose',
+  input: z.object({ id }),
+  output: tillDays,
+  samples: [
+    { verdict: 'accept', input: { id: testId } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+/** The lines of one closed day, or of a time. */
+export const BANK_PAY_TILL_BOOK = defineProcedure({
+  ...read,
+  name: 'bank.bankPay.tillBook',
+  path: 'bankPay.tillBook',
+  input: z.object({
+    day: z
+      .string()
+      .regex(/^[1-9]\d{0,8}$/)
+      .optional(),
+    fromMs: whole.optional(),
+    toMs: whole.optional(),
+  }),
+  output: z.array(
+    z.object({
+      back: z.boolean(),
+      madeMs: whole,
+      // When the partner had it in the shop's bank, or took it back.
+      bankMs: whole,
+      receipt: z.string(),
+      // The sale that a refund belongs to.
+      of: z.string().nullable(),
+      minor: whole,
+      fee: whole,
+      what: z.string(),
+      by: z.string().nullable(),
+      day: whole.nullable(),
+    }),
+  ),
+  samples: [
+    { verdict: 'accept', input: { day: '1' } },
+    { verdict: 'accept', input: { fromMs: '0', toMs: '1' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+/** Calls off a code that nobody has paid. Was somebody quicker, the sale comes back as paid. */
+export const BANK_PAY_TILL_VOID = defineProcedure({
+  ...write,
+  name: 'bank.bankPay.tillVoid',
+  path: 'bankPay.tillVoid',
+  input: z.object({ id }),
+  output: tillSale,
+  samples: [
+    { verdict: 'accept', input: { id: testId } },
+    { verdict: 'refuse', input: 42 },
+  ],
 });
 /** Opens the shop, or changes what its customers read. Asked again, it stays the same shop. */
 export const BANK_PAY_TILL_SHOP = defineProcedure({
@@ -319,6 +422,8 @@ export const BANK_PAY_SCHEDULE = defineProcedure({
     previousPayment: id.optional(),
     previousInvoice: z.union([id, z.literal('first')]).optional(),
     shopCode: shopCode.optional(),
+    /** The end of the number they were told this shop is known by, where the code has another. */
+    warned: numberEnd.optional(),
     billLabel: z.string().min(1).max(60).optional(),
     source: z.enum(['new', 'bill']),
     id,

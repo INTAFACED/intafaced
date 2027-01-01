@@ -4,7 +4,7 @@
  */
 import { drawn, nearest } from '../../base/cents.ts';
 import { farTold } from '../../base/distance.ts';
-import { alertStateLabel, isOpen } from '../../base/alerts.ts';
+import { alertStateLabel, goesSays, isOpen } from '../../base/alerts.ts';
 import { wholeOf } from '../../base/aside.ts';
 import { coinsWithStops, currentStop, positionsWithExits, stopRisk } from '../../base/held.ts';
 import { coverAll, forAll, openPart, several } from '../../base/cover.ts';
@@ -887,7 +887,7 @@ function lists(plug: Plug, t: string): Asked | null {
             x.state === 'blind' || isOpen(x)
               ? alertStateLabel(x)
               : x.on
-                ? x.on.says
+                ? goesSays(x.on)
                 : priced(marketsBy(plug).get(x.market) ?? null, x.price),
           ),
         (more) => says(`${more} alerts`, ''),

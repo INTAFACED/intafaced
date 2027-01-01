@@ -290,7 +290,7 @@ const positive = (one: Scaled) => (one < ZERO ? -one : one);
 const PROTECTED_AS_NOW = 'Not everything that came into protected money or left it is listed, so the rest of it counts here as it is now.';
 const IDEAS_AS_NOW = 'Not everything your ideas made is listed, so the rest of it counts here as it is now.';
 const SAVINGS_AS_NOW = 'What your savings earned counts here as it is now, and not on the day it came.';
-const ORDERS_AS_NOW = 'Your wallet for orders counts here as it is now, except for its trades: what else was in it before isn’t recorded.';
+const ORDERS_AS_NOW = 'Your wallet for orders counts here as it is now, except for what is listed of it: when the rest came isn’t known.';
 const SPENDING_AS_NOW = 'Spending counts here as it is now: what was in it before isn’t recorded.';
 /** What is no part of the total, though it is theirs or owed by them, for whoever ever moved something there. */
 const NOT_COUNTED: Readonly<Record<string, readonly NonNullable<Moved['beside']>[]>> = {
@@ -300,9 +300,9 @@ const NOT_COUNTED: Readonly<Record<string, readonly NonNullable<Moved['beside']>
   'What is borrowed there isn’t taken off here.': ['loan'],
 };
 const PASSES: ReadonlySet<Moved['kind']> = new Set(['in', 'out', 'own', 'swap']);
-/** When money last went from one place to another. Null: it never did. */
+/** When money last went from one place to another. Null: it never did. What we put somewhere came through no network that could be silent. */
 const lastPassed = perObject((moved: readonly Moved[]): Time | null =>
-  moved.reduce<Time | null>((last, one) => (PASSES.has(one.kind) && (last === null || one.at > last) ? one.at : last), null),
+  moved.reduce<Time | null>((last, one) => (PASSES.has(one.kind) && !one.grant && (last === null || one.at > last) ? one.at : last), null),
 );
 /** When anything first came into the wallet or left it, but for what is known to have moved on another network than this one. */
 const firstInWallet = perObject((moved: readonly Moved[]) =>
@@ -349,6 +349,15 @@ const spent = (get: Get, holdings: readonly Holding[]): boolean =>
 /** The moves don't come to what lies there: somebody else sent something, it was there before it was theirs, or a list is behind. */
 const isUnlisted = (place: 'protected' | 'ideas' | 'savings', holdings: readonly Holding[], moved: readonly Moved[]): boolean =>
   [...unexplained(place, holdings, moved).values()].some((one) => one !== ZERO);
+
+/** More lies in the wallet for orders than its lists tell of. Up to a dollar is what the network took there for a transaction, which none tells. */
+const isOlderInOrders = (holdings: readonly Holding[], moved: readonly Moved[]): boolean => {
+  const left = unexplained('orders', holdings, moved);
+  return holdings.some((one) => {
+    const [amount, value, more] = [dec(one.amount) ?? ZERO, dec(one.value) ?? ZERO, left.get(one.asset) ?? ZERO];
+    return one.where === 'orders' && amount > ZERO && positive((value * more) / amount) > ONE;
+  });
+};
 
 export const usesSpending = perObject((moved: readonly Moved[]) => moved.some((one) => one.legs.some((leg) => leg.where === 'spending')));
 
@@ -599,7 +608,7 @@ function groundNow(key: string, firstOnly: boolean) {
             ...(!atExchange(of) && isUnlisted('protected', holdings, moved) ? [PROTECTED_AS_NOW] : []),
             ...(!atExchange(of) && isUnlisted('ideas', holdings, moved) ? [IDEAS_AS_NOW] : []),
             ...(!atExchange(of) && isUnlisted('savings', holdings, moved) ? [SAVINGS_AS_NOW] : []),
-            ...(!atExchange(of) && holdings.some((one) => one.where === 'orders') ? [ORDERS_AS_NOW] : []),
+            ...(!atExchange(of) && isOlderInOrders(holdings, moved) ? [ORDERS_AS_NOW] : []),
             ...Object.entries(NOT_COUNTED).flatMap(([words, places]) =>
               moved.some((one) => one.beside !== undefined && places.includes(one.beside)) ? [words] : [],
             ),

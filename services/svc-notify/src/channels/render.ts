@@ -25,6 +25,13 @@ function shownFigures({ kind, params }: Pick<Notification, 'kind' | 'params'>, l
     const places = priceStep.split('.')[1]?.length ?? 0;
     out['price'] = formatNumber(price, locale, { minFractionDigits: places, maxFractionDigits: places });
   }
+  // What an alert or a waiting order names, every digit of it, written as `conditionWords` writes the level beside it.
+  // The row keeps it plain: a ring that was cut off goes on from that price.
+  if (kind.startsWith('alert.') || kind.startsWith('trade.wait.'))
+    for (const key of ['markPrice', 'targetPrice']) {
+      const value = params[key];
+      if (fits(value)) out[key] = formatNumber(value, DEFAULT_LOCALE);
+    }
   if (!kind.startsWith('trade.risk.')) return out;
   if (fits(ratio)) out['ratio'] = formatNumber(ratio, locale, { maxFractionDigits: 2, rounding: 'floor' });
   // Rounded up, as the floor of its negative: who adds what this says has added enough.

@@ -77,3 +77,24 @@ it('tells only the owner of a bill that it didn’t go out, once, and opens its 
   expect(items.every((one) => renderQuiet(one, 'en') === null && isPushAlwaysKind(one.kind))).toBe(true);
   expect((await store.list({ userId: BOB, limit: 50, unreadOnly: false })).items).toEqual([]);
 });
+
+// Catches: a shop owner who never hears of a sticker over their own code, hears it with every scan, or hears of somebody else's shop.
+it('tells only the owner of a shop that its name stands over another number, once for each number', async () => {
+  const [store, bus] = [new MemoryNotifyStore(), new MemoryEventBus('svc-bank')];
+  await subscribeNotificationEvents(bus, new NotifyService(store));
+  for (const number of ['ID0000000000005', 'ID0000000000005', 'ID0000000000006'])
+    await bus.publish(
+      'otherShopNumber',
+      { userId: ALICE, name: 'Simulated Kopi Satu', number, yours: 'ID9000000000001' },
+      { idempotencyKey: crypto.randomUUID() },
+    );
+  const { items } = await store.list({ userId: ALICE, limit: 50, unreadOnly: false });
+  expect(items.map((one) => renderInboxCopy(one, 'en').body).sort()).toEqual(
+    ['0005', '0006'].map(
+      (end) =>
+        `Somebody scanned a code that says “Simulated Kopi Satu” and pays a number ending in ${end}. Yours ends in 0001. If it stands at your till, take it away.`,
+    ),
+  );
+  expect(items.every(({ kind }) => isPushAlwaysKind(kind))).toBe(true);
+  expect((await store.list({ userId: BOB, limit: 50, unreadOnly: false })).items).toEqual([]);
+});

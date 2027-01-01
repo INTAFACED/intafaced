@@ -28,6 +28,12 @@ const rest = async (sam: Stranger, id: string, to: string, amount: string, one =
   const { toSign } = await w.ok(sam, call.OPEN_REST_CREATE, { params: { id }, body: { id: one, to, amount } });
   return w.ok(sam, call.OPEN_REST_SIGN, { params: { id }, body: await w.signed(sam.wallet, toSign) });
 };
+/** An answer without its random values (ids, hashes, addresses, the code of the link): any four digits stand in one of those sooner or later. */
+const RANDOM = /^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|0x[0-9a-f]+)$/i;
+const saidIn = (answer: unknown): string =>
+  JSON.stringify(answer, (key, value: unknown) =>
+    key === 'code' || (typeof value === 'string' && RANDOM.test(value)) ? undefined : value,
+  );
 const has = (wallet: { address: `0x${string}` }) => w.balance({ wallet: wallet as Human['wallet'] });
 
 describe('somebody pays from an exchange', () => {
@@ -97,7 +103,8 @@ describe('somebody pays from an exchange', () => {
     const body = { id, wallet: rich.wallet.address, later: true };
     const { purchase } = await w.ok(eve, call.OPEN_BUYS_CREATE, { params: { code: offer.code }, body });
     expect([purchase.address, (await w.read(eve, id)).address]).toEqual([null, null]);
-    expect(JSON.stringify(purchase)).not.toContain('1234');
+    // As dollars (1234.5) and in the smallest units (1234500000).
+    expect(saidIn(purchase)).not.toContain('1234');
     const asks = { params: { id }, body: { id: randomUUID(), to: eve.wallet.address, amount: '5000' } };
     expect(await w.no(eve, call.OPEN_REST_CREATE, asks)).toBe('404 get_paid.not_found');
   });

@@ -127,7 +127,7 @@ describe('an order that waits for a candle to close', () => {
     const [message, ...more] = await messages();
     expect(more).toEqual([]);
     expect(message!.body).toBe(
-      'BTC closed the hour at 43999.5, below 44000. You asked: “if btc closes the hour below 44k, close half”. Nothing is sent until you confirm.',
+      'BTC closed the hour at 43,999.5, below 44,000. You asked: “if btc closes the hour below 44k, close half”. Nothing is sent until you confirm.',
     );
     expect(message!.href).toBe(`/trade/futures?symbol=BTC-PERP&wait=${id}`);
     expect((await alerts.get(USER, id))?.wait?.fired).toEqual({ price: '43999.5', at: at(CLOSE + HOUR).toISOString(), late: null });
@@ -243,7 +243,7 @@ describe('an order that waits for a price', () => {
     world.minutes = [{ openAt: at(600), high: '45000', low: '43990', close: '44900' }];
     expect(await look(1_200)).toBe(1);
     const [message] = await messages();
-    expect(message!.body).toContain('BTC reached 43990.');
+    expect(message!.body).toContain('BTC reached 43,990.');
     expect(message!.body).toContain('Nobody was watching');
   });
 });
@@ -277,7 +277,7 @@ describe('the position when it happens', () => {
     world.price = '43000';
     world.held = null;
     expect(await look(33)).toBe(1);
-    expect((await messages()).map((one) => one.body)).toEqual([expect.stringContaining('BTC reached 43999.')]);
+    expect((await messages()).map((one) => one.body)).toEqual([expect.stringContaining('BTC reached 43,999.')]);
     expect((await alerts.get(USER, id))?.wait?.fired?.price).toBe('43999');
     expect(await alerts.answerWait('someone-else', id, { answer: 'opened', by: 'first' })).toBeNull();
   });

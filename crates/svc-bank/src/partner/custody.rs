@@ -242,6 +242,14 @@ impl<'a> Custody<'a> {
         }
     }
 
+    /// The bank was read and holds no Spending for them. `bank_for` is also none while it can't say.
+    pub(crate) fn surely_none_for(&self, user_id: &str) -> bool {
+        self.partner.is_some_and(|partner| {
+            let state = partner.lock();
+            !state.down(user_id) && !state.holds_money_for(user_id)
+        })
+    }
+
     pub fn bank_for(&'a self, user_id: &str) -> Option<Held<'a>> {
         let partner = self.partner?;
         partner
@@ -253,9 +261,52 @@ impl<'a> Custody<'a> {
                 partner,
             })
     }
+
+    /// The bank was read, and nothing of theirs ever came to it.
+    pub(crate) fn is_new(&self, user: &str) -> bool {
+        self.surely_none_for(user)
+            && self.partner.is_some_and(|partner| {
+                partner
+                    .lock()
+                    .book
+                    .holding(&AccountRef::main(user, "USDC"))
+                    .is_none()
+            })
+    }
+
+    /// What somebody new could pay with: nothing yet, and a whole day's room for it. What leaves their wallet counts for that day too.
+    pub(crate) fn before_first(&self, user: &str, now: Instant) -> Result<Room, Refusal> {
+        let partner = match self.partner {
+            Some(partner) if self.is_new(user) => partner,
+            _ => return Err(super::partner_down()),
+        };
+        Ok(Room {
+            bills: super::fixed(super::DAILY_BILLS),
+            day: partner.smaller_room(user, super::fixed(super::DAILY_SEND), now)?,
+            free: service_kit::money::Amount::ZERO,
+        })
+    }
+}
+
+/// What a payment has to fit into at this moment.
+pub(crate) struct Room {
+    /// What can still be set aside for bills.
+    pub bills: service_kit::money::Amount,
+    /// What can still leave within a day.
+    pub day: service_kit::money::Amount,
+    /// What lies there and nothing else holds.
+    pub free: service_kit::money::Amount,
 }
 
 impl Held<'_> {
+    pub(crate) fn room(&self, user: &str, now: Instant) -> Result<Room, Refusal> {
+        Ok(Room {
+            bills: self.bill_room(user, now)?,
+            day: self.day_room(user, now)?,
+            free: self.free_now(&AccountRef::main(user, "USDC"), now)?,
+        })
+    }
+
     pub fn down(&self, user_id: &str) -> bool {
         self.partner.switches(user_id).down
     }

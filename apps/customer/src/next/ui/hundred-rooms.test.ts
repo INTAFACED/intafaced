@@ -412,7 +412,7 @@ it.each([
 it('makes no price out of an indicator', () => {
   for (const typed of ['alert me when eth rsi below 30', 'tell me when btc funding is above 0.01']) {
     expect(formsOf(plug, typed)).toEqual([]);
-    expect(first(false, typed)).toMatch(/^Do: Tell me when (?:ETH: RSI 14 is below 30|· Percent an hour\?)/);
+    expect(first(false, typed)).toMatch(/^Do: Tell me when (?:ETH: RSI 14 next goes below 30|· Percent an hour\?)/);
   }
 });
 

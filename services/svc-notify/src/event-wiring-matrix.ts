@@ -109,6 +109,13 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     effect: 'Inbox row bank.bill.new_payee for the owner of a larger bill to somebody they never paid before, at once when it is set up',
   },
   {
+    event: 'otherShopNumber',
+    durable: 'notify-other-shop-number',
+    subject: 'intafaced.bank.shop_number.disputed',
+    effect:
+      'Inbox row bank.shop.other_number for the owner of a shop whose name stands in a code that pays another number, once per number',
+  },
+  {
     event: 'billExpired',
     durable: 'notify-bill-expired',
     subject: 'intafaced.bank.bill.expired',
