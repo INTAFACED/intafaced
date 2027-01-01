@@ -1,6 +1,7 @@
 import { concat, encodeFunctionData, isAddress, keccak256, pad, parseAbi, parseSignature, stringToHex, toHex, type Hex } from 'viem';
 import { compare, parseAmount, sub, type Amount } from '@intafaced/ledger-client/money';
 import type { UserVenueCircleRoute } from '@intafaced/venue-contracts';
+import { HL_TESTNET } from './network.js';
 
 /**
  * External: a deposit of USDC from Arbitrum into the trading account over Circle's CCTP
@@ -114,11 +115,32 @@ export const forwardTo = (account: string): Hex =>
   ]);
 
 /** The one transaction, with the signed permission in it. Both the receiver and the only one who may finish it are the forwarder: any other value loses the money. */
-export function circleDepositCall(ask: CircleDepositAsk, signature: string, nowSec: number): { to: string; value: string; data: Hex } {
+export function circleDepositCall(ask: CircleDepositAsk, signature: string, nowSec: number): CircleCall {
+  return callFor(ask, signature, nowSec, ask.owner);
+}
+
+/**
+ * The same transaction paid into another account, on Circle's test network alone. External: that network loses what is sent to an account the real
+ * one doesn't know, so a rehearsal from a made-up wallet pays into one that exists there.
+ */
+export function circleRehearsalCall(ask: CircleDepositAsk, signature: string, nowSec: number, account: string): CircleCall {
+  if (ask.route.chainId !== HL_TESTNET.circle.deposit.chainId || ask.route.token !== HL_TESTNET.circle.deposit.token)
+    throw new CircleDepositRefusedError('bad_address', "a deposit goes into the owner's own account");
+  if (!isAddress(account, { strict: false })) throw new CircleDepositRefusedError('bad_address', `${account} is not an address`);
+  return callFor(ask, signature, nowSec, account);
+}
+
+export interface CircleCall {
+  readonly to: string;
+  readonly value: string;
+  readonly data: Hex;
+}
+
+function callFor(ask: CircleDepositAsk, signature: string, nowSec: number, account: string): CircleCall {
   const { circle, fee } = checked(ask, nowSec);
   if (!/^0x[0-9a-fA-F]{130}$/.test(signature)) throw new CircleDepositRefusedError('bad_signature', 'the permission is not signed');
   const { r, s, yParity } = parseSignature(`0x${signature.slice(2)}`);
-  const { units: amount, route, owner, validBeforeSec } = ask;
+  const { units: amount, route, validBeforeSec } = ask;
   const forwarder = pad(hexOf(circle.forwarder), { size: 32 });
   const data = encodeFunctionData({
     abi: EXTENSION,
@@ -132,7 +154,7 @@ export function circleDepositCall(ask: CircleDepositAsk, signature: string, nowS
         destinationCaller: forwarder,
         maxFee: fee,
         minFinalityThreshold: FAST,
-        hookData: forwardTo(owner),
+        hookData: forwardTo(account),
       },
     ],
   });

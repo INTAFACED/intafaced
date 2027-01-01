@@ -23,10 +23,11 @@ import {
   type HyperliquidOptions,
   type VenueWeightMinute,
 } from './core.js';
+import { formatAmount } from '@intafaced/ledger-client/money';
 import { circleRoutes, type ReadPage } from './circle-fee.js';
 import { isJourneyRead, JOURNEY_READ_HEADER, journeyRead } from './journey-read.js';
 import { HL_TESTNET } from './network.js';
-import { HyperliquidUserVenue, type HlStart } from './venue.js';
+import { HyperliquidUserVenue, type HlStart, type VenueLock } from './venue.js';
 
 export const HL_TESTNET_WALLET_CHAIN_ID = HL_TESTNET.walletChainId;
 
@@ -56,6 +57,41 @@ export interface UserVenueServerInfo {
   readonly circleDeposit?: () => Promise<UserVenueCircleRoute | null>;
   readonly source?: ReplaySource;
   readonly walletReads?: VenueWalletReads;
+  readonly lock?: VenueLock;
+}
+
+/** The founders' release over the wire. `real: false`: this venue holds no real money and has no lock. */
+export type RealMoneyAnswer =
+  | { readonly real: false }
+  | { readonly real: true; readonly refused: string }
+  | {
+      readonly real: true;
+      readonly refused: null;
+      readonly commit: string;
+      readonly allows: readonly string[];
+      readonly accounts: readonly string[];
+      readonly largest: string;
+      readonly largestPerDay: string;
+      readonly endsAt: string;
+    };
+
+async function realMoney(lock: VenueLock | null): Promise<RealMoneyAnswer> {
+  if (lock === null) return { real: false };
+  try {
+    const { commit, allows, accounts, largest, largestPerDay, endsAt } = await lock.release();
+    return {
+      real: true,
+      refused: null,
+      commit,
+      allows,
+      accounts,
+      largest: formatAmount(largest),
+      largestPerDay: formatAmount(largestPerDay),
+      endsAt: endsAt.toISOString(),
+    };
+  } catch (error) {
+    return { real: true, refused: messageOf(error) };
+  }
 }
 
 export interface VenueWalletReads {
@@ -450,6 +486,8 @@ async function answerUserVenueRaw(
       false,
     ];
   }
+  // What the founders signed, as it holds this moment: the first thing the first real trade looks at.
+  if (method === 'GET' && path === '/real-money') return [200, await realMoney(info.lock ?? null), false];
   if (method === 'GET' && path === '/replay/misses') return [200, { misses: info.source?.misses() ?? [] }, false];
   if (method === 'GET' && path === '/venue')
     return [
@@ -826,6 +864,7 @@ export async function startHyperliquidVenueServer(
           }
         : {}),
       ...(opts.source ? { source: opts.source } : {}),
+      ...(start.lock ? { lock: start.lock } : {}),
       // The app that can sign never holds a line of its own to the real exchange: there it reads through us.
       ...(opts.fetch || !onTestnet ? {} : { walletReads: { baseUrl: network.apiUrl, perpDexs: [...(opts.perpDexs ?? [])] } }),
     }),
