@@ -1,6 +1,4 @@
-await page.getByRole('region',{name:'Unfreeze account'}).getByRole('button',{name:'Unfreeze account'}).click(); await page.waitForTimeout(12000);
-await t.snap('l-unfrozen');
-let a = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-if (!a.includes('You decide')) { await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(10000); a = (await page.locator('body').innerText()).replace(/\n+/g,' | '); }
-await t.snap('l-unfrozen2');
-return a.slice(0,800).replace(/[\w.+-]+@[\w.-]+/g,'[mail]');
+await page.getByRole('button',{name:'Unfreeze account',exact:true}).click(); await page.waitForTimeout(4000);
+await page.getByRole('region',{name:'Unfreeze account'}).getByRole('button',{name:'Unfreeze account'}).click(); await page.waitForTimeout(10000);
+await t.snap('l-unfreeze-after');
+return (await page.locator('body').ariaSnapshot()).split('region "Unfreeze account"')[1]?.slice(0,700);
