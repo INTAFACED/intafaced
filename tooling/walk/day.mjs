@@ -157,7 +157,7 @@ const ROWS = {
       await part('A stop moved on the phone, read on the laptop', async () => {
         await ph.page.goto(`${kit.PUBLIC}/coin/ETH`);
         await settlePage(ph.page);
-        await ph.page.getByRole('button', { name: 'Move auto-sell', exact: true }).tap();
+        await ph.page.getByRole('button', { name: /^Move (stop loss|auto-)/i }).tap();
         const sheet = ph.page.getByRole('dialog').last();
         await sheet.getByRole('button', { name: 'At a price', exact: true }).tap();
         await sheet.getByRole('textbox').first().fill('2950');
