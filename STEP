@@ -1,7 +1,5 @@
-await t.go('/desk'); await t.page.waitForTimeout(3000);
-await t.snap('m3-morning-desk');
-const d=(await t.page.locator('body').innerText()); print(d.match(/.{0,200}differently.{0,80}/s)?.[0] ?? 'NOT ON DESK');
-const ph = await home('phone'); await ph.page.waitForTimeout(6000); await ph.snap('m4-morning-phone');
-const pt=await ph.page.locator('body').innerText(); print('PHONE', pt.match(/.{0,200}differently.{0,80}/s)?.[0] ?? 'NOT');
-await ph.page.getByText('What if I’d done it differently?').first().click(); await ph.page.waitForTimeout(6000); await ph.snap('m5-replay-phone');
-print(ph.page.url(), (await ph.page.locator('body').innerText()).slice(0,500));
+const g = await home(); await g.page.waitForTimeout(6000);
+const gt=await g.page.locator('body').innerText(); print('HOME after', gt.includes('differently'));
+await g.page.goto('https://app.local-test.invalid/desk'); await g.page.waitForTimeout(8000);
+await g.snap('m3-morning-desk'); print(g.page.url());
+const d=(await g.page.locator('body').innerText()); print(d.match(/.{0,200}differently.{0,80}/s)?.[0] ?? 'NOT ON DESK', d.slice(0,900));
