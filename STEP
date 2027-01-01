@@ -1,4 +1,6 @@
-await t.go('/activity'); await page.waitForTimeout(4000);
-await t.snap('l-activity');
+await page.getByRole('button',{name:'Close'}).first().click().catch(()=>{}); await page.waitForTimeout(800);
+await page.getByRole('button',{name:/ETH sold/}).first().click(); await page.waitForTimeout(6000);
+await t.snap('l-deal-win');
 const body = await page.locator('body').innerText();
-return page.url()+'\n'+body.slice(0,1500)+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).filter(x=>/ETH/.test(x)).join(' | ').slice(0,700);
+const i = body.search(/Pay myself|Covers|Pay yourself/);
+return page.url()+'\n'+(i>=0? body.slice(Math.max(0,i-900), i+500) : body.slice(0,2000))+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,700);
