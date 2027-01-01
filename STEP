@@ -1,8 +1,0 @@
-t = await home('phone'); let p=t.page;
-await p.goto('https://app.local-test.invalid/my/savings'); await p.waitForTimeout(6000); await t.snap('phone-savings');
-print((await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700));
-await t.go('/trade'); print('SEARCH', await t.ask('my alerts')); await t.snap('phone-alerts');
-t = await home('laptop'); p=t.page;
-await p.goto('https://app.local-test.invalid/my/savings'); await p.waitForTimeout(6000);
-await p.getByRole('button',{name:'Turn off and withdraw all'}).click(); await p.waitForTimeout(15000); await t.snap('lap-savings-off');
-print((await p.locator('main').last().innerText()).replace(/\s+/g,' ').slice(0,900));
