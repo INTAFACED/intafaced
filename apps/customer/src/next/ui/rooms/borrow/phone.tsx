@@ -14,7 +14,7 @@ export function BorrowPhone({ engine, door }: ScreenProps<BorrowPart>): JSX.Elem
     return (
       <Pane className="sv-main" label="Borrow">
         {is.user ? (
-          <p className="rk-note">{is.unread ?? 'Reading what you can borrow'}</p>
+          <p className="rk-note">{is.unread ?? 'Loading loan details'}</p>
         ) : (
           <Tells>
             <button type="button" className="press" onClick={door}>
@@ -35,9 +35,9 @@ export function BorrowPhone({ engine, door }: ScreenProps<BorrowPart>): JSX.Elem
       </Pane>
       {owes ? (
         <>
-          <Pane label="Pay it back">
+          <Pane label="Repay">
             <div className="ttl">
-              <h2>Pay it back</h2>
+              <h2>Repay</h2>
             </div>
             <Back is={is} engine={engine} now={now} />
           </Pane>
