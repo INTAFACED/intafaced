@@ -1,8 +1,21 @@
 const p = t.page;
-await t.snap('k-eth-trail-form2');
-const rb = p.getByRole('button',{name:/^Review/}).first();
-const label = await rb.innerText();
-await rb.click(); await p.waitForTimeout(2000);
-await t.snap('k-eth-trail-review');
-const d = await p.getByRole('dialog').last().innerText().catch(e=>e.message);
-return label.replace(/\n/g,' ') + ' :: ' + d.replace(/\n+/g,' | ');
+await t.snap('k-eth-rev');
+await p.getByRole('button',{name:/Confirm sell ETH futures/}).click(); await p.waitForTimeout(6000);
+await t.snap('k-eth-receipt');
+const d = await p.getByRole('dialog').last().innerText().catch(()=>'');
+await p.getByRole('button',{name:'Done'}).first().click({timeout:5000}).catch(()=>{});
+await p.waitForTimeout(1000);
+// second following stop, 3%
+const size = p.getByRole('textbox',{name:/Size/i}).first();
+await size.fill('750');
+const tr = p.getByRole('checkbox',{name:/Trailing/}).first(); if (!(await tr.isChecked())) await tr.check();
+await p.getByRole('textbox',{name:/Stop loss distance/}).first().fill('3');
+await p.waitForTimeout(1500);
+await p.getByRole('button',{name:/^Review/}).first().click(); await p.waitForTimeout(2000);
+const d2 = await p.getByRole('dialog').last().innerText().catch(e=>e.message);
+await p.getByRole('button',{name:/Confirm sell ETH futures/}).click(); await p.waitForTimeout(6000);
+const r2 = await p.getByRole('dialog').last().innerText().catch(()=>'');
+await p.getByRole('button',{name:'Done'}).first().click({timeout:5000}).catch(()=>{});
+await p.waitForTimeout(1500);
+await t.snap('k-eth-two-trails');
+return [d,d2,r2].map(s=>s.replace(/\n+/g,' | ')).join('\n---\n');
