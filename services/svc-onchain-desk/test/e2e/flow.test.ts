@@ -21,11 +21,11 @@ describe('a swap', () => {
       sellAmount: '500',
       slippageBps: 50,
     });
-    // 500 USDC at 2000 is 0.25 WETH, less CoW's 0.02%, our 0.02% and 5 cents for the network.
+    // 500 USDC at 2000 is 0.25 WETH, less CoW's 0.02%, our own fee and 5 cents for the network.
     expect(quote.marketValue).toBe('0.25');
-    expect(Number(quote.expected)).toBeCloseTo(0.25 * 0.9996 - 0.000025, 6);
+    expect(Number(quote.expected)).toBeCloseTo(0.25 * (1 - (2 + FEE_BPS) / 10_000) - 0.000025, 6);
     expect(quote.belowMarketBps).toBeGreaterThan(0);
-    expect(quote.belowMarketBps).toBeLessThan(20);
+    expect(quote.belowMarketBps).toBeLessThan(FEE_BPS + 18);
 
     const draft = await c.draft({ sellAmount: '500', atLeast: quote.atLeast });
     expect(draft.steps).toHaveLength(1);

@@ -523,7 +523,8 @@ describe('blocks that are replaced after everything was over', () => {
     w.cow.orders.delete(uid);
     await replaceBlocks(before);
     const gone = await w.chain.now();
-    await w.chain.setPrice(1_750);
+    // Under the trigger, and far enough above 3% under it that our own fee fits in between.
+    await w.chain.setPrice(1_770);
     const again = await w.until('the stop at CoW again', async () => {
       await w.chain.goTo((await w.chain.now()) + 20);
       return w.cow.orders.get(uid);
