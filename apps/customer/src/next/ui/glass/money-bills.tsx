@@ -11,6 +11,7 @@ import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import { useLive } from '../../base/use-live.ts';
 import { useCovered } from '../../base/veil.ts';
+import { ManualMark } from '../../base/manual-mark.tsx';
 import type { Bill, Dec, Live } from '../../plug.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import { useBillNoted } from '../columns/bill-noted.ts';
@@ -322,7 +323,7 @@ export function BillsPane(): JSX.Element | null {
           ) : null
         }
       >
-        Safe money
+        Safe money <ManualMark page="own-limits" what="safe money" />
       </Title>
       <div className="mb-body">
         {showSafeForm ? (

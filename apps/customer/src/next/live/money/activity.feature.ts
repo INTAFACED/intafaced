@@ -14,6 +14,7 @@ export default {
     'profit',
     'calendar',
     'statement',
+    'month by month',
     'history of money',
     'cash today',
     'why did my balance change',
@@ -51,6 +52,7 @@ export default {
     'apps/customer/src/next/live/money/months-spending.ts',
     'apps/customer/src/next/ui/glass/activity.tsx',
     'apps/customer/src/next/ui/phone/room-activity.tsx',
+    'apps/customer/src/next/ui/columns/months.tsx',
     'services/svc-trade/src/statements',
   ],
   proof: [
@@ -64,6 +66,7 @@ export default {
     'apps/customer/src/next/live/money/spent.test.ts',
     'crates/svc-bank/tests/spending_list_db.rs',
     'apps/customer/src/next/live/money/months-spending.test.ts',
+    'apps/customer/src/next/ui/phone/month.test.tsx',
     'apps/customer/src/next/ui/fees-week.test.tsx',
     'apps/customer/tests/real-app/next-profit-venue.pw.mjs',
   ],
