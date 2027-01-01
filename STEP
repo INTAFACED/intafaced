@@ -1,0 +1,11 @@
+const began = Date.now();
+const starting = kit.webShop().then((s) => s, (e) => ({ bad: e.stack || String(e) }));
+await t.go('/my/get-paid').catch((e) => print('go: ' + e.message));
+await page.waitForTimeout(1500);
+await t.snap('01-get-paid');
+await page.getByRole('button', { name: /Online shop/ }).first().click({ timeout: 15000 }).catch((e) => print('no way: ' + e.message.slice(0, 200)));
+await page.waitForTimeout(1500);
+print(page.url(), (await page.locator('.gr').first().innerText().catch(() => 'no .gr')).slice(0, 900));
+await t.snap('02-online-shop');
+const s = await starting;
+print('shop after', Math.round((Date.now() - began) / 1000), 's', s.bad ?? s.url);
