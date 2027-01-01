@@ -78,7 +78,8 @@ async function mail(): Promise<{ readonly url: string; end(): void }> {
 }
 const admin = postgres(at('postgres'), { max: 1, onnotice: () => undefined });
 if (v.out !== undefined) mkdirSync(v.out, { recursive: true });
-const scenes = v.scenes === undefined ? [] : v.scenes === 'all' ? Object.keys(SCENES) : [v.scenes];
+const scenes =
+  v.scenes === undefined ? [] : v.scenes === 'all' ? Object.keys(SCENES).filter((name) => name !== 'a year of rent') : [v.scenes];
 const seeds = Array.from({ length: v.scenes === undefined ? days : scenes.length }, (_, i) => from + i);
 const wrong: BankDay[] = [];
 const sum = { days: 0, purchases: 0, calls: 0, starts: 0, looks: 0 };

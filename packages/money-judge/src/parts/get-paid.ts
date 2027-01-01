@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -139,6 +140,8 @@ export class GetPaid implements Part {
   private readonly mustWait = new Set<Deal>();
   /** They read that a freeze kept these back, and haven't said yes to them since. */
   private readonly kept = new Set<Deal>();
+  /** The first of the days that each is for, as its buyer read it last. Nothing leaves before that, also where it was signed for an earlier moment. */
+  private readonly daysFrom = new Map<Deal, bigint>();
   handsIn(deal: Deal): void {
     if (deal.part !== PART) return;
     this.book.must(
@@ -774,10 +777,22 @@ export class GetPaid implements Part {
       const of = deal.isBack ? this.backs.find((b) => b.deal === deal)?.of : undefined;
       // What only goes back was never theirs to spend.
       const isTheirs = of !== undefined && book.everPaid(of) && !this.isThere(of);
-      const others = book.deals.filter((d) => d.who === who && !deals.includes(d) && !d.isBack && d.signed && d.no === null);
+      // More than what came can't go back. A newer one puts older ones away then, and whoever signs such a one all the same just pays.
+      const isPutAway = (d: Deal): boolean => {
+        const own = this.backs.find((b) => b.deal === d);
+        const came = own === undefined ? null : book.paidBy(own.of);
+        if (came === null) return false;
+        const all = this.backs.flatMap((b) =>
+          b.of === own?.of && b.deal !== null && (b.deal.over === null || b.deal === d) ? [b.deal.units] : [],
+        );
+        return all.length > 1 && all.reduce((sum, one) => sum + one, 0n) > came;
+      };
+      // Other parts of the app don't say beforehand that something goes back, so it counts like a payment there.
+      const counts = (d: Deal): boolean => !d.isBack || d.part !== deal.part || isPutAway(d);
+      const others = book.deals.filter((d) => d.who === who && !deals.includes(d) && counts(d) && d.signed && d.no === null);
       const most = [...others.map((d) => d.units), ...deals.map(units)].reduce((sum, one) => sum + one, 0n);
       const limit = lowest(book.wardOf(who).maybe);
-      const isOver = limit !== null && most > limit && (of === undefined || isTheirs);
+      const isOver = limit !== null && most > limit && (of === undefined || isTheirs || isPutAway(deal));
       book.must(
         '8 a no is a no',
         isOver,
@@ -940,6 +955,7 @@ export class GetPaid implements Part {
         // Its days have moved with the money that came late, and what was signed for it doesn't say so.
         const begins = BigInt(Date.parse(one.covers.from) / 1000);
         if (part.deal.signed && begins > part.deal.validAfter + 1n && !book.moments.includes(begins)) book.moments.push(begins);
+        this.daysFrom.set(part.deal, begins);
       }
       if (part === undefined) {
         book.must('4 receipts', !['arrived', 'paid'].includes(one.state), () => `${name}: ${one.id} is ${one.state}, and nobody signed it`);
@@ -1025,7 +1041,9 @@ export class GetPaid implements Part {
     );
     book.must('4 receipts', !p.final || FINAL.has(state), () => `${name}: ${state} for good`);
     if (state === 'arrived' || state === 'paid') this.arrived(p);
-    const isOver = deal.validBefore <= BigInt(secondOf(book.world.final)) || this.isCancelled(deal);
+    // Whoever heard a no to all that they signed has given it to nobody: then it is over with its first times. Should it go after this, the book says so.
+    const isRefused = deal.no !== null && !deal.yes;
+    const isOver = deal.validBefore <= BigInt(secondOf(book.world.final)) || this.isCancelled(deal) || isRefused;
     book.must(
       '8 a no is a no',
       state !== 'missed' || !p.final || isOver,
@@ -1038,6 +1056,7 @@ export class GetPaid implements Part {
     const hash = transaction === null ? null : hexOf(transaction.hash);
     const good =
       hash !== null &&
+      book.mayStand(hash) &&
       book.everMoved(hash).some((m) => usd(m.units) === amount && m.nonce !== null && deal.numbers.includes(lower(m.nonce)));
     book.must('4 receipts', good, () => `${name}: ${state} with ${hash}, and no block ever held that`);
     if (state === 'paid' && hash !== null)
@@ -1270,7 +1289,10 @@ export class GetPaid implements Part {
       if (book.isOver(deal, came)) return came;
       // What was signed before somebody stopped their payments never goes once they pay again. They give it back anew.
       const off: Ending = { by: 'off', who: back.by, why: 'its giver had stopped their payments' };
-      return book.isOver(deal, off) ? off : undefined;
+      if (book.isOver(deal, off)) return off;
+      // Nor what was to go back while they had frozen everything, or before that.
+      const frozen: Ending = { by: 'freeze', why: 'its giver had frozen everything' };
+      return book.isOver(deal, frozen) ? frozen : undefined;
     }
     const buy = this.buys.find((b) => [...b.parts.values()].some((part) => part.deal === deal));
     if (buy === undefined) return undefined;
@@ -1285,7 +1307,9 @@ export class GetPaid implements Part {
     };
     if (buy.byExchange && every !== null && n > 1 && book.isOver(deal, late)) return late;
     const short: Ending = { by: 'short', seconds: TRUST_S, why: 'their wallet was short when the first payment was due' };
-    if (n === 1 && buy.offer.kind === 'member' && !buy.byExchange && book.isOver(deal, short)) return short;
+    // Whoever pays from an exchange has nothing in that wallet at first, and is waited for. Not after free days: by then it has to be there.
+    const isDue = !buy.byExchange || buy.offer.freeDays > 0;
+    if (n === 1 && buy.offer.kind === 'member' && isDue && book.isOver(deal, short)) return short;
     if (buy.offer.isEnded) return { by: 'stop', to: buy.offer.endedAt, why: 'its seller ended it' };
     // Whoever has missed a month, or got it back, is out, and is never charged for a later one.
     return [...buy.parts.values()]
@@ -1296,18 +1320,31 @@ export class GetPaid implements Part {
       })
       .find((one) => book.isOver(deal, one));
   }
-  /** What was agreed to and whose time ends before that second leaves first, each on its own day, if it leaves at all. */
+  /** What was agreed to and can go already, or whose time ends before that second, leaves first, each on its own day, if it leaves at all. */
   private async beforeThen(second: bigint): Promise<void> {
     const { book, world, turn } = this.town;
+    const from = (d: Deal): bigint => {
+      const begins = this.daysFrom.get(d) ?? 0n;
+      return (begins > d.validAfter ? begins : d.validAfter) + 5n;
+    };
     const isLeft = (d: Deal): boolean =>
-      d.yes && !d.stopping && d.validAfter + 5n < second && d.validBefore <= second && !book.everUsed(d) && this.endedBy(d) === undefined;
+      d.yes &&
+      !d.stopping &&
+      from(d) < second &&
+      (d.validBefore <= second || from(d) <= BigInt(world.seconds)) &&
+      !book.everUsed(d) &&
+      this.endedBy(d) === undefined;
     const had = new Set<Deal>();
     for (;;) {
-      const [next] = book.deals.filter((d) => !had.has(d) && isLeft(d)).sort((x, y) => Number(x.validAfter - y.validAfter));
+      const [next] = book.deals.filter((d) => !had.has(d) && isLeft(d)).sort((x, y) => Number(from(x) - from(y)));
       if (next === undefined) return;
       had.add(next);
-      if (next.validAfter + 5n > BigInt(world.seconds)) await world.jump(Number(next.validAfter) + 5 - world.seconds);
-      for (let i = 0; i < 12 && isLeft(next); i++) await turn();
+      if (from(next) > BigInt(world.seconds)) await world.jump(Number(from(next)) - world.seconds);
+      // One that the network turned down is tried again after a second, and each turn takes the network four.
+      for (let i = 0; i < 24 && isLeft(next); i++) {
+        await turn();
+        if (i >= 8) await sleep(100);
+      }
     }
   }
   async unsettled(): Promise<string[]> {

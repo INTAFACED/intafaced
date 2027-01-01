@@ -146,6 +146,8 @@ export class Book {
    * and what left it on the other, so what is free says nothing until then.
    */
   replaced = 0;
+  /** Every service has looked whole rounds at a network that stands still. What it says arrived must lie in the branch that counts now. */
+  isStill = false;
   /** From this second on nothing goes wrong any more. */
   calmAt = 0n;
   /** So far everything was final when every service had looked last. After a jump of a month none of them knows the new time at once. */
@@ -159,7 +161,7 @@ export class Book {
   /** When something else is over that a wallet waits for, in the network's seconds. */
   readonly moments: bigint[] = [];
   /** Money that somebody was given in the middle of the story. */
-  private readonly gifts: { readonly who: Human; readonly units: bigint; readonly at: number }[] = [];
+  private readonly gifts: { readonly who: Human; readonly units: bigint; readonly at: number; readonly top: number }[] = [];
   /** Whoever signed with a link's key, by the link. */
   readonly collectors = new Map<Hex, Set<Address>>();
   private readonly texts = new Set<string>();
@@ -259,6 +261,8 @@ export class Book {
   }
   link = (number: Hex | undefined, block?: Block): VaultLink | undefined =>
     number === undefined ? undefined : this.world.stateOf(this.vault, block).get(number);
+  /** Whether somebody may say now that it arrived by this transaction. While blocks are replaced it may be one of those that were there a moment ago. */
+  mayStand = (hash: Hex): boolean => !this.isStill || this.world.where(hash) !== null;
   /** What a transaction moved, in whichever block that ever was, also in one that the network has replaced since. */
   everMoved(hash: Hex): { from: Address; to: Address; units: bigint; nonce: Hex | null; log: number; second: number }[] {
     const token = this.usdc.address;
@@ -383,12 +387,17 @@ export class Book {
   }
   /** Money from nowhere. The network of the story has it at every block from then on, those that are long there included. */
   gives(who: Human, units: bigint): void {
-    this.gifts.push({ who, units, at: Date.now() });
+    this.gifts.push({ who, units, at: Date.now(), top: this.world.chain.top });
     this.usdc.give(who.address, units);
   }
   /** What somebody has at this block, without what they were given since `from`: whoever was refused then may have been judged without it. */
   hadAt(who: Human, block: Block, from: number): bigint {
     const since = this.gifts.filter((gift) => gift.who === who && gift.at >= from).reduce((sum, { units }) => sum + units, 0n);
+    return this.usdc.units(who.address, block) - since;
+  }
+  /** What somebody had while this block was the newest: without the money from nowhere that the network has put there since. */
+  private hadThen(who: Human, block: Block): bigint {
+    const since = this.gifts.filter((gift) => gift.who === who && gift.top > block.number).reduce((sum, { units }) => sum + units, 0n);
     return this.usdc.units(who.address, block) - since;
   }
   /** For a complaint: when they were given how much. */
@@ -477,7 +486,7 @@ export class Book {
       if (block === undefined) continue;
       const until = Math.min(end, n < chain.top ? secondOf(chain.get(n + 1) ?? block) : end);
       if (until <= Number(deal.validAfter)) continue;
-      if (this.usdc.units(deal.who.address, block) >= least) since = null;
+      if (this.hadThen(deal.who, block) >= least) since = null;
       else {
         since ??= Math.max(secondOf(block), Number(deal.validAfter));
         most = Math.max(most, until - since);
