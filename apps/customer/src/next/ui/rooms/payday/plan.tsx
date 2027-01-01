@@ -536,7 +536,7 @@ function Plan({ plan, setup, asking, inline }: { plan: PaydayPlan; asking: boole
         {/* A bill is set aside in Spending. Whoever pays from the wallet alone pays one in Pay, and nothing waits here for it. */}
         {onlyWallet ? (
           plan.dollarsIn === 'wallet' ? (
-            <p>Bills are only set aside from Spending. You spend from your own wallet.</p>
+            <p className="pd-waits">Bills are only set aside from Spending. You spend from your own wallet.</p>
           ) : null
         ) : (
           <Opens box={bill} mark={<Plus />} name="Set aside a bill" under="Check when it can leave. You can cancel before it goes.">

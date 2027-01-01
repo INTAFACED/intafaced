@@ -5087,6 +5087,9 @@ live/rooms/pay/bank.ts
   .fromWallet → add#0:id
   .ours → ours
   .shopsOpen → open
+live/rooms/payday/plan.ts
+  .amount → amount
+  .cap → cap ×2
 live/rooms/savings/index.ts
   .dollars → value.dollars | value | dollars
   =by → elsewhere
@@ -14013,6 +14016,7 @@ ui/rooms/payday/first.ts
   =out → amount
   =then → sub#0:fromPayday | sub#1:gap
   =total → add#1:amount
+  =walletAlone → value ×2
   Comes in, at most .sum → cap
   inSpending() → amount | value
 ui/rooms/payday/index.tsx
@@ -14045,7 +14049,7 @@ ui/rooms/payday/on-its-way.tsx
   useWalletFee() → fee
 ui/rooms/payday/plan.tsx
   .amount → amount
-  .cap → cap ×2
+  .cap → cap ×3
   .fill → current.open
   .plan → value
   =reminderError → safeMoney
@@ -14060,6 +14064,7 @@ ui/rooms/payday/plan.tsx
   act() done#0 → move
   amount=<Ready → amount
   amount=<Row → amount ×3
+  amount=<ThisWeek → early.amount
   amount=This week’s payday → amount
   blocked=<BillAccount → lost
   n=<Dollars → rewardedHigh
@@ -15179,6 +15184,7 @@ live/rooms/passes/index.ts → 5 | 8
 live/rooms/pay/abroad.ts → 0 | 5
 live/rooms/pay/bank.ts → 1 | 4
 live/rooms/pay/identify.ts → 0 | 5
+live/rooms/payday/plan.ts → 1 | 2
 live/rooms/savings/may-sign.ts → 0 | 1
 live/rooms/savings/reading.ts → 4 | 5
 live/rooms/shop/index.ts → 1 | 12
@@ -15586,7 +15592,7 @@ ui/rooms/payday/first.ts → 6 | 7
 ui/rooms/payday/index.tsx → 16 | 4
 ui/rooms/payday/named-bill.ts → 1 | 0
 ui/rooms/payday/on-its-way.tsx → 2 | 1
-ui/rooms/payday/plan.tsx → 13 | 25
+ui/rooms/payday/plan.tsx → 13 | 26
 ui/rooms/payday/ready.tsx → 3 | 2
 ui/rooms/payday/setup.tsx → 3 | 0
 ui/rooms/payday/win-pays.ts → 4 | 0
