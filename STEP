@@ -1,4 +1,6 @@
-await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(12000);
-await t.snap('y-morning');
-const txt = await page.locator('body').innerText();
-return { txt: txt.slice(0,1500), ph: await page.getByRole('combobox',{name:'Search or say what to do'}).first().getAttribute('placeholder').catch(()=>null) };
+const p = await open('phone'), pg = p.page;
+await pg.goto('https://app.local-test.invalid/home'); await pg.waitForTimeout(12000);
+await p.snap('y-morning');
+const txt = await pg.locator('body').innerText();
+await pg.getByRole('combobox',{name:'Search or say what to do'}).first().click(); await pg.waitForTimeout(1500); await p.snap('y-search');
+return { since: txt.match(/Since you left[^\n]*(\n[^\n]*){0,8}/)?.[0], ph: await pg.getByRole('combobox',{name:'Search or say what to do'}).first().getAttribute('placeholder'), can: String(await kit.pressable(pg)).slice(-500) };
