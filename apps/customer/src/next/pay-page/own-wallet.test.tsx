@@ -255,6 +255,7 @@ test('their wallet signs once and sends once, also after a no and a closed page,
   await press('Pay $20');
   await reads('Declined in your wallet. Nothing was sent.');
   await reads('Not sent yet');
+  expect([...at.querySelectorAll<HTMLElement>('.gp-steps li')].map((x) => x.dataset.is)).toEqual(['done', 'now', 'later']);
   await close();
 
   w.sends = 'yes';
@@ -335,7 +336,7 @@ test.each([
   if (by !== null) w.sold = page({ signed: await signedBy(by, '20') });
   await open(hash);
   await reads('Don’t pay here');
-  expect(at.querySelectorAll('.gp-act button')).toHaveLength(0);
+  expect(at.querySelectorAll('.gp-act button, .gp-steps')).toHaveLength(0);
 });
 const signedBy = (by: typeof seller, amount: string): Promise<string> => {
   const { domain, types, primaryType, message } = offerData({ wallet: seller.address, code: CODE, title: 'Two coffees', amount, network }),
@@ -358,7 +359,7 @@ test('above $1,000 nothing is signed before they typed what the seller read to t
   w.sold = page({ amount: '1001' });
   await open();
   await press('Foxy');
-  await reads('Last 6 characters of the seller’s address');
+  await reads('Last 6 characters');
   expect(at.textContent?.toLowerCase()).not.toContain(seller.address.slice(-6).toLowerCase());
   expect(button('Pay $1,001')?.disabled).toBe(true);
   const type = (words: string): Promise<void> =>

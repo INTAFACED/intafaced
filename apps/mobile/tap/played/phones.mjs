@@ -111,7 +111,7 @@ export async function phone(name, port, { lead, spki }) {
   });
   const log = openSync(path.join(DIR, `${name}.log`), 'w');
   const args = ['-avd', name, '-port', String(port), '-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot', '-no-metrics'];
-  const size = ['-gpu', 'swangle', '-skin', '720x1520', '-dpi-device', '320', '-memory', '2560', '-cores', '2'];
+  const size = ['-gpu', 'swangle', '-skin', '720x1520', '-memory', '2560', '-cores', '2'];
   spawn(path.join(SDK, 'emulator/emulator'), [...args, ...size], { env, detached: true, stdio: ['ignore', log, log] }).unref();
   await until(`${name} starts`, async () => (await shell('getprop sys.boot_completed')) === '1', 240_000);
   await until(`${name} answers as root`, async () => (await shell('id -u')) === '0' || (await adb('root'), false), 60_000);
@@ -130,7 +130,7 @@ export async function phone(name, port, { lead, spki }) {
     await shell(`chmod 644 /data/local/tmp/${who}-command-line`);
   }
   await shell(
-    'settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; settings put system screen_off_timeout 1800000',
+    'wm density 320; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; settings put system screen_off_timeout 1800000',
   );
   const line = async (socket) => Number(await adb('forward', 'tcp:0', `localabstract:${socket}`));
   /** Where a button of an app's own screen stands. */

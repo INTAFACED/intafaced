@@ -13,6 +13,15 @@ import { openPlug } from './live';
 import { takeByMail } from './live/door/by-mail';
 import { catchPayLink } from './live/pay/link';
 import { attachRewindBelief } from './live/rewind-belief';
+import { followChoice, speakChosen } from './speech/app/follow';
+import { chosen } from './speech/chosen';
+
+/**
+ * Whoever chose Spanish gets it with the first picture. It is asked for with the app's own files. Only the drawing waits for it, never this file: the Spanish
+ * one needs parts of this one and would wait for it in turn. Should it not come, the app stands in English, and English waits for nothing.
+ */
+const spoken = chosen() === 'es' ? speakChosen() : null;
+const onceSpoken = (draw: () => void): void => (spoken ? void spoken.then(draw) : draw());
 
 /**
  * Every figure of the plug in plain words, at `/home?plain`: the browser walk reads there what no room shows yet, such as what the
@@ -39,8 +48,12 @@ export const openManual = (): Promise<void> => import('./manual/alone').then((pa
 /** What stands there while nobody answers who this is. `askNow`: without waiting for the next time. What it returns takes it away. */
 export function standBy(askNow: () => void): () => void {
   const root = emptyPage();
-  root.render(<Waiting askNow={askNow} />);
-  return () => root.unmount();
+  let over = false;
+  onceSpoken(() => over || root.render(<Waiting askNow={askNow} />));
+  return () => {
+    over = true;
+    root.unmount();
+  };
 }
 
 /** Draws the app in the page and starts its reads. `visitor`: the server hasn't answered yet, and nobody was ever signed in here. */
@@ -54,12 +67,14 @@ export function open(visitor = false): void {
   const leave = (to: string): void => history.replaceState(null, '', to),
     from = takeByMail(location, leave);
   if (from) {
-    root.render(
-      <Whole>
-        <Suspense>
-          <ByMail from={from} leave={leave} api={createApiClient} />
-        </Suspense>
-      </Whole>,
+    onceSpoken(() =>
+      root.render(
+        <Whole>
+          <Suspense>
+            <ByMail from={from} leave={leave} api={createApiClient} />
+          </Suspense>
+        </Whole>,
+      ),
     );
     return;
   }
@@ -75,15 +90,20 @@ export function open(visitor = false): void {
     },
     watch: (tell) => wants?.watch(tell) ?? (() => undefined),
   });
-  root.render(
-    plain() ? (
-      <Suspense>
-        <Plain plug={plug} />
-      </Suspense>
-    ) : (
-      <Whole>
-        <Front plug={plug} door={door} />
-      </Whole>
-    ),
-  );
+  // Another language draws the page anew. What is underneath, such as an order on its way, goes on.
+  let drawn = 0;
+  const draw = (): void =>
+    root.render(
+      plain() ? (
+        <Suspense>
+          <Plain plug={plug} />
+        </Suspense>
+      ) : (
+        <Whole key={drawn++}>
+          <Front plug={plug} door={door} />
+        </Whole>
+      ),
+    );
+  onceSpoken(draw);
+  followChoice(draw);
 }

@@ -95,6 +95,10 @@ it('a shop is paid: held first, then the partner’s word, then each has what is
   await bank.said({ id: one.id, said: 'made', signature: await word(payment, 'made') });
   await is(one.id, 'paid');
   expect([await at(partner.address), await at(w.app.network.pay)]).toEqual([before + usd(2.43), usd(0.04)]);
+  // What took it out of the wallet is still known after the next step, which is another transaction.
+  const later = (await w.ok(ada, call.SPEND_READ, one.press)) ?? null;
+  expect(later.moved).toEqual([{ hash: now.spend.transaction?.hash, way: 'out' }]);
+  expect(later.transaction?.hash).not.toBe(now.spend.transaction?.hash);
   // Their later "no" changes nothing.
   await expect(bank.said({ id: one.id, said: 'not_made', signature: await word(payment, 'not_made') })).rejects.toThrow('not_waiting');
 

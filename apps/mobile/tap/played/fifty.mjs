@@ -49,6 +49,7 @@ export async function payment(W, i, snap = async () => {}) {
   };
   if (!(await W.counter.text()).includes('What for?')) await W.counter.press('Take another payment');
   let link = await sell(W, amount, `Sale ${i + 1}`);
+  await wait(600);
   await snap('1-amount');
   if (kind === 8) {
     const first = link;

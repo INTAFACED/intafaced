@@ -408,7 +408,7 @@ function Pay({
           {confirmed === confirmation ? say('Confirmed. Hold again to pay.') : say('Your wallet card needs a second confirmation.')}
         </p>
       ) : null}
-      {compares ? <Six className="till-six" value={six} type={type} /> : null}
+      {compares ? <Six value={six} type={type} /> : null}
       <Hold
         off={off}
         go={() =>

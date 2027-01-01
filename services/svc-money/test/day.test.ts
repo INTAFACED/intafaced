@@ -445,7 +445,12 @@ it('only whoever keeps the wallets may ask, and a wallet stays with the person w
   expect(said.status).toBe(401);
 });
 
-const signs = (userId: string, wallet: string, terms: Terms, more: { amount?: string; to?: string; coin?: Coin } = {}) => {
+const signs = (
+  userId: string,
+  wallet: string,
+  terms: Terms,
+  more: { amount?: string; to?: string; diesAt?: string; coin?: Coin; staysTheirs?: true } = {},
+) => {
   const { nonce, to, amount, validFrom, diesAt } = terms;
   return s.leaves().ask({ userId, send: { from: 'signature', coin: DOLLARS, wallet, nonce, to, amount, validFrom, diesAt, ...more } });
 };
@@ -474,6 +479,68 @@ it('counts a signed payment from the moment it may be signed, and once, whoever 
   await s.pass(4_000);
   await s.look();
   expect(await used(asks)).toBe('900');
+});
+
+// Catches: a deposit into their own protected account that uses up the day, at the signature or once a part of the app promises it.
+it('counts nothing of a signed payment that stays theirs, from its signature until long after it went', async () => {
+  const { me, wallet, pay, asks } = rich();
+  const own = payment('5000');
+  for (let i = 0; i < 2; i++) expect(await signs(me, wallet, own, { staysTheirs: true })).toMatchObject({ no: null });
+  expect(await used(asks)).toBe('0');
+  expect((await pay(own)).ok).toBe(true);
+  expect(await used(asks)).toBe('0');
+  // It is still promised, so nobody else can have those dollars.
+  expect((await s.door('people-pay').purse({ userId: me, wallet })).promised).toBe('5000');
+  await s.send(wallet, own);
+  await s.look();
+  expect(await used(asks)).toBe('0');
+  await s.pass(200);
+  await s.look();
+  expect(await used(asks)).toBe('0');
+  // The whole day is there for somebody else, and no more than that.
+  expect((await signs(me, wallet, payment('1000'))).no).toBeNull();
+  expect((await signs(me, wallet, payment('0.01'))).no).toBe('over_day');
+  // A stop holds it all the same.
+  await asks.off();
+  expect((await signs(me, wallet, payment('1'), { staysTheirs: true })).no).toBe('off');
+});
+
+// Catches: a way round the limit: a number that was said to stay theirs, and then pays somebody else, more, or for longer.
+it('leaves out exactly the payment that stays theirs, and counts everything else under its number', async () => {
+  const shop = `0x${'5f'.repeat(20)}`;
+  for (const more of [
+    { to: shop, amount: '1' },
+    { amount: '1000' },
+    { diesAt: new Date(Date.parse(payment('1').diesAt) + 7_200_000).toISOString() },
+  ]) {
+    const { me, wallet, pay, asks } = rich();
+    const own = payment('900');
+    expect((await signs(me, wallet, own, { staysTheirs: true })).no).toBeNull();
+    expect((await signs(me, wallet, own, more)).no).toBeNull();
+    expect(await used(asks)).toBe(more.amount ?? '900');
+    const other = rich();
+    expect((await signs(other.me, other.wallet, own, { staysTheirs: true })).no).toBeNull();
+    expect((await other.pay({ ...own, ...more })).ok).toBe(true);
+    expect(await used(other.asks)).toBe(more.amount ?? '900');
+    expect((await pay(payment('1000'))).ok).toBe(false);
+  }
+  // More than the limit to somebody else, by the signature as by the promise.
+  const { me, wallet, pay, asks } = rich();
+  const own = payment('5000');
+  expect((await signs(me, wallet, own, { staysTheirs: true })).no).toBeNull();
+  expect((await signs(me, wallet, own, { to: shop })).no).toBe('over_day');
+  expect(await pay({ ...own, to: shop })).toMatchObject({ ok: false, code: 'money.over_day' });
+  // Nobody says any more that it stays theirs: it counts as a payment again.
+  const again = payment('700');
+  expect((await signs(me, wallet, again, { staysTheirs: true })).no).toBeNull();
+  expect((await signs(me, wallet, again)).no).toBeNull();
+  expect(await used(asks)).toBe('700');
+  // What the network took under that number went to somebody else, so it counts.
+  const other = rich();
+  const swapped = payment('600');
+  expect((await signs(other.me, other.wallet, swapped, { staysTheirs: true })).no).toBeNull();
+  await goes(other.wallet, { ...swapped, to: shop });
+  expect(await used(other.asks)).toBe('600');
 });
 
 // Catches: a page that says nothing can go any more while something that was signed can, and one payment that stands there twice.

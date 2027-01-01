@@ -10,6 +10,7 @@ import { still } from '../../../base/known.ts';
 import { useLive, usePart } from '../../../base/use-live.ts';
 import type { Dec, Known, Live, Who } from '../../../plug.ts';
 import type { Group, GroupCost, GroupPart } from '../../../plug/rooms/group.ts';
+import { PickLanguage } from '../../../speech/app/pick.tsx';
 import { gets } from '../../columns/cents.ts';
 import { HouseIs } from '../../columns/kit.tsx';
 import { useSimulated } from '../../columns/simulated.tsx';
@@ -336,6 +337,7 @@ export function Join({ at }: { at: AtInvite }): JSX.Element | null {
           Leave {out.name}
         </button>
       ) : null}
+      {who?.as === 'person' ? null : <PickLanguage />}
     </div>
   );
 }

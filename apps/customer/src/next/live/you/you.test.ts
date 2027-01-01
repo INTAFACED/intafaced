@@ -567,6 +567,15 @@ describe('what happened while somebody was away', () => {
     expect(warn('trade.exit_failed.stop_loss', { symbol: 'SOL-PERP', price: '64', amount: '1.2' }).words).toBe(
       '1.2 SOL was left without the stop loss at 64. Check your current exit orders.',
     );
+    // Catches: somebody told to act while our own stop still sells, who then sells twice.
+    expect(warn('trade.exit_failed.stop_loss', { symbol: 'SOL-PERP', price: '64', amount: '1.2', trying: 'to_close' })).toMatchObject({
+      title: 'SOL: stop loss still closing',
+      words: '1.2 SOL is not closed yet after the stop loss at 64. We keep trying, so place no second order.',
+    });
+    expect(warn('trade.exit_failed.stop_loss', { symbol: 'SOL-PERP', price: '64', amount: '1.2', trying: 'to_set' })).toMatchObject({
+      title: 'SOL: stop loss not set yet',
+      words: '1.2 SOL has no stop loss at 64 yet. We keep trying to set it.',
+    });
     expect(warn('trade.exit_failed.stop_loss', { symbol: 'SOL-PERP' })).toMatchObject({ title: 'T', words: 'B' });
   });
 });

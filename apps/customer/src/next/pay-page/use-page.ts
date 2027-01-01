@@ -6,7 +6,7 @@ import type { DiscoveredWallet } from '../../shared/eip1193';
 import { inviteFor, keepInvite, takeInvite } from '../get-paid/invite';
 import { beginsAt, isKeptBack, toGoOn, wrongToBuy, wrongToGiveBack, wrongToSend, wrongToStop } from '../get-paid/may-sign';
 import { asksSix, isSwapped, isTheirs, linkSays } from '../get-paid/whose';
-import { freeUsed, INVITE_USED, isAhead, isBought, total } from '../get-paid/words';
+import { extraOf, freeUsed, INVITE_USED, isAhead, isBought, total } from '../get-paid/words';
 import { useOwnSpeech } from '../speech/speaks';
 import { ENGLISH } from '../speech/speech';
 import {
@@ -140,7 +140,7 @@ export function usePayPage(code: string | null) {
     }
     if (said.ok) {
       const { state, refused } = said.value,
-        bought = state === 'to_sign' ? null : said.value;
+        bought = state === 'to_sign' && extraOf(said.value) === undefined ? null : said.value;
       // It was signed and waited, and then it couldn't be paid from this wallet after all.
       put(
         bought === null && refused && latest.current.bought !== null

@@ -9,6 +9,8 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc tsconfig.base.json .
 COPY patches ./patches
 COPY packages ./packages
 COPY apps/customer ./apps/customer
+# The plugin that a seller downloads in Get paid.
+COPY services/svc-get-paid/woocommerce/intafaced-for-woocommerce ./services/svc-get-paid/woocommerce/intafaced-for-woocommerce
 # Every package build calls the repo's one compiler entry; CI=true above makes it run tsc.
 COPY tooling/scripts/tsc.mjs tooling/scripts/ensure-built.mjs ./tooling/scripts/
 # vite.config.ts imports these to start at all.
