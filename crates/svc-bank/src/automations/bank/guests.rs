@@ -283,8 +283,8 @@ impl Bank {
                     return Ok(());
                 }
                 tx.execute(
-                    "INSERT INTO bank.shop_refunds(user_id,id,sale,ref,paid,minor,cents,made_ms,retry_ms,new_guest)
-                     SELECT user_id,$2::text::uuid,sale,$3::text::uuid,paid,cost,cents,$4,$4,true FROM bank.new_guests WHERE plan=$1::text::uuid AND cost>0
+                    "INSERT INTO bank.shop_refunds(user_id,id,sale,ref,paid,minor,cents,made_ms,retry_ms,new_guest,ours)
+                     SELECT user_id,$2::text::uuid,sale,$3::text::uuid,paid,cost,cents,$4,$4,true,cost/2 FROM bank.new_guests WHERE plan=$1::text::uuid AND cost>0
                      ON CONFLICT(paid) WHERE new_guest DO NOTHING",
                     &[&plan, &id, &number, &now],
                 )
