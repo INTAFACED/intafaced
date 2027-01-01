@@ -1,5 +1,5 @@
-const ph = await home('phone');
-await ph.page.getByRole('button',{name:'Create main key'}).click(); await ph.page.waitForTimeout(9000);
+const ph = await open('phone');
+await ph.page.getByRole('button',{name:/Protect your money/}).first().click(); await ph.page.waitForTimeout(4000);
+await ph.page.getByRole('button',{name:'Create main key'}).click(); await ph.page.waitForTimeout(10000);
 await ph.snap('phone-protect-key');
-const d = ph.page.getByRole('dialog').last();
-return (await d.innerText().catch(()=>ph.page.locator('body').innerText())).slice(0,1500)+'\nBUTTONS '+(await ph.page.getByRole('button').allInnerTexts()).slice(-12).join(' | ').slice(0,600)+'\nINPUTS '+JSON.stringify(await ph.page.locator('input:visible,textarea:visible').evaluateAll(els=>els.map(e=>[e.type,e.getAttribute('aria-label'),e.placeholder,e.value])));
+return (await ph.page.locator('body').innerText()).slice(-1500)+'\nBUTTONS '+(await ph.page.getByRole('button').allInnerTexts()).slice(-12).join(' | ').slice(0,600)+'\nINPUTS '+JSON.stringify(await ph.page.locator('input:visible,textarea:visible').evaluateAll(els=>els.map(e=>[e.type,e.getAttribute('aria-label'),e.placeholder,e.value])));
