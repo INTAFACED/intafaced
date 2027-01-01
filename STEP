@@ -1,8 +1,4 @@
-await t.long('ETH', 3000, { stop: false });
-await t.out(1500);
-await page.waitForTimeout(3000);
-await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByText('Pay yourself',{exact:true}).last().click(); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/Set aside a bill/}).click(); await page.waitForTimeout(4000);
+await page.getByText('Set aside a bill',{exact:true}).click(); await page.waitForTimeout(4000);
 await t.snap('l-bill-form');
-return (await page.locator('body').innerText()).split('Lately').pop().slice(-2500) + '\n--\n' + (await page.getByRole('button').allInnerTexts()).slice(-30).join(' | ');
+const dlg = page.getByRole('dialog').last();
+return (await dlg.innerText()) + '\n--\n' + (await dlg.getByRole('button').allInnerTexts()).join(' | ') + '\nINPUTS ' + JSON.stringify(await dlg.locator('input,textarea,select').evaluateAll(els=>els.map(e=>[e.tagName,e.type,e.getAttribute('aria-label')||e.placeholder||e.name, e.closest('label')?.innerText])));
