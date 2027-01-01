@@ -2483,13 +2483,13 @@ Stop loss # · about → 3,010.0 | −$30.40 | 2,800.0 | −$53.28
 Stop loss # · this order, about → 47,100 | −$102.64
 Stop loss # · what it covers → 47,100 | −$326.23
 Stop loss @ desk whole → 47,100 | −$280.59
-Stop loss @ glass coin → 133.70 | −$40.43 | 47,100 | −$539.90
-Stop loss @ glass home → 47,100 | −$539.90
-Stop loss @ glass markets → 133.70 | −$40.43
+Stop loss @ glass coin → 133.70 | −$40.44 | 47,100 | −$539.91
+Stop loss @ glass home → 47,100 | −$539.91
+Stop loss @ glass markets → 133.70 | −$40.44
 Stop loss @ glass share → 47,100
 Stop loss @ glass sure → −$269.96 | −$30.40 | −$102.64 | −$53.28
-Stop loss @ phone coin → 133.70 | −$40.44 | 11.6% | −$539.90
-Stop loss @ phone home → −$539.90 | 133.70 | −$40.44 | 11.6%
+Stop loss @ phone coin → 133.70 | −$40.44 | 11.6% | −$539.91
+Stop loss @ phone home → −$539.91 | 133.70 | −$40.44 | 11.6%
 Stop loss @ phone share → 47,100
 Stop loss at # estimated → 47,100, | −$102.64
 Stop loss at # estimated from now @ glass if → 47,100, | −$269.96 | −$539.91
@@ -2497,7 +2497,7 @@ Stop loss at # estimated from now @ phone sure → 47,100, | −$269.96
 Stop loss at #, estimated → 3,010.0 | −$30.40 | 2,800.0 | −$53.28
 Stop loss set at # → 47,100
 Stop loss, a price: # → 3064.9 | 3057.8 | 2996.7
-Stop loss, from now → 47,100 | −$539.90 | 6.3%
+Stop loss, from now → 47,100 | −$539.91 | 6.3%
 Available @ desk a → $7,313.18
 Available @ desk account → $7,011.11
 Available @ desk holding → $7,011.11 | $0.00
@@ -2555,7 +2555,7 @@ BTC @ glass markets → 50,250 | +2.53% | 0.9 | +6.4% | +3.8% | −29% | 2.8% | 
 BTC @ phone close → 25% | 50% | 75%
 BTC @ phone home → 5
 BTC @ phone own → 5
-BTC stop loss → 47,100 | −$539.90 | 6.3%
+BTC stop loss → 47,100 | −$539.91 | 6.3%
 BTC bought @ column room → −$63.93
 BTC bought @ column wide → −$63.93
 BTC bought @ glass home → $8,279.00
@@ -2584,7 +2584,7 @@ BTC long #, at # @ asked where → 5× 19,344
 BTC long, # → $8,542.50 | 5×
 BTC long, # so far · BTC long, # so far → +$263.50 +$263.50
 BTC long, stop loss at # → $47,100
-BTC long, to its stop loss → −$539.90
+BTC long, to its stop loss → −$539.91
 BTC moved down at least # from the daily open on # of the last # compl @ desk market → 3.10% 0 89 3.10% 0 89
 BTC moved down at least # from the daily open on # of the last # compl @ desk whole → 6.27% 0 89 6.27% 0 89
 BTC short #, ending not known → −$66.22
@@ -2986,7 +2986,7 @@ Available @ phone sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.77
 Free to use after → $7,862.92 | $7,437.01 | $8,714.74
 From entry → −$140.30 | −$206.01
 From high → −29%
-From now, # of your # trades can lose about # at the stop loss → 1 2 $539.90
+From now, # of your # trades can lose about # at the stop loss → 1 2 $539.91
 From now: → −$70.00 | +$117.50 | −$109.38 | −$18.88
 From the mark price now @ phone exit → +4.4% | +11.4% | −1.5% | +0.5% | +5.0% | −1.0%
 From the mark price now @ phone home → −6.3%
@@ -3048,7 +3048,7 @@ If SOL rises # → 5% | −$174.00
 If SOL rises #, your short costs about # more than your SOL makes. → 10% $253
 If Solana falls #, you make # → 14% $380.53 | 20% $586.61
 If Solana rises #, you lose # → 20% $191.88
-If every stop loss fires → −$539.90
+If every stop loss fires → −$539.91
 If every target is reached → +$887.31
 If everything falls #, you lose # → 10% $372.51 | 25% $269.82
 If everything falls #, you’d lose about #. Of your trades, one would e → 10% $373
@@ -3387,8 +3387,8 @@ SOL short, # → $3,479.90 | 7×
 SOL short, # so far · SOL short, # so far → −$48.30 −$48.30
 SOL sold → $3,431.60
 SOL trades → −$2.21
-SOL you own, stop loss → 133.70 | −$109.83 | 11.6%
-SOL you own, to its stop loss → −$109.83
+SOL you own, stop loss → 133.70 | −$109.84 | 11.6%
+SOL you own, to its stop loss → −$109.84
 SOL ±#, ETH ±# → 2.8% 2.8%
 SOL · Amount → −$0.07 | −$1.54
 SOL · Entry → 149.20
@@ -3913,7 +3913,7 @@ in your wallet → 0.02
 isolated @ desk holding → 7
 isolated @ phone trade → 1× | 2× | 3× | 5× | 7× | 10× | 20×
 less → $0.01
-long @ column wide → 5 | +$263.50 | +15.9% | 19,344 | 61.5% | 47,100 | −$539.90 | 6.3% | 55,500 | +$887.31 | 10.4% | +$83.94
+long @ column wide → 5 | +$263.50 | +15.9% | 19,344 | 61.5% | 47,100 | −$539.91 | 6.3% | 55,500 | +$887.31 | 10.4% | +$83.94
 long @ desk market → 0.17 | 5 | +$263.50
 long @ desk whole → 0.17 | 5 | +$263.50
 long @ glass coin → 5
@@ -3922,7 +3922,7 @@ long @ glass home → 5
 long @ glass place → +$83.94
 long @ glass read → +$83.94
 long @ glass trade → 5
-long @ glass trades → 5 | +$263.50 | +15.9% | 47,100 | −$539.90 | 6.3% | 55,500 | +$887.31 | 10.4% | 19,344 | 61.5%
+long @ glass trades → 5 | +$263.50 | +15.9% | 47,100 | −$539.91 | 6.3% | 55,500 | +$887.31 | 10.4% | 19,344 | 61.5%
 long @ phone coin → 5
 long @ phone home → 5
 long @ phone place → +$83.94
@@ -4054,7 +4054,7 @@ At stop loss @ desk ticket → −$13.07
 At or above @ phone swap → +5.8% | +1% | +2% | +3% | +5%
 At or above @ phone trade → +1.1%
 Stop loss covers → 3.3
-Stop loss @ glass coin → 133.70 | −$40.43
+Stop loss @ glass coin → 133.70 | −$40.44
 Stop loss @ phone coin → 133.70 | −$40.44 | 11.6%
 Stop loss @ phone trade → +2.6% | −2.0%
 Stop loss hit → −$535.50
@@ -4329,7 +4329,7 @@ At stop loss @ desk ticket → −$13.07
 At or above @ phone swap → +5.8% | +1% | +2% | +3% | +5%
 At or above @ phone trade → +1.1%
 Stop loss covers → 3.3
-Stop loss @ glass coin → 133.70 | −$40.43
+Stop loss @ glass coin → 133.70 | −$40.44
 Stop loss @ phone coin → 133.70 | −$40.44 | 11.6%
 Stop loss @ phone trade → +2.6% | −2.0%
 Stop loss price: # → 3,033.6
@@ -4712,9 +4712,9 @@ Stop loss @ desk a → +1% | +2% | +3% | +5%
 Stop loss @ phone trade → −2.0% | +1.9%
 Stop loss price: # → 51,758
 Stop loss # · from now → 150.00 | −$31.11
-Stop loss @ glass coin → 133.70 | −$40.43 | 144.20
-Stop loss @ glass home → 133.70 | −$40.43 | 144.20
-Stop loss @ glass markets → 133.70 | −$40.43 | 144.20
+Stop loss @ glass coin → 133.70 | −$40.44 | 144.20
+Stop loss @ glass home → 133.70 | −$40.44 | 144.20
+Stop loss @ glass markets → 133.70 | −$40.44 | 144.20
 Stop loss @ phone coin → 144.20 | 133.70 | −$40.44 | 11.6%
 Stop loss at #, estimated → 144.20 | 3,010.0 | −$30.40 | 2,800.0 | −$53.28
 Stop loss at #, estimated from now → 150.00 | −$31.11
@@ -6651,7 +6651,7 @@ At worst @ asked what → −$11,533.23 | −$3,325.49
 Stop loss @ phone trade → +1.9% | −0.1% | −2.0%
 Stop loss price: # → 51,200 | 51,758
 Stop loss @ desk whole → 49,245
-Stop loss @ glass markets → 47,100 | −$539.90
+Stop loss @ glass markets → 47,100 | −$539.91
 Available @ desk a → $7,432.10
 Available @ desk ticket → $7,432.10
 BTC moved down at least # from the daily open on # of the last # compl @ desk whole → 2.00% 0 89 2.00% 0 89
@@ -7862,7 +7862,7 @@ it('calls a button the same whatever digits its figures have, and gets to the li
     return calledAs(one);
   };
   expect(called('Alert · ETH', '3,400', '8.7%')).toBe(called('Alert · ETH', '3,400.0', '8.7%'));
-  expect(called('SOL you own, stop loss', '133.7', '−$109.83', '11.6%')).toBe(called('SOL you own, stop loss', '133.70', '−$9.8', '1%'));
+  expect(called('SOL you own, stop loss', '133.7', '−$109.84', '11.6%')).toBe(called('SOL you own, stop loss', '133.70', '−$9.8', '1%'));
   expect(called('Buy', '5', '2,911.6', '6.9%')).toBe(called('Buy', '0.83', '2,911', '16%'));
   expect(called('AAVE', '$190K', 'traded', '3')).toBe(called('AAVE', '$913', 'traded', '12'));
   const { said } = opened.get('glass home')!;
