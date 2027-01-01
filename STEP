@@ -30,16 +30,17 @@ for (const w of [3440, 5120]) {
   // tour to its last button
   p = await fresh(w, '/trade/futures?around');
   const steps = [];
+  await p.waitForTimeout(4000);
   const watch = p.getByRole('button', { name: 'Watch the tour' });
   if (await watch.count()) {
-    await watch.first().click();
+    await watch.first().click({ timeout: 8000 }).catch(async () => { steps.push('watch not clickable'); await watch.first().evaluate((e) => e.click()); });
     for (let i = 0; i < 25; i++) {
       await p.waitForTimeout(1500);
       const names = (await p.getByRole('button').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
       const go = p.getByRole('button', { name: /^(Continue|Next|Start|Open|Done|Finish|Trade|Go|Begin)/ }).last();
       if (!(await go.count()) || !(await go.isVisible())) { steps.push('END ' + names.slice(-6).join(';')); break; }
       steps.push((await go.innerText()).replace(/\s+/g, ' '));
-      await go.click().catch((e) => steps.push('err'));
+      await go.click({ timeout: 8000 }).catch((e) => steps.push('err'));
     }
   } else steps.push('no tour button');
   await p.waitForTimeout(5000);
