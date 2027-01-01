@@ -1,4 +1,0 @@
-await t.snap('l-home');
-const look = (p) => p.evaluate(() => ({ path: location.pathname, attr: document.documentElement.getAttribute('data-feedback'), host: Boolean(document.getElementById('beta-tell')), scripts: [...document.scripts].map((s) => s.src.replace(location.origin, '')).filter((s) => /beta/.test(s)), tell: [...document.querySelectorAll('button[data-tell]')].map((b) => { const r = b.getBoundingClientRect(); return [b.innerText, Math.round(r.x), Math.round(r.y), Math.round(r.width)]; }) }));
-const all = page.context().pages();
-return { main: await look(page), other: await Promise.all(all.filter((p) => p !== page).map(look)) };
