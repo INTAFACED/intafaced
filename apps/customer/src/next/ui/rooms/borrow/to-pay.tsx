@@ -1,5 +1,5 @@
 /** A loan for a payment that costs more than somebody has. In Borrow they say once whether it may be offered and up to what; at the payment it is a step of its own, read and signed each time. */
-import { useEffect, useState, type FormEvent, type JSX } from 'react';
+import { useEffect, useState, type FormEvent, type JSX, type ReactNode } from 'react';
 import { noBetter, noLess } from '../../../base/cents.ts';
 import { add, cmp, isDec, max, sign, sub } from '../../../base/dec.ts';
 import { useFreeze } from '../../../base/frozen.ts';
@@ -66,8 +66,8 @@ export interface Lacks {
   readonly fee: Dec;
   readonly has: Dec;
 }
-/** Nothing, unless they switched it on, it is known what they owe, and nothing of theirs is frozen. */
-export function LoanFor({ lacks }: { lacks: Lacks }): JSX.Element | null {
+/** Only if they switched it on, it is known what they owe, and nothing of theirs is frozen. `children`: what stands there instead where none can be had. */
+export function LoanFor({ lacks, children }: { lacks: Lacks; children?: ReactNode }): JSX.Element {
   const plug = usePlug(),
     { more } = plug,
     lends = known(useLive(more?.rooms ?? NO_ROOMS))?.some((one) => one.name === 'borrow') === true,
@@ -82,19 +82,29 @@ export function LoanFor({ lacks }: { lacks: Lacks }): JSX.Element | null {
     );
     return () => void (here = false);
   }, [lends, more]);
-  return engine && frozen === false ? <Offer engine={engine} lacks={lacks} /> : null;
+  return engine && frozen === false ? (
+    <Offer engine={engine} lacks={lacks}>
+      {children}
+    </Offer>
+  ) : (
+    <>{children}</>
+  );
 }
 const NO_ROOMS: NonNullable<ReturnType<typeof usePlug>['more']>['rooms'] = {
   read: () => ({ is: 'known', value: [], at: 0 }),
   watch: () => () => undefined,
 };
 
-function Offer({ engine, lacks }: { engine: BorrowPart; lacks: Lacks }): JSX.Element | null {
+function Offer({ engine, lacks, children }: { engine: BorrowPart; lacks: Lacks; children: ReactNode }): JSX.Element {
   const is = useBorrow(engine),
     most = known(useLive(engine.toPay.most)) ?? null,
     { now } = is;
-  if (!is.user || most === null || !now) return null;
-  return <Loan is={is} engine={engine} most={most} now={now} lacks={lacks} />;
+  if (!is.user || most === null || !now || !theirs(now).length) return <>{children}</>;
+  return (
+    <Loan is={is} engine={engine} most={most} now={now} lacks={lacks}>
+      {children}
+    </Loan>
+  );
 }
 function Loan({
   is,
@@ -102,27 +112,37 @@ function Loan({
   most,
   now,
   lacks,
+  children,
 }: {
   is: Borrow;
   engine: BorrowPart;
   most: Dec;
   now: NonNullable<Borrow['now']>;
   lacks: Lacks;
-}): JSX.Element | null {
+  children: ReactNode;
+}): JSX.Element {
   const mine = theirs(now),
     missing = noLess(sub(lacks.leaves, lacks.has)),
     amount = max(missing, noLess(now.least)),
     coin = mine.find((one) => stops(now, one, amount) === null),
     behind = coin ? takes(now, coin, amount) : null;
-  if (!mine.length) return null;
   if (cmp(add(now.owed, amount), most) > 0)
     return (
-      <p className="rk-note">
-        A {cash(amount)} loan would go over your limit of {cash(most)}
-        {sign(now.owed) > 0 ? `, and you owe ${cash(noLess(now.owed))} already` : ''}. You set it in Borrow.
-      </p>
+      <>
+        {children}
+        <p className="rk-note">
+          A {cash(amount)} loan would go over your limit of {cash(most)}
+          {sign(now.owed) > 0 ? `, and you owe ${cash(noLess(now.owed))} already` : ''}. You set it in Borrow.
+        </p>
+      </>
     );
-  if (!coin || behind === null) return <p className="rk-note">No loan for this bill: {stops(now, mine[0]!, amount)}</p>;
+  if (!coin || behind === null)
+    return (
+      <>
+        {children}
+        <p className="rk-note">No loan for this bill: {stops(now, mine[0]!, amount)}</p>
+      </>
+    );
   const rest = sub(amount, missing);
   return (
     <section className="bo-pay" aria-label="Loan for this bill">

@@ -4,8 +4,9 @@ import { createRoot } from 'react-dom/client';
 import type { AbroadPrice, AbroadShop } from '@intafaced/personal-pay-contract';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../../base/still.ts';
-import type { Plug } from '../../../plug.ts';
+import type { Dec, Plug } from '../../../plug.ts';
 import type { Pay, PayNow } from '../../../plug/pay.ts';
+import type { BorrowNow, BorrowPart } from '../../../plug/rooms/borrow.ts';
 import type { AbroadPaid, AbroadPart, PayPart, ShopCode } from '../../../plug/rooms/pay.ts';
 import { HouseIs } from '../../columns/kit.tsx';
 import { localAmount } from './abroad.tsx';
@@ -25,7 +26,10 @@ const paid: AbroadPaid = {
   ...{ way: 'shop-th', state: 'held', final: false, amount: '14.95', ours: '0.290322', refunded: '0' },
   ...{ shop: 'Krua Nueng', total: 'THB 462.00', at: 1_798_776_000_000 },
 };
-async function draw(abroad: Partial<AbroadPart>, { id, now = {} }: { id?: string; now?: Partial<PayNow> } = {}) {
+async function draw(
+  abroad: Partial<AbroadPart>,
+  { id, now = {}, more = {} }: { id?: string; now?: Partial<PayNow>; more?: Partial<Plug> } = {},
+) {
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host),
     to = vi.fn<(where: string) => void>(),
@@ -34,6 +38,7 @@ async function draw(abroad: Partial<AbroadPart>, { id, now = {} }: { id?: string
       positions: still({ is: 'loading' }),
       person: partial<NonNullable<Plug['person']>>({ standing: still({ is: 'unknown', why: '' }) }),
       pay: partial<Pay>({ now: still({ is: 'known', value: partial<PayNow>({ most: '100', off: null, links: false, ...now }), at: 0 }) }),
+      ...more,
     });
   await act(async () =>
     root.render(
@@ -110,6 +115,12 @@ it.each<[string, Partial<PayNow>, string]>([
     { most: '100', saved: '95' },
     'Your wallet is $9.95 short. $95.00 more is in Savings.',
   ],
+  [
+    'too little in the wallet and savings together',
+    // $2.009999 is free and $10.005 in savings. In whole cents that is $12.00, so $2.95 is missing and nothing is counted twice.
+    { most: '12.014999', saved: '10.005', beside: true },
+    'Your wallet and savings are $2.95 short.',
+  ],
   ['a daily limit', { today: { left: '10', more: null } }, 'Your daily limit lets $10.00 go now.'],
   ['payments stopped', { stopped: true }, 'You stopped payments, so nothing goes out.'],
 ])('can’t be held with %s, and says why', async (_, now, words) => {
@@ -118,6 +129,57 @@ it.each<[string, Partial<PayNow>, string]>([
   expect(page.text()).toContain(words);
   expect(page.holds()?.disabled ?? true).toBe(true);
   await page.end();
+});
+
+// Catches: a loan for what lies in savings, one while Trading has enough, and a shop somebody can really open that offers none.
+it('offers a loan for what wallet, savings and Trading together lack, and only for that', async () => {
+  const at = async (most: Dec) => {
+    scan('the code');
+    const borrow = partial<BorrowPart>({
+        owner: { read: () => 'one', watch: () => () => undefined },
+        now: still({
+          is: 'known',
+          at: 1,
+          value: partial<BorrowNow>({
+            ...{ asset: 'USDC', owed: '0', cost: '0', changes: 1, yearly: '0.05', most: '0.2', least: '5', sells: null, mayLeave: '0' },
+            coins: [{ coin: 'BTC', free: '0.1', behind: '0', price: '60000', room: '1200', soldBelow: '0.165', sellsAt: '0.75' }],
+          }),
+        }),
+        open: { read: () => null, watch: () => () => undefined },
+        toPay: { most: still({ is: 'known', at: 0, value: '500' }), set: () => true },
+      }),
+      page = await draw(
+        { shop: async () => shop, price: async () => ({ ...price, amount: '64.95' }) },
+        {
+          now: { most: '50', saved: '40', beside: true },
+          more: {
+            person: partial<NonNullable<Plug['person']>>({ standing: still({ is: 'known', at: 1, value: { is: 'open' } as never }) }),
+            money: partial<NonNullable<Plug['money']>>({
+              ways: still({ is: 'known', at: 1, value: [] }),
+              moves: still({ is: 'known', at: 1, value: [] }),
+              preview: (() => ({ way: { fee: '1', most }, problems: [] })) as never,
+            }),
+            more: partial<NonNullable<Plug['more']>>({
+              rooms: still({ is: 'known', at: 1, value: [{ name: 'borrow' }] as never }),
+              part: async () => borrow as never,
+            }),
+          },
+        },
+      );
+    const text = page.text();
+    await page.end();
+    return text;
+  };
+  const short = await at('3.5');
+  // $10.00 and $40.00 of $64.95: $14.95 is missing, its transfer costs $1.00 and Trading has $3.50 of it.
+  for (const words of [
+    'Your wallet and savings are $14.95 short.',
+    'You borrow$12.45',
+    'Free in Trading$3.50',
+    'You pay back$12.45 plus interest',
+  ])
+    expect(short).toContain(words);
+  expect(await at('15.95')).not.toContain('You borrow');
 });
 
 // Catches: a second payment after a lost answer, and one number for two different prices.
