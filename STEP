@@ -1,11 +1,5 @@
-await page.waitForTimeout(20000);
-const sv = (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,250);
-await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Your wallet to spending costs only the network’s own fee and takes 60 s'}).click(); await page.waitForTimeout(3000);
-const s = await page.locator('body').ariaSnapshot();
-const box = page.getByRole('textbox',{name:/Amount|\$/}).first();
-await box.fill('10').catch(()=>{}); await page.waitForTimeout(1000);
-await page.getByRole('button',{name:/^Review/}).click({timeout:5000}).catch(()=>{}); await page.waitForTimeout(5000);
-await t.snap('l-spending-stopped');
-const s2 = await page.locator('body').ariaSnapshot();
-return [sv, s2.split('region "Move, send, add"')[1]?.split('region "Lower')[0].slice(0,1300)];
+await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(8000);
+await page.getByRole('button',{name:/Your wallet/}).filter({hasText:'Open'}).first().click({timeout:8000}).catch(async()=>{ await page.getByRole('button',{name:'Open'}).first().click(); });
+await page.waitForTimeout(5000);
+await t.snap('l-wallet-stopped');
+return [page.url(), (await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/[^|]*(stopped|key)[^|]*/gi)];
