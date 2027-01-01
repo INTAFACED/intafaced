@@ -1,0 +1,8 @@
+const { execSync, spawn } = await import('node:child_process');
+const sh = (c) => { try { return execSync(c, { encoding: 'utf8', shell: '/bin/bash', stdio: ['ignore','pipe','pipe'] }).trim() } catch (e) { return 'FAILED ' + (e.stderr || e.message).slice(0,600) } };
+print(sh('ls -l /dev/kvm; nproc; free -g | head -2; df -h / | tail -1; uptime; echo $ANDROID_HOME; ls $ANDROID_HOME; ls $ANDROID_HOME/emulator 2>/dev/null | head -5'));
+print(sh(`echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sleep 1; ls -l /dev/kvm`));
+spawn('bash', ['-c', `export JAVA_HOME=$JAVA_HOME_17_X64; S=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager; yes | $S --licenses >/dev/null 2>&1; time $S --install 'emulator' 'system-images;android-35;google_apis;x86_64' > /tmp/sdk.log 2>&1; echo done >> /tmp/sdk.log`], { detached: true, stdio: 'ignore' }).unref();
+spawn('bash', ['-c', `cd $GITHUB_WORKSPACE/apps/mobile/tap; export JAVA_HOME=$JAVA_HOME_17_X64 TAP_KEYS=/tmp/keys; mkdir -p $TAP_KEYS; openssl rand -hex 16 > $TAP_KEYS/word; $JAVA_HOME/bin/keytool -genkeypair -alias tap -keyalg EC -groupname secp256r1 -validity 3650 -dname 'CN=INTAFACED tap' -storetype PKCS12 -keystore $TAP_KEYS/tap.p12 -storepass:file $TAP_KEYS/word; gradle --no-daemon :till:assembleRelease :pay:assembleRelease :till:assembleReleaseAndroidTest :pay:assembleReleaseAndroidTest > /tmp/gradle.log 2>&1; echo done >> /tmp/gradle.log`], { detached: true, stdio: 'ignore' }).unref();
+await kit.wait(150000);
+print(sh('tail -c 300 /tmp/sdk.log; echo; tail -3 /tmp/gradle.log; df -h / | tail -1; free -g | head -2; uptime'));
