@@ -248,7 +248,8 @@ describe('whose money it is', () => {
     w.answers.set('next-money-wallets:ann', ok({ connections, made: null }));
     w.answers.set('wallet', ok({ rows: [{ symbol: 'USDC', token, amount: '149' }], unread: [] }));
     w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Test' }, chainId: 84532, deposit }, at: 2 });
-    w.made.set({ data: { value: { wallet: { address: '0xMADE' }, provider: null } }, failure: null, at: 1 });
+    const keeper = { wallet: { address: '0xMADE', provider: 'turnkey' }, provider: { id: 'turnkey' } };
+    w.made.set({ data: { value: keeper }, failure: null, at: 1 });
     w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
     const money = await load('./index');
     money.elsewhere.read();
