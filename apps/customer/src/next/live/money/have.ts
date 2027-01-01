@@ -30,6 +30,8 @@ export interface Coin {
   readonly token?: string | null;
   /** What one of it counts, where whoever keeps it says so. Left out: its market says it. */
   readonly each?: Dec;
+  /** What of it can be sold where it lies (`Holding.free`). Left out: nothing that was said, and in no sum. */
+  readonly free?: Dec;
 }
 /** What the exchange keeps a part of the dollars back for. */
 export interface Kept {
@@ -123,7 +125,11 @@ export interface Seen {
   readonly ideas?: Answer<InIdeas> | null;
   /** In their wallet, on a network of its own where orders from it trade. Null or left out: nothing that isn't counted in the wallet. */
   readonly orders?: Answer<InOrders> | null;
-  readonly between: Answer<readonly Between[]> & { readonly flying?: readonly string[]; readonly unknown?: readonly Between[] };
+  readonly between: Answer<readonly Between[]> & {
+    readonly flying?: readonly string[];
+    readonly landed?: readonly string[];
+    readonly unknown?: readonly Between[];
+  };
   readonly price: (asset: string, where: Where) => Dec | null;
   readonly change: (asset: string, where: Where) => Dec | null;
   readonly name: (asset: string) => string | null;
@@ -138,6 +144,8 @@ export interface Have {
   readonly gaps: readonly Gap[];
   /** The moves between two places that the new one doesn't show yet, by the id of each. */
   readonly flying: readonly string[];
+  /** Those whose list is behind: it says that they are on their way, and the money lies in one of their two places already. Left out: none. */
+  readonly landed?: readonly string[];
   /** Out of the savings and in the wallet, which was last read before that: it is among what is on its way, and can be paid with. Left out: nothing is. */
   readonly refill?: Dec;
   readonly copied: boolean;
@@ -185,7 +193,9 @@ function together(coins: readonly Coin[]): Coin[] {
   for (const { amount, ...one } of coins) {
     const key = `${one.sure}:${one.asset}`;
     const was = sums.get(key);
-    sums.set(key, { ...one, amount: add(was?.amount ?? ZERO, dec(amount) ?? ZERO) });
+    // What is lent or owed beside it says nothing of what is free, and takes nothing from it.
+    const free = one.free ?? was?.free;
+    sums.set(key, { ...one, ...(free === undefined ? {} : { free }), amount: add(was?.amount ?? ZERO, dec(amount) ?? ZERO) });
   }
   return [...sums.values()].filter((one) => one.amount !== ZERO).map((one) => ({ ...one, amount: str(one.amount) }));
 }
@@ -284,6 +294,7 @@ export function haveOf(seen: Seen, now: number): Have {
         value: value === null ? null : str(value),
         change24h: sure ? seen.change(asset, where) : null,
         where,
+        ...(coin.free === undefined ? {} : { free: coin.free }),
         ...(onItsWay ? { onItsWay } : {}),
         ...aside(where, onItsWay),
       });
@@ -633,6 +644,7 @@ export function haveOf(seen: Seen, now: number): Have {
     places,
     gaps,
     flying: seen.between.flying ?? [],
+    ...(seen.between.landed ? { landed: seen.between.landed } : {}),
     ...(refill > ZERO ? { refill: str(refill) } : {}),
     copied,
     ...(beside === ZERO ? {} : { beside: str(beside) }),

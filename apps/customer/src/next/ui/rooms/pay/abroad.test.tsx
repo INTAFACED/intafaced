@@ -8,8 +8,9 @@ import type { Account, Dec, Plug } from '../../../plug.ts';
 import type { Pay, PayNow } from '../../../plug/pay.ts';
 import type { BorrowNow, BorrowPart } from '../../../plug/rooms/borrow.ts';
 import type { AbroadPaid, AbroadPart, PayPart, ShopCode } from '../../../plug/rooms/pay.ts';
-import type { Way } from '../../../plug/money.ts';
+import type { Move, Way } from '../../../plug/money.ts';
 import { HouseIs } from '../../columns/kit.tsx';
+import type { Page } from '../../columns/trail.ts';
 import { localAmount } from './abroad.tsx';
 import { ShopPay, scan } from './shop-pay.tsx';
 
@@ -34,11 +35,15 @@ async function draw(
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host),
     to = vi.fn<(where: string) => void>(),
+    bring = vi.fn<(page: Page | null) => void>(),
     plug = partial<Plug>({
       account: still({ is: 'loading' }),
       positions: still({ is: 'loading' }),
       person: partial<NonNullable<Plug['person']>>({ standing: still({ is: 'unknown', why: '' }) }),
-      pay: partial<Pay>({ now: still({ is: 'known', value: partial<PayNow>({ most: '100', off: null, links: false, ...now }), at: 0 }) }),
+      pay: partial<Pay>({
+        now: still({ is: 'known', value: partial<PayNow>({ most: '100', off: null, links: false, ...now }), at: 0 }),
+        reread: () => undefined,
+      }),
       ...more,
     });
   await act(async () =>
@@ -52,7 +57,7 @@ async function draw(
           })}
           id={id}
           to={to}
-          bring={() => undefined}
+          bring={bring}
           hold={({ off, go, words }) => (
             <button type="button" className="holds" disabled={off} onClick={go}>
               {words}
@@ -75,6 +80,7 @@ async function draw(
     press: (words: string) => act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === words)!.click()),
     holds: () => host.querySelector<HTMLButtonElement>('.holds'),
     to,
+    bring,
     end: () => act(() => root.unmount()),
   };
 }
@@ -122,7 +128,11 @@ it.each<[string, Partial<PayNow>, string]>([
     { most: '12.014999', saved: '10.005', beside: true },
     'Your wallet and savings are $2.95 short.',
   ],
-  ['a daily limit', { today: { left: '10', more: null } }, 'Your daily limit lets $10.00 go now.'],
+  [
+    'a daily limit, though too little is there as well',
+    { most: '5', today: { left: '10', more: null }, keeps: { left: '10', words: 'Your limit lets $10 go now, and $20 more from 14:05.' } },
+    'Your limit lets $10 go now, and $20 more from 14:05.',
+  ],
   ['payments stopped', { stopped: true }, 'You stopped payments, so nothing goes out.'],
 ])('can’t be held with %s, and says why', async (_, now, words) => {
   scan('the code');
@@ -203,6 +213,39 @@ it('offers a loan for what wallet, savings and Trading together lack, and only f
   expect(await at('3.5', { savings: 'reading' })).not.toContain('You borrow');
   expect(await at('0', {}, { words: 'Not real money. It can’t leave INTAFACED.', until: null, closed: true })).not.toContain('You borrow');
 });
+
+// Catches: on the phone the transfer's page stays over the payment after the money came, and one that came back is closed before anybody read why.
+it.each(['arrived', 'failed'] as const)(
+  'goes back to the payment by itself once its transfer has arrived, and only then: %s',
+  async (end) => {
+    scan('the code');
+    const told = new Set<() => void>(),
+      move = (state: string) =>
+        ({ id: 'm', asset: 'USDC', from: { where: 'trading' }, to: { where: 'wallet' }, state, arrives: '4.95' }) as Move;
+    let now = { is: 'known' as const, at: 1, value: [move('moving')] };
+    const page = await draw(
+      { shop: async () => shop, price: async () => price },
+      {
+        now: { most: '10' },
+        more: {
+          money: partial<NonNullable<Plug['money']>>({
+            ways: still({ is: 'known', at: 1, value: [] }),
+            moves: { read: () => now, watch: (f) => (told.add(f), () => told.delete(f)) },
+            preview: (() => ({ way: { fee: '1', most: '100', off: null }, problems: [] })) as never,
+          }),
+        },
+      },
+    );
+    await page.press('View transfer');
+    expect(page.bring.mock.calls).toEqual([[{ k: 'move', id: 'm' }]]);
+    await act(async () => {
+      now = { is: 'known', at: 2, value: [move(end)] };
+      for (const tell of told) tell();
+    });
+    expect(page.bring.mock.calls.slice(1)).toEqual(end === 'arrived' ? [[null]] : []);
+    await page.end();
+  },
+);
 
 // Catches: a second payment after a lost answer, and one number for two different prices.
 it('tries again under a new number only after a clear no; else it looks the payment up', async () => {

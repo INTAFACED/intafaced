@@ -86,7 +86,10 @@ export interface Said {
   (text: string): string;
   /** Like it, and null where a word of it isn't on the list. */
   whole(text: string): string | null;
-  /** A word that means something else on a button: "Ask" beside "Pay" asks somebody for money, and in an order book it is a price. */
+  /**
+   * A word that means something else on a button: "Ask" beside "Pay" asks somebody for money, and in an order book it is a price.
+   * Where such a word stands in an element inside the button, that element says so with `data-verb`.
+   */
   press(text: string): string | null;
   /** For what is written past React: what was said already is left alone. */
   late(text: string): string;
@@ -183,6 +186,11 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
   const look = (text: string): string | null => {
     const hit = exact.get(text) ?? dayOf(text);
     if (hit !== null && hit !== undefined) return hit;
+    // "↓ Buy 0.0075" on a chart is the label of a level that lies further down than the picture.
+    if (/^[↑↓] \p{Lu}/u.test(text)) {
+      const label = whole(text.slice(2));
+      return label && text.slice(0, 2) + label;
+    }
     const first = text[0]!,
       other = first === first.toLowerCase() ? first.toUpperCase() : first.toLowerCase(),
       same = exact.get(other + text.slice(1));
@@ -211,7 +219,8 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
                     ? whole(by[i]!)
                     : null
                   : gap(by[i]!, name);
-          if (it !== null) filled.set(name, it);
+          // "Close {part}everything": the space before the next word is in the gap.
+          if (it !== null) filled.set(name, /^\s*/.exec(by[i]!)![0] + it.trim() + /\s*$/.exec(by[i]!)![0]);
           return it !== null;
         })
       )
@@ -372,7 +381,8 @@ export function propsSaid(type: unknown, props: Record<string, unknown>, said: S
   // A choice without a value has its text as its value: what the app is told stays what it was.
   if (type === 'option' && props.value === undefined && (typeof children === 'string' || Array.isArray(children)))
     put('value', Array.isArray(children) ? children.filter((it) => it !== null && typeof it !== 'boolean').join('') : children);
-  if (typeof children === 'string') put('children', (type === 'button' ? said.press(children) : null) ?? said(children));
+  if (typeof children === 'string')
+    put('children', (type === 'button' || props['data-verb'] ? said.press(children) : null) ?? said(children));
   else if (Array.isArray(children)) {
     // Words that were handed on by a component stand among the others as a list of their own.
     const inner = children.map((it) => (Array.isArray(it) ? same(it, childrenSaid(it, said)) : it));

@@ -341,6 +341,8 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
   const pay = (): void =>
     void run('pay', async () => {
       if (!ready || !price) return;
+      // Then it isn't sent at all, and nobody has to wait for what became of it.
+      if (navigator.onLine === false) throw new Error('No connection. Nothing was sent. Try again once you’re back online.');
       const { payee, debit, currency, fee } = price;
       const plan: BankPlan = {
         ...{ payee, debit, currency, fee, minor: price.minor, id },
@@ -355,7 +357,8 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
         // Only a clear no leaves this bill open here. After any other answer it may have been paid, so the payment itself is looked up.
         if (error instanceof Error && error.name === 'BankRefusal') {
           // Their wallet never signs that one any more. The next hold is another payment, from wherever they choose then.
-          if (isOwn) renew(crypto.randomUUID());
+          // Where nobody answered, the bank may have written it down all the same: from the wallet it is the same one again.
+          if (isOwn && !('unheard' in error)) renew(crypto.randomUUID());
           void asked.again();
           throw error;
         }
@@ -479,9 +482,20 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
           ) : null}
         </dl>
       ) : null}
-      {partner && !onlyOwn ? <PayFrom is={from} set={choose} off={!!busy} has={[own.has, has]} /> : null}
+      {partner && !onlyOwn ? (
+        <PayFrom
+          is={from}
+          set={(next) => {
+            choose(next);
+            renew(crypto.randomUUID());
+          }}
+          off={!!busy}
+          has={[own.has, has]}
+        />
+      ) : null}
       {first ? <p className="rk-note">Your first bill at this shop. It is yours after seven days, if the bill isn’t given back.</p> : null}
       {preview ? <Terms {...preview} /> : null}
+      {both && own.after(both) ? <p className="rk-note">{own.after(both)}</p> : null}
       {both ? <p className="rk-note">{BACK_TO_WALLET}</p> : null}
       {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
       {frozen ? <p className="rk-warn">{FROZEN}</p> : null}

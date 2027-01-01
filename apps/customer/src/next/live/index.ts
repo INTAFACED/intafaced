@@ -73,7 +73,15 @@ import * as then from './money/then';
 import type { Going } from './from-wallet';
 import { fromWalletLater } from './from-wallet/later';
 import { createLasts, type Counted } from './lasts';
-import { createLines, createSoldLine, createStopSold, EMPTY_NOTICE_MEMORY, type NoticeMemory } from './lines';
+import {
+  createHeldBack,
+  createLines,
+  createSoldLine,
+  createStopSold,
+  EMPTY_NOTICE_MEMORY,
+  type HeldBack,
+  type NoticeMemory,
+} from './lines';
 import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
@@ -580,7 +588,7 @@ const pay = payLater(
         address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
         sign,
         asksThem,
-        read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
+        read,
         again: reloadVenueReads,
         moved: askWallet,
         secrets: kept<Readonly<Record<string, `0x${string}`>>>('pay-links', {}),
@@ -1229,6 +1237,17 @@ const lineKept = keeper(riskScope, { visitor: false });
 /** What their orders usually came to, from the moment money left trading. */
 const usualSize = lineKept<UsualKept | null>('usual-size', null);
 const soldFrom = { fills: account.readFills, quote: market.quote, markets: market.markets };
+/** What only their own daily limit or "done" kept from leaving, for the sentence about it on Home. */
+const heldBack = createHeldBack({
+  ...soldFrom,
+  kept: lineKept<HeldBack | null>('held-back', null),
+  preview: (draft) => plug.preview(draft, 'comparison'),
+  rules() {
+    const [loss, pause, count] = [keptRules.loss.read(), keptRules.pause.read(), keptRules.count.read()];
+    return has(loss) && has(pause) && has(count) ? { loss: loss.value, pause: pause.value, count: count.value } : null;
+  },
+  whose: riskScope.read,
+});
 const oneLine = createLines({
   mode: () => (practice() ? 'practice' : 'test'),
   whose: account.whose,
@@ -1254,7 +1273,7 @@ const oneLine = createLines({
   noticed: lineKept<NoticeMemory>('one-line-noticed', EMPTY_NOTICE_MEMORY),
   noticeWays: devicePushWays,
   permission: () => readPermission(browserHost()),
-  extraLines: [safeMoney.line, createSoldLine(soldFrom)],
+  extraLines: [safeMoney.line, createSoldLine(soldFrom), heldBack.line],
 });
 
 /** Whether it had something to say, for the place that is kept for it at the next visit. */
@@ -1444,6 +1463,7 @@ const plug: Plug = {
   marginFor: orders.marginFor,
   lasts: lasting.lasts,
   warmLasts: lasting.shown,
+  tried: heldBack.tried,
   usualStop,
   usualSize,
   unsent,
@@ -1526,6 +1546,7 @@ const plug: Plug = {
             riskScope.read() === sentFor
           )
             lastRisk.set(draft.size.amount);
+          if (answer.result === 'refused' && sentFor !== null && riskScope.read() === sentFor) heldBack.refused(draft, answer.code);
           return answer;
         });
       }),

@@ -1221,13 +1221,14 @@
     background: color-mix(in srgb, var(--act) 12%, var(--panel));
     box-shadow: var(--action-edge);
   }
-  & :is(.orderAction .cta, button.primary):enabled:hover {
+  & :is(.orderAction .cta, button.primary):enabled:not([aria-disabled]):hover {
     background: color-mix(in srgb, var(--act) 18%, var(--panel));
   }
-  & :is(.orderAction .cta, button.primary):enabled:active {
+  & :is(.orderAction .cta, button.primary):enabled:not([aria-disabled]):active {
     background: color-mix(in srgb, var(--act) 24%, var(--panel));
   }
-  & :is(.orderAction .cta, button.primary):disabled {
+  & :is(.orderAction .cta, button.primary):disabled,
+  & .orderAction .cta[type='submit'][aria-disabled] {
     color: var(--dim);
     background: var(--quiet);
     box-shadow: none;

@@ -240,6 +240,7 @@ export function Amount({
   means,
   wrong,
   have,
+  unread,
   tabs,
   count,
 }: {
@@ -255,6 +256,7 @@ export function Amount({
   means?: string | null;
   wrong?: string | null;
   /** How much there is of it, when it is a coin. */ have?: Dec | null;
+  /** Nobody knows yet what its shares are of, so none can be pressed. */ unread?: boolean;
   /** The amount can be counted in something else too: a press on its unit does that. */ count?: { to: string; turn(): void };
 }): JSX.Element {
   const ref = useRef<HTMLInputElement>(null),
@@ -316,7 +318,9 @@ export function Amount({
             type="button"
             aria-pressed={fills === undefined ? share === v : fills === w}
             aria-label={`${w}, ${label.toLowerCase()}`}
+            aria-disabled={unread || undefined}
             onClick={() => {
+              if (unread) return;
               tick(4);
               pick(v, w);
               if (fills === undefined) set('');
@@ -387,6 +391,7 @@ export function GoBar({
   off,
   press,
   begins,
+  tries,
   children,
   note,
   answer,
@@ -398,6 +403,7 @@ export function GoBar({
   off: boolean;
   press(): void;
   /** The finger is down on it: what the next page asks can go out now. */ begins?: () => void;
+  /** It was pressed while it is off. */ tries?: (() => void) | undefined;
   children: ReactNode;
   step?: Step | undefined;
   /** A switch for the whole page, in the line over the button. */ mode?: ReactNode;
@@ -408,11 +414,17 @@ export function GoBar({
 }): JSX.Element {
   const types = useTyping(),
     says = types && answer ? <b>{answer}</b> : note,
-    go = useMeant(step?.words ?? '', !step && off, () => {
-      (document.activeElement as HTMLElement | null)?.blur();
-      if (step) void step.start();
-      else press();
-    });
+    go = useMeant(
+      step?.words ?? '',
+      !step && off,
+      () => {
+        (document.activeElement as HTMLElement | null)?.blur();
+        if (step) void step.start();
+        else press();
+      },
+      false,
+      tries,
+    );
   return (
     <div className="f-go">
       {beside}
@@ -1285,6 +1297,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
         step={asks}
         press={() => draft && ready && open({ k: 'sure', draft, ...(by === 'worth' && smaller ? { beside: smaller.next } : {}) }, at)}
         begins={() => beginReview(plug, draft)}
+        tries={draft ? () => plug.tried?.(draft) : undefined}
         mode={plug.mode === 'watching' ? undefined : <ProSwitch />}
         beside={
           impactNotice ? (
@@ -1406,7 +1419,7 @@ export function SwapForm({
   useKnown(plug.previewChanges);
   useKnown(hasBills || hasSafeTarget ? plug.money?.places : undefined);
   useKnown(hasBills || hasSafeTarget ? plug.money?.gaps : undefined);
-  const { amount: here, words: balance } = useSaleBalance(plug, a?.symbol);
+  const { free: here, all: lies, words: balance } = useSaleBalance(plug, a?.symbol);
   useEffect(() => (a?.own ? plug.book(a.own).watch(() => {}) : undefined), [plug, a?.own]);
   const base = buys ? buysWith(account) : here,
     n = good(text);
@@ -1483,7 +1496,8 @@ export function SwapForm({
           }
           means={s?.gives ? sum(s.gives) : null}
           wrong={trouble?.weight === 'stops' ? plain(trouble.words) : null}
-          have={buys ? null : here}
+          have={buys ? null : lies}
+          unread={!buys && here === null}
         />
         <Whens
           on={kind}
@@ -2559,7 +2573,8 @@ function MoneyFacts({
       {[v?.amount ? lies(plug, asset, from, neg(v.amount)) : null, v?.arrives && to ? lies(plug, asset, to, v.arrives) : null].map((x) =>
         x ? (
           <Fact key={x.name} name={x.name}>
-            {sum(x.before)} → {sum(x.after)}
+            {sum(x.before)}
+            {x.after === null ? null : <> → {sum(x.after)}</>}
           </Fact>
         ) : null,
       )}

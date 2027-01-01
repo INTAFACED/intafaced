@@ -66,7 +66,8 @@ import { baseOf, coinOf, needs, type Page } from './trail.ts';
 import { useSafeNote } from './alone.ts';
 import { goodUntil } from '../../base/good-until.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
-import { takeReview } from '../../base/warm-review.ts';
+import { useResized } from '../../base/use-resized.ts';
+import { openReview } from '../../base/warm-review.ts';
 import { leftFor, useHeard } from './left.ts';
 import { keepTyped } from './typed.ts';
 import { askReview } from './ask-review.ts';
@@ -480,7 +481,8 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
       awake,
       retired,
       step = retired ? undefined : first,
-    } = useReview<Draft, Reviewed>(draft, (d) => takeReview(plug, d) ?? plug.review(d), state !== 'read', undefined, none ?? undefined);
+    } = useReview<Draft, Reviewed>(draft, (d) => openReview(plug, d), state !== 'read', undefined, none ?? undefined);
+  const size = useResized(r, b);
   useWatchBook(market);
   const go = (): void => {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
@@ -533,6 +535,7 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
             {x}
           </Words>
         ))}
+        {size ? <Words>{size}</Words> : null}
         {takesAway(v) ? <Words warn>{takesAway(v)}</Words> : null}
         {v?.problems.map((p) => (
           <Words key={p.words} warn>

@@ -125,6 +125,7 @@ export function accountOf(
     network,
     chainId,
     now: ms(view.now),
+    ...(view.block === undefined ? {} : { block: view.block }),
     key: same(state.owner, mine.wallet)
       ? 'wallet'
       : same(state.owner, mine.key)
@@ -190,6 +191,21 @@ export function accountOf(
         }
       : null,
     waiting: view.waiting.map((one) => ({ id: one.id, deed: deed(one.asked), from: ms(one.from), until: ms(one.until) })),
+    ...(view.came && view.block !== undefined
+      ? {
+          came: {
+            since: ms(view.came.since),
+            assets: view.came.tokens.map((token) => amountIn(coins, token, '0').asset),
+            all: view.came.all.map(({ token, from, amount, at, tx, block }) => ({
+              ...amountIn(coins, token, amount),
+              from,
+              at: ms(at),
+              tx,
+              block,
+            })),
+          },
+        }
+      : {}),
     happened: view.changes.map((one) => happenedOf(one, deed)),
     whole: view.whole,
   };
@@ -247,7 +263,7 @@ function deedOf(one: ProtectedAccountAsk | ProtectedAccountChange, coins: Coins,
   }
 }
 function happenedOf(one: ProtectedAccountChange, deed: (of: ProtectedAccountAsk | ProtectedAccountChange) => Deed): Happened {
-  const when = { at: one.at * 1000, tx: one.tx };
+  const when = { at: one.at * 1000, tx: one.tx, ...(one.block === undefined ? {} : { block: one.block }) };
   switch (one.what) {
     case 'made':
       return { what: 'made', who: one.owner, ...when };

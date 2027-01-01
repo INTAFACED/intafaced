@@ -5,7 +5,7 @@ import type { ActivityAsk } from '../../plug/money.ts';
 import { daysTo } from '../afford.ts';
 import { coverOf } from '../cover.ts';
 import { dayDate, shownZone } from '../shared.ts';
-import { urgencyOf } from '../one-line.ts';
+import { isTold, urgencyOf } from '../one-line.ts';
 import { forBills, safeUnread } from '../safe-short.ts';
 import { scheduleLists, scheduledOrders } from '../spread-orders.ts';
 import { stillLoading } from '../still-loading.ts';
@@ -32,7 +32,7 @@ import { FALLS, stopsPicture } from './account-picture.ts';
 import type { Act, Row, Seen } from './rows.ts';
 import { wholeComes, wholeOf } from './whole.ts';
 import { asksWord } from '../manual.ts';
-import { asksUp } from '../open-pages.ts';
+import { asksSafe, asksUp } from '../open-pages.ts';
 import { current, questionsOn } from './suggestion.ts';
 
 /** Its answer of now is on its way: the first one, or a newer one than what stands there. Every read is asked again by itself. */
@@ -259,8 +259,8 @@ function read(s: Seen, names: Shelf, q: Question): Row {
     if (q.intent === 'transfers') facts.moves = current(p.money?.moves);
     if (q.intent === 'safety' || q.intent === 'sleep' || q.intent === 'trouble') {
       const shared = p.lines?.now.read();
-      // What a stop sold says nothing about what is open now.
-      line = shared?.is === 'known' && shared.value?.moment !== 'sold' ? shared.value : null;
+      // What a stop sold or a limit held back says nothing about what is open now.
+      line = shared?.is === 'known' && shared.value && !isTold(shared.value) ? shared.value : null;
       facts.line = line;
       facts.worstDay = current(p.lines?.worstDay);
       // A program allowed to trade tomorrow affects the overnight check, not what's open right now.
@@ -515,7 +515,7 @@ export const PICTURED: ReadonlySet<Question['intent']> = new Set(['safety', 'sle
 /** A question among competing transcripts also vetoes a trade, even when the primary transcript sounds imperative. */
 export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null {
   // "What is a trailing stop" is about the word, and how their own trades stand answers something else.
-  if (!questionsOn(s.plug) || !text.trim() || lostThing(text) || asksWord(text) || asksUp(text)) return null;
+  if (!questionsOn(s.plug) || !text.trim() || lostThing(text) || asksWord(text) || asksUp(text) || asksSafe(text)) return null;
   // The year's own figures answer it, and say that what is owed isn't worked out here.
   if (s.plug.money?.years && soundsLikeQuestion(text) && asksTaxes(text)) return null;
   // The whole market is no account, and what was really made elsewhere is read from an address: both have an answer of their own.

@@ -69,7 +69,7 @@ export type Deed =
   /** Something this app doesn't know. That it is there is said all the same. */
   | { readonly what: 'unknown' };
 export type Happened =
-  | (Deed & { readonly at: Time; readonly tx: string })
+  | (Deed & { readonly at: Time; readonly tx: string; readonly block?: number })
   | {
       readonly what:
         'made' | 'stopped' | 'stopped all' | 'allowed' | 'heir waits' | 'taken' | 'begun anew' | 'new key named' | 'asked' | 'everyday';
@@ -83,7 +83,17 @@ export type Happened =
       readonly asked?: Deed;
       readonly at: Time;
       readonly tx: string;
+      /** The block it is in, where the service says it. */
+      readonly block?: number;
     };
+export interface PaidIn {
+  readonly asset: string;
+  readonly amount: Dec;
+  readonly from: string;
+  readonly at: Time;
+  readonly tx: string;
+  readonly block: number;
+}
 export interface WaitingDeed {
   readonly id: string;
   readonly deed: Deed;
@@ -99,6 +109,8 @@ export interface Account {
   readonly chainId: number;
   /** The network's own clock, which every wait is counted by. */
   readonly now: Time;
+  /** The block all of this was read at. Absent: an older service, which doesn't say it. */
+  readonly block?: number;
   /**
    * What this device holds of it. `wallet`: the wallet that is open here owns it itself, as after an inheritance. `wallet, closed`: the same, but that
    * wallet isn't open. `next`: the new key that is just coming in. `other`: a main key, but not the one of this account.
@@ -121,6 +133,8 @@ export interface Account {
   readonly owner: string;
   /** It is open whose this account is. Until then nothing leaves and nothing is set, by any key. Null: it isn't. */
   readonly restsUntil: Time | null;
+  /** What was paid into it from `since` on, up to `block`, of these coins. Absent: the service doesn't say it. */
+  readonly came?: { readonly since: Time; readonly assets: readonly string[]; readonly all: readonly PaidIn[] };
   readonly coins: readonly Coin[];
   /** In dollars, together. Null: a part of it isn't known. */
   readonly inside: Dec | null;

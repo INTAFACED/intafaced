@@ -10,7 +10,7 @@ import { price } from '../../base/format.ts';
 import { still } from '../../base/known.ts';
 import { timeWords } from '../../base/locale.ts';
 import type { Visit } from '../../base/house.ts';
-import { tellHere, type Moment } from '../../base/tell-here.ts';
+import { inTheirChat, tellHere, type Moment } from '../../base/tell-here.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Known, Live, MarketId, Plug } from '../../plug.ts';
 import type { Alert, Alerts } from '../../plug/markets.ts';
@@ -85,7 +85,8 @@ function Offer({
 }): JSX.Element | null {
   const device = useMemo(() => deviceOf(), []),
     can = useCan(plug, moment),
-    too = hearsElsewhere(useTelling(plug)),
+    reach = useTelling(plug),
+    too = hearsElsewhere(reach) || inTheirChat(reach),
     [phase, go] = useState<Phase>({ is: 'ask' }),
     [code, type] = useState(''),
     here = useRef(true),
@@ -192,6 +193,7 @@ function Offer({
             <Icon of="add" />
             <span>
               Press <b>Add to Home Screen</b>
+              <small>On newer ones it is under View More</small>
               <small>Then open INTAFACED from there and sign in</small>
             </span>
           </li>

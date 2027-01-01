@@ -6,6 +6,7 @@ import {
   type RealCoins,
   type RealFill,
   type RealLines,
+  type RealLoan,
   type RealFunding,
   type RealMove,
   type RealOrder,
@@ -142,6 +143,7 @@ function reads(answer: RealAccount | Error, total: Amount = ZERO) {
     volume: async () => new Map([['2026-12-20', a('6000000')]]),
     role: async (address: string) => (address === KEY ? { is: 'trading key' as const, of: PUBLIC } : { is: 'never used' as const }),
     others: async () => [{ name: 'second', address: OTHER }],
+    loans: async (): Promise<readonly RealLoan[]> => [],
     hold: () => void (held.until = new Promise((go) => (held.go = go))),
     letGo: () => held.go(),
     traders: async (): Promise<readonly string[]> => [],
@@ -206,6 +208,36 @@ it('names the entry and the liquidation price of a trade as the exchange prints 
   const none = { ...silver, liquidation: null };
   const at = (await pasted(start(reads(there({ dollars: '100', open: [none] }))), person('other'))).reading;
   expect(at?.found?.positions[0]?.liquidation).toBeNull();
+});
+
+// Catches: borrowed dollars shown as the account's own, and lent coins left out. A real account had 741 of its 5,436 dollars borrowed.
+it.each([
+  [
+    'owes dollars and lent coins',
+    { dollars: '5000' },
+    [
+      [DOLLAR, '-1000'],
+      [HYPE, '10'],
+    ],
+    '4600',
+    { dollars: '4000', HYPE: '10' },
+  ],
+  [
+    'owes more dollars than lie there',
+    { dollars: '200', coins: [{ token: HYPE, name: 'HYPE', total: a('50') }] },
+    [[DOLLAR, '-1000']],
+    '2200',
+    { dollars: '0', HYPE: '36.66666666' },
+  ],
+  ['keeps its loans among its coins already', { dollars: '5000', money: 'with loans' }, [[DOLLAR, '-1000']], '5000', { dollars: '5000' }],
+] as const)('an account that %s is worth what is its own', async (_, more, lent, worth, has) => {
+  const loans = lent.map(([token, total]) => ({ token, total: a(total) }));
+  const { reading } = await pasted(start({ ...reads(there(more)), loans: async () => loans }), person('reader'));
+  const found = reading!.found!;
+  expect(f(found.there)).toBe(worth);
+  // A coin is sold in whole smallest pieces, so up to one of them is missing here.
+  expect(Number(f(found.here))).toBeCloseTo(Number(worth), 5);
+  expect({ dollars: f(found.dollars), ...Object.fromEntries(found.coins.map(({ coin, size }) => [coin, f(size)])) }).toMatchObject(has);
 });
 
 describe('a copied account is worth here what it is worth there', () => {

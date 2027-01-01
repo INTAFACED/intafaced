@@ -97,6 +97,7 @@ interface Entry {
   face: ReactNode;
   title: string;
   note?: string;
+  /** What a need costs and in what case: too long to stand beside its title, so it goes on under it. */ cost?: string;
   end?: ReactNode;
   off?: string | null;
   page?: Page | null;
@@ -160,7 +161,7 @@ function starts(plug: Plug): Entry[] {
       group: 'Needs you',
       face: n.market ? <Face of={baseOf(plug, n.market)} /> : <Sign of="between" />,
       title: n.words,
-      ...(n.cost ? { end: <span className="warn">{costOf(n)}</span> } : {}),
+      ...(n.cost ? { cost: costOf(n) } : {}),
       page: pressOf(plug, n),
       look: n.market ? (
         <CoinLook id={idOf(plug, n.market)} />
@@ -424,7 +425,7 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
           ...base,
           face: <Face of={m.base} share={m.group === 'stock'} />,
           title: n.words,
-          ...(n.cost ? { end: <span className="warn">{costOf(n)}</span> } : {}),
+          ...(n.cost ? { cost: costOf(n) } : {}),
           page: pressOf(plug, n),
           look: <CoinLook id={id} />,
           more: [[`See ${m.base}`, { k: 'coin', id }]],
@@ -912,7 +913,7 @@ function Answers({
                 {(move === null || (!home && !on!.sum)) && on!.row?.id !== STOP_ENTRY ? <small>{on!.note}</small> : null}
                 {on!.verb === null ? null : (
                   <button type="button" className="main-do" onPointerDown={(e) => e.preventDefault()} onClick={() => take(on)}>
-                    {move !== null ? (home ? 'Keep it so' : 'Close') : (on!.verb ?? 'Review')}
+                    <span data-verb>{move !== null ? (home ? 'Keep it so' : 'Close') : (on!.verb ?? 'Review')}</span>
                     <kbd>{ENTER}</kbd>
                   </button>
                 )}
@@ -999,6 +1000,7 @@ function Answers({
                           e.title
                         )}
                         {e.note ? <small>{e.note}</small> : null}
+                        {e.cost ? <small className="warn">{e.cost}</small> : null}
                       </span>
                       {e.end ?? null}
                     </button>
@@ -1017,7 +1019,7 @@ function Answers({
                         onPointerDown={(e) => e.preventDefault()}
                         onClick={() => take(on)}
                       >
-                        {on.verb ?? verb(on, plug)}
+                        <span data-verb>{on.verb ?? verb(on, plug)}</span>
                         <kbd>{ENTER}</kbd>
                       </button>
                       {on.more.length ? (

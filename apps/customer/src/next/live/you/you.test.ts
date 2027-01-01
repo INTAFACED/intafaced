@@ -545,6 +545,15 @@ describe('a change to the account', () => {
   });
 });
 
+// Catches: somebody who freezes and learns only afterwards that a copied trade is still open.
+it.each([{ do: 'freeze', why: 'a break' }, { do: 'freeze', why: 'my own reasons' }, { do: 'someone got in' }] as const)(
+  'says before a freeze that copies and ideas stop, and what they hold stays open: %o',
+  (order) => {
+    const { takes } = orders(facts()).before(order);
+    expect(takes).toContain('Copies and ideas that trade for you stop for good. What they hold stays open, with the stop loss it has.');
+  },
+);
+
 describe('what happened while somebody was away', () => {
   const fill = (params: Record<string, unknown>) =>
     messageOf(

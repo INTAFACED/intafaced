@@ -352,6 +352,7 @@ export function TradeForm({
         : null,
     go = (): void => {
       if (draft && ready) ask(draft);
+      else if (draft) plug.tried?.(draft);
     };
   const far = (p: string | null): string | null => {
       if (!p || p === 'none' || !from || !isDec(p)) return null;
@@ -644,7 +645,7 @@ export function TradeForm({
         </div>
       ) : null}
       {stopAt === 'none' && !less ? <Say warn>Without a stop all of it can go.</Say> : null}
-      <Press press={go} begins={() => beginReview(plug, draft)} off={!ready} step={asks}>
+      <Press press={go} begins={() => beginReview(plug, draft)} tries={go} off={!ready} step={asks}>
         {draft || unread || blocked ? <Fresh market={market}>Review</Fresh> : 'Type how much'}
       </Press>
       <OrderNote market={market} held={same ?? against} />
@@ -767,7 +768,7 @@ function Exchange({
     hasSafeTarget = Boolean(safeOn && safeSetting?.target && cmp(safeSetting.target, '0') > 0),
     safeOrBillsUnread =
       (Boolean(plug.bills) && billsFeed.is !== 'known') || (safeOn && Boolean(plug.safeMoney) && safeSettingFeed.is !== 'known'),
-    { amount: here, words: balance } = useSaleBalance(plug, a?.symbol),
+    { free: here, words: balance } = useSaleBalance(plug, a?.symbol),
     all = useMarks(a),
     quote = known(useLive(a?.own ? plug.quote(a.own) : NO_QUOTE));
   useKnown(plug.previewChanges);

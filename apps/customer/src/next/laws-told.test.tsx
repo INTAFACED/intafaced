@@ -13,6 +13,21 @@ import type { Moment } from './ui/sheet/moment';
 const w = vi.hoisted(() => {
   // The build of React that people get: it draws the same twice as fast.
   process.env.NODE_ENV = 'production';
+  /** React draws in real turns of the machine, which the made-up clock knows nothing of. Counted here, so that the clock can wait for them. */
+  const turns = new Set<unknown>(),
+    { setImmediate: turn, clearImmediate: noTurn } = globalThis;
+  vi.stubGlobal('setImmediate', (then: (...of: unknown[]) => void, ...of: unknown[]) => {
+    const id = turn(() => {
+      turns.delete(id);
+      then(...of);
+    });
+    turns.add(id);
+    return id;
+  });
+  vi.stubGlobal('clearImmediate', (id: NodeJS.Immediate) => {
+    turns.delete(id);
+    noTurn(id);
+  });
   vi.useFakeTimers({
     now: Date.parse('2026-12-16T12:34:00.000Z'),
     toFake: [
@@ -90,6 +105,10 @@ const w = vi.hoisted(() => {
     };
   };
   return {
+    /** Until nothing is being drawn any more, however long this machine takes for it. */
+    async drawn() {
+      for (let still = 0; still < 8; still = turns.size ? 0 : still + 1) await new Promise((done) => void turn(done));
+    },
     answers,
     unanswered,
     changes,
@@ -228,7 +247,7 @@ const unmount = () => {
 const act = async (work: () => unknown): Promise<void> => {
   if (ended) throw new Error('The screen check has already ended.');
   await work();
-  for (let i = 0; i < 8; i++) await new Promise((done) => void setImmediate(done));
+  await w.drawn();
 };
 
 // ---------------------------------------------------------------- the account
@@ -1818,7 +1837,17 @@ async function screens(plug: Plug) {
   const brief = ([name]: View): boolean => BRIEF.test(name);
   return { views: views.filter((one) => !brief(one)), more: [...more, ...views.filter(brief)], times, asked, toldOf };
 }
-const quiet = async (ms = 400): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+/**
+ * Lets time go by, from one timer to the next, and the clock stands still while React draws what came of each. Moved on in one go, it ran ahead of the
+ * drawing by as much as the machine was slow, and a countdown that began with a draw told another second.
+ */
+const quiet = async (ms = 400): Promise<void> => {
+  let over = false;
+  await act(() => void setTimeout(() => (over = true), ms));
+  while (!over) await act(() => vi.advanceTimersToNextTimerAsync());
+  // Whatever else is due at that same moment.
+  await act(() => vi.advanceTimersByTimeAsync(0));
+};
 const QUESTIONS = [
   'how much do i have',
   'how much sol do i have',
@@ -3719,7 +3748,7 @@ Uniswap @ glass own → −2.93% | 1.0×
 Until now # → 55,500 | 5% | 10% | 15% | 25% | 50% | 47,100 | 1% | 2% | 3% | 8% | 133.70 | 12%
 Until now #, # away. → 167.86 10.9%
 Median daily move → 2.8%
-Valid for → 26 | 19 | 20
+Valid for → 25 | 18
 Vol → 12.00
 Waiting for history → 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 Waits # → 47,000
@@ -4303,7 +4332,7 @@ Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3064.9
 Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 154.33
 UNI, # traded @ phone markets → $120K | 6.125 | −2.93%
 Uniswap @ glass home → −2.93% | 1.0×
-Valid for → 25 | 24
+Valid for → 24 | 23
 What # could do @ glass trade → $500
 What happened, newest first @ column room → +$10.33
 What is left, at its stop # from now → 47,100, | −$269.96
@@ -4570,7 +4599,7 @@ Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3064.9
 Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 154.33
 UNI, # traded @ phone markets → $120K | 6.125 | −2.93%
 Uniswap @ glass home → −2.93% | 1.0×
-Valid for → 23 | 24
+Valid for → 22
 What # could do @ glass trade → $500
 What happened, newest first @ column room → +$10.33
 What is left, at its stop # from now → 47,100, | −$269.96
@@ -5456,7 +5485,7 @@ USDC · Amount → −$147.25 | −$88.80 | −$61.50 | +$2,814.40
 Uniswap @ glass home → −2.93% | 1.0×
 Until now # → 144.20 | 1% | 2% | 3% | 5% | 8% | 133.70 | 12%
 Up to # @ phone pro → 40× | 50,250 | +2.53%
-Valid for → 25
+Valid for → 24
 Waiting for history → 50,250
 Wednesday ~ @ asked what → −$2.82 | −$275.89
 Wednesday ~ @ glass home → +$85.30
@@ -6257,7 +6286,7 @@ Tuesday ~, #, no trade ended → $0.00
 USDC withdrawn @ glass lines → −$42.50
 USDC · Amount → −$42.50
 Uniswap @ glass home → −2.93% | 1.0×
-Valid for → 27
+Valid for → 25
 Waiting for history → 3,127.4 | 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 Waiting for the network’s fee → $250.75
 Wednesday ~ @ asked what → −$0.22
@@ -6962,7 +6991,7 @@ Trades @ phone own → −$506.26
 Trading @ glass money → $1.20
 Tuesday ~, #, checking… → $0.00
 Up to # @ phone pro → 40× | 50,250 | +2.53%
-Valid for → 18 | 17 | 13
+Valid for → 17 | 16 | 12
 Waiting for history → 50,250 | 3,127.4 | 151.30 | 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 Wednesday ~, #, checking… → $0.00
 What # could do @ glass trade → $900
@@ -8037,7 +8066,8 @@ beforeAll(async () => {
   await comes(CALM_NEW, () => [calmly], 'calm');
   w.lose({});
   await enter('ann', ME);
-  calmly = await read(2000);
+  // As long as for the others: the engine looks at each market every four seconds, and a form drawn before that look still tells what was there before.
+  calmly = await read(4000);
   await act(async () => nothingYet());
   await comes(EMPTY_NEW, () => [empty], 'empty');
   empty = await read(2000);
@@ -8055,6 +8085,22 @@ afterAll(async () => {
   }
 });
 
+// Catches: "Valid for 25s" on a slow machine and 26 on a fast one (#22724).
+it('lets no time go by while something is being drawn, however slow the machine is', async () => {
+  const from = Date.now();
+  let drawnAt = 0;
+  const draw = (turns: number): void => void setImmediate(() => (turns ? draw(turns - 1) : (drawnAt = Date.now())));
+  const all = [setTimeout(() => draw(2_000), 100), ...Array.from({ length: 50 }, (_, i) => setTimeout(nothing, 101 + i))];
+  // The screens have gone by now, and `act` refuses to go on without them. Nothing of them is drawn here.
+  ended = false;
+  try {
+    await quiet(400);
+  } finally {
+    ended = true;
+    all.forEach(clearTimeout);
+  }
+  expect([drawnAt - from, Date.now() - from]).toEqual([100, 400]);
+});
 // Catches: a walk that ends elsewhere because a price is written with another digit, and so no longer opens what it opened: #19802 took the list of all
 // markets on Home out of these laws that way, and they stayed green.
 it('calls a button the same whatever digits its figures have, and gets to the list of all markets on Home', () => {

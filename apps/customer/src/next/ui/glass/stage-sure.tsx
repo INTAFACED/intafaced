@@ -7,7 +7,8 @@ import { cmp } from '../../base/dec.ts';
 import { whatGoes } from '../../base/reviews.ts';
 import { did } from '../../base/command/did.ts';
 import { NO_SHORT, shownOpenSums, shownShort } from '../../base/dollars.ts';
-import { takeReview } from '../../base/warm-review.ts';
+import { useResized } from '../../base/use-resized.ts';
+import { openReview } from '../../base/warm-review.ts';
 import {
   AHEAD_FOOT,
   STOP_SAYS,
@@ -312,10 +313,11 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
       awake,
       retired,
       step = retired ? undefined : first,
-    } = useReview<Draft, Reviewed>(draft, (d) => takeReview(plug, d) ?? plug.review(d), state !== 'read', 0, notYet(draft) ?? undefined);
+    } = useReview<Draft, Reviewed>(draft, (d) => openReview(plug, d), state !== 'read', 0, notYet(draft) ?? undefined);
   if (state === 'read') had.current = !!market && !!known(plug.positions.read())?.some((p) => p.market === market);
   const guards = m?.kind === 'spot' && draft.do === 'protect',
     danger = useDanger(plug, draft, m, state !== 'read');
+  const size = useResized(r, b);
   useWatchBook(market);
   const go = (): void => {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
@@ -375,6 +377,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
         words={r && !old ? plain(reviewLine(r)) : waits}
         changed={r?.changed}
       >
+        {size ? <Say>{size}</Say> : null}
         {takesAway(v) ? <Say warn>{takesAway(v)}</Say> : null}
         {r?.preview.problems.map((p) => (
           <Say key={p.words} warn>

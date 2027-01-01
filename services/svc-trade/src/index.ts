@@ -386,6 +386,7 @@ const venueAlgo =
 venueAlgoRef = venueAlgo;
 if (userVenue) endAutoTopUps(new AutoTopUpEnded({ sql, door: userVenue, tell: busAutoTopUpEnded(bus), now: () => new Date() }));
 const venueDeskUsers = new ActiveUsers(VENUE_DESK_ACTIVE_MS);
+const balanceWatchStore = new SqlBalanceWatchStore(sql);
 const venueBalanceWatch = userVenue
   ? new VenueBalanceWatch({
       venue: () => userVenue.venue(),
@@ -394,7 +395,7 @@ const venueBalanceWatch = userVenue
         users: () => venueDeskUsers.active(),
         accountsOf: (venueId, userId) => userVenueStore.ownerSignedAccounts(userId, venueId),
       },
-      store: new SqlBalanceWatchStore(sql),
+      store: balanceWatchStore,
       pace: new AccountPace(
         accountPaceSetting(env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, 'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE') ??
           BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE,
@@ -447,6 +448,7 @@ const urgentNoticeWatch = new UrgentNoticeWatch({
   publish: async (notice) => {
     await bus.publish('venueUrgentNotice', notice, { idempotencyKey: notice.alertKey });
   },
+  moved: (account, at) => balanceWatchStore.moved(account, at),
   unwatched: async (notice) => {
     await bus.publish('venueUnwatched', notice, { idempotencyKey: notice.noticeKey });
   },

@@ -42,6 +42,7 @@ import type { Gap } from '../../plug/money.ts';
 import type { Told } from '../../plug/rest.ts';
 import { asksSpend, spendLive } from '../../base/can-spend.ts';
 import { asksWord, manual } from '../../base/manual.ts';
+import { asksSafe as namesSecurity } from '../../base/open-pages.ts';
 import '../../base/manual-mark.css';
 import { unreadHere } from '../columns/can.ts';
 import { SOME } from '../columns/state.tsx';
@@ -442,7 +443,8 @@ function whichMoved(plug: Plug, t: string): Asked | null {
 /** "Use my trades" brings an account here, and asks nothing about the trades that are open. */
 const BRINGS = /^(?:use|copy|import|bring)\b.*\b(?:trades?|positions?|account|0x[0-9a-f]*)\b/i;
 export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Asked | null {
-  if (row?.acts?.[0]?.id === 'closed') return null;
+  // The security page by its own title: its row opens it, also while the account is still being read.
+  if (row?.acts?.[0]?.id === 'closed' || namesSecurity(text)) return null;
   // Home and the phone have room for the figures beside "nobody knows".
   const figures = row?.id === 'question' && asksAdvice(inOurWords(text)) ? toldOf(plug, inOurWords(text).trim()) : null;
   if (figures) return figures;

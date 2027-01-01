@@ -47,6 +47,11 @@ async function open(has: string, bank: Partial<BankPart> = {}, home: Partial<Ban
     }),
     plug = partial<House['plug']>({
       ...{ account: still({ is: 'loading' }), positions: still({ is: 'loading' }) },
+      // Every other place has enough, so whether it is offered is only the bill's own question.
+      money: partial<NonNullable<House['plug']['money']>>({
+        moves: still({ is: 'known', at: 0, value: [] }),
+        preview: () => ({ ...partial<ReturnType<NonNullable<House['plug']['money']>['preview']>>({ fee: '0' }), problems: [] }),
+      }),
       pay: partial<NonNullable<House['plug']['pay']>>({
         now: still({ is: 'known', at: 0, value: partial<PayNow>({ most: has, off: null, ...now }) }),
       }),
@@ -117,11 +122,26 @@ it('says what keeps a bill from leaving the wallet', async () => {
   for (const [has, now, why] of [
     ['100', {}, 'Your wallet is $60.00 short.'],
     ['200', { stopped: true }, 'You stopped payments from your wallet'],
-    ['200', { today: { left: '90', more: null } }, 'Your daily limit lets $90.00 go now.'],
+    ['200', { today: { left: '90', more: null } }, 'Your limit lets $90.00 go now.'],
   ] as const) {
     const page = await open(has, {}, {}, now);
     expect(page.host.textContent).toContain(why);
     expect(page.hold().disabled).toBe(true);
+    page.end();
+  }
+});
+
+// Catches: "Bring $60 from Spending first" under a limit that would stop the bill all the same.
+it('offers to bring what is missing only where the bill can be paid after it', async () => {
+  for (const [now, offers] of [
+    [{}, true],
+    [{ today: { left: '90', more: null } }, false],
+    [{ today: { left: '160', more: null } }, true],
+    [{ stopped: true }, false],
+    [{ saved: '70', most: '170', beside: true }, false],
+  ] as const) {
+    const page = await open('100', {}, { onlyWallet: true }, now);
+    expect(!!page.button('Bring $60 from Spending first'), JSON.stringify(now)).toBe(offers);
     page.end();
   }
 });
@@ -150,6 +170,41 @@ it('names on the receipt what came out of savings, and only the sum while that c
       receipt = page.host.querySelector('.inv-block[role=status]')!.textContent;
     for (const words of says) expect(receipt).toContain(words);
     expect(receipt).not.toMatch(never);
+    page.end();
+  }
+});
+
+// Catches: savings that are empty after a bill which took $10.55 out of them, with no word of it before the yes.
+it('says before the hold what savings move to the wallet right after it, and nothing where they move nothing', async () => {
+  const bill = BILL.replace('160.00', '110.55'),
+    quote: BankPart['quote'] = async (payee, minor) => ({
+      ...{ payee, minor, fee: '0', debit: minor, currency: 'USD' },
+      preview: { atMs: String(Date.now()), perDollar: '100', nowLeft: '1000', dayLeft: '5000', missing: '11055', wallet: PARTNER },
+    }),
+    keeps = { to: '100', least: '10' };
+  for (const [most, saved, refills, moves] of [
+    // All that is left in savings, because it is less than they keep in the wallet.
+    ['152.24', '52.24', keeps, '$41.69'],
+    // The whole of what they keep, and the rest goes on earning.
+    ['600', '500', keeps, '$100.00'],
+    // Less than savings ever move by themselves.
+    ['112', '12', keeps, null],
+    // They keep nothing there.
+    ['152.24', '52.24', { to: '0', least: '10' }, null],
+    // Nobody has said that they do.
+    ['152.24', '52.24', undefined, null],
+  ] as const) {
+    const page = await open(
+        most,
+        { quote },
+        { onlyWallet: true },
+        { saved, beside: true, savings: 'on', ...(refills ? { refills } : {}) },
+        bill,
+      ),
+      text = page.host.textContent;
+    expect(text).toContain('From savings$10.55');
+    if (moves === null) expect(text).not.toContain('Savings then move');
+    else expect(text).toContain(`Savings then move ${moves} to your wallet, because you keep $100.00 there.`);
     page.end();
   }
 });

@@ -3,6 +3,7 @@ import { IDENTITY_AUTH_SELF_FREEZE_STATUS } from '@intafaced/contracts/identity-
 import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 import { INDEXER_EXPLORER_ADDRESS_SUMMARY } from '@intafaced/contracts/indexer-procedures';
 import { openSchema } from '@intafaced/money-contract/schemas';
+import { someRead } from '../../../base/known';
 import { has, type Answer, derive, type Get, live, LOADING, perKey } from '../../store';
 import { compare, dec, sub, ZERO } from '../../../../data/decimal';
 import { confirmWithStepUp } from '../../../../features/account/plain';
@@ -24,7 +25,7 @@ import { reloadAllVenueReads } from '../../../../features/trade/venue/venue-read
 import type { Dec, Live } from '../../../plug';
 import * as account from '../../account';
 import { quotes } from '../../market';
-import { flying, places } from '../../money';
+import { flying, landed as inPlace, places } from '../../money';
 import { protectedMoves } from '../../money/protected';
 import { paidElsewhere } from '../../money/copied';
 import { listed } from '../../money/lists';
@@ -356,8 +357,7 @@ const rows: Live<readonly Row[]> = live(account.whose, (get): Answer<readonly Ro
     // until it is known what another account of theirs received, nobody can say that one which no list has is still on its way
     return elsewhere === null && one.tx !== null && seen.in === undefined ? { ...seen, unread: true } : seen;
   };
-  const [called, busy, fly] = [names(get), get(atWork), get(flying)];
-  const flies = 'value' in fly ? fly.value : [];
+  const [called, busy, flies, lies] = [names(get), get(atWork), [...someRead(get(flying))], [...someRead(get(inPlace))]];
   const { at: safe } = get(protectedMoves);
   const value = now.map((one) => {
     const behind = one.kind === 'send' && one.to !== null && safe.includes(one.to.toLowerCase());
@@ -368,6 +368,7 @@ const rows: Live<readonly Row[]> = live(account.whose, (get): Answer<readonly Ro
         ...(one.kind === 'deposit' ? paidIn(one) : {}),
         behind,
         flying: (one.to === null || behind) && isFlying((one.kind === 'withdraw' ? one.nonce : one.tx) ?? '', flies),
+        landed: one.to === null && isFlying((one.kind === 'withdraw' ? one.nonce : one.tx) ?? '', lies),
       },
       Date.now(),
       one.to === null ? null : called.get(one.to.toLowerCase()),
@@ -395,12 +396,12 @@ export function joinSending({ payday, feels, acting, status, whileAsked }: Sendi
     }),
   );
   const feeNow = (
-    (kept) => (address: string, chainId: number) =>
-      kept(`${address} ${chainId}`)
+    (kept) => (address: string, chainId: number, to: string) =>
+      kept(`${address} ${chainId} ${to}`)
   )(
     perKey((key) => {
-      const [address = '', chain = ''] = key.split(' ');
-      return whileAsked(derive((get) => answered(get(ownFee(address, Number(chain))))));
+      const [address = '', chain = '', to = ''] = key.split(' ');
+      return whileAsked(derive((get) => answered(get(ownFee(address, Number(chain), to)))));
     }),
   );
   const { start, preview, review, send, reply } = createSending({
@@ -474,8 +475,8 @@ export function joinSending({ payday, feels, acting, status, whileAsked }: Sendi
         }),
       ),
       byUs: (address, coin) => isHandedIn(handedIn(), address, coin),
-      ownFee: (address, chainId) => {
-        const now = feeNow(address, chainId)();
+      ownFee: (address, chainId, to) => {
+        const now = feeNow(address, chainId, to)();
         return has(now) ? now.value : now.missing === 'loading' ? undefined : null;
       },
       places: whileAsked(

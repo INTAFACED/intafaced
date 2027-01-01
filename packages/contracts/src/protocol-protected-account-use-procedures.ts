@@ -50,7 +50,9 @@ export const protectedAccountAllowanceSchema = z.object({
 });
 export type ProtectedAccountAllowance = z.infer<typeof protectedAccountAllowanceSchema>;
 
-const happened = { at: time, tx: hash };
+/** `block`: the one it is in. Absent: an older service, which doesn't say it. */
+const block = z.number().int().nonnegative().optional();
+const happened = { at: time, tx: hash, block };
 export const protectedAccountChangeSchema = z.discriminatedUnion('what', [
   act.limit.extend(happened),
   act.cap.extend(happened),
@@ -117,6 +119,8 @@ export type ProtectedAccountToken = z.infer<typeof protectedAccountTokenSchema>;
 
 export const protectedAccountViewSchema = z.object({
   now: time,
+  /** Everything here is of this one block, so it can be compared with what else was read of that network. */
+  block,
   /** Null: no protected account has that address. */
   state: protectedAccountStateSchema.nullable(),
   tokens: z.array(protectedAccountTokenSchema),
@@ -126,6 +130,17 @@ export const protectedAccountViewSchema = z.object({
   changes: z.array(protectedAccountChangeSchema),
   /** False: older changes, or caps of single payees, may be missing here. */
   whole: z.boolean(),
+  /**
+   * What was paid into it lately, as the contracts of these tokens tell it: everything from `since` up to this very block. Absent: an older service, or
+   * nobody could read it.
+   */
+  came: z
+    .object({
+      since: time,
+      tokens: z.array(address),
+      all: z.array(z.object({ token: address, from: address, amount: units, at: time, tx: hash, block: z.number().int().nonnegative() })),
+    })
+    .optional(),
 });
 export type ProtectedAccountView = z.infer<typeof protectedAccountViewSchema>;
 

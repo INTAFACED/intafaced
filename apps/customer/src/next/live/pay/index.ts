@@ -35,7 +35,7 @@ import type { SignRequest, SignResult } from '../../../features/protocol/plain';
 import { walletTypedData } from '../../../features/trade/venue-api';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { dateWords, timeWords } from '../../base/locale';
-import { dollars, limitSays } from './limit-says';
+import { dollars, freesOf, limitSays } from './limit-says';
 import { STOPPED } from '../../base/stopped.ts';
 import type { Dec, Known, Refused } from '../../plug';
 import type {
@@ -79,8 +79,6 @@ import { AWAY, refusalOf } from './words';
 const PATH = 'people-pay';
 const ASK_DAYS = 7;
 const OVERVIEW_MS = 12_000;
-/** A service that isn't there is asked again now and then. */
-const AWAY_MS = 60_000;
 /** A review is of the moment: what is in the wallet changes. */
 const REVIEW_MS = 240_000;
 /** The same amount to the same person within this time is asked about, also when the first one is there for good. */
@@ -99,12 +97,7 @@ export interface PayDeps {
   readonly sign: (request: SignRequest, chainId: number) => Promise<SignResult>;
   /** The wallet they brought shows them each thing it signs. */
   readonly asksThem: () => boolean;
-  readonly read: <T>(
-    key: string,
-    load: (signal: AbortSignal) => Promise<ApiResult<T>>,
-    everyMs: number,
-    retryMs?: number,
-  ) => Store<Reading<T>>;
+  readonly read: <T>(key: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>, everyMs: number) => Store<Reading<T>>;
   readonly again: (...keys: string[]) => void;
   /** Money of theirs arrived somewhere or left, so what shows the wallet reads it now and not at its next turn. */
   readonly moved?: () => void;
@@ -208,8 +201,8 @@ export function createPay(deps: PayDeps): Pay {
         }
         return o;
       },
+      // After no answer too: whoever opens this while the service starts again would look at "Loading balance" for a whole minute.
       OVERVIEW_MS,
-      AWAY_MS,
     );
   const whose = (get: Get): string => get(userId) ?? '';
   const overview = (get: Get): Answer<Overview> => {
@@ -480,10 +473,13 @@ export function createPay(deps: PayDeps): Pay {
     const user = get(userId);
     return user !== null && deps.saves && get(deps.saves) ? get(savings.reading(user)).data : null;
   };
-  const stateOfSavings = (get: Get): Pick<PayNow, 'savings'> => {
+  const stateOfSavings = (get: Get): Pick<PayNow, 'savings' | 'refills'> => {
     if (get(userId) === null || !deps.saves || !get(deps.saves)) return {};
-    const state = savedNow(get)?.state;
-    return state === undefined ? { savings: 'reading' } : state === 'on' || state === 'starting' ? { savings: 'on' } : {};
+    const one = savedNow(get);
+    if (!one) return { savings: 'reading' };
+    if (one.state !== 'on' && one.state !== 'starting') return {};
+    // Frozen, or while nobody can say whether they are, nothing moves by itself.
+    return { savings: 'on', ...(one.plan && one.held === null ? { refills: { to: one.plan.keep, least: one.offers.leastMove } } : {}) };
   };
   const freeOf = (o: Overview, get: Get, saved: SavingsOverview | null): Dec | null => {
     const said = dec(o.free ?? null);
@@ -494,11 +490,10 @@ export function createPay(deps: PayDeps): Pay {
       left = out.reduce((sum, w) => sub(sum, dec(w.amount) ?? ZERO), there);
     return str(left < ZERO ? ZERO : left);
   };
-  const moreOf = (one: { from: string; amount: Dec } | undefined) => (one ? { from: Date.parse(one.from), amount: one.amount } : null);
   const keepsOf = (day: Overview['day']): Pick<PayNow, 'stopped' | 'today' | 'keeps'> => {
     if (day?.off) return { stopped: true, keeps: { left: '0', words: STOPPED } };
     if (!day?.limited || day.left === null) return {};
-    const today = { left: day.left, ...(day.limit ? { limit: day.limit } : {}), more: moreOf(day.frees[0]) };
+    const today = { left: day.left, ...(day.limit ? { limit: day.limit } : {}), ...freesOf(day.frees) };
     return { today, keeps: { left: day.left, words: limitSays(today) } };
   };
   const now = live(whose, (get): Answer<PayNow> =>
@@ -1439,6 +1434,7 @@ export function createPay(deps: PayDeps): Pay {
         .finally(() => (collecting = null))),
     forget: forgetLink,
     shown: letLinkGo,
+    reread: again,
   };
 }
 /** Nothing is left to do with it for whoever opened it: it is their own, they have its money, or nobody can collect it any more. */

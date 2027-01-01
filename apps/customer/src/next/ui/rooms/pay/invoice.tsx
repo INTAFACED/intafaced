@@ -265,8 +265,8 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
         (!!partner && (chosen ?? ((ownNo === null && !split) || checked.preview.missing ? 'wallet' : 'spending')) === 'wallet')),
     both = isOwn ? split : null,
     ownStops = isOwn ? (partner ? ownNo : (ownNo ?? 'This bill can’t be paid from your wallet right now.')) : null,
-    lacks = isOwn && partner && !frozen && costs && own.has && !both && cmp(costs, own.has) > 0 ? sub(costs, own.has) : null,
-    step = useBring(lacks, (page) => {
+    lacks = isOwn && partner && !frozen && costs ? own.lacks(costs) : null,
+    step = useBring(own.brings(lacks), (page) => {
       hand(source, me);
       bring?.(page);
     });
@@ -591,12 +591,13 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
                   <dl className="py-sums">
                     <FromBoth of={both} />
                   </dl>
+                  {own.after(both) ? <p className="rk-note">{own.after(both)}</p> : null}
                   <p className="rk-note">{BACK_TO_WALLET} No fee.</p>
                 </>
               ) : (
                 <p className="rk-note">
                   {isOwn
-                    ? `Your wallet has ${lacks ? canUse(own.has) : afterSays(own.has, fromMinor(checked.terms.debit)).words}`
+                    ? `Your wallet has ${own.has && costs && cmp(costs, own.has) > 0 ? canUse(own.has) : afterSays(own.has, fromMinor(checked.terms.debit)).words}`
                     : spending === undefined
                       ? 'From Spending'
                       : `Spending has ${afterSays(spending, fromMinor(checked.terms.debit)).words}`}

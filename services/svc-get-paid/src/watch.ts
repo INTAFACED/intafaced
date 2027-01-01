@@ -487,6 +487,8 @@ export class Watch {
       if (err instanceof TurnLost) throw err;
       const refused = /revert/i.test(messageOf(err));
       if (refused) places.letGo(what);
+      // It is tried again soon, so its place stays its own.
+      else await app.sql`UPDATE handed SET asked_at = now() WHERE what = ${what}`.catch(() => undefined);
       app.log.warn({ err: messageOf(err).slice(0, 300) }, 'something could not be sent yet');
       await fail(refused ? 'refused' : 'network').catch(() => undefined);
     }
