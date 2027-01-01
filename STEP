@@ -14,4 +14,8 @@ globalThis.btns = async (n=40)=> 'BTNS '+(await page.getByRole('button').filter(
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0].slice(0,160)); } };
 globalThis.run = async (...fs)=>{ for(const f of fs) await go1(f); };
 globalThis.askP = async (P,q)=>{ await P.goto('https://app.local-test.invalid/home'); await P.waitForTimeout(3000); const f=P.getByRole('combobox',{name:/Search or say/}).first(); await f.tap(); await f.fill(q); await P.waitForTimeout(1800); return 'P '+q+': '+(await P.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,420); };
-await run(()=>at('/home',900),()=>press(/^SOL long/)); 
+await run(()=>at('/trade/futures',300),()=>press(/^Open orders/),()=>btns(60)); await t.snap('a1');
+await run(()=>press('History'),()=>btns(40)); await t.snap('a2');
+await run(()=>ask('max 3 trades'),()=>ask('limits'),()=>ask('results'),()=>ask('journal'),()=>ask('share btc'),()=>ask('replay'),()=>ask('my morning'));
+await run(()=>ask('day limit 200'),async()=>{await page.keyboard.press('Enter'); return 'ENTER '+await diff(900)}); await t.snap('a3');
+await run(async()=>{await page.keyboard.press('Escape'); return ask('results')},async()=>{await page.keyboard.press('Enter'); return 'ENTER '+await diff(1500)},()=>btns(40)); await t.snap('a4');
