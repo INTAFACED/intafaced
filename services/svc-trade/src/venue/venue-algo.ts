@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { compare, formatAmount, mul, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { compare, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { refuseKeys, type Principal } from '@intafaced/auth';
 import type { SpreadRequest } from '@intafaced/contracts/trade-spread-procedures';
 import { stopWorstPrice } from './close-slippage.js';
@@ -20,6 +20,9 @@ const DECIMAL_RE = /^\d+(\.\d+)?$/;
 const CLIENT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const VENUE_ALGO_KINDS = ['twap'] as const;
 const VENUE_ALGO_SLICE_VIEW_CONCURRENCY = 8;
+/** After a close that took nothing the next one waits so long, and after so long without any the exchange or our own rules won't have it. */
+const CLOSE_AGAIN_MS = 15_000;
+const CLOSE_FOR_MS = 10 * 60_000;
 
 async function mapBounded<T, R>(items: readonly T[], concurrency: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   if (items.length === 0) return [];
@@ -728,26 +731,72 @@ export class VenueAlgoOrders {
   /**
    * External: Hyperliquid stands the stop as soon as some of the piece filled, and refuses one the price has already passed.
    * What filled without one is closed again, and no other piece follows. Until the exchange says how much that is, the piece isn't settled.
+   * A close that took only a part, or nothing, is followed by one for the rest, each under its own key and only once the last one is settled.
    */
   private async closeBare(row: VenueAlgoOrder, index: number): Promise<boolean> {
     const venue = await this.spreadVenue();
     const account = await this.deps.door.account(row.owner);
-    const entry = (await venue.orderByClientId(account, venueClientOrderId(row.venueId, pieceKeys(row, index).entry))).value;
+    const actor = engineActor(row.userId, 'none');
+    const keys = pieceKeys(row, index);
+    const entry = (await venue.orderByClientId(account, venueClientOrderId(row.venueId, keys.entry))).value;
     if (!entry || !VENUE_ORDER_FINAL[entry.status]) return false;
-    if (entry.filled === ZERO) return true;
-    const closed = await this.deps.agent.sendAsAgent(row, {
-      kind: 'place_order',
-      symbol: row.symbol,
-      side: row.side === 'buy' ? 'sell' : 'buy',
-      type: 'market',
-      amount: entry.filled,
-      price: ZERO,
-      timeInForce: 'IOC',
-      reduceOnly: true,
-      clientOrderKey: pieceKeys(row, index).closed,
-      builderFee: null,
-    });
-    return closed.kind !== 'pending' && closed.kind !== 'not_sent';
+    const held = async () => {
+      const it = (await venue.positions(account)).value.find((one) => one.symbol === row.symbol && one.size !== ZERO);
+      return it !== undefined && (it.side === 'long') === (row.side === 'buy') ? it.size : ZERO;
+    };
+    const now = this.deps.now().getTime();
+    let left = entry.filled;
+    /** Since when nothing was closed any more. */
+    let since = row.updatedAt.getTime();
+    for (let n = 1; left > ZERO; n += 1) {
+      const key = keys.closed(n);
+      const stored = await this.deps.door.stored(actor, key);
+      const before = stored && (await this.deps.agent.orderOf(row, key));
+      if (stored && before) {
+        const sentAt = stored.createdAt.getTime();
+        if (n === 1) since = sentAt;
+        const wait = now - sentAt < CLOSE_AGAIN_MS;
+        let over = before.state === 'refused';
+        let took = ZERO;
+        if (before.state === 'accepted') {
+          if (!before.order || !VENUE_ORDER_FINAL[before.order.status]) return false;
+          over = true;
+          took = before.order.filled;
+        } else if (before.state === 'not_sent' && !wait) {
+          const unsent = await this.deps.door.withdrawUnsent(actor, key);
+          over = unsent === 'withdrawn' || unsent === 'refused';
+        }
+        if (over) {
+          left = sub(left, took);
+          if (took !== ZERO) since = sentAt;
+          else if (sentAt - since >= CLOSE_FOR_MS) return true;
+          else if (wait) return false;
+          continue;
+        }
+      } else if (n > 1) {
+        // Somebody may have closed it, or some of it, themselves in the meantime.
+        const size = await held();
+        if (size === ZERO) return true;
+        if (size < left) left = size;
+      }
+      const closed = await this.deps.agent.sendAsAgent(row, {
+        kind: 'place_order',
+        symbol: row.symbol,
+        side: row.side === 'buy' ? 'sell' : 'buy',
+        type: 'market',
+        amount: left,
+        price: ZERO,
+        timeInForce: 'IOC',
+        reduceOnly: true,
+        clientOrderKey: key,
+        builderFee: null,
+      });
+      if (closed.kind === 'done') return closed.order !== null && compare(closed.order.filled, left) >= 0;
+      // The exchange's own no is written down and judged at the next look. What was refused before that left nothing to judge.
+      if (closed.kind !== 'refused' || (await this.deps.door.stored(actor, key))) return false;
+      return now - since >= CLOSE_FOR_MS || (await held()) === ZERO;
+    }
+    return true;
   }
 
   private withItsStop(
