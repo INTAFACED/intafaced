@@ -13,7 +13,7 @@ import { ordinaryIn } from '../../base/command/everyday.ts';
 import { asksWhichDollars, badNumberIn, numbersIn, priceWord, readsAsDollars, unclearDollars } from '../../base/command/numbers.ts';
 import { overTime, spreads } from '../../base/command/over-time.ts';
 import { isSale, ownSale, ownThing } from '../../base/command/own-sale.ts';
-import { ordinary } from '../../base/command/ordinary.ts';
+import { asksAfford, ordinary } from '../../base/command/ordinary.ts';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { ownMoney } from '../../base/command/own-money.ts';
 import { marketsOf } from '../../base/command/rows.ts';
@@ -364,6 +364,8 @@ export function formsOf(plug: Plug, words: string): readonly Opens[] {
   )
     return [];
   if (unclearDollars(words)) return [];
+  // "Can I afford a 5000 btc long" is that trade, and its line asks what is missing.
+  if (asksAfford(words) && ordinary(words, (w) => calls.has(w) || said.has(w))) return [];
   // No form that looks for somebody called "myself", unless they saved one under that name.
   if (PAYS_SELF.test(words.trim()) && !known(plug.money?.people.read())?.some((p) => /^(?:me|myself)$/i.test(p.name?.trim() ?? '')))
     return [];
