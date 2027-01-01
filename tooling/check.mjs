@@ -520,6 +520,28 @@ async function main(argv = process.argv.slice(2)) {
               );
             }),
       );
+      // The list of what each screen tells renews itself for the files that changed, and never by a line that breaks its law.
+      const screens = only ? [] : screensIn(touched);
+      if (screens.length)
+        vitestTasks.unshift(() =>
+          step('figures under their words', async () => {
+            const law = 'src/next/laws-source.test.ts',
+              at = join(ROOT, 'apps/customer', law),
+              was = readFileSync(at, 'utf8');
+            const { code, out } = await run(bin('vitest'), ['run', law], join(ROOT, 'apps/customer'), {
+              ...builtEnv,
+              TOLD: 'renew',
+              TOLD_FILES: screens.join(' '),
+            });
+            if (readFileSync(at, 'utf8') !== was) console.log(`Renewed for the files you changed, commit it too: apps/customer/${law}\n`);
+            return (
+              code &&
+              lines(out.slice(Math.max(0, out.search(/ FAIL |Error/))))
+                .slice(0, 40)
+                .join('\n')
+            );
+          }),
+        );
       const oldCodeTasks = [...vitests]
         .map(([dir, tests]) =>
           scheduleOldCode({
@@ -560,6 +582,14 @@ async function main(argv = process.argv.slice(2)) {
   );
   process.exitCode = failures.length ? 1 : 0;
 }
+
+/** The screens' own files that changed, by the names `laws-source.test.ts` knows them by. */
+const NEXT = 'apps/customer/src/next/';
+export const screensIn = (files) =>
+  files
+    .filter((f) => f.startsWith(NEXT) && /\.tsx?$/.test(f) && !/\.(?:test|testkit|fixtures)\.|\/recorded\//.test(f))
+    .map((f) => f.slice(NEXT.length))
+    .filter((f) => /^(?:ui|live)\//.test(f));
 
 const isDirectRun =
   Boolean(process.argv[1]) && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
