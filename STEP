@@ -1,8 +1,3 @@
-const p = await open('phone'), pg = p.page;
-const a = await t.safe(9500).catch(e=>e.message.slice(0,500));
-await page.getByRole('tab',{name:'Home'}).or(page.getByRole('button',{name:'Home',exact:true})).filter({visible:true}).first().click().catch(()=>{}); await page.waitForTimeout(3000);
-const box = page.getByRole('combobox',{name:'Search or say what to do'}).first();
-await box.click(); await box.fill('long SOL $9000 stop 145'); await page.waitForTimeout(3000);
-await t.snap('zk-typed');
-const typed = (await page.locator('body').innerText()).match(/[^\n]*(missing|safe money|too little)[^\n]*/gi);
-return { a: String(a).slice(0,600), typed };
+await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
+await t.snap('zl-review');
+return (await page.locator('body').innerText()).split('Ctrl K')[0].slice(0,300) + ' |||| ' + (await page.locator('body').innerText()).match(/(Size|Margin|Worth|Est\. fill|too little|Available|Cut to|Fee)[^\n]*(\n[^\n]*){0,3}/g)?.slice(0,12).join(' | ');
