@@ -1,1 +1,1 @@
-return 'wallet:' + typeof t.wallet + ' user:' + typeof t.user + ' ' + (typeof t.user === 'object' && t.user ? Object.keys(t.user).join(' ') : '') + ' | kit.signUp ' + kit.signUp.toString().slice(0,60).replace(/\n/g,' ') + ' | PW ' + Object.keys(kit.HOST ?? {}).join(' ') + ' ' + typeof kit.field;
+const w = kit.freshTester(); return 'user.password:' + !!t.user?.password + ' fresh keys:' + Object.keys(w).join(' ') + ' then:' + typeof t.user?.then;
