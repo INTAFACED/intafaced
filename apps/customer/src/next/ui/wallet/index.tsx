@@ -211,6 +211,8 @@ function Said({ it, now, give, shut }: { it: Wallets; now: Now; give: Give; shut
               : 'Create a wallet for trading.'}
         </p>
       )}
+      {/* Whichever wallet they trade from: somebody may be on the way into the other one. */}
+      {made?.back ? <Back of={made.back} busy={busy} waits={now.waits} press={(order, mark) => void give(order, mark)} /> : null}
       {address && (inUse?.ours ?? true) && made ? (
         <Ours
           made={made}
@@ -345,7 +347,6 @@ function Ours({
     );
   return (
     <>
-      {back ? <Back of={back} busy={busy} waits={waits} press={press} /> : null}
       {second !== null ? (
         <>
           <p className="wl-small">

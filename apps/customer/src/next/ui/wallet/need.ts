@@ -37,8 +37,10 @@ export function useWalletNeed(plug: Plug, away: boolean): Need | null {
   return {
     ...its,
     id: 'need:wallet:one way in',
-    words: 'If you lose this device, your wallet is gone',
-    says: 'Its passkey is the only way in',
+    ...(made.outlives === 'nothing'
+      ? { words: 'If you lose this device, your wallet is gone', says: 'Its passkey is the only way in' }
+      : // Their passkey may have a copy elsewhere, and nobody told us.
+        { words: 'Your wallet may open only with this device', says: 'We don’t know of another way in' }),
     act: 'Add another',
   };
 }
