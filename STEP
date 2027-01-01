@@ -1,1 +1,12 @@
-const j = await t.journey(print); await j.alert(); await j.away(); await j.closes('Half','15-half'); await j.closes('Close','17-close'); await j.money();
+const o=(await import('node:os')).default;
+await t.go('/home'); await t.says('Open positions',40000); await kit.wait(6000);
+await t.js(() => { window.__l=[]; const T0=performance.now(); for (const k of ['touchstart','touchmove','touchend','touchcancel']) addEventListener(k,(e)=>{const c=e.changedTouches[0]; __l.push([k.slice(5),Math.round(performance.now()-T0),Math.round(performance.now()-e.timeStamp),Math.round(c.clientX),Math.round(c.clientY),e.defaultPrevented?1:0].join(' '))},{capture:true,passive:true});
+ new MutationObserver((m)=>{for(const x of m) if(x.target.classList?.contains('swipe')) __l.push('out='+x.target.dataset.out+' '+Math.round(performance.now()-T0))}).observe(document.body,{subtree:true,attributes:true,attributeFilter:['data-out']}); });
+for (const ms of [300,300,300,600,600]) {
+  await t.js(()=>{__l.length=0; window.__n=document.querySelector('.swipe')});
+  const { at, view } = await t.there(/^BTC ?1×/); const y=(at.y-view.top)/view.height;
+  await t.swipe([0.75,y],[0.25,y],ms); await kit.wait(1200);
+  const r = await t.js(()=>JSON.stringify({l:__l,out:document.querySelector('.swipe')?.dataset.out,same:window.__n===document.querySelector('.swipe')}));
+  print(ms,'load',o.loadavg()[0].toFixed(0),'y',Math.round(at.y),r);
+  if (JSON.parse(r).out) { await t.tap(/^BTC ?1×/); await kit.wait(900); }
+}
