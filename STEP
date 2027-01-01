@@ -1,15 +1,9 @@
-const j = await t.journey(print);
-// Watch points.
-print('money now', t.snap('20-money'), (await t.text()).slice(0, 300));
-await t.tap('Home'); await kit.wait(2500);
-await t.js(() => (window.__mark = 1));
-await t.swipe([0.5, 0.2], [0.5, 0.95], 500); await kit.wait(4000);
-print('pulled: reloaded?', (await t.js(() => window.__mark)) !== 1, t.snap('21-pulled'));
-await t.turn('sideways'); print(t.snap('22-side'), JSON.stringify(await t.state()));
-await t.turn('upright'); await kit.wait(1000);
+const turn = (h) => t.turn(h).catch((e) => print(e.message));
+await kit.wait(1500); print(t.snap('22-side'), JSON.stringify(await t.state()));
+await turn('upright'); await kit.wait(2500);
 await t.letters('most'); await kit.wait(3000); print(t.snap('23-most'), JSON.stringify(await t.state()));
 await t.tap('Markets'); await kit.wait(2500); print(t.snap('24-most-markets'));
 await t.letters('usual');
 await t.tap(/^Bitcoin BTC/); await kit.wait(3000); print(t.snap('25-coin'));
-await t.turn('sideways'); await kit.wait(3000); print(t.snap('26-coin-side'), JSON.stringify(await t.state()));
-await t.turn('upright'); await kit.wait(1500); print(t.snap('27-coin-again'));
+await turn('sideways'); await kit.wait(4500); print(t.snap('26-coin-side'), JSON.stringify(await t.state()));
+await turn('upright'); await kit.wait(3000); print(t.snap('27-coin-again'));
