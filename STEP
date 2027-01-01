@@ -1,4 +1,6 @@
-await page.waitForTimeout(5000);
-const after = kit.phone().slice(1);
-await kit.price('SOL', 156); await page.waitForTimeout(15000);
-return { fillMsgs: after, afterPrice: kit.phone().slice(1+after.length) }
+const fill = await t.long('DOGE', 500, { stop: false, leverage: 10 });
+await t.snap('m-doge-long');
+globalThis.n0 = kit.phone().length;
+await page.waitForTimeout(45000);
+const b = await kit.venueBook(page).catch(e=>e.message);
+return { fill: String(JSON.stringify(fill)).slice(0,300), book: JSON.stringify(b).slice(0,500), msgs: kit.phone().slice(1).map(m=>[m.kind,m.title,m.body.replace(/^TEST[^.]*\. /,''), m.quiet&&m.quiet.body]) }
