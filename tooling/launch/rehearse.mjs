@@ -72,10 +72,12 @@ function countriesAreKnown() {
       ],
       { quiet: true, allow: true },
     );
-  const [tehran, jakarta] = [from('2.144.0.1'), from('110.139.0.1')];
-  if (!tehran.ok && /\b(403|451)\b/.test(tehran.text) && jakarta.ok)
-    note('the door knows the country of a caller: one that is refused is refused, another gets in');
-  else fail(`the door does not know where somebody comes from: ${tehran.text.slice(0, 200)} / ${jakarta.text.slice(0, 200)}`);
+  // No market is offered yet, so whoever gets in hears that, and whoever doesn't hears 403.
+  const [tehran, jakarta, nowhere] = ['2.144.0.1', '110.139.0.1', '203.0.113.5'].map((address) => from(address).text.trim());
+  const refused = (text) => /\b403\b/.test(text);
+  if (refused(tehran) && refused(nowhere) && !refused(jakarta) && /\b422\b/.test(jakarta))
+    note('the door knows the country of a caller: a refused one and an unknown one stay out, another gets in');
+  else fail(`the door does not know where somebody comes from: ${[tehran, nowhere, jakarta].join(' / ').slice(0, 600)}`);
 }
 
 async function badDay() {

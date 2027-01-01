@@ -93,16 +93,21 @@ function fitToVersion() {
   });
 }
 
-/** Who comes from where. Without the list of today the one of last time stays, and at the very first time nobody's country is known. */
+/** Who comes from where. Without the list of today the one of last time stays. Without any the public door lets nobody in. */
 async function whereFrom() {
   const dir = join(ROOT, '.env.d', 'countries');
   const file = join(dir, 'caller-country.conf');
   mkdirSync(dir, { recursive: true });
-  const all = await everybody().catch((err) => {
-    say(`the list of countries did not come (${err.message}); what was known stays`);
-    return null;
-  });
-  if (all || !existsSync(file)) writeFileSync(file, nginx(all ?? [], '172.30.0.11'), { mode: 0o644 });
+  let all = null;
+  for (let tries = 1; !all && tries <= 3; tries += 1)
+    all = await everybody().catch((err) => {
+      say(`the list of countries did not come (${err.message})`);
+      return null;
+    });
+  if (!all && !existsSync(file)) throw new Error('no list of countries came, and without one the public door lets nobody in: run it again');
+  // The people of a rehearsal call from the machine itself.
+  const here = host().as === 'rehearsal' ? [['172.16.0.0/12', 'DE']] : [];
+  if (all) writeFileSync(file, nginx([...all, ...here], '172.30.0.11'), { mode: 0o644 });
   if (all) say(`the front knows the country of ${all.length} blocks of addresses`);
 }
 

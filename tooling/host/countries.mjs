@@ -15,7 +15,7 @@ export const read = (text) =>
     const [, block, country] = /^([0-9a-f.:]+\/\d{1,3}),([A-Z]{2})\r?$/i.exec(line) ?? [];
     return block ? [[block, country.toUpperCase()]] : [];
   });
-/** Unknown stays blank: then no header goes on, and the edge says "unresolved" instead of a guess. `front` is who may say for whom it asks. */
+/** Unknown stays blank: then no header goes on, and the edge lets nobody in on a guess (`edge.region_untrusted`). `front` is who may say for whom it asks. */
 export const nginx = (all, front) =>
   `geo $caller_country {\n  default "";\n  proxy ${front};\n${all.map(([block, country]) => `  ${block} ${country};\n`).join('')}}\n`;
 
