@@ -5236,8 +5236,8 @@ export class UserVenueDoor {
             asOf,
           } as const),
     );
-    const first = legs[0]!;
-    if (intent.kind === 'place_order') return first;
+    const [first] = legs;
+    if (!first || intent.kind === 'place_order') return first ?? null;
     return { definite: true, accepted: true, venueRef: null, order: null, legs, asOf: first.asOf };
   }
 
