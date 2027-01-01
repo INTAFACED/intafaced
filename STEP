@@ -1,0 +1,6 @@
+const { execSync } = await import('node:child_process');
+print(execSync('pwd; git log --oneline -1; free -g | head -2; ls $RUNNER_TEMP | head -20; ps -eo args | grep -iE "personal-pay|anvil" | grep -v grep | cut -c1-200', {shell:'/bin/bash'}).toString());
+globalThis.nina = await kit.another('laptop','nina');
+print(await t.out(500));
+await nina.page.goto(`${kit.PUBLIC}/my/pay`); await nina.page.waitForTimeout(6000);
+print((await nina.page.locator('body').innerText()).match(/@trader_\w+/)?.[0]);
