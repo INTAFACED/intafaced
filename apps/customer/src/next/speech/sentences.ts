@@ -177,6 +177,51 @@ export const SENTENCES = {
     Currency: 'Moneda',
     '{coin}, on {network}': '{coin}, en {network}',
     'Network fee': 'Costo de red',
+    'Paid by your wallet, usually less than a cent': 'La paga tu billetera, en general menos de un centavo',
+    Address: 'Dirección',
+    'Signed by the seller’s wallet': 'Firmada por la billetera de quien vende',
+    'Don’t pay here': 'No pagues acá',
+    'This page names another address than the seller gave. Nothing was charged. Ask the seller, in person or by phone, for a new link.':
+      'Esta página muestra otra dirección que la que dio quien vende. No se cobró nada. Pedile un enlace nuevo, en persona o por teléfono.',
+    'Last 6 characters of the seller’s address': 'Últimos 6 caracteres de la dirección de quien vende',
+    'This is a large sum. Ask the seller to read them to you, in person or by phone.':
+      'Es una suma grande. Pedile a quien vende que te los lea, en persona o por teléfono.',
+    'Those aren’t the last 6 characters of the address this pays. Don’t pay before the seller has read them to you.':
+      'No son los últimos 6 caracteres de la dirección a la que va este pago. No pagues hasta que quien vende te los haya leído.',
+    Received: 'Recibido',
+    'This pays your wallet that ends in {six}. Another one is open here.':
+      'Esto se paga a tu billetera que termina en {six}. Acá tenés abierta otra.',
+    'A large sum: your buyer has to type the last 6 characters of your address. Read them out, in person or by phone:':
+      'Es una suma grande: quien te compra tiene que escribir los últimos 6 caracteres de tu dirección. Leéselos, en persona o por teléfono:',
+    'Something small you can hand over now. For something valuable, wait until this says Paid.':
+      'Si es algo chico, ya podés entregarlo. Si es algo valioso, esperá a que diga Pagado.',
+    'Save receipt (PDF)': 'Guardar comprobante (PDF)',
+    'The receipt can’t be read right now. Try again in a moment.': 'Ahora no podemos leer el comprobante. Probá de nuevo en un momento.',
+    'Not sent yet': 'Todavía sin enviar',
+    'You’ve signed it, and your wallet hasn’t sent it. Send it by {time}, or it’s over and nothing is paid.':
+      'Ya lo firmaste y tu billetera no lo envió. Envialo antes de las {time}; si no, se termina y no se paga nada.',
+    'Send {amount}': 'Enviar {amount}',
+    'Send it from {wallet}': 'Enviarlo desde {wallet}',
+    'Send it in {wallet}': 'Envialo en {wallet}',
+    'Send it from your wallet': 'Envialo desde tu billetera',
+    'Sent.': 'Enviado.',
+    'Your wallet asks a second time, because it pays the network fee.':
+      'Tu billetera pregunta una segunda vez, porque paga la comisión de la red.',
+    'You both see it within seconds. It’s called paid once nobody can undo it.':
+      'Los dos lo ven en segundos. Dice pagado cuando ya nadie lo puede deshacer.',
+    'Checking once more': 'Revisando una vez más',
+    'Back to {shop}': 'Volver a {shop}',
+    '{wallet} is on another network. Switch it to {network} and try again. Nothing was sent.':
+      '{wallet} está en otra red. Pasala a {network} y probá de nuevo. No se envió nada.',
+    '{wallet} doesn’t find these dollars on its {network}. Pay with another wallet. Nothing was sent.':
+      '{wallet} no encuentra estos dólares en su {network}. Pagá con otra billetera. No se envió nada.',
+    'This wallet is a contract, and can’t pay here. Pay with a wallet that has its own key. Nothing was sent.':
+      'Esta billetera es un contrato y no puede pagar acá. Pagá con una billetera que tenga su propia clave. No se envió nada.',
+    'Your wallet pays the network fee, and has no coins for it. Add a little {coin} on {network}. Nothing was sent.':
+      'Tu billetera paga la comisión de la red y no tiene con qué. Agregá un poco de {coin} en {network}. No se envió nada.',
+    'Declined in your wallet. Nothing was sent.': 'Rechazado en tu billetera. No se envió nada.',
+    '{wallet} gave no clear answer. Look there whether it was sent. However often you send it, it’s paid once.':
+      '{wallet} no dio una respuesta clara. Fijate ahí si se envió. Aunque lo envíes varias veces, se paga una sola vez.',
     'Free. INTAFACED pays it': 'Gratis. Lo paga INTAFACED',
     'Payment method': 'Cómo querés pagar',
     'Your earlier purchase': 'Tu compra anterior',
@@ -930,6 +975,14 @@ export const REFUSED = {
     'Algo salió mal. Revisá cómo quedó antes de probar de nuevo.',
   ],
   'next.busy': ['Another action is in progress. Wait a moment.', 'Hay otra acción en curso. Esperá un momento.'],
+  'next.swapped': [
+    'This page names another address than the seller gave. Nothing was signed. Ask the seller for a new code.',
+    'Esta página muestra otra dirección que la que dio quien vende. No se firmó nada. Pedile un código nuevo.',
+  ],
+  'next.six': [
+    'Those aren’t the last 6 characters of the address this pays. Don’t pay before the seller has read them to you.',
+    'No son los últimos 6 caracteres de la dirección a la que va este pago. No pagues hasta que quien vende te los haya leído.',
+  ],
   'next.by_card': ['Paid by card. Refund it in Take a payment.', 'Se pagó con tarjeta. Devolvelo desde Cobrar.'],
   'next.differs': [
     'What has to be signed isn’t what you reviewed. Nothing was signed.',
