@@ -31,6 +31,7 @@ test.beforeAll(async () => {
   test.setTimeout(300_000);
   host = await standInHost(provider);
   await restartService(['identity', 'protocol'], {
+    LOCAL_STACK_USER_VENUE: 'on',
     LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey',
     LOCAL_STACK_TEST_OWNER_PROVIDER: host.url,
     LOCAL_STACK_PAID_SIGNATURES_PER_MONTH: '400',
@@ -38,7 +39,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => {
   test.setTimeout(180_000);
-  await restartService(['identity', 'protocol']);
+  await restartService(['identity', 'protocol'], { LOCAL_STACK_USER_VENUE: 'on' });
   await host?.close();
 });
 
