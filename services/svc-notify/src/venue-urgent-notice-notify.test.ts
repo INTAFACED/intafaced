@@ -447,8 +447,8 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     expect(push.sent[1]?.body).toBe('A 10% rise would close your BTC trade, costing $500.');
     expect(push.sent[2]?.title).toBe('BTC stop loss is partial');
     expect(push.sent[2]?.body).toBe('BTC stop loss only covers 40%. Its worst day this year would cost you $320 on the rest.');
-    expect(push.sent[3]?.title).toBe('BTC stop loss comes after liquidation');
-    expect(push.sent[3]?.body).toBe('BTC stop loss comes after liquidation. Its worst day this year would cost you $687.');
+    expect(push.sent[3]?.title).toBe('BTC stop loss doesn’t clear liquidation');
+    expect(push.sent[3]?.body).toBe('BTC stop loss doesn’t clear liquidation. Its worst day this year would cost you $687.');
     // A stop loss on a short buys back the position.
     expect(push.sent[1]?.title.toLowerCase()).not.toContain('auto-sell');
     expect(push.sent[3]?.title.toLowerCase()).not.toContain('auto-sell');
@@ -486,12 +486,15 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
         { danger: 'part_stop', coveredShare: '40%', basis: 'ten_pct', side: 'short' },
         'SOL stop loss only covers 40%. A 10% rise would cost you $9,878.88 on the rest.',
       ],
-      [{ danger: 'late_stop' }, 'SOL stop loss comes after liquidation. Its worst day this year would cost you $9,878.88.'],
-      [{ danger: 'late_stop', side: 'short' }, 'SOL stop loss comes after liquidation. Its worst day this year would cost you $9,878.88.'],
-      [{ danger: 'late_stop', basis: 'ten_pct' }, 'SOL stop loss comes after liquidation. A 10% fall would cost you $9,878.88.'],
+      [{ danger: 'late_stop' }, 'SOL stop loss doesn’t clear liquidation. Its worst day this year would cost you $9,878.88.'],
+      [
+        { danger: 'late_stop', side: 'short' },
+        'SOL stop loss doesn’t clear liquidation. Its worst day this year would cost you $9,878.88.',
+      ],
+      [{ danger: 'late_stop', basis: 'ten_pct' }, 'SOL stop loss doesn’t clear liquidation. A 10% fall would cost you $9,878.88.'],
       [
         { danger: 'late_stop', basis: 'ten_pct', side: 'short' },
-        'SOL stop loss comes after liquidation. A 10% rise would cost you $9,878.88.',
+        'SOL stop loss doesn’t clear liquidation. A 10% rise would cost you $9,878.88.',
       ],
     ];
 

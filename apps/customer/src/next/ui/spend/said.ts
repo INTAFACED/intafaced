@@ -1,19 +1,15 @@
 /** "You can spend" in words, the same on the laptop and the phone. It adds nothing up: `plug/spend.ts` says each amount. */
 import { cmp } from '../../base/dec.ts';
-import { useFrozen } from '../../base/frozen.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { everywhere } from '../../base/locale.ts';
-import { keepsSays } from '../../base/spend-day.ts';
+import { useSpendNow, type CanSpendNow } from '../../base/spend-now.ts';
 import { marginAtStops, stopNoun, stopNouns } from '../../base/stop-words.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Known } from '../../plug.ts';
-import type { PayNow } from '../../plug/pay.ts';
 import type { FromTrading, Pocket, SpendNow } from '../../plug/spend.ts';
 import { cash, useKnown, useMarket, usePlug, waitsAt } from '../columns/kit.tsx';
 import { hadWords } from '../columns/state.tsx';
 import { idOf, type Page } from '../columns/trail.ts';
 
-const LATE_MS = 60_000;
 /** "1 Jan": a bill is due on the same day for everybody. */
 const dayOf = (at: number): string => everywhere(at).split(',')[0]!;
 const IN: Record<Pocket, readonly [there: string, name: string]> = {
@@ -54,35 +50,32 @@ function partsOf({ parts, stillComing, bills, noFee, promised, elsewhere }: Spen
   return [...there.map(({ pocket, amount }) => `${cash(amount)} ${IN[pocket][0]}`), ...unread, ...aside, ...soon];
 }
 const LABEL = 'You can spend';
-function nowSaid(now: Known<SpendNow | null>, day: PayNow['today'] | undefined): Omit<Said, 'trading'> | null {
-  if (now.is === 'loading') return { label: LABEL, figure: '…', limit: null, parts: [] };
+function nowSaid(now: CanSpendNow): Omit<Said, 'trading'> {
+  if (now.is === 'reading') return { label: LABEL, figure: '…', limit: null, parts: [] };
   if (now.is === 'unknown') return { label: LABEL, figure: '–', limit: null, parts: [now.why] };
-  if (now.value === null) return null;
-  const late = now.is === 'old' && Date.now() - now.at >= LATE_MS;
-  // An old sum says nothing about what can go at this moment.
-  const limit = late ? null : keepsSays(now.value, day, cash);
+  if (now.is === 'late')
+    return { label: hadWords(now.at, 'You could spend'), figure: cash(now.of.now), limit: null, parts: partsOf(now.of, false) };
+  const limit = now.says(cash);
   return {
-    label: late ? hadWords(now.at, 'You could spend') : limit ? `${LABEL} now` : LABEL,
-    figure: cash((limit === null ? undefined : now.value.today) ?? now.value.now),
+    label: limit && now.held !== 'frozen' ? `${LABEL} now` : LABEL,
+    figure: cash(now.sum),
     limit,
-    parts: partsOf(now.value, limit !== null),
+    parts: partsOf(now.of, limit !== null),
   };
 }
 /** Null: whoever looks has no account of their own here, and the room stays as it is for them. */
 export function useSpend(): Said | null {
   const plug = usePlug(),
-    now = nowSaid(useLive<SpendNow | null>(plug.spend?.now ?? NOT_YET), useKnown(plug.pay?.now)?.today),
+    can = useSpendNow(plug),
+    now = can && nowSaid(can),
     told = useLive<FromTrading | null>(plug.spend?.trading ?? NOT_YET),
     from = 'value' in told ? told.value : null,
     lies = useKnown(plug.money?.places)?.find((one) => one.where === 'trading'),
     next = from?.next ?? null,
     market = useMarket(next?.market),
     trades = useKnown(plug.positions) ?? [],
-    side = trades.find((one) => one.market === next?.market)?.side,
-    frozen = useFrozen(plug);
-  if (!plug.spend || !now) return null;
-  // Nothing goes out and nothing comes over from trading. Where the money is stays said.
-  if (frozen) return { ...now, label: LABEL, figure: cash('0'), limit: 'Your account is frozen, so nothing goes out.', trading: null };
+    side = trades.find((one) => one.market === next?.market)?.side;
+  if (!now) return null;
   // Whoever has nothing in trading hears nothing about it. While the limit or a stop keeps some here, more from there lets nobody spend more.
   if (now.limit !== null || !lies || cmp(lies.value, '0') <= 0) return { ...now, trading: null };
   const parts = now.parts.length ? now.parts : now.figure === cash('0') ? ['No spendable balance outside Trading'] : now.parts;

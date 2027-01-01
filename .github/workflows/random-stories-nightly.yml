@@ -71,6 +71,12 @@ jobs:
           - { of: money, part: 53 }
           - { of: money, part: 54 }
           - { of: money, part: 55 }
+          - { of: savings, part: 56 }
+          - { of: savings, part: 57 }
+          - { of: savings, part: 58 }
+          - { of: savings, part: 59 }
+          - { of: savings, part: 60 }
+          - { of: savings, part: 61 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -133,7 +139,7 @@ jobs:
             export RUNS=800 MOST_MS=1800000 TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/intafaced_trade_test
             cd services/svc-trade && test=(src/quant/live-run/random-runs.pg.test.ts)
           elif [ "$OF" = savings ]; then
-            export RUNS=36
+            export RUNS=18
             cd services/svc-savings && test=(test/stories.test.ts)
           else
             export RUNS=150

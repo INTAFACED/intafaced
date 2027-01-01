@@ -63,7 +63,19 @@ export const venueStatusSchema = z.union([
       })
       .nullable()
       .optional(),
-    builder: z.object({ address, feeBps: decimalSchema }).nullable(),
+    /**
+     * Our fee, in hundredths of a percent: on a trade, on a coin that is sold (null: not set, so none is sold), on an order that can only wait,
+     * and the most of them, which somebody agrees to once.
+     */
+    builder: z
+      .object({
+        address,
+        feeBps: decimalSchema,
+        saleFeeBps: decimalSchema.nullable().optional(),
+        waitingFeeBps: decimalSchema.optional(),
+        mostFeeBps: decimalSchema.optional(),
+      })
+      .nullable(),
     walletReads: z
       .object({
         baseUrl: z.string().regex(/^https:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/),

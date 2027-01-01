@@ -43,6 +43,7 @@ import {
   type OpenOrder,
 } from './rules';
 import { getsCents, paysCents } from '../moves/coin-figures';
+import { wayOf } from '../our-fee';
 import { noBetter } from '../../base/cents';
 import { nearStep } from './so-far';
 import { OVER_TIME } from '../../base/spread';
@@ -517,6 +518,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
             order.lossEntry ?? order.price,
             draft.size.atReach ? reach : stop!,
             draft.size.amount,
+            wayOf(draft),
           );
           if (!sized?.ok || dec(sized.size)! < dec(order.size)!) return CHANGED;
         }

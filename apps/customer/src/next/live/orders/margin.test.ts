@@ -98,7 +98,7 @@ describe('margin of one trade', () => {
     expect((await reviewed(tab, margin('take', '1600'))).preview.problems).toEqual([]);
     await press(tab, { do: 'protect', market: BTC, stop: '43000', target: 'keep' });
     const made = await reviewed(tab, margin('take', '1600'));
-    expect(made.words).toContain('before your stop at 43,000 is reached');
+    expect(made.words).toContain('before your stop at 43,000 can fill');
     const safe = await reviewed(tab, margin('add', '16500'));
     expect([safe.preview.noLiquidationAfter, safe.preview.liquidation.after]).toEqual([true, null]);
     expect(safe.words).toContain('Then no price can make the exchange close it by force.');

@@ -3,7 +3,9 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
-use postgres::{Client, NoTls};
+use postgres::Client;
+
+use crate::pg_line::connect;
 
 const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -311,12 +313,12 @@ impl Pool {
             if state.open < self.max || state.held.contains_key(&me) {
                 state.open += 1;
                 drop(state);
-                return match Client::connect(&self.url, NoTls) {
+                return match connect(&self.url) {
                     Ok(client) => Ok(out(client, self.lock())),
                     Err(e) => {
                         self.lock().open -= 1;
                         self.inner.freed.notify_all();
-                        Err(DbError(db_message(&e)))
+                        Err(DbError(e.to_string()))
                     }
                 };
             }
