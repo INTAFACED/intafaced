@@ -1,13 +1,15 @@
-t = await open('phone'); const p = t.page;
-const text = async () => (await p.locator('body').innerText()).replace(/\n+/g,' / ');
+const text = async () => (await page.locator('body').innerText()).replace(/\n+/g,' / ');
 const out=[];
-await p.reload(); await p.waitForTimeout(5000);
-await t.ask('tell me when eth hits 3100'); await p.waitForTimeout(2000); await p.keyboard.press('Enter'); await p.waitForTimeout(3000);
-await t.snap('alert-form'); out.push('form: '+(await text()).slice(-600));
-const save = p.getByRole('button',{name:/save alert|set alert/i}).first();
-if (await save.count()) { await save.click(); await p.waitForTimeout(3000); await t.snap('alert-saved'); out.push('saved: '+(await text()).slice(-700)); }
-await p.reload(); await p.waitForTimeout(6000);
-await t.snap('alert-home'); const h=(await text()); out.push('home: '+h.slice(h.indexOf('Upcoming'), h.indexOf('Upcoming')+300));
-await kit.price('ETH', 3150); await p.waitForTimeout(18000);
-await t.snap('alert-rang'); const h2=await text(); out.push('rang: '+ (h2.match(/Alert · [^/]+/)?.[0] ?? 'no banner') + ' || ' + h2.slice(h2.indexOf('Upcoming'), h2.indexOf('Upcoming')+300));
+const up = async () => { const h=await text(); return h.slice(h.indexOf('Before you leave'), h.indexOf('Before you leave')+200) + ' || ' + h.slice(h.indexOf('Upcoming'), h.indexOf('Upcoming')+300); };
+await page.reload(); await page.waitForTimeout(5000);
+out.push('before: '+await up());
+await t.ask('remove my btc stop loss'); await page.waitForTimeout(2000); await page.keyboard.press('Enter'); await page.waitForTimeout(3500);
+const b = page.getByRole('button',{name:/^Hold to remove stop loss/}).first();
+await b.hover(); await page.mouse.down(); await page.waitForTimeout(1600); await page.mouse.up(); await page.waitForTimeout(5000);
+await t.snap('l-31-removed');
+out.push('after press: '+(await text()).slice(-500));
+await page.reload(); await page.waitForTimeout(12000);
+await t.snap('l-32-home-after-remove');
+out.push('home: '+await up());
+await t.ask('my orders'); await page.waitForTimeout(1500); out.push('search: '+(await text()).slice(0,300));
 return out.join('\n\n');
