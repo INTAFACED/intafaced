@@ -1,1 +1,1 @@
-t = await home('laptop'); const pg = t.page; await pg.goto('/desk'); await t.settle(); await kit.wait(5000); print(pg.url()); await t.snap('h-desk'); print(await t.book());
+t = await home('laptop'); const pg = t.page; await pg.goto('/trade/futures/BTC'); await t.settle(); await kit.wait(5000); print(pg.url()); await t.snap('h-desk'); print(await t.book());
