@@ -1,5 +1,5 @@
 const T = async (pg) => (await pg.locator('body').innerText()).replace(/^[\s\S]*?\nDesk\n/, '').replace(/\n+/g,' | ');
 await t.snap('pd10'); const panel = (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900);
-await page.getByRole('button', { name: 'Review payday' }).click(); await page.waitForTimeout(5000); await t.snap('pd11');
+await page.getByRole('button', { name: 'Review payday', exact: true }).click(); await page.waitForTimeout(5000); await t.snap('pd11');
 const rev = (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900);
 return { panel, rev, press: (await kit.pressable(page)).slice(-600) };
