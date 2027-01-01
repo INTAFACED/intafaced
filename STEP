@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Review"]);
+await globalThis.nc.do(print, ["say","10","Lots of rows. 'If the stop loss only fills at 52.830, -13.09'? Why would my stop at 58.7 fill at 52.8? That scares me a bit. And I have to 'allow this browser' first. It says it can never withdraw, ok. Allow trading."]);
