@@ -5,6 +5,10 @@ name: Launch rehearsal
 
 on:
   workflow_dispatch:
+    inputs:
+      parts:
+        description: 'Which parts, as a JSON list'
+        default: '["prod","stranger","bad-day","load"]'
 
 permissions:
   contents: read
@@ -21,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [prod, stranger, bad-day, load]
+        part: ${{ fromJSON(inputs.parts) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

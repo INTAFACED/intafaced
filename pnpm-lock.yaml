@@ -1329,6 +1329,9 @@ importers:
       '@intafaced/ledger-client':
         specifier: workspace:*
         version: link:../ledger-client
+      '@intafaced/real-money-lock':
+        specifier: workspace:*
+        version: link:../real-money-lock
       '@intafaced/venue-contracts':
         specifier: workspace:*
         version: link:../venue-contracts

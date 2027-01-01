@@ -40,7 +40,7 @@ import {
 import { restingExits } from '../../../features/trade/screen/futures/exit-figures';
 import type { Draft, Preview, Problem, Short, Trail } from '../../plug';
 import type { Offered } from '../access';
-import { bareMargin, behindTrade, freed, kept, keptBy, once, opposes, setAside, sharedBy, spareFor } from './aside';
+import { asideAt, asideBefore, bareMargin, behindTrade, freed, kept, keptBy, once, opposes, setAside, sharedBy, spareFor } from './aside';
 import { endAfterPart } from './end';
 import { inAndOut, lossSize, taken, type Depth } from './cost';
 import { atLeverage, changed, freeAfter, freeFor, freesIn, keepMore, positionIn, shifted, type Facts, type Frees } from './facts';
@@ -1338,10 +1338,11 @@ function afterClose(
   const now = short(f, position.marginMode);
   const waits = f.orders.filter((o) => o.symbol === position.symbol && !o.reduceOnly);
   const back = sweeps ? freed(waits, f) : ZERO;
-  const swept = back === null ? null : str(back);
   if (rests) {
     const frees = freesIn(f, back, position.marginMode);
-    return { after: { equity: now.equity, free: freeAfter([frees]), marginUsed: less(now.marginUsed, swept), ...partly(f) }, frees };
+    const [used, free] = [asideBefore(f), freeAfter([frees])];
+    const marginUsed = used === null || back === null ? null : asideAt(sub(used, back), { ...now, free }, dec(f.summary?.usedMargin), f);
+    return { after: { equity: now.equity, free, marginUsed, ...partly(f) }, frees };
   }
   const [all, part] = [dec(position.size)!, dec(size)!];
   const [margin, paid, open] = [behindTrade(position, f), dec(fee), dec(position.unrealisedPnl)];
@@ -1362,14 +1363,15 @@ function afterClose(
   // An order that went against this trade needs margin for what it no longer closes: only the exchange knows how much.
   const shifts = !sweeps && waits.some((o) => opposes(o, position.side));
   const last = whole && f.positions.every((one) => one === position || (dec(one.size) ?? ZERO) === ZERO);
-  const [used, waiting] = [dec(now.marginUsed), kept(f)];
+  const [used, waiting, behind] = [asideBefore(f), kept(f), dec(f.summary?.usedMargin)];
   const left = used === null || gone === null || waiting === null ? null : once(used, gone, waiting, last);
   const frees = freesIn(f, shifts || comesBack === null || back === null ? null : add(comesBack, back), position.marginMode);
+  const sums = { equity: change === null ? null : more(now.equity, str(change)), free: freeAfter([frees]) };
+  const behindThen = behind === null || gone === null ? null : sub(behind, gone);
   return {
     after: {
-      equity: change === null ? null : more(now.equity, str(change)),
-      free: freeAfter([frees]),
-      marginUsed: shifts || left === null ? null : less(str(left), swept),
+      ...sums,
+      marginUsed: shifts || left === null || back === null ? null : asideAt(sub(left, back), sums, behindThen, f),
       ...partly(f),
     },
     frees,

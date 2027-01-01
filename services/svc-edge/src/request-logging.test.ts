@@ -137,11 +137,22 @@ describe('svc-edge request logging', () => {
       '/api/people-pay/v1/links/…',
       '/api/v1/venue/orders/open',
     ]);
-    expect(JSON.stringify(lines)).toContain('/api/v1/venue/orders/open?coin=BTC');
+    expect(JSON.stringify(lines)).toContain('/api/v1/venue/orders/open?coin=…');
     // Only words that this door knows are shown, whatever somebody puts there.
     expect(loggedPath('/api/people-pay/v1/links/abc/take-back')).toBe('/api/people-pay/v1/links/…/take-back');
     expect(loggedPath('/api/people-pay/v1/links/sign/abc/def')).toBe('/api/people-pay/v1/links/…/…/…');
     expect(loggedPath('/api/people-pay/nina')).toBe('/api/people-pay/…');
     expect(loggedPath('/api/%70eople-pay/v1/people/nina')).not.toContain('nina');
+  });
+
+  // Catches: an email address, a code or a whole tRPC input in the address of a call, readable by whoever can read our logs.
+  it('says which fields an address carried and never what stood in them', () => {
+    expect(loggedPath('/api/x/trpc/a.b,c.d?batch=1&input=%7B%22email%22%3A%22secret%40x.io%22%7D')).toBe(
+      '/api/x/trpc/a.b,c.d?batch=…&input=…',
+    );
+    expect(loggedPath('/api/x?secret%40x.io')).toBe('/api/x?…');
+    expect(loggedPath('/api/x?token=a?b=secret&c')).toBe('/api/x?token=…&c=…');
+    expect(loggedPath('/%zz?code=secret')).not.toContain('secret');
+    expect(loggedPath('/api/v1/venue/orders/open')).toBe('/api/v1/venue/orders/open');
   });
 });

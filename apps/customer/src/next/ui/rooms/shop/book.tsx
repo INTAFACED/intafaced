@@ -67,14 +67,17 @@ function Open({ engine, book, again }: { engine: ShopPart; book: Book; again(): 
     { busy, bad, run } = useOne(),
     // One number until the day is closed, so a second press after a lost answer closes the same one.
     [id, next] = useState(() => crypto.randomUUID()),
-    empty = open.sales === '0' && open.back === '0' && (open.guests ?? '0') === '0';
+    empty = open.sales === '0' && open.back === '0' && (open.guests ?? '0') === '0',
+    // Right after closing, a big "Rp 0" reads like a loss. So the day that was just closed stays until something new comes in.
+    closed = empty && gaps?.length === 0 ? book.days[0] : undefined,
+    day = closed ?? open;
   return (
     <>
       <header>
-        <h2>{book.days.length ? 'Since you last closed' : 'Not closed yet'}</h2>
-        <Sum>{signed(open.net)}</Sum>
+        <h2>{closed ? `Day ${closed.no}, closed` : book.days.length ? 'Since you last closed' : 'Not closed yet'}</h2>
+        <Sum>{signed(day.net)}</Sum>
       </header>
-      <Lines day={open} />
+      <Lines day={day} />
       {gaps === null ? (
         <p role="status">
           The payment partner doesn’t answer right now, so nobody can check this. Keep the book open to retry automatically.

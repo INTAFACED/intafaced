@@ -369,6 +369,25 @@ describe('the own rules of somebody whose desk is closed', { timeout: 60_000 }, 
     expect(await door.storedByPrefix(kit.principal, 'own-rule-cancel:')).toHaveLength(1);
   });
 
+  // Catches: the twentieth order of somebody that waits for nineteen answers, a stop taken with them, and an order that stays because its batch got lost.
+  it("takes all of somebody's waiting orders back in one action, also after a lost answer", async () => {
+    allow();
+    await trading();
+    for (const n of [1, 2, 3]) await place(`order:watch:more-${n}`, { price: a(String(1900 + n)) });
+    holds = [{ userId: kit.principal.userId, owner: kit.owner, until: new Date(kit.clock + 3_600_000) }];
+    const before = kit.sends;
+    await later();
+    expect([kit.sends - before, await waits()]).toEqual([1, STAYS]);
+    for (const n of [4, 5]) await place(`order:watch:more-${n}`, { price: a(String(1900 + n)) });
+    kit.wire = 'never arrives';
+    await later();
+    kit.wire = 'through';
+    await later();
+    await later();
+    expect(await waits()).toEqual(STAYS);
+    expect(await door.storedByPrefix(kit.principal, 'own-rule-cancels:')).toHaveLength(2);
+  });
+
   // Catches: an order that still waits after every cancel was refused, and a person away who never hears of it. Or hears it every minute.
   it('tells them which order still stands once the exchange takes no cancel, and says it once', async () => {
     allow();

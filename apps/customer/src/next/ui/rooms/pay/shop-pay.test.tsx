@@ -7,6 +7,7 @@ import type { Known, Plug } from '../../../plug.ts';
 import type { MoneyProblem, Move } from '../../../plug/money.ts';
 import type { BankOrder, BankPart, TillShop } from '../../../plug/rooms/bank.ts';
 import type { PayPart, ShopCode } from '../../../plug/rooms/pay.ts';
+import type { SafeMoneyStatus } from '../../../plug/safe-money.ts';
 import { HouseIs } from '../../columns/kit.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { ShopPay, scan } from './shop-pay.tsx';
@@ -95,6 +96,8 @@ it('says the price, the rate and the rounding before the hold, and looks a lost 
   expect(page.to).toHaveBeenCalledWith(`shop/${sent.id}`);
   page.end();
 });
+const safe = (target: string | null, shortfall: string | null) =>
+  partial<SafeMoneyStatus>({ configured: target !== null, target, shortfall, unknownReason: null });
 /** Trading has dollars, and a move from there costs a dollar. */
 function trading(most: string | null = '10000', problems: readonly Partial<MoneyProblem>[] = []) {
   const first: Known<Move[]> = { is: 'known', at: 1, value: [] },
@@ -156,6 +159,91 @@ it('shows somebody without money in Spending the whole bill, and brings just wha
   expect(page.holds()!.disabled).toBe(false);
   expect(page.holds()!.textContent).toBe('Hold to pay $2.43');
   page.end();
+});
+// Catches: two moves for one bill, a second fee with them, and money offered that open trades or safe money need.
+it('offers $50 in the same move, and nothing more once either of the two was sent', async () => {
+  scan('a small bill');
+  // Every move out of Trading comes with a notice like this one. It is no reason against either amount.
+  const { money, turn } = trading('10000', [{ words: 'It leaves the exchange.', weight: 'warns' }]),
+    short = async (payee: string, minor: string) => {
+      const price = await quote(payee, minor);
+      return { ...price, preview: { ...price.preview!, missing: '243' } };
+    };
+  let answer: () => ReturnType<BankPart['quote']> = () => short('p', '45000');
+  const mayLeave = vi.fn(() => true),
+    watch = vi.fn(() => () => undefined),
+    page = await draw({ shop: async () => shop, quote: () => answer() }, undefined, {
+      money,
+      spend: partial<NonNullable<Plug['spend']>>({ mayLeave, trading: { read: () => ({ is: 'loading' }), watch } }),
+      safeMoney: partial<NonNullable<Plug['safeMoney']>>({ status: still({ is: 'known', at: 1, value: safe('200', '30') }) }),
+    });
+  expect(page.text()).toContain(
+    'Each includes the same $1.00 fee. With $50, $51.00 leaves Trading and $47.57 stays in Spending after this bill.',
+  );
+  // What safe money still lacks has to be free beside it.
+  expect(mayLeave).toHaveBeenLastCalledWith('81');
+  // Nothing of it is read as long as nobody listens, and then the offer would never come.
+  expect(watch).toHaveBeenCalled();
+  // Each opens a review of its own in the same place. Neither sends anything here.
+  await act(async () => page.press('Bring $50 to Spending'));
+  expect(page.bring).toHaveBeenLastCalledWith({ k: 'shift', from: 'trading', to: 'spending', amount: '51' });
+  await act(async () => page.press('Move $3.43 from Trading'));
+  expect(page.bring).toHaveBeenLastCalledWith({ k: 'shift', from: 'trading', to: 'spending', amount: '3.43' });
+  const gone = (): void => {
+    expect(page.text()).not.toContain('Bring $50');
+    expect(page.text()).not.toContain('Move $3.43');
+  };
+  for (const state of ['needs you', 'moving', 'asking'] as const) {
+    await turn([{ id: 'm', from: { where: 'trading' }, to: { where: 'spending' }, state, arrives: '50' } as Partial<Move>]);
+    gone();
+    expect(page.text()).toContain('View transfer');
+  }
+  // It landed, and the bill still stands there as it was read before: what it lacked then is offered to nobody again.
+  let tell: (price: Awaited<ReturnType<BankPart['quote']>>) => void = () => undefined;
+  answer = () => new Promise((done) => (tell = done));
+  await turn([{ id: 'm', from: { where: 'trading' }, to: { where: 'spending' }, state: 'arrived', arrives: '50' } as Partial<Move>]);
+  gone();
+  expect(page.text()).toContain('Checking the bill…');
+  expect(page.text()).not.toContain('short');
+  const price = await quote('p', '45000');
+  await act(async () => tell(price));
+  expect(page.holds()!.textContent).toBe('Hold to pay $2.43');
+  page.end();
+});
+it('offers only the exact amount where more isn’t free, or nobody can say so', async () => {
+  const may = partial<NonNullable<Plug['spend']>>({ mayLeave: () => true, trading: still({ is: 'loading' }) }),
+    safeIs = (status: NonNullable<Plug['safeMoney']>['status']) => partial<NonNullable<Plug['safeMoney']>>({ status });
+  for (const [name, more, missing] of [
+    [
+      'open trades need it',
+      { spend: partial<NonNullable<Plug['spend']>>({ mayLeave: () => false, trading: still({ is: 'loading' }) }) },
+      '243',
+    ],
+    ['nobody knows what open trades need', {}, '243'],
+    ['safe money isn’t read', { spend: may, safeMoney: safeIs(still({ is: 'loading' })) }, '243'],
+    [
+      'what safe money lacks isn’t known',
+      { spend: may, safeMoney: safeIs(still({ is: 'known', at: 1, value: safe('200', null) })) },
+      '243',
+    ],
+    ['the bill is no small one', { spend: may }, '2501'],
+  ] as const) {
+    scan(name);
+    const page = await draw(
+      {
+        shop: async () => shop,
+        quote: async (payee, minor) => {
+          const price = await quote(payee, minor);
+          return { ...price, preview: { ...price.preview!, missing } };
+        },
+      },
+      undefined,
+      { money: trading().money, ...more },
+    );
+    expect(page.text(), name).toMatch(/Move \$[\d.]+ from Trading/);
+    expect(page.text(), name).not.toContain('$50');
+    page.end();
+  }
 });
 it('offers no other way while it is still reading what Trading has', async () => {
   scan('a code while Trading is read');

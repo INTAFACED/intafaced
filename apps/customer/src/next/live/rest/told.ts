@@ -23,7 +23,7 @@ import { coinOf, shown } from '../orders/words';
 import { inCents } from './fees';
 import { find } from './help';
 import { isAbove, isBare, isUnderWay, valueOf, type ToldReads } from './reads';
-import { spanOf, type Span } from './when';
+import { spanOf, type Span } from '../../base/when';
 
 type Line = Told['lines'][number];
 const HOUR = 3_600_000;
