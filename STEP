@@ -1,4 +1,12 @@
 const p = globalThis.shop.page;
-for (let i = 0; i < 30; i++) { const now = await kit.squash(p.locator('main')); if (/Refund/.test(now) && !/You can refund this in/.test(now)) break; await kit.wait(1500); }
-print(await kit.squash(p.locator('main')));
-print(await kit.pressable(p));
+const hold = p.getByRole('button', { name: /Hold to refund \$9.40/ });
+const box = await hold.boundingBox();
+await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+await p.mouse.down(); await kit.wait(2500); await p.mouse.up();
+for (let i = 0; i < 20; i++) { await kit.wait(1500); const now = await kit.squash(p.locator('main')); if (/Refunded/.test(now)) break; }
+print('shop', await kit.squash(p.locator('main'))); print(await globalThis.shop.snap('shop-refunded'));
+await page.goto('/my/card'); await kit.wait(5000);
+const more = page.getByRole('region', { name: 'More cards', exact: true });
+await more.getByRole('button', { name: /Concert tickets/ }).click(); await kit.wait(500);
+print('card', await kit.squash(more)); print(await t.snap('card-refunded'));
+await page.goto('/money'); await kit.wait(4000); print('money', (await kit.squash(page.locator('main'))).slice(0, 700));
