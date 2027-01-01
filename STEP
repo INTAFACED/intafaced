@@ -1,1 +1,2 @@
-return [String(kit.another).slice(0,900), String(kit.freshTester).slice(0,400), String(kit.nameHere||'').slice(0,300)];
+globalThis.s = await kit.another('laptop', 'second');
+return { who: s.who.handle };
