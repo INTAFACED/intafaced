@@ -1,8 +1,11 @@
 import {
   BANK_PAY_TILL,
   BANK_PAY_TILL_BOOK,
+  BANK_PAY_TILL_CASH,
   BANK_PAY_TILL_CLOSE,
+  BANK_PAY_TILL_COUNT,
   BANK_PAY_TILL_DAYS,
+  BANK_PAY_TILL_DRAWER,
   BANK_PAY_TILL_ENTER,
   BANK_PAY_TILL_FIRE,
   BANK_PAY_TILL_GUESTS,
@@ -14,9 +17,29 @@ import {
   BANK_PAY_TILL_SHOP,
   BANK_PAY_TILL_VOID,
 } from '@intafaced/contracts/bank-pay-procedures';
-import type { ShopPart } from '../../../plug/rooms/shop.ts';
+import type { CashKept, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
+import { keeper } from '../../kept.ts';
 import type { CheckoutDeps } from '../checkout-deps.ts';
 
+/** Why the shop's service won't write a cash sale down, however often it is asked. Anything else may have been written down, so it is asked again. */
+const NO_CASH: Readonly<Record<string, string>> = {
+  'bank.till_drawer': 'The drawer isn’t open. Open it first.',
+  'bank.till_split_over': 'That is more than what is left of this bill.',
+  'bank.validation_failed': 'This sale can’t be written down like this.',
+};
+const SHIFT_OVER = 'Your shift is over. Open your link again and type your PIN.';
+const ANSWER_MS = 2_500;
+type InCash = Pick<ShopSale, 'id' | 'minor' | 'what' | 'by' | 'split' | 'refunded' | 'refunds'> & { atMs: string; given: string };
+/** A sale in cash has no code, and nothing of it ever arrives: it is there as soon as somebody wrote it down. */
+const inCash = ({ atMs, given, ...one }: InCash): ShopSale => ({
+  ...one,
+  code: '',
+  madeMs: atMs,
+  arrivedMs: atMs,
+  receipt: null,
+  closed: false,
+  cash: { given },
+});
 /** Selling for rupiah. What comes in is the bank's to say, and nothing here knows what a customer paid with. */
 export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>): ShopPart {
   /** An answer that comes after somebody else has signed in is thrown away. */
@@ -27,8 +50,36 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
     return said;
   }
   const isFrozen = (code?: string): boolean => code === 'bank.account_frozen_self' || code === 'bank.security_locked';
+  const kept = keeper(userId, { visitor: false })<readonly CashKept[]>('shop-cash', []),
+    now = (): readonly CashKept[] => {
+      kept.look();
+      const is = kept.read();
+      return is.is === 'known' ? is.value : [];
+    },
+    /** False: this browser keeps nothing, so only the shop's answer makes it safe. */
+    change = (id: string, to: (one: CashKept) => CashKept | null): boolean =>
+      kept.set(now().flatMap((one) => (one.id === id ? (to(one) ?? []) : one)));
+  /** What became of it: in the book, refused, or nobody knows yet. */
+  async function write({ atMs: _at, doneMs: _done, why: _why, ...sale }: CashKept): Promise<{ why: string } | 'in' | 'unknown'> {
+    const said = await asMe(() => api().call(BANK_PAY_TILL_CASH, sale));
+    if (said.ok) {
+      change(sale.id, (one) => ({ ...one, doneMs: Date.now(), why: undefined }));
+      return 'in';
+    }
+    const why = said.code ? NO_CASH[said.code] : undefined;
+    return why ? { why } : 'unknown';
+  }
+  /** Whatever still waits goes out again, and a refusal stays until somebody has read it. */
+  async function goOut(): Promise<void> {
+    for (const one of now()) {
+      if (one.doneMs || one.why) continue;
+      const said = await write(one);
+      if (typeof said === 'object') change(one.id, (was) => ({ ...was, why: said.why }));
+    }
+  }
   return {
     owner: userId,
+    kept,
     async open(shop) {
       const open = await asMe(() => api().call(BANK_PAY_TILL_SHOP, shop));
       if (open.ok) return;
@@ -45,6 +96,36 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
     async cancel(id) {
       const off = await asMe(() => api().call(BANK_PAY_TILL_VOID, { id }));
       if (!off.ok) throw new Error('Not cancelled yet, so it can still be paid. Press again.');
+      return { paid: off.data.arrivedMs !== null };
+    },
+    async openDrawer(drawer) {
+      const open = await asMe(() => api().call(BANK_PAY_TILL_DRAWER, drawer));
+      if (open.ok) return;
+      if (open.code === 'bank.till_shift_over') throw new Error(SHIFT_OVER);
+      throw new Error(open.code === 'bank.till_drawer' ? 'The drawer is open already.' : 'Not open yet. Press again: it opens once.');
+    },
+    async takeCash(sale) {
+      const one: CashKept = { ...sale, atMs: String(Date.now()) },
+        safe = kept.set([...now().filter(({ id }) => id !== one.id), one]),
+        answer = write(one).catch(() => 'unknown' as const),
+        said = await (safe ? Promise.race([answer, new Promise<'unknown'>((on) => setTimeout(() => on('unknown'), ANSWER_MS))]) : answer);
+      if (typeof said === 'object') {
+        change(one.id, () => null);
+        throw new Error(said.why);
+      }
+      if (said === 'unknown' && !safe)
+        throw new Error('No answer yet, and this browser can’t keep the sale. Press again: it stays one sale.');
+    },
+    async settle(id, how) {
+      change(id, (one) => (how === 'again' ? { ...one, why: undefined } : null));
+      await goOut();
+    },
+    async count(count) {
+      const said = await asMe(() => api().call(BANK_PAY_TILL_COUNT, count));
+      if (said.ok) return said.data.fits;
+      if (said.code === 'bank.till_shift_over') throw new Error(SHIFT_OVER);
+      if (said.code === 'bank.till_cash_moved') throw new Error('Cash went in or out while you counted. Count again.');
+      throw new Error(said.code === 'bank.till_drawer' ? 'The drawer is closed already.' : 'Not counted yet. Press again: it counts once.');
     },
     async giveBack(refund) {
       const back = await asMe(() => api().call(BANK_PAY_TILL_REFUND, refund));
@@ -70,9 +151,11 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
       if (!read.ok) throw new Error('The book can’t be read right now.');
       return read.data;
     },
-    async closeDay(id) {
-      const done = await asMe(() => api().call(BANK_PAY_TILL_CLOSE, { id }));
+    async closeDay(id, drawer) {
+      const done = await asMe(() => api().call(BANK_PAY_TILL_CLOSE, { id, ...drawer }));
       if (done.ok) return done.data;
+      if (done.code === 'bank.till_cash_moved') throw new Error('Cash went in or out while you counted. Count again.');
+      if (done.code === 'bank.till_drawer') throw new Error('Count the cash in the drawer first.');
       throw new Error(done.code === 'bank.till_day_open' && done.message ? done.message : 'Not closed yet. Press again: it stays one day.');
     },
     async file(of, shop) {
@@ -112,8 +195,15 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
       if (!off.ok) throw new Error('You’re still at the till. Press again.');
     },
     async day() {
+      const from = Date.now();
+      void goOut().catch(() => undefined);
       const read = await asMe(() => api().call(BANK_PAY_TILL_SALES, undefined));
-      if (read.ok) return read.data;
+      if (read.ok) {
+        const { cash, ...day } = read.data;
+        // What the shop had written down before this was asked stands in its own list from now on.
+        if (now().some((one) => one.doneMs && one.doneMs < from)) kept.set(now().filter((one) => !one.doneMs || one.doneMs >= from));
+        return { ...day, sales: [...day.sales, ...(cash ?? []).map(inCash)].sort((a, b) => Number(b.madeMs) - Number(a.madeMs)) };
+      }
       if (read.code === 'NOT_IMPLEMENTED') return null;
       throw new Error('The shop can’t be read right now.');
     },
