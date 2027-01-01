@@ -1,4 +1,4 @@
-await page.getByRole('textbox',{name:'You pay $'}).fill('2000'); await page.waitForTimeout(1500);
-print(JSON.stringify(await kit.pressable(page)).slice(-300));
-await page.getByRole('button',{name:/^(Buy|Review)/}).last().click(); await page.waitForTimeout(3000);
-print((await page.getByRole('dialog').last().innerText()).slice(-700)); print(JSON.stringify(await kit.pressable(page)));
+await page.getByRole('button',{name:'Hold to buy BTC'}).click({delay:2000}); await page.waitForTimeout(8000);
+await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
+await t.ask('borrow'); await page.waitForTimeout(2000);
+await t.snap('ask-borrow'); print(JSON.stringify(await kit.pressable(page)).slice(0,900));
