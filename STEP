@@ -1,7 +1,9 @@
-await page.getByRole('button',{name:'Market',exact:true}).filter({visible:true}).first().click();
+const click = async (txt)=>page.getByText(txt,{exact:true}).filter({visible:true}).first().click();
+await click('Market');
 await page.getByText('Spread over time').filter({visible:true}).first().click();
-await page.getByRole('textbox',{name:/Size/}).filter({visible:true}).first().fill('800');
+await page.locator('input:visible[inputmode]').first().fill('800');
 await t.snap('l-ticket-spread');
+print(await page.locator('.ticket:visible, form:visible').allInnerTexts().then(a=>a.join('\n').slice(0,900)));
 const b = page.getByRole('button',{name:/^Review/}).filter({visible:true}).last();
 print(await b.innerText()); await b.click();
 await page.getByRole('dialog').last().waitFor();
