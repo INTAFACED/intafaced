@@ -1,11 +1,4 @@
 const out={};
-await t.long('BTC',500,{stop:46000,target:55000,leverage:3}).catch(e=>out.l=String(e).slice(0,300));
-await page.goto(new URL('/trade/futures?layout=pro',page.url()).href); await page.waitForTimeout(6000);
-await page.getByRole('radio',{name:/stop entry/i}).or(page.getByRole('button',{name:/stop entry/i})).or(page.getByRole('tab',{name:/stop entry/i})).first().click({timeout:5000}); await page.waitForTimeout(800);
-await page.getByLabel('Trigger price').first().fill('50000'); await page.getByLabel('Size',{exact:true}).first().fill('500'); await page.getByLabel('Stop loss price').first().fill('47000'); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Allow stops'}).first().click({timeout:4000}).catch(()=>{}); await page.waitForTimeout(3000);
-await page.locator('button:visible',{hasText:/^Review/}).first().click({timeout:6000}).catch(e=>out.e=String(e).slice(0,300)); await page.waitForTimeout(2500); await t.snap('stop-entry');
-const a=(await page.locator('body').innerText()); out.t=a.slice(a.lastIndexOf('Review · ')); 
-const p=await home('phone'); const q=p.page; await q.goto(new URL('/home',page.url()).href); await q.waitForTimeout(4000); out.ph=(await q.locator('button:visible').allInnerTexts()).slice(0,40);
-await q.getByText('Bitcoin',{exact:true}).or(q.getByText('BTC3×')).first().click({timeout:4000}).catch(e=>out.pe=String(e).slice(0,100)); await q.waitForTimeout(2500); await p.snap('coin'); out.coin=(await q.locator('body').innerText()).slice(-1200);
+await page.goto(new URL('/uc/account',page.url()).href); await page.waitForTimeout(4000); await page.getByText('Keys and your AI',{exact:true}).first().click({timeout:4000}).catch(()=>{}); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/Your AI/}).last().click({timeout:4000}).catch(e=>out.a=String(e).slice(0,200)); await page.waitForTimeout(3500); await t.snap('your-ai'); out.url=page.url(); out.ai=(await page.locator('body').innerText()).slice(-2600);
 return out;
