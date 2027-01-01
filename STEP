@@ -1,8 +1,2 @@
 const body = async () => (await page.locator('body').innerText()).replace(/\s+/g,' ');
-const box = page.getByRole('textbox', { name: /Paste the code/ });
-await box.fill('00020101021151440014ID.CO.QRIS.WWW0215ID00000000000020303UMI5204581453033605802ID5920Simulated Warung Dua6004Ubud63042934'); await page.waitForTimeout(500);
-await box.press('Enter'); await page.waitForTimeout(2500);
-const go = page.getByRole('button', { name: /^(Continue|Open|Read|Next|Use)/ }).filter({visible:true}); if (await go.count()) { await go.last().click(); await page.waitForTimeout(2500); }
-print((await body()).slice(60, 700));
-await page.locator('main, [role=main], body').first().getByRole('textbox').filter({ visible: true }).first().fill('500000', { timeout: 3000 }).catch(e=>print('no amount')); await page.waitForTimeout(5000);
-print((await body()).slice(60, 1500)); await t.snap('loan-offer');
+print((await body()).slice(60, 900));
