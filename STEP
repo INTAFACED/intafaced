@@ -1,2 +1,3 @@
-const lap=await open('laptop'); t=lap;
-return [typeof lap.user, lap.user && Object.keys(lap.user).join(','), Object.keys(globalThis.other||{}).length];
+const o=globalThis.other; const k=(x)=>x&&typeof x==='object'?Object.keys(x).join(','):typeof x;
+const lap=await open('laptop');
+return ['other.user: '+k(o.user), 'other.who: '+k(o.who), 'lap.book: '+k(lap.book), 'lap.keep: '+k(lap.keep), 'kit.signIn params: '+String(kit.signIn).slice(0,120), 'signUp: '+String(kit.signUp).slice(0,120)];
