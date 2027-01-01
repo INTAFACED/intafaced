@@ -1,7 +1,10 @@
-const add = () => page.getByRole('button', { name: /Add take profit|Another target|Add target/ }).click();
-await page.getByRole('textbox', { name: /Sell when/ }).first().fill('54000');
-await add(); await t.draws(10); await add(); await t.draws(10);
+await page.getByRole('button', { name: 'Remove take profit 2' }).click(); await t.draws(10);
 const vals = async () => (await page.getByRole('textbox').evaluateAll(els => els.map(e => e.value)));
+const two = await vals();
+await page.getByRole('button', { name: '+ Add take profit' }).click(); await t.draws(10);
 const three = await vals();
-await t.snap('l-tp3');
-return [three, (await kit.pressable(page)).slice(0,1800)];
+await t.snap('l-tp-readd');
+const dis = await page.getByRole('button', { name: /^Review/ }).isDisabled();
+await page.getByRole('button', { name: /^Review/ }).click(); await t.draws(20);
+await t.snap('l-tp-review');
+return [two, three, 'reviewDisabled ' + dis, (await page.locator('[role=dialog]').last().innerText().catch(()=>page.locator('body').innerText())).slice(0,900), (await kit.pressable(page)).slice(-500)];
