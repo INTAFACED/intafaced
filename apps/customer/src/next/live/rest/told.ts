@@ -13,12 +13,13 @@ import { isOld, oldSince, readAt } from '../../base/old';
 import { noStopStatus, stopNoun } from '../../base/stop-words';
 import { placeOf } from '../../base/total';
 import { compare, dec, ratio, roundScaled, SCALE, str, sub, sumOf, times, toFixedString, ZERO } from '../../../data/decimal';
+import { nearest, noBetter, usd as inDollars } from '../../base/cents.ts';
 import { nearestStep } from '../../../features/trade/screen/futures/ticket-size';
 import { chartValue } from '../../../shared/chart-value';
 import { dayDate, weekdayShort } from '../../../shared/time';
 import type { Dec, Draft, Live, Order, Position, Time } from '../../plug';
 import type { Told, Topic } from '../../plug/rest';
-import { cents, coinOf, shown } from '../orders/words';
+import { coinOf, shown } from '../orders/words';
 import { inCents } from './fees';
 import { find } from './help';
 import { isAbove, isBare, isUnderWay, valueOf, type ToldReads } from './reads';
@@ -34,9 +35,8 @@ const MONEY = { words: 'Open Money', to: 'money' } as const;
 
 const scaled = (amount: Dec | null | undefined) => dec(amount) ?? ZERO;
 /** What was paid or made is told to the nearest cent, in a title and in its lines, as every other screen writes the same sum. */
-const cent = (amount: Dec): Dec => str(roundScaled(scaled(amount), 2));
-const was = (amount: Dec): string => usd(cent(amount));
-const usd = (amount: Dec): string => (scaled(amount) < ZERO ? `−$${cents(amount).slice(1)}` : `$${cents(amount)}`);
+const was = (amount: Dec): string => usd(nearest(amount));
+const usd = (amount: Dec): string => inDollars(noBetter(amount));
 const total = (amounts: readonly Dec[]): Dec => str(sumOf(amounts.map(scaled)));
 const share = (amount: Dec): string => `${toFixedString(roundScaled(times(scaled(amount), 100n * SCALE), 1), 1)}%`;
 const day = (at: Time, long = false): string => (long ? `${weekdayShort(at)} ${dayDate(at)}` : dayDate(at));
@@ -49,7 +49,7 @@ const lastRead = (reads: ToldReads, ...of: readonly (Live<unknown> | undefined)[
 /** An open trade with what it makes. Read before, it may have ended since, and it makes something else now. */
 const openLine = (one: Position, isOld: boolean): Line => ({
   words: `${coinOf(one.market)} ${one.side}, ${isOld ? 'open when last read' : 'still open'}`,
-  amount: cent(one.profit),
+  amount: nearest(one.profit),
 });
 
 type Kind = 'blocked' | 'moves' | 'leave' | 'refused' | 'liquidation' | 'stop' | 'funding' | 'fees' | 'did';
@@ -138,7 +138,7 @@ function leave(reads: ToldReads, topic: Topic | null): Told | null {
   const now = valueOf(reads.account);
   if (!now || now.equity === null || now.unread?.includes('withdrawable')) return null;
   // what can leave is never said higher than it is, and what is held is the rest of the sum as it is written
-  const [worth, may] = [cent(now.equity), str(roundScaled(scaled(now.withdrawable), 2, 'down'))];
+  const [worth, may] = [nearest(now.equity), noBetter(now.withdrawable ?? '0')];
   const held = str(sub(scaled(worth), scaled(may)));
   const at = oldSince(reads.account);
   const lines: Line[] = [
@@ -304,7 +304,7 @@ function costs(reads: ToldReads, topic: Topic | null, kind: 'fees' | 'funding', 
     : kind === 'fees'
       ? `${was(fees)} in fees ${span.words}`
       : `${was(funding)} in funding ${span.words}`;
-  const lines = [...(kinds.length > 0 ? kinds : [{ words: 'Fees', amount: '0' }]), { words: 'Funding', amount: cent(funding) }];
+  const lines = [...(kinds.length > 0 ? kinds : [{ words: 'Fees', amount: '0' }]), { words: 'Funding', amount: nearest(funding) }];
   return { title, lines, go: DESK, topic, about: NOTHING };
 }
 
@@ -373,7 +373,7 @@ function closed(reads: ToldReads, span: Span, asked: string): Told | null {
     ...(days.length > 1 ? { days } : {}),
     lines: [
       ...notKnown,
-      ...says.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, ${day(one.closedAt, true)}`, amount: cent(one.result) })),
+      ...says.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, ${day(one.closedAt, true)}`, amount: nearest(one.result) })),
     ],
     everyCoin: true,
     ended,
@@ -391,7 +391,7 @@ function today(reads: ToldReads): Told | null {
   const sum = madeSince(reads.day.read(), account && placeOf(account));
   const worst = [...open].sort((a, b) => compare(scaled(a.profit), scaled(b.profit))).slice(0, 4);
   const lines = worst.map((one) =>
-    isOld(reads.positions) ? openLine(one, true) : { words: `${coinOf(one.market)} ${one.side}, open`, amount: cent(one.profit) },
+    isOld(reads.positions) ? openLine(one, true) : { words: `${coinOf(one.market)} ${one.side}, open`, amount: nearest(one.profit) },
   );
   const when = lastRead(reads, reads.positions, reads.account);
   const missed = missedIn(now);

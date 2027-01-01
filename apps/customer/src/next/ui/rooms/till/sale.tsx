@@ -1,6 +1,7 @@
+import { noBetter } from '../../../base/cents.ts';
 import { clockTime as clock } from '../../../../shared/time.ts';
 import { useCallback, useState, type JSX, type ReactNode } from 'react';
-import { cmp, plain, round } from '../../../base/dec.ts';
+import { cmp, plain } from '../../../base/dec.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { useLive, useNow } from '../../../base/use-live.ts';
 import type { Came, Page, Payment } from '../../../plug/rooms/get-paid.ts';
@@ -259,7 +260,7 @@ function Left({ plug, byCard }: { plug: Plug; byCard: boolean }): JSX.Element | 
   const pocket = useKnown(plug.spend?.now)?.parts.find((one) => one.pocket === (byCard ? 'spending' : 'wallet'));
   return pocket?.amount ? (
     <p>
-      {byCard ? 'Spending has' : 'Your wallet has'} {cash(round(pocket.amount, 2, 'floor'))} now
+      {byCard ? 'Spending has' : 'Your wallet has'} {cash(noBetter(pocket.amount))} now
     </p>
   ) : null;
 }

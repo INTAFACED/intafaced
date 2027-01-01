@@ -87,6 +87,25 @@ describe('freezes that came while the service was away', () => {
   });
 });
 
+// Catches: a stop on a coin that stays although it wasn't its owner who froze the account.
+it('tells the stops on coins since when their owner froze the account, and nothing of the kind when somebody else did', async () => {
+  const bus = new MemoryEventBus('svc-identity');
+  const asked: (Date | null)[] = [];
+  const consumers = {
+    liveRuns: null,
+    agentOrders: null,
+    ownAgentTrading: null,
+    venueSpotConditionals: { applySelfFreeze: async (_userId: string, since: Date | null) => void asked.push(since) },
+  };
+  await subscribeSelfFreeze(bus, consumers);
+  await subscribeSupportAccountFreeze(bus, consumers);
+  await subscribeStaffAccountFreeze(bus, consumers);
+  const payload = { userId: USER, freezeId: FREEZE, since: '2026-11-18T06:00:00.000Z' };
+  for (const word of ['selfFreezeApplied', 'supportAccountFrozen', 'staffAccountFrozen'] as const)
+    await bus.publish(word, payload, { idempotencyKey: `${word}:${FREEZE}` });
+  expect(asked).toEqual([new Date(payload.since), null, null]);
+});
+
 describe("the owner's own freeze event in svc-trade (J-wallet-13 #1)", () => {
   // Catches: the key both sign with is ended while the stops of open trades are still being handed to the exchange.
   it('coins that wait for a price, and the key of orders sent in parts, end after the stops of trades are handed over', async () => {
