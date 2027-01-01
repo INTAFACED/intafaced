@@ -1,9 +1,9 @@
 const text = async (n=1500) => (await page.locator('body').innerText()).slice(0,n);
 const buttons = async () => (await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,1500);
-await page.keyboard.press('Escape');
-await page.getByRole('button', { name: 'To an address', exact: true }).click();
+const s0 = await text(20000);
+await page.getByPlaceholder('0x…').fill('0x000000000000000000000000000000000000dEaD');
 await page.waitForTimeout(1500);
-const s = await text(6000);
-await t.snap('l-toaddr');
-const inputs = await page.locator('input,select').evaluateAll(els => els.filter(e=>e.offsetParent).map(e => e.tagName + ' ' + (e.placeholder||'') + ' ' + (e.getAttribute('aria-label')||'')));
-return s.slice(s.indexOf('Withdraw'), s.indexOf('Between you')) + '\n---\n' + await buttons() + '\n' + inputs.join('; ');
+await t.snap('l-toaddr2');
+const a = await text(20000);
+const i = a.indexOf('To an address'); 
+return a.slice(Math.max(0,a.indexOf('Save it as a file')), a.indexOf('Between you and')) + '\n---\n' + (await buttons()).slice(-400);
