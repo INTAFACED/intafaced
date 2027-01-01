@@ -1,3 +1,3 @@
-await page.getByRole('button',{name:'Let it trade',exact:true}).click(); await page.waitForTimeout(6000)
-await t.snap('lab-sign'); const body = await page.locator('body').innerText()
-return body.split('How much it can hurt')[0].slice(-600) + '\n' + await kit.pressable(page)
+await t.snap('lab-running')
+await page.getByRole('button',{name:'Stop it',exact:true}).click(); await page.waitForTimeout(3000); await t.snap('lab-stop-ask')
+return await kit.pressable(page)
