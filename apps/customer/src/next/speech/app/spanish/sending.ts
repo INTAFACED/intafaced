@@ -594,7 +594,7 @@ export default {
   'Trading withdrawable cash is unreadable.': 'El efectivo que se puede retirar de trading no se puede leer.',
   'Open orders margin hold is unreadable.': 'El margen retenido por las órdenes abiertas no se puede leer.',
   'Cash reserve is unreadable.': 'La reserva de efectivo no se puede leer.',
-  'Safe outside cash is unreadable.': 'El dinero seguro fuera de trading no se puede leer.',
+  'Safe outside cash is unreadable.': 'El dinero a salvo fuera de trading no se puede leer.',
   'Bill "{name}" has an unreadable due date.': 'La factura "{name}" tiene una fecha de vencimiento ilegible.',
   'Bill "{name}" has an unreadable amount.': 'La factura "{name}" tiene un importe ilegible.',
   'Limit price is missing or invalid.': 'Falta el precio límite o no es válido.',
