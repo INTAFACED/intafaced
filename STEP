@@ -1,4 +1,6 @@
-await page.getByRole('button',{name:/^Do it/}).click(); await page.waitForTimeout(5000);
-await t.snap('m-wait-set');
-const b = await page.locator('body').innerText();
-return { head: b.slice(0,900), press: String(await kit.pressable(page)).slice(0,500) }
+const c = page.getByRole('button',{name:'Close',exact:true}).first(); if (await c.count()) await c.click().catch(()=>{});
+await page.waitForTimeout(800);
+const r = await say('Tell me when btc funding goes negative', 'm-funding-typed');
+const btn = page.getByRole('button',{name:/^Do it/}); let done=null;
+if (await btn.count()) { await btn.click(); await page.waitForTimeout(3500); await t.snap('m-funding-set'); done = (await page.locator('body').innerText()).slice(0,500); }
+return { typed: r.text.slice(0,500), done, press: String(await kit.pressable(page)).slice(0,400) }
