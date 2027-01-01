@@ -91,6 +91,7 @@ describe('what became of a transaction that was handed in', () => {
         Object.assign(keeperClient('http://127.0.0.1:1'), {
           request: async ({ method, params }: { method: string; params: readonly unknown[] }) => {
             const word = (n: number) => `0x${n.toString(16).padStart(64, '0')}`;
+            if (method === 'eth_chainId') return '0x14a34';
             if (method === 'eth_getTransactionReceipt') return { transactionHash: raw, status, blockNumber: '0x64', blockHash: word(100) };
             const height = Number(params[0]);
             return height > head
