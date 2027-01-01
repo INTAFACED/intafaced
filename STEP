@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","5","Ah, here is SOL, and Long, and a stop loss. Ignore the Hyperliquid box on top. Tap SOL."]);
+await globalThis.nc.do(print, ["press","220","699"]);
