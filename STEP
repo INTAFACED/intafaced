@@ -1,21 +1,13 @@
-const c = S.cashier, g = S.g1, rows = []; 
-await S.net(g, true); await S.pay0(g);
-const amounts = [35000, 85000, 120000, 48000, 212000, 67000, 95000, 30000, 154000, 76000];
-for (let i = 0; i < 10; i++) {
-  const r = { n: i + 1, rp: amounts[i] };
-  try {
-    const k = await S.code(c, amounts[i]); r.codeMs = k.ms; S.lastCode = k.code;
-    if (i === 0) await c.snap('4-code');
-    r.guestReadsMs = await S.bill(g, k.code);
-    if (i === 0) await g.snap('4-guest-bill');
-    if (i === 5) await S.net(c, 'cut');
-    const h = await S.pay(g);
-    if (i === 5) { const gp = await S.paid(g); r.guestPaidMs = gp - h; await S.wait(12000); r.tillWhileCut = (await S.text(c)).slice(0, 500); await c.snap('5-till-cut'); await g.snap('5-guest-paid-till-cut'); const b = S.now(); await S.net(c, true); r.afterLineBackMs = (await S.got(c)) - b; await c.snap('5-till-back'); }
-    else { const [t, p] = await Promise.all([S.got(c), S.paid(g)]); r.tillMs = t - h; r.guestPaidMs = p - h; r.totalMs = t - k.at; if (i === 0) { await Promise.all([c.snap('6-received'), g.snap('6-paid')]); r.guestSays = await S.text(g); r.tillSays = await S.text(c); } }
-    r.rings = await c.page.evaluate(() => window.__rings.length);
-    await S.next(c);
-  } catch (e) { r.err = e.message.slice(0, 300); r.till = await S.text(c); r.guest = await S.text(g); rows.push(r); break; }
-  rows.push(r);
-}
-print(rows.map((r) => JSON.stringify(r)).join('\n'));
-print('LIST', await S.text(c));
+const c = S.cashier, o = S.owner, g = S.g1, r = {}; const P = (k, v) => { r[k] = v; print(k + ': ' + (typeof v === 'string' ? v : JSON.stringify(v))); };
+const tap = async (ph, n, x = true) => { await S.B(ph, n, x).click(); };
+// cash, too little first
+let a = S.now(); await S.amt(c).fill('85000'); await tap(c, 'Paid in cash'); await c.page.getByLabel(/^In the drawer now/).fill('500000'); await tap(c, 'Open the drawer'); await S.see(c.page.getByText('Customer gives')); P('drawerOpenMs', S.now() - a);
+a = S.now(); await c.page.getByLabel(/^Or another amount/).fill('50000'); await S.wait(300); await c.snap('7-cash-short'); P('short', (await S.text(c)).slice(0, 420)); P('shortCanPress', await S.B(c, 'Cash received').isEnabled());
+await S.B(c, /^Rp 100,000$/).click(); await S.wait(200); await tap(c, 'Cash received'); await S.see(c.page.getByRole('heading', { name: /in cash$/ })); P('cashMs', S.now() - a); await c.snap('7-cash-change'); P('cash', (await S.text(c)).slice(0, 300)); await S.next(c);
+// wrong amount, seen before it is paid
+await S.code(c, 850000); a = S.now(); await tap(c, 'Cancel this code'); await S.see(c.page.getByRole('heading', { name: 'Cancelled' })); P('cancelMs', S.now() - a); await S.next(c);
+// wrong amount, paid: what can the cashier do, and what does the owner get, who isn't there
+const w = await S.code(c, 185000); await S.bill(g, w.code); await S.pay(g); await S.got(c); await S.wait(1500); await c.snap('8-too-much-cashier'); P('wrongPaidCashier', (await S.text(c)).slice(0, 330)); P('cashierCanGiveBack', await S.B(c, 'Give money back').isVisible()); await S.next(c);
+// the owner at home: phone in the pocket, then opens the app
+await o.page.goto('/home'); await S.wait(5000); P('ownerHome', (await S.text(o)).slice(0, 500));
+a = S.now(); await o.page.goto('/my/shop'); await o.page.getByRole('button', { name: /185,000/ }).first().click(); await tap(o, 'Give money back'); await o.page.getByLabel(/^Give back in rupiah/).fill('100000'); await o.snap('9-owner-refund'); const h = await S.hold(o, /^Hold to give back/); await S.see(o.page.getByText(/100,000 given back/).first()); P('ownerRefundMs', { all: S.now() - a, afterHold: S.now() - h }); await o.snap('9-owner-refund-done'); P('ownerRefund', (await S.text(o)).slice(0, 360)); await S.next(o);
