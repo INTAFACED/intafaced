@@ -1,8 +1,2 @@
-// What the beta does for everybody it invites: their Spending lies at the test partner.
-const gates = await import(process.cwd()+'/tooling/scripts/local-test-gates.mjs'), fs = await import('node:fs');
-const secrets = JSON.parse(fs.readFileSync(gates.gatePaths().secrets,'utf8')), ctx = await gates.makeContext({log:()=>{}});
-const call = async (route, body) => { const raw=JSON.stringify(body); const r = await fetch(ctx.url('bank')+'/test-partner'+route,{method:'POST',headers:{'content-type':'application/json',...ctx.contracts.serviceAuthHeadersForBody('local-test-stack',ctx.secrets.internal,raw)},body:raw}); return r.status; };
-const users = gates.listAccountsAndTiers(secrets).users; let done=[];
-for (const u of users) done.push(await call('/set',{owner:u.id??u.userId,custody:'off'}) + '/' + await call('/fund',{owner:u.id??u.userId,fundId:'walk:v1',assetId:'USDC',amount:'50'}));
-print('people '+users.length+' '+done.join(' '));
-await page.goto('/money'); await page.waitForTimeout(6000); print((await page.evaluate(()=>(document.body.innerText.match(/Spending[^]{0,100}/)||[''])[0].replace(/\n/g,' '))));
+await page.setViewportSize({width:1440,height:900});
+print(await t.out(60).catch(e=>'out '+String(e).slice(0,200)));
