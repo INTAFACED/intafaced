@@ -28,7 +28,7 @@ import { quote } from './market';
 import { tradesInCents } from './money/cents';
 import { HOLE, holed, isDollar } from './money/past';
 import { liesApart } from './orders/aside';
-import { firedOf, orderFill } from './orders/guards';
+import { exitsOnceIn, firedOf, orderFill, waitsToEnter, type OwedExit } from './orders/guards';
 import { isVenueOrderStatus, type VenueOrderStatus } from './orders/order-status';
 import { trailOf } from './orders/trail';
 import { endedBy } from './orders/words';
@@ -632,10 +632,31 @@ export function ordersOf(rows: readonly VenueOrder[], readAt: number, last: read
   });
 }
 
+/** What our service sets on an entry once it fills. Asked only while one waits for its price. */
+const onceIn = own<readonly OwedExit[]>(
+  (one) => `next-once-in:${one}`,
+  async (from, one, signal) => {
+    const now = await from.entryExits(one, signal);
+    return now.ok ? { ok: true, data: { value: now.data.exits, asOf: new Date().toISOString() } } : now;
+  },
+);
+/** The same order with the stop and the target that our service sets once it fills. */
+const withExits = perObject((one: Order) => perKey((exits): Order => ({ ...one, ...(JSON.parse(exits) as Pick<Order, 'stop' | 'target'>) })));
+const exitsNamed = (one: Order, owed: readonly OwedExit[]): Order => {
+  const own = exitsOnceIn(owed, one.id);
+  const at = (kind: OwedExit['kind']) => own.find((exit) => exit.kind === kind)?.triggerPrice ?? null;
+  return withExits(one)(JSON.stringify({ stop: at('stop_loss'), target: at('take_profit') }));
+};
 export const orders: Live<readonly Order[]> = live(whose, (get) => {
   const open = openOrders(get);
   const last = orNull(placed(get));
-  return has(open) ? map(open, (rows) => ordersOf(rows, open.at, last)) : open;
+  if (!has(open)) return open;
+  const waits = new Set(open.value.filter(waitsToEnter).map(orderId));
+  const owed = waits.size > 0 ? orNull(onceIn(get)) : null;
+  return map(open, (rows) => {
+    const made = ordersOf(rows, open.at, last);
+    return owed ? made.map((one) => (waits.has(one.id) ? exitsNamed(one, owed) : one)) : made;
+  });
 });
 
 const ENDED: Readonly<Record<VenueOrderStatus, Past['ended'] | null>> = {

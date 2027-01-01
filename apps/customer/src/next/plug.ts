@@ -331,7 +331,7 @@ export interface Order {
   role?: 'entry' | 'stop' | 'target';
   /** The order this one waits for. */
   waitsFor?: string;
-  /** For a limit order: the stop and the target that start the moment any part of it fills. */
+  /** For an entry that waits for its price: the stop and the target that are set the moment any part of it fills. Null: it has none. Absent: not read. */
   stop?: Dec | null;
   target?: Dec | null;
 }

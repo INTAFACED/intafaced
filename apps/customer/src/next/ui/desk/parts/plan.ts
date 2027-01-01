@@ -231,6 +231,19 @@ export function usePlan(m: Market, seat: Seat = '') {
       leaveLoss();
     }
   };
+  /** Where a stop entry starts: a percent past the price of now, on the side where it waits. */
+  const beyond = (of: Side): string => (quote && valid(quote.mark) ? shifted(m, quote.mark, of === 'long' ? '1.01' : '0.99') : '');
+  /** Limit, market, or an order that the exchange holds until the price breaks through. */
+  const wayTo = (next: 'limit' | 'market' | 'stop entry') => {
+    lastsFor('rests');
+    if (next === 'stop entry') {
+      kindTo('market');
+      if (when == null) waitFor(beyond(side));
+    } else {
+      waitFor(null);
+      kindTo(next);
+    }
+  };
   /** A price is taken once: a ticket that comes back, from another market or a tab, never takes it a second time over what was typed since. */
   const [heard] = useState(() => ({
     limit: events.limit && answeredPrices.has(events.limit) ? events.limit : (kept?.heard.limit ?? null),
@@ -346,7 +359,8 @@ export function usePlan(m: Market, seat: Seat = '') {
     to = to0 ?? between?.to ?? '';
   /** The end that the price meets first, and the one that it meets last. */
   const ends = valid(from) && valid(to) ? (cmp(from, to) > 0 === buy ? { near: from, far: to } : { near: to, far: from }) : null;
-  const ref = ladder ? ends?.near : kind === 'limit' ? (limit ?? (waits0 ? rest.price : start)) : mark;
+  // The limit of a stop entry starts at the price it waits for.
+  const ref = ladder ? ends?.near : kind === 'limit' ? (limit ?? (when != null ? when : waits0 ? rest.price : start)) : mark;
   /** Where the order starts, and the first of a ladder's: a limit that would trade at once starts at the price now. */
   const starts = ref && valid(ref) && kind === 'limit' && !ladder ? startsAt(side, ref, quote) : ref;
   // A stop for all of its orders lies behind the last of them.
@@ -370,7 +384,7 @@ export function usePlan(m: Market, seat: Seat = '') {
         ? stopPrice(m, reference, side)
         : '');
   // Several orders have no one entry for a stop to follow from. A distance typed before the exchange stopped offering it stays typed and isn't sent.
-  const offersTrail = !spread && trails && m.kind === 'perp' && !ladder,
+  const offersTrail = !spread && trails && m.kind === 'perp' && !ladder && when == null,
     theirTrail = stop === null && !byLoss && theirStop && theirStop.status !== 'After liquidation' ? pos?.stop?.trail : null,
     trail = protect && offersTrail ? ((trail0 === undefined ? theirTrail : trail0) ?? null) : null,
     trailFrom = trail && kind === 'limit' && starts && mark && cmp(starts, mark) < 0 === (side === 'long') ? starts : mark,
@@ -428,6 +442,11 @@ export function usePlan(m: Market, seat: Seat = '') {
       if (fills(from0) || fills(to0)) {
         fromTo(null);
         toTo(null);
+      }
+      // A breakout on the other side lies on the other side of the price.
+      if (when != null) {
+        triggers(beyond(v));
+        limitTo(null);
       }
     }
   };
@@ -848,6 +867,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     ways,
     when,
     waitFor,
+    wayTo,
     lasts,
     lastsFor,
     expiry,

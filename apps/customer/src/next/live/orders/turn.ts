@@ -9,6 +9,7 @@ import { add, dec, str, sub, times, ZERO } from './amounts';
 import type { Money } from './aside';
 import type { Depth } from './cost';
 import { positionIn, withMoreFree, type Facts } from './facts';
+import { waitsToEnter } from './guards';
 import { CHANGED, first, MOVED, no, pastHalf, planClose, planOpen, settingMoved, unchanged, type Planned } from './plan';
 import { blank, judgeClose, standing, type CloseOrder } from './rules';
 import { toStep } from './so-far';
@@ -123,7 +124,7 @@ export function planFlip(f: Facts, depth: Depth | null = null): Planned {
     liquidation: { before: blank(f).liquidation.before, after: gets.liquidation.after },
     before: blank(f).before,
     // An order that waits here goes against the one trade and with the other, so what it keeps changes, and only the exchange knows how much.
-    ...(f.orders.some((o) => o.symbol === market.symbol && !o.reduceOnly && !o.trigger)
+    ...(f.orders.some((o) => o.symbol === market.symbol && !o.reduceOnly && !waitsToEnter(o))
       ? { after: { ...gets.after, free: null, marginUsed: null } }
       : {}),
     problems: [

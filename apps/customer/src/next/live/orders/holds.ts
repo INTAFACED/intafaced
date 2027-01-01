@@ -3,6 +3,7 @@ import { didNothing, FORMER_EXCHANGE, type Found, type Held, type Told, type Ven
 import { round } from '../../base/dec';
 import { LOOK_ON_DESK } from '../../base/where-orders';
 import type { Draft, Hold } from '../../plug';
+import { isExit } from './guards';
 import { rungName, type Step } from './plan';
 import { isVenueOrderWorking } from './order-status';
 import { clock, coinOf, shown, tradesCoins, type Refusal } from './words';
@@ -137,7 +138,13 @@ export function orderWords(market: string, sent: Pick<Sent, 'side' | 'amount' | 
   const coin = coinOf(market);
   const ended = stands.is === 'over' ? (ENDED[stands.order.status] ?? null) : null;
   const checked = 'How it stands now is being checked.';
-  if (sent.trigger) {
+  if (sent.trigger?.enters && (stands.is !== 'over' || (!stands.order.fillUnverified && (dec(stands.order.filled) ?? ZERO) === ZERO))) {
+    const says = `Your order to ${sent.side} ${shown(sent.amount)} ${coin} once the price ${sent.side === 'buy' ? 'rises' : 'falls'} to ${shown(sent.trigger.price)} did reach the exchange`;
+    if (stands.is === 'over') return `${says}, and ${ended ?? 'is over'} since. Nothing was ${sent.side === 'buy' ? 'bought' : 'sold'}.`;
+    if (stands.is === 'gone') return `${says}. It no longer waits there.${stands.asked ? ' How it ended is being checked.' : ''}`;
+    return stands.is === 'not known' ? `${says}. ${checked}` : `${says} and waits there.`;
+  }
+  if (sent.trigger && !sent.trigger.enters) {
     const says = `The ${roleOf(sent.trigger)} in ${coin} at ${shown(sent.trigger.price)} did reach the exchange`;
     if (stands.is === 'open') return `${says} and stands there.`;
     if (stands.is === 'over') return `${says}, and ${ended ?? 'has gone off'} since.`;
@@ -189,7 +196,7 @@ export function became(
             side,
             amount,
             price,
-            ...(trigger ? { trigger: { role: trigger.role, price: trigger.price } } : {}),
+            ...(trigger ? { trigger: triggerOf({ trigger, reduceOnly: order.reduceOnly }) } : {}),
             unsent: [...lacks, ...after].join(' '),
           },
         }
@@ -200,11 +207,17 @@ export function became(
   return { words: `${says} ${words}`, ...kept, beside: { id: old, words } };
 }
 
+const triggerOf = ({ trigger, reduceOnly }: { readonly trigger: NonNullable<VenueOrder['trigger']>; readonly reduceOnly: boolean }) => ({
+  role: trigger.role,
+  price: trigger.price,
+  ...(reduceOnly ? {} : { enters: true as const }),
+});
+
 /** The order itself is there, with nothing left to send or to cancel: whoever sent it has nothing to do. */
 export const nothingLeft = (held: Held, found: Exclude<Found, { is: 'waiting' }>, stays: VenueOrder | null): boolean =>
   found.is === 'reached' &&
   !!found.order &&
-  !found.order.trigger &&
+  !isExit(found.order) &&
   !didNothing(found.order) &&
   !stays &&
   held.after?.length === 0 &&
@@ -253,8 +266,9 @@ function endOf(
   // One that may wait doesn't end because the price moved: it was cancelled, such as by the press itself when the exchange turned its stop down.
   if (didNothing(order) && !(order.status === 'canceled' && order.timeInForce !== 'IOC'))
     return `Your order did reach the exchange in ${coin}, and the price had moved: nothing was bought or sold.`;
-  const stands: Stands = order.trigger ? { is: 'as answered' } : { is: stillWaits(order) ? 'open' : 'over', order };
-  return `${orderWords(market, { ...order, trigger: order.trigger ?? undefined }, stands)}${unsent}`;
+  const trigger = order.trigger ? triggerOf({ trigger: order.trigger, reduceOnly: order.reduceOnly }) : undefined;
+  const stands: Stands = trigger && !trigger.enters ? { is: 'as answered' } : { is: stillWaits(order) ? 'open' : 'over', order };
+  return `${orderWords(market, { ...order, trigger }, stands)}${unsent}`;
 }
 
 /** Words that were kept before an average had six figures still hold all its decimals. */

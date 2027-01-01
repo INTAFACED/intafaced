@@ -1382,7 +1382,7 @@ test('the distances count from the limit, and from the trigger where there is on
   await act(async () => priceField('Auto-sell price').focus());
   await press('−5%');
   expect(priceField('Auto-sell price').value).toBe('76');
-  await press('Trigger');
+  await press('stop entry');
   // A trigger that isn't filled in is no price to count from.
   await act(async () => priceField('Auto-sell price').focus());
   expect(distances()).toEqual([]);
@@ -1473,7 +1473,7 @@ test('Post only stands beside Stop and Target on a limit order, and is what goes
   expect(tick('Post only')!.checked).toBe(true);
   await send();
   expect(review.mock.lastCall?.[0]).toMatchObject({ kind: 'limit', lasts: 'maker only' });
-  await press('Trigger');
+  await press('stop entry');
   expect(tick('Post only')).toBeUndefined();
 });
 

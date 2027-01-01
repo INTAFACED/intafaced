@@ -731,11 +731,6 @@ export function assessLiveDraft(inputs: LiveImpactInputs, draft: Open, preview: 
   const size = parseDec(preview.size);
   if (size === null || size <= 0n) return undefined;
 
-  // Trigger/stop entries hold zero margin on the venue until triggered, so modeling them as resting margin locks raises false bill alarms.
-  if (draft.when !== undefined) {
-    return unknownImpact('Conditional entry orders take margin only when their trigger price is reached.', inputs.tradingWithdrawable);
-  }
-
   const held = inputs.account.positions.find((p) => p.symbol === draft.market) ?? null;
   const venueMarket = inputs.venueMarkets?.find((m) => m.symbol === draft.market) ?? null;
   const isSpot = venueMarket ? venueMarket.kind === 'spot' : !draft.market.endsWith('-PERP');
@@ -790,8 +785,9 @@ export function assessLiveDraft(inputs: LiveImpactInputs, draft: Open, preview: 
     symbol: draft.market,
     side: draft.side,
     size: preview.size!,
-    kind: draft.kind,
-    limitPrice: draft.kind === 'limit' ? (draft.price ?? preview.price ?? null) : null,
+    // One that waits for a breakout takes nothing until it fires, and nobody is asked again then. So it counts as the trade it becomes, at the price it gets there.
+    kind: draft.when === undefined ? draft.kind : 'limit',
+    limitPrice: draft.when !== undefined ? preview.price : draft.kind === 'limit' ? (draft.price ?? preview.price ?? null) : null,
     leverage,
     marginMode,
     stop: draft.stop === 'none' ? null : draft.stop,

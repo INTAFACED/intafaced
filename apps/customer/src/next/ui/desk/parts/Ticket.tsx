@@ -525,7 +525,9 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
   }, [link, m.id, byRisk, picking, pullStop]);
   const label =
     t.when != null && !selected ? (
-      'trigger order'
+      <>
+        stop entry <span className="direction">{side === 'long' ? 'buy' : 'sell'}</span>
+      </>
     ) : selected ? (
       'close ' + t.sizeValue + '%'
     ) : t.ladder ? (
@@ -727,24 +729,30 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           ))}
         </div>
         <div className="method">
-          <Tabs items={['limit', 'market'] as const} value={t.kind} onChange={t.kindTo} kind="under capitalize" />
-          {!selected && (t.ways?.when || t.when != null) && (
-            <button
-              type="button"
-              aria-pressed={t.when != null}
-              className={t.when != null ? 'active' : ''}
-              onClick={() => {
-                t.waitFor(t.when == null ? '' : null);
-                t.lastsFor('rests');
-              }}
-            >
-              <Icon name="clock" size={12} />
-              {t.when == null ? 'Trigger' : 'Remove trigger'}
+          {!selected && (t.ways?.when || t.when != null) ? (
+            <Tabs
+              items={['limit', 'market', 'stop entry'] as const}
+              value={t.when != null ? 'stop entry' : t.kind}
+              onChange={t.wayTo}
+              kind="under capitalize"
+            />
+          ) : (
+            <Tabs items={['limit', 'market'] as const} value={t.kind} onChange={t.kindTo} kind="under capitalize" />
+          )}
+          {!selected && t.when != null && (
+            <button type="button" aria-pressed={t.kind === 'limit'} onClick={() => t.kindTo(t.kind === 'limit' ? 'market' : 'limit')}>
+              {t.kind === 'limit' ? '− Limit' : '+ Limit'}
             </button>
           )}
         </div>
         {!selected && t.when != null && (
-          <Field label="Trigger price" step={step(t.when)} value={t.when} change={t.waitFor} unit={m.quote} />
+          <>
+            <Field label="Trigger price" step={step(t.when)} value={t.when} change={t.waitFor} unit={m.quote} />
+            <small className="whenNote">
+              {side === 'long' ? 'Buys' : 'Sells'} by itself once the price {side === 'long' ? 'rises' : 'falls'} there, also with this page
+              closed.
+            </small>
+          </>
         )}
         {t.ladder && <Band m={m} t={t} />}
         {t.kind === 'limit' && !t.ladder && (
