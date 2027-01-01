@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","BTC"]);
+await globalThis.nc.do(print, ["say","6","Size 0.07669 BTC, that's like 3,800 dollars? And I'd lose 99.99 if the stop hits. 'Stop loss · worst entry' I don't really get the 'worst entry' part. The only button is View order, so press it."]);
