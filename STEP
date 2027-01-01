@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:/close/i}).first().click().catch(()=>{});
-await page.getByText('Desk',{exact:true}).first().click(); await page.waitForTimeout(12000);
-await t.snap('desk-1366b');
-return await page.evaluate(() => { let min=99, ex=[]; for (const e of document.querySelectorAll('body *')) { if (![...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())) continue; const r=e.getBoundingClientRect(); if(!r.width||!r.height) continue; let z=1, p=e; while(p){ z*=parseFloat(getComputedStyle(p).zoom)||1; p=p.parentElement;} const s=parseFloat(getComputedStyle(e).fontSize)*z; if(s<min){min=s;ex=[];} if(s===min&&ex.length<6) ex.push(e.textContent.trim().slice(0,30)); } return {path:location.pathname, w:innerWidth, min, ex, sw:document.documentElement.scrollWidth}; });
+const measure = () => page.evaluate(() => { let min=99, ex=[], zoom=new Set(); for (const e of document.querySelectorAll('body *')) { const tx=[...e.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent.trim()).join(''); if (tx.length<2) continue; const r=e.getBoundingClientRect(); if(!r.width||!r.height) continue; let z=1, p=e; while(p){ const q=parseFloat(getComputedStyle(p).zoom)||1; if(q!==1) zoom.add(q); z*=q; p=p.parentElement;} const s=parseFloat(getComputedStyle(e).fontSize)*z; if(s<min){min=s;ex=[];} if(s===min&&ex.length<5) ex.push(tx.slice(0,30)); } return {w:innerWidth, min, ex, zoom:[...zoom]}; });
+const out=[await measure()];
+for (const [w,h] of [[1536,864],[1920,1080]]) { await page.setViewportSize({width:w,height:h}); await page.reload(); await page.waitForTimeout(12000); out.push(await measure()); await t.snap('desk-'+w); }
+return out;
