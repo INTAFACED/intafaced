@@ -167,6 +167,18 @@ test('send dollars to the checked address once and reconcile both wallets on the
   await heading.click();
   await expect(receipt.getByRole('button', { name: address })).toBeInViewport({ ratio: 1 });
 
+  // Catches: Month by month drawn over Savings and Get paid (#22221). The sum above is as tall as for somebody with bills, savings and trades.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const lines = await page.addStyleTag({ content: '.money .m-spend { min-height: 190px; }' });
+  const months = page.getByRole('region', { name: 'Month by month', exact: true });
+  for (const name of ['Savings', 'Get paid']) {
+    const place = page.getByRole('region', { name, exact: true });
+    await expect(place).toBeVisible(wait);
+    const free = async () => (await months.boundingBox()).y - (await place.boundingBox()).y - (await place.boundingBox()).height;
+    await expect.poll(free, wait).toBeGreaterThanOrEqual(0);
+  }
+  await lines.evaluate((style) => style.remove());
+
   // Catches: one more part beside the form in half a window leaves the form 11 px high, and prints the parts over each other (#22159).
   await page.setViewportSize({ width: 1000, height: 800 });
   await page.getByRole('tab', { name: /^(Move|Withdraw)$/ }).click();
