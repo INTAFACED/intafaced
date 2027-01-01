@@ -1,0 +1,5 @@
+const n = await kit.openTester({ size: 'phone', shotName: (x) => `new-${x}.webp` }); globalThis.n = n;
+const p = n.page; const cdp = await p.context().newCDPSession(p);
+await cdp.send('Network.enable'); await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 400, downloadThroughput: 50_000, uploadThroughput: 50_000 });
+const began = Date.now(); const go = p.goto(kit.PUBLIC + '/', { waitUntil: 'commit' }).catch((e) => print(String(e)));
+for (let i = 1; i <= 14; i++) { await kit.wait(1700); await n.snap(`slow-${String(i).padStart(2, '0')}`).catch((e) => print(i + ' ' + e.message)); const w = await p.evaluate(() => document.body?.innerText.replace(/\s+/g, ' ').slice(0, 160)).catch(() => '?'); print(`${Date.now() - began} ms: ${w}`); }
