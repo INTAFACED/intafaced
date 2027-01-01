@@ -232,6 +232,34 @@ it('a page says it, through a component too, and a field keeps the hand while th
   expect(document.activeElement).toBe(field);
   expect(field.value).toBe('Back');
 });
+// Catches: the sentence under "You can spend now" half in English, as soon as its hour is tomorrow or a day with a date.
+it('says what a limit holds back, until when and why, whatever day that is', () => {
+  const all = 'Hay $1,879.45 en total. ',
+    why = ' A signed payment counts until its signature runs out, and 24 hours more.';
+  expect(
+    [
+      'Your limit is $1,000.00 in 24 hours, so $879.45 has to wait.',
+      'Your limit for 24 hours holds back $879.45 until 14:05.',
+      'Your limit for 24 hours holds back $879.45 until tomorrow 14:05.',
+      `Your limit for 24 hours holds back $879.45. $120.55 of it can go from 4 Jan, 00:27.${why}`,
+    ].map((words) => said(`$1,879.45 is there in all. ${words}`)),
+  ).toEqual([
+    `${all}Tu límite es de $1,000.00 en 24 horas, así que $879.45 tienen que esperar.`,
+    `${all}Tu límite de 24 horas retiene $879.45 hasta las 14:05.`,
+    `${all}Tu límite de 24 horas retiene $879.45 hasta mañana a las 14:05.`,
+    `${all}Tu límite de 24 horas retiene $879.45. De ahí pueden salir $120.55 desde el 4 ene, 00:27. Un pago firmado cuenta hasta que vence su firma, y 24 horas más.`,
+  ]);
+  // Catches: "Pueden salir Hay $1,879.45 en total. …": "{got} from {from}" took three sentences for what somebody got.
+  expect(
+    said('$5.00 is there in all. Your limit for 24 hours holds back $4.00. $1.00 of it can go from 14:05. All of it is in your wallet'),
+  ).toBe('Hay $5.00 en total. Tu límite de 24 horas retiene $4.00. De ahí pueden salir $1.00 desde las 14:05. Todo está en tu billetera');
+  expect(said('Your limit lets nothing more go now. It lets $700.00 from 14:05.')).toBe(
+    'Tu límite no deja salir nada más ahora. Deja salir $700.00 desde las 14:05.',
+  );
+  expect(said(`Your limit lets $300.00 go now, and $700.00 more from 4 Jan, 00:27.${why}`)).toBe(
+    'Tu límite deja salir $300.00 ahora, y $700.00 más desde el 4 ene, 00:27. Un pago firmado cuenta hasta que vence su firma, y 24 horas más.',
+  );
+});
 it('leaves what it has said already, so that nothing is said twice', () => {
   // Written past React, a Spanish word may look like an English one.
   const two = saidBy({ Now: 'Once', Once: 'Una vez' });

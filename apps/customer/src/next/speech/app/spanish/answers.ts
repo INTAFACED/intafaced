@@ -121,8 +121,6 @@ export default {
   'Your safe money is {short} short, with {leaving} already on its way':
     'A tu dinero a salvo le faltan {short}, con {leaving} ya en camino',
   'Your safe money is {short} short': 'A tu dinero a salvo le faltan {short}',
-  '{shown} is there in all. Your limit for 24 hours is used up': 'Hay {shown} en total. Tu límite de 24 horas está agotado',
-  '{shown} is there in all. Your limit for 24 hours keeps the rest': 'Hay {shown} en total. Tu límite de 24 horas retiene el resto',
   '{shown} was there in all. Your limit for 24 hours was used up.': 'Había {shown} en total. Tu límite de 24 horas estaba agotado.',
   '{shown} was there in all. Your limit for 24 hours kept the rest.': 'Había {shown} en total. Tu límite de 24 horas retuvo el resto.',
   'Spread orders': 'Órdenes repartidas',
@@ -846,8 +844,6 @@ export default {
   'It is on its way to your wallet.': 'Va en camino a tu billetera.',
   'It isn’t ready yet. This page says so once it is.': 'Aún no está listo. Esta página lo dice cuando lo esté.',
   'It can’t be collected any more: somebody has it, or it went back.': 'Ya no se puede cobrar: alguien lo tiene, o volvió.',
-  'Your limit lets nothing more go now. It lets {next}.': 'Tu límite no deja salir nada más ahora. Deja {next}.',
-  'Your limit lets {dollars} go now, and {next}.': 'Tu límite deja salir {dollars} ahora, y {next}.',
   'You stopped payments from your wallet. Nothing was sent. “What can leave” turns them on again.':
     'Detuviste los pagos desde tu billetera. No se envió nada. «Lo que puede salir» los activa de nuevo.',
   'What has to be signed isn’t what you reviewed. Nothing was signed.': 'Lo que hay que firmar no es lo que revisaste. No se firmó nada.',
