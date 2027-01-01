@@ -1,2 +1,10 @@
-await t.snap('savings-on');
-const b = await page.locator('body').innerText(); print(b.slice(b.indexOf('Ctrl'), 600).replace(/\n+/g,' | ')); const i = b.search(/Earn|In savings|Savings\n/); print(b.slice(-1500).replace(/\n+/g,' | '));
+await page.getByRole('button', { name: /One month later/ }).click(); await page.waitForTimeout(8000);
+await t.snap('savings-month');
+let b = await page.locator('body').innerText(); print(b.slice(b.indexOf('Savings balance'), b.indexOf('Savings balance')+600).replace(/\n+/g,' | '));
+t = await open('phone'); page = t.page;
+await page.goto(page.url()); await page.waitForTimeout(6000);
+await t.go('/money'); await page.waitForTimeout(2000);
+b = await page.locator('body').innerText(); print('PHONE', b.slice(0,300).replace(/\n+/g,' | '));
+await page.getByRole('button', { name: /^Savings/ }).click(); await page.waitForTimeout(5000);
+await t.snap('p-savings');
+b = await page.locator('body').innerText(); print('PHONE', b.slice(b.indexOf('Savings balance'), b.indexOf('Savings balance')+900).replace(/\n+/g,' | '));
