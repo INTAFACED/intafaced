@@ -1,4 +1,4 @@
-const P = t.page ?? page;
+t = await home('phone'); const P = t.page ?? page; await P.goto('https://app.local-test.invalid/coin/BTC-PERP'); await P.waitForTimeout(6000);
 await P.getByRole('button',{name:'Indicators',exact:true}).click(); await P.waitForTimeout(1500);
 const menu = P.getByRole('group',{name:'Indicators'}); print(await menu.innerText());
 await menu.getByText('EMA gap').first().click(); await P.waitForTimeout(700);
