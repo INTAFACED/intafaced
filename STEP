@@ -1,3 +1,14 @@
-const form = page.getByPlaceholder('Rent on the 1st').locator('xpath=ancestor::*[.//button][1]');
-print((await form.locator('button').allInnerTexts()).join(' | '));
-print((await kit.squash(form)).slice(0,300));
+await page.getByRole('button',{name:'Save reminder'}).click(); await page.waitForTimeout(5000);
+print((await kit.squash(page.locator('body'))).match(/.{0,200}Rent.{0,200}/g)?.join(' ~ '));
+await page.goto(page.url().replace(/\/money.*$/,'/home')); await page.waitForTimeout(8000);
+print((await kit.squash(page.locator('body'))).slice(0,900));
+await t.snap('z-home-bill');
+for (const line of ['long btc 5000 stop 2%', 'can i afford long btc 5000 stop 2%']) {
+ await t.ask(line); await page.waitForTimeout(2500);
+ print('>>', line, '=>', (await kit.squash(page.locator('body'))).slice(0,500));
+ await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+}
+await t.ask('long btc 5000 stop 2%'); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/^Review/}).first().click(); await page.waitForTimeout(4000);
+print('REVIEW', (await kit.squash(page.locator('[role=dialog]:visible').last())).slice(0,1500));
+await t.snap('z-bill-review');
