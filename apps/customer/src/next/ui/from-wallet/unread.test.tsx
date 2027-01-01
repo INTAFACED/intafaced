@@ -104,10 +104,10 @@ const NOT_KNOWN = 'How much you have of it isn’t known now. What your own wall
 it('never says none, and keeps "Sell", while their own wallet couldn’t be read', async () => {
   const phone = await page(UNREAD, <PhoneCoin id="ETH" at={0} />),
     BAR = '.c-bar > :not(.dots)';
-  expect(phone.bar(BAR)).toEqual(['Buy', 'Sell', 'Long']);
+  expect(phone.bar(BAR)).toEqual(['Buy', 'Sell', 'Long', 'Short']);
   for (const [to, then] of [
-    [HAS, ['Buy', 'Sell', 'Long']],
-    [UNREAD, ['Buy', 'Sell', 'Long']],
+    [HAS, ['Buy', 'Sell', 'Long', 'Short']],
+    [UNREAD, ['Buy', 'Sell', 'Long', 'Short']],
     [NONE, ['Buy', 'Long', 'Short']],
   ] as const) {
     await phone.turn(to);

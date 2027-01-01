@@ -514,9 +514,12 @@ export class Stage implements Drawn {
       this.range = null;
       this.bar = this.barTo = this.pitch;
       this.anchor = null;
-      if (middle !== null && this.feed.list.length && middle > (this.feed.list[0] as Candle).t)
+      const [first, last] = [this.feed.list[0], this.feed.list.at(-1)];
+      // Room after the last candle is many more of the smaller ones: whoever looked at that sees the newest, and never an empty chart.
+      if (middle !== null && first && last && middle > first.t && middle <= last.t) {
         this.right = placeOf(this.feed.list, middle, next.iv) + this.X / 2 / this.bar;
-      else this.follow = true;
+        this.bounds();
+      } else this.follow = true;
       this.compare(true);
     } else if (next.vs !== was.vs) this.compare();
     if (next.scale !== was.scale) {
@@ -586,11 +589,12 @@ export class Stage implements Drawn {
       at = f.state === 'known' || f.state === 'old' ? f.at : 0;
     if (!sameKnown(feedState(was.is, was.at, was.why), feedState(f.state, at, f.why))) this.state.set({ is: f.state, at, why: f.why });
     const first = list[0]?.t ?? 0;
-    // Older candles came in on the left: what is on the screen stays where it is.
-    if (list.length && this.lengthBefore && first < this.firstBefore) {
+    // Older candles came in on the left, or after a sleep the list begins later: what is on the screen stays where it is.
+    if (list.length && this.lengthBefore && first !== this.firstBefore) {
       const by = placeOf(list, this.firstBefore, f.iv);
       this.right += by;
       if (this.anchor) this.anchor.place += by;
+      if (!this.follow && this.X > PAD) this.bounds();
     }
     if (list.length) {
       this.lengthBefore = list.length;
@@ -714,7 +718,7 @@ export class Stage implements Drawn {
   protected placeOfX(x: number): number {
     return this.right - (this.X - x) / this.bar;
   }
-  private timeOf(x: number): Time {
+  protected timeOf(x: number): Time {
     return timeAt(this.feed.list, this.placeOfX(x), this.setup.iv);
   }
   xAt = (t: Time): number => this.xOf(placeOf(this.feed.list, t, this.setup.iv));
