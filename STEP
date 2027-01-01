@@ -1,5 +1,8 @@
-t=await home('phone');
-await t.go('/money'); await page.waitForTimeout(6000);
-await t.snap('p-money');
-const x=await page.locator('body').innerText(); print(x.slice(0,3000));
-print((await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,1500));
+const sent=[]; page.on('request',(r)=>{const m=r.url().match(/embeddedWallet\.(send|open|close|again)/g); if(m) sent.push(...m);});
+await page.getByRole('button',{name:/^Sell 0\.0123 ETH/}).first().click(); await page.waitForTimeout(5000);
+await t.snap('p-stop-page');
+const d=page.getByRole('dialog').last(); print((await d.innerText()).slice(-700));
+await d.getByRole('button',{name:'Stop it'}).click(); await page.waitForTimeout(3000);
+await t.snap('p-stopping'); print((await d.innerText()).slice(-700)); print((await d.getByRole('button').allInnerTexts()).join('|'));
+await page.waitForTimeout(25000); await t.snap('p-stopped'); print((await d.innerText()).slice(-900));
+print('sent', sent.join(' '));
