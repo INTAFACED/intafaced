@@ -15,12 +15,14 @@ export function ownMoney(sql) {
   let builder;
   let kept;
   let last;
-  const until = async (words, ready, seconds = 120) => {
-    for (let tries = 0; tries < seconds; tries += 1) {
+  // The jobs read a few accounts a minute, as the exchange limits what one address may ask. So a whole round takes minutes.
+  const until = async (words, ready, seconds = 300) => {
+    const asked = Date.now();
+    do {
       const answer = await ready();
       if (answer) return answer;
       await pause(1000);
-    }
+    } while (Date.now() - asked < seconds * 1000);
     throw new Error(`our own money: ${words} did not happen within ${seconds} s`);
   };
   const sweeps = () => sql(`SELECT seq, state, prepared->>'nonce' FROM trade.own_funds_sweeps ORDER BY seq`);
@@ -91,7 +93,7 @@ export function ownMoney(sql) {
       if (unknown < 2) throw new Error(`our own money: only ${unknown} transfers were forgotten, so this proves little`);
       await pay(last, 3);
       let now;
-      await until('the same figures in our books as at the exchange', async () => differ((now = await both())).length === 0, 240).catch(
+      await until('the same figures in our books as at the exchange', async () => differ((now = await both())).length === 0, 900).catch(
         (err) => {
           throw new Error(`${err.message}: ${say(now)}`);
         },

@@ -1,5 +1,13 @@
 /** Paying a shop in another country: our service reads the code and says the price, and the wallet signs that price and no other. */
-import { ABROAD_CODES, ABROAD_PAY, ABROAD_PRICE, ABROAD_SHOP, type AbroadPrice, type Spend } from '@intafaced/personal-pay-contract';
+import {
+  ABROAD_CODES,
+  ABROAD_PAY,
+  ABROAD_PRICE,
+  ABROAD_SHOP,
+  SPENDS_LIST,
+  type AbroadPrice,
+  type Spend,
+} from '@intafaced/personal-pay-contract';
 import { hundredths, readAgreed, totalOf, wrongIn } from '@intafaced/rail-kit';
 import type { ApiResult } from '../../../../shared/api';
 import type { AbroadPaid, AbroadPart, AbroadSaid } from '../../../plug/rooms/pay.ts';
@@ -64,6 +72,14 @@ export function abroadPay(deps: SpendDeps): AbroadPart {
       if (!is.ok && is.code === 'personal_pay.not_found') return null;
       if (!is.ok) throw new Error('No answer from the payments.');
       return paidOf(is.data);
+    },
+    async lately() {
+      const { spends } = sure(await ask(SPENDS_LIST));
+      // A rupiah shop has its own receipt at the bank that paid it.
+      return spends
+        .filter(({ way, state }) => way.startsWith('shop-') && state !== 'to_sign' && state !== 'missed')
+        .slice(0, 3)
+        .map((one) => ({ id: one.id, ...paidOf(one) }));
     },
     // None is an answer too: then nothing of this is shown.
     codes: async () => sure(await ask(ABROAD_CODES)).codes,

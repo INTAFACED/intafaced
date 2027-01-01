@@ -49,7 +49,10 @@ export function behindMarket(now: VenueAccountSummary, symbol: string): Money {
 
 /** The account's own figures, with what is open and what waits in it. */
 export interface Held {
-  readonly summary: Pick<Money, 'asset' | 'equity' | 'free' | 'withdrawable' | 'usedMargin' | 'heldAt' | 'whole' | 'part'> | null;
+  readonly summary: Pick<
+    Money,
+    'asset' | 'equity' | 'free' | 'withdrawable' | 'usedMargin' | 'heldAt' | 'whole' | 'part' | 'ordersHold'
+  > | null;
   readonly orders: readonly VenueOrder[];
   readonly positions: readonly VenuePosition[];
   readonly status: { readonly venue: Pick<VenueUp['venue'], 'practice'> };
@@ -279,11 +282,17 @@ export function setAside(held: Held): string | null {
 
 /**
  * The same as the account shows it, where it stands beside what is free: never more than the exchange holds by its own figures. They can say less than the
- * orders need, for it goes on holding what an order was placed with after the market's highest leverage was lowered.
+ * orders need, for it goes on holding what an order was placed with after the market's highest leverage was lowered. Where it says what the orders hold
+ * (`ordersHold`), that is the sum: it doesn't always reckon them as they are listed. Only what buys of coins keep is added up here then.
  */
 export function asideShown(held: Held): string | null {
   const { summary } = held;
   if (!summary) return setAside(held);
+  const [margin, futures] = [dec(summary.usedMargin), dec(summary.ordersHold)];
+  if (margin !== null && futures !== null) {
+    const coins = total(held.orders.filter((o) => tradesCoins(o.symbol) && counts(held, o.symbol)).map((o) => keptBy(o, held)));
+    return coins === null ? null : str(add(add(margin, futures), coins));
+  }
   // Where it doesn't say what an order may use, it still says what may leave, of its own list. All the rest is held.
   const free = summary.free ?? (summary.part ? null : summary.withdrawable);
   const [all, most] = [dec(setAside(held)), mostAside({ equity: summary.equity, free }, dec(summary.usedMargin), held)];

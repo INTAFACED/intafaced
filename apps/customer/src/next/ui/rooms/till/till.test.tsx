@@ -89,6 +89,29 @@ it('offers a code only for a waiting sale, never after expiry or once somebody h
   expect(host.querySelector('svg')).toBeNull();
   close();
 });
+// Catches: a phone that is held to the till after the sale is over or paid, and is still given its bill, or that of the customer before.
+it('holds a bill out to another phone only while it can be paid', () => {
+  const heard: string[] = [],
+    till: { postMessage(link: string): void; onmessage: ((said: { data: unknown }) => void) | null } = {
+      postMessage: (link) => void heard.push(link),
+      onmessage: null,
+    };
+  vi.stubGlobal('intafacedTill', till);
+  const { host, open, close } = draw();
+  open('sale');
+  expect(heard).toEqual(['https://shop.test/pay/' + code]);
+  expect(host.textContent).toContain('Press Scan in Pay');
+  act(() => till.onmessage?.({ data: 'ready' }));
+  expect(host.textContent).toContain('Hold their phone');
+  act(() => till.onmessage?.({ data: 'read' }));
+  expect(host.textContent).toContain('Their phone has the bill.');
+  open('sale', { sale: { offer: { ...offer, paid: true }, came: [] } });
+  expect(heard.at(-1)).toBe('');
+  open('sale', { sale: { offer: { ...offer, dueAt: at }, came: [] } });
+  expect(heard).toHaveLength(2);
+  close();
+  vi.unstubAllGlobals();
+});
 // Catches: a guest who waits minutes for "Paid" while the dollars are there, a refund of money that can still go away, and a shop that hands out
 // goods for a payment that the network took back.
 it('says Received to both as soon as it is there and Paid once it is final, and to both when the network takes it back', () => {
