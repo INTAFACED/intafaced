@@ -27,4 +27,6 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
-await L.page.bringToFront(); const b = L.page.getByRole('button', { name: 'Sign out', exact: true }).last(); await b.scrollIntoViewIfNeeded(); await L.snap('e12-foot'); await b.click(); await kit.wait(1000); await L.snap('e12-after'); print(flat(await b.evaluate((x) => x.parentElement.parentElement.innerText).catch(() => 'gone')).slice(0, 300)); await kit.wait(5000); print(L.page.url() + ' ' + (await body(L)).slice(0, 200)); await L.snap('e12-later');
+const W = L.page.context().pages().at(-1); await W.bringToFront(); await kit.wait(3000);
+const f = W.getByRole('form', { name: 'Order for SOL-PERP', exact: true }); print('SECOND WINDOW ' + W.url() + ' ' + flat(await f.innerText().catch(() => 'no ticket')).slice(0, 500) + ' …1-click ' + await W.getByText('1-click').count() + ' body ' + flat(await W.evaluate(() => document.body.innerText)).slice(0, 400));
+print('LEFT ' + JSON.stringify(await W.evaluate(() => Object.keys(localStorage))));
