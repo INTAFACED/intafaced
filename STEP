@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["type","Yui Tanaka"]);
+await globalThis.nc.do(print, ["choose","390","1098","Japan"]);
