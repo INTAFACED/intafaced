@@ -1,9 +1,0 @@
-await kit.price('BTC', 56000); await page.waitForTimeout(3000);
-const ph = await home('phone'); await ph.page.reload(); await ph.page.waitForTimeout(14000);
-const line = async (p) => (await p.locator('.one-line-pane, [class*="one-line"]').allInnerTexts())[0]?.replace(/\n+/g, ' / ') ?? '(silent)';
-const p = ph.page;
-print('phone 56000 |', await line(p));
-await p.getByRole('button', { name: 'Later' }).first().click(); await p.waitForTimeout(2500); print('Later |', await line(p));
-await kit.price('BTC', 52000); await p.waitForTimeout(8000); print('52000 |', await line(p)); await ph.snap('near');
-await p.getByRole('button', { name: 'Set stop loss' }).first().click(); await p.waitForTimeout(3500); await ph.snap('press');
-print('sheet |', (await p.locator('[role=dialog], .sheet').allInnerTexts()).join(' ').replace(/\n+/g, ' / ').slice(0, 500));
