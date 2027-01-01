@@ -21,7 +21,7 @@ const NEXT = 'apps/customer/src/next';
 
 const states = {
   position: {
-    is: 'An open trade: side, size, entry, result, forced close.',
+    is: 'An open trade: side, size, entry, PnL, liquidation price.',
     places: [
       `${NEXT}/live/account.ts#positionOf`,
       'services/svc-trade/src/venue/user-venue-door.ts',

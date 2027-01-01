@@ -77,7 +77,7 @@ export const Picture = memo(function Picture({ nights: n, rows, day, pick, later
           <b>{n.stopped}</b> with a {guard} hit
         </span>
         <span className={n.forced ? 'dn' : ''}>
-          <b>{n.forced}</b> with a forced close
+          <b>{n.forced}</b> with a liquidation
         </span>
         {n.without.length > 0 && (
           <button type="button" className="amber" onClick={() => show('how')}>

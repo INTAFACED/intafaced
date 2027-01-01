@@ -646,7 +646,7 @@ it('says how far the nearest liquidation is in a figure somebody can read, and n
     box.close();
     return title;
   };
-  expect(says('1.305634761904761905')).toBe('ETH is closest to a forced close at $1,350, 130.5% away.');
+  expect(says('1.305634761904761905')).toBe('ETH is closest to liquidation at $1,350, 130.5% away.');
   expect(says('0.0999')).toContain('9.9% away');
   expect(says('0.00456')).toContain('0.45% away');
 });
@@ -1239,6 +1239,23 @@ describe('what somebody earned, in other words than "make"', () => {
         expect(rows[0]!.title, form).not.toMatch(/\d|even/);
         expect(rows[0]!.acts, form).toEqual([]);
       }
+  });
+
+  // Catches: "Reading your account…" for good while the history can't be read, because a list that failed counted as one on its way (#22450).
+  it('says that the history can’t be read, and waits only for what is still loading', () => {
+    const failed = 'Your trades at the exchange couldn’t be read',
+      loading = 'Older trades are still loading',
+      says = (line: string, coming: string[]) => asked(line, () => ({ sums: null, coming })).rows[0]!.title;
+    for (const line of [
+      'How much did I make in the last 7 days',
+      'How much did I pay in fees today?',
+      'How much funding did I pay this week?',
+    ]) {
+      expect(says(line, [failed]), line).toBe('Your past trades can’t be read right now.');
+      expect(says(line, [loading]), line).toBe('Reading your account…');
+      expect(says(line, [loading, failed]), line).toBe('Reading your account…');
+    }
+    expect(says('Wie viel habe ich heute verdient?', [failed])).toBe('Deine bisherigen Trades können gerade nicht gelesen werden.');
   });
 
   it.each([

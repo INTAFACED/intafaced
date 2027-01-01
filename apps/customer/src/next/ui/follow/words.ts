@@ -1,5 +1,5 @@
 /** What the room says. The lower end stands beside the upper one at the same size, and bad news is said in the same words as good news. */
-import { noBetter, percentOf, usd } from '../../base/cents.ts';
+import { noBetter, noLess, percentOf, usd } from '../../base/cents.ts';
 import { abs, add, cmp, isDec, isZero, max, min, mul, neg, round, sign, sub, div } from '../../base/dec.ts';
 import { money } from '../../base/format.ts';
 import { dayIn, monthShort, numberFormatter, yearOf } from '../../base/shared.ts';
@@ -23,8 +23,10 @@ import type {
 export const dollars = (of: Dec, plus = false): string => {
   return usd(noBetter(of), { plus, bare: true });
 };
-/** What a thing took or spared, without a sign. */
-const size = (of: Dec): string => dollars(abs(of));
+/** What a thing took (below zero) or spared, without its sign. Cut with the sign still on, so it is the same to the cent as the signed figure beside it. */
+const size = (of: Dec): string => dollars(abs(noBetter(of)));
+/** A cost or a loss that is told as a plain amount: never shown smaller than it was. */
+export const costs = (of: Dec): string => dollars(noLess(of));
 /** A part as percent with one decimal, cut toward less: "0.3142" is "31.4%". What is below zero, or a loss without its sign (`up`), is never shown smaller than it was. */
 export const percent = (of: Dec, how: { plus?: boolean; up?: boolean } = {}): string => {
   const way = (how.up ?? sign(of) < 0) ? 'ceil' : 'floor',
@@ -220,7 +222,7 @@ export function headOf(a: FollowAnswer): {
   };
 }
 const UNSURE: Readonly<Record<FollowUnsure, string>> = {
-  forced: 'the exchange may have closed everything by force on the way, and then nothing is left',
+  forced: 'everything may have been liquidated on the way, and then nothing is left',
   stop: 'nobody knows whether the price reached one of your stops',
   funding: 'what holding cost isn’t known for all of it',
   market_gone: 'a part of it was on markets the exchange has closed since',
@@ -229,11 +231,11 @@ const UNSURE: Readonly<Record<FollowUnsure, string>> = {
   prices_end: 'the last prices are missing',
   sub_accounts: 'they trade with other accounts beside this one',
   markets_left_out: 'a part of what they traded can’t be followed here',
-  own_margin: 'on some of their markets one position alone can be closed by force',
+  own_margin: 'some of their markets use isolated margin, where one position can be liquidated alone',
   their_money: 'nobody knows how much money stood behind their trades',
   few_trades: 'so few finished trades may just as well be luck',
 };
-const ONE_FORCED = 'the exchange may have closed a position by force on the way';
+const ONE_FORCED = 'a position may have been liquidated on the way';
 /** Why nobody can be sure of it. What happened for certain has its own sentence. Where money is left at worst, only a single position can have ended. */
 const whyUnsure = ({ unsure, forcedAt, between }: FollowAnswer): string => {
   const isOne = forcedAt === null && unsure.includes('forced') && between !== null && sign(between.least) > 0;
@@ -285,8 +287,7 @@ export function verdictWords(a: FollowAnswer): string {
 /** What ended it before its time. Where the better end lies above what such an end leaves, it isn't sure that it came to that. */
 export function endedWords({ forcedAt, stoppedAt, mostLoss, money, between }: FollowAnswer): string {
   const likely = (leaves: Dec): string => (between !== null && cmp(between.most, leaves) > 0 ? ' most likely' : '');
-  if (forcedAt !== null)
-    return `The exchange would${likely('0')} have closed everything by force on ${shortDay(forcedAt)}, because too little of your money was left behind it.`;
+  if (forcedAt !== null) return `Everything would${likely('0')} have been liquidated on ${shortDay(forcedAt)}: not enough margin left.`;
   return stoppedAt === null
     ? ''
     : `Your loss limit of ${percent(mostLoss)}${likely(sub(money, mul(money, mostLoss, 'floor')))} ended it on ${shortDay(stoppedAt)}.`;
@@ -305,7 +306,7 @@ export const theirsWords = ({ made, onYourMoney }: FollowTrader): string =>
   made === null || onYourMoney === null
     ? 'What they made themselves isn’t in the exchange’s record.'
     : sign(onYourMoney) < 0
-      ? `They themselves lost ${percent(abs(made), { up: true })}, which is ${size(noBetter(onYourMoney))} on your money.`
+      ? `They themselves lost ${percent(abs(made), { up: true })}, which is ${size(onYourMoney)} on your money.`
       : `They themselves made ${percent(made)}, which is ${dollars(onYourMoney)} on your money.`;
 
 /** What holds back whoever trades as large as they do: their own limits are off then, so nothing may be called that. In a sentence, and in the chart. */

@@ -3600,11 +3600,11 @@ Price alert → 3,400.0 | 8.7%
 Alert · ETH → 3,400.0 | 8.7%
 That is # away. → 10.9%
 That is worth less than the smallest order, #. Close all of it at the  → $10
-The exchange closes it by force at → 167.86
+Liquidation price → 167.86
 Held back by the exchange → $3,628.54
-The exchange then closes it by force at → 169.98 | 167.43 | 167.15
-The exchange wants kept @ glass margin → $497.13
-The exchange wants kept @ phone margin → $497.13 | $16.59
+Liquidation price after: → 169.98 | 167.43 | 167.15
+Minimum margin @ glass margin → $497.13
+Minimum margin @ phone margin → $497.13 | $16.59
 The last ~, side by side → −2%
 The price has to go → 6.9%
 The price since then → −$48.30 | +$263.50
@@ -3871,7 +3871,7 @@ Your short, still open → −$48.30
 Your stop at # comes first and closes it. → 47,100
 Your stop at # sells your SOL on the way. → 133.70
 Your stop closes it on the way, at #. → 47,100
-Your target until now → 55,500
+Take profit now → 55,500
 Your trades @ asked what → −$267.97 | +$527.77 | −$135.35
 Your trades @ column wide → +$445.66 | +$546.66
 Your trades @ column worth → +$491.66 | +$445.66 | +$546.66
@@ -4282,7 +4282,7 @@ Take profit @ glass sure → +$443.65 | +$59.88
 Take profit @ phone trade → 3% | 5% | 8% | 12%
 Take profit at # estimated from now @ phone sure → 55,500, | +$443.65
 Take profit hit → +$892.50
-The exchange then closes it by force at → 169.98 | 167.43
+Liquidation price after: → 169.98 | 167.43
 The time, or a move of every price · If everything falls # → 10%
 The time, or a move of every price · If everything rises # → 14%
 Close PnL after fee @ glass line → +$85.91
@@ -4553,7 +4553,7 @@ Spread # · Slippage # · Both fees # @ desk ticket → $0.07 $0.00 $0.55
 Take profit @ glass sure → +$443.65 | +$59.88
 Take profit @ phone trade → 3% | 5% | 8% | 12%
 Take profit at # estimated from now @ phone sure → 55,500, | +$443.65
-The exchange then closes it by force at → 169.98 | 167.43
+Liquidation price after: → 169.98 | 167.43
 Close PnL after fee @ glass line → +$85.91
 Close PnL after fee @ phone line → +$85.91
 Today @ phone activity → −$2.90
@@ -5376,8 +5376,8 @@ Take profit @ phone trade → 3% | 5% | 8% | 12% | −4.5%
 The stop loss on SOL covers # of #. # lower · Liquidation: → 12 30 21.7% | −$677.40
 The stop loss on SOL covers # of #. # lower · Liquidation: about −⁠# b → 12 30 21.7% $677.40 $828.78 7%
 Held back by the exchange → $2,818.39
-The exchange then closes it by force at → 167.15
-The exchange wants kept @ phone margin → $497.13
+Liquidation price after: → 167.15
+Minimum margin @ phone margin → $497.13
 The exchange would then close this trade near #, before your stop at # @ glass margin → 167.15 144.2
 The exchange would then close this trade near #, before your stop at # @ phone margin → 167.8 144.2 | $16.59
 The new short can't be opened, so nothing would be closed either: You  → $544.67 $500
@@ -5525,7 +5525,7 @@ Your futures trades made # before costs. Fees and funding took # of it → $141.
 Your last trade: SOL short, # → −$51.48
 Your long # → 5× | +$907.80 | −$468.60 | −$629.88
 Your long #, after your buy at # → 8× 2,951.3 | −$462.84
-Your long #, after your buy at #, then closed by force → 8× 2,951.3 | −$603.84
+Your long #, after your buy at #, then liquidation → 8× 2,951.3 | −$603.84
 Your long #, after your sell at # → 8× 3,310.0 | +$1,524.86
 Your long #, worth # → 5× $4,539 | +$331.50 | 8× $5,942 | −$330.79
 Your long #, ~ @ asked how → 8×
@@ -6918,7 +6918,7 @@ Take profit @ phone trade → −4.5% | −6.4% | +1% | +2% | +3% | +5%
 Take profit price: # → 48,000
 That is # away. → 21.7%
 The stop loss on SOL covers # of #. # lower · Liquidation: about −⁠# b → 12 30 21.7% $677.40 $828.78
-The exchange closes it by force at → 118.40
+Liquidation price → 118.40
 The week → 30
 Thursday ~, #, checking… → $0.00
 To liquidation from there → 58.8%

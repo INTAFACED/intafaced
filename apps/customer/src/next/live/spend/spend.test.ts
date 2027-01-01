@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { still } from '../../base/still';
 import { Exchange, type Held, type Stop } from '../../night/storm.testkit';
 import type { Known } from '../../plug';
-import type { Place, Way } from '../../plug/money';
+import type { Move, Place, Way } from '../../plug/money';
 import type { PayNow } from '../../plug/pay';
 import type { DueBill, PaydayPlan } from '../../plug/payday';
 import type { Have, Network } from '../money/have';
@@ -226,6 +226,40 @@ describe('what can be paid with now', () => {
     expect(pocketsOf(far, NO_PAY)).toEqual(expect.not.objectContaining({ elsewhere: expect.anything() }));
     expect(pocketsOf(far, NO_PAY)?.now).toBe('300');
   });
+  // Catches: "You can spend $0.00" over "Your wallet can’t be read right now" for somebody new: their payments service had no answer yet, and their wallet
+  // had no dollar. And the other way round: a wallet whose ETH was read and whose dollars weren't, told as an empty one.
+  it('knows that a wallet without a dollar pays nobody, and never takes an unread one for that', () => {
+    const on = (amount: string, unread: readonly string[] = [], coins?: Network['coins']): Network => ({
+      chainId: 1,
+      name: 'Base',
+      unread,
+      gas: 'ETH',
+      coins: coins ?? {
+        at: 1,
+        value: [...(amount === '0' ? [] : [{ asset: 'USDC', amount, sure: true }]), { asset: 'ETH', amount: '0.001', sure: true }],
+      },
+    });
+    const mute = known(partial<PayNow>({ most: null, chainId: 1, off: null, links: true })),
+      of = (networks: readonly Network[], dollars = '0', pay: Known<PayNow> = mute) =>
+        pocketsOf(
+          {
+            places: [place('spending', '0'), place('wallet', dollars, { value: '1.61' })],
+            holdings: [coin('ETH', '0.001'), ...(dollars === '0' ? [] : [coin('USDC', dollars)])],
+            networks,
+          },
+          pay,
+          null,
+          true,
+        )?.parts.at(-1)?.amount;
+    expect(of([on('0')])).toBe('0');
+    expect(of([on('25')], '25')).toBeNull();
+    for (const pay of [mute, pays('50')]) {
+      expect(of([on('0', ['USDC'])], '0', pay)).toBeNull();
+      expect(of([on('0'), on('0', [], { missing: 'unread', why: '' })], '0', pay)).toBeNull();
+    }
+    expect(of([on('0'), on('0', [], { missing: 'loading' })])).toBeNull();
+    expect(of([])).toBeNull();
+  });
   it('waits for what is promised before it says a first figure, where payments are signed here', () => {
     expect(part().now.read()).toMatchObject({ value: { now: '100' } });
     expect(part({ signs: still(known(true)) }).now.read()).toEqual({ is: 'loading' });
@@ -323,6 +357,26 @@ const said = (one: ReturnType<typeof part>) => {
 describe('what trading could add', () => {
   beforeEach(() => {
     own = null;
+  });
+  // Catches: "From Trading $10,000.00 · You receive $9,999.00" after that money had left: the account was read before it went.
+  it('offers nothing out of a reading from before the last money left', () => {
+    const now = Date.now(),
+      left = (more: Partial<Move>) =>
+        part({
+          moves: still(
+            known([partial<Move>({ from: partial<Move['from']>({ where: 'trading' }), state: 'moving', startedAt: now, ...more })]),
+          ),
+        }).trading.read().is;
+    own = { ...long(200, [stop]), at: now - 500 };
+    expect(left({})).toBe('loading');
+    expect(left({ state: 'asking' })).toBe('loading');
+    // It was read since, nothing left, or it came from elsewhere.
+    expect(left({ startedAt: now - 3_000 })).toBe('known');
+    expect(left({ state: 'stopped' })).toBe('known');
+    expect(left({ from: partial<Move['from']>({ where: 'wallet' }) })).toBe('known');
+    // A clock that is wrong by a lot keeps the figure away for a minute at most.
+    own = { ...own, at: now - 120_000 };
+    expect(left({ startedAt: now - 90_000 })).toBe('known');
   });
   it('is less than the exchange lets go, and one cent more is refused before it is sent', () => {
     own = long(200, [stop]);

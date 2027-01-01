@@ -3,7 +3,7 @@ import { termsSchema } from '@intafaced/follow-contract';
 import { EXAMPLES } from '@intafaced/follow-contract/examples';
 import { parseAmount as $ } from '@intafaced/ledger-client/money';
 import { expect, it } from 'vitest';
-import { dollars, percentLost, says, settledAnswer, soFarOf, sumTerms } from './answer.js';
+import { dollars, dollarsLost, percentLost, says, settledAnswer, soFarOf, sumTerms } from './answer.js';
 import type { AccountReading } from './source.js';
 
 const terms = termsSchema.parse({});
@@ -151,6 +151,11 @@ it('a day that ended above by what is known, and isn’t sure, is told as that',
 // Catches: a gain told larger or a loss told smaller than it was, by the rounding of a sentence.
 it('rounds against whoever hopes', () => {
   expect(['1048.079', '-0.001', '1234567.5'].map((text) => dollars($(text)))).toEqual(['$1,048.07', '−$0.01', '$1,234,567.50']);
+  expect(['36.1101', '36.11', '0'].map((text) => dollarsLost($(text)))).toEqual(['$36.12', '$36.11', '$0']);
+  // Said without a sign, and still the same cent as the bar beside it (#22443).
+  const told = says(Object.assign(gotWith('1500'), { theyMade: $('-0.0357661') }), market, [{ step: 'exchange_fee', amount: '-36.1101' }]);
+  expect(told.join(' ')).toContain('the exchange’s fee, $36.12.');
+  expect(told).toContain('They themselves lost 3.6%, which is $35.77 on your money.');
   expect(['0.1161', '0.116', '0'].map((text) => percentLost($(text)))).toEqual(['11.7%', '11.6%', '0%']);
 });
 
