@@ -1,7 +1,6 @@
-await t.go('/home'); await page.getByText('Activity',{exact:true}).first().click(); await page.waitForTimeout(2500); await t.snap('act');
-const p = await home('phone'); await p.go('/follow').catch(()=>{}); await p.page.waitForTimeout(3500); await p.snap('follow');
-await p.page.getByText('Activity',{exact:true}).first().click({timeout:4000}).catch(()=>{}); await p.page.waitForTimeout(2000); await p.snap('act');
-const ctx = await page.context().browser().newContext({viewport:{width:1440,height:900}}); const q=await ctx.newPage(); await q.goto(new URL('/login',page.url()).href); await q.waitForTimeout(5000);
-const b=q.getByRole('button',{name:/continue|sign in|next/i}); const names=await b.allInnerTexts(); await b.first().click().catch(()=>{}); await q.waitForTimeout(1500);
-const out=(await q.locator('body').innerText()).slice(0,1500); await ctx.close();
-return {names,out};
+const ctx = await page.context().browser().newContext({viewport:{width:1440,height:900}}); const q=await ctx.newPage(); await q.goto(new URL('/login',page.url()).href); await q.waitForTimeout(4000);
+const b=q.getByRole('button',{name:'Send code'}); const dis=await b.isDisabled(); if(!dis){await b.click();} else {await q.getByPlaceholder(/./).last().press('Enter').catch(()=>{});} await q.waitForTimeout(1200);
+const out=(await q.locator('body').innerText()); await ctx.close();
+await t.go('/home'); await t.go('/lab').catch(()=>{});
+await page.goto(new URL('/you',page.url()).href).catch(()=>{}); await page.waitForTimeout(4000); await t.snap('you');
+return {dis,out:out.slice(out.indexOf('Sign in\n')), you:(await page.locator('body').innerText()).slice(0,1800), links: await page.locator('a').evaluateAll(a=>[...new Set(a.map(x=>x.getAttribute('href')))])};
