@@ -436,6 +436,8 @@ export default {
   'What your wallet allowed': 'Lo que permitió tu billetera',
   '{join}, used {ago}': '{join}, usada {ago}',
   '{join}, never used, made {day}': '{join}, nunca usada, creada el {day}',
+  'Your INTAFACED wallet opens only with your sign-in. Once this account is closed, nothing opens it.':
+    'Tu billetera de INTAFACED solo se abre con tu inicio de sesión. Cuando esta cuenta se cierre, nada la abre.',
   'No program has a key.': 'Ningún programa tiene una clave.',
   'End all keys': 'Terminar todas las claves',
   'Signed out': 'Sin sesión',

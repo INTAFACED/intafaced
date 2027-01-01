@@ -131,6 +131,9 @@ function Kept(): JSX.Element | null {
   const p = usePlug().person,
     made = useKnown(p?.wallets)?.made;
   if (!made || !p?.picking) return null;
+  // No key of this one is ever shown, and nobody signs in to an account that is closed.
+  if (made.opens === 'sign-in')
+    return <p className="y-say">Your INTAFACED wallet opens only with your sign-in. Once this account is closed, nothing opens it.</p>;
   return (
     <div className="y-doors y-first">
       <button type="button" className="press quiet" onClick={() => p.picking!.set(true)}>
