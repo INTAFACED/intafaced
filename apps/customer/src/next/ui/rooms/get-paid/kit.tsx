@@ -115,7 +115,7 @@ export function CameRow({ came: c, press }: { came: Came; press?: () => void }):
       </span>
       <span className="much">
         <b className={gone ? 'none' : 'in'}>+{sum(c.amount)}</b>
-        <small>{c.final ? timeOf(c.at) : 'confirming'}</small>
+        <small>{timeOf(c.at)}</small>
       </span>
     </button>
   );

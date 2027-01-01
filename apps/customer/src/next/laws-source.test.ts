@@ -11534,11 +11534,11 @@ ui/rooms/get-paid/buying.tsx
   …one-time , to → amount
   …one-time . Includes # on #.# the group → amount
 ui/rooms/get-paid/kit.tsx
+  # · refunded## · # refunded## · sent without a purchase# → amount
   .run → done
   =gone → left
   of=<Letter → from
   …# · refunded## · # refunded## · sent without a purchase# → from
-  …confirming → amount
 ui/rooms/get-paid/offer.tsx
   # Nobody is charged meanwh → says
   Change() useState#0 → amount
@@ -11730,6 +11730,15 @@ ui/rooms/shop/book.tsx
   Fee → fee
   Since you last closed Not closed yet → net
   …Fee → gross
+ui/rooms/shop/shop.tsx
+  # given back → refunded
+  =asked → closed
+  =sure → lost
+  Back to the bill · → sub#0:minor | sub#1:paid
+  Newest today Today , by you → sub#0:came | sub#1:back
+  onChange=<input → target.value ×3 | target ×3
+  onChange=Amount in rupiah → target.value | target
+  received# given back# cancelled not paid yet → by
 ui/rooms/till/counter.tsx
   =amount → typed
   Show code for# → amount
@@ -11751,6 +11760,7 @@ ui/rooms/till/sale.tsx
   =asking → lost
   =came → amount
   =cents → plain#0:amount
+  =gone → value
   =lies → amount
   =off → short
   =offered → amount ×2
@@ -11767,9 +11777,23 @@ ui/rooms/till/sale.tsx
   Seller() → value
   Spending has Your wallet has → noBetter#0:amount
   amount=<Ticket → amount ×2
+  …: not paid. → amount
   …back in Spending back in your wallet returned → back
   …going back → backComing
   …more is coming in for this sale. → amount
+ui/rooms/till/today.tsx
+   be missing here. more came that isn’t a sale. Give it back. → amount
+  # given back → back
+  .kept → sub#0:took | sub#1:returned
+  =day → value
+  =owed → add#1:left
+  =returned → add#0:back | add#1:backComing
+  =took → amount
+  Newest today Today → kept
+  not paid, the network took it back → amount
+  taken, # given back → returned
+  · # taken, → took
+  …more came that isn’t a sale. Give it back. → owed
 ui/safe/picture.tsx
   .insetInlineStart → from
   .price → market | price
@@ -12550,8 +12574,11 @@ ui/rooms/savings/parts.tsx → 3 | 6
 ui/rooms/savings/phone.tsx → 1 | 1
 ui/rooms/savings/words.ts → 0 | 3
 ui/rooms/shop/book.tsx → 0 | 2
+ui/rooms/shop/shop.tsx → 0 | 5
+ui/rooms/till/counter.tsx → 0 | 1
 ui/rooms/till/dollars.tsx → 0 | 2
 ui/rooms/till/sale.tsx → 21 | 15
+ui/rooms/till/today.tsx → 1 | 1
 ui/safe/picture.tsx → 1 | 7
 ui/sheet/engine.ts → 21 | 7
 ui/sheet/figures.ts → 0 | 1

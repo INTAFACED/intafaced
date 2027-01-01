@@ -209,6 +209,8 @@ export const paymentSchema = z.object({
   state: paymentStateSchema,
   why: whySchema.nullable(),
   final: z.boolean(),
+  /** It had arrived, and the network took it back. It isn't paid, and `state` says what becomes of it now. */
+  undone: z.literal(true).optional(),
   startsAt: instantSchema,
   /** After this nobody can take it any more. */
   payBefore: instantSchema,
@@ -442,8 +444,13 @@ export const cameSchema = z.object({
   left: sumSchema,
 });
 export type Came = z.infer<typeof cameSchema>;
+/** What had come, and the network took back. It counts nowhere, and whoever sold it was told that it is paid. `again`: it is being sent once more. */
+export const undoneSchema = cameSchema
+  .pick({ id: true, for: true, kind: true, code: true, amount: true })
+  .extend({ at: instantSchema, again: z.boolean() });
+export type Undone = z.infer<typeof undoneSchema>;
 /** One sale, or anything else that is sold by a link, with every payment of it, however long ago. */
-export const saleSchema = z.object({ offer: offerSchema, came: z.array(cameSchema) });
+export const saleSchema = z.object({ offer: offerSchema, came: z.array(cameSchema), undone: z.array(undoneSchema).optional() });
 export type Sale = z.infer<typeof saleSchema>;
 
 /**
@@ -532,6 +539,8 @@ export const morningSchema = z.object({
   /** The newest of them. `more`: so many others came too, and `arrived` counts them. */
   came: z.array(cameSchema),
   more: z.number().int(),
+  /** Since then, the newest first. */
+  undone: z.array(undoneSchema).optional(),
   needs: z.array(needsSchema),
   short: z.array(z.object({ member: idSchema, name: z.string(), amount: sumSchema, until: instantSchema })),
   ahead: aheadSchema.nullable(),

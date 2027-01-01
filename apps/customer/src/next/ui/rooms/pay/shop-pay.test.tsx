@@ -13,7 +13,7 @@ import { ShopPay, scan } from './shop-pay.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T;
-const MARK = 'SIMULATED MONEY NOT A REAL PAYMENT';
+const MARK = 'Simulated money. Not a real payment.';
 const shop: TillShop = {
   payee: 'p',
   name: 'Kopi Satu',
