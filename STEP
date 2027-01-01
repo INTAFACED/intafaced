@@ -1,5 +1,4 @@
-t = await home('phone'); const p = t.page || page;
-await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(2500); await p.getByRole('button',{name:'Close this page'}).click({timeout:3000}).catch(()=>{}); await p.waitForTimeout(1200);
-await t.ask('buy $1000 btc'); await p.waitForTimeout(1500); await p.keyboard.press('Enter'); await p.waitForTimeout(3000); await t.snap('spot-review');
-const all = await p.locator('body').innerText(); const i = all.search(/Buy BTC\n/);
-return all.slice(i).slice(0,700).replace(/\n+/g,' | ');
+t = await home('laptop');
+await page.goto('https://app.local-test.invalid/my/borrow'); await page.waitForTimeout(3500); if (await page.locator('.veil').count()) await page.keyboard.press('Escape');
+await t.snap('b1');
+return { text: (await page.locator('body').innerText()).replace(/^[\s\S]*?\nDesk\n/, '').replace(/\n+/g,' | ').slice(0,2000), press: (await kit.pressable(page)).slice(0,1000) };
