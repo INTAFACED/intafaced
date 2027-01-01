@@ -121,7 +121,8 @@
     width: auto;
     padding-inline: 18px;
   }
-  & .rk-warn {
+  & .rk-warn,
+  & .rk-note {
     grid-column: 1 / -1;
   }
 }

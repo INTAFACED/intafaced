@@ -19,6 +19,7 @@ import { fromMinor } from '../../../base/bank-amount.ts';
 import type { ApiResult } from '../../../../shared/api';
 import type { PassAsked, PassesPart } from '../../../plug/rooms/passes.ts';
 import type { Held } from '../../../plug/more.ts';
+import { cell } from '../../cell';
 import { later } from '../../later';
 import { live, LOADING, map, type Answer, type Get } from '../../store';
 import type { SpendDeps } from '../../pay/spend.ts';
@@ -34,6 +35,8 @@ const WHY: Readonly<Record<string, string>> = {
   frozen: 'Your account is frozen, so no code is shown.',
   freeze_unknown: 'We can’t check right now whether your account is frozen. Try again in a moment.',
 };
+/** Counts the questions. The answer to a later one is the newer word on a pass, whichever of them arrives first. */
+let turn = 0;
 const AWAY = 'This can’t be reached right now. Try again in a moment.';
 /** A sure no, in words for whoever pressed. */
 export class PassNo extends Error {
@@ -75,6 +78,8 @@ export const heldOf = (all: readonly Pass[]): readonly Held[] =>
     }));
 
 export function createPasses(deps: SpendDeps & Pick<RoomDeps, 'read' | 'again'>): PassesPart {
+  /** The newest word on single passes, for whoever it was said to: an open pass is asked about far more often than the list beside it. */
+  const told = cell<{ readonly to: string; readonly passes: ReadonlyMap<string, { readonly pass: Pass; readonly asked: number }> }>();
   const { api, userId, read, again } = deps,
     pays = later(() => import('../../pay/spend.ts')),
     ask = async () => (await pays.get()).asksPay(api),
@@ -83,7 +88,11 @@ export function createPasses(deps: SpendDeps & Pick<RoomDeps, 'read' | 'again'>)
     reading = (user: string) =>
       read(
         key(user),
-        (signal) => api().scopedRest('people-pay', PASSES_LIST.path, PASSES_LIST.output, { method: PASSES_LIST.method, signal }),
+        async (signal) => {
+          const asked = (turn += 1),
+            is = await api().scopedRest('people-pay', PASSES_LIST.path, PASSES_LIST.output, { method: PASSES_LIST.method, signal });
+          return is.ok ? { ...is, data: { passes: is.data.passes, asked } } : is;
+        },
         EVERY_MS,
         undefined,
         AWAY_MS,
@@ -100,7 +109,21 @@ export function createPasses(deps: SpendDeps & Pick<RoomDeps, 'read' | 'again'>)
       const user = get(userId);
       if (user === null) return { missing: 'unread', why: 'Sign in to see your passes.', over: true };
       const now = get(reading(user));
-      if (now.data) return { value: now.data.passes, at: now.at, ...(now.failure ? { late: true } : {}) };
+      if (now.data) {
+        const { passes, asked } = now.data,
+          newer = get(told),
+          of = 'value' in newer && newer.value.to === user ? newer.value.passes : null,
+          has = new Set(passes.map((one) => one.id)),
+          isNewer = (one: { readonly asked: number } | undefined): boolean => !!one && one.asked > asked,
+          value = [
+            ...[...(of?.values() ?? [])].filter((one) => isNewer(one) && !has.has(one.pass.id)).map((one) => one.pass),
+            ...passes.map((one) => {
+              const is = of?.get(one.id);
+              return is && isNewer(is) ? is.pass : one;
+            }),
+          ];
+        return { value, at: now.at, ...(now.failure ? { late: true } : {}) };
+      }
       return now.failure ? { missing: 'unread', why: 'Your passes can’t be read right now. We keep trying.' } : LOADING;
     },
     reread = (): void => {
@@ -115,9 +138,16 @@ export function createPasses(deps: SpendDeps & Pick<RoomDeps, 'read' | 'again'>)
     of = userId.read();
     return codes;
   };
-  userId.watch(() => void ours());
-  const seen = new Map<string, Pass['state']>();
-  const note = (pass: Pass): Pass => {
+  userId.watch(() => {
+    ours();
+    told.set({ is: 'loading' });
+  });
+  const note = (pass: Pass, asked: number): Pass => {
+    const to = userId.read(),
+      now = told.read(),
+      before = 'value' in now && now.value.to === to ? now.value.passes : null;
+    if (to !== null && asked >= (before?.get(pass.id)?.asked ?? 0))
+      told.set({ is: 'known', value: { to, passes: new Map([...(before ?? []), [pass.id, { pass, asked }]]) }, at: Date.now() });
     const has = ours().get(pass.id);
     if (has) codes.set(pass.id, { ...has, pass });
     return pass;
@@ -125,12 +155,10 @@ export function createPasses(deps: SpendDeps & Pick<RoomDeps, 'read' | 'again'>)
   const look = (id: string): Promise<Pass | null> =>
     mine(async () => {
       const asks = await ask(),
+        asked = (turn += 1),
         found = sure(await asks(PASSES_LIST)).passes.find((one) => one.id === id);
       if (found) {
-        // The list beside it says the same at once, and not at its next turn.
-        if (seen.get(id) !== found.state) reread();
-        seen.set(id, found.state);
-        return note(found);
+        return note(found, asked);
       }
       // Offered, and not signed or not heard of yet.
       const spend = await asks(SPEND_READ, { id });
@@ -170,7 +198,9 @@ export function createPasses(deps: SpendDeps & Pick<RoomDeps, 'read' | 'again'>)
     kept: (id) => ours().get(id) ?? null,
     used: (pass, used) =>
       mine(async () => {
-        const now = note(sure(await (await ask())(PASS_USED, { id: pass.id }, { was: pass.used, used })));
+        const is = sure(await (await ask())(PASS_USED, { id: pass.id }, { was: pass.used, used })),
+          // A list that was asked for before this was saved may still bring what was left before.
+          now = note(is, (turn += 1));
         reread();
         return now;
       }),

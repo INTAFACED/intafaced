@@ -4823,9 +4823,11 @@ live/rooms/passes/index.ts
   # left. Show its code at t → left
   .price → price
   .was → used
+  =before → value
   =has → left
   =heldOf → left
   =isPass → price | face
+  =of → value
 live/rooms/pay/abroad.ts
   .amount → amount
   .dollars → amount
@@ -13212,6 +13214,7 @@ ui/rooms/passes/parts.tsx
   =lacks → sub#0:face | sub#1:has
   =no → face
   =of → face
+  =one → value
   =over → face
   =paid → min#0:bill | min#1:face
   From your wallet → face
@@ -13231,7 +13234,7 @@ ui/rooms/passes/parts.tsx
   dim=<Letter → left
   key=<Ready → used
   key=<button → face
-  left of # → face
+  left of #, as you entered it → face
   lost=<Ready → lost
   of the # is still to pay at the t → bill
   onChange=<input → target.value | target
@@ -13240,7 +13243,7 @@ ui/rooms/passes/parts.tsx
   onSubmit=<form → sub#0:face | sub#1:left
   placeholder=<input → left
   …left → left | face
-  …on this passleft of ## → left
+  …on this passleft of #, as you entered it# → left
 ui/rooms/passes/phone.tsx
   =isNew → value
 ui/rooms/passes/till.tsx
@@ -14555,7 +14558,7 @@ live/rooms/get-paid/web.ts → 0 | 1
 live/rooms/index.ts → 10 | 5
 live/rooms/limits/limits.feature.ts → 0 | 1
 live/rooms/passes/closed.ts → 2 | 0
-live/rooms/passes/index.ts → 4 | 7
+live/rooms/passes/index.ts → 5 | 8
 live/rooms/pay/abroad.ts → 0 | 5
 live/rooms/pay/bank.ts → 0 | 2
 live/rooms/pay/identify.ts → 0 | 5

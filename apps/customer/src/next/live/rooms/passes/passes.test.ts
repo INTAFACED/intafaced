@@ -3,6 +3,7 @@ import { agreedPassText } from '@intafaced/rail-kit';
 import type { Pass } from '@intafaced/personal-pay-contract';
 import { expect, it, vi } from 'vitest';
 import type { SpendDeps } from '../../pay/spend.ts';
+import { read } from '../../services';
 import type { RoomDeps } from '../index';
 import { createPasses, heldOf, isPass, leftSays } from './index';
 
@@ -19,9 +20,12 @@ function room(answers: Readonly<Record<string, unknown>>) {
   const heard = new Set<() => void>(),
     asked: string[] = [],
     userId = { read: () => who, watch: (tell: () => void) => (heard.add(tell), () => void heard.delete(tell)) },
+    /** What an answer waits for. */
+    slow: Record<string, Promise<void>> = {},
     scopedRest: ReturnType<SpendDeps['api']>['scopedRest'] = async (_, path, output, how) => {
       asked.push(path);
       const is = answers[how?.method === 'POST' ? `POST ${path}` : path];
+      await slow[path];
       return is === undefined || is instanceof Error
         ? { ok: false, reason: 'error', code: is?.message ?? 'personal_pay.not_found', message: '' }
         : { ok: true, data: output.parse(is) };
@@ -31,11 +35,13 @@ function room(answers: Readonly<Record<string, unknown>>) {
         api: () => partial<ReturnType<SpendDeps['api']>>({ scopedRest }),
         userId: userId as SpendDeps['userId'],
         again: vi.fn(),
+        read,
       }),
     );
   return {
     engine,
     asked,
+    slow,
     be(next: string | null) {
       who = next;
       for (const tell of heard) tell();
@@ -84,4 +90,31 @@ it('asks for no code of a pass that isn’t paid, and a refusal says that nothin
     name: 'PassNo',
     message: 'This can’t be reached right now. Nothing was paid. Try again in a moment.',
   });
+});
+// Catches: the list beside an open pass that says "Paying" while the pass shows its code, because its own slower answer came last.
+it('says one thing of a pass in the list and on its page, also when an older answer arrives late', async () => {
+  const answers: Record<string, unknown> = { '/v1/passes': { passes: [pass({ state: 'sending', used: '0', left: '0' })] } },
+    { engine, asked, slow, be } = room(answers),
+    states = () => {
+      const now = engine.all.read();
+      return 'value' in now ? now.value.map(({ id, state, left }) => [id, state, left]) : now.is;
+    };
+  be('slow-list');
+  let arrive = (): void => undefined;
+  slow['/v1/passes'] = new Promise((done) => (arrive = done));
+  const stop = engine.all.watch(() => undefined);
+  await vi.waitFor(() => expect(asked).toHaveLength(1));
+  // The list is still on its way with what was so before; the open pass hears that it is ready.
+  delete slow['/v1/passes'];
+  answers['/v1/passes'] = { passes: [pass({ used: '0', left: '25' })] };
+  expect((await engine.look(ID))?.state).toBe('paid');
+  arrive();
+  await vi.waitFor(() => expect(states()).toEqual([[ID, 'paid', '25']]));
+  answers[`POST /v1/passes/${ID}/used`] = pass();
+  await engine.used(pass({ used: '0', left: '25' }), '23.47');
+  expect(states()).toEqual([[ID, 'paid', '1.53']]);
+  // Nothing of it is there for whoever signs in next.
+  be('nobody-yet');
+  expect(states()).toBe('loading');
+  stop();
 });

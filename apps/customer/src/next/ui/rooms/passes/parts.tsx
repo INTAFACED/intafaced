@@ -11,7 +11,7 @@ import type { Pass, PassesPart, PassShop } from '../../../plug/rooms/passes.ts';
 import { cash, Sign, usePlug } from '../../columns/kit.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { FROZEN } from '../../pay/words.ts';
-import { afterSays, Letter, ReceiptNo, Sum, useAsked, useOne } from '../family.tsx';
+import { afterSays, canUse, Letter, ReceiptNo, Sum, useAsked, useOne } from '../family.tsx';
 import { localAmount } from '../pay/local-amount.ts';
 import { useOwnWallet } from '../pay/pay-from.tsx';
 import { Bring } from '../pay/bring.tsx';
@@ -249,7 +249,8 @@ function Form({ engine, shop, said = '', to, hold, bring }: FormProps & { shop: 
           <Row name="Fee">None</Row>
           {of.toPay ? <Row name="Still to pay at the till">{cash(of.toPay)}</Row> : null}
           {of.stays ? <Row name="Stays on the pass">{cash(of.stays)}</Row> : null}
-          <Row name="From your wallet">{afterSays(wallet.has, of.face).words}</Row>
+          {/* What it lacks stands below, once. */}
+          <Row name="From your wallet">{lacks ? canUse(wallet.has) : afterSays(wallet.has, of.face).words}</Row>
         </dl>
       ) : null}
       {of ? <p className="rk-note">A pass works only in this shop, and isn’t paid back once it is ready.</p> : null}
@@ -276,8 +277,9 @@ export function One({ engine, id, back }: { engine: PassesPart; id: string; back
       }, [engine, id]),
       every,
     ),
-    kept = engine.kept(id),
-    one = asked.is ?? kept?.pass;
+    listed = useAll(engine),
+    // The list and this page say one thing: the newest word on a pass stands in the list too, and only an unsigned one isn't there.
+    one = ('value' in listed ? listed.value.find((is) => is.id === id) : undefined) ?? asked.is ?? engine.kept(id)?.pass;
   if (!one)
     return (
       <>
@@ -344,7 +346,7 @@ function Ready({ engine, pass, lost, again }: { engine: PassesPart; pass: Pass; 
     <>
       <div className="ps-worth">
         <Sum>{cash(pass.left)}</Sum>
-        <p>{cmp(pass.left, pass.face) === 0 ? 'on this pass' : `left of ${cash(pass.face)}`}</p>
+        <p>{isZero(pass.used) ? 'on this pass' : `left of ${cash(pass.face)}, as you entered it`}</p>
       </div>
       {seen ? (
         code ? (
@@ -386,7 +388,7 @@ function Ready({ engine, pass, lost, again }: { engine: PassesPart; pass: Pass; 
             </button>
           ) : null}
           <button type="button" className="m-copy" disabled={!!busy} onClick={() => change(true)}>
-            Change what is left
+            Update from receipt
           </button>
         </div>
       )}
@@ -430,6 +432,7 @@ function Change({ pass, off, save, back }: { pass: Pass; off: boolean; save(used
         Cancel
       </button>
       {over ? <p className="rk-warn">{`This pass was worth ${cash(pass.face)}.`}</p> : null}
+      <p className="rk-note">This only records what is left, as your receipt says it. No money moves.</p>
     </form>
   );
 }

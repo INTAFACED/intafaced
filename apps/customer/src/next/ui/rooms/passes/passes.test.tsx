@@ -34,7 +34,7 @@ async function draw(
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host),
     to = vi.fn<(at: string) => void>(),
-    part = partial<PassesPart>({ shops: async () => [grocer, books], kept: () => null, ...engine }),
+    part = partial<PassesPart>({ all: still({ is: 'loading' }), shops: async () => [grocer, books], kept: () => null, ...engine }),
     plug = partial<Plug>({
       account: still({ is: 'loading' }),
       positions: still({ is: 'loading' }),
@@ -102,6 +102,7 @@ it('takes the exact price where the shop sells it, and nothing the wallet hasnâ€
   expect(page.text()).not.toContain('The nearest');
   await page.price('150');
   expect(page.text()).toContain('Your wallet is $50.00 short.');
+  expect(page.text().match(/short/g)).toHaveLength(1);
   expect(page.holds().disabled).toBe(true);
   await page.price('1.005');
   expect(page.holds().disabled).toBe(true);
