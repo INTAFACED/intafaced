@@ -1,6 +1,8 @@
 const link = await page.evaluate(() => navigator.clipboard.readText());
-const ctx = await page.context().browser().newContext({ locale: 'es-AR', viewport: { width: 390, height: 844 }, ignoreHTTPSErrors: true });
-const b = await ctx.newPage(); await b.goto(link); await b.waitForTimeout(9000);
-const x = await b.locator('body').innerText(); print(x.slice(x.indexOf('Iniciar sesión'), x.length).slice(0, 900));
-print('dialogs', await b.getByRole('dialog').allInnerTexts().then((d) => d.map((s) => s.slice(0, 300))));
-await ctx.close();
+await page.goto(link); await page.waitForTimeout(10000);
+print((await page.locator('body').innerText()).split('Which trade needs attention?').pop().slice(0, 900));
+print(JSON.stringify(await kit.pressable(page)).slice(0, 600));
+await t.snap('es-own-link');
+const m = await open('phone'); await m.page.goto(link); await m.page.waitForTimeout(9000);
+print('PHONE', (await m.page.locator('body').innerText()).slice(0, 700));
+await m.snap('es-own-link');
