@@ -4,8 +4,11 @@ import {
   LINK_VAULT_ABI,
   linkId,
   PAY_ONCE_ABI,
+  PRACTICE_HOUSE,
   payOnceAddress,
   payOnceDeployment,
+  walletCardAddress,
+  walletCardDeployment,
   vaultAddress,
   vaultDeployment,
   type LinkTerms,
@@ -101,6 +104,7 @@ export class Network {
   readonly vault: Address;
   /** Our contract for payments to a partner. Where nobody said whom our part belongs to, it is never there: `spendsThere`. */
   readonly pay: Address;
+  readonly card: Address;
   private readonly blocks = new Blocks({
     byNumber: (blockNumber) => this.client.getBlock({ blockNumber }),
     byHash: (blockHash) => this.client.getBlock({ blockHash }),
@@ -112,6 +116,7 @@ export class Network {
   ) {
     this.vault = vaultAddress(at.token, LONGEST_LINK);
     this.pay = payOnceAddress(at.token, at.house ?? undefined);
+    this.card = walletCardAddress(this.pay);
   }
 
   /** Refuses a node of another network, and a token that wouldn't understand what we let people sign. */
@@ -147,9 +152,18 @@ export class Network {
   }
 
   /** Our contracts, and what makes each. Only the one address that proves how it was made counts. */
-  readonly contracts = (): readonly { readonly at: Address; readonly making: { readonly to: Address; readonly data: Hex } }[] => [
+  readonly contracts = (
+    practice = false,
+  ): readonly { readonly at: Address; readonly making: { readonly to: Address; readonly data: Hex } }[] => [
     { at: this.vault, making: { to: DEPLOYER, data: vaultDeployment(this.at.token, LONGEST_LINK) } },
-    ...(this.at.house === null ? [] : [{ at: this.pay, making: { to: DEPLOYER, data: payOnceDeployment(this.at.token, this.at.house) } }]),
+    ...(this.at.house === null
+      ? []
+      : [
+          ...(practice && this.at.house === PRACTICE_HOUSE
+            ? [{ at: this.card, making: { to: DEPLOYER, data: walletCardDeployment(this.pay) } }]
+            : []),
+          { at: this.pay, making: { to: DEPLOYER, data: payOnceDeployment(this.at.token, this.at.house) } },
+        ]),
   ];
   spendsThere = async (): Promise<boolean> => this.at.house !== null && (await this.isThere(this.pay));
   async isThere(address: Address): Promise<boolean> {
