@@ -1,6 +1,4 @@
-for(let i=0;i<3;i++){await page.keyboard.press('Escape');await kit.wait(100);}
-await page.keyboard.press('Control+k');await kit.wait(350);await page.keyboard.type('cancel all orders',{delay:8});await kit.wait(1000);print((await page.locator('[role=dialog]').last().innerText().catch(()=>'-')).replace(/\n+/g,' | ').slice(0,300));await page.keyboard.press('Enter');await kit.wait(1500);print(await t.snap('54-cancel-all'));
-const c=page.getByRole('button',{name:/^(Confirm|Cancel (all|\d|four))/}).last();print(await c.innerText({timeout:2000}).catch(()=>'-'));await c.click({timeout:3000}).catch(()=>print('noclick'));await kit.wait(2500);const k=await kit.venueBook(user);print(kit.bookLine(k),k.orders.length);
-for(let i=0;i<2;i++){await page.keyboard.press('Escape');await kit.wait(100);}
-await page.getByText('History',{exact:true}).first().click();await kit.wait(1500);print(await t.snap('55-history'));
-await page.keyboard.press('Shift+?');await kit.wait(900);print(await t.snap('56-keys'));print((await page.locator('[role=dialog]').last().innerText().catch(()=>'-')).replace(/\n+/g,' | ').slice(0,1500));
+// one-click trading: what does it really do, and the sentence again on a resting breakout in plain trader words
+const say=async(s,n)=>{for(let i=0;i<3;i++){await page.keyboard.press('Escape');await kit.wait(100);}await page.keyboard.press('Control+k');await kit.wait(350);await page.keyboard.type(s,{delay:8});await kit.wait(1100);print('«'+s+'»',(await page.locator('[role=dialog]').last().innerText().catch(()=>'-')).replace(/\n+/g,' | ').slice(0,260));};
+for(const s of ['buy stop sol 60.5 $1000','long sol $1000 if it breaks 60.5','long btc 1% risk stop 2%','scale into btc 46000 to 45000 5 orders $2000','close all and cancel all','flatten','twap buy btc $5000 over 1 hour'])await say(s);
+await say('one-click trading');await page.keyboard.press('Enter');await kit.wait(1300);print(await t.snap('57-one-click'));print(String(await kit.pressable(page)).slice(0,250));
