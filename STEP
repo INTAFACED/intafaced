@@ -1,7 +1,5 @@
-// is it the label or the line, and is it this coin? grab the LINE in the middle of the chart, and the label of the TP
-for(let i=0;i<3;i++){await page.keyboard.press('Escape');await kit.wait(200);}
-const tip=async()=>(await page.locator('text=/Drag to move it/').count())>0; const txt=async()=>(await page.locator('text=/Let go to review|Drag to move it/').first().locator('xpath=..').innerText().catch(()=>'-')).replace(/\n+/g,' | ').slice(0,120);
-await page.mouse.move(500,300);await kit.wait(300); let y=null; for(let q=392;q>=364;q-=1){await page.mouse.move(500,q);await kit.wait(60);if(await tip()){y=q;break;}} print('line grab at x500',y);
-if(y){await kit.wait(200);await page.mouse.down();await kit.wait(200);for(let i=1;i<=10;i++){await page.mouse.move(500,y-i*3);await kit.wait(120);if(i%3===1)print(y-i*3,await txt());}print(await t.snap('42-line'));await page.keyboard.press('Escape');await page.mouse.up();await kit.wait(600);}
-for(let i=0;i<2;i++){await page.keyboard.press('Escape');await kit.wait(200);}
-let yt=null; for(let q=165;q>=145;q-=2){await page.mouse.move(820,q);await kit.wait(70);if(await tip()){yt=q;break;}} print('tp label',yt); if(yt){await page.mouse.down();await kit.wait(200);for(let i=1;i<=8;i++){await page.mouse.move(820,yt+i*4);await kit.wait(120);if(i%3===1)print(yt+i*4,await txt());}await page.keyboard.press('Escape');await page.mouse.up();}
+const tipt=async()=>(await page.locator('text=/Let go to review|Drag to move it/').first().locator('xpath=..').innerText({timeout:800}).catch(()=>'-')).replace(/\n+/g,' | ').slice(0,90);
+for(const c of ['HYPE','ZEC']){for(let i=0;i<3;i++){await page.keyboard.press('Escape');await kit.wait(150);}
+await page.getByRole('button',{name:new RegExp('^'+c+' [\\d,]')}).first().click();await kit.wait(1300);await page.mouse.move(600,250);await kit.wait(300);
+let y=null;for(let q=170;q<=600;q+=4){await page.mouse.move(820,q);await kit.wait(35);const s=await page.locator('text=/Drag to move it/').count();if(s&&/^Stop/.test(await tipt())){y=q+4;break;}}
+print(c,'stop label at',y,await tipt()); if(!y)continue; await page.mouse.move(820,y);await kit.wait(300);print('before',await tipt());await page.mouse.down();await kit.wait(200);for(const d of [3,8,15,25]){await page.mouse.move(820,y-d);await kit.wait(250);print('up',d,await tipt());}print(await t.snap('43-'+c));await page.keyboard.press('Escape');await page.mouse.up();await kit.wait(400);}
