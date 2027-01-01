@@ -1,8 +1,10 @@
-print(JSON.stringify(await t.out(500)).slice(0,300));
-await page.goto(`${kit.PUBLIC}/my/savings`); await page.waitForTimeout(9000);
-const f=page.getByLabel(/Keep in wallet/).first(); print('field '+await f.count()); if(await f.count()) { await f.fill('100'); await page.waitForTimeout(1000);}
-print((await text()).slice(100,1200));
-// From here on a block comes only when this says so.
-await page.getByRole('button',{name:'Turn on savings'}).click(); await page.waitForTimeout(4000);
-print('after: '+(await text()).slice(100,1500)); print(JSON.stringify(await page.getByRole('button').allInnerTexts()).slice(0,600));
-await t.snap('savings-on');
+await one('evm_setIntervalMining',[0]); await one('evm_setAutomine',[false]);
+globalThis.all=async()=>Object.values((await one('txpool_content')).pending).flatMap(x=>Object.values(x));
+globalThis.tell=async()=>JSON.stringify((await all()).map(x=>[x.hash.slice(0,10),x.from.slice(0,8),'number '+Number(x.nonce),(Number(x.maxFeePerGas)/1e9).toFixed(2)+' gwei',x.input.slice(0,10)]));
+for(let i=0;i<60&&!(await all()).some(x=>x.input.length>400);i++) await page.waitForTimeout(1000);
+print('pool: '+await tell()); print((await text()).slice(100,600));
+const x=(await all()).find(x=>x.input.length>400); if(x){ globalThis.first=x; globalThis.raw=await one('eth_getRawTransactionByHash',[x.hash]);
+await one('anvil_dropAllTransactions'); await one('anvil_setNextBlockBaseFeePerGas',['0xba43b7400']); await one('evm_mine'); await one('anvil_setNextBlockBaseFeePerGas',['0x1']);
+print('lies there: '+JSON.stringify(await one('eth_sendRawTransaction',[raw])).slice(0,80)+' base '+Number((await one('eth_getBlockByNumber',['latest',false])).baseFeePerGas)/1e9);
+let was=''; const from=Date.now(); while(Date.now()-from<80000){ const s=await tell(); if(s!==was){print(Math.round((Date.now()-from)/1000)+' s '+s); was=s;} await page.waitForTimeout(1000);} 
+print((await text()).slice(100,700)); await t.snap('savings-raised'); }
