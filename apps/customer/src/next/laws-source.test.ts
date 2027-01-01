@@ -1627,9 +1627,9 @@ live/money/files.ts
   Sent → out
   Time (UTC) What Detail Market Asset Amount Fee, USD Changed  → amount | fee
   To (UTC) → to
-  To and from sub-accounts, vaults, staking and loans, not cou → apart
   Total → fee | total
   Trading → trading
+  Transfers to and from sub-accounts, vaults, staking and loan → apart
   not known → effect | net
 live/money/have.ts
   # keeps it back# .amount → sub#0:value | sub#1:leaves
@@ -3491,7 +3491,7 @@ live/orders/rules.ts
   =marginMode → leverage
   =marginUsed → sub#0:used | sub#1:back
   =mark → mark.value ×6 | market.mark ×2 | mark ×4
-  =meets → ask ×2 | bid ×2
+  =meets → ask ×3 | bid ×3 | markPrice
   =minNotional → minOrderNotional
   =moved → sub#1:entryPrice | sub#0:entryPrice
   =nearer → trigger.price | trigger
@@ -3531,6 +3531,7 @@ live/orders/rules.ts
   =worst → preview.worst | price | tickSize
   =worth → size | price
   =worthAt → ask
+  At # it would trade at once, → price
   That part is smaller than one step of # → lotSize
   The exchange accepts prices between # and → priceBand.value
   afterClose() dec#0 → size | unrealisedPnl
@@ -6032,9 +6033,9 @@ ui/columns/months.tsx
   Correction → corrected
   Fees → fees
   Funding → funding
-  Not counted here → apart
   Not listed yet → unlisted
   Opening balance → from | start | v
+  Other transfers → apart
   Rounding → rounding
   Went out → out
   You have now It ended with → to | end
@@ -13959,6 +13960,9 @@ ui/you/form.tsx
   Prove() useOn#1 → value
   press=<Press → next.to | to
   …Change password Try again One moment… One moment… → takes
+ui/you/in-turn.ts
+  =parts → reach | here
+  useInTurn() → max#0:now | max#1:most
 ui/you/kept/allow.tsx
   # a day, → aDay
   , # a day → aDay
@@ -14906,6 +14910,7 @@ ui/wallet/ways.tsx → 0 | 1
 ui/you/begin.tsx → 0 | 2
 ui/you/closing.tsx → 0 | 2
 ui/you/form.tsx → 1 | 4
+ui/you/in-turn.ts → 1 | 1
 ui/you/kept/allow.tsx → 0 | 2
 ui/you/kept/friend.tsx → 0 | 3
 ui/you/kept/hand-over.tsx → 2 | 0
