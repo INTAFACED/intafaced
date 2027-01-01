@@ -517,7 +517,7 @@ it('is a person’s own from then on: a trade is closed and a stop moved, and it
   expect((await coinsOf(w, who))['USDC']).toBe(f(a('5000') + brought - a('9600')));
 });
 
-// Catches: a take profit for the whole position shown with a size of 0 while its entry waits, and gone once that entry filled (2 January 2027).
+// Catches: an exit for the whole position shown with a size of 0 while its entry waits, and closing nothing when its price came (2 January 2027).
 it.each([
   ['nothing is open yet', [], '0.02'],
   ['something is open on that side', [long('BTC', '0.1', { from: '96000', now: '100000' })], '0.12'],
