@@ -1,11 +1,6 @@
-const p = globalThis.ph.page; await p.bringToFront();
-await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(6000);
-await p.getByRole('button', { name: /^Savings/ }).first().click(); await p.waitForTimeout(4000);
-await globalThis.ph.snap('ph-savings');
-await p.getByRole('button', { name: 'Turn on savings' }).click(); await p.waitForTimeout(45000);
-await globalThis.ph.snap('ph-savings-in');
-const a = await p.locator('body').innerText();
-await p.getByRole('button', { name: 'Turn off and withdraw all' }).click(); await p.waitForTimeout(45000);
-await globalThis.ph.snap('ph-savings-out');
-const b = await p.locator('body').innerText();
-return { in: a.slice(a.indexOf('Savings balance'), a.indexOf('Savings balance')+300) + ' ... ' + a.slice(a.indexOf('Deposits and'), a.indexOf('Deposits and')+200), out: b.slice(b.indexOf('Savings balance'), b.indexOf('Savings balance')+300) + ' ... ' + b.slice(b.indexOf('Deposits and'), b.indexOf('Deposits and')+300) };
+globalThis.c = await kit.openTester({ size: 'phone', shotName: x => `guest-phone-${x}.webp` });
+const p = globalThis.c.page; await p.goto(globalThis.paylink); await p.waitForTimeout(8000);
+await globalThis.c.snap('pay-page');
+await p.getByRole('button', { name: /^Use a new wallet/ }).click(); await p.waitForTimeout(8000);
+await globalThis.c.snap('pay-wallet');
+return { s: (await p.locator('body').innerText()).slice(0,700), btns: (await p.getByRole('button').allInnerTexts()).slice(0,12) };
