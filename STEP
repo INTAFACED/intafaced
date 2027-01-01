@@ -1,4 +1,2 @@
-await page.getByText('See my real trades').click(); await t.draws(30); await t.snap('desk-real-trades-window'); await page.keyboard.press('Escape'); await t.draws(15);
-await page.keyboard.press('Control+k'); await t.draws(15); await page.keyboard.type('your ai'); await t.draws(15); await t.snap('desk-search-your-ai'); await page.keyboard.press('Enter'); await t.draws(40); await new Promise(r=>setTimeout(r,2000)); await t.snap('your-ai');
-const out = await t.out(500, { send: false }).catch(e=>String(e).slice(0,600)); await t.draws(20); await t.snap('out-review');
-return { out, url: new URL(page.url()).pathname, press: (await kit.pressable(page)).slice(0,900) };
+t = await home('phone'); await t.draws(30); await new Promise(r=>setTimeout(r,2500)); await t.snap('p-home');
+return { s: page.viewportSize(), attrs: await page.evaluate(()=>({root:[...document.documentElement.attributes].map(a=>a.name+'='+a.value.slice(0,20)), phone: [...document.querySelectorAll('[data-phone]')].map(e=>e.tagName)})), press: (await kit.pressable(page)).slice(0,1500) };
