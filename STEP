@@ -1,0 +1,6 @@
+await page.goto('https://app.local-test.invalid/my/till');
+await page.getByText('Take a payment').first().waitFor({ timeout: 30000 });
+await page.waitForTimeout(3000);
+print((await page.locator('.till').first().innerText()).replace(/\n+/g,' | ').slice(0,900));
+print('buttons ' + (await page.locator('.till button').allInnerTexts()).join(' / '));
+await t.snap('usd-0');
