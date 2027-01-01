@@ -1,5 +1,14 @@
 const ph = await home('phone');
+const txt=async()=>(await ph.page.locator('body').innerText()).replace(/\n+/g,' | ');
+await ph.page.getByRole('button',{name:/^Ethereum\s*3,000/}).first().click(); await ph.page.waitForTimeout(3000);
 await ph.page.getByRole('button',{name:'Short',exact:true}).first().click(); await ph.page.waitForTimeout(3000);
-await ph.snap('c7-phone-short-form');
-print((await ph.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700));
 print('textboxes', await ph.page.getByRole('textbox').count());
+const size=ph.page.getByRole('textbox').first(); await size.click(); await size.fill('600'); await ph.page.waitForTimeout(2500);
+await size.blur(); await ph.page.waitForTimeout(1500);
+const rv=ph.page.getByRole('button',{name:/Review/}).last();
+print('review disabled=', await rv.getAttribute('disabled'), 'aria-disabled=', await rv.getAttribute('aria-disabled'), await rv.innerText());
+await ph.snap('c7-phone-short-form');
+await rv.click({force:true}); await ph.page.waitForTimeout(3000);
+print((await txt()).slice(-500));
+print('record', await ph.page.evaluate(()=>Object.entries(localStorage).filter(([k])=>k.includes('held-back')).map(([k,v])=>v).join('\n')));
+await ph.snap('c8-phone-pressed');
