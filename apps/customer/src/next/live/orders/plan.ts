@@ -418,7 +418,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
     if (draft.size.in === 'risk' && draft.size.atReach && lost)
       return `${Guard} ${from} ${shown(stop!)}. At that price, this order loses about ${lost} ${market.quoteAsset} including fees. If the price jumps past your ${guard}, you can lose more than ${shown(draft.size.amount)} ${market.quoteAsset}.${onward}`;
     if (cover?.trail)
-      return `The added ${shown(cover.adds)} ${coin} gets an ${guard} of its own from ${shown(stop!)}${costs(made)}.${onward}`;
+      return `The added ${shown(cover.adds)} ${coin} gets a ${guard} of its own from ${shown(stop!)}${costs(made)}.${onward}`;
     if (draft.trail) return `${Guard} from ${shown(stop!)}${costs(made)}.${onward}`;
     if (!cover || !stops) return `${Guard} at ${shown(stop!)}${costs(made)}.`;
     const both = { closes: dec(stops.covers) ?? ZERO, of: dec(stops.of) ?? ZERO };
@@ -662,7 +662,8 @@ function sayGone(all: readonly ExitChange[], side?: Side): string[] {
     const where = [...new Set(gone.map((order) => shown(order.trigger!.price)))];
     // New ones for a part can stand at the same prices, so these have to be told apart.
     const old = all.some((one) => one.kind === 'place' && one.role === role && one.size !== undefined) ? 'old ' : '';
-    const [name, are] = gone.length > 1 ? [`${old}${nameOf(role, side)}s`, 'are'] : [old + nameOf(role, side), 'is'];
+    const [name, are] =
+      gone.length > 1 ? [`${old}${nameOf(role, side)}${role === 'stop_loss' ? 'es' : 's'}`, 'are'] : [old + nameOf(role, side), 'is'];
     if (gone.length === 0) return [];
     // Whoever takes a fixed price for one that followed reads that it stays there now.
     const stays = gone.some(trailOf) && !all.some((one) => one.kind === 'place' && one.role === role && one.trail);
@@ -793,7 +794,7 @@ function attachedEndedWords(f: Facts, wanted: readonly VenueOrder[], rests: Retu
     for (const role of ['stop_loss', 'take_profit'] as const) {
       const prices = waits.flatMap((exit) => (exit.trigger?.role === role ? [shown(exit.trigger.price)] : []));
       if (prices.length === 0) continue;
-      const what = `${namedMarket ? `${coin} ` : ''}${nameOf(role, side)}${prices.length > 1 ? 's' : ''}`;
+      const what = `${namedMarket ? `${coin} ` : ''}${nameOf(role, side)}${prices.length > 1 ? (role === 'stop_loss' ? 'es' : 's') : ''}`;
       items.push(`${what} at ${andOf(prices)}`);
       ends += prices.length;
     }
@@ -879,7 +880,7 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
       ? [`Your position then has no ${stopNoun(position?.side)}.`]
       : less
         ? [
-            `Your ${stopNoun(position?.side)}s then cover ${shown(str(then!.closes))} of ${shown(str(then!.of))} ${coin}. The rest has no ${stopNoun(position?.side)}.`,
+            `Your ${stopNoun(position?.side)}es then cover ${shown(str(then!.closes))} of ${shown(str(then!.of))} ${coin}. The rest has no ${stopNoun(position?.side)}.`,
           ]
         : []),
   ];
@@ -957,11 +958,11 @@ function coversLess(said: ReturnType<typeof stopsOn>, others: readonly VenueOrde
   const guard = stopNoun(position.side);
   const words =
     left.closes > ZERO
-      ? `Your ${guard}s would now cover ${shown(str(left.closes))} of ${shown(str(left.of))} ${coin}, and the rest would have no ${guard}.`
+      ? `Your ${guard}es would now cover ${shown(str(left.closes))} of ${shown(str(left.of))} ${coin}, and the rest would have no ${guard}.`
       : `Your ${coin} position would now have no ${guard} at all.`;
   return {
     refused: 'next.account_changed',
-    words: `Your ${guard}s have changed since your review. ${words} Nothing was sent. Review it again.`,
+    words: `Your ${guard}es have changed since your review. ${words} Nothing was sent. Review it again.`,
   };
 }
 

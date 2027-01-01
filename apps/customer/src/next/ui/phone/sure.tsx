@@ -225,7 +225,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
                 <span className={tone(stop.makes)}>{makes(stop.makes)}</span>,
               )
             : exitsOf(v) && draft.do !== 'cancel' && m?.kind !== 'spot'
-              ? fact(stopSide ? stopCap(stopSide) : 'Auto-exit', <span className="warn">none, all of it can go</span>)
+              ? fact(stopSide ? stopCap(stopSide) : 'Stop loss', <span className="warn">none, all of it can go</span>)
               : null}
           {past.stop ? fact(STOP_SAYS.since, <span className={tone(past.stop)}>{makes(past.stop)}</span>) : null}
           {stop.other
@@ -241,7 +241,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
             : null}
           {stop.whole
             ? fact(
-                `The whole trade at its ${stopSide ? `${stopNoun(stopSide)}s` : 'auto-exits'}`,
+                `The whole trade at its ${stopSide ? `${stopNoun(stopSide)}es` : 'stop losses'}`,
                 <span className={tone(stop.whole)}>{makes(stop.whole)}</span>,
               )
             : null}

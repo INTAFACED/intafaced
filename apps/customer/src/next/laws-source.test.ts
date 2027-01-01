@@ -4603,9 +4603,9 @@ ui/columns/coin.tsx
   =wallet → price
   =watching → price
   At a # day → pct·0 | on.level
-  Auto-sell, # of it → size
+  Stop loss, # of it → size
   Bought at # → bought.price
-  Its auto-sell at # was reached and didn’t s → coinIs | failed.stop
+  Its stop loss at # was reached and didn’t s → coinIs | failed.stop
   Moves() one#1 → week | month | quarter
   Moves() slice#1 → max·12 | max#1:min·20
   Size and worth → size
@@ -4712,8 +4712,8 @@ ui/columns/holds.tsx
 ui/columns/home.tsx
   # ###, # of it# .at → trigger
   # ###, # of it# .near → trigger
-  # you own, ## partial auto-sell auto-sell .at → stop.trigger | stop
-  # you own, ## partial auto-sell auto-sell .near → stop.trigger | stop
+  # you own, ## partial stop loss stop loss .at → stop.trigger | stop
+  # you own, ## partial stop loss stop loss .near → stop.trigger | stop
   , # of it → size
   .at → price
   .bought → amount
@@ -5070,7 +5070,7 @@ ui/columns/sure.tsx
   Size → many·8 | size
   Target at # → at
   Target at ## → makes
-  The whole trade at its ###s# auto-exits → whole
+  The whole trade at its ###es# stop losses → whole
   Worth → value
   You get → arrives
   Your # made, after fees# → result
@@ -5239,7 +5239,7 @@ ui/desk/Commands.tsx
   =next → value ×2
   =whole → value
   Add .go → add#0:kind
-  At the #, #about# auto-exit from now → makes
+  At the #, #about# stop loss from now → makes
   Available after → freeAfter
   Back Esc → ask
   Commands() useLayoutEffect#1 → open ×2
@@ -5252,7 +5252,7 @@ ui/desk/Commands.tsx
   className=<span → makes | near | reach.makes | reach | whole
   indicator chart study# → short
   name=<Pair → price | reach ×2 | reach.price
-  name=At the #, #about# auto-exit from now → at ×2
+  name=At the #, #about# stop loss from now → at ×2
   …Back Esc Continue → ask.title | ask ×6 | x | wrong.words
   …Perpetual Spot · → mark | move
   …Searching… → title | note
@@ -7829,7 +7829,7 @@ ui/glass/found.tsx
   Price now → price
   Size → many·6 | size
   Target at # → at
-  The whole trade at its ## auto-closes auto-sells auto-exits → whole
+  The whole trade at its stop losses → whole
   Usual day → pct·1 | usual
   Week → week
   Worth → value
@@ -7848,7 +7848,7 @@ ui/glass/found.tsx
   t=It brings → earns.amount
   t=Month → month
   t=Target at ## → makes | bare.target | bare
-  t=The whole trade at its ## auto-closes auto-sells auto-exits → whole
+  t=The whole trade at its stop losses → whole
   t=Week → week
   title=<DraftLook → plain#0:title
   title=<Plain → plain#0:title
@@ -8723,7 +8723,7 @@ ui/glass/stage-own.tsx
   What # could do → toStep·half-up | toStep#0:worth
   What it is → about ×2
   Worst day, to its low → pct·1 | worst.change | worst
-  Your auto-sell at # was reached and it didn’ → failed.stop
+  Your stop loss at # was reached and it didn’ → failed.stop
   a=# ## Buy Sell → at
   a=At a # day# When holding gets dear Near liquidation Tells yo → price
   a=Its own margin → margin
@@ -9580,7 +9580,7 @@ ui/phone-around/scenes.ts
   Ask about your whole account .begins → all | trades | coins | style.left | open | toFixed·2 | makes
   Decide what you can lose .begins → toFixed·2 | price·1 ×2 | pulled ×2 | size ×2 | loss | gain
   V#"/><rect stroke="none" x= → toFixed·2
-  s"><span>Loss at the auto-sell</span><b>#</b></div><div><span>Size → dollars·10000
+  s"><span>Loss at the stop loss</span><b>#</b></div><div><span>Size → dollars·10000
   s="scale"><div class="track" style="--a:#%"><i></i><em></em><u></u → toFixed·2
   sum # → open
   translateY(#%) → toFixed·2

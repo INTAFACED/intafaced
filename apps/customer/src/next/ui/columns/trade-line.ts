@@ -14,7 +14,7 @@ export const brought = (l: Pick<Event, 'what' | 'amount' | 'effect'>): Dec | nul
 export const onlyPaid = (l: Pick<Line, 'effect' | 'fee'>): boolean =>
   !!l.effect && !!l.fee && !isZero(l.fee) && cmp(l.effect, neg(l.fee)) === 0;
 /**
- * "ETH hit its auto-sell": of the line that ended a trade, where the exchange says that its own stop did it. Null: something else ended it, it ended
+ * "ETH hit its stop loss": of the line that ended a trade, where the exchange says that its own stop did it. Null: something else ended it, it ended
  * nothing, or nobody can say, and then the line keeps its own words. `b`: what the coin is called.
  */
 export function byItsStop(
