@@ -331,8 +331,6 @@ export default {
   'Ends on': 'Termina el',
   'Ends on {dayOf}.': 'Termina el {dayOf}.',
   'Give another allowance': 'Dar otra asignación',
-  'End it': 'Terminarla',
-  'Hold to end it': 'Mantén pulsado para terminarla',
   'Hold to give it': 'Mantén pulsado para darla',
   'How long it lasts': 'Cuánto dura',
   'Left in all': 'Queda en total',
