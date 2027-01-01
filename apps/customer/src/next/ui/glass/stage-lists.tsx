@@ -436,7 +436,7 @@ export function NextIs(): JSX.Element {
       .sort((a, b) => Math.abs(Number(b.carry!.day)) - Math.abs(Number(a.carry!.day)));
   return (
     <div className="lists">
-      <Head name="What comes next" more="By itself, whether you look or not" />
+      <Head name="Upcoming" more="Scheduled activity and price triggers" />
       {leaving ? <Say>{leaving.words}</Say> : null}
       {timed.length ? (
         <Group name="At a time" more="in">
@@ -446,7 +446,7 @@ export function NextIs(): JSX.Element {
         </Group>
       ) : null}
       {near.length ? (
-        <Group name="At a price, the nearest first" more="from now, and how far">
+        <Group name="Nearest price triggers" more="Change · Distance">
           {near.map((x) => (
             <Then key={x.id} x={x} />
           ))}
@@ -500,7 +500,7 @@ export function ToldIs({ words, good, title }: { words: string; good: boolean; t
         </div>
       )}
       {all.length ? (
-        <Group name="Comes next" more="from now, and how far">
+        <Group name="Upcoming" more="Change · Distance">
           {all.map((x) => (
             <Then key={x.id} x={x} />
           ))}

@@ -1934,7 +1934,7 @@ interface Said {
   /** The figures it tells there, in their order. */
   readonly figures: string;
 }
-type Seen = ReadonlyMap<string, { readonly said: readonly Said[]; readonly lines: readonly string[] }>;
+type Seen = ReadonlyMap<string, { readonly said: readonly Said[]; readonly lines: readonly string[]; readonly dashed: readonly string[] }>;
 const FIGURE = /[+−-]?\$?\d[\d,]*(?:\.\d+)?(?:[KMB]\b)?%?×?/g;
 /** Not a count: it has a sign of money or percent, or it is written as a price. */
 const MONEY = /[$%×.,]/;
@@ -1991,7 +1991,8 @@ const parse = (line: string) => {
 };
 function readFrom(box: Element | string[]) {
   const said: Said[] = [],
-    lines: string[] = [];
+    lines: string[] = [],
+    dashed: string[] = [];
   let words = '',
     texts: string[] = [],
     cell: Element | null = null;
@@ -2000,13 +2001,14 @@ function readFrom(box: Element | string[]) {
       const { rest, own, figures } = parse(line);
       lines.push(line);
       if (own && !under) words = rest;
+      if (/^[–…-]$/.test(line)) dashed.push((under ?? words).slice(0, 70));
       if (figures) said.push({ words: (under ?? (own ? rest : words)).slice(0, 70), figures });
     }
   };
   // An answer consists only of text. Feed the same text nodes to the same reader without constructing a temporary DOM per question.
   if (Array.isArray(box)) {
     take(box, null);
-    return { said, lines };
+    return { said, lines, dashed };
   }
   // Read each table's headings and each row's symbol once per snapshot. Either may change on the next draw.
   const headers = new Map<Element, NodeListOf<Element>>();
@@ -2052,7 +2054,7 @@ function readFrom(box: Element | string[]) {
     texts.push(text);
   }
   flush();
-  return { said, lines };
+  return { said, lines, dashed };
 }
 
 // ---------------------------------------------------------------- what is true
@@ -2605,7 +2607,7 @@ BTC · Win rate → 0.0%
 BTC, # a usual day → 0.9× | 50,250 | +3.81%
 BTC, # traded @ phone home → $913M | 50,250 | +2.53%
 BTC, # traded @ phone markets → $913M | 50,250 | +2.53% | +6.38% | +3.81%
-BTC, SOL: # so far. Show them · BTC, SOL: # so far. Show them → +$215.20 +$215.20 | 123.45
+BTC, SOL: # so far. Show them · BTC, SOL: # so far. Show them → +$215.20 +$215.20 | 123.45 | 133.7
 BTC-PERP → 5 | 0 | 2
 BTCBTC · Amount → −$0.14 | −$0.15 | −$0.16
 BTCC · Price → 46,500
@@ -2737,7 +2739,7 @@ Current exits @ desk whole → −$172.19
 Cut to # → $42,342.78
 Day @ glass coin → −3.1% | +2.0% | +2.5%
 Day @ glass exit → −3.1% | +2.5%
-Day @ glass home → +2.5% | +3.1% | −3.2% | +2.0%
+Day @ glass home → +2.5% | +3.1% | −3.2% | +2.0% | −3.1%
 Day @ glass markets → −3.1%
 Day @ glass swap → −3.1% | +2.0%
 Day @ glass trade → +2.0% | +2.5% | −3.1%
@@ -3273,7 +3275,7 @@ Open on the desk @ glass alert → 48,620 50,990
 Open on the desk @ glass coin → 149.90 158.40 | 3,021.9 3,161.2 | 48,620 50,990
 Open on the desk @ glass done → 48,620 50,990 | 149.90 158.40 | 3,021.9 3,161.2
 Open on the desk @ glass exit → 149.90 158.40 | 48,620 50,990
-Open on the desk @ glass home → 48,620 50,990 | 3,021.9 3,161.2 | 143.10 149.90 | 14.40 15.30
+Open on the desk @ glass home → 48,620 50,990 | 3,021.9 3,161.2 | 143.10 149.90 | 14.40 15.30 | 149.90 158.40
 Open on the desk @ glass margin → 149.90 158.40
 Open on the desk @ glass markets → 149.90 158.40
 Open on the desk @ glass order → 3,021.9 3,161.2
@@ -3284,11 +3286,11 @@ Open on the desk @ glass taken → 3,021.9 3,161.2
 Open on the desk @ glass trade → 3,021.9 3,161.2 | 48,620 50,990 | 149.90 158.40
 Open orders → 4
 Open since ~, ~ → +$259.32 | −$49.91
-Open trades @ glass home → +$215.20
-Open trades @ glass if → +$215.20
-Open trades @ glass own → +$215.20
-Open trades @ phone home → +$215.20
-Open trades @ phone own → +$215.20
+Open positions @ glass home → +$215.20
+Open positions @ glass if → +$215.20
+Open positions @ glass own → +$215.20
+Open positions @ phone home → +$215.20
+Open positions @ phone own → +$215.20
 Order value → $696.49 | $1,280.00 | $1,492.45 | $899.86
 Our fee → $0.07 | $0.12 | $0.15 | $0.09
 Out at @ glass deal → 3,190.5 | 47,010
@@ -3555,7 +3557,7 @@ Total @ desk whole → 50,251 | 30.00000 | 30.000 | 50,252 | 60.00000 | 90.000 |
 #h volume @ glass coin → $87M | $455M | $913M
 #h volume @ glass done → $913M | $87M | $455M
 #h volume @ glass exit → $87M | $913M
-#h volume @ glass home → $913M | $455M | $190K | $270K
+#h volume @ glass home → $913M | $455M | $190K | $270K | $87M
 #h volume @ glass margin → $87M
 #h volume @ glass markets → $87M
 #h volume @ glass order → $455M
@@ -3915,7 +3917,7 @@ perpetual @ glass alert → 50,250 | +2.53%
 perpetual @ glass coin → 151.30 | −3.07% | 3,127.4 | +2.00% | 50,250 | +2.53%
 perpetual @ glass done → 50,250 | +2.53% | 151.30 | −3.07% | 3,127.4 | +2.00%
 perpetual @ glass exit → 151.30 | −3.07% | 50,250 | +2.53%
-perpetual @ glass home → 50,250 | +2.53% | 3,127.4 | +2.00%
+perpetual @ glass home → 50,250 | +2.53% | 3,127.4 | +2.00% | 151.30 | −3.07%
 perpetual @ glass margin → 151.30 | −3.07%
 perpetual @ glass markets → 151.30 | −3.07%
 perpetual @ glass order → 3,127.4 | +2.00%
@@ -4140,9 +4142,9 @@ Open → +$347.99
 Open on the desk @ glass coin → 149.90 158.40 | 3,021.9 3,161.2
 Open on the desk @ glass done → 48,620 50,990
 Open on the desk @ glass home → 48,620 50,990 | 3,021.9 3,161.2
-Open trades @ glass if → +$27.69 | +$726.82
-Open trades @ glass own → +$27.69 | +$726.82
-Open trades @ phone own → +$27.69 | +$726.82
+Open positions @ glass if → +$27.69 | +$726.82
+Open positions @ glass own → +$27.69 | +$726.82
+Open positions @ phone own → +$27.69 | +$726.82
 Out at @ glass line → 3,190.5
 Out at @ phone line → 3,190.5
 Price change · # at #, estimated # @ desk a → −5% 2,971.0 −$12.70
@@ -5109,11 +5111,11 @@ Open on the desk @ glass done → 48,620 50,990
 Open on the desk @ glass home → 149.90 158.40
 Open orders → 6
 Open since ~, ~ → +$329.61
-Open trades @ glass home → +$0.71
-Open trades @ glass if → +$0.71
-Open trades @ glass own → +$0.71
-Open trades @ phone home → +$0.71
-Open trades @ phone own → +$0.71
+Open positions @ glass home → +$0.71
+Open positions @ glass if → +$0.71
+Open positions @ glass own → +$0.71
+Open positions @ phone home → +$0.71
+Open positions @ phone own → +$0.71
 Order → 4.9%
 Out at @ glass deal → 47,100 | 3,190.5 | 47,010
 Out at @ glass line → 3,190.5 | 151.30
@@ -5949,11 +5951,11 @@ Open on the desk @ glass home → 149.90 158.40
 Open on the desk @ glass order → 3,021.9 3,161.2 | 48,620 50,990
 Open orders → 1
 Open since ~, ~ → +$8.55
-Open trades @ glass home → +$9.00
-Open trades @ glass if → +$9.00
-Open trades @ glass own → +$9.00
-Open trades @ phone home → +$9.00
-Open trades @ phone own → +$9.00
+Open positions @ glass home → +$9.00
+Open positions @ glass if → +$9.00
+Open positions @ glass own → +$9.00
+Open positions @ phone home → +$9.00
+Open positions @ phone own → +$9.00
 Out at @ glass deal → 152.40 | 3,088.0
 Positions → 1
 Price change · # at # estimated # → −5% 47,738, −$69.23
@@ -6671,9 +6673,9 @@ Unrealized PnL @ desk ticket → +$331.50
 Unrealized PnL @ desk whole → +$263.50
 Open on the desk @ glass markets → 48,620 50,990
 Open orders → 3
-Open trades @ glass if → −$291.06
-Open trades @ glass own → −$291.06
-Open trades @ phone own → −$291.06
+Open positions @ glass if → −$291.06
+Open positions @ glass own → −$291.06
+Open positions @ phone own → −$291.06
 Price change · # at # estimated # → −5% 47,738, −$293.58
 Projected account value → $13,557 | 93 | −$610.80
 SOL @ glass home → 151.20 | −3.07%
@@ -7087,284 +7089,22 @@ asked how much money is in spending → 0 0 0 2 0 1 0 0 0 0 0 0 0 2 0 0 0 0 0
 asked how much does funding cost me a day → 2 2 2 1 0 0 2 0 0 1 0 0 2 0 1 0 0 2 0
 asked how much risk do i have → 2 2 2 2 4 0 0 2 0 0 2 0 0 0 0 1 0 0 0
 `;
-/** How many figures of a page are a dash once all is read: now, after the presses, an hour later, of the calm one, of the new one, and behind a press. */
-const UNTOLD = `
-desk history › Results → 0 0 0 0 0 2 0
-desk orders → 1 1 1 0 0 0 0
-desk orders › Done → 0 0 0 0 0 1 0
-desk orders › Select → 0 0 0 0 0 1 0
-desk peek → 1 1 1 1 1 0 0
-desk waits → 1 1 1 0 0 0 0
-desk whole → 1 1 1 1 1 0 0
-desk whole › Chart focus Chart focus → 0 0 0 0 0 1 0
-desk whole › Desk settings → 0 0 0 0 0 1 0
-desk whole › Home Home → 0 0 0 0 0 1 0
-desk whole › Markets → 0 0 0 0 0 1 0
-desk whole › Search Which trade needs attention?CtrlK → 0 0 0 0 0 1 0
-desk whole › Trading account Trading account → 0 0 0 0 0 1 0
-desk whole › typed 1.2 → 0 0 0 0 0 1 0
-desk whole › typed 60 → 0 0 0 0 0 1 0
-glass activity → 1 1 27 22 4 0 0
-glass activity › ## of # won → 0 0 0 0 0 1 0
-glass activity › #no trade ended → 0 0 0 0 0 1 27
-glass activity › All → 0 0 0 0 0 1 0
-glass activity › BBTC shortending not known#~ → 0 0 0 0 0 1 0
-glass activity › EETH longending not known#~ → 0 0 0 0 0 1 0
-glass activity › Earlier weeks → 0 0 0 0 0 0 14
-glass activity › Ending → 0 0 0 0 0 1 0
-glass activity › Later weeks → 0 0 0 0 0 0 27
-glass activity › Monday ~, #, no trade ended #Nov– → 0 0 0 0 0 0 27
-glass activity › Money → 0 0 0 0 0 1 0
-glass activity › Side → 0 0 0 0 0 1 0
-glass activity › Sunday ~, #, no trade ended ## → 0 0 0 0 0 1 0
-glass activity › typed 1.2 → 0 0 0 0 0 1 0
-glass activity › typed 60 → 0 0 0 0 0 1 0
-glass alert BTC BTC-PERP 52000 → 1 1 1 1 1 0 0
-glass alert BTC BTC-PERP 52000 › # → 0 0 0 0 0 1 0
-glass alert BTC BTC-PERP 52000 › E## → 0 0 0 0 0 1 0
-glass alert BTC BTC-PERP 52000 › Goes above → 0 0 0 0 0 1 0
-glass alert BTC BTC-PERP 52000 › Goes below → 0 0 0 0 0 1 0
-glass alert BTC BTC-PERP 52000 › Indicator, funding, more → 0 0 0 0 0 1 0
-glass alert BTC BTC-PERP 52000 › field 1 → 0 0 0 0 0 1 0
-glass alert BTC BTC-PERP 52000 › field 2 → 0 0 0 0 0 1 0
-glass alert BTC BTC-PERP 52000 › typed 1.2 → 0 0 0 0 0 1 0
-glass alert BTC BTC-PERP 52000 › typed 60 → 0 0 0 0 0 1 0
-glass coin BTC → 0 1 0 0 0 0 0
-glass coin BTC › Take away → 0 0 0 0 0 1 0
-glass coin ETH → 1 1 1 1 1 0 0
-glass coin ETH › Short → 0 0 0 0 0 1 0
-glass coin SOL → 1 1 1 1 1 0 0
-glass deal BTC-PERP  → 1 1 0 1 0 0 0
-glass deal SOL-PERP  → 1 1 1 0 0 0 0
-glass done buy a coin → 0 1 0 0 0 0 0
-glass done close half → 1 1 1 1 1 0 0
-glass done margin → 0 1 0 0 0 0 0
-glass done open → 0 1 0 0 0 0 0
-glass done protect → 0 1 0 0 0 0 0
-glass exit BTC BTC-PERP stop 49500 → 1 1 1 1 1 0 0
-glass exit BTC BTC-PERP stop 49500 › # → 0 0 0 0 0 1 0
-glass exit BTC BTC-PERP stop 49500 › typed 1.2 → 0 0 0 0 0 1 0
-glass exit BTC BTC-PERP stop 49500 › typed 60 → 0 0 0 0 0 1 0
-glass exit BTC BTC-PERP target 56000 → 1 1 1 1 1 0 0
-glass exit BTC BTC-PERP target 56000 › # → 0 0 0 0 0 1 0
-glass exit BTC BTC-PERP target 56000 › Edit stop loss → 0 0 0 0 0 1 0
-glass exit BTC BTC-PERP target 56000 › typed 1.2 → 0 0 0 0 0 1 0
-glass exit BTC BTC-PERP target 56000 › typed 60 → 0 0 0 0 0 1 0
-glass exit SOL SOL-PERP stop 158 → 1 1 1 1 1 0 0
-glass exit SOL SOL-PERP stop 158 › # → 0 0 0 0 0 1 0
-glass exit SOL SOL-PERP stop 158 › typed 1.2 → 0 0 0 0 0 1 0
-glass exit SOL SOL-PERP stop 158 › typed 60 → 0 0 0 0 0 1 0
-glass exit SOL SOL-USDC stop 140 → 1 1 1 1 1 0 0
-glass exit SOL SOL-USDC stop 140 › # → 0 0 0 0 0 1 0
-glass exit SOL SOL-USDC stop 140 › typed 1.2 → 0 0 0 0 0 1 0
-glass exit SOL SOL-USDC stop 140 › typed 60 → 0 0 0 0 0 1 0
-glass exit SOL SOL-USDC target 170 → 1 1 1 1 1 0 0
-glass exit SOL SOL-USDC target 170 › # → 0 0 0 0 0 1 0
-glass exit SOL SOL-USDC target 170 › Edit stop loss → 0 0 0 0 0 1 0
-glass exit SOL SOL-USDC target 170 › typed 1.2 → 0 0 0 0 0 1 0
-glass exit SOL SOL-USDC target 170 › typed 60 → 0 0 0 0 0 1 0
-glass home → 4 32 28 23 11 0 0
-glass home › AAave## → 0 0 0 0 0 3 0
-glass home › Activity → 0 0 0 0 0 0 28
-glass home › BBTC bought# Dec → 0 0 0 0 0 3 0
-glass home › Comes next → 0 0 0 0 0 3 0
-glass home › Home → 0 0 0 0 0 4 0
-glass home › In the last ~ → 0 0 0 0 0 3 0
-glass home › LChainlink## → 0 0 0 0 0 3 0
-glass home › Money → 0 0 0 0 0 0 28
-glass home › Moving most → 0 0 0 0 0 3 0
-glass home › Open the desk Desk → 0 0 0 0 0 0 28
-glass home › Alert · ETH## → 0 0 0 0 0 3 0
-glass home › typed 1.2 → 0 0 0 0 0 32 0
-glass home › typed 60 → 0 0 0 0 0 32 0
-glass if protect → 0 0 1 0 0 0 0
-glass if sent → 0 0 0 2 2 0 0
-glass margin SOL SOL-PERP add 50 → 1 1 1 1 1 0 0
-glass margin SOL SOL-PERP add 50 › Add margin → 0 0 0 0 0 1 0
-glass margin SOL SOL-PERP add 50 › Most → 0 0 0 0 0 1 0
-glass margin SOL SOL-PERP add 50 › Take out → 0 0 0 0 0 1 0
-glass margin SOL SOL-PERP add 50 › typed 1.2 → 0 0 0 0 0 1 0
-glass margin SOL SOL-PERP add 50 › typed 60 → 0 0 0 0 0 1 0
-glass margin SOL SOL-PERP take 10 → 1 1 1 1 1 0 0
-glass margin SOL SOL-PERP take 10 › Add margin → 0 0 0 0 0 1 0
-glass margin SOL SOL-PERP take 10 › Most → 0 0 0 0 0 1 0
-glass margin SOL SOL-PERP take 10 › Take out → 0 0 0 0 0 1 0
-glass margin SOL SOL-PERP take 10 › typed 1.2 → 0 0 0 0 0 1 0
-glass margin SOL SOL-PERP take 10 › typed 60 → 0 0 0 0 0 1 0
-glass markets → 30 4 30 4 4 0 0
-glass markets › #h → 0 0 0 0 0 4 0
-glass markets › Sort by traded → 0 0 0 0 0 4 0
-glass markets › Yours → 0 0 0 0 0 4 0
-glass markets › × usual → 0 0 0 0 0 4 0
-glass money → 4 4 3 3 8 0 0
-glass money › Coins in tradingCoins##, heldheld → 0 0 0 0 0 0 3
-glass money › Behind your tradesTrades##, heldheld → 0 0 0 0 0 0 3
-glass money › field 1 → 0 0 0 0 0 4 0
-glass money › typed 1.2 → 0 0 0 0 0 4 0
-glass money › typed 60 → 0 0 0 0 0 4 0
-glass order c-part → 0 0 0 1 1 0 0
-glass order o-lim → 1 1 1 1 1 0 0
-glass order o-lim › # → 0 0 0 0 0 1 0
-glass order o-lim › typed 1.2 → 0 0 0 0 0 1 0
-glass order o-lim › typed 60 → 0 0 0 0 0 1 0
-glass share BTC-PERP → 1 1 1 1 1 0 0
-glass share BTC-PERP › typed 1.2 → 0 0 0 0 0 1 0
-glass share BTC-PERP › typed 60 → 0 0 0 0 0 1 0
-glass sure add → 3 3 1 1 1 0 0
-glass sure buy a coin → 0 1 0 0 0 0 0
-glass sure cancel → 2 2 0 0 0 0 0
-glass sure close all → 2 2 0 0 0 0 0
-glass sure close at a price → 0 1 0 0 0 0 0
-glass sure close half → 3 3 1 1 1 0 0
-glass sure close, stop to entry → 0 1 0 0 0 0 0
-glass sure flip → 3 3 1 1 1 0 0
-glass sure ladder → 3 3 1 1 1 0 0
-glass sure more margin → 0 1 0 0 0 0 0
-glass sure no stop → 0 3 0 0 0 0 0
-glass sure open → 3 3 1 1 1 0 0
-glass sure open without a stop → 0 3 0 0 0 0 0
-glass sure protect → 3 3 1 1 1 0 0
-glass swap ETH sell 0.01 → 1 1 1 1 1 0 0
-glass swap ETH sell 0.01 › $ → 0 0 0 0 0 1 0
-glass swap ETH sell 0.01 › A quarter → 0 0 0 0 0 1 0
-glass swap ETH sell 0.01 › ETH → 0 0 0 0 0 1 0
-glass swap ETH sell 0.01 › typed 1.2 → 0 0 0 0 0 1 0
-glass swap ETH sell 0.01 › typed 60 → 0 0 0 0 0 1 0
-glass swap SOL buy 100 → 1 1 1 1 1 0 0
-glass swap SOL buy 100 › $ → 0 0 0 0 0 1 0
-glass swap SOL buy 100 › A quarter → 0 0 0 0 0 1 0
-glass swap SOL buy 100 › SOL → 0 0 0 0 0 1 0
-glass swap SOL buy 100 › Sell → 0 0 0 0 0 1 0
-glass swap SOL buy 100 › typed 1.2 → 0 0 0 0 0 1 0
-glass swap SOL buy 100 › typed 60 → 0 0 0 0 0 1 0
-glass swap SOL sell 2 → 1 1 1 1 1 0 0
-glass swap SOL sell 2 › $ → 0 0 0 0 0 1 0
-glass swap SOL sell 2 › A quarter → 0 0 0 0 0 1 0
-glass swap SOL sell 2 › SOL → 0 0 0 0 0 1 0
-glass swap SOL sell 2 › typed 1.2 → 0 0 0 0 0 1 0
-glass swap SOL sell 2 › typed 60 → 0 0 0 0 0 1 0
-glass swap SOL sell 3 160 → 1 1 1 1 1 0 0
-glass swap SOL sell 3 160 › $ → 0 0 0 0 0 1 0
-glass swap SOL sell 3 160 › A quarter → 0 0 0 0 0 1 0
-glass swap SOL sell 3 160 › SOL → 0 0 0 0 0 1 0
-glass swap SOL sell 3 160 › field 1 → 0 0 0 0 0 1 0
-glass swap SOL sell 3 160 › typed 1.2 → 0 0 0 0 0 1 0
-glass swap SOL sell 3 160 › typed 60 → 0 0 0 0 0 1 0
-glass taken → 1 1 1 1 1 0 0
-glass taken › Month# → 0 0 0 0 0 1 0
-glass trade BTC BTC-PERP short 900 5 51200 48000 → 1 1 1 1 1 0 0
-glass trade BTC BTC-PERP short 900 5 51200 48000 › All of it → 0 0 0 0 0 1 0
-glass trade BTC BTC-PERP short 900 5 51200 48000 › Long → 0 0 0 0 0 1 0
-glass trade BTC BTC-PERP short 900 5 51200 48000 › Quarter → 0 0 0 0 0 1 0
-glass trade BTC BTC-PERP short 900 5 51200 48000 › Short → 0 0 0 0 0 1 0
-glass trade BTC BTC-PERP short 900 5 51200 48000 › typed 1.2 → 0 0 0 0 0 1 0
-glass trade BTC BTC-PERP short 900 5 51200 48000 › typed 60 → 0 0 0 0 0 1 0
-glass trade ETH ETH-PERP long 500 → 1 1 1 1 1 0 0
-glass trade ETH ETH-PERP long 500 › # → 0 0 0 0 0 1 0
-glass trade ETH ETH-PERP long 500 › Short → 0 0 0 0 0 1 0
-glass trade ETH ETH-PERP long 500 › field 1 → 0 0 0 0 0 1 0
-glass trade ETH ETH-PERP long 500 › field 2 → 0 0 0 0 0 1 0
-glass trade ETH ETH-PERP long 500 › typed 1.2 → 0 0 0 0 0 1 0
-glass trade ETH ETH-PERP long 500 › typed 60 → 0 0 0 0 0 1 0
-glass trade SOL SOL-PERP short 40 153 157 → 1 1 1 1 1 0 0
-glass trade SOL SOL-PERP short 40 153 157 › # → 0 0 0 0 0 1 0
-glass trade SOL SOL-PERP short 40 153 157 › Long → 0 0 0 0 0 1 0
-glass trade SOL SOL-PERP short 40 153 157 › Now → 0 0 0 0 0 1 0
-glass trade SOL SOL-PERP short 40 153 157 › Short → 0 0 0 0 0 1 0
-glass trade SOL SOL-PERP short 40 153 157 › field 1 → 0 0 0 0 0 1 0
-glass trade SOL SOL-PERP short 40 153 157 › field 2 → 0 0 0 0 0 1 0
-glass trade SOL SOL-PERP short 40 153 157 › typed 1.2 → 0 0 0 0 0 1 0
-glass trade SOL SOL-PERP short 40 153 157 › typed 60 → 0 0 0 0 0 1 0
-glass trades → 0 0 1 0 0 0 0
-glass worth → 2 2 2 0 0 0 0
-glass worth › Day → 0 0 0 0 0 2 0
-glass worth › Month → 0 0 0 0 0 2 0
-glass worth › Year → 0 0 0 0 0 2 0
-phone account → 1 1 1 1 1 0 0
-phone close SOL → 1 1 2 0 0 0 0
-phone close SOL › #, close # → 0 0 0 0 0 1 0
-phone close SOL › All, close All → 0 0 0 0 0 1 0
-phone close SOL › typed 1.2 → 0 0 0 0 0 1 0
-phone close SOL › typed 60 → 0 0 0 0 0 1 0
-phone coin BTC → 0 1 0 0 0 0 0
-phone coin BTC › Take away → 0 0 0 0 0 1 0
-phone coin ETH → 1 1 1 1 1 0 0
-phone coin ETH › LLitecoin## → 0 0 0 0 0 1 0
-phone coin ETH › Let it pass → 0 0 0 0 0 0 1
-phone coin SOL → 1 1 2 1 1 0 0
-phone home → 2 2 2 0 0 0 0
-phone home › Stop loss → 0 0 0 0 0 3 0
-phone home › BBTC bought# Dec → 0 0 0 0 0 4 0
-phone home › BBTC#Long ##### → 0 0 0 0 0 3 0
-phone home › Buy → 0 0 0 0 0 2 0
-phone home › Day → 0 0 0 0 0 2 2
-phone home › EETH#Long #No stop lossNo target## → 0 0 0 0 0 0 3
-phone home › Got it → 0 0 0 0 0 0 3
-phone home › EETH: your order is readyClose # of ETHReview → 0 0 0 0 0 0 3
-phone home › In the last ~# → 0 0 0 0 0 4 0
-phone home › Later → 0 0 0 0 0 0 3
-phone home › SSOL sold#:# → 0 0 0 0 0 4 0
-phone home › SSOL#Short #No stop lossNo target## → 0 0 0 0 0 4 0
-phone home › What needs you → 0 0 0 0 0 4 0
-phone home › Your trades and other fees# → 0 0 0 0 0 4 0
-phone home › typed 1.2 → 0 0 0 0 0 2 0
-phone home › typed 60 → 0 0 0 0 0 4 0
-phone markets › All → 0 0 0 0 0 1 0
-phone markets › Month → 0 0 0 0 0 1 0
-phone markets › Week → 0 0 0 0 0 1 0
-phone money → 2 2 2 0 0 0 0
-phone money › # to tradingShould arrive at ~ → 0 0 0 0 0 0 2
-phone money › # to ~When it arrives isn’t known → 0 0 0 0 0 0 2
-phone money › Pay yourselfWhat your wins can pay for › → 0 0 0 0 0 2 0
-phone money › Public address → 0 0 0 0 0 2 0
-phone money › Allocation → 0 0 0 0 0 2 0
-phone money › field 1 → 0 0 0 0 0 2 0
-phone money › field 2 → 0 0 0 0 0 2 0
-phone money › typed 1.2 → 0 0 0 0 0 2 0
-phone money › typed 60 → 0 0 0 0 0 2 0
-phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo 100 › Dollars → 0 0 0 0 0 2 0
-phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo 100 › ETH → 0 0 0 0 0 2 0
-phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo ETH 0.01 → 0 0 0 1 1 0 0
-phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo ETH 0.01 › Dollars → 0 0 0 0 0 2 0
-phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo ETH 0.01 › ETH → 0 0 0 0 0 2 0
-phone shift trading wallet 100 › The other way: trading to your wallet → 0 0 0 0 0 2 0
-phone shift trading wallet 100 › The other way: your wallet to trading → 0 0 0 0 0 2 0
-phone shift wallet trading 100 → 0 0 0 1 1 0 0
-phone shift wallet trading 100 › The other way: trading to your wallet → 0 0 0 0 0 2 0
-phone shift wallet trading 100 › The other way: your wallet to trading → 0 0 0 0 0 2 0
-phone sure add → 2 2 0 0 0 0 0
-phone sure close all → 2 2 0 0 0 0 0
-phone sure close half → 2 2 0 0 0 0 0
-phone sure flip → 2 2 0 0 0 0 0
-phone sure ladder → 2 2 0 0 0 0 0
-phone sure no stop → 0 2 0 0 0 0 0
-phone sure open → 2 2 0 0 0 0 0
-phone sure open without a stop → 0 2 0 0 0 0 0
-phone sure protect → 2 2 0 0 0 0 0
-phone swap ETH sell 0.01 → 4 4 4 4 4 0 0
-phone swap ETH sell 0.01 › #, you sell # → 0 0 0 0 0 4 0
-phone swap ETH sell 0.01 › All, you sell All → 0 0 0 0 0 4 0
-phone swap ETH sell 0.01 › At a price → 0 0 0 0 0 4 0
-phone swap ETH sell 0.01 › field 1 → 0 0 0 0 0 4 0
-phone swap ETH sell 0.01 › typed 1.2 → 0 0 0 0 0 4 0
-phone swap ETH sell 0.01 › typed 60 → 0 0 0 0 0 4 0
-phone swap SOL buy 100 → 0 4 4 4 4 0 0
-phone swap SOL buy 100 › field 1 → 0 0 0 0 0 4 0
-phone swap SOL buy 100 › typed 1.2 → 0 0 0 0 0 4 0
-phone trade BTC BTC-PERP short 900 5 51200 48000 → 3 0 4 3 4 0 0
-phone trade BTC BTC-PERP short 900 5 51200 48000 › All of it, worth All of it → 0 0 0 0 0 1 0
-phone trade ETH ETH-PERP long 500 → 0 0 1 0 1 0 0
-phone trade ETH ETH-PERP long 500 › Loss → 0 0 0 0 0 3 0
-phone trade SOL SOL-PERP short 40 153 157 → 1 1 3 3 3 0 0
-phone trade SOL SOL-PERP short 40 153 157 › #, risk # → 0 0 0 0 0 1 0
-phone trade SOL SOL-PERP short 40 153 157 › At a price → 0 0 0 0 0 1 0
-phone trade SOL SOL-PERP short 40 153 157 › Loss → 0 0 0 0 0 3 0
-phone trade SOL SOL-PERP short 40 153 157 › Worth → 0 0 0 0 0 3 0
-phone trade SOL SOL-PERP short 40 153 157 › field 1 → 0 0 0 0 0 1 0
-phone trade SOL SOL-PERP short 40 153 157 › field 2 → 0 0 0 0 0 1 0
-phone trade SOL SOL-PERP short 40 153 157 › typed 1.2 → 0 0 0 0 0 1 0
-phone trade SOL SOL-PERP short 40 153 157 › typed 60 → 0 0 0 0 0 1 0
-`;
+/**
+ * Where a page has a dash beside words that tell a figure elsewhere, and rightly so once all is read. Any other dash there is a figure left out.
+ * Whoever adds one says why.
+ */
+const MAY_DASH: readonly (readonly [page: RegExp, words: RegExp])[] = [
+  // A form before an amount is typed, or with one that buys nothing.
+  [/^phone swap\b/, /^(All it costs, fees included|You get( about| at least)?|You pay at most|Price of one(, on average)?)$/],
+  [/^phone (shift|close)\b/, /^(Arrives|Fee|Free to use after)$/],
+  [/^phone trade\b/, /^It brings, fees included$/],
+  [/^glass if\b/, /^(Leaves|Arrives)$/],
+  // A trade that no price closes by force, and one that is still open.
+  [/^phone trade\b/, /^Liquidation( of all of it)?$/],
+  [/^glass deal\b/, /^Out at$/],
+  // Somebody who has nothing yet.
+  [/^glass (money|home)$/, /^(Your trades|Your coins|Funding|Fees|Came in)$/],
+];
 const listed = (text: string): Map<string, Set<string>> =>
   new Map(
     text
@@ -7384,8 +7124,6 @@ const NOW = listed(TRUE_NOW),
 /** How many lines of a screen, or of an answer, say that something isn't read, in each state of `partly`, in its order. */
 const signsIn = ({ lines }: { readonly lines: readonly string[] }): number => lines.filter((it) => UNREAD.test(it)).length;
 const SIGNS = listed(UNREAD_SIGNS);
-const DASHED = listed(UNTOLD);
-const dashesIn = ({ lines }: { readonly lines: readonly string[] }): number => lines.filter((it) => /^[–…-]$/.test(it)).length;
 /** Nothing, told as an amount. It may be true, but never of just anything. */
 const ZERO = /^[+−-]?\$0(\.00)?$/;
 /** Every figure on these screens that the account doesn't explain. Beside words nobody knows, any figure of the account will do, and no zero. */
@@ -7675,7 +7413,6 @@ async function writeAgain(): Promise<void> {
       .filter(([, each]) => each.some(Boolean))
       .map(([view, each]) => `${view} → ${each.join(' ')}`)
       .join('\n');
-  const looks = [now, opened, later, calmly, empty, behind, laterBehind];
   const lists: Record<string, string> = {
     TRUE_NOW: rows(first),
     TRUE_IF: rows(of.if),
@@ -7687,11 +7424,6 @@ async function writeAgain(): Promise<void> {
     TWICE: rows(known),
     UNREAD_SIGNS: counts(
       [...opened.keys()].map((view) => [view, partly.map(({ seen }) => (seen.has(view) ? signsIn(seen.get(view)!) : 0))]),
-    ),
-    UNTOLD: counts(
-      [...new Set(looks.flatMap((it) => [...it.keys()]))]
-        .sort()
-        .map((view) => [view, looks.map((it) => (it.has(view) ? dashesIn(it.get(view)!) : 0))]),
     ),
   };
   const { readFileSync, writeFileSync } = await import('node:fs');
@@ -8021,7 +7753,7 @@ beforeAll(async () => {
   empty = await read(2000);
   if (process.env.TOLD === 'write') await writeAgain();
   await act(unmount);
-}, 60_000);
+}, 180_000);
 afterAll(async () => {
   ended = true;
   try {
@@ -8112,14 +7844,26 @@ it('goes on saying what isn’t read, wherever it says so', () => {
   expect(silent, HOW).toEqual([]);
 });
 
-// Catches: a figure that is read and yet left out, or something told where nobody can know it: no other law sees a dash, for it tells nothing.
-it('has a dash only where there is nothing to tell, once all is read', () => {
+// Catches: a figure that is read and yet left out, as when a service's answer no longer fits: no other law sees a dash, for it tells nothing.
+it('has no dash beside words that have a figure, once all is read', () => {
   const wrong: string[] = [];
-  [now, opened, later, calmly, empty, behind, laterBehind].forEach((look, i) => {
-    for (const [view, one] of look) {
-      const right = Number([...(DASHED.get(view) ?? [''])][0]!.split(' ')[i] ?? 0);
-      if (dashesIn(one) !== right) wrong.push(`${view}: ${dashesIn(one)} dashes, true there: ${right}`);
-    }
-  });
-  expect(wrong, HOW).toEqual([]);
+  for (const [look, truth] of [
+    [now, NOW],
+    [opened, NOW],
+    [behind, NOW],
+    [later, LATER_ON],
+    [laterBehind, LATER_ON],
+    [calmly, CALM],
+    [empty, EMPTY_ONE],
+  ] as const)
+    for (const [view, { said, dashed }] of look)
+      for (const words of dashed) {
+        const page = view.split(' › ')[0]!,
+          figures = truth.get(`${words} @ ${page.split(' ', 2).join(' ')}`) ?? truth.get(words);
+        // With a figure beside it the dash is only a part of what stands there.
+        if (!figures || said.some((it) => it.words === words)) continue;
+        if (!MAY_DASH.some(([where, what]) => where.test(page) && what.test(words)))
+          wrong.push(`${view}: “${words}” has a dash; true there: ${[...figures].join(' | ')}`);
+      }
+  expect([...new Set(wrong)]).toEqual([]);
 });

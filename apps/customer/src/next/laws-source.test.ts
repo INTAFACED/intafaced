@@ -352,9 +352,10 @@ function read(code: string, file: string, figures: ReadonlySet<string>): Read {
  * Under the words or the name on the left, each file tells the figures on the right: "Fee" → fee. `=net` is a name in the code, `.net` a field, `net()` a
  * function; `neg#0:` before a figure says that it goes in there turned round, `pct·1` that it is written with one digit, `×2` that it stands there twice.
  *
- * Whoever tells another figure under the same words is told of it here. Is the new one right? Then write both lists again with
+ * `pnpm check` renews the lines of the files you changed by itself: new words, words that went, a figure more under a name of the code's own. It never writes
+ * down what breaks a law below, so another figure under the same words stays red. Is that one right? Then write both lists again with
  * `TOLD=write node_modules/.bin/vitest run src/next/laws-source.test.ts`, and read each line that changed: a wrong figure is written down as gladly as a
- * right one. That run still judges by the old lists; the next one by the new. New words, new files and words that go need nothing.
+ * right one. That run still judges by the old lists; the next one by the new.
  */
 const TOLD = `
 live/access.ts
@@ -411,9 +412,11 @@ live/account.ts
   =ownListing → value
   =positions → value
   =profit → unrealisedPnl
+  =reachedAt → trigger ×2 | trigger.price
   =role → trigger
   =size → size
   =soFars → value
+  =status → up
   =told → value
   =value → data.value
   =worthNow → value
@@ -5087,7 +5090,7 @@ ui/columns/sure.tsx
   sold .left → left
   sold .price → price
   sure .draft → left
-  …Nothing else needs you. You can leave it alone. → plain#0:words ×3 | result | left
+  …No action pending. → plain#0:words ×3 | result | left
   …none → plain#0:no | plain#0:words ×2 | changed
 ui/columns/taken.ts
   .leverage → min#1:FIRST_LEVER
@@ -5854,6 +5857,9 @@ ui/desk/chart/Chart.tsx
   onChange=Your own interval → target.value | target
   onClick=<button → style.left
   onKeyDown=<input → toFixed·3 ×2
+ui/desk/chart/Lines.tsx
+  =observer → round#0:width | round#0:height
+  =path → toFixed·3 | max·1 | toFixed·2
 ui/desk/chart/Menus.tsx
   .do → add#0:s
   =at → min#0:lit
@@ -5870,9 +5876,6 @@ ui/desk/chart/Menus.tsx
   at → p
   onChange=Find an indicator or a market → target.value | target
   onClick=<button → add#0:s
-ui/desk/chart/Lines.tsx
-  =observer → round#0:width | round#0:height
-  =path → toFixed·3 | max·1 | toFixed·2
 ui/desk/chart/PointActions.tsx
   =action → value
   =at → value.mark | value
@@ -6143,17 +6146,22 @@ ui/desk/drafts.ts
 ui/desk/index.tsx
   .--one → max·1 | round#0:sharp
   .before → before
+  .from → from
   .r → margin
   .row → share
   .stop → stop
+  .take → pressed.price
   .text → value
+  =box → target
   =focused → target
+  =one → target
   =positions → value
   =prefix → value
   =recompare → before
   =stop → stop
   =told → whole
   =watch → target ×2
+  =windows → closed
   Available → free
   Margin used → marginUsed
   Unrealized PnL → openProfit
@@ -6161,11 +6169,11 @@ ui/desk/index.tsx
   Trading account → all
   Withdrawable → withdrawable
   ahead=<Times → ahead
-  from=<PriceFrom → from
-  hold=<ReviewModal → hold
+  for# → price
   onChange=Public address → target.value | target
   onChange=Search, trade or do anything → target.value | target
-  take=<PriceFrom → pressed.price
+  onFocus=Desk keys → near
+  onPointerEnter=Desk keys → near
   title=<span → words
   …Sign in from the app. You can keep looking around here. Back → words
 ui/desk/last-picture.ts
@@ -7358,7 +7366,7 @@ ui/first/trade-risks.tsx
   Change from now If falls rises % · → change
   Liquidation# → pct·1 | room
   Unknown − + % → change
-  Updating risk… things need you One thing needs you Open risk → parts.trades
+  Updating risk… items to review 1 item to review Open risk → parts.trades
   covers # → size
   order that waits Not counted Fills → change
   percent=<Comparison → percent
@@ -9423,11 +9431,6 @@ ui/pay/acts.ts
   useComing() find#0 → to
   useComing() some#0 → from
   useLack() → sub#0:amount | sub#1:most
-ui/pay/between.tsx
-  .flexGrow → amount
-  was @# → was
-ui/pay/form.ts
-  # each → same
 ui/pay/all-between.ts
   =elsewhere → elsewhere
   # of the bill is nobody’s → left
@@ -9441,6 +9444,11 @@ ui/pay/all-between.ts
   for # → asks
   usePayForm() useOn#1 → add#0:name
   usePayForm() useState#0 → amount
+ui/pay/between.tsx
+  .flexGrow → amount
+  was @# → was
+ui/pay/form.ts
+  # each → same
 ui/pay/glass.tsx
   # in your wallet → now.most
   #ch → max·1 | max#1:value
@@ -11045,7 +11053,7 @@ ui/you/words.ts
 /** How often each file asks whether something is read, and how often it says that it isn't. */
 const READING = `
 live/access.ts → 9 | 9
-live/account.ts → 26 | 7
+live/account.ts → 26 | 8
 live/act.ts → 5 | 2
 live/alert-refresh.ts → 2 | 0
 live/alerts.ts → 9 | 21
@@ -11307,8 +11315,8 @@ ui/desk/boxes/layout.ts → 1 | 0
 ui/desk/boxes/say.ts → 8 | 0
 ui/desk/chart/Cards.tsx → 11 | 3
 ui/desk/chart/Chart.tsx → 8 | 6
-ui/desk/chart/Menus.tsx → 0 | 1
 ui/desk/chart/Lines.tsx → 0 | 1
+ui/desk/chart/Menus.tsx → 0 | 1
 ui/desk/chart/PointActions.tsx → 1 | 0
 ui/desk/chart/feed.ts → 3 | 2
 ui/desk/chart/marks.ts → 7 | 1
@@ -11316,7 +11324,7 @@ ui/desk/chart/point.ts → 2 | 0
 ui/desk/chart/stage.ts → 21 | 6
 ui/desk/core.tsx → 21 | 16
 ui/desk/drafts.ts → 2 | 0
-ui/desk/index.tsx → 13 | 6
+ui/desk/index.tsx → 14 | 6
 ui/desk/last-picture.ts → 0 | 1
 ui/desk/look-up.ts → 0 | 1
 ui/desk/look/Field.tsx → 0 | 1
@@ -11434,12 +11442,12 @@ ui/night/picture.tsx → 0 | 2
 ui/night/rows.tsx → 0 | 6
 ui/night/verdict.tsx → 2 | 3
 ui/pay/acts.ts → 0 | 9
+ui/pay/all-between.ts → 1 | 0
 ui/pay/between.tsx → 1 | 2
 ui/pay/form.ts → 3 | 2
 ui/pay/glass.tsx → 2 | 6
 ui/pay/phone.tsx → 4 | 9
 ui/pay/shares.ts → 1 | 0
-ui/pay/all-between.ts → 1 | 0
 ui/pay/words.ts → 0 | 2
 ui/phone-around/arrives.ts → 1 | 0
 ui/phone-around/guide.ts → 1 | 0
@@ -11564,32 +11572,87 @@ const cellsOf = (line: string): [words: string, figures: string[]] => [
   line.slice(0, line.lastIndexOf(' → ')),
   line.slice(line.lastIndexOf(' → ') + 3).split(' | '),
 ];
-/** What stands in the code now, put into the lists above. */
-function writeAgain(): void {
-  const lists = {
-    TOLD: [...all].flatMap(([file, { told }]) =>
-      told.size
-        ? [
+/** Only these files, when `pnpm check` asks for the ones somebody changed. */
+const ONLY = process.env.TOLD_FILES?.split(' ').filter(Boolean);
+/** A name of the code's own, which nobody reads: a variable, a field, a function, a tag. */
+const OWN_NAME = /^([\w-]+=)?(\.\w*|<\w*|=\w*|\w*\(\).*)$/;
+
+/** Each place that tells another figure than it told. */
+function otherFigures(): { readonly file: string; readonly words: string; readonly line: string }[] {
+  const other: { file: string; words: string; line: string }[] = [];
+  for (const [file, was] of listed(TOLD))
+    for (const [words, right] of was.map(cellsOf)) {
+      const here = all.get(file)?.told.get(words);
+      if (!here) continue;
+      const before = new Map(right.map((cell) => [cell.replace(/ ×\d+$/, ''), Number(/ ×(\d+)$/.exec(cell)?.[1] ?? 1)]));
+      // One that stands there once more is free, unless another left in the same go: then it took the other's place.
+      const left = [...before].some(([figure, times]) => (here.get(figure)?.times ?? 0) < times);
+      // Under a name of the code's own a new one beside all the others is free too, as it is under a new name. Under words that a person reads it never is.
+      if (!left && OWN_NAME.test(words)) continue;
+      for (const [figure, { start, times }] of here)
+        if (!before.has(figure) || (left && times > before.get(figure)!))
+          other.push({
             file,
-            ...[...told]
-              .map(
-                ([words, figures]) =>
-                  `  ${words} → ${[...figures].map(([figure, { times }]) => figure + (times > 1 ? ` ×${times}` : '')).join(' | ')}`,
-              )
-              .sort(),
-          ]
-        : [],
-    ),
-    READING: [...all].flatMap(([file, { asks, says }]) => (asks || says ? [`${file} → ${asks} | ${says}`] : [])),
+            words,
+            line: `${file}:${lineAt(texts.get(file)!, start)} “${words}” tells ${figure}; it told ${right.join(' | ')}`,
+          });
+    }
+  return other;
+}
+/** Each file that asks less often than before whether something is read, or says less often that it isn't. */
+function fellSilent(): { readonly file: string; readonly line: string }[] {
+  const silent: { file: string; line: string }[] = [],
+    list = listed(TOLD);
+  for (const [row] of listed(READING)) {
+    const [file, [asked, said]] = cellsOf(row) as [string, [string, string]];
+    const now = all.get(file);
+    // Where there are fewer words than before, a part of the page went, and its questions with it.
+    if (!now || now.told.size < (list.get(file)?.length ?? 0)) continue;
+    if (now.asks < Number(asked))
+      silent.push({ file, line: `${file} asks ${now.asks} times whether something is read; it asked ${asked} times` });
+    if (now.says < Number(said))
+      silent.push({ file, line: `${file} says ${now.says} times that something isn’t read; it said so ${said} times` });
+  }
+  return silent;
+}
+/** What stands in the code now, put into the lists above. Without `gladly`, what breaks a law keeps its old line. */
+function writeAgain(gladly: boolean): void {
+  const told = listed(TOLD),
+    reading = new Map([...listed(READING).keys()].map((row) => [cellsOf(row)[0], row]));
+  const kept = new Set(gladly ? [] : otherFigures().map(({ file, words }) => `${file} ${words}`)),
+    silent = new Set(gladly ? [] : fellSilent().map(({ file }) => file));
+  for (const file of ONLY ?? [...told.keys(), ...reading.keys()])
+    if (!all.has(file)) {
+      told.delete(file);
+      reading.delete(file);
+    }
+  for (const [file, now] of all) {
+    const old = new Map((told.get(file) ?? []).map((row) => [cellsOf(row)[0], row]));
+    const rows = [...now.told].map(([words, figures]) =>
+      kept.has(`${file} ${words}`)
+        ? old.get(words)!
+        : `${words} → ${[...figures].map(([figure, { times }]) => figure + (times > 1 ? ` ×${times}` : '')).join(' | ')}`,
+    );
+    if (rows.length) told.set(file, rows.sort());
+    else told.delete(file);
+    if (silent.has(file)) continue;
+    if (now.asks || now.says) reading.set(file, `${file} → ${now.asks} | ${now.says}`);
+    else reading.delete(file);
+  }
+  const sorted = <T>(list: ReadonlyMap<string, T>): [string, T][] => [...list].sort(([a], [b]) => (a < b ? -1 : 1));
+  const lists = {
+    TOLD: sorted(told).flatMap(([file, rows]) => [file, ...rows.map((row) => `  ${row}`)]),
+    READING: sorted(reading).map(([, row]) => row),
   };
-  const file = join(NEXT, 'laws-source.test.ts');
-  let text = readFileSync(file, 'utf8');
+  const file = join(NEXT, 'laws-source.test.ts'),
+    was = readFileSync(file, 'utf8');
+  let text = was;
   for (const [name, lines] of Object.entries(lists)) {
     const start = text.indexOf(`const ${name} = \``) + `const ${name} = \``.length;
     const safe = lines.join('\n').replaceAll('\\', '\\\\').replaceAll('`', '\\`').replaceAll('${', '\\${');
     text = `${text.slice(0, start)}\n${safe}\n${text.slice(text.indexOf('`;', start))}`;
   }
-  writeFileSync(file, text);
+  if (text !== was) writeFileSync(file, text);
 }
 beforeAll(() => {
   for (const it of (readdirSync(NEXT, { recursive: true }) as string[]).map((path) => path.split(sep).join('/')).sort())
@@ -11598,8 +11661,8 @@ beforeAll(() => {
   const figures = new Set<string>();
   for (const code of texts.values())
     for (const [, name] of code.matchAll(/\b(\w\w+)\??: (?:null \| )?Dec\b/g)) if (!ELSE.has(name!)) figures.add(name!);
-  for (const [file, code] of texts) if (SCREENS.test(file)) all.set(file, read(code, file, figures));
-  if (process.env.TOLD === 'write') writeAgain();
+  for (const [file, code] of texts) if (SCREENS.test(file) && (!ONLY || ONLY.includes(file))) all.set(file, read(code, file, figures));
+  if (process.env.TOLD) writeAgain(process.env.TOLD === 'write');
 }, 60_000);
 
 /** Everything of one kind that breaks a law, without what is known to be right. A place is known by its file and its text, so that it may move. */
@@ -11629,40 +11692,20 @@ it('says of what isn’t read that it isn’t, and never that there is none', ()
 // Catches: another figure than before beside the same words, its sign turned, what stood before instead of after, a digit less; also on lines that no page
 // of `laws-told.test.tsx` draws, and in seconds.
 it('tells under the same words the figure it told there', () => {
-  const list = listed(TOLD),
-    other: string[] = [];
-  let gone = 0,
-    lines = 0;
-  for (const [file, was] of list)
-    for (const [words, right] of was.map(cellsOf)) {
-      const here = all.get(file)?.told.get(words);
-      lines += 1;
-      if (!here) gone += 1;
-      if (!here) continue;
-      const before = new Map(right.map((cell) => [cell.replace(/ ×\d+$/, ''), Number(/ ×(\d+)$/.exec(cell)?.[1] ?? 1)]));
-      // One that stands there once more is free, unless another left in the same go: then it took the other's place.
-      const left = [...before].some(([figure, times]) => (here.get(figure)?.times ?? 0) < times);
-      for (const [figure, { start, times }] of here)
-        if (!before.has(figure) || (left && times > before.get(figure)!))
-          other.push(`${file}:${lineAt(texts.get(file)!, start)} “${words}” tells ${figure}; it told ${right.join(' | ')}`);
-    }
-  expect(other, HOW).toEqual([]);
+  expect(
+    otherFigures().map(({ line }) => line),
+    HOW,
+  ).toEqual([]);
   // Whoever renames a file or its words needs no new line. But a law that finds hardly any of them has gone blind.
-  expect(gone, HOW).toBeLessThan(lines / 4);
+  const places = [...listed(TOLD)].flatMap(([file, was]) => was.map((row) => all.get(file)?.told.has(cellsOf(row)[0])));
+  if (!ONLY) expect(places.filter((here) => !here).length, HOW).toBeLessThan(places.length / 4);
 });
 
 // Catches: a question "is it read?" that is gone, or its answer: what isn't read then reads as none, as nothing, or as now; it still draws, and every type
 // still fits.
 it('goes on asking whether something is read, and saying that it isn’t', () => {
-  const silent: string[] = [],
-    list = listed(TOLD);
-  for (const [file] of listed(READING)) {
-    const [name, [asked, said]] = cellsOf(file) as [string, [string, string]];
-    const now = all.get(name);
-    // Where there are fewer words than before, a part of the page went, and its questions with it.
-    if (!now || now.told.size < (list.get(name)?.length ?? 0)) continue;
-    if (now.asks < Number(asked)) silent.push(`${name} asks ${now.asks} times whether something is read; it asked ${asked} times`);
-    if (now.says < Number(said)) silent.push(`${name} says ${now.says} times that something isn’t read; it said so ${said} times`);
-  }
-  expect(silent, HOW).toEqual([]);
+  expect(
+    fellSilent().map(({ line }) => line),
+    HOW,
+  ).toEqual([]);
 });

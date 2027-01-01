@@ -8,13 +8,13 @@
  * Pure exact decimal math (`base/dec.ts`, zero floats, zero DOM/network/wallet code).
  */
 import { noBetter, noLess, usd } from './cents.ts';
-import { NO_STOP_FALLBACK_MOVE, wouldWorstDayForceClose } from '@intafaced/contracts/no-stop-gate';
+import { NO_STOP_FALLBACK_MOVE, worstDayEnds } from '@intafaced/contracts/no-stop-gate';
 import type { Dec, Position, Time } from '../plug.ts';
 import type { WorstDayMove } from '../plug/lines.ts';
 import { add, cmp, div, inUnits, isDec, max, min, mul, round, sign, sub, toStep } from './dec.ts';
 import { stopNoun } from './stop-words.ts';
 
-export { NO_STOP_FALLBACK_MOVE, wouldWorstDayForceClose };
+export { NO_STOP_FALLBACK_MOVE, worstDayEnds };
 export type { WorstDayMove };
 
 const DAY_MS = 86_400_000;
