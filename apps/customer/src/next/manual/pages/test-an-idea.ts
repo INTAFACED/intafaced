@@ -2,17 +2,16 @@ import type { Page } from '../kinds.ts';
 
 export default {
   id: 'test-an-idea',
-  title: 'Backtest an idea, and let it trade',
+  title: 'Test an idea, and let it trade',
   part: 'Find a trade',
   asked: [
     'backtest',
     'backtest an idea',
     'backtesting',
     'test an idea',
-    'strategy',
-    'trading strategy',
+    'strategies',
     'lab',
-    'strategy lab',
+    'testing strategies',
     'bot',
     'bots',
     'trading bot',

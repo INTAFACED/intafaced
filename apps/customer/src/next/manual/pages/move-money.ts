@@ -84,7 +84,7 @@ export default {
             ['It never goes twice.', 'If an answer is late, the page says so and finds out first. Don’t send it again yourself.'],
             [
               'Money we gave you can’t leave.',
-              'While the money isn’t real, it lies on a practice network. Don’t send real money to that address: it wouldn’t arrive in your account.',
+              'While the money here isn’t real, don’t send real money to that address. It wouldn’t arrive in your account.',
             ],
           ],
         },
