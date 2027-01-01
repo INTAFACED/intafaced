@@ -81,6 +81,7 @@ test('the last known day stands with its time until the newest is there, and nev
   const plug = partial<Plug>({
     change: () => change,
     changeSince: () => change,
+    events: cell<readonly Event[]>({ is: 'loading' }),
     holdings,
     daily: partial<NonNullable<Plug['daily']>>({ away }),
     seen: partial<NonNullable<Plug['seen']>>({
@@ -259,5 +260,12 @@ test('after a sale no sum from before it stands on the card, its page or in an a
   });
   for (const one of cards()) expect(one).toContain('$0.00');
   for (const one of all()) expect(one).not.toMatch(/Checking/);
+  // Catches: "Nothing changed." while what happened was still being read, or couldn't be.
+  act(() => events.set({ is: 'loading' }));
+  for (const one of cards()) expect(one).toMatch(/Checking what changed…/);
+  act(() => events.set({ is: 'unknown', why: 'The service could not be reached.' }));
+  for (const one of cards()) expect(one).not.toMatch(/Nothing changed|Checking/);
+  act(() => events.set(is([])));
+  for (const one of cards()) expect(one).toContain('Nothing changed.');
   act(() => root.unmount());
 });

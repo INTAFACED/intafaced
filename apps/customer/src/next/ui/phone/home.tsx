@@ -1577,7 +1577,7 @@ export const Tile = memo(function Tile({
 /** One sum for the time they weren't here, and what it is made of. The lines add up to the sum; what went off by itself stands under them. `quiet`: who has no coin and no trade reads it only when there is something to say. */
 export function While({ quiet }: { quiet: boolean }): JSX.Element | null {
   const plug = usePlug(),
-    { from, away, came, is, checking, blank, without, last, of } = useSince(),
+    { from, away, came, is, checking, blank, without, last, still, of } = useSince(),
     lines = useKnown(plug.money?.activity({ from, what: 'trades' }))?.lines,
     ended = useKnown(plug.trades),
     again = useAgainSince(from, came),
@@ -1668,7 +1668,7 @@ export function While({ quiet }: { quiet: boolean }): JSX.Element | null {
           {without ? (
             <p className="words">{without}</p>
           ) : !t.each.length && !moved(t.rest) && !trades && !did.length ? (
-            <p className="words">{checking ? 'Checking what changed…' : 'Nothing changed.'}</p>
+            <p className="words">{still}</p>
           ) : null}
         </>
       )}

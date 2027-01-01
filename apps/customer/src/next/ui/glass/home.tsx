@@ -816,7 +816,7 @@ function Coming({
 export function While(): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
-    { from, away, came, is, checking, blank, without, last, why, of } = useSince(),
+    { from, away, came, is, checking, blank, without, last, still, why, of } = useSince(),
     lines = useKnown(plug.money?.activity({ from, what: 'trades' }))?.lines,
     ended = useKnown(plug.trades),
     again = useAgainSince(from, came),
@@ -908,7 +908,7 @@ export function While(): JSX.Element {
             {without ? (
               <p className="words">{without}</p>
             ) : !t.each.length && !Number(t.rest) && !trades && !did.length ? (
-              <p className="words">{checking ? 'Checking what changed…' : 'Nothing changed.'}</p>
+              <p className="words">{still}</p>
             ) : null}
           </>
         )}

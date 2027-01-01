@@ -72,6 +72,15 @@ const CASES = [
     fault: { 'apps/customer/src/next/ui/planted.ts': `export const all = (x) => ${read} ?? [];\n` },
     right: { 'apps/customer/src/next/ui/planted.ts': 'export const all = (x) => someRead(x);\n' },
   })),
+  ...[
+    ['useKnown(x)?.length ?? 0', 'useKnown(x)?.length ?? null'],
+    ["'value' in x ? x.value.map((one) => one.id) : []", "'value' in x ? x.value.map((one) => one.id) : null"],
+    ["({ result: 'refused', code: 'next.no_answer', words: 'No.' })", "({ result: 'unanswered', item: null, words: 'No.' })"],
+  ].map(([fault, right]) => ({
+    rule: 'unread-is-not-empty',
+    fault: { 'apps/customer/src/next/ui/planted.ts': `export const all = (x) => ${fault};\n` },
+    right: { 'apps/customer/src/next/ui/planted.ts': `export const all = (x) => ${right};\n` },
+  })),
   {
     rule: 'prefer-redacted-config',
     fault: { [TRADE]: 'export const leak = (logger) => logger.error(process.env.API_SECRET);\n' },

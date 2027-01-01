@@ -12,6 +12,7 @@ import type { Change, CoinChange, Dec, Holding, Known, Live, MarketId, Plug, Ran
 import { hour, marketsBy, seenOf, useKnown, usePlug } from '../columns/kit.tsx';
 import { sinceWhen } from '../columns/rest.tsx';
 import { known } from '../columns/trail.ts';
+import { notYet } from './reach.ts';
 
 const DAY = 86_400_000,
   SPANS = [
@@ -188,9 +189,11 @@ export function useSince(): {
   /** From when that is: the last day that was known, while the newest is read, or the moment it is really counted from. Null: it is of now. */ last:
     string | null;
   /** It can't be known now, and this is the reason, in words. */ why: string | null;
+  /** Where no line stands: that nothing changed is said only once what happened was read, too. */ still: string;
   of: Live<Change>;
 } {
   const plug = usePlug(),
+    events = useLive(plug.events),
     away = useKnown(plug.daily?.away),
     // Bucket the rolling 24h floor to the minute so callers like `plug.money.activity({ from })` keep a stable cache key across renders.
     from = away?.since ?? Math.floor((Date.now() - DAY) / 60_000) * 60_000,
@@ -216,6 +219,12 @@ export function useSince(): {
     blank: checking || isBlank(change),
     without: missed ? missedWords(missed) : checking ? null : sinceUnknown(known(change), plug.holdings),
     last: checking ? 'Checking…' : since ? `S${since.slice(1)}` : kept && is ? (at ? `As of ${at}` : 'Reading the newest…') : null,
+    still:
+      checking || (events.is !== 'known' && events.is !== 'unknown')
+        ? 'Checking what changed…'
+        : events.is === 'known'
+          ? 'Nothing changed.'
+          : `${notYet(events.why)}.`,
     why: change.is === 'unknown' ? change.why : !is && change.is === 'known' ? 'Some prices of that time are missing.' : null,
     of,
   };
