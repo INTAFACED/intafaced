@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:/RSI.14/}).first().click(); await page.waitForTimeout(1500);
-await t.snap('m-scan-rsi');
-return { msgs: kit.phone().slice(n1).map(m=>[m.title, m.body.replace(/^TEST[^.]*\. /,'').slice(0,90)]) }
+const l = page.locator('button').filter({hasText:/RSI/});
+const info = await l.evaluateAll(els=>els.map(e=>[e.innerText, e.getAttribute('aria-label'), e.getBoundingClientRect().toJSON().y, e.getBoundingClientRect().width]));
+await t.snap('m-scan-now');
+return info
