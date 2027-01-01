@@ -1,3 +1,2 @@
-t = await home('phone'); page = t.page; await page.waitForTimeout(5000); await t.snap('p1-home');
-await page.mouse.wheel(0, 700); await page.waitForTimeout(1200); await t.snap('p2-home-lower');
-await page.mouse.wheel(0, 900); await page.waitForTimeout(1200); await t.snap('p3-home-lowest');
+print(await t.close('BTC', { half: true })); await page.waitForTimeout(3000);
+await t.go('/activity'); await page.waitForTimeout(4000); await t.snap('p4-activity');
