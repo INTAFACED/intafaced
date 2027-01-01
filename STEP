@@ -1,3 +1,4 @@
-await t.go('/money');
-const txt = (await page.locator('body').innerText()).slice(0, 1500);
-return { url: page.url(), kit: Object.keys(kit).join(' '), t: Object.keys(t).join(' '), home: typeof home, open: typeof open, browser: typeof browser, txt };
+await page.getByText('Set up', { exact: true }).first().click();
+await page.waitForTimeout(3000);
+await t.snap('set-up');
+return { url: page.url(), txt: (await page.locator('body').innerText()).slice(0, 3000) };
