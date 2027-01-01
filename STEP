@@ -1,17 +1,3 @@
-const pg = P.page;
-await pg.getByRole('button', { name: 'Submit claim' }).last().click(); await pg.waitForTimeout(3000);
-if (await pg.getByRole('button', { name: /^Hold to/ }).count()) await hold(P, /^Hold to/);
-await pg.waitForTimeout(8000);
-await P.snap('stolen-claimed');
-const owner = (await sheet(P, 'Somebody else has my main key\n')).slice(0, 900);
-// the thief: another device, the account's sign-in and a copy of the old main key
-let how = 'in';
-await t.page.context().clearCookies();
-await kit.comeIn(t, P.who).catch((e) => how = 'comeIn: ' + e.message.slice(0, 200));
-await auth(t);
-await t.cdp.send('WebAuthn.addCredential', { authenticatorId: t.authId, credential: oldKey });
-await t.page.goto(APP + '/uc/account?kept=protect'); await t.page.waitForTimeout(9000);
-const thief = (await text(t)).split('\n').filter(Boolean).slice(-30).join(' | ');
-await t.snap('thief-after-claim');
-const btns = (await t.page.getByRole('button').filter({ visible: true }).allInnerTexts()).slice(-8);
-return { owner, how, thief, btns };
+await P.page.waitForTimeout(3000);
+await P.snap('stolen-claimed-later');
+return { P: Object.keys(P), who: P.who ? Object.keys(P.who) : null, owner: (await sheet(P, 'Somebody else has my main key\n')).slice(0, 900), now: new Date().toISOString(), comeIn: String(kit.comeIn).slice(0, 600), another: String(kit.another).slice(0, 900) };
