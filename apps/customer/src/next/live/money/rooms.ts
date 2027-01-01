@@ -1,10 +1,11 @@
 /** `plug.money`: everything the money rooms read. What sends money is built apart and handed in, so that nothing here can move any. */
 import { coinName } from '@intafaced/contracts/coin-name';
 import { dec, str, sub, times, ZERO } from '../../../data/decimal';
+import { begins } from '../../base/begins.ts';
 import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
 import type { Dec, Live, MarketId, Range, Refused, Time, Trade } from '../../plug';
 import type { Paid } from '../../plug/rest';
-import type { Activity, ActivityAsk, Drawn, Fees, Money, MoneyPreview, Move, Rate, Somebody, Way, Year } from '../../plug/money';
+import type { Activity, ActivityAsk, Drawn, Fees, Money, MoneyPreview, Move, Rate, Referral, Somebody, Way, Year } from '../../plug/money';
 import { dayDate } from '../../../shared/time';
 import * as account from '../account';
 import { later } from '../later';
@@ -19,7 +20,6 @@ import { all, derive, has, kept, lazyLive, live, LOADING, map, perKey, perKeyLat
 import { walked, type Ended, type Unshared, type Untold } from '../trades-of';
 import {
   activityOf,
-  begins,
   bookedOf,
   coinsSold,
   daysOf,
@@ -526,6 +526,14 @@ const fees = part((get): Answer<Fees> => {
   });
 });
 
+/** Nobody is asked before there is money to trade with, or once the exchange knows who brought them. */
+const referral = part((get): Answer<Referral | null> => {
+  if (!get(venueStatus).up?.referralCode) return { value: null, at: 0 };
+  return all([account.summary(get), account.referral(get)], (now, { referredBy, takesOff, pays }) =>
+    !referredBy && (dec(account.worthNow(now)) ?? ZERO) > ZERO ? { takesOff, bringsUs: pays } : null,
+  );
+});
+
 // ---------------------------------------------------------------- on paper
 
 type Paper = { name: string; type: string; text: string };
@@ -611,5 +619,6 @@ export const moneyWith = (sending: Sending = closed): Money => ({
   years,
   file,
   fees,
+  referral,
   ...sending,
 });
