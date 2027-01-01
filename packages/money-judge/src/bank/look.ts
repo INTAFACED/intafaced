@@ -1,4 +1,4 @@
-import { A_DAY, askedToday, BILLS_A_DAY, fewest, leftToday, setAsideToday, toSomebodyNew, TO_SOMEBODY_NEW } from './allowance.js';
+import { A_DAY, askedToday, BILLS_A_DAY, costs, fewest, leftToday, setAsideToday, toSomebodyNew, TO_SOMEBODY_NEW } from './allowance.js';
 import { Card, centsOf, dollars, type Somebody } from './people.js';
 import type { Purchase } from './purchase.js';
 import { pause, Story, USD } from './story.js';
@@ -76,6 +76,31 @@ export class Look {
     if (wrong === null) return;
     this.off.set(who.id, BigInt(about === '' ? '0' : about));
     story.wrong('1 every cent', wrong, `${who.name} ${about}`);
+  }
+  /** What lies in their own wallet, by the network itself: all that went home, without what they paid from there, and with what shops gave back. */
+  async purse(who: Somebody): Promise<void> {
+    const { story } = this;
+    const { wallets } = story.at;
+    if (wallets === null || wallets.pay === null) return;
+    for (const text of wallets.strange.splice(0)) story.wrong('2 once', text, text);
+    let ways = new Set([0n]);
+    const adds = (all: readonly bigint[]): void => void (ways = new Set([...ways].flatMap((sum) => all.map((one) => sum + one))));
+    const is = { has: 0n };
+    const end = Date.now() + 60_000;
+    do {
+      ways = new Set([0n]);
+      for (const one of who.homes) adds(one.took === null ? [0n, one.cents] : [one.took ? one.cents : 0n]);
+      for (const one of who.wires) if (one.from === 'wallet') adds(costs(one).map((cents) => -cents));
+      is.has = wallets.hasMore(who);
+      if (ways.has(is.has)) return;
+      await pause(500);
+      await story.listsWires(who);
+    } while (Date.now() < end);
+    story.wrong(
+      '1 every cent',
+      `${who.name} has ${dollars(is.has)} in their own wallet: it can be ${[...ways].slice(0, 6).map(dollars).join(' or ')}`,
+      `purse ${who.name} ${is.has - fewest(ways)}`,
+    );
   }
   /** What the app shows about the money beside a card, for whoever has one. */
   async card(card: Card): Promise<void> {
@@ -226,14 +251,14 @@ export class Look {
     story.readsTill(till, who, said.data);
     const state = at(said.data, 'state');
     const at_ = story.purchasesAt(till);
-    const costs = (one: Purchase): boolean => one.stands().some(({ held, paid }) => held + paid > 0n);
+    const isGone = (one: Purchase): boolean => one.stands().some(({ held, paid }) => held + paid > 0n);
     const isCertain = (one: Purchase): boolean => one.stands().every(({ held, paid }) => held + paid > 0n);
     if (story.flying > 0 || story.heard !== before) return;
     if (at_.filter(isCertain).length > 1) story.wrong('2 once', `${till.shop} was paid ${at_.filter(isCertain).length} times`, till.id);
     if (state === 'paid' && !at_.some((one) => one.heard.some((h) => h.notice.is === 'cleared' && h.took !== false)))
       story.wrong('4 as it is', `${till.shop} is called paid, and no shop ever took the money`, `paid ${till.id}`);
     // Whoever reads "declined" pays again.
-    if (state === 'declined' && till.payers.some((one) => one.who === who) && at_.some((one) => isCertain(one) && costs(one)))
+    if (state === 'declined' && till.payers.some((one) => one.who === who) && at_.some((one) => isCertain(one) && isGone(one)))
       story.wrong('4 as it is', `${till.shop} is called declined, and the money is gone`, `declined ${till.id}`);
   }
   /** Of a bank that writes the partner's book down itself, all of it together. */

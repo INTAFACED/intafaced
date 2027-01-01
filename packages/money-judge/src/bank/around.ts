@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
+import { createEdgeContext } from '@intafaced/contracts/edge';
+import type { PretendFrontDoor } from '@intafaced/feature-test-kit';
+import type { IncomingHttpHeaders } from 'node:http';
 import { z } from 'zod';
+import { WALLET, WALLET_STATUS } from '../people.js';
+import type { Somebody } from './people.js';
 import { at, door, parsed, yes, type Door } from './wires.js';
 
 /** Whom the bank asks about a person: whether they are who they are, and whether they have shut their own account. */
@@ -17,12 +22,35 @@ export const aDayOlder = ({ times }: Identity): void => {
     for (const one of all) [one.since, one.until] = [one.since - DAY_MS, one.until === null ? null : one.until - DAY_MS];
 };
 const CAN = ['custody_crypto', 'custody_fiat', 'transfer_crypto', 'transfer_fiat', 'trade_crypto'];
-export async function identity(): Promise<Identity> {
+/** Where people sign in, for a service that asks in their own name who they are and which wallet is theirs. */
+function signedIn(front: PretendFrontDoor, people: readonly Somebody[]): (headers: IncomingHttpHeaders) => Somebody | undefined {
+  const { settings } = front;
+  const read = createEdgeContext({
+    edgePublicKey: settings.EDGE_PRINCIPAL_PUBLIC_KEY,
+    principalLimits: {
+      maxLifetimeSeconds: Number(settings.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS),
+      clockSkewSeconds: Number(settings.EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS),
+    },
+    serviceName: 'money-judge',
+  });
+  return (headers) => {
+    const id = read({ headers }).principal?.userId;
+    return people.find((one) => one.id === id);
+  };
+}
+export async function identity(people: readonly Somebody[] = [], front?: PretendFrontDoor): Promise<Identity> {
+  const whoIs = front === undefined ? () => undefined : signedIn(front, people);
   const [frozen, locked] = [new Set<string>(), new Set<string>()];
   const since = '2026-12-31T00:00:00.000Z';
   const times = new Map<string, { since: number; until: number | null }[]>();
-  const opened = await door(async ({ path }) => {
+  const opened = await door(async ({ path, request }) => {
     const url = new URL(path, 'http://identity');
+    if (url.pathname === '/trpc/me' || url.pathname === '/trpc/embeddedWallet.status') {
+      const me = whoIs(request.headers);
+      if (me === undefined) return { status: 401, text: JSON.stringify({ error: { data: { code: 'UNAUTHORIZED' } } }) };
+      const wallet = { ...WALLET, address: me.wallet };
+      return yes({ result: { data: url.pathname === '/trpc/me' ? { userId: me.id, handle: me.name } : { ...WALLET_STATUS, wallet } } });
+    }
     const [, about, who = ''] = /^\/internal\/([a-z-]+)\/(.+)$/.exec(decodeURIComponent(url.pathname)) ?? [];
     switch (about ?? url.pathname) {
       case '/trpc/kyc.gates.read': {
@@ -53,6 +81,8 @@ export async function identity(): Promise<Identity> {
       }
       case 'handle':
         return yes({ userId: who, handle: `user_${who.slice(0, 6)}` });
+      case 'wallet-owners':
+        return yes({ wallet: who, owners: people.filter((one) => one.wallet === who).map((one) => one.id) });
       case 'extra-controls':
         return yes({ userId: who, controls: [], allowance: null });
       default:

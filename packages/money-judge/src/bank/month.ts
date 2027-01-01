@@ -4,12 +4,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { messageOf } from '@intafaced/feature-kit';
+import { pretendFrontDoor } from '@intafaced/feature-test-kit';
 import { Dice } from '@intafaced/pretend-chain';
 import postgres from 'postgres';
 import { A_DAY, GONE } from './allowance.js';
 import { settles, type BankDay, type BankDayOptions } from './day.js';
 import { amountOf, Look, OURS } from './look.js';
-import { dollars, strangers, type Card, type Somebody } from './people.js';
+import { centsOf, dollars, strangers, type Card, type Somebody } from './people.js';
 import { Paydays } from './paydays.js';
 import { Shops } from './shops.js';
 import { DAY_MS, fewest, pause, Story } from './story.js';
@@ -22,6 +23,8 @@ export interface MonthOptions extends BankDayOptions {
   readonly days: number;
   /** So many people act at the same moment. */
   readonly busy: number;
+  /** In the morning of this day half of the people bring their dollars home to their own wallet, and live from there. */
+  readonly home?: number | undefined;
   /** What every process of this town reads the time from (libfaketime). */
   readonly clock: string;
   /** What each evening came to, as soon as it did. */
@@ -34,11 +37,13 @@ export interface Evening {
   readonly weather: string;
   /** What lies free in Spending, everybody together. */
   readonly have: string;
+  /** What lies in people's own wallets since they brought it home. */
+  readonly home: string;
   /** What is set aside: for shops that haven't taken it yet, for bills to come, and on its way. */
   readonly waits: string;
   /** What has left everybody and lies with those who were paid. */
   readonly paid: string;
-  /** All that ever came in. The three before it are as much. */
+  /** All that ever came in. The four before it are as much. */
   readonly came: string;
   /** Whole rupiah that lie with the shops by their own books. */
   readonly rupiah: string;
@@ -148,8 +153,8 @@ class Town {
       [0.45, async () => paydays.earns(who)],
       [0.02, () => paydays.skips(who)],
       // Wages, and a top-up when there is too little.
-      [this.day % 7 === Number(who.name.slice(1)) % 7 ? 1 : 0.02, async () => paydays.sendsIn(who)],
-      [free < 5_000n ? 0.8 : 0.03, () => story.funds(who, BigInt(dice.whole(50, 400)) * 100n)],
+      [who.isHome ? 0 : this.day % 7 === Number(who.name.slice(1)) % 7 ? 1 : 0.02, async () => paydays.sendsIn(who)],
+      [who.isHome ? 0 : free < 5_000n ? 0.8 : 0.03, () => story.funds(who, BigInt(dice.whole(50, 400)) * 100n)],
       [
         0.55,
         async () => {
@@ -310,7 +315,7 @@ class Town {
     const { at: town } = this.story;
     while (this.isOpen) {
       if (!town.bank.on && away !== 'bank') this.starting ??= town.bank.start().finally(() => (this.starting = null));
-      if (town.wallets?.station.on === false && away !== 'money') await town.wallets.station.start();
+      if (away !== 'money') for (const station of town.wallets?.stations ?? []) if (!station.on) await station.start();
       if (town.wallets !== null) await town.wallets.grows();
       await this.starting;
       await pause(300);
@@ -324,7 +329,7 @@ class Town {
       if (story.at.bank.on) story.plans(story.cut());
       if (dice.chance(0.15) && story.at.wallets !== null) {
         story.rough = Date.now();
-        story.at.wallets.station.plan({ ...story.cut(), what: 'service' });
+        dice.one(story.at.wallets.stations).plan({ ...story.cut(), what: 'service' });
       }
     }
   }
@@ -344,18 +349,23 @@ class Town {
         if (who.frozen.now) story.shuts(who, true);
         if (who.locked.now) story.shuts(who, false);
       }
+    if (day === this.options.home) await this.changesHome();
     this.isOpen = true;
     story.calm = false;
     if (away === 'rail') town.rail?.kill();
     if (away === 'issuer') town.issuer.kill();
     if (away === 'money') {
       story.rough = Date.now();
-      town.wallets?.station.kill();
+      for (const station of town.wallets?.stations ?? []) station.kill();
     }
     const upkeep = this.holdsUp(away === 'bank' ? null : away);
     const trouble = this.as('trouble', (dice) => this.breaks(cuts, dice));
     await this.cards();
+    const moving = this.as('home', async () => {
+      for (const who of this.folk) if (who.isHome) await this.goesHome(who);
+    });
     await each(this.folk, this.options.busy, (who) => this.as(who.name, (dice) => this.lives(who, dice)));
+    await moving;
     if (away === 'bank') {
       story.rough = Date.now();
       town.bank.kill();
@@ -375,7 +385,7 @@ class Town {
       ...sums,
       payments: this.payments(),
       faults: story.log.filter((line) => /\((the|svc)[^)]*\)$|never got back/.test(line)).length,
-      starts: town.bank.starts + (town.wallets?.station.starts ?? 0),
+      starts: [town.bank, ...(town.wallets?.stations ?? [])].reduce((sum, one) => sum + one.starts, 0),
       wrong: story.wrongs.length - wrong,
       ms: Math.round(performance.now() - began),
     };
@@ -386,7 +396,9 @@ class Town {
     const { story } = this;
     const count = (pick: (who: Somebody) => readonly unknown[]): number => story.people.reduce((sum, one) => sum + pick(one).length, 0);
     return {
-      'bills at shops': count((one) => one.wires.filter((w) => w.sale !== undefined && w.stage === 'arrived')),
+      'bills at shops': count((one) => one.wires.filter((w) => w.sale !== undefined && w.from === undefined && w.stage === 'arrived')),
+      'at shops from their own wallet': count((one) => one.wires.filter((w) => w.from === 'wallet' && w.stage === 'arrived')),
+      'brought home': count((one) => one.homes.filter(({ took }) => took === true)),
       'given back by shops': this.shops.sales.reduce((sum, one) => sum + one.backs.filter(({ took }) => took === true).length, 0),
       'by card': [...story.purchases.values()].filter((one) => one.heard.some((h) => h.notice.is === 'ask' && h.approved === true)).length,
       'to each other': count((one) => one.sends.filter(({ took }) => took === true)),
@@ -398,15 +410,76 @@ class Town {
     };
   }
 
+  // ---- home
+  /** From now on the bank lets dollars lie in people's own wallets, and every second person does. Whatever they still have set aside stays where it is. */
+  private async changesHome(): Promise<void> {
+    const { story } = this;
+    story.say('(the bank lives with dollars in people’s own wallets from now on)');
+    story.at.bank.kill();
+    story.at.livesAtHome();
+    await story.starts();
+    await story.keeps();
+    this.folk.forEach((who, i) => (who.isHome = i % 2 === 0));
+  }
+  /**
+   * What lies free in their Spending follows them, by the beta's own tool: it writes each move down and asks for the same one again if nobody answered.
+   * Here answers get lost, and the same question comes twice at once. True: nothing of theirs is left there, and no move is open.
+   */
+  private async goesHome(who: Somebody): Promise<boolean> {
+    const { story } = this;
+    const rows = await story.at.partner('/accounts', who.id);
+    if (rows === null) return false;
+    const free = sumOf(rows.filter((row) => row['spaceId'] === null).map(amountOf));
+    if (free <= 0n && who.homes.every(({ took }) => took !== null)) return true;
+    try {
+      await story.at.bringsHome(who, free, async (body, ask) => {
+        const key = String(body['moveId']);
+        const one = who.homes.find((other) => other.key === key) ?? {
+          key,
+          cents: centsOf(String(body['amount']).replace(/0{4}$/, '')),
+          took: null,
+          asked: Date.now(),
+          known: null,
+        };
+        if (!who.homes.includes(one)) who.homes.push(one);
+        const from = Date.now();
+        const isTwice = !story.calm && story.dice.chance(0.15);
+        const all = await Promise.allSettled(isTwice ? [ask(), ask()] : [ask()]);
+        const heard = all.flatMap((said) => (said.status === 'fulfilled' ? [said.value] : []));
+        const said = heard.find(({ status }) => status === 200) ?? heard.at(-1);
+        story.say(
+          `${dollars(one.cents)} of ${who.name} go home${isTwice ? ', asked twice' : ''}: ${said?.status ?? 'no answer'} ${JSON.stringify(said?.json ?? null).slice(0, 120)}`,
+        );
+        if (said?.status === 200) {
+          if (one.took !== true && who.isShut(from, Date.now()))
+            story.wrong('3 shut', `${dollars(one.cents)} of ${who.name} went home while the account was shut`, `home ${key}`);
+          [one.took, one.known] = [true, one.known ?? Date.now()];
+        } else if (heard.length === all.length && heard.every(({ json }) => JSON.stringify(json).includes('bank.own_move_above_free')))
+          one.took = false;
+        if (said === undefined || (!story.calm && story.dice.chance(0.1))) throw new Error('nobody heard an answer');
+        return said;
+      });
+    } catch (err) {
+      story.say(`(${who.name} isn’t home yet: ${messageOf(err).slice(0, 160)})`);
+    }
+    return false;
+  }
+  /** In the evening all of it is there. Whoever shut their account waits for the day on which they open it. */
+  async allHome(): Promise<void> {
+    for (const who of this.folk)
+      if (who.isHome && !who.isShut(Date.now(), Date.now()))
+        await this.story.stays(`what lies in Spending of ${who.name} doesn’t come home`, () => this.goesHome(who), 20_000);
+  }
+
   // ---- by night
   /** Nothing goes wrong any more until the morning. Whoever had no answer gets one, and then everything is added up. */
-  private async evening(): Promise<Pick<Evening, 'have' | 'waits' | 'paid' | 'came' | 'rupiah'>> {
+  private async evening(): Promise<Pick<Evening, 'have' | 'home' | 'waits' | 'paid' | 'came' | 'rupiah'>> {
     const { story, paydays, shops, look } = this;
     const { at: town } = story;
     story.say('evening: nothing goes wrong any more');
     story.calm = true;
     town.bank.plan(null);
-    town.wallets?.station.plan(null);
+    for (const station of town.wallets?.stations ?? []) station.plan(null);
     await story.starts();
     await town.wallets?.grows(2);
     await story.stays('not everybody has their money back after a start', async () => (await story.keeps(), town.isWhole), 60_000);
@@ -448,8 +521,10 @@ class Town {
     });
     await shops.partner();
     await shops.ours();
+    await this.allHome();
     await each(story.people, this.options.busy, async (who) => {
       await look.person(who);
+      await look.purse(who);
       await look.bills(who);
       await look.today(who);
       for (const card of who.cards) await look.card(card);
@@ -530,14 +605,17 @@ class Town {
     }
   }
   /** What people have, what waits and what was paid are together what came in. Nothing is taken from what our services say about a payment here. */
-  private async adds(): Promise<Pick<Evening, 'have' | 'waits' | 'paid' | 'came'>> {
+  private async adds(): Promise<Pick<Evening, 'have' | 'home' | 'waits' | 'paid' | 'came'>> {
     const { story } = this;
-    let sums = { have: 0n, waits: 0n, paid: 0n, came: 0n };
+    const { wallets } = story.at;
+    const nothing = { have: 0n, home: 0n, waits: 0n, paid: 0n, came: 0n, out: 0n };
+    let sums = { ...nothing };
+    const all = (): bigint => sums.have + sums.home + sums.waits + sums.paid;
     await story.stays(
       'the town can’t be added up',
       async () => {
         let isRead = true;
-        sums = { have: 0n, waits: 0n, paid: 0n, came: 0n };
+        sums = { ...nothing };
         await each([...story.people.map(({ id }) => id), ...OURS], this.options.busy, async (owner) => {
           const rows = await story.at.partner('/accounts', owner);
           if (rows === null) isRead = false;
@@ -545,7 +623,9 @@ class Town {
             const part = OURS.includes(owner)
               ? owner === 'partner:card-holds'
                 ? 'waits'
-                : 'paid'
+                : owner === 'partner:chain-out'
+                  ? 'out'
+                  : 'paid'
               : row['spaceId'] === null
                 ? 'have'
                 : 'waits';
@@ -556,19 +636,29 @@ class Town {
         const sure = sumOf(came.filter(({ took }) => took === true).map(({ cents }) => cents));
         const open = sumOf(came.filter(({ took }) => took === null).map(({ cents }) => cents));
         sums.came = sure;
-        const all = sums.have + sums.waits + sums.paid;
-        return isRead && (open === 0n ? all === sure : all >= sure && all <= sure + open);
+        // What went home is looked for on the network, and not in what the bank says about it.
+        if (wallets !== null && wallets.pay !== null) {
+          for (const who of story.people) sums.home += wallets.hasMore(who);
+          sums.paid += wallets.inContract + wallets.withPartners(story.people);
+        }
+        return isRead && (open === 0n ? all() === sure : all() >= sure && all() <= sure + open);
       },
       30_000,
     );
-    const all = sums.have + sums.waits + sums.paid;
-    if (all !== sums.came)
+    if (all() !== sums.came)
       story.wrong(
         '1 every cent',
-        `people have ${dollars(sums.have)}, ${dollars(sums.waits)} wait and ${dollars(sums.paid)} are paid: ${dollars(all)}. ${dollars(sums.came)} came in`,
+        `people have ${dollars(sums.have)} in Spending and ${dollars(sums.home)} at home, ${dollars(sums.waits)} wait and ${dollars(sums.paid)} are paid: ${dollars(all())}. ${dollars(sums.came)} came in`,
         `town ${this.day}`,
       );
-    return { have: `${sums.have}`, waits: `${sums.waits}`, paid: `${sums.paid}`, came: `${sums.came}` };
+    const sent = [...(wallets?.deliveries.values() ?? [])].reduce((sum, { units }) => sum + units / 10_000n, 0n);
+    if (sent !== sums.out)
+      story.wrong(
+        '2 once',
+        `${dollars(sums.out)} left Spending for people's own wallets, and ${dollars(sent)} were sent there`,
+        `out ${this.day}`,
+      );
+    return { have: `${sums.have}`, home: `${sums.home}`, waits: `${sums.waits}`, paid: `${sums.paid}`, came: `${sums.came}` };
   }
   /** It gets dark, whatever is due goes, and a new day begins: a little more than a day later each time, so that every hour has its turn. */
   readonly night = async (): Promise<void> => {
@@ -589,15 +679,17 @@ export async function playMonth(options: MonthOptions): Promise<Month> {
   const began = performance.now();
   const { seed, days } = options;
   const dice = new TownDice(`town ${seed}`);
-  const people = strangers(seed, [
+  const front = pretendFrontDoor();
+  const names = [
     ...Array.from({ length: options.people }, (_, i) => `p${i + 1}`),
     ...Array.from({ length: options.shops }, (_, i) => `s${i + 1}`),
-  ]);
+  ];
+  const people = strangers(seed, names, front);
   const story = new Story(seed, dice, people);
   story.live = options.live ?? null;
   const look = new Look(story);
   const folder = mkdtempSync(join(tmpdir(), 'money-judge-town-'));
-  const money = options.money === undefined ? undefined : { ...options.money, seed };
+  const money = options.money === undefined ? undefined : { ...options.money, seed, front };
   const bank = await BankTown.open({ ...options, money, folder, name: `town${seed}x${Date.now().toString(36)}` }, story);
   story.opens(bank);
   const book = postgres(options.database, { max: 1, onnotice: () => undefined });
@@ -619,6 +711,8 @@ export async function playMonth(options: MonthOptions): Promise<Month> {
     }
     story.step = days + 1;
     story.opensAll();
+    await story.starts();
+    await town.allHome();
     await settles(story, { look, night: town.night }, async (notice) => {
       const rows = await book`SELECT reason FROM bank.card_notices WHERE purchase = ${notice} ORDER BY seq LIMIT 1`.catch(() => null);
       return rows === null ? 'nobody could read why' : String(rows[0]?.['reason'] ?? 'no reason');

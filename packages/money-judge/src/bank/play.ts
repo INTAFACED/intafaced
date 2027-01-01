@@ -28,6 +28,10 @@ const { values: v } = parseArgs({
     first: { type: 'boolean', default: false },
     /** `all`, or one by its name: known faults instead of random days. */
     scenes: { type: 'string' },
+    /** svc-personal-pay, built, for a town: then its people can pay shops straight from their own wallets. */
+    pay: { type: 'string' },
+    /** In the morning of this day of a month half of the people bring their dollars home to their own wallet. */
+    home: { type: 'string' },
     /** So many days in a row in one town, with so many people and shops, instead of days that know nothing of each other. */
     month: { type: 'string' },
     people: { type: 'string', default: '50' },
@@ -72,14 +76,21 @@ const made = spawnSync(program, ['migrate'], {
   },
 });
 if (made.status !== 0) throw new Error(`the tables could not be made:\n${made.stdout}${made.stderr}`);
-const moneyFolder = v.money === undefined ? null : resolve(v.money);
-if (moneyFolder !== null) {
+const folderOf = (given: string | undefined): string | null => (given === undefined ? null : resolve(given));
+const [moneyFolder, payFolder] = [folderOf(v.money), folderOf(v.pay)];
+if (payFolder !== null && moneyFolder === null) throw new Error('--pay needs --money: every payment out of a wallet asks there first');
+if (v.home !== undefined && payFolder === null) throw new Error('--home needs --pay: that is where people live from then on');
+for (const [folder, name] of [
+  [moneyFolder, 'template_money'],
+  [payFolder, 'template_pay'],
+] as const) {
+  if (folder === null) continue;
   const tables = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts'], {
-    cwd: moneyFolder,
+    cwd: folder,
     encoding: 'utf8',
-    env: { ...process.env, DATABASE_URL: await server.database('template_money') },
+    env: { ...process.env, DATABASE_URL: await server.database(name) },
   });
-  if (tables.status !== 0) throw new Error(`svc-money's tables could not be made:\n${tables.stdout}${tables.stderr}`);
+  if (tables.status !== 0) throw new Error(`the tables of ${folder} could not be made:\n${tables.stdout}${tables.stderr}`);
 }
 /** Of one day alone: two days on one server would write into each other's streams. */
 async function mail(): Promise<{ readonly url: string; end(): void }> {
@@ -107,8 +118,10 @@ const worker = async (): Promise<void> => {
     if (v.first && wrong.length > 0) return;
     const name = `bank_day_${seed}`;
     await admin.unsafe(`CREATE DATABASE ${name} TEMPLATE template_bank`);
-    const its = `money_day_${seed}`;
+    const [its, pays] = [`money_day_${seed}`, `pay_day_${seed}`];
     if (moneyFolder !== null) await admin.unsafe(`CREATE DATABASE ${its} TEMPLATE template_money`);
+    if (payFolder !== null) await admin.unsafe(`CREATE DATABASE ${pays} TEMPLATE template_pay`);
+    const pay = payFolder === null ? undefined : { folder: payFolder, database: at(pays) };
     const post = await mail();
     const scene = scenes[seed - from];
     const options = {
@@ -118,7 +131,7 @@ const worker = async (): Promise<void> => {
       program,
       database: at(name),
       nats: post.url,
-      ...(moneyFolder === null ? {} : { money: { folder: moneyFolder, database: at(its) } }),
+      ...(moneyFolder === null ? {} : { money: { folder: moneyFolder, database: at(its), pay } }),
       ...(scene === undefined ? {} : { scene }),
       ...(v.live ? { live: (line: string) => void process.stderr.write(`${line}\n`) } : {}),
     };
@@ -132,11 +145,13 @@ const worker = async (): Promise<void> => {
             shops: Number(v.shops),
             days: Number(v.month),
             busy: Number(v.busy),
+            home: v.home === undefined ? undefined : Number(v.home),
             evening: evening(seed),
           });
     post.end();
     await admin.unsafe(`DROP DATABASE ${name} WITH (FORCE)`);
     if (moneyFolder !== null) await admin.unsafe(`DROP DATABASE ${its} WITH (FORCE)`);
+    if (payFolder !== null) await admin.unsafe(`DROP DATABASE ${pays} WITH (FORCE)`);
     sum.days++;
     for (const key of ['purchases', 'calls', 'starts', 'looks'] as const) sum[key] += day[key];
     if (day.wrongs.length > 0) wrong.push(day);

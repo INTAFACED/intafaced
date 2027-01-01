@@ -2,6 +2,7 @@
 # (packages/money-judge, "A month in a town"). Each machine is a quarter of its own, with a clock that turns a night in seconds. All money, partners, chains
 # and people are made up; nothing here has a key or reaches a network.
 # A push that changes the file TOWN on a town/ branch starts it: {"people": 50, "shops": 3, "days": 3, "from": 1, "machines": 1}, for each machine.
+# "home" is the day on whose morning half of them bring their dollars from Spending to their own wallet and pay shops from there; 0 is never.
 # "streets" are machines on which as many people sell by links, pay each other and ask for money, out of their own wallets. "older" are machines with the
 # judge's ordinary days of the bank and all that once went wrong there.
 name: Town
@@ -77,7 +78,7 @@ jobs:
         env:
           HIT: ${{ steps.bins.outputs.cache-hit }}
         run: |
-          node_modules/.bin/turbo run build --filter=@intafaced/money-judge --filter=@intafaced/svc-money
+          node_modules/.bin/turbo run build --filter=@intafaced/money-judge --filter=@intafaced/svc-money --filter=@intafaced/svc-personal-pay
           if [ "$HIT" != true ]; then
             cargo build -p svc-bank
             mkdir -p crates/svc-bank/dist && cp target/debug/svc-bank crates/svc-bank/dist/
@@ -86,7 +87,9 @@ jobs:
         env:
           NUMBER: ${{ matrix.town }}
         run: |
-          read -r people shops days busy still < <(jq -r '"\(.people) \(.shops) \(.days) \(.busy // 10) \(.still // 0)"' TOWN)
+          read -r people shops days busy still home < <(jq -r '"\(.people) \(.shops) \(.days) \(.busy // 10) \(.still // 0) \(.home // 0)"' TOWN)
+          homes=()
+          if [ "$home" != 0 ]; then homes=(--pay ../../services/svc-personal-pay --home "$home"); fi
           echo +0 > "$RUNNER_TEMP/clock"
           cd packages/money-judge
           # Everybody can read this, so only the evenings' numbers are shown. Whoever plays the number again sees what was wrong.
@@ -96,7 +99,7 @@ jobs:
           env "${turned[@]}" FAKETIME_TIMESTAMP_FILE="$RUNNER_TEMP/clock" FAKETIME_NO_CACHE=1 \
             FAKETIME_DONT_FAKE_MONOTONIC=1 DONT_FAKE_MONOTONIC=1 \
             node dist/bank/play.js --root ../.. --program ../../crates/svc-bank/dist/svc-bank --money ../../services/svc-money \
-            --nats "$RUNNER_TEMP/nats-server" --from "$NUMBER" --days 1 --at-once 1 --month "$days" --people "$people" --shops "$shops" --busy "$busy" \
+            --nats "$RUNNER_TEMP/nats-server" --from "$NUMBER" --days 1 --at-once 1 --month "$days" --people "$people" --shops "$shops" --busy "$busy" "${homes[@]}" \
             --out "$RUNNER_TEMP/town" > >(tee "$RUNNER_TEMP/all.txt" | grep --line-buffered -E '^seed [0-9]+, day [0-9]+ \(|^[0-9]+ days, ') 2> "$RUNNER_TEMP/err.txt" || code=$?
           exit "$code"
       # What was wrong is readable only for whoever started it: their public key lies beside TOWN.

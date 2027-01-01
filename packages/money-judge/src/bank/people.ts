@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { parseScaledDecimal } from '@intafaced/contracts/compact-decimals';
+import type { PretendFrontDoor } from '@intafaced/feature-test-kit';
+import { lowerHex } from '@intafaced/feature-kit';
+import type { Hex } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
+import { pretendKey } from '../people.js';
 import type { Purchase } from './purchase.js';
 import { Setting } from './past.js';
 import type { ShopNotice } from './town.js';
@@ -55,6 +60,8 @@ export interface Wire {
   shown?: Shown | null;
   /** Paid by the code that a shop of this town showed for one bill. */
   readonly sale?: Sale;
+  /** Out of their own wallet, and Spending has no part in it. */
+  readonly from?: 'wallet';
   /** What their own list says of it: the cents that came back, and the cents of it that are ours. */
   backCents?: bigint;
   ours?: bigint;
@@ -152,15 +159,22 @@ export interface Visit {
   isClear?: boolean;
   isOver: boolean;
 }
-/** People of whom nothing is known but a name. Their wallets are made up from the number of the day. */
-export const strangers = (seed: number, names: readonly string[]): Somebody[] =>
-  names.map((name, i) => new Somebody(randomUUID(), name, `0x${String(seed).padStart(34, '0')}${i.toString(16).padStart(4, '0')}0a`));
+/** People of whom nothing is known but a name. Their wallets are made up from the number of the day, and are worth nothing anywhere. */
+export const strangers = (seed: number, names: readonly string[], front: Pick<PretendFrontDoor, 'account'>): Somebody[] =>
+  names.map((name) => {
+    const key = pretendKey(`${seed} ${name}`);
+    return new Somebody(front.account(name), name, lowerHex(privateKeyToAccount(key).address), key);
+  });
 
 export class Somebody {
   readonly funds: Moved[] = [];
   /** What was sent to their Spending over the network, by themselves or by the exchange. */
   readonly arrivals: Arrival[] = [];
   readonly spends: Moved[] = [];
+  /** What left their Spending for their own wallet, by the name of each move. */
+  readonly homes: Moved[] = [];
+  /** Their dollars lie in their own wallet from now on. */
+  isHome = false;
   /** Out of their wallet, to people and by links. */
   readonly pays: Paid[] = [];
   readonly cards: Card[] = [];
@@ -179,6 +193,8 @@ export class Somebody {
     readonly id: string,
     readonly name: string,
     readonly wallet: string,
+    /** Of their wallet, where they can sign. */
+    readonly key: Hex | null = null,
   ) {}
   isShut(from: number, to: number): boolean {
     return this.frozen.between(from, to).every(Boolean) || this.locked.between(from, to).every(Boolean);
