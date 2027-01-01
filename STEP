@@ -1,3 +1,11 @@
-const text = (await page.evaluate(() => document.body.innerText));
-const i = text.search(/You can spend/); print(text.slice(0, 1500)); print('=====', text.slice(i, i + 500));
-print(JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('*')].filter((e) => !e.children.length || e.children.length < 4).map((e) => e.textContent.trim()).filter((s) => /(From Trading|Can (leave|move) now|Exchange limit|Held back|Kept back|Margin in use|Practice)/.test(s) && s.length < 260))));
+const look = (p) => p.evaluate(() => {
+  const all = [...document.querySelectorAll('*')].filter((e) => e.checkVisibility?.() !== false).map((e) => e.textContent.trim());
+  const short = (re) => [...new Set(all.filter((s) => re.test(s) && s.length < 130))].sort((a, b) => a.length - b.length)[0] ?? null;
+  return { line: short(/(From Trading \$|Available transfer from Trading|No funds available from Trading)/), card: short(/(Can (leave|move) now|Exchange limit|Could leave).*\$/), kept: short(/(Held back for|Kept back).*\$/) };
+});
+for (let i = 0; i < 12; i++) { print(JSON.stringify(await look(page))); await page.waitForTimeout(1500); }
+print(await t.close('BTC'));
+print(await t.long('BTC', 4000, { stop: false, leverage: 10 }));
+await t.go('/money');
+for (let i = 0; i < 25; i++) { print(JSON.stringify(await look(page))); await page.waitForTimeout(1000); }
+await t.snap('money-4000');
