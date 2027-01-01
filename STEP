@@ -1,10 +1,4 @@
-const f = page.getByRole('form',{name:'Order for BTC-PERP'});
-const size = f.locator('input:visible').nth(1);
-await size.fill('500');
-await page.getByLabel('Stop loss price').fill('46000');
-await t.draws(30);
-await t.snap('stopentry-filled');
-await f.getByRole('button',{name:/^Review/}).click();
-await t.draws(40);
-await t.snap('stopentry-review');
-return (await page.getByRole('dialog').last().innerText({timeout:5000}).catch(()=>'no dialog'));
+await page.getByRole('button',{name:'Allow stops'}).click();
+await page.waitForTimeout(4000);
+await t.snap('allow-stops');
+return (await page.getByRole('dialog').last().innerText({timeout:5000}).catch(()=>'no dialog')) + '\n---\n' + (await page.getByRole('form',{name:'Order for BTC-PERP'}).innerText().catch(()=>'noform'));
