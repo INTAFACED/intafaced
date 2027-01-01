@@ -1,0 +1,266 @@
+import { describe, expect, it } from 'vitest';
+import { add, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { partial } from '@intafaced/service-kit/testing';
+import {
+  VenueRefusalError,
+  type UserVenue,
+  type UserVenueAccount,
+  type UserVenueFill,
+  type UserVenueFundingPayment,
+  type UserVenueOrder,
+  type UserVenuePosition,
+} from '@intafaced/venue-contracts';
+import type { DailyLossRecord } from './daily-loss-limit-store.js';
+import { OwnRuleWatch, type OwnRuleWatchDeps } from './own-rule-watch.js';
+
+/** What the venue's own server lets our jobs spend in a minute (`BOX_WEIGHT_BUDGET.background`). Orders and the margin watch have theirs apart. */
+const OUR_SHARE = 300;
+const BTC = 'BTC-PERP';
+const a = parseAmount;
+const MINUTE = 60_000;
+const NOON = Date.parse('2027-01-01T12:00:00Z');
+
+interface Person {
+  readonly owner: string;
+  entry: Amount;
+  held: Amount;
+  cash: Amount;
+  funding: UserVenueFundingPayment[];
+  fills: UserVenueFill[];
+  orders: UserVenueOrder[];
+  reachedAt: Date | null;
+  cancelledAt: number[];
+}
+
+/**
+ * A hundred people with a limit of 1,000 and their desk closed, each long 0.1 BTC from 50,000 and bidding for 1 more at 49,950. The venue
+ * answers as Hyperliquid does and adds up what each read weighs there, with the same answers kept for as long. Over its share it turns a read
+ * down.
+ */
+function crowd(size: number) {
+  let now = NOON;
+  let mark = a('50000');
+  const spent: { at: number; weight: number }[] = [];
+  const keptUntil = new Map<string, number>();
+  const weighs = (name: string, weight: number, keepMs: number): void => {
+    if ((keptUntil.get(name) ?? 0) > now) return;
+    const used = spent.filter((one) => one.at > now - MINUTE).reduce((sum, one) => sum + one.weight, 0);
+    if (used + weight > OUR_SHARE)
+      throw new VenueRefusalError({ venueId: 'TEST', code: 'venue_down', detail: 'TEST: the share is spent', retryAfterSeconds: 5 });
+    spent.push({ at: now, weight });
+    keptUntil.set(name, now + keepMs);
+  };
+  const people = Array.from({ length: size }, (_, i): Person => {
+    const owner = `0x${String(i + 1).padStart(40, '0')}`;
+    const bid = partial<UserVenueOrder>({
+      symbol: BTC,
+      side: 'buy',
+      price: a('49950'),
+      remaining: a('1'),
+      reduceOnly: false,
+      status: 'open',
+      venueClientOrderId: `id-${i}`,
+    });
+    return {
+      owner,
+      entry: a('50000'),
+      held: a('0.1'),
+      cash: a('0'),
+      funding: [],
+      fills: [],
+      orders: [bid],
+      reachedAt: null,
+      cancelledAt: [],
+    };
+  });
+  const of = (account: Pick<UserVenueAccount, 'owner'>) => people.find((one) => one.owner === account.owner)!;
+  const asOf = <T>(value: T) => ({ value, asOf: new Date(now), venueId: 'TEST' });
+  const positionsOf = (p: Person): UserVenuePosition[] =>
+    p.held === ZERO
+      ? []
+      : [
+          partial<UserVenuePosition>({
+            symbol: BTC,
+            side: 'long',
+            size: p.held,
+            entryPrice: p.entry,
+            markPrice: mark,
+            unrealisedPnl: mul(p.held, sub(mark, p.entry)),
+          }),
+        ];
+  const venue = partial<UserVenue>({
+    venue: { id: 'TEST', displayName: 'TEST venue', kind: 'external-dex', sequencedDepth: false, proofLevel: 'partner-sandbox' },
+    async positions(account) {
+      weighs(`state ${account.owner}`, 2, 2_000);
+      return asOf(positionsOf(of(account)));
+    },
+    async balanceGlance(account) {
+      weighs(`state ${account.owner}`, 2, 2_000);
+      weighs(`spot ${account.owner}`, 2, 2_000);
+      const { cash } = of(account);
+      return asOf({ spot: [], perps: { asset: 'USDC-PERP', total: cash, settled: cash } });
+    },
+    async openOrders(account) {
+      weighs(`orders ${account.owner}`, 20, 15_000);
+      return asOf([...of(account).orders]);
+    },
+    async fills(account, since, _past, opts) {
+      weighs(`fills ${account.owner}`, 20, opts?.fresh ? 0 : 45_000);
+      weighs(`slices ${account.owner}`, 20, opts?.fresh ? 0 : 45_000);
+      return asOf(of(account).fills.filter((one) => one.filledAt >= since));
+    },
+    async fundingPayments(account, since) {
+      weighs(`funding ${account.owner}`, 20, 45_000);
+      return asOf(of(account).funding.filter((one) => one.periodAt >= since));
+    },
+    async markets(account) {
+      if (account) weighs(`fees ${account.owner}`, 20, 30 * MINUTE);
+      return asOf([partial({ symbol: BTC, kind: 'perpetual' })]);
+    },
+    async perpetualPrices() {
+      weighs('prices', 20, 15_000);
+      return asOf([{ symbol: BTC, markPrice: mark }]);
+    },
+    async candles(_symbol, _interval, range) {
+      weighs('candle', 20, 15_000);
+      return asOf([partial({ openAt: new Date(range.openBefore!.getTime() - 60 * MINUTE), closePrice: a('50000') })]);
+    },
+  });
+  const door = partial<OwnRuleWatchDeps['door']>({
+    venue: async () => venue,
+    placedOrderKeys: async (_who, { owner }) =>
+      of({ owner }).orders.map((o) => ({ venueClientOrderId: o.venueClientOrderId!, clientOrderKey: `key ${owner}` })),
+    storedByPrefix: async () => [],
+    prepare: async (_who, { owner, actionKey }) =>
+      partial({ actionKey: actionKey ?? '', prepared: partial({ account: partial({ owner }) }) }),
+    submit: async (_who, actionKey) => {
+      const owner = actionKey.split(' ')[1]!.split(':')[0]!;
+      const person = of({ owner });
+      person.cancelledAt.push(now);
+      person.orders = [];
+      return partial({ outcome: partial({ definite: true as const, accepted: true as const }) });
+    },
+  });
+  const row = (p: Person): DailyLossRecord => ({
+    userId: p.owner,
+    venueId: 'TEST',
+    owner: p.owner,
+    asset: 'USDC',
+    active: { mode: 'blocking', limit: a('1000') },
+    pending: null,
+    reachedAt: p.reachedAt,
+    createdAt: new Date(NOON),
+    updatedAt: new Date(NOON),
+  });
+  const watch = new OwnRuleWatch({
+    door,
+    limits: {
+      blocking: async () => people.map(row),
+      get: async ({ owner }) => row(of({ owner })),
+      noteReached: async ({ owner }, at) => (of({ owner }).reachedAt ??= at),
+    },
+    coolDowns: { holding: async () => [], pausing: async () => [] },
+    orderedSince: async () => [],
+    keys: partial({
+      signingKeyFor: async () =>
+        partial({ signer: partial({ address: '0x01', signTypedData: async () => '0x00' }), key: partial({ agentAddress: '0x01' }) }),
+    }),
+    now: () => new Date(now),
+  });
+  return {
+    people,
+    price: (to: string) => (mark = a(to)),
+    /** Their bid fills. */
+    fillsBid(p: Person) {
+      const [bid] = p.orders;
+      const before = p.held;
+      if (!bid) throw new Error('TEST: nothing waits');
+      p.orders = [];
+      p.cash = sub(p.cash, mul(bid.price, bid.remaining));
+      p.entry = bid.price;
+      p.held = add(p.held, bid.remaining);
+      p.fills.push(
+        partial({
+          fillId: p.owner,
+          symbol: BTC,
+          side: 'buy',
+          price: bid.price,
+          amount: bid.remaining,
+          venueFee: ZERO,
+          builderFee: ZERO,
+          feeAsset: 'USDC',
+          realisedPnl: ZERO,
+          filledAt: new Date(now),
+          positionBefore: before,
+        }),
+      );
+    },
+    async run(ms: number, until: () => boolean = () => false) {
+      const from = now;
+      for (const end = now + ms; now < end && !until(); now += 5_000) {
+        if (now % (60 * MINUTE) === 0)
+          for (const p of people) {
+            // Funding, as it is paid every hour.
+            p.cash = sub(p.cash, a('0.5'));
+            p.funding.push(partial({ asset: 'USDC', amount: a('-0.5'), periodAt: new Date(now) }));
+          }
+        await watch.tick();
+      }
+      return now - from;
+    },
+  };
+}
+
+describe('a limit for the day with a hundred desks closed', () => {
+  // Catches: a round that takes longer the more people have a limit, so that a waiting order still fills after it was reached (#17515).
+  it('cancels for the one whose limit is reached within a minute, whoever it is, also on the next day', async () => {
+    for (const [i, hours] of [
+      [99, 1],
+      [3, 13],
+    ] as const) {
+      const w = crowd(100);
+      const p = w.people[i]!;
+      // They lose 1,010 at 48,990 and everybody else 101.
+      p.held = a('1');
+      await w.run(hours * 60 * MINUTE + 10 * MINUTE);
+      w.price('48990');
+      expect(await w.run(30 * MINUTE, () => p.cancelledAt.length > 0)).toBeLessThanOrEqual(MINUTE);
+      await w.run(10 * MINUTE);
+      expect(p.cancelledAt).toHaveLength(1);
+      expect(w.people.filter((one) => one.reachedAt !== null)).toEqual([p]);
+    }
+  });
+
+  // Catches: an order that filled with the desk closed, and a loss on it that nobody adds up before the round comes by.
+  it('sees within a minute what an order lost that filled since the last look', async () => {
+    const w = crowd(100);
+    const p = w.people[88]!;
+    await w.run(70 * MINUTE);
+    w.price('49940');
+    w.fillsBid(p);
+    await w.run(MINUTE);
+    w.price('48900');
+    expect(await w.run(30 * MINUTE, () => p.reachedAt !== null)).toBeLessThanOrEqual(MINUTE);
+    expect(w.people.filter((one) => one.reachedAt !== null)).toEqual([p]);
+  });
+
+  // Catches: a crash in which those who were helped already are asked about again and again, and the others wait for it. Right after the hourly
+  // funding it takes longer: a payment has to be read before a sum is known to be exact.
+  it('has cancelled for everybody within ten minutes when all reach their limit at once', async () => {
+    const w = crowd(100);
+    for (const p of w.people) p.held = a('1');
+    await w.run(55 * MINUTE);
+    w.price('48900');
+    await w.run(10 * MINUTE);
+    expect(w.people.filter((p) => p.cancelledAt.length !== 1)).toEqual([]);
+  });
+
+  // Catches: money that left for the wallet, taken for a loss. A reached limit stands for the rest of the day, so this one can't be taken back.
+  it('never takes a withdrawal for a loss', async () => {
+    const w = crowd(1);
+    await w.run(20 * MINUTE);
+    w.people[0]!.cash = a('-5000');
+    await w.run(20 * MINUTE);
+    expect(w.people[0]).toMatchObject({ reachedAt: null, cancelledAt: [] });
+  });
+});

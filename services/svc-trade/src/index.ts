@@ -500,6 +500,7 @@ const ownRuleWatch =
         door: userVenue,
         limits: dailyLossStore,
         coolDowns: coolDownStore,
+        orderedSince: (venueId, since) => userVenueStore.orderedSince(venueId, since),
         keys: new ServerAgentKeys({ store: serverAgentKeys, keySeed: env.TRADE_AGENT_KEY_SEED, now: () => new Date() }),
         now: () => new Date(),
         days: personDays,
