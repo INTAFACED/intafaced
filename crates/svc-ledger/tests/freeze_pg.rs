@@ -40,10 +40,11 @@ fn halt<'a>(reason: &'a str, actor: &'a str) -> Command<'a> {
     Command::Freeze { reason, actor }
 }
 
-fn thaw<'a>(actor: &'a str, confirm: &'a str) -> Command<'a> {
+fn thaw<'a>(actor: &'a str, confirm: &'a str, of: &'a str) -> Command<'a> {
     Command::Thaw {
         actor,
         confirm_operator_id: Some(confirm),
+        of,
     }
 }
 
@@ -88,7 +89,8 @@ fn a_freeze_is_a_fact_about_the_ledger_and_a_thaw_on_another_pool_releases_it() 
     assert_eq!(seen.frozen_by.as_deref(), Some(OPERATOR));
     assert!(state(&db.store()).frozen);
 
-    freeze::switch(&b, &relay(&bus_b), thaw(OPERATOR, CHECKER)).unwrap();
+    let of = state(&b).changed_at_precise;
+    freeze::switch(&b, &relay(&bus_b), thaw(OPERATOR, CHECKER, &of)).unwrap();
     assert!(status::status(&a).unwrap().posting_enabled);
     a.end();
     b.end();
@@ -176,9 +178,10 @@ fn a_failed_thaw_publish_retries_once_and_does_not_thaw_again() {
     let store = db.store();
     let bus = MemoryBus::default();
     freeze::write(&store, halt("drift", OPERATOR)).unwrap();
+    let of = state(&store).changed_at_precise;
     bus.failing.store(true, Ordering::SeqCst);
     assert_eq!(
-        freeze::switch(&store, &relay(&bus), thaw(OPERATOR, CHECKER))
+        freeze::switch(&store, &relay(&bus), thaw(OPERATOR, CHECKER, &of))
             .unwrap_err()
             .message,
         "bus down"
@@ -194,7 +197,7 @@ fn a_failed_thaw_publish_retries_once_and_does_not_thaw_again() {
     );
 
     bus.failing.store(false, Ordering::SeqCst);
-    let again = freeze::switch(&store, &relay(&bus), thaw(OPERATOR, CHECKER)).unwrap();
+    let again = freeze::switch(&store, &relay(&bus), thaw(OPERATOR, CHECKER, &of)).unwrap();
     assert_eq!(again, thawed);
     let sent = emitted(&bus);
     assert_eq!(sent.len(), 2);
@@ -208,7 +211,7 @@ fn a_failed_thaw_publish_retries_once_and_does_not_thaw_again() {
         Some(&Json::str(rows[1].0.clone()))
     );
 
-    freeze::switch(&store, &relay(&bus), thaw(OPERATOR, CHECKER)).unwrap();
+    freeze::switch(&store, &relay(&bus), thaw(OPERATOR, CHECKER, &of)).unwrap();
     assert_eq!(emitted(&bus).len(), 2);
     assert_eq!(state(&store).changed_at_precise, thawed.changed_at_precise);
     store.end();
@@ -263,7 +266,8 @@ fn a_refused_thaw_moves_nothing_and_writes_no_intent() {
             "confirming operator must be a distinct identity; the ledger does not invent a second caller",
         ),
     ] {
-        let refused = freeze::write(&store, thaw(actor, confirm)).unwrap_err();
+        let refused =
+            freeze::write(&store, thaw(actor, confirm, &before.changed_at_precise)).unwrap_err();
         assert_eq!(
             (refused.code.as_deref(), refused.message.as_str()),
             (Some("missing_operator"), message)
@@ -271,6 +275,27 @@ fn a_refused_thaw_moves_nothing_and_writes_no_intent() {
     }
     assert_eq!(state(&store), before);
     assert_eq!(outbox(&db).len(), 1);
+    store.end();
+}
+
+// Catches: two people agree to lift one freeze, the books stop again for a new reason meanwhile, and their yes lifts that one too.
+#[test]
+fn a_thaw_lifts_only_the_freeze_it_was_agreed_for() {
+    let Some(db) = migrated() else { return };
+    let store = db.store();
+    freeze::write(&store, halt("drift", OPERATOR)).unwrap();
+    let agreed = state(&store).changed_at_precise;
+    freeze::write(&store, thaw(OPERATOR, CHECKER, &agreed)).unwrap();
+    freeze::write(&store, halt("a new mismatch", OPERATOR)).unwrap();
+    let newer = state(&store);
+
+    let refused = freeze::write(&store, thaw(OPERATOR, CHECKER, &agreed)).unwrap_err();
+    assert_eq!(refused.code.as_deref(), Some("ledger.freeze_changed"));
+    assert_eq!(state(&store), newer);
+    assert_eq!(outbox(&db).len(), 3);
+
+    freeze::write(&store, thaw(OPERATOR, CHECKER, &newer.changed_at_precise)).unwrap();
+    assert!(!state(&store).frozen);
     store.end();
 }
 
