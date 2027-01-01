@@ -3521,6 +3521,84 @@ live/pay/whose-payment.ts
   =shares → shares
   betweenOf() put#1 → from ×2
   betweenOf() → sent
+live/protected/index.ts
+  .ahead → max·1 | max#1:nonce | ahead
+  .amount → amount ×2
+  .chainId → value ×5
+  .decimals → decimals
+  .drop → theirs ×2
+  .every → value
+  .follow → theirs
+  .from → from ×3
+  .fuel → value
+  .help → value
+  .keeper → value
+  .looked → value
+  .made → made
+  .means → waits ×2
+  .mine → value
+  .offer → value
+  .owner → to
+  .perPayee → perPayee
+  .price → price
+  .signs → by
+  .silence → waits
+  .takesIn → value
+  .threshold → need
+  .to → to ×5 | from
+  .waits → waits ×5
+  .walletFill → value
+  =account → value ×2
+  =accountIn → value
+  =addresses → value
+  =all → value
+  =amount → amount | decimals
+  =askedAll → value
+  =cap → aDay | perPayee
+  =dollars → value.dollars | value
+  =every → value
+  =flying → from
+  =follows → value
+  =had → from
+  =heard → value
+  =is → value
+  =isAt → from
+  =isClaimed → by
+  =kept → value ×2
+  =land → from
+  =leftOf → value | decimals
+  =lets → value
+  =load → theirs
+  =mine → by ×2
+  =now → value ×2 | from
+  =of → value
+  =out → done | value
+  =perDay → aDay | decimals
+  =perPayee → perPayee | decimals
+  =raises → decimals ×3 | aDay | perPayee
+  =ready → value
+  =said → theirs ×2 | most
+  =seen → value ×2
+  =shown → value
+  =slow → waits
+  =turn → from ×2
+  =value → value
+  =valueOf → value
+  =waitedAlready → from
+  =waits → value
+  byKey() → done ×2
+  ey has nothing to pay the network with. # → round·4·ceil
+  refresh() again#4 → value
+  refresh() standsKey#1 → value
+  refresh() → value
+  startOf() unitsOf#0 → aDay | perPayee
+  startOf() unitsOf#1 → decimals ×2
+  straysNow() standsKey#1 → value
+  straysNow() → value
+  up to # → round·4·ceil
+live/protected/words.ts
+  More than today’s limit. # can still go to this add → left
+  Too early. It can be done from # on. → from
 live/reading/choose.ts
   =all → add#0:theme
   =scaleOf → result ×2
@@ -5258,6 +5336,10 @@ ui/columns/deal.tsx
   =sum → profit
   Leverage .value → leverage
   Take profit .value → target
+ui/columns/doors.tsx
+  =here → protected.here
+  =later → more.goes
+  useDoors() door#1 → sign
 ui/columns/guard.tsx
   () → last
 ui/columns/half.ts
@@ -9125,7 +9207,7 @@ ui/glass/money.tsx
   Total() cash#0 → everything
   You can pay it to somebody by name. # → needs
   can leave now, # more by name → amount
-  onClick=<button → to
+  onClick=<button → to ×2
   useSlices() filter#0 → value
   useSlices() takeOff#0 → amount
   useSlices() toPixel#0 → amount
@@ -11174,6 +11256,7 @@ ui/phone/room-money.tsx
   onChange=<input → target.value ×4 | target ×4
   onClick=<button → safeMoney ×2
   repeat(#,minmax(0,1fr)) → max·4 | max#1:min·4 | min#1:length
+  to=<Line → to
   …to pay by name → part
 ui/phone/scrub.tsx
   , and # added → added
@@ -12606,7 +12689,7 @@ ui/you/form.tsx
   press=<Press → next.to | to
   …Change password Try again One moment… One moment… → takes
 ui/you/kept/hand-over.tsx
-  , the one your new phone shows now. It counts after → waits
+  , the one your new phone shows now. You confirm it in → waits
   =asked → to
   The account goes to the main key → to
   …Now open “Protected money” on your new phone and take it ove → address
@@ -12639,24 +12722,22 @@ ui/you/kept/money.tsx
   # is to have it → key
   # left today → left | canTake
   # of → need
+  . You can confirm it from #. If it wasn’t you, stop → from
   .Everyday wallet → everyday
-  .Send back → holds
+  .Withdraw → holds
   .silence → waits
+  =after → waits
   =fuel → fuel
   =here → here
+  =higher → aDay
   =tooMuch → left
-  A day, now # → aDay
   A stolen everyday wallet could take # today → canTake
-  Change() long#0 → waits
-  Hold to ask for it, it counts after # → waits ×2
-  How much, # left today → left
-  Less counts at once. More counts after #, so that there is time t → waits
+  Amount, # left today → left
+  New daily limit, now # → aDay
   Use # → everyday
-  Your main key asks for it, and after # you confirm it here once → waits
   after # → waits
-  asked for it. It can be done from #. If it wasn’t you, stop → from
   can take # a day, and all of it → byMainKey.aDay
-  onChange=How much How much a day → target.value | target
+  onChange=Amount New daily limit → target.value | target
   onChange=The address of another wallet of yours → target.value | target
   onChange=The address of the wallet it goes to → target.value | target
   onChange=Which coin → target.value | target
@@ -12664,12 +12745,32 @@ ui/you/kept/money.tsx
   …Not everything about this account could be read, so a coin o → inside
 ui/you/kept/order.tsx
   =send → result | waits
+  =then → then | waits
   Account → at
-  It counts after #. Until then you can stop → waits
-  The network takes at most → fee.amount | fee ×2
-  You can take it after #. One press of theirs unt → waits
-  Your new key can take the account after #. → waits
+  Available Effective → waits
+  Up to → fee.amount | fee ×2
   gives your main key up to # → gift.amount
+ui/you/kept/protect.tsx
+  # of → need
+  # stands here already. → address
+  , and get it → waits
+  .aDay → dollarsADay
+  .dollarsADay → aDay
+  .need → need
+  .silence → waits
+  =typing → dollarsADay
+  A stolen everyday wallet gets → cash·0 | dollarsADay
+  It was → heir.address
+  No name → address
+  Setting() useState#0 → aDay | dollarsADay
+  Their wallet is → who.address
+  can ask for it once your main key was silent for → waits
+  on=Daily limit → dollarsADay
+  onChange=#: #the address of their wallet# Your heir A friend their @n → target.value | target
+  onChange=What you call your heir What you call them → target.value | target
+  say=Daily limit → cash·0 ×2 | x ×2
+  waits=<Ends → waits ×2
+  waits=<NotCovered → waits ×3
 ui/you/kept/rescue.tsx
   # a day can leave → byMainKey.aDay
   # a day is the most, and w → byMainKey.aDay
@@ -12713,25 +12814,44 @@ ui/you/kept/rescue.tsx
   …nothing leaves → waits
   …signed not yet → address
   …yours → inside
+ui/you/kept/said.ts
+  . To one address: # → many·18 | perPayee
+  .amount → amount
+  .to → to ×3
+  =named → address
+  =whole → address ×2
+  Daily limit: # → many·18 ×3 | aDay ×3
+  Everyday wallet: # → wallet
+  It goes to your new main key # → key
+  New main key: # → to ×2
+  The whole account goes to # → to ×2
+  Withdraw # → many·18 | amount
+  Withdrawal: # → many·18 | amount
+  deedWords() many#0 → aDay
+  deedWords() → many·18
+  orderWords() many#0 → aDay
+  orderWords() → many·18
+  to # → to ×2
+  your everyday wallet # → to
 ui/you/kept/send-in.tsx
   =isSafe → inside
   =much → most
   =ready → agreed
   =send → move
   =way → from | to
-  How much, # in your wallet → most
-  The network takes about # → gas.amount
-  You can fill your wallet up to $ → upTo
+  About → gas.amount
+  Adds dollars to your wallet, up to $ → upTo
+  Amount, # in your wallet → most
+  Deposit → preview.arrives
+  Your account → address
   onChange=<input → target
-  onChange=How much to send in → target.value | target
+  onChange=Amount to deposit → target.value | target
   upTo=<Fill → walletFill
-  your account → address
-  …from your wallet into → preview.arrives
 ui/you/kept/which.tsx
   =comesHere → next.by
   =friendsBring → next.by
   Which account → inside
-  something waits can come to this device → address
+  pending request can come to this device → address
 ui/you/left.ts
   # at → amount
   # for → amount
@@ -12964,6 +13084,8 @@ live/pay/later.ts → 0 | 1
 live/pay/may-sign.ts → 1 | 4
 live/pay/pay.feature.ts → 0 | 1
 live/pay/words.ts → 0 | 8
+live/protected/index.ts → 66 | 14
+live/protected/words.ts → 4 | 18
 live/reading/choose.ts → 1 | 0
 live/reading/habits.ts → 4 | 0
 live/reading/index.ts → 29 | 17
@@ -13069,6 +13191,7 @@ ui/columns/coin.tsx → 32 | 13
 ui/columns/danger.tsx → 6 | 3
 ui/columns/deal-words.ts → 7 | 4
 ui/columns/deal.tsx → 3 | 3
+ui/columns/doors.tsx → 1 | 1
 ui/columns/fresh.tsx → 1 | 0
 ui/columns/holds.tsx → 2 | 1
 ui/columns/home.tsx → 28 | 7
@@ -13371,7 +13494,9 @@ ui/you/kept/index.tsx → 3 | 1
 ui/you/kept/main-key.tsx → 2 | 1
 ui/you/kept/money.tsx → 5 | 8
 ui/you/kept/order.tsx → 2 | 0
+ui/you/kept/protect.tsx → 0 | 2
 ui/you/kept/rescue.tsx → 8 | 4
+ui/you/kept/said.ts → 0 | 2
 ui/you/kept/send-in.tsx → 0 | 1
 ui/you/kept/which.tsx → 4 | 0
 ui/you/left.ts → 25 | 10
