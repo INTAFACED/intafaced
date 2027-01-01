@@ -7,13 +7,14 @@ const { Window } = createRequire(new URL('../../apps/customer/package.json', imp
 const PAGE = fs.readFileSync(new URL('./beta-tell-page.js', import.meta.url), 'utf8');
 
 /** The button's own page script in a page of its own, with a clock, a microphone and a line that the test holds. */
-async function page(t) {
+async function page(t, letters = [], { jotted } = {}) {
   const window = new Window({
     url: 'https://beta.example.test/desk',
     settings: { enableJavaScriptEvaluation: true, suppressInsecureJavaScriptEnvironmentWarning: true },
   });
   t.after(() => window.happyDOM.close());
-  const sent = [],
+  const door = { me: 'ann', open: true },
+    sent = [],
     recorders = [],
     waiting = new Map();
   let now = 1_000,
@@ -56,7 +57,9 @@ async function page(t) {
     clearTimeout: (id) => waiting.delete(id),
     clearInterval: (id) => waiting.delete(id),
     fetch: async (url, init) => {
-      if (init?.method !== 'POST') return { ok: true, status: 200, json: async () => ({ me: 'ann', letters: [] }) };
+      if (!door.open) throw new TypeError('no line');
+      if (init?.method !== 'POST') return { ok: true, status: 200, json: async () => ({ me: door.me, letters }) };
+      if (url.endsWith('/send') && JSON.parse(init.body).me !== door.me) return { ok: false, status: 403 };
       if (url.endsWith('/send')) sent.push(JSON.parse(init.body));
       return { ok: true, status: 200 };
     },
@@ -65,8 +68,14 @@ async function page(t) {
   Object.defineProperty(window.navigator, 'mediaDevices', { value: { getUserMedia: microphone } });
   const pen = new Proxy({}, { get: () => () => {}, set: () => true });
   window.HTMLCanvasElement.prototype.getContext = () => pen;
-  window.document.body.innerHTML = '<button>Buy</button>';
-  window.document.elementsFromPoint = () => [];
+  window.document.documentElement.dataset.feedback = '';
+  window.document.body.innerHTML = '<button data-tell="">Feedback</button><input id="amount"><button id="buy">Buy</button>';
+  window.document.elementFromPoint = () => null;
+  if (jotted) window.localStorage.setItem(`beta-tell-typed-${jotted.id}`, JSON.stringify(jotted));
+  // The desk's own keys and presses.
+  const heard = [];
+  for (const type of ['keydown', 'pointerdown', 'click'])
+    window.document.addEventListener(type, (e) => heard.push(`${type} ${e.key ?? ''}`.trim()));
   window.eval(PAGE);
   // Promises of the page that are under way get to their end.
   const settled = async () => {
@@ -75,9 +84,33 @@ async function page(t) {
   await settled();
   const shade = window.document.getElementById('beta-tell').shadowRoot,
     $ = (q) => shade.querySelector(q);
+  const fire = async (to, type, more = {}) => {
+    const e = new window[type.startsWith('key') ? 'KeyboardEvent' : 'MouseEvent'](type, {
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+      ...more,
+    });
+    // This stand-in for a browser takes every Alt for AltGraph.
+    e.getModifierState = () => false;
+    for (const [name, value] of Object.entries(more)) if (e[name] !== value) Object.defineProperty(e, name, { value });
+    to.dispatchEvent(e);
+    await settled();
+  };
   return {
     $,
+    door,
     sent,
+    window,
+    heard,
+    fire,
+    open: () => fire(window.document.querySelector('[data-tell]'), 'click'),
+    key: (key, more) => fire($('textarea') ?? window.document.body, 'keydown', { key, ...more }),
+    async type(words) {
+      $('textarea').value = words;
+      await fire($('textarea'), 'input');
+    },
+    rows: () => [...shade.querySelectorAll('.said > div')].map((one) => [...one.children].map((el) => el.textContent)),
     track: () => tracks.at(-1),
     recorder: () => recorders.at(-1),
     async press(q) {
@@ -100,10 +133,161 @@ async function page(t) {
   };
 }
 
+// Catches: words lost when the bubble closes, an old line in a new bubble, a second message for one Enter, a letter typed here that is a key of the desk.
+test('Enter sends and the bubble stays; what was not sent stands in the next one, which is otherwise empty', async (t) => {
+  const p = await page(t);
+  await p.open();
+  await p.type('The chart jumps');
+  await p.key('Enter', { shiftKey: true });
+  assert.equal(p.rows().length, 0);
+  await p.key('b');
+  await p.key('Enter');
+  await p.key('Enter', { repeat: true });
+  await p.goBy(12);
+  await p.type('And it stays there');
+  await p.key('Enter');
+  await p.goBy(12);
+  assert.deepEqual(p.rows(), [
+    ['The chart jumps', 'Sent'],
+    ['And it stays there', 'Sent'],
+  ]);
+  assert.deepEqual(
+    p.sent.map(({ typed }) => typed),
+    ['The chart jumps', 'And it stays there'],
+  );
+  assert.equal(p.sent[0].bubble, p.sent[1].bubble);
+  assert.notEqual(p.sent[0].id, p.sent[1].id);
+  await p.type('half a thought');
+  await p.key('Escape');
+  assert.equal(p.$('.sheet').hidden, true);
+  assert.deepEqual(p.heard, [], 'the desk hears nothing of it');
+
+  // The key opens it from a field as well, and the letter it would write stays out.
+  await p.fire(p.window.document.getElementById('amount'), 'keydown', { key: '†', code: 'KeyT', altKey: true });
+  assert.equal(p.$('textarea').value, 'half a thought');
+  assert.deepEqual(p.rows(), []);
+  await p.key('Enter');
+  await p.goBy(12);
+  assert.equal(p.sent.length, 3);
+  assert.notEqual(p.sent[2].bubble, p.sent[0].bubble);
+  // A press in the app closes it and is still a press in the app.
+  await p.fire(p.window.document.getElementById('buy'), 'pointerdown');
+  assert.equal(p.$('.sheet').hidden, true);
+  assert.deepEqual(p.heard, ['pointerdown']);
+  await p.open();
+  assert.equal(p.$('textarea').value, '');
+  assert.equal(p.sent.length, 3);
+});
+
+// Catches: an answer that was begun, called kept, and never shown again once its question had been seen or was gone.
+test('an answer that was not sent comes back with its question, and without it once the question is gone', async (t) => {
+  const letters = [{ id: '0123abcd-1', at: 1, words: 'Which chart?', asks: true, seen: false }],
+    p = await page(t, letters);
+  const again = async (way) => {
+    await way();
+    assert.match(p.$('.line').textContent, /kept for next time/);
+    await p.open();
+    return [p.$('.ours').textContent, p.$('textarea').value];
+  };
+  await p.open();
+  await p.type('The big one');
+  assert.deepEqual(await again(() => p.key('Escape')), ['Which chart?', 'The big one']);
+  assert.deepEqual(await again(() => p.fire(p.window.document.getElementById('buy'), 'pointerdown')), ['Which chart?', 'The big one']);
+  // Another question has a bubble of its own, and what was written waits for the next one.
+  letters[0].seen = true;
+  letters.push({ id: '0123abcd-2', at: 2, words: 'Is it back?', asks: true, seen: false });
+  await p.goBy(61);
+  assert.deepEqual(await again(() => p.key('Escape')), ['Is it back?', '']);
+  await p.key('Escape');
+  await p.open();
+  assert.deepEqual([p.$('.ours').textContent, p.$('textarea').value], ['Which chart?', 'The big one']);
+  letters.length = 0;
+  await p.goBy(61);
+  assert.deepEqual(await again(() => p.key('Escape')), ['', 'The big one']);
+  await p.key('Enter');
+  await p.goBy(12);
+  assert.deepEqual(
+    p.sent.map(({ typed, answers }) => [typed, answers]),
+    [['The big one', null]],
+  );
+});
+
+// Catches: somebody else's words, pictures or voice in the bubble of the one who signed in after them in the same browser.
+test('what somebody did not send is shown and sent only for exactly them, and waits for them', async (t) => {
+  const p = await page(t),
+    reopened = async () => {
+      if (!p.$('.sheet').hidden) await p.key('Escape');
+      await p.open();
+      return p.$('textarea').value;
+    };
+  await p.open();
+  await p.type('my balance is');
+  assert.equal(await reopened(), 'my balance is');
+  // Somebody else signs in, in another tab, while it stands there. Then the door is asked again.
+  p.door.me = 'bob';
+  await p.goBy(61);
+  assert.equal(p.$('.sheet').hidden, true);
+  assert.equal(p.$('textarea'), null);
+  assert.equal(await reopened(), '');
+  await p.type('this is bob');
+  await p.key('Enter');
+  await p.goBy(12);
+  assert.deepEqual(
+    p.sent.map(({ me, typed }) => [me, typed]),
+    [['bob', 'this is bob']],
+  );
+  // At once, before the door was asked again: what bob types now isn't ann's, and hers comes back to her.
+  await p.key('Escape');
+  p.door.me = 'ann';
+  await p.open();
+  assert.equal(p.$('textarea').value, 'my balance is');
+  await p.key('Escape');
+  p.door.me = 'bob';
+  const opening = p.open();
+  p.$('textarea').value = 'bob again';
+  await p.fire(p.$('textarea'), 'input');
+  await opening;
+  assert.equal(p.$('textarea').value, 'bob again');
+  await p.key('Enter');
+  await p.goBy(12);
+  assert.deepEqual([p.sent.at(-1).me, p.sent.at(-1).typed, p.sent.length], ['bob', 'bob again', 2]);
+  // Without an answer nothing that is stored is shown, and it is there again with the next one.
+  await p.type('bob, later');
+  await p.key('Escape');
+  p.door.open = false;
+  assert.equal(await reopened(), '');
+  p.door.open = true;
+  assert.equal(await reopened(), 'bob, later');
+});
+
+test('a stored message of somebody else stays stored, also when it was ready to go', async (t) => {
+  const p = await page(t, [], {
+    jotted: { id: 'a'.repeat(16), bubble: 'b'.repeat(16), me: 'zoe', state: 'draft', at: 5, typed: 'zoe wrote this', parts: [] },
+  });
+  await p.open();
+  assert.equal(p.$('textarea').value, '');
+  await p.key('Escape');
+  p.door.me = 'zoe';
+  await p.open();
+  assert.equal(p.$('textarea').value, 'zoe wrote this');
+  // Hers goes out only while she is the one who is signed in.
+  p.door.me = 'ann';
+  await p.key('Enter');
+  await p.goBy(70);
+  assert.deepEqual(p.sent, []);
+  p.door.me = 'zoe';
+  await p.goBy(130);
+  assert.deepEqual(
+    p.sent.map(({ me, typed }) => [me, typed]),
+    [['zoe', 'zoe wrote this']],
+  );
+});
+
 // Catches: a clock that counts what is being said twice, and a microphone that ends at half of the ten minutes it promises.
 test('the clock tells how long somebody has been talking, and the microphone stays for ten minutes', async (t) => {
   const p = await page(t);
-  await p.press('.tab');
+  await p.open();
+  await p.press('.mic');
   assert.equal(p.recorder().state, 'recording');
   await p.goBy(31);
   assert.equal(p.$('.time').textContent, '0:31');
@@ -128,12 +312,13 @@ test('the clock tells how long somebody has been talking, and the microphone sta
       ['voice-2', 569],
     ],
   );
-  assert.equal(p.$('.line').textContent, 'Sent.');
+  assert.deepEqual(p.rows(), [['Voice 10:00', 'Sent']]);
 });
 
 test('a microphone that is taken away says so, and what was said is still sent', async (t) => {
   const p = await page(t);
-  await p.press('.tab');
+  await p.open();
+  await p.press('.mic');
   await p.goBy(8);
   p.track().onended();
   await p.goBy(1);
@@ -144,33 +329,4 @@ test('a microphone that is taken away says so, and what was said is still sent',
     p.sent[0].parts.map((one) => one.name),
     ['voice-1'],
   );
-});
-
-test('somebody thinks aloud while trading: the sheet is away, the button says that it listens, and one press brings it back', async (t) => {
-  const p = await page(t),
-    tab = () => p.$('.tab');
-  await p.press('.tab');
-  await p.press('[data-do=trade]');
-  assert.equal(p.$('.sheet').hidden, true);
-  assert.equal(p.recorder().state, 'recording');
-  await p.goBy(75);
-  assert.ok(tab().classList.contains('on'));
-  assert.match(tab().getAttribute('aria-label'), /Listening, 1:15/);
-  await p.press('.tab');
-  assert.equal(p.$('.sheet').hidden, false);
-  assert.equal(p.$('.time').textContent, '1:15');
-  assert.ok(!tab().classList.contains('on'));
-  // Away again until the ten minutes are over: it stops, says so, and nothing is sent by itself.
-  await p.press('[data-do=trade]');
-  await p.goBy(530);
-  assert.equal(p.recorder().state, 'inactive');
-  assert.ok(!tab().classList.contains('on'));
-  assert.equal(p.$('.dot').hidden, false);
-  assert.match(p.$('.line').textContent, /ten minutes.*Send what you said/);
-  assert.equal(p.sent.length, 0);
-  await p.press('.line button');
-  await p.press('.send');
-  await p.goBy(12);
-  assert.equal(p.sent.length, 1);
-  assert.equal(p.$('.line').textContent, 'Sent.');
 });

@@ -113,6 +113,7 @@ import { useKept } from '../columns/kept.ts';
 import { byItsStop } from '../columns/trade-line.ts';
 import { Today, useVisits } from '../columns/today.tsx';
 import { Again, Offer, useTen } from './ten/offer.tsx';
+import { Feedback } from '../../base/feedback.tsx';
 
 export const PLACE = {
   trading: 'Dollars in trading',
@@ -673,6 +674,7 @@ function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
         <i />
         {p.live ? 'Live' : p.say}
       </span>
+      <Feedback />
       {visitor ? (
         <button
           type="button"

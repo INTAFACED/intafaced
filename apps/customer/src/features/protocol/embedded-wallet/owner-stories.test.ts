@@ -719,14 +719,18 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
         const { visit } = page;
         const { read: asks, door } = around(page, null, who);
         let pending: bigint | null = null;
+        let held = rules.held(page, who, chainId);
         const read: NodeRead = async (method, params, on) => {
           const said = await asks(method, params, on);
-          if (params[1] === 'pending') pending = number(said);
+          if (params[1] === 'pending') {
+            pending = number(said);
+            // Only what the node still has while it counts is in its count.
+            held = held.filter((one) => rules.held(page, who, chainId).includes(one));
+          }
           return said;
         };
         const isReal = net.at(who, chainId) === undefined;
         const from = PEOPLE[who].account.address;
-        const held = rules.held(page, who, chainId);
         const next = isReal ? 0 : await page.it.nextNumber({ read, door, now }, from, chainId);
         await pause(page, 'a look at it');
         if (next === null || page.visit !== visit) return;
@@ -1428,6 +1432,8 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
     void looks(page, press);
     await goesOn(0);
   }
+  // What goes in again at that look lies in the first of them, and has to have three more on it.
+  happens('a block');
   happens('three blocks');
   for (const press of presses.filter((one) => one.who === 'alice' && net.at('alice', one.asked.chainId)).slice(-6)) {
     const from = log.length;

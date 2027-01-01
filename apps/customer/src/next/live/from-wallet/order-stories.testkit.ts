@@ -924,9 +924,18 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
       if (page.isOver || page.user.read() === null) return;
       for (const entry of page.book.list()) {
         const press = owns.get(entry.id);
-        if (!press || entry.count === null || entry.is !== 'over' || wasSo.has(entry.id)) continue;
+        if (!press || entry.is !== 'over' || wasSo.has(entry.id)) continue;
         const { now, words } = rowOf(entry, {}, clock.now()).move;
         if (now.where !== 'wallet') continue;
+        // Refused because the very same went out before: whoever then reads that the money is in their wallet takes that one for not sent.
+        const same = warned.some((x) => x.press === press)
+          ? sent.find((x) => x.press.ask.do === 'pay' && press.ask.do === 'pay' && x.press.ask.amount === press.ask.amount && canLand(x))
+          : undefined;
+        if (same)
+          wrong(
+            'told it is in the wallet',
+            `${short(press)} was refused because the same went out before, and stands there as “${words}. ${now.words}”, while transaction ${same.nonce} is ${works(same.hash) ? 'in a block' : 'on its way'}`,
+          );
         const its = sent.filter((one) => one.press === press && one.page.device === page.device);
         const one = its.find(canLand);
         if (one)
@@ -1581,7 +1590,8 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
     // A freeze that came after this very request was told that nobody is frozen is one that it can't know of.
     const since = identity.changedAt?.getTime() ?? null;
     const knew = !request?.said || (request.saidAt ?? 0) >= (since ?? 0);
-    if (isByItself && before !== undefined && since !== null && before <= since && knew)
+    // Taking a permission away may go in at any time.
+    if (isByItself && before !== undefined && since !== null && before <= since && knew && !takesAway(data))
       judge.wrong('frozen', `${hash.slice(0, 8)} from before the freeze goes in by itself after it`);
     if (!isByItself) judge.goesOut(page, { hash, nonce, data });
     const gives = (): string | null => {
