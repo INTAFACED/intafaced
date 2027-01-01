@@ -1,8 +1,5 @@
-// a coin in the trading account: buy a little spot BTC from the markets
-const info = async () => page.locator('.money .trading .v-group').evaluateAll(x=>x.map(e=>({t:e.innerText, box:[e.clientWidth,e.clientHeight], name:[e.querySelector('.name').scrollWidth,e.querySelector('.name').clientWidth], vessel:e.closest('.v-in').clientWidth, two:e.closest('.v-two').className, why:getComputedStyle(e.querySelector('.v-why')??e).display})));
-await page.setViewportSize({width:1440,height:900});
-print(await info());
-await page.goto('https://app.local-test.invalid/trade/spot?symbol=HYPE-USDC'); await page.waitForTimeout(5000);
-print(page.url(), (await page.locator('form').allInnerTexts()).join('\n---\n').slice(0,1500));
-print(await page.getByRole('form').evaluateAll(x=>x.map(e=>e.getAttribute('aria-label'))));
-await t.snap('spot');
+await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Buy/}).first().click(); await page.waitForTimeout(1500);
+print(page.url(), await page.locator('.m-hand').innerText().catch(e=>'none'));
+print(await page.locator('.m-hand input, .stage input, .m-hand button, .stage button').evaluateAll(x=>x.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.name))));
+await t.snap('buy');
