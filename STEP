@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","12","It took forever to load on the bus, I almost reloaded. Now it's an invite to some Night Shift group, not a trading screen. It says join only if I know who sent the link... a friend sent it, so ok. Fees /bin/zsh.70 per 1000, fine. I'll create an account."]);
+await globalThis.nc.do(print, ["press","Create","an","account","to","join"]);
