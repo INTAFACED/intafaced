@@ -1,1 +1,5 @@
-await page.getByRole('button', { name: /^Notifications/ }).first().click(); await kit.wait(2500); print(page.url(), (await kit.squash(page.getByRole('region').filter({ hasText: 'Telegram' }).last()).catch((e)=>'none')).slice(0, 900)); await t.snap('notif');
+await page.getByRole('button', { name: /Telegram/ }).last().click(); await kit.wait(2500);
+const a = page.getByRole('link', { name: /Open Telegram/ }); print(await a.count(), (await a.first().getAttribute('href').catch(()=>''))?.replace(/start=.*/, 'start=…')); await t.snap('tg-link');
+const href = await a.first().getAttribute('href'); const c = await page.context().newPage(); await c.goto(href); await c.getByRole('button', { name: 'Start' }).click(); await kit.wait(2500);
+await c.getByLabel('Message').fill('/pnl'); await c.getByRole('button', { name: 'Send' }).click(); await kit.wait(3000); await c.reload();
+print((await c.locator('main .bot').allInnerTexts()).join('\n---\n')); globalThis.c = c;
