@@ -262,19 +262,21 @@ export function meansOf(x: PayItem, speech: Speech = ENGLISH): string | null {
         : null;
     case 'collecting':
       return x.way === 'in'
-        ? 'It is yours once the network has it. Until then it could still go back.'
+        ? say('It is yours once the network has it. Until then it could still go back.')
         : say('It can’t be taken back any more.');
     case 'ended':
-      return x.kind === 'link' ? `It can’t be collected any more: somebody else has it, or it went back to ${withOf(x)}.` : null;
+      return x.kind === 'link'
+        ? say('It can’t be collected any more: somebody else has it, or it went back to {name}.', { name: withOf(x, speech) })
+        : null;
     default:
       return null;
   }
 }
 /** Under their own link, when they open it themselves: that it is theirs, and what became of it. */
-export function ownLinkSays(x: PayItem): string {
-  const when = x.state === 'collected' && x.collectedAt ? ` ${dayOf(x.collectedAt)}` : '',
-    means = meansOf(x);
-  return `This is your own link. ${stateOf(x)[0]}${when}.${means ? ` ${means}` : ''}`;
+export function ownLinkSays(x: PayItem, speech: Speech = ENGLISH): string {
+  const when = x.state === 'collected' && x.collectedAt ? ` ${speech.date(dayOf(x.collectedAt), x.collectedAt)}` : '',
+    means = meansOf(x, speech);
+  return `${speech.say('This is your own link.')} ${stateOf(x, speech)[0]}${when}.${means ? ` ${means}` : ''}`;
 }
 /** Of a bill: who paid. A payment that is still on its way hasn't. */
 export const hasPaid = (x: Pick<PayItem, 'state'>): boolean => x.state === 'arrived';
@@ -328,9 +330,9 @@ export function saysOf(x: PayItem, speech: Speech = ENGLISH): Said {
       return {
         title:
           x.way === 'in'
-            ? `A link from ${who}`
+            ? say('A link from {name}', { name: who })
             : x.who
-              ? `${who} ${x.state === 'collected' ? 'collected' : 'collects'} your link`
+              ? say(x.state === 'collected' ? '{name} collected your link' : '{name} collects your link', { name: who })
               : say('Your link'),
         under:
           x.state === 'waits' && x.ends
@@ -347,6 +349,8 @@ export const goesOn = (x: PayItem): boolean =>
   x.kind === 'bill'
     ? (x.parts ?? []).some(isOpen)
     : isOpen(x) || ['stopping', 'waits', 'collecting', 'going back', 'runs'].includes(x.state);
+/** What a shop paid its supplier, and a link, which somebody may open who never saw this app: both are read in the language of the device. */
+export const spokenThere = (x: PayItem | null | undefined): boolean => !!x?.supplier || x?.kind === 'link';
 /** A label for a face that has no picture. */
 export const moneyOf = (x: PayItem): string =>
   x.kind === 'bill' && x.got !== undefined

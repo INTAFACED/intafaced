@@ -276,7 +276,8 @@ test.each(FACES)('their own link never reads as money for them on %s, and says w
       expect(box.textContent).toContain('This is your own link.');
       expect(box.textContent).toContain('$20.00');
       expect(box.textContent).not.toMatch(/sends you|Money for you/);
-      expect(box.querySelector('button')).toBeNull();
+      // Nothing to press but the language it is read in.
+      expect(box.querySelector('button:not(.speech-switch)')).toBeNull();
       return box.textContent!;
     };
   const collected = await reads({ state: 'collected', who: ana, collectedAt });
