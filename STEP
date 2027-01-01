@@ -1,0 +1,16 @@
+await t.settle(); await kit.wait(4000);
+const seen = async (x, name) => {
+  await x.settle?.(); await kit.wait(3000);
+  const p = x.page;
+  print(name, 'URL', new URL(p.url()).pathname, 'WAYS', await p.locator('.wallet-shut').allInnerTexts());
+  const top = p.locator('.m-total, .lead-in, .hero-sum, .summit');
+  print(name, 'TOP', (await top.allInnerTexts()).join(' || ').replace(/\s+/g, ' ').slice(0, 900));
+  print(name, 'PLACES', (await p.locator('.places').allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 700));
+  await x.snap(name);
+};
+await t.go('/home').catch((e) => print('home', e.message)); await seen(t, 'laptop-home');
+await t.go('/money'); await seen(t, 'laptop-money');
+const ph = await home('phone');
+await seen(ph, 'phone-home');
+await ph.go('/money'); await seen(ph, 'phone-money');
+print(await kit.pressable(ph.page));
