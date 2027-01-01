@@ -1,5 +1,3 @@
-await page.getByRole('button',{name:'Another'}).first().click(); await page.waitForTimeout(1000);
-await page.getByRole('textbox').last().fill('100'); await page.waitForTimeout(500);
-await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'$100 a day'}).first().click(); await page.waitForTimeout(5000);
 await t.snap('z11-limit100');
-return [(await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/.{0,200}in any 24 hours.{0,300}|The most in 24 hours.{0,300}/)?.[0], await kit.pressable(page).then(x=>JSON.stringify(x).slice(0,800))];
+return (await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/The most in 24 hours.{0,300}/)?.[0];
