@@ -1,8 +1,8 @@
 const clean=s=>String(s).replace(/0x[0-9a-fA-F…]+/g,'0x…');
 const o=[];
-await page.getByRole('button',{name:/^Bitcoin 0\.002/}).first().click({timeout:8000}).catch(async()=>{await page.getByText('0.00208854').first().click()});
-await page.waitForTimeout(2000);
-await t.snap('coin-held');
-o.push((await kit.pressable(page)).toString().match(/(button|tab|radio) "[^"]*"/g).slice(-45).join(', '));
-o.push(clean((await page.locator('body').innerText()).split('Moves like it').pop().slice(0,2000)));
+await page.getByRole('button',{name:/^Stop loss Set stop loss/}).click();
+await page.waitForTimeout(1500);
+await t.snap('coin-stoploss');
+o.push(clean((await page.locator('body').innerText()).split('Moves like it').pop().slice(0,1500)));
+o.push((await kit.pressable(page)).toString().match(/(button|tab|radio) "[^"]*"/g).slice(-20).join(', '));
 return o.join('\n---\n');
