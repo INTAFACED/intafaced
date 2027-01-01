@@ -1,5 +1,2 @@
-const { put, press } = globalThis; print(await press('Change email')); await kit.wait(1500); print(JSON.stringify(await t.names()).slice(0, 300));
-t.who.email = 'y' + t.who.email; print(await put('mail', t.who.email)); await kit.wait(600); print(await press('Send code'));
-const code = await kit.mailedCode(t.who.email, 'signup-code'); await kit.wait(1500); print(await put('6-digit', code)); await kit.wait(900); print(await press('Verify email')); await kit.wait(3000);
-for (const [l, v] of [['Full legal name', 'TEST Walk Person'], ['Birth date', '01051990'], ['Nationality', 'DE'], ['Country', 'DE'], ['Choose a password', t.who.password]]) { print(await put(l, v)); await kit.wait(300); }
-print(await press('No')); await kit.wait(800); print(await press('Create account')); await kit.wait(7000); print(await t.js(() => location.href), (await t.text()).slice(0, 300)); print(await t.snap('e-account'));
+const { press } = globalThis; print(JSON.stringify(await t.names()).slice(0, 500)); await t.tap('No').catch((e) => print(String(e).slice(0, 100))); await kit.wait(600); await press('Create account'); await kit.wait(8000); print(await t.js(() => location.href)); print(JSON.stringify(await t.names()).slice(0, 400));
+await t.letters('most'); await globalThis.rooms('most'); await t.go('/money'); await kit.wait(3500); print(await t.js(() => location.pathname + !!document.querySelector('.tellme'))); print(await t.snap('c-money-most'));
