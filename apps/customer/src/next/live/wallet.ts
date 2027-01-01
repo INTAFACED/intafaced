@@ -138,8 +138,22 @@ export async function useOurs(second = false): Promise<void> {
   if (one) await use(one);
 }
 
-export async function sign(request: SignRequest, chainId: number): Promise<SignResult> {
+/** The wallet they had before signs this one thing, and the open one stays open. Whatever else `address` is signs nothing. */
+async function signByFirst(request: SignRequest, chainId: number, address: string): Promise<SignResult> {
+  const { first } = made.read() ?? {};
+  const one =
+    first?.wallet.address.toLowerCase() === address.toLowerCase()
+      ? announcedWallet(first.provider, first.wallet, FIRST, undefined, FIRST_WALLET_RDNS, onChain, outward, ticketFor)
+      : null;
+  if (!one) return { status: 'failed', reason: 'not_connected', message: 'The wallet you had before can’t be opened here.' };
+  await one.provider.request({ method: 'eth_requestAccounts' });
+  await one.provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: `0x${chainId.toString(16)}` }] });
+  return runSignRequest(one.provider, first!.wallet.address, request, undefined, chainId);
+}
+/** `by`: the address that has to sign, where that can be the wallet they had before. Left out: the open one. */
+export async function sign(request: SignRequest, chainId: number, by?: string): Promise<SignResult> {
   const { connected: held, address, chainId: on } = walletNow.read();
+  if (by && by.toLowerCase() !== address?.toLowerCase()) return signByFirst(request, chainId, by);
   if (!held || !address) {
     // Another one was chosen here and stays shut, or theirs never opened on this device: the card has both, one press away.
     if (userId.read() === null) return { status: 'failed', reason: 'not_connected', message: 'No wallet is connected.' };
