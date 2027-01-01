@@ -1,6 +1,27 @@
-const o = 'https://app.local-test.invalid';
-await P.ctx.grantPermissions(['notifications'], { origin: o });
-let a = await P.page.evaluate(() => Notification.permission);
-if (a !== 'granted') { const s = await P.ctx.newCDPSession(P.page); await s.send('Browser.setPermission', { permission: { name: 'notifications' }, setting: 'granted', origin: o }).catch((e) => (a = 'cdp ' + e.message.slice(0, 200))); }
-const b = await P.page.evaluate(() => Notification.permission);
-return { a, b };
+globalThis.shim = async (x) => {
+  await x.ctx.addInitScript(() => {
+    let sub = null;
+    const b64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    let perm = localStorage.getItem('shim-perm') || 'default';
+    Object.defineProperty(Notification, 'permission', { configurable: true, get: () => perm });
+    Notification.requestPermission = async () => { perm = 'granted'; localStorage.setItem('shim-perm', perm); return perm; };
+    const make = async (opts) => {
+      let saved = localStorage.getItem('shim-sub');
+      if (!saved) {
+        const k = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+        saved = JSON.stringify({ endpoint: 'https://fcm.googleapis.com/fcm/send/walk-' + Math.random().toString(36).slice(2), p256dh: b64(await crypto.subtle.exportKey('raw', k.publicKey)), auth: b64(crypto.getRandomValues(new Uint8Array(16))) });
+        localStorage.setItem('shim-sub', saved);
+      }
+      const s = JSON.parse(saved), bin = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)).buffer;
+      return { endpoint: s.endpoint, expirationTime: null, options: opts || { userVisibleOnly: true }, getKey: (n) => bin(n === 'p256dh' ? s.p256dh : s.auth), toJSON: () => ({ endpoint: s.endpoint, expirationTime: null, keys: { p256dh: s.p256dh, auth: s.auth } }), unsubscribe: async () => { localStorage.removeItem('shim-sub'); sub = null; return true; } };
+    };
+    PushManager.prototype.subscribe = async function (o) { sub = await make(o); return sub; };
+    PushManager.prototype.getSubscription = async function () { return localStorage.getItem('shim-sub') ? await make() : null; };
+    PushManager.prototype.permissionState = async () => (perm === 'default' ? 'prompt' : perm);
+  });
+};
+await shim(P);
+await P.page.goto('https://app.local-test.invalid/uc/account?kept=protect');
+await P.page.waitForTimeout(6000);
+await P.snap('ask-once');
+return (await P.page.locator('body').innerText()).split('Protected money\n').slice(-1)[0].slice(0, 700).replace(/0x[0-9a-fA-F]{4,}/g, '0x…');
