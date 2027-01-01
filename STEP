@@ -1,7 +1,14 @@
 const r=[];
 await t.go('/trade/futures').catch(()=>{});
-r.push(String(await t.long('ETH', 1000).catch(e=>'ERR '+e.message.slice(0,600))));
-await page.waitForTimeout(3000);
-await t.snap('lap-after-add');
+await page.getByText(/^Open orders/).first().click().catch(e=>r.push('ERR '+e.message.slice(0,200)));
+await page.waitForTimeout(2000);
+const row = page.getByRole('row').filter({ hasText: 'ETH' }).filter({ hasText: 'Stop' }).first();
+const btns = row.getByRole('button'); r.push('rows btns ' + await btns.count());
+await btns.last().click().catch(e=>r.push('ERR '+e.message.slice(0,200)));
+await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/Confirm cancel order/}).click().catch(e=>r.push('ERR '+e.message.slice(0,200)));
+await page.waitForTimeout(5000);
+await t.snap('lap-half-covered');
+for (let i=0;i<25;i++){ if (kit.phone().length>4) break; await page.waitForTimeout(10000); }
 r.push(JSON.stringify(kit.phone().slice(4).map(x=>[x.kind,x.title,x.body,x.quiet?.body,x.href])));
 return r.join('\n');
