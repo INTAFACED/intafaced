@@ -28,21 +28,27 @@ const Said = ({ of }: { of: string }): JSX.Element => <>{useCovered(of)}</>;
 export default function PayMyself(row: Row): JSX.Element | null {
   return <PayRow plug={usePlug()} {...row} />;
 }
-/** The same on the desk, which has no house around it. */
-export function PayRow({ plug, of: d, draw, or = null }: Row & { plug: Plug }): ReactNode {
+/** What they get, told to the cent below. */
+export const arrives = (it: WinPays): string => cash(round(it.arrives, 2, 'floor'));
+/** What a closed win still pays them, as this account stands now. Null: nothing, or something it needs isn't read. */
+export function usePays(plug: Plug): (of: Row['of']) => WinPays | null {
   const trading = useLive(plug.spend?.trading ?? NOT_YET),
     spending = useLive(plug.spend?.now ?? NOT_YET),
     plan = useLive(plug.payPlan ?? NOT_YET),
     moves = useLive(plug.money?.moves ?? NOT_YET),
     way = useKnown(plug.money?.ways)?.find((w) => w.from === 'trading' && w.to === 'spending' && w.asset === 'USDC'),
     halted = useKnown(plug.person?.standing)?.is === 'frozen';
-  if (plug.mode !== 'practice' || plug.borrowed || halted || !way) return or;
-  const it: WinPays | null = winPays(d, { trading, spending, plan, moves, least: way.least }, Date.now());
+  if (plug.mode !== 'practice' || plug.borrowed || halted || !way) return () => null;
+  return (of) => winPays(of, { trading, spending, plan, moves, least: way.least }, Date.now());
+}
+/** The same on the desk, which has no house around it. */
+export function PayRow({ plug, of, draw, or = null }: Row & { plug: Plug }): ReactNode {
+  const it = usePays(plug)(of);
   if (!it) return or;
   return draw(
     <Said of={it.friday ? it.words + '. ' + it.friday : it.words + '.'} />,
     <>
-      Pay myself <Said of={cash(round(it.arrives, 2, 'floor'))} />
+      Pay myself <Said of={arrives(it)} />
     </>,
     { k: 'suremoney', draft: { do: 'move', asset: 'USDC', amount: it.out, from: 'trading', to: 'spending' } },
   );
