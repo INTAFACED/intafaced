@@ -1,3 +1,7 @@
-await page.getByLabel('Bill name').fill('Rent'); await page.getByLabel('Bill in dollars').fill('20'); await page.getByLabel('Due date (UTC)').fill('2027-01-05').catch(async e=>{print('date fill:',e.message.slice(0,100))});
-await page.getByRole('button',{name:'Review bill'}).click(); await page.waitForTimeout(4000); await t.snap('l-bill-review');
-const s = await page.locator('body').innerText(); const i = s.indexOf('Set aside a bill'); print(s.slice(i, i+1200));
+const got=[]; const h=async r=>{ if(/bank|preview|bill|estimate/i.test(r.url()) && r.request().method()) { let b=''; try{b=(await r.text()).slice(0,400)}catch{} got.push(r.status()+' '+r.url().replace(/https?:\/\/[^/]+/,'').slice(0,120)+' '+b.replace(/0x[0-9a-fA-F]{40}/g,'[a]')) } };
+page.on('response',h);
+await page.getByRole('button',{name:'Back',exact:true}).click(); await page.waitForTimeout(1000);
+await page.getByLabel('Bill name').fill('Rent'); await page.getByLabel('Bill in dollars').fill('20'); await page.getByLabel('Due date (UTC)').fill('2027-01-08');
+await page.getByRole('button',{name:'Review bill'}).click(); await page.waitForTimeout(6000); page.off('response',h);
+print(got.filter(x=>!/trade|market|ws/.test(x)).join('\n').slice(0,2500));
+const s = await page.locator('body').innerText(); const i = s.indexOf('Set aside $'); print(s.slice(i, i+500)); print('confirm disabled', await page.getByRole('button',{name:'Confirm',exact:true}).isDisabled());
