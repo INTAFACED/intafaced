@@ -1,12 +1,17 @@
-globalThis.sampler = (p) => p.evaluate(() => { window.__s = []; let last = ''; const began = Date.now(); const pick = () => { const x = document.body.innerText.replace(/\s+/g, ' '); const f = (re) => (x.match(re) || [])[1] ?? '-'; const now = JSON.stringify({ all: f(/Everything you have (\$[\d,.]+)/), spend: f(/You can spend (\$[\d,.]+)/), send: f(/You can send now (\$[\d,.]+)/), pay: f(/(\$[\d,.]+) to pay with/), wallet: f(/Your wallet (?:Only you )?(\$[\d,.]+) [\d<]/), savings: f(/Savings (?:Only you )?(\$[\d,.]+)/) }); if (now !== last) { window.__s.push([((Date.now() - began) / 1000).toFixed(1), now]); last = now; } }; pick(); setInterval(pick, 100); });
 const ph = await home('phone');
-await sampler(ph.page); await sampler(page);
-const b = page.getByRole('button', { name: 'Hold to pay' });
-await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox();
-await page.mouse.move(box.x + box.width/2, box.y + box.height/2); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up();
-await page.waitForTimeout(2500);
-print((await kit.squash(page.locator('body'))).slice(0, 600));
-await t.go('/money'); await page.waitForTimeout(30000);
+await ph.go('/money'); await ph.page.waitForTimeout(8000);
 const show = async (p) => (await p.evaluate(() => window.__s)).map(([a, v]) => a + ' ' + Object.entries(JSON.parse(v)).filter(([,x])=>x!=='-').map(([k,x])=>k+'='+x).join(' ')).join('\n');
-print('LAPTOP'); print(await show(page)); print('PHONE'); print(await show(ph.page));
-await t.snap('l-after1'); await ph.snap('p-after1');
+for (const amount of ['70', '60']) {
+  await page.goto(link); await page.waitForTimeout(5000);
+  await page.getByRole('textbox', { name: 'They get $' }).fill(amount); await page.waitForTimeout(2000);
+  await page.getByRole('button', { name: 'Review Enter' }).click(); await page.waitForTimeout(4000);
+  const s = await kit.squash(page.locator('body')); print('REVIEW ' + amount + ': ' + s.slice(s.indexOf('Change it'), s.indexOf('How others pay you')));
+  await sampler(ph.page); await sampler(page);
+  const b = page.getByRole('button', { name: 'Hold to pay' });
+  await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox();
+  await page.mouse.move(box.x + box.width/2, box.y + box.height/2); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up();
+  await page.waitForTimeout(3000);
+  await t.go('/money'); await page.waitForTimeout(28000);
+  print('LAPTOP'); print(await show(page)); print('PHONE'); print(await show(ph.page));
+}
+await t.snap('l-after3'); await ph.snap('p-after3');
