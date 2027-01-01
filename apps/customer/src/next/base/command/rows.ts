@@ -46,7 +46,7 @@ import { lastPress } from '../last-press.ts';
 import { asksWatch, newWithTrail, trails } from './newer-lines.ts';
 import { newWithTargets, readTargets, severalTargets } from './several-targets.ts';
 import { term } from './terms.ts';
-import { manualFits, manualPlaces, pageAsked, pageHow } from '../manual.ts';
+import { manualFits, manualNamed, manualPlaces, pageAsked, pageHow } from '../manual.ts';
 import { OPEN_PLACES } from '../open-pages.ts';
 import { addsTo, changesOrder } from './what-is-there.ts';
 import { asksAfford, ordinary } from './ordinary.ts';
@@ -1512,8 +1512,10 @@ function searchAll(s: Seen, words: string): readonly Group[] {
         hits.push({ part: 'word', row: wordRow(s, w), tier: w.word.startsWith(typed) ? -2 : f, weight: 0 });
     }
   for (const p of s.places()) {
-    if (p.kind === 'manual' && !manualFits(p.id, typed)) continue;
-    const f = fits(q, namedOnce(p.title, `${p.also ?? ''} ${PLACES[p.kind]}`, p.called));
+    // Its own words as somebody typed them, before ours take their place: "spread" is asked of the fees, and not of the order book alone.
+    const own = p.kind === 'manual' && manualNamed(p.id, words);
+    if (p.kind === 'manual' && !own && !manualFits(p.id, typed)) continue;
+    const f = own ? EXACT : fits(q, namedOnce(p.title, `${p.also ?? ''} ${PLACES[p.kind]}`, p.called));
     // The page of all of them stands under them, and in their place while there are none.
     const all = p.id === 'activity' && (asWhole || asksLast);
     if ((f !== null && (!p.exactScan || f === EXACT)) || all || wanted(`place:${p.id}`))
@@ -1598,7 +1600,16 @@ function searchAll(s: Seen, words: string): readonly Group[] {
     const less = shorter(text);
     if (less) {
       const found = find(s, less);
-      if (found.some((g) => g.title !== TITLES.help)) return found;
+      // The page of the whole words is no polite word: it comes along, above the pages of what is left of them.
+      const own = hits.find((h) => h.row.id.startsWith('place:manual-') && manualNamed(h.row.id.slice('place:'.length), words))?.row,
+        pages = found.find((g) => g.title === TITLES.help)?.rows ?? [];
+      if (found.some((g) => g.title !== TITLES.help))
+        return own
+          ? [
+              ...found.filter((g) => g.title !== TITLES.help),
+              { title: TITLES.help, rows: [own, ...pages.filter((r) => r.id !== own.id)].slice(0, MOST.help) },
+            ]
+          : found;
     }
   }
   if (many && 'unknown' in many && !hits.some((h) => h.part !== 'help' && h.part !== 'markets')) {
@@ -1616,7 +1627,9 @@ function searchAll(s: Seen, words: string): readonly Group[] {
   const again = hits.find((h) => h.row.id === 'step:again');
   if (again && hits.some((h) => again.row.means === `again|${h.row.means}|${h.row.acts?.[0]?.id}`)) hits.splice(hits.indexOf(again), 1);
   // A page of the manual explains, so whatever does something stands above it, also one that the words fit less well: "borrow" once led to the page first.
-  for (const h of hits) if (h.row.id.startsWith('place:manual-')) Object.assign(h, { tier: UNDER, weight: -h.tier });
+  for (const h of hits)
+    if (h.row.id.startsWith('place:manual-'))
+      Object.assign(h, { tier: UNDER, weight: manualNamed(h.row.id.slice('place:'.length), words) ? 1 : -h.tier });
   const best = new Map<Part, number>();
   // A page of the manual stands under whatever else the words find, also where they are its whole name: "borrow" does something before it explains.
   for (const h of hits) best.set(h.part, Math.min(best.get(h.part) ?? 9, h.row.id.startsWith('place:manual-') ? 8 : h.tier));
