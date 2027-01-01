@@ -1,14 +1,2 @@
-const user = await page.evaluate(() => Object.keys(localStorage).map((k) => /^intafaced\.next\.([0-9a-f-]{36})\./.exec(k)?.[1]).find(Boolean));
-print(user, await page.evaluate((u) => { localStorage.setItem(`intafaced.next.${u}.wallet`, JSON.stringify('io.metamask')); return Object.keys(localStorage).filter((k) => k.includes(u)); }, user));
-await page.reload();
-await kit.settlePage(page);
-const say = async () => (await kit.squash(page.locator('.wallet-shut').first()).catch(() => 'none'));
-const began = Date.now();
-await page.locator('.wallet-shut').first().waitFor({ timeout: 30000 }).catch(() => print('never came'));
-print('said after', Date.now() - began, await say());
-await t.snap('shut-home-1536');
-await page.goto(`${kit.PUBLIC}/trade/futures?symbol=BTC-PERP`);
-await kit.settlePage(page);
-await page.waitForTimeout(6000);
-print('desk', await page.locator('.wallet-shut').count(), (await kit.squash(page.locator('header').first())).slice(0, 200));
-await t.snap('shut-desk-1536');
+print(await page.evaluate(() => Object.entries(localStorage).filter(([k]) => /\.wallet$|made-wallet|intafaced.*wallet/.test(k)).map(([k, v]) => k.slice(-24) + ' = ' + v.slice(0, 120))));
+print(await page.evaluate(() => new Promise((r) => { const got = []; addEventListener('eip6963:announceProvider', (e) => got.push(e.detail.info.rdns)); dispatchEvent(new Event('eip6963:requestProvider')); setTimeout(() => r(got), 500); })));
