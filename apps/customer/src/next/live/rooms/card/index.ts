@@ -66,7 +66,7 @@ export function createCard({ userId, api, again, moved, read }: CheckoutDeps & P
         answer.data.state === 'ordered' ||
         answer.data.state === 'activated'
       )
-        throw new Error('The maker didn’t confirm. Check the order before trying again.');
+        throw new Error('The card maker hasn’t confirmed. Check the order before trying again.');
       return { state: answer.data.state, left: answer.data.left };
     },
     async sample(cardId, action) {
@@ -103,7 +103,7 @@ export function createCard({ userId, api, again, moved, read }: CheckoutDeps & P
       if (cards.length) {
         const current = cards.find((c) => c.status !== 'closed');
         if (current) return current.id;
-        throw new Error('Open your closed card to replace it.');
+        throw new Error('Open the closed card to replace it.');
       }
       return engine.issue({ cardId: starterId(user), designId: 'dragon', purpose: 'Everyday', perAuthorizationLimit: '100' });
     },
@@ -117,7 +117,7 @@ export function createCard({ userId, api, again, moved, read }: CheckoutDeps & P
         previous: controls(card),
       });
       check();
-      if (!result.ok || result.data.id !== card.id) throw new Error('Limits weren’t confirmed. Refresh your card before saving again.');
+      if (!result.ok || result.data.id !== card.id) throw new Error('Limits unconfirmed. Refresh the card before saving again.');
       again('card');
     },
     async report(cardId) {
@@ -156,7 +156,7 @@ export function createCard({ userId, api, again, moved, read }: CheckoutDeps & P
       check();
       const answer = await api().call(BANK_CARDS_ISSUE, { ...draft, assetId: 'USDC', cardType: 'virtual' });
       check();
-      if (!answer.ok) throw new Error('No answer about this card. Check your cards before trying again.');
+      if (!answer.ok) throw new Error('New card unconfirmed. Check your cards before trying again.');
       again('card');
       return answer.data.id;
     },
@@ -165,7 +165,7 @@ export function createCard({ userId, api, again, moved, read }: CheckoutDeps & P
       const answer = await api().call(BANK_CARDS_SET_STATUS, { cardId, status });
       check();
       if (!answer.ok || answer.data.id !== cardId || answer.data.status !== status)
-        throw new Error('The change isn’t confirmed. Check the card before using it.');
+        throw new Error('Change unconfirmed. Check the card before using it.');
       again('card');
     },
     async notices(cardId) {
