@@ -28,6 +28,11 @@ export async function pausedNow(app: Pick<App, 'freeze' | 'log'>, id: string): P
 }
 /** What fell due in a freeze, or before one ended, never goes by itself afterwards: whoever got in may have signed it. */
 export const isOverdue = ({ now, changedAt }: Pause, due: Date): boolean => now || (changedAt !== null && changedAt >= due);
+/** Whether somebody outside may still be asked to carry out what they said yes to then: not once it was paused since, and not while nobody can say. */
+export async function mayStillGo(app: Pick<App, 'freeze' | 'log'>, owner: string, yes: Date): Promise<boolean> {
+  const pause = await pauseNow(app, owner);
+  return pause !== null && !isOverdue(pause, yes);
+}
 /** Without a new yes nothing of it goes, whoever still has the first signature. */
 export const heldBack = () =>
   new Refusal('personal_pay.held_back', 'Not paid: your account was frozen. Nothing was sent. Open it again to pay it now.');

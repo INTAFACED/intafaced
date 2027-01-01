@@ -54,6 +54,40 @@ describe('one list of moves', () => {
     expect(money.move('nothing').read()).toMatchObject({ value: null });
   });
 
+  // Catches: "Paid" in Activity for a payment by name that the network can still undo, while its own page says "Received".
+  it('says of a payment by name that the network can still undo it, until the service says it can’t', () => {
+    const to = { where: 'somebody', address: `0x${'b'.repeat(40)}`, name: 'kim' },
+      sent = (id: string, tx: string) =>
+        ({
+          ...move(id, 4, 5),
+          kind: 'send',
+          state: 'arrived',
+          asset: 'USDC',
+          amount: '5',
+          fee: '0',
+          arrives: '5',
+          from: { where: 'wallet' },
+          to,
+          proof: { words: 'On Base', value: tx, link: null },
+        }) as Move;
+    const listed: Known<readonly Move[]> = known([sent('wallet:0xAA:0', '0xAA'), sent('wallet:0xbb:0', '0xbb')]),
+      money = withMoves(
+        {
+          moves: now(listed),
+          move: (id: string) => now(known(listed.is === 'known' ? (listed.value.find((one) => one.id === id) ?? null) : null)),
+        } as Money,
+        { rows: now(known([])), verified: LEVEL, coins: COINS, undoable: { read: () => ['0xaa'], watch: () => () => undefined } },
+      ),
+      says = (one: Move | null) => one && moveAmounts(one).at(-1)![0],
+      all = money.moves.read();
+    expect('value' in all && all.value.map((one) => [one.id, says(one)])).toEqual([
+      ['wallet:0xAA:0', 'Received'],
+      ['wallet:0xbb:0', 'Paid'],
+    ]);
+    const one = money.move('wallet:0xAA:0').read();
+    expect('value' in one && says(one.value)).toBe('Received');
+  });
+
   it('follows a saved deposit by transaction without adding a second row or claiming an unconfirmed arrival', () => {
     const received: Move = {
       ...move('wallet:0xaa:0', 4, 5),
