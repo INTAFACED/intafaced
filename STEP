@@ -1,6 +1,11 @@
 const text = async (n=1500) => (await page.locator('body').innerText()).slice(0,n);
 const buttons = async () => (await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,1500);
-await page.getByRole('button', { name: /^Show all/ }).click();
+const C={"cafe":"00020101021251440014ID.CO.QRIS.WWW0215ID00000000000010303UMI5204581453033605405450005802ID5919Simulated Kopi Satu6007Jakarta62140110T63322589863045819","sticker":"00020101021151440014ID.CO.QRIS.WWW0215ID00000000000020303UMI5204581453033605802ID5920Simulated Warung Dua6004Ubud63042934","silent":"00020101021251440014ID.CO.QRIS.WWW0215ID00000000000030303UMI5204581453033605405300005802ID5919Simulated Toko Tiga6008Denpasar62140110T6160760866304F562","closed":"00020101021251440014ID.CO.QRIS.WWW0215ID00000000000040303UMI5204581453033605405250005802ID5920Simulated Toko Empat6007Bandung62140110T1068518866304F90D","cover":"00020101021151440014ID.CO.QRIS.WWW0215ID00000000000050303UMI5204581453033605802ID5919Simulated Kopi Satu6007Jakarta63045F3E","service":"00020101021251440014ID.CO.QRIS.WWW0215ID00000000000060303UMI52045814530336054062000005502035702105802ID5923Simulated Restoran Enam6007Jakarta62140110T8876994176304C238","tip":"00020101021251440014ID.CO.QRIS.WWW0215ID00000000000070303UMI5204581453033605405500005502015802ID5921Simulated Kedai Tujuh6004Ubud62140110T8253974966304F5CD"};
+await page.getByText('No camera? Paste the code').click();
+await page.waitForTimeout(500);
+await page.getByPlaceholder('000201…').fill(C.silent);
 await page.waitForTimeout(1500);
-const s = await text(4000);
-return s.slice(s.indexOf('Cancel'), s.indexOf('Payment options'));
+const cont = await buttons();
+await t.snap('l-shop-bill');
+const s = await text(3000);
+return s.slice(s.indexOf('Pay a shop'), s.indexOf('Payment options')) + '\n---\n' + cont;
