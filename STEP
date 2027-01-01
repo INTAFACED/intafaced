@@ -1,9 +1,6 @@
-const pg = t.page;
-// the key was not offered above: put exactly the old one on this device and try to get money out
-const creds = (await t.cdp.send('WebAuthn.getCredentials', { authenticatorId: t.authId })).credentials.length;
-await pg.getByRole('button', { name: /^Withdraw$/ }).last().click().catch(() => {}); await pg.waitForTimeout(3000);
-await t.snap('thief-withdraw');
-const w = (await sheet(t)).slice(0, 700);
-await pg.goto(APP + '/uc/account?kept=protect'); await pg.waitForTimeout(8000);
-const stop = pg.getByRole('button', { name: 'Stop everything' }).last();
-return { creds, w, at: new Date().toISOString(), sheet: (await sheet(t)).slice(0, 300) };
+const pg = P.page;
+await pg.goto(APP + '/uc/account?kept=protect'); await pg.waitForTimeout(10000);
+await P.snap('stolen-ready');
+const before = (await sheet(P)).slice(0, 700);
+const btns = (await pg.getByRole('button').filter({ visible: true }).allInnerTexts()).slice(-6);
+return { before, btns };
