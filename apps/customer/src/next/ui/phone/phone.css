@@ -3876,6 +3876,11 @@ body {
   text-underline-offset: 3px;
   text-decoration-color: rgba(var(--t3), 0.6);
 }
+/* What they had begun to write is back, and one press gives them an empty form. */
+.ph .f-say.f-unsent {
+  padding-bottom: 4px;
+  text-align: center;
+}
 .ph .ph-bills {
   & .ph-b-add {
     font-size: 12px;

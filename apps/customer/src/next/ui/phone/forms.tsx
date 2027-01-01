@@ -31,8 +31,11 @@ import { isWithout, stillGoes } from '../../base/fired.ts';
 import { noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { startsAt, stopFor } from '../../base/their-stop.ts';
 import { marginStore, needsAccount, readMargin, STOP_DISTANCE, ticketOptions, ticketStop, ticketTerms } from '../../base/ticket-terms.ts';
+import { when as at_ } from '../../base/locale.ts';
+import { useBackAgain, type BackAgain, type PhoneTyped } from './unsent.ts';
 import {
   useEffect,
+  useEffectEvent,
   useId,
   useMemo,
   useRef,
@@ -527,6 +530,11 @@ function Whens({
 const WAITS = 'It waits until the price is there. Nothing is traded before that.';
 // ---------------------------------------------------------------- long and short
 export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; at: number }): JSX.Element {
+  const back = useBackAgain(usePlug(), page);
+  return <TradeFields key={back.nth} page={page} at={at} back={back} />;
+}
+function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; at: number; back: BackAgain }): JSX.Element {
+  const was = back.was?.typed;
   const { id, market, side } = page,
     plug = usePlug(),
     a = useAsset(id),
@@ -557,10 +565,10 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
   useKnown(hasBills || hasSafeTarget ? plug.money?.gaps : undefined);
   const most = m?.maxLeverage || 1,
     up = side === 'long',
-    [pulled, pull] = useState(page.lever ? String(page.lever) : ''),
+    [pulled, pull] = useState(was?.lever ?? (page.lever ? String(page.lever) : '')),
     preference = useLossUnit(plug, 'phone', m?.kind === 'perp'),
     [chosen, count] = useState<Basis | null>(
-      page.risk !== undefined ? 'risk' : page.amount !== undefined || page.stop !== undefined ? 'worth' : null,
+      was ? was.by : page.risk !== undefined ? 'risk' : page.amount !== undefined || page.stop !== undefined ? 'worth' : null,
     ),
     by = chosen === 'risk' && preference.enabled ? 'loss' : (chosen ?? (preference.preferred === 'loss' ? 'loss' : 'worth'));
   const [details, expand] = useState(false);
@@ -575,16 +583,19 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
   }
   const manyTargets = useKnown(plug.manyTargets) === true;
   const stopEntries = useKnown(plug.stopEntries) === true;
-  const [chosenKind, when] = useState<When>(page.when ? 'stop entry' : page.at ? 'at' : 'now'),
-    [wanted, wait] = useState(page.when ?? page.at ?? ''),
+  const [chosenKind, when] = useState<When>(was?.kind ?? (page.when ? 'stop entry' : page.at ? 'at' : 'now')),
+    [wanted, wait] = useState(was?.wanted ?? page.when ?? page.at ?? ''),
+    /** The price that was proposed there, as long as nobody typed another. Null: none yet, and the form waits for a price to propose one. */
+    [proposedAt, proposeAt] = useState<string | null>(null),
     limit = chosenKind === 'at' ? good(wanted) : null;
   const { same, against, text, set, amount, share, pick, worth, part, blocked, previous } = useTradeAmount(
       market,
       side,
-      page.amount ?? '',
+      was?.text ?? page.amount ?? '',
       limit,
       m?.sizeStep,
       page.risk,
+      was?.share,
     ),
     less = !!against,
     /** A stop entry opens or adds. While the other side is open this form only makes that one smaller. */
@@ -633,7 +644,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
   useEffect(() => {
     if (less) count('worth');
   }, [less]);
-  const [schedule, scheduleTo] = useState<import('../../plug').SpreadTerms | null>(null);
+  const [schedule, scheduleTo] = useState<import('../../plug').SpreadTerms | null>(was?.spread ?? null);
   const canSpread =
     !!plug.spreads &&
     plug.mode === 'practice' &&
@@ -643,11 +654,11 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     !against &&
     !plug.borrowed;
   const spread = canSpread && !byRisk ? schedule : null;
-  const [typed, put] = useState<string | null>(page.stop ?? null),
+  const [typed, put] = useState<string | null>(was ? was.stop : (page.stop ?? null)),
     /** The stop that was offered for a loss, and the price of the order it was worked out for. Nobody typed it, so it counts for that price alone. */
     [kept, keep] = useState<{ stop: string; at: Dec | null } | null>(null),
     stop = typed ?? (kept?.at === waitsFor ? kept.stop : null),
-    [target, aim] = useState<string | null>(page.target ?? null),
+    [target, aim] = useState<string | null>(was ? was.target : (page.target ?? null)),
     [edit, turn] = useState<'price' | 'stop' | 'target'>('stop'),
     targets = useTargets({
       offered: !spread && manyTargets && !against && kind !== 'stop entry',
@@ -655,19 +666,52 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
       from,
       step: (x) => m?.priceStep(x) ?? '1',
       one: aim,
+      ...(was && { first: was.targets }),
     }),
     /** Where the price starts: a little better than now, or a little past it where it has to break through. */
     first = (k: When): string => (k === 'stop entry' ? away(mark, m, 0.01, !up) : away(mark, m, 0.02, up)),
+    propose = (k: When): void => {
+      const price = first(k);
+      proposeAt(price || null);
+      wait(price);
+    },
     whenTo = (k: When): void => {
       when(k);
       if (k !== 'now') {
         if (kind !== k) {
-          wait(first(k));
+          propose(k);
           if (k === 'stop entry') targets.clear();
         }
         turn('price');
       } else if (edit === 'price') turn('stop');
     };
+  // The price it waits for was only proposed the last time, and that one is old.
+  const proposes = was && was.kind !== 'now' && was.wanted === null && wanted === '' && proposedAt === null && !!mark && !!m;
+  const proposeNow = useEffectEvent(() => propose(kind));
+  useEffect(() => {
+    if (proposes) proposeNow();
+  }, [proposes]);
+  const typedNow: PhoneTyped = {
+      text,
+      share,
+      by: chosen,
+      kind: chosenKind,
+      wanted: wanted === '' || wanted === proposedAt ? null : wanted,
+      lever: pulled,
+      stop: typed,
+      target,
+      targets: targets.fields,
+      spread: schedule,
+    },
+    typedKey = JSON.stringify(typedNow),
+    wrote = useRef(typedKey);
+  const keepTyped = useEffectEvent(() => {
+    if (typedKey === wrote.current) return;
+    wrote.current = typedKey;
+    // Against an open trade the amount is a part of that one, and another day it may be another trade.
+    if (!against) back.keep(typedNow);
+  });
+  useEffect(() => keepTyped(), [typedKey]);
   // A loss that was typed decides the size, so there the usual distance stays.
   const adds = byRisk ? null : (amount ?? (share && free ? mul(mul(free, share, 'floor'), lever, 'floor') : null)),
     weighs = { value: adds && same ? add(same.value, adds) : adds, equity: account?.equity },
@@ -857,6 +901,14 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
             .join(', ')}
           market={market}
         />
+        {back.was && (
+          <p className="f-say f-unsent">
+            Unsent order from {at_(back.was.at)}
+            <button type="button" className="f-cut" onClick={back.again}>
+              Start again
+            </button>
+          </p>
+        )}
         {byLoss && <div className="lossQuestion">{LOSS_QUESTION}</div>}
         <Amount
           label={byLoss ? LOSS_QUESTION : byRisk ? `Loss at the ${stopNoun(side)}` : 'Worth'}
@@ -921,7 +973,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           turn={whenTo}
           down={up}
           price={wanted}
-          set={(t) => wait(t ?? first(kind))}
+          set={(t) => (t === null ? propose(kind) : wait(t))}
           mark={mark}
           breaks={(stopEntries || kind === 'stop entry') && !less && m?.kind === 'perp'}
           drag={edit === 'price'}

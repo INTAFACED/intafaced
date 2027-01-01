@@ -15,6 +15,15 @@ export interface TargetField {
   /** The exact part of one that stands already. It goes when its percent is typed over. */
   readonly share?: Dec | undefined;
 }
+/** As they were kept. Null: one of them can't be read, and then none of them counts. */
+export const readTargets = (is: unknown): readonly TargetField[] | null =>
+  Array.isArray(is) &&
+  is.every(
+    (one: Partial<TargetField> | null) =>
+      typeof one?.at === 'string' && typeof one.percent === 'string' && /^(?:string|undefined)$/.test(typeof one.share),
+  )
+    ? (is as readonly TargetField[])
+    : null;
 /** "50" and "50", "34", "33" and "33": whole percents that come to 100. */
 export const evenly = (many: number): readonly string[] =>
   Array.from({ length: many }, (_, i) => String(Math.floor(100 / many) + (i < 100 % many ? 1 : 0)));
