@@ -1,16 +1,12 @@
-const posts=[]; const on=r=>{ if(r.method()!=='GET' && !/preview/.test(r.url())) posts.push(new URL(r.url()).pathname.replace('/api/v1/venue/','')); }; page.on('request',on);
-const win=async()=>{const d=page.locator('.summit dialog[open]'); return (await d.count())? (await d.last().innerText()).replace(/\n+/g,' | ').slice(0,500):'(no window)'};
+const posts=[]; const on=r=>{ if(r.method()!=='GET' && !/preview|preferences/.test(r.url())) posts.push(new URL(r.url()).pathname.replace('/api/v1/venue/','')); }; page.on('request',on);
+const win=async()=>{const d=page.locator('.summit dialog[open]'); return (await d.count())? (await d.last().innerText()).replace(/\n+/g,' | ').slice(0,600):'(no window)'};
 const blur=()=>page.evaluate(()=>document.activeElement?.blur());
-// 9 post-only limit buy
-await page.keyboard.press('Escape'); await blur(); await page.keyboard.press('Shift+B'); await page.waitForTimeout(500); await page.keyboard.type('100'); await page.getByRole('checkbox',{name:'Post only'}).click(); await page.waitForTimeout(300); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
-print('9 review: '+await win()); await page.keyboard.press('Enter'); await page.waitForTimeout(3500); print('9 posts '+JSON.stringify(posts)+' :: '+await win()); await page.keyboard.press('Escape'); await page.waitForTimeout(600);
-// 7 limit buy from the book with both exits
-posts.length=0; await page.getByText(/^49,0\d\d$|^48,9\d\d$/).filter({visible:true}).last().click(); await page.waitForTimeout(600);
-const tk=async()=>(await page.locator('.ticket').first().innerText()).replace(/\n+/g,' | ').slice(0,500);
-print('7 after book press: '+await tk()+' || size focus '+await page.evaluate(()=>document.activeElement.tagName));
-await t.snap('book-press');
-// 5, 19
-await blur(); await page.getByRole('button',{name:/Trading account/}).first().click(); await page.waitForTimeout(900);
-print('account: '+(await page.locator('.summit :popover-open, .summit [role=dialog], .summit dialog[open]').last().innerText().catch(()=>'-')).replace(/\n+/g,' | ').slice(0,700)); await t.snap('account');
-await page.keyboard.press('Escape');
+const panel=async()=>(await page.locator('.summit').first().innerText()).replace(/\n+/g,' | ').match(/Positions \|.{0,600}/)?.[0];
+// finish 7
+await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+await page.getByText(/^49,0\d\d$|^49,1\d\d$/).filter({visible:true}).last().click(); await page.waitForTimeout(500); await page.keyboard.type('100'); await page.getByText('+ Take profit').click(); await page.waitForTimeout(500); await page.keyboard.type('52000'); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+print('7 review: '+await win()); await page.keyboard.press('Enter'); await page.waitForTimeout(4000); print('7 posts '+JSON.stringify(posts)+' :: '+await win()); await t.snap('job7'); await page.keyboard.press('Escape'); await page.waitForTimeout(600);
+await page.getByRole('tab',{name:/^History/}).or(page.getByRole('button',{name:/^History/})).first().click(); await page.waitForTimeout(900); print('5 history: '+await panel()); await t.snap('history');
+await page.getByRole('tab',{name:/^Funding/}).or(page.getByRole('button',{name:/^Funding$/})).first().click(); await page.waitForTimeout(900); print('19 funding: '+await panel()); await t.snap('funding');
+await page.getByRole('tab',{name:/^Positions/}).or(page.getByRole('button',{name:/^Positions/})).first().click();
 page.off('request',on);
