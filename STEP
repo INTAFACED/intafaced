@@ -1,5 +1,4 @@
-await page.getByRole('button', { name: /^They match/ }).click(); await page.waitForTimeout(5000);
-const prep = await page.evaluate(async () => window.__ask({ tool: 'prepare_payment', handle: 'trader_035a5162d0db', amount: '50', asset: 'USDC', membership: { code: '01mcvVlSjQoq-oiR', every: 'month', freeDays: 0, chat: 'telegram' } }));
-await page.waitForTimeout(8000);
-await t.snap('proposal');
-return JSON.stringify({ prep: { ok: prep?.ok, code: prep?.code, keys: Object.keys(prep||{}) }, text: (await page.locator('body').innerText()).slice(0, 2000), press: (await kit.pressable(page)).slice(-1500) }, null, 1);
+await page.getByRole('button', { name: 'View group' }).click(); await page.waitForTimeout(6000);
+await t.snap('view-same');
+const a = (await page.locator('body').innerText()).slice(0, 700);
+return JSON.stringify({ a, url: page.url() }, null, 1);
