@@ -1,6 +1,1 @@
-t = await open('phone'); page = t.page;
-await page.goto(page.url()); await page.waitForTimeout(7000);
-await t.go('/money'); await page.waitForTimeout(2000);
-await page.getByRole('button', { name: /2027 so far/ }).click(); await page.waitForTimeout(3000);
-await t.snap('p-month');
-const b = await page.locator('body').innerText(); const i = b.lastIndexOf('It began with'); print(b.slice(i-200, i+600).replace(/\n+/g,' | '));
+const b = await (await open('phone')).page.locator('body').innerText(); print(b.length, b.slice(-1200).replace(/\n+/g,' | '));
