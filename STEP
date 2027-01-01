@@ -1,21 +1,17 @@
-const { h } = mm;
-await h.getByTestId('account-options-menu-button').click(); await kit.wait(800);
-await h.getByTestId('global-menu-lock').click(); await kit.wait(2000);
-print('MetaMask now:', await mm.ids(h));
-await h.screenshot({ path: kit.here.out + '/b7-0-metamask-locked.png' });
-const page2 = await mm.ctx.newPage(); page2.setDefaultTimeout(20000);
-const a = (mm.a = { page: page2, mailedCode: t.mailedCode, settle: () => kit.settlePage(page2, 5000), go: (to) => kit.go(page2, to) });
-a.snap = async (n) => page2.screenshot({ type: 'webp', quality: 75, path: kit.here.out + '/' + n + '.webp' }).catch((e) => print(kit.why(e)));
-mm.who = kit.freshTester();
-const began = Date.now();
-await kit.signUp(a, mm.who);
-print('in after', Date.now() - began, 'at', new URL(page2.url()).pathname);
-let last = '';
-for (const end = Date.now() + 25000; Date.now() < end; await kit.wait(500)) {
-  const said = (await page2.locator('body').innerText()).replace(/\s+/g, ' ');
-  const m = [...said.matchAll(/Everything you have[^A-Z]*|MetaMask[^.]*\.|simulated[^.]*\.?|\$10,000(\.\d\d)?/gi)].map((x) => x[0]).slice(0, 6).join(' | ');
-  if (m !== last) { print(((Date.now() - began) / 1000).toFixed(1) + 's', m); last = m; }
+const { a } = mm;
+const steps = await import('file://' + process.cwd() + '/.walk/tooling/walk/steps.mjs').catch((e) => (print('import', e.message), null));
+const own = (await a.page.evaluate(() => null), null);
+await kit.allowTrading(a);
+print('trading allowed');
+await a.snap('b7-2-desk');
+if (steps) {
+  Object.assign(a, { size: 'laptop' });
+  let address = null;
+  const seen = (r) => { const m = /0x[0-9a-f]{40}/i.exec(r.url()); if (m) address ??= m[0].toLowerCase(); };
+  a.page.on('request', seen);
+  mm.addr = () => address;
+  Object.assign(a, steps.everyday(a, () => address ?? kit.fail('no address seen')));
 }
-await a.snap('b7-1-home');
-print((await page2.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 700));
-print('windows', mm.ctx.pages().map((p) => p.url().slice(0, 80)));
+await a.go('/home'); await a.go('/trade/futures'); await kit.wait(1500);
+print('address', !!mm.addr?.());
+print('windows', mm.ctx.pages().map((p) => p.url().slice(0, 70)));
