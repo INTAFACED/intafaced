@@ -1,4 +1,8 @@
-const b = globalThis.__friend;
-await b.getByRole('button', { name: 'Create an account' }).click({ force: true }); await b.waitForTimeout(3000);
-print((await b.getByRole('dialog').first().innerText()).slice(0, 500));
-print(JSON.stringify(await kit.pressable(b)).slice(0, 500));
+const b = globalThis.__friend; const email = 'friend58' + Date.now().toString().slice(-6) + '@local-test.invalid'; globalThis.__email = email;
+await b.getByRole('textbox', { name: 'Email' }).fill(email); await b.getByRole('button', { name: 'Send code' }).click(); await b.waitForTimeout(5000);
+let code = null; try { code = await t.mailedCode(email); } catch (e) { print('mail', e.message.slice(0, 150)); }
+print('code found', !!code, typeof code);
+if (code) { await b.getByRole('textbox').last().fill(String(code.code ?? code)); await b.waitForTimeout(1000); const v = b.getByRole('button', { name: /Verify|Continue|Confirm/ }); if (await v.count()) await v.first().click(); await b.waitForTimeout(5000); }
+print((await b.getByRole('dialog').first().innerText()).replace(/[\w.]+@local-test\.invalid/g, '…').slice(0, 500));
+print(await b.getByRole('textbox').evaluateAll((els) => els.map((e) => (e.getAttribute('aria-label') || e.name || e.placeholder || e.type))));
+print(JSON.stringify(await kit.pressable(b)).slice(0, 400));
