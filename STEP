@@ -16,6 +16,15 @@ const interval = async (words) => { await page.getByRole('button', { name: 'All 
   await page.getByRole('button', { name: words, exact: true }).filter({ visible: true }).last().click({ timeout: 4000 }); await page.waitForTimeout(1500); };
 const say = async (what, pic) => { print(what, await ink()); if (pic) await t.snap(pic); };
 await page.keyboard.press('Escape');
-await page.getByRole('button', { name: 'All intervals' }).first().click({ timeout: 4000 }); await page.waitForTimeout(400);
-print(JSON.stringify(await page.locator('button').filter({ visible: true }).allInnerTexts()).slice(0, 1800));
-await page.keyboard.press('Escape');
+await interval('1D'); await say('day, at rest', 'b22-rest');
+for (let i = 0; i < 6; i++) await drag(-280);
+await say('pulled past the last candle', 'b22-past');
+for (let i = 0; i < 6; i++) await drag(280);
+await say('pulled back', 'b22-back');
+for (let i = 0; i < 6; i++) await drag(-280);
+await interval('1h'); await say('past, then 1h', 'b22-1h');
+await interval('1D'); await say('1D again', 'b22-1d-again');
+for (let i = 0; i < 6; i++) await drag(-280, 0, 3);
+await say('thrown past', 'b22-thrown');
+await t.go('/money'); await page.waitForTimeout(1200); await t.go('/trade/futures'); await page.waitForTimeout(2000);
+await say('left and came back', 'b22-return');
