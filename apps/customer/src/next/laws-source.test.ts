@@ -6731,7 +6731,7 @@ ui/desk/Answer.tsx
 ui/desk/ChartPreview.tsx
   =left → left ×2
   =place → style.left
-  =tall → max#0:offsetHeight | max#1:min·500
+  =tall → max#1:min·500
   =top → max·8 | min#0:top
   =width → min·710 | max#0:right | max#1:left | style.left
 ui/desk/CommandRow.tsx
@@ -8901,6 +8901,16 @@ ui/desk/waits/index.tsx
   height=<rect → max·1
   with a line at # → price
   …At the trigger → price | undefined | effect
+ui/desk/waits/row.tsx
+  =drop → waits ×2
+  =out → does.effect ×2
+  =unread → does.effect
+  Change its price → when.price
+  Now it brings → earns.amount
+  Ready → happened.price | does.size
+  Tell me → earns.amount
+  className=<b → earns.amount
+  className=<span → earns.amount
 ui/desk/wishes.ts
   =NAMES → short
   =SCANS → raw
@@ -15371,6 +15381,7 @@ ui/desk/protection.ts → 4 | 2
 ui/desk/shortcuts.ts → 1 | 0
 ui/desk/slippage.tsx → 0 | 2
 ui/desk/waits/index.tsx → 11 | 7
+ui/desk/waits/row.tsx → 5 | 4
 ui/desk/wishes.ts → 3 | 0
 ui/door/back-in.tsx → 1 | 1
 ui/door/steps.tsx → 0 | 6
