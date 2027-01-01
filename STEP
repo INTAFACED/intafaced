@@ -1,3 +1,3 @@
-const s=(n)=>new Promise(r=>setTimeout(r,n)); t = await open('laptop'); const pg = t.page;
-const b = pg.getByRole('button',{name:'Hold to pay $7.00'}); const box = await b.boundingBox(); await pg.mouse.move(box.x+box.width/2, box.y+box.height/2); await pg.mouse.down(); for(let i=0;i<14;i++){await t.draws(20); await s(250);} await pg.mouse.up(); await s(20000); await t.draws(60);
-await t.snap('card-paid'); print((await pg.locator('body').innerText()).slice(-700)); print((await kit.pressable(pg)).slice(-400));
+const s=(n)=>new Promise(r=>setTimeout(r,n)); t = await open('laptop'); const pg = t.page; const base = new URL(pg.url()).origin;
+await pg.goto(base+'/my/card'); await t.draws(90); await s(10000); await t.draws(30);
+await t.snap('card-bought'); print((await pg.locator('main').last().innerText()).slice(0,1200)); print((await kit.pressable(pg)).slice(-700));
