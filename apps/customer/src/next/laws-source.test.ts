@@ -11972,6 +11972,7 @@ ui/rooms/shop/shop.tsx
   sell=<Form → sell
   sell=<SplitBill → sell
 ui/rooms/shop/split.tsx
+  .back → add#1:refunded
   .left → sub#0:minor
   =parts → closed
   onChange=This part in rupiah → target.value | target

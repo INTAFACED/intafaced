@@ -233,6 +233,17 @@ it('splits a bill into parts that add up to it, to the rupiah', async () => {
   expect(all.host.querySelector('form')).toBeNull();
   await all.close();
   expect([shareOf('100000', 3), shareOf('2', 3)]).toEqual(['33333', '0']);
+  // What went back of a part isn't hidden behind "paid".
+  const back = part(4, '66667', { arrivedMs: now, refunded: '66667' }),
+    after = [part(1, '33333', { arrivedMs: now }), back];
+  for (const [where, says] of [
+    [at, 'Paid in full · Rp 66,667 given back'],
+    [back.id, 'The whole bill was paid: Rp 100,000. Rp 66,667 of it went back.'],
+  ] as const) {
+    const page = await draw(where, till(after));
+    expect(page.host.textContent).toContain(says);
+    await page.close();
+  }
 });
 // Catches: a cancelled code that the shop goes on showing.
 it('calls a code off, and then shows no code', async () => {

@@ -11,11 +11,16 @@ export function splitIn(at: string): Split | null {
   const [, id, minor] = /^split-([0-9a-f-]{36})-([1-9]\d{0,11})$/.exec(at) ?? [];
   return id && minor ? { id, minor } : null;
 }
-/** What came, and what no code stands for yet. A code that is open counts as taken until it is cancelled. */
-export function partsOf(split: Split, sales: readonly ShopSale[]): { parts: ShopSale[]; paid: string; left: string } {
+/** What came, what went back of it, and what no code stands for yet. A code that is open counts as taken until it is cancelled. */
+export function partsOf(split: Split, sales: readonly ShopSale[]): { parts: ShopSale[]; paid: string; left: string; back: string } {
   const parts = sales.filter((one) => one.split?.id === split.id && !one.closed),
     sum = (of: ShopSale[]): string => add('0', ...of.map((one) => one.minor));
-  return { parts, paid: sum(parts.filter((one) => one.arrivedMs !== null)), left: sub(split.minor, sum(parts)) };
+  return {
+    parts,
+    paid: sum(parts.filter((one) => one.arrivedMs !== null)),
+    left: sub(split.minor, sum(parts)),
+    back: add('0', ...parts.map((one) => one.refunded)),
+  };
 }
 /** An equal share in whole rupiah, rounded down: whoever pays last pays what is left. */
 export const shareOf = (left: string, people: number): string => (BigInt(left) / BigInt(people)).toString();
@@ -33,7 +38,7 @@ export function SplitBill({
   sure: boolean;
   to(where: string): void;
 }): JSX.Element {
-  const { parts, paid, left } = partsOf(split, sales),
+  const { parts, paid, left, back } = partsOf(split, sales),
     [typed, type] = useState(''),
     minor = wholeRupiah(typed),
     over = !!minor && BigInt(minor) > BigInt(left),
@@ -57,7 +62,10 @@ export function SplitBill({
     <>
       <section className="till-ticket">
         <Sum>{rupiah(split.minor)}</Sum>
-        <p>{paid === split.minor ? 'Paid in full' : `${rupiah(paid)} paid · ${rupiah(sub(split.minor, paid))} open`}</p>
+        <p>
+          {(paid === split.minor ? 'Paid in full' : `${rupiah(paid)} paid · ${rupiah(sub(split.minor, paid))} open`) +
+            (back === '0' ? '' : ` · ${rupiah(back)} given back`)}
+        </p>
         {sure ? null : <p role="status">Can’t check right now. A new payment can be missing here.</p>}
       </section>
       {parts.length ? (
