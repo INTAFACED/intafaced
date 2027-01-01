@@ -14,16 +14,16 @@ jobs:
         run: git clone -q --depth 1 -b "$GITHUB_REF_NAME" --filter=blob:none --sparse "https://github.com/$GITHUB_REPOSITORY.git" /tmp/r && cd /tmp/r && git sparse-checkout set .rehearsal
       - name: An empty Ubuntu with one user
         run: |
-          docker run -d --name m --init --shm-size=2g -v /tmp/r/.rehearsal:/s:ro ubuntu:24.04 sleep infinity
-          docker exec m bash -c 'apt-get -qq update && apt-get -qq install -y sudo curl ca-certificates psmisc xz-utils iproute2 procps >/dev/null 2>&1; echo "ubuntu ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/u'
+          docker run -d --name box1 --init --shm-size=2g -v /tmp/r/.rehearsal:/s:ro ubuntu:24.04 sleep infinity
+          docker exec box1 bash -c 'apt-get -qq update && apt-get -qq install -y sudo curl ca-certificates psmisc xz-utils iproute2 procps >/dev/null 2>&1; echo "ubuntu ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/u'
       - name: Setup
-        run: docker exec -u ubuntu -w /home/ubuntu -e HOME=/home/ubuntu -e USER=ubuntu m bash /s/setup.sh 2>&1 | tail -25
+        run: docker exec -u ubuntu -w /home/ubuntu -e HOME=/home/ubuntu -e USER=ubuntu box1 bash /s/setup.sh 2>&1 | tail -25
       - name: App
-        run: docker exec -u ubuntu -w /home/ubuntu -e HOME=/home/ubuntu -e USER=ubuntu m bash /s/app.sh
+        run: docker exec -u ubuntu -w /home/ubuntu -e HOME=/home/ubuntu -e USER=ubuntu box1 bash /s/app.sh
       - name: Logs when it failed
         if: failure()
-        run: docker exec m bash -c 'for f in install stack gates seed; do echo "== $f"; tail -40 /home/ubuntu/$f.log; done' || true
+        run: docker exec box1 bash -c 'for f in install stack gates seed; do echo "== $f"; tail -40 /home/ubuntu/$f.log; done' || true
       - name: The app answers
-        run: docker exec -u ubuntu -w /home/ubuntu -e HOME=/home/ubuntu m bash /s/app-check.sh
+        run: docker exec -u ubuntu -w /home/ubuntu -e HOME=/home/ubuntu box1 bash /s/app-check.sh
       - name: A test visitor signs up and trades
-        run: docker exec -u ubuntu -w /home/ubuntu -e HOME=/home/ubuntu -e USER=ubuntu m bash /s/walk.sh
+        run: docker exec -u ubuntu -w /home/ubuntu -e HOME=/home/ubuntu -e USER=ubuntu box1 bash /s/walk.sh
