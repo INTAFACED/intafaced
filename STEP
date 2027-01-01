@@ -1,8 +1,9 @@
 const v = await kit.openTester({ size: 'laptop', shotName: (x) => `visitor-${x}.webp` });
 const q = v.page;
 await q.goto(new URL('/', page.url()).href);
-await q.getByRole('button', { name: 'Skip', exact: true }).click();
-await q.waitForTimeout(1500);
+await q.waitForTimeout(5000);
+await q.getByRole('button', { name: 'Skip', exact: true }).first().click();
+await q.waitForTimeout(2500);
 await q.getByRole('button', { name: 'Home', exact: true }).first().click();
 await q.waitForTimeout(5000);
 const f = q.getByRole('textbox', { name: 'Public Hyperliquid address' });
