@@ -1,7 +1,7 @@
 t = await open('phone'); const pg = t.page;
-await pg.getByRole('button', { name: 'Take profit first at 61,117' }).click(); await pg.waitForTimeout(2000); await t.snap('ph-tp');
+await t.snap('ph-tp2');
 const s = await kit.squash(pg.locator('body'));
-await pg.getByRole('button', { name: /Close|Back/ }).first().click().catch(()=>{}); await pg.waitForTimeout(1200);
+for (let i = 0; i < 3; i++) { const c = pg.getByRole('button', { name: 'Close this page' }); if (await c.count()) { await c.last().click().catch(()=>{}); await pg.waitForTimeout(1200); } }
 await t.ask('how much can I lose'); await pg.waitForTimeout(2500); await t.snap('ph-lose');
 const l = await kit.squash(pg.locator('body'));
-return { tp: s.match(/Take profit 1.{0,400}/)?.[0] ?? s.slice(-500), lose: l.slice(-900) };
+return { tp: s.slice(-1100), lose: l.slice(-900) };
