@@ -17,7 +17,6 @@ const en = await L.call('totp.enrol', {});
 print('enrol', en.status, en.code, en.said, Object.keys(en.data ?? {}));
 L.secret = en.data?.secret ?? /secret=([A-Z2-7]+)/.exec(JSON.stringify(en.data ?? {}))?.[1];
 
-const fs = await import('node:fs');
 const box = () => fs.readFileSync(process.env.LOCAL_STACK_STATE + '/email-outbox.log', 'utf8').split('\n');
 L.last = L.totp(L.secret);
 const co = await L.call('totp.confirm', { secret: L.secret, code: L.last }); print('authenticator', co.status);
