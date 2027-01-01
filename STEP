@@ -1,8 +1,4 @@
 const T=Date.now(); const s=(x)=>print(Math.round((Date.now()-T)/1000)+'s '+x);
-const W = await import(process.cwd()+'/tooling/life/world.mjs');
-const me = W.person(t,'me'); await page.goto(kit.PUBLIC+'/money'); await t.settle(); s('id '+Boolean(me.id));
-print(JSON.stringify(await W.tool('/set',{owner:me.id,custody:'off'})).slice(0,300));
-print(JSON.stringify(await W.tool('/standing',{owner:me.id,open:true})).slice(0,500));
-print(JSON.stringify(await me.read('payYourself.summary')).slice(0,1500));
-await page.goto(kit.PUBLIC+'/money'); await t.settle();
-await page.getByRole('button',{name:/^Pay yourself/}).first().click(); await kit.wait(1500); await t.snap('payday'); print(page.url(), await kit.pressable(page));
+const d = page.getByRole('dialog').last();
+await page.getByText('Set aside a bill').click(); await kit.wait(1200); await t.snap('bill'); print(await kit.pressable(page));
+print((await page.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').slice(-900));
