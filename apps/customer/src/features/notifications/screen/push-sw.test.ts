@@ -65,6 +65,35 @@ describe('a message that comes late', () => {
   });
 });
 
+describe('the alarm of a host', () => {
+  const ring = (alarm: unknown) => {
+    const handlers: Record<string, (event: unknown) => void> = {};
+    const shown: Record<string, unknown>[] = [];
+    const opened: string[] = [];
+    const self = {
+      location: { origin: ORIGIN },
+      addEventListener: (name: string, handler: (event: unknown) => void) => (handlers[name] = handler),
+      registration: { showNotification: (_title: string, options: Record<string, unknown>) => shown.push(options) },
+      clients: { openWindow: (url: string) => opened.push(url) },
+    };
+    runInNewContext(source, { self, URL });
+    handlers.push!({ data: { json: () => ({ title: 'svc-trade is down', body: 'x', alarm }) }, waitUntil: () => {} });
+    handlers.notificationclick!({ notification: { close: () => {}, data: shown[0]!.data }, waitUntil: () => {} });
+    return { shown: shown[0]!, opened };
+  };
+  // Catches: the second ring of an alarm that replaces the first one without a sound, and a page for the answer that opens on the machine that is down.
+  it('rings again each time and opens the page for the answer, wherever that is', () => {
+    const answer = 'https://copy.test/alarm/answer?id=site-gone';
+    const { shown, opened } = ring({ id: 'site-gone', answer });
+    expect(shown).toMatchObject({ tag: 'alarm:site-gone', renotify: true, requireInteraction: true });
+    expect(opened).toEqual([answer]);
+  });
+  it('opens nothing else that way', () => {
+    for (const answer of ['https://evil.example/', 'http://copy.test/alarm/answer?id=1', 'javascript:alert(1)', 7])
+      expect(ring({ id: 'x', answer }).opened).toEqual([`${ORIGIN}/notifications`]);
+  });
+});
+
 describe('the push worker opens only this site', () => {
   it('opens the notice room and stop deep-link on this site', () => {
     expect(press('/notice/n-1?x=1#top')).toBe(`${ORIGIN}/notice/n-1?x=1#top`);

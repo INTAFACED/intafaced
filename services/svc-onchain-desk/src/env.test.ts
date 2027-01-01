@@ -11,6 +11,7 @@ const SET = {
   IDENTITY_URL: 'http://identity.internal:4002',
   INTERNAL_SERVICE_SECRET: 'x'.repeat(32),
   INTERNAL_SERVICE_BODY_BIND: 'require',
+  S2S_AUTH_MODE: 'keypair',
   ONCHAIN_DESK_RPC_URL: 'https://ethereum-sepolia-rpc.publicnode.com',
   ONCHAIN_DESK_ORDER_BOOK_URL: 'https://api.cow.fi/sepolia',
   ONCHAIN_DESK_FEE_BPS: '0',

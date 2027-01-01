@@ -314,6 +314,7 @@ describe('wireUserVenue wires walletConnection from PROTOCOL_URL and fails close
     'EDGE_PRINCIPAL_SECRET',
     'IDENTITY_ADMISSION_SECRET',
     'INTERNAL_SERVICE_BODY_BIND',
+    'S2S_AUTH_MODE',
     'TRADE_USER_VENUE_URL',
     'TRADE_USER_VENUE_URLS',
     'TRADE_USER_VENUE_TEST_LISTINGS',
@@ -352,6 +353,7 @@ describe('wireUserVenue wires walletConnection from PROTOCOL_URL and fails close
     process.env.EDGE_PRINCIPAL_SECRET = '3'.repeat(64);
     process.env.IDENTITY_ADMISSION_SECRET = '4'.repeat(64);
     process.env.INTERNAL_SERVICE_BODY_BIND = 'require';
+    process.env.S2S_AUTH_MODE = 'keypair';
     process.env.TRADE_USER_VENUE_URL = 'http://127.0.0.1:1';
     process.env.TRADE_USER_VENUE_URLS = '';
     process.env.TRADE_USER_VENUE_TEST_LISTINGS = '';

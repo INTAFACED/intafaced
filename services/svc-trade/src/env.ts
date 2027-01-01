@@ -125,6 +125,8 @@ const schema = serviceEnvSchema
       /** How far a stop's fired market exit and a reduce-only close on the person's own venue account may cross the market, in bps from the price it is judged on (venue/close-slippage.ts): the one home of the close tolerance.
        * NO DEFAULT trade.close_slippage_unset */
       TRADE_CLOSE_SLIPPAGE_BPS: z.string().default('').transform(parseOwnerIntegerEnv),
+      /** When this database was brought back from its backup; `host.mjs back` writes it. For 30 days after it an order is looked up at the exchange under its name before it goes out. */
+      TRADE_CAME_BACK_AT: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), z.coerce.date().optional()),
       /** The largest order the desk may send at once, without its review (instant placement), as a positive decimal in the market's quote asset (src/venue/user-venue-door.ts `assertInstantOrderCap`). A trader may set a lower one.
        * NO DEFAULT trade.instant_cap_unset */
       TRADE_INSTANT_ORDER_MAX_QUOTE: z.string().default(''),

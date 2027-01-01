@@ -4,7 +4,8 @@
  * Approved by owner for closed-app urgent warnings (project-state decision PR #5728).
  *
  * Security invariants:
- * - Listens ONLY on 127.0.0.1 (never exposed off-box).
+ * - Listens ONLY on 127.0.0.1 (never exposed off-box). `--inside` is for a container on a host (tooling/host/host.yml): it listens on that
+ *   container's own network, which has no published port, and still wants the bearer token.
  * - Uses maintained `web-push` for RFC 8291 AES-128-GCM encryption and RFC 8292 VAPID ES256 signing.
  * - Generates its VAPID keypair + bearer token once on disk with mode 0600; never prints or logs secrets.
  * - Closed allowlist of browser push hosts (Google, Mozilla, Apple, Microsoft) over HTTPS:443 only,
@@ -687,31 +688,33 @@ function parseCliArgs(argv) {
   let secretsPath = null;
   let dedupPath = null;
   let port = DEFAULT_PUSH_GATEWAY_PORT;
+  let host = LOOPBACK_HOST;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--secrets') secretsPath = argv[++i];
     else if (arg === '--dedup') dedupPath = argv[++i];
     else if (arg === '--port') port = Number(argv[++i]);
+    else if (arg === '--inside') host = '0.0.0.0';
   }
   if (!secretsPath) throw new Error('--secrets <path> is required');
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error(`invalid --port ${port}`);
-  return { secretsPath: path.resolve(secretsPath), dedupPath: dedupPath ? path.resolve(dedupPath) : null, port };
+  return { secretsPath: path.resolve(secretsPath), dedupPath: dedupPath ? path.resolve(dedupPath) : null, port, host };
 }
 
 const SELF = fileURLToPath(import.meta.url);
 if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
-  const { secretsPath, dedupPath, port } = parseCliArgs(process.argv.slice(2));
+  const { secretsPath, dedupPath, port, host } = parseCliArgs(process.argv.slice(2));
   const secrets = await ensurePushSecrets(secretsPath);
   const dedupStore = new PushIdempotencyStore(dedupPath);
   const log = (line) => process.stdout.write(`${new Date().toISOString()} ${line}\n`);
   const server = createPushGatewayServer({ secrets, dedupStore, log });
   server.on('error', (err) => {
     const code = err && typeof err === 'object' && 'code' in err ? err.code : 'listen_error';
-    log(`beta-push-gateway failed to listen on ${LOOPBACK_HOST}:${port} code=${String(code)}`);
+    log(`beta-push-gateway failed to listen on ${host}:${port} code=${String(code)}`);
     process.exit(1);
   });
-  server.listen(port, LOOPBACK_HOST, () => {
-    log(`beta-push-gateway listening on ${LOOPBACK_HOST}:${port}`);
+  server.listen(port, host, () => {
+    log(`beta-push-gateway listening on ${host}:${port}`);
   });
   const shutdown = () => {
     server.close(() => process.exit(0));
