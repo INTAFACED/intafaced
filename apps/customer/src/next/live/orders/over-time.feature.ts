@@ -20,7 +20,7 @@ export default {
     'Never show another account’s orders.',
     'Never delay a close or stop.',
   ],
-  note: 'Read only, trade:read on the account. None in practice.',
+  note: 'Reading exchange orders requires trade:read on this account. Local spreads are separate.',
   reads: ['order'],
   on: {
     desktop: 'apps/customer/src/next/ui/desk/parts/Ledger.tsx#Ledger',
