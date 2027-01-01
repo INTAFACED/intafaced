@@ -454,6 +454,43 @@ export const saleSchema = z.object({ offer: offerSchema, came: z.array(cameSchem
 export type Sale = z.infer<typeof saleSchema>;
 
 /**
+ * One movement of money in a seller's book, as it stands in a file for their accountant. A payment is one line and every refund of it is another, each on
+ * the day it moved, so a refund in May of a sale in April stands in May.
+ */
+export const bookLineSchema = z.object({
+  /** The payment's id, or the refund's own. */
+  id: idSchema,
+  /** `other`: somebody sent it without a purchase. */
+  did: z.enum(['sale', 'refund', 'other']),
+  at: instantSchema,
+  for: z.string(),
+  /** The name over the door of the till or web shop it was sold in. Null: their own. */
+  shop: z.string().nullable(),
+  /** The number of the invoice. */
+  invoice: z.string().nullable(),
+  /** Who paid, or got it back. */
+  who: z.string(),
+  how: howSchema,
+  amount: sumSchema,
+  /** Of a refund: the payment it belongs to. */
+  of: idSchema.nullable(),
+  /** False: it is in a block, and for some minutes the network could still take it back. */
+  final: z.boolean(),
+  transaction: z.string().nullable(),
+});
+export type BookLine = z.infer<typeof bookLineSchema>;
+/** `net` is `got` less `back`, and each is the sum of its lines to the last unit. The first line is the oldest. */
+export const bookSchema = z.object({
+  from: instantSchema,
+  to: instantSchema,
+  lines: z.array(bookLineSchema),
+  got: sumSchema,
+  back: sumSchema,
+  net: z.string().regex(/^-?\d+(\.\d+)?$/),
+});
+export type Book = z.infer<typeof bookSchema>;
+
+/**
  * What a transaction of theirs was, so that a list of what moved in their wallet says a name and not only an address. `did`: `sold` and `bought` are the
  * payment, `gave_back` and `got_back` what went back of one, each as whoever asks sees it.
  */
