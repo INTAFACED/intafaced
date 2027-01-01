@@ -1553,8 +1553,8 @@ export function createIdentityRouter(
         IDENTITY_AUTH_CHANGE_PASSWORD,
         async ({ ctx, input }) => {
           const { clientRequestId, stepUpApprovalId } = input;
-          const prove = (how: 'assertHeld' | 'require') => () =>
-            securityStepUp![how](
+          const prove = (stepUp: SecurityStepUp, how: 'assertHeld' | 'require') => () =>
+            stepUp[how](
               ctx.principal,
               'identity.step_up.password_change_with_second_factor',
               { clientRequestId: clientRequestId ?? '' },
@@ -1568,7 +1568,9 @@ export function createIdentityRouter(
               currentPassword: input.currentPassword,
               newPassword: input.newPassword,
               proof:
-                securityStepUp && clientRequestId && stepUpApprovalId ? { held: prove('assertHeld'), spend: prove('require') } : undefined,
+                securityStepUp && clientRequestId && stepUpApprovalId
+                  ? { held: prove(securityStepUp, 'assertHeld'), spend: prove(securityStepUp, 'require') }
+                  : undefined,
             });
             return { ok: true as const };
           } catch (err) {
