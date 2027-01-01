@@ -1,2 +1,2 @@
-await page.getByRole('textbox',{name:'Product and price'}).fill('Field guide 12'); await page.waitForTimeout(2000)
-await t.snap('offer'); return (await page.locator('body').innerText()).split('Activity\n')[1]?.slice(0,700) + '\n' + await kit.pressable(page)
+await page.getByRole('button',{name:/\$12 one-time Field guide/}).click(); await page.waitForTimeout(3000)
+await t.snap('offer-picked'); return (await page.locator('body').innerText()).split('Activity\n')[1]?.slice(0,900) + '\n' + await kit.pressable(page)
