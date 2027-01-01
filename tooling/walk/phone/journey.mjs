@@ -30,6 +30,8 @@ export function journey(t, print) {
     },
     async signUp() {
       await t.tap('Create an account to join');
+      // A phone that has just started can lose the first touch: it hears the finger and makes no press of it.
+      await t.there('Email', { box: true }).catch(() => say('the first touch was lost') ?? t.tap('Create an account to join'));
       await t.type('Email', t.who.email);
       say('the mail address:', await still('02-email'));
       await t.tap('Send code');
@@ -119,7 +121,9 @@ export function journey(t, print) {
     async closes(what, name) {
       await t.go('/home');
       await t.says('Open positions', 40_000);
-      await wait(2500);
+      // A row that still shows the last visit has no quick actions yet.
+      for (const end = performance.now() + 120_000; !(await t.see(what)).there && performance.now() < end;) await wait(500);
+      await wait(1500);
       // What is read later can move the row a little, so the finger may need a second go, as anybody's does.
       for (let go = 1; go <= 3; go++) {
         const { at, view } = await t.there(/^BTC ?1×/);
@@ -132,7 +136,13 @@ export function journey(t, print) {
       say(what, 'on the row:', await still(`${name}-row`));
       await t.tap(what);
       say(await this.holds(name));
-      say((await t.text()).slice(-450));
+      // Whoever leaves the page while it still says this takes the order back before it is out.
+      for (const end = performance.now() + 120_000; ; await wait(500)) {
+        if (!(await t.see(/^(Sending|Checking)…/)).there) break;
+        if (performance.now() > end) throw new Error(`${what}: no answer in two minutes, ${t.snap(`${name}-no-answer`)}`);
+      }
+      await wait(1500);
+      say((await t.text()).slice(-450), t.snap(`${name}-answer`));
     },
     async money() {
       await t.go('/money');
