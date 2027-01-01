@@ -1,19 +1,34 @@
-t = await open('phone'); const pg = t.page;
-const btn = (n,exact)=>pg.getByRole('button',{name:n,exact}).filter({visible:true}).last();
-const coin = async ()=>{ await pg.goto(new URL('/home', pg.url()).href); await pg.waitForTimeout(1500); await pg.goto(new URL('/coin/BTC', pg.url()).href); await pg.waitForTimeout(2500); };
-const dlg = async (name)=>{ await pg.waitForTimeout(3000); print(name.toUpperCase(), (await pg.getByRole('dialog').last().innerText()).split('24h volume').pop()); await t.snap(name); };
-print('VIEW', pg.viewportSize());
-await pg.goto(new URL('/home', pg.url()).href); await pg.waitForTimeout(3000);
-await pg.getByText(/Buy BTC spread/).filter({visible:true}).first().scrollIntoViewIfNeeded(); await pg.waitForTimeout(800); await t.snap('home-upcoming');
-await coin(); await btn(/^Stop loss|^Set stop loss/).click(); await pg.waitForTimeout(1000);
-await pg.getByRole('textbox',{name:/Sell if the mark price/}).filter({visible:true}).last().fill('44000');
-await btn(/^Review/).click(); await dlg('stop-review');
-await coin(); await btn(/^Close half/).click(); await dlg('half-review');
-await coin(); await btn('Close',true).click(); await dlg('close-review');
-await pg.goto(new URL('/home', pg.url()).href); await pg.waitForTimeout(2000);
-for (const q of ['my orders','what do i have open']) {
-  await t.ask(q); await pg.waitForTimeout(3000);
-  print(q.toUpperCase(), await pg.locator('.found, .inkbody').filter({visible:true}).last().innerText());
-  await t.snap('search-'+q.replace(/ /g,'-'));
-  await pg.goto(new URL('/home', pg.url()).href); await pg.waitForTimeout(2000);
+t = await open('laptop');
+const fx = await import(process.cwd()+'/apps/customer/tests/real-app/twap-fixture.mjs').catch(e=>({err:e.message}));
+if (fx.err) { print(fx.err); return; }
+const origin = new URL(page.url()).origin;
+for (const size of ['laptop','phone']) {
+  const src = size==='laptop' ? page : (await open('phone')).page;
+  const p = await src.context().newPage(); await p.setViewportSize(src.viewportSize());
+  await p.goto(origin+'/home'); await p.waitForTimeout(3000);
+  const state = await fx.twapFixture(p); state.mixed = true;
+  const btn = (n,exact)=>p.getByRole('button',{name:n,exact}).filter({visible:true}).last();
+  const snap = async (n)=>p.screenshot({path:'/tmp/claude-w6128-'+size+'-'+n+'.png'}).catch(e=>print(e.message));
+  const dlg = async (n)=>{ await p.waitForTimeout(3500); print(size, n, (await p.getByRole('dialog').last().innerText()).split('24h volume').pop()); await t.snap('mix-'+size+'-'+n); };
+  await p.goto(origin+'/home'); await p.waitForTimeout(4000);
+  if (size==='laptop') { print('HOME', await p.locator('.home .coming:visible').innerText()); }
+  else { const r = p.getByText(/BTC TWAP/).filter({visible:true}).first(); await r.scrollIntoViewIfNeeded().catch(e=>print('no twap on phone home')); }
+  await p.waitForTimeout(800);
+  await snap('home');
+  if (size==='laptop') await p.keyboard.press('Control+k');
+  for (const q of ['my orders','what do i have open']) {
+    await p.getByRole('combobox').filter({visible:true}).last().fill(q).catch(e=>print('no box'));
+    await p.waitForTimeout(3000);
+    print(size,q, await p.locator('.found, .inkbody').filter({visible:true}).last().innerText().catch(e=>e.message));
+    await snap(q.replace(/ /g,'-'));
+  }
+  if (size==='laptop') {
+    await p.goto(origin+'/trade/futures?symbol=BTC-PERP'); await btn(/^Edit .* exits$/).click();
+    await p.getByRole('textbox',{name:'Stop loss',exact:true}).fill('44000'); await btn('Review exits').click(); await p.waitForTimeout(3000);
+    print('STOP', await p.getByRole('dialog').last().innerText()); await snap('stop');
+    await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
+    await btn(/^Close half of /).click(); await p.waitForTimeout(3000); print('HALF', await p.getByRole('dialog').last().innerText()); await snap('half');
+  }
+  print(size,'writes', state.writes);
+  await p.close();
 }
