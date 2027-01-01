@@ -1,5 +1,0 @@
-await page.goto('/my/money').catch(()=>{}); await kit.wait(1000);
-await page.goto('/'); await kit.wait(3000); await page.getByRole('tab', { name: 'Money', exact: true }).click(); await kit.wait(5000);
-print('money', (await kit.squash(page.locator('body'))).slice(0, 900));
-await page.goto('/my/card'); await kit.wait(4000); const more = page.getByRole('region', { name: 'More cards', exact: true });
-await more.getByRole('button', { name: /Concert tickets/ }).click(); await kit.wait(500); print('card', await kit.squash(more));
