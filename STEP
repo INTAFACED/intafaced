@@ -1,10 +1,3 @@
-const ph = await open('phone'), pg = ph.page;
-const body = async () => (await pg.locator('body').innerText()).replace(/\s+/g,' ');
-await pg.goto(new URL('/my/pay/shop', page.url()).href); await pg.waitForTimeout(4000);
-await pg.getByRole('button', { name: /Kedai Satu/ }).first().click(); await pg.waitForTimeout(2500);
-await pg.getByLabel('Tip in MYR').fill('975.10'); await pg.waitForTimeout(6000);
-const el = pg.getByRole('button', { name: /^Hold to pay/ }).last(); print(await pg.getByRole('button', { name: /^Hold to pay/ }).count(), await el.isEnabled());
-await el.scrollIntoViewIfNeeded(); await pg.waitForTimeout(800); const b = await el.boundingBox(); print(b, await pg.evaluate(([x,y]) => { const e=document.elementFromPoint(x,y); return [innerHeight, e?.tagName, e?.className, e?.textContent?.slice(0,80)].join(' / '); }, [b.x+b.width/2,b.y+b.height/2]));
-await ph.snap('phone-before-hold');
-await pg.mouse.move(b.x+b.width/2, b.y+b.height/2); await pg.mouse.down(); await pg.waitForTimeout(900); await ph.snap('phone-holding'); await pg.waitForTimeout(1800); await pg.mouse.up(); await pg.waitForTimeout(3000);
-const s = await body(); print(s.slice(s.indexOf('Kedai Satu'), s.indexOf('Kedai Satu')+600)); await ph.snap('phone-after-hold');
+const ph = await open('phone'), pg = ph.page; const body = async () => (await pg.locator('body').innerText()).replace(/\s+/g,' ');
+let s = await body(); print(s.slice(s.indexOf('Kedai Satu'), s.indexOf('Kedai Satu')+260)); await ph.snap('loan-paid');
+await pg.goto(new URL('/money', page.url()).href); await pg.waitForTimeout(6000); s = await body(); print(s.slice(s.indexOf('You can spend'), s.indexOf('You can spend')+120)); print(s.slice(s.indexOf('Transfers'), s.indexOf('Transfers')+300));
