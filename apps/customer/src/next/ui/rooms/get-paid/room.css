@@ -575,6 +575,31 @@
     font-size: var(--rk-small);
   }
 }
+.gr-orders {
+  display: grid;
+  margin: 0 -10px -8px;
+}
+.gr-facts.gr-keys {
+  gap: 12px;
+  & > div {
+    display: grid;
+    gap: 3px;
+  }
+  & dd {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    text-align: start;
+    width: 100%;
+  }
+  & code {
+    min-width: 0;
+  }
+  & .m-copy {
+    flex: none;
+  }
+}
 .gr .gr-chat {
   display: block;
   padding: 16px 18px 18px;

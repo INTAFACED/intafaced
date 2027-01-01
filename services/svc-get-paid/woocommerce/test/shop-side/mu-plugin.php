@@ -8,6 +8,22 @@ $shop_folder = getenv( 'SHOP_FOLDER' );
 
 add_filter( 'action_scheduler_allow_async_request_runner', '__return_false' );
 
+// The app of a walk stands on this machine, under a name that leads nowhere and with a certificate of its own.
+if ( getenv( 'SHOP_APP_HOST' ) ) {
+	add_action(
+		'http_api_curl',
+		static function ( $curl, $args, $url ) {
+			if ( parse_url( $url, PHP_URL_HOST ) === getenv( 'SHOP_APP_HOST' ) ) {
+				curl_setopt( $curl, CURLOPT_CONNECT_TO, array( '::' . getenv( 'SHOP_APP_DOOR' ) ) );
+				curl_setopt( $curl, CURLOPT_SSL_VERIFYPEER, false );
+				curl_setopt( $curl, CURLOPT_SSL_VERIFYHOST, 0 );
+			}
+		},
+		10,
+		3
+	);
+}
+
 // No mail leaves this computer. Each one is written down instead.
 add_filter(
 	'pre_wp_mail',

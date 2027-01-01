@@ -4670,6 +4670,12 @@ live/rooms/card/notices.ts
 live/rooms/card/sale.ts
   =decimal → plain#0:amount
   =open → value
+live/rooms/get-paid/book-file.ts
+  =came → amount
+  =cents → plain#0:sum
+  =rows → month | hour | did
+  =soFar → add#0:soFar | add#1:came | sub#1:went
+  =went → amount
 live/rooms/get-paid/index.ts
   .amount → amount ×2
   .done → done ×7
@@ -4682,7 +4688,7 @@ live/rooms/get-paid/index.ts
   .value → value
   =backFor → done
   =buy → done | amount
-  =came → done
+  =came → done.back | done
   =giveBack → done
   =kept → amount
   =leader → trading.leader | value.trading | value
@@ -4692,6 +4698,10 @@ live/rooms/get-paid/index.ts
   =signOffer → done
   =stop → done
   =withWallet → done
+live/rooms/get-paid/web.ts
+  .connect → done
+  .file → done
+  .text → done | value
 live/rooms/index.ts
   .now → value
   =all → value | goes
@@ -12650,6 +12660,12 @@ ui/rooms/get-paid/room.tsx
 ui/rooms/get-paid/says.ts
   .amount → add#0:amount | add#1:amount
   You keep #. → sub#0:left | sub#1:amount
+ui/rooms/get-paid/web.tsx
+  , refunded #. → refunded
+  OrderRow() cash#0 → amount
+  Saved. Received #, refunded → got
+  onChange=Shop address → target.value | target
+  onChange=Shop name → target.value | target
 ui/rooms/group/parts.tsx
   .all → add#0:exchange | add#1:leader | add#2:ours
   .places → max·2
@@ -13785,6 +13801,7 @@ live/rooms/card/sale.ts → 1 | 3
 live/rooms/card/try.ts → 0 | 2
 live/rooms/get-paid/get-paid.feature.ts → 0 | 2
 live/rooms/get-paid/index.ts → 11 | 12
+live/rooms/get-paid/web.ts → 0 | 1
 live/rooms/index.ts → 10 | 5
 live/rooms/pay/identify.ts → 0 | 5
 live/rooms/savings/may-sign.ts → 0 | 1
@@ -14140,6 +14157,7 @@ ui/rooms/get-paid/receipt.tsx → 1 | 2
 ui/rooms/get-paid/room.tsx → 4 | 6
 ui/rooms/get-paid/says.ts → 0 | 2
 ui/rooms/get-paid/trading.tsx → 0 | 5
+ui/rooms/get-paid/web.tsx → 1 | 2
 ui/rooms/group/parts.tsx → 1 | 4
 ui/rooms/pay/bring.tsx → 2 | 3
 ui/rooms/pay/invoice.tsx → 0 | 6
