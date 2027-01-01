@@ -1,3 +1,4 @@
+import { onLineBack } from '../shared/silent-line';
 import { pageAway } from './page-away';
 
 export type LinkEvent = 'woke' | 'offline' | 'online' | 'answered';
@@ -43,8 +44,10 @@ function start(): () => void {
   page?.addEventListener('visibilitychange', look);
   net?.addEventListener('offline', offline);
   net?.addEventListener('online', online);
+  const deaf = onLineBack(answeredAgain);
   return () => {
     clearInterval(timer);
+    deaf();
     page?.removeEventListener('visibilitychange', look);
     net?.removeEventListener('offline', offline);
     net?.removeEventListener('online', online);

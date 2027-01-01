@@ -6,6 +6,7 @@ import { asksOnceConnected, clearsWithAccount, UNCONNECTED } from '../../../shar
 import { accountMoved, watchAccountMoves, type AccountPart } from './account-moves';
 import { READ_STALE, READS_HELD, VENUE_POLL_MS } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
+import { standsAside } from '../../../shared/silent-line';
 import { canWaitForPolls, mayWait, untilBeat } from '../../../shared/together';
 import { heldReadSeconds, isNotOffered } from '../venue-api';
 import { liveMarket, type LiveChannel, type LiveMarket, type LiveUpdate } from './live-market';
@@ -716,8 +717,9 @@ function missed(entry: Entry, failure: NonNullable<Failure>) {
 
 /**
  * The first answer. A call that hangs holds nothing up: the same is asked again beside it, by itself never more than two at a time, and whichever answers first
- * counts. None is ended early, so a service that is only slow still gets its answer in. Only silence waits for the other one, and says meanwhile that
- * nobody answered. When something else has just answered again (`beside`) one more goes, also of what is large or dear.
+ * counts. None is ended early while anything answers, so a service that is only slow still gets its answer in (a dead line: `shared/silent-line.ts`). Only
+ * silence waits for the other one, and says meanwhile that nobody answered. When something else has just answered again (`beside`) one more goes, also of
+ * what is large or dear.
  */
 function firstAnswer(entry: Entry, load: Load<unknown>, signal: AbortSignal, take: (answer: Answered, second: boolean) => void) {
   const byItself = !entry.live && every(entry, 'retryMs') <= NEEDED_WITHIN_MS;
@@ -753,6 +755,7 @@ function firstAnswer(entry: Entry, load: Load<unknown>, signal: AbortSignal, tak
     };
     const ask = (send: Load<unknown>, second: boolean) => {
       const own = new AbortController();
+      standsAside(own.signal);
       if (second || canWaitForPolls(signal)) mayWait(own.signal);
       open.add(own);
       const from = Date.now();

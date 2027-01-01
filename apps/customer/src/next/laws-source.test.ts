@@ -2948,6 +2948,8 @@ live/moves/sending/ways.ts
   doesn’t credit or return deposits below #. → least | coin
   now: #. → asset
   previewOf() dec#0 → most | fee | least
+live/next-door.ts
+  =awayNextDoor → value | away ×2
 live/orders/as-it-stands.ts
   =beyond → value ×2
   =ended → value
