@@ -8,7 +8,7 @@ import {
 import { takeAhead } from './ahead';
 import { rememberStepUpBegin, signStepUpComplete } from './step-up-device';
 import { canWaitForPolls, gatherer, readParsedBody, waitsLike } from './together';
-import { isAside, isLineSilent, joinLine, lineAnswered } from './silent-line';
+import { isAside, isLineSilent, joinLine, overLine } from './silent-line';
 import { trpcBatcher } from './trpc-batch';
 import {
   deviceAuthorisationSchema,
@@ -139,12 +139,7 @@ export function createApiClient(
     onUnauthorized?: (requestToken: string | undefined) => unknown;
   } = {},
 ) {
-  const ownFetch = options.fetch ?? globalThis.fetch.bind(globalThis);
-  const fetcher: typeof fetch = (...asked) => {
-    const answer = ownFetch(...asked);
-    void answer.then(lineAnswered, () => undefined);
-    return answer;
-  };
+  const fetcher = overLine(options.fetch ?? globalThis.fetch.bind(globalThis));
   const credentials = options.credentials ?? 'same-origin';
   const together = gatherer((url, token, signal) => {
     const timeout = AbortSignal.timeout(options.timeoutMs ?? 15_000);

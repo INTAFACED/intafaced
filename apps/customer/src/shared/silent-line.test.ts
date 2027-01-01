@@ -74,17 +74,37 @@ describe('a line that lets nothing through', () => {
     expect(out.length).toBeLessThanOrEqual(5);
   });
 
-  // Catches: an order, or what is read for one, waiting for the line or ended by it.
-  it('leaves every other call alone', async () => {
+  // Catches: what is read for an order refused sooner than it was before, or lost although the line came back in time.
+  it('keeps every other read for as long as its caller waits, and sends it with the first answer', async () => {
     void poll('/first');
     await pass(8_500);
-    void api.rest('/checked', z.unknown());
+    const before = api.rest('/before', z.unknown());
     await pass(5_000);
-    expect(to('/checked')[0]!.signal?.aborted).toBe(false);
-    void api.rest('/orders', z.unknown(), { method: 'POST', body: {} });
-    void api.rest('/late', z.unknown());
+    const [meanwhile, tooLong] = [api.rest('/meanwhile', z.unknown()), api.rest('/too-long', z.unknown(), { timeoutMs: 3_000 })];
+    await pass(4_000);
+    expect(await tooLong).toMatchObject({ ok: false, reason: 'unreachable' });
+    expect([to('/before').length, to('/before')[0]!.signal?.aborted, to('/meanwhile').length]).toEqual([1, true, 0]);
+    to('/manifest.webmanifest')[0]!.answer();
     await pass(0);
-    expect([to('/orders').length, to('/late').length]).toEqual([1, 1]);
+    expect([to('/before').length, to('/meanwhile').length, to('/too-long').length]).toEqual([2, 1, 0]);
+    to('/before')[1]!.answer();
+    to('/meanwhile')[0]!.answer();
+    expect([await before, await meanwhile]).toMatchObject([{ ok: true }, { ok: true }]);
+  });
+
+  // Catches: an order held back until the line is there again, ended by the silence, or sent a second time when it ends.
+  it('never holds, ends or repeats what writes', async () => {
+    void poll('/first');
+    await pass(8_500);
+    const write = { method: 'POST', body: {}, timeoutMs: 60_000 } as const;
+    void api.rest('/out', z.unknown(), write);
+    await pass(5_000);
+    void api.rest('/orders', z.unknown(), write);
+    await pass(5_000);
+    expect([to('/out').length, to('/orders').length]).toEqual([1, 1]);
+    to('/manifest.webmanifest')[0]!.answer();
+    await pass(5_000);
+    expect([...to('/out'), ...to('/orders')].map(({ signal }) => signal?.aborted)).toEqual([false, false]);
   });
 
   // Catches: a service that is only slow being asked more often, or losing the answer that was on its way.

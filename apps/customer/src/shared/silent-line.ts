@@ -1,10 +1,11 @@
 /**
  * A line that lets nothing through, and a browser that doesn't say offline. Chrome then asks for a connection again after ever longer waits, and every
  * read joins an attempt that is already waiting: ending the read doesn't end the attempt. After a cut of a minute and a half the next try could be a
- * minute away. It begins a fresh attempt only for more calls than it has attempts. So once nothing at all answers, the reads that come back by themselves
- * end as unanswered without going out, and one small question after the other goes instead. Each is left out for long, so it brings an attempt of its own.
+ * minute away. It begins a fresh attempt only for more calls than it has attempts, and has six at most. So once nothing at all answers, no read is left
+ * out there, and one small question after the other goes instead. Each is left out for long, so it brings an attempt of its own.
  *
- * Only reads that said so (`standsAside`) are ended. An order, a payment and what is read for them go as ever, and a connection is left for them.
+ * A read that comes back by itself (`standsAside`) ends as unanswered at once. Every other one waits here for as long as its caller gives it, as it would
+ * have waited out there, and goes with the first answer (`overLine`). What writes is never held, ended or sent again: an order and a payment go as ever.
  */
 const TICK_MS = 1_000;
 /** Nothing answered for this long although something was asked: one small file is asked for, which a slow service doesn't hold up. */
@@ -30,6 +31,8 @@ export const standsAside = (signal: AbortSignal): void => void asides.add(signal
 export const isAside = (signal: AbortSignal | undefined): signal is AbortSignal => signal !== undefined && asides.has(signal);
 
 const readers = new Set<Reader>();
+const held = new Set<AbortController>();
+const waiting = new Set<() => void>();
 const backs = new Set<() => void>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 let heardAt = -Infinity;
@@ -45,6 +48,9 @@ export function lineAnswered(): void {
   if (!silent) return;
   silent = false;
   globalThis.removeEventListener?.('online', lineAnswered);
+  const all = [...waiting];
+  waiting.clear();
+  for (const go of all) go();
   for (const hear of [...backs]) hear();
 }
 
@@ -88,6 +94,7 @@ function look() {
     silent = true;
     globalThis.addEventListener?.('online', lineAnswered);
     for (const { end } of [...readers]) end();
+    for (const one of [...held]) one.abort();
   }
 }
 
@@ -104,4 +111,47 @@ export const isLineSilent = (): boolean => silent;
 export function onLineBack(hear: () => void): () => void {
   backs.add(hear);
   return () => void backs.delete(hear);
+}
+
+function untilAnswered(signal: AbortSignal | null | undefined): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const stopped = () => {
+      waiting.delete(go);
+      reject(signal?.reason instanceof Error ? signal.reason : new Error('stopped'));
+    };
+    const go = () => {
+      signal?.removeEventListener('abort', stopped);
+      resolve();
+    };
+    if (signal?.aborted) return stopped();
+    waiting.add(go);
+    signal?.addEventListener('abort', stopped, { once: true });
+  });
+}
+
+/** The same calls over this line. A read that is out when the line falls silent, or is asked then, goes again once it answers, unless its caller ended it. */
+export function overLine(send: typeof fetch): typeof fetch {
+  const asked: typeof fetch = (input, init) => {
+    const answer = send(input, init);
+    void answer.then(lineAnswered, () => undefined);
+    return answer;
+  };
+  const read = async (input: Parameters<typeof fetch>[0], init: RequestInit): Promise<Response> => {
+    for (;;) {
+      if (silent) await untilAnswered(init.signal);
+      const own = new AbortController();
+      const stop = () => own.abort(init.signal?.reason);
+      if (init.signal?.aborted) stop();
+      else init.signal?.addEventListener('abort', stop, { once: true });
+      held.add(own);
+      try {
+        return await asked(input, { ...init, signal: own.signal });
+      } catch (error) {
+        if (!silent || init.signal?.aborted || !own.signal.aborted) throw error;
+      } finally {
+        held.delete(own);
+      }
+    }
+  };
+  return (input, init) => (init?.method === undefined || init.method === 'GET' ? read(input, init ?? {}) : asked(input, init));
 }
