@@ -1,1 +1,6 @@
-const r = await page.evaluate(async () => (await fetch('/api/bank/trpc/bankPay.shopCodes')).text()); return r.slice(0,200)
+t = await home('phone');
+await t.snap('p-home');
+const out = {};
+out.homeButtons = await page.getByRole('button').allInnerTexts().catch(e=>String(e));
+const p = t.page ?? page;
+return { url: p.url(), buttons: (await p.getByRole('button', { name: /^Pay/ }).allInnerTexts()) }
