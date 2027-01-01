@@ -960,8 +960,6 @@ export default {
   'You can open it again with your passkey or your authenticator.': 'Puedes desbloquearla con tu llave de acceso o tu autenticador.',
   'Account made': 'Cuenta creada',
   'Email address confirmed': 'Correo confirmado',
-  'API key made': 'Clave de API creada',
-  'API key ended': 'Clave de API terminada',
   'Authenticator added': 'Autenticador añadido',
   'Authenticator changed': 'Autenticador cambiado',
   'New recovery codes made': 'Nuevos códigos de recuperación creados',
@@ -985,14 +983,8 @@ export default {
   'Margin use reached {fmtAmount}%': 'El uso de margen llegó al {fmtAmount}%',
   'Margin used then: {dollars} of {dollars2}. Higher margin use increases liquidation risk. Adding funds or reducing positions lowers margin use.':
     'Margen usado entonces: {dollars} de {dollars2}. Un mayor uso de margen aumenta el riesgo de liquidación. Añadir fondos o reducir posiciones baja el uso de margen.',
-  '{fmtAmount} {name} was left without the {exit} at {fmtPrice}. Check your current exit orders.':
-    '{fmtAmount} {name} se quedaron sin el {exit} a {fmtPrice}. Revisa tus órdenes de salida actuales.',
   '{name}: margin call': '{name}: llamada de margen',
-  'Margin ratio reached {fmtAmount}%. Restoring your {fmtAmount2}% threshold would have required {dollars} more margin.':
-    'La ratio de margen llegó al {fmtAmount}%. Recuperar tu umbral del {fmtAmount2}% habría requerido {dollars} más de margen.',
   '{name}: liquidation risk': '{name}: riesgo de liquidación',
-  'Margin ratio reached {fmtAmount}%. Liquidation threshold: {fmtAmount2}%. Reaching that threshold would have required {dollars} more margin.':
-    'La ratio de margen llegó al {fmtAmount}%. Umbral de liquidación: {fmtAmount2}%. Llegar a ese umbral habría requerido {dollars} más de margen.',
   'You asked at {slice}. {trim}': 'Preguntaste a las {slice}. {trim}',
   'This is still loading. Try again in a moment.': 'Esto todavía está cargando. Inténtalo de nuevo en un momento.',
   'A part of the app didn’t load, so nothing was changed. Reload the page and try again.':

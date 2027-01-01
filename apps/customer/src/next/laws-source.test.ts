@@ -5306,7 +5306,7 @@ live/you/answers.ts
 live/you/closing.ts
   closingOf() set#1 → add#1:amount
 live/you/inbox.ts
-  % threshold would have required # more margin. → asked
+  %. Margin needed then to return to it: #. → asked
   .fee → fee
   .price → price ×2
   .result → result
@@ -5318,7 +5318,7 @@ live/you/inbox.ts
   =look → value | add#0:id
   =newest → max·0 | max#1:value
   Margin used then: # of → used
-  hing that threshold would have required # more margin. → asked
+  in needed then to return to that level: #. → asked
   of #. Higher margin use incre → value
   ownTime() text#0 → from
 live/you/index.ts

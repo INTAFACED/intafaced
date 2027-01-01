@@ -1775,4 +1775,17 @@ export default {
   'Max {dollars} per market.': 'Máx. {dollars} por mercado.',
   'Max {dollars} per market. Stop loss on every order, {percent} from entry.':
     'Máx. {dollars} por mercado. Stop loss en cada orden, a {percent} de la entrada.',
+  '{fmtAmount} {name} is not closed yet after the {exit} at {fmtPrice}. We keep trying. Don’t place a second order.':
+    '{fmtAmount} {name} aún no se cerró tras el {exit} a {fmtPrice}. Seguimos intentándolo. No envíes una segunda orden.',
+  '{fmtAmount} {name} is no longer covered by the {exit} at {fmtPrice}. Check your exit orders.':
+    '{fmtAmount} {name} ya no está cubierto por el {exit} a {fmtPrice}. Revisa tus órdenes de salida.',
+  'Margin ratio reached {fmtAmount}%. Your alert level: {fmtAmount2}%. Margin needed then to return to it: {dollars}.':
+    'La ratio de margen llegó al {fmtAmount}%. Tu nivel de alerta: {fmtAmount2}%. Margen necesario entonces para volver a ese nivel: {dollars}.',
+  'Margin ratio reached {fmtAmount}%. Liquidation at {fmtAmount2}%. Margin needed then to return to that level: {dollars}.':
+    'La ratio de margen llegó al {fmtAmount}%. Liquidación al {fmtAmount2}%. Margen necesario entonces para volver a ese nivel: {dollars}.',
+  'API key created': 'Clave de API creada',
+  'API key revoked': 'Clave de API revocada',
+  'with an email code': 'con un código por correo',
+  'Authenticator removed': 'Autenticador eliminado',
+  'Passkey removed': 'Llave de acceso eliminada',
 };
