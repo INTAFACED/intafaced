@@ -118,7 +118,7 @@ export const HUNDRED: Readonly<Record<Part, readonly (readonly [typed: string, f
     ['cancel all orders', /^Trade: Cancel all orders/],
     ['close losing trades', /You have no red positions to close/],
     ['my positions', /^Your open trade: ETH long/],
-    ['which trade has no stop', /^Answer: Check passed\. The liquidation check passed, though losses are still possible\./],
+    ['which trade has no stop', /^Answer: Every open trade has a stop for the full size\./],
     ['worst trade', /SOL/],
   ],
   'large orders': [

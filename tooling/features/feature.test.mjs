@@ -272,3 +272,11 @@ test('a guess names only what stands: no place that is gone, and none made up', 
     /start: no place that exists is recorded\n {4}proof: none that exists is recorded\n/,
   );
 });
+
+test('a whole name in a question outranks an incidental word, without matching parts of words', () => {
+  const guess = (asked) => nearest(world, asked)[0]?.f.name;
+  assert.equal(guess('what happens to price alerts when I close my laptop'), 'Price alerts');
+  assert.equal(guess('where do I see what is still running on my exchange TWAP'), 'TWAP orders from another app');
+  assert.equal(guess('which bank payment did my partner return'), 'Adding money from a bank');
+  assert.equal(nearest(world, 'riverbank payments').find((x) => x.f.name === 'Adding money from a bank')?.named ?? false, false);
+});

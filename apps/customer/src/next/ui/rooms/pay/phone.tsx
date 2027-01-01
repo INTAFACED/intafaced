@@ -8,11 +8,14 @@ import { useBetween } from '../../pay/all-between.ts';
 import { PayLine } from '../../pay/lines.tsx';
 import { MyCode } from '../../pay/my-code.tsx';
 import { useOpens } from '../../phone/opens.ts';
+import { Line as Row } from '../../phone/home.tsx';
 import { Pane } from '../../phone/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
-import { sum } from '../../pay/words.ts';
+import { dayOf, sum } from '../../pay/words.ts';
+import { Letter } from '../family.tsx';
 import { GoesOut, useDue } from './next.tsx';
 import { usePrepared } from './prepared.ts';
+import { isShop, together, useShopsPaid } from './shops-paid.ts';
 import { AtShop, Bill, Examples, Line, People, useHasCard, Ways, type Begins } from './parts.tsx';
 import { Invoice, hand } from './invoice.tsx';
 import { ShopPay, scan } from './shop-pay.tsx';
@@ -60,7 +63,14 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   if (kind === 'invoice' && id)
     return (
       <Pane className="py-main" label="Pay an invoice">
-        <Invoice key={id} activity={() => open({ k: 'activity' }, -1)} engine={engine} id={id} back={() => to('')} />
+        <Invoice
+          key={id}
+          activity={() => open({ k: 'activity' }, -1)}
+          engine={engine}
+          id={id}
+          back={() => to('')}
+          bring={(page) => open(page, -1)}
+        />
       </Pane>
     );
   if (kind === 'shop')
@@ -121,7 +131,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
           <MyCode says="Share your name or QR code." go={(page) => open(page, -1)} />
         </Pane>
       ) : null}
-      {pay ? <Between /> : null}
+      {pay ? <Between engine={engine} to={to} /> : null}
       {pay && due ? (
         <Pane className="py-next" label={due.title}>
           <div className="ttl">
@@ -148,23 +158,37 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   );
 }
 const FEW = 5;
-function Between(): JSX.Element | null {
+function Between({ engine, to }: Pick<ScreenProps<PayPart>, 'engine' | 'to'>): JSX.Element | null {
   const pay = usePlug().pay!,
     said = pay.items.read(),
     all = useBetween(pay),
+    shops = useShopsPaid(engine),
     // What asks for an answer, what nobody can be sure of and what goes on stand there all. What is over fills up the rest.
     stands = all ? [...all.needs, ...all.unsure, ...all.on] : [],
-    shown = all ? [...stands, ...all.done.slice(0, Math.max(0, FEW - stands.length))] : [];
-  if (said.is !== 'unknown' && !shown.length) return null;
+    shown = all ? [...stands, ...together(all.done, shops.all).slice(0, Math.max(0, FEW - stands.length))] : [];
+  if (said.is !== 'unknown' && !shops.lost && !shown.length) return null;
   return (
     <Pane className="people" label="Payments">
       <div className="ttl">
         <h2>Payments</h2>
       </div>
       {said.is === 'unknown' ? <p className="words">Payments unavailable right now.</p> : null}
-      {shown.map((x) => (
-        <PayLine key={x.id} x={x} />
-      ))}
+      {shops.lost ? <p className="words">Shops you paid couldn’t be read. Activity may have them.</p> : null}
+      {shown.map((x) =>
+        isShop(x) ? (
+          <Row
+            key={x.id}
+            face={<Letter of={x.shop} />}
+            name={x.shop}
+            sub={x.says}
+            b={sum(x.amount)}
+            d={dayOf(x.at)}
+            press={() => to(x.where)}
+          />
+        ) : (
+          <PayLine key={x.id} x={x} />
+        ),
+      )}
     </Pane>
   );
 }

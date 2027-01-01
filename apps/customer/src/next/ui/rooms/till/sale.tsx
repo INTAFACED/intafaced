@@ -125,6 +125,36 @@ function Return({
       type(null);
     }
   }, [sent, line.left]);
+  // They said yes to it and it hasn't left: nobody but their wallet can send it, so it stands here until it has gone or its time is over.
+  if (line.toSend) {
+    const { amount: waiting, until, over } = line.toSend,
+      much = money(cash(waiting));
+    return (
+      <>
+        <p role="status">
+          {over
+            ? say('Your refund of {amount} wasn’t sent. You can start it again in a few minutes.', { amount: much })
+            : say('Your refund of {amount} isn’t sent yet. You can send it until {time}.', { amount: much, time: clock(until) })}
+        </p>
+        {over ? null : (
+          <div className="till-return">
+            <Hold
+              off={!!busy || asking}
+              go={() =>
+                void run('send', async () => {
+                  const result = await sales.sendBack(line);
+                  if ('refused' in result) throw new Error(no(result.refused, result.words));
+                })
+              }
+            >
+              {busy ? (doing ? heard(doing, 'One moment…') : say('Checking…')) : say('Hold to send {amount}', { amount: much })}
+            </Hold>
+          </div>
+        )}
+        {bad ? <p role="alert">{bad}</p> : null}
+      </>
+    );
+  }
   if (cmp(line.backComing, '0') > 0 || cmp(line.left, '0') <= 0) return null;
   if (sent === line.left) return <p role="status">{say('Checking the refund…')}</p>;
   return (
@@ -252,6 +282,9 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
             <Return sales={sales} line={line} code={code} asking={morning.is !== 'known' || status.is !== 'known'} />
           ) : (
             <Checking loading={morning.is === 'loading'} />
+          )}
+          {line.final || !line.ownBack ? null : (
+            <p>{say('You can refund this in a few minutes, once the payment is confirmed for good.')}</p>
           )}
         </>
       ) : gone ? (

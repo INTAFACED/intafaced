@@ -24,6 +24,7 @@ import { asksHow, asksTradeCost, inOurWords, asksRealMoney, asksRealPrices } fro
 import {
   asksLeverage,
   asksNoPast,
+  asksAdvice,
   asksPastWithdrawal,
   asksTaxes,
   asksToLeave,
@@ -444,6 +445,9 @@ function whichMoved(plug: Plug, t: string): Asked | null {
 const BRINGS = /^(?:use|copy|import|bring)\b.*\b(?:trades?|positions?|account|0x[0-9a-f]*)\b/i;
 export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Asked | null {
   if (row?.acts?.[0]?.id === 'closed') return null;
+  // Home and the phone have room for the figures beside "nobody knows".
+  const figures = row?.id === 'question' && asksAdvice(inOurWords(text)) ? toldOf(plug, inOurWords(text).trim()) : null;
+  if (figures) return figures;
   if (row?.id === 'question')
     return {
       ...NOTHING,
@@ -468,6 +472,8 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
   // "Can I afford another 1000 on btc" is a trade that isn't made yet: its line asks where it ends, and then says what it leaves.
   const shelf = marketsOf(plug);
   if (row?.thing.is === 'line' && ordinary(text, (w) => shelf.calls.has(w) || shelf.said.has(w))) return null;
+  // "Long btc 1000 and sell half at 70000": the line says that it holds two sides. The price of Bitcoin would stand in place of that.
+  if (row?.thing.is === 'line' && row.off?.startsWith('Two sides:')) return null;
   // "Nvidia and gold" is the list of the two, and not which of them did better.
   if (row?.named) return null;
   const t = inOurWords(text).trim();
