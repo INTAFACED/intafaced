@@ -416,12 +416,16 @@ export function leaveEach(facts: Facts): readonly Pick<UnprotectedCandidate, 'li
  */
 export function nearPast(id: string, room: Dec | null): readonly string[] {
   const first = /^(leave:.+:(?:no|late)-stop)(?::near-[\d.]+)?$/.exec(id)?.[1];
-  return first && room !== null && isDec(room) ? NEAR_STEPS.filter((step) => cmp(room, step) < 0).map((step) => nearId(first, step)) : [];
+  return first && room !== null && isDec(room)
+    ? nearSteps()
+        .filter((step) => cmp(room, step) < 0)
+        .map((step) => nearId(first, step))
+    : [];
 }
 
 /** The steps of a trade that stay put away: until it is well away from liquidation, and as long as nobody knows how far it is. */
 export const nearKept = (line: Line, room: Dec | null): readonly string[] =>
-  room !== null && isDec(room) && cmp(room, NEAR_LIQUIDATION_AGAIN) >= 0 ? [] : NEAR_STEPS.map((step) => nearId(line.id, step));
+  room !== null && isDec(room) && cmp(room, NEAR_LIQUIDATION_AGAIN) >= 0 ? [] : nearSteps().map((step) => nearId(line.id, step));
 
 /**
  * Pure speaker for "Before you go" (`leave`).

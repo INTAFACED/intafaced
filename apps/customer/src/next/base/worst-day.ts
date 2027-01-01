@@ -312,7 +312,7 @@ export interface UnprotectedLineResult {
 }
 
 /** Under 2% the phone rings and the screen doesn't speak again: on public accounts a sentence that late was no clear help. */
-export const NEAR_STEPS: readonly Dec[] = NEAR_LIQUIDATION.slice(0, 2);
+export const nearSteps = (): readonly Dec[] => NEAR_LIQUIDATION.slice(0, 2);
 
 /** What is said once a trade comes near its liquidation after its first sentence was put off. Null: it isn't near, or nobody knows. */
 export function nearLiquidationLine(
@@ -322,7 +322,7 @@ export function nearLiquidationLine(
   },
 ): { readonly words: string; readonly cost: Dec; readonly step: Dec } | null {
   const { coin, side, bareSize, mark, maxLoss, late, room } = input;
-  const step = posDec(room) ? NEAR_STEPS.findLast((one) => cmp(room, one) < 0) : undefined;
+  const step = posDec(room) ? nearSteps().findLast((one) => cmp(room, one) < 0) : undefined;
   if (!step || !posDec(bareSize) || !posDec(mark) || !posDec(maxLoss)) return null;
   const value = mul(bareSize, mark, 'ceil');
   // All that can go there is said, because nobody knows at which price the exchange gets it closed.
