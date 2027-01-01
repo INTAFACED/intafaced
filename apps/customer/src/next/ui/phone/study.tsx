@@ -189,11 +189,12 @@ export function Study({ id, m, name, step, studies, volume, own, spot, at, heigh
   useLayoutEffect(() => stage?.take(tool), [stage, tool]);
   const picked = useSyncExternalStore(stage?.picked.watch ?? NEVER, () => stage?.picked.read() ?? null),
     one = drawings.find((d) => d.id === picked) ?? null;
+  // Its ends stand there only while it is picked.
+  useLayoutEffect(() => stage?.draw(stage.drawings), [stage, picked]);
   // Small again: nothing is in the hand, and a finger scrolls the page.
   useLayoutEffect(() => {
     if (!stage) return;
-    // One press more lies over the first line then.
-    stage.corner = large ? 152 : 116;
+    stage.whole = large;
     stage.repaint();
     if (large) return;
     take(null);
@@ -402,7 +403,7 @@ export function DrawRow({ pen, done }: { pen: Pen; done(): void }): JSX.Element 
     );
   return (
     <div className="st-pen" role="toolbar" aria-label="Draw">
-      <div>
+      <div className="shapes">
         {SHAPES.map((x) => (
           <button
             key={x.shape}

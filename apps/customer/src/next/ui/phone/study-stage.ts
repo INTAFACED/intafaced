@@ -92,7 +92,7 @@ export class PhoneStage extends Stage {
     return true;
   }
   protected override get top(): number {
-    return HEAD + (this.setup?.studies.some((u) => !u.hidden && studyOf(u.id)?.on === 'price') ? 7 : 0);
+    return HEAD + (this.whole ? 14 : 0) + (this.setup?.studies.some((u) => !u.hidden && studyOf(u.id)?.on === 'price') ? 7 : 0);
   }
   protected override listen(): () => void {
     return () => {};
@@ -107,8 +107,8 @@ export class PhoneStage extends Stage {
     return this.scales;
   }
 
-  /** How much of the first line the presses over it take. */
-  corner = TOOLS;
+  /** It has the page to itself: one press more stands over it, and a price at the top is pulled, so it lies clear of them. */
+  whole = false;
 
   // ---------------------------------------------------------------- what is drawn on it
 
@@ -547,7 +547,7 @@ export class PhoneStage extends Stage {
     if (!b || !this.shown.length) return out;
     const small = face(500, 10.5),
       strong = face(560, 10.5),
-      room = this.w - LEFT - (this.reads === null ? this.corner : 8);
+      room = this.w - LEFT - (this.reads === null ? (this.whole ? TOOLS + 36 : TOOLS) : 8);
     if (isHole(b)) return [['No trades here', small, ink.dim, LEFT, 11]];
     const by = (b.c / b.o - 1) * 100,
       way = b.c >= b.o ? ink.up : ink.down,

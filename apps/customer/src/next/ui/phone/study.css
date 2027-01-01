@@ -213,6 +213,14 @@
     overscroll-behavior: contain;
     touch-action: pan-x;
   }
+  /* More of them lie behind the edge, and the last one comes clear of it. */
+  & > .shapes {
+    padding-inline-end: 22px;
+    mask-image: linear-gradient(to left, transparent, #000 28px);
+    &:dir(rtl) {
+      mask-image: linear-gradient(to right, transparent, #000 28px);
+    }
+  }
   & > button {
     border-inline-start: var(--hl) solid rgba(var(--t3), 0.18);
   }
