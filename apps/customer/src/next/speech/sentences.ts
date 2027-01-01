@@ -189,6 +189,12 @@ export const SENTENCES = {
     'Those aren’t the last 6 characters of the address this pays. Don’t pay before the seller has read them to you.':
       'No son los últimos 6 caracteres de la dirección a la que va este pago. No pagues hasta que quien vende te los haya leído.',
     Received: 'Recibido',
+    'This pays your wallet that ends in {six}. Another one is open here.':
+      'Esto se paga a tu billetera que termina en {six}. Acá tenés abierta otra.',
+    'A large sum: your buyer has to type the last 6 characters of your address. Read them out, in person or by phone:':
+      'Es una suma grande: quien te compra tiene que escribir los últimos 6 caracteres de tu dirección. Leéselos, en persona o por teléfono:',
+    'Something small you can hand over now. For something valuable, wait until this says Paid.':
+      'Si es algo chico, ya podés entregarlo. Si es algo valioso, esperá a que diga Pagado.',
     'Not sent yet': 'Todavía sin enviar',
     'You’ve signed it, and your wallet hasn’t sent it. Send it by {time}, or it’s over and nothing is paid.':
       'Ya lo firmaste y tu billetera no lo envió. Envialo antes de las {time}; si no, se termina y no se paga nada.',
@@ -967,6 +973,14 @@ export const REFUSED = {
     'Algo salió mal. Revisá cómo quedó antes de probar de nuevo.',
   ],
   'next.busy': ['Another action is in progress. Wait a moment.', 'Hay otra acción en curso. Esperá un momento.'],
+  'next.swapped': [
+    'This page names another address than the seller gave. Nothing was signed. Ask the seller for a new code.',
+    'Esta página muestra otra dirección que la que dio quien vende. No se firmó nada. Pedile un código nuevo.',
+  ],
+  'next.six': [
+    'Those aren’t the last 6 characters of the address this pays. Don’t pay before the seller has read them to you.',
+    'No son los últimos 6 caracteres de la dirección a la que va este pago. No pagues hasta que quien vende te los haya leído.',
+  ],
   'next.by_card': ['Paid by card. Refund it in Take a payment.', 'Se pagó con tarjeta. Devolvelo desde Cobrar.'],
   'next.differs': [
     'What has to be signed isn’t what you reviewed. Nothing was signed.',

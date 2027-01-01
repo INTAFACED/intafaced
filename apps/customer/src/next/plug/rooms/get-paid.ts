@@ -90,7 +90,7 @@ export interface GetPaidPart {
 
   // ---- whoever gets paid
   /** The address to share. For somebody a leader brings along, with what stands in `Member.invite`. */
-  urlOf(code: string, invite?: string | null): string;
+  urlOf(offer: Pick<Offer, 'code' | 'wallet'>, invite?: string | null): string;
   make(offer: NewOffer): Promise<Done<Offer>>;
   /** A lower price reaches everybody, a higher one only whoever signs from now on. `closed`: nobody new. `ended`: nobody is charged any more. */
   change(
@@ -120,7 +120,8 @@ export interface GetPaidPart {
    */
   buy(
     page: Page,
-    how: { readonly months: number; readonly opened: number } & (
+    /** `six`: what the seller read to them of the address, for a large sum (`asksSix`). */
+    how: { readonly months: number; readonly opened: number; readonly six?: string } & (
       { readonly invite?: undefined } | { readonly invite: string; readonly begins: number }
     ),
   ): Promise<Done<Purchase>>;

@@ -30,6 +30,7 @@ import {} from '../speech/speaks';
 import { SpeechSwitch } from '../speech/switch';
 import { SpeechIs, useSpeech, type Speech } from '../speech/speech';
 import { Pane, Pool } from '../ui/glass/pool';
+import { Six } from '../ui/rooms/pays-to';
 import { ask } from './calls';
 import { Fund, isEnough, Left, TopUp } from './from-exchange';
 import { asksSix, lastSix } from '../get-paid/whose';
@@ -421,20 +422,7 @@ function Buy({
           </div>
         </>
       ) : null}
-      {compares ? (
-        <label className="gp-field">
-          <span>{say('Last 6 characters of the seller’s address')}</span>
-          <input
-            value={six}
-            maxLength={12}
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            onChange={(e) => type(e.target.value)}
-          />
-          <small>{say('This is a large sum. Ask the seller to read them to you, in person or by phone.')}</small>
-        </label>
-      ) : null}
+      {compares ? <Six className="gp-field" value={six} type={type} /> : null}
       <p className="gp-most">
         <b>{most(page, months, speech)}</b>
         {page.every === null

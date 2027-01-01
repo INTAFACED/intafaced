@@ -14,6 +14,8 @@ import { Sign, cash, useKnown } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
 import { isAgain, MAY_BE_UNDONE, undoneSays } from '../../../get-paid/words.ts';
 import { TestMoney } from '../test-money.tsx';
+import { asksSix } from '../../../get-paid/whose.ts';
+import { PaysTo, Six } from '../pays-to.tsx';
 import { Letter, ReceiptNo, afterSays, useOne, useAsked } from '../family.tsx';
 import { Code, Ticket } from './ticket.tsx';
 
@@ -62,12 +64,15 @@ function Receipt({
             ? say('Refund on the way')
             : extra
               ? say('{amount} more came', { amount: money(cash(line.amount)) })
-              : say('Paid')}
+              : say(line.final || byCard ? 'Paid' : 'Received')}
       </h2>
       {(at && !returned && !going) || byCard ? (
         <p>{[at && !returned && !going ? clock(at) : null, byCard ? say('by card') : null].filter(Boolean).join(' · ')}</p>
       ) : null}
       {line.final ? null : <p>{say(MAY_BE_UNDONE)}</p>}
+      {line.final || byCard || buyer || extra ? null : (
+        <p>{say('Something small you can hand over now. For something valuable, wait until this says Paid.')}</p>
+      )}
       {children}
       {extra && !returned && !going ? <p>{say('It didn’t pay for this sale. Give it back.')}</p> : null}
       {line.backAt && cmp(line.back, '0') > 0 ? (
@@ -256,7 +261,7 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
       ) : unread ? (
         <>
           <Unread at={status.at}> {say('It may have been paid since: don’t take it a second time.')}</Unread>
-          {!line && !offer.paid && !expired && offer.state === 'open' ? <Code url={sales.urlOf(code)} /> : null}
+          {!line && !offer.paid && !expired && offer.state === 'open' ? <Code url={sales.urlOf(offer)} /> : null}
         </>
       ) : offer.paid ? (
         <p role="status">{say('Confirming payment…')}</p>
@@ -266,7 +271,8 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
         <>
           <h2 role="status">{say('Waiting for payment')}</h2>
           <p>USDC · {say('Expires at {time}', { time: clock(offer.dueAt) })}</p>
-          <Code url={sales.urlOf(code)} />
+          <Code url={sales.urlOf(offer)} />
+          <PaysTo of={offer} wallet={sales.wallet} />
         </>
       )}
       {!unread && !gone && !line && !offer.paid && (expired || offer.state !== 'open') ? (
@@ -310,7 +316,8 @@ function Pay({
     speech = useSpeech(),
     { say, money, no } = speech,
     doing = useKnown(sales.doing),
-    [sent, send] = useState(false);
+    [sent, send] = useState(false),
+    [six, type] = useState('');
   const offered = useAsked(
     useCallback(() => sales.cards?.offer(page.amount, page.shop ?? 'Shop') ?? Promise.resolve(null), [sales.cards, page.shop, page.amount]),
     15000,
@@ -333,7 +340,8 @@ function Pay({
     of = { card: afterSays(lies('spending'), page.amount, speech), wallet: afterSays(lies('wallet'), page.amount, speech) };
   // Settled once, so that no other way slips under a finger that already holds: a card that goes away is said, never swapped.
   if (!picked && !asking && !reading) pick(card && (!of.card.short || of.wallet.short) ? 'card' : 'wallet');
-  const off = !!busy || again || !picked || of[picked].short || (picked === 'card' && !card);
+  const compares = picked === 'wallet' && asksSix(page),
+    off = !!busy || again || !picked || of[picked].short || (picked === 'card' && !card) || (compares && six.trim().length < 6);
   if (sent) return <p role="status">{say('Checking payment… Don’t pay again.')}</p>;
   return (
     <>
@@ -361,6 +369,7 @@ function Pay({
           </span>
         </button>
       </div>
+      {compares ? <Six className="till-six" value={six} type={type} /> : null}
       <Hold
         off={off}
         go={() =>
@@ -377,7 +386,7 @@ function Pay({
               if (came === 'declined') throw new Error(say('The card was declined. Check the sale before trying another way.'));
             } else {
               // One immutable sale. Use the same intent after a reload, a second phone or a lost answer.
-              const result = await sales.buy(page, { months: 1, opened: until });
+              const result = await sales.buy(page, { months: 1, opened: until, ...(compares ? { six } : {}) });
               if ('refused' in result) throw new Error(no(result.refused, result.words));
             }
             send(true);
@@ -411,7 +420,7 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
   const page = read.value;
   if (page.code !== code || page.kind !== 'sale' || !page.dueAt || !cents(page.amount))
     return (
-      <a className="press" href={sales.urlOf(code)}>
+      <a className="press" href={sales.urlOf({ code })}>
         {say('Review this link in Get paid')}
       </a>
     );

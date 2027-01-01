@@ -86,7 +86,7 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
         }),
       ),
       members: () => live(members),
-      urlOf: (code) => `https://here.test/pay/${code}`,
+      urlOf: ({ code }) => `https://here.test/pay/${code}`,
       page: () => live(opens),
       doing: live(null),
       buy,
