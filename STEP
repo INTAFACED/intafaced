@@ -1,8 +1,8 @@
 const o={};
 const b=async()=>(await page.innerText('body'));
-const btn=page.getByRole('button',{name:'Hold to try it again'});
-const bb=await btn.boundingBox(); await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(14000); await t.snap('link-again');
-o.after=await page.getByRole('dialog').first().innerText().catch(async()=>(await b()).slice(-1500));
-o.seen=page.__seen;
+await page.unroute('**/v1/**'); await page.keyboard.press('Escape');
+await t.go('/money'); await page.waitForTimeout(1500);
+const reqs=[]; page.on('request',r=>{ if(/protect|protocol/i.test(r.url())) reqs.push(r.method()+' '+new URL(r.url()).pathname.replace(/0x[0-9a-f]+/gi,'<a>')) });
+await page.getByText('Set up').first().click(); await page.waitForTimeout(3000); o.url=page.url().replace(/https?:\/\/[^/]+/,''); o.page=(await b()).slice(0,900); await t.snap('protect');
+await page.reload(); await page.waitForTimeout(6000); o.reqs=[...new Set(reqs)];
 return JSON.stringify(o,null,1)
