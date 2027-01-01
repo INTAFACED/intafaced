@@ -1,5 +1,6 @@
-print(await t.out('3677.506294'));
-await page.goto(new URL('/more/limits', page.url()).href);
+print(await t.ask('daily limit'));
+await page.keyboard.press('Enter');
 await page.waitForTimeout(4000);
-print(page.url(), (await page.locator('body').innerText()).slice(0, 900));
+print(page.url());
+print((await page.locator('main, [role=dialog]').allInnerTexts()).join('\n---\n').slice(0, 2500));
 await t.snap('limits');
