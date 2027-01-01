@@ -14057,6 +14057,7 @@ ui/rooms/shop/shop.tsx
   .amount → sub#0:minor | sub#1:paid
   =asked → closed
   =backOf → add#1:cash
+  =came → sub#1:back | sub#1:going
   =inCash → cash ×2
   =paid → cash
   =sound → lost
@@ -14064,7 +14065,7 @@ ui/rooms/shop/shop.tsx
   =unread → lost
   Today() many#0 → paid ×2 | inCash
   Today() map#0 → by
-  Today() show#0 → sub#1:back ×2 | sub#1:cashBack
+  Today() show#0 → sub#1:cashBack
   disabled=<button → most
   onChange=<input → target.value ×3 | target ×3
   pick=<Chips → amount
@@ -15430,7 +15431,7 @@ ui/rooms/shop/cash.tsx → 1 | 1
 ui/rooms/shop/guests.tsx → 0 | 2
 ui/rooms/shop/money.tsx → 1 | 0
 ui/rooms/shop/shop.feature.ts → 0 | 1
-ui/rooms/shop/shop.tsx → 2 | 7
+ui/rooms/shop/shop.tsx → 2 | 8
 ui/rooms/till-sound.tsx → 1 | 0
 ui/rooms/till/again.tsx → 1 | 0
 ui/rooms/till/counter.tsx → 3 | 1
