@@ -2,11 +2,4 @@ const T0=Date.now(); const step=async(n,f)=>{try{print('OK '+((Date.now()-T0)/10
 const B='https://app.local-test.invalid'; const ph=await home('phone'); const lt=await home('laptop'); ph.page.setDefaultTimeout(6000); lt.page.setDefaultTimeout(6000);
 const text=(t)=>t.page.evaluate(()=>document.body.innerText); const open=async(t,r)=>{await t.page.goto(B+r);await kit.settlePage(t.page);};
 const dlg=(t)=>t.page.evaluate(()=>[...document.querySelectorAll('dialog[open],[role=dialog]')].filter((x)=>x.innerText).map((x)=>x.innerText).join(' || '));
-const kept=(t)=>t.page.evaluate(()=>Object.entries({...localStorage}).filter(([k])=>/unsent-orders/.test(k)).map(([,v])=>v).join(' ;; '));
-const f=lt.page.getByRole('form',{name:/^Order for /});const size=f.locator('input').first();const v=async()=>'size '+(await size.inputValue())+' | '+(await f.innerText()).replace(/\n/g,' ').slice(0,420);
-const ready=async()=>{await size.waitFor();await lt.page.waitForTimeout(1800);};
-await step('desk write',async()=>{await open(lt,'/trade/futures');await ready();await size.fill('60');await lt.page.waitForTimeout(400);return (await v())+' ## '+(await kept(lt)).slice(0,200);});
-await step('desk reload',async()=>{await lt.page.reload();await ready();return v();});await lt.snap('desk-reloaded');
-await step('desk send, reload at once',async()=>{const go=f.getByRole('button',{name:/^Review/}).first();await go.click();const r=lt.page.getByRole('dialog').last();const yes=r.getByRole('button',{name:/^(Confirm|Place|Buy|Send)/}).first();await yes.waitFor();await lt.page.waitForTimeout(1200);await yes.click();const at=await kept(lt);await lt.page.reload();await ready();return 'kept right after the press: '+at+' ## after: '+(await v())+' ## kept: '+(await kept(lt));});
-await step('what the account has',async()=>{await open(lt,'/trade/futures');await ready();return (await lt.page.locator('[data-box^="positions"]').first().innerText()).slice(0,300);});await lt.snap('desk-sent');
-await step('phone still has its own',async()=>{await open(ph,'/coin/BTC');return 'phone kept: '+(await kept(ph));});
+for (const t of [lt,ph]) for (const q of ['coins up today','coins up more than 5%','down more than 3% today','top gainers']) await step(t.size+' '+q,async()=>{await open(t,'/home');return (await t.ask(q)).slice(0,420);});
