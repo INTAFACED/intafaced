@@ -6,24 +6,19 @@ on:
 permissions:
   contents: read
 jobs:
-  empty-machine:
+  one-command:
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
       - name: Scripts
         run: git clone -q --depth 1 -b "$GITHUB_REF_NAME" --filter=blob:none --sparse "https://github.com/$GITHUB_REPOSITORY.git" /tmp/r && cd /tmp/r && git sparse-checkout set .rehearsal
-      - name: An empty Ubuntu with one user
+      - name: An empty Ubuntu that only answers over SSH
         run: |
-          docker run -d --name box1 --init --shm-size=2g -v /tmp/r/.rehearsal:/s:ro ubuntu:24.04 sleep infinity
-          docker exec box1 bash -c 'apt-get -qq update && apt-get -qq install -y sudo curl ca-certificates psmisc xz-utils iproute2 procps >/dev/null 2>&1; echo "ubuntu ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/u'
-      - name: Setup
-        run: docker exec -u ubuntu -w /home/ubuntu -e HOME=/home/ubuntu -e USER=ubuntu box1 bash /s/setup.sh 2>&1 | tail -25
-      - name: App
-        run: docker exec -u ubuntu -w /home/ubuntu -e HOME=/home/ubuntu -e USER=ubuntu box1 bash /s/app.sh
-      - name: Logs when it failed
-        if: failure()
-        run: docker exec box1 bash -c 'for f in install stack gates seed; do echo "== $f"; tail -40 /home/ubuntu/$f.log; done' || true
-      - name: The app answers
-        run: docker exec -u ubuntu -w /home/ubuntu -e HOME=/home/ubuntu box1 bash /s/app-check.sh
-      - name: A test visitor signs up and trades
-        run: docker exec -u ubuntu -w /home/ubuntu -e HOME=/home/ubuntu -e USER=ubuntu box1 bash /s/walk.sh
+          ssh-keygen -q -t ed25519 -N '' -f /tmp/k
+          docker run -d --name box1 --init --shm-size=2g -p 127.0.0.1:2222:22 ubuntu:24.04 sleep infinity
+          docker exec box1 bash -c 'apt-get -qq update && apt-get -qq install -y sudo curl ca-certificates psmisc xz-utils iproute2 procps openssh-server >/dev/null 2>&1; echo "ubuntu ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/u; mkdir -p /run/sshd /home/ubuntu/.ssh; /usr/sbin/sshd'
+          docker cp /tmp/k.pub box1:/home/ubuntu/.ssh/authorized_keys; docker exec box1 chown -R ubuntu:ubuntu /home/ubuntu/.ssh
+      - name: The one command, twice
+        run: |
+          cd /tmp/r/.rehearsal; export ONLY=127.0.0.1 SSH_PORT=2222 KEY=/tmp/k NO_TIMER=1
+          bash go.sh; echo "=== again"; NO_GEEKBENCH=1 bash go.sh
