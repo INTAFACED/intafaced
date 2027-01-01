@@ -11,6 +11,7 @@ import {
   numbersIn,
   openToTrade,
   positionsShown,
+  readyToTrade,
   review,
   send,
   theTrade,
@@ -190,6 +191,8 @@ test('J-derivatives-03 #4 only the filled part gets a stop and target, and neith
 
   // Catches: a take profit for only a part pushing Close off the table at 1440 × 900 (#22456).
   await fillTicket(page, { market, side: 'short', size: '0.1234', stop: '3100', target: '2900' });
+  // The way in by address above was a new page, which has to be allowed to trade once more.
+  await readyToTrade(page);
   await confirm(theTrade(page), ['0.1234', '3100', '2900']);
   await windowsAway(page);
   await expect(mine.getByRole('button', { name: 'Edit ETH exits', exact: true })).toContainText('Partial · 0.1234', wait);
