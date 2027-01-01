@@ -3909,11 +3909,19 @@ describe('what is lent out and borrowed at the exchange', () => {
 
   // Catches: $1,500 for $1,000 for as long as the balances take, where the account's own worth came first.
   it('takes the account’s own worth for no total while the loans or the balances aren’t read', async () => {
-    const { lending, total } = await lender('1500', [line('USDC', '1500', '0', '500')]);
-    w.readings.get('b:0xann')!.set({ data: null, failure: null, at: 0 });
+    // the page has only just opened: once the balances were read, the last of them stand
+    account('0xann', 'ann', '1500');
+    w.answers.set('b:0xann', { data: null, failure: null, at: 0 });
+    w.answers.set(LENDING, read([line('USDC', '1500', '0', '500')]));
+    const [money, { totalOf }] = [await load('./index'), await load('../../base/total')];
+    onTestFinished(money.ownAccount.watch(() => undefined));
+    const total = () => {
+      const own = money.ownAccount.read();
+      return 'value' in own ? totalOf(own.value) : own.is;
+    };
     expect(total()).toBeNull();
     // who never lent or borrowed has it at once
-    lending(read(null));
+    w.readings.get(LENDING)!.set(read(null));
     expect(total()).toBe('1500');
   });
 

@@ -1559,7 +1559,7 @@ live/money/have.ts
   .value → amount
   =apart → asset | amount
   =aside → forCoins
-  =coins → asset | coins.value
+  =coins → value
   =dollars → sub#0:asset | add#0:apart | add#1:lent | add#1:owed
   =held → amount
   =incomplete → asset
