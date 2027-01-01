@@ -10,6 +10,7 @@ export const LOW = 10_000_000n;
 /** Nobody stands at a till for longer. What was set aside by then is free again. */
 const KEEPS = 3 * MINUTE;
 export const dayOf = (at) => Math.floor((at + JAKARTA) / DAY);
+export const dateOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);
 /** 1 January 1970 was a Thursday. */
 const isBankDay = (day) => ![0, 6].includes((day + 4) % 7);
 

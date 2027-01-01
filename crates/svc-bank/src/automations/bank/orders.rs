@@ -522,8 +522,12 @@ impl Order {
         bank: &Bank,
         load: &impl Fn() -> Result<Order, Refusal>,
     ) -> Result<Json, Refusal> {
-        let query = |op: &str| Json::obj([("op", Json::str(op)), ("ref", Json::str(&self.id))]);
-        let answer = bank.ask(query("lookup"))?;
+        let (head, day) = self.before_it_went(d)?;
+        let mut query = Json::obj([("op", Json::str("lookup")), ("ref", Json::str(&self.id))]);
+        if let (Some(day), Json::Object(fields)) = (day, &mut query) {
+            fields.push(("day".to_owned(), Json::str(day)));
+        }
+        let answer = bank.ask(query)?;
         // Bind a reference before its first submission. A replacement book
         // cannot confirm, cancel or submit an existing instruction.
         let book = field(&answer, "bookId")?;
@@ -576,7 +580,7 @@ impl Order {
             })?;
         }
         if self.stage == "cancelling" {
-            return self.confirm_stop(d, bank, &answer);
+            return self.confirm_stop(d, bank, &answer, head);
         }
         let mut request = Json::obj([
             ("op", Json::str("submit")),
@@ -612,9 +616,9 @@ impl Order {
             )
             .map_err(|e| pg(&e))
         })?;
-        // A shop's partner takes one number once. Where it has lost nothing since and doesn't know this one, the request never arrived:
-        // the same number goes again, and a first one that is still on its way changes nothing.
-        if first != 1 && !self.never_arrived(d, &answer)? {
+        // Where a shop's partner takes one number once, for ever, has lost nothing since and doesn't know this one, the request never
+        // arrived: the same number goes again, and a first one that is still on its way changes nothing.
+        if first != 1 && !never_arrived(&answer, head)? {
             return Ok(Json::obj([("state", Json::str("review"))]));
         }
         let said = bank.ask(request);
@@ -623,23 +627,28 @@ impl Order {
         }
         said
     }
-    fn never_arrived(&self, d: &Deps<'_>, answer: &Json) -> Result<bool, Refusal> {
+    /// How many payments the partner had then, and its own day. Nothing of a payment that isn't at a till, or hasn't gone yet.
+    fn before_it_went(&self, d: &Deps<'_>) -> Result<(Option<i64>, Option<String>), Refusal> {
         if self.code.is_none() {
-            return Ok(false);
+            return Ok((None, None));
         }
-        let head = with(d.store(), |c| {
+        with(d.store(), |c| {
             c.query_opt(
-                "SELECT head FROM bank.shop_payments WHERE plan=$1::text::uuid",
+                "SELECT head,sent_day FROM bank.shop_payments WHERE plan=$1::text::uuid",
                 &[&self.plan],
             )
-            .map(|row| row.and_then(|r| r.get::<_, Option<i64>>(0)))
+            .map(|row| row.map_or((None, None), |r| (r.get(0), r.get(1))))
             .map_err(|e| pg(&e))
-        })?;
-        let has = super::rail::whole(answer, "orders")?;
-        Ok(field(answer, "state")? == "missing" && head.is_some_and(|head| has >= head))
+        })
     }
 
-    fn confirm_stop(&self, d: &Deps<'_>, bank: &Bank, answer: &Json) -> Result<Json, Refusal> {
+    fn confirm_stop(
+        &self,
+        d: &Deps<'_>,
+        bank: &Bank,
+        answer: &Json,
+        head: Option<i64>,
+    ) -> Result<Json, Refusal> {
         let book = field(answer, "bookId")?;
         // Stopping an unsent payment is repeatable. Only a submission can
         // consume the attempt, and a stopped row cannot start one.
@@ -650,7 +659,7 @@ impl Order {
                 .map(|row| row.is_some_and(|r| r.get(0)))
                 .map_err(|e| pg(&e))
         })?;
-        if !unsent && !self.never_arrived(d, answer)? {
+        if !unsent && !never_arrived(answer, head)? {
             return Ok(Json::obj([("state", Json::str("review"))]));
         }
         let cancel = Json::obj([
@@ -749,6 +758,16 @@ impl Order {
         }
         self.save(d, next)
     }
+}
+
+/// `head`: how many payments the partner had before this one was sent.
+fn never_arrived(answer: &Json, head: Option<i64>) -> Result<bool, Refusal> {
+    let Some(head) = head else {
+        return Ok(false);
+    };
+    Ok(super::wire::once_for_ever(answer)
+        && field(answer, "state")? == "missing"
+        && super::rail::whole(answer, "orders")? >= head)
 }
 
 pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {

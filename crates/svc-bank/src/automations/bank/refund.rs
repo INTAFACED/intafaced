@@ -169,11 +169,36 @@ impl Bank {
         paid: &str,
         minor: i64,
     ) -> Result<Option<i64>, Refusal> {
-        let mut said = self.ask(Json::obj([
+        let day = with(d.store(), |c| {
+            c.query_one(
+                "SELECT asked_day FROM bank.shop_refunds WHERE ref=$1::text::uuid",
+                &[&number],
+            )
+            .map(|r| r.get::<_, Option<String>>(0))
+            .map_err(|e| pg(&e))
+        })?;
+        let asked = day.is_some();
+        let mut query = Json::obj([
             ("op", Json::str("refund_lookup")),
             ("ref", Json::str(number)),
-        ]))?;
+        ]);
+        if let (Some(day), Json::Object(fields)) = (day, &mut query) {
+            fields.push(("day".to_owned(), Json::str(day)));
+        }
+        let mut said = self.ask(query)?;
         if field(&said, "state")? == "missing" {
+            // Without an answer to the first one, only a partner that takes a number once and for ever is asked again.
+            if asked && !super::wire::once_for_ever(&said) {
+                return Err(unavailable());
+            }
+            let today = field(&said, "day")?;
+            with(d.store(), |c| {
+                c.execute(
+                    "UPDATE bank.shop_refunds SET asked_day=COALESCE(asked_day,$2) WHERE ref=$1::text::uuid",
+                    &[&number, &today],
+                )
+                .map_err(|e| pg(&e))
+            })?;
             let owner = with(d.store(), |c| {
                 c.query_one(
                     "SELECT owner::text FROM bank.till_shops WHERE user_id=$1",
