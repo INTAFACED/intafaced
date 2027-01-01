@@ -514,11 +514,12 @@ export class Watch {
     // A missed card read leaves its instruction in the outbox. It must not delay a refund.
     const changes = await cardChanges(app, head).catch(() => {
       app.log.warn('Card changes could not be read. Trying again next round.');
-      return [];
+      return null;
     });
-    for (const { row, call, steps } of changes) {
-      await this.submit(relayer, call, { ...steps, still, place: () => placeIn(row, call), raise: holdsUp(row) });
-    }
+    if (changes)
+      for (const { row, call, steps } of changes) {
+        await this.submit(relayer, call, { ...steps, still, place: () => placeIn(row, call), raise: holdsUp(row) });
+      }
     const spends = await sql<SpendRow[]>`
       SELECT * FROM spends WHERE outcome IS NULL AND ${needsStep(sql, head)} AND (${due} OR ${isFirst}) ORDER BY ${isFirst} DESC, signed_at LIMIT 50`;
     for (const s of spends.filter(isFixed)) {
