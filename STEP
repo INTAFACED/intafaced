@@ -1,8 +1,0 @@
-await globalThis.vis?.context().close();
-await page.setViewportSize({ width: 5120, height: 1440 });
-const o = new URL(page.url()).origin;
-await page.goto(o + '/trade/futures', { waitUntil: 'load' });
-await page.waitForTimeout(10000);
-await t.snap('signedin-5120');
-const txt = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-return page.url() + '\nlate=' + (txt.match(/candles are late/gi)||[]).length + '\nKEYS ' + await page.evaluate(() => Object.keys(localStorage).join(', ')) + '\n' + txt.slice(0,600) + '\nBUTTONS ' + (await page.getByRole('button').allInnerTexts()).slice(0,60).join(' ; ');
