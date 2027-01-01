@@ -83,6 +83,8 @@ export const offerSchema = z.object({
   dueAt: instantSchema.nullable(),
   /** Of what is paid only once: whether it is. */
   paid: z.boolean(),
+  /** Their wallet has signed it. */
+  signed: z.boolean().optional(),
   /** People who are in now, or who paid once. */
   members: z.number().int(),
   got: sumSchema,
@@ -153,6 +155,10 @@ export const pageSchema = z.object({
   /** Why nothing can be bought now. Null: it can. `busy`: somebody has signed to pay it, and it hasn't come yet. */
   shut: z.enum(['closed', 'ended', 'paid', 'busy', 'overdue', 'door', 'service']).nullable(),
   network: networkSchema,
+  /** `buyer`: whoever pays without an account sends it from their own wallet, and pays the network's fee. Otherwise we do both. */
+  sends: z.enum(['us', 'buyer']).optional(),
+  /** What the seller's wallet signed about this page (`offerData`). Null: nothing. */
+  signed: signatureSchema.nullable().optional(),
   /** Whoever has no wallet can try it with one that this page makes. Only where the money isn't real. */
   practice: z.boolean(),
 });
@@ -182,7 +188,7 @@ export const paymentStateSchema = z.enum([
   'unclear',
 ]);
 export type PaymentState = z.infer<typeof paymentStateSchema>;
-/** `seat`: until they are in. `door`: the doorman can't work. `left`: they went out of the group themselves. `price`: it costs less now. `money`: the wallet is short. `paused`: nobody can say right now whether the account of whoever pays is frozen, or whether its wallet can promise it. `sent`: it was on its way when they said stop, so it can still arrive. `ours`: we couldn't take it in time, so that time costs nothing. `stray`: it came without a yes here, so it bought nothing and the seller can give it back. `funds`: it goes once the money has come to its address. `frozen`: it fell due while the account of whoever pays was frozen, so it never goes by itself any more. With `to_sign` they can still pay it by a new yes. */
+/** `seat`: until they are in. `door`: the doorman can't work. `left`: they went out of the group themselves. `price`: it costs less now. `money`: the wallet is short. `paused`: nobody can say right now whether the account of whoever pays is frozen, or whether its wallet can promise it. `sent`: it was on its way when they said stop, so it can still arrive. `ours`: we couldn't take it in time, so that time costs nothing. `stray`: it came without a yes here, so it bought nothing and the seller can give it back. `funds`: it goes once the money has come to its address. `frozen`: it fell due while the account of whoever pays was frozen, so it never goes by itself any more. With `to_sign` they can still pay it by a new yes. `yours`: signed, and it goes once their own wallet sends it. */
 export const whySchema = z.enum([
   'seat',
   'door',
@@ -197,6 +203,7 @@ export const whySchema = z.enum([
   'stray',
   'funds',
   'frozen',
+  'yours',
 ]);
 export type Why = z.infer<typeof whySchema>;
 /** What it was paid with. A card has no wallet and no transaction: whoever keeps the cards says what became of it. */
@@ -311,8 +318,8 @@ export const purchaseSchema = z.object({
   payments: z.array(paymentSchema),
   /** Null: it is paid from a wallet or by card, or nobody has shown yet that the wallet is theirs. */
   address: ownAddressSchema.nullable(),
-  /** `door`: another account of theirs in the chat gets a new door. */
-  can: z.array(z.enum(['sign', 'stop', 'renew', 'stay', 'door'])),
+  /** `door`: another account of theirs in the chat gets a new door. `send`: their own wallet can send it now. */
+  can: z.array(z.enum(['sign', 'stop', 'renew', 'stay', 'door', 'send'])),
   createdAt: instantSchema,
 });
 export type Purchase = z.infer<typeof purchaseSchema>;
@@ -379,6 +386,47 @@ export const tradingData = (it: { wallet: string; leader: string; at: number; ne
     at: String(it.at),
   },
 });
+/** What a seller's wallet signs about something they sell, so that a page can check where the money goes, how much it is and for what. It moves nothing. */
+export const offerData = (it: {
+  wallet: string;
+  code: string;
+  title: string;
+  amount: string;
+  network: Pick<Page['network'], 'chainId' | 'token'>;
+}): ToSign['typedData'] => ({
+  domain: { name: 'INTAFACED Get paid', version: '1', chainId: it.network.chainId, verifyingContract: it.network.token },
+  types: {
+    EIP712Domain: [
+      { name: 'name', type: 'string' },
+      { name: 'version', type: 'string' },
+      { name: 'chainId', type: 'uint256' },
+      { name: 'verifyingContract', type: 'address' },
+    ],
+    AskForMoney: [
+      { name: 'what', type: 'string' },
+      { name: 'wallet', type: 'address' },
+      { name: 'link', type: 'string' },
+      { name: 'title', type: 'string' },
+      { name: 'amount', type: 'string' },
+    ],
+  },
+  primaryType: 'AskForMoney',
+  message: {
+    what: 'I ask for this amount by this link, to this wallet. This moves no money.',
+    wallet: it.wallet.toLowerCase(),
+    link: it.code,
+    title: it.title,
+    amount: it.amount,
+  },
+});
+/** What a wallet hands to the token itself: the payment that it has signed, and nothing else. */
+export const toSendSchema = z.object({
+  payment: idSchema,
+  chainId: z.number().int(),
+  to: addressSchema,
+  data: z.string().regex(/^0x[0-9a-fA-F]+$/),
+});
+export type ToSend = z.infer<typeof toSendSchema>;
 export const wordsSchema = z.object({ toSign: z.array(toSignSchema) });
 /** Whoever signs the next months before the last ones are over holds both, and takes back or signs anew all of them at once. */
 export const signaturesSchema = z

@@ -19,7 +19,8 @@ import { Plate, Small } from '../card/metal.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { Bring, useSource } from './bring.tsx';
 import { Camera } from './camera.tsx';
-import { shopSays, splitSays, billSays, codeSays, canBePaid, cantPay, isSent, meantBy, opensAs, useBill, type Meant } from './state.ts';
+import { FromCode, isPaidHere } from './abroad.tsx';
+import { shopSays, splitSays, billSays, canBePaid, cantPay, isSent, meantBy, opensAs, useBill, type Meant } from './state.ts';
 
 /** What a press in this room can begin. */
 export interface Begins {
@@ -177,7 +178,7 @@ export function Line({
     type = (next: string): void => {
       const is = meantBy(next, engine);
       // So does a shop's code: its price and who it pays are read next.
-      const shop = is.is === 'shop' && is.code?.scheme === 'QRIS';
+      const shop = is.is === 'shop' && isPaidHere(is.code);
       put(is.is === 'bill' || is.is === 'invoice' || shop ? '' : next);
       if (is.is === 'bill') begins.bill(is.id);
       if (is.is === 'invoice') begins.invoice(is.text);
@@ -304,24 +305,7 @@ export function Line({
               Wallet address. Transfers can’t be reversed.
             </Go>
           ) : null}
-          {meant.is === 'shop' ? (
-            <div className="py-says-code">
-              {meant.code && codeSays(meant.code).length ? (
-                <>
-                  <b>From the code · Not verified</b>
-                  <dl>
-                    {codeSays(meant.code).map(([name, is]) => (
-                      <div key={name}>
-                        <dt>{name}</dt>
-                        <dd>{is}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </>
-              ) : null}
-              <p className="rk-note">We can’t verify this merchant or pay this code yet.</p>
-            </div>
-          ) : null}
+          {meant.is === 'shop' ? <FromCode code={meant.code}>We can’t verify this merchant or pay this code yet.</FromCode> : null}
           {meant.is === 'sale' ? (
             <Go press={() => done(() => sale(meant.code))} face={mark('link')} title="Open checkout">
               See the item and price before you pay
@@ -385,7 +369,18 @@ export const Examples = ({ press }: { press?: (line: string) => void }): JSX.Ele
     })}
   </div>
 );
-export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart['bank']; invoice: (id: string) => void }): JSX.Element {
+export function Ways({
+  begins,
+  engine: {
+    bank,
+    abroad: { codes },
+  },
+  invoice,
+}: {
+  begins: Begins;
+  engine: Pick<PayPart, 'bank' | 'abroad'>;
+  invoice: (id: string) => void;
+}): JSX.Element {
   const invoices = useAsked(
     useCallback(() => bank.home(), [bank]),
     8000,
@@ -396,6 +391,10 @@ export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart[
     useCallback(() => bank.shopsOpen(), [bank]),
     null,
   ).is;
+  const abroad = !!useAsked(
+    useCallback(() => codes(), [codes]),
+    null,
+  ).is?.length;
   const plug = usePlug(),
     frozen = useFrozen(plug),
     links = useKnown(plug.pay?.now)?.links,
@@ -446,7 +445,8 @@ export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart[
       ) : null}
       {shops !== undefined && !home?.unavailable ? (
         <Go press={() => begins.shop(null)} face={mark('wallet')} title="Scan a shop’s code">
-          QRIS in Indonesia. You pay in dollars, the shop gets rupiah.
+          {abroad ? 'Indonesia, Singapore, Thailand, Malaysia, Brazil and India. ' : 'QRIS in Indonesia. '}You pay in dollars, the shop gets{' '}
+          {abroad ? 'its own money' : 'rupiah'}.
         </Go>
       ) : null}
       {hasTill && leave ? (

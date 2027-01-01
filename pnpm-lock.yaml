@@ -1554,6 +1554,9 @@ importers:
       '@intafaced/personal-pay-contract':
         specifier: workspace:*
         version: link:../../packages/personal-pay-contract
+      '@intafaced/real-money-lock':
+        specifier: workspace:*
+        version: link:../../packages/real-money-lock
       '@intafaced/trader-record-contract':
         specifier: workspace:*
         version: link:../../packages/trader-record-contract
@@ -2098,6 +2101,9 @@ importers:
       '@intafaced/personal-pay-vault':
         specifier: workspace:*
         version: link:../../packages/personal-pay-vault
+      '@intafaced/rail-kit':
+        specifier: workspace:*
+        version: link:../../packages/rail-kit
       fastify:
         specifier: ^5.12.10
         version: 5.12.10

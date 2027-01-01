@@ -3,12 +3,13 @@ import { procedureSchemaFiles } from '@intafaced/contracts/procedure';
 import * as examples from './examples.js';
 import { PERSONAL_PAY_PROCEDURES } from './procedure-registry.js';
 import * as procedures from './procedures.js';
+import * as abroad from './abroad.js';
 import * as spends from './spends.js';
 import { billSchema, linkSchema, lookupSchema, overviewSchema, paymentStateSchema, repeatSchema, toSignSchema } from './schemas.js';
 import { splitBill, splitEqually } from './split.js';
 
 it('every call is on the list, is somebody’s, and can be written down for another language', () => {
-  const ofSpends = Object.keys(spends).filter((name) => /^SPENDS?_/.test(name));
+  const ofSpends = [...Object.keys(spends), ...Object.keys(abroad)].filter((name) => /^(?:SPENDS?|ABROAD)_/.test(name));
   expect(PERSONAL_PAY_PROCEDURES).toHaveLength(Object.keys(procedures).length + ofSpends.length);
   // What our own services may ask lies apart from what somebody signed in can, and each names who.
   for (const p of PERSONAL_PAY_PROCEDURES)
