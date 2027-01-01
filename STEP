@@ -1,0 +1,25 @@
+Object.assign(kit.SIZES, { w5120: { viewport: { width: 5120, height: 1440 } }, w3440: { viewport: { width: 3440, height: 1440 } }, l1710: { viewport: { width: 1710, height: 980 } } });
+const looks = async (p) => {
+  await p.locator('.summit .box').first().waitFor({ timeout: 60000 });
+  await p.waitForTimeout(6000);
+  return p.evaluate(() => {
+    const all = [...document.querySelectorAll('.summit .box:not([hidden])')].filter((b) => b.offsetWidth).map((b) => b.dataset.box);
+    return { panels: all.length, charts: all.filter((x) => /^chart/.test(x)).length, depth: all.some((x) => /^depth/.test(x)), flow: all.some((x) => /^flow/.test(x)), scanner: all.some((x) => /^scanner/.test(x)),
+      on: [...document.querySelectorAll('.topbar [aria-pressed=true], .topbar [aria-current], .topbar .active, .topbar [aria-selected=true]')].map((x) => x.textContent.trim()).join('|'), wide: innerWidth, path: location.pathname + location.search };
+  });
+};
+const SIZE = 'w5120';
+const ways = {
+  skip: async (p) => { await p.goto(kit.PUBLIC + '/trade/futures'); await p.getByRole('button', { name: 'Skip', exact: true }).first().click({ timeout: 60000 }); await p.waitForTimeout(4000); },
+  market: (p) => p.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'),
+  landing: (p) => p.goto(kit.PUBLIC + '/trade/futures?from=film&layout=pro&place=positions'),
+};
+for (const [name, way] of Object.entries(ways)) {
+  const o = await kit.openTester({ size: SIZE });
+  try {
+    await way(o.page);
+    print(SIZE, name, JSON.stringify(await looks(o.page)), await o.snap(name));
+    if (name === 'skip') { await o.page.reload(); print(SIZE, 'skip, reloaded', JSON.stringify(await looks(o.page))); }
+  } catch (e) { print(SIZE, name, 'FAILED', String(e).slice(0, 300), await o.snap(name + '-failed').catch(String)); }
+  await o.ctx.close().catch(() => {});
+}
