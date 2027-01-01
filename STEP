@@ -13,7 +13,4 @@ const left = async (p, name) => {
   const big = all.filter((a) => !all.some((b) => b !== a && b.includes(a)));
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
-const ph = globalThis.esp, p = ph.page, names = globalThis.esnames;
-await eshold(p.getByRole('button', { name: /^Mantén pulsado para cerrar/ }).last()); await p.waitForTimeout(4000); await ph.snap('closed'); await left(p, 'phone closed'); print((await names()).slice(-8));
-await p.goto('https://app.local-test.invalid/money/activity'); await ph.settle(); await p.waitForTimeout(1500); await ph.snap('activity-after'); await left(p, 'phone activity after');
-await p.goto('https://app.local-test.invalid/home'); await ph.settle(); await p.waitForTimeout(1500); await ph.snap('home-after'); await left(p, 'phone home after');
+await t.page.goto('https://desks.local-test.invalid/'); await t.page.waitForTimeout(2500); await t.snap('desks'); print(await t.page.evaluate(() => [location.href, document.title, document.body.innerText.slice(0, 1500), ...[...document.querySelectorAll('button,a,input')].map((e) => `${e.tagName}:${e.getAttribute('aria-label') || e.placeholder || e.textContent.trim().slice(0, 50)}`)]));
