@@ -7,7 +7,8 @@ export const accountAmount = (a: Account | null, field: 'equity' | 'withdrawable
   !a || (field === 'withdrawable' && a.unread?.includes(field)) ? null : (a[field] ?? null);
 
 /** What an account shows as its total. Null: the exchange gave no such figure, and what it gave is a part of it, so nobody may read it as the whole. */
-export const totalOf = (a: Account): Dec | null => a.everything ?? (a.forCoins && a.inTrading === null ? null : accountAmount(a, 'equity'));
+export const totalOf = (a: Account): Dec | null =>
+  a.everything ?? (a.lends ? (a.inTrading ?? null) : a.forCoins && a.inTrading === null ? null : accountAmount(a, 'equity'));
 /** All that lies in the trading account, where a change of the `place` ends. Null: not known. */
 export const placeOf = (a: Account): Dec | null => (a.inTrading === undefined ? accountAmount(a, 'equity') : a.inTrading);
 /** What that total is made of. While a copied account stands, what they have themselves lies beside it, and is in no sum and no share. */

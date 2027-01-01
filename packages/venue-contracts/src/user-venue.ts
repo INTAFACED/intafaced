@@ -1247,6 +1247,8 @@ export interface UserVenueOwnMove {
   readonly accountFee?: Amount;
   /** What it added to the debt that the balances name (`owed`), or took off it, below zero, in the asset that is owed. */
   readonly debt?: Amount;
+  /** Of what was lent or borrowed (`lending`, `loan`): what of `amount` is interest. The rest stayed theirs, or was owed before as after. */
+  readonly interest?: Amount;
 }
 
 /** A coin that can stand behind a loan. */
@@ -1283,6 +1285,21 @@ export interface UserVenueLoan {
    * where that is, while a single coin stands behind it. Null inside: a price isn't known. Null: nothing is owed.
    */
   readonly sells: { readonly fall: Amount | null; readonly price: Amount | null } | null;
+}
+
+/**
+ * One coin of an account that lends out at the venue or borrowed there. All of it is of one moment, because the venue tells what lies in an account and
+ * what it lends and owes in two answers: theirs is `total` and `lentOut` less `owed`.
+ */
+export interface UserVenueLentCoin {
+  readonly asset: string;
+  /** What lies in the account. What was borrowed lies in it, and what is lent out doesn't. */
+  readonly total: Amount;
+  /** What is lent out, and what is owed, each with its interest until now. */
+  readonly lentOut: Amount;
+  readonly owed: Amount;
+  /** What of the two is interest that no move has told yet: below zero where the debt costs more than the lending brings. */
+  readonly interest: Amount;
 }
 
 export function venueDepositRef(chainId: number, txHash: string, logIndex: number): string {
@@ -2057,6 +2074,11 @@ export interface UserVenue {
   positionMode?(account: UserVenueAccount, symbol: string): Promise<AsOf<VenuePositionMode>>;
   vaults?(): Promise<AsOf<readonly UserVenueVault[]>>;
   vaultHoldings?(account: UserVenueAccount): Promise<AsOf<UserVenueVaultHoldings>>;
+  /**
+   * Every coin of an account that ever lent or borrowed here. Null: it never did, or its balances count both already. Where the two answers can't be brought
+   * to one moment it is refused, and never told without one of them.
+   */
+  lentAndOwed?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueLentCoin[] | null>>;
   staking?(): Promise<AsOf<UserVenueStaking>>;
   stakingAccount?(account: UserVenueAccount): Promise<AsOf<UserVenueStakingAccount>>;
 

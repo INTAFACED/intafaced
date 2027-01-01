@@ -206,6 +206,7 @@ function exchange() {
       });
       return as({ range: query.range, asset: 'USDC', accountValue: line(now.equity), pnl: line('1') });
     }
+    if (path === '/venue/lending') return as(null);
     if (path === '/venue/orders/history') return { venueId: 'v', account: stands, asOf: iso(), orders: [], next: null };
     const lists = ['orders/open', 'funding-payments', 'arrivals', 'departures', 'own-moves', 'deposits', 'withdrawals'];
     return lists.some((one) => path === `/venue/${one}`) ? as([]) : null;

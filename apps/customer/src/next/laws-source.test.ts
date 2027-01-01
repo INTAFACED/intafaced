@@ -1559,8 +1559,8 @@ live/money/have.ts
   .value → amount
   =apart → asset | amount
   =aside → forCoins
-  =coins → asset | coins.value
-  =dollars → sub#0:asset | sub#1:apart | add#1:owed
+  =coins → value
+  =dollars → sub#0:asset | add#0:apart | add#1:lent | add#1:owed
   =held → amount
   =incomplete → asset
   =keeper → exchange
@@ -1937,7 +1937,7 @@ live/money/then.ts
   =early → made.size | made
   =empty → value
   =ends → value
-  =equity → add#0:gross | add#1:owes
+  =equity → add#0:gross | add#1:value
   =explained → value.moved | value ×4
   =fees → value
   =first → value ×2
@@ -2010,7 +2010,7 @@ live/money/unlisted.ts
   .next-withdrawals → withdrawals
   .worth → value
   =amount → amount
-  =dollars → amount
+  =dollars → sub#0:amount | sub#1:value.interest | sub#1:value
   =each → value | amount
   =here → value
   =inOpen → value | unrealisedPnl
