@@ -1,6 +1,6 @@
-t = await open('phone'); page = t.page;
-await page.getByRole('button', { name: 'Cancel bill' }).click(); await page.waitForTimeout(3000);
-await t.snap('p-cancel-review');
-const yes = page.getByRole('button', { name: /^(Confirm|Yes|Cancel it|Cancel bill)/ }).last(); if (await yes.isVisible()) { await yes.click(); await page.waitForTimeout(5000); }
-await t.snap('p-cancel-done');
-const b = await page.locator('body').innerText(); const i = b.indexOf('Comes in'); print(b.slice(0,400).replace(/\n+/g,' | ')); print(b.slice(i, i+500).replace(/\n+/g,' | '));
+await page.goto(page.url()); await page.waitForTimeout(6000);
+await t.go('/money'); await page.waitForTimeout(2000);
+await page.getByRole('button', { name: 'Savings' }).click(); await page.waitForTimeout(6000);
+await t.snap('savings-offer');
+const b = await page.locator('body').innerText(); const i = b.indexOf('Earn interest'); print(b.slice(i, i+600));
+print(await page.locator('input:visible').evaluateAll(els=>els.map(e=>e.value).filter(Boolean)));
