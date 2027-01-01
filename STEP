@@ -1,1 +1,1 @@
-return JSON.stringify({ t: Object.keys(t), who: t.who ? Object.keys(t.who) : null, kitHasHome: typeof kit.comeIn });
+return JSON.stringify({ user: typeof t.user === 'object' && t.user ? Object.keys(t.user) : typeof t.user, keep: typeof t.keep });
