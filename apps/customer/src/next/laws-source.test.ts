@@ -11955,9 +11955,9 @@ ui/rooms/shop/arrivals.ts
 ui/rooms/shop/book.tsx
   =diff → ours | theirs
   =refund → ours | theirs
+  Day #, closed# Since you last closed Not closed yet → net
   Day · , → net
   Fee → fee
-  Since you last closed Not closed yet → net
   …Fee → gross
 ui/rooms/shop/shop.tsx
   # given back → refunded
