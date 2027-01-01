@@ -53,12 +53,27 @@ it('the same owner-signed card comes back once, stops in an account freeze and c
   expect(await w.no(other, WALLET_CARD_CHANGE, { body })).toBe('400 personal_pay.signature_wrong');
   expect(await w.no(me, WALLET_CARD_CHANGE, { body: { ...body, perDay: '9' } })).toBe('400 personal_pay.signature_wrong');
   await Promise.all([1, 2].map(() => w.ok(me, WALLET_CARD_CHANGE, { body })));
-  const made = await finish('1');
+  // No chain.finish here. A freshly issued card can be stopped before its block is final.
+  const made = await until(
+    'the newest card',
+    async () => {
+      await w.rounds();
+      return read();
+    },
+    { good: (v) => !v.pending && v.current?.version === '1' },
+  );
   expect(made.current).toMatchObject({ perPayment: '5.000001', perDay: '8', frozen: false, spent: '0' });
   expect((await w.ok(other, WALLET_CARD_READ, {})).current).toBeNull();
   w.frozen.add(me.id);
   await w.ok(me, WALLET_CARD_CHANGE, { body: await signed(me, made, true) });
-  const stopped = await finish('2');
+  const stopped = await until(
+    'freeze without finality',
+    async () => {
+      await w.rounds();
+      return read();
+    },
+    { good: (v) => !v.pending && v.current?.version === '2' },
+  );
   expect(stopped.current?.frozen).toBe(true);
   const open = await signed(me, stopped, false);
   expect(await w.no(me, WALLET_CARD_CHANGE, { body: open })).toBe('409 personal_pay.frozen');
