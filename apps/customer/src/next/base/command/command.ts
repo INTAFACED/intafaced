@@ -258,9 +258,14 @@ export class Command {
     }
     // Somebody who typed before the pages were here gets the answer that knows them.
     if (!manual.heads().length)
-      void bringManual().then(
-        () => this.s.open && this.s.step === 'list' && (pageHow(this.s.text) || manualSays(this.s.text)) && this.list(this.s.text, null),
-      );
+      void bringManual().then(() => {
+        const { open, step, text, hint, menu, rows, at } = this.s;
+        if (!open || step !== 'list' || !(pageHow(text) || manualSays(text))) return;
+        // A late page must not erase a refusal or take the place of a saved scan under Enter.
+        const selected = rows[at]?.thing;
+        if (hint || menu || (selected?.is === 'place' && selected.place.kind === 'scan')) return this.refresh();
+        this.list(text, null);
+      });
     const here = this.host.here(),
       quotes = val(this.plug.quotes.read()) ?? {};
     this.seen = this.sight(here, new Map(Object.entries(quotes).map(([id, q]) => [id, Number(q.volume24h ?? 0)])));
