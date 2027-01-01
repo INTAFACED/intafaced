@@ -2894,10 +2894,10 @@ Ethereum @ phone money → 0.7%
 Ethereum @ phone own → +$1.97 | +2.0%
 Ethereum @ phone place → 0.0321 | $100.39 | +2.00%
 Ethereum @ phone worth → 0.7%
-Ethereum fell # or more within a day on none of the last ~. @ phone home → 3.3%
-Ethereum fell # or more within a day on none of the last ~. @ phone taken → 3.3%
-Ethereum fell # or more within a day on none of the last ~. @ phone there → 7.3%
-Ethereum fell # or more within a day on none of the last ~. @ phone trade → 2.0% | 2.2%
+Ethereum never fell # or more from the daily open in the last ~. @ phone home → 3.3%
+Ethereum never fell # or more from the daily open in the last ~. @ phone taken → 3.3%
+Ethereum never fell # or more from the daily open in the last ~. @ phone there → 7.3%
+Ethereum never fell # or more from the daily open in the last ~. @ phone trade → 2.0% | 2.2%
 Ethereum is at #, up # in ~ → 3,127.4 2.00%
 Ethereum is up # in a month → 3.81%
 Ethereum sold → $62.51
@@ -3457,7 +3457,7 @@ Solana @ phone place → 6.25 | $945.00 | −2.95%
 Solana @ phone worth → 6.7%
 Solana is down # in ~ → 3.07%
 Solana is down # in ~. The reason isn’t known here → 3.07%
-Solana rose # or more within a day on none of the last ~. @ phone trade → 2.6%
+Solana never rose # or more from the daily open in the last ~. @ phone trade → 2.6%
 Solana short # → 7× | 151.30 | −3.07%
 Solana, future → 151.30 | −3.07%
 Spread # @ desk book → 0.02 | 151.29 | 40.00 | 151.28 | 80.00 | 120.00 | 151.27 | 240.00 | 151.26 | 160.00 | 400.00 | 0.2 | 3,127.3 | 40.0000 | 40.000 | 3,127.2 | 80.0000 | 120.000 | 3,127.1 | 120.0000 | 240.000 | 3,127.0 | 160.0000 | 400.000
@@ -4070,7 +4070,7 @@ Estimated loss from now, including the exit fee @ phone exit → −$156.10 | �
 Ethereum @ glass if → +$1.97 | +2.0% | +2.00% | 0.7× | 0.0321 | 2,814.7 | −$10.04 | $90.35 | 3,565.2 | +$14.05 | $114.44
 Ethereum @ glass own → +$1.97 | +2.0% | +2.00% | 0.7× | 0.0321 | 2,814.7 | −$10.04 | $90.35 | 3,565.2 | +$14.05 | $114.44
 Ethereum @ phone markets → 3,127.4 | +2.00%
-Ethereum fell # or more within a day on none of the last ~. @ phone trade → 2.0%
+Ethereum never fell # or more from the daily open in the last ~. @ phone trade → 2.0%
 Fee @ glass line → $2.01 | $1.54 | $0.60
 Fee @ glass sure → $2.35 | $6.62 | $3.84 | $0.39 | $0.83 | $0.23
 Fee @ phone line → $2.01
@@ -4337,7 +4337,7 @@ Estimated loss from now, including the exit fee @ phone exit → −$156.10 | �
 Ethereum @ glass if → +$1.97 | +2.0% | +2.00% | 0.7× | 0.0321 | 2,792.8 | $90 | +11.98%
 Ethereum @ glass own → +$1.97 | +2.0% | +2.00% | 0.7× | 0.0321 | 2,792.8 | $90 | +11.98%
 Ethereum @ phone markets → 3,127.4 | +2.00%
-Ethereum fell # or more within a day on none of the last ~. @ phone trade → 2.0%
+Ethereum never fell # or more from the daily open in the last ~. @ phone trade → 2.0%
 Fee @ glass line → $2.01 | $1.54 | $0.60
 Fee @ glass sure → $2.35 | $6.62 | $3.84 | $0.39 | $0.83 | $0.23
 Fee @ phone line → $2.01
@@ -4737,8 +4737,8 @@ Bid @ desk whole → 50,249
 Bitcoin @ glass home → +2.53% | 0.9×
 Bitcoin @ phone markets → 50,250 | +3.81% | +2.5%
 Bitcoin @ phone own → 50,250 | +2.53%
-Bitcoin fell # or more within a day on none of the last ~. → 6.7%
-Bitcoin rose # or more within a day on none of the last ~. → 3.5%
+Bitcoin never fell # or more from the daily open in the last ~. → 6.7%
+Bitcoin never rose # or more from the daily open in the last ~. → 3.5%
 Booked since ~ @ asked how → −$346.00 | −$53.97 | +$468.22
 Booked since ~ @ asked what → −$53.97 | −$346.00 | +$468.22
 PnL after fees and funding → +$83.94
@@ -4915,7 +4915,7 @@ Ethereum @ glass if → +2.00% | 0.7× | 0.0321 | 3,127.4 | +$1.97 | $100.39
 Ethereum @ glass own → +2.00% | 0.7× | 0.0321 | 3,127.4 | +$1.97 | $100.39
 Ethereum @ phone home → 3,127.4 | +2.00% | 0.7%
 Ethereum @ phone markets → 3,127.4 | +3.81% | +2.0%
-Ethereum fell # or more within a day on none of the last ~. @ phone trade → 2.2%
+Ethereum never fell # or more from the daily open in the last ~. @ phone trade → 2.2%
 Everything # lower: at worst → 20% | −$1,376
 Everything # lower: at worst about −⁠# # of equity. That liquidates yo → 20% $1,376, 12%
 Everything you have @ glass home → $13,894.30
@@ -5802,7 +5802,7 @@ Ethereum @ glass own → +2.00% | 0.7×
 Ethereum @ phone home → 3,127.4 | +2.00%
 Ethereum @ phone markets → 3,127.4 | +3.81% | +2.0%
 Ethereum @ phone own → 3,127.4 | +2.00%
-Ethereum fell # or more within a day on none of the last ~. @ phone trade → 2.2%
+Ethereum never fell # or more from the daily open in the last ~. @ phone trade → 2.2%
 Everything you have @ glass home → $5,648.23
 Everything you have @ glass money → $5,648.23
 Everything you have @ glass own → $5,648.23
@@ -6015,8 +6015,8 @@ Solana @ phone markets → 151.30 | +3.80% | −3.1%
 Solana @ phone money → 2.4%
 Solana @ phone place → 0.9 | $136.08 | −2.95%
 Solana @ phone worth → 2.4%
-Solana fell # or more within a day on none of the last ~. → 14.1%
-Solana rose # or more within a day on none of the last ~. @ phone there → 5.8%
+Solana never fell # or more from the daily open in the last ~. → 14.1%
+Solana never rose # or more from the daily open in the last ~. @ phone there → 5.8%
 Sold → 0.6
 Spread # · Slippage # · Both fees # @ desk a → $0.27 $0.00 $4.66
 Spread # · Slippage # · Both fees # @ desk ticket → $0.01 $0.00 $0.05
@@ -6317,8 +6317,8 @@ Bid @ desk whole → 50,249 | −1% | 49,748 | −$0.19
 Bitcoin @ glass home → +2.53% | 0.9×
 Bitcoin @ phone markets → 50,250 | +3.81% | +2.5%
 Bitcoin @ phone own → 50,250 | +2.53%
-Bitcoin fell # or more within a day on none of the last ~. → 6.7%
-Bitcoin rose # or more within a day on none of the last ~. → 3.5%
+Bitcoin never fell # or more from the daily open in the last ~. → 6.7%
+Bitcoin never rose # or more from the daily open in the last ~. → 3.5%
 Can leave now @ glass place → $0
 Can leave now @ phone home → $0.00
 Can leave now @ phone money → $0.00
@@ -6347,7 +6347,7 @@ Ethereum @ glass own → +2.00% | 0.7×
 Ethereum @ phone home → 3,127.4 | +2.00%
 Ethereum @ phone markets → 3,127.4 | +3.81% | +2.0%
 Ethereum @ phone own → 3,127.4 | +2.00%
-Ethereum fell # or more within a day on none of the last ~. @ phone trade → 2.2%
+Ethereum never fell # or more from the daily open in the last ~. @ phone trade → 2.2%
 Everything you have @ glass home → $0.00
 Everything you have @ glass if → $0.00
 Everything you have @ glass money → $0.00
@@ -6453,8 +6453,8 @@ Solana @ glass own → −3.07% | 1.1×
 Solana @ phone home → 151.30 | −3.07%
 Solana @ phone markets → 151.30 | +3.80% | −3.1%
 Solana @ phone own → 151.30 | −3.07%
-Solana fell # or more within a day on none of the last ~. → 14.1%
-Solana rose # or more within a day on none of the last ~. @ phone there → 5.8%
+Solana never fell # or more from the daily open in the last ~. → 14.1%
+Solana never rose # or more from the daily open in the last ~. @ phone there → 5.8%
 Take profit @ phone trade → 3% | 5% | 8% | 12% | −6.4% | +1% | +2% | +3% | +5%
 Take profit price: # → 1.2
 The week → 14
@@ -6600,7 +6600,7 @@ Available @ desk ticket → $7,432.10
 BTC moved down at least # from the daily open on # of the last # compl @ desk whole → 2.00% 0 89 2.00% 0 89
 Back to now → $13,557 | 93 | −$610.80
 Best and worst @ phone coin → −$51.48 | +$137.80 | −$116 | −$42.42 | +$17.62
-Bitcoin rose # or more within a day on none of the last ~. → 1.9% | 3.5%
+Bitcoin never rose # or more from the daily open in the last ~. → 1.9% | 3.5%
 Can leave now @ glass place → $717
 Can leave now @ phone place → $717.17
 Change by trade → −$506.26
@@ -6689,7 +6689,7 @@ Short @ glass own → −$48.30 | −9.9%
 Short @ phone own → −$48.30 | −9.9%
 Show → 2 | 5
 Solana @ phone own → 151.30 | −3.07%
-Solana fell # or more within a day on none of the last ~. → 14.1%
+Solana never fell # or more from the daily open in the last ~. → 14.1%
 Stop → −$269.96
 Stop # not placed yet. Arrows move it, Enter reviews. → 49,245,
 Sunday ~, #, checking… → $0.00 | −$2.29
@@ -7163,7 +7163,7 @@ const UNREAD =
   /\b(un)?read(ing)?\b|unknown|(not|isn’t|aren’t) known|couldn|loading|check(ing|ed)|unconfirmed|a moment|can’t be (ruled|read|shown)|fresh|not counted/i;
 /** True whether or not anything was read. */
 const ANYWAY =
-  /^Not (moved|sent|credited): |\?$|^Stop # not placed yet\. |^The time, or a move of every price|^Only dollars can be sent from here\. |^(I can’t answer that yet|Nothing is sent yet\.|Only your own money|Open your wallet first: it signs\..*|The account changed\. Nothing was sent\.|Nobody can tell you that|We give no advice .*|(Bitcoin|Solana) (rose|fell) # or more within a day on none of the last ~\.|It waits until the price is there\. Nothing is traded before that\.|We watch until .* Then we ask you: nothing is sent without your yes\.|(If the stop loss only fills at|.*# if it only fills at) #|The exchange doesn’t say how much may leave, .*|Waiting for the day’s price range\. You can set a stop yourself\.|Digital money that no company .*|There will never be more than # million of them\.|If everything goes to zero, you lose #|SOL has no stop loss at the exchange\. .*)$/;
+  /^Not (moved|sent|credited): |\?$|^Stop # not placed yet\. |^The time, or a move of every price|^Only dollars can be sent from here\. |^(I can’t answer that yet|Nothing is sent yet\.|Only your own money|Open your wallet first: it signs\..*|The account changed\. Nothing was sent\.|Nobody can tell you that|We give no advice .*|(Bitcoin|Solana) never (rose|fell) # or more from the daily open in the last ~\.|It waits until the price is there\. Nothing is traded before that\.|We watch until .* Then we ask you: nothing is sent without your yes\.|(If the stop loss only fills at|.*# if it only fills at) #|The exchange doesn’t say how much may leave, .*|Waiting for the day’s price range\. You can set a stop yourself\.|Digital money that no company .*|There will never be more than # million of them\.|If everything goes to zero, you lose #|SOL has no stop loss at the exchange\. .*)$/;
 /** A heading beside its figure, or the choice of a form. */
 const HEADING = /^(Can leave now|Spending, can leave now|# can leave your trading account)$/;
 /** Real faults of the app that these laws found, and lines that are true, each only in the states where it stands. Whoever repairs a fault takes its line out. */
