@@ -1,2 +1,3 @@
 const s=(n)=>new Promise(r=>setTimeout(r,n));
-print(page.url()); const d = page.getByRole('dialog',{name:'Your account'}); const txt = (await (await d.count() ? d : page.locator('body')).innerText()); print(txt.slice(0,1400)); print((await kit.pressable(page)).slice(0,900));
+await page.getByRole('button',{name:'Add a passkey',exact:true}).click(); await t.draws(90); await s(6000); await t.draws(30);
+const txt = await page.locator('body').innerText(); const i = txt.indexOf('passkey'); print(txt.slice(Math.max(0,i-300), i+700)); print((await kit.pressable(page)).slice(-500));
