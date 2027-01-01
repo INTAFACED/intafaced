@@ -1,2 +1,2 @@
-console.log(page.url());
-console.log(await kit.pressable(page));
+console.log('url', page.url());
+return (await page.locator('button:visible').allInnerTexts()).join(' | ').slice(0, 3000);
