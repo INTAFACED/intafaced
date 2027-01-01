@@ -1,13 +1,4 @@
 const say = async (what, f) => { try { print(`${what}: ${await f()}`); } catch (e) { print(`${what} FAILED: ${String(e.message).slice(0, 600)}`); throw e; } };
-await say('short 1', () => t.short('SOL', 40, { stop: 156 }));
-await say('short 2 half', () => t.close('SOL', { half: true }));
-await say('short 3', () => t.short('SOL', 20, { stop: 156 }));
-await say('short 4 half', () => t.close('SOL', { half: true }));
-await say('short 5 review', () => t.short('SOL', 20, { limit: 160, stop: 164, send: false }));
-await t.snap('short-two-stops-review');
-await page.keyboard.press('Escape');
-await page.waitForTimeout(1000);
-const form = page.getByRole('form', { name: 'Order for SOL-PERP', exact: true });
-print('short ticket: ' + (await form.innerText()).replace(/\s+/g, ' '));
-await t.snap('short-two-stops-ticket');
-await say('short 6 no own stop', () => t.short('SOL', 20, { limit: 160, stop: false, send: false }));
+t = await home('phone');
+await say('phone review limit 20 at 55000, stop 54000', () => t.long('BTC', 20, { limit: 55000, stop: 54000, send: false }));
+await t.snap('phone-two-stops-review');
