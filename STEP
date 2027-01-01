@@ -1,5 +1,4 @@
-const r = await say('long $300 of link no stop over 10 minutes', 'm-spread-typed2');
-const btn = page.getByRole('button',{name:/^(Do it|Open)/}).first();
-await page.waitForTimeout(6000); await t.snap('m-spread-ready');
-const head = (await page.locator('body').innerText()).slice(0,500);
-return { head, press: String(await kit.pressable(page)).slice(0,250) }
+globalThis.n1 = kit.phone().length;
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(3000);
+await t.snap('m-spread-review');
+return { head: (await page.locator('body').innerText()).slice(0,700), press: String(await kit.pressable(page)).slice(0,500) }
