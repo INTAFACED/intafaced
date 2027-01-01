@@ -200,6 +200,7 @@ const move = (id: string, more: Partial<Entry>): Entry => ({
   id,
   call: null,
   by: null,
+  until: null,
   kind: 'deposit',
   to: null,
   into: null,

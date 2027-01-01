@@ -44,6 +44,8 @@ mod ops_approval_golden;
 mod ops_desk_db;
 #[path = "ops_desk_partner_balances_db.rs"]
 mod ops_desk_partner_balances_db;
+#[path = "our_part_db.rs"]
+mod our_part_db;
 #[path = "partner_account_closure.rs"]
 mod partner_account_closure;
 #[path = "partner_account_recovery.rs"]

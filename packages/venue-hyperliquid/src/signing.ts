@@ -106,6 +106,11 @@ export function l1TypedData(connectionId: Hex, network: HlSigning = HL_TESTNET_S
   return { domain: L1_DOMAIN, types: L1_TYPES, primaryType: 'Agent', message: { source: network.source, connectionId } };
 }
 
+/** Pays what the venue owes the signer for builder and referral fees. Signed like an order. */
+export const CLAIM_REWARDS_ACTION = { type: 'claimRewards' } as const;
+
+export const setReferrerAction = (code: string) => ({ type: 'setReferrer', code }) as const;
+
 export const createSubAccountAction = (name: string) => ({ type: 'createSubAccount', name }) as const;
 
 /** `usd` counts millionths of a US dollar. */

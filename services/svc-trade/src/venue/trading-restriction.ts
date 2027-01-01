@@ -135,6 +135,8 @@ export const WHILE_FROZEN: Readonly<
   create_sub_account: 'terms',
   repay: 'goes on: it makes a debt smaller, and what it frees stays in the account',
   approve_builder_fee: 'terms',
+  set_referrer: 'terms',
+  claim_rewards: 'goes on: it only brings money in',
 };
 export const movesMoneyAway = ({ kind }: Pick<VenueIntent, 'kind'>): boolean => WHILE_FROZEN[kind] === 'money';
 

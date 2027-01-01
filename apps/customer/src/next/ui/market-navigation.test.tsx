@@ -680,6 +680,8 @@ const guarded = partial<Position>({
     side: 'short',
     size: '1',
     guardsRead: 'known',
+    mark: '52000',
+    profit: '0',
     stop: { orderId: 's', trigger: '51000', result: null, open: null },
     target: { orderId: 't', trigger: '48000', result: null, open: null, ahead: '2000' },
   }),

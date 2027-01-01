@@ -1146,7 +1146,8 @@ test.each([
       ),
     );
     const go = box.querySelector<HTMLButtonElement>('button.go')!;
-    expect(box.querySelector('.f-note')!.textContent).toBe(who.blocked);
+    // Beside it stands the switch to Pro.
+    expect(box.querySelector('.f-note > span')!.textContent).toBe(who.blocked);
     expect(go.textContent).toBe(words);
     expect(go.getAttribute('aria-disabled')).toBeNull();
     act(() => go.click());

@@ -12,7 +12,9 @@ const OFTEN = ['runs', 4_000, 3_000] as const;
 const SELDOM = ['money', 60_000, 10_000] as const;
 const RESULT_MS = 15_000;
 /** One that is over changes no more, but for what is still being closed. */
-const OVER_MS = 10 * 60_000;
+export const OVER_MS = 10 * 60_000;
+export const madeKey = (user: string, { runId, state }: Parameters<IdeaReads['result']>[1]): string =>
+  `next-idea-made:${user}:${state === 'over' ? 'over' : 'on'}:${runId}`;
 
 export const ideaReads: IdeaReads = {
   again: (user) => reloadVenueReads(`alone:${user}:${SELDOM[0]}`),
@@ -26,11 +28,11 @@ export const ideaReads: IdeaReads = {
       retryMs,
     );
   },
-  result(user, { runId, state }) {
-    const over = state === 'over';
+  result(user, run) {
+    const over = run.state === 'over';
     return read(
-      `next-idea-made:${user}:${over ? 'over' : 'on'}:${runId}`,
-      async (signal) => api.read().call((await records()).STRATEGY_RUNS_RESULT, { runId }, { signal }),
+      madeKey(user, run),
+      async (signal) => api.read().call((await records()).STRATEGY_RUNS_RESULT, { runId: run.runId }, { signal }),
       over ? OVER_MS : RESULT_MS,
       undefined,
       RESULT_MS,

@@ -31,6 +31,7 @@ import {
   marketFeeRates,
   annualisedFundingRate,
   OWNER_ONLY_INTENTS,
+  REFERRAL_CODE_RE,
   VenueRefusalError,
   hasSubAccountReads,
   assertSignatureMatches,
@@ -80,6 +81,7 @@ import {
   type UserVenueDescriptor,
   type UserVenueOrder,
   type UserVenueOrderRecord,
+  type UserVenueCircleRoute,
   type UserVenueDepositRoute,
   type UserVenueWithdrawalTerms,
   type WithdrawalRouteChosen,
@@ -898,9 +900,17 @@ export function parseBuilderAddress(address: string | undefined): string | null 
   return a;
 }
 
+export function parseReferralCode(code: string | undefined): string | null {
+  const c = (code ?? '').trim();
+  if (c === '') return null;
+  if (!REFERRAL_CODE_RE.test(c)) throw new Error('TRADE_USER_VENUE_REFERRAL_CODE must be 1 to 20 letters and digits');
+  return c;
+}
+
 export type ConnectedUserVenue = UserVenue & {
   readonly chainId?: number;
   readonly depositRoute?: UserVenueDepositRoute | null;
+  readonly circleDeposit?: () => Promise<UserVenueCircleRoute | null>;
   readonly walletReads?: VenueWalletReads | null;
 };
 
@@ -919,6 +929,8 @@ export interface UserVenueDoorDeps {
   readonly instantOrderMaxQuote?: Amount | null;
   readonly closeSlippageBps?: number | null;
   readonly builderFeesAt?: (at: Date) => Promise<BuilderFeeBook | null>;
+  /** Our referral at the exchange (`TRADE_USER_VENUE_REFERRAL_CODE`). Null: nobody is asked, and nobody can name one here. */
+  readonly referralCode?: string | null;
   readonly now: () => Date;
   readonly recoverSigner?: RecoverSigner;
   readonly wait?: (ms: number) => Promise<void>;
@@ -1626,10 +1638,12 @@ export class UserVenueDoor {
       ...(test ? { label: 'TEST' } : {}),
       chainId: venue.chainId ?? null,
       deposit: venue.depositRoute ?? null,
+      circleDeposit: venue.circleDeposit ? await venue.circleDeposit() : null,
       walletReads: venue.walletReads ?? null,
       builder: this.publishedRates(),
       builderAddress: this.publishedBuilderAddress(),
       closeSlippageBps: this.deps.closeSlippageBps ?? null,
+      referralCode: venue.referral ? (this.deps.referralCode ?? null) : null,
     };
   }
 
@@ -2291,6 +2305,18 @@ export class UserVenueDoor {
       },
       asOf: status.asOf,
     };
+  }
+
+  /** Who brought this account to the exchange, and what that is worth. Only where a referral of ours is set: otherwise nobody is asked anything. */
+  async referral(account: UserVenueAccount) {
+    const venue = await this.venue();
+    if (!venue.referral || !this.deps.referralCode)
+      throw new VenueRefusalError({
+        venueId: venue.venue.id,
+        code: 'not_offered',
+        detail: 'no referral of ours is set (owner value blank)',
+      });
+    return venue.referral(account);
   }
 
   async accountFees(account: UserVenueAccount) {
@@ -3565,6 +3591,16 @@ export class UserVenueDoor {
       );
     }
     await this.assertEligible(principal, venue, finalIntent);
+    if (finalIntent.kind === 'set_referrer') {
+      const ours = this.deps.referralCode ?? null;
+      if (!ours)
+        throw new VenueRefusalError({
+          venueId: venue.venue.id,
+          code: 'not_offered',
+          detail: 'no referral of ours is set (owner value blank)',
+        });
+      if (finalIntent.code !== ours) invalid('the referral to name is ours');
+    }
     if (finalIntent.kind === 'approve_builder_fee') {
       const builder = compare(finalIntent.maxFeeBps, ZERO) === 0 ? this.publishedBuilderAddress() : this.builderAddress();
       if (!builder) {

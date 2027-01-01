@@ -91,6 +91,8 @@ export const STATE: Record<PayState, readonly [Plain, Tone]> = {
 };
 /** Its page went before it was signed. */
 const CUT: readonly [Plain, Tone] = ['Nothing was sent', 'doubt'];
+/** Made, and not confirmed as far as anybody here knows, so not one of its times goes. */
+const NOT_STARTED: readonly [Plain, Tone] = ['Hasn’t started yet', 'doubt'];
 /** They froze their account before it went. */
 const PAUSED: readonly [Plain, Tone] = ['Paused', 'doubt'];
 const KEPT_LINK: readonly [Plain, Tone] = ['Not sent: your account was frozen', 'over'];
@@ -129,7 +131,9 @@ export const stateOf = (
         : STATE['not paid']
       : x.waits === 'frozen'
         ? PAUSED
-        : STATE[x.state];
+        : x.kind === 'repeat' && x.state === 'not there'
+          ? NOT_STARTED
+          : STATE[x.state];
   return [say(words), tone];
 };
 /** It is over, and no money changed hands: its amount is struck out wherever it stands in a list. */
@@ -197,7 +201,9 @@ function repeatMeans(x: PayItem): string | null {
 }
 /** Under the state on its own page: what it means for the person who reads it. */
 export function meansOf(x: PayItem, speech: Speech = ENGLISH): string | null {
-  const { say } = speech,
+  const { say, money } = speech,
+    /** What a freeze kept back is still set aside for it. Left, it is free again, at once or when its time is over. */
+    free = { amount: money(short(x.amount)) },
     until = untilOf(x, speech),
     mayStill = until ? say('It may still go out, until {day}.', { day: until }) : null,
     ifConfirmed = until
@@ -209,11 +215,15 @@ export function meansOf(x: PayItem, speech: Speech = ENGLISH): string | null {
     return x.kind === 'link'
       ? say('Nothing was sent, and nobody can collect it. Make a new link if you still want one.')
       : x.may.includes('finish') || x.may.includes('yes')
-        ? until
-          ? say('Nothing was sent, and it never goes by itself. Once your account is open you can pay it now, until {day}, or leave it.', {
-              day: until,
-            })
-          : say('Nothing was sent, and it never goes by itself. Once your account is open you can pay it now, or leave it.')
+        ? (until
+            ? say(
+                'Nothing was sent, and it never goes by itself. Once your account is open you can pay it now, until {day}, or leave it.',
+                {
+                  day: until,
+                },
+              )
+            : say('Nothing was sent, and it never goes by itself. Once your account is open you can pay it now, or leave it.')) +
+          (x.setAside ? ` ${say('If you leave it, the {amount} is yours to spend again.', free)}` : '')
         : say('Nothing was sent, and it can’t go any more.');
   if (x.waits === 'frozen') return say('Paused: you froze your account. What comes due while it is frozen isn’t paid later by itself.');
   if (x.waits === 'left_before_freeze')
@@ -243,15 +253,19 @@ export function meansOf(x: PayItem, speech: Speech = ENGLISH): string | null {
       // One that went out from here has its signature, and may be tried again. Of any other nobody here knows whether it was confirmed.
       return x.may.includes('again')
         ? `${say('The connection broke.')} ${mayStill ?? say('It never got through.')} ${say('If you try it again, it is the very same one, so it can never go twice.')}`
-        : `${say('It was opened in another tab, on another device, or here before you signed out.')} ${ifConfirmed} ${say(
-            x.may.includes('finish') ? 'Finish this one instead of a new one: it can never go twice.' : 'After that nothing leaves for it.',
-          )}`;
+        : `${say('It was opened in another tab, on another device, or here before you signed out.')} ${ifConfirmed} ${
+            x.may.includes('finish')
+              ? `${say('Finish this one instead of a new one: it can never go twice.')} ${say('Or leave it, and it never goes.')}`
+              : say('Leave it, and it never goes.')
+          }`;
     case 'never left':
       // It says why, and that nothing was sent.
       return x.refused
         ? `${speech.lang === 'en' ? x.refused : say('It didn’t go, and nothing was sent.')} ${say('It doesn’t go by itself. You can try it again, or pay something else.')}`
         : null;
     case 'stopping':
+      // One that a freeze kept back: we send it to nobody any more, and its money is free once the network has the stop.
+      if (x.heldBack) return settlesIn(x, speech) + say('Once the network confirms it, the {amount} is yours to spend again.', free);
       return settlesIn(x, speech) + say('Until the network confirms the stop, it can still be paid.');
     case 'asked':
       return x.way === 'in' ? null : x.ends ? `They can pay until ${fullDay(x.ends)}.` : null;
@@ -263,19 +277,21 @@ export function meansOf(x: PayItem, speech: Speech = ENGLISH): string | null {
         : null;
     case 'collecting':
       return x.way === 'in'
-        ? 'It is yours once the network has it. Until then it could still go back.'
+        ? say('It is yours once the network has it. Until then it could still go back.')
         : say('It can’t be taken back any more.');
     case 'ended':
-      return x.kind === 'link' ? `It can’t be collected any more: somebody else has it, or it went back to ${withOf(x)}.` : null;
+      return x.kind === 'link'
+        ? say('It can’t be collected any more: somebody else has it, or it went back to {name}.', { name: withOf(x, speech) })
+        : null;
     default:
       return null;
   }
 }
 /** Under their own link, when they open it themselves: that it is theirs, and what became of it. */
-export function ownLinkSays(x: PayItem): string {
-  const when = x.state === 'collected' && x.collectedAt ? ` ${dayOf(x.collectedAt)}` : '',
-    means = meansOf(x);
-  return `This is your own link. ${stateOf(x)[0]}${when}.${means ? ` ${means}` : ''}`;
+export function ownLinkSays(x: PayItem, speech: Speech = ENGLISH): string {
+  const when = x.state === 'collected' && x.collectedAt ? ` ${speech.date(dayOf(x.collectedAt), x.collectedAt)}` : '',
+    means = meansOf(x, speech);
+  return `${speech.say('This is your own link.')} ${stateOf(x, speech)[0]}${when}.${means ? ` ${means}` : ''}`;
 }
 /** Of a bill: who paid. A payment that is still on its way hasn't. */
 export const hasPaid = (x: Pick<PayItem, 'state'>): boolean => x.state === 'arrived';
@@ -329,9 +345,9 @@ export function saysOf(x: PayItem, speech: Speech = ENGLISH): Said {
       return {
         title:
           x.way === 'in'
-            ? `A link from ${who}`
+            ? say('A link from {name}', { name: who })
             : x.who
-              ? `${who} ${x.state === 'collected' ? 'collected' : 'collects'} your link`
+              ? say(x.state === 'collected' ? '{name} collected your link' : '{name} collects your link', { name: who })
               : say('Your link'),
         under:
           x.state === 'waits' && x.ends
@@ -348,6 +364,8 @@ export const goesOn = (x: PayItem): boolean =>
   x.kind === 'bill'
     ? (x.parts ?? []).some(isOpen)
     : isOpen(x) || ['stopping', 'waits', 'collecting', 'going back', 'runs'].includes(x.state);
+/** What a shop paid its supplier, and a link, which somebody may open who never saw this app: both are read in the language of the device. */
+export const spokenThere = (x: PayItem | null | undefined): boolean => !!x?.supplier || x?.kind === 'link';
 /** A label for a face that has no picture. */
 export const moneyOf = (x: PayItem): string =>
   x.kind === 'bill' && x.got !== undefined

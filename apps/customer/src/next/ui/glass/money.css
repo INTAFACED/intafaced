@@ -101,6 +101,31 @@
     color: var(--w2);
   }
 }
+.money .m-kept-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 24px;
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: start;
+  color: var(--w2);
+  & svg {
+    flex: none;
+    width: 13px;
+    height: 13px;
+  }
+  & em {
+    flex: none;
+    font-style: normal;
+    font-weight: 540;
+    color: var(--w1);
+  }
+  &:hover {
+    color: var(--w1);
+  }
+}
 .money .m-lies {
   flex: 1;
   min-width: 0;

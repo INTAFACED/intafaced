@@ -5,9 +5,11 @@
  */
 import type { Dec, Draft, Live, Market, MarketId } from '../../plug.ts';
 import { alsoNow } from '../also.ts';
+import { rateOf } from '../aside.ts';
+import { atStops } from '../at-stops.ts';
 import { doubtsOf, heldWords, holdsNone } from '../also-said.ts';
 import { coverOf } from '../cover.ts';
-import { cmp, fromPixel, sign } from '../dec.ts';
+import { cmp, fromPixel, neg, sign } from '../dec.ts';
 import { percent, price } from '../format.ts';
 import { clockAt, doneLine, limitLine } from './limits.ts';
 import { label } from './markets.ts';
@@ -212,7 +214,7 @@ const asLine = (row: Row, i: number, id: string): MorningLine => {
 const PAUSE =
   /^(?:(?:no|don['’]?t|do not|block|lock|pause|stop)\b.*\b(?:trad(?:es?|ing)|me|out)\b.*?|nothing (?:new )?)\b(before|until|till|til)\s+(.+)$/i;
 
-/** Yesterday's high or low, of the market's own finished day. */
+/** Yesterday's high or low, of the market's own finished day. That one is the exchange's, by UTC, so the line says UTC. */
 function levelOf(s: Seen, m: Market, side: 'high' | 'low'): { at: Dec | null; from: Live<unknown> } {
   const from = s.plug.candles(m.id, '1d'),
     today = Math.floor(s.now() / 86_400_000) * 86_400_000,
@@ -241,7 +243,7 @@ export function yesterdayLine(
       .trim()
       .toLowerCase(),
     m = word ? marketBy(s, names, word) : s.here ? (names.by.get(s.here) ?? null) : null,
-    title = `Tell me at yesterday’s ${side ?? 'high or low'}`,
+    title = `Tell me at yesterday’s ${side ?? 'high or low'}, UTC`,
     no = (off: string, next: string[] = [], from: Live<unknown> | null = null) => ({ row: null, off, next, title, from });
   if (!m)
     return no(
@@ -269,7 +271,7 @@ export function yesterdayLine(
     };
   const row = alertLine(s, names, `alert ${coin} ${at}`);
   return row
-    ? { row: { ...row, note: [`yesterday’s ${side}`, row.note].filter(Boolean).join(' · ') }, off: null, next: [], title, from }
+    ? { row: { ...row, note: [`yesterday’s ${side}, UTC`, row.note].filter(Boolean).join(' · ') }, off: null, next: [], title, from }
     : no('This can’t be watched here.');
 }
 
@@ -333,7 +335,12 @@ function before(s: Seen): MorningLine | null {
     also = alsoNow(s.plug.also?.read()),
     waits = list(s.plug.orders).filter((o) => !o.trigger || o.role === 'entry').length,
     bare = open.filter((p) => coverOf(p).is === 'none'),
-    stops = list(s.plug.dangers).filter((d) => d.kind === 'stop' && d.cost && sign(d.cost) > 0),
+    account = val(s.plug.account.read()),
+    dangers = s.plug.dangers?.read(),
+    stops = open.flatMap((p) => {
+      const there = atStops(p, dangers, rateOf(account, p));
+      return there?.fees && there.makes && sign(there.makes) < 0 ? [neg(there.makes)] : [];
+    }),
     name = (id: MarketId): string => names.by.get(id)?.base ?? id;
   return {
     id: 'before',
@@ -346,7 +353,7 @@ function before(s: Seen): MorningLine | null {
     note: [
       ...heldWords(also),
       ...doubtsOf(also),
-      stops.length ? `At their stops they lose ${stops.map((d) => `${cash(d.cost!)} USDC`).join(' and ')}` : '',
+      stops.length ? `At their stops they lose ${stops.map((lost) => `${cash(lost)} USDC`).join(' and ')}` : '',
       bare.length ? `No stop on ${bare.map((p) => name(p.market)).join(', ')}` : '',
       waits ? `${waits} ${waits === 1 ? 'order waits' : 'orders wait'}` : '',
     ]

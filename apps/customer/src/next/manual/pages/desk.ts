@@ -77,7 +77,14 @@ export default {
       has: [
         {
           facts: [
-            ['One-click trading sends without a review.', 'It is off until you switch it on, and works only for limit orders.'],
+            [
+              'One-click trading sends without a review.',
+              'It is off until you switch it on. You choose the largest order, and whether market orders go too.',
+            ],
+            [
+              'Max slippage is yours to set.',
+              'In Desk settings, or on the worst price in the ticket. A tighter limit can leave part of an order unfilled.',
+            ],
             ['A narrow window has its own arrangement.', 'Your wide one is still there when you make it wide again.'],
             ['Closed a panel by mistake?', `${key('Alt+Z')} brings it back.`],
           ],

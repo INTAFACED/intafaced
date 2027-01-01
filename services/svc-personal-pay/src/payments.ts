@@ -311,9 +311,12 @@ export async function signPayment(
   return answer(app, who, id);
 }
 
-/** Everything of these that somebody could still take, or could take again if the network takes back its newest blocks. */
+/**
+ * Everything of these that somebody could still take, or could take again if the network takes back its newest blocks. Also what a freeze kept back: we
+ * dropped its signature, and whoever saw it before may have it still.
+ */
 export function stoppable(rows: readonly PaymentRow[]): PaymentRow[] {
-  const left = rows.filter((p) => p.outcome === null && (p.is_signed || p.seen !== null));
+  const left = rows.filter((p) => p.outcome === null && (p.is_signed || p.seen !== null || isHeld(p)));
   if (left.length === 0) throw new Refusal('personal_pay.nothing_to_stop', 'There is nothing left to stop.');
   return left;
 }

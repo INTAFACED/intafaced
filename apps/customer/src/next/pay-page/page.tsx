@@ -26,7 +26,8 @@ import {
   who,
 } from '../get-paid/words';
 import { Trades } from '../get-paid/trades';
-import { SpeechSwitch } from '../speech/speaks';
+import {} from '../speech/speaks';
+import { SpeechSwitch } from '../speech/switch';
 import { SpeechIs, useSpeech, type Speech } from '../speech/speech';
 import { Pane, Pool } from '../ui/glass/pool';
 import { ask } from './calls';
@@ -274,6 +275,28 @@ function Buy({
       <>
         <h2>{say(title)}</h2>
         <p>{say(why)}</p>
+        {page.shut === 'paid' && page.kind === 'sale' ? (
+          <>
+            <p>{say('Did you pay this? Your receipt also says what was given back.')}</p>
+            <div className="gp-wallets">
+              {wallets.map((w) => (
+                <button key={w.info.uuid} type="button" className="press quiet" disabled={doing !== null} onClick={() => void p.reopen(w)}>
+                  {w.info.icon ? <img src={w.info.icon} alt="" width="18" height="18" /> : null}
+                  {w.info.name}
+                </button>
+              ))}
+              <button type="button" className="press quiet" onClick={() => location.assign(inOurApp(page))}>
+                {say('Open it in your INTAFACED account')}
+              </button>
+            </div>
+            {wallets.length === 0 ? (
+              <p className="note">
+                {say('Paid without an account? Open your private link, or this page in the browser of the wallet you paid with.')}
+              </p>
+            ) : null}
+            <No words={no} />
+          </>
+        ) : null}
       </>
     );
   }

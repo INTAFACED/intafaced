@@ -9,7 +9,7 @@ const WORDS: Readonly<Record<string, string>> = {
   id_used: 'This form was used already. Open it again.',
   amount_zero: 'Say how much.',
   too_many_open: 'Too many are open at once. Wait until some are answered, or take some back.',
-  nobody: 'Nobody here is called that.',
+  nobody: 'Nobody can be found by that name. They switch it on in their account, or you send them a link.',
   yourself: 'That is you.',
   they_have_no_wallet: 'They have no wallet yet, so nothing can arrive. Send them a link.',
   names_unavailable: 'Names can’t be looked up right now. Try again in a moment.',

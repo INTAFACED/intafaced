@@ -69,6 +69,7 @@ import {
 import { baseOf, known } from '../columns/trail.ts';
 import { sign } from '../glass/signs.ts';
 import { lies } from '../glass/sums.tsx';
+import { feeSays, lasts, NOT_NOW, reviewSays, riskSays, stepSays, useBroughtBy } from '../pay/brought.ts';
 import { feeAhead } from '../columns/outcome.ts';
 import { costs, exact, gets, makes, afterwards } from './cents.ts';
 import { afterLift, useOpens } from './opens.ts';
@@ -381,12 +382,12 @@ const named = (words: string, to: string): ReactNode => {
  * The review of a move of money. The same rules as an order: read once, the last four of a new address typed and every named risk accepted
  * where the engine asks for them, then held until it fills. The six-digit code comes after, on the move's own page, as before.
  */
-export const PhoneSureMoney = (p: { draft: MoneyDraft; at: number }): JSX.Element => (
+export const PhoneSureMoney = (p: { draft: MoneyDraft; at: number; shop?: true | undefined }): JSX.Element => (
   <Anew>
     <Transfer {...p} />
   </Anew>
 );
-function Transfer({ draft, at }: { draft: MoneyDraft; at: number }): JSX.Element {
+function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: true | undefined }): JSX.Element {
   const plug = usePlug(),
     wallet = useStep('wallet'),
     money = plug.money!,
@@ -398,6 +399,8 @@ function Transfer({ draft, at }: { draft: MoneyDraft; at: number }): JSX.Element
     look = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0),
     { r, no, awake } = look,
     step = look.retired ? look.step : wallet,
+    speech = useBroughtBy(draft),
+    { say, heard } = speech,
     asks = useAsked(money, draft, r);
   useKnown(safeOn ? plug.safeMoney?.status : undefined);
   useKnown(plug.holdings);
@@ -413,13 +416,14 @@ function Transfer({ draft, at }: { draft: MoneyDraft; at: number }): JSX.Element
       draft.do === 'send'
         ? `Send to ${who?.name ?? 'this address'}`
         : draft.to === 'wallet'
-          ? 'Withdraw to your wallet'
+          ? say('Withdraw to your wallet')
           : draft.to === 'trading'
             ? 'Move to trading'
             : 'Move to spending';
   const usd = draft.asset === 'USDC',
-    sum = (x: Dec | null | undefined): string => (x === null || x === undefined ? '–' : usd ? cash(x) : `${many(x, 8)} ${draft.asset}`),
-    typed = (x: Dec | null | undefined): string => (usd && x && draft.amount !== 'all' ? exact(x) : sum(x)),
+    sum = (x: Dec | null | undefined): string =>
+      x === null || x === undefined ? '–' : usd ? speech.money(cash(x)) : `${many(x, 8)} ${draft.asset}`,
+    typed = (x: Dec | null | undefined): string => (usd && x && draft.amount !== 'all' ? speech.money(exact(x)) : sum(x)),
     m = useMarket(v?.risk?.market);
   // once it is on its way, what lies there has it inside already, and it would be counted twice
   const pairs = useStill(
@@ -447,7 +451,7 @@ function Transfer({ draft, at }: { draft: MoneyDraft; at: number }): JSX.Element
         if (draft.do === 'move' && draft.from === 'trading' && (draft.to === 'wallet' || draft.to === 'spending')) {
           plug.safeMoney?.markWinHandled();
         }
-        void sign(money, o.move).finally(() => afterLift(() => open({ k: 'move', id: o.move }, at)));
+        void sign(money, o.move).finally(() => afterLift(() => open({ k: 'move', id: o.move, ...(shop ? { shop } : {}) }, at)));
       },
       () => {
         put('sent');
@@ -462,37 +466,47 @@ function Transfer({ draft, at }: { draft: MoneyDraft; at: number }): JSX.Element
         <span>
           <b>{title}</b>
           <small>
-            {state === 'sent' ? 'Sent' : state === 'sending' ? 'On its way, no second press needed' : 'Look once, then hold to send'}
+            {say(state === 'sent' ? 'Sent' : state === 'sending' ? 'On its way, no second press needed' : 'Look once, then hold to send')}
           </small>
         </span>
       </div>
       {no || bad ? (
-        <p className="lead warn">{bad ?? no}</p>
+        <p className="lead warn">{heard((bad ?? no)!, NOT_NOW)}</p>
       ) : (
-        <p className="lead">{waits ?? named(plain(r!.words), draft.do === 'send' ? draft.to : '')}</p>
+        <p className="lead">
+          {waits
+            ? heard(waits, 'One moment…')
+            : speech.lang === 'en'
+              ? named(plain(r!.words), draft.do === 'send' ? draft.to : '')
+              : reviewSays(r!, plain(r!.words), speech)}
+        </p>
       )}
       {first && !first.move ? <p className="note warn">{first.words}</p> : null}
       {r?.changed?.map((x) => (
         <p key={x} className="note warn">
-          {x}
+          {heard(x, 'An amount changed since you looked. Look again.')}
         </p>
       ))}
       {v?.problems.map((p) => (
         <p key={p.words} className="note warn">
-          {plain(p.words)}
+          {heard(plain(p.words))}
         </p>
       ))}
       {v?.keeps ? <p className="note">{v.keeps}</p> : null}
       {v ? (
         <div className="facts">
-          {fact('Leaves', typed(v.amount))}
-          {fact('Fee', feeAhead(v))}
-          {fact('Arrives', <b>{typed(v.arrives)}</b>)}
-          {v.takes ? fact('Takes about', v.takes < 90 ? `${v.takes} seconds` : `${Math.round(v.takes / 60)} minutes`) : null}
-          {pairs.map((x) =>
+          {fact(say('Leaves'), typed(v.amount))}
+          {fact(say('Fee'), feeSays(v, speech))}
+          {fact(say('Arrives'), <b>{typed(v.arrives)}</b>)}
+          {v.takes ? fact(say('Takes about'), lasts(v.takes, speech)) : null}
+          {pairs.map((x, i) =>
             x ? (
               <div key={x.name} className="fct">
-                <span>{x.name}</span>
+                <span>
+                  {speech.lang === 'en'
+                    ? x.name
+                    : say(i ? 'In your wallet' : draft.from === 'spending' ? 'In Spending' : 'Your trading account')}
+                </span>
                 <b>
                   {sum(x.before)} → {sum(x.after)}
                 </b>
@@ -503,7 +517,7 @@ function Transfer({ draft, at }: { draft: MoneyDraft; at: number }): JSX.Element
           {draft.do === 'send' && v.way?.network ? fact('It goes as', `${v.way.asset} on ${v.way.network}`) : null}
         </div>
       ) : (
-        <div className="facts">{fact('Leaves', amountIs(asks.amount, typed, 'All of it'))}</div>
+        <div className="facts">{fact(say('Leaves'), amountIs(asks.amount, typed, say('All of it')))}</div>
       )}
       {draft.do === 'send' ? <p className="s-address">{draft.to}</p> : null}
       {must.asks || must.risks.length ? (
@@ -528,7 +542,7 @@ function Transfer({ draft, at }: { draft: MoneyDraft; at: number }): JSX.Element
           {must.risks.map((x) => (
             <label key={x.id} className="check">
               <input type="checkbox" checked={must.agreed(x)} onChange={(e) => must.agree(x, e.target.checked)} />
-              {x.words}
+              {riskSays(x, speech)}
             </label>
           ))}
         </div>
@@ -542,10 +556,10 @@ function Transfer({ draft, at }: { draft: MoneyDraft; at: number }): JSX.Element
             </button>
           </div>
         ) : null}
-        {r && state === 'read' && must.missing ? <p className="s-waits">{must.missing}</p> : null}
+        {r && state === 'read' && must.missing ? <p className="s-waits">{heard(must.missing, 'Agree to the line above first.')}</p> : null}
         {retry && !bad && !(step && !r) ? (
           <button type="button" className="press s-again" onClick={() => void retry.start()}>
-            {retry.words}
+            {heard(retry.words)}
           </button>
         ) : null}
         {first?.move ? (
@@ -554,7 +568,7 @@ function Transfer({ draft, at }: { draft: MoneyDraft; at: number }): JSX.Element
           </button>
         ) : null}
         {step && !r ? (
-          <StepBar step={step} />
+          <StepBar step={{ ...step, words: heard(step.words) }} />
         ) : (
           <Hold
             thumb
@@ -564,21 +578,25 @@ function Transfer({ draft, at }: { draft: MoneyDraft; at: number }): JSX.Element
             go={go}
           >
             {state === 'sending'
-              ? 'Sending…'
+              ? say('Sending…')
               : state === 'sent'
-                ? 'Sent'
+                ? say('Sent')
                 : draft.do === 'send'
                   ? `Hold to send ${amountIs(asks.amount, typed)}`
-                  : `Hold to ${isOut(draft) ? 'withdraw' : 'move'} ${amountIs(asks.amount, typed)}`}
+                  : speech.lang === 'en'
+                    ? `Hold to ${isOut(draft) ? 'withdraw' : 'move'} ${amountIs(asks.amount, typed)}`
+                    : asks.amount === null
+                      ? say('Hold to bring all of it')
+                      : say('Hold to bring {amount}', { amount: typed(asks.amount) })}
           </Hold>
         )}
       </div>
       {r?.steps.length ? (
         <div className="s-then">
-          <p className="f-part">What happens then</p>
+          <p className="f-part">{say('What happens then')}</p>
           <ol>
             {r.steps.map((x) => (
-              <li key={x}>{plain(x)}</li>
+              <li key={x}>{stepSays(plain(x), draft.from, speech)}</li>
             ))}
           </ol>
         </div>

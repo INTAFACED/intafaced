@@ -86,12 +86,13 @@ impl Bank {
             }
             let sums = tx
                 .query_one(
-                    "SELECT COALESCE(sum(minor),0)::int8,COALESCE(sum(cents),0)::int8,COALESCE(bool_or(new_guest),false) FROM bank.shop_refunds
+                    "SELECT COALESCE(sum(minor),0)::int8,COALESCE(sum(cents),0)::int8,COALESCE(bool_or(new_guest),false),COALESCE(sum(ours),0)::int8 FROM bank.shop_refunds
                      WHERE user_id=$1 AND sale=$2::text::uuid AND refused_ms IS NULL",
                     &[&user, &sale],
                 )
                 .map_err(|e| pg(&e))?;
-            let (before, returned): (i64, i64) = (sums.get(0), sums.get(1));
+            let (before, returned, ours_gone): (i64, i64, i64) =
+                (sums.get(0), sums.get(1), sums.get(3));
             // Taken after those seven days, so only a clock that went back could ask this.
             if sums.get(2) {
                 return Err(invalid());
@@ -108,20 +109,21 @@ impl Bank {
             )
             .map_err(|e| pg(&e))?;
             // Dollars that came back already, because they paid another way too, don't come back a second time.
-            let debit = tx
+            let paid_with = tx
                 .query_opt(
-                    "SELECT CASE WHEN EXISTS(SELECT 1 FROM bank.shop_payments s WHERE s.plan=p.id AND s.elsewhere_ms IS NOT NULL) THEN 0 ELSE p.debit END FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan
-                     WHERE o.id::text=$1 AND p.minor=$2 AND o.stage='arrived'",
+                    "SELECT CASE WHEN s.elsewhere_ms IS NOT NULL THEN 0 ELSE p.debit END,s.ours FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan
+                     JOIN bank.shop_payments s ON s.plan=p.id WHERE o.id::text=$1 AND p.minor=$2 AND o.stage='arrived'",
                     &[&paid, &whole],
                 )
                 .map_err(|e| pg(&e))?
-                .ok_or_else(unavailable)?
-                .get::<_, i64>(0);
+                .ok_or_else(unavailable)?;
+            let (debit, ours): (i64, i64) = (paid_with.get(0), paid_with.get(1));
             let cents = share(debit, whole, before, minor, returned)?;
             tx.execute(
-                "INSERT INTO bank.shop_refunds(user_id,id,sale,ref,paid,minor,cents,made_ms,retry_ms)
-                 VALUES($1,$2::text::uuid,$3::text::uuid,$4::text::uuid,$5::text::uuid,$6,$7,$8,$9)",
-                &[&user, &id, &sale, &number, &paid, &minor, &cents, &now, &(now + orders::RETRY_MS)],
+                "INSERT INTO bank.shop_refunds(user_id,id,sale,ref,paid,minor,cents,made_ms,retry_ms,ours)
+                 VALUES($1,$2::text::uuid,$3::text::uuid,$4::text::uuid,$5::text::uuid,$6,$7::int8,$8,$9,
+                   CASE WHEN $10::int8=0 THEN 0 ELSE GREATEST(0,LEAST($7::int8,bank.ours_back($11,$10::int8,$12::int8+$7::int8)-$13::int8)) END)",
+                &[&user, &id, &sale, &number, &paid, &minor, &cents, &now, &(now + orders::RETRY_MS), &debit, &ours, &returned, &ours_gone],
             )
             .map(|_| ())
             .map_err(|e| pg(&e))
