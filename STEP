@@ -1,3 +1,18 @@
-await page.goto('/money'); await page.waitForTimeout(3500);
-const el = page.getByText('Spending',{exact:true}).first(); print(await el.evaluate(x=>x.closest('button,li,div')?.outerHTML.slice(0,600)));
-await el.click().catch(()=>{}); await page.waitForTimeout(1200); await t.snap('spending');
+const out=[]; page.on('response', async r=>{ if(/payYourself.summary/.test(r.url())) { try{out.push(JSON.parse(await r.text()).result.data)}catch{} }});
+await page.goto('/money'); await page.waitForTimeout(3000);
+const pay = out.at(-1).payIn;
+const fs = await import('node:fs'), path = await import('node:path');
+const chain = JSON.parse(fs.readFileSync(path.join(kit.here.state,'test-chain.json'),'utf8'));
+const rpc = async (method, params=[]) => { const r = await (await fetch(chain.rpcUrl,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})).json(); if (r.error) throw new Error(method+' '+r.error.message); return r.result; };
+const w = (h)=>h.replace(/^0x/,'').toLowerCase().padStart(64,'0');
+const holder = Object.keys(chain).join(',');
+// the token's own holder on the test chain: the exchange's deposit address
+const from = '0x00000000000000000000000000000000de905170';
+const bal = async a => BigInt(await rpc('eth_call',[{to:pay.token,data:'0x70a08231'+w(a)},'latest']));
+print('chain keys '+holder+' exchange holds '+(await bal(from)));
+await rpc('anvil_impersonateAccount',[from]); await rpc('anvil_setBalance',[from,'0xde0b6b3a7640000']);
+const hash = await rpc('eth_sendTransaction',[{from,to:pay.token,data:'0xa9059cbb'+w(pay.address)+w((50_000_000n).toString(16)),gas:'0x30d40'}]);
+await rpc('anvil_mine',['0xf']);
+print('sent '+hash.slice(0,10)+' spending address holds '+(await bal(pay.address)));
+await page.waitForTimeout(15000); await page.reload(); await page.waitForTimeout(4000);
+print((await page.evaluate(()=>(document.body.innerText.match(/Spending[^]{0,160}/)||[''])[0].replace(/\n/g,' '))) + ' credits '+JSON.stringify(out.at(-1).credits).slice(0,200));
