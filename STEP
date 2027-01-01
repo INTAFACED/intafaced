@@ -1,3 +1,5 @@
-const el=page.getByText('If every stop fills').first();
-const r=await el.evaluate((e)=>{ const o=[]; let n=e; for(let i=0;i<5&&n;i++,n=n.parentElement){const b=n.getBoundingClientRect(), s=getComputedStyle(n); o.push([n.tagName, n.className, Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height), n.scrollWidth, n.clientWidth, s.overflowX, s.display])} return o});
-return JSON.stringify(r)
+const out={};
+for (const [w,h] of [[1710,980],[1440,900]]) { await page.setViewportSize({width:w,height:h}); await page.waitForTimeout(2500);
+ const r=await page.getByText('If every stop fills').first().evaluate((e)=>{const b=e.getBoundingClientRect(), box=e.closest('.riskTotals').getBoundingClientRect(); const hit=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2); return {labelY:Math.round(b.y), boxBottom:Math.round(box.bottom), visible: !!hit && (hit===e||e.contains(hit))}}).catch(e=>String(e));
+ out[w]=r; await t.snap('desk-exposure-'+w); }
+return JSON.stringify(out)
