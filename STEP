@@ -1,5 +1,11 @@
 const body = async (x) => (await x.page.locator('body').innerText()).replace(/\s+/g,' ');
-const rent = (s) => s.match(/.{0,200}Rent.{0,220}/g);
-let ph = await home('phone'); await ph.page.waitForTimeout(6000); print('PHONE HOME', rent(await body(ph)));
-const c = ph.page.getByRole('combobox',{name:/Search or say/}).last(); await c.click(); await c.fill('long SOL $9000 stop 145'); await ph.page.waitForTimeout(3500); await ph.snap('b4-phone-typed'); print('PHONE TYPED', rent(await body(ph)));
-await c.press('Enter'); await ph.page.waitForTimeout(5000); await ph.snap('b4-phone-review'); print('PHONE REVIEW', rent(await body(ph)));
+const rent = (s) => s.match(/.{0,260}Rent.{0,260}/g);
+let ph = await home('phone'); await ph.page.waitForTimeout(5000);
+const c = ph.page.getByRole('combobox',{name:/Search or say/}).last(); await c.click(); await c.fill('long SOL $9000 stop 145'); await ph.page.waitForTimeout(3000); await c.press('Enter'); await ph.page.waitForTimeout(4000);
+await ph.page.getByRole('button',{name:/Cut to/}).last().click(); await ph.page.waitForTimeout(4000); await ph.snap('b5-phone-cut'); print('PHONE CUT', (await body(ph)).match(/Long SOL Review order.{0,700}/)?.[0]);
+await t.go('/trade/futures'); await t.page.waitForTimeout(6000);
+await t.page.getByRole('button',{name:'Search',exact:true}).first().click(); await t.page.waitForTimeout(1500);
+await t.page.keyboard.type('long SOL $9000 stop 145'); await t.page.waitForTimeout(3500); await t.page.keyboard.press('Enter'); await t.page.waitForTimeout(4000);
+await t.page.getByRole('button',{name:/Cut to/}).last().click(); await t.page.waitForTimeout(3500); await t.snap('b6-desk-cut'); print('DESK CUT', (await body(t)).match(/.{500}Confirm buy.{0,60}/)?.[0]);
+await t.page.keyboard.press('Enter'); await t.page.waitForTimeout(7000); await t.snap('b7-desk-placed'); print('BOOK', JSON.stringify(await t.book('SOL')).slice(0,500));
+t = await home(); await t.page.waitForTimeout(6000); await t.snap('b8-home-after'); const b = await body(t); print('HOME AFTER', b.slice(0,900), rent(b));
