@@ -115,6 +115,7 @@
   /* Leaving a code that waits is the lesser way. */
   & .till-back {
     min-height: 44px;
+    text-align: center;
     color: var(--w2);
     &:hover {
       color: var(--w1);
