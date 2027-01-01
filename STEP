@@ -4,6 +4,4 @@ const tail=async(n=900)=>(await body(0,60000)).slice(-n);
 const press=async(n=1200)=>String(await kit.pressable(page)).slice(0,n);
 const hold=async(n)=>{const b=page.getByRole('button',{name:n}).last(); await b.scrollIntoViewIfNeeded(); const r=await b.boundingBox(); await page.mouse.move(r.x+r.width/2,r.y+r.height/2); await page.mouse.down(); await kit.wait(2200); await page.mouse.up();};
 const t0=Date.now(), el=()=>((Date.now()-t0)/1000).toFixed(1)+'s';
-for (const d of [1,2,3,4]) { const f='0x'+(String(d).repeat(3)+'a').repeat(10); await page.getByRole('textbox',{name:/^A friend/}).fill(f); await page.getByRole('textbox',{name:/^(What you call them|Name for them)$/}).first().fill(['Ada','Beni','Citra','Dani'][d-1]); await page.getByRole('textbox',{name:/^A friend/}).press('Enter'); await kit.wait(1200); }
-print(el(),'FRIENDS', (await tail(1100)).match(/Friends.{0,260}/)?.[0]); await t.snap('p-friends');
-await page.getByRole('button',{name:/^Review/}).click(); await kit.wait(1500); print(el(),'REVIEW', await tail(1200)); print('PRESS', await press()); await t.snap('p-review');
+await hold(/Hold to protect/); let last=''; for(let i=0;i<22;i++){ const s=(await tail(700)); if(s.slice(0,200)!==last){print(el(), s.slice(0,420)); last=s.slice(0,200);} if(/Send in|Put in|Deposit|protected now/i.test(s)&&i>2) break; await kit.wait(1500);} print('PRESS', await press(900)); await t.snap('p-protected-made');
