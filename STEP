@@ -1,8 +1,22 @@
-await page.goto(`${kit.PUBLIC}/money/borrow`); await kit.settlePage(page);
+await page.keyboard.press('Enter'); await kit.wait(2500); await kit.settlePage(page); print(page.url());
 const pane = page.getByRole('region', { name: 'Borrow', exact: true });
-if (!(await kit.vis(pane))) { print(page.url(), await t.ask('borrow')); print(await t.snap('ask')); return; }
-await pane.getByRole('textbox').first().fill('400');
-print(await kit.squash(pane));
+await pane.getByRole('textbox').first().fill('400'); await kit.wait(500);
 await pane.getByRole('button', { name: /^Borrow/, disabled: false }).first().click();
 await kit.wait(6000);
 print(await kit.squash(pane)); print(await t.snap('borrowed'));
+await page.goto(`${kit.PUBLIC}/coin/BTC`); await kit.settlePage(page);
+await page.getByRole('navigation', { name: 'What you can do' }).getByRole('button', { name: 'Sell', exact: true }).click();
+await kit.wait(1500);
+const box = page.getByRole('textbox', { name: /^You sell/ });
+for (const w of ['A quarter', 'Half', 'All of it']) { await page.getByRole('button', { name: w, exact: true }).click(); await kit.wait(800); print(w, await box.inputValue(), 'review on:', await kit.vis(page.getByRole('button', { name: /^Review\b/, disabled: false }))); }
+await kit.wait(1500); print(await t.snap('sell-all'));
+print(await kit.squash(page.locator('.form').last()));
+const p = await home('phone');
+await p.page.goto(`${kit.PUBLIC}/coin/BTC`); await p.settle();
+const sell = p.page.getByRole('button', { name: 'Sell', exact: true }).filter({ visible: true }).last();
+if (!(await kit.vis(sell))) await p.page.getByRole('button', { name: 'More', exact: true }).last().tap();
+await sell.tap(); await kit.wait(1500);
+const sheet = p.page.getByRole('dialog').last();
+await sheet.getByRole('button', { name: /^50%/ }).tap(); await kit.wait(1000); print('50%', await sheet.getByRole('textbox').first().getAttribute('placeholder'));
+await sheet.getByRole('button', { name: /^All/ }).tap(); await kit.wait(1500); print('All', await sheet.getByRole('textbox').first().getAttribute('placeholder'));
+print(await p.snap('sell-all')); print(await kit.squash(sheet));
