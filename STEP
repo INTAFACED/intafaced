@@ -1,0 +1,12 @@
+print(await t.long('BTC', 90000, { stop: false, leverage: 20 }));
+await t.go('/');
+const ph = await home('phone');
+const line = async (p) => (await p.locator('.one-line-pane, [class*="one-line"]').allInnerTexts())[0]?.replace(/\n+/g, ' / ') ?? '(silent)';
+const room = async () => (await page.locator('body').innerText()).match(/[^\n]*liquidation[^\n]*/i)?.[0];
+for (const px of [59000, 58000, 57500, 57000]) {
+  await kit.price('BTC', px); await page.waitForTimeout(7000);
+  const said = await line(page); print(px, '|', said, '|', await room());
+  if (said.includes('Later') && !globalThis.put) { globalThis.put = true; await t.snap('1-first'); await page.getByRole('button', { name: 'Later' }).first().click(); await page.waitForTimeout(2000); print('after Later |', await line(page)); await t.snap('2-after-later'); }
+}
+await t.snap('3-end');
+print('phone |', await line(ph.page)); await ph.snap('phone-1');
