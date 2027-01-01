@@ -1,9 +1,13 @@
-await page.getByRole('button',{name:/^Stop 60,760\. Arrows/}).first().focus(); await t.draws(30);
-await t.snap('d2-stop-focused');
-const a = await page.locator('body').innerText();
-await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowDown'); await t.draws(60);
-await t.snap('d3-stop-in-hand');
-const b = await page.locator('body').innerText();
-await page.keyboard.press('Escape'); await t.draws(30);
-const pick = s=>s.split('\n').filter(x=>/stop|Stop|trail|\$1[0-9]\.|Now|From/i.test(x)).slice(0,30).join(' | ');
-return [pick(a), pick(b)]
+await page.keyboard.press('Escape');
+const row = page.locator('tr',{hasText:'0.01658 BTC'}).first();
+await row.click(); await t.draws(20);
+await page.keyboard.press('m'); await t.draws(60);
+await t.snap('d4-keys-unmoved');
+const a = await page.locator('.stopResult').allInnerTexts();
+await page.keyboard.press('Escape'); await t.draws(20);
+const eth = page.locator('tr',{hasText:'0.9884 ETH'}).first();
+await eth.click(); await t.draws(20); await page.keyboard.press('m'); await t.draws(60);
+await t.snap('d5-keys-two');
+const b = await page.locator('.stopResult').allInnerTexts();
+await page.keyboard.press('Escape');
+return [a,b]
