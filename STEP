@@ -1,0 +1,10 @@
+page.setDefaultTimeout(8000);
+const txt = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
+const until = async (p, re, s) => { for (let i = 0; i < s * 4; i++) { const x = await txt(p); if (re.test(x)) return x; await p.waitForTimeout(250); } return 'NOT SEEN ' + (await txt(p)).slice(0, 700); };
+globalThis.__press = (await (async () => { const { execFileSync } = await import('node:child_process'); return (s) => execFileSync('node', ['tooling/scripts/local-test-gates.mjs', 'posting-freeze', s], { encoding: 'utf8' }).slice(-200); })());
+await t.out(500); await page.goto(kit.PUBLIC + '/money'); print((/You can spend now.{0,140}/.exec(await until(page, /You can spend now \| \$[1-9]/, 15))?.[0]));
+print(globalThis.__press('on'));
+const txs = (x) => /.{0,330}Payments are paused for everybody right now.{0,60}/.exec(x)?.[0] ?? x.slice(0, 700);
+await page.goto(kit.PUBLIC + '/my/pay/shop'); await until(page, /In other countries/, 20);
+await page.locator('.py-tries').getByText('Kopitiam One').first().click(); print('SHOP ' + txs(await until(page, /Payments are paused for everybody right now\./, 12)));
+print('hold ' + (await page.getByRole('button', { name: /^Hold to pay/ }).evaluateAll((a) => a.map((b) => b.innerText + ':' + (b.disabled || b.getAttribute('aria-disabled')))))); await t.snap('shop-abroad-says-why');
