@@ -1,6 +1,3 @@
-await page.context().grantPermissions(['clipboard-read','clipboard-write']);
-await page.getByRole('button', { name: 'Copy link' }).click(); await page.waitForTimeout(800);
-const link = await page.evaluate(() => navigator.clipboard.readText());
-t = await home('phone');
-await t.page.goto(link); await t.page.waitForTimeout(6000); await t.snap('guest0');
-return { link: link.replace(/#.*$/, '#…'), s: (await kit.squash(t.page.locator('body'))).slice(0,900), p: (await kit.pressable(t.page)).slice(0,1500) };
+t = await open('phone'); const pg = t.page;
+await pg.getByRole('button', { name: 'Use a new wallet with $500' }).click(); await pg.waitForTimeout(8000); await t.snap('guest1');
+return { s: (await kit.squash(pg.locator('body'))).slice(0,900), p: (await kit.pressable(pg)).slice(0,1200) };
