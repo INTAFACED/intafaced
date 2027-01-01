@@ -434,10 +434,16 @@ test('a part inside a service that waits is shut on the beta, and open on a mach
     [
       ['protected-money', 'svc-protocol', false],
       ['ideas-alone', 'svc-trade', false],
+      ['payday', 'svc-bank', false],
       ['borrowing', 'test-venue', false],
     ],
   );
-  const open = { LOCAL_STACK_PROTECTED_ACCOUNT: 'on', LOCAL_STACK_STRATEGY_RUNS: 'on', PRACTICE_VENUE_LENDS: 'on' };
+  const open = {
+    LOCAL_STACK_PROTECTED_ACCOUNT: 'on',
+    LOCAL_STACK_STRATEGY_RUNS: 'on',
+    LOCAL_STACK_WEEKLY_PAYDAY: 'on',
+    PRACTICE_VENUE_LENDS: 'on',
+  };
   assert.deepEqual(partSettings('on'), open, 'on the beta the ones whose repairs were checked');
   assert.deepEqual(partSettings(undefined), {}, 'nor on an ordinary stack');
   assert.deepEqual(partSettings('all'), open);

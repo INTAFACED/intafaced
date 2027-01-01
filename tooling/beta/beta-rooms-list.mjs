@@ -507,6 +507,8 @@ export const PARTS = Object.freeze([
     // repairs were checked (project-state decision PRs #5925 and #6078).
     switch: 'LOCAL_STACK_STRATEGY_RUNS',
   },
+  // The test bank prepares Friday paydays and dated bills (project-state decision PR #6078).
+  { name: 'payday', is: 'Friday payday and dated bills', service: 'svc-bank', switch: 'LOCAL_STACK_WEEKLY_PAYDAY' },
   {
     name: 'borrowing',
     is: 'Dollars borrowed on the coins you keep',
