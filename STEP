@@ -1,0 +1,23 @@
+await t.long('BTC', 1000, { stop: 50000 });
+await t.short('ETH', 800, { stop: 3600 });
+await t.go('/trade/futures');
+await page.keyboard.press('Escape');
+const look = async (w, h) => {
+  await page.setViewportSize({ width: w, height: h });
+  await page.waitForTimeout(1500);
+  const tab = page.getByRole('tab', { name: 'Exposure' }).first();
+  if (await tab.count()) await tab.click();
+  await page.waitForTimeout(1500);
+  print(w + 'x' + h, await page.evaluate(() => [...document.querySelectorAll('.riskBox')].map((box) => {
+    const b = box.getBoundingClientRect(), totals = box.querySelector('.riskTotals'), e = totals.getBoundingClientRect(), s = box.querySelector('.scroll').getBoundingClientRect();
+    return { box: [b.width, b.height], totals: [totals.clientHeight, totals.scrollHeight, totals.dataset.low ?? 'usual'], table: s.height,
+      stats: [...totals.children].map((c) => { const r = c.getBoundingClientRect(); return [c.textContent, r.bottom <= e.bottom + 1 && r.right <= e.right + 1 ? 'seen' : 'HIDDEN']; }) };
+  })));
+  await t.snap('desk-' + w);
+  const box = page.locator('.riskBox').first();
+  if (await box.count()) await box.screenshot({ path: kit.here.out + '/exposure-' + w + '.png' });
+};
+await look(1440, 900);
+await look(1710, 980);
+await look(1280, 720);
+await look(5120, 1440);
