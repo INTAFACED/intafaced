@@ -12451,7 +12451,6 @@ ui/rooms/pay/flowing.tsx
   .amount → amount | sub#0:most | sub#1:leaves
   .from → from
   .to → to
-  =most → most
   hidden=<div → bare
 ui/rooms/pay/laptop.tsx
   .amount → amount
@@ -12465,13 +12464,13 @@ ui/rooms/pay/parts.tsx
   # more than your wallet ba → lack
   .amount → saved ×2 | sub#0:most | sub#1:saved | besides
   =besides → amount
+  =heldToday → today
   =lack → asked.amount
   =none → most ×2 | amount
+  =sendsNow → left | most
   =take → to | amount
-  =today → today
   =useHasCard → closed
   Bill Cancel Done → amount
-  CanSend() canUse#0 → left | most
   Formerly @# → was
   Hold to pay # → amount
   Hold to retry # → amount
