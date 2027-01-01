@@ -14,9 +14,7 @@ globalThis.btns = async (n=40)=> 'BTNS '+(await page.getByRole('button').filter(
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0].slice(0,160)); } };
 globalThis.run = async (...fs)=>{ for(const f of fs) await go1(f); };
 globalThis.askP = async (P,q)=>{ await P.goto('https://app.local-test.invalid/home'); await P.waitForTimeout(3000); const f=P.getByRole('combobox',{name:/Search or say/}).first(); await f.tap(); await f.fill(q); await P.waitForTimeout(1800); return 'P '+q+': '+(await P.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,420); };
-seen.clear(); await at('/home'); await at('/trade/futures'); 
-print(await t.long('BTC', 1000, {stop: undefined})); print(await t.long('ETH', 500, {stop:false})); print(await t.long('SOL', 300)); print(await t.close('SOL')); 
-await run(()=>at('/home',1500)); await t.snap('h1');
-await run(()=>at('/money/activity',1500),()=>btns(20)); await t.snap('act');
-await run(()=>at('/money/pnl',1800),()=>btns(20)); await t.snap('pnl');
-await run(()=>at('/trade/journal',900)); await t.snap('journal');
+await run(()=>press(/^SOL long by hand/),()=>btns(16)); await t.snap('deal');
+await run(()=>press(/^Share/),()=>btns(12)); await t.snap('share');
+await run(()=>at('/replay',1800),()=>btns(14)); await t.snap('replay');
+await run(()=>at('/trade/futures',200),()=>btns(200));
