@@ -1,3 +1,4 @@
-await page.mouse.click(760, 103, { button: 'right' }); await t.draws(10);
+await page.mouse.move(760, 103); await t.draws(5);
+await page.mouse.click(912, 103); await t.draws(15);
 await t.snap('l-desk-menu');
-return (await page.locator('[role=menu], [role=dialog]').allInnerTexts()).join(' | ').slice(0,900);
+return (await kit.pressable(page)).slice(0,600);
