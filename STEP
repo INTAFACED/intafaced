@@ -1,8 +1,8 @@
-const fs = await import('node:fs');
-globalThis.mails = (email) => fs.readFileSync(kit.here.state + '/email-outbox.log', 'utf8').split('\n').filter((l) => l.includes(` email=${email} `));
-globalThis.purposes = (email) => mails(email).map((l) => /purpose=(\S+)/.exec(l)[1]).join(', ');
-globalThis.me = / email=(\S+) /.exec(fs.readFileSync(kit.here.state + '/email-outbox.log', 'utf8').split('\n').find((l) => l.includes('purpose=signup-code')))[1];
-await at2(page, '/login?redirect=/uc/account'); await page.getByLabel('Email, phone or handle', { exact: true }).fill(me); await press(page, 'Passkey'); await kit.wait(4000); print('IN', page.url().replace(kit.PUBLIC, ''), await sq(page, 900)); await t.snap('frozen-in');
-print('CLOSE WHILE FROZEN', await t.close('ETH').catch((e) => kit.why(e)));
-print('OPEN WHILE FROZEN', await t.long('ETH', 200, { stop: false }).catch((e) => kit.why(e))); await t.snap('open-frozen');
-await at2(page, '/uc/account'); await act(t, 'Unfreeze account', true); await kit.wait(1200); print('UNFREEZE', await side(page, 900)); print(await page.locator('.y-form button').allInnerTexts());
+await act(t, 'Unfreeze account', true); await kit.wait(1500); print('1', await side(page, 600), await page.locator('.y-form button').allInnerTexts()); const c = page.locator('.y-form button').filter({ visible: true }).last(); if (/passkey/i.test(await c.innerText())) { await c.click(); await kit.wait(3000); } print('2', page.url().replace(kit.PUBLIC, ''), await side(page, 600)); await at2(page, '/uc/account'); print('ROOM', await sq(page, 300));
+// name
+await act(t, /^trader_/); await kit.wait(800); print('NAME', await side(page, 400)); const box = page.locator('.y-form input').first(); await box.fill('ab'); await page.locator('.y-form button').filter({ visible: true }).last().click(); await kit.wait(1500); print('SHORT', await side(page, 400)); await box.fill('walk_' + Date.now().toString(36)); await page.locator('.y-form button').filter({ visible: true }).last().click(); await kit.wait(2000); print('TAKEN', await side(page, 400));
+await at2(page, '/uc/account'); await act(t, /^Others can find me by it/); print('FINDABLE', await side(page, 300)); await at2(page, '/uc/account');
+await act(t, /^Signed out by itself/); await page.getByRole('radio', { name: '1 day' }).click(); await page.locator('.y-form button').filter({ hasText: 'Set it' }).click(); await kit.wait(1800); print('IDLE', await side(page, 300));
+await at2(page, '/uc/account'); print('AFTER', (await sq(page, 3000)).match(/Signed out by itself \S+ \S+/)?.[0]);
+await act(t, /^Language/); await kit.wait(800); print('LANG', await sq(page, 200)); await at2(page, '/uc/account'); 
+await act(t, 'Notifications in the app'); await kit.wait(1500); print('NOTICES', await side(page, 2500), (await kit.pressable(page)).slice(-900)); await t.snap('notices');
