@@ -1,2 +1,0 @@
-const { friend } = globalThis.all;
-print(await kit.squash(friend.page.locator('main')));
