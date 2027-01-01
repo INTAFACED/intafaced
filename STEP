@@ -1,5 +1,4 @@
-const fs = await import('node:fs'), path = await import('node:path');
-const ls = (d,n=0)=>fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()&&n<2?ls(path.join(d,e.name),n+1):[path.join(d,e.name)]);
-const all = ls(kit.here.state).filter(f=>/bank/.test(f)); print(all.slice(0,20).map(f=>path.relative(kit.here.state,f)).join(' '));
-for (const f of all.filter(f=>/log/.test(f)).slice(0,2)) print(fs.readFileSync(f,'utf8').split('\n').filter(l=>/pay-in|error|partner|WARN|ERROR/i.test(l)).slice(-12).join('\n').slice(0,2500));
-const r = await page.evaluate(async()=>{ const o=[]; for (const e of performance.getEntriesByType('resource').filter(e=>/bank\/trpc/.test(e.name)).slice(-8)) o.push(e.name.slice(-40)+' '+e.responseStatus); return o.join(' ; ')}); print(r);
+const a = page.waitForResponse(r=>/payYourself.summary/.test(r.url())&&r.status()===200,{timeout:20000}).then(r=>r.text()).catch(e=>'E '+e.message);
+const b = page.waitForResponse(r=>/partnerHolds|spaces.list/.test(r.url())&&r.status()===200,{timeout:20000}).then(r=>r.text()).catch(e=>'E '+e.message);
+await page.goto('/activity'); await page.goto('/money');
+const s = await a; print(s.replace(/.*"moves"/,'moves').slice(0,600)); print((await b).slice(0,500));
