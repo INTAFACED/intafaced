@@ -1,7 +1,6 @@
 const r={};
-r.btc = (await t.close('BTC').catch(e=>'ERR '+e.message.slice(0,200))).slice(-200);
-r.sol = (await t.long('SOL', 33000, { stop:false }).catch(e=>'ERR '+e.message.slice(0,300))).slice(-300);
-await t.go('/'); await page.waitForTimeout(12000); await t.snap('needs-you5');
+r.sol = (await t.long('SOL', 29000, { stop:false }).catch(e=>'ERR '+e.message.slice(0,300))).slice(-200);
+await t.go('/'); await page.waitForTimeout(12000); await t.snap('needs-you6');
 const a=(await page.locator('body').innerText()).replace(/\n+/g,' · ');
 r.later = await page.getByRole('button',{name:'Later'}).count();
 const i=a.indexOf('Needs you'); if (i>=0) r.card=a.slice(i,i+250);
