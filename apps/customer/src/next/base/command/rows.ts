@@ -61,6 +61,7 @@ import { inOurWords } from './our-words.ts';
 import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asksWhatLeaves } from './question-words.ts';
 import { ownMoney } from './own-money.ts';
 import { STOP_ENTRY, typedRow, typedToo, WHAT_IF } from './typed.ts';
+import { billRow } from './bill-said.ts';
 import { closeBy } from './close-by.ts';
 import { feltRow } from './felt.ts';
 import { several } from './several.ts';
@@ -1138,6 +1139,9 @@ export function find(s: Seen, words: string): readonly Group[] {
   if (morning) return [{ title: 'Do', rows: [morning] }];
   // What isn't here is said plainly, before a reader makes another order out of half of the words.
   if (lacking(s, words)) return closeBy(s, words);
+  // A bill to keep in mind is no payment, and no question about what was paid.
+  const bill = billRow(s, words);
+  if (bill) return [{ title: TITLES.go, rows: [bill] }];
   const text = words.trim(),
     asked = text.replace(SCAN, ''),
     meant = asked === text ? [] : scansCalled(s, asked, NEAR);
@@ -2037,6 +2041,7 @@ export function again(s: Seen, r: Row, typed: string): Row | null {
     return less ? lineRow(s, less, marketsOf(s.plug)) : now;
   }
   if (r.id === 'said') return saidRow(s, text);
+  if (r.id === 'bill') return billRow(s, typed);
   if (r.typed) {
     const names = marketsOf(s.plug),
       one = typedRow(s, names, expand(s, text));

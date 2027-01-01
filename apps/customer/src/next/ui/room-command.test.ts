@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { did } from '../base/command/did.ts';
 import { marginStore, pickIn } from '../base/ticket-terms.ts';
 import { aloneAsked } from '../base/alone-of.ts';
+import { billAsked } from '../base/bill-asked.ts';
 import { around } from '../base/around.ts';
 import { FIRST } from '../base/recorded.ts';
 import type { Account, Live, Market, Plug, Position } from '../plug.ts';
@@ -701,4 +702,38 @@ it.each([false, true])('leads to the trades of an address somewhere else (phone:
   none.c.type('my real trades');
   expect(none.c.read().rows.some((r) => r.title === 'My real trades')).toBe(false);
   none.c.close();
+});
+
+// Catches: a rent that was told to Search answered with price alerts, the Pay room or last week's fees (#22187).
+it.each([
+  ['Home', false],
+  ['the phone', true],
+] as const)('leads to the form for a bill on %s, and never for a visitor', (_, phone) => {
+  const bills = { ...live([]), set: vi.fn() } as never;
+  for (const [typed, bill] of [
+    ['note a bill', {}],
+    ['add a bill', {}],
+    ['remind me to pay rent 9500 on friday', { name: 'Rent', amount: '9500' }],
+  ] as const) {
+    const { c, visit, lead, plug } = boxOf('person', phone, { bills });
+    c.type(typed);
+    const row = c.read().rows[0]!;
+    expect([row.title, c.read().rows.length], typed).toEqual(['Add a bill reminder', 1]);
+    // Nothing else answers beside it, and only looking at it hands nothing over.
+    expect([asked(plug, typed, understood(c.read().rows), row), lead(row), billAsked.read()], typed).toEqual([null, null, null]);
+    c.run(row);
+    expect(visit.mock.calls[0]?.[0], typed).toEqual({ room: 'money' });
+    expect(billAsked.take(), typed).toMatchObject(bill);
+  }
+  const visitor = boxOf('visitor', phone, { bills });
+  visitor.c.type('note a bill');
+  expect(visitor.c.read().rows.map((r) => r.id)).not.toContain('bill');
+});
+it('sends nothing on for a sum that can be two amounts, and asks which', () => {
+  const { c, visit } = boxOf('person', false, { bills: { ...live([]), set: vi.fn() } as never });
+  c.type('remind me to pay rent 1.000 on friday');
+  const row = c.read().rows[0]!;
+  expect(row.off).toBe('Type 1 or 1000.');
+  c.run(row);
+  expect([visit.mock.calls.length, billAsked.read()]).toEqual([0, null]);
 });
