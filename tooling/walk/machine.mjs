@@ -11,7 +11,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as kit from './kit.mjs';
 
-const IDLE_MIN = 15;
+const IDLE_MIN = 50;
 const STEP_MIN = 9;
 const IN_S = 40;
 const AGAIN_S = 90;
@@ -63,6 +63,8 @@ async function rooms(state, sha) {
     ROOMS.map((room) => {
       const began = Date.now();
       const settings = Object.fromEntries(Object.entries(room.settings).map(([name, value]) => [name, kit.nameHere(value)]));
+      // The pretend web shop of `kit.webShop()` is the only one that Get paid sends messages to.
+      if (room.name === 'get-paid') settings.GET_PAID_HOOK_ORIGINS = kit.WEB_SHOP;
       const kept = keep({ ...room, settings }, { paths, say: (line) => console.log(`${room.name}: ${line} (${Date.now() - began} ms)`) });
       const answers = () =>
         fetch(`http://127.0.0.1:${room.port}/`, { redirect: 'manual' }).then(
