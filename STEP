@@ -27,13 +27,8 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
+// resume, then close the whole trade: the rest of the spread has to stop with it
 await T.visit(L, '/trade/futures?symbol=SOL-PERP');
-await sent(F.closeAll(L.page, 'SOL-PERP')); print(await held('SOL')); print(await held('ETH'));
-// a fresh spread, paused, then resumed, then walking away is asked at each
-await F.fillTicket(L.page, { market: 'SOL-PERP', side: 'long', size: '40', stop: '140', minutes: 10 });
-await sent(F.theTrade(L.page)); await kit.wait(20000);
-const line = await F.spreadShown(L.page, 'SOL-PERP'); print(flat(await line.innerText()));
-await line.getByRole('button', { name: 'Pause' }).click(); await kit.wait(3000); print('PAUSED ' + flat(await (await F.spreadShown(L.page, 'SOL-PERP')).innerText())); await L.snap('c8-paused');
-const one = await held('SOL'); await kit.wait(45000); print(one + ' → 45 s later ' + await held('SOL'));
-await L.page.goto(kit.PUBLIC + '/home'); await L.settle(); print('HOME ' + (await body(L)).slice(0, 700));
-await T.visit(P, '/coin/SOL'); print('PHONE ' + (await body(P)).slice(900, 1500)); await P.snap('c8-phone');
+const line = await F.spreadShown(L.page, 'SOL-PERP'); await line.getByRole('button', { name: 'Resume' }).click(); await kit.wait(35000); print('RESUMED ' + await held('SOL'));
+await sent(F.closeAll(L.page, 'SOL-PERP')); print(await held('SOL')); await kit.wait(50000); print('50 s later ' + await held('SOL'));
+await everywhere('SOL', 'c9-closed', { asks: ['can I walk away'] });
