@@ -42,12 +42,13 @@ import { createCopy } from './copy';
 import { realLater } from './copy/real-later';
 import { runsLater } from './copy/runs-later';
 import { asks, later, UNSENT } from './later';
+import type { CopyBegun } from './follow/copies';
 import { followLater } from './follow-later';
 import type { AloneAsk, AlonePart } from '../plug/alone';
 import type { Unsent } from '../plug/unsent';
 import { aloneLater } from './alone/later';
 import type { LabGoing } from './lab';
-import { createAlso, ownIdeas, withAlso } from './also';
+import { createAlso, withAlso } from './also';
 import { labLater } from './lab-later';
 import { awayNextDoor, nextDoor } from './next-door';
 import { replayLater } from './replay-later';
@@ -100,7 +101,7 @@ import type { MadeHere, Waiting } from './pay';
 import { payLater } from './pay/later';
 import { protectedLater } from './protected/later';
 import type { Token } from './protected/view';
-import { asksIdeas, countsIdeas } from './money/ideas';
+import { asksIdeas, tradesAlone } from './money/ideas';
 import { joinsSavings } from './money/savings';
 import { ideaReads } from './money/ideas-reads';
 import { asksOrdersWallet } from './money/orders-wallet';
@@ -736,25 +737,33 @@ joinsSavings({
   away: derive((get) => get(awayNextDoor)?.includes('savings') ?? null),
   said: savingsNow.live((now) => now.said),
 });
-const byItself = countsIdeas(
-  aloneLater(
-    later(async () => {
-      const [{ createAlone }, { walletAccounts }] = await Promise.all([import('./alone'), import('./alone/accounts')]);
-      return createAlone({
+/** What a start by itself needs of the wallet that is open: an idea and a copy of a trader begin in the same way. */
+const signsHere = {
+  address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+  venue: () => {
+    const up = access.status();
+    if (!up || up.chainId === null) return null;
+    return {
+      id: up.venue.id,
+      chainId: up.chainId,
+      fee: up.builder && { to: up.builder.address, mostBps: mostOfOurs(up) ?? up.builder.feeBps },
+    };
+  },
+  sign,
+};
+const byItself = aloneLater(
+  later(async () => {
+    const [{ createAlone }, { walletAccounts }, { countsIdeas }] = await Promise.all([
+      import('./alone'),
+      import('./alone/accounts'),
+      import('./money/ideas-moves'),
+    ]);
+    return countsIdeas(
+      createAlone({
         accounts: walletAccounts,
         api: () => api.read(),
         userId,
-        address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
-        venue: () => {
-          const up = access.status();
-          if (!up || up.chainId === null) return null;
-          return {
-            id: up.venue.id,
-            chainId: up.chainId,
-            fee: up.builder && { to: up.builder.address, mostBps: mostOfOurs(up) ?? up.builder.feeBps },
-          };
-        },
-        sign,
+        ...signsHere,
         read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
         again: reloadVenueReads,
         wallets: derive((get) => {
@@ -764,9 +773,9 @@ const byItself = countsIdeas(
         walletActs: kept<boolean>('alone-wallet-acts', false),
         asks: kept<readonly AloneAsk[]>('alone-asks', []),
         endWallet: (elsewhere) => fromWallet.endAll(elsewhere),
-      });
-    }),
-  ),
+      }),
+    );
+  }),
 );
 /** Which ended ideas Home has nothing more to say about. Another tab may have added one, so it is read again before one is written. */
 const settledIdeas = kept<readonly string[]>('ideas-settled', []);
@@ -780,7 +789,7 @@ const settled: NonNullable<AlonePart['settled']> = {
     if (!names.includes(name)) settledIdeas.set([...names, name].slice(-200));
   },
 };
-const also = createAlso({ alone: byItself, fromWallet, pay, rooms: nextDoor });
+const also = createAlso({ fromWallet, pay, rooms: nextDoor });
 const [leaving, walkAway] = [withAlso(risk.leaving, also), withAlso(risk.walkAway, also)];
 
 const FUEL_MS = 15_000;
@@ -916,7 +925,7 @@ const ownRules = createRules({
     const one = 'value' in now ? now.value.find((each) => each.id === id) : undefined;
     return { base: one?.base ?? coinOf(id), priceStep: (at) => one?.priceStep(at) ?? '0.01', spot: one?.kind === 'spot' };
   },
-  ideas: ownIdeas(byItself),
+  ideas: tradesAlone,
   review: orders.review,
   send: (...one) => lastPicture.sends(() => orders.send(...one)),
   ours: (id) => account.orNull(account.openOrders((one) => one.read()))?.some((one) => one.venueClientOrderId === id) ?? false,
@@ -1470,13 +1479,20 @@ const plug: Plug = {
   lab: labLater(labEngine),
   follow: followLater(
     later(async () => {
-      const { createFollow } = await import('./follow');
+      const [{ createFollow }, { movesToIdea }] = await Promise.all([import('./follow'), import('./money/ideas-moves')]);
       return createFollow({
         api: () => api.read(),
         userId,
         read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
         answered,
         again: reloadVenueReads,
+        copying: {
+          ...signsHere,
+          runs: (user) => ideaReads.list(user, true),
+          alone: byItself,
+          asks: kept<readonly CopyBegun[]>('follow-asks', []),
+          moves: movesToIdea,
+        },
       });
     }),
   ),

@@ -80,7 +80,7 @@ const PLACE: Record<Where, string> = {
   spending: 'Spending',
   savings: 'savings',
   protected: 'protected money',
-  ideas: 'your ideas',
+  ideas: 'your ideas and copies',
   orders: 'your wallet for orders',
 };
 const ASKS: Record<Entry['kind'], string> = {

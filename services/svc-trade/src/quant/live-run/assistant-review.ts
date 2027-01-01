@@ -48,7 +48,8 @@ export function createConnectionControl(base: string, secret: string, s2s: { sig
   };
 }
 
-type Start = z.output<typeof STRATEGY_RUNS_START.input>;
+/** Only a run of an idea is reviewed there: one that follows a trader has terms of its own. */
+type Start = Exclude<z.output<typeof STRATEGY_RUNS_START.input>, { source: 'trader' }>;
 /** Lab owns the immutable test version. The run ID is the job ID across retries, tabs and devices. */
 export function matchesReview({ testId, idea, limits }: AssistantReview, input: Omit<Start, 'signed'>): boolean {
   const l = input.limits;

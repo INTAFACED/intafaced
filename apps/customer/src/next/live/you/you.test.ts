@@ -630,5 +630,20 @@ describe('a message about an idea at work', () => {
       }),
     );
     expect(one).toMatchObject({ idea: 'r1', market: 'BTC-PERP', about: 'order' });
+    // Catches: one about a copied trader that leads to the lab, which says "It isn’t there any more." of a copy that still holds their money.
+    const copy = messageOf(
+      partial<Notification>({
+        id: 'n',
+        kind,
+        title: 'Follows 0xabab…abab waits for you',
+        body: 'One signature and it goes on.',
+        severity: 'action',
+        readAt: null,
+        createdAt: '2026-12-31T06:00:00Z',
+        params: { name: 'Follows 0xabab…abab', runId: 'r1', symbol: '*' },
+      }),
+    );
+    expect(copy).toMatchObject({ copy: 'r1', market: null, about: 'order' });
+    expect(copy).not.toHaveProperty('idea');
   });
 });

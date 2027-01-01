@@ -291,7 +291,7 @@ const darkOf = (get: Get, out: ReadonlySet<string>): string =>
   );
 const positive = (one: Scaled) => (one < ZERO ? -one : one);
 const PROTECTED_AS_NOW = 'Not everything that came into protected money or left it is listed, so the rest of it counts here as it is now.';
-const IDEAS_AS_NOW = 'Not everything your ideas made is listed, so the rest of it counts here as it is now.';
+const IDEAS_AS_NOW = 'Not everything your ideas and copies made is listed, so the rest of it counts here as it is now.';
 const SAVINGS_AS_NOW = 'What your savings earned counts here as it is now, and not on the day it came.';
 const ORDERS_AS_NOW = 'Your wallet for orders counts here as it is now, except for what is listed of it: when the rest came isn’t known.';
 const SPENDING_AS_NOW = 'Spending counts here as it is now: what was in it before isn’t recorded.';

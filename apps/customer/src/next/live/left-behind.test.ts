@@ -22,6 +22,7 @@ const GOES = [
   'alone-asks',
   'real-trades-address',
   'desk:receipt:*',
+  'follow-asks',
   // That one press may send an order: whoever signs in next is asked anew.
   'desk:one-click*',
   // Which market and side they last looked at their results of.

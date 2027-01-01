@@ -11,6 +11,7 @@ import {
   LOOKS_LIST,
   type Look,
   termsSchema,
+  withoutBorrowing,
   wantsAskedSchema,
 } from '@intafaced/follow-contract';
 import { DRAWN_FROM } from '@intafaced/follow-contract/drawn';
@@ -18,7 +19,7 @@ import { EDGE_PRINCIPAL_HEADER } from '@intafaced/contracts/edge';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Besides } from './beside.js';
-import { Follows, isFew, NoSuchFollow, Unread } from './follows.js';
+import { Follows, FULL, isFew, NoSuchFollow, Unread } from './follows.js';
 import type { Looks } from './looks.js';
 import { FRESH_MS } from './looks.js';
 import { FOR_ALL, type Store } from './store.js';
@@ -53,6 +54,7 @@ const CAME_THROUGH_A_DOOR = [EDGE_PRINCIPAL_HEADER, 'x-forwarded-for', 'x-forwar
 const isFromHere = ({ socket, headers }: FastifyRequest['raw']): boolean =>
   HERE.has(socket.remoteAddress ?? '') && CAME_THROUGH_A_DOOR.every((name) => headers[name] === undefined);
 const standsAsked = z.strictObject({ followId: z.string().uuid(), userId: z.string().uuid() });
+const endedAsked = z.strictObject({ followId: z.string().uuid() });
 
 export function buildApp({
   store,
@@ -85,12 +87,14 @@ export function buildApp({
     return params.id ?? '';
   };
 
-  const told = (look: Look): Look => (look.state === 'ready' ? { ...look, notToFollow: Follows.never(look) } : look);
+  const told = async (look: Look): Promise<Look> =>
+    look.state === 'ready' ? { ...look, notToFollow: Follows.never(look) ?? ((await follows?.isFull(look.address)) ? FULL : null) } : look;
 
   serve(LOOK_CREATE, async ({ input, req }) => {
     const me = who(req);
     const address = input.address.trim().toLowerCase();
-    const { terms = termsSchema.parse({}), again } = input;
+    const { again } = input;
+    const terms = withoutBorrowing(input.terms ?? termsSchema.parse({}));
     if (unset !== null) throw new Refusal(unset, UNSET[unset]);
     const since = new Date(Date.now() - FRESH_MS);
     const same = again ? null : await store.same(me, { address, terms, since });
@@ -116,10 +120,11 @@ export function buildApp({
   }));
   serve(LOOK_READ, async ({ params, req }) => {
     const [me, id] = [who(req), idOf(params)];
+    if (looks && (await store.anew(me, id))) looks.wake();
     const own = await store.read(me, id);
     const look = own ?? (await store.read(FOR_ALL, id));
     if (look === null) throw notFound();
-    return own ? told(look) : { ...told(look), isDrawn: true };
+    return own ? told(look) : { ...(await told(look)), isDrawn: true };
   });
   serve(DRAWN_LIST, async ({ req }) => {
     who(req);
@@ -146,6 +151,11 @@ export function buildApp({
     const me = who(req);
     const look = await store.read(me, input.lookId);
     if (look === null) throw notFound();
+    if (look.isOld)
+      throw new Refusal(
+        'follow.look_not_ready',
+        'This answer is from before copies had only their own money. Open it, and it is read again.',
+      );
     if (unset !== null || !follows) throw new Refusal('follow.cannot_follow', 'Nobody can be followed here yet.');
     if (look.state !== 'ready' || !look.answer) throw new Refusal('follow.look_not_ready', 'Wait for the answer about them first.');
     if (input.yes.verdict !== look.answer.verdict || input.yes.few !== isFew(look))
@@ -154,6 +164,7 @@ export function buildApp({
     if (why !== null) throw new Refusal('follow.cannot_follow', why);
     const made = await follows.make(me, input.id, look);
     if (made === 'different') throw new Refusal('follow.follow_differs', 'That one stands for another trader already. Begin again.');
+    if (made === 'full') throw new Refusal('follow.too_many_traders', FULL);
     if (made === 'too_many') throw new Refusal('follow.too_many_follows', 'You began many of these today. Try again tomorrow.');
     return made;
   });
@@ -193,7 +204,20 @@ export function buildApp({
     if (!isFromHere(req.raw) || !follows) return reply.status(404).send({ code: 'follow.not_found' });
     const asked = standsAsked.safeParse(req.body);
     if (!asked.success) return reply.status(400).send({ code: 'follow.input_invalid' });
-    return follows.stands(asked.data.userId, asked.data.followId);
+    try {
+      return await follows.stands(asked.data.userId, asked.data.followId);
+    } catch (error) {
+      if (error instanceof Unread) return reply.status(503).send({ code: 'follow.unread', message: error.message });
+      throw error;
+    }
+  });
+  // Its run is over for good, and nothing of it is open or on its way: the trader's place is free for somebody else. Said twice it changes nothing.
+  app.post('/internal/follow-ended', async (req, reply) => {
+    if (!isFromHere(req.raw) || !follows) return reply.status(404).send({ code: 'follow.not_found' });
+    const asked = endedAsked.safeParse(req.body);
+    if (!asked.success) return reply.status(400).send({ code: 'follow.input_invalid' });
+    await follows.letGo(asked.data.followId);
+    return { ok: true };
   });
 
   app.get('/health', async () => ({ ok: true, service: 'svc-follow' }));

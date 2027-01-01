@@ -192,7 +192,7 @@ const PLACE = {
   spending: 'spending',
   savings: 'savings',
   protected: 'protected money',
-  ideas: 'your ideas',
+  ideas: 'your ideas and copies',
   orders: 'your wallet for orders',
 } as const;
 export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {

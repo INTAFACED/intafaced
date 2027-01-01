@@ -7,8 +7,8 @@ import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import type { Walk } from '../../plug/waits.ts';
 import type { Question } from './question-words.ts';
 import type { Also } from '../../plug/also.ts';
-import { bareIdea } from '../also.ts';
-import { heldWords, holdersOf, holdsNone, ideasMost } from '../also-said.ts';
+import { bareIdea, kindOf, sortsOf } from '../also.ts';
+import { countOf, heldWords, holdersOf, holdsNone, ideasMost, yoursOf } from '../also-said.ts';
 import { atStake } from '../at-stake.ts';
 import { allAtStops, atStops, type AtStops } from '../at-stops.ts';
 import { atRate, rateIn, tradeAt } from '../aside.ts';
@@ -209,7 +209,7 @@ const DOLLARS = {
   spending: ['in dollars to spend', 'als Dollar zum Ausgeben'],
   savings: ['in savings', 'im Ersparten'],
   protected: ['in dollars in protected money', 'als Dollar im geschützten Geld'],
-  ideas: ['with your ideas', 'bei deinen Ideen'],
+  ideas: ['with your ideas and copies', 'bei deinen Ideen und Kopien'],
   orders: ['in dollars for orders from your wallet', 'als Dollar für Orders aus deiner Wallet'],
   'on its way': ['in dollars on its way', 'als Dollar unterwegs'],
 } as const;
@@ -309,7 +309,10 @@ function besideThem(r: Reply, f: QuestionFacts, q: Question, unknown: Reply): Re
     return reply(
       q.direct ? say('No', 'Nein') : say('Needs attention', 'Handlungsbedarf'),
       'no',
-      say(`your idea holds ${bare.coin}, and nothing protects it`, `deine Idee hält ${bare.coin}, und nichts schützt das`),
+      say(
+        `your ${kindOf(bare.run)} holds ${bare.coin}, and nothing protects it`,
+        `${bare.run.what === 'copy' ? 'dein kopierter Trader' : 'deine Idee'} hält ${bare.coin}, und nichts schützt das`,
+      ),
     );
   if (f.also.coming) return unknown;
   const most = ideasMost(f.also);
@@ -319,19 +322,22 @@ function besideThem(r: Reply, f: QuestionFacts, q: Question, unknown: Reply): Re
       'cant tell',
       q.de
         ? 'was ohne dich weiterläuft, lässt sich gerade nicht lesen'
-        : `${f.also.unread[0] ?? 'What your idea can lose'} can’t be read right now`,
+        : `${f.also.unread[0] ?? `What ${yoursOf(f.also.ideas.filter((one) => one.most === null).map(({ run }) => run))} can lose`} can’t be read right now`,
     );
-  const n = f.also.ideas.length,
-    still = holdersOf(f.also).length;
-  if (!sign(most) && !still) return r;
+  const runs = f.also.ideas.map(({ run }) => run),
+    still = holdersOf(f.also).map(({ run }) => run);
+  if (!sign(most) && !still.length) return r;
+  const german = countOf(runs, (n, kind) =>
+    kind === 'idea' ? (n === 1 ? 'deine Idee' : `deine ${n} Ideen`) : n === 1 ? 'dein kopierter Trader' : `deine ${n} kopierten Trader`,
+  ).replace(' and ', ' und ');
   const own = sign(most)
     ? say(
-        `your ${n === 1 ? 'idea' : `${n} ideas`} can lose about ${cost(most, false)} more today`,
-        `${n === 1 ? 'deine Idee kann' : `deine ${n} Ideen können`} heute noch etwa ${cost(most, true)} verlieren`,
+        `${yoursOf(runs)} can lose about ${cost(most, false)} more today`,
+        `${german} ${runs.length === 1 ? 'kann' : 'können'} heute noch etwa ${cost(most, true)} verlieren`,
       )
     : say(
-        `${still === 1 ? 'one of your ideas has a trade' : `${still} of your ideas have trades`} open`,
-        `${still === 1 ? 'eine deiner Ideen hat' : `${still} deiner Ideen haben`} noch etwas offen`,
+        `${still.length === 1 ? `one of your ${sortsOf(still)} has a trade` : `${still.length} of your ${sortsOf(still)} have trades`} open`,
+        `${still.length === 1 ? 'eines davon, was von selbst handelt, hat' : `${still.length} davon, was von selbst handelt, haben`} noch etwas offen`,
       );
   return { ...r, why: r.why ? `${own}. ${r.why[0]!.toUpperCase()}${r.why.slice(1)}` : own };
 }
@@ -346,7 +352,7 @@ function noneOpen(f: QuestionFacts, q: Question, unknown: Reply): Reply {
   return reply(
     say('You have no open trades of your own', 'Du hast keine eigenen offenen Trades'),
     'answer',
-    say(heldWords(f.also).join(' '), 'eine Idee von dir hat etwas offen'),
+    say(heldWords(f.also).join(' '), 'was für dich von selbst handelt, hat etwas offen'),
   );
 }
 const safety = (q: Question, f: QuestionFacts, unknown: Reply): Reply =>

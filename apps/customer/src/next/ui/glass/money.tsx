@@ -326,7 +326,7 @@ const FREE: Record<Where, string> = {
     spending: 'Spending',
     savings: 'Savings',
     protected: 'Protected money',
-    ideas: 'Your ideas',
+    ideas: 'Ideas and copies',
     orders: 'Wallet for orders',
   },
   ALL: Record<Where, string> = { ...FREE, trading: 'Dollars in trading' };
