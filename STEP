@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Close"]);
+await globalThis.nc.do(print, ["press","Activity"]);
