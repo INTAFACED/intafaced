@@ -27,7 +27,7 @@ async function got(dir) {
   return path.join(dir, 'bombadil');
 }
 
-export async function play({ kit, minutes = 3, room = '/trade/futures', size = [1440, 900], plant = null, print, dir = path.join(process.env.RUNNER_TEMP, 'bombadil'), trace = null, shrink = null }) {
+export async function play({ kit, minutes = 3, room = '/trade/futures', size = [1440, 900], plant = null, dir = path.join(process.env.RUNNER_TEMP, 'bombadil'), trace = null, shrink = null }) {
   mkdirSync(dir, { recursive: true });
   const bin = await got(dir);
   // The person allows everything once, so that no run ends at a question only a wallet can answer.
