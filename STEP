@@ -1,5 +1,0 @@
-await page.reload();await ph.go('/my/ai');await page.waitForTimeout(6000);
-for(const [who,p] of [['laptop',page],['phone',ph.page]]){const s=(await p.locator('.ai').first().innerText()).replace(/\n+/g,' | ');print(who,'unknown:',/status unknown/i.test(s),'not listed:',/isn’t listed/.test(s),'leaves running:',/leaves the strategy running/.test(s),'| ',(s.match(/[^|]*didn’t start[^|]*/g)||[]).join(' // '));}
-const a=await t.me.module('identity','read')('assistant.list');print('kept reason',JSON.stringify(a.jobs.map(j=>j.refused)));
-const s=await t.me.module('trade','read')('strategyRuns.list',{});print('runs',s.runs.length);
-await t.snap('06-laptop');await ph.snap('06-phone');
