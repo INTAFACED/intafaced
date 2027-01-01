@@ -207,7 +207,7 @@ describe(`${SEEDS.length} random stories of orders from a wallet, the last from 
     const began = performance.now();
     let ordered = 0;
     const met = new Map(
-      ['(turned down)', 'no answer yet', 'next.on_its_way', 'our service takes', 'hears of press', 'the wallet sends'].map((x) => [x, 0]),
+      ['(turned down)', 'no response yet', 'next.on_its_way', 'our service takes', 'hears of press', 'the wallet sends'].map((x) => [x, 0]),
     );
     for (const seed of SEEDS) {
       const story = storyOf(seed, ONLY);

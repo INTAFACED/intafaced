@@ -2,7 +2,7 @@
  * What the screens and the answers say of what the ideas hold, and of what nobody can say. Apart from `also.ts`, which every page starts with: this comes
  * with the page that says it.
  */
-import { noBetter } from './cents.ts';
+import { nearest, noBetter } from './cents.ts';
 import type { Dec } from '../plug.ts';
 import type { AloneRun, PermissionNow } from '../plug/alone.ts';
 import type { Also, AlsoRun, EndedIdea } from '../plug/also.ts';
@@ -26,6 +26,16 @@ export const holdingOf = (holds: AloneRun['holds']): string | null =>
   holds && (holds.length ? holds.map((one) => `${one.size} ${one.coin} ${one.side === 'long' ? 'bought' : 'sold short'}`).join(', ') : '');
 /** What lies in the account of one that is over, in the whole cents that come back. Null: nobody can say it right now. */
 export const liesIn = ({ worth }: Pick<EndedIdea, 'worth'>): Dec | null => worth && noBetter(worth);
+/** What really came back, or left for home: that has happened, so it is written as Home and Activity write it. */
+export const cameBack = (amount: Dec | null): Dec | null => amount && nearest(amount);
+type Ends = Pick<AloneRun, 'state' | 'closing' | 'holds'> & Partial<Pick<AloneRun, 'leaving'>>;
+/** It is over, holds nothing and nothing of it is under way: what it made is booked and doesn't change any more. What can't be read isn't that. */
+export const isBooked = (run: Ends): boolean => run.state === 'over' && !run.closing && !run.leaving && run.holds?.length === 0;
+/**
+ * What one of them made or lost, in the cents that are written, for every page that says it. Booked: to the nearest, as Home and Activity say the same
+ * trade. Until then it is cut toward less, so that a loss that still runs never reads smaller than it is.
+ */
+export const madeCents = (run: Ends, of: Dec): Dec => (isBooked(run) ? nearest : noBetter)(of);
 /** What Home remembers once there is nothing more to say about it. One whose trade only their wallet can close is told again: that is news. */
 export const settledAs = (idea: Pick<EndedIdea, 'id' | 'needsThem'>): string => (idea.needsThem ? `${idea.id}:open` : idea.id);
 /** Its account was seen empty, so while it can't be read nobody is told that money may lie there. */

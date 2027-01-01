@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { chosenFiles, filesWithWallet, optIn, optedInFiles, WALLETS } from './hl-venue-daily.mjs';
+import { enoughFor, leastFor, tradable } from '../../apps/customer/tests/real-app/hl-daily-needs.mjs';
 import { hlLiveKey } from '../../apps/customer/tests/real-app/hl-file-run.mjs';
 import { installTestWallet } from '../../apps/customer/tests/real-app/test-wallet.mjs';
 import { HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
@@ -77,12 +78,12 @@ test('the daily wallets are three different ones, and the first is the one whose
     assert.throws(() => hlLiveKey({ HL_TESTNET_TRADER_KEY: stored, HL_DAILY_WALLET: wallet }), /HL_DAILY_WALLET/);
 });
 
-test('a run of only some files, of the first trade or of the wallets alone, never touches the red-run issue: their green says nothing about the others', () => {
+test('a run of only some files, of the first trade, of the wallets or of the way back alone, never touches the red-run issue: their green says nothing about the others', () => {
   const daily = fs.readFileSync('.github/workflows/hl-venue-daily.yml', 'utf8');
   const issue = daily.slice(daily.indexOf('\n  issue:'));
   assert.match(
     issue,
-    /if: \$\{\{ !cancelled\(\) && github\.ref == 'refs\/heads\/main' && !inputs\.files && !inputs\.only_first_trade && !inputs\.only_wallets \}\}/,
+    /if: \$\{\{ !cancelled\(\) && github\.ref == 'refs\/heads\/main' && !inputs\.files && !inputs\.only_first_trade && !inputs\.only_wallets && !inputs\.only_return \}\}/,
   );
 });
 
@@ -104,4 +105,96 @@ test('the TEST wallet reaches Arbitrum Sepolia in the daily run, and nothing els
     if (before === undefined) delete process.env.HL_VENUE_LIVE;
     else process.env.HL_VENUE_LIVE = before;
   }
+});
+
+const usd = (dollars) => BigInt(Math.round(dollars * 1e6));
+const DEPOSIT = 'next-hl-deposit-venue.pw.mjs';
+const FROZEN = 'next-hl-frozen-venue.pw.mjs';
+const MONEY = 'next-hl-money-venue.pw.mjs';
+
+// Catches: a run that starts although its later walks can't be paid for. On 2 January 2027 the first wallet had 38.60, more than the 35 each walk asks
+// for, and the deposit walk took 6 out before the next one looked.
+test('the first wallet needs what its walks take out of it one after the other, and more when nothing lies ready for the bridge', () => {
+  assert.equal(leastFor([FROZEN], 0n).least, usd(35));
+  assert.deepEqual(leastFor([DEPOSIT, FROZEN, MONEY], usd(10)), { what: MONEY, least: usd(41.8) });
+  assert.equal(leastFor([DEPOSIT, FROZEN, MONEY], usd(14)).least, usd(37.8));
+  assert.equal(leastFor([DEPOSIT, FROZEN, MONEY], usd(15)).least, usd(35.8));
+  assert.equal(leastFor([DEPOSIT, FROZEN, MONEY], usd(5)).least, usd(46.8));
+  assert.equal(leastFor([DEPOSIT, FROZEN, MONEY], 0n).least, usd(52.8));
+  assert.equal(leastFor(['first-trade'], 0n).least, usd(30.3));
+});
+
+// Catches: a short wallet, or one that nobody could read, that starts anyway or passes.
+test('a short or unknown wallet stops before anything starts, and says what is missing', async () => {
+  const reads = { trading: async () => usd(38.6), onArbitrum: async () => usd(10), say: () => {} };
+  await assert.rejects(
+    enoughFor([DEPOSIT, FROZEN, MONEY], reads),
+    /38\.6 test USDC .* needs 41\.8 .*: 3\.2 is missing\. Nothing was started/,
+  );
+  let asked = 0;
+  const silent = async () => {
+    asked += 1;
+    throw new Error('TEST no answer');
+  };
+  await assert.rejects(enoughFor([FROZEN], { ...reads, trading: silent }), /isn't known: TEST no answer/);
+  assert.equal(asked, 4);
+  await enoughFor([FROZEN], reads);
+  await enoughFor([DEPOSIT, FROZEN, MONEY], { ...reads, trading: async () => usd(41.8) });
+});
+
+// Catches: a wallet that is a hair short and is rounded up to enough, and dollars that can't be moved over counted as if they could.
+test('what a wallet can trade with is never rounded up, and idle dollars count only as far as the walk moves them', async () => {
+  const has = (accountValue, total, hold = '0.0') =>
+    tradable({ marginSummary: { accountValue } }, { balances: [{ coin: 'USDC', total, hold }] });
+  const at = { onArbitrum: async () => 0n, say: () => {} };
+  assert.equal(has('34.99999999', '0.0'), 34_999_999n);
+  await assert.rejects(enoughFor([FROZEN], { ...at, trading: async () => has('34.99999999', '20.99999999') }), /: 0\.000001 is missing/);
+  await enoughFor([FROZEN], { ...at, trading: async () => has('35.0', '0.0') });
+  assert.equal(has('9007199254.740993', '0.0'), 9_007_199_254_740_993n);
+  assert.equal(has('-0.0000001', '0.0'), -1n);
+  // 20 stay, less than 1 isn't moved, and the rest goes over in whole cents.
+  assert.equal(has('30.0', '20.99999999'), 30_000_000n);
+  assert.equal(has('30.0', '21.0'), 31_000_000n);
+  assert.equal(has('30.0', '25.01999999'), 35_010_000n);
+  // An order for coins holds them.
+  assert.equal(has('30.0', '25.0', '4.00000001'), 30_000_000n);
+  assert.equal(has('30.0', '25.0', '3.5'), 31_500_000n);
+  assert.equal(tradable({ marginSummary: { accountValue: '30.0' } }, { balances: [] }), 30_000_000n);
+  for (const unknown of [undefined, '', '1e3', 'NaN', 30]) assert.throws(() => has(unknown, '0.0'), /not a decimal/);
+  assert.throws(
+    () => tradable({ marginSummary: { accountValue: '30.0' } }, { balances: [{ coin: 'USDC', total: '25.0' }] }),
+    /not a decimal/,
+  );
+});
+
+// Catches: the look at the wallet moved behind the stack, the walks or the first trade, or left out for one of them.
+test('each job that trades looks at its wallet before it builds or starts anything', () => {
+  const daily = fs.readFileSync('.github/workflows/hl-venue-daily.yml', 'utf8');
+  const [live, first] = [
+    daily.slice(daily.indexOf('\n  live:'), daily.indexOf('\n  first-trade:')),
+    daily.slice(daily.indexOf('\n  first-trade:')),
+  ];
+  for (const [job, then] of [
+    [live, 'local-test-stack.mjs build'],
+    [live, 'playwright test'],
+    [first, 'turbo run build'],
+    [first, 'first-trade-rehearsal.mjs'],
+  ]) {
+    const look = job.indexOf('run: node apps/customer/tests/real-app/hl-daily-needs.mjs');
+    assert.ok(look > 0 && look < job.indexOf(then), then);
+  }
+});
+
+// Catches: a walk, a trade or the red-run issue started along with it, or the key used anywhere but on main.
+test('the way back by hand does nothing else, on main alone and never beside another run', () => {
+  const daily = fs.readFileSync('.github/workflows/hl-venue-daily.yml', 'utf8');
+  assert.match(daily, /\nconcurrency:\n {2}group: hl-venue-daily\n {2}cancel-in-progress: false\n/);
+  const jobs = daily
+    .slice(daily.indexOf('\njobs:'))
+    .split(/\n(?= {2}[a-z-]+:\n)/)
+    .slice(1);
+  const conditions = Object.fromEntries(jobs.map((job) => [job.trim().split(':')[0], /\n {4}if: (.*)/.exec(job)[1]]));
+  assert.deepEqual(Object.keys(conditions).sort(), ['first-trade', 'issue', 'live', 'way-back']);
+  assert.equal(conditions['way-back'], "github.ref == 'refs/heads/main' && inputs.only_return");
+  for (const other of ['first-trade', 'issue', 'live']) assert.match(conditions[other], /&& !inputs\.only_return\b/);
 });

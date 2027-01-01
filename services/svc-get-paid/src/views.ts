@@ -476,7 +476,8 @@ export const cameOf = (app: App, { w, p, at, back, coming, kept, own, backAt }: 
   member: w.member.id,
   from: w.member.name,
   how: p.how,
-  wallet: p.from_wallet,
+  // With a shared card it is its owner's: that is where the dollars came from, and where a refund goes.
+  wallet: p.back_to ?? p.from_wallet,
   ref: p.ref,
   for: w.offer.title,
   kind: w.offer.kind,

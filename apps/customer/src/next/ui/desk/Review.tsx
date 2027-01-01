@@ -96,7 +96,7 @@ import { dollars, noLess, shownOpenSums, shownShort, type ShownOpenSums } from '
 import { asMeant, stopPrice, valid } from './parts/plan';
 import { goodUntil } from '../../base/good-until.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
-import { takeReview } from '../../base/warm-review.ts';
+import { openReview } from '../../base/warm-review.ts';
 import { booked } from '../columns/cents.ts';
 import { marginDone } from '../columns/margin.ts';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
@@ -2008,7 +2008,7 @@ export function Review({
     let alive = true;
     const from = Date.now();
     was.current = null;
-    const pending = (revision === 0 ? takeReview(p, meant.current.is, 'lasts') : null) ?? p.review(meant.current.is, 'lasts');
+    const pending = revision === 0 ? openReview(p, meant.current.is, 'lasts') : p.review(meant.current.is, 'lasts');
     void pending.then(
       (v) => {
         lasted.current = Date.now() - from;

@@ -6,8 +6,8 @@ import { keep } from '../columns/paper.tsx';
 import { openSays } from './words.ts';
 
 export const Asks = ({ of, times }: { of: readonly (readonly [string, string])[]; times: number }): JSX.Element => (
-  <section className="fw-asks" aria-label="What your wallet asks">
-    <h3>Your wallet asks you {times === 1 ? 'once' : times === 2 ? 'twice' : `${times} times`}</h3>
+  <section className="fw-asks" aria-label="Wallet requests">
+    <h3>{times === 1 ? 'One wallet confirmation' : `${times} wallet confirmations`}</h3>
     <ol>
       {of.map(([what, why]) => (
         <li key={what}>
@@ -31,7 +31,7 @@ export function SaveWayHome({ className }: { className?: string }): JSX.Element 
     [said, tell] = useState('');
   return (
     <button type="button" className={className} onClick={() => it && void keep(it.wayHome(), tell)}>
-      {said || 'Save the way home'}
+      {said || 'Save the recovery file'}
     </button>
   );
 }

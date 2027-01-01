@@ -25,8 +25,10 @@ import {
   Unexplained,
 } from './parts.tsx';
 import { useAlone } from './state.ts';
+import { cameBack, madeCents } from '../../../base/also-said.ts';
+import { nearest, noBetter } from '../../../base/cents.ts';
 import { copyHead } from '../../follow/copy-words.ts';
-import { abs, add, cmp, neg, sign, sub } from '../../../base/dec.ts';
+import { abs, add, cmp, neg, sign } from '../../../base/dec.ts';
 import type { FollowCopy } from '../../../plug/follow-copy.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -326,7 +328,7 @@ it('says what the exchange covered or kept when it closed a trade by force, and 
       const result = partial<AloneResult>({ money: '1000', until: 2, trades: [trade], ...more });
       await show(
         <>
-          <RunTrades result={result} isOver />
+          <RunTrades result={result} run={RUN} />
           <Unexplained result={result} />
         </>,
       );
@@ -342,51 +344,98 @@ it('says what the exchange covered or kept when it closed a trade by force, and 
   expect(await of({ unexplained: '2' })).toContain('Its account made $2.00 more than');
 });
 
-// Catches: "It lost $2.66 on $1,000" beside "Bring its $997.33 back": a loss that reads a cent smaller than it is, and figures that don't add up.
-it('writes what it made and what it brings back so that both come to what it got, whatever the amount', async () => {
-  const dollarsIn = (words: string): string => {
-      const [, minus = '', many = '0'] = /([−-]?)\$([\d,]+(?:\.\d+)?)/.exec(words) ?? [];
-      return `${minus && '-'}${many.replaceAll(',', '')}`;
-    },
-    said = (words: string): string => (words.includes('lost') ? neg(dollarsIn(words)) : dollarsIn(words)),
-    texts = (all: string): string[] => [...box.querySelectorAll(all)].map((one) => one.textContent ?? ''),
-    // From nothing to some hundred dollars, two of three are losses, and each has another end behind the cent.
-    amounts = Array.from({ length: 200 }, (_, i) => {
-      const millionths = String((i * 7_919 + 41) % 1_000_000).padStart(6, '0');
-      return `${i % 3 ? '-' : ''}${(i * i) % 611}.${millionths}`;
-    });
-  amounts.push('-2.664', '-0.375', '-0.000001', '0.000001', '-0.004999', '0.009999', '-0.01', '0.01', '-0.005', '0.005', '0', '-2', '3');
-  for (const inAll of amounts) {
-    const worth = add('1000', inAll),
-      run = { ...RUN, inAll, worth, made: { today: inAll, at: 1 } },
-      // Three trades that come to it, and none of them in whole cents.
-      nets = ['-1.003333', add(inAll, '3.34'), '-2.336667'],
-      result = partial<AloneResult>({
-        money: '1000',
-        until: 2,
-        trades: nets.map((net, n) => ({ n, side: 'long' as const, inAt: 1, outAt: 2, net, percent: null })),
-      });
-    await show(<Written run={run} result={result} />);
-    const made = said(box.querySelector('h2')!.textContent!.split(' on ')[0]!),
-      is = (figure: string, what: string): void => expect(cmp(figure, what), `${inAll}: ${figure}, not ${what}`).toBe(0);
-    is(dollarsIn(buttons().find((one) => one.startsWith('Bring its'))!), add('1000', made));
-    // Never better than it is, and off by less than a cent.
-    expect(cmp(made, inAll) <= 0 && cmp(sub(inAll, made), '0.01') < 0, `${inAll} reads ${made}`).toBe(true);
-    is(dollarsIn(texts('.its-line b').at(-1)!), made);
-    for (const lost of texts('.alone-limits .n')) is(dollarsIn(lost), sign(made) < 0 ? abs(made) : '0');
-    is(add('0', ...texts('.lab-trades td:last-child').map(dollarsIn)), made);
+const dollarsIn = (words: string): string => {
+    const [, minus = '', many = '0'] = /([−-]?)\$([\d,]+(?:\.\d+)?)/.exec(words) ?? [];
+    return `${minus && '-'}${many.replaceAll(',', '')}`;
+  },
+  said = (words: string): string => (words.includes('lost') ? neg(dollarsIn(words)) : dollarsIn(words));
+/** What each place on its page and in the list says that it made, and what the button that brings its money back says. */
+async function written(run: AloneRun, nets: readonly string[]): Promise<{ made: readonly string[]; brings: string | null }> {
+  const result = partial<AloneResult>({
+      money: '1000',
+      until: 2,
+      trades: nets.map((net, n) => ({ n, side: 'long' as const, inAt: 1, outAt: 2, net, percent: null })),
+    }),
+    texts = (all: string): string[] => [...box.querySelectorAll(all)].map((one) => one.textContent ?? '');
+  await show(<Written run={run} result={result} />);
+  const made = said(box.querySelector('h2')!.textContent!.split(' on ')[0]!),
+    button = buttons().find((one) => one.startsWith('Bring its')),
     // The page of a copied trader says it in words of its own.
-    const head = copyHead(
+    head = copyHead(
       partial<FollowCopy>({
-        state: 'over',
+        state: run.state,
+        closing: run.closing,
+        holds: run.holds,
         began: 1,
-        made: { total: inAll },
+        made: { total: run.inAll! },
         terms: partial<FollowCopy['terms']>({ money: '1000' }),
       }),
     );
-    is(said(head.lit), made);
-    expect(head.tone, inAll).toBe(['down', '', 'up'][sign(made) + 1]);
+  expect(head.tone, run.inAll!).toBe(['down', '', 'up'][sign(made) + 1]);
+  for (const lost of texts('.alone-limits .n')) expect(cmp(dollarsIn(lost), sign(made) < 0 ? abs(made) : '0'), lost).toBe(0);
+  return {
+    made: [
+      made,
+      dollarsIn(texts('.its-line b').at(-1)!),
+      add('0', ...texts('.lab-trades td:last-child').map(dollarsIn)),
+      dollarsIn(head.lit),
+    ],
+    brings: button === undefined ? null : dollarsIn(button),
+  };
+}
+/** From nothing to some hundred dollars, two of three are losses, and each has another end behind the cent. */
+const AMOUNTS = [
+  ...Array.from({ length: 200 }, (_, i) => `${i % 3 ? '-' : ''}${(i * i) % 611}.${String((i * 7_919 + 41) % 1_000_000).padStart(6, '0')}`),
+  ...[
+    '-2.664',
+    '-0.375',
+    '-0.12088',
+    '0.12088',
+    '0.12588',
+    '-0.000001',
+    '0.000001',
+    '-0.004999',
+    '0.009999',
+    '-0.01',
+    '0.01',
+    '0',
+    '-2',
+    '3',
+  ],
+];
+/** Three trades that come to it, and none of them in whole cents. */
+const netsOf = (inAll: string): string[] => ['-1.003333', add(inAll, '3.34'), '-2.336667'];
+
+// Catches: a closed idea that lost $0.13 beside Home, where the same trade lost $0.12, and "$999.87 is back" where $999.88 came (#22798).
+it('writes what a finished one made as Home writes it, and promises no cent more before the money moves', async () => {
+  for (const inAll of AMOUNTS) {
+    const worth = add('1000', inAll),
+      { made, brings } = await written({ ...RUN, inAll, worth, made: { today: inAll, at: 1 } }, netsOf(inAll));
+    for (const one of made) expect(cmp(one, nearest(inAll)), `${inAll} reads ${one}`).toBe(0);
+    expect(cmp(brings!, noBetter(worth)), `${inAll} brings ${brings}`).toBe(0);
+    // What it got, what it made and what came back add up. Exactly half a cent goes up in what came back and away from nothing in a loss, as on Home.
+    if (!/\.\d\d50*$/.test(inAll)) expect(cmp(cameBack(worth)!, add('1000', made[0]!)), inAll).toBe(0);
   }
+  for (const [inAll, reads] of [
+    ['-0.12088', '-0.12'],
+    ['-0.12588', '-0.13'],
+    ['0.12088', '0.12'],
+    ['0.12588', '0.13'],
+  ] as const) {
+    const { made } = await written({ ...RUN, inAll, worth: add('1000', inAll), made: { today: inAll, at: 1 } }, [inAll]);
+    expect(made.map((one) => cmp(one, reads))).toEqual([0, 0, 0, 0]);
+  }
+});
+
+// Catches: a loss that still runs, or that nobody can call the last one, and reads a cent smaller than it is.
+it('never writes what still runs better than it is, whatever the amount', async () => {
+  const open: readonly Partial<AloneRun>[] = [{ holds: HOLDS }, { state: 'running', holds: HOLDS }, { closing: true }, { holds: null }];
+  for (const [i, inAll] of AMOUNTS.entries()) {
+    const run = { ...RUN, inAll, worth: add('1000', inAll), made: { today: inAll, at: 1 }, ...open[i % open.length] },
+      { made } = await written(run, netsOf(inAll));
+    for (const one of made) expect(cmp(one, noBetter(inAll)), `${inAll} reads ${one}`).toBe(0);
+  }
+  for (const some of [...open, { leaving: true }]) expect(madeCents({ ...RUN, ...some }, '-0.12088')).toBe(noBetter('-0.12088'));
 });
 function Written({ run, result }: { run: AloneRun; result: AloneResult }): JSX.Element {
   const alone = useAlone(plugWith({ runs: still(known([run])) }));
@@ -394,7 +443,7 @@ function Written({ run, result }: { run: AloneRun; result: AloneResult }): JSX.E
     <>
       <RunHead run={run} result={result} />
       <Limits run={run} />
-      <RunTrades result={result} isOver />
+      <RunTrades result={result} run={run} />
       <StopIt alone={alone} run={run} lab={partial<Lab>({})} />
       <div className="its-line">
         <AloneList alone={alone} />

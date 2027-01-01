@@ -6,6 +6,7 @@ import { still } from '../../../base/still.ts';
 import type { Account, Dec, Plug, Position } from '../../../plug.ts';
 import type { BorrowNow, BorrowPart } from '../../../plug/rooms/borrow.ts';
 import { HouseIs } from '../../columns/kit.tsx';
+import { Lend, type Borrow } from './parts.tsx';
 import { LoanFor, ToPay, type Lacks } from './to-pay.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -25,6 +26,22 @@ const now: BorrowNow = {
   mayLeave: '0',
 };
 const LACKS: Lacks = { leaves: '31', fee: '1', has: '0' };
+/** A thumb on it for so long. */
+const hold = async (button: HTMLButtonElement, ms: number) => {
+  vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] });
+  vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 16));
+  vi.stubGlobal('cancelAnimationFrame', (id: never) => clearTimeout(id));
+  const hand = (type: string) => {
+    const e = new PointerEvent(type, { bubbles: true, pointerId: 1 });
+    Object.defineProperty(e, 'timeStamp', { value: performance.now() });
+    return e;
+  };
+  await act(async () => void button.dispatchEvent(hand('pointerdown')));
+  await act(async () => vi.advanceTimersByTimeAsync(ms));
+  await act(async () => void window.dispatchEvent(hand('pointerup')));
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+};
 interface Case {
   readonly most?: Dec | null;
   readonly now?: Partial<BorrowNow>;
@@ -87,7 +104,12 @@ it('borrows what the bill lacks and the dollar of its transfer, and says what it
     expect(page.text).toContain(words);
   // $31.00 over 0.00263501 BTC, of which three quarters hold it: below $15,687, rounded up, as the Borrow room says it.
   expect(page.text).toMatch(/Liquidation if BTC falls below \$15,687, 73% from here\./);
+  // A debt takes the hold of a payment, and never one press.
+  expect(page.button!.textContent).toContain('Hold to borrow $31.00');
   await act(async () => page.button!.click());
+  await hold(page.button!, 200);
+  expect(page.borrow).not.toHaveBeenCalled();
+  await hold(page.button!, 900);
   expect(page.borrow.mock.calls).toEqual([[{ amount: '31', coin: 'BTC', behind: '0.00263501', changes: 3 }]]);
   page.end();
 });
@@ -157,5 +179,35 @@ it('is off until they say how much, and off again with one press', async () => {
   expect(host.textContent).toContain('On, up to $1,200.00 owed in total.');
   await press('Turn off');
   expect(set.mock.calls).toEqual([['1200'], [null]]);
+  act(() => root.unmount());
+});
+
+// Catches: a loan taken by one click, or by Enter in the field where the sum is typed.
+it('takes a hold in the Borrow room too, and Enter in the field borrows nothing', async () => {
+  const host = document.body.appendChild(document.createElement('div')),
+    root = createRoot(host),
+    press = vi.fn<Borrow['press']>().mockResolvedValue(true),
+    borrow = vi.fn<BorrowPart['borrow']>().mockResolvedValue(null);
+  await act(async () =>
+    root.render(<Lend is={partial<Borrow>({ busy: null, press })} engine={partial<BorrowPart>({ borrow })} now={now} />),
+  );
+  const input = host.querySelector('input')!,
+    button = () => [...host.querySelectorAll('button')].at(-1)!;
+  // Whoever opens the room types first.
+  expect(document.activeElement).not.toBe(button());
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '50');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(button().textContent).toContain('Hold to borrow $50');
+  await act(async () => {
+    host.querySelector('form')!.requestSubmit();
+    button().click();
+  });
+  expect(press).not.toHaveBeenCalled();
+  await hold(button(), 900);
+  expect(press).toHaveBeenCalledTimes(1);
+  await press.mock.calls[0]![1]();
+  expect(borrow).toHaveBeenCalledWith({ amount: '50', coin: 'BTC', behind: expect.any(String), changes: 3 });
   act(() => root.unmount());
 });

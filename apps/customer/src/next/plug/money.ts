@@ -323,6 +323,8 @@ export interface Move {
    */
   state: 'needs you' | 'moving' | 'asking' | 'arrived' | 'came back' | 'stopped' | 'not credited';
   late: boolean;
+  /** `moving`, and its list is behind: one of its two places shows the money already, so nothing waits for it. */
+  landed?: true;
   /** It should be there by now, and the list that would say so isn't read yet. So nobody says that it is still coming. */
   unread?: true;
   /** It came back after it had arrived: whoever had it gave it back, or took back what they had paid. `undone`: a payment to a shop ended without one, and the shop gave nothing back. */
@@ -464,6 +466,8 @@ export interface Line extends Event {
   where: Where | null;
   /** The exchange has booked it and not said yet how much it was: `amount` and `effect` are null until then. Say that, never $0. */
   pending?: true;
+  /** It went into savings or came back. A list says its amount in cents, as the Savings room does, and its own page to the last digit. */
+  savings?: true;
   /** They did it beside a copied account (`Holding.aside`): it isn't in `effect`, which is "0", and so in no sum. `fee` is still what it cost. */
   aside?: true;
   /** The exchange closed it by force. The same as `Fill.liquidation`: also of a part of a trade, and of one whose trade isn’t read. */

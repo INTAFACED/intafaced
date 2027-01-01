@@ -22,4 +22,6 @@ export interface Supplier {
   shops(): readonly PassShopSold[];
   /** Makes it once, however often it is asked, and gives the same code each time. */
   make(order: Order): Promise<Made>;
+  /** What became of it. It makes nothing. Null: they never had it, or it is still on its way to them. */
+  found(order: Order): Promise<Made | null>;
 }

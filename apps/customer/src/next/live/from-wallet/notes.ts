@@ -10,7 +10,7 @@ import type { WalletOrder } from '../../plug/from-wallet';
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
 type Said = Pick<WalletOrder, 'stuck' | 'words'>;
-export const COUNTING = 'It traded. What came back for it is still being counted.';
+export const COUNTING = 'Filled. We are still reading the amount received.';
 const NOTHING: Said = { words: null };
 const other = (words: string): Said => ({ stuck: { is: 'other' }, words });
 const less = (a: string, b: string): boolean => compare(dec(a) ?? ZERO, dec(b) ?? ZERO) < 0;
@@ -24,7 +24,7 @@ const grouped = (amount: string): string => {
 
 /** All that the service says of it. What else is in the way of that order comes behind it. */
 const OLD = /^There is no price now that is new enough[^.]*\.(?: It works again by itself[^.]*\.)?\s*/;
-const TOO_OLD = 'The price it goes by is too old right now, so it sells nothing, however far the market falls.';
+const TOO_OLD = 'Its price feed is out of date, so it sells nothing right now, however far the market falls.';
 /** Its times stand in it as the service writes them. */
 const FRESH = /^This stop works again\. (.+) there was no price new enough/;
 const TIMES = /(\d\S+ \S+) UTC to (\S+ \S+) UTC/g;
@@ -48,38 +48,33 @@ const PLAN: readonly (readonly [RegExp, Said | null])[] = [
   [/^We cannot tell yet whether it traded/, null],
   [
     /^It was stopped, as far as we have read/,
-    { words: 'It was stopped, as far as the network has been read. This page looks again once all of it was.' },
+    { words: 'Cancelled, as far as we have read the network. This page updates once we have read all of it.' },
   ],
-  [
-    /^You stopped it, but not in a final block/,
-    { words: 'You stopped it. For about a quarter of an hour the network can still take that back.' },
-  ],
+  [/^You stopped it, but not in a final block/, { words: 'Cancelled. The network can still reverse that for about 15 minutes.' }],
   [
     /^You cancelled (it|an order of it) on the chain/,
-    other(
-      'It was called off in the network, but not all of it: money may still be taken from your wallet for it. Stop it here, and that is over too.',
-    ),
+    other('Only partly cancelled on the network: it may still use money from your wallet. Cancel it here to end that too.'),
   ],
   [
     /^Your order account no longer lets CoW take the money/,
-    other('Its money can’t be taken any more, so it trades nothing. Stop it, and set it again if you still want it.'),
+    other('Its permission is gone, so it can’t fill. Cancel it and set it again if you still want it.'),
   ],
   [
     /^The money that was fetched for this order is no longer there/,
-    other('The money that was put aside for it is gone, or not all of it is there, so it can’t trade. Stop it, and set it again.'),
+    other('Some or all of the money reserved for it is missing, so it can’t fill. Cancel it and set it again.'),
   ],
   [
     /^CoW fetches no more money for this order/,
-    other('No more money is taken from your wallet for it. Only what was put aside already can still trade. Stop it to end that too.'),
+    other('It uses no more money from your wallet. Only the amount already reserved can still fill. Cancel it to end that too.'),
   ],
   [
     /^CoW Protocol may take .* and your running orders need .*The last parts cannot trade/,
-    { words: 'Your permission isn’t enough for all that waits: what comes last won’t trade. Allow the rest again, or stop one of them.' },
+    { words: 'Your permission doesn’t cover all open orders: the last ones won’t fill. Allow the rest, or cancel one of them.' },
   ],
 ];
 /** Of a stop its state says it. A repeated one still goes on then, as far as its state says. */
 const LAST_TRADED =
-  'All its times are over. For about a quarter of an hour the network can still take a trade back, and then it goes on. You can still stop it for good.';
+  'All its orders are done. The network can still reverse a fill for about 15 minutes, and then it continues. You can still cancel it for good.';
 /** The money and the permission are read from the figures themselves: they hold whatever the sentence says. */
 const lacks = (holds: string, allows: string, needs: string): Said | null =>
   less(holds, needs)
@@ -97,13 +92,13 @@ export function ofPlanNote(p: PlanView, v: WalletView | null): Said {
   if (p.state === 'settling' && p.kind === 'repeat') return { words: LAST_TRADED };
   if (p.note !== null && OLD.test(p.note)) {
     const rest = besidesPrice(p, v);
-    if (!rest) return { stuck: { is: 'other' }, words: `${TOO_OLD} It works again by itself as soon as a new price comes.` };
-    return { stuck: { is: 'other' }, ...rest, words: `${TOO_OLD} A new price alone doesn’t change that. ${rest.words ?? ''}`.trimEnd() };
+    if (!rest) return { stuck: { is: 'other' }, words: `${TOO_OLD} It resumes as soon as a new price arrives.` };
+    return { stuck: { is: 'other' }, ...rest, words: `${TOO_OLD} A new price alone won’t fix that. ${rest.words ?? ''}`.trimEnd() };
   }
   const known = p.note === null ? undefined : PLAN.find(([begins]) => begins.test(p.note!));
   if (known) return known[1] ?? NOTHING;
   const was = p.note === null ? null : between(p.note);
-  if (was) return { words: `It works again. ${was} there was no price new enough to go by, and it could not sell.` };
+  if (was) return { words: `Active again. ${was} its price feed was out of date and it could not sell.` };
   const next = p.state === 'active' ? p.parts.find((x) => x.state === 'open' || x.state === 'upcoming') : undefined,
     b = v?.balances.find((x) => same(x.token, p.sellToken));
   // Money that was put aside for it already doesn't have to be in the wallet.
@@ -113,8 +108,8 @@ export function ofPlanNote(p: PlanView, v: WalletView | null): Said {
 
 /** Why an order was turned down, by the word that comes back for it. What isn't here is shown as it came. */
 const TURNED_DOWN: Readonly<Record<string, string>> = {
-  InsufficientValidTo: 'its time was nearly over',
-  UnsupportedToken: 'they don’t trade this coin',
+  InsufficientValidTo: 'it was about to expire',
+  UnsupportedToken: 'this coin isn’t supported',
 };
 const FROZEN = /^You froze your account/;
 export function ofOrderNote(o: OrderView, v: WalletView | null): Said {
@@ -128,12 +123,11 @@ export function ofOrderNote(o: OrderView, v: WalletView | null): Said {
       if (o.note === null) return NOTHING;
       if (o.state === 'stored' && FROZEN.test(o.note))
         return {
-          words: 'You froze everything, so we hand it to nobody. If it got out before that, it can still trade. You can cancel it.',
+          words: 'Your account is frozen, so we don’t pass it on. If it was sent before that, it can still fill. You can cancel it.',
         };
       return o.state === 'stored'
         ? {
-            words:
-              'It hasn’t been handed over to those who trade it yet. That is tried again by itself, and your money stays in your wallet.',
+            words: 'Not sent to the order book yet. We keep retrying, and your money stays in your wallet.',
           }
         : { words: tidy(o.note) };
     }
@@ -142,17 +136,17 @@ export function ofOrderNote(o: OrderView, v: WalletView | null): Said {
     case 'refused': {
       const said = o.note === null ? null : tidy(o.note).replace(/^CoW refused it: /, ''),
         known = said === null ? undefined : TURNED_DOWN[/^\w+/.exec(said)?.[0] ?? ''],
-        why = `Those who trade such orders turned it down${known ? `: ${known}` : said ? ` (“${said}”)` : ''}`;
+        why = `The order book rejected it${known ? `: ${known}` : said ? ` (“${said}”)` : ''}`;
       return {
         words: o.mayStillTrade
-          ? `${why}. But they have your signature, so it could still trade until its time is over. Until then its money counts as needed. Make certain that it can’t trade, and that ends too.`
+          ? `${why}. It has your signature, so it could still fill until it expires. Until then its amount stays reserved. Cancel it on the network to end that.`
           : 'settled' in o && o.settled === false
-            ? `${why}. Its time is over, and in about a quarter of an hour it is certain that it didn’t trade.`
-            : `${why}. It didn’t trade, and your money never left your wallet.`,
+            ? `${why}. It expired. In about 15 minutes it is certain that it didn’t fill.`
+            : `${why}. Not filled. Your money never left your wallet.`,
       };
     }
     case 'cancelling':
-      return { words: o.note?.startsWith('It may be trading') ? 'It may be trading at this moment. Only the network can tell.' : null };
+      return { words: o.note?.startsWith('It may be trading') ? 'It may be filling right now. Only the network can tell.' : null };
     default:
       return NOTHING;
   }
@@ -188,41 +182,38 @@ export function notesOf(desk: DeskView, v: WalletView): string[] {
   return [
     ...(old.length
       ? [
-          `${who(old.length)} can’t sell right now: the price to go by is too old. ${
+          `${who(old.length)} can’t sell right now: the price feed is out of date. ${
             back === old.length
-              ? 'That ends by itself as soon as a new one comes.'
+              ? 'That ends as soon as a new price arrives.'
               : back
-                ? `A new price brings back only ${back} of them. Open each one to see what else is in its way.`
-                : `A new price alone doesn’t change that. Open ${old.length === 1 ? 'it' : 'each one'} to see what else is in its way.`
+                ? `A new price fixes only ${back} of them. Open each one to see what else blocks it.`
+                : `A new price alone won’t fix that. Open ${old.length === 1 ? 'it' : 'each one'} to see what else blocks it.`
           }`,
         ]
       : []),
     ...[...new Set(again)].map((when) => {
       const n = again.filter((x) => x === when).length;
-      return `${who(n)} ${n === 1 ? 'works' : 'work'} again. ${when} there was no price new enough to go by, and ${n === 1 ? 'it' : 'they'} could not sell.`;
+      return `${who(n)} ${n === 1 ? 'is' : 'are'} active again. ${when} the price feed was out of date and ${n === 1 ? 'it' : 'they'} could not sell.`;
     }),
     ...v.notes.flatMap((note) => {
       const [, amount, symbol, tx] = sold.exec(note) ?? [];
-      if (amount)
-        return [
-          `${amount} ${tidy(symbol!)} of the money that was put aside for your orders was sold by an order that isn’t one of these. Its transaction is ${tx}.`,
-        ];
+      if (amount) return [`${amount} ${tidy(symbol!)} reserved for your orders was sold by an order not listed here. Transaction: ${tx}.`];
       if (note.startsWith('Your order account has more orders'))
-        return ['Your wallet has more orders than fit here. Taking every permission away ends those too.'];
+        return ['Your wallet has more orders than this list shows. Revoking every permission ends those too.'];
       return v.late ? [] : [tidy(note)];
     }),
     ...(v.elsewhere.length
       ? [
-          `Another app set ${v.elsewhere.length === 1 ? 'an order' : `${v.elsewhere.length} orders`} that can use the money put aside for yours. Nobody here knows what ${v.elsewhere.length === 1 ? 'it does' : 'they do'}.`,
+          `Another app set ${v.elsewhere.length === 1 ? 'an order' : `${v.elsewhere.length} orders`} that can use the money reserved for yours. We can’t tell what ${v.elsewhere.length === 1 ? 'it does' : 'they do'}.`,
         ]
       : []),
     ...shared.map(
       (b) =>
-        `What waits needs ${named(b.token, all(b))} together, and your wallet holds ${named(b.token, b.wallet)}. Whichever trades first takes it, and what comes in later goes to the others.`,
+        `Your open orders need ${named(b.token, all(b))} in total. Your wallet holds ${named(b.token, b.wallet)}. The first to fill uses it. Later deposits go to the others.`,
     ),
     ...used.map(
       (b) =>
-        `${named(b.token, b.account)} is put aside for ${b.home === 'other_app' ? 'an order of another app' : 'an order that still runs'}, and isn’t counted in what your wallet holds.`,
+        `${named(b.token, b.account)} is reserved for ${b.home === 'other_app' ? 'another app’s order' : 'an active order'} and isn’t counted in your wallet balance.`,
     ),
   ];
 }
