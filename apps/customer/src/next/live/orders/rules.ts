@@ -46,6 +46,7 @@ import { guardsOf, metFirst, type Closing } from './guards';
 import { aimsOf, allOf, inParts, partsOf, sharesWrong, standingShares, tooSmallFor, type Aimed } from './targets';
 import { beginTrail, legWith, sameTrail, trailOf } from './trail';
 import { carriedBy, evenAt, leaves, ourWayOut, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
+import { afterClosing, besideStop } from './still-trades';
 import { cents, coinOf, feeFirst, feeWords, passedWords, shown, waitsForPrices } from './words';
 
 /** A problem with the stable code it is reported under. */
@@ -1136,6 +1137,9 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
       weight: 'warns',
     });
 
+  const open = rests ? position.size : whole ? null : str(sub(dec(position.size)!, dec(size)!));
+  problems.push(...afterClosing(f.overTime, market.symbol, open === null ? null : { side: position.side, size: open }));
+
   const at = rests ? price : ((side === 'sell' ? best?.bid : best?.ask) ?? position.markPrice);
   const moved = position.side === 'long' ? sub(dec(at)!, dec(position.entryPrice)!) : sub(dec(position.entryPrice)!, dec(at)!);
   const result = str(times(moved, dec(size)!));
@@ -1776,6 +1780,8 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
   }
   if (problems.length === 0 && changes.length === 0)
     problems.push({ field: 'stop', code: 'next.no_change', words: 'That is where it already is.', weight: 'stops' });
+  const refused = problems.length > 0;
+  if (!refused && draft.stop !== 'keep' && draft.stop !== 'none') problems.push(...besideStop(f.overTime, market.symbol, position));
   const bps = wayOutBps(f);
   const sum = stillOf(f.soFar, position);
   const now = standsOn(position, f);
@@ -1784,7 +1790,11 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
     if (wanted === 'none') return { at: null, makes: null };
     if (wanted === 'keep') return { at: kept, makes: guardedAt(position, f, role) };
     // A price that is refused stands nowhere, and one that is there already isn't a change.
-    if (problems.some((one) => one.field === (role === 'stop_loss' ? 'stop' : 'target') && one.code !== 'next.no_change'))
+    if (
+      problems.some(
+        (one) => one.weight === 'stops' && one.field === (role === 'stop_loss' ? 'stop' : 'target') && one.code !== 'next.no_change',
+      )
+    )
       return { at: kept, makes: null };
     if (draft.of !== undefined || (several && role === 'take_profit')) {
       const { parts, bare } = afterwards(position, f, role, changes);
@@ -1798,7 +1808,8 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
   const stop = there('stop_loss', stopAt, now.stop);
   const target = there('take_profit', wantedTarget, now.target);
   const each =
-    problems.some((one) => one.code !== 'next.no_change') || !(several || (draft.of !== undefined && wantedTarget !== 'keep'))
+    problems.some((one) => one.weight === 'stops' && one.code !== 'next.no_change') ||
+    !(several || (draft.of !== undefined && wantedTarget !== 'keep'))
       ? []
       : afterwards(position, f, 'take_profit', changes).parts;
   const whole = (makes: Scaled | null) => (makes === null || !sum ? null : str(add(dec(sum.net)!, makes)));
@@ -1811,7 +1822,7 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
   const only = wantedTarget === 'keep' ? stop.makes : draft.stop === 'keep' ? target.makes : null;
   return {
     problems,
-    order: problems.length > 0 ? null : { position, changes },
+    order: refused ? null : { position, changes },
     preview: {
       ...preview,
       problems,

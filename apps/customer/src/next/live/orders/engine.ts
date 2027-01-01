@@ -95,6 +95,7 @@ import { partsOf } from './targets';
 import { blank, covered, exitsOn, judgeClose, judgeOpen, judgeProtect, leverageFor, leveragePreview, PAST_END, type Judged } from './rules';
 import type { Depth } from './cost';
 import { stillOf, type SoFar } from './so-far';
+import type { Pieces } from './still-trades';
 import {
   cents,
   ANOTHER_ACCOUNT,
@@ -199,6 +200,8 @@ export interface OrdersDeps {
   ) => { readonly leverage: string; readonly marginMode: 'cross' | 'isolated' | null };
   /** What the open trade in a market made or lost so far, as far as the account's own reads reach back. */
   readonly soFar?: (market: string) => SoFar | null;
+  /** What the exchange works off over time: as the screen has it, and as it is now, for a review. */
+  readonly overTime?: { readonly shown: () => Pieces; readonly now: () => Promise<Pieces> };
   /** What goes at worst with a trade that ends before its stop can fill at the farthest: counted for the whole account, like the warning about a missing stop. */
   readonly atMost?: (draft: Draft, then: Preview) => Preview;
 }
@@ -438,6 +441,7 @@ export function createOrders(deps: OrdersDeps) {
     shownAt,
     feeAgreed,
     soFar,
+    overTime,
     usual,
     lists,
     watchActing,
@@ -824,7 +828,7 @@ export function createOrders(deps: OrdersDeps) {
   }
   function previewOf(asked: Draft, market: string, facts: Facts): Preview {
     const draft = withUsual(asked, facts);
-    const summed = withSums(facts);
+    const summed = withSums({ ...facts, overTime: overTime?.shown() });
     if (SUMMED.has(draft.do)) {
       const last = older.get(olderKey(facts));
       if (!summed.soFar && positionIn(facts) && Date.now() - (last?.asked ?? 0) > SUMS_AGAIN_MS) {
@@ -878,8 +882,9 @@ export function createOrders(deps: OrdersDeps) {
 
   function previewWide(draft: Wide): Preview {
     const last = newest();
-    const now = whole?.() ?? (last && { positions: last.positions, orders: last.orders, listed: null });
-    if (!now) return unread();
+    const there = whole?.() ?? (last && { positions: last.positions, orders: last.orders, listed: null });
+    if (!there) return unread();
+    const now = { ...there, overTime: overTime?.shown() };
     const ones = onesOf(draft, now);
     if ('refused' in ones) return stopped(unread(), ones);
     const each = ones.map((one) => ({ one, facts: withAgreed(glanceAt(one.market)) }));
@@ -892,7 +897,10 @@ export function createOrders(deps: OrdersDeps) {
       quote ||= facts.market.quoteAsset;
       status ??= facts.status;
       // One market may have been read a while before the other: what is open and what rests is the same moment for all.
-      const planned = planOf(one, withSums({ ...facts, positions: now.positions ?? facts.positions, orders: now.orders ?? facts.orders }));
+      const planned = planOf(
+        one,
+        withSums({ ...facts, overTime: now.overTime, positions: now.positions ?? facts.positions, orders: now.orders ?? facts.orders }),
+      );
       if (planned.ok) plans.push(planned.plan);
       else turned.push({ market: one.market, why: planned.refusal });
     }
@@ -950,9 +958,11 @@ export function createOrders(deps: OrdersDeps) {
     } catch {
       return no(UNREADABLE);
     }
+    const pieces = draft.do === 'close' || draft.do === 'protect' ? overTime?.now() : undefined;
     const read = await readFor(draft.do === 'close', market, reads);
     if (!read.ok) return no(read.refusal);
     const { from } = read;
+    if (pieces) read.facts = { ...read.facts, overTime: await pieces };
     draft = withUsual(draft, read.facts);
     // A close whose account can't be read doesn't wait for another read, and one of several markets doesn't either.
     // Without them a figure is missing, never the order: they aren't waited for longer than that.
@@ -1272,6 +1282,7 @@ export function createOrders(deps: OrdersDeps) {
     if (why) return offeredWith(why);
     const { owner } = acting();
     const reads = oneMoment(owner!);
+    const pieces = draft.do === 'cancel' ? undefined : overTime?.now();
     const asked = Promise.all([reads.venue.positions(owner!), reads.venue.openOrders(owner!), reads.venue.markets()]);
     void asked.catch(() => {});
     const last = whole?.();
@@ -1286,6 +1297,7 @@ export function createOrders(deps: OrdersDeps) {
           : null,
       orders: orders?.ok ? orders.data.value : orders ? null : (last?.orders ?? null),
       listed: markets?.ok ? markets.data.value.map((one) => one.symbol) : markets ? null : (last?.listed ?? null),
+      overTime: await pieces,
     };
     const ones = onesOf(draft, now);
     if ('refused' in ones) return offeredWith(ones);

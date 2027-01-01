@@ -44,6 +44,7 @@ import {
 } from './rules';
 import { getsCents, paysCents } from '../moves/coin-figures';
 import { nearStep } from './so-far';
+import { OVER_TIME } from '../../base/spread';
 import { targetWords } from './targets';
 import { stillWords, trailOf, trailWords } from './trail';
 import { cents, coinOf, shown, type Refusal } from './words';
@@ -620,7 +621,7 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
   const fixed = { ...plain, ...(stopTo ? { stopTo } : {}), ...(targetTo ? { targetTo } : {}) };
   const alone = order.moves.length === 0;
   const summary: Preview['orderSummary'] =
-    alone && !shares && preview.earns && !resting && !problems.length && preview.price
+    alone && !shares && preview.earns && !resting && problems.every((one) => one.code === OVER_TIME) && preview.price
       ? {
           terms: words,
           title: `Close ${order.whole ? shown(order.size) : `${shown(order.size)} of ${shown(position.size)}`} ${coin} ${position.side} · ${limit ? 'Limit' : 'Market'}`,
@@ -803,6 +804,7 @@ function planProtect(draft: Extract<Draft, { do: 'protect' }>, f: Facts): Planne
     ...sayGone(changes, position.side),
     ...(even ? ['If it fills there, the whole trade loses nothing: its fees and the funding so far are paid.'] : []),
     ...(bare ? [`Your position then has no ${stopNoun(position.side)}.`] : []),
+    ...problems.map((one) => one.words),
   ].join(' ');
   const change = changes.length === 1 ? changes[0] : null;
   const summary: Preview['orderSummary'] =
