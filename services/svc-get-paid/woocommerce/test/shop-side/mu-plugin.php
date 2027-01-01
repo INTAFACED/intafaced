@@ -156,6 +156,8 @@ $shop_ops = array(
 	'order'        => static function ( $a ) use ( $shop_folder ) {
 		$order = wc_get_order( $a['id'] );
 		$log   = is_file( "$shop_folder/payment_complete.log" ) ? file( "$shop_folder/payment_complete.log", FILE_IGNORE_NEW_LINES ) : array();
+		$refunds = wc_get_orders( array( 'type' => 'shop_order_refund', 'parent' => $order->get_id(), 'return' => 'ids', 'limit' => -1 ) );
+		sort( $refunds );
 		return array(
 			'status'          => $order->get_status(),
 			'total'           => $order->get_total(),
@@ -169,11 +171,12 @@ $shop_ops = array(
 				},
 				array_reverse( wc_get_order_notes( array( 'order_id' => $order->get_id() ) ) )
 			),
+			// In the order they were booked. WooCommerce sorts by the second, and several fall into one.
 			'refunds'         => array_map(
-				static function ( $refund ) {
-					return wc_format_decimal( $refund->get_amount(), 2 );
+				static function ( $id ) {
+					return wc_format_decimal( wc_get_order( $id )->get_amount(), 2 );
 				},
-				array_reverse( $order->get_refunds() )
+				$refunds
 			),
 			'record'          => $order->get_meta( '_intafaced' ),
 			'next'            => $order->get_meta( '_intafaced_next' ),
