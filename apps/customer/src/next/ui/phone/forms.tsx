@@ -2373,12 +2373,13 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
           </Fact>
           {kind === 'now' ? <Fact name="Est. fill">{v?.price ? priced(m, v.price) : '–'}</Fact> : null}
           <Fact name="Worth">{v?.value ? cash(v.value) : '–'}</Fact>
-          {v?.exits?.stop ? (
+          {/* Until a limit fills, nothing is left over and nothing is free. */}
+          {kind === 'now' && v?.exits?.stop ? (
             <Fact name={`What is left, at its stop ${priced(m, v.exits.stop)}${aheadAt(v, 'stop') ? ', from now' : ''}`}>
               {atStop(v) ? <span className={tone(atStop(v))}>{makes(atStop(v))}</span> : '–'}
             </Fact>
           ) : null}
-          <Fact name="Free to use after">{v ? gets(v.after.free) : '–'}</Fact>
+          {kind === 'now' ? <Fact name="Free to use after">{v ? gets(v.after.free) : '–'}</Fact> : null}
         </div>
         <Say of={trouble} />
         {limit && !trouble ? <p className="f-say">{WAITS}</p> : null}
