@@ -1,4 +1,4 @@
-const pay = async (p, who, shot) => { const c = p.getByRole('button', { name: 'Pay somebody' }).filter({ visible: true }); if (await c.count()) await c.first().click(); await p.waitForTimeout(2500); print(who, 'PAY', (await says(p))?.slice(0, 420)); await shot('pay'); };
-await pay(page, 'laptop', t.snap);
-const sum = page.getByRole('textbox', { name: 'They get $' }).filter({ visible: true }); if (await sum.count()) { await sum.first().fill('900'); await page.keyboard.press('Tab'); await page.waitForTimeout(1500); print('FORM', (await txt(page)).match(/Your limit lets.{0,220}/)?.[0]); await t.snap('pay-form'); }
-globalThis.ph = await home('phone'); const q = ph.page; await q.goto(U + '/money'); await q.waitForTimeout(6000); print('phone MONEY', (await says(q))?.slice(0, 420)); await ph.snap('money'); await pay(q, 'phone', ph.snap);
+const q = ph.page, sheet = async (p) => p.getByRole('dialog').evaluateAll((x) => x.map((e) => e.innerText).join(' || ').replace(/\n+/g, ' / ')).catch(() => '');
+await page.goto(U + '/home'); await page.waitForTimeout(2500); await page.getByRole('button', { name: 'Pay', exact: true }).first().click({ timeout: 6000 }).catch((e) => print('no Pay')); await page.waitForTimeout(2500);
+print('SHEET', (await txt(page)).match(/.{0,60}can go from 4 Jan.{0,120}/g), (await sheet(page)).slice(0, 700)); await t.snap('pay-room');
+const s = page.getByLabel(/They get/).filter({ visible: true }).first(); await s.fill('900', { timeout: 5000 }).catch((e) => print('no amount')); await page.keyboard.press('Tab'); await page.waitForTimeout(1500); print('FORM', (await txt(page)).match(/Your limit lets.{0,220}/)?.[0]); await t.snap('pay-form');
