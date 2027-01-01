@@ -1,4 +1,5 @@
-for (let i = 0; i < 3; i++) { const l = await P.screen(); if (!l.includes('dismiss popup')) break; print(l.split('\n').filter((x) => /Close|dismiss/.test(x)).join(' ; '));
-  const c = l.split('\n').find((x) => /^9\|Close\|/.test(x)); const [x, y] = c.split('|').at(-1).split(',').map(Number);
-  await P.wish('touch', i === 1 ? { x: 200, y: 300, seconds: 0.1 } : { x, y, seconds: 0.15 }); await nap(1500); }
-await S('z5'); print((await labels()).slice(0, 500));
+const s0 = Date.now(), at = () => ((Date.now() - s0) / 1000).toFixed(1);
+const step = async (name, f) => { try { const r = await f(); print(name, r ?? '', at()); return true; } catch (e) { print('NO ' + name, e.message.slice(0, 300), at()); return false; } };
+const code = await kit.mailedCode(guest.email, 'signup-code');
+await step('code', async () => { await seen('6-digit code', 10000); await P.press('6-digit code', { seconds: 3 }); await P.type(code); });
+await step('about', () => seen('Full legal name', 15000).then(() => '')); await S('z1-about');
