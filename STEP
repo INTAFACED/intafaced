@@ -1,14 +1,7 @@
 const r=[];
-await t.go('/trade/futures').catch(()=>{});
-await page.getByText(/^Open orders/).first().click().catch(e=>r.push('ERR '+e.message.slice(0,200)));
-await page.waitForTimeout(2000);
-const row = page.getByRole('row').filter({ hasText: 'ETH' }).filter({ hasText: 'Stop' }).first();
-const btns = row.getByRole('button'); r.push('rows btns ' + await btns.count());
-await btns.last().click().catch(e=>r.push('ERR '+e.message.slice(0,200)));
-await page.waitForTimeout(2000);
-await page.getByRole('button',{name:/Confirm cancel order/}).click().catch(e=>r.push('ERR '+e.message.slice(0,200)));
-await page.waitForTimeout(5000);
-await t.snap('lap-half-covered');
-for (let i=0;i<25;i++){ if (kit.phone().length>4) break; await page.waitForTimeout(10000); }
-r.push(JSON.stringify(kit.phone().slice(4).map(x=>[x.kind,x.title,x.body,x.quiet?.body,x.href])));
+await t.go('/notifications').catch(e=>r.push('go fail '+e.message.slice(0,300)));
+await page.waitForTimeout(3000);
+await t.snap('lap-inbox-late');
+const b=await page.locator('body').innerText(); r.push(b.slice(b.indexOf('What happened'), b.indexOf('What happened')+600));
+r.push(JSON.stringify(kit.phone().slice(5).map(x=>[x.kind,x.title,x.body,x.quiet?.body,x.href])));
 return r.join('\n');
