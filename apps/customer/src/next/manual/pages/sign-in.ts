@@ -61,7 +61,7 @@ export default {
     {
       title: 'You can’t get in',
       has: [
-        'On the sign-in page press **Can’t get in?**.',
+        'Press **Can’t get in?** on the sign-in page, and choose what you lost.',
         {
           ways: [
             ['**My password**', 'A link comes by mail. A new password signs you out everywhere else.'],

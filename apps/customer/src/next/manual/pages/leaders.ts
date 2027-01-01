@@ -61,7 +61,7 @@ export default {
               'If something is missing at the exchange, you see the figures without a signature.',
             ],
             ['A record isn’t a tax return.', 'For that there is the [tax report](results).'],
-            ['Groups and payouts run on a test network.', 'No real dollars are earned or paid there.'],
+            ['The money in groups and payouts isn’t real.', 'Nobody earns or is paid real dollars there.'],
             ['Know who sent the link.', 'We haven’t checked the name of a group or of its leader.'],
           ],
         },
