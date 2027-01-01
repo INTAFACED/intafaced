@@ -1,6 +1,5 @@
-const b = globalThis.__friend; await b.bringToFront(); const d = b.getByRole('dialog').first();
-const sel = d.locator('select[name="country"], select').nth(1); await sel.selectOption('AR').catch((e)=>print(e.message.slice(0,80)));
-const no = d.locator('input[name="us person"]').first(); await no.check({ force: true }).catch((e)=>print(e.message.slice(0,80)));
-await d.getByRole('button', { name: 'Create account' }).click({ force: true }); await b.waitForTimeout(9000);
-print('dialogs', await b.getByRole('dialog').count());
-print((await b.getByRole('dialog').count() ? await b.getByRole('dialog').first().innerText() : await b.locator('body').innerText()).replace(/[\w.]+@local-test\.invalid/g, '…').slice(-400));
+const b = globalThis.__friend; await b.bringToFront();
+const btn = b.getByRole('button', { name: 'Let others find me' }).first();
+if (await btn.count()) { await btn.click({ force: true }); await b.waitForTimeout(3000); }
+const x = await b.locator('body').innerText(); const m = x.match(/@[A-Za-z0-9_]{3,32}/g); print('handles', m);
+globalThis.__fname = m?.find((h) => /trader_/.test(h));
