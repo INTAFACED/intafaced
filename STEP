@@ -1,11 +1,6 @@
-const ph = await open('phone'); const pg=ph.page;
-await pg.getByRole('button',{name:'Español'}).click(); await pg.waitForTimeout(2500); await ph.snap('p20-paid-es');
-const a=(await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600);
-await pg.route('**/api/**', r=>r.abort()); await pg.reload(); await pg.waitForTimeout(8000); await ph.snap('p21-away-es');
-const b=(await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,400);
-await pg.unroute('**/api/**'); await pg.waitForTimeout(8000);
-await pg.getByRole('button',{name:'English'}).first().click().catch(()=>{});
-// laptop, away
-await page.route('**/api/**', r=>r.abort()); await page.goto(globalThis.sale); await page.waitForTimeout(8000); await t.snap('p22-away-laptop');
-await page.unroute('**/api/**'); await page.waitForTimeout(10000); await t.snap('p23-back-laptop');
-return [a,b,(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,300)];
+const ph = await open('phone'); await ph.page.unroute('**/api/**').catch(()=>{});
+globalThis.mm2 = await kit.metamask();
+const p = globalThis.mm2.t.page;
+await p.goto(kit.PUBLIC + '/'); await p.waitForTimeout(6000);
+await globalThis.mm2.t.snap('q1-signedout');
+return [new URL(p.url()).pathname, (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600), await kit.pressable(p).then(x=>JSON.stringify(x).slice(0,900))];
