@@ -83,6 +83,7 @@ export default {
           ],
         },
         'A monthly price can include a place in your Telegram group or Discord server. If somebody stands in front of you, choose **Take a payment**: you type the sum, and they scan it.',
+        'What a shop takes that way stays in its wallet as dollars. **Your dollars and suppliers** on that page opens what you have, and **Pay a supplier** sends it on by name. You write the invoice’s number, and if you paid it before, you read that first. Your private payments aren’t listed there.',
       ],
     },
     {

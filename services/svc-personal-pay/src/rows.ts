@@ -20,6 +20,8 @@ export interface PaymentRow {
   readonly to_handle: string;
   readonly units: string;
   readonly note: string;
+  /** A shop paid a supplier with it. */
+  readonly supplier: boolean;
   readonly bill_id: string | null;
   readonly repeat_id: string | null;
   readonly place: number | null;

@@ -62,6 +62,7 @@ import {
 } from './acts.ts';
 import { Before } from './before.tsx';
 import { MyCode } from './my-code.tsx';
+import { TestMoney } from '../rooms/test-money.tsx';
 import './pay.css';
 
 const TABS: readonly (readonly [PayWay, string])[] = [
@@ -118,13 +119,16 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
   return (
     <>
       <div className="sh-body pay-form">
-        <div className="pay-tabs" role="tablist" aria-label="What you want to do">
-          {TABS.map(([k, w]) => (
-            <button key={k} type="button" role="tab" aria-selected={f.way === k} onClick={() => (tick(4), f.turn(k))}>
-              {w}
-            </button>
-          ))}
-        </div>
+        {asked.supplier === 'simulated' ? <TestMoney /> : null}
+        {asked.supplier ? null : (
+          <div className="pay-tabs" role="tablist" aria-label="What you want to do">
+            {TABS.map(([k, w]) => (
+              <button key={k} type="button" role="tab" aria-selected={f.way === k} onClick={() => (tick(4), f.turn(k))}>
+                {w}
+              </button>
+            ))}
+          </div>
+        )}
         {f.stopped ? <p className="f-say warn">{f.bad?.words}</p> : null}
         <Amount
           label={f.way === 'split' ? 'The whole bill' : f.way === 'ask' ? 'You ask for' : f.link ? 'In the link' : 'They get'}
@@ -140,11 +144,11 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
         <Who f={f} />
         {f.way === 'split' && f.who.length ? <SharesOf f={f} /> : null}
         <label className="f-amount note">
-          <span>For</span>
+          <span>{f.supplier ? 'Invoice' : 'For'}</span>
           <input
             value={f.note}
             maxLength={120}
-            placeholder={f.way === 'split' ? 'Dinner' : 'Say what it is for'}
+            placeholder={f.supplier ? 'Its number, or what it is for' : f.way === 'split' ? 'Dinner' : 'Say what it is for'}
             autoComplete="off"
             enterKeyHint="done"
             onChange={(e) => f.write(e.target.value)}
@@ -153,7 +157,8 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
             }}
           />
         </label>
-        {f.way === 'pay' && !f.link ? <Often f={f} /> : null}
+        {f.paidBefore ? <p className="f-say warn">{f.paidBefore}</p> : null}
+        {f.way === 'pay' && !f.link && !f.supplier ? <Often f={f} /> : null}
         {f.bad && !f.stopped && f.bad.field !== 'amount' && !f.who[0]?.noWallet ? (
           <p className={`f-say${stops ? ' warn' : ''}`}>{f.bad.words}</p>
         ) : null}

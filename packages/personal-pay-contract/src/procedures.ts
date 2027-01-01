@@ -136,12 +136,23 @@ export const SENDS_CREATE = defineProcedure({
     'personal_pay.over': 'CONFLICT',
   },
   input: z
-    .object({ id: idSchema, to: handleSchema.or(addressSchema), amount: amountSchema, note: noteSchema, sawChange, savingsFirst })
+    .object({
+      id: idSchema,
+      to: handleSchema.or(addressSchema),
+      amount: amountSchema,
+      note: noteSchema,
+      /** A shop pays a supplier: its till lists these, and nothing else that its owner paid. */
+      supplier: z.literal(true).optional(),
+      sawChange,
+      savingsFirst,
+    })
     .strict(),
   output: paymentToSignSchema,
   samples: [
     { verdict: 'accept', input: { id: ID, to: '@nina', amount: '4.5', note: 'Pizza' } },
     { verdict: 'accept', input: { id: ID, to: '@nina', amount: '4.5', note: 'Pizza', savingsFirst: true } },
+    { verdict: 'accept', input: { id: ID, to: '@nina', amount: '120', note: 'INV-204', supplier: true } },
+    { verdict: 'refuse', input: { id: ID, to: '@nina', amount: '120', note: 'INV-204', supplier: false } },
     { verdict: 'accept', input: { id: ID, to: `0x${'a1'.repeat(20)}`, amount: '4.5', note: '' } },
     { verdict: 'refuse', input: { id: ID, to: '@nina', amount: 4.5, note: 'Pizza' } },
     { verdict: 'refuse', input: { id: ID, to: 'n!', amount: '4.5', note: '' } },
