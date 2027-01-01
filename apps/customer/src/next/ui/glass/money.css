@@ -355,6 +355,13 @@
     flex-grow: 88;
   }
 }
+.money .m-pair:has(.sells + .sells) .savings .v-head {
+  gap: 3px;
+  & > button,
+  & strong {
+    padding-inline-end: 0;
+  }
+}
 /* Two on a laptop: beside its sign the longer names would be cut, so the sign goes. */
 @container vessel (max-width: 192px) {
   .money .aparts:has(.vessel + .vessel) .v-head {

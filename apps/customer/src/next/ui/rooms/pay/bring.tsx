@@ -1,7 +1,7 @@
 /** The way to money where the wallet is empty: how much of what lies in Spending or in trading comes here, what that costs and when it is here, all of it said before anything is agreed to. */
 import { noBetter, noLess } from '../../../base/cents.ts';
 import { NOT_YET } from '../../../base/known.ts';
-import { useLive } from '../../../base/use-live.ts';
+import { useLive, useNow } from '../../../base/use-live.ts';
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { add, cmp, isDec, isZero, sub } from '../../../base/dec.ts';
 import type { Dec, Plug } from '../../../plug.ts';
@@ -50,6 +50,8 @@ export function useTopUp(lacks: Dec | null, landed: () => void): TopUp {
     waited = useRef<string | null>(null),
     tell = useRef(landed);
   const ways = useLive(money?.ways ?? NOT_YET);
+  // A preview tells nobody when what it waits for was read, so it is asked again.
+  useNow();
   useEffect(() => {
     tell.current = landed;
   });
