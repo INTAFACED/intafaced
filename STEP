@@ -1,2 +1,4 @@
-const s=(n)=>new Promise(r=>setTimeout(r,n)); t = await open('laptop'); const pg = t.page; const base = new URL(pg.url()).origin;
-await pg.goto(base+'/my/card/new/shop'); await t.draws(90); await s(9000); await t.draws(30); print(pg.url()); print((await pg.locator('main').last().innerText()).slice(0,900)); print((await kit.pressable(pg)).slice(-600));
+const s=(n)=>new Promise(r=>setTimeout(r,n)); t = await open('laptop'); const pg = t.page; const base = new URL(pg.url()).origin; const q = globalThis.friend;
+await pg.goto(globalThis.sale); await t.draws(90); await s(10000); await t.draws(30); await t.snap('card-receipt-buyer'); print((await pg.locator('body').innerText()).slice(-500)); 
+const rb = pg.getByRole('button',{name:/^Receipt/}); if (await rb.count()) { await rb.first().click(); await t.draws(60); await s(3000); print('R', (await pg.locator('body').innerText()).slice(-700)); }
+await q.bringToFront(); await s(3000); const a = await q.locator('body').innerText(); const i = a.indexOf('$7.00'); print('SELLER', a.slice(i-200, i+500)); print((await kit.pressable(q)).slice(-400)); await pg.bringToFront();
