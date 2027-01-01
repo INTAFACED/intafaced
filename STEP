@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","View","order"]);
+await globalThis.nc.do(print, ["say","25","Wait, how much do I lose? It says -$100.00 under stop loss, then 'Loss at the stop loss if filled at 1,613.2' -$81.19, then -$471.14 if the stop only fills at 1,422.9, and the chart up top says -$76. Four different losses. I thought I was risking 100. The -$471 scares me. I'll just press Review and hope it's clearer."]);
