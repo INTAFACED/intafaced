@@ -1,8 +1,5 @@
-let r = await t.long('BTC', 90000, { leverage: 20, stop: 54020, send: false }).then(x=>x, e=>({err:String(e.message).slice(0,900)}));
-console.log(JSON.stringify(r).slice(0,900));
-await page.getByText(/Use \$[\d,.]+/).first().click();
-await t.draws(5);
-await t.snap('a3-used');
-r = await t.long('BTC', 90000, { leverage: 20, stop: 54280, send: false }).then(x=>x, e=>({err:String(e.message).slice(0,900)}));
-console.log(JSON.stringify(r).slice(0,1500));
+const out=[];
+const r = await t.long('BTC', 90000, { leverage: 20, stop: 54280, send: false }).then(x=>x, e=>({err:String(e.message).slice(0,900)}));
+out.push(JSON.stringify(r).slice(0,1800));
 await t.snap('a4-review-close');
+return out.join('\n');
