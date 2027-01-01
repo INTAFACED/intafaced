@@ -1,4 +1,7 @@
 const T=Date.now(); const s=(x)=>print(Math.round((Date.now()-T)/1000)+'s '+x);
-const d = page.getByRole('dialog').last();
-await page.getByText('Set aside a bill').click(); await kit.wait(1200); await t.snap('bill'); print(await kit.pressable(page));
-print((await page.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').slice(-900));
+const box=(n)=>page.getByRole('textbox',{name:n,exact:true});
+await box('Bill name').fill('Rent'); await box('Bill in dollars').fill('150'); await box('Due date (UTC)').click(); 
+print(await box('Due date (UTC)').evaluate(e=>e.outerHTML));
+await box('Due date (UTC)').fill(new Date(Date.now()+5*864e5).toISOString().slice(0,10)); await kit.wait(500);
+await page.getByRole('button',{name:'Review bill'}).click(); await kit.wait(1500); await t.snap('bill-review'); print(await kit.pressable(page));
+print((await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' '));
