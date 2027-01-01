@@ -270,6 +270,49 @@ describe('a change to the account', () => {
     expect(reread).toContain('factors');
   });
 
+  // Catches: "Sign in yourself" told to somebody who did, with a passkey on the account and nothing that asks for it (#22114).
+  it('asks for the passkey where the password changes, and only when the service wants it', async () => {
+    const order = { do: 'change password', now: 'the old one here', next: 'a brand new passphrase' } as const;
+    const base = { expiresAt: '2026-12-24T12:00:00Z', scope: 's', purpose: 'p', amount: null, target: null },
+      guid = '018f3b7a-0000-7000-8000-000000000001';
+    let wants = true,
+      old = true;
+    const {
+      sent,
+      do: run,
+      prove,
+    } = orders(facts(0, false, true), (path, input) => {
+      if (path === 'stepUp.begin') return { ok: true, data: { ...base, challengeId: guid, totp: true, webauthn: null } };
+      if (path === 'stepUp.complete') return { ok: true, data: { ...base, stepUpApprovalId: guid } };
+      if (path !== 'auth.changePassword') return { ok: true, data: {} };
+      if (wants && !(input as { stepUpApprovalId?: string }).stepUpApprovalId)
+        return { ok: false, code: 'identity.step_up_required', message: '', reason: 'http' };
+      return old ? { ok: true, data: { ok: true } } : { ok: false, code: 'auth.invalid_credentials', message: '', reason: 'http' };
+    });
+    const changes = () => sent.filter(({ path }) => path === 'auth.changePassword').map(({ input }) => input);
+    const ask = asked(await run(order));
+    expect(ask).toMatchObject({ good: ['authenticator'] });
+    expect(changes()).toEqual([{ currentPassword: order.now, newPassword: order.next }]);
+    expect(await prove(ask, { with: 'authenticator', code: '123456' })).toMatchObject({ result: 'done' });
+    const begun = sent.find(({ path }) => path === 'stepUp.begin')!.input;
+    expect(begun).toMatchObject({ scope: 'identity.step_up.password_change_with_second_factor', purpose: 'account.password.change' });
+    expect(changes()[1]).toEqual({
+      currentPassword: order.now,
+      newPassword: order.next,
+      clientRequestId: begun['target'],
+      stepUpApprovalId: guid,
+    });
+    old = false;
+    expect(await prove(asked(await run(order)), { with: 'authenticator', code: '123456' })).toMatchObject({
+      result: 'refused',
+      field: 'now',
+      words: 'That isn’t your password.',
+    });
+    wants = false;
+    old = true;
+    expect(await run(order)).toMatchObject({ result: 'done' });
+  });
+
   // Catches: the ordinary change after "somebody got in", which leaves the account frozen for good; and a mail sent again by closing the form.
   it('renews the password over the mail, and sends a code only when it is asked for', async () => {
     const { sent, do: run, prove, again, over } = orders(facts(0, false, true));
@@ -630,5 +673,20 @@ describe('a message about an idea at work', () => {
       }),
     );
     expect(one).toMatchObject({ idea: 'r1', market: 'BTC-PERP', about: 'order' });
+    // Catches: one about a copied trader that leads to the lab, which says "It isn’t there any more." of a copy that still holds their money.
+    const copy = messageOf(
+      partial<Notification>({
+        id: 'n',
+        kind,
+        title: 'Follows 0xabab…abab waits for you',
+        body: 'One signature and it goes on.',
+        severity: 'action',
+        readAt: null,
+        createdAt: '2026-12-31T06:00:00Z',
+        params: { name: 'Follows 0xabab…abab', runId: 'r1', symbol: '*' },
+      }),
+    );
+    expect(copy).toMatchObject({ copy: 'r1', market: null, about: 'order' });
+    expect(copy).not.toHaveProperty('idea');
   });
 });

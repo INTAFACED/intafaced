@@ -18,6 +18,13 @@ export const EARNS_HERE = 'Dollars that wait can earn here';
 /** Savings with nothing in them are the way in to them. */
 export const isWayIn = (p: Pick<Place, 'where' | 'read' | 'value'>): boolean =>
   p.where === 'savings' && p.read !== 'unknown' && cmp(p.value, '0') === 0;
+/** Where trading money lies and who may take it out, whole. Any other place: who keeps it. Empty: nobody said it. */
+export const heldAt = (p: Pick<Place, 'where' | 'keptBy' | 'yours'>): string =>
+  p.where !== 'trading'
+    ? p.keptBy
+    : [p.keptBy && `In your account at ${p.keptBy}`, p.yours && 'Only you can take it out'].filter(Boolean).join('. ');
+/** The same on a narrow line. */
+export const heldShort = (p: Pick<Place, 'where' | 'keptBy' | 'yours'>): string => p.keptBy || heldAt(p);
 /** `amount` null: nobody says it. `now`: it can leave this moment. */
 export function leavesOf(
   p: Pick<Place, 'where' | 'read' | 'at' | 'stuck' | 'mayLeave'>,

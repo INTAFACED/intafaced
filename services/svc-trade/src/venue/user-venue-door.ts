@@ -1,4 +1,5 @@
 import { PRACTICE_VENUE_ID } from '@intafaced/venue-contracts';
+import { isOfAnAlgo, takesSpreads } from './spread.js';
 import type { PaidSignatureGate } from './paid-signatures.js';
 import { requiresLiveWalletConnection, type VenueWalletConnectionGate } from './wallet-connection.js';
 import { isExplicitDevOrTest } from '@intafaced/config';
@@ -31,6 +32,7 @@ import {
   marketFeeRates,
   annualisedFundingRate,
   OWNER_ONLY_INTENTS,
+  REFERRAL_CODE_RE,
   VenueRefusalError,
   hasSubAccountReads,
   assertSignatureMatches,
@@ -199,7 +201,7 @@ import {
 } from './market-claim.js';
 import { assertNotSentAlready, SameOrderSent } from './same-order.js';
 import { takesStopOff } from './stops-by-key.js';
-import { requestLane } from './venue-lane.js';
+import { inExitLane, requestLane } from './venue-lane.js';
 
 const TOUCHES_STOPS: ReadonlySet<VenueIntent['kind']> = new Set(['cancel_order', 'cancel_orders', 'move_trigger', 'schedule_cancel']);
 
@@ -494,6 +496,10 @@ interface TradesWatch {
 const TRADES_WATCH_HELD = 30;
 
 export type UserVenueDoorCode =
+  | 'trade.group_off'
+  | 'trade.group_changed'
+  | 'trade.group_unread'
+  | 'trade.group_refused'
   | 'trade.instant_cap_unset'
   | 'trade.instant_cap_invalid'
   | 'trade.instant_over_cap'
@@ -736,6 +742,17 @@ const RELEASE_LOOKS = 5;
 const RELEASE_LOOK_MS = 400;
 const LAPSED: VenueActionSettled = { state: 'lapsed', detail: null };
 
+/** A stop that follows the price, where the exchange takes no name and no fee of ours with it (`trailsStopsUnnamed`). Its own number is its name. */
+const goesUnnamed = (venue: UserVenueDescriptor, { trigger }: Pick<PlaceUserOrderIntent, 'trigger'>): boolean =>
+  venue.trailsStopsUnnamed === true && trigger?.trail != null;
+/** By our name for it, or by the exchange's number where it has none. */
+export const goesBy = (order: Pick<UserVenueOrder, 'venueClientOrderId' | 'venueOrderId'>, id: string): boolean =>
+  (order.venueClientOrderId ?? order.venueOrderId)?.toLowerCase() === id.toLowerCase();
+/** Our clock and the exchange's. */
+const CLOCKS_APART_MS = 10_000;
+/** External: Hyperliquid takes a signed action until its nonce is two days old. */
+const UNNAMED_LANDS_MS = 2 * 24 * 60 * 60_000;
+
 type WithdrawalBook = Extract<VenueSubmitOutcome, { definite: true }> | 'absent' | 'unread' | 'untold';
 type AcceptedAction = Extract<VenueSubmitOutcome, { definite: true; accepted: true }>;
 /** The exchange can take several orders as one action and refuse some of them. A stop alone isn't the order it was sent with. */
@@ -899,6 +916,13 @@ export function parseBuilderAddress(address: string | undefined): string | null 
   return a;
 }
 
+export function parseReferralCode(code: string | undefined): string | null {
+  const c = (code ?? '').trim();
+  if (c === '') return null;
+  if (!REFERRAL_CODE_RE.test(c)) throw new Error('TRADE_USER_VENUE_REFERRAL_CODE must be 1 to 20 letters and digits');
+  return c;
+}
+
 export type ConnectedUserVenue = UserVenue & {
   readonly chainId?: number;
   readonly depositRoute?: UserVenueDepositRoute | null;
@@ -907,7 +931,9 @@ export type ConnectedUserVenue = UserVenue & {
 };
 
 export interface UserVenueDoorDeps {
-  readonly stopSpreads?: ((exit: { userId: string; account: UserVenueAccount; symbol: string; at: Date }) => Promise<void>) | undefined;
+  readonly stopSpreads?:
+    | ((exit: { userId: string; account: UserVenueAccount; symbol: string; at: Date; whole: () => Promise<boolean> }) => Promise<void>)
+    | undefined;
   readonly connect: () => Promise<ConnectedUserVenue>;
   readonly appEnv: string | undefined;
   readonly betaPosture?: string;
@@ -921,6 +947,8 @@ export interface UserVenueDoorDeps {
   readonly instantOrderMaxQuote?: Amount | null;
   readonly closeSlippageBps?: number | null;
   readonly builderFeesAt?: (at: Date) => Promise<BuilderFeeBook | null>;
+  /** Our referral at the exchange (`TRADE_USER_VENUE_REFERRAL_CODE`). Null: nobody is asked, and nobody can name one here. */
+  readonly referralCode?: string | null;
   readonly now: () => Date;
   readonly recoverSigner?: RecoverSigner;
   readonly wait?: (ms: number) => Promise<void>;
@@ -1418,6 +1446,14 @@ function isProtectionClientKey(owner: string, key: string): boolean {
   );
 }
 
+/** It can only make a trade smaller, guard it, or take an order back. */
+const getsOut = (intent: VenueIntent): boolean =>
+  intent.kind === 'cancel_order' ||
+  intent.kind === 'cancel_orders' ||
+  intent.kind === 'move_trigger' ||
+  (intent.kind === 'place_order' && intent.reduceOnly === true) ||
+  (intent.kind === 'place_orders' && Array.isArray(intent.orders) && intent.orders.every((one) => one?.reduceOnly === true));
+
 export class UserVenueDoor {
   private venuePromise: Promise<ConnectedUserVenue> | null = null;
   connectedVenueId: string | null = null;
@@ -1591,6 +1627,7 @@ export class UserVenueDoor {
       if (err instanceof UserVenueDoorError) return { enabled: true, available: false, refusal: { code: err.code, detail: err.message } };
       return { enabled: true, available: false, refusal: { code: 'venue_down', detail: (err as Error).message } };
     }
+    const targetsByPart = takesExitsWithEntry(venue.venue) && venue.venue.targetsByPart === true;
     const test = isTestVenue(venue.venue);
     return {
       enabled: true,
@@ -1607,10 +1644,14 @@ export class UserVenueDoor {
       replacesCarryBuilderFee: venue.venue.replacesCarryBuilderFee !== false,
       movesTriggersInPlace: venue.venue.movesTriggersInPlace === true,
       trailsStops: trailsStops(venue.venue),
+      trailsStopsAlone: venue.venue.trailsStopsUnnamed === true,
       replacedOrdersPostOnly: venue.venue.replacedOrdersPostOnly === true,
       cancelsPerAction: cancelsTakenTogether(venue.venue),
       exitsWithEntry: takesExitsWithEntry(venue.venue) && this.deps.closeSlippageBps != null,
-      severalTargets: takesSeveralTargets(venue.venue) && this.deps.closeSlippageBps != null,
+      severalTargets: (takesSeveralTargets(venue.venue) || targetsByPart) && this.deps.closeSlippageBps != null,
+      targetsByPart,
+      spreads: takesSpreads(venue.venue) && this.deps.stopSpreads !== undefined && this.deps.closeSlippageBps != null,
+      spreadStopsByPiece: venue.venue.practice !== true,
       entersOnTrigger: takesTriggerEntry(venue.venue),
       exitsOnTriggerEntry: takesTriggerEntry(venue.venue) && this.deps.closeSlippageBps != null,
       tradesSignedBy: tradesSignedByOf(venue.venue),
@@ -1633,6 +1674,7 @@ export class UserVenueDoor {
       builder: this.publishedRates(),
       builderAddress: this.publishedBuilderAddress(),
       closeSlippageBps: this.deps.closeSlippageBps ?? null,
+      referralCode: venue.referral ? (this.deps.referralCode ?? null) : null,
     };
   }
 
@@ -1951,6 +1993,11 @@ export class UserVenueDoor {
     return this.deps.builderAddress ?? this.deps.builder?.address ?? null;
   }
 
+  /** What somebody agrees to once: the most of our fee that any order of theirs carries, a coin they sell among them. Null: we take none. */
+  mostOfOurFee(): Amount | null {
+    return this.deps.builder ? mostOfOurs(this.deps.builder) : null;
+  }
+
   /**
    * External: Our builder fee on an order: the builder-fee version in force now for its venue and market group, else the boot
    * owner value; blank refuses before the venue is asked to prepare. A spot buy carries none and so never needs it
@@ -1964,6 +2011,7 @@ export class UserVenueDoor {
     knownKind?: 'spot' | 'perpetual',
     waits = onlyWaits(intent),
   ): Promise<PlaceUserOrderIntent> {
+    if (goesUnnamed(venue.venue, intent)) return { ...intent, builderFee: null };
     const kind = knownKind ?? (await this.marketKind(venue, intent.symbol));
     if (kind === 'spot' && intent.side === 'buy') return { ...intent, builderFee: null };
     const venueId = venue.venue.id;
@@ -2294,6 +2342,18 @@ export class UserVenueDoor {
       },
       asOf: status.asOf,
     };
+  }
+
+  /** Who brought this account to the exchange, and what that is worth. Only where a referral of ours is set: otherwise nobody is asked anything. */
+  async referral(account: UserVenueAccount) {
+    const venue = await this.venue();
+    if (!venue.referral || !this.deps.referralCode)
+      throw new VenueRefusalError({
+        venueId: venue.venue.id,
+        code: 'not_offered',
+        detail: 'no referral of ours is set (owner value blank)',
+      });
+    return venue.referral(account);
   }
 
   async accountFees(account: UserVenueAccount) {
@@ -3148,7 +3208,7 @@ export class UserVenueDoor {
           o.symbol === order.symbol &&
           o.reduceOnly &&
           o.side === order.side &&
-          !(o.venueClientOrderId !== null && replaced.includes(o.venueClientOrderId)) &&
+          !replaced.some((id) => goesBy(o, id)) &&
           (o.status === 'open' || o.status === 'partially_filled') &&
           o.waitsForEntry !== true &&
           o.remaining >= position.size,
@@ -3568,6 +3628,16 @@ export class UserVenueDoor {
       );
     }
     await this.assertEligible(principal, venue, finalIntent);
+    if (finalIntent.kind === 'set_referrer') {
+      const ours = this.deps.referralCode ?? null;
+      if (!ours)
+        throw new VenueRefusalError({
+          venueId: venue.venue.id,
+          code: 'not_offered',
+          detail: 'no referral of ours is set (owner value blank)',
+        });
+      if (finalIntent.code !== ours) invalid('the referral to name is ours');
+    }
     if (finalIntent.kind === 'approve_builder_fee') {
       const builder = compare(finalIntent.maxFeeBps, ZERO) === 0 ? this.publishedBuilderAddress() : this.builderAddress();
       if (!builder) {
@@ -3589,6 +3659,7 @@ export class UserVenueDoor {
   async prepare(principal: Principal, req: PrepareRequest, opts: PrepareOptions = {}): Promise<PreparedAnswer> {
     let intent = req.intent;
     if (!intent || typeof intent !== 'object' || typeof intent.kind !== 'string') invalid('intent is required');
+    if (getsOut(intent) && requestLane() !== 'exit') return inExitLane(() => this.prepare(principal, req, opts));
     if (req.idempotencyKey !== undefined && req.idempotencyKey !== null) {
       if (intent.kind !== 'place_order') invalid('an Idempotency-Key is taken on an order (kind place_order)');
       const key = orderKeyOfIdempotencyKey(req.idempotencyKey);
@@ -4842,6 +4913,8 @@ export class UserVenueDoor {
     const row = caller?.preloadedRow ?? (await this.deps.store.find(principal.userId, key));
     if (!row)
       throw new UserVenueDoorError(`no prepared action under ${JSON.stringify(key)}: prepare it first`, 'trade.venue_action_unknown', 404);
+    if (getsOut(row.prepared.intent) && requestLane() !== 'exit')
+      return inExitLane(() => this.submit(principal, actionKey, signature, caller));
     assertDoorMay(row.prepared.intent, caller, key);
     assertLiveRunKey(key, caller);
     assertConvertKey(key, caller);
@@ -5131,26 +5204,33 @@ export class UserVenueDoor {
       // checks any piece that was signed before the schedule could be turned off.
       const exit = p.intent;
       if (
-        p.venueId === PRACTICE_VENUE_ID &&
+        this.deps.stopSpreads &&
+        takesSpreads(venue.venue) &&
         p.account.subAccount === null &&
         exit.kind === 'place_order' &&
         exit.reduceOnly &&
         exit.type === 'market' &&
         !exit.trigger &&
         !exit.closesEntryKey &&
-        this.deps.stopSpreads
+        !isOfAnAlgo(key)
       ) {
+        const closesAll = async () =>
+          exit.practiceCloseSpread ??
+          (await venue.positions(p.account)).value.some(
+            (position) =>
+              position.symbol === exit.symbol &&
+              position.size > ZERO &&
+              position.size <= exit.amount &&
+              (position.side === 'long' ? exit.side === 'sell' : exit.side === 'buy'),
+          );
         try {
-          const whole =
-            exit.practiceCloseSpread ??
-            (await venue.positions(p.account)).value.some(
-              (position) =>
-                position.symbol === exit.symbol &&
-                position.size > ZERO &&
-                position.size <= exit.amount &&
-                (position.side === 'long' ? exit.side === 'sell' : exit.side === 'buy'),
-            );
-          if (whole) await this.deps.stopSpreads({ userId: signed.userId, account: p.account, symbol: exit.symbol, at: signed.createdAt });
+          await this.deps.stopSpreads({
+            userId: signed.userId,
+            account: p.account,
+            symbol: exit.symbol,
+            at: signed.createdAt,
+            whole: closesAll,
+          });
         } catch {
           // Never hold up an exit. An unconfirmed schedule remains visible with its Stop control.
           process.stderr.write('trade.spread.stop_unconfirmed\n');
@@ -5329,9 +5409,10 @@ export class UserVenueDoor {
   async orderByKey(principal: Principal, actionKey: string): Promise<VenueOrderByKey> {
     const key = (actionKey ?? '').trim();
     const row = key ? await this.deps.store.find(principal.userId, key) : null;
-    // A live run sends an entry together with its stop, under the key of the entry's action.
+    // A live run and an order over time send an entry together with its stop, under the key of the entry's action.
     const isOrder =
-      row?.prepared.intent.kind === 'place_order' || (key.startsWith(LIVE_RUN_KEY_PREFIX) && row?.prepared.intent.kind === 'place_orders');
+      row?.prepared.intent.kind === 'place_order' ||
+      ((key.startsWith(LIVE_RUN_KEY_PREFIX) || isOfAnAlgo(key)) && row?.prepared.intent.kind === 'place_orders');
     if (!row || !isOrder) {
       throw new UserVenueDoorError(`no order under ${JSON.stringify(key)}`, 'trade.venue_action_unknown', 404);
     }
@@ -5431,7 +5512,8 @@ export class UserVenueDoor {
       const read = await (await this.venue()).openOrders(account);
       const byId = new Map<string, UserVenueOrder>();
       for (const order of read.value) {
-        if (order.venueClientOrderId) byId.set(order.venueClientOrderId.toLowerCase(), order);
+        const id = order.venueClientOrderId?.toLowerCase() ?? order.venueOrderId;
+        if (id) byId.set(id, order);
       }
       return { account, generation: read.account, byId, asOf: read.asOf };
     } catch (err) {
@@ -5813,7 +5895,9 @@ export class UserVenueDoor {
       this.keepFinished(doneKey, { value: recordedFinal.order, asOf: recordedFinal.asOf });
       return { ...base, state: 'accepted', order: recordedFinal.order, asOf: recordedFinal.asOf };
     }
-    const resting = open && sameVenueAccount(p.account, open.account) ? open.byId.get(p.venueClientOrderId.toLowerCase()) : undefined;
+    const unnamed = p.intent.kind === 'place_order' && p.intent.trigger?.trail ? goesUnnamed((await this.venue()).venue, p.intent) : false;
+    const name = unnamed ? (accepted?.venueRef ?? null) : p.venueClientOrderId.toLowerCase();
+    const resting = open && name !== null && sameVenueAccount(p.account, open.account) ? open.byId.get(name) : undefined;
     if (open && resting) {
       if (!accepted) {
         await this.deps.store.recordOutcome(
@@ -5831,7 +5915,8 @@ export class UserVenueDoor {
     const asked = this.deps.now();
     let read: Awaited<ReturnType<UserVenue['orderByClientId']>>;
     try {
-      read = await (await this.venue()).orderByClientId(p.account, p.venueClientOrderId);
+      const venue = await this.venue();
+      read = name === null ? await this.unnamedStop(venue, p) : await venue.orderByClientId(p.account, name);
     } catch (err) {
       if (!(err instanceof VenueRefusalError && err.refusal.code === 'venue_down')) throw err;
       return accepted
@@ -5873,6 +5958,29 @@ export class UserVenueDoor {
       if (error instanceof VenueRefusalError && error.refusal.code === 'venue_down') return Number.NaN;
       throw error;
     }
+  }
+
+  /** Its answer was lost, and the exchange holds it under a number that nobody here has heard: it is found by what it is and when it went out. */
+  private async unnamedStop(
+    venue: UserVenue,
+    { account, intent, preparedAt, signedExpiryMs }: PreparedVenueAction,
+  ): Promise<AsOf<UserVenueOrder | null>> {
+    const trail = intent.kind === 'place_order' ? intent.trigger?.trail : null;
+    if (!venue.trailingStopPlaced || intent.kind !== 'place_order' || !trail)
+      throw new VenueRefusalError({
+        venueId: venue.venue.id,
+        code: 'venue_down',
+        detail: 'a stop without a name cannot be looked up here',
+      });
+    const madeAt = preparedAt.getTime();
+    return venue.trailingStopPlaced(
+      account,
+      { symbol: intent.symbol, side: intent.side, amount: intent.amount, trail },
+      {
+        since: new Date(madeAt - CLOCKS_APART_MS),
+        until: new Date((signedExpiryMs ?? madeAt + UNNAMED_LANDS_MS) + CLOCKS_APART_MS),
+      },
+    );
   }
 
   private async cannotLand(prepared: PreparedVenueAction, at: Date): Promise<boolean> {

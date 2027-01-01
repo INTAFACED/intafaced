@@ -872,32 +872,37 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
         )}
         {byRisk ? (
           <div className="chips" data-size-chips>
-            {(byLoss ? LOSS_SHARES : RISKS).map(([word, share]) => (
+            {(byLoss ? LOSS_SHARES : RISKS).map(([word, share]) => {
+              const equity = t.a?.equity,
+                of = byLoss ? riskOf(t.a ?? null, share) : equity && noBetter(mul(equity, share, 'floor'));
+              return (
+                <button
+                  title={word + ' of equity'}
+                  key={share}
+                  type="button"
+                  disabled={!t.a}
+                  onClick={() => {
+                    t.unitTo(t.unit);
+                    t.sizeTo(of ?? '');
+                  }}
+                >
+                  {/* A first loss is chosen by what it costs, not worked out from a percentage. */}
+                  {byLoss && of ? cash(of) : word}
+                </button>
+              );
+            })}
+            {(!byLoss || details) && (
               <button
-                title={word + ' of equity'}
-                key={share}
                 type="button"
-                disabled={!t.a}
-                onClick={() => {
-                  t.unitTo(t.unit);
-                  const { equity } = t.a!;
-                  const of = byLoss ? riskOf(t.a!, share) : equity && noBetter(mul(equity, share, 'floor'));
-                  t.sizeTo(of ?? '');
-                }}
+                style={{ flex: 2 }}
+                className={picking ? 'active' : ''}
+                aria-pressed={picking}
+                onClick={() => pick(!picking)}
               >
-                {word}
+                {picking ? '✓ ' : ''}
+                {guardCap} on chart
               </button>
-            ))}
-            <button
-              type="button"
-              style={{ flex: 2 }}
-              className={picking ? 'active' : ''}
-              aria-pressed={picking}
-              onClick={() => pick(!picking)}
-            >
-              {picking ? '✓ ' : ''}
-              {guardCap} on chart
-            </button>
+            )}
           </div>
         ) : (
           <div className="chips" data-size-chips>

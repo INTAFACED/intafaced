@@ -1,4 +1,5 @@
 import { coinFactsReader } from './market-facts/coin-facts.js';
+import { dayRatesReader } from './market-facts/day-rates.js';
 import Fastify, { LogController } from 'fastify';
 import { databaseRetrySeconds, sslFor } from '@intafaced/db';
 import postgres from 'postgres';
@@ -71,6 +72,9 @@ import { SignalRuns } from './quant/live-run/signal-runs.js';
 import { EverythingOff } from './quant/live-run/everything-off.js';
 import { labTests } from './quant/live-run/lab-tests.js';
 import { labWants } from './quant/live-run/lab-wants.js';
+import { followStands } from './quant/live-run/trader-stands.js';
+import { followEnded } from './quant/live-run/trader-ended.js';
+import { traderWants } from './quant/live-run/trader-wants.js';
 import { registerAlertDoor } from './quant/live-run/alerts.js';
 import { otherSenders } from './quant/live-run/other-senders.js';
 import { asksStill } from './quant/live-run/still-acts.js';
@@ -623,6 +627,8 @@ const strategyRuns =
         closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
         largestOrder: strategiesMayTrade ? strategyOrderBound(env.TRADE_STRATEGY_MAX_ORDER_NOTIONAL) : null,
         asks: labWants(env.TRADE_LAB_URL),
+        asksTrader: traderWants(env.TRADE_FOLLOW_URL),
+        tellsEnded: followEnded(env.TRADE_FOLLOW_URL),
         isOn: strategiesMayTrade,
         now: () => new Date(),
       })
@@ -725,6 +731,7 @@ const strategyDoor =
           still: asksStill({ wallets: env.TRADE_ONCHAIN_DESK_URL, payments: env.TRADE_PERSONAL_PAY_URL, signed: env.TRADE_MONEY_URL }),
         }),
         lab: labTests(env.TRADE_LAB_URL),
+        follows: followStands(env.TRADE_FOLLOW_URL),
         review: isExplicitDevOrTest(process.env.APP_ENV) ? createReviewRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s) : null,
         builder: env.TRADE_USER_VENUE_BUILDER_ADDRESS.trim().toLowerCase() || null,
         asset: agentAccountValues.asset,
@@ -791,6 +798,7 @@ export const appRouter = createTradeRouter(
   venueEntryExits,
   {
     coins: coinFactsReader(env.TRADE_COIN_FACTS_SOURCE),
+    dayRates: dayRatesReader(env.TRADE_DAY_RATES_SOURCE),
     dayLines: userVenueWiring.dayLines,
   },
   venueCoolDowns,
@@ -1000,6 +1008,7 @@ registerPrivateRest(app, {
   subAccountBalances: (subAccountId) => ledger.balances('subaccount', subAccountId),
   recurring: recurringBuys,
   userVenue: userVenueRouter,
+  groups: userVenueWiring.groups,
   agentAccounts,
   agentOrders,
   agentActivity,

@@ -9,6 +9,7 @@ import { still } from '../../base/still.ts';
 import { useCovered } from '../../base/veil.ts';
 import { countedIn, gapLine } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
+import { AskReferral } from '../rooms/referral.tsx';
 import { KeepUsual } from '../../base/use-smaller-next.ts';
 import type { Bill, Dec, Live } from '../../plug.ts';
 import type { Move, Where } from '../../plug/money.ts';
@@ -17,10 +18,23 @@ import { shareText, useShares } from '../columns/home.tsx';
 import { Beside } from '../columns/beside.tsx';
 import { HouseIs, Sign, cash, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { plainly } from '../columns/number.ts';
+import { KEPT_ROW, useKeptCount, useKeptSilent } from '../columns/doors.tsx';
 import { BecauseOf } from '../columns/because.tsx';
-import { EARNS_HERE, NOT_SAID, freePart, heldName, isWayIn, usePlaces, leavesOf, useAllLeaves, useByName } from '../columns/leaves.ts';
+import {
+  EARNS_HERE,
+  NOT_SAID,
+  freePart,
+  heldName,
+  heldShort,
+  isWayIn,
+  usePlaces,
+  leavesOf,
+  useAllLeaves,
+  useByName,
+} from '../columns/leaves.ts';
 import { Unread, Why, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf, whenEnded } from '../columns/outcome.ts';
+import { SIMULATED, useSimulated } from '../columns/simulated.tsx';
 import { SELLS, SELLS_WHAT, ShopRow, useSells, useShops } from '../columns/sells.ts';
 import { known, placePage } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
@@ -42,7 +56,7 @@ const WHERE: Record<Where, readonly [string, string]> = {
   spending: ['Spending', 'card'],
   savings: ['Savings', 'grows'],
   protected: ['Protected money', 'shield'],
-  ideas: ['Your ideas', 'find'],
+  ideas: ['Ideas and copies', 'find'],
   orders: ['Wallet for orders', 'clock'],
 };
 const USABLE: Record<Where, string> = {
@@ -51,7 +65,7 @@ const USABLE: Record<Where, string> = {
   spending: 'to spend',
   savings: 'in savings',
   protected: 'in protected money',
-  ideas: 'with your ideas',
+  ideas: 'with your ideas and copies',
   orders: 'for orders',
 };
 /** It stands under "Can leave now", so each of them says itself that it can't. */
@@ -61,7 +75,7 @@ const HELD_IN: Record<Where, string> = {
   spending: 'held in Spending',
   savings: 'held in savings',
   protected: 'held in protected money',
-  ideas: 'held with your ideas',
+  ideas: 'held with your ideas and copies',
   orders: 'held for orders from your wallet',
 };
 const lower = (name: string): string => name.charAt(0).toLowerCase() + name.slice(1);
@@ -505,11 +519,14 @@ function PhoneTaxes(): JSX.Element | null {
 export function MoneyRoom(): JSX.Element {
   const gap = useGap(usePlug().money?.places);
   const plug = usePlug(),
+    simulated = useSimulated(plug),
     none = useNoMoves(),
     open = useOpens(),
     sell = useSells(),
     shops = useShops(),
-    pay = usePay();
+    pay = usePay(),
+    unkept = useKeptCount(plug) === 0,
+    silentKept = useKeptSilent(plug);
   useLines(plug);
   useLook();
   const { leave } = useContext(HouseIs),
@@ -619,6 +636,7 @@ export function MoneyRoom(): JSX.Element {
       <BecauseOf of={places.find((p) => p.where === 'trading' && !p.aside)?.because} few={2} />
       <KeepUsual plug={plug} />
       <Presses people={!!pay} />
+      <AskReferral plug={plug} on={Pane} />
       {waits.length ? (
         <Pane className="warm" needs label="Needs you">
           <Title>Needs you</Title>
@@ -663,6 +681,7 @@ export function MoneyRoom(): JSX.Element {
       ) : null}
       <Pane className="places" label="Balances">
         <Title to={{ k: 'worth' }}>Balances</Title>
+        {simulated ? <p className="words">{SIMULATED}</p> : null}
         {places.map((p) => (
           <Line
             key={p.where}
@@ -670,7 +689,17 @@ export function MoneyRoom(): JSX.Element {
             {...(p.where === 'savings' && leave ? { press: () => leave({ room: 'more', part: 'savings' }) } : { to: placePage(p.where) })}
             face={<Sign of={WHERE[p.where][1]} />}
             name={WHERE[p.where][0]}
-            sub={p.where === 'wallet' ? (on ? `On ${on}` : 'Only you') : isWayIn(p) ? EARNS_HERE : p.keptBy}
+            sub={
+              p.where === 'wallet'
+                ? on
+                  ? `On ${on}`
+                  : 'Only you'
+                : isWayIn(p)
+                  ? EARNS_HERE
+                  : p.where === 'protected' && silentKept
+                    ? KEPT_ROW.silent
+                    : heldShort(p)
+            }
             mid={
               <span className="fill">
                 <i
@@ -687,6 +716,15 @@ export function MoneyRoom(): JSX.Element {
             d={p.read === 'unknown' ? '' : <span className="dim">{p.aside ? 'not counted' : (byPlace.get(p.where) ?? '–')}</span>}
           />
         ))}
+        {unkept ? (
+          <Line
+            to={KEPT_ROW.to}
+            face={<Sign of="shield" />}
+            name={KEPT_ROW.name}
+            sub={KEPT_ROW.does}
+            b={<span className="dim">{KEPT_ROW.press}</span>}
+          />
+        ) : null}
         {silent.length > 1 ? (
           <p className="words">
             <Unread all={silent} />

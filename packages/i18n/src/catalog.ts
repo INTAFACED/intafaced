@@ -166,6 +166,14 @@ export const en = {
   'notify.identity.security.api_key_revoked.title': 'API key revoked',
   'notify.identity.security.api_key_revoked.body':
     'One of your API keys was revoked because a copy of it was reported found where it should not be. Programs using it are now refused. Make a new key in Security and keep it out of code you share.',
+  'notify.identity.security.wallet_recovery_started.title': 'Wallet recovery started',
+  'notify.identity.security.wallet_recovery_started.body':
+    'Somebody signed in as you asked to open your wallet with a new passkey. If this was not you, open your wallet now and press Stop it, then sign out everywhere.',
+  'notify.identity.security.wallet_recovery_stopped.title': 'Wallet recovery stopped',
+  'notify.identity.security.wallet_recovery_stopped.body': 'Nobody gets a new passkey for your wallet. It opens as before.',
+  'notify.identity.security.wallet_recovery_done.title': 'The code for your wallet was used',
+  'notify.identity.security.wallet_recovery_done.body':
+    'A new passkey can open your wallet now, and take the earlier ones away. If this was not you, move what is in it to another wallet while yours still opens, and freeze your account.',
   'notify.identity.security.factor_changed.body':
     'A way to sign in to your account changed. If this was not you, open Security, sign out everywhere and contact Support.',
   'notify.identity.rank.updated.title': 'Rank updated',
@@ -255,6 +263,40 @@ export const en = {
   'notify.protocol.protected_account.own_account.title': 'A protected account counts as yours',
   'notify.protocol.protected_account.own_account.body':
     'From {from}, money that goes from your wallet to protected account {account} no longer counts toward your limit, because you showed that its main key is yours. If that wasn’t you, somebody else is in your INTAFACED account: change your password, open “Protect your money” in your account and take this one off your list. That ends it at once.',
+  // On a phone, to the owner alone. Anybody can read a locked screen, so these name no address, no amount and nobody.
+  'notify.protocol.protected_account.payment_asked.phone.title': 'Withdrawal above your limit requested',
+  'notify.protocol.protected_account.payment_asked.phone.body':
+    'It can leave your protected money from {from}. If this was not you, open INTAFACED and stop it before then.',
+  'notify.protocol.protected_account.leave_asked.phone.title': 'Withdrawal of everything requested',
+  'notify.protocol.protected_account.leave_asked.phone.body':
+    'All of your protected money can leave from {from}. If this was not you, open INTAFACED and stop it before then.',
+  'notify.protocol.protected_account.change_asked.phone.title': 'Change to your protected money requested',
+  'notify.protocol.protected_account.change_asked.phone.body':
+    'It can take effect from {from}. If this was not you, open INTAFACED and stop it before then.',
+  'notify.protocol.protected_account.daily_changed.phone.title': 'Everyday wallet changed',
+  'notify.protocol.protected_account.daily_changed.phone.body':
+    'Another wallet, or none, can pay from your protected money now. If this was not you, open INTAFACED and remove it.',
+  'notify.protocol.protected_account.owner_named.phone.title': 'New main key requested',
+  'notify.protocol.protected_account.owner_named.phone.body':
+    'It can take over your protected money from {from}. If this was not you, open INTAFACED and stop it before then.',
+  'notify.protocol.protected_account.owner_overruled.phone.title': 'Recovery started by your friends',
+  'notify.protocol.protected_account.owner_overruled.phone.body':
+    'A new main key can take over your protected money from {from}. If this was not you, open INTAFACED: you and a friend can stop it together before then.',
+  'notify.protocol.protected_account.claim_stopped.phone.title': 'Recovery stopped',
+  'notify.protocol.protected_account.claim_stopped.phone.body':
+    'Nothing leaves your protected money until {from}. If this was not you, somebody else has your main key: open INTAFACED and ask more friends to sign before then.',
+  'notify.protocol.protected_account.owner_changed.phone.title': 'Main key changed',
+  'notify.protocol.protected_account.owner_changed.phone.body':
+    'Your protected money has a new main key, and the earlier one no longer works. If this was not you, open INTAFACED and call your friends.',
+  'notify.protocol.protected_account.heir_waits.phone.title': 'Your heir asked for your protected money',
+  'notify.protocol.protected_account.heir_waits.phone.body':
+    'They can take it over from {from}. Open INTAFACED and use your main key once before then, and it stops.',
+  'notify.protocol.protected_account.unfollowed.phone.title': 'Warnings about your protected money are off',
+  'notify.protocol.protected_account.unfollowed.phone.body':
+    'If this was not you, somebody else is in your account: change your password, then switch the warnings on again.',
+  'notify.protocol.protected_account.own_account.phone.title': 'Protected money added to your account',
+  'notify.protocol.protected_account.own_account.phone.body':
+    'From {from}, what you deposit there no longer counts toward your limit. If this was not you, open INTAFACED and take it off your list.',
   'notify.trade.profit_lock.ready.title': 'Profit lock ready',
   'notify.trade.profit_lock.ready.body':
     'This week’s realised profit on your venue account is {profit} {asset}, as the venue reports it, past your target of {target} {asset}. Your {share}% share, {amount} {asset}, is ready to withdraw to your cold wallet {address}. Open it to sign, or close it and nothing moves.',
@@ -325,6 +367,18 @@ export const en = {
     'It had to be started again too often. What it held is being closed. You can start it again when you like.',
   'notify.trade.strategy_run.ended.body_attempts_exhausted_closed':
     'It had to be started again too often. Nothing of it is open. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_trader_over':
+    'The trader it follows can’t be followed any more. Look at it to see whether anything is still open, and what it made.',
+  'notify.trade.strategy_run.ended.body_trader_over_closing':
+    'The trader it follows can’t be followed any more. What it held is being closed. Look at the copy to see what it made.',
+  'notify.trade.strategy_run.ended.body_trader_over_closed':
+    'The trader it follows can’t be followed any more. Nothing of it is open. Look at the copy to see what it made.',
+  'notify.trade.strategy_run.ended.body_trader_unread':
+    'For five minutes nobody could see what the trader does, so nobody knew whether they had closed. Look at it to see whether anything is still open. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_trader_unread_closing':
+    'For five minutes nobody could see what the trader does, so nobody knew whether they had closed. What it held is being closed. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_trader_unread_closed':
+    'For five minutes nobody could see what the trader does, so nobody knew whether they had closed. Nothing of it is open. You can start it again when you like.',
   'notify.trade.strategy_run.permission.title_soon': '“{name}” needs your yes to go on',
   'notify.trade.strategy_run.permission.body_soon':
     'It may trade for you for two more weeks at most. One signature and it goes on. Without it, it opens nothing after that, and an open trade keeps its stop.',

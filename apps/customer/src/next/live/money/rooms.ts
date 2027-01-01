@@ -1,10 +1,25 @@
 /** `plug.money`: everything the money rooms read. What sends money is built apart and handed in, so that nothing here can move any. */
 import { coinName } from '@intafaced/contracts/coin-name';
 import { dec, str, sub, times, ZERO } from '../../../data/decimal';
+import { begins } from '../../base/begins.ts';
 import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
 import type { Dec, Live, MarketId, Range, Refused, Time, Trade } from '../../plug';
 import type { Paid } from '../../plug/rest';
-import type { Activity, ActivityAsk, Drawn, Fees, Money, MoneyPreview, Move, Rate, Somebody, Way, Year } from '../../plug/money';
+import type {
+  Activity,
+  ActivityAsk,
+  Drawn,
+  Fees,
+  Money,
+  MoneyPreview,
+  Move,
+  Rate,
+  Referral,
+  Somebody,
+  TaxAs,
+  Way,
+  Year,
+} from '../../plug/money';
 import { dayDate } from '../../../shared/time';
 import * as account from '../account';
 import { later } from '../later';
@@ -14,12 +29,11 @@ import { oursOn } from '../our-fee';
 import { soonOf } from '../moves/sending/pace';
 import { ownRate } from '../moves/coin-figures';
 import { keeperOf, stays } from '../moves/sending/ways';
-import { owner, venueSays, venueStatus } from '../services';
+import { api, owner, venueSays, venueStatus } from '../services';
 import { all, derive, has, kept, lazyLive, live, LOADING, map, perKey, perKeyLately, perObject, type Answer, type Get } from '../store';
 import { walked, type Ended, type Unshared, type Untold } from '../trades-of';
 import {
   activityOf,
-  begins,
   bookedOf,
   coinsSold,
   daysOf,
@@ -33,13 +47,14 @@ import {
   type Row,
 } from './activity';
 import { COPY_UNREAD, copyStands } from './copied';
-import { becauseOf, flying, gaps, mayLeave, places } from './index';
+import { unexplained } from './coins';
+import { becauseOf, flying, gaps, holdings, mayLeave, places } from './index';
 import { listed, passing, type Listed } from './lists';
 import { recalled } from './recalled';
 import { isFlying, movesOf, peopleOf } from './moves';
 import type { Moved } from './moved';
 import { call, names } from './named';
-import { within } from './past';
+import { cameIn, isDollar, within } from './past';
 import { depositRoute, intoSpending, spending, wallet, summary as paydaySummary } from './reads';
 import { isHere, settled } from './settled';
 import { answer, beganBy, holdsOn, paidAt, pastFor } from './then';
@@ -69,6 +84,8 @@ interface Told {
   /** A deposit is told as moved from their own wallet before the wallet's list says so. */
   readonly likely: boolean;
   readonly fills: number;
+  /** The moves that the lines are made of, for the purchases behind each sale. */
+  readonly moved: readonly Moved[];
 }
 /** What no list here tells, by name: a network nobody reads, and what lies before the first line. */
 function missing(get: Get, lists: Listed): string[] {
@@ -183,6 +200,7 @@ const told = derive((get): Answer<Told> => {
       late,
       likely: !isCopied && hasLikely(moved),
       fills: fills.length,
+      moved: isCopied ? cameIn(moved) : moved,
     },
   };
 });
@@ -526,6 +544,14 @@ const fees = part((get): Answer<Fees> => {
   });
 });
 
+/** Nobody is asked before there is money to trade with, or once the exchange knows who brought them. */
+const referral = part((get): Answer<Referral | null> => {
+  if (!get(venueStatus).up?.referralCode) return { value: null, at: 0 };
+  return all([account.summary(get), account.referral(get)], (now, { referredBy, takesOff, pays }) =>
+    !referredBy && (dec(account.worthNow(now)) ?? ZERO) > ZERO ? { takesOff, bringsUs: pays } : null,
+  );
+});
+
 // ---------------------------------------------------------------- on paper
 
 type Paper = { name: string; type: string; text: string };
@@ -535,12 +561,48 @@ const ready = <T>(one: Live<T>): T | null => {
   const now = one.read();
   return 'value' in now ? now.value : null;
 };
-async function file(of: Parameters<Money['file']>[0]): Promise<Paper | Refused> {
+const DOLLARS: TaxAs = { method: 'fifo', currency: 'USD' };
+/** A cent of a coin that no list explains is a rounding, and a dollar of it isn't. */
+const SOME = dec('1')!;
+/** Each sale with its purchases, in dollars and at the rate of each day. Without the rates somebody asked for there is no file: half of one looks whole. */
+async function taxFile(year: Year, { rows, moved: all, ended, unshared }: Told, { method, currency }: TaxAs): Promise<string | Refused> {
+  const [{ ratesSince, yearFile }, { TRADE_DAY_RATES, DAY_RATE_CURRENCIES }] = await Promise.all([
+    import('./tax-file'),
+    import('@intafaced/contracts/trade-day-rates-procedures'),
+  ]);
+  const moved = all.filter((one) => !one.open);
+  const other = DAY_RATE_CURRENCIES.find((one) => one === currency && one !== 'USD');
+  const last = Number(year.id);
+  const first = ratesSince({ year, method, moved });
+  const read = other
+    ? await Promise.all(
+        Array.from({ length: last - first + 1 }, (_, i) => api.read().call(TRADE_DAY_RATES, { currency: other, year: first + i })),
+      )
+    : [];
+  const rates = read.flatMap((one) => (one.ok ? [one.data] : []));
+  if (rates.length < read.length)
+    return { refused: 'money.unread', words: `The daily rates for ${currency} can’t be read right now. Try again, or choose USD.` };
+  const lies = ready(holdings) ?? [];
+  const left = unexplained('trading', lies, moved);
+  return yearFile({
+    year,
+    method,
+    rates: other ? rates : null,
+    moved,
+    aside: new Set(rows.flatMap((one) => (one.aside ? [one.id] : []))),
+    ended,
+    unshared,
+    unexplained: lies.flatMap(({ where, asset, price }) =>
+      where === 'trading' && !isDollar(asset) && times(left.get(asset) ?? ZERO, dec(price) ?? ZERO) > SOME ? [asset] : [],
+    ),
+  });
+}
+async function file(of: Parameters<Money['file']>[0], taxAs: TaxAs = DOLLARS): Promise<Paper | Refused> {
   const who = () => account.whose((one) => one.read());
   const before = who();
   const saved = await import('./files').catch(() => null);
   if (!saved || before !== who()) return NOT_YET;
-  const { activityFile, tradesFile, yearFile, statementFile, NOT_REAL } = saved;
+  const { activityFile, tradesFile, statementFile, NOT_REAL } = saved;
   const says = venueSays.read();
   if (!has(says)) return NOT_YET;
   const paper = (name: string, text: string): Paper => ({
@@ -555,7 +617,11 @@ async function file(of: Parameters<Money['file']>[0]): Promise<Paper | Refused> 
   }
   if ('year' in of) {
     const one = ready(years)?.find((row) => row.id === of.year);
-    return one && has(now) ? paper(one.id, yearFile(one, now.value.trades, now.value.unshared)) : NOT_YET;
+    if (!one || !has(now)) return NOT_YET;
+    const text = await taxFile(one, now.value, taxAs).catch(() => NOT_YET);
+    // Somebody else may have signed in while the rates came.
+    if (before !== who()) return NOT_YET;
+    return typeof text === 'string' ? paper(`tax-report-${one.id}`, text) : text;
   }
   if ('trades' in of) return paper('trades', tradesFile(of.trades, of.gaps));
   if (!has(now)) return NOT_YET;
@@ -588,7 +654,7 @@ const closed: Sending = {
   send: () => Promise.resolve({ result: 'refused', code: no.refused, words: no.words }),
   reply: () => Promise.resolve(no),
 };
-export const moneyWith = (sending: Sending = closed): Money => ({
+export const moneyWith = (sending: Sending = closed, taxAs?: Money['taxAs']): Money => ({
   places,
   mayLeave,
   gaps,
@@ -609,7 +675,9 @@ export const moneyWith = (sending: Sending = closed): Money => ({
   statements,
   preparedStatements,
   years,
-  file,
+  ...(taxAs ? { taxAs } : {}),
+  file: (of) => file(of, (taxAs && ready(taxAs)) ?? DOLLARS),
   fees,
+  referral,
   ...sending,
 });

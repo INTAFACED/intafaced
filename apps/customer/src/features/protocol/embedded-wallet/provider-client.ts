@@ -32,6 +32,8 @@ export type ClientFailure =
   | 'refused'
   /** The passkey they took isn't the one that opens this wallet. */
   | 'other_passkey'
+  /** The device they took for a second one holds one already. */
+  | 'passkey_here'
   | 'busy'
   | 'unsupported'
   /** The month's signatures are used up, also those kept to end things. */
@@ -130,7 +132,10 @@ export interface EmbeddedWalletClient {
   signMessage(walletId: string, message: string): Promise<ClientResult<{ signature: string; address: string }>>;
   signTypedData(walletId: string, typedData: unknown): Promise<ClientResult<{ signature: string; address: string }>>;
   exportKey(walletId: string): Promise<ClientResult<{ privateKey: string }>>;
-  addRecoveryPasskey(walletId: string): Promise<ClientResult<{ passkeys: number }>>;
+  /** `added`: where that can be told. */
+  addRecoveryPasskey(walletId: string): Promise<ClientResult<{ passkeys: number; added?: KnownPasskey }>>;
+  /** From now on a code mailed to this address by the wallet's provider lets them back in. Null: no mail does any more. Left out: the provider mails none. */
+  letMailIn?(walletId: string, mail: string | null): Promise<ClientResult<{ on: boolean }>>;
   sendTransaction(walletId: string, transaction: WalletTransaction): Promise<SendResult>;
   /**
    * The number that a new transaction takes, or with `urgent` the first one that no block has. What waits doesn't follow from it. Null: nobody could say.
@@ -142,6 +147,12 @@ export interface EmbeddedWalletClient {
   /** What became of one whose answer got lost. Whoever hears that nothing was sent can rely on it: our service closed it. */
   became?(transaction: WalletTransaction): Promise<SendResult>;
   read(method: ChainReadMethod, params: unknown[], chainId: number): Promise<unknown>;
+}
+
+export interface KnownPasskey {
+  readonly credentialId: string;
+  /** Whoever keeps it has a copy beside the device. Null: nobody said. */
+  readonly synced: boolean | null;
 }
 
 export interface WalletAssertion {
@@ -176,6 +187,8 @@ export interface OwnerProviderWallet {
   providerWalletId: string;
   /** The passkey that opens it, where our service noted it. */
   credentialId?: string | undefined;
+  /** Every one that opens it, where there are more. */
+  passkeys?: readonly string[] | undefined;
 }
 
 /** What our service knows of the transactions of this wallet. */
@@ -215,8 +228,8 @@ function asksOf({
 export function ownerProviderClient(
   deps: OwnerSignerDeps & { create?: EmbeddedWalletClient['createPasskey']; loadViem?: () => Promise<Viem> } = {},
 ): EmbeddedWalletClient {
-  const unsupported = async () => ({ ok: false as const, failure: 'unsupported' as const });
   const loadViem = deps.loadViem ? once(deps.loadViem) : defaultLoadViem;
+  const signer = async () => (await loadSigner()).ownerSigner({ ...deps, loadViem });
   // It is there before anybody can press: some browsers ask for a passkey only right after that.
   void Promise.all([loadSigner(), deps.wallet && loadViem()]).catch(() => {});
 
@@ -230,10 +243,13 @@ export function ownerProviderClient(
           ({ createWalletPasskey }) => createWalletPasskey(),
           () => UNLOADED,
         )),
-    ...signsWith(async () => (await loadSigner()).ownerSigner({ ...deps, loadViem })),
+    ...signsWith(signer),
     ...asksOf(deps),
-    exportKey: unsupported,
-    addRecoveryPasskey: unsupported,
+    exportKey: async (walletId, visit = visitNow()) => (await signer().catch(() => null))?.exportKey(walletId, visit) ?? UNLOADED,
+    addRecoveryPasskey: async (walletId, visit = visitNow()) =>
+      (await signer().catch(() => null))?.addRecoveryPasskey(walletId, visit) ?? UNLOADED,
+    letMailIn: async (walletId, mail, visit = visitNow()) =>
+      (await signer().catch(() => null))?.letMailIn(walletId, mail, visit) ?? UNLOADED,
     read: deps.read ?? (async () => undefined),
   };
 }

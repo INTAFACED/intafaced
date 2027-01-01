@@ -1,0 +1,27 @@
+/* The two choices of the tax report, on the laptop and on the phone: the whole height of the field opens the list. */
+.tax-pick.field {
+  padding-block: 0;
+  & select {
+    flex: 1;
+    min-width: 0;
+    align-self: stretch;
+    padding: 0;
+    padding-inline-end: 16px;
+    appearance: none;
+    border: 0;
+    border-radius: 0;
+    color: inherit;
+    font: inherit;
+    text-align-last: end;
+    text-overflow: ellipsis;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a4a9ab' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")
+      right center/10px 10px no-repeat;
+    &:dir(rtl) {
+      background-position-x: left;
+    }
+    & option {
+      color: #e8eaeb;
+      background: #0e1112;
+    }
+  }
+}

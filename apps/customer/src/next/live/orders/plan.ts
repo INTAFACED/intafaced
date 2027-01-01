@@ -47,7 +47,7 @@ import { wayOf } from '../our-fee';
 import { noBetter } from '../../base/cents';
 import { nearStep } from './so-far';
 import { OVER_TIME } from '../../base/spread';
-import { targetWords } from './targets';
+import { entriesOf, targetWords, type EntryPart } from './targets';
 import { stillWords, trailOf, trailWords } from './trail';
 import { paidIn } from './names';
 import { cents, coinOf, shown, type Refusal } from './words';
@@ -69,7 +69,10 @@ export interface Moving {
   readonly still: (now: Facts) => Refusal | null;
 }
 
-/** One order of a ladder: which one it is, and what the review called it ("buy 0.01 BTC at 49,500"). It leaves only once every one before it was taken. */
+/**
+ * One order of a ladder, or of an entry that leaves in one part for each target: which one it is, and what the review called it ("buy 0.01 BTC at 49,500").
+ * It leaves only once every one before it was taken.
+ */
 export interface RungOf {
   readonly index: number;
   readonly of: number;
@@ -120,8 +123,10 @@ export type Step = {
       readonly at: string;
       /** It follows the price from there, and the exchange moves it. */
       readonly trail?: Trail;
-      /** The one whose place it takes. That one is cancelled by a step of its own, once this one stands. */
-      readonly replaces?: string;
+      /** The ones whose place it takes. They are cancelled by a step of its own, once this one stands. */
+      readonly replaces?: string | readonly string[];
+      /** It guards what the orders before it in this press opened: for no more than what filled of them. */
+      readonly ofFilled?: true;
       readonly after?: string;
       /** One of several targets that keep their shares: which one, and all of them, so that it closes its share of what is open by then. */
       readonly share?: { readonly at: number; readonly of: readonly Aim[]; readonly lot: string };
@@ -351,21 +356,31 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
   const base = keys.order(owner, market.symbol, newDraft());
   const when = draft.when === undefined ? null : canonical(draft.when);
   const signsExits = !draft.spread && when === null && order.exits.length > 0;
-  const intent: OrderIntent = {
-    kind: 'place_order',
-    symbol: market.symbol,
-    side: order.side,
-    type: order.type,
-    amount: order.size,
-    price: order.price,
-    timeInForce: order.type === 'market' ? 'IOC' : draft.lasts === 'maker only' ? 'ALO' : 'GTC',
-    reduceOnly: false,
-    clientOrderKey: order.exits.length > 0 && when === null ? entryKeyOf(base) : base,
-    ...(when === null ? {} : waitsThere(when, order.exits)),
-    builderFee: null,
-  };
-  const together = signsExits ? sentTogether(intent, order.exits, { status, market }) : null;
-  if (signsExits && !together)
+  // Where a stop that follows the price goes out alone, a plain one leaves with the order and stands until that one does.
+  const lead = order.exits.find(([kind]) => kind === 'stop_loss');
+  const later = signsExits && status.trailsStopsAlone === true ? lead?.[2] : undefined;
+  const exits = later ? order.exits.map((leg): ExitLeg => (leg === lead ? [leg[0], leg[1]] : leg)) : order.exits;
+  const split = signsExits && status.targetsByPart === true && exits.some((leg) => leg[3] !== undefined);
+  const parts: readonly EntryPart[] = split ? entriesOf(exits, order.size) : [{ size: order.size, target: null, exits }];
+  const entries = parts.map((part, i) => {
+    const name = split ? `${base}:p${i + 1}` : base;
+    const intent: OrderIntent = {
+      kind: 'place_order',
+      symbol: market.symbol,
+      side: order.side,
+      type: order.type,
+      amount: part.size,
+      price: order.price,
+      timeInForce: order.type === 'market' ? 'IOC' : draft.lasts === 'maker only' ? 'ALO' : 'GTC',
+      reduceOnly: false,
+      clientOrderKey: part.exits.length > 0 && when === null ? entryKeyOf(name) : name,
+      ...(when === null ? {} : waitsThere(when, part.exits)),
+      builderFee: null,
+    };
+    return { part, intent, together: signsExits && part.exits.length > 0 ? sentTogether(intent, part.exits, { status, market }) : null };
+  });
+  const { intent } = entries[0]!;
+  if (signsExits && entries.some((one) => one.part.exits.length > 0 && !one.together))
     return no(
       'next.stop_not_together',
       "The exchange can't take this order together with its stop right now, so it isn't sent without one.",
@@ -400,18 +415,53 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       : reach?.makes?.startsWith('-')
         ? `. If the price leaps past it, it may fill ${order.side === 'buy' ? 'down' : 'up'} to ${shown(reach.price)}, for a loss of about ${cents(reach.makes).replace('-', '')} ${paidIn(market)}`
         : '';
+  // The loss at the price that is shown leads, as in the rows beside it. Whoever typed what they want to risk hears that amount first.
+  const byRisk = draft.size.in === 'risk' && draft.size.atReach !== false;
+  const inAt = (price: string) => `if the order gets in at ${shown(str(nearStep(dec(price)!, market)))}`;
+  const [leads, beside] = !different
+    ? [lost, '']
+    : byRisk
+      ? [lost, `, or about ${near.replace('-', '')} ${paidIn(market)} ${inAt(preview.price!)}`]
+      : [near.replace('-', ''), `, or about ${lost} ${paidIn(market)} ${inAt(order.price)}`];
   const costs = (made: Preview): string =>
     lost
-      ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} about ${lost} ${paidIn(market)}, ${fees}${different ? `, or about ${near.replace('-', '')} ${paidIn(market)} if the order gets in at ${shown(str(nearStep(dec(preview.price!)!, market)))}` : ''}${leaps(made)}`
+      ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} about ${leads} ${paidIn(market)}, ${fees}${beside}${leaps(made)}`
       : '';
-  steps.push({
-    do: 'order',
-    words: entry,
-    intent,
-    together,
-    ...(spread ? { spread } : {}),
-    ...(wanted.changes && wanted.leverage ? { onceSet: wanted.leverage } : {}),
-  });
+  for (const [i, one] of entries.entries()) {
+    const aim = one.part.target === null ? 'no target' : `target ${shown(one.part.target)}`;
+    const rung: RungOf = { index: i + 1, of: entries.length, name: `${order.side} ${shown(one.part.size)} ${coin}, ${aim}` };
+    steps.push({
+      do: 'order',
+      words: entry,
+      intent: one.intent,
+      together: one.together,
+      ...(split ? { rung, without: `${rungName(rung)} wasn't sent.` } : {}),
+      ...(spread ? { spread } : {}),
+      ...(wanted.changes && wanted.leverage ? { onceSet: wanted.leverage } : {}),
+    });
+  }
+  if (later && lead) {
+    const plain = entries.flatMap(({ together }) => (together?.exits ?? []).filter(({ kind }) => kind === 'stop_loss').map(({ id }) => id));
+    const name = stopNoun(draft.side);
+    steps.push(
+      {
+        do: 'exit',
+        role: 'stop_loss',
+        side: order.side === 'buy' ? 'sell' : 'buy',
+        size: order.size,
+        at: lead[1],
+        trail: { by: later.by, away: later.retracement },
+        replaces: plain,
+        ofFilled: true,
+        words: `The ${name} follows the price.`,
+        without: `Your ${name} stands at ${shown(lead[1])} and doesn't follow the price.`,
+      },
+      {
+        ...cancelStep(f, plain, `The ${name} that left with the order is off: the one that follows stands.`, true),
+        without: `The ${name} at ${shown(lead[1])} that left with the order still stands beside it.`,
+      },
+    );
+  }
   const guard = stopNoun(draft.side);
   const Guard = stopCap(draft.side);
   const brings = (made: Preview): string => {
@@ -460,6 +510,9 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       stop ? (spread ? 'At full size, ' : '') + full : spread ? '' : bareWords(made, coin, order.rests, paidIn(market), draft.side),
       ...(made.cover?.why ? [made.cover.why] : []),
       ...targets,
+      ...(split
+        ? [`The exchange gets ${entries.length} orders, each with its own ${stop ? `${guard} and target` : 'target'}, and holds them all.`]
+        : []),
       ...sharesSaid(made, order.side, paidIn(market)),
       ...sets,
       ...(when !== null && order.exits.length > 0 ? [setsOnFill(order.exits, draft.side)] : []),

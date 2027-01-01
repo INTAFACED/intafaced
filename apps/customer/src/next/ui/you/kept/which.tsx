@@ -75,7 +75,7 @@ export function Which({ all: some, account, pick }: Picked): JSX.Element | null 
           <button key={one.address} type="button" aria-pressed={on} className={on ? 'on' : ''} onClick={() => pick(one.address)}>
             <b>{calledOf(one)}</b>
             <small>
-              {alarmed(one) ? 'something waits' : comesHere(one) ? 'can come to this device' : sum(one.inside)}, {short(one.address)}
+              {alarmed(one) ? 'pending request' : comesHere(one) ? 'can come to this device' : sum(one.inside)}, {short(one.address)}
             </small>
           </button>
         );

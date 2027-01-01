@@ -541,6 +541,8 @@ services:
       TRADE_FEE_SCHEDULE: ${TRADE_FEE_SCHEDULE:-}
       # The asset panel's coin facts: blank refuses by name; `coingecko` reads its public API (no key).
       TRADE_COIN_FACTS_SOURCE: ${TRADE_COIN_FACTS_SOURCE:-}
+      # Daily rates for the tax file: blank refuses by name; `ecb` reads the European Central Bank's public reference rates (no key).
+      TRADE_DAY_RATES_SOURCE: ${TRADE_DAY_RATES_SOURCE:-}
       # Quant live deploy (R-quant / PX-S15). Empty = named refuse
       # (`trade.quant_live_deploy_unpinned`). Compose never invents a pin
       # or launches a live runtime. Paper still cannot ledger.

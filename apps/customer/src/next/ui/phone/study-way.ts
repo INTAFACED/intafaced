@@ -11,7 +11,9 @@ import { later } from '../columns/later.tsx';
 import type { Span } from '../columns/chart.tsx';
 import { known } from '../columns/trail.ts';
 import type { Used } from '../desk/chart/studies.ts';
+import type { Drawing, Shape } from '../desk/chart/drawings.ts';
 import type { MenuProps, StudyProps } from './study.tsx';
+import type { PhoneStage } from './study-stage.ts';
 
 /** The desk's own names for them, so that both screens ask for the same candles. */
 export const STEPS = [
@@ -79,7 +81,18 @@ export function useChoice(plug: Plug): Choice {
   const raw = known(useLive(choiceStore(plug)));
   return useMemo(() => choiceOf(raw), [raw]);
 }
+/** What the row under the chart needs to draw on it. */
+export interface Pen {
+  stage: PhoneStage;
+  /** The shape that is being drawn. */ tool: Shape | null;
+  take(tool: Shape | null): void;
+  /** The one that is picked. */ one: Drawing | null;
+  /** The one whose words are being written. */ writing: Drawing | null;
+  write(d: Drawing | null): void;
+  /** Something is drawn here. */ some: boolean;
+}
 export const Study = later<StudyProps>(() => import('./study.tsx').then((m) => m.Study));
+export const DrawRow = later<{ pen: Pen; done(): void }>(() => import('./study.tsx').then((m) => m.DrawRow));
 export const StudyMenu = later<MenuProps>(() => import('./study.tsx').then((m) => m.StudyMenu));
 /** At the press that opens a coin: its chart and its candles, when that is what they left it on. False: a range is. */
 export function askStudy(plug: Plug, market: MarketId | null | undefined): boolean {

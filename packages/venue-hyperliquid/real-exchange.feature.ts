@@ -16,11 +16,14 @@ export default {
     'packages/venue-hyperliquid/src/real-money.ts',
     'packages/venue-hyperliquid/src/circle-deposit.ts',
     'packages/venue-hyperliquid/src/first-trade/steps.ts',
+    'apps/customer/src/next/live/moves/sending/circle.ts',
+    'apps/customer/src/next/live/money/over-circle.ts',
   ],
   marks: ['REAL_MONEY_FOUNDERS', 'circleDepositCall', 'firstTrade'],
   proof: [
     'packages/venue-hyperliquid/src/real-money.test.ts',
     'packages/venue-hyperliquid/src/circle-deposit.test.ts',
     'packages/venue-hyperliquid/src/first-trade/steps.test.ts',
+    'apps/customer/src/next/live/moves/sending/sending.test.ts',
   ],
 };

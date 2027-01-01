@@ -166,7 +166,7 @@ it('answers with the thing that was named, and never with a figure beside it', (
   }
 });
 // Catches: "I can't answer that yet" to the first question about a setup, because nobody had asked for the notes before (seen on the beta, 31 Dec 2026).
-it('asks for the notes itself, and answers when they are there', () => {
+it('asks for the notes itself, and answers when they are there', async () => {
   let now: Known<Noted> = { is: 'loading' };
   const heard = new Set<() => void>(),
     trades = live([partial<Trade>({ id: 'a', market: 'BTC-PERP', openedAt: 1, closedAt: 5, result: '90' })]),
@@ -193,6 +193,8 @@ it('asks for the notes itself, and answers when they are there', () => {
       at: 0,
     };
     heard.forEach((tell) => tell());
+    // one beat, as a browser has between a change and its next picture
+    await Promise.resolve();
     expect(c.read().rows[0]!.title).toMatch(/^\+\$?90\.00 USDC$/);
     c.close();
     expect(first(phone, 'how does my fade setup do', who)).toMatch(/^Answer: No setup called “fade” · Yours: Breakout/);
@@ -234,7 +236,7 @@ it('counts only the time, the coin and the side a question about setups names, a
     expect(first(false, typed, who), typed).not.toMatch(/Breakout|Fade/);
 });
 // Catches: "Not known right now" for as long as the box stood open, because nobody had asked for the notes (seen on a tester, 31 Dec 2026).
-it('reads the notes for whoever asks about a setup, and answers when they are there', () => {
+it('reads the notes for whoever asks about a setup, and answers when they are there', async () => {
   let tell = () => {},
     now: ReturnType<Notes['read']['read']> = { is: 'loading' };
   const read: Notes['read'] = { read: () => now, watch: (on) => ((tell = on), () => {}) },
@@ -245,6 +247,8 @@ it('reads the notes for whoever asks about a setup, and answers when they are th
   expect(c.read().rows[0]?.title).toBe('Loading');
   now = { is: 'known', value: partial<Noted>({ of: new Map(), planned: new Map(), setups: [] }), at: 0 };
   tell();
+  // one beat, as a browser has between a change and its next picture
+  await Promise.resolve();
   expect(c.read().rows[0]?.title).toBe('No note yet');
   c.close();
 });
@@ -458,6 +462,22 @@ it('shows the same closed trades net of costs on Home and phone, with the matchi
     c.run(row);
     expect(visit).toHaveBeenCalledWith({ room: 'activity', part: 'closed:This month::' }, expect.any(Function), false);
     c.close();
+  }
+});
+
+// Catches: "Best xyz:TSLA" in an answer, the exchange's own prefix (seen on the beta, 1 Jan 2027), and two markets of one name that nobody can tell apart.
+it('names a stock market as the rest of the screen does', () => {
+  const one = (market: string, result: string) =>
+      partial<Trade>({ market, side: 'long', result, closedAt: Date.now() - 1000, costs: { fees: '-0.1', funding: '0' } }),
+    those = (market: string, result: string) => Array.from({ length: 10 }, () => one(market, result)),
+    said = (phone: boolean, text: string, trades: readonly Trade[]) =>
+      first(phone, text, { ...plug, money: { ...plug.money!, trades: live(trades) } });
+  for (const phone of [false, true]) {
+    const plain = [...those('xyz:TSLA-PERP', '1'), ...those('BTC-PERP', '-1')];
+    expect(said(phone, 'which coin makes me money', plain)).toMatch(/^Answer: Best TSLA \+10\.00 USDC \(10\) · Worst BTC −10\.00 USDC/);
+    expect(said(phone, 'what costs me the most', plain)).toContain('Best TSLA +10.00 USDC (10)');
+    const twice = [...those('xyz:TSLA-PERP', '1'), ...those('flx:TSLA-PERP', '-1')];
+    expect(said(phone, 'which coin makes me money', twice)).toMatch(/^Answer: Best TSLA on xyz \+10\.00 .* · Worst TSLA on flx −10\.00/);
   }
 });
 

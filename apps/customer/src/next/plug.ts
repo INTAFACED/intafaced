@@ -154,7 +154,7 @@ export interface Who {
   /**
    * The one step that gets them going again: start the session, change the network, connect the wallet. `wallet`: until it is done, nothing of theirs can be
    * read or sent. `allows`: it lets this browser trade, which our service refuses while the account is frozen. `shut`: the wallet they chose is
-   * closed or hasn't answered. Its words stand where the balance would, with this step and the other way on beside them.
+   * closed, hasn't answered or was never connected for trading. Its words stand where the balance would, with this step and the other way on beside them.
    */
   next?: { words: string; wallet?: true; allows?: true; waits?: string; start(): Promise<void>; shut?: WalletShut };
 }
@@ -240,8 +240,9 @@ export interface Exit {
   ahead?: Dec;
   /** Only when it closes a part: "0.4" is 40 % of the position. "0": the liquidation comes before it, so it closes nothing. */
   covers?: Dec;
-  /** They would close all of it, and not every one can be counted on. `limit`: it is a limit order, which a fast move can jump over. `end`: nobody knows whether the liquidation comes first. */
-  unsure?: 'limit' | 'end';
+  /** They would close all of it, and not every one can be counted on. `limit`: it is a limit order, which a fast move can jump over. `end`: nobody knows whether the liquidation comes first.
+   * `server`: our server holds it, and sends it to the exchange once the price comes. */
+  unsure?: 'limit' | 'end' | 'server';
   /** Only beside `covers`: how much of the position none of them closes, in the coin and to the last digit. What a screen says of both comes from `base/cover.ts`. */
   bare?: Dec;
 }
@@ -303,7 +304,7 @@ export interface Position {
   guards?: readonly Guard[];
   /** `unknown`: the guards couldn't be read. `old`: from an earlier read. Only `known` may say "no stop". */
   guardsRead: 'known' | 'old' | 'unknown';
-  /** `unknown` only because an order just left from here, and the list that knows what it did is on its way: nothing failed, so nobody says it did. */
+  /** `unknown` only because a list is on its way, as after an order that just left from here: nothing failed, so nobody says it did. */
   guardsCome?: true;
   /** The whole trade so far: paid in fees and funding (below zero is received), and `taken` out by closing a part. */
   paid: { fees: Dec; funding: Dec } | null;
@@ -1325,7 +1326,7 @@ export interface OverTime {
 export interface Plug {
   overTime?: Live<readonly OverTime[]>;
   /** Schedules on this person's own account. Pausing or stopping leaves filled trades alone. */
-  spreads?: { orders: Live<readonly Spread[]>; change(row: Spread, action: 'stop' | 'pause' | 'resume'): Promise<boolean> };
+  spreads?: { orders: Live<readonly Spread[]>; change(row: Spread, action: 'stop' | 'pause' | 'resume'): Promise<boolean> } | undefined;
   payPlan?: Live<import('./plug/payday.ts').PaydayPlan>;
   previewBill?(
     bill: Pick<import('./plug/payday.ts').DueBill, 'id' | 'name' | 'amount' | 'dueAt'>,

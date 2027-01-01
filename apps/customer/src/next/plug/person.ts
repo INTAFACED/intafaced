@@ -212,6 +212,19 @@ export interface First {
   steps: readonly { what: 'account' | 'wallet' | 'dollars' | 'first trade' | 'second step' | 'back up'; words: string; done: boolean }[];
 }
 
+/** The way back into a wallet whose passkey is lost. They can stop it from every device until it is done. */
+export interface WayBack {
+  asked: Time;
+  /** From then on the code can be mailed. */ due: Time;
+  /** After this it begins anew. */ ends: Time;
+  /**
+   * How far this page is. `code`: one was mailed, to `sentTo`. `passkey`: the code was right, and only the new passkey is missing.
+   * `earlier`: that one is there, and the ones before it may still open the wallet.
+   */
+  step: 'waits' | 'due' | 'code' | 'passkey' | 'earlier';
+  sentTo: string | null;
+}
+
 /** The wallets this person can trade from here. Which one is theirs to use only they say: the page never picks between two that aren't ours. */
 export interface Wallets {
   /** The one INTAFACED made with them; null: none yet. We never hold its key. */
@@ -220,6 +233,12 @@ export interface Wallets {
     /** Who keeps it, by name; null: nobody to name, such as on a test network. */ keptBy: string | null;
     /** What opens it, also on a device that never had it. */ opens: 'passkey' | 'sign-in';
     /** A second way back to it that can be had now. */ backup: readonly ('key' | 'second passkey')[];
+    /** What opens it after this device is lost. `nothing`: then it is gone. `unknown`: whether its one passkey has a copy, nobody said. */
+    outlives: 'sign-in' | 'second passkey' | 'copied passkey' | 'mail' | 'key' | 'nothing' | 'unknown';
+    /** A mailed code lets them back in after a wait. `on`: to this address, mostly hidden. Null: that isn't offered. Left out: not read, or only while the card is open. */
+    mail?: { on: string } | { to: string; waitSeconds: number } | null;
+    /** Somebody who is signed in as them asked for that. Null: nobody did. Left out: not read, or there is no such way. */
+    back?: WayBack | null;
     backedUp: Time | null;
     /** When it was made. */ since: Time;
     /** What it can still confirm this month, how many times beside that it can still end something, and when all of it is back. Null: there is no such limit. */
@@ -481,7 +500,10 @@ export type PersonOrder =
   /** From now on they trade from this one of `wallets.here`. It asks for a yes in that wallet; without one, the wallet before it stays. */
   | { do: 'connect a wallet'; id: string }
   /** `key` comes back once, as a `Secret`. */
-  | { do: 'back up the wallet'; with: 'key' | 'second passkey' }
+  | { do: 'back up the wallet'; with: 'key' | 'second passkey' | 'mail' | 'no mail' }
+  /** For whoever lost the device that opens it. `ask` begins the wait and tells everyone on the account, and any device of theirs can `stop` it. */
+  | { do: 'get back into the wallet'; step: 'ask' | 'stop' | 'send the code' | 'make the passkey' }
+  | { do: 'get back into the wallet'; step: 'use the code'; code: string }
   /** Says who brought this person. Once, and only for a while after joining. */
   | { do: 'accept the invite' }
   // who I am

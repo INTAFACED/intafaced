@@ -79,7 +79,7 @@ describe('one confirmation takes money out once', () => {
     expect(made.preview.way!.id).toBe('trading-wallet-USDC');
     expect(made.steps[1]).toBe('Your wallet signs for 98.95 USDC. The Exchange takes 1.05 USDC beside it');
     await tab.send(made);
-    expect(w.paid).toMatchObject([{ amount: '98.95', route: { chainId: 7, networkFee: '0.2', openingFee: '1' } }]);
+    expect(w.paid).toMatchObject([{ amount: '98.95', route: { chainId: 43_114, networkFee: '0.2', openingFee: '1' } }]);
     expect(str(w.state.trading)).toBe('900');
     const all = await reviewed(tab, out('all'));
     expect(all.preview.amount).toBe('900');
@@ -809,6 +809,71 @@ describe('one confirmation puts money in once', () => {
 });
 
 // Catches: "Switch it to Base Sepolia" to a wallet that was on Base Sepolia and only didn't answer (the beta, 25 Dec 2026).
+describe('money goes in over Circle', () => {
+  const over = (start = '100') => {
+    const w = world({ wallet: start });
+    w.state.circle = '0.2';
+    return w;
+  };
+  it('is signed for once and sent once, and the review says what arrives', async () => {
+    const w = over();
+    const tab = w.tab();
+    const made = await reviewed(tab, into('50'));
+    expect(made.words).toBe('Move 50 USDC from your wallet to trading. 49.8 USDC arrives in about 60 seconds.');
+    expect(made.preview).toMatchObject({ amount: '50', fee: '0.2', arrives: '49.8', gas: { asset: 'ETH', amount: '0.0002' } });
+    expect(w.permits).toEqual([]);
+    await Promise.all([tab.send(made), tab.send(made)]);
+    expect(w.permits).toMatchObject([{ primaryType: 'ReceiveWithAuthorization', message: { to: w.state.door, value: '50000000' } }]);
+    expect(w.chain.sent).toMatchObject([{ units: 50_000_000n, to: w.state.door, failed: false }]);
+    expect(w.chain.sent[0]!.data).toContain(OWNER.slice(2));
+    expect(w.state.wallet).toBe(dec('50'));
+  });
+
+  // Catches: the same money taken twice after a lost answer, a wallet that failed in between, or a permission that ran out meanwhile.
+  it('takes the money once, whatever gets lost between the two signatures and after them', async () => {
+    const w = over();
+    const tab = w.tab();
+    const made = await reviewed(tab, into('50'));
+    w.state.onWallet = () => {
+      w.chain.count += 1;
+    };
+    // another payment took the number between the two: the wallet sends nothing
+    await tab.send(made);
+    w.state.onWallet = null;
+    expect([w.chain.sent, w.kept()[0]!.is]).toEqual([[], 'sign']);
+    // the page comes back after the permission ran out
+    vi.setSystemTime(T0 + 55 * MINUTE);
+    w.state.wallet_ = 'lost after';
+    const next = w.tab();
+    await next.reply(made.id, 'go on');
+    expect(w.permits).toHaveLength(2);
+    expect(w.permits[1]!.message.nonce).toBe(w.permits[0]!.message.nonce);
+    await next.look();
+    expect(w.chain.sent).toHaveLength(1);
+    expect(w.kept()[0]).toMatchObject({ is: 'left', tx: w.chain.sent[0]!.hash });
+    expect(w.state.wallet).toBe(dec('50'));
+  });
+
+  it('asks for no signature where too little would arrive, or Circle keeps more by now', async () => {
+    const w = over();
+    const tab = w.tab();
+    expect(await words(tab, into('4'))).toContain('The least is 5 USDC');
+    const made = await reviewed(tab, into('50'));
+    w.state.circle = '0.3';
+    expect(await tab.send(made)).toMatchObject({ result: 'refused', words: 'Circle keeps 0.3 USDC now. Look again. Nothing left.' });
+    expect([w.permits, w.chain.sent]).toEqual([[], []]);
+  });
+
+  it('a wallet that turns the first signature down has let nothing go', async () => {
+    const w = over();
+    const tab = w.tab();
+    const made = await reviewed(tab, into('50'));
+    w.state.wallet_ = 'turns down';
+    expect(await tab.send(made)).toMatchObject({ result: 'refused', code: 'next.wallet_rejected' });
+    expect([w.chain.sent, w.row().move.state]).toEqual([[], 'stopped']);
+  });
+});
+
 it('asks to switch the network only of a wallet that is on another one, and offers what couldn’t be read again', async () => {
   const w = world({ wallet: '80' });
   w.state.away = 'silent';

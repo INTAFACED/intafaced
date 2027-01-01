@@ -1,0 +1,7 @@
+/* The card of this one question, with the same distance to its edge as the cards around it. */
+.m-referral .tellme {
+  padding: 14px 17px 15px;
+}
+.m-referral.m-under {
+  border-top: 1px solid var(--hair);
+}

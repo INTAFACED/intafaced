@@ -38,6 +38,7 @@ import { floorTo } from './floor-to.js';
 import type { EngineProtection, EngineProtectionStore } from './protection-store.js';
 import { freezePrincipal } from './self-freeze.js';
 import type { ServerAgentKeyStore } from './server-agent-keys.js';
+import { isVenueAwayError } from './venue-capabilities.js';
 import { VenueBotRuntime, type AgentUse } from './venue-bot-runtime.js';
 import { inOrderLane } from './venue-lane.js';
 import { inPlaceOf } from './stops-by-key.js';
@@ -47,6 +48,7 @@ import {
   type UserVenueDoor,
   UserVenueDoorError,
   type VenueOrderByKey,
+  goesBy,
 } from './user-venue-door.js';
 import type { StoredVenueAction } from './prepared-action-store.js';
 import { agentSignerOf, orderSigner } from './request-signer.js';
@@ -746,8 +748,7 @@ export class VenueProtections implements AgentUse {
               (o) => o.symbol === symbol && o.reduceOnly && o.side === side && exitProtectsNow(o) && o.trigger?.role === role,
             );
       const replacesClose = replaces.map((id) => {
-        const found = resting.find((o) => o.venueClientOrderId?.toLowerCase() === id.toLowerCase())?.venueClientOrderId;
-        if (found) return found;
+        if (resting.some((o) => goesBy(o, id))) return id;
         throw new ProtectionError(
           'trade.trigger_not_resting',
           `no ${role.replace('_', ' ')} ${id} waits on ${symbol} on ${venue.venue.displayName}: nothing was prepared`,
@@ -1641,7 +1642,7 @@ const staysHere = (why: string) => new ProtectionError('trade.protection_final',
 /** An exchange that is away, prices that are missing or an order still on its way pass. Every other no stays one. */
 function mayTakeLater(err: unknown): boolean {
   if (err instanceof ProtectionError) return err.status >= 500;
-  if (err instanceof VenueRefusalError) return err.refusal.code === 'feed_stale' || err.refusal.code === 'venue_down';
+  if (err instanceof VenueRefusalError) return isVenueAwayError(err);
   if (err instanceof UserVenueDoorError) return err.status >= 500 || err.code === 'trade.venue_market_busy';
   return true;
 }

@@ -1,6 +1,6 @@
 /** The ways money can go now, with what each really costs and how long it takes. A way today's services can't take isn't here. */
 import { withdrawWays, type WithdrawWay } from '../../../features/money/move/move-flow';
-import { depositCoin, type VenueDepositRoute, type VenueWithdrawalTerms } from '../../../features/protocol/plain';
+import { depositCoin, type DoorIn, type VenueWithdrawalTerms } from '../../../features/protocol/plain';
 import { add, dec, str, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import { CENT } from '../../base/cents.ts';
 import type { Dec } from '../../plug';
@@ -14,7 +14,7 @@ export interface WaysIn {
   readonly address: string;
   readonly exchange: string;
   /** Null: the exchange takes no deposits from a wallet. */
-  readonly route: Answer<VenueDepositRoute | null>;
+  readonly route: Answer<DoorIn | null>;
   readonly networks: readonly Network[];
   /** What may leave trading. Null: that couldn't be read. */
   readonly leaves: Dec | null;
@@ -40,7 +40,7 @@ const place: Record<Where, string> = {
   spending: 'Spending',
   savings: 'savings',
   protected: 'protected money',
-  ideas: 'your ideas',
+  ideas: 'your ideas and copies',
   orders: 'your wallet for orders',
 };
 
@@ -134,8 +134,8 @@ export function waysOf(all: WaysIn): Way[] {
         asset: coin,
         most: why === null ? str(most) : null,
         least: door.minimum ?? null,
-        fee: '0',
-        feeWords,
+        fee: door.circle?.fee ?? '0',
+        feeWords: door.circle ? `${door.circle.fee} ${coin} to Circle, which carries it over. ${feeWords}` : feeWords,
         takes: door.arrivalSeconds ?? null,
         needs: ['signature'],
         legs: 1,
@@ -303,7 +303,7 @@ function costOf({ fees }: WithdrawWay): Scaled | null {
 /** Whoever sends real dollars to an address like this one loses them. */
 const notReal = (network: string | null): string[] =>
   unreal(network) ? ['Don’t send real money here. It wouldn’t reach your account.'] : [];
-function dangersOf(door: VenueDepositRoute): string[] {
+function dangersOf(door: DoorIn): string[] {
   return [
     ...(door.minimum ? [`Less than ${door.minimum} ${depositCoin(door)} is never credited and doesn’t come back.`] : []),
     ...(door.warning ? [door.warning] : []),

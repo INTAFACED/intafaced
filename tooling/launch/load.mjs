@@ -8,6 +8,10 @@ import { exchange, pause, run } from './stack.mjs';
 import { stranger } from './stranger.mjs';
 
 const STAGES = [25, 50, 100, 150, 200, 300, 400, 500];
+/** `PEOPLE=10,25,50,100`: these steps and no others, every one of them also where the one before was slow already. */
+const asked = (process.env.PEOPLE ?? '').split(',').filter(Boolean).map(Number);
+if (asked.some((n, i) => !Number.isInteger(n) || n <= (asked[i - 1] ?? 0)))
+  throw new Error('PEOPLE is a growing list of whole numbers, like 10,25,50,100');
 const LOOK_MS = 45_000;
 const kilobytes = (bytes) => `${Math.round(bytes / 1000)} kB`;
 /** Seconds of processor the whole machine and this rehearsal have used so far. */
@@ -54,8 +58,9 @@ export async function load({ note, fail, ca }) {
       crowd.on('message', (one) => (one.here ? yes() : one.stayedOut ? out.push(one.stayedOut) : seen.push(one)));
     });
   let carried = 0;
+  let isSlow = false;
   let before = 0;
-  for (const people of STAGES) {
+  for (const people of asked.length > 0 ? asked : STAGES) {
     await come(people - before);
     before = people;
     seen = [];
@@ -82,8 +87,9 @@ export async function load({ note, fail, ca }) {
     );
     for (const words of new Set([...no.map((one) => one.no), ...failed.map((one) => `${one.failed} ${one.path}`), ...out]))
       console.log(`  ${words}`);
-    if (of(0.95) > 1_000 || presses.length < people / 2) break;
-    carried = people;
+    isSlow ||= of(0.95) > 1_000 || presses.length < people / 2;
+    if (isSlow && asked.length === 0) break;
+    if (!isSlow) carried = people;
   }
   note(`one machine of this size carries ${carried} people before one order in twenty takes longer than a second`);
   for (const crowd of crowds) await crowd.terminate();

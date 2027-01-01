@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
-import { FRONT_EVENT, MOVE_ANSWERS, readAnswers } from './beta-front.mjs';
-import { agentsInvite, invitedOwner, invitedPaths, readInvited } from './beta-invited.mjs';
+import { FRONT_EVENT, MOVE_ANSWERS, PUBLIC_ORIGIN, readAnswers, viewerToken } from './beta-front.mjs';
+import { agentsInvite, invitedOwner, invitedPaths, readInvited, readRevoked } from './beta-invited.mjs';
 import { readTestnet } from './beta-testnet.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -24,6 +24,7 @@ const DESK_PATHS = Object.freeze([
   '/api/v1/venue/session/start',
   '/api/v1/venue/leverage',
   '/api/v1/venue/builder-fee-approval',
+  '/api/v1/venue/referral',
   '/api/v1/venue/preview',
   '/api/v1/venue/prepare',
   '/api/v1/venue/orders/open',
@@ -328,6 +329,55 @@ export function viewText(rows, { callLines, logFile, front = [], move = null }) 
   return out.join('\n');
 }
 
+/**
+ * The people of a private file, one address on a line, each by the number of its line: what this prints names nobody. `known`: every guest that has
+ * passed the login so far. Somebody new takes one of its seats, and how many are left only the login's own page says.
+ */
+export function peopleText(text, { rows, tokenOf, known, revoked, link = `${PUBLIC_ORIGIN}/` }) {
+  const people = text.split(/\r?\n/).flatMap((line, i) => {
+    const address = line
+      .split('#')[0]
+      .split(/[,;\t]/)[0]
+      .trim()
+      .toLowerCase();
+    return address ? [{ line: i + 1, address }] : [];
+  });
+  if (people.length === 0) throw new Error('the file names nobody: one address on a line');
+  const wrong = people.filter(({ address }) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address));
+  if (wrong.length > 0) throw new Error(`not an address on line ${wrong.map((p) => p.line).join(', ')}`);
+  const twice = people.filter(({ address }, i) => people.findIndex((p) => p.address === address) !== i);
+  if (twice.length > 0) throw new Error(`the same address again on line ${twice.map((p) => p.line).join(', ')}`);
+  const ways = people.map(({ line, address }) => {
+    const token = viewerToken(address);
+    if (revoked.has(token)) return { line, seat: true, words: 'was taken off the list (beta-host.mjs revoke), so the beta refuses them' };
+    // Somebody may have opened more than one account. The one that got furthest is their way.
+    const row = rows.filter((r) => tokenOf.get(r.accountId) === token).sort((a, b) => reached(b) - reached(a))[0];
+    if (!row) return { line, seat: known.has(token), words: known.has(token) ? 'passed the login, no account yet' : 'not here yet' };
+    const { signedUp, funded, firstOrder } = row.stages;
+    return {
+      line,
+      seat: true,
+      words: [
+        `signed in ${signedUp ?? '(no time)'}`,
+        funded ? `money there ${funded}` : 'NO MONEY YET',
+        firstOrder ? `first order ${firstOrder}` : 'no order yet',
+        ...(row.stuckKind === 'trouble' ? [`STUCK: ${row.stuck}`] : []),
+      ].join(', '),
+    };
+  });
+  const fresh = ways.filter((w) => !w.seat).length;
+  return [
+    `${people.length} people, by the line they stand on. Nothing was sent to anybody.`,
+    ...ways.map((w) => `  ${String(w.line).padStart(3)}  ${w.words}`),
+    '',
+    fresh === 0
+      ? 'All of them have a seat at the login.'
+      : `${fresh} of them will take a seat at the login, for good. It has 50, and only its own page says how many are free: look before you send the link (product/BETA.md).`,
+    `Their way in: ${link}, with the address in this file. The login mails them a code, and everything after it goes by itself.`,
+  ].join('\n');
+}
+const reached = (row) => STAGES.filter((s) => row.stages[s] !== null).length;
+
 const readJson = (file, fallback) => {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -381,14 +431,32 @@ export async function readView({ root = path.join(os.homedir(), '.intafaced', 'b
     helpUnread = err.message;
   }
   for (const r of rows) r.help = help.filter((h) => h.userId === r.accountId).map(({ userId: _userId, ...h }) => h);
-  return { rows, lines, logFile, helpUnread, front: frontTrouble(readFrontEvents(files.frontEvents)), move: moveCount(answers) };
+  const tokenOf = new Map(users.map((u) => [u.id, invitedOwner(u.email, tokens)]));
+  return {
+    rows,
+    tokenOf,
+    known: tokens,
+    lines,
+    logFile,
+    helpUnread,
+    front: frontTrouble(readFrontEvents(files.frontEvents)),
+    move: moveCount(answers),
+  };
 }
 
 async function main(argv) {
-  const { rows, lines, logFile, front, move } = await readView({
-    root: arg(argv, '--root', undefined),
-    logs: arg(argv, '--logs', undefined),
-  });
+  const root = arg(argv, '--root', undefined),
+    people = arg(argv, '--people', null);
+  // Read first, so that a wrong file is told before the beta is asked anything.
+  const named = people === null ? null : fs.readFileSync(people, 'utf8');
+  const { rows, tokenOf, known, lines, logFile, front, move } = await readView({ root, logs: arg(argv, '--logs', undefined) });
+  if (named !== null) {
+    const link = argv.includes('--link') ? argv[argv.indexOf('--link') + 1] : undefined;
+    if (link !== undefined && !link.startsWith(`${PUBLIC_ORIGIN}/`)) throw new Error(`--link begins with ${PUBLIC_ORIGIN}/`);
+    return console.log(
+      peopleText(named, { rows, tokenOf, known, revoked: readRevoked(invitedPaths(root).invited), ...(link ? { link } : {}) }),
+    );
+  }
   console.log(
     argv.includes('--json')
       ? JSON.stringify({ at: new Date().toISOString(), callLines: lines, move, testers: rows, front }, null, 2)

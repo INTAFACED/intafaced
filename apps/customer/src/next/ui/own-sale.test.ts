@@ -206,7 +206,7 @@ describe('a sale of what somebody has is never a short', () => {
         }
   });
 
-  it('offers them also where the trades are read after the words were typed, and one that is opened meanwhile', () => {
+  it('offers them also where the trades are read after the words were typed, and one that is opened meanwhile', async () => {
     const says: readonly (readonly [string, (b: string) => string])[] = [
       ['sell my position', (b) => `close ${b}-PERP`],
       ['close my long', (b) => `${b.toLowerCase()} close my long`],
@@ -233,6 +233,8 @@ describe('a sale of what somebody has is never a short', () => {
       ] as const) {
         now = { is, value: of(coins), at: 0 };
         for (const f of [...heard]) f();
+        // one beat, as a browser has between a change and its next picture
+        await Promise.resolve();
         if (is === 'known') expect([screen, offered()]).toEqual([screen, coins.map(line)]);
       }
       c.close();

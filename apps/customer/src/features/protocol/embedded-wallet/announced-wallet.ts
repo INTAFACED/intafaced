@@ -1,7 +1,7 @@
 import type { ProtocolEmbeddedWalletProvider, ProtocolEmbeddedWalletRecord } from '@intafaced/contracts/protocol-embedded-wallet';
 import { embeddedProvider, EMBEDDED_WALLET_ICON, EMBEDDED_WALLET_RDNS, type Announced } from './embedded-provider';
 import { onWalletLeaving } from './leaving';
-import { embeddedWalletClient, type WalletWays } from './provider-client';
+import { embeddedWalletClient, type OwnerProviderWallet, type WalletWays } from './provider-client';
 import { letSignByItself } from '../wallet/signs-by-itself';
 import { markSignsOnly } from '../wallet/signs-only';
 
@@ -39,7 +39,7 @@ function rememberChain(walletId: string, chainId: number): void {
 
 export function announcedWallet(
   provider: ProtocolEmbeddedWalletProvider,
-  wallet: ProtocolEmbeddedWalletRecord,
+  wallet: ProtocolEmbeddedWalletRecord & Pick<OwnerProviderWallet, 'passkeys'>,
   name: string,
   makeClient = embeddedWalletClient,
   rdns = EMBEDDED_WALLET_RDNS,
@@ -49,8 +49,12 @@ export function announcedWallet(
   const key = `${provider.id}:${provider.test}:${wallet.providerWalletId}:${wallet.address.toLowerCase()}:${name}:${rdns}`;
   const kept = providers.get(key);
   if (kept) return kept;
-  const { address, providerWalletId, credentialId } = wallet;
-  const client = makeClient(provider, { address, providerWalletId, ...(credentialId ? { credentialId } : {}) }, ...ways);
+  const { address, providerWalletId, credentialId, passkeys } = wallet;
+  const client = makeClient(
+    provider,
+    { address, providerWalletId, ...(credentialId ? { credentialId } : {}), ...(passkeys ? { passkeys } : {}) },
+    ...ways,
+  );
   if (!client) return null;
   const walletId = wallet.providerWalletId;
   const made: Announced = {

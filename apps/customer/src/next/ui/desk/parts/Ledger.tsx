@@ -172,13 +172,14 @@ const PositionRow = memo(function PositionRow({
                 : !stop.full && stop.status === 'After liquidation'
                   ? 'This stop doesn’t clear liquidation'
                   : stop.unsure
-                    ? 'This stop may not hold: ' + unsureSays({ is: 'unsure', at: '', why: stop.unsure }, 'stop')
+                    ? (stop.unsure === 'server' ? 'Edit exits: ' : 'This stop may not hold: ') +
+                      unsureSays({ is: 'unsure', at: '', why: stop.unsure }, 'stop')
                     : `Edit exits · ${listed(stopKeys.key)} to move stop`
             }
             aria-label={'Edit ' + base(r.market) + ' exits'}
             onClick={() => popup({ edit: r })}
           >
-            {stop.unsure && 'Unsure '}
+            {stop.unsure && (stop.unsure === 'server' ? 'Server ' : 'Unsure ')}
             {stop.full
               ? price(stop.trigger, m) + (r.stop?.trail ? ` trails ${trailShown(r.stop.trail, (x) => price(x, m))}` : '')
               : stop.status === 'After liquidation'
@@ -455,7 +456,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
               <>
                 {!then && !guest && (
                   <>
-                    <small>Unrealized PnL</small>
+                    <small>Unrealized PnL before fees</small>
                     {(pnl != null || account.is === 'known') && <b className={tone(pnl)}>{cash(pnl, true)}</b>}
                     <State of={account} />
                   </>
@@ -544,8 +545,9 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                         <th className="extra">Value</th>
                         <th className="entryPrice">Entry</th>
                         <th>Mark</th>
-                        <th>
+                        <th title="Before fees and funding. “At each level” counts them.">
                           Unrealized PnL<span className="roe"> / ROE</span>
+                          <small> before fees</small>
                         </th>
                         <th>
                           Liquidation <ManualMark page="leverage" what="liquidation" />
@@ -579,7 +581,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
             )
           ) : type === 'Open orders' ? (
             os && !(os.length + waits.length) ? (
-              working.length || timed.is === 'unknown' ? null : (
+              working.length || timed.is === 'unknown' || timed.is === 'old' ? null : (
                 <FirstSteps orders age={<State of={orders} />} />
               )
             ) : restedThen ? (

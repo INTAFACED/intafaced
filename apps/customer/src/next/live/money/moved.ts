@@ -307,7 +307,7 @@ const NAMED: Readonly<Record<Where, string>> = {
   spending: 'Spending',
   savings: 'savings',
   protected: 'protected money',
-  ideas: 'your ideas',
+  ideas: 'your ideas and copies',
   orders: 'your wallet for orders',
 };
 /** A leg for each amount that isn't zero. */
@@ -426,8 +426,8 @@ const ideaOf = perObject((one: IdeaMade): Moved => {
     kind: 'perp',
     what: 'trade',
     state: 'done',
-    words: `${one.market} closed`,
-    more: `By your idea “${one.name}”`,
+    words: one.market === null ? 'What it traded' : `${one.market} closed`,
+    more: one.copies ? `By your copy “${one.name}”` : `By your idea “${one.name}”`,
     market: one.market,
     asset: 'USDC',
     amount: str(add(net, cost)),
@@ -495,6 +495,9 @@ export function movedOf(all: Lists): Moved[] {
     const from = one.kind === 'deposit' ? byHash(hash, 'out') : undefined;
     if (one.kind === 'deposit') landed.add(hash);
     if (from) used.add(from.id);
+    // what was kept on the way, as Circle does
+    const less = from ? sub(of(from.amount), amount) : ZERO;
+    const kept = from && less > ZERO ? { fee: { where: 'wallet' as const, asset: from.asset, amount: less } } : {};
     const own = from !== undefined || (one.kind === 'deposit' && TX.test(hash) && Date.parse(one.arrivedAt) > (all.walletTo ?? Infinity));
     out.push({
       ...plain,
@@ -516,6 +519,7 @@ export function movedOf(all: Lists): Moved[] {
         ...(own ? [{ where: 'wallet' as const, asset: from?.asset ?? asset, amount: from ? -of(from.amount) : -amount }] : []),
       ),
       ...net(from),
+      ...kept,
       ...proof(from, one.kind === 'deposit' ? hash : undefined),
       ...(own && !from ? { likely: true as const } : {}),
     });
@@ -805,7 +809,7 @@ export function movedOf(all: Lists): Moved[] {
         to: back ? 'trading' : 'ideas',
         what: 'transfer',
         words: `${asset} moved to ${back ? 'trading' : NAMED.ideas}`,
-        more: back ? 'From your ideas' : 'From trading',
+        more: back ? 'From your ideas and copies' : 'From trading',
         amount: str(amount),
         where: back ? 'ideas' : 'trading',
         legs: legs(

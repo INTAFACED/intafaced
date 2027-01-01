@@ -33,6 +33,7 @@ import {
   UserVenueDoor,
   UserVenueDoorError,
   parseBuilderAddress,
+  parseReferralCode,
   parseBuilderFee,
   parseInstantOrderMaxQuote,
   parseOrdersPageMax,
@@ -202,6 +203,7 @@ export function wireUserVenue(deps: {
           waiting: env.TRADE_USER_VENUE_WAITING_FEE_BPS,
         }),
         builderAddress: parseBuilderAddress(env.TRADE_USER_VENUE_BUILDER_ADDRESS),
+        referralCode: parseReferralCode(env.TRADE_USER_VENUE_REFERRAL_CODE),
         slippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
         spreadLimitBps: env.TRADE_MARKET_SPREAD_LIMIT_BPS,
         closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
@@ -308,6 +310,7 @@ export function wireUserVenue(deps: {
   return {
     userVenueDoors,
     partnerDesk,
+    groups: partnerDesk && userVenue ? partnerDesk.groups(userVenue) : null,
     venueLeft: (userId: string) => readVenueLeft({ doors: userVenueDoors, wallets: walletConnection ?? signedWallets }, userId),
     ownWallets: new OwnWallets({
       doors: userVenueDoors,

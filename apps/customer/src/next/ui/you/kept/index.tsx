@@ -64,12 +64,12 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
           <div className="k-try">
             <div className="k-say">
               {[...all].length > 1 ? <small>{calledOf(account)}</small> : null}
-              <h1>{alarmed(account) ? 'Something waits. Was it you?' : protectedWords(account, sum)}</h1>
+              <h1>{alarmed(account) ? 'Pending request. Was it you?' : protectedWords(account, sum)}</h1>
               <p>
                 {alarmed(account)
-                  ? 'Beside this stands what it is and when it counts. Stop it there if it wasn’t you.'
+                  ? 'What it is and when it takes effect stands beside this. Stop it there if it wasn’t you.'
                   : isEmpty(account)
-                    ? 'Send something in first. This is how each bad day ends then, with the friends and the limit you have now.'
+                    ? 'Make a deposit first. This is how each bad day ends then, with the friends and the limit you have now.'
                     : 'This is how each bad day ends, with the friends and the limit you have now.'}
               </p>
             </div>
@@ -83,7 +83,7 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
               }}
               waits={offer.waits}
             />
-            <NotCovered waits={offer.waits} />
+            <NotCovered waits={offer.waits} account={account} />
           </div>
         ) : !old ? (
           <Trying offer={offer} choice={choice} set={set} />

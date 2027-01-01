@@ -137,6 +137,9 @@ export const SECURITY_FACTOR_CHANGES = [
   'password_changed',
   'new_device',
   'api_key_revoked',
+  'wallet_recovery_started',
+  'wallet_recovery_stopped',
+  'wallet_recovery_done',
 ] as const;
 
 export const securityFactorChanged = defineEvent(
@@ -534,6 +537,8 @@ export const protocolProtectedAccountWarned = defineEvent(
     chainId: z.number().int().positive(),
     account: evmAddressSchema,
     warning: z.enum(PROTECTED_ACCOUNT_WARNINGS),
+    /** They showed the very key that owns it. Absent: it is one they help with or inherit, or nobody could say. */
+    own: z.literal(true).optional(),
     /** From when it can happen. Null: it has happened. */
     from: z.string().datetime({ offset: true }).nullable(),
     warningKey: z.string().min(1).max(256),
@@ -1118,6 +1123,7 @@ export const strategyRunEnded = defineEvent(
     runId: z.string().uuid(),
     /** What the person called it. */
     name: z.string().min(1).max(256),
+    /** `*`: it follows a trader through every market. */
     symbol: z.string().min(1).max(64),
     reason: z.enum([
       'attempts_exhausted',
@@ -1128,6 +1134,8 @@ export const strategyRunEnded = defineEvent(
       'strategy_failed',
       'day_unread',
       'service_away',
+      'trader_over',
+      'trader_unread',
       'end_time',
     ]),
     endedAt: z.string().datetime({ offset: true }),
@@ -1162,6 +1170,7 @@ export const strategyPermissionEnds = defineEvent(
     runId: z.string().uuid(),
     /** What the person called it. */
     name: z.string().min(1).max(256),
+    /** `*`: it follows a trader through every market. */
     symbol: z.string().min(1).max(64),
     /** `soon`: within two weeks. `last_day`: within a day. `over`: it has ended, so the strategy opens and closes nothing. */
     when: z.enum(['soon', 'last_day', 'over']),

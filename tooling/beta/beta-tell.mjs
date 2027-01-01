@@ -169,15 +169,15 @@ const answer = (res, status, body = '', type = JSON_TYPE) => {
   res.writeHead(status, { 'content-type': type, 'content-length': Buffer.byteLength(body), 'cache-control': 'no-store' });
   res.end(body);
 };
+/** Null: too much. It is read to its end all the same, and dropped: left in the middle, the rest blocks the line, and what they send next ends in a broken connection. */
 async function bodyOf(req, most) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > most) return null;
-    chunks.push(chunk);
+    if (size <= most) chunks.push(chunk);
   }
-  return Buffer.concat(chunks).toString('utf8');
+  return size > most ? null : Buffer.concat(chunks).toString('utf8');
 }
 const HERE = /^[a-z][a-z-]{0,30}$/i;
 const ASKS = new Set([
@@ -368,16 +368,19 @@ export function tellDoor({ root, arrived = () => {}, limits = {} }) {
     const counted = new Transform({
       transform(chunk, _enc, next) {
         size += chunk.length;
-        next(size > limit ? Object.assign(new Error('too big'), { big: true }) : null, chunk);
+        // Too much is read to its end and not kept, as in bodyOf.
+        if (size > limit) next();
+        else next(null, chunk);
       },
     });
     try {
       await pipeline(req, counted, fs.createWriteStream(half, { mode: 0o600, flags: 'wx' }));
+      if (size > limit) return (fs.rmSync(half, { force: true }), answer(res, 413));
       fs.renameSync(half, file);
       waits.size += size;
-    } catch (e) {
+    } catch {
       fs.rmSync(half, { force: true });
-      if (!res.headersSent && !res.destroyed) answer(res, e.big ? 413 : 500);
+      if (!res.headersSent && !res.destroyed) answer(res, 500);
       return;
     }
     answer(res, 204);

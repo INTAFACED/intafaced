@@ -248,15 +248,16 @@ describe('a result nobody can be sure of', () => {
       starts: strange.starts.map((one) => ({ ...one, gain: true })),
       orders: { ...holder.orders!, closed: 2 },
     },
-    row = (a: FollowAnswer) =>
+    row = (a: FollowAnswer | null) =>
       rowWords({
         id: 'a',
         address: '',
-        terms: { money: a.money, days: 90, delaySeconds: 10, atStart: 'leave', size: 'careful', stop: null },
+        terms: { money: a?.money ?? '1000', days: 90, delaySeconds: 10, atStart: 'leave', size: 'careful', stop: null },
         askedAt: 0,
         state: 'ready',
         percent: 0,
         short: a,
+        ...(a ? {} : { isOld: true }),
       });
   // Catches: two lucky trades in green at the top of the page and in the list.
   it('begins with how few trades there are, and is green nowhere', () => {
@@ -271,6 +272,8 @@ describe('a result nobody can be sure of', () => {
     expect(headOf(strange).tone).toBe('up');
     expect(row(strange)).toEqual({ says: '$1,014.03 to $1,067.26', tone: 'up' });
     expect(wayOf(strange, terms).find((one) => one.key === 'yours')?.tone).toBe('up');
+    // One from before copies had only their own money tells nothing, and "nobody can say" isn't true of it.
+    expect(row(null)).toEqual({ says: 'Open to read again', tone: '' });
     // A loss on few trades stays one.
     const lost = { ...few, verdict: 'less' as const, between: { least: '900', most: '950' } };
     expect(headOf(lost)).toMatchObject({ lit: '$900 to $950', tone: 'down' });
@@ -397,6 +400,28 @@ describe('every sentence says what the figure beside it says', () => {
       'your own limits (at most $1,000 in each market, your stops, and your loss limit)',
       'Your own limits',
     ]);
+  });
+  // Catches: "the exchange's limit" over an amount that somebody's own money held back, because a copy with a stop borrows nothing.
+  it('with a stop it is their own money that holds them back, and never called the exchange’s limit', () => {
+    const steps = [{ step: 'limits' as const, amount: '400' }],
+      how = { delaySeconds: 10, size: 'theirs', stop: '0.1' } as const,
+      said = (more: Partial<FollowAnswer>, counts: { limited: number; stopped: number }) => {
+        const a = { ...strange, steps, ...more, orders: { ...holder.orders!, ...counts } };
+        return [reasonsOf(a, how)?.all[0]?.words, wayOf(a, how).find((one) => one.key === 'limits')?.name];
+      };
+    expect(said({}, { limited: 9, stopped: 0 })).toEqual(['trading without borrowed money', 'No borrowed money']);
+    expect(said({}, { limited: 9, stopped: 3 })).toEqual([
+      'trading without borrowed money and your stops',
+      'No borrowed money and your stops',
+    ]);
+    expect(said({ stoppedAt: at }, { limited: 9, stopped: 3 })).toEqual([
+      'trading without borrowed money, your stops and your loss limit',
+      'No borrowed money and your limits',
+    ]);
+    const ahead = aheadOf({ money: '1000', days: 90, atStart: 'leave', ...how }).find((one) => one.step === 'limits')!;
+    expect(ahead.name).toBe('No borrowed money and your loss limit');
+    expect(ahead.why).toMatch(/^No borrowed money: /);
+    expect(`${ahead.name} ${ahead.why}`).not.toContain('exchange');
   });
   it('nor are limits that are off announced while it is read', () => {
     const name = (size: 'careful' | 'theirs') =>

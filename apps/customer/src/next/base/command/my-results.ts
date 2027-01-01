@@ -6,7 +6,7 @@ import type { Dec, Live, Time } from '../../plug.ts';
 import { withSetups } from '../trade-notes.ts';
 import { closedIn, FEW, groupsOf, NO_SETUP, tradeResults, withRisk, type Period, type TradeResults } from '../trade-results.ts';
 import { money, percent } from '../format.ts';
-import { closedPart, closedSummary, periodOf, selectionAt, spanName, type Selection } from '../closed-summary.ts';
+import { closedPart, closedSummary, marketNames, periodOf, selectionAt, spanName, type Selection } from '../closed-summary.ts';
 import { cmp } from '../dec.ts';
 import { counted, riskSaid } from '../results-said.ts';
 import { besideTheirs } from './looked-at.ts';
@@ -165,7 +165,8 @@ function describe(s: Seen, names: Shelf, kind: Breakdown, selection: Selection) 
     list = untold ? both(feed, untold) : feed,
     from = cut ? both(list, cut) : list,
     more = [{ id: 'closed', title: 'View closed trades', do: room(s, 'activity', closedPart(selection)) }],
-    base = (m: string) => names.by.get(m)?.base ?? m.replace(/-PERP$/, ''),
+    called = marketNames(feed.read()),
+    base = (m: string) => names.by.get(m)?.base ?? called(m),
     which = [spanName(selection.span), selection.market && base(selection.market), selection.side && `${selection.side}s only`]
       .filter(Boolean)
       .join(' · '),
@@ -207,7 +208,7 @@ function describe(s: Seen, names: Shelf, kind: Breakdown, selection: Selection) 
       .map((g) => {
         const ties = markets.filter((other) => cmp(other.results.total, g.results.total) === 0).length,
           rank = small || gap || first === last || ties > 1 ? '' : g === first ? 'Best ' : 'Worst ';
-        return `${rank}${g.name.replace(/-PERP$/, '')} ${amount(g.results.total)} (${g.results.count})`;
+        return `${rank}${called(g.name)} ${amount(g.results.total)} (${g.results.count})`;
       })
       .join(' · '),
     costLine = costs

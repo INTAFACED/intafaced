@@ -12,6 +12,7 @@ import {
   refuseTestVenueOutsideTest,
   venueClientOrderId,
   type AsOf,
+  type TrailingStopAsked,
   type MaybeKnown,
   type PlaceUserOrderIntent,
   type PreparedVenueAction,
@@ -140,7 +141,7 @@ function isVolumeRule(raw: unknown): raw is NonNullable<UserVenueSubAccountOpeni
 function maybeKnownAmount(raw: unknown, key: string): MaybeKnown<Amount> {
   const v = raw as { known?: unknown; value?: unknown } | null;
   if (v && v.known === false) return { known: false };
-  if (v && v.known === true && typeof v.value === 'bigint' && v.value >= 0n) return { known: true, value: v.value as Amount };
+  if (v && v.known === true && typeof v.value === 'bigint' && v.value >= 0n) return { known: true, value: v.value };
   throw new VenueWireError(`${key} must be { known: false } or { known: true, value: "<decimal>" }`);
 }
 
@@ -956,6 +957,8 @@ async function route(
         code: 'not_offered',
         detail: `${sim.venue.displayName} does not offer balanceGlance`,
       });
+    case '/trailing-stop-placed':
+      return sim.trailingStopPlaced(account(body), body.stop as TrailingStopAsked, body.times as { since: Date; until: Date });
     case '/own-moves':
       return sim.ownMoves(account(body));
     case '/loan':
@@ -964,6 +967,8 @@ async function route(
       return sim.builderFeeApproval(account(body), str(body, 'builder'));
     case '/fee-status':
       return sim.feeStatus(body.account ? account(body) : null);
+    case '/referral':
+      throw new VenueRefusalError({ venueId: sim.venue.id, code: 'not_offered', detail: `${sim.venue.displayName} has no referrals` });
     case '/builder-totals':
       return sim.builderTotals(str(body, 'builder'));
     case '/builder-claims':
@@ -1066,6 +1071,14 @@ async function route(
         if (typeof body.exitsWithEntry !== 'boolean') throw new VenueWireError('exitsWithEntry must be true or false');
         sim.declareExitsWithEntry(body.exitsWithEntry);
       }
+      if (body.targetsByPart !== undefined) {
+        if (typeof body.targetsByPart !== 'boolean') throw new VenueWireError('targetsByPart must be true or false');
+        sim.declareTargetsByPart(body.targetsByPart);
+      }
+      if (body.trailsStopsUnnamed !== undefined) {
+        if (typeof body.trailsStopsUnnamed !== 'boolean') throw new VenueWireError('trailsStopsUnnamed must be true or false');
+        sim.declareTrailsStopsUnnamed(body.trailsStopsUnnamed);
+      }
       if (body.entersOnTrigger !== undefined) {
         if (typeof body.entersOnTrigger !== 'boolean') throw new VenueWireError('entersOnTrigger must be true or false');
         sim.declareEntersOnTrigger(body.entersOnTrigger);
@@ -1151,6 +1164,8 @@ async function route(
         amendsInPlace: sim.venue.amendsInPlace === true,
         movesTriggersInPlace: sim.venue.movesTriggersInPlace === true,
         exitsWithEntry: sim.venue.exitsWithEntry === true,
+        targetsByPart: sim.venue.targetsByPart === true,
+        trailsStopsUnnamed: sim.venue.trailsStopsUnnamed === true,
         entersOnTrigger: sim.venue.entersOnTrigger === true,
         cancelsPerAction: sim.venue.cancelsPerAction ?? null,
         scheduledCancelMinLeadMs: sim.venue.scheduledCancel?.minLeadMs ?? null,
@@ -1267,6 +1282,13 @@ async function route(
       sim.setTriggerSources(str(body, 'symbol'), sources as ('mark' | 'last')[]);
       return { ok: true, label: 'TEST' };
     }
+    case '/test/market-minimum': {
+      const { minOrderNotional } = body;
+      if (typeof minOrderNotional !== 'bigint' || minOrderNotional <= 0n)
+        throw new VenueWireError('minOrderNotional is a decimal string above zero');
+      sim.setMarketLimits(str(body, 'symbol'), { minOrderNotional });
+      return { ok: true, label: 'TEST' };
+    }
     case '/test/market-add': {
       const symbol = str(body, 'symbol');
       const asset = (k: string): string => {
@@ -1279,7 +1301,7 @@ async function route(
         const v = body[k];
         if (v === null) return null;
         if (typeof v !== 'bigint' || v <= 0n) throw new VenueWireError(`${k} is a decimal string above zero, or null`);
-        return v as Amount;
+        return v;
       };
       const step = (k: string, fallback: Amount): Amount => {
         if (!(k in body) || body[k] === undefined) return fallback;

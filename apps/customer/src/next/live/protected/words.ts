@@ -104,7 +104,7 @@ export const BUSY = no(
   'Another tab or window is still at something with the same wallet or key. Finish it there or close it, then press again here. Nothing was sent.',
 );
 export const OTHER = no('next.other_account', 'Another account is open now. Nothing was sent.');
-export const LATE = no('next.too_late', 'This stood open for too long. Look at it again.');
+export const LATE = no('next.too_late', 'This stood open for too long. Review it again.');
 export const UNREAD = no('next.unread', 'The network can’t be read right now. Nothing was sent. Try again in a moment.');
 /** Said in place of all of it. Only a network that was asked and gave no answer is said to be the reason. */
 export const SWITCHED_OFF =
@@ -151,7 +151,7 @@ export const NOT_SHOWN = no(
 );
 export const DEARER = no(
   'protected.dearer',
-  'The network takes more now than this page said, so nothing was sent. Look at it once more: it shows what it takes now.',
+  'The network takes more now than this page said, so nothing was sent. Review it again: it shows what it takes now.',
 );
 export const UNLIKE = no(
   'protected.unlike',
@@ -209,7 +209,7 @@ export function whyNot(
   if (now.why === 'too soon') return no('protected.too_soon', `Too early. It can be done from ${when(now.from)} on.`);
   if (now.why === 'disputed') return order.do === 'stop' ? overruled(null) : resting(account);
   if (now.why === 'over limit')
-    return no('protected.over_limit', `That is more than today’s limit. ${left(now.left)} can still go to this address.`);
+    return no('protected.over_limit', `More than today’s limit. ${left(now.left)} can still go to this address.`);
   if (now.why === 'not yours')
     return no(
       'protected.not_yours',

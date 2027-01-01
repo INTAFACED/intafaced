@@ -115,7 +115,8 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
       });
     else {
       // Opening it needs a password that was renewed by mail first, or it took too long: the proof waits for nothing any more.
-      if ((a.code === NEW_FIRST || a.code === TOO_LATE) && open.current) {
+      // And what was typed before the proof and didn't fit is typed again, not proved again.
+      if ((a.code === NEW_FIRST || a.code === TOO_LATE || deed.fields?.some((f) => f.id === a.field)) && open.current) {
         p.over(open.current);
         setAsk(null);
       }

@@ -105,16 +105,26 @@ export const venueStatusSchema = z.union([
       .nullable()
       .optional(),
     builderAddress: address.nullable().optional(),
+    /** Our referral at the exchange. Absent or null: nobody is asked whether we brought them. */
+    referralCode: z.string().nullable().optional(),
     ordersPerAction: z.number().int().positive().optional(),
     reversesTogether: z.boolean().optional(),
     amendsInPlace: z.boolean().optional(),
     replacesCarryBuilderFee: z.boolean().optional(),
     movesTriggersInPlace: z.boolean().optional(),
     trailsStops: z.boolean().optional(),
+    /** Such a stop goes out alone, once the trade is open: a plain one leaves with the entry, and it takes that one's place. */
+    trailsStopsAlone: z.boolean().optional(),
     replacedOrdersPostOnly: z.boolean().optional(),
     cancelsPerAction: z.number().int().min(0).optional(),
     exitsWithEntry: z.boolean().optional(),
     severalTargets: z.boolean().optional(),
+    /** Each target needs an entry of its own, which brings its own stop. */
+    targetsByPart: z.boolean().optional(),
+    /** Our service works a large order off over time there. */
+    spreads: z.boolean().optional(),
+    /** Each piece brings a stop of its own, which the exchange holds. */
+    spreadStopsByPiece: z.boolean().optional(),
     entersOnTrigger: z.boolean().optional(),
     /** Our service keeps the stop and the target of such an entry, and sets them as it fills. */
     exitsOnTriggerEntry: z.boolean().optional(),
@@ -1118,6 +1128,12 @@ export const venueOtherFeeSchema = z.object({
   rule: z.string(),
 });
 export type VenueOtherFee = z.infer<typeof venueOtherFeeSchema>;
+/** Who brought an account to the exchange, and, in shares of the exchange's own fees, what naming somebody takes off them and pays that one. */
+export const venueReferralSchema = z.object({
+  referredBy: z.object({ address, code: z.string() }).nullable(),
+  takesOff: decimalSchema,
+  pays: decimalSchema,
+});
 export const venueFeeTierSchema = asOf(
   z.object({
     schedule: feeTiersSchema,

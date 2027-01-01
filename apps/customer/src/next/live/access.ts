@@ -537,6 +537,22 @@ export function createAccess(person: Person, wallet: Wallet) {
     return { refused: 'next.not_confirmed', words: 'The exchange hasn’t confirmed yet that it is one balance. Look again in a minute.' };
   }
 
+  /** They name us as the one who brought them to the exchange. Only their own yes comes here, and the exchange takes it once. */
+  async function refer(): Promise<Refused | null> {
+    const mine = owner();
+    const code = status()?.referralCode;
+    if (!mine || !person.userId() || !code) return { refused: 'next.no_wallet', words: 'Connect the wallet you trade with first.' };
+    const no = notSent(await actions.run({ kind: 'set_referrer', code }, { actionKey: keys.referrer(mine, draftId()) }));
+    if (no) return no;
+    const { referral } = venueApi(person.api());
+    for (let tries = 0; tries < 20; tries += 1) {
+      if (tries > 0) await new Promise((go) => setTimeout(go, 700));
+      const now = await referral(mine);
+      if (now.ok && now.data.value.referredBy) return null;
+    }
+    return { refused: 'next.not_confirmed', words: 'The exchange hasn’t confirmed it yet. Look again in a minute.' };
+  }
+
   async function ask(what: Allow): Promise<Refused | null> {
     const mine = owner();
     const userId = person.userId();
@@ -703,6 +719,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     feeAgreed,
     feeMost,
     allow,
+    refer,
     end,
     look,
     mayTrade,

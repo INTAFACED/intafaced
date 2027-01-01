@@ -41,7 +41,7 @@ const WORDS: readonly Word[] = [
     '(?:realized|realised|unrealized|unrealised|open|net) (?:pnl|p&l|profit and loss)|pnl|p&l|p and l|profit and loss',
     /\b(pnl|p&l)\b/,
     'PnL',
-    'Profit or loss. Unrealized PnL changes with the mark price. Realized PnL comes from the portion you closed.',
+    'Profit or loss. Unrealized PnL changes with the mark price and is before fees and funding. Realized PnL comes from the portion you closed.',
   ],
   [
     'funding(?: rates?| fees?)?',

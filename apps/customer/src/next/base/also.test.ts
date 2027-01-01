@@ -2,6 +2,7 @@
 import { expect, it } from 'vitest';
 import type { Known } from '../plug';
 import type { AloneRun } from '../plug/alone';
+import type { AlsoRun } from '../plug/also';
 import type { WalletOrder } from '../plug/from-wallet';
 import type { PayItem } from '../plug/pay';
 import type { Walk } from '../plug/waits';
@@ -98,6 +99,32 @@ it('counts one whose permission ended by its stop, because it can’t stop itsel
   expect(most({ holds: [held, { ...held, stop: null }] })).toBe(null);
   expect(most({ holds: null })).toBe(null);
 });
+/** A trader they copy trades by itself as well, and is no idea of theirs. */
+const copy = (some: Partial<AloneRun> = {}): AlsoRun => ({ ...run({ id: 'c1', ...some }), coin: null, what: 'copy' });
+// Catches: "Nothing goes on" and "You can go" beside a copied trader that trades, or one that is called an idea of theirs.
+it('names a copied trader for what it is, with what it can lose, what it holds bare and what is unread', () => {
+  const words = (...runs: AlsoRun[]) => alsoWords(alsoOf({ runs: read(runs) }));
+  expect(words(copy())).toBe('Your copied trader goes on by itself.');
+  expect(words(run(), copy(), copy())).toBe('Your idea and 2 of your copied traders go on by themselves.');
+  // One that is stopped is said apart, each by its own name.
+  const over = { state: 'over', holds: [{ side: 'long', size: '1', coin: 'TEST', stop: { at: '9', loss: '2.5' } }] } as const;
+  expect(words(run(), copy({ ...over, needsThem: true }))).toBe(
+    'Your idea goes on by itself. Your copied trader is stopped, and only your wallet can close its open trade.',
+  );
+  expect(words(copy(), copy(over), run({ ...over }))).toBe(
+    'One of your copied traders goes on by itself. Your idea is stopped, and its trade is still open. One of your copied traders is stopped, and its trade is still open.',
+  );
+  expect(ideasMost(alsoOf({ runs: read([run(), copy({ made: { today: '-4', at: 1 }, inAll: '-4' })]) }))).toBe('26');
+  // A bad day ends no copied trader: only its one limit does, and what it has won in all can go first.
+  expect(ideasMost(alsoOf({ runs: read([copy({ made: { today: '-9', at: 1 }, inAll: '30' })]) }))).toBe('50');
+  const held = { side: 'long', size: '1', coin: 'TEST', stop: null } as const;
+  expect(walkBeside(GO, alsoOf({ runs: read([copy({ holds: [held] })]) }))).toMatchObject({
+    is: 'not yet',
+    line: 'Your copied trader holds TEST, and nothing protects it.',
+  });
+  expect(alsoOf({ runs: read([run(), copy({ holds: null })]) }).unread).toEqual(['What your copied trader holds']);
+  expect(alsoOf({ runs: read([copy(), copy({ holds: null })]) }).unread).toEqual(['What one of your copied traders holds']);
+});
 // Catches: "You can go" beside an idea whose trade nothing protects, or that nobody could read.
 it('gives no all-clear past an idea that is bare, unread or still on its way', () => {
   const held = { side: 'long', size: '1', coin: 'TEST', stop: null } as const;
@@ -130,7 +157,7 @@ it('takes what an idea holds for unread and never for nothing, while it runs and
 });
 // Catches: "am i safe" answered "I can’t tell. 1 sub-account holds money" for somebody whose idea has $500 (main, 30 Dec 2026).
 it('says beside an all-clear what an idea can still lose, and takes it back where nobody knows', () => {
-  const ask = (runs: Known<readonly AloneRun[]>, de = false) => {
+  const ask = (runs: Known<readonly AlsoRun[]>, de = false) => {
     const said = answerQuestion({ intent: 'safety', de, direct: true } as Question, {
       now: 1,
       positions: [],
@@ -145,6 +172,8 @@ it('says beside an all-clear what an idea can still lose, and takes it back wher
     'Yes. Your idea can lose about $10.00 more today. You have no open trades or orders right now.',
   ]);
   expect(ask(read([run()]), true)[1]).toContain('deine Idee kann heute noch etwa 10,00 USD verlieren'.slice(1));
+  expect(ask(read([run(), run(), copy()]))[1]).toContain('Your 2 ideas and your copied trader can lose about $40.00 more today.');
+  expect(ask(read([run(), copy()]), true)[1]).toContain('eine Idee und dein kopierter Trader können heute noch etwa 30,00 USD verlieren');
   expect(ask(read([]))).toEqual(['yes', 'Yes. You have no open trades or orders right now.']);
   expect(ask({ is: 'unknown', why: '' })).toEqual([
     'cant tell',
@@ -159,7 +188,7 @@ const HELD = { side: 'long', size: '0.0607', coin: 'ETH', stop: { at: '1559.3', 
 // Catches: "Nothing of yours waits at the exchange. Your idea goes on by itself." while the idea held 0.0607 ETH and its stop stood there (beta, 31 Dec 2026).
 it('says that nothing waits at the exchange only where that is known of the ideas too', () => {
   const NOTHING = 'Nothing of yours waits at the exchange.',
-    says = (runs?: Known<readonly AloneRun[]>, words = NOTHING) => staysBeside(words, alsoNow(read0(alsoOf(runs ? { runs } : {}))));
+    says = (runs?: Known<readonly AlsoRun[]>, words = NOTHING) => staysBeside(words, alsoNow(read0(alsoOf(runs ? { runs } : {}))));
   expect(says()).toBe(NOTHING);
   expect(says(read([run({ holds: [] })]))).toBe(NOTHING);
   expect(says(read([run({ holds: [HELD] })]))).toBe(
@@ -177,6 +206,11 @@ it('says that nothing waits at the exchange only where that is known of the idea
     { is: 'old', value: [], at: 1 } as const,
   ])
     expect(says(runs)).toBe('Your account has nothing waiting at the exchange.');
+  const own = 'Your account has nothing waiting at the exchange.';
+  expect(says(read([copy({ holds: [HELD] })]))).toBe(`${own} The stop loss of your copied trader stays there.`);
+  expect(says(read([run({ holds: [HELD] }), copy({ id: 'c', holds: [HELD] })]))).toBe(
+    `${own} The 2 stop losses of your ideas and copied traders stay there.`,
+  );
   expect(says(read([run({ holds: [HELD] })]), 'Your stop loss stays at the exchange.')).toBe('Your stop loss stays at the exchange.');
 });
 // Catches: "if every price moves" that counts what an idea is worth and leaves out what it would lose.
@@ -187,6 +221,11 @@ it('counts what an idea holds where a price moves, and no more than its stop', (
   expect(moved('-0.01', [HELD]).change).toBe('-0.99548');
   expect(moved('-0.1', [HELD])).toEqual({ change: '-4.93', stopped: [{ coin: 'ETH', side: 'long', at: '1559.3', loss: '4.93' }] });
   const short = { ...HELD, side: 'short', stop: { at: '1700', loss: '3.7' } } as const;
+  // What a copied trader holds falls too, and is never called an idea.
+  expect(ideasMoved(alsoOf({ runs: read([copy({ holds: [HELD] })]) }), '-0.1', () => '1640')).toEqual({
+    change: '-4.93',
+    stopped: [{ coin: 'ETH', side: 'long', at: '1559.3', loss: '4.93', what: 'copy' }],
+  });
   expect(moved('0.1', [short]).change).toBe('-3.7');
   expect(moved('-0.1', [short]).change).toBe('9.9548');
   // Without a stop nothing ends it on the way.

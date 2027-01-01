@@ -116,6 +116,11 @@
       "value": "20",
       "note": "A locked-out second-step reset completes twenty seconds after its mailed code is confirmed, so the journey sees the waiting time, a stop from a signed-in session, and a reset that completes (J-identity-05 #2, #3)."
     },
+    "IDENTITY_WALLET_RECOVERY_WAIT_SECONDS": {
+      "service": "identity",
+      "value": "20",
+      "note": "TEST: the code that lets somebody back into the wallet we made with them can be mailed twenty seconds after they asked, so the journey sees the wait, a stop from another device, and a lost phone replaced (project-state#6129)."
+    },
     "IDENTITY_SELF_FREEZE_LIFT_WAIT_SECONDS": {
       "service": "identity",
       "value": "20",

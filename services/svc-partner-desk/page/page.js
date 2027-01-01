@@ -5,7 +5,7 @@ import { makeGroup } from './group.js';
 import { LOGO, Mark, clock, h, put, short } from './kit.js';
 import { makeMember } from './member.js';
 import { onOver, person, signOut, store } from './person.js';
-import { api, isPractice, isShut, now, settings } from './service.js';
+import { api, inApp, isPractice, isShut, linkTo, now, settings } from './service.js';
 import { HOST, Press, back, closeSheet, copy, linkFor, state, toast } from './shared.js';
 
 export const root = document.getElementById('app'),
@@ -59,7 +59,9 @@ export function lines(desk) {
         'span.addr',
         null,
         has
-          ? [h('i', null, `${HOST}/`), `#invite=${desk.inviteCode}`]
+          ? inApp()
+            ? linkFor(desk).replace(/^https?:\/\//, '')
+            : [h('i', null, `${HOST}/`), `#invite=${desk.inviteCode}`]
           : member
             ? [HOST, h('i', null, small ? '' : '  Your wallet shows this name when it asks')]
             : [h('i', null, `${HOST}/`), h('i', null, 'your link stands here')],
@@ -129,6 +131,8 @@ let turns = 0,
   started = false;
 /** `isBack`: the address came first, by Back or by hand, and the room follows. Else every room is a step, so Back leads to the one before. */
 export async function go(want, opt, isBack = false) {
+  // A member's side is in the app. Back leads here again.
+  if (want === 'member' && inApp()) return void location.assign(linkTo(opt?.code ?? state.invite));
   const turn = ++turns;
   rooms[state.room]?.leave?.();
   let room = want;

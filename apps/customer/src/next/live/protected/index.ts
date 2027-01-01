@@ -493,7 +493,11 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
           return account
             ? [
                 {
-                  account: isUnwarned(account) ? { ...account, unwarned: true as const } : account,
+                  account: {
+                    ...account,
+                    ...(isUnwarned(account) ? { unwarned: true as const } : {}),
+                    ...(same(list?.own ?? null, account.owner) ? { proven: true as const } : {}),
+                  },
                   view,
                   own: list?.own ?? null,
                   listed: list !== undefined,
@@ -1277,14 +1281,14 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
 
   const DONE: Readonly<Record<ProtectedOrder['do'], string>> = {
     protect: 'Your protected account is there.',
-    pay: 'It is sent.',
+    pay: 'Withdrawal sent.',
     limit: 'The limit is set.',
     cap: 'The limit for this address is set.',
     guardians: 'Your friends are set.',
     heir: 'Your heir is set.',
     everyday: 'The everyday wallet is changed.',
     finish: 'It is done.',
-    stop: 'Stopped. Everything that waited is void.',
+    stop: 'Stopped. Everything that was pending is cancelled.',
     'move key': 'The other key can take it now, on its own device.',
     accept: 'This device holds the main key now. Name your everyday wallet again.',
     alive: 'Noted. Everybody who waits for your silence starts again.',
@@ -1293,8 +1297,8 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     take: 'The account is yours, and only what you just set counts.',
     inherit: 'You asked for it. If the owner stays silent, you can take it after the notice.',
   };
-  const ASKED = 'Asked for. It counts after the wait, once you confirm it again.';
-  const ANEW = 'It didn’t wait any more, so this asked for it anew. It counts after the wait, once you confirm it again.';
+  const ASKED = 'Requested. It takes effect after the wait, once you confirm it.';
+  const ANEW = 'It didn’t wait any more, so this requested it anew. It takes effect after the wait, once you confirm it.';
   const UNSEEN = 'It went through. What it did can’t be read right now: look here again in a moment.';
   /**
    * The same call asks for something and, after the wait, does it. Which of the two it was the network says and not the review, because what waited can

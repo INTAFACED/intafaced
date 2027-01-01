@@ -21,10 +21,10 @@ coverage
 **/coverage
 
 # Secrets never enter an image layer. Compose injects them as environment.
-.env
-.env.local
-.env.*.local
-.env.d
+**/.env
+**/.env.*
+**/.env.d
+!**/.env.example
 .real-money
 
 # Build output — image stages build their own.

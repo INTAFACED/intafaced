@@ -6,6 +6,7 @@ import {
   type UserVenueAgent,
   type UserVenueLiquidationPart,
   type UserVenueOrder,
+  type UserVenueReferral,
   type VenueMarginMode,
   type OrderBuilderFee,
 } from '@intafaced/venue-contracts';
@@ -138,6 +139,8 @@ export interface AccountState {
   readonly orders: Map<string, PlacedOrder>;
   readonly settings: Map<string, { x: number; mode: VenueMarginMode }>;
   readonly builderApprovals: Map<string, Amount>;
+  /** Who brought this person here, as they said themselves. It stands for good, also on an account that takes the place of this one. */
+  referredBy?: UserVenueReferral['referredBy'];
   readonly agents: Map<string, UserVenueAgent>;
   readonly retiredAgents: Set<string>;
   owed: OwedFunding[];
