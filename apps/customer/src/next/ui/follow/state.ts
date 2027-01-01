@@ -3,7 +3,7 @@ import { noBetter } from '../../base/cents.ts';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { addressIn, followLook, followRuns } from '../../base/follow-of.ts';
 import { cmp, isDec } from '../../base/dec.ts';
-import { NOT_YET } from '../../base/known.ts';
+import { NOT_YET, someRead } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import { COPY_PART } from '../../places.ts';
 import type { Known, Plug } from '../../plug.ts';
@@ -98,7 +98,7 @@ export function useFollow(plug: Plug, part: FollowPart, door: () => void) {
     const copy = known(copies)?.find((one) => one.id === led.slice(COPY_PART.length));
     if (!copy) return;
     const isTheirs = (one: { address: string }): boolean => one.address.toLowerCase() === copy.address.toLowerCase();
-    const answers = known(looks) ?? [];
+    const answers = someRead(looks);
     const row = answers.find((one) => one.id === copy.look) ?? answers.find(isTheirs);
     if (row) return open(row.id);
     // They deleted that answer. With a new one about the same trader the copy lies open again.
