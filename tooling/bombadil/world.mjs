@@ -29,7 +29,7 @@ const parsed = (text) => {
  * it trades with among it), `owner` is their wallet. `mood` says what a run may meet: 'fair', 'storm', 'two devices' or 'all'. `plant` makes one thing
  * wrong on purpose (plants.mjs).
  */
-export async function world({ kit, owner, jar, kept, mood = 'all', plant = null, keys = path.join(process.env.RUNNER_TEMP, 'door') }) {
+export async function world({ kit, owner, jar, kept, mood = 'all', start = 'day', plant = null, keys = path.join(process.env.RUNNER_TEMP, 'door') }) {
   const [host, port] = kit.here.door.split(':');
   const exchange = async (at, more) => {
     const r = await fetch(kit.here.exchange + at, {
@@ -77,6 +77,32 @@ export async function world({ kit, owner, jar, kept, mood = 'all', plant = null,
       }
     }
     for (const [coin, price] of Object.entries(PRICES)) await mark(coin, price);
+  }
+
+  /**
+   * Where a run begins. Most faults lie in the middle of somebody's day and random presses rarely get there from an empty account, so most runs begin in one:
+   * a long with its stop, a short that only half a stop covers, and two orders that wait.
+   */
+  async function day() {
+    const key = (what) => `world:${now.runs}:${Date.now()}:${what}`;
+    const near = (coin, by) => String(Number((PRICES[coin] * by).toPrecision(5)));
+    const trade = async (coin, side, amount, covered, stop) => {
+      const entry = key(coin);
+      const out = side === 'buy' ? 'sell' : 'buy';
+      const symbol = `${coin}-PERP`;
+      const limit = near(coin, stop * (side === 'buy' ? 0.9 : 1.1));
+      await direct(market(symbol, side, amount, PRICES[coin], false, entry));
+      await direct({
+        kind: 'place_order', symbol, side: out, type: 'market', amount: covered, price: limit, timeInForce: 'IOC', reduceOnly: true, clientOrderKey: `${entry}:stop`,
+        trigger: { price: near(coin, stop), source: 'mark', role: 'stop_loss' }, builderFee: null,
+      });
+    };
+    const waits = (coin, side, amount, by) =>
+      direct({ kind: 'place_order', symbol: `${coin}-PERP`, side, type: 'limit', amount, price: near(coin, by), timeInForce: 'GTC', reduceOnly: false, clientOrderKey: key(`${coin}:waits`), builderFee: null });
+    await trade('BTC', 'buy', '0.02', '0.02', 0.96);
+    await trade('SOL', 'sell', '8', '4', 1.05);
+    await waits('ETH', 'buy', '0.3', 0.97);
+    await waits('BTC', 'sell', '0.01', 1.04);
   }
 
   /** Asks the app itself, past this world. */
@@ -164,6 +190,7 @@ export async function world({ kit, owner, jar, kept, mood = 'all', plant = null,
   const begin = async (room) => {
     now = fresh();
     await clean();
+    if (start === 'day') await day();
     now = { ...fresh(), runs: now.runs };
     return { cookies: [...jar.values()], page: `<!doctype html><title>begin</title><script>
       localStorage.clear(); sessionStorage.clear();
@@ -180,6 +207,7 @@ export async function world({ kit, owner, jar, kept, mood = 'all', plant = null,
     if (at.pathname === '/__world/truth') return json(await truth());
     if (at.pathname === '/__world/ears.js')
       return res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' }).end(readFileSync(new URL('./ears.js', import.meta.url)));
+    if (at.pathname === '/__world/plant.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(plant?.page ?? '');
     const said = parsed((await body(req)).toString());
     if (at.pathname === '/__world/yes') now.yes.push({ ...said, at: Date.now() });
     else if (at.pathname === '/__world/weather') await weather(said);
@@ -216,7 +244,7 @@ export async function world({ kit, owner, jar, kept, mood = 'all', plant = null,
         }
       }
       const headers = Object.fromEntries(Object.entries(req.headers).filter(([name]) => !name.startsWith(':') && !OF_ONE_LINE.has(name)));
-      const from = await ask(req.method, req.url, plant?.answer || /text\/html/.test(req.headers.accept ?? '') ? { ...headers, 'accept-encoding': 'identity' } : headers, sending);
+      const from = await ask(req.method, req.url, { ...headers, 'accept-encoding': 'identity' }, sending);
       keep(from.headers['set-cookie']);
       const back = Object.fromEntries(Object.entries(from.headers).filter(([name]) => !OF_ONE_LINE.has(name)));
       if (entry) {
@@ -234,7 +262,7 @@ export async function world({ kit, owner, jar, kept, mood = 'all', plant = null,
       const html = /text\/html/.test(from.headers['content-type'] ?? '');
       if (html || (plant?.answer && api && /json/.test(from.headers['content-type'] ?? ''))) {
         let text = (await body(from)).toString();
-        if (html) text = text.replace(/<head[^>]*>/i, (head) => `${head}<script src="/__world/ears.js"></script>${plant?.page ? `<script>${plant.page}</script>` : ''}`);
+        if (html) text = text.replace(/<head[^>]*>/i, (head) => `${head}<script src="/__world/ears.js"></script>${plant?.page ? '<script src="/__world/plant.js"></script>' : ''}`);
         else if (/^[[{]/.test(text)) text = JSON.stringify(plant.answer(JSON.parse(text)));
         delete back['content-length'];
         return void res.writeHead(from.statusCode, back).end(text);

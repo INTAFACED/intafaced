@@ -29,7 +29,7 @@ async function got(dir) {
   return path.join(dir, 'bombadil');
 }
 
-export async function play({ kit, minutes = 3, room = '/trade/futures', size = [1710, 980], mood = 'all', plant = null, dir = path.join(process.env.RUNNER_TEMP, 'bombadil'), trace = null, shrink = null }) {
+export async function play({ kit, minutes = 3, room = '/trade/futures', size = [1710, 980], mood = 'all', start = 'day', plant = null, dir = path.join(process.env.RUNNER_TEMP, 'bombadil'), trace = null, shrink = null }) {
   mkdirSync(dir, { recursive: true });
   const bin = await got(dir);
   // The person allows everything once, so that no run ends at a question only a wallet can answer.
@@ -45,7 +45,7 @@ export async function play({ kit, minutes = 3, room = '/trade/futures', size = [
     globalThis.__ready = { owner: t.user, jar, kept };
     await t.ctx.close();
   }
-  const w = await world({ kit, ...globalThis.__ready, mood, plant: plant ? PLANTS[plant] : null });
+  const w = await world({ kit, ...globalThis.__ready, mood, start, plant: plant ? PLANTS[plant] : null });
   const chrome = path.join(dir, `chrome-${w.at.split(':')[1]}.sh`);
   const real = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test').chromium.executablePath();
   writeFileSync(chrome, `#!/bin/sh\nexec "${real}" "$@" --no-sandbox --host-resolver-rules="MAP *.${kit.ZONE}:443 ${w.at}" --ignore-certificate-errors-spki-list=${kit.here.spki} --font-render-hinting=none\n`);
@@ -55,7 +55,7 @@ export async function play({ kit, minutes = 3, room = '/trade/futures', size = [
   const [origin, spec] = [`${kit.PUBLIC}/__world/begin?room=${encodeURIComponent(room)}`, path.join(here, 'rules.ts')];
   const args = shrink
     ? ['browser', 'shrink', ...common, '--trace', trace, '--property', shrink, '--time-limit', `${minutes * 60}s`, origin, spec]
-    : ['browser', 'test', ...common, '--time-limit', `${minutes * 60}s`, origin, spec];
+    : ['browser', 'test', ...common, '--time-limit', `${minutes * 60}s`, ...(plant ? ['--exit-on-violation'] : []), origin, spec];
   const child = spawn(bin, args, { env: { ...process.env, CHROME: chrome, RUST_LOG: process.env.RUST_LOG ?? 'info' }, cwd: here });
   let said = '';
   for (const s of [child.stdout, child.stderr]) s.on('data', (d) => (said += d));

@@ -19,7 +19,7 @@ export const PLANTS = {
   'long shown as short': answer('positionsAreReal', (o) => (isTrade(o) ? { ...o, side: o.side === 'long' ? 'short' : 'long' } : o)),
   'a trade that is not listed': answer('positionsAreReal', (o) => (isTrade(o) ? undefined : o)),
   'a waiting order that is not listed': answer('ordersAreReal', (o) => (isOrder(o) && !o.trigger ? undefined : o)),
-  'a stop at another price': answer('stopsAreReal', (o) => (isStop(o) ? { ...o, trigger: { ...o.trigger, price: up(o.trigger.price, 1.01) } } : o)),
+  'a stop at another price': answer('stopsAreReal', (o) => (isStop(o) ? { ...o, trigger: { ...o.trigger, price: up(o.trigger.price, 1.01) } } : o.role === 'stop_loss' && o.triggerPrice ? { ...o, triggerPrice: up(o.triggerPrice, 1.01) } : o)),
   'money that is not there': answer('availableIsReal', (o) => ('free' in o && ('locked' in o || 'usedMargin' in o) ? { ...o, free: up(o.free, 1.5), ...(o.total && { total: up(o.total, 1.5) }) } : o)),
   'an order that goes out twice': { rule: 'sentOnlyAfterYes', after: 'again' },
   'a stop that is gone after the fill': { rule: 'sentWithStopHasStop', after: 'strip' },
