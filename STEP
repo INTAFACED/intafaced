@@ -1,5 +1,2 @@
-await page.getByRole('button',{name:'Bring its $300.00 back'}).click(); await page.waitForTimeout(10000);
-let x=await page.locator('body').innerText(); print(x.slice(x.indexOf('Desk')+4).slice(0,500));
-await t.go('/money'); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'Get paid',exact:true}).click(); await page.waitForTimeout(8000);
-await t.snap('get-paid'); x=await page.locator('body').innerText(); print(x.slice(-2000)); print(JSON.stringify(await kit.pressable(page)).slice(-1200));
+await page.getByRole('button',{name:/^Try an example/}).click(); await page.waitForTimeout(10000);
+await t.snap('example'); let x=await page.locator('body').innerText(); print(x.slice(x.indexOf('Desk')+4).slice(0,2000)); print(JSON.stringify(await kit.pressable(page)).slice(-1200));
