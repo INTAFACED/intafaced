@@ -568,3 +568,158 @@ fn whoever_paid_another_way_gets_this_one_back_once() {
     let waits = wallet.0.lock().unwrap();
     assert!(waits.all.get(&id).unwrap().back.len() <= 1);
 }
+
+/// A bill to an account abroad, with the number of its invoice. `n` is the amount, in the smallest unit there.
+fn invoice(k: &Kit, name: &str, account: &str, n: &str) -> Vec<(&'static str, String)> {
+    let saved = ask(
+        k,
+        HOLDER,
+        "bankPay.save",
+        &[
+            ("id", &uuid()),
+            ("country", "GB"),
+            ("name", name),
+            ("account", account),
+            ("bank", "000000"),
+        ],
+    )
+    .ok();
+    let payee = text(&saved, "id");
+    let price = ask(
+        k,
+        HOLDER,
+        "bankPay.quote",
+        &[("payee", &payee), ("minor", n)],
+    )
+    .ok();
+    assert!(text(price.get("preview").unwrap(), "wallet").starts_with("0x"));
+    vec![
+        ("payee", payee),
+        ("minor", n.to_owned()),
+        ("currency", "GBP".into()),
+        ("debit", text(&price, "debit")),
+        ("fee", "0".into()),
+        ("cadence", "once".into()),
+        ("times", "1".into()),
+        ("source", "new".into()),
+        ("firstMs", "now".into()),
+        ("from", "wallet".into()),
+        ("reference", "INV-7".into()),
+        ("previousInvoice", "first".into()),
+        ("invoiceDueDay", "2027-01-15".into()),
+    ]
+}
+fn holds_to(k: &Kit, user: &str, id: &str, bill: &[(&'static str, String)]) -> Answer {
+    let mut fields = vec![("id", id)];
+    fields.extend(bill.iter().map(|(name, is)| (*name, is.as_str())));
+    ask(k, user, "bankPay.schedule", &fields)
+}
+/// The partner's clock goes on, and the bank asks it again.
+fn goes_on(k: &Kit, bank: &PretendBank, ms: &str) {
+    bank.rehearse(&["clock", ms]);
+    k.db.client()
+        .execute("UPDATE bank.bank_orders SET retry_ms=0", &[])
+        .unwrap();
+    k.door.run_bank_orders().unwrap();
+}
+
+// Catches: a bill paid before the dollars wait, twice after a lost answer, or called paid while the bank is still sending it.
+#[test]
+fn a_bill_is_paid_once_from_the_wallet_and_only_its_arrival_is_called_paid() {
+    let bank = PretendBank::start();
+    let Some((k, wallet)) = start(&bank) else {
+        return;
+    };
+    let home = call(&k, HOLDER, CUSTOMER, "bankPay.home", &Json::Null).ok();
+    assert_eq!(home.get("onlyWallet"), Some(&Json::Bool(true)));
+    let bill = invoice(&k, "Test Cottage", "00000001", "10000");
+    let (id, other) = (uuid(), uuid());
+    for _ in 0..2 {
+        let said = holds_to(&k, HOLDER, &id, &bill).ok();
+        assert_eq!(
+            ["stage", "debit", "reference"].map(|name| text(&said, name)),
+            ["waiting", "12500", "INV-7"]
+        );
+    }
+    let offered = wallet.0.lock().unwrap().all.get(&id).unwrap().offer.clone();
+    assert_eq!(
+        ["amount", "ours", "title", "payee", "way"].map(|name| text(&offered, name)),
+        ["125.00", "0", "GBP 100.00, INV-7", "Test Cottage", "bill"]
+    );
+    // Another device with the same invoice, and another person with this payment.
+    assert_ne!(holds_to(&k, HOLDER, &other, &bill).0, 200);
+    assert_ne!(holds_to(&k, OTHER, &id, &bill).0, 200);
+    tick(&k);
+    assert_eq!(
+        text(&order(&k, &id), "stage"),
+        "waiting",
+        "nobody signed yet"
+    );
+
+    wallet.is(&id, "held");
+    bank.rehearse(&["lose", "submit", "1"]);
+    for _ in 0..3 {
+        goes_on(&k, &bank, "0");
+    }
+    assert_eq!(
+        (wallet.state(&id), text(&order(&k, &id), "stage")),
+        ("held", "submitting".into())
+    );
+    goes_on(&k, &bank, "31000");
+    assert_eq!(wallet.state(&id), "paid");
+    assert_eq!(text(&order(&k, &id), "stage"), "arrived");
+    assert_eq!(wallet.gone(&id), 12_500);
+    assert_ne!(
+        holds_to(&k, HOLDER, &other, &bill).0,
+        200,
+        "one invoice is paid once"
+    );
+    assert_eq!(count(&k, "SELECT count(*) FROM bank.dated_bills"), 0);
+}
+
+// Catches: a bill that the other bank refused or sent back, with the dollars gone all the same or back twice.
+#[test]
+fn a_bill_that_isnt_paid_or_comes_back_ends_in_the_wallet_to_the_cent() {
+    let bank = PretendBank::start();
+    let Some((k, wallet)) = start(&bank) else {
+        return;
+    };
+    let bill = invoice(&k, "Test Return", "00000002", "1001");
+    let id = uuid();
+    holds_to(&k, HOLDER, &id, &bill).ok();
+    // Never signed: nothing left, and the same invoice can be paid after all.
+    wallet.is(&id, "missed");
+    tick(&k);
+    assert_eq!(text(&order(&k, &id), "stage"), "cancelled");
+    let mut again = invoice(&k, "Test Return", "00000002", "1001");
+    again.retain(|one| one.0 != "previousInvoice");
+    again.push(("previousInvoice", id));
+    let id = uuid();
+    holds_to(&k, HOLDER, &id, &again).ok();
+    wallet.is(&id, "held");
+    tick(&k);
+    goes_on(&k, &bank, "31000");
+    assert_eq!(text(&order(&k, &id), "stage"), "arrived");
+    assert_eq!(wallet.gone(&id), 1252);
+    // Three days later the other bank sends it back.
+    goes_on(&k, &bank, "345600000");
+    for _ in 0..2 {
+        goes_on(&k, &bank, "0");
+    }
+    assert_eq!(text(&order(&k, &id), "stage"), "returned");
+    assert_eq!(wallet.gone(&id), 0);
+    assert_eq!(
+        wallet
+            .0
+            .lock()
+            .unwrap()
+            .all
+            .get(&id)
+            .unwrap()
+            .back
+            .iter()
+            .filter(|one| one.2 == "arrived")
+            .count(),
+        1
+    );
+}
