@@ -1,11 +1,5 @@
-const S = kit.wait;
-globalThis.X = { log: [], text: async (p, n = 3000) => (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, n), btn: async (p) => (await p.locator('button:visible').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' | '),
-  hold: async (p, name) => { const b = p.getByRole('button', { name }).last(); await b.scrollIntoViewIfNeeded().catch(() => {}); const r = await b.boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await S(2400); await p.mouse.up(); } };
-const [g, s] = await Promise.all([kit.another('phone', 'guest'), kit.another('laptop', 'supplier')]); X.g = g; X.s = s;
-print('in ' + g.page.url() + ' ' + s.page.url());
-
-for (const q of [page, g.page, s.page]) q.setDefaultTimeout(9000);
-await Promise.all([kit.home(g, g.who), (async () => { await s.page.goto(kit.PUBLIC + '/money'); await S(2500); await s.page.getByRole('tab', { name: 'People', exact: true }).last().click(); await S(2500); X.name = (await X.text(s.page, 20000)).match(/@trader_\w+/)?.[0]; })(),
- (async () => { await page.goto(kit.PUBLIC + '/my/till'); await S(2500); await page.getByPlaceholder('0').first().fill('84.35'); await page.getByLabel(/What for/).first().fill('Table 4'); await page.getByRole('button', { name: 'Show code' }).click(); await S(3000); X.code = page.url().split('/').pop(); await t.snap('a2-code'); })()]);
-print('name ' + X.name + ' code ' + X.code); print(JSON.stringify(await g.out(100)).slice(0, 100));
-await g.page.goto(kit.PUBLIC + '/pay/' + X.code); await S(3000); await g.page.getByRole('button', { name: 'Pay with your INTAFACED account' }).click(); await S(4000); print('GUEST ' + g.page.url() + ' ' + (await X.text(g.page, 1500))); await g.snap('b2-app');
+const S = kit.wait, g = X.g;
+for (let i = 0; i < 8; i++) { const x = await X.text(g.page, 1500); print(i + ' ' + x.slice(-90)); if (!/short/.test(x)) break; await S(2000); }
+await g.snap('b2-app'); await X.hold(g.page, /^Hold to pay/); await S(6000); print('PAID ' + g.page.url() + ' ' + (await X.text(g.page, 1500))); await g.snap('b3-paid'); print('SHOP ' + (await X.text(page, 1500)).slice(60)); await t.snap('a3-paid');
+const ph = X.ph = await home('phone'), p = ph.page; p.setDefaultTimeout(9000); await p.goto(kit.PUBLIC + '/my/till/dollars'); await S(3000); print('DOLLARS ' + (await X.text(p, 900))); await p.getByRole('button', { name: 'Pay a supplier', exact: true }).click(); await S(1500);
+await p.getByLabel('They get').fill('61.2'); await p.getByPlaceholder('Their @handle').fill(X.name); await S(2500); await p.locator('button:visible', { hasText: X.name.slice(1) }).last().click(); await S(800); await p.getByPlaceholder('Its number, or what it is for').fill('INV-77'); await S(1500); await ph.snap('p3-form'); await p.getByRole('button', { name: /^Review/ }).last().click(); await S(2000); await ph.snap('p5-review'); print('REVIEW ' + (await X.text(p, 4000)).slice(-500));
