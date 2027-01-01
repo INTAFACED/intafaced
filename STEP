@@ -1,22 +1,5 @@
-const ph = await open('phone'); const p = ph.page;
-const log = globalThis.plog = []; let sent = false;
-const cdp = globalThis.pcdp = await p.context().newCDPSession(p);
-cdp.on('Fetch.requestPaused', async (e) => {
-  try {
-    const m = e.request.method, path = new URL(e.request.url).pathname;
-    log.push(m + ' ' + path.replace(/\/[0-9a-f-]{20,}/, '/:id') + ' ' + e.responseStatusCode);
-    if (m === 'POST' && path.endsWith('/sign')) { sent = true; return await cdp.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'ConnectionReset' }); }
-    if (m === 'GET' && path.endsWith('/overview') && sent) return await cdp.send('Fetch.fulfillRequest', { requestId: e.requestId, responseCode: 503, responseHeaders: [{ name: 'content-type', value: 'application/json' }], body: Buffer.from('{"code":"unavailable"}').toString('base64') });
-    await cdp.send('Fetch.continueRequest', { requestId: e.requestId });
-  } catch (err) { log.push('err ' + err.message.slice(0,100)); }
-});
-await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*api/savings/*', requestStage: 'Response' }] });
-await p.getByRole('textbox', { name: /Keep in wallet/ }).fill('100');
-await p.getByRole('button', { name: 'Turn on savings' }).click(); await p.waitForTimeout(5000);
-await ph.snap('80-phone-lost');
-await p.getByRole('button', { name: '← Back' }).click(); await p.waitForTimeout(3000);
-await ph.go('/money'); await p.waitForTimeout(3000);
-const grab = async () => (await p.locator('body').innerText()).replace(/\n+/g,' ').match(/You can spend.{0,200}|Balances.{0,420}/g);
-const out = [await grab()];
-await ph.snap('81-phone-money-lost');
-return [log.filter(x=>x.startsWith('POST')), out];
+const q = globalThis.t5, p = q.page;
+await q.go('/money'); await p.waitForTimeout(3000);
+await p.getByRole('button', { name: 'Get paid', exact: true }).click(); await p.waitForTimeout(5000);
+await q.snap('82-getpaid');
+return [(await p.locator('body').innerText()).slice(-1200), await kit.pressable(p).then(s=>s.slice(-600))];
