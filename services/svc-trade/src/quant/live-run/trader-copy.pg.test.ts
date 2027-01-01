@@ -5,6 +5,8 @@ import { compare, formatAmount, parseAmount as a, sub } from '@intafaced/ledger-
 import { subAccountTransferAssetOf, type VenueIntent } from '@intafaced/venue-contracts';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { COPY_HAS_IT } from '../../venue/account-use.js';
+import { switchesOf } from '../../venue/by-itself.js';
+import { SqlPreparedActionStore } from '../../venue/prepared-action-store.js';
 import { madeUpTrader, moment, signalWorld, type SignalWorld } from './signal-runs.testkit.js';
 import { exchangeOf, RunsJudge } from './runs-judge.testkit.js';
 import type { RunKey } from './signal-store.js';
@@ -194,6 +196,38 @@ describe('a run that follows a trader', () => {
     expect((await w.look(run.subAccount)).held).toEqual({ BTC: '0.06' });
     trader.holds('BTC', '0.05');
     expect((await looks(2, other)).held).toEqual({ BTC: '0.05' });
+  });
+
+  // Catches: a second part that is let through while the first one is on its way. The exchange still shows all of it, so both would be counted from that.
+  it('closes no part while another one is on its way and nothing shows it yet', async () => {
+    const { w, trader, looks, run } = await follows();
+    trader.holds('BTC', '0.09');
+    await looks();
+    trader.holds('BTC', '0.05');
+    const [reached, goesOn] = [moment(), moment()];
+    let closes = 0;
+    w.wire.submit = async ({ intent }, forward) => {
+      if (intent.kind !== 'place_order') return forward();
+      closes += 1;
+      if (closes === 1) {
+        reached.now();
+        await goesOn.is;
+      }
+      return forward();
+    };
+    w.wait(3_000);
+    const late = w.first.runs.tick();
+    await reached.is;
+    trader.holds('BTC', '0.06');
+    const other = w.process();
+    w.wait(3_000);
+    await other.runs.tick();
+    expect({ closes, held: (await w.look(run.subAccount)).held }).toEqual({ closes: 1, held: { BTC: '0.09' } });
+    goesOn.now();
+    await late;
+    expect((await w.look(run.subAccount)).held).toEqual({ BTC: '0.05' });
+    w.wire.submit = null;
+    expect((await looks(2, other)).held).toEqual({ BTC: '0.06' });
   });
 
   // Catches: a stop that went off since the look. No order of the copy says so, only the exchange does.
@@ -926,9 +960,27 @@ describe('a run that follows a trader', () => {
       formatAmount(before.equity),
     ]);
 
+    // Something else that trades by itself doesn't take its stops away either, and what it signed before the copy began goes out no more.
+    const actions = new SqlPreparedActionStore(db.sql);
+    const assistant = { sender: 'assistant', id: 'TEST' } as const;
+    const by = { ...assistant, stops: await actions.stopsOf(w.userId, switchesOf(assistant)) };
+    const businessKey = `test:itself:${randomUUID()}`;
+    const { prepared } = await w.first.door.prepare(w.person, {
+      owner: w.owner,
+      subAccount: run.subAccount,
+      signer: { role: 'owner', address: w.owner },
+      intent: cancel,
+      removesStop: true,
+    });
+    await actions.insertOnce(w.userId, businessKey, prepared, w.now());
+    await expect(actions.signOnce(w.userId, businessKey, await w.sign(prepared), w.now(), null, by)).rejects.toThrow(COPY_HAS_IT);
+    const again = () => actions.mayGoAgain({ userId: w.userId, businessKey, prepared }, w.now());
+    expect(await again()).toBe(false);
+
     await w.first.signals.stop((await w.first.live.find(run.userId, run.runId))!, 'user_stop', true);
     expect((await looks(2)).held).toEqual({});
     for (const what of ['money in', 'more leverage', 'more of it', 'less of it', 'money out']) await BY_HAND[what]!();
+    expect(await again()).toBe(true);
   });
 
   // Catches: a copy that goes on opening or closing without the permission of its person, or that ends because of it.

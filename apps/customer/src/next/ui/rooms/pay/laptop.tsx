@@ -18,7 +18,7 @@ import type { ScreenProps } from '../screen.ts';
 import { GoesOut, useDue } from './next.tsx';
 import { Lately, OpenOnes, useOpenOnes } from './open.tsx';
 import { usePrepared } from './prepared.ts';
-import { AtShop, Bill, CanSend, Examples, Line, People, Ways, type Begins } from './parts.tsx';
+import { AtShop, Bill, CanSend, Examples, Line, People, useHasCard, Ways, type Begins } from './parts.tsx';
 import '../../glass/money.css';
 import { Invoice } from './invoice.tsx';
 import './pay.css';
@@ -76,6 +76,20 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   });
   /** Nobody paid yet, and nobody paid them: the line in the middle of the room, and beside it what else it can do. */
   const fresh = !!pay && !!people && !people.length && !!between.all && !between.open.length && !between.all.done.length;
+  const card = useHasCard(),
+    ways = (
+      <Pane label="Also between people">
+        <Title>Also between people</Title>
+        <Ways
+          begins={begins}
+          bank={engine.bank}
+          invoice={(invoiceId) => {
+            end();
+            to('invoice/' + invoiceId);
+          }}
+        />
+      </Pane>
+    );
   return (
     <div className={`py${fresh ? ' fresh' : ''}`}>
       <div className="py-left">
@@ -127,19 +141,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
             <GoesOut due={due} opens={(one) => open(one, { k: 'paid', id: one })} />
           </Pane>
         ) : null}
-        {fresh ? (
-          <Pane label="Also between people">
-            <Title>Also between people</Title>
-            <Ways
-              begins={begins}
-              bank={engine.bank}
-              invoice={(invoiceId) => {
-                end();
-                to('invoice/' + invoiceId);
-              }}
-            />
-          </Pane>
-        ) : null}
+        {fresh && card ? ways : null}
       </div>
       {fresh ? null : pay ? (
         <Lately all={between.all} />
@@ -149,15 +151,18 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         </Pane>
       )}
       <div className="py-side">
-        <Pane className="py-shop-pane" label="At a shop">
-          <AtShop engine={engine} />
-        </Pane>
+        {card ? (
+          <Pane className="py-shop-pane" label="At a shop">
+            <AtShop engine={engine} />
+          </Pane>
+        ) : null}
         {pay && people && !people.length ? (
           <Pane label="How others pay you">
             <Title>How others pay you</Title>
             <MyCode says="Say it to them, or let them scan this." go={(page) => open('me', page)} />
           </Pane>
         ) : null}
+        {fresh && !card ? ways : null}
         {pay && !fresh ? (
           <Pane label="Also between people">
             <Title>Also between people</Title>
