@@ -1,1 +1,15 @@
-print('alive', t.page.url());
+const front = t.page; const form = t.page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
+const flat = (s) => s.replace(/\s+/g, ' ').slice(0, 900);
+print('fields', (await form.locator('input').evaluateAll((l) => l.map((e) => (e.getAttribute('aria-label') || e.closest('[data-label]')?.dataset.label || '?') + '=' + e.value))).join(' / '));
+// size from risk
+await form.getByRole('button', { name: /USDC/ }).first().click().catch((e) => print('unit', String(e).slice(0, 150)));
+await t.page.waitForTimeout(400);
+print('units', (await t.page.locator(':popover-open').allInnerTexts()).join(' // ').replace(/\n/g, ' '));
+await t.page.locator(':popover-open').getByText(/^Risk/).first().click().catch((e) => print('risk', String(e).slice(0, 150)));
+await t.page.waitForTimeout(300);
+await form.locator('input[type=text],input:not([type])').first().fill('50'); await t.page.waitForTimeout(500);
+print('before click', flat(await form.innerText()));
+const b = await t.page.locator('canvas').first().boundingBox();
+for (const fy of [0.72, 0.8]) { await t.page.mouse.move(b.x + b.width * 0.5, b.y + b.height * fy, { steps: 5 }); await t.page.waitForTimeout(500); await t.page.mouse.click(b.x + b.width * 0.5, b.y + b.height * fy); await t.page.waitForTimeout(900);
+print('after click', fy, (await form.locator('input').evaluateAll((l) => l.map((e) => (e.getAttribute('aria-label') || e.closest('[data-label]')?.dataset.label || '?') + '=' + e.value))).join(' / '), flat(await form.innerText())); }
+await t.snap('risk-click');
