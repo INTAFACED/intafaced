@@ -1,8 +1,17 @@
-await page.getByRole('button',{name:/^Allow stops/}).click(); await page.waitForTimeout(6000); await t.draws(60);
-await t.snap('s3-allowed');
-const h = page.getByRole('button',{name:/Hold to|Keep holding/}).first();
-if (await h.count()) { const bb = await h.boundingBox();
-await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up(); }
-await page.waitForTimeout(8000);
-await t.snap('s4-spread-running');
-return [await t.book(), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700)]
+globalThis.askAll = async (pg, tester, tag) => {
+  const out = [];
+  let i=0;
+  for (const q of ['can I walk away','what am I waiting for','am I safe']) {
+    await pg.keyboard.press('Escape'); await tester.draws(20);
+    await tester.ask(q); await tester.draws(60); await pg.waitForTimeout(3000);
+    await tester.snap(tag+'-'+(++i));
+    out.push(q+' => '+(await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,450));
+  }
+  await pg.keyboard.press('Escape');
+  return out;
+};
+await page.keyboard.press('Escape');
+await page.getByRole('button',{name:'Close'}).first().click({timeout:3000}).catch(()=>{});
+await t.go('/'); await t.draws(60);
+await t.snap('s5-home-spread');
+return [await askAll(page, t, 's6-running'), await t.book()]
