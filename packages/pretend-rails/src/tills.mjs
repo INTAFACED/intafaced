@@ -1,6 +1,6 @@
 /** The tills of people who sell here with this pretend bank. Each bill gets a shop code of its own, and only what stands in this book is paid. The shop
  * is told of rupiah and of nothing else: what its customer paid with is between them and whoever they pay from. */
-import { RUPIAH_PER_DOLLAR, writeShopCode } from './shops.mjs';
+import { RUPIAH_PER_DOLLAR, inCode, writeShopCode } from './shops.mjs';
 
 const MOST = 100;
 /** Of a bill from before shops named their town. */
@@ -20,9 +20,10 @@ export function tillBook(db) {
   add('till_shops', 'name');
   add('till_shops', 'city');
   add('till_bills', 'city');
+  add('till_bills', 'closed');
   const shopOf = db.prepare('SELECT n,name,city FROM till_shops WHERE owner=?');
   const billOf = db.prepare('SELECT b.code,b.minor,s.owner FROM till_bills b JOIN till_shops s ON s.n=b.shop WHERE b.bill=?');
-  const byCode = db.prepare('SELECT shop,name,city,minor FROM till_bills WHERE code=?');
+  const byCode = db.prepare('SELECT shop,name,city,minor,closed FROM till_bills WHERE code=?');
   return {
     /** A shop has one national number for good, whatever it is called later. */
     claim({ owner, name, city }) {
@@ -40,12 +41,11 @@ export function tillBook(db) {
       const shop = shopOf.get(owner);
       // A shop that hasn't joined takes nothing.
       if (!shop?.name) return null;
-      const said = 'Simulated ' + shop.name;
-      const code = writeShopCode({ id: idOf(shop.n), name: said, city: shop.city }, bill, minor);
+      const code = writeShopCode({ id: idOf(shop.n), name: inCode(shop.name), city: shop.city }, bill, minor);
       db.prepare('INSERT INTO till_bills(bill,shop,name,city,minor,code) VALUES(?,?,?,?,?,?)').run(
         bill,
         shop.n,
-        said,
+        shop.name,
         shop.city,
         minor,
         code,
@@ -57,7 +57,15 @@ export function tillBook(db) {
       const row = typeof code === 'string' ? byCode.get(code) : undefined;
       if (!row) return null;
       const shop = { name: row.name, city: row.city ?? CITY, tail: idOf(row.shop).slice(-4), country: 'ID', currency: 'IDR' };
-      return { token: 'till_' + row.shop, ...shop, minor: row.minor, once: true };
+      return { token: 'till_' + row.shop, ...shop, minor: row.minor, once: true, closed: row.closed !== null };
+    },
+    /** Calls a code off, unless it is paid already. `paidBy` says that of a code. */
+    close({ owner, bill }, paidBy) {
+      const row = isBill(bill) ? billOf.get(bill) : undefined;
+      if (row?.owner !== owner) return null;
+      if (paidBy(row.code)) return { state: 'paid' };
+      db.prepare("UPDATE till_bills SET closed='1' WHERE bill=?").run(bill);
+      return { state: 'closed' };
     },
     of(token) {
       const n = /^till_([1-9]\d{0,11})$/.exec(typeof token === 'string' ? token : '')?.[1];

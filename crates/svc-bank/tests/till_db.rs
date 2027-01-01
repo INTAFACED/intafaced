@@ -2,7 +2,7 @@
 //! Somebody sells something for rupiah: their bill, the code that is paid once, and the rupiah that they read of. The pretend partner runs for real.
 use crate::bank_orders_db::PretendBank;
 use crate::card_ops_kit::{
-    Answer, CUSTOMER, HOLDER, Kit, OTHER, call, call_as, principal_in, text, uuid,
+    Answer, CUSTOMER, HOLDER, Kit, OTHER, call, call_as, principal_in, principal_of, text, uuid,
 };
 use crate::shop_payments_db::{Pay, has, identity, open, pay, scan};
 use service_kit::json::Json;
@@ -66,7 +66,7 @@ fn one_bill_is_paid_once_and_its_shop_reads_rupiah_alone() {
     assert_eq!(open[0].get("arrivedMs"), Some(&Json::Null));
 
     let shop = scan(&k, HOLDER, &code);
-    assert_eq!(text(&shop, "name"), "Simulated Kopi Ubud");
+    assert_eq!(text(&shop, "name"), "Kopi Ubud");
     assert_eq!(text(&shop, "minor"), "45000");
     let first = uuid();
     let bill = Pay {
@@ -268,10 +268,28 @@ fn a_cashier_sells_for_the_shop_and_reaches_nothing_else() {
     let said = call_as(&k, elsewhere, "bankPay.tillSales", &Json::Null).ok();
     assert_eq!(said.get("shop"), Some(&Json::Null));
 
+    // Their page loads again, and the sign-in gets its next session: the shift goes on, and its link is known.
+    let reloaded = || {
+        let (phone, next) = (
+            "99999999-9999-4999-8999-999999999999",
+            "77777777-7777-4777-8777-777777777777",
+        );
+        call_as(
+            &k,
+            principal_of(OTHER, CUSTOMER, phone, next),
+            "bankPay.tillSales",
+            &Json::Null,
+        )
+        .ok()
+    };
+    assert_eq!(text(&reloaded(), "me"), "Made");
+    assert_eq!(text(&reloaded(), "link"), made);
+
     // Let go: out at once, and the PIN opens nothing any more.
     staff(&k, HOLDER, "bankPay.tillFire", &[("id", &made)]).ok();
     assert_ne!(till(&k, OTHER, &uuid(), "16000").0, 200);
     assert_eq!(day(&k, OTHER).get("shop"), Some(&Json::Null));
+    assert_eq!(reloaded().get("me"), Some(&Json::Null));
     let again = staff(
         &k,
         OTHER,
@@ -340,4 +358,53 @@ fn five_wrong_pins_rest_the_link_and_a_frozen_owner_stops_every_till() {
     assert_eq!(text(&day(&k, OTHER), "me"), "Wayan");
     call(&k, OTHER, CUSTOMER, "bankPay.tillLeave", &Json::Null).ok();
     assert_eq!(day(&k, OTHER).get("me"), Some(&Json::Null));
+}
+
+fn part(k: &Kit, id: &str, minor: &str, whole: (&str, &str)) -> Answer {
+    let of = Json::obj([("id", Json::str(whole.0)), ("minor", Json::str(whole.1))]);
+    let sale = [
+        ("id", Json::str(id)),
+        ("minor", Json::str(minor)),
+        ("what", Json::str("")),
+        ("split", of),
+    ];
+    call(k, HOLDER, CUSTOMER, "bankPay.till", &Json::obj(sale))
+}
+#[test]
+fn the_parts_of_a_bill_are_never_more_than_the_bill() {
+    let bank = PretendBank::start();
+    let Some(k) = open(&bank) else { return };
+    joins(&k, HOLDER, "Kopi Satu", "Ubud").ok();
+    let (split, first) = (uuid(), uuid());
+    let bill = (split.as_str(), "100000");
+    let sold = part(&k, &first, "60000", bill).ok();
+    // The same part again is the same one, and it isn't counted twice.
+    assert_eq!(part(&k, &first, "60000", bill).ok(), sold);
+    assert_eq!(text(sold.get("split").unwrap(), "minor"), "100000");
+    assert_eq!(
+        part(&k, &uuid(), "40001", bill).code(),
+        "bank.till_split_over"
+    );
+    // Nobody makes the bill bigger with a later part.
+    assert_ne!(part(&k, &uuid(), "1000", (&split, "900000")).0, 200);
+    // Called off, it counts no more, and nobody pays it.
+    assert_ne!(
+        staff(&k, OTHER, "bankPay.tillVoid", &[("id", &first)]).0,
+        200
+    );
+    for _ in 0..2 {
+        let off = staff(&k, HOLDER, "bankPay.tillVoid", &[("id", &first)]).ok();
+        assert_eq!(off.get("closed"), Some(&Json::Bool(true)));
+    }
+    let shop = scan(&k, HOLDER, &text(&sold, "code"));
+    assert_eq!(shop.get("closed"), Some(&Json::Bool(true)));
+    // Two at the same moment: one of them gets a code.
+    let codes: Vec<u16> = std::thread::scope(|s| {
+        let asks: Vec<_> = (0..2)
+            .map(|_| s.spawn(|| part(&k, &uuid(), "60000", bill).0))
+            .collect();
+        asks.into_iter().map(|one| one.join().unwrap()).collect()
+    });
+    assert_eq!(codes.iter().filter(|code| **code == 200).count(), 1);
+    part(&k, &uuid(), "40000", bill).ok();
 }

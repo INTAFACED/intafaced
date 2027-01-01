@@ -120,8 +120,8 @@ export type PayState =
   | 'back'
   | 'runs'
   | 'ended';
-/** `drop`: puts one away that was never signed (`cut`). `yes`: opens the review of paying it. `again`: `Pay.again`. `finish`: opens the review of the same payment, that was made on another device or kept back in a freeze. `no for good`: they can't ask this person again. */
-export type PayAct = 'yes' | 'no' | 'no for good' | 'remind' | 'take back' | 'stop' | 'again' | 'finish' | 'drop';
+/** `hurry`: the very same payment with a higher network fee, in the place of the one that waits, so only one of the two can arrive. `drop`: puts one away that was never signed (`cut`). `yes`: opens the review of paying it. `again`: `Pay.again`. `finish`: opens the review of the same payment, that was made on another device or kept back in a freeze. `no for good`: they can't ask this person again. */
+export type PayAct = 'yes' | 'no' | 'no for good' | 'remind' | 'take back' | 'stop' | 'again' | 'finish' | 'drop' | 'hurry';
 /** One thing between people, from the first second to the last. */
 export interface PayItem {
   id: string;
@@ -150,6 +150,8 @@ export interface PayItem {
    * to the network before that, and can still arrive.
    */
   waits: 'money' | 'service' | 'frozen' | 'left_before_freeze' | null;
+  /** The network's fee rose after it went out, so it lies there. `offered`: `hurry` helps. `asked`: they pressed, and it is being done. */
+  slow?: 'offered' | 'asked';
   /** It didn't go because their account was frozen, whatever became of it since. */
   heldBack?: true;
   /** Its amount is already kept in the wallet for it: what there is to pay with leaves it out, and paying this one needs nothing beside it. */

@@ -1221,6 +1221,8 @@ export function createPay(deps: PayDeps): Pay {
     };
     if (what === 'no' || what === 'no for good')
       return done(await sure(() => post(paymentSchema, `/v1/payments/${id}/decline`, { forGood: what === 'no for good' })), 'payments');
+    // Asked again after a lost answer it is the same ask: our service raises one payment in its own place, and never sends another.
+    if (what === 'hurry') return done(await sure(() => post(paymentSchema, `/v1/payments/${id}/hurry`)), 'payments');
     if (what === 'remind') return done(await post(paymentSchema, `/v1/payments/${id}/remind`), 'payments');
     if (what === 'take back' && x.kind !== 'link')
       return done(await sure(() => post(paymentSchema, `/v1/payments/${id}/withdraw`)), 'payments');
