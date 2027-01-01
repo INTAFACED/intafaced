@@ -1,5 +1,6 @@
+t = await home('phone'); page = t.page ?? page; print(JSON.stringify(page.viewportSize()));
 await t.go('/money'); await page.waitForTimeout(2000); await t.snap('p0-money');
-const w = page.getByRole('button',{name:/Withdraw/}); print('withdraw presses '+await w.count()); await w.first().click({timeout:5000}).catch((e)=>print(e.message.slice(0,100))); await page.waitForTimeout(1200);
+const w = page.getByRole('button',{name:/Withdraw/}); print('withdraw presses '+await w.count()); await page.getByRole('button',{name:'Withdraw',exact:true}).or(page.getByRole('button',{name:'Transfer from Trading'})).first().click({timeout:5000}).catch((e)=>print(e.message.slice(0,100))); await page.waitForTimeout(1200);
 const say = async (n) => print(n+' '+(await page.locator('.sh-body, .sheet').last().innerText({timeout:4000})).replace(/\n+/g,' | ').slice(0,420));
 await say('1'); await t.snap('p1-withdraw');
 await page.getByRole('button',{name:'An address',exact:true}).click({timeout:5000}); await page.waitForTimeout(1000); await say('2'); await t.snap('p2-address');
