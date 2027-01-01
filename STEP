@@ -1,29 +1,15 @@
-const me = kit.freshTester();
-const l = await kit.openTester({ size: 'laptop', shotName: (x) => `mine-laptop-${x}.webp` });
-await kit.signUp(l, me);
-await kit.getFunded(l);
-await kit.allowTrading(l);
-await l.go('/uc/account');
-const p = l.page;
-await p.getByRole('button', { name: /^Freeze everything/ }).click();
-await p.getByLabel(/^Your password/).last().fill(me.password);
-await p.getByRole('button', { name: /^Hold to freeze/ }).click({ delay: 2500 });
-await p.waitForURL(/\/login/, { timeout: 30000 });
-print('frozen, at', new URL(p.url()).pathname);
 for (const size of ['phone', 'laptop']) {
-  const t2 = size === 'phone' ? await kit.openTester({ size, shotName: (x) => `mine-phone-${x}.webp`, state: (await l.keep()).state, credentials: (await l.keep()).credentials }) : l;
-  const q = t2.page;
-  await q.goto(kit.PUBLIC ? kit.PUBLIC + '/login' : new URL('/login', p.url()).href);
-  await q.getByRole('button', { name: 'Password', exact: true }).click();
-  await q.getByLabel('Email, phone or handle', { exact: true }).fill(me.email);
-  await q.getByLabel('Password', { exact: true }).fill(me.password);
-  await q.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await q.waitForTimeout(3000);
-  if (await q.getByLabel('6-digit code').count()) print(size, 'asks for a code');
-  const go = q.getByRole('button', { name: 'Go on', exact: true });
-  await go.click({ timeout: 15000 }).catch(() => print(size, 'no Go on'));
-  await q.waitForTimeout(3000);
-  print(size, 'at', new URL(q.url()).pathname, (await q.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 250));
-  await t2.snap('in');
-  globalThis['m_' + size] = t2;
+  const t2 = globalThis['m_' + size], q = t2.page;
+  const box = q.getByRole('combobox').filter({ visible: true }).last();
+  if (size === 'laptop') await q.keyboard.press('Control+k');
+  else if (!(await box.isVisible().catch(() => false))) { await q.goto(new URL('/home', q.url()).href); await q.waitForTimeout(2500); }
+  await box.fill(''); await box.pressSequentially('buy sol $50');
+  await q.waitForTimeout(5000);
+  await t2.snap('asked');
+  const r = q.getByRole('button', { name: /^Review/ }).filter({ visible: true }).last();
+  print(size, 'Review', await r.count());
+  if (await r.count()) { await r.click({ timeout: 8000 }).catch((e) => print('click', String(e).slice(0, 200))); await q.waitForTimeout(5000); }
+  const text = (await q.locator('body').innerText()).replace(/\s+/g, ' ');
+  print(size, 'says frozen:', /Your account is frozen, so nothing new starts/.test(text), '| Allow trading buttons:', await q.getByRole('button', { name: /Allow trading/ }).filter({ visible: true }).count());
+  await t2.snap('review');
 }
