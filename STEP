@@ -1,14 +1,15 @@
-const pg = P.page;
-await P.ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: APP });
-await auth(P);
-await pg.evaluate(() => Object.keys(localStorage).filter((k) => /\.(main-key|main-key-shown|protected-draft|setup)$/.test(k)).forEach((k) => localStorage.removeItem(k)));
-await pg.goto(APP + '/uc/account?kept=protect'); await pg.waitForTimeout(8000);
-await pg.getByRole('button', { name: 'I lost my main key' }).last().click(); await pg.waitForTimeout(5000);
-await pg.getByRole('button', { name: 'Create new main key' }).last().click(); await pg.waitForTimeout(12000);
-await pg.getByRole('button', { name: 'Send my link' }).last().click(); await pg.waitForTimeout(2000);
-globalThis.rlink = (await pg.evaluate(() => navigator.clipboard.readText())).match(/https:\/\/\S+/)?.[0];
-await t.page.goto(APP + '/uc/account?kept=protect'); await t.page.waitForTimeout(8000);
-await t.page.getByRole('button', { name: 'I lost my main key' }).last().click(); await t.page.waitForTimeout(6000);
-await t.snap('laptop-lost-open');
-await P.snap('lost-sent');
-return { have: !!rlink, phone: (await sheet(P, 'I lost my main key\n')).slice(0, 500), laptop: (await sheet(t, 'Your account\n')).slice(0, 400) };
+const out = {};
+for (const k of ['A', 'B']) {
+  const x = F[k]; await x.page.goto(rlink); await x.page.waitForTimeout(9000);
+  const n = x.page.getByPlaceholder('Name them');
+  if (await n.count()) { await n.last().fill('Owner one'); await x.page.getByRole('button', { name: /^(Save|I help them)$/ }).last().click(); await x.page.waitForTimeout(6000); }
+  await x.page.getByText('I called, and the letters match').last().click(); await x.page.waitForTimeout(1500);
+  if (k === 'A') await x.snap('friend-before');
+  await hold(x, /^Hold to sign/); await x.page.waitForTimeout(16000);
+  await x.snap('friend-signed');
+  out[k] = (await sheet(x, 'A friend asks you\n')).slice(0, 500);
+}
+await P.page.waitForTimeout(3000);
+out.owner = (await sheet(P, 'I lost my main key\n')).slice(0, 600);
+out.btns = (await P.page.getByRole('button').filter({ visible: true }).allInnerTexts()).slice(-4);
+return out;
