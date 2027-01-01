@@ -1,7 +1,1 @@
-const look = async (w)=> print(w+': '+kit.bookLine(await kit.venueBook(user)));
-const P=page; const inp=P.getByRole('combobox',{name:'Search, trade or do anything'});
-await P.keyboard.press('Escape'); await P.keyboard.press('Control+k'); await P.waitForTimeout(500); await inp.fill('daily loss limit 10'); await P.waitForTimeout(1500); await P.keyboard.press('Enter'); await P.waitForTimeout(2000);
-print((await P.locator('dialog[open]').last().innerText().catch(()=>'?')).replace(/\n+/g,' | ').slice(0,300)); await P.keyboard.press('Enter'); await P.waitForTimeout(3000); await t.snap('e1');
-print((await P.locator('dialog[open]').last().innerText().catch(()=>'closed')).replace(/\n+/g,' | ').slice(0,300));
-await look('limit set'); await kit.price('BTC',59700); for (let i=0;i<6;i++){ await P.waitForTimeout(5000); await look((i+1)*5+'s'); }
-await t.snap('e2');
+print(JSON.stringify(await kit.phone()).slice(0,2500));
