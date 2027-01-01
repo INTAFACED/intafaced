@@ -1,5 +1,5 @@
 const ph = await open('phone'); t = ph; const p=ph.page;
-await p.getByRole('button',{name:'Close this page'}).click(); await p.waitForTimeout(1500);
+await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(8000);
 await p.getByRole('button',{name:'Pay',exact:true}).first().click(); await p.waitForTimeout(3000);
 await ph.snap('g-ph-paysheet');
 const a=(await p.locator('body').innerText()).slice(-700);
