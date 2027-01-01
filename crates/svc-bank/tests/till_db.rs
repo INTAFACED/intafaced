@@ -66,7 +66,7 @@ fn one_bill_is_paid_once_and_its_shop_reads_rupiah_alone() {
     assert_eq!(open[0].get("arrivedMs"), Some(&Json::Null));
 
     let shop = scan(&k, HOLDER, &code);
-    assert_eq!(text(&shop, "name"), "Simulated Kopi Ubud");
+    assert_eq!(text(&shop, "name"), "Kopi Ubud");
     assert_eq!(text(&shop, "minor"), "45000");
     let first = uuid();
     let bill = Pay {
