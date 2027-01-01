@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { typedRupiah, wholeRupiah } from '../base/rupiah.ts';
+import { rupiah, typedRupiah, wholeRupiah } from '../base/rupiah.ts';
 import { bookFile } from '../live/rooms/shop/file.ts';
 import type { Plug } from '../plug.ts';
 import type { Book, DrawerDay, Guests, ShopDay, ShopPart, ShopSale } from '../plug/rooms/shop.ts';
@@ -83,6 +83,11 @@ it('says what the shop’s service words itself, with its sums in Indonesian', (
     .filter((one) => INDONESIAN.heard(one) === one);
   expect(left.filter((one) => !/cent|drawer first\.$|is open already|^This shift is over|^This PIN and link/.test(one))).toEqual([]);
   expect(INDONESIAN.heard('Only Rp 1,250,000 of this sale can still go back.')).toBe('Sisa yang bisa di-refund hanya Rp 1.250.000.');
+});
+it('a day on which more went back than came in is minus thousands, and no minus five', () => {
+  const shown = INDONESIAN.rupiah(rupiah('-1250000'));
+  expect(shown).toBe('Rp −1.250.000');
+  expect(INDONESIAN.rupiah(rupiah('-5000'))).toBe('Rp −5.000');
 });
 it('what the shop says is never said a second time by the words around it', () => {
   expect(Object.values(ALL).filter((one) => said(one.replace(/\{\w+\}/g, 'Rp 45.000')) !== one.replace(/\{\w+\}/g, 'Rp 45.000'))).toEqual(

@@ -391,7 +391,7 @@ const ALL: Readonly<Record<string, string | undefined>> = { ...SHARED, ...AROUND
       test: new RegExp(`^${english.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\w+\}/g, '(.+)')}$`, 'u'),
     }));
 /** "Rp 45,000" is "Rp 45.000": a dot stands between thousands there, and a comma before cents, which no rupiah has. */
-const inRupiah = (shown: string): string => shown.replace(/Rp [\d,]+/g, (sum) => sum.replaceAll(',', '.'));
+const inRupiah = (shown: string): string => shown.replace(/Rp −?[\d,]+/g, (sum) => sum.replaceAll(',', '.'));
 
 /** What the service words itself comes as a whole sentence, with its sum in it. */
 function heard(words: string): string | undefined {

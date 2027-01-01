@@ -6,6 +6,8 @@ export default {
   Home: 'Beranda',
   Money: 'Saldo',
   Back: 'Kembali',
+  '← Back': '← Kembali',
+  '← Home': '← Beranda',
   Close: 'Tutup',
   'Try again': 'Coba lagi',
   'Opening…': 'Membuka…',
