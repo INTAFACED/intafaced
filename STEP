@@ -1,13 +1,19 @@
-t = await home('laptop'); page = t.page;
-print(page.url(), JSON.stringify(await page.evaluate(() => [innerWidth, innerHeight])));
-print(await t.long('BTC', 1000, { stop: 2 }).catch((e) => 'long: ' + e.message));
-await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(4000);
-print(await page.evaluate(() => {
+t = await home('laptop'); page = t.page; await page.setViewportSize({ width: 1710, height: 980 });
+const px = await page.evaluate(() => Math.round(Number(window.__s?.quote?.mark || 47400)));
+print(px, await t.long('BTC', 1000, { stop: String(Math.round(px * 0.98)) }).then(() => 'ok').catch((e) => 'long: ' + e.message.slice(0, 200)));
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(3000);
+const menu = async (word) => { await page.getByRole('button', { name: 'Indicators and comparisons' }).first().click(); await page.waitForTimeout(300); const f = page.getByLabel('Find an indicator or a market').filter({ visible: true }).first(); await f.fill(word); await page.waitForTimeout(300); await f.press('Enter'); await page.waitForTimeout(300); await page.keyboard.press('Escape'); await page.waitForTimeout(200); };
+await page.getByRole('button', { name: /How many charts/ }).click(); await page.waitForTimeout(300); await page.locator(':popover-open').getByText('3', { exact: true }).first().click(); await page.waitForTimeout(900); await page.keyboard.press('Escape');
+await menu('ema(close, 20) - ema(close, 50)'); await menu('vwap'); await page.waitForTimeout(800);
+const get = () => page.evaluate(() => {
   const c = document.querySelector('canvas[aria-label^="BTC chart"]'); const k = Object.keys(c).find(k => k.startsWith('__reactFiber'));
   let f = c[k], found = null, seen = new Set();
   const look = (o, d) => { if (!o || typeof o !== 'object' || seen.has(o) || d > 4 || o instanceof Node) return; seen.add(o); if ('ruler' in o && 'manual' in o) { found = o; return; } for (const x of Object.values(o)) { if (found) return; look(x, d + 1); } };
   for (let i = 0; f && i < 8 && !found; i++, f = f.return) { let h = f.memoizedState; while (h && typeof h === 'object' && !found) { look(h.memoizedState, 0); h = h.next; } }
-  if (!found) return 'not found';
-  window.__s = found; return JSON.stringify({ keys: Object.keys(found).length, range: found.range, h: found.h, labels: found.labels.map(l => [l.kind, l.value, l.y, l.at]) });
-}));
-print(await t.snap('desk'));
+  window.__s = found; const s = found, r = c.getBoundingClientRect();
+  s.__log = []; const open = s.open.bind(s); s.open = (y) => { const b = { y, manual: s.manual, range: s.range, from: s.drag.from, dy: y - s.drag.y, yFrom: s.yAt(Number(s.drag.from)), to: s.drag.to }; open(y); b.after = s.manual; s.__log.push(b); };
+  return { box: [r.x, r.y, r.width, r.height], h: s.h, top: s.top, bottom: s.bottom, range: s.range, labels: s.labels.map(l => [l.kind, l.value, l.y, l.at, l.left, l.right]) };
+});
+const g = await get(); print(JSON.stringify(g));
+const s = g.labels.find((l) => l[0] === 'stop'); const size = g.box[3] / g.h, x = g.box[0] + (s[4] + s[5]) / 2 * size, y = g.box[1] + s[3] * size;
+for (const by of [-8, 5]) { await page.mouse.move(x, y, { steps: 2 }); await page.mouse.down(); await page.mouse.move(x, y + by, { steps: 6 }); await page.waitForTimeout(300); await t.snap('pull' + by); print(by, JSON.stringify(await page.evaluate(() => { const s = window.__s, o = { log: s.__log, to: s.drag?.to, range: s.range, manual: s.manual }; s.__log = []; return o; }))); await page.mouse.up(); await page.waitForTimeout(700); for (let i = 0; i < 2; i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(150); } }
