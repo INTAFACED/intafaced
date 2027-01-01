@@ -1,9 +1,8 @@
 const o={};
-const money = async()=> JSON.stringify(await kit.venueMoney(t.user), (k,v)=>typeof v==='bigint'?String(v):v).slice(0,200);
-const size = page.getByRole('textbox',{name:/^Size/}).first();
-const avail = async()=> (await page.locator('body').innerText()).match(/Available\n\$[\d,.]+/g);
+const size = page.getByRole('textbox',{name:/Size/}).first();
+const avail = async()=> (await page.locator('body').innerText()).match(/Available\s+\$[\d,.]+/g);
+o.n = await page.getByRole('textbox',{name:/Size/}).count();
 o.max=[];
-for (const n of ['10%','25%','50%','Max']) { try { await page.getByRole('button',{name:n}).first().click({timeout:5000}); await page.waitForTimeout(800); o.max.push([n, await size.inputValue(), await avail()]); } catch(e){ o.max.push([n,e.message.slice(0,200)]); } }
-o.money = await money();
+for (const n of ['10%','25%','50%','Max']) { try { await page.getByRole('button',{name:n,exact:true}).first().click({timeout:5000}); await page.waitForTimeout(800); o.max.push([n, await size.inputValue(), await avail()]); } catch(e){ o.max.push([n,e.message.slice(0,200)]); } }
 await t.snap('d-max');
 return o;
