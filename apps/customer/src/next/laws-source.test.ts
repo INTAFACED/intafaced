@@ -10488,6 +10488,19 @@ ui/lab/alone/parts.tsx
   since ## → noBetter#0:inAll
   …If it does, you can bring it back here. If it does, you can  → arrives
   …of → of
+ui/lab/alone/state.ts
+  .each → asRun.each | each
+  .free → free
+  .least → minValue
+  .mostEach → mostEach
+  .words → noBetter#0:amount
+  =asked → last ×2
+  =free → free
+  =goes → sub#0:money | sub#1:asked
+  =leaves → withdrawable
+  =part → alone
+  =rules → rest
+  =told → spend.trading
 ui/lab/alone/words.ts
   # a trade, and its test → pct·2 | mine
   # can go to it now. Your o → cut#0:leaves
@@ -13993,7 +14006,8 @@ ui/glass/sums.tsx → 6 | 5
 ui/glass/tiles.tsx → 12 | 9
 ui/glass/way-back.ts → 5 | 0
 ui/glass/would.ts → 4 | 0
-ui/lab/alone/parts.tsx → 13 | 27
+ui/lab/alone/parts.tsx → 18 | 27
+ui/lab/alone/state.ts → 19 | 3
 ui/lab/alone/words.ts → 15 | 11
 ui/lab/index.tsx → 6 | 2
 ui/lab/parts.tsx → 6 | 14
