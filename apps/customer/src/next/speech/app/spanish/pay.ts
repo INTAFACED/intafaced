@@ -25,6 +25,9 @@ export default {
   'Borrowing…': 'Pidiendo…',
   'No connection. Nothing was sent. Try again once you’re back online.':
     'Sin conexión. No se envió nada. Inténtalo de nuevo cuando vuelvas a tener conexión.',
+  'Check the account, name, amount and date. No new transfer was started.':
+    'Comprueba la cuenta, el nombre, el importe y la fecha. No se inició ninguna transferencia nueva.',
+  'The bank refused this payment. Nothing was sent.': 'El banco rechazó este pago. No se envió nada.',
   'The bank couldn’t be reached. Nothing was sent. Try again.': 'No se pudo contactar con el banco. No se envió nada. Inténtalo de nuevo.',
   'Hold to borrow': 'Mantén pulsado para pedir',
   'Hold to borrow {brief}': 'Mantén pulsado para pedir {brief}',
