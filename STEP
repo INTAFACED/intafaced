@@ -1,3 +1,5 @@
-await page.waitForTimeout(290000);
-await t.snap('m-spread-late');
-return { msgs: kit.phone().slice(n1).map(m=>[m.kind,m.title, m.body.replace(/^TEST[^.]*\. /,''), m.quiet?.body]) }
+const now = await page.evaluate(()=>new Date().toISOString());
+globalThis.n2 = kit.phone().length;
+await kit.price('ETH', 2400); await kit.price('BTC', 57000);
+await page.waitForTimeout(8000);
+return { now, early: kit.phone().slice(n2).map(m=>[m.kind, m.title, m.body.replace(/^TEST[^.]*\. /,'').slice(0,140)]) }
