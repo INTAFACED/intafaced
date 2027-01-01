@@ -140,6 +140,58 @@ test.each([
   expect(at.textContent).toContain(words);
   isSpanish(what);
 });
+// Catches: a customer who reads "edge.upstream_unavailable" while a new version comes in, and a page that stays there or pays by itself.
+test.each(['es', 'en'] as const)('says in plain words that it can’t be reached, opens by itself, and sends nothing: %s', async (speaks) => {
+  await open(page());
+  await act(async () => root.unmount());
+  at.remove();
+  choose(speaks);
+  const calls: string[] = [];
+  let away = true;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string, { method }: { method: string }) => {
+      calls.push(`${method} ${path}`);
+      return away
+        ? new Response(JSON.stringify({ error: 'This is not available right now.', code: 'edge.upstream_unavailable', sent: false }), {
+            status: 502,
+          })
+        : new Response(JSON.stringify(page()));
+    }),
+  );
+  at = document.body.appendChild(document.createElement('div'));
+  root = createRoot(at);
+  await act(async () => root.render(<PayPage />));
+  const says = (words: string): Promise<void> =>
+    vi.waitFor(
+      async () => {
+        await act(async () => undefined);
+        expect(at.textContent).toContain(words);
+      },
+      { timeout: 20_000 },
+    );
+  await says(speaks === 'es' ? 'Si ya pagaste, no pagues de nuevo.' : 'If you have paid already, don’t pay again.');
+  expect(at.textContent).not.toMatch(/edge\.|upstream/);
+  if (speaks === 'es') isSpanish('away');
+  away = false;
+  // The page looks again as soon as somebody does, and by itself every few seconds.
+  await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+  await says(speaks === 'es' ? 'Cómo querés pagar' : 'Payment method');
+  expect(calls.filter((call) => !call.startsWith('GET '))).toEqual([]);
+});
+// Catches: a customer who comes back by the public link, and a stranger who reads there what became of somebody else's purchase.
+test('leads whoever paid to their receipt, and tells nobody who only has the link what was given back', async () => {
+  await open(page({ shut: 'paid' }));
+  expect(at.textContent).toContain('Ya está pagado');
+  expect(at.textContent).not.toContain('devueltos');
+  expect(vi.mocked(fetch).mock.calls.every(([path]) => !String(path).includes('/buys/'))).toBe(true);
+  const assign = vi.spyOn(location, 'assign').mockImplementation(() => undefined);
+  await act(async () =>
+    [...at.querySelectorAll('button')].find((one) => one.textContent?.includes('Verlo en tu cuenta de INTAFACED'))!.click(),
+  );
+  expect(assign.mock.calls).toEqual([[`/my/till/pay/${CODE}`]]);
+  assign.mockRestore();
+});
 test('names dollars and the whole price, and a button that says the same', async () => {
   await open(page());
   expect(at.textContent).toContain('US$\u00a01.730,50');
