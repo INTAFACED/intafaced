@@ -34,6 +34,8 @@ export interface DayOptions {
   /** So many days in a row, each with `steps` of its own. In the evening nothing goes wrong, and the night is a day long. */
   readonly nights?: number;
   readonly evening?: (one: NetworkEvening) => void;
+  /** One of the scenes of a part, in place of the random steps. Nothing goes wrong in it but what it does itself. */
+  readonly scene?: string | undefined;
 }
 /** What the network holds in one evening, in millionths of a dollar. */
 export interface NetworkEvening {
@@ -81,7 +83,8 @@ const MIXES: Readonly<Record<'calm' | 'ordinary' | 'rare', Omit<ProviderOptions,
 export const playDay = (options: DayOptions): Promise<Day> => by(options.clock, () => play(options));
 async function play(options: DayOptions): Promise<Day> {
   const began = performance.now();
-  const { seed, steps, clock } = options;
+  const { seed, clock, scene } = options;
+  const steps = scene === undefined ? options.steps : 0;
   const dice = new Dice(`day ${seed}`);
   const world = new World({ chainId: 84532, speed: 'brisk', seed, start: Math.floor(clock.now / 1000) });
   world.onTime = (ms) => clock.reaches(ms);
@@ -117,7 +120,8 @@ async function play(options: DayOptions): Promise<Day> {
   };
   book.power = (): { on: boolean; starts: number } => power('svc-money');
 
-  const kind = options.network === undefined || options.network === 'any' ? dice.one(['calm', 'ordinary'] as const) : options.network;
+  const { network: how = 'any' } = options;
+  const kind = scene !== undefined ? 'calm' : how === 'any' ? dice.one(['calm', 'ordinary'] as const) : how;
   const providers: Provider[] = [];
   const stations: Station[] = [];
   const heads: number[] = [];
@@ -131,7 +135,7 @@ async function play(options: DayOptions): Promise<Day> {
   for (const { kind: part } of options.parts) services.set(part.service, `http://127.0.0.1:${await freePort()}`);
   for (const { kind: part, folder: home, database } of [...options.parts].sort((a, b) => asksOf(a) - asksOf(b))) {
     const own: Station[] = [];
-    for (let left = dice.chance(0.3) ? 2 : 1; left > 0; left--) {
+    for (let left = scene === undefined && dice.chance(0.3) ? 2 : 1; left > 0; left--) {
       const i = stations.length;
       const first = own.length === 0 ? services.get(part.service) : undefined;
       const url = first ?? `http://127.0.0.1:${await freePort()}`;
@@ -271,7 +275,17 @@ async function play(options: DayOptions): Promise<Day> {
     await world.blocks(16);
     await Promise.all(stations.map((s) => s.start()));
     book.live?.('the service runs');
-    await everyPart((part) => part.begins());
+    if (scene === undefined) await everyPart((part) => part.begins());
+    else {
+      const plays = parts.flatMap((part) => part.scenes?.[scene] ?? []);
+      if (plays.length !== 1) throw new Error(`${plays.length} parts of this day have a scene called ${scene}`);
+      for (const part of parts) part.front.faults = false;
+      // The others begin as on any day: whoever keeps the promises says nothing before every part has told it of its own.
+      for (const part of parts) if (part.scenes?.[scene] === undefined) await part.begins();
+      for (const play of plays) await play();
+      await everyPart((part) => part.looks());
+      book.look();
+    }
     const step = async (i: number): Promise<void> => {
       book.step = i;
       book.live?.(`step ${i}`);
