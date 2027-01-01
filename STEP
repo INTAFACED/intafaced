@@ -1,1 +1,1 @@
-print(1)
+await at2(page,'/follow',2000); await page.getByRole('button',{name:/^0x5fc0/}).first().click(); await kit.wait(2500); print((await sq(page,5000)).match(/Copying this trader.{0,420}/)?.[0]);
