@@ -36,6 +36,8 @@ mod guard_grid;
 mod input_parity;
 #[path = "many_people_db.rs"]
 mod many_people_db;
+#[path = "new_guests_db.rs"]
+mod new_guests_db;
 #[path = "ops_approval_golden.rs"]
 mod ops_approval_golden;
 #[path = "ops_desk_db.rs"]

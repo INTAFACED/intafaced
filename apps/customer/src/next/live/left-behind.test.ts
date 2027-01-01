@@ -33,6 +33,8 @@ const GOES = [
   'from-wallet-halts',
   'lab-going',
   'last-risk',
+  // Which lost trades they played again.
+  'lived-again',
   'pay-links',
   'pay-made',
   'pay-waits',

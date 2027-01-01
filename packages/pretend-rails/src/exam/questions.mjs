@@ -81,6 +81,8 @@ export function sitting({ ask, hands }, before = new Set()) {
     code ??= (await ask({ op: 'shops' })).codes.find((one) => one.minor === null)?.code;
     const shop = await ask({ op: 'shop', code });
     must(shop.match === 'exact', 'its own shop isn’t found');
+    // Two shops can have one name. Without its national number a sticker put over a till can't be told from the till's own.
+    must(/^\S{4,32}$/.test(shop.number ?? ''), 'it doesn’t say which national number the shop has');
     const { enough: _, perDollar: __, ...price } = await ask({ op: 'quote', token: shop.token, minor: String(minor) });
     const ref = randomUUID();
     const before = await ask({ op: 'lookup', ref });

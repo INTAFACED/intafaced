@@ -420,9 +420,7 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
       ? seat === null || seat.state === 'in'
         ? bought.kind === 'member'
           ? 'Membership active'
-          : first?.final
-            ? 'Paid'
-            : 'Payment confirming'
+          : 'Paid'
         : seatSays[seat.state]
       : bought.state === 'door'
         ? 'Join the group'
@@ -439,7 +437,9 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
               : bought.state === 'going'
                 ? lacks
                   ? 'Insufficient funds'
-                  : 'Sending payment'
+                  : first?.undone
+                    ? 'Not paid yet'
+                    : 'Sending payment'
                 : 'Status can’t be read right now';
   return (
     <>

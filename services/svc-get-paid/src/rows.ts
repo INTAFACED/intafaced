@@ -110,6 +110,8 @@ export interface PaymentRow {
   readonly seen_block: bigint | null;
   readonly seen_block_hash: Hex | null;
   readonly outcome: 'paid' | 'stopped' | 'missed' | null;
+  /** When the network took it back, after it had been in a block. Null: never, or it is in one again. */
+  readonly undone_at: Date | null;
   /** The network's time when it last said that nobody had used this one. Null: it wasn't read yet. */
   readonly unused_at: bigint | null;
   readonly sent_at: Date | null;
@@ -166,6 +168,8 @@ export const isIn = (p: Pick<PaymentRow, 'outcome' | 'seen'>): boolean => p.outc
 export const isStray = (p: PaymentRow): boolean => p.kind === 'pay' && isIn(p) && !isSaid(p);
 /** It came, and it bought something. */
 export const isSold = (p: PaymentRow): boolean => isIn(p) && isSaid(p);
+/** It had come, and the network took it back: whoever was told that it is paid has to hear that it isn't. */
+export const isUndone = (p: PaymentRow): boolean => p.undone_at !== null && !isIn(p) && isSaid(p);
 /** Why something isn't sent, where that is ours or the network's. Whatever else stands there is up to whoever pays. */
 const OURS: ReadonlySet<string | null> = new Set([null, 'network', 'unasked']);
 /** It is certain that this money never moves. */

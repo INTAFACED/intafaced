@@ -965,9 +965,6 @@ live/lasts.ts
   =answer → crossAvailable
   =stop → stop ×2
   count() → done | stop
-live/left-behind.ts
-  =later → min#1:NEEDED_MS
-  =next → min#0:next | min#1:since
 live/lines/day.ts
   # with no daily limit. → today
   , past the # limit you set. Closing s → most
@@ -5082,6 +5079,7 @@ ui/columns/holds.tsx
 ui/columns/home.tsx
   # ### targets from, # of it# .at → trigger
   # ### targets from, # of it# .near → trigger
+  # of → filled
   # you own, ## stop loss partial stop loss .at → stop.trigger | stop
   # you own, ## stop loss partial stop loss .near → stop.trigger | stop
   , # of it → size
@@ -5089,7 +5087,7 @@ ui/columns/home.tsx
   .bought → amount
   .came → arrives
   .coin → size
-  .name → on.says
+  .name → size | on.says
   .near → price
   .price → did.price | did
   .width → max·1 | max#1:b
@@ -5121,11 +5119,9 @@ ui/columns/home.tsx
   Made() listed#1 → amount
   Money arrives Money lands .brings → arrives
   Pays ## .brings → neg#0:amount
-  TWAP · # of → filled
   Your idea’s # ## .at → stop
   Your idea’s # ## .brings → neg#0:stop.loss | neg#0:stop
   Your idea’s # ## .near → stop
-  of # → size
   shareText() tenthsText#2 → whole
   soon() known#0 → waits
   soon() sort#0 → near ×2
@@ -9391,7 +9387,7 @@ ui/glass/stage-told.ts
   .fee → fee
   .lines → plug | a | week | month
   .most → nearest#0:most
-  =all → amount | value ×3 | max#0:from | max#1:from | to ×3 | result ×2 | add#0:change | add#0:trade | add#1:coins | add#1:change
+  =all → value ×5 | amount | result ×2 | to ×2 | add#0:change | add#0:trade | add#1:coins | add#1:change
   =at → mul·half-up | mul#0:mark | add#1:move
   =away → daily.away
   =booked → booked
@@ -9437,6 +9433,7 @@ ui/glass/stage-told.ts
   =open → profit ×2
   =other → plain#0:words | fee
   =out → value | from | to
+  =over → max#0:from | max#1:from | to
   =own → sub#0:coins | sub#1:bought
   =paid → fees
   =partial → value ×2
@@ -11538,11 +11535,11 @@ ui/rooms/get-paid/buying.tsx
   …one-time , to → amount
   …one-time . Includes # on #.# the group → amount
 ui/rooms/get-paid/kit.tsx
+  # · refunded## · # refunded## · sent without a purchase# → amount
   .run → done
   =gone → left
   of=<Letter → from
   …# · refunded## · # refunded## · sent without a purchase# → from
-  …confirming → amount
 ui/rooms/get-paid/offer.tsx
   # Nobody is charged meanwh → says
   Change() useState#0 → amount
@@ -11649,6 +11646,7 @@ ui/rooms/pay/shop-pay.tsx
   is known here by the number ending in → usual
   left Spending, # of it for us. → ours
   onChange=Amount in rupiah → target.value | target
+  onChange=Tip in rupiah → target.value | target
   onClick=<button → leaves
   …Hide code Show code to scan → about
 ui/rooms/pay/state.ts
@@ -11726,9 +11724,6 @@ ui/rooms/savings/words.ts
   earned() cash#0 → neg#0:of | noBetter#0:of
   nextSays() cash#0 → amount
   nextSays() parse#0 → from
-ui/rooms/shop/arrivals.ts
-  () → here ×2 | add#0:id | last ×2 | add#0:receipt
-  =live → last ×3
 ui/rooms/shop/book.tsx
   =diff → ours | theirs
   =refund → ours | theirs
@@ -11739,23 +11734,12 @@ ui/rooms/shop/book.tsx
 ui/rooms/shop/shop.tsx
   # given back → refunded
   =asked → closed
-  =sound → lost
   =sure → lost
   Back to the bill · → sub#0:minor | sub#1:paid
   Newest today Today , by you → sub#0:came | sub#1:back
   onChange=<input → target.value ×3 | target ×3
   onChange=Amount in rupiah → target.value | target
   received# given back# cancelled not paid yet → by
-  sell=<Form → sell
-  sell=<SplitBill → sell
-ui/rooms/shop/split.tsx
-  .left → sub#0:minor
-  =parts → closed
-  onChange=This part in rupiah → target.value | target
-  paid · # open → sub#0:minor | sub#1:paid
-ui/rooms/till-sound.tsx
-  ring() → frequency.value | gain ×3
-  useTillSound() useState#0 → value
 ui/rooms/till/counter.tsx
   =amount → typed
   Show code for# → amount
@@ -11777,6 +11761,7 @@ ui/rooms/till/sale.tsx
   =asking → lost
   =came → amount
   =cents → plain#0:amount
+  =gone → value
   =lies → amount
   =off → short
   =offered → amount ×2
@@ -11793,9 +11778,23 @@ ui/rooms/till/sale.tsx
   Seller() → value
   Spending has Your wallet has → noBetter#0:amount
   amount=<Ticket → amount ×2
+  …: not paid. → amount
   …back in Spending back in your wallet returned → back
   …going back → backComing
   …more is coming in for this sale. → amount
+ui/rooms/till/today.tsx
+   be missing here. more came that isn’t a sale. Give it back. → amount
+  # given back → back
+  .kept → sub#0:took | sub#1:returned
+  =day → value
+  =owed → add#1:left
+  =returned → add#0:back | add#1:backComing
+  =took → amount
+  Newest today Today → kept
+  not paid, the network took it back → amount
+  taken, # given back → returned
+  · # taken, → took
+  …more came that isn’t a sale. Give it back. → owed
 ui/safe/picture.tsx
   .insetInlineStart → from
   .price → market | price
@@ -11965,6 +11964,35 @@ ui/you/form.tsx
   Prove() useOn#1 → value
   press=<Press → next.to | to
   …Change password Try again One moment… One moment… One mo → takes
+ui/you/kept/hand-over.tsx
+  , the one your new phone shows now. It counts after → waits
+  =asked → to
+  The account goes to the main key → to
+  …Now open “Protected money” on your new phone and take it ove → address
+ui/you/kept/helping.tsx
+  From # it can take the account → next.from
+  Their account → account
+  You can ask for the account from → from
+  onChange=What you call them → target.value | target
+  …you help, and you are the heir you are the heir you help on  → address
+ui/you/kept/index.tsx
+  .need → need
+  =here → here
+  =why → here
+  waits=<Ends → waits
+  waits=<NotCovered → waits
+ui/you/kept/main-key.tsx
+  , and # asks to take it over → key
+  . The account opens for your new one, #. If your device offers m → key
+  . This account listens to # → owner
+  That is another main key, #. This account listens to → key
+  The main key # is here, and no protecte → key
+  The main key # is here. What it belongs → key
+  With the main key # you asked your friends t → key
+  Your new main key → address
+  foundWords() short#0 → address
+  main key, #. The account opens for y → key
+  quiet=<Press → from
 ui/you/kept/money.tsx
   # can take it over until → key
   # is to have it → key
@@ -11993,6 +12021,62 @@ ui/you/kept/money.tsx
   onChange=Which coin → target.value | target
   waits=<NotCovered → waits
   …Not everything about this account could be read, so a coin o → inside
+ui/you/kept/order.tsx
+  =send → result | waits
+  Account → at
+  It counts after #. Until then you can stop → waits
+  The network takes at most → fee.amount | fee ×2
+  You can take it after #. One press of theirs unt → waits
+  Your new key can take the account after #. → waits
+  gives your main key up to # → gift.amount
+ui/you/kept/rescue.tsx
+  # a day can leave → byMainKey.aDay
+  # a day is the most, and w → byMainKey.aDay
+  # more → needed ×2
+  # of your → needed ×2
+  # of → needed
+  , theirs from → against.from | against
+  , unless # friends have signed befo → needed
+  , unless # friends sign for your ne → needed
+  .length → needed ×2 | round#0:waits
+  .opens → from
+  .waits → waits
+  =days → max·1 | round#0:waits
+  =first → from
+  =needed → need
+  =pastOf → max·0 | max#1:waits
+  =sum → of
+  Circle() short#0 → address
+  First # friends sign, → needed
+  Friends of yours named the key #, and it isn’t one we kno → against.key | against
+  From # it can take the account → against.from | against
+  Hand it in now. From then on nothing leaves for → waits
+  It still pays, up to # a day, until your friend → byMainKey.aDay
+  It takes # of → needed
+  Once # of them have signed, the → needed
+  Other friends or a higher limit wait # too, and end when yours → waits
+  Until # of → needed
+  Whoever has your key can take # a day, and everything → byMainKey.aDay
+  Yours with a new key → inside
+  before. From then on nothing leaves for #, and that key can’t stop → waits
+  can leave today, and → byMainKey.aDay
+  have. Then nothing leaves for #. Then it is yours. → waits
+  in # → waits
+  of → needed ×2
+  onChange=The address of your protected account → target.value | target
+  stays as it is. Then nothing leaves for #, so that there is time t → waits
+  the most, and whatever is bigger waits #. → waits
+  …, by any key → waits
+  …can leave today, and every day after until your friends have → byMainKey.today
+  …is all the time you have. After that everything can leave, # → waits
+  …nothing leaves → waits
+  …signed not yet → address
+  …yours → inside
+ui/you/kept/which.tsx
+  =comesHere → next.by
+  =friendsBring → next.by
+  Which account → inside
+  something waits can come to this device → address
 ui/you/left.ts
   # at → amount
   # for → amount
@@ -12117,7 +12201,6 @@ live/lab/shape.ts → 0 | 2
 live/last-picture.ts → 8 | 0
 live/lasts.ts → 5 | 0
 live/later.ts → 0 | 1
-live/left-behind.ts → 5 | 3
 live/lines/day.ts → 6 | 3
 live/lines/leave.ts → 29 | 11
 live/lines/live.ts → 13 | 2
@@ -12199,7 +12282,7 @@ live/orders/keep.ts → 0 | 1
 live/orders/ladder.ts → 2 | 3
 live/orders/margin.ts → 0 | 7
 live/orders/moved.ts → 2 | 0
-live/orders/over-time.feature.ts → 0 | 1
+live/orders/over-time.feature.ts → 0 | 2
 live/orders/over-time.ts → 5 | 2
 live/orders/plan.ts → 3 | 3
 live/orders/plans.ts → 0 | 4
@@ -12353,6 +12436,7 @@ ui/desk/FirstTrade.tsx → 4 | 3
 ui/desk/Guards.tsx → 0 | 1
 ui/desk/Moved.tsx → 2 | 2
 ui/desk/Review.tsx → 38 | 39
+ui/desk/after/Away.tsx → 4 | 1
 ui/desk/after/Holding.tsx → 1 | 0
 ui/desk/after/Line.tsx → 2 | 2
 ui/desk/after/PicturePanel.tsx → 2 | 0
@@ -12575,13 +12659,12 @@ ui/rooms/savings/laptop.tsx → 1 | 1
 ui/rooms/savings/parts.tsx → 3 | 6
 ui/rooms/savings/phone.tsx → 1 | 1
 ui/rooms/savings/words.ts → 0 | 3
-ui/rooms/shop/arrivals.ts → 1 | 0
 ui/rooms/shop/book.tsx → 0 | 2
-ui/rooms/shop/shop.feature.ts → 0 | 1
 ui/rooms/shop/shop.tsx → 0 | 5
-ui/rooms/till-sound.tsx → 1 | 0
+ui/rooms/till/counter.tsx → 0 | 1
 ui/rooms/till/dollars.tsx → 0 | 2
 ui/rooms/till/sale.tsx → 21 | 15
+ui/rooms/till/today.tsx → 1 | 1
 ui/safe/picture.tsx → 1 | 7
 ui/sheet/engine.ts → 21 | 7
 ui/sheet/figures.ts → 0 | 1
@@ -12592,7 +12675,14 @@ ui/wallet/index.tsx → 2 | 1
 ui/you/begin.tsx → 0 | 2
 ui/you/closing.tsx → 0 | 2
 ui/you/form.tsx → 1 | 3
-ui/you/kept/money.tsx → 1 | 9
+ui/you/kept/hand-over.tsx → 2 | 0
+ui/you/kept/helping.tsx → 0 | 1
+ui/you/kept/index.tsx → 3 | 1
+ui/you/kept/main-key.tsx → 2 | 1
+ui/you/kept/money.tsx → 5 | 8
+ui/you/kept/order.tsx → 2 | 0
+ui/you/kept/rescue.tsx → 8 | 4
+ui/you/kept/which.tsx → 4 | 0
 ui/you/left.ts → 25 | 10
 ui/you/letters.tsx → 4 | 2
 ui/you/new-mark.tsx → 1 | 0

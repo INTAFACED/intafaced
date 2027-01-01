@@ -73,6 +73,9 @@ describe('what was paid from Spending', () => {
       [{ stage: 'partly_returned', gone: '124' }, '0.03'],
       [{ stage: 'returned', gone: '0' }, '0'],
       [{ stage: 'released', gone: '0' }, '0'],
+      // What they get for a first bill takes nothing of ours along.
+      [{ stage: 'partly_returned', cents: '16521', gone: '15712', firstBack: '809', ours: '324' }, '3.24'],
+      [{ stage: 'partly_returned', gone: '118', firstBack: '6' }, '0.03'],
       [{ ours: null }, '0'],
     ] as const)
       expect(line({ ...shop, ...more }).move.fee).toBe(fee);

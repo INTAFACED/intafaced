@@ -1309,9 +1309,9 @@ export interface OverTime {
   readonly id: string;
   readonly market: MarketId;
   readonly side: 'buy' | 'sell';
-  /** In all, and how much of it has traded. */
+  /** In all, and how much of it has traded. Null: the exchange didn't say. */
   readonly size: Dec;
-  readonly filled: Dec;
+  readonly filled: Dec | null;
   readonly closesOnly: boolean;
   /** Null: it hasn't begun, and waits for `startsAt`. */
   readonly ends: Time | null;

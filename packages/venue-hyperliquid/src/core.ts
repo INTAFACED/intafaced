@@ -467,6 +467,17 @@ export abstract class HyperliquidCore {
     return parseJson(await this.infoText(body, how));
   }
 
+  /** What only the live connection says: waited for a moment where it has just begun. Null: there is none, or it said nothing. */
+  protected async pushed(body: Record<string, Json>): Promise<Json | null> {
+    const stream = this.marketStream;
+    let text = stream?.answer(body);
+    if (text === undefined) {
+      await stream?.untilLive(body);
+      text = stream?.answer(body);
+    }
+    return text === undefined ? null : parseJson(text);
+  }
+
   /** Asked at the venue now, and never answered with what was kept or pushed: for answers that have to follow one another. */
   protected async infoNow(body: Record<string, Json>): Promise<Json> {
     const caller = this.callerOf();

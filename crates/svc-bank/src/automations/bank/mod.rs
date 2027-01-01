@@ -2,6 +2,7 @@
 //! schedule. Amounts are local minor units and USDC cents respectively.
 mod book;
 mod days;
+mod guests;
 mod incoming;
 mod monthly;
 pub(crate) mod orders;
@@ -221,6 +222,7 @@ impl Bank {
         payee: &str,
         minor: &str,
         plan: Option<&str>,
+        code: &str,
     ) -> Result<Json, Refusal> {
         let local = positive(minor)?;
         let row=with(d.store(),|c|c.query_opt("SELECT token,currency,shop FROM bank.test_payees WHERE id=$1::text::uuid AND user_id=$2",&[&payee,&user]).map_err(|e|pg(&e)))?.ok_or_else(invalid)?;
@@ -288,6 +290,11 @@ impl Bank {
             && let Json::Object(fields) = &mut preview
         {
             fields.push(("ours".to_owned(), Json::str(ours.cents.to_string())));
+            if !code.is_empty()
+                && let Some(back) = guests::quote(d, user, (code, local, cost))?
+            {
+                fields.push(("back".to_owned(), back));
+            }
             if let Some(free) = ours.free {
                 fields.push(("free".to_owned(), Json::str(free.to_string())));
             }
@@ -337,13 +344,14 @@ impl Bank {
             }
             "bankPay.home" => Self::home(d, user),
             "bankPay.orders" => orders::list(d, user),
-            "bankPay.quote" => bank()?.price(d, user, v("payee"), v("minor"), None),
+            "bankPay.quote" => bank()?.price(d, user, v("payee"), v("minor"), None, v("shopCode")),
             "bankPay.save" => {
                 may_pay(d, user)?;
                 bank()?.verify(d, user, ctx)
             }
             "bankPay.shop" => bank()?.scan(d, user, v("code")),
             "bankPay.shopsOpen" => Ok(Json::obj([("open", Json::Bool(!rail::stopped(d)?))])),
+            "bankPay.shopOffers" => guests::shops(d, user),
             "bankPay.shopElsewhere" => orders::elsewhere(bank()?, d, user, v("id")),
             "bankPay.shopCodes" => bank()?.samples(),
             "bankPay.till" => {
@@ -375,14 +383,17 @@ impl Bank {
                 may_pay(d, user)?;
                 bank()?.refund(d, user, ctx)
             }
-            // The book and its days are the owner's alone.
-            book @ ("bankPay.tillDays" | "bankPay.tillClose" | "bankPay.tillBook") => {
+            // The book, its days and the new guests are the owner's alone.
+            book @ ("bankPay.tillDays" | "bankPay.tillClose" | "bankPay.tillBook"
+            | "bankPay.tillGuests" | "bankPay.tillOffer") => {
                 if staff::at(d, p)?.staff.is_some() {
                     return Err(invalid());
                 }
                 match book {
                     "bankPay.tillClose" => bank()?.till_close(d, user, ctx),
                     "bankPay.tillDays" => bank()?.till_days(d, user),
+                    "bankPay.tillGuests" => bank()?.till_guests(d, user),
+                    "bankPay.tillOffer" => bank()?.till_offer(d, user, ctx),
                     _ => Self::till_book(d, user, ctx),
                 }
             }
@@ -481,7 +492,7 @@ impl Bank {
             "USDC",
             service_kit::money::Amount::from_scaled(i128::from(debit) * orders::CENT),
         )?;
-        let price = self.price(d, user, payee, v("minor"), Some(id))?;
+        let price = self.price(d, user, payee, v("minor"), Some(id), "")?;
         if field(&price, "debit")? != v("debit")
             || field(&price, "currency")? != currency
             || field(&price, "fee")? != v("fee")
@@ -540,6 +551,10 @@ impl Bank {
                 if created == 1 {
                     if let Some(once) = at_shop {
                         shop::record(tx, id, user, (v("shopCode"), once), ours)?;
+                        if !v("back").is_empty() {
+                            let bill = (v("shopCode"), minor, debit - ours);
+                            guests::claim(tx, (id, user), bill, v("back"), now)?;
+                        }
                     }
                     if let Some(next) = next {
                         monthly::start(tx, id, zone, next)?;
@@ -658,7 +673,10 @@ impl Bank {
     }
     pub fn run(&self, d: &Deps<'_>) -> Result<(), Refusal> {
         let outgoing = orders::run(Some(self), d).and(new_payee::tell(d, None));
-        let both = outgoing.and(incoming::run(self, d)).and(self.refunds(d));
+        let both = outgoing
+            .and(incoming::run(self, d))
+            .and(self.firsts(d))
+            .and(self.refunds(d));
         // A partner that doesn't say what it has holds up no payment. The next round asks again.
         match self.watch(d).and_then(|()| self.days(d)) {
             Err(ours @ Refusal::Other(_)) => both.and(Err(ours)),

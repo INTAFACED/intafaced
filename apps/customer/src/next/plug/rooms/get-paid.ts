@@ -22,6 +22,7 @@ import type {
   Sale,
   Seat,
   Trading,
+  Undone,
 } from '@intafaced/get-paid-contract';
 import type { Dec, Live, Refused } from '../../plug';
 
@@ -45,6 +46,7 @@ export type {
   Sale,
   Seat,
   Trading,
+  Undone,
 };
 
 export type Done<T> = { readonly done: T } | Refused;

@@ -237,7 +237,18 @@ describe.each<[string, () => JSX.Element]>([
     sold = partial<Event>({ id: 'last', at, what: 'trade', words: 'ETH-PERP sold', market: 'ETH-PERP', amount: '-50', state: 'done' });
   const row = async (trade: Partial<Trade> | null, event = sold): Promise<string> => {
     const trades = trade
-      ? [partial<Trade>({ id: 't', market: 'ETH-PERP', side: 'long', openedAt: at - 1000, closedAt: at, closingFillId: 'last', ...trade })]
+      ? [
+          partial<Trade>({
+            id: 't',
+            market: 'ETH-PERP',
+            side: 'long',
+            openedAt: at - 1000,
+            closedAt: at,
+            closingFillId: 'last',
+            result: '-50',
+            ...trade,
+          }),
+        ]
       : [];
     let said = '';
     await on(
