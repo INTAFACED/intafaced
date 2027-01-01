@@ -327,12 +327,17 @@ export class Shops {
       if (sale.isBack || sale.backs.length === 0 || wire === undefined) continue;
       const given = sale.backs.reduce((sum, one) => (one.took === true ? sum + one.minor : sum), 0n);
       const due = backOf(wire, given);
+      // Whoever lost their phone can't look. They do when they are back.
+      if (wire.owner.isShut(Date.now(), Date.now())) continue;
+      // To a wallet the second one of a payment only goes when the first is there for good, and the bank asks for that twice a minute.
       const isThere = await story.stays(
         `${dollars(due)} of ${wire.name} don't come back`,
         async () => (await story.listsWires(wire.owner), wire.backCents === due),
-        60_000,
+        240_000,
       );
-      if (isThere) sale.isBack = true;
+      if (!isThere) continue;
+      sale.isBack = true;
+      story.say(`${dollars(due)} of ${wire.name} came back, in ${sale.backs.filter((one) => one.took === true).length}`);
     }
   }
   /** The partner's own list: every payment that left somebody, once, and nothing else. */
