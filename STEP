@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Create","an","account","to","join"]);
+await globalThis.nc.do(print, ["say","6","Email, not wallet. But it says it makes a wallet for me and I can connect my own later. Fine, my MetaMask is locked today anyway."]);
