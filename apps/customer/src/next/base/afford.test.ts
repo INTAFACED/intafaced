@@ -141,7 +141,7 @@ it('calls no bill covered that the money able to leave doesn’t reach', () => {
     short = held(rent, { missing: '620.13', can: '8979.87' });
   expect(says({ ...two, spend: { now: '0', atShop: null, stillComing: '0', bills: null, parts: [] }, impact: short })).toEqual({
     words:
-      'Est. loss if stopped out · $99.20 on this position · $164.10 across both positions. With your trades open, $620.13 is missing for Rent, due in 4 days.',
+      'Est. loss if stopped out · $99.20 on this position · $164.10 across both positions. With your trades open, $620.13 is missing for Rent, due in 4 days, even with all that can leave trading.',
     short: true,
   });
   // The warning beside it has the figure already: one shortfall on a screen.

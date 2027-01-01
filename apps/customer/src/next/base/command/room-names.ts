@@ -45,9 +45,10 @@ const NAMED: readonly (readonly [words: RegExp, ids: readonly string[]])[] = [
   [/\b(?:currency|language|time ?zone|preferences)\b/, ['place:settings', 'place:account']],
   // ---- money
   [
-    /\b(?:debit card|virtual card|(?:freeze|block|activate|order|replace|lost) (?:my |a |the )?card|apple pay|google pay|visa|mastercard|spending limit|gift ?card|shop voucher)\b/,
+    /\b(?:debit card|virtual card|(?:freeze|block|activate|order|replace|lost) (?:my |a |the )?card|apple pay|google pay|visa|mastercard|spending limit)\b/,
     ['place:my-card', 'place:money'],
   ],
+  [/\b(?:gift ?cards?|(?:shop )?vouchers?|shop pass(?:es)?|store credit)\b/, ['place:my-passes', 'place:my-card', 'place:money']],
   [
     /\b(?:invoices?|subscriptions?|checkout|payment (?:link|request)|monthly payment|membership|paid group|sell access)\b/,
     ['place:my-get-paid', 'place:people', 'place:money'],

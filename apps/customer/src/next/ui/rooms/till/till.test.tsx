@@ -10,6 +10,7 @@ import type { Me } from '../../../plug/person.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import type { SpendNow } from '../../../plug/spend.ts';
 import { dayOf } from './today.tsx';
+import { rememberLink } from '../../../get-paid/whose.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
 import { CHOOSE_SHOP } from '../../pay/my-name.tsx';
 import { Counter, price } from './counter.tsx';
@@ -454,6 +455,16 @@ it('keeps what somebody is about to pay on the page while the sale is read again
   expect(host.textContent).not.toContain('Somebody is paying');
   expect(host.textContent).toContain('Can’t check this sale right now');
   act(() => root.unmount());
+});
+// Catches: a whole link that was scanned in Pay and loses the seller's address on its way to the page that takes the money.
+it('hands a link that is no sale at a till on as it was scanned', () => {
+  const end = '#to=0x' + 'a1'.repeat(20),
+    { host, open, close } = draw();
+  rememberLink(code, end);
+  open('pay', { page: { ...page, kind: 'once' } });
+  expect(host.querySelector('a')?.getAttribute('href')).toBe('https://shop.test/pay/' + code + end);
+  rememberLink(code, '');
+  close();
 });
 it('never tells a seller that a sale waits or has expired once it can’t be read any more, and offers no second payment for it', () => {
   const show = (one: Partial<Offer>, is: 'known' | 'old'): string => {

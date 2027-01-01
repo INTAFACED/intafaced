@@ -218,6 +218,12 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
+/* Two side by side leave no room for the name of a field above what is typed in it. */
+@media (max-width: 359px) {
+  .dr .dr-two {
+    display: block;
+  }
+}
 .dr .dr-field:has(select) {
   padding: 0;
   &:is(:focus-within, :has(select:valid)) > label {

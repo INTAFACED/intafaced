@@ -36,7 +36,7 @@ import { Six } from '../ui/rooms/pays-to';
 import { ReceiptFile } from '../ui/rooms/receipt-file';
 import { ask } from './calls';
 import { Fund, isEnough, Left, TopUp } from './from-exchange';
-import { asksSix, lastSix } from '../get-paid/whose';
+import { asksSix, isLarge, lastSix } from '../get-paid/whose';
 import { codeOf, inOurApp, playSum, usePayPage, type PayPage } from './use-page';
 import { hasMade, MAY_MAKE } from './wallets';
 
@@ -280,7 +280,7 @@ function Buy({
     [six, type] = useState(''),
     speech = useSpeech(),
     { say, money } = speech,
-    compares = asksSix(page),
+    compares = asksSix(page, location.hash),
     member = page.kind === 'member';
   if (p.now.swapped)
     return (
@@ -440,7 +440,7 @@ function Buy({
           </div>
         </>
       ) : null}
-      {compares ? <Six className="gp-field" value={six} type={type} /> : null}
+      {compares ? <Six large={isLarge(page)} className="gp-field" value={six} type={type} /> : null}
       <p className="gp-most">
         <b>{most(page, months, speech)}</b>
         {page.every === null

@@ -26,6 +26,7 @@ import results from './pages/results.ts';
 import savings from './pages/savings.ts';
 import settings from './pages/settings.ts';
 import shareAndReplay from './pages/share-and-replay.ts';
+import shopPass from './pages/shop-pass.ts';
 import signIn from './pages/sign-in.ts';
 import stop from './pages/stop.ts';
 import testAnIdea from './pages/test-an-idea.ts';
@@ -69,6 +70,7 @@ export const PAGES: readonly Page[] = [
   savings,
   borrow,
   pay,
+  shopPass,
 ];
 export const pageOf = (id: string): Page | undefined => PAGES.find((one) => one.id === id);
 export const HEADS: readonly Head[] = PAGES.map(({ id, title, opens, asked }) => ({ id, title, opens, asked }));
