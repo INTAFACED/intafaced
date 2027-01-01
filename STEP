@@ -1,10 +1,8 @@
 const r = [];
-t = await home('laptop').catch(async()=>await open('laptop'));
-await t.go('/money'); await page.waitForTimeout(1500);
-r.push((await page.locator('body').innerText()).match(/Your wallet[\s\S]{0,200}Ethereum[\s\S]{0,60}/)?.[0]);
-await t.ask('buy SOL when it falls 2% in an hour, sell at 3% profit');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await t.go('/lab').catch(e=>r.push(e.message.slice(0,200)));
 await page.waitForTimeout(3000);
-r.push((await page.locator('body').innerText()).slice(-1500));
-r.push((await kit.pressable(page)).slice(0,900));
-await t.snap('ask1');
+r.push((await page.locator('body').innerText()).slice(0,1500));
+r.push((await kit.pressable(page)).slice(0,1200));
+await t.snap('lab0');
 return r;
