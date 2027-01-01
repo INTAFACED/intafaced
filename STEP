@@ -1,3 +1,7 @@
-const r = await t.close('BTC').catch(e=>String(e.message));
-await page.waitForTimeout(3000);
-return JSON.stringify(r).slice(0,600)+'\n'+JSON.stringify(await t.book().catch(e=>String(e.message)));
+await page.keyboard.press('Escape');
+await page.getByRole('button',{name:/Done|Back to desk/}).first().click().catch(()=>{});
+await t.ask('one-click');
+await page.waitForTimeout(2000);
+await t.snap('48-search-oneclick');
+const s=await page.getByRole('dialog').last().innerText().catch(async()=> (await page.locator('body').innerText()).slice(0,800));
+return s.slice(0,700);
