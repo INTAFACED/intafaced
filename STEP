@@ -14,5 +14,5 @@ globalThis.btns = async (n=40)=> 'BTNS '+(await page.getByRole('button').filter(
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0].slice(0,160)); } };
 globalThis.run = async (...fs)=>{ for(const f of fs) await go1(f); };
 globalThis.askP = async (P,q)=>{ await P.goto('https://app.local-test.invalid/home'); await P.waitForTimeout(3000); const f=P.getByRole('combobox',{name:/Search or say/}).first(); await f.tap(); await f.fill(q); await P.waitForTimeout(1800); return 'P '+q+': '+(await P.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,420); };
-await run(()=>at('/home',900), ()=>press('Upcoming'), ()=>t.snap('j3'), ()=>at('/everything',4500), ()=>t.snap('j4'), ()=>at('/home',300), ()=>ask('what happened while i was away'), ()=>ask('everything you can do'), ()=>ask('api key'), ()=>ask('your ai'), ()=>ask('what can leave'), ()=>ask('savings'), ()=>ask('help'), ()=>ask('am i safe?'));
-print(page.url());
+globalThis.go2 = async(q,snap,n=3500)=>{ await ask(q); await page.keyboard.press('Enter'); await page.waitForTimeout(3000); const o='OPEN '+q+' '+new URL(page.url()).pathname+': '+await diff(n); await t.snap(snap); return o;};
+await run(()=>at('/home',200), ()=>go2('everything you can do','k1',5000), ()=>go2('what can leave','k2'), ()=>go2('savings','k3'), ()=>go2('your ai','k4'), ()=>go2('api key','k5'), ()=>go2('public account','k6'));
