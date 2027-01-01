@@ -83,7 +83,7 @@
  *
  * The one click (project-state decision PR #5549, point 6): when the app asks `auth.outerLogin`, the front checks the
  * Access token's own signature, audience and end (outerLoginReader) and answers for the visitor with a ticket svc-identity
- * takes as their sign-in. Every other use of the token here only reads it, so nothing else may sign anybody in. A token
+ * takes as their sign-in. The same check stands where a request comes in (`onlyProven`): an unproven token is taken out there. A token
  * that doesn't pass, a service token or a browser that asked for the full way (FULL_WAY_PATH) gets the ordinary sign-in.
  */
 import fs from 'node:fs';
@@ -144,17 +144,14 @@ export function viewerFromAccess(headers) {
   return typeof claims?.common_name === 'string' && claims.common_name.trim() ? SERVICE_VIEWER : null;
 }
 
-function viewerEmailFromAccess(headers) {
-  const email = accessClaims(headers)?.email;
-  return typeof email === 'string' && viewerToken(email) ? email.trim().toLowerCase() : null;
-}
+const viewerEmailFromAccess = (headers) => personIn(accessClaims(headers));
 
 function accessToken(headers) {
   const fromCookie = /(?:^|;\s*)CF_Authorization=([^;]+)/i.exec(String(headers.cookie ?? ''))?.[1];
   return String(headers['cf-access-jwt-assertion'] ?? fromCookie ?? '');
 }
 
-/** What the token says about itself. Nobody has checked its signature here: never sign anybody in with it. */
+/** What the token says about itself. Its signature is checked where a request comes in (`onlyProven`), not here. */
 function accessClaims(headers) {
   const payload = accessToken(headers).split('.')[1];
   if (!payload) return null;
@@ -180,6 +177,9 @@ export function accessAppOf(text, host = APP_PUBLIC_HOST) {
 
 const CERTS_KEPT_MS = 60 * 60_000;
 const CERTS_AGAIN_MS = 60_000;
+/** The login's keys change every few weeks. While its own page doesn't answer, the ones read today still tell who somebody is. */
+const CERTS_HELD_MS = 24 * 60 * 60_000;
+const CERTS_RETRY_MS = 5000;
 const CLOCK_SLACK_S = 60;
 
 async function fetchCerts(issuer) {
@@ -192,17 +192,24 @@ async function fetchCerts(issuer) {
 function provenClaims({ app, certs = fetchCerts, now = () => Date.now() }) {
   let kept = { at: 0, keys: new Map() };
   let asking = null;
+  let tried = -Infinity;
   const ask = () =>
     (asking ??= certs(app().issuer)
       .then((keys) => {
         const rsa = keys.filter((key) => key.kty === 'RSA' && typeof key.kid === 'string');
         kept = { at: now(), keys: new Map(rsa.map((key) => [key.kid, createPublicKey({ key, format: 'jwk' })])) };
       })
+      .catch((error) => console.error(`front: the outer login's keys couldn't be read: ${error?.message}`))
       .finally(() => (asking = null)));
+  const held = (kid) => (now() - kept.at < CERTS_HELD_MS ? kept.keys.get(kid) : undefined);
   const keyOf = async (kid) => {
     const age = now() - kept.at;
-    if (age > CERTS_KEPT_MS || (!kept.keys.has(kid) && age > CERTS_AGAIN_MS)) await ask();
-    return kept.keys.get(kid);
+    if (age > CERTS_KEPT_MS || (!kept.keys.has(kid) && age > CERTS_AGAIN_MS)) {
+      if (!asking && now() - tried >= CERTS_RETRY_MS) tried = now();
+      else if (!asking) return held(kid);
+      await ask();
+    }
+    return held(kid);
   };
   return async (headers) => {
     const [head, body, signature, more] = accessToken(headers).split('.');
@@ -222,13 +229,27 @@ function provenClaims({ app, certs = fetchCerts, now = () => Date.now() }) {
   };
 }
 
+/**
+ * Takes a login that nobody signed out of a request, before anything reads who it is from. What is left in it is proven, so the readers above
+ * may take it at its word. It hangs on nothing the tunnel does or leaves out.
+ */
+async function onlyProven(claimsOf, req) {
+  if (!accessToken(req.headers) || (await claimsOf(req.headers))) return;
+  delete req.headers['cf-access-jwt-assertion'];
+  if (req.headers.cookie === undefined) return;
+  const rest = String(req.headers.cookie)
+    .split(';')
+    .filter((one) => !/^\s*CF_Authorization=/i.test(one));
+  if (rest.length > 0) req.headers.cookie = rest.join(';');
+  else delete req.headers.cookie;
+}
+
+const personIn = (claims) => (typeof claims?.email === 'string' && viewerToken(claims.email) ? claims.email.trim().toLowerCase() : null);
+
 /** The address that passed the outer login, proven. Null for anything else, a login whose keys can't be read among it. */
 export function outerLoginReader(login) {
   const claimsOf = provenClaims(login);
-  return async (headers) => {
-    const email = (await claimsOf(headers))?.email;
-    return typeof email === 'string' && viewerToken(email) ? email.trim().toLowerCase() : null;
-  };
+  return async (headers) => personIn(await claimsOf(headers));
 }
 
 const OUTER_LOGIN_CALL = 'auth.outerLogin';
@@ -992,11 +1013,11 @@ function statusReader(file, cacheMs) {
 }
 
 /** Which login stands before the app, read again when cloudflared's settings change. */
-function accessAppReader(file) {
+function accessAppReader(file, host) {
   let read = { at: null, app: null };
   return () => {
     const at = fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? null;
-    if (at !== read.at) read = { at, app: at === null ? null : accessAppOf(fs.readFileSync(file, 'utf8')) };
+    if (at !== read.at) read = { at, app: at === null ? null : accessAppOf(fs.readFileSync(file, 'utf8'), host) };
     return read.app;
   };
 }
@@ -1289,7 +1310,8 @@ export function frontApp({
   const refusalOf = refusalFrom(invited);
   const secrets = statusReader(secretsFile, cacheMs);
   const accessApp = accessAppReader(tunnelFile);
-  const outerLogin = outerLoginReader({ app: accessApp, certs });
+  const claimsOf = provenClaims({ app: accessApp, certs });
+  const outerLogin = async (headers) => personIn(await claimsOf(headers));
   const passedBy = async (req) => {
     const email = cookieOn(req.headers, FULL_WAY_COOKIE) ? null : await outerLogin(req.headers);
     return email && secrets()?.internal ? { email, ticket: outerLoginTicket(outerLoginKey(secrets()), email) } : null;
@@ -1329,6 +1351,8 @@ export function frontApp({
     });
   const server = http.createServer(async (req, res) => {
     if (!APP_HOSTS.has(req.headers.host ?? '')) return refuse(res, 403, 'forbidden host');
+    await onlyProven(claimsOf, req);
+    if (res.destroyed) return;
     const refused = refusalOf(req);
     if (refused) {
       req.resume();
@@ -1801,6 +1825,7 @@ export function frontApp({
     socket.on('error', () => socket.destroy());
     if (!APP_HOSTS.has(req.headers.host ?? ''))
       return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+    await onlyProven(claimsOf, req);
     if (refusalOf(req)) return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
     if ((await doorOpen(pauseFile, () => socket.destroyed)) !== 'open') return;
     const upSocket = net.connect(upstream, '127.0.0.1', () => {
@@ -1831,9 +1856,16 @@ export function frontApp({
 
 const LOOPBACK_ORIGIN_RE = /http:\/\/(?:localhost|127\.0\.0\.1):6210/g;
 
-export function frontMail({ upstream = MAIL.upstream } = {}) {
-  return http.createServer((req, res) => {
+export function frontMail({
+  upstream = MAIL.upstream,
+  tunnelFile = path.join(os.homedir(), '.cloudflared', 'intafaced-beta.yml'),
+  certs = fetchCerts,
+} = {}) {
+  const claimsOf = provenClaims({ app: accessAppReader(tunnelFile, MAIL_PUBLIC_HOST), certs });
+  return http.createServer(async (req, res) => {
     if (!MAIL_HOSTS.has(req.headers.host ?? '')) return refuse(res, 403, 'forbidden host');
+    await onlyProven(claimsOf, req);
+    if (res.destroyed) return;
     const viewer = viewerFromAccess(req.headers);
     if (!viewer) return refuse(res, 403, 'sign in through the beta login first');
     const headers = {};
