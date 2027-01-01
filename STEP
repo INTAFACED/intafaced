@@ -1,8 +1,4 @@
 const tp = await open('phone'); const ph = tp.page;
-await ph.getByRole('button', { name: 'Close this page' }).click().catch(()=>{});
-const h = await tp.holdBack('fills', { fail: 503 });
 await ph.reload(); await ph.waitForTimeout(12000);
 await tp.ask('what happened while I was away'); await ph.waitForTimeout(6000);
-await tp.snap('p-search-unread');
-const times = h.times(); await h.letGo().catch(()=>{});
-return { times };
+await tp.snap('p-search-fine');
