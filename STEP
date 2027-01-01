@@ -1,10 +1,4 @@
-await page.getByRole('textbox', { name: /Repay \$/ }).fill('100');
-await page.waitForTimeout(1000);
-await page.getByRole('button', { name: /^Repay \$/ }).click();
-await page.waitForTimeout(9000);
-await t.snap('14-repaid-100');
-const txt = (await page.locator('body').innerText()).slice(-1500);
-await page.getByRole('button', { name: 'Your account' }).click();
+await page.getByRole('button', { name: /^Freeze everything/ }).click();
 await page.waitForTimeout(2000);
-await t.snap('15-account');
-return [txt, await kit.pressable(page)];
+await t.snap('16-freeze-ask');
+return [await kit.pressable(page), (await page.locator('body').innerText()).slice(-900)];
