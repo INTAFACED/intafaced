@@ -20,6 +20,8 @@ const shop: TillShop = {
   city: 'Jakarta',
   tail: '0001',
   minor: '45000',
+  charge: null,
+  asksTip: false,
   once: true,
   usual: null,
   taken: false,
@@ -61,6 +63,11 @@ async function draw(bank: Partial<BankPart>, id?: string, more: Partial<Plug> = 
   return {
     text: () => host.textContent ?? '',
     press: (words: string) => [...host.querySelectorAll('button')].find((one) => one.textContent === words)?.click(),
+    write: (label: string, text: string) => {
+      const input = host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    },
     holds: () => host.querySelector<HTMLButtonElement>('.holds'),
     to,
     bring,
@@ -252,6 +259,27 @@ it('lets somebody without an answer pay another way, and never shows that paymen
   expect(page.text()).toContain('Money back');
   expect(page.text()).toContain('$2.43 is back in your Spending');
   expect(page.text()).not.toContain('received');
+  page.end();
+});
+it('says what the shop adds before the hold, and pays a tip only as the person typed it', async () => {
+  scan('a bill with service');
+  const withService = await draw({ shop: async () => ({ ...shop, minor: '49500', charge: '4500' }), quote });
+  for (const words of ['Rp 49,500', 'Rp 45,000, and the shop adds Rp 4,500.']) expect(withService.text()).toContain(words);
+  expect(withService.text()).not.toContain('Tip');
+  withService.end();
+
+  scan('a bill that asks for a tip');
+  const schedule = vi.fn<BankPart['schedule']>().mockResolvedValue(order('arrived')),
+    page = await draw({ shop: async () => ({ ...shop, asksTip: true }), quote, schedule });
+  expect(page.holds()!.disabled).toBe(false);
+  await act(async () => page.write('Tip in rupiah', '5x'));
+  expect(page.text()).toContain('Enter whole rupiah.');
+  expect(page.holds()!.disabled).toBe(true);
+  await act(async () => page.write('Tip in rupiah', '5.000'));
+  await act(async () => undefined);
+  expect(page.text()).toContain('The shop getsRp 50,000');
+  await act(async () => page.holds()!.click());
+  expect(schedule.mock.calls[0]![0]).toMatchObject({ minor: '50000', shopCode: 'a bill that asks for a tip' });
   page.end();
 });
 it('says what the shop gave back', async () => {

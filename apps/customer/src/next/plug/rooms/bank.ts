@@ -113,6 +113,10 @@ export interface TillShop {
  usual:string|null;
  /** Whole rupiah. Null: whoever pays types it. */
  minor:string|null;
+ /** Whole rupiah the till adds to its bill, such as service. They are in `minor`. */
+ charge:string|null;
+ /** The code asks for a tip, so more than `minor` may be paid. */
+ asksTip:boolean;
  /** The code is one bill. `taken`: somebody has paid it. `paid`: the number of this person's own payment of it. */
  once:boolean;
  taken:boolean;

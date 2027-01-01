@@ -449,3 +449,47 @@ fn when_rupiah_run_low_one_of_two_is_paid_and_the_other_is_told_before_any_dolla
             .all(|a| a.get("endedAt") != Some(&Json::Null))
     );
 }
+
+#[test]
+fn what_the_shop_adds_is_in_the_price_and_a_tip_comes_only_where_the_code_asks() {
+    let bank = PretendBank::start();
+    let Some(k) = open(&bank) else { return };
+    let tries = |name: &str, sums: &[(&str, &str, bool)]| {
+        let code = code_of(&k, name);
+        let shop = scan(&k, HOLDER, &code);
+        for (minor, debit, goes) in sums {
+            let id = uuid();
+            let bill = Pay {
+                id: &id,
+                code: &code,
+                minor,
+                debit,
+            };
+            assert_eq!(pay(&k, HOLDER, &shop, &bill).0 == 200, *goes, "{minor}");
+        }
+        shop
+    };
+    // The till adds 10%: nobody pays the bill without it, and nobody more.
+    let service = tries(
+        "Restoran Enam",
+        &[
+            ("200000", "1080", false),
+            ("240000", "1296", false),
+            ("220000", "1188", true),
+        ],
+    );
+    assert_eq!(text(&service, "minor"), "220000");
+    assert_eq!(text(&service, "charge"), "20000");
+    assert_eq!(has(&k, HOLDER), "28.12");
+    // It asks for a tip: the bill or more, and never less.
+    let tip = tries(
+        "Kedai Tujuh",
+        &[("45000", "243", false), ("55000", "297", true)],
+    );
+    assert_eq!(tip.get("asksTip"), Some(&Json::Bool(true)));
+    assert_eq!(tip.get("charge"), Some(&Json::Null));
+    assert_eq!(has(&k, HOLDER), "25.15");
+    // A bill that asks for nothing is paid exactly.
+    tries("Kopi Satu", &[("50000", "270", false)]);
+    assert_eq!(has(&k, HOLDER), "25.15");
+}

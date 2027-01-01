@@ -11645,6 +11645,7 @@ ui/rooms/pay/shop-pay.tsx
   is known here by the number ending in → usual
   left Spending, # of it for us. → ours
   onChange=Amount in rupiah → target.value | target
+  onChange=Tip in rupiah → target.value | target
   onClick=<button → leaves
   …Hide code Show code to scan → about
 ui/rooms/pay/state.ts

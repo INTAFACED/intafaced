@@ -220,7 +220,10 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
     [sure, be] = useState(false),
     { leave } = useContext(HouseIs),
     frozen = useFreeze(usePlug()),
-    minor = shop.minor ?? wholeRupiah(typed),
+    [more, tip] = useState(''),
+    bill = shop.minor ?? wholeRupiah(typed),
+    extra = /^0*$/.test(more.trim()) ? '0' : wholeRupiah(more),
+    minor = bill && extra ? String(BigInt(bill) + BigInt(extra)) : null,
     asked = useAsked(
       useCallback(async () => (minor ? bank.quote(shop.payee, minor, code) : null), [bank, shop.payee, minor, code]),
       minor ? 10_000 : null,
@@ -309,9 +312,37 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
           />
         </label>
       )}
-      {typed && !minor ? <p className="rk-note">Enter whole rupiah.</p> : null}
+      {shop.charge ? (
+        <p className="rk-note">{`${rupiah(String(BigInt(shop.minor!) - BigInt(shop.charge)))}, and the shop adds ${rupiah(shop.charge)}.`}</p>
+      ) : null}
+      {shop.asksTip ? (
+        <label className="py-tip">
+          <span>Tip, if you like</span>
+          <span>Rp</span>
+          <input
+            aria-label="Tip in rupiah"
+            inputMode="numeric"
+            placeholder="0"
+            autoComplete="off"
+            maxLength={12}
+            disabled={!!busy}
+            value={more}
+            onChange={(e) => {
+              hush();
+              tip(e.target.value);
+            }}
+          />
+        </label>
+      ) : null}
+      {(typed && !bill) || !extra ? <p className="rk-note">Enter whole rupiah.</p> : null}
       {minor ? (
         <dl className="py-sums">
+          {extra !== '0' ? (
+            <div>
+              <dt>The shop gets</dt>
+              <dd>{rupiah(minor)}</dd>
+            </div>
+          ) : null}
           <div>
             <dt>You pay</dt>
             <dd>

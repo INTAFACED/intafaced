@@ -40,6 +40,29 @@
       font-variant-numeric: tabular-nums;
     }
   }
+  & .py-tip {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-height: 44px;
+    font-size: var(--rk-read);
+    line-height: 44px;
+    border-bottom: 1px solid rgba(var(--t3), 0.2);
+    & span {
+      color: var(--w3);
+      &:first-child {
+        flex: 1;
+      }
+    }
+    & input {
+      width: 7em;
+      background: none;
+      color: var(--w1);
+      font: inherit;
+      text-align: end;
+      font-variant-numeric: tabular-nums;
+    }
+  }
   & .py-sums {
     display: grid;
     gap: 8px;

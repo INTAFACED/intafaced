@@ -124,7 +124,10 @@ export const BANK_PAY_SHOP = defineProcedure({
         tail: z.string().length(4),
         // This name and town are known here by a number that ends so, and the code has another: it may be somebody else's.
         usual: numberEnd.nullable(),
+        // With `charge`, what the till adds to its bill. Only with `asksTip` may more be paid.
         minor: unit.nullable(),
+        charge: unit.nullable(),
+        asksTip: z.boolean(),
         // One bill, which can be paid once. `taken`: somebody has. `paid`: this person's own payment of it.
         once: z.boolean(),
         taken: z.boolean(),
