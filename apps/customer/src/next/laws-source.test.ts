@@ -2067,6 +2067,7 @@ live/money/rooms.ts
   .leaves → value ×2 | value.leaves
   .openedAt → from
   .profit → unrealisedPnl
+  .sentByUs → value
   .since → value
   .watch → add#0:onChange
   =all → value
@@ -2550,6 +2551,8 @@ live/moves/sending/book.ts
 live/moves/sending/by-us.ts
   .pays → add#0:id
   =fate → by
+live/moves/sending/hands-in.ts
+  .value → value ×2
 live/moves/sending/index.ts
   .amount → amount
   .decimals → decimals ×3
@@ -2560,7 +2563,7 @@ live/moves/sending/index.ts
   .may → sub#0:may
   .places → value
   .price → mark
-  .value → value ×3
+  .value → value
   .verified → value
   .watch → add#0:onChange
   =behind → to ×2
@@ -9328,14 +9331,14 @@ ui/glass/money-form.tsx
   # seconds → takes
   #, frozen → most
   #ch → max·1 | max#1:value
-  .address → to
+  .address → to ×2
   .amount → amount | raise ×2 | raise.most
   .from → from ×6 | to ×2
   .lands → arrives
   .leaves → amount
   .note → target.value | target
   .raise → raise.most | raise
-  .text → amount ×3
+  .text → amount ×4
   .to → to ×6 | from ×2
   .words → amount
   =Keeps → keeps
@@ -10849,6 +10852,8 @@ ui/pay/brought.ts
   =place → from
   =said → value
   =told → one
+ui/pay/elsewhere.ts
+  =field → target
 ui/pay/form.ts
   # each → same
   # of the bill is nobody’s → left
@@ -10857,7 +10862,9 @@ ui/pay/form.ts
   .who → to
   =asks → each
   =beginsLike → was
+  =hears → to
   =left → today.left | today
+  =outside → to
   =same → who.other
   =zero → from | amount
   The shares come to # more than the bill. → neg#0:left
@@ -12641,6 +12648,7 @@ ui/rooms/pay/abroad.tsx
   =local → money·2 | amount
   =most → most
   =over → amount
+  =part → of | nearest#0:of
   =pay → price
   =price → price
   =today → today.left | today
@@ -12674,6 +12682,7 @@ ui/rooms/pay/bring.tsx
   Review # transfer → arrives
   You receive # → arrives
   key=<Much → from
+  needs=<Much → noLess#0:needs
   onBlur=Amount to receive in your wallet → left
   useSafeLacks() → shortfall
   useTopUp() useLive#0 → spend.trading
@@ -13619,7 +13628,7 @@ live/money/over-circle.ts → 2 | 0
 live/money/past.ts → 6 | 5
 live/money/reads.ts → 34 | 15
 live/money/recalled.ts → 1 | 0
-live/money/rooms.ts → 61 | 20
+live/money/rooms.ts → 62 | 20
 live/money/savings.ts → 16 | 3
 live/money/settled.ts → 4 | 1
 live/money/spent.ts → 1 | 3
@@ -13641,7 +13650,8 @@ live/moves/owned.ts → 11 | 6
 live/moves/rule-engine.ts → 1 | 0
 live/moves/sending/book.ts → 5 | 2
 live/moves/sending/by-us.ts → 9 | 1
-live/moves/sending/index.ts → 31 | 5
+live/moves/sending/hands-in.ts → 2 | 0
+live/moves/sending/index.ts → 29 | 5
 live/moves/sending/own.ts → 2 | 0
 live/moves/sending/pace.ts → 1 | 0
 live/moves/sending/pay.ts → 0 | 1
@@ -13810,7 +13820,7 @@ ui/columns/made.ts → 2 | 0
 ui/columns/margin.ts → 0 | 1
 ui/columns/mine.tsx → 3 | 1
 ui/columns/money-asked.ts → 0 | 2
-ui/columns/money.tsx → 5 | 12
+ui/columns/money.tsx → 6 | 12
 ui/columns/nearest.ts → 1 | 0
 ui/columns/no-stop.ts → 0 | 2
 ui/columns/note.tsx → 0 | 1
@@ -13959,7 +13969,7 @@ ui/glass/index.tsx → 8 | 0
 ui/glass/liquid.ts → 2 | 0
 ui/glass/markets.tsx → 10 | 14
 ui/glass/money-bills.tsx → 12 | 12
-ui/glass/money-form.tsx → 2 | 18
+ui/glass/money-form.tsx → 3 | 18
 ui/glass/money-lately.tsx → 0 | 5
 ui/glass/money-picture.tsx → 0 | 11
 ui/glass/money-routes.tsx → 4 | 1
@@ -14001,7 +14011,7 @@ ui/pay/acts.ts → 6 | 11
 ui/pay/all-between.ts → 1 | 0
 ui/pay/between.tsx → 1 | 2
 ui/pay/brought.ts → 1 | 4
-ui/pay/form.ts → 3 | 2
+ui/pay/form.ts → 7 | 4
 ui/pay/glass.tsx → 2 | 6
 ui/pay/phone.tsx → 5 | 9
 ui/pay/shares.ts → 1 | 0

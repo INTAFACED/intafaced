@@ -6,7 +6,7 @@ import { CENT } from '../../base/cents.ts';
 import type { Dec } from '../../plug';
 import type { Because, Way, Where } from '../../plug/money';
 import type { Soon } from '../moves/sending/pace';
-import { nameOf, plus, unreal, whyLess } from '../moves/sending/ways';
+import { BY_US, nameOf, plus, unreal, whyLess } from '../moves/sending/ways';
 import { has, type Answer } from '../store';
 import type { Coin, Network } from './have';
 
@@ -16,6 +16,8 @@ export interface WaysIn {
   /** Null: the exchange takes no deposits from a wallet. */
   readonly route: Answer<DoorIn | null>;
   readonly networks: readonly Network[];
+  /** The network on which our service sends this wallet's dollars and pays for it. Null: nowhere. */
+  readonly sentByUs?: number | null;
   /** What may leave trading. Null: that couldn't be read. */
   readonly leaves: Dec | null;
   /** Why less may leave than lies free there, where the exchange says it. */
@@ -165,7 +167,8 @@ export function waysOf(all: WaysIn): Way[] {
         dangers: [],
       });
     }
-    for (const one of coins)
+    for (const one of coins) {
+      const byUs = one.asset === 'USDC' && all.sentByUs === net.chainId;
       out.push({
         id: `wallet-somebody-${one.asset}${net === networks[0] ? '' : `-${net.chainId}`}`,
         from: 'wallet',
@@ -179,10 +182,12 @@ export function waysOf(all: WaysIn): Way[] {
         takes: null,
         needs: ['signature'],
         legs: 1,
-        off: off(dry),
+        off: byUs ? null : off(dry),
         network: net.name,
         dangers: [NEVER_BACK],
+        ...(byUs ? BY_US : {}),
       });
+    }
   }
 
   // ---- out of trading, the best way first

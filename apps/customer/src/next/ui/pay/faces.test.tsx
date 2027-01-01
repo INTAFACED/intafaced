@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, Fragment, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { repeats } from '@intafaced/personal-pay-contract/examples';
 import { ofRepeat } from '../../live/pay/items.ts';
 import type { Known, Live, Plug } from '../../plug.ts';
@@ -1241,4 +1241,73 @@ test.each(FACES)('a second try without an answer says so on %s', async (_face, _
   await hold('Hold to try it again');
   await vi.waitFor(() => expect(again).toHaveBeenCalledTimes(1), 5000);
   await vi.waitFor(() => expect(box.textContent).toContain('TEST don’t pay it a second time'));
+});
+
+// Catches: "Say who" for a wallet address, a code or a link in the field for a name, and an amount that is lost or asked for twice on the way (a cold walk of the beta, 1 Jan 2027).
+describe('there is no wrong field', () => {
+  const address = '0x52908400098527886E0F7030069857D2E4169EE7',
+    went = vi.fn(),
+    line = vi.fn();
+  beforeEach(() => (went.mockClear(), line.mockClear()));
+  const paste = (at: string, text: string): Promise<void> =>
+    act(async () => {
+      const field = box.querySelector<HTMLInputElement>(at)!,
+        e = Object.assign(new Event('paste', { bubbles: true, cancelable: true }), { clipboardData: { getData: () => text } });
+      if (!field.dispatchEvent(e)) return;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
+      field.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    });
+  const NAME = '[data-field="name"]';
+  test.each([
+    ['the phone', (asked: object) => <PhonePay asked={asked} at={0} />, () => opened.at(-1)],
+    [
+      'the Mac',
+      (asked: object) => <GlassPay asked={asked} address={went} line={line} flows={() => undefined} />,
+      () => went.mock.calls.at(-1)?.[0],
+    ],
+  ] as const)('an address goes on with the amount and the note, on %s', async (_face, form, led) => {
+    await show(plugOf(payOf({})), form({ way: 'pay', amount: '25', note: 'Dinner' }));
+    await paste(NAME, ` ${address} `);
+    expect(led()).toMatchObject({ to: address, amount: '25', note: 'Dinner' });
+    expect(box.querySelector<HTMLInputElement>(NAME)!.value).toBe('');
+  });
+  test('an address isn’t asked for money, and a repeat isn’t dropped in silence', async () => {
+    const form = (asked: object) => (
+      <GlassPay key={JSON.stringify(asked)} asked={asked} address={went} line={line} flows={() => undefined} />
+    );
+    await show(plugOf(payOf({})), form({ way: 'ask', amount: '25' }));
+    await paste(NAME, address);
+    expect(box.textContent).toContain('can’t be asked for money');
+    await show(plugOf(payOf({})), form({ way: 'pay', amount: '25', every: 'week' }));
+    await paste(NAME, address);
+    expect(box.textContent).toContain('is paid once');
+    expect(went).not.toHaveBeenCalled();
+    await show(plugOf(payOf({})), form({ way: 'pay', amount: '26' }));
+    await paste(NAME, address.slice(0, -1));
+    expect(box.textContent).toContain('This one has 41');
+    expect(went).not.toHaveBeenCalled();
+  });
+  test('their own link is the person, and a code, a link or an account goes to the line that reads it', async () => {
+    const find = vi.fn(async () => null);
+    await show(plugOf(payOf({ find })), <GlassPay asked={{}} address={went} line={line} flows={() => undefined} />);
+    for (const text of [
+      '00020101021126370009TEST5303702540550.005802TH6304ABCD',
+      'https://elsewhere.test/pay/1',
+      'DE89 3704 0044 0532 0130 00',
+      'Pay to: A\nIBAN: B',
+    ])
+      await paste(NAME, text);
+    expect(line.mock.calls.map(([x]) => x)).toEqual([
+      '00020101021126370009TEST5303702540550.005802TH6304ABCD',
+      'https://elsewhere.test/pay/1',
+      'DE89 3704 0044 0532 0130 00',
+      'Pay to: A\nIBAN: B',
+    ]);
+    // What something is for may say anything.
+    await paste('[data-field="note"]', 'https://elsewhere.test/pay/1');
+    expect(line).toHaveBeenCalledTimes(4);
+    await paste(NAME, `${location.origin}/my/pay/to/test_zoe`);
+    expect(box.querySelector<HTMLInputElement>(NAME)!.value).toBe('test_zoe');
+    await vi.waitFor(() => expect(find).toHaveBeenCalledWith('test_zoe'));
+  });
 });

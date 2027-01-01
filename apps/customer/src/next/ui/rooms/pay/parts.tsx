@@ -12,6 +12,7 @@ import { HouseIs, Sign, cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import { hadWords } from '../../columns/state.tsx';
 import { useComing, useLack } from '../../pay/acts.ts';
 import { FROZEN, at as nameOf, dayOf, keyOf, lastOf, short } from '../../pay/words.ts';
+import { onTold } from '../../pay/elsewhere.ts';
 import { beginsLike, type PayAsked } from '../../pay/form.ts';
 import { canStartInvoice, receiptLine } from './received-invoice.ts';
 import { Letter, Sum, afterSays, brief, canUse, useAsked, fromMinor } from '../family.tsx';
@@ -217,6 +218,8 @@ export function Line({
   useEffect(() => {
     hear.current = type;
   });
+  // What was put into the field for a name of a form, and is none.
+  useEffect(() => onTold((text) => hear.current(text)), []);
   return (
     <>
       {figure ? isSent(meant) || stopped ? <CanSend /> : <Can /> : null}

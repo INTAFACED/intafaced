@@ -26,6 +26,7 @@ import { later } from '../later';
 import { feesIn } from '../rest/fees';
 import { ourWayOut, type SoFar } from '../orders/so-far';
 import { oursOn } from '../our-fee';
+import { handsIn, isHandedIn } from '../moves/sending/hands-in';
 import { soonOf } from '../moves/sending/pace';
 import { ownRate } from '../moves/coin-figures';
 import { keeperOf, stays } from '../moves/sending/ways';
@@ -449,6 +450,8 @@ const ways = part((get): Answer<readonly Way[]> => {
   const [networks, route, bank] = [wallet(get), depositRoute(get), spending(get)];
   const terms = has(now) ? account.terms(now.value.asset)(get) : now;
   const into = bank ? intoSpending(get) : null;
+  // Not read yet, or not running: then the wallet pays its network itself, and the review asks once more.
+  const byUs = get(handsIn);
   const parts: readonly Answer<unknown>[] = [
     route,
     terms,
@@ -464,6 +467,7 @@ const ways = part((get): Answer<readonly Way[]> => {
       exchange: keeperOf(up) ?? 'the exchange',
       route,
       networks,
+      sentByUs: has(byUs) && byUs.value && isHandedIn(byUs.value, address, byUs.value) ? byUs.value.chainId : null,
       leaves: has(now) ? account.withdrawable(get, now.value) : null,
       because: has(now) ? becauseOf(now.value) : [],
       stays: stays(up),

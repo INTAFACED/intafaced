@@ -4372,6 +4372,17 @@ body {
     color: var(--w4);
   }
 }
+/* The whole address, held against what somebody sent them: its last characters never stand alone on a line. */
+.ph .f-address {
+  padding: 2px var(--pad) 8px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--w1);
+  word-break: break-all;
+  text-wrap: balance;
+  user-select: text;
+  -webkit-user-select: text;
+}
 .ph .f-go {
   flex: none;
   padding: 8px 12px 12px;

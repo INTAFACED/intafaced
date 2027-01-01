@@ -421,6 +421,10 @@ export const SENTENCES = {
     'Its number, or what it is for': 'El número, o de qué es',
     'Looking…': 'Buscando…',
     'A handle has letters, digits and _ only.': 'Un usuario solo tiene letras, números y _.',
+    'A wallet address can’t be paid here. Use their name.': 'Acá no podés pagar a la dirección de una billetera. Usá su nombre.',
+    'A wallet address is paid once. Turn the repeat off to go on.':
+      'A la dirección de una billetera se le paga una sola vez. Sacá la repetición para seguir.',
+    'A wallet address has 42 characters. This one has {n}.': 'La dirección de una billetera tiene 42 caracteres. Esta tiene {n}.',
     'Nobody can be found as {name}. They switch it on in their account, or you send them a link.':
       'No encontramos a nadie como {name}. Lo activa en su cuenta, o le mandás un enlace.',
     'Already in it.': 'Ya está elegido.',

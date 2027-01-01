@@ -2655,12 +2655,15 @@ export function SendForm({
   name: was,
   asset: first,
   amount,
+  said,
   at,
 }: {
   to: string;
   name: string | null;
   asset?: string;
   amount?: string;
+  /** What it is for, where a form before this one said it. */
+  said?: string;
   at: number;
 }): JSX.Element {
   const plug = usePlug(),
@@ -2672,7 +2675,7 @@ export function SendForm({
     ways = (useKnown(money.ways) ?? []).filter((w) => w.to === 'somebody' && Number(w.most) > 0),
     [text, set] = useState(amount ?? ''),
     [share, pick] = useState<string | null>(null),
-    [note, write] = useState('');
+    [note, write] = useState(said ?? '');
   useLive(plug.holdings);
   const coins = [...new Set(ways.map((w) => w.asset))],
     [asset, swap] = useState(first ?? 'USDC'),
@@ -2696,6 +2699,8 @@ export function SendForm({
     <>
       <div className="sh-body">
         <Top face={<Sign of="person" />} name={`Send to ${name ?? 'this address'}`} sub={`${to.slice(0, 10)}…${to.slice(-6)}`} />
+        {/* All of it, to hold against what somebody sent them. */}
+        {name ? null : <p className="f-address">{to}</p>}
         <Called address={to} className="f-amount note" wrong={(words) => <p className="f-say warn">{words}</p>} />
         {coins.length > 1 ? (
           <Chips
