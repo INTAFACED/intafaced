@@ -1,4 +1,5 @@
-const m=mm.t; const out=[m.page.url().split('.invalid')[1]];
-await m.page.goto(new URL('/account',m.page.url()).href); await new Promise(r=>setTimeout(r,6000));
-await m.snap('k10-account'); out.push(m.page.url().split('.invalid')[1]); out.push(JSON.stringify(await kit.pressable(m.page)).slice(0,1500));
+const m=mm.t; const out=[];
+const sw=m.page.getByRole('switch',{name:/Others can find me/}); out.push('found-by-name switch: '+await sw.getAttribute('aria-checked').catch(()=>'?')+' / '+await sw.isChecked().catch(()=>'?'));
+await m.page.getByRole('button',{name:/^Your wallet 0x/}).click(); await new Promise(r=>setTimeout(r,4000));
+await m.snap('k11-yourwallet'); out.push(JSON.stringify(await kit.pressable(m.page)).slice(-900));
 return out.join('\n');
