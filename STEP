@@ -1,18 +1,9 @@
-const a = globalThis.all, { friend, shop, sale, hold } = a, f = friend.page;
-const till = async (s) => (await s.page.evaluate(() => [...document.querySelectorAll('.till')].map((e) => e.innerText).join(' | '))).replace(/\s+/g, ' ').slice(0, 260);
-a.till = till;
-const ask = async (sum, what) => {
-  const code = await sale(sum, what);
-  await f.goto('/my/till/pay/' + code); await kit.wait(4500);
-  await f.getByRole('radio').filter({ hasText: 'Kitchen' }).click(); await kit.wait(400);
-  await hold(friend, new RegExp('Hold to ask for \\$' + sum));
-  return code;
-};
-a.ask = ask;
-const code = await ask('33.00', 'Coat');
-for (let i = 0; i < 8; i++) { print(i, '|', (await till(friend)).slice(-170)); await kit.wait(1000); }
-await f.reload(); await kit.wait(5000); print('after reload |', (await till(friend)).slice(-170));
-print('shop |', await till(shop));
-print(await friend.snap('ask-waits'));
-await page.goto('/my/card'); await kit.wait(4000);
-print(JSON.stringify((await page.getByRole('button').allInnerTexts()).filter((x) => /yes|no|pay|allow|approve|33/i.test(x))));
+const a = globalThis.all, { friend, shop, till, ask, sale, hold } = a, f = friend.page;
+const t0 = Date.now(); await page.getByRole('button', { name: 'No', exact: true }).first().click();
+for (let i = 0; i < 20; i++) { const s = await till(friend); if (/didn’t say yes/.test(s)) { print('no read after', Date.now() - t0, 'ms |', s.slice(-170)); break; } await kit.wait(500); }
+await f.reload(); await kit.wait(5000); print('reload after no |', (await till(friend)).slice(-170)); print(await friend.snap('ask-no'));
+// Asked while the page is loaded anew at the very moment of the hold.
+const c2 = await sale('31.00', 'Scarf'); await f.goto('/my/till/pay/' + c2); await kit.wait(4500);
+await f.getByRole('radio').filter({ hasText: 'Kitchen' }).click(); await kit.wait(400);
+await hold(friend, /Hold to ask for \$31/); await f.reload(); await kit.wait(1500);
+for (let i = 0; i < 8; i++) { print(i, '|', (await till(friend)).slice(-130)); await kit.wait(1500); }
