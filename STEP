@@ -1,11 +1,6 @@
 const z = (ms) => new Promise((r) => setTimeout(r, ms));
 const flat = (s) => s.replace(/\s+/g, ' ');
-const find = (s) => JSON.stringify(s.match(/.{0,90}(?:no stop loss|our server|Before you leave).{0,260}/gi));
-const p = await home('phone'); await p.go('/home'); await z(4000);
-await p.page.getByText('Before you leave').first().click(); await z(4000);
-print('PHONE', find(flat(await p.page.locator('body').innerText()))); await p.snap('phone-before');
-const l = await home(); await l.go('/home'); await z(4000);
-await l.page.getByText('Upcoming', { exact: true }).first().click(); await z(4000);
-print('LAPTOP', find(flat(await l.page.locator('body').innerText()))); await l.snap('laptop-before');
-await l.page.setViewportSize({ width: 1710, height: 980 }); await l.page.goto('https://app.local-test.invalid/home'); await z(12000);
-print('1710', find(flat(await l.page.locator('body').innerText()))); await l.snap('laptop-1710');
+t = await home(); page = t.page; await page.setViewportSize({ width: 1710, height: 980 });
+await page.keyboard.press('Escape'); await z(800); await page.goto('https://app.local-test.invalid/home'); 
+for (let i = 0; i < 12; i++) { await z(2500); const s = flat(await page.locator('body').innerText()); const k = s.search(/Before you leave/); if (k >= 0) { print('CARD', s.slice(k, k + 330)); break; } if (i === 11) print('no card', s.slice(0, 500)); }
+await t.snap('laptop-card');
