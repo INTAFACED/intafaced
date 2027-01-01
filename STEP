@@ -1,9 +1,10 @@
 const T0=Date.now(); const say=(n,x)=>print(((Date.now()-T0)/1000).toFixed(0)+'s',n,String(x??'').replace(/\s*\n\s*/g,' | ').slice(0,900));
 const step=async(n,f)=>{try{say('OK '+n,await f());}catch(e){say('BAD '+n,String(e?.message??e).slice(0,500));}};
 const text=(p)=>p.evaluate(()=>document.body.innerText); const book=async()=>kit.bookLine(await kit.venueBook(user));
-const lt = await home('laptop');
-await lt.go('/trade/futures'); await kit.settlePage(lt.page); const f = lt.page.getByRole('form', { name: /^Order for / });
-await step('size in', async () => { await f.getByRole('combobox', { name: 'Size in', exact: true }).click(); return f.getByRole('listbox', { name: 'Size in', exact: true }).innerText(); }); await lt.page.keyboard.press('Escape');
-say('form', await f.innerText()); say('ticket press', (await f.getByRole('button').allInnerTexts()).join(' ~ '));
-await step('close all', async () => { await lt.page.getByRole('button', { name: 'Close all', exact: true }).first().click(); await wait1(); return lt.page.evaluate(() => [...document.querySelectorAll('dialog[open],[role=dialog]')].map((x) => x.innerText).join(' || ')); }); await lt.snap('closeall');
-async function wait1() { await lt.page.waitForTimeout(1500); }
+const lt = await home('laptop'); const ph = await home('phone');
+await lt.go('/trade/futures'); await kit.settlePage(lt.page);
+await step('closeall', async () => { await lt.page.keyboard.press('Escape'); await lt.page.getByRole('button', { name: 'Close all', exact: true }).first().click(); await lt.page.getByRole('button', { name: /^Confirm close all/ }).click(); await lt.page.waitForTimeout(3000); return book(); });
+await step('ph loss', async () => { await ph.page.goto('https://app.local-test.invalid/coin/BTC'); await kit.settlePage(ph.page); await ph.page.getByRole('button', { name: 'Long', exact: true }).tap(); await ph.page.waitForTimeout(1500); return kit.pressable(ph.page); }); await ph.snap('ph-long'); say('sheet', await kit.squash(ph.page.getByRole('dialog').last()));
+await step('lt breakout words', () => lt.ask('buy btc above 61000 $500 stop 59000')); await lt.snap('breakout'); await lt.page.keyboard.press('Escape');
+await step('ladder words', () => lt.ask('buy $1000 eth in 4 steps from 2950 to 2800')); await lt.snap('ladder'); await lt.page.keyboard.press('Escape');
+await step('spread words', () => lt.ask('buy $5000 of btc over 30 minutes')); await lt.page.keyboard.press('Escape');
