@@ -25,7 +25,7 @@ interface Asked extends PaymentRow {
   /** Who is paid, as whoever pays knows them. */
   readonly payee: string | null;
   /** Of what goes back: the payment that it came with. */
-  readonly pay: Pick<PaymentRow, 'id' | 'promise_no' | 'take_no' | 'outcome' | 'to_wallet' | 'from_wallet' | 'by_user'> | null;
+  readonly pay: PaymentRow | null;
   readonly signed_at: Date;
 }
 type Promised = Asked & { readonly by_user: string; readonly from_wallet: string; readonly to_wallet: string };
@@ -152,6 +152,11 @@ export class Promises {
    * that, the same payment counts like any other, and their limit decides.
    */
   async goesBack(back: PaymentRow, pay: PaymentRow): Promise<void> {
+    await this.announce(back, pay).catch((err: unknown) => {
+      throw err instanceof MoneyUnanswered ? unseen() : err;
+    });
+  }
+  private async announce(back: PaymentRow, pay: PaymentRow): Promise<void> {
     const { from_wallet: wallet, to_wallet: to, nonce } = back;
     if (wallet === null || to === null || pay.from_wallet === null) return;
     const came = { from: pay.from_wallet, nonce: pay.nonce, ...(pay.seen_block !== null && { block: Number(pay.seen_block) }) };
@@ -164,9 +169,7 @@ export class Promises {
       diesAt: toInstant(back.valid_before),
       came,
     };
-    const said = await this.sure(() => this.parts.door.givesBack(what)).catch((err: unknown) => {
-      throw err instanceof MoneyUnanswered ? unseen() : err;
-    });
+    const said = await this.sure(() => this.parts.door.givesBack(what));
     if (!said.ok) this.parts.log.warn({ code: said.code }, 'what goes back counts as a payment');
   }
 
@@ -190,13 +193,18 @@ export class Promises {
     );
     const [one] = rows;
     if (!one || !(await this.isTime(one))) return;
-    const said = await this.sure(() =>
-      door.take({
-        userId: one.by_user,
-        wallet: one.from_wallet,
-        takes: rows.map((p) => ({ ...termsOf(p, askedOf(p)), signedAt: p.signed_at.toISOString() })),
-      }),
-    ).catch((err: unknown) => {
+    const ask = async () => {
+      // Another one opened since may stand in its place there. This one is signed, so it is said again, or it would count as money that they pay.
+      for (const p of rows) if (p.kind === 'back' && p.pay !== null) await this.announce(p, p.pay);
+      return this.sure(() =>
+        door.take({
+          userId: one.by_user,
+          wallet: one.from_wallet,
+          takes: rows.map((p) => ({ ...termsOf(p, askedOf(p)), signedAt: p.signed_at.toISOString() })),
+        }),
+      );
+    };
+    const said = await ask().catch((err: unknown) => {
       if (err instanceof MoneyUnanswered) return null;
       throw err;
     });

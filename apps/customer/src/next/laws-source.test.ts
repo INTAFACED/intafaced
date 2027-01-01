@@ -3461,11 +3461,9 @@ live/orders/spread-terms.ts
   market orders of about # → each
   pieces the minimum is # → smallest
 live/orders/still-trades.ts
-  =does → startsAt.price
   =other → add#0:other
   =reduces → add#0:reduces
   =total → min#0:reduces | min#1:size | add#1:other
-  =when → price
   is for the # → size
 live/orders/targets.ts
   .at → trigger.price | trigger
@@ -5466,7 +5464,6 @@ ui/columns/holds.tsx
 ui/columns/home.tsx
   # ### targets from, # of it# .at → trigger
   # ### targets from, # of it# .near → trigger
-  # of → filled
   # you own, ## stop loss partial stop loss .at → stop.trigger | stop
   # you own, ## stop loss partial stop loss .near → stop.trigger | stop
   , # of it → size
@@ -5474,7 +5471,7 @@ ui/columns/home.tsx
   .bought → amount
   .came → arrives
   .coin → size
-  .name → size | on.says
+  .name → on.says
   .near → price
   .price → did.price | did
   .width → max·1 | max#1:b
@@ -9944,12 +9941,10 @@ ui/glass/stage-told.ts
   # away → pct·1 | room
   # counted → coins
   # has no → size
-  # of → filled
   # since → abs#0:total
   # times as far → toFixed·1
   # to → amount
   # waits in its account. → lies
-  # · filled unknown → size
   #, since → amount
   #×, at → leverage
   #×, worth → leverage
@@ -10024,13 +10019,11 @@ ui/glass/stage-told.ts
   =span → closed
   =sum → amount
   =target → mul·half-up
-  =timed → value
   =together → abs#0:v | add#1:ideasLose
   =tot → add#0:n | add#1:v
   =total → everything
   =trade → fee
   =trades → value ×2
-  =trigger → startsAt.price ×2
   =u → usual
   =unheard → waits
   =usd → plus
@@ -10091,7 +10084,6 @@ ui/glass/stage-told.ts
   missed() cash#0 → made
   missed() gain#1 → made | rest
   missed() say#1 → each
-  of # filled · → size
   onOne() gain#1 → booked | neg#0:fees | neg#0:funded
   onOne() map#0 → booked | carry
   sells # → many·5 | size
@@ -13429,7 +13421,7 @@ ui/columns/deal.tsx → 3 | 3
 ui/columns/doors.tsx → 1 | 1
 ui/columns/fresh.tsx → 1 | 0
 ui/columns/holds.tsx → 2 | 1
-ui/columns/home.tsx → 28 | 7
+ui/columns/home.tsx → 30 | 6
 ui/columns/kept.ts → 0 | 4
 ui/columns/kit.tsx → 13 | 20
 ui/columns/landed.ts → 2 | 0
@@ -13451,7 +13443,7 @@ ui/columns/outcome.ts → 1 | 8
 ui/columns/paper.tsx → 0 | 1
 ui/columns/record.tsx → 6 | 8
 ui/columns/rest.tsx → 1 | 3
-ui/columns/spread.tsx → 4 | 4
+ui/columns/spread.tsx → 5 | 4
 ui/columns/stands.ts → 3 | 1
 ui/columns/state.tsx → 18 | 30
 ui/columns/sure.tsx → 0 | 9
@@ -13519,7 +13511,7 @@ ui/desk/parts/History.tsx → 9 | 11
 ui/desk/parts/IfItMoves.tsx → 0 | 1
 ui/desk/parts/Keep.tsx → 6 | 6
 ui/desk/parts/LastVisit.tsx → 1 | 3
-ui/desk/parts/Ledger.tsx → 25 | 9
+ui/desk/parts/Ledger.tsx → 26 | 9
 ui/desk/parts/Levels.tsx → 3 | 2
 ui/desk/parts/Lists.tsx → 0 | 1
 ui/desk/parts/LookOnly.tsx → 3 | 3
@@ -13604,7 +13596,7 @@ ui/glass/stage-money.tsx → 3 | 0
 ui/glass/stage-own.tsx → 21 | 10
 ui/glass/stage-sure.tsx → 0 | 22
 ui/glass/stage-taken.tsx → 1 | 6
-ui/glass/stage-told.ts → 80 | 112
+ui/glass/stage-told.ts → 76 | 108
 ui/glass/stage.tsx → 1 | 4
 ui/glass/sums.tsx → 6 | 5
 ui/glass/tiles.tsx → 12 | 9

@@ -581,7 +581,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
             )
           ) : type === 'Open orders' ? (
             os && !(os.length + waits.length) ? (
-              working.length || timed.is === 'unknown' ? null : (
+              working.length || timed.is === 'unknown' || timed.is === 'old' ? null : (
                 <FirstSteps orders age={<State of={orders} />} />
               )
             ) : restedThen ? (
