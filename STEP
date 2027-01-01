@@ -1,7 +1,6 @@
-const ctx = await page.context().browser().newContext({viewport:{width:1440,height:900}}); const a = await ctx.newPage();
+for (const c of page.context().browser().contexts().slice(-2)) { const pg=c.pages()[0]; if(pg && pg!==page && !/pay\//.test(pg.url())) await c.close().catch(()=>{}); }
+const ctx = await page.context().browser().newContext({viewport:{width:1440,height:900}}); const a = await ctx.newPage(); await a.bringToFront();
 await a.goto(new URL(page.url()).origin + '/'); await a.waitForTimeout(12000);
-await a.screenshot({path:'/tmp/look-5988/gh/anon.png'}); print((await a.locator('body').innerText()).slice(0,300)); print(await a.getByRole('button',{name:/Sign in|Skip|Watch/}).allInnerTexts());
-await a.getByRole('button',{name:'Skip'}).click({timeout:5000}).catch(e=>print('skip',String(e.message).slice(0,80))); await a.waitForTimeout(3000);
-await a.getByRole('button',{name:'Sign in'}).first().click({timeout:8000}).catch(e=>print('signin',String(e.message).slice(0,80))); await a.waitForTimeout(6000);
+const skip=a.getByRole('button',{name:'Skip'}); if(await skip.count()) await skip.click({timeout:5000,force:true}).catch(e=>print('skip',String(e.message).slice(0,80))); await a.waitForTimeout(3000);
+await a.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Sign in')?.click()); await a.waitForTimeout(8000);
 print('---', (await a.locator('body').innerText()).slice(-500)); print(await a.getByRole('button').allInnerTexts().then(x=>x.slice(-8))); print(await a.getByRole('textbox').count());
-await a.screenshot({path:'/tmp/look-5988/gh/anon2.png'});
