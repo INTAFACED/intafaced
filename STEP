@@ -1,10 +1,7 @@
 const r = [];
 const ph = t.page;
-await t.go('/money'); await ph.waitForTimeout(3000);
-const x = await ph.locator('body').innerText();
-r.push(x.match(/.*ideas and copies.*[\s\S]{0,40}/gi)?.slice(0,3));
-await ph.getByRole('button', { name: /Pay yourself/ }).first().click(); await ph.waitForTimeout(5000);
-r.push((await ph.locator('body').innerText()).slice(100,1600));
-r.push((await ph.getByRole('button').allInnerTexts()).join(' | ').slice(0,600));
-await t.snap('payday0');
+await t.ask('pay yourself'); await ph.waitForTimeout(2000);
+await ph.keyboard.press('Enter'); await ph.waitForTimeout(6000);
+r.push((await ph.locator('body').innerText()).slice(100,1500));
+await t.snap('payday1');
 return r;
