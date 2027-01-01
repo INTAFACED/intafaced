@@ -1,7 +1,15 @@
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
-await page.getByRole('textbox').nth(-2).fill('50').catch(() => {});
-await page.locator('input[placeholder="0"]').first().fill('50');
-await page.getByPlaceholder('Say what it is for').fill('Lunch');
-await nap(1500);
-await t.snap('link-50');
+await page.getByRole('button', { name: /^Review/ }).click(); await nap(5000);
+await t.snap('link-review');
 print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(0, 500));
+const hold = page.getByRole('button', { name: /hold/i }).first();
+const b = await hold.boundingBox(); print(JSON.stringify(b));
+if (b) { await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await nap(3500); await page.mouse.up(); await nap(7000); }
+await t.snap('link-made');
+await page.goto(new URL('/my/pay', page.url()).href); await nap(7000);
+await t.snap('pay-used');
+print('LAPTOP', (await page.locator('.py-can').allInnerTexts()).join(' || '));
+const ph = await home('phone');
+await ph.page.goto(new URL('/my/pay', page.url()).href); await nap(7000);
+await ph.snap('pay-used');
+print('PHONE', (await ph.page.locator('.py-can').allInnerTexts()).join(' || '));
