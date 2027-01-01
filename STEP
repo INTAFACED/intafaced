@@ -1,22 +1,12 @@
-S.refund = async (code, part) => {
-  const p = S.b.page;
-  await p.goto(`${kit.PUBLIC}/my/till/sale/${code}`);
-  const hold = p.getByRole('button', { name: /^Hold to refund/ });
-  await hold.waitFor({ timeout: 90000 });
-  if (part) { await p.getByRole('button', { name: 'Refund a part' }).click(); await p.getByLabel('Amount to refund in dollars').fill(part); }
-  await p.waitForTimeout(500);
-  await hold.click({ delay: 1400, timeout: 30000 });
-  await p.waitForFunction(() => !/Checking the refund|Checking…|One moment/.test(document.body.innerText), null, { timeout: 60000 }).catch(() => print('still: '));
-  await p.waitForTimeout(1500);
-  return (await S.body(p)).slice(60, 700);
-};
-print(await S.refund(S.c1, '3.33'));
+print(await S.refund(S.c1, '1.5'));
+print(await S.refund(S.c1, null));
+await page.waitForTimeout(12000);
+print('open receipt: ' + await page.locator('.py-till').innerText());
+await t.snap('receipt-full');
 await t.go('/my/pay');
-await page.getByText(/refunded/).first().waitFor({ timeout: 40000 }).catch(() => print('NO refund on Pay'));
+await page.getByText(/Refunded/).first().waitFor({ timeout: 40000 });
 print((await S.body(page)).match(/Recent payments.{0,300}/)?.[0]);
-await t.snap('pay-part');
-await page.getByRole('button', { name: /Vegetables/ }).first().click();
-await page.getByText(/left your wallet/).waitFor();
-await page.waitForTimeout(1500);
-print(await page.locator('.py-till').innerText());
-await t.snap('receipt-part');
+await t.snap('pay-full');
+await t.go('/money/activity');
+await page.waitForTimeout(3000);
+print((await S.body(page)).match(/Got back.{0,400}/)?.[0]);
