@@ -759,7 +759,11 @@ export function MoneyRoom(): JSX.Element {
             face={<Sign of="card" />}
             name="Shop passes"
             sub={passes.now}
-            b={<span className="dim">Open</span>}
+            b={
+              <span className="dim" data-verb>
+                Open
+              </span>
+            }
           />
         ) : null}
         {unkept ? (
