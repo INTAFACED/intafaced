@@ -10,7 +10,7 @@ import {
   walletCardAddress,
   walletCardId,
 } from '@intafaced/personal-pay-vault';
-import { isAddressEqual, type Address } from 'viem';
+import { isAddressEqual, getAddress, type Address } from 'viem';
 import type { z } from 'zod';
 import type { App } from './app.js';
 import { shutNow, SHUT } from './buys.js';
@@ -134,7 +134,7 @@ export async function walletCardSale(app: App, who: Who, code: string, asked: As
   });
   if (
     there.chainId !== chainId ||
-    !isAddressEqual(pay, there.contract as Address) ||
+    !isAddressEqual(pay, getAddress(there.contract)) ||
     there.payment !== nonce ||
     there.payer?.toLowerCase() !== wallet ||
     there.partner.toLowerCase() !== sale.to_wallet ||
