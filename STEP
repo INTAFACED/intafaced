@@ -1,18 +1,7 @@
-const openN = async (p) => {
-  await p.page.getByRole('button', { name: 'Your account' }).click(); await p.page.waitForTimeout(1500);
-  await p.page.getByRole('button', { name: /^Notifications/ }).last().click(); await p.page.waitForTimeout(2000);
-};
-const p = await home('phone');
-await openN(p);
-await p.page.getByRole('button', { name: /Alerts on this device/ }).click(); await p.page.waitForTimeout(8000);
-await p.snap('phone-turning-on');
-const v = kit.phone().filter(m=>m.kind==='notify.channel.verify');
-print('verify messages', v.length, Object.keys(v.at(-1)));
-const code = String(v.at(-1).body).match(/(\d{6})/)[1];
-const inp = p.page.getByLabel('6-digit verification code');
-print('inputs', await inp.count());
-await inp.fill(code);
-await p.page.getByRole('button', { name: /Confirm this device/ }).click();
-await p.page.waitForTimeout(6000);
-await p.snap('phone-on');
-print((await p.page.locator('body').innerText()).split('Notifications').slice(-1)[0].slice(0,700));
+const before = kit.phone().length;
+await page.keyboard.press('Escape');
+print(await t.long('BTC', 500));
+await page.waitForTimeout(20000);
+const got = kit.phone().slice(before);
+for (const m of got) print(m.kind, '|', m.title, '|', m.body, '| quiet:', m.quiet?.body ?? m.quiet);
+await t.snap('after-long');
