@@ -1,0 +1,9 @@
+print(await t.long('SOL', 2700, { stop: 148 }));
+t = await home(); await t.page.waitForTimeout(62000);
+await t.page.goto('about:blank'); await t.page.waitForTimeout(8000);
+await kit.price('SOL', 147.9); await t.page.waitForTimeout(6000);
+await kit.clock(new Date(Date.now()+9*3600e3).toISOString());
+t = await home(); await t.page.waitForTimeout(9000); await t.snap('z1-since-home');
+const card = (x) => x.match(/(Since you left|In the last 24 hours)[\s\S]{0,260}/g)?.join('\n--\n');
+print(card(await t.page.locator('body').innerText()));
+await t.go('/trade/futures'); await t.page.waitForTimeout(6000); print('DESK', (await t.page.locator('.after:visible').allInnerTexts()).join(' // '));
