@@ -1,2 +1,15 @@
-print((await t.heard()).slice(-14).join(' / ')); print(t.snap('now'), (await t.text()).slice(-500));
-await t.tap('Create account'); await kit.wait(4000); print((await t.heard()).join(' / ')); print(t.snap('now2'), await t.names());
+if (t.renewed) Object.assign(t, await t.renewed('d80cd577c7251c1463edc18644d2f2c0c9efca8c', print));
+else {
+  const fs = await import('node:fs'); const path = await import('node:path');
+  const to = path.resolve('.walk/tooling/walk/phone-d80cd577c7251c1463edc18644d2f2c0c9efca8c'.slice(0, -30));
+  fs.mkdirSync(to, { recursive: true });
+  for (const f of ['index.mjs', 'eyes.mjs', 'journey.mjs', t.kind + '.mjs', 'inspector.py']) {
+    const r = await fetch('https://raw.githubusercontent.com/INTAFACED/intafaced/d80cd577c7251c1463edc18644d2f2c0c9efca8c/tooling/walk/phone/' + f);
+    if (!r.ok) throw new Error(f + ' ' + r.status);
+    fs.writeFileSync(path.join(to, f), await r.text());
+  }
+  const { who } = t;
+  Object.assign(t, await (await import(path.join(to, 'index.mjs'))).phoneOf(t.kind, { say: print }), { who });
+}
+await t.back(); await kit.wait(1500); t.device.again();
+print('renewed', t.device.pages ? JSON.stringify(await t.device.pages()) : '');
