@@ -1,7 +1,10 @@
-globalThis.T = await import(process.cwd() + '/apps/mobile/iphone/played/together.mjs');
-globalThis.began = Date.now();
-globalThis.booting = T.phoneFor(kit).then((p) => { globalThis.P = p; globalThis.bootedAfter = Math.round((Date.now() - began) / 1000); return p; }, (e) => { globalThis.bootNo = e.message; });
-globalThis.shop = await T.shopAt(t, kit.PUBLIC);
-await t.settle();
-print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
-await t.snap('till-1');
+const body = async () => (await page.locator('body').innerText()).replace(/\s+/g, ' ');
+if (await page.getByRole('button', { name: 'Choose a name', exact: true }).isVisible().catch(() => false)) {
+  await page.getByRole('button', { name: 'Choose a name', exact: true }).click();
+  await page.getByLabel('Customers see', { exact: true }).fill('cafe_' + user.slice(-8));
+  await page.getByRole('button', { name: 'Take it', exact: true }).click();
+  await page.getByRole('button', { name: 'Good', exact: true }).click();
+}
+print((await body()).slice(0, 700));
+print('phone', globalThis.bootedAfter ?? 'starting', globalThis.bootNo ?? '', Math.round((Date.now() - began) / 1000));
+await t.snap('till-2');
