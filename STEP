@@ -1,6 +1,5 @@
 t = await open('phone'); page = t.page;
-await page.goto(new URL(page.url()).origin + '/home'); await page.waitForTimeout(7000);
-await page.getByRole('button', { name: 'Sell' }).first().click(); await page.waitForTimeout(4000);
+await page.getByRole('button', { name: 'Sell', exact: true }).click(); await page.waitForTimeout(4000);
 await t.snap('p-sell');
-print(page.url()); print(String(await kit.pressable(page)).slice(0,900));
-const b = await page.locator('body').innerText(); print(b.slice(-900).replace(/\n+/g,' | '));
+print(page.url()); print(String(await kit.pressable(page)).slice(-900));
+const b = await page.locator('body').innerText(); print(b.slice(-700).replace(/\n+/g,' | '));
