@@ -77,7 +77,6 @@ K.try = async ({ name, act, moment, how = 'rollback', press, also, pg = page, mo
 };
 print('healthy ' + (await K.health()), 'cmd ' + K.trade.argv.map((a) => a.split('/').slice(-3).join('/')).join(' '), 'history ' + (await K.history()).length);
 ; const f = await K.front(); await page.keyboard.press('Escape'); const two = page.context().pages().filter((p) => p !== page).at(-1);
-await t.long('BTC', 700, { stop: 45000, send: false }); await page.keyboard.press('Escape'); await f.windowsAway(two);
-// Window two opens its review before, and is pressed when window one already says Unconfirmed and trading is back.
-await K.try({ name: '11 window one killed on the way; window two sends the same order while window one has no answer yet', act: f.theTrade(page), moment: 'out', how: 'freeze', shot: 'k17', most: 30000,
+for (const p of [page, two]) { await f.windowsAway(p); const r = await f.review(f.theTrade(p)).catch((e) => ({ words: e.message.slice(0, 80) })); print('looked once: ' + r.sends + ' ' + r.words.replace(/\s+/g, ' ').slice(0, 90)); await p.keyboard.press('Escape'); }
+await K.try({ name: '11 window one killed on the way; window two sends the same order while window one has no answer yet', act: f.theTrade(page), moment: 'out', how: 'freeze', shot: 'k17', most: 20000,
   press: async (at) => { const r = await f.review(f.theTrade(two)).catch((e) => ({ sends: false, words: 'no review: ' + e.message.slice(0, 120) })); const a = at(); if (!r.sends) return ` | window two at ${a}: refused: ${r.words.replace(/\s+/g, ' ').slice(0, 300)}`; await kit.wait(450); const b = await two.locator('dialog.review .confirmFoot').getByRole('button', { name: /^Confirm / }).boundingBox(); await two.mouse.click(b.x + 20, b.y + 8); const p2 = at(); await kit.wait(3500); return ` | window two reviewed ${a}, pressed ${p2}: ${(await kit.squash(two.locator('dialog.review'))).slice(0, 300)}`; } });
