@@ -89,6 +89,15 @@ export class Line {
     const answers = await Promise.all(all.map((one) => this.one(one)));
     res.setHeader('content-type', 'application/json').end(JSON.stringify(Array.isArray(asked) ? answers : answers[0]));
   }
+  private async send(asked: unknown): Promise<unknown> {
+    const answer = await fetch(this.network, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(asked),
+      signal: AbortSignal.timeout(20_000),
+    });
+    return answer.json();
+  }
   private async one(asked: Asked): Promise<unknown> {
     const words = JSON.stringify(asked.params ?? []).toLowerCase();
     const at = this.stops.findIndex((stop) => stop.method === asked.method && stop.data.every((one) => words.includes(one)));
@@ -102,13 +111,16 @@ export class Line {
       const one = handedOf(asked.params?.[0] as Hex);
       if (one !== null) this.handed.push(one);
     }
-    const answer = await fetch(this.network, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(its),
-      signal: AbortSignal.timeout(20_000),
-    });
-    const said = (await answer.json()) as { result?: { timestamp?: string } };
+    const last = asked.method === 'eth_getLogs' ? (asked.params?.[0] as { toBlock?: string } | undefined)?.toBlock : undefined;
+    if (last?.startsWith('0x')) {
+      // As the beta's network (Anvil 1.9) does. The one that the tests run on (1.5) answers this all the same.
+      const newest = BigInt(
+        ((await this.send({ jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] })) as { result: string }).result,
+      );
+      const message = `BlockOutOfRangeError: block height is ${newest} but requested was ${BigInt(last)}`;
+      if (BigInt(last) > newest) return { jsonrpc: '2.0', id: (asked as { id?: unknown }).id, error: { code: -32602, message } };
+    }
+    const said = (await this.send(its)) as { result?: { timestamp?: string } };
     const time = said.result?.timestamp;
     if (this.ahead === 0n || asked.method !== 'eth_getBlockByNumber' || asked.params?.[0] !== 'latest' || time === undefined) return said;
     return { ...said, result: { ...said.result, timestamp: `0x${(BigInt(time) + this.ahead).toString(16)}` } };

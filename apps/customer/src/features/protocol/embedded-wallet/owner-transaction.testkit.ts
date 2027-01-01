@@ -191,9 +191,13 @@ export function network(id: number = CHAIN, wallet?: string) {
     /** Its last block is replaced by one with the older one of a number, which another node had kept. */
     turns() {
       const newer = [...mined].filter(([hash]) => !old.mined.has(hash));
+      const numbers = new Set<number>();
       const swaps = [...outbid].flatMap(([hash, raw]) => {
         const by = newer.find(([, other]) => nonceOf(other) === nonceOf(raw));
-        return by && !mined.has(hash) ? [{ hash, raw, by }] : [];
+        // Of those with one number only one can come instead.
+        if (!by || mined.has(hash) || numbers.has(nonceOf(raw))) return [];
+        numbers.add(nonceOf(raw));
+        return [{ hash, raw, by }];
       });
       if (swaps.length === 0) return;
       undo();

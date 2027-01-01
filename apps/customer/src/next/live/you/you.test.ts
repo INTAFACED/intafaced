@@ -426,7 +426,7 @@ describe('what happened while somebody was away', () => {
   it('tells a fill with its own figures, and a stop as a stop', () => {
     expect(fill({ symbol: 'BTC-PERP', side: 'buy', qty: '0.00125', price: '96250.5' })).toMatchObject({
       title: 'Bought 0.00125 BTC',
-      words: 'Your order filled at 96,250.5.',
+      words: 'Filled at 96,250.5.',
       about: 'order',
       market: 'BTC-PERP',
     });
@@ -450,13 +450,11 @@ describe('what happened while somebody was away', () => {
       stillOpen: '0',
     };
     expect(fill(sale)).toMatchObject({
-      words: 'Your order filled at 60.1. This alone made −0.03 USDC after its fees. That closed the trade.',
-      closes: { side: 'sell', size: '1.64', net: '-0.03', open: '0', said: 'Your order filled at 60.1.' },
+      words: 'Filled at 60.1. Realized PnL −0.03 USDC after closing fees. Position closed.',
+      closes: { side: 'sell', size: '1.64', net: '-0.03', open: '0', said: 'Filled at 60.1.' },
     });
     const other = fill({ ...sale, asset: 'HYPE', stillOpen: '2' });
-    expect(other.words).toBe(
-      'Your order filled at 60.1. This alone made +0.02, before its fees of 0.05 HYPE. After it, 2 SOL was still open.',
-    );
+    expect(other.words).toBe('Filled at 60.1. Realized PnL +0.02 before fees. Fee 0.05 HYPE. Open after fill: 2 SOL.');
     expect(other.closes).toBeUndefined();
     // without its figures the service's own words stand
     expect(fill({ symbol: 'BTC-PERP' })).toMatchObject({ title: 'Order filled', words: 'The service’s own words.' });
@@ -486,7 +484,7 @@ describe('what happened while somebody was away', () => {
     });
     expect(told).toMatchObject({
       title: 'Bought 0.4 ANT',
-      words: 'Your order filled at 3.028 on average. This alone made −0.24 USDC after its fees. After it, 2.65458 ANT was still open.',
+      words: 'Filled at 3.028 on average. Realized PnL −0.24 USDC after closing fees. Open after fill: 2.65458 ANT.',
       closes: { side: 'buy', size: '0.4', net: '-0.24', open: '2.65458' },
     });
     expect(told.fills).toEqual([
@@ -497,7 +495,7 @@ describe('what happened while somebody was away', () => {
     const turned = { symbol: 'ANT-PERP', side: 'buy', qty: '1', price: '3', asset: 'USDC', order: 'o' },
       opens = { id: 'f2', at: 2, qty: '0.9', price: '3.02' };
     expect(fill({ ...turned, fills: [one(1, '0.1', '3.02', '0'), opens] }).words).toBe(
-      'Your order filled at 3.02. What it closed made −0.12 USDC after its fees.',
+      'Filled at 3.02. Realized PnL −0.12 USDC after closing fees.',
     );
     // One fill that can't be read: nobody adds up the rest as if it were all.
     const broken = fill({ symbol: 'ANT-PERP', side: 'buy', qty: '0.4', price: '3.03', fills: [one(1, '0.1', '3.02', '1'), { id: 'f2' }] });
@@ -521,10 +519,10 @@ describe('what happened while somebody was away', () => {
       );
     expect(warn('trade.margin_use', { level: '80', use: '80.51', used: '805.1', value: '1000', asset: 'USDC-PERP' })).toMatchObject({
       title: 'Margin use reached 80.51%',
-      words: expect.stringContaining('Your trades held $805.10 of the $1,000.00 you had for trading then.'),
+      words: expect.stringContaining('Margin used then: $805.10 of $1,000.00.'),
     });
     expect(warn('trade.exit_failed.stop_loss', { symbol: 'SOL-PERP', price: '64', amount: '1.2' }).words).toBe(
-      'Your stop loss at 64 didn’t go through, and 1.2 SOL was left without it. The page of SOL says what protects it now.',
+      '1.2 SOL was left without the stop loss at 64. Check your current exit orders.',
     );
     expect(warn('trade.exit_failed.stop_loss', { symbol: 'SOL-PERP' })).toMatchObject({ title: 'T', words: 'B' });
   });

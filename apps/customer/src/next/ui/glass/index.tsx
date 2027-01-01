@@ -30,6 +30,7 @@ import { EndsReplay } from '../replay/ends.ts';
 import { GlassHome } from './home.tsx';
 import { Door } from './door.tsx';
 import { Lens } from './parts.tsx';
+import { Feedback } from '../../base/feedback.tsx';
 import { Palette, useCommand, type Room } from './palette.tsx';
 import { Pane, Pool } from './pool.tsx';
 import { Me } from './me.tsx';
@@ -369,6 +370,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
                 again={again}
                 reviewing={trail.some((p) => REVIEW_PAGES.has(p.k))}
               />
+              <Feedback />
               <Who
                 plug={plug}
                 leave={leave}

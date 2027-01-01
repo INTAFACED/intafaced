@@ -54,30 +54,26 @@ describe('the room of your AI', () => {
   // Catches: "nothing is open" or "trades by itself" where nobody could say.
   it('never says of a run what isn’t known', () => {
     const one = job({ proposals: [idea, run] });
-    expect(lineOf(one, 'unknown', NOW)).toBe('Whether it trades can’t be read');
-    expect(lineOf(one, 'open', NOW)).toBe('Stopped, and a trade is still open');
-    expect(lineOf(one, 'not_started', NOW)).toBe('Asks to trade by itself');
-    expect(lineOf(job({ proposals: [run], until: '2026-12-31T07:59:59Z' }), 'not_started', NOW)).toBe('Its time is over');
+    expect(lineOf(one, 'unknown', NOW)).toBe('Trading status unknown');
+    expect(lineOf(one, 'open', NOW)).toBe('Stopped · Position still open');
+    expect(lineOf(one, 'not_started', NOW)).toBe('Automated trading request');
+    expect(lineOf(job({ proposals: [run], until: '2026-12-31T07:59:59Z' }), 'not_started', NOW)).toBe('Expired');
   });
   it('says that a start which ended before it traded is over, and where its money is', () => {
     const one = job({ state: 'ended' });
-    expect(lineOf(one, 'never', NOW, '0')).toBe('Over. It never traded and holds no money');
-    expect(lineOf(one, 'never', NOW, '100')).toBe('Over. It never traded, and $100.00 is still in its account');
-    expect(lineOf(one, 'never', NOW, '99.628866')).toBe('Over. It never traded, and $99.62 is still in its account');
-    expect(lineOf(one, 'never', NOW, '0.008866')).toBe('Over. It never traded and holds less than a cent');
+    expect(lineOf(one, 'never', NOW, '0')).toBe('Ended without trades · No funds remaining');
+    expect(lineOf(one, 'never', NOW, '100')).toBe('Ended without trades · Balance $100.00');
+    expect(lineOf(one, 'never', NOW, '99.628866')).toBe('Ended without trades · Balance $99.62');
+    expect(lineOf(one, 'never', NOW, '0.008866')).toBe('Ended without trades · Balance under $0.01');
     // What lies there can't be read, so nothing is said of it.
-    expect(lineOf(one, 'never', NOW, null)).toBe('Over. It never traded');
+    expect(lineOf(one, 'never', NOW, null)).toBe('Ended without trades');
     // Catches: "holds no money" while the money they signed for is still on its way there.
-    expect(lineOf(one, 'never', NOW, '0', { arrives: 'money', permission: false })).toBe(
-      'Taken back, and what you signed has no answer yet',
-    );
+    expect(lineOf(one, 'never', NOW, '0', { arrives: 'money', permission: false })).toBe('Canceled · Signed request unconfirmed');
     // Catches: the same while the permission they gave it still stands at the exchange, or while nobody can say whether it does.
     const says = (worth: string, permission: boolean | null) => lineOf(one, 'never', NOW, worth, { arrives: null, permission });
-    expect(says('0', true)).toBe('Over. It never traded, and the exchange still lists its permission');
-    expect(says('100', true)).toBe(
-      'Over. It never traded, and $100.00 is still in its account, and the exchange still lists its permission',
-    );
-    expect(says('0', null)).toBe('Over. It never traded');
+    expect(says('0', true)).toBe('Ended without trades · Exchange permission still active');
+    expect(says('100', true)).toBe('Ended without trades · Balance $100.00 · Exchange permission still active');
+    expect(says('0', null)).toBe('Ended without trades');
     expect(behind({ first: true, last: true }, 'never')).toBe(3);
   });
   // Catches: "Whether it trades can't be read" over a fresh connection, which hid its test on 31 December.
@@ -189,8 +185,8 @@ describe('a payment it wrote down, opened in Pay', () => {
     expect(why({ is: 'loading' })).toBe('wait');
     expect(why(known(job({ state: 'ended', proposals: [pays] })))).toContain('has ended');
     expect(why(known(job({ until: '2026-12-31T07:00:00Z', proposals: [pays] })))).toContain('has ended');
-    expect(why(known(job({ proposals: [idea] })))).toContain('didn’t write down this payment');
-    expect(why(known(job({ proposals: [forGroup] })))).toContain('for a group');
+    expect(why(known(job({ proposals: [idea] })))).toContain('didn’t prepare this payment');
+    expect(why(known(job({ proposals: [forGroup] })))).toContain('a group payment');
   });
   // Catches: the name went to somebody else since, and the payment opens for them.
   it('opens only for the very person whose name it wrote down', () => {

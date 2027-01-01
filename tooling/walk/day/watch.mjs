@@ -20,8 +20,7 @@ export default {
     await part('What happens by itself next', () => both('/home', ['140.00']));
     await part('The trade without a stop gets one from Home', async () => {
       await proof(ph, '/home');
-      await ph.page.getByRole('button', { name: /^BTC/ }).first().tap();
-      await ph.page.getByRole('button', { name: 'Set stop loss', exact: true }).last().tap();
+      await ph.page.getByRole('button', { name: 'Set stop loss', exact: true }).tap();
       const sheet = ph.page.getByRole('dialog').last();
       const review = sheet.getByRole('button', { name: 'Review', exact: true });
       const hold = ph.page.getByRole('button', { name: /^Hold to / }).last();
@@ -58,7 +57,9 @@ export default {
     });
     await part('The same coin on the phone', async () => {
       await visit(ph, '/home');
-      await ph.ask('coins up today');
+      const answer = await ph.ask('coins up more than 5%');
+      const less = (answer.match(/\+[\d.]+%/g) ?? []).filter((one) => units(one.slice(1, -1)) <= units('5'));
+      if (less.length) fail(`it also names what rose ${less.join(' ')}`);
       await proof(ph);
       await ph.page
         .getByRole('button', { name: /^Open / })
@@ -130,7 +131,9 @@ export default {
         'both give the same figures',
         async () => {
           const [a, b] = [await asked(lt), await asked(ph)];
-          return (figures(a) && figures(a) === figures(b) && [a, b].every((x) => x.includes('ETH'))) || `${a} ## ${b}`;
+          const [laptop, phone] = [figures(a), figures(b)];
+          if (laptop && laptop === phone && [a, b].every((x) => x.includes('ETH'))) return true;
+          return `laptop ${laptop}, phone ${phone}. ${a} ## ${b}`;
         },
         20_000,
       );

@@ -47,7 +47,7 @@ export function paydayLine(current: Known<PaydayPlan>, now: number, left?: Told,
     )
   ) {
     if (going) return going.words;
-    return halted ? 'Payday waits, account frozen' : left?.covers ? 'Covers ' + left.covers + ', once you say yes' : 'Review payday';
+    return halted ? 'Payday waits, account frozen' : left?.covers ? 'Covers ' + left.covers + ', once you confirm' : 'Review payday';
   }
   // A bill without its money needs somebody. One that is set aside needs nobody.
   const waiting = bills.find((bill) => bill.stage === 'waiting');

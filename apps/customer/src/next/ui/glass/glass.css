@@ -208,6 +208,12 @@ body {
     height: 28px;
   }
 }
+/* The beta's own button stands beside the line, and the line keeps the middle. */
+.glass .bar .feedback {
+  width: 86px;
+  margin: 0 -98px 0 12px;
+  --bp: 0;
+}
 .glass .who {
   position: absolute;
   right: 24px;

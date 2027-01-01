@@ -91,7 +91,7 @@ const left = (ms: number): string =>
         : ms < 48 * 3_600_000
           ? `in ${Math.round(ms / 3_600_000)} h`
           : `in ${Math.round(ms / 86_400_000)} days`;
-const ASKED: Record<string, string> = { code: 'your code', signature: 'sign it', 'go on': 'your yes' };
+const ASKED: Record<string, string> = { code: 'your code', signature: 'sign it', 'go on': 'confirmation needed' };
 const state = (m: Move): string =>
   m.needs
     ? ASKED[m.needs.what]!

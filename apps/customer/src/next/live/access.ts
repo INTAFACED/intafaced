@@ -92,6 +92,13 @@ export interface Elsewhere {
   /** False: signed out there, so we take no order from it any more. Null: nobody could say. */
   readonly signedIn: boolean | null;
 }
+/** The device that loses its permission when this one gets one, because every place is taken: the one used longest ago, as our service picks it. */
+export interface MakesRoom {
+  /** Its sign-in. */
+  readonly device: string;
+  /** Its last order or last visit. Null: our service didn't say. */
+  readonly used: number | null;
+}
 export interface Access {
   readonly wallet: string | null;
   readonly missing: readonly { readonly what: Allow; readonly words: string }[];
@@ -103,6 +110,8 @@ export interface Access {
   readonly given: readonly Given[] | null;
   /** Null: not answered yet, or our service hasn't seen this wallet's proof, so it didn't look. */
   readonly elsewhere: readonly Elsewhere[] | null;
+  /** Null: nobody has to, or it isn't known yet. */
+  readonly makesRoom: MakesRoom | null;
 }
 
 export const ALLOW: Readonly<Record<Exclude<Allow, 'fee'>, string>> = {
@@ -217,6 +226,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     /** Absent: not answered yet. Null: nothing was allowed. */
     given: { [K in Given['what']]?: Given | null };
     elsewhere: readonly Elsewhere[] | null;
+    makesRoom: MakesRoom | null;
   } | null = null;
   const asks: Record<Allow, number> = { trading: 0, fee: 0, stops: 0 };
   /** The last question whose answer counts: whatever was asked up to it, and answers later, is out of date. */
@@ -254,6 +264,11 @@ export function createAccess(person: Person, wallet: Wallet) {
         answer.data.elsewhere?.map(({ sessionId, validUntil, signedIn }) => ({ session: sessionId, until: endOf(validUntil), signedIn })) ??
           null,
       );
+      const room = answer.data.next?.replaces;
+      if (of?.who === whose(userId, mine))
+        of.makesRoom = room
+          ? { device: room.sessionId.slice(0, room.sessionId.lastIndexOf('.')), used: endOf(room.lastUsedAt ?? null) }
+          : null;
       return here;
     }
     if (what === 'fee') {
@@ -326,6 +341,7 @@ export function createAccess(person: Person, wallet: Wallet) {
       has,
       given: { trading, stops },
       elsewhere,
+      makesRoom,
     } = of;
     const missing = ALL.filter((what) => has[what] === false).map((what) => ({
       what,
@@ -335,7 +351,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     const given = trading === undefined || stops === undefined ? null : [trading, stops].filter((one) => one !== null);
     now.set({
       is: 'known',
-      value: { wallet: mine, missing, unread, unsure: unread.length > 0, given, elsewhere },
+      value: { wallet: mine, missing, unread, unsure: unread.length > 0, given, elsewhere, makesRoom },
       at: Date.now(),
     });
   }
@@ -427,7 +443,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     if (!mine || !userId)
       return now.set({
         is: 'known',
-        value: { wallet: wallet.address(), missing: [], unread: ALL, unsure: true, given: null, elsewhere: null },
+        value: { wallet: wallet.address(), missing: [], unread: ALL, unsure: true, given: null, elsewhere: null, makesRoom: null },
         at: Date.now(),
       });
     const who = whose(userId, mine);
@@ -439,6 +455,7 @@ export function createAccess(person: Person, wallet: Wallet) {
         most: null,
         given: {},
         elsewhere: null,
+        makesRoom: null,
       };
       current = null;
       held = null;

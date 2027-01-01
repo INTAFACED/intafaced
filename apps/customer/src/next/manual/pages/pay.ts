@@ -39,17 +39,17 @@ export default {
     {
       title: 'Somebody who isn’t here yet',
       has: [
-        'Choose **Money in a link** and send them the link. Whoever opens it can collect the money, so send it only to that person. You can take it back until somebody has collected it.',
+        'Choose **Send by link** and send them the link. Whoever opens it can collect the money, so send it only to that person. You can take it back until somebody has collected it.',
       ],
     },
     {
-      title: 'Ask for money',
+      title: 'Ask somebody for money',
       has: [
         {
           ways: [
             [
               'One person',
-              '**Ask for money**, or type `ask` and their name `for 20` in Search on Home. They pay it with one press, or say no.',
+              '**Request money**, or type `ask` and their name `for 20` in Search on Home. They pay it with one press, or decline.',
             ],
             ['Several', '**Split a bill**, or type `split 60` there. You see who has paid.'],
           ],
@@ -88,7 +88,9 @@ export default {
     },
     {
       title: 'How you know it worked',
-      has: ['The payment stands under **Lately** on Pay. Once it has arrived, it says so there.'],
+      has: [
+        'The payment stands under **Recent payments** on Pay, and on the phone under **Payments**. Once it has arrived, it says so there.',
+      ],
     },
   ],
   act: { words: 'Open Pay', desktop: { room: 'more', part: 'pay' }, phone: { room: 'more', part: 'pay' } },

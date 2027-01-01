@@ -444,7 +444,10 @@ describe('the door', () => {
       const one = door({ completePasswordReset: () => no('auth.reset_proof_invalid') }, undefined, mail);
       await one.enter({ do: 'open', help: true });
       await one.enter({ do: 'use the link', password: NEW });
-      expect(one.at()).toMatchObject({ at: 'link', dead: expect.stringContaining('doesn’t work any more') });
+      expect(one.at()).toMatchObject({
+        at: 'link',
+        dead: expect.stringContaining('has expired, was already used or was replaced by a newer link'),
+      });
       const cut = door({}, undefined, { for: 'get back in', token: '' });
       await cut.enter({ do: 'open', help: true });
       expect(cut.at()).toMatchObject({ at: 'link', dead: expect.any(String) });

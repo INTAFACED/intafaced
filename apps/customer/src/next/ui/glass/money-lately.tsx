@@ -2,6 +2,7 @@
 import { add, isZero, neg } from '../../base/dec.ts';
 import { coinFill, fillPrice, isUnderway } from '../../base/activity-amounts.ts';
 import { short } from '../../base/format.ts';
+import { ManualMark } from '../../base/manual-mark.tsx';
 import { useMemo, useState, type JSX, type ReactNode } from 'react';
 import type { Dec } from '../../plug.ts';
 import type { Line, Statement, Sums, Year } from '../../plug/money.ts';
@@ -278,7 +279,7 @@ export function Years({ tall }: { tall?: boolean }): JSX.Element {
         {said[y.id] ?? YEAR_FILE}
       </button>
     ),
-    none = all.length ? null : <Why what="Your years" of={[plug.money?.years]} none={NO_YEAR} />;
+    none = all.length ? null : <Why what="Your tax reports" of={[plug.money?.years]} none={NO_YEAR} />;
   if (tall)
     return (
       <Pane className="years tall" label="Tax reports">
@@ -298,7 +299,7 @@ export function Years({ tall }: { tall?: boolean }): JSX.Element {
     );
   return (
     <Pane className="years" label="Tax reports">
-      <Title more={<span className="dim">Coins you kept and trades still open aren’t in it</span>}>Tax reports</Title>
+      <Title more={<span className="dim">Open trades and coins you still hold aren’t included</span>}>Tax reports</Title>
       <div className="y-list">
         {all.slice(0, 2).map((y) => (
           <div key={y.id} className="y-line">
@@ -376,7 +377,7 @@ export function Costs({ under }: { under?: ReactNode } = {}): JSX.Element {
             </>
           }
         >
-          What trading costs you
+          What trading costs you <ManualMark page="fees" what="a fee" />
         </Title>
         <div className="list">
           {fees ? null : <Why what="The fees" of={[plug.money?.fees]} />}

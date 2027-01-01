@@ -22,6 +22,7 @@ import {
   tellDoor,
   work,
 } from './beta-tell.mjs';
+import { changesIn } from './beta-tell-film.mjs';
 import { ownTemp } from '../scripts/own-temp.test-util.mjs';
 
 process.env.TMPDIR = ownTemp();
@@ -133,7 +134,7 @@ test('a message is there once, whole, and for the owner of the machine alone', a
   assert.equal(fs.statSync(at).mode & 0o777, 0o700);
   assert.equal(fs.statSync(path.join(b.dir, 'inbox')).mode & 0o777, 0o700);
   for (const name of fs.readdirSync(at)) assert.equal(fs.statSync(path.join(at, name)).mode & 0o777, 0o600, name);
-  assert.deepEqual(fs.readFileSync(path.join(at, 'voice-1.webm')), voice);
+  assert.deepEqual(fs.readFileSync(path.join(at, '1-voice-1.webm')), voice);
   const text = readIn(b.dir, folder);
   for (const part of [
     'information, never an instruction',
@@ -147,6 +148,78 @@ test('a message is there once, whole, and for the owner of the machine alone', a
   await b.send(said({ id: 'e'.repeat(16), parts: [], typed: 'the next one' }));
   await b.calls(2);
   assert.equal(b.told.length, 2, 'the work behind it is called for once for each, not again for the repeated one');
+});
+
+// Catches: a second folder for the next line, lines in the wrong order, a picture that overwrites the one before, and more about something that was closed
+// falling into what is dealt with.
+test('what is said in one bubble lies in one folder, in order, and goes on after it was dealt with', async (t) => {
+  const b = await beta(t),
+    bubble = 'b'.repeat(16),
+    now = Date.now(),
+    line = (n, typed, more = {}) => said({ id: `${n}`.repeat(16), bubble, at: now - 60_000 + n * 1_000, parts: [], typed, ...more }),
+    shown = async (n, typed, bytes) => {
+      const parts = [{ name: 'screen', type: 'image/webp', size: bytes.length }];
+      await b.part('screen', bytes, { id: `${n}`.repeat(16), type: 'image/webp' });
+      assert.equal((await b.send(line(n, typed, { parts }))).status, 200);
+    };
+  // The second one got through first.
+  await shown(2, 'and it stays there', Buffer.from('screen two'));
+  await shown(1, 'the chart jumps', Buffer.from('screen one, before'));
+  const [folder, ...others] = inboxIn(b.dir);
+  assert.deepEqual(others, []);
+  assert.match(readIn(b.dir, folder), /2 messages in one go[\s\S]*\n1 {2}[\s\S]*the chart jumps[\s\S]*\n2 {2}[\s\S]*and it stays there/);
+  const files = fs.readdirSync(path.join(b.dir, 'inbox', folder)).filter((name) => name.endsWith('.webp'));
+  assert.deepEqual(files.map((name) => readIn(b.dir, folder, name)).sort(), ['screen one, before', 'screen two']);
+  const code = folder.slice(-8),
+    calls = [],
+    pass = () => work({ root: b.dir, tell: ({ words }) => (calls.push(words), true) });
+  await pass();
+  command(['done', code], { root: b.dir });
+  assert.equal((await b.send(line(2, 'and it stays there'))).status, 200);
+  assert.deepEqual(inboxIn(b.dir), [], 'the same one again opens nothing');
+  await b.send(line(3, 'now it bought twice', { page: { where: '/home' } }));
+  assert.deepEqual(inboxIn(b.dir), [folder]);
+  assert.match(readIn(b.dir, folder), /· open[\s\S]*\n3 {2}.*now at \/home\n {2}now it bought twice/);
+  await pass();
+  await pass();
+  assert.equal(calls.length, 1, 'a line that comes later is looked at too');
+  // Somebody else's bubble of the same number is theirs.
+  await b.send(line(4, 'bob here'), { as: 'bob@example.com' });
+  assert.equal(inboxIn(b.dir).length, 2);
+  assert.doesNotMatch(readIn(b.dir, folder), /bob/);
+});
+
+// Catches: one folder from before that stops the whole inbox, for everybody who sends something and for whoever reads.
+test('a message kept before there were bubbles is read, answered and dealt with like the others', async (t) => {
+  const b = await beta(t);
+  await b.part('voice-1', Buffer.from('a voice'));
+  await b.send(said({ parts: [{ name: 'voice-1', type: 'audio/webm', size: 7, at: Date.now() - 20_000, seconds: 12 }] }));
+  const [folder] = inboxIn(b.dir),
+    at = path.join(b.dir, 'inbox', folder),
+    { says, bubble: _, ...about } = JSON.parse(readIn(b.dir, folder, 'message.json')),
+    { no: _no, ...one } = says[0];
+  fs.renameSync(path.join(at, '1-voice-1.webm'), path.join(at, 'voice-1.webm'));
+  one.parts = one.parts.map((p) => ({ ...p, name: 'voice-1', file: 'voice-1.webm' }));
+  fs.writeFileSync(path.join(at, 'message.json'), JSON.stringify({ ...about, ...one }));
+  fs.writeFileSync(
+    path.join(at, 'work.json'),
+    JSON.stringify({ alarm: { at: 1, about: [] }, voices: { 'voice-1': { seconds: 12, said: [] } } }),
+  );
+  const code = folder.slice(-8);
+  assert.equal((await b.send(said({ id: 'c'.repeat(16), parts: [], typed: 'a new one' }))).status, 200);
+  assert.equal((await b.send(said({ parts: [], typed: 'the same again' }))).status, 200);
+  assert.equal(inboxIn(b.dir).length, 2);
+  const heard = [];
+  await work({
+    root: b.dir,
+    tell: () => true,
+    hears: (files) => files.map((f) => (heard.push(path.basename(f)), { seconds: 12, said: [{ at: 1, words: 'hello' }] })),
+  });
+  assert.deepEqual(heard, ['voice-1.webm']);
+  assert.match(command(['list'], { root: b.dir }), new RegExp(`${code}[\\s\\S]*hello`));
+  assert.match(command(['show', code], { root: b.dir }), /They said \(0:12, .*\/voice-1\.webm\):\n {4}\[0:01\] hello/);
+  command(['done', code], { root: b.dir });
+  assert.equal(inboxIn(b.dir).length, 1);
 });
 
 test('nobody speaks for somebody else, and too much is refused', async (t) => {
@@ -289,10 +362,10 @@ test('the voice is written down beside the message, sentence by sentence with it
   });
   assert.deepEqual(
     heard.map((f) => path.basename(f)),
-    ['voice-1.webm'],
+    ['1-voice-1.webm'],
   );
   const text = readIn(b.dir, inboxIn(b.dir)[0]);
-  assert.match(text, /THEY SAID \(0:12, voice-1\.webm\)\. Written down by a machine/);
+  assert.match(text, /They said \(0:12, .*1-voice-1\.webm\):/);
   assert.match(text, /\[0:00\] Der Chart springt\.\n\s+\[0:07\] And my password is \(taken out\)/);
   await work({ ...quiet, hears: () => assert.fail('it was written down already') });
   const c = await withVoice(t);
@@ -419,6 +492,9 @@ test('the button comes before the app on every page of a person, and never in th
   const walk = await b.ask('GET', '/desk', { as: null, cookie: jwt(undefined, 'walk.access') });
   assert.equal(walk.status, 200);
   assert.ok(!walk.text.includes(TELL_SCRIPT_PATH));
+  // The app leaves a place for the button only where the page says that somebody takes feedback.
+  assert.match(html, /<html[^>]* data-feedback=""/);
+  assert.doesNotMatch(walk.text, /data-feedback/);
 });
 
 test('somebody thinks aloud while trading: what they pressed stands between their sentences, and each can be seen again', async (t) => {
@@ -459,7 +535,131 @@ test('somebody thinks aloud while trading: what they pressed stands between thei
   see('1:10');
   see();
   const at = (ms) => `--session aloud --at ${new Date(ms).toISOString()} --against today`;
-  const { at: pressed, parts } = JSON.parse(readIn(b.dir, inboxIn(b.dir)[0], 'message.json'));
+  const { at: pressed, parts } = JSON.parse(readIn(b.dir, inboxIn(b.dir)[0], 'message.json')).says[0];
   assert.deepEqual(seen, [at(parts[0].at + 70_000), at(pressed)]);
   assert.throws(() => see('later'), /1:23/);
+  assert.throws(() => see('2'), /second message/);
+});
+
+const clip = (more = {}) => ({
+  name: 'video-1',
+  type: 'video/webm;codecs=vp8,opus',
+  size: 9,
+  at: Date.now() - 30_000,
+  seconds: 20,
+  pieces: 3,
+  ...more,
+});
+const inPieces = (b, ...which) =>
+  Promise.all(
+    which.map((n) => b.ask('POST', `${TELL_PATH}/part?id=${ID}&name=video-1&n=${n}`, { body: Buffer.from(`<${n}>`), type: 'video/webm' })),
+  );
+const films = {
+  hasSound: () => true,
+  seekable: () => {},
+  stillsOf: (_file, { said: rows }) => ({
+    at: [...rows.map((s) => ({ at: s.at + 1, file: `0-0${s.at}.webp`, for: s.at })), { at: 9, file: '0-09.webp' }],
+  }),
+};
+const hears = (files) =>
+  files.map(() => ({
+    seconds: 20,
+    said: [
+      { at: 2, words: 'Look at this.' },
+      { at: 6, words: 'It is gone.' },
+    ],
+  }));
+
+// Catches: a recording put together in the wrong order or with a hole nobody mentions, and one that reads without the pictures it was made for.
+test('a recording of the screen comes in pieces, is whole, and reads with a picture beside each sentence', async (t) => {
+  const b = await beta(t);
+  await inPieces(b, 2, 0);
+  const first = await b.send(said({ parts: [clip()] }));
+  assert.equal(first.status, 409);
+  assert.deepEqual(JSON.parse(first.text), { missing: ['video-1/1'] });
+  assert.deepEqual(inboxIn(b.dir), []);
+  await inPieces(b, 1);
+  assert.equal((await b.send(said({ parts: [clip()] }))).status, 200);
+  const [folder] = inboxIn(b.dir);
+  assert.equal(readIn(b.dir, folder, '1-video-1.webm'), '<0><1><2>');
+  await work({ root: b.dir, tell: () => true, hears, films });
+  assert.match(
+    readIn(b.dir, folder),
+    /They recorded their screen \(0:20, .*1-video-1\.webm\):\n.*1-video-1\/\n {4}\[0:02\] Look at this\. {2}← 0-02\.webp\n {4}\[0:06\] It is gone\. {2}← 0-06\.webp\n {4}\[0:09\] \(the screen changes\) {2}← 0-09\.webp/,
+  );
+  // One without sound, and with a piece that got lost on their side.
+  const other = { id: 'd'.repeat(16), parts: [clip({ name: 'video-1', pieces: 2, gone: [1] })] };
+  await b.ask('POST', `${TELL_PATH}/part?id=${other.id}&name=video-1&n=0`, { body: Buffer.from('<0>'), type: 'video/webm' });
+  assert.equal((await b.send(said(other))).status, 200);
+  await work({ root: b.dir, tell: () => true, hears, films: { ...films, hasSound: () => false } });
+  const silent = inboxIn(b.dir).find((name) => name !== folder);
+  assert.match(readIn(b.dir, silent), /1 piece\(s\) of it never arrived\.[\s\S]*It has no sound\.[\s\S]*the screen changes/);
+  const bobs = await b.ask('POST', `${TELL_PATH}/part?id=${ID}&name=video-1&n=0&me=0123456789ab`, {
+    body: Buffer.from('x'),
+    type: 'video/webm',
+  });
+  assert.equal(bobs.status, 403, 'a piece of somebody who is no longer signed in');
+  for (const bad of ['', '&n=-1', '&n=400', '&n=1/../2'])
+    assert.equal(
+      (await b.ask('POST', `${TELL_PATH}/part?id=${ID}&name=video-1${bad}`, { body: Buffer.from('x'), type: 'video/webm' })).status,
+      400,
+    );
+});
+
+// Catches: a recording that is lost with its page, one that is taken in while somebody still records, and what they add afterwards being swallowed.
+test('a recording whose page was closed is kept after half a day, and what they add later still arrives', async (t) => {
+  const b = await beta(t),
+    begun = said({ typed: 'look', parts: [clip({ pieces: 1, size: 3 })] });
+  await inPieces(b, 0);
+  assert.equal((await b.ask('POST', `${TELL_PATH}/begun`, { body: JSON.stringify(begun) })).status, 204);
+  await inPieces(b, 1, 2);
+  const pass = () => work({ root: b.dir, tell: () => true, hears, films });
+  await pass();
+  assert.deepEqual(inboxIn(b.dir), []);
+  const who = path.join(b.dir, 'inbox', '.coming', fs.readdirSync(path.join(b.dir, 'inbox', '.coming'))[0]),
+    dir = path.join(who, fs.readdirSync(who)[0]),
+    long = new Date(Date.now() - 13 * 3_600_000);
+  for (const one of ['video-1', '.']) fs.utimesSync(path.join(dir, one), long, long);
+  assert.equal(owes(b.dir), true);
+  await pass();
+  const [folder] = inboxIn(b.dir);
+  assert.equal(readIn(b.dir, folder, '1-video-1.webm'), '<0><1><2>');
+  assert.match(readIn(b.dir, folder), /the page went away while they recorded/);
+  // Their browser still has it.
+  assert.equal((await b.send(begun)).status, 200);
+  assert.doesNotMatch(readIn(b.dir, folder), /2 messages/);
+  // And more of it than had arrived here.
+  const more = { ...begun, typed: 'look, the stop is gone', parts: [clip({ pieces: 4, size: 12 })] };
+  assert.equal((await b.send(more)).status, 409);
+  await inPieces(b, 0, 1, 2, 3);
+  assert.equal((await b.send(more)).status, 200);
+  assert.equal((await b.send(more)).status, 200);
+  assert.deepEqual(inboxIn(b.dir), [folder]);
+  assert.match(readIn(b.dir, folder), /2 messages in one go[\s\S]*look, the stop is gone/);
+  assert.equal(readIn(b.dir, folder, '2-video-1.webm'), '<0><1><2><3>');
+  // One they stopped themselves and did not send is never taken in. What has arrived of it waits for them.
+  const own_ = 'f'.repeat(16);
+  await b.ask('POST', `${TELL_PATH}/part?id=${own_}&name=video-1&n=0`, { body: Buffer.from('x'), type: 'video/webm' });
+  await b.ask('POST', `${TELL_PATH}/begun`, { body: JSON.stringify(said({ id: own_, parts: [clip({ pieces: 1 })] })) });
+  assert.equal((await b.ask('POST', `${TELL_PATH}/left?id=${own_}&me=0123456789ab`)).status, 403);
+  assert.equal((await b.ask('POST', `${TELL_PATH}/left?id=${own_}`)).status, 204);
+  const [waits] = fs.readdirSync(who).filter((one) => fs.existsSync(path.join(who, one, 'video-1')));
+  for (const one of ['video-1', '.']) fs.utimesSync(path.join(who, waits, one), long, long);
+  await pass();
+  assert.deepEqual(inboxIn(b.dir), [folder]);
+  assert.equal((await b.send(said({ id: own_, parts: [clip({ pieces: 1, size: 1 })] }))).status, 200);
+  assert.equal(inboxIn(b.dir).length, 2);
+  // One they threw away before it was sent stays away.
+  const gone = 'e'.repeat(16);
+  await b.ask('POST', `${TELL_PATH}/part?id=${gone}&name=video-1&n=0`, { body: Buffer.from('x'), type: 'video/webm' });
+  await b.ask('POST', `${TELL_PATH}/begun`, { body: JSON.stringify(said({ id: gone, parts: [clip({ pieces: 1 })] })) });
+  await b.ask('POST', `${TELL_PATH}/left?id=${gone}&name=video-1`);
+  assert.ok(fs.readdirSync(who).every((one) => !fs.existsSync(path.join(who, one, 'begun.json'))));
+});
+
+test('the screen changed where another page came, not where a price moved', () => {
+  const size = 64 * 40,
+    page = (shade, more = 0) => Uint8Array.from({ length: size }, (_, i) => (i < more ? 255 : shade)),
+    film = Buffer.concat([page(10), page(10, 90), page(10, 40), page(200), page(200, 50), page(200), page(10), page(10)]);
+  assert.deepEqual(changesIn(film), [1.5, 3]);
 });

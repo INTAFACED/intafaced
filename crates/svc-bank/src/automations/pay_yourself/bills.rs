@@ -471,6 +471,7 @@ pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
             c.query_opt("SELECT o.plan::text FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan WHERE o.id::text=$1 AND p.user_id=$2",&[&id,&user]).map(|r|r.map(|r|r.get(0))).map_err(|e|pg(&e))
         })?;
         if plan.is_some() && action == "resume" {
+            crate::automations::bank::Bank::ready(d)?;
             crate::automations::bank::may_pay(d, user)?;
         }
         let checks = dated::Checks::read(d, user, amount, action == "resume");

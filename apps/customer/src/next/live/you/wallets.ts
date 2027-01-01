@@ -65,6 +65,7 @@ const NO_KEY: Readonly<Record<ClientFailure, string>> = {
   off: 'Nothing was made.',
   over_day: 'Nothing was made.',
   limit_unread: 'Nothing was made.',
+  other_passkey: 'Nothing was made.',
 };
 const NO_BACKUP: Readonly<Record<ClientFailure, string>> = {
   passkey:
@@ -91,6 +92,7 @@ const NO_BACKUP: Readonly<Record<ClientFailure, string>> = {
   off: 'You stopped payments, so your wallet gives nobody its key. “What can leave” turns them on again. Nothing changed.',
   over_day: 'Nothing changed.',
   limit_unread: 'We couldn’t check whether you stopped payments. Nothing changed. Try again in a moment.',
+  other_passkey: 'That passkey doesn’t open your wallet. Nothing changed.',
 };
 
 const opensWith = (provider: NonNullable<MadeBefore['provider']>): 'passkey' | 'sign-in' => (provider.noPasskey ? 'sign-in' : 'passkey');
