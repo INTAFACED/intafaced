@@ -1,5 +1,4 @@
 const s = await kit.another('laptop','second');
-await s.go('/money'); await s.page.waitForTimeout(2000);
-await s.page.getByText('Get paid',{exact:true}).first().click(); await s.page.waitForTimeout(5000);
-await s.snap('second-getpaid');
+await s.page.getByText('Trading group 50 a month').first().click().catch(e=>0); await s.page.waitForTimeout(5000);
+await s.snap('second-offer');
 return s.page.url()+'\n'+(await s.page.locator('body').innerText()).slice(0,1500)+'\nBUTTONS '+(await s.page.getByRole('button').allInnerTexts()).join(' | ').slice(0,900);
