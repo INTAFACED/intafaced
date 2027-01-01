@@ -5719,6 +5719,7 @@ ui/desk/after/Holding.tsx
   =least → amount
   =left → max·4
   =s → max·0
+  =week → funding
   Funding · → carry.amount | carry
   Funding, past 7 days → week
   HoldingCost() → carry
@@ -5726,7 +5727,7 @@ ui/desk/after/Holding.tsx
   You pay# → neg#0:amount
   at=<Until → carry
   className=<b → amount
-  className=<span → carry.amount | carry ×2 | funding
+  className=<span → carry.amount | carry ×2
   face=<Behind → amount | pct·4 | rate
   onClick=<button → style.left
 ui/desk/after/Line.tsx
@@ -11956,6 +11957,7 @@ ui/desk/parts/StopKeys.tsx → 2 | 3
 ui/desk/parts/Ticket.tsx → 12 | 3
 ui/desk/parts/Views.tsx → 1 | 1
 ui/desk/parts/flow-tools.ts → 2 | 1
+ui/desk/parts/history.feature.ts → 0 | 1
 ui/desk/parts/plan.ts → 11 | 5
 ui/desk/parts/portfolio-risk-sums.ts → 20 | 3
 ui/desk/parts/scanner-feed.ts → 1 | 0
