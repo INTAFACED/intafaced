@@ -1,7 +1,19 @@
-t = await home('laptop'); page = t.page; await page.setViewportSize({ width: 1710, height: 980 });
-await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(2500);
-const px = Number((await page.locator('body').innerText()).match(/Mark\s+([\d,]{5,7})/)?.[1].replace(',', '') || 0); print('mark', px);
-print(await t.long('BTC', 1000, { stop: String(Math.round(px * 0.98)) }).then(() => 'ok').catch((e) => 'long: ' + e.message.slice(0, 200)));
-await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(2500);
-await page.getByRole('button', { name: /How many charts/ }).click(); await page.waitForTimeout(300); await page.locator(':popover-open').getByText('3', { exact: true }).first().click(); await page.waitForTimeout(900); await page.keyboard.press('Escape');
-print(await t.snap('ready'));
+const get = () => page.evaluate(() => {
+  const c = document.querySelector('canvas[aria-label^="BTC chart"]'); const k = Object.keys(c).find(k => k.startsWith('__reactFiber'));
+  let f = c[k], found = null; const seen = new Set();
+  const look = (o, d) => { if (!o || typeof o !== 'object' || seen.has(o) || d > 4 || o instanceof Node) return; seen.add(o); if ('ruler' in o && 'manual' in o) { found = o; return; } for (const x of Object.values(o)) { if (found) return; look(x, d + 1); } };
+  for (let i = 0; f && i < 8 && !found; i++, f = f.return) { let h = f.memoizedState; while (h && typeof h === 'object' && !found) { look(h.memoizedState, 0); h = h.next; } }
+  const s = window.__s = found, r = c.getBoundingClientRect(), l = s.labels.find((l) => l.kind === 'stop');
+  return { box: [r.x, r.y, r.width, r.height], h: s.h, bottom: s.bottom, range: s.range, l: { at: l.at, y: l.y, left: l.left, right: l.right, value: l.value } };
+});
+const now = () => page.evaluate(() => { const s = window.__s; return [s.drag?.to, Math.round(s.range.lo), Math.round(s.range.hi), 'mark at', Math.round(s.yAt(Number(s.drag?.to)))].join(' '); });
+const words = () => page.evaluate(() => [...document.querySelectorAll('dialog[open],[role=dialog]')].map(d => d.innerText.replace(/\n+/g, ' ; ').slice(0, 130)).filter(Boolean).join('##'));
+const g = await get(); print(JSON.stringify(g));
+const size = g.box[3] / g.h, x = g.box[0] + (g.l.left + g.l.right) / 2 * size, y = g.box[1] + g.l.at * size;
+for (const by of [-10, 5, 10, 60]) {
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + by, { steps: 5 }); await page.waitForTimeout(350); const first = await now();
+  for (let i = 0; i < 120; i++) await page.mouse.move(x + (i % 2), y + by); await page.waitForTimeout(250);
+  const rest = await now(); if (by === 10) await page.screenshot({ path: '/tmp/p.webp', type: 'png' }).catch(() => {});
+  await page.mouse.up(); await page.waitForTimeout(700); print(by, '|', first, '| after 120 trembles', rest, '|', await words());
+  for (let i = 0; i < 2; i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(150); }
+}
