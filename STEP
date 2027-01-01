@@ -27,5 +27,13 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
-await T.visit(P, '/home'); const e = P.page.getByText('Before you leave', { exact: true }).first(); await e.scrollIntoViewIfNeeded(); await kit.wait(800); await P.snap('h3-leave'); print(await e.evaluate((x) => { let n = x; for (let i = 0; i < 3; i++) n = n.parentElement; return n.outerHTML.slice(0, 1500); }));
-await T.visit(L, '/home'); print('LAPTOP ' + await L.page.getByText('Before you leave').count());
+const hist = async (coin) => (await rec('/order-history')).map((x) => x.order ?? x).filter((o) => o.symbol === coin + '-PERP').length;
+await T.visit(L, '/trade/futures?symbol=SOL-PERP');
+await L.page.getByRole('button', { name: 'Desk settings', exact: true }).click(); await kit.wait(600); await L.page.getByRole('button', { name: /^One-click trading/ }).click(); await kit.wait(1000);
+const dlg = L.page.getByRole('dialog').last(); await dlg.getByRole('textbox', { name: 'Largest order' }).fill('1000'); await dlg.getByRole('button', { name: 'Turn it on', exact: true }).click(); await kit.wait(1500);
+await T.visit(L, '/trade/futures?symbol=SOL-PERP'); const form = L.page.getByRole('form', { name: 'Order for SOL-PERP', exact: true });
+await form.getByRole('button', { name: 'Buy / Long', exact: true }).click(); await form.getByRole('button', { name: 'limit', exact: true }).click(); await F.sizeIn(form, 'base');
+await form.getByRole('textbox', { name: 'Size' }).fill('1'); await form.getByRole('textbox', { name: 'Limit price' }).fill('145'); await form.getByRole('checkbox', { name: /^Stop loss$/ }).setChecked(true); await form.getByRole('textbox', { name: /^Stop loss price$/ }).fill('140'); await kit.wait(1500);
+const key = form.getByRole('button', { name: /Buy .*(now|SOL)/ }).last(); print('KEY ' + flat(await key.innerText({ timeout: 3000 }).catch(() => 'none')));
+// frozen on the phone, pressed on the laptop
+const P2 = P.page; await T.visit(P, '/home'); print('FREEZE ' + (await P.ask('freeze my account').catch((e) => kit.why(e))).slice(0, 300)); await P.snap('h4-freeze'); print((await kit.pressable(P2)).slice(0, 700));
