@@ -1,4 +1,0 @@
-print('rang now', await page.evaluate(() => [document.visibilityState, window.__rang]));
-const r = await page.evaluate(async () => { const x = await fetch('/api/notify/trpc/notify.alerts?input=%7B%22limit%22%3A100%7D', { headers: {} }); return [x.status, (await x.text()).slice(0, 900)]; });
-print(r);
-await t.snap('hidden2');
