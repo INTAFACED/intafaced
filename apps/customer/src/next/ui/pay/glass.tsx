@@ -67,6 +67,7 @@ import {
   withOf,
 } from './words.ts';
 import { Before } from './before.tsx';
+import { LimitNear } from './limit-near.tsx';
 import { MyCode } from './my-code.tsx';
 import './pay.css';
 
@@ -220,6 +221,7 @@ export function GlassPay({
           {onItsWay ?? f.bad.words}
         </p>
       ) : null}
+      {f.supplier && !f.stopped ? <LimitNear amount={f.amount} said={f.bad?.words} note="m-note" /> : null}
       {refused ? (
         <p className="m-warn" role="alert">
           {refused}

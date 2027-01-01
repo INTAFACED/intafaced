@@ -502,6 +502,7 @@ export const SENTENCES = {
     'You can pay with {amount} now, your savings included.': 'Ahora podés pagar hasta {amount}, con tus ahorros incluidos.',
     'Your limit lets {amount} go now.': 'Tu límite deja salir {amount} por ahora.',
     'Your limit lets nothing more go now.': 'Tu límite no deja salir nada más por ahora.',
+    'More from {when}: {amount}.': 'Más desde {when}: {amount}.',
     'What you can pay with couldn’t be read right now.': 'No pudimos leer con cuánto podés pagar.',
     '{amount} in your wallet': '{amount} en tu billetera',
     '{amount} to pay with, {saved} of it earning in savings': '{amount} para pagar, de los cuales {saved} rinden en tus ahorros',
