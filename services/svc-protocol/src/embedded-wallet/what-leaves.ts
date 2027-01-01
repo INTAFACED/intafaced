@@ -50,7 +50,13 @@ interface Payment {
   readonly by:
     | { readonly from: 'wallet'; readonly nonce: number }
     | { readonly from: 'trading'; readonly nonce: number; readonly validFrom: string | null; readonly diesAt: string }
-    | { readonly from: 'signature'; readonly nonce: string; readonly validFrom: string | null; readonly diesAt: string };
+    | {
+        readonly from: 'signature';
+        readonly nonce: string;
+        readonly validFrom: string | null;
+        readonly diesAt: string;
+        readonly yes?: true;
+      };
   readonly to: string;
   /** `usd`: what the exchange counts in. */
   readonly coin: { readonly chainId: number; readonly token: string | null } | 'usd' | null;
@@ -374,7 +380,13 @@ function paidBySignature(act: Typed, { keeper, known }: { keeper: string | undef
       return { wallet, by: by(message.slot), to: shared.at.toLowerCase(), coin: dollars, amount: whole(message.limit) };
     // A yes to one payment of somebody else, out of this wallet. It counts under that payment's own number.
     if (primaryType === 'ApproveCardPayment')
-      return { wallet, by: by(message.paymentId), to: shared.pay.toLowerCase(), coin: dollars, amount: whole(message.amount) };
+      return {
+        wallet,
+        by: { ...by(message.paymentId), yes: true },
+        to: shared.pay.toLowerCase(),
+        coin: dollars,
+        amount: whole(message.amount),
+      };
   }
   const pays = (at: keyof typeof takenBy, nonce: unknown, what: { coin: unknown; to: unknown; amount: unknown }): Payment => ({
     wallet,

@@ -315,10 +315,11 @@ it('the owner’s own limit of the day counts all that a shared card can take, f
   const gate = leavesDoor({ url: money.url, secret: money.secret });
   const { at: coin, pay: payOnce, moreCards } = w.app.network;
   // As whoever keeps the wallets asks before one signs.
-  const maySign = async (nonce: string, to: string, amount: string) => {
+  const maySign = async (nonce: string, to: string, amount: string, more: { yes?: true } = {}) => {
     const asked = {
       ...{ from: 'signature' as const, coin: { chainId: coin.chainId, token: coin.token.toLowerCase() }, nonce, amount, validFrom: null },
       ...{ wallet: di.wallet.address.toLowerCase(), to: to.toLowerCase(), diesAt: toInstant(BigInt((await list(di)).time) + 240n) },
+      ...more,
     };
     return (await gate.ask({ userId: di.id, send: asked })).no;
   };
@@ -348,7 +349,7 @@ it('the owner’s own limit of the day counts all that a shared card can take, f
   const dear = offer(ray, id, '300');
   await shop.offer(dear);
   await w.ok(ray, SPEND_SIGN, await press(ray, dear, true));
-  expect(await maySign(hexOf((await shop.seen({ id: dear.id })).payment ?? ''), payOnce, '300')).toBe(null);
+  expect(await maySign(hexOf((await shop.seen({ id: dear.id })).payment ?? ''), payOnce, '300', { yes: true })).toBe(null);
   await w.ok(di, CARD_ASK_ANSWER, await yes(di, dear));
   await paid(dear);
   await finish();

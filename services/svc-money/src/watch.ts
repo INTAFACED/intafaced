@@ -230,16 +230,20 @@ export class Watch {
   /** What a wallet signed for others to hand in: what really left under its number and when, or that nobody handed it in while it was good. */
   private async signatures({ newest, final }: Head): Promise<number> {
     const { sql, network, log } = this.app;
+    // A yes is none of the token's numbers. It ends with its time, or once the payment that it was for is there for good.
+    await sql`
+      UPDATE signatures s SET over_at = now() WHERE yes AND over_at IS NULL AND (dies_at <= ${final.time}
+        OR EXISTS (SELECT 1 FROM card_payments p JOIN cards c ON c.id = p.card WHERE c.wallet = s.wallet AND p.nonce = s.nonce AND p.sure))`;
     const open = await sql<{ wallet: Address; nonce: Hex; dies_at: bigint }[]>`
       SELECT wallet, nonce, min(dies_at) AS dies_at FROM signatures
-      WHERE over_at IS NULL AND went IS NULL AND pay_to <> ${network.cards} GROUP BY wallet, nonce ORDER BY 3`;
+      WHERE over_at IS NULL AND went IS NULL AND pay_to <> ${network.cards} AND NOT yes GROUP BY wallet, nonce ORDER BY 3`;
     let missed = 0;
     for (let i = 0; i < open.length; i += AT_ONCE) {
       const some = open.slice(i, i + AT_ONCE).map((one) => ({ ...one, room: 'people-pay' as const }));
       const [taken, now] = await Promise.all([network.taken(some, final), network.taken(some, newest)]);
       await Promise.all(
         some.map(async (one) => {
-          const it = sql`wallet = ${one.wallet} AND nonce = ${one.nonce} AND pay_to <> ${network.cards} AND over_at IS NULL AND went IS NULL`;
+          const it = sql`wallet = ${one.wallet} AND nonce = ${one.nonce} AND pay_to <> ${network.cards} AND NOT yes AND over_at IS NULL AND went IS NULL`;
           if (!taken.has(nameOf(one))) {
             const seen = now.has(nameOf(one));
             await sql`UPDATE signatures SET seen = ${seen} WHERE ${it} AND seen <> ${seen}`;

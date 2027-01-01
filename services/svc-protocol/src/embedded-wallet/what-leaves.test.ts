@@ -903,9 +903,10 @@ it('counts a card that somebody shares and a yes to a payment with it, and lets 
   ask.mockResolvedValue({ no: null, left: '1000', again: null });
   expect(await signs(heldCardTypedData(at, card))).toBeNull();
   expect(ask.mock.lastCall?.[0]).toMatchObject(counted({ nonce: slot, to: at.guard.toLowerCase(), amount: '20' }));
+  expect(ask.mock.lastCall?.[0].send).not.toHaveProperty('yes');
   const yes = { cardId: slot, paymentId: number, to: getAddress(SHOP), amount: 500_000_000n, deadline: 1_800_000_000n };
   expect(await signs(approveCardTypedData(at, yes))).toBeNull();
-  expect(ask.mock.lastCall?.[0]).toMatchObject(counted({ nonce: number, to: pay.toLowerCase(), amount: '500' }));
+  expect(ask.mock.lastCall?.[0]).toMatchObject(counted({ nonce: number, to: pay.toLowerCase(), amount: '500', yes: true }));
   // For one purchase nobody else holds it, and the leave in the dollars is for this contract alone.
   const token = { name: 'Dollars', version: '1', chainId: 84_532, verifyingContract: getAddress(DOLLARS) };
   const leave = { owner: getAddress(MINE), guard: at.guard, value: SHARED_LEAVE, nonce: 0n, deadline: 3n };
