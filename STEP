@@ -1,2 +1,4 @@
-const b = globalThis.__friend; await b.goto('https://app.local-test.invalid/money'); await b.waitForTimeout(7000);
-print(JSON.stringify(await kit.pressable(b)).slice(0, 900));
+const b = globalThis.__friend;
+await b.getByRole('button', { name: 'Create an account' }).click({ force: true }); await b.waitForTimeout(3000);
+print((await b.getByRole('dialog').first().innerText()).slice(0, 500));
+print(JSON.stringify(await kit.pressable(b)).slice(0, 500));
