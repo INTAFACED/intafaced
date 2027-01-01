@@ -1,16 +1,9 @@
-const ph = await home('phone'), pg = ph.page, out = [];
-await pg.goto(new URL('/', pg.url()).href); await pg.waitForTimeout(3000);
-await pg.getByRole('button', { name: 'Activity', exact: true }).first().click().catch(async () => { await pg.getByText('Activity', { exact: true }).last().click(); });
-await pg.waitForTimeout(4000);
-const marks = () => pg.locator('.manualMark').evaluateAll(a => a.filter(e => e.offsetParent).map(e => e.getAttribute('aria-label')));
-out.push(pg.url() + ' marks ' + (await marks()).join('; '));
-await ph.snap('activity');
-const m = pg.getByRole('button', { name: 'What is a win rate?' }).first();
-if (await m.count()) {
-  await m.click(); await pg.waitForTimeout(1500);
-  out.push('page: ' + await pg.evaluate(() => document.querySelector('.mn-sheet h1')?.textContent ?? null));
-  await ph.snap('q-results');
-  await pg.goBack(); await pg.waitForTimeout(1200);
-  out.push('after back: page ' + await pg.evaluate(() => document.querySelector('.mn-sheet h1')?.textContent ?? null) + ' · ' + pg.url());
+const out = [];
+await page.goto(new URL('/trade/futures', page.url()).href); await page.waitForTimeout(4500);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(900);
+for (const w of ['win rate','profit factor','what is a win rate']) {
+  await page.locator('input:focus').fill(w); await page.waitForTimeout(1500);
+  await t.snap('l-desk-' + w.replace(/ /g,'-'));
+  out.push(w + ': ' + await page.evaluate(() => [...document.querySelectorAll('[role="option"]')].filter(o => o.closest('[role="listbox"]')).map(o => o.innerText.replace(/\n+/g,' ').slice(0,80)).slice(0,6).join(' · ')));
 }
 return out.join('\n');
