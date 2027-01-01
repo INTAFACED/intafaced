@@ -62,9 +62,48 @@ export async function identity(): Promise<Identity> {
   return { ...opened, frozen, locked, times };
 }
 
-/** The ledger is asked only whether anything may be booked at all. */
-export const ledger = (): Promise<Door> =>
-  door(async ({ path }) => (path.startsWith('/trpc/balances') ? { status: 200, text: '[]' } : yes({ postingEnabled: true })));
+const RECIPE = z.object({
+  recipe: z.string(),
+  input: z.looseObject({ paymentId: z.string(), refundId: z.string().optional(), assetId: z.string(), amount: z.string() }),
+});
+/** What our part of a bill at a shop was booked as. */
+export interface Booking {
+  readonly recipe: string;
+  readonly asset: string;
+  readonly amount: string;
+}
+export interface PretendLedger extends Door {
+  /** By what it is for. The same one asked for again is the same booking. */
+  readonly booked: ReadonlyMap<string, Booking>;
+  /** Asked for a second time as something else. */
+  readonly wrong: readonly string[];
+}
+/** The ledger is asked whether anything may be booked at all, and books our part of what people pay at shops, each once under its own name. */
+export async function ledger(listens: { isHeard(): boolean }): Promise<PretendLedger> {
+  const [booked, wrong] = [new Map<string, Booking>(), new Array<string>()];
+  const opened = await door(async ({ path, body }) => {
+    if (path.startsWith('/trpc/balances')) return { status: 200, text: '[]' };
+    if (!path.startsWith('/trpc/postRecipe')) return yes({ postingEnabled: true });
+    const { recipe, input } = RECIPE.parse(parsed(body));
+    const key = `${recipe}:${input.refundId ?? input.paymentId}`;
+    const one: Booking = { recipe, asset: input.assetId, amount: input.amount };
+    const was = booked.get(key);
+    if (was !== undefined && (was.asset !== one.asset || was.amount !== one.amount)) {
+      wrong.push(`${key} was booked as ${was.amount} ${was.asset}, and is asked for as ${one.amount} ${one.asset}`);
+      return { status: 409, text: '{}' };
+    }
+    booked.set(key, one);
+    const leg = (direction: string) => ({ accountId: `${direction} of ${key}`, assetId: one.asset, amount: one.amount, direction });
+    const said = {
+      txId: key,
+      idempotencyKey: key,
+      postedAt: '2027-01-01T00:00:00.000Z',
+      entries: [leg('debit'), leg('credit')],
+    };
+    return listens.isHeard() ? yes(said) : null;
+  });
+  return { ...opened, booked, wrong };
+}
 
 export const TOKEN = '0x000000000000000000000000000000000000d011';
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';

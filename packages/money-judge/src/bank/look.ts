@@ -6,7 +6,7 @@ import { at } from './wires.js';
 
 type Row = Readonly<Record<string, unknown>>;
 /** Whose accounts the partner keeps beside those of people. Money that is with nobody would be lost. */
-const OURS = [
+export const OURS = [
   'partner:card-holds',
   'partner:card-network',
   'partner:outbound-payments',
@@ -14,7 +14,7 @@ const OURS = [
   'partner:incoming-payments',
   'partner:fees',
 ];
-const amountOf = (row: Row): bigint => centsOf(row['amount']);
+export const amountOf = (row: Row): bigint => centsOf(row['amount']);
 
 /** Reads what the bank says, and holds it against what happened. */
 export class Look {

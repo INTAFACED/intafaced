@@ -5,7 +5,7 @@ import { isRecord } from '@intafaced/contracts/guards';
 import { freePort } from '@intafaced/feature-test-kit';
 import { z } from 'zod';
 import { Station } from '../power.js';
-import { identity, ledger, network, TOKEN, type Identity, type PretendNetwork } from './around.js';
+import { identity, ledger, network, TOKEN, type Identity, type PretendLedger, type PretendNetwork } from './around.js';
 import { asPerson } from './signer.testkit.js';
 import { Exchange } from './exchange.js';
 import type { Somebody } from './people.js';
@@ -99,6 +99,7 @@ export class BankTown {
       readonly rail: Door;
       readonly rest: readonly Door[];
       readonly chain: PretendNetwork;
+      readonly books: PretendLedger;
       readonly exchange: Exchange;
       /** Null: Spending is all that these people have. */
       readonly wallets: Wallets | null;
@@ -139,7 +140,7 @@ export class BankTown {
     const secrets = keys();
     const has = (name: string): boolean => readdirSync(join(options.root, 'crates/svc-bank/migrations')).some((one) => one.endsWith(name));
     const [bankPort, hasRail] = [await freePort(), has('_bank_bill_receipts.sql')];
-    const [who, books, chain] = await Promise.all([identity(), ledger(), network(listens)]);
+    const [who, books, chain] = await Promise.all([identity(), ledger(listens), network(listens)]);
     const { exchange, door: trade } = await Exchange.open(listens.people, chain, listens);
     const secret = join(options.folder, 'issuer.secret');
     writeFileSync(secret, secrets.issuer, { mode: 0o600 });
@@ -236,7 +237,7 @@ export class BankTown {
     };
     town = new BankTown(
       options,
-      { keys: secrets, identity: who, post, issuer: toIssuer, rail: toRail, rest: [books, trade, toMoney], chain, exchange, wallets },
+      { keys: secrets, identity: who, post, issuer: toIssuer, rail: toRail, rest: [trade, toMoney], books, chain, exchange, wallets },
       { hasRail, bank: bankPort, env },
     );
     return town;
@@ -247,6 +248,10 @@ export class BankTown {
 
   get chain(): PretendNetwork {
     return this.doors.chain;
+  }
+  /** Where our own part of what people pay is booked. */
+  get books(): PretendLedger {
+    return this.doors.books;
   }
   get exchange(): Exchange {
     return this.doors.exchange;
@@ -372,8 +377,8 @@ export class BankTown {
     this.rail?.kill();
     await this.bank.stop();
     await this.wallets?.close();
-    const { identity: who, post, issuer, rail, chain, rest } = this.doors;
-    await Promise.all([who, post, issuer, rail, chain, ...rest].map((one) => one.close()));
+    const { identity: who, post, issuer, rail, chain, books, rest } = this.doors;
+    await Promise.all([who, post, issuer, rail, chain, books, ...rest].map((one) => one.close()));
   }
 }
 /** Null: nobody answered in time, or the line broke. */

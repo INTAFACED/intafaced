@@ -3,7 +3,7 @@ import type { Dice } from '@intafaced/pretend-chain';
 import { z } from 'zod';
 import type { Cut } from '../power.js';
 import { isRecord } from '@intafaced/contracts/guards';
-import { A_DAY, BILLS_A_DAY, GONE, leftToday, most, outOf, OVER_THE_DAY, setAsideToday } from './allowance.js';
+import { A_DAY, BILLS_A_DAY, costs, fewest, GONE, leftToday, most, outOf, OVER_THE_DAY, setAsideToday } from './allowance.js';
 import {
   Card,
   centsOf,
@@ -46,6 +46,7 @@ export interface Wrong {
   readonly text: string;
 }
 const USD = 'USDC';
+const ORDERS_SHOWN = 200;
 /** Nothing of a transfer goes any more. */
 const OVER: readonly (string | null)[] = ['cancelled', 'refused', 'returned', 'stopped'];
 const DAY_MS = 86_400_000;
@@ -62,7 +63,7 @@ const DECIDED = z.object({ approved: z.boolean() });
 export class Story implements Listens {
   readonly log: string[] = [];
   readonly wrongs: Wrong[] = [];
-  readonly people: Somebody[];
+  readonly people: readonly Somebody[];
   readonly purchases = new Map<string, Purchase>();
   readonly visits: Visit[] = [];
   readonly tills: Till[] = [];
@@ -87,13 +88,17 @@ export class Story implements Listens {
   private readonly alone = new WeakSet<Answer>();
   private readonly told = new Set<string>();
   private asking = 0;
+  private readonly cards = new Map<string, Card>();
+  private readonly byCard = new Map<string, readonly Purchase[]>();
   private town: BankTown | null = null;
 
   constructor(
     readonly seed: number,
     readonly dice: Dice,
+    people?: readonly Somebody[],
   ) {
-    this.people = ['ada', 'ben', 'cleo'].map((name, i) => new Somebody(randomUUID(), name, `0x${String(seed).padStart(38, '0')}${i}a`));
+    this.people =
+      people ?? ['ada', 'ben', 'cleo'].map((name, i) => new Somebody(randomUUID(), name, `0x${String(seed).padStart(38, '0')}${i}a`));
   }
   opens(town: BankTown): void {
     this.town = town;
@@ -118,7 +123,20 @@ export class Story implements Listens {
     return this.dice.one(this.people);
   }
   cardOf(id: string): Card | undefined {
-    return this.people.flatMap((one) => one.cards).find((card) => card.id === id);
+    return this.cards.get(id);
+  }
+  /** What was bought with somebody's cards. */
+  boughtBy(who: Somebody): readonly Purchase[] {
+    return who.cards.flatMap((card) => this.byCard.get(card.id) ?? []);
+  }
+  /** This purchase, which begins now if nobody has heard of it yet. */
+  private purchase(id: string, card: string): Purchase {
+    const known = this.purchases.get(id);
+    if (known !== undefined) return known;
+    const one = new Purchase(id, card);
+    this.purchases.set(id, one);
+    this.byCard.set(card, [...(this.byCard.get(card) ?? []), one]);
+    return one;
   }
 
   // ---- between the issuer and the bank
@@ -138,8 +156,7 @@ export class Story implements Listens {
   }
   sent(notice: Notice): (said: Said | null) => void {
     const id = notice.is === 'ask' || typeof notice.ask !== 'string' ? notice.id : notice.ask;
-    const purchase = this.purchases.get(id) ?? new Purchase(id, notice.card);
-    this.purchases.set(id, purchase);
+    const purchase = this.purchase(id, notice.card);
     const now = Date.now();
     let one = purchase.heard.find((other) => other.notice.id === notice.id);
     if (one === undefined) purchase.heard.push((one = { notice, took: null, approved: null, first: now, last: now }));
@@ -306,6 +323,7 @@ export class Story implements Listens {
     if (who.space === null) return;
     const one: Passed = again ?? { key: randomUUID(), cents, took: null, asked: Date.now(), known: null, to };
     if (again === undefined) who.sends.push(one);
+    if (again === undefined) to.gets.push(one);
     const from = Date.now();
     const said = await this.app(who, 'transfers.toUser', {
       transferId: one.key,
@@ -433,6 +451,8 @@ export class Story implements Listens {
     await this.hearsWires(who, said);
     if (said?.status !== 200 || !isQuiet || this.heard !== heard) return;
     const rows = Array.isArray(said.data) ? said.data.filter(isRecord).map((row) => row['id']) : [];
+    // It shows the newest ones and no more. One that isn't there can be older then.
+    if (rows.length >= ORDERS_SHOWN) return;
     for (const wire of who.wires)
       if (wire.flying === 0 && !rows.includes(wire.id)) {
         if (wire.wasOut !== null) this.wrong('4 as it is', `${wire.name} was there, and the list doesn't know it any more`, wire.id);
@@ -446,11 +466,12 @@ export class Story implements Listens {
       const wire = who.wires.find((one) => one.id === row['id']);
       if (wire === undefined) this.wrong('5 private', `${who.name} reads a transfer that isn't theirs`, String(row['id']));
       else if (typeof row['stage'] === 'string') this.hearsWire(wire, row['stage']);
+      if (wire?.sale !== undefined) [wire.backCents, wire.ours] = [BigInt(String(row['backCents'] ?? 0)), BigInt(String(row['ours'] ?? 0))];
       if (wire !== undefined && (row['debit'] !== wire.cents.toString() || row['minor'] !== wire.minor.toString()))
         this.wrong('4 as it is', `${wire.name} is shown as ${String(row['debit'])} for ${String(row['minor'])}`, `figures ${wire.id}`);
     }
   }
-  private hearsWire(wire: Wire, stage: string): void {
+  hearsWire(wire: Wire, stage: string): void {
     const before = wire.stage;
     if (stage !== before) this.say(`${wire.name} (${dollars(wire.cents)}) is ${stage}`);
     const isOver = ['cancelled', 'returned', 'stopped'].includes(before ?? '');
@@ -465,6 +486,7 @@ export class Story implements Listens {
   async issues(who: Somebody, again?: Card, limit = BigInt(this.dice.one([2_000, 5_000, 20_000, 60_000]))): Promise<void> {
     const card = again ?? new Card(randomUUID(), who, limit);
     if (again === undefined) who.cards.push(card);
+    this.cards.set(card.id, card);
     const from = Date.now();
     const said = await this.app(who, 'cards.issue', { cardId: card.id, assetId: USD, perAuthorizationLimit: dollars(card.limit) });
     const took = Story.took(said);
@@ -518,8 +540,8 @@ export class Story implements Listens {
   }
 
   // ---- a bill for a day that comes
-  async bills(who: Somebody, cents: bigint): Promise<void> {
-    const due = new Date((Math.floor(Date.now() / DAY_MS) + this.dice.whole(2, 200)) * DAY_MS).toISOString();
+  async bills(who: Somebody, cents: bigint, inDays = this.dice.whole(2, 200)): Promise<void> {
+    const due = new Date((Math.floor(Date.now() / DAY_MS) + inDays) * DAY_MS).toISOString();
     const bill: Dated = {
       id: randomUUID(),
       name: `Rent ${who.bills.length} of ${who.name}`,
@@ -658,8 +680,7 @@ export class Story implements Listens {
   async asks(card: Card, cents: bigint, fault: string | null): Promise<void> {
     const id = `buy-${this.seed}-${this.visits.length}`;
     const shop = { name: `Store ${this.visits.length}`, category: '5411', country: 'US', online: this.dice.chance(0.5) };
-    const purchase = this.purchases.get(id) ?? new Purchase(id, card.id);
-    this.purchases.set(id, purchase);
+    const purchase = this.purchase(id, card.id);
     const visit: Visit = {
       purchase,
       card,
@@ -818,20 +839,19 @@ export class Story implements Listens {
     for (const one of who.arrivals) adds(maybe(one.took, one.cents));
     for (const one of who.spends) adds(maybe(one.took, -one.cents));
     for (const one of who.sends) adds(maybe(one.took, -one.cents));
-    for (const one of this.people.flatMap((other) => other.sends)) if (one.to === who) adds(maybe(one.took, one.cents));
-    for (const one of [...who.bills, ...who.wires]) adds(outOf(one).map((is) => (is ? -one.cents : 0n)));
-    for (const purchase of this.purchases.values())
-      if (this.cardOf(purchase.card)?.owner === who) adds(purchase.stands().map(({ held, paid }) => -held - paid));
+    for (const one of who.gets) adds(maybe(one.took, one.cents));
+    for (const one of who.bills) adds(outOf(one).map((is) => (is ? -one.cents : 0n)));
+    for (const one of who.wires) adds(costs(one).map((cents) => -cents));
+    for (const purchase of this.boughtBy(who)) adds(purchase.stands().map(({ held, paid }) => -held - paid));
     return ways;
   }
   held(who: Somebody): Set<bigint> {
     let ways = new Set([0n]);
-    for (const purchase of this.purchases.values())
-      if (this.cardOf(purchase.card)?.owner === who) {
-        const all = new Set(purchase.stands().map((one) => one.held));
-        ways = new Set([...ways].flatMap((sum) => [...all].map((one) => sum + one)));
-      }
+    for (const purchase of this.boughtBy(who)) {
+      const all = new Set(purchase.stands().map((one) => one.held));
+      if (all.size > 1 || !all.has(0n)) ways = new Set([...ways].flatMap((sum) => [...all].map((one) => sum + one)));
+    }
     return ways;
   }
 }
-export { centsOf, dollars, least, pause, DAY_MS, USD };
+export { centsOf, dollars, fewest, least, pause, DAY_MS, USD };

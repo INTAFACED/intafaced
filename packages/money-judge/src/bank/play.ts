@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { freePort, startPostgres, until } from '@intafaced/feature-test-kit';
 import postgres from 'postgres';
 import { playBankDay, type BankDay } from './day.js';
+import { playMonth, type Evening } from './month.js';
 import { SCENES } from './scenes.js';
 import { isBuilt } from './town.js';
 
@@ -27,6 +28,10 @@ const { values: v } = parseArgs({
     first: { type: 'boolean', default: false },
     /** `all`, or one by its name: known faults instead of random days. */
     scenes: { type: 'string' },
+    /** So many days in a row in one town, with so many people and shops, instead of days that know nothing of each other. */
+    month: { type: 'string' },
+    people: { type: 'string', default: '50' },
+    shops: { type: 'string', default: '3' },
   },
 });
 const root = resolve(v.root);
@@ -35,6 +40,17 @@ if (!isBuilt(root, program)) throw new Error(`no built bank at ${program}, or no
 const [from, days, steps] = [Number(v.from), Number(v.days), Number(v.steps)];
 if (![from, days, steps].every(Number.isSafeInteger) || days < 1) throw new Error('--from, --days and --steps are whole numbers');
 
+const clock = process.env.FAKETIME_TIMESTAMP_FILE;
+if (v.month !== undefined && clock === undefined) throw new Error('a month needs a clock that can be turned: see README');
+/** One line for each evening. It says that something was wrong and never what: everybody can read where this is printed. */
+const evening = (seed: number) => (one: Evening) => {
+  const payments = Object.values(one.payments).reduce((sum, n) => sum + n, 0);
+  process.stdout.write(
+    `seed ${seed}, day ${one.day} (${one.date}, ${one.weather}): ${payments} payments so far, ${one.faults} faults, ${one.starts} starts, ` +
+      `${one.wrong === 0 ? 'the books agree' : `${one.wrong} WRONG`}, ${Math.round(one.ms / 1000)} s\n`,
+  );
+  if (v.out !== undefined) appendFileSync(join(v.out, `month-${seed}.jsonl`), `${JSON.stringify(one)}\n`);
+};
 const server = await startPostgres('money-judge-bank');
 const template = await server.database('template_bank');
 const at = (name: string) => Object.assign(new URL(template), { pathname: `/${name}` }).href;
@@ -93,7 +109,7 @@ const worker = async (): Promise<void> => {
     if (moneyFolder !== null) await admin.unsafe(`CREATE DATABASE ${its} TEMPLATE template_money`);
     const post = await mail();
     const scene = scenes[seed - from];
-    const day = await playBankDay({
+    const options = {
       seed,
       steps,
       root,
@@ -103,7 +119,18 @@ const worker = async (): Promise<void> => {
       ...(moneyFolder === null ? {} : { money: { folder: moneyFolder, database: at(its) } }),
       ...(scene === undefined ? {} : { scene }),
       ...(v.live ? { live: (line: string) => void process.stderr.write(`${line}\n`) } : {}),
-    });
+    };
+    const day =
+      v.month === undefined || clock === undefined
+        ? await playBankDay(options)
+        : await playMonth({
+            ...options,
+            clock,
+            people: Number(v.people),
+            shops: Number(v.shops),
+            days: Number(v.month),
+            evening: evening(seed),
+          });
     post.end();
     await admin.unsafe(`DROP DATABASE ${name} WITH (FORCE)`);
     if (moneyFolder !== null) await admin.unsafe(`DROP DATABASE ${its} WITH (FORCE)`);
@@ -111,9 +138,12 @@ const worker = async (): Promise<void> => {
     for (const key of ['purchases', 'calls', 'starts', 'looks'] as const) sum[key] += day[key];
     if (day.wrongs.length > 0) wrong.push(day);
     if (scene !== undefined) process.stdout.write(`${scene}: ${day.wrongs.length === 0 ? 'right' : `${day.wrongs.length} wrong`}\n`);
-    for (const one of day.wrongs) process.stdout.write(`day ${seed}, step ${one.step}, ${one.rule}: ${one.text}\n`);
+    for (const one of day.wrongs)
+      process.stdout.write(
+        v.month === undefined ? `day ${seed}, step ${one.step}, ${one.rule}: ${one.text}\n` : `seed ${seed}, day ${one.step}: wrong\n`,
+      );
     if (v.out === undefined) continue;
-    if (day.wrongs.length > 0 || scene !== undefined)
+    if (day.wrongs.length > 0 || scene !== undefined || v.month !== undefined)
       writeFileSync(join(v.out, `day-${seed}.txt`), `${day.log.join('\n')}\n\n${day.told}\n`);
     appendFileSync(join(v.out, 'days.jsonl'), `${JSON.stringify({ ...day, log: undefined, told: undefined })}\n`);
   }
