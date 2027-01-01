@@ -1,7 +1,5 @@
-await page.keyboard.press('Escape');
-await page.getByRole('button',{name:/Done|Back to desk/}).first().click().catch(()=>{});
-await t.ask('one-click');
-await page.waitForTimeout(2000);
-await t.snap('48-search-oneclick');
-const s=await page.getByRole('dialog').last().innerText().catch(async()=> (await page.locator('body').innerText()).slice(0,800));
-return s.slice(0,700);
+await page.keyboard.press('Enter');
+await page.waitForTimeout(3000);
+await t.snap('49-oneclick-setting');
+const s=await page.getByRole('dialog').last().innerText().catch(()=> '');
+return s.slice(0,900);
