@@ -4807,6 +4807,26 @@ describe('protected money', () => {
     expect([total(), flies()]).toEqual(['1300', false]);
   });
 
+  // Catches: $11,058.56 for $11,008.56 for some seconds, on a laptop that hears of the account only when its first $50 lie there (the beta, 2 Jan 2027).
+  it('doesn’t count the first money of an account it had never heard of until the wallet was read again', async () => {
+    account('0xann', 'ann', '1000');
+    const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Test' }, chainId: 84532, deposit }, at: 2 });
+    const lies = (block: string, amount: string) => ok({ block, rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [] });
+    w.answers.set('wallet', lies('11', '300'));
+    w.answers.set('passage', ok({ network: 'Test', chainId: 84532, from: 1, whole: 11, coins: null, costs: [], rows: [] }));
+    const { accounts } = await joins({ value: null, at: Date.now() });
+    const money = await load('./index');
+    onTestFinished(money.ownAccount.watch(() => undefined));
+    const total = () => value<{ everything: string }>(money.ownAccount).everything;
+    expect(total()).toBe('1300');
+    accounts.set(says(kept({ chainId: 84532, block: 20 }, '50')));
+    expect(total()).toBe('1300');
+    const wallet = [...w.readings].find(([key]) => key.startsWith('next-wallet:'))![1];
+    wallet.set(lies('21', '250'));
+    expect(total()).toBe('1300');
+  });
+
   // Catches: "All your money" $3,000 lower after somebody moved $3,000 to where nobody can take it (main, 30 Dec 2026).
   it('counts in the total, as a place of its own from which nothing leaves by a form', async () => {
     account('0xann', 'ann', '1000');

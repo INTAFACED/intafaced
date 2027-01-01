@@ -441,19 +441,16 @@ function lyingNow(
     ...(bank
       ? [{ id: 'spending', where: 'spending' as const, coins: known(map(bank, (one) => one.coins)), at: atOf(bank), silent: silent(bank) }]
       : []),
-    ...(behind
-      ? [
-          {
-            id: 'protected',
-            where: 'protected' as const,
-            ...(has(behind) && behind.value.read ? { read: behind.value.read } : {}),
-            coins: known(map(behind, (one) => one.coins)),
-            at: atOf(behind),
-            silent: silent(behind),
-          },
-        ]
-      : []),
-    // an account that isn't there yet holds nothing, so the first money that goes to an idea is seen to arrive
+    // An account that this device hasn't heard of yet holds nothing. So its first money is seen to arrive, and the wallet is read again before it counts.
+    {
+      id: 'protected',
+      where: 'protected',
+      ...(behind && has(behind) && behind.value.read ? { read: behind.value.read } : {}),
+      coins: behind ? known(map(behind, (one) => one.coins)) : [],
+      at: behind ? atOf(behind) : Date.now(),
+      silent: behind ? silent(behind) : false,
+    },
+    // the same for the first money that goes to an idea
     {
       id: 'ideas',
       where: 'ideas',
