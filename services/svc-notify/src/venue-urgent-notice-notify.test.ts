@@ -298,6 +298,41 @@ it('tells a nearer forced close and an account that can’t be read to their own
   }
 });
 
+// Catches: somebody who set a limit, closed the app and never hears that an order of theirs still waits. Or somebody else who hears it.
+it('tells its owner alone which order still waits, once, and hides the size where they hide amounts', async () => {
+  const { push, targets, store, bus } = await setup();
+  await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/alice' });
+  await verifyTarget(targets, { userId: BOB, channel: 'push', address: 'https://push.example.invalid/bob' });
+  const stays = {
+    noticeKey: 'order-stays:1',
+    userId: ALICE,
+    symbol: 'BTC-PERP',
+    side: 'buy',
+    amount: '0.5',
+    price: '49950',
+    orders: 1,
+    raisedAt: '2027-01-01T00:00:00.000Z',
+  } as const;
+  await bus.publish('venueOrderStays', stays);
+  await bus.publish('venueOrderStays', stays);
+  await bus.publish('venueOrderStays', { ...stays, noticeKey: 'order-stays:2', side: 'sell', orders: 3 });
+  expect(push.sent.map((m) => [m.address, m.title, m.body])).toEqual([
+    [
+      'https://push.example.invalid/alice',
+      'Your BTC order still waits',
+      'Your own rule lets nothing new open now, but we couldn’t cancel this order: buy 0.5 BTC at 49950. It can still fill until you cancel it.',
+    ],
+    [
+      'https://push.example.invalid/alice',
+      'Your BTC order still waits',
+      'Your own rule lets nothing new open now, but we couldn’t cancel 3 of your orders. One of them: sell 0.5 BTC at 49950. They can still fill until you cancel them.',
+    ],
+  ]);
+  expect(push.sent[0]?.quiet?.body).not.toContain('0.5');
+  expect(new Set(push.sent.map((m) => m.tag)).size).toBe(2);
+  expect((await store.list({ userId: BOB, limit: 10, unreadOnly: false })).items).toEqual([]);
+});
+
 describe('a forced close that got nearer', () => {
   // Catches: the second warning that takes the place of the first on the phone without a sound.
   it('has a name of its own on the phone, and says that it is nearer', async () => {
