@@ -1,10 +1,8 @@
-await page.goto('https://app.local-test.invalid/coin/ETH');
+page.setDefaultTimeout(8000);
+await page.getByRole('tab', { name: 'From my wallet' }).click();
 await page.waitForTimeout(2500);
-const b = (n) => page.getByRole('button', { name: n }).filter({ visible: true }).last();
-await b(/^Buy/).click();
-await page.waitForTimeout(1500);
-await b('From my wallet').click();
-await page.waitForTimeout(3000);
-print((await page.locator('.form, form').last().innerText()));
-print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-25));
+await page.getByRole('textbox', { name: /You pay/ }).fill('5.05').catch((e)=>print(e.message));
+await page.waitForTimeout(2500);
+print(await page.locator('.form').last().innerText());
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-8));
 await t.snap('swap');
