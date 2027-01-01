@@ -1,3 +1,4 @@
+import { noBetter, usd } from '../../base/cents.ts';
 import { orderEditProblem } from '../../base/order-edit.ts';
 import { moveTitle } from '../../base/command/words.ts';
 import { aboutSize } from '../../base/about-size.ts';
@@ -88,10 +89,9 @@ import { toldOf, type Told } from './told';
 import { useHeard } from '../columns/left.ts';
 import { Field, Leverage } from './look';
 import { missingSays, worthName } from '../../base/aside';
-import { add, cmp, min, mul, round, sub, toPixel } from '../../base/dec';
+import { add, cmp, min, mul, sub, toPixel } from '../../base/dec';
 import { whatGoes } from '../../base/reviews';
 import { dollars, noLess, shownOpenSums, shownShort, type ShownOpenSums } from '../../base/dollars';
-import { money } from '../../base/format';
 import { asMeant, stopPrice, valid } from './parts/plan';
 import { goodUntil } from '../../base/good-until.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
@@ -2263,14 +2263,14 @@ export function EditMargin({ r }: { r: Position }) {
     after = valid(amount) && !v.problems.some((problem) => problem.weight === 'stops') ? own?.after : null,
     adding = change === 'add',
     shares = adding ? ['0.25'] : ['0.25', '0.5'],
-    maxText = own && '$' + money(round(own.most, 2, 'floor'));
+    maxText = own && usd(noBetter(own.most));
   if (max && own && valid(own.most) && own.most !== amount) write(own.most);
   const chip = (label: string, pick: string, title = cash(pick)) => (
     <button type="button" key={label} disabled={!valid(pick)} title={title} onClick={() => setAmount(pick, label === 'Max')}>
       {label}
     </button>
   );
-  const quick = (label: string, value: string) => own && chip(label, round(min(own.most, value), 2, 'floor'));
+  const quick = (label: string, value: string) => own && chip(label, noBetter(min(own.most, value)));
   return (
     <Card typed title={title}>
       <form

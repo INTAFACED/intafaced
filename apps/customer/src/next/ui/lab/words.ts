@@ -1,5 +1,5 @@
 /** What the room says. Bad news is said in the same words, and stands in the same size, as good news. */
-import { centsTo, nearest } from '../../base/cents.ts';
+import { centsTo, nearest, usd } from '../../base/cents.ts';
 import { abs, add, cmp, isZero, neg, round, sign, sub } from '../../base/dec.ts';
 import { asNamed } from '../../base/as-named.ts';
 import { money } from '../../base/format.ts';
@@ -20,11 +20,9 @@ import type {
   LabVerdict,
 } from '../../plug/lab.ts';
 
-const withDollar = (said: string): string => (/^[+−-]/.test(said) ? `${said[0]}$${said.slice(1)}` : `$${said}`);
 /** Whole dollars from ten on, cents below: "$214", "$3.20". */
-export const dollars = (of: Dec, plus = false): string =>
-  withDollar(money(of, { places: cmp(abs(of), '10') < 0 && !isZero(of) ? 2 : 0, plus }));
-export const exact = (of: Dec, plus = true): string => withDollar(money(of, { plus }));
+export const dollars = (of: Dec, plus = false): string => usd(of, { places: cmp(abs(of), '10') < 0 && !isZero(of) ? 2 : 0, plus });
+export const exact = (of: Dec, plus = true): string => usd(of, { plus });
 /** The service says its shares in percent already: "-21.4" is "−21.4%". */
 export const pct = (of: Dec, places = 1, plus = true): string => `${money(of, { places, plus })}%`;
 /** The colour of an amount goes with the figure that is written: what reads "$0.00" has none. */
@@ -53,7 +51,7 @@ function amountsIn(r: Pick<LabResult, 'net' | 'gross'>): (of: Dec) => string {
     whole = (of: Dec): Dec => round(of, 0, 'half-up'),
     small = [made, left, took].some((x) => !isZero(x) && cmp(abs(x), '10') < 0),
     places = !small && cmp(sub(whole(made), whole(left)), whole(took)) === 0 ? 0 : 2;
-  return (of) => withDollar(money(abs(nearest(of)), { places }));
+  return (of) => usd(abs(nearest(of)), { places });
 }
 /** What the lab holds against a gain, in the words its headline begins with: whoever reads only the first words has read the doubt. */
 const DOUBT: Readonly<Record<Exclude<LabVerdict, 'nothing_against_it'>, string>> = {

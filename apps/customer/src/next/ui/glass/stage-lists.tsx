@@ -2,6 +2,7 @@
 import { dayGainOf, madeBy, madeUntil, gainOf } from '../../base/made.ts';
 import { byForce } from '../../base/activity-amounts.ts';
 import { isZero, toPixel } from '../../base/dec.ts';
+import { drawn } from '../../base/cents.ts';
 import { toIdeaPage } from '../../base/lab-of.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { type CSSProperties, type JSX, type ReactNode, useContext, useId, useMemo, useRef, useState } from 'react';
@@ -151,7 +152,7 @@ function Past({ points, range, of }: { points: readonly Point[] | null; range: R
           <i className="dot" style={{ left: `${(all.x(p.t) / W) * 100}%`, top: `${all.y(p.v)}px` }} />
           <b className={p.t > (all.t0 + all.t1) / 2 ? 'left' : ''} style={{ left: `${(all.x(p.t) / W) * 100}%` }}>
             {range === '1D' ? hour(p.t) : range === '1W' ? `${day(p.t)}, ${hour(p.t)}` : day(p.t)}
-            <strong>{cash(p.v.toFixed(2))}</strong>
+            <strong>{cash(drawn(p.v))}</strong>
           </b>
         </>
       ) : null}
