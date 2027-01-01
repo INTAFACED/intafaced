@@ -1,0 +1,14 @@
+const p = page;
+const entry = async (coin, at, worth) => {
+  await p.goto(`https://app.local-test.invalid/trade/futures?symbol=${coin}-PERP`);
+  const f = p.getByRole('form', { name: `Order for ${coin}-PERP`, exact: true });
+  await f.waitFor({ timeout: 30000 });
+  await p.waitForTimeout(3000);
+  await f.getByRole('button', { name: 'Buy / Long' }).click();
+  await f.getByRole('button', { name: 'stop entry' }).click();
+  await f.getByRole('textbox', { name: 'Trigger price' }).fill(String(at));
+  await f.getByRole('textbox', { name: 'Size' }).fill(String(worth));
+  await t.snap('form-' + coin);
+  print(coin, (await f.innerText()).replace(/\s+/g, ' ').slice(0, 900));
+};
+await entry('SOL', 155, 5000);
