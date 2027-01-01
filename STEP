@@ -1,10 +1,15 @@
-const words = async (x) => (await x.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1800);
-await page.goto(kit.PUBLIC + '/home'); await kit.settlePage(page); await t.snap('01-home-empty'); print('HOME', await words(t));
-print(await t.long('ETH', 2000, { stop: 2940 }));
-await t.snap('02-desk-after-entry');
-await kit.price('ETH', 3100);
-await kit.wait(4000);
-await t.snap('03-desk-ahead'); print('DESK AHEAD', await words(t));
-await t.go('/home'); await kit.wait(2500); await t.snap('04-home-ahead'); print('HOME AHEAD', await words(t));
-const p = await home('phone'); await kit.wait(2500); await p.snap('05-phone-ahead'); print('PHONE AHEAD', await words(p));
-await p.page.goto(kit.PUBLIC + '/coin/ETH'); await kit.settlePage(p.page); await p.snap('06-phone-coin-ahead'); print('PHONE COIN', await words(p));
+const words = async (x, n=1500) => (await x.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,n);
+const strip = async () => (await page.locator('.after, .afterWords').allInnerTexts()).join(' // ').replace(/\n+/g,' | ');
+await page.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await kit.settlePage(page);
+print(await t.close('ETH')); await kit.wait(4000);
+await t.snap('07-desk-after-win'); print('STRIP WIN:', await strip());
+const p = await home('phone');
+await p.page.goto(kit.PUBLIC + '/home'); await kit.settlePage(p.page); await kit.wait(3000); await p.snap('08-phone-after-win'); print('PHONE WIN', (await words(p)).slice(0,900));
+print(await t.long('SOL', 1500, { stop: 147 }));
+await kit.wait(61000);
+await kit.price('SOL', 149.5); await kit.wait(1500);
+print(await t.close('SOL')); await kit.wait(4000);
+await t.snap('09-desk-after-small-loss'); print('STRIP LOSS:', await strip());
+// large order: what the ticket says
+print('BIG', await t.long('SOL', 9000, { stop: 145, leverage: 5, send: false }));
+await t.snap('10-big-review');
