@@ -1168,8 +1168,10 @@ live/lines/held-back.ts
   =market → value
   =one → value
   =size → size
-  The price is now # → by
+  The price is now $#: the same size → mark
   at $# → then
+  costs # less → by
+  sells for # more → by
 live/lines/leave.ts
   .amount → cost
   .coveredShare → size
@@ -1406,6 +1408,7 @@ live/lines/sold.ts
   .average → price ×2 | average
   .before → sub#0:ZERO | sub#1:before
   .by → stake
+  .now → mark
   .places → size
   .price → price ×3
   .size → money· | size
@@ -1416,10 +1419,12 @@ live/lines/sold.ts
   =size → amount
   =sold → value ×2
   =worth → amount | price
-  The price is now $# → by
+  The price is now $#: → mark
   bought back at sold at .amount → price
+  costs # more → by
   goneOn() dec#0 → size | worth
   goneOn() → sub#0:worthNow | sub#1:worth | sub#0:worth | sub#1:worthNow
+  is worth # less → by
   size .amount → size
 live/lines/urgent-notice.ts
   .sent → sent ×2
