@@ -1,1 +1,0 @@
-return kit.day('after', { home, user: () => user, print });
