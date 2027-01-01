@@ -1,7 +1,3 @@
 const out={}; const txt=async()=>(await page.locator('body').innerText());
-const box=page.locator('button',{hasText:/^Review/}).first();
-await page.keyboard.press('Escape'); 
-await page.getByRole('button',{name:'46,000',exact:false}).first().click().catch(async()=>{await page.getByText('46,000 / 55,000').first().click().catch(e=>out.e=String(e).slice(0,200))});
-await page.waitForTimeout(1500); await t.snap('exit'); let a=await txt(); out.exit=a.slice(-1800);
-out.btn=(await page.locator('button:visible').evaluateAll(b=>b.slice(-45).map(x=>(x.innerText||x.ariaLabel||'').trim()).filter(Boolean))).join(' | ');
+for (const r of ['/lab','/follow','/ai','/uc/account','/uc/safe','/money','/money/move','/money/activity','/pay','/send']) { await page.goto(new URL(r,page.url()).href); await page.waitForTimeout(4500); await t.snap('r'+r.replace(/\//g,'-')); out[r]=page.url().replace(/^.*invalid/,'')+'\n'+(await txt()).replace(/^[\s\S]*?Desk\n/,'').slice(0,2600); }
 return out;
