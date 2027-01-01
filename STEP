@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["wait","12"]);
+await globalThis.nc.do(print, ["say","25","OK, $19 arrived in 'Your wallet', fast. But where did 0.001 Ethereum worth $1.62 come from? 'Not listed yet +$1.62', I never bought that. Strange. And is this wallet really mine outside the app? It says only I have the key. To really know money gets out I'd want to send it to an address I own. Maybe Pay somebody does that."]);
