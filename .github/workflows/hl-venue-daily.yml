@@ -32,6 +32,11 @@ on:
         required: false
         default: false
         type: boolean
+      only_wallets:
+        description: 'Only the first wallet sharing what it can spare with the other two. No walk and no trade.'
+        required: false
+        default: false
+        type: boolean
 
 permissions: {}
 
@@ -50,7 +55,7 @@ jobs:
       fail-fast: false
       matrix:
         wallet: [1, 2, 3]
-    if: github.ref == 'refs/heads/main' && !inputs.only_first_trade
+    if: github.ref == 'refs/heads/main' && !inputs.only_first_trade && !inputs.only_wallets
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -197,6 +202,7 @@ jobs:
       - name: Build what it runs
         run: node_modules/.bin/turbo run build --filter=@intafaced/venue-hyperliquid
       - name: The first trade (TEST funds only)
+        if: ${{ !inputs.only_wallets }}
         env:
           HL_REHEARSAL_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}
           HL_REHEARSAL_DEPOSIT: ${{ inputs.only_first_trade && 'on' || 'off' }}
@@ -209,7 +215,7 @@ jobs:
           HL_TESTNET_TRADER_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}
         run: node apps/customer/tests/real-app/hl-daily-wallets.mjs fill
       - name: Keep what it said
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.only_wallets }}
         run: |
           { echo '```'; cat first-trade.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
@@ -218,7 +224,7 @@ jobs:
   issue:
     name: Keep the red-run issue
     needs: [live, first-trade]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.files && !inputs.only_first_trade }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.files && !inputs.only_first_trade && !inputs.only_wallets }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
