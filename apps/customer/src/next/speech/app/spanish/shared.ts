@@ -1873,7 +1873,7 @@ export default {
   '{stops} blocks the rest': '{stops} bloquea el resto',
   '{stops} blocks it': '{stops} lo bloquea',
   'The emailed code is enough': 'Basta con el código del correo',
-  'If someone else gets in': 'Si otra persona entra',
+  'If someone else has': 'Si otra persona tiene',
   '{a} Yes {b} No {c} Blocked here': '{a} Sí {b} No {c} Bloqueado aquí',
   'Removed from your account.': 'Eliminado de tu cuenta.',
   '{a} since {day}. Every sign-in asks for its 6 digits. {recoveryCodesLeft} recovery codes left, in case you lose your phone.':
