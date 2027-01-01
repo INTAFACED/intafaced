@@ -1,12 +1,11 @@
-await P.page.evaluate(() => navigator.clipboard.writeText(''));
-await P.page.getByRole('button', { name: 'Send my link' }).last().click(); await P.page.waitForTimeout(2000);
-let link = await P.page.evaluate(() => navigator.clipboard.readText());
-if (!link) { const m = (await P.page.locator('body').innerHTML()).match(/https:\/\/app\.local-test\.invalid\/uc\/account\?[^"<\s]+/); link = m ? m[0].replace(/&amp;/g, '&') : ''; }
-globalThis.rlink = link.match(/https:\/\/\S+/)?.[0];
-globalThis.letters = ((await P.page.locator('body').innerText()).split('must not sign.\n')[1] || '').slice(0, 20).replace(/\s+/g, '');
-const out = { have: !!rlink, keys: rlink && [...new URL(rlink).searchParams.keys()] };
-await t.page.goto('https://app.local-test.invalid/uc/account?kept=protect'); await t.page.waitForTimeout(8000);
-await t.page.getByRole('button', { name: 'I lost my main key' }).last().click().catch(() => {}); await t.page.waitForTimeout(6000);
-await t.snap('laptop-lost-open');
-out.laptop = (await t.page.locator('body').innerText()).replace(/0x[0-9a-fA-F]{4,}/g, '0x…').split('Your account\n').slice(-1)[0].slice(0, 500);
+const out = {};
+for (const [k, x] of Object.entries({ A, B })) {
+  await x.page.goto(rlink); await x.page.waitForTimeout(9000);
+  const n = x.page.getByPlaceholder('Name them');
+  if (await n.count()) { await n.last().fill('Owner one'); await x.page.getByRole('button', { name: /^(Save|I help them)$/ }).last().click(); await x.page.waitForTimeout(7000); }
+  await x.snap('friend-sign');
+  const b = (await x.page.locator('body').innerText()).replace(/0x[0-9a-fA-F]{4,}/g, '0x…');
+  out[k] = b.split('People you help').slice(-1)[0].slice(0, 900);
+}
+out.letters = letters;
 return out;
