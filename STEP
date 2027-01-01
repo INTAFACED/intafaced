@@ -1,5 +1,6 @@
-await page.getByRole('button',{name:'Allow stops'}).click();
-await page.waitForTimeout(6000);
-await t.snap('23-stop-entry-allowed');
-const d=await page.getByRole('dialog').last().innerText().catch(()=> '');
-return d.slice(0,1800);
+await page.keyboard.press('Enter');
+await page.waitForTimeout(8000);
+await t.snap('24-stop-entry-placed');
+const b = await t.book().catch(e=>String(e.message));
+const a=await page.locator('body').innerText(); const j=a.indexOf('Positions');
+return JSON.stringify(b)+'\n'+(await page.getByRole('dialog').last().innerText().catch(()=> '')).slice(0,500)+'\n---\n'+a.slice(j,j+500);
