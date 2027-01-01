@@ -14,7 +14,10 @@
   border-radius: 50%;
   background: none;
   color: inherit;
-  font: 600 9.5px/1 Inter, system-ui, sans-serif;
+  font:
+    600 9.5px/1 Inter,
+    system-ui,
+    sans-serif;
   letter-spacing: 0;
   vertical-align: middle;
   opacity: 0.55;
@@ -27,6 +30,23 @@
   &:is(:hover, :focus-visible) {
     opacity: 1;
   }
+}
+/* Under an answer on Home and the phone: the way to the whole page. */
+#root button.manual-more {
+  align-self: flex-start;
+  padding: 6px 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+html[data-phone] #root button.manual-more {
+  min-height: 44px;
+  padding-inline: 0;
 }
 html[data-phone] #root button.manualMark {
   width: 19px;

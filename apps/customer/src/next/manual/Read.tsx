@@ -34,7 +34,8 @@ function Words({ of, to }: { of: string; to: To }): JSX.Element {
     const [, name, line, cap, words, id] = hit;
     out.push(
       name ? (
-        <b>{name.replace('\u2060', '')}</b>
+        // A short name on a screen stays on one line.
+        <b>{name.length < 24 ? name.replace('\u2060', '').replaceAll(' ', '\u00a0') : name.replace('\u2060', '')}</b>
       ) : line ? (
         <code>{line}</code>
       ) : cap ? (

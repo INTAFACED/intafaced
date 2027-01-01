@@ -26,6 +26,9 @@ import { useAll, useLive, usePart } from '../../base/use-live.ts';
 import type { Account, Change, Dec, Known, Live, MarketId, Plug } from '../../plug.ts';
 import type { Gap } from '../../plug/money.ts';
 import type { Told } from '../../plug/rest.ts';
+import { asksSpend, spendLive } from '../../base/can-spend.ts';
+import { manual } from '../../base/manual.ts';
+import '../../base/manual-mark.css';
 import { inCents } from '../../base/total.ts';
 import { unreadHere } from '../columns/can.ts';
 import { SOME } from '../columns/state.tsx';
@@ -58,6 +61,7 @@ export type Asked = Told & {
   /** Its lines come by themselves while the account is being read. */ reads?: true;
   /** The account behind the sentence, drawn. */ picture?: AccountPicture;
   /** Its title is written to the last digit already. */ exact?: true;
+  /** The page of the manual that says more. */ manual?: string;
 };
 /** What answers it isn't here yet: that it is being read, or that it didn't come and is asked for again. */
 function comes(plug: Plug): Asked | null {
@@ -139,17 +143,19 @@ export function useAskedTime(plug: Plug, text: string): object {
     ? plug.change(made, 'everything')
     : paid
       ? feesOver(plug, paid)
-      : asksToWalk(t)
-        ? (plug.walkAway ?? plug.leaving)
-        : /\bif\b/i.test(t)
-          ? plug.money?.gaps
-          : asksTaxes(t)
-            ? plug.money?.years
-            : /\balerts?\b/i.test(t)
-              ? plug.daily?.alerts
-              : /\borders?\b/i.test(t)
-                ? plug.orders
-                : undefined;
+      : asksSpend(t)
+        ? spendLive(plug)
+        : asksToWalk(t)
+          ? (plug.walkAway ?? plug.leaving)
+          : /\bif\b/i.test(t)
+            ? plug.money?.gaps
+            : asksTaxes(t)
+              ? plug.money?.years
+              : /\balerts?\b/i.test(t)
+                ? plug.daily?.alerts
+                : /\borders?\b/i.test(t)
+                  ? plug.orders
+                  : undefined;
   // A stop, a missing wallet or a fresh position can arrive without changing the search results.
   const time = useLive<unknown>(source ?? NEVER),
     comes = asksNext(t),
@@ -545,7 +551,17 @@ function Yours({ of }: { of: string }): JSX.Element | null {
   );
 }
 export function ToldSum({ x }: { x: Asked }): JSX.Element {
-  return x.reads ? <ReadSum /> : x.picture ? <Drawn of={x.picture} /> : <Lines x={x} />;
+  const { manual: page } = x;
+  return (
+    <>
+      {x.reads ? <ReadSum /> : x.picture ? <Drawn of={x.picture} /> : <Lines x={x} />}
+      {page ? (
+        <button type="button" className="manual-more" onPointerDown={(e) => e.preventDefault()} onClick={() => manual.open(page)}>
+          Read more
+        </button>
+      ) : null}
+    </>
+  );
 }
 /** The account of an answer, in the writing of Home and the phone. */
 export function Drawn({ of }: { of: AccountPicture }): JSX.Element {

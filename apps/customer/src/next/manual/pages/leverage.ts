@@ -23,7 +23,7 @@ const row = (leverage: string): readonly string[] => {
     `${leverage}×`,
     `$${money(div(VALUE, leverage, 'floor'), { places: 0 })}`,
     at ? `$${money(at)}` : 'None',
-    at ? `${round(sub(PRICE, at), 1, 'half-up')}% lower` : '–',
+    at ? `${money(round(sub(PRICE, at), 1, 'half-up'), { places: 1 })}% lower` : '–',
   ];
 };
 

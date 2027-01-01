@@ -50,7 +50,10 @@ export default {
       has: [
         {
           ways: [
-            ['New order', `Tick ${named(stopCap())} on the ticket and type the price. It goes out with your order.`],
+            [
+              'New order',
+              `On the ticket, type the price under ${named(stopCap())}. If that box is missing, tick ${named(stopCap())} first. The stop goes out with your order.`,
+            ],
             ['Open trade, desktop', 'In **Positions**, press the pencil under **Stop / target**.'],
             ['Open trade, phone', `Open the trade and tap ${named(stopAction(false))} or ${named(stopAction(true))}.`],
             [
