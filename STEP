@@ -1,2 +1,2 @@
-print((await sq(page, 2500)), page.url());
-await press(page,'Genuine?').catch(e=>print(kit.why(e))); await kit.wait(1500); print('GENUINE', await sq(page,1500)); await pic(kit.another?{snap:n=>page.screenshot({path:kit.here.state+'/x.png'})}:{}, 'x').catch(()=>{});
+for (const n of ['as we signed it','one digit changed','saved again by another program']) { const b = page.getByText(n,{exact:false}).filter({visible:true}).last(); await b.click({timeout:5000}).catch(e=>print(n, kit.why(e))); await kit.wait(1500); print('==',n,(await sq(page,5000)).match(/Is a file genuine\?.{0,900}/)?.[0]?.slice(180,900)); }
+await page.goto(recUrl); await page.reload(); await kit.wait(1500); print((await sq(page,260)).slice(130));
