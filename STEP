@@ -1,1 +1,1 @@
-return {kit:Object.keys(kit).join(' '), home:String(home).slice(0,300), open:String(open).slice(0,600)}
+return {another:String(kit.another).slice(0,300), fresh:String(kit.freshTester).slice(0,200), web:String(kit.webShop).slice(0,300), getFunded:String(kit.getFunded).slice(0,200)}
