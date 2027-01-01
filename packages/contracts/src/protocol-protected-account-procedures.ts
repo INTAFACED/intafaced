@@ -144,6 +144,24 @@ export const PROTOCOL_PROTECTED_ACCOUNT_FOLLOW = defineProcedure({
   ],
 });
 
+/**
+ * Whether money sent there stays this person's own, so that no limit counts it. The wallet service decides it the same way right before a wallet signs. This
+ * tells the app beforehand, and opens nothing by itself. False as well when nobody can say, and for an account of somebody else.
+ */
+export const PROTOCOL_PROTECTED_ACCOUNT_STAYS = defineProcedure({
+  ...base,
+  name: 'protocol.protectedAccount.stays',
+  kind: 'query',
+  path: 'protectedAccount.stays',
+  refusals: {},
+  input: account,
+  output: z.object({ stays: z.boolean() }),
+  samples: [
+    { verdict: 'accept', input: ACCOUNT },
+    { verdict: 'refuse', input: { ...ACCOUNT, account: '0x12' } },
+  ],
+});
+
 /** Ends the warnings, and says so in a last one: whoever holds only the sign-in can't switch them off in silence. */
 export const PROTOCOL_PROTECTED_ACCOUNT_UNFOLLOW = defineProcedure({
   ...base,

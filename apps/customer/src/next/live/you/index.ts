@@ -106,7 +106,6 @@ export function createPerson(deps: {
         })),
         assistant: inbox(get(userId) ?? ''),
         most: cap.limit,
-        permissions: [],
       })),
     ),
     letters: createLetters({ api, userId, own }),

@@ -18,6 +18,7 @@ import { leaderPartSchema, type LeaderPartNote, type LeaderPartState } from '../
 import { assertMayTouch, mayGoAgain } from './account-use.js';
 import { blockingHolder, holdsMarkets, MarketHeld, type MarketClaim, type MarketHolder } from './market-claim.js';
 import { assertNotSentAlready } from './same-order.js';
+import { isGone, SENDER_TIMES, type OrderSender, type SenderTimes } from './who-sends.js';
 import { nameOf, switchesOf, TurnedOff, type Decision } from './by-itself.js';
 
 export interface StoredVenueAction {
@@ -94,6 +95,8 @@ export interface PreparedActionStore {
   claimSend(userId: string, businessKey: string, claim: SendClaim): Promise<boolean>;
   claimSendRow?(userId: string, businessKey: string, claim: SendClaim): Promise<StoredVenueAction | null>;
   releaseSend(userId: string, businessKey: string, claimUntil: Date): Promise<void>;
+  /** Asked by whoever holds the claim, right before anything goes to the exchange. A yes is written down as the moment it went out. */
+  maySend(userId: string, businessKey: string, claimUntil: Date): Promise<MaySend>;
   /** Whether the account is still free for what was signed before. Asked by whoever holds the claim to send it, right before it goes out once more. */
   mayGoAgain(row: Pick<StoredVenueAction, 'userId' | 'businessKey' | 'prepared'>, at: Date): Promise<boolean>;
   listSignedOrders(
@@ -165,6 +168,12 @@ export interface SignedInMarket {
   readonly kinds: readonly VenueIntent['kind'][];
   readonly limit: number;
 }
+
+/**
+ * `taken`: the claim is somebody else's by now, and this one sends nothing any more. `early`: the process that sent it before died, and what it sent can
+ * still arrive, so until then the exchange is only asked for it.
+ */
+export type MaySend = 'yes' | 'taken' | 'early';
 
 export interface SendClaim {
   readonly at: Date;
@@ -611,6 +620,10 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     }
   }
 
+  async maySend(userId: string, businessKey: string, claimUntil: Date): Promise<MaySend> {
+    return this.claims.get(this.id(userId, businessKey)) === claimUntil.getTime() ? 'yes' : 'taken';
+  }
+
   async mayGoAgain() {
     // No run of anybody is known here.
     return true;
@@ -940,7 +953,12 @@ function bumpSignedActionsEpoch(sql: Sql): void {
 }
 
 export class SqlPreparedActionStore implements PreparedActionStore {
-  constructor(private readonly sql: Sql) {}
+  /** `sender`: this process, where it sends orders. Without one its claims carry no name and end by their time alone. */
+  constructor(
+    private readonly sql: Sql,
+    private readonly sender: Pick<OrderSender, 'id' | 'name'> | null = null,
+    private readonly times: SenderTimes = SENDER_TIMES,
+  ) {}
 
   async routedOrders(until: Date, limit: number): Promise<readonly RoutedOrder[]> {
     const rows = await this.sql<{ venue_id: string; prepared: unknown }[]>`
@@ -1190,20 +1208,50 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     };
   }
 
-  async claimSend(userId: string, businessKey: string, { at, until }: SendClaim) {
-    const rows = await this.sql`
-      UPDATE trade.user_venue_actions SET sending_until = ${until}
-      WHERE user_id = ${userId} AND business_key = ${businessKey} AND (sending_until IS NULL OR sending_until <= ${at})
-      RETURNING 1`;
-    return rows.length === 1;
+  async claimSend(userId: string, businessKey: string, claim: SendClaim) {
+    return (await this.claimSendRow(userId, businessKey, claim)) !== null;
   }
 
   async claimSendRow(userId: string, businessKey: string, { at, until }: SendClaim) {
     const rows = await this.sql<Row[]>`
-      UPDATE trade.user_venue_actions SET sending_until = ${until}
+      UPDATE trade.user_venue_actions SET sending_until = ${until}, sending_by = ${this.sender?.name() ?? null}
       WHERE user_id = ${userId} AND business_key = ${businessKey} AND (sending_until IS NULL OR sending_until <= ${at})
       RETURNING ${this.sql.unsafe(STORED_ACTION_COLUMNS)}`;
-    return rows[0] ? fromRow(rows[0]) : null;
+    return rows[0] ? fromRow(rows[0]) : this.claimFromDead(userId, businessKey, until);
+  }
+
+  /** The claim of a process that died (`isGone`). What it had sent isn't sent again before it can't arrive any more. */
+  private async claimFromDead(userId: string, businessKey: string, until: Date): Promise<StoredVenueAction | null> {
+    const [silent] = await this.sql<{ by: string }[]>`
+      SELECT a.sending_by AS by FROM trade.user_venue_actions a LEFT JOIN trade.order_senders s ON s.id = a.sending_by
+      WHERE a.user_id = ${userId} AND a.business_key = ${businessKey} AND a.sending_until IS NOT NULL
+        AND a.sending_by IS NOT NULL AND a.sending_by IS DISTINCT FROM ${this.sender?.id ?? null}::uuid
+        AND (s.seen_at IS NULL OR s.seen_at <= clock_timestamp() - ${this.times.silentMs} * interval '1 millisecond')`;
+    if (!silent) return null;
+    const row = await claimRow(this.sql, {
+      lock: (tx) => tx<{ by: string }[]>`
+        SELECT sending_by AS by FROM trade.user_venue_actions
+        WHERE user_id = ${userId} AND business_key = ${businessKey} AND sending_by = ${silent.by} AND sending_until IS NOT NULL FOR UPDATE`,
+      decide: async ([held], tx) => {
+        if (!held || !(await isGone(tx, held.by, this.times))) return null;
+        const rows = await tx<Row[]>`
+          UPDATE trade.user_venue_actions SET sending_until = ${until}, sending_by = ${this.sender?.name() ?? null},
+            resend_after = goes_out_at + ${this.times.landsMs} * interval '1 millisecond'
+          WHERE user_id = ${userId} AND business_key = ${businessKey}
+          RETURNING ${this.sql.unsafe(STORED_ACTION_COLUMNS)}`;
+        return rows[0] ?? null;
+      },
+    });
+    return row && fromRow(row);
+  }
+
+  async maySend(userId: string, businessKey: string, claimUntil: Date): Promise<MaySend> {
+    const [held] = await this.sql<{ early: boolean }[]>`
+      UPDATE trade.user_venue_actions SET goes_out_at = CASE WHEN resend_after > clock_timestamp() THEN goes_out_at ELSE clock_timestamp() END
+      WHERE user_id = ${userId} AND business_key = ${businessKey} AND sending_until = ${claimUntil}
+      RETURNING coalesce(resend_after > goes_out_at, false) AS early`;
+    if (!held) return 'taken';
+    return held.early ? 'early' : 'yes';
   }
 
   async releaseSend(userId: string, businessKey: string, claimUntil: Date) {
