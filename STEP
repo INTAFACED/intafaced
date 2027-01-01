@@ -7,7 +7,7 @@ const { fail, here, settlePage, units, wait, why } = kit;
 const ONE = 10n ** 18n;
 const STOP = 'stop_loss';
 const TARGET = 'take_profit';
-const front = () => import(path.join(process.cwd(), 'apps/customer/tests/real-app/next-front.mjs'));
+const recorded = (file) => import(path.join(process.cwd(), 'apps/customer/tests/real-app', file));
 
 /** What the exchange has on record for them. */
 async function record(owner, route, more = {}) {
@@ -67,12 +67,33 @@ function person(user, lt, ph) {
   return { at, shows, both: async (room, words) => (await shows(lt, room, words), await shows(ph, room, words)) };
 }
 
+/** Holds what sends, after what this device asks once before its first order. */
+async function holds(t) {
+  const hold = t.page.getByRole('button', { name: /^Hold to / }).last();
+  const sheet = t.page.getByRole('dialog').last();
+  if (t.size === 'phone') await (await recorded('next-phone.mjs')).allow(sheet, hold, new Set());
+  await hold.click({ delay: 1200 });
+}
 /** Says an order in one line in Search, reads the review and holds. */
 async function bySentence(t, words) {
   await t.ask(words);
   if (t.size === 'phone') await t.page.getByRole('button', { name: 'Review', exact: true }).last().tap();
   else await t.page.keyboard.press('Enter');
-  await t.page.getByRole('button', { name: /^Hold to / }).last().click({ delay: 1200 });
+  await holds(t);
+}
+/** The exchange has the order, and its answer never comes back to the page. */
+async function losesTheAnswer(t, sent, work) {
+  const cdp = await t.ctx.newCDPSession(t.page);
+  let lost = 0;
+  cdp.on('Fetch.requestPaused', async ({ requestId }) => {
+    const drop = !lost && (await sent().catch(() => false));
+    if (drop) lost++;
+    await cdp.send(drop ? 'Fetch.failRequest' : 'Fetch.continueRequest', { requestId, ...(drop && { errorReason: 'ConnectionReset' }) }).catch(() => {});
+  });
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/venue/submit*', requestStage: 'Response' }] });
+  const said = await work().then(() => 'the page took it as answered', why);
+  await cdp.detach();
+  if (!lost) fail(`no answer was lost: ${said}`);
 }
 
 const ROWS = {
@@ -101,22 +122,13 @@ const ROWS = {
     /** It goes out once, exactly as read, with its stop. */
     async Enter({ lt, ph, at, part }) {
       await part('At market, pressed twice and with the answer lost', async () => {
-        const submit = '**/api/v1/venue/submit';
-        let lost = 0;
-        await lt.page.route(submit, async (route) => {
-          const response = await route.fetch();
-          if ((await at.entries('SOL')) === 0 || lost) return route.fulfill({ response });
-          lost++;
-          return route.abort('connectionreset');
-        });
-        await lt.long('SOL', 600, { stop: 140 }).catch(() => {});
-        await lt.page.unroute(submit);
+        await losesTheAnswer(lt, async () => (await at.entries('SOL')) > 0, () => lt.long('SOL', 600, { stop: 140 }));
         await until('the order has its stop', async () => (await at.exits('SOL', STOP)).length === 1 || 'no stop');
         await lt.page.goto(`${'https://app.local-test.invalid'}/trade/futures`);
         await settlePage(lt.page);
         await wait(2000);
         const many = await at.entries('SOL');
-        if (!lost || many !== 1) fail(`lost ${lost} answers, and ${many} orders went out`);
+        if (many !== 1) fail(`${many} orders went out`);
       });
       await part('At a price, from the phone', async () => {
         await ph.long('XRP', 300, { limit: 2, stop: 1.9 });
@@ -128,7 +140,7 @@ const ROWS = {
     /** What covers the trade is at the exchange, and both devices say the same. */
     async Protect({ lt, ph, at, part, shows }) {
       await part('A stop moved on the laptop, read on the phone', async () => {
-        const f = await front();
+        const f = await recorded('next-front.mjs');
         await lt.go('/trade/futures');
         const move = await f.anotherStop(lt.page, 'BTC-PERP', '59000');
         const { sends, words } = await f.review(move);
@@ -141,13 +153,27 @@ const ROWS = {
         });
         await shows(ph, '/coin/BTC', ['59,000']);
       });
+      await part('A stop moved on the phone, read on the laptop', async () => {
+        await ph.page.goto(`${'https://app.local-test.invalid'}/coin/ETH`);
+        await settlePage(ph.page);
+        await ph.page.getByRole('button', { name: 'Move auto-sell', exact: true }).tap();
+        const sheet = ph.page.getByRole('dialog').last();
+        await sheet.getByRole('textbox', { name: /^Auto-sell/ }).first().fill('2950');
+        await sheet.getByRole('button', { name: 'Review', exact: true }).tap();
+        await holds(ph);
+        await until('one stop at 2,950', async () => {
+          const all = await at.exits('ETH', STOP);
+          return (all.length === 1 && units(all[0].trigger.price) === units('2950')) || JSON.stringify(all.map((o) => o.trigger.price));
+        });
+        await shows(lt, '/trade/futures?symbol=ETH-PERP', ['2,950']);
+      });
       await part('Two targets that never close more than the trade', async () => {
         await lt.go('/trade/futures');
         const form = lt.page.getByRole('form', { name: /^Order for / });
         await lt.long('LINK', 400, { stop: 19, target: 22, send: false }).catch(() => {});
         await lt.page.keyboard.press('Escape');
         await form.getByRole('button', { name: '+ Another target', exact: true }).click();
-        await form.getByRole('textbox', { name: /^Target price/ }).last().fill('24');
+        await form.getByRole('textbox', { name: 'Target 2', exact: true }).fill('24');
         await form.locator('button[type="submit"]').click();
         await lt.page.getByRole('button', { name: /^Confirm/ }).last().click();
         await until('two targets and one stop', async () => {
@@ -196,6 +222,7 @@ async function day(name, { home, user, print }) {
   const rows = ROWS[name] ?? fail(`the day has no part ${name}, only ${Object.keys(ROWS).join(', ')}`);
   const [ph, lt] = [await home('phone'), await home('laptop')];
   const done = [];
+  for (const t of [lt, ph]) t.page.setDefaultTimeout(8_000);
   for (const [row, walk] of Object.entries(rows)) {
     const began = performance.now();
     const parts = [];
