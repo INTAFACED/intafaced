@@ -1,10 +1,4 @@
 const s0 = Date.now(), at = () => ((Date.now() - s0) / 1000).toFixed(1);
-const step = async (name, f) => { try { const r = await f(); print(name, r ?? '', at()); return r ?? true; } catch (e) { print('NO ' + name, e.message.slice(0, 400), at()); return null; } };
-globalThis.guestWallet = await step('wallet', () => sql(`select w.address from protocol.embedded_wallets w join identity.users u on u.id::text = w.user_id::text where u.email = '${guest.email}'`));
-await step('$500', async () => { const r = await fetch(`http://localhost:${(await import(process.cwd() + '/tooling/scripts/local-test-facts.mjs')).STACK_PORTS.customer}/api/get-paid/v1/open/practice/dollars`, { method: 'POST', headers: { 'content-type': 'application/json', origin: kit.PUBLIC }, body: JSON.stringify({ wallet: guestWallet, amount: '500' }) }); return r.status; });
-await page.getByRole('button', { name: 'Take another payment', exact: true }).click().catch((e) => print(e.message.slice(0, 100)));
-shop.link = ''; globalThis.link2 = await step('sale', () => T.sell(t, shop, '7.25', 'Two espressos'));
-const link = await step('tag read by Apple', async () => P.tag(await T.held(shop.tag)));
-await P.open(link); await step('page', () => seen('Pay with your INTAFACED account', 15000).then(() => ''));
-await step('account', () => P.press('Pay with your INTAFACED account', { seconds: 5 }));
-await nap(4500); await S('13-bill'); print((await labels()).slice(0, 1200));
+print('hold', await P.press('Hold to pay $7.25', { text: '1.4', seconds: 5 }).catch((e) => e.message), at());
+await nap(2500); await S('14-held'); print('safari', (await labels()).slice(0, 700), at()); print('springboard', (await labels('com.apple.springboard')).slice(0, 700));
+print('till', (await page.locator('main').last().innerText()).replace(/\s+/g, ' ').slice(0, 200), at());
