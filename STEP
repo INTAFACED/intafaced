@@ -1,7 +1,7 @@
-print(await t.long('SOL', 33000, { stop: false, leverage: 10 }));
-print(await t.long('ETH', 33000, { stop: false, leverage: 10 }));
+print(await t.long('SOL', 5500, { stop: false, leverage: 10 }));
+print(await t.long('ETH', 5500, { stop: false, leverage: 10 }));
 await t.go('/home');
-await new Promise((r) => setTimeout(r, 8000));
+await new Promise((r) => setTimeout(r, 6000));
 print(await t.snap('home-big'));
-print(await t.page.getByRole('button', { name: /^Later/ }).evaluateAll((l) => l.map((b) => b.closest('section,article,div')?.parentElement?.innerText.slice(0, 200))));
-print((await t.page.locator('body').innerText()).match(/.*(liquidat|force|no stop loss|worst).*/gi)?.join(' | '));
+print(await t.page.getByRole('button', { name: /^Later/ }).count());
+print((await t.page.locator('body').innerText()).match(/.*(liquidat|force|no stop loss|worst|Later).*/gi)?.join(' | '));
