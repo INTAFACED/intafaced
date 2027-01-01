@@ -5006,6 +5006,16 @@ ui/alerts/Condition.tsx
   side=<Study → than
   value=The number → value
   value=What it is held against → than
+ui/alerts/TellHere.tsx
+  .part → part
+  .value → value
+  =all → value
+  =stops → waits
+  =to → to
+  =told → value
+  onChange=The six digits in our message → target.value | target
+ui/alerts/offer.ts
+  =kind → about
 ui/app/coin.tsx
   =high → max·1
   =width → max·1
@@ -13192,6 +13202,7 @@ live/you/index.ts → 2 | 0
 live/you/later.ts → 0 | 2
 live/you/letters.ts → 0 | 6
 live/you/lock.ts → 2 | 3
+live/you/notices.feature.ts → 0 | 1
 live/you/orders.ts → 10 | 12
 live/you/parts.ts → 0 | 16
 live/you/reads.ts → 0 | 1
@@ -13203,6 +13214,8 @@ live/you/wallets.feature.ts → 0 | 1
 live/you/wallets.ts → 0 | 11
 ui/account-scope.ts → 5 | 0
 ui/alerts/Condition.tsx → 8 | 2
+ui/alerts/TellHere.tsx → 10 | 6
+ui/alerts/offer.ts → 2 | 1
 ui/app/coin.tsx → 1 | 0
 ui/around/film.ts → 1 | 0
 ui/around/first.ts → 2 | 0
@@ -13529,6 +13542,7 @@ ui/you/kept/main-key.tsx → 2 | 1
 ui/you/kept/money.tsx → 5 | 8
 ui/you/kept/order.tsx → 2 | 0
 ui/you/kept/protect.tsx → 0 | 2
+ui/you/kept/reach.tsx → 2 | 2
 ui/you/kept/rescue.tsx → 8 | 4
 ui/you/kept/said.ts → 0 | 2
 ui/you/kept/send-in.tsx → 0 | 1
