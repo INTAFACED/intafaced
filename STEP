@@ -1,11 +1,5 @@
 t = await home('phone'); page = t.page; page.setDefaultTimeout(5000);
 await page.getByRole('button', { name: /BTC/ }).filter({ hasText: 'Long' }).first().tap(); await page.waitForTimeout(1200);
 await page.getByRole('button', { name: 'Make the chart large' }).last().tap(); await page.waitForTimeout(1500);
-const pull = (steps, end) => page.evaluate(async ([steps, end]) => {
-  const el = (window.__el ??= document.elementFromPoint(356, 678)); const send = (type, x, y) => { const one = new Touch({ identifier: 1, target: el, clientX: x, clientY: y }); el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [one], targetTouches: type === 'touchend' ? [] : [one], changedTouches: [one] })); };
-  for (const [type, x, y] of steps) { send(type, x, y); await new Promise((r) => requestAnimationFrame(r)); }
-  return el.tagName + '.' + el.className;
-}, [steps, end]);
-print(await pull([['touchstart', 356, 678], ['touchmove', 356, 690], ['touchmove', 356, 705], ['touchmove', 356, 722], ['touchmove', 356, 738]])); await page.waitForTimeout(300); print(await t.snap('pull-first'));
-await pull(Array.from({ length: 150 }, (_, i) => ['touchmove', 356 + (i % 2), 738])); await page.waitForTimeout(300); print(await t.snap('pull-trembled'));
-await pull([['touchmove', 356, 738], ['touchend', 356, 738]]); await page.waitForTimeout(1300); print(await t.snap('pull-review'));
+if (await page.getByRole('button', { name: 'Candles', exact: true }).count()) { await page.getByRole('button', { name: 'Candles', exact: true }).last().tap(); await page.waitForTimeout(1800); }
+print(await t.snap('candles'));
