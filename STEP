@@ -1,8 +1,3 @@
-const o={};
 const b=async()=>(await page.innerText('body'));
-const cut=(s)=>s.split('Activity\nDesk\n')[1]?.slice(0,600);
-page.__mode='hold'; page.__held.length=0;
-await page.goto(new URL('/uc/account',page.url()).href); await page.waitForTimeout(8000); o.loading=cut(await b()); await t.snap('protect-held');
-page.__mode='fail'; for (const r of page.__held.splice(0)) await r.fulfill({status:503, body:'down'}).catch(()=>{});
-await page.waitForTimeout(12000); o.failed=cut(await b()); await t.snap('protect-failed');
+let H=await b(); const o={url:page.url().replace(/https?:\/\/[^/]+/,''), lines:(H.match(/[^\n]*protect[^\n]*(\n[^\n]*){0,2}/gi)||[]).slice(0,12), links:await page.locator('a,button').evaluateAll(x=>x.filter(e=>/protect/i.test(e.textContent)).map(e=>[e.textContent.trim().slice(0,80), e.getAttribute('href')]))};
 return JSON.stringify(o,null,1)
