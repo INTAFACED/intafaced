@@ -1,3 +1,3 @@
 const T = async (pg) => (await pg.locator('body').innerText()).replace(/^[\s\S]*?\nDesk\n/, '').replace(/\n+/g,' | ');
-await page.getByRole('button', { name: /@trader_e2d78cc2376f One hour/ }).first().click(); await page.waitForTimeout(3000); await t.snap('gp-pay');
-return { a: (await T(page)).slice(0,1500), press: (await kit.pressable(page)).slice(-700) };
+await page.getByRole('button', { name: 'Refund', exact: true }).click(); await page.waitForTimeout(2500); await t.snap('rf1');
+return { a: (await T(page)).slice(0,1500), press: (await kit.pressable(page)).slice(-400) };
