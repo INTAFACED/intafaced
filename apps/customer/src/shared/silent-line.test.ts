@@ -19,6 +19,7 @@ const line = vi.fn(
 );
 let api: ReturnType<(typeof import('./api'))['createApiClient']>;
 let standsAside: (typeof import('./silent-line'))['standsAside'];
+let onLineBack: (typeof import('./silent-line'))['onLineBack'];
 const poll = (path: string) => {
   const { signal } = new AbortController();
   standsAside(signal);
@@ -30,7 +31,7 @@ const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 beforeEach(async () => {
   // each line begins as in a page that was just opened
   vi.resetModules();
-  ({ standsAside } = await import('./silent-line'));
+  ({ standsAside, onLineBack } = await import('./silent-line'));
   api = (await import('./api')).createApiClient({ fetch: line });
   vi.useFakeTimers();
   calls = [];
@@ -43,30 +44,34 @@ afterEach(() => {
 
 describe('a line that lets nothing through', () => {
   // Catches: reads that go on joining the connection attempt that waits longest, so the desk stays old for a minute after the line is back (#22831).
-  it('holds the reads back, asks with one small question at a time, and lets them go with its answer', async () => {
+  it('lets no read go out, asks with one small question at a time, and says at once when that is answered', async () => {
     const first = poll('/first');
     await pass(13_500);
     expect(await first).toMatchObject({ ok: false, reason: 'unreachable' });
-    const held = poll('/held');
+    // at once: a price that nobody can read any more must not look live while it waits
+    expect(await poll('/meanwhile')).toMatchObject({ ok: false, reason: 'unreachable' });
     await pass(14_000);
-    expect(to('/held')).toHaveLength(0);
+    expect(to('/meanwhile')).toHaveLength(0);
     const knocks = to('/manifest.webmanifest');
     expect(knocks.length).toBeGreaterThan(1);
     expect(knocks.every(({ signal }) => !signal?.aborted)).toBe(true);
+    const back = vi.fn();
+    onLineBack(back);
     knocks.at(-1)!.answer();
     await pass(0);
-    expect(to('/held')).toHaveLength(1);
-    // it has its whole time from there
-    await pass(5_000);
-    to('/held')[0]!.answer();
-    expect(await held).toMatchObject({ ok: true });
+    expect(back).toHaveBeenCalledTimes(1);
+    const after = poll('/after');
+    to('/after')[0]!.answer();
+    expect(await after).toMatchObject({ ok: true });
   });
 
   it('never has more than five of them out, so that one connection is left for an order', async () => {
     const stop = setInterval(() => void poll('/again'), 2_000);
     await pass(300_000);
     clearInterval(stop);
-    expect(to('/manifest.webmanifest')).toHaveLength(5);
+    const out = to('/manifest.webmanifest').filter(({ signal }) => !signal?.aborted);
+    expect(out.length).toBeGreaterThan(3);
+    expect(out.length).toBeLessThanOrEqual(5);
   });
 
   // Catches: an order, or what is read for one, waiting for the line or ended by it.

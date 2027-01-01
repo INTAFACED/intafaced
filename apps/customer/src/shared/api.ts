@@ -8,7 +8,7 @@ import {
 import { takeAhead } from './ahead';
 import { rememberStepUpBegin, signStepUpComplete } from './step-up-device';
 import { canWaitForPolls, gatherer, readParsedBody, waitsLike } from './together';
-import { isAside, joinLine, lineAnswered, untilLineAnswers } from './silent-line';
+import { isAside, isLineSilent, joinLine, lineAnswered } from './silent-line';
 import { trpcBatcher } from './trpc-batch';
 import {
   deviceAuthorisationSchema,
@@ -183,6 +183,8 @@ export function createApiClient(
     successor?: string,
   ): Promise<ApiResult<T>> {
     if (requestOptions.signal?.aborted) return authoredRefusal('aborted', { key: 'beforeDispatch' });
+    const isLineRead = method === 'GET' && isAside(requestOptions.signal);
+    if (isLineRead && isLineSilent()) return authoredRefusal('unreachable', { key: 'serviceUnreachable' });
     if (method !== 'GET' && options.canWrite && !options.canWrite()) return authoredRefusal('aborted', { key: 'accountChanged' });
     const headers: Record<string, string> = input === undefined ? {} : { 'content-type': 'application/json' };
     const overridden = requestOptions.bearer !== undefined;
@@ -200,20 +202,14 @@ export function createApiClient(
     const cancel = () => controller.abort(requestOptions.signal?.reason);
     if (requestOptions.signal?.aborted) cancel();
     else requestOptions.signal?.addEventListener('abort', cancel, { once: true });
-    const startClock = () =>
-      setTimeout(() => controller.abort(new Error('Request timed out')), requestOptions.timeoutMs ?? options.timeoutMs ?? 15_000);
-    let timeout = startClock();
-    const isLineRead = method === 'GET' && isAside(requestOptions.signal);
+    const timeout = setTimeout(
+      () => controller.abort(new Error('Request timed out')),
+      requestOptions.timeoutMs ?? options.timeoutMs ?? 15_000,
+    );
     const line = isLineRead ? joinLine(() => controller.abort(new Error('The line is silent'))) : undefined;
     // The signal that the shared question hears: it has to end with this read, or the question would stay behind in the silence.
     const sharedSignal = isLineRead ? waitsLike(controller.signal, requestOptions.signal) : requestOptions.signal;
     try {
-      const held = line && untilLineAnswers(controller.signal);
-      if (held) {
-        await held;
-        clearTimeout(timeout);
-        timeout = startClock();
-      }
       const gathered = () =>
         (!requestOptions.keepalive && !requestOptions.idempotencyKey ? together(url, token, sharedSignal) : undefined) ??
         (!raw && !requestOptions.keepalive && !requestOptions.idempotencyKey
