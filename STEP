@@ -1,4 +1,5 @@
 t = await home('phone');
-await t.go('/trade/futures').catch((e) => print(String(e).slice(0, 200)));
-await t.snap('phone-home');
-print((await t.page.locator('body').innerText()).slice(0, 1200));
+await t.page.locator('button').filter({ hasText: 'Your long BTC' }).or(t.page.getByText('Close', { exact: true })).first().click({ timeout: 15000 });
+await t.page.waitForTimeout(1500);
+await t.snap('phone-close');
+print((await t.page.getByRole('dialog').last().innerText()).slice(0, 1500));
