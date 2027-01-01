@@ -1,7 +1,7 @@
-const txt=async()=>(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-const said=async()=>((await txt()).match(/(Your own limit|Last stop loss|Needs you)[^]*?(?=In the last 24|$)/)||['(silent)'])[0].slice(0,300);
-await page.getByRole('button',{name:'Home'}).or(page.getByRole('link',{name:'Home'})).first().click();
-await kit.price('SOL', 146);
-for (const p of [59999.5, 60100, 59123]) { await kit.price('BTC', p); await page.waitForTimeout(6000); print(p, await said()); }
-await t.snap('a8-home-held');
-print((await page.evaluate(()=>Object.entries(localStorage).filter(([k])=>k.includes('held-back')).map(([k,v])=>k.replace(/0x[0-9a-fA-F]+/g,'0x…').replace(/[^:|\/]{20,}/g,'…')+' = '+v).join('\n'))));
+const ok=page.getByRole('button',{name:'OK',exact:true}); if(await ok.count()) await ok.first().click();
+await page.waitForTimeout(2000);
+print('after OK', (await page.locator('body').innerText()).includes('held back'));
+await page.getByRole('button',{name:'Desk'}).or(page.getByRole('link',{name:'Desk'})).first().click();
+await page.waitForTimeout(4000);
+print(await t.ask('one click trading'));
+await t.snap('a9-oneclick-ask');
