@@ -26,6 +26,7 @@ const realProd = (extra: Env = {}): Env => ({
   APP_ENV: 'prod',
   INTERNAL_SERVICE_SECRET: REAL,
   INTERNAL_SERVICE_BODY_BIND: 'require',
+  S2S_AUTH_MODE: 'keypair',
   DATABASE_URL: cred('postgres', 'svc', 'Zr7LpT4nBw9K', 'db.internal:5432/app'),
   ...extra,
 });
@@ -203,10 +204,22 @@ describe('boot', () => {
 });
 
 describe('S2S key-pair mode in production posture', () => {
-  it('refuses dual (the migration setting) and accepts keypair, off and unset', () => {
-    expect(productionPostureS2sIssues(realProd({ S2S_AUTH_MODE: 'dual' })).join(' ')).toMatch(/S2S_AUTH_MODE/);
-    for (const mode of ['keypair', 'off', undefined]) {
-      expect(productionPostureS2sIssues(realProd(mode === undefined ? {} : { S2S_AUTH_MODE: mode }))).toEqual([]);
-    }
+  const secret = { INTERNAL_SERVICE_SECRET: 'a-real-random-secret-of-more-than-32-characters', INTERNAL_SERVICE_BODY_BIND: 'require' };
+  it('a service that holds the shared secret starts in production with its own key alone', () => {
+    for (const mode of ['off', undefined, 'dual', 'KEYPAIR', ''])
+      expect(productionPostureS2sIssues(realProd({ ...secret, S2S_AUTH_MODE: mode })).join(' ')).toMatch(/must be exactly "keypair"/);
+    expect(productionPostureS2sIssues(realProd({ ...secret, S2S_AUTH_MODE: 'keypair' }))).toEqual([]);
+  });
+
+  it('a staging host may still run on the secret, and never on both', () => {
+    for (const mode of ['keypair', 'off', undefined])
+      expect(productionPostureS2sIssues(realProd({ ...secret, APP_ENV: 'staging', S2S_AUTH_MODE: mode }))).toEqual([]);
+    expect(productionPostureS2sIssues(realProd({ ...secret, APP_ENV: 'staging', S2S_AUTH_MODE: 'dual' }))).toHaveLength(1);
+  });
+
+  it('a service that holds no secret needs no key, and dual is refused there too', () => {
+    for (const mode of ['keypair', 'off', undefined])
+      expect(productionPostureS2sIssues(realProd({ INTERNAL_SERVICE_SECRET: undefined, S2S_AUTH_MODE: mode }))).toEqual([]);
+    expect(productionPostureS2sIssues(realProd({ INTERNAL_SERVICE_SECRET: undefined, S2S_AUTH_MODE: 'dual' }))).toHaveLength(1);
   });
 });
