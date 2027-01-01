@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","20","Activity shows 'BTC bought' but nothing about the stop, and no list of open positions. Where do I see my position and its stop? Also Sunday 28 Dec row shows 1 Jan on Friday, fine. Let me try Home."]);
+await globalThis.nc.do(print, ["press","Home"]);
