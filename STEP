@@ -1,0 +1,13 @@
+const mm = (globalThis.mm = await kit.metamask()); const p = mm.t.page, a = mm.t;
+mm.home = async () => (await p.locator('.wallet-shut:visible').first().innerText({ timeout: 3000 }).catch(() => 'no line')).replace(/\s+/g, ' ');
+await kit.signUp(a, kit.freshTester()); await kit.wait(1500);
+await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1200);
+await p.getByRole('button', { name: /^Your wallet/ }).last().click();
+const card = p.getByRole('dialog', { name: 'Your wallet' });
+await card.getByRole('button', { name: /^MetaMask/ }).click(); await mm.yes(); await kit.wait(1500); await a.go('/home'); await kit.wait(1500);
+const press = async () => { await p.getByRole('button', { name: 'Allow trading' }).first().click(); await kit.wait(1000); };
+const shut = async () => { if (await kit.vis(card)) { await card.getByRole('button', { name: 'Close' }).click(); await kit.wait(600); } };
+const sizes = async (n) => { await p.bringToFront(); for (const [w, h] of [[1440, 900], [1024, 800], [1710, 980]]) { await p.setViewportSize({ width: w, height: h }); await kit.wait(400); await a.snap(`${n}-${w}`); } await p.setViewportSize({ width: 1440, height: 900 }); };
+await press(); await mm.no(); await kit.wait(1500); await shut(); print('no to network:', await mm.home()); await sizes('no-network');
+await a.go('/trade/futures'); await kit.wait(1500); await a.snap('no-network-desk'); await a.go('/home'); await kit.wait(800);
+await press(); await mm.yes(); await mm.yes(); print('asked:', String(await mm.no()).slice(0, 30)); await kit.wait(1500); await shut(); print('no to signature:', await mm.home()); await sizes('no-signature');
