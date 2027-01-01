@@ -246,7 +246,7 @@ function Details({ sealed, sums }: { sealed: Reviewed; sums: ShownOpenSums }) {
           <Pair name={d.kind === 'limit' ? 'Limit' : 'Market'}>
             {d.price && price(d.price)} {d.leverage && d.leverage + '×'} {d.marginMode}
           </Pair>
-          {d.when && <Pair name="Trigger">{price(d.when)}</Pair>}
+          {d.when && <Pair name="Trigger price">{price(d.when)}</Pair>}
           {d.lasts && (
             <Pair name="Fill">
               {typeof d.lasts === 'object'
@@ -1172,7 +1172,7 @@ function Receipt({
           ? 'Order filled'
           : rest
             ? d.when
-              ? 'Order placed · Waiting for trigger'
+              ? 'Stop entry placed · Waiting for trigger'
               : 'Order placed · Waiting to fill'
             : early
               ? 'Checking fill…'
@@ -2583,7 +2583,7 @@ function EditOrder({ r }: { r: Order }) {
           countIn={(by) => follow(trailIn(by, trail, r.side === 'sell' ? 'long' : 'short', val(quote)?.mark, r.trigger))}
         />
       ) : (
-        <Field label="Price" step={m?.priceStep(valid(value) ? value : (r.price ?? r.trigger ?? '1'))} value={value} change={edit} />
+        <Field label="Price" step={m?.priceStep(valid(value) ? value : (r.trigger ?? r.price ?? '1'))} value={value} change={edit} />
       )}
       {r.kind === 'limit' && <Field step={m?.sizeStep} label="Size" value={size} change={set} />}
       <button

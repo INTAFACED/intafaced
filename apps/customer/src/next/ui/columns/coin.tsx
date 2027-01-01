@@ -12,7 +12,7 @@ import { coinsWithStops, currentStop, positionsWithExits } from '../../base/held
 import { stillGoes } from '../../base/fired.ts';
 import { noStopStatus, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { add, cmp, neg } from '../../base/dec.ts';
-import { dearestFirst, waitingSize } from '../../base/distance.ts';
+import { dearestFirst, stopEntry, waitingSize } from '../../base/distance.ts';
 import { type JSX } from 'react';
 import { atLiquidation } from '../../base/at-price.ts';
 import { atExit } from '../../base/exits.ts';
@@ -210,7 +210,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
     alerts = (useKnown(plug.daily?.alerts)?.list ?? []).filter((x) => a.markets.includes(x.market) && hasPlace(x));
   const waits = useNearest(
     p?.market ?? a.main,
-    dearestFirst(orders).map((o) => ({ id: o.id, at: o.price ?? o.trigger, o })),
+    dearestFirst(orders).map((o) => ({ id: o.id, at: o.trigger ?? o.price, o })),
   );
   const trades = (useKnown(everyTrade(plug)) ?? []).filter((t) => a.markets.includes(t.market)),
     did = useKnown(plug.daily?.did?.(a.id)),
@@ -391,15 +391,17 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               to={{ k: 'order', id: o.id }}
               name={`${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size)}`}
               more={
-                typeof o.filled !== 'string'
-                  ? `${many(o.filled.remaining)} left · Fill unknown`
-                  : cmp(o.filled, '0') > 0
-                    ? `${many(o.filled)} done`
-                    : ''
+                stopEntry(o)
+                  ? 'Stop entry'
+                  : typeof o.filled !== 'string'
+                    ? `${many(o.filled.remaining)} left · Fill unknown`
+                    : cmp(o.filled, '0') > 0
+                      ? `${many(o.filled)} done`
+                      : ''
               }
-              a={priced(m, o.price ?? o.trigger)}
+              a={priced(m, o.trigger ?? o.price)}
               b=""
-              c={(o.price ?? o.trigger) ? <Away id={o.market} to={(o.price ?? o.trigger)!} /> : ''}
+              c={(o.trigger ?? o.price) ? <Away id={o.market} to={(o.trigger ?? o.price)!} /> : ''}
             />
           ))}
           {waits.left ? <Row id="orders:all" press={waits.open} name={`${many(String(waits.left))} more, further away`} /> : null}

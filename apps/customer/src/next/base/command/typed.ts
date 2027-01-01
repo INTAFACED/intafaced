@@ -31,6 +31,7 @@ import { myNotes } from './my-notes.ts';
 import { myResults } from './my-results.ts';
 import { trailLine, watchLine } from './newer-lines.ts';
 import { targetsLine } from './several-targets.ts';
+import { asksFirst, STOP_ENTRY, stopEntryIn, stopEntryLine } from './stop-entry.ts';
 import { term } from './terms.ts';
 import { addLine, orderLine } from './what-is-there.ts';
 import { realMoney } from './plain-questions.ts';
@@ -1349,6 +1350,7 @@ function waitLine(s: Seen, names: Shelf, text: string): Row | null {
 export const typedRow = (s: Seen, names: Shelf, text: string): Row | null =>
   doneLine(s, names, text) ??
   limitLine(s, text) ??
+  stopEntryLine(s, names, text) ??
   trailLine(s, names, text) ??
   targetsLine(s, names, text) ??
   orderLine(s, names, text) ??
@@ -1361,3 +1363,10 @@ export const typedRow = (s: Seen, names: Shelf, text: string): Row | null =>
   moneyLine(s, text) ??
   swapLine(s, names, text) ??
   answer(s, names, text);
+/** What the same words can mean too: an order that the exchange lets go by itself, or one that asks first. Both are shown, and each says which it is. */
+export function typedToo(s: Seen, names: Shelf, text: string, first: Row): Row | null {
+  if (first.off) return null;
+  if (first.id === 'wait') return stopEntryIn(s, names, text);
+  const line = first.id === STOP_ENTRY ? asksFirst(s, names, text) : null;
+  return line ? waitLine(s, names, line) : null;
+}

@@ -36,7 +36,7 @@ export function draftWords(t: Typed, m: Market | undefined, coin: string, taking
     ...(taking
       ? []
       : [
-          t.when ? `trigger ${at(t.when)}` : null,
+          t.when ? `stop entry ${at(t.when)}` : null,
           t.laddered ? `${t.count} orders` : t.kind === 'limit' && t.limit ? `limit ${at(t.limit)}` : null,
         ]),
     // A price that was typed for the other side goes with it.
@@ -56,6 +56,7 @@ export function PriceFrom({
   price,
   market,
   side,
+  breaks,
   from,
   take,
   keep,
@@ -63,6 +64,7 @@ export function PriceFrom({
   price: string;
   market: MarketId;
   side?: 'long' | 'short' | undefined;
+  breaks?: boolean | undefined;
   from: MarketId;
   take: () => void;
   keep: () => void;
@@ -92,7 +94,8 @@ export function PriceFrom({
         You pressed {coin} at {priced(price, m)}.
       </p>
       <Pair name={`${coin} order`}>
-        {side ? sideWords(m, side) + ' · ' : ''}Limit {priced(price, m)}
+        {side ? sideWords(m, side) + ' · ' : ''}
+        {breaks ? 'Stop entry' : 'Limit'} {priced(price, m)}
       </Pair>
       {q && <Pair name={`${coin} now`}>{priced(q.mark, m)}</Pair>}
       {multiple && <p>If more than one {coin} ticket opens, choose one to edit. Neither price nor side will change.</p>}

@@ -319,6 +319,7 @@ export function ThereActs({
 }
 function Acts({ a, market, at, price, or }: Where & { at: number; price: Dec; or: ReactNode }): ReactNode {
   const open = useOpens(),
+    breaks = useKnown(usePlug().stopEntries) === true,
     x = useThere({ a, market }, price),
     m = useMarket(a.main);
   const all: { word: string; says?: ReactNode; page: Any; main?: true }[] = [];
@@ -342,6 +343,14 @@ function Acts({ a, market, at, price, or }: Where & { at: number; price: Dec; or
       page: { k: 'trade', id: a.id, market, side: x.side, stop: x.stop, risk: '' },
       main: true,
     });
+  if (x.current && breaks && !x.row && market && x.mark && cmp(price, x.mark) !== 0) {
+    const side = cmp(price, x.mark) > 0 ? 'long' : 'short';
+    all.push({
+      word: 'Stop entry',
+      says: side === 'long' ? 'buys if it rises there' : 'sells if it falls there',
+      page: { k: 'trade', id: a.id, market, side, when: x.stop },
+    });
+  }
   if (!x.mark) return or;
   all.push({ word: 'Alert', says: priced(m, price), page: { k: 'alert', id: a.id, market: a.main, at: price } });
   return (

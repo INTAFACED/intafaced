@@ -151,7 +151,7 @@ function leave(reads: ToldReads, topic: Topic | null): Told | null {
 
 function refused(reads: ToldReads, topic: Topic | null, asked: string): Told | null {
   const named = (one: Order) => `${one.side === 'buy' ? 'Buy' : 'Sell'} ${shown(one.size)} ${coinOf(one.market)}`;
-  const priced = (one: Order) => one.price ?? one.trigger;
+  const priced = (one: Order) => one.trigger ?? one.price;
   if (/\b(pending|stuck|waiting|late|(not|didn.t) (fill|go))/i.test(asked)) {
     const open = valueOf(reads.orders);
     const first = open?.[0];

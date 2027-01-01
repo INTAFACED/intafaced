@@ -43,7 +43,7 @@ export function waitingAfter(
     stay = closes ? others.filter((o) => over(o) && !taken(o)) : [],
     [first] = stay;
   if (!first) return { none: others.length === 0, left: null };
-  const at = first.price ?? first.trigger,
+  const at = first.trigger ?? first.price,
     coins = [...new Set(stay.map((o) => baseOf(plug, o.market)))],
     only = stay.every((o) => o.market === first.market) ? { market: first.market } : {};
   return {

@@ -258,6 +258,17 @@ export function usePlan(m: Market, seat: Seat = '') {
         shell.tell('Ladder unchanged. Choose − Ladder, then pick a price for one order.', false, 'ticket');
         return;
       }
+      if (events.limit.breaks) {
+        if (reduce) {
+          shell.tell('Ticket unchanged. It closes a position. Enter a size to open, then pick the price again.', false, 'ticket');
+          return;
+        }
+        if (events.limit.side) sideChange(events.limit.side);
+        kindTo('market');
+        waitFor(events.limit.price);
+        lastsFor('rests');
+        return;
+      }
       kindTo('limit');
       limitTo(events.limit.price);
       // A price for the close must not turn the opening order round or clear its exits.

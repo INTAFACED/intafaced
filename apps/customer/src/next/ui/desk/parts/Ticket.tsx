@@ -136,7 +136,7 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
             {resting?.length ? (
               resting.map((o) => (
                 <Pair key={o.id} name={<span className="capitalize">{o.kind + ' · ' + o.side}</span>}>
-                  {units(waitingSize(o))} at {price(o.price ?? o.trigger, m)}
+                  {units(waitingSize(o))} at {price(o.trigger ?? o.price, m)}
                 </Pair>
               ))
             ) : (
@@ -308,7 +308,8 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
   const reason = depth ? 'Book depth' : !smaller ? null : roomy ? 'Price room' : 'Size step';
   // The ticket is a new object at every draw; only push into `link` when the chart-visible draft/preview fields actually change.
   // A ladder that can't be placed at these prices keeps its lines, so that a hand can pull them back.
-  const { pullStop: moveStop, pullTarget, kindTo, limitTo, fromTo, toTo } = t,
+  const { pullStop: moveStop, pullTarget, kindTo, limitTo, fromTo, toTo, waitFor } = t,
+    breaksOut = t.when != null,
     wrong = t.ladder && t.turnedDown ? null : t.issue;
   // An incomplete amount or a pending permission hides the chart proposal, not the side button.
   // Hidden Activity tabs unregister until they are shown again.
@@ -350,6 +351,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
             move: moveStop,
             moveTarget: pullTarget,
             movePrice: (to) => {
+              if (breaksOut) return waitFor(to);
               kindTo('limit');
               limitTo(to);
             },
@@ -357,7 +359,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           }
         : null,
     );
-  }, [link, linkKey, v, opens, wrong, moveStop, pullTarget, kindTo, limitTo, fromTo, toTo]);
+  }, [link, linkKey, v, opens, wrong, moveStop, pullTarget, kindTo, limitTo, fromTo, toTo, waitFor, breaksOut]);
   useEffect(
     () => () => {
       lastLink.current = null;

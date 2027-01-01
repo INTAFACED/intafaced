@@ -146,6 +146,7 @@ export function IndicatorList({ chosen, set, m, find, type, lit, light }: ListPr
   );
 }
 
+const NOT_READ = { is: 'loading' } as const;
 export interface AtPriceProps {
   x: number;
   y: number;
@@ -166,7 +167,8 @@ export function AtPrice({ x, y, price: p, mark, drawing, m, stage, close }: AtPr
     [within, choose] = useHorizon();
   const look = alerts?.look({ market: m.id, price: p }),
     q = val(plug.quote(m.id).read())?.mark,
-    below = q ? cmp(p, q) < 0 : true;
+    below = q ? cmp(p, q) < 0 : true,
+    breaks = !!q && m.kind === 'perp' && plug.mode !== 'watching' && val(plug.stopEntries?.read() ?? NOT_READ) === true;
   useLayoutEffect(() => {
     const el = ref.current!;
     el.showPopover();
@@ -232,6 +234,12 @@ export function AtPrice({ x, y, price: p, mark, drawing, m, stage, close }: AtPr
             Buy limit here
           </button>
         </>
+      )}
+      {breaks && (
+        <button role="menuitem" type="button" onClick={go(() => hands.press(m.id, p, below ? 'short' : 'long', true))}>
+          <Icon name={below ? 'down' : 'up'} size={13} />
+          {below ? 'Sell' : 'Buy'} stop entry here
+        </button>
       )}
       {alerts && (
         <button

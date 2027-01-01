@@ -16,7 +16,7 @@ import {
 } from 'react';
 import { abs, cmp, isDec, places, round, sign, toPixel } from '../../base/dec.ts';
 import { useBoxAhead, type Box } from '../../base/boxes-ahead.tsx';
-import { farTold, waitingSize } from '../../base/distance.ts';
+import { farTold, stopEntry, waitingSize } from '../../base/distance.ts';
 import { freeAt, freeIn, modeIn } from '../../base/free-in.ts';
 import { dollars } from '../../base/dollars.ts';
 import { LOOK_FROM_HOME, LOOK_ON_DESK } from '../../base/where-orders.ts';
@@ -241,7 +241,8 @@ export function many(of: Dec, most = 6): string {
   return keep < d.length ? `${whole}.${d.slice(0, keep)}…` : `${whole}.${d}`;
 }
 /** A waiting order on a chart, in a list or in the answer to a question. */
-export const waitingOrder = (o: Order): string => `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(waitingSize(o))}`;
+export const waitingOrder = (o: Order): string =>
+  `${stopEntry(o) ? `Stop entry, ${o.side}` : o.side === 'buy' ? 'Buy' : 'Sell'} ${many(waitingSize(o))}`;
 /** "+0.05 ETH": what moved where that was a coin and no dollars. Null: the line is about dollars. */
 export const inCoin = ({ coin, asset }: { coin?: Dec | undefined; asset: string }): string | null =>
   coin ? `${coin.startsWith('-') ? '' : '+'}${many(coin, 5)} ${asset}` : null;

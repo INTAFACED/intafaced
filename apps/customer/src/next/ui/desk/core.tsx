@@ -34,7 +34,7 @@ export type Popup =
   | { morning: import('../columns/morning').MorningOpen }
   | { receipt: import('./after/receipt').Kept }
   /** A price of another market than the ticket's. `from`: the ticket's market when it was pressed. */
-  | { pressed: { price: Dec; market: MarketId; side?: 'long' | 'short' | undefined }; from: MarketId };
+  | { pressed: { price: Dec; market: MarketId; side?: 'long' | 'short' | undefined; breaks?: boolean | undefined }; from: MarketId };
 export type Intent = {
   /** A shortcut addressed to an existing ticket stays there if another tab opens later. */
   ticket?: string;
@@ -51,7 +51,16 @@ export const Engine = createContext<Plug>(null!);
 export const usePlug = () => useContext(Engine);
 export type DeskEventState = {
   /** `stay`: its ticket was chosen by a press into a field, which keeps the keyboard. */
-  limit: { price: Dec; market: MarketId; seat?: string; review?: boolean; side?: 'long' | 'short'; stay?: boolean } | null;
+  /** `breaks`: the price of a stop entry, and no limit. */
+  limit: {
+    price: Dec;
+    market: MarketId;
+    seat?: string;
+    review?: boolean;
+    side?: 'long' | 'short' | undefined;
+    breaks?: boolean | undefined;
+    stay?: boolean;
+  } | null;
   accepted: Draft | null;
   /** What the open review asks about. */
   asking?: Draft | null;
@@ -82,7 +91,7 @@ export const Shell = createContext<
       layout(w: Workspace): void;
       settings: DeskOptions;
       setSettings(opt: DeskOptions): void;
-      at(price: Dec, market: MarketId, side?: 'long' | 'short'): void;
+      at(price: Dec, market: MarketId, side?: 'long' | 'short', breaks?: boolean): void;
       prepare(intent: Intent): void;
       /** The market on screen was chosen from a comparison, which one press brings back. */
       compared?: Compared | null;

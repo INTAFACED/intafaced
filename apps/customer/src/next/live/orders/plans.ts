@@ -153,7 +153,7 @@ const opensOne = (o: VenueOrder): boolean => !o.reduceOnly && !tradesCoins(o.sym
 function leaves(others: readonly VenueOrder[]): readonly string[] {
   const [first] = others;
   if (!first) return [];
-  const at = first.price ?? first.trigger?.price;
+  const at = first.trigger?.price ?? first.price;
   return [
     others.length === 1
       ? `Your order to ${first.side} ${coinOf(first.symbol)}${at ? ` at ${shown(at)}` : ''} stays, and can open a new position.`

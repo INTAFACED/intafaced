@@ -155,11 +155,11 @@ export function marksOf(m: Mine): Mark[] {
       id: o.id,
       kind: 'order',
       value,
-      name: (o.side === 'buy' ? 'Buy' : 'Sell') + (waits ? ' if' : ''),
+      name: (o.side === 'buy' ? 'Buy' : 'Sell') + (waits ? ' stop entry' : ''),
       extra: m.size(left),
       ink: o.side === 'buy' ? 'up' : 'down',
       firm: !waits,
-      drag: o.kind === 'limit',
+      drag: o.kind === 'limit' || (waits && !o.closesOnly),
       gone: 'order',
     });
     for (const kind of ['stop', 'target'] as const) {
@@ -187,11 +187,11 @@ export function marksOf(m: Mine): Mark[] {
           key: 'draft',
           kind: 'draft',
           value: price,
-          name: h.draft.when ? 'Trigger' : 'Limit',
+          name: h.draft.when ? 'Stop entry' : 'Limit',
           ...(h.preview.size ? { extra: m.size(h.preview.size) } : {}),
           ink: 'draft',
           firm: false,
-          drag: h.draft.when === undefined,
+          drag: true,
         });
     }
     const stands = (kind: 'stop' | 'target', at: Dec) => p?.[kind] && cmp(p[kind].trigger, at) === 0;
