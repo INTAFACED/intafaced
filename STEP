@@ -1,6 +1,3 @@
-await page.getByRole('textbox', { name: 'They get $' }).fill('5');
-await page.getByRole('textbox', { name: 'To' }).fill('0x000000000000000000000000000000000000dEaD'); await page.getByRole('textbox', { name: 'To' }).press('Tab'); await page.waitForTimeout(4000); await t.snap('f5-filled');
-print((await page.locator('body').ariaSnapshot()).split('\n').filter(l => /Fee|at most|expected|button "(Send|Pay|Review|Hold)/i.test(l)).join('\n'));
-const go = page.getByRole('button', { name: /^(Review|Send|Pay|Hold)/ }).last(); print('key: ' + await go.innerText());
-await go.click(); await page.waitForTimeout(4000); await t.snap('f6-review');
-print((await page.locator('body').innerText()).split('\n').filter(l => /fee|at most|network|steps|take/i.test(l)).slice(-14).join(' | '));
+const toAddr = page.getByRole('button', { name: 'To an address' }).first(); if (!(await toAddr.count())) { await page.getByRole('button', { name: 'Pay somebody' }).first().click(); await page.waitForTimeout(1500); }
+await page.getByRole('button', { name: 'To an address' }).first().click(); await page.waitForTimeout(1500); await t.snap('f5-address');
+print((await page.locator('body').ariaSnapshot()).split('\n').filter(l => /textbox|button "Review|radio/i.test(l)).slice(-12).join('\n'));
