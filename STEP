@@ -1,1 +1,1 @@
-print('MINE',(await chat(1)).slice(-330)); print((await sq(H.page,160)));
+await at2(page,'/follow',3000); print((await sq(page,5000)).match(/(Your copy|Copying this|You copy).{0,500}/)?.[0] ?? (await sq(page,900)).slice(300)); await page.getByRole('button',{name:/^0x5fc0/}).first().click(); await kit.wait(2500); print((await sq(page,5000)).match(/Copying this trader.{0,500}/)?.[0]);
