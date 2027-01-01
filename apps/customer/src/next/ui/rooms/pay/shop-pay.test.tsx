@@ -20,6 +20,7 @@ const shop: TillShop = {
   minor: '45000',
   once: true,
   taken: false,
+  closed: false,
   paid: null,
 };
 const order = (stage: BankOrder['stage']): BankOrder => ({
@@ -94,6 +95,7 @@ it('asks nobody to pay a shop it can’t pay, or a bill that is paid', async () 
   for (const [is, words] of [
     [null, 'Only simulated shops can be paid so far. Nothing left your account.'],
     [{ ...shop, taken: true }, 'This bill has already been paid. Nothing left your account.'],
+    [{ ...shop, closed: true }, 'The shop cancelled this code. Nothing left your account. Ask for a new one.'],
   ] as const) {
     scan('another code');
     const page = await draw({ shop: async () => is, quote });

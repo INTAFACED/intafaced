@@ -113,6 +113,8 @@ export const BANK_PAY_SHOP = defineProcedure({
         // One bill, which can be paid once. `taken`: somebody has. `paid`: this person's own payment of it.
         once: z.boolean(),
         taken: z.boolean(),
+        // The shop called this code off.
+        closed: z.boolean(),
         paid: id.nullable(),
       })
       .nullable(),
@@ -140,6 +142,10 @@ const tillSale = z.object({
   receipt: z.string().nullable(),
   // The cashier who took it. Null: the owner.
   by: z.string().nullable(),
+  // A part of one bill: which, and how much the whole of it is.
+  split: z.object({ id, minor: unit }).nullable(),
+  // The shop called its code off, and nobody can pay it any more.
+  closed: z.boolean(),
 });
 /** Somebody who works at the till. Their number is the end of their link. */
 const tillStaff = z.array(z.object({ id, name: z.string() }));
@@ -153,7 +159,8 @@ export const BANK_PAY_TILL = defineProcedure({
   ...write,
   name: 'bank.bankPay.till',
   path: 'bankPay.till',
-  input: z.object({ id, minor: unit, what: z.string().max(60) }),
+  // All parts of one bill together are never more than the bill.
+  input: z.object({ id, minor: unit, what: z.string().max(60), split: z.object({ id, minor: unit }).optional() }),
   output: tillSale,
   samples: [
     { verdict: 'accept', input: { id: testId, minor: '16000', what: 'Coffee' } },
@@ -173,6 +180,18 @@ export const BANK_PAY_TILL_SALES = defineProcedure({
     shop: tillShop.extend({ number: z.string() }).nullable(),
     sales: z.array(tillSale),
   }),
+});
+/** Calls off a code that nobody has paid. Was somebody quicker, the sale comes back as paid. */
+export const BANK_PAY_TILL_VOID = defineProcedure({
+  ...write,
+  name: 'bank.bankPay.tillVoid',
+  path: 'bankPay.tillVoid',
+  input: z.object({ id }),
+  output: tillSale,
+  samples: [
+    { verdict: 'accept', input: { id: testId } },
+    { verdict: 'refuse', input: 42 },
+  ],
 });
 /** Opens the shop, or changes what its customers read. Asked again, it stays the same shop. */
 export const BANK_PAY_TILL_SHOP = defineProcedure({

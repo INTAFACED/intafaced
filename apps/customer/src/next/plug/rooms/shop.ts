@@ -17,6 +17,14 @@ export interface ShopSale {
  receipt:string|null;
  /** The cashier who took it. Null: the owner. */
  by:string|null;
+ /** A part of one bill: which, and how much the whole of it is. */
+ split:Split|null;
+ /** Called off: nobody can pay its code any more. */
+ closed:boolean;
+}
+export interface Split {
+ id:string;
+ minor:string;
 }
 /** Somebody who works at the till. */
 export interface Cashier {
@@ -40,7 +48,9 @@ export interface ShopPart {
  /** Opens it, or changes what customers read. Asked again, it stays the same shop. */
  open(shop:Pick<Shop,'name'|'city'>):Promise<void>;
  /** The same sale asked for again stays one sale with one code. */
- sell(sale:Pick<ShopSale,'id'|'minor'|'what'>):Promise<void>;
+ sell(sale:Pick<ShopSale,'id'|'minor'|'what'>&{split?:Split}):Promise<void>;
+ /** Calls off a code that nobody has paid. If somebody was quicker, the sale is paid. */
+ cancel(id:string):Promise<void>;
  /** The same cashier asked for again stays one. */
  hire(cashier:Cashier&{pin:string}):Promise<void>;
  /** They are out at once. */

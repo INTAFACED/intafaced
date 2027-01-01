@@ -1,13 +1,14 @@
 /** Selling for rupiah: one price, one shop code that is paid once, and what came in. The shop reads of no other money anywhere. */
 import { useCallback, useState, useSyncExternalStore, type ComponentType, type JSX, type ReactNode } from 'react';
 import { clockTime, dayIn } from '../../../../shared/time.ts';
-import { add } from '../../../base/dec.ts';
+import { add, sub } from '../../../base/dec.ts';
 import { rupiah, wholeRupiah } from '../../../base/rupiah.ts';
 import type { Shop, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { ReceiptNo, Sum, useAsked, useOne } from '../family.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { TestMoney } from '../test-money.tsx';
 import { Code } from '../till/ticket.tsx';
+import { partsOf, splitAt, splitIn, SplitBill } from './split.tsx';
 import { Begin, Cashiers, WORK } from './staff.tsx';
 import '../till/till.css';
 
@@ -38,7 +39,8 @@ const EDIT = 'name',
   STAFF = 'cashiers';
 function Mine({ engine, at, to, pane: Pane }: Inside & Pick<Props, 'pane'>): JSX.Element {
   const link = at.startsWith(WORK) ? at.slice(WORK.length) : null,
-    id = at === EDIT || at === STAFF || link !== null ? '' : at,
+    split = splitIn(at),
+    id = at === EDIT || at === STAFF || split || link !== null ? '' : at,
     // A shift that ran out leaves somebody at a till that isn't theirs any more, and no form of their own belongs there.
     [worked, work] = useState(false),
     [waits, wait] = useState(true),
@@ -46,10 +48,11 @@ function Mine({ engine, at, to, pane: Pane }: Inside & Pick<Props, 'pane'>): JSX
       useCallback(async () => {
         const day = await engine.day();
         if (day?.me) work(true);
-        wait(!!id && !day?.sales.find((one) => one.id === id)?.arrivedMs);
+        const one = day?.sales.find((each) => each.id === id);
+        wait(!!split || (!!id && !one?.arrivedMs && !one?.closed));
         return day;
-      }, [engine, id]),
-      waits && id ? 2_000 : 10_000,
+      }, [engine, id, !!split]),
+      waits && (id || split) ? 2_000 : 10_000,
     ),
     day = asked.is,
     // A cashier who types the owner's address stays at the till.
@@ -75,7 +78,19 @@ function Mine({ engine, at, to, pane: Pane }: Inside & Pick<Props, 'pane'>): JSX
               <p>Open your link again to go on.</p>
             </>
           ) : id ? (
-            <Sale sale={day.sales.find((one) => one.id === id)} sure={sure} to={to} />
+            <Sale
+              key={id}
+              sale={day.sales.find((one) => one.id === id)}
+              sales={day.sales}
+              sure={sure}
+              to={to}
+              cancel={async () => {
+                await engine.cancel(id);
+                await asked.again();
+              }}
+            />
+          ) : split && day.shop ? (
+            <SplitBill key={split.id} engine={engine} split={split} sales={day.sales} sure={sure} to={to} />
           ) : !day.shop || (at === EDIT && !day.me) ? (
             <Name key={day.shop?.number} engine={engine} shop={day.shop} done={named} />
           ) : at === STAFF && !day.me ? (
@@ -276,17 +291,42 @@ function Form({ engine, shop, me, to, leave }: Till): JSX.Element {
         <button className="press" disabled={!minor || !!busy}>
           {busy === 'open' ? 'Making code…' : minor ? 'Show code for ' + rupiah(minor) : 'Show code'}
         </button>
+        {minor ? (
+          <button type="button" className="till-back" disabled={!!busy} onClick={() => to(splitAt({ id: crypto.randomUUID(), minor }))}>
+            Split this bill
+          </button>
+        ) : null}
       </form>
     </>
   );
 }
 
-function Sale({ sale, sure, to }: { sale: ShopSale | undefined; sure: boolean; to(where: string): void }): JSX.Element {
-  const next = (
-    <button type="button" className="press" onClick={() => to('')}>
-      Take another payment
-    </button>
-  );
+function Sale({
+  sale,
+  sales,
+  sure,
+  to,
+  cancel,
+}: {
+  sale: ShopSale | undefined;
+  sales: readonly ShopSale[];
+  sure: boolean;
+  to(where: string): void;
+  cancel(): Promise<void>;
+}): JSX.Element {
+  const { busy, bad, run } = useOne(),
+    split = sale?.split,
+    open = split ? partsOf(split, sales) : null;
+  const next =
+    split && open && open.paid !== split.minor ? (
+      <button type="button" className="press" onClick={() => to(splitAt(split))}>
+        Back to the bill · {rupiah(sub(split.minor, open.paid))} open
+      </button>
+    ) : (
+      <button type="button" className="press" onClick={() => to('')}>
+        Take another payment
+      </button>
+    );
   if (!sale)
     return (
       <>
@@ -294,7 +334,7 @@ function Sale({ sale, sure, to }: { sale: ShopSale | undefined; sure: boolean; t
         {next}
       </>
     );
-  const { minor, what, code, arrivedMs, receipt, by } = sale;
+  const { minor, what, code, arrivedMs, receipt, by, closed } = sale;
   return (
     <>
       <TestMoney />
@@ -310,6 +350,17 @@ function Sale({ sale, sure, to }: { sale: ShopSale | undefined; sure: boolean; t
               </p>
             ) : null}
           </section>
+          {open && open.paid === split?.minor ? <p role="status">The whole bill is paid: {rupiah(split.minor)}</p> : null}
+          {next}
+        </>
+      ) : closed ? (
+        <>
+          <section className="till-ticket">
+            <Sum>{rupiah(minor)}</Sum>
+            {what ? <bdi>{what}</bdi> : null}
+          </section>
+          <h2 role="status">Cancelled</h2>
+          <p>Nobody can pay this code any more.</p>
           {next}
         </>
       ) : (
@@ -324,8 +375,12 @@ function Sale({ sale, sure, to }: { sale: ShopSale | undefined; sure: boolean; t
             <p role="status">Can’t check this sale right now. It may have been paid: don’t take it a second time.</p>
           )}
           <Code url={code} words="Your customer scans this in Pay. It can be paid once." copy="Copy code" />
-          <button type="button" className="till-back" onClick={() => to('')}>
-            New sale
+          {bad ? <p role="alert">{bad}</p> : null}
+          <button type="button" className="till-back" onClick={() => to(split ? splitAt(split) : '')}>
+            {split ? 'Back to the bill' : 'New sale'}
+          </button>
+          <button type="button" className="till-back" disabled={!!busy} onClick={() => void run('cancel', cancel)}>
+            {busy ? 'Cancelling…' : 'Cancel this code'}
           </button>
         </>
       )}
@@ -353,10 +408,14 @@ function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: strin
             <button type="button" onClick={() => to(one.id)}>
               <time>{clockTime(Number(one.arrivedMs ?? one.madeMs))}</time>
               <span>
-                <b>{one.what || 'Sale'}</b>
-                <small>{[one.arrivedMs ? 'received' : 'not paid yet', day.me ? null : one.by].filter(Boolean).join(' · ')}</small>
+                <b>{one.what || (one.split ? `Part of ${rupiah(one.split.minor)}` : 'Sale')}</b>
+                <small>
+                  {[one.arrivedMs ? 'received' : one.closed ? 'cancelled' : 'not paid yet', day.me ? null : one.by]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </small>
               </span>
-              <strong className={one.arrivedMs ? undefined : 'open'}>{rupiah(one.minor)}</strong>
+              <strong className={one.arrivedMs ? undefined : one.closed ? 'dim' : 'open'}>{rupiah(one.minor)}</strong>
             </button>
           </li>
         ))}

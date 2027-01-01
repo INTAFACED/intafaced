@@ -276,6 +276,7 @@ impl Bank {
                 }
                 bank()?.till(d, &at, ctx)
             }
+            "bankPay.tillVoid" => bank()?.till_void(d, &staff::at(d, user, &p.sid)?, ctx),
             "bankPay.tillHire" => {
                 may_pay(d, user)?;
                 Self::till_hire(d, user, ctx)

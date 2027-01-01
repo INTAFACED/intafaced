@@ -6,6 +6,7 @@ import type { Plug } from '../../../plug.ts';
 import type { Cashier, Shop, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { YourShop } from './laptop.tsx';
 import { asCode } from './shop.tsx';
+import { shareOf } from './split.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(fields: Partial<T>): T => fields as T;
@@ -20,6 +21,8 @@ const id = '7b3f2222-30b9-4155-8813-ba61ff346495',
     arrivedMs: null,
     receipt: null,
     by: null,
+    split: null,
+    closed: false,
   },
   paid: ShopSale = { ...open, arrivedMs: now, receipt: '11111111-1111-4111-8111-111111111111' };
 afterEach(() => document.body.replaceChildren());
@@ -164,4 +167,51 @@ it('gives a cashier the till after the PIN, and nothing of the owner', async () 
     expect(again.host.textContent).not.toContain('Open your shop');
     await again.close();
   }
+});
+// Catches: parts that add up to another sum than the bill, a part that is asked for twice, and a cancelled one that still counts as taken.
+it('splits a bill into parts that add up to it, to the rupiah', async () => {
+  const split = { id, minor: '100000' },
+    at = `split-${id}-100000`,
+    part = (n: number, minor: string, more: Partial<ShopSale>): ShopSale => ({
+      ...open,
+      id: `${n}b3f2222-30b9-4155-8813-ba61ff346495`,
+      minor,
+      split,
+      ...more,
+    }),
+    sell = vi.fn<ShopPart['sell']>().mockRejectedValueOnce(new Error('No code yet.')).mockResolvedValue(undefined);
+  const form = await draw('', till([]));
+  await form.write('100.000');
+  await form.press('Split this bill');
+  expect(form.to).toHaveBeenCalledWith(expect.stringMatching(/^split-[0-9a-f-]{36}-100000$/));
+  await form.close();
+  const some = [part(1, '33333', { arrivedMs: now }), part(2, '33333', {}), part(3, '50000', { closed: true })],
+    { host, to, write, send, press, close } = await draw(at, { ...till(some), sell });
+  expect(host.textContent).toContain('Rp 33,333 paid · Rp 66,667 open');
+  await write('33.335');
+  expect(host.textContent).toContain('Only Rp 33,334 of this bill has no code yet.');
+  await press('The rest Rp 33,334');
+  await send();
+  await send();
+  const [first, second] = sell.mock.calls.map(([sale]) => sale);
+  expect(first).toEqual(second);
+  expect(first).toMatchObject({ minor: '33334', split });
+  expect(to).toHaveBeenCalledWith(first!.id);
+  await close();
+  const all = await draw(at, till([...some.slice(0, 1), part(4, '66667', { arrivedMs: now })]));
+  expect(all.host.textContent).toContain('Paid in full');
+  expect(all.host.querySelector('form')).toBeNull();
+  await all.close();
+  expect([shareOf('100000', 3), shareOf('2', 3)]).toEqual(['33333', '0']);
+});
+// Catches: a cancelled code that the shop goes on showing.
+it('calls a code off, and then shows no code', async () => {
+  let sale = open;
+  const cancel = vi.fn<ShopPart['cancel']>(async () => void (sale = { ...open, closed: true })),
+    { host, press, close } = await draw(id, { ...till([]), cancel, day: async () => ({ ...(await till([sale]).day())! }) });
+  await press('Cancel this code');
+  expect(cancel).toHaveBeenCalledWith(id);
+  expect(host.textContent).toContain('Cancelled');
+  expect(host.querySelector('svg[aria-label="Scan in Pay"]')).toBeNull();
+  await close();
 });

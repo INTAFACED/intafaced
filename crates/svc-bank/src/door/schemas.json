@@ -4421,7 +4421,8 @@
       "shape": [
         ["id", 3],
         ["minor", 529],
-        ["what", 530]
+        ["what", 530],
+        ["split", 541]
       ]
     },
     {
@@ -4489,6 +4490,17 @@
         ["staff", 3],
         ["pin", 536]
       ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["minor", 529]
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 540
     }
   ],
   "inputs": {
@@ -4606,6 +4618,7 @@
     "bankPay.till": 531,
     "bankPay.tillShop": 534,
     "bankPay.tillHire": 537,
+    "bankPay.tillVoid": 538,
     "bankPay.tillFire": 538,
     "bankPay.tillEnter": 539,
     "partnerPast": 517,
