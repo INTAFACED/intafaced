@@ -1,1 +1,6 @@
-return await page.evaluate(async () => { const a = await (await fetch('/api/v1/venue/status')).json(); const b = await fetch('/api/v1/together?ask=/api/v1/venue/status'); const j = await b.json(); return { single: a.venue.practice ?? 'unset', together: j.answers?.[0]?.body?.venue?.practice ?? 'unset', status: b.status, keys: Object.keys(a), ls: Object.keys(localStorage).filter((k) => /status|venue/i.test(k)) }; });
+const seen = [];
+const h = async (r) => { const u = decodeURIComponent(r.url()); if (!/ask=\/api\/v1\/venue\/status|venue\/status$|over-time/.test(u)) return; try { const j = await r.json(); seen.push({ p: new URL(r.url()).pathname, st: r.status(), keys: Object.keys(j), first: j.answers ? j.answers.map((a) => a.status).join() : null }); } catch (e) { seen.push(String(e).slice(0, 80)); } };
+page.on('response', h);
+await page.reload(); await page.waitForTimeout(6000); page.off('response', h);
+const single = await page.evaluate(async () => { const a = await (await fetch('/api/v1/venue/status')).json(); return { practice: a.venue.practice ?? 'unset', proof: a.venue.proofLevel, test: a.test }; });
+return { single, seen };
