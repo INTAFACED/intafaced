@@ -35,6 +35,7 @@ import { DayCounter, DayStartUnread, DayUnreadError, startOfUtcDay } from '../..
 import { inForce } from '../../venue/daily-loss-limit.js';
 import type { DailyLossLimitStore, DailyLossRecord } from '../../venue/daily-loss-limit-store.js';
 import { UserVenueDoorError, type UserVenueDoor } from '../../venue/user-venue-door.js';
+import { inExitLane, inOrderLane } from '../../venue/venue-lane.js';
 import { venueBoundPrice } from '../../venue/venue-price.js';
 import type { AskLab } from './lab-wants.js';
 import { copyMoney, freeIn, takesOf } from './copy-money.js';
@@ -308,7 +309,8 @@ export class SignalRuns {
   async step(r: LiveRunRecord, hands: RunHands): Promise<void> {
     const terms = await this.store.terms(r);
     if (!terms) return;
-    if (r.state === 'stopped') return this.finish(r, terms, hands);
+    // Where the exchange has little room left, what closes has some that nothing else can use, and what opens goes before whatever only looks.
+    if (r.state === 'stopped') return terms.wantsFlat ? inExitLane(() => this.finish(r, terms, hands)) : this.finish(r, terms, hands);
     const now = this.deps.now();
     if (terms.source !== 'trader' && terms.endsAt && now >= terms.endsAt) return void (await this.stop(r, 'end_time', true));
     if (now.getTime() - (r.heartbeatAt ?? r.startedAt ?? r.createdAt).getTime() > AWAY_MS)
@@ -915,7 +917,11 @@ export class SignalRuns {
   }
 
   /** The one way in which any run opens anything: judged on fresh figures, reserved in the same step, and sent together with its stop. */
-  private async opens(
+  private opens(...wanted: Parameters<SignalRuns['opensNow']>): Promise<Opened> {
+    return inOrderLane(() => this.opensNow(...wanted));
+  }
+
+  private async opensNow(
     r: LiveRunRecord,
     { terms, wish }: { terms: SignalTerms; wish: Wish },
     { venue, hands }: { venue: UserVenue; hands: RunHands },
@@ -1116,7 +1122,7 @@ export class SignalRuns {
     const { open } = await accountStands(venue, accountOf(r), this.feeBps(venue, accountOf(r)));
     if (!open.some((one) => one.symbol === symbol && !one.covered)) return false;
     await this.stop(r, 'unprotected', true);
-    await this.finish(r, { ...terms, wantsFlat: true }, hands);
+    await inExitLane(() => this.finish(r, { ...terms, wantsFlat: true }, hands));
     return true;
   }
 
@@ -1311,7 +1317,11 @@ export class SignalRuns {
 
   // Closing
 
-  private async close(
+  private close(...wanted: Parameters<SignalRuns['closeNow']>): Promise<boolean> {
+    return inExitLane(() => this.closeNow(...wanted));
+  }
+
+  private async closeNow(
     r: LiveRunRecord,
     position: UserVenuePosition,
     {

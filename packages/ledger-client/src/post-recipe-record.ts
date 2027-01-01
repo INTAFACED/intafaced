@@ -580,7 +580,6 @@ export const LEDGER_POST_RECIPE = defineProcedure({
 });
 
 export type PostRecipeCall = z.input<typeof LEDGER_POST_RECIPE.input>;
-export type PostRecipeReceipt = z.output<typeof LEDGER_POST_RECIPE.output>;
 
 export function postRecipeRequest(body: unknown): { readonly recipe: PostRecipeName; readonly request: PostRequest } {
   const named = isRecord(body) ? body.recipe : undefined;

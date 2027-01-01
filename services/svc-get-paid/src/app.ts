@@ -12,6 +12,7 @@ import type { MoneyGate } from './real-money.js';
 import type { Trading } from './trading.js';
 
 export interface App {
+  readonly spends?: import('@intafaced/personal-pay-contract/spend-door').SpendDoor | null;
   readonly sql: Sql;
   readonly network: Network;
   readonly directory: Directory;

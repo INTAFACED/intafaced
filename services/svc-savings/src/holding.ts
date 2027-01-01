@@ -33,7 +33,13 @@ export const NOTHING: Position = { shares: 0n, worth: 0n, pays: 0n, allowed: fal
 
 /** Less than a cent that somebody sent by hand changes nothing worth saying, and must not hide what the rest has earned. */
 const CENT = 10_000n;
-export function earned({ position, flows }: Pick<Picture, 'position' | 'flows'>): bigint | null {
+export function earned({
+  position,
+  flows,
+}: {
+  readonly position: Pick<Position, 'shares' | 'worth'>;
+  readonly flows: Flows;
+}): bigint | null {
   // Our own books and the pool don't agree: then nobody can say.
   if (flows.shares !== position.shares) return null;
   const { byHand } = flows;

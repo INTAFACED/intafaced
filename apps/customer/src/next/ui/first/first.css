@@ -187,17 +187,6 @@
     width: auto;
     flex: 0 0 auto;
   }
-  & .ft-demo {
-    display: grid;
-    gap: 5px;
-  }
-  & .ft-demo .ft-row {
-    padding-block: 4px;
-    border-block-end: var(--hl) solid var(--hair);
-  }
-  & .ft-demo small {
-    padding-inline-start: 8px;
-  }
   & .ft-input {
     display: flex;
     gap: 8px;
