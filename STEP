@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","12","Import from Hyperliquid? I don't have that, I'll ignore it. There's already an ETH trade ready with stop loss 2% - but the group page said Trade Bitcoin. Size and Fee just show a dash. Nice that the stop is already there though."]);
+await globalThis.nc.do(print, ["scroll","down"]);
