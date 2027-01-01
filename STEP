@@ -14,6 +14,7 @@ const left = async (p, name) => {
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
 const lp = globalThis.lap, p = lp.page;
-await eshold(p, p.getByRole('button', { name: /^Mantén pulsado para abrir long/ }).last()); await p.waitForTimeout(3500); await lp.snap('bought'); await left(p, 'laptop bought'); print((await esnames(p)).slice(-14));
-await p.goto('https://app.local-test.invalid/home'); await lp.settle(); await p.waitForTimeout(1500); await lp.snap('home-trade'); await left(p, 'laptop home trade');
-await p.goto('https://app.local-test.invalid/coin/BTC'); await lp.settle(); await p.waitForTimeout(1500); await lp.snap('coin-trade'); await left(p, 'laptop coin trade'); print((await esnames(p)).slice(-22));
+await p.getByRole('button', { name: /^Stop loss \d/ }).last().click(); await p.waitForTimeout(1500); await lp.snap('stop'); await left(p, 'laptop stop'); print((await esnames(p)).slice(-16));
+await p.getByRole('button', { name: '5%', exact: true }).last().click(); await p.waitForTimeout(900);
+await p.getByRole('button', { name: /^(Revisar|Ver)/ }).last().click(); await p.waitForTimeout(2000); await lp.snap('stop-review'); await left(p, 'laptop stop review'); print((await esnames(p)).slice(-5));
+const h = p.getByRole('button', { name: /^(Mantén pulsado|Hold)/ }).last(); await eshold(p, h); await p.waitForTimeout(3500); await lp.snap('stop-moved'); await left(p, 'laptop stop moved'); print((await esnames(p)).slice(-5));
