@@ -4,6 +4,4 @@ var ready = async () => { await p.getByText('Opening…').first().waitFor({state
 var show = async (n, len=900) => { await ready(); print(n, p.url().replace(/.*\/my/,'/my'), (await all()).slice(0,len)); };
 var tap = async (re) => { await p.getByRole('button',{name:re}).filter({visible:true}).first().click({timeout:8000}); await p.waitForTimeout(1500); };
 var ui = async () => { print('BTN', JSON.stringify(await p.locator('button:visible').evaluateAll(a=>a.slice(9).map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\n/g,' / ').slice(0,50)+(x.disabled?' (off)':''))))); print('IN', JSON.stringify(await p.locator('input:visible').evaluateAll(a=>a.slice(1).map(x=>(x.getAttribute('aria-label')||x.placeholder||x.closest('label')?.innerText)+'='+x.value)))); };
-p = t.page; await at('/my/pay'); await p.waitForTimeout(1500); print('PAY', (await all()).slice(0,60));
-var f=p.getByLabel('Pay to'); await f.fill('0x52908400098527886E0F7030069857D2E4169EE7 25'); await p.waitForTimeout(900); await f.press('Enter'); await p.waitForTimeout(3500);
-print('FORM', p.url(), (await all()).slice(0,1100)); await ui(); await t.snap('address-form');
+await p.goto(new URL('/money',p.url()).href); await p.waitForTimeout(2500); print('MONEY', (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
