@@ -159,7 +159,7 @@ export interface GetPaidPart {
    */
   buy(
     page: Page,
-    /** `six`: what the seller read to them of the address, for a large sum (`asksSix`). */
+    /** `six`: what the seller read to them of the address, for a large sum or a link without it (`asksSix`). */
     how: { readonly months: number; readonly opened: number; readonly six?: string } & (
       { readonly invite?: undefined } | { readonly invite: string; readonly begins: number }
     ),

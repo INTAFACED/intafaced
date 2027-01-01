@@ -230,7 +230,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-async function open(hash = ''): Promise<void> {
+/** A seller's link names their address. */
+async function open(hash = `#to=${seller.address}`): Promise<void> {
   history.replaceState(null, '', `/pay/${CODE}${hash}`);
   at = document.body.appendChild(document.createElement('div'));
   root = createRoot(at);
@@ -374,6 +375,20 @@ test('another price than the seller signed is no price, and the signed one is', 
   w.sold = page({ signed: w.sold.signed ?? null, amount: '200' });
   await open();
   await reads('Don’t pay here');
+});
+
+// Catches: somebody who has our server and hands out their own address, signed by their own wallet, to whoever comes by a link that lost the seller's.
+test('a link without the seller’s address asks for its end, however small the sum and whatever our server says', async () => {
+  w.sold = page({ signed: await signedBy(seller, '20') });
+  await open('');
+  await press('Foxy');
+  await reads('This link has lost the seller’s address.');
+  expect(button('Pay $20')?.disabled).toBe(true);
+  expect([w.calls, w.asked]).toEqual([[], []]);
+  await close();
+  await open();
+  await press('Foxy');
+  await sees(() => expect(button('Pay $20')?.disabled).toBe(false));
 });
 
 // Catches: a step for large sums that somebody can press past.

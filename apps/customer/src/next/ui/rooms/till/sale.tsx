@@ -14,7 +14,7 @@ import { Sign, cash, useKnown } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
 import { isAgain, MAY_BE_UNDONE, undoneSays } from '../../../get-paid/words.ts';
 import { TestMoney } from '../test-money.tsx';
-import { asksSix, isTheirs, isSwapped, scannedWith } from '../../../get-paid/whose.ts';
+import { asksSix, isLarge, isTheirs, isSwapped, scannedWith } from '../../../get-paid/whose.ts';
 import { PaysTo, Six } from '../pays-to.tsx';
 import { ReceiptFile } from '../receipt-file.tsx';
 import { Letter, ReceiptNo, afterSays, useOne, useAsked } from '../family.tsx';
@@ -389,7 +389,7 @@ function Pay({
     };
   // Settled once, so that no other way slips under a finger that already holds: a card that goes away is said, never swapped.
   if (!picked && !asking && !reading) pick(preferred && (!after(preferred).short || of.wallet.short) ? preferred.id : 'wallet');
-  const compares = asksSix(page),
+  const compares = asksSix(page, scannedWith(page.code)),
     off =
       !!busy ||
       again ||
@@ -451,7 +451,7 @@ function Pay({
           {confirmed === confirmation ? say('Confirmed. Hold again to pay.') : say('Your wallet card needs a second confirmation.')}
         </p>
       ) : null}
-      {compares ? <Six value={six} type={type} /> : null}
+      {compares ? <Six large={isLarge(page)} value={six} type={type} /> : null}
       <Hold
         off={off}
         go={() =>
@@ -587,8 +587,8 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
         <summary>{say('Details')}</summary>
         <p>
           {page.shop && page.leader.handle ? '@' + page.leader.handle + ' · ' : ''}
-          {/* For a large sum the seller reads its end to them, so it doesn't stand here. */}
-          {asksSix(page) && !line ? `${page.leader.wallet.slice(0, -6)}……` : page.leader.wallet}
+          {/* Where the seller reads its end to them, it doesn't stand here. */}
+          {asksSix(page, scannedWith(page.code)) && !line ? `${page.leader.wallet.slice(0, -6)}……` : page.leader.wallet}
         </p>
         <p>{say('{coin} on {network}', { coin: page.network.coin, network: page.network.name })}</p>
       </details>
