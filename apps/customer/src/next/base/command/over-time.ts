@@ -66,8 +66,7 @@ export function overTime(typed: string): OverTime | null {
 }
 
 /** Whether such an order can be made here: where the exchange takes a stop with each piece, and not in the past or on somebody else's account. */
-export const spreads = ({ plug }: Pick<Seen, 'plug'>): boolean =>
-  !!plug.spreads && plug.replayAt === undefined && !plug.borrowed;
+export const spreads = ({ plug }: Pick<Seen, 'plug'>): boolean => !!plug.spreads && plug.replayAt === undefined && !plug.borrowed;
 
 const coinIn = ({ plug }: Pick<Seen, 'plug'>): ((word: string) => boolean) => {
   const { calls, said } = marketsOf(plug);

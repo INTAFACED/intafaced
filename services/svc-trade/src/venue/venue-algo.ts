@@ -798,7 +798,10 @@ export class VenueAlgoOrders {
     const decide = () => this.deps.door.byItself.decide(claimed.userId, switchOf(claimed), isOn);
     if (claimed.spreadBps !== undefined && (await this.spreadVenue()).venue.id !== claimed.venueId) return false;
     const result = await this.deps.agent
-      .sendAsAgent(claimed, claimed.stop && !practice ? this.withItsStop(claimed, index, intent, claimed.stop) : intent, { decide, ...(claimed.spreadBps === undefined ? {} : { tighterBps: claimed.spreadBps }) })
+      .sendAsAgent(claimed, claimed.stop && !practice ? this.withItsStop(claimed, index, intent, claimed.stop) : intent, {
+        decide,
+        ...(claimed.spreadBps === undefined ? {} : { tighterBps: claimed.spreadBps }),
+      })
       .catch((err: unknown) => {
         if (
           claimed.spreadBps !== undefined &&

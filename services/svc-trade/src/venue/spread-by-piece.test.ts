@@ -56,7 +56,17 @@ afterEach(() => {
 const start = (over: { stop?: string } = { stop: '2850' }) =>
   engine().startSpread(
     kit.principal,
-    { owner: kit.owner, symbol: ETH, side: 'buy', totalQty: '0.1', minutes: 5, vary: false, slipBps: 50, clientAlgoId: 'by-piece', ...over },
+    {
+      owner: kit.owner,
+      symbol: ETH,
+      side: 'buy',
+      totalQty: '0.1',
+      minutes: 5,
+      vary: false,
+      slipBps: 50,
+      clientAlgoId: 'by-piece',
+      ...over,
+    },
     REGION,
   );
 /** Every look starts from what was written down, as after a restart. */
@@ -65,7 +75,9 @@ const later = async (ms = 30_000) => {
   await engine().tick();
 };
 const stops = async () =>
-  (await kit.sim.openOrders(kit.account)).value.map((o) => `${o.side} ${formatAmount(o.remaining)} at ${o.trigger && formatAmount(o.trigger.price)}`);
+  (await kit.sim.openOrders(kit.account)).value.map(
+    (o) => `${o.side} ${formatAmount(o.remaining)} at ${o.trigger && formatAmount(o.trigger.price)}`,
+  );
 const held = async () => formatAmount((await kit.sim.positions(kit.account)).value.find((p) => p.symbol === ETH)?.size ?? 0n);
 const row = async (id: string) => store.get(kit.principal.userId, id);
 const PIECE = 'sell 0.01 at 2850';
@@ -132,7 +144,10 @@ it('ends with a close of all of it and goes on after a close of a part', async (
   await later(0);
   await later();
   const close = (key: string, amount: string) =>
-    kit.send(door, ethPerp(key, { side: 'sell', type: 'market', timeInForce: 'IOC', amount: a(amount), price: a('2990'), reduceOnly: true }));
+    kit.send(
+      door,
+      ethPerp(key, { side: 'sell', type: 'market', timeInForce: 'IOC', amount: a(amount), price: a('2990'), reduceOnly: true }),
+    );
   expect(await close('close:part', '0.005')).toMatchObject({ accepted: true });
   expect((await row(id))?.status).toBe('active');
   expect(await close('close:all', '0.015')).toMatchObject({ accepted: true });

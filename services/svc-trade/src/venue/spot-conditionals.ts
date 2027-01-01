@@ -1407,10 +1407,9 @@ export class VenueSpotConditionals implements AgentUse {
     if (!signing) {
       return {
         kind: 'refused',
-        detail:
-          !places
-            ? 'no spot-order agent key is available to cancel this order'
-            : 'your spot-order agent permission has been stopped or expired, so our engine sent no order',
+        detail: !places
+          ? 'no spot-order agent key is available to cancel this order'
+          : 'your spot-order agent permission has been stopped or expired, so our engine sent no order',
       };
     }
     const { signer, key: activeKey } = signing;
