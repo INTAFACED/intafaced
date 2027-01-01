@@ -3,26 +3,14 @@ const size = () => R.form().locator('[data-label="Size"] input');
 const f = (n) => R.form().locator(`[data-label="${n}"] input`);
 const b = (n) => R.form().getByRole('button', { name: n, exact: true });
 const settle = (ms = 2500) => page.waitForTimeout(ms);
-await R.desk('ETH'); await b('limit').click(); await size().fill('30');
-await R.form().getByRole('button', { name: /^Allow stops/ }).click(); await settle(5000);
-print((await R.form().locator('.orderAction').innerText()).replace(/\s+/g, ' '));
-await R.desk('SOL');
+const list = (n) => page.getByRole('tab', { name: new RegExp('^' + n) }).or(page.getByRole('button', { name: new RegExp('^' + n) })).first();
+await R.desk('SOL'); await list('Positions').click(); await settle(500);
 await R.do('J14', async () => {
   await R.click(page.getByRole('button', { name: 'Edit SOL margin' }), 'margin cell');
   await page.locator('.marginEdit input').waitFor(); await R.type('2'); await page.waitForTimeout(700); await R.key('Enter', 'Review');
   await R.confirm(); await settle(); return R.words;
 });
-await R.desk('ETH');
-await R.do('J09', async () => {
-  await R.click(b('limit'), 'Limit'); 
-  await R.fill(size(), '30', 'Size');
-  const po = R.form().getByRole('checkbox', { name: 'Post only' });
-  const was = await po.isChecked();
-  await R.click(po, 'Post only'); if (was) await po.click();
-  await page.waitForTimeout(500);
-  await R.key('Enter', 'Review'); await R.confirm(); await settle(); return R.words + ' | ' + (await t.book());
-});
-await R.desk('BTC');
+await R.desk('BTC'); await b('limit').click(); if (await b('− Ladder').count()) await b('− Ladder').click(); await b('market').click();
 await R.do('J10', async () => {
   await R.click(b('limit'), 'Limit');
   await R.click(b('+ Ladder'), 'Ladder');
@@ -30,16 +18,26 @@ await R.do('J10', async () => {
   await R.type('120', 'Size');
   await R.click(R.form().getByRole('button', { name: 'One order more' }), '4 orders');
   await page.waitForTimeout(600);
-  const at = await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 90));
-  await R.key('Enter', 'Review');
+  await R.key('Enter', 'Enter');
   const open = await R.yes().waitFor({ timeout: 2500 }).then(() => 'opens', () => 'Enter did nothing');
-  if (open !== 'opens') { R.click(b('Review · long').or(R.form().locator('button[type=submit]')).first(), 'Review button'); }
-  await R.confirm(); await settle(5000); return `${open}, focus ${at} | ` + R.words + ' | ' + (await t.book());
+  await t.snap('j10-' + open.replace(/ /g, '-'));
+  if (open !== 'opens') await R.click(R.form().locator('button[type=submit]').first(), 'Review button');
+  await R.confirm(); await settle(5000); return `${open} | ` + R.words + ' | ' + (await t.book());
 });
-await t.snap('j10');
-await R.do('J16', async () => {
-  await R.click(page.getByRole('tab', { name: /^Open orders/ }).or(page.getByRole('button', { name: /^Open orders/ })).first(), 'Open orders');
-  await R.click(page.getByRole('button', { name: 'Cancel all', exact: true }), 'Cancel all');
-  await R.confirm(); await settle(4000); return R.words + ' | ' + (await t.book());
+await R.away(); await list('Open orders').click(); await page.getByRole('button', { name: 'Cancel all', exact: true }).click(); await R.begin('x'); await R.ready(); await page.keyboard.press('Enter'); await settle(4000); await R.away(); await list('Positions').click();
+if (await b('− Ladder').count()) await b('− Ladder').click();
+print(await t.book());
+await R.do('J08', async () => {
+  const pick = R.form().getByRole('combobox', { name: 'Size in', exact: true });
+  await R.click(pick, 'unit'); await R.click(R.form().locator('[role=option][data-unit="risk"]'), 'Risk $');
+  await page.waitForTimeout(150); await R.type('5', 'Loss'); await page.waitForTimeout(500);
+  await R.key('Enter', 'Review'); await R.confirm(); await settle(); return R.words;
 });
-await t.snap('j16');
+await t.snap('j08');
+await R.do('J05', async () => { await R.click(list('History'), 'History'); await settle(1500); return (await page.locator('body').innerText()).match(/Fees 7d[^\n]*(\n[^\n]*){0,3}/)?.[0]?.replace(/\s+/g, ' '); });
+await t.snap('j05');
+await R.do('J19', async () => { await R.click(list('Funding'), 'Funding'); await settle(1500); return (await page.locator('body').innerText()).match(/Funding 7d[^\n]*(\n[^\n]*){0,3}/)?.[0]?.replace(/\s+/g, ' '); });
+await t.snap('j19');
+await list('Positions').click();
+await R.do('J20', async () => { await R.click(page.getByRole('button', { name: 'Trading account', exact: true }), 'Trading account'); await settle(600); await t.snap('j20a'); await R.click(page.getByRole('button', { name: 'Withdraw', exact: true }), 'Withdraw'); await settle(3000); return new URL(page.url()).pathname; });
+await t.snap('j20b'); print(await kit.pressable(page));
