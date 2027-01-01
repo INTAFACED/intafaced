@@ -1,9 +1,0 @@
-for (const screen of [t,await home('phone')]) {
-  await screen.go('/home#take=i1~BTC-PERP~long~60000~57000~66000')
-  await screen.page.getByText('Shared entry',{exact:true}).first().waitFor({timeout:12000}).catch(()=>null)
-  await screen.page.waitForTimeout(700)
-  const body=await screen.page.locator('body').innerText()
-  const at=body.lastIndexOf('Shared entry')
-  print({shared:at>=0,prices:at<0?'':body.slice(at,at+390),risk:body.includes('Risk amount'),review:body.includes('Review')})
-  await screen.snap('trade-link')
-}
