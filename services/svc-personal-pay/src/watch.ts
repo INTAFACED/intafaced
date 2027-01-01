@@ -521,8 +521,9 @@ export class Watch {
     for (const read of [cardChanges, ...(app.moreCards ? [heldCardChanges] : [])]) {
       const changes = await read(app, head).catch(() => {
         app.log.warn('Card changes could not be read. Trying again next round.');
-        return [];
+        return null;
       });
+      if (!changes) continue;
       for (const { row, call, steps } of changes)
         await this.submit(relayer, call, { ...steps, still, place: () => placeIn(row, call), raise: holdsUp(row) });
     }

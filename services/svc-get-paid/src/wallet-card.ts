@@ -102,7 +102,7 @@ async function refusalOf(
  * exact token nonce and a hard deadline BEFORE opening the offer. A crash on either
  * side of that call can therefore be settled by the ordinary token watcher. */
 export async function walletCardSale(app: App, who: Who, code: string, asked: Asked) {
-  const { spends, network } = app;
+  const { spends } = app;
   if (!spends || !app.practice) throw shut('Wallet card payments aren’t open here.');
   const units = positive(asked.amount);
   if (units > toUnits(WAYS.card.most)) throw shut('This costs more than a wallet card can pay.');

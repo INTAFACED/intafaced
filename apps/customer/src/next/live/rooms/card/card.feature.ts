@@ -22,7 +22,7 @@ export default {
     'The shop’s yes or no and our books say the same.',
     'One sale, one payment across cards and wallets.',
     'Every purchase checks the latest freeze and limits.',
-    'A single-use card pays one purchase, also when two come at the same moment, and never again.',
+    'A single-use card pays once, also when two purchases arrive together.',
     'An unanswered change is read again, never repeated.',
     'Trying a purchase books nothing.',
     'A refused purchase offers from trading only what no open trade needs.',
