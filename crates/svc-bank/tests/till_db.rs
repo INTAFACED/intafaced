@@ -63,7 +63,16 @@ fn one_bill_is_paid_once_and_its_shop_reads_rupiah_alone() {
         debit: "282",
     };
     assert_ne!(
-        pay(&k, HOLDER, &shop, &Pay { debit: "281", ..bill }).0,
+        pay(
+            &k,
+            HOLDER,
+            &shop,
+            &Pay {
+                debit: "281",
+                ..bill
+            }
+        )
+        .0,
         200
     );
     for _ in 0..2 {
@@ -72,7 +81,16 @@ fn one_bill_is_paid_once_and_its_shop_reads_rupiah_alone() {
     }
     let second = uuid();
     assert_eq!(
-        pay(&k, HOLDER, &shop, &Pay { id: &second, ..bill }).code(),
+        pay(
+            &k,
+            HOLDER,
+            &shop,
+            &Pay {
+                id: &second,
+                ..bill
+            }
+        )
+        .code(),
         "bank.partner_move_conflict"
     );
     assert_eq!(has(&k, HOLDER), "37.18");
