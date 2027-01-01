@@ -1,0 +1,49 @@
+// A copied account stands in trading, with money of their own in the wallet beside it. Then the line gets the longer sentence of #22236.
+print(await t.out(500));
+await t.long('BTC', 1000);
+await page.addInitScript(() => {
+  const copy = {
+    address: null, at: new Date().toISOString(), steady: true, there: '9500', here: '9500', elsewhere: null, left: [], leftInAll: 0, turned: [],
+    reading: 'walk-1', copiedAt: new Date(Date.now() - 60000).toISOString(), positions: 0, orders: 0, coins: 0, past: null,
+  };
+  const put = (one) => {
+    if (!one || typeof one !== 'object') return;
+    if ('stands' in one && 'refused' in one && 'copy' in one) { one.copy = copy; window.copies = (window.copies ?? 0) + 1; return; }
+    for (const v of Object.values(one)) put(v);
+  };
+  const real = window.fetch;
+  window.fetch = async (...a) => {
+    const r = await real(...a), url = String(a[0]?.url ?? a[0]);
+    if (!/accountCopy/.test(decodeURIComponent(url))) return r;
+    const json = await r.clone().json().catch(() => null);
+    if (!json) return r;
+    put(json);
+    return new Response(JSON.stringify(json), { status: r.status, headers: { 'content-type': 'application/json' } });
+  };
+});
+await page.goto(new URL('/home', page.url()).href);
+const line = page.locator('.beside', { hasText: /counted here$/ }).first();
+await line.waitFor({ timeout: 20000 }).catch(() => {});
+print('copies', await page.evaluate(() => window.copies ?? 0), 'line there', await line.count());
+if (await line.count()) {
+  const x = page.locator('.home .hero').getByRole('button', { name: /close|dismiss|hide/i }).last();
+  print('x', await page.locator('.home .hero button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label') ?? b.textContent)));
+  if (await x.count()) await x.click();
+  await page.waitForTimeout(1500);
+  const measure = () => line.evaluate((el) => {
+    const r = document.createRange(); r.selectNodeContents(el);
+    const t = r.getBoundingClientRect(), b = el.getBoundingClientRect(), c = el.closest('.pane').getBoundingClientRect();
+    const d = document.querySelector('.home .own').getBoundingClientRect(), last = document.querySelector('.home .own').lastElementChild.getBoundingClientRect();
+    return { words: el.textContent, high: b.height, cut: t.right > b.right + 0.5 || t.bottom > b.bottom + 0.5 || b.bottom > c.bottom + 0.5, card: c.width, overColumn: last.bottom > d.bottom + 0.5 };
+  });
+  print(await measure());
+  await t.snap('as-it-is');
+  for (const words of ['Your own wallet and wallet for orders, $22,654.22, aren’t counted here', 'Your own wallet, spending money, savings, protected money, ideas and copies and wallet for orders, $1,022,654.22, aren’t counted here']) {
+    await line.evaluate((el, w) => { el.firstChild.nodeValue = w; }, words);
+    await page.waitForTimeout(700);
+    print(await measure());
+    await t.snap(words.length < 80 ? 'issue' : 'longest');
+  }
+} else await t.snap('none');
+
+print(await t.both('/home', 'both'));
