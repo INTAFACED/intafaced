@@ -40,18 +40,20 @@ type Props = ScreenProps<ShopPart> & {
   readonly simple?: (opens: boolean) => ReactNode;
   /** Where whoever pays opens a code. Missing: the code is no link, and is scanned as it stands. */ readonly link?: (
     code: string,
+    /** The cashier who shows it. Null: the owner. */ staff: string | null,
   ) => string;
+  /** What a cashier's own link says behind its #. */ readonly hands?: string;
   /** What the owner alone has to see first, over every page of the shop. */ readonly first?: ReactNode;
 };
 /** What this browser knows of them before the shop has answered: a shop of their own, a shift in somebody's, or nothing. */
 type Before = '' | 'own' | 'works';
-export function ShopRoom({ engine, at, to, door, pane, plug, simple, first, link }: Props): JSX.Element {
+export function ShopRoom({ engine, at, to, door, pane, plug, simple, first, link, hands }: Props): JSX.Element {
   const { owner } = engine,
     user = useSyncExternalStore(owner.watch, owner.read, owner.read),
     { say, usd } = useShopMoney(),
     Pane = pane;
   return user ? (
-    <Mine key={user} plug={plug} engine={engine} at={at} to={to} pane={pane} simple={simple} first={first} link={link} />
+    <Mine key={user} plug={plug} engine={engine} at={at} to={to} pane={pane} simple={simple} first={first} link={link} hands={hands} />
   ) : (
     <Pane className="till-box" label={say('Your shop')}>
       <div className="till">
@@ -88,7 +90,8 @@ function Mine({
   simple,
   first,
   link: linkOf,
-}: Inside & Pick<Props, 'pane' | 'plug' | 'simple' | 'first' | 'link'>): JSX.Element {
+  hands,
+}: Inside & Pick<Props, 'pane' | 'plug' | 'simple' | 'first' | 'link' | 'hands'>): JSX.Element {
   const { say, usd } = useShopMoney(),
     opened = at.startsWith(WORK) ? at.slice(WORK.length) : null,
     split = splitIn(at),
@@ -183,7 +186,7 @@ function Mine({
               to={to}
               engine={day.me ? null : engine}
               again={asked.again}
-              link={linkOf}
+              link={linkOf && ((code) => linkOf(code, day.me ? (day.link ?? '') : null))}
               cash={cash}
               kept={engine}
               cancel={async () => {
@@ -201,7 +204,7 @@ function Mine({
           ) : at === GUESTS && !day.me && !usd ? (
             <GuestsPage engine={engine} back={() => to('')} />
           ) : at === STAFF && !day.me ? (
-            <Cashiers engine={engine} staff={day.staff} again={asked.again} back={() => to('')} />
+            <Cashiers engine={engine} hands={hands} staff={day.staff} again={asked.again} back={() => to('')} />
           ) : (
             <Form
               sell={sound.sell}
@@ -482,7 +485,7 @@ function Sale({
   again(): Promise<unknown>;
   /** True: somebody had paid it already. */
   cancel(): Promise<boolean>;
-  link: Props['link'];
+  link: ((code: string) => string) | undefined;
   cash: CashTill | null;
   /** What holds cash that the shop hasn't heard of. */
   kept: ShopPart;
