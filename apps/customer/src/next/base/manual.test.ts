@@ -28,6 +28,16 @@ const box = (phone: boolean) => {
 };
 afterEach(() => manual.close());
 
+// Catches: an answer that stays as it was for whoever typed before the pages had loaded.
+it('answers anew when the pages come after the words', async () => {
+  const { c } = box(true);
+  c.open();
+  c.type('what is a trailing stop');
+  expect(c.read().rows[0]?.note ?? '').not.toContain('A trailing stop does the same');
+  await bringManual();
+  await vi.waitFor(() => expect(c.read().rows[0]!.note).toContain('A trailing stop does the same'));
+});
+
 // Catches: a question about a word that Search leaves without an answer, or whose answer doesn't lead on to the page.
 it.each([false, true])('answers a question with how the page opens, and leads on to it (phone: %s)', async (phone) => {
   const { c, go, visit } = box(phone);

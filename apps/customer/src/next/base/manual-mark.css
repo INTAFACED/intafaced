@@ -34,7 +34,7 @@
 /* Under an answer on Home and the phone: the way to the whole page. */
 #root button.manual-more {
   align-self: flex-start;
-  padding: 6px 10px;
+  padding: 6px 0;
   border: 0;
   background: none;
   color: inherit;
@@ -46,7 +46,6 @@
 }
 html[data-phone] #root button.manual-more {
   min-height: 44px;
-  padding-inline: 0;
 }
 html[data-phone] #root button.manualMark {
   width: 19px;

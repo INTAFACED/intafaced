@@ -32,7 +32,7 @@ import type { Also } from '../../plug/also.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Line as ActivityLine } from '../../plug/money.ts';
 import type { Asked } from './asked.tsx';
-import { wordIn } from '../../base/command/terms.ts';
+import { term, wordIn } from '../../base/command/terms.ts';
 import { asksTradeCost, tradeCostSize } from '../../base/command/our-words.ts';
 import { booked, costs as estimatedCost, gets, sumDigits } from '../columns/cents.ts';
 import { feeAhead } from '../columns/outcome.ts';
@@ -228,8 +228,10 @@ function howTo(plug: Plug, t: string): Asked | null {
 export const wordIs = (t: string): Asked | null => {
   if (!/^(what('?s| is| are| does)|whats|explain|define|meaning of|how (do|does|is))\b/.test(t) || /\b(i|my|me)\b/.test(t)) return null;
   const w = wordIn(t),
-    page = pageAsked(t) ?? (w && pageAsked(`what is ${w.title}`)),
-    said = w ?? (page && { title: page.title, note: page.opens });
+    asked = pageAsked(t),
+    page = asked ?? (w && pageAsked(`what is ${w.title}`)),
+    // "Trailing stop" holds the word "stop", and its page says what trails.
+    said = term(t) ?? (asked ? { title: asked.title, note: asked.opens } : w);
   return said && { ...read(said.title, [said.note], null, 'The same for everybody.'), ...(page ? { manual: page.id } : {}) };
 };
 /** "What can I spend": the sum of Money, where there is one of theirs. */
