@@ -15,10 +15,8 @@ const go2 = async (act, name) => { const r = await F.review(act); if (name) awai
 const exs = async (w = t) => { const b = await kit.venueBook(w.user ?? user); return b.positions.map((p) => `${p.side} ${p.size} ${p.symbol} @${p.entryPrice} ${p.marginMode} ${p.leverageBps / 10000}x upnl ${p.unrealisedPnl}`).join('; ') + ' || ' + b.orders.map((o) => `${o.side} ${o.remaining}/${o.amount} ${o.symbol} ${o.type} ${o.trigger?.role ?? ''}${o.trigger?.price ?? ''} px ${o.price}${o.reduceOnly ? ' RO' : ''}${o.waitsForEntry ? ' waits' : ''}`).join('; ') + ' || free ' + Number(await kit.venueMoney(w.user ?? user)) / 1e18; };
 const key = async (k, ms = 1200) => { await off(); await P.keyboard.press(k); await P.waitForTimeout(ms); };
 const esc = async (n = 4) => { for (let i = 0; i < n; i++) { await P.keyboard.press('Escape'); await P.waitForTimeout(120); } };
-await err('wait say', async () => { await t.ask('if sol goes above 160, buy $300 stop 2%'); await P.keyboard.press('Enter'); await P.waitForTimeout(2500); return led(); });
-await kit.price('SOL', 160.5); await P.waitForTimeout(3000);
-await err('yes', async () => { await P.locator('table.openOrders, section.ledger:visible').getByRole('button', { name: 'Review', exact: true }).first().click({timeout:5000}); await P.waitForTimeout(2000); await t.snap('wait-review'); return top(); });
-await err('send', async () => { await F.send({ page: P }); return JSON.stringify(await F.answer({ page: P })); });
-print(await exs()); await off(); print(await led());
-await err('indicator alert', async () => { const x = await t.ask('alert me when sol 1m rsi goes above 70'); await P.keyboard.press('Enter'); await P.waitForTimeout(2500); await t.snap('ind-alert'); return x + ' ==> ' + await sq(P.locator('[role=status]:visible')); }); await off();
-await err('alerts box', async () => { await P.getByRole('button', { name: 'Add a box' }).first().click(); await P.getByText('Alerts', { exact: true }).last().click(); await P.waitForTimeout(2500); await t.snap('alertsbox'); return sq(P.locator('section:visible').filter({ hasText: /Alerts/ }).last()); });
+await off();
+await err('loss', async () => { await kit.price('SOL', 139); await P.waitForTimeout(5000); await t.snap('loss'); return exs(); }); print(await led()); print(await acct()); print(await sq(P.locator('footer'))); 
+await err('limit refuses', () => t.long('BTC', 20000, { stop: 59000, leverage: 5, send: false }));
+await t.snap('refused'); print(await sq(form('BTC')));
+await err('buy tiny', async () => { await off(); return t.long('BTC', 200, { stop: 59000, leverage: 5 }); }); print(await exs());
