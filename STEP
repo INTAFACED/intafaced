@@ -27,10 +27,9 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
-// after the spread: how the walk and hurt cards answer, then pause/stop, then a fresh entry waiting with its stop
-await T.visit(L, '/trade/futures?symbol=SOL-PERP'); print(await held('SOL'));
-const w = L.page.getByRole('button', { name: /What can hurt me/ }).first(); await w.click(); await kit.wait(2500); await L.snap('c4-hurt'); print('HURT ' + (await body(L)).slice(-1500)); await L.page.keyboard.press('Escape');
-await T.visit(L, '/trade/futures?symbol=SOL-PERP');
-await L.long('ETH', 600, { limit: 2900, stop: 2800 }).then(print, (e) => print(kit.why(e)));
-print(await held('ETH'));
-for (const q of ['can I walk away', 'am I protected', 'what am I waiting for']) { print(`"${q}" → ` + (await L.ask(q).catch((e) => kit.why(e)))); await L.page.keyboard.press('Escape'); }
+await T.visit(L, '/home');
+for (const q of ['am I protected', 'am I protected', 'which trades have no stop loss', 'can I walk away', 'what am I waiting for', 'my spread orders']) { print(`"${q}" → ` + (await L.ask(q).catch((e) => kit.why(e))).slice(0, 420)); await L.snap('c5-' + q.replace(/\W+/g, '-')); await L.page.keyboard.press('Escape'); await kit.wait(400); }
+print(await held('SOL')); print(await held('ETH'));
+// the waiting entry fills half: its stop has to stand for what filled
+await kit.depth('ETH', 10); await kit.price('ETH', 2900); await kit.wait(1500);
+print(await held('ETH')); await everywhere('ETH', 'c5-entry-filled');
