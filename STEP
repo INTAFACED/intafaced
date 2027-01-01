@@ -1,4 +1,6 @@
-await page.getByRole('button',{name:/^Pay somebody/}).click(); await page.waitForTimeout(5000);
-await t.snap('l-people-frozen');
-const s = await page.locator('body').ariaSnapshot();
-return [s.split('region "Move, send, add"')[1]?.split('region "Lower')[0].slice(0,1500), s.match(/region "(Between you and others|Payments|[^"]*)"[\s\S]{0,600}(Lunch|Rent)[\s\S]{0,200}/)?.[0]];
+const read = async () => (await page.locator('body').ariaSnapshot()).split('region "Move, send, add"')[1]?.split('region "Lower')[0].slice(0,700);
+await page.getByRole('button',{name:/^Your link Not collected/}).click(); await page.waitForTimeout(5000);
+await t.snap('l-link-frozen'); const l = await read();
+await page.getByRole('button',{name:/every week Paused/}).click(); await page.waitForTimeout(5000);
+await t.snap('l-repeat-frozen'); const r = await read();
+return [l, r];
