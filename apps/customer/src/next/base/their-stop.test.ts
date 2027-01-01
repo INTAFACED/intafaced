@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { startsAt, stopFor } from './their-stop.ts';
+import { startsAt, stopFor, tradesNow } from './their-stop.ts';
 
 // Catches: an order that can't be reviewed, because it was offered the open trade's stop and waits at a price past it (27 Dec 2026).
 it('an order gets the stop of the open trade only where that stop comes after its own price', () => {
@@ -25,4 +25,14 @@ it('an order starts at its own price while it waits, and at the price now once i
   expect(startsAt('long', '0.19', { mark: '0.18519', bid: null, ask: null })).toBe('0.18519');
   expect(startsAt('long', '0.183', { mark: '0.18519', bid: '0.182', ask: '0.183' })).toBe('0.183');
   expect(startsAt('long', '0.19', undefined)).toBe('0.19');
+});
+
+test('a limit says that it waits only where the market has still to come to it', () => {
+  const q = { mark: '100', bid: '99', ask: '101' };
+  expect(tradesNow('short', '99', q), 'a long closed just at the bid').toBe(true);
+  expect(tradesNow('short', '98.5', q)).toBe(true);
+  expect(tradesNow('short', '99.5', q)).toBe(false);
+  expect(tradesNow('long', '101', q)).toBe(true);
+  expect(tradesNow('long', '100.5', q)).toBe(false);
+  expect(tradesNow('long', '100.5', undefined), 'without a price nobody says that it waits').toBeNull();
 });

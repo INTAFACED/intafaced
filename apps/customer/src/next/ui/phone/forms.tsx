@@ -30,7 +30,7 @@ import { still } from '../../base/still.ts';
 import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
-import { startsAt, stopFor } from '../../base/their-stop.ts';
+import { startsAt, stopFor, tradesNow } from '../../base/their-stop.ts';
 import { marginStore, needsAccount, readMargin, STOP_DISTANCE, ticketOptions, ticketStop, ticketTerms } from '../../base/ticket-terms.ts';
 import { when as at_ } from '../../base/locale.ts';
 import { useBackAgain, type BackAgain, type PhoneTyped } from './unsent.ts';
@@ -59,7 +59,7 @@ import { NOT_YET } from '../../base/known.ts';
 import { ALERT_SAVING, ALERT_SET, PRICE_ALERT, SAVE_ALERT, alertCondition, useWhileOpen } from '../../base/tell-here.ts';
 import { useLive } from '../../base/use-live.ts';
 import { beginReview } from '../../base/warm-review.ts';
-import type { Bill, Dec, Draft, Live, Market, MarketId, Preview, Problem, Quote, Size } from '../../plug.ts';
+import type { Bill, Dec, Draft, Live, Market, MarketId, Preview, Problem, Quote, Side, Size } from '../../plug.ts';
 import type { MoneyDraft, MoneyPreview, SaleAsk, Where } from '../../plug/money.ts';
 import type { SafeMoneySetting } from '../../plug/safe-money.ts';
 import type { Mark } from '../columns/chart.tsx';
@@ -563,6 +563,15 @@ function Whens({
   );
 }
 const WAITS = 'It waits until the price is there. Nothing is traded before that.';
+/** Under an order with a price of its own: whether that price still has to come, or is here already. */
+const Waiting = ({ side, limit, quote }: { side: Side; limit: Dec; quote: Quote | null | undefined }): JSX.Element | null => {
+  const now = tradesNow(side, limit, quote);
+  return now === null ? null : now ? (
+    <p className="f-say warn">The market is already at this price, so it trades at once.</p>
+  ) : (
+    <p className="f-say">{WAITS}</p>
+  );
+};
 // ---------------------------------------------------------------- long and short
 export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; at: number }): JSX.Element {
   const back = useBackAgain(usePlug(), page);
@@ -931,7 +940,11 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
   /** The same order counted the other way, in the figures the engine has for it. A share stays a share. */
   const turnCoins = (): void => {
     const to = !coins;
-    if (text) set((to ? v?.size : v?.value && noBetter(v.value)) ?? '');
+    // All of an open trade stays all of it: its worth in whole cents would leave a crumb open.
+    if (text && part === '1') {
+      pick('1');
+      set('');
+    } else if (text) set((to ? v?.size : v?.value && noBetter(v.value)) ?? '');
     countCoins(to);
     if (preference.enabled) count('worth');
     preference.remember(to ? 'base' : 'quote');
@@ -1227,7 +1240,8 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
           </Fact>
         </div>
         <Say of={stuck || (less && !limit) ? undefined : trouble} />
-        {waitsFor && !trouble ? <p className="f-say">{breaks ? goesItself(up) : WAITS}</p> : null}
+        {breaks && !trouble ? <p className="f-say">{goesItself(up)}</p> : null}
+        {limit && !trouble ? <Waiting side={side} limit={limit} quote={known(quote)} /> : null}
         <OrderNote market={market} held={same ?? against} />
         <div className="sh-end" />
       </div>
@@ -1456,7 +1470,7 @@ export function SwapForm({
           <Fact name="All it costs, fees included">{s?.cost ? costs(s.cost) : '–'}</Fact>
         </div>
         <Say of={trouble} />
-        {limit && !trouble ? <p className="f-say">{WAITS}</p> : null}
+        {limit && !trouble ? <Waiting side={down ? 'long' : 'short'} limit={limit} quote={known(quote)} /> : null}
         <div className="sh-end" />
       </div>
       <GoBar
@@ -2294,7 +2308,8 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
     [text, set] = useState(''),
     [kind, when] = useState<When>('now'),
     [wanted, wait] = useState(''),
-    mark = known(useLive(plug.quote(market)))?.mark,
+    quote = useLive(plug.quote(market)),
+    mark = known(quote)?.mark,
     limit = kind === 'at' ? good(wanted) : null,
     /** A long closes higher, a short lower. */ down = p?.side === 'short',
     better = (): string => away(mark, m, 0.02, down);
@@ -2382,7 +2397,7 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
           {kind === 'now' ? <Fact name="Free to use after">{v ? gets(v.after.free) : '–'}</Fact> : null}
         </div>
         <Say of={trouble} />
-        {limit && !trouble ? <p className="f-say">{WAITS}</p> : null}
+        {limit && !trouble ? <Waiting side={down ? 'long' : 'short'} limit={limit} quote={known(quote)} /> : null}
         <div className="sh-end" />
       </div>
       <GoBar
