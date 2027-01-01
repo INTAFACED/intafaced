@@ -1,1 +1,17 @@
-const w=globalThis.walk;print([await w.words(w.p,'.py-till'),await w.free(),(await w.orders()).length,w.lines(),w.sql("select op,times from rehearsals"),w.sql('select count(*) n from orders')])
+const w=globalThis.walk,{p,m,words,btn,waitText,sql,set,guest,shop,assert}=w;
+assert.equal((await w.orders()).length,0); assert.equal(sql('select count(*) n from orders')[0].n,0);set('over');
+await w.sync(null,23,59,50);
+set('lose','submit','1');
+await Promise.all([p.waitForResponse(r=>r.url().includes("bankPay.schedule")),w.pay()]);
+set("deaf","lookup","999");
+await waitText(p,/Don’t pay this again/);
+print(['guest',await words(p,'.py-till'),w.when(sql('select started from orders')[0].started)]);
+await waitText(m,/97,500 received/);
+print(['shop',await words(m,'.till-receipt')]);
+await Promise.all([guest.t.snap('midnight-check'),shop.t.snap('midnight-shop')]);
+await w.until("tomorrow",async()=>w.when(Date.now()+sql("select offset from clock")[0].offset).slice(0,10)!==w.when(sql("select started from orders")[0].started).slice(0,10));set("over");
+await waitText(p,/^Paid/,34);
+print(['final',await words(p,'.py-till'),w.when(Date.now()+sql('select offset from clock')[0].offset)]);
+const orders=await w.orders(),sales=await w.sales(),rows=await w.activity();
+print([await w.free(),w.lines(),orders.length,sales.length,rows.length,rows[0].gone,sales[0].receipt===orders[0].id,sql("select count(*) n from journal where state='arrived'")[0].n]);
+await guest.t.snap('midnight-paid');
