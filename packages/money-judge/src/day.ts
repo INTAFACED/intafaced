@@ -95,6 +95,8 @@ async function play(options: DayOptions): Promise<Day> {
   const providers: Provider[] = [];
   const stations: Station[] = [];
   const heads: number[] = [];
+  /** Those that ask for the last final block with each look. They also ask for the newest one between two looks, whenever somebody buys. */
+  const asksFinal = new Set<number>();
   const parts: Part[] = [];
   /** Parts by which people pay nothing themselves today. */
   const quiet = new Set<string>();
@@ -125,7 +127,10 @@ async function play(options: DayOptions): Promise<Day> {
       });
       heads.push(0);
       provider.onQuestion = ({ method, params }) => {
-        if (method === 'eth_getBlockByNumber' && params[0] === 'latest') heads[i] = (heads[i] ?? 0) + 1;
+        if (method === 'eth_getBlockByNumber') {
+          if (params[0] === 'finalized') asksFinal.add(i);
+          if (params[0] === (asksFinal.has(i) ? 'finalized' : 'latest')) heads[i] = (heads[i] ?? 0) + 1;
+        }
         // With two of them the other one can have been told something newer.
         const pays = method === 'eth_sendRawTransaction' && own.length === 1 ? whoPays(params[0], book) : undefined;
         if (pays !== undefined) {
