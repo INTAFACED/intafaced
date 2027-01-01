@@ -1,4 +1,6 @@
-const all = await page.locator('body').innerText();
-print(all.split('\n').filter((x) => /final|in a block|arrived|on its way|has it/i.test(x)).slice(-5).join(' | '));
-print(Object.keys(kit));
-print(Object.keys(t));
+const from = Date.now(); let last = '';
+while (Date.now() - from < 40000) {
+  const said = (await page.locator('body').innerText()).split('\n').filter((x) => /final|in a block|arrived|has it/i.test(x)).slice(-5).join(' | ');
+  if (said !== last) { print(Math.round((Date.now() - from) / 1000) + 's: ' + said); last = said; await t.snap('end-' + Math.round((Date.now() - from) / 1000)); }
+  await page.waitForTimeout(500);
+}
