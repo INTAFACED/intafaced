@@ -1,5 +1,4 @@
-const r = page.getByRole('button',{name:'Review'}).last(); await r.click(); await page.waitForTimeout(6000);
-await t.snap('l-frozen-deposit-review');
-const b = await page.locator('body').innerText();
-const i = b.indexOf('Deposit'); 
-return b.slice(i, i+900);
+await page.setViewportSize({width:390,height:844}); await page.waitForTimeout(6000);
+await page.screenshot({path:'/tmp/w15/pics/narrow-frozen-protected.png', animations:'disabled'});
+const a = await page.locator('body').innerText();
+return page.url()+'\n'+a.slice(0,900);
