@@ -1,17 +1,13 @@
 let auth = null;
 page.on('request', (r) => { const a = r.headers()['authorization']; if (a && r.url().includes('/venue/')) auth = a; });
-print(await t.long('BTC', 1000, { stop: false }));
-await t.go('/home'); await t.go('/trade/futures');
-await new Promise((r) => setTimeout(r, 3000));
-print('has auth', !!auth);
+print(await t.long('BTC', 300, { limit: 45000, stop: 43000 }).catch((e) => 'laptop: ' + e.message));
+await new Promise((r) => setTimeout(r, 2500));
 const call = (method, path, body) => page.evaluate(async ([method, path, body, auth]) => {
   const r = await fetch(path, { method, headers: { authorization: auth, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
-  return { status: r.status, body: (await r.text()).slice(0, 900) };
+  return r.status + ' ' + (await r.text()).slice(0, 700);
 }, [method, path, body, auth]);
-for (const base of ['/api/v1/venue', '/api/trade/v1/venue', '/v1/venue']) {
-  const r = await call('GET', `${base}/protection-agent?owner=${user}`);
-  print(base, r.status, r.body.slice(0, 400));
-}
-const p = await call('GET', `/api/v1/venue/positions?owner=${user}`);
-print(p.status, p.body);
-await t.snap('before');
+print('agent', await call('GET', `/api/v1/venue/protection-agent?owner=${user}`));
+print('stop', await call('POST', '/api/v1/venue/protections', { owner: user, symbol: 'BTC-PERP', kind: 'stop_market', side: 'sell', quantity: '0.0201', triggerPrice: '47000', triggerSource: 'index', clientOrderId: 'walk22024' }));
+await new Promise((r) => setTimeout(r, 6000));
+print('ROWS', (await page.locator('tr[data-market]').allInnerTexts()).join(' || ').replace(/\s+/g, ' '));
+await t.snap('desk');
