@@ -190,7 +190,7 @@ export function Everything(): JSX.Element {
   );
   const months = papers?.length ? (
     <>
-      <Part name="Month by month" b="at the end" />
+      <Part id="months" to={{ k: 'months' }} name="Month by month" b="at the end" />
       {papers.slice(0, 8).map((s) => (
         <Fact key={s.id} name={s.name} b={cash(s.end)} title={s.running ? undefined : everywhere(s.to)} />
       ))}

@@ -1,7 +1,7 @@
 import { Win } from '../rooms/payday/win.tsx';
 import { Payday, PaydayReady, useBillsInPayday } from '../rooms/payday/index.tsx';
 /** Phone Money room: where balances lie, what moves, and who you send to. */
-import { Suspense, useContext, useState, type JSX } from 'react';
+import { Suspense, useContext, useEffect, useState, type JSX } from 'react';
 import { add, cmp, isDec, round, sub } from '../../base/dec.ts';
 import { money as fmtMoney } from '../../base/format.ts';
 import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
@@ -17,6 +17,7 @@ import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import { shareText, useShares } from '../columns/home.tsx';
 import { Beside } from '../columns/beside.tsx';
 import { HouseIs, Sign, cash, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
+import { MonthLines } from '../columns/months.tsx';
 import { plainly } from '../columns/number.ts';
 import { KEPT_ROW, useKeptCount, useKeptSilent } from '../columns/doors.tsx';
 import { useBillNoted } from '../columns/bill-noted.ts';
@@ -370,7 +371,7 @@ function PhoneBills(): JSX.Element | null {
           }}
         >
           <label className="ph-b-field">
-            <span>Amount to keep out of trading</span>
+            <span>Keep out of trading</span>
             <span className="ph-s-input">
               <em aria-hidden="true">$</em>
               <input type="text" inputMode="decimal" value={safeInput} placeholder="" onChange={(e) => setSafeInput(e.target.value)} />
@@ -525,6 +526,28 @@ function PhoneTaxes(): JSX.Element | null {
       ) : (
         <Why what="Your tax reports" of={[plug.money.years]} />
       )}
+    </Pane>
+  );
+}
+/** The month that runs, line by line. Its page has every month, each with its file. */
+function PhoneMonth(): JSX.Element | null {
+  const plug = usePlug(),
+    [stands, see] = useState(false);
+  // The room is built ahead and hidden: the months are asked for once somebody sees it, as on the laptop.
+  useEffect(() => {
+    see(true);
+    return () => see(false);
+  }, []);
+  const of = stands ? plug.money?.statements : plug.money?.preparedStatements,
+    months = useKnown(of),
+    s = months?.[0];
+  if (!plug.money?.statements || months?.length === 0) return null;
+  return (
+    <Pane label="Month by month">
+      <Title to={{ k: 'months' }} more={s ? <span className="dim">{s.name}</span> : null}>
+        Month by month
+      </Title>
+      {s ? <MonthLines s={s} low /> : <Why what="Your months" of={[of]} />}
     </Pane>
   );
 }
@@ -849,6 +872,7 @@ export function MoneyRoom(): JSX.Element {
             ))}
         {done.length || came(plug).length ? null : <p className="words">{none}</p>}
       </Pane>
+      <PhoneMonth />
       <PhoneTaxes />
       <div className="home-end" />
     </div>

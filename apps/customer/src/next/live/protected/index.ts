@@ -18,11 +18,11 @@ import {
   type MainKeyResult,
 } from '../../../features/protocol/protected-account/main-key';
 import { createProtectedAccountApi, type KeyShown } from '../../../features/protocol/protected-account/protected-account-api';
-import type { KeeperCall, Start } from '../../../features/protocol/protected-account/keeper-viem';
+import type { KeeperCall, Start, Terms } from '../../../features/protocol/protected-account/keeper-viem';
 import { peopleWalletSchema } from '@intafaced/personal-pay-contract';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { round } from '../../base/dec';
-import { closedWords, UNWARNED } from '../../base/protected-said';
+import { closedWords, paysDaily, UNWARNED } from '../../base/protected-said';
 import type { Dec, Known, Live, Refused } from '../../plug';
 import type {
   Account,
@@ -48,6 +48,9 @@ import { problemOf, readAddress } from './check';
 import { accountOf, coinsBy, low, NATIVE, ofUnits, same, smallest, unitsOf, type Mine, type Reads, type Token } from './view';
 import {
   ASKED_ANEW,
+  NO_ALLOWANCE,
+  EVERYDAY_OVER,
+  toldTo,
   BROUGHT,
   BUSY,
   CLAIMED,
@@ -202,8 +205,6 @@ export interface ProtectedDeps {
 /** `paying`: what is on its way out of an account to the person's own wallet, for whoever counts all their money. */
 export interface ProtectedEngine extends Protected {
   readonly paying: Live<readonly Paying[]>;
-  /** Asks now which accounts there are and what lies in them. */
-  again(): void;
 }
 interface Sealed {
   readonly order: ProtectedOrder;
@@ -231,6 +232,8 @@ function signal(): Sealed['out'] {
   const is = new Promise<boolean>((resolve) => void (done = resolve));
   return { is, done: (went) => done(went) };
 }
+/** So much as the contract can count. */
+const ALL = (1n << 128n) - 1n;
 /** What the account may wait with, so that the same thing has to be confirmed a second time. */
 const TWICE: ReadonlySet<ProtectedOrder['do']> = new Set(['pay', 'finish', 'limit', 'cap', 'guardians', 'heir', 'move key', 'leave']);
 /** What our service surely didn't hand in. Any other answer may have come after it did. */
@@ -550,13 +553,15 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
    * Null: it is their own, or neither names them nor is on their list. Whatever is on it stands here at least, also when it names nobody of theirs:
    * somebody else can have put it there, and what no page shows nobody takes off.
    */
-  const helps = (get: Get, seen: Seen): Pick<Helped, 'guardian' | 'heir'> | null => {
+  const helps = (get: Get, seen: Seen): Pick<Helped, 'guardian' | 'heir' | 'may'> | null => {
     const theirs = (address: string | null): boolean => wallets(get).some((x) => same(address, x)),
       { account: one } = seen,
-      as = { guardian: one.guardians.some((g) => theirs(g.address)), heir: theirs(one.heir?.who.address ?? null) };
-    return ownBy(get, seen) === null && (as.guardian || as.heir || seen.listed) ? as : null;
+      as = { guardian: one.guardians.some((g) => theirs(g.address)), heir: theirs(one.heir?.who.address ?? null) },
+      may = one.allowances?.filter(({ who }) => theirs(who.address)) ?? [];
+    return ownBy(get, seen) === null && (as.guardian || as.heir || may.length > 0 || seen.listed) ? { ...as, may } : null;
   };
-  const namesThem = (as: Pick<Helped, 'guardian' | 'heir'> | null): boolean => as !== null && (as.guardian || as.heir);
+  const namesThem = (as: Pick<Helped, 'guardian' | 'heir' | 'may'> | null): boolean =>
+    as !== null && (as.guardian || as.heir || as.may.length > 0);
   /** Theirs, the one first that the most shows it of. */
   const mine = derive((get): Answer<readonly Seen[]> =>
     map(get(every), (list) => {
@@ -787,7 +792,8 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     if (paid.is === 'lost') return LOST;
     if (paid.is === 'no') {
       flyBack(flight, had);
-      return refuse(no(paid.refused, paid.words.replace('Nothing left.', 'Nothing was sent.')));
+      const why = no(paid.refused, paid.words.replace('Nothing left.', 'Nothing was sent.'));
+      return refuse(of ? toldTo(of.order, why) : why);
     }
     fly({ ...flight, hash: paid.hash });
     if (of) {
@@ -845,7 +851,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     const { at, from, data, order, nonce } = s;
     const now = await api().check({ chainId: at.chainId, from, data });
     // A stop goes with what was read for its review. Whatever has changed since, the contract knows it.
-    if (!now.ok) return isUrgent(s) ? s.good : refuse(refusalOf(now));
+    if (!now.ok) return isUrgent(s) ? s.good : refuse(toldTo(order, refusalOf(now)));
     if (now.data.is === 'refused') return refuse(whyNot(order, now.data, (units) => leftOf(order, units), accountIn(order)));
     // What went out since then can have been this very thing, out of another tab. Only a stop never waits for a second look.
     return !isUrgent(s) && now.data.nonce > nonce ? refuse(MOVED_ON) : now.data;
@@ -929,7 +935,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       if (!sent.ok && NOT_TAKEN.has(sent.code ?? '')) {
         // This one never left. The same thing may be on its way from a press before it, and then that one counts again.
         flyBack(flight, had);
-        return refuse(refusalOf(sent));
+        return refuse(toldTo(s.order, refusalOf(sent)));
       }
       goesOut(s, hash);
       return null;
@@ -958,6 +964,14 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       urgent = isUrgent({ order }),
       now = await fresh(urgent);
     if ('refused' in now) return urgent && order.do !== 'protect' ? blind(order, at, key) : now;
+    if (order.do === 'draw') {
+      const of = oneOf(now.every, order.account);
+      if (!of || open === null) return NO_WALLET;
+      if (!of.account.allowances?.some(({ who, asset }) => asset === order.asset && same(who.address, open))) return NO_ALLOWANCE;
+      const to = readAddress(order.to);
+      if ('refused' in to) return to;
+      return paid('pay', order, of.view, of.account.address, { by: 'everyday wallet', waits: null }, reads(get, at.chainId));
+    }
     // A friend's account isn't theirs before they have it: asking for it and taking it look it up among all they know.
     const mineOf = order.do === 'protect' ? null : (oneOf(now.mine, order.account) ?? oneOf(now.looked, order.account)),
       account = mineOf?.account ?? null,
@@ -1014,10 +1028,11 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
      */
     if (order.do === 'pay' && !order.slowly && account.everyday !== null && !account.everydayHere)
       return account.key === 'main' || account.key === 'wallet' ? NOT_EVERYDAY : NOT_HERE;
+    if (order.do === 'pay' && !order.slowly && account.everyday !== null && !paysDaily(account, order.asset)) return EVERYDAY_OVER;
     if (order.do === 'pay' && !order.slowly && account.everydayHere)
       return paid('pay', order, mineOf.view, safe, { by: 'everyday wallet', waits: null }, reads(get, at.chainId));
     // A stolen everyday wallet is ended from the phone that has it too, so the main key needn't be at hand.
-    if (order.do === 'stop all' && account.key !== 'main' && account.key !== 'wallet')
+    if (order.do === 'stop all' && (order.by === 'everyday wallet' || (account.key !== 'main' && account.key !== 'wallet')))
       return account.everydayHere ? { call: { do: 'stop all', safe }, by: 'everyday wallet', waits: null } : NOT_HERE;
     if (account.key !== 'main' && account.key !== 'wallet') return NOT_HERE;
     if (order.do === 'stop all') return { call: { do: 'stop all', safe }, by, waits: null };
@@ -1033,7 +1048,25 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       return { call: { do: 'stop', safe, deadline: request.until, signatures }, by, waits: null };
     }
     if (account.restsUntil !== null) return resting(account);
-    if (order.do === 'everyday') return { call: { do: 'daily', safe, daily: order.wallet }, by, waits: null };
+    if (order.do === 'everyday') {
+      if (order.wallet === null || !order.ends) return { call: { do: 'daily', safe, daily: order.wallet }, by, waits: null };
+      const token = tokenOf(order.ends.asset, mineOf.view, reads(get, at.chainId));
+      if (!token) return no('protected.amount', `${order.ends.asset} isn’t known here.`);
+      // The day's limit of the account holds it. Its own terms only say until when.
+      const terms = { token: token.at, perDay: ALL, total: ALL, until: Math.floor(order.ends.until / 1000), payees: [] };
+      return { call: { do: 'daily with', safe, daily: order.wallet, terms }, by, waits: null };
+    }
+    if (order.do === 'allow' || order.do === 'end allowance') {
+      const token = tokenOf(order.asset, mineOf.view, reads(get, at.chainId)),
+        call = (terms: Omit<Terms, 'token'>): Told | Refused =>
+          token
+            ? { call: { do: 'allow', safe, who: order.who.address, terms: { token: token.at, ...terms } }, by, waits: null }
+            : no('protected.amount', `${order.asset} isn’t known here.`);
+      if (order.do === 'end allowance') return call({ perDay: 0n, total: 0n, until: 0, payees: [] });
+      const [perDay, total] = token ? [unitsOf(order.aDay, token.decimals), unitsOf(order.total, token.decimals)] : [null, null];
+      if (!perDay || !total) return no('protected.amount', `This isn’t an amount of ${order.asset}.`);
+      return call({ perDay, total, until: Math.floor(order.until / 1000), payees: order.only.map((one) => one.address) });
+    }
     if (order.do === 'pay') {
       const slow = order.slowly === true;
       return paid(
@@ -1109,7 +1142,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
   };
   function paid(
     how: 'pay' | 'pay slowly',
-    order: Extract<ProtectedOrder, { do: 'pay' }>,
+    order: Extract<ProtectedOrder, { do: 'pay' | 'draw' }>,
     view: ProtectedAccountView,
     safe: string,
     rest: Pick<Told, 'by' | 'waits'>,
@@ -1217,7 +1250,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       data = (await chain()).callData({ ...told.call, number: crypto.getRandomValues(new BigUint64Array(1))[0] ?? 1n });
       now = await api().check({ chainId: ready.chainId, from, data });
     }
-    if (!now.ok) return refusalOf(now);
+    if (!now.ok) return toldTo(order, refusalOf(now));
     if (now.data.is === 'refused') return whyNot(order, now.data, (units) => leftOf(order, units), accountIn(order));
     const gas = nativeCurrency(ready.chainId)?.symbol ?? 'coin',
       // A stop that has to take the place of another one needs more than it took when it was looked at: twice as much where the network said "too little".
@@ -1295,9 +1328,9 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     return order.do === 'protect' || !has(all) ? null : (oneOf(all.value, order.account)?.account ?? null);
   };
   const leftOf = (order: ProtectedOrder, units: string): string => {
-    const own = mine.read(),
+    const own = order.do === 'draw' ? every.read() : mine.read(),
       at = place.read();
-    if (order.do !== 'pay' || !has(own) || !has(at) || !at.value) return 'Less';
+    if ((order.do !== 'pay' && order.do !== 'draw') || !has(own) || !has(at) || !at.value) return 'Less';
     const seen = oneOf(own.value, order.account);
     if (!seen) return 'Less';
     const { chainId } = at.value,
@@ -1317,9 +1350,12 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     guardians: 'Your friends are set.',
     heir: 'Your heir is set.',
     everyday: 'The everyday wallet is changed.',
+    allow: 'The allowance is set. Send them the link to it.',
+    'end allowance': 'The allowance is over.',
+    draw: 'Sent.',
     finish: 'It is done.',
     stop: 'Stopped. Everything that was pending is cancelled.',
-    'stop all': 'Stopped on the network. The everyday wallet and everything pending are off.',
+    'stop all': 'Stopped on the network. The everyday wallet, every allowance and everything pending are off.',
     'move key': 'The other key can take it now, on its own device.',
     accept: 'This device holds the main key now. Name your everyday wallet again.',
     alive: 'Noted. Everybody who waits for your silence starts again.',
@@ -1431,7 +1467,9 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
             ? [order.heir]
             : order.do === 'cap'
               ? [order.payee]
-              : [];
+              : order.do === 'allow'
+                ? [order.who, ...order.only]
+                : [];
     // One that is refused, such as a name they gave somebody else, costs the name and never the order.
     for (const one of people)
       if (one?.name && !gone() && one.name !== names.read().get(low(one.address))) await deps.call(one.address, one.name);
@@ -1755,15 +1793,17 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       if (!now.ok) return refusalOf(now);
       const { state } = now.data;
       if (!state) return no('protected.none', 'There is no protected account at this address. Ask your friend for the link again.');
-      if (![...state.guardians, state.heir].some((one) => all.some((x) => same(one, x))))
+      const allowed = (state.allowances ?? []).some((one) => all.some((x) => same(one.who, x)));
+      if (!allowed && ![...state.guardians, state.heir].some((one) => all.some((x) => same(one, x))))
         return no(
           'protected.not_named',
           `This account doesn’t name your wallet ${all[0]}. Tell your friend: on the bad day they would count on a wallet that isn’t yours.`,
         );
       // A friend only signs. An heir has to ask for it and take it, so they learn now that they couldn't, while their friend can still name another.
-      const later = state.guardians.some((one) => all.some((x) => same(one, x)))
-        ? null
-        : (notYet((one) => one.read()) ?? (await straysNow(wallet.read())));
+      const later =
+        allowed || state.guardians.some((one) => all.some((x) => same(one, x)))
+          ? null
+          : (notYet((one) => one.read()) ?? (await straysNow(wallet.read())));
       if (later) return later;
       const kept = await followAs(user, at.value, to.address);
       if (userId.read() !== user) return OTHER;

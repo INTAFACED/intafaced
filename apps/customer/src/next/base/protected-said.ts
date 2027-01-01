@@ -1,6 +1,6 @@
 /** What is said of protected money in one line, by every screen and every refusal: only about an amount that is in there, and which date ends what. */
 import type { Dec } from '../plug.ts';
-import type { Account } from '../plug/protected.ts';
+import type { Account, Allowance } from '../plug/protected.ts';
 import { cmp } from './dec.ts';
 
 /** `sum`: how that screen writes dollars. Without friends somebody who loses the key loses the money, and that is no protection. */
@@ -125,13 +125,26 @@ export function restsWords(
     : `Nothing leaves until the new key takes the account over. It can now. If it doesn’t, ${lapses}.`;
 }
 
-/** Something is in it, and somebody else than its owner's key can take it out now, or soon. That is what the one stop ends on the network. */
-export const toStop = ({ inside, everyday, waiting, next }: Pick<Account, 'inside' | 'everyday' | 'waiting' | 'next'>): boolean =>
-  (inside === null || cmp(inside, '0.01') >= 0) && (everyday !== null || waiting.length > 0 || next?.by === 'main key');
-/** What this device can stop it with: the key that owns it, or the everyday wallet itself. Null: with nothing. `onlySigns`: the wallet here can't send. */
+/** Something is in it, and somebody else than its owner's key can take it out now, or soon. That is what the one stop ends on the network. Allowances that
+ *  couldn't be read may be there: a stop too many does no harm. */
+export const toStop = (one: Pick<Account, 'inside' | 'everyday' | 'waiting' | 'next' | 'allowances' | 'now'>): boolean =>
+  (one.inside === null || cmp(one.inside, '0.01') >= 0) &&
+  (one.everyday !== null || one.waiting.length > 0 || one.next?.by === 'main key' || one.allowances === null || running(one).length > 0);
+/** The allowances that can still take something, today or later. */
+export const running = ({ allowances, now }: Pick<Account, 'allowances' | 'now'>): readonly Allowance[] =>
+  allowances?.filter((one) => one.until > now && cmp(one.total, '0') > 0) ?? [];
+/** Whether the everyday wallet pays now: one is named, and neither is its time over nor the coin another one than its terms are for. */
+export const paysDaily = (
+  { everyday, everydayUntil, everydayFor, now }: Pick<Account, 'everyday' | 'everydayUntil' | 'everydayFor' | 'now'>,
+  asset?: string,
+): boolean =>
+  everyday !== null &&
+  (everydayUntil === undefined || (everydayUntil > now && (asset === undefined || everydayFor?.includes(asset) !== false)));
+/** What this device stops it with first: the everyday wallet itself, which asks for no face and is there when a passkey isn't, else the key that owns it.
+ *  Null: with nothing. `onlySigns`: the wallet here can't send. */
 export function stopsWith(one: Pick<Account, 'key' | 'everydayHere'>, onlySigns: boolean): 'main key' | 'wallet' | null {
-  if (one.key === 'main') return 'main key';
-  return (one.key === 'wallet' || one.everydayHere) && !onlySigns ? 'wallet' : null;
+  if (one.everydayHere && !onlySigns) return 'wallet';
+  return one.key === 'main' ? 'main key' : one.key === 'wallet' && !onlySigns ? 'wallet' : null;
 }
 /** Only the key that owns it ends with its stop what friends began. From the everyday wallet their claim goes on. */
 export const endsClaim = ({ key, next }: Pick<Account, 'key' | 'next'>): boolean =>
