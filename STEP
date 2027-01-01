@@ -1,7 +1,16 @@
-for(let i=0;i<2;i++){await page.keyboard.press('Escape'); await page.waitForTimeout(400);}
-await page.getByRole('button',{name:'Desk'}).or(page.getByRole('link',{name:'Desk'})).first().click();
+const d=page.getByRole('dialog').first();
+const cb=d.getByRole('checkbox'); if(await cb.count() && !(await cb.first().isChecked())) await cb.first().check();
+await d.getByRole('button',{name:'Turn it on'}).click(); await page.waitForTimeout(3000);
+const form=page.locator('[aria-label^="Order for"]').first();
+const size=form.getByRole('textbox').first();
+await size.click(); await size.fill('500'); await page.waitForTimeout(2500);
+const btn=form.locator('.orderAction button[type=submit]');
+print('button:', await btn.innerText(), 'aria-disabled=', await btn.getAttribute('aria-disabled'));
+print((await form.innerText()).replace(/\n+/g,' | ').match(/1-click.{0,300}/)?.[0]);
+await btn.click({force:true}); await page.waitForTimeout(2000); await btn.click({force:true}); await size.press('Enter'); await page.waitForTimeout(2000);
+// a row of the book and the key beside a price
+await page.getByText('59,115',{exact:true}).first().click().catch(e=>print('book: '+e.message.split('\n')[0]));
 await page.waitForTimeout(3000);
-print(await t.ask('one click trading'));
-await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
-await t.snap('b1-oneclick');
-const d=page.getByRole('dialog'); print('dialog', (await d.count()) ? (await d.first().innerText()).replace(/\n+/g,' | ').slice(0,700) : 'none');
+print('dialogs', await page.getByRole('dialog').count());
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/Positions.{0,80}/)?.[0]);
+await t.snap('b2-oneclick-held');
