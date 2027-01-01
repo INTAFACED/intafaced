@@ -1,13 +1,15 @@
-const closeX = async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(600); const x = page.getByRole('button',{name:'Clear'}).first(); if (await x.count()) await x.click().catch(()=>{}); await page.keyboard.press('Escape'); await page.waitForTimeout(600); };
-await closeX();
+t = await open('phone');
+const p = t.page ?? page;
+const text = async () => (await p.locator('body').innerText()).replace(/\n+/g,' / ');
+const out = [typeof t.page];
 const rev = async (words, shot) => {
-  await page.reload(); await page.waitForTimeout(5000);
-  await t.ask(words); await page.waitForTimeout(2000); await page.keyboard.press('Enter'); await page.waitForTimeout(3500);
+  await p.reload(); await p.waitForTimeout(5000);
+  await t.ask(words); await p.waitForTimeout(2000); await p.keyboard.press('Enter'); await p.waitForTimeout(3500);
   await t.snap(shot);
-  const all = (await page.locator('body').innerText()).replace(/\n+/g,' / ');
-  return words + ': ' + all.slice(-1200);
+  out.push(words + ': ' + (await text()).slice(-900));
 };
-const a = await rev('close half of btc','p-04-half');
-const b = await rev('close btc','p-05-full');
-await page.reload(); await page.waitForTimeout(5000);
-return [a,b].join('\n\n');
+await rev('close half of btc','half');
+await rev('close btc','full');
+await rev('move my btc stop loss to 59000','stop');
+await p.reload(); await p.waitForTimeout(5000);
+return out.join('\n\n');
