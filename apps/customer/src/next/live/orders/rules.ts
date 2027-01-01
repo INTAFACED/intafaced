@@ -1527,12 +1527,13 @@ function byThen(
     })
     .sort((a, b) => (a.at === b.at ? 0 : a.at > b.at === long ? -1 : 1));
   let closed = ZERO;
-  return met.map(({ one, at }) => {
+  return met.flatMap(({ one, at }) => {
     const inside = add(dec(held.size) ?? ZERO, sumOf(more.filter(({ price }) => (long ? price > at : price < at)).map(({ size }) => size)));
-    const [open, asks] = [sub(inside, closed), dec(one.remaining) ?? ZERO];
-    const closes = open <= ZERO ? ZERO : asks < open ? asks : open;
-    closed = add(closed, closes);
-    return { trigger: one.trigger, remaining: str(closes) };
+    // One that finds nothing open is left out: a size of 0 is the exchange's stop on the whole position.
+    const [now] = metFirst({ side: held.side, size: str(sub(inside, closed)) }, [one], 'stop', null).parts;
+    if (!now) return [];
+    closed = add(closed, dec(now.size)!);
+    return [{ trigger: one.trigger, remaining: now.size }];
   });
 }
 /** `added`: each order that adds, at its own price. Their sum is exact, so an average is never rounded on the way. */
