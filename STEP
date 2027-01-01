@@ -1,16 +1,6 @@
 const { page } = t;
-await page.getByText('Pay people, wallets and merchants.').first().click();
-await page.waitForTimeout(5000);
-print(page.url());
-const way = page.getByText('Pay an invoice').first();
-print('invoice ways', await way.count());
-if (await way.count()) {
-  await way.click(); await page.waitForTimeout(3000); print(page.url());
-  const due = new Date(Date.now() + 12 * 864e5).toISOString().slice(0, 10);
-  await page.getByLabel('Original invoice').fill(`From: Test Cottage\nAccount: 00000001\nTotal: GBP 100.00\nDue: ${due}\nReference: INV-7`);
-  await page.waitForTimeout(1000);
-  await page.getByRole('button', { name: 'Check account with bank' }).click();
-  await page.waitForTimeout(4000);
-  print(await page.locator('.py-invoice').innerText());
-}
-await t.snap('bill-review');
+const seen = [];
+page.on('response', async (r) => { if (/bankPay|bank\./.test(r.url())) seen.push(r.status() + ' ' + r.url().split('/').slice(3).join('/').slice(0, 90) + ' ' + (await r.text().catch(() => '')).slice(0, 400)); });
+await page.waitForTimeout(12000);
+print(seen.slice(0, 12).join('\n'));
+print((await page.locator('.py-ways').innerText().catch(() => 'no ways')));
