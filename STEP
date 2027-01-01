@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","45","'A stop loss can fill at a worse price or fail to fill.' Fail?! So the stop might not work at all? That's exactly what I was afraid of. And 'cross margin' - no idea. But it says 'at no more than 49,378' and it's only  of the simulated money. The button says 'Hold to long BTC'. I'll hold it."]);
+await globalThis.nc.do(print, ["hold","Hold","to","long","BTC"]);
