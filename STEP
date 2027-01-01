@@ -1,10 +1,2 @@
-t = await home('phone'); await page.waitForTimeout(5000);
-await t.snap('ph-home');
-const a=(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,400);
-await page.getByRole('tab', { name: 'Activity' }).click(); await page.waitForTimeout(3000);
-const h = page.getByText('Why did my cash change today?').first();
-await h.scrollIntoViewIfNeeded(); await h.click(); await page.waitForTimeout(5000);
-const f = page.getByText('Trading and fees shown separately').first(); if (await f.count()) await f.click();
-await page.waitForTimeout(1500); await h.scrollIntoViewIfNeeded(); await t.snap('ph-cash');
-const tx=await page.locator('body').innerText();
-return a+'\n===\n'+tx.slice(tx.indexOf('Why did my cash'), tx.indexOf('Why did my cash')+900);
+const p = await open('phone');
+return 'open-> keys ' + Object.keys(p||{}).join(',') + ' | t keys ' + Object.keys(t).join(',') + ' | same page ' + (p===page);
