@@ -1,10 +1,8 @@
-await page.locator('input:visible:not([type=checkbox])').last().fill('60800');
-await page.getByRole('button',{name:'Review change'}).click();
-await page.waitForTimeout(1500);
-await t.snap('se-move-review');
-const txt=await page.locator('body').innerText();
-await page.locator('button:visible',{hasText:/confirm/i}).first().dblclick();
-await page.waitForTimeout(4000);
-await t.snap('se-moved');
+await page.getByRole('button',{name:/^done/i}).click().catch(()=>{});
+await kit.price('BTC', 60850);
+await page.waitForTimeout(12000);
+await page.getByRole('tab',{name:/Positions/}).click();
+await page.waitForTimeout(1000);
+await t.snap('se-fired');
 const book=await kit.venueBook(user);
-return txt.slice(-1800)+'\n=====\n'+JSON.stringify(book.orders.map(o=>[o.amount,o.price,o.trigger?.price,o.status]));
+return JSON.stringify(book.positions)+'\n'+JSON.stringify(book.orders.filter(o=>o.status==='open').map(o=>[o.side,o.type,o.amount,o.trigger?.price,o.trigger?.role,o.reduceOnly]));
