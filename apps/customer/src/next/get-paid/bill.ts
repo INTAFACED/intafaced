@@ -42,7 +42,7 @@ export function endOf(day: string): number | null {
 }
 /** What it is called in a list and in a wallet: what stands on its lines. */
 function titleOf(words: readonly string[]): string {
-  const all = words.join(', ');
+  const all = words.join(' + ');
   return all.length <= TITLE
     ? all
     : `${[...all]
@@ -54,7 +54,7 @@ function titleOf(words: readonly string[]): string {
 export interface ReadBill {
   /** What each line costs for one of it, in the order of the form. */
   readonly reads: readonly Read[];
-  /** The lines that can be read so far, and what they come to. */
+  /** The lines that can be read so far. What they come to is said once all of them can be. */
   readonly lines: Bill['lines'];
   readonly amount: string | null;
   readonly title: string;
@@ -67,7 +67,7 @@ export function readBill({ to, lines: typed, day }: TypedBill, lang: Lang, now =
   const reads = typed.map((line) => readDollars(line.each, lang)),
     used = typed.flatMap((line, i) => (isBlank(line) ? [] : [{ words: line.words.trim(), count: countOf(line.count), read: reads[i]! }])),
     lines = used.flatMap(({ words, count, read }) => (words && count && read.is === 'one' ? [{ words, count, each: read.amount }] : [])),
-    sum = lines.length === 0 ? null : total(lines.map((l) => times(l.each, l.count))),
+    sum = lines.length === 0 || lines.length < used.length ? null : total(lines.map((l) => times(l.each, l.count))),
     fits = sum === null || sum.split('.')[0]!.length <= 12,
     amount = fits ? sum : null,
     title = titleOf(lines.map((l) => l.words)),

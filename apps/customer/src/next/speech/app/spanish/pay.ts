@@ -447,7 +447,8 @@ export default {
   'Invoice {number} for {name}': 'Factura {number} para {name}',
   'One payment, straight to your wallet. The invoice number is added when you create it.':
     'Un solo pago, directo a tu billetera. El número de factura se añade al crearla.',
-  'This invoice is paid. Its link can’t be paid again.': 'Esta factura está pagada. Su enlace no se puede pagar otra vez.',
+  'The link can’t be paid again.': 'El enlace no se puede pagar otra vez.',
+  Qty: 'Cant.',
   'The due date has passed, so this link can’t be paid any more. Create a new invoice to ask again.':
     'La fecha de vencimiento ya pasó, así que este enlace ya no se puede pagar. Crea una factura nueva para volver a cobrar.',
   'Send it to your customer. Anyone with the link can read the invoice and pay it, once.':

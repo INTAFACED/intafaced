@@ -411,17 +411,22 @@
     display: none;
   }
 }
+.glass .gr-qty,
+.ph .gr-items > p > span + span {
+  display: none;
+}
 .ph .gr-items {
-  & > p {
-    display: none;
+  & > .m-copy {
+    min-height: 44px;
   }
   & > .gr-item {
-    grid-template-columns: 72px minmax(0, 1fr) 44px;
+    grid-template-columns: 96px minmax(0, 1fr) 44px;
     padding-bottom: 8px;
     & > .rk-field:first-child {
       grid-column: 1 / -1;
     }
     & > .m-copy {
+      width: 44px;
       min-height: 44px;
     }
   }

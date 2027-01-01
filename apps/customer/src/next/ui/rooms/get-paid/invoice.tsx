@@ -1,8 +1,8 @@
 /** An invoice for one customer: who it is for, its lines and the day it is due. Beside it, the page that its link opens. */
 import { useRef, useState, type JSX } from 'react';
 import { dayIn, MOST_LINES, readBill, type ReadBill, type TypedLine } from '../../../get-paid/bill.ts';
-import { dayOf, sum } from '../../../get-paid/words.ts';
-import type { Offer } from '../../../plug/rooms/get-paid.ts';
+import { dayOf, sum, thereSays } from '../../../get-paid/words.ts';
+import type { Came, Offer } from '../../../plug/rooms/get-paid.ts';
 import { Meant } from '../../../speech/meant.tsx';
 import { useSpeech } from '../../../speech/speech.ts';
 import { Sum } from '../family.tsx';
@@ -21,12 +21,17 @@ export const LinesOf = ({ lines }: { lines: Lines }): JSX.Element => (
     ))}
   </dl>
 );
-/** Where an invoice stands: paid, or until when it can be. Whether it is late, the clock says, as the service does. */
-export const billSays = ({ paid, dueAt }: Pick<Invoice, 'paid' | 'dueAt'>, now = Date.now()): string =>
-  paid ? 'Paid' : Date.parse(dueAt) <= now ? 'Past due' : `Due ${dayOf(dueAt)}`;
-
+type Billed = Pick<Offer, 'code' | 'got'> & { readonly invoice: Invoice };
+type Arrivals = readonly Pick<Came, 'code' | 'final' | 'stray'>[];
+/** Where an invoice stands: paid, once the network can't take it back, or until when it can be. Whether it is late, the clock says, as the service does. */
+export function billSays({ code, got, invoice: { paid, dueAt } }: Billed, came: Arrivals, now = Date.now()): string {
+  if (!paid) return Date.parse(dueAt) <= now ? 'Past due' : `Due ${dayOf(dueAt)}`;
+  if (got === '0') return 'Refunded';
+  // What came longer ago than this list goes back is final.
+  return thereSays(!came.some((c) => c.code === code && !c.stray && !c.final));
+}
 /** The same for a list, behind the name of whoever it is for. */
-export const billFor = (bill: Invoice): string => `${bill.to} · ${billSays(bill)}`;
+export const billFor = (of: Billed, came: Arrivals): string => `${of.invoice.to} · ${billSays(of, came)}`;
 
 interface Row extends TypedLine {
   readonly id: number;
@@ -111,6 +116,9 @@ export function InvoicePage(): JSX.Element {
                     />
                   </span>
                   <span className="rk-field">
+                    <span className="gr-qty" aria-hidden>
+                      Qty
+                    </span>
                     <input
                       value={r.count}
                       maxLength={4}

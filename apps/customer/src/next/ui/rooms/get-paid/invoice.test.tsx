@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
 import { dayIn, endOf, readBill } from '../../../get-paid/bill.ts';
-import type { GetPaidPart, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
+import type { Came, GetPaidPart, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
 import { Room } from './room.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -24,7 +24,7 @@ it('an invoice comes to exactly what its lines say', () => {
   expect(no).toBeNull();
   expect(bill).toEqual({
     kind: 'invoice',
-    title: 'Design, Hosting, Stickers',
+    title: 'Design + Hosting + Stickers',
     amount: '1200.08',
     to: 'Ana',
     lines: [
@@ -59,7 +59,7 @@ it('no invoice while anything on it is missing or can mean two things', () => {
   expect(endOf('2027-13-01')).toBeNull();
 });
 
-function draw(at: string, offers: Offer[] = []) {
+function draw(at: string, offers: Offer[] = [], came: Came[] = []) {
   const host = document.createElement('div'),
     root = createRoot(host),
     to = vi.fn(),
@@ -71,7 +71,7 @@ function draw(at: string, offers: Offer[] = []) {
       urlOf: () => 'https://pay.example/pay/abc',
       morning: still({
         is: 'known' as const,
-        value: partial<Morning>({ buys: [], offers, came: [], needs: [], short: [], more: 0 }),
+        value: partial<Morning>({ buys: [], offers, came, needs: [], short: [], more: 0 }),
         at: 1,
       }),
       make,
@@ -125,6 +125,7 @@ it('the form makes one invoice, however often it is pressed, and its page opens'
   expect(button('Create invoice')!.disabled).toBe(true);
   await send();
   expect(make).not.toHaveBeenCalled();
+  expect(button('Create invoice')!.textContent).toBe('Create invoice');
   await press('$1,500');
   expect(button('Create invoice for $1,520.10')!.disabled).toBe(false);
   expect(host.textContent).toContain('Invoice for Ana. Due ');
@@ -132,14 +133,14 @@ it('the form makes one invoice, however often it is pressed, and its page opens'
   await send();
   await send();
   expect(make).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ kind: 'invoice', to: 'Ana', title: 'Design, Hosting', amount: '1520.1', lines: expect.any(Array) }),
+    expect.objectContaining({ kind: 'invoice', to: 'Ana', title: 'Design + Hosting', amount: '1520.1', lines: expect.any(Array) }),
   );
   await answer(partial<Offer>({ id: 'o1' }));
   expect(to).toHaveBeenCalledWith('link-o1');
   close();
 });
 
-const offer = (dueAt: string, paid: boolean): Offer =>
+const offer = (dueAt: string, paid: boolean, got = '0'): Offer =>
   partial<Offer>({
     id: 'o1',
     code: 'abc',
@@ -151,7 +152,7 @@ const offer = (dueAt: string, paid: boolean): Offer =>
     group: null,
     state: 'open',
     members: 0,
-    got: '0',
+    got,
     createdAt: '2027-01-02T00:00:00.000Z',
     invoice: { number: 'INV-0001', to: 'Ana', lines: [{ words: 'Design', count: 1, each: '50' }], dueAt, paid },
   });
@@ -160,12 +161,39 @@ it('only an invoice that can still be paid shows its link', () => {
   for (const [dueAt, paid, says, link] of [
     ['2999-01-16T12:00:00.000Z', false, 'Due 16 Jan 2999', true],
     ['2020-01-16T00:00:00.000Z', false, 'Past due', false],
-    ['2020-01-16T00:00:00.000Z', true, 'This invoice is paid.', false],
+    ['2020-01-16T00:00:00.000Z', true, 'The link can’t be paid again.', false],
   ] as const) {
     const { host, button, close } = draw('link-o1', [offer(dueAt, paid)]);
     expect(host.textContent).toContain('Invoice INV-0001 for Ana');
     expect(host.textContent).toContain(says);
     expect(button('Copy link') !== undefined).toBe(link);
+    close();
+  }
+});
+// Catches: goods handed over for money that the network can still take back.
+it('an invoice is called paid only once the network can’t take the money back', () => {
+  const came = (final: boolean, more: Partial<Came> = {}): Came =>
+    partial<Came>({
+      id: 'c1',
+      code: 'abc',
+      from: 'Ana',
+      for: 'Design',
+      amount: '50',
+      back: '0',
+      at: '2027-01-02T00:00:00.000Z',
+      final,
+      stray: false,
+      ...more,
+    });
+  for (const [got, all, says] of [
+    ['50', [came(false)], 'Received'],
+    ['50', [came(true)], 'Paid'],
+    ['50', [came(true), came(false, { id: 'c2', stray: true })], 'Paid'],
+    ['50', [], 'Paid'],
+    ['0', [came(true, { back: '50' })], 'Refunded'],
+  ] as const) {
+    const { host, close } = draw('link-o1', [offer('2999-01-16T12:00:00.000Z', true, got)], [...all]);
+    expect([...host.querySelectorAll('.gr-sum .rk-note')].at(-1)!.textContent).toBe(says);
     close();
   }
 });

@@ -19,7 +19,7 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
     member = o.kind === 'member',
     open = o.state === 'open',
     bill = o.invoice,
-    stands = bill ? billSays(bill) : null,
+    stands = bill ? billSays({ ...o, invoice: bill }, came) : null,
     // A paid one is done: its link takes nobody, so there is nothing left to end.
     change = o.state !== 'ended' && !bill?.paid ? <Change offer={o} /> : null;
   return (
@@ -43,8 +43,8 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
           {bill ? <LinesOf lines={bill.lines} /> : null}
           {o.state === 'ended' ? (
             <p className="rk-note">This link has ended. Nobody can join or pay, and nobody is charged any more.</p>
-          ) : stands === 'Paid' ? (
-            <p className="rk-note">This invoice is paid. Its link can’t be paid again.</p>
+          ) : bill?.paid ? (
+            <p className="rk-note">The link can’t be paid again.</p>
           ) : stands === 'Past due' ? (
             <>
               <p className="rk-note">The due date has passed, so this link can’t be paid any more. Create a new invoice to ask again.</p>

@@ -191,7 +191,7 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
           {sells ? (
             <Box title="Payment links" className={`gr-list${buys.length > 0 ? '' : ' last'}`}>
               {offers.map((o) => (
-                <OfferRow key={o.id} offer={o} press={() => to(`link-${o.id}`)} />
+                <OfferRow key={o.id} offer={o} came={came} press={() => to(`link-${o.id}`)} />
               ))}
               {offers.length < FEW ? (
                 <div className="gr-ideas">
@@ -591,7 +591,7 @@ function Needs({ morning: { needs, short, came, offers } }: { morning: Morning }
     </Box>
   );
 }
-function OfferRow({ offer: o, press }: { offer: Offer; press(): void }): JSX.Element {
+function OfferRow({ offer: o, came, press }: { offer: Offer; came: Morning['came']; press(): void }): JSX.Element {
   const off = o.state !== 'open',
     count =
       o.kind === 'member'
@@ -613,7 +613,7 @@ function OfferRow({ offer: o, press }: { offer: Offer; press(): void }): JSX.Ele
               : o.group?.state === 'trouble'
                 ? 'The group’s bot isn’t working'
                 : bill
-                  ? billFor(bill)
+                  ? billFor({ ...o, invoice: bill }, came)
                   : count}
         </small>
       </span>
