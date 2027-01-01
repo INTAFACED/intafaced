@@ -1,3 +1,8 @@
-await page.getByRole('button',{name:'Indicators and comparisons'}).first().click(); await page.waitForTimeout(1500);
-await t.snap('m-ind-menu');
-return String(await kit.pressable(page)).slice(-600)
+await page.getByRole('textbox',{name:'Find an indicator or a market'}).fill('RSI'); await page.waitForTimeout(1000);
+await page.getByRole('button',{name:/RSI/}).filter({visible:true}).first().click(); await page.waitForTimeout(1500);
+await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
+// hover the last closed 1h candle: the one before the forming candle
+const dot = page.getByText('Last', {exact:true}).first();
+await page.mouse.move(528, 440); await page.waitForTimeout(1200);
+await t.snap('m-chart-rsi');
+return 'ok'
