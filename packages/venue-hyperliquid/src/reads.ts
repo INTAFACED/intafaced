@@ -333,6 +333,9 @@ const TWAP_PIECES = {
   what: 'twap slice fills',
 };
 
+/** External: a claim in dollars names no token (`token: ""`), one in another coin names it. */
+const claimedIn = (delta: Record<string, unknown>): string => str(delta.token, 'rewardsClaim token') || PERP_QUOTE;
+
 export abstract class HyperliquidReads extends HyperliquidCore {
   private madeList: MadeList | null = null;
   private readonly madeHistories = new Map<string, MadeOrderHistory>();
@@ -2411,7 +2414,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           with: does,
           direction: took ? 'out' : 'in',
           place: '',
-          asset: delta.type === 'rewardsClaim' ? String(delta.token || PERP_QUOTE) : str(delta.token, `${String(delta.type)} token`),
+          asset: delta.type === 'rewardsClaim' ? claimedIn(delta) : str(delta.token, `${String(delta.type)} token`),
           amount: listed < ZERO ? sub(ZERO, listed) : listed,
         };
       } else continue;
@@ -2598,7 +2601,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       claims.push({
         claimId: n === 0 ? hash : `${hash}/${n}`,
         builder: b,
-        asset: str(delta.token, 'rewardsClaim token'),
+        asset: claimedIn(delta),
         amount: amt(delta.amount, 'rewardsClaim amount'),
         claimedAt: new Date(int(e.time, 'rewardsClaim time')),
       });
