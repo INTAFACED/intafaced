@@ -1,1 +1,1 @@
-return { t: Object.keys(t), kit: Object.keys(kit) };
+return { user: typeof t.user === 'object' ? Object.keys(t.user) : typeof t.user, testerPw: Object.keys(kit).filter(k=>/pass/i.test(k)) };
