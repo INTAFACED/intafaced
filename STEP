@@ -1,0 +1,3 @@
+await kit.price('SOL', 150);
+console.log(await t.long('SOL', 1500, { stop: 148 }));
+await t.snap('m1-open');
