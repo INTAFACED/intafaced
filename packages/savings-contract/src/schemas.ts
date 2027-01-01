@@ -164,6 +164,19 @@ export const overviewSchema = z.object({
   /** Null: nobody can say right now. That is never the same as nothing. */
   savings: holdingSchema.nullable(),
   rate: rateSchema.nullable(),
+  /**
+   * What one of these dollars trades at. `isOne` false: nothing new goes in, because it trades below $0.99 or above $1.01, or (`price` null) nobody has said
+   * it lately. What is inside comes out and pays all the same. Left out: nobody can see the network right now, or an older service.
+   */
+  dollar: z
+    .object({
+      price: z
+        .string()
+        .regex(/^-?\d+(\.\d{1,8})?$/)
+        .nullable(),
+      isOne: z.boolean(),
+    })
+    .nullish(),
   /** What goes in next, and from when on. `again`: it should have gone in before, and wasn't taken. It never left the wallet. Null: nothing. */
   next: z.object({ amount: sumSchema, from: instantSchema, again: z.boolean() }).nullable(),
   /** The last time something should have gone in, everything that leaves their wallet was turned off. What is inside comes out all the same. */

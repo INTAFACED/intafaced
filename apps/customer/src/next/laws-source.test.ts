@@ -4669,8 +4669,9 @@ live/rooms/savings/index.ts
   =by → elsewhere
   during() → done
 live/rooms/savings/may-sign.ts
-  =at → dollars
   =of → part
+  wrongPlan() contractsFor#0 → dollars
+  wrongStop() contractsFor#0 → dollars
 live/rooms/savings/reading.ts
   .watch → add#0:tell
   .worth → worth
@@ -12733,11 +12734,13 @@ ui/rooms/savings/parts.tsx
 ui/rooms/savings/words.ts
   #% a year. Variable, not g → hundredths·floor | hundredths#0:percent
   =over → sub#0:free | sub#1:keep
+  =s → savings
   =savedCents → add#0:worth
   Wallet balance #. No deposit yet. Only mo → free
   earned() cash#0 → neg#0:of | noBetter#0:of
   nextSays() cash#0 → amount
   nextSays() parse#0 → from
+  trades at $#. No deposits until it is → price
 ui/rooms/shop/arrivals.ts
   () → here ×2 | add#0:id | add#0:receipt
 ui/rooms/shop/book.tsx
@@ -13830,7 +13833,7 @@ ui/rooms/payday/win-row.tsx → 1 | 0
 ui/rooms/savings/laptop.tsx → 1 | 1
 ui/rooms/savings/parts.tsx → 3 | 6
 ui/rooms/savings/phone.tsx → 1 | 1
-ui/rooms/savings/words.ts → 0 | 3
+ui/rooms/savings/words.ts → 0 | 4
 ui/rooms/shop/arrivals.ts → 1 | 0
 ui/rooms/shop/book.tsx → 0 | 2
 ui/rooms/shop/shop.feature.ts → 0 | 1
