@@ -87,9 +87,7 @@ export function useThings(plug: Plug, open: (page: Page) => void, phone: boolean
     if (where) add(where[0], one.id, one.title, where[1], one.now?.() ?? '', one.go, false, one.off ?? null);
   }
   if (followRuns(plug))
-    add('trade', 'follow', FOLLOW_TITLE, 'people', 'See what copying somebody would really have left you.', () =>
-      leave({ room: 'follow' }),
-    );
+    add('trade', 'follow', FOLLOW_TITLE, 'people', 'Estimate returns from copying a trader.', () => leave({ room: 'follow' }));
   if (plug.fromWallet && known(rooms)?.some(({ name }) => name === 'onchain'))
     add(
       'trade',
