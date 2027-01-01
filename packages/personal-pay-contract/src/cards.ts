@@ -31,7 +31,16 @@ const cardSchema = z.object({
   /** Of a shared one: so much of today's is left, by the day of the network. Null: it is for one purchase. */
   left: amountSchema.nullable(),
   purchases: z.array(
-    z.object({ id: idSchema, payee: z.string(), title: z.string(), amount: amountSchema, state: z.enum(SPEND_STATES), at: instantSchema }),
+    z.object({
+      id: idSchema,
+      payee: z.string(),
+      title: z.string(),
+      amount: amountSchema,
+      state: z.enum(SPEND_STATES),
+      at: instantSchema,
+      /** Its owner said yes to this very one, so it took nothing off what the card pays by itself. */
+      approved: z.boolean(),
+    }),
   ),
   createdAt: instantSchema,
 });
