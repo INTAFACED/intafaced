@@ -1,3 +1,6 @@
-const p=await home('phone'); const q=p.page; const out={}; const txt=async()=>(await q.locator('body').innerText());
-for (const r of ['/home','/money','/money/activity','/lab','/follow','/uc/account','/trade/futures']) { await q.goto(new URL(r,page.url()).href); await q.waitForTimeout(4500); await p.snap('p'+r.replace(/\//g,'-')); out[r]=(await txt()).slice(0,1500); }
+const out={}; const txt=async()=>(await page.locator('body').innerText());
+await page.goto(new URL('/trade/futures?layout=pro',page.url()).href); await page.waitForTimeout(6000);
+await page.getByRole('radio',{name:/stop entry/i}).or(page.getByRole('button',{name:/stop entry/i})).or(page.getByRole('tab',{name:/stop entry/i})).first().click({timeout:5000}).catch(e=>out.e1=String(e).slice(0,200)); await page.waitForTimeout(800);
+out.inputs=await page.locator('input:visible,select:visible').evaluateAll(b=>b.map(x=>[x.id,x.getAttribute('aria-label'),x.placeholder,x.labels?.[0]?.innerText].join('/')));
+await t.snap('se-form'); const a=await txt(); out.form=a.slice(a.lastIndexOf('Buy / Long')-60,a.lastIndexOf('Buy / Long')+500);
 return out;
