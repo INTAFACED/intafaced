@@ -448,7 +448,8 @@ export class OwnRuleWatch {
     if (!before) {
       // Counted before this service began. What moved since then shows in the look, however long nobody looked.
       const base = await this.deps.limits.countedDay(key);
-      const goesOn = base !== null && base.asset === limit.asset && base.since === since.getTime() && nothingTraded(base.look, look);
+      const fits = base !== null && base.asset === limit.asset && nothingTraded(base.look, look);
+      const goesOn = fits && base.since === since.getTime();
       this.closed.set(id, {
         since: since.getTime(),
         look,
@@ -459,7 +460,7 @@ export class OwnRuleWatch {
         quietSince: at,
         changed: goesOn && base.look.cash !== look.cash,
         untradedSince: at,
-        base: base?.asset === limit.asset ? base : null,
+        base: fits ? base : null,
         alone: true,
         rests: null,
       });
@@ -481,7 +482,7 @@ export class OwnRuleWatch {
     };
     const loss = lossIn(day.result);
     // No money moved since everything that did was read: this is the sum that a count would give.
-    const exact = still && !day.changed && day.alone && day.base?.since === day.since;
+    const exact = still && !day.changed && day.alone && day.countedAt !== null && day.base?.since === day.since;
     // A price that passed an order is a reason to look. A day is counted for it only if something was traded.
     const count = !same || (inTurn && toCount(day, at)) || (!exact && isNear(loss, most));
     const { rests } = day;
@@ -730,7 +731,8 @@ export class OwnRuleWatch {
     for (let from = 0; taken > 1 && from < mine.length; from += taken) {
       const some = mine.slice(from, from + taken);
       // What the exchange didn't take as one is asked for one by one below. A cancel that is asked twice still cancels once.
-      const answer = some.length > 1 ? await this.cancelTogether(actor, some, signing).catch(() => null) : null;
+      const answer =
+        some.length > 1 ? await this.cancelTogether(actor, { owner: key.owner, going: some }, signing).catch(() => null) : null;
       if (answer?.outcome.definite && answer.outcome.accepted) for (const one of some) gone.add(one.clientOrderKey);
     }
     for (const one of mine.filter(({ clientOrderKey }) => !gone.has(clientOrderKey))) {
@@ -831,7 +833,7 @@ export class OwnRuleWatch {
   /** All of them in one action, so that somebody's twentieth order waits no longer than their first. Null: this was tried already. */
   private async cancelTogether(
     actor: Principal,
-    going: readonly Going[],
+    { owner, going }: { readonly owner: string; readonly going: readonly Going[] },
     { signer, key }: NonNullable<Awaited<ReturnType<ServerAgentKeys['signingKeyFor']>>>,
   ): Promise<SubmitAnswer | null> {
     const { door } = this.deps;
@@ -845,7 +847,7 @@ export class OwnRuleWatch {
     const { actionKey, prepared } = await door.prepare(
       actor,
       {
-        owner: going[0]!.owner,
+        owner,
         actionKey: businessKey,
         signer: { role: 'agent', address: key.agentAddress },
         intent: { kind: 'cancel_orders', orders },

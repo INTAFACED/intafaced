@@ -325,6 +325,19 @@ describe('a limit for the day with a hundred desks closed', () => {
     expect(p!.cancelledAt).toHaveLength(1);
   });
 
+  // Catches: what a trade lost days ago, taken for today's loss, because it grew while the service stood still and the kept day no longer fits.
+  it('counts the day whole where the holding changed while the service stood still', async () => {
+    const w = crowd(1);
+    const [p] = w.people;
+    await w.run(20 * MINUTE);
+    w.price('49950');
+    w.fillsBid(p!);
+    p!.entry = a('51100');
+    w.restart();
+    await w.run(20 * MINUTE);
+    expect(p).toMatchObject({ reachedAt: null, cancelledAt: [] });
+  });
+
   // Catches: money that left for the wallet, taken for a loss. A reached limit stands for the rest of the day, so this one can't be taken back.
   it('never takes a withdrawal for a loss', async () => {
     const w = crowd(1);
