@@ -1,0 +1,24 @@
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
+const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
+await form.waitFor();
+const unit = form.getByRole('combobox', { name: 'Size in', exact: true });
+if ((await unit.textContent()) !== 'Loss') {
+  await unit.click();
+  await form.getByRole('listbox', { name: 'Size in', exact: true }).locator('[role=option][data-unit="loss"]').click();
+}
+const details = form.locator('button.lossDetails');
+if ((await details.getAttribute('aria-expanded')) !== 'true') await details.click();
+const read = () => form.locator('[data-size-chips]').evaluate((c) => c.previousElementSibling.textContent + ' | ' + [...c.querySelectorAll('button')].map((b) => b.textContent).join(' | '));
+await page.waitForTimeout(3000);
+print('loss: ' + (await read()));
+await t.snap('ticket-loss-details');
+await form.locator('[data-size-chips] button').nth(1).click();
+print('pressed the second, field: ' + (await form.locator('.field:has(.unitNow) input').inputValue()));
+await unit.click();
+const risk = form.getByRole('listbox', { name: 'Size in', exact: true }).locator('[role=option][data-unit="risk"]');
+if (await risk.count()) { await risk.click(); print('risk $: ' + (await read())); }
+const phone = await home('phone');
+await phone.page.goto('https://app.local-test.invalid/coin/BTC');
+const p = phone.page.getByRole('button', { name: /^(Buy|Long)/ }).first(); await p.waitFor(); await p.click();
+await phone.page.waitForTimeout(2000);
+await phone.snap('phone-order');
