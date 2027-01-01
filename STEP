@@ -1,3 +1,1 @@
-const pg = p.page; const outs = pg.getByRole('button', { name: /Sign out$/ }); print('buttons ' + await outs.count() + ': ' + (await pg.evaluate(() => [...document.querySelectorAll('button')].filter((b) => /^Sign out$/.test(b.innerText)).map((b) => b.parentElement.innerText.replace(/\n/g, ' ')))).join(' / '));
-await pg.evaluate(() => [...document.querySelectorAll('button')].filter((b) => /^Sign out$/.test(b.innerText) && /this one/.test(b.parentElement.parentElement.innerText))[0]?.click()); await pg.waitForTimeout(5000);
-print('phone now: ' + pg.url() + ' ' + (await pg.evaluate(() => document.body.innerText)).replace(/\n+/g, ' | ').slice(0, 200) + ' push=' + await pg.evaluate(() => sessionStorage.getItem('walk-push')));
+console.log(1)
