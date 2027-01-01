@@ -1,3 +1,3 @@
-await page.getByRole('tab',{name:'Follows the price'}).click(); await t.draws(60); await page.waitForTimeout(2000);
-await t.snap('b13-follows-tab');
-return [await kit.squash(page.locator('body')).then(s=>s.slice(0,100)), JSON.stringify(await kit.pressable(page)).slice(0,900)]
+const el = page.getByText(/Until now/).first();
+const d = await el.evaluate(e=>{const p=e.parentElement; return {text:p.textContent, cw:p.clientWidth, sw:p.scrollWidth, over:getComputedStyle(p).overflow, ws:getComputedStyle(p).whiteSpace}});
+return JSON.stringify(d)
