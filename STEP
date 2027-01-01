@@ -1,0 +1,10 @@
+const B = (name) => page.getByRole('button', { name, disabled: false }).filter({ visible: true }).last();
+await page.goto(`${kit.PUBLIC}/coin/BTC`); await kit.settlePage(page);
+await page.getByRole('navigation', { name: 'What you can do' }).getByRole('button', { name: 'Buy', exact: true }).click();
+await page.getByRole('textbox', { name: /^You pay/ }).fill('3000');
+await B(/^Review\b/).click();
+await B(/^Hold to buy/).click({ delay: 1300 });
+await page.getByRole('heading', { name: /^Bought\b/ }).waitFor({ timeout: 30000 });
+await page.goto(`${kit.PUBLIC}/borrow`); await kit.settlePage(page);
+print(page.url(), await kit.squash(page.locator('body')).then((x) => x.slice(0, 900)));
+print(await t.snap('borrow'));
