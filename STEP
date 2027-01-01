@@ -1,1 +1,1 @@
-t = await home('phone'); await page.goto(new URL('/manual', page.url()).href); await page.waitForSelector('.manual h1'); await t.snap('p-index'); return JSON.stringify(await page.evaluate(() => [innerWidth, innerHeight, document.querySelectorAll('.mn-alone a[href^="/manual/"]').length]));
+t = await home('phone'); return Object.keys(t).join(' ') + ' | ' + typeof t.page + ' ' + typeof t.goto + ' ' + JSON.stringify(t.viewportSize?.() ?? t.page?.viewportSize?.());
