@@ -18,9 +18,9 @@ export const waysOf = (plug: Plug): readonly Way[] => known(plug.money?.ways.rea
 /** Out of trading into the wallet is a withdrawal, on every screen and in every word. Everything else between two places is a move. */
 export const isOut = (d: { readonly from: Where; readonly to: Where | string }): boolean => d.from === 'trading' && d.to === 'wallet';
 
-/** Whether a withdrawal can go straight to an address as well: then whoever withdraws is asked which of the two it is. */
-export const outToAddress = (plug: Plug, d: { readonly from: Where; readonly to: Where }): boolean =>
-  isOut(d) && waysOf(plug).some((w) => w.from === 'trading' && w.to === 'somebody' && !w.off?.closed);
+/** Whether what leaves trading can go straight to an address as well: then whoever takes it out is asked where it goes. */
+export const outToAddress = (plug: Plug, from: Where): boolean =>
+  from === 'trading' && waysOf(plug).some((w) => w.from === 'trading' && w.to === 'somebody' && !w.off?.closed);
 /** The coin in the wallet that its network takes its fees in. It can lie there without anybody having bought it, so a page says what it is for. */
 export const isFeeCoin = (plug: Plug, asset: string): boolean =>
   waysOf(plug).some((w) => w.from === 'wallet' && w.to === 'somebody' && w.asset === asset && w.fee === null && !w.weSend);

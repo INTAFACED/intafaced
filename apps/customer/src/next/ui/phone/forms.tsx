@@ -2554,7 +2554,7 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
     ready = !!draft && bad?.weight !== 'stops',
     safeOn = oneLineOn() && Boolean(plug.safeMoney),
     /** Both ways out stand here: the other one is found by whoever presses Withdraw. */
-    both = outToAddress(plug, { from, to });
+    both = outToAddress(plug, from);
   useKnown(safeOn ? plug.safeMoney?.status : undefined);
   const safeDip = safeOn && draft && ready ? plug.safeMoney!.checkMove(draft) : null;
   const isDip = safeDip?.is === 'dip' && safeDip.line !== null;
@@ -2576,7 +2576,7 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
       <div className="sh-body">
         <Top
           face={<Sign of="between" />}
-          name={both ? 'Withdraw' : to === 'wallet' ? 'Withdraw to your wallet' : `Move to ${PLACE[to]}`}
+          name={both && to === 'wallet' ? 'Withdraw' : to === 'wallet' ? 'Withdraw to your wallet' : `Move to ${PLACE[to]}`}
           sub={`From ${PLACE[from]}`}
         />
         {ends.length > 2 || both

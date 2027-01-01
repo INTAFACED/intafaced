@@ -554,12 +554,14 @@ export function Form({
   );
 }
 /** The two ends of a withdrawal, in words: nobody has to know that an address is found somewhere else. */
-const Out = ({ on, set }: { on: 'wallet' | 'address'; set: Set }): JSX.Element => (
+const Out = ({ on, set }: { on: Where | 'address'; set: Set }): JSX.Element => (
   <>
     <button
       type="button"
       role="radio"
       aria-checked={on === 'wallet'}
+      aria-label={NAME.wallet}
+      title={NAME.wallet}
       onClick={() => {
         if (on === 'wallet') return;
         set({ mode: 'move', from: 'trading', to: 'wallet', outside: false, who: null, ...leaves() });
@@ -567,14 +569,14 @@ const Out = ({ on, set }: { on: 'wallet' | 'address'; set: Set }): JSX.Element =
       }}
     >
       <Sign of={SIGN.wallet} />
-      <b>{NAME.wallet}</b>
+      {on === 'spending' ? null : <b>{NAME.wallet}</b>}
     </button>
     <button
       type="button"
       role="radio"
       aria-checked={on === 'address'}
       onClick={() => {
-        if (on === 'wallet') set({ mode: 'send', outside: true, who: null, note: '', asset: 'USDC', ...leaves('trading') });
+        if (on !== 'address') set({ mode: 'send', outside: true, who: null, note: '', asset: 'USDC', ...leaves('trading') });
       }}
     >
       <Sign of="out" />
@@ -597,7 +599,7 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
     m = useMarket(v?.risk?.market),
     frozen = useFrozen(plug),
     safeOn = oneLineOn() && Boolean(plug.safeMoney),
-    both = outToAddress(plug, t);
+    both = outToAddress(plug, t.from);
   useKnown(safeOn ? plug.safeMoney?.status : undefined);
   const safeDip = safeOn && d && ok ? plug.safeMoney!.checkMove(d) : null;
   const end = (side: 'from' | 'to'): JSX.Element => {
@@ -609,7 +611,7 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
       <div className="m-end">
         <span className="m-side">{side === 'from' ? 'From' : 'To'}</span>
         <div className="m-pick" role="radiogroup" aria-label={side === 'from' ? 'From' : 'To'}>
-          {side === 'to' && both ? <Out on="wallet" set={set} /> : null}
+          {side === 'to' && both ? <Out on={t.to} set={set} /> : null}
           {placesOf(plug)
             .filter((x) => side === 'from' || !both || x === 'spending')
             .map((x) => (
