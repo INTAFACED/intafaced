@@ -706,6 +706,8 @@ const SIGNED_CANCELS_READ = 1_000;
 const SEND_CLAIM_MS = 30_000;
 const ORDER_KEYS_PAGE = 500;
 const EXITS_SETTLE_MS = 60_000;
+/** An open tab, or a schedule of ours, can ask for an order again this long after the machine came back without the record of it. */
+const AFTER_COMEBACK_MS = 30 * 24 * 60 * 60_000;
 const NONCE_WINDOW_MARGIN_MS = 10 * 60 * 1000;
 const LANDS_WITHIN_MS: Readonly<Record<VenueSigner['role'], number>> = { agent: 60_000, owner: 5 * 60_000 };
 /**
@@ -945,6 +947,8 @@ export interface UserVenueDoorDeps {
   readonly pqAccounts?: Pick<VenueWalletConnectionGate, 'ownPqAccount'>;
   /** `TRADE_STRATEGY_RUNS`. Only then a person has practice accounts beside their own. */
   readonly strategyRuns?: boolean;
+  /** `TRADE_CAME_BACK_AT`: when this database was brought back from its backup, which knows nothing of the last orders before the loss. */
+  readonly cameBackAt?: Date | null;
   readonly guards?: ActionGuards;
   /** What a leader's desk has of our fee. Absent: the switch is off (`TRADE_PARTNER_DESK_URL`), and every fee is ours alone. */
   readonly leaderParts?: Pick<LeaderParts, 'of'>;
@@ -5069,6 +5073,17 @@ export class UserVenueDoor {
       if (stopped) return { actionKey: key, outcome: stopped, readBack: readBackOf(signed.prepared, stopped) };
     }
     const p = signed.prepared;
+    const earlier = await this.sentBeforeComeback(signed);
+    if (earlier === 'venue_down' || earlier === 'exits_settling') {
+      const reason = earlier === 'venue_down' ? 'connection_lost' : 'already_submitted';
+      const outcome: VenueSubmitOutcome = row.lastOutcome ?? { definite: false, reason };
+      return { actionKey: key, outcome, readBack: readBackOf(p, outcome) };
+    }
+    if (earlier) {
+      const recorded = await this.deps.store.recordOutcome(principal.userId, key, earlier, this.deps.now(), claim.until);
+      if (recorded.claimCleared === true) claim.cleared = true;
+      return { actionKey: key, outcome: recorded.outcome, readBack: readBackOf(p, recorded.outcome) };
+    }
     if (row.signature && p.intent.kind === 'place_order' && p.venueClientOrderId) {
       const read = await this.orderState(principal.userId, signed);
       if (read.state === 'accepted') {
@@ -5181,6 +5196,49 @@ export class UserVenueDoor {
     const recorded = await this.deps.store.recordOutcome(principal.userId, key, answered, this.deps.now(), claim.until);
     if (recorded.claimCleared === true) claim.cleared = true;
     return { actionKey: key, outcome: recorded.outcome, readBack: readBackOf(p, recorded.outcome) };
+  }
+
+  /**
+   * A database that came back from its backup has forgotten the last orders before the loss, and an order it doesn't know would go out as a
+   * new one. So for a while the exchange is asked for its name first. Null: it isn't there, or this database never came back.
+   */
+  private async sentBeforeComeback(row: StoredVenueAction): Promise<VenueSubmitOutcome | 'venue_down' | 'exits_settling' | null> {
+    const { intent, venueId, account } = row.prepared;
+    const back = this.deps.cameBackAt;
+    if (!back || this.deps.now().getTime() - back.getTime() > AFTER_COMEBACK_MS) return null;
+    if (intent.kind === 'replace_order') return this.replacementOnVenue(venueId, account, intent);
+    if (intent.kind !== 'place_order' && intent.kind !== 'place_orders') return null;
+    const orders = intent.kind === 'place_order' ? [intent] : intent.orders;
+    const entry = intent.kind === 'place_orders' ? entryWithExitsOf(intent.orders) : null;
+    let reads: AsOf<UserVenueOrder | null>[];
+    try {
+      const venue = await this.venue();
+      reads = await Promise.all(
+        (entry ? [entry.entry] : orders).map((one) => venue.orderByClientId(account, venueClientOrderId(venueId, one.clientOrderKey))),
+      );
+    } catch (err) {
+      if (err instanceof VenueRefusalError && err.refusal.code === 'venue_down') return 'venue_down';
+      throw err;
+    }
+    if (reads.every((read) => read.value === null)) return null;
+    if (entry) return (await this.entryAndExitsOnVenue(row, entry)) ?? 'venue_down';
+    const legs = reads.map(({ value, asOf }) =>
+      value
+        ? ({ definite: true, accepted: true, venueRef: value.venueOrderId, order: value, asOf } as const)
+        : ({
+            definite: true,
+            accepted: false,
+            refusal: {
+              venueId,
+              code: 'never_sent',
+              detail: 'others of these orders are at the exchange already, so this one was not sent',
+            },
+            asOf,
+          } as const),
+    );
+    const [first] = legs;
+    if (!first || intent.kind === 'place_order') return first ?? null;
+    return { definite: true, accepted: true, venueRef: null, order: null, legs, asOf: first.asOf };
   }
 
   private async replacementOnVenue(

@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { sql } from './bad-day.mjs';
-import { Person } from './person.mjs';
+import { MARKET, Person } from './person.mjs';
 import { phones } from './phone.mjs';
 import { OUTSIDE as KEPT, SITE } from './settings.mjs';
 import { ROOT, compose, onHost, pause, run, services } from './stack.mjs';
@@ -16,6 +16,13 @@ const seconds = (ms) => `${(ms / 1000).toFixed(0)} s`;
 export async function alarms({ note, fail, founders }) {
   const { phone, heard, close } = await phones();
   const second = await new Person('second-person').signUp();
+  // Their trade gives the ledger its first lines, our fee, so that one can be wrong later.
+  await second.openWallet();
+  const { asks } = (await second.must('GET', `/api/v1/venue/public-book?symbol=${MARKET}`)).value;
+  await second.order({ side: 'buy', amount: '0.001', price: String(Math.round(Number(asks[0].price) * 1.03)) });
+  const lines = () => Number(sql('SELECT count(*) FROM ledger.ledger_entries')[0][0]);
+  for (let tries = 0; tries < 60 && lines() === 0; tries += 1) await pause(1_000);
+  if (lines() === 0) fail('a trade was made and the ledger has no line of it');
   const [[secondId]] = sql(`SELECT id FROM identity.users WHERE email = '${second.email}'`);
   for (const [name, user] of [...founders.map(({ userId }, i) => [`founder ${i + 1}`, userId]), ['the second person', secondId]]) {
     const yes = phone(name);

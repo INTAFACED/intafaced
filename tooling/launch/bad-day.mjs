@@ -275,8 +275,9 @@ async function lost({ note, fail, people, told }) {
       `the machine was lost and a new one stood ${took} s later, back at ${to} UTC: all ${after.orders} orders and every cent of them as they were then, the ledger's chain whole (${after.posts} posts), and a person signs in and sees their orders`,
     );
 
-  // What came after that minute is still at the exchange. The person we have forgotten signs up again with the same wallet.
-  const same = Object.assign(new Person('latecomer-again'), { key: late.key, wallet: late.wallet, owner: late.owner, desk: late.desk });
+  // What came after that minute is still at the exchange. The person we have forgotten signs up again with the same wallet; their desk makes
+  // itself a new key, as the exchange knows the old one and we don't.
+  const same = Object.assign(new Person('latecomer-again'), { key: late.key, wallet: late.wallet, owner: late.owner });
   await same.signUp();
   await same.openWallet('1');
   const seen = await same.must('GET', `/api/v1/venue/orders/history?owner=${same.owner}`);

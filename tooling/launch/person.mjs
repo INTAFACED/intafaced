@@ -46,8 +46,12 @@ export async function post(to, seen = 0) {
 }
 
 // "Being sent now" is no answer either: the app asks again then, and so does this person.
+// Stopped orders are an answer: nothing was sent, and asking again changes nothing.
 const uncertain = ({ status, body }) =>
-  status === 0 || status >= 500 || body?.outcome?.definite === false || body?.intafacedCode === 'idempotency.in_progress';
+  (body?.intafacedCode !== 'trade.new_orders_stopped' && status >= 500) ||
+  status === 0 ||
+  body?.outcome?.definite === false ||
+  body?.intafacedCode === 'idempotency.in_progress';
 
 export class Person {
   constructor(name) {

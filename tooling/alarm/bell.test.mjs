@@ -48,6 +48,21 @@ test('a ring that reached no phone is tried again at the next look', () => {
   assert.deepEqual(rings, [[40_000, 'alarm', 'founders']]);
 });
 
+test('no founder has a phone that takes it: the second person is asked all the same', () => {
+  const { rings } = play(ASK_SECOND_MS + 60_000, () => wrong, { heard: (t) => t >= 20_000 + ASK_SECOND_MS });
+  assert.deepEqual(rings[0], [20_000 + ASK_SECOND_MS, 'alarm', 'everybody']);
+});
+
+test('somebody is on one service: another one that falls rings at once, and a hitch of it does not', () => {
+  const down = (...parts) => [{ ...wrong[0], parts }];
+  const first = play(60_000, () => down('a'));
+  const book = answer(first.book, 'x', 'me', 60_000);
+  const hitch = play(300_000, (t) => (t < 75_000 ? down('a', 'b') : down('a')), { book, from: 65_000 });
+  assert.deepEqual(hitch.rings, []);
+  const fell = play(120_000, () => down('a', 'b'), { book, from: 65_000 });
+  assert.deepEqual(fell.rings, [[85_000, 'alarm', 'founders']]);
+});
+
 test('what comes and goes stays one alarm, and the end is said once', () => {
   const { rings } = play(400_000, (t) => (t < 100_000 && t % 30_000 !== 0 ? wrong : t < 100_000 ? [] : []));
   assert.equal(rings.filter(([, kind]) => kind === 'alarm').length, 1);

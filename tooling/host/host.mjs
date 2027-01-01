@@ -262,6 +262,10 @@ async function back() {
   const sealed = get({ ...storeOf(sheet), ca }, `${as}/${LATEST}`);
   unpack(ROOT, unseal(sealed, sheet.RECOVERY_CODE));
   const { commit } = host();
+  // The last orders before the loss are at the exchange, and the database that comes back doesn't know them.
+  const trade = join(ROOT, '.env.d', 'svc-trade.env');
+  const kept = readFileSync(trade, 'utf8').replace(/^TRADE_CAME_BACK_AT=.*\n?/gm, '');
+  writeFileSync(trade, `${kept.trimEnd()}\nTRADE_CAME_BACK_AT=${new Date().toISOString()}\n`, { mode: 0o600 });
   say(`the settings of the lost machine are here again; it ran ${commit.slice(0, 12)}`);
   if (git('rev-parse', 'HEAD') !== commit) {
     git('fetch', '-q', 'origin', commit);

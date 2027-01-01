@@ -42,16 +42,18 @@ export async function appDown(targets) {
       cause: `No answer from ${down.join(', ')}. Stops that lie at the exchange go on working without us.`,
       step: `On the machine: ${LOOK}. Docker restarts what crashed; what comes back and falls again says why in docker compose logs.`,
       after: 20_000,
+      parts: down,
     },
   ];
 }
 
+const NOT_AWAY = /(?:user_venue_off|not_offered|unknown_market)$/;
 /** Asked of our own trading service, because its way to the exchange is the one that counts. */
 export async function exchangeAway(tradeUrl, symbol) {
   const { status, text } = await answers(`${tradeUrl}/api/v1/venue/public-book?symbol=${encodeURIComponent(symbol)}`);
-  // No answer at all is svc-trade being down, which is another alarm.
-  if (status === 200 || status === 0) return [];
   const code = /"(?:code|intafacedCode)":"([a-z_.]{3,60})"/.exec(text)?.[1] ?? `status ${status}`;
+  // No answer at all is svc-trade being down, which is another alarm. No exchange set, or this market not offered, is nobody's night.
+  if ([200, 0, 400, 404].includes(status) || NOT_AWAY.test(code)) return [];
   return [
     {
       id: 'exchange-away',

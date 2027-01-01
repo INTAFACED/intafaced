@@ -14,7 +14,8 @@ export const STILL_MS = 60 * MINUTE;
 export const OVER_MS = MINUTE;
 
 /**
- * `wrong`: `{ id, title, cause, step, after }`, `after` being how long it has to last before anybody is woken. `book` is what was kept:
+ * `wrong`: `{ id, title, cause, step, after, parts }`, `after` being how long it has to last before anybody is woken, and `parts` what it is
+ * made of, if it has several: whoever answered for one of them has not answered for the next. `book` is what was kept:
  * one entry for each alarm that is on. Gives `{ book, rings }`; each ring is `{ id, people: 'founders' | 'everybody', kind, ... }`.
  */
 export function tick(book, wrong, now) {
@@ -22,23 +23,25 @@ export function tick(book, wrong, now) {
   const rings = [];
   for (const one of wrong) {
     const kept = { since: now, rangAt: null, rang: 0, tries: 0, answered: null, ...book[one.id], ...one, seenAt: now };
-    next[one.id] = kept;
+    const partSince = Object.fromEntries((one.parts ?? []).map((part) => [part, book[one.id]?.partSince?.[part] ?? now]));
+    next[one.id] = Object.assign(kept, { partSince });
     if (now - kept.since < (one.after ?? 0)) continue;
     const quiet = kept.rangAt === null ? Infinity : now - kept.rangAt;
     const age = now - (kept.firstRangAt ?? now);
+    const more = (one.parts ?? []).some((part) => !kept.answered?.parts?.includes(part) && now - partSince[part] >= (one.after ?? 0));
     const due = kept.answered
-      ? now - kept.answered.at >= STILL_MS
+      ? more || now - kept.answered.at >= STILL_MS
       : quiet >= (age >= SLOWER_MS ? SLOWLY_MS : AGAIN_MS) || (age >= ASK_SECOND_MS && !kept.secondAsked);
     if (!due) continue;
     const second = !kept.answered && age >= ASK_SECOND_MS;
     rings.push({ ...one, kind: 'alarm', people: second ? 'everybody' : 'founders', since: kept.since, again: kept.rang });
-    // Somebody took it an hour ago and it is still there: it starts anew, and has to be answered anew.
+    // Somebody took it an hour ago and it is still there, or more has broken since: it starts anew, and has to be answered anew.
     next[one.id] = {
       ...kept,
       rangAt: now,
       rang: kept.rang + 1,
       secondAsked: second || kept.secondAsked === true,
-      ...(kept.answered || kept.rangAt === null ? { answered: null, firstRangAt: now, secondAsked: false } : {}),
+      ...(kept.answered || !kept.firstRangAt ? { answered: null, firstRangAt: now, secondAsked: false } : {}),
     };
   }
   for (const [id, kept] of Object.entries(book)) {
@@ -57,13 +60,11 @@ export function tick(book, wrong, now) {
   return { book: next, rings };
 }
 
-/** A ring that reached no phone at all counts as not rung: the next look tries again. */
+/** A ring that reached no phone at all counts as not rung: the next look tries again. The ten minutes until the second person run on. */
 export function unheard(book, id, before) {
-  return book[id]
-    ? { ...book, [id]: { ...book[id], rangAt: before?.rangAt ?? null, rang: before?.rang ?? 0, firstRangAt: before?.firstRangAt } }
-    : book;
+  return book[id] ? { ...book, [id]: { ...book[id], rangAt: before?.rangAt ?? null, rang: before?.rang ?? 0 } } : book;
 }
 
 export function answer(book, id, who, now) {
-  return book[id] ? { ...book, [id]: { ...book[id], answered: { who, at: now } } } : book;
+  return book[id] ? { ...book, [id]: { ...book[id], answered: { who, at: now, parts: Object.keys(book[id].partSince ?? {}) } } } : book;
 }
