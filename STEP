@@ -1,8 +1,5 @@
-await page.getByText('Follow a trader').first().click();
+await page.getByRole('button', { name: /^Follow a trader/ }).click();
 await page.waitForTimeout(4000);
 await t.snap('03-follow');
 const a = (await page.locator('body').innerText()).slice(0,2500);
-const ph = await home('phone');
-await page.waitForTimeout(1000);
-await ph.snap('04-phone-home');
 return a;
