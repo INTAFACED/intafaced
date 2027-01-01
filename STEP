@@ -1,4 +1,4 @@
-t = await open('phone'); page = t.page; await page.reload(); await page.waitForTimeout(7000);
+t = await open('phone'); page = t.page; await page.getByRole('button', { name: 'Close this page' }).first().click(); await page.waitForTimeout(2500);
 await page.getByRole('tab', { name: 'Activity', exact: true }).click(); await page.waitForTimeout(4000); await t.snap('g1-activity');
 await page.getByRole('tab', { name: 'Money', exact: true }).click(); await page.waitForTimeout(3000); await t.snap('g2-money');
 await page.getByRole('button', { name: /^Pay( somebody)?$/ }).first().click(); await page.waitForTimeout(2000);
