@@ -1,2 +1,3 @@
-const d = page.locator('.fo-side'); print((await d.innerText()).slice(0,1500));
-const b = page.locator('.fo-side button'); print(await b.allInnerTexts());
+await page.getByRole('button',{name:/^0x5fc0/}).click();
+for (let i=0;i<16;i++){ await page.waitForTimeout(5000); if (await page.getByRole('button',{name:'Copy trader'}).count()) break; }
+await t.snap('trader'); print((await page.locator('.fo-hero').innerText()).slice(0,1200));
