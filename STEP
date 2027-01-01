@@ -1,22 +1,41 @@
 R.print = print; await t.draws(30);
 const size = () => R.form().locator('[data-label="Size"] input');
+const f = (n) => R.form().locator(`[data-label="${n}"] input`);
+const b = (n) => R.form().getByRole('button', { name: n, exact: true });
 const settle = (ms = 2500) => page.waitForTimeout(ms);
-print(await t.long('BTC', 600, { stop: 58800 })); await R.away();
-await R.desk('BTC');
-await R.do('J03', async () => { await R.key('Shift+H'); await R.confirm(); await settle(); return R.words + ' | ' + (await t.book()); });
-print(await t.long('ETH', 300, { stop: 2940 })); await R.away();
-await R.desk('ETH');
-await R.do('J12', async () => { await R.key('Shift+R'); await R.confirm(); await settle(); return R.words + ' | ' + (await t.book()); });
-await R.do('J02', async () => { await R.key('Shift+F'); await R.confirm(); await settle(3500); return R.words + ' | ' + (await t.book()); });
-await R.desk('BTC');
-await R.do('J01', async () => { await R.fill(size(), '30', 'Size'); await R.key('Enter', 'Review'); await R.confirm(); await settle(); return R.words + ' | ' + (await t.book()); });
-await t.snap('j01');
+// J14 needs an open isolated SOL trade
 await R.desk('SOL');
-await R.do('J13', async () => {
-  await R.click(page.getByRole('button', { name: 'Margin mode and leverage' }).first(), 'open');
-  const d = page.getByRole('dialog', { name: 'Margin mode and leverage' });
-  await R.click(d.getByRole('button', { name: 'Isolated' }), 'Isolated');
-  await R.click(d.getByRole('button', { name: '5×', exact: true }), '5x');
-  await R.click(d.getByRole('button', { name: 'Apply now' }), 'Apply now');
+await size().fill('60'); await page.keyboard.press('Enter'); await R.begin('x'); await R.ready(); await page.keyboard.press('Enter'); await settle(3500); await R.away();
+print(await t.book());
+await R.do('J14', async () => {
+  await R.click(page.getByRole('button', { name: 'Edit SOL margin' }), 'margin cell');
+  await page.locator('.marginEdit input').waitFor(); await R.type('2'); await R.key('Enter', 'Review');
   await R.confirm(); await settle(); return R.words;
 });
+await R.desk('ETH');
+await R.do('J09', async () => {
+  await R.click(b('limit'), 'Limit'); 
+  const price = await f('Limit price').inputValue();
+  await R.fill(size(), '30', 'Size');
+  await R.click(R.form().getByRole('checkbox', { name: 'Post only' }), 'Post only');
+  await R.key('Enter', 'Review'); await R.confirm(); await settle(); return `filled-in price ${price} | ` + R.words + ' | ' + (await t.book());
+});
+await t.snap('j09');
+await R.desk('BTC');
+await R.do('J10', async () => {
+  await R.click(b('limit'), 'Limit');
+  await R.click(b('+ Ladder'), 'Ladder');
+  await page.waitForTimeout(150);
+  await R.type('120', 'Size');
+  await t.snap('ladder');
+  const n = R.form().getByRole('combobox', { name: 'Orders', exact: true });
+  const has = await n.inputValue();
+  await R.key('Enter', 'Review'); await R.confirm(); await settle(5000); return `orders ${has} | ` + R.words + ' | ' + (await t.book());
+});
+await t.snap('j10');
+await R.do('J16', async () => {
+  await R.click(page.getByRole('tab', { name: /^Open orders/ }).first(), 'Open orders');
+  await R.click(page.getByRole('button', { name: 'Cancel all', exact: true }), 'Cancel all');
+  await R.confirm(); await settle(4000); return R.words + ' | ' + (await t.book());
+});
+await t.snap('j16');
