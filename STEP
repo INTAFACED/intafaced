@@ -1,6 +1,5 @@
-const main = async () => (await page.locator('body').innerText()).split('Back to the till').pop();
-await page.getByRole('button', { name: 'English' }).click(); await page.waitForTimeout(3000);
-print((await main()).slice(0, 900));
-await t.snap('en-bring');
-await page.getByRole('button', { name: 'Español' }).click(); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).split('Volver a la caja').pop().slice(0, 500));
+const m = await open('phone'); const p = m.page;
+await p.goto('https://app.local-test.invalid/my/till/supplier'); await p.waitForTimeout(8000);
+print((await p.locator('body').innerText()).slice(0, 600));
+print(JSON.stringify(await kit.pressable(p)).slice(0, 700));
+await m.snap('es-supplier');
