@@ -1,5 +1,0 @@
-const p = await home('phone'); const pg = p.page;
-const words = async (name) => { const s = await pg.evaluate(() => { const out=[]; const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT); while(w.nextNode()){const x=w.currentNode.textContent.trim(); const e=w.currentNode.parentElement; if(/Spending|partner bank/i.test(x) && e && e.getClientRects().length) out.push(x.slice(0,140));} return out; }); print(name, JSON.stringify(s)); };
-for (const r of ['/', '/money', '/my/pay', '/my/card', '/my/pay-yourself', '/my/get-paid', '/my/limits', '/activity']) {
-  try { await pg.goto(new URL(r, pg.url()).href); await pg.waitForTimeout(3000); await p.snap('p' + r.replace(/\W+/g, '-')); await words('phone ' + pg.url().replace(/^https?:..[^/]+/, '')); } catch (e) { print(r, String(e).slice(0, 200)); }
-}
