@@ -1,1 +1,1 @@
-print((await sq(page, 900))); await page.goto('https://record.local-test.invalid/#9126f2ed-27b0-4114-b2dd-afaf991c6de9'); await kit.wait(1000); await page.evaluate(() => { location.hash = ''; }); await page.reload(); await kit.wait(2500); const b = page.getByRole('textbox', { name: 'A Hyperliquid address' }); await b.fill('0x0302174c7c254ebf40dc3ea393ccee6df785feaa'); await press(page, 'Make the record'); await kit.wait(6000); globalThis.recUrl = page.url(); print('GO', recUrl, (await sq(page, 500)));
+print(1)
