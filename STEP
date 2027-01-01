@@ -1,3 +1,5 @@
-await page.getByRole('button',{name:/^Bitcoin ?BTC/}).first().click(); await page.waitForTimeout(5000);
-await t.snap('buy');
-const body=(await page.locator('body').innerText()).replace(/\n+/g,' · '); const i=body.search(/Bitcoin/); print(page.url(), body.slice(0,2200));
+const d = page.getByRole('dialog',{name:'Buy BTC'});
+await d.getByRole('textbox',{name:/You pay/}).fill('50'); await page.waitForTimeout(5000);
+print((await d.innerText()).replace(/\n+/g,' · ').slice(0,1500));
+print(await d.locator('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\n/g,' ')+(b.disabled?' (off)':'')).join(' | ')));
+await t.snap('buy-50');
