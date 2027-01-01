@@ -1,7 +1,7 @@
 // People who just traded on a few markets, and among them those who open a few trades an hour and not hundreds.
 const post = async (b) => { const r = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }); return r.ok ? r.json() : null; };
 globalThis.seenU ??= new Map(); globalThis.judged0 ??= new Map();
-for (const coin of ['BTC','ETH','SOL','HYPE','XRP','DOGE','ZEC','SUI','FARTCOIN','PUMP']) for (const x of (await post({ type: 'recentTrades', coin })) ?? []) for (const u of x.users ?? []) globalThis.seenU.set(u, (globalThis.seenU.get(u) ?? 0) + 1);
+for (const coin of ['BTC','ETH','SOL','HYPE','XRP','DOGE','ZEC','SUI','FARTCOIN','PUMP','LINK','AVAX','ENA','AAVE','WIF','kPEPE','BNB','ADA','LTC','TAO','NEAR','ASTER']) for (const u of x.users ?? []) globalThis.seenU.set(u, (globalThis.seenU.get(u) ?? 0) + 1);
 const todo = [...globalThis.seenU].filter(([u, n]) => n <= 3 && !globalThis.judged0.has(u)).map(([u]) => u);
 const end = Date.now() + 60000; let asked = 0, no = 0;
 for (const u of todo.slice(0, 400)) {
@@ -19,4 +19,4 @@ for (const u of todo.slice(0, 400)) {
   globalThis.judged0.set(u, { u, tw: tw.length, v: Math.round(v), h1: opens.filter(o => now - o.t < 3.6e6).length, h6: opens.filter(o => now - o.t < 2.16e7).length, h24: opens.filter(o => now - o.t < 8.64e7).length, fillsDay: day, fills: f.length, days: +span.toFixed(1), coins: [...new Set(f.map(x => x.coin))].length, c: [...new Set(opens.slice(0, 20).map(o => o.coin))].slice(0, 4).join() });
 }
 print('asked', asked, 'no answer', no, 'judged', globalThis.judged0.size, 'people', globalThis.seenU.size);
-for (const r of [...globalThis.judged0.values()].filter(r => r && r.fillsDay < 290 && (r.fills < 2000 || r.days > 13) && r.h6 >= 2).sort((a, b) => b.h6 - a.h6).slice(0, 15)) print(JSON.stringify(r));
+for (const r of [...globalThis.judged0.values()].filter(r => r && r.fillsDay < 600 && (r.fills < 2000 || r.days > 13) && r.h24 >= 4).sort((a, b) => b.h6 - a.h6).slice(0, 15)) print(JSON.stringify(r));
