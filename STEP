@@ -1,3 +1,1 @@
-await t.page.locator('button:visible',{hasText:/^Pay yourself/}).first().click(); await t.page.waitForTimeout(5000); await t.snap('x2-payday');
-print(t.page.url(), (await t.page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).join(' | ').slice(0,1500));
-print(await t.page.evaluate(()=>[...document.querySelectorAll('input,select')].filter(i=>i.checkVisibility()).map(i=>i.getAttribute('aria-label')+'/'+i.placeholder+'/'+i.type).join(' ; ')));
+await t.page.waitForTimeout(1500); await t.snap('x2-payday'); print((await t.page.locator('[role=dialog]:visible, .stage:visible, .room:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ').slice(0,900)).join('\n==\n'));
