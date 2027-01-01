@@ -1,5 +1,4 @@
-await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
-const inp = page.locator('input:focus'); 
-const boxes = page.getByRole('textbox').or(page.getByRole('spinbutton'));
-await t.snap('m-scan-atmost');
-return { n: await boxes.count(), labels: await boxes.evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')||x.placeholder)) }
+await page.getByRole('textbox',{name:'RSI 14 · 1h, points'}).or(page.getByRole('spinbutton',{name:'RSI 14 · 1h, points'})).first().fill('100'); await page.keyboard.press('Tab'); await page.waitForTimeout(2000);
+await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
+await t.snap('m-scan-result');
+return { msgs: kit.phone().slice(n1).map(m=>[m.title, m.body.replace(/^TEST[^.]*\. /,'').slice(0,90)]) }
