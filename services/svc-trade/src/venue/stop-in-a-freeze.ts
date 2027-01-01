@@ -6,7 +6,7 @@ import type { SpotConditional } from './spot-conditional-store.js';
 export const SET_BEFORE_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Whether a stop on a coin goes on while its owner has the account frozen (project-state decision PR #6089): it only sells that coin into dollars of the same
+ * Whether a stop on a coin goes on while its owner has the account frozen: it only sells that coin into dollars of the same
  * account, and it stood as it is now for more than a day before the freeze. Whatever can still buy, and a pair whose entry waits, ends with it.
  */
 export const staysInFreeze = (row: SpotConditional, since: Date): boolean => {
