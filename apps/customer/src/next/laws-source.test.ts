@@ -7011,9 +7011,10 @@ ui/desk/parts/StopKeys.tsx
   Stop → price
   useStopKeys() useEffect#0 → add#0:one
 ui/desk/parts/Ticket.tsx
-   fill#With an ## Use Sign in to trade Review · Market closed → open
    Equity Est. after fees of at worst entry at entry opened at → value
+  # # # · ## from the fill now# waits for a fill#With a ## → fits
   .availableAfter → freeAfter
+  .by → trail.by
   .exactAfterFree → after.free | after
   .leverage → leverage
   .sizeStep → sizeStep
@@ -7039,7 +7040,6 @@ ui/desk/parts/Ticket.tsx
   =smaller → size | value | nearest#0:size.amount | nearest#0:size | nearest#0:value
   =step → mark
   =studyLeverage → leverage
-  =ticketLineRank → forced
   =usual → price ×2
   Added risk · after fees → ownIfStop
   After reserve → after.free | after
@@ -7062,7 +7062,6 @@ ui/desk/parts/Ticket.tsx
   Mark → mark ×2
   None at size → room | trigger
   Now → before.free | before
-  Reduce only − Take profit + Take profit Post only − Ladder + Ladder → value
   Spread# → inAndOut.spread
   Take profit .set → targetTo
   Take profit → trigger
@@ -7071,29 +7070,34 @@ ui/desk/parts/Ticket.tsx
   Waiting orders at × → waits
   Waiting orders at# → leverage
   Worst price → worst
+  a fill#With a ## Use Sign in to trade Review · Market closed → open
   anchor=<StopHistory → price
+  at entry# → price
+  at worst entry at entry → makes ×2 | price | limit ×2 | limit.makes
+  at worst entry# → worst
   at → trigger | price ×2
   at=<LossLine → stopValue
   change=Take profit price → targetTo
   className=<span → ownIfStop
   cost=<LossLine → abs#0:loss
   disabled=Maximum order with leverage, after fees % of available as or → free
-  eview. Enter a size to review. # waits for a fill#With an ## → fits
+  mark=<SpreadField → quote.mark
   name=<Pair → size
   of=<Cash → fee
   onChange=<input → target.value | target ×4
   onChange=<select → target.value | target
   onClick=<button → safeBase | fits
   onClick=Maximum order with leverage, after fees % of available as or → div·half-up
-  at entry# → price
-  at worst entry at entry → makes ×2 | price | limit ×2 | limit.makes
-  at worst entry# → worst
+  onPointerEnter=Close a part of the trade at each price → near
   opened at# → limit.price | limit
   orders · average → average
   says=<Cash → fee
   size=<LossLine → size
+  size=<SpreadField → size
   step=Close Risk $ Size → sizeStep
+  t + Take profit + Another target Post only − Ladder + Ladder → spread | value
   takeUsual() stopTo#0 → price
+  value=<SpreadField → spread
   · Both fees# → inAndOut.fees
   · Slippage# → inAndOut.slippage
   …Now Liq. No liq. at this size Equity → value | ownIfStop | margin | shares | waits | spread | worst | freeAfter | before.equity | before

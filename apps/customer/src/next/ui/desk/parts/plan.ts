@@ -850,8 +850,6 @@ export function usePlan(m: Market, seat: Seat = '') {
     /** Something stands in it that they typed or picked, and not only what is suggested. */
     typed: !!(size || limit || stop || target || from0 || to0),
     sizeText,
-    suggestedSize:
-      chooseSize && size === null && !smaller && offer && free && cmp(offer, m.minValue) >= 0 && cmp(offer, free) <= 0 ? offer : null,
     /** Under a size in dollars: the smaller one, and whether its line has its place. */
     smaller:
       unit === 'quote' && usual.place ? { of: smaller, on: !!smaller && valid(sizeValue) && cmp(sizeValue, smaller.next) === 0 } : null,

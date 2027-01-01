@@ -4722,7 +4722,7 @@ Available @ desk account → $7,432.10
 Available @ desk holding → $7,011.11
 Available @ desk market → $7,209.04
 Available @ desk sure → $7,432.10 | $7,382.10
-Available @ desk whole → $5,520.10
+Available @ desk whole → $5,520.10 | $7,432.10
 Available after @ desk ticket → $7,334.93
 Available now # → $7,432.10
 Avalanche @ asked how → $89.67
@@ -4846,6 +4846,7 @@ Closed, whole or in part @ asked how → −$51.00 | −$293.98 | −$61.60 | +$
 Closed, whole or in part @ asked my → +$141.52 | +$140.00 | −$293.98 | +$486.50
 Closed, whole or in part @ asked what → −$293.98 | +$87.92 | +$141.52
 Coins @ desk account → $1,202.34
+Coins @ desk whole → $1,202.34
 Coins @ glass home → $1,202.34 | 8.6%
 Coins @ glass money → $1,202.34 | 8.6%
 Costs covered @ desk a → 3,304.9 | +$0.18
@@ -5103,6 +5104,7 @@ Margin → $513.72
 Margin + fee @ desk a → $6,693.08 | $32.71
 Margin + fee @ desk ticket → $96.90 | $0.27
 Margin used @ desk account → 14.0%
+Margin used @ desk whole → $1,650.56
 Mark @ desk a → +5% | 3,127.4 | −$336.88
 Mark @ desk ticket → +5% | 151.30 | +$327.11
 Mark @ desk whole → 50,250
@@ -5303,6 +5305,7 @@ Trading @ desk account → $13,003.34
 Trading @ desk answer → −$24.35 | −$22.06
 Trading @ glass home → $13,003.34
 Trading @ glass money → $13,003.34
+Trading account @ desk whole → $13,003.34
 Trading, can leave now → $7,000.55
 Trading: # → $13,003.34
 Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3189.9
@@ -5506,6 +5509,7 @@ would have been @ phone money → $800
 ~, ~ to ~, ~, held ~ @ glass deal → −$279.64 | −$66.22
 ~, ~ to ~, ~, held ~ @ phone deal → −$279.64
 ~, ~ · Net PnL → +$83.94
+Withdrawable @ desk whole → $7,000.55
 `;
 // No ETH position remains in calm(). What fits uses its own 1× again. The 3,127.5 ask plus 50 bps, rounded down
 // to the tick, gives 3,143.1. At the $500 cap that buys 0.1590 ETH, so margin is $499.75. The previous 8× gave $62.47.
@@ -5669,6 +5673,7 @@ Stop loss, a price: # → 3064.9
 Available @ desk account → $4,256.40
 Available @ desk market → $4,186.40
 Available @ desk sure → $4,256.40 | $4,758.61 | $4,081.87 | $4,096.40 | $2,763.12 | $4,031.43
+Available @ desk whole → $4,256.40
 Available after @ desk a → $21.31
 Available after @ desk ticket → $4,206.46
 Available after @ desk whole → $3,833.55
@@ -5769,6 +5774,7 @@ Closed, whole or in part @ asked my → −$21.80 | +$19.00 | −$40.80
 Closed, whole or in part @ asked what → −$40.80 | −$21.80
 Closes → 0.01
 Coins @ desk account → $136.08
+Coins @ desk whole → $136.08
 Coins @ glass home → $136.08 | 2.4%
 Coins @ glass money → $136.08 | 2.4%
 Coins you sold → +$5.84
@@ -5955,6 +5961,7 @@ Margin + fee @ desk a → $4,232.76 | $2.33
 Margin + fee @ desk ticket → $49.91 | $0.03
 Margin + fee @ desk whole → $422.61 | $0.24
 Margin used @ desk account → 19.1%
+Margin used @ desk whole → $1,005.00
 Mark @ desk ticket → +5% | 151.30
 Mark @ desk whole → 50,250 | +5% | +$7.99
 Median move → +3.8%
@@ -6268,6 +6275,8 @@ you can lose about # if it falls # → $100.50 10%
 ~ was your best month, # → +$17.62
 ~, ~ to ~, held ~ → −$42.42
 ~, ~ to ~, ~, held ~ @ glass deal → +$17.62
+Trading account @ desk whole → $5,397.48
+Withdrawable @ desk whole → $4,256.40
 `;
 const TRUE_EMPTY = `
  @ glass alert → 45,225 | 1.2
@@ -6347,6 +6356,7 @@ Stop loss, a price: # → 3122.7
 Available @ desk a → $0.00
 Available @ desk account → $0.00
 Available @ desk ticket → $0.00
+Available @ desk whole → $0.00
 Available after @ desk whole → −$11.57
 Available now # → $0.00
 Avalanche @ glass home → +2.15% | 0.8×
@@ -6454,6 +6464,7 @@ You can spend → $0.00
 Your trades and fees since ~ → $0.00
 Margin + fee @ desk whole → $11.56 | $0.01
 Margin used @ desk account → $0.00
+Margin used @ desk whole → $0.00
 Mark @ desk a → 3,127.4
 Mark @ desk ticket → 151.30
 Mark @ desk whole → 50,250 | +5%
@@ -6597,6 +6608,7 @@ rose and @ glass markets → 1
 ~, ~ UTC → $0.00
 · #d @ desk funding → $0.00
 · #d @ desk history → $0.00
+Trading account @ desk whole → $0.00
 `;
 const TRUE_PART = `
  @ phone home → $13,793.91
