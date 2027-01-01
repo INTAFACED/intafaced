@@ -1,0 +1,5 @@
+print(await t.out(100));
+await t.go('/money');
+await page.waitForTimeout(3000);
+await t.snap('money');
+print(await page.locator('button').allInnerTexts());
