@@ -1,1 +1,1 @@
-print(1)
+globalThis.mm = await kit.metamask(); print(Object.keys(mm)); 
