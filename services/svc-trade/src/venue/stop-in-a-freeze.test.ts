@@ -71,11 +71,13 @@ it('knows the sale of a stop from every other order', () => {
 });
 
 // Catches: what is left of a stop that a thin book sold only in part turned away in a frozen account, or another key passed off as its sale.
-it('knows what is left of a sale at the market, and no such thing of one at a limit', () => {
+it('knows a later sale of the same stop, at the market and at its limit', () => {
   const atMarket = { ...stop, kind: 'stop_market' as const, limitPrice: null };
   const rest = { ...sale, type: 'market' as const, timeInForce: 'IOC' as const, clientOrderKey: spotKeys.sale(atMarket, 2) };
   expect(isItsSale(atMarket, { account, intent: rest })).toBe(true);
-  expect(isItsSale(stop, { account, intent: { ...sale, clientOrderKey: spotKeys.sale(stop, 2) } })).toBe(false);
+  const again = { ...sale, clientOrderKey: spotKeys.sale(stop, 2) };
+  expect(isItsSale(stop, { account, intent: again })).toBe(true);
+  expect(isItsSale(stop, { account, intent: { ...again, price: a('88') } })).toBe(false);
   for (const end of [':try:', ':try:1', ':try:02', ':try:2x', ':try:2:try:3', ':again'])
     expect(isItsSale(atMarket, { account, intent: { ...rest, clientOrderKey: spotKeys.fire(atMarket) + end } })).toBe(false);
 });
