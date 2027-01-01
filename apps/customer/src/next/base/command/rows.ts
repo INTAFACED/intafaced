@@ -2090,9 +2090,9 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       }
       act(
         'alert',
-        'Tell me at a price…',
+        'Set price alert…',
         say(t.market, (n) => `alert ${n} `),
-        { also: 'alert notify notification' },
+        { also: 'alert notify notification tell me at a price' },
       );
       act('what if', 'What if it moves…', { to: 'line', text: `what if ${typable(t.market, names.by)} -10` });
       const watchingNow = val(plug.watchlist.read());
@@ -2120,7 +2120,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
         m = t.market,
         id = p.market;
       act('open', `Open ${m?.base ?? id}`, open(id));
-      if (host.visit) act('story', 'Everything that happened to it', room(s, 'deal', undefined, id));
+      if (host.visit) act('story', 'Trade history', room(s, 'deal', undefined, id));
       act('half', 'Close half', { to: 'review', draft: { do: 'close', market: id, share: '0.5', kind: 'market' } });
       const all = coverAll(p);
       if (all && coversRest(currentPosition(plug.positions.read(), id), all))
@@ -2152,9 +2152,9 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       );
       act(
         'alert',
-        'Tell me at a price…',
+        'Set price alert…',
         say(m, (n) => `alert ${n} `),
-        { also: 'alert notify notification' },
+        { also: 'alert notify notification tell me at a price' },
       );
       act('what if', 'What if it moves…', { to: 'line', text: `what if ${m ? typable(m, names.by) : id} -10` });
       act(
@@ -2189,7 +2189,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       break;
     }
     case 'trade':
-      if (host.visit) act('story', 'Everything that happened to it', room(s, 'deal', t.trade.id, t.trade.market));
+      if (host.visit) act('story', 'Trade history', room(s, 'deal', t.trade.id, t.trade.market));
       act('open', `Open ${t.market?.base ?? t.trade.market}`, open(t.trade.market));
       if (t.market)
         act(

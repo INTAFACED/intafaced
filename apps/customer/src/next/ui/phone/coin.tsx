@@ -197,10 +197,10 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     ['Week', pct(row?.week, 1), tone(row?.week, 3)],
     ['Month', pct(row?.month, 1), tone(row?.month, 3)],
     ['3 months', pct(row?.quarter, 1), tone(row?.quarter, 3)],
-    ['Usual day', row?.usual ? `±${pct(row.usual, 1, false)}` : '–', ''],
+    ['Median daily move', row?.usual ? `±${pct(row.usual, 1, false)}` : '–', ''],
     [dayIn(row).closed === null ? 'Last 24h' : NY_CLOSE.replace('s', 'S'), row?.times ? `${Number(row.times).toFixed(1)}× usual` : '–', ''],
-    ['Traded', row?.volume ? `$${short(row.volume)}` : '–', ''],
-    ['From its top', row?.top ? pct(row.top.below, 0) : '–', ''],
+    ['24h volume', row?.volume ? `$${short(row.volume)}` : '–', ''],
+    ['From high', row?.top ? pct(row.top.below, 0) : '–', ''],
     ['Long $1,000', row?.carry ? `${cash(neg(row.carry), true)} a day` : '–', row?.carry ? tone(neg(row.carry)) : ''],
   ];
   return (
@@ -251,7 +251,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
           <button
             type="button"
             className="c-tell"
-            aria-label="Tell me at a price"
+            aria-label="Set price alert"
             onClick={() => go({ k: 'alert', id: a.id, market: a.main })}
           >
             <Sign of="bell" />
@@ -259,7 +259,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         </div>
         <dl className="cells">
           {cells.map(([w, v, t]) => (
-            <div key={w} data-open={w === 'Traded' || w.startsWith('Long ') || undefined}>
+            <div key={w} data-open={w === '24h volume' || w.startsWith('Long ') || undefined}>
               <dt>{w}</dt>
               <dd className={t}>{v}</dd>
             </div>

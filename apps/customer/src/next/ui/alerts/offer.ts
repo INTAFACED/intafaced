@@ -6,10 +6,10 @@ import type { Visit } from '../../base/house.ts';
 import type { Telling } from '../../plug/person.ts';
 
 /**
- * `quiet`: messages come here, and this kind of them was switched off. `elsewhere`: another device of theirs has them. `cant`: our service can't send any.
+ * `quiet`: messages come here, and this kind of them was switched off. `cant`: our service can't send any.
  * `iphone`: only from its home screen. `never`: this browser has no messages at all.
  */
-export type Can = 'unread' | 'cant' | 'here' | 'quiet' | 'elsewhere' | 'iphone' | 'blocked' | 'never' | 'ask';
+export type Can = 'unread' | 'cant' | 'here' | 'quiet' | 'iphone' | 'blocked' | 'never' | 'ask';
 /** Under which switch it is kept, so that nobody turns one kind on and hears of another. */
 export const kindOf = (moment: Moment): 'price_alerts' | 'orders' => (moment === 'alert' || moment === 'home' ? 'price_alerts' : 'orders');
 
@@ -21,11 +21,13 @@ export function canOf(told: Telling | null, moment: Moment, host: PushHost = bro
     const kind = told.about.find((one) => one.id === kindOf(moment));
     return kind?.can.includes('push') && !kind.on.includes('push') ? 'quiet' : 'here';
   }
-  if (push.state === 'on') return 'elsewhere';
   if (isIosNonStandalone(host)) return 'iphone';
   const allowed = readPermission(host);
   return allowed === 'denied' ? 'blocked' : allowed === 'unsupported' ? 'never' : 'ask';
 }
+
+/** Another device of theirs hears us already, and each one is asked for itself. */
+export const hearsElsewhere = (told: Telling | null): boolean => (told?.ways.find((one) => one.way === 'push')?.others ?? 0) > 0;
 
 type System = 'iphone' | 'ipad' | 'android' | 'mac' | 'windows' | 'other';
 export interface Device {
@@ -72,12 +74,13 @@ export function deviceOf({ navigator: nav }: PushHost = browserHost()): Device {
 }
 
 /** The question, for what just happened. */
-export function askOf(moment: Moment, { name }: Device, inside = false): string {
-  const ask = `Shall we tell you on this ${name}`;
+export function askOf(moment: Moment, { name }: Device, inside = false, too = false): string {
+  const ask = `Shall we tell you on this ${name}${too ? ' too' : ''}`;
   if (inside) return `${ask}?`;
-  if (moment === 'alert') return `This alert rings only while the app is open. ${ask}?`;
+  if (moment === 'alert' && !too) return `This alert rings only while the app is open. ${ask}?`;
   if (moment === 'home') return `You are on your home screen now. ${ask}?`;
   const of = {
+    alert: 'when this alert rings',
     trade: 'when your stop closes the trade or it gets into danger',
     wait: 'about your order',
     danger: 'if this trade gets into danger',

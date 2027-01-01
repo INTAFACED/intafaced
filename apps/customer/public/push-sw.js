@@ -64,12 +64,21 @@ function nameOf(notice, href) {
   return market ? { tag: `trade:${market}:${notice.tag}` } : {};
 }
 
+const LATE_MS = 5 * 60_000;
+/** A phone that was off gets its messages once it's back. "4% from a forced close" was true then, so the time stands in front of it. */
+function whenOf(at) {
+  if (typeof at !== 'number' || !(Date.now() - at > LATE_MS)) return '';
+  const then = new Date(at);
+  const today = then.toDateString() === new Date().toDateString();
+  return `${then.toLocaleString([], { ...(today ? {} : { day: 'numeric', month: 'short' }), hour: '2-digit', minute: '2-digit' })} · `;
+}
+
 async function show(notice, brand, href) {
   if (notice.calm === true && (await isLookedAt())) return;
   const full = notice.full && typeof notice.full === 'object' && (await showsAmounts()) ? notice.full : notice;
   const title = typeof full.title === 'string' && full.title ? full.title : 'Notification';
   await self.registration.showNotification(title, {
-    body: typeof full.body === 'string' ? full.body : '',
+    body: `${whenOf(notice.at)}${typeof full.body === 'string' ? full.body : ''}`,
     ...brand,
     ...nameOf(notice, href),
     data: { href },

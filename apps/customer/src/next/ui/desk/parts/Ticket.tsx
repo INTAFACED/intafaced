@@ -281,6 +281,16 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
     own = part && v?.ownIfStop != null;
   const ifStop = (selected && !coverage(selected).full) || !stands('stop') ? null : own ? v.ownIfStop : atStop(v);
   const { near, reach } = ifStop != null && !!own === (v?.ownIfStop != null) ? stopOf(v) : { near: null, reach: null };
+  // The first amount uses the expected fill, like the market review. A worse entry is a separate scenario.
+  const estimated =
+    opens?.do === 'open' &&
+    opens.kind === 'market' &&
+    v?.effect === 'opens' &&
+    !(opens.size.in === 'risk' && opens.size.atReach === true) &&
+    v.worst &&
+    near
+      ? near
+      : null;
   const aim = part && !own ? null : v?.effect === 'opens' || own ? targetOf(v) : null;
   const ifTarget =
     (selected && !coverage(selected, 'target').full) || !stands('target')
@@ -1106,8 +1116,12 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
                   {ifStop != null && (
                     <span>
                       {exitLabel('stop')}
-                      <b className={tone(ifStop)}>{makes(ifStop)}</b>
-                      {near && <small>{makes(near) + ' opened at ' + price(v?.price, m)}</small>}
+                      <b className={tone(estimated ?? ifStop)}>{makes(estimated ?? ifStop)}</b>
+                      {estimated ? (
+                        <small>{makes(ifStop) + ' at worst entry ' + price(v?.worst, m)}</small>
+                      ) : (
+                        near && <small>{makes(near) + ' at entry ' + price(v?.price, m)}</small>
+                      )}
                       {reach && <small>{STOP_SAYS.beside(reach, reach.makes && makes(reach.makes), price(reach.price, m), guarded)}</small>}
                     </span>
                   )}
