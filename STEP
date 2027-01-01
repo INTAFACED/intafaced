@@ -1,4 +1,4 @@
-const c=(await rpc(['txpool_content']))[0].result; const q=Object.values(c.pending).concat(Object.values(c.queued)).flatMap(x=>Object.values(x));
-print(JSON.stringify(q.map(x=>[x.hash,x.nonce,Number(x.maxFeePerGas)/1e9])));
-const bl=(await rpc(['eth_getBlockByNumber',['latest',false]],['eth_getBlockByNumber',['pending',false]])); print(bl.map(b=>[Number(b.result.number),Number(b.result.baseFeePerGas)/1e9,Number(b.result.timestamp)-Math.floor(Date.now()/1000)]).join(' / '));
-print((await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(100,500));
+const { execSync } = await import('node:child_process');
+for (let i=0;i<4;i++){ const b=(await rpc(['eth_getBlockByNumber',['latest',false]],['eth_getTransactionCount',[first?.from ?? '0x0000000000000000000000000000000000000001','latest']])); print(Number(b[0].result.number), b[0].result.transactions.length, Number(b[0].result.timestamp)); await page.waitForTimeout(2500); }
+print((await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(100,420));
+print(execSync("P=$(pgrep -f svc-personal-pay/dist | head -1); tr '\\0' '\\n' < /proc/$P/environ | grep -E '^PERSONAL_PAY_(RPC_URL|RETRY|POLL|PRACTICE)'; grep -rl 'personal-pay' $RUNNER_TEMP /tmp --include=*.log 2>/dev/null | head; ls -t /tmp | head -20",{shell:'/bin/bash'}).toString());
