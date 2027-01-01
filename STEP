@@ -1,51 +1,19 @@
-const { createHmac } = await import('node:crypto');
-const fs = await import('node:fs');
-globalThis.L = {};
-page.on('request', (r) => { L.auth = r.headers().authorization ?? L.auth; });
-await page.reload(); await page.waitForTimeout(4000);
-L.call = (path, input, get) => page.evaluate(async ({ path, input, get, auth }) => {
-  const r = await fetch('/api/identity/trpc/' + path, get ? { headers: { authorization: auth } } : { method: 'POST', headers: { authorization: auth, 'content-type': 'application/json' }, body: JSON.stringify(input ?? {}) });
-  const b = await r.json().catch(() => null);
-  return { status: r.status, code: b?.error?.data?.intafacedCode ?? b?.error?.data?.cause?.code, said: b?.error?.message?.slice(0, 200), data: b?.result?.data };
-}, { path, input, get, auth: L.auth });
-L.totp = (secret) => { let bits = ''; for (const c of secret.replace(/=+$/, '')) bits += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0');
-  const key = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2))); const m = Buffer.alloc(8); m.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
-  const h = createHmac('sha1', key).update(m).digest(); const o = h[19] & 15; return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0'); };
-const me = await L.call('me', null, true);
-print('me keys', Object.keys(me.data ?? {}));
-const en = await L.call('totp.enrol', {});
-print('enrol', en.status, en.code, en.said, Object.keys(en.data ?? {}));
-L.secret = en.data?.secret ?? /secret=([A-Z2-7]+)/.exec(JSON.stringify(en.data ?? {}))?.[1];
-
-const box = () => fs.readFileSync(process.env.LOCAL_STACK_STATE + '/email-outbox.log', 'utf8').split('\n');
-L.mails = (to) => box().filter((l) => l.includes(` email=${to} `)).map((l) => ({ purpose: /purpose=(\S+)/.exec(l)?.[1], code: /\bcode=(\S+)/.exec(l)?.[1] }));
-
-L.proof = async (scope, purpose, fields) => {
-  const b = await L.call('stepUp.begin', { scope, purpose, fields, target: Object.values(fields)[0] });
-  if (b.status !== 200) return b;
-  let c;
-  for (let i = 0; i < 40; i++) {
-    const code = L.totp(L.secret);
-    if (code !== L.last) { L.last = code; c = await L.call('stepUp.complete', { challengeId: b.data.challengeId, totpCode: code }); if (c.status === 200) break; }
-    await new Promise((r) => setTimeout(r, 2000));
-  }
-  return c?.data ? { id: c.data.approvalId ?? c.data.stepUpApprovalId, keys: Object.keys(c.data) } : c;
-};
-let last = L.last = L.totp(L.secret);
-const co = await L.call('totp.confirm', { secret: L.secret, code: last });
-print('authenticator', co.status, co.code, co.said);
-L.old = user?.email ?? t.user?.email ?? box().map((l) => / email=(\S+@local-test\.invalid) /.exec(l)?.[1]).filter(Boolean).at(-1);
-L.fresh = 'moved' + Date.now().toString(36) + '@local-test.invalid';
-L.change = async (to) => {
-  const p = await L.proof('identity.step_up.email_change', 'account.email.change', { newEmail: to });
-  if (!p.id) return { proof: p };
-  return L.call('account.email.begin', { newEmail: to, stepUpApprovalId: p.id });
-};
-print('change asked', JSON.stringify(await L.change(L.fresh)));
+L.third = 'third' + Date.now().toString(36) + '@local-test.invalid';
+print('a change asked before the lock', JSON.stringify(await L.change(L.third)));
+const held = await L.proof('identity.step_up.email_change', 'account.email.change', { newEmail: 'x' + L.third });
 await new Promise((r) => setTimeout(r, 1500));
-const code = L.mails(L.fresh).at(-1)?.code;
-print('mail to the new address', L.mails(L.fresh).map((m) => m.purpose));
-const done = await L.call('account.email.confirm', { code });
-print('change confirmed', done.status, done.code, done.said);
-await new Promise((r) => setTimeout(r, 8000));
-print('mail to the old address', L.mails(L.old).map((m) => m.purpose));
+const code = String(L.mails(L.third).at(-1)?.code);
+const set = await L.call('securityLock.set'); print('locked', set.status, set.data?.setBy);
+const say = (n, r) => print(n, r.status, r.code ?? '', r.said ?? '');
+say('begin a change', await L.call('account.email.begin', { newEmail: 'x' + L.third, stepUpApprovalId: held.id }));
+say('confirm the waiting change', await L.call('account.email.confirm', { code }));
+await new Promise((r) => setTimeout(r, 4000));
+print('mail after the refusal: third', L.mails(L.third).map((m) => m.purpose), 'second', L.mails(L.fresh).map((m) => m.purpose));
+
+await page.reload(); await page.waitForTimeout(3000);
+const p = await L.proof('identity.step_up.security_lock_unlock', 'account.securityLock.unlock', { clientRequestId: 'walk-open-1' });
+const r = await L.call('securityLock.requestUnlock', { clientRequestId: 'walk-open-1', stepUpApprovalId: p.id });
+say('owner asks to unlock', r); print(r.data?.locked, r.data?.changed);
+say('the waiting change, once unlocked', await L.call('account.email.confirm', { code }));
+await new Promise((r) => setTimeout(r, 6000));
+print('mail: first', L.mails(L.old).map((m) => m.purpose), 'second', L.mails(L.fresh).map((m) => m.purpose), 'third', L.mails(L.third).map((m) => m.purpose));
