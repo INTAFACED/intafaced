@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","4","Hold to long. OK, hold it."]);
+await globalThis.nc.do(print, ["hold","Hold","to","long","BTC"]);
