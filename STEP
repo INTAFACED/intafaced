@@ -1,10 +1,5 @@
 const o={};
-await page.getByRole('button',{name:/^Review · long/}).click(); await page.waitForTimeout(2000);
-await t.snap('d-review');
-await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
-await t.snap('d-sent');
-await page.reload(); await page.waitForTimeout(7000);
-o.size = await page.getByRole('textbox',{name:/Size/}).first().inputValue().catch(e=>e.message.slice(0,100));
-o.txt = (await page.locator('body').innerText()).split('\n').filter(l=>/Unsent|Start again|IREN/.test(l)).slice(0,12);
-await t.snap('d-sent-reload');
+await t.go('/pay'); await page.waitForTimeout(3000);
+await t.snap('d-pay');
+o.btn = (await kit.pressable(page)).slice(0,900);
 return o;
