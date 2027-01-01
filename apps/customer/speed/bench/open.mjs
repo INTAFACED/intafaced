@@ -23,7 +23,7 @@ const unlit = () => {
 };
 const offsets = {
   marks: (m) => m.data.at,
-  book: (m) => m.data.sequence / 1e6,
+  book: (m) => m.data.sequence / 1e3,
   trades: (m) => Date.parse(m.data.ts),
 };
 function feed(page) {

@@ -1,6 +1,1 @@
-{
-  "builds": { "main": "68856b22575957648a5d742aa839300373016876" },
-  "rounds": 4,
-  "machines": [1, 2, 3, 4],
-  "what": ["presses", "live", "visit", "open", "profile"]
-}
+{ "builds": { "main": "68856b22575957648a5d742aa839300373016876" }, "rounds": 4, "machines": [1, 2, 3, 4], "what": ["open"] }
