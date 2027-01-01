@@ -262,6 +262,7 @@ const DATE_FIELDS: ReadonlySet<string> = new Set([
   'tradedAt',
   'openAt',
   'placedAt',
+  'endedAt',
   'cancelsAt',
   'firedAt',
   'requestedAt',

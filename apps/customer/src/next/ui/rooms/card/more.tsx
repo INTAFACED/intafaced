@@ -195,8 +195,8 @@ function Yours({
         </p>
       ) : null}
       {pile('Single-use cards', single, given.length + lent.length > 0)}
-      {pile('Shared by you', given, true)}
-      {pile('Shared with you', lent, true)}
+      {pile('Cards you share', given, true)}
+      {pile('Cards shared with you', lent, true)}
       {pile('Closed cards', over, true)}
     </Pane>
   );
