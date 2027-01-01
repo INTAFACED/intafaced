@@ -27,6 +27,6 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
-// the rest of the entry fills; then a second person's view after reload; server-held stop through our own API
-await kit.depth('ETH', 100000); await kit.wait(2500); print(await held('ETH'));
-const r = await L.page.evaluate(async () => { const a = await fetch('/api/v1/venue/protections'); return a.status + ' ' + (await a.text()).slice(0, 600); }); print(r);
+// what Search says after another reload, both devices, and close half with the entry still waiting
+await sent(F.closeAll(L.page, 'SOL-PERP')); print(await held('SOL')); print(await held('ETH'));
+await everywhere('ETH', 'c7-rest');
