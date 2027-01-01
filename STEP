@@ -1,0 +1,452 @@
+const path = { join: (...a) => a.join('/') }; const { writeFileSync } = await import('node:fs');
+// One trader's day as a person walks it, on the laptop and the phone with one account. A row checks what the person got: the order at the
+// exchange, the amount to the cent, the same on the other device. Never a wording or a place on the screen.
+// Its parts stand in day/<part>.mjs: the rows that go on from each other. A new part also goes in the list `part` of the job "The day"
+// (.github/workflows/real-app-journeys.yml), which walks each on its own machine, on every version that comes to main.
+// A row gets `part(what, work)`, and `work` may answer with why it isn't open yet; `proof(t, room)` takes the picture that shows the row is so.
+// By hand: a file with `return kit.day('trade', { home, user: () => user, print })` for `walk.mjs run <file> --own-prices`.
+
+
+
+
+const { fail, here, settlePage, units, wait, why } = kit;
+const ONE = 10n ** 18n;
+const STOP = 'stop_loss';
+const TARGET = 'take_profit';
+const recorded = (file) => import(path.join(process.cwd(), 'apps/customer/tests/real-app', file));
+
+/** What the exchange has on record for them. */
+async function record(owner, route, more = {}) {
+  const ask = async (at, body) => {
+    const post = { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+    const r = await fetch(here.exchange + at, body && post);
+    return r.ok ? r.json() : fail(`the exchange answered ${r.status} to ${at}`);
+  };
+  const { venue } = await ask('/venue');
+  return ask(route, { account: { venueId: venue.id, owner, subAccount: null }, ...more });
+}
+const signed = (x) => (String(x).startsWith('-') ? -units(String(x).slice(1)) : units(x));
+const near = (a, b, by) => (a > b ? a - b : b - a) <= by;
+const times = (a, b) => (a * b) / ONE;
+/** Dollars as the app writes them: rounded half up to the cent. */
+function dollars(n) {
+  const cents = ((n < 0n ? -n : n) + ONE / 200n) / (ONE / 100n);
+  return `${n < 0n && cents ? '−' : ''}$${(cents / 100n).toLocaleString('en-US')}.${String(cents % 100n).padStart(2, '0')}`;
+}
+/** Waits until it is so. `look` answers true, or what stands there instead. */
+async function until(what, look, ms = 15_000) {
+  let last;
+  for (const end = performance.now() + ms; performance.now() < end; await wait(250)) {
+    last = await look().catch((e) => why(e));
+    if (last === true) return;
+  }
+  return fail(`${what}. Instead: ${String(last).slice(0, 300)}`);
+}
+
+/** Opens a room by its address. Where the app was changing pages itself at that moment the browser drops the first try. */
+async function visit(t, room) {
+  await t.page.goto('https://app.local-test.invalid' + room).catch((e) => (/ERR_ABORTED/.test(e) ? t.page.goto('https://app.local-test.invalid' + room) : Promise.reject(e)));
+  await settlePage(t.page);
+}
+/** The levels they drew on the charts of this coin, as this device keeps them. */
+const levels = (t, coin) =>
+  t.page.evaluate((of) => {
+    const key = Object.keys(localStorage).find((k) => k.endsWith(`desk:drawings:${of}-PERP`));
+    return JSON.parse(localStorage.getItem(key) ?? '[]').flatMap((one) => (one.shape === 'level' ? one.at.map(({ p }) => p) : []));
+  }, coin);
+/** Draws a level on the chart that stands there, and says at which price. */
+async function drawsLevel(t, coin) {
+  const box = t.page.locator('[data-box="chart1"]');
+  await box.getByRole('button', { name: 'Draw', exact: true }).click();
+  await box.getByRole('button', { name: 'Level', exact: true }).click();
+  const at = await box.locator('canvas[role="application"]').first().boundingBox();
+  await t.page.mouse.click(at.x + at.width / 2, at.y + at.height / 3);
+  await until('the level is kept', async () => (await levels(t, coin)).length === 1 || JSON.stringify(await levels(t, coin)));
+  return (await levels(t, coin))[0];
+}
+/** Everything a row needs of this one person. */
+function person(user, lt, ph) {
+  const read = async (route, more) => (await record(user(), route, more)).value;
+  const at = {
+    position: async (coin) => (await read('/positions')).find((p) => p.symbol === `${coin}-PERP`) ?? null,
+    exits: async (coin, role) => (await read('/open-orders')).filter((o) => o.symbol === `${coin}-PERP` && o.trigger?.role === role),
+    waiting: async (coin) => (await read('/open-orders')).filter((o) => o.symbol === `${coin}-PERP` && !o.reduceOnly),
+    /** How many orders to open something they ever sent. */
+    entries: async (coin) =>
+      (await read('/order-history')).filter(({ order: o }) => o.symbol === `${coin}-PERP` && !o.reduceOnly && !o.trigger).length,
+    fills: () => read('/fills', { since: new Date(0).toISOString() }),
+    /**
+     * What holding a trade over the full hour cost them (below zero) or brought them. The exchange counts a struck hour at once and writes it
+     * down when its rate is published. Until then it says that its list reaches only so far, and this waits.
+     */
+    funding: async () => {
+      let paid;
+      await until(
+        'every full hour is paid',
+        async () => {
+          const { value, asOf, reportedAt } = await record(user(), '/funding-payments', { since: new Date(0).toISOString() });
+          paid = value;
+          return reportedAt === asOf || `paid only up to ${reportedAt}`;
+        },
+        90_000,
+      );
+      return paid;
+    },
+    equity: async () => signed((await read('/account-summary')).equity),
+  };
+  /** A page says this, wherever it stands. */
+  const shows = async (t, room, words) => {
+    await visit(t, room);
+    const said = () => t.page.evaluate(() => document.body.innerText);
+    await until(
+      `The ${t.size} shows ${words.join(' and ')} on ${room}`,
+      async () => {
+        const text = await said();
+        return words.every((w) => text.includes(w)) || `not there: ${words.filter((w) => !text.includes(w)).join(', ')}`;
+      },
+      20_000,
+    );
+  };
+  return { at, shows, both: async (room, words) => (await shows(lt, room, words), await shows(ph, room, words)) };
+}
+
+/** Holds what sends, after what this device asks once before its first order. */
+async function holds(t) {
+  const hold = t.page.getByRole('button', { name: /^Hold to / }).last();
+  const sheet = t.page.getByRole('dialog').last();
+  if (t.size === 'phone') await (await recorded('next-phone.mjs')).allow(sheet, hold, new Set());
+  await hold.click({ delay: 1200 });
+}
+/** Says an order in one line in Search, reads the review and holds. */
+async function bySentence(t, words) {
+  await t.ask(words);
+  if (t.size === 'phone') await t.page.getByRole('button', { name: 'Review', exact: true }).last().tap();
+  else await t.page.keyboard.press('Enter');
+  await holds(t);
+}
+/** The exchange has the order, and its answer never comes back to the page. */
+async function losesTheAnswer(t, sent, work) {
+  const cdp = await t.ctx.newCDPSession(t.page);
+  let lost = 0;
+  cdp.on('Fetch.requestPaused', async ({ requestId }) => {
+    const drop = !lost && (await sent().catch(() => false));
+    if (drop) lost++;
+    await cdp
+      .send(drop ? 'Fetch.failRequest' : 'Fetch.continueRequest', { requestId, ...(drop && { errorReason: 'ConnectionReset' }) })
+      .catch(() => {});
+  });
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/venue/submit*', requestStage: 'Response' }] });
+  const said = await work().then(() => 'the page took it as answered', why);
+  await cdp.detach();
+  if (!lost) fail(`no answer was lost: ${said}`);
+}
+
+/** What they see, sharp when somebody opens it: the phone draws three dots for each of its own, and the laptop gets two here. */
+async function picture(t, name) {
+  if (t.size === 'phone') return t.snap(name);
+  const { width, height } = kit.SIZES.laptop.viewport;
+  await t.page.mouse.move(width / 2, height - 10);
+  await wait(600);
+  const cdp = await t.ctx.newCDPSession(t.page);
+  const clip = { x: 0, y: 0, width, height, scale: 2 };
+  const { data } = await cdp.send('Page.captureScreenshot', { format: 'webp', quality: 75, clip });
+  await cdp.detach();
+  writeFileSync(path.join(here.out, `laptop-${name}.webp`), Buffer.from(data, 'base64'));
+  return `laptop-${name}.webp`;
+}
+
+/** Walks one part of the day. Every row goes on from the one before, and a broken one doesn't stop the next. */
+async function day(name, { home, elsewhere, user, print }) {
+  const { default: rows } = { default: PART };
+  const [ph, lt] = [await home('phone'), await home('laptop')];
+  const done = [];
+  for (const t of [lt, ph]) t.page.setDefaultTimeout(8_000);
+  for (const [row, walk] of Object.entries(rows)) {
+    const began = performance.now();
+    const parts = [];
+    const part = async (what, work) => {
+      try {
+        const soon = await work();
+        parts.push({ what, state: soon ? 'soon' : 'works', ...(soon && { why: soon }) });
+      } catch (e) {
+        parts.push({ what, state: 'broken', why: why(e) });
+        print(`  could be pressed: ${await kit.pressable(kit.usedLast() ?? lt.page).catch(why)}`.slice(0, 900));
+        for (const t of [lt, ph]) await t.snap(`broken-${row}-${parts.length}`).catch(() => {});
+      }
+    };
+    const taken = {};
+    // A picture that fails is no fault of the row.
+    const proof = async (t, room) => {
+      try {
+        if (room) await visit(t, room);
+        taken[t.size] = await picture(t, `day-${row}`);
+      } catch (e) {
+        print(`no picture of ${row} on the ${t.size}: ${why(e)}`);
+      }
+    };
+    await walk({ lt, ph, part, proof, elsewhere, print, user, ...person(user, lt, ph) }).catch((e) =>
+      parts.push({ what: row, state: 'broken', why: why(e) }),
+    );
+    for (const t of [lt, ph]) if (!taken[t.size]) await proof(t);
+    const pictures = [taken.laptop, taken.phone].filter(Boolean);
+    done.push({ row, parts, pictures, seconds: Math.round((performance.now() - began) / 1000) });
+    for (const { what, state, why: said } of parts) print(`${state} | ${row} | ${what}${said ? ` | ${said}` : ''}`);
+  }
+  return done;
+}
+
+const PART = (() => {
+// Get paid by it, Live on it, Learn and Tomorrow, elsewhere: one account from a win to a computer they never used.
+
+
+
+const { fail, units, wait } = kit;
+const plus = (n) => (n > 0n ? '+' : '') + dollars(n);
+const sheet = (t) => t.page.getByRole('dialog').last();
+const press = (t, one) => (t.size === 'phone' ? one.tap() : one.click());
+
+/** What "You can spend" says in Money, on each of them, until it is this. */
+async function canSpend(amount, ...all) {
+  for (const t of all) {
+    await visit(t, '/money');
+    await until(
+      `${t.size}: they can spend ${dollars(amount)}`,
+      async () => {
+        const said = /You can spend(?: now)?\s+(\$[\d,.]+)/.exec(await t.page.evaluate(() => document.body.innerText))?.[1];
+        return said === dollars(amount) || `it says ${said}`;
+      },
+      60_000,
+    );
+  }
+}
+/** Opens the form to pay somebody or to ask them, with the amount in it and the person chosen. */
+async function between(t, way, amount, name) {
+  await visit(t, '/money');
+  await t.page.getByRole('button', { name: way, exact: true }).first().tap();
+  const inputs = sheet(t).locator('input');
+  await inputs.first().waitFor();
+  await inputs.first().fill(amount);
+  const known = sheet(t).getByRole('button', { name }).first();
+  // Somebody they paid before stands there already. Anybody else is found by the name.
+  if (!(await kit.vis(known))) await inputs.nth(1).fill(name);
+  await known.tap();
+  await sheet(t)
+    .getByRole('button', { name: new RegExp(`^(Review|${way} )`) })
+    .last()
+    .tap();
+}
+
+// What the rows hand on to each other.
+let friend;
+let spendable = 0n;
+let costs = 0n;
+const closed = async (at, coin) =>
+  (await at.fills())
+    .filter((f) => f.symbol === `${coin}-PERP`)
+    .reduce((n, f) => n + signed(f.realisedPnl ?? '0') - signed(f.venueFee) - signed(f.builderFee), 0n) +
+  (await at.funding()).filter((f) => f.symbol === `${coin}-PERP`).reduce((n, f) => n + signed(f.amount), 0n);
+
+return {
+  /** The win becomes money to live on, and the trade that is still open keeps all it needs. */
+  async 'Get paid by it'({ lt, ph, at, part, proof }) {
+    await part('The win leaves trading for what they can spend, to the cent', async () => {
+      await lt.long('BTC', 500, { stop: 58000 });
+      await lt.long('SOL', 1000, { stop: 140 });
+      await kit.price('SOL', 165);
+      await lt.close('SOL');
+      const open = await at.position('BTC');
+      const before = await at.equity();
+      await visit(ph, '/money');
+      const move = ph.page.getByRole('button', { name: /^Move \$/ }).first();
+      await move.waitFor({ timeout: 20_000 });
+      const amount = units((await move.innerText()).replace(/[^\d.]/g, ''));
+      if (amount > (await closed(at, 'SOL'))) fail(`it offers ${dollars(amount)}, and the trade made ${dollars(await closed(at, 'SOL'))}`);
+      await move.tap();
+      const arrives = units(/\$([\d,.]+) arrives/.exec(await sheet(ph).innerText())?.[1].replaceAll(',', '') ?? '');
+      if (!arrives) fail('the review doesn’t say what arrives');
+      await holds(ph);
+      await until(`${dollars(amount)} left trading`, async () => {
+        const gone = before - (await at.equity());
+        return gone === amount || `${dollars(gone)} left`;
+      });
+      costs = amount - arrives;
+      spendable = arrives;
+      await canSpend(arrives, ph, lt);
+      const now = await at.position('BTC');
+      if (now?.size !== open.size || (await at.exits('BTC', STOP)).length !== 1) fail('the open trade is not as it was');
+      await proof(ph);
+      await proof(lt);
+    });
+    await part('“Pay myself” on the trade that won', async () => {
+      await visit(ph, '/money/activity');
+      await ph.page.getByText('SOL sold').last().tap();
+      await ph.page.getByText('View trade history').last().tap();
+      const pays = ph.page.getByRole('button', { name: /^Pay myself/ });
+      const there = await pays.waitFor({ timeout: 5000 }).then(
+        () => true,
+        () => false,
+      );
+      if (!there) return 'this account has no Spending yet';
+      const before = await at.equity();
+      await pays.tap();
+      await holds(ph);
+      await until('the win left trading', async () => (await at.equity()) < before || 'nothing left');
+      return null;
+    });
+  },
+  /** They pay a friend, and the friend pays them. */
+  async 'Live on it'({ lt, ph, part, proof }) {
+    await part('A friend is paid by name, and has it to the cent', async () => {
+      friend = await kit.another('phone', 'friend');
+      friend.page.setDefaultTimeout(8_000);
+      await visit(friend, '/money');
+      const name = /You are @(\w+)/.exec(await friend.page.evaluate(() => document.body.innerText))?.[1] ?? fail('the friend has no name');
+      const all = spendable;
+      await between(ph, 'Pay', '10.25', name);
+      await holds(ph);
+      spendable = all - units('10.25');
+      await canSpend(units('10.25'), friend);
+      await canSpend(spendable, ph, lt);
+      await proof(ph);
+    });
+    await part('The friend is asked for money, and pays', async () => {
+      await visit(ph, '/money');
+      const name = /To @(\w+)/.exec(await ph.page.evaluate(() => document.body.innerText))?.[1] ?? fail('the payment is not listed');
+      await between(ph, 'Ask', '4.15', name);
+      await visit(friend, '/money');
+      await friend.page.getByText('asks you').first().tap();
+      await sheet(friend)
+        .getByRole('button', { name: /^(Pay|Review)/ })
+        .last()
+        .tap();
+      await holds(friend);
+      spendable += units('4.15');
+      await canSpend(spendable, ph, lt);
+      await proof(lt);
+    });
+    await part('A card for shops', async () => {
+      await visit(ph, '/my/card');
+      await until('the card’s page is read', async () => /Card/.test(await ph.page.evaluate(() => document.body.innerText)) || 'not yet');
+      const makes = ph.page.getByRole('button', { name: /^Create card/ });
+      if (!(await kit.vis(makes))) return 'no new card can be made here yet';
+      await makes.tap();
+      await until('the card is theirs', async () => !(await kit.vis(makes)) || 'not yet');
+      return null;
+    });
+  },
+  /** Their own numbers. */
+  async Learn({ lt, ph, at, part, proof, both }) {
+    let results;
+    await part('What each trade brought, after its costs, on both', async () => {
+      await ph.long('ETH', 500, { stop: 2900 });
+      await kit.price('ETH', 2950);
+      await ph.close('ETH');
+      results = [await closed(at, 'SOL'), await closed(at, 'ETH')];
+      if (results[0] <= 0n || results[1] >= 0n) fail(`one should have won and one lost: ${results.map(plus).join(' and ')}`);
+      await both('/money/activity', [...results.map(plus), plus(results[0] + results[1])]);
+      await proof(lt);
+      await proof(ph);
+    });
+    await part('What it costs them, when they ask', async () => {
+      const paid = (await at.fills()).reduce((n, f) => n + signed(f.venueFee) + signed(f.builderFee), costs);
+      for (const t of [lt, ph]) {
+        await visit(t, '/home');
+        const said = await t.ask('how much did i pay in fees');
+        if (!said.includes(dollars(paid))) fail(`the ${t.size} says “${said.slice(0, 200)}”, and it was ${dollars(paid)}`);
+      }
+    });
+    await part('Which trade was best and which was worst, when they ask', async () => {
+      for (const t of [lt, ph])
+        for (const [which, coin, made] of [
+          ['best', 'SOL', results[0]],
+          ['worst', 'ETH', results[1]],
+        ]) {
+          await visit(t, '/home');
+          const said = (await t.ask(`${which} trade`)).replaceAll('\u2060', '');
+          const first = said.slice(0, said.indexOf(dollars(made).slice(-3)) + 3);
+          if (!first.includes(coin) || !first.includes(plus(made))) fail(`the ${t.size} says “${said.slice(0, 200)}”`);
+        }
+    });
+  },
+  /** Their desk follows them. What they hadn't sent doesn't. */
+  async 'Tomorrow, elsewhere'({ lt, at, part, proof, elsewhere }) {
+    const there = {};
+    const LIST = '[data-box^="watchlist"]';
+    await part('Their list and their own line on the chart are there', async () => {
+      await visit(lt, '/trade/futures?symbol=BTC-PERP');
+      await lt.ask('star AVAX');
+      await lt.page.keyboard.press('Enter');
+      const drawn = await drawsLevel(lt, 'BTC');
+      there.laptop = await elsewhere('laptop');
+      there.laptop.page.setDefaultTimeout(8_000);
+      await until(
+        'the line is there',
+        async () => {
+          await visit(there.laptop, '/trade/futures?symbol=BTC-PERP');
+          const now = await levels(there.laptop, 'BTC');
+          return (now.length === 1 && now[0] === drawn) || `drawn at ${drawn}, and there ${JSON.stringify(now)}`;
+        },
+        30_000,
+      );
+      const list = (await there.laptop.page.locator(LIST).first().innerText()).split('Most traded')[0];
+      if (!/\bAVAX\b/.test(list)) fail(`AVAX is not on the list there: ${list.slice(0, 200)}`);
+      await proof(there.laptop);
+    });
+    await part('A word of their own is the same trade there, at the new price, and on a new phone', async () => {
+      await visit(lt, '/trade/futures');
+      await lt.ask('long sol risk $100 stop 132');
+      await lt.page.keyboard.press('Control+s');
+      await lt.page.getByRole('dialog').last().locator('input').first().waitFor();
+      await lt.page.keyboard.type('mornin');
+      await lt.page.keyboard.press('Enter');
+      await wait(2500);
+      // The stop was a fifth below the price, so it is a fifth below the new one.
+      await kit.price('SOL', 170);
+      there.phone = await elsewhere('phone');
+      there.phone.page.setDefaultTimeout(8_000);
+      for (const t of Object.values(there))
+        await until(
+          `the ${t.size} there knows the word`,
+          async () => {
+            await visit(t, t.size === 'phone' ? '/home' : '/trade/futures');
+            const said = await t.ask('mornin sol 100');
+            return ['Long SOL', '$100', '136.00'].every((one) => said.includes(one)) || said;
+          },
+          30_000,
+        );
+      await proof(there.phone);
+    });
+    await part('An order they hadn’t sent is not there, and none was sent', async () => {
+      const sent = await at.entries('BTC');
+      await visit(lt, '/trade/futures?symbol=BTC-PERP');
+      const size = (t) =>
+        t.page
+          .getByRole('form', { name: /^Order for / })
+          .first()
+          .locator('input');
+      await size(lt).first().waitFor();
+      await lt.page.getByRole('textbox', { name: 'Size', exact: true }).first().fill('777');
+      await wait(2500);
+      await visit(there.laptop, '/trade/futures?symbol=BTC-PERP');
+      await size(there.laptop).first().waitFor();
+      await visit(there.phone, '/coin/BTC');
+      await there.phone.page
+        .getByRole('button', { name: /^(Long|Add)$/ })
+        .last()
+        .tap();
+      await sheet(there.phone).locator('input').first().waitFor();
+      await wait(1500);
+      for (const t of Object.values(there)) {
+        const typed = await t.page.locator('input').evaluateAll((all) => all.map((one) => one.value));
+        if (typed.includes('777')) fail(`the ${t.size} there has the order they hadn’t sent`);
+      }
+      if ((await at.entries('BTC')) !== sent) fail('an order went out');
+    });
+    for (const t of Object.values(there)) await t.ctx.close().catch(() => {});
+  },
+};
+
+})();
+for (const n of Object.keys(PART)) if (!["Get paid by it","Live on it","Learn"].includes(n)) Reflect.deleteProperty(PART, n);
+const said = await day('after', { home, user: () => user, print });
+return 'ROWS ' + JSON.stringify(said);
