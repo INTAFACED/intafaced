@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Choose","another","market"]);
+await globalThis.nc.do(print, ["say","5","No Solana in the list. The box at the bottom says 'Am I safe?' - is that a search? I'll try typing SOL there."]);
