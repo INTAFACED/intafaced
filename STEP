@@ -1,7 +1,6 @@
-await kit.price('BTC', 61200);
-await page.waitForTimeout(15000);
-const b = await t.book().catch(e=>String(e.message));
-await t.snap('20-after-stop');
-const a=(await page.locator('body').innerText());
-const j=a.indexOf('Positions');
-return JSON.stringify(b) + '\n' + a.slice(j,j+300) + '\nPHONE ' + JSON.stringify(kit.phone()).slice(0,800);
+await page.getByRole('button',{name:'Close'}).last().click().catch(()=>{});
+await page.keyboard.press('Escape');
+await t.ask('buy stop btc 62000 $1000 stop 2%');
+await page.waitForTimeout(2500);
+await t.snap('21-search-stop-entry');
+return (await page.getByRole('dialog').last().innerText().catch(async()=>(await page.locator('body').innerText()).slice(0,1500))).slice(0,1500);
