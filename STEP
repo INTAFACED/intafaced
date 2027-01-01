@@ -1,5 +1,10 @@
-await p2.getByRole('button', { name: /^Review$/ }).click();
-await p2.waitForTimeout(8000);
+const btn = p2.getByRole('button', { name: /Hold to protect/ });
+await btn.scrollIntoViewIfNeeded();
+await btn.hover();
+await p2.mouse.down();
+await p2.waitForTimeout(3500);
+await p2.mouse.up();
+await p2.waitForTimeout(10000);
 const txt = await p2.locator('body').innerText();
-const b = await p2.getByRole('button').evaluateAll(e=>e.map(x=>x.innerText.trim().replace(/\n/g,' ')+(x.disabled?' (off)':'')).filter(Boolean));
-return JSON.stringify(b.slice(-6)) + '\n' + txt.slice(txt.lastIndexOf('Protect your money'));
+const ph = await open('phone');
+return txt.slice(txt.lastIndexOf('Protect your money'));
