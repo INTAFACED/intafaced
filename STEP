@@ -1,9 +1,7 @@
-const text = async () => (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
-const near = (s, re, n = 170) => [...s.matchAll(re)].map((m) => s.slice(m.index, m.index + n)).slice(0, 3);
-for (const one of ['fills', 'account-history', 'arrivals']) {
-  await page.goto(new URL('/home', page.url()).href);
-  const h = await t.holdBack(one, { fail: 503 });
-  await page.reload(); await page.waitForTimeout(6000);
-  print(one, near(await text(), /In the last 24 hours/g)); await t.snap('home-' + one);
-  await h.letGo().then(print, (e) => print(String(e).slice(0, 120)));
-}
+const text = async (p = page) => (await p.locator('body').innerText()).replace(/\n+/g, ' | ');
+const near = (s, re, n = 200) => [...s.matchAll(re)].map((m) => s.slice(Math.max(0, m.index - 60), m.index + n)).slice(0, 3);
+await t.go('/money'); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /^Buy/ }).first().click(); await page.waitForTimeout(2500);
+await t.snap('buy'); print(page.url(), near(await text(), /Buy Bitcoin|You pay|Amount/g));
+print(await page.locator('input').evaluateAll((all) => all.map((i) => `${i.name}|${i.placeholder}|${i.ariaLabel}|${i.value}`)));
+print(await page.locator('button:visible').evaluateAll((all) => all.map((b) => b.innerText.replace(/\n/g, ' ')).slice(0, 60)));
