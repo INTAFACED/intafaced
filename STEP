@@ -27,9 +27,8 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
-// the trail moves with the price, then half, then it fires; compare at each step
-await kit.price('BTC', 63000); await kit.wait(2000);
-await everywhere('BTC', 'a3-up');
-await T.visit(L, '/trade/futures?symbol=BTC-PERP');
-await sent(F.closeHalf(L.page, 'BTC-PERP'));
-await everywhere('BTC', 'a3-half');
+// price falls through the trailing stop: it fires once, nothing is left
+await kit.price('BTC', 59800); await kit.wait(3000);
+await everywhere('BTC', 'a4-fired');
+print('PHONE GOT ' + JSON.stringify(kit.phone()));
+print('FILLS ' + JSON.stringify((await rec('/fills', { since: new Date(0).toISOString() })).map((f) => [f.symbol, f.side, f.size, f.price, f.realisedPnl, f.venueFee, f.builderFee])));
