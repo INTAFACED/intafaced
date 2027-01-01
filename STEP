@@ -1,9 +1,7 @@
 const o={};
 const b=async()=>(await page.innerText('body'));
-o.r=[(await t.long('BTC', 1000, { stop: 46900 })).slice(0,60), (await t.long('ETH', 600, { stop: 1531 })).slice(0,60)];
-await page.keyboard.press('Escape');
-await t.go('/'); await page.waitForTimeout(1500); await t.snap('b-home');
-let H=await b(); o.stops=(H.match(/[^\n]* stop loss\n[^\n]*\n[^\n]*/g)||[]); o.all=(H.match(/[^\n]*\nat every stop loss/g)||[]);
-await page.getByRole('button',{name:/^Backtest an idea/}).first().click(); await page.waitForTimeout(4000); await t.snap('lab'); o.url=page.url().replace(/https?:\/\/[^/]+/,''); o.lab=(await b()).split('Activity\nDesk\n')[1]?.slice(0,900);
-o.buttons=(await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(0,30);
+const cut=async()=>(await b()).split('Activity\nDesk\n')[1]?.slice(0,900);
+await page.getByRole('button',{name:/^Buy the dip/}).click(); await page.waitForTimeout(2000);
+if (await page.getByRole('button',{name:'Review strategy'}).isVisible().catch(()=>false)) await page.getByRole('button',{name:'Review strategy'}).click().catch(()=>{});
+await page.waitForTimeout(4000); o.a=await cut(); o.ab=(await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(2,20); await t.snap('lab-review');
 return JSON.stringify(o,null,1)
