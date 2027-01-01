@@ -1,11 +1,12 @@
 // The small lines of watchlist and account, and what measures a box.
-import { useId, useInsertionEffect, useLayoutEffect, useMemo, useState, type RefObject } from 'react';
+import { useCallback, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { Candle, Live, MarketId, Point, Step } from '../../../plug';
 import { opensAhead } from '../../../../data/page-away';
 import { whenLaidOut } from '../../../base/rest';
 import { nextFrame } from '../../../base/windows';
 import { useFeed, usePlug, val } from '../core';
 
+const windowNow = (): string => `${innerWidth} ${innerHeight}`;
 /** `mark` goes on the element whose size it is, where a desk behind Home should know it before somebody comes: it has no refs yet. */
 export function useBox<T extends Element>(
   ref: RefObject<T | null>,
@@ -14,21 +15,26 @@ export function useBox<T extends Element>(
 ) {
   const [box, set] = useState(initial),
     id = useId(),
-    mark = useMemo(() => ({ 'data-size-of': id }), [id]);
+    mark = useMemo(() => ({ 'data-size-of': id }), [id]),
+    /** The window in which it was last read. Empty: it had no size. */ readIn = useRef(''),
+    put = useCallback((w: number, h: number) => {
+      readIn.current = w && h ? windowNow() : '';
+      set((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    }, []);
   useInsertionEffect(
     () =>
       whenLaidOut((room) => () => {
         const el = ref.current ? null : room.querySelector(`[data-size-of="${id}"]`);
-        if (el) set({ w: el.clientWidth, h: el.clientHeight });
+        if (el) put(el.clientWidth, el.clientHeight);
       }),
-    [ref, id],
+    [ref, id, put],
   );
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const put = (w: number, h: number) => set((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
     // A child can mount before its enclosing boxes have their final size.
-    if (first === 'immediate') put(el.clientWidth, el.clientHeight);
+    // On the way back from Home it still has the size it had, and asking would lay the whole desk out once more inside the press. The observer hears of any other.
+    if (first === 'immediate' && readIn.current !== windowNow()) put(el.clientWidth, el.clientHeight);
     const observer = new ResizeObserver((entries) => {
       const r = entries[0]!.contentRect;
       put(Math.round(r.width), Math.round(r.height));
@@ -40,7 +46,7 @@ export function useBox<T extends Element>(
       ahead?.();
       observer.disconnect();
     };
-  }, [ref, first]);
+  }, [ref, first, put]);
   return { ...box, mark };
 }
 
