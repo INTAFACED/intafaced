@@ -14,7 +14,19 @@ import { useLive } from '../../base/use-live.ts';
 import type { Dec, Plug } from '../../plug.ts';
 import type { Gap, Money, Move, MoneyDraft, MoneyPreview, MoneyReviewed, Place, Where, Way } from '../../plug/money.ts';
 import { Between } from '../columns/below.tsx';
-import { PASTE, isOut, isUnread, looksUpNames, outToAddress, payFrom, payers, placesOf, staysHome, waysOf } from '../columns/can.ts';
+import {
+  PASTE,
+  isOut,
+  isUnread,
+  looksUpNames,
+  outToAddress,
+  payFrom,
+  payers,
+  placesOf,
+  shutOut,
+  staysHome,
+  waysOf,
+} from '../columns/can.ts';
 import {
   Face,
   Sign,
@@ -147,14 +159,21 @@ export function useTill(page: Page | undefined, empty: boolean | null = null): [
     was.current = page;
     if (page?.k === 'move' && before?.k === 'suremoney') set({ text: '', note: '' }); // it went out: the form is empty again
     if (page?.k === 'shift')
-      put((o) => ({ ...o, mode: 'move', from: page.from, to: page.to, text: page.amount ?? (o.mode === 'move' ? o.text : '') }));
-    if (page?.k === 'add') set({ mode: 'add' });
+      put((o) => ({
+        ...o,
+        ...leaves(),
+        mode: 'move',
+        from: page.from,
+        to: page.to,
+        text: page.amount ?? (o.mode === 'move' ? o.text : ''),
+      }));
+    if (page?.k === 'add') set({ mode: 'add', ...leaves() });
     if (page?.k === 'people')
       set({ mode: 'send', outside: true, ...leaves(page.from), asset: page.asset ?? 'USDC', who: null, text: page.amount ?? '' });
-    if (page?.k === 'pay') set({ mode: 'send', outside: false, asked: page, paying: null, text: '' });
+    if (page?.k === 'pay') set({ ...leaves(), mode: 'send', outside: false, asked: page, paying: null, text: '' });
     // Back from a move to the review of a payment: under it stands its form again, for whoever wants to change it.
     if (page?.k === 'surepay' && page.draft.do !== 'answer' && paysOf(before))
-      set({ mode: 'send', outside: false, asked: askedOf(page.draft), paying: null, text: '' });
+      set({ ...leaves(), mode: 'send', outside: false, asked: askedOf(page.draft), paying: null, text: '' });
     // It was sent. The next payment is another one, also to the same person.
     if (page?.k === 'paid' && before?.k === 'surepay' && before.draft.do !== 'answer') set({ asked: null, paying: null });
     if (page?.k === 'send')
@@ -179,6 +198,8 @@ export function useTill(page: Page | undefined, empty: boolean | null = null): [
   // Nobody chose anything yet, so which form comes first is still open until the wallet is read.
   return [t, set, !page && t === START && !begun.current];
 }
+/** Where it leaves. A withdrawal leaves the place that stands there, and is refused where that one can't pay: never another one by itself. */
+const fromOf = (plug: Plug, t: Till): Where => (t.out ? t.pay : payFrom(plug, t.asset, t.pay));
 /** What the form says, as the engine takes it. */
 export function draftOf(plug: Plug, t: Till): MoneyDraft | null {
   const n = good(t.text);
@@ -189,7 +210,7 @@ export function draftOf(plug: Plug, t: Till): MoneyDraft | null {
         do: 'send',
         asset: t.asset,
         amount: n,
-        from: payFrom(plug, t.asset, t.pay),
+        from: fromOf(plug, t),
         to: t.who.address,
         ...(t.note.trim() ? { note: t.note.trim() } : {}),
       }
@@ -224,7 +245,7 @@ export function planOf(plug: Plug, t: Till, d: MoneyDraft | null): Plan {
       lands: ok && v.arrives ? typedIn(d, v.arrives) : null,
     };
   return t.mode === 'send'
-    ? { from: payFrom(plug, t.asset, t.pay), to: t.who ? 'somebody' : null, asset: t.asset, leaves: null, lands: null }
+    ? { from: fromOf(plug, t), to: t.who ? 'somebody' : null, asset: t.asset, leaves: null, lands: null }
     : { from: t.from, to: t.to, asset: 'USDC', leaves: null, lands: null };
 }
 
@@ -515,7 +536,7 @@ export function Form({
       <Lens<Mode>
         of={[
           // the same word as on Home for the same thing
-          ['move', t.out || isOut(t) ? 'Withdraw' : 'Move'],
+          ['move', shown !== t.mode || isOut(t) ? 'Withdraw' : 'Move'],
           ['send', pay ? 'People' : 'Send'],
           ['add', 'Add money'],
         ]}
@@ -746,18 +767,19 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
     pay = usePay(),
     people = useKnown(money.people) ?? [],
     ways = waysOf(plug).filter((w) => w.to === 'somebody' && !!w.most && isDec(w.most) && cmp(w.most, '0') > 0),
-    from = payFrom(plug, t.asset, t.pay),
-    froms = payers(plug, t.asset),
-    /** Out of trading go only its own dollars. The wallet's coins are sent from People. */
-    coins = [...new Set(ways.filter((w) => !t.out || w.from === from).map((w) => w.asset))],
+    from = fromOf(plug, t),
+    /** A withdrawal names trading also when nothing of it can go: then it says why, and the wallet stands beside it to be chosen. */
+    froms = t.out ? [...new Set<Where>(['trading', ...payers(plug, t.asset)])] : payers(plug, t.asset),
+    /** A withdrawal is of dollars. The coins in the wallet are sent from People. */
+    coins = t.out ? [] : [...new Set(ways.map((w) => w.asset))],
+    way = ways.find((w) => w.asset === t.asset && w.from === from),
     /** Why none of it can go to an address now, where that is what was pressed. */
-    shut = t.out && !froms.length ? waysOf(plug).find((w) => w.from === 'trading' && w.to === 'somebody')?.off?.words : undefined,
-    way = ways.find((w) => w.asset === t.asset && w.from === from);
+    shut = t.out && !way ? shutOut(plug) : undefined;
   const d = draftOf(plug, t),
     v = d ? money.preview(d) : null,
     bad = v?.problems.find((p) => p.weight === 'stops') ?? v?.problems[0],
-    ok = !!d && bad?.weight !== 'stops',
-    first = useFirst(d, !ok && !step),
+    ok = !!d && bad?.weight !== 'stops' && (!t.out || !!way),
+    first = useFirst(t.out ? null : d, !ok && !step),
     brings = first?.move ?? null,
     next = (): void => (brings ? open('first', brings) : go(d, ok)),
     [to, type] = useState(''),
@@ -815,18 +837,18 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
           <div className="m-end">
             <span className="m-side">From</span>
             <div className="m-pick" role="radiogroup" aria-label="From">
-              {(froms.length ? froms : (['trading'] as const)).map((x) => (
+              {froms.map((x) => (
                 <button
                   key={x}
                   type="button"
                   role="radio"
-                  aria-checked={x === from || !froms.length}
+                  aria-checked={x === from}
                   aria-label={NAME[x]}
                   title={NAME[x]}
                   onClick={() => set({ pay: x })}
                 >
                   <Sign of={SIGN[x]} />
-                  {x === from || !froms.length ? <b>{NAME[x]}</b> : null}
+                  {x === from ? <b>{NAME[x]}</b> : null}
                 </button>
               ))}
             </div>
@@ -978,7 +1000,8 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
           onKeyDown={(e) => entered(e, next)}
         />
       </label>
-      {bad ? <Trouble>{bad.words}</Trouble> : shut ? <Trouble>{shut}</Trouble> : null}
+      {bad ? <Trouble>{bad.words}</Trouble> : null}
+      {shut && shut !== bad?.words ? <Trouble>{shut}</Trouble> : null}
       <Keeps v={v} />
       {first && !first.move ? <Trouble>{first.words}</Trouble> : null}
       <div className="m-facts">
@@ -1079,7 +1102,7 @@ function AddForm({ set }: { set: Set }): JSX.Element {
           </div>
         </div>
       ))}
-      <button type="button" className="m-also" onClick={() => set({ mode: 'move', from: 'wallet', to: 'trading', text: '' })}>
+      <button type="button" className="m-also" onClick={() => set({ ...leaves(), mode: 'move', from: 'wallet', to: 'trading', text: '' })}>
         <Sign of="between" />
         <span>
           <b>Already hold dollars?</b>

@@ -359,13 +359,16 @@ test('the phone offers an address beside the own wallet, and that withdrawal lea
     },
     to = `0x${'a'.repeat(40)}`,
     way = partial<Way>({ asset: 'USDC', off: null, needs: [], dangers: [], feeWords: 'TEST' }),
-    plug = partial<Plug>({
+    known = (value: Way[]): Known<Way[]> => ({ is: 'known', value, at: 1 }),
+    own: Way = { ...way, from: 'wallet', to: 'somebody', most: '20' },
+    why = 'No USDC in your trading account can be withdrawn now.';
+  let ways = known([{ ...way, from: 'trading', to: 'wallet', most: '100' }, own, { ...way, from: 'trading', to: 'somebody', most: '99' }]);
+  const plug = partial<Plug>({
       money: partial<NonNullable<Plug['money']>>({
-        ways: live([
-          { ...way, from: 'trading', to: 'wallet', most: '100' },
-          { ...way, from: 'wallet', to: 'somebody', most: '20' },
-          { ...way, from: 'trading', to: 'somebody', most: '99' },
-        ]),
+        ways: {
+          read: () => ways,
+          watch: () => () => undefined,
+        },
         people: live([]),
         places: live([]),
         gaps: live([]),
@@ -398,6 +401,15 @@ test('the phone offers an address beside the own wallet, and that withdrawal lea
     root = show(<SendForm to={to} name={null} amount="50" leaves="trading" at={3} />);
     press('Review');
     expect(open).toHaveBeenLastCalledWith({ k: 'suremoney', draft: { do: 'send', asset: 'USDC', amount: '50', from: 'trading', to } }, 3);
+    act(() => root.unmount());
+
+    // Trading can give nothing now, and the wallet could: it says why, and never takes the wallet's money instead.
+    ways = known([own, { ...way, from: 'trading', to: 'somebody', most: '0', off: { words: why, until: null } }]);
+    open.mockClear();
+    root = show(<SendForm to={to} name={null} amount="5" leaves="trading" at={3} />);
+    expect(box.textContent).toContain(why);
+    press('Review');
+    expect(open).not.toHaveBeenCalled();
   } finally {
     act(() => root.unmount());
     box.remove();

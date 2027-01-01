@@ -95,6 +95,9 @@ export const payFrom = (plug: Plug, asset: string, wish: Where = 'wallet'): Wher
   const all = payers(plug, asset);
   return all.includes(wish) ? wish : (all[0] ?? 'wallet');
 };
+/** Why nothing of trading can go to an address now. A withdrawal that began there never takes the money from somewhere else instead. */
+export const shutOut = (plug: Plug): string | undefined =>
+  waysOf(plug).find((w) => w.from === 'trading' && w.to === 'somebody' && w.asset === 'USDC')?.off?.words;
 /**
  * What comes first where money can't go to somebody because the wallet holds too little of it. `move`: out of trading, to the last digit, with
  * what that costs on top. It is offered only where it is all that is missing, and never while money is on its way there already: then `words`

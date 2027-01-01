@@ -64,7 +64,7 @@ import type { MoneyDraft, MoneyPreview, SaleAsk, Where } from '../../plug/money.
 import type { SafeMoneySetting } from '../../plug/safe-money.ts';
 import type { Mark } from '../columns/chart.tsx';
 import { buysWith } from '../../base/free-in.ts';
-import { outToAddress, placesOf, youCanUse } from '../columns/can.ts';
+import { outToAddress, placesOf, shutOut, youCanUse } from '../columns/can.ts';
 import { REDUCTIONS, useTradeAmount } from '../columns/trade-amount.ts';
 import { useTrouble } from '../columns/trouble.ts';
 import { useMarks } from '../columns/coin.tsx';
@@ -2706,7 +2706,9 @@ export function SendForm({
     open = useOpens(),
     frozen = useFrozen(plug),
     name = nameAt(useKnown(money.people), to, was),
-    ways = (useKnown(money.ways) ?? []).filter((w) => w.to === 'somebody' && Number(w.most) > 0),
+    /** What was begun as a withdrawal from trading stays one: it never takes the wallet's money instead. */
+    out = leaves === 'trading',
+    ways = (useKnown(money.ways) ?? []).filter((w) => w.to === 'somebody' && Number(w.most) > 0 && (!out || w.from === 'trading')),
     [text, set] = useState(amount ?? ''),
     [share, pick] = useState<string | null>(null),
     [note, write] = useState(said ?? '');
@@ -2717,7 +2719,7 @@ export function SendForm({
       .filter((w) => w.asset === asset)
       .map((w) => w.from as Where)
       .sort((x) => (x === 'wallet' ? -1 : 1)),
-    from = froms.includes(leaves) ? leaves : (froms[0] ?? 'wallet'),
+    from = out ? leaves : (froms[0] ?? 'wallet'),
     way = ways.find((w) => w.asset === asset && w.from === from),
     usd = asset === 'USDC';
   const n = good(text),
@@ -2728,7 +2730,8 @@ export function SendForm({
       : null,
     v = draft ? money.preview(draft) : null,
     bad = worst(v?.problems),
-    ready = !!draft && bad?.weight !== 'stops';
+    ready = !!draft && bad?.weight !== 'stops' && (!out || !!way),
+    shut = out && !way ? shutOut(plug) : undefined;
   return (
     <>
       <div className="sh-body">
@@ -2784,6 +2787,7 @@ export function SendForm({
         </label>
         <MoneyFacts v={v} usd={usd} asset={asset} from={from} to={null} />
         <Say of={bad} />
+        <Say of={shut && shut !== bad?.words ? { words: shut, weight: 'stops' } : undefined} />
         <Say of={v?.keeps ? { words: v.keeps, weight: 'calm' } : undefined} />
         {/* each danger comes as a warning too, and the first of them stands above */}
         {way?.dangers

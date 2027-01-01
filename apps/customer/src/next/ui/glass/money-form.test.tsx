@@ -21,6 +21,7 @@ import { Lately, Months } from './money-lately.tsx';
 import { MoneyRoom } from './money.tsx';
 import { MoneyIn } from './stage-money.tsx';
 import type { RoomProps } from './stage.tsx';
+import type { Page } from '../columns/trail.ts';
 
 // The picture is drawn on a canvas, and nothing here is about it.
 vi.mock('./money-picture.tsx', () => ({ CENT: 0.01, Picture: ({ children }: { children?: unknown }) => children }));
@@ -307,7 +308,9 @@ test('whoever presses Withdraw finds both ways out, and to an address it leaves 
     none = Object.assign(live(partial<Activity>({ lines: [] })), { older: async () => false }),
     opened = vi.fn(),
     box = document.body.appendChild(document.createElement('div'));
-  const show = (ways: readonly Way[]) => {
+  /** Opens another page in the form that stands there. */
+  let turn: (page: Page) => void = () => {};
+  const show = (ways: readonly Way[], first: Page = { k: 'shift', from: 'trading', to: 'wallet', amount: '50' }) => {
     const root = createRoot(box),
       plug = partial<Plug>({
         who: signedIn,
@@ -325,13 +328,15 @@ test('whoever presses Withdraw finds both ways out, and to an address it leaves 
         positions: live([]),
         account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
       });
-    act(() =>
-      root.render(
-        <HouseIs.Provider value={partial<House>({ plug, open: opened })}>
-          <MoneyIn trail={[{ k: 'shift', from: 'trading', to: 'wallet', amount: '50' }]} />
-        </HouseIs.Provider>,
-      ),
-    );
+    turn = (page) =>
+      act(() =>
+        root.render(
+          <HouseIs.Provider value={partial<House>({ plug, open: opened })}>
+            <MoneyIn trail={[page]} />
+          </HouseIs.Provider>,
+        ),
+      );
+    turn(first);
     return root;
   };
   const end = (words: string) =>
@@ -367,6 +372,32 @@ test('whoever presses Withdraw finds both ways out, and to an address it leaves 
     expect(opened).toHaveBeenLastCalledWith('stage', 0, 'go', { k: 'suremoney', draft: home }, true);
     act(() => end('An address')!.click());
     expect(box.textContent).not.toContain(to);
+    act(() => root.unmount());
+
+    // Trading can give nothing now and the wallet could: the form stays at trading, says why, and nothing can be reviewed.
+    const why = 'No USDC in your trading account can be withdrawn now.',
+      off = { words: why, until: null };
+    opened.mockClear();
+    root = show([{ ...wallet, most: '0', off }, { ...straight, most: '0', off }, own], {
+      k: 'send',
+      to,
+      name: null,
+      amount: '5',
+      from: 'trading',
+    });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(SEEN)));
+    expect(box.textContent).toContain(why);
+    act(() => box.querySelector<HTMLButtonElement>('.m-go')!.click());
+    expect(opened).not.toHaveBeenCalled();
+    // and it is the wallet's money only for who chooses that
+    act(() => box.querySelector<HTMLButtonElement>('[aria-label="From"] [aria-label="Your wallet"]')!.click());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(SEEN)));
+    act(() => box.querySelector<HTMLButtonElement>('.m-go')!.click());
+    expect(opened).toHaveBeenLastCalledWith('stage', 0, 'go', { k: 'suremoney', draft: { ...draft, amount: '5', from: 'wallet' } }, true);
+
+    // another page in the same form is no withdrawal any more
+    turn({ k: 'shift', from: 'wallet', to: 'trading' });
+    expect(tab()).toBe('Move');
   } finally {
     vi.useRealTimers();
     act(() => root.unmount());
