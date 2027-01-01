@@ -1852,7 +1852,7 @@ export default {
   '{stops} blocks the rest': '{stops} bloquea el resto',
   '{stops} blocks it': '{stops} lo bloquea',
   'The emailed code is enough': 'Basta con el código del correo',
-  'If someone else gets in': 'Si otra persona entra',
+  'If someone else has': 'Si otra persona tiene',
   '{a} Yes {b} No {c} Blocked here': '{a} Sí {b} No {c} Bloqueado aquí',
   'Removed from your account.': 'Eliminado de tu cuenta.',
   '{a} since {day}. Every sign-in asks for its 6 digits. {recoveryCodesLeft} recovery codes left, in case you lose your phone.':
@@ -1920,7 +1920,7 @@ export default {
   'lost for good': 'perdida para siempre',
   'Nobody can stop the thief': 'Nadie puede detener al ladrón',
   'Your friends are deceived': 'Engañan a tus amigos',
-  '{a} withdrawals possible {b} withdrawals blocked {c} yours again': '{a} retiros posibles {b} retiros bloqueados {c} vuelve a ser tuya',
+  '{a} at risk {b} blocked {c} yours again': '{a} en riesgo {b} bloqueado {c} vuelve a ser tuya',
   '{name}. {who}. It is lost for good.': '{name}. {who}. Perdida para siempre.',
   '{name}. {who}. Withdrawals are blocked for {end}, then it is yours again.':
     '{name}. {who}. Los retiros quedan bloqueados durante {end}, después vuelve a ser tuya.',
@@ -1933,7 +1933,7 @@ export default {
     '{name}. {who}. Después de {long} sin ellos se puede retirar todo. Los retiros quedan bloqueados durante {end}, después vuelve a ser tuya.',
   '{name}. {who}. After {long} without them, everything can be withdrawn. It ends immediately.':
     '{name}. {who}. Después de {long} sin ellos se puede retirar todo. Termina de inmediato.',
-  'everything after {long}': 'todo después de {long}',
+  'all after {long}': 'todo tras {long}',
   'This link is incomplete. Ask your friend to send it again.': 'Este enlace está incompleto. Pídele a tu amigo que lo envíe de nuevo.',
   'Loading request…': 'Cargando la solicitud…',
   'Enough friends signed, and the claim was submitted. From {at} the new key can take the account.':
