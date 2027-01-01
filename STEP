@@ -1,4 +1,9 @@
+const openN = async (p) => {
+  await p.page.getByRole('button', { name: 'Your account' }).click(); await p.page.waitForTimeout(1500);
+  await p.page.getByRole('button', { name: /^Notifications/ }).last().click(); await p.page.waitForTimeout(2000);
+};
 const p = await home('phone');
+await openN(p);
 await p.page.getByRole('button', { name: /Alerts on this device/ }).click(); await p.page.waitForTimeout(8000);
 await p.snap('phone-turning-on');
 const v = kit.phone().filter(m=>m.kind==='notify.channel.verify');
