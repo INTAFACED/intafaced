@@ -1,4 +1,4 @@
-const fp = F.page; await k(fp).getByRole('button',{name:'Keep it here'}).click(); await fp.waitForTimeout(6000); print('FRIEND', await say(fp, 700));
+const fp = F.page; await k(fp).getByLabel('What you call them').fill('Ann'); await k(fp).getByRole('button',{name:'Keep it here'}).click(); await fp.waitForTimeout(6000); print('FRIEND', await say(fp, 700));
 const p = mp, box = () => k(p).locator('.k-in'); await p.locator('.k-list .y-row', { hasText: 'Withdraw' }).first().click(); await p.waitForTimeout(1200); await box().getByLabel('Amount').fill('200.01'); await box().getByRole('button',{name:'Review'}).click(); await p.waitForTimeout(6000); await hold(p, /Hold to request withdrawal/); await p.waitForTimeout(6000); print('ASKED', await say(p, 200));
 globalThis.SEEN0 = outbox().length;
 for (const x of [...T.ctx.pages(), ...F.ctx.pages(), ...t.ctx.pages()]) await x.goto('about:blank').catch(()=>{}); print('open app pages', [...T.ctx.pages(), ...F.ctx.pages(), ...t.ctx.pages()].filter(x=>x.url().includes('invalid')).length);
