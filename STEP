@@ -1,11 +1,7 @@
-await t.ask('stop following')
-await page.waitForTimeout(1200)
-await t.snap('14-ask-stopfollowing')
-const q = (await page.locator('[role=dialog], [role=listbox]').allInnerTexts().catch(()=>[])).join(' | ').replace(/[\n |]+/g,' ').slice(0,400)
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
-await page.getByRole('button',{name:'Stop following'}).dblclick()
-await page.waitForTimeout(1500)
-await t.snap('15-stopping')
+await page.getByRole('button',{name:'Close positions and stop'}).dblclick()
+const a = Date.now()
+await page.waitForTimeout(7000)
+await t.snap('16-stopped')
 const p = JSON.stringify(await kit.pressable(page)).slice(300,1500)
 const s = (await page.locator('body').innerText()).replace(/\n+/g,' | ')
-return q + '\n----\n' + s.slice(s.indexOf('Closed trades'), s.indexOf('Closed trades')+900) + '\n' + p
+return s.slice(s.indexOf('Closed trades'), s.indexOf('Closed trades')+700) + '\n' + p
