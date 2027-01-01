@@ -52,6 +52,7 @@ const WALLET = {
   test: false,
   holdsKey: false,
 } as const;
+const stays = <T>(value: T) => ({ now: { read: () => ({ value, at: 1 }), watch: () => () => undefined }, again: () => undefined });
 function open(said: Partial<ProtocolEmbeddedWalletStatus>) {
   const value: ProtocolEmbeddedWalletStatus = {
     provider: PROVIDER,
@@ -67,6 +68,9 @@ function open(said: Partial<ProtocolEmbeddedWalletStatus>) {
     said: store,
     readAgain: () => undefined,
     settle: async () => void (at.settled += 1),
+    kept: stays({ wallet: null, offers: null }),
+    back: stays({ recovery: null }),
+    picking: { read: () => ({ is: 'known', value: true, at: 0 }), watch: () => () => undefined },
     mine: (work) => ({
       read() {
         const answer = work((one) => one.read());

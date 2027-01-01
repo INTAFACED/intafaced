@@ -92,6 +92,12 @@ export function backedUp(
       return was;
   }
 }
+/**
+ * Since when they can open it without us, for whoever closes their account: a mailed code goes through us. One from before we asked what it was counts as it
+ * did then.
+ */
+export const keptAlone = ({ keyOutAt, mailBackAt, backedUpAt }: Pick<EmbeddedWalletRow, 'keyOutAt' | 'mailBackAt' | 'backedUpAt'>) =>
+  keyOutAt ?? (mailBackAt ? null : (backedUpAt ?? null));
 /** Also the one from before they were all noted. */
 export const passkeysOf = ({
   credentialId,

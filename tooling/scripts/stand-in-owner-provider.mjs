@@ -227,7 +227,10 @@ export function standInOwnerProvider({ viem, accounts, now = Date.now, origins =
       if (Number(p.expirationSeconds ?? 300) > 600) return null;
       const own = createECDH('prime256v1');
       const targetPublic = own.generateKeys('hex');
-      const code = String(randomInt(0, 1e9)).padStart(9, '0');
+      const length = p.otpLength ?? 9;
+      // Letters and digits is what it sends where nobody says otherwise, and this stands in for no such code.
+      if (p.alphanumeric !== false || !(length >= 6 && length <= 9)) return null;
+      const code = String(randomInt(0, 10 ** length)).padStart(length, '0');
       const otpId = id();
       codes.set(otpId, { own, code, contact: p.contact, until: now() + Number(p.expirationSeconds ?? 300) * 1000, tries: 3 });
       mailed.push({ to: p.contact, code, at: now() });

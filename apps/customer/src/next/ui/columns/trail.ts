@@ -348,6 +348,8 @@ export interface Need {
   /** What pressing it leads to, in words. */
   act: string;
   page: Page;
+  /** Instead of the page: it opens a card that lies over every page. */
+  press?: () => void;
 }
 /** The press behind a Home button can change even when its time and words stay the same. */
 export const heldLines = (all: readonly Hold[]): string => JSON.stringify(all.map((x) => [x.market, x.since, x.review, x.words]));

@@ -1,6 +1,8 @@
 /** What our service does for a wallet that signs: it counts, says what it handed in, and hands in. */
+import { IDENTITY_EMBEDDED_WALLET_KEPT } from '@intafaced/contracts/identity-embedded-wallet-procedures';
 import { PROTOCOL_EMBEDDED_WALLET_REFUSALS, WALLET_NODE_DOWN } from '@intafaced/contracts/protocol-embedded-wallet';
 import {
+  WALLET_KEY_SIGN_IN_AGAIN,
   WALLET_SEND_CLOSED,
   WALLET_SEND_FEE,
   WALLET_SEND_FREEZE_UNREAD,
@@ -44,6 +46,7 @@ const FAILS: Readonly<Record<string, ClientFailure>> = {
   [WALLET_SEND_OFF]: 'off',
   [WALLET_SEND_OVER_DAY]: 'over_day',
   [WALLET_SEND_LIMIT_UNREAD]: 'limit_unread',
+  [WALLET_KEY_SIGN_IN_AGAIN]: 'sign_in_again',
   [WALLET_NODE_DOWN]: 'down',
   'wallet.paid_signatures_spent': 'share_used',
   'wallet.paid_signatures_gone': 'spent',
@@ -84,6 +87,10 @@ export function walletDoor(api: Pick<ApiClient, 'call'>, forget: () => void): Wa
     },
     async again(chainId, wallet) {
       await api.call(PROTOCOL_EMBEDDED_WALLET_AGAIN, { chainId, wallet }, { keepSessionFor });
+    },
+    async kept() {
+      const said = await api.call(IDENTITY_EMBEDDED_WALLET_KEPT, undefined, { keepSessionFor });
+      return said.ok ? said.data.wallet : null;
     },
     async handIn(chainId, id, signed) {
       const said = await api.call(PROTOCOL_EMBEDDED_WALLET_SEND, { id, chainId, signed }, { keepSessionFor });

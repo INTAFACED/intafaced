@@ -101,13 +101,13 @@ async function signedBy(signer: string, bundle: unknown): Promise<Record<string,
 // ---------------------------------------------------------------- the two things this is for
 
 /** A wallet's key on its way out: only this page can open it, and only once. `to`: where the provider seals it for. */
-export async function keyComesOut(): Promise<{ to: string; open(bundle: unknown, organizationId: string): Promise<Bytes> }> {
+export async function keyComesOut(signer: string = GIVES_KEYS): Promise<{ to: string; open(bundle: unknown, organizationId: string): Promise<Bytes> }> {
   const pair = await pairForOne();
   const mine = await whole(pair.publicKey);
   return {
     to: toHex(mine),
     async open(bundle, organizationId) {
-      const said = await signedBy(GIVES_KEYS, bundle);
+      const said = await signedBy(signer, bundle);
       if (said.organizationId !== organizationId) throw new Error('of another wallet');
       const from = fromHex(said.encappedPublic);
       const { key, how } = await box(pair.privateKey, from, from, mine);
@@ -117,8 +117,8 @@ export async function keyComesOut(): Promise<{ to: string; open(bundle: unknown,
 }
 
 /** A mailed code and the key that it should let in, for the provider's machine alone. */
-export async function sealCode(target: string, code: string, publicKey: string): Promise<string> {
-  const to = fromHex((await signedBy(TAKES_CODES, target)).targetPublic);
+export async function sealCode(target: string, code: string, publicKey: string, signer: string = TAKES_CODES): Promise<string> {
+  const to = fromHex((await signedBy(signer, target)).targetPublic);
   const pair = await pairForOne();
   const from = await whole(pair.publicKey);
   const { key, how } = await box(pair.privateKey, to, from, to);

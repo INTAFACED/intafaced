@@ -38,7 +38,7 @@ export const CAN: ReadonlySet<What> = new Set<What>([
   'tell me about',
 ]);
 
-export const WALLET: ReadonlySet<What> = new Set<What>(['make a wallet', 'connect a wallet', 'back up the wallet']);
+export const WALLET: ReadonlySet<What> = new Set<What>(['make a wallet', 'connect a wallet', 'back up the wallet', 'get back into the wallet']);
 
 export const can = (what: What, signedIn: boolean): boolean =>
   what === 'set' || (signedIn && (CAN.has(what) || what === 'stop trading for me' || WALLET.has(what)));

@@ -737,7 +737,7 @@ const NeedLine = ({ n }: { n: Need }): JSX.Element => {
   return (
     <Line
       className="need"
-      to={pressOf(plug, n)}
+      {...(n.press ? { press: n.press } : { to: pressOf(plug, n) })}
       face={n.market ? <Face of={baseOf(plug, n.market)} share={isShare(plug, n.market)} /> : <Sign of="between" />}
       name={n.words}
       sub={<Cost need={n} />}

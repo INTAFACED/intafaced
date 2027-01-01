@@ -10,6 +10,7 @@ import type { ProtocolEmbeddedWalletMaySignInput } from '@intafaced/contracts/pr
 import { isUnder, itself, quantityOf as quantity } from '@intafaced/contracts/in-a-block';
 import { standing, waitsUntil, withRoom, type Ask, type Handed, type Hex } from './last-sent';
 import { onWalletLeaving, visitNow } from './leaving';
+import type { Kept } from './owner-ways';
 import { LOST, NOT_THERE, nothingSent, type Press } from './nothing-sent';
 import type { ClientFailure, ClientResult, NodeRead, SendResult, WaitsFor, WalletTransaction } from './provider-client';
 import { canStillLand } from './what-became';
@@ -33,6 +34,8 @@ export interface WalletDoor {
   close(chainId: number, press: Press): Promise<{ readonly isOut: boolean } | null>;
   /** Our service looks for what the network lost of this wallet, and hands the very same in once more. So nothing goes through twice by it. */
   again(chainId: number, wallet: string): Promise<void>;
+  /** Who opens it, as the provider has it now. Null: no answer. Left out: nobody asks here. */
+  kept?(): Promise<Kept | null>;
 }
 
 export interface OwnerSendDeps {

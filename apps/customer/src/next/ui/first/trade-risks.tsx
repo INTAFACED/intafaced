@@ -15,6 +15,7 @@ import { cash, Face, marketsBy, pct, tone, useKnown, useOpen, usePlug } from '..
 import { useLeft } from '../columns/left.ts';
 import { useScenario, exitWord } from './scenario.tsx';
 import { useReading } from './reading.tsx';
+import { useWalletNeed } from '../wallet/need.ts';
 import './trade-risks.css';
 
 // Keep order replies and money separate. Give each trade one route to a repair,
@@ -49,6 +50,8 @@ export function useTradeNeeds(all: readonly Need[], positions: readonly Position
       });
     }
   }
+  const wallet = useWalletNeed(plug, !!reading);
+  if (wallet) need.push(wallet);
   const protectedTrades = usePart(plug.positions, (rows) =>
     rows.every((p) => p.guardsRead !== 'old' && p.guardsRead !== 'unknown' && coverOf(p).is === 'whole'),
   );

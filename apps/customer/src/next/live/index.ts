@@ -142,7 +142,7 @@ import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
 import { createWaits } from './waits';
-import { asksThem, connect, connected, ownWallets, pick, sign, startWallet, suggested } from './wallet';
+import { asksThem, connect, connected, ownWallets, pick, picking, sign, startWallet, suggested } from './wallet';
 import { walletFirst } from './wallet-first';
 import { personLater } from './you/later';
 import { createSettings } from './you/settings';
@@ -1156,6 +1156,7 @@ const person = later(() =>
       }),
       readAgain: madeOne,
       settle: () => ownWallet(api.read(), madeOne),
+      picking,
       trading: access,
     }),
   ),

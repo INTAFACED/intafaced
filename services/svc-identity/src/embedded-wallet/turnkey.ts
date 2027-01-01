@@ -300,6 +300,8 @@ export function turnkeyAdapter(settings: TurnkeySettings, fetcher: typeof fetch 
         otpType: 'OTP_TYPE_EMAIL',
         contact: email,
         appName: 'INTAFACED',
+        alphanumeric: false,
+        otpLength: 8,
         expirationSeconds: '600',
       });
       const sent = Object.entries(result ?? {}).find(([k, v]) => k.startsWith('initOtpResult') && isRecord(v))?.[1];
