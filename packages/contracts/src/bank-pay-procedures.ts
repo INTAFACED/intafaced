@@ -198,6 +198,8 @@ const tillSale = z.object({
   closed: z.boolean(),
   // In dollars: somebody is paying it, and then it is in and could still be taken back. Only with `arrivedMs` it is paid.
   onWay: z.enum(['busy', 'received']).nullish(),
+  // In dollars: a payment was refused, and until then nobody can pay this code.
+  refusedUntilMs: z.string().nullish(),
   // Whole rupiah that have gone back. A refund still under way isn't in it, but counts for what can go back.
   refunded: z.string().regex(/^\d{1,12}$/),
   refunds: z.array(tillRefund),

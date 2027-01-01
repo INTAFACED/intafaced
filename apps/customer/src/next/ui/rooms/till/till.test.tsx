@@ -45,7 +45,8 @@ function draw() {
     root = createRoot(host),
     to = vi.fn(),
     buy = vi.fn(),
-    giveBack = vi.fn();
+    giveBack = vi.fn(),
+    change = vi.fn<TillPart['sales']['change']>(async () => ({ done: offer }));
   function open(path: string, args: { sale?: Sale; page?: Page; buys?: Purchase[] } = {}) {
     const engine: TillPart = {
       owner: { read: () => 'alex', watch: () => () => {} },
@@ -61,12 +62,13 @@ function draw() {
         buy,
         giveBack,
         sendBack: vi.fn(),
+        change,
       },
     };
     act(() => root.render(<Counter plug={partial<Plug>({})} at={path + '/' + code} engine={engine} to={to} door={vi.fn()} />));
     return host.textContent;
   }
-  return { host, open, buy, giveBack, close: () => act(() => root.unmount()) };
+  return { host, open, buy, giveBack, change, close: () => act(() => root.unmount()) };
 }
 it.each([
   ['4.50', '4.5'],
@@ -93,6 +95,19 @@ it('offers a code only for a waiting sale, never after expiry or once somebody h
   expect(host.querySelector('svg')).toBeNull();
   expect(open('sale', { sale: { offer: { ...offer, paid: true }, came: [] } })).toContain('Confirming');
   expect(host.querySelector('svg')).toBeNull();
+  close();
+});
+// Catches: a shopkeeper who waits for a payment that nobody can make, and is told to cancel a code where nothing cancels it.
+it('says until when a refused payment keeps the code, and calls it off', async () => {
+  const { host, open, change, close } = draw(),
+    mine = { ...offer, id };
+  const said = open('sale', { sale: { offer: mine, came: [], refusedUntil: new Date(2027, 0, 2, 4, 10).toISOString() } });
+  expect(said).toContain('Payment refused. Nobody can pay this code before 04:10. Cancel it and show a new one.');
+  expect(said).not.toContain('Waiting for payment');
+  await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Cancel this code')!.click());
+  expect(change).toHaveBeenCalledWith(id, { state: 'ended' });
+  expect(open('sale', { sale: { offer: { ...mine, state: 'ended' }, came: [] } })).toContain('Take another payment');
+  expect(open('sale', { sale: { offer: mine, came: [], refusedUntil: null } })).not.toContain('Cancel this code');
   close();
 });
 // Catches: a phone that is held to the till after the sale is over or paid, and is still given its bill, or that of the customer before.
@@ -344,6 +359,7 @@ it('shows what each way leaves, starts with the one that can pay, and pays with 
           make: vi.fn(),
           giveBack: vi.fn(),
           sendBack: vi.fn(),
+          change: vi.fn(),
           buy,
           cards: { offer: async () => ({ id: 'k1', tail: '4821', ...card }), send },
         },
@@ -569,6 +585,7 @@ it('keeps what somebody is about to pay on the page while the sale is read again
       make: vi.fn(),
       giveBack: vi.fn(),
       sendBack: vi.fn(),
+      change: vi.fn(),
       buy: vi.fn(),
     },
   };

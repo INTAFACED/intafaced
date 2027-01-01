@@ -52,6 +52,8 @@ export const SENTENCES = {
     'Payment link': 'Enlace de pago',
     'Waiting for payment': 'Esperando el pago',
     'Expires at {time}': 'Vence a las {time}',
+    'Payment refused. Nobody can pay this code before {time}. Cancel it and show a new one.':
+      'Pago rechazado. Nadie puede pagar este código antes de las {time}. Cancelalo y mostrá uno nuevo.',
     Expired: 'Vencido',
     Closed: 'Cerrada',
     'Confirming payment…': 'Confirmando el pago…',

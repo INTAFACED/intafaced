@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{door::Ctx, spaces::space::in_tx};
 use service_kit::schema::Value;
-use std::{collections::BTreeMap, fmt::Write};
+use std::fmt::Write;
 
 const SALES: &str =
     "SELECT t.id::text,t.minor,t.what,t.code,t.made_ms,t.arrived_ms,t.receipt,w.name,t.split::text,t.split_minor,t.closed_ms IS NOT NULL FROM bank.till_sales t
@@ -17,8 +17,15 @@ const SALES: &str =
 /// What went back, in rupiah or in dollars, as `refund::view` reads it.
 const BACKS: &str = "SELECT user_id,id::text,sale::text,minor,refused_ms IS NOT NULL,gave_ms FROM bank.till_refunds";
 
-/// `on_way`: how far a payment in dollars is that isn't final yet.
-fn sale(row: &postgres::Row, refunds: &[postgres::Row], on_way: Option<&str>) -> Json {
+/// What the network says of a sale in dollars at this moment.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Now<'a> {
+    /// How far a payment is that isn't final yet.
+    pub on_way: Option<&'a str>,
+    /// A payment was refused, and until then nobody can pay the code.
+    pub refused_until: Option<i64>,
+}
+fn sale(row: &postgres::Row, refunds: &[postgres::Row], now: Now<'_>) -> Json {
     let or_null = |text: Option<String>| text.map_or(Json::Null, Json::str);
     let id = row.get::<_, String>(0);
     let of_it: Vec<_> = refunds
@@ -53,7 +60,11 @@ fn sale(row: &postgres::Row, refunds: &[postgres::Row], on_way: Option<&str>) ->
             }),
         ),
         ("closed", Json::Bool(row.get(10))),
-        ("onWay", on_way.map_or(Json::Null, Json::str)),
+        ("onWay", now.on_way.map_or(Json::Null, Json::str)),
+        (
+            "refusedUntilMs",
+            or_null(now.refused_until.map(|ms| ms.to_string())),
+        ),
         ("refunded", Json::str(gone.to_string())),
         (
             "refunds",
@@ -123,12 +134,7 @@ pub(super) fn shop(d: &Deps<'_>, user: &str) -> Result<Option<Json>, Refusal> {
     }))
 }
 /// One sale with a code, as whoever stands here may read it.
-pub(super) fn one(
-    d: &Deps<'_>,
-    at: &At,
-    id: &str,
-    on_way: Option<&str>,
-) -> Result<Option<Json>, Refusal> {
+pub(super) fn one(d: &Deps<'_>, at: &At, id: &str, now: Now<'_>) -> Result<Option<Json>, Refusal> {
     with(d.store(), |c| {
         c.query_opt(
             &format!("{SALES} AND t.id=$3::text::uuid"),
@@ -136,7 +142,7 @@ pub(super) fn one(
         )
         .map_err(|e| pg(&e))
     })
-    .map(|row| row.as_ref().map(|row| sale(row, &[], on_way)))
+    .map(|row| row.as_ref().map(|row| sale(row, &[], now)))
 }
 /// A sale that is written down and has no code yet.
 pub(super) struct New<'a> {
@@ -221,16 +227,16 @@ pub(super) fn sell(
         .map_err(|e| pg(&e))
     })?
     .as_ref()
-    .map(|row| sale(row, &[], None))
+    .map(|row| sale(row, &[], Now::default()))
     .ok_or_else(super::unavailable)
 }
 /// What whoever stands here reads. `checked` false: nobody could say what came, so a bill that looks open may have been paid. A cashier reads what they
 /// sold, and the owner all of it.
-pub(super) fn listed(
+pub(super) fn listed<'n>(
     d: &Deps<'_>,
     at: &At,
     checked: bool,
-    on_way: Option<&BTreeMap<String, String>>,
+    now: impl Fn(&str) -> Now<'n>,
 ) -> Result<Json, Refusal> {
     let user = &at.shop;
     let rows = with(d.store(), |c| {
@@ -257,10 +263,7 @@ pub(super) fn listed(
     })?;
     let sales = rows
         .iter()
-        .map(|row| {
-            let way = on_way.and_then(|all| all.get(row.get::<_, &str>(0)));
-            sale(row, &refunds, way.map(String::as_str))
-        })
+        .map(|row| sale(row, &refunds, now(row.get(0))))
         .collect();
     let (drawer, cash) = super::cash::at_till(d, at)?;
     Ok(Json::obj([
@@ -360,7 +363,7 @@ impl Bank {
         } else {
             self.collect(d, user)?;
         }
-        one(d, at, id, None)?.ok_or_else(super::unavailable)
+        one(d, at, id, Now::default())?.ok_or_else(super::unavailable)
     }
 
     /// Writes down which of this seller's open bills have their rupiah. What is written stays, whoever asks again.
@@ -422,6 +425,6 @@ impl Bank {
     }
 
     pub(super) fn till_sales(&self, d: &Deps<'_>, at: &At) -> Result<Json, Refusal> {
-        listed(d, at, self.collect(d, &at.shop).is_ok(), None)
+        listed(d, at, self.collect(d, &at.shop).is_ok(), |_| Now::default())
     }
 }

@@ -15,7 +15,6 @@ import {
 } from '@intafaced/get-paid-contract';
 import type { Address } from 'viem';
 import type { App } from './app.js';
-import { takenBy, type Taken } from './buys.js';
 import { transact, type Db } from './db.js';
 import type { Settings } from './env.js';
 import { hashOf, idFrom, newCode, ownId } from './ids.js';
@@ -24,6 +23,7 @@ import { madeBefore, notFound, positive } from './offers.js';
 import { ownersOf, walletOf, type Who } from './people.js';
 import { oneAtATime } from './purse.js';
 import { cameUnits, isSold, wholes, type OfferRow, type Whole } from './rows.js';
+import { takenBy, type Taken } from './taken.js';
 import { cameTo, iso, transactionOf } from './views.js';
 
 interface ShopRow {

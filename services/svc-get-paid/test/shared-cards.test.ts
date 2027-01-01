@@ -260,9 +260,11 @@ it('the till says that somebody is paying until the owner says no, and nobody el
   const mine = { owner: seller.id, id: randomUUID() };
   const says = async (record: typeof call.COUNTER_SELL | typeof call.COUNTER_END, body: object) =>
     record.output.parse((await w.says('svc-bank', record, body)).json);
-  const read = async () =>
-    call.COUNTER_READ.output.parse((await w.says('svc-bank', call.COUNTER_READ, { owner: seller.id, ids: [mine.id] })).json).sales[0]
-      ?.state;
+  const sale = async () =>
+    call.COUNTER_READ.output.parse((await w.says('svc-bank', call.COUNTER_READ, { owner: seller.id, ids: [mine.id] })).json).sales[0];
+  const read = async () => (await sale())?.state;
+  // What the till with cashiers and the simple one say of the time that a refused payment keeps the code.
+  const keptUntil = async () => [(await sale())?.refusedUntil, (await w.ok(seller, call.SALE_READ, { params: { code } })).refusedUntil];
   const { code } = await says(call.COUNTER_SELL, { ...mine, title: 'Coat', amount: '33', shop: 'Coats' });
   expect(await read()).toBe('open');
   const buy = (who: Human, more: object) =>
@@ -278,11 +280,14 @@ it('the till says that somebody is paying until the owner says no, and nobody el
   states.set(held.id, 'to_sign');
   await w.rounds();
   expect(await read()).toBe('busy');
+  expect(await keptUntil()).toEqual([null, null]);
   states.set(held.id, 'missed');
   await until('the till to hear the no', read, { good: (state) => state === 'open' });
+  const over = new Date(asked.get(held.id)?.signBefore ?? '').toISOString();
+  expect(await keptUntil()).toEqual([over, over]);
   // Its number can still be used, so the code is kept for it. The shop can call it off.
   const theirs = await shared(other, other, 40_000_000n);
   expect(await w.no(...buy(other, { card: theirs }))).toBe('409 get_paid.shut');
   expect((await w.ok(other, call.PAGE_READ, { params: { code } })).shut).toBe('busy');
-  expect((await says(call.COUNTER_END, mine)).state).toBe('over');
+  expect(await says(call.COUNTER_END, mine)).toMatchObject({ state: 'over', refusedUntil: null });
 });

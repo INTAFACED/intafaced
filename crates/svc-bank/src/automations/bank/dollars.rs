@@ -5,7 +5,9 @@ use super::{
     days::Gap,
     field, invalid, may_pay, orders, pg, rail, refuse,
     staff::{self, At},
-    text, till, with,
+    text,
+    till::{self, Now},
+    with,
 };
 use crate::{cards::network::SalesLine, door::Ctx, spaces::space::in_tx};
 use service_kit::{edge::Principal, money::parse_amount};
@@ -63,6 +65,8 @@ struct Stands {
     state: String,
     payment: Option<String>,
     at: Option<i64>,
+    /// Somebody refused a payment of it, and until then nobody can pay its code.
+    refused_until: Option<i64>,
     backs: Vec<Back>,
     /// Cents that are signed to go back and that no block has yet.
     back_open: i64,
@@ -87,6 +91,7 @@ fn stands(said: &Json) -> Result<Stands, Refusal> {
         state: field(said, "state")?.to_owned(),
         payment: maybe("payment"),
         at: maybe("at").as_deref().map(instant).transpose()?,
+        refused_until: maybe("refusedUntil").as_deref().map(instant).transpose()?,
         backs: backs
             .iter()
             .map(|one| {
@@ -189,9 +194,18 @@ fn text_of<'a>(said: &'a Json, name: &str) -> &'a str {
 struct Look {
     /// Sales that somebody is paying at this moment: `busy` until it is in a block, and `received` until it can't be taken back.
     on_way: BTreeMap<String, String>,
+    refused_until: BTreeMap<String, i64>,
     gaps: Vec<Gap>,
     /// Cents on their way back that could still come to nothing. They are in no day yet.
     going: i64,
+}
+impl Look {
+    fn now(&self, id: &str) -> Now<'_> {
+        Now {
+            on_way: self.on_way.get(id).map(String::as_str),
+            refused_until: self.refused_until.get(id).copied(),
+        }
+    }
 }
 /// Writes down what has come and gone for good, and says what it couldn't. What is written stays, and whatever the network says otherwise afterwards is a gap.
 fn look(d: &Deps<'_>, shop: &str) -> Result<Look, Refusal> {
@@ -229,6 +243,7 @@ fn look(d: &Deps<'_>, shop: &str) -> Result<Look, Refusal> {
     let (mut seen, mut paid) = (HashSet::new(), HashSet::new());
     let mut found = Look {
         on_way: BTreeMap::new(),
+        refused_until: BTreeMap::new(),
         gaps: Vec::new(),
         going: 0,
     };
@@ -250,6 +265,8 @@ fn look(d: &Deps<'_>, shop: &str) -> Result<Look, Refusal> {
             found.on_way.insert(one.id, one.state);
         } else if one.state == "paid" {
             paid.extend(one.minor.map(|minor| (one.id, minor)));
+        } else if let Some(until) = one.refused_until {
+            found.refused_until.insert(one.id, until);
         }
     }
     // One that we wrote down as paid, and that isn't there, or not with this sum.
@@ -347,11 +364,15 @@ fn void(d: &Deps<'_>, at: &At, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
     let counter = Counter(d.counter.ok_or_else(unavailable)?);
     let id = text(&ctx.input, "id").to_ascii_lowercase();
     // Theirs to call off.
-    till::one(d, at, &id, None)?.ok_or_else(invalid)?;
+    till::one(d, at, &id, Now::default())?.ok_or_else(invalid)?;
     let now = counter.end(owner_of(&at.shop), &id)?;
     write(d, &at.shop, &now, d.now().0)?;
     let on_way = matches!(now.state.as_str(), "busy" | "received").then_some(now.state.as_str());
-    till::one(d, at, &id, on_way)?.ok_or_else(unavailable)
+    let now = Now {
+        on_way,
+        refused_until: now.refused_until,
+    };
+    till::one(d, at, &id, now)?.ok_or_else(unavailable)
 }
 
 fn days(d: &Deps<'_>, shop: &str) -> Result<Json, Refusal> {
@@ -384,8 +405,11 @@ pub(super) fn answer(d: &Deps<'_>, p: &Principal, ctx: &Ctx<'_>) -> Result<Json,
         "bankPay.tillVoid" => void(d, &at, ctx),
         "bankPay.tillSales" => {
             let found = look(d, &at.shop);
-            let on_way = found.as_ref().map(|f| &f.on_way).ok();
-            till::listed(d, &at, found.is_ok(), on_way)
+            till::listed(d, &at, found.is_ok(), |id| {
+                found
+                    .as_ref()
+                    .map_or_else(|_| Now::default(), |f| f.now(id))
+            })
         }
         "bankPay.tillHire" => {
             may_pay(d, user)?;
