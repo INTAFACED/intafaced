@@ -1,13 +1,9 @@
 const text = async (n=1500) => (await page.locator('body').innerText()).slice(0,n);
 const buttons = async () => (await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,1500);
-t = await open('laptop').catch(()=>t);
-await kit.clock('2027-01-02T00:03:00Z');
-await page.reload(); await page.waitForTimeout(12000);
-await t.go('/money'); await page.waitForTimeout(5000);
-await t.snap('l-money-nextday');
-const month = (await text(20000)).split('\n').filter(l=>/ETH|Opening|Came|Went|Fees|You have|isn’t known|doesn’t show|0\.000/i.test(l)).join(' / ').slice(0,600);
-await page.getByRole('button', { name: /^Savings/ }).first().click(); await page.waitForTimeout(4000);
-await t.snap('l-savings');
-const s = (await text(30000)); const i = s.indexOf('Savings');
-const sav = s.split('\n').filter(l=>/interest|Turn on|can’t|unavailable|Keep in wallet|savings/i.test(l)).join(' / ').slice(0,300);
-return month + '\n' + sav;
+await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(6000);
+await t.go('/money'); await page.waitForTimeout(3000);
+const look = async () => { const s = await text(30000); return [...s.matchAll(/From Trading \$[\d,.]+|up to \$[\d,.]+ stays behind it|Can move now\s*\$[\d,.]+|Free\s*\n\$[\d,.]+/g)].map(m=>m[0].replace(/\s+/g,' ')).join(' | '); };
+const out = [await look()];
+for (let i=0;i<5;i++){ await page.waitForTimeout(3000); out.push(await look()); }
+await t.snap('l-money-two-figures');
+return out.join('\n');
