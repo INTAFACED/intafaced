@@ -152,7 +152,7 @@ async function readPhones() {
   const rows = await sql`
     SELECT user_id, address FROM notify.push_devices d WHERE user_id = ANY(${people}) AND EXISTS (
       SELECT 1 FROM identity.sessions s
-       WHERE s.user_id = d.user_id AND s.family_id::text = d.sign_in AND NOT s.revoked AND s.expires_at > now())`;
+       WHERE s.user_id::text = d.user_id AND s.family_id::text = d.sign_in AND NOT s.revoked AND s.expires_at > now())`;
   phonesReadAt = Date.now();
   phones.home.set(rows.map((row) => ({ person: row.user_id, second: row.user_id === second, address: row.address })));
   return [];
