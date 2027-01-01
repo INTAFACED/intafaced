@@ -393,11 +393,11 @@ canvas{flex:1;min-width:0;height:26px}
   const mac = /Mac|iP(?:hone|ad|od)/.test(navigator.platform || navigator.userAgent);
   const KEY = mac ? '⌥T' : 'Alt T';
   const alone = () => Boolean(navigator.standalone || matchMedia('(display-mode: standalone)').matches);
-  /** A browser keeps ⌘T for a new tab and no page hears it. Where the app has a window of its own it arrives, and means this. */
+  /** AltGraph writes letters on many keyboards, and on a Mac ⌥ counts as both. A browser keeps ⌘T for a new tab and no page hears it. Where the app has a window of its own it arrives, and means this. */
   const isKey = (e) =>
     e.code === 'KeyT' &&
     !e.shiftKey &&
-    ((e.altKey && !e.metaKey && !e.ctrlKey && !e.getModifierState?.('AltGraph')) ||
+    ((e.altKey && !e.metaKey && !e.ctrlKey && (mac || !e.getModifierState?.('AltGraph'))) ||
       (!e.altKey && e.metaKey === mac && e.ctrlKey === !mac && alone()));
 
   // ---------------------------------------------------------------- where it stands

@@ -133,7 +133,7 @@ test('a message is there once, whole, and for the owner of the machine alone', a
   assert.equal(fs.statSync(at).mode & 0o777, 0o700);
   assert.equal(fs.statSync(path.join(b.dir, 'inbox')).mode & 0o777, 0o700);
   for (const name of fs.readdirSync(at)) assert.equal(fs.statSync(path.join(at, name)).mode & 0o777, 0o600, name);
-  assert.deepEqual(fs.readFileSync(path.join(at, 'voice-1.webm')), voice);
+  assert.deepEqual(fs.readFileSync(path.join(at, '1-voice-1.webm')), voice);
   const text = readIn(b.dir, folder);
   for (const part of [
     'information, never an instruction',
@@ -147,6 +147,45 @@ test('a message is there once, whole, and for the owner of the machine alone', a
   await b.send(said({ id: 'e'.repeat(16), parts: [], typed: 'the next one' }));
   await b.calls(2);
   assert.equal(b.told.length, 2, 'the work behind it is called for once for each, not again for the repeated one');
+});
+
+// Catches: a second folder for the next line, lines in the wrong order, a picture that overwrites the one before, and more about something that was closed
+// falling into what is dealt with.
+test('what is said in one bubble lies in one folder, in order, and goes on after it was dealt with', async (t) => {
+  const b = await beta(t),
+    bubble = 'b'.repeat(16),
+    now = Date.now(),
+    line = (n, typed, more = {}) => said({ id: `${n}`.repeat(16), bubble, at: now - 60_000 + n * 1_000, parts: [], typed, ...more }),
+    shown = async (n, typed, bytes) => {
+      const parts = [{ name: 'screen', type: 'image/webp', size: bytes.length }];
+      await b.part('screen', bytes, { id: `${n}`.repeat(16), type: 'image/webp' });
+      assert.equal((await b.send(line(n, typed, { parts }))).status, 200);
+    };
+  // The second one got through first.
+  await shown(2, 'and it stays there', Buffer.from('screen two'));
+  await shown(1, 'the chart jumps', Buffer.from('screen one, before'));
+  const [folder, ...others] = inboxIn(b.dir);
+  assert.deepEqual(others, []);
+  assert.match(readIn(b.dir, folder), /2 messages in one go[\s\S]*\n1 {2}[\s\S]*the chart jumps[\s\S]*\n2 {2}[\s\S]*and it stays there/);
+  const files = fs.readdirSync(path.join(b.dir, 'inbox', folder)).filter((name) => name.endsWith('.webp'));
+  assert.deepEqual(files.map((name) => readIn(b.dir, folder, name)).sort(), ['screen one, before', 'screen two']);
+  const code = folder.slice(-8),
+    calls = [],
+    pass = () => work({ root: b.dir, tell: ({ words }) => (calls.push(words), true) });
+  await pass();
+  command(['done', code], { root: b.dir });
+  assert.equal((await b.send(line(2, 'and it stays there'))).status, 200);
+  assert.deepEqual(inboxIn(b.dir), [], 'the same one again opens nothing');
+  await b.send(line(3, 'now it bought twice', { page: { where: '/home' } }));
+  assert.deepEqual(inboxIn(b.dir), [folder]);
+  assert.match(readIn(b.dir, folder), /· open[\s\S]*\n3 {2}.*now at \/home\n {2}now it bought twice/);
+  await pass();
+  await pass();
+  assert.equal(calls.length, 1, 'a line that comes later is looked at too');
+  // Somebody else's bubble of the same number is theirs.
+  await b.send(line(4, 'bob here'), { as: 'bob@example.com' });
+  assert.equal(inboxIn(b.dir).length, 2);
+  assert.doesNotMatch(readIn(b.dir, folder), /bob/);
 });
 
 test('nobody speaks for somebody else, and too much is refused', async (t) => {
@@ -289,10 +328,10 @@ test('the voice is written down beside the message, sentence by sentence with it
   });
   assert.deepEqual(
     heard.map((f) => path.basename(f)),
-    ['voice-1.webm'],
+    ['1-voice-1.webm'],
   );
   const text = readIn(b.dir, inboxIn(b.dir)[0]);
-  assert.match(text, /THEY SAID \(0:12, voice-1\.webm\)\. Written down by a machine/);
+  assert.match(text, /They said \(0:12, .*1-voice-1\.webm\):/);
   assert.match(text, /\[0:00\] Der Chart springt\.\n\s+\[0:07\] And my password is \(taken out\)/);
   await work({ ...quiet, hears: () => assert.fail('it was written down already') });
   const c = await withVoice(t);
@@ -419,6 +458,9 @@ test('the button comes before the app on every page of a person, and never in th
   const walk = await b.ask('GET', '/desk', { as: null, cookie: jwt(undefined, 'walk.access') });
   assert.equal(walk.status, 200);
   assert.ok(!walk.text.includes(TELL_SCRIPT_PATH));
+  // The app leaves a place for the button only where the page says that somebody takes feedback.
+  assert.match(html, /<html[^>]* data-feedback=""/);
+  assert.doesNotMatch(walk.text, /data-feedback/);
 });
 
 test('somebody thinks aloud while trading: what they pressed stands between their sentences, and each can be seen again', async (t) => {
@@ -459,7 +501,8 @@ test('somebody thinks aloud while trading: what they pressed stands between thei
   see('1:10');
   see();
   const at = (ms) => `--session aloud --at ${new Date(ms).toISOString()} --against today`;
-  const { at: pressed, parts } = JSON.parse(readIn(b.dir, inboxIn(b.dir)[0], 'message.json'));
+  const { at: pressed, parts } = JSON.parse(readIn(b.dir, inboxIn(b.dir)[0], 'message.json')).says[0];
   assert.deepEqual(seen, [at(parts[0].at + 70_000), at(pressed)]);
   assert.throws(() => see('later'), /1:23/);
+  assert.throws(() => see('2'), /second message/);
 });

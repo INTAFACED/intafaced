@@ -84,9 +84,9 @@
   position: absolute;
   right: 52px;
   top: 16px;
-  --bh: 28px;
-  --bf: 12px;
-  --bp: 10px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
   z-index: 3;
 }
 .over .ov-x {
