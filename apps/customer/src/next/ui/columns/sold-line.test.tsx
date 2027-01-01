@@ -38,6 +38,12 @@ const BOUGHT_BACK = partial<Sentence>({
   words: 'Your stop loss bought back at $49,000. The price is now $240.00 higher for your 1.5 BTC.',
   side: 'short',
 });
+const HELD = partial<Sentence>({
+  ...SOLD,
+  id: 'held:1',
+  moment: 'held',
+  words: 'Your daily limit held back your BTC long of $1,999.80 at $60,000. The price is now $31.16 lower for it.',
+});
 
 // Catches: "Last trade" over a stop loss although another trade was closed since, "stop loss" over a short's, "Needs you" over a sentence that
 // asks for nothing, a sentence that can't be put away, and one that stands where an order without an answer should.
@@ -120,6 +126,11 @@ test.each<[string, JSX.Element]>([
     expect(said()).toBe(`Last stop loss${BOUGHT_BACK.words}OK`);
     expect(said()).not.toContain(SOLD.words);
     expect(said('Last auto-sell')).toBeNull();
+
+    await act(async () => line.set({ is: 'known', value: HELD, at: 3 }));
+    expect(said('Your own limit')).toBe(`Your own limit${HELD.words}OK`);
+    expect(said()).toBeNull();
+    expect(box.textContent).not.toContain('Needs you');
   } finally {
     await act(async () => root.unmount());
     box.remove();
