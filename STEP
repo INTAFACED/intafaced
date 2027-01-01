@@ -1,6 +1,5 @@
-K.print = print;
-K.tr = async (n = 14, like = '%') => (await K.sql`SELECT * FROM (SELECT n, at, left(md5(key),4) AS k, kind, what FROM walk.trace WHERE kind LIKE ${like} ORDER BY n DESC LIMIT ${n}) x ORDER BY n`).map((r) => `${r.at.toISOString().slice(14, 23)} ${r.k} ${r.kind} ${r.what}`).join(' | ');
-print(new Date().toISOString()); print(await K.tr(10));
-print(await kit.squash(page.locator('dialog.review'))); await t.snap('stuck2');
-const r = await K.sql`SELECT kind, created_at, signed_at, submitted_at, last_outcome, goes_out_at, resend_after, sending_until, prepared->'expiresAt' AS ex, prepared->'intent' AS intent FROM trade.user_venue_actions WHERE kind='update_leverage' ORDER BY created_at DESC LIMIT 1`; print(JSON.stringify(r[0]));
-print(JSON.stringify(await K.sql`SELECT * FROM trade.user_venue_market_claims`));
+K.print = print; const got = []; const on = async (r) => { if (/venue\/(submit|prepare|orders\/state|order|action)/.test(r.url())) got.push(`${r.request().method()} ${new URL(r.url()).pathname} ${r.status()} ${(await r.text().catch(() => '')).slice(0, 420)}`); };
+page.on('response', on); await kit.wait(8000); page.off('response', on); for (const g of got.slice(0, 5)) print(g);
+print(new Date().toISOString(), await K.tr(3, '%leverage')); print(await kit.squash(page.locator('dialog.review')));
+const logs = (await import('node:fs')).readFileSync(K.state + '/logs/trade.log', 'utf8').split('\n').slice(-6).map((l) => l.slice(0, 300)); print(logs.join('\n'));
+const r = await K.sql`SELECT guard IS NOT NULL AS guarded, (prepared->>'preparedAt') AS made, prepared->'signedExpiryMs' AS sx, prepared->'expiresAtMs' AS ex FROM trade.user_venue_actions WHERE kind='update_leverage' ORDER BY created_at DESC LIMIT 1`; print(JSON.stringify(r[0]));
