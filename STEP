@@ -1,1 +1,1 @@
-const q = I.page; await press(q, 'Begin'); await kit.wait(2500); print(q.url(), await sq(q, 1500)); print(await kit.pressable(q)); await I.snap('begin');
+const q = I.page; await q.getByText('Trader', { exact: true }).first().click(); await press(q, 'Continue'); await kit.wait(2000); print(await sq(q, 1500)); print(await kit.pressable(q)); await I.snap('step2');
