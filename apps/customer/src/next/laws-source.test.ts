@@ -3980,7 +3980,7 @@ live/pay/spend.ts
   .fromSavings → savings
   .sign → done
   .waits → waits
-  =signOnce → part | shares
+  =signOnce → part | shares | add#0:id
   =why → amount
 live/pay/spends-moved.ts
   steady() → by
@@ -15132,6 +15132,7 @@ live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
 live/pay/may-sign.ts → 1 | 0
 live/pay/pay.feature.ts → 0 | 1
+live/pay/spend.ts → 1 | 1
 live/pay/spends-moved.ts → 3 | 0
 live/pay/words.ts → 0 | 5
 live/protected/check.ts → 0 | 2
