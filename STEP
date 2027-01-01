@@ -1,3 +1,5 @@
-globalThis.outP = mm.t.out(150).then((r) => 'OUT ' + JSON.stringify(r ?? null).slice(0, 300), (e) => 'ERR ' + String(e.message).slice(0, 500));
-for (let i = 0; i < 6; i++) { await q.waitForTimeout(3000); const a = await mm.asks(); if (a) { print('ASKS ' + JSON.stringify(a).slice(0, 300)); await mm.yes(); } }
-print(await Promise.race([outP, q.waitForTimeout(40000).then(() => 'still waiting: ')])); print((await txt(q)).slice(-500)); 
+const size0 = q.viewportSize(); print('size ' + JSON.stringify(size0));
+await q.goto(kit.PUBLIC + '/money'); await q.waitForTimeout(6000); print('MONEY ' + (await say(1100))); await mm.t.snap('money-149');
+await q.goto(kit.PUBLIC + '/home'); await q.waitForTimeout(4500); const h = await txt(q); print('HOME ' + h.slice(0, 420)); print('HOMESPEND ' + (await say(250)));
+await q.goto(kit.PUBLIC + '/pay'); await q.waitForTimeout(5000); print('PAY ' + (await txt(q)).slice(0, 1200)); await mm.t.snap('pay-149');
+await q.keyboard.press('Control+k'); await q.waitForTimeout(1200); await q.keyboard.type('what can I spend'); await q.waitForTimeout(2500); print('SEARCH ' + (await txt(q)).match(/.{0,200}MetaMask.{0,200}/g)?.join(' || ')); await mm.t.snap('search-149'); await q.keyboard.press('Escape');
