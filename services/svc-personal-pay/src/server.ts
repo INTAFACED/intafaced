@@ -70,6 +70,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     links: await network.isThere(network.vault),
     spends: await network.spendsThere(),
     cards: await network.isThere(network.card),
+    moreCards: await network.isThere(network.moreCards),
     wake: () => undefined,
     nextRound: async () => undefined,
   };

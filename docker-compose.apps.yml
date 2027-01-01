@@ -1263,6 +1263,7 @@ services:
       # 4012: the code default is 4004, which svc-trade already holds.
       HTTP_PORT: '4012'
       IDENTITY_URL: http://svc-identity:4002
+      TRADE_URL: http://svc-trade:4004
       DATABASE_URL: postgres://svc_protocol:${SVC_PROTOCOL_DB_PASSWORD:-svc_protocol}@postgres:5432/intafaced${DATABASE_LINE:-}
       # No :-31337: unset must not echo Anvil as live. env.ts refuses blank.
       PROTOCOL_CHAIN_ID: ${PROTOCOL_CHAIN_ID:-}

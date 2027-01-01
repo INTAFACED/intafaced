@@ -91,6 +91,8 @@ test('the phone shows every line of the laptop’s month, and they come to its e
   show(plug, <Months />);
   const laptop = lines();
   expect(laptop).toHaveLength(13);
+  // Catches: "Not counted here" beside an amount that the end needs.
+  expect(laptop).toContainEqual(['Other transfers', '+$5.00']);
   expect(laptop.at(-1)).toEqual(['You have now', '$175,307,764,357.11']);
   show(plug, <MoneyRoom />, open);
   expect(lines()).toEqual(laptop);
