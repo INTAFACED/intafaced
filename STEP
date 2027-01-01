@@ -7,7 +7,7 @@ const see = async (secs, tag) => { const t0 = Date.now(); let last = '';
 await t.go('/money'); await see(3, 'before');
 const url = page.url();
 let n = 0;
-for (const pause of [4000, 6000, 7000, 8000, 9000, 10500]) { n += 1;
-  print('--- out', 400 + n, 'page opened anew after', pause, 'ms'); print(String(await t.out(400 + n)).slice(0, 100));
-  await page.waitForTimeout(pause); await page.goto(url, { waitUntil: 'commit' }); await see(16, 'anew');
+for (const pause of [0, 3000, 8000, 15000, 30000, 50000]) { n += 1;
+  print('--- back', 100 + n, 'page opened anew after', pause, 'ms'); print(String(await t.back(100 + n)).slice(0, 100));
+  await page.waitForTimeout(pause); await page.goto(url, { waitUntil: 'commit' }); await see(12, 'anew');
 }
