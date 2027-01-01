@@ -6,7 +6,7 @@ import type { App } from './app.js';
 import { onePersonAtATime, transact, type Db, type MoveRow, type PersonRow, type PlanRow } from './db.js';
 import { pauseOf } from './held.js';
 import type { Head } from './network.js';
-import { canLeave, canPut, isSame, mayCome, openMoves, pictureOf, purseOf, type Picture } from './holding.js';
+import { canLeave, canPut, goingIn, isSame, mayCome, openMoves, pictureOf, purseOf, type Picture } from './holding.js';
 
 const runOf = (id: string): Hex => keccak256(toHex(`intafaced/savings/run/${id}`));
 const keyOf = (id: string): string => `save:${id}`;
@@ -270,9 +270,11 @@ async function wish(app: App, picture: Picture, last: Last): Promise<Wish> {
   if (purse === null) return null;
   const { has, free } = purse;
   const [keep, most] = [BigInt(plan.keep), BigInt(plan.most)];
+  // What was going in and isn't sent any more is theirs again in a moment. If it lands after all, the next look brings it back.
+  const soon = free + goingIn(picture);
   // Only once it is well below, so that no small payment brings a move of its own.
-  if (free * 2n < keep && rested && isAwake) {
-    const wanted = (can: bigint): NewMove => ({ way: 'out', because: 'level', units: can < keep - free ? can : keep - free });
+  if (soon * 2n < keep && rested && isAwake) {
+    const wanted = (can: bigint): NewMove => ({ way: 'out', because: 'level', units: can < keep - soon ? can : keep - soon });
     const same = wanted(pays);
     const move = heirTo(picture, same) === undefined ? wanted(canLeave(app, picture, mayCome(picture))) : same;
     if (move.units >= settings.least) return { move };

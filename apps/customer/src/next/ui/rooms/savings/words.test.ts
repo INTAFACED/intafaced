@@ -1,9 +1,12 @@
 import { overviews } from '@intafaced/savings-contract/examples';
-import { expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { SavingsNow } from '../../../plug/rooms/savings.ts';
 import { earned, firstMove, heldSays, inIt, moveNow, nextSays, reach, stateSays } from './words.ts';
 
 const NOW = Date.parse('2026-12-31T08:04:00Z');
+// What goes in on another day says the day, not the hour.
+beforeEach(() => void vi.setSystemTime(NOW));
+afterEach(() => void vi.useRealTimers());
 const next = (from: string, again = false): SavingsNow => ({
   ...overviews.more,
   next: { amount: '401.450397', from: `2026-12-31T${from}Z`, again },

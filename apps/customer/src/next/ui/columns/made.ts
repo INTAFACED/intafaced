@@ -151,4 +151,4 @@ function leftWords(c: NonNullable<Message['closes']>, market: string | null, ope
 export const worthOf = (size: Dec, price: Dec | null | undefined): Dec | null =>
   price && cmp(size, '0') > 0 ? mul(price, size, 'half-up') : null;
 /** What the figure of a close counts, in the few words that stand under it. */
-export const countsWords = (made: Made): string => (made.whole ? 'the whole trade, after fees' : 'this part, after its fee');
+export const countsWords = (made: Made): string => (made.whole ? 'Net PnL' : 'Realized PnL · net of closing fee');

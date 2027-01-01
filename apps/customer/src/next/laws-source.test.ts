@@ -4991,14 +4991,14 @@ ui/columns/record.tsx
   =stopSent → stop ×2
   =worth → round·2·half-up | round#0:mul·half-up | mul#0:p | mul#1:size | size | price
   Fee → fee.amount ×2 | fee ×3
-  Protected now → stop
-  Still open → remaining
+  SL covers → stop
+  Remaining → remaining
   Target → target
-  The other # → sub#0:all | sub#1:size
-  This close alone → alone
-  Worth → worth
+  Remaining # → sub#0:all | sub#1:size
+  Final close PnL → alone
+  Value → worth
   You got, after the fee You got → arrives
-  You paid Worth → worth
+  You paid Value → worth
   at # or better → price
   at # → trigger
   className=<span → amount
@@ -5066,7 +5066,7 @@ ui/columns/sure.tsx
   Never worse than → worst
   Order() makes#0 → makes | stop | other.makes | other | reach.makes | reach | limit.makes | limit | target
   Order() priced#1 → price
-  Set aside → marginUsed | marginUsedAfter
+  Reserved → marginUsed | marginUsedAfter
   Size → many·8 | size
   Target at # → at
   Target at ## → makes
@@ -5433,7 +5433,7 @@ ui/desk/Review.tsx
   From entry → made
   If filled at → there
   If filled at# → stop
-  It made, → amount
+  countsWords() → amount
   Last close · → result
   Leave the added # without an → adds
   Limit Market → price ×2 | leverage ×2
@@ -5454,7 +5454,7 @@ ui/desk/Review.tsx
   Our fee → add#0:feeParts.venue | add#1:feeParts.platform | noLess#0:feeParts.venue
   Price → price
   Receipt() useState#0 → result
-  Set aside → marginUsed | before | marginUsedAfter
+  Reserved → marginUsed | before | marginUsedAfter
   Show position Check position Closed Unconfirmed → words
   Size → size ×2
   Sold Bought back of at → stop
@@ -8796,7 +8796,7 @@ ui/glass/stage-sure.tsx
   Receipt() cash#0 → result
   Receipt() map#0 → plain#0:words
   Receipt() → plain#0:words
-  Set aside → marginUsed | marginUsedAfter
+  Reserved → marginUsed | marginUsedAfter
   Size → many·8 | size
   Stop → makes
   Target → makes
@@ -10153,14 +10153,14 @@ ui/phone/sure.tsx
   Move from trading first → amount
   Move → amount
   Reading the price… → changed
-  Set aside → marginUsed | marginUsedAfter
+  Reserved → marginUsed | marginUsedAfter
   Target at # → at
   Transfer() useKnown#0 → safeMoney
   What happens then → plain#0:x
   Your wallet now after → dollars.before | dollars ×2 | dollars.after | many·8 ×2 | have | left
   className=<span → earns.amount | makes ×2 | stop | other.makes | other | reach.makes | reach | whole | limit.makes | limit | target
   its way, no second press needed Look once, then hold to sell → plain#0:bad | plain#0:no | plain#0:words
-  its way, no second press needed Look once, then hold to send → plain#0:words ×2 | to ×2 | changed | amount ×2 | arrives | before | after | risk.before | risk ×2 | risk.after
+  its way, no second press needed Look once, then hold to send → plain#0:words ×2 | to ×2 | changed | keeps | amount ×2 | arrives | before | after | risk.before | risk ×2 | risk.after
   move .id → move
   onChange=<input → target.value | target ×2
   onClick=<button → move

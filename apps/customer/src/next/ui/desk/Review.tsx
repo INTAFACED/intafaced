@@ -206,7 +206,7 @@ const Liquidation = ({ v }: { v: Preview }) => (
   </Pair>
 );
 const SetAside = ({ v, sums }: { v: Preview; sums: ShownOpenSums }) => (
-  <Pair name="Set aside">
+  <Pair name="Reserved">
     {cash(shownShort(v.before).marginUsed)} → {cash(sums.marginUsedAfter)}
   </Pair>
 );
@@ -1166,15 +1166,17 @@ function Receipt({
   const title = failed
     ? 'Check each result'
     : partial
-      ? 'Partly filled'
+      ? 'Partially filled'
       : d.do === 'open'
         ? filled
-          ? 'Trade filled'
+          ? 'Order filled'
           : rest
             ? d.when
-              ? 'Waiting for price'
-              : 'Limit order placed'
-            : 'No fill confirmed'
+              ? 'Order placed · Waiting for trigger'
+              : 'Order placed · Waiting to fill'
+            : early
+              ? 'Checking fill…'
+              : 'Can’t confirm the fill yet. Check open orders.'
         : d.do === 'close'
           ? filled
             ? became === 'closed'
@@ -1300,6 +1302,8 @@ function Receipt({
                 'Not requested'
               ) : waitingStop ? (
                 'Awaiting fill'
+              ) : early && !rest ? (
+                'Checking…'
               ) : (
                 'Unconfirmed'
               )
@@ -1355,7 +1359,7 @@ function Receipt({
       ) : d.do === 'open' && filled && !failed && out.parts ? (
         // All of it went, and what it came to stands above. Said once more it would only read like a second question.
         <details>
-          <summary>What was sent</summary>
+          <summary>Order details</summary>
           <div className="facts">
             {out.parts.map((r, i) => (
               <p key={i}>{dollars(r.words)}</p>
@@ -1425,7 +1429,7 @@ function Rest({
   return (
     <div className="facts">
       {records && (made.reads || (made.record && closes(made.record))) ? (
-        <Pair name={'It made, ' + countsWords(made)}>
+        <Pair name={countsWords(made)}>
           {made.amount ? <span className={tone(made.amount)}>{cash(made.amount, true)}</span> : made.reads ? 'Checking' : 'Not known'}
         </Pair>
       ) : null}
