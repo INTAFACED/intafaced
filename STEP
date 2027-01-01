@@ -1,0 +1,11 @@
+print(await t.out(549));
+await t.go('/money');
+await t.snap('money');
+print((await page.locator('body').innerText()).slice(0, 1800));
+const ph = await home('phone');
+const f = ph.page.locator('input').first();
+await f.click().catch(() => {});
+await ph.page.keyboard.type('pay myself', { delay: 60 });
+await wait(2500);
+await ph.snap('phone-pay-myself');
+print('PHONE', (await ph.page.locator('body').innerText()).slice(0, 900));
