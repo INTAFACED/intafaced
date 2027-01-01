@@ -1,9 +1,6 @@
 const pg = ph.page;
-const add = () => pg.locator('button:not([inert] button)').filter({hasText:/^Add$/}).filter({visible:true}).first();
-await add().click(); await pg.waitForTimeout(1500);
-await pg.getByRole('textbox',{name:/^A friend/}).fill('0x'+'4'.repeat(40));
-await pg.getByRole('textbox',{name:'What you call them'}).fill('Cleo');
-await add().click(); await pg.waitForTimeout(1500);
-await pg.getByRole('button',{name:'Review'}).click(); await pg.waitForTimeout(3000);
-await ph.snap('p-protect-review');
-return [(await pg.locator('body').innerText()).split('Protect your money').pop().replace(/\n+/g,' | ').slice(-900), await kit.pressable(pg)];
+const b = pg.getByRole('button',{name:'Hold to protect'}); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox();
+await pg.mouse.move(r.x+r.width/2, r.y+r.height/2); await pg.mouse.down(); await pg.waitForTimeout(2500); await pg.mouse.up();
+await pg.waitForTimeout(45000);
+await ph.snap('p-protected');
+return [(await pg.locator('body').innerText()).split('Protect your money').pop().replace(/\n+/g,' | ').slice(0,1500), await kit.pressable(pg)];
