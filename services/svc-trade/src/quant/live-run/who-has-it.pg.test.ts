@@ -8,6 +8,8 @@ import { parseAmount as a } from '@intafaced/ledger-client/money';
 import { subAccountTransferAssetOf, type PreparedVenueAction } from '@intafaced/venue-contracts';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { START_HAS_IT } from '../../venue/account-use.js';
+import { switchesOf } from '../../venue/by-itself.js';
+import { SqlPreparedActionStore } from '../../venue/prepared-action-store.js';
 import { EverythingOff } from './everything-off.js';
 import { keyOf } from './runs-judge.testkit.js';
 import { BUILDER, moment, signalWorld, type SignalWorld } from './signal-runs.testkit.js';
@@ -264,6 +266,95 @@ describe('who has an account right now', () => {
     });
   });
 
+  describe('an order by hand whose answer was lost', () => {
+    const LOST = { definite: false, reason: 'connection_lost' } as const;
+    /** Signed on this account, and the connection broke before the exchange had it. `send`: the same signed order once more. */
+    const lostOn = async (w: SignalWorld, subAccount: string) => {
+      const { actionKey, prepared } = await w.first.door.prepare(w.person, {
+        owner: w.owner,
+        subAccount,
+        signer: { role: 'owner', address: w.owner },
+        intent: w.byHand('buy', '0.01'),
+      });
+      const signature = await w.sign(prepared);
+      const send = async (on = w.first) => (await on.door.submit(w.person, actionKey, signature)).outcome;
+      w.wire.submit = async () => LOST;
+      expect(await send()).toEqual(LOST);
+      w.wire.submit = null;
+      return { prepared, signature, send, left: () => w.sent.filter(({ digest }) => digest === prepared.digest).length };
+    };
+
+    it('goes out no more while an idea has the account, and does again once that is stopped', async () => {
+      // Catches: the same signed order sent a second time, after an idea began there. It would open beside the idea, with no stop and no limit.
+      const w = world();
+      const subAccount = await w.account('1000');
+      const { send, left } = await lostOn(w, subAccount);
+      const run = await w.begin(w.asked(subAccount));
+      for (const on of [w.first, w.process()]) expect(await send(on)).toEqual(LOST);
+      expect(left()).toBe(0);
+      expect((await w.look(subAccount)).positions).toEqual([]);
+      await w.first.runs.all(w.person, { closes: true }, run.runId);
+      await w.first.runs.tick();
+      expect(await send()).toMatchObject({ definite: true, accepted: true });
+      expect(left()).toBe(1);
+    });
+
+    it('holds a start back for as long as the exchange would still take it', async () => {
+      // Catches: a start that waits two minutes for an order that is good for five.
+      const w = world();
+      const subAccount = await w.account('1000');
+      await lostOn(w, subAccount);
+      const [caller, start] = [callerOf(w), askedOf(w)];
+      for (const minutes of [0, 3, 2]) {
+        w.wait(minutes * MINUTE);
+        await expect(caller.start(start)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+      }
+      w.wait(2 * MINUTE);
+      expect((await caller.start(start)).sign?.step).toBe('let_it_trade');
+    });
+
+    it('that names no last moment holds it back from each time that it is sent', async () => {
+      // Catches: a start in the moment in which an older order goes out once more: neither of the two would see the other.
+      const w = world();
+      const subAccount = await w.account('1000');
+      const { prepared, signature } = await lostOn(w, subAccount);
+      w.wait(7 * MINUTE);
+      const store = new SqlPreparedActionStore(db.sql);
+      const { signedExpiryMs: _, ...forever } = prepared;
+      const [hand, itself] = [`test:hand:${randomUUID()}`, `test:itself:${randomUUID()}`];
+      const asks = () => w.first.store.isTradedByHand({ userId: w.userId, venueId: 'practice', subAccount }, w.now());
+      expect(await asks()).toBe(false);
+      const assistant = { sender: 'assistant', id: 'TEST' } as const;
+      const by = { ...assistant, stops: await store.stopsOf(w.userId, switchesOf(assistant)) };
+      for (const [key, decision] of [[hand, null] as const, [itself, by] as const]) {
+        await store.insertOnce(w.userId, key, forever, w.now());
+        await store.signOnce(w.userId, key, signature, w.now(), null, decision);
+      }
+      expect(await asks()).toBe(true);
+      w.wait(3 * MINUTE);
+      expect(await asks()).toBe(false);
+      const claim = { at: w.now(), until: new Date(w.now().getTime() + 30_000) };
+      expect(await store.claimSend(w.userId, hand, claim)).toBe(true);
+      expect(await asks()).toBe(true);
+      await store.recordOutcome(w.userId, hand, LOST, w.now(), claim.until);
+      expect(await asks()).toBe(true);
+      w.wait(3 * MINUTE);
+      expect(await asks()).toBe(false);
+
+      const may = () =>
+        Promise.all([hand, itself].map((businessKey) => store.mayGoAgain({ userId: w.userId, businessKey, prepared }, w.now())));
+      expect(await may()).toEqual([true, true]);
+      const run = await w.begin(w.asked(subAccount));
+      expect(await may()).toEqual([false, false]);
+      await w.signal(run, 'long');
+      await w.first.runs.tick();
+      // Stopped, and what it holds isn't closed yet: that is its person's by now, and nobody else's.
+      w.wire.submit = async () => LOST;
+      await w.first.runs.all(w.person, { closes: true }, run.runId);
+      expect(await may()).toEqual([true, false]);
+    });
+  });
+
   it('is asked in one place, by everything that sends', () => {
     // Catches: a new door that sends by itself, stores a signature, or looks up by itself whose an account is, and so passes the one question.
     const root = path.resolve(import.meta.dirname, '../..');
@@ -280,6 +371,10 @@ describe('who has an account right now', () => {
     // Our own fees, from our own wallet, are the one thing that isn't somebody's account.
     expect(having(/\bvenue\.submit\(/)).toEqual(['builder-fee/own-funds-sweep.ts', 'venue/user-venue-door.ts']);
     expect(having(/UPDATE trade\.user_venue_actions SET signature\b/)).toEqual(['venue/prepared-action-store.ts']);
+    // What was signed before asks once more before it goes out again, and there is one line that sends.
+    const door = all.find(({ file }) => file === 'venue/user-venue-door.ts')!.text;
+    expect(door.match(/\bmayGoAgain\([\s\S]*\bvenue\.submit\(/)?.[0].match(/\bvenue\.submit\(/g)).toHaveLength(1);
+    expect(door.match(/\bvenue\.submit\(/g)).toHaveLength(1);
     expect(having(/\bassertMayTouch\(/)).toEqual(['venue/account-use.ts', 'venue/prepared-action-store.ts']);
     expect(having(/FROM trade\.quant_account_holds\s+WHERE starts_with/)).toEqual(['venue/account-use.ts']);
     expect(having(/INSERT INTO trade\.quant_live_run_orders/)).toEqual(['quant/live-run/signal-store.ts', 'quant/live-run/sql-store.ts']);

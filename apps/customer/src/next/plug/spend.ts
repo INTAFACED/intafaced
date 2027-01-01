@@ -16,6 +16,8 @@ export interface SpendNow {
   readonly stopped?: true;
   /** Dollars on their way into one of them. They are no part of `now` until they have arrived. */
   readonly stillComing: Dec;
+  /** Dollars in the wallet that the network takes nowhere before its own fee is there. They are no part of `now` either. */
+  readonly noFee?: Dec;
   /** What of the wallet is signed away in links and payments that haven't left it yet: it is no part of `now`. Left out: nothing is, or nobody can tell. */
   readonly promised?: Dec;
   /** Dollars in the wallet that no payment by name can take, because they are another coin or lie on another network. No part of `now`. Left out: none are. */
@@ -36,6 +38,8 @@ export interface FromTrading {
   readonly to: 'spending' | 'wallet' | null;
   /** What holds back the rest. `free`: the exchange itself. `trades`: their way to their stops. `small`: less than one withdrawal takes. `shut`: money can't leave there at all. */
   readonly held: 'free' | 'shut' | 'trades' | 'missing' | 'small' | 'unread';
+  /** Trades are open, each has its stop, and each still reaches it after `most` has left. Only then may anybody say so. */
+  readonly reaches: boolean;
   /** Where a trade isn't ready, nothing can leave, or something can't be read. */
   readonly words: string | null;
   /** The one stop that would let more leave. `first`: that trade has no stop for all of it yet. `more`: so much more would arrive. */

@@ -364,7 +364,8 @@ fn a_broken_lock_session_is_replaced_before_the_next_payment() {
         space::with(&store, |c| {
             old = c.query_one("SELECT pg_backend_pid()", &[]).unwrap().get(0);
             // End this test's own session halfway through the operation.
-            let _lost = c.simple_query("SELECT pg_terminate_backend(pg_backend_pid())");
+            c.simple_query("SELECT pg_terminate_backend(pg_backend_pid())")
+                .map_err(|e| space::pg(&e))?;
             Ok(())
         })
     });
@@ -506,4 +507,36 @@ fn a_restart_returns_only_unwritten_daily_attempts_and_fences_late_writes() {
     .unwrap();
     assert!(book.write_claimed(2, &[entry("unsure")], &claims).is_err());
     assert_eq!(book.from(1).unwrap(), vec![entry("posted")]);
+}
+
+#[test]
+fn an_acknowledged_autocommit_survives_disconnect_before_returning_from_the_callback() {
+    use svc_bank::{locks::with_lock, spaces::space};
+    let Some(db) = TestDb::new_migrated() else {
+        return;
+    };
+    let store = db.store();
+    let mut other = db.client();
+    let receipt = with_lock(&store, "payment", "autocommit", || {
+        space::with(&store, |c| {
+            let row = c.query_one(
+                "INSERT INTO bank.spaces (user_id,asset_id,name) VALUES ('ada','USDC','Travel') RETURNING pg_backend_pid(),id::text",
+                &[],
+            ).map_err(|e| space::pg(&e))?;
+            end_session(&mut other, row.get(0));
+            Ok(row.get::<_, String>(1))
+        })
+    }).unwrap();
+    let saved = with_lock(&store, "payment", "autocommit", || {
+        space::with(&store, |c| {
+            c.query_one(
+                "SELECT id::text FROM bank.spaces WHERE user_id='ada' AND name='Travel'",
+                &[],
+            )
+            .map(|r| r.get::<_, String>(0))
+            .map_err(|e| space::pg(&e))
+        })
+    })
+    .unwrap();
+    assert_eq!(saved, receipt);
 }

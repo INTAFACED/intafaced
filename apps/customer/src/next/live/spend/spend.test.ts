@@ -85,12 +85,18 @@ describe('what can be paid with now', () => {
     expect(at('30', { most: '429', saved: '329' })).toEqual(['359', '0']);
   });
   it('counts dollars without the network’s coin only as far as a payment by name goes', () => {
-    const at = (pay: Known<PayNow>) =>
-      pocketsOf({ places: [place('wallet', '0', { value: '200', stuck: lacking('200') })], holdings: [coin('USDC', '200')] }, pay)?.now;
-    expect(at(NO_PAY)).toBe('0');
-    expect(at(pays('150'))).toBe('150');
-    expect(at(pays('900'))).toBe('200');
-    expect(at(pays('150', 2))).toBe('0');
+    const at = (pay: Known<PayNow>) => {
+      const all = { places: [place('wallet', '0', { value: '200', stuck: lacking('200') })], holdings: [coin('USDC', '200')] };
+      const said = pocketsOf(all, pay)!;
+      return [said.now, said.noFee];
+    };
+    expect(at(NO_PAY)).toEqual(['0', '200']);
+    expect(at(pays('150'))).toEqual(['150', '50']);
+    expect(at(pays('900'))).toEqual(['200', undefined]);
+    expect(at(pays('150', 2))).toEqual(['0', '200']);
+    // What is promised on their network takes nothing off the dollars that wait on another one.
+    expect(at(known({ most: '0', chainId: 2, off: null, links: true, promised: '80' }))).toEqual(['0', '200']);
+    expect(at(known({ most: '0', chainId: 1, off: null, links: true, promised: '80' }))).toEqual(['0', '120']);
   });
   it('counts what a payment brings back from the savings, once, and never for a card', () => {
     const holdings = [coin('USDC', '100')];
@@ -287,11 +293,11 @@ const held: Held = {
 };
 const stop: Stop = { id: 'BTC', at: 90, size: 0, whole: true, worst: 81, type: 'market', time: 1, target: null };
 /** 1 BTC bought at 100, and `cash` it shares with nothing. */
-function long(cash: number, stops: Stop[]): Own {
+function long(cash: number, stops: Stop[], more: Partial<Held> | null = {}): Own {
   const x = new Exchange('person');
   x.hours = 24;
   x.cash[''] = cash;
-  x.held = [held];
+  x.held = more ? [{ ...held, ...more }] : [];
   x.stops = stops;
   return ownOf(x);
 }
@@ -339,6 +345,19 @@ describe('what trading could add', () => {
     });
     expect(part().mayLeave(now.most!)).toBe(true);
     expect(part().mayLeave((Number(now.most) + 0.01).toFixed(2))).toBe(false);
+  });
+  // Catches: "Every trade still reaches its auto-sell" where a trade has none, because nothing had to be held back for it (review, 31 Dec 2026).
+  it('says that every trade reaches its stop only where each has one', () => {
+    own = long(200, [stop]);
+    expect(said(part())).toMatchObject({ reaches: true, words: null });
+    const none = { reaches: false, words: expect.stringMatching(/BTC/) as string };
+    own = long(200, []);
+    expect(said(part({ withdrawable: () => '50' }))).toMatchObject({ most: '50', held: 'free', ...none });
+    own = long(200, [], { shared: false, own: 10 });
+    expect(said(part())).toMatchObject(none);
+    expect(Number(said(part())?.most)).toBeGreaterThan(0);
+    own = long(200, [], null);
+    expect(said(part())).toMatchObject({ reaches: false, words: null });
   });
   it('is nothing while a trade without a stop may lose all there is, in the words of "Can I walk away?"', () => {
     own = long(90, []);

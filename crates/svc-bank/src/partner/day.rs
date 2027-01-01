@@ -135,6 +135,7 @@ struct Told {
 pub(crate) struct Day {
     there: Box<dyn SharedDay>,
     work: Mutex<retry::Work>,
+    released: std::sync::Condvar,
     told: Mutex<HashMap<String, Told>>,
 }
 
@@ -176,6 +177,7 @@ impl Day {
         Day {
             there,
             work: Mutex::default(),
+            released: std::sync::Condvar::new(),
             told: Mutex::new(HashMap::new()),
         }
     }
@@ -191,6 +193,12 @@ impl Day {
     fn keep(&self, key: &str, told: Told) {
         let mut all = self.told.lock().unwrap_or_else(PoisonError::into_inner);
         all.retain(|_, t| t.at.0 > told.at.0.saturating_sub(KEPT_MS));
+        // A delayed take or partial return cannot undo a later answer.
+        if let Some(old) = all.get(key)
+            && (old.tries, old.counted, old.back) > (told.tries, told.counted, told.back)
+        {
+            return;
+        }
         all.insert(key.to_owned(), told);
     }
 
@@ -336,22 +344,27 @@ impl TestPartner {
         &self,
         user: &str,
         now: Instant,
-        plan: impl FnOnce(&mut State) -> Result<Vec<Went>, Refusal>,
+        plan: impl Fn(&mut State) -> Result<Vec<Went>, Refusal>,
         go: impl FnOnce(&mut State) -> Result<T, Refusal>,
     ) -> Result<T, Refusal> {
         let Some(day) = &self.day else {
             return go(&mut self.lock());
         };
-        let (asks, before) = {
+        let (asks, before, _claim) = loop {
             let mut state = self.lock();
             let asks = plan(&mut state)?;
             if asks.is_empty() {
                 return go(&mut state);
             }
-            let before = state.went(user, now)?;
-            (asks, before)
+            // Plan and claim under the same book lock. A duplicate waits
+            // outside that lock and reads the completed move before retrying.
+            let keys = asks.iter().map(|w| w.key.clone()).collect();
+            if let Ok(claim) = day.claim(keys) {
+                break (asks, state.went(user, now)?, claim);
+            }
+            drop(state);
+            day.wait_for(&asks)?;
         };
-        let _claim = day.claim(asks.iter().map(|w| w.key.clone()).collect())?;
         day.ask(self, user, &asks, &before, now)?;
         let done = {
             let mut state = self.lock();
@@ -1087,5 +1100,83 @@ mod tests {
         let odd = r#"{"day":{"limited":true,"left":null}}"#;
         assert_eq!(read(Ok((200, odd))), Err(Silent));
         assert_eq!(read(Err(())), Err(Silent));
+    }
+    #[test]
+    fn a_late_answer_cannot_reopen_a_returned_attempt_or_shrink_a_return() {
+        let day = Day::new(Box::new(Arc::new(Count::default())));
+        let old = Told {
+            tries: 0,
+            attempt: 1,
+            counted: true,
+            back: Amount::ZERO,
+            at: T,
+        };
+        let undone = Told {
+            tries: 1,
+            attempt: 0,
+            counted: false,
+            ..old
+        };
+        day.keep("send", undone);
+        day.keep("send", old);
+        let kept = day.told("send").unwrap();
+        assert_eq!(kept.tries, 1);
+        assert!(!kept.counted);
+        let new = Told {
+            tries: 1,
+            attempt: 2,
+            counted: true,
+            ..old
+        };
+        day.keep("send", new);
+        day.keep(
+            "send",
+            Told {
+                back: amt("400"),
+                ..new
+            },
+        );
+        day.keep("send", new);
+        assert_eq!(day.told("send").unwrap().back, amt("400"));
+    }
+    #[test]
+    fn a_waiting_charge_rechecks_the_book_without_holding_it() {
+        use std::sync::mpsc;
+        let count = Arc::new(Count::default());
+        let p = with(&count);
+        let day = p.day.as_ref().unwrap();
+        let claim = day.claim(vec!["same".to_owned()]).unwrap();
+        let (entered, ready) = mpsc::channel();
+        let reads = AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            let waiting = scope.spawn(|| {
+                p.within_the_shared_day(
+                    "ada",
+                    T,
+                    |_| {
+                        if reads.fetch_add(1, Ordering::SeqCst) == 0 {
+                            entered.send(()).unwrap();
+                            return Ok(vec![Went::new(
+                                "same",
+                                Way::Away,
+                                amt("800"),
+                                Amount::ZERO,
+                            )?]);
+                        }
+                        Ok(Vec::new())
+                    },
+                    |_| Ok(()),
+                )
+            });
+            ready
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap();
+            // Acquiring the book proves the other planner released it before waiting.
+            drop(p.lock());
+            drop(claim);
+            waiting.join().unwrap().unwrap();
+        });
+        assert_eq!(reads.load(Ordering::SeqCst), 2);
+        assert_eq!(count.takes.load(Ordering::SeqCst), 0);
     }
 }

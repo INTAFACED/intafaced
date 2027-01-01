@@ -19,11 +19,11 @@ The owner picked it from 23 to 25 December 2026 (project-state decision PR #5736
 | The one main button             | at the foot of the order box: `.cta` with the side's colour in its letters, a faint tint and a thin line, "Review · …" and the Enter key | clear dark glass with a brighter rim (`primary.css`), at the foot of its form | the same glass, `GoBar`, at the foot of the sheet: "Review" |
 | The yes in the review           | flat like the ticket's: `.primary.long`, `.primary.short`                                                                                | held: "Hold to buy …"                                                         | held: "Hold to buy …"                                       |
 
-- **No glass button in the desk's order box or review.** Some small windows of the desk still draw their main button in glass. Don't copy those.
+- **No glass button anywhere on the desk.** Every window's main button is `button.primary` from `desk.css`: flat, in plain letters, a side's colour, or red with `.danger`. `ui/desk/look/flat.test.ts` fails on a glass one.
 - **Every other button** is flat with one hairline. Never white, solid green, big or 3D. No glass lies on glass.
 - **Thrown out:** big text, glow, 3D, empty screens and yellow in any room. Nothing moves unless something really happened. The desk keeps its gold stop line; he has not judged that yet.
 - **Rooms that both sizes share** (`ui/rooms/`, `ui/columns/`, `ui/you/`) hold the content once, with a `laptop.tsx` and a `phone.tsx` where the layout differs.
-- **Words:** a stop is "auto-sell" on a long or a coin and "auto-close" on a short, out of `base/stop-words.ts`; typing "stop" still finds it. An order leaves through "Review". No screen calls itself a test, a preview, practice or play money.
+- **Words:** the trading terms in [words.md](../../docs/agents/words.md): a stop is "Stop loss", never "auto-sell" or "auto-close" (`base/stop-words.ts` still says so and is being rewritten); typing "stop" finds it. An order leaves through "Review". No screen calls itself a test, a preview, practice or play money.
 
 How it is built and seen:
 

@@ -71,7 +71,7 @@ export interface WaitLook {
   does: Preview | null;
   /** One sentence with the dollars: "Closes 0.125 BTC at 44,000 and brings −34.20 USDC." */
   effect: string;
-  /** Current terms for an opening futures order. Null when unread. The order takes the terms in force when sent. */
+  /** Current terms for an opening futures order. Null when unread. The order takes the ticket’s terms when sent. */
   currentTerms?: Setting | null;
   /** It can only make a position smaller, so it may go out by itself. */
   leaves: boolean;
