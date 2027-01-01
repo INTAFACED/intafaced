@@ -1,7 +1,7 @@
-print(await t.long('BTC', 500, {}));
-globalThis.openedAt = Date.now();
-print(await t.long('ETH', 500, { stop: '5%' }).catch((e) => String(e).slice(0, 600)));
-await t.go('/trade').catch((e) => print(String(e).slice(0, 300)));
+await page.goto('/desk/ETH').catch(() => {});
+await page.waitForTimeout(3000);
 print(page.url());
-print((await page.locator('body').ariaSnapshot()).slice(0, 9000));
-await t.snap('opened');
+const s = await page.locator('body').ariaSnapshot();
+const i = s.search(/stop/i);
+print(s.split('\n').filter((l) => /stop|auto-sell|textbox|size|History|Closed trades|Results/i.test(l)).slice(0, 60).join('\n'));
+await t.snap('ticket');
