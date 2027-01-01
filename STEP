@@ -1,0 +1,15 @@
+const { page } = t;
+print(await t.out(600));
+await page.goto(new URL('/my/pay', page.url()).href); await page.waitForTimeout(8000);
+const way = page.getByText('Pay an invoice').first();
+print(page.url(), 'invoice ways', await way.count());
+if (await way.count()) {
+  await way.click(); await page.waitForTimeout(3000); print(page.url());
+  const due = new Date(Date.now() + 12 * 864e5).toISOString().slice(0, 10);
+  await page.getByLabel('Original invoice').fill(`From: Test Cottage\nAccount: 00000001\nTotal: GBP 100.00\nDue: ${due}\nReference: INV-7`);
+  await page.waitForTimeout(1000);
+  await page.getByRole('button', { name: 'Check account with bank' }).click();
+  await page.waitForTimeout(4000);
+  print(await page.locator('.py-invoice').innerText());
+} else print(await page.locator('.py-ways').innerText().catch(() => 'none'));
+await t.snap('bill-review');
