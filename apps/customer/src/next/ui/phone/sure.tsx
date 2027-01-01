@@ -22,7 +22,7 @@ import { NO_SHORT, shownOpenSums, shownShort } from '../../base/dollars.ts';
 import { oneLineOn } from '../../base/one-line.ts';
 import { sentBeside } from '../../base/use-smaller-next.ts';
 import { useResized } from '../../base/use-resized.ts';
-import { takeReview } from '../../base/warm-review.ts';
+import { openReview } from '../../base/warm-review.ts';
 import { Hold } from '../glass/hold.tsx';
 import type { Dec, Draft, Refused, Reviewed } from '../../plug.ts';
 import type { MoneyDraft, MoneyReviewed, SaleAsk, SaleReviewed } from '../../plug/money.ts';
@@ -135,7 +135,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
       awake,
       retired,
       step = retired ? undefined : first,
-    } = useReview<Draft, Reviewed>(draft, (d) => takeReview(plug, d) ?? plug.review(d), state !== 'read', 0, none ?? undefined),
+    } = useReview<Draft, Reviewed>(draft, (d) => openReview(plug, d), state !== 'read', 0, none ?? undefined),
     danger = useDanger(plug, draft, m, state !== 'read');
   const size = useResized(r, b);
   useWatchBook(market);

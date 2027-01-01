@@ -1,3 +1,5 @@
+const ROUND_KEEPS = 4;
+
 export class AccountPace {
   private credit: number;
   private lastMs: number | null = null;
@@ -5,6 +7,7 @@ export class AccountPace {
   private roundBegan: Date | null = null;
   private roundClean = true;
   private roundKeys = new Set<string>();
+  private firstInARow = 0;
 
   constructor(
     private readonly perMinute: number | null,
@@ -16,6 +19,33 @@ export class AccountPace {
     this.credit = perMinute ?? 0;
   }
 
+  private earn(now: Date, perMinute: number): number {
+    const nowMs = now.getTime();
+    if (this.lastMs !== null) this.credit = Math.min(perMinute, this.credit + ((nowMs - this.lastMs) * perMinute) / 60_000);
+    this.lastMs = nowMs;
+    return Math.floor(this.credit);
+  }
+
+  /** Who goes before the round, out of the same pace. One look in `ROUND_KEEPS` stays for the round, so that nobody in it waits for ever. */
+  takeFirst<T>(accounts: readonly T[]): T[] {
+    if (this.perMinute === null || accounts.length === 0) return [...accounts];
+    const first: T[] = [];
+    let left = this.earn(this.now(), this.perMinute);
+    for (const one of accounts) {
+      if (left < 1) break;
+      if (this.firstInARow >= ROUND_KEEPS - 1) {
+        this.firstInARow = 0;
+        left -= 1;
+        if (left < 1) break;
+      }
+      left -= 1;
+      this.firstInARow += 1;
+      first.push(one);
+    }
+    this.credit -= first.length;
+    return first;
+  }
+
   take<T>(
     accounts: readonly T[],
     keyOf: (a: T) => string,
@@ -23,12 +53,7 @@ export class AccountPace {
     const now = this.now();
     const sorted = [...accounts].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : keyOf(a) > keyOf(b) ? 1 : 0));
     let n = sorted.length;
-    if (this.perMinute !== null) {
-      const nowMs = now.getTime();
-      if (this.lastMs !== null) this.credit = Math.min(this.perMinute, this.credit + ((nowMs - this.lastMs) * this.perMinute) / 60_000);
-      this.lastMs = nowMs;
-      n = Math.floor(this.credit);
-    }
+    if (this.perMinute !== null) n = this.earn(now, this.perMinute);
     const after = this.after;
     const next = after === null ? 0 : sorted.findIndex((a) => keyOf(a) > after);
     const from = next < 0 ? 0 : next;

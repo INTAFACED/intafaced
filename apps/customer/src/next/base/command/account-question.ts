@@ -5,7 +5,7 @@ import type { ActivityAsk } from '../../plug/money.ts';
 import { daysTo } from '../afford.ts';
 import { coverOf } from '../cover.ts';
 import { dayDate, shownZone } from '../shared.ts';
-import { urgencyOf } from '../one-line.ts';
+import { isTold, urgencyOf } from '../one-line.ts';
 import { forBills, safeUnread } from '../safe-short.ts';
 import { scheduleLists, scheduledOrders } from '../spread-orders.ts';
 import { stillLoading } from '../still-loading.ts';
@@ -259,8 +259,8 @@ function read(s: Seen, names: Shelf, q: Question): Row {
     if (q.intent === 'transfers') facts.moves = current(p.money?.moves);
     if (q.intent === 'safety' || q.intent === 'sleep' || q.intent === 'trouble') {
       const shared = p.lines?.now.read();
-      // What a stop sold says nothing about what is open now.
-      line = shared?.is === 'known' && shared.value?.moment !== 'sold' ? shared.value : null;
+      // What a stop sold or a limit held back says nothing about what is open now.
+      line = shared?.is === 'known' && shared.value && !isTold(shared.value) ? shared.value : null;
       facts.line = line;
       facts.worstDay = current(p.lines?.worstDay);
       // A program allowed to trade tomorrow affects the overnight check, not what's open right now.

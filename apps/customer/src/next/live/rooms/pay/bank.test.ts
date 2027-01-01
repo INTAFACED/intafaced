@@ -94,3 +94,28 @@ it('asks the wallet for nothing when the payment is already on its way or over',
   expect(call.mock.calls[0]?.[1]).toMatchObject({ id: PLAN.id, from: 'wallet' });
   expect(scopedRest).not.toHaveBeenCalled();
 });
+
+// Catches: "Don't pay again" where nothing was signed, and "Nothing was sent" where something may have been.
+it('says that nothing was sent only where nobody was reached before the wallet signed', async () => {
+  const call = vi.fn().mockResolvedValue({ ok: false, reason: 'unreachable' }),
+    bank = bankPay(
+      partial<CheckoutDeps & SpendDeps>({
+        api: () => partial<ReturnType<CheckoutDeps['api']>>({ call }),
+        userId: { read: () => 'u1', watch: () => () => undefined },
+        // The wallet was asked, and nobody knows what became of it.
+        address: {
+          read: () => {
+            throw new Error('lost');
+          },
+          watch: () => () => undefined,
+        },
+      }),
+    ),
+    pay = () => bank.fromWallet(PLAN, { shop: 'Kopi Satu', ours: '32', partner: `0x${'33'.repeat(20)}` });
+  await expect(pay()).rejects.toMatchObject({ name: 'BankRefusal', unheard: true, message: expect.stringContaining('Nothing was sent.') });
+  call.mockResolvedValueOnce({ ok: true, data: { stage: 'waiting' } });
+  await expect(pay()).rejects.toThrow('lost');
+  await expect(pay()).rejects.not.toMatchObject({ name: 'BankRefusal' });
+  // From Spending the first request pays already, so without an answer nobody can say.
+  await expect(bank.schedule(PLAN)).rejects.not.toMatchObject({ name: 'BankRefusal' });
+});

@@ -172,7 +172,7 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
           <Box title="Recent payments" className="gr-list last">
             {came.length === 0 ? <p className="rk-note">None since yesterday. New ones appear here within seconds.</p> : null}
             {came.map((c) => (
-              <CameRow key={c.id} came={c} press={() => to(`paid-${c.code}.${c.id}`)} />
+              <CameRow key={c.id} came={c} offers={offers} press={() => to(`paid-${c.code}.${c.id}`)} />
             ))}
             {morning.more > 0 ? <p className="rk-note">{morning.more} more, included in the total.</p> : null}
           </Box>

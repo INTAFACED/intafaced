@@ -297,7 +297,8 @@
 @container (max-width: 10em) {
   .money .m-keys:has(> :nth-child(4)) {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+    /* Never one under the other: six of them in one column were 270 px high and pushed the cards below over the months (#22765). */
+    grid-template-columns: repeat(auto-fit, minmax(min(136px, 50% - 2px), 1fr));
     gap: 0 4px;
     & button {
       display: flex;
@@ -2826,6 +2827,50 @@
     padding-top: 2px;
   }
 }
+/* Here the months need more width than what moved lately: in two columns with their names whole, and the note and the buttons under them. */
+@media (min-width: 1161px) and (max-width: 1660px) and (max-height: 800px) {
+  .money {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.14fr) 372px;
+  }
+}
+/* Nine lines or more, with a note under them, don't fit one below the other in a window somewhat higher either. */
+@media (max-height: 800px) {
+  .money > :is(.lately, .months) > .title {
+    height: 32px;
+    padding-top: 0;
+  }
+  .money .months:has(.mo-line:nth-child(9)) {
+    & .mo-lines {
+      display: block;
+      flex: none;
+      margin-block: auto;
+      columns: 2;
+      column-gap: 18px;
+    }
+    & .mo-line {
+      gap: 8px;
+      height: 15px;
+      break-inside: avoid;
+      & > i {
+        display: none;
+      }
+      & .n {
+        width: auto;
+      }
+      & .name {
+        flex: 1 1 0;
+        min-width: 0;
+        overflow: clip visible;
+        text-overflow: ellipsis;
+      }
+    }
+  }
+}
+@media (max-height: 750px) {
+  .money .months:has(.mo-line:nth-child(9)) .mo-line {
+    height: 14px;
+  }
+}
 @media (max-height: 710px) {
   /* Every line of the month at once, in two columns, where one below the other would leave the last ones out of sight. */
   .money .months .mo-lines {
@@ -2834,7 +2879,7 @@
     flex: none;
     margin-block: auto;
     columns: 2;
-    column-gap: 26px;
+    column-gap: 18px;
   }
   .money .months .mo-line {
     gap: 8px;
@@ -2858,10 +2903,6 @@
   }
   .money .m-hand {
     flex: 1;
-  }
-  .money > :is(.lately, .months) > .title {
-    height: 32px;
-    padding-top: 0;
   }
 }
 /* Not even two lines have room under the picture. What moved has its own page, Activity. */
@@ -3431,6 +3472,17 @@
     .money .f-right :is(.outside, .wallet),
     .money .f-right.pays .people {
       margin-bottom: 22px;
+    }
+  }
+  /* Under a tall sum the wallet keeps its name and its amount, so that no card below is pushed over the months. */
+  @container places (max-height: 272px) {
+    .money .f-right:has(.spending) .vessel.wallet {
+      min-height: 56px;
+    }
+  }
+  @container places (max-height: 215px) {
+    .money .f-right .vessel.wallet {
+      min-height: 56px;
     }
   }
   /* The form beside it takes every amount, these three as well. */

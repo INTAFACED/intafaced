@@ -6,6 +6,7 @@
 import type { Draft, Time } from '../plug.ts';
 import type { Line, LinePress, Moment, MoneyMove, Open, Silence, Urgency } from '../plug/lines.ts';
 import { cmp, isDec, sign } from './dec.ts';
+import { stopNoun } from './stop-words.ts';
 
 /** Feature switch name from the shared plan; ON by default where the test-money marker is shown (beta), OFF everywhere else. */
 export const ONE_LINE_SWITCH = 'one-line';
@@ -26,7 +27,7 @@ export const EMPTY_SILENCE: Silence = { ignored: {} };
 
 /**
  * Exact urgency order when two moments want to speak at once:
- * forced close near -> unprotected trade -> day's limit -> safe money -> win -> what a stop sold.
+ * forced close near -> unprotected trade -> day's limit -> safe money -> win -> what a stop sold or a limit held back.
  */
 export const URGENCY_ORDER: readonly Urgency[] = ['forced', 'unprotected', 'day-limit', 'safe-money', 'win', 'told'];
 
@@ -49,6 +50,7 @@ const MOMENT_URGENCY: Readonly<Record<Moment, Urgency>> = {
   start: 'safe-money',
   win: 'win',
   sold: 'told',
+  held: 'told',
 };
 
 /** Tie-break order among moments sharing the same urgency tier (active risk before setup). */
@@ -61,6 +63,7 @@ const MOMENT_RANK: Readonly<Record<Moment, number>> = {
   start: 5,
   win: 6,
   sold: 7,
+  held: 8,
 };
 
 function buildMoneyMode(): string | undefined {
@@ -132,6 +135,12 @@ export const isDraft = (press: LinePress): press is Draft => press !== null && '
 
 /** Canonical urgency tier for a line. */
 export const urgencyOf = (line: Pick<Line, 'moment' | 'urgency'>): Urgency => line.urgency ?? MOMENT_URGENCY[line.moment];
+
+/** It only tells what happened and asks for nothing: it gives way to whatever needs somebody, and never stands under "Needs you". */
+export const isTold = (line: Pick<Line, 'moment'>): boolean => line.moment === 'sold' || line.moment === 'held';
+/** What stands over such a line. */
+export const toldTitle = (line: Pick<Line, 'moment' | 'side'>): string =>
+  line.moment === 'held' ? 'Your own limit' : `Last ${stopNoun(line.side)}`;
 
 /**
  * Only the two moments that cannot wait may trigger an off-screen push notice:

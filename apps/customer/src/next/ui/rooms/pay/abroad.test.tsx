@@ -40,7 +40,10 @@ async function draw(
       account: still({ is: 'loading' }),
       positions: still({ is: 'loading' }),
       person: partial<NonNullable<Plug['person']>>({ standing: still({ is: 'unknown', why: '' }) }),
-      pay: partial<Pay>({ now: still({ is: 'known', value: partial<PayNow>({ most: '100', off: null, links: false, ...now }), at: 0 }) }),
+      pay: partial<Pay>({
+        now: still({ is: 'known', value: partial<PayNow>({ most: '100', off: null, links: false, ...now }), at: 0 }),
+        reread: () => undefined,
+      }),
       ...more,
     });
   await act(async () =>
@@ -125,7 +128,11 @@ it.each<[string, Partial<PayNow>, string]>([
     { most: '12.014999', saved: '10.005', beside: true },
     'Your wallet and savings are $2.95 short.',
   ],
-  ['a daily limit', { today: { left: '10', more: null } }, 'Your daily limit lets $10.00 go now.'],
+  [
+    'a daily limit, though too little is there as well',
+    { most: '5', today: { left: '10', more: null }, keeps: { left: '10', words: 'Your limit lets $10 go now, and $20 more from 14:05.' } },
+    'Your limit lets $10 go now, and $20 more from 14:05.',
+  ],
   ['payments stopped', { stopped: true }, 'You stopped payments, so nothing goes out.'],
 ])('can’t be held with %s, and says why', async (_, now, words) => {
   scan('the code');
