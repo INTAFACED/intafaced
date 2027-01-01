@@ -1,6 +1,11 @@
 const sq = (s) => s.replace(/\s+/g, ' ');
 const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
-print('desk now', sq(await form.innerText()));
-print('fields', JSON.stringify(await form.locator('input').evaluateAll((all) => all.map((x) => [x.getAttribute('aria-label') ?? x.closest('label')?.innerText, x.type, x.value]))));
-print('buttons', JSON.stringify(await form.locator('button').evaluateAll((all) => all.map((x) => x.getAttribute('aria-label') ?? x.innerText))));
+const texts = form.locator('input[type=text]');
+await texts.nth(1).fill('59000'); await texts.nth(1).blur();
+await texts.nth(0).fill('100'); await texts.nth(0).blur();
+await page.waitForTimeout(1500);
+print('desk', sq(await form.innerText()));
 await t.snap('desk-risk');
+const says = async (words) => { const r = await t.ask(words); await page.waitForTimeout(1200); print(words, typeof r === 'string' ? sq(r).slice(0, 700) : JSON.stringify(r)?.slice(0, 700)); };
+await says('long btc risk $100 stop 59000');
+await t.snap('search-risk');
