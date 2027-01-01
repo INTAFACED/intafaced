@@ -1884,6 +1884,7 @@ live/money/moved.ts
   =ideaOf → net | fee
   =interest → interest
   =isLinks → other ×3
+  =isSavings → savings
   =kept → sub#0:amount | sub#1:amount
   =known → value
   =lands → gross ×2 | amount
@@ -3754,12 +3755,18 @@ live/pay/spend.ts
   .sign → done
   .waits → waits
   =why → amount
+live/pay/spends-moved.ts
+  steady() → by
 live/pay/whose-payment.ts
   .value → value
   =before → value.by | value
-  =by → value.by | value
+  =by → value ×2
   =other → to | from
+  =pays → value
+  =people → value.by | value
+  =sells → value
   =shares → shares
+  =sold → sold
   betweenOf() put#1 → from ×2
   betweenOf() → sent
 live/protected/check.ts
@@ -13837,6 +13844,7 @@ live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
 live/pay/may-sign.ts → 1 | 5
 live/pay/pay.feature.ts → 0 | 1
+live/pay/spends-moved.ts → 3 | 0
 live/pay/words.ts → 0 | 8
 live/protected/check.ts → 0 | 2
 live/protected/index.ts → 66 | 14
