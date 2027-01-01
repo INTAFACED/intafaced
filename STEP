@@ -1,5 +1,6 @@
-// the visitor on the phone signs up by the link, comes back to the group's page and joins
-const q = V.page, who = (globalThis.nw = kit.freshTester()); const tap = async (n, e = true) => { const b = q.getByRole('button', { name: n, exact: e }).filter({ visible: true }).last(); await b.tap({ timeout: 8000 }); await kit.wait(1200); };
+const q = V.page, who = nw; const tap = async (n, e = true) => { const b = q.getByRole('button', { name: n, exact: e }).filter({ visible: true }).last(); await b.tap({ timeout: 8000 }); await kit.wait(1200); };
 const fill = (n, v) => q.getByLabel(n, { exact: true }).fill(v);
-await fill('Email', who.email); await tap('Send code'); await fill('6-digit code', await V.mailedCode(who.email, 'signup-code')); await kit.wait(1500);
-await q.reload(); await V.settle(); await kit.wait(1000); print('RELOAD IN THE MIDDLE', q.url().replace(kit.PUBLIC, ''), await sq(q, 500));
+const before = await V.newestCode(who.email, 'signup-code'); await fill('Email', who.email); await tap('Send code'); print('AGAIN', await sq(q, 300)); 
+await fill('6-digit code', await kit.mailedCode(who.email, 'signup-code', before).catch(() => before)); await kit.wait(1500); print('ABOUT', await sq(q, 500)); await V.snap('about');
+await fill('Full legal name', 'TEST Walk Person'); await fill('Birth date · DDMMYYYY', '01052015'); for (const l of ['Nationality', 'Country of residence']) await q.getByLabel(l, { exact: true }).selectOption('DE'); await q.getByRole('radio', { name: 'No', exact: true }).check(); await fill('Choose a password', who.password); await tap('Create account'); await kit.wait(1500); print('CHILD', await sq(q, 500));
+await fill('Birth date · DDMMYYYY', '01051990'); await tap('Create account'); await kit.wait(5000); print('IN', q.url().replace(kit.PUBLIC, ''), await sq(q, 700)); await V.snap('joined-page');
