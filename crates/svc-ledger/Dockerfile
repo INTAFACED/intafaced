@@ -1,4 +1,4 @@
-# svc-ledger, the Rust service. Not the Node fleet image: one binary on a slim Debian, as non-root, like svc-tax's.
+# svc-ledger, the Rust service. Not the Node fleet image: one binary on a slim Debian, as non-root.
 # Built from the workspace root (context `.`): the workspace manifest, its lockfile and the pinned toolchain
 # decide the build, `--locked` refuses a lockfile that does not match. The binary serves (`svc-ledger`) and applies the
 # `ledger` schema's migrations (`svc-ledger migrate`), which compose runs once before the service starts.

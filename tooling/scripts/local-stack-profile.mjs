@@ -43,7 +43,6 @@ const PROFILED = new Set([
   'ops',
   'notify',
   'agents',
-  'tax',
   'protocol',
   'indexer',
   'ws',
