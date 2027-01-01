@@ -1,4 +1,0 @@
-await kit.clock('2027-02-01T20:00:00Z'); await kit.wait(45000);
-const o = globalThis.buyer, p = o.page;
-await o.snap('ended'); print((await p.locator('body').innerText()).slice(0, 600));
-await t.snap('gp-7'); print('--leader\n' + (await page.locator('body').innerText()).slice(0, 900));
