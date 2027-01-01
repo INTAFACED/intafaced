@@ -470,3 +470,55 @@ test('the line under a balance goes on in a second line and is never cut off', a
     sheet.remove();
   }
 });
+
+// Catches: "This wallet is not connected to your account. Connect it first." on the laptop and only "Not read" on the phone, with no button, for
+// somebody who came with MetaMask and never allowed trading, while Home and the desk had both ways on (#22992).
+test('a wallet that was never connected for trading has its line and both ways on in Money, on both faces', () => {
+  const pressed: string[] = [],
+    press = (name: string) => async () => void pressed.push(name),
+    plug = plugOf({
+      places: [place('trading', '0', '0', [], 'unknown'), place('wallet', '12', '12')],
+      mayLeave: '12',
+      everything: '12',
+      gaps: [
+        partial<Gap>({
+          id: 'trading',
+          where: 'trading',
+          words: 'This wallet isn’t connected for trading. Its trading account isn’t shown',
+          asset: null,
+          amount: null,
+          unconnected: true,
+        }),
+      ],
+    }),
+    line = 'MetaMask isn’t connected for trading yet.',
+    unread = { is: 'unknown', why: 'This wallet is not connected to your account. Connect it first.' } as const,
+    shutPlug = partial<Plug>({
+      ...plug,
+      account: { read: () => unread, watch: () => () => undefined },
+      who: live(
+        partial<Who>({
+          as: 'person',
+          name: null,
+          blocked: line,
+          next: {
+            words: 'Allow trading',
+            allows: true,
+            start: press('allow'),
+            shut: { words: line, other: { words: 'Use your INTAFACED wallet', start: press('ours') } },
+          },
+        }),
+      ),
+    });
+  for (const room of [<LaptopMoney key="l" {...partial<RoomProps>({ trail: [] })} />, <PhoneMoney key="p" />]) {
+    pressed.length = 0;
+    show(shutPlug, room);
+    expect(texts('.wallet-shut > span:first-child')).toEqual([line]);
+    const ways = [...box.querySelectorAll<HTMLButtonElement>('.wallet-shut button')];
+    expect(ways.map((x) => x.textContent)).toEqual(['Allow trading', 'Use your INTAFACED wallet']);
+    act(() => ways.forEach((x) => x.click()));
+    expect(pressed).toEqual(['allow', 'ours']);
+    // the same fact stands there once
+    expect(box.textContent).not.toMatch(/not connected to your account|trading account isn’t shown/);
+  }
+});
