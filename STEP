@@ -1,12 +1,11 @@
 const out = {};
 const close = async () => { for (let i=0;i<4;i++){ await page.keyboard.press('Escape'); await page.waitForTimeout(300);} };
 await close();
-await t.ask('buy btc $500 stop 48534'); await page.waitForTimeout(3500);
-await t.snap('w13-add');
+await t.ask('if btc closes the hour below 48800 buy $500 stop 2%'); await page.waitForTimeout(3500);
+await t.snap('w14-wait-search');
 const box = page.getByRole('dialog').last();
-out.ask = (await box.innerText().catch(()=>'')).replace(/\n+/g,' | ').slice(0,900);
-await close();
-await t.ask('when btc is below 45000 buy $200 stop 5%'); await page.waitForTimeout(3500);
-await t.snap('w13-wait');
-out.wait = (await box.innerText().catch(()=>'')).replace(/\n+/g,' | ').slice(0,900);
+out.search = (await box.innerText().catch(()=>'')).replace(/\n+/g,' | ').slice(0,900);
+await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
+await t.snap('w14-wait-review');
+out.review = (await page.locator('body').innerText()).split('\n').filter(l=>l.trim()).slice(-25).join(' | ');
 return out;
