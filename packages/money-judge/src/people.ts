@@ -145,7 +145,8 @@ export class People {
       if (me === undefined) return say(401, { error: { data: { code: 'UNAUTHORIZED' } } });
       const url = new URL(req.url ?? '/', 'http://people');
       if (url.pathname === '/trpc/me') return good({ userId: me.id, handle: me.handle });
-      if (url.pathname === '/trpc/embeddedWallet.status') return good({ ...STATUS, wallet: { ...WALLET, address: me.wallet.address } });
+      if (url.pathname === '/trpc/embeddedWallet.status')
+        return good({ ...WALLET_STATUS, wallet: { ...WALLET, address: me.wallet.address } });
       const { handle } = JSON.parse(url.searchParams.get('input') ?? '{}');
       const hit = this.named(String(handle));
       return good(hit === undefined ? { found: false } : { found: true, userId: hit.id, handle: hit.handle, self: hit === me });
@@ -163,11 +164,12 @@ export class People {
   }
 }
 
-const STATUS = {
+/** What is said of the wallet that the app made for somebody. */
+export const WALLET_STATUS = {
   provider: { id: 'test', displayName: 'TEST', test: true, capabilities: { export: false, recovery: false } },
   gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' },
 };
-const WALLET = {
+export const WALLET = {
   providerWalletId: 'w',
   provider: 'test',
   idempotencyKey: 'k',
