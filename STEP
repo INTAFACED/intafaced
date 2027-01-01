@@ -1,18 +1,4 @@
-const { execFileSync } = await import('node:child_process');
-const serve = (...a) => execFileSync(process.execPath, ['tooling/scripts/local-test-stack.mjs', 'customer-dist', ...a], { cwd: '/home/runner/work/intafaced/intafaced', encoding: 'utf8' });
-const t = await open('laptop');
-const out = {};
-try {
- for (const name of ['base','final']) {
-  serve('/home/runner/dist-'+name);
-  const ctx = await t.page.context().browser().newContext({ storageState: { cookies: await t.page.context().cookies(), origins: [{ origin: kit.PUBLIC, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] }, viewport: { width: 1710, height: 980 }, ignoreHTTPSErrors: true });
-  const p = await ctx.newPage(); const errs=[]; p.on('pageerror',(e)=>errs.push(String(e).slice(0,200))); p.on('console',(m)=>m.type()==='error'&&errs.push(m.text().slice(0,200)));
-  await p.goto(kit.PUBLIC+'/home',{waitUntil:'commit'}); await kit.wait(8000);
-  const text = await p.evaluate(()=>document.body.innerText); out[name]=text.split('\n').map(x=>x.trim()).filter(Boolean);
-  for (const path of ['/money/activity','/trade/futures']) { await p.goto(kit.PUBLIC+path,{waitUntil:'commit'}); await kit.wait(7000); const x=await p.evaluate(()=>document.body.innerText); print(name,path,x.length,'waiting lines:',x.split('\n').filter(l=>/\b(Reading|Loading|Opening)\b/.test(l)).slice(0,5).join('|')); }
-  print(name,'errors',errs.length,[...new Set(errs)].slice(0,4).join(' || '));
-  await t.page.context().addCookies(await ctx.cookies()); await ctx.close();
- }
-} finally { serve('--clear'); }
-const a=new Set(out.base), b=new Set(out.final);
-print('lines',out.base.length,out.final.length,'\nonly before:',out.base.filter(x=>!b.has(x)).join(' ¦ ').slice(0,1500),'\nonly after:',out.final.filter(x=>!a.has(x)).join(' ¦ ').slice(0,1500));
+const { execSync } = await import('node:child_process'); const fs = await import('node:fs');
+const sh = (c) => { try { return execSync(c, { encoding: 'utf8', maxBuffer: 1e8, env: { ...process.env, VITE_CONFIG_NATIVE_IGNORE_WARNING: 'true' } }); } catch (e) { return 'ERR ' + String(e.stdout).slice(-1500) + String(e.stderr).slice(-1500); } };
+fs.writeFileSync('/tmp/p.patch', Buffer.from(`ZGlmZiAtLWdpdCBhL2FwcHMvY3VzdG9tZXIvc3JjL25leHQvdWkvZGVzay9ib3hlcy9Cb3hlcy50c3ggYi9hcHBzL2N1c3RvbWVyL3NyYy9uZXh0L3VpL2Rlc2svYm94ZXMvQm94ZXMudHN4CmluZGV4IDBiNmJlMzg2NWEuLjYwYTNmMzUxOGYgMTAwNjQ0Ci0tLSBhL2FwcHMvY3VzdG9tZXIvc3JjL25leHQvdWkvZGVzay9ib3hlcy9Cb3hlcy50c3gKKysrIGIvYXBwcy9jdXN0b21lci9zcmMvbmV4dC91aS9kZXNrL2JveGVzL0JveGVzLnRzeApAQCAtMTcwLDEyICsxNzAsMTMgQEAgZXhwb3J0IGZ1bmN0aW9uIEJlbmNoKHsgY2hpbGRyZW4sIGJvbGRlciwga2V5cyB9OiB7IGNoaWxkcmVuOiBSZWFjdE5vZGU7IGJvbGRlcj8KICAgICBtYWluLnN0b3JlLmZhY2UoZnJvbnQuY3VycmVudCwgISFwLmJvcnJvd2VkKTsKICAgICByZXR1cm4gbWFpbjsKICAgfSwgW3AsIHNlYXRdKTsKLSAgLy8gVGhlIHNtYWxsIGNoYXJ0cyBhcmUgZHJhd24gb25lIHBpY3R1cmUgYWZ0ZXIgdGhlIHJlc3QgYW5kIHdvdWxkIGFzayBmb3IgdGhlaXIgY2FuZGxlcyBvbmx5IHRoZW4uIFRoZXkgc3Rvb2QgbGFzdCwgaW4gYSB3aWRlIHdpbmRvdyBoYWxmIGEgc2Vjb25kLgotICB1c2VBc2tBdEhhbmQocCwgKCkgPT4KLSAgICBiZW5jaC5zdG9yZQorICAvLyBUaGUgYm9vayBjb25uZWN0cyB0d28gcGljdHVyZXMgYWZ0ZXIgdGhlIHByZXNzIGFuZCB0aGUgc21hbGwgY2hhcnRzIG9uZSwgYW5kIG9ubHkgdGhlbiB3b3VsZCB0aGV5IGFzay4gVGhleSBzdG9vZCBsYXN0LCBpbiBhIHdpZGUgd2luZG93IGhhbGYgYSBzZWNvbmQuCisgIHVzZUFza0F0SGFuZChwLCAoKSA9PiBbCisgICAgcC5ib29rKG1hcmtldCwgdW5kZWZpbmVkLCB0cnVlKSwKKyAgICAuLi5iZW5jaC5zdG9yZQogICAgICAgLnNvb24obWFya2V0KQogICAgICAgLm1hcCgoYikgPT4gcC5jYW5kbGVzKGIubWFya2V0LCBtYWRlT2YoeyAuLi4ocGFydE9mKCdjaGFydCcpIS5maXJzdCBhcyBDaGFydENob2ljZSksIC4uLihiLmNob3NlbiBhcyBvYmplY3QpIH0uc3RlcCksICdjaGFydCcpKSwKLSAgKTsKKyAgXSk7CiAgIHVzZUVmZmVjdCgoKSA9PiBiZW5jaC5zdG9yZS5saXN0ZW4oKSwgW2JlbmNoXSk7CiAgIHVzZUVmZmVjdCgoKSA9PiB7CiAgICAgY29uc3QgbWVldCA9ICgpID0+IGJlbmNoLnN0b3JlLm1lZXQoISF2YWwocC5tYXJrZXRzLnJlYWQoKSkgJiYgISF2YWwocC5xdW90ZXMucmVhZCgpKSAmJiAhIXZhbChwLnBvc2l0aW9ucy5yZWFkKCkpKTsK`, 'base64'));
+print(sh('cd /home/runner/work/intafaced/intafaced && git fetch -q --depth=1 origin b275dc431dc5fbc48f886f86d3fb0872e44f84c5 && git checkout -q b275dc431dc5fbc48f886f86d3fb0872e44f84c5 -- apps/customer/src packages && (test ! -s /tmp/p.patch || git apply --whitespace=nowarn /tmp/p.patch) && echo applied; cd apps/customer && rm -rf /home/runner/dist-book && node node_modules/vite/bin/vite.js build --outDir=/home/runner/dist-book --emptyOutDir 2>&1 | tail -3; cd ../.. && git checkout -q HEAD -- apps/customer/src packages; ls /home/runner/dist-book | head -5'));
