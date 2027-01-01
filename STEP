@@ -1,4 +1,4 @@
-print(await t.close('BTC'));
-t = await open('phone'); page = t.page; await page.goto(page.url().split('/').slice(0,3).join('/') + '/trade/futures?layout=pro'); await page.waitForTimeout(6000); await t.snap('c1-pro');
-await page.mouse.wheel(0, 3000); await page.waitForTimeout(1200); await t.snap('c2-pro-foot');
-print((await page.locator('body').ariaSnapshot()).split('\n').filter(l => /click|hold|switch|button "(Buy|Sell|Limit|Market|Pro)|tab |textbox/i.test(l)).slice(0, 30).join('\n'));
+t = await open('phone'); page = t.page;
+await page.getByRole('tab', { name: 'Markets', exact: true }).click(); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /^(Bitcoin|BTC)/ }).first().click(); await page.waitForTimeout(3000); await t.snap('c3-coin');
+print((await kit.pressable(page)).toString().slice(0, 1500));
