@@ -1,0 +1,10 @@
+globalThis.words = async (p) => (await p.locator('body').innerText()).replace(/\s+/g, ' ');
+globalThis.holdOn = async (p, name) => { const h = p.getByRole('button', { name }).first(); await h.waitFor({ timeout: 15000 }); await h.scrollIntoViewIfNeeded(); await kit.wait(300); const at = await h.boundingBox(); await p.mouse.move(at.x + at.width / 2, at.y + at.height / 2); await p.mouse.down(); await kit.wait(2200); await p.mouse.up(); };
+const { chooseWay } = await import(process.cwd() + '/apps/customer/tests/real-app/next-hl-money.mjs');
+print(await t.out(900)); await kit.wait(12000);
+await t.go('/money'); await chooseWay(page, 'Your wallet', 'Spending'); await kit.wait(1000);
+await page.getByRole('textbox', { name: /Amount/ }).first().fill('300'); await kit.wait(1200);
+await page.getByRole('button', { name: /^Review/ }).first().click(); await kit.wait(1200);
+const tick = page.getByRole('checkbox').first(); if (await tick.count()) await tick.click({ force: true }); await holdOn(page, /^Hold to move/);
+for (let i = 0; i < 90; i++) { await kit.wait(1000); if (/Spending \$?300\.00|you pay with \$300/.test(await words(page))) break; }
+await page.goto(new URL('/my/pay', page.url()).href); await kit.wait(3000); print('PAY', (await words(page)).slice(60, 900)); await t.snap('1-pay');
