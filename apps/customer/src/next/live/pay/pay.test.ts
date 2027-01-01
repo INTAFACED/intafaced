@@ -857,7 +857,7 @@ describe('paying somebody', () => {
       }),
       s = stand(undefined, { ...emptyOverview, sent: [theirs] }),
       r = await reviewed(s);
-    expect(r.open).toMatchObject([{ id: theirs.id, state: 'not there', may: ['finish'], ends: Date.parse(theirs.payBefore) }]);
+    expect(r.open).toMatchObject([{ id: theirs.id, state: 'not there', may: ['finish', 'drop'], ends: Date.parse(theirs.payBefore) }]);
     expect(await s.pay.send(r, [])).toMatchObject({ result: 'refused', code: 'next.one_is_open' });
     expect(s.sign).not.toHaveBeenCalled();
     // It stands in no list, because most of the time somebody only looked at a review there.
@@ -897,7 +897,7 @@ describe('paying somebody', () => {
         { ...emptyOverview, sent: [its] },
       ),
       again = await reviewed(after, draft({ opened: 8 }));
-    expect(again.open).toMatchObject([{ id: first.id, state: 'not there', may: ['finish'] }]);
+    expect(again.open).toMatchObject([{ id: first.id, state: 'not there', may: ['finish', 'drop'] }]);
     expect(await after.pay.send(again, [])).toMatchObject({ result: 'refused', code: 'next.one_is_open' });
     expect(after.sign).not.toHaveBeenCalled();
     // Going on with it is the same payment: the same id and the same number, which the token takes once.
@@ -938,6 +938,28 @@ describe('paying somebody', () => {
     // One that was only looked at in this browser isn't told.
     s.made.set([{ id: mine.id, ends: now + 1e6 }]);
     expect(known(s.pay.elsewhere.read())).toEqual([]);
+  });
+  // Catches: one that repeats and never started, still told weeks later as if it could, and with no way to put it away.
+  it('tells of one that repeats and was never confirmed until the end of its first time, and lets them leave it', async () => {
+    const day = 86_400_000,
+      at = Date.now(),
+      each = repeats[1]!.payments.map((p, n) => ({
+        ...p,
+        payment: { ...p.payment, state: 'to_sign' as const, payBefore: new Date(at + (n + 1) * day).toISOString() },
+      })),
+      never = { ...repeats[1]!, state: 'to_sign' as const, payments: each },
+      s = stand((c) => (c.path.endsWith('/leave') ? { ok: true, data: { ...outcomes.never_came, id: never.id } } : null), {
+        ...emptyOverview,
+        repeats: [never],
+      });
+    expect(each.length).toBeGreaterThan(1);
+    expect(known(s.pay.elsewhere.read())).toMatchObject([
+      { id: never.id, kind: 'repeat', state: 'not there', may: ['drop'], ends: at + day },
+    ]);
+    expect(await s.pay.act(never.id, 'drop')).toEqual({ ok: true });
+    expect(left(s)).toEqual([never.id]);
+    each[0]!.payment.payBefore = new Date(at - 1000).toISOString();
+    expect(known(stand(undefined, { ...emptyOverview, repeats: [never] }).pay.elsewhere.read())).toEqual([]);
   });
 
   it('offers no second answer to an ask whose payment has no answer yet', async () => {

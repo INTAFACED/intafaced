@@ -10425,7 +10425,7 @@ ui/pay/shares.ts
   sharesOf() set#1 → add#0:one | add#1:CENT
 ui/pay/words.ts
   # of → got
-  .amount → amount ×2
+  .amount → amount ×3
   .paid → add#1:amount
   .waits → waits
   .was → was ×2

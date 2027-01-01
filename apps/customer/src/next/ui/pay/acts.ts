@@ -262,6 +262,9 @@ export const DOES: Record<Exclude<PayAct, 'yes' | 'again' | 'finish' | 'no for g
   stop: 'Stop',
   drop: 'Leave it',
 };
+/** What a freeze kept back was never on its way, so there is nothing to stop. */
+export const doesOf = (x: Pick<PayItem, 'heldBack'>, what: keyof typeof DOES): Plain =>
+  what === 'stop' && x.heldBack ? DOES.drop : DOES[what];
 /** One press, sent once; what came back stands under it. */
 export function useAct(): {
   busy: string | null;
