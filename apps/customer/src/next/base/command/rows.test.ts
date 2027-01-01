@@ -2826,3 +2826,21 @@ it('keeps the age of the price beside a scenario with a current position', () =>
   });
   expect(row?.note).toMatch(/price .+ old/);
 });
+
+// Catches: "can I sleep" answering only for the account here, so that nobody finds the page that answers it for any other.
+it('offers the page for any address under the answer to "can I sleep", and only there', () => {
+  const opened = vi.fn();
+  vi.stubGlobal('window', { open: opened });
+  const says = (on: boolean, text: string) => {
+    const lines = partial<NonNullable<Plug['lines']>>({ on, now: live(null) });
+    const box = new Command(basePlug({ positions: live([ethPos]), lines }), { here: () => ETH.id, open: () => undefined });
+    box.open(text);
+    const { rows } = box.read();
+    if (rows.at(-1)?.id === 'step:sleep') box.run(rows.at(-1)!);
+    return rows.map(({ id }) => id);
+  };
+  expect(says(true, 'can i sleep')).toEqual(['question', 'step:sleep']);
+  expect(says(false, 'Can I sleep tonight?')).toEqual(['step:sleep']);
+  expect(says(true, 'am i safe')).toEqual(['question']);
+  expect(opened.mock.calls).toEqual([1, 2].map(() => ['/walk-away', '_blank', 'noopener,noreferrer']));
+});

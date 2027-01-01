@@ -481,6 +481,8 @@ export const cameSchema = z.object({
   ref: z.string().nullable(),
   for: z.string(),
   kind: offerSchema.shape.kind,
+  /** An order of a web shop, which the till doesn't offer again. Left out by a service that doesn't know of them. */
+  web: z.boolean().optional(),
   code: codeSchema,
   amount: sumSchema,
   back: sumSchema,
@@ -650,3 +652,9 @@ export const morningSchema = z.object({
 export type Morning = z.infer<typeof morningSchema>;
 
 export { addressSchema, amountSchema, idSchema, instantSchema, signatureSchema, titleSchema };
+
+/** The sale, including where the money goes, stays in the signed payment. */
+export function walletCardSaleWords(sale: Pick<Page, 'code' | 'title' | 'shop' | 'amount'>, partner: string): string {
+  return JSON.stringify({ sale: sale.code, title: sale.title, shop: sale.shop, amount: sale.amount, partner: partner.toLowerCase() });
+}
+export const walletCardSaleSchema = z.object({ id: idSchema, state: z.enum(['ready', 'checking', 'paid']) });

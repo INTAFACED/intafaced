@@ -927,6 +927,22 @@ fn a_scheduled_bank_transfer_checks_the_owner_at_each_step() {
     };
     tick(&k);
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "50");
+    // Under a stop of ours they can still call a payment off, and nothing new goes.
+    let id = uuid();
+    call(&k, HOLDER, CUSTOMER, "bankPay.schedule", &plan(&id)).ok();
+    let lock = MemoryIdentity::default();
+    let ours = svc_bank::partner::refuse("bank.posting_frozen", "stopped");
+    *lock.lock_failure.lock().unwrap() = Some(ours);
+    let mut stopped = identity(false, false, None);
+    stopped.lock = Box::new(lock);
+    k.door = k.door.with_transfers(stopped);
+    let cancel = Json::obj([("id", Json::str(&id))]);
+    call(&k, HOLDER, CUSTOMER, "bankPay.cancel", &cancel).ok();
+    let refused = call(&k, HOLDER, CUSTOMER, "bankPay.schedule", &plan(&uuid()));
+    assert_eq!(refused.code(), "bank.posting_frozen");
+    k.door = k.door.with_transfers(identity(false, false, None));
+    tick(&k);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "50");
     let id = uuid();
     call(&k, HOLDER, CUSTOMER, "bankPay.schedule", &plan(&id)).ok();
     // Move the fixture clock past the due date without polling the bank in between.

@@ -210,7 +210,7 @@ function Fresh({ at, enter, turn, brings, link }: AtName & { brings: boolean; li
         </li>
         <li>
           <Icon of="wallet" />
-          <b>Your wallet</b> Use a new wallet or connect your own.
+          <b>Your wallet</b> We make one for you. You can connect your own later.
         </li>
       </ol>
       <footer>

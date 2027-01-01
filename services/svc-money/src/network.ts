@@ -1,3 +1,4 @@
+import { payOnceAddress, walletCardRecipient } from '@intafaced/personal-pay-vault';
 import { Blocks, lowerHex, type BlockName, type Header } from '@intafaced/feature-kit';
 import type { Coin, Room } from '@intafaced/money-contract';
 import { firstSavingsPlace, savingsPlace } from '@intafaced/savings-pool';
@@ -202,11 +203,21 @@ export class Network {
   async brought(
     { from, nonce, near }: { from: Address; nonce: Hex; near?: bigint | undefined },
     at: Block,
-  ): Promise<{ to: Address; units: bigint; block: Block } | null> {
+  ): Promise<{ to: Address; units: bigint; block: Block; viaCard?: Address } | null> {
     const it = { room: 'get-paid', wallet: from, nonce } as const;
     if (!(await this.taken([it], at)).has(nameOf(it))) return null;
     const { block, moved } = await this.tookIt(it, at, near);
-    return moved && { to: lowerHex(moved.args.to), units: moved.args.value, block };
+    if (!moved) return null;
+    const to = lowerHex(moved.args.to);
+    const units = moved.args.value;
+    if (to !== lowerHex(payOnceAddress(this.token))) return { to, units, block };
+    // A wallet card sends through the contract. Prove the second leg against the same
+    // transaction and block before treating anybody as the seller who can give it back.
+    const receipt = await this.client.getTransactionReceipt({ hash: moved.transactionHash });
+    const start = receipt.logs.findIndex((log) => log.logIndex === moved.logIndex);
+    if (start < 0 || receipt.blockHash !== block.hash) throw new Error('The receipt changed while checking the card payment.');
+    const seller = walletCardRecipient(this.token, { from, nonce, units }, receipt.logs.slice(start));
+    return seller ? { to: lowerHex(seller), units, block, viaCard: to } : null;
   }
   /** `moved` null: it was cancelled. */
   private async tookIt({ room, wallet, nonce }: Numbered, at: Block, near?: bigint) {

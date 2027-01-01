@@ -958,7 +958,7 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
           ? next('alert', 'bell', 'Set price alert', { k: 'alert', id: (coinOf(plug, market) as { id: string }).id, market })
           : null}
         {next('next', 'clock', 'Upcoming', { k: 'next' })}
-        {!need && now.stands && waiting.none && safe.clear && (market ? clear : every) ? <Words>No action pending.</Words> : null}
+        {!need && now.stands && waiting.none && safe.clear && (market ? clear : every) ? <Words>No action needed.</Words> : null}
         <Soonest most={rows - 14} ended={became === 'closed' ? market : null} />
       </div>
     </>
