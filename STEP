@@ -1,3 +1,4 @@
-const p = op; await tap(p.locator('.k-list .y-row',{hasText:'Deposit'}).first()); await p.waitForTimeout(2000); print('1 ' + (await box(p).innerText().catch(() => 'no box')).replace(/\n+/g,' / ').slice(0,500)); const a = box(p).getByRole('button',{name:'Add dollars'}); if (await a.count()) await tap(a);
-for (let i = 0; i < 12 && !(await k(p).getByLabel(/^(Amount to deposit|Deposit amount)/).count()); i++) await p.waitForTimeout(2000);
-print('2 ' + (await box(p).innerText().catch(() => 'no box')).replace(/\n+/g,' / ').slice(0,500)); print(await k(p).locator('input').evaluateAll((a) => a.map((x) => x.getAttribute('aria-label') + ':' + x.type).join(' | ')));
+const p = op; await p.bringToFront(); await p.getByRole('button', { name: /^Allowances/ }).last().click(); await p.waitForTimeout(1500);
+print('k-in ' + (await p.locator('.k-in').count()) + ' fields ' + (await p.locator('.k-part > .k-field').count())); print((await p.locator('body').innerText()).replace(/\n+/g,' / ').slice(-900));
+if (!(await p.locator('.k-part > .k-field').count())) { const g = p.getByRole('button', { name: /allowance$/i }); print('give ' + (await g.allInnerTexts()).join('|')); if (await g.count()) { await g.last().click(); await p.waitForTimeout(1000); print('fields ' + (await p.locator('.k-part > .k-field').count())); } }
+await p.screenshot({ path: kit.here.out + '/fields-0.png' });
