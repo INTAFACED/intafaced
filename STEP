@@ -1,1 +1,2 @@
-print(t.snap('now'), JSON.stringify(t.who), await t.names().catch((e) => e.message));
+const { freshTester } = kit; Object.assign(t.who, freshTester());
+const j = await t.journey(print); await j.whole();
