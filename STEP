@@ -6,7 +6,7 @@ M.wire = async (q) => {
     if (/shopCodes/.test(u)) return route.fulfill(ok([{ name: 'Kopi Satu', about: 'A café bill. It can be paid once.', minor: '45000', code: '00020101021251360014ID.CO.QRIS.WWW0215ID00000000000016304ABCD' }]));
     if (/shopsOpen/.test(u)) return route.fulfill(ok({ open: true }));
     if (/quote/.test(u)) return route.fulfill(ok({ payee: 'a0000000-0000-4000-8000-000000000001', minor: '45000', currency: 'IDR', debit: '243', fee: '0', preview: { atMs: String(Date.now()), perDollar: '18522', dayLeft: '5000', nowLeft: '1000', ...(M.missing ? { missing: M.missing } : {}) } }));
-    return route.fulfill(ok({ shop: { payee: 'a0000000-0000-4000-8000-000000000001', name: 'Kopi Satu', city: 'Jakarta', tail: '0001', usual: null, minor: '45000', once: true, taken: false, closed: false, paid: null } }));
+    return route.fulfill(ok({ shop: { payee: 'a0000000-0000-4000-8000-000000000001', name: 'Kopi Satu', city: 'Jakarta', tail: '0001', usual: null, charge: null, asksTip: false, minor: '45000', once: true, taken: false, closed: false, paid: null } }));
   });
 };
 globalThis.P = await home('phone');
