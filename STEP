@@ -1,18 +1,19 @@
-const p = b.page;
-const c = p.getByRole('combobox', { name: 'Search or say what to do' });
-await c.fill('sol stop none');
-await p.waitForTimeout(3000);
-const opts = (await p.getByRole('option').allInnerTexts()).map((x) => x.replace(/\s+/g, ' '));
-print('found:', opts.slice(0, 4).join(' | '));
-await c.press('Enter');
-await p.waitForTimeout(3500);
-await b.snap('take-away');
-const names = (await p.getByRole('button').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()).filter((x) => /remove|take|hold|review|confirm/i.test(x));
-print('buttons: ' + names.join(' | '));
-const yes = p.getByRole('button', { name: /(remove|take).*stop|^Hold/i }).last();
-await yes.click({ delay: 1700, timeout: 10000 });
-await p.waitForTimeout(5000);
-await b.snap('taken-away'); print(await tail(350));
-await p.goto(kit.PUBLIC + '/uc/account'); await kit.settlePage(p); await p.waitForTimeout(3500);
-const x = (await p.locator('body').innerText()).replace(/\s+/g, ' ');
-print(x.slice(x.indexOf('Your account is frozen'), x.indexOf('How you get in')));
+await t.go('/home')
+print((await t.ask('alert me when bitcoin is near 90000')).slice(0,140))
+await page.getByRole('combobox').filter({visible:true}).last().press('Enter')
+const save=page.getByRole('button',{name:/^Save alert/}).filter({visible:true}).last()
+await save.waitFor({timeout:5500})
+let held=0,release
+const gate=new Promise(yes=>release=yes)
+await page.route(/createAlert/,async r=>{held++;await gate;await r.continue()})
+await save.click()
+await page.waitForTimeout(360)
+const text=async()=>page.locator('body').innerText()
+const during=await text()
+print({held,waiting:during.includes('Saving alert. Not active yet.'),saved:during.includes('Alert set'),last:during.slice(-146)})
+await t.snap('pending')
+release()
+await page.waitForTimeout(1250)
+const final=await text()
+print({held,saved:final.includes('Alert set'),warning:final.includes('Notifications only while the app is open'),last:final.slice(-325)})
+await t.snap('saved')
