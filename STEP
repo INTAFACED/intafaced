@@ -1,13 +1,2 @@
-await page.getByRole('button', { name: 'Pay somebody' }).first().click(); await page.waitForTimeout(2000);
-const fill = async (p, amt) => { await p.getByPlaceholder('0', { exact: true }).fill(amt); await p.getByPlaceholder('Their @handle').fill('@trader_28e5f965ad7c'); await p.getByPlaceholder('Say what it is for').fill('coffee'); await p.waitForTimeout(2500);
-  const o = p.getByRole('option', { name: /trader_28e5/ }).or(p.getByRole('button', { name: /^T @trader_28e5/ })); if (await p.getByPlaceholder('Their @handle').count() && await o.count()) await o.first().click(); await p.getByRole('button', { name: /^Review/ }).click(); await p.waitForTimeout(2000); };
-globalThis.fill = fill;
-globalThis.hold = async (p) => { await p.bringToFront(); const b = p.getByRole('button', { name: /^Hold to / }); const box = await b.boundingBox(); await p.mouse.move(box.x + box.width/2, box.y + box.height/2); await p.mouse.down(); await p.waitForTimeout(2200); await p.mouse.up(); };
-await fill(page, '5.55');
-const reqs = [];
-const on = r => { if (r.method() !== 'GET') reqs.push(r.method() + ' ' + r.url().replace(/^https?:\/\//,'').slice(0,140) + ' ' + (r.postData()||'').slice(0,80)); };
-page.context().on('request', on);
-await globalThis.hold(page);
-await page.waitForTimeout(6000);
-page.context().off('request', on);
-return reqs;
+await t.snap('pay-stuck');
+return (await page.locator('body').innerText()).split('Tax reports')[1]?.slice(0,700);
