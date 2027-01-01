@@ -1,6 +1,6 @@
-await page.context().grantPermissions(['notifications'], { origin: new URL(page.url()).origin });
-print(await page.evaluate(() => Notification.permission));
-await page.getByRole('button', { name: 'Try again' }).first().click().catch((e) => print(kit.why(e)));
-await page.waitForTimeout(6000);
-print((await page.locator('.alertsBox').innerText()).replace(/\s+/g, ' ').slice(0, 500));
-print('phone', await kit.phone());
+await page.goto(new URL('/activity', page.url()).href);
+await page.waitForTimeout(4000);
+const text = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
+print(page.url(), text.slice(0, 1500));
+await t.snap('activity');
+const hits = text.match(/[^.]*The price (is|was)[^“]{0,30}/g); print('hits', hits);
