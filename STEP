@@ -1,8 +1,8 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 const seen=[]; const on=r=>{ const m=r.url().match(/owner=(0x[0-9a-fA-F]{40})/); if(m&&r.headers().authorization) seen.push({o:m[1], a:r.headers().authorization}); };
-page.on('request',on); await t.go('/money'); await page.waitForTimeout(3000); await t.go('/'); await page.waitForTimeout(5000); page.off('request',on);
-const s=seen[0];
-const out=await page.evaluate(async ({owner,a})=>{ const r=await fetch('/api/trade/api/v1/venue/protections',{method:'POST',headers:{authorization:a,'content-type':'application/json'},body:JSON.stringify({owner,clientOrderId:'look-stop-4',kind:'stop_market',side:'sell',symbol:'BTC-PERP',quantity:'0.02033',triggerPrice:'47000',triggerSource:'index'})}); return [r.status,(await r.text()).slice(0,200).replace(/0x[0-9a-fA-F]{8,}/g,'0x…')]; },{owner:s.o,a:s.a});
-await page.waitForTimeout(8000);
+page.on('request',on); await t.go('/activity'); await page.waitForTimeout(2000); await t.go('/'); await page.waitForTimeout(12000); page.off('request',on);
+if(!seen.length) return 'none';
+const s=seen.at(-1);
+const out=await page.evaluate(async ({owner,a})=>{ const r=await fetch('/api/trade/api/v1/venue/protections',{method:'POST',headers:{authorization:a,'content-type':'application/json'},body:JSON.stringify({owner,clientOrderId:'look-stop-5',kind:'stop_market',side:'sell',symbol:'BTC-PERP',quantity:'0.02033',triggerPrice:'47000',triggerSource:'index'})}); return [r.status,(await r.text()).slice(0,200).replace(/0x[0-9a-fA-F]{8,}/g,'0x…')]; },{owner:s.o,a:s.a});
+await page.waitForTimeout(9000);
 await t.snap('g-home-server-stop');
-return out;
+return [seen.length,out];
