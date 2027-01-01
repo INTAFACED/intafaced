@@ -1,9 +1,6 @@
-await P.page.getByRole('button', { name: 'Submit claim' }).last().click(); await P.page.waitForTimeout(4000);
-const h = P.page.getByRole('button', { name: /^Hold/ }); if (await h.count()) await hold(P, /^Hold/);
-await P.page.waitForTimeout(20000);
-await P.snap('claimed');
-const owner = (await sheet(P, 'I lost my main key\n')).slice(0, 500);
-await F.A.page.waitForTimeout(2000);
-await F.A.snap('friend-claimed');
-await t.snap('laptop-lost-during');
-return { owner, friend: (await sheet(F.A, 'A friend asks you\n')).slice(-700), laptop: (await sheet(t, 'Your account\n')).slice(0, 400) };
+await P.page.goto(APP + '/uc/account?kept=protect'); await P.page.waitForTimeout(9000);
+await P.snap('wait-over');
+const owner = (await sheet(P)).slice(0, 700);
+const btns = (await P.page.getByRole('button').filter({ visible: true }).allInnerTexts()).slice(-10).map((x) => x.replace(/\n/g, ' ').slice(0, 40));
+await F.A.page.waitForTimeout(1500);
+return { owner, btns, friend: (await sheet(F.A, 'A friend asks you\n')).slice(0, 300), laptop: (await sheet(t, 'Your account\n')).slice(0, 500) };
