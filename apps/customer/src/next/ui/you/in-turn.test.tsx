@@ -7,6 +7,9 @@ import { HouseIs, type House } from '../columns/kit.tsx';
 import { LONGEST_MS } from './in-turn.ts';
 import { AccountSheet } from './sheet.tsx';
 
+type Person = NonNullable<Plug['person']>;
+type Of<L> = L extends Live<infer T> ? T : never;
+type Who = Of<Plug['who']>;
 const partial = <T,>(one: Partial<T>): T => one as T;
 /** Something that is still being read, until `comes`. */
 function later<T>(value: unknown): Live<T> & { comes(): void } {
@@ -35,35 +38,47 @@ afterEach(async () => {
 });
 async function open() {
   const late = {
-      telling: later({ ways: [], about: [] }),
-      next: later([]),
-      inbox: later({
+      telling: later<Of<NonNullable<Person['telling']>>>({ ways: [], about: [] }),
+      next: later<Of<NonNullable<Plug['nextDoor']>>>([]),
+      inbox: later<Of<NonNullable<Plug['daily']>['inbox']>>({
         unread: 0,
         list: [{ id: 'm', title: 'Order filled', words: 'Bought', about: 'money', weight: 'calm', at: 1, read: true }],
       }),
-      paid: later([]),
-      devices: later({ waiting: [], list: [{ id: 'd', name: 'Phone', here: true, signedIn: true, used: 1 }] }),
-      reach: later([{ id: 'r', of: 'mail', words: 'Your mail', gets: [], stops: 'Your passkey' }]),
-      me: later({ id: 'u', handle: 'maya', findable: true, email: null }),
-      security: later({ ways: [], open: [], idle: { seconds: null }, asksForPasskey: false, recoveryCodesLeft: null }),
-      here: later(false),
-      standing: later({ is: 'open', limits: [], brokenInto: null, closing: null }),
+      paid: later<Of<NonNullable<Plug['pay']>['items']>>([]),
+      devices: later<Of<Person['devices']>>({ waiting: [], list: [{ id: 'd', name: 'Phone', here: true, signedIn: true, used: 1 }] }),
+      reach: later<Of<Person['reach']>>([{ id: 'r', of: 'mail', words: 'Your mail', gets: [], stops: 'Your passkey' }]),
+      me: later<Of<Person['me']>>({ id: 'u', handle: 'maya', findable: true, email: null }),
+      security: later<Of<Person['security']>>({
+        ways: [],
+        open: [],
+        idle: { seconds: null },
+        asksForPasskey: false,
+        recoveryCodesLeft: null,
+      }),
+      here: later<Of<NonNullable<Plug['protected']>['here']>>(false),
+      standing: later<Of<Person['standing']>>({ is: 'open', limits: [], brokenInto: null, closing: null }),
     },
-    plug = {
+    who = later<Who>({ as: 'person' }),
+    plug = partial<Plug>({
       mode: 'practice',
-      who: later({ as: 'person' }),
-      person: {
-        ...late,
+      who,
+      person: partial<Person>({
+        telling: late.telling,
+        devices: late.devices,
+        reach: late.reach,
+        me: late.me,
+        security: late.security,
+        standing: late.standing,
         can: () => false,
         wallets: later({ here: [], used: null, made: null }),
-        picking: { set: vi.fn() },
-      },
-      protected: { here: late.here },
-      daily: { inbox: late.inbox },
-      pay: { items: late.paid },
+        picking: partial<NonNullable<Person['picking']>>({ set: vi.fn() }),
+      }),
+      protected: partial<NonNullable<Plug['protected']>>({ here: late.here }),
+      daily: partial<NonNullable<Plug['daily']>>({ inbox: partial<NonNullable<Plug['daily']>['inbox']>(late.inbox) }),
+      pay: partial<NonNullable<Plug['pay']>>({ items: late.paid }),
       nextDoor: late.next,
-    } as unknown as Plug & { who: ReturnType<typeof later> };
-  plug.who.comes();
+    });
+  who.comes();
   await act(async () =>
     root.render(
       <HouseIs.Provider value={partial<House>({ plug })}>
@@ -81,7 +96,9 @@ function over(): Map<string, string> {
     const range = document.createRange();
     range.setStartAfter(page.querySelector('.y-name')!);
     range.setEndBefore(one);
-    all.set(one.textContent!, range.toString());
+    // Two rows can say the same, such as "Sign out": the second counts as another one.
+    const words = one.textContent!;
+    all.set(all.has(words) ? `${words}, again` : words, range.toString());
   }
   return all;
 }
