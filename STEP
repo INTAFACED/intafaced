@@ -1,5 +1,7 @@
-print('FREE', await until(page, /Devolver una parte/, 140));
-await page.getByRole('button', { name: 'Devolver una parte' }).click();
-await page.getByLabel('Importe a devolver en dólares').last().fill('30,50'); await kit.wait(400); print((await words(page)).match(/Importe a devolver.*?Hoy/)?.[0]);
-await holdIt(page, /^Mantené apretado para devolver/); print('BACK 30.50', await until(page, /US\$.230,50/, 100)); await kit.wait(500); print((await words(page)).slice(150, 700)); await t.snap('es-8-two-parts');
-await b.page.reload(); print('CUSTOMER', await until(b.page, /devueltos/, 60)); print((await words(b.page)).slice(300, 800)); await b.snap('es-4-back');
+globalThis.supplier = (await words(c.page)).match(/@(\w+)/)[1];
+await page.goto(new URL('/my/till', page.url()).href); await until(page, /Cobrar|comercio/); await kit.wait(500);
+const later = page.getByRole('button', { name: 'Ahora no' }); if (await later.count()) await later.click();
+await page.getByRole('button', { name: 'Tus dólares y proveedores' }).click(); await until(page, /Proveedores pagados/); await kit.wait(600); print((await words(page)).slice(0, 400)); await t.snap('es-9-dollars');
+await page.getByRole('button', { name: 'Pagar a un proveedor' }).click(); await until(page, /Recibe/); await kit.wait(500); print((await words(page)).slice(60, 900));
+await page.getByLabel('Recibe').last().fill('410,50'); const who = page.getByLabel(/usuario|recibe/i); print(await who.count());
+print(await kit.pressable(page)); await t.snap('es-10-supplier');
