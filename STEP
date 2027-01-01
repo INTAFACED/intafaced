@@ -1,3 +1,0 @@
-await page.getByRole('button', { name: 'Review bill' }).click(); await page.waitForTimeout(4000);
-const dlg = (await page.locator('body').innerText()).replace(/\n+/g, ' / '); const j = dlg.indexOf('Set aside a bill'); print('asked |', dlg.slice(j, j + 700)); await t.snap('asked');
-print('buttons', (await page.locator('.pd-ask button, [role=dialog] button, .pd-pane button, section button').allInnerTexts()).join(' | ').slice(0, 700));
