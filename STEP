@@ -1,5 +1,1 @@
-t = await open('phone'); page = t.page;
-await page.goto(new URL(page.url()).origin + '/coin/BTC'); await page.waitForTimeout(9000);
-const b = await page.locator('body').innerText(); const i = b.indexOf('You own'); print(b.slice(i, i+400).replace(/\n+/g,' | '));
-print(String(await kit.pressable(page)).slice(-500));
-await t.snap('p-coin-after');
+print(Object.keys(t), Object.keys(kit).filter(k=>/who|pass|sign|person|secret|freeze/i.test(k)));
