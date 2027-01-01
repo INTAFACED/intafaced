@@ -590,7 +590,9 @@ describe('cancelling the rest of an order that filled in part', () => {
       await press(tab, buys('0.3', { price: '45000', stop: '44000', target: 'none' }));
       const [first, second] = x.resting(BTC).filter((o) => !o.reduceOnly);
       const made = await reviewed(tab, cancel(first!.venueClientOrderId!));
-      expect(made.words).toBe('Cancel your order: buy 0.2 BTC at 47,000. Its waiting stop loss at 46,000 and target at 51,000 also end.');
+      expect(made.words).toBe(
+        'Cancel your order: buy 0.2 BTC at 47,000. Its waiting stop loss at 46,000 and take profit at 51,000 also end.',
+      );
       expect(await sent(tab, made)).toMatchObject({ result: 'accepted' });
       expect(x.resting(BTC).map((o) => [o.venueClientOrderId, o.reduceOnly, o.trigger?.price ?? o.price])).toEqual([
         [second!.venueClientOrderId, false, '45000'],

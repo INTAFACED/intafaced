@@ -3493,6 +3493,7 @@ Take profit @ desk a → 3,002.3
 Take profit @ desk whole → 55,500 | +$1,146.63
 Take profit @ glass coin → 55,500 | +$887.31
 Take profit @ glass home → 55,500 | +$887.31
+Take profit @ glass markets → 55,500 | +$887.31
 Take profit @ glass share → 55,500
 Take profit @ glass sure → +$443.65 | +$59.88 | +$887.31
 Take profit @ glass trade → +$665.48

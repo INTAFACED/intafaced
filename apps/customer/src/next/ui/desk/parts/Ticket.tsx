@@ -307,7 +307,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
   const exitLabel = (what: 'stop' | 'target') => {
     const fromNow = !own && aheadAt(v, what) !== null;
     const basis = fromNow ? ' from now' : !part && v?.effect === 'adds' ? ' from entry' : '';
-    const word = what === 'stop' ? stopNoun(guarded) : 'target';
+    const word = what === 'stop' ? stopNoun(guarded) : 'take profit';
     return <span aria-label={`Estimated profit or loss${basis} if filled at the ${word}`}>{`At ${word}${basis}`}</span>;
   };
   const smaller =

@@ -467,7 +467,7 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
       ) : what === 'stop' ? (
         stopAction(false, p.side)
       ) : (
-        `Set a ${what}`
+        'Set take profit'
       )}
       <Sign of="go" />
     </button>
