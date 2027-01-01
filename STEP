@@ -1,5 +1,8 @@
-await page.getByRole('button', { name: /← Get paid/ }).click(); await kit.wait(800);
-await page.getByRole('button', { name: /One hour with me/ }).click(); await kit.wait(800);
-print('NEW', page.url(), (await words(page)).slice(60, 900));
-print('BTN', (await page.getByRole('button').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).filter(Boolean).join(' | ').slice(0, 900));
-print('IN', JSON.stringify(await page.locator('input,textarea').evaluateAll((l) => l.map((i) => [i.getAttribute('aria-label'), i.placeholder, i.value]))));
+await page.getByRole('button', { name: /^Create link/ }).click(); await kit.wait(3500);
+print('LINK', page.url(), (await words(page)).slice(60, 800)); await t.snap('own-7-link');
+globalThis.link = await linkOf(page); print('URL', link);
+globalThis.b = await guest('buyer'); await b.page.goto(link); await kit.wait(2500);
+print('BUYER', (await words(b.page)).slice(0, 900));
+globalThis.B = await b.page.evaluate(() => window.foxy); print('FUND', await fund(b, '200'));
+print('BTN', (await b.page.getByRole('button').allInnerTexts()).join(' | '));
+await b.snap('1-page');
