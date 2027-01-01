@@ -1,4 +1,11 @@
-await page.getByRole('button', { name: 'Pay a supplier' }).click(); await page.waitForTimeout(3000);
-await t.snap('a-supplier-form');
+await page.getByPlaceholder('0', { exact: true }).fill('20.07');
+await page.getByPlaceholder('Their @handle').fill('@trader_28e5f965ad7c'); await page.waitForTimeout(2500);
+await page.getByRole('option', { name: /trader_28e5/ }).or(page.getByText('@trader_28e5f965ad7c', { exact: true })).first().click(); await page.waitForTimeout(1000);
+await t.snap('a-supplier-noinvoice');
+const noinv = (await page.locator('body').innerText()).split('Invoice')[1]?.slice(0,200);
+await page.getByPlaceholder('Its number, or what it is for').fill('INV-204');
+await page.waitForTimeout(800);
+await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(3000);
+await t.snap('a-supplier-review');
 const a = await page.locator('body').innerText();
-return { s: a.slice(60,900), inputs: await page.locator('input:visible').evaluateAll(x => x.map(e => e.placeholder)) };
+return { noinv, review: a.slice(a.lastIndexOf('Back')).slice(0,800), h: await page.getByRole('button', { name: /^Hold/ }).allInnerTexts() };
