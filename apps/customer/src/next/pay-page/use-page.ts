@@ -442,7 +442,7 @@ export function usePayPage(code: string | null) {
     return null;
   };
   /** They come back to a payment that they signed. `wallet`: the one they open for it. Null: it is open. */
-  const send = (wallet: DiscoveredWallet | null) =>
+  const goOn = (wallet: DiscoveredWallet | null) =>
     act(say('Opening your wallet'), async () => {
       const { page } = latest.current;
       if (page === null) return null;
@@ -692,7 +692,7 @@ export function usePayPage(code: string | null) {
     asNew,
     buy,
     receipt,
-    send,
+    goOn,
     unsent,
     find,
     reopen,

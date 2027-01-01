@@ -282,7 +282,8 @@ test('their wallet signs once and sends once, also after a no and a closed page,
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
   await press('Save receipt (PDF)');
   await sees(() => expect(saved).toHaveBeenCalledOnce());
-  expect(await (saved.mock.calls[0]?.[0] as Blob).text()).toBe('%PDF');
+  const [[file] = []] = saved.mock.calls;
+  expect(file instanceof Blob ? await file.text() : file).toBe('%PDF');
 });
 
 test('a wallet that gives no clear answer is never said to have sent nothing, and it can be sent again', async () => {

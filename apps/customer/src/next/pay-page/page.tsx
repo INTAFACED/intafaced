@@ -523,13 +523,13 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
             })}
       </p>
       {unsent === null ? null : payer !== null ? (
-        <button type="button" className="m-go" disabled={doing !== null} onClick={() => void p.send(null)}>
+        <button type="button" className="m-go" disabled={doing !== null} onClick={() => void p.goOn(null)}>
           {doing ?? say('Send {amount}', { amount: money(sum(unsent.amount)) })}
         </button>
       ) : (
         <div className="gp-wallets">
           {wallets.map((w) => (
-            <button key={w.info.uuid} type="button" className="press" disabled={doing !== null} onClick={() => void p.send(w)}>
+            <button key={w.info.uuid} type="button" className="press" disabled={doing !== null} onClick={() => void p.goOn(w)}>
               {say('Send it from {wallet}', { wallet: w.info.name })}
             </button>
           ))}
