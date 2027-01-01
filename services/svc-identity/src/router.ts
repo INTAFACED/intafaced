@@ -1552,6 +1552,14 @@ export function createIdentityRouter(
       changePassword: mountRecord(
         IDENTITY_AUTH_CHANGE_PASSWORD,
         async ({ ctx, input }) => {
+          const { clientRequestId, stepUpApprovalId } = input;
+          const prove = (how: 'assertHeld' | 'require') => () =>
+            securityStepUp![how](
+              ctx.principal,
+              'identity.step_up.password_change_with_second_factor',
+              { clientRequestId: clientRequestId ?? '' },
+              stepUpApprovalId,
+            );
           try {
             await auth.changePassword({
               userId: ctx.principal.userId,
@@ -1559,6 +1567,8 @@ export function createIdentityRouter(
               actor: factorActor(ctx.principal, privilegedUserIds),
               currentPassword: input.currentPassword,
               newPassword: input.newPassword,
+              proof:
+                securityStepUp && clientRequestId && stepUpApprovalId ? { held: prove('assertHeld'), spend: prove('require') } : undefined,
             });
             return { ok: true as const };
           } catch (err) {

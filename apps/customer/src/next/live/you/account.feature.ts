@@ -55,6 +55,7 @@ export default {
     'apps/customer/src/next/live/you/answers.test.ts',
     'apps/customer/src/next/ui/you/form.test.tsx',
     'services/svc-identity/src/auth/sign-in-ends.pg.test.ts',
+    'services/svc-identity/src/auth/factor-step-up-lock.pg.test.ts',
     'services/svc-notify/src/venue-urgent-notice-notify.test.ts',
     'apps/customer/tests/real-app/next-locks.pw.mjs',
   ],
