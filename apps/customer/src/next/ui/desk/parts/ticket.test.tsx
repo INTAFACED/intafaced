@@ -183,6 +183,7 @@ async function showTicket(
     ...(previewChanges ? { previewChanges } : {}),
     ...(ownRules ? { rest: partial<NonNullable<Plug['rest']>>({ rules: ownRules }) } : {}),
     ...(now ? { setting: () => now } : {}),
+    stopEntries: live(true),
     ...left,
     kept: keeps as NonNullable<Plug['kept']>,
     send: sendToExchange,
@@ -1391,11 +1392,15 @@ test('the distances count from the limit, and from the trigger where there is on
   await act(async () => priceField('Stop loss price').focus());
   await press('−5%');
   expect(priceField('Stop loss price').value).toBe('76');
-  await press('Trigger');
-  // A trigger that isn't filled in is no price to count from.
+  await press('stop entry');
+  // It starts a little past the price of now. One that was emptied is no price to count from.
+  const trigger = document.querySelector<HTMLInputElement>('[data-label="Trigger price"] input')!;
+  expect(trigger.value).toBe('101');
+  await act(async () => trigger.focus());
+  await typeIntoFocus('');
   await act(async () => priceField('Stop loss price').focus());
   expect(distances()).toEqual([]);
-  await act(async () => document.querySelector<HTMLInputElement>('[data-label="Trigger price"] input')!.focus());
+  await act(async () => trigger.focus());
   await typeIntoFocus('200');
   await act(async () => priceField('Stop loss price').focus());
   await press('−5%');
@@ -1482,7 +1487,7 @@ test('Post only stands beside Stop and Take profit on a limit order, and is what
   expect(tick('Post only')!.checked).toBe(true);
   await send();
   expect(review.mock.lastCall?.[0]).toMatchObject({ kind: 'limit', lasts: 'maker only' });
-  await press('Trigger');
+  await press('stop entry');
   expect(tick('Post only')).toBeUndefined();
 });
 
@@ -1983,4 +1988,35 @@ describe('several targets', () => {
     press1('+ Take profit');
     expect([...document.querySelectorAll('button')].some((one) => one.textContent === '+ Another target')).toBe(false);
   });
+});
+
+// Catches: an entry that should wait at the exchange and is bought at once, one that waits on the wrong side after a turn, and a limit that isn't there.
+test('a stop entry waits past the price of now, turns with the side, and can have a limit', async () => {
+  // The exchange's rules can arrive after the ticket stands: then it is offered from there on.
+  let offers = live(false).read();
+  const heard = new Set<() => void>();
+  left = { stopEntries: { read: () => offers, watch: (f) => (heard.add(f), () => heard.delete(f)) } };
+  await showTicket();
+  expect([...document.querySelectorAll('button')].some((one) => one.textContent === 'stop entry')).toBe(false);
+  offers = live(true).read();
+  await act(async () => heard.forEach((f) => f()));
+  await press('stop entry');
+  const trigger = () => document.querySelector<HTMLInputElement>('[data-label="Trigger price"] input')!;
+  expect(trigger().value).toBe('101');
+  expect(document.querySelector('.whenNote')!.textContent).toContain(
+    'Buys by itself once the price rises there, also with this page closed.',
+  );
+  await act(async () => box().focus());
+  await typeIntoFocus('1000');
+  expect(asked.at(-1)).toMatchObject({ do: 'open', side: 'long', kind: 'market', when: '101' });
+  await press('+ Limit');
+  expect(asked.at(-1)).toMatchObject({ kind: 'limit', price: '101', when: '101' });
+  await press('− Limit');
+  await press('Sell / Short');
+  expect(trigger().value).toBe('99');
+  expect(asked.at(-1)).toMatchObject({ side: 'short', kind: 'market', when: '99' });
+  // Back at the market nothing waits any more.
+  await press('market');
+  expect(trigger()).toBeNull();
+  expect(asked.at(-1)).not.toHaveProperty('when');
 });

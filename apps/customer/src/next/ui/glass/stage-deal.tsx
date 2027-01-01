@@ -197,7 +197,7 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
         </Group>
         <div className="from-here">
           {again ? <Line press={again} face={<Sign of="clock" />} name={AGAIN} /> : null}
-          <Line to={coin} face={<Face of={b} />} name={`Look at ${t.m?.name ?? b}`} />
+          <Line to={coin} face={<Face of={b} />} name={`Open market · ${t.m?.name ?? b}`} />
         </div>
       </div>
     </>

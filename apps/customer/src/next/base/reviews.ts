@@ -85,7 +85,7 @@ export function entries(orders: readonly Order[], positions: readonly Position[]
 /** "buy 0.1 BTC at 44,310" */
 export function orderWords(o: Pick<Order, 'market' | 'side' | 'size' | 'filled' | 'price' | 'trigger'>, names: Names): string {
   const m = names(o.market);
-  const p = o.price ?? o.trigger;
+  const p = o.trigger ?? o.price;
   return `${o.side} ${coins(waitingSize(o))} ${m.base}${p ? ` at ${at(m, p)}` : ''}`;
 }
 /** What stays open. A position without a whole stop is always named: that is what somebody has to know before they leave. */

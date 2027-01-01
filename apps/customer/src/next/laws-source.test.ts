@@ -394,7 +394,7 @@ live/account.ts
   .v → value
   .value → data.value ×2
   =adjustment → settlementAdjustment
-  =at → min#0:at | min#1:at
+  =at → min#0:at | min#1:at | triggerPrice
   =coin → marginAccount.value
   =comesSoon → by
   =cut → accountValue.value | value
@@ -2373,7 +2373,7 @@ live/orders/change.ts
   .free → sub#0:is | sub#1:was | sub#0:free | sub#1:locked
   .marginUsed → add#0:others | add#1:keeps | add#0:aside | add#1:locked
   .words → remaining
-  =at → trigger.price | trigger ×2
+  =at → trigger.price | trigger ×2 | triggerPrice
   =before → before ×3
   =had → sub#0:free | sub#1:keeps
   =kind → trigger
@@ -2777,7 +2777,7 @@ live/orders/plan.ts
   at # off your → trigger.price | order.trigger
   at # or better → price ×2
   at # then has no → price
-  at # → trigger.price ×2 | trigger ×2 | price
+  at # → trigger.price ×2 | trigger ×2 | price | triggerPrice
   at #. → price
   bareWords() dec#0 → covers
   from # to → trigger.price | order.trigger
@@ -4602,7 +4602,7 @@ ui/columns/coin.tsx
   =marks → entry | stop.trigger | stop ×4 | trail.away | stop.covers | stop.bare | size | target.trigger | target | trigger
   =sold → sold
   =stop → stop
-  =waiting → price | size | filled
+  =waiting → price | size | filled | trigger
   =wallet → price
   =watching → price
   At a # day → pct·0 | on.level
@@ -4831,10 +4831,10 @@ ui/columns/lists.tsx
   =mark → mark
   =shown → max·40
   AwayIs() → moved | told
-  Brought, all costs inside → result
+  PnL after fees and funding → result
   Fee Fee inside it → fee
   In at → entry
-  Its # had promised# → said.amount
+  Planned PnL at ## → said.amount
   LineIs() many#0 → n
   LineIs() → plain#0:more
   Long Short → size
@@ -4998,7 +4998,7 @@ ui/columns/record.tsx
   Remaining → remaining
   Take profit → target
   Remaining # → sub#0:all | sub#1:size
-  Final close PnL → alone
+  Close PnL after fee → alone
   Value → worth
   You got, after the fee You got → arrives
   You paid Value → worth
@@ -6475,7 +6475,7 @@ ui/desk/parts/Ladder.tsx
 ui/desk/parts/LastVisit.tsx
   # left → filled.remaining | filled
   # left# → filled
-  Entry trigger · Waiting → trigger | price | size
+  Stop entry · Waiting → trigger | price | size
   ▲ Long ▼ Short × → size | value | entry | mark | pct·1 | share
   ▲ Long ▼ Short → leverage
 ui/desk/parts/Ledger.tsx
@@ -6490,7 +6490,7 @@ ui/desk/parts/Ledger.tsx
   Change order → trigger | price
   Cover all of it at → at
   Edit exits · # to move stop → key
-  Entry trigger · Waiting → size
+  Stop entry · Waiting → size
   If #% against it → percent
   Late / None → against
   Late → trigger
@@ -8556,9 +8556,9 @@ ui/glass/stage-forms.tsx
   =liq → liquidation.after | liquidation
   =mark → mark ×4
   =mine → amount
-  =mineAt → price ×2
+  =mineAt → price ×2 | trigger
   =name → size
-  =near → toStep·half-up | toStep#0:mul·half-up | mul#0:mark
+  =near → toStep·half-up | toStep#0:mul·half-up | mul#0:mark | mul#1:by
   =other → gets | gives
   =price → price | target
   =safeOn → safeMoney ×2
@@ -8655,7 +8655,7 @@ ui/glass/stage-lists.tsx
   Funding → funding
   In at → entry | pct·1
   It didn’t happen → plain#0:words
-  Its # had promised# → said.amount
+  Planned PnL at ## → said.amount
   Out at → exit
   Past() cash#0 → toFixed·2
   Price → price
@@ -9585,8 +9585,8 @@ ui/phone-around/scenes.ts
   =lines → price | move
   =worth → worth
   ></i><em></em><u></u></div><small><span>#</span><span> → stop | digits
-  Ask about your whole account .begins → all | trades | coins | style.left | open | toFixed·2 | makes
-  Decide what you can lose .begins → toFixed·2 | price·1 ×2 | pulled ×2 | size ×2 | loss | gain
+  Portfolio scenarios .begins → all | trades | coins | style.left | open | toFixed·2 | makes
+  Set risk per trade .begins → toFixed·2 | price·1 ×2 | pulled ×2 | size ×2 | loss | gain
   V#"/><rect stroke="none" x= → toFixed·2
   s"><span>Loss at the stop loss</span><b>#</b></div><div><span>Size → dollars·10000
   s="scale"><div class="track" style="--a:#%"><i></i><em></em><u></u → toFixed·2
