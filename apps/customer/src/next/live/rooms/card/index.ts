@@ -48,6 +48,11 @@ export function createCard(deps: CheckoutDeps & Partial<Pick<RoomDeps, 'read' | 
         read: async () => (await import('./wallet.ts')).readWalletCard(deps),
         change: async (view, settings) => (await import('./wallet.ts')).changeWalletCard({ ...deps, sign }, view, settings),
       },
+      moreCards: {
+        read: async () => (await import('./more.ts')).readCards(deps),
+        once: async (card) => (await import('./more.ts')).makeOnce({ ...deps, sign }, card),
+        end: async (id) => (await import('./more.ts')).endCard({ ...deps, sign }, id),
+      },
     }),
     approved: live(
       (get) => get(userId) ?? '',

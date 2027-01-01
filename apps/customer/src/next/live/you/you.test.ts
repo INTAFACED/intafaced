@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '../../../shared/api';
 import type { Notification } from '../../../features/notifications/screen/notify-api';
 import type { Answer as Said } from '../../plug/person';
+import { lockEnds } from '../../base/sign-in-lock';
 import { devices, reach, security, standing, type Facts } from './facts';
 import { messageOf } from './inbox';
 import { createOrders, type OrdersDeps } from './orders';
@@ -96,7 +97,7 @@ describe('how safe an account is', () => {
     expect(open(facts(0, false, true))).toEqual([]);
     // the service's own switch counts for nothing without a passkey behind it
     expect(open(facts(0, true))).toEqual(['mail', 'password']);
-    expect(security(facts(0, true)).asksForPasskey).toBe(false);
+    expect(security(facts(0, true), { is: 'open' }).asksForPasskey).toBe(false);
     // A freeze ends every trade and keeps the unlocked device from changing a lock. A new password still goes over the mail: that is the owner's way back.
     const frozen = reach(facts(), true);
     expect(frozen.flatMap(({ gets }) => gets)).not.toContain('trade');
@@ -108,7 +109,7 @@ describe('how safe an account is', () => {
 
   // Catches: the whole mail address on a screen that somebody shares or films.
   it('shows only a part of the mail address', () => {
-    expect(security(facts()).ways.find(({ kind }) => kind === 'mailed code')?.words).toBe('so•••@example.com');
+    expect(security(facts(), { is: 'open' }).ways.find(({ kind }) => kind === 'mailed code')?.words).toBe('so•••@example.com');
   });
 
   // Catches: the device in the person's hand offered as one to sign out, or a stranger's new sign-in told as theirs.
@@ -197,6 +198,61 @@ describe('a change to the account', () => {
     });
   });
 
+  // Catches: an unlock sent without the proof or for a lock that isn't theirs, and a wait told as over before the service says so.
+  it('asks to unlock only their own lock, with a proof for exactly that, and tells when the service ends it', async () => {
+    const until = '2027-01-04T06:05:00.000Z',
+      approved = '018f3b7a-0000-7000-8000-000000000004',
+      base = { expiresAt: until, scope: 's', purpose: 'p', amount: null, target: null },
+      locked = {
+        userId: ME,
+        locked: true,
+        lockedAt: '2027-01-01T00:00:00Z',
+        setBy: 'self',
+        unlockRequestedAt: null,
+        unlocksAt: null,
+      } as const,
+      mine = { ...facts(0, false, true), lock: locked, freeze: partial<Facts['freeze']>({ frozen: false }) };
+    const answers = (path: string) => {
+      if (path === 'stepUp.begin') return { ok: true, data: { ...base, challengeId: approved, totp: true, webauthn: null } };
+      if (path === 'stepUp.complete') return { ok: true, data: { ...base, stepUpApprovalId: approved } };
+      return { ok: true, data: { ...locked, unlocksAt: until, changed: true } };
+    };
+    const own = orders(mine, answers),
+      ask = asked(await own.do({ do: 'ask to unlock' }));
+    expect(ask.good).toEqual(['authenticator']);
+    expect(own.sent).toEqual([]);
+    const said = await own.prove(ask, { with: 'authenticator', code: '111111' });
+    expect(said).toEqual({ result: 'done', words: `The waiting period has started. The lock ends ${lockEnds(Date.parse(until))}.` });
+    const [begun, , sent] = own.sent,
+      { clientRequestId } = sent!.input;
+    expect(begun!.input).toMatchObject({
+      scope: 'identity.step_up.security_lock_unlock',
+      purpose: 'account.securityLock.unlock',
+      target: clientRequestId,
+      fields: { clientRequestId },
+    });
+    expect(sent).toEqual({ path: 'securityLock.requestUnlock', input: { clientRequestId, stepUpApprovalId: approved } });
+    expect(own.reread).toContain('lock');
+
+    const { lock: _, ...unread } = mine,
+      { freeze: __, ...freezeUnread } = mine;
+    for (const now of [
+      { ...mine, lock: { ...locked, setBy: 'support' as const } },
+      { ...mine, lock: { ...locked, setBy: null } },
+      { ...mine, lock: { ...locked, unlocksAt: until } },
+      { ...mine, lock: { ...locked, locked: false, setBy: null } },
+      { ...mine, freeze: partial<Facts['freeze']>({ frozen: true }) },
+      { ...mine, ...facts() },
+      unread,
+      freezeUnread,
+    ]) {
+      const other = orders(now, answers);
+      expect(other.before({ do: 'ask to unlock' }).refused).toBeTruthy();
+      expect(await other.do({ do: 'ask to unlock' })).toMatchObject({ result: 'refused' });
+      expect(other.sent).toEqual([]);
+    }
+  });
+
   // Catches: one wrong digit that ends the whole change, because the service had already taken the proof with it; and a second try sent with that used proof.
   it('asks for the proof again after a wrong code, and then for the same code', async () => {
     const base = { expiresAt: '2026-12-24T12:00:00Z', scope: 's', purpose: 'p', amount: null, target: null };
@@ -220,7 +276,7 @@ describe('a change to the account', () => {
       again = asked(await prove(code, { with: 'authenticator', code: '222222' }));
     expect(first.next).toBeUndefined();
     // Catches: the same empty field after a right code, without a word, as if that code had failed (25 Dec 2026).
-    expect(code.next).toContain('That was right');
+    expect(code.next).toContain('Code accepted');
     expect(again.because).toBeTruthy();
     const second = asked(await prove(again, { with: 'authenticator', code: '333333' }));
     expect(await prove(second, { with: 'authenticator', code: '444444' })).toMatchObject({ result: 'done' });
@@ -311,7 +367,7 @@ describe('a change to the account', () => {
     expect(await prove(asked(await run(order)), { with: 'authenticator', code: '123456' })).toMatchObject({
       result: 'refused',
       field: 'now',
-      words: 'That isn’t your password.',
+      words: 'Wrong password.',
     });
     wants = false;
     old = true;
@@ -363,8 +419,8 @@ describe('a change to the account', () => {
       ...facts(0, false, true),
       reset: { waiting: { resetId: ME, waitingSince: '2026-12-24T10:00:00Z', completesAt: until } },
     };
-    expect(safeOf(security(mine), null, null)).toMatchObject({ is: 'now', act: { to: { do: 'stop the reset' } } });
-    expect(safeOf(security(facts(0, false, true)), null, null).is).toBe('shut');
+    expect(safeOf(security(mine, { is: 'open' }), null, null)).toMatchObject({ is: 'now', act: { to: { do: 'stop the reset' } } });
+    expect(safeOf(security(facts(0, false, true), { is: 'open' }), null, null).is).toBe('shut');
     const { sent, do: run } = orders(mine, () => ({ ok: true, data: { cancelled: true } }));
     expect(await run({ do: 'stop the reset' })).toMatchObject({ result: 'done' });
     expect(sent.map(({ path }) => path)).toEqual(['mfaReset.cancel']);
@@ -379,7 +435,7 @@ describe('a change to the account', () => {
     const { sent, do: run, prove } = orders(facts(0, false, true), () => answers.shift() ?? { ok: true, data: {} });
     const first = asked(await run({ do: 'renew password', next: 'the one I have already' }));
     const other = asked(await prove(first, { with: 'mailed code', code: '123456' }));
-    expect(other).toMatchObject({ good: ['new password'], because: 'That is the password you have already.' });
+    expect(other).toMatchObject({ good: ['new password'], because: 'That is already your password.' });
     expect(await prove(other, { with: 'new password', code: 'short' })).toMatchObject({ result: 'refused', code: 'next.password' });
     expect(await prove(other, { with: 'new password', code: 'another long password' })).toMatchObject({ result: 'done' });
     expect(sent.map(({ path }) => path)).toEqual(['auth.requestPasswordReset', 'auth.completePasswordReset', 'auth.completePasswordReset']);
@@ -402,7 +458,7 @@ describe('a change to the account', () => {
       };
     };
     const all = orders({}, service());
-    expect(await all.do({ do: 'end all keys' })).toEqual({ result: 'done', words: 'No key works any more.' });
+    expect(await all.do({ do: 'end all keys' })).toEqual({ result: 'done', words: 'All keys ended.' });
     expect(all.sent.filter(({ path }) => path === 'developerKeys.revoke').map(({ input }) => input['keyId'])).toEqual(['one', 'two']);
     expect(await orders({}, service(['two'])).do({ do: 'end all keys' })).toMatchObject({ result: 'refused', code: 'next.some_left' });
     expect(await orders({}, service([], true)).do({ do: 'end all keys' })).toMatchObject({ result: 'refused', code: 'next.unread' });
@@ -479,9 +535,13 @@ describe('a change to the account', () => {
   });
 
   it('says before a freeze that nobody without a second factor can end it', () => {
-    expect(orders(facts()).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).toContain('can’t open it again yourself');
-    expect(orders(facts()).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).toContain('set or moved more than a day ago goes on');
-    expect(orders(facts(1)).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).not.toContain('can’t open it again yourself');
+    expect(orders(facts()).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).toContain('only Support can unfreeze your account');
+    expect(orders(facts()).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).toContain(
+      'set or moved more than a day ago stays active',
+    );
+    expect(orders(facts(1)).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).not.toContain(
+      'only Support can unfreeze your account',
+    );
   });
 });
 
@@ -643,6 +703,21 @@ describe('what reaches somebody', () => {
       { id: 'security', can: ['app'], on: ['app'], always: true },
       { id: 'orders', can: ['app'], on: ['app'], always: false },
     ]);
+  });
+
+  it('is Telegram too once a chat is linked, and not while Telegram refuses us there', () => {
+    const chat = {
+      state: 'linked',
+      bot: null,
+      test: false,
+      linkedAt: '2026-12-01T00:00:00Z',
+      handle: '@someone',
+      profitTarget: null,
+    } as const;
+    const way = (telegram: Told['telegram']) => tellingOf({ ...told, telegram }).ways.find((w) => w.way === 'telegram');
+    expect(way(chat)).toMatchObject({ state: 'on', to: '@someone' });
+    expect(way({ ...chat, lost: true })).toMatchObject({ state: 'not set up', step: expect.stringContaining('Unblock') });
+    expect(way({ state: 'unlinked', bot: null, test: false, profitTarget: null })).toMatchObject({ state: 'not set up', to: null });
   });
 
   it('derives alert ways from the shared notify channels read without a second set of notify calls', () => {

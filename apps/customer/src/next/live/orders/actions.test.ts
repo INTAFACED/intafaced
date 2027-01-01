@@ -361,6 +361,7 @@ describe('post only', () => {
     expect(str(sub(await fee(close({ lasts: 'rests' })), await fee(close())))).toBe('0.408');
     const made = await reviewed(tab, close());
     expect(made.words).toContain('at 51,000 or better, post only: the exchange turns it down if it would trade at once.');
+    expect(made.preview.orderSummary?.title).toMatch(/· Limit, post only$/);
     expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', filled: '0' });
     const waits = () => x.resting(BTC).find((one) => !one.trigger)!;
     expect(waits()).toMatchObject({ side: 'sell', price: '51000', reduceOnly: true, timeInForce: 'ALO' });
@@ -1122,7 +1123,7 @@ describe('a second review of the same draft', () => {
     [
       'no stop',
       (x) => press(x.device(), { do: 'protect', market: BTC, stop: 'none', target: 'keep' }),
-      'Your BTC position has no stop any more.',
+      'Your BTC position no longer has a stop.',
     ],
     // 49,999 with 44,999 as the worst: half of that room is used up below 47,499
     ['a worse price', (x) => x.priceTo(BTC, '47499'), 'The price went from 49,999 to 47,498.'],

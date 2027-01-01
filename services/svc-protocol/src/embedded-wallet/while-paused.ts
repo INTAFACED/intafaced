@@ -51,6 +51,8 @@ const TAKES_BACK: Readonly<Record<string, string>> = {
   TakeBack: 'bytes32 link',
   // A savings plan puts nothing in any more.
   StopSavings: 'address person,uint256 number',
+  // A single-use card, or one that somebody else holds, pays nothing any more.
+  EndCard: 'bytes32 cardId',
   // An order that waits.
   OrderCancellations: 'bytes[] orderUids',
 };

@@ -101,7 +101,7 @@ describe('what a frozen account says', () => {
         ...each,
       ],
     };
-    expect(due.each.map((e) => stateOf(e)[0])).toEqual(['Arrived', KEPT, 'Paused']);
+    expect(due.each.map((e) => stateOf(e)[0])).toEqual(['Paid', KEPT, 'Paused']);
     // Before they pay the same person again it is the one that went that counts.
     expect(openSays(due)).toBe('$5.00 reached @wayan just now. It is what you pay them every week.');
   });

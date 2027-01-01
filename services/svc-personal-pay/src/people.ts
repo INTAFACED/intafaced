@@ -1,7 +1,9 @@
 import type { IncomingHttpHeaders } from 'node:http';
 import { EDGE_PRINCIPAL_HEADER, EDGE_SIGNATURE_HEADER } from '@intafaced/contracts/edge';
+import { openAccountSchema } from '@intafaced/contracts/identity';
 import { IDENTITY_ME, IDENTITY_USERS_RESOLVE_HANDLE } from '@intafaced/contracts/identity-handles';
 import { PROTOCOL_EMBEDDED_WALLET_STATUS, PROTOCOL_VENUE_WALLET_STATUS } from '@intafaced/contracts/protocol-wallet-procedures';
+import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { fieldOf, lowerHex, person, Refusal, signedInReader } from '@intafaced/feature-kit';
 import type { Lookup, Person } from '@intafaced/personal-pay-contract';
 import type { Address } from 'viem';
@@ -43,7 +45,10 @@ class Refused extends Error {
 
 /** Who people are, asked in the name of whoever is signed in: they learn here exactly what they could ask for themselves, and no more often. */
 export class Directory {
-  constructor(private readonly at: { readonly identityUrl: string; readonly protocolUrl: string }) {}
+  private readonly sign;
+  constructor(private readonly at: { readonly identityUrl: string; readonly protocolUrl: string; readonly word: string }) {
+    this.sign = serviceCallSigner({ service: 'svc-personal-pay', audience: 'svc-identity', legacySecret: at.word, s2s: undefined });
+  }
 
   private async ask<T>(
     base: string,
@@ -73,6 +78,20 @@ export class Directory {
   }
   resolve(who: Who, handle: string) {
     return this.ask(this.at.identityUrl, IDENTITY_USERS_RESOLVE_HANDLE, { who, input: { handle } });
+  }
+  /**
+   * What an open account is called now, also where its owner doesn't let others find it. This one we ask for ourselves, so it is only for somebody the
+   * asker has to do with already. Null: it isn't open any more.
+   */
+  async nameOf(id: string): Promise<string | null> {
+    const url = new URL(`${this.at.identityUrl.replace(/\/$/, '')}/internal/open-account/${id}`);
+    const headers = this.sign('', { method: 'GET', url, contentType: '' });
+    const answer = await fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(5_000) });
+    if (answer.status === 404) return null;
+    if (!answer.ok) throw new Refused(String(answer.status));
+    const { userId, handle } = openAccountSchema.parse(await answer.json());
+    if (userId.toLowerCase() !== id.toLowerCase()) throw new Refused('another account');
+    return handle;
   }
 }
 
@@ -139,7 +158,8 @@ const bareName = (typed: string): string => typed.trim().replace(/^@/, '');
 
 /**
  * Who a typed name is, as svc-identity tells whoever asks. A name that nobody has any more is looked for among the people the asker has paid under
- * it, so that a new name doesn't lose them somebody they know. Anybody else learns nothing.
+ * it, so that a new name doesn't lose them somebody they know. Whoever they have to do with already is found too where strangers find nobody: the app
+ * shows them that name itself. Anybody else learns nothing.
  */
 export async function lookUp(app: App, who: Who, typed: string): Promise<Found | null> {
   const name = bareName(typed);
@@ -151,6 +171,7 @@ export async function lookUp(app: App, who: Who, typed: string): Promise<Found |
     const now = await resolve(app, who, newName);
     hit = now?.userId === before.person ? now : null;
   }
+  hit ??= await known(app, who, { name, person: before?.person ?? null });
   if (!hit) return null;
   const { userId, handle, self } = hit;
   const [row] = await app.sql<Row[]>`
@@ -159,7 +180,9 @@ export async function lookUp(app: App, who: Who, typed: string): Promise<Found |
   const [paid] = await app.sql`SELECT 1 FROM known_names WHERE payer = ${who.id} AND person = ${userId} LIMIT 1`;
   const { others, asked } = await othersUnder(app.sql, who.id, { name: handle.toLowerCase(), person: userId });
   const renamed: Change | null =
-    newName === null ? null : { what: 'renamed', typed: name, sawChange: hashOf(['renamed', userId, name.toLowerCase(), handle]) };
+    handle.toLowerCase() === name.toLowerCase()
+      ? null
+      : { what: 'renamed', typed: name, sawChange: hashOf(['renamed', userId, name.toLowerCase(), handle]) };
   const them: Person = { handle, handleThen: null, me: self };
   return {
     row: row ?? { user_id: userId, handle, wallet: null },
@@ -198,7 +221,32 @@ async function othersUnder(
     ) met WHERE person <> ${person} AND created_at > ${since} ORDER BY person`;
   return { others: met.map((one) => [name, one.person]), asked: false };
 }
-async function resolve(app: App, who: Who, handle: string): Promise<{ userId: string; handle: string; self: boolean } | null> {
+type Hit = { readonly userId: string; readonly handle: string; readonly self: boolean };
+/**
+ * Somebody whose name stands in their own list already: they paid them, were paid by them, or one asked the other. `person`: whom they paid under this
+ * name. What only they looked at, or what is still to come from somebody else, isn't shown there, so it says nobody's name here either.
+ */
+async function known(app: App, who: Who, { name, person }: { name: string; person: string | null }): Promise<Hit | null> {
+  const [met] = await app.sql<{ user_id: string }[]>`
+    SELECT p.user_id FROM people p WHERE (p.user_id = ${person} OR lower(p.handle) = ${name.toLowerCase()}) AND p.user_id <> ${who.id} AND (
+      EXISTS (SELECT 1 FROM known_names k WHERE k.payer = ${who.id} AND k.person = p.user_id)
+      OR EXISTS (SELECT 1 FROM payments y WHERE y.from_user = ${who.id} AND y.to_user = p.user_id
+        AND (y.kind IN ('ask', 'share') OR y.is_signed OR y.pressed_at IS NOT NULL OR y.seen IS NOT NULL))
+      OR EXISTS (SELECT 1 FROM payments y WHERE y.to_user = ${who.id} AND y.from_user = p.user_id
+        AND (y.kind IN ('ask', 'share') OR y.seen = 'paid' OR y.outcome = 'paid'))
+      OR EXISTS (SELECT 1 FROM links l JOIN people me ON me.user_id = ${who.id} WHERE l.seen = 'collected'
+        AND ((l.owner = me.user_id AND l.seen_to = p.wallet) OR (l.owner = p.user_id AND l.seen_to = me.wallet))))
+    ORDER BY p.user_id = ${person} DESC NULLS LAST LIMIT 1`;
+  if (met === undefined) return null;
+  try {
+    const handle = await app.directory.nameOf(met.user_id);
+    return handle === null ? null : { userId: met.user_id.toLowerCase(), handle, self: false };
+  } catch (err) {
+    app.log.warn({ err }, 'whether an account is open could not be asked');
+    throw new Refusal('personal_pay.names_unavailable', 'We can’t look people up right now. Try again in a moment.');
+  }
+}
+async function resolve(app: App, who: Who, handle: string): Promise<Hit | null> {
   try {
     const answer = await app.directory.resolve(who, handle);
     return answer.found ? { ...answer, userId: answer.userId.toLowerCase() } : null;

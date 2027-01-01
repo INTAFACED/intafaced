@@ -376,7 +376,10 @@ describe('the door to strategies that trade by themselves', () => {
     await expect(next.start(pressed)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     expect((await next.list({})).runs).toMatchObject([funded]);
     active = 'over';
-    await expect(next.start(pressed)).rejects.toMatchObject({ code: 'CONFLICT', message: expect.stringMatching(/^this proposal has ended/) });
+    await expect(next.start(pressed)).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: expect.stringMatching(/^this proposal has ended/),
+    });
     expect((await next.list({})).runs).toMatchObject([{ runId: id, state: 'over', trades: false, worth: '2000' }]);
     const home = await next.bringBack({ runId: id, signed: null, closes: false });
     if (!home.sign) throw new Error('expected its money to come home');
@@ -992,6 +995,22 @@ describe('the door to strategies that trade by themselves', () => {
   };
   const UNREAD = 'quant.live_plan_unavailable';
 
+  // Catches: an idea that is worth 17 cents less than it was given and made, because the price moved between two looks: the month took those cents for
+  // money that had always been there, and began with $28,624.85 on the phone and $28,625.02 on the laptop (the beta, 2 Jan 2027).
+  it('says what its account is worth and what it made by one look, while the price moves between any two', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const { run } = await begin(w, caller, asked(w));
+    let looks = 0;
+    reads(w, (read) => ({ ...read, value: { ...read.value, equity: add(read.value.equity, a(String((looks += 1)))) } }));
+    for (let i = 0; i < 2; i += 1) {
+      const { made } = await caller.get({ runId: run.runId });
+      expect(made?.total).not.toBe('0');
+      expect(formatAmount(add(a('1000'), a(made?.total ?? '0')))).toBe(made?.worth);
+    }
+    expect(looks).toBeGreaterThan(2);
+  });
+
   // Catches: an answer from before the last move that lets money go where money lies by now, or lets a strategy trade with it.
   it.each([
     { step: 'move_money', of: 'before the money came' },
@@ -1537,7 +1556,10 @@ describe('the door to strategies that trade by themselves', () => {
       const stuck = { isClosing: false, needsThem: true, open: [{ symbol: 'BTC-PERP', side: 'long' }] };
       expect(await caller.get({ runId })).toMatchObject({ state: 'over', trades: false, ...stuck });
       expect((await caller.now({})).runs).toMatchObject([{ runId, trades: false, ...stuck }]);
-      await expect(caller.bringBack({ runId })).rejects.toMatchObject({ code: 'CONFLICT', message: expect.stringContaining('still has an open position') });
+      await expect(caller.bringBack({ runId })).rejects.toMatchObject({
+        code: 'CONFLICT',
+        message: expect.stringContaining('still has an open position'),
+      });
 
       const close = await caller.bringBack({ runId, closes: true });
       expect(close).toMatchObject({
@@ -1850,7 +1872,10 @@ describe('the door to strategies that trade by themselves', () => {
     // Stopped, and what it holds stays with its stop: that needs the money there.
     expect((await caller.stop({ runId, positions: 'keep' })).open).toHaveLength(1);
     for (let look = 0; look < 3; look += 1) await w.first.runs.tick();
-    await expect(caller.bringBack({ runId })).rejects.toMatchObject({ code: 'CONFLICT', message: expect.stringContaining('still has an open position') });
+    await expect(caller.bringBack({ runId })).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: expect.stringContaining('still has an open position'),
+    });
     await caller.stopEverything({ positions: 'close' });
     for (let look = 0; look < 3; look += 1) await w.first.runs.tick();
     const [stood, main] = [(await w.look(run.account)).equity, (await w.look(null)).equity];

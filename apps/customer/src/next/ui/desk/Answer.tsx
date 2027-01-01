@@ -376,15 +376,16 @@ function Compare({ asked, clear, takes }: { asked: string; clear: () => void; ta
   );
 }
 
-/** Puts what stands nearest in the place of an answer there isn't. */
-export const Near = createContext<() => void>(() => undefined);
+/** Puts what stands nearest in the place of an answer there isn't. Null: something stands there already, so a missing answer says nothing. */
+export const Near = createContext<(() => void) | null>(() => undefined);
 /** Results that are asked for in two words, without "my": of the person's own account there is nobody else they could be about. */
 const RESULTS = /\bwin ?-?rate\b|\b(?:best|worst|biggest|largest) (?:trades?|win|wins|winners?|loss|losses|losers?|mistakes?)\b/;
 function NoMatches({ asked, clear }: { asked: string; clear: () => void }) {
   const p = usePlug(),
     near = useContext(Near);
   // Before it is painted, so nobody sees the empty list first.
-  useLayoutEffect(near, [near]);
+  useLayoutEffect(() => near?.(), [near]);
+  if (!near) return null;
   return (
     <div className="pending">
       <button onClick={clear}>

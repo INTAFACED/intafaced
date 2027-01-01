@@ -1,4 +1,4 @@
-/** The shops somebody paid, among their recent payments: from their own wallet as from Spending, each once. */
+/** The shops and invoices somebody paid, among their recent payments: from their own wallet as from Spending, each once. */
 import { useCallback } from 'react';
 import { rupiah } from '../../../base/rupiah.ts';
 import type { Dec } from '../../../plug.ts';

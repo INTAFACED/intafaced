@@ -198,6 +198,7 @@ export function wayTo({ coin, network, chainId, first, may, decimals, keeps, gas
         ? { words: `Your wallet needs a little ${gas.coin} on ${network} first, to pay the network.`, until: null }
         : null,
     network,
+    chainId,
     dangers: dangersThere(coin, network),
   };
 }

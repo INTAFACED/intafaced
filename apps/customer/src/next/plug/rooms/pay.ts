@@ -56,6 +56,8 @@ export interface AbroadPaid {
   readonly amount: string;
   /** Our part of it. Null: it can't be read. */
   readonly ours: string | null;
+  /** What of it came out of savings. Left out: nothing did. */
+  readonly savings?: string;
   readonly refunded: string;
   readonly shop: string;
   /** What the shop gets, as it is written: "THB 462.00". */
@@ -76,15 +78,27 @@ export interface AbroadPart {
   shop(code: string): Promise<AbroadShop | null>;
   price(said: AbroadSaid): Promise<AbroadPrice>;
   /** Signs exactly this price, once. It throws only where it is certain that nothing left. */
-  pay(id: string, said: AbroadSaid & { readonly shop: string }, price: AbroadPrice): Promise<void>;
+  pay(id: string, said: AbroadSaid & { readonly shop: string; /** What they read comes out of savings. */ readonly savings?: string | undefined }, price: AbroadPrice): Promise<void>;
   /** Null: there is no such payment. */
   look(id: string): Promise<AbroadPaid | null>;
   /** All that went out, the newest first. */
   lately(): Promise<readonly (AbroadPaid & { readonly id: string })[]>;
   codes(): Promise<readonly AbroadCode[]>;
 }
+/** A payment from their own wallet to a partner that is neither made nor back yet. */
+export interface UnderWay {
+  readonly id: string;
+  readonly payee: string;
+  readonly amount: string;
+  /** `sending`: signed, and it may have left. `held`: it waits in our contract. `unclear`: nobody can see it right now. */
+  readonly state: 'sending' | 'held' | 'unclear';
+  /** From then on it comes back by itself. Null: nobody can say. */
+  readonly until: number | null;
+}
 export interface PayPart {
   abroad: AbroadPart;
+  /** In every way there is to pay from the wallet, not only at shops. */
+  underWay(): Promise<readonly UnderWay[]>;
   bank: BankPart;
   ways(bill:TillBill):readonly ShopWay[];
   identify(text:string):PayTarget;

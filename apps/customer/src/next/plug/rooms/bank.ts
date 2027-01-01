@@ -66,6 +66,8 @@ export interface WalletRead {
  bill?:Pick<BankPayee,'country'|'tail'>;
  /** Cents of the price that stay with us. */
  ours:string;
+ /** What the page said comes out of their savings in the same step. Left out: the wallet pays all of it. */
+ savings?:string|undefined;
  /** The address of whoever pays the shop, as the price named it. */
  partner:string;
 }
@@ -159,6 +161,8 @@ receive():Promise<Receiving>;
  schedule(plan:BankPlan):Promise<BankOrder>;
  /** A shop or a bill, paid straight from their own wallet: it signs once, and the dollars wait in our contract until the other side has its money. Done as soon as it is signed. */
  fromWallet(plan:BankPlan,read:WalletRead):Promise<void>;
+ /** What of such a payment came out of savings. Null: nothing did. It throws while nobody can say. */
+ savedPart(planId:string):Promise<string|null>;
  cancel(planId:string):Promise<BankOrder[]>;
  skipMonth?(planId:string,orderId:string):Promise<BankOrder[]>;
  orders():Promise<BankOrder[]>;

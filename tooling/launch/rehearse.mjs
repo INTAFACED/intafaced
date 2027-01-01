@@ -149,6 +149,11 @@ function databaseIsShut() {
   for (const [address, sign, words] of [
     ['postgres://svc_trade:x@postgres/intafaced?sslmode=disable', 'no encryption', 'the database answers nobody without encryption'],
     ['postgres://svc_trade:svc_trade@postgres/intafaced?sslmode=require', 'authentication failed', 'the published password opens nothing'],
+    [
+      'postgres://svc_trade_ideas:svc_trade_ideas@postgres/intafaced?sslmode=require',
+      'authentication failed',
+      'nor what an idea trades with',
+    ],
     ['postgres://svc_launch:svc_launch@postgres/intafaced?sslmode=require', 'authentication failed', 'a role nobody uses signs in nowhere'],
   ]) {
     const { ok, text } = ask(address);

@@ -1,7 +1,7 @@
 /** What the forms at the right of the chart are made of: one amount that leads, a few choices under it, what it would do, and one press. */
 import { useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { HouseIs, useCol, type Step } from '../columns/kit.tsx';
-import { grouped, useNumber } from '../columns/number.ts';
+import { grouped, useNumber, useWhole } from '../columns/number.ts';
 import type { Page } from '../columns/trail.ts';
 import { Lens } from './parts.tsx';
 import { onItsWay, useGoing, useStageKeys } from './stage-keys.ts';
@@ -111,15 +111,20 @@ export function useTyped(
 } {
   const ref = useRef<HTMLInputElement>(null),
     [on, turn] = useState(false),
-    n = useNumber(value, set, { words });
+    n = useNumber(value, set, { words }),
+    shown = on ? n.value : grouped(n.value),
+    whole = useWhole(shown);
   useEffect(() => {
     if (on) ref.current?.select();
   }, [on]);
   return {
     ref,
-    value: on ? n.value : grouped(n.value),
+    value: shown,
     onChange: n.onChange,
-    onFocus: () => turn(true),
+    onFocus: () => {
+      turn(true);
+      if (ref.current) whole(ref.current);
+    },
     onBlur: () => {
       turn(false);
       n.left();

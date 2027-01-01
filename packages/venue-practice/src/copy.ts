@@ -58,6 +58,10 @@ const downTo = (amount: Amount, unit: Amount): Amount => {
   return amount - (rest < ZERO ? rest + unit : rest);
 };
 
+/** The exchange's own price leads: it keeps the margins of an account's lists apart, or lends against coins, where the account here has one margin. */
+const saidEnd = (real: RealPosition | undefined, here: Amount | null): Amount | null =>
+  real?.liquidation === undefined ? here : real.liquidation;
+
 /**
  * Writes a public account into a new one here, as it stood at that moment. What a position cost is its value less its result there, so
  * the copied dollars are all dollars without the open results, and the copy is worth the same to a millionth. Null: there is nothing.
@@ -91,6 +95,7 @@ export function writeCopy(
 
   // Positions. The result of one that has no market here stays in the dollars, as if it had been closed at the exchange's price.
   const marks = new Map<string, Amount>();
+  const said = new Map<string, RealPosition>();
   let results = ZERO;
   let ownMargins = ZERO;
   let shared = ZERO;
@@ -106,6 +111,7 @@ export function writeCopy(
       s.positions.set(m.symbol, { size: p.size, cost: sub(p.value, p.profit), margin, fundedThrough: hourOf(real.atMs) });
       s.settings.set(m.symbol, { x: p.leverage, mode: p.isolated ? 'isolated' : 'cross' });
       marks.set(m.symbol, div(p.value, p.size));
+      said.set(m.symbol, p);
       results = add(results, p.profit);
       ownMargins = add(ownMargins, margin);
       if (!p.isolated) shared = add(shared, sub(needed(p), p.profit));
@@ -186,13 +192,13 @@ export function writeCopy(
         symbol,
         side: position.size > ZERO ? ('long' as const) : ('short' as const),
         size: abs(position.size),
-        entry: entryPriceOf(position, marketOf(symbol).tick),
+        entry: said.get(symbol)?.entry ?? entryPriceOf(position, marketOf(symbol).tick),
         leverage: x,
         isolated: mode === 'isolated',
         margin: mode === 'isolated' ? position.margin : initial,
         value: abs(value),
         result: unrealised,
-        liquidation: liquidation.known ? liquidation.value : null,
+        liquidation: saidEnd(said.get(symbol), liquidation.known ? liquidation.value : null),
       }))
       .sort((a, b) => compare(b.value, a.value)),
     orders: written.orders,

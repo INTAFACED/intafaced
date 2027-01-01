@@ -456,7 +456,7 @@ it.each([false, true])(
   },
 );
 
-it.each([false, true])('shares Lab and Stop what trades by itself under availability and watching restrictions (phone: %s)', (phone) => {
+it.each([false, true])('shares Lab and Stop automated trading under availability and watching restrictions (phone: %s)', (phone) => {
   let rooms: ReturnType<NonNullable<Plug['nextDoor']>['read']> = { is: 'known', value: [{ name: 'lab' }], at: 0 };
   const lab = {} as NonNullable<Plug['lab']>,
     alone = {} as NonNullable<Plug['alone']>,
@@ -481,7 +481,7 @@ it.each([false, true])('shares Lab and Stop what trades by itself under availabi
   expect(c.read().rows.some((r) => r.id === 'place:lab')).toBe(false);
   c.type('stop everything');
   const aloneRow = c.read().rows[0];
-  expect(aloneRow).toMatchObject({ id: 'place:alone', title: 'Stop what trades by itself' });
+  expect(aloneRow).toMatchObject({ id: 'place:alone', title: 'Stop automated trading' });
   expect(lead(aloneRow)).toBeNull();
   expect(aloneAsked.read()).toBe(before);
   c.run(aloneRow!);
@@ -682,7 +682,7 @@ it.each([false, true])('finds a later room by what people call it, and the page 
       under: 'pay',
     } as const,
     more = (rooms: Live<readonly (typeof room)[]>) => ({
-      more: { rooms, goes: live([]), part: () => Promise.reject(new Error('Search asked for a room')) },
+      more: { rooms, goes: live([]), holds: live([]), part: () => Promise.reject(new Error('Search asked for a room')) },
     });
   const { c, visit } = boxOf('person', phone, more(live([room])));
   for (const words of ['card', 'debit card', 'visa']) {
@@ -711,7 +711,7 @@ it.each([false, true])(
     const { c } = boxOf('person', phone, {
         person: partial<NonNullable<Plug['person']>>({
           me: live({ name: 'Nia', handle: 'nia', handleChanges: null, email: null, id: 'x' }) as never,
-          security: live({ ways: [], lock: { on: false }, idle: { seconds: 0 }, mailWord: null }) as never,
+          security: live({ ways: [], lock: { is: 'open' }, idle: { seconds: 0 }, mailWord: null }) as never,
           standing: live({ is: 'open', limits: [] }) as never,
           devices: live({ list: [], waiting: [] }) as never,
           keys: live({ list: [] }) as never,

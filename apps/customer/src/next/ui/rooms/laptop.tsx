@@ -15,6 +15,7 @@ const SCREENS: Screens = {
   till: screen(() => import('./till/laptop.tsx').then((m) => m.Till)),
   shop: screen(() => import('./shop/laptop.tsx').then((m) => m.YourShop)),
   pay: screen(() => import('./pay/laptop.tsx').then((m) => m.Pay)),
+  passes: screen(() => import('./passes/laptop.tsx').then((m) => m.Passes)),
   savings: screen(() => import('./savings/laptop.tsx').then((m) => m.Savings)),
   card: screen(() => import('./card/laptop.tsx').then((m) => m.Card)),
   'get-paid': screen(() => import('./get-paid/laptop.tsx').then((m) => m.GetPaid)),
@@ -22,6 +23,7 @@ const SCREENS: Screens = {
   borrow: screen(() => import('./borrow/laptop.tsx').then((m) => m.Borrow)),
   group: screen(() => import('./group/laptop.tsx').then((m) => m.Group)),
   limits: screen(() => import('./limits/laptop.tsx').then((m) => m.Limits)),
+  fees: screen(() => import('./fees/laptop.tsx').then((m) => m.FeesPage)),
 };
 
 export function Rooms(props: RoomsProps): JSX.Element {

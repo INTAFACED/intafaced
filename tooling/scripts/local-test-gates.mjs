@@ -479,6 +479,14 @@ export function spendingBook(secrets) {
   return new Map(rows.filter(([who]) => UUID_RE.test(who)).map(([who, free, aside]) => [who, { free: whole(free), aside: whole(aside) }]));
 }
 
+/** Every payment on the TEST chain that the bank has put into somebody's Spending, by its transaction. */
+export const paidIntoSpending = (secrets) =>
+  new Set(
+    psqlRead(secrets, 'svc_bank', `SELECT split_part(key, ':', 4) FROM bank.partner_moves WHERE key LIKE 'bank.pay-in:usdc:%'`).map(
+      ([tx]) => tx,
+    ),
+  );
+
 /** Who has a bill that goes from Spending every month, by the words svc-bank pays it by (monthly.rs). It would find nothing there. */
 export const monthlyFromSpending = (secrets) =>
   new Set(
@@ -487,6 +495,14 @@ export const monthlyFromSpending = (secrets) =>
       'svc_bank',
       `SELECT DISTINCT user_id FROM bank.bank_plans WHERE monthly_zone IS NOT NULL AND NOT monthly_stopped`,
     ).map(([who]) => who),
+  );
+
+/** Whose savings fill by themselves from what lies in their wallet. */
+export const savesByItself = (secrets) =>
+  new Set(
+    psqlRead(secrets, 'svc_savings', `SELECT DISTINCT user_id::text FROM savings.plans WHERE signature IS NOT NULL AND off_at IS NULL`).map(
+      ([who]) => who,
+    ),
   );
 
 /** The wallet each person has here: the one we made with them, or else the one they connected last. */

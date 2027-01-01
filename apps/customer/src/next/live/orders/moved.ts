@@ -50,7 +50,7 @@ function exitsMoved(was: Facts, is: Facts): string[] {
     const name = role === 'stop_loss' ? 'stop' : 'target';
     const [before, now] = [at(was, role), at(is, role)];
     if (before === now) return [];
-    if (!now) return [`Your ${coin} position has no ${name} any more.`];
+    if (!now) return [`Your ${coin} position no longer has a ${name}.`];
     return [
       before
         ? `The ${name} of your ${coin} position went from ${before} to ${now}.`

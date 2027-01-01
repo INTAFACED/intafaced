@@ -712,6 +712,15 @@
     color: var(--w2);
   }
 }
+/* What can't leave is said over the coins. Without room for it in one line it goes on in a second. */
+.money .v-coins .v-group {
+  height: auto;
+  min-height: 26px;
+  line-height: 15px;
+  & .name {
+    white-space: normal;
+  }
+}
 .money .v-held .v-row ~ .v-group {
   margin-top: 7px;
 }
@@ -2028,6 +2037,34 @@
 @media (max-height: 1010px) {
   .money .hand:has(.r-foot):has(.m-address) .m-rest {
     display: none;
+  }
+}
+/* What it costs to send to an address is read before the press, so the form has the whole hand where it would stand behind its own button. */
+@media (max-height: 1040px) {
+  .money .hand:has([data-to='address']) > .m-hand ~ * {
+    display: none;
+  }
+  .money .hand:has([data-to='address']) > .m-hand.m-hand {
+    flex: 1 1 0;
+  }
+}
+@media (max-height: 800px) {
+  .money [data-to='address'] .m-chips {
+    display: none;
+  }
+}
+.money .m-whom {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  & button {
+    flex: none;
+    font-size: 11.5px;
+    font-weight: 560;
+    white-space: nowrap;
+    color: var(--w1);
   }
 }
 .money .m-scroll > .review:has(.r-foot) {

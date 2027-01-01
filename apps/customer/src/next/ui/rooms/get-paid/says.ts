@@ -1,7 +1,7 @@
 /** The words of the Get paid room, for whoever sells. */
 import { add, cmp, sub } from '../../../base/dec.ts';
 import type { Ahead, Came, Member, Morning, Offer, Purchase, WebOrder } from '../../../plug/rooms/get-paid.ts';
-import { dayOf, hasPaid, isChecking, paymentSays, sum, when } from '../../../get-paid/words.ts';
+import { dayOf, hasPaid, isAllBack, isChecking, paymentSays, sum, when } from '../../../get-paid/words.ts';
 import { clockTime as clock } from '../../../../shared/time.ts';
 
 export const timeOf = (at: string): string => when(at);
@@ -50,17 +50,24 @@ export function keepSays({ backComing, final, wallet }: Pick<Came, 'backComing' 
   if (wallet === null || backComing === '0') return null;
   return `${final ? 'The refund is about to leave' : 'The refund leaves once this payment is confirmed, in a few minutes'}. Keep ${sum(backComing)} in your wallet until then.`;
 }
-/** What came, what of it was given back, and where the rest lies: a card pays into Spending, everything else into the wallet. */
-export function partsSay({ got, back, wallet, spending }: NonNullable<Morning['parts']>): string {
+/**
+ * What came, what of it was given back, and where the rest lies. A card pays into Spending, everything else into the wallet. For whoever has no Spending
+ * (`spends`) a card's dollars come into the wallet too, a minute or two later, and nothing here says when they did.
+ */
+export function partsSay({ got, back, wallet, spending }: NonNullable<Morning['parts']>, spends: boolean | null): string {
   // The sum itself stands above it, so it is taken apart only when it lies in two places.
   const lies =
-    wallet !== '0' && spending !== '0'
-      ? `${sum(wallet)} in your wallet, ${sum(spending)} in Spending.`
-      : wallet !== '0'
-        ? 'In your wallet.'
-        : spending !== '0'
-          ? 'In Spending.'
-          : null;
+    spending !== '0' && !spends
+      ? spends === null
+        ? null
+        : 'Into your wallet.'
+      : wallet !== '0' && spending !== '0'
+        ? `${sum(wallet)} in your wallet, ${sum(spending)} in Spending.`
+        : wallet !== '0'
+          ? 'In your wallet.'
+          : spending !== '0'
+            ? 'In Spending.'
+            : null;
   return [back === '0' ? null : `Received ${sum(got)}, refunded ${sum(back)}.`, lies].filter(Boolean).join(' ');
 }
 /** By the days of wherever this person is. */
@@ -78,7 +85,8 @@ export const EXAMPLE = 'Example group';
 export const isExample = ({ title }: Pick<Offer, 'title'>): boolean => title === EXAMPLE;
 /** Where a purchase of theirs stands, in the few words of a row. */
 export function stateOf(p: Purchase): string {
-  const until = p.paidUntil === null ? null : when(p.paidUntil, p.every);
+  const until = p.paidUntil === null ? null : when(p.paidUntil, p.every),
+    back = p.payments[0]?.back ?? '0';
   switch (p.state) {
     case 'to_sign':
       return 'Not authorized yet';
@@ -89,7 +97,8 @@ export function stateOf(p: Purchase): string {
     case 'going':
       return 'Payment pending';
     case 'on':
-      return p.kind === 'member' && until ? (hasPaid(p) || p.next === null ? `Paid until ${until}` : `First payment on ${until}`) : 'Paid';
+      if (p.kind === 'member' && until) return hasPaid(p) || p.next === null ? `Paid until ${until}` : `First payment on ${until}`;
+      return isAllBack(p) ? 'Refunded' : back === '0' ? 'Paid' : `Paid, ${sum(back)} refunded`;
     case 'short':
       return 'Past due';
     case 'paused':

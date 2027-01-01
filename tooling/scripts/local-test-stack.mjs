@@ -70,6 +70,7 @@ import {
   chainStatus,
   CHAIN_PORTS,
   GATE_URL,
+  PAYIN_AGAIN_URL,
   PQ_RELAY_URL,
   runSeedScript,
   SECOND_CHAIN_ID,
@@ -363,6 +364,7 @@ const SECRET_NAMES = [
   'tradeAgentKeySeed',
   'tradePartnerDesk',
   'moneyRooms',
+  'chainPays',
 ];
 
 export const LOCAL_TEST_SECRET_SLOTS = [...SECRET_NAMES, 'adminSession', 'edgePrincipalPrivateKey'];
@@ -1085,7 +1087,7 @@ async function ensurePostgres(secrets) {
   markPostgres();
   const rolesHash = crypto
     .createHash('sha256')
-    .update(`${DB_NAME}:${DB_ADMIN}:${SCHEMAS.join(',')}:${secrets.pgService}`)
+    .update(`${DB_NAME}:${DB_ADMIN}:${SCHEMAS.join(',')}:trade_ideas:${secrets.pgService}`)
     .digest('hex');
   if (readText(P.pgRolesStamp) === rolesHash) return;
   const exists = (await psqlAsync(secrets, `SELECT 1 FROM pg_database WHERE datname = '${DB_NAME}'`, { tuples: true })).trim();
@@ -1102,7 +1104,18 @@ CREATE SCHEMA IF NOT EXISTS ${s} AUTHORIZATION svc_${s};
 ALTER ROLE svc_${s} SET search_path TO ${s}, public;
 GRANT USAGE ON SCHEMA public TO svc_${s};`,
   ).join('\n');
-  await psqlAsync(secrets, `CREATE EXTENSION IF NOT EXISTS citext; CREATE EXTENSION IF NOT EXISTS pgcrypto;\n${roleSql}`, { db: DB_NAME });
+  // What an idea trades with: no schema of its own, and no right to raise a limit (svc-trade's migrations say what it may do).
+  const ideasSql = `
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'svc_trade_ideas') THEN
+    CREATE ROLE svc_trade_ideas LOGIN;
+  END IF;
+END $$;
+ALTER ROLE svc_trade_ideas PASSWORD '${secrets.pgService}';
+ALTER ROLE svc_trade_ideas SET search_path TO trade, public;`;
+  await psqlAsync(secrets, `CREATE EXTENSION IF NOT EXISTS citext; CREATE EXTENSION IF NOT EXISTS pgcrypto;\n${roleSql}${ideasSql}`, {
+    db: DB_NAME,
+  });
   writePrivate(P.pgRolesStamp, `${rolesHash}\n`);
 }
 
@@ -2505,12 +2518,13 @@ async function startTestChain(secrets, { afterPostgres = Promise.resolve() } = {
   const chainEnv = {
     ...baseEnv(),
     LOCAL_STACK_ANVIL_BIN: bin,
+    LOCAL_STACK_CHAIN_PAYS_KEY: secrets.chainPays,
     ...(process.env.LOCAL_STACK_CHAIN_HISTORY ? { LOCAL_STACK_CHAIN_HISTORY: process.env.LOCAL_STACK_CHAIN_HISTORY } : {}),
   };
   renewed = await startNewAnvil(
     procs,
     bin,
-    runsInHost('chain') ? { start: () => startHostedUnit({ name: 'chain', kind: 'helper', env: chainEnv, secrets }) } : undefined,
+    runsInHost('chain') ? { start: () => startHostedUnit({ name: 'chain', kind: 'helper', env: chainEnv, secrets }) } : { env: chainEnv },
   );
   await waitForChain();
   const wentOn = renewed ? await goOnWithKeptChain() : null;
@@ -2602,7 +2616,22 @@ async function goOnWithKeptChain() {
   // Without its contracts it isn't recorded, and is seeded like one that has them no more.
   if (await chainHasCode(record.factory)) writeChainRecord(record);
   say(`  chain: goes on at block ${kept.block}, with what every wallet held at ${new Date(kept.savedAt).toISOString()}`);
+  await payForgotten();
   return kept;
+}
+
+/** What the partner had paid after the chain was kept last is paid again, each payment under its own name. The beta's own round asks for it too. */
+async function payForgotten() {
+  try {
+    const res = await fetch(PAYIN_AGAIN_URL, { method: 'POST', signal: AbortSignal.timeout(60_000) });
+    const said = await res.json();
+    if (said.again || said.failed || said.error)
+      say(
+        `  chain: ${said.again ?? 0} payments it had forgotten are made again${said.failed ? `, ${said.failed} not yet` : ''}${said.error ? ` (${said.error})` : ''}`,
+      );
+  } catch (err) {
+    say(`  chain: what it may have forgotten could not be paid again yet (${err.message})`);
+  }
 }
 
 /** Where the contracts of the chain that was seeded last stand. */
@@ -2654,15 +2683,12 @@ export async function startNewAnvil(
     open = portOpen,
     taken = portTaken,
     dropRecord = () => fs.rmSync(chainRecordPath(STATE), { force: true }),
+    env,
     start = () =>
       startProc(
         'chain',
         [process.execPath, path.join(path.dirname(SCRIPT), 'local-test-chain.mjs'), 'serve'],
-        {
-          ...baseEnv(),
-          LOCAL_STACK_ANVIL_BIN: bin,
-          ...(process.env.LOCAL_STACK_CHAIN_HISTORY ? { LOCAL_STACK_CHAIN_HISTORY: process.env.LOCAL_STACK_CHAIN_HISTORY } : {}),
-        },
+        env ?? { ...baseEnv(), LOCAL_STACK_ANVIL_BIN: bin },
         REPO,
       ),
   } = {},

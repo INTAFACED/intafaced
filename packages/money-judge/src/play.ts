@@ -7,7 +7,7 @@ import { startPostgres } from '@intafaced/feature-test-kit';
 import postgres from 'postgres';
 import { change, copyOf } from './changed.js';
 import { DayClock, turnDatabase, turnHere } from './clock.js';
-import { playDay, type Day } from './day.js';
+import { playDay, type Day, type NetworkEvening } from './day.js';
 import { PARTS } from './parts/index.js';
 
 /** Plays days and says which were wrong. `node dist/play.js --from 1 --days 20 --at-once 4`. */
@@ -29,6 +29,9 @@ const { values: v } = parseArgs({
     service: { type: 'string' },
     planted: { type: 'string' },
     out: { type: 'string' },
+    /** So many days in a row with the same people, and not days that know nothing of each other. */
+    month: { type: 'string' },
+    people: { type: 'string' },
     live: { type: 'boolean', default: false },
     log: { type: 'boolean', default: false },
     /** Ends with the first wrong day: for a planted mistake, where one is enough. */
@@ -110,6 +113,14 @@ const wrong: Day[] = [];
 const sum = { days: 0, deals: 0, moved: 0, calls: 0, starts: 0, ms: 0 };
 const went = new Map<string, [meant: number, paid: number]>();
 const began = Date.now();
+/** One line for each evening. It says that something was wrong and never what: everybody can read where this is printed. */
+const evening = (seed: number) => (one: NetworkEvening) => {
+  const books = one.wrong === 0 ? 'the books agree' : `${one.wrong} WRONG`;
+  process.stdout.write(
+    `seed ${seed}, day ${one.day} (${one.date}): ${one.payments} payments so far, ${one.starts} starts, ${books}, ${Math.round(one.ms / 1000)} s\n`,
+  );
+  if (v.out !== undefined) appendFileSync(join(v.out, `month-${seed}.jsonl`), `${JSON.stringify(one)}\n`);
+};
 const worker = async (): Promise<void> => {
   for (let seed = seeds.shift(); seed !== undefined; seed = seeds.shift()) {
     if ((v.first && wrong.length > 0) || performance.now() > most) return;
@@ -127,6 +138,8 @@ const worker = async (): Promise<void> => {
       network,
       parts: parts.map(({ kind, folder, name }) => ({ kind, folder, database: at(name) })),
       ...(v.live ? { live } : {}),
+      ...(v.people === undefined ? {} : { people: Number(v.people) }),
+      ...(v.month === undefined ? {} : { nights: Number(v.month), evening: evening(seed) }),
     });
     clock.end();
     const kept = day.complaints.length === 0 ? [] : await Promise.all(parts.map(({ name }) => written(at(name))));
@@ -159,7 +172,9 @@ process.stdout.write(
     `${sum.calls} calls, ${sum.starts} starts, ${Math.round((Date.now() - began) / 1000)} s\n`,
 );
 // Where nothing goes, nothing can go wrong: a stand-in that no longer answers what a service asks looks like many good days.
-const still = [...went].filter(([, [meant, paid]]) => (meant >= 100 && paid * 8 < meant) || (sum.days >= 30 && paid === 0));
+// Whoever signs for months ahead counts once for each of them, and in a month on a street most of those are stopped or missed before their day.
+const few = v.month === undefined ? 8 : 20;
+const still = [...went].filter(([, [meant, paid]]) => (meant >= 100 && paid * few < meant) || (sum.days >= 30 && paid === 0));
 for (const [part, [meant, paid]] of still)
   process.stdout.write(`This says nothing about ${part}: of ${meant} payments only ${paid} went.\n`);
 process.exitCode = wrong.length > 0 || still.length > 0 ? 1 : 0;

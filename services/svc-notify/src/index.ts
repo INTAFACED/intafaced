@@ -42,10 +42,12 @@ import { PostgresTemplateStore } from './ops-config/templates.pg.js';
 import { PostgresTargetRateLimiter } from './target-rate-limit.js';
 import { NotifyService } from './notify-service.js';
 import { renderInboxCopy } from './channels/render.js';
+import { hearTelegram, telegramApi, telegramBot } from './telegram/bot.js';
 import { TELEGRAM_SWEEP_INTERVAL_MS, TelegramDesk } from './telegram/desk.js';
 import { PostgresTelegramStore, ageTelegramLinkCode } from './telegram/store.js';
+import { toldOnTelegram } from './telegram/told.js';
 import { registerTestAgeDoor, testAgeDoorOpen } from '@intafaced/service-kit';
-import { createTradeDeskClient, telegramTestBotTransport, telegramTransportFromToken, webhookSecretMatches } from './telegram/wire.js';
+import { createTradeDeskClient, telegramTestBotTransport, webhookSecretMatches } from './telegram/wire.js';
 import { createNotifyRouter, type NotifyRouter } from './router.js';
 import { subscribeNotificationEvents } from './events.js';
 import { SqlReconAlertFeedStore } from './reconciliation-alert-feed/feed.js';
@@ -403,8 +405,11 @@ alerts.attachOwnerValues(
 );
 const reconAlertFeed = new SqlReconAlertFeedStore(sql);
 let reconAlertFeedAttached = false;
-const telegramBot = telegramTransportFromToken(env.NOTIFY_TELEGRAM_BOT_TOKEN, { timeoutMs: env.NOTIFY_GATEWAY_TIMEOUT_MS });
-const telegramTestBot = telegramBot ? null : telegramTestBotTransport(env.NOTIFY_TELEGRAM_TEST_OUTBOX, env.APP_ENV);
+const ourTelegramBot = telegramBot(env.NOTIFY_TELEGRAM_BOT_TOKEN, {
+  api: telegramApi(env.NOTIFY_TELEGRAM_API, env.APP_ENV),
+  timeoutMs: env.NOTIFY_GATEWAY_TIMEOUT_MS,
+});
+const telegramTestBot = ourTelegramBot ? null : telegramTestBotTransport(env.NOTIFY_TELEGRAM_TEST_OUTBOX, env.APP_ENV);
 const tradeDesk = createTradeDeskClient({ tradeUrl: env.TRADE_URL, secret: process.env.INTERNAL_SERVICE_SECRET, s2s: s2sKey });
 alerts.attachPositions(snapshotPositions(tradeDesk));
 const scans = new ScanWatch({
@@ -426,19 +431,17 @@ const scans = new ScanWatch({
 });
 const telegramDesk = new TelegramDesk({
   store: new PostgresTelegramStore(sql),
-  transport: telegramBot ?? telegramTestBot,
+  transport: ourTelegramBot ?? telegramTestBot,
   testBot: telegramTestBot !== null,
   bot: env.NOTIFY_TELEGRAM_BOT_NAME ?? null,
   outOfAppEnabled: env.NOTIFY_OUT_OF_APP_ENABLED,
   reader: tradeDesk,
-  async rang(userId, since) {
+  async news(userId, since) {
     const { items } = await store.list({ userId, limit: 100, unreadOnly: false });
     return items
-      .filter((one) => one.kind.startsWith('alert.') && one.createdAt >= since)
-      .map((one) => {
-        const { title, body } = renderInboxCopy(one, 'en');
-        return { id: one.id, text: `${title}\n${body}` };
-      });
+      .filter((one) => one.createdAt >= since)
+      .reverse()
+      .flatMap((one) => toldOnTelegram(one) ?? []);
   },
 });
 export const appRouter = createNotifyRouter(
@@ -509,6 +512,7 @@ const ready = () => ({
   deliveryReap: { lastRetired: lastReapRetired, lastAt: lastReapAt },
   alerts: {
     ...alerts.evaluationStatus(),
+    venue: alerts.venueEvaluationStatus(),
     unpublishedKinds: UNPUBLISHED_ALERT_KINDS,
     unpublishedCode: ALERT_KIND_UNPUBLISHED,
     sweep: { lastAt: lastAlertSweepAt, ...(lastAlertSweep ?? { markets: 0, fired: 0, held: 0, refused: 0, refusals: {} }) },
@@ -645,6 +649,13 @@ const telegramSweep = setInterval(() => {
 }, TELEGRAM_SWEEP_INTERVAL_MS);
 telegramSweep.unref();
 
+const telegramEnds = new AbortController();
+if (ourTelegramBot && telegramDesk.on && !env.NOTIFY_TELEGRAM_WEBHOOK_SECRET)
+  void hearTelegram(ourTelegramBot, (update) => telegramDesk.handleUpdate(update), {
+    signal: telegramEnds.signal,
+    failed: (err) => app.log.error({ err }, 'svc-notify could not hear Telegram — who writes to the bot waits for the next try'),
+  });
+
 const channelProbe = setInterval(() => {
   void channels.probeAll().catch(() => undefined);
 }, 30_000);
@@ -701,6 +712,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       clearInterval(alertSweep);
       clearInterval(watchSweep);
       clearInterval(alertWebhookWorker);
+      telegramEnds.abort();
       for (const sub of subscriptions) await sub.unsubscribe().catch(() => undefined);
       await closeWhenAnswered(app);
       await bus.close();

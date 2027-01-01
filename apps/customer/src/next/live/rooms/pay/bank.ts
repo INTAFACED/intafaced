@@ -114,7 +114,7 @@ export function bankPay(deps: CheckoutDeps & SpendDeps): BankPart {
       if (who) again('next-money-pay-yourself:' + who, 'next-money-partner-holds:' + who, 'next-money-spaces:' + who);
       return receipt;
     },
-    async fromWallet(plan, { shop, ours, partner, bill }) {
+    async fromWallet(plan, { shop, ours, partner, bill, savings }) {
       // Nothing leaves by this: it is written down, and the wallet signs next. Pressed again it is the same payment.
       const goes = () => request(() => api().call(BANK_PAY_SCHEDULE, { ...plan, from: 'wallet' }));
       const { stage } = await goes();
@@ -123,6 +123,7 @@ export function bankPay(deps: CheckoutDeps & SpendDeps): BankPart {
         amount: dollars(plan.debit),
         ours: dollars(ours),
         payee: shop,
+        savings,
         partner,
         fits: bill ? isInvoice(plan, { shop, bill }) : isBill(plan, ours),
       };
@@ -134,6 +135,11 @@ export function bankPay(deps: CheckoutDeps & SpendDeps): BankPart {
       }
       // Asked again it goes on with it at once, and whoever pays reads how far it is meanwhile. If nobody asks, the bank goes on by itself.
       void goes().then(moved, () => undefined);
+    },
+    async savedPart(id) {
+      const is = await spends.read(id);
+      if (!is.ok) throw new Error('Your wallet’s payment couldn’t be read.');
+      return is.data.fromSavings ?? null;
     },
     cancel: (id) => cancel({ id }),
     skipMonth: (monthlyPlan, skip) => cancel({ monthlyPlan, skip }),

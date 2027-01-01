@@ -107,7 +107,8 @@ export const since = new Date(Date.now() - WEEK_MS).toISOString();
 
 /** What this person pays, for a market whose fee the exchange tells to them alone. */
 export const tierKey = (address: string): string => `next-fee-tier:${address}`;
-export const tier = own(tierKey, (from, one, signal) => from.feeTier(one, signal), 300_000);
+/** It hardly changes, but while it is unread no fee of a trade is known, so after a failure it is asked again soon. */
+export const tier = own(tierKey, (from, one, signal) => from.feeTier(one, signal), 300_000, 10_000);
 export const feeMostKey = (address: string): string => `next-builder-fee:${address}`;
 /** The most of our own fee this wallet agreed to, in hundredths of a percent: "0" when it never did. */
 export const feeMost = own(feeMostKey, (from, one, signal) => from.builderFeeApproval(one, signal), 60_000);
@@ -541,6 +542,7 @@ export function positionOf(
   const isBehind = has(open) && !resting && mayMiss(one.symbol, open);
   const isComing = has(open) && !open.late && (isBehind ? comesSoon(one.symbol) : !whole && !has(held) && held.missing === 'loading');
   const fired = orders ? firedOf(one, orders) : null;
+  const targetFired = orders ? firedOf(one, orders, 'target') : null;
   return {
     market: one.symbol,
     side: one.side,
@@ -561,6 +563,7 @@ export function positionOf(
     stop,
     target: orders ? exitTold(one, orders, 'take_profit', trade) : null,
     ...(fired ? { fired } : {}),
+    ...(targetFired ? { targetFired } : {}),
     guards: orders ? guardsOf(one, orders, ours) : [],
     guardsRead:
       !has(open) || isBehind || (!whole && !has(held)) ? 'unknown' : open.late || (!whole && has(held) && held.late) ? 'old' : 'known',

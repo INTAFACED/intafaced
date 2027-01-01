@@ -45,6 +45,9 @@ export { comeAlong };
 /** The manual at its own address, for anybody. */
 export const openManual = (): Promise<void> => import('./manual/alone').then((page) => page.openAlone());
 
+/** Whether everything works, and what protects people here, each at its own address, for anybody. */
+export const openOpenPage = (): Promise<void> => import('./open').then((page) => page.openPage());
+
 /** What stands there while nobody answers who this is. `askNow`: without waiting for the next time. What it returns takes it away. */
 export function standBy(askNow: () => void): () => void {
   const root = emptyPage();

@@ -60,13 +60,13 @@ test('on the phone send dollars to the checked address once and reconcile both w
   for (const risk of await sheet.getByRole('checkbox').all()) await risk.check();
   await four.fill(friend.slice(-3));
   await expect(hold).toBeDisabled();
-  // A complete answer is checked when held. A wrong one must stop before the wallet is asked.
+  // A wrong answer is said before anything is held, and holding all the same must stop before the wallet is asked.
   const signatures = browserWallet.requests.length;
   await four.fill(friend.endsWith('0000') ? 'ffff' : '0000');
   await four.blur();
-  await expect(hold).toBeEnabled(wait);
-  await hold.click({ delay: 1200 });
-  await expect(sheet.getByText(/aren.t the last four characters.*Nothing was sent/i)).toBeVisible(wait);
+  await expect(sheet.getByText(/aren.t the last four characters/i)).toBeVisible(wait);
+  await expect(hold).toBeDisabled();
+  await hold.click({ delay: 1200, force: true });
   expect(browserWallet.requests).toHaveLength(signatures);
   expect(browserWallet.sends).toHaveLength(0);
   expect(await balance(owner)).toBe(before);
@@ -82,7 +82,7 @@ test('on the phone send dollars to the checked address once and reconcile both w
   const receipt = page
     .getByRole('dialog')
     .filter({ has: page.getByText(new RegExp(`^${friend.slice(0, 6)}…${friend.slice(-4)} received$`, 'i')) });
-  await expect(receipt.getByText('Arrived', { exact: true }).locator('..')).toContainText('$4.27', { timeout: 60_000 });
+  await expect(receipt.getByText('Paid', { exact: true }).locator('..')).toContainText('$4.27', { timeout: 60_000 });
   await page.reload();
   await expectFront(page, 'next');
   expect(await balance(owner)).toBe(before - 4_270_000n);

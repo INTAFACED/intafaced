@@ -142,6 +142,10 @@ export function useFreeIn(
   });
 }
 export const useKnown = <T,>(live: Live<T> | undefined): T | null => known(useLive<T>(live ?? NEVER));
+/** Whether something of theirs still lies in Spending. New dollars lie in their own wallet, a card's too once they have come over. Null: nobody knows yet. */
+export function useKeepsSpending(): boolean | null {
+  return useKnown(usePlug().money?.places)?.some((one) => one.where === 'spending') ?? null;
+}
 export const useSomeRead = <T,>(live: Live<readonly T[]> | undefined): SomeRead<T> => someRead(useLive<readonly T[]>(live ?? NEVER));
 /** Only a fresh trading balance can say how much there is to sell. A wallet or an incoming transfer cannot fill that gap. */
 export function useSaleBalance(plug: Plug, asset: string | undefined): { amount: Dec | null; words: string } {
@@ -483,6 +487,7 @@ export function Part({
   b,
   c,
   tone: t,
+  whole,
 }: {
   name: ReactNode;
   id?: string;
@@ -491,6 +496,7 @@ export function Part({
   b?: ReactNode;
   c?: ReactNode;
   tone?: 'warn' | 'good';
+  /** Its name is a sentence: it goes on in a second line and is never cut. */ whole?: boolean;
 }): JSX.Element {
   const col = useCol(),
     open = useOpen(),
@@ -520,7 +526,7 @@ export function Part({
       {inside}
     </button>
   ) : (
-    <div className="part">{inside}</div>
+    <div className={`part${whole ? ' whole' : ''}`}>{inside}</div>
   );
 }
 export function Head({

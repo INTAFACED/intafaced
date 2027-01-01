@@ -190,6 +190,42 @@ it('a pass under the number of another payment doesn’t stay, and tells nothing
   expect(await w.no(kim, call.PASS_USED, { at: { id }, body: { was: '0', used: '1' } })).toBe('404 personal_pay.not_found');
 });
 
+// Catches: a pass that is made and paid after its buyer stopped everything.
+it('a freeze after the signature asks no supplier, and the dollars go back once', async () => {
+  const lea = await w.person('lea', { dollars: 30 });
+  const { supplier } = passes();
+  const make = supplier.make.bind(supplier);
+  const asked: string[] = [];
+  supplier.make = () => Promise.reject(new Error('not now'));
+  try {
+    const id = await buys(lea, chosen('coffee-two', '10'));
+    await is(lea, id, 'held');
+    w.frozen.add(lea.id);
+    await w.rounds(2);
+    supplier.make = (order) => (asked.push(order.id), make(order));
+    await w.app.sql`UPDATE shop_passes SET asked_at = NULL WHERE id = ${id}`;
+    await w.rounds(4);
+    expect([asked, await w.balance(lea)]).toEqual([[], usd(20)]);
+    // What was signed before it ended needs a new yes, here as everywhere.
+    w.frozen.delete(lea.id);
+    w.thawed.set(lea.id, new Date());
+    await w.app.sql`UPDATE shop_passes SET asked_at = NULL WHERE id = ${id}`;
+    await w.rounds(4);
+    expect([asked, await w.balance(lea)]).toEqual([[], usd(20)]);
+    await w.wait(301n);
+    await is(lea, id, 'returned');
+    await w.rounds(3);
+    expect([asked, await w.balance(lea), (await listed(lea, id))?.left]).toEqual([[], usd(30), '0']);
+    const next = await buys(lea, chosen('coffee-two', '10'));
+    await is(lea, next, 'paid');
+    expect([asked, await w.balance(lea)]).toEqual([[next], usd(20)]);
+  } finally {
+    supplier.make = make;
+    w.frozen.delete(lea.id);
+    w.thawed.delete(lea.id);
+  }
+});
+
 it('two servers that ask for the same pass at once get one, with one code', async () => {
   const fay = await w.person('fay', { dollars: 30 });
   const id = await buys(fay, chosen('station-books', '10'));
@@ -198,6 +234,22 @@ it('two servers that ask for the same pass at once get one, with one code', asyn
     await is(fay, id, 'paid');
     expect(await w.balance(fay)).toBe(usd(20));
     expect((await w.ok(fay, call.PASS_CODE, { at: { id }, by: other.url })).code).toBe(await codeOf(fay, id));
+  } finally {
+    await other.running.close();
+  }
+});
+
+// Catches: "This pass isn't there" to somebody who has just read "Paid", because another copy of the service answered and was a block behind.
+it('a copy of the service that is a block behind gives its buyer the code of a paid pass too', async () => {
+  const hal = await w.person('hal', { dollars: 30 });
+  const other = await w.another();
+  try {
+    await Promise.all([other.running.passes?.stop(), other.running.watch.stop()]);
+    const id = await buys(hal, chosen('station-books', '10'));
+    await is(hal, id, 'paid');
+    const [row] = await w.app.sql<{ seen_block: bigint }[]>`SELECT seen_block FROM spends WHERE id = ${id}`;
+    expect(other.running.app.head?.block).toBeLessThan(row?.seen_block ?? 0n);
+    expect((await w.ok(hal, call.PASS_CODE, { at: { id }, by: other.url })).code).toBe(await codeOf(hal, id));
   } finally {
     await other.running.close();
   }

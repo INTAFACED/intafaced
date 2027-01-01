@@ -13,12 +13,26 @@ export default {
   'You stopped payments from your wallet, so nothing goes out of it.':
     'Detuviste los pagos desde tu billetera, así que no sale nada de ella.',
   '{cash} in Spending, {cash2} in your wallet': '{cash} en Spending, {cash2} en tu billetera',
-  'Your limit for {n} hours is used up.': 'Ya usaste tu límite de {n} horas.',
   'All of it is in your wallet': 'Todo está en tu billetera',
-  'Your limit for {n} hours keeps the rest for now.': 'Tu límite de {n} horas retiene el resto por ahora.',
-  'Your limit for {n} hours keeps the rest.': 'Tu límite de {n} horas retiene el resto.',
-  'Your limit for {n} hours keeps the rest until {clock}.': 'Tu límite de {n} horas retiene el resto hasta las {clock}.',
-  '{cash} more can go from {clock}.': 'Pueden salir {cash} más desde las {clock}.',
+  'Your limit for {n} hours holds back {cash} for now.': 'Tu límite de {n} horas retiene {cash} por ahora.',
+  'Your limit for {n} hours holds back {cash}.': 'Tu límite de {n} horas retiene {cash}.',
+  'Your limit for {n} hours holds back {cash} until {clock}.': 'Tu límite de {n} horas retiene {cash} hasta las {clock}.',
+  'Your limit for {n} hours holds back {cash} until tomorrow {clock}.': 'Tu límite de {n} horas retiene {cash} hasta mañana a las {clock}.',
+  'Your limit for {n} hours holds back {cash} until {day}, {clock}.': 'Tu límite de {n} horas retiene {cash} hasta el {day}, {clock}.',
+  '{cash} of it can go from {clock}.': 'De ahí pueden salir {cash} desde las {clock}.',
+  '{cash} of it can go from tomorrow {clock}.': 'De ahí pueden salir {cash} desde mañana a las {clock}.',
+  '{cash} of it can go from {day}, {clock}.': 'De ahí pueden salir {cash} desde el {day}, {clock}.',
+  'Your limit is {cash} in {n} hours, so {cash2} has to wait.': 'Tu límite es de {cash} en {n} horas, así que {cash2} tienen que esperar.',
+  'A signed payment counts until its signature runs out, and {n} hours more.':
+    'Un pago firmado cuenta hasta que vence su firma, y {n} horas más.',
+  'Your limit lets {cash} go now, and {cash2} more from {clock}.': 'Tu límite deja salir {cash} ahora, y {cash2} más desde las {clock}.',
+  'Your limit lets {cash} go now, and {cash2} more from tomorrow {clock}.':
+    'Tu límite deja salir {cash} ahora, y {cash2} más desde mañana a las {clock}.',
+  'Your limit lets {cash} go now, and {cash2} more from {day}, {clock}.':
+    'Tu límite deja salir {cash} ahora, y {cash2} más desde el {day}, {clock}.',
+  'It lets {cash} from {clock}.': 'Deja salir {cash} desde las {clock}.',
+  'It lets {cash} from tomorrow {clock}.': 'Deja salir {cash} desde mañana a las {clock}.',
+  'It lets {cash} from {day}, {clock}.': 'Deja salir {cash} desde el {day}, {clock}.',
   'Payments are down.': 'Los pagos no funcionan ahora.',
   '{cash} for the next month': '{cash} para el próximo mes',
   '{cash} and 1 {coin}, and {n} {coin2} to pay the network in it': '{cash} y 1 {coin}, y {n} {coin2} para pagar la red ahí',
@@ -448,6 +462,8 @@ export default {
   'Each Friday, confirm the transfer from your gains to Spending.': 'Cada viernes, confirma la transferencia de tus ganancias a Spending.',
   'Each includes the same {cash} fee. With {cash2}, {cash3} leaves Trading and {cash4} stays in Spending after this bill.':
     'Cada una incluye la misma comisión de {cash}. Con {cash2}, {cash3} salen de Trading y {cash4} quedan en Spending después de esta factura.',
+  'Each includes the same {cash} fee. With {cash2}, {cash3} leaves Trading and {cash4} stays in your wallet after this bill.':
+    'Cada una incluye la misma comisión de {cash}. Con {cash2}, {cash3} salen de Trading y {cash4} quedan en tu billetera después de esta factura.',
   'Each member gets a personal link. Once they authorize payments, they keep access until the date they’ve paid you for, and pay here from then on.':
     'Cada miembro recibe un enlace personal. Cuando autoriza los pagos, conserva el acceso hasta la fecha que ya te pagó, y desde entonces paga aquí.',
   'Each step up is a payday, each drop is {name}. The small bars are your weeks.':
@@ -657,8 +673,6 @@ export default {
   'It isn’t stopped yet. Try again in a moment.': 'Todavía no se ha detenido. Inténtalo de nuevo en un momento.',
   'It isn’t switched on here yet.': 'Aquí todavía no está activado.',
   'It made {cash} after costs.': 'Ganó {cash} después de costos.',
-  'It may have been paid already. The bank is checking. Don’t pay it a second time.':
-    'Puede que ya se haya pagado. El banco lo está comprobando. No lo pagues otra vez.',
   'It may have gone out.': 'Puede que haya salido.',
   'It never traded.': 'Nunca operó.',
   'It trades on': 'Opera en',
@@ -766,6 +780,7 @@ export default {
   'No bank is connected here, so it goes to a made-up company. Nobody real is paid.':
     'Aquí no hay ningún banco conectado, así que va a una empresa inventada. No se paga a nadie real.',
   'No bill is waiting to be paid': 'No hay ninguna factura esperando pago',
+  'Nothing set aside. Reminders aren’t counted': 'Nada apartado. Los recordatorios no cuentan',
   'No camera? Paste the code': '¿Sin cámara? Pega el código',
   'No cash in the pool. Nothing can be withdrawn.': 'No hay efectivo en el fondo común. No se puede retirar nada.',
   'No check here: you have seen them before': 'Aquí no hay comprobación: ya los has visto antes',
@@ -795,6 +810,8 @@ export default {
   'Nobody has it so far. The first try may still come in until {day}. Trying again sends the very same order, so it can’t trade twice.':
     'Por ahora nadie la tiene. El primer intento aún puede llegar hasta {day}. Intentarlo de nuevo envía exactamente la misma orden, así que no puede operar dos veces.',
   'Nobody is charged for it any more. Ask the sender for a new one.': 'Ya no se le cobra a nadie. Pide uno nuevo a quien te lo envió.',
+  'Nor can they send any from trading or take the key of your wallet. Trading itself goes on: freezing your account stops it too. A wallet you brought yourself can still pay a seller.':
+    'Tampoco puede enviar nada desde Trading ni sacar la clave de tu billetera. El trading sigue: congelar tu cuenta también lo detiene. Una billetera que trajiste tú todavía puede pagar a un vendedor.',
   'Nor can they send any from trading, move any into Spending or take the key of your wallet. Your card goes on with what is in Spending, and so does trading itself: freezing your account stops them too. A wallet you brought yourself can still pay a seller.':
     'Tampoco puede enviar nada desde Trading, mover nada a Spending ni sacar la clave de tu billetera. Tu tarjeta sigue con lo que hay en Spending, y el trading también: congelar tu cuenta los detiene a los dos. Una billetera que trajiste tú todavía puede pagar a un vendedor.',
   'Not added yet.': 'Aún no añadido.',
@@ -1076,7 +1093,8 @@ export default {
   'Save this link to manage or cancel your membership.': 'Guarda este enlace para gestionar o cancelar tu membresía.',
   'Save this link to see your purchase again.': 'Guarda este enlace para volver a ver tu compra.',
   'Save this month': 'Guardar este mes',
-  'Saved. Checking the bank for the latest amounts.': 'Guardado. Comprobando con el banco los últimos importes.',
+  'Saved. Reading the latest amounts.': 'Guardado. Leyendo los últimos importes.',
+  'Saved in Downloads.': 'Guardado en Descargas.',
   'Savings balance': 'Saldo de ahorros',
   'Savings is off. No more deposits. Your balance is withdrawn automatically.':
     'Los ahorros están desactivados. No hay más depósitos. Tu saldo se retira automáticamente.',
@@ -1278,6 +1296,7 @@ export default {
     'El precio bajó a {cash}. Autorízalo para reemplazar el precio más alto, que entonces nunca se cobra. No se añaden pagos.',
   'The price has changed.': 'El precio ha cambiado.',
   'The price just changed. Review it again. Nothing was signed.': 'El precio acaba de cambiar. Revísalo de nuevo. No se firmó nada.',
+  'The receipt couldn’t be saved on this phone. Try again.': 'No se pudo guardar el recibo en este teléfono. Inténtalo de nuevo.',
   'The rest is filled in from it': 'El resto se completa a partir de ahí',
   'The shop cancelled this code. Nothing left your account. Ask for a new one.':
     'La tienda canceló este código. No salió nada de tu cuenta. Pide uno nuevo.',
@@ -1311,6 +1330,8 @@ export default {
     'Te llegan solo mientras la app está abierta, hasta que conectes aquí una vez la clave principal.',
   'They take payments and see their own sales. Nothing else in your account opens for them.':
     'Aceptan pagos y ven sus propias ventas. No se les abre nada más de tu cuenta.',
+  'This app can’t save files. Open INTAFACED in your browser to save the receipt.':
+    'Esta app no puede guardar archivos. Abre INTAFACED en tu navegador para guardar el recibo.',
   'This bill has already been paid. Nothing left your account.': 'Esta factura ya se pagó. No salió nada de tu cuenta.',
   'This bill is above your extra-checks allowance. Review your limits before trying again.':
     'Esta factura supera lo que pasa sin comprobaciones extra. Revisa tus límites antes de intentarlo de nuevo.',
@@ -1399,7 +1420,7 @@ export default {
   'Two steps on this computer': 'Dos pasos en esta computadora',
   'Type the PIN that the shop’s owner gave you. It lasts twelve hours on this phone.':
     'Escribe el PIN que te dio el dueño de la tienda. Vale doce horas en este teléfono.',
-  '{name} on {name2}': '{name} en {name2}',
+  '{coin} on {name}': '{coin} en {name}',
   'Until {n} of {n2} have signed, everything stays as it is. Then nothing leaves for {n3} days, so that there is time to stop somebody who shouldn’t do this.':
     'Hasta que firmen {n} de {n2}, todo queda como está. Después no sale nada durante {n3} días, para que haya tiempo de detener a quien no debería hacer esto.',
   'Up to that much of your {coin} may be taken, and only for orders you confirmed. Takes a network fee.':
@@ -1451,6 +1472,8 @@ export default {
   'What has to be sent isn’t this payment. Nothing was sent.': 'Lo que hay que enviar no es este pago. No se envió nada.',
   'What has to be signed pays somebody else. Nothing was signed.': 'Lo que hay que firmar paga a otra persona. No se firmó nada.',
   'What is protected can’t be read right now{a}': 'Ahora no se puede leer lo que está protegido{a}',
+  'What stays yours isn’t counted: money for trading, and for your protected money {n} hours after we told you it counts as yours. What protected money pays out has the limit you gave it there.':
+    'Lo que sigue siendo tuyo no cuenta: el dinero para trading, y para tu dinero protegido {n} horas después de que te dijimos que cuenta como tuyo. Lo que paga el dinero protegido tiene el límite que le pusiste ahí.',
   'What stays yours isn’t counted: money for trading, for Spending, and for your protected money {n} hours after we told you it counts as yours. What protected money pays out has the limit you gave it there.':
     'Lo que sigue siendo tuyo no cuenta: el dinero para trading, para Spending, y para tu dinero protegido {n} horas después de que te dijimos que cuenta como tuyo. Lo que paga el dinero protegido tiene el límite que le pusiste ahí.',
   'What we read': 'Lo que leemos',

@@ -1508,6 +1508,18 @@ esac
   return { env, sh, containers, cleanup };
 }
 
+// Catches: a repair of the TEST chain that is merged and never runs, because the chain stays up when the services change.
+test('a change in the program of the TEST chain starts the chain anew, once', () => {
+  const paths = home(),
+    docker = makeFakeDocker(paths.root),
+    program = path.join(paths.checkout, 'tooling', 'scripts', 'local-test-chain-once.mjs');
+  const fresh = () => ensureAnvil(paths, docker.sh).fresh;
+  assert.deepEqual([fresh(), fresh()], [true, false]);
+  fs.mkdirSync(path.dirname(program), { recursive: true });
+  fs.writeFileSync(program, 'export const repaired = true;');
+  assert.deepEqual([fresh(), fresh()], [true, false]);
+});
+
 test('#12445: after a host kill leaves a beta TEST chain container on the slot port, the next round stops and replaces it; an unrelated process still refuses', async () => {
   const { stopLeftoverAnvils } = await import('./beta-host.mjs');
   const { startNewAnvil } = await import('../scripts/local-test-stack.mjs');

@@ -187,12 +187,14 @@ const IS_STOPPED = process.env.STOPPED === '1';
 type Words = {
   protectedWords(account: Shown, sum: (of: string) => string): string;
   closedWords(account: Shown): string | null;
+  wentIn: Readonly<Record<'already' | 'asked' | 'anew' | 'unseen', string>>;
 };
 async function appCode(): Promise<App & Words> {
   const part = (path: string): Promise<object> => import(new URL(path, import.meta.url).href) as Promise<object>;
   const all = await Promise.all([`${ENGINE}/index.ts`, ...REST].map(part));
   const own = Object.assign({ viem: () => part(VIEM) }, ...(await Promise.all(OWN_WALLET.map(part)))) as OwnCode;
-  return Object.assign({ own }, ...all) as App & Words;
+  const { WENT_IN: wentIn } = (await part(`${ENGINE}/words.ts`)) as { WENT_IN: Words['wentIn'] };
+  return Object.assign({ own, wentIn }, ...all) as App & Words;
 }
 
 const USDT = 1_000_000n;
@@ -1633,14 +1635,15 @@ class Story {
   }
   /** "Done" has to be in the chain at that moment, and what it says about it too. */
   private async wasDone(press: Press, words: string, turned: number): Promise<void> {
-    if (words === 'It went through already.') return;
+    const { already, asked: waits, anew, unseen } = this.at.app.wentIn;
+    if (words === already) return;
     const receipts = await Promise.all([...press.hashes].map((hash) => this.net.reader.getTransactionReceipt({ hash }).catch(() => null)));
     if (this.net.turned !== turned) return;
     const went = receipts.filter((one) => one?.status === 'success');
     expect(went.length, `${press.by.name} was told "${words}" for ${press.order.do}`).toBe(1);
     const asked = went[0]!.logs.some((log) => log.topics[0] === ASKED);
-    if (words.startsWith('It went through. What it did')) return;
-    const slow = words.startsWith('Requested.') || words.includes('requested it anew');
+    if (words.startsWith(unseen)) return;
+    const slow = words.startsWith(waits) || words.startsWith(anew);
     // A limit can be lowered and raised at once: the first counts, the second waits.
     if (slow) expect(asked, `"${words}" for ${press.order.do}, and nothing waits`).toBe(true);
     if (!slow) expect(asked, `"${words}" for ${press.order.do}, and it only waits`).toBe(false);

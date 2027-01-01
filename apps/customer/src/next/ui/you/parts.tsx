@@ -9,6 +9,7 @@ import { age } from '../../base/format.ts';
 import { firstLook, pageNow } from '../../base/first-look.ts';
 import { pagesNextDoor } from '../../base/next-door.ts';
 import { NOT_YET } from '../../base/known.ts';
+import { forSupport, lockWay, lockWords } from '../../base/sign-in-lock.ts';
 import { useLive, useNow } from '../../base/use-live.ts';
 import { day, hour, HouseIs, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { Why, useWhy } from '../columns/state.tsx';
@@ -120,7 +121,7 @@ export function Stranger(): JSX.Element | null {
     <div className="y-far">
       <header>
         <span>
-          <h2>If someone else gets in</h2>
+          <h2>If someone else has</h2>
           <span className="y-key" aria-hidden>
             <i className="got" /> Yes <i /> No <i className="held" /> Blocked here
           </span>
@@ -208,6 +209,33 @@ export function Row({
     <div className={`y-row ${className}`}>{inside}</div>
   );
 }
+/** Whether sign-in changes are locked, by whom, and the one way out. `asking`: it stands in the form that asks for the unlock, which offers no second one. */
+export function LockLine({ go, asking = false }: { go: Go; asking?: boolean }): JSX.Element | null {
+  const p = usePlug().person,
+    s = useKnown(p?.security),
+    st = useKnown(p?.standing),
+    lock = s?.lock;
+  if (!s || !lock || lock.is === 'open' || lock.is === 'loading') return null;
+  const way = lockWay(
+      lock,
+      s.ways.some((w) => w.for.includes('second step')),
+      st ? st.is === 'frozen' : null,
+    ),
+    press = (end: string, to: Act) => ({ end, press: () => go(to) });
+  return (
+    <Row
+      face="lock"
+      className="two"
+      name={way ? 'Sign-in changes are locked' : 'Sign-in changes'}
+      more={way ? lockWords(way, lock.is === 'locked' ? lock.until : null) : 'Whether they are locked can’t be read right now.'}
+      {...(way === 'unlock' && !asking && p?.can('ask to unlock')
+        ? press('Unlock', { do: 'ask to unlock' })
+        : p?.letters && (forSupport(way) || (asking && way === 'unlock'))
+          ? press('Write to us', { do: 'letters' })
+          : {})}
+    />
+  );
+}
 export function Ways({ go }: { go: Go }): JSX.Element {
   const p = usePlug().person,
     s = useKnown(p?.security),
@@ -229,6 +257,7 @@ export function Ways({ go }: { go: Go }): JSX.Element {
   };
   return (
     <div className="y-rows">
+      <LockLine go={go} />
       {mail && !mail.proved ? (
         <Row face="mail" name={mail.shown} more="not confirmed yet" end="Confirm" press={() => go({ do: 'prove email' })} />
       ) : null}

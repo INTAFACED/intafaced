@@ -6,8 +6,8 @@ import { daysTo } from '../afford.ts';
 import { coverOf } from '../cover.ts';
 import { dayDate, shownZone } from '../shared.ts';
 import { urgencyOf } from '../one-line.ts';
-import { safeUnread } from '../safe-short.ts';
-import { ownSpreads, ownTwaps, spreadsIn, twapsIn } from '../spread.ts';
+import { forBills, safeUnread } from '../safe-short.ts';
+import { scheduleLists, scheduledOrders } from '../spread-orders.ts';
 import { stillLoading } from '../still-loading.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
 import { accountAmount } from '../total.ts';
@@ -32,6 +32,7 @@ import { FALLS, stopsPicture } from './account-picture.ts';
 import type { Act, Row, Seen } from './rows.ts';
 import { wholeComes, wholeOf } from './whole.ts';
 import { asksWord } from '../manual.ts';
+import { asksUp } from '../open-pages.ts';
 import { current, questionsOn } from './suggestion.ts';
 
 /** Its answer of now is on its way: the first one, or a newer one than what stands there. Every read is asked again by itself. */
@@ -187,7 +188,7 @@ function ownReads(p: Plug, { intent }: Question): readonly (Live<unknown> | unde
     case 'liquidation':
       return [p.positions];
     case 'orders':
-      return [p.orders, ownSpreads(p), ownTwaps(p)];
+      return [p.orders, ...scheduleLists(p)];
     case 'transfers':
       return [p.money?.moves];
     case 'balance':
@@ -200,12 +201,6 @@ function ownReads(p: Plug, { intent }: Question): readonly (Live<unknown> | unde
     default:
       return [];
   }
-}
-
-/** Their own orders in pieces, by our service and by the exchange. Null: one of the two lists isn't there now. */
-function runningOf(p: Plug): number | null {
-  const both = [spreadsIn(ownSpreads(p)?.read()), twapsIn(ownTwaps(p)?.read())];
-  return both.some((one) => one.doubt !== undefined) ? null : both.reduce((n, one) => n + one.current.length, 0);
 }
 
 function read(s: Seen, names: Shelf, q: Question): Row {
@@ -226,7 +221,8 @@ function read(s: Seen, names: Shelf, q: Question): Row {
     const a = current(p.account);
     facts.positions = current(p.positions);
     facts.orders = current(p.orders);
-    facts.running = runningOf(p);
+    const { count, doubts } = scheduledOrders(p);
+    facts.running = doubts.length ? null : count;
     if (PICTURED.has(q.intent) && facts.positions?.length) {
       beside = besideOf(p, names, facts.positions);
       facts.owns = besideNames(beside);
@@ -246,6 +242,9 @@ function read(s: Seen, names: Shelf, q: Question): Row {
       from = p.safeMoney?.status;
       reads ||= current(p.safeMoney?.status)?.coming === true;
       facts.cover = billCover(p, now);
+      // Its offer counts what they want kept out of trading. Where that is more than the bills, it is no answer about them.
+      const safe = current(p.safeMoney?.status);
+      if (safe && forBills(safe)) facts.safe = safe;
     }
     if (q.intent === 'balance' && !q.trading) {
       facts.whole = wholeOf(p, now);
@@ -314,6 +313,8 @@ function read(s: Seen, names: Shelf, q: Question): Row {
       };
       unsure = safe?.read().is === 'unknown' || (own !== null && safeUnread(own));
     }
+    // Which trade is offered its stop, and at what price, comes with the dangers.
+    if (q.intent === 'stops') never = first(p.dangers);
     if (q.intent === 'fees' || q.intent === 'funding' || q.intent === 'result') {
       const activity = p.money?.activity?.(span(q, now));
       from = activity;
@@ -359,7 +360,7 @@ function read(s: Seen, names: Shelf, q: Question): Row {
     answer.is === 'no' && answer.market && line?.market !== answer.market && !answer.large
       ? stopOf(
           answer.market,
-          answer.why,
+          answer.why || answer.words,
           facts,
           current(p.markets),
           current(p.lines?.stops),
@@ -402,7 +403,9 @@ function read(s: Seen, names: Shelf, q: Question): Row {
       : null;
   const posSide = facts.positions?.find((pos) => pos.market === answer.market)?.side;
   const isTighten = Boolean(facts.walk?.is === 'not yet' && (facts.walk.fixLoss || facts.walk.tighten?.length));
-  const todo = own ? (isTighten ? own.button! : askNoStopButton(posSide, q.de, own.button?.startsWith('Move'))) : answer.todo!;
+  const plainStop = askNoStopButton(posSide, q.de, own?.button?.startsWith('Move'));
+  // Beside several names the answer's own button says whose stop it sets.
+  const todo = !own || (!isTighten && answer.todo?.startsWith(plainStop)) ? answer.todo! : isTighten ? own.button! : plainStop;
   const acts: Act[] = stop ? [{ id: 'stop', title: todo, do: { to: 'go', run: () => s.host.prepareStop?.(stop) } }] : [];
   // When no set of stops can save the pot, offer shrinking the trade that weighs most through the one standard review.
   // Match the exact draft that `answer.todo` was built from so the review never opens a different share than the button named.
@@ -512,7 +515,7 @@ export const PICTURED: ReadonlySet<Question['intent']> = new Set(['safety', 'sle
 /** A question among competing transcripts also vetoes a trade, even when the primary transcript sounds imperative. */
 export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null {
   // "What is a trailing stop" is about the word, and how their own trades stand answers something else.
-  if (!questionsOn(s.plug) || !text.trim() || lostThing(text) || asksWord(text)) return null;
+  if (!questionsOn(s.plug) || !text.trim() || lostThing(text) || asksWord(text) || asksUp(text)) return null;
   // The year's own figures answer it, and say that what is owed isn't worked out here.
   if (s.plug.money?.years && soundsLikeQuestion(text) && asksTaxes(text)) return null;
   // The whole market is no account, and what was really made elsewhere is read from an address: both have an answer of their own.

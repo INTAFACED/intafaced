@@ -37,7 +37,7 @@ const bare = (title: string): string => title.replace(/^(Practice|Test) · /, ''
 const cap = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 const coin = (market: string): string => market.replace(/^.*:/, '').replace(/-PERP$|[-/].*$/, '');
 const EXIT = { stop_loss: 'stop', take_profit: 'target', liquidation: 'liquidation' } as const;
-const HIT = { stop: 'Stop loss hit', target: 'Take profit hit', liquidation: 'Closed by the exchange' } as const;
+const HIT = { stop: 'Stop loss hit', target: 'Take profit hit', liquidation: 'Liquidated or closed by the exchange' } as const;
 
 function about(kind: string): Message['about'] {
   if (/^(identity|protocol\.protected_account)\./.test(kind)) return 'security';
@@ -268,7 +268,7 @@ export function createInbox(deps: {
   own: MakeOwn;
 }): MarketsPart['inbox'] & { anew(): void } {
   const { api, userId } = deps;
-  const first = deps.own<First>('inbox', (signal) => readFirst(api(), signal), EVERY_MS, 'What happened can’t be read right now.');
+  const first = deps.own<First>('inbox', (signal) => readFirst(api(), signal), EVERY_MS, 'Activity can’t be read right now.');
   /** What was fetched beyond the first page, and what was read here before the service has said so. Both belong to one person. */
   const more = cell<{
     of: string | null;
