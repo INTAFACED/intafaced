@@ -1,4 +1,5 @@
 /** The pieces of the account room, the same on the Mac and on the phone: how safe, how far a stranger gets, the ways in, who is in, and the way out of trouble. */
+import { PUBLIC_ACCOUNT } from '../../base/first-words.ts';
 import { useContext, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { Plug } from '../../plug.ts';
 import type { CopyPart } from '../../plug/copy.ts';
@@ -673,7 +674,7 @@ function Borrow({ borrow, home }: { borrow: NonNullable<CopyPart['borrow']>; hom
   return (
     <Row
       face="find"
-      name="Borrow a public account"
+      name={PUBLIC_ACCOUNT}
       more={<span role="status">{busy ? 'Reading it…' : (says ?? 'Look only, your own account stays as it is')}</span>}
       press={() => void press()}
     />

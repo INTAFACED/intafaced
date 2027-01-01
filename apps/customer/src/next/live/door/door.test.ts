@@ -337,7 +337,7 @@ describe('the door', () => {
     it('looks who this is when that answer was lost, and asks about them when it was a no', async () => {
       const lost = await proved(signedUp, () => LOST);
       expect(lost.look).toHaveBeenCalled();
-      expect(lost.at()).toMatchObject({ at: 'name', said: expect.stringContaining('Sign in with your address') });
+      expect(lost.at()).toMatchObject({ at: 'name', said: expect.stringContaining('Try signing in with your email') });
       const refused = await proved(signedUp, () => no('identity.age_rule_unset'));
       expect(refused.at()).toMatchObject({ at: 'about you', email: 'new@example.com' });
     });
@@ -373,7 +373,7 @@ describe('the door', () => {
       expect(one.at()).toMatchObject({ at: 'in', new: true });
       const two = await fresh(() => LOST);
       await two.enter(ME_NEW);
-      expect(two.at()).toMatchObject({ at: 'name', said: expect.stringContaining('Sign in with your address') });
+      expect(two.at()).toMatchObject({ at: 'name', said: expect.stringContaining('Try signing in with your email') });
       expect(two.finished()).toHaveLength(1);
     });
   });

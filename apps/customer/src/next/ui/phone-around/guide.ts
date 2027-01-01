@@ -4,6 +4,7 @@
  * the app itself is still on its way, and the app is ready behind it by the time they are. Continue, Back, Skip and a finger to the side work at every
  * moment. What the app has to know of it is in `base/phone-around.ts`.
  */
+import { MARKETS } from '../first/words.ts';
 import type { Tells, Today, Told } from '../../base/phone-around.ts';
 import { arrives, shows, type Way } from './arrives.ts';
 import sheet from './guide.css?inline';
@@ -58,7 +59,7 @@ const FOUR = [
   ['GOLD', 'Gold', 'Metal'],
   ['CL', 'US Oil', 'Energy'],
 ] as const;
-const hello = `<section class="pa-hello">${MARK}<h1>Welcome to INTAFACED</h1><p>Trade crypto, US stocks, gold and oil.</p><div class="four">${FOUR.map(
+const hello = `<section class="pa-hello">${MARK}<h1>Welcome to INTAFACED</h1><p>${MARKETS}</p><div class="four">${FOUR.map(
   ([id, name, kind]) =>
     `<div class="pa-row" data-id="${id}">${face(id)}<div><b>${name}</b><small>${id}</small></div><span></span><div class="end"><small>${kind}</small></div></div>`,
 ).join(

@@ -558,12 +558,12 @@ export async function signUp(t, who) {
   await fill('Email', who.email);
   await btn(p, 'Send code').click();
   await fill('6-digit code', await t.mailedCode(who.email, 'signup-code'));
-  await fill('Full name, as on your papers', 'TEST Walk Person');
-  await fill('Born: day month year', '01051990');
-  for (const list of ['Nationality', 'Country you live in']) await field(p, list).selectOption('DE');
+  await fill('Full legal name', 'TEST Walk Person');
+  await fill('Birth date · DDMMYYYY', '01051990');
+  for (const list of ['Nationality', 'Country of residence']) await field(p, list).selectOption('DE');
   await p.getByRole('radio', { name: 'No', exact: true }).check();
   await fill('Choose a password', who.password);
-  await btn(p, 'Open my account').click();
+  await btn(p, 'Create account').click();
   await letIn(p, 'after "About you"');
 }
 export async function signIn(t, who) {

@@ -1,4 +1,5 @@
 /** What stands on Home while an account is read or was just copied. Nobody else needs it, so it comes only then: import it by `reading.tsx`. */
+import { PUBLIC_ACCOUNT } from '../../base/first-words.ts';
 import {
   useContext,
   useEffect,
@@ -834,7 +835,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
           </button>
           {books?.[0] ? (
             <button type="button" className="ft-link" onClick={() => void first.copy?.read({ book: books[0]!.id })}>
-              Borrow a public account · {books[0].words}
+              {PUBLIC_ACCOUNT} · {books[0].words}
             </button>
           ) : null}
         </>

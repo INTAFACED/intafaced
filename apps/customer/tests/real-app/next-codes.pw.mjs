@@ -68,7 +68,7 @@ test('J-identity-02 #3 a code survives leaving for mail, works once and locks af
     return (await line.innerText()).replace(name, 'someone').replace(/\d{1,2}:\d\d/g, 'time');
   };
   const unknown = await words('absent' + who.handle);
-  await button(page, 'Another address').click();
+  await button(page, 'Back to sign in').click();
   expect(await words(other.handle)).toBe(unknown);
   const lockedCode = await nextMailedCode(other.email, 0, 20_000, 'login-code');
   await five(page, lockedCode);
@@ -76,7 +76,7 @@ test('J-identity-02 #3 a code survives leaving for mail, works once and locks af
   await expect(digits(page)).toBeEmpty(wait);
   await expect(notice(page)).toContainText(locked);
   expect(await session(page)).toBe(false);
-  await button(page, 'Another address').click();
+  await button(page, 'Back to sign in').click();
   const flowId = await ask(who.email);
   const code = await nextMailedCode(who.email, 0, 20_000, 'login-code');
   await page.reload();

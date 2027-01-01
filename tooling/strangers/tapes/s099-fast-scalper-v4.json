@@ -71,7 +71,7 @@
       "stage": "signIn",
       "action": "type_credential",
       "which": "full_name",
-      "intoText": "Full name, as on your papers",
+      "intoText": "Full legal name",
       "clear": false,
       "screenChanged": false,
       "alertsAfter": []
@@ -81,7 +81,7 @@
       "stage": "signIn",
       "action": "type_credential",
       "which": "dob",
-      "intoText": "Born: day month year",
+      "intoText": "Birth date · DDMMYYYY",
       "clear": false,
       "screenChanged": true,
       "alertsAfter": []
@@ -99,7 +99,7 @@
       "step": 9,
       "stage": "signIn",
       "action": "select_text",
-      "label": "Country you live in",
+      "label": "Country of residence",
       "option": "Germany",
       "screenChanged": false,
       "alertsAfter": []
@@ -128,7 +128,7 @@
       "step": 12,
       "stage": "signIn",
       "action": "click_text",
-      "text": "Open my account",
+      "text": "Create account",
       "index": 0,
       "doubleClick": false,
       "screenChanged": true,

@@ -75,7 +75,7 @@ export const asksFor = (name) =>
 export const givenBy = (name, words) => [name, ...(/agree to the fee/.test(words) ? ['Agree to the fee'] : [])];
 /** Says on the wallet card that they trade with the wallet in their own browser. */
 export async function chooseWallet(page, how = 'click') {
-  const card = page.getByRole('dialog', { name: /^(A wallet of your own|Your wallet)$/ });
+  const card = page.getByRole('dialog', { name: /^(Set up your wallet|Your wallet)$/ });
   await card.getByRole('button', { name: new RegExp(`^${TEST_WALLET.name}\\b`) })[how]({ timeout: 30_000 });
   await expect(card, 'the wallet opened').toHaveCount(0, { timeout: 30_000 });
 }

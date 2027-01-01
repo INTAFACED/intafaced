@@ -32,40 +32,42 @@ export interface WalletsDeps {
 
 /** So long the card waits for the exchange to know the new wallet. Later it is told at the first press that needs it. */
 const SETTLE_MS = 8_000;
-const NONE = 'No wallet can be made here right now.';
+const PROVIDER_DOWN = 'Wallet provider unavailable. No wallet was created. Try again later.';
+const NONE = 'Wallet creation is unavailable.';
 const NOT_MADE: Readonly<Record<string, string>> = {
   'wallet.embedded_provider_unset': NONE,
   'wallet.embedded_provider_unwired': NONE,
-  'wallet.embedded_provider_down': 'Whoever keeps the wallets isn’t answering, so nothing was made. Try again in a moment.',
-  'wallet.embedded_wallet_mismatch': 'What came back wasn’t yours, so it wasn’t taken. Try again.',
-  'denied.region_blocked': 'A wallet of ours can’t be had where you are. Nothing was made.',
+  'wallet.embedded_provider_down': PROVIDER_DOWN,
+  'wallet.embedded_wallet_mismatch': 'Wallet mismatch. No wallet was connected. Try again.',
+  'denied.region_blocked': 'Wallet creation is unavailable in your region.',
 };
-const LOST = 'No answer came, so it may have been made. Try again: we look for yours first, so you never get two.';
+const LOST = 'Your wallet may have been created. Try again to check for an existing wallet first.';
 /** What a passkey or the keeper said to making one. */
+const NOT_CREATED = 'No wallet was created.';
 const NO_KEY: Readonly<Record<ClientFailure, string>> = {
-  passkey: 'Your passkey wasn’t made, so there is no wallet yet.',
-  unsupported: 'This browser can’t use a passkey here. Nothing was made.',
-  busy: 'Whoever keeps the wallets has too much to do right now. Nothing was made. Try again later.',
-  down: 'Whoever keeps the wallets isn’t answering. Nothing was made. Try again in a moment.',
-  refused: 'Your passkey wasn’t taken. Nothing was made.',
-  spent: 'Nothing was made.',
-  share_used: 'Nothing was made.',
-  chain: 'Nothing was made.',
-  in_doubt: 'Nothing was made.',
-  twice: 'Nothing was made.',
-  frozen: 'Your account is frozen. Nothing was made.',
-  freeze_unread: 'We couldn’t check whether your account is frozen. Nothing was made. Try again in a moment.',
-  sign_in_again: 'Nothing was made.',
-  replaced: 'Nothing was made.',
-  fee_rose: 'Nothing was made.',
-  real_network: 'Nothing was made.',
-  fee: 'Nothing was made.',
-  not_as_shown: 'Nothing was made.',
-  changed: 'Something changed since you pressed. Press again. Nothing was made.',
-  off: 'Nothing was made.',
-  over_day: 'Nothing was made.',
-  limit_unread: 'Nothing was made.',
-  other_passkey: 'Nothing was made.',
+  passkey: 'Passkey setup failed. No wallet was created. Try again.',
+  unsupported: 'This browser can’t use a passkey here. No wallet was created.',
+  busy: 'Wallet provider busy. No wallet was created. Try again later.',
+  down: PROVIDER_DOWN,
+  refused: 'Passkey rejected. No wallet was created.',
+  spent: NOT_CREATED,
+  share_used: NOT_CREATED,
+  chain: NOT_CREATED,
+  in_doubt: 'Passkey setup unconfirmed. No wallet was created. Try again.',
+  twice: NOT_CREATED,
+  frozen: 'Your account is frozen. No wallet was created.',
+  freeze_unread: 'We couldn’t check whether your account is frozen. No wallet was created. Try again in a moment.',
+  sign_in_again: NOT_CREATED,
+  replaced: NOT_CREATED,
+  fee_rose: NOT_CREATED,
+  real_network: NOT_CREATED,
+  fee: NOT_CREATED,
+  not_as_shown: NOT_CREATED,
+  changed: 'Something changed since you pressed. Press again. No wallet was created.',
+  off: NOT_CREATED,
+  over_day: NOT_CREATED,
+  limit_unread: NOT_CREATED,
+  other_passkey: NOT_CREATED,
 };
 const NO_BACKUP: Readonly<Record<ClientFailure, string>> = {
   passkey:
@@ -153,14 +155,14 @@ export function createWallets({ api, said, readAgain, settle, mine }: WalletsDep
     if (answer.status === 'no_passkey') return refused('no_passkey', NO_KEY[answer.failure]);
     const { failure } = answer,
       code = failure.code ?? /^([a-z_]+\.[a-z_.]+):/.exec(failure.message)?.[1] ?? '';
-    return refused('not_made', NOT_MADE[code] ?? (mayHaveHappened(failure) ? LOST : 'That didn’t go through. Nothing was made.'));
+    return refused('not_made', NOT_MADE[code] ?? (mayHaveHappened(failure) ? LOST : 'That didn’t go through. No wallet was created.'));
   };
   async function makeOne(): Promise<Said> {
     const answer = await make(createEmbeddedWalletApi(api()));
     if (answer.status !== 'made') return notMade(answer);
     readAgain();
     await useOurs();
-    return done(answer.before ? 'You had one already. It is open.' : 'Your wallet is ready.');
+    return done(answer.before ? 'Existing wallet opened.' : 'Your wallet is ready.');
   }
   async function makeSecond(): Promise<Said> {
     const answer = await createEmbeddedWalletApi(api()).createSecond();
@@ -168,7 +170,7 @@ export function createWallets({ api, said, readAgain, settle, mine }: WalletsDep
     readAgain();
     await Promise.race([settle(), new Promise((go) => setTimeout(go, SETTLE_MS))]);
     await useOurs(true);
-    return done('Your new wallet is open, and you trade from it now.');
+    return done('Your new wallet is connected for trading.');
   }
   async function connect(id: string): Promise<Said> {
     const one = walletNow.read().wallets.find(({ info }) => info.uuid === id);

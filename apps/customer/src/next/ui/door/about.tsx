@@ -123,8 +123,8 @@ export function About({ at, enter }: { at: At; enter: Enter }): JSX.Element {
           });
       })}
     >
-      <Head title="About you">We check every trader’s name and country before the first order. No document, no selfie.</Head>
-      <Field label="Full name, as on your papers" wrong={wrong('legal name')}>
+      <Head title="About you">We check your name and country before your first trade. No ID upload or selfie required.</Head>
+      <Field label="Full legal name" wrong={wrong('legal name')}>
         {(id) => (
           <input
             id={id}
@@ -140,7 +140,7 @@ export function About({ at, enter }: { at: At; enter: Enter }): JSX.Element {
         )}
       </Field>
       <div className="dr-two">
-        <Field label="Born: day month year" wrong={wrong('born')}>
+        <Field label="Birth date · DDMMYYYY" wrong={wrong('born')}>
           {(id) => (
             <input
               id={id}
@@ -168,7 +168,7 @@ export function About({ at, enter }: { at: At; enter: Enter }): JSX.Element {
       </div>
       <div className={provinces ? 'dr-two' : ''}>
         <Choose
-          label="Country you live in"
+          label="Country of residence"
           name="country"
           auto="country"
           value={country}
@@ -208,11 +208,11 @@ export function About({ at, enter }: { at: At; enter: Enter }): JSX.Element {
           {at.password}
         </p>
       )}
-      <Main busy={busy}>{busy ? 'Opening your account…' : 'Open my account'}</Main>
+      <Main busy={busy}>{busy ? 'Creating account…' : 'Create account'}</Main>
       <footer>
         <span className="dr-who">{at.invite ? at.invite.words : at.email}</span>
         <button type="button" className="dr-text" onClick={() => void enter({ do: 'step back' })}>
-          Another address
+          Change email
         </button>
       </footer>
     </form>

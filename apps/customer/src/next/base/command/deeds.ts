@@ -5,6 +5,7 @@
  * What a person must see before it counts (what it takes away, a money move, a proof) comes as one sheet of questions, so every product
  * that draws `Ask` has all of it. A new key, a password and recovery codes are shown and typed in their own room only.
  */
+import { PUBLIC_ACCOUNT } from '../first-words.ts';
 import type { Live, MarketId, Plug } from '../../plug.ts';
 import type { Alert } from '../../plug/markets.ts';
 import type { MoneyDraft, MoneyReviewed, Move } from '../../plug/money.ts';
@@ -319,8 +320,8 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       const { borrow } = copy;
       one(
         'borrow a public account',
-        'Borrow a public account',
-        'look at see someone else’s somebody elses other people trades positions trader whale lend lent look only',
+        PUBLIC_ACCOUNT,
+        'borrow a public account look at see someone else’s somebody elses other people trades positions trader whale lend lent look only',
         work(async () => {
           const end = await borrow(pageNow());
           if ('words' in end) return told(end.words, false);
