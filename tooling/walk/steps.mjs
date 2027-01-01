@@ -55,8 +55,8 @@ export function everyday(t, user) {
     }
     if (limit !== undefined) await box('Limit price').fill(String(limit));
     if (stop !== undefined) {
-      await form.getByRole('checkbox', { name: /^Auto-(sell|close)$/ }).setChecked(Boolean(stop));
-      if (stop) await box(/^Auto-(sell|close) price$/).fill(String(stop));
+      await form.getByRole('checkbox', { name: /^Stop loss$/ }).setChecked(Boolean(stop));
+      if (stop) await box(/^Stop loss price$/).fill(String(stop));
     }
     if (target) {
       await press(button(form, '+ Target'));
@@ -140,7 +140,7 @@ export function everyday(t, user) {
     await press(button(sheet, limit === undefined ? 'Now' : 'At a price'));
     if (limit !== undefined) await box(/^At or (below|above), a price$/).fill(String(limit));
     if (leverage) await press(button(sheet, `${leverage}×`));
-    if (stop) await box(/^Auto-(sell|close), a price$/).fill(String(stop));
+    if (stop) await box(/^Stop loss, a price$/).fill(String(stop));
     if (target) await box('Target, a price').fill(String(target));
     await reviewed(sheet, button(sheet, 'Review'), `${side} ${worth} of ${coin}`);
     return held(/^Hold to (long|short)/i, `${side} ${worth} of ${coin}`, otherBook, send);
