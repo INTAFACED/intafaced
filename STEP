@@ -1,0 +1,10 @@
+const main = async () => (await page.locator('body').innerText()).split('Which trade needs attention?').pop();
+await page.goto('https://app.local-test.invalid/my/till'); await page.waitForTimeout(6000);
+await page.getByRole('button', { name: 'Español' }).click(); await page.waitForTimeout(2500);
+await page.getByRole('button', { name: /Elegir/ }).click(); await page.waitForTimeout(3000);
+print('FORM', (await page.locator('body').innerText()).split(/Volver a la caja|Back to the till/).pop().slice(0, 400));
+const f = page.getByRole('textbox').last();
+await f.fill('con espacio'); await page.getByRole('button', { name: /Quedarme|Tomar|Usar|Take|Guardar|Elegir/ }).last().click().catch((e)=>print(e.message.slice(0,100))); await page.waitForTimeout(2500);
+print('BAD', (await page.locator('body').innerText()).split(/Volver a la caja|Back to the till/).pop().slice(0, 400));
+await t.snap('es-name');
+print(JSON.stringify(await kit.pressable(page)).slice(0, 300));
