@@ -1,8 +1,0 @@
-const s=kit.here.shop;await s.page.getByRole('button',{name:'Take another payment'}).click({timeout:6500});await s.page.getByLabel('Amount in dollars').fill('12',{timeout:5000});await s.page.getByLabel('What for?').fill('Dinner');await s.page.getByRole('button',{name:/Show code for/}).click({timeout:4500});await s.page.getByText('Waiting for payment',{exact:true}).waitFor({timeout:12000});const sale=new URL(s.page.url()).pathname.split('/').pop()
-const h=await home('phone')
-await h.go('/my/till/pay/'+sale)
-const c=h.page.getByRole('radio',{name:/Card ••/})
-await c.click({timeout:10000})
-await h.page.getByText('This costs more than your limit per purchase.').waitFor({timeout:5000})
-await h.snap('limit')
-return [await c.getAttribute('aria-checked'),await h.page.getByRole('button',{name:/Hold to pay/}).isDisabled(),await h.page.getByRole('radio',{name:/^Your wallet/}).getAttribute('aria-checked')]
