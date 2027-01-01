@@ -9,7 +9,7 @@ import { coverOf, forAll, several, shareCovered } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { UNREAD_OVER_TIME } from '../../base/spread.ts';
 import { stopNoun } from '../../base/stop-words.ts';
-import { alertStateLabel, alertStateShort, goesSays, hasPlace, isOpen } from '../../base/alerts.ts';
+import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/alerts.ts';
 import type { Alerts } from '../../plug/markets.ts';
 import type { Gap, Move } from '../../plug/money.ts';
 import { arrived, listed } from './cents.ts';
@@ -309,7 +309,7 @@ export function soon(plug: Plug): Soon[] {
         face: <Sign of="bell" />,
         name: isOpen(a)
           ? `Alert ${alertStateShort(a)}: ${baseOf(plug, a.market)}`
-          : `Alert · ${baseOf(plug, a.market)}${a.on ? ` ${goesSays(a.on)}` : ''}`,
+          : `Alert · ${baseOf(plug, a.market)}${a.on ? ` ${a.on.says}` : ''}`,
         page: coinOf(plug, a.market),
         ...(a.on ? {} : { at: a.price }),
         brings: null,
