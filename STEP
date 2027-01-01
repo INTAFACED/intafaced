@@ -1,13 +1,9 @@
 const { a } = mm; const p = a.page;
-await a.go('/home'); await kit.wait(1500);
-// A withdrawal is signed by MetaMask itself. It is locked now.
-const went = a.out(200).then((x) => 'OUT ' + x, (e) => 'OUT FAILED ' + kit.why(e));
-await kit.wait(9000);
-print('page while MetaMask is locked:', (await mm.says()).slice(0, 500)); await a.snap('b8-18-out-locked');
-let n = await mm.ask(); print('MM:', await mm.ids(n));
-if (await kit.vis(n.getByTestId('unlock-password'))) { await n.getByTestId('unlock-password').fill(mm.pass); await n.getByTestId('unlock-submit').click(); await kit.wait(3500); }
-if (n.isClosed()) n = await mm.ask();
-print('MM after unlocking:', await mm.ids(n), '::', (await mm.words(n)).slice(0, 700)); await n.screenshot({ path: kit.here.out + '/b8-19-mm-withdraw.png' });
-const ok = n.locator('[data-testid="confirm-footer-button"]:visible').first(); if (await kit.vis(ok)) await ok.click();
-print(await Promise.race([went, kit.wait(30000).then(() => 'still waiting')]));
-print((await mm.says()).slice(0, 400)); await a.snap('b8-20-out-done');
+await a.go('/home'); await kit.wait(2000);
+print('before', (await mm.text()).match(/(Everything you have|What could be read)[^A-Z]*/)?.[0]);
+// The same as "Disconnect" in MetaMask's own list of connected sites.
+print('revoke', await mm.raw('wallet_revokePermissions', [{ eth_accounts: {} }])); await kit.wait(4000);
+print('DISCONNECTED:', (await mm.text()).slice(0, 420)); await a.snap('b8-21-disconnected');
+await p.reload(); await a.settle(); await kit.wait(7000);
+print('RELOADED:', (await mm.text()).slice(0, 420)); await a.snap('b8-22-disconnected-reload');
+const buttons = (await kit.pressable(p)).split(', ').filter((x) => /wallet|MetaMask|open/i.test(x)); print(buttons);
