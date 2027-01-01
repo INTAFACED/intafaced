@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","4","Huh, my name isn't there, I thought I typed it. Tap the field again."]);
+await globalThis.nc.do(print, ["press","390","874"]);
