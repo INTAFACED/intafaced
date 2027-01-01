@@ -554,7 +554,7 @@ const OneRow = memo(function OneRow({
         ) : b ? (
           <Face of={b} share={l!.market!.includes(':')} />
         ) : (
-          <Sign of={l ? (KIND[l.what] ?? 'line') : 'clock'} />
+          <Sign of={l && !l.pending ? (KIND[l.what] ?? 'line') : 'clock'} />
         )}
         <span className="name">{l ? wordsOf(l) : <Funding of={r.all!} />}</span>
         {paid ? (
