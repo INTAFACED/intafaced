@@ -1,12 +1,13 @@
-const { friend, hold, shop, sale } = globalThis.all;
-const r = page.getByRole('region', { name: 'Unauthorized account access' });
-await r.getByLabel(/^Your password/).fill(t.user.password); await kit.wait(500);
-await hold(t, /^Hold to freeze account/);
-for (let i = 0; i < 12; i++) { await kit.wait(2000); const now = await kit.squash(page.locator('body')); if (/Frozen|frozen|Every card/.test(now) && !/Hold to freeze/.test(now)) break; }
-print('owner', page.url(), (await kit.squash(page.locator('body'))).slice(0, 1200)); print(await t.snap('stopped'));
-await kit.wait(6000);
-print('friend till', await kit.squash(friend.page.locator('main'))); print(await friend.snap('till-after-stop'));
+const { friend, sale, rio } = globalThis.all;
+await page.goto('/my/card'); await kit.wait(4000);
+const more = page.getByRole('region', { name: 'More cards', exact: true });
+print('before', await kit.squash(more));
+await more.getByRole('button', { name: /Kitchen/ }).click(); await kit.wait(1000);
+await more.getByRole('button', { name: 'Stop @' + rio }).click(); await kit.wait(1500);
+print('pressed', await kit.squash(more));
+for (let i = 0; i < 20; i++) { await kit.wait(1500); if (/Closed cards|Ended/.test(await kit.squash(more))) break; }
+print('after', await kit.squash(more)); print(await t.snap('stopped-one'));
 await friend.page.goto('/my/card'); await kit.wait(4000);
 print('friend card', await kit.squash(friend.page.getByRole('region', { name: 'More cards', exact: true }))); print(await friend.snap('lent-over'));
 const code = await sale('2', 'Salt'); await friend.page.goto('/my/till/pay/' + code); await kit.wait(5000);
-print('friend new sale', await kit.squash(friend.page.locator('main')));
+print('friend sale', await kit.squash(friend.page.locator('main')));
