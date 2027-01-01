@@ -92,6 +92,10 @@ const settings = {
   hideFills: 0,
   /** And now they are shown after all. */
   showHidden: false,
+  /** So many orders, placed elsewhere, wait in the book of everybody. They come first in every list of waiting orders. */
+  waitingElsewhere: 0,
+  /** Such a list, by type, ends after so many entries and does not say so. `openOrders` is the one that the real one never ended early. */
+  endsAfter: {} as Record<string, number>,
   /** The next this many questions about a maximum go to a server from before the last approval. */
   oldMaximums: 0,
 };
@@ -463,6 +467,14 @@ function elsewhere(u: string, t: number): J[] {
   }));
 }
 
+function waitingFor(there: Order[], type: string, t: number): J[] {
+  const row = { coin: 'ETH', side: 'B', limitPx: '1000', sz: '1', origSz: '1', timestamp: 1 };
+  return [
+    ...Array.from({ length: settings.waitingElsewhere }, (_, n) => ({ ...row, oid: 8_000_000 + n })),
+    ...there.filter((o) => statusAt(o, t) === 'open').map((o) => orderRow(o, t)),
+  ].slice(0, settings.endsAfter[type]);
+}
+
 /** The moment of the venue's time that the server answering this request is at. */
 function serverTime(type: string): number {
   if (settings.old?.types.includes(type)) return Math.min(now(), settings.old.standsAt);
@@ -538,9 +550,7 @@ function info(q: J): J {
           assetPositions: positionsAt(u, still),
           time: still,
         },
-        openOrders: settings.blind.includes('frontendOpenOrders')
-          ? []
-          : there.filter((o) => statusAt(o, t) === 'open').map((o) => orderRow(o, t)),
+        openOrders: settings.blind.includes('frontendOpenOrders') ? [] : waitingFor(there, q.type, t),
         serverTime: still,
         user: u,
       };
@@ -557,8 +567,9 @@ function info(q: J): J {
       if (settings.staleOpenSize && statusAt(o, t) === 'open') row.sz = row.origSz;
       return { status: 'order', order: { order: row, status: statusAt(o, t), statusTimestamp: o.endedAt <= t ? o.endedAt : o.at } };
     }
+    case 'openOrders':
     case 'frontendOpenOrders':
-      return there.filter((o) => statusAt(o, t) === 'open').map((o) => orderRow(o, t));
+      return waitingFor(there, q.type, t);
     case 'historicalOrders':
       return [
         ...there.map((o) => ({ order: orderRow(o, t), status: statusAt(o, t), statusTimestamp: o.endedAt <= t ? o.endedAt : o.at })),

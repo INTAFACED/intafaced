@@ -355,6 +355,12 @@ it('knows what the rooms are called elsewhere', () => {
     ['subscription', 'Room get-paid'],
     ['split a bill', 'Room pay'],
     ['iban', 'Room pay'],
+    ['standing order', 'Room pay'],
+    // Where no win waits to be paid out, and so there is no amount to offer.
+    ['pay myself', 'Money'],
+    ['pay myself 200', 'Money'],
+    ['pay me', 'Money'],
+    ['weekly payout', 'Money'],
     ['staking', 'Room savings'],
     ['interest on dollars', 'Room savings'],
     ['developers', 'Room ai'],

@@ -60,7 +60,7 @@ function page(size: string | null = '1', somebody = person) {
     quote: () => quote,
     positions,
     holdings,
-    money: partial<Money>({ gaps }),
+    money: partial<Money>({ gaps, activity: () => ({ read: () => ({ is: 'loading' }), watch: () => () => {}, older: async () => false }) }),
     account: still(known(partial<Account>({ equity: '1000', free: '1000' }))),
     orders: still(known([])),
     dangers: still(known([])),

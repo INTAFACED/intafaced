@@ -1032,7 +1032,10 @@ test('Most follows the limit through Review until a typed amount or a percentage
     expect(box.querySelector('.facts')!.textContent).toContain('$149.51');
     expect(marked()).toEqual(['Most']);
     act(() => button('Review').click());
-    expect(open).toHaveBeenCalledWith({ k: 'sure', draft: { do: 'margin', market: 'BTC-PERP', change: 'take', amount: '250.49' } }, 0);
+    expect(open).toHaveBeenCalledWith(
+      { k: 'sure', draft: { do: 'margin', market: 'BTC-PERP', change: 'take', amount: '250.49', most: true } },
+      0,
+    );
     limit('251.237');
     expect(field().value).toBe('251.23');
     expect(marked()).toEqual(['Most']);
@@ -1050,6 +1053,9 @@ test('Most follows the limit through Review until a typed amount or a percentage
     limit('252');
     expect(field().value).toBe('251.23');
     expect(marked()).toEqual([]);
+    // What somebody typed is exact, also where it is the same figure.
+    act(() => button('Review').click());
+    expect(open).toHaveBeenLastCalledWith({ k: 'sure', draft: { do: 'margin', market: 'BTC-PERP', change: 'take', amount: '251.23' } }, 0);
     limit('250.5');
     act(() => button('Most').click());
     act(() => button('20%').click());

@@ -778,7 +778,7 @@ export function Receipt({ draft, out, words, since, heard }: Omit<Extract<Page, 
       trade && filled && !ofAll && (r?.did ? closed(r) : draft.do === 'close' || became === 'smaller' || became === 'closed');
   /** What went through stands in the lines of the order itself, in what the engine said of it, and in what is protected now. */
   const parts = market && (filled || r) ? left.filter((x) => x.state !== 'done' || x.result) : left;
-  const moved = marginDone(draft, m, p),
+  const moved = marginDone(draft, m, p, out),
     title = now.title ?? ofAll ?? moved?.title ?? doneTitle(draft, b, trade, filled, became, clear, r, 'Bought'),
     /** The price that stands now. What was taken away may still be there for a moment, until the exchange is read again. */ set =
       draft.do !== 'protect'
