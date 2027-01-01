@@ -1,0 +1,4 @@
+await t.go('/money');
+await t.snap('money-laptop');
+console.log(await kit.squash(page.locator('main, body').first()));
+console.log(await kit.pressable(page));
