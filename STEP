@@ -1,7 +1,7 @@
 const posts=[]; const on=r=>{ if(r.method()!=='GET' && !/preview|preferences/.test(r.url())) posts.push(new URL(r.url()).pathname.replace('/api/v1/venue/','')); }; page.on('request',on);
 const win=async()=>{const d=page.locator('.summit dialog[open]'); return (await d.count())? (await d.last().innerText()).replace(/\n+/g,' | ').slice(0,600):'(no window)'};
 await page.keyboard.press('Escape'); await page.waitForTimeout(400);
-await page.getByRole('tab',{name:'Market'}).or(page.getByRole('button',{name:'Market',exact:true})).first().click(); await page.waitForTimeout(400);
+await page.evaluate(()=>document.activeElement?.blur()); await page.keyboard.press('b'); await page.waitForTimeout(500);
 await page.locator('.ticket').first().getByText('USDC',{exact:true}).first().click(); await page.waitForTimeout(700);
 print('units: '+(await page.locator('.summit :popover-open, .summit [role=menu], .summit [role=listbox]').allInnerTexts()).join(' / ').replace(/\n+/g,' | ')); await t.snap('units');
 const opt=page.getByRole('option',{name:/loss|risk/i}).or(page.getByRole('menuitem',{name:/loss|risk/i})).or(page.getByRole('menuitemradio',{name:/loss|risk/i}));
