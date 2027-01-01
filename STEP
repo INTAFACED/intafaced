@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","6","Sells 2.5589 ETH, buys back at 1,645.5 for about 100 loss. Clear. But the stop moved from 1,644.3 to 1,645.5 on its own while I looked - is it following the price? Whatever, Review."]);
+await globalThis.nc.do(print, ["press","Review"]);
