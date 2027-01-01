@@ -71,7 +71,7 @@ export function Example({ phone = false }: { phone?: boolean }): JSX.Element {
             toIdeaPage(leave);
           }}
         >
-          Test this idea in the Lab
+          Backtest this idea in the Lab
         </button>
       ) : null}
     </div>

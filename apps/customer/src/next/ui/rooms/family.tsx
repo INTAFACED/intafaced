@@ -1,6 +1,7 @@
 /** What Pay, Card, Get paid and Your AI share, so that the four are one family: a figure, a mark with a letter, a choice, and an answer that is read again and again. */
+import { noBetter, noLess } from '../../base/cents.ts';
 import { useCallback, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import { cmp, round, sub } from '../../base/dec.ts';
+import { cmp, sub } from '../../base/dec.ts';
 import { cash } from '../columns/kit.tsx';
 import type { Dec } from '../../plug.ts';
 import './family.css';
@@ -16,16 +17,14 @@ export const toMinor = (dollars: Dec): string => {
   return BigInt(whole + cents.padEnd(2, '0')).toString();
 };
 /** What somebody can still use, to the cent below: a cent too many would be one that isn't there. */
-export const canUse = (of: Dec | null | undefined): string => (of ? cash(round(of, 2, 'floor')) : '–');
+export const canUse = (of: Dec | null | undefined): string => (of ? cash(noBetter(of)) : '–');
 /** What lies there now, and what stays once this is paid. What is short is told to the cent above. Null: it can't be read, and that is no zero. */
 export function afterSays(has: Dec | null | undefined, takes: Dec): { readonly words: string; readonly short: boolean } {
   if (has === undefined) return { words: 'Reading what is in it', short: false };
   if (has === null) return { words: 'What is in it can’t be read right now', short: false };
   const short = cmp(has, takes) < 0;
   return {
-    words: short
-      ? `${canUse(has)}, ${cash(round(sub(takes, has), 2, 'ceil'))} short`
-      : `${canUse(has)} now, ${canUse(sub(has, takes))} after`,
+    words: short ? `${canUse(has)}, ${cash(noLess(sub(takes, has)))} short` : `${canUse(has)} now, ${canUse(sub(has, takes))} after`,
     short,
   };
 }

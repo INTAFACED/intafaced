@@ -66,7 +66,7 @@ export function useGo(): {
         because(is.refused);
         return null;
       } catch {
-        say('No answer yet. Look here again in a moment.');
+        say('No response yet. Check back in a moment.');
         return null;
       } finally {
         on.current = false;
@@ -87,7 +87,7 @@ export function Copy({ of, words = 'Copy' }: { of: string; words?: string }): JS
             say('Copied');
             setTimeout(() => say(null), 1_800);
           },
-          () => say('Copy it by hand'),
+          () => say('Copy it manually'),
         )
       }
     >
@@ -105,17 +105,17 @@ export function CameRow({ came: c, press }: { came: Came; press?: () => void }):
         <b>{c.from}</b>
         <small>
           {gone
-            ? `${c.for} · given back`
+            ? `${c.for} · refunded`
             : c.back !== '0'
-              ? `${c.for} · ${sum(c.back)} given back`
+              ? `${c.for} · ${sum(c.back)} refunded`
               : c.stray
-                ? `${c.for} · sent without buying`
+                ? `${c.for} · sent without a purchase`
                 : c.for}
         </small>
       </span>
       <span className="much">
         <b className={gone ? 'none' : 'in'}>+{sum(c.amount)}</b>
-        <small>{c.final ? timeOf(c.at) : 'certain soon'}</small>
+        <small>{c.final ? timeOf(c.at) : 'confirming'}</small>
       </span>
     </button>
   );

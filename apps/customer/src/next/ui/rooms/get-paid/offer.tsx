@@ -30,27 +30,27 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
             <h2>{o.title}</h2>
             <Sum>{sum(o.amount)}</Sum>
             <p className="rk-note">
-              {o.every ? `${PER[o.every]} from each member` : 'Once from each'}
+              {o.every ? `${PER[o.every]} per member` : 'One-time payment'}
               {firstFree(o.freeDays)}
             </p>
           </div>
           {o.state === 'ended' ? (
-            <p className="rk-note">This has ended. Its link takes nobody, and nobody is charged for it any more.</p>
+            <p className="rk-note">This link has ended. Nobody can join or pay, and nobody is charged any more.</p>
           ) : (
             <Link url={url} />
           )}
-          {o.state === 'closed' ? <p className="rk-note">Its link takes nobody new. Whoever is a member stays one.</p> : null}
+          {o.state === 'closed' ? <p className="rk-note">Closed to new members. Current members keep their access.</p> : null}
           {open && morning.practice && isExample(o) ? <People offer={o} /> : null}
         </Box>
       </div>
       <div className="gr-col">
         {member ? <Members offer={o} /> : null}
         {came.length > 0 || !member ? (
-          <Box title="What came in since yesterday" className="gr-list">
+          <Box title="Payments since yesterday" className="gr-list">
             {came.length > 0 ? null : o.got === '0' ? (
-              <p className="rk-note">Nobody has paid yet. It stands here seconds after somebody does.</p>
+              <p className="rk-note">No payments yet. New ones appear here within seconds.</p>
             ) : (
-              <p className="rk-note">Nothing since yesterday. {sum(o.got)} came before that.</p>
+              <p className="rk-note">None since yesterday. {sum(o.got)} received before that.</p>
             )}
             {came.map((c) => (
               <CameRow key={c.id} came={c} press={() => to(`paid-${c.code}.${c.id}`)} />
@@ -81,11 +81,11 @@ export function Link({ url }: { url: string }): JSX.Element {
       {rows ? <Square rows={rows} /> : null}
       <div>
         <code>{url.replace(/^https?:\/\//, '')}</code>
-        <p className="rk-note">Send it, put it in your profile, or let somebody scan it. It stays the same.</p>
+        <p className="rk-note">Share it, add it to your profile or let someone scan the code. The link never changes.</p>
         <div className="gr-few">
-          <Copy of={url} words="Copy the link" />
+          <Copy of={url} words="Copy link" />
           <a className="m-copy" href={url} target="_blank" rel="noreferrer">
-            See what they see
+            Open payment page
           </a>
         </div>
       </div>
@@ -97,7 +97,7 @@ type Rows = NonNullable<ReturnType<typeof squareCode>>;
 function Square({ rows }: { rows: Rows }): JSX.Element {
   const size = rows.length + 4;
   return (
-    <svg className="gr-code" viewBox={`0 0 ${size} ${size}`} role="img" aria-label="The link as a code to scan" shapeRendering="crispEdges">
+    <svg className="gr-code" viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Payment link as a QR code" shapeRendering="crispEdges">
       <path d={rows.map((row, y) => Array.from(row, (dark, x) => (dark ? `M${x + 2} ${y + 2}h1v1h-1z` : '')).join('')).join('')} />
     </svg>
   );
@@ -110,9 +110,7 @@ function People({ offer }: { offer: Offer }): JSX.Element {
   return (
     <div className="gr-try">
       <p className="rk-note">
-        {came === null
-          ? 'Made-up people buy it, get into the group and stand in your list.'
-          : `${came} made-up people are on their way. Watch them arrive.`}
+        {came === null ? 'Made-up people buy it, join the group and appear in your list.' : `${came} made-up people are joining.`}
       </p>
       <button
         type="button"
@@ -120,7 +118,7 @@ function People({ offer }: { offer: Offer }): JSX.Element {
         disabled={busy}
         onClick={() => void run(() => engine.practice.people(offer.id)).then((n) => n !== null && say(n))}
       >
-        {busy ? 'One moment' : 'Let them in'}
+        {busy ? 'One moment' : 'Add made-up people'}
       </button>
       <No words={no} />
     </div>
@@ -138,9 +136,9 @@ function Members({ offer }: { offer: Offer }): JSX.Element {
       more={all && all.length > 0 ? String(all.filter((m) => m.state !== 'over').length) : undefined}
       className="gr-list"
     >
-      {all === null ? <p className="rk-note">{now.is === 'unknown' ? now.why : 'Reading who is in'}</p> : null}
+      {all === null ? <p className="rk-note">{now.is === 'unknown' ? now.why : 'Loading members'}</p> : null}
       {all?.length === 0 ? (
-        <p className="rk-note">Nobody yet. Whoever pays by your link stands here, with the day they have paid until.</p>
+        <p className="rk-note">No members yet. Everyone who pays by your link appears here with their paid-until date.</p>
       ) : null}
       {all?.map((m) => {
         const over = m.state === 'over';
@@ -152,7 +150,7 @@ function Members({ offer }: { offer: Offer }): JSX.Element {
               <small>{memberSays(m, offer.every)}</small>
             </span>
             {m.invite !== null ? (
-              <Copy of={engine.urlOf(offer.code, m.invite)} words="Their link" />
+              <Copy of={engine.urlOf(offer.code, m.invite)} words="Copy invite link" />
             ) : m.brought && !over && sure !== m.id && !m.payments.some((p) => p.state === 'arrived' || p.state === 'paid') ? (
               <button type="button" className="m-copy" disabled={busy} onClick={() => ask(m.id)}>
                 Not them?
@@ -161,10 +159,10 @@ function Members({ offer }: { offer: Offer }): JSX.Element {
             {sure === m.id ? (
               <span className="gr-sure">
                 <small>
-                  Somebody else signed with the link of {m.name}? A new link puts them out, and {m.name} comes by it.
+                  Did someone else join with {m.name}’s link? A new link removes them, and {m.name} can join with it.
                 </small>
                 <button type="button" className="press quiet" onClick={() => ask(null)}>
-                  Leave it
+                  Cancel
                 </button>
                 <button
                   type="button"
@@ -209,13 +207,13 @@ function TheGroup({ offer, groups, chats, practice }: GroupProps): JSX.Element {
       </Box>
     );
   return (
-    <Box title="The group it opens">
+    <Box title="Group access">
       <div className="gr-in">
         {group === null ? (
           <>
             <p className="rk-note">
-              Our bot lets whoever paid into your Telegram group or your Discord server, and shuts it to them when their time is over.
-              Nobody is charged before they are in.
+              Our bot adds paying members to your Telegram group or Discord server and removes them when their membership ends. Nobody is
+              charged before they’ve joined.
             </p>
             {ready.map((g) => (
               <button
@@ -230,7 +228,7 @@ function TheGroup({ offer, groups, chats, practice }: GroupProps): JSX.Element {
             ))}
             {chats.map((c) => (
               <button key={c} type="button" className="press quiet" disabled={busy} onClick={() => void connect(c)}>
-                {busy ? 'One moment' : ready.length > 0 ? `Another one in ${CHAT[c]}` : `Connect ${CHAT[c]}`}
+                {busy ? 'One moment' : ready.length > 0 ? `Connect another ${CHAT[c]} group` : `Connect ${CHAT[c]}`}
               </button>
             ))}
           </>
@@ -242,13 +240,13 @@ function TheGroup({ offer, groups, chats, practice }: GroupProps): JSX.Element {
             <p className={group.state === 'trouble' ? 'rk-warn' : 'rk-note'}>
               {group.state === 'ready'
                 ? group.chat === 'discord'
-                  ? 'Our bot is in and keeps the door. Whoever pays gets the role Members, which opens the room #members. Let it open any other room you like.'
-                  : 'Our bot is in and keeps the door.'
+                  ? 'Our bot is connected. Paying members get the role Members, which opens the channel #members. You can give the role access to other channels.'
+                  : 'Our bot is connected and manages access.'
                 : group.state === 'trouble'
-                  ? `${group.says ?? 'Our bot can’t work there.'} Nobody is charged meanwhile.`
+                  ? `${group.says ?? 'Our bot isn’t working there.'} Nobody is charged meanwhile.`
                   : group.chat === 'discord'
-                    ? 'One step left: add our bot to your server. It makes a role and a room for your members.'
-                    : 'One step left: add our bot to your group, and allow it to invite and remove people.'}
+                    ? 'One step left: add our bot to your server. It creates a role and a channel for your members.'
+                    : 'One step left: add our bot to your group and allow it to invite and remove members.'}
             </p>
             {group.door !== null ? (
               <button
@@ -256,7 +254,7 @@ function TheGroup({ offer, groups, chats, practice }: GroupProps): JSX.Element {
                 className="press"
                 onClick={() => (practice ? enter(group.door) : window.open(group.door!, '_blank', 'noopener'))}
               >
-                Add the bot
+                Add bot
               </button>
             ) : null}
           </>
@@ -288,20 +286,20 @@ function Bring({ offer }: { offer: Offer }): JSX.Element {
     { people, bad } = broughtBy(text);
   if (!on)
     return (
-      <Box title="Members you have already">
+      <Box title="Existing members">
         <div className="gr-in">
           <p className="rk-note">
-            Bring them along. Each gets a link of their own. Once they have signed they are in until the day they paid you for, and pay here
-            from then on.
+            Each member gets a personal link. Once they authorize payments, they keep access until the date they’ve paid you for, and pay
+            here from then on.
           </p>
           <button type="button" className="press quiet" onClick={() => open(true)}>
-            Bring them
+            Import members
           </button>
         </div>
       </Box>
     );
   return (
-    <Box title="Members you have already">
+    <Box title="Existing members">
       <form
         className="gr-in"
         onSubmit={(e) => {
@@ -313,20 +311,20 @@ function Bring({ offer }: { offer: Offer }): JSX.Element {
           rows={5}
           value={text}
           placeholder={'@tom 2027-01-31\n@ana 2027-02-14'}
-          aria-label="One a line: a name, and paid until when"
+          aria-label="One per line: name and paid-until date"
           onChange={(e) => type(e.target.value)}
         />
         <p className={bad === null ? 'rk-note' : 'rk-warn'}>
           {bad !== null
-            ? `This line has no day in it: “${bad.slice(0, 40)}”`
-            : 'One a line: the name, and the day until which they have paid you. Each gets a link of their own.'}
+            ? `No valid date in this line: “${bad.slice(0, 40)}”`
+            : 'One per line: name and paid-until date. Each member gets a personal link.'}
         </p>
         <div className="gr-does">
           <button type="button" className="press quiet" onClick={() => open(false)}>
             Cancel
           </button>
           <button type="submit" className="press" disabled={busy || bad !== null || people.length === 0}>
-            {busy ? 'One moment' : people.length === 1 ? 'Bring 1 member' : `Bring ${people.length} members`}
+            {busy ? 'One moment' : people.length === 1 ? 'Import 1 member' : `Import ${people.length} members`}
           </button>
         </div>
         <No words={no} />
@@ -347,13 +345,13 @@ function Change({ offer: o }: { offer: Offer }): JSX.Element {
       </button>
     );
   return (
-    <Box title="Change it" more={`Made ${when(o.createdAt)}`}>
+    <Box title="Manage link" more={`Created ${when(o.createdAt)}`}>
       <div className="gr-in">
         {does === null ? (
           <div className="gr-few">
             {o.kind === 'invoice' || o.kind === 'sale' ? null : (
               <button type="button" className="m-copy" onClick={() => (type(o.amount), begin('price'))}>
-                Another price
+                Change price
               </button>
             )}
             {member ? (
@@ -363,11 +361,11 @@ function Change({ offer: o }: { offer: Offer }): JSX.Element {
                 disabled={busy}
                 onClick={() => void run(() => engine.change(o.id, { state: o.state === 'open' ? 'closed' : 'open' }))}
               >
-                {o.state === 'open' ? 'Take nobody new' : 'Take new members again'}
+                {o.state === 'open' ? 'Stop new members' : 'Accept new members'}
               </button>
             ) : null}
             <button type="button" className="m-copy" onClick={() => begin('end')}>
-              End it
+              End link
             </button>
           </div>
         ) : does === 'price' ? (
@@ -379,17 +377,17 @@ function Change({ offer: o }: { offer: Offer }): JSX.Element {
           >
             <label className="rk-field">
               <span>$</span>
-              <input value={price} inputMode="decimal" aria-label="The new price" onChange={(e) => type(e.target.value.trim())} />
+              <input value={price} inputMode="decimal" aria-label="New price" onChange={(e) => type(e.target.value.trim())} />
             </label>
             <p className="rk-note">
               {member
-                ? 'A lower price reaches everybody, and members are asked to sign it. A higher one holds only for whoever joins from now on.'
-                : 'It holds for whoever pays from now on.'}
+                ? 'A lower price applies to everyone, and members are asked to authorize it. A higher price applies only to new members.'
+                : 'Applies to payments from now on.'}
             </p>
             <div className="gr-does">
               {leave('Cancel')}
               <button type="submit" className="press" disabled={busy || amount === null}>
-                {busy ? 'One moment' : 'Change the price'}
+                {busy ? 'One moment' : 'Save price'}
               </button>
             </div>
           </form>
@@ -397,18 +395,18 @@ function Change({ offer: o }: { offer: Offer }): JSX.Element {
           <>
             <p className="rk-note">
               {member
-                ? 'Nobody is charged any more, and each stays in until the day they have paid for. This can’t be undone.'
-                : 'Its link takes nobody any more. This can’t be undone.'}
+                ? 'Nobody is charged any more, and members keep access until their paid-until date. This can’t be undone.'
+                : 'The link stops accepting payments. This can’t be undone.'}
             </p>
             <div className="gr-does">
-              {leave('Keep it')}
+              {leave('Keep link')}
               <button
                 type="button"
                 className="press"
                 disabled={busy}
                 onClick={() => void run(() => engine.change(o.id, { state: 'ended' }))}
               >
-                {busy ? 'One moment' : 'End it'}
+                {busy ? 'One moment' : 'End link'}
               </button>
             </div>
           </>

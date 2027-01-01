@@ -63,11 +63,11 @@ export function ChatWindow({
     asking = chat?.people.filter((p) => p.is === 'asking') ?? [],
     lastLink = chat?.said.findLastIndex((s) => LINK.test(s.words)) ?? -1;
   return (
-    <div className="gp-chat" role="dialog" aria-label={chat?.title ?? 'The chat'}>
+    <div className="gp-chat" role="dialog" aria-label={chat?.title ?? 'Chat'}>
       <header>
         <div>
-          <b>{chat?.title ?? 'Opening the chat'}</b>
-          <small>{chat ? (inside.length > 0 ? `${inside.length} in here` : 'Your chat with the group’s bot') : ' '}</small>
+          <b>{chat?.title ?? 'Opening chat'}</b>
+          <small>{chat ? (inside.length > 0 ? `${inside.length} in this chat` : 'Chat with the group’s bot') : ' '}</small>
         </div>
         <button type="button" className="press quiet" onClick={close}>
           Back
@@ -80,7 +80,7 @@ export function ChatWindow({
             {s.words
               .split('\n')
               .map((line) =>
-                LINK.test(line) ? <span key={line}>{line.replace(LINK, 'the door below')}</span> : <span key={line}>{line}</span>,
+                LINK.test(line) ? <span key={line}>{line.replace(LINK, 'the button below')}</span> : <span key={line}>{line}</span>,
               )}
           </p>
         ))}
@@ -102,7 +102,7 @@ export function ChatWindow({
           {[...inside, ...asking].map((p, i) => (
             <li key={`${p.name} ${i}`} data-me={p.me || undefined}>
               <b>{p.me ? 'You' : p.name}</b>
-              <small>{p.is === 'asking' ? 'asks to come in' : p.is === 'doorman' ? 'bot' : p.is}</small>
+              <small>{p.is === 'asking' ? 'requested to join' : p.is === 'doorman' ? 'bot' : p.is}</small>
             </li>
           ))}
         </ul>
@@ -110,7 +110,7 @@ export function ChatWindow({
       <footer>
         {me === 'member' ? (
           <button type="button" className="press quiet" disabled={busy} onClick={press('leave')}>
-            {inDiscord ? 'Leave the server' : 'Leave the group'}
+            {inDiscord ? 'Leave server' : 'Leave group'}
           </button>
         ) : runs ? (
           <>
@@ -120,7 +120,7 @@ export function ChatWindow({
               disabled={busy}
               onClick={press(!away ? 'remove_doorman' : inDiscord ? 'open' : 'let_doorman_back')}
             >
-              {away ? 'Let the bot back in' : 'Take the bot out'}
+              {away ? 'Add bot again' : 'Remove bot'}
             </button>
             <button
               type="button"
@@ -129,19 +129,19 @@ export function ChatWindow({
               aria-pressed={chat?.faults.lost}
               onClick={press(chat?.faults.lost ? 'well' : 'lost')}
             >
-              {chat?.faults.lost ? 'Mend the line' : 'Cut the line'}
+              {chat?.faults.lost ? 'Reconnect chat' : 'Disconnect chat'}
             </button>
           </>
         ) : inDiscord ? (
           <button type="button" className="press" disabled={busy} onClick={press('open')}>
-            Say yes in Discord
+            Authorize in Discord
           </button>
         ) : lastLink >= 0 ? (
           <button type="button" className="press" disabled={busy || me === 'asking'} onClick={press('join')}>
-            {me === 'asking' ? 'You asked. The bot opens' : 'Ask to join'}
+            {me === 'asking' ? 'Request sent' : 'Request to join'}
           </button>
         ) : null}
-        <small>This chat is made up, so you can walk through the door right here.</small>
+        <small>This chat is simulated. You can join right here.</small>
       </footer>
     </div>
   );

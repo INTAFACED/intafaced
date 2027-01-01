@@ -15,7 +15,7 @@ export type ToSomebody = Extract<MoneyDraft, { do: 'send' }>;
 /** "0x12ab…ef01". */
 export const short = (address: string): string => `${address.slice(0, 6)}…${address.slice(-4)}`;
 
-/** What Spending knows a move by. It is made of the review that was confirmed, so the same review can only ever be the same move. */
+/** What Spending knows a move by, and People pay a payment that it hands in. It is made of the review that was confirmed, so the same review can only ever be the same move. */
 export function moveIdOf(owner: string, id: string): string {
   const hex = keccak256Text(`spending-out:${owner.toLowerCase()}:${id}`);
   return [hex.slice(0, 8), hex.slice(8, 12), `4${hex.slice(13, 16)}`, `8${hex.slice(17, 20)}`, hex.slice(20, 32)].join('-');

@@ -98,7 +98,7 @@ export function Plate({
     url = cut && cut !== broken ? cut : null,
     cold = card ? card.status !== 'active' : false,
     light = useLight(el, cold),
-    state = card?.status === 'frozen' ? 'Frozen' : card?.status === 'closed' ? 'Closed' : card?.status === 'inactive' ? 'Not active' : null;
+    state = card?.status === 'frozen' ? 'Frozen' : card?.status === 'closed' ? 'Closed' : card?.status === 'inactive' ? 'Inactive' : null;
   return (
     <div
       ref={el}

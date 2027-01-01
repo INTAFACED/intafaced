@@ -51,7 +51,7 @@ export function YourAIPhone(props: ScreenProps<Connector>): JSX.Element {
       <Pane className="ai-main" label="Your AI">
         <Outside door={props.door} phone />
       </Pane>
-      <Part name="What you could ask it">
+      <Part name="Example prompts">
         <Example phone />
       </Part>
       <Part name="How it works">
@@ -72,7 +72,7 @@ function Yours({ plug, engine, at, to }: ScreenProps<Connector>): JSX.Element {
       <div className="aip">
         <Pane className="ai-main" label="Your AI">
           <Accounts room={room} />
-          <h2 className="ai-says">{at === NEW ? 'Connect another one' : 'Let your AI find the idea. You decide if it trades.'}</h2>
+          <h2 className="ai-says">{at === NEW ? 'Connect another assistant' : 'Review AI strategies before trading.'}</h2>
           {words || !inbox ? (
             <p className="rk-note" role="status">
               {words}
@@ -86,7 +86,7 @@ function Yours({ plug, engine, at, to }: ScreenProps<Connector>): JSX.Element {
             <Others room={room} to={to} />
           </Part>
         ) : null}
-        <Part name="What you could ask it">
+        <Part name="Example prompts">
           <Example phone />
         </Part>
         {at === NEW ? null : (
@@ -117,7 +117,7 @@ function Job({
     { idea, limits, payment, asks, shut, again, refused: turnedDown } = whatOf(room, job, tests.first);
   return (
     <div className="aip">
-      <Pane className="ai-main" label="Its idea">
+      <Pane className="ai-main" label="Proposed strategy">
         <Unwanted job={job} refused={refused} now={room.now} />
         <Accounts room={room} />
         {lab ? <Runs room={room} job={job} lab={lab} phone /> : null}
@@ -131,12 +131,12 @@ function Job({
         )}
       </Pane>
       {room.entry ? (
-        <Part name={room.entry.state === 'over' ? 'What it was allowed to lose' : 'What it may lose'}>
+        <Part name={room.entry.state === 'over' ? 'Previous loss limits' : 'Loss limits'}>
           <Limits run={room.entry} />
         </Part>
       ) : null}
       {idea && limits && asks && lab && alone ? (
-        <Part name="It asks to trade by itself">
+        <Part name="Automated trading request">
           <AsksToRun
             {...{ job, inbox, lab, alone, idea, limits, again, hold }}
             refused={turnedDown}
@@ -147,22 +147,22 @@ function Job({
         </Part>
       ) : null}
       {idea && limits && shut ? (
-        <Part name="It asks to trade by itself">
+        <Part name="Automated trading request">
           <CantStart idea={idea} limits={limits} unread={room.canStart} />
         </Part>
       ) : null}
       {payment ? (
-        <Part name="It asks you to pay">
+        <Part name="Payment request">
           <AsksToPay job={job} engine={engine} inbox={inbox} of={payment} />
         </Part>
       ) : null}
-      <Part name="What it may do">
+      <Part name="Permissions">
         <May inbox={inbox} job={job} room={room} />
       </Part>
-      <Part name={othersOf(room).length ? 'Your others' : 'Another one'}>
+      <Part name={othersOf(room).length ? 'Other requests' : 'Another assistant'}>
         <Others room={room} to={to} />
         <button type="button" className="press quiet" onClick={() => to(NEW)}>
-          Connect another one
+          Connect another assistant
         </button>
       </Part>
     </div>

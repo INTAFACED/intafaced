@@ -3170,16 +3170,6 @@ body {
     flex: 1;
     text-align: center;
   }
-  & .c-tell {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 44px;
-    margin-left: 8px;
-    border-radius: var(--r);
-    color: var(--w2);
-    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.2);
-  }
 }
 .ph .cells {
   display: grid;
