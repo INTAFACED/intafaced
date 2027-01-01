@@ -82,14 +82,11 @@ export class PeoplePay implements Part {
   readonly repeats: Repeat[] = [];
   readonly links: LinkOrder[] = [];
   private count = 0;
-  /** There is one copy of the service, so the book knows whatever it handed in. */
-  private readonly seesAll: boolean;
 
   constructor(
     private readonly parts: Town,
     stations: readonly Station[],
   ) {
-    this.seesAll = stations.length === 1;
     const { book, people, services } = parts;
     if (services.has('svc-money')) book.asksFirst.add(PART);
     else book.soon = -1n;
@@ -126,8 +123,8 @@ export class PeoplePay implements Part {
     for (const d of book.deals) {
       if (d.part !== PART || d.who !== who || book.everUsed(d)) continue;
       const isDue = d.validAfter + 60n < now;
-      // With two copies of the service nobody writes down here what each of them hands in.
-      const mayBeOut = this.handed.has(d) || (!this.seesAll && d.validAfter <= now + 60n);
+      // It writes down that it hands one in before it does. If it loses its power right then, nobody can know any more whether it did.
+      const mayBeOut = this.handed.has(d) || (d.signed && d.validAfter <= now + 60n);
       if (mayBeOut) this.wentBefore.add(d);
       if (!is && mayBeOut && this.handed.has(d) && d.kind !== 'link' && !d.stopping) this.leftAlone.add(d);
       if (!d.yes) continue;
@@ -138,7 +135,9 @@ export class PeoplePay implements Part {
   }
   private readonly handed = new Set<Deal>();
   private readonly mustWait = new Set<Deal>();
-  /** Handed in before a freeze or while one began. It can still arrive until its time is over, and nobody has to hand it in again. */
+  /** Of these the page itself said that they had left before the freeze. */
+  private readonly saidLeft = new Set<Deal>();
+  /** Handed in before a freeze or while one began, as far as anybody can know. It can still arrive until its time is over, and nobody has to hand it in again. */
   private readonly wentBefore = new Set<Deal>();
   /** Those of them that we don't send again by ourselves, once they are back. */
   private readonly leftAlone = new Set<Deal>();
@@ -770,7 +769,9 @@ export class PeoplePay implements Part {
   // ------------------------------------------------------------------ the end of the day
 
   endedBy(deal: Deal): string | undefined {
-    return this.wentBefore.has(deal) ? 'it had left before a freeze, and nobody sends it again' : undefined;
+    return this.wentBefore.has(deal) && (this.handed.has(deal) || this.saidLeft.has(deal))
+      ? 'it had left before a freeze, and nobody sends it again'
+      : undefined;
   }
   /** It had left before a freeze, so only its time ends it. */
   private isLeft(one: call.Payment | call.Link): boolean {
@@ -779,7 +780,9 @@ export class PeoplePay implements Part {
       'code' in one
         ? this.links.find((x) => x.code === one.code)?.deal
         : (this.pays.find((x) => x.payId === one.id)?.deal ?? this.repeats.find((r) => r.deals.has(one.id))?.deals.get(one.id));
-    return deal !== undefined && this.wentBefore.has(deal);
+    if (deal === undefined || !this.wentBefore.has(deal)) return false;
+    this.saidLeft.add(deal);
+    return true;
   }
 
   /** What isn't settled although nothing goes wrong any more. */
