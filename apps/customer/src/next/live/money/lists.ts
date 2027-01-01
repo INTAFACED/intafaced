@@ -37,7 +37,7 @@ import { savingsAt } from './savings';
 import type { Arrival } from './once';
 import { createTold } from './told';
 import type { Names } from './names';
-import { credits, depositRoute, intoSpending, mine, spending, takenName } from './reads';
+import { credits, depositRoute, intoSpending, mine, spendingKept, takenName } from './reads';
 
 const BEGINNING = new Date(0).toISOString();
 /** Years of trades are many pages, so the whole list is read again seldom. The last week of it comes in by a read of its own. */
@@ -314,8 +314,8 @@ const paidFrom = (get: Get): Answer<Spent> => {
 export const passing: Store<Answer<readonly Moved[]>> = derive((get) => {
   const { address } = get(owner);
   const none = { value: null, at: Date.now() };
-  const [own, till, filled] = spending(get) === null ? [none, none, none] : [ownMoves(get), intoSpending(get), credits(get)];
-  const spent: Answer<Spent | null> = spending(get) === null ? none : paidFrom(get);
+  const [own, till, filled] = spendingKept(get) === null ? [none, none, none] : [ownMoves(get), intoSpending(get), credits(get)];
+  const spent: Answer<Spent | null> = spendingKept(get) === null ? none : paidFrom(get);
   const called = names(get);
   return all(
     [account.arrivals(get), account.deposits(get), account.withdrawals(get), departed(get), own, till, filled, spent],
@@ -442,7 +442,7 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
   const passed = wallets.flatMap(
     ({ name, chainId, now }) => take(now, 'wallet', `Your wallet transfers on ${name} couldn’t be read`, { chainId }) ?? [],
   );
-  const bank = spending(get) !== null;
+  const bank = spendingKept(get) !== null;
   // without it a payment into Spending would read as money sent to a stranger
   const into = bank ? take(intoSpending(get), 'spending', 'The deposit address of Spending couldn’t be read') : null;
   const filled = bank ? credits(get) : null;
@@ -521,7 +521,7 @@ export const listed: Store<Answer<Listed>> = derive((get) => listing(get, asIs))
  * an empty one can mean that nothing left or that nobody knows. A last good answer whose newest read failed doesn't count: money may have left since.
  */
 export const leftRead: Store<boolean> = derive((get) => {
-  const reads: Answer<unknown>[] = [account.withdrawals(get), departed(get), ...(spending(get) === null ? [] : [intoSpending(get)])];
+  const reads: Answer<unknown>[] = [account.withdrawals(get), departed(get), ...(spendingKept(get) === null ? [] : [intoSpending(get)])];
   return has(get(listed)) && reads.every((one) => has(one) && one.late !== true);
 });
 /** The same with what `recall` still knows of a list: only for what is drawn. Money is never counted from it. */

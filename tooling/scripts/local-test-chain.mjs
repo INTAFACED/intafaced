@@ -6,6 +6,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CHAIN_KEEP_BUDGET_MS, chainKeptPath, keepChainEvery } from './local-test-chain-kept.mjs';
+import { OtherTerms, sendOnce } from './local-test-chain-once.mjs';
 import { CHAIN_HOST, CHAIN_PORTS, GATE_URL, TEST_CHAIN_ID, chainRecordPath } from './local-test-facts.mjs';
 
 const HOST = CHAIN_HOST;
@@ -430,12 +431,13 @@ async function payinDeliver(req, res) {
     const terms = `${call.to.toLowerCase()}|${call.asset}|${units}`;
     const prior = payinSent.get(call.key);
     if (prior && prior.terms !== terms) return answer(409, { error: 'payin.key_conflict: this key was sent with other terms' });
-    const sending = prior ?? { terms, hash: send(token, call.to, units) };
+    const sending = prior ?? { terms, hash: sendOnce({ ask: anvilRpc, mined: sendMined, token, to: call.to, units, key: call.key }) };
     if (!prior) payinSent.set(call.key, sending);
     try {
       return answer(200, { hash: await sending.hash });
     } catch (err) {
       if (payinSent.get(call.key) === sending) payinSent.delete(call.key);
+      if (err instanceof OtherTerms) return answer(409, { error: `payin.key_conflict: ${err.message}` });
       return answer(502, { error: `payin.send_failed: ${err.message}` });
     }
   }

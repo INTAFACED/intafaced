@@ -23,6 +23,8 @@ pub struct Wiring {
     pub deliver: Option<Box<dyn Delivery>>,
     pub sanctions: Option<String>,
     pub deposits: Option<Box<dyn DepositReader>>,
+    /// People's dollars lie in their own wallet. Spending takes nothing in by itself any more, and is gone once it is empty.
+    pub at_home: bool,
 }
 
 impl Wiring {
@@ -216,6 +218,42 @@ pub struct ToWallet<'a> {
 }
 
 pub fn to_wallet(d: &Deps<'_>, user_id: &str, input: &ToWallet<'_>) -> Result<Json, Refusal> {
+    sent(d, user_id, input, true)
+}
+
+/// What lies free in Spending goes to the person's own wallet, asked for by the stack's own tool and by nobody else. Only play money is there:
+/// the TEST partner runs on a dev or test stack alone. The wallet is the one the stack's wallet service keeps for this person, so it signs nothing.
+/// Everything else is a withdrawal like any other: one name, one amount, one address, sent once, and listed.
+pub fn home(d: &Deps<'_>, user_id: &str, request: &Json) -> Result<Json, Refusal> {
+    if !d.w.own_moves.at_home {
+        return Err(refuse(
+            "bank.own_move_rail_unset",
+            "Here money stays in Spending. Nothing was sent.",
+        ));
+    }
+    let said = |key: &str| match request.get(key) {
+        Some(Json::String(s)) => Ok(s.as_str()),
+        _ => Err(refuse(
+            "bank.validation_failed",
+            "A move home names its id, wallet and amount.",
+        )),
+    };
+    sent(
+        d,
+        user_id,
+        &ToWallet {
+            direction: Direction::Out,
+            move_id: said("moveId")?,
+            asset_id: crate::partner::pay_in::ASSET,
+            amount: said("amount")?,
+            wallet: said("wallet")?,
+            wallet_signature: "",
+        },
+        false,
+    )
+}
+
+fn sent(d: &Deps<'_>, user_id: &str, input: &ToWallet<'_>, signed: bool) -> Result<Json, Refusal> {
     let amount = parse_amount(input.amount).map_err(Refusal::Other)?;
     if amount <= Amount::ZERO {
         return Err(refuse(
@@ -239,8 +277,9 @@ pub fn to_wallet(d: &Deps<'_>, user_id: &str, input: &ToWallet<'_>) -> Result<Js
         asset_id,
         &format_amount(amount),
     );
-    if wallet::recover_personal_sign_address(&message, input.wallet_signature).as_deref()
-        != Some(wallet.as_str())
+    if signed
+        && wallet::recover_personal_sign_address(&message, input.wallet_signature).as_deref()
+            != Some(wallet.as_str())
     {
         return Err(refuse(
             "bank.wallet_delivery_unproven",

@@ -531,6 +531,8 @@ export const PARTS = Object.freeze([
   { name: 'payday', is: 'Friday payday and dated bills', service: 'svc-bank', switch: 'LOCAL_STACK_WEEKLY_PAYDAY' },
   // One press brings the payday into the person's own wallet. Switched off, it goes to Spending as before (project-state#6140).
   { name: 'payday-wallet', is: 'Payday into the own wallet', service: 'svc-bank', switch: 'LOCAL_STACK_PAYDAY_TO_WALLET' },
+  // A person's dollars lie in their own wallet: the first ones come there, and Spending is gone once it is empty. Needs the payday above (project-state#6140).
+  { name: 'dollars-at-home', is: 'Dollars in the own wallet', service: 'svc-bank', switch: 'LOCAL_STACK_DOLLARS_AT_HOME' },
   { name: 'monthly-bills', is: 'Monthly bills', service: 'svc-bank', switch: 'LOCAL_STACK_MONTHLY_BILLS' },
   {
     name: 'borrowing',

@@ -372,7 +372,21 @@ function beforeFirst(get: Get): Answer<Spending> | null {
   if (!has(now)) return now.missing === 'loading' ? LOADING : null;
   return 'unset' in now.value.payIn ? null : { ...now, value: { label: 'Partner bank', coins: [], leaves: [], aside: [] } };
 }
+/**
+ * Spending as a place. Where people's dollars lie in their own wallet it takes nothing in, so it is there only as long as something lies in it: nobody new
+ * ever has one, and whoever had one has it until it is empty. What it did before stays readable, which is what `spendingKept` is for.
+ */
 export function spending(get: Get): Answer<Spending> | null {
+  const now = spendingKept(get);
+  if (now === null || !has(now)) return now;
+  const { coins, aside = [] } = now.value;
+  if ([...coins, ...aside.map(({ coin }) => coin)].some(({ amount }) => /[1-9]/.test(amount))) return now;
+  const says = summary(get);
+  if (!has(says)) return says.missing === 'loading' ? LOADING : now;
+  return says.value.dollarsIn === 'wallet' && !says.value.credits.some(({ status }) => status === 'pending') ? null : now;
+}
+/** The account at the payment partner, also where it is empty and no place any more: its lists still tell of what was paid from it. */
+export function spendingKept(get: Get): Answer<Spending> | null {
   const now = spaces(get);
   if (!has(now)) return now;
   if (now.value === null) return null;
@@ -428,6 +442,11 @@ const intoOf = ({ payIn, partnerFee }: Summary): Into | null =>
         blocks: payIn.confirmations,
         fee: partnerFee,
       };
+/** Dollars lie in the own wallet here, so nothing is offered to go into Spending. */
+export function staysHome(get: Get): boolean {
+  const now = summary(get);
+  return has(now) && now.value.dollarsIn === 'wallet';
+}
 /** Where a payment into Spending arrives, or null while it takes none in. */
 export function intoSpending(get: Get): Answer<Into | null> {
   const now = summary(get);
