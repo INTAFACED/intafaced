@@ -161,6 +161,8 @@ const shown = (typed: string): string => {
 
 /** It asks how to do a thing that can be shown. Then the thing answers, and never a sentence about it. */
 export const asksHow = (typed: string): boolean => shown(typed) !== typed;
+/** It asks how to do something, whether or not that can be shown in its place. */
+export const asksToDo = (typed: string): boolean => HOW.test(lowered(typed));
 
 /** The question as the answers know it, or the line as it was typed. */
 export function inOurWords(words: string): string {
