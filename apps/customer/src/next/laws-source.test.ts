@@ -414,6 +414,7 @@ live/account.ts
   =markIn → value.mark | value
   =orNull → value
   =orders → value
+  =ours → value
   =own → free
   =ownListing → value
   =positions → value | profit ×2
@@ -5147,7 +5148,7 @@ ui/columns/can.ts
   =payers → to | most ×3 | from
   =placesOf → from ×2 | to
   =placesWith → amount
-  =sells → amount
+  =sells → amount | money.sale
   =sendable → to
   =stay → amount
   =ways → off.closed
@@ -6048,6 +6049,7 @@ ui/desk/PriceFrom.tsx
   stop # → stop
   target # → target
 ui/desk/Review.tsx
+   goes to the exchange. The one on our server stays as it is. → trigger ×3
    still waits. The rest is still open. Remainder unconfirmed. → preview.effect
   , that loses about #, before fees. Sign in to → risk
   . Filled:# → filled
@@ -6059,7 +6061,7 @@ ui/desk/Review.tsx
   .result → result
   .size → size
   .stands → stop ×2 | trigger ×3
-  .stop → price ×2 | stop ×2
+  .stop → price ×2 | stop ×2 | trigger
   .until → min#0:until
   =accountUnread → value
   =adds → ownIfStop
@@ -6251,8 +6253,8 @@ ui/desk/Review.tsx
   …again → stop
   …close closes to check No open positions or orders position r → earned
   …days → after
-  …may not hold → trigger
   …of → covers
+  …on our server may not hold → trigger
   …uncovered → uncovered
   …· Active → trigger ×2
   …→ → None at size → None at size → pct·0 | share | mul·floor | mul#0:most | mul#1:share | most
@@ -7308,11 +7310,11 @@ ui/desk/parts/Ledger.tsx
   Move stop → pnl
   None at size Unknown → room ×2 | pct·1
   None at size Unknown ⚠ → margin
+  Server Unsure trails ## Late / None → against
+  Server Unsure → trigger
   Stop entry · Waiting → size
   Unknown → size
   Unrealized PnL Close all → waits
-  Unsure trails ## Late / None → against
-  Unsure → trigger
   aria-label=Select → trigger | price
   marketsComing() → add#0:id
   of# → size
@@ -7932,18 +7934,19 @@ ui/desk/parts/tape-from.ts
 ui/desk/protection.ts
   .full → size
   .less → sub#0:was | sub#1:result ×3 | sub#0:previous | sub#0:makes
-  .status → sub#0:size ×2 | sub#1:size ×2
+  .status → sub#0:size ×2 | sub#1:size ×2 | size | plain#0:trigger
   .trigger → trigger ×4
   .uncovered → size | sub#0:size | sub#1:covers
-  =active → trigger | near
+  =active → near
   =allAt → add#0:trigger ×2 | add#0:covers | size
   =covers → add#0:covers
+  =inTime → trigger
   =lost → mul·half-up | sub#0:stop | sub#1:price | sub#0:price | sub#1:stop
   =near → room ×2
-  =previous → stop.result | stop
   =sum → add#0:sum | add#1:lost
   =trigger → trigger ×2
-  =was → stop.result | stop
+  lessAtStop() besideReview#1 → stop.result | stop
+  lessAtStop() → ifStop
   movable() → trigger | stop.trigger | stop
   of # → size
   sameReduction() cmp#0 → size ×2
@@ -9420,11 +9423,13 @@ ui/glass/stage-forms.tsx
   =onTicket → leverage ×2
   =other → gets | gives
   =partWord → makes
-  =price → price | target
+  =price → price | money.sale | target
+  =s → money.sale
   =safeOn → safeMoney ×2
   =safeOrBillsUnread → safeMoney ×2
   =safeSetting → value ×2
   =safeSettingFeed → safeMoney ×2
+  =sale → money.sale
   =share → sub#0:div·half-up | div#0:price | div#1:mark
   =sizingPx → worst | price ×2
   =standing → size ×2
@@ -10723,6 +10728,8 @@ ui/phone/coin.tsx
   =lo → low24h ×2
   =mine → stop.trigger | stop | size
   =part → size
+  =sellable → money.sale
+  =sells → money.sale
   =wallet → amount
   Close# → amount
   From high → pct·0 | top.below
@@ -10899,7 +10906,7 @@ ui/phone/forms.tsx
   You get about, after fees → arrives.amount | arrives
   You keep → many·8 ×2 | left | have
   You pay at most You get at least → worst ×2
-  Your # until now# Your first target until now Your target un → now
+  Your # ## on our server, stays until now Your first target u → now
   all # → many·8 | size
   all of # can go → all ×2
   answer=<GoBar → earns.amount ×2 | s | t | plain#0:words ×5 | gets ×2 | plain#0:problem | brings | after | arrives ×3 | many·8
@@ -12943,7 +12950,7 @@ ui/you/words.ts
 /** How often each file asks whether something is read, and how often it says that it isn't. */
 const READING = `
 live/access.ts → 14 | 11
-live/account.ts → 34 | 12
+live/account.ts → 39 | 13
 live/act.ts → 5 | 2
 live/alert-refresh.ts → 2 | 0
 live/alerts.feature.ts → 0 | 1
@@ -12985,7 +12992,7 @@ live/lasts.ts → 5 | 0
 live/later.ts → 0 | 1
 live/left-behind.ts → 5 | 3
 live/lines/day.ts → 6 | 3
-live/lines/leave.ts → 30 | 11
+live/lines/leave.ts → 31 | 11
 live/lines/live.ts → 13 | 2
 live/lines/of-now.ts → 3 | 2
 live/lines/safe/adapter.ts → 45 | 26
@@ -13102,7 +13109,7 @@ live/rest/rules.ts → 3 | 6
 live/rest/told.ts → 8 | 17
 live/rewind-belief.ts → 5 | 1
 live/risk/bills.ts → 1 | 0
-live/risk/dangers.ts → 8 | 12
+live/risk/dangers.ts → 14 | 17
 live/risk/draft-impact.ts → 31 | 60
 live/risk/impact-adapter.ts → 16 | 9
 live/risk/index.ts → 21 | 4
@@ -13296,7 +13303,7 @@ ui/desk/parts/ScanMenu.tsx → 0 | 4
 ui/desk/parts/Scanner.tsx → 9 | 17
 ui/desk/parts/Shared.tsx → 11 | 14
 ui/desk/parts/Snapshot.tsx → 0 | 2
-ui/desk/parts/StopKeys.tsx → 2 | 3
+ui/desk/parts/StopKeys.tsx → 2 | 4
 ui/desk/parts/Ticket.tsx → 12 | 3
 ui/desk/parts/Views.tsx → 1 | 1
 ui/desk/parts/flow-tools.ts → 2 | 1

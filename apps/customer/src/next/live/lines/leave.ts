@@ -91,6 +91,8 @@ function fixForPosition(
   worstDay: import('../../plug/lines.ts').WorstDayMove | null,
 ): LinePress {
   if (cover.is === 'fired') return { open: 'desk', market: pos.market };
+  // They chose the price already: what is missing is that the exchange holds it.
+  if (cover.is === 'unsure' && cover.why === 'server') return { do: 'protect', market: pos.market, stop: cover.at, target: 'keep' };
   const walk = val(facts.walk) ?? val(facts.leaving)?.walk ?? null;
   const tested = walk?.is === 'not yet' && walk.fix && 'market' in walk.fix && walk.fix.market === pos.market ? walk.fix : null;
   const jointStop = walk?.stops?.[pos.market] ?? facts.stops?.[pos.market] ?? walk?.named?.[pos.market] ?? null;
@@ -274,7 +276,7 @@ function positionCandidate(
     bareSize,
     mark: own?.mark ?? pos.mark,
     // It stands, so nobody says that there is none.
-    kind: cover.is === 'unsure' && kindTag === 'no-stop' ? 'unsure-stop' : kindTag,
+    kind: cover.is === 'unsure' && kindTag === 'no-stop' ? (cover.why === 'server' ? 'server-stop' : 'unsure-stop') : kindTag,
     ...(cover.is === 'part' ? { coveredShare: shareCovered(cover, pos.size) } : {}),
     maxLoss,
     worstDay,
