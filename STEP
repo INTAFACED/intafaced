@@ -1,1 +1,1 @@
-return Object.keys(t).join(' ') + ' || ' + (t.who ? Object.keys(t.who).join(' ') : '') + ' ' + (t.tester ? Object.keys(t.tester).join(' ') : '') + ' ' + (t.user ? 'user:' + Object.keys(t.user).join(' ') : '');
+return 'wallet:' + typeof t.wallet + ' user:' + typeof t.user + ' ' + (typeof t.user === 'object' && t.user ? Object.keys(t.user).join(' ') : '') + ' | kit.signUp ' + kit.signUp.toString().slice(0,60).replace(/\n/g,' ') + ' | PW ' + Object.keys(kit.HOST ?? {}).join(' ') + ' ' + typeof kit.field;
