@@ -1,1 +1,6 @@
-return (await page.locator('body').innerText()).slice(0, 2000);
+await t.go('/money');
+await page.getByRole('button', { name: 'Buy' }).first().click();
+await t.draws?.(5);
+await page.waitForTimeout(1500);
+await t.snap('02-buy');
+return (await kit.pressable(page));
