@@ -10,7 +10,7 @@ import { device, recorded } from './embedded-wallet.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
 import { chainRpc, chainUsd, mineBlocks } from './chain-node.mjs';
 import { fundOnTestChain } from './dex.mjs';
-import { emptyIfThere, expectFront, expectSignedIn, fillTicket, openWallet, readyToTrade, review, send, theTrade } from './next-front.mjs';
+import { emptyIfThere, expectFront, expectSignedIn, fillTicket, readyToTrade, review, send, theTrade } from './next-front.mjs';
 import { asHyperliquid, START } from './next-venue.mjs';
 import { testDeposit, testVenueMinuteHasRoom, venueForThisFile, venueRecord } from './venue.mjs';
 import { signedOnVenue, venueNow } from './venue-door.mjs';
@@ -256,7 +256,6 @@ test('a payment that the network leaves waiting is offered more for, and arrives
 
   await page.goto('/home');
   await expectFront(page, 'next');
-  await openWallet(page, 'tap');
   await button(page, 'Send').tap(wait);
   const to = page.getByRole('textbox', { name: 'To', exact: true });
   await to.fill(friend);
