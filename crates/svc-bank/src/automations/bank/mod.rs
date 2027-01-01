@@ -3,6 +3,7 @@
 mod book;
 mod cash;
 mod days;
+mod dollars;
 mod guests;
 mod incoming;
 mod monthly;
@@ -338,6 +339,13 @@ impl Bank {
             return Err(unavailable());
         }
         let v = |k| text(&ctx.input, k);
+        // A cashier's link says itself which till it opens.
+        if is_till
+            && v("till") == "usd"
+            && !matches!(ctx.call.path, "bankPay.tillEnter" | "bankPay.tillLeave")
+        {
+            return dollars::answer(d, p, ctx);
+        }
         let bank = || d.transfer_bank.ok_or_else(unavailable);
         match ctx.call.path {
             "bankPay.receive" => {
@@ -357,7 +365,7 @@ impl Bank {
             "bankPay.shopElsewhere" => orders::elsewhere(bank()?, d, user, v("id")),
             "bankPay.shopCodes" => bank()?.samples(),
             "bankPay.till" => {
-                let at = staff::at(d, p)?;
+                let at = staff::at(d, p, false)?;
                 // Whoever freezes everything opens no code, and neither does a cashier of a frozen owner.
                 may_pay(d, user)?;
                 if at.staff.is_some() {
@@ -366,10 +374,10 @@ impl Bank {
                 bank()?.till(d, &at, ctx)
             }
             // Cash is no payment of ours, only a note of what somebody did with their own drawer. So a freeze doesn't stop it.
-            "bankPay.tillDrawer" => Self::till_drawer(d, &staff::at(d, p)?, ctx),
-            "bankPay.tillCash" => Self::till_cash(d, &staff::at(d, p)?, ctx),
-            "bankPay.tillCount" => Self::till_count(d, &staff::at(d, p)?, ctx),
-            "bankPay.tillVoid" => bank()?.till_void(d, &staff::at(d, p)?, ctx),
+            "bankPay.tillDrawer" => Self::till_drawer(d, &staff::at(d, p, false)?, ctx),
+            "bankPay.tillCash" => Self::till_cash(d, &staff::at(d, p, false)?, ctx),
+            "bankPay.tillCount" => Self::till_count(d, &staff::at(d, p, false)?, ctx),
+            "bankPay.tillVoid" => bank()?.till_void(d, &staff::at(d, p, false)?, ctx),
             "bankPay.tillHire" => {
                 may_pay(d, user)?;
                 Self::till_hire(d, user, ctx)
@@ -383,7 +391,7 @@ impl Bank {
             }
             "bankPay.tillRefund" => {
                 // Only the owner gives back.
-                if staff::at(d, p)?.staff.is_some() {
+                if staff::at(d, p, false)?.staff.is_some() {
                     return Err(invalid());
                 }
                 if let Some(back) = Self::cash_back(d, user, ctx)? {
@@ -395,7 +403,7 @@ impl Bank {
             // The book, its days and the new guests are the owner's alone.
             book @ ("bankPay.tillDays" | "bankPay.tillClose" | "bankPay.tillBook"
             | "bankPay.tillGuests" | "bankPay.tillOffer") => {
-                if staff::at(d, p)?.staff.is_some() {
+                if staff::at(d, p, false)?.staff.is_some() {
                     return Err(invalid());
                 }
                 match book {
@@ -406,7 +414,7 @@ impl Bank {
                     _ => Self::till_book(d, user, ctx),
                 }
             }
-            "bankPay.tillSales" => bank()?.till_sales(d, &staff::at(d, p)?),
+            "bankPay.tillSales" => bank()?.till_sales(d, &staff::at(d, p, false)?),
             "bankPay.schedule" => {
                 may_pay(d, user)?;
                 bank()?.schedule(d, user, ctx)

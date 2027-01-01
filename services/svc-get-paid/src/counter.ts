@@ -69,10 +69,19 @@ async function one(app: App, { owner, id }: Asked): Promise<CounterSale> {
   if (!sale) throw notFound();
   return sale;
 }
+interface Which {
+  readonly owner: string;
+  readonly ids: readonly string[];
+  readonly backSince?: string | undefined;
+}
 /** How each of them stands. One that isn't this seller's isn't in the answer. */
-export async function read(app: App, { owner, ids }: { owner: string; ids: readonly string[] }): Promise<{ sales: CounterSale[] }> {
-  const offers = await app.sql<(OfferRow & { taken: null })[]>`
-    SELECT * FROM offers WHERE id IN ${app.sql(ids.map((id) => ownId(owner, id)))} AND owner = ${owner} AND kind = 'sale'`;
+export async function read(app: App, { owner, ids, backSince }: Which): Promise<{ sales: CounterSale[] }> {
+  const since = backSince === undefined ? null : Math.floor(Date.parse(backSince) / 1000);
+  const offers = await app.sql<OfferRow[]>`
+    SELECT * FROM offers o WHERE owner = ${owner} AND kind = 'sale' AND (id = ANY(${ids.map((id) => ownId(owner, id))}::uuid[])
+      OR (${since}::bigint IS NOT NULL AND EXISTS (
+        SELECT 1 FROM payments b WHERE b.offer_id = o.id AND b.kind = 'back' AND b.seen_at >= ${since})))
+    ORDER BY created_at DESC LIMIT ${A_LOT}`;
   if (offers.length === 0) return { sales: [] };
   const all = await wholes(app.sql, app.sql`m.offer_id IN ${app.sql(offers.map((o) => o.id))}`, A_LOT);
   const sales = await Promise.all(offers.map(async (offer) => standing(offer, all, await takenBy(app.sql, offer))));
@@ -94,6 +103,6 @@ function standing(offer: OfferRow, all: readonly Whole[], taken: 'paid' | 'busy'
     backs: mine
       .flatMap((w) => w.backs)
       .filter((b) => b.back_of === pay?.id && isIn(b) && b.seen_at !== null)
-      .map((b) => ({ id: b.given ?? b.id, amount: toAmount(cameUnits(b)), at: iso(b.seen_at ?? 0n), final: b.outcome === 'paid' })),
+      .map((b) => ({ id: b.id, amount: toAmount(cameUnits(b)), at: iso(b.seen_at ?? 0n), final: b.outcome === 'paid' })),
   };
 }

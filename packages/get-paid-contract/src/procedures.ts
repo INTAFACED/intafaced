@@ -724,17 +724,17 @@ export const COUNTER_END = defineProcedure({
     { verdict: 'refuse', input: { owner: ID } },
   ],
 });
-/** What isn't this seller's is left out. */
+/** What isn't this seller's is left out. `backSince`: every other sale of theirs too, of which something has gone back since then. */
 export const COUNTER_READ = defineProcedure({
   ...counter,
   name: 'get_paid.counter.read',
   path: '/s2s/v1/counter/read',
   refusals: CARDS,
-  input: z.object({ owner: idSchema, ids: z.array(idSchema).min(1).max(200) }).strict(),
+  input: z.object({ owner: idSchema, ids: z.array(idSchema).max(200), backSince: instantSchema.optional() }).strict(),
   output: z.object({ sales: z.array(counterSaleSchema) }),
   samples: [
     { verdict: 'accept', input: { owner: ID, ids: [ID] } },
-    { verdict: 'refuse', input: { owner: ID, ids: [] } },
+    { verdict: 'refuse', input: { owner: ID, ids: ['x'] } },
   ],
 });
 

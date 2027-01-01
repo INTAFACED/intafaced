@@ -4425,7 +4425,8 @@
         ["id", 3],
         ["minor", 529],
         ["what", 530],
-        ["split", 541]
+        ["split", 541],
+        ["till", 561]
       ]
     },
     {
@@ -4480,12 +4481,16 @@
       "shape": [
         ["id", 3],
         ["name", 535],
-        ["pin", 536]
+        ["pin", 536],
+        ["till", 561]
       ]
     },
     {
       "t": "object",
-      "shape": [["id", 3]]
+      "shape": [
+        ["id", 3],
+        ["till", 561]
+      ]
     },
     {
       "t": "object",
@@ -4510,7 +4515,8 @@
       "shape": [
         ["id", 3],
         ["sale", 3],
-        ["minor", 529]
+        ["minor", 529],
+        ["till", 561]
       ]
     },
     {
@@ -4544,7 +4550,8 @@
       "shape": [
         ["day", 544],
         ["fromMs", 546],
-        ["toMs", 546]
+        ["toMs", 546],
+        ["till", 561]
       ]
     },
     {
@@ -4605,7 +4612,8 @@
       "shape": [
         ["id", 3],
         ["counted", 555],
-        ["last", 480]
+        ["last", 480],
+        ["till", 561]
       ]
     },
     {
@@ -4613,7 +4621,8 @@
       "shape": [
         ["id", 3],
         ["counted", 554],
-        ["staff", 480]
+        ["staff", 480],
+        ["till", 561]
       ]
     },
     {
@@ -4624,7 +4633,8 @@
         ["what", 530],
         ["given", 529],
         ["split", 541],
-        ["staff", 480]
+        ["staff", 480],
+        ["till", 561]
       ]
     },
     {
@@ -4634,8 +4644,59 @@
         ["counted", 554],
         ["last", 3],
         ["sure", 8],
-        ["staff", 480]
+        ["staff", 480],
+        ["till", 561]
       ]
+    },
+    {
+      "t": "literal",
+      "values": ["usd"]
+    },
+    {
+      "t": "optional",
+      "in": 560
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["till", 561]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [["till", 561]]
+    },
+    {
+      "t": "optional",
+      "in": 563
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "trim"
+        },
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 64
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["till", 560],
+        ["name", 565]
+      ]
+    },
+    {
+      "t": "union",
+      "options": [566, 534]
     }
   ],
   "inputs": {
@@ -4754,9 +4815,9 @@
     "bankPay.till": 531,
     "bankPay.tillRefund": 542,
     "bankPay.tillOffer": 552,
-    "bankPay.tillShop": 534,
+    "bankPay.tillShop": 567,
     "bankPay.tillHire": 537,
-    "bankPay.tillVoid": 538,
+    "bankPay.tillVoid": 562,
     "bankPay.tillClose": 556,
     "bankPay.tillBook": 547,
     "bankPay.tillFire": 538,
@@ -4765,6 +4826,8 @@
     "cards.sale": 520,
     "bankPay.tillDrawer": 557,
     "bankPay.tillCash": 558,
-    "bankPay.tillCount": 559
+    "bankPay.tillCount": 559,
+    "bankPay.tillSales": 564,
+    "bankPay.tillDays": 564
   }
 }
