@@ -297,6 +297,11 @@ export class Network {
     });
     return { is, trace: traceOf(log) };
   }
+  /** What its partner looks at before they pay: whether the dollars wait in our contract at the newest block. */
+  async isHeld(id: Hex): Promise<boolean> {
+    const [, , state] = await this.client.readContract({ address: this.pay, abi: PAY_ONCE_ABI, functionName: 'payments', args: [id] });
+    return SPEND_STATES[state] === 'held';
+  }
   /** Whether this refund has arrived. The partner's number is used only by the contract, so a cancelled one is the only other way. */
   async refundAt({ partner, number }: { partner: Address; number: Hex }, head: Head): Promise<{ arrived: boolean; trace: Trace } | null> {
     const log = await this.usedAt({ from: partner, nonce: number }, head);

@@ -80,7 +80,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         bill: true,
         over: { k: 'suremoney', draft: { do: 'move', asset: 'USDC', amount: page.amount, from: page.from, to: page.to } },
       });
-    else if (page?.k === 'move') set({ n: 0, asked: {}, bare: true, bill: true, over: page });
+    else if (page?.k === 'move' || page?.k === 'suremoney') set({ n: 0, asked: {}, bare: true, bill: true, over: page });
     else end();
   };
   const prepared = usePrepared(kind === 'ai' && id ? id : null, (page) => {
@@ -94,7 +94,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         <Title>Payment options</Title>
         <Ways
           begins={begins}
-          bank={engine.bank}
+          engine={engine}
           invoice={(invoiceId) => {
             end();
             to('invoice/' + invoiceId);
@@ -198,7 +198,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
             <Title>Payment options</Title>
             <Ways
               begins={begins}
-              bank={engine.bank}
+              engine={engine}
               invoice={(invoiceId) => {
                 end();
                 to('invoice/' + invoiceId);

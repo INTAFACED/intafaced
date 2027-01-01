@@ -49,14 +49,14 @@ const TELL_AFTER_MS = 5_000;
 export type EntryExitView = z.output<typeof entryExitSchema>;
 
 export interface EntryExitNotices {
-  /** `goesOn`: what filled stands without this stop, and our engine still tries to set it. */
-  failed(exit: EntryExit, goesOn?: true): Promise<void>;
+  /** `open`: what filled stands without this stop, and our engine still tries to set it. `not_allowed`: it may not, so the person has to act. */
+  failed(exit: EntryExit, moment?: 'open' | 'not_allowed'): Promise<void>;
 }
 
 export function busEntryExitNotices(bus: Pick<EventBus, 'publish'>): EntryExitNotices {
   return {
-    async failed(e, goesOn) {
-      const exitKey = `entry-exit:${e.id}${goesOn ? ':open' : ''}`;
+    async failed(e, moment) {
+      const exitKey = `entry-exit:${e.id}${moment ? `:${moment}` : ''}`;
       await bus.publish(
         'venueExitFailed',
         {
@@ -66,6 +66,7 @@ export function busEntryExitNotices(bus: Pick<EventBus, 'publish'>): EntryExitNo
           kind: e.kind,
           triggerPrice: formatAmount(e.triggerPrice),
           unprotected: formatAmount(e.unprotected),
+          ...(moment === 'open' ? { stillTrying: 'to_set' as const } : {}),
         },
         { idempotencyKey: exitKey },
       );
@@ -282,7 +283,8 @@ export class VenueEntryExits {
     }
     for (const seen of [this.nextRead, this.lastRead]) for (const key of seen.keys()) if (!entries.has(key)) seen.delete(key);
     const waiting = new Set([...entries.values()].flat().map(({ id }) => id));
-    for (const kept of [this.heldUp, this.toldOpen]) for (const id of kept.keys()) if (!waiting.has(id)) kept.delete(id);
+    for (const id of this.heldUp.keys()) if (!waiting.has(id)) this.heldUp.delete(id);
+    for (const told of this.toldOpen) if (!waiting.has(told.split(':')[0] ?? '')) this.toldOpen.delete(told);
     for (const key of this.watches.keys()) if (!entries.has(key)) this.unwatch(key);
     for (const rows of entries.values()) if (rows[0]) await this.check(rows[0], rows);
     await this.tellFailures();
@@ -478,11 +480,12 @@ export class VenueEntryExits {
   }
 
   /** What filled and still has no stop, once. A target that isn't set yet leaves nobody unprotected. */
-  private async tellOpen(row: EntryExit, unprotected: Amount, { since }: Missed): Promise<void> {
-    if (row.kind !== 'stop_loss' || this.toldOpen.has(row.id) || this.deps.now().getTime() - since.getTime() < TELL_AFTER_MS) return;
+  private async tellOpen(row: EntryExit, unprotected: Amount, { since }: Missed, moment: 'open' | 'not_allowed' = 'open'): Promise<void> {
+    const told = `${row.id}:${moment}`;
+    if (row.kind !== 'stop_loss' || this.toldOpen.has(told) || this.deps.now().getTime() - since.getTime() < TELL_AFTER_MS) return;
     try {
-      await this.deps.notices.failed({ ...row, unprotected }, true);
-      this.toldOpen.add(row.id);
+      await this.deps.notices.failed({ ...row, unprotected }, moment);
+      this.toldOpen.add(told);
     } catch (err) {
       this.untold(row, err);
     }
@@ -843,7 +846,7 @@ export class VenueEntryExits {
     const scope = { userId: row.userId, venueId: row.venueId, owner: row.owner, kind: 'protections' as const };
     const held = this.heldUp.get(row.id) ?? refused?.missed;
     const unapproved = async () => {
-      if (held) await this.tellOpen(row, outstanding, held);
+      if (held) await this.tellOpen(row, outstanding, held, 'not_allowed');
       return 'unapproved' as const;
     };
     if (!(await this.deps.keys.statusOnVenue({ userId: row.userId, kind: 'protections', venue, account })).approved) return unapproved();

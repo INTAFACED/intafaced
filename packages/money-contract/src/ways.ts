@@ -45,8 +45,18 @@ const MINUTE = 60;
 const DAY = 86_400;
 
 /** A new way is its name here and its entry below. */
-export const WAY_IDS = ['shop', 'card', 'bill'] as const;
+export const WAY_IDS = ['shop', 'shop-sg', 'shop-th', 'shop-my', 'shop-br', 'shop-in', 'card', 'bill'] as const;
 export type WayId = (typeof WAY_IDS)[number];
+/** A shop in another country, by the code at its till. The partner has the shop's own money, and pays within seconds or not at all. */
+const shopIn = (country: string, code: string, also: readonly string[]): WayToPay => ({
+  name: `Pay a shop in ${country}`,
+  also: ['scan', 'QR code', country, ...also],
+  partner: 'shops-abroad',
+  currency: { code, decimals: 2 },
+  most: '1000',
+  waits: 30 * MINUTE,
+  says: SAYS,
+});
 export const WAYS: Readonly<Record<WayId, WayToPay>> = {
   shop: {
     name: 'Pay a shop',
@@ -57,6 +67,11 @@ export const WAYS: Readonly<Record<WayId, WayToPay>> = {
     waits: 30 * MINUTE,
     says: SAYS,
   },
+  'shop-sg': shopIn('Singapore', 'SGD', ['PayNow', 'SGQR']),
+  'shop-th': shopIn('Thailand', 'THB', ['PromptPay', 'baht']),
+  'shop-my': shopIn('Malaysia', 'MYR', ['DuitNow', 'ringgit']),
+  'shop-br': shopIn('Brazil', 'BRL', ['Pix', 'real']),
+  'shop-in': shopIn('India', 'INR', ['UPI', 'rupee']),
   card: {
     name: 'Pay with your card',
     also: ['tap', 'card'],
