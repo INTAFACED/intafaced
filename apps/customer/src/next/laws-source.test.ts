@@ -1504,6 +1504,7 @@ live/money/activity.ts
   =amount → usd
   =amountsOnScreen → cents | cut·2 | cut#0:fee
   =apart → apart ×2
+  =booked → closed | cost
   =bookedOf → cost
   =closed → add#0:ended | closed ×2
   =closedAll → closed
@@ -1511,6 +1512,7 @@ live/money/activity.ts
   =cost → fees
   =dayTotals → closed | cost
   =ended → trading
+  =endedOn → closed | cost
   =ever → closed | cost
   =fees → cost ×2
   =feesAll → cost
@@ -1518,6 +1520,7 @@ live/money/activity.ts
   =into → put
   =isPaidBuy → cost
   =isSale → sold
+  =made → add#0:made
   =maxTo → min#0:to | min#1:to
   =minFrom → max#0:from | max#1:from
   =moved → open
@@ -1529,14 +1532,12 @@ live/money/activity.ts
   =put → add#0:deposits | add#1:withdrawals
   =says → amount | proof.value | other
   =size → size
-  =sold → sold
+  =sold → made | sold
   =soldAll → sold
   =total → closed | open | funding | fees
   =won → result
   =year → min#0:a | min#1:b
-  coinsSold() flatMap#0 → closed | cost
-  daysOf() map#0 → add#0:market
-  daysOf() set#1 → closed | cost
+  daysOf() map#0 → booked | made | sold
   daysOf() → lost
   matchesAmount() fits#0 → amount | effect
   matchesWord() → other | proof.value
@@ -1603,12 +1604,15 @@ live/money/coins.ts
   .cost → add#0:cost | add#1:paid | cost
   .fee → each.price | each
   .gain → sub#0:value | sub#1:cost
+  .made → sub#0:fee | sub#1:bare | sub#1:share
   .many → add#0:many ×2 | add#1:many ×2
   .size → add#0:many | add#1:fee | add#0:size | add#1:size | size
   .value → add#0:value | add#1:value | sub#0:worth | sub#1:still
   = → sub#0:cost | sub#1:share
-  =cost → add#0:cost ×2 | add#1:paid | sub#0:bare | sub#1:fee | cost
+  =bare → sub#0:bare | sub#1:fee
+  =cost → add#0:cost ×2 | add#1:paid | add#1:bare | cost
   =dollars → add#0:sum | add#1:amount
+  =fees → add#0:fees | sub#0:paid | sub#1:bare | sub#0:fees | sub#1:buying
   =held → sub#0:sum | sub#1:many | add#0:held | add#1:many
   =left → add#0:held ×2 | add#1:many ×3 | add#0:many
   =many → add#0:sum | add#1:amount
@@ -1616,7 +1620,7 @@ live/money/coins.ts
   =off → sub#0:many | sub#1:amount
   =price → bare | size
   =put → add#1:amount
-  =share → many
+  =shareOf → many
   =soldInADay → traded | many
   =stays → many
   =steps → add#1:amount
@@ -1630,7 +1634,6 @@ live/money/coins.ts
   dayOf() dec#0 → value | price | change24h | amount
   dayOf() str#0 → sub#0:value | sub#1:cost
   readSteps() → add#0:key | fee ×2 | fee.amount | add#0:steps
-  soldOf() set#1 → sub#0:fee | sub#1:bare | sub#1:share
   unexplained() dec#0 → amount
   unexplained() put#1 → amount
   unseenOf() dec#0 → amount
@@ -1807,6 +1810,7 @@ live/money/lots.ts
   .proceeds → sub#0:fee | sub#1:bare
   =both → add#0:a
   =cost → sub#0:proceeds | sub#1:gain
+  =gain → made
   =held → add#0:held ×3 | add#1:many ×3 | sub#0:held | sub#1:wants
   =left → add#0:held | add#1:many
   =less → sub#0:value | sub#1:part
@@ -9171,7 +9175,7 @@ ui/glass/activity-best.tsx
   .--fig → max·0 | max#1:x
   .--zero → toFixed·1
   .all → made
-  .made → booked | add#1:made | result
+  .made → made | add#1:made | result
   .width → max·0.8 | abs#0:v
   =Each → of
   =X → max·1
@@ -10631,16 +10635,16 @@ ui/glass/stage-told.ts
   =all → value ×5 | result ×2 | to ×2 | add#0:change | add#0:trade | add#1:coins | add#1:change
   =at → mul·half-up | mul#0:mark | add#1:move
   =away → daily.away
-  =booked → booked
+  =booked → made
   =both → pct·1 ×2 | x | y
   =bought → makes
   =buy → fee
-  =cents → booked
+  =cents → made
   =closed → sub#0:closed | sub#1:sold | closed
   =costs → plain#0:words
   =cut → money.cut
   =da → move
-  =dark → value | booked
+  =dark → value | nearest#0:booked
   =day24 → change24h ×2
   =db → move
   =each → round·6·half-up | round#0:price
@@ -10752,19 +10756,19 @@ ui/glass/stage-told.ts
   lists() map#0 → value
   lists() priced#1 → price
   lists() says#1 → leverage
-  lists() set#1 → add#1:booked
+  lists() set#1 → add#1:made
   lists() usd#0 → result | value
   market() share#1 → middle
   missed() cash#0 → made
   missed() gain#1 → made | rest
   missed() say#1 → each
-  onOne() gain#1 → booked | neg#0:fees | neg#0:funded
-  onOne() map#0 → booked | carry
+  onOne() gain#1 → made | neg#0:fees | neg#0:funded
+  onOne() map#0 → made | carry
   sells # → many·5 | size
   stands # under its highest price → pct·0 | top.below
   toldOf() costs#0 → plug
   toldOf() costs#1 → t
-  trades # → booked
+  trades # → made
   up to # → value
   versus() both#1 → week | month | quarter
   versus() both#2 → week | month | quarter
@@ -14536,7 +14540,7 @@ live/markets/did.ts → 3 | 0
 live/markets/index.ts → 20 | 5
 live/markets/pasts.ts → 1 | 2
 live/markets/todo.ts → 13 | 4
-live/money/activity.ts → 12 | 3
+live/money/activity.ts → 11 | 3
 live/money/between.ts → 3 | 0
 live/money/cents.ts → 1 | 0
 live/money/coins.ts → 4 | 0
