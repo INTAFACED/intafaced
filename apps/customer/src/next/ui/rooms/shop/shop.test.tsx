@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Plug } from '../../../plug.ts';
-import type { Shop, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
+import type { Cashier, Shop, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { YourShop } from './laptop.tsx';
 import { asCode } from './shop.tsx';
 
@@ -19,6 +19,7 @@ const id = '7b3f2222-30b9-4155-8813-ba61ff346495',
     madeMs: now,
     arrivedMs: null,
     receipt: null,
+    by: null,
   },
   paid: ShopSale = { ...open, arrivedMs: now, receipt: '11111111-1111-4111-8111-111111111111' };
 afterEach(() => document.body.replaceChildren());
@@ -36,12 +37,13 @@ async function draw(at: string, part: Partial<ShopPart>) {
       field.dispatchEvent(new Event('input', { bubbles: true }));
     });
   const send = () => act(async () => host.querySelector('form')!.requestSubmit());
-  return { host, to, write, send, close: () => act(async () => root.unmount()) };
+  const press = (words: string) => act(async () => [...host.querySelectorAll('button')].find((one) => one.textContent === words)!.click());
+  return { host, to, write, send, press, close: () => act(async () => root.unmount()) };
 }
 const shop: Shop = { name: 'Kopi Satu', city: 'Ubud', number: 'ID9000000000001' };
 const till = (sales: ShopSale[], checked = true, is: Shop | null = shop): Pick<ShopPart, 'sell' | 'day'> => ({
   sell: vi.fn(async () => {}),
-  day: async () => ({ checked, shop: is, sales }),
+  day: async () => ({ checked, shop: is, me: null, staff: [], sales }),
 });
 
 // Catches: a sale without a name that the customer could check, and a name that no shop code can carry.
@@ -50,7 +52,11 @@ it('opens a shop by its name and town, and then stands at its till', async () =>
   const open = vi.fn<ShopPart['open']>(async (asked) => {
       now = { ...shop, ...asked };
     }),
-    { host, write, send, close } = await draw('', { ...till([]), open, day: async () => ({ checked: true, shop: now, sales: [] }) });
+    { host, write, send, close } = await draw('', {
+      ...till([]),
+      open,
+      day: async () => ({ checked: true, shop: now, me: null, staff: [], sales: [] }),
+    });
   expect(host.textContent).toContain('Open your shop');
   expect(host.textContent).not.toContain('Amount');
   expect(host.textContent).not.toMatch(/\$|USD|dollar|crypto/i);
@@ -107,4 +113,55 @@ it('says that a sale may have been paid when nobody can tell, and takes no rupia
   const none = await draw('', { ...till([]), day: async () => null });
   expect(none.host.querySelector('form')).toBeNull();
   await none.close();
+});
+// Catches: a second cashier for a press that got no answer, and a link that isn't the one the service knows.
+it('adds a cashier once, and hands over their link', async () => {
+  let staff: Cashier[] = [];
+  const hire = vi
+      .fn<ShopPart['hire']>()
+      .mockRejectedValueOnce(new Error('Not added yet.'))
+      .mockImplementation(async ({ id, name }) => void (staff = [{ id, name }])),
+    dismiss = vi.fn<ShopPart['dismiss']>(async () => void (staff = [])),
+    day = async () => ({ checked: true, shop, me: null, staff, sales: [] }),
+    { host, write, send, press, close } = await draw('cashiers', { ...till([]), hire, dismiss, day });
+  await write('Made');
+  await write('12-34', 1);
+  expect(host.querySelector('form button')).toHaveProperty('disabled', true);
+  await write('482913', 1);
+  await send();
+  expect(host.textContent).toContain('Not added yet.');
+  await send();
+  const [first, second] = hire.mock.calls.map(([one]) => one);
+  expect(first).toEqual(second);
+  expect(first).toMatchObject({ name: 'Made', pin: '482913' });
+  expect(host.textContent).toContain('on their own phone');
+  expect(host.innerHTML).not.toContain('482913');
+  await press('Remove Made');
+  expect(dismiss).toHaveBeenCalledWith(first!.id);
+  await close();
+});
+// Catches: the owner's settings on a cashier's phone, and somebody whose shift ran out being asked to open a shop.
+it('gives a cashier the till after the PIN, and nothing of the owner', async () => {
+  let me: string | null = null;
+  const enter = vi.fn<ShopPart['enter']>(async () => void (me = 'Made')),
+    day = async () => ({ checked: true, shop: me ? shop : null, me, staff: [], sales: me ? [{ ...paid, by: 'Made' }] : [] }),
+    work = await draw('work-' + id, { ...till([]), enter, day });
+  expect(work.host.textContent).not.toContain('Open your shop');
+  await work.write('482913');
+  await work.send();
+  expect(enter).toHaveBeenCalledWith(id, '482913');
+  expect(work.to).toHaveBeenCalledWith('');
+  await work.close();
+  for (const at of ['', 'name', 'cashiers']) {
+    me = 'Made';
+    const leave = vi.fn<ShopPart['leave']>(async () => void (me = null)),
+      again = await draw(at, { ...till([]), day, leave });
+    expect(again.host.textContent).toContain('Made · End my shift');
+    expect(again.host.textContent).toContain('Today, by you');
+    expect(again.host.textContent).not.toMatch(/Change|Cashiers|National shop number/);
+    await again.press('End my shift');
+    expect(again.host.textContent).toContain('Your shift has ended');
+    expect(again.host.textContent).not.toContain('Open your shop');
+    await again.close();
+  }
 });

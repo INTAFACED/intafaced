@@ -1,4 +1,12 @@
-import { BANK_PAY_TILL, BANK_PAY_TILL_SALES, BANK_PAY_TILL_SHOP } from '@intafaced/contracts/bank-pay-procedures';
+import {
+  BANK_PAY_TILL,
+  BANK_PAY_TILL_ENTER,
+  BANK_PAY_TILL_FIRE,
+  BANK_PAY_TILL_HIRE,
+  BANK_PAY_TILL_LEAVE,
+  BANK_PAY_TILL_SALES,
+  BANK_PAY_TILL_SHOP,
+} from '@intafaced/contracts/bank-pay-procedures';
 import type { ShopPart } from '../../../plug/rooms/shop.ts';
 import type { CheckoutDeps } from '../checkout-deps.ts';
 
@@ -25,6 +33,28 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
       throw new Error(
         isFrozen(made.code) ? 'Your account is frozen, so no new code opens.' : 'No code yet. Press again: it stays one sale.',
       );
+    },
+    async hire(cashier) {
+      const made = await asMe(() => api().call(BANK_PAY_TILL_HIRE, cashier));
+      if (made.ok) return;
+      throw new Error(
+        isFrozen(made.code) ? 'Your account is frozen, so nobody new starts.' : 'Not added yet. Press again: it stays one cashier.',
+      );
+    },
+    async dismiss(id) {
+      const gone = await asMe(() => api().call(BANK_PAY_TILL_FIRE, { id }));
+      if (!gone.ok) throw new Error('Not removed yet, so they can still sell. Press again.');
+    },
+    async enter(staff, pin) {
+      const on = await asMe(() => api().call(BANK_PAY_TILL_ENTER, { staff, pin }));
+      if (on.ok) return;
+      if (on.code === 'bank.till_pin_wrong') throw new Error('This PIN doesn’t fit this link. Ask the owner for both.');
+      if (on.code === 'bank.till_pin_locked') throw new Error(on.message || 'Too many wrong PINs. Try again later.');
+      throw new Error('The till didn’t open. Press again.');
+    },
+    async leave() {
+      const off = await asMe(() => api().call(BANK_PAY_TILL_LEAVE, undefined));
+      if (!off.ok) throw new Error('You’re still at the till. Press again.');
     },
     async day() {
       const read = await asMe(() => api().call(BANK_PAY_TILL_SALES, undefined));
