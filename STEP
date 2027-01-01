@@ -1,6 +1,5 @@
-const hold = async (loc) => { await loc.scrollIntoViewIfNeeded(); const b = await loc.boundingBox(); await page.mouse.move(b.x+b.width/2, b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); };
-await hold(page.getByRole('button',{name:'Hold to make the link'}));
-await page.waitForTimeout(6000);
-await t.snap('l-link-made');
+await page.getByRole('button',{name:'Back'}).click();
+await page.getByRole('button',{name:'To an address'}).click();
+await page.waitForTimeout(1500);
 const s = await page.locator('body').ariaSnapshot();
 return s.split('region "Move, send, add"')[1]?.slice(0,1500);
