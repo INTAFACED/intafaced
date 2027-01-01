@@ -20,7 +20,7 @@ import { Bring, useTopUp } from './bring.tsx';
 import { localAmount } from './local-amount.ts';
 import { PASSES } from './passes-in.ts';
 import type { HoldOf } from './shop-pay.tsx';
-import { BACK_TO_WALLET, bringFor, FromBoth, partsOf, savingsFirst, shortOf, shortSays } from './pay-from.tsx';
+import { BACK_TO_WALLET, bringFor, FromBoth, partsOf, savingsFirst, shortOf, shortSays, thenSays } from './pay-from.tsx';
 import { Top } from './shop-top.tsx';
 import { codeSays } from './state.ts';
 
@@ -223,6 +223,7 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
           )}
         </dl>
       ) : null}
+      {both && thenSays(now ?? undefined, both) ? <p className="rk-note">{thenSays(now ?? undefined, both)}</p> : null}
       {both ? <p className="rk-note">{BACK_TO_WALLET}</p> : null}
       {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
       {stops ? <p className="rk-warn">{stops}</p> : null}

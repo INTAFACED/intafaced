@@ -421,6 +421,13 @@ describe('a payment that savings help with', () => {
       pageSession.clear();
     }
   });
+  it('says what savings keep in the wallet, and not while they are frozen and move nothing by themselves', () => {
+    const s = withSavings(there),
+      refills = (more: Partial<SavingsNow>) => (s.saved.set(on('5', more)), known(s.pay.now.read()).refills);
+    expect(refills({})).toEqual({ to: '200', least: '10' });
+    expect(refills({ held: 'frozen' })).toBeUndefined();
+    expect(refills({ held: 'unanswered' })).toBeUndefined();
+  });
   // Catches: savings that nobody can pay with because the network had no block for a while, and ones still counted on long after they last answered.
   it('counts on the savings by when they answered, not by when the network last had a block', () => {
     const s = withSavings(there);

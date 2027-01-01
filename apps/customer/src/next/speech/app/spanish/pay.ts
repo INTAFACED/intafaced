@@ -717,6 +717,8 @@ export default {
   'From your wallet.': 'Desde tu billetera.',
   'From savings': 'De tus ahorros',
   'If it isn’t paid, all of it comes back to your wallet, not to savings.': 'Si no se paga, todo vuelve a tu billetera, no a tus ahorros.',
+  'Savings then move {cash} to your wallet, because you keep {cash2} there.':
+    'Tus ahorros pasan después {cash} a tu billetera, porque mantienes {cash2} ahí.',
   '{cash} of it came from savings.': '{cash} salieron de tus ahorros.',
   'What can come out of your savings has changed. Nothing was sent. Look at it again.':
     'Ha cambiado lo que puede salir de tus ahorros. No se envió nada. Vuelve a revisarlo.',
