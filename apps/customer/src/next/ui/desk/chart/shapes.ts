@@ -26,6 +26,8 @@ interface Tell {
   exact(p: number): Dec;
   iv: Interval;
   picked: boolean;
+  /** How large its ends are then. */
+  knob: number;
   /** How many candles lie between two moments. */
   places(a: Time, b: Time): number;
   /** "5m candles" */
@@ -247,7 +249,7 @@ export function drawShape(c: CanvasRenderingContext2D, d: Drawing, s: Paper, t: 
   for (const [i, [x, y]] of p.entries()) {
     c.beginPath();
     const plan = d.shape === 'long' || d.shape === 'short';
-    c.arc(d.shape === 'level' ? s.right / 2 : plan && i === 2 ? (a[0] + x) / 2 : x, y, 4, 0, 7);
+    c.arc(d.shape === 'level' ? s.right / 2 : plan && i === 2 ? (a[0] + x) / 2 : x, y, t.knob, 0, 7);
     c.fillStyle = ink.lifted;
     c.fill();
     c.strokeStyle = plan ? ink.last : color;
