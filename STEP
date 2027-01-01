@@ -1,0 +1,33 @@
+const at = (f) => import(process.cwd() + '/apps/customer/tests/real-app/' + f);
+const coins = await at('next-coins.mjs');
+await page.goto(new URL('/trade', page.url()).href);
+await page.getByRole('listbox', { name: 'Markets' }).getByRole('option', { name: /\bBTC\b/ }).first().click({ timeout: 30000 });
+const { hold } = await coins.reviewCoin(page, { coin: 'BTC', buy: true, typed: '1000', granted: new Set() });
+await hold.click({ delay: 1300 });
+await page.waitForTimeout(8000);
+print(await t.long('BTC', 500));
+await t.go('/borrow');
+const box = page.getByRole('textbox', { name: /Borrow against/ });
+await box.waitFor({ timeout: 30000 });
+await box.fill('150.50');
+await page.getByRole('button', { name: /^Borrow \$/ }).click();
+await page.getByText('Amount owed').waitFor({ timeout: 60000 });
+const look = async (name) => {
+  await page.waitForTimeout(3000);
+  print(name, JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.money .trading .v-group')].map((g) => {
+    const n = g.querySelector('.name'), r = g.getBoundingClientRect(), l = g.parentElement;
+    return { words: n.innerText, sum: g.querySelector('.n')?.textContent, needs: n.scrollWidth, has: n.clientWidth, high: r.height, list: l.clientWidth, listNeeds: l.scrollHeight, listHas: l.clientHeight, whole: n.scrollWidth <= n.clientWidth && n.scrollHeight <= n.clientHeight };
+  }))));
+  print(await t.snap(name));
+};
+await t.go('/money');
+await page.locator('.money .trading .v-coins .v-group').waitFor({ timeout: 30000 });
+await look('money-1440');
+for (const [width, height] of [[1280, 800], [1561, 900], [1710, 980], [5120, 1440]]) {
+  await page.setViewportSize({ width, height });
+  await look('money-' + width);
+}
+await page.setViewportSize({ width: 1440, height: 900 });
+const phone = await open('phone');
+await phone.go('/money');
+print(await phone.snap('money-phone'));
