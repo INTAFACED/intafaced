@@ -1,5 +1,9 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await page.getByRole('button',{name:'Close'}).first().click({timeout:3000}).catch(()=>{});
-await page.getByRole('button',{name:/Open the desk|^Desk/}).first().click(); await t.draws(90); await page.waitForTimeout(4000);
-await t.snap('d1-desk');
-return [page.url().replace(/0x[0-9a-fA-F]+/g,'0x…'), JSON.stringify(await kit.pressable(page)).slice(0,2500)]
+await page.getByRole('button',{name:/^Stop 60,760\. Arrows/}).first().focus(); await t.draws(30);
+await t.snap('d2-stop-focused');
+const a = await page.locator('body').innerText();
+await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowDown'); await t.draws(60);
+await t.snap('d3-stop-in-hand');
+const b = await page.locator('body').innerText();
+await page.keyboard.press('Escape'); await t.draws(30);
+const pick = s=>s.split('\n').filter(x=>/stop|Stop|trail|\$1[0-9]\.|Now|From/i.test(x)).slice(0,30).join(' | ');
+return [pick(a), pick(b)]
