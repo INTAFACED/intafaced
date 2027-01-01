@@ -1,9 +1,7 @@
-await page.locator('.pay-mac button:has-text("By link")').click();
-await page.locator('.pay-mac input').first().fill('5');
-await page.waitForTimeout(800);
-const go = page.locator('.pay-mac button').last();
-print(await go.innerText());
-await go.click();
-await page.waitForTimeout(5000);
-await t.snap('review');
-print((await page.locator('body').innerText()).match(/You put[^\n]*|It costs you[\s\S]{0,40}|Hold[^\n]*/g));
+const b = page.locator('button:has-text("Hold to make the link")').last();
+const box = await b.boundingBox();
+await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(6000);
+await t.snap('sent');
+print((await page.locator('body').innerText()).match(/[^\n]*(link|No answer|Being sent|On its way)[^\n]*/gi)?.slice(0, 20));
