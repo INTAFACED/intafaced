@@ -1,6 +1,3 @@
-await page.getByRole('button',{name:'Back'}).click(); await t.draws(60);
-const url = await page.getByRole('link',{name:'Open payment page'}).getAttribute('href');
-globalThis.memUrl = new URL(url, page.url()).href;
-const ctx = await page.context().browser().newContext({viewport:{width:390,height:844}, ignoreHTTPSErrors:true});
-const g = globalThis.mem = await ctx.newPage(); await g.goto(globalThis.memUrl); await new Promise(r=>setTimeout(r,5000));
-print((await g.locator('body').innerText()).slice(0,1500)); print(await kit.pressable(g));
+const g = globalThis.mem; const s = ()=>new Promise(r=>setTimeout(r,8000));
+await g.getByRole('button',{name:'Use a new wallet with $600'}).dispatchEvent('click'); await s();
+print((await g.locator('body').innerText()).slice(100,1200)); print(await kit.pressable(g));
