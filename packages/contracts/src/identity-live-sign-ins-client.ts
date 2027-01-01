@@ -1,7 +1,7 @@
-import { IDENTITY_LIVE_SIGN_INS } from '@intafaced/contracts/identity-live-sign-ins-procedures';
-import { callHttpRecord } from '@intafaced/contracts/procedure-http';
-import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
-import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
+import { IDENTITY_LIVE_SIGN_INS } from './identity-live-sign-ins-procedures.js';
+import { callHttpRecord } from './procedure-http.js';
+import { serviceCallSigner, type ServiceAuthMode } from './service-auth-http.js';
+import type { ServiceSigner } from './service-keys.js';
 
 /** Each sign-in that is still open, with when somebody last used the app in it. Null: nobody could say when. */
 export type LiveSignIns = ReadonlyMap<string, Date | null>;
@@ -10,13 +10,14 @@ export type LiveSignInsRead = (userId: string) => Promise<LiveSignIns | 'unknown
 const READ_MS = 3_000;
 
 export function createIdentityLiveSignInsRead(options: {
+  readonly service: (typeof IDENTITY_LIVE_SIGN_INS.access.callers)[number];
   readonly baseUrl: string;
   readonly internalSecret: string;
   readonly s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
   readonly fetchFn?: typeof globalThis.fetch;
 }): LiveSignInsRead {
   const sign = serviceCallSigner({
-    service: 'svc-trade',
+    service: options.service,
     audience: IDENTITY_LIVE_SIGN_INS.service,
     legacySecret: options.internalSecret,
     s2s: options.s2s,

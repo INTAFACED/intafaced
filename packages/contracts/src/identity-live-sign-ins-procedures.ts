@@ -8,7 +8,7 @@ export const IDENTITY_LIVE_SIGN_INS = defineProcedure({
   method: 'GET',
   path: '/internal/live-sign-ins/:userId',
   params: z.object({ userId: z.string().uuid() }),
-  access: { caller: 'service', callers: ['svc-trade'] },
+  access: { caller: 'service', callers: ['svc-trade', 'svc-notify'] },
   refusals: {
     'identity.unauthenticated': 'UNAUTHORIZED',
     'identity.forbidden': 'FORBIDDEN',

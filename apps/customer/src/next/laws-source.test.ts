@@ -4035,6 +4035,16 @@ live/rooms/savings/reading.ts
   spare() → sub#0:coming | sub#1:others
 live/say/coming.ts
   .watch → add#0:own ×3
+live/say/ladder-line.ts
+  =LADDER → raw
+  =N → raw
+  =ORDERS → raw
+  =band → raw ×2
+  =many → raw
+  =near → mul#0:mark
+  =size → raw
+  =stop → raw
+  ladderLine() dollarsOrCoins#3 → mul#1:mark
 live/say/numbers-spoken.ts
   .value → value
   =p → max#0:length | max#1:length
@@ -4053,6 +4063,8 @@ live/say/on-every.ts
   =OPEN → raw
   =STOP → raw
   =THEN → raw ×3
+live/say/own-sale.ts
+  =front → here
 live/say/portfolio.ts
   =afterVerb → index
   =beforeAnd → index
@@ -4082,9 +4094,9 @@ live/say/reader.ts
   # times the risk → n
   #× leverage → n ×2
   , not #. → n ×2
-  , or # → many
   .amount → mul·floor ×2 | mul#0:equity | mul#0:may
   .lev → lev
+  .next → max·6 | max#1:next.length
   .stop → mul#0:from | mul#1:away
   .w → n
   =about → low ×2
@@ -4108,7 +4120,6 @@ live/say/reader.ts
   =closes → whole | t.low
   =coin → exact
   =coins → open | low ×3
-  =dollarsOrCoins → worth
   =eitherOr → low | target
   =exit → n
   =exitNext → low ×2
@@ -4118,6 +4129,7 @@ live/say/reader.ts
   =gone → exact
   =have → size | amount
   =hits → exact
+  =inDollars → n
   =isName → low ×2
   =lev → lev
   =limit → entry
@@ -4127,6 +4139,7 @@ live/say/reader.ts
   =off → low
   =ok → below
   =one → n | round·0 | round#0:equity
+  =open → ask
   =orders → low ×3
   =part → div#0:n ×2 | div#1:worth | min#0:ONE | min#1:div·ceil | div#1:have
   =partly → share | size
@@ -4158,7 +4171,6 @@ live/say/reader.ts
   =x → lev
   At # or at market? Keep one. → limit
   Close # or → share
-  Dollars or coins? $#, or → many
   Limit # or → price ×2
   Stop # or → stop ×2
   Take profit # or → target ×2
@@ -11763,9 +11775,11 @@ live/rooms/savings/may-sign.ts → 0 | 1
 live/rooms/savings/reading.ts → 4 | 5
 live/say/coming.ts → 3 | 6
 live/say/index.ts → 0 | 1
+live/say/ladder-line.ts → 0 | 2
 live/say/numbers-spoken.ts → 2 | 0
+live/say/own-sale.ts → 9 | 4
 live/say/portfolio.ts → 12 | 7
-live/say/reader.ts → 20 | 7
+live/say/reader.ts → 23 | 7
 live/say/seen-now.ts → 12 | 3
 live/say/seen.ts → 1 | 0
 live/say/spoken.ts → 47 | 4

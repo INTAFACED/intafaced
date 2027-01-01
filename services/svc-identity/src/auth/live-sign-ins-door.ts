@@ -45,7 +45,7 @@ export function registerLiveSignInsRoute(
     const { service } = serviceOfRequest(req, deps.internalSecret, deps.bodyBind, deps.s2s);
     if (service === null) return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
     if (!callers.includes(service))
-      return reply.code(403).send({ error: 'live sign-ins are read by svc-trade only', code: 'identity.forbidden' });
+      return reply.code(403).send({ error: 'live sign-ins are not read by this service', code: 'identity.forbidden' });
     try {
       const live = await readLiveSignIns(deps.sql, req.params.userId);
       return live ?? reply.code(404).send({ error: 'account not found', code: 'identity.account_not_found' });

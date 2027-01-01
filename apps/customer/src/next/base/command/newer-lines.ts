@@ -12,6 +12,7 @@ import { room } from './deeds.ts';
 import { label, type Shelf } from './markets.ts';
 import { val, type Row, type Seen } from './rows.ts';
 import { marketBy } from './typed.ts';
+import { whichOf } from './which.ts';
 import { amountOf } from './words.ts';
 
 export const make = (id: string, title: string, note: string, off: string | null, means: string, more: Partial<Row> = {}): Row => ({
@@ -101,11 +102,13 @@ export function trailLine(s: Seen, names: Shelf, text: string): Row | null {
     base = (p: Position): string => (names.by.get(p.market)?.base ?? p.market).toLowerCase();
   if (!open.length || (m && !held))
     return off(m ? `You have no ${m.base} trade.` : 'You have no trade open. A trailing stop follows one that is.');
-  if (!held)
-    return off(
+  if (!held) {
+    const which = whichOf(
       'Which trade?',
-      open.slice(0, 4).map((p) => `trail ${base(p)}${by ? ` ${by.by === 'percent' ? `${by.away}%` : `$${by.away}`}` : ''}`),
+      open.map((p) => `trail ${base(p)}${by ? ` ${by.by === 'percent' ? `${by.away}%` : `$${by.away}`}` : ''}`),
     );
+    return off(which.words, which.next);
+  }
   const on = names.by.get(held.market),
     name = base(held);
   if (twice) return off('Two distances in one line. Keep one.');

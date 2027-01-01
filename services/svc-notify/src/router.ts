@@ -66,6 +66,7 @@ import {
   NOTIFY_DELIVERIES,
   NOTIFY_MARK_ALL_READ,
   NOTIFY_MARK_READ,
+  NOTIFY_KEEP_DEVICE,
   NOTIFY_PUSH_KEY,
   NOTIFY_REGISTER_TARGET,
   NOTIFY_REMOVE_TARGET,
@@ -449,11 +450,14 @@ export function createNotifyRouter(
       registerTarget: mountRecord(
         NOTIFY_REGISTER_TARGET,
         async ({ ctx, input }) => {
+          if (input.channel === 'push' && !ctx.principal.fam)
+            throw new TRPCError({ code: 'FORBIDDEN', message: 'Sign in on this device to turn its alerts on' });
           const outcome = await notify.registerTarget({
             userId: ctx.principal.userId,
             channel: input.channel,
             address: input.address,
             locale: input.locale ?? 'en',
+            signIn: ctx.principal.fam ?? null,
           });
           return {
             status: outcome.status,
@@ -479,6 +483,14 @@ export function createNotifyRouter(
       removeTarget: mountRecord(
         NOTIFY_REMOVE_TARGET,
         async ({ ctx, input }) => ({ removed: await notify.removeTarget(ctx.principal.userId, input.channel, input.device) }),
+        notifyRefusal,
+      ),
+
+      keepDevice: mountRecord(
+        NOTIFY_KEEP_DEVICE,
+        async ({ ctx, input }) => ({
+          kept: ctx.principal.fam ? await notify.keepDevice(ctx.principal.userId, input.device, ctx.principal.fam) : false,
+        }),
         notifyRefusal,
       ),
 

@@ -21,7 +21,7 @@ import { SqlPreparedActionStore } from './prepared-action-store.js';
 import { DailyLossGuard } from './daily-loss-limit.js';
 import { PersonDayCounter } from './person-day.js';
 import { createIdentityTradingRestrictionRead } from './trading-restriction.js';
-import { createIdentityLiveSignInsRead } from './live-sign-ins.js';
+import { createIdentityLiveSignInsRead } from '@intafaced/contracts/identity-live-sign-ins-client';
 import { createIdentityKycGatesRead } from './kyc-gates.js';
 import { SqlDailyLossLimitStore } from './daily-loss-limit-store.js';
 import { CoolDownGuard } from './cool-down.js';
@@ -127,6 +127,7 @@ export function wireUserVenue(deps: {
     s2s: outS2s,
   });
   const liveSignIns = createIdentityLiveSignInsRead({
+    service: 'svc-trade',
     baseUrl: env.IDENTITY_URL,
     internalSecret: env.INTERNAL_SERVICE_SECRET,
     s2s: outS2s,
