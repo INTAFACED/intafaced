@@ -1,2 +1,2 @@
-await page.getByRole('button', { name: /Show all/ }).click(); await page.waitForTimeout(600);
-print((await page.locator('.py-tries').allInnerTexts()).join(' || ').replace(/\n+/g, ' / ').slice(0, 2500));
+globalThis.W = await home('phone'); globalThis.ph = W.page;
+await page.getByRole('button', { name: /Ran Song/ }).first().click(); await till(page, /Hold to pay/, 20000); await page.waitForTimeout(1200); print((await txt(page, 99999)).match(/Ran Song.{0,500}/)?.[0]); await t.snap('2-bill');
