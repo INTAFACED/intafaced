@@ -1,5 +1,8 @@
-const p = mm.t.page;
-await p.evaluate(()=>{ window.__c=null; navigator.clipboard.writeText = async (s)=>{ window.__c=s; }; });
-await p.getByRole('button',{name:'Copy link'}).click(); await p.waitForTimeout(1500);
-globalThis.sale = await p.evaluate(()=>window.__c);
-return (globalThis.sale||'none').replace(/#.*/,'#…');
+await page.goto(globalThis.sale); await page.waitForTimeout(8000);
+await t.snap('p12-salepage');
+const a=(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,500);
+const p1=await kit.pressable(page).then(x=>JSON.stringify(x).slice(0,600));
+const b=page.getByRole('button',{name:'Pay with your INTAFACED account'});
+if(!(await b.count())) return [a,p1];
+await b.click(); await page.waitForTimeout(8000); await t.snap('p13-buy');
+return [a,new URL(page.url()).pathname,(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600), await kit.pressable(page).then(x=>JSON.stringify(x).slice(0,600))];
