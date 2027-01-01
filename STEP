@@ -1,9 +1,6 @@
-const p = await home('phone');
-await p.go('/coin/BTC').catch(() => p.page.goto('https://app.local-test.invalid/coin/BTC'));
-p.page.setDefaultTimeout(8000); await p.page.waitForTimeout(2500);
-await p.page.getByRole('button', { name: /^Stop loss/ }).filter({ visible: true }).last().tap();
-await p.page.waitForTimeout(1500);
-await p.page.getByRole('button', { name: '3%', exact: true }).filter({ visible: true }).last().tap();
-await p.page.waitForTimeout(1000);
-print(await p.page.getByRole('dialog').last().innerText());
-await p.snap('phone-3-percent');
+page.setDefaultTimeout(8000);
+await page.getByRole('button', { name: '3%', exact: true }).filter({ visible: true }).last().click();
+await page.addStyleTag({ content: '.glass .big .big-under{flex-wrap:nowrap!important;gap:12px!important;white-space:nowrap!important}' });
+await page.waitForTimeout(800);
+print(await page.evaluate(() => [...document.querySelectorAll('.big-under')].filter(e => e.offsetParent).map(e => [e.innerText, 'too wide by', e.scrollWidth - e.clientWidth].join(' '))));
+await t.snap('old-rule');
