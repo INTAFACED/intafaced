@@ -1,4 +1,4 @@
-const s=kit.here.shop
+const shop=kit.here.shop;await shop.snap('before');await t.snap('before');await shop.page.getByRole('button',{name:/Hold to refund \$4\.10/}).click({delay:1300,timeout:5000});await kit.wait(3400);await shop.snap('giving');const s=kit.here.shop
 if(!s.page.url().includes('/sale/'))await s.go('/my/till/sale/'+kit.here.saleOne)
 const {GATE_URL}=await import(process.cwd()+'/tooling/scripts/local-test-facts.mjs')
 const bal=async who=>String(BigInt((await (await fetch(GATE_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'eth_call',params:[{to:'0x000000000000000000000000000000000000d011',data:'0x70a08231'+who.slice(2).padStart(64,'0')},'latest']})})).json()).result))
