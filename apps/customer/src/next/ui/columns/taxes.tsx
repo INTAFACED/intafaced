@@ -30,11 +30,14 @@ export const yearLacks = (y: Year | undefined): string =>
 
 const inWords = new Intl.DisplayNames(['en'], { type: 'currency' });
 /** What the file of every year is made with. Kept with the person, so the next one is made the same way. */
-function MadeWith(): JSX.Element | null {
+function MadeWith({ changed }: { changed(): void }): JSX.Element | null {
   const as = usePlug().money?.taxAs,
     now = useKnown(as);
   if (!as || !now) return null;
-  const choose = (next: Partial<TaxAs>): void => as.set({ ...now, ...next });
+  const choose = (next: Partial<TaxAs>): void => {
+    as.set({ ...now, ...next });
+    changed();
+  };
   return (
     <>
       <label className="field">
@@ -70,7 +73,7 @@ export function Taxes(): JSX.Element {
     <>
       <Head face={<Sign of="dollar" />} name="Tax reports" sub="Annual gains, fees and funding" />
       <div className="body">
-        {all.length ? <MadeWith /> : null}
+        {all.length ? <MadeWith changed={() => tell({})} /> : null}
         {all.map((y) => (
           <section key={y.id} aria-label={y.id}>
             <Part name={y.id} />
@@ -81,7 +84,11 @@ export function Taxes(): JSX.Element {
             ))}
             <Row
               id={`file:${y.id}`}
-              press={() => void keep(plug.money!.file({ year: y.id }), (words) => tell((was) => ({ ...was, [y.id]: words })))}
+              press={() => {
+                const say = (words: string): void => tell((was) => ({ ...was, [y.id]: words }));
+                say('Loading…');
+                void keep(plug.money!.file({ year: y.id }), say);
+              }}
               face={<Sign of="in" />}
               name={<span aria-live="polite">{said[y.id] ?? YEAR_FILE}</span>}
             />
