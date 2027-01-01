@@ -1,6 +1,7 @@
 import type { Spend } from '@intafaced/personal-pay-contract';
 import { expect, it } from 'vitest';
-import { shopsIn, underWayIn } from './abroad.ts';
+import type { MovedFor } from '@intafaced/get-paid-contract';
+import { shopsIn, underWayIn, withBacks } from './abroad.ts';
 
 // Catches: a shop paid from the wallet or with a card missing from the list, so that whoever closed its receipt can't find it and pays again.
 it('lists shops in Indonesia and abroad, and what was paid with a card or a pass, and nothing that never left', () => {
@@ -18,6 +19,33 @@ it('lists shops in Indonesia and abroad, and what was paid with a card or a pass
   const list = shopsIn(spends);
   expect(list.map(({ id }) => id)).toEqual(['rupiah', 'bath', 'card', 'pass']);
   expect(list.map(({ sharedBy }) => sharedBy)).toEqual([undefined, undefined, 'ada', undefined]);
+});
+
+// Catches: a purchase that says all of it left the wallet after the shop gave some back, and a holder of somebody's card who hears of that one's refund.
+it('puts to a sale at our own till what Activity says came back of it, and to no other payment', () => {
+  const [own, lent, abroad] = shopsIn([
+    { id: 'own', way: 'card', state: 'paid', agreed: '{}', amount: '9', refunded: '0' } as Spend,
+    { id: 'lent', way: 'card', state: 'paid', agreed: '{}', amount: '9', refunded: '0', sharedBy: 'ada' } as Spend,
+    { id: 'abroad', way: 'shop-th', state: 'paid', agreed: '{}', amount: '9', refunded: '0' } as Spend,
+  ]);
+  const got = (of: string, amount: string, at: string): MovedFor => ({
+    ...{ hash: at, did: 'got_back', who: '@shop', for: 'Coffee' },
+    back: { of, amount, at },
+  });
+  const moved = [
+    got('own', '1.5', '2027-01-03T10:00:00Z'),
+    got('other', '4', '2027-01-02T12:00:00Z'),
+    got('own', '3.33', '2027-01-02T10:00:00Z'),
+    got('lent', '9', '2027-01-02T09:00:00Z'),
+  ];
+  expect(withBacks(own!, 'own', moved).backs).toEqual([
+    { amount: '3.33', at: Date.parse('2027-01-02T10:00:00Z') },
+    { amount: '1.5', at: Date.parse('2027-01-03T10:00:00Z') },
+  ]);
+  expect(withBacks(own!, 'own', []).backs).toEqual([]);
+  // Nobody can say: that isn't "nothing came back".
+  expect(withBacks(own!, 'own', null).backs).toBeNull();
+  for (const one of [lent!, abroad!]) expect(withBacks(one, one.id, moved).backs).toBeUndefined();
 });
 
 // Catches: a payment that can still leave missing from what a freeze leaves, because it went to a card or a bill and not to a shop.

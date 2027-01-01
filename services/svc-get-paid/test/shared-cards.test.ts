@@ -195,6 +195,8 @@ it('a sale paid with a shared card goes back to the card’s owner, and never to
   const gave = ['gave_back', 'Wallet card', 'Camera'];
   expect(await all()).toEqual([[gave, sold], [['got_back', '@shop', 'Camera']], [bought], []]);
   expect(await opens()).toBe(opened);
+  // Nobody is told the number of a payment that they didn't make with their own dollars.
+  for (const who of [seller, owner, holder]) expect((await w.ok(who, call.MOVED_READ)).moved.filter((one) => one.back)).toEqual([]);
   // A second one is refused: nothing is left of it.
   expect(
     await w.no(seller, call.BACKS_CREATE, { params: { id: came?.id ?? '' }, body: { id: randomUUID(), amount: '1', left: '500' } }),

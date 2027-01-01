@@ -562,6 +562,8 @@ export const movedSchema = z.object({
   /** Who stands at the other end. Null: nobody has said a name. */
   who: z.string().nullable(),
   for: z.string(),
+  /** Only where whoever asks paid it and `got_back`: of which payment, how much as the network showed it, and when. */
+  back: z.object({ of: idSchema, amount: sumSchema, at: instantSchema }).optional(),
 });
 export type MovedFor = z.infer<typeof movedSchema>;
 

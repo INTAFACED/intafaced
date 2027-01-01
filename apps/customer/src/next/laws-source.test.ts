@@ -5047,10 +5047,11 @@ live/rooms/passes/index.ts
   =isPass → price | face
   =of → value
 live/rooms/pay/abroad.ts
-  .amount → amount
+  .amount → amount ×2
   .dollars → amount
   .ours → price.ours | price | ours
   =agrees → hundredths#0:total | price.amount | price ×2 | amount | price.ours | ours | rate
+  =moved → data.moved
 live/rooms/pay/bank.ts
   .amount → debit
   .fromWallet → add#0:id
@@ -13714,6 +13715,7 @@ ui/rooms/passes/phone.tsx
 ui/rooms/passes/till.tsx
   …left → left
 ui/rooms/pay/abroad.tsx
+  # came back → amount
   # came back. → refunded
   # left your wallet → amount
   # of it came from savings. → savings
@@ -13729,6 +13731,7 @@ ui/rooms/pay/abroad.tsx
   =limit → amount
   =local → money·2 | amount
   =most → most
+  =of → add#0:refunded | add#1:amount
   =over → amount
   =part → of | nearest#0:of
   =pay → price
@@ -13807,8 +13810,7 @@ ui/rooms/pay/open.tsx
   =done → done
   =gone → each
   =next → each
-  Arrived → amount
-  No payments yet. → says | amount
+  No payments yet. → says | amount ×2
   Pay → amount
   Pending payments → amount | each
   Remind · # → amount
@@ -15515,13 +15517,14 @@ ui/rooms/limits/parts.tsx → 3 | 4
 ui/rooms/passes/barcode.tsx → 0 | 1
 ui/rooms/passes/parts.tsx → 1 | 11
 ui/rooms/passes/till.tsx → 0 | 1
-ui/rooms/pay/abroad.tsx → 2 | 9
+ui/rooms/pay/abroad.tsx → 2 | 10
 ui/rooms/pay/bring.tsx → 2 | 3
 ui/rooms/pay/invoice.tsx → 0 | 7
 ui/rooms/pay/laptop.tsx → 0 | 1
+ui/rooms/pay/open.tsx → 1 | 3
 ui/rooms/pay/parts.tsx → 34 | 19
 ui/rooms/pay/pay-from.tsx → 1 | 3
-ui/rooms/pay/phone.tsx → 2 | 3
+ui/rooms/pay/phone.tsx → 2 | 4
 ui/rooms/pay/received-invoice.ts → 1 | 3
 ui/rooms/pay/shop-pay.tsx → 0 | 16
 ui/rooms/pay/shops-paid.ts → 1 | 0

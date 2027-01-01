@@ -189,7 +189,7 @@ export const isOnlyOnce = ({ kind }: Pick<OfferRow, 'kind'>): boolean => kind ==
 /** The name of a buyer who said none. */
 export const NOBODY = 'Somebody';
 /** What really came, where it came, and otherwise what was asked for. */
-export const cameUnits = (p: PaymentRow): bigint => BigInt(p.seen_units ?? p.units);
+export const cameUnits = (p: Pick<PaymentRow, 'seen_units' | 'units'>): bigint => BigInt(p.seen_units ?? p.units);
 export const isIn = (p: Pick<PaymentRow, 'outcome' | 'seen'>): boolean => p.outcome === 'paid' || (p.outcome === null && p.seen === 'paid');
 /** It came, and nobody had said yes to it here. It is the seller's to give back, and it is no sale. */
 export const isStray = (p: PaymentRow): boolean => p.kind === 'pay' && isIn(p) && !isSaid(p);

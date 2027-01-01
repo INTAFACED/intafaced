@@ -5,12 +5,13 @@ import type { AbroadPrice, AbroadShop } from '@intafaced/personal-pay-contract';
 import { clockTime, dayDate } from '../../../../shared/time.ts';
 import { otherOpen } from '../../../base/brought.ts';
 import { nearest, usd } from '../../../base/cents.ts';
-import { cmp, isZero, places, sub } from '../../../base/dec.ts';
+import { add, cmp, isZero, places, sub } from '../../../base/dec.ts';
 import { money } from '../../../base/format.ts';
 import { useFreeze } from '../../../base/frozen.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { known, useLive } from '../../../base/use-live.ts';
-import type { AbroadCode, AbroadPart, AbroadSaid, PayPart, ShopCode } from '../../../plug/rooms/pay.ts';
+import type { Dec } from '../../../plug.ts';
+import type { AbroadCode, AbroadPaid, AbroadPart, AbroadSaid, PayPart, ShopCode } from '../../../plug/rooms/pay.ts';
 import type { Page } from '../../columns/trail.ts';
 import { HouseIs, Sign, usePlug } from '../../columns/kit.tsx';
 import { HALTED } from '../../../base/stopped.ts';
@@ -317,6 +318,11 @@ export const STATE: Readonly<Record<SpendState, string>> = {
   missed: 'Not paid',
   unclear: 'Checking',
 };
+/** What came back of a paid one. */
+export const cameBack = ({ amount, refunded, backs }: AbroadPaid): { readonly of: Dec; readonly all: boolean } => {
+  const of = add(refunded, ...(backs ?? []).map((one) => one.amount));
+  return { of, all: cmp(of, amount) >= 0 };
+};
 const isOver = (state: SpendState): boolean => state === 'paid' || state === 'returned' || state === 'missed';
 /** What became of it. While nobody knows, it says so and offers no second payment. */
 export function AbroadReceipt({ abroad, id, done }: { abroad: AbroadPart; id: string; done(): void }): JSX.Element {
@@ -324,7 +330,8 @@ export function AbroadReceipt({ abroad, id, done }: { abroad: AbroadPart; id: st
     asked = useAsked(
       useCallback(async () => {
         const now = await abroad.look(id);
-        set(now && !isOver(now.state) ? 1_500 : now?.final ? null : 10_000);
+        // A shop at our own till can give back long after the payment itself is final.
+        set(now && !isOver(now.state) ? 1_500 : now?.final && (now.backs === undefined || cameBack(now).all) ? null : 10_000);
         return now;
       }, [abroad, id]),
       every,
@@ -337,20 +344,21 @@ export function AbroadReceipt({ abroad, id, done }: { abroad: AbroadPart; id: st
         <p role="status">{one === null ? 'This payment isn’t here. Nothing was paid.' : 'Checking this payment. Don’t pay again.'}</p>
       </>
     );
-  const isPaid = one.state === 'paid';
+  const isPaid = one.state === 'paid',
+    isBack = isPaid && cameBack(one).all;
   return (
     <>
       <Top title={one.shop} press={done} words="Done" />
       <Sum>{one.way === 'card' ? dollars(one.amount) : one.total}</Sum>
       {one.way === 'card' && one.total !== one.shop ? <p className="rk-note">{one.total}</p> : null}
       <p className="py-state" role="status">
-        {isPaid ? (
+        {isPaid && !isBack ? (
           <svg viewBox="0 0 16 16" aria-hidden>
             <path d="M3.400 8.400l3 3 6.200-6.800" />
           </svg>
         ) : null}
-        {STATE[one.state]}
-        {isPaid ? <span>{`${dayDate(one.at)}, ${clockTime(one.at)}`}</span> : null}
+        {isBack ? 'Refunded' : STATE[one.state]}
+        {isPaid && !isBack ? <span>{`${dayDate(one.at)}, ${clockTime(one.at)}`}</span> : null}
       </p>
       <p className="rk-note">
         {isPaid && one.sharedBy
@@ -361,6 +369,12 @@ export function AbroadReceipt({ abroad, id, done }: { abroad: AbroadPart; id: st
               }`
             : `${saysOf(one.way, one.state, one.shop)}${one.state === 'returned' ? ` It is ${dollars(one.amount)}.` : ''}`}
       </p>
+      {isPaid
+        ? one.backs?.map(({ amount, at }, i) => (
+            <p key={i} className="rk-note">{`${dollars(amount)} came back ${dayDate(at)}, ${clockTime(at)}.`}</p>
+          ))
+        : null}
+      {isPaid && one.backs === null ? <p className="rk-note">Refunds couldn’t be read. Activity may have them.</p> : null}
       {isPaid && one.savings ? <p className="rk-note">{`${dollars(one.savings)} of it came from savings.`}</p> : null}
       {asked.lost !== null && !isOver(one.state) ? <p className="rk-note">No response right now. Don’t pay this again.</p> : null}
       <ReceiptNo of={id} />

@@ -8,6 +8,7 @@ import {
   type AbroadPrice,
   type Spend,
 } from '@intafaced/personal-pay-contract';
+import { MOVED_READ, type MovedFor } from '@intafaced/get-paid-contract';
 import { hundredths, readAgreed, totalOf, wrongIn } from '@intafaced/rail-kit';
 import type { ApiResult } from '../../../../shared/api';
 import type { AbroadPaid, AbroadPart, AbroadSaid, PayPart, UnderWay } from '../../../plug/rooms/pay.ts';
@@ -67,6 +68,21 @@ export const shopsIn = (spends: readonly Spend[]): readonly (AbroadPaid & { read
         state !== 'missed',
     )
     .map((one) => ({ id: one.id, ...paidOf(one) }));
+/** A sale at our own till that was paid from their own wallet. What goes back of one with somebody else's card is the owner's to know. */
+const canComeBack = ({ way, state, sharedBy }: Pick<AbroadPaid, 'way' | 'state' | 'sharedBy'>): boolean =>
+  way === 'card' && state === 'paid' && sharedBy === undefined;
+/** With what came back of it, out of the record that names the refund in Activity. The sale there has the number of the payment here. */
+export const withBacks = <T extends AbroadPaid>(one: T, id: string, moved: readonly MovedFor[] | null): T =>
+  canComeBack(one)
+    ? {
+        ...one,
+        backs:
+          moved &&
+          moved
+            .flatMap(({ back }) => (back?.of === id ? [{ amount: back.amount, at: Date.parse(back.at) }] : []))
+            .sort((a, b) => a.at - b.at),
+      }
+    : one;
 /** What somebody signed and that can still leave, be paid or come back. */
 export const underWayIn = (spends: readonly Spend[]): readonly UnderWay[] =>
   spends.flatMap(({ id, payee, amount, state, until }) =>
@@ -81,6 +97,12 @@ export function abroadPay(deps: SpendDeps): AbroadPart & Pick<PayPart, 'underWay
       const r = await ask(SPENDS_LIST);
       // Where nobody can pay from a wallet, nobody did.
       return !r.ok && r.code === 'personal_pay.spends_unset' ? [] : sure(r).spends;
+    },
+    /** Null: nobody can say right now. That is never taken for "nothing came back". */
+    moved = async (): Promise<readonly MovedFor[] | null> => {
+      const { path, output, method } = MOVED_READ,
+        r = await deps.api().scopedRest('get-paid', path, output, { method });
+      return r.ok ? r.data.moved : null;
     };
   return {
     shop: async (code) => sure(await ask(ABROAD_SHOP, {}, { code })).shop,
@@ -95,9 +117,15 @@ export function abroadPay(deps: SpendDeps): AbroadPart & Pick<PayPart, 'underWay
       const is = await spends.read(id);
       if (!is.ok && is.code === 'personal_pay.not_found') return null;
       if (!is.ok) throw new Error('No answer from the payments.');
-      return paidOf(is.data);
+      const one = paidOf(is.data);
+      return canComeBack(one) ? withBacks(one, id, await moved()) : one;
     },
-    lately: async () => shopsIn(await all()),
+    async lately() {
+      const list = shopsIn(await all());
+      if (!list.some(canComeBack)) return list;
+      const known = await moved();
+      return list.map((one) => withBacks(one, one.id, known));
+    },
     underWay: async () => underWayIn(await all()),
     // None is an answer too: then nothing of this is shown.
     codes: async () => sure(await ask(ABROAD_CODES)).codes,

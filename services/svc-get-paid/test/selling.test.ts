@@ -70,6 +70,10 @@ describe('one link, once', () => {
       ['got_back', '@maya'],
       ['bought', '@maya'],
     ]);
+    // Whoever paid also reads of which payment it was, how much and when. Their seller has that in what came.
+    const paid = (await w.ok(sam, call.BUY_READ, { params: { id } })).payments[0];
+    expect((await moved(sam)).map((one) => one.back)).toEqual([{ of: paid?.id, amount: '2', at: expect.any(String) }, undefined]);
+    expect((await moved(maya)).map((one) => one.back)).toEqual([undefined, undefined]);
     expect(await moved(eve)).toEqual([]);
     expect(await w.no(null, call.MOVED_READ)).toMatch(/^401 /);
   });

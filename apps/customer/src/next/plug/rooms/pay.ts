@@ -59,6 +59,8 @@ export interface AbroadPaid {
   /** What of it came out of savings. Left out: nothing did. */
   readonly savings?: string;
   readonly refunded: string;
+  /** What a shop at our own till gave back of it, the first one first. Null: it can't be read right now. Left out: there is none to read. */
+  readonly backs?: readonly { readonly amount: string; readonly at: number }[] | null;
   readonly shop: string;
   /** What the shop gets, as it is written: "THB 462.00". At our own till it gets the dollars, and this is what it was for. */
   readonly total: string;
