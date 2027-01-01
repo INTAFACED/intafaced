@@ -1,4 +1,4 @@
-const heading = page.getByText('Scanner',{exact:true}).first()
-const panel = heading.locator('xpath=ancestor::*[.//table or .//*[text()="Market"]][1]')
-const btns = await page.getByRole('button').evaluateAll(a=>a.filter(b=>{const r=b.getBoundingClientRect(); return r.top>640 && r.top<680 && r.left>580 && r.left<1160}).map(b=>(b.getAttribute('aria-label')||b.textContent)+' @'+Math.round(b.getBoundingClientRect().left)))
-return btns
+await page.getByRole('button',{name:'Scans and conditions'}).click()
+await page.waitForTimeout(1500)
+await t.snap('l4-scan-conditions')
+return await page.locator('[role=dialog],[role=menu],[role=listbox]').allInnerTexts()
