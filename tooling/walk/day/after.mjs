@@ -231,7 +231,10 @@ export default {
           .first()
           .locator('input');
       await size(lt).first().waitFor();
-      await lt.page.getByRole('textbox', { name: 'Size', exact: true }).first().fill('777');
+      await lt.page
+        .getByRole('textbox', { name: /^(Size|Risk)$/ })
+        .first()
+        .fill('777');
       await wait(2500);
       await visit(laptop, '/trade/futures?symbol=BTC-PERP');
       await size(laptop).first().waitFor();
