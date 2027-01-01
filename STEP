@@ -14,7 +14,5 @@ globalThis.btns = async (n=40)=> 'BTNS '+(await page.getByRole('button').filter(
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0].slice(0,160)); } };
 globalThis.run = async (...fs)=>{ for(const f of fs) await go1(f); };
 globalThis.askP = async (P,q)=>{ await P.goto('https://app.local-test.invalid/home'); await P.waitForTimeout(3000); const f=P.getByRole('combobox',{name:/Search or say/}).first(); await f.tap(); await f.fill(q); await P.waitForTimeout(1800); return 'P '+q+': '+(await P.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,420); };
-await run(()=>at('/trade/futures',10),()=>ask('close half btc when funding goes above 0.02%'),()=>ask('long btc $300 stop 2% if btc closes the hour above 52000'),()=>ask('take over a recorded trade'),async()=>{await page.keyboard.press('Enter'); await page.waitForTimeout(3000); return 'ENTER '+page.url()+await diff(1200)}); await t.snap('h1'); await run(()=>btns(10));
-await run(()=>at('/replay',10),()=>press('What is estimated'));
-await run(()=>at('/home',10),()=>press(/BTC|Bitcoin.*Long/)); 
-const P=ph.page; await P.goto('https://app.local-test.invalid/home'); await P.waitForTimeout(3000); await P.getByText(/Long 1×/).first().tap(); await P.waitForTimeout(2500); print('PH '+(await P.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,1200)); await ph.snap('pos');
+const P=ph.page; globalThis.PB=async()=>'PHB '+(await P.getByRole('button').filter({visible:true}).evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ').slice(0,40)))).join(' ¦ ');
+await P.goto('https://app.local-test.invalid/home'); await P.waitForTimeout(3000); await P.getByRole('button',{name:/^BTC.*Long/}).first().tap(); await P.waitForTimeout(2500); print('PH '+(await P.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,1100)); print(await PB()); await ph.snap('pos');
