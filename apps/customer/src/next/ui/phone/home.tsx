@@ -36,7 +36,7 @@ import { add, isZero, toPixel } from '../../base/dec.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import { opensAt } from '../../base/reviews.ts';
 import type { Line as OneLine } from '../../plug/lines.ts';
-import { pendingNote, pageForLine, useHomeOneLine, putOff, useLineRoom, useRoomCard } from '../columns/one-line.ts';
+import { pendingNote, pageForLine, useHomeOneLine, putOff, useLineRoom, useRoomCard, type SetStop } from '../columns/one-line.ts';
 import { countedIn, inCents, madeInCents } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
 import { usePricesOf, useUnsure } from '../../base/prices.ts';
@@ -753,13 +753,13 @@ function Received(): JSX.Element | null {
 }
 /** The place of the one sentence, as high as it, until it is there. `beside`: an unanswered order or a transfer that waits stands over it, and then nothing calm may be said under that. */
 function LineRoom({ beside, letGo, ...of }: { trades: boolean; calm: boolean; beside: boolean; letGo(): void }): JSX.Element | null {
-  const { title, words, read, speaks } = useRoomCard(usePlug(), of);
+  const { title, words, read, speaks, press } = useRoomCard(usePlug(), of);
   useLookedAway(read && of.calm && !speaks, letGo);
   if (read && beside) return null;
   return (
     <Pane className="needs calm one-line-pane" label="Account status">
       <Title to={read ? { k: 'next' } : undefined}>{title}</Title>
-      <p className="words">{words}</p>
+      <StatusWords words={words} press={press} />
     </Pane>
   );
 }
@@ -786,24 +786,44 @@ function useLookedAway(may: boolean, go: () => void): void {
     };
   }, [go]);
 }
+/** What the card says, and the stop a trade lacks as its one button. */
+function StatusWords({ words, press }: { words: string; press: SetStop | null }): JSX.Element {
+  const open = useOpens();
+  if (!press) return <p className="words">{words}</p>;
+  return (
+    <div className="one-line-body">
+      <p className="one-line-copy">{words}</p>
+      <button type="button" className="press one-line-cta" onClick={() => open(press.page)}>
+        {press.act}
+      </button>
+    </div>
+  );
+}
 /** One quiet line where nothing needs them, as high while that is still being read, so that nothing under it moves. What they have to read keeps its card. */
 function Quiet(of: { trades: boolean; calm: boolean }): JSX.Element {
-  const { title, words, read, speaks } = useRoomCard(usePlug(), of),
+  const { title, words, read, speaks, press } = useRoomCard(usePlug(), of),
     open = useOpens();
   if (speaks)
     return (
-      <Pane className="needs calm" label="Account status">
+      <Pane className={press ? 'needs calm one-line-pane' : 'needs calm'} label="Account status">
         <Title to={read ? { k: 'next' } : undefined}>{title}</Title>
-        <p className="words">{words}</p>
+        <StatusWords words={words} press={press} />
       </Pane>
     );
   return (
-    <button type="button" className="quiet-line" onClick={() => open({ k: 'next' }, -1)}>
-      {read ? title : words}
-      <svg viewBox="0 0 16 16" aria-hidden>
-        <path d="M6 3.500 10.500 8 6 12.500" />
-      </svg>
-    </button>
+    <div className="quiet-row">
+      <button type="button" className="quiet-line" onClick={() => open({ k: 'next' }, -1)}>
+        {read ? title : words}
+        <svg viewBox="0 0 16 16" aria-hidden>
+          <path d="M6 3.500 10.500 8 6 12.500" />
+        </svg>
+      </button>
+      {press ? (
+        <button type="button" className="quiet-act" onClick={() => open(press.page)}>
+          {press.act}
+        </button>
+      ) : null}
+    </div>
   );
 }
 function CalmLeaving({ walk, safe }: { walk: Walk | null; safe: SafeNote }): JSX.Element {
