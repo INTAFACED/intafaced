@@ -103,9 +103,7 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   const markets = useKnown(source.markets);
   const trades = positions ?? [],
     coins = holdings ?? [];
-  const bare = trades
-    .filter((p) => !p.stop && !p.fired && p.guardsRead !== 'unknown' && p.guardsRead !== 'old')
-    .sort((a, b) => cmp(b.value, a.value));
+  const bare = trades.filter((p) => coverOf(p).is === 'none').sort((a, b) => cmp(b.value, a.value));
   const state = first.now;
   const made = state?.at === 'copied' ? state.made : null;
   // Carry the question through sign-in, but show today's balance and trades until they move the price here.
@@ -867,9 +865,11 @@ export function Finding({ phone = false }: { phone?: boolean }) {
                       ? ` has a ${stopNoun(focus.side)} at ` + priced(m, cover.at) + '. '
                       : cover?.is === 'late'
                         ? ` has a ${stopNoun(focus.side)} at ` + priced(m, cover.at) + ', after its liquidation. '
-                        : cover?.is === 'fired'
-                          ? ` has a ${stopNoun(focus.side)} still filling. `
-                          : ' is open. '}
+                        : cover?.is === 'unsure'
+                          ? ` has a ${stopNoun(focus.side)} at ` + priced(m, cover.at) + ', and it may not hold. '
+                          : cover?.is === 'fired'
+                            ? ` has a ${stopNoun(focus.side)} still filling. `
+                            : ' is open. '}
                 </>
               )
             ) : null}

@@ -2,6 +2,7 @@
  * The hand of the money room: move, send, add, and the review that follows. It stands beside the picture all the time, and what is typed here is
  * poured there at once. What may be typed, what it costs and what a review asks for comes from the engine, as in every other form.
  */
+import { noBetter } from '../../base/cents.ts';
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { carried } from '../../base/carried.ts';
 import { did, type Did } from '../../base/command/did.ts';
@@ -388,7 +389,7 @@ const toAmount = (): void => {
   requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.m-form .m-amount input')?.focus({ preventScroll: true }));
 };
 /** Never more than there is, and no thousandths of a cent. */
-const cents = (x: Dec | null | undefined): Dec => (x ? toStep(x, '0.01', 'floor') : '0');
+const cents = (x: Dec | null | undefined): Dec => (x ? noBetter(x) : '0');
 const Chips = ({ of, on, set }: { of: readonly (readonly [string, string])[]; on: string; set(v: string): void }): JSX.Element => (
   <div className="m-chips">
     {of.map(([w, v]) => (

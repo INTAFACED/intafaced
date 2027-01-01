@@ -1,4 +1,5 @@
 /** Money that came or went, in the words under Home's line. */
+import { nearest } from '../../base/cents.ts';
 import { add, cmp, isZero, round, sign } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import { dollars } from '../sheet/figures.ts';
@@ -14,7 +15,7 @@ export function cameSaid(all: readonly Crossing[]): string {
     const known = of.flatMap(({ amount }) => amount ?? []),
       coins = of.length - known.length,
       sum = add('0', ...known),
-      cents = round(sum, 2, 'half-up'),
+      cents = nearest(sum),
       whole = cmp(cents, round(cents, 0, 'floor')) === 0;
     return [
       ...(known.length ? [`${isZero(cents) ? 'less than a cent' : dollars(sum, whole ? 0 : 2, true)} ${word}`] : []),

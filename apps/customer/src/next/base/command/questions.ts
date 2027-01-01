@@ -12,7 +12,7 @@ import { heldWords, holdersOf, holdsNone, ideasMost } from '../also-said.ts';
 import { atStake } from '../at-stake.ts';
 import { bareTradesLine, bareTradesOf } from '../bare-trades.ts';
 import { money } from '../format.ts';
-import { coverOf, shareCovered } from '../cover.ts';
+import { coverOf, shareCovered, unsureSays } from '../cover.ts';
 import { abs, cmp, isDec, mul, round, sign } from '../dec.ts';
 import { maxRealLossForPosition, unprotectedLine, type UnprotectedLineResult } from '../worst-day.ts';
 import { amount, cents, grouped, safeShortWords, valid } from '../safe-short.ts';
@@ -583,7 +583,19 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
           : unknown;
       const name = coin(missing.market);
       const guard = stopNoun(missing.side);
-      const fired = coverOf(missing).is === 'fired';
+      const is = coverOf(missing);
+      const fired = is.is === 'fired';
+      if (is.is === 'unsure')
+        return reply(
+          say(
+            `Your ${name} trade has a ${guard} you can’t count on: ${unsureSays(is, guard)}`,
+            `Auf den ${stopDe} für ${name} ist kein Verlass: ${is.why === 'limit' ? 'Eine schnelle Bewegung kann ihn überspringen' : 'Er kommt vielleicht erst nach der Zwangsschließung'}`,
+          ),
+          'no',
+          '',
+          null,
+          missing.market,
+        );
       return reply(
         fired
           ? say(

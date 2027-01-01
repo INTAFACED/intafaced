@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GAS_SPONSOR_UNSET, type ProtocolEmbeddedWalletProvider } from '@intafaced/contracts/protocol-embedded-wallet';
-import { embeddedWalletClient, ownerProviderClient, testProviderClient } from './provider-client';
+import { embeddedWalletClient, ownerProviderClient } from './provider-client';
+import { testProviderClient } from './test-provider-client';
 import { createEmbeddedWalletApi, readSharedEmbeddedStatus, type EmbeddedWalletApi } from './embedded-wallet-api';
 import { walletMaker } from './make-wallet';
 import type { ApiClient } from '../../../shared/api';
@@ -90,8 +91,9 @@ describe('the TEST provider client', () => {
     const client = embeddedWalletClient(OWNER, { address, providerWalletId: 'org/w' }, createEmbeddedWalletApi(api).read);
     expect(await client?.read('eth_getBalance', [address, 'latest'], 421614)).toBe('0x2386f26fc10000');
     expect(asked).toEqual([['protocol.embeddedWallet.read', { chainId: 421614, method: 'eth_getBalance', params: [address, 'latest'] }]]);
-    expect(await client?.read('eth_call', [{ to: address, data: '0x' }, 'latest'], 421614)).toBeNull();
-    expect(await client?.read('eth_chainId', [], 421614)).toBeNull();
+    // Null would mean that the node says there is nothing, and nobody said that.
+    expect(await client?.read('eth_call', [{ to: address, data: '0x' }, 'latest'], 421614)).toBeUndefined();
+    expect(await client?.read('eth_chainId', [], 421614)).toBeUndefined();
   });
 
   it('planted faults: a passkey that does not pass, a provider that does not answer or refuses, signs nothing', async () => {
@@ -217,6 +219,45 @@ describe('a TEST wallet that asks no passkey', () => {
     const withPasskey = testProviderClient({ post: answering(calls), assert: async () => ({ ok: true, data: ASSERTION }) });
     expect(await withPasskey.exportKey('w-1')).toEqual({ ok: false, failure: 'down', nothingSent: true });
     expect(calls.map((one) => one.action)).toEqual(['challenge']);
+  });
+
+  // Catches: a press that hangs when the part for test money can't be loaded, one that never comes back after that, and one called unsent by a page that knows nothing.
+  it('is loaded when it is asked for, says so when it can’t be, and only our service says that nothing went', async () => {
+    const tx = { chainId: 11155111, to: `0x${'11'.repeat(20)}`, data: '0x', value: '0x0', nonce: 0 };
+    const wallet = { address: tx.to, providerWalletId: 'w-1', signerTicket: 'TEST-ticket' };
+    vi.resetModules();
+    vi.doMock('./test-provider-client', () => {
+      throw new Error('offline');
+    });
+    const asked = vi.fn(async (_url: string, _init: { body: string }) => new Response('{}', { status: 502 }));
+    vi.stubGlobal('fetch', asked);
+    const read = vi.fn(async (method: string) => (method === 'eth_getTransactionCount' ? '0x0' : '0xde0b6b3a7640000'));
+    const close = vi.fn(async () => ({ isOut: false }));
+    const door = { maySign: vi.fn(), handedIn: async () => [], open: async () => [], close, handIn: vi.fn(), again: vi.fn() };
+    try {
+      const { embeddedWalletClient: fresh } = await import('./provider-client');
+      const first = fresh({ ...TEST, noPasskey: true }, wallet, read, door, undefined)!;
+      expect(await first.signMessage('w-1', 'hello')).toEqual({ ok: false, failure: 'down', nothingSent: true });
+      expect(await first.sendTransaction('w-1', tx), 'it may be out from before').toEqual({ ok: false, failure: 'down' });
+      expect(await first.sendTransaction('w-1', { ...tx, chainId: 1 }), 'there it never can be').toEqual({
+        ok: false,
+        failure: 'real_network',
+        nothingSent: true,
+      });
+      expect(await first.read('eth_chainId', [], tx.chainId)).toBeUndefined();
+      expect([asked.mock.calls, read.mock.calls]).toEqual([[], []]);
+
+      vi.doUnmock('./test-provider-client');
+      expect(await first.sendTransaction('w-1', tx), 'it was never signed').toMatchObject({ ok: false });
+      expect(close).toHaveBeenCalledTimes(1);
+      expect([door.maySign.mock.calls, door.handIn.mock.calls]).toEqual([[], []]);
+      const alone = fresh({ ...TEST, noPasskey: true }, wallet)!;
+      expect([alone.signsOnly, await alone.sendTransaction('w-1', tx)]).toEqual([true, { ok: false, failure: 'unsupported' }]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.doUnmock('./test-provider-client');
+      vi.resetModules();
+    }
   });
 
   it('is made without a passkey, and only where the server says so', async () => {
