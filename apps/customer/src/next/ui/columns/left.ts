@@ -10,6 +10,8 @@ type Answer = Pick<Told, 'market' | 'at' | 'review'>;
 type Context = Pick<Plug, 'noticeScope'> & Partial<Pick<Plug, 'mode' | 'replayAt'>>;
 const DAYS = 3 * 86_400_000;
 const TOLD_FOR = 86_400_000;
+/** As long as a win offers to be paid with. */
+const WIN_FOR = 8 * 86_400_000;
 const nameOf = (d: Advice): string => `${d.kind}:${d.market ?? ''}`;
 // Keep the quote reference without copying the account's address into a row id or a preference.
 function pressSuffix(review: string | undefined): string {
@@ -46,9 +48,9 @@ function notices(key: string | null) {
     kept = next;
     for (const f of heard) f();
   }
-  function keep(names: readonly string[]): void {
+  function keep(names: readonly string[], lasts = DAYS): void {
     if (!key || !names.length) return;
-    const until = Date.now() + DAYS;
+    const until = Date.now() + lasts;
     // Another tab may have kept something since, which must not be lost here.
     const next = {
       ...Object.fromEntries(Object.entries(kept).filter(([, t]) => t > Date.now())),
@@ -68,6 +70,9 @@ function notices(key: string | null) {
     leave(d: Advice) {
       if (mayLeave(d)) keep([nameOf(d)]);
     },
+    /** The line that offers to pay with a closed win, by when that trade closed. */
+    isWinLeft: (closedAt: number): boolean => (kept[`win:${closedAt}`] ?? 0) > Date.now(),
+    leaveWin: (closedAt: number) => keep([`win:${closedAt}`], WIN_FOR),
     isHeard,
     hear: (all: readonly Answer[]) => keep(all.filter((x) => !isHeard(x)).map(nameTold)),
     unheard: (all: readonly Told[], whole: boolean) =>

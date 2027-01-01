@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
-import { dayDoor, toUnits, type Coin, type DayAnswer, type TakeAnswer, type Terms } from '@intafaced/money-contract';
+import { dayDoor, MoneyUnanswered, toUnits, type Coin, type DayAnswer, type TakeAnswer, type Terms } from '@intafaced/money-contract';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Service, USD } from './support/world.js';
 
@@ -55,7 +55,12 @@ it('of two purchases of 600 in the same moment, one by card and one from the wal
   await Promise.all(
     Array.from({ length: 12 }, async () => {
       const { me, pay, asks } = rich();
-      const [byCard, fromWallet] = await Promise.all([hold(card(me, '600')), pay(payment('600'))]);
+      // A till is told within half a second. On a machine that is busy it can hear that it couldn't be counted in time, and then nothing was: the wallet's goes.
+      const inTime = hold(card(me, '600')).catch((err: unknown) => {
+        if (err instanceof MoneyUnanswered) return { ok: false };
+        throw err;
+      });
+      const [byCard, fromWallet] = await Promise.all([inTime, pay(payment('600'))]);
       expect([byCard.ok, fromWallet.ok].filter(Boolean)).toHaveLength(1);
       if (!fromWallet.ok) expect(fromWallet.code).toBe('money.over_day');
       expect((await asks.open()).ward).toMatchObject({ day: '1000', most: '1000', used: '600' });

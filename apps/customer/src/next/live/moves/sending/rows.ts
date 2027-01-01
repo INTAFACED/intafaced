@@ -331,6 +331,7 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
         state !== 'moving' || one.is !== 'left' || seen.unread || isShallow
           ? null
           : (due ?? (one.takes === null ? null : since + one.takes * 1000)),
+      ...(state === 'moving' && isShallow ? { inBlock: true } : {}),
       needs: state === 'needs you' ? needsOf(one) : null,
       problem: over || state === 'asking' ? one.why : null,
       canStop: state === 'needs you' && !begun(one),
