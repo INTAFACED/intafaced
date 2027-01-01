@@ -1,4 +1,7 @@
-await t.go('/lab').catch(async () => page.goto(new URL(page.url()).origin + '/lab'))
-await new Promise(r => setTimeout(r, 3000)); await t.snap('lab')
-print(new URL(page.url()).pathname, (await page.locator('main, body').first().innerText()).slice(0, 2500))
-print(await page.evaluate(() => [...document.querySelectorAll('button,input,textarea')].map(b => b.tagName + ':' + (b.getAttribute('aria-label') || b.placeholder || b.innerText).slice(0, 50)).join(' | ')))
+const box = page.locator('textarea').last()
+await box.fill('Buy BTC on the 1 minute chart when the 2 RSI falls below 60, sell when it rises above 70, stop at 2%')
+await page.getByRole('button', { name: 'Review strategy' }).click()
+await new Promise(r => setTimeout(r, 4000))
+const seen = async () => { const s = page.locator('textarea').last().locator('xpath=ancestor::*[self::section or self::main or @role="dialog"][1]'); return (await s.innerText().catch(() => page.locator('body').innerText())).slice(0, 2500) }
+print(await seen())
+print((await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(-25).join(' | '))
