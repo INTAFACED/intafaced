@@ -36,7 +36,8 @@ visible target without waiting for the screen's words or the three-second settli
 With `--case live` the recording sends the next price messages at each press. A missing feed is a failure. Use `--only 'phone home'`,
 `--only 'laptop home'` or `--only 'laptop desk'` to isolate a sequence.
 
-Both columns start at the first pointer or key event. **answers** is the first frame showing the expected change. **stands** requires the
+Both columns start at the first pointer or key event; where several letters are typed in a row, at the last of them. **answers** is the first frame
+showing the expected change. A sheet on the phone that slides away answers when it is seen leaving, and the page behind it stands when it is gone. **stands** requires the
 destination's own content and controls. For example the main chart, selected interval, ticket and four recorded candle prices have to agree.
 The frame times are estimates sampled after a rendering opportunity. They do not measure physical display latency. A row with any failed run
 shows the individual outcomes instead of medians. A response followed by “never ready” retains its response time for diagnosis only.
