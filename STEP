@@ -1,2 +1,5 @@
-await page.keyboard.press('Enter'); await page.waitForTimeout(5000); await t.snap('g-gp-made');
-return (await page.locator('body').innerText()).slice(100,3000) + '\n----\n' + JSON.stringify(await kit.pressable(page)).slice(0,3000);
+await t.snap('g-gp-link');
+await page.getByRole('button',{name:'← Get paid'}).click(); await page.waitForTimeout(3000);
+await t.snap('g-gp-list');
+const a=(await page.locator('body').innerText()).slice(100,2500);
+return a + '\n----\n' + JSON.stringify(await kit.pressable(page)).slice(0,1500);
