@@ -1,1 +1,1 @@
-print(S.log.join('\n'));
+print('LOG ' + S.log.join('\n')); for (const n of ['bea','leo']) if (S.p[n]) print(n + ' ' + S.p[n].page.url() + ' ' + (await S.txt(S.p[n].page)).slice(0, 300)); print(await S.pic(S.o, 'y1-code'));
