@@ -13,6 +13,6 @@ globalThis.fill = async (name,v)=>{ const x=page.getByRole('textbox',{name}).fil
 globalThis.btns = async (n=40)=> 'BTNS '+(await page.getByRole('button').filter({visible:true}).evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ').slice(0,50)))).slice(-n).join(' ¦ ');
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0].slice(0,160)); } };
 globalThis.run = async (...fs)=>{ for(const f of fs) await go1(f); };
-await run(()=>at('/coin/ETH'),()=>press('Buy'),()=>press('From my wallet'),()=>press(/^Put \$10/)); await page.waitForTimeout(5000);
-await run(()=>press('At a price'),()=>fill(/You pay/,'100'),()=>press('Review')); await t.snap('fw5');
-await run(()=>btns(8),()=>hold(/^(Hold|Sign|Order|Confirm)/,2500)); await page.waitForTimeout(6000); await run(()=>diff(),()=>btns(10)); await t.snap('fw6');
+await run(()=>at('/home'),()=>at('/lab'),()=>press(/^Buy BTC when it falls 5%/),()=>btns(20),()=>press('Let it trade by itself'),()=>press(/^I know/),()=>press(/^Every .* is right/),()=>fill('It gets','500'),()=>fill('One trade is worth','100'),()=>fill(/in a day/,'20'),()=>fill(/in all/,'50'),()=>btns(8)); await t.snap('alone2');
+await run(()=>press('Let it trade')); await page.waitForTimeout(9000); await run(()=>diff(),()=>btns(12)); await t.snap('alone3');
+await run(()=>at('/my'),()=>press(/^Stop what trades by itself/),()=>btns(8)); await t.snap('stopall');
