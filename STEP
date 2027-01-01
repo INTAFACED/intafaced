@@ -4,5 +4,5 @@ var ready = async () => { await p.getByText('Opening…').first().waitFor({state
 var show = async (n, len=900) => { await ready(); print(n, p.url().replace(/.*\/my/,'/my'), (await all()).slice(0,len)); };
 var tap = async (re) => { await p.getByRole('button',{name:re}).filter({visible:true}).first().click({timeout:8000}); await p.waitForTimeout(1500); };
 var ui = async () => { print('BTN', JSON.stringify(await p.locator('button:visible').evaluateAll(a=>a.slice(9).map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\n/g,' / ').slice(0,50)+(x.disabled?' (off)':''))))); print('IN', JSON.stringify(await p.locator('input:visible').evaluateAll(a=>a.slice(1).map(x=>(x.getAttribute('aria-label')||x.placeholder||x.closest('label')?.innerText)+'='+x.value)))); };
-ph = await home('phone'); q = ph.page; await q.waitForTimeout(1500);
-await q.goto(new URL('/money',q.url()).href); await q.waitForTimeout(3000); print('PHONE', (await q.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700)); print(JSON.stringify((await q.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\n/g,'/').slice(0,40))).slice(0,1500)); await ph.snap('money');
+q = ph.page; await q.getByRole('button',{name:/To an address/}).first().click(); await q.waitForTimeout(2000);
+print(JSON.stringify((await q.locator('button:visible,[role=radio]:visible,input:visible,select:visible').evaluateAll(a=>a.map(x=>(x.getAttribute('aria-label')||x.innerText||x.placeholder||x.closest('label')?.innerText||x.tagName).replace(/\n/g,'/').slice(0,45))))).slice(0,1200)); await ph.snap('addr');
