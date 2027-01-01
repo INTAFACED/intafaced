@@ -61,7 +61,7 @@ it('only announces locally issued sales with confirmed receipts, once even if se
   seen.read(day([paid]), 1800, say);
   seen.issued('other');
   seen.read(day([{ ...paid, id: 'other' }]), 1900, say);
-  seen.pause();
+  seen.resetBaseline();
   seen.read(day([paid]), 2000, say);
   const reloaded = new Arrivals();
   reloaded.read(day([]), 2000, say);
@@ -74,7 +74,7 @@ it('does not catch up on old payments after a nap, a missing answer or a hidden 
       say = vi.fn();
     seen.read(day([]), 1000, say);
     seen.issued('first');
-    if (stop === 'offline') seen.pause();
+    if (stop === 'offline') seen.resetBaseline();
     if (stop === 'checking') seen.read(day([], false), 1200, say);
     seen.read(day([paid]), stop === 'sleep' ? 80000 : 1400, say);
     seen.read(day([paid]), 81000, say);

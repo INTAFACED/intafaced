@@ -12,7 +12,7 @@ export class Arrivals {
   issued(id: string): void {
     this.here.add(id);
   }
-  pause = (): void => {
+  resetBaseline = (): void => {
     this.last = 0;
   };
   read(day: ShopDay, now: number, say: (text: string) => void): void {
@@ -33,17 +33,17 @@ export function useShopTill(plug: Plug, engine: ShopPart, day: ShopDay | null | 
     sound = useTillSound(open, plug),
     say = useEffectEvent((text: string) => sound.play(text, 'id'));
   useEffect(() => {
-    document.addEventListener('visibilitychange', arrivals.pause);
-    window.addEventListener('offline', arrivals.pause);
-    window.addEventListener('pagehide', arrivals.pause);
+    document.addEventListener('visibilitychange', arrivals.resetBaseline);
+    window.addEventListener('offline', arrivals.resetBaseline);
+    window.addEventListener('pagehide', arrivals.resetBaseline);
     return () => {
-      document.removeEventListener('visibilitychange', arrivals.pause);
-      window.removeEventListener('offline', arrivals.pause);
-      window.removeEventListener('pagehide', arrivals.pause);
+      document.removeEventListener('visibilitychange', arrivals.resetBaseline);
+      window.removeEventListener('offline', arrivals.resetBaseline);
+      window.removeEventListener('pagehide', arrivals.resetBaseline);
     };
   }, [arrivals]);
   useEffect(() => {
-    if (lost || document.hidden || day === null || (day && !open)) arrivals.pause();
+    if (lost || document.hidden || day === null || (day && !open)) arrivals.resetBaseline();
     else if (day) arrivals.read(day, Date.now(), say);
   }, [arrivals, day, lost, open]);
   const sell: ShopPart['sell'] = (sale) => {
