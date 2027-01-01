@@ -854,6 +854,35 @@ mod tests {
     }
 
     #[test]
+    fn a_final_no_from_the_issuer_frees_the_wallet_before_either_page_is_read() {
+        let count = Arc::new(Count::default());
+        let p = with(&count);
+        let notice = |event: &str, kind: &str, step| {
+            p.card_step(
+                &MemoryIdentity::default(),
+                &format!("card.partner.notice:one:{event}:{kind}"),
+                step,
+                "ada",
+                "USDC",
+                amt("1000"),
+                T,
+            )
+            .unwrap();
+        };
+        notice("ask", "card_hold", CardStep::Hold);
+        assert_eq!(count.room(), Amount::ZERO);
+        for _ in 0..2 {
+            notice("decline", "card_release", CardStep::Release);
+            assert_eq!(count.room(), amt("1000"));
+            let own = p.lock().day_left("ada", "USDC", T).unwrap().unwrap();
+            assert_eq!(p.smaller_room("ada", own, T).unwrap(), count.room());
+            assert_eq!(p.smaller_room("ada", amt("2000"), T).unwrap(), count.room());
+        }
+        hold(&p, "next", "100").unwrap();
+        assert_eq!(count.room(), amt("900"));
+    }
+
+    #[test]
     fn a_completed_retry_keeps_the_same_count_across_restarts() {
         let count = Arc::new(Count::default());
         let mut p = with(&count);

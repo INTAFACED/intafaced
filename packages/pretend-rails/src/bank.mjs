@@ -14,6 +14,8 @@ if (origin.protocol !== 'http:' || origin.hostname !== '127.0.0.1' || !origin.po
   throw new Error('Test bank needs its local address');
 const key = readFileSync(env.RAIL_BANK_SECRET_FILE);
 if (key.length !== 32) throw new Error('Test bank signing file missing');
+// SQLite creates its own book and journal in this process.
+process.umask(0o077);
 const db = new DatabaseSync(env.TEST_BANK_FILE);
 db.exec('CREATE TABLE IF NOT EXISTS clock(id INTEGER PRIMARY KEY,offset INTEGER NOT NULL); INSERT OR IGNORE INTO clock VALUES(1,0)');
 const clock = () => Date.now() + db.prepare('SELECT offset FROM clock WHERE id=1').get().offset;

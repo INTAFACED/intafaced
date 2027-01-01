@@ -2,7 +2,7 @@ import { clockTime, dayDate } from '../../../../shared/time.ts';
 import { billSays } from '../../../base/bill-goes.ts';
 import type { BankHome, BankOrder, BankPart, BankPlan } from '../../../plug/rooms/bank.ts';
 
-export const canStartInvoice = (home: BankHome | null | undefined) => Boolean(home?.directory.length && home.invoices);
+export const canStartInvoice = (home: BankHome | null | undefined) => Boolean(home?.directory.length && home.invoices && !home.unavailable);
 
 const labels = {
   name: /^(?:from|supplier|beneficiary|recipient|biller|creditor|landlord|pay to|payee|name|vendor|account name)(?: name)?$/i,

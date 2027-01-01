@@ -713,7 +713,7 @@ pub(super) fn process(
         let allowed = if bank.is_none() || !enabled {
             Err(unavailable())
         } else if sending {
-            may_pay(d, user)
+            Bank::ready(d).and_then(|()| may_pay(d, user))
         } else {
             Ok(())
         };

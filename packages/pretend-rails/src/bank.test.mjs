@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
 import { createHmac, randomBytes } from 'node:crypto';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -28,6 +28,10 @@ test('bank keeps its own reference, name match, clock, statement and return afte
       },
     });
     const [ready] = await once(child, 'message');
+    for (const suffix of ['', '-wal', '-shm', '-journal']) {
+      const info = statSync(join(dir, 'book.sqlite' + suffix), { throwIfNoEntry: false });
+      if (!suffix || info) assert.equal(info.mode & 0o077, 0);
+    }
     url = 'http://127.0.0.1:' + ready.port + '/bank';
   }
   const control = async (q) => {

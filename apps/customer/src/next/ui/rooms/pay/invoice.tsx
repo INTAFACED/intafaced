@@ -323,6 +323,11 @@ export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
         </button>
       </header>
       <h2>{receipt ? 'Invoice receipt' : reviewing ? 'Check the transfer' : 'Pay an invoice'}</h2>
+      {home?.unavailable ? (
+        <p className="rk-note" role="status">
+          The bank is unavailable. These are the last details we received.
+        </p>
+      ) : null}
       {!home ? (
         <p className="rk-note">{home === null || latest.lost ? 'Bank payments are unavailable.' : 'Checking the bank…'}</p>
       ) : receipt ? (
