@@ -74,13 +74,15 @@ it('it takes longer to come than it is kept: the next payment brings its own all
   await w.chain.automine(true);
   await w.chain.mine(1);
   expect(await became(ada, first)).toMatchObject({ state: 'there' });
-  expect(await w.see(ada)).toMatchObject({ free: '400', spokenFor: '400' });
+  expect(await w.see(ada)).toMatchObject({ free: '400', spokenFor: '400', spokenBy: [{ pays: a.nonce, need: '400' }] });
   expect(await w.fill(ada, '400', { pays: b })).toMatchObject({ state: 'there' });
   expect(await w.runs(ada, 'out')).toBe(2);
   expect([await w.pay(ada, '400', a), await w.pay(ada, '400', b)]).toEqual([true, true]);
   // Whoever never pays doesn't keep it for ever.
   expect(await w.fill(ada, '100', { pays: await w.order() })).toMatchObject({ state: 'there' });
-  await w.look(ada, 'it to be free for anything', (seen) => seen.spokenFor === '0' && seen.free === '100');
+  expect(await w.look(ada, 'it to be free for anything', (seen) => seen.spokenFor === '0' && seen.free === '100')).toMatchObject({
+    spokenBy: [],
+  });
 });
 
 // Catches: one payment told from another by what it costs.

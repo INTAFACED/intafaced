@@ -4,7 +4,11 @@ export default {
   name: 'History and funding paid',
   called: ['fills', 'past orders', 'closed trades', 'funding paid', 'funding payments'],
   for: 'Lists every fill, past order, closed trade and funding payment, and plays a trade again on its chart.',
-  never: ['A fee that isn’t known stays unknown.', 'Paid and received funding keep their signs. A rate is no payment.'],
+  never: [
+    'A fee that isn’t known stays unknown.',
+    'Funding that was taken and has no amount yet is pending, never “no payments”.',
+    'Paid and received funding keep their signs. A rate is no payment.',
+  ],
   reads: ['result', 'price'],
   changes: ['selection'],
   panels: ['history', 'funding'],

@@ -47,6 +47,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { madePlan, madeWallet } from '@intafaced/onchain-desk-contract/sample';
 import type { ApiResult } from '../../../shared/api';
 import { payWords } from '../../../features/protocol/embedded-wallet/owner-words';
+import { LOST as NOT_SAID } from '../../../features/protocol/embedded-wallet/nothing-sent';
 import { asksOver } from '../../../features/protocol/embedded-wallet/what-became.testkit';
 import type { SignResult } from '../../../features/protocol/plain';
 import type { Known, Live, Plug } from '../../plug';
@@ -282,7 +283,10 @@ function stand(
     placed: known_,
     knows,
     gives,
+    ours,
   }: {
+    /** What our service says of a transaction, where it is the wallet that INTAFACED made. Left out: they brought it. */
+    ours?: Parameters<typeof asksOver>[1];
     /** The highest block that the wallet's own node has, where that isn't the newest one that it names. */
     knows?: () => number;
     /** The number that our service gives back to the wallet it made, because what has it may never get there. */
@@ -457,6 +461,7 @@ function stand(
   let looks: () => Promise<unknown> = async () => undefined,
     asked = 0,
     quietly = 0,
+    waited = 0,
     went = 0;
   /** Whoever answers for the wallet once it was asked to go to that network. */
   let at: Awaited<ReturnType<FromWalletDeps['reach']>> = node;
@@ -479,7 +484,7 @@ function stand(
     quiet: () => quiet,
     sends: box(sends),
     pay,
-    ...asksOver(() => at),
+    ...asksOver(() => at, ours),
     ...(gives === undefined ? {} : { next: async () => gives }),
     read: <T>(key: string, ...how: [(signal: AbortSignal) => Promise<ApiResult<T>>, number, number?]) => {
       if (key.startsWith('next-from-wallet-view:')) looks = () => how[0](new AbortController().signal);
@@ -507,7 +512,7 @@ function stand(
     alone,
     runs,
     price: () => '2000',
-    wait: async () => void (await each()),
+    wait: async (ms) => ((waited += ms), void (await each())),
   };
   return {
     it: createFromWallet(deps),
@@ -524,6 +529,7 @@ function stand(
     goings,
     chain,
     went: () => went,
+    /** For how long it has waited, in milliseconds. */ waited: () => waited,
     node,
     /** The page reads its list once more. */ reads: () => looks(),
   };
@@ -2395,6 +2401,82 @@ describe('a transaction that never arrives', () => {
     s.pay.mockImplementationOnce(async () => ((s.chain.waiting = 1), { is: 'sent', hash: `0x${'cd'.repeat(32)}` }));
     expect(await s.it.send(await reviewed(s, weekly), [])).toMatchObject({ result: 'unanswered' });
     expect(s.pay).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a transaction of the wallet we make that never arrives', () => {
+  beforeEach(() => localStorage.clear());
+  const HASH = `0x${'cd'.repeat(32)}`;
+  /** Our service handed it in, so it never says that it is gone. Each time it is asked it hands it in once more. */
+  const made = ({ comesBack = false } = {}) => {
+    let times = 0,
+      /** The network has it again a few questions after our service handed it in. */
+      comes: { to: string; data: string; after: number } | null = null;
+    const s: ReturnType<typeof stand> = stand({
+      quiet: true,
+      each: () => {
+        if (!comes || (comes.after -= 1) > 0) return;
+        [s.chain.lost, s.chain.nonce] = [false, s.chain.nonce + 1];
+        enters(s.chain.there, comes);
+        comes = null;
+      },
+      ours:
+        () =>
+        async ({ to, data }) => {
+          times += 1;
+          if (comesBack) comes = { to, data, after: 4 };
+          return { ...NOT_SAID, waits: { to: desk.contracts.composable, since: 1, until: 300_001 } };
+        },
+    });
+    return { s, times: () => times };
+  };
+  const loses = (s: ReturnType<typeof stand>, how: Partial<(typeof s)['chain']> = { lost: true }) =>
+    s.pay.mockImplementationOnce(async () => (Object.assign(s.chain, how), { is: 'sent', hash: HASH }));
+  // Catches: "Getting ready" for minutes about something that the network doesn't have (#20806).
+  it('is said to be gone after half a minute, and goes out again under the same number', async () => {
+    const { s } = made(),
+      r = await reviewed(s, weekly),
+      before = s.waited();
+    loses(s);
+    expect(await s.it.send(r, [])).toMatchObject({ result: 'refused', code: 'next.never_arrived', item: r.id });
+    const waited = s.waited() - before;
+    expect(waited).toBeGreaterThanOrEqual(25_000);
+    expect(waited).toBeLessThanOrEqual(45_000);
+    expect(s.pay).toHaveBeenCalledTimes(1);
+    expect(known(s.it.items.read())).toMatchObject([{ id: r.id, state: 'half way', may: ['go on', 'drop'] }]);
+    s.chain.lost = false;
+    expect(await s.it.act(r.id, 'go on')).toEqual({ ok: true });
+    const numbers = s.pay.mock.calls.map(([, , nonce]) => nonce);
+    expect(numbers[1]).toBe(numbers[0]);
+  });
+  // Catches: the order itself under a second number, where the first one comes back. Then both would count.
+  it('keeps its number also where it is the one that places the order', async () => {
+    const { s } = made(),
+      r = await reviewed(s, weekly),
+      real = s.pay.getMockImplementation()!;
+    s.pay.mockImplementation(async (tx, ...rest) =>
+      isAt(desk.contracts.accounts, tx.to) ? ((s.chain.lost = true), { is: 'sent', hash: HASH }) : real(tx, ...rest),
+    );
+    expect(await s.it.send(r, [])).toMatchObject({ result: 'refused', code: 'next.never_arrived', item: r.id });
+    expect(known(s.it.items.read())).toMatchObject([{ id: r.id, state: 'unsure', may: ['go on'] }]);
+    s.pay.mockImplementation(real);
+    s.chain.lost = false;
+    expect(await s.it.act(r.id, 'go on')).toEqual({ ok: true });
+    const numbers = s.pay.mock.calls.filter(([tx]) => isAt(desk.contracts.accounts, tx.to)).map(([, , n]) => n);
+    expect(numbers).toEqual([numbers[0], numbers[0]]);
+  });
+  // Catches: "it is gone" in the very moment in which our service hands it in again.
+  it('is not said to be gone when our service brings it back', async () => {
+    const { s, times } = made({ comesBack: true });
+    loses(s);
+    expect(await s.it.send(await reviewed(s, weekly), [])).toMatchObject({ result: 'accepted' });
+    expect(times()).toBe(1);
+  });
+  it('is not said to be gone while the network has it', async () => {
+    const { s, times } = made();
+    loses(s, { waiting: 1 });
+    expect(await s.it.send(await reviewed(s, weekly), [])).toMatchObject({ result: 'unanswered' });
+    expect([s.pay.mock.calls.length, times()]).toEqual([1, 0]);
   });
 });
 

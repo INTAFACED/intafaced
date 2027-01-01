@@ -1469,6 +1469,31 @@ interface Grown {
   /** Only what they close, with its share of what the trade paid. */
   readonly part: Scaled | null;
 }
+/**
+ * What each stop can still close when the price gets to it. One that is met before a lower buy (a higher sell of a short) fires while that
+ * order still waits, so what it has left over never guards it: after "Half" a stop keeps its old size, and is larger than the position.
+ */
+function byThen(
+  held: VenuePosition,
+  more: readonly { readonly size: Scaled; readonly price: Scaled }[],
+  stops: readonly Closing[],
+): Closing[] {
+  const long = held.side === 'long';
+  const met = stops
+    .flatMap((one) => {
+      const at = dec(one.trigger?.price ?? null);
+      return at === null ? [] : [{ one, at }];
+    })
+    .sort((a, b) => (a.at === b.at ? 0 : a.at > b.at === long ? -1 : 1));
+  let closed = ZERO;
+  return met.map(({ one, at }) => {
+    const inside = add(dec(held.size) ?? ZERO, sumOf(more.filter(({ price }) => (long ? price > at : price < at)).map(({ size }) => size)));
+    const [open, asks] = [sub(inside, closed), dec(one.remaining) ?? ZERO];
+    const closes = open <= ZERO ? ZERO : asks < open ? asks : open;
+    closed = add(closed, closes);
+    return { trigger: one.trigger, remaining: str(closes) };
+  });
+}
 /** `added`: each order that adds, at its own price. Their sum is exact, so an average is never rounded on the way. */
 export function onceAdded(
   held: VenuePosition,
@@ -1481,7 +1506,12 @@ export function onceAdded(
   const [had, from] = [dec(held.size) ?? ZERO, dec(held.entryPrice) ?? ZERO];
   const more = added.parts.map((one) => ({ size: dec(one.size) ?? ZERO, price: dec(one.price) ?? ZERO }));
   const of = add(had, sumOf(more.map((one) => one.size)));
-  const { parts, bare } = metFirst({ side: held.side, size: str(of) }, exits, role === 'stop_loss' ? 'stop' : 'target', end);
+  const { parts, bare } = metFirst(
+    { side: held.side, size: str(of) },
+    role === 'stop_loss' ? byThen(held, more, exits) : exits,
+    role === 'stop_loss' ? 'stop' : 'target',
+    end,
+  );
   const closes = sub(of, bare);
   const first = parts[0]?.at ?? null;
   // Whoever adds to a trade has agreed to our fee of now by then, so all of it leaves at that.

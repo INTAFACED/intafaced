@@ -1364,7 +1364,8 @@ export function startWork({ root = LIVE, quiet = false } = {}) {
       '--collect',
       `--unit=intafaced-beta-tell-${process.pid}-${Date.now()}`,
       '-p',
-      'CPUWeight=100',
+      // The beta's own is 10000, and the chats beside it have 1500: with 100 an hour of talking took an hour and more.
+      'CPUWeight=1000',
       '-p',
       'IOWeight=10',
       '-p',
