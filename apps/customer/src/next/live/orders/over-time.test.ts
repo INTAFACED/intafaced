@@ -59,3 +59,12 @@ it('is unknown from the start where the exchange doesn’t answer, and asks noth
   expect(practice.overTime.read()).toMatchObject({ is: 'known', value: [] });
   expect(await practice.piecesNow()).toEqual([]);
 }, 120_000);
+
+// Catches: the last piece has filled but the exchange still lists the order as active.
+it('drops a fully filled schedule from every open list', async () => {
+  const { overTime } = await open((ours) => {
+    ours.now.practice = false;
+    ours.now.overTime = '1';
+  });
+  expect(overTime.read()).toMatchObject({ is: 'known', value: [] });
+}, 120_000);

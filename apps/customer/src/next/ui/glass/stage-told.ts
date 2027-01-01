@@ -3,6 +3,7 @@
  * ("will it rise?") gets told so, with what is known beside it. Null: it is none of these, and somebody else may answer.
  */
 import { ownedOf } from '../../base/owned-of.ts';
+import { ownTwaps, twapLeft, twapSize, UNREAD_OVER_TIME, workingTwap } from '../../base/spread.ts';
 import { someRead } from '../../base/known.ts';
 import { centsOf, drawn, nearest, noBetter } from '../../base/cents.ts';
 import { farTold } from '../../base/distance.ts';
@@ -19,7 +20,7 @@ import { alsoNow, alsoWords, tradesItself, walkBeside } from '../../base/also.ts
 import { coinAt, doubtsOf, endedNow, holdersOf, holdsNone, ideasMost, liesIn } from '../../base/also-said.ts';
 import { ideasMoved } from '../../base/ideas-moved.ts';
 import { abs, add, cmp, div, isDec, mul, neg, places, round, sign, sub } from '../../base/dec.ts';
-import { money as grouped } from '../../base/format.ts';
+import { money as grouped, price as triggerPrice } from '../../base/format.ts';
 import { accountAmount, countedIn, inCents, madeInCents, mayHold, placeOf } from '../../base/total.ts';
 import { coinAtStops, forced, ifMoved } from '../../base/if-moved.ts';
 import { boughtGain, madeBy, madeSince, sinceWords } from '../../base/made.ts';
@@ -63,7 +64,7 @@ import { nameOf as walletOrder, underOf, walletSays } from '../from-wallet/words
 import { EVERY, fullDay, withOf } from '../pay/words.ts';
 import { SOME, hadWords, leftOut, whyNow } from '../columns/state.tsx';
 import { NO_YEAR, yearLacks, yearLines } from '../columns/taxes.tsx';
-import { broughtWords, guardsUnread, sharesOf, shareText, soon, waitingFor, type Soon } from '../columns/home.tsx';
+import { broughtWords, guardsUnread, sharesOf, shareText, soon, twapName, waitingFor, type Soon } from '../columns/home.tsx';
 import { keptFrom, leavesOf } from '../columns/leaves.ts';
 import { outcomeOf } from '../columns/outcome.ts';
 import { leftFor } from '../columns/left.ts';
@@ -886,19 +887,19 @@ function lists(plug: Plug, t: string): Asked | null {
     );
   }
   if (/\borders?\b/.test(t) && !/\b(refus\w*|fail\w*|reject\w*|cancel\w*|why|not)\b/.test(t)) {
-    const no = notRead('orders', plug.orders) ?? notSure('orders', plug.orders);
-    if (no) return no;
-    const all = (known(plug.orders.read()) ?? []).filter((o) => o.role !== 'stop' && o.role !== 'target');
-    return say(
-      all.length ? `${some(all.length, 'order')} ${all.length === 1 ? 'waits' : 'wait'} for a price` : 'No order waits',
-      upTo(
-        MOST,
-        all,
-        (o) => says(`${waitingOrder(o)} ${b(o.market)}`, `at ${priced(marketsBy(plug).get(o.market) ?? null, o.trigger ?? o.price)}`),
-        (more) => says(`${more} orders`, ''),
-      ),
-      ['Upcoming', { k: 'next' }],
-    );
+    const { orders, timed, doubt, lines, missing } = ordersIn(plug);
+    if (missing && !timed.length) return missing;
+    const count = orders.length + timed.length;
+    const title =
+      timed.length || doubt
+        ? count
+          ? `${some(count, 'order')} open`
+          : 'Your open orders aren’t all known now'
+        : count
+          ? `${some(count, 'order')} ${count === 1 ? 'waits' : 'wait'} for a price`
+          : 'No order waits';
+    const room = roomFor(MOST, [orders.length, timed.length]);
+    return say(title, lines(room[0]!, room[1]!), ['Upcoming', { k: 'next' }], doubt);
   }
   if (/\balerts?\b/.test(t)) {
     const no = notRead('alerts', plug.daily?.alerts) ?? (plug.daily?.alerts && notSure('alerts', plug.daily.alerts));
@@ -1226,6 +1227,51 @@ function noOpen(
     foot: doubtsOf(also).join(' '),
   };
 }
+/**
+ * The exchange's two lists answer separately. Keep a place for both, even if one fills the answer on its own.
+ * An old reading can't establish today's count.
+ */
+function ordersIn(plug: Plug) {
+  const missing = notRead('orders', plug.orders) ?? notSure('orders', plug.orders);
+  const orders = missing ? [] : [...someRead(plug.orders.read())].filter((o) => o.role !== 'stop' && o.role !== 'target');
+  const read = ownTwaps(plug)?.read();
+  const timed = read?.is === 'known' ? read.value.filter(workingTwap) : [];
+  const doubt =
+    read?.is === 'unknown'
+      ? `${UNREAD_OVER_TIME}.`
+      : read?.is === 'old'
+        ? 'TWAP orders are being checked.'
+        : read?.is === 'loading'
+          ? 'TWAP orders are still being read.'
+          : missing
+            ? `${missing.title}.`
+            : undefined;
+  const by = marketsBy(plug);
+  const lines = (ordinary: number, schedules: number) => [
+    ...upTo(
+      ordinary,
+      orders,
+      (o) => says(`${waitingOrder(o)} ${baseOf(plug, o.market)}`, `at ${priced(by.get(o.market) ?? null, o.trigger ?? o.price)}`),
+      (more) => says(`${more} orders`, 'wait'),
+    ),
+    ...upTo(
+      schedules,
+      timed,
+      (o) => {
+        const trigger = o.startsAt
+          ? ` · Starts ${o.startsAt.above ? 'above' : 'below'} ${triggerPrice(o.startsAt.price, o.startsAt.price)}`
+          : '';
+        const progress =
+          o.filled === null
+            ? `${twapSize(o.size)} · filled unknown`
+            : `${twapSize(o.filled)} of ${twapSize(o.size)} filled · ${twapSize(twapLeft(o))} left`;
+        return says(`${twapName(plug, o)}${o.closesOnly ? ' · Reduce only' : ''}${trigger}`, progress);
+      },
+      (more) => says(`${more} TWAP orders`, ''),
+    ),
+  ];
+  return { orders, timed, lines, doubt, missing };
+}
 /** Whether they ask for everything that is open, and not for the trades, the orders or the alerts alone. */
 export const asksOpen = (t: string): boolean =>
   /\b(what|anything|something|everything|all)\b.*\b(open|running|going on)\b/.test(t) &&
@@ -1235,21 +1281,22 @@ export const asksOpen = (t: string): boolean =>
 /** "What do I have open": every trade, order, idea and payment of theirs that isn't over, wherever it lies. */
 function whatOpen(plug: Plug, t: string): Asked | null {
   if (!asksOpen(t)) return null;
-  const no = noTrades(plug) ?? notRead('orders', plug.orders) ?? notNow(plug, plug.positions, plug.orders);
+  const { orders, timed, lines, doubt, missing } = ordersIn(plug);
+  const no = noTrades(plug) ?? notNow(plug, plug.positions);
   if (no) return no;
-  const by = marketsBy(plug),
-    trades = [...someRead(plug.positions.read())].sort((x, y) => cmp(y.value, x.value)),
-    orders = (known(plug.orders.read()) ?? []).filter((o) => o.role !== 'stop' && o.role !== 'target'),
+  if (missing && !timed.length) return notNow(plug, plug.orders) ?? missing;
+  const trades = [...someRead(plug.positions.read())].sort((x, y) => cmp(y.value, x.value)),
     also = alsoIn(plug),
     { ideas, orders: wallet, pays } = also,
+    orderCount = orders.length + timed.length + wallet.length,
     count = [
       trades.length && some(trades.length, 'trade'),
       ideas.length && some(ideas.length, 'idea'),
-      orders.length + wallet.length && some(orders.length + wallet.length, 'order'),
+      orderCount && some(orderCount, 'order'),
       pays.length && some(pays.length, 'repeated payment'),
     ].filter((one): one is string => !!one),
-    dark = doubtsOf(also),
-    room = roomFor(MOST, [trades.length, ideas.length, orders.length, wallet.length, pays.length]);
+    dark = [...doubtsOf(also), ...(doubt ? [doubt] : [])],
+    room = roomFor(MOST, [trades.length, ideas.length, orders.length, wallet.length, pays.length, timed.length]);
   return say(
     count.length
       ? `You have ${count.length > 1 ? `${count.slice(0, -1).join(', ')} and ${count.at(-1)!}` : count[0]!} open`
@@ -1269,12 +1316,7 @@ function whatOpen(plug: Plug, t: string): Asked | null {
         (one) => says(ideaOf(ideas, one), one.run.state === 'over' ? `stopped, ${holdsNow(one)}` : holdsNow(one)),
         (more, rest) => says(`${more} ideas`, rest.every(({ run }) => tradesItself(run)) ? 'trade by themselves' : 'not all of them trade'),
       ),
-      ...upTo(
-        room[2]!,
-        orders,
-        (o) => says(`${waitingOrder(o)} ${baseOf(plug, o.market)}`, `at ${priced(by.get(o.market) ?? null, o.trigger ?? o.price)}`),
-        (more) => says(`${more} orders`, 'wait'),
-      ),
+      ...lines(room[2]!, room[5]!),
       ...upTo(
         room[3]!,
         wallet,

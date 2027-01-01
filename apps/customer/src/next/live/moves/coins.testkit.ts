@@ -80,6 +80,8 @@ export function world() {
     owner: OWNER as string | null,
     practice: false,
     session: 'none' as 'none' | 'needed',
+    /** `read`: the page knows it. `asked`: only who asks hears it. */
+    frozen: null as 'read' | 'asked' | null,
     missing: [] as Allow[] | null,
     unread: [] as Allow[],
     /** Runs until it is known whether this browser may trade. */
@@ -402,6 +404,8 @@ export function world() {
         await state.checking;
         return state.session !== 'needed';
       },
+      isFrozen: () => state.frozen === 'read',
+      frozenNow: async () => state.frozen !== null,
       offer: (what: string) => ({ words: what, start: async () => undefined }),
       turnedDown: (what: string) => state.turnedDown[what] ?? null,
       standing,
