@@ -1,5 +1,5 @@
 import { PRACTICE_VENUE_ID } from '@intafaced/venue-contracts';
-import { takesSpreads } from './spread.js';
+import { isOfAnAlgo, takesSpreads } from './spread.js';
 import type { PaidSignatureGate } from './paid-signatures.js';
 import { requiresLiveWalletConnection, type VenueWalletConnectionGate } from './wallet-connection.js';
 import { isExplicitDevOrTest } from '@intafaced/config';
@@ -5202,7 +5202,8 @@ export class UserVenueDoor {
         exit.reduceOnly &&
         exit.type === 'market' &&
         !exit.trigger &&
-        !exit.closesEntryKey
+        !exit.closesEntryKey &&
+        !isOfAnAlgo(key)
       ) {
         const closesAll = async () =>
           exit.practiceCloseSpread ??

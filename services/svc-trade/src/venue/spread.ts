@@ -16,8 +16,11 @@ import type { VenueAlgoOrder } from './venue-algo-store.js';
 
 export const spreadStopKey = (row: Pick<VenueAlgoOrder, 'id'>) => 'spread-stop:' + row.id;
 export const PIECE_MS = 30_000;
+const ALGO_KEY = 'venue-algo:';
 export const venueAlgoKey = (row: Pick<VenueAlgoOrder, 'owner' | 'clientKey'>, slice: number) =>
-  `venue-algo:${row.owner}:${row.clientKey}:${slice}`;
+  `${ALGO_KEY}${row.owner}:${row.clientKey}:${slice}`;
+/** Sent by our own engine for such an order: no close of somebody else that would end it. */
+export const isOfAnAlgo = (key: string): boolean => key.startsWith(ALGO_KEY);
 
 /**
  * Our engine works a large order off here. The practice exchange keeps one stop for all of it. Elsewhere each piece leaves together with a stop of its own,

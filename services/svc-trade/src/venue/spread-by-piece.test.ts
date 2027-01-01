@@ -23,6 +23,8 @@ let store: InMemoryVenueAlgoStore;
 let engine: () => VenueAlgoOrders;
 beforeEach(async () => {
   kit = await TestVenueDoor.start();
+  kit.sim.declareExitsWithEntry(true);
+  kit.sim.setMarketLimits(ETH, { minOrderNotional: a('10') });
   kit.sim.setMark(ETH, a('3000'));
   const now = () => new Date(kit.clock);
   store = new InMemoryVenueAlgoStore();
@@ -70,7 +72,7 @@ const start = (over: { stop?: string } = { stop: '2850' }) =>
     REGION,
   );
 /** Every look starts from what was written down, as after a restart. */
-const later = async (ms = 30_000) => {
+const later = async (ms = 31_000) => {
   kit.setClock(kit.clock + ms);
   await engine().tick();
 };
@@ -97,6 +99,8 @@ it('brings a stop with every piece, sends one whose answer was lost only once, a
   expect(await row(id)).toMatchObject({ status: 'completed', nextSlice: 10, failure: null });
   const [shown] = (await engine().spreads(kit.principal, kit.owner)).orders;
   expect(shown).toMatchObject({ filled: '0.1', stop: '2850', sent: 10, status: 'completed' });
+  const fills = (await kit.sim.fills(kit.account, new Date(0))).value;
+  expect(fills.map((one) => one.builderFee > 0n)).toEqual(Array(10).fill(true));
   kit.sim.setMark(ETH, a('2849'));
   expect([await held(), await stops()]).toEqual(['0', []]);
 });

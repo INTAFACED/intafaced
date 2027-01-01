@@ -65,8 +65,10 @@ export function nextOnHyperliquid(name, open) {
     if (!exchange.live) {
       expect((await testVenue('/test/switches', AS_HYPERLIQUID)).body).toMatchObject(AS_HYPERLIQUID);
       // The desk opens on BTC and asks for permission there, so that market looks at the mark price as well.
-      for (const symbol of ['BTC-PERP', 'ETH-PERP'])
+      for (const symbol of ['BTC-PERP', 'ETH-PERP']) {
         expect((await testVenue('/test/market-triggers', { symbol, sources: ['mark'] })).status).toBe(200);
+        expect((await testVenue('/test/market-minimum', { symbol, minOrderNotional: '10' })).status).toBe(200);
+      }
     }
     // The wallet's connection to the account lasts the whole walk, as it does for a person on the beta.
     // On the simulator, trade restarts alongside protocol in one stack call so it reloads the switches above.
