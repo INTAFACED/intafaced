@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Review"]);
+await globalThis.nc.do(print, ["say","25","Allow this browser to send my orders? It can never withdraw... that sounds like something about my money, I'm a bit scared. The loss was 2.15 a moment ago, now it says 2.20, and then 2.70, and then 12.40 if the stop only fills at 43,256? Which is it? Balance left 9,997.80 but below it says 9,999.90. Too many numbers. But the stop loss is there at 48,062. I'll allow it."]);
