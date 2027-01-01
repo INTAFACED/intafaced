@@ -1233,7 +1233,7 @@ export class GetPaid implements Part {
   }
   /** What was agreed to and whose time ends before that second leaves first, each on its own day, if it leaves at all. */
   private async beforeThen(second: bigint): Promise<void> {
-    const { book, world, rounds } = this.town;
+    const { book, world, turn } = this.town;
     const isLeft = (d: Deal): boolean =>
       d.yes && !d.stopping && d.validAfter + 5n < second && d.validBefore <= second && !book.everUsed(d) && this.endedBy(d) === undefined;
     const had = new Set<Deal>();
@@ -1242,10 +1242,7 @@ export class GetPaid implements Part {
       if (next === undefined) return;
       had.add(next);
       if (next.validAfter + 5n > BigInt(world.seconds)) await world.jump(Number(next.validAfter) + 5 - world.seconds);
-      for (let i = 0; i < 12 && isLeft(next); i++) {
-        await world.blocks(2);
-        await rounds();
-      }
+      for (let i = 0; i < 12 && isLeft(next); i++) await turn();
     }
   }
   async unsettled(): Promise<string[]> {

@@ -83,6 +83,11 @@ async function play(options: DayOptions): Promise<Day> {
     folder,
     power: (service) => power(service),
     rounds: () => rounds(),
+    turn: async () => {
+      await world.blocks(2);
+      await rounds();
+      await Promise.all(parts.map((part) => part.unsettled()));
+    },
   };
   book.power = (): { on: boolean; starts: number } => power('svc-money');
 

@@ -21,6 +21,8 @@ export interface Town {
   power(service: string): { readonly on: boolean; readonly starts: number };
   /** Every service that runs has looked at the whole network twice since now. False: it took too long. */
   rounds(): Promise<boolean>;
+  /** Some blocks, and every part of the app that sends something by itself has had its turn. */
+  turn(): Promise<void>;
 }
 export interface Act {
   /** How often it happens beside the others. */

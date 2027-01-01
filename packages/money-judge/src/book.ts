@@ -67,13 +67,33 @@ export interface Ward {
   readonly off: Setting<boolean>;
   /** They have pressed, and it hasn't got there yet. */
   isMoving: boolean;
-  /** Every limit that they were told holds. Only a lower one holds at once, so the lowest of them does. */
-  readonly days: bigint[];
-  /** Every one that they asked for, heard or not. */
+  /** Every limit that they asked for. `to`: when they heard a yes to it, and null if they never did. */
+  readonly limits: Limit[];
+  /** The same without their times. */
   readonly maybe: bigint[];
+}
+export interface Limit {
+  readonly units: bigint;
+  /** When they pressed, by the clock of the day. */
+  readonly from: number;
+  to: number | null;
 }
 export const lowest = (all: readonly bigint[]): bigint | null => (all.length === 0 ? null : all.reduce((a, b) => (a < b ? a : b)));
 const DAY_MS = 86_400_000;
+/**
+ * The most that may leave in a day by what they were told, at this moment. Less holds at once, and more only a day after they asked for it. So after each yes
+ * nothing above it holds for a day, and from then on at most what they asked for since. Null: they never heard of any.
+ */
+export function mostOf({ limits }: Ward, at: number): bigint | null {
+  const told = limits.filter(({ to }) => to !== null);
+  return lowest(
+    told.map(({ units, from }) => {
+      // One without an answer can have got there much later than it was pressed.
+      const since = limits.filter((x) => (x.from >= from || x.to === null || x.to >= from) && x.from + DAY_MS <= at);
+      return since.reduce((most, x) => (x.units > most ? x.units : most), units);
+    }),
+  );
+}
 /** One that was to begin at most this long before it was agreed to still counts from when it was to begin. */
 const LATE_MS = 3_600_000;
 
@@ -366,7 +386,7 @@ export class Book {
 
   private readonly wards = new Map<Human, Ward>();
   wardOf(who: Human): Ward {
-    const ward = this.wards.get(who) ?? { off: new Setting(false), isMoving: false, days: [], maybe: [] };
+    const ward = this.wards.get(who) ?? { off: new Setting(false), isMoving: false, limits: [], maybe: [] };
     this.wards.set(who, ward);
     return ward;
   }
@@ -394,7 +414,7 @@ export class Book {
     }
     // What was refused is over, and whoever presses then begins anew.
     for (const d of fresh)
-      if (d.pressed === null || d.no !== null) d.pressed = { from: Date.now(), limit: lowest(this.wardOf(d.who).days) };
+      if (d.pressed === null || d.no !== null) d.pressed = { from: Date.now(), limit: mostOf(this.wardOf(d.who), Date.now()) };
     for (const d of deals) [d.signed, d.no, d.handing] = [true, null, d.handing + 1];
     return fresh;
   }
@@ -410,7 +430,8 @@ export class Book {
       d.agreed ??= { from, to: now };
       this.must('5 off', who.frozen.between(from, now).includes(false), () => `${name} got a yes while everything is frozen`);
       this.must('5 off', this.wardOf(who).off.between(from, now).includes(false), () => `${name} was agreed to while all is off`);
-      if (limit !== null) this.keepsDays([d], limit);
+      const most = mostOf(this.wardOf(who), now);
+      if (limit !== null) this.keepsDays([d], most !== null && most > limit ? most : limit);
     }
   }
   /**
