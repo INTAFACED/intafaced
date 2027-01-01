@@ -4,12 +4,12 @@
  * Nothing is worked out here. What a stop costs is the danger's own figure, what a trade without one costs is the sentence's (`unprotected`), and what a
  * move does is `whatIf`'s. Only the cents are shared out, so that the lines come to the sentence as they are written.
  */
+import { centsTo, nearest } from '../cents.ts';
 import type { Dec, MarketId, Position, WhatIf } from '../../plug.ts';
 import { coverOf, type Cover } from '../cover.ts';
-import { abs, add, cmp, div, isDec, mul, neg, round, sign, sub } from '../dec.ts';
+import { abs, add, cmp, div, isDec, mul, neg, sign, sub } from '../dec.ts';
 import { noBetter, noLess } from '../dollars.ts';
 import { stopNoun } from '../stop-words.ts';
-import { centsTo } from '../total.ts';
 import type { BesideNow } from './beside.ts';
 import { unprotected, type QuestionFacts } from './questions.ts';
 
@@ -78,7 +78,6 @@ const named = (id: MarketId): string =>
     .split(':')
     .pop()!
     .replace(/-PERP$/, '');
-const cents = (a: Dec): Dec => round(a, 2, 'half-up');
 const known = (a: Dec | null | undefined): a is Dec => a != null && isDec(a);
 const share = (from: Dec, to: Dec | null): Dec | null =>
   to === null || !isDec(from) || sign(from) <= 0 ? null : div(abs(sub(to, from)), from, 'half-up');
@@ -156,7 +155,7 @@ export function stopsPicture(
       leads: mine && led.leads,
     };
   });
-  const now = known(f.equity) ? cents(f.equity) : null,
+  const now = known(f.equity) ? nearest(f.equity) : null,
     covered = all.every((r) => r.cover === 'whole'),
     counted = said && covered && costs.size === all.length;
   let rows = all;
@@ -178,10 +177,8 @@ export function stopsPicture(
     // Without what the coins make there is no figure for the account: the trades alone would be a guess at it.
     change = shown.length && !unread ? add('0', ...shown.map((r) => r.makes!), ...(owned?.parts ?? []).map((p) => p.makes)) : null,
     left = now !== null && change !== null ? add(now, change) : null;
-  const allShort = rows.length > 0 && rows.every((r) => r.side === 'short'),
-    hasShort = rows.some((r) => r.side === 'short'),
-    sg = allShort ? 'auto-close' : hasShort ? 'auto-exit' : 'auto-sell',
-    pl = allShort ? 'auto-closes' : hasShort ? 'auto-exits' : 'auto-sells';
+  const sg = 'stop loss',
+    pl = 'stop losses';
   return {
     of: 'stops',
     now,
@@ -267,8 +264,8 @@ export function movePicture(
   // A waiting order that fills has a bar of its own. Without its figure the bars wouldn't add up to the sum.
   const fills = opened.flatMap((o) => (o.profit === null ? [] : [{ ...o, profit: o.profit }]));
   if (open.length !== there.length || !open.length || fills.length !== opened.length) return null;
-  const change = cents(sum.change),
-    coins = sum.coins !== null && sign(cents(sum.coins)) !== 0 ? sum.coins : null,
+  const change = nearest(sum.change),
+    coins = sum.coins !== null && sign(nearest(sum.coins)) !== 0 ? sum.coins : null,
     each = centsTo(
       [...open.map(({ p, w }) => sub(w.profit, p.profit)), ...fills.map((o) => o.profit), ...(coins === null ? [] : [coins])],
       change,
@@ -287,7 +284,7 @@ export function movePicture(
       };
     })
     .sort(costly);
-  const now = cents(sum.now);
+  const now = nearest(sum.now);
   return {
     of: 'move',
     now,

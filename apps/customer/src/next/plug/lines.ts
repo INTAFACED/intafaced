@@ -117,7 +117,7 @@ export interface Line {
   readonly unread?: true;
   /** Optional market this line is about, for icons or routing on Home, Phone, and Desk. */
   readonly market?: MarketId | null;
-  /** Only with `sold`: what the stop ended, since a short has an auto-close. */
+  /** Only with `sold`: what the stop ended, since a short has a stop loss. */
   readonly side?: Side;
 }
 

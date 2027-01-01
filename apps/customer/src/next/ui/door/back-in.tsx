@@ -129,7 +129,7 @@ function Help({ turn }: Card): JSX.Element {
       </ul>
       <footer>
         <button type="button" className="dr-text" onClick={() => turn(undefined, SAFE.gotIn)}>
-          Someone else got in?
+          Unauthorized access?
         </button>
         <ToSignIn turn={turn} />
       </footer>
@@ -316,11 +316,11 @@ function ResetCode({ at, enter }: { at: At<'second step reset'>; enter: Enter })
   return (
     <form onSubmit={submit(() => void (code.length === 6 && !busy && send(code)))}>
       <Head title="Is it you?" back={() => void enter({ do: 'step back' })}>
-        We sent 6 digits to <b>{at.sentTo}</b>. With them the wait begins, and your authenticator is removed{' '}
+        We sent a code to <b>{at.sentTo}</b>. Enter it to start the waiting period. Your authenticator will be removed{' '}
         {at.waits ? `after ${at.waits}` : 'when it is over'}.
       </Head>
       <Digits
-        label="The 6 digits"
+        label="6-digit code"
         value={code}
         set={(v) => {
           clear();

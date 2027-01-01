@@ -14,7 +14,7 @@ import { money } from '../../base/format.ts';
 import { stopAway } from '../../base/offer.ts';
 import { stopAction, stopNoun } from '../../base/stop-words.ts';
 import { usualStop } from '../../base/usual-stop.ts';
-import { maxRealLossForPosition, unprotectedLine, offeredStop, standsAlone, wouldWorstDayForceClose } from '../../base/worst-day.ts';
+import { maxRealLossForPosition, unprotectedLine, offeredStop, standsAlone, worstDayEnds } from '../../base/worst-day.ts';
 import type { Danger, Dec, Draft, Known, Market, MarketId, Order, Position } from '../../plug.ts';
 import type { Facts, Line, LineFigure, LinePress } from '../../plug/lines.ts';
 
@@ -230,19 +230,21 @@ function positionCandidate(
   const worstDay = facts.worstDay?.[pos.market] ?? null;
 
   // Shared `no_stop_prod_wd_liq` rule: bare trades without a stop speak proactively
-  // ONLY when the coin's worst day this year (or explicit 10% fallback) would force-close the trade.
+  // ONLY when the coin's worst day this year (or explicit 10% fallback) would force-close the trade, or nobody knows whether it would.
   // Partial stops, late stops, fired stops, unreadable marks, and unread guards keep speaking as before.
+  let endUnknown = false;
   if (kindTag === 'no-stop' && isDec(pos.mark) && sign(pos.mark) > 0) {
     const worstDayMove = pos.side === 'long' ? (worstDay?.down ?? null) : (worstDay?.up ?? null);
-    if (
-      !wouldWorstDayForceClose({
-        side: pos.side,
-        mark: pos.mark,
-        liquidation: pos.liquidation,
-        room: pos.room,
-        worstDayMove,
-      })
-    ) {
+    const ends = worstDayEnds({
+      side: pos.side,
+      mark: pos.mark,
+      liquidation: pos.noLiquidation ? 'none' : pos.liquidation,
+      room: pos.room,
+      worstDayMove,
+    });
+    endUnknown = ends === 'unknown';
+    // One that has a stop comes here too, when nobody can tell whether it works. Then nobody says that it has none.
+    if (ends === 'survives' || (endUnknown && cover.is !== 'none')) {
       quietBareMarkets.add(pos.market);
       return null;
     }
@@ -255,7 +257,8 @@ function positionCandidate(
     danger && danger.when?.startsWith('at worst') && danger.cost !== null && isDec(danger.cost) && sign(danger.cost) > 0
       ? danger.cost
       : null;
-  const maxLoss = maxRealLossForPosition(pos, bareSize, shared, liqCap);
+  // Without that price nobody knows what a bad day takes: the move alone could be far too little.
+  const maxLoss = endUnknown ? null : maxRealLossForPosition(pos, bareSize, shared, liqCap);
   const estimate = unprotectedLine({
     coin,
     side: pos.side,
@@ -265,7 +268,7 @@ function positionCandidate(
     ...(cover.is === 'part' ? { coveredShare: shareCovered(cover, pos.size) } : {}),
     maxLoss,
     worstDay,
-    ...(kindTag === 'no-stop' ? { wouldClose: true } : {}),
+    ...(kindTag === 'no-stop' && !endUnknown ? { wouldClose: true } : {}),
   });
 
   if (estimate.cost === null) {
@@ -406,6 +409,7 @@ export function leave(facts: Facts): Line | null {
           walk.line.startsWith(`${c} has no stop`) ||
           walk.line.startsWith(`${c} has no auto-sell`) ||
           walk.line.startsWith(`${c} has no auto-close`) ||
+          walk.line.startsWith(`Your ${c} trade has no stop loss`) ||
           walk.line.startsWith(`Your ${c} trade has no auto-`)
         );
       })

@@ -362,15 +362,15 @@ export class Engine {
           .filter((q) => isWithout(q) && (q.side === 'long') === m.move < 0)
           .map((q) => n.markets.get(q.market)?.base ?? q.market);
       const list = (l: string[]): string => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : (l[0] ?? ''));
-      const hasShort = [...n.positions.values()].some((q) => q.side === 'short');
-      const guard = hasShort ? 'auto-close' : 'auto-sell';
+
+      const guard = 'stop loss';
       put(
         p.words,
         [
           gone.length ? `${list(gone)} would be force-closed.` : '',
           i.unsure ? 'A forced close can’t be ruled out.' : '',
           stops.length
-            ? `${list(stops)} close${stops.length > 1 ? '' : 's'} at ${stops.length > 1 ? `their ${guard}s` : `its ${guard}`}.`
+            ? `${list(stops)} close${stops.length > 1 ? '' : 's'} at ${stops.length > 1 ? `their ${guard}es` : `its ${guard}`}.`
             : '',
           targets.length
             ? `${list(targets)} reach${targets.length > 1 ? '' : 'es'} ${targets.length > 1 ? 'their targets' : 'its target'}.`
@@ -397,13 +397,13 @@ export class Engine {
       trades = [...positions.values()];
     if (!trades.length && !all) return { words: '' };
     if (positionsRead !== 'known')
-      return { words: positionsRead === 'loading' ? 'Reading your trades…' : 'Your trades can’t be read right now.' };
+      return { words: positionsRead === 'loading' ? 'Loading positions…' : 'Your trades can’t be read right now.' };
     if (!trades.length) return { words: noneOpen(alsoNow(this.plug.also?.read()), 'No trade is open.', 'No trade of your own is open.') };
-    const guard = trades.some((q) => q.side === 'short') ? 'auto-close' : 'auto-sell',
-      unread = { words: `Your ${guard}s can’t be read right now.` },
+    const guard = 'stop loss',
+      unread = { words: `Your ${guard}es can’t be read right now.` },
       l = this.plug.leaving?.read();
     if (!l) return { words: '' };
-    if (l.is === 'loading') return { words: `Reading your ${guard}s…` };
+    if (l.is === 'loading') return { words: `Reading your ${guard}es…` };
     if (l.is !== 'known') return unread;
     const { bare, words } = l.value;
     if (bare.length) {

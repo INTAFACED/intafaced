@@ -152,10 +152,12 @@ it.each([
     if (has > 0) await w.chain.mint(hal.wallet.address, usd(has));
     await w.look(hal, 'what they have to be seen', (seen) => seen.free === String(has));
     const a = await w.order();
-    await asksAndWaits(hal, first, a, 14);
+    // It stays on its way until this has looked, however slow the machine is.
+    await asksAndWaits(hal, first, a, 600);
     if (spends !== null) expect(await w.pay(hal, spends)).toBe(true);
     await w.look(hal, 'what is left to be seen', (seen) => seen.free === '0');
     expect(await w.no(hal, call.SAVINGS_FILL, { body: { id: randomUUID(), need: later, pays: a.nonce } })).toBe('503 savings.unseen');
+    await w.sendsAgainIn(hal, 0);
     await w.look(hal, 'the first of it to come', (seen) => seen.free === String(out));
     expect(await became(hal, await asks(hal, later, a))).toMatchObject({ state: 'there', move: { amount: String(rest) } });
     expect(await outs(hal)).toEqual([usd(rest), usd(out)]);

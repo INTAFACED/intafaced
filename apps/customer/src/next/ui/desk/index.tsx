@@ -287,7 +287,7 @@ function AccountBox() {
               ))}
               <Pair name="Available">{gets(wholeOf(a).free)}</Pair>
               <Pair name="Margin used">{cash(wholeOf(a).marginUsed)}</Pair>
-              <Pair name="Open P&L">{cash(a.openProfit, true)}</Pair>
+              <Pair name="Unrealized PnL">{cash(a.openProfit, true)}</Pair>
               {!a.unread?.includes('withdrawable') && <Pair name="Withdrawable">{gets(a.withdrawable)}</Pair>}
               {wholeMissingSays(a, cash) && <p className="warn">{wholeMissingSays(a, cash)}</p>}
             </>
@@ -601,12 +601,6 @@ function Footer() {
       >
         {keys('mod K')} Search
       </button>
-      {/* felt-here.ts says what this mark on the page means. Its own file would be one more for the first picture. */}
-      {document.documentElement.dataset['felt'] && (
-        <button data-goes="search" onClick={() => popup('search', 'weird: ')}>
-          That was weird
-        </button>
-      )}
       <DeskKeys />
       <button aria-label="Desk keys" onFocus={ShortcutsModal.near} onPointerEnter={ShortcutsModal.near} onClick={() => popup('keyGuide')}>
         ?

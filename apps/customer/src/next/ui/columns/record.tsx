@@ -169,7 +169,7 @@ export function GuardedNow({
     };
   const fired = p.fired,
     [did, goes] = firedWay(p.side),
-    from = fired?.trigger ? `the ${stopNoun(p.side)} at ${priced(m, fired.trigger)}` : `its ${stopNoun(p.side)}s`,
+    from = fired?.trigger ? `the ${stopNoun(p.side)} at ${priced(m, fired.trigger)}` : `its ${stopNoun(p.side)}es`,
     size = (x: Dec): string => `${many(x, 8)} ${b}`;
   return (
     <>
@@ -199,7 +199,7 @@ export function GuardedNow({
           </One>
         </>
       ) : null}
-      {p.target && p.guardsRead === 'known' ? <One name="Target">{covers(p.target, 'target')}</One> : null}
+      {p.target && p.guardsRead === 'known' ? <One name="Take profit">{covers(p.target, 'target')}</One> : null}
     </>
   );
 }

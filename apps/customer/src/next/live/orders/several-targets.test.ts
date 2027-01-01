@@ -54,7 +54,7 @@ describe('several targets on one entry', () => {
   it('goes out as one order with its stop and each target, and each closes its own part', async () => {
     const { x, tab, targets } = world();
     const made = await reviewed(tab, buy());
-    expect(made.words).toContain('Targets: 0.2 BTC at 55,000 and 0.2 BTC at 60,000.');
+    expect(made.words).toContain('Take profits: 0.2 BTC at 55,000 and 0.2 BTC at 60,000.');
     expect(made.preview.targets).toMatchObject([
       { at: '55000', size: '0.2' },
       { at: '60000', size: '0.2' },
@@ -84,7 +84,7 @@ describe('several targets on one entry', () => {
     const { tab, targets } = world();
     const some = buy({ targets: [{ at: '55000', share: '0.25' }] });
     const made = await reviewed(tab, some);
-    expect(made.words).toContain('Target: 0.1 BTC at 55,000. The other 0.3 BTC has no target.');
+    expect(made.words).toContain('Take profit: 0.1 BTC at 55,000. The other 0.3 BTC has no target.');
     // No one figure says what the whole trade makes when three quarters of it go on.
     expect(made.preview.ifTarget).toBeNull();
     await press(tab, some);
@@ -118,7 +118,9 @@ describe('several targets on one entry', () => {
     await press(tab, buy({ kind: 'limit', price: '45000', stop: '44000' }));
     const waits = x.resting(BTC).find((o) => !o.trigger)!;
     const cancel: Draft = { do: 'cancel', orders: [waits.venueClientOrderId!] };
-    expect((await reviewed(tab, cancel)).words).toContain('Its waiting auto-sell at 44,000 and targets at 55,000 and 60,000 also end.');
+    expect((await reviewed(tab, cancel)).words).toContain(
+      'Its waiting stop loss at 44,000 and take profits at 55,000 and 60,000 also end.',
+    );
     expect(await press(tab, cancel)).toMatchObject({ result: 'accepted' });
     expect(x.resting(BTC)).toEqual([]);
   });
@@ -143,13 +145,13 @@ describe('the targets of an open trade', () => {
     await press(tab, buy({ target: 'none', targets: undefined }));
     const set: Draft = { do: 'protect', market: BTC, stop: 'keep', target: 'keep', targets: HALVES };
     expect((await reviewed(tab, set)).words).toBe(
-      'Set a target on 0.2 of your 0.4 BTC long at a mark price of 55,000. Set a target on 0.2 of your 0.4 BTC long at a mark price of 60,000.',
+      'Set take profit on 0.2 of your 0.4 BTC long at a mark price of 55,000. Set take profit on 0.2 of your 0.4 BTC long at a mark price of 60,000.',
     );
     expect(await press(tab, set)).toMatchObject({ result: 'accepted' });
     const far = x.resting(BTC).find((o) => o.trigger?.price === '60000')!;
     const moved: Draft = { do: 'change order', orderId: far.venueClientOrderId!, price: '62000' };
     const made = await reviewed(tab, moved);
-    expect(made.words).toBe('Move the target of your BTC long from 60,000 to 62,000.');
+    expect(made.words).toBe('Move take profit for BTC long from 60,000 to 62,000.');
     expect(made.preview.targets).toMatchObject([{ at: '55000' }, { at: '62000', size: '0.2' }]);
     expect(await press(tab, moved)).toMatchObject({ result: 'accepted' });
     expect(targets().sort()).toEqual([
@@ -187,7 +189,7 @@ describe('the targets of an open trade', () => {
       target: 'keep',
       targets: [HALVES[1]!, { at: '65000', share: '0.5' }],
     };
-    expect((await reviewed(tab, thirds)).words).toBe('Move the target of your BTC long from 60,000 to 65,000.');
+    expect((await reviewed(tab, thirds)).words).toBe('Move take profit for BTC long from 60,000 to 65,000.');
     await press(tab, thirds);
     expect(targets().sort()).toEqual([
       ['55000', '0.2'],

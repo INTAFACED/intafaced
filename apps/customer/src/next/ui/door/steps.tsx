@@ -82,18 +82,18 @@ function Name({
       })}
     >
       <Head
-        title={gotIn ? 'Someone else got in?' : at.ended ? 'You’re signed out here' : 'Sign in'}
+        title={gotIn ? 'Unauthorized access?' : at.ended ? 'You’re signed out here' : 'Sign in'}
         back={secret ? () => choose('code') : undefined}
       >
         {gotIn
-          ? 'Sign in first. Then you throw everybody out and freeze your account in one go.'
+          ? 'Sign in to freeze your account and sign out all devices.'
           : secret
-            ? 'With the password of your account.'
+            ? 'Enter your password.'
             : at.ended
-              ? 'The account was frozen, and that signs out every device. Sign in to go on.'
+              ? 'Freezing the account signed out every device. Sign in to continue.'
               : link
-                ? 'Your payment link stays here. Sign in, and it opens.'
-                : 'We send you a code. No password needed.'}
+                ? 'Sign in to open your payment link.'
+                : 'Sign in with a code instead of a password.'}
       </Head>
       <NameField
         value={name}
@@ -118,7 +118,7 @@ function Name({
       ) : null}
       <Refusal no={no ?? at.said ?? null} good={!no && at.good} />
       <Main busy={busy}>
-        {waits === 'send a code' ? 'Sending…' : waits === 'use a password' ? 'Checking…' : secret ? 'Sign in' : 'Send me a code'}
+        {waits === 'send a code' ? 'Sending…' : waits === 'use a password' ? 'Checking…' : secret ? 'Sign in' : 'Send code'}
       </Main>
       <div className="dr-ways" role="group" aria-label="Other ways to sign in">
         <button
@@ -179,10 +179,10 @@ function Fresh({ at, enter, turn, brings, link }: AtName & { brings: boolean; li
         {at.invite
           ? at.invite.words
           : link
-            ? 'Your payment link stays here until you are in.'
+            ? 'Create an account to open your payment link.'
             : brings
-              ? 'What you just read becomes yours to trade.'
-              : 'A minute, and you are in.'}
+              ? 'Trade the copy here. The original account stays read-only.'
+              : 'Enter your email to get a verification code.'}
       </Head>
       <NameField
         label="Email"
@@ -197,20 +197,20 @@ function Fresh({ at, enter, turn, brings, link }: AtName & { brings: boolean; li
         first
       />
       <Refusal no={no ?? at.said ?? null} />
-      <Main busy={busy}>{busy ? 'Sending…' : 'Send me a code'}</Main>
+      <Main busy={busy}>{busy ? 'Sending…' : 'Send code'}</Main>
       <ol className="dr-path">
         <li>
           <Icon of="mail" />
-          <b>Your address</b> a code by mail shows it is yours
+          <b>Verify email</b> Enter the code we send you.
         </li>
         <li>
           <Icon of="person" />
           <b>About you</b>
-          <span>full name, birth date, nationality, country, whether you are a US person, and a password you choose</span>
+          <span>Enter your full name, date of birth, nationality, country and US person status. Choose a password.</span>
         </li>
         <li>
           <Icon of="wallet" />
-          <b>Your wallet</b> your own: we can’t open it
+          <b>Your wallet</b> We can’t open your wallet.
         </li>
       </ol>
       <footer>
@@ -240,20 +240,20 @@ function Code({
   };
   return (
     <form onSubmit={submit(() => void (code.length === 6 && !busy && send(code)))}>
-      <Head title="Type the code" back={() => void enter({ do: 'step back' })}>
+      <Head title="Enter verification code" back={() => void enter({ do: 'step back' })}>
         {/@/.test(at.sentTo) ? (
           <>
-            We sent 6 digits to <b>{at.sentTo}</b>.
+            We sent a code to <b>{at.sentTo}</b>.
           </>
         ) : (
           <>
-            If <b>{at.sentTo}</b> has an account, 6 digits are on their way to it.
+            If <b>{at.sentTo}</b> has an account, we sent a code to the registered email.
           </>
         )}{' '}
-        They work until {hour(at.until)}.
+        The code expires at {hour(at.until)}.
       </Head>
       <Digits
-        label="The 6 digits"
+        label="6-digit code"
         value={code}
         set={(v) => {
           clear();
@@ -292,16 +292,16 @@ function Second({ at, enter, help }: { at: Extract<Door, { at: 'second step' }>;
   };
   return (
     <form onSubmit={submit(() => void (!busy && send(by === 'passkey' ? undefined : code)))}>
-      <Head title="One more step" back={() => void enter({ do: 'step back' })}>
+      <Head title="Verify your identity" back={() => void enter({ do: 'step back' })}>
         {by === 'passkey'
-          ? 'Your account asks for your passkey too.'
+          ? 'Use your passkey to finish signing in.'
           : by === 'authenticator'
-            ? 'The 6 digits your authenticator shows now.'
-            : 'One of the recovery codes you kept. It works once.'}
+            ? 'Enter the 6-digit code from your authenticator app.'
+            : 'Enter a recovery code. Each code works once.'}
       </Head>
       {by === 'authenticator' ? (
         <Digits
-          label="The 6 digits of your authenticator"
+          label="Authenticator code"
           value={code}
           set={type}
           full={(whole) => void send(whole)}
@@ -352,7 +352,7 @@ function Second({ at, enter, help }: { at: Extract<Door, { at: 'second step' }>;
       ) : null}
       <footer>
         <button type="button" className="dr-text" onClick={() => help('second step')}>
-          None of them at hand?
+          Can’t use these methods?
         </button>
       </footer>
     </form>
@@ -368,18 +368,18 @@ function NewDevice({ at, enter, help }: { at: Extract<Door, { at: 'new device' }
   };
   return (
     <form onSubmit={submit(() => void (code.length === 6 && !busy && send(code)))}>
-      <Head title="New on this browser" back={() => void enter({ do: 'step back' })}>
+      <Head title="Verify this browser" back={() => void enter({ do: 'step back' })}>
         {at.sentTo ? (
           <>
-            We sent 6 digits to <b>{at.sentTo}</b>. Or say yes on a device where you are signed in: this page then opens by itself.
+            We sent a code to <b>{at.sentTo}</b>. You can also approve this sign-in on a device where you’re signed in.
           </>
         ) : (
-          'Say yes on a device where you are signed in: this page then opens by itself.'
+          'Approve this sign-in on a device where you’re signed in.'
         )}
       </Head>
       {at.sentTo ? (
         <Digits
-          label="The 6 digits"
+          label="6-digit code"
           value={code}
           set={(v) => {
             clear();
@@ -409,7 +409,7 @@ function NewDevice({ at, enter, help }: { at: Extract<Door, { at: 'new device' }
 function Stopped({ at, enter, help }: { at: Extract<Door, { at: 'stopped' }>; enter: Enter; help: Help }): JSX.Element {
   return (
     <form onSubmit={submit(() => help('frozen'))}>
-      <Head title="This account can’t open" back={() => void enter({ do: 'step back' })}>
+      <Head title="Sign-in blocked" back={() => void enter({ do: 'step back' })}>
         {at.words}
       </Head>
       <Main>Ask for a review</Main>
@@ -428,14 +428,14 @@ function Told({ at, goOn }: { at: In; goOn(at: In): void }): JSX.Element {
   return (
     <form onSubmit={submit(() => goOn(at))}>
       {limit ? (
-        <Head title="You are in, with a limit">
+        <Head title="Signed in with restrictions">
           {limit.words} {limit.out.words}
         </Head>
       ) : (
-        <Head title="You are in">
+        <Head title="Signed in">
           {at.codesLeft === 0
-            ? 'That was your last recovery code. Make new ones now, while you can still get in.'
-            : `That recovery code is spent. You have ${at.codesLeft} left.`}
+            ? 'You used your last recovery code. Generate new codes before signing out.'
+            : `Recovery code used. ${at.codesLeft} left.`}
         </Head>
       )}
       <Main>Go on</Main>
@@ -492,7 +492,7 @@ export function Step({
       if (at.codesLeft !== undefined || at.limits?.length) return <Told at={at} goOn={goOn} />;
       return (
         <form>
-          <Head title="You are in">Your account opens.</Head>
+          <Head title="Signed in">Opening your account…</Head>
         </form>
       );
     default:

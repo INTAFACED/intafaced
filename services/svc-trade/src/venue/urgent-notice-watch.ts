@@ -8,7 +8,7 @@
  * (once per trade and danger until cleared), and bounded Hyperliquid weight in the reserved `watch` lane:
  * - Idle accounts (no open trade): `positions` only (weight 2) every 60 minutes (0 `openOrders`, 0 `accountSummary`, 0 `candles`).
  * - Open-trade accounts: `positions` (weight 2) every 3 minutes; `openOrders` (weight 20) immediately on new/resized
- *   positions or fills/orders, then every 30 minutes to catch stops cancelled outside INTAFACED.
+ *   positions or fills/orders, then every 5 to 30 minutes, by how many accounts are open, to catch stops cancelled outside INTAFACED.
  * - `accountSummary` ONLY when a trade that shares its money, in any list of markets, actually raises an urgent danger: its loss needs what is behind it.
  * - Daily candles (`1d`, 372 bars, weight 26) cached per unique coin for 6 hours and shared across all accounts.
  */
@@ -72,8 +72,15 @@ const urgentAlertKey = (target: UrgentMarkTarget, crossing: number) =>
 const LIST_EVERY_MS = 30_000;
 /** Steady-state `positions` recheck interval for accounts holding an open position (weight 2/account). */
 export const ACTIVE_POS_AGAIN_MS = 3 * 60_000;
-/** Periodic `openOrders` sweep interval for unchanged open positions to catch external stop cancellations (weight 20/account). */
-export const ORDERS_AGAIN_MS = 30 * 60_000;
+/**
+ * `openOrders` of an open trade that didn't change, to see a stop that was cancelled at the exchange itself (weight 20/account). The fewer accounts are
+ * open, the sooner: never more than three of these reads a minute for all of them, until half an hour is the limit.
+ */
+const ORDERS_AGAIN_MIN_MS = 5 * 60_000;
+const ORDERS_AGAIN_MAX_MS = 30 * 60_000;
+const ORDERS_READS_PER_MINUTE = 3;
+export const ordersAgainMs = (openAccounts: number): number =>
+  Math.min(ORDERS_AGAIN_MAX_MS, Math.max(ORDERS_AGAIN_MIN_MS, (openAccounts / ORDERS_READS_PER_MINUTE) * 60_000));
 /** Recheck interval for accounts that ordered in the last 24h without a confirmed position yet. */
 const ORDERED_LATELY_MS = 24 * 60 * 60_000;
 const ORDERED_LATELY_AGAIN_MS = 5 * 60_000;
@@ -165,6 +172,7 @@ export class UrgentNoticeWatch {
   private readonly movedMs = new Map<string, number>();
   private readonly failedMs = new Map<string, number>();
   private readonly worstDayCache = new Map<string, CachedWorstDay>();
+  private ordersAgain = ORDERS_AGAIN_MIN_MS;
   private rest: { credit: number; atMs: number } | null = null;
 
   constructor(private readonly deps: UrgentNoticeWatchDeps) {}
@@ -241,6 +249,8 @@ export class UrgentNoticeWatch {
     const venue = await this.deps.venue();
     const all = await this.watched(venue.venue.id);
     if (all.length === 0) return { accounts: 0, read: 0, published: 0, failed: 0 };
+
+    this.ordersAgain = ordersAgainMs(all.filter((w) => w.last?.open).length);
 
     // Priority lane: accounts that just filled/ordered (immediate) OR hold an open trade due for recheck (every 3 min).
     const activeDue = this.inTurn(
@@ -366,14 +376,14 @@ export class UrgentNoticeWatch {
     }
 
     // Decide whether we need the heavier `openOrders` read (weight 20) on this tick:
-    // YES if position set/size/side changed, if a fill/order happened since ordersReadAt, or every 30 min.
+    // YES if position set/size/side changed, if a fill/order happened since ordersReadAt, or after `ordersAgainMs`.
     const lastOrdersMs = last?.ordersReadAt?.getTime() ?? 0;
     const needsOrders =
       last === null ||
       last.ordersReadAt === null ||
       fingerprint !== last.fingerprint ||
       (activityMs > 0 && activityMs >= lastOrdersMs) ||
-      nowMs - lastOrdersMs >= ORDERS_AGAIN_MS;
+      nowMs - lastOrdersMs >= this.ordersAgain;
 
     const openOrders: readonly UserVenueOrder[] | null = needsOrders ? (await venue.openOrders(account)).value : null;
 

@@ -292,7 +292,7 @@ export function judge(f: Facts, how: How = {}): Judged {
           id: `together:${must(pile[0]).open.market}`,
         });
       } else if (plan?.kind === 'shrink') {
-        add('together', `${togetherWords(pile)} Moving the ${groupGuard(pile)}s closer isn’t enough.${paid?.words ?? ''}`, {
+        add('together', `${togetherWords(pile)} Moving the ${groupGuard(pile)}es closer isn’t enough.${paid?.words ?? ''}`, {
           todo: `${togetherShrinkTodo(plan.shrink, { rows: pile, short })}${paid?.todo ?? ''}`,
           shrink: {
             market: plan.shrink.market,

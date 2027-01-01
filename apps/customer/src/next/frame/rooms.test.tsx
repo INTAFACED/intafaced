@@ -110,7 +110,7 @@ it('asks a visitor on the phone what the app will ask them, and nobody else', ()
   let page = open('phone');
   const asks = () => shade()!.querySelector('strong')?.textContent;
   expect(asks()).toBe(MOVE);
-  expect(read('ui/first/welcome.tsx')).toContain(`<h2>{beside === undefined ? 'Your trades, copied here' : MOVE}</h2>`);
+  expect(read('ui/first/welcome.tsx')).toContain(`<h2>{beside === undefined ? 'Import from Hyperliquid' : MOVE}</h2>`);
   expect(recordedOffered()).toBe(false);
   page.says(ANN);
   expect(asks()).toBeUndefined();

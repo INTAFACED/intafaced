@@ -108,7 +108,7 @@ function everywhere(
       'the public page': { yes: night.is === 'go', words: `${night.words} ${night.line}` },
       'the command line': line(plugOf('test', mine)),
       'the window': window(plugOf('test', mine)),
-      Home: { yes: aloneTitle(true, mine) === 'You can leave it alone', words: aloneTitle(true, mine) + aloneBut(mine) },
+      Home: { yes: aloneTitle(true, mine) === 'No action pending', words: aloneTitle(true, mine) + aloneBut(mine) },
       'the phone': phone(plugOf('test', mine)),
     },
     looked: { 'its command line': line(plugOf('watching', theirs)), 'its window': window(plugOf('watching', theirs)) },
@@ -149,25 +149,25 @@ const [btc, eth] = [held('BTC', 0.06, 50_000), held('ETH', 13, 60)];
 const DAYS: Days = { 'BTC-PERP': { down: '0.2', up: '0.1' }, 'ETH-PERP': { down: '0.3', up: '0.25' } };
 
 describe('can I walk away', () => {
-  // Catches: "No. Your BTC trade has no auto-sell" in the command line and "You can go" in the window, about one account in one minute.
+  // Catches: "No. Your BTC trade has no stop loss" in the command line and "You can go" in the window, about one account in one minute.
   it.each<[string, Exchange, RegExp]>([
     [
       'a long that no price can close by force',
       account([btc]),
-      /BTC (?:trade )?has no auto-sell; this year’s worst drop would cost \$600\b/,
+      /BTC (?:trade )?has no stop loss; this year’s worst drop would cost \$600\b/,
     ],
     [
       'the same beside a trade with its stop',
       account([btc, eth], [stop('ETH', 57)]),
-      /BTC (?:trade )?has no auto-sell; this year’s worst drop would cost \$600\b/,
+      /BTC (?:trade )?has no stop loss; this year’s worst drop would cost \$600\b/,
     ],
-    ['two of them', account([btc, eth]), /BTC and ETH have no auto-sell; each one’s worst day this year would cost \$834 together/],
+    ['two of them', account([btc, eth]), /BTC and ETH have no stop loss; each one’s worst day this year would cost \$834 together/],
     [
       'a long and a short',
       account([btc, held('ETH', -13, 60)]),
-      /BTC and ETH have no auto-sell or auto-close; each one’s worst day this year would cost \$795 together/,
+      /BTC and ETH have no stop loss; each one’s worst day this year would cost \$795 together/,
     ],
-    ['one that a fall does close', account([btc], [], 700), /BTC (?:trade )?has no auto-sell; this year’s worst drop would cost \$600\b/],
+    ['one that a fall does close', account([btc], [], 700), /BTC (?:trade )?has no stop loss; this year’s worst drop would cost \$600\b/],
   ])('says no everywhere, names the trades and says what a bad day costs: %s', (_, x, says) => {
     const { own, looked } = everywhere(x, DAYS);
     for (const [place, { yes, words }] of Object.entries({ ...own, ...looked })) {
@@ -176,14 +176,14 @@ describe('can I walk away', () => {
     }
   });
 
-  // Catches: one trade told twice in a row, "BTC has no auto-sell you can count on. Your BTC trade has no auto-sell; …" (seen on a walk).
+  // Catches: one trade told twice in a row, "BTC has no stop loss you can count on. Your BTC trade has no stop loss; …" (seen on a walk).
   it('leaves a trade that the verdict names out of what stays at the exchange, and keeps one that it doesn’t name', () => {
     const words =
-      '1 auto-sell stays at the exchange. BTC and ETH have no auto-sell or auto-close you can count on. The auto-sell on SOL covers only 1 of 2.';
+      '1 stop loss stays at the exchange. BTC and ETH have no stop loss you can count on. The stop loss on SOL covers only 1 of 2.';
     const leaving = (bare: string[]): Leaving => ({ words, stays: { stops: 1, targets: 0, orders: 0 }, ends: 0, bare, fix: null });
     const walk: Walk = { is: 'not yet', words: 'Not yet', line: 'TEST', fix: null, bare: ['BTC-PERP', 'ETH-PERP'] };
     expect(staysWords(leaving(['BTC-PERP', 'ETH-PERP']), walk)).toBe(
-      '1 auto-sell stays at the exchange. The auto-sell on SOL covers only 1 of 2.',
+      '1 stop loss stays at the exchange. The stop loss on SOL covers only 1 of 2.',
     );
     expect(staysWords(leaving(['BTC-PERP', 'ETH-PERP', 'SOL-PERP']), walk)).toBe(words);
     expect(staysWords(leaving(['BTC-PERP']), null)).toBe(words);
@@ -194,7 +194,7 @@ describe('can I walk away', () => {
     const { own, looked } = everywhere(x, { 'BTC-PERP': { down: null, up: null }, 'ETH-PERP': { down: null, up: null } });
     for (const [place, { yes, words }] of Object.entries({ ...own, ...looked })) {
       expect(yes, place).toBe(false);
-      expect(words, place).toMatch(/BTC and ETH have no auto-sell; a 10% move against each would cost \$378 together/);
+      expect(words, place).toMatch(/BTC and ETH have no stop loss; a 10% move against each would cost \$378 together/);
     }
   });
 
@@ -203,7 +203,7 @@ describe('can I walk away', () => {
     for (const [place, { yes, words }] of Object.entries(own)) expect(yes, `${place}: ${words}`).toBe(true);
     for (const [place, { yes, words }] of Object.entries(looked)) {
       expect(yes, `${place}: ${words}`).toBe(false);
-      expect(words, place).toMatch(/every trade has an auto-sell for all of it\. More can’t be checked from here/i);
+      expect(words, place).toMatch(/every trade has a stop loss for all of it\. More can’t be checked from here/i);
     }
   });
 

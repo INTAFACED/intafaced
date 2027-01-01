@@ -355,7 +355,9 @@ test('gateway enforces auth, closed host list, idempotency across retries/restar
     assert.equal(calls.length, 0);
 
     // Concurrent + sequential retries with the same Idempotency-Key send strictly ONCE
+    const at = Date.now() - 3_600_000;
     const reqBody = {
+      at,
       channel: 'push',
       to: goodSub,
       kind: 'trade.urgent.no_stop',
@@ -383,6 +385,9 @@ test('gateway enforces auth, closed host list, idempotency across retries/restar
     assert.ok(r2.status === 200 || r2.status === 201);
     assert.equal(rCoalesced.status, 201);
     assert.equal(calls.length, 1);
+    // Catches: a missing stop that a phone never hears of because it was off for 61 minutes, and one that it tells late as if it were now.
+    assert.equal(calls[0].ttlSeconds, 3 * 86_400);
+    assert.equal(calls[0].wirePayload.at, at);
 
     const r3 = await postJson(`${baseUrl}/push`, {
       headers: { authorization: `Bearer ${secrets.token}`, 'idempotency-key': 'k-once' },

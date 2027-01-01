@@ -63,7 +63,7 @@ function dangersOf(positions: Plug['positions']): Live<readonly Danger[]> {
       if (!p.stop) return { rank: 1, one: { ...about, kind: 'no stop', words: `${coin} has no ${guard}.` } };
       return {
         rank: 3,
-        one: { ...about, kind: 'stop', words: p.stop.covers ? `An ${guard} covers a part of ${coin}.` : `${coin} has an ${guard}.` },
+        one: { ...about, kind: 'stop', words: p.stop.covers ? `A ${guard} covers a part of ${coin}.` : `${coin} has a ${guard}.` },
       };
     });
     return { ...now, value: all.sort((a, b) => a.rank - b.rank).map(({ one }) => one) };

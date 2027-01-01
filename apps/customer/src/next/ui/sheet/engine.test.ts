@@ -123,30 +123,30 @@ function wordsUnder(positions: Known<readonly Position[]>, leaving: Known<Leavin
   return { trades, alone, also, draw, sheet };
 }
 
-// Catches: "Every trade has its auto-sell." while the orders are still being read, of somebody whose ETH has none.
-it('calls the trades covered only once their auto-exits are read, and says so by itself then', () => {
+// Catches: "Every trade has its stop loss." while the orders are still being read, of somebody whose ETH has none.
+it('calls the trades covered only once their stop losses are read, and says so by itself then', () => {
   const at = wordsUnder(known([trade('ETH-PERP', null, 'unknown'), trade('SOL-PERP', { trigger: '100' })]), { is: 'loading' });
-  expect(at.draw()).toBe('Reading your auto-sells…');
+  expect(at.draw()).toBe('Reading your stop losses…');
   at.alone.set(UNREAD);
-  expect(at.draw()).toBe('Your auto-sells can’t be read right now.');
+  expect(at.draw()).toBe('Your stop losses can’t be read right now.');
   // Trades that are newer than what is known of leaving them alone.
   at.alone.set(known(stays('')));
-  expect(at.draw()).toBe('Your auto-sells can’t be read right now.');
+  expect(at.draw()).toBe('Your stop losses can’t be read right now.');
   at.trades.set(known([trade('ETH-PERP', null), trade('SOL-PERP', { trigger: '100' })]));
   at.alone.set(known(stays('', 'ETH-PERP')));
-  expect(at.draw()).toBe('Don’t leave it alone yet: ETH has no auto-sell.');
+  expect(at.draw()).toBe('Don’t leave it alone yet: ETH has no stop loss.');
   at.sheet.close();
 });
 
 it('calls every trade covered once all of each is', () => {
   const at = wordsUnder(known([trade('SOL-PERP', { trigger: '100' })]), known(stays('')));
-  expect(at.draw()).toBe('Every trade has its auto-sell.');
+  expect(at.draw()).toBe('Every trade has its stop loss.');
   at.sheet.close();
 });
 
-// Catches: "ETH and SOL have no auto-sell" of a SOL that has one for a part, once the orders can't be read any more.
+// Catches: "ETH and SOL have no stop loss" of a SOL that has one for a part, once the orders can't be read any more.
 it('says of no trade that it has none because the orders stopped being readable', () => {
-  const words = 'ETH has no auto-sell you can count on. The auto-sell on SOL covers only 12 of 30.',
+  const words = 'ETH has no stop loss you can count on. The stop loss on SOL covers only 12 of 30.',
     both = stays(words, 'ETH-PERP', 'SOL-PERP');
   const part = wordsUnder(known([trade('ETH-PERP', null), trade('SOL-PERP', { trigger: '100', covers: '0.4' })]), known(both));
   expect(part.draw()).toBe(`Don’t leave it alone yet. ${words}`);
@@ -156,13 +156,13 @@ it('says of no trade that it has none because the orders stopped being readable'
     value: both,
     at: 0,
   });
-  expect(lost.draw()).toBe('Your auto-sells can’t be read right now.');
+  expect(lost.draw()).toBe('Your stop losses can’t be read right now.');
   lost.sheet.close();
 });
 
 // Catches: "No trade is open." of somebody with two, while their trades are still being read or can't be.
 it.each([
-  [{ is: 'loading' }, 'Reading your trades…'],
+  [{ is: 'loading' }, 'Loading positions…'],
   [UNREAD, 'Your trades can’t be read right now.'],
   [{ is: 'old', value: [], at: 0 }, 'Your trades can’t be read right now.'],
   [known([]), 'No trade is open.'],

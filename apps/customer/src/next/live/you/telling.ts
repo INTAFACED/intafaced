@@ -63,7 +63,7 @@ export async function refreshLocalPushEndpoint(host: PushHost = browserHost()): 
 }
 
 export interface NotifyChannels {
-  readonly channels: Record<OutOfApp, Pick<ChannelView, 'facts' | 'address'>>;
+  readonly channels: Record<OutOfApp, Pick<ChannelView, 'facts' | 'address' | 'devices'>>;
   readonly rows: readonly CategoryPrefRow[];
 }
 export interface Told extends NotifyChannels {
@@ -101,14 +101,22 @@ export function endpointFromAddress(address: string | null | undefined): string 
   }
 }
 
+/** The devices that hear us, by their endpoint. Of somebody with none it is the one that was asked and hasn't said yes. */
+export function hearers(address: string | null | undefined, devices: readonly string[] = []): readonly string[] {
+  const asked = endpointFromAddress(address);
+  return devices.length || !asked ? devices : [asked];
+}
+
 /** Whose alerts this browser is turning on right now (`telling-sends.ts`). What it subscribed for that isn't a leftover of anybody. */
-let enablingForUser: string | null = null;
+let enablingFor: { readonly user: string; readonly until: number } | null = null;
+/** What the service said before the yes can still arrive after it, and doesn't know this browser yet. */
+const OLD_ANSWER_MS = 30_000;
 export const enabling = {
   begins(user: string): void {
-    enablingForUser = user;
+    enablingFor = { user, until: Infinity };
   },
   ends(user: string): void {
-    if (enablingForUser === user) enablingForUser = null;
+    if (enablingFor?.user === user) enablingFor = { user, until: Date.now() + OLD_ANSWER_MS };
   },
 };
 
@@ -116,11 +124,11 @@ export const enabling = {
  * Best-effort cleanup before signing out: if this browser holds a push subscription for the outgoing user,
  * remove it both on `svc-notify` and in the browser so another person signing in afterwards never receives their alerts.
  */
-export async function disconnectPushForSignOut(api: ApiClient, userId: string, host: PushHost = browserHost()): Promise<void> {
-  const ownedHere = readPushOwner() === userId;
+export async function disconnectPushForSignOut(api: ApiClient, host: PushHost = browserHost()): Promise<void> {
   const endpoint = await currentDeviceEndpoint(host);
-  if (ownedHere || endpoint !== null) {
-    await Promise.race([removeTarget(api, 'push').catch(() => {}), new Promise<void>((resolve) => setTimeout(resolve, 1_500))]);
+  // Only this browser goes silent. Their phone still hears of a trade in danger after they signed out on a computer.
+  if (endpoint !== null) {
+    await Promise.race([removeTarget(api, 'push', endpoint).catch(() => {}), new Promise<void>((resolve) => setTimeout(resolve, 1_500))]);
   }
   await unsubscribeDevice(host);
   clearPushOwner();
@@ -137,7 +145,11 @@ export async function disconnectPushForSignOut(api: ApiClient, userId: string, h
  */
 export async function reconcilePushOwner(
   currentUserId: string | null,
-  serverPush?: { readonly state: Telling['ways'][number]['state']; readonly to: string | null } | null,
+  serverPush?: {
+    readonly state: Telling['ways'][number]['state'];
+    readonly to: string | null;
+    readonly devices?: readonly string[];
+  } | null,
   host: PushHost = browserHost(),
 ): Promise<void> {
   const owner = readPushOwner();
@@ -150,7 +162,7 @@ export async function reconcilePushOwner(
     }
     return;
   }
-  if (enablingForUser === currentUserId) return;
+  if (enablingFor?.user === currentUserId && Date.now() < enablingFor.until) return;
   if (owner !== null && owner !== currentUserId) {
     await unsubscribeDevice(host);
     clearPushOwner();
@@ -162,9 +174,8 @@ export async function reconcilePushOwner(
     if (owner === currentUserId) clearPushOwner();
     return;
   }
-  const serverEndpoint = endpointFromAddress(serverPush.to);
-  // Matches both active (`on`) and muted (`not set up` with verified target still on server): keep subscription intact.
-  if (serverEndpoint === localEndpoint) {
+  // One of theirs, whether it is active (`on`), muted (`not set up`, and the service still has it) or still waits for its code: keep it.
+  if (endpointFromAddress(serverPush.to) === localEndpoint || serverPush.devices?.includes(localEndpoint)) {
     writePushOwner(currentUserId);
     return;
   }

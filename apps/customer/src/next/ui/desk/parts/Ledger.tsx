@@ -171,7 +171,7 @@ const PositionRow = memo(function PositionRow({
               : stop.status === 'After liquidation'
                 ? 'Late ' + price(stop.trigger, m)
                 : stop.status}{' '}
-            / {target.full ? price(target.trigger, m) : target.status === 'No target' ? 'None' : target.status}{' '}
+            / {target.full ? price(target.trigger, m) : target.status === 'No take profit' ? 'None' : target.status}{' '}
             {!watching && <Icon name="edit" size={11} />}
           </button>
         </td>
@@ -425,7 +425,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
               <>
                 {!then && !guest && (
                   <>
-                    <small>Open P&amp;L</small>
+                    <small>Unrealized PnL</small>
                     {(pnl != null || account.is === 'known') && <b className={tone(pnl)}>{cash(pnl, true)}</b>}
                     <State of={account} />
                   </>
@@ -515,12 +515,12 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                         <th className="entryPrice">Entry</th>
                         <th>Mark</th>
                         <th>
-                          Open P&amp;L<span className="roe"> / ROE</span>
+                          Unrealized PnL<span className="roe"> / ROE</span>
                         </th>
                         <th>Liquidation</th>
                         <th className="extra">Margin</th>
-                        <th>Stop / target</th>
-                        <th title={against ? 'Each trade by itself, from now, before fees' : undefined}>
+                        <th>SL / TP</th>
+                        <th title={against ? 'Change from now per position, before fees' : undefined}>
                           {against ? `If ${against.percent}% against it` : watching ? '' : 'Exit'}
                         </th>
                       </tr>

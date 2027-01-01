@@ -35,7 +35,7 @@ export function useAfford(plug: Plug, draft: Draft, v?: Preview | null, still = 
     places = useLive(of(plug.money?.places)),
     gaps = useLive(of(plug.money?.gaps));
   useLive(of(plug.previewChanges));
-  // A coin that is bought to own can cost what is paid for it, and takes no auto-sell.
+  // A coin that is bought to own can cost what is paid for it, and takes no stop loss.
   const list = useLive(of(plug.markets)),
     coin = 'market' in draft && list.is === 'known' && list.value.find((m) => m.id === draft.market)?.kind === 'spot';
   const read = (): Afford | null => {

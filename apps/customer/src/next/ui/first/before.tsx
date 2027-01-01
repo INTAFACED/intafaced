@@ -60,7 +60,7 @@ const Heads = () => (
     <span>Open positions</span>
     <span>Size</span>
     <span>Margin</span>
-    <span>Open P&L</span>
+    <span>Unrealized PnL</span>
   </div>
 );
 /** `note`: about the line that isn't there. Where the line has its own place, it says so there, and this is only the sum. */
@@ -164,7 +164,7 @@ function Exposure({ phone, note }: { phone: boolean; note: string }) {
         ];
   return (
     <div className="ft-exposure">
-      <div className="ft-caption">{ranked.length ? 'Position size · Open P&L' : 'Trading account'}</div>
+      <div className="ft-caption">{ranked.length ? 'Position size · Unrealized PnL' : 'Trading account'}</div>
       {rows.map(({ name, value, result, ...more }) => (
         <div key={name}>
           <span>{name}</span>

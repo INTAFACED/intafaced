@@ -88,9 +88,9 @@ describe('both ends', () => {
       later: { orders: 40, from: Date.UTC(2026, 11, 28), seconds: 31, worse: '0.000501' },
     };
     expect(headOf(open)).toEqual({
-      begins: 'At their exact prices your $1,000 would have become',
+      begins: 'At the trader’s fills, your $1,000 would have become',
       lit: '$1,064.12 to $1,079.99',
-      ends: 'That gain is gone if your prices, in and out, are 0.2% worse on average.',
+      ends: 'The profit disappears with 0.2% worse fills on average across entry and exit.',
       tone: '',
       isWhole: true,
     });
@@ -104,20 +104,20 @@ describe('both ends', () => {
     expect(laterWords({ ...open, later: { ...later, worse: '-0.0004' } })).toMatch(/was 0\.04% better for you on average\.$/);
     expect(laterWords({ ...open, later: null })).toBe('');
     expect(headOf({ ...open, atTheirs: { least: '1400', most: '1500', bears: { worse: '0.05', more: true } } }).ends).toBe(
-      'Some of that gain is left even if your prices, in and out, are 5% worse on average.',
+      'Some profit remains with 5% worse fills on average across entry and exit.',
     );
     expect(headOf({ ...open, atTheirs: { least: '1000.02', most: '1001', bears: { worse: '0.00004', more: false } } }).ends).toBe(
-      'That gain is gone if your prices, in and out, are less than 0.01% worse on average.',
+      'The profit disappears with less than 0.01% worse fills on average across entry and exit.',
     );
     // Who lost with the trader's own prices isn't told that better ones would have saved it.
     expect(headOf({ ...open, atTheirs: { least: '880', most: '905.5', bears: null } })).toMatchObject({
-      begins: 'Already a loss at their exact prices: your $1,000 would have become',
+      begins: 'Even at the trader’s fills, your $1,000 would have become',
       lit: '$880 to $905.50',
-      ends: 'Being quicker wouldn’t have saved it.',
+      ends: 'That’s a loss even without a delay.',
       tone: '',
     });
     expect(headOf({ ...open, atTheirs: { least: '940', most: '1080', bears: null } }).ends).toBe(
-      'Not even that says whether it was a gain.',
+      'The estimate includes both a gain and a loss.',
     );
     // Few trades make a gain at their prices luck as well, and an answer from before says what it said.
     expect(headOf({ ...open, few: true }).lit).toBe('Too few trades to tell');
@@ -125,7 +125,7 @@ describe('both ends', () => {
     // In a row of the list there is room for one half only, so the wide range stays there.
     expect(headOf(scalper).isWhole).toBeUndefined();
     expect(atTheirsWords(scalper)).toBe(
-      'Already a loss at their exact prices: your $1,000 would have become $827.95. Being quicker wouldn’t have saved it.',
+      'Even at the trader’s fills, your $1,000 would have become $827.95. That’s a loss even without a delay.',
     );
   });
   // Catches: a line of the list with a gain and nothing about how little it bears, and a count of gains that stands without what became of them.
@@ -415,10 +415,10 @@ describe('every sentence says what the figure beside it says', () => {
 // Catches: the gain alone on the page, without what speaks against it.
 it('Bitcoin, other beginnings, the deepest fall and luck stand beside every answer', () => {
   expect(factsOf(scalper)).toEqual([
-    { name: 'In Bitcoin instead', value: '$1,287.19', more: 'bought once and left alone', heed: true },
-    { name: 'Begun on another day', value: '0 of 12', more: 'days surely ended above $1,000', heed: true },
-    { name: 'Deepest fall on the way', value: '−17.6%', more: 'from your highest point' },
-    expect.objectContaining({ name: 'Finished trades', heed: false }),
+    { name: 'In Bitcoin return', value: '$1,287.19', more: 'bought once and left alone', heed: true },
+    { name: 'Other start dates', value: '0 of 12', more: 'days surely ended above $1,000', heed: true },
+    { name: 'Max drawdown', value: '−17.6%', more: 'from your highest point' },
+    expect.objectContaining({ name: 'Closed trades', heed: false }),
   ]);
   expect(factsOf({ ...holder, few: true, orders: { ...holder.orders!, closed: 4 } }).at(-1)).toMatchObject({
     value: '4',
@@ -464,7 +464,7 @@ it('says since when they made it where only their newest trades are told of', ()
   const [from, madeSince] = [Date.UTC(2026, 11, 30), Date.UTC(2026, 9, 1)],
     some = { from, madeSince, trades: 9, markets: 1, lastTradeAt: from, trader: { made: '-0.1148', onYourMoney: '-114.8' } };
   expect(knownOf(some, 'too_little_known', from)[0]).toEqual({
-    name: 'They made themselves',
+    name: 'Trader return',
     value: '−11.5%',
     more: '−$114.80 on your money, since 1 Oct 2026',
   });

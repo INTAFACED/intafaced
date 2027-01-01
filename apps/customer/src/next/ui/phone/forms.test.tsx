@@ -557,7 +557,7 @@ test.each(['trade', 'buy'] as const)('the safe size of a %s stands in the bar wi
   }
 });
 
-// Catches: a first order that can't be placed, because the auto-sell the form had suggested for a loss stayed where it was when the buying price went below it.
+// Catches: a first order that can't be placed, because the stop loss the form had suggested for a loss stayed where it was when the buying price went below it.
 test.each([
   ['long', '−2%'],
   ['short', '+2%'],
@@ -605,7 +605,7 @@ test.each([
       if (!button) throw new Error(`No button ${name}`);
       act(() => button.click());
     },
-    field = () => box.querySelector<HTMLInputElement>(`[aria-label="Auto-${side === 'long' ? 'sell' : 'close'}, a price"]`)!,
+    field = () => box.querySelector<HTMLInputElement>(`[aria-label="Stop loss, a price"]`)!,
     write = (input: HTMLInputElement, value: string) =>
       act(() => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);

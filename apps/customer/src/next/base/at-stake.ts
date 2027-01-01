@@ -44,7 +44,7 @@ export function atStake(
             ? 'short'
             : 'long',
         );
-  const allShort = inferred.every((s) => s === 'short');
+
   const hasShort = inferred.some((s) => s === 'short');
   const drop = said(add(...costs), 'ceil', de);
   const alone = coins !== null && coins.length === 0;
@@ -56,8 +56,8 @@ export function atStake(
     const lose = open === 1 ? 'verliert dein Trade' : 'verlieren deine Trades';
     return `${when}, ${lose} von jetzt an etwa ${drop}${coins?.length ? `, deine eigenen ${listed(coins, 'und')} nicht mitgezählt` : ''}`;
   }
-  const sg = allShort ? 'auto-close' : hasShort ? 'auto-exit' : 'auto-sell';
-  const pl = allShort ? 'auto-closes' : hasShort ? 'auto-exits' : 'auto-sells';
+  const sg = 'stop loss';
+  const pl = 'stop losses';
   const when = `If ${open === 1 ? `your ${sg} is` : open === 2 ? `both ${pl} are` : `all ${open} ${pl} are`} hit`;
   if (alone) return `${when}, your account drops by about ${drop} from here`;
   const lose = open === 1 ? 'your trade loses' : 'your trades lose';
@@ -104,7 +104,7 @@ export function plainly({ kind, cost, move, title = '', words }: Danger, name: s
       ? `${then}, its ${guard} closes it and your account drops by ${more} from here.`
       : `${then}, its ${guard} closes it. I can’t work out what that costs.`;
   if (kind === 'near liquidation' && lose) return `${then} and its ${guard} fails, the exchange closes it and you can lose ${lose}.`;
-  if (kind === 'weekend' && lose) return `${then} at once while its home market is closed, you can lose ${lose}, even with an ${guard}.`;
+  if (kind === 'weekend' && lose) return `${then} at once while its home market is closed, you can lose ${lose}, even with a ${guard}.`;
   if (kind === 'no stop' || kind === 'late stop' || kind === 'stop fired') {
     const why = kind === 'stop fired' ? `its ${guard} fired and the trade isn’t fully closed yet` : because(name, title);
     if (why && lose) return `${then}, you can lose ${lose}, because ${why}.`;

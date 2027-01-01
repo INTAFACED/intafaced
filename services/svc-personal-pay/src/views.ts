@@ -55,14 +55,15 @@ const waiting = (row: Tried, app: App): Payment['waitsFor'] =>
         ? 'service'
         : null;
 /** What would go by itself doesn't while they have frozen their account: it is kept back, unless it had been handed to the network. */
-const keptFrom = (frozen: boolean, row: Tried & Pick<PaymentRow, 'sent_tx'>, why: Payment['waitsFor']): Payment['waitsFor'] =>
-  frozen && (why === 'money' || why === 'service') ? (row.sent_tx === null ? 'frozen' : 'left_before_freeze') : why;
-/** The network's clock may be a few blocks further than we know: this long before its time nobody can be about to send it. */
-const SOON_SECONDS = 60n;
+const keptFrom = (frozen: boolean, row: Pick<PaymentRow, 'sent_tx'>, why: Payment['waitsFor']): Payment['waitsFor'] =>
+  !frozen ? why : row.sent_tx === null ? 'frozen' : 'left_before_freeze';
 
 interface Reader {
   readonly me: string;
-  /** They have frozen their account now. What is still to come says so before its time. */
+  /**
+   * They have frozen their account. Only for a row that was read after that was known: one that had nothing of it handed in by then never goes, because
+   * `watch.ts` writes that down first and asks once more before it goes.
+   */
   readonly frozen?: boolean;
 }
 export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Reader): Payment {
@@ -94,11 +95,9 @@ export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Read
         ? // Their stop goes out all the same.
           keptFrom(frozen && state === 'sending', p, waiting(p, app))
         : // Nobody has agreed to it yet, so it doesn't read as if it were settled.
-          state === 'planned' && p.asked_signature !== null
-          ? keptFrom(frozen, p, 'service')
-          : frozen && state === 'planned' && p.sent_tx === null && p.valid_after > (app.head?.time ?? 0n) + SOON_SECONDS
-            ? 'frozen'
-            : null,
+          state === 'planned'
+          ? keptFrom(frozen, p, p.asked_signature !== null ? 'service' : null)
+          : null,
     ...(pays && isHeld(p) && p.outcome !== 'declined' && p.outcome !== 'withdrawn'
       ? { heldBack: true as const, ...(p.kept_no === null ? {} : { setAside: true as const }) }
       : {}),
@@ -263,11 +262,19 @@ export function linkOf(app: App, l: LinkView, { me, frozen = false }: Reader): L
   };
 }
 
-/** One of theirs as they read it now. Whether they have frozen their account is asked only of what would otherwise go by itself. */
-export async function readBy<T extends Payment | Link>(app: App, me: string, see: (reader: Reader) => T): Promise<T> {
-  const one = see({ me });
-  const goes = one.state === 'planned' || one.waitsFor === 'service' || one.waitsFor === 'money';
-  return goes && (await pausedNow(app, me)) === FROZEN ? see({ me, frozen: true }) : one;
+interface Read<Row, T> {
+  readonly row: Row;
+  readonly again: () => Promise<Row>;
+  readonly see: (row: Row, reader: Reader) => T;
+}
+/**
+ * One of theirs as they read it now. Whether they have frozen their account is asked only of what would otherwise go by itself. If they have, it is read
+ * once more: it can have gone since it was read.
+ */
+export async function readBy<Row, T extends Payment | Link>(app: App, me: string, { row, again, see }: Read<Row, T>): Promise<T> {
+  const one = see(row, { me });
+  const goes = one.from.me && (['planned', 'sending', 'leaving'].includes(one.state) || one.waitsFor !== null);
+  return goes && (await pausedNow(app, me)) === FROZEN ? see(await again(), { me, frozen: true }) : one;
 }
 
 /**
@@ -320,28 +327,34 @@ const isMeant = (sql: Db, of: 'p' | 'l') =>
   sql`(${sql(of)}.pressed_at IS NOT NULL OR ${sql(of)}.is_signed OR ${sql(of)}.asked_signature IS NOT NULL OR ${sql(of)}.seen IS NOT NULL OR ${sql(of)}.held_at IS NOT NULL)`;
 export async function overviewOf(app: App, me: string, wallet: Address | null): Promise<Overview> {
   const { sql, network, head } = app;
-  const [mine, theirs, bills, repeats, links, left, frozen] = await Promise.all([
+  const payments = () =>
     paymentsWhere(
       sql,
       sql`p.from_user = ${me} AND (p.kind <> 'repeat' OR p.outcome IS NOT NULL OR p.seen IS NOT NULL)
         AND (p.kind <> 'send' OR ${isMeant(sql, 'p')})`,
-    ),
+    );
+  // Where the money went, and only until that is known where it was to go: two can sign for one link, and one gets it.
+  const theirLinks = () =>
+    linksWhere(
+      sql,
+      wallet === null
+        ? sql`l.owner = ${me} AND ${isMeant(sql, 'l')}`
+        : sql`(l.owner = ${me} AND ${isMeant(sql, 'l')}) OR coalesce(l.seen_to, l.collect_to) = ${wallet}`,
+    );
+  const [paid, theirs, bills, repeats, linked, left, frozen] = await Promise.all([
+    payments(),
     paymentsWhere(sql, sql`p.to_user = ${me}`),
     sql<BillRow[]>`SELECT * FROM bills WHERE owner = ${me} ORDER BY created_at DESC LIMIT 50`,
     sql<RepeatRow[]>`
       SELECT * FROM repeats r WHERE owner = ${me} AND (r.pressed_at IS NOT NULL
         OR EXISTS (SELECT 1 FROM payments p WHERE p.repeat_id = r.id AND ${isMeant(sql, 'p')}))
       ORDER BY created_at DESC LIMIT 50`,
-    // Where the money went, and only until that is known where it was to go: two can sign for one link, and one gets it.
-    linksWhere(
-      sql,
-      wallet === null
-        ? sql`l.owner = ${me} AND ${isMeant(sql, 'l')}`
-        : sql`(l.owner = ${me} AND ${isMeant(sql, 'l')}) OR coalesce(l.seen_to, l.collect_to) = ${wallet}`,
-    ),
+    theirLinks(),
     leftOf(app, me, wallet),
     pausedNow(app, me).then((paused) => paused === FROZEN),
   ]);
+  // Once it is known that they froze it, what would go by itself is read anew (`Reader`).
+  const [mine, links] = frozen ? await Promise.all([payments(), theirLinks()]) : [paid, linked];
   const [shares, times] = await Promise.all([
     bills.length === 0 ? [] : paymentsWhere(sql, sql`p.bill_id IN ${sql(bills.map((b) => b.id))}`, 1_000),
     repeats.length === 0 ? [] : paymentsWhere(sql, sql`p.repeat_id IN ${sql(repeats.map((r) => r.id))}`, 600),

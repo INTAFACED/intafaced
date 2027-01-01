@@ -129,8 +129,8 @@ export function Own({ id }: { id: string }): JSX.Element | null {
         <button
           type="button"
           className="bell"
-          aria-label="Tell me at a price"
-          title="Tell me at a price"
+          aria-label="Set price alert"
+          title="Set price alert"
           {...leadsAtOnce(() => go({ k: 'alert', id, market }))}
         >
           <Sign of="bell" />
@@ -305,7 +305,7 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
         </div>
       ) : null}
       {coin?.failed ? (
-        <Say warn>{`Your auto-sell at ${priced(m, coin.failed.stop)} was reached and it didn’t sell. ${plain(coin.failed.words)}`}</Say>
+        <Say warn>{`Your stop loss at ${priced(m, coin.failed.stop)} was reached and it didn’t sell. ${plain(coin.failed.words)}`}</Say>
       ) : null}
     </Group>
   );
@@ -326,7 +326,7 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
   return (
     <button type="button" className={`t-end${none ? ' none' : ''}`} onClick={() => go({ k: 'exit', id: a.id, market: h.market, what })}>
       <span>
-        {what === 'stop' ? stopCap(h.coin ? 'coin' : h.side) : 'Target'}
+        {what === 'stop' ? stopCap(h.coin ? 'coin' : h.side) : 'Take profit'}
         {e && !bare ? (
           <>
             {' '}
@@ -353,7 +353,7 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
           what === 'stop' ? (
             stopAction(false, h.coin ? 'coin' : h.side)
           ) : (
-            'Set a target'
+            'Set take profit'
           )
         ) : (
           'Not known'
@@ -458,9 +458,7 @@ export function TradeCard({
         {quiet || !p.carry ? null : cell('Funding comes', <Left to={p.carry.next} />)}
         {quiet || !p.openedAt ? null : cell('Open since', when(p.openedAt))}
       </dl>
-      {quiet || !plug.deal ? null : (
-        <Line to={{ k: 'deal', market, id: null }} face={<Sign of="chart" />} name="Everything that happened to it" />
-      )}
+      {quiet || !plug.deal ? null : <Line to={{ k: 'deal', market, id: null }} face={<Sign of="chart" />} name="Trade history" />}
       {quiet || p.marginMode !== 'isolated' ? null : <OwnMargin id={a.id} market={market} margin={p.margin} />}
     </Group>
   );
@@ -507,7 +505,7 @@ function Waits({ a }: { a: Asset }): JSX.Element | null {
           key={x.id}
           to={{ k: 'alert', id: a.id, market: x.market }}
           face={<Sign of="bell" />}
-          name={x.on ? followsName(x.on) : (x.note ?? 'Tells you')}
+          name={x.on ? followsName(x.on) : (x.note ?? 'Price alert')}
           {...(isOpen(x) ? { more: alertStateLabel(x) } : {})}
           a={x.on ? '' : priced(m, x.price)}
           b={x.on ? '' : <Away id={x.market} to={x.price} />}
@@ -653,7 +651,7 @@ function Did({ a }: { a: Asset }): JSX.Element | null {
   );
   return (
     <Group
-      name="What it made you"
+      name="Realized PnL"
       more={one ? `1 ended, ${when(one.closedAt)}` : did.trades ? `${did.trades} ended, ${did.won} won` : undefined}
       className="did"
     >

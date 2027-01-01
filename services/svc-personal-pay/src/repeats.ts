@@ -33,8 +33,11 @@ async function mineWith(app: App, who: Who, id: string) {
   return { repeat, payments: await paymentsWhere(sql, sql`p.repeat_id = ${repeat.id}`) };
 }
 export async function readRepeat(app: App, who: Who, id: string): Promise<Repeat> {
-  const [{ repeat, payments }, paused] = await Promise.all([mineWith(app, who, id), pausedNow(app, who.id)]);
-  return repeatOf(app, repeat, { rows: payments, frozen: paused === FROZEN });
+  const [now, paused] = await Promise.all([mineWith(app, who, id), pausedNow(app, who.id)]);
+  const frozen = paused === FROZEN;
+  // One of them can have gone since it was read.
+  const { repeat, payments } = frozen ? await mineWith(app, who, id) : now;
+  return repeatOf(app, repeat, { rows: payments, frozen });
 }
 
 export async function createRepeat(

@@ -144,7 +144,7 @@ function LiveRisks({ onLead, repairs, inTrades }: Choice) {
       onLead?.(market);
     }
   }, [ready, market, onLead]);
-  if (!rows.length) return <p className="words">Reading your trades…</p>;
+  if (!rows.length) return <p className="words">Loading positions…</p>;
   return (
     <Comparison
       updating={!ready}
@@ -250,9 +250,9 @@ function Comparison({
               : updating
                 ? 'Updating risk…'
                 : repairs.size > 1
-                  ? repairs.size + ' things need you'
+                  ? repairs.size + ' items to review'
                   : repairs.size
-                    ? 'One thing needs you'
+                    ? '1 item to review'
                     : 'Open risk'}
           </h2>
           <span>{scenario ? cash(forecast?.parts.trades, true) : percent + '% against each trade'}</span>
@@ -374,9 +374,7 @@ function Comparison({
         ) : (
           <>
             {updating ? 'Last reading' : 'From now'} · one trade at a time · before fees
-            {limited
-              ? ` · Some margins or ${rows.every((r) => r.trade.side === 'long') ? 'auto-sells' : rows.every((r) => r.trade.side === 'short') ? 'auto-closes' : 'auto-exits'} can’t be read`
-              : ''}
+            {limited ? ` · Some margins or stop losses can’t be read` : ''}
             {rows.some((r) => r.joins) ? ' · With the orders that fill on the way' : ''}
             {rows.some((r) => r.liquidated.length) ? ' · The exchange could keep more' : ''}
           </>

@@ -445,7 +445,7 @@ describe('createLines live engine', () => {
       const sold: Line = {
         id: 'sold:1',
         moment: 'sold',
-        words: 'Your auto-sell sold.',
+        words: 'Your stop loss sold.',
         button: 'OK',
         press: { open: 'dismiss' },
         stake: '5',

@@ -201,7 +201,7 @@ export function drawShape(c: CanvasRenderingContext2D, d: Drawing, s: Paper, t: 
       stroke(x0, b[1], x0 + w, b[1], thin(ink.down, 0.7));
       const up = e[1] < a[1] ? -1 : 1,
         mid = x0 + w / 2;
-      flag(`Target ${t.words(Number(target))}  ${share(entry, target)}`, mid, e[1] + 12 * up, ink.up);
+      flag(`Take profit ${t.words(Number(target))}  ${share(entry, target)}`, mid, e[1] + 12 * up, ink.up);
       flag(`Stop ${t.words(Number(stop))}  ${share(entry, stop)}`, mid, b[1] - 12 * up, ink.down);
       if (r) flag(`${d.shape === 'long' ? 'Long' : 'Short'} ${t.words(Number(entry))}   ${Number(r).toFixed(2)}R`, mid, a[1], ink.last);
     }

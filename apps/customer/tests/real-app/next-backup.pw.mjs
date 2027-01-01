@@ -96,7 +96,7 @@ test('J-identity-04 #5 the ten recovery codes are shown once, one works and the 
     await button(page, 'Sign in').click();
   };
   await enter();
-  await expect(page.getByText(/That recovery code is spent. You have 9 left/)).toBeVisible(wait);
+  await expect(page.getByText(/Recovery code used\. 9 left\./)).toBeVisible(wait);
   await button(page, 'Go on').click();
   await expectSignedIn(page, person);
   await enter();

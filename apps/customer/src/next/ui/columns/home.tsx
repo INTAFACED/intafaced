@@ -140,15 +140,13 @@ export function useSoon(): Soon[] {
   useOtherLines(plug);
   return soon(plug);
 }
-const guardOf = (positions: readonly Position[] | null): string =>
-  positions?.some((p) => p.side === 'short') ? 'auto-close' : 'auto-sell';
 /** An exit that nobody could read may stand there all the same. Null: all of them were read. */
 export function guardsUnread(plug: Plug): string | null {
   const positions = known(plug.positions.read());
   return (plug.owned && known(plug.money?.gaps?.read())?.some((g) => !g.aside && g.id === 'trading')) ||
     positions?.some((p) => p.guardsRead !== 'known') ||
     known(plug.owned?.read())?.some((c) => c.stopsRead !== 'known')
-    ? `Some ${guardOf(positions)}s and targets aren’t known right now.`
+    ? `Some stop losses and targets aren’t known right now.`
     : null;
 }
 /** Every source that can put a row here must have answered before the list can say none. */
@@ -172,10 +170,10 @@ export function waitingFor(plug: Plug, timed = false) {
         ? unread
         : timed
           ? known(plug.money?.moves.read())?.some((m) => m.unread)
-            ? 'Reading what waits…'
-            : 'Nothing waits for a time or a price.'
-          : `No ${guardOf(positions)}, target, order or alert waits for a price.`;
-  return { what: 'What waits', of, none };
+            ? 'Reading upcoming activity…'
+            : 'No scheduled activity or pending price triggers.'
+          : `No stop loss, target, order or alert waits for a price.`;
+  return { what: 'Upcoming activity', of, none };
 }
 
 /** A transfer with no arrival time still waits for an arrival, never a price. */
@@ -248,7 +246,7 @@ export function soon(plug: Plug): Soon[] {
         near: far(x.market, x.stop.trigger),
         market: x.market,
         face: face(x.market),
-        name: `${x.asset} you own, ${x.stop.covers != null && cmp(x.stop.covers, '1') < 0 ? 'partial auto-sell' : 'auto-sell'}`,
+        name: `${x.asset} you own, ${x.stop.covers != null && cmp(x.stop.covers, '1') < 0 ? 'partial stop loss' : 'stop loss'}`,
         page: { k: 'exit', id: idOf(plug, x.market), market: x.market, what: 'stop' },
         at: x.stop.trigger,
         brings: coins?.is === 'known' ? coinAhead(x) : null,
@@ -278,7 +276,7 @@ export function soon(plug: Plug): Soon[] {
         face: <Sign of="bell" />,
         name: isOpen(a)
           ? `Alert ${alertStateShort(a)}: ${baseOf(plug, a.market)}`
-          : `Tells you: ${baseOf(plug, a.market)}${a.on ? ` ${a.on.says}` : ''}`,
+          : `Alert · ${baseOf(plug, a.market)}${a.on ? ` ${a.on.says}` : ''}`,
         page: coinOf(plug, a.market),
         ...(a.on ? {} : { at: a.price }),
         brings: null,
@@ -487,16 +485,7 @@ export function MadeOf({ mine, still }: { mine?: string; still?: true }): JSX.El
     most = all[0]?.v ?? 1;
   return (
     <>
-      <Part
-        name={
-          still ? (
-            'What everything is made of'
-          ) : (
-            <Word now="What everything is made of" then="What it was made of" would="What it would be made of" />
-          )
-        }
-        c="share"
-      />
+      <Part name={still ? 'Allocation' : <Word now="Allocation" then="Past allocation" would="Projected allocation" />} c="share" />
       {all.map((x) => (
         <Made1
           key={x.id}

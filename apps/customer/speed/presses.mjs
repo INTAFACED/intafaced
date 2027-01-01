@@ -85,7 +85,7 @@ export function observePress() {
       if (name === 'Markets') return [true, path === '/trade' && /Bitcoin\s*BTC/.test(content) && /Ethereum\s*ETH/.test(content)];
       if (name === 'Activity') return [true, path === '/money/activity' && /SOL bought/.test(content) && /ETH bought/.test(content)];
       const markets = [...document.querySelectorAll(phone ? 'button' : '[role=tab]')].find((el) => visible(el) && text(el) === 'Markets');
-      return [true, home() && reachable(markets) && /Open trades/.test(content) && /BTC\s*(?:1× )?Long/.test(content)];
+      return [true, home() && reachable(markets) && /Open positions/.test(content) && /BTC\s*(?:1× )?Long/.test(content)];
     }
     if (name === 'Open orders' || name === 'Positions') {
       const on = selected('.ledger [role=tab][aria-selected=true]', name);
@@ -118,7 +118,7 @@ export function observePress() {
       const typed = typing && search.value === queries[name];
       if (!typed) return [false, false];
       const words = text(document.body);
-      if (name === 'a question') return [true, /auto-sells would cost/.test(words) && /from its entry/i.test(words)];
+      if (name === 'a question') return [true, /stop losses would cost/.test(words) && /from its entry/i.test(words)];
       if (name === 'Clear Search') return [true, /Buy a coin/.test(text(first('.fline')))];
       if (desk) return [true, /S crypto future/.test(text(first('.cmdPanel')))];
       return [

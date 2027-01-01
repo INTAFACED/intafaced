@@ -104,18 +104,18 @@ function trade(more: Partial<Position>): { heads: string[]; name: string; cells:
   return lines;
 }
 
-// Catches: the auto-sell's loss from now under "from entry", and the entry's distance under "from now" like money made (#19695); the cells are all plain text, so no type sees which heading they stand under.
-it('puts no result under a wrong starting point, and a distance between prices only under "away"', () => {
+// Catches: the stop loss's loss from now under "from entry", and the entry's distance under "from now" like money made (#19695); the cells are all plain text, so no type sees which heading they stand under.
+it('puts no result under a wrong starting point, and a distance between prices only under "distance"', () => {
   const exit = (some: Partial<Exit>): Exit => ({ orderId: 'x', trigger: '48387', result: '-6.20', open: '-6.19', ...some });
   const lines = trade({ stop: exit({ ahead: '-6.17' }), target: exit({ trigger: '52000', result: '8.10' }) }),
     line = (name: string) => lines.find((x) => x.name.startsWith(name))!;
-  for (const name of ['Entry', 'Auto-sell', 'Target']) expect(line(name).heads, name).toEqual(['at', 'result', 'away']);
-  expect(line('Auto-sell').name).toBe('Auto-sell, from now');
-  expect(line('Auto-sell').cells[1]).toBe('−$6.17');
-  expect(line('Target').name).toBe('Target, from entry');
-  expect(line('Target').cells[1]).toBe('+$8.10');
+  for (const name of ['Entry', 'Stop loss', 'Take profit']) expect(line(name).heads, name).toEqual(['price', 'PnL', 'distance']);
+  expect(line('Stop loss').name).toBe('Stop loss, from now');
+  expect(line('Stop loss').cells[1]).toBe('−$6.17');
+  expect(line('Take profit').name).toBe('Take profit, from entry');
+  expect(line('Take profit').cells[1]).toBe('+$8.10');
   // What is no price stands under no heading for one, and says itself what it is.
-  for (const name of ['So far, from entry', 'Size and worth', 'Next funding', 'Fees and funding so far'])
+  for (const name of ['Unrealized PnL', 'Size · Value', 'Next funding', 'Fees · Funding'])
     expect(line(name).heads, name).toEqual(['', '', '']);
 });
 

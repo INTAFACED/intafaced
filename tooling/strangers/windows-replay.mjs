@@ -90,10 +90,10 @@ async function preCreateLocalAccount(browser, customerUrl, venueUrl, outboxPath,
   try {
     await page.goto(`${customerUrl}/register`);
     await page.getByLabel('Email', { exact: true }).fill(who.email);
-    await page.getByRole('button', { name: 'Send me a code', exact: true }).click();
+    await page.getByRole('button', { name: 'Send code', exact: true }).click();
     const code = await waitForOutboxCode(outboxPath, who.email);
     if (!code) throw new Error('local signup code never appeared in outbox');
-    await page.getByLabel('The 6 digits', { exact: true }).fill(code);
+    await page.getByLabel('6-digit code', { exact: true }).fill(code);
     await page.getByLabel('Full name, as on your papers', { exact: true }).fill(who.fullName);
     await page.getByLabel('Born: day month year', { exact: true }).fill(who.dob);
     await page.getByLabel('Nationality', { exact: true }).selectOption('DE');
