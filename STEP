@@ -1,11 +1,21 @@
 const q = t.page;
 const btn = (n) => q.getByRole('button', { name: n }).last();
-const top = () => q.getByRole('dialog').last();
-const txt = async () => (await top().innerText()).replace(/\n/g,' | ').slice(0,900);
-print('SHEET', (await txt()).slice(-300));
-await btn(/^Its own margin|^Margin/).click(); await q.waitForTimeout(1500);
-// some spare first
-await q.getByRole('textbox', { name: /^Put into this trade/ }).fill('50'); await q.waitForTimeout(800);
+const txt = async () => (await q.getByRole('dialog').last().innerText()).replace(/\n/g,' | ').slice(0,900);
+const form = async () => {
+  await q.goto('/home').catch(()=>{}); await q.waitForTimeout(3000);
+  await btn(/ETH.*Long 5/).click(); await q.waitForTimeout(2500);
+  await btn(/^Its own margin|^Margin/).click(); await q.waitForTimeout(1500);
+  const take = q.getByRole('button', { name: 'Take out', exact: true }).or(q.getByRole('tab', { name: 'Take out', exact: true })).last();
+  await take.click(); await q.waitForTimeout(1500);
+};
+await form();
+await q.getByRole('textbox', { name: /^Take out of this trade/ }).fill('49.5'); await q.waitForTimeout(800);
+print('TYPED FORM', (await txt()).slice(0,500));
+await form();
+await q.getByText('Most', { exact: true }).last().click(); await q.waitForTimeout(1000);
 await btn(/^Review/).click(); await q.waitForTimeout(2500);
-await btn(/^Hold to/).click({ delay: 1200 }); await q.waitForTimeout(5000);
-print('ADDED', (await txt()).slice(0,300));
+await t.snap('p-review'); print('REVIEW', await txt());
+await kit.price('ETH', 2998);
+await q.waitForTimeout(300);
+await btn(/^Hold to/).click({ delay: 1200 }); await q.waitForTimeout(6000);
+await t.snap('p-receipt'); print('RECEIPT', await txt());
