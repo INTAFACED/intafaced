@@ -1,8 +1,8 @@
-const u = page.url();
-await page.goto('about:blank');
-await kit.price('BTC', 60550); await new Promise(r=>setTimeout(r,5000));
-print('60,550, page closed: ' + kit.bookLine(await kit.venueBook(user)));
-await kit.price('BTC', 60650);
-const t0=Date.now(); let last='';
-while(Date.now()-t0<25000){ const l=kit.bookLine(await kit.venueBook(user)); if(l!==last){print(((Date.now()-t0)/1000).toFixed(1)+'s: '+l); last=l;} await new Promise(r=>setTimeout(r,250)); }
-await page.goto(u); await page.waitForTimeout(7000); await t.snap('back');
+for (const line of ['buy stop eth 3100 $1000 stop 2%','buy btc above 62000','if eth crosses 3100, buy $1000 stop 2%','buy eth above 3100 $500 stop 3050']) {
+  await page.keyboard.press('Escape'); await page.keyboard.press('Control+k'); await page.waitForTimeout(700);
+  const inp = page.locator('dialog[open] input, [role=dialog] input, input[role=combobox]').last();
+  await inp.fill(line); await page.waitForTimeout(1500);
+  const rows = await page.locator('[role=option]').allInnerTexts();
+  print('## '+line+'\n'+rows.slice(0,5).join('\n-- '));
+  await t.snap('s-'+line.slice(0,12).replace(/\W/g,'_'));
+}
