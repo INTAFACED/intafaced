@@ -1,8 +1,12 @@
-const { a, h } = mm; const p = a.page;
-// MetaMask's own window, in a tab of its own so that a step can press in it.
+const { a } = mm; const p = a.page;
+mm.card = async () => {
+  if (await kit.vis(p.getByRole('dialog', { name: 'Your wallet' }))) return;
+  if (!/uc\/account/.test(p.url())) { await a.go('/home'); await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1500); }
+  await p.getByRole('button', { name: /^Your wallet/ }).last().click(); await kit.wait(1200);
+};
 mm.ask = async () => { const x = mm.n && !mm.n.isClosed() ? mm.n : (mm.n = await mm.ctx.newPage()); x.setDefaultTimeout(12000); await x.setViewportSize({ width: 400, height: 640 }); await x.goto(`chrome-extension://${mm.id}/notification.html`); await kit.wait(2500); return x; };
 mm.words = async (x) => (await x.locator('#app-content').innerText()).replace(/\s+/g, ' ').slice(0, 700);
-await mm.card(); await mm.card();
+await mm.card();
 print('card, still asked:', (await mm.says()).slice(-200));
 const n = await mm.ask();
 await n.getByTestId('unlock-password').fill(mm.pass); await n.getByTestId('unlock-submit').click(); await kit.wait(4000);
