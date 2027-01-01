@@ -296,6 +296,9 @@ describe('what a freeze leaves', () => {
     const back = leftOf({ orders: known([order({ state: 'stopping', may: ['rule out'] })]), alone: alone('0xab') }, true);
     expect(back.decide[0]!.more).toMatch(/called back/);
     expect(back.decide[0]!.stop).toBeUndefined();
+    // Where it can be ended for certain is its own page, and the list of Activity doesn’t hold it.
+    expect(back.decide[0]!.page).toEqual({ k: 'fromwallet', id: '0xAB' });
+    expect(back.decide[0]!.more).toMatch(/Only your wallet can make certain that it can’t\./);
     const down = order({ state: 'stopping', may: ['rule out'], turnedDown: true });
     expect(leftOf({ orders: known([down]) }, true).decide[0]!.more).toMatch(/turned down/);
     const sells = order({ side: 'sell', gives: { asset: 'ETH', amount: '0.5' }, price: null, do: 'now' });
