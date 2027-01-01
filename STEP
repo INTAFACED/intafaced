@@ -1,8 +1,10 @@
-await page.keyboard.press('Escape');
-await t.go('/money'); await page.waitForTimeout(1500);
-const log=[]; page.on('request', r=>{const u=new URL(r.url()); if(u.pathname.includes('/api/')) log.push(u.pathname.replace('/api/','')+(u.pathname.endsWith('together')?'?'+u.searchParams.getAll('ask').map(a=>a.split('?')[0].replace('/api/','')).join(','):''))});
-await t.ask('daily loss limit $200'); await page.waitForTimeout(2000);
-await page.keyboard.press('Enter'); await page.waitForTimeout(6000);
-await t.snap('l-limit');
-const txt = await page.locator('body').innerText();
-return (txt.match(/[^\n]*(cancel|Orders)[^\n]*/gi)||[]).slice(0,6).join('\n') + '\n' + txt.slice(-600) + '\n' + [...new Set(log)].join(' ').slice(0,1500);
+const p = await home('laptop'), pg = p.page;
+await pg.keyboard.press('Escape').catch(()=>{});
+const h = await p.holdBack('protection-agent', { fail: 503 });
+await pg.reload(); await pg.waitForTimeout(12000);
+await p.ask('daily loss limit $200'); await pg.waitForTimeout(2000);
+await pg.keyboard.press('Enter'); await pg.waitForTimeout(6000);
+await p.snap('limit-unread');
+const txt = await pg.locator('body').innerText();
+await h.letGo();
+return (txt.match(/[^\n]*(cancel|Orders that)[^\n]*/gi)||[]).slice(0,6).join('\n') || txt.slice(0,900);
