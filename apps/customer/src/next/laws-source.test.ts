@@ -12652,7 +12652,7 @@ ui/rooms/pay/abroad.tsx
   One payment to a shop can be → most
   Rate → money·4 | perDollar
   You pay → amount
-  Your wallet is → lacks
+  Your wallet is → noLess#0:lacks
   onChange=<input → target.value | target
   …Hide code Show code to scan → amount | about
 ui/rooms/pay/bring.tsx
