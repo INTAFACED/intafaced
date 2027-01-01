@@ -1,6 +1,17 @@
 const phone=await open('phone')
-await phone.go('/my/limits')
+const button=name=>phone.page.getByRole('button',{name,exact:true})
 const found=page.locator('.found, .inkbody').filter({visible:true}).last()
-print('Still open '+await kit.squash(found))
-print('Limits '+(await kit.squash(phone.page.getByRole('dialog').last())).slice(0,500))
-print('Stop button '+ await phone.page.getByRole('button',{name:'Stop now',exact:true}).count())
+const check=async (phase,amount)=>{
+ await found.filter({hasText:'You can spend $'+amount}).waitFor({timeout:25000})
+ print(phase+' '+await kit.squash(found))
+}
+await check('Before','499.00')
+await button('Stop now').tap()
+await button('Let payments go again').waitFor()
+try {
+ await check('Stopped','0.00')
+} finally {
+ await button('Let payments go again').tap()
+}
+await button('Stop now').waitFor()
+await check('Back','499.00')
