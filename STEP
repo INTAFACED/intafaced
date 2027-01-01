@@ -51,7 +51,7 @@ K.try = async ({ name, act, moment, how = 'rollback', press, also, pg = page, mo
   const ready = await f.review(act); if (!ready.sends) { K.print(`${name}: REVIEW REFUSED ${ready.words}`); return; }
   await K.sql`DELETE FROM walk.hook`; if (typeof moment === 'string') await K.sql`INSERT INTO walk.hook VALUES (${moment}, ${how === 'rollback' ? 3 : how === 'freeze' ? 0.5 : 0.25}, 1)`;
   const yes = pg.locator('dialog.review .confirmFoot').getByRole('button', { name: /^(Confirm|Set|Let|Remove) / });
-  const t0 = Date.now(); const at = () => ((Date.now() - t0) / 1000).toFixed(2); const w = K.watch(pg, t0); const clicked = yes.evaluate((b) => b.click()); K.watchNet?.(pg, t0); const more = also?.(t0).catch((e) => 'ALSO ' + e.message.slice(0, 300));
+  await kit.wait(700); const bb = await yes.boundingBox(); const t0 = Date.now(); const at = () => ((Date.now() - t0) / 1000).toFixed(2); const w = K.watch(pg, t0); const clicked = pg.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2); K.watchNet?.(pg, t0); const more = also?.(t0).catch((e) => 'ALSO ' + e.message.slice(0, 300));
   let killed = null, note = '', up = null, upWait = null; const revive = () => { K.again(); upWait = (async () => { for (const end = Date.now() + 40000; Date.now() < end && !up; await kit.wait(40)) if (await K.health()) up = at(); })(); };
   if (typeof moment === 'number') { await kit.wait(Math.max(0, moment - (Date.now() - t0))); process.kill(K.trade.pid, 'SIGKILL'); killed = at(); revive(); }
   else { const pids = await K.slept(); if (!pids) { note = 'MOMENT NEVER CAME '; }
@@ -76,6 +76,5 @@ K.try = async ({ name, act, moment, how = 'rollback', press, also, pg = page, mo
   K.print('   ' + kit.bookLine(await kit.venueBook(K.user)));
 };
 print('healthy ' + (await K.health()), 'cmd ' + K.trade.argv.map((a) => a.split('/').slice(-3).join('/')).join(' '), 'history ' + (await K.history()).length);
-; print('before: ' + await kit.squash(page.locator('dialog.review'))); print(kit.bookLine(await kit.venueBook(user)));
-const f = await K.front(); await page.keyboard.press('Escape'); const r = await f.review((await t.long('BTC', 900, { stop: 45000, send: false }).then(print), await page.keyboard.press('Escape'), f.theTrade(page))); await page.keyboard.press('Escape');
-if (r.sends) await K.try({ name: '4b worst case, measured to its end: market+stop, send time written, never went out', act: f.theTrade(page), moment: 'out', how: 'commit', shot: 'k11', most: 100000 });
+; const f = await K.front(); await page.keyboard.press('Escape'); await t.long('BTC', 900, { stop: 45000, send: false }); await page.keyboard.press('Escape');
+await K.try({ name: '4b worst case, to its end: market+stop, send time written, never went out', act: f.theTrade(page), moment: 'out', how: 'commit', shot: 'k11', most: 100000 });
