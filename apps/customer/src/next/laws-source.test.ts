@@ -907,6 +907,7 @@ live/index.ts
   .began → began
   .best → best
   .borrowed → value
+  .brought → wallet
   .chainId → value ×2
   .change → change
   .coin → value ×3
@@ -948,7 +949,7 @@ live/index.ts
   =all → have ×2
   =asked → value
   =hasSafeTarget → value.target ×2 | value ×2
-  =lacks → value ×2
+  =lacks → value.wallet | value ×2
   =made → value.made | value
   =names → value
   =one → value
@@ -970,7 +971,7 @@ live/index.ts
   =what → value
   =who → value
   =withoutTrading → value
-  allow() set#0 → value
+  allow() set#0 → value.wallet | value
   dollarsAt() → value
   slipsNow() slipsIn#0 → value
 live/lab-later.ts
@@ -13047,6 +13048,26 @@ ui/rooms/borrow/parts.tsx
   …Borrowing…Borrow ## Borrow → least
 ui/rooms/borrow/phone.tsx
   =owes → owed
+ui/rooms/borrow/to-pay.tsx
+  # borrowed. Move it to you → amount
+  # is the minimum, so → least
+  , and you owe # already → noLess#0:owed
+  =amount → max#0:missing | noLess#0:least
+  =kept → toPay
+  =missing → sub#0:leaves | sub#1:has
+  =most → toPay.most | toPay
+  =read → toPay.most | toPay
+  =rest → sub#0:amount | sub#1:missing
+  Borrow # → amount
+  Free in Trading → noBetter#0:has
+  On, up to # owed in total. Your wall → most
+  Transfer fee → noLess#0:fee
+  You borrow → amount
+  is the minimum, so # of it stays in Trading. → rest
+  loan would go over your limit of → most
+  onChange=<input → currentTarget.value
+  …loan would go over your limit of → amount
+  …plus interest → amount
 ui/rooms/borrow/words.ts
   # as collateral. Locked un → needs | coin
   , # from here. The exchange → fall
@@ -13390,6 +13411,7 @@ ui/rooms/pay/bring.tsx
   , including a # fee. → fee
   .fee → noLess#0:fee
   .from → from
+  .has → noBetter#0:most
   .left → sub#0:ROUND | noLess#0:lacks
   .most → noBetter#0:most
   =fee → noLess#0:fee
@@ -14685,6 +14707,7 @@ live/risk/walk-away.feature.ts → 0 | 1
 live/risk/walk-away.ts → 1 | 0
 live/risk/walk.ts → 10 | 5
 live/risk/worst-days.ts → 2 | 1
+live/rooms/borrow/borrow.feature.ts → 0 | 1
 live/rooms/borrow/index.ts → 5 | 6
 live/rooms/card/card.feature.ts → 0 | 1
 live/rooms/card/closed.ts → 3 | 0
@@ -15057,6 +15080,7 @@ ui/room-command.ts → 7 | 0
 ui/rooms/borrow/laptop.tsx → 1 | 1
 ui/rooms/borrow/parts.tsx → 3 | 4
 ui/rooms/borrow/phone.tsx → 1 | 1
+ui/rooms/borrow/to-pay.tsx → 1 | 1
 ui/rooms/borrow/words.ts → 0 | 3
 ui/rooms/card/collect.tsx → 0 | 3
 ui/rooms/card/more.tsx → 0 | 3
