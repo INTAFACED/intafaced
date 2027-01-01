@@ -1,8 +1,9 @@
-await page.getByRole('button',{name:/^done/i}).click().catch(()=>{});
-await page.getByRole('button',{name:'Close'}).last().click({timeout:3000}).catch(()=>{});
-await page.getByRole('tab',{name:/Open orders/}).click();
+await page.getByRole('button',{name:'60,600'}).click();
 await page.waitForTimeout(800);
-await t.snap('se-orders');
-const row=await page.locator('tr:visible,[role=row]:visible').filter({hasText:'BTC'}).first().innerText();
-const btns=await page.locator('tr:visible,[role=row]:visible').filter({hasText:'BTC'}).first().getByRole('button').evaluateAll(b=>b.map(x=>x.getAttribute('aria-label')||x.innerText));
-return row+'\n'+JSON.stringify(btns);
+await t.snap('se-move');
+const ins=page.locator('input:focus');
+if(await ins.count()) { await ins.fill('60800'); } 
+const o=[await page.locator('body').innerText().then(x=>x.slice(x.indexOf('Open orders'),x.indexOf('Open orders')+600))];
+o.push(await page.locator('input:visible:not([type=checkbox])').evaluateAll(e=>e.map(x=>x.value).join(',')));
+await t.snap('se-move2');
+return o.join('\n');
