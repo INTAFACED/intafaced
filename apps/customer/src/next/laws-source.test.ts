@@ -1088,7 +1088,7 @@ live/lines/leave.ts
   leaveComes() isDec#0 → size
   leaveComes() sign#0 → size
   liquidation_cost .amount → cost
-  positionCandidate() → add#0:market ×3
+  positionCandidate() → add#0:market ×5
   stopIsSafe() behindEnd#2 → liquidation
   stopIsSafe() isDec#0 → liquidation
   stopIsSafe() sign#0 → liquidation
@@ -1097,9 +1097,10 @@ live/lines/leave.ts
   toldOf() cmp#1 → stake
 live/lines/live.ts
   .stops → stops ×2
-  =addDeferred → add#0:key
   =dayLimitOffered → value
+  =deferKeyOf → value
   =next → near | value ×3
+  =open → value
   =pos → value
   =readVal → value
   =roomOf → room | value
@@ -13364,7 +13365,7 @@ live/later.ts → 0 | 1
 live/left-behind.ts → 5 | 3
 live/lines/day.ts → 6 | 3
 live/lines/leave.ts → 31 | 11
-live/lines/live.ts → 13 | 2
+live/lines/live.ts → 15 | 2
 live/lines/of-now.ts → 3 | 2
 live/lines/safe/adapter.ts → 45 | 26
 live/lines/safe/engine.ts → 23 | 26
