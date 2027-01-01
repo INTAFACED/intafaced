@@ -21,6 +21,8 @@ export interface RealWallets {
   readonly signIns: Parameters<typeof whilePaused>[0]['signIns'];
   readonly keeper?: Address;
   readonly keptBack?: Parameters<typeof whilePaused>[0]['keptBack'];
+  /** The service's own rule for what a frozen account may still do for protected money. Without it only what is urgent goes. */
+  readonly tightens?: Parameters<typeof whilePaused>[0]['tightens'];
   readonly isOwnKey?: (userId: string, chainId: number, key: Address) => Promise<boolean>;
   /** A mistake that the judge has to see. */
   readonly plant?: (stays: MayLeave) => MayLeave;
@@ -53,7 +55,7 @@ export function realWallets(of: RealWallets) {
     signIns: of.signIns,
     now: of.now,
     keeperOn: () => of.keeper,
-    tightens: async ({ data }) => isHex(data) && isUrgent(data),
+    tightens: async (call) => (isHex(call.data) && isUrgent(call.data)) || (await of.tightens?.(call)) === true,
     keptBack: of.keptBack ?? (async () => null),
     pays: async () => null,
   });
