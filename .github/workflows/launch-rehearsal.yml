@@ -10,7 +10,7 @@ on:
     inputs:
       parts:
         description: 'Which parts, as a JSON list'
-        default: '["prod","stranger","bad-day","load"]'
+        default: '["prod","stranger","bad-day","alarms","load"]'
 
 permissions:
   contents: read
@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.parts || '["prod","bad-day"]') }}
+        part: ${{ fromJSON(inputs.parts || '["prod","bad-day","alarms"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,7 +36,7 @@ jobs:
         with:
           node-version-file: .node-version
       - name: The addresses of the rehearsal
-        run: echo '127.0.0.1 intafaced.test mail.intafaced.test store.intafaced.test' | sudo tee -a /etc/hosts
+        run: echo '127.0.0.1 intafaced.test mail.intafaced.test store.intafaced.test phone.intafaced.test' | sudo tee -a /etc/hosts
       - name: What a visitor brings
         if: matrix.part != 'prod'
         run: |

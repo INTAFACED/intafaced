@@ -6,9 +6,8 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
-/** What only a developer's machine or the beta needs. Prometheus stays: the alarms read it. */
-const NEVER = new Set(['evm', 'evm-reorg', 'seed', 'grafana', 'tempo', 'otel-collector', 'pg-backup']);
-const BESIDE = ['node-exporter', 'blackbox-exporter'];
+/** What only a developer's machine or the beta needs. The alarm (tooling/alarm) looks for itself, so nothing here waits for a dashboard. */
+const NEVER = new Set(['evm', 'evm-reorg', 'seed', 'grafana', 'tempo', 'otel-collector', 'prometheus', 'pg-backup']);
 export const WRITTEN = `${ROOT}/.env.d/host.json`;
 /** What this machine is: `{ as, site, commit, files }`. Null: nothing was made here yet. */
 export const host = () => (existsSync(WRITTEN) ? JSON.parse(readFileSync(WRITTEN, 'utf8')) : null);
@@ -29,12 +28,10 @@ export function run(command, args, { input, quiet = false, allow = false } = {})
 }
 export const compose = (args, options) => run('docker', ['compose', ...files(), ...args], options);
 export const read = (...args) => compose(args, { quiet: true }).stdout;
-export const services = () => [
-  ...read('config', '--services')
+export const services = () =>
+  read('config', '--services')
     .split('\n')
-    .filter((name) => name && !NEVER.has(name) && !BESIDE.includes(name)),
-  ...BESIDE,
-];
+    .filter((name) => name && !NEVER.has(name));
 
 /** One line per container: `{ name, state, health, exit, restarts }`. */
 export function containers() {

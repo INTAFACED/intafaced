@@ -65,4 +65,5 @@ export async function foundersOpen({ symbols, note }) {
   note(
     `two founders opened their accounts on the empty machine and offered ${symbols.length} markets, one approval each, in ${Math.round((Date.now() - from) / 1000)} s; before that there is no market for anybody`,
   );
+  return founders;
 }

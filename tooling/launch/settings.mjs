@@ -26,7 +26,10 @@ export function worldOutside() {
   if (existsSync(OUTSIDE)) return;
   mkdirSync(join(OUTSIDE, 'store', STORE.bucket), { recursive: true });
   const openssl = (words) => execFileSync('openssl', words.split(' '), { cwd: OUTSIDE, stdio: 'pipe' });
-  writeFileSync(join(OUTSIDE, 'names'), 'subjectAltName=DNS:intafaced.test,DNS:mail.intafaced.test,DNS:store.intafaced.test\n');
+  writeFileSync(
+    join(OUTSIDE, 'names'),
+    'subjectAltName=DNS:intafaced.test,DNS:mail.intafaced.test,DNS:store.intafaced.test,DNS:phone.intafaced.test\n',
+  );
   openssl('req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=rehearsal -keyout ca.key -out ca.pem');
   openssl('req -newkey rsa:2048 -nodes -subj /CN=intafaced.test -keyout site.key -out site.csr');
   openssl('x509 -req -in site.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 2 -extfile names -out site.pem');

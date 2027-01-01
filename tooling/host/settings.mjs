@@ -82,6 +82,19 @@ function serviceKeys(names, der) {
   return { keyring: JSON.stringify({ keys }), own };
 }
 
+/** Who our pushes come from (RFC 8292). A phone that said yes said it to this key, so it stays for good. */
+function pushSender(kept, site) {
+  const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const { x, y, d } = privateKey.export({ format: 'jwk' });
+  const point = Buffer.concat([Buffer.from([4]), Buffer.from(x, 'base64url'), Buffer.from(y, 'base64url')]);
+  return {
+    publicKey: point.toString('base64url'),
+    privateKey: kept(d),
+    token: kept(randomBytes(32).toString('base64url')),
+    subject: `mailto:alarm@${site}`,
+  };
+}
+
 /** The services in compose that call another one and so sign, and the ones that are only asked. */
 const SIGNS = /^svc-(bank|edge|get-paid|identity|ledger|money|notify|ops|partner-desk|protocol|support|tax|trade|ws)$/;
 
@@ -98,6 +111,7 @@ export function makeSettings({ as, owner, compose }) {
   const edge = generateKeyPairSync('ed25519');
   const pair = { edge: secret(), ws: secret(), pay: secret(), trade: secret() };
   const invites = generateInvites();
+  const sender = pushSender(kept, site);
   const names = [...new Set([...compose.matchAll(/\n      SERVICE_NAME: (svc-[a-z-]+)\n/g)].map((found) => found[1]))];
   const keys = serviceKeys(
     names.filter((name) => SIGNS.test(name)),
@@ -109,6 +123,10 @@ export function makeSettings({ as, owner, compose }) {
     SITE: site,
     DATABASE_LINE: '?sslmode=verify-full',
     PG_BACKUP_PASSWORD: secret(),
+    WATCH_DB_PASSWORD: secret(),
+    WATCH_KEY: secret(),
+    // A copy for testing wakes nobody about itself. It looks at production from outside.
+    WATCH_RINGS: as === 'copy' ? 'off' : 'on',
     INTERNAL_SERVICE_SECRET: secret(),
     INTERNAL_SERVICE_BODY_BIND: 'require',
     JWT_ACCESS_SECRET: secret(),
@@ -153,6 +171,11 @@ export function makeSettings({ as, owner, compose }) {
       IDENTITY_ACTION_APPROVAL_TTL_SECONDS: '3600',
     },
     'svc-protocol': { PROTOCOL_WALLET_SESSION_SECRET: secret() },
+    'svc-notify': {
+      NOTIFY_PUSH_GATEWAY_URL: 'http://push:6295/push',
+      NOTIFY_PUSH_GATEWAY_TOKEN: sender.token,
+      NOTIFY_PUSH_PUBLIC_KEY: sender.publicKey,
+    },
   };
   // Every service checks who calls it against the public halves, and no shared secret opens anything any more.
   for (const name of names) (own[name] ??= {}).S2S_KEYRING = keys.keyring;
@@ -176,7 +199,7 @@ export function makeSettings({ as, owner, compose }) {
     PGBACKREST_REPO1_CIPHER_TYPE: 'aes-256-cbc',
     PGBACKREST_REPO1_CIPHER_PASS: secret(),
   };
-  return { env, own, store, secrets, invites: invites.codes };
+  return { env, own, store, sender, secrets, invites: invites.codes };
 }
 
 const lines = (values) =>
@@ -211,7 +234,7 @@ function databaseCertificate(dir) {
 }
 
 /** Writes them beside the code: `.env`, and `.env.d/` that nobody else on the host may open. */
-export function writeSettings(root, { env, own, store }, { storeCa, outsideCa, certificate } = {}) {
+export function writeSettings(root, { env, own, store, sender }, { storeCa, outsideCa, certificate } = {}) {
   const dir = join(root, '.env.d');
   mkdirSync(dir, { mode: 0o700 });
   for (const name of ['db', 'front']) mkdirSync(join(dir, name));
@@ -222,6 +245,7 @@ export function writeSettings(root, { env, own, store }, { storeCa, outsideCa, c
   open('ca.pem', `${ours}${outsideCa ?? ''}`);
   open('store.pem', storeCa ?? readFileSync('/etc/ssl/certs/ca-certificates.crt', 'utf8'));
   open('roles.sql', rolesSql(env));
+  open('sender.json', `${JSON.stringify(sender)}\n`);
   // A certificate the owner brings. Without one the front gets its own.
   for (const [i, text] of (certificate ?? []).entries())
     writeFileSync(join(dir, 'front', ['site.pem', 'site.key'][i]), text, { mode: 0o600 });

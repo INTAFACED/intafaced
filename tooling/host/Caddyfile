@@ -6,10 +6,16 @@
 {$SITE} {
 	{$SITE_CERTIFICATE}
 	encode zstd gzip
+	# The alarm answers for itself, because the app may be what is down.
+	handle /alarm/* {
+		reverse_proxy watch:8088
+	}
 	# The address of the caller is the one that Caddy saw: whatever a caller claims in this header is thrown away.
-	reverse_proxy 172.30.0.10:80 {
-		header_up X-Forwarded-For {remote_host}
-		flush_interval -1
+	handle {
+		reverse_proxy 172.30.0.10:80 {
+			header_up X-Forwarded-For {remote_host}
+			flush_interval -1
+		}
 	}
 	header Strict-Transport-Security "max-age=86400"
 }

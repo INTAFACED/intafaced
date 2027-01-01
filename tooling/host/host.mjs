@@ -3,6 +3,7 @@
 //   node tooling/host/host.mjs first <owner's file> [--as copy]   makes it: production, or with `copy` its twin for testing
 //   node tooling/host/host.mjs open | shut                        lets people in, or shows everybody a closed door
 //   node tooling/host/host.mjs founders                           names the two founders, once both have opened their accounts
+//   node tooling/host/host.mjs second-person <their e-mail>       whom the alarm asks when neither founder answers for ten minutes
 //   node tooling/host/host.mjs stop-orders "<why>" | allow-orders new orders stop; closing, cancelling and taking money out go on
 //   node tooling/host/host.mjs version <commit>                   a new version, one service after the other
 //   node tooling/host/host.mjs look                               what runs, since when, and how old the backup is
@@ -92,6 +93,8 @@ function fitToVersion() {
 }
 
 function build() {
+  // Only production knows the commit it was built from, and without that nothing in it can move real money (packages/real-money-lock).
+  process.env.BUILT_FROM = host().as === 'production' ? git('rev-parse', 'HEAD') : '';
   const out = compose(['--progress', 'plain', 'build'], { quiet: true, allow: true });
   if (!out.ok) {
     const why = out.text.split('\n').filter((line) => /error|ERR|cannot|failed/i.test(line));
@@ -107,9 +110,17 @@ const broke = (broken) => {
 async function database() {
   if (broke(await start(['postgres'], 900))) throw new Error('the database did not start');
 }
+const psql = (sql, ...more) =>
+  compose(['exec', '-T', 'postgres', 'psql', '-XAtq', '-F', ' ', '-v', 'ON_ERROR_STOP=1', ...more, '-U', 'intafaced', '-d', 'intafaced'], {
+    input: sql,
+  }).stdout.trim();
+/** The alarm reads a few columns, and a new version may have made their tables anew. */
+const mayLook = () =>
+  psql(readFileSync(join(ROOT, 'tooling/alarm/role.sql'), 'utf8'), '-v', `password=${valuesIn(join(ROOT, '.env')).WATCH_DB_PASSWORD}`);
 async function everything() {
   const all = services();
   const broken = await start(all, 400);
+  mayLook();
   // Production's public door stays shut by itself until the owner's list of countries is signed. Everything behind it runs.
   const door = broken.filter((one) => DOOR.includes(one.name));
   if (broke(broken.filter((one) => !door.includes(one)))) throw new Error('not everything started');
@@ -167,7 +178,10 @@ async function first() {
       `1. Each founder keeps this block in their password manager. With it a new machine becomes this one:\n\n${sheet}\n` +
       `2. Each founder opens their account at https://${owner.env.SITE} with one of these, within a day:\n\n${settings.invites.join('\n')}\n\n` +
       `   Then, on this machine: node tooling/host/host.mjs founders\n\n` +
-      `3. Then delete this file: rm ${SHEET}\n`,
+      (as === 'production'
+        ? `3. So that the copy for testing watches this machine, these two lines go into the copy's owner file:\n\nWATCH_OTHER_SITE=${owner.env.SITE}\nWATCH_OTHER_KEY=${settings.env.WATCH_KEY}\n\n`
+        : '') +
+      `Then delete this file: rm ${SHEET}\n`,
     { mode: 0o600 },
   );
   writeDown(as, also);
@@ -190,41 +204,37 @@ async function finish() {
 /** The ids of the two accounts that were opened with our invitations go into the settings: only these two can approve anything. */
 async function founders() {
   made();
-  const settings = valuesIn(join(ROOT, '.env'));
-  const hashes = settings.IDENTITY_FOUNDER_INVITE_HASHES.split(',');
+  const hashes = valuesIn(join(ROOT, '.env')).IDENTITY_FOUNDER_INVITE_HASHES.split(',');
   const found = new Map(
-    compose(
-      [
-        'exec',
-        '-T',
-        'postgres',
-        'psql',
-        '-XAtq',
-        '-F',
-        ' ',
-        '-U',
-        'intafaced',
-        '-d',
-        'intafaced',
-        '-c',
-        'SELECT hash, user_id FROM identity.founder_invites_used',
-      ],
-      { quiet: true },
-    )
-      .stdout.trim()
+    psql('SELECT hash, user_id FROM identity.founder_invites_used;')
       .split('\n')
       .map((line) => line.split(' ')),
   );
   const ids = hashes.map((hash) => found.get(hash)).filter(Boolean);
   if (ids.length !== 2) throw new Error(`${ids.length} of the two invitations were used so far`);
-  const rest = readFileSync(join(ROOT, '.env'), 'utf8').replace(/^IDENTITY_FOUNDER_(NITRO|PHANTOM)_USER_ID=.*\n/gm, '');
-  writeFileSync(join(ROOT, '.env'), `${rest}IDENTITY_FOUNDER_NITRO_USER_ID=${ids[0]}\nIDENTITY_FOUNDER_PHANTOM_USER_ID=${ids[1]}\n`, {
-    mode: 0o600,
-  });
-  compose(['up', '-d', '--no-build', '--no-deps', 'svc-identity'], { quiet: true });
-  if (broke(await healthy(['svc-identity']))) throw new Error('sign-in does not start with the two founders named');
+  await decide({ IDENTITY_FOUNDER_NITRO_USER_ID: ids[0], IDENTITY_FOUNDER_PHANTOM_USER_ID: ids[1] }, ['svc-identity', 'watch']);
+  say('the two founders are named, and the alarm rings their phones as soon as they turn on notifications in the app');
+}
+
+/** Puts something new into the settings, gives it to whom it concerns, and keeps it at the other place. */
+async function decide(values, whom) {
+  const names = Object.keys(values).join('|');
+  const rest = readFileSync(join(ROOT, '.env'), 'utf8').replace(new RegExp(`^(${names})=.*\\n`, 'gm'), '');
+  const added = Object.entries(values).map(([name, value]) => `${name}=${value}\n`);
+  writeFileSync(join(ROOT, '.env'), `${rest}${added.join('')}`, { mode: 0o600 });
+  compose(['up', '-d', '--no-build', '--no-deps', ...whom], { quiet: true });
+  if (broke(await healthy(whom))) throw new Error(`${whom.join(' and ')} did not start with the new settings`);
   keepSettings();
-  say('the two founders are named');
+}
+
+async function secondPerson() {
+  made();
+  const email = need(given[0], 'whose e-mail? They need an account in the app, with notifications on');
+  if (!/^[^\s'"\\]+@[^\s'"\\]+$/.test(email)) throw new Error('that is no e-mail address');
+  const id = psql(`SELECT id FROM identity.users WHERE lower(email) = lower('${email}');`);
+  if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error(`nobody signed up with ${email} here`);
+  await decide({ WATCH_SECOND_PERSON: id }, ['watch']);
+  say('the alarm asks them when neither founder answers for ten minutes');
 }
 
 async function back() {
@@ -303,6 +313,7 @@ async function version() {
     fitToVersion();
     throw new Error(`the new version did not go in, and ${before.slice(0, 12)} is what the settings name again`);
   }
+  mayLook();
   remember({ commit: git('rev-parse', 'HEAD') });
   keepSettings();
   say(`${commit} runs`);
@@ -322,6 +333,7 @@ const COMMANDS = {
   version,
   look,
   founders,
+  'second-person': secondPerson,
   open: async () => {
     const { site } = made();
     await door(`printf %s '{"killed":[]}' > "$EDGE_KILL_STATE_PATH"`);
@@ -345,7 +357,7 @@ if (!COMMANDS[command]) {
   console.error(
     readFileSync(new URL(import.meta.url), 'utf8')
       .split('\n')
-      .slice(1, 11)
+      .slice(1, 12)
       .map((line) => line.slice(3))
       .join('\n'),
   );

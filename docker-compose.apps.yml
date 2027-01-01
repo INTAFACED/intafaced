@@ -41,6 +41,8 @@ x-app: &app
     context: .
     dockerfile: Dockerfile
     target: runtime
+    # Blank everywhere but on production (tooling/host/host.mjs): packages/real-money-lock opens nothing without it.
+    args: { BUILT_FROM: '${BUILT_FROM:-}' }
   restart: unless-stopped
   logging: *logs
 

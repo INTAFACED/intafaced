@@ -1,0 +1,157 @@
+// What can be wrong on a host, and nothing else: each with the one thing it means and the first step. Somebody gets out of bed for each
+// of these, so a new one has to be worth that.
+import { readFileSync, statfsSync } from 'node:fs';
+import { connect } from 'node:net';
+
+const MINUTE = 60_000;
+const LOOK = 'node tooling/host/host.mjs look';
+const STOP = 'node tooling/host/host.mjs stop-orders "<why>"';
+const minutes = (ms) => `${Math.max(1, Math.round(ms / MINUTE))} min`;
+
+const answers = async (url, ms = 4_000) => {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(ms) });
+    return { ok: res.ok, status: res.status, text: await res.text() };
+  } catch {
+    return { ok: false, status: 0, text: '' };
+  }
+};
+const reachable = (address) =>
+  new Promise((done) => {
+    const [host, port] = address.split(':');
+    const line = connect({ host, port: Number(port), timeout: 4_000 });
+    const end = (well) => (line.destroy(), done(well));
+    line
+      .once('connect', () => end(true))
+      .once('timeout', () => end(false))
+      .once('error', () => end(false));
+  });
+
+/** Every service with a health check, asked what docker asks it (.env.d/probe-targets.json). */
+export async function appDown(targets) {
+  const asked = targets.map(async ({ targets: [address], labels: { service } }) => {
+    const well = address.startsWith('http') ? (await answers(address)).ok : await reachable(address);
+    return well ? null : service;
+  });
+  const down = (await Promise.all(asked)).filter(Boolean);
+  if (down.length === 0) return [];
+  return [
+    {
+      id: 'app-down',
+      title: down.length > 3 ? 'The app is down' : `${down.join(', ')} ${down.length > 1 ? 'are' : 'is'} down`,
+      cause: `No answer from ${down.join(', ')}. Stops that lie at the exchange go on working without us.`,
+      step: `On the machine: ${LOOK}. Docker restarts what crashed; what comes back and falls again says why in docker compose logs.`,
+      after: 20_000,
+    },
+  ];
+}
+
+/** Asked of our own trading service, because its way to the exchange is the one that counts. */
+export async function exchangeAway(tradeUrl, symbol) {
+  const { status, text } = await answers(`${tradeUrl}/api/v1/venue/public-book?symbol=${encodeURIComponent(symbol)}`);
+  // No answer at all is svc-trade being down, which is another alarm.
+  if (status === 200 || status === 0) return [];
+  const code = /"(?:code|intafacedCode)":"([a-z_.]{3,60})"/.exec(text)?.[1] ?? `status ${status}`;
+  return [
+    {
+      id: 'exchange-away',
+      title: 'The exchange does not answer us',
+      cause: `Nobody can trade or close through us (${code}). Stops that lie at the exchange go on working.`,
+      step: "Look at the exchange's own status page. If only we are cut off: restart svc-trade, then look at this machine's network.",
+      after: MINUTE,
+    },
+  ];
+}
+
+/** Two questions of svc-trade's own tables, by a role that can read these columns and nothing else (role.sql). */
+export async function orders(sql, now) {
+  const [open] = await sql`
+    SELECT count(*)::int AS many, min(signed_at) AS oldest FROM trade.user_venue_actions
+     WHERE signature IS NOT NULL AND (last_outcome ->> 'definite') IS DISTINCT FROM 'true'
+       AND signed_at < now() - interval '2 minutes' AND signed_at > now() - interval '1 day'`;
+  const [stops] = await sql`
+    SELECT count(*)::int AS many, min(updated_at) AS oldest FROM trade.user_venue_entry_exits
+     WHERE unprotected > 0 AND ((status = 'waiting' AND updated_at < now() - interval '1 minute')
+        OR (status = 'failed' AND updated_at > now() - interval '15 minutes'))`;
+  const found = [];
+  if (open.many > 0)
+    found.push({
+      id: 'orders-unanswered',
+      title: `${open.many} ${open.many > 1 ? 'orders' : 'order'} without an answer`,
+      cause: `The exchange never said yes or no; the oldest has waited ${minutes(now - open.oldest)}. We don't send it again by ourselves.`,
+      step: `${STOP}, then compare trade.user_venue_actions with the account at the exchange.`,
+      after: 0,
+    });
+  if (stops.many > 0)
+    found.push({
+      id: 'stop-missing',
+      title: `${stops.many} ${stops.many > 1 ? 'trades have' : 'trade has'} no stop, though one was asked for`,
+      cause: `The entry filled and its stop does not lie at the exchange. The oldest: ${minutes(now - stops.oldest)}. Its person was told.`,
+      step: 'trade.user_venue_entry_exits says why in "failure". If several people are hit: stop new orders, closing stays open.',
+      after: 0,
+    });
+  return found;
+}
+
+/** svc-ledger proves its whole book every minute; what matters is when that last came out right. */
+export async function moneyOff(ledgerUrl, now) {
+  const { ok, text } = await answers(`${ledgerUrl}/metrics`);
+  if (!ok) return [];
+  const proved = Number(/^ledger_reconcile_last_verified_timestamp_seconds(?:\{[^}]*\})? ([\d.e+]+)$/m.exec(text)?.[1]);
+  const late = now - proved * 1000;
+  if (Number.isFinite(late) && late < 5 * MINUTE) return [];
+  return [
+    {
+      id: 'money-off',
+      title: "The money doesn't add up",
+      cause: Number.isFinite(late)
+        ? `The ledger last came out right ${minutes(late)} ago. It is proved every minute, and a mismatch freezes posting.`
+        : 'The ledger has never come out right on this machine.',
+      step: `${STOP}. Then docker compose logs svc-ledger: it names the account or the post. Don't unfreeze before it is found.`,
+      after: 2 * MINUTE,
+    },
+  ];
+}
+
+export function backupOld(file, now) {
+  let text = '';
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch {}
+  const read = (name) => Number(new RegExp(`^intafaced_backup_${name} ([\\d.]+)$`, 'm').exec(text)?.[1]);
+  const [last, looked, waiting] = ['last_success_timestamp_seconds', 'looked_timestamp_seconds', 'changes_waiting_seconds'].map(read);
+  const why = !(now / 1000 - looked < 600)
+    ? 'The backup has not reported for ten minutes.'
+    : !(now / 1000 - last < 26 * 3600)
+      ? 'No backup came out whole for more than a day.'
+      : !(waiting < 300)
+        ? `Changes have waited ${minutes(waiting * 1000)} to reach the other place. If this machine were lost now, they would be lost.`
+        : null;
+  return why
+    ? [
+        {
+          id: 'backup-old',
+          title: 'The backup is behind',
+          cause: why,
+          step: 'docker compose logs backup postgres. Most often the key for the storage or its space has run out.',
+          after: 2 * MINUTE,
+        },
+      ]
+    : [];
+}
+
+export function diskFull(path) {
+  const { bavail, blocks } = statfsSync(path);
+  const free = Number(bavail) / Number(blocks);
+  return free >= 0.1
+    ? []
+    : [
+        {
+          id: 'disk-full',
+          title: `The disk is ${Math.floor((1 - free) * 100)}% full`,
+          cause: 'The database stops when it is full, and with it everything.',
+          step: 'docker system prune, then look at what grew: docker system df -v.',
+          after: MINUTE,
+        },
+      ];
+}

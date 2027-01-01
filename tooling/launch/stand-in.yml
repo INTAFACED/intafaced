@@ -29,6 +29,10 @@ services:
     extra_hosts: *store
   backup:
     extra_hosts: *store
+  # The phones of a rehearsal listen on the machine itself (tooling/launch/phone.mjs).
+  watch:
+    environment: { WATCH_PRACTICE_PHONE: '9443' }
+    extra_hosts: ['phone.intafaced.test:host-gateway']
   front:
     ports: !override ['127.0.0.1:443:443'] # GitHub's own proxy may listen on 127.0.0.2:443
   mail:

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Plays launch day on an empty machine that is thrown away afterwards: node tooling/launch/rehearse.mjs <prod|stranger|bad-day|load>
+// Plays launch day on an empty machine that is thrown away afterwards: node tooling/launch/rehearse.mjs <prod|stranger|bad-day|alarms|load>
 // It launches nothing, reaches no exchange and no customer, and reads no secret of ours.
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { setDefaultCACertificates, getCACertificates } from 'node:tls';
@@ -52,13 +52,18 @@ async function open(change) {
   const undecided = await make('test', change);
   if (!onHost('open').ok) throw new Error('the public door did not open');
   note(`${containers().length} containers; ${undecided} settings are made up, because the owner has not decided them`);
-  await foundersOpen({ symbols: ['BTC-PERP', 'ETH-PERP', 'BTC-USDC'], note });
+  return foundersOpen({ symbols: ['BTC-PERP', 'ETH-PERP', 'BTC-USDC'], note });
 }
 
 async function badDay() {
   const { badDay: play } = await import('./bad-day.mjs');
   await open();
   await play({ note, fail, ca: outsideCa() });
+}
+
+async function ring() {
+  const { alarms: play } = await import('./alarms.mjs');
+  await play({ note, fail, founders: await open() });
 }
 
 async function load() {
@@ -136,7 +141,7 @@ async function refuses(service, code, words, more = []) {
   console.log(said(service));
 }
 
-const PARTS = { prod, stranger: walk, 'bad-day': badDay, load };
+const PARTS = { prod, stranger: walk, 'bad-day': badDay, alarms: ring, load };
 if (!PARTS[part]) {
   console.error(`usage: rehearse.mjs <${Object.keys(PARTS).join('|')}>`);
   process.exit(2);

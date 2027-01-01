@@ -1,0 +1,135 @@
+// Things go wrong on purpose, and somebody's phone has to ring: each alarm of tooling/alarm once, with the time it took from the moment it
+// broke. Nobody answers the first one, so after ten minutes the second person is asked. At the end the whole machine goes, and the watch on
+// another machine rings in its place.
+import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { sql } from './bad-day.mjs';
+import { Person } from './person.mjs';
+import { phones } from './phone.mjs';
+import { OUTSIDE as KEPT, SITE } from './settings.mjs';
+import { ROOT, compose, onHost, pause, run, services } from './stack.mjs';
+
+const OUTSIDE = ['outside', 'mail'];
+const seconds = (ms) => `${(ms / 1000).toFixed(0)} s`;
+
+export async function alarms({ note, fail, founders }) {
+  const { phone, heard, close } = await phones();
+  const second = await new Person('second-person').signUp();
+  const [[secondId]] = sql(`SELECT id FROM identity.users WHERE email = '${second.email}'`);
+  for (const [name, user] of [...founders.map(({ userId }, i) => [`founder ${i + 1}`, userId]), ['the second person', secondId]]) {
+    const yes = phone(name);
+    sql(
+      `INSERT INTO notify.push_devices (user_id, device, address, locale, confirmed_at) VALUES ('${user}', '${yes.endpoint}', '${JSON.stringify(yes)}', 'en', now())`,
+    );
+  }
+  if (!onHost('second-person', second.email).ok) return fail('the second person was not taken down');
+
+  // The copy for testing stands on another machine and knows two things about this one: its address and its key.
+  const own = Object.fromEntries(
+    [...readFileSync(`${ROOT}/.env`, 'utf8').matchAll(/^([A-Z_]+)=(.*)$/gm)].map((found) => [found[1], found[2]]),
+  );
+  const settings = {
+    APP_ENV: 'test',
+    SITE: 'copy.intafaced.test',
+    WATCH_KEY: randomBytes(32).toString('hex'),
+    WATCH_RINGS: 'off',
+    WATCH_OTHER_SITE: new URL(SITE).host,
+    WATCH_OTHER_KEY: own.WATCH_KEY,
+    WATCH_PRACTICE_PHONE: '9443',
+    WATCH_STATE: '/tmp',
+    NODE_EXTRA_CA_CERTS: '/outside.pem',
+  };
+  const more = Object.keys(settings).flatMap((name) => ['-e', name]);
+  execFileSync(
+    'docker',
+    [
+      ...['run', '-d', '--name', 'launch-other-machine', '--network', 'host', '-v', `${KEPT}/ca.pem:/outside.pem:ro`],
+      ...[...more, 'intafaced/app:dev', 'node', 'tooling/alarm/watch.mjs'],
+    ],
+    { env: { ...process.env, ...settings }, stdio: 'pipe' },
+  );
+  await pause(45_000); // both watches read the list of phones every half minute
+  if (heard.length) fail(`phones rang although nothing was wrong: ${heard.map((one) => one.title).join(', ')}`);
+
+  const ring = async (id, from, patience, which = () => true) => {
+    for (const until = from + patience; Date.now() < until; await pause(200)) {
+      const one = heard.find((each) => each.alarm?.id === id && each.at >= from && which(each));
+      if (one) return one;
+    }
+    return null;
+  };
+  /** As a tap on the notice does it: the page opens, and its one button is pressed. */
+  const answer = async (one) => {
+    const address = one.alarm.answer.replace('https://copy.intafaced.test', 'http://127.0.0.1:8088');
+    const page = await (await fetch(address)).text();
+    const taken = await (await fetch(address, { method: 'POST' })).text();
+    if (!page.includes('I have it') || !taken.includes('Somebody is on it since'))
+      fail(`the alarm ${one.alarm.id} can't be answered: ${taken}`);
+  };
+  const alarm = async (id, words, patience, from) => {
+    const one = await ring(id, from, patience);
+    if (!one) return fail(`${words}: no phone rang within ${seconds(patience)}`);
+    note(`${words}: a founder's phone rang after ${seconds(one.at - from)}, "${one.title}"`);
+    return one;
+  };
+
+  let from = Date.now();
+  compose(['pause', 'outside'], { quiet: true });
+  const away = await alarm('exchange-away', 'the exchange stops answering', 180_000, from);
+  compose(['unpause', 'outside'], { quiet: true });
+  if (away) {
+    await answer(away);
+    const over = await ring('exchange-away', Date.now(), 180_000, (one) => one.title.startsWith('Over: '));
+    if (!over) fail('the phones never heard that the exchange is back');
+  }
+
+  // Several things at once, each planted where the alarm looks. svc-trade stands still, so it can't put its own table right.
+  const died = (from = Date.now());
+  compose(['stop', 'svc-trade'], { quiet: true });
+  const planted = Date.now();
+  sql(`INSERT INTO trade.user_venue_actions (user_id, business_key, venue_id, kind, prepared, digest, signature, signed_at, created_at)
+       VALUES ('${secondId}', 'launch:planted', 'planted', 'place_order', '{}', 'planted', '{}', now(), now());
+       INSERT INTO trade.user_venue_entry_exits
+         (id, user_id, venue_id, owner, client_key, entry_key, symbol, kind, side, trigger_price, trigger_source, region, status, unprotected, created_at, updated_at)
+       VALUES (gen_random_uuid(), '${secondId}', 'planted', '0x${'0'.repeat(40)}', 'planted', 'planted', 'BTC-PERP', 'stop_loss', 'sell', 1, 'mark', 'EU',
+         'waiting', 1, now(), now());
+       SET session_replication_role = replica;
+       UPDATE ledger.ledger_entries SET amount = amount + 1 WHERE ctid = (SELECT ctid FROM ledger.ledger_entries LIMIT 1);`);
+  run('docker', ['stop', 'launch-store'], { quiet: true });
+  const rang = await Promise.all([
+    alarm('app-down', 'svc-trade dies and stays away', 90_000, died),
+    alarm('stop-missing', 'a stop that was asked for does not lie at the exchange', 180_000, planted),
+    alarm('orders-unanswered', 'an order gets no answer', 240_000, planted),
+    alarm('money-off', "one line of the ledger doesn't add up", 660_000, planted),
+    alarm('backup-old', 'the storage of the backup is gone', 840_000, planted),
+  ]);
+  // Nobody touches the first one. Whoever is asked second opens the app's own address, and answers.
+  const first = rang[0];
+  const asked = first && (await ring('app-down', died, 780_000, (one) => one.phone === 'the second person'));
+  if (!asked) fail('nobody asked the second person');
+  else {
+    const again = heard.filter((one) => one.alarm?.id === 'app-down' && one.phone === 'founder 1' && one.at < asked.at - 5_000).length;
+    note(
+      `nobody answered: the founder's phone rang ${again} times, and ${seconds(asked.at - first.at)} after the first ring the second person's did`,
+    );
+    const early = heard.filter((one) => one.phone === 'the second person' && one.at < first.at + 590_000);
+    if (early.length) fail(`the second person was rung too early: ${early.map((one) => one.title).join(', ')}`);
+    await answer(asked);
+    const since = Date.now();
+    await pause(200_000);
+    if (heard.some((one) => one.alarm?.id === 'app-down' && one.at > since + 6_000)) fail('it rang on after somebody had answered');
+    else note('after that answer it was quiet');
+  }
+
+  // The machine is gone, with everything that could ring on it.
+  from = Date.now();
+  const ours = services().filter((name) => !OUTSIDE.includes(name));
+  compose(['kill', ...ours], { quiet: true });
+  const gone = await alarm('site-gone', 'the whole machine goes, and the other one notices', 120_000, from);
+  if (gone) await answer(gone);
+  for (const one of heard) if (one.broken) fail(`a push that ${one.phone} could not open: ${one.broken}`);
+  console.log(heard.map((one) => `${new Date(one.at).toISOString()} ${one.phone}: ${one.title} | ${one.body}`).join('\n'));
+  for (const text of [run('docker', ['logs', 'launch-other-machine'], { quiet: true, allow: true }).text]) console.log(text.slice(-4000));
+  close();
+}

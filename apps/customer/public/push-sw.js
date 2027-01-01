@@ -73,8 +73,20 @@ function whenOf(at) {
   return `${then.toLocaleString([], { ...(today ? {} : { day: 'numeric', month: 'short' }), hour: '2-digit', minute: '2-digit' })} · `;
 }
 
+/**
+ * The alarm of a host (`tooling/alarm/watch.mjs`), for the people who run it: it rings again until somebody answers, and the page for that may lie on
+ * the other machine, because this one may be what is down. Nobody else is ever sent one.
+ */
+function alarmOf(notice) {
+  const { alarm } = notice;
+  if (!alarm || typeof alarm !== 'object' || typeof alarm.id !== 'string') return null;
+  const answer = typeof alarm.answer === 'string' && /^https:\/\/[a-z0-9.-]+\/alarm\/answer\?/.test(alarm.answer) ? alarm.answer : null;
+  return { tag: `alarm:${alarm.id}`, renotify: true, requireInteraction: answer !== null, data: { answer } };
+}
+
 async function show(notice, brand, href) {
-  if (notice.calm === true && (await isLookedAt())) return;
+  const alarm = alarmOf(notice);
+  if (notice.calm === true && !alarm && (await isLookedAt())) return;
   const full = notice.full && typeof notice.full === 'object' && (await showsAmounts()) ? notice.full : notice;
   const title = typeof full.title === 'string' && full.title ? full.title : 'Notification';
   await self.registration.showNotification(title, {
@@ -82,6 +94,7 @@ async function show(notice, brand, href) {
     ...brand,
     ...nameOf(notice, href),
     data: { href },
+    ...alarm,
   });
 }
 
@@ -112,5 +125,6 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  event.waitUntil(openTarget(sameSite(event.notification.data?.href)));
+  const answer = event.notification.data?.answer;
+  event.waitUntil(answer ? self.clients.openWindow(answer) : openTarget(sameSite(event.notification.data?.href)));
 });

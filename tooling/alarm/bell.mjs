@@ -1,0 +1,69 @@
+// When an alarm rings, whom, and when it stops. No clock and no network of its own: `tick` gets what is wrong now and gives back whom to
+// ring, so every rule here is played in bell.test.mjs.
+const MINUTE = 60_000;
+/** Nobody has answered yet: both founders' phones ring again this often. */
+export const AGAIN_MS = 3 * MINUTE;
+/** Nobody has answered for this long: a second person is asked too. */
+export const ASK_SECOND_MS = 10 * MINUTE;
+/** Nobody at all has answered for an hour: it goes on, more slowly. */
+const SLOWER_MS = 60 * MINUTE;
+const SLOWLY_MS = 15 * MINUTE;
+/** Somebody is on it. If it is still wrong then, it rings once more. */
+export const STILL_MS = 60 * MINUTE;
+/** So long something has to be right again before it counts as over: what comes and goes stays one alarm. */
+export const OVER_MS = MINUTE;
+
+/**
+ * `wrong`: `{ id, title, cause, step, after }`, `after` being how long it has to last before anybody is woken. `book` is what was kept:
+ * one entry for each alarm that is on. Gives `{ book, rings }`; each ring is `{ id, people: 'founders' | 'everybody', kind, ... }`.
+ */
+export function tick(book, wrong, now) {
+  const next = {};
+  const rings = [];
+  for (const one of wrong) {
+    const kept = { since: now, rangAt: null, rang: 0, tries: 0, answered: null, ...book[one.id], ...one, seenAt: now };
+    next[one.id] = kept;
+    if (now - kept.since < (one.after ?? 0)) continue;
+    const quiet = kept.rangAt === null ? Infinity : now - kept.rangAt;
+    const age = now - (kept.firstRangAt ?? now);
+    const due = kept.answered
+      ? now - kept.answered.at >= STILL_MS
+      : quiet >= (age >= SLOWER_MS ? SLOWLY_MS : AGAIN_MS) || (age >= ASK_SECOND_MS && !kept.secondAsked);
+    if (!due) continue;
+    const second = !kept.answered && age >= ASK_SECOND_MS;
+    rings.push({ ...one, kind: 'alarm', people: second ? 'everybody' : 'founders', since: kept.since, again: kept.rang });
+    // Somebody took it an hour ago and it is still there: it starts anew, and has to be answered anew.
+    next[one.id] = {
+      ...kept,
+      rangAt: now,
+      rang: kept.rang + 1,
+      secondAsked: second || kept.secondAsked === true,
+      ...(kept.answered || kept.rangAt === null ? { answered: null, firstRangAt: now, secondAsked: false } : {}),
+    };
+  }
+  for (const [id, kept] of Object.entries(book)) {
+    if (next[id]) continue;
+    if (now - kept.seenAt < OVER_MS) next[id] = kept;
+    else if (kept.rangAt !== null)
+      rings.push({
+        id,
+        title: kept.title,
+        kind: 'over',
+        people: kept.secondAsked ? 'everybody' : 'founders',
+        since: kept.since,
+        until: kept.seenAt,
+      });
+  }
+  return { book: next, rings };
+}
+
+/** A ring that reached no phone at all counts as not rung: the next look tries again. */
+export function unheard(book, id, before) {
+  return book[id]
+    ? { ...book, [id]: { ...book[id], rangAt: before?.rangAt ?? null, rang: before?.rang ?? 0, firstRangAt: before?.firstRangAt } }
+    : book;
+}
+
+export function answer(book, id, who, now) {
+  return book[id] ? { ...book, [id]: { ...book[id], answered: { who, at: now } } } : book;
+}
