@@ -1,7 +1,9 @@
-await page.getByRole('textbox',{name:/never sent|last four/i}).or(page.getByPlaceholder(/last four/i)).first().fill('1111'); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Hold to send $700.00'}).click({delay:2500}); await page.waitForTimeout(25000);
-await t.go('/money'); await page.waitForTimeout(4000); await t.snap('after-700');
-let x=await page.locator('body').innerText(); print(x.slice(x.indexOf('You can spend'), x.indexOf('Everything you have')));
+await t.go('/money'); await t.out(1000);
+await kit.clock('2027-01-02T23:55:00Z'); await page.waitForTimeout(5000); await page.reload(); await page.waitForTimeout(12000); await t.go('/money'); await page.waitForTimeout(3000);
 await page.getByRole('button',{name:'Pay somebody'}).click(); await page.waitForTimeout(4000);
-await page.getByRole('textbox',{name:'They get $'}).or(page.getByLabel(/They get/)).first().fill('600').catch(()=>{}); await page.waitForTimeout(4000);
-await t.snap('pay-limit'); x=await page.locator('body').innerText(); print((x.match(/[^\n]*[Ll]imit[^\n]*/g)||[]).join('\n'));
+await page.getByLabel(/They get/).first().fill('700'); await page.getByLabel(/^To$/).first().fill('0x1111111111111111111111111111111111111111'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Review/}).first().click(); await page.waitForTimeout(3000);
+const f=page.getByPlaceholder(/last four/i); if(await f.count()) await f.first().fill('1111'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Hold to send $700.00'}).click({delay:2500}); await page.waitForTimeout(25000);
+await t.go('/money'); await page.waitForTimeout(4000); await t.snap('limit-far-laptop');
+let x=await page.locator('body').innerText(); print(await page.evaluate(()=>new Date().toString())); print(x.slice(x.indexOf('You can spend'), x.indexOf('Everything you have')));
