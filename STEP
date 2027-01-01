@@ -1,6 +1,7 @@
 const p = t2.page;
-await p.getByRole('button',{name:'Your account Frozen'}).click(); await p.waitForTimeout(5000);
+await p.getByRole('button',{name:'Go on'}).click(); await p.waitForTimeout(3000);
+await p.getByRole('button',{name:'Your account Frozen'}).click(); await p.waitForTimeout(6000);
 await t2.snap('k2-account-frozen');
 const a = await p.locator('body').innerText();
-const btn = await p.locator('button:visible').evaluateAll(a=>a.map(e=>(e.innerText||'').replace(/\s+/g,' ').slice(0,80)).filter(s=>/happened|XRP|SOL|stop|open/i.test(s)));
-return a.replace(/\n+/g,' | ').slice(0,1800).replace(/\S+@local-test\.invalid/g,'[mail]').replace(/0x[0-9a-fA-F]{6,}/g,'[addr]') + '\n' + JSON.stringify(btn);
+const btn = await p.locator('button:visible').evaluateAll(a=>a.map(e=>(e.innerText||'').replace(/\s+/g,' ').slice(0,80)).filter(s=>/happened|XRP|SOL|stop|open|froz|freeze/i.test(s)));
+return a.replace(/\n+/g,' | ').slice(0,2500).replace(/\S+@local-test\.invalid/g,'[mail]').replace(/0x[0-9a-fA-F]{6,}/g,'[addr]') + '\n' + JSON.stringify(btn);
