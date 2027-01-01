@@ -1,3 +1,5 @@
 const say = async (n=1800) => print((await page.locator('main').last().innerText()).slice(0,n), await kit.pressable(page));
-await page.getByRole('button',{name:'← Get paid'}).click(); await t.draws(90); await new Promise(r=>setTimeout(r,4000)); await t.draws(60);
-await t.snap('gp-room-after'); await say();
+await page.getByRole('textbox',{name:'Product and price'}).fill('Trading group 50 a month'); await t.draws(30);
+await page.getByRole('button',{name:/^\$50 /}).first().click(); await t.draws(60); await say(700);
+await page.getByRole('button',{name:'Create link'}).click(); await t.draws(90); await new Promise(r=>setTimeout(r,3000)); await t.draws(30);
+await t.snap('gp-member-link'); await say(2000);
