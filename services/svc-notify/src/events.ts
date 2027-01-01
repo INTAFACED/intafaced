@@ -1,6 +1,4 @@
 import {
-  agentActionCompleted,
-  agentActionRejected,
   personalTransferPosted,
   billExpired,
   billToNewPayee,
@@ -11,10 +9,6 @@ import {
   coreOpsReconciliationAlertOpened,
   coreOpsReconciliationAlertResolved,
   coreOpsReconciliationAlertUpdated,
-  agentUsageAlertCrossed,
-  agentAlertFired,
-  agentApprovalRequested,
-  agentRunCompleted,
   followLookCompleted,
   supportTicketResolved,
   fillSettled,
@@ -36,14 +30,6 @@ import {
   venueAutoTopUpEnded,
   venueBalanceChanged,
   orderUpdated,
-  p2pEscrowLocked,
-  p2pEscrowRefunded,
-  p2pEscrowReleased,
-  p2pOfferPaused,
-  p2pRemarkCaseOpened,
-  p2pTraderPosted,
-  p2pTradeDisputed,
-  p2pTradeFiatSent,
   positionUpdated,
   protocolProtectedAccountWarned,
   rankUpdated,
@@ -59,7 +45,6 @@ import type { MessageKey } from '@intafaced/i18n';
 import { noticeFreezeChange } from './freeze-notice.js';
 import { noticeVenueDelisting } from './venue-delisting-notice.js';
 import * as reconFeed from './reconciliation-alert-feed/feed.js';
-import { z } from 'zod';
 import { MemoryReconAlertFeedStore, type ReconAlertFeedStore } from './reconciliation-alert-feed/feed.js';
 import { DEPOSIT_CREDITED_BODY_KEY, DEPOSIT_CREDITED_KIND, DEPOSIT_CREDITED_TITLE_KEY } from './deposit-credit-notice.js';
 import type { CreateResult, NotifyService } from './notify-service.js';
@@ -144,10 +129,6 @@ const DEFAULT_ORDER_TERMINAL_NOTIFY_POLICY: OrderTerminalNotifyPolicy = {
   severity: 'info',
 };
 
-const APPROVAL_REQUESTED_TITLE_KEYS: Readonly<Record<string, MessageKey>> = {
-  'support.ticket.comment': 'notify.agents.approval.requested.comment.title',
-};
-
 const FACTOR_CHANGED_TITLE_KEYS: Record<PayloadOf<'securityFactorChanged'>['change'], MessageKey> = {
   totp_added: 'notify.identity.security.totp_added.title',
   totp_removed: 'notify.identity.security.totp_removed.title',
@@ -163,22 +144,9 @@ const FACTOR_CHANGED_TITLE_KEYS: Record<PayloadOf<'securityFactorChanged'>['chan
   wallet_recovery_done: 'notify.identity.security.wallet_recovery_done.title',
 };
 
-type AgentActionKind = PayloadOf<'agentActionCompleted'>['kind'];
-
-export interface AgentActionCompletedNotifyPolicy {
-  readonly kinds: readonly AgentActionKind[];
-  readonly severity: Severity;
-}
-
-const DEFAULT_AGENT_ACTION_COMPLETED_NOTIFY_POLICY: AgentActionCompletedNotifyPolicy = {
-  kinds: ['completion', 'session_close'],
-  severity: 'info',
-};
-
 export interface SubscribeOptions {
   readonly positionNotify?: PositionNotifyPolicy;
   readonly orderNotify?: OrderTerminalNotifyPolicy;
-  readonly agentActionCompletedNotify?: AgentActionCompletedNotifyPolicy;
   readonly reconAlertFeed?: ReconAlertFeedStore;
   readonly now?: () => Date;
 }
@@ -190,9 +158,6 @@ const utcMinute = (iso: string): string => `${UTC_MINUTE.format(new Date(iso))} 
 const PROTECTED_PAGE = '/uc/account?kept=protect';
 /** The account isn't on that page any more, so the message itself says what to do. */
 const ELSEWHERE: ReadonlySet<string> = new Set(['owner_changed', 'unfollowed', 'left_out']);
-
-/** A person's own agent has a page; a built-in one is on the page of all agents. */
-const agentPage = (agentId: string): string => (z.guid().safeParse(agentId).success ? `/agents/${agentId}` : '/agents');
 
 function nakIfRetryable(...results: readonly CreateResult[]): void {
   const wants = results.filter((r) => r.dispatch?.retry);
@@ -207,8 +172,6 @@ interface Attachment {
   subscription: Subscription | null;
   pending: PendingConsumer | null;
 }
-
-const ALERT_MEASURE_WORDS = { refusal_rate: 'Refusal rate', failure_rate: 'Failure rate', cost: 'Cost in the fee asset' } as const;
 
 /** Of something that can cost somebody everything: a database that is away for an hour mustn't be the end of it. The tries come 8 seconds apart. */
 const A_DAY_OF_TRIES = 10_800;
@@ -244,7 +207,6 @@ export async function subscribeNotificationEvents(
 ): Promise<SubscriptionReport> {
   const pendingAttachments: Promise<Attachment>[] = [];
   const positionPolicy = options.positionNotify ?? DEFAULT_POSITION_NOTIFY_POLICY;
-  const agentCompletedPolicy = options.agentActionCompletedNotify ?? DEFAULT_AGENT_ACTION_COMPLETED_NOTIFY_POLICY;
   const orderPolicy = options.orderNotify ?? DEFAULT_ORDER_TERMINAL_NOTIFY_POLICY;
 
   pendingAttachments.push(
@@ -334,179 +296,6 @@ export async function subscribeNotificationEvents(
   );
 
   pendingAttachments.push(
-    attach(bus, 'p2pEscrowLocked', p2pEscrowLocked.subject, 'notify-p2p-escrow-locked', async (payload) => {
-      const base = {
-        kind: 'p2p.escrow.locked',
-        titleKey: 'notify.p2p.escrow.locked.title',
-        bodyKey: 'notify.p2p.escrow.locked.body',
-        params: {
-          tradeId: payload.tradeId,
-          asset: payload.asset,
-          amount: payload.amount,
-          fiatCurrency: payload.fiatCurrency,
-          fiatAmount: payload.fiatAmount,
-        },
-        href: `/p2p/orders/${payload.tradeId}`,
-        severity: 'action' as const,
-        sourceSubject: p2pEscrowLocked.subject,
-      };
-
-      const seller = await notify.create({ ...base, userId: payload.sellerId, sourceIdempotencyKey: `${payload.tradeId}:seller` });
-      const buyer = await notify.create({ ...base, userId: payload.buyerId, sourceIdempotencyKey: `${payload.tradeId}:buyer` });
-      nakIfRetryable(seller, buyer);
-    }),
-  );
-
-  pendingAttachments.push(
-    attach(bus, 'p2pEscrowReleased', p2pEscrowReleased.subject, 'notify-p2p-escrow-released', async (payload) => {
-      const base = {
-        kind: 'p2p.escrow.released',
-        titleKey: 'notify.p2p.escrow.released.title',
-        bodyKey: 'notify.p2p.escrow.released.body',
-        params: {
-          tradeId: payload.tradeId,
-          asset: payload.asset,
-          amount: payload.amount,
-          fee: payload.fee,
-          resolvedBy: payload.resolvedBy,
-        },
-        href: `/p2p/orders/${payload.tradeId}`,
-        severity: 'info' as const,
-        sourceSubject: p2pEscrowReleased.subject,
-      };
-
-      const seller = await notify.create({ ...base, userId: payload.sellerId, sourceIdempotencyKey: `${payload.tradeId}:seller` });
-      const buyer = await notify.create({ ...base, userId: payload.buyerId, sourceIdempotencyKey: `${payload.tradeId}:buyer` });
-      nakIfRetryable(seller, buyer);
-    }),
-  );
-
-  pendingAttachments.push(
-    attach(bus, 'p2pEscrowRefunded', p2pEscrowRefunded.subject, 'notify-p2p-escrow-refunded', async (payload) => {
-      const base = {
-        kind: 'p2p.escrow.refunded',
-        titleKey: 'notify.p2p.escrow.refunded.title',
-        bodyKey: 'notify.p2p.escrow.refunded.body',
-        params: {
-          tradeId: payload.tradeId,
-          asset: payload.asset,
-          amount: payload.amount,
-          resolvedBy: payload.resolvedBy,
-          reason: payload.reason,
-        },
-        href: `/p2p/orders/${payload.tradeId}`,
-        severity: 'action' as const,
-        sourceSubject: p2pEscrowRefunded.subject,
-      };
-
-      const seller = await notify.create({ ...base, userId: payload.sellerId, sourceIdempotencyKey: `${payload.tradeId}:seller` });
-      const buyer = await notify.create({ ...base, userId: payload.buyerId, sourceIdempotencyKey: `${payload.tradeId}:buyer` });
-      nakIfRetryable(seller, buyer);
-    }),
-  );
-
-  pendingAttachments.push(
-    attach(bus, 'p2pTradeDisputed', p2pTradeDisputed.subject, 'notify-p2p-trade-disputed', async (payload) => {
-      nakIfRetryable(
-        await notify.create({
-          userId: payload.openedBy,
-          kind: 'p2p.trade.disputed',
-          titleKey: 'notify.p2p.trade.disputed.title',
-          bodyKey: 'notify.p2p.trade.disputed.body',
-          params: {
-            tradeId: payload.tradeId,
-            disputeId: payload.disputeId,
-            reason: payload.reason,
-            moderatorDeadline: payload.moderatorDeadline,
-          },
-          href: `/p2p/orders/${payload.tradeId}`,
-          severity: 'action',
-          sourceSubject: p2pTradeDisputed.subject,
-          sourceIdempotencyKey: payload.disputeId,
-        }),
-      );
-    }),
-  );
-
-  pendingAttachments.push(
-    attach(bus, 'p2pTradeFiatSent', p2pTradeFiatSent.subject, 'notify-p2p-trade-fiat-sent', async (payload) => {
-      nakIfRetryable(
-        await notify.create({
-          userId: payload.sellerId,
-          kind: 'p2p.trade.fiat_sent',
-          titleKey: 'notify.p2p.trade.fiat_sent.title',
-          bodyKey: 'notify.p2p.trade.fiat_sent.body',
-          params: { tradeId: payload.tradeId },
-          href: `/p2p/orders/${payload.tradeId}`,
-          severity: 'action',
-          sourceSubject: p2pTradeFiatSent.subject,
-          sourceIdempotencyKey: `${payload.tradeId}:seller`,
-        }),
-      );
-    }),
-  );
-
-  pendingAttachments.push(
-    attach(bus, 'p2pOfferPaused', p2pOfferPaused.subject, 'notify-p2p-offer-paused', async (payload) => {
-      nakIfRetryable(
-        await notify.create({
-          userId: payload.makerId,
-          kind: 'p2p.offer.paused',
-          titleKey: 'notify.p2p.offer.paused.title',
-          bodyKey: 'notify.p2p.offer.paused.body',
-          params: { instrumentId: payload.instrumentId, methodId: payload.methodId, count: String(payload.offerIds.length) },
-          href: '/p2p',
-          severity: 'action',
-          sourceSubject: p2pOfferPaused.subject,
-          sourceIdempotencyKey: `${payload.instrumentId}:maker`,
-        }),
-      );
-    }),
-  );
-
-  pendingAttachments.push(
-    attach(bus, 'p2pTraderPosted', p2pTraderPosted.subject, 'notify-p2p-trader-posted', async (payload) => {
-      nakIfRetryable(
-        await notify.create({
-          userId: payload.followerId,
-          kind: 'p2p.trader.posted',
-          titleKey: 'notify.p2p.trader.posted.title',
-          bodyKey: 'notify.p2p.trader.posted.body',
-          params: {
-            offerId: payload.offerId,
-            traderId: payload.traderId,
-            side: payload.side,
-            asset: payload.asset,
-            fiatCurrency: payload.fiatCurrency,
-          },
-          href: `/p2p?makerId=${encodeURIComponent(payload.traderId)}`,
-          severity: 'info',
-          sourceSubject: p2pTraderPosted.subject,
-          sourceIdempotencyKey: `${payload.offerId}:${payload.followerId}`,
-        }),
-      );
-    }),
-  );
-
-  pendingAttachments.push(
-    attach(bus, 'p2pRemarkCaseOpened', p2pRemarkCaseOpened.subject, 'notify-p2p-remark-case-opened', async (payload) => {
-      nakIfRetryable(
-        await notify.create({
-          userId: payload.reportedId,
-          kind: 'p2p.remark_case.opened',
-          titleKey: 'notify.p2p.remark_case.opened.title',
-          bodyKey: 'notify.p2p.remark_case.opened.body',
-          params: { caseId: payload.caseId, tradeId: payload.tradeId },
-          href: `/p2p/orders/${payload.tradeId}`,
-          severity: 'info',
-          sourceSubject: p2pRemarkCaseOpened.subject,
-          sourceIdempotencyKey: `${payload.caseId}:reported`,
-        }),
-      );
-    }),
-  );
-
-  pendingAttachments.push(
     attach(bus, 'kycApproved', kycApproved.subject, 'notify-kyc-approved', async (payload) => {
       nakIfRetryable(
         await notify.create({
@@ -569,58 +358,6 @@ export async function subscribeNotificationEvents(
           severity: 'action',
           sourceSubject: rankUpdated.subject,
           sourceIdempotencyKey: `${payload.userId}:${payload.previousRank}:${payload.rank}`,
-        }),
-      );
-    }),
-  );
-
-  pendingAttachments.push(
-    attach(bus, 'agentActionRejected', agentActionRejected.subject, 'notify-agent-action-rejected', async (payload) => {
-      nakIfRetryable(
-        await notify.create({
-          userId: payload.userId,
-          kind: 'agents.action.rejected',
-          titleKey: 'notify.agents.action.rejected.title',
-          bodyKey: 'notify.agents.action.rejected.body',
-          params: {
-            refusalCode: payload.refusalCode,
-            tool: payload.tool ?? '—',
-            task: payload.task ?? '—',
-            sessionId: payload.sessionId,
-            agentId: payload.agentId,
-          },
-          href: agentPage(payload.agentId),
-          severity: 'action',
-          sourceSubject: agentActionRejected.subject,
-          sourceIdempotencyKey: `${payload.sessionId}:${payload.sequence}`,
-        }),
-      );
-    }),
-  );
-
-  pendingAttachments.push(
-    attach(bus, 'agentActionCompleted', agentActionCompleted.subject, 'notify-agent-action-completed', async (payload) => {
-      if (!agentCompletedPolicy.kinds.includes(payload.kind)) return;
-
-      nakIfRetryable(
-        await notify.create({
-          userId: payload.userId,
-          kind: 'agents.action.completed',
-          titleKey: 'notify.agents.action.completed.title',
-          bodyKey: 'notify.agents.action.completed.body',
-          params: {
-            kind: payload.kind,
-            task: payload.task ?? '—',
-            tool: payload.tool ?? '—',
-            sessionId: payload.sessionId,
-            agentId: payload.agentId,
-            sequence: payload.sequence,
-          },
-          href: agentPage(payload.agentId),
-          severity: agentCompletedPolicy.severity,
-          sourceSubject: agentActionCompleted.subject,
-          sourceIdempotencyKey: `${payload.sessionId}:${payload.sequence}`,
-          outOfApp: false,
         }),
       );
     }),
@@ -739,93 +476,6 @@ export async function subscribeNotificationEvents(
           severity: guards ? 'action' : 'info',
           sourceSubject: moneyNotice.subject,
           sourceIdempotencyKey: noticeKey,
-        }),
-      );
-    }),
-  );
-
-  pendingAttachments.push(
-    attach(bus, 'agentUsageAlertCrossed', agentUsageAlertCrossed.subject, 'notify-agent-usage-alert', async (payload) => {
-      nakIfRetryable(
-        await notify.create({
-          userId: payload.userId,
-          kind: 'agents.usage_alert.crossed',
-          titleKey: 'notify.agents.usage_alert.crossed.title',
-          bodyKey: 'notify.agents.usage_alert.crossed.body',
-          params: { amount: payload.spent, alertAt: payload.alertAt, asset: payload.assetId, month: payload.month },
-          href: agentPage(payload.agentId),
-          severity: 'action',
-          sourceSubject: agentUsageAlertCrossed.subject,
-          sourceIdempotencyKey: payload.alertKey,
-          outOfApp: payload.email,
-          ...(payload.email ? { askedChannels: ['email' as const], onlyAsked: true } : {}),
-        }),
-      );
-    }),
-  );
-
-  pendingAttachments.push(
-    attach(bus, 'agentAlertFired', agentAlertFired.subject, 'notify-agent-alert-fired', async (payload) => {
-      const percent = payload.measure !== 'cost';
-      nakIfRetryable(
-        await notify.create({
-          userId: payload.userId,
-          kind: 'agents.alert.fired',
-          titleKey: 'notify.agents.alert.fired.title',
-          bodyKey: 'notify.agents.alert.fired.body',
-          params: {
-            rule: payload.ruleName,
-            measure: ALERT_MEASURE_WORDS[payload.measure],
-            value: percent ? `${payload.value}%` : payload.value,
-            threshold: percent ? `${payload.threshold}%` : payload.threshold,
-            from: payload.windowStart,
-            to: payload.windowEnd,
-          },
-          href: null,
-          severity: 'action',
-          sourceSubject: agentAlertFired.subject,
-          sourceIdempotencyKey: payload.alertKey,
-          outOfApp: true,
-        }),
-      );
-    }),
-  );
-
-  pendingAttachments.push(
-    attach(bus, 'agentApprovalRequested', agentApprovalRequested.subject, 'notify-agent-approval-requested', async (payload) => {
-      nakIfRetryable(
-        await notify.create({
-          userId: payload.userId,
-          kind: 'agents.approval.requested',
-          titleKey: APPROVAL_REQUESTED_TITLE_KEYS[payload.tool] ?? 'notify.agents.approval.requested.title',
-          bodyKey: 'notify.agents.approval.requested.body',
-          params: { tool: payload.tool, requestId: payload.requestId, agentId: payload.agentId, expiresAt: payload.expiresAt },
-          href: agentPage(payload.agentId),
-          severity: 'action',
-          sourceSubject: agentApprovalRequested.subject,
-          sourceIdempotencyKey: payload.requestId,
-          outOfApp: true,
-        }),
-      );
-    }),
-  );
-
-  pendingAttachments.push(
-    attach(bus, 'agentRunCompleted', agentRunCompleted.subject, 'notify-agent-run-completed', async (payload) => {
-      const asked = payload.notice === 'inapp' ? null : payload.notice;
-      nakIfRetryable(
-        await notify.create({
-          userId: payload.userId,
-          kind: 'agents.run.completed',
-          titleKey: 'notify.agents.run.completed.title',
-          bodyKey: 'notify.agents.run.completed.body',
-          params: { runId: payload.runId, agentId: payload.agentId, finishedAt: payload.finishedAt },
-          href: agentPage(payload.agentId),
-          severity: 'info',
-          sourceSubject: agentRunCompleted.subject,
-          sourceIdempotencyKey: payload.runId,
-          outOfApp: asked !== null,
-          ...(asked ? { askedChannels: [asked], onlyAsked: true } : {}),
         }),
       );
     }),
