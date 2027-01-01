@@ -1,1 +1,1 @@
-print((await sq(page, 600)));
+await page.goto('https://record.local-test.invalid/#7a3b5eb9-6e02-45db-9acf-6697ae412ab5'); await page.reload(); await kit.wait(3000); print(await sq(page, 350)); print(await kit.pressable(page));
