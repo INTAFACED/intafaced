@@ -1,4 +1,5 @@
-await page.keyboard.press('Escape');
-await page.getByText(/Buy ETH spread/).first().click(); await t.draws(60);
-await t.snap('s7-spread-open');
-return [JSON.stringify(await kit.pressable(page)).slice(0,1200)]
+await page.getByRole('button',{name:'Close'}).first().click(); await t.go('/money').catch(()=>{}); await t.go('/'); await t.draws(30);
+await page.getByRole('button',{name:'Open the desk'}).or(page.getByRole('button',{name:/^Desk$/})).first().click(); await t.draws(60); await page.waitForTimeout(3000);
+await page.getByRole('tab',{name:/Open orders/}).or(page.getByRole('button',{name:/Open orders/})).first().click(); await t.draws(40);
+await t.snap('s8-desk-orders');
+return [await page.locator('tr').allInnerTexts(), await page.getByRole('button',{name:/Pause|Stop spread|Resume/}).evaluateAll(b=>b.map(x=>x.getAttribute('aria-label')||x.textContent))]
