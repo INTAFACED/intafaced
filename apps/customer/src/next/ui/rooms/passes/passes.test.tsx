@@ -181,7 +181,7 @@ it('says that money comes only until it lands, asks what there is then, and neve
         say: (next: T) => act(async () => ((now = next), hear.forEach((f) => f()))),
       };
     },
-    has = (most: string, at = Date.now()) => ({ is: 'known' as const, value: partial<PayNow>({ most, off: null, links: false }), at }),
+    has = (most: string) => ({ is: 'known' as const, value: partial<PayNow>({ most, off: null, links: false }), at: 0 }),
     move = (more: Partial<Move>) => ({
       is: 'known' as const,
       value: [partial<Move>({ id: 'm', asset: 'USDC', state: 'moving', arrives: '89', endedAt: null, ...more })].map(
@@ -189,7 +189,7 @@ it('says that money comes only until it lands, asks what there is then, and neve
       ),
       at: 0,
     }),
-    now = told(has('0', Date.now() - 5_000)),
+    now = told(has('0')),
     moves = told(move({})),
     reread = vi.fn<() => void>(),
     page = await draw(
@@ -201,17 +201,21 @@ it('says that money comes only until it lands, asks what there is then, and neve
         money: partial<NonNullable<Plug['money']>>({ moves, ways: still({ is: 'loading' }) }),
       },
     );
-  await page.price('25');
+  await page.price('100');
   expect(page.text()).toContain('$89.00 is on its way from trading.');
-  expect(reread).not.toHaveBeenCalled();
   await moves.say(move({ landed: true }));
   expect(reread).toHaveBeenCalledOnce();
   // What there is was read before it landed: until that is known, it isn't offered a second time.
   expect(page.text()).toContain('is on its way');
-  await now.say(has('10', Date.now() + 1));
+  await now.say(has('89'));
+  expect(page.text()).toContain('Your wallet is $11.00 short.');
   expect(page.text()).not.toContain('is on its way');
-  expect(page.text()).toContain('Your wallet is $15.00 short.');
-  await now.say(has('89', Date.now() + 2));
-  expect(page.text()).toContain('$89.00 now, $64.00 after');
+  // The next one: the wallet shows it before Money's own reading or any list does.
+  await moves.say(move({ id: 'n', arrives: '11' }));
+  expect(page.text()).toContain('$11.00 is on its way from trading.');
+  await now.say(has('99.5'));
+  expect(page.text()).toContain('$11.00 is on its way from trading.');
+  await now.say(has('100'));
+  expect(page.text()).toContain('$100.00 now, $0.00 after');
   await page.end();
 });

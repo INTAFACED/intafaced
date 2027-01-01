@@ -11462,7 +11462,9 @@ ui/pay/acts.ts
   =all → add#0:lack | add#1:fee
   =before → open
   =elsewhere → pay.elsewhere
-  =most → most ×2
+  =has → had | sub#0:most | sub#1:had | arrives
+  =isBehind → arrives
+  =most → most ×3
   =theirs → from | to
   =there → noBetter#0:of
   =unsure → result
@@ -15154,7 +15156,7 @@ ui/night/missing.tsx → 0 | 5
 ui/night/picture.tsx → 0 | 2
 ui/night/rows.tsx → 0 | 6
 ui/night/verdict.tsx → 2 | 4
-ui/pay/acts.ts → 6 | 11
+ui/pay/acts.ts → 8 | 11
 ui/pay/all-between.ts → 1 | 0
 ui/pay/between.tsx → 1 | 2
 ui/pay/brought.ts → 1 | 4

@@ -1,7 +1,5 @@
 /** What the review of a payment says and does, and what can be done about one that is under way: once, for the phone and for the Mac. */
 import { noBetter, noLess } from '../../base/cents.ts';
-import { NOT_YET } from '../../base/known.ts';
-import { useLive } from '../../base/use-live.ts';
 import { useEffect, useRef, useState } from 'react';
 import { add, cmp, sub } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
@@ -42,35 +40,49 @@ export const SOURCES = [
 const nameOfSource = (m: Move): string => (m.from.where === 'spending' ? 'Spending' : 'trading');
 /** It never takes longer than this to read the wallet again. Nobody hears after that that money comes which is there. */
 const READS_MS = 15_000;
-const landedAt = (m: Move): number | null => (m.state === 'arrived' ? (m.endedAt ?? 0) : null);
+/** A transfer that somebody saw coming: what there was to pay with then, and when Money had it in its place. */
+interface Seen {
+  readonly id: string;
+  readonly had: Dec | null;
+  readonly goneAt: number | null;
+  readonly over?: true;
+}
 /**
- * Dollars that left one of them for the wallet and aren't in it yet, as Money counts them: what the wallet shows isn't on its way, whatever its list says. What
- * can be paid with is another reading. It is asked for at once when they land, and until it has come they count as coming, so nobody brings them twice.
+ * Dollars that left one of them for the wallet and aren't in it yet. What there is to pay with is a reading apart from Money's, and either can be first: once it
+ * has risen by them they are there, whatever a list says. Where Money has them in their place it is asked for at once, and until it has come they count as
+ * coming, so nobody brings them twice.
  */
 export function useComing(): Move | undefined {
   const { money, pay } = usePlug(),
-    now = useLive(pay?.now ?? NOT_YET),
+    most = useKnown(pay?.now)?.most ?? null,
     moves = useKnown(money?.moves),
-    [last, follow] = useState<{ readonly id: string; readonly goneAt: number | null } | null>(null),
-    readAt = 'value' in now ? now.at : 0,
-    isOut = (m: Move): boolean => m.state === 'asking' || (m.state === 'moving' && !m.landed),
+    [last, follow] = useState<Seen | null>(null),
     theirs = moves?.filter((m) => m.asset === 'USDC' && SOURCES.some(([from]) => m.from.where === from) && m.to.where === 'wallet'),
-    coming = theirs?.find(isOut),
-    /** Its own list says when it arrived; where that is behind, or this page saw it, it is the moment it was gone. */
-    isAhead = (m: Move): boolean => {
-      const at = last?.id === m.id ? (last.goneAt ?? Date.now()) : landedAt(m);
-      return at !== null && (m.landed || m.state === 'arrived') && readAt < at && Date.now() - at < READS_MS;
+    out = theirs?.find((m) => m.state === 'asking' || (m.state === 'moving' && !m.landed)),
+    has = (m: Move): boolean =>
+      most !== null && last?.id === m.id && last.had !== null && cmp(sub(most, last.had), m.arrives ?? '0.01') >= 0,
+    isBehind = (m: Move): boolean => {
+      if ((m.state !== 'arrived' && !m.landed) || has(m)) return false;
+      if (last?.id === m.id) return !last.over;
+      // It landed before anybody looked here.
+      return Date.now() - (m.endedAt ?? 0) < READS_MS && (most === null || cmp(most, m.arrives ?? '0.01') < 0);
     },
-    id = coming?.id,
+    id = out?.id,
     isRead = !!moves;
   useEffect(() => {
-    if (id) follow((was) => (was?.id === id && was.goneAt === null ? was : { id, goneAt: null }));
+    if (id) follow((was) => (was?.id === id && was.goneAt === null && was.had !== null ? was : { id, had: most, goneAt: null }));
     else if (isRead && last?.goneAt === null) {
       follow({ ...last, goneAt: Date.now() });
       pay?.reread();
     }
-  }, [id, isRead, last, pay]);
-  return coming ?? theirs?.find(isAhead);
+  }, [id, isRead, last, most, pay]);
+  const goneAt = last?.over ? null : (last?.goneAt ?? null);
+  useEffect(() => {
+    if (goneAt === null) return undefined;
+    const timer = setTimeout(() => follow((was) => was && { ...was, over: true }), goneAt + READS_MS - Date.now());
+    return () => clearTimeout(timer);
+  }, [goneAt]);
+  return out && !has(out) ? out : theirs?.find(isBehind);
 }
 export const comes = (m: Move, { say, money }: Speech = ENGLISH): string => {
   const place = nameOfSource(m);
