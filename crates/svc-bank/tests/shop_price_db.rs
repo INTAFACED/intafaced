@@ -123,7 +123,7 @@ fn who_trades_pays_nothing_to_us_on_the_first_300_dollars_of_a_month() {
     let Some((k, says)) = with_trades(&bank, Some(true)) else {
         return;
     };
-    let code = code_of(&k, "Simulated Kopi Satu");
+    let code = code_of(&k, "Kopi Satu");
     let shop = scan(&k, HOLDER, &code);
     let whole = Some("30000".to_owned());
     assert_eq!(price(&k, &shop, "45000"), ("243".into(), "0".into(), whole));
