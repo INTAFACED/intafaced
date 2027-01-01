@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:'Allow stops'}).click();
-await page.waitForTimeout(4000);
-await t.snap('allow-stops');
-return (await page.getByRole('dialog').last().innerText({timeout:5000}).catch(()=>'no dialog')) + '\n---\n' + (await page.getByRole('form',{name:'Order for BTC-PERP'}).innerText().catch(()=>'noform'));
+await page.getByRole('button',{name:/^Review · stop entry buy/}).click();
+await t.draws(60);
+await t.snap('stopentry-review');
+const d = page.getByRole('dialog').last();
+return await d.innerText({timeout:5000}).catch(async()=>(await page.locator('body').innerText()).slice(-2500));
