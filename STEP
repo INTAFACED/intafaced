@@ -1,3 +1,5 @@
 const o = globalThis.buyer, p = o.page;
-await p.getByRole('button', { name: 'Pay with your INTAFACED account' }).click(); await kit.wait(6000); await o.snap('pay-2');
-print(p.url()); print(await kit.pressable(p)); print((await p.locator('body').innerText()).slice(0, 900));
+const hold = p.getByRole('button', { name: 'Hold to join' });
+const b = await hold.boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await kit.wait(2500); await p.mouse.up();
+await kit.wait(9000); await o.snap('pay-3');
+print(p.url()); print(await kit.pressable(p)); print((await p.locator('body').innerText()).slice(0, 1100));
