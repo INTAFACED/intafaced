@@ -1,8 +1,12 @@
 const ph = await open('phone');
 let p = ph.page.context().pages().filter(x=>x!==ph.page && !x.isClosed()).pop();
-const cdp = await p.context().newCDPSession(p); await cdp.send('WebAuthn.enable');
 const d = p.locator('[role=dialog]').last();
-const h = d.getByRole('button',{name:'Hold to protect'}); await h.scrollIntoViewIfNeeded(); const b = await h.boundingBox();
-await p.mouse.move(b.x+b.width/2,b.y+b.height/2); await p.mouse.down(); await p.waitForTimeout(2600); await p.mouse.up(); await p.waitForTimeout(45000);
-await p.screenshot({path:'/tmp/w15/pics/phone-protected.png', animations:'disabled'}).catch(()=>{});
-return (await p.locator('[role=dialog]').last().innerText().catch(()=>'-')).slice(0,1500)+'\nBUTTONS '+(await p.locator('[role=dialog]').last().getByRole('button').allInnerTexts()).join(' | ').slice(0,300)+'\nINPUTS '+JSON.stringify(await p.locator('input:visible').evaluateAll(els=>els.map(e=>[e.getAttribute('aria-label'),e.value])));
+await d.getByRole('button',{name:'Deposit'}).first().click(); await p.waitForTimeout(3000);
+const amt = p.locator('[role=dialog]').last().locator('input:visible').first();
+await amt.fill('200'); await p.waitForTimeout(1000);
+await p.locator('[role=dialog]').last().getByRole('button',{name:/Review|Deposit|Continue/}).last().click(); await p.waitForTimeout(4000);
+const h = p.locator('[role=dialog]').last().getByRole('button',{name:/^Hold/});
+if (await h.count()) { await h.scrollIntoViewIfNeeded(); const b = await h.boundingBox(); await p.mouse.move(b.x+b.width/2,b.y+b.height/2); await p.mouse.down(); await p.waitForTimeout(2600); await p.mouse.up(); }
+await p.waitForTimeout(40000);
+await p.screenshot({path:'/tmp/w15/pics/phone-deposited.png', animations:'disabled'}).catch(()=>{});
+return (await p.locator('[role=dialog]').last().innerText().catch(()=>'-')).slice(0,900);
