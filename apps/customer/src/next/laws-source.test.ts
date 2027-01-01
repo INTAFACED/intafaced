@@ -2468,12 +2468,13 @@ live/orders/as-it-stands.ts
   =rests → value
   =value → value
 live/orders/aside.ts
-  .equity → equity
+  .equity → equity ×2
   .free → free
   .price → price
   .sent → amount
   =closes → add#0:sum | size
   =counts → part ×2
+  =free → free | withdrawable
   =here → trigger
   =inFull → price
   =liesApart → whole

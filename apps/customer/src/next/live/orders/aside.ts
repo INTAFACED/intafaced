@@ -49,7 +49,7 @@ export function behindMarket(now: VenueAccountSummary, symbol: string): Money {
 
 /** The account's own figures, with what is open and what waits in it. */
 export interface Held {
-  readonly summary: Pick<Money, 'asset' | 'equity' | 'free' | 'usedMargin' | 'heldAt' | 'whole' | 'part'> | null;
+  readonly summary: Pick<Money, 'asset' | 'equity' | 'free' | 'withdrawable' | 'usedMargin' | 'heldAt' | 'whole' | 'part'> | null;
   readonly orders: readonly VenueOrder[];
   readonly positions: readonly VenuePosition[];
   readonly status: { readonly venue: Pick<VenueUp['venue'], 'practice'> };
@@ -282,7 +282,11 @@ export function setAside(held: Held): string | null {
  * orders need, for it goes on holding what an order was placed with after the market's highest leverage was lowered.
  */
 export function asideShown(held: Held): string | null {
-  const [all, most] = [dec(setAside(held)), held.summary && mostAside(held.summary, dec(held.summary.usedMargin), held)];
+  const { summary } = held;
+  if (!summary) return setAside(held);
+  // Where it doesn't say what an order may use, it still says what may leave, of its own list. All the rest is held.
+  const free = summary.free ?? (summary.part ? null : summary.withdrawable);
+  const [all, most] = [dec(setAside(held)), mostAside({ equity: summary.equity, free }, dec(summary.usedMargin), held)];
   return all === null ? null : str(most !== null && all > most ? most : all);
 }
 

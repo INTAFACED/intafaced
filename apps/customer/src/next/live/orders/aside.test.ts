@@ -386,6 +386,14 @@ describe('what orders ask for is never more than the exchange holds', () => {
     expect(asideShown(held('3000', '1200', [small, rests('3', '40')]))).toBe('1800');
     expect(asideShown(held('3000', '0', [], '3500'))).toBe('3500');
   });
+  it('and where it doesn’t say what an order may use, what may leave is not held', () => {
+    const sums = held('3000', '1400', [
+      { ...small, symbol: 'xyz:GOLD-PERP' },
+      { ...rests('3', '40'), symbol: 'xyz:GOLD-PERP' },
+    ]);
+    const unsaid = (more: object): Held => ({ ...sums, summary: { ...sums.summary!, free: null, withdrawable: '1400', ...more } });
+    expect([asideShown(unsaid({})), asideShown(unsaid({ part: 'xyz' }))]).toEqual(['1600', '1800']);
+  });
 });
 
 describe('what the exchange doesn’t say is never said as a sum', () => {
