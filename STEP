@@ -1,3 +1,2 @@
-await page.goto(new URL('/money/activity', page.url()).href); await page.setViewportSize({width:1710,height:980}); await page.waitForTimeout(6000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,1300)); await t.snap('activity');
-await page.setViewportSize({width:5120,height:1440}); await page.waitForTimeout(1500); await t.snap('uw-activity'); await page.setViewportSize({width:1710,height:980});
+const r = await t.long('ETH', 500, { send:false }).catch(e=>String(e)); print('laptop', r);
+const both = await t.both('/trade/ETH').catch(e=>String(e)); print(typeof both==='string'?both:Object.keys(both??{}));
