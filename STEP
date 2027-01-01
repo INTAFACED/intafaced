@@ -3,5 +3,5 @@ const body=async(a=0,b=1000)=>(await kit.squash(page.locator('body'))).slice(a,b
 const tail=async(n=900)=>(await body(0,60000)).slice(-n);
 const press=async(n=1200)=>String(await kit.pressable(page)).slice(0,n);
 const hold=async(n)=>{const b=page.getByRole('button',{name:n}).last(); await b.scrollIntoViewIfNeeded(); const r=await b.boundingBox(); await page.mouse.move(r.x+r.width/2,r.y+r.height/2); await page.mouse.down(); await kit.wait(2200); await page.mouse.up();};
-const t0=Date.now(), el=()=>((Date.now()-t0)/1000).toFixed(1)+'s';
-await hold(/Hold to protect/); let last=''; for(let i=0;i<22;i++){ const s=(await tail(700)); if(s.slice(0,200)!==last){print(el(), s.slice(0,420)); last=s.slice(0,200);} if(/Send in|Put in|Deposit|protected now/i.test(s)&&i>2) break; await kit.wait(1500);} print('PRESS', await press(900)); await t.snap('p-protected-made');
+await page.getByRole('button',{name:'Deposit'}).click(); await kit.wait(1500); print('DEPOSIT', await tail(900)); print('PRESS', await press(700)); await t.snap('p-deposit');
+const box=page.getByRole('textbox').last(); await box.fill('50'); await kit.wait(700); print('PRESS', await press(700)); await t.snap('p-deposit-50');
