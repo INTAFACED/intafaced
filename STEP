@@ -1,64 +1,17 @@
-t = await home('phone');
-const page2 = t.page;
-const origin = new URL(page2.url()).origin;
-
-globalThis.mix = { mode: 'ok', writes: 0 };
-const rows = () => {
-  const now = new Date().toISOString(), end = new Date(Date.now() + 1800000).toISOString();
-  const r = (id, side, amount, filled, extra = {}) => ({ venueOrderId: id, symbol: 'BTC-PERP', side, amount, filled, reduceOnly: false, startedAt: now, endsAt: end, startsAt: null, ...extra });
-  return [
-    r('11', 'sell', '0.015', '0.005'),
-    r('12', 'sell', '0.123456789', '0.023456781', { reduceOnly: true }),
-    r('13', 'buy', '0.003', '0', { startedAt: null, endsAt: null, startsAt: { above: false, price: '45000' } }),
-    r('14', 'sell', '0.004', null),
-    r('15', 'sell', '0.002', '0.002'),
-  ];
-};
-await page2.exposeFunction('mixRows', () => ({ mode: globalThis.mix.mode, rows: rows() }));
-await page2.addInitScript(() => {
-  const read = window.fetch.bind(window);
-  window.fetch = async (input, init) => {
-    const response = await read(input, init);
-    if ((!response.ok && response.status !== 422) || (init?.method ?? input.method ?? 'GET') !== 'GET') return response;
-    const url = new URL(response.url);
-    if (url.origin !== location.origin) return response;
-    const batch = url.pathname === '/api/v1/together';
-    const paths = batch ? url.searchParams.getAll('ask').map((x) => x.split('?')[0]) : [url.pathname];
-    if (!paths.some((x) => /^\/api\/v1\/venue\/(status|orders\/over-time)$/.test(x))) return response;
-    const json = await response.clone().json();
-    for (const [i, path] of paths.entries()) {
-      const body = batch ? json.answers[i]?.body : json;
-      if (path === '/api/v1/venue/status' && body?.venue && body.test && body.venue.proofLevel === 'simulator') body.venue.practice = undefined;
-      if (path === '/api/v1/venue/orders/over-time') {
-        const { mode, rows } = await window.mixRows();
-        const venueId = body?.refusal?.venueId ?? body?.venueId ?? 'unknown';
-        const reply = mode === 'fail' ? { error: 'unavailable' } : { venueId, value: rows, asOf: new Date().toISOString() };
-        if (!batch) return Response.json(reply, { status: mode === 'fail' ? 503 : 200 });
-        json.answers[i] = { status: mode === 'fail' ? 503 : 200, body: reply };
-      }
-    }
-    return Response.json(json, { status: response.status, headers: response.headers });
-  };
-});
-await page2.goto(origin + '/home');
-await page2.waitForTimeout(7000);
-await t.snap('p-home');
-const text = () => page2.locator('body').innerText();
+t = await open('phone');
+const p = t.page;
+const origin = new URL(p.url()).origin;
 const out = {};
-out.home = (await text()).split('\n').filter(l => /TWAP|spread|filled|left|Upcoming|of \d/i.test(l)).slice(0, 30);
-const more = page2.getByText(/TWAP|spread ·/).filter({ visible: true }).last();
-await more.scrollIntoViewIfNeeded().catch(() => {});
-await page2.waitForTimeout(800);
-await t.snap('p-home-list');
-const ask = async (q, name) => {
-  const input = page2.getByRole('combobox').filter({ visible: true }).last();
-  await input.click(); await input.fill(q);
-  await page2.waitForTimeout(2500);
-  await t.snap(name);
-  const a = await page2.locator('.found, .inkbody').filter({ visible: true }).last().innerText();
-  await page2.goto(origin + '/home'); await page2.waitForTimeout(5000);
-  return a.slice(0, 900);
-};
-out.mine = await ask('my orders', 'p-orders');
-out.open = await ask('what do i have open', 'p-open');
+const dialog = async (name) => { await p.waitForTimeout(3000); const a = (await p.getByRole('dialog').count()) ? await p.getByRole('dialog').last().innerText() : 'no dialog'; await t.snap(name); return a.slice(0, 1600); };
+const button = (name) => p.getByRole('button', { name, exact: true }).filter({ visible: true }).last();
+const coin = async () => { await p.goto(origin + '/coin/BTC'); await p.waitForTimeout(7000); };
+await coin(); await t.snap('p-coin');
+await button('Set stop loss').click(); await button('3%').click(); await button('Review').click();
+out.stop = await dialog('p-stop');
+await coin();
+await button('Close half').click();
+out.half = await dialog('p-half');
+await coin();
+await button('Close').click();
+out.close = await dialog('p-close');
 return out;
