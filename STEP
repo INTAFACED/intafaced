@@ -1,0 +1,4 @@
+await page.goto('https://app.local-test.invalid/trade/futures?layout=pro&place=positions').catch(e=>console.log(e.message))
+console.log(page.url(), page.viewportSize())
+await page.waitForTimeout(4000)
+await t.snap('l1-desk')
