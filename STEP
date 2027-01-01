@@ -1,5 +1,9 @@
 const p = await open('phone');
 p.page.setDefaultTimeout(6000);
-await p.snap('now');
+const cdp = await p.page.context().newCDPSession(p.page);
+await cdp.send('WebAuthn.enable');
+const o = { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true };
+await cdp.send('WebAuthn.addVirtualAuthenticator', { options: o }).then(() => print('second key holder'), (e) => print('key: ' + e.message.slice(0, 300)));
+await p.page.getByRole('button', { name: 'Create main key' }).tap();
+await kit.wait(6000);
 print(await kit.squash(p.page.getByRole('dialog').last()));
-print(JSON.stringify(await p.page.locator('input:visible').evaluateAll((a) => a.map((x) => [x.getAttribute('aria-label'), x.value]))));
