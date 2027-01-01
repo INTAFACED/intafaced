@@ -17,7 +17,7 @@ import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { did } from '../../base/command/did.ts';
 import { STOP_SAYS, losesAt, winsAt, endLabel, onLine, sinceAt } from '../../base/exits.ts';
 import { stopCap, stopNoun } from '../../base/stop-words.ts';
-import { aheadSays, asTheyStand, exitChange, endAhead, endAt, endMakes, splitStops, standsSays } from '../../base/held.ts';
+import { aheadSays, asTheyStand, exitChange, endAhead, endAt, endMakes, splitStops, standsAt } from '../../base/held.ts';
 import { LOSS_LEVERAGE } from '../../base/loss.ts';
 import { startsAt, stopFor } from '../../base/their-stop.ts';
 import { ALERT_SAVING, ALERT_SET, PRICE_ALERT, SAVE_ALERT, alertCondition, useWhileOpen } from '../../base/tell-here.ts';
@@ -1164,11 +1164,12 @@ function One({
     }),
     { trail } = follows;
   const manyTargets = useKnown(plug.manyTargets) === true;
-  const split = stops ? splitStops(p) : [],
+  const split = useKept([stops, p?.guards, p?.stop, p?.size, p?.read], () => (stops ? splitStops(p) : [])),
     /** They don't follow alike either, so the field names none of them until somebody sets one for all. */
     apart = split.length > 0 && !p?.stop?.trail;
   const from = at ?? (apart ? '' : p?.[what]?.trigger) ?? offer,
     [text, set] = useState<string | null>(null),
+    [field, anew] = useState(0),
     value = trail ? trail.away : (text ?? from),
     standing = useMemo(
       () => (stops || p?.coin ? undefined : standingFields(standingAims(p?.size ?? '0', p?.guards))),
@@ -1188,7 +1189,10 @@ function One({
     /** One of those that stand follows the price, so neither way says how they stand. */ mixed = stays && split.some((g) => g.trail),
     way = (to: 'price' | 'follows'): void => {
       follows.follow(to === 'follows');
-      if (mixed && to === 'price') set(split[0]!.trigger);
+      if (!mixed || to !== 'price') return;
+      set(split[0]!.trigger);
+      // A field that was just emptied would go on showing nothing.
+      anew((n) => n + 1);
     };
   const was = exitChange(p, what, price),
     { now, part } = was,
@@ -1328,7 +1332,7 @@ function One({
         <TargetList targets={targets} parts={v?.targets} on={{ standing }} />
       ) : (
         <Big
-          key={trail ? 'follows' : 'price'}
+          key={trail ? 'follows' : `price${field}`}
           label={trail ? trailLabel(p.side) : endLabel(what, up, !p.coin)}
           {...(trail?.by === 'percent' ? { unit: '%' } : { dollars: true })}
           value={value}
@@ -1365,7 +1369,7 @@ function One({
         />
       )}
       {split.map((g) => (
-        <Tell key={g.orderId} name={standsSays(g, changed, (x) => priced(m, x))}>
+        <Tell key={g.orderId} name={`${changed ? 'Until now' : 'Stop loss at'} ${standsAt(g, (x) => priced(m, x))}`}>
           {many(g.covers)} {a?.symbol ?? id}
         </Tell>
       ))}

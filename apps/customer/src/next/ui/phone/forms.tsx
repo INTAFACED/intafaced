@@ -53,7 +53,7 @@ import { atItsEnd } from '../../base/at-price.ts';
 import { abs, add, cmp, div, isDec, plain as decimalText, min, mul, neg, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { aheadAt, atStop, losesAt, reviewStop, winsAt, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
-import { aheadSays, asTheyStand, exitChange, endAhead, endAt, endMakes, splitStops, standsSays } from '../../base/held.ts';
+import { aheadSays, asTheyStand, exitChange, endAhead, endAt, endMakes, splitStops, standsAt } from '../../base/held.ts';
 import { FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { ALERT_SAVING, ALERT_SET, PRICE_ALERT, SAVE_ALERT, alertCondition, useWhileOpen } from '../../base/tell-here.ts';
@@ -1700,7 +1700,7 @@ export function ExitForm({
       pulled: first,
     }),
     { trail } = follows;
-  const split = stops ? splitStops(p) : [],
+  const split = useKept([stops, p?.guards, p?.stop, p?.size, p?.read], () => (stops ? splitStops(p) : [])),
     /** They don't follow alike either, so the field names none of them until somebody sets one for all. */
     apart = split.length > 0 && !p?.stop?.trail;
   const [text, set] = useState<string | null>(null),
@@ -1783,7 +1783,7 @@ export function ExitForm({
           : [],
       ),
     ];
-  }, [all, targets.fields, standing, price, what, market, changed, now, p?.coin, p?.side, stays, p?.guards]);
+  }, [all, targets.fields, standing, price, what, market, changed, now, p?.coin, p?.side, stays, split]);
   if (!p)
     return m?.kind === 'spot' ? (
       <div className="sh-body">
@@ -1903,6 +1903,11 @@ export function ExitForm({
           </Finger>
         </div>
         <div className="facts">
+          {split.map((g) => (
+            <Fact key={g.orderId} name={`${changed ? 'Until now' : 'Stop loss at'} ${standsAt(g, (x) => priced(m, x))}`}>
+              {many(g.covers)} {a?.symbol ?? id}
+            </Fact>
+          ))}
           {trail && changed && price ? <Fact name="It begins at">{priced(m, price)}</Fact> : null}
           {trail ? <Fact name="It follows">{trailBehind(trail, p.side, (x) => priced(m, x))}</Fact> : null}
           {/* One that can't be set makes nothing: why stands below, and at the button. */}
@@ -1918,11 +1923,6 @@ export function ExitForm({
           ) : null}
           {p.coin && v?.arrives ? <Fact name="You get about, after fees">{cash(v.arrives.amount)}</Fact> : null}
           {stays ? null : <Fact name={`From the ${p.coin ? '' : 'mark '}price now`}>{far(price, mark)}</Fact>}
-          {split.map((g) => (
-            <Fact key={g.orderId} name={standsSays(g, changed, (x) => priced(m, x))}>
-              {many(g.covers)} {a?.symbol ?? id}
-            </Fact>
-          ))}
           {now && trail && !changed && !split.length ? <Fact name="It stands at">{priced(m, now)}</Fact> : null}
           {now && !split.length && !(trail && !changed) ? (
             <Fact

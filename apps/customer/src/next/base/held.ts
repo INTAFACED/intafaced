@@ -90,9 +90,9 @@ export function splitStops(p: Held | null): readonly Guard[] {
 }
 /** What a page asks the engine about while nobody has changed them: what they lose together, each where it stands. */
 export const asTheyStand = (market: MarketId): Draft => ({ do: 'protect', market, stop: 'keep', target: 'keep' });
-/** One of them on its row. `until`: a new one takes their place. */
-export const standsSays = (g: Guard, until: boolean, price: (x: Dec) => string): string =>
-  `${until ? 'Until now' : 'Stop loss at'} ${price(g.trigger)}${g.trail ? `, follows by ${trailShown(g.trail, price)}` : ''}`;
+/** Where one of them stands, on its row: "161.70, follows by 2%". */
+export const standsAt = (g: Guard, price: (x: Dec) => string): string =>
+  `${price(g.trigger)}${g.trail ? `, follows by ${trailShown(g.trail, price)}` : ''}`;
 /** Only a confirmed partial stop, or one that our server holds, makes the same price a change. An older price may still prefill the input. */
 export function exitChange(p: Held | null, what: 'stop' | 'target', price: Dec | null) {
   const previous = p?.[what]?.trigger;

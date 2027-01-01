@@ -10309,6 +10309,7 @@ ui/glass/stage-deal.tsx
   of=<Sign → sign
 ui/glass/stage-forms.tsx
    size for each take profit.This # can’t be read as a price.# → plain#0:words
+  # ## Until now Stop loss at → covers
   # away → pct·1 ×2 | way | far
   # for one, or press on the → mark
   # from here → pct·1 | away
@@ -10320,7 +10321,7 @@ ui/glass/stage-forms.tsx
   .equity → equity ×2
   .exactAfterFree → after.free ×2 | after ×2
   .from → entry
-  .price → price
+  .price → trigger ×2 | price
   .room → room
   .sizeStep → sizeStep ×2
   .sized → size ×2
@@ -10329,6 +10330,7 @@ ui/glass/stage-forms.tsx
   .value → add#0:value | add#1:amount | value ×2
   .word → brings ×2
   .words → price
+  =apart → stop
   =aside → sub#0:after.marginUsed | sub#0:after | sub#1:before.marginUsed | sub#1:before
   =at → toStep·half-up | toStep#0:mul·half-up | mul#0:from | trigger | price
   =bills → value ×2
@@ -10355,6 +10357,7 @@ ui/glass/stage-forms.tsx
   =sale → money.sale
   =share → sub#0:div·half-up | div#0:price | div#1:mark
   =sizingPx → worst | price ×2
+  =split → stop | size
   =standing → size ×2
   =start → mul·half-up | mul#0:mark
   =stepped → toStep·half-up | toStep#0:p
@@ -10365,7 +10368,7 @@ ui/glass/stage-forms.tsx
   =then → after
   =usual → usual
   =value → away
-  =way → sub#0:div·half-up | div#0:p | div#1:from
+  =way → sub#0:div·half-up | div#0:p | div#1:from | trigger
   Begins at #, then → price
   Behind() → plain#0:words
   Exchange() → plain#0:words
@@ -10393,6 +10396,7 @@ ui/glass/stage-forms.tsx
   es#At all take profits, # makes#If it gets there, # makes# – → entry | past
   fired, and #. A new → many·8 | x
   more=<Head → size | leverage
+  name=# ## Until now Stop loss at → x
   name=<Line → k | price
   o stay within . Only your own money# times your own money# . → liq
   of # filled → size
@@ -11766,6 +11770,7 @@ ui/phone/finger.tsx
   translate(#px, → max·0
   translate3d(#px, → max·10
 ui/phone/forms.tsx
+  # ## Until now Stop loss at → covers
   # USDC → most ×2
   # away → pct·1 | far
   # fired# → many·8 | x
@@ -11782,6 +11787,7 @@ ui/phone/forms.tsx
   .equity → equity ×2
   .exactAfterFree → after.free ×2 | after ×2
   .from → entry
+  .price → trigger
   .room → room
   .shares → pct·1 | x
   .sizeStep → sizeStep ×2
@@ -11795,6 +11801,7 @@ ui/phone/forms.tsx
   =all → value
   =amount → cut#0:mul·floor | mul#0:have | mul#1:share ×2 | noBetter#0:mul·floor | mul#0:most
   =amountIs → noBetter#0:mul·floor | mul#0:most ×2 | mul#1:share ×2 | mul·floor
+  =apart → stop
   =automatic → value
   =away → toStep·half-up | toStep#0:mul·half-up | mul#0:mark
   =bills → value ×2
@@ -11823,6 +11830,7 @@ ui/phone/forms.tsx
   =safeSettingFeed → safeMoney ×2
   =sale → money.sale
   =sizingPx → worst | price ×2
+  =split → stop | size
   =standing → size ×2
   =stays → value
   =stop → stop
@@ -11840,7 +11848,7 @@ ui/phone/forms.tsx
   =value → away | trigger
   =wallet → money.sale
   =was → was
-  =way → from ×2 | to
+  =way → trigger | from ×2 | to
   =ways → to | most | from
   All it costs, fees included → cost
   Arrives → arrives ×2
@@ -11899,6 +11907,7 @@ ui/phone/forms.tsx
   means=Loss at the ## Size Worth → risk | size | value
   means=You pay You sell → gives
   means=You sell → many·8 | amount
+  name=# ## Until now Stop loss at → x
   never once# times# → price
   note=<GoBar → many·8 | have | most ×2
   of # → many·8 | size
