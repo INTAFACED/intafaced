@@ -9253,7 +9253,7 @@ ui/lab/parts.tsx
   className=<b → net | netPercent ×3
   className=<strong → netPercent
   className=<td → net
-  g tested. This is what will be tested. Is it what you meant? → says
+  Strategy rules Review strategy rules → says
   held → coinPercent
   key=<Ask → about
   of=<Lit → changed | says

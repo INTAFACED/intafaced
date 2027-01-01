@@ -227,7 +227,7 @@ export function Asks({ no, lab }: { no: LabNo; lab: Lab }): JSX.Element {
         <section className="lab-near">
           <h3>
             {no.offers.every((one) => one.kind === 'to_start')
-              ? 'Or begin with one of these'
+              ? 'Example strategies'
               : 'Or take one of these. None is exactly what you wrote.'}
           </h3>
           {no.offers.map((one) => {
@@ -253,7 +253,7 @@ export function Asks({ no, lab }: { no: LabNo; lab: Lab }): JSX.Element {
       {no.seen && lab.draft ? (
         <p>
           <button type="button" className="press quiet" disabled={lab.busy !== null} onClick={lab.unkept}>
-            Test these days without a final check
+            Backtest without a final check
           </button>
         </p>
       ) : null}
@@ -351,11 +351,11 @@ export function Loses({ lab, no, from }: { lab: Lab; no: LabNo; from?: string | 
       </p>
       <p className="picks">
         <button type="button" className="press quiet" disabled={lab.busy !== null} onClick={lab.anyway}>
-          Test it anyway
+          Run backtest anyway
         </button>
         {costsNothing ? (
           <button type="button" className="press quiet" disabled={lab.busy !== null} onClick={lab.shorter}>
-            Test only {daysWords(costsNothing.from, costsNothing.until)}
+            Backtest only {daysWords(costsNothing.from, costsNothing.until)}
           </button>
         ) : null}
       </p>
@@ -489,18 +489,15 @@ export function Longer({
       <p role="status">
         {reads ? (
           <>
-            <b>Looking up how long {name} has been traded.</b> That happens only once, and <Usual wait={wait} /> Nothing is tested yet. You
-            can look around the app meanwhile: your words wait here.
+            <b>Checking price history for {name}.</b> This <Usual wait={wait} /> The backtest hasn’t started.
           </>
         ) : wait.for === 'past' ? (
           <>
-            <b>Fetching the past prices of {name}.</b> That happens only once, and <Usual wait={wait} /> It depends on how long the coin has
-            traded and how many others wait too. You can look around the app meanwhile: the test goes on by itself, and its answer waits
-            here.
+            <b>Loading {name} price history.</b> This <Usual wait={wait} /> You can leave this page and return for the results.
           </>
         ) : (
           <>
-            <b>Testing stopped answering.</b> Your test is asked for again until it does. However often that takes, it counts as one try.
+            <b>Backtest delayed.</b> Retrying automatically. This counts as one run.
           </>
         )}
       </p>
@@ -526,21 +523,21 @@ export function Go({ lab, name }: { lab: Lab; name: string }): JSX.Element {
         onClick={() => lab.read()}
       >
         {lab.busy === 'read'
-          ? 'Reading it'
+          ? 'Reading strategy'
           : lab.isVisitor
             ? lab.text.trim()
-              ? 'Sign in to test it'
-              : 'Sign in to test an idea'
-            : 'Read it back to me'}
+              ? 'Sign in to backtest'
+              : 'Sign in to backtest a strategy'
+            : 'Review strategy'}
       </button>
       {lab.away && !lab.no ? (
         <span className="warn" role="status">
-          Testing wasn’t answering a moment ago. You can try it: what you type stays here either way.
+          Lab was unavailable. Try again. Your draft stays here.
         </span>
       ) : (
         <span>
           {!lab.text.trim() ? '' : lab.pine ? `On ${name}. ` : lab.isTaken ? `On ${name}, unless you name another coin. ` : ''}
-          Nothing is tested before you say yes. You can also paste Pine code from TradingView.
+          Review the rules before running a backtest. You can paste Pine Script from TradingView.
         </span>
       )}
     </footer>
@@ -603,7 +600,7 @@ export function Understood({ draft, lab, foot }: { draft: LabDraft; lab: Lab; fo
   return (
     <div className="lab-back">
       <section>
-        <h3 tabIndex={-1}>{lab.waits ? 'This is what is being tested.' : 'This is what will be tested. Is it what you meant?'}</h3>
+        <h3 tabIndex={-1}>{lab.waits ? 'Strategy rules' : 'Review strategy rules'}</h3>
         <ol>
           {draft.says.map((one) => (
             <li key={one}>
@@ -670,7 +667,7 @@ export function Understood({ draft, lab, foot }: { draft: LabDraft; lab: Lab; fo
             aria-busy={lab.busy === 'test'}
             onClick={() => lab.yes()}
           >
-            {lab.busy === 'test' ? 'Starting the test' : 'Yes, test this'}
+            {lab.busy === 'test' ? 'Starting backtest' : 'Run backtest'}
           </button>
           {foot}
         </footer>
@@ -775,7 +772,7 @@ export const Failed = ({ words, ours, lab }: { words: string; ours: boolean; lab
           aria-busy={lab.busy !== null}
           onClick={() => (lab.now?.kind === 'final' ? lab.final() : lab.again({}))}
         >
-          {lab.busy ? 'Starting the test' : 'Test it again'}
+          {lab.busy ? 'Starting backtest' : 'Run backtest again'}
         </button>
       ) : (
         <button type="button" className="press quiet" onClick={() => lab.fresh(lab.now?.words ?? lab.text, lab.now?.idea ?? null)}>
@@ -1063,7 +1060,7 @@ function Change({ lab, test }: { lab: Lab; test: LabTest }): JSX.Element {
         ))}
       </div>
       <button type="button" className="press" disabled={!ready} aria-busy={lab.busy === 'test'} onClick={go}>
-        {lab.busy === 'test' ? 'Testing' : 'Test again'}
+        {lab.busy === 'test' ? 'Starting backtest' : 'Run backtest again'}
       </button>
     </div>
   );

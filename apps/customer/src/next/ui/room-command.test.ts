@@ -465,13 +465,13 @@ it.each([false, true])('shares Lab and Stop what trades by itself under availabi
   });
   c.type('strategy');
   const labRow = c.read().rows[0];
-  expect(labRow).toMatchObject({ id: 'place:lab', title: 'Test an idea' });
+  expect(labRow).toMatchObject({ id: 'place:lab', title: 'Backtest an idea' });
   expect(lead(labRow)).toBeNull();
   c.run(labRow!);
   expect(visit.mock.calls.at(-1)?.[0]).toEqual({ room: 'lab' });
   expect(aloneAsked.read()).toBe(before);
 
-  // When lab isn't running, Test an idea disappears while Stop what trades by itself stays reachable.
+  // When lab isn't running, Backtest an idea disappears while Stop what trades by itself stays reachable.
   rooms = { is: 'known', value: [], at: 0 };
   c.open();
   c.type('strategy');

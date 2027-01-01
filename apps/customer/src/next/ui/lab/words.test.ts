@@ -1,4 +1,4 @@
-/** The words and figures of "Test an idea". */
+/** The words and figures of "Backtest an idea". */
 import { expect, it } from 'vitest';
 import { add, round, sub } from '../../base/dec.ts';
 import type { LabCheck, LabIdea, LabRates, LabResult, LabTest, LabVerdict } from '../../plug/lab.ts';
@@ -260,7 +260,7 @@ it('answers what somebody asks who trusts no test', () => {
   expect(ends('1024.49', '1025')).toBe('Begun 30 days later, the same $1,000 would have ended at $1,024, not $1,025');
   // A test of forty days shows no other start, and one from before the lab looked at days names none.
   expect(startWords({ ...r, starts: null }, { from, until: from + 41 * DAY })).toBe('Nobody can tell from only 41 days.');
-  expect(startWords({ ...r, starts: 'old' }, test)).toBe('This test was made before the lab looked at that. Test it again to see.');
+  expect(startWords({ ...r, starts: 'old' }, test)).toBe('This backtest predates the check. Run a new backtest.');
   expect(worstWords({ ...r, hurts: { ...r.hurts!, day: null } })).toMatch(/^From its highest point/);
   // Used, and it lost there.
   expect(newDaysWords(r, { ...kept, state: 'opened' }, { netPercent: '-2.4' })).toContain('it lost 2.4%');
