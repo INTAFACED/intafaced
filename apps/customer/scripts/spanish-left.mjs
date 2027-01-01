@@ -19,6 +19,16 @@ const MUTE =
 const TAKES_NO_TEXT =
   /^(querySelector(All)?|closest|matches|matchMedia|getItem|setItem|removeItem|addEventListener|removeEventListener|includes|startsWith|endsWith|indexOf|split|replace|replaceAll|test|exec|RegExp|Error|TypeError|URL|fetch|dispatchEvent|Event|CustomEvent|getAttribute|setAttribute|toggleAttribute|hasAttribute|getPropertyValue|setProperty|createElement|createElementNS|getContext|lazy|require|log|warn|error|has|load)$/;
 const TEXT = /\p{L}{2}/u;
+/** What Search looks for and nobody reads: the words that lead to a row, by the call and the place they have in it. */
+const LOOKED_FOR = {
+  'base/command/deeds.ts': { row: [0, 2], one: [0, 2], act: [0], namedOnce: [1] },
+  'base/command/rows.ts': { row: [1, 5], step: [1], add: [0, 1], namedOnce: [0, 1], namesOf: [1], extra: [1], hurts: [0], searchAll: [1] },
+  'base/command/markets.ts': { namesOf: [0, 1] },
+};
+const SEARCH = /^(base\/command\/|ui\/room-command|live\/say\/)/;
+/** An answer to a German question is German in every language of the app. */
+const GERMAN =
+  /[äöüß]|(?:^|[\s“])(?:Du|Dein\w*|deine?\w*|Dieses|Das|Dafür|Der|Ein Teil|Es sind|Diese|Die letzte|was von selbst|und|ist|sind|im Ersparten|als Dollar|bei deinen|eines davon|davon|weniger als|diese Woche|letzte Woche|Trades? zeigen|zeigen|schließen|Nein|Ja|Handlungsbedarf|Auf den|Bei|In den letzten|Jeder|Melde|Anmelden|Zwangs\w*|Haltekosten|Auftr|Limitauftr)(?=[\s:,{.]|$)/;
 const isNode = (it) => typeof it?.type === 'string';
 const nameOf = (it) =>
   !it
@@ -94,6 +104,7 @@ export function textsOf(code, file) {
   const take = (all, it, drawn = false) => {
     for (const one of new Set(all)) {
       const text = one.replace(/\s+/g, ' ').trim();
+      if (SEARCH.test(file) && (GERMAN.test(text) || /\(\?[:!<=]|\w\|\w/.test(text))) continue;
       if (TEXT.test(text.replace(/\{\w*\}/g, '')) && (drawn || looksLikeText(text))) found.push({ text, line: line(it), drawn });
     }
   };
@@ -135,12 +146,17 @@ export function textsOf(code, file) {
       take(ways(it), it);
       return inner(it);
     }
+    // Signs to look for, and no text.
+    if (it.type === 'TaggedTemplateExpression' && nameOf(it.tag) === 'raw') return;
     if (it.type === 'CallExpression' || it.type === 'NewExpression') {
-      if (TAKES_NO_TEXT.test(nameOf(it.callee))) return walk(it.callee);
+      if (TAKES_NO_TEXT.test(nameOf(it.callee))) return isStringy(it.callee.object) ? undefined : walk(it.callee);
+      const mute = LOOKED_FOR[file]?.[nameOf(it.callee)];
+      if (mute) return it.arguments.forEach((one, i) => (mute.includes(i) ? undefined : walk(one)));
     }
     if (it.type === 'BinaryExpression' && /^[=!<>]/.test(it.operator)) return;
     if (it.type === 'SwitchCase') return it.consequent.forEach((c) => walk(c));
-    if (it.type === 'Property') return walk(it.value);
+    if (it.type === 'Property')
+      return SEARCH.test(file) && /^(also|words?Of|text|line|next|asked)$/.test(nameOf(it.key)) ? undefined : walk(it.value);
     for (const field in it) {
       if (
         field === 'type' ||

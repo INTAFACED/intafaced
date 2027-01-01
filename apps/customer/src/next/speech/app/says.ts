@@ -261,6 +261,11 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
       const label = whole(text.slice(0, -1));
       if (label) return `${label}:`;
     }
+    // An answer is put together from sentences that are kept without their full stop.
+    if (/[^.]\.$/.test(text)) {
+      const sentence = whole(text.slice(0, -1));
+      if (sentence) return /[.?!]$/.test(sentence) ? sentence : `${sentence}.`;
+    }
     return null;
   };
   /** "Opening" is a word of ours and Late Opening is a shop: its name is taken out of the sentence first, and put back as it was typed. */
