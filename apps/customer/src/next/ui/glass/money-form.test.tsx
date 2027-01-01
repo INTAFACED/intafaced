@@ -395,7 +395,15 @@ test('whoever presses Withdraw finds both ways out, and to an address it leaves 
     act(() => box.querySelector<HTMLButtonElement>('.m-go')!.click());
     expect(opened).toHaveBeenLastCalledWith('stage', 0, 'go', { k: 'suremoney', draft: { ...draft, amount: '5', from: 'wallet' } }, true);
 
+    // The only coin that can be sent isn't the one the form begins with, so it stands there to be chosen.
+    act(() => root.unmount());
+    root = show([{ ...own, asset: 'ETH', most: '0.5' }], { k: 'people' });
+    act(() => box.querySelector<HTMLButtonElement>('.m-coins button[title="ETH"]')!.click());
+    expect(box.querySelector('.m-coins [aria-checked="true"]')?.textContent).toContain('ETH');
+
     // another page in the same form is no withdrawal any more
+    turn({ k: 'people', from: 'trading' });
+    expect(tab()).toBe('Withdraw');
     turn({ k: 'shift', from: 'wallet', to: 'trading' });
     expect(tab()).toBe('Move');
   } finally {

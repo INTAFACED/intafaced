@@ -2743,7 +2743,7 @@ export function SendForm({
         {/* All of it, to hold against what somebody sent them. */}
         {name ? null : <p className="f-address">{to}</p>}
         <Called address={to} className="f-amount note" wrong={(words) => <p className="f-say warn">{words}</p>} />
-        {coins.length > 1 ? (
+        {coins.some((c) => c !== asset) ? (
           <Chips
             row={coins.length > 5}
             of={coins.map((c) => [c === 'USDC' ? 'Dollars' : c, c] as const)}
