@@ -190,7 +190,7 @@ it('reviews a single stop and double confirmation opens just once', async () => 
   const d = trade('BTC-PERP', 'long', '49500', '50');
   const reviewed = await tab.review(d);
   if ('refused' in reviewed) throw Error(reviewed.words);
-  expect(reviewed.words).toContain('If the price leaps past it, it may fill down to');
+  expect(reviewed.words).toContain('In a price gap it may fill down to');
   expect(x.took).toHaveLength(0);
   const [result] = await Promise.all([tab.send(reviewed), tab.send(reviewed)]);
   expect(result.result).toBe('accepted');
@@ -286,7 +286,7 @@ it('leads with the typed risk, shows the loss at the current price beside it, re
   const unread = await x.tab({ depth: () => null }).review(draft);
   if ('refused' in unread) throw Error(unread.words);
   expect(unread.preview.size).toBe(before.preview.size);
-  expect(before.words).toContain('if the order gets in at 50,001');
+  expect(before.words).toContain('if the order fills at 50,001');
   const v = before.preview;
   const loss = reviewStop(before.draft, v);
   // Catches: −$11.20 on the phone's ticket and −$10.70 in the review it opens (seen on a walk).

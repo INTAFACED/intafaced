@@ -27,6 +27,7 @@ import { useDraftEpoch } from '../drafts';
 import { Exposure } from './Exposure';
 import { AtLevels, Profile } from './Levels';
 import { useGuest } from './TakeOver';
+import { closeWords } from '../close-words';
 import { DepthCost } from './DepthCost';
 import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { IfItMoves } from './Borrowed';
@@ -563,7 +564,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
         stop entry <span className="direction">{side === 'long' ? 'buy' : 'sell'}</span>
       </>
     ) : selected ? (
-      'close ' + t.sizeValue + '%'
+      closeWords(t.sizeValue, t.closeIn, m.base)
     ) : t.ladder ? (
       <>
         {t.count}-step <span className="direction">{m.kind !== 'spot' ? side : side === 'long' ? 'buy' : 'sell'}</span>
@@ -804,8 +805,8 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           <>
             <Field label="Trigger price" step={step(t.when)} value={t.when} change={t.waitFor} unit={m.quote} />
             <small className="whenNote">
-              {side === 'long' ? 'Buys' : 'Sells'} by itself once the price {side === 'long' ? 'rises' : 'falls'} there, also with this page
-              closed.
+              {side === 'long' ? 'Buys' : 'Sells'} once the mark price {side === 'long' ? 'rises' : 'falls'} to the trigger. The exchange
+              holds the order, also with this page closed.
             </small>
           </>
         )}
@@ -858,9 +859,23 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           finish={() => {
             if (t.sizeValue && t.sizeValue !== t.sizeText) t.sizeTo(t.sizeValue);
           }}
-          unit={selected ? '%' : byLoss ? '$' : undefined}
+          unit={byLoss ? '$' : undefined}
         >
-          {!selected && (
+          {selected ? (
+            <UnitPick
+              label="Close in"
+              value={t.closeIn}
+              choices={[
+                { unit: 'quote', words: m.quote },
+                { unit: 'base', words: m.base },
+                { unit: 'percent', words: '%' },
+              ]}
+              change={(unit) => {
+                t.closeTo(unit);
+                t.sizeTo('');
+              }}
+            />
+          ) : (
             <UnitPick
               label="Size in"
               value={t.unit}
@@ -1014,7 +1029,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
                 onPointerEnter={TargetRow.near}
                 onClick={() => t.targets.more(t.targetValue)}
               >
-                + Another target
+                + Add take profit
               </button>
             )}
             {!selected && t.targets.fields.length > 0 && <TargetsLeft targets={t.targets} />}

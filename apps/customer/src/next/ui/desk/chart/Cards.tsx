@@ -330,7 +330,7 @@ function DragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
   const way = side === 'short' ? 'up' : 'down';
   const far = from && card.as === 'stop' ? Math.abs(toPixel(card.price) / Number(from) - 1) : 0;
   const n = card.as === 'stop' && daily && far > 0 ? reached(daily, within, way, far, Date.now()) : null;
-  const name = card.mark.kind === 'entry' ? (card.as === 'stop' ? 'New stop' : 'New target') : card.mark.name;
+  const name = card.mark.kind === 'entry' ? (card.as === 'stop' ? 'New stop loss' : 'New take profit') : card.mark.name;
   return (
     <div className="atPointer wide" ref={at} role="status">
       <div className="first">

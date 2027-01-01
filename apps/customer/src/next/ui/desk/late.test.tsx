@@ -319,7 +319,7 @@ test.each([
   ['Confirm cancel BTC orders', { do: 'cancel', orders: 'all', market: 'BTC-PERP' }],
   ['Confirm cancel all orders', { do: 'cancel', orders: 'all' }],
   ['Remove BTC stop', { do: 'protect', market: 'BTC-PERP', stop: 'none', target: 'keep' }],
-  ['Remove BTC target, set stop', { do: 'protect', market: 'BTC-PERP', stop: '49000', target: 'none' }],
+  ['Remove BTC take profit, set stop loss', { do: 'protect', market: 'BTC-PERP', stop: '49000', target: 'none' }],
   ['Set BTC stop to entry', { do: 'protect', market: 'BTC-PERP', stop: 'entry', target: 'keep' }],
 ] as const)('the last press names its scope: %s', async (label, draft) => {
   await show(draft);

@@ -1488,6 +1488,6 @@ it('never puts the coin on the screen, or all of them, in the place of the one t
 // Catches: "buy eth 500 stop 2%" answered with a purchase of $500 without a word about the stop.
 it('never drops a stop that was said for a coin', () => {
   expect(offered('buy ETH-USDC $500 no wait $300 stop 2%')).toMatch(
-    /A coin gets its stop once it is yours\. Buy it without, or go long with it\? \[buy ETH-USDC \$300 \| long ETH-PERP \$300 stop 2%\]/,
+    /A coin gets its stop loss once it is yours\. Buy it without, or go long with it\? \[buy ETH-USDC \$300 \| long ETH-PERP \$300 stop 2%\]/,
   );
 });

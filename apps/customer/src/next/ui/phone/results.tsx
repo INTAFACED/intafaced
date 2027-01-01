@@ -30,7 +30,7 @@ const endedBy = ({ ended, side }: Trade): string =>
   (side === 'long' ? 'Long' : 'Short') +
   (ended === 'stop'
     ? `, by its ${stopNoun(side)}`
-    : { 'by hand': ', by hand', target: ', at its target', liquidation: ', liquidated', unknown: '' }[ended]);
+    : { 'by hand': ', by hand', target: ', at take profit', liquidation: ', liquidated', unknown: '' }[ended]);
 /** So many rows at once. The rest comes with one press. */
 const ROWS = 4;
 const Sum = ({ of }: { of: Dec | null }): JSX.Element => <span className={tone(of)}>{of === null ? '–' : cash(of, true)}</span>;

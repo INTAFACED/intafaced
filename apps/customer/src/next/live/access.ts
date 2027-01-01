@@ -141,7 +141,7 @@ const SAY: Readonly<Record<Parameters<Acting['say']>[0], string>> = {
 };
 /** What the page says before it is asked, and what it is told when it asks. */
 export const inUse = (uses: number): string =>
-  `${uses === 1 ? 'One exit still needs it' : `${uses} exits still need it`}. Close that trade or take its stop and target away first.`;
+  `${uses === 1 ? 'One exit still needs it' : `${uses} exits still need it`}. Close that trade or remove its stop loss and take profit first.`;
 const endOf = (iso: string | null): number | null => {
   const at = iso === null ? NaN : Date.parse(iso);
   return Number.isNaN(at) ? null : at;

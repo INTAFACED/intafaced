@@ -175,7 +175,7 @@ describe('done for now', () => {
     expect(takes.slice(1)).toEqual([
       'Cancels 2 waiting orders: buy 0.1 BTC at 45,000 and sell 0.3 BTC at 61,000.',
       'BTC long stays open, without a stop.',
-      'Stops and targets stay, and you can always close.',
+      'Stop losses and take profits stay, and you can always close.',
       'It can’t be made shorter. It covers this desk only, not the exchange’s own page.',
     ]);
     const answer = await running(rules.do({ do: 'done', until }));
@@ -378,7 +378,7 @@ describe('what trades by itself', () => {
     expect(says()).toMatch(
       /[Yy]our idea closes what it holds( now)? and stops for good\. Right now it holds 0\.5 ZEC\. It has lost 0\.34 USDC so far\./,
     );
-    expect(says()).not.toMatch(/(^|\. )Stops and targets stay/);
+    expect(says()).not.toMatch(/(^|\. )Stop losses and take profits stay/);
     seen.ideas = { is: 'unknown', why: '' };
     expect(says()).toMatch(/What your ideas trade can’t be read right now\. .*stops for good\./);
     seen.ideas = { is: 'loading' };

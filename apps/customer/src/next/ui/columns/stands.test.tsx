@@ -136,7 +136,7 @@ for (const [where, Page] of BOTH) {
     expect(text()).toContain('SOL-PERP has no stop');
   });
 
-  // Catches: "Your stop stands. Nothing else needs you. You can leave it alone" 25 seconds after another device had closed the trade and the exchange had
+  // Catches: "Stop loss placed. Nothing else needs you. You can leave it alone" 25 seconds after another device had closed the trade and the exchange had
   // cancelled that stop (two devices on one account, seen on the beta).
   test(`${where}: a stop stands only as long as the exchange lists it`, () => {
     const positions = cell<readonly Position[]>([short('64.67', '54.67')]);
@@ -148,7 +148,7 @@ for (const [where, Page] of BOTH) {
     expect(text()).not.toContain('Stop loss covers');
     expect(text()).not.toMatch(/stands|leave it alone|No action (?:pending|needed)/);
     act(() => positions.set([short('63', '54.67')]));
-    expect(text()).toContain('Your stop stands');
+    expect(text()).toContain('Stop loss placed');
     if (Page === Done) expect(text()).toContain(ALONE);
     act(() => positions.set([], SENT + 900));
     expect(text()).toContain('SOL is closed');
@@ -168,7 +168,7 @@ for (const [where, Page] of BOTH) {
     const positions = cell<readonly Position[]>([]);
     positions.set([short('63')]);
     show(<Page draft={protect('63')} out={accepted()} words="TEST" since={SENT} />, { positions });
-    expect(text()).toContain('Your stop stands');
+    expect(text()).toContain('Stop loss placed');
     act(() => positions.old([short('63')], SENT + 200));
     expect(text()).toContain('Your change was accepted');
     expect(text()).not.toMatch(/stands|leave it alone|No action (?:pending|needed)/);
@@ -190,7 +190,7 @@ for (const [where, Page] of BOTH) {
     const positions = cell<readonly Position[]>([]);
     positions.set([short(null)]);
     show(<Page draft={protect('none')} out={accepted()} words="TEST" since={SENT} />, { positions });
-    expect(text()).toContain('The stop is gone');
+    expect(text()).toContain('Stop loss removed');
     act(() => positions.set([short('70')], SENT + 200));
     later();
     expect(text()).toContain('A stop still stands');
@@ -205,7 +205,7 @@ for (const [where, Page] of BOTH) {
       owned = cell<readonly Owned[]>([]);
     owned.set([coin('50')]);
     show(<Page draft={protect('50', 'keep', 'SOL-USDC')} out={accepted()} words="TEST" since={SENT} />, { owned });
-    expect(text()).toContain('Your stop stands');
+    expect(text()).toContain('Stop loss placed');
     act(() => owned.set([], SENT + 200));
     expect(text()).toContain('No SOL is left here');
     expect(text()).not.toMatch(/stands|leave it alone|No action (?:pending|needed)/);
@@ -307,7 +307,7 @@ for (const [where, Page] of BOTH) {
     later();
     expect(text()).toContain('Your change was accepted');
     act(() => positions.set([short('63')], SENT + 25_200));
-    expect(text()).toContain('Your stop stands');
+    expect(text()).toContain('Stop loss placed');
   });
 
   // Catches: "Every trade is closed. Nothing else needs you. You can leave it alone" over an order that can open a trade while nobody looks (beta, phone).
@@ -375,6 +375,6 @@ test('the phone promises nothing while nobody could read what needs somebody', (
     positions,
     dangers: { read: () => unread, watch: () => () => {} },
   });
-  expect(text()).toContain('Your stop stands');
+  expect(text()).toContain('Stop loss placed');
   expect(text()).not.toContain(ALONE);
 });

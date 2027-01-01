@@ -410,7 +410,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
               to={plug.deal ? { k: 'deal', market: t.market, id: t.id } : coinOf(plug, t.market)}
               face={<Coin m={t.market} plug={plug} />}
               name={baseOf(plug, t.market)}
-              more={`${t.side}${t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'stop' ? `, by its ${stopNoun(t.side)}` : t.ended === 'target' ? ', at its target' : ', liquidated'}`}
+              more={`${t.side}${t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'stop' ? `, at ${stopNoun(t.side)}` : t.ended === 'target' ? ', at take profit' : ', liquidated'}`}
               a={<span className={tone(t.result)}>{cash(t.result, true)}</span>}
               b={when(t.closedAt)}
             />

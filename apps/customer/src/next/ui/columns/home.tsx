@@ -150,7 +150,7 @@ export function guardsUnread(plug: Plug): string | null {
   return (plug.owned && known(plug.money?.gaps?.read())?.some((g) => !g.aside && g.id === 'trading')) ||
     positions?.some((p) => p.guardsRead !== 'known') ||
     known(plug.owned?.read())?.some((c) => c.stopsRead !== 'known')
-    ? `Some stop losses and targets aren’t known right now.`
+    ? `Some stop losses and take profits can’t be read right now.`
     : null;
 }
 /** Every source that can put a row here must have answered before the list can say none. */
@@ -242,7 +242,7 @@ export function soon(plug: Plug): Soon[] {
           near: far(p.market, e.trigger),
           market: p.market,
           face: face(p.market),
-          name: `${baseOf(plug, p.market)} ${what === 'stop' ? stopNoun(p.side) : several(p, 'target') ? 'targets from' : what}${what === 'stop' && c.is === 'part' ? `, ${shareCovered(c, p.size)} of it` : ''}`,
+          name: `${baseOf(plug, p.market)} ${what === 'stop' ? stopNoun(p.side) : several(p, 'target') ? 'take profits from' : 'take profit'}${what === 'stop' && c.is === 'part' ? `, ${shareCovered(c, p.size)} of it` : ''}`,
           page: { k: 'exit', id: idOf(plug, p.market), market: p.market, what },
           at: e.trigger,
           brings: read.is === 'known' ? tradeAhead(p, what, dangers) : null,
