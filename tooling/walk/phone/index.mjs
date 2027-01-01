@@ -99,11 +99,17 @@ export async function phoneOf(kind, { say }) {
     hold: (want, ms = 1400, more) => press(want, ms, more),
     /** Touches the field and types on the phone's own keyboard. */
     async type(want, text, more) {
-      await press(want, TAP_MS, { box: true, ...more });
-      await wait(600);
-      await device.type(text);
-      await wait(200);
-      return (await see(want, { box: true, ...more })).value;
+      const fresh = (await see(want, { box: true, ...more })).value === '';
+      for (let go = 1; ; go++) {
+        await press(want, TAP_MS, { box: true, ...more });
+        await wait(600);
+        await device.type(text);
+        await wait(300);
+        const { value } = await see(want, { box: true, ...more });
+        // On a busy machine the phone may still be on its way to the field, and the letters go nowhere.
+        if (value !== '' || !fresh || go === 2) return value;
+        say(`"${want}" stayed empty, typed once more`);
+      }
     },
     keys: (text) => device.type(text),
     hideKeys: () => device.hideKeys(),
