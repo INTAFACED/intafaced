@@ -1,1 +1,4 @@
-return { k: Object.keys(t), hasPage: !!t.page, vp: t.page?.viewportSize(), url: t.page?.url() }
+const ph = await open('phone')
+await ph.page.waitForTimeout(3000)
+await ph.snap('p2-open')
+return { url: ph.page.url(), vp: ph.page.viewportSize(), text: (await ph.page.locator('body').innerText()).slice(0,300) }
