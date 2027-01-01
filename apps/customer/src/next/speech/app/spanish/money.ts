@@ -1079,7 +1079,7 @@ export default {
   'Save this link to manage or cancel your membership.': 'Guarda este enlace para gestionar o cancelar tu membresía.',
   'Save this link to see your purchase again.': 'Guarda este enlace para volver a ver tu compra.',
   'Save this month': 'Guardar este mes',
-  'Saved. Checking the bank for the latest amounts.': 'Guardado. Comprobando con el banco los últimos importes.',
+  'Saved. Reading the latest amounts.': 'Guardado. Leyendo los últimos importes.',
   'Saved in Downloads.': 'Guardado en Descargas.',
   'Savings balance': 'Saldo de ahorros',
   'Savings is off. No more deposits. Your balance is withdrawn automatically.':
