@@ -9,7 +9,7 @@ export default {
     'Another wallet gets them only by a payment the person signed.',
     'Nothing goes in while a dollar isn’t one; it still comes out.',
   ],
-  note: 'A promise at svc-money lets it in. beside.ts keeps one payment’s part.',
+  note: 'A promise at svc-money lets it in.',
   reads: ['balance', 'spendable'],
   changes: ['balance', 'transfer'],
   rooms: ['my/savings'],
