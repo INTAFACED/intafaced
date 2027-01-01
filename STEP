@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["type","TEST-morning-lamp-5107"]);
+await globalThis.nc.do(print, ["say","5","Did the No take? It's only a little lighter than Yes. I think so."]);
