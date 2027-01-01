@@ -1,8 +1,11 @@
 const r = [];
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-const ph = (await open('phone')).page; r.push(ph.viewportSize(), ph.url().replace(/[?#].*/,''));
+const ph = (await open('phone')).page; r.push(ph.viewportSize());
+await ph.reload(); await ph.waitForTimeout(12000);
 const x = await ph.locator('body').innerText();
-r.push(x.match(/.*(Trading by itself|Stop everything|couldn.t be read|can.t be checked|traded by itself).*/gi), x.slice(0,300));
-await ph.getByRole('button', { name: /Home/ }).first().click().catch(()=>{});
-await ph.waitForTimeout(1500);
+r.push(ph.url().replace(/[?#].*/,''), x.match(/.*(Trading by itself|Stop everything|couldn.t be read|can.t be checked|traded by itself).*/gi), x.slice(0,300));
+await t.snap('lab-unread2');
+await ph.unrouteAll({ behavior: 'ignoreErrors' });
+await ph.reload(); await ph.waitForTimeout(8000);
+const y = await ph.locator('body').innerText();
+r.push(y.match(/Trading by itself[\s\S]{0,300}/)?.[0]);
 return r;
