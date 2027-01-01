@@ -109,6 +109,8 @@ export class Provider {
    * Decides instead of chance: gives a node, a fault or both for the questions it cares about, and nothing for the rest.
    */
   aim: ((question: Question) => Partial<Fate> | undefined | void) | null = null;
+  /** Answers a question itself, in place of every node: one that answers out of two blocks at once isn't among them. Nothing: the nodes answer. */
+  instead: ((question: Question) => Promise<unknown> | undefined) | null = null;
   /** Runs before a question is answered: replace blocks here, and a reading has one half from before and one from after. */
   onQuestion: ((question: Question) => void | Promise<void>) | null = null;
   /** Nothing goes wrong and only sound nodes answer. For the end of a test: now all must come right. */
@@ -193,6 +195,8 @@ export class Provider {
   private async answer(question: Question, key: string, inPacket: boolean): Promise<unknown> {
     const { method, params } = question;
     await this.onQuestion?.(question);
+    const other = this.instead?.(question);
+    if (other !== undefined) return other;
     const fate = this.fate(question, key);
     const { world, options } = this;
     const line: Line = { ...question, ...fate, second: secondOf(world.newest), newest: world.newest.number, answer: '' };
