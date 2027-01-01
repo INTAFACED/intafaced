@@ -3,7 +3,7 @@
 // Its parts stand in day/<part>.mjs: the rows that go on from each other. A new part also goes in the list `part` of the job "The day"
 // (.github/workflows/real-app-journeys.yml), which walks each on its own machine, on every version that comes to main.
 // A row gets `part(what, work)`, and `work` may answer with why it isn't open yet; `proof(t, room)` takes the picture that shows the row is so.
-// By hand: a file with `return kit.day('trade', { home, elsewhere, user, print })` for `walk.mjs run <file> --own-prices`.
+// By hand: a file with `return kit.day('trade', { home, elsewhere, user: () => user, print })` for `walk.mjs run <file> --own-prices`.
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as kit from './kit.mjs';
