@@ -1,9 +1,6 @@
 const m = await open('phone');
-await page.getByRole('button', { name: 'Choose a name' }).click(); await page.waitForTimeout(3500);
-const x = (await page.locator('body').innerText()).split('Which trade needs attention?').pop(); print(page.url(), x.slice(0, 900));
-print('field value:', await page.getByRole('textbox').evaluateAll((els) => els.map((e) => e.value + ' |' + (e.getAttribute('aria-label') ?? ''))));
-await t.snap('name-form');
-await m.page.getByRole('button', { name: 'Choose a name' }).click(); await m.page.waitForTimeout(3500);
-print('PHONE', (await m.page.locator('body').innerText()).slice(0, 900));
-print('phone field:', await m.page.getByRole('textbox').evaluateAll((els) => els.map((e) => e.value)));
-await m.snap('name-form');
+await m.page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).first().click().catch(()=>{}); await m.page.waitForTimeout(1000);
+await m.page.goto('https://app.local-test.invalid/money'); await m.page.waitForTimeout(6000);
+print('MONEY', (await m.page.locator('body').innerText()).slice(0, 900));
+print(JSON.stringify(await kit.pressable(m.page)).slice(0, 900));
+await m.snap('money-name');
