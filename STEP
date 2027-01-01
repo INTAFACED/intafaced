@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","3","Solana, 61. Long button, there it is. lots of dashes in the numbers but whatever."]);
+await globalThis.nc.do(print, ["press","Long"]);
