@@ -4002,7 +4002,7 @@ body {
   color: var(--down);
   font-weight: 560;
 }
-.ph .f-say .f-cut {
+.ph :is(.f-say, .f-note) .f-cut {
   --bh: 17px;
   position: relative;
   display: inline;

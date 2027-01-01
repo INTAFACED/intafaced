@@ -17,7 +17,7 @@ import { heldBack, saidNo, unseen } from './promises.js';
 import { keepUp, oneAtATime, seenNow, withMoney } from './purse.js';
 import {
   caseOf,
-  isByCard,
+  canStopHere,
   isNearEnd,
   isOnlyOnce,
   isSaid,
@@ -515,7 +515,7 @@ const stoppable = (payments: readonly PaymentRow[]): PaymentRow[] =>
   payments.filter((p) => p.outcome === null && p.signature !== null && p.seen === null && !p.waits);
 export async function stop(app: App, buyer: Buyer, id: string): Promise<{ toSign: ToSign[] }> {
   const { member: m, payments: all } = await whole(app, buyer, id);
-  if (isByCard({ payments: all })) throw over('You paid this by card. Ask at the till for your money back.');
+  if (!canStopHere({ payments: all })) throw over('A card payment can’t be stopped here. Check its receipt before asking for a refund.');
   await transact(app.sql, async (tx) => {
     if (m.wallet !== null) await oneAtATime(tx, `wallet:${m.wallet}`);
     await tx`UPDATE members SET stop_asked_at = coalesce(stop_asked_at, now()) WHERE id = ${m.id}`;

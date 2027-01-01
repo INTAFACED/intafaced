@@ -12,6 +12,7 @@ import { bookOf } from './book.js';
 import * as address from './address.js';
 import * as buys from './buys.js';
 import * as cards from './cards.js';
+import { walletCardSale } from './wallet-card.js';
 import * as offers from './offers.js';
 import { buyerOf, strangerOf, type Buyer } from './people.js';
 import { toSend } from './own-send.js';
@@ -115,6 +116,7 @@ export function registerRoutes(
   serve(call.SHOP_ORDER_READ, async ({ req, params }) => door.readOrder(app, await door.shopBy(app, req.headers), params.order ?? ''));
   serve(call.SHOP_ORDER_END, async ({ req, params }) => door.endOrder(app, await door.shopBy(app, req.headers), params.order ?? ''));
 
+  serve(call.WALLET_CARD_BUY, ({ req, params, input }) => walletCardSale(app, who(req.headers), codeOf(params), input));
   serve(call.BUYS_CREATE, ({ req, params, input }) => {
     const me = who(req.headers);
     return buys.buySignedIn(app, { who: me, buyer: buyerOf(me) }, { ...input, code: codeOf(params) });
