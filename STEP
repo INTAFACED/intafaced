@@ -1,5 +1,6 @@
 const ph = await home('phone'), p = ph.page; const s=(ms)=>p.waitForTimeout(ms);
-const before = await kit.venueBook(user); print('before', kit.bookLine(before));
-await p.getByRole('button',{name:'Allow trading'}).tap(); await s(5000);
-const txt=()=>p.evaluate(()=>[...document.querySelectorAll('.sh')].at(-1)?.innerText.replace(/\s+/g,' ').slice(0,300)); print(await txt()); print(await p.locator('button:visible').allInnerTexts().then(a=>a.slice(-8)));
-await ph.snap('q4-allowed');
+const hb=p.getByRole('button',{name:/^Hold to|Hold/}).last(); const b=await hb.boundingBox(); print(JSON.stringify(b), await hb.innerText());
+const cdp = await p.context().newCDPSession(p); const T=(type,pts)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:pts.map(([x,y],id)=>({x,y,id}))});
+await T('touchStart',[[b.x+b.width/2,b.y+b.height/2]]); await s(2500); await T('touchEnd',[]); await s(4000); await ph.snap('q5-sent');
+print(await p.evaluate(()=>[...document.querySelectorAll('.sh')].at(-1)?.innerText.replace(/\s+/g,' ').slice(0,300))); print('after', kit.bookLine(await kit.venueBook(user)));
+await p.goto('/coin/BTC'); await p.locator('.finger.study').waitFor(); await s(2500); await ph.snap('q6-chart');
