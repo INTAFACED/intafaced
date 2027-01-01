@@ -1,0 +1,13 @@
+const M = (id, from, to, start, end) => ({ id, from, to, start: String(start), in: '0', out: '0', apart: '0', trading: String(end - start), coins: '0', funding: '0', fees: '0', corrected: '0', end: String(end), made: '0', prices: [], note: null });
+const KEPT = { opening: { at: '2026-10-03T09:12:00.000Z', value: '9000', made: '0', prices: [] }, months: [
+  M('2026-10', '2026-10-03T09:12:00.000Z', '2026-11-01T00:00:00.000Z', 9000, 9300), M('2026-11', '2026-11-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', 9300, 9800), M('2026-12', '2026-12-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z', 9800, 10000)] };
+await page.unroute('**/api/**').catch(() => {});
+await page.route(/keptMonths\.(list|keep)/, (route) => route.fulfill({ json: { result: { data: KEPT } } }));
+print(await t.out(1500)); await page.waitForTimeout(12000);
+await page.goto('/money'); await page.waitForTimeout(8000); await t.snap('1-money');
+const places = (what) => page.evaluate((what) => { const b = (n) => document.querySelector(`.money [aria-label="${n}"]`).getBoundingClientRect(), m = b('Month by month').top;
+  return `${what}: bar ${b('You can spend').height.toFixed(0)}, free above the months: Savings ${(m - b('Savings').bottom).toFixed(0)}, Get paid ${(m - b('Get paid').bottom).toFixed(0)}, month buttons ${document.querySelectorAll('.months .lens button').length}`; }, what);
+print(await places('as it is'));
+await page.addStyleTag({ content: '.money .m-spend { min-height: 190px; }' }); await page.waitForTimeout(1500);
+print(await places('bar of somebody with bills, savings and trades')); await t.snap('2-long-bar');
+await t.both('/money');
