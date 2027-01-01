@@ -332,19 +332,19 @@ for (const [terms, title, lead, label] of [
   [
     { side: 'long', kind: 'market', when: '3000.0' },
     'Buy ETH futures · Stop entry',
-    'Triggers at or above 3,000.0 (mark price). No buy before then.',
+    'Triggers at or above 3,000.0 (mark price). No fill before then.',
     'Trigger price',
   ],
   [
     { side: 'short', kind: 'market', when: '3000' },
     'Sell ETH futures · Stop entry',
-    'Triggers at or below 3,000.0 (mark price). No sell before then.',
+    'Triggers at or below 3,000.0 (mark price). No fill before then.',
     'Trigger price',
   ],
   [
     { side: 'long', kind: 'limit', when: '2950', price: '3000' },
     'Buy ETH futures · Stop entry',
-    'Triggers at or above 2,950.0 (mark price). No buy before then. Limit price 3,000.0.',
+    'Triggers at or above 2,950.0 (mark price). No fill before then. Limit price 3,000.0.',
     'Limit price',
   ],
   [{ side: 'long', kind: 'limit', price: '3000' }, 'Buy ETH futures · Limit order', 'Buy at 3,000.0 or lower.', 'Limit price'],

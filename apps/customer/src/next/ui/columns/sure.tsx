@@ -90,7 +90,7 @@ export function useCuts(draft: Draft, v: Preview | undefined, spot: boolean): st
     part = was.current === 'shrinks',
     side = draft.side === 'long' ? 'short' : 'long';
   if (spot) return `Sell ${part ? 'part' : 'all'} of your ${b}`;
-  return part ? `Make your ${b} ${side} smaller` : `Close your ${b} ${side}`;
+  return part ? `Reduce your ${b} ${side}` : `Close your ${b} ${side}`;
 }
 /** Keep the trigger distinct from any limit and from the price used to estimate risk. */
 export function entryReview(d: Draft, m: Market | null, b: string, cuts?: string | null) {
@@ -103,7 +103,7 @@ export function entryReview(d: Draft, m: Market | null, b: string, cuts?: string
   if (d.when)
     return {
       title: `${heading} · Stop entry`,
-      lead: `Triggers at or ${buy ? 'above' : 'below'} ${at(d.when)} (mark price). No ${buy ? 'buy' : 'sell'} before then.${d.kind === 'limit' && d.price ? ` Limit price ${at(d.price)}.` : ''}`,
+      lead: `Triggers at or ${buy ? 'above' : 'below'} ${at(d.when)} (mark price). No fill before then.${d.kind === 'limit' && d.price ? ` Limit price ${at(d.price)}.` : ''}`,
     };
   if (d.spread) return { title: `${heading} · Spread order`, lead: `Split into smaller orders over ${d.spread.minutes} min.` };
   return { title: `${heading} · Limit order`, lead: d.price ? `${action} at ${at(d.price)} or ${buy ? 'lower' : 'higher'}.` : '' };
