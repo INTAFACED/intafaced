@@ -415,3 +415,25 @@ test('"stop everything" and Enter lead to what stops everything, also beside a t
   key('Enter');
   expect(aloneAsked.read()).toBe(before + 1);
 });
+
+// Catches: the page that answers for any other account found by the search and left out of the card, where only an empty strip stood.
+test.each([true, false])(
+  '"can I sleep" shows the page for any address, with an answer of its own (%s) above it or not',
+  async (answers) => {
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null);
+    plug.lines = partial<NonNullable<Plug['lines']>>({ on: answers, now: cell(known(null)) });
+    type('can i sleep');
+    await comes();
+    await passes(1_000);
+    expect(!!box.querySelector('.a-top[data-question]')).toBe(answers);
+    const any = [...box.querySelectorAll<HTMLButtonElement>('.found button')].find((b) =>
+      b.textContent?.includes('any Hyperliquid address'),
+    );
+    expect(any, said()).toBeTruthy();
+    act(() => any!.click());
+    await passes(1);
+    expect(opened).toHaveBeenCalledExactlyOnceWith('/walk-away', '_blank', 'noopener,noreferrer');
+    expect(open).not.toHaveBeenCalled();
+    opened.mockRestore();
+  },
+);

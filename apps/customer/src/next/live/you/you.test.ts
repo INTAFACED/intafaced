@@ -4,7 +4,7 @@ import type { Notification } from '../../../features/notifications/screen/notify
 import type { Answer as Said } from '../../plug/person';
 import { devices, reach, security, standing, type Facts } from './facts';
 import { messageOf } from './inbox';
-import { createOrders } from './orders';
+import { createOrders, type OrdersDeps } from './orders';
 import { safeOf } from '../../ui/you/words';
 import { createReads, type Reads } from './reads';
 import { alertWaysOf, type Told } from './telling';
@@ -41,7 +41,11 @@ function facts(passkeys = 0, asks = false, authenticator = false): Safe {
     reset: { waiting: null },
   });
 }
-function orders(now: Partial<Facts>, answer: (path: string, input: unknown) => unknown = () => ({ ok: true, data: {} })) {
+function orders(
+  now: Partial<Facts>,
+  answer: (path: string, input: unknown) => unknown = () => ({ ok: true, data: {} }),
+  stopsToo?: OrdersDeps['stopsToo'],
+) {
   const sent: { path: string; input: Record<string, unknown> }[] = [],
     reread: string[] = [],
     here: boolean[] = [];
@@ -69,6 +73,7 @@ function orders(now: Partial<Facts>, answer: (path: string, input: unknown) => u
       settings: () => ({ result: 'done', words: '' }),
       changed: () => void sent.push({ path: 'read again', input: {} }),
       freezesHere: (is) => void here.push(is),
+      ...(stopsToo ? { stopsToo } : {}),
     }),
   };
 }
@@ -432,6 +437,35 @@ describe('a change to the account', () => {
         await prove(asked(await run(order)), { with: 'password', code: 'a long password' });
         expect(here.at(-1)).toBe(stays);
       }
+  });
+
+  // Catches: a freeze that signs this device out before it could stop protected money on the network, and one that never goes because of it.
+  it('stops on the network what it can before it goes, and goes whatever comes of that', async () => {
+    const freeze = { do: 'freeze', why: 'my own reasons' } as const;
+    for (const order of [freeze, { do: 'someone got in' }] as const) {
+      const seen: number[] = [],
+        one = orders(facts(), undefined, {
+          says: () => ['TEST says'],
+          run: async () => (seen.push(one.sent.length), 'TEST ran.'),
+        });
+      expect(one.before(order).takes).toContain('TEST says');
+      const ask = asked(await one.do(order));
+      expect(await one.prove(ask, { with: 'password', code: 'a long password' })).toMatchObject({
+        result: 'done',
+        words: expect.stringContaining('TEST ran.'),
+      });
+      expect([seen, one.sent.length]).toEqual([[0], 1]);
+    }
+    const fails = orders(facts(), undefined, { says: () => [], run: async () => Promise.reject(new Error('TEST')) });
+    expect(await fails.prove(asked(await fails.do(freeze)), { with: 'password', code: 'a long password' })).toMatchObject({
+      result: 'done',
+    });
+    // A break from trading is no alarm: what pays for the shopping goes on.
+    const run = vi.fn(async () => null),
+      rest = orders(facts(), undefined, { says: () => ['TEST says'], run });
+    expect(rest.before({ do: 'freeze', why: 'a break' }).takes).not.toContain('TEST says');
+    await rest.prove(asked(await rest.do({ do: 'freeze', why: 'a break' })), { with: 'password', code: 'a long password' });
+    expect(run).not.toHaveBeenCalled();
   });
 
   // Catches: somebody without a second factor who freezes and only then learns that they can't open it again.

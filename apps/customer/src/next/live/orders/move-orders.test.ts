@@ -195,7 +195,7 @@ describe('moving every order that waits', () => {
     const answer = await running(tab.send(made));
     expect(answer.result).toBe('refused');
     expect(lines(answer)[0]).toContain('0.04 BTC of the old order filled before it was gone.');
-    expect(lines(answer)[0]).toContain('The stop at 40,000 covers the 0.04 you keep.');
+    expect(lines(answer)[0]).toContain('The stop loss at 40,000 covers the 0.04 you keep.');
     expect(x.resting(BTC).map((o) => [o.trigger?.price, o.remaining])).toEqual([['40000', '0.04']]);
   });
 

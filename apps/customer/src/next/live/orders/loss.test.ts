@@ -103,11 +103,11 @@ const trade = (market: string, side: Side, stop: string, amount: string): Extrac
   side,
   stop,
   kind: 'market',
-  size: { in: 'risk', amount, atReach: true },
+  size: { in: 'risk', amount },
   target: 'none',
 });
 
-/** 10,000 orders from one seed, and what doesn't depend on whether their size is at the outer bound. */
+/** 10,000 orders from one seed. */
 function typeLosses() {
   let seed = 767;
   const pick = (n: number) => {
@@ -142,23 +142,16 @@ function typeLosses() {
   });
 }
 
-let typed: ReturnType<typeof typeLosses> | undefined;
-
 // Catches: sizing from the mark or rounding up a lot, forgetting either fee, sending the worse fill as the trigger.
-it.each([true, false])('keeps the loss within the typed cents for 10,000 orders (size at the outer bound %s)', (atReach) => {
-  typed ??= typeLosses(); // the same orders for both cases
-  for (const [i, { f, rate, amount, stop, draft: one }] of typed.entries()) {
-    const draft: typeof one = { ...one, size: { in: 'risk', amount, atReach } };
+it('keeps the loss within the typed cents for 10,000 orders, from the worst price each may get in at', () => {
+  for (const [i, { f, rate, amount, stop, draft }] of typeLosses().entries()) {
     const { order, preview, problems } = judgeOpen(draft, f);
     if (!order || !preview.stopReach || preview.stopReach.forced) throw Error(JSON.stringify({ i, draft, problems }));
     if (order.exits.length !== 1 || order.exits[0]?.[0] !== 'stop_loss' || order.exits[0][1] !== stop) throw Error('Wrong trigger ' + i);
     const fee = (px: string) => mul(mul(order.size, px, 'ceil'), rate, 'ceil');
-    const paid = fee(order.price);
-    for (const at of atReach ? [stop, preview.stopReach.price] : [stop]) {
-      const lost = add(mul(order.size, abs(sub(order.price, at)), 'ceil'), paid, fee(at));
-      if (!atReach && cmp(lost, mul(amount, '0.8', 'ceil')) < 0) throw Error(JSON.stringify({ i, draft, at, lost }));
-      if (cmp(round(lost, 2, 'ceil'), amount) > 0) throw Error(JSON.stringify({ i, draft, at, lost }));
-    }
+    const lost = add(mul(order.size, abs(sub(order.price, stop)), 'ceil'), fee(order.price), fee(stop));
+    if (cmp(lost, mul(amount, '0.8', 'ceil')) < 0) throw Error(JSON.stringify({ i, draft, lost }));
+    if (cmp(round(lost, 2, 'ceil'), amount) > 0) throw Error(JSON.stringify({ i, draft, lost }));
   }
 });
 
@@ -197,7 +190,7 @@ it('reviews a single stop and double confirmation opens just once', async () => 
   const d = trade('BTC-PERP', 'long', '49500', '50');
   const reviewed = await tab.review(d);
   if ('refused' in reviewed) throw Error(reviewed.words);
-  expect(reviewed.words).toContain('you can lose more');
+  expect(reviewed.words).toContain('In a price gap it may fill down to');
   expect(x.took).toHaveLength(0);
   const [result] = await Promise.all([tab.send(reviewed), tab.send(reviewed)]);
   expect(result.result).toBe('accepted');
@@ -218,32 +211,8 @@ it('refuses before sending if the reviewed lots no longer fit the loss', async (
   expect(x.took).toHaveLength(0);
 });
 
-// Catches: relabelling Risk silently changing the size, or calling the estimated loss a cap.
-it('gives the same lots as Risk at the same stop, and shows a worse fill only at Review', async () => {
-  const f = facts(markets[1]);
-  const draft = trade('BTC-PERP', 'long', '49500', '50');
-  draft.size = { in: 'risk', amount: '50', atReach: false };
-  const old = judgeOpen({ ...draft, size: { in: 'risk', amount: '50' } }, f);
-  const loss = judgeOpen(draft, f);
-  expect(old.order).not.toBeNull();
-  expect(loss.order?.size).toBe(old.order?.size);
-  expect(loss.preview.ifStop).toBe(old.preview.ifStop);
-  expect(loss.preview.stopReach?.makes).toBe(old.preview.stopReach?.makes);
-  const x = exchange();
-  x.alone('BTC-PERP', '10000');
-  const tab = x.tab();
-  const reviewed = await tab.review(draft);
-  if ('refused' in reviewed) throw Error(reviewed.words);
-  expect(reviewed.words).toContain('you could lose more, about');
-  expect(x.took).toHaveLength(0);
-  const [result] = await Promise.all([tab.send(reviewed), tab.send(reviewed)]);
-  expect(result.result).toBe('accepted');
-  expect(x.took).toHaveLength(1);
-  expect(x.resting()).toMatchObject([{ remaining: reviewed.preview.size, trigger: { role: 'stop_loss', price: draft.stop } }]);
-});
-
-// TEST snapshots of public testnet depth. Replay the actual lots independently
-// at each price, including the two taker fees and both builder fees.
+// TEST snapshots of public testnet depth. Replay the actual lots independently at each price, including the two taker fees and both builder fees.
+// Catches: one typed risk that gives another size on the desk than on Home, or a size that only keeps its word if the book stays as it is.
 it.each([
   { row: markets[1], side: 'long', stop: '48800', levels: [['49813', '0.6017']] },
   {
@@ -276,17 +245,22 @@ it.each([
       ['2.2467', '622.6'],
     ],
   },
-] as const)('sizes $row.0 $side from the whole fill and floors the last lot', ({ row, side, stop, levels }) => {
-  const top = levels[0][0];
-  const from = facts(row);
-  const f = { ...from, market: { ...from.market, mark: known(top) }, best: { symbol: from.market.symbol, bid: top, ask: top } };
-  const draft = trade(f.market.symbol, side, stop, '50');
-  draft.size = { in: 'risk', amount: '50', atReach: false };
-  const depth = levels.map(([price, size]) => ({ price, size }));
-  const { order, preview, problems } = judgeOpen(draft, f, side === 'long' ? { bids: [], asks: depth } : { bids: depth, asks: [] });
-  if (!order) throw Error(JSON.stringify(problems));
-  const replay = (size: string) => {
-    let left = size,
+] as const)(
+  'sizes $row.0 $side the same whatever the book shows, and no fill up to the limit loses more',
+  ({ row, side, stop, levels }) => {
+    const top = levels[0][0];
+    const from = facts(row);
+    const f = { ...from, market: { ...from.market, mark: known(top) }, best: { symbol: from.market.symbol, bid: top, ask: top } };
+    const draft = trade(f.market.symbol, side, stop, '50');
+    const depth = levels.map(([price, size]) => ({ price, size }));
+    const { order, problems } = judgeOpen(draft, f, side === 'long' ? { bids: [], asks: depth } : { bids: depth, asks: [] });
+    if (!order) throw Error(JSON.stringify(problems));
+    for (const book of [undefined, { bids: [], asks: [] }]) expect(judgeOpen(draft, f, book).order?.size).toBe(order.size);
+    const loses = (size: string, paid: string) => {
+      const closed = mul(size, stop, 'ceil');
+      return add(abs(sub(paid, closed)), mul(add(paid, closed), '0.00055', 'ceil'));
+    };
+    let left: string = order.size,
       paid = '0';
     for (const [price, available] of levels) {
       const amount = cmp(left, available) > 0 ? available : left;
@@ -294,64 +268,32 @@ it.each([
       left = sub(left, amount);
     }
     expect(left).toBe('0');
-    const closed = mul(size, stop, 'ceil');
-    return add(abs(sub(paid, closed)), mul(add(paid, closed), '0.00055', 'ceil'));
-  };
-  const actual = replay(order.size);
-  expect(cmp(actual, '47.50')).toBeGreaterThanOrEqual(0);
-  expect(cmp(actual, '50')).toBeLessThanOrEqual(0);
-  expect(cmp(replay(add(order.size, f.market.lotSize)), '50')).toBeGreaterThan(0);
-  expect(round(abs(preview.filled!.ifStop!), 2, 'ceil')).toBe(round(actual, 2, 'ceil'));
-  expect(cmp(abs(preview.ifStop!), '50')).toBeGreaterThan(0);
-  expect(order.exits).toEqual([['stop_loss', stop]]);
-});
+    expect(cmp(loses(order.size, paid), '50')).toBeLessThanOrEqual(0);
+    const worst = (size: string) => loses(size, mul(size, order.price, 'ceil'));
+    expect(cmp(worst(order.size), '50')).toBeLessThanOrEqual(0);
+    expect(cmp(worst(add(order.size, f.market.lotSize)), '50')).toBeGreaterThan(0);
+    expect(order.exits).toEqual([['stop_loss', stop]]);
+  },
+);
 
-it('rejects missing depth or levels outside the entry limit without changing limit, Risk or buffered orders', () => {
-  const f = facts(markets[1]);
-  const d = trade(f.market.symbol, 'long', '49500', '50');
-  const loss = { ...d, size: { in: 'risk', amount: '50', atReach: false } } as const;
-  const empty = { bids: [], asks: [] };
-  const thin = {
-    bids: [],
-    asks: [
-      { price: '51603', size: '0.001' },
-      { price: '51900', size: '10' },
-    ],
-  };
-  for (const depth of [empty, thin]) {
-    const answer = judgeOpen(loss, f, depth);
-    expect(answer.order).toBeNull();
-    expect(answer.problems[0]?.code).toBe(depth === empty ? 'next.loss_book_unread' : 'next.loss_book_short');
-    for (const draft of [d, { ...loss, kind: 'limit', price: '51603' }, { ...d, size: { in: 'risk', amount: '50' } }] as const) {
-      const before = judgeOpen(draft, f).order;
-      expect(before).not.toBeNull();
-      expect(judgeOpen(draft, f, depth).order?.size).toBe(before?.size);
-    }
-  }
-});
-
-it('shows the current and limit losses, rechecks fees, and sends the reviewed lots with just one stop', async () => {
+it('leads with the typed risk, shows the loss at the current price beside it, rechecks fees, and sends the reviewed lots with just one stop', async () => {
   const x = exchange();
   x.alone('BTC-PERP', '10000');
   const tab = x.tab({ depth: () => ({ bids: [], asks: [{ price: '50001', size: '1' }] }) });
   const draft = trade('BTC-PERP', 'long', '49500', '50');
-  draft.size = { in: 'risk', amount: '50', atReach: false };
-  const unread = x.tab({ depth: () => null });
-  expect(await unread.review(draft)).toMatchObject({ refused: 'next.loss_book_unread' });
   const before = await tab.review(draft);
   if ('refused' in before) throw Error(before.words);
-  expect(before.words).toContain('if you enter at');
-  expect(before.words.match(/ USDC/g)).toHaveLength(1);
+  const unread = await x.tab({ depth: () => null }).review(draft);
+  if ('refused' in unread) throw Error(unread.words);
+  expect(unread.preview.size).toBe(before.preview.size);
+  expect(before.words).toContain('if the order fills at 50,001');
   const v = before.preview;
   const loss = reviewStop(before.draft, v);
   // Catches: −$11.20 on the phone's ticket and −$10.70 in the review it opens (seen on a walk).
   expect(losesAt(before.draft, v)).toBe(loss.makes);
-  expect(loss.makes).toBe(v.filled!.ifStop);
-  expect(loss.other).toMatchObject({ price: v.worst, makes: v.ifStop });
-  expect(loss.other?.label('50,251')).toBe('Loss at worst entry 50,251');
-  const risk = reviewStop({ ...draft, size: { in: 'risk', amount: '50' } }, v);
-  expect(risk.makes).toBe(v.ifStop);
-  expect(risk.other).toMatchObject({ price: v.price, makes: v.filled!.ifStop });
+  expect(loss.makes).toBe(v.ifStop);
+  expect(cmp(abs(loss.makes!), '50')).toBeLessThanOrEqual(0);
+  expect(loss.other).toMatchObject({ price: v.price, makes: v.filled!.ifStop });
   x.state.taker = '20';
   expect((await tab.send(before)).result).toBe('refused');
   expect(x.took).toHaveLength(0);

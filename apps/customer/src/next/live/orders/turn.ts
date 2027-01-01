@@ -141,7 +141,7 @@ export function planFlip(f: Facts, depth: Depth | null = null): Planned {
     `Turn your ${coin} ${old} of ${shown(position.size)} into a ${now} of the same size.`,
     out.plan.words,
     `Then: ${opening.plan.words}`,
-    ...(had.target && !target ? ['It has no target: there is no price that far away.'] : []),
+    ...(had.target && !target ? ['No take profit: there is no price that far away.'] : []),
   ].join(' ');
   const closed = out.plan.preview.orderSummary;
   const opened = gets.riskSummary?.market;

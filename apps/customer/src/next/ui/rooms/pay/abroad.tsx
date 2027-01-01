@@ -334,6 +334,28 @@ export function AbroadReceipt({ abroad, id, done }: { abroad: AbroadPart; id: st
   );
 }
 
+/** Where a receipt is found again. Nothing while there is none, or nobody can say. */
+export function AbroadLately({ abroad, to }: { abroad: AbroadPart; to: (where: string) => void }): JSX.Element | null {
+  const list = useAsked(
+    useCallback(() => abroad.lately(), [abroad]),
+    10_000,
+  ).is;
+  return list?.length ? (
+    <section className="py-tries">
+      <h3>Paid lately</h3>
+      {list.map((one) => (
+        <button key={one.id} type="button" className="py-hit" onClick={() => to(`shop/${AWAY}${one.id}`)}>
+          <Letter of={one.shop} />
+          <span>
+            <b>{`${one.shop} · ${one.total}`}</b>
+            <small>{one.state === 'paid' ? `${dayDate(one.at)}, ${clockTime(one.at)}` : STATE[one.state]}</small>
+          </span>
+          <Sign of="go" />
+        </button>
+      ))}
+    </section>
+  ) : null;
+}
 /** Codes to try it with, a few at first. */
 const FEW = 5;
 export function AbroadTries({ codes, read }: { codes: readonly AbroadCode[]; read(code: string): void }): JSX.Element {

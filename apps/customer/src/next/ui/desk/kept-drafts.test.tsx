@@ -387,8 +387,26 @@ describe('the opening order beside a close', () => {
   // Catches: a close share or a fresh dollar proposal replacing the exact coin amount, even after a panel remount.
   it('keeps the opening terms separate from edits to a close', async () => {
     await toggle();
-    expect(field('Close')!.value).toBe('50');
-    await type('Close', '81');
+    // What somebody typed stays, in its unit: nobody closes half of a trade who wrote 0.0123 BTC.
+    expect(field('Close')!.value).toBe('0.0123');
+    expect(at('[aria-label="Close in"]')!.textContent).toBe('BTC');
+    expect(main().querySelector('.orderAction .cta')!.textContent).toContain('close 0.0123 BTC');
+    await type('Close', '2');
+    expect(main().textContent).toContain('Your position is only 1 BTC');
+    await press('ETH');
+    expect(ask()!.textContent).toContain('close 2 BTC');
+    await read();
+    await click(ask()!.querySelector('[data-start]'));
+    await click(at('[aria-label="Close in"]'));
+    await click(at('[data-unit="quote"]'));
+    // Catches: a form that breaks while nothing stands in the field.
+    expect(field('Close')!.value).toBe('');
+    expect(main().querySelector('.orderAction .cta')!.textContent).toMatch(/close\s*(Enter)?$/);
+    await type('Close', '500');
+    expect(main().querySelector('.orderAction .cta')!.textContent).toContain('close $500.00');
+    await type('Close', '81%');
+    expect(field('Close')!.value).toBe('81');
+    expect(main().querySelector('.orderAction .cta')!.textContent).toContain('close 81%');
     await press('BTC');
     expect(field('Limit price')!.value).toBe('59000');
     await click(button('market', main()));

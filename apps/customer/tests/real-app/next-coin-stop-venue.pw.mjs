@@ -73,7 +73,7 @@ test('J-cex-spot-08 #3 move just the stop on owned bitcoin and cancel it without
     if (!previous) await allow.click(wait);
     await button(/^Review\b/).click();
     await expect(allow).toHaveCount(0);
-    const hold = button(/^Hold to set the stop/i);
+    const hold = button(/^Hold to set stop loss/i);
     await expect(hold).toBeEnabled(wait);
     const words = page.getByText(/our service watches the price/);
     await expect(words).toBeVisible(wait);
@@ -81,7 +81,7 @@ test('J-cex-spot-08 #3 move just the stop on owned bitcoin and cancel it without
     for (const x of [price, amount]) expect(amounts).toContain(toUnits(x));
     expect(await stops()).toEqual(previous ? [previous] : []);
     await hold.click({ delay: 1200 });
-    await expect(page.getByRole('heading', { name: 'Your stop stands' })).toBeVisible(wait);
+    await expect(page.getByRole('heading', { name: 'Stop loss placed' })).toBeVisible(wait);
     await expect.poll(async () => (await stops()).map((o) => o.triggerPrice), wait).toEqual([price]);
     const [one] = await stops();
     expect(one).toMatchObject({ side: 'sell', kind: 'stop_market', triggerSource: 'last', status: 'armed', restsOn: 'engine' });
