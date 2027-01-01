@@ -20,6 +20,8 @@ import { Code } from '../till/ticket.tsx';
 import { topUpPage, useTopUp, type More } from './bring.tsx';
 import { Camera } from './camera.tsx';
 import { useSpending } from './invoice.tsx';
+import { Abroad, AbroadReceipt, AbroadTries, isAbroad, isPaidHere, receiptOf } from './abroad.tsx';
+import { Top } from './shop-top.tsx';
 import './shop-pay.css';
 
 /** The code that was scanned. It stays out of the address: an address can be opened again tomorrow, and a bill can't. */
@@ -31,7 +33,7 @@ const NOT_NOW = 'Shops can’t be paid right now. Nothing was sent. Pay another 
 type Bank = PayPart['bank'];
 /** A part of nothing is none. */
 const taken = (ours: string | undefined): boolean => !!ours && ours !== '0';
-type HoldOf = (p: { off: boolean; go(): void; words: string }) => ReactNode;
+export type HoldOf = (p: { off: boolean; go(): void; words: string }) => ReactNode;
 interface Props {
   readonly engine: PayPart;
   /** The number of a payment that was sent. None: a code is being read. */ readonly id: string | undefined;
@@ -40,7 +42,8 @@ interface Props {
   /** Money that has to come over first, over this bill. Null: it came, so back to the bill. */ readonly bring: (page: Page | null) => void;
 }
 export function ShopPay({ engine, id, to, hold, bring }: Props): JSX.Element {
-  const [code, read] = useState(scanned),
+  const away = receiptOf(id),
+    [code, read] = useState(scanned),
     take = (next: string | null): void => {
       scanned = next;
       read(next);
@@ -49,8 +52,12 @@ export function ShopPay({ engine, id, to, hold, bring }: Props): JSX.Element {
   return (
     <div className="py-bill py-till">
       <TestMoney />
-      {id ? (
+      {away ? (
+        <AbroadReceipt abroad={engine.abroad} id={away} done={() => take(null)} />
+      ) : id ? (
         <Paid bank={engine.bank} id={id} done={() => take(null)} />
+      ) : code && isAbroad(engine.scan(code)) ? (
+        <Abroad key={code} engine={engine} code={code} to={to} hold={hold} bring={bring} back={() => take(null)} />
       ) : code ? (
         <Bill key={code} engine={engine} code={code} to={to} hold={hold} bring={bring} back={() => take(null)} />
       ) : (
@@ -60,18 +67,6 @@ export function ShopPay({ engine, id, to, hold, bring }: Props): JSX.Element {
   );
 }
 
-const Top = ({ title, city, press, words }: { title: string; city?: string; press(): void; words: string }): JSX.Element => (
-  <header>
-    <Letter of={title} />
-    <h2>
-      {title}
-      {city ? <span>{city}</span> : null}
-    </h2>
-    <button type="button" className="m-copy" onClick={press}>
-      {words}
-    </button>
-  </header>
-);
 function Scan({ engine, read, back }: { engine: PayPart; read(code: string): void; back(): void }): JSX.Element {
   const { bank } = engine,
     [camera, look] = useState(false),
@@ -88,6 +83,11 @@ function Scan({ engine, read, back }: { engine: PayPart; read(code: string): voi
       useCallback(() => bank.shopOffers(), [bank]),
       30_000,
     ).is,
+    others =
+      useAsked(
+        useCallback(() => engine.abroad.codes(), [engine]),
+        null,
+      ).is ?? [],
     [shown, show] = useState<string | null>(null),
     hear = useRef(read),
     seen = useCallback((code: string) => hear.current(code.trim()), []);
@@ -97,7 +97,11 @@ function Scan({ engine, read, back }: { engine: PayPart; read(code: string): voi
   return (
     <>
       <Top title="Pay a shop" press={back} words="Cancel" />
-      <p className="rk-note">Scan the QRIS code at the till. You see the price in rupiah and dollars before you pay.</p>
+      <p className="rk-note">
+        {others.length
+          ? 'Scan the code at the till. You see the price in the shop’s money and in dollars before you pay.'
+          : 'Scan the QRIS code at the till. You see the price in rupiah and dollars before you pay.'}
+      </p>
       {isOpen === false ? (
         <p className="rk-warn" role="status">
           {NOT_NOW}
@@ -105,7 +109,7 @@ function Scan({ engine, read, back }: { engine: PayPart; read(code: string): voi
       ) : null}
       {camera ? <Camera read={seen} /> : null}
       <button type="button" className="press" onClick={() => look(!camera)}>
-        {camera ? 'Close camera' : 'Scan QRIS code'}
+        {camera ? 'Close camera' : others.length ? 'Scan code' : 'Scan QRIS code'}
       </button>
       <label className="py-paste">
         <span>No camera? Paste the code</span>
@@ -118,14 +122,14 @@ function Scan({ engine, read, back }: { engine: PayPart; read(code: string): voi
           spellCheck={false}
           onChange={(e) => {
             const code = e.target.value.trim();
-            if (engine.scan(code)?.scheme === 'QRIS') read(code);
+            if (isPaidHere(engine.scan(code))) read(code);
             else paste(e.target.value);
           }}
         />
       </label>
       {pasted.trim() ? (
         <p className="rk-note" role="status">
-          This isn’t a whole QRIS code yet.
+          {others.length ? 'This isn’t a whole code of a shop yet.' : 'This isn’t a whole QRIS code yet.'}
         </p>
       ) : null}
       {offers?.length ? (
@@ -175,6 +179,7 @@ function Scan({ engine, read, back }: { engine: PayPart; read(code: string): voi
           ))}
         </section>
       ) : null}
+      {others.length ? <AbroadTries codes={others} read={read} /> : null}
     </>
   );
 }
