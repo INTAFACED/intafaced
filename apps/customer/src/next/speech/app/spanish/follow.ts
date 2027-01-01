@@ -748,4 +748,7 @@ export default {
   'Perhaps a gain, perhaps a loss: nobody can say which, because {why}.':
     'Quizá una ganancia, quizá una pérdida: nadie puede decir cuál, porque {why}.',
   'Begun on {day}: likely {dollars}, at worst {worst}': 'Empezado el {day}: probable {dollars}, en el peor caso {worst}',
+  '{a}, {b} days, {late}': '{a}, {b} días, {late}',
+  'No address yet? Every account on Hyperliquid is public. These aren’t recommendations. Hyperliquid’s explorer and its lists of results show the address behind each account, which begins with 0x: copy it from there.':
+    '¿Aún sin dirección? Todas las cuentas de Hyperliquid son públicas. Esto no son recomendaciones. El explorador de Hyperliquid y sus listas de resultados muestran la dirección de cada cuenta, que empieza por 0x: cópiala de ahí.',
 };
