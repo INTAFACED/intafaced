@@ -1,14 +1,14 @@
 const p = globalThis.p2;
 await p.bringToFront();
-const add = p.getByRole('button', { name: 'Add' });
-for (const a of ['0x1111111111111111111111111111111111111111','0x2222222222222222222222222222222222222222','0x3333333333333333333333333333333333333333']) {
-  const f = p.getByPlaceholder('@name, or 0x…').first();
-  await f.fill(a);
-  await f.press('Enter');
-  await p.waitForTimeout(1500);
-}
-await p.getByRole('button', { name: 'Review' }).evaluate(b => b.click());
-await p.waitForTimeout(6000);
+const b = p.getByRole('button', { name: 'Hold to protect' });
+await b.evaluate(e => e.scrollIntoView({ block: 'center' }));
+await p.waitForTimeout(500);
+const r = await b.boundingBox();
+await p.mouse.move(r.x + r.width/2, r.y + r.height/2);
+await p.mouse.down();
+await p.waitForTimeout(3000);
+await p.mouse.up();
+await p.waitForTimeout(25000);
 const txt = (await p.locator('body').innerText());
 const i = txt.indexOf('Tax reports');
-return { tail: txt.slice(i+60), names: (await p.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(Boolean).slice(-8) };
+return { url: p.url(), tail: txt.slice(i+60), names: (await p.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(Boolean).slice(-10) };
