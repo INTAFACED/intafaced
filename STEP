@@ -1,3 +1,3 @@
-await page.getByRole('button', { name: /^Add a passkey this device/ }).click(); await page.waitForTimeout(3000); await t.draws(30);
-await t.snap('l-passkey');
-return { c: (await kit.pressable(page)).slice(-600), body: (await page.locator('body').innerText()).slice(-500) };
+await page.getByRole('button', { name: 'Make my passkey' }).click(); await page.waitForTimeout(6000); await t.draws(30);
+await t.snap('l-passkey2');
+return { who: (await kit.pressable(page)).match(/button "trader_\w+ the name/)?.[0], body: (await page.locator('body').innerText()).slice(-1200) };
