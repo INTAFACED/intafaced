@@ -3,7 +3,7 @@ import { useContext, useRef } from 'react';
 import type { Plug } from '../../plug.ts';
 import type { Pay, PayItem } from '../../plug/pay.ts';
 import { useOn } from '../columns/kept.ts';
-import { HouseIs, useKnown, usePlug } from '../columns/kit.tsx';
+import { HouseIs, useKnown, usePlug, useSomeRead } from '../columns/kit.tsx';
 import { needsMe } from './words.ts';
 
 /** Null: its service doesn't run, and every screen is complete without it. */
@@ -20,8 +20,8 @@ export function usePayRoom(): (() => void) | null {
 /** What asks for an answer of theirs, what a freeze kept back, and what was pressed here and never sent. */
 export function useAsksMe(): readonly PayItem[] {
   const pay = usePlug().pay,
-    asked = (useKnown(pay?.items) ?? []).filter((x) => needsMe(x) || x.state === 'not paid');
-  return [...asked, ...(useKnown(pay?.elsewhere) ?? []).filter((x) => x.cut)];
+    asked = useSomeRead(pay?.items).filter((x) => needsMe(x) || x.state === 'not paid');
+  return [...asked, ...useSomeRead(pay?.elsewhere).filter((x) => x.cut)];
 }
 /**
  * Opens a link that came as soon as it is read, and puts it away once they close its page. A used one is shown once. It never collects by itself.

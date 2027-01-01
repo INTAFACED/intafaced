@@ -12,6 +12,7 @@ import type { Entry } from './moves/sending/book';
 export const STAYS: readonly string[] = [
   // How they set up their screens. Nobody else keeps it, and no balance or amount of money is in it.
   'watchlist',
+  'till-sound', // Only the on/off switch on this device, never a shop, receipt or amount.
   'desk:desk',
   'desk:boxes',
   'desk:my-layouts',

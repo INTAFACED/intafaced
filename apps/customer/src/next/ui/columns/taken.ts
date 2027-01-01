@@ -13,7 +13,7 @@ import type { Asset } from '../../plug/markets.ts';
 import type { SharedTrade, TakeHow } from '../../plug/shared.ts';
 import { coverage } from '../desk/protection.ts';
 import { NONE } from './arrives.ts';
-import { good, stepOf, useAsset, useKnown, useMarket, usePlug, useStep, type Step } from './kit.tsx';
+import { good, stepOf, useAsset, useKnown, useMarket, usePlug, useStep, type Step, useSomeRead } from './kit.tsx';
 import { idOf, known, type Page } from './trail.ts';
 
 /** The link this page was opened with, until it is over. */
@@ -68,7 +68,7 @@ export function useTaken(): Taken {
     a = useAsset(market ? idOf(plug, market) : ''),
     account = useKnown(plug.account),
     mark = known(useLive(plug.quote(market ?? '')))?.mark ?? null,
-    held = !!(useKnown(plug.positions) ?? []).some((x) => x.market === market),
+    held = !!useSomeRead(plug.positions).some((x) => x.market === market),
     // Planning their own needs a wallet; that trading is allowed in this browser is asked by that form's review.
     missing = useStep('wallet');
   const [share, pick] = useState<string | null>(FIRST_RISK),

@@ -30,6 +30,7 @@ import {
   useOpen,
   usePlug,
   useSize,
+  useSomeRead,
 } from '../columns/kit.tsx';
 import { useGap, useWhy } from '../columns/state.tsx';
 import { SELLS, SELLS_WHAT, ShopRow, useSells, useShops } from '../columns/sells.ts';
@@ -70,7 +71,7 @@ export function Picture({
     from = useRef<{ w: Where; x: number; y: number } | null>(null);
   const places = useKnown(plug.money?.places) ?? [],
     people = useKnown(plug.money?.people) ?? [],
-    ways = useKnown(plug.money?.ways) ?? [],
+    ways = useSomeRead(plug.money?.ways),
     [near, point] = useState<string | null>(null),
     of = (w: Where): Place | undefined => places.find((p) => p.where === w);
   // Whose trading holds only a line or two sees below it what could stand there.
@@ -438,7 +439,7 @@ function Held({
   const plug = usePlug(),
     open = useOpen(),
     by = marketsBy(plug),
-    trades = useKnown(plug.positions) ?? [],
+    trades = useSomeRead(plug.positions),
     most = Math.max(1e-9, ...(parts ?? []).map((x) => toPixel(x.amount)));
   return (
     <>
@@ -528,7 +529,7 @@ function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: strin
 function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; lit: string; pour: Pour }): JSX.Element {
   const plug = usePlug(),
     ways = useKnown(plug.money?.ways),
-    gaps = useKnown(plug.money?.gaps) ?? [],
+    gaps = useSomeRead(plug.money?.gaps),
     full = (ways ?? []).some((w) => w.from === 'wallet' && w.to === 'spending' && Number(w.most) > 0),
     moves = placesOf(plug).includes('spending'),
     may = useLeaves(p),
@@ -673,7 +674,7 @@ function Outside({ road, lit }: { road: Road | undefined; lit: string }): JSX.El
 function People({ lit, who }: { lit: string; who: string | null }): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
-    all = useKnown(plug.money?.people) ?? [],
+    all = useSomeRead(plug.money?.people),
     pay = usePay();
   if (pay) return <PeopleByName lit={lit} />;
   return (

@@ -6,7 +6,7 @@ import { useState, type JSX } from 'react';
 import { isReady, orderMarket, upFirst } from '../../base/wait-lines.ts';
 import type { Draft, MarketId } from '../../plug.ts';
 import type { Wait } from '../../plug/waits.ts';
-import { Sign, day, plain, useKnown, usePlug } from './kit.tsx';
+import { Sign, day, plain, useKnown, usePlug, useSomeRead } from './kit.tsx';
 import { timeWords } from './locale.ts';
 import './ready-here.css';
 
@@ -14,7 +14,7 @@ import './ready-here.css';
 const since = (at: number): string =>
   `${new Date(at).toDateString() === new Date().toDateString() ? 'at' : `on ${day(at)},`} ${timeWords(at, { hour: '2-digit', minute: '2-digit' })}`;
 export function ReadyHere({ markets, review }: { markets: readonly MarketId[]; review(draft: Draft): void }): JSX.Element {
-  const here = (useKnown(usePlug().waits) ?? []).filter((w) => w.state !== 'over' && w.draft && markets.includes(orderMarket(w)));
+  const here = useSomeRead(usePlug().waits).filter((w) => w.state !== 'over' && w.draft && markets.includes(orderMarket(w)));
   return (
     <>
       {[...here.filter(isReady), ...here.filter((w) => !isReady(w))].map((w) => (

@@ -1,8 +1,9 @@
 /** The note on the page of one trade, on the Mac and on the phone alike: what it says, and the place to write it. */
 import { useId, useState, type JSX } from 'react';
-import type { MarketId, Position } from '../../plug.ts';
+import type { MarketId, Position, Time } from '../../plug.ts';
 import { NOTE_MAX, SETUP_MAX } from '../../base/trade-notes.ts';
 import { useNote, type About } from '../../base/use-note.ts';
+import { useEnded } from './again.ts';
 import { usePlug } from './kit.tsx';
 import './note.css';
 
@@ -12,19 +13,27 @@ export function OrderNote({ market, held }: { market: MarketId; held: Pick<Posit
   if (mode === 'watching' || (held && held.openedAt === null)) return null;
   return <TradeNote key={held?.openedAt} of={{ market, openedAt: held?.openedAt ?? null }} order />;
 }
+/** On the receipt of a close, while they still know why: of the one trade it ended, and nothing until the exchange lists that trade. */
+export function EndNote({ market, closedAt }: { market: MarketId | null; closedAt: Time | null }): JSX.Element | null {
+  const { mode } = usePlug(),
+    ended = useEnded(market, closedAt);
+  return ended && mode !== 'watching' ? <TradeNote key={ended.openedAt} of={ended} quiet /> : null;
+}
 export function TradeNote({
   of,
   order = false,
+  quiet = order,
 }: {
   of: About;
-  /** Beside an order, where it says nothing until it can be used. */ order?: boolean;
+  /** Beside an order that is being written. */ order?: boolean;
+  /** It says nothing until it can be used. */ quiet?: boolean;
 }): JSX.Element | null {
   const note = useNote(usePlug(), of),
     [writes, write] = useState(false),
     id = useId(),
     has = !!note.saved;
   const save = (): void => void note.save().then((saved) => saved && write(false));
-  if (!note.ready) return order ? null : <p className="n-none">Your notes are being read.</p>;
+  if (!note.ready) return quiet ? null : <p className="n-none">Your notes are being read.</p>;
   if (!writes)
     return (
       <div className="n-note">

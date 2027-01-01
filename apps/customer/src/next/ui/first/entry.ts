@@ -34,7 +34,7 @@ export function useExample(plug: Plug) {
     find = copy?.at === 'read' || copy?.at === 'reading' || live.is !== 'known',
     trade = !find && !live.value.length ? idea(plug) : null,
     suggestion = find ? 'Find a market' : live.value.length ? 'what if everything falls 10%' : (trade ?? 'Find a market');
-  const question = useSuggestion(plug);
+  const question = useSuggestion(plug, true);
   if (question) return { suggestion: question, placeholder: question };
   // The ordinary example reveals 1% of the balance. Only the placeholder gets a fixed amount, never a selectable command.
   return { suggestion, placeholder: `Search, or say it: “${hidden && trade ? example('100') : suggestion}”` };

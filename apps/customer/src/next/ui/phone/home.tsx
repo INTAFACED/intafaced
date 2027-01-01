@@ -40,7 +40,7 @@ import { pendingNote, pageForLine, useHomeOneLine, putOff, useLineRoom, useRoomC
 import { countedIn, inCents, madeInCents } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
 import { usePricesOf, useUnsure } from '../../base/prices.ts';
-import { still as stillLive } from '../../base/known.ts';
+import { still as stillLive, someRead } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Live, MarketId, Plug, Position } from '../../plug.ts';
 import type { Back } from '../../plug/markets.ts';
@@ -1502,7 +1502,7 @@ function Watch({ mine }: { mine: ReadonlySet<string> }): JSX.Element {
   const ids = [
     ...new Set([
       ...(reading ? [...mine] : []),
-      ...(known(plug.watchlist.read()) ?? []).map((m) => idOf(plug, m)),
+      ...someRead(plug.watchlist.read()).map((m) => idOf(plug, m)),
       'SP500',
       'XYZ100',
       'GOLD',

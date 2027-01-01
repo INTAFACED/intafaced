@@ -10,7 +10,7 @@ export default {
     'It never stands beside another trade than its own.',
     'What another device wrote is never replaced unseen.',
   ],
-  note: 'A trade is named by market and opening moment. `next:` waits for the first trade after it.',
+  note: 'Named by market and opening moment. `next:` waits for the first trade after it. Offered at the close.',
   reads: ['position', 'result', 'account'],
   on: { desktop: 'apps/customer/src/next/ui/desk/after/OrderNote.tsx', phone: 'apps/customer/src/next/ui/columns/note.tsx#OrderNote' },
   code: [
@@ -18,6 +18,7 @@ export default {
     'apps/customer/src/next/base/use-note.ts#useNote',
     'apps/customer/src/next/live/notes.ts',
     'apps/customer/src/next/ui/columns/note.tsx#OrderNote',
+    'apps/customer/src/next/ui/columns/note.tsx#EndNote',
     'apps/customer/src/next/ui/desk/after/OrderNote.tsx#OrderNote',
     'services/svc-trade/src/venue/trade-notes.ts#SqlTradeNotesStore',
   ],
@@ -25,6 +26,7 @@ export default {
   proof: [
     'apps/customer/src/next/base/trade-notes.test.ts',
     'apps/customer/src/next/ui/desk/after/note.test.tsx',
+    'apps/customer/src/next/ui/note-at-close.test.tsx',
     'services/svc-trade/src/venue/trade-notes.sql.test.ts',
   ],
 } satisfies Feature;
