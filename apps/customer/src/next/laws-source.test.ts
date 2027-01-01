@@ -4991,14 +4991,14 @@ ui/columns/record.tsx
   =stopSent → stop ×2
   =worth → round·2·half-up | round#0:mul·half-up | mul#0:p | mul#1:size | size | price
   Fee → fee.amount ×2 | fee ×3
-  Protected now → stop
-  Still open → remaining
+  SL covers → stop
+  Remaining → remaining
   Target → target
-  The other # → sub#0:all | sub#1:size
-  This close alone → alone
-  Worth → worth
+  Remaining # → sub#0:all | sub#1:size
+  Final close PnL → alone
+  Value → worth
   You got, after the fee You got → arrives
-  You paid Worth → worth
+  You paid Value → worth
   at # or better → price
   at # → trigger
   className=<span → amount
@@ -5433,7 +5433,7 @@ ui/desk/Review.tsx
   From entry → made
   If filled at → there
   If filled at# → stop
-  It made, → amount
+  countsWords() → amount
   Last close · → result
   Leave the added # without an → adds
   Limit Market → price ×2 | leverage ×2

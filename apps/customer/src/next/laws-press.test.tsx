@@ -29,6 +29,7 @@ import { Yours, Moves } from './ui/columns/coin.tsx';
 import { Stage } from './ui/glass/stage.tsx';
 import { GlassHome } from './ui/glass/home.tsx';
 import { openSize, pageSize } from './base/size.ts';
+import { tellHere } from './base/tell-here.ts';
 import { MarketsRoom } from './ui/glass/markets.tsx';
 import { MoneyRoom } from './ui/glass/money.tsx';
 import { ActivityRoom } from './ui/glass/activity.tsx';
@@ -1635,30 +1636,25 @@ const NO_RULES = {
   today: { lost: '0', trades: null, until: NOW + 12 * HOUR },
   met: null,
 } as never;
-const teller = (step?: string) =>
-  but((p) => ({
-    rest: partial({
-      rules: live(NO_RULES),
-      do: async (x: unknown) => (calls.push(`rest ${JSON.stringify(x)}`), { result: 'done' }) as never,
-    }) as never,
-    lines: {
-      on: true,
-      now: spoken,
-      withDraft: () => (spoken.read() as { value: OneLine | null }).value,
-      ignore: (l) => void calls.push(`later ${l.id}`),
-      dismiss: (l) => void calls.push(`away ${l.id}`),
-    },
-    person: partial({
-      can: () => true,
-      standing: live({ is: 'open' } as never),
-      telling: live({ ways: [{ way: 'push', state: 'not set up', to: null, words: '', ...(step ? { step } : {}) }], about: [] } as never),
-      do: async (x: { to?: string }) => (
-        calls.push(`tell ${x.to}`),
-        x.to === 'this-device' ? { result: 'refused', code: 'push_needs_code', words: 'We sent you a code.' } : { result: 'done' }
-      ),
-    }) as never,
-    safeMoney: worried(p).safeMoney!,
-  }));
+const teller = but((p) => ({
+  rest: partial({
+    rules: live(NO_RULES),
+    do: async (x: unknown) => (calls.push(`rest ${JSON.stringify(x)}`), { result: 'done' }) as never,
+  }) as never,
+  lines: {
+    on: true,
+    now: spoken,
+    withDraft: () => (spoken.read() as { value: OneLine | null }).value,
+    ignore: (l) => void calls.push(`later ${l.id}`),
+    dismiss: (l) => void calls.push(`away ${l.id}`),
+  },
+  person: partial({
+    can: () => true,
+    standing: live({ is: 'open' } as never),
+    telling: live({ ways: [{ way: 'push', state: 'not set up', to: null, words: '' }], about: [] } as never),
+  }) as never,
+  safeMoney: worried(p).safeMoney!,
+}));
 /** Whose size got smaller after money left trading. */
 const smaller = but((p) => ({
   usualSize: {
@@ -5890,7 +5886,7 @@ const SPEAKERS: [string, Draw, () => string][] = [
 ];
 // Catches: the button of a one-sentence card that leads to another room, trade or price than the sentence is about, or a “Later” that doesn’t send it away; each product has its own code for the same fourteen presses.
 it.each(SPEAKERS)('%s: the one sentence leads where its button says, and “Later” sends it away', async (name, draw, where) => {
-  const plug = switched(teller()(plugOf())),
+  const plug = switched(teller(plugOf())),
     wrong: string[] = [],
     onDesk = name.startsWith('desk'),
     moment = name === 'desk ticket' ? 'before' : 'leave';
@@ -5935,38 +5931,20 @@ it.each(SPEAKERS)('%s: the one sentence leads where its button says, and “Late
       wrong.push(`the limit becomes ${calls.join()}`);
   } else if (!/day limit 40/.test(JSON.stringify(opened))) wrong.push(`the limit opens ${JSON.stringify(opened)}`);
   if (name === 'desk ticket') return expect(wrong).toEqual([]);
-  // “Later” sends it away. Where a trade has no stop, Home then offers once to tell this device.
+  // “Later” sends it away. Where a trade has no stop, they are then asked for a way to be told of it (`ui/alerts/tell-here.test.tsx` presses that).
+  const asked: string[] = [],
+    deaf = tellHere.hear((moment) => void asked.push(moment));
   await speak(BARE);
   await settle();
   opened.length = calls.length = 0;
   await hit(onDesk ? /^Esc\b/ : 'Later');
   if (calls.join() !== `later s${n}`) wrong.push(`“Later” does ${calls.join() || 'nothing'}`);
+  deaf();
   if (onDesk) {
     if (says(`Do ${n}`)) wrong.push('“Later” keeps it');
     return expect(wrong).toEqual([]);
   }
-  calls.length = 0;
-  await hit('Allow alerts');
-  const code = here('.one-line-pane input')[0] as HTMLInputElement;
-  if (!code) return expect([...wrong, 'nobody asks for the code']).toEqual([]);
-  await typeIn(code, '123456');
-  await hit('Confirm');
-  await act(async () => code.form?.requestSubmit());
-  if (calls.join() !== 'tell this-device,tell 123456') wrong.push(`the code does ${calls.join()}`);
-  if (says('Confirm')) wrong.push('the code stays after its answer');
-  for (const [step, out] of [
-    ['not set up', 'Not now'],
-    ['step', 'Not now'],
-    ['step', 'Got it'],
-  ] as const) {
-    await show(draw(teller(step === 'step' ? 'Add it to your home screen first' : undefined)(plugOf())));
-    await speak(BARE);
-    await settle();
-    await hit('Later');
-    if (!says(step === 'step' ? 'Got it' : 'Allow alerts')) wrong.push(`“Later” offers no “${step}”`);
-    else await hit(out);
-    if (says(out)) wrong.push(`“${out}” keeps the offer`);
-  }
+  if (asked.join() !== 'danger') wrong.push(`“Later” on a trade without a stop asks for ${asked.join() || 'nothing'}`);
   expect(wrong).toEqual([]);
 });
 // Over the room with the least in it: the search is the same over each.
