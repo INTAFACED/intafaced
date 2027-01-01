@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","15","Now there's Review. Still no Stop loss field. Maybe it's in the review. I'll look but I won't confirm without a stop."]);
+await globalThis.nc.do(print, ["press","Review"]);
