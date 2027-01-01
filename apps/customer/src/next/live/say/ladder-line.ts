@@ -6,7 +6,7 @@ import type { Dec, Draft, Market, MarketId, Said } from '../../plug';
 import { amountOf } from '../../base/command/words.ts';
 import { whichDollars } from '../../base/command/numbers.ts';
 import { cmp } from '../../base/dec.ts';
-import { div, dollarsOrCoins, mul, num, ONE, parse, text, toStep, type Look } from './seen';
+import { div, dollarsOrCoins, max, min, mul, num, ONE, parse, suggest, text, toStep, type Look } from './seen';
 
 const ORDERS = String.raw`(?:limit\s+)?(?:orders?|buys?|sells?|bids?|asks?|entries|steps?|parts?|rungs?|limits)`,
   N = String.raw`\$?\d[\d.,]*k?`;
@@ -88,12 +88,22 @@ export function ladderLine(
     );
   }
   if (!band) return ask('price', 'From which price to which?', `${typed} from ${near(way)} to ${near(way * 3n)}`);
-  if (!stop) return ask('stop', 'Where is the stop? Or say “no stop”.', `${typed} stop ${near(way * 5n)}`, `${typed} no stop`);
+  const [from, to] = [amountOf(band[1]!), amountOf(band[2]!)];
+  if (!from || !to) return ask('price', 'One of these numbers can’t be read.');
+  if (!stop) {
+    // One stop stands behind all of them, so it is offered beyond the one that fills last.
+    const last = (side === 'long' ? min : max)(parse(from), parse(to));
+    return ask(
+      'stop',
+      'Where is the stop? Or say “no stop”.',
+      `${typed} stop ${suggest(m, side === 'long' ? 1 : -1, last)}`,
+      `${typed} no stop`,
+    );
+  }
   const count = Number(WORDS[many[1]!.toLowerCase()] ?? many[1]),
-    [from, to] = [amountOf(band[1]!), amountOf(band[2]!)],
     ends = stop[1] ? ('none' as const) : amountOf(stop[2]!);
   if (count < 2 || count > 10) return ask('size', 'Choose from 2 to 10 orders.');
-  if (!from || !to || !ends) return ask('price', 'One of these numbers can’t be read.');
+  if (!ends) return ask('price', 'One of these numbers can’t be read.');
   const at = (x: Dec): Dec => text(toStep(m, parse(x))),
     draft: Draft = {
       do: 'ladder',

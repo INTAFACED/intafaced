@@ -1,6 +1,6 @@
 /** "Save indicators as breakout", "put breakout on the chart": indicators under a name, on any chart (`chart/chart-sets.ts`). */
 import type { Place } from '../../base/command';
-import { called, MOST, nameOf, onto, saved, setsOf, words } from './chart/chart-sets';
+import { called, isOn, MOST, nameOf, ownIn, pressed, saved, setsOf, words } from './chart/chart-sets';
 import { place, type Wishes } from './wishes';
 
 const KEEP =
@@ -18,14 +18,14 @@ export function setWish(w: Wishes, text: string): Place | null {
   if (kept)
     return place(
       'wish-set',
-      `Put “${kept.name}” on the chart`,
-      [words(kept), at?.name].filter(Boolean).join(' · '),
+      ownIn(kept) ? `Add ${kept.name}` : `Put “${kept.name}” on the chart`,
+      [ownIn(kept)?.text ?? words(kept), at?.name].filter(Boolean).join(' · '),
       () => {
         const now = w.chart();
         w.done();
-        if (now) w.store.set1(now.id, { chosen: { ...now.set, studies: onto(kept) } }, kept.name);
+        if (now) w.store.set1(now.id, { chosen: { ...now.set, studies: pressed(kept, now.set.studies) } }, kept.name);
       },
-      none,
+      none ?? (ownIn(kept) && isOn(kept, at!.set.studies) ? `${kept.name} is already on this chart.` : undefined),
     );
   const name = nameOf(keep?.[1] ?? ''),
     was = called(all, name);

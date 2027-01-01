@@ -1634,13 +1634,14 @@ export function frontApp({
     }
     const door = await doorOpen(pauseFile, () => res.destroyed, heldMost(req.url));
     if (door === 'gone') return;
-    if (door === 'late') {
+    const read = status();
+    const hold = holdOf(read);
+    // A stack that is stopped or half started answers nobody, so nothing is sent to it.
+    if (door === 'late' || (hold === 'updating' && pathname.startsWith('/api/'))) {
       req.resume();
       return send(res, 503, 'application/json; charset=utf-8', NOT_SENT, { 'retry-after': '5' });
     }
     const page = wantsPage(req);
-    const read = status();
-    const hold = holdOf(read);
     if (page && hold) return sendHold(req, res, hold, read);
     // A script asks for the next one in its own name, not in its page's. What it is named after is its content, so it can't be the wrong one.
     const of = tried ?? (pathname.startsWith('/assets/') ? files : null);

@@ -33,6 +33,7 @@ import { Chips, End, Fact, GoBar, Tick, Top, useTyped, within } from './forms.ts
 import { useOpens } from './opens.ts';
 import { placeOf } from './place.ts';
 import { ProBook } from './pro-book.tsx';
+import { HoldSaid, HoldSwitch, useHolds, useStanding } from './pro-hold.tsx';
 import { Pick } from './pro-pick.tsx';
 import { ProSwitch } from './pro-switch.tsx';
 import { usePro, type ProProps } from './pro-way.ts';
@@ -123,17 +124,23 @@ export function Pro({ page, at }: ProProps): JSX.Element {
       <Shell.Provider value={shell}>
         <DeskEvents.Provider value={events}>
           <DraftKeeper />
-          {m ? <Sides m={m} page={page} since={since} drafts={drafts} /> : <div className="sh-body pro" />}
+          <Standing />
+          {m ? <Sides m={m} page={page} at={at} since={since} drafts={drafts} /> : <div className="sh-body pro" />}
         </DeskEvents.Provider>
       </Shell.Provider>
     </Engine.Provider>
   );
+}
+function Standing(): null {
+  useStanding();
+  return null;
 }
 const NONE = { read: () => ({ is: 'loading' }) as const, watch: () => () => {} };
 
 interface FormProps {
   m: Market;
   page: Page;
+  at: number;
   /** What was written before this is from an earlier visit. */ since: number;
 }
 function Sides({ drafts, ...p }: FormProps & { drafts: Drafts }): JSX.Element {
@@ -188,7 +195,7 @@ const far = (price: Dec | null | undefined, from: Dec | null | undefined): strin
   price && from && valid(price) && valid(from) ? pct(sub(div(price, from, 'half-up'), '1'), 1) : '';
 const EMPTY = 'Enter a size above zero';
 
-function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; other(t: Plan): void }): JSX.Element {
+function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Side; other(t: Plan): void }): JSX.Element {
   const plug = usePlug(),
     t = usePlan(m, seatOf(seat)),
     { side, pos, quote: q, preview: v, selected } = t,
@@ -201,7 +208,8 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
     /** The unit that stood there before a thumb took the slider: who types again means that one. */
     [slid, slides] = useState<Plan['unit'] | null>(null),
     door = useDoor(),
-    visitor = needsAccount(useKnown(plug.who));
+    visitor = needsAccount(useKnown(plug.who)),
+    holds = useHolds(m, t, at);
   // The ticket begins on the side that is open here. This page was opened for the side that was pressed.
   const begin = useEffectEvent(() => {
     if (t.side !== seat) t.sideChange(seat);
@@ -686,6 +694,7 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
         ) : null}
         {t.warning && !issue ? <p className="f-say">{plain(t.warning)}</p> : null}
         <OrderNote market={m.id} held={pos ?? null} />
+        <HoldSwitch m={m} />
         <div className="sh-end" />
       </div>
       <GoBar
@@ -694,19 +703,23 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
         press={t.submit}
         begins={t.begins}
         mode={<ProSwitch />}
+        hold={holds?.button}
         beside={
-          danger && !issue ? (
-            <DangerWords
-              of={danger}
-              names={{ line: 'f-say impact', mark: 'f-mark', cut: 'f-cut' }}
-              take={(smaller) => {
-                if (smaller.size.in !== 'quote' && smaller.size.in !== 'base') return;
-                slides(null);
-                t.unitTo(smaller.size.in);
-                t.sizeTo(smaller.size.amount);
-              }}
-            />
-          ) : null
+          <>
+            <HoldSaid />
+            {danger && !issue ? (
+              <DangerWords
+                of={danger}
+                names={{ line: 'f-say impact', mark: 'f-mark', cut: 'f-cut' }}
+                take={(smaller) => {
+                  if (smaller.size.in !== 'quote' && smaller.size.in !== 'base') return;
+                  slides(null);
+                  t.unitTo(smaller.size.in);
+                  t.sizeTo(smaller.size.amount);
+                }}
+              />
+            ) : null}
+          </>
         }
         note={
           issue ? (
@@ -727,11 +740,12 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
               ) : null}
             </span>
           ) : (
-            youCanUse(t.a, t.free)
+            (holds?.line ?? youCanUse(t.a, t.free))
           )
         }
         answer={
           issue ??
+          holds?.line ??
           (v?.size ? (
             <>
               {many(v.size, 8)} {base}

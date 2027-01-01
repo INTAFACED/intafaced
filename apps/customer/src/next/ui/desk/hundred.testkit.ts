@@ -50,6 +50,8 @@ export const HUNDRED: Readonly<Record<Part, readonly (readonly [typed: string, f
     ['split screen eth sol', /^Your desk: ETH SOL · 2 charts/],
     ['4 charts', /^Your desk: .* · 4 charts/],
     ['volume profile', /^Your desk: Visible range volume profile · BTC-PERP/],
+    ['ema(close,20) - ema(close,50)', /^Your desk: Add ema\(close,20\) - ema\(close,50\) · BTC-PERP/],
+    ['ta.ema(close) * 2', /^Your desk: Add ta\.ema\(close\) \* 2 .*ema takes two values/],
     ['log scale', /^Your desk: Logarithmic scale/],
     ['draw a trendline', /^Your desk: Draw on the chart/],
     ['save indicators as breakout', /^Your desk: Save the set “breakout”/],

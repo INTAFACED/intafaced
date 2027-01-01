@@ -1676,6 +1676,8 @@ export async function round(paths = betaPaths(), io = {}) {
   const settle = async () => {
     if (settled) return false;
     settled = true;
+    // The front reads the status once a second.
+    await sleep(1000);
     await stopStack(paths, run, reapAnvil);
     return true;
   };
@@ -1716,7 +1718,11 @@ export async function round(paths = betaPaths(), io = {}) {
       front(paths);
       fs.rmSync(paths.pause, { force: true });
       // Any other answer than 0 (a version from before `switch` has none): the launch below stops and starts, with the beta closed.
-      if ((await run(paths, 'node', [stackCli, 'switch', '--pause', paths.pause], { cwd: paths.checkout, env: buildEnv })) === 0) {
+      // On new settings it is never asked: `settle` stops the stack whole, and that behind an open door was a 502 for whoever was on.
+      if (
+        settled &&
+        (await run(paths, 'node', [stackCli, 'switch', '--pause', paths.pause], { cwd: paths.checkout, env: buildEnv })) === 0
+      ) {
         switched = true;
         // The switch writes that file when it shuts the door, and leaves it alone when nothing restarts.
         doorShut = fs.existsSync(paths.pause);

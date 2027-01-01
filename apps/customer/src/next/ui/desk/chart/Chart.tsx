@@ -57,13 +57,14 @@ import { Stage, type Setup, type Style } from './stage';
 import { FAVOURITES, fitting, INTERVALS, lasts, madeOf, readInterval, type Interval } from './steps';
 import { KINDS } from '../boxes/kinds';
 import type { Kind } from './scale';
-import { DEPENDS_ON_START, fit, INKS, nameOf, studyOf, type Used } from './studies';
+import { DEPENDS_ON_START, figure, fit, INKS, nameOf, ownId, ownOf, studyOf, type Used } from './studies';
 import { later } from '../../columns/later';
 import type { AskedAlert } from './AskAlert';
 import { useBox } from './Lines';
 import { walk } from '../look/walk';
 import { boxOf, roomOf } from '../../../base/size';
 import type { AtPriceProps, ListProps } from './Menus';
+import type { OwnFormProps } from './OwnLine';
 import { useFinish } from '../look/finish';
 import { composing, keys } from '../../../base/keys.ts';
 
@@ -746,6 +747,11 @@ function Today({ m }: { m: Market }) {
     </span>
   ) : null;
 }
+const OwnWay = later<OwnFormProps>(() => import('./OwnLine').then((it) => it.OwnForm));
+function OwnForm(props: OwnFormProps) {
+  const { is } = OwnWay.useWay(true);
+  return is ? createElement(is, props) : null;
+}
 const AskAlert = later<AskedAlert & { m: Market; close: () => void }>(() => import('./AskAlert').then((x) => x.AskAlert));
 type Asks = (el: Element, on: AskedAlert['on']) => void;
 function Legends({
@@ -768,7 +774,8 @@ function Legends({
     const s = studyOf(u.id);
     if (!s) return null;
     const values = u.hidden ? [] : stage.values(u, r.place),
-      alert = DEPENDS_ON_START.has(u.id) ? undefined : asks;
+      own = ownOf(u.id),
+      alert = own || DEPENDS_ON_START.has(u.id) ? undefined : asks;
     return (
       <>
         <Drop
@@ -780,7 +787,7 @@ function Legends({
                 .filter((v) => v.value === v.value)
                 .map((v) => (
                   <span key={v.name} style={{ color: v.ink, marginRight: 7 }}>
-                    {s.big ? short(Math.round(v.value).toFixed(0)) : s.on === 'price' ? stage.words(v.value) : stage.loose(v.value)}
+                    {s.on === 'price' ? stage.words(v.value) : figure(s, v.value)}
                   </span>
                 ))}
             </span>
@@ -789,6 +796,15 @@ function Legends({
           {(close) => (
             <>
               <h4>{s.name}</h4>
+              {own && (
+                <OwnForm
+                  was={own}
+                  done={({ name, text }) => {
+                    change(u, { id: ownId(name, text) });
+                    close();
+                  }}
+                />
+              )}
               {s.inputs.map((input, i) => (
                 <Setting
                   key={input.name}
