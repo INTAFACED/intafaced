@@ -1825,7 +1825,6 @@ live/money/reads.ts
   .at → value
   .data → value
   .into → value
-  .label → value
   .leaves → value ×2
   .unread → value
   .value → value ×3
